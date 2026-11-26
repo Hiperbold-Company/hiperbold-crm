@@ -40,6 +40,15 @@ import { TEXTOS_AGENDA_SERVICOS } from "./agenda-servicos";
 type Traducoes = Record<string, Partial<Record<Exclude<Idioma, "pt-BR">, string>>>;
 
 export const DICIONARIO: Traducoes = {
+  "1 agendamento pela frente": { es: "1 cita por delante", en: "1 upcoming appointment" },
+  "{n} agendamentos pela frente": { es: "{n} citas por delante", en: "{n} upcoming appointments" },
+  "Filtrar por pessoa": { es: "Filtrar por persona", en: "Filter by person" },
+  "Toda a equipe": { es: "Todo el equipo", en: "Whole team" },
+  "Visão": { es: "Vista", en: "View" },
+  "Mais opções": { es: "Más opciones", en: "More options" },
+  "Ver o mês": { es: "Ver el mes", en: "View the month" },
+  "1 marcado": { es: "1 agendado", en: "1 booked" },
+  "{n} marcados": { es: "{n} agendados", en: "{n} booked" },
   // Moldura do redesign exclusivo Hiperbold (`components/shell/redesign/`).
   "Saia do acompanhamento para trocar de organização": { es: "Salga del acompañamiento para cambiar de organización", en: "Leave support mode to switch organizations" },
   "Suas empresas": { es: "Sus empresas", en: "Your companies" },

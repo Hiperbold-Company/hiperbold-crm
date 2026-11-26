@@ -138,7 +138,13 @@ describe("redesign da Agenda e do Radar: desligado é a tela de sempre", () => {
 describe("redesign da Agenda e do Radar: ligado marca as peças", () => {
   it("grade e compromisso", () => {
     const { container } = montarGrade(true);
-    expect(marcas(container)).toEqual(["compromisso", "grade"]);
+    // Onda 7: o topo de cada dia ganhou "N marcados" (coluna-topo / coluna-contagem).
+    expect([...new Set(marcas(container))]).toEqual([
+      "coluna-contagem",
+      "coluna-topo",
+      "compromisso",
+      "grade",
+    ]);
     expect(
       container.querySelector('[data-rd-agenda="grade"] [data-rd-agenda="compromisso"]'),
     ).not.toBeNull();

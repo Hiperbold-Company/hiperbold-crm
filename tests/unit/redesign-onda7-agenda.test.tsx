@@ -1,0 +1,212 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { AgendaClient } from "@/app/app/agenda/_client";
+import type { Agendamento, Pessoa } from "@/components/agenda/tipos";
+import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
+
+/**
+ * Onda 7 — Agenda igual ao protótipo v49 com a chave LIGADA.
+ *
+ * (a) Desligada: o cabeçalho de antes (h1 "Agendamentos", avatares do filtro,
+ *     histórico com as abas acima da grade, "Mês" no alternador) e nenhuma
+ *     marca `data-rd-*` nova.
+ * (b) Ligada: título "Agenda", "N agendamentos pela frente", "Novo agendamento"
+ *     no topo, ‹ Hoje ›, "Toda a equipe", Dia/Semana/Lista, "Mais opções" e
+ *     "N marcados" no topo de cada dia. "Lista" troca a grade pelo histórico
+ *     (as abas Próximos/Aguardando seguem alcançáveis por ali).
+ */
+
+beforeAll(() => {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }),
+  });
+});
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    refresh: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/app/agenda",
+}));
+
+vi.mock("@/hooks/auth/AuthProvider", () => ({
+  usePermission: () => true,
+  useAuth: () => ({ user: { id: "u1" }, activeOrg: { id: "o1", role: "agent" } }),
+}));
+
+const traduzir = Object.assign((texto: string) => texto, { t: (texto: string) => texto });
+vi.mock("@/hooks/i18n/useT", () => ({ useT: () => traduzir }));
+
+vi.mock("@/hooks/i18n/useLocaleDeData", async () => {
+  const { ptBR } = await import("date-fns/locale");
+  return { useLocaleDeData: () => ptBR, useTagDeIdioma: () => "pt-BR" };
+});
+
+vi.mock("@/hooks/agenda/useHorariosLivres", () => ({
+  useHorariosLivres: () => ({
+    data: { slots: [], fuso_da_regra: "America/Sao_Paulo", publicou_horarios: true },
+    isError: false,
+    isLoading: false,
+  }),
+}));
+
+const estado: { agendamentos: Agendamento[]; pessoas: Pessoa[] } = { agendamentos: [], pessoas: [] };
+
+vi.mock("@/hooks/agenda/useAgendamentos", () => ({
+  useAgendamentos: () => ({ data: estado.agendamentos, isError: false, isLoading: false }),
+}));
+
+vi.mock("@/hooks/agenda/useMarcarAgendamento", () => ({
+  useMarcarAgendamento: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
+vi.mock("@/hooks/agenda/useRemarcarAgendamento", () => ({
+  useRemarcarAgendamento: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCancelarAgendamento: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useRegistrarDesfecho: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
+vi.mock("@/hooks/agenda/usePessoasDaAgenda", () => ({
+  usePessoasDaAgenda: () => ({ data: estado.pessoas, isError: false, isLoading: false }),
+}));
+
+vi.mock("@/lib/agenda/vinculo-da-marcacao", () => ({
+  useVinculoDaMarcacao: () => ({
+    vinculo: { contact: null, conversation: null },
+    registrarRota: vi.fn(() => false),
+    reiniciar: vi.fn(),
+    escolher: vi.fn(),
+    escolherVinculo: vi.fn(),
+  }),
+}));
+
+const TIPOS = [
+  { id: "tipo-1", nome: "Consulta", duracaoMin: 30, donoId: null, localKind: null, localDetalhes: null },
+];
+
+const PESSOAS: Pessoa[] = [
+  { id: "p-1", nome: "Ana", trilha: 1 },
+  { id: "p-2", nome: "Bruno", trilha: 2 },
+];
+
+function compromisso(id: string, comeca: string, termina: string, responsavelId = "p-1"): Agendamento {
+  return { id, titulo: "Consulta", responsavelId, comeca, termina, origem: "ui", situacao: "confirmed" } as Agendamento;
+}
+
+function montar(ligado: boolean) {
+  const cliente = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <ProvedorDoRedesign ligado={ligado}>
+      <QueryClientProvider client={cliente}>
+        <AgendaClient
+          fusoDaAgenda="America/Sao_Paulo"
+          fusoDeApresentacao="America/Sao_Paulo"
+          hojeNaOrganizacao="2026-09-16"
+          googleConfigurado={false}
+          faltaNoGoogle={[]}
+          tiposIniciais={TIPOS}
+          agendamentosIniciais={[]}
+          usuarioId="p-1"
+          podeMarcar
+        />
+      </QueryClientProvider>
+    </ProvedorDoRedesign>,
+  );
+}
+
+beforeEach(() => {
+  estado.pessoas = PESSOAS;
+  estado.agendamentos = [
+    // No dia da grade (quarta 16/09/2026) — já passou: conta em "marcados", não em "pela frente".
+    compromisso("a-1", "2026-09-16T10:00:00-03:00", "2026-09-16T11:00:00-03:00"),
+    // No futuro distante: conta em "pela frente".
+    compromisso("a-2", "2099-01-05T10:00:00-03:00", "2099-01-05T11:00:00-03:00", "p-2"),
+  ];
+});
+
+describe("Agenda (onda 7) — chave desligada: a tela de antes", () => {
+  it("mantém cabeçalho, filtro de avatares, histórico e o 'Mês' no alternador", () => {
+    const { container } = montar(false);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Agendamentos");
+    expect(screen.queryByTestId("cabecalho-da-agenda")).toBeNull();
+    expect(screen.queryByTestId("agendamentos-pela-frente")).toBeNull();
+    expect(screen.queryByTestId("visao-lista")).toBeNull();
+    expect(screen.getByTestId("visao-mes")).toBeTruthy();
+    expect(screen.getByTestId("botao-pessoa-p-1")).toBeTruthy();
+    expect(screen.getByText("Próximos")).toBeTruthy();
+    expect(screen.getByTestId("grade-da-agenda")).toBeTruthy();
+    expect(screen.queryAllByTestId("coluna-contagem")).toHaveLength(0);
+    expect(container.querySelector("[data-rd-agenda]")).toBeNull();
+  });
+});
+
+describe("Agenda (onda 7) — chave ligada: as peças do protótipo", () => {
+  it("topo com título, resumo, 'Novo agendamento', ‹ Hoje ›, equipe e Dia/Semana/Lista", () => {
+    const { container } = montar(true);
+    const topo = screen.getByTestId("cabecalho-da-agenda");
+    expect(topo.getAttribute("data-rd-agenda")).toBe("topo");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Agenda");
+    expect(screen.getByTestId("agendamentos-pela-frente").textContent).toBe("1 agendamento pela frente");
+    expect(topo.contains(screen.getByTestId("novo-agendamento"))).toBe(true);
+    expect(screen.getByTestId("ir-para-hoje").textContent).toBe("Hoje");
+    expect(screen.getByLabelText("Período anterior")).toBeTruthy();
+    expect(screen.getByLabelText("Próximo período")).toBeTruthy();
+
+    const equipe = screen.getByLabelText("Filtrar por pessoa") as HTMLSelectElement;
+    expect(equipe.options[0]?.textContent).toBe("Toda a equipe");
+    expect(Array.from(equipe.options).map((o) => o.textContent)).toEqual(["Toda a equipe", "Ana", "Bruno"]);
+
+    const abas = screen.getAllByRole("tab").map((b) => b.textContent);
+    expect(abas).toEqual(["Dia", "Semana", "Lista"]);
+    expect(screen.getByTestId("visao-semana").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByLabelText("Mais opções")).toBeTruthy();
+
+    // Grade por horas sem o histórico em cima, e o topo de cada dia com a contagem.
+    expect(screen.getByTestId("grade-da-agenda")).toBeTruthy();
+    expect(screen.queryByText("Próximos")).toBeNull();
+    const coluna = container.querySelector('[data-testid="coluna-dia-2026-09-16"]');
+    expect(coluna?.querySelector('[data-testid="coluna-contagem"]')?.textContent).toBe("1 marcado");
+    const outra = container.querySelector('[data-testid="coluna-dia-2026-09-17"]');
+    expect(outra?.querySelector('[data-testid="coluna-contagem"]')?.textContent).toBe("0 marcados");
+  });
+
+  it("'Lista' troca a grade pelo histórico com as abas; 'Semana' volta para a grade", () => {
+    montar(true);
+    fireEvent.click(screen.getByTestId("visao-lista"));
+    expect(screen.getByTestId("visao-lista").getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByTestId("grade-da-agenda")).toBeNull();
+    expect(screen.getByText("Próximos")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("visao-semana"));
+    expect(screen.getByTestId("grade-da-agenda")).toBeTruthy();
+    expect(screen.queryByText("Próximos")).toBeNull();
+  });
+
+  it("'Toda a equipe' isola a pessoa escolhida, como os avatares de antes", () => {
+    montar(true);
+    const equipe = screen.getByLabelText("Filtrar por pessoa") as HTMLSelectElement;
+    fireEvent.change(equipe, { target: { value: "p-1" } });
+    // Só a Ana: o compromisso futuro é do Bruno, então nada fica pela frente.
+    expect(screen.getByTestId("agendamentos-pela-frente").textContent).toBe("0 agendamentos pela frente");
+  });
+});

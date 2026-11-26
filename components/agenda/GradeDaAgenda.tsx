@@ -729,6 +729,10 @@ function ColunaDeDia({
   const doDia = agendamentos.filter(
     (c) => chaveDoDiaDoInstante(new Date(c.comeca), fuso) === chaveDoDia(dia),
   );
+  // Redesign: o topo da coluna ganha "N marcados" (protótipo v49). Desligado,
+  // `rd()` devolve `undefined` e a contagem não é desenhada.
+  const rdColuna = useMarcaDaAgenda();
+  const tColuna = useT();
   // "Hoje" é o dia da ORGANIZAÇÃO, não o do navegador: a mesma data marca
   // colunas diferentes em cada lado do mundo.
   const ehHoje = chaveDoDia(dia) === chaveDoDiaDoInstante(agora, fuso);
@@ -746,6 +750,7 @@ function ColunaDeDia({
         className={cn(
           "sticky top-0 z-20 flex h-8 items-center justify-center gap-1.5 border-b border-border bg-surface px-2",
         )}
+        data-rd-agenda={rdColuna("coluna-topo")}
       >
         <span className="truncate text-2xs font-semibold uppercase tracking-wide text-text-muted">
           {format(dia, "EEE", { locale: localeDaData }).replace(".", "")}
@@ -758,6 +763,13 @@ function ColunaDeDia({
         >
           {format(dia, "d")}
         </span>
+        {rdColuna("coluna-contagem") && (
+          <span data-rd-agenda="coluna-contagem" data-testid="coluna-contagem">
+            {doDia.length === 1
+              ? tColuna("1 marcado")
+              : tColuna("{n} marcados").replace("{n}", String(doDia.length))}
+          </span>
+        )}
       </div>
 
       <div
