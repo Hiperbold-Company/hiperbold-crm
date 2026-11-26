@@ -3382,6 +3382,8 @@ export const DICIONARIO: Traducoes = {
   // módulos já estão no dicionário: são os próprios títulos das seções, e a
   // escolha tem de ter o nome do que aparece na tela.
   "Personalizar lateral": { es: "Personalizar lateral" },
+  // Onda 7 do redesign: o botão tracejado das tags na "Ficha do contato".
+  "+ Tag": { es: "+ Etiqueta" },
   "Escolha o que aparece nesta lateral e em que ordem. Vale para você — os colegas continuam com a deles.":
     {
       es: "Elige qué aparece en esta lateral y en qué orden. Vale para ti: tus colegas mantienen la suya.",
