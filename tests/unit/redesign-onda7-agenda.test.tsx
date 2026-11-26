@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgendaClient } from "@/app/app/agenda/_client";
@@ -107,8 +107,23 @@ const PESSOAS: Pessoa[] = [
   { id: "p-2", nome: "Bruno", trilha: 2 },
 ];
 
-function compromisso(id: string, comeca: string, termina: string, responsavelId = "p-1"): Agendamento {
-  return { id, titulo: "Consulta", responsavelId, comeca, termina, origem: "ui", situacao: "confirmed" } as Agendamento;
+function compromisso(
+  id: string,
+  comeca: string,
+  termina: string,
+  responsavelId = "p-1",
+  quemSeraAtendido?: string,
+): Agendamento {
+  return {
+    id,
+    titulo: "Consulta",
+    responsavelId,
+    comeca,
+    termina,
+    origem: "ui",
+    situacao: "confirmed",
+    quemSeraAtendido,
+  } as Agendamento;
 }
 
 function montar(ligado: boolean) {
@@ -138,7 +153,7 @@ beforeEach(() => {
   estado.pessoas = PESSOAS;
   estado.agendamentos = [
     // No dia da grade (quarta 16/09/2026) — já passou: conta em "marcados", não em "pela frente".
-    compromisso("a-1", "2026-09-16T10:00:00-03:00", "2026-09-16T11:00:00-03:00"),
+    compromisso("a-1", "2026-09-16T10:00:00-03:00", "2026-09-16T11:00:00-03:00", "p-1", "Ana Paula"),
     // No futuro distante: conta em "pela frente".
     compromisso("a-2", "2099-01-05T10:00:00-03:00", "2099-01-05T11:00:00-03:00", "p-2"),
   ];
@@ -157,6 +172,9 @@ describe("Agenda (onda 7) — chave desligada: a tela de antes", () => {
     expect(screen.getByTestId("grade-da-agenda")).toBeTruthy();
     expect(screen.queryAllByTestId("coluna-contagem")).toHaveLength(0);
     expect(container.querySelector("[data-rd-agenda]")).toBeNull();
+    expect(screen.queryByTestId("agenda-no-celular")).toBeNull();
+    // Hora de 48px: 10:00 fica 3h abaixo das 7h.
+    expect(screen.getByTestId("agendamento-a-1").style.top).toBe("144px");
   });
 });
 
@@ -165,7 +183,7 @@ describe("Agenda (onda 7) — chave ligada: as peças do protótipo", () => {
     const { container } = montar(true);
     const topo = screen.getByTestId("cabecalho-da-agenda");
     expect(topo.getAttribute("data-rd-agenda")).toBe("topo");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Agenda");
+    expect(within(topo).getByRole("heading", { level: 1 }).textContent).toBe("Agenda");
     expect(screen.getByTestId("agendamentos-pela-frente").textContent).toBe("1 agendamento pela frente");
     expect(topo.contains(screen.getByTestId("novo-agendamento"))).toBe(true);
     expect(screen.getByTestId("ir-para-hoje").textContent).toBe("Hoje");
@@ -176,7 +194,9 @@ describe("Agenda (onda 7) — chave ligada: as peças do protótipo", () => {
     expect(equipe.options[0]?.textContent).toBe("Toda a equipe");
     expect(Array.from(equipe.options).map((o) => o.textContent)).toEqual(["Toda a equipe", "Ana", "Bruno"]);
 
-    const abas = screen.getAllByRole("tab").map((b) => b.textContent);
+    const abas = within(screen.getByTestId("alternador-de-visao"))
+      .getAllByRole("tab")
+      .map((b) => b.textContent);
     expect(abas).toEqual(["Dia", "Semana", "Lista"]);
     expect(screen.getByTestId("visao-semana").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByLabelText("Mais opções")).toBeTruthy();
@@ -188,6 +208,40 @@ describe("Agenda (onda 7) — chave ligada: as peças do protótipo", () => {
     expect(coluna?.querySelector('[data-testid="coluna-contagem"]')?.textContent).toBe("1 marcado");
     const outra = container.querySelector('[data-testid="coluna-dia-2026-09-17"]');
     expect(outra?.querySelector('[data-testid="coluna-contagem"]')?.textContent).toBe("0 marcados");
+  });
+
+  it("cartão da grade: hora + avatar, contato e tipo; hora de 56px", () => {
+    montar(true);
+    const cartao = screen.getByTestId("agendamento-a-1");
+    expect(cartao.style.top).toBe("168px");
+    expect(cartao.querySelector('[data-rd-agenda="compromisso-hora"]')?.textContent).toBe("10:00 – 11:00");
+    expect(cartao.querySelector('[data-rd-agenda="compromisso-avatar"]')?.textContent).toMatch(/^A/);
+    expect(cartao.querySelector('[data-rd-agenda="compromisso-contato"]')?.textContent).toBe("Ana Paula");
+    expect(cartao.querySelector('[data-rd-agenda="compromisso-tipo"]')?.textContent).toBe("Consulta");
+  });
+
+  it("celular: faixa de dias, cartões do dia e o '+'", () => {
+    montar(true);
+    const celular = screen.getByTestId("agenda-no-celular");
+    const dias = within(celular).getAllByRole("tab");
+    expect(dias).toHaveLength(7);
+    expect(screen.getByTestId("celular-dia-2026-09-16").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("celular-resumo").textContent).toBe("1 compromisso");
+    const cartao = screen.getByTestId("celular-cartao-a-1");
+    expect(cartao.textContent).toContain("10:00");
+    expect(cartao.textContent).toContain("60 min");
+    expect(cartao.textContent).toContain("Ana Paula");
+    expect(cartao.textContent).toContain("Ana");
+    expect(screen.getByTestId("celular-novo").getAttribute("aria-label")).toBe("Novo agendamento");
+
+    fireEvent.click(screen.getByTestId("celular-dia-2026-09-17"));
+    expect(screen.getByTestId("celular-dia-2026-09-17").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("celular-resumo").textContent).toBe("Sem compromissos");
+    expect(within(celular).getByText("Dia livre")).toBeTruthy();
+
+    // "Lista" no celular leva ao histórico com as abas.
+    fireEvent.click(screen.getByTestId("celular-lista"));
+    expect(screen.getByText("Próximos")).toBeTruthy();
   });
 
   it("'Lista' troca a grade pelo histórico com as abas; 'Semana' volta para a grade", () => {

@@ -17,6 +17,7 @@ import * as React from "react";
 import { AvisoDaConexaoGoogle } from "./_components/AvisoDaConexaoGoogle";
 import { CartaoDaConexaoGoogle } from "./_components/CartaoDaConexaoGoogle";
 import { CabecalhoDaAgenda } from "./_components/CabecalhoDaAgenda";
+import { AgendaNoCelular } from "./_components/AgendaNoCelular";
 
 import { AgendaInterativa } from "@/components/agenda/AgendaInterativa";
 import { ReservasColetivas } from "@/components/agenda/ReservasColetivas";
@@ -304,10 +305,30 @@ export function AgendaClient({
   React.useEffect(() => {
     // O aviso da regra é justo em geral; aqui trocar a visão É o ponto do efeito.
     // A largura só existe no cliente, e decidir antes divergiria da hidratação.
+    // Com o redesign, o celular tem a própria tela (faixa de dias + cartões), que
+    // precisa da SEMANA carregada para marcar os dias com compromisso.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (window.matchMedia("(max-width: 767px)").matches) setVisao("dia");
-  }, []);
+    if (!redesign && window.matchMedia("(max-width: 767px)").matches) setVisao("dia");
+  }, [redesign]);
   const [isolada, setIsolada] = React.useState<string | null>(null);
+  // "N agendamentos pela frente" (redesign): conta A PARTIR DE AGORA, sem
+  // depender da semana na tela, pela mesma rota da grade. A rota aceita no
+  // máximo 62 dias por consulta (`MAXIMO_DE_DIAS`), então a janela é de 60.
+  // O início é fixado na montagem: um instante novo a cada render mudaria a
+  // chave da consulta e a refaria sem parar.
+  const [inicioDoResumo] = React.useState(() => new Date().toISOString());
+  const recorteDoResumo = React.useMemo(
+    () =>
+      redesign
+        ? {
+            de: inicioDoResumo,
+            ate: addDays(new Date(inicioDoResumo), 60).toISOString(),
+            ...(isolada ? { owner_user_id: isolada } : {}),
+          }
+        : null,
+    [redesign, inicioDoResumo, isolada],
+  );
+  const { data: futurosDoResumo } = useAgendamentos(recorteDoResumo);
   /**
    * A ÂNCORA NASCE DO RELÓGIO DA ORGANIZAÇÃO, não do navegador.
    *
@@ -546,12 +567,17 @@ export function AgendaClient({
   // Sem `useMemo`: o "agora" muda a cada render, como o `agora={new Date()}` que o
   // histórico recebe abaixo — memorizar congelaria a contagem no primeiro frame.
   const agoraDoResumo = new Date();
-  const pelaFrente = agendamentosAcionaveis.filter(
-    (a) =>
-      a.situacao !== "cancelled" &&
-      a.situacao !== "pending" &&
-      !isBefore(new Date(a.comeca), agoraDoResumo),
-  ).length;
+  const pelaFrente =
+    futurosDoResumo === undefined
+      ? null
+      : futurosDoResumo.filter(
+          (a) =>
+            a.origem !== "google_sync" &&
+            (isolada === null || a.responsavelId === isolada) &&
+            a.situacao !== "cancelled" &&
+            a.situacao !== "pending" &&
+            !isBefore(new Date(a.comeca), agoraDoResumo),
+        ).length;
 
   const passo = visao === "mes" ? 30 : visao === "semana" ? 7 : 1;
   // O PADRÃO de formato também muda de idioma, não só o locale: em português
@@ -565,6 +591,14 @@ export function AgendaClient({
       : visao === "semana"
         ? `${format(startOfWeek(ancora, { weekStartsOn: 0 }), t("d 'de' MMM"), { locale: localeDaData })} — ${format(addDays(startOfWeek(ancora, { weekStartsOn: 0 }), 6), t("d 'de' MMM"), { locale: localeDaData })}`
         : format(ancora, t("EEEE, d 'de' MMMM"), { locale: localeDaData });
+
+  /* Tocar num card abre o detalhe — o MESMO caminho da grade e do celular. */
+  const abrirCompromisso = (id: string) => {
+    const parametros = new URLSearchParams();
+    if (tipo) parametros.set("tipo", tipo.id);
+    parametros.set("compromisso", id);
+    router.push(`/app/agenda?${parametros.toString()}`);
+  };
 
   const cartaoDoGoogle = (
     <CartaoDaConexaoGoogle
@@ -598,6 +632,20 @@ export function AgendaClient({
       {redesign ? null : cartaoDoGoogle}
 
       {redesign ? (
+        <>
+        <AgendaNoCelular
+          ancora={ancora}
+          hoje={hojeNaOrganizacao}
+          fuso={fusoDaAgenda}
+          agendamentos={agendamentosDaGrade}
+          pessoas={pessoas}
+          emLista={emLista}
+          onEscolherDia={(d) => setAncora(ancoraLocalDoDia(format(d, "yyyy-MM-dd")))}
+          onSemana={(p) => setAncora((d) => addDays(d, 7 * p))}
+          onLista={() => setEmLista((v) => !v)}
+          onAbrir={abrirCompromisso}
+          onNovo={podeMarcar && tipo ? abrirMarcacao : undefined}
+        />
         <CabecalhoDaAgenda
           titulo={tituloDaAgenda ?? t("Agenda")}
           pelaFrente={pelaFrente}
@@ -622,6 +670,7 @@ export function AgendaClient({
             setVisao(v);
           }}
         />
+        </>
       ) : (
       <>
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4" data-rd-agenda={rd("cabecalho")}>
@@ -1431,13 +1480,8 @@ export function AgendaClient({
            sem ele, abrir um card trocava a URL por só `?compromisso=`, o fecho
            não achava tipo nenhum para manter e o F5 seguinte voltava ao
            primeiro (#1657). */
-        onAbrirAgendamento={(id) => {
-          const parametros = new URLSearchParams();
-          if (tipo) parametros.set("tipo", tipo.id);
-          parametros.set("compromisso", id);
-          router.push(`/app/agenda?${parametros.toString()}`);
-        }}
-        className="min-h-0 flex-1"
+        onAbrirAgendamento={abrirCompromisso}
+        className={redesign ? "min-h-0 flex-1 max-md:hidden" : "min-h-0 flex-1"}
       />
       )}
       {redesign ? cartaoDoGoogle : null}

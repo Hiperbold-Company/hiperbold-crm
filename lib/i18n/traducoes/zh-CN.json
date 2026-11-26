@@ -6639,5 +6639,11 @@
   "Mais opções": "更多选项",
   "Ver o mês": "查看整月",
   "1 marcado": "1 个预约",
-  "{n} marcados": "{n} 个预约"
+  "{n} marcados": "{n} 个预约",
+  "Sem compromissos": "没有预约",
+  "1 compromisso": "1 个预约",
+  "{n} compromissos": "{n} 个预约",
+  "Dia livre": "空闲日",
+  "Toque em + para marcar algo neste dia.": "点按 + 在这一天添加预约。",
+  "{n} min": "{n} 分钟"
 }

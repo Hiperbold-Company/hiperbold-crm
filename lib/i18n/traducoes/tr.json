@@ -11522,5 +11522,11 @@
   "Mais opções": "Daha fazla seçenek",
   "Ver o mês": "Ayı görüntüle",
   "1 marcado": "1 randevu",
-  "{n} marcados": "{n} randevu"
+  "{n} marcados": "{n} randevu",
+  "Sem compromissos": "Randevu yok",
+  "1 compromisso": "1 randevu",
+  "{n} compromissos": "{n} randevu",
+  "Dia livre": "Boş gün",
+  "Toque em + para marcar algo neste dia.": "Bu güne randevu eklemek için + simgesine dokunun.",
+  "{n} min": "{n} dk"
 }

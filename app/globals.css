@@ -5414,7 +5414,10 @@
   background: var(--color-surface);
 }
 [data-redesign="ligado"] [data-rd-agenda="compromisso"] {
-  border-radius: 6px;
+  gap: 2px;
+  padding: 5px 7px 5px 10px;
+  border: 0;
+  border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
@@ -5553,6 +5556,261 @@
   color: var(--color-text-muted);
   white-space: nowrap;
 }
+/* Cartão da grade (onda 7): hora + avatar, contato e tipo. */
+[data-redesign="ligado"] [data-rd-agenda="compromisso-linha"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-hora"] {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-avatar"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--color-accent-fg);
+  font-size: 8px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-contato"] {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-tipo"] {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Celular (onda 7, protótipo AgendaCelular): faixa de dias, cartões e "+". */
+[data-redesign="ligado"] [data-rd-agenda="celular"] {
+  margin: -24px -24px 0;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-topo"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 0 8px 0 16px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-topo"] h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-mes"] {
+  padding-right: 4px;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 16px 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 54px;
+  min-height: 76px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button[data-hoje] {
+  border: 1.5px solid var(--color-accent);
+  background: var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button[aria-selected="true"] {
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="celular-cartao"]:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="celular-novo"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dow"] {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button[data-hoje] [data-rd-agenda="celular-dow"] {
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button[aria-selected="true"] [data-rd-agenda="celular-dow"] {
+  color: inherit;
+  opacity: 0.9;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-num"] {
+  font-size: 18px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-ponto"] {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-ponto"][data-tem] {
+  background: var(--color-accent);
+}
+[data-redesign="ligado"] [aria-selected="true"] > [data-rd-agenda="celular-ponto"][data-tem] {
+  background: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-resumo"] {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px 4px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-resumo"] > span:first-child {
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-lista"] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 12px 96px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-vazio"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-vazio"] > span:first-child {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-cartao"] {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-cartao"]:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-hora"] {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 48px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-hora"] > strong {
+  font-size: 17px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-hora"] > span {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-barra"] {
+  flex: none;
+  width: 4px;
+  border-radius: 4px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-corpo"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-tipo"] {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-contato"] {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-quem"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-quem"] [data-rd-agenda="compromisso-avatar"] {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-novo"] {
+  position: fixed;
+  right: 16px;
+  bottom: 88px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+  cursor: pointer;
+}
+
 @media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-agenda="campo"] {
     width: 100%;

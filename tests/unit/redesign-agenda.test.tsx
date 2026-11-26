@@ -143,6 +143,9 @@ describe("redesign da Agenda e do Radar: ligado marca as peças", () => {
       "coluna-contagem",
       "coluna-topo",
       "compromisso",
+      "compromisso-contato",
+      "compromisso-hora",
+      "compromisso-linha",
       "grade",
       "horas-topo",
     ]);

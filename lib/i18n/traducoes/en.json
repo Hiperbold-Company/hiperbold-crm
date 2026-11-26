@@ -14965,5 +14965,11 @@
   "Mais opções": "More options",
   "Ver o mês": "View the month",
   "1 marcado": "1 booked",
-  "{n} marcados": "{n} booked"
+  "{n} marcados": "{n} booked",
+  "Sem compromissos": "No appointments",
+  "1 compromisso": "1 appointment",
+  "{n} compromissos": "{n} appointments",
+  "Dia livre": "Free day",
+  "Toque em + para marcar algo neste dia.": "Tap + to book something on this day.",
+  "{n} min": "{n} min"
 }
