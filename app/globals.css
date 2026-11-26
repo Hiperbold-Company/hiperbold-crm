@@ -5219,6 +5219,157 @@
   border-color: var(--color-border);
 }
 
+/* ---- Início redesenhado (InicioRedesenhado.tsx) ------------------------ */
+[data-redesign="ligado"] [data-rd-inicio="painel"] {
+  background: var(--color-bg);
+}
+[data-redesign="ligado"] [data-rd-inicio="topo"] {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-inicio="topo"] h1 {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="topo"] p {
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-inicio="bloco-titulo"] {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="apoio"] {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-inicio="bloco-titulo"] + [data-rd-inicio="apoio"] {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-inicio="cartao"],
+[data-redesign="ligado"] [data-rd-inicio="numero"],
+[data-redesign="ligado"] [data-rd-inicio="lateral"] {
+  border-color: var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-inicio="numero"] {
+  padding: 14px 16px;
+}
+[data-redesign="ligado"] [data-rd-inicio="numero"] > [data-rd-inicio="apoio"]:first-child {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-inicio="numero-valor"] {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="numero"][data-tom="perda"] [data-rd-inicio="numero-valor"] {
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-inicio="numero"][data-tom="destaque"] [data-rd-inicio="numero-valor"] {
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-inicio="numero"][data-tom="ganho"] [data-rd-inicio="numero-valor"] {
+  color: var(--color-success-fg);
+}
+[data-redesign="ligado"] [data-rd-inicio="atencao-icone"] {
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-inicio="cartao"][data-tipo="conversas"] [data-rd-inicio="atencao-icone"] {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-inicio="cartao"][data-tipo="tarefas"] [data-rd-inicio="atencao-icone"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+[data-redesign="ligado"] [data-rd-inicio="atencao-titulo"] {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="atencao-total"] {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="linha"] {
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="linha"]:hover {
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-inicio="linha"]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+[data-redesign="ligado"] [data-rd-inicio="avatar"] {
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-size: 11px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-inicio="tempo"] {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] [data-rd-inicio="seg"] {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-inicio="seg"] > button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-inicio="seg"] > button[aria-pressed="true"] {
+  background: var(--color-surface);
+  font-weight: 600;
+  color: var(--color-text);
+  box-shadow: var(--rd-in-sombra-seg);
+}
+[data-redesign="ligado"] [data-rd-inicio="seg"] > button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+[data-redesign="ligado"] [data-rd-inicio="lateral-titulo"] {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+/* Na barra estreita o cartão do passo empilha: texto em cima, botão embaixo. */
+[data-redesign="ligado"] [data-rd-inicio="lateral"] [data-rd-inicio="passo-cartao"] {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--color-bg);
+}
+[data-redesign="ligado"] [data-rd-inicio="lateral"] [data-rd-inicio="passo-cartao"] > :last-child {
+  align-self: flex-start;
+}
+
 /* ---- Tarefas: filtros e visões ----------------------------------------- */
 [data-redesign="ligado"] [data-rd-inicio="tarefas-filtros"] {
   gap: 8px;
