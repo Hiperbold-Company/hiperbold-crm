@@ -46,7 +46,9 @@ vi.mock("@/hooks/contacts/useContactFilterOptions", () => ({
 }));
 vi.mock("@/hooks/contacts/useColunasDeContatos", async () => {
   const { COLUNAS_PADRAO } = await import("@/lib/contacts/colunas-da-lista");
-  return { useColunasDeContatos: () => ({ colunas: h.colunas ?? [...COLUNAS_PADRAO] }) };
+  return {
+    useColunasDeContatos: () => ({ colunas: h.colunas ?? [...COLUNAS_PADRAO], padrao: h.colunas === null }),
+  };
 });
 vi.mock("@/hooks/inbox/useAssignableMembers", () => ({
   useAssignableMembers: () => ({ data: [], isLoading: false }),
@@ -198,5 +200,25 @@ describe("Contatos — onda 7, chave LIGADA", () => {
     expect(within(nav).getByText("Página 2 de 2 · 30 contatos")).toBeTruthy();
     fireEvent.click(within(nav).getByRole("button", { name: "Página anterior" }));
     expect(screen.getByText("Joana Prado")).toBeTruthy();
+  });
+
+  it("paginação: trocar a ordenação volta para a página 1", () => {
+    montar(true);
+    const nav = screen.getByRole("navigation", { name: "Paginação" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Próxima página" }));
+    expect(within(nav).getByText("Página 2 de 2 · 30 contatos")).toBeTruthy();
+    fireEvent.click(screen.getByRole("columnheader", { name: /Nome/ }).querySelector("button") as HTMLElement);
+    expect(within(nav).getByText("Página 1 de 2 · 30 contatos")).toBeTruthy();
+    expect(screen.getByText("Joana Prado")).toBeTruthy();
+  });
+
+  it("paginação: trocar de página limpa a seleção da página que saiu", () => {
+    montar(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Joana Prado/ }));
+    expect(screen.getByRole("checkbox", { name: /Joana Prado/ })).toBeChecked();
+    const nav = screen.getByRole("navigation", { name: "Paginação" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Próxima página" }));
+    fireEvent.click(within(nav).getByRole("button", { name: "Página anterior" }));
+    expect(screen.getByRole("checkbox", { name: /Joana Prado/ })).not.toBeChecked();
   });
 });

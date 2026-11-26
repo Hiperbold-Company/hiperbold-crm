@@ -56,7 +56,6 @@ import { ORIGEM_AGENDA_DO_CELULAR } from "@/lib/leads/origem-do-contato";
 import { MergeDialog } from "@/components/contacts/MergeDialog";
 import { PersonalizarColunasDialog } from "@/components/contacts/PersonalizarColunasDialog";
 import { useColunasDeContatos } from "@/hooks/contacts/useColunasDeContatos";
-import { COLUNAS_PADRAO } from "@/lib/contacts/colunas-da-lista";
 import { pedeUtm } from "@/lib/contacts/colunas-da-lista";
 import { EmptyContacts } from "@/components/empty";
 import type { ContactOrderBy } from "@/lib/schemas/contacts";
@@ -76,8 +75,6 @@ const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
  * continua com elas; desligado, o padrão de sempre.
  */
 const COLUNAS_DO_V49 = ["nome", "telefone", "email", "tags", "origem", "ultima_atividade", "acoes"];
-const ehOPadrao = (c: readonly string[]) =>
-  c.length === COLUNAS_PADRAO.length && c.every((id, i) => id === COLUNAS_PADRAO[i]);
 
 export function ContactsListClient() {
   const t = useT();
@@ -112,7 +109,7 @@ export function ContactsListClient() {
   const [duplicadosOpen, setDuplicadosOpen] = useState(false);
   const [colunasOpen, setColunasOpen] = useState(false);
   // As colunas que ESTE usuário escolheu (salvas no servidor, `user_preferences`).
-  const { colunas } = useColunasDeContatos();
+  const { colunas, padrao: colunasPadrao } = useColunasDeContatos();
 
   const podeExcluirEmLote = usePermission("contact.bulk_delete");
   const podeExportar = usePermission("contact.export");
@@ -222,6 +219,7 @@ export function ContactsListClient() {
 
   const handleSort = useCallback(
     (column: ContactOrderBy) => {
+      setPagina(0);
       if (column === orderBy) {
         setOrderDir((d) => (d === "asc" ? "desc" : "asc"));
       } else {
@@ -251,6 +249,14 @@ export function ContactsListClient() {
   const idsMarcadosNaTabela = useMemo<ReadonlySet<string>>(
     () => (todosDoFiltro ? new Set(idsCarregados) : selecionados),
     [todosDoFiltro, idsCarregados, selecionados],
+  );
+
+  const irParaPagina = useCallback(
+    (n: number) => {
+      setPagina(n);
+      if (!todosDoFiltro) setSelecionados(new Set());
+    },
+    [todosDoFiltro],
   );
 
   const limparSelecao = useCallback(() => {
@@ -812,7 +818,7 @@ export function ContactsListClient() {
               orderBy={orderBy}
               orderDir={orderDir}
               onSort={handleSort}
-              colunas={ligado && ehOPadrao(colunas) ? COLUNAS_DO_V49 : colunas}
+              colunas={ligado && colunasPadrao !== false ? COLUNAS_DO_V49 : colunas}
               rotulosDeCampo={rotulosDeCampo}
             />
           </Card>
@@ -827,7 +833,7 @@ export function ContactsListClient() {
                 size="sm"
                 aria-label={t("Página anterior")}
                 disabled={pagina === 0}
-                onClick={() => setPagina((n) => Math.max(0, n - 1))}
+                onClick={() => irParaPagina(Math.max(0, pagina - 1))}
               >
                 ‹ {t("Anterior")}
               </Button>
@@ -845,10 +851,14 @@ export function ContactsListClient() {
                 aria-label={t("Próxima página")}
                 disabled={(pagina >= paginasCarregadas - 1 && !q.hasNextPage) || q.isFetchingNextPage}
                 onClick={() => {
+                  const proxima = pagina + 1;
                   if (pagina >= paginasCarregadas - 1) {
-                    void q.fetchNextPage().then(() => setPagina((n) => n + 1));
+                    // Só avança se a página chegou: falha de rede deixa a pessoa onde estava.
+                    void q.fetchNextPage().then((r) => {
+                      if (!r.isError) irParaPagina(proxima);
+                    });
                   } else {
-                    setPagina((n) => n + 1);
+                    irParaPagina(proxima);
                   }
                 }}
               >
