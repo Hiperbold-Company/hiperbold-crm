@@ -117,6 +117,26 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.location.hash = "";
   vi.mocked(apiClient.get).mockImplementation(async (rota: string) => {
+    // Dados de USO (taxa histórica e tempo na etapa): a tela de sempre os mostra;
+    // o redesign não mostra nenhum.
+    if (String(rota).includes("/win-rates")) {
+      return {
+        data: {
+          inicio: "2025-11-26T00:00:00.000Z",
+          fim: "2026-11-26T00:00:00.000Z",
+          dias: 365,
+          truncado: false,
+          taxas: [
+            { etapa_id: "v1", total: 20, ganhos: 8, percentual: 40, sugestao: 40 },
+            { etapa_id: "v2", total: 7, ganhos: 3, percentual: 43, sugestao: null },
+          ],
+          tempo_na_etapa: {
+            truncado: false,
+            etapas: [{ etapa_id: "v1", quantidade: 14, horas_mediana: 30 }],
+          },
+        },
+      };
+    }
     const id = Object.keys(ETAPAS_API).find((k) => String(rota).includes(k)) ?? VENDAS;
     return { data: { etapas: ETAPAS_API[id], mapeamento: { ...MAPA_VAZIO, won: id === VENDAS ? "v3" : null } } };
   });
@@ -130,9 +150,18 @@ async function abrirTudoDesligado() {
   await waitFor(() => expect(screen.getByTestId(`etapas-${VENDAS}`)).toBeTruthy());
   await waitFor(() => expect(screen.getByTestId(`etapas-${TURMAS}`)).toBeTruthy());
   await waitFor(() => expect(screen.queryAllByTestId("etapas-carregando")).toHaveLength(0));
+  await waitFor(() => expect(screen.getByTestId("tempo-etapa-v1")).toBeTruthy());
 }
 
 describe("onda 7 — Etapas do funil, retrato da chave DESLIGADA", () => {
+  it("a tela de sempre segue mostrando os dados de uso (é do lote do chat principal)", async () => {
+    montar({ ligado: false });
+    await abrirTudoDesligado();
+    await waitFor(() => expect(screen.getByTestId("taxa-v1")).toBeTruthy());
+    expect(screen.getByTestId("usar-taxa-v1")).toBeTruthy();
+    expect(screen.getByTestId("tempo-etapa-v1").textContent).toContain("nesta etapa agora");
+  });
+
   it("admin, dois funis abertos e o editor do primeiro aberto", async () => {
     const { container } = montar({ ligado: false });
     await abrirTudoDesligado();
@@ -176,8 +205,20 @@ describe("onda 7 — Etapas do funil com a chave LIGADA (protótipo v49)", () =>
     expect(within(vendas).getByText("4 etapas")).toBeTruthy();
     expect(within(vendas).getByText("Funil de entrada — conversas novas viram negócio aqui")).toBeTruthy();
     expect(within(turmas).queryByText("Entrada")).toBeNull();
-    // Regra do Filipe: a tela não mostra contagem de negócios em lugar nenhum.
+    // Regra do Filipe: a tela nova não mostra dado de uso em lugar nenhum.
     expect(container.textContent ?? "").not.toMatch(/\d+\s+negócios?/);
+  });
+
+  it("nenhum dado de uso: sem taxa, sem «nesta etapa agora», sem «Usar N%?»", async () => {
+    const { container } = montar({ ligado: true });
+    await esperarEtapas(VENDAS);
+    await waitFor(() =>
+      expect(vi.mocked(apiClient.get).mock.calls.some(([r]) => String(r).includes("/win-rates"))).toBe(true),
+    );
+    fireEvent.click(screen.getByTestId(`abrir-editor-${VENDAS}`));
+    const texto = container.textContent ?? "";
+    expect(texto).not.toMatch(/nesta etapa agora|passaram por esta etapa|passou por esta etapa|Usar \d+%/);
+    expect(container.querySelector('[data-testid^="taxa-"], [data-testid^="usar-taxa-"], [data-testid^="tempo-etapa-"]')).toBeNull();
   });
 
   it("à direita: título do funil + N etapas, cartão Etapas com ajuda e «Adicionar etapa»", async () => {
