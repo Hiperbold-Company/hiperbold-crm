@@ -5520,20 +5520,30 @@
   border: 0;
   border-radius: 9px;
 }
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="barra"] {
+  gap: 8px;
+}
 [data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="visoes"] button {
   padding: 6px 14px;
   border-radius: 7px;
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="visoes"] button:not([aria-selected="true"]) {
   font-weight: 500;
   color: var(--color-text-muted);
 }
 /* Topo da coluna da grade: "TER 17 · N marcados". */
 [data-redesign="ligado"] [data-rd-agenda="coluna-topo"] {
-  height: 44px;
   justify-content: flex-start;
   gap: 8px;
   padding: 0 10px;
 }
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"],
+[data-redesign="ligado"] [data-rd-agenda="horas-topo"] {
+  height: 44px;
+}
 [data-redesign="ligado"] [data-rd-agenda="coluna-topo"] > span:nth-child(2) {
+  height: 26px;
+  min-width: 26px;
   font-size: 16px;
   font-weight: 700;
 }

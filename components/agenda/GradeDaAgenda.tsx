@@ -622,9 +622,11 @@ function ReguaDoAgora({ agora, fuso }: { agora: Date; fuso: string }) {
 }
 
 function ColunaDeHoras() {
+  // Redesign: o espaçador acompanha a altura do topo das colunas de dia (44px).
+  const rd = useMarcaDaAgenda();
   return (
     <div className="w-12 shrink-0 select-none border-r border-border" aria-hidden>
-      <div className="h-8 border-b border-border" />
+      <div className="h-8 border-b border-border" data-rd-agenda={rd("horas-topo")} />
       {HORAS.map((h) => (
         <div
           key={h}

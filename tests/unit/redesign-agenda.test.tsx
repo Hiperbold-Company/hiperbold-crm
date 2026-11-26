@@ -144,6 +144,7 @@ describe("redesign da Agenda e do Radar: ligado marca as peças", () => {
       "coluna-topo",
       "compromisso",
       "grade",
+      "horas-topo",
     ]);
     expect(
       container.querySelector('[data-rd-agenda="grade"] [data-rd-agenda="compromisso"]'),

@@ -24,6 +24,7 @@ export type PecaDaAgenda =
   | "periodo"
   | "campo"
   | "coluna-topo"
+  | "horas-topo"
   | "coluna-contagem"
   | "barra"
   | "visoes"
