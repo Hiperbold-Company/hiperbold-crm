@@ -6520,5 +6520,13 @@
   "Novo visual desligado para esta empresa.": "已为此公司关闭新外观。",
   "Erro ao alterar o novo visual": "更改新外观时出错",
   "Ligado": "开启",
-  "Desligado": "关闭"
+  "Desligado": "关闭",
+  "A aresta entre os dois nós é apagada. Não é possível desfazer.": "两个节点之间的连线将被删除。此操作无法撤销。",
+  "Adicionar caixa": "添加节点",
+  "Então": "那么",
+  "Este nó e as arestas ligadas a ele são apagados. Não é possível desfazer.": "此节点及与其相连的连线将被删除。此操作无法撤销。",
+  "Excluir esta aresta?": "删除这条连线？",
+  "Excluir este nó?": "删除此节点？",
+  "Se": "如果",
+  "Seções das Configurações": "设置分区"
 }

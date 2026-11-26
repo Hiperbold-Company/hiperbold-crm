@@ -33,7 +33,7 @@ function blocoEscuroDoRedesign(): string {
 
 function token(bloco: string, nome: string): string {
   const m = bloco.match(new RegExp(`${nome}:\\s*(#[0-9a-fA-F]{6})\\s*;`));
-  if (!m) throw new Error(`token ${nome} não é um hex literal no bloco escuro do redesign`);
+  if (!m?.[1]) throw new Error(`token ${nome} não é um hex literal no bloco escuro do redesign`);
   return m[1];
 }
 
@@ -46,8 +46,8 @@ function luminancia(hex: string): number {
 }
 
 function contraste(a: string, b: string): number {
-  const [l1, l2] = [luminancia(a), luminancia(b)].sort((x, y) => y - x);
-  return (l1 + 0.05) / (l2 + 0.05);
+  const [la, lb] = [luminancia(a), luminancia(b)];
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
 describe("redesign no escuro: contraste", () => {
