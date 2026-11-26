@@ -201,7 +201,7 @@ export function useFormularioDeResposta({
     return `/api/v1/message-templates/${template?.id}/midias/${indice}`;
   }
 
-  function escolherArquivos(lista: FileList | null) {
+  function escolherArquivos(lista: FileList | readonly File[] | null) {
     if (!lista) return;
     const aceitas: File[] = [];
     for (const file of Array.from(lista)) {
@@ -220,7 +220,7 @@ export function useFormularioDeResposta({
     if (aceitas.length) setNovas((atual) => [...atual, ...aceitas]);
   }
 
-  function escolherAudio(lista: FileList | null) {
+  function escolherAudio(lista: FileList | readonly File[] | null) {
     const file = lista?.[0] ?? null;
     if (!file) {
       setArquivo(null);
