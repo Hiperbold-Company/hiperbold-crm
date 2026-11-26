@@ -138,7 +138,7 @@ export function ListaPadrao<T>({
                     onClick={() => setPilula(p.id)}
                     className={`inline-flex min-h-[30px] items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm ${
                       ativa
-                        ? "border-[var(--color-accent-600)] bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent-600)]"
+                        ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent)]"
                         : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text)]"
                     }`}
                   >
@@ -146,7 +146,7 @@ export function ListaPadrao<T>({
                     <span
                       className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-[5px] text-2xs font-semibold ${
                         ativa
-                          ? "bg-[var(--color-accent-600)] text-[var(--color-accent-fg)]"
+                          ? "bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
                           : "bg-[var(--color-surface-elevated)] text-[var(--color-text-muted)]"
                       }`}
                     >

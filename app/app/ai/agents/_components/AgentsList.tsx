@@ -9,6 +9,7 @@ import { Robot, Plus } from "@/lib/ui/icons";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
 import { useMarcaDaIa, type PecaDaIa } from "@/lib/redesign/ia";
+import { ordenarBarra, useAcaoNoTitulo } from "@/lib/redesign/acao-no-titulo";
 import { useAgentsList } from "@/hooks/ai/useAgents";
 import type { AgentRow } from "@/hooks/ai/useAgent";
 import { AgentCard } from "./AgentCard";
@@ -62,6 +63,7 @@ export function AgentsList({ initialData, canWrite, motivoDoBloqueio = null }: P
   const t = useT();
   const rd = useMarcaDasMetricas();
   const rdIa = useMarcaDaIa();
+  const acaoPrimeiro = useAcaoNoTitulo(1024);
   const { data, isLoading } = useAgentsList({ initialData });
   const [status, setStatus] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
@@ -102,15 +104,20 @@ export function AgentsList({ initialData, canWrite, motivoDoBloqueio = null }: P
         data-rd-metricas={rd("agentes-filtros")}
         data-rd-ia={rdIa("barra")}
       >
-        <AgentsListFilters
-          status={status}
-          onStatusChange={setStatus}
-          query={query}
-          onQueryChange={setQuery}
-          showArchived={showArchived}
-          onShowArchivedChange={setShowArchived}
-        />
-        {canWrite && <BotaoCriarAgente motivo={motivoDoBloqueio} marca={rdIa("acoes")} />}
+        {/* Com a ação na faixa do título (redesign, computador), ela vem antes no
+            DOM para o Tab seguir a ordem que o olho lê; `key` só move o nó. */}
+        {ordenarBarra(acaoPrimeiro, [
+          <AgentsListFilters
+            key="filtros"
+            status={status}
+            onStatusChange={setStatus}
+            query={query}
+            onQueryChange={setQuery}
+            showArchived={showArchived}
+            onShowArchivedChange={setShowArchived}
+          />,
+          canWrite ? <BotaoCriarAgente key="acao" motivo={motivoDoBloqueio} marca={rdIa("acoes")} /> : null,
+        ])}
       </div>
 
       {filtered.length === 0 ? (

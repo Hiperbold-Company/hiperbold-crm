@@ -612,6 +612,14 @@
   --ring: var(--color-accent-400);
 }
 
+/* Botão destrutivo no escuro: o vermelho do redesign (#e08a7a) é claro demais
+   para o `text-white` da variante (2,6:1). Letra escura, como no botão primário
+   (`--color-accent-fg`), dá 8:1. O claro e a chave desligada não mudam. */
+[data-redesign="ligado"][data-theme="dark"] [data-slot="button"][data-variant="destructive"],
+[data-redesign="ligado"] [data-theme="dark"] [data-slot="button"][data-variant="destructive"] {
+  color: var(--color-accent-fg);
+}
+
 /* O protótipo desenha a Inter sem o conjunto estilístico `ss01`. */
 [data-redesign="ligado"] body {
   font-feature-settings:
@@ -4330,6 +4338,35 @@
     margin-block: 0;
   }
   [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="barra"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > [data-rd-ia="barra"] > [data-rd-ia="acoes"] {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    justify-self: end;
+  }
+  /* Onda 6, ordem do Tab: no Conhecimento a ação sobe por cima da chave e do
+     status, que ficam FORA da barra. Para o Tab ler título → ação → chave, a tela
+     põe a ação como primeiro filho do conteúdo (`useAcaoNoTitulo`), e a grade
+     ganha esta segunda forma. O desenho é o mesmo da forma de cima. */
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(32rem);
+    align-content: start;
+    gap: 20px 24px;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"],
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > [data-rd-ia="barra"] {
+    display: contents;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="cabecalho"] {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > *,
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > [data-rd-ia="barra"] > * {
+    grid-column: 1 / -1;
+    margin-block: 0;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > [data-rd-ia="acoes"] {
     grid-column: 2;
     grid-row: 1;
     align-self: start;

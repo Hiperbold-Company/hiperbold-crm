@@ -382,3 +382,79 @@ describe("CSS do redesign da IA: escopado pela chave", () => {
     expect(b).toContain("fit-content(");
   });
 });
+
+/**
+ * Onda 6: ordem do Tab. Com a chave ligada e a largura em que o CSS sobe a ação
+ * à faixa do título, a ação vem ANTES no DOM (o olho lê título → ação → resto).
+ * Medido no navegador em 26/11: o foco ia dos filtros (y=153) ao botão (y=80).
+ */
+describe("onda 6 — a ação na faixa do título vem antes no Tab", () => {
+  function largura(larga: boolean) {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (q: string) => ({
+        matches: larga && /min-width/.test(q),
+        media: q,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+    });
+  }
+  afterEach(() => {
+    // @ts-expect-error — o jsdom não tem matchMedia; volta ao estado de sempre.
+    delete window.matchMedia;
+  });
+
+  const agentes = () => <AgentsList initialData={[AGENTE] as never} canWrite />;
+  const acervo = () => (
+    <AcervoClient
+      initialSources={[MATERIAL] as never}
+      initialChave={CHAVE as never}
+      agentes={[{ id: "a-1", nome: "Atendimento de vendas", materiais: ["s-1"] }]}
+    />
+  );
+
+  it("Agentes: ligada e larga, a ação é o primeiro filho da barra; estreita, o último", () => {
+    largura(true);
+    const larga = nas2Chaves(agentes).ligado.querySelector('[data-rd-ia="barra"]');
+    expect(larga?.firstElementChild?.getAttribute("data-rd-ia")).toBe("acoes");
+    cleanup();
+    largura(false);
+    const estreita = nas2Chaves(agentes).ligado.querySelector('[data-rd-ia="barra"]');
+    expect(estreita?.lastElementChild?.getAttribute("data-rd-ia")).toBe("acoes");
+  });
+
+  it("Conhecimento: ligada e larga, a ação sai da barra e abre o conteúdo (antes da chave)", () => {
+    largura(true);
+    const { ligado } = nas2Chaves(acervo);
+    const conteudo = ligado.querySelector('[data-rd-ia="conteudo"]');
+    expect(conteudo?.firstElementChild?.getAttribute("data-rd-ia")).toBe("acoes");
+    expect(ligado.querySelector('[data-rd-ia="barra"] [data-rd-ia="acoes"]')).toBeNull();
+    expect(ligado.querySelectorAll('[data-testid="acervo-adicionar"]')).toHaveLength(1);
+  });
+
+  for (const [nome, ui] of [
+    ["Agentes", agentes],
+    ["Conhecimento", acervo],
+  ] as const) {
+    it(`${nome}: desligada, o HTML é o mesmo em qualquer largura`, () => {
+      // O id que o Radix gera muda a cada montagem; o resto tem de ser idêntico.
+      const semId = (h: string) => h.replace(/radix-_r_[0-9a-z]+_/g, "radix-id");
+      largura(false);
+      const estreito = semId(nas2Chaves(ui).desligado.html);
+      cleanup();
+      largura(true);
+      expect(semId(nas2Chaves(ui).desligado.html)).toBe(estreito);
+    });
+  }
+
+  it("o CSS tem a segunda forma da grade (ação filha direta do conteúdo) e a põe na coluna 2", () => {
+    const css = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
+    const b = css.slice(css.indexOf("/* redesign: ia ─"), css.indexOf("/* redesign: ia — fim"));
+    expect(b).toMatch(/\[data-rd-ia="pagina"\]:has\(> \[data-rd-ia="conteudo"\] > \[data-rd-ia="acoes"\]\) \{\s*display: grid;/);
+    expect(b).toMatch(
+      /:has\(> \[data-rd-ia="conteudo"\] > \[data-rd-ia="acoes"\]\) > \[data-rd-ia="conteudo"\] > \[data-rd-ia="acoes"\] \{\s*grid-column: 2;\s*grid-row: 1;/,
+    );
+  });
+});

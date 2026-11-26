@@ -222,7 +222,7 @@ export function CallsClient() {
                       className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
                         turn.speaker === "agent"
                           ? "self-start bg-[var(--color-surface-elevated)]"
-                          : "self-end bg-[var(--color-accent-600)] text-[var(--color-accent-fg)]"
+                          : "self-end bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
                       }`}
                     >
                       <div className="mb-1 text-xs opacity-70">
