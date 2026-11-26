@@ -106,9 +106,43 @@ export default async function PipelinesSettingsPage() {
     }),
   );
 
+  const ligado = await redesignNaRequisicao();
+  const cliente = (
+    <PipelinesClient
+      pipelines={pipelines}
+      etapas={etapasPorFunil}
+      podeEditarConfig={podeEditarConfig}
+      podeDuplicar={podeDuplicar}
+      bloqueioPorFunil={bloqueioPorFunil}
+      comandaDisponivel={comandaDisponivel}
+    />
+  );
+
+  if (ligado) {
+    // Onda 7 do redesign: cabeçalho de ponta a ponta (como o protótipo v49) e,
+    // abaixo, «Seus funis» e o funil escolhido, que o próprio cliente desenha.
+    return (
+      <div className="flex h-full min-h-0 flex-col" data-rd-etapas="pagina">
+        <header
+          data-rd-ajustes={marcaDosAjustes(ligado)("cabecalho")}
+          className="flex flex-col gap-1 border-b border-border bg-surface px-6 pb-3.5 pt-[18px]"
+        >
+          <h1>{traduzir("Etapas do funil", idioma)}</h1>
+          <p className="m-0">
+            {podeEditarConfig
+              ? traduzir("As colunas de cada funil, o vocabulário do negócio e os motivos de perda.", idioma)
+              : traduzir("As colunas de cada funil e para onde o agente leva o card em cada passo.", idioma)}
+          </p>
+          <LinkDeAjudaDaTela />
+        </header>
+        {cliente}
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col gap-6 p-6">
-      <header data-rd-ajustes={marcaDosAjustes(await redesignNaRequisicao())("cabecalho")}>
+      <header data-rd-ajustes={marcaDosAjustes(ligado)("cabecalho")}>
         <h1 className="text-2xl font-semibold tracking-tight">
           {traduzir("Etapas do funil", idioma)}
         </h1>
@@ -121,14 +155,7 @@ export default async function PipelinesSettingsPage() {
         </p>
         <LinkDeAjudaDaTela />
       </header>
-      <PipelinesClient
-        pipelines={pipelines}
-        etapas={etapasPorFunil}
-        podeEditarConfig={podeEditarConfig}
-        podeDuplicar={podeDuplicar}
-        bloqueioPorFunil={bloqueioPorFunil}
-        comandaDisponivel={comandaDisponivel}
-      />
+      {cliente}
     </div>
   );
 }

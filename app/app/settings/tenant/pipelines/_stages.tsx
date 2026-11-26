@@ -31,9 +31,11 @@ import { ApiError } from "@/lib/api/types";
 import type { BloqueioDoBotao } from "@/lib/billing/planos/estado-do-bloqueio";
 import { ROTULO_DO_PASSO } from "@/lib/leads/agent-mapping";
 import type { TaxaDaEtapa } from "@/lib/metrics/taxa-da-etapa";
-import { Archive, CaretDown, CaretUp, Plus, Warning } from "@/lib/ui/icons";
+import { Archive, CaretDown, CaretUp, DragHandle, Plus, Trash, Warning } from "@/lib/ui/icons";
 import { SeloDeAutoria } from "@/components/operacao/SeloDeAutoria";
 import { useT } from "@/hooks/i18n/useT";
+import { CORES_DA_ETAPA, depoisDeAoArrastar, mesmaCor } from "@/lib/leads/paleta-da-etapa";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 import { mensagemDeErro } from "./_mapping";
 
@@ -77,6 +79,21 @@ const ROTULO_DO_PAPEL: Readonly<Record<Papel, string>> = {
   won: "Aqui o cliente fecha",
   lost: "Aqui o cliente desiste",
 };
+
+/**
+ * O tipo da etapa como o redesign (onda 7) o nomeia — os três do protótipo v49
+ * («Em andamento», «Ganho», «Perdido») para os mesmos três papéis. O seletor
+ * fica numa linha sem cabeçalho de coluna, então o rótulo diz o tipo por si.
+ */
+const TIPO_DO_PAPEL: Readonly<Record<Papel, string>> = {
+  nenhum: "Em andamento",
+  won: "Ganho",
+  lost: "Perdido",
+};
+
+/** O botão pequeno de ícone das linhas do redesign (setas e arquivar). */
+const CLASSE_MINI =
+  "inline-flex size-[30px] flex-none items-center justify-center rounded-md border border-border-strong bg-surface p-0 text-text hover:bg-surface-elevated disabled:cursor-default disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring";
 
 export function papelDaEtapa(etapa: EtapaDoFunil): Papel {
   if (etapa.is_won) return "won";
@@ -208,6 +225,35 @@ export const ROTULO = {
 } as const;
 
 /**
+ * A frase READ-ONLY dos fluxos armados nesta etapa (issue #3603).
+ *
+ * O gatilho por etapa já existia — quem configurou sabe que ele existe, quem
+ * abre o funil depois não descobre: nenhuma tela dizia «entrar aqui dispara uma
+ * sequência de toques». Esta linha é só a ponte entre o editor de follow-up e a
+ * configuração do funil; ela NÃO edita nada (não há botão, não há seletor), e o
+ * texto é o nome que o dono do fluxo deu a ele.
+ *
+ * Fluxo que pede IA e que nenhum agente com follow-up ligado arma sai com o
+ * aviso entre parênteses: o motor o barra, e a linha não pode prometê-lo.
+ *
+ * `null` quando o campo veio ausente — a leitura dos fluxos falhou ou é cache
+ * antigo. Nesse caso a tela não diz nem «tem» nem «não tem»: `[]` é a única
+ * situação em que «nenhum fluxo» é afirmação verdadeira.
+ */
+export function fraseDosFluxosDaEtapa(
+  etapa: EtapaDoFunil,
+  t: (texto: string) => string = (texto) => texto,
+): string | null {
+  if (!Array.isArray(etapa.fluxos)) return null;
+  if (etapa.fluxos.length === 0) return t("Nenhum fluxo de follow-up armado nesta etapa.");
+  // O fluxo que o motor barra por falta de agente aparece, mas marcado: ele
+  // existe e está parado, e é esse o conserto que quem lê precisa fazer.
+  const aviso = t("não dispara: nenhum agente com follow-up ligado arma este fluxo");
+  const nomes = etapa.fluxos.map((f) => (f.sem_agente ? `${f.name} (${aviso})` : f.name)).join(", ");
+  return `${t("Fluxos de follow-up armados nesta etapa:")} ${nomes}.`;
+}
+
+/**
  * A frase da taxa histórica (issue #1753) — a CONTAGEM com a amostra à vista.
  *
  * Três formas, e as três são honestas com o que a conta sabe:
@@ -283,35 +329,6 @@ export function fraseDeTempoNaEtapa(
 }
 
 /**
- * A frase READ-ONLY dos fluxos armados nesta etapa (issue #3603).
- *
- * O gatilho por etapa já existia — quem configurou sabe que ele existe, quem
- * abre o funil depois não descobre: nenhuma tela dizia «entrar aqui dispara uma
- * sequência de toques». Esta linha é só a ponte entre o editor de follow-up e a
- * configuração do funil; ela NÃO edita nada (não há botão, não há seletor), e o
- * texto é o nome que o dono do fluxo deu a ele.
- *
- * Fluxo que pede IA e que nenhum agente com follow-up ligado arma sai com o
- * aviso entre parênteses: o motor o barra, e a linha não pode prometê-lo.
- *
- * `null` quando o campo veio ausente — a leitura dos fluxos falhou ou é cache
- * antigo. Nesse caso a tela não diz nem «tem» nem «não tem»: `[]` é a única
- * situação em que «nenhum fluxo» é afirmação verdadeira.
- */
-export function fraseDosFluxosDaEtapa(
-  etapa: EtapaDoFunil,
-  t: (texto: string) => string = (texto) => texto,
-): string | null {
-  if (!Array.isArray(etapa.fluxos)) return null;
-  if (etapa.fluxos.length === 0) return t("Nenhum fluxo de follow-up armado nesta etapa.");
-  // O fluxo que o motor barra por falta de agente aparece, mas marcado: ele
-  // existe e está parado, e é esse o conserto que quem lê precisa fazer.
-  const aviso = t("não dispara: nenhum agente com follow-up ligado arma este fluxo");
-  const nomes = etapa.fluxos.map((f) => (f.sem_agente ? `${f.name} (${aviso})` : f.name)).join(", ");
-  return `${t("Fluxos de follow-up armados nesta etapa:")} ${nomes}.`;
-}
-
-/**
  * A contagem ao lado do campo de probabilidade, com o convite só quando a
  * amostra sustenta.
  *
@@ -371,6 +388,9 @@ export function StagesSection({
   bloqueio?: BloqueioDoBotao;
 }) {
   const t = useT();
+  // Antes dos `return` de carregando/erro: hook não pode ficar atrás de condição.
+  const redesign = useRedesign();
+  const [arrastando, setArrastando] = useState<string | null>(null);
   const consulta = useAgentMapping(pipelineId);
   const taxas = useTaxasDasEtapas(pipelineId);
   // Confere o FORMATO antes de confiar: esta chave pode receber o corpo de
@@ -487,6 +507,579 @@ export function StagesSection({
     });
   }
 
+  /**
+   * As peças de UMA linha, montadas em um lugar só: a tela de sempre e a do
+   * redesign (onda 7) desenham as mesmas peças, em posições diferentes.
+   */
+  function partesDaEtapa(etapa: EtapaDoFunil) {
+    const passo = passos.get(etapa.id) ?? null;
+    const taxa = corpoDasTaxas?.taxas.find((linha) => linha.etapa_id === etapa.id) ?? null;
+    const tempo =
+      corpoDasTaxas?.tempo_na_etapa?.etapas.find((linha) => linha.etapa_id === etapa.id) ?? null;
+    const fraseDeTempo = tempo ? fraseDeTempoNaEtapa(tempo, t) : null;
+    const fraseDosFluxos = fraseDosFluxosDaEtapa(etapa, t);
+    const erroDaLinha = erro?.etapaId === etapa.id ? erro.texto : null;
+    const confirmandoAqui = confirmacao?.etapaId === etapa.id ? confirmacao : null;
+    const arquivandoAqui = arquivamento?.etapaId === etapa.id ? arquivamento : null;
+    const destinos = destinosPossiveis(etapas, etapa.id);
+    const chance = (
+      <ProbabilidadeDaEtapa
+        key={`prob-${etapa.id}-${etapa.win_probability ?? "sem"}`}
+        etapa={etapa}
+        desabilitado={ocupado}
+        aoConfirmar={(valor) => aplicar(etapa.id, { win_probability: valor })}
+      />
+    );
+    /* #1532: a janela de "esfriando" é configuração da etapa, não
+          coluna do quadro — ela mora aqui, na segunda linha, com
+          rótulo próprio. Ganhar uma coluna no cabeçalho exigiria
+          medir `LARGURA` em dois lugares e apertar uma linha que já
+          carrega nome, chance, ordem, papel e arquivar. */
+    const janela = (
+      <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+        <span className="font-medium">
+          {t("Janela de esfriando (vazio = 24 h de padrão)")}
+        </span>
+        <JanelaDaEtapa
+          key={`janela-${etapa.id}-${etapa.expected_duration_hours ?? "padrao"}`}
+          etapa={etapa}
+          desabilitado={ocupado}
+          aoConfirmar={(valor) => aplicar(etapa.id, { expected_duration_hours: valor })}
+        />
+      </div>
+    );
+    /* Uma coluna que apareceu no quadro sem o dono ter criado precisa
+          dizer de onde veio — senão o assistente muda o funil e a única
+          pista fica no log que nenhuma tela lê. */
+    const autoria = (
+      <SeloDeAutoria
+        kind={etapa.last_change_actor_kind ?? null}
+        em={etapa.last_change_at ?? null}
+        className={`etapa-autoria-${etapa.id}`}
+      />
+    );
+    /* #3603 — «quais fluxos disparam ao entrar aqui» é LEITURA: texto
+          simples, sem botão nem seletor. O fluxo se configura no editor
+          de follow-up; o funil só diz o que já está armado, para quem
+          suspeita de mensagem automática ter onde conferir. A frase sai
+          quando o campo não veio (ver `fraseDosFluxosDaEtapa`). */
+    const fluxos =
+      fraseDosFluxos ? (
+        <p
+          className="text-xs leading-snug text-text-muted"
+          data-testid={`fluxos-de-${etapa.id}`}
+        >
+          {fraseDosFluxos}
+        </p>
+      ) : null;
+    /* Numa venda com pagamento na entrega o momento que pede ação é o
+          pedido confirmado, não o ganho — e quem sabe qual etapa é essa é
+          a organização. Ver a migration 0440. */
+    const avisar = (
+      <label className="flex items-center gap-2 text-xs text-text-muted">
+        <Switch
+          checked={etapa.avisar_na_central === true}
+          onCheckedChange={(v) => aplicar(etapa.id, { avisar_na_central: v })}
+          disabled={ocupado}
+          aria-label={`${t("Avisar a equipe na Central quando um negócio entrar em")} «${etapa.name}»`}
+          data-testid={`avisar-${etapa.id}`}
+        />
+        {t("Avisar a equipe na Central quando um negócio entrar aqui")}
+      </label>
+    );
+    const fraseDoPasso =
+      passo && (
+        <p className="text-xs text-text-muted" data-testid={`passo-de-${etapa.id}`}>
+          {t("O assistente usa esta etapa para")} «{t(ROTULO_DO_PASSO[passo])}».{" "}
+          <a className="underline underline-offset-2" href={`#${ancoraMapeamento}`}>
+            {t("Mudar isso")}
+          </a>
+        </p>
+      );
+    /* Dado de USO da etapa (taxa histórica #1753 e tempo na etapa #2032): só a tela
+       de sempre mostra. O redesign (onda 7) não mostra dado de uso nenhum. */
+    const uso = (
+      <>
+                  {/* Ganho e perda valem 100 e 0 NA REGRA, então não há
+                      calibração a sugerir ali — a contagem também não diria
+                      nada que a própria coluna já não diga. */}
+                  {corpoDasTaxas && taxa && !etapa.is_won && !etapa.is_lost ? (
+                    <SugestaoDeTaxa
+                      taxa={taxa}
+                      inicio={corpoDasTaxas.inicio}
+                      fim={corpoDasTaxas.fim}
+                      truncado={corpoDasTaxas.truncado}
+                      desabilitado={ocupado}
+                      aoAceitar={(valor) => aplicar(etapa.id, { win_probability: valor })}
+                    />
+                  ) : null}
+                  {/* #2032 — a etapa ATUAL, ao lado da taxa histórica (#1753),
+                      que é de OUTRA população: aquela mede quem passou na
+                      janela, esta quem está aqui agora. Ganho e perda ficam de
+                      fora porque lá a coluna não segura trabalho em curso — o
+                      tempo dela é tempo desde o desfecho, não espera. */}
+                  {!etapa.is_won && !etapa.is_lost && fraseDeTempo ? (
+                    <p
+                      className="text-xs leading-snug text-text-muted"
+                      data-testid={`tempo-etapa-${etapa.id}`}
+                    >
+                      {fraseDeTempo}
+                      {/* Este bloco não tem período: o corte é na leitura dos
+                          negócios abertos, e a frase diz isso — não a da taxa. */}
+                      {corpoDasTaxas?.tempo_na_etapa?.truncado
+                        ? ` ${t("Amostra limitada: este número cobre só parte dos negócios abertos do funil.")}`
+                        : ""}
+                    </p>
+                  ) : null}
+      </>
+    );
+    const paineis = (
+      <>
+        {confirmandoAqui && (
+          <Card
+            className="flex flex-col gap-3 border-warning bg-warning-bg p-4"
+            data-testid={`confirmar-papel-${etapa.id}`}
+          >
+            <p className="text-sm leading-relaxed">{confirmandoAqui.texto}</p>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                data-testid={`confirmar-papel-sim-${etapa.id}`}
+                onClick={() => aplicar(etapa.id, patchDePapel(etapa, confirmandoAqui.papel))}
+              >
+                {t("Marcar mesmo assim")}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmacao(null)}>
+                {t("Cancelar")}
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        {arquivandoAqui && (
+          <Card
+            className="flex flex-col gap-3 border-border p-4"
+            data-testid={`arquivar-painel-${etapa.id}`}
+          >
+            {arquivandoAqui.erro ? (
+              <p className="text-sm leading-relaxed" data-testid={`arquivar-erro-${etapa.id}`}>
+                {arquivandoAqui.erro}
+              </p>
+            ) : arquivandoAqui.negocios === null ? (
+              <p className="text-sm leading-relaxed">
+                {t("Arquivar")} «{etapa.name}»?{" "}
+                {t(
+                  "A coluna sai do quadro e para de receber negócios novos. Nada é apagado — o histórico de quem passou por ela continua guardado —, mas",
+                )}{" "}
+                <strong>{t("não dá para trazer a coluna de volta por aqui")}</strong>.
+              </p>
+            ) : destinos.length === 0 ? (
+              // Sem destino possível não há pergunta a fazer — e mandar
+              // escolher entre nada seria um beco sem saída.
+              <p className="text-sm leading-relaxed" data-testid={`arquivar-sem-destino-${etapa.id}`}>
+                {contagemDeNegocios(arquivandoAqui.negocios, t)}{" "}
+                {arquivandoAqui.negocios === 1
+                  ? t("está nesta etapa e não há outra coluna em aberto para recebê-lo.")
+                  : t(
+                      "estão nesta etapa e não há outra coluna em aberto para recebê-los.",
+                    )}{" "}
+                {t("Crie uma etapa antes de arquivar")} «{etapa.name}».
+              </p>
+            ) : (
+              <>
+                <p className="text-sm leading-relaxed" data-testid={`arquivar-pergunta-${etapa.id}`}>
+                  {contagemDeNegocios(arquivandoAqui.negocios, t)}{" "}
+                  {arquivandoAqui.negocios === 1
+                    ? t("está nesta etapa. Para onde ele vai?")
+                    : t("estão nesta etapa. Para onde eles vão?")}
+                </p>
+                <div className="sm:w-72">
+                  <Select
+                    value={arquivandoAqui.destino ?? ""}
+                    onValueChange={(v) =>
+                      setArquivamento({ ...arquivandoAqui, destino: v })
+                    }
+                  >
+                    <SelectTrigger
+                      aria-label={`${t("Para onde vão os negócios de")} «${etapa.name}»`}
+                      data-testid={`destino-${etapa.id}`}
+                    >
+                      <SelectValue placeholder={t("Escolha a etapa")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {destinos.map((d) => (
+                        <SelectItem key={d.id} value={d.id}>
+                          {d.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            )}
+
+            {/* ⚠️ A SEGUNDA IRREVERSIBILIDADE, e ela era silenciosa.
+                `validarArquivamento` recusa arquivar a etapa de ganho/perda,
+                mas NÃO olha `agent_stage_hint`, e o DELETE não limpa o hint —
+                `resolveDestinoDoAgente` procura o alvo com `!is_archived`,
+                então arquivar simplesmente desliga esse passo do assistente.
+                O mapeamento volta sozinho para «não mover o card», ninguém é
+                avisado, e como a coluna não volta o vínculo só se refaz
+                escolhendo OUTRA etapa. Avisar da coluna e calar sobre isto era
+                contar metade. */}
+            {passo && !arquivandoAqui.erro && (
+              <p
+                className="text-sm leading-relaxed text-warning-fg"
+                data-testid={`arquivar-perde-passo-${etapa.id}`}
+              >
+                {t("Esta etapa é a que o assistente usa para")} «{t(ROTULO_DO_PASSO[passo])}».{" "}
+                {t(
+                  "Arquivando, ele para de mover o card nesse passo até você escolher outra etapa em",
+                )}{" "}
+                <a className="underline underline-offset-2" href={`#${ancoraMapeamento}`}>
+                  «{t("Para onde o card vai em cada passo")}»
+                </a>
+                .
+              </p>
+            )}
+
+            <div className="flex gap-2">
+              {!arquivandoAqui.erro && !(arquivandoAqui.negocios !== null && destinos.length === 0) && (
+                <Button
+                  size="sm"
+                  data-testid={`arquivar-confirmar-${etapa.id}`}
+                  // Com negócios na etapa, arquivar sem destino não é
+                  // oferecido: perder o rastro deles não pode ser um
+                  // clique de distância.
+                  disabled={
+                    ocupado ||
+                    (arquivandoAqui.negocios !== null && !arquivandoAqui.destino)
+                  }
+                  onClick={() => pedirArquivamento(etapa, arquivandoAqui.destino)}
+                >
+                  {arquivandoAqui.negocios === null
+                    ? t("Arquivar")
+                    : t("Mover os negócios e arquivar")}
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => setArquivamento(null)}>
+                {arquivandoAqui.erro ? t("Fechar") : t("Cancelar")}
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        {erroDaLinha && (
+          <Card
+            className="flex items-start gap-3 border-warning bg-warning-bg p-4"
+            data-testid={`etapa-erro-${etapa.id}`}
+          >
+            <Warning size={18} className="mt-0.5 shrink-0 text-warning-fg" aria-hidden />
+            <p className="text-sm leading-relaxed">
+              {erroDaLinha}
+              {passo && erro?.sobrePapel && (
+                <>
+                  {" "}
+                  <a className="underline underline-offset-2" href={`#${ancoraMapeamento}`}>
+                    {t("Ir para o mapeamento do assistente")}
+                  </a>
+                  .
+                </>
+              )}
+            </p>
+          </Card>
+        )}
+      </>
+    );
+    return { passo, chance, uso, janela, autoria, fluxos, avisar, fraseDoPasso, paineis };
+  }
+
+  const formDaNova =
+    nova !== null ? (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Input
+            autoFocus
+            value={nova}
+            maxLength={80}
+            placeholder={t("Nome da nova coluna")}
+            aria-label={t("Nome da nova etapa")}
+            data-testid="nova-etapa-nome"
+            onChange={(e) => setNova(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") criarEtapa();
+              if (e.key === "Escape") setNova(null);
+            }}
+            className="sm:w-72"
+          />
+          <Button
+            size="sm"
+            data-testid="nova-etapa-criar"
+            disabled={ocupado || nova.trim().length === 0}
+            onClick={criarEtapa}
+          >
+            {t("Criar")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setNova(null)}>
+            {t("Cancelar")}
+          </Button>
+        </div>
+    ) : null;
+
+  const erroGeral = erro?.etapaId === null && (
+        <Card
+          className="flex items-start gap-3 border-warning bg-warning-bg p-4"
+          data-testid="etapas-erro"
+        >
+          <Warning size={18} className="mt-0.5 shrink-0 text-warning-fg" aria-hidden />
+          <p className="text-sm leading-relaxed">{erro.texto}</p>
+        </Card>
+      );
+
+  // ─── REDESIGN (onda 7): o cartão «Etapas» do protótipo v49 ─────────────────
+  // As mesmas regras, os mesmos pedidos e os mesmos painéis de cada linha; muda
+  // só o desenho. A linha mostra o que o protótipo mostra (alça, setas, nome,
+  // cor, tipo e arquivar) e o resto da etapa (chance, janela de esfriando,
+  // follow-up, aviso à equipe, passo do assistente e autoria) mora em «Mais
+  // opções das etapas», recolhido. SEM contagem de negócios na linha.
+  if (redesign) {
+    const tituloId = `titulo-etapas-${pipelineId}`;
+    return (
+      <section
+        id={ancoraDasEtapas(pipelineId)}
+        data-testid={`etapas-${pipelineId}`}
+        data-rd-etapas="cartao"
+        aria-labelledby={tituloId}
+        className="flex flex-col gap-3.5 rounded-xl border border-border bg-surface p-5"
+      >
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h2 id={tituloId} className="m-0 text-base font-bold">
+              {t("Etapas")}
+            </h2>
+            <p className="m-0 text-[13px] leading-normal text-text-muted">
+              {t(
+                "São as colunas do funil, da esquerda para a direita. Arraste pela alça ou use as setas para mudar a ordem.",
+              )}
+            </p>
+          </div>
+          <Button
+            type="button"
+            data-testid="nova-etapa"
+            onClick={() => setNova((atual) => atual ?? "")}
+            disabled={bloqueio?.desabilitado}
+            title={bloqueio?.desabilitado ? bloqueio.motivo ?? undefined : undefined}
+          >
+            <Plus size={14} weight="bold" aria-hidden />
+            {t("Adicionar etapa")}
+          </Button>
+        </div>
+        {bloqueio?.desabilitado && (
+          <p className="text-xs text-destructive" data-testid="nova-etapa-bloqueio-motivo">
+            {bloqueio.motivo}
+          </p>
+        )}
+
+        <ul className="flex flex-col gap-2">
+          {etapas.map((etapa, i) => {
+            const partes = partesDaEtapa(etapa);
+            return (
+              <li
+                key={`${etapa.id}:${etapa.name}`}
+                className="flex flex-col gap-2"
+                data-testid={`etapa-${etapa.id}`}
+                onDragOver={(e) => {
+                  if (arrastando) e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const de = arrastando;
+                  setArrastando(null);
+                  if (!de || ocupado) return;
+                  const depois = depoisDeAoArrastar(etapas, de, etapa.id);
+                  if (depois !== undefined) aplicar(de, { depois_de: depois });
+                }}
+              >
+                <div
+                  data-rd-etapas="linha"
+                  className={`flex flex-wrap items-center gap-2 rounded-[10px] border border-border bg-surface px-2.5 py-2 ${
+                    arrastando === etapa.id ? "border-dashed opacity-45" : ""
+                  }`}
+                >
+                  {/* A alça é atalho de mouse: quem usa teclado tem as setas,
+                      que mandam o mesmo pedido (`depoisDeAoArrastar` ≡ `vizinhoAoMover`). */}
+                  <span
+                    aria-hidden
+                    draggable={!ocupado}
+                    title={t("Arrastar para mudar a ordem")}
+                    data-testid={`alca-${etapa.id}`}
+                    onDragStart={(e) => {
+                      setArrastando(etapa.id);
+                      try {
+                        e.dataTransfer.setData("text/plain", etapa.id);
+                        e.dataTransfer.effectAllowed = "move";
+                      } catch {
+                        // jsdom e navegadores antigos sem dataTransfer: o estado basta.
+                      }
+                    }}
+                    onDragEnd={() => setArrastando(null)}
+                    className="inline-flex h-8 w-6 flex-none cursor-grab items-center justify-center rounded-md text-text-muted hover:bg-surface-elevated hover:text-text"
+                  >
+                    <DragHandle size={16} weight="bold" />
+                  </span>
+                  <button
+                    type="button"
+                    className={CLASSE_MINI}
+                    aria-label={`${t("Mover")} «${etapa.name}» ${t("uma coluna para trás")}`}
+                    title={t("Subir")}
+                    data-testid={`subir-${etapa.id}`}
+                    disabled={i === 0 || ocupado}
+                    onClick={() => aplicar(etapa.id, { depois_de: vizinhoAoMover(etapas, i, "subir") })}
+                  >
+                    <CaretUp size={16} aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    className={CLASSE_MINI}
+                    aria-label={`${t("Mover")} «${etapa.name}» ${t("uma coluna para frente")}`}
+                    title={t("Descer")}
+                    data-testid={`descer-${etapa.id}`}
+                    disabled={i === etapas.length - 1 || ocupado}
+                    onClick={() => aplicar(etapa.id, { depois_de: vizinhoAoMover(etapas, i, "descer") })}
+                  >
+                    <CaretDown size={16} aria-hidden />
+                  </button>
+                  <div className="flex min-w-[140px] flex-1">
+                    <NomeDaEtapa
+                      etapa={etapa}
+                      desabilitado={ocupado}
+                      aoConfirmar={(nome) => aplicar(etapa.id, { name: nome })}
+                    />
+                  </div>
+                  {/* A cor é dado da coluna (`crm_stages.color`): o Kanban pinta com ela.
+                      Cor gravada fora da paleta não marca bolinha e não é trocada. */}
+                  <div
+                    role="group"
+                    aria-label={`${t("Cor da etapa")} «${etapa.name}»`}
+                    className="flex flex-none items-center gap-2 px-1.5"
+                  >
+                    {CORES_DA_ETAPA.map((cor) => {
+                      const marcada = mesmaCor(etapa.color, cor.hex);
+                      return (
+                        <button
+                          key={cor.hex}
+                          type="button"
+                          aria-pressed={marcada}
+                          aria-label={`${t(cor.nome)} — «${etapa.name}»`}
+                          title={t(cor.nome)}
+                          disabled={ocupado}
+                          data-testid={`cor-${etapa.id}-${cor.hex.slice(1)}`}
+                          onClick={() => {
+                            if (!marcada) aplicar(etapa.id, { color: cor.hex });
+                          }}
+                          className="size-[18px] flex-none cursor-pointer rounded-full border-0 p-0 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-default"
+                          style={{
+                            backgroundColor: cor.hex,
+                            boxShadow: marcada
+                              ? `0 0 0 2px var(--color-surface), 0 0 0 4px ${cor.hex}`
+                              : undefined,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div className="w-[140px] flex-none">
+                    <Select
+                      value={papelDaEtapa(etapa)}
+                      onValueChange={(v) => escolherPapel(etapa, v as Papel)}
+                      disabled={ocupado}
+                    >
+                      <SelectTrigger
+                        aria-label={`${t("Tipo de")} «${etapa.name}»`}
+                        data-testid={`papel-${etapa.id}`}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(["nenhum", "won", "lost"] as const).map((p) => (
+                          <SelectItem key={p} value={p}>
+                            {t(TIPO_DO_PAPEL[p])}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {/* Arquivar é o único «remover» que existe (o histórico aponta
+                      para a etapa): o ícone é a lixeira do protótipo, o nome é o verdadeiro. */}
+                  <button
+                    type="button"
+                    className={`${CLASSE_MINI} text-error`}
+                    aria-label={`${t("Arquivar")} «${etapa.name}»`}
+                    title={t("Arquivar etapa")}
+                    data-testid={`arquivar-${etapa.id}`}
+                    disabled={ocupado}
+                    onClick={() => {
+                      setErro(null);
+                      setArquivamento({ etapaId: etapa.id, negocios: null, destino: null, erro: null });
+                    }}
+                  >
+                    <Trash size={16} aria-hidden />
+                  </button>
+                </div>
+                {partes.paineis}
+              </li>
+            );
+          })}
+        </ul>
+
+        {formDaNova}
+        {erroGeral}
+
+        <details
+          data-rd-etapas="mais-opcoes"
+          data-testid={`mais-opcoes-das-etapas-${pipelineId}`}
+          className="group rounded-[10px] border border-border"
+        >
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-sm font-semibold focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring">
+            <CaretDown
+              size={14}
+              aria-hidden
+              className="-rotate-90 text-text-muted transition-transform group-open:rotate-0"
+            />
+            {t("Mais opções das etapas")}
+          </summary>
+          <div className="flex flex-col gap-3 border-t border-border p-3.5">
+            <p className="m-0 text-[13px] leading-normal text-text-muted">
+              {t("Chance de fechamento, janela de esfriando, follow-up e aviso à equipe de cada etapa.")}
+            </p>
+            <ul className="flex flex-col gap-3">
+              {etapas.map((etapa) => {
+                const partes = partesDaEtapa(etapa);
+                return (
+                  <li
+                    key={`${etapa.id}:${etapa.name}`}
+                    data-testid={`mais-opcoes-${etapa.id}`}
+                    className="flex flex-col gap-2 rounded-lg bg-surface-elevated p-3"
+                  >
+                    <h3 className="m-0 text-sm font-semibold">{etapa.name}</h3>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                      <span className="font-medium">{t(ROTULO.chance)}</span>
+                      <span className="w-[124px]">{partes.chance}</span>
+                    </div>
+                    {partes.janela}
+                    {partes.fluxos}
+                    {partes.avisar}
+                    {partes.fraseDoPasso}
+                    {partes.autoria}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </details>
+      </section>
+    );
+  }
+
   return (
     <div className="space-y-4" id={ancoraDasEtapas(pipelineId)} data-testid={`etapas-${pipelineId}`}>
       <div className="space-y-1">
@@ -529,17 +1122,7 @@ export function StagesSection({
 
       <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
         {etapas.map((etapa, i) => {
-          const passo = passos.get(etapa.id) ?? null;
-          const taxa = corpoDasTaxas?.taxas.find((linha) => linha.etapa_id === etapa.id) ?? null;
-          const tempo =
-            corpoDasTaxas?.tempo_na_etapa?.etapas.find((linha) => linha.etapa_id === etapa.id) ??
-            null;
-          const fraseDeTempo = tempo ? fraseDeTempoNaEtapa(tempo, t) : null;
-          const fraseDosFluxos = fraseDosFluxosDaEtapa(etapa, t);
-          const erroDaLinha = erro?.etapaId === etapa.id ? erro.texto : null;
-          const confirmandoAqui = confirmacao?.etapaId === etapa.id ? confirmacao : null;
-          const arquivandoAqui = arquivamento?.etapaId === etapa.id ? arquivamento : null;
-          const destinos = destinosPossiveis(etapas, etapa.id);
+          const partes = partesDaEtapa(etapa);
 
           return (
             <li
@@ -572,43 +1155,8 @@ export function StagesSection({
                   <span className="block text-xs font-medium text-text-muted sm:hidden">
                     {t(ROTULO.chance)}
                   </span>
-                  <ProbabilidadeDaEtapa
-                    key={`prob-${etapa.id}-${etapa.win_probability ?? "sem"}`}
-                    etapa={etapa}
-                    desabilitado={ocupado}
-                    aoConfirmar={(valor) => aplicar(etapa.id, { win_probability: valor })}
-                  />
-                  {/* Ganho e perda valem 100 e 0 NA REGRA, então não há
-                      calibração a sugerir ali — a contagem também não diria
-                      nada que a própria coluna já não diga. */}
-                  {corpoDasTaxas && taxa && !etapa.is_won && !etapa.is_lost ? (
-                    <SugestaoDeTaxa
-                      taxa={taxa}
-                      inicio={corpoDasTaxas.inicio}
-                      fim={corpoDasTaxas.fim}
-                      truncado={corpoDasTaxas.truncado}
-                      desabilitado={ocupado}
-                      aoAceitar={(valor) => aplicar(etapa.id, { win_probability: valor })}
-                    />
-                  ) : null}
-                  {/* #2032 — a etapa ATUAL, ao lado da taxa histórica (#1753),
-                      que é de OUTRA população: aquela mede quem passou na
-                      janela, esta quem está aqui agora. Ganho e perda ficam de
-                      fora porque lá a coluna não segura trabalho em curso — o
-                      tempo dela é tempo desde o desfecho, não espera. */}
-                  {!etapa.is_won && !etapa.is_lost && fraseDeTempo ? (
-                    <p
-                      className="text-xs leading-snug text-text-muted"
-                      data-testid={`tempo-etapa-${etapa.id}`}
-                    >
-                      {fraseDeTempo}
-                      {/* Este bloco não tem período: o corte é na leitura dos
-                          negócios abertos, e a frase diz isso — não a da taxa. */}
-                      {corpoDasTaxas?.tempo_na_etapa?.truncado
-                        ? ` ${t("Amostra limitada: este número cobre só parte dos negócios abertos do funil.")}`
-                        : ""}
-                    </p>
-                  ) : null}
+                  {partes.chance}
+                  {partes.uso}
                 </div>
 
                 {/* No empilhado o rótulo vai EM CIMA, como os outros dois: ao
@@ -690,223 +1238,17 @@ export function StagesSection({
                 </Button>
               </div>
 
-              {/* #1532: a janela de "esfriando" é configuração da etapa, não
-                  coluna do quadro — ela mora aqui, na segunda linha, com
-                  rótulo próprio. Ganhar uma coluna no cabeçalho exigiria
-                  medir `LARGURA` em dois lugares e apertar uma linha que já
-                  carrega nome, chance, ordem, papel e arquivar. */}
-              <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
-                <span className="font-medium">
-                  {t("Janela de esfriando (vazio = 24 h de padrão)")}
-                </span>
-                <JanelaDaEtapa
-                  key={`janela-${etapa.id}-${etapa.expected_duration_hours ?? "padrao"}`}
-                  etapa={etapa}
-                  desabilitado={ocupado}
-                  aoConfirmar={(valor) => aplicar(etapa.id, { expected_duration_hours: valor })}
-                />
-              </div>
+              {partes.janela}
 
-              {/* Uma coluna que apareceu no quadro sem o dono ter criado precisa
-                  dizer de onde veio — senão o assistente muda o funil e a única
-                  pista fica no log que nenhuma tela lê. */}
-              <SeloDeAutoria
-                kind={etapa.last_change_actor_kind ?? null}
-                em={etapa.last_change_at ?? null}
-                className={`etapa-autoria-${etapa.id}`}
-              />
+              {partes.autoria}
 
-              {/* #3603 — «quais fluxos disparam ao entrar aqui» é LEITURA: texto
-                  simples, sem botão nem seletor. O fluxo se configura no editor
-                  de follow-up; o funil só diz o que já está armado, para quem
-                  suspeita de mensagem automática ter onde conferir. A frase sai
-                  quando o campo não veio (ver `fraseDosFluxosDaEtapa`). */}
-              {fraseDosFluxos ? (
-                <p
-                  className="text-xs leading-snug text-text-muted"
-                  data-testid={`fluxos-de-${etapa.id}`}
-                >
-                  {fraseDosFluxos}
-                </p>
-              ) : null}
+              {partes.fluxos}
 
-              {/* Numa venda com pagamento na entrega o momento que pede ação é o
-                  pedido confirmado, não o ganho — e quem sabe qual etapa é essa é
-                  a organização. Ver a migration 0440. */}
-              <label className="flex items-center gap-2 text-xs text-text-muted">
-                <Switch
-                  checked={etapa.avisar_na_central === true}
-                  onCheckedChange={(v) => aplicar(etapa.id, { avisar_na_central: v })}
-                  disabled={ocupado}
-                  aria-label={`${t("Avisar a equipe na Central quando um negócio entrar em")} «${etapa.name}»`}
-                  data-testid={`avisar-${etapa.id}`}
-                />
-                {t("Avisar a equipe na Central quando um negócio entrar aqui")}
-              </label>
+              {partes.avisar}
 
-              {passo && (
-                <p className="text-xs text-text-muted" data-testid={`passo-de-${etapa.id}`}>
-                  {t("O assistente usa esta etapa para")} «{t(ROTULO_DO_PASSO[passo])}».{" "}
-                  <a className="underline underline-offset-2" href={`#${ancoraMapeamento}`}>
-                    {t("Mudar isso")}
-                  </a>
-                </p>
-              )}
+              {partes.fraseDoPasso}
 
-              {confirmandoAqui && (
-                <Card
-                  className="flex flex-col gap-3 border-warning bg-warning-bg p-4"
-                  data-testid={`confirmar-papel-${etapa.id}`}
-                >
-                  <p className="text-sm leading-relaxed">{confirmandoAqui.texto}</p>
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      data-testid={`confirmar-papel-sim-${etapa.id}`}
-                      onClick={() => aplicar(etapa.id, patchDePapel(etapa, confirmandoAqui.papel))}
-                    >
-                      {t("Marcar mesmo assim")}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setConfirmacao(null)}>
-                      {t("Cancelar")}
-                    </Button>
-                  </div>
-                </Card>
-              )}
-
-              {arquivandoAqui && (
-                <Card
-                  className="flex flex-col gap-3 border-border p-4"
-                  data-testid={`arquivar-painel-${etapa.id}`}
-                >
-                  {arquivandoAqui.erro ? (
-                    <p className="text-sm leading-relaxed" data-testid={`arquivar-erro-${etapa.id}`}>
-                      {arquivandoAqui.erro}
-                    </p>
-                  ) : arquivandoAqui.negocios === null ? (
-                    <p className="text-sm leading-relaxed">
-                      {t("Arquivar")} «{etapa.name}»?{" "}
-                      {t(
-                        "A coluna sai do quadro e para de receber negócios novos. Nada é apagado — o histórico de quem passou por ela continua guardado —, mas",
-                      )}{" "}
-                      <strong>{t("não dá para trazer a coluna de volta por aqui")}</strong>.
-                    </p>
-                  ) : destinos.length === 0 ? (
-                    // Sem destino possível não há pergunta a fazer — e mandar
-                    // escolher entre nada seria um beco sem saída.
-                    <p className="text-sm leading-relaxed" data-testid={`arquivar-sem-destino-${etapa.id}`}>
-                      {contagemDeNegocios(arquivandoAqui.negocios, t)}{" "}
-                      {arquivandoAqui.negocios === 1
-                        ? t("está nesta etapa e não há outra coluna em aberto para recebê-lo.")
-                        : t(
-                            "estão nesta etapa e não há outra coluna em aberto para recebê-los.",
-                          )}{" "}
-                      {t("Crie uma etapa antes de arquivar")} «{etapa.name}».
-                    </p>
-                  ) : (
-                    <>
-                      <p className="text-sm leading-relaxed" data-testid={`arquivar-pergunta-${etapa.id}`}>
-                        {contagemDeNegocios(arquivandoAqui.negocios, t)}{" "}
-                        {arquivandoAqui.negocios === 1
-                          ? t("está nesta etapa. Para onde ele vai?")
-                          : t("estão nesta etapa. Para onde eles vão?")}
-                      </p>
-                      <div className="sm:w-72">
-                        <Select
-                          value={arquivandoAqui.destino ?? ""}
-                          onValueChange={(v) =>
-                            setArquivamento({ ...arquivandoAqui, destino: v })
-                          }
-                        >
-                          <SelectTrigger
-                            aria-label={`${t("Para onde vão os negócios de")} «${etapa.name}»`}
-                            data-testid={`destino-${etapa.id}`}
-                          >
-                            <SelectValue placeholder={t("Escolha a etapa")} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {destinos.map((d) => (
-                              <SelectItem key={d.id} value={d.id}>
-                                {d.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </>
-                  )}
-
-                  {/* ⚠️ A SEGUNDA IRREVERSIBILIDADE, e ela era silenciosa.
-                      `validarArquivamento` recusa arquivar a etapa de ganho/perda,
-                      mas NÃO olha `agent_stage_hint`, e o DELETE não limpa o hint —
-                      `resolveDestinoDoAgente` procura o alvo com `!is_archived`,
-                      então arquivar simplesmente desliga esse passo do assistente.
-                      O mapeamento volta sozinho para «não mover o card», ninguém é
-                      avisado, e como a coluna não volta o vínculo só se refaz
-                      escolhendo OUTRA etapa. Avisar da coluna e calar sobre isto era
-                      contar metade. */}
-                  {passo && !arquivandoAqui.erro && (
-                    <p
-                      className="text-sm leading-relaxed text-warning-fg"
-                      data-testid={`arquivar-perde-passo-${etapa.id}`}
-                    >
-                      {t("Esta etapa é a que o assistente usa para")} «{t(ROTULO_DO_PASSO[passo])}».{" "}
-                      {t(
-                        "Arquivando, ele para de mover o card nesse passo até você escolher outra etapa em",
-                      )}{" "}
-                      <a className="underline underline-offset-2" href={`#${ancoraMapeamento}`}>
-                        «{t("Para onde o card vai em cada passo")}»
-                      </a>
-                      .
-                    </p>
-                  )}
-
-                  <div className="flex gap-2">
-                    {!arquivandoAqui.erro && !(arquivandoAqui.negocios !== null && destinos.length === 0) && (
-                      <Button
-                        size="sm"
-                        data-testid={`arquivar-confirmar-${etapa.id}`}
-                        // Com negócios na etapa, arquivar sem destino não é
-                        // oferecido: perder o rastro deles não pode ser um
-                        // clique de distância.
-                        disabled={
-                          ocupado ||
-                          (arquivandoAqui.negocios !== null && !arquivandoAqui.destino)
-                        }
-                        onClick={() => pedirArquivamento(etapa, arquivandoAqui.destino)}
-                      >
-                        {arquivandoAqui.negocios === null
-                          ? t("Arquivar")
-                          : t("Mover os negócios e arquivar")}
-                      </Button>
-                    )}
-                    <Button size="sm" variant="ghost" onClick={() => setArquivamento(null)}>
-                      {arquivandoAqui.erro ? t("Fechar") : t("Cancelar")}
-                    </Button>
-                  </div>
-                </Card>
-              )}
-
-              {erroDaLinha && (
-                <Card
-                  className="flex items-start gap-3 border-warning bg-warning-bg p-4"
-                  data-testid={`etapa-erro-${etapa.id}`}
-                >
-                  <Warning size={18} className="mt-0.5 shrink-0 text-warning-fg" aria-hidden />
-                  <p className="text-sm leading-relaxed">
-                    {erroDaLinha}
-                    {passo && erro?.sobrePapel && (
-                      <>
-                        {" "}
-                        <a className="underline underline-offset-2" href={`#${ancoraMapeamento}`}>
-                          {t("Ir para o mapeamento do assistente")}
-                        </a>
-                        .
-                      </>
-                    )}
-                  </p>
-                </Card>
-              )}
+              {partes.paineis}
             </li>
           );
         })}
@@ -932,44 +1274,10 @@ export function StagesSection({
           )}
         </>
       ) : (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Input
-            autoFocus
-            value={nova}
-            maxLength={80}
-            placeholder={t("Nome da nova coluna")}
-            aria-label={t("Nome da nova etapa")}
-            data-testid="nova-etapa-nome"
-            onChange={(e) => setNova(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") criarEtapa();
-              if (e.key === "Escape") setNova(null);
-            }}
-            className="sm:w-72"
-          />
-          <Button
-            size="sm"
-            data-testid="nova-etapa-criar"
-            disabled={ocupado || nova.trim().length === 0}
-            onClick={criarEtapa}
-          >
-            {t("Criar")}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setNova(null)}>
-            {t("Cancelar")}
-          </Button>
-        </div>
+        formDaNova
       )}
 
-      {erro?.etapaId === null && (
-        <Card
-          className="flex items-start gap-3 border-warning bg-warning-bg p-4"
-          data-testid="etapas-erro"
-        >
-          <Warning size={18} className="mt-0.5 shrink-0 text-warning-fg" aria-hidden />
-          <p className="text-sm leading-relaxed">{erro.texto}</p>
-        </Card>
-      )}
+      {erroGeral}
     </div>
   );
 }
