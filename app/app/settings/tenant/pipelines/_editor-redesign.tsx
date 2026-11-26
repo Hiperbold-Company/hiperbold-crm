@@ -59,9 +59,9 @@ export function EditorDoRedesign({
   const campo = (rotulo: string, valor: string, mudar: (v: string) => void, exemplo: string, id: string) => (
     <div className="flex min-w-[160px] flex-1 flex-col gap-1.5">
       <Label htmlFor={id} className="text-[13px] font-semibold">
-        {t(rotulo)}
+        {rotulo}
       </Label>
-      <Input id={id} value={valor} placeholder={t(exemplo)} onChange={(e) => mudar(e.target.value)} />
+      <Input id={id} value={valor} placeholder={exemplo} onChange={(e) => mudar(e.target.value)} />
     </div>
   );
 
@@ -82,9 +82,9 @@ export function EditorDoRedesign({
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
-          {campo("Negócio", deal, setDeal, "Ex.: Pedido", `${base}-negocio`)}
-          {campo("Ganho", won, setWon, "Ex.: Pago", `${base}-ganho`)}
-          {campo("Perdido", lost, setLost, "Ex.: Cancelado", `${base}-perdido`)}
+          {campo(t("Negócio"), deal, setDeal, t("Ex.: Pedido"), `${base}-negocio`)}
+          {campo(t("Ganho"), won, setWon, t("Ex.: Pago"), `${base}-ganho`)}
+          {campo(t("Perdido"), lost, setLost, t("Ex.: Cancelado"), `${base}-perdido`)}
         </div>
         <div
           role="status"
