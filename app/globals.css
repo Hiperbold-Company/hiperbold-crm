@@ -7777,3 +7777,538 @@
   }
 }
 /* redesign: onda5 celular — fim ─────────────────────── */
+
+/* redesign: respostas ───────────────────────────────
+   Respostas rápidas (/app/templates) como o protótipo v49
+   (`RespostasRapidas.dc.html`): faixa do título com "Nova resposta", aviso do
+   "/", e duas colunas — a lista (abas, busca, pastas) e o editor inline. As
+   peças são `data-rd-respostas` de `RespostasRedesign`/`EditorDeResposta`, que
+   só montam com a chave ligada. */
+[data-redesign="ligado"] [data-rd-respostas="pagina"] {
+  padding: 24px 28px 120px;
+  overflow-y: auto;
+}
+[data-redesign="ligado"] [data-rd-respostas="tela"] {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+[data-redesign="ligado"] [data-rd-respostas="cabecalho"] {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+[data-redesign="ligado"] [data-rd-respostas="cabecalho"] > div {
+  flex: 1;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-respostas="cabecalho"] h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-respostas="cabecalho"] p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-respostas="aviso"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-respostas="aviso"] > svg {
+  flex: none;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-respostas="atalho"] {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="colunas"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  [data-redesign="ligado"] [data-rd-respostas="colunas"] {
+    grid-template-columns: 400px minmax(0, 1fr);
+  }
+}
+
+/* ---- Lista ------------------------------------------------------------- */
+[data-redesign="ligado"] [data-rd-respostas="lista"] {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+[data-redesign="ligado"] [data-rd-respostas="abas"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-respostas="mais-acoes"] {
+  margin-left: auto;
+}
+[data-redesign="ligado"] [data-rd-respostas="aba"] {
+  margin-right: 14px;
+  padding: 10px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="aba"]:hover {
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-respostas="aba"][aria-pressed="true"] {
+  color: var(--color-accent);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-respostas="contagem"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="aba"][aria-pressed="true"] [data-rd-respostas="contagem"] {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-respostas="filtros"] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 8px;
+}
+[data-redesign="ligado"] [data-rd-respostas="busca"] {
+  position: relative;
+}
+[data-redesign="ligado"] [data-rd-respostas="busca"] > svg {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+[data-redesign="ligado"] [data-rd-respostas="busca"] > input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-respostas="busca"] > input:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-respostas="pastas"] {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-redesign="ligado"] [data-rd-respostas="pastas"]::-webkit-scrollbar {
+  display: none;
+}
+[data-redesign="ligado"] [data-rd-respostas="pasta"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="pasta"][aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="itens"] {
+  max-height: 560px;
+  overflow-y: auto;
+}
+[data-redesign="ligado"] [data-rd-respostas="itens"] > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-redesign="ligado"] [data-rd-respostas="item"] {
+  position: relative;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-respostas="item"] > button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px 12px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="item"]:hover {
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-respostas="item"][data-aberto="true"] {
+  background: var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-respostas="item"][data-aberto="true"]::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-respostas="item"][data-arrastando="true"] {
+  box-shadow: var(--rd-mt-sombra-hover);
+}
+[data-redesign="ligado"] [data-rd-respostas="item"] > button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-respostas="alca"] {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  display: inline-flex;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  cursor: grab;
+  opacity: 0;
+}
+[data-redesign="ligado"] [data-rd-respostas="item"]:hover [data-rd-respostas="alca"],
+[data-redesign="ligado"] [data-rd-respostas="alca"]:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  [data-redesign="ligado"] [data-rd-respostas="alca"] {
+    opacity: 1;
+  }
+}
+[data-redesign="ligado"] [data-rd-respostas="item-topo"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-respostas="item-titulo"] {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-respostas="selo-compartilhada"],
+[data-redesign="ligado"] [data-rd-respostas="selo-pasta"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="selo-compartilhada"] {
+  margin-left: auto;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-respostas="selo-pasta"] {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-respostas="item-resumo"] {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-respostas="item-meta"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-respostas="vazio"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 24px;
+  text-align: center;
+}
+[data-redesign="ligado"] [data-rd-respostas="vazio"] > strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="vazio"] > span {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* ---- Editor ------------------------------------------------------------ */
+[data-redesign="ligado"] [data-rd-respostas="editor"],
+[data-redesign="ligado"] [data-rd-respostas="editor-form"] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+[data-redesign="ligado"] [data-rd-respostas="editor"] {
+  padding: 20px 22px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-respostas="editor-topo"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+[data-redesign="ligado"] [data-rd-respostas="editor-topo"] > h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--color-text);
+  font-size: 16px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-respostas="apagar"] {
+  border-color: var(--color-border-strong);
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-respostas="apagar"]:hover {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-respostas="linha-titulo"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+@media (min-width: 640px) {
+  [data-redesign="ligado"] [data-rd-respostas="linha-titulo"] {
+    grid-template-columns: minmax(0, 1fr) 180px;
+  }
+}
+[data-redesign="ligado"] [data-rd-respostas="campo"] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-respostas="campo"][data-largura="pasta"] {
+  max-width: 260px;
+}
+[data-redesign="ligado"] [data-rd-respostas="campo"] > label,
+[data-redesign="ligado"] [data-rd-respostas="rotulo"] {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="inserir"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-respostas="variavel"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px dashed var(--color-accent);
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="variavel"]:hover {
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-respostas="dica"] {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-respostas="erro"] {
+  color: var(--color-error);
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-respostas="anexar"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 10px;
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="anexar"]:hover {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] input:focus-visible + [data-rd-respostas="anexar"] {
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-respostas="miniaturas"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-redesign="ligado"] [data-rd-respostas="miniaturas"] > li {
+  position: relative;
+}
+[data-redesign="ligado"] [data-rd-respostas="miniaturas"] img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  object-fit: cover;
+}
+[data-redesign="ligado"] [data-rd-respostas="miniaturas"] button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="audio"] {
+  width: 100%;
+  height: 36px;
+}
+[data-redesign="ligado"] [data-rd-respostas="anexo-audio"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-respostas="anexo-audio"] > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-redesign="ligado"] [data-rd-respostas="opcao"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+[data-redesign="ligado"] [data-rd-respostas="opcao"] > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-redesign="ligado"] [data-rd-respostas="opcao"] label {
+  font-size: 14px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="rodape"] {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+[data-redesign="ligado"] [data-rd-respostas="leitura-aviso"] {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-respostas="leitura-titulo"] {
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="leitura-texto"] {
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+/* redesign: respostas — fim ─────────────────────── */
