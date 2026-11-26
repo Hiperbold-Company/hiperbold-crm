@@ -11516,5 +11516,12 @@
   "As colunas de cada funil e para onde o agente leva o card em cada passo.": "Her huninin sütunları ve ajanın kartı her adımda nereye taşıdığı.",
   "Sequências de tarefas para montar uma vez e aplicar a cada negócio.": "Bir kez kurup her fırsata uyguladığınız görev dizileri.",
   "Novo plano de tarefa": "Yeni görev planı",
-  "{n} de {total} planos": "{total} plandan {n}"
+  "{n} de {total} planos": "{total} plandan {n}",
+  "Visão": "Görünüm",
+  "{n} tarefa em aberto": "{n} açık görev",
+  "{n} tarefas em aberto": "{n} açık görev",
+  "Próximas": "Yaklaşan",
+  "Concluídas": "Tamamlananlar",
+  "Mais filtros": "Daha fazla filtre",
+  "Mostrar concluídas": "Tamamlananları göster"
 }
