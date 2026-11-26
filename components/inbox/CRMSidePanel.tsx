@@ -507,7 +507,7 @@ function InboxLeadEditor({
       {leads.length === 1 && rd("negocio-unico") ? (
         /* Redesign (onda 7, v49): título e valor na mesma linha, em negrito;
            situação e "funil · etapa" embaixo. Mesmos dados e `data-testid`. */
-        <div data-testid="inbox-lead-unico" data-rd-chat={rd("negocio-unico")} className="space-y-1 text-[13px]">
+        <div data-testid="inbox-lead-unico" data-rd-chat={rd("negocio-unico")} className="space-y-1 text-xs">
           <div data-rd-chat={rd("negocio-linha")} className="flex items-start justify-between gap-3 text-sm font-semibold text-text">
             <span className="min-w-0 wrap-anywhere">{ativo.title}</span>
             <span data-testid="inbox-lead-unico-valor" className="shrink-0 text-right tabular-nums">
@@ -774,7 +774,7 @@ function CamposDoFunil({
   if (rd("campos-do-funil")) {
     return (
       <details data-rd-chat={rd("campos-do-funil")} className="group rounded-md border border-border">
-        <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 px-3 text-[13px] font-semibold text-text">
+        <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 px-3 text-xs font-semibold text-text">
           {t("Campos do funil")}
           <CaretRight size={14} aria-hidden className="text-muted-foreground transition-transform group-open:rotate-90" />
         </summary>
@@ -817,7 +817,7 @@ function BotaoDeRecolherDoPainel({
       <button
         type="button"
         onClick={onAlternar}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:text-text focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex h-11 w-11 items-center lg:h-9 lg:w-9 justify-center rounded-md text-muted-foreground hover:text-text focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         aria-label={rotulo}
         aria-expanded={!recolhido}
         title={rotulo}
@@ -905,13 +905,13 @@ function SecaoDadosDoContato({
     <section data-rd-chat={rd("contato-dados")} className="space-y-2.5">
       <h3 className="text-xs font-semibold text-text">{t("Contato")}</h3>
       {email && (
-        <div data-rd-chat={rd("contato-par")} className="flex justify-between gap-3 text-[13px]">
+        <div data-rd-chat={rd("contato-par")} className="flex justify-between gap-3 text-xs">
           <span className="text-muted-foreground">{t("E-mail")}</span>
           <span className="min-w-0 text-right wrap-anywhere">{email}</span>
         </div>
       )}
       {origem && (
-        <div data-rd-chat={rd("contato-par")} className="flex justify-between gap-3 text-[13px]">
+        <div data-rd-chat={rd("contato-par")} className="flex justify-between gap-3 text-xs">
           <span className="text-muted-foreground">{t("Entrou por")}</span>
           <span className="min-w-0 text-right wrap-anywhere">{origem}</span>
         </div>
@@ -1292,12 +1292,12 @@ export function CRMSidePanel({
                oculta no "Personalizar lateral". */
             <div className="flex flex-wrap justify-center gap-1.5 pt-1" data-rd-chat={rd("contato-acoes")}>
               {contactId && (
-                <Button asChild size="sm" variant="outline" className="h-8 px-3 text-[13px]">
+                <Button asChild size="sm" variant="outline" className="h-11 px-3 text-xs lg:h-8">
                   <Link href={`/app/contacts/${contactId}`}>{t("Ver contato")}</Link>
                 </Button>
               )}
               {contactId && conversation ? (
-                <Button asChild size="sm" variant="outline" className="h-8 px-3 text-[13px]">
+                <Button asChild size="sm" variant="outline" className="h-11 px-3 text-xs lg:h-8">
                   <Link href={`/app/agenda?contato=${contactId}&conversa=${conversation.id}`}>{t("Marcar compromisso")}</Link>
                 </Button>
               ) : null}

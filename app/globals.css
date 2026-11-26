@@ -2808,8 +2808,17 @@
 [data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a:hover {
   background: var(--color-surface-elevated);
 }
-[data-redesign="ligado"] [data-rd-chat="contato-cartao"] > .text-xs {
+/* 13px do protótipo nas peças da ficha (o TSX usa a escala: text-xs). */
+[data-redesign="ligado"] [data-rd-chat="contato-cartao"] > .text-xs,
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a,
+[data-redesign="ligado"] [data-rd-chat="contato-par"],
+[data-redesign="ligado"] [data-rd-chat="negocio-unico"],
+[data-redesign="ligado"] [data-rd-chat="campos-do-funil"] > summary,
+[data-redesign="ligado"] [data-rd-chat="ficha-rodape"] button {
   font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-chat="negocio-unico"] > [data-rd-chat="negocio-linha"] {
+  font-size: 14px;
 }
 [data-redesign="ligado"] [data-rd-chat="secao-topo"] > h3 {
   font-size: 12px;

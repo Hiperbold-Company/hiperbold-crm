@@ -128,7 +128,7 @@ export function DialogoDosModulos({ modulos, onSalvos, comRotulo }: Props) {
         {comRotulo ? (
           <button
             type="button"
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-surface hover:text-text focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex min-h-11 items-center gap-1.5 lg:min-h-8 rounded-md px-2 text-xs text-muted-foreground hover:bg-surface hover:text-text focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Gear size={14} aria-hidden />
             {t("Personalizar lateral")}
