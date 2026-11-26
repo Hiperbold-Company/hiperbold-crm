@@ -11431,5 +11431,21 @@
   "Liga o novo visual só para esta empresa. As outras continuam no visual atual.": "Yeni görünümü yalnızca bu şirket için açar. Diğerleri mevcut görünümde kalır.",
   "Novo visual ligado para esta empresa.": "Bu şirket için yeni görünüm açıldı.",
   "Novo visual desligado para esta empresa.": "Bu şirket için yeni görünüm kapatıldı.",
-  "Erro ao alterar o novo visual": "Yeni görünüm değiştirilirken hata oluştu"
+  "Erro ao alterar o novo visual": "Yeni görünüm değiştirilirken hata oluştu",
+  "Conexão usada nesta conversa": "Bu konuşmada kullanılan bağlantı",
+  "Equipe:": "Ekip:",
+  "Lista do radar": "Radar listesi",
+  "Mais de 1 dia": "1 günden fazla",
+  "Mais de 3 dias": "3 günden fazla",
+  "Mostrar tudo": "Tümünü göster",
+  "Nada parado com esses filtros. Quando alguém esfriar, aparece aqui.": "Bu filtrelerle bekleyen bir şey yok. Biri soğuduğunda burada görünür.",
+  "Ninguém esfriando. Bom trabalho!": "Soğuyan kimse yok. Harika iş!",
+  "Parado há": "Bekliyor:",
+  "Parado há mais de": "Şu süreden fazla bekleyen",
+  "Passar para…": "Şuna devret…",
+  "conversa, da mais antiga para a mais recente": "konuşma, en eskiden en yeniye",
+  "conversas, da mais antiga para a mais recente": "konuşma, en eskiden en yeniye",
+  "em negócios parados": "bekleyen fırsatlarda",
+  "esfriando": "soğuyor",
+  "sem resposta há mais de 3 dias": "3 günden fazladır yanıtsız"
 }

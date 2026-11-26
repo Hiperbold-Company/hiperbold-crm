@@ -14880,5 +14880,21 @@
   "Informe um CEP com 8 dígitos.": "Enter an 8-digit CEP (Brazilian postal code).",
   "Preencha o endereço completo: rua, número, bairro e cidade.": "Fill in the full address: street, number, neighborhood and city.",
   "Informe a UF (sigla do estado, como SP).": "Enter the state (two-letter code, such as SP).",
-  "Preencha os dados de quem paga: nome, CPF ou CNPJ, e-mail, celular com DDD e endereço completo (CEP, rua, número, bairro, cidade e UF).": "Fill in the payer's details: name, CPF or CNPJ, email, mobile with area code and full address (CEP, street, number, neighborhood, city and state)."
+  "Preencha os dados de quem paga: nome, CPF ou CNPJ, e-mail, celular com DDD e endereço completo (CEP, rua, número, bairro, cidade e UF).": "Fill in the payer's details: name, CPF or CNPJ, email, mobile with area code and full address (CEP, street, number, neighborhood, city and state).",
+  "Conexão usada nesta conversa": "Connection used in this conversation",
+  "Equipe:": "Team:",
+  "Lista do radar": "Radar list",
+  "Mais de 1 dia": "More than 1 day",
+  "Mais de 3 dias": "More than 3 days",
+  "Mostrar tudo": "Show all",
+  "Nada parado com esses filtros. Quando alguém esfriar, aparece aqui.": "Nothing stalled with these filters. When someone goes cold, they show up here.",
+  "Ninguém esfriando. Bom trabalho!": "Nobody going cold. Nice work!",
+  "Parado há": "Stalled for",
+  "Parado há mais de": "Stalled for more than",
+  "Passar para…": "Hand over to…",
+  "conversa, da mais antiga para a mais recente": "conversation, oldest to newest",
+  "conversas, da mais antiga para a mais recente": "conversations, oldest to newest",
+  "em negócios parados": "in stalled deals",
+  "esfriando": "going cold",
+  "sem resposta há mais de 3 dias": "no reply for more than 3 days"
 }

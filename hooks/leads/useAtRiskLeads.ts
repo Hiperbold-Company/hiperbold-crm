@@ -27,12 +27,23 @@ export interface AtRiskData {
   propostas_esperando_revisao: PropostaEsperandoRevisao[];
 }
 
-/** Radar de risco (C1). Polling 60s — a atividade dos leads muda no worker/inbox. */
-export function useAtRiskLeads() {
+/**
+ * Radar de risco (C1). Polling 60s — a atividade dos leads muda no worker/inbox.
+ *
+ * Sem argumento, chave e URL são as de sempre (o quadro do funil divide este
+ * cache). `minHours` só existe para o filtro "Parado há mais de" do Radar
+ * redesenhado, e vira outra chave para não misturar as duas listas.
+ */
+export function useAtRiskLeads(minHours?: number) {
+  const comFiltro = minHours !== undefined;
   return useQuery({
-    queryKey: ["leads-at-risk"],
+    queryKey: comFiltro ? ["leads-at-risk", minHours] : ["leads-at-risk"],
     refetchInterval: 60_000,
     queryFn: () =>
-      apiClient.get<{ data: AtRiskData }>(`/api/v1/leads/at-risk`).then((r) => r.data),
+      apiClient
+        .get<{ data: AtRiskData }>(
+          comFiltro ? `/api/v1/leads/at-risk?min_hours=${minHours}` : `/api/v1/leads/at-risk`,
+        )
+        .then((r) => r.data),
   });
 }

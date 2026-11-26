@@ -5359,8 +5359,15 @@
   color: var(--color-text);
 }
 [data-redesign="ligado"] [data-rd-agenda="radar-cabecalho"] p {
-  font-size: 13px;
+  margin-top: 4px;
+  font-size: 14px;
   color: var(--color-text-muted);
+}
+/* Radar do protótipo: coluna central de até 1180px (Radar.dc.html). */
+[data-redesign="ligado"] [data-rd-agenda="radar-tela"] {
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
 }
 [data-redesign="ligado"] [data-rd-agenda="radar-aviso"] {
   border-radius: 12px;
