@@ -567,8 +567,10 @@ export function AgendaClient({
   // Sem `useMemo`: o "agora" muda a cada render, como o `agora={new Date()}` que o
   // histórico recebe abaixo — memorizar congelaria a contagem no primeiro frame.
   const agoraDoResumo = new Date();
+  // A rota devolve no máximo 200 por página (o padrão de `limite`): chegando a
+  // 200, o número seria um piso disfarçado de total — então o resumo some.
   const pelaFrente =
-    futurosDoResumo === undefined
+    futurosDoResumo === undefined || futurosDoResumo.length >= 200
       ? null
       : futurosDoResumo.filter(
           (a) =>
@@ -633,19 +635,6 @@ export function AgendaClient({
 
       {redesign ? (
         <>
-        <AgendaNoCelular
-          ancora={ancora}
-          hoje={hojeNaOrganizacao}
-          fuso={fusoDaAgenda}
-          agendamentos={agendamentosDaGrade}
-          pessoas={pessoas}
-          emLista={emLista}
-          onEscolherDia={(d) => setAncora(ancoraLocalDoDia(format(d, "yyyy-MM-dd")))}
-          onSemana={(p) => setAncora((d) => addDays(d, 7 * p))}
-          onLista={() => setEmLista((v) => !v)}
-          onAbrir={abrirCompromisso}
-          onNovo={podeMarcar && tipo ? abrirMarcacao : undefined}
-        />
         <CabecalhoDaAgenda
           titulo={tituloDaAgenda ?? t("Agenda")}
           pelaFrente={pelaFrente}
@@ -669,6 +658,23 @@ export function AgendaClient({
             setEmLista(false);
             setVisao(v);
           }}
+        />
+        <AgendaNoCelular
+          titulo={tituloDaAgenda ?? t("Agenda")}
+          isolada={isolada}
+          onIsolar={setIsolada}
+          onHoje={() => setAncora(ancoraLocalDoDia(hojeNaOrganizacao))}
+          ancora={ancora}
+          hoje={hojeNaOrganizacao}
+          fuso={fusoDaAgenda}
+          agendamentos={agendamentosDaGrade}
+          pessoas={pessoas}
+          emLista={emLista}
+          onEscolherDia={(d) => setAncora(ancoraLocalDoDia(format(d, "yyyy-MM-dd")))}
+          onSemana={(p) => setAncora((d) => addDays(d, 7 * p))}
+          onLista={() => setEmLista((v) => !v)}
+          onAbrir={abrirCompromisso}
+          onNovo={podeMarcar && tipo ? abrirMarcacao : undefined}
         />
         </>
       ) : (

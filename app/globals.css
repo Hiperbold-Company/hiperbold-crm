@@ -5607,8 +5607,22 @@
 
 /* Celular (onda 7, protótipo AgendaCelular): faixa de dias, cartões e "+". */
 [data-redesign="ligado"] [data-rd-agenda="celular"] {
-  margin: -24px -24px 0;
+  margin: 0 -24px;
   background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-agenda="tela"] > [data-rd-agenda="topo"]:first-child + [data-rd-agenda="celular"] {
+  margin-top: -24px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-topo"] [data-rd-agenda="botao"],
+[data-redesign="ligado"] [data-rd-agenda="celular-topo"] [data-rd-agenda="botao-icone"] {
+  min-height: 44px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-topo"] [data-rd-agenda="botao-icone"] {
+  width: 44px;
+  border-color: transparent;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-filtro"] {
+  padding: 0 16px 8px;
 }
 [data-redesign="ligado"] [data-rd-agenda="celular-topo"] {
   display: flex;

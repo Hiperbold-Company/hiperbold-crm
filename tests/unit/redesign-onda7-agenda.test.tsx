@@ -68,10 +68,22 @@ vi.mock("@/hooks/agenda/useHorariosLivres", () => ({
   }),
 }));
 
-const estado: { agendamentos: Agendamento[]; pessoas: Pessoa[] } = { agendamentos: [], pessoas: [] };
+const estado: { agendamentos: Agendamento[]; futuros: Agendamento[]; pessoas: Pessoa[] } = {
+  agendamentos: [],
+  futuros: [],
+  pessoas: [],
+};
 
+// Responde PELO RECORTE: a janela longa (a do resumo, ~60 dias a partir de agora)
+// devolve `futuros`; a da grade (uma semana) devolve `agendamentos`. Assim o
+// teste prova que "pela frente" vem da consulta própria, não da semana na tela.
 vi.mock("@/hooks/agenda/useAgendamentos", () => ({
-  useAgendamentos: () => ({ data: estado.agendamentos, isError: false, isLoading: false }),
+  useAgendamentos: (r: { de: string; ate: string } | null) => ({
+    data:
+      r && Date.parse(r.ate) - Date.parse(r.de) > 20 * 86_400_000 ? estado.futuros : estado.agendamentos,
+    isError: false,
+    isLoading: false,
+  }),
 }));
 
 vi.mock("@/hooks/agenda/useMarcarAgendamento", () => ({
@@ -154,8 +166,12 @@ beforeEach(() => {
   estado.agendamentos = [
     // No dia da grade (quarta 16/09/2026) — já passou: conta em "marcados", não em "pela frente".
     compromisso("a-1", "2026-09-16T10:00:00-03:00", "2026-09-16T11:00:00-03:00", "p-1", "Ana Paula"),
-    // No futuro distante: conta em "pela frente".
+  ];
+  // Só a consulta do resumo os traz: nenhum está na semana da grade.
+  estado.futuros = [
     compromisso("a-2", "2099-01-05T10:00:00-03:00", "2099-01-05T11:00:00-03:00", "p-2"),
+    compromisso("a-3", "2099-01-06T10:00:00-03:00", "2099-01-06T11:00:00-03:00", "p-1"),
+    { ...compromisso("a-4", "2099-01-07T10:00:00-03:00", "2099-01-07T11:00:00-03:00"), situacao: "cancelled" },
   ];
 });
 
@@ -184,13 +200,13 @@ describe("Agenda (onda 7) — chave ligada: as peças do protótipo", () => {
     const topo = screen.getByTestId("cabecalho-da-agenda");
     expect(topo.getAttribute("data-rd-agenda")).toBe("topo");
     expect(within(topo).getByRole("heading", { level: 1 }).textContent).toBe("Agenda");
-    expect(screen.getByTestId("agendamentos-pela-frente").textContent).toBe("1 agendamento pela frente");
+    expect(screen.getByTestId("agendamentos-pela-frente").textContent).toBe("2 agendamentos pela frente");
     expect(topo.contains(screen.getByTestId("novo-agendamento"))).toBe(true);
     expect(screen.getByTestId("ir-para-hoje").textContent).toBe("Hoje");
     expect(screen.getByLabelText("Período anterior")).toBeTruthy();
     expect(screen.getByLabelText("Próximo período")).toBeTruthy();
 
-    const equipe = screen.getByLabelText("Filtrar por pessoa") as HTMLSelectElement;
+    const equipe = screen.getByTestId("filtro-de-pessoas") as HTMLSelectElement;
     expect(equipe.options[0]?.textContent).toBe("Toda a equipe");
     expect(Array.from(equipe.options).map((o) => o.textContent)).toEqual(["Toda a equipe", "Ana", "Bruno"]);
 
@@ -233,6 +249,10 @@ describe("Agenda (onda 7) — chave ligada: as peças do protótipo", () => {
     expect(cartao.textContent).toContain("Ana Paula");
     expect(cartao.textContent).toContain("Ana");
     expect(screen.getByTestId("celular-novo").getAttribute("aria-label")).toBe("Novo agendamento");
+    expect(within(celular).getByRole("heading", { level: 1 }).textContent).toBe("Agenda");
+    expect(screen.getByTestId("celular-hoje")).toBeTruthy();
+    const filtro = screen.getByTestId("celular-filtro-de-pessoas") as HTMLSelectElement;
+    expect(filtro.options[0]?.textContent).toBe("Toda a equipe");
 
     fireEvent.click(screen.getByTestId("celular-dia-2026-09-17"));
     expect(screen.getByTestId("celular-dia-2026-09-17").getAttribute("aria-selected")).toBe("true");
@@ -258,9 +278,17 @@ describe("Agenda (onda 7) — chave ligada: as peças do protótipo", () => {
 
   it("'Toda a equipe' isola a pessoa escolhida, como os avatares de antes", () => {
     montar(true);
-    const equipe = screen.getByLabelText("Filtrar por pessoa") as HTMLSelectElement;
+    const equipe = screen.getByTestId("filtro-de-pessoas") as HTMLSelectElement;
     fireEvent.change(equipe, { target: { value: "p-1" } });
-    // Só a Ana: o compromisso futuro é do Bruno, então nada fica pela frente.
-    expect(screen.getByTestId("agendamentos-pela-frente").textContent).toBe("0 agendamentos pela frente");
+    // Só a Ana: dos dois futuros, um é dela.
+    expect(screen.getByTestId("agendamentos-pela-frente").textContent).toBe("1 agendamento pela frente");
+  });
+
+  it("resumo some quando a rota chega ao teto de 200 (seria um piso, não o total)", () => {
+    estado.futuros = Array.from({ length: 200 }, (_, i) =>
+      compromisso(`f-${i}`, "2099-02-01T10:00:00-03:00", "2099-02-01T11:00:00-03:00"),
+    );
+    montar(true);
+    expect(screen.queryByTestId("agendamentos-pela-frente")).toBeNull();
   });
 });

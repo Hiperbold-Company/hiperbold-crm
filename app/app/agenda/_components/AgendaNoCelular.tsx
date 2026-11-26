@@ -25,18 +25,24 @@ function horaNoFuso(d: Date, fuso: string): string {
  * as abas, que é onde Próximos/Aguardando/Passados/Cancelados moram.
  */
 export function AgendaNoCelular({
+  titulo,
   ancora,
   hoje,
   fuso,
   agendamentos,
   pessoas,
   emLista,
+  isolada,
+  onIsolar,
+  onHoje,
   onEscolherDia,
   onSemana,
   onLista,
   onAbrir,
   onNovo,
 }: {
+  /** O mesmo título do desktop (o título livre da organização vence). */
+  titulo: string;
   ancora: Date;
   /** `yyyy-MM-dd` de hoje no fuso da organização. */
   hoje: string;
@@ -44,6 +50,10 @@ export function AgendaNoCelular({
   agendamentos: Agendamento[];
   pessoas: Pessoa[];
   emLista: boolean;
+  /** `null` = toda a equipe. */
+  isolada: string | null;
+  onIsolar: (id: string | null) => void;
+  onHoje: () => void;
   onEscolherDia: (dia: Date) => void;
   onSemana: (passo: -1 | 1) => void;
   onLista: () => void;
@@ -73,7 +83,7 @@ export function AgendaNoCelular({
   return (
     <section data-rd-agenda="celular" data-testid="agenda-no-celular" className="md:hidden">
       <div data-rd-agenda="celular-topo">
-        <h1>{t("Agenda")}</h1>
+        <h1>{titulo}</h1>
         <span data-rd-agenda="celular-mes" className="first-letter:uppercase">
           {format(ancora, t("MMMM 'de' yyyy"), { locale: localeDaData })}
         </span>
@@ -93,6 +103,9 @@ export function AgendaNoCelular({
         >
           <CaretRight size={16} weight="bold" aria-hidden />
         </button>
+        <button type="button" data-rd-agenda="botao" data-testid="celular-hoje" onClick={onHoje}>
+          {t("Hoje")}
+        </button>
         <button
           type="button"
           data-rd-agenda="botao"
@@ -103,6 +116,25 @@ export function AgendaNoCelular({
           {t("Lista")}
         </button>
       </div>
+
+      {pessoas.length >= 2 && (
+        <div data-rd-agenda="celular-filtro">
+          <select
+            data-rd-agenda="campo"
+            data-testid="celular-filtro-de-pessoas"
+            aria-label={t("Filtrar por pessoa")}
+            value={isolada ?? ""}
+            onChange={(e) => onIsolar(e.target.value === "" ? null : e.target.value)}
+          >
+            <option value="">{t("Toda a equipe")}</option>
+            {pessoas.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nome}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {!emLista && (
         <>
