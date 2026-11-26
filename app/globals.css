@@ -7955,6 +7955,11 @@
 [data-redesign="ligado"] [data-rd-respostas="alca"]:focus-visible {
   opacity: 1;
 }
+@media (hover: none) {
+  [data-redesign="ligado"] [data-rd-respostas="alca"] {
+    opacity: 1;
+  }
+}
 [data-redesign="ligado"] [data-rd-respostas="item-topo"] {
   display: flex;
   align-items: center;

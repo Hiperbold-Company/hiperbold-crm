@@ -132,6 +132,17 @@ describe("onda 7 — Respostas rápidas, retrato da chave DESLIGADA", () => {
     const { container } = tela(false);
     expect(container.innerHTML).not.toContain("data-rd-respostas");
   });
+
+  it("sem provedor é o mesmo HTML que desligado (ids do useId normalizados)", () => {
+    // Os ids `_r_N_` do React (arrasto, Radix) crescem a cada render no
+    // arquivo: por isso os retratos acima dependem da ordem dos casos, e esta
+    // comparação os normaliza.
+    const norm = (html: string) => html.replace(/_r_[0-9a-z]+_/g, "_r_X_");
+    const a = norm(tela(null).container.innerHTML);
+    cleanup();
+    const b = norm(tela(false).container.innerHTML);
+    expect(b).toBe(a);
+  });
 });
 
 /* ── Chave LIGADA: as peças do protótipo v49 ──────────────────────────────── */
@@ -247,6 +258,15 @@ describe("onda 7 — Respostas rápidas com a chave LIGADA", () => {
     // Saiu do modo "nova": o próximo Salvar edita a criada, não cria outra.
     expect(screen.getByRole("heading", { level: 2, name: "Editar resposta" })).toBeInTheDocument();
     expect(screen.getByLabelText("Título")).toHaveValue("Nova");
+  });
+
+  it("filtrar a lista não troca a resposta aberta nem apaga o que foi digitado", () => {
+    tela(true);
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Boas-vindas editada" } });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "plano" } });
+    fireEvent.click(screen.getByRole("button", { name: /Da equipe/ }));
+    expect(screen.getByLabelText("Título")).toHaveValue("Boas-vindas editada");
+    expect(screen.getByRole("heading", { level: 2, name: "Editar resposta" })).toBeInTheDocument();
   });
 
   it("?modelo= escolhe o item e a aba dele", () => {

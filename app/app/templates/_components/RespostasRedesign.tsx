@@ -26,7 +26,7 @@ import {
 import { chaveDaSecao } from "./ListaDeRespostas";
 import { EditorDeResposta } from "./EditorDeResposta";
 
-type Selecao = { tipo: "nova"; n: number } | { tipo: "item"; id: string; semente?: MessageTemplate } | null;
+type Selecao = { tipo: "nova"; n: number; pasta: string | null } | { tipo: "item"; id: string; semente?: MessageTemplate };
 
 interface Props {
   /** A lista renderizada (com a ordem otimista do arrasto por cima). */
@@ -73,7 +73,12 @@ export function RespostasRedesign({
   const [aba, setAba] = React.useState<AbaDeRespostas>("minhas");
   const [pasta, setPasta] = React.useState<FiltroDePasta>("todas");
   const [busca, setBusca] = React.useState("");
-  const [selecao, setSelecao] = React.useState<Selecao>(null);
+  // A escolha só muda por AÇÃO (clicar item, Nova, Apagar, Cancelar, link):
+  // filtrar a lista nunca troca a resposta aberta no editor.
+  const [selecao, setSelecao] = React.useState<Selecao>(() => {
+    const primeira = templates.find((r) => abaDa(r, currentUserId) === "minhas");
+    return primeira ? { tipo: "item", id: primeira.id } : { tipo: "nova", n: 0, pasta: null };
+  });
   const [abertoPelaUrl, setAbertoPelaUrl] = React.useState(false);
   const [versao, setVersao] = React.useState(0);
 
@@ -107,18 +112,21 @@ export function RespostasRedesign({
     setSelecao({ tipo: "item", id: alvoDoLink.id });
   }
 
-  /**
-   * O que o editor mostra: a escolha explícita, ou — sem escolha, ou com a
-   * escolhida apagada — a primeira da lista visível; lista vazia abre "nova".
-   */
-  const escolhida = selecao?.tipo === "item" ? (templates.find((r) => r.id === selecao.id) ?? selecao.semente ?? null) : null;
-  const emEdicao: MessageTemplate | null = selecao?.tipo === "nova" ? null : (escolhida ?? visiveis[0] ?? null);
-  const modoNova = selecao?.tipo === "nova" || emEdicao === null;
-  const chaveDoEditor = modoNova ? `nova-${selecao?.tipo === "nova" ? selecao.n : 0}` : `${emEdicao!.id}-${versao}`;
+  /** O que o editor mostra: a escolha; se ela sumiu da lista, "nova". */
+  const emEdicao: MessageTemplate | null =
+    selecao.tipo === "item" ? (templates.find((r) => r.id === selecao.id) ?? selecao.semente ?? null) : null;
+  const modoNova = emEdicao === null;
+  const chaveDoEditor = modoNova ? `nova-${selecao.tipo === "nova" ? selecao.n : 0}` : `${emEdicao.id}-${versao}`;
+
+  /** A escolha padrão depois de apagar/cancelar: a primeira visível, ou "nova". */
+  const padrao = (excluir?: string): Selecao => {
+    const primeira = visiveis.find((r) => r.id !== excluir);
+    return primeira ? { tipo: "item", id: primeira.id } : { tipo: "nova", n: Date.now(), pasta: null };
+  };
 
   const nova = () => {
     setAba("minhas");
-    setSelecao({ tipo: "nova", n: Date.now() });
+    setSelecao({ tipo: "nova", n: Date.now(), pasta: typeof pasta === "object" ? pasta.grupoId : null });
   };
 
   /* ── Arrasto: só dentro de UMA pasta (ou na lista plana), sem busca ─────── */
@@ -403,18 +411,18 @@ export function RespostasRedesign({
 
         <EditorDeResposta
           key={chaveDoEditor}
-          template={modoNova ? null : emEdicao}
-          podeEditar={modoNova ? true : canModify(emEdicao!)}
+          template={emEdicao}
+          podeEditar={emEdicao ? canModify(emEdicao) : true}
           canShare={canShare}
           grupos={gruposOrdenados}
           nomeDaPasta={emEdicao ? nomeDaPasta(emEdicao) : null}
-          pastaInicial={modoNova && typeof pasta === "object" ? pasta.grupoId : null}
+          pastaInicial={selecao.tipo === "nova" ? selecao.pasta : null}
           aoCriar={(criado) => setSelecao({ tipo: "item", id: criado.id, semente: criado })}
           onCancelar={() => {
-            if (modoNova) setSelecao(null);
+            if (modoNova) setSelecao(padrao());
             else setVersao((v) => v + 1);
           }}
-          onApagar={(template) => onExcluir(template, () => setSelecao(null))}
+          onApagar={(template) => onExcluir(template, () => setSelecao(padrao(template.id)))}
         />
       </div>
     </div>
