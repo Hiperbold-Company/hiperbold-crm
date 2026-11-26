@@ -5366,6 +5366,9 @@
   border-radius: 10px;
   background: var(--color-bg);
 }
+[data-redesign="ligado"] [data-rd-inicio="lateral"] [data-rd-inicio="passo-cartao"] > :last-child {
+  align-self: flex-start;
+}
 
 /* ---- Tarefas: filtros e visões ----------------------------------------- */
 [data-redesign="ligado"] [data-rd-inicio="tarefas-filtros"] {

@@ -36,6 +36,11 @@ vi.mock("@/lib/auth/server", () => ({
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn(() => ({})) }));
 vi.mock("@/lib/inicio/carregar", () => ({ carregarPrimeirosPassos: vi.fn() }));
 vi.mock("@/lib/redesign/chave", () => ({ redesignNaRequisicao: vi.fn(async () => false) }));
+// O diálogo real precisa do AuthProvider; aqui basta provar que o Início o abre no funil padrão.
+vi.mock("@/components/kanban/NewLeadDialog", () => ({
+  NewLeadDialog: ({ open, pipelineId, stages }: { open: boolean; pipelineId: string; stages: unknown[] }) =>
+    open ? <div role="dialog" data-pipeline={pipelineId} data-etapas={stages.length} /> : null,
+}));
 
 import { apiClient } from "@/lib/api/client";
 import { carregarPrimeirosPassos } from "@/lib/inicio/carregar";
@@ -234,6 +239,42 @@ describe("Início com a chave LIGADA", () => {
     expect(screen.queryByTestId("inicio-barra-lateral")).toBeNull();
     expect(screen.getByTestId("inicio-alternar-checklist")).toHaveTextContent("Exibir checklist");
     expect(window.localStorage.getItem("inicio-checklist-escondido")).toBe("1");
+  });
+});
+
+describe("Início ligado: casos de borda", () => {
+  it("escolha antiga de esconder não esconde o checklist com obrigatório faltando", async () => {
+    window.localStorage.setItem("inicio-checklist-escondido", "1");
+    await abrir({ ...BASE, whatsappConectado: false }, true);
+    await waitFor(() => expect(screen.getByTestId("inicio-barra-lateral")).toBeInTheDocument());
+    expect(screen.getByTestId("inicio-alternar-checklist")).toHaveTextContent("Esconder checklist");
+  });
+
+  it("com os obrigatórios cumpridos a escolha de esconder é respeitada", async () => {
+    window.localStorage.setItem("inicio-checklist-escondido", "1");
+    await abrir(BASE, true);
+    await waitFor(() => expect(screen.queryByTestId("inicio-barra-lateral")).toBeNull());
+    expect(screen.getByTestId("inicio-alternar-checklist")).toHaveTextContent("Exibir checklist");
+  });
+
+  it("Novo negócio abre o diálogo de sempre no funil padrão", async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (path: string) => {
+      if (path.startsWith("/api/v1/pipelines/default")) {
+        return { data: { pipeline: { id: "p-1", settings: {} }, stages: [{ id: "s-1", name: "Novo", is_won: false, is_lost: false }] } };
+      }
+      if (path.includes("/metrics/atendimento")) return { data: ATENDIMENTO };
+      if (path.includes("/metrics/negocios")) return { data: NEGOCIOS };
+      if (path.startsWith("/api/v1/conversations")) return { data: [], meta: { has_more: false } };
+      if (path.startsWith("/api/v1/tasks")) return { data: { tasks: [] } };
+      if (path.startsWith("/api/v1/leads/at-risk")) return { data: RADAR };
+      return { data: {} };
+    });
+    await abrir(BASE, true);
+    const botao = await screen.findByTestId("inicio-novo-negocio");
+    await userEvent.click(botao);
+    const dialogo = await screen.findByRole("dialog");
+    expect(dialogo).toHaveAttribute("data-pipeline", "p-1");
+    expect(dialogo).toHaveAttribute("data-etapas", "1");
   });
 });
 

@@ -433,12 +433,13 @@ export function InicioRedesenhado({
 
   // Depois de montar: o servidor não conhece o localStorage nem o relógio de quem olha.
   useEffect(() => {
+    // Com obrigatório faltando, uma escolha antiga de esconder não pode sumir com o que falta fazer.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage e relógio só existem depois de montar
-    setEscondido(lerEscondido());
+    setEscondido(contagem.obrigatoriosFaltando > 0 ? false : lerEscondido());
     setAgora(Date.now());
     const id = window.setInterval(() => setAgora(Date.now()), 60_000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [contagem.obrigatoriosFaltando]);
 
   const alternar = () => {
     const proximo = !escondido;
