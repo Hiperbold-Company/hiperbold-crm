@@ -14880,5 +14880,6 @@
   "Informe um CEP com 8 dígitos.": "Enter an 8-digit CEP (Brazilian postal code).",
   "Preencha o endereço completo: rua, número, bairro e cidade.": "Fill in the full address: street, number, neighborhood and city.",
   "Informe a UF (sigla do estado, como SP).": "Enter the state (two-letter code, such as SP).",
-  "Preencha os dados de quem paga: nome, CPF ou CNPJ, e-mail, celular com DDD e endereço completo (CEP, rua, número, bairro, cidade e UF).": "Fill in the payer's details: name, CPF or CNPJ, email, mobile with area code and full address (CEP, street, number, neighborhood, city and state)."
+  "Preencha os dados de quem paga: nome, CPF ou CNPJ, e-mail, celular com DDD e endereço completo (CEP, rua, número, bairro, cidade e UF).": "Fill in the payer's details: name, CPF or CNPJ, email, mobile with area code and full address (CEP, street, number, neighborhood, city and state).",
+  "+ Tag": "+ Tag"
 }

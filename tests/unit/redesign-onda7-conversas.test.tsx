@@ -19,7 +19,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
 import { modulosPadrao, type ModuloDaLateral } from "@/lib/inbox/modulos-da-lateral";
+import { ORIGENS_DE_CONTATO } from "@/lib/contacts/origens";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
+import { iniciaisDoNome } from "@/lib/ui/iniciais";
 
 const ORG = "00000000-0000-4000-8000-0000000007aa";
 const CONTATO = "c0000000-0000-4000-8000-000000000007";
@@ -239,7 +241,7 @@ describe("onda 7 — Conversas, chave LIGADA: a ficha do protótipo", () => {
     montar(true);
     await carregado();
     const cartao = document.querySelector('[data-rd-chat="contato-cartao"]') as HTMLElement;
-    expect(cartao.querySelector('[data-rd-chat="contato-avatar"]')?.textContent).toBe("CB");
+    expect(cartao.querySelector('[data-rd-chat="contato-avatar"]')?.textContent).toBe(iniciaisDoNome("Clínica Bem Estar"));
     expect(cartao.textContent).toContain("Clínica Bem Estar");
     const acoes = cartao.querySelector('[data-rd-chat="contato-acoes"]') as HTMLElement;
     const rotulos = [...acoes.querySelectorAll("a, button")].map((el) => el.textContent?.trim());
@@ -330,6 +332,27 @@ describe("onda 7 — Conversas, chave LIGADA: a ficha do protótipo", () => {
     await carregado();
     await screen.findByTestId("inbox-lead-unico");
     expect(document.querySelector('[data-rd-chat="campos-do-funil"]')).toBeNull();
+  });
+
+  it.each(ORIGENS_DE_CONTATO.map((o) => [o.value, o.label] as const))(
+    "'Entrou por' com a origem %s fala como a lista de origens (%s)",
+    async (valor, rotulo) => {
+      h.contato = { email: null, source: valor };
+      montar(true);
+      await carregado();
+      await waitFor(() =>
+        expect(document.querySelector('[data-rd-chat="contato-dados"]')?.textContent).toContain(rotulo),
+      );
+    },
+  );
+
+  it("origem desconhecida aparece como está", async () => {
+    h.contato = { email: null, source: "indicacao" };
+    montar(true);
+    await carregado();
+    await waitFor(() =>
+      expect(document.querySelector('[data-rd-chat="contato-dados"]')?.textContent).toContain("indicacao"),
+    );
   });
 
   it("anonimizado: sem e-mail nem leitura da ficha", async () => {

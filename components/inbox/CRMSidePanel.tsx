@@ -23,7 +23,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
-import { Tag, Receipt, Users, ArrowRight, CaretDoubleLeft, CaretDoubleRight } from "@/lib/ui/icons";
+import { Tag, Receipt, Users, ArrowRight, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight } from "@/lib/ui/icons";
+import { useQuery } from "@tanstack/react-query";
+import type { Contact } from "@/lib/types/contacts";
 import { apiClient } from "@/lib/api/client";
 import { toast } from "sonner";
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
@@ -446,6 +448,7 @@ function InboxLeadEditor({
   onTrocouDeNegocio: () => void;
 }) {
   const t = useT();
+  const rd = useMarcaDoChat();
   const ativo = leads.find((l) => l.id === selecionadoId) ?? leads[0]!;
   const status = (l: LeadRow) => t(STATUS_DO_LEAD[l.status] ?? l.status);
   /**
@@ -501,7 +504,25 @@ function InboxLeadEditor({
           })}
         </ul>
       )}
-      {leads.length === 1 && (
+      {leads.length === 1 && rd("negocio-unico") ? (
+        /* Redesign (onda 7, v49): título e valor na mesma linha, em negrito;
+           situação e "funil · etapa" embaixo. Mesmos dados e `data-testid`. */
+        <div data-testid="inbox-lead-unico" data-rd-chat={rd("negocio-unico")} className="space-y-1 text-[13px]">
+          <div data-rd-chat={rd("negocio-linha")} className="flex items-start justify-between gap-3 text-sm font-semibold text-text">
+            <span className="min-w-0 wrap-anywhere">{ativo.title}</span>
+            <span data-testid="inbox-lead-unico-valor" className="shrink-0 text-right tabular-nums">
+              {formatMoney(ativo.value_cents, ativo.currency)}
+              {recorrenteDoNegocio(ativo) && <> + {recorrenteDoNegocio(ativo)}</>}
+            </span>
+          </div>
+          <p className="text-muted-foreground">{status(ativo)}</p>
+          <p className={CLASSES_DE_ONDE_ESTA} title={ondeEstaOLead(ativo)}>
+            {ondeEstaOLead(ativo)}
+          </p>
+          <EtiquetasDoNegocio tags={ativo.tags} />
+        </div>
+      ) : null}
+      {leads.length === 1 && !rd("negocio-unico") && (
         <div data-testid="inbox-lead-unico" className="text-xs text-muted-foreground">
           <p>{ativo.title} · {status(ativo)}</p>
           {/* O valor do negócio — único e recorrente — também no caso de UM só
@@ -699,6 +720,7 @@ function CamposDoFunil({
   onSalvo: () => void;
 }) {
   const t = useT();
+  const rd = useMarcaDoChat();
   const edit = useEditLead(pipelineId);
   const [customFields, setCustomFields] = useState(valores);
   // A RÉGUA do diff (issue #2132): o valor carregado quando o painel abriu.
@@ -706,6 +728,8 @@ function CamposDoFunil({
   const [camposCarregados, setCamposCarregados] = useState(valores);
 
   if (fieldDefs.length === 0) {
+    // Redesign (onda 7): sem campos, nada de "Campos do funil" recolhível vazio.
+    if (rd("campos-do-funil")) return null;
     return <p className="text-xs text-muted-foreground">{t("Este funil não tem campos extras.")}</p>;
   }
 
@@ -723,7 +747,7 @@ function CamposDoFunil({
     }
   }
 
-  return (
+  const editor = (
     <div className="space-y-3">
       <CustomFieldsEditor
         fields={fieldDefs}
@@ -743,6 +767,22 @@ function CamposDoFunil({
       </Button>
     </div>
   );
+
+  /* Redesign (onda 7, v49): os campos (utm_* e afins) ficam recolhidos sob
+     "Campos do funil". O editor continua MONTADO dentro do <details>: fechar
+     não perde o que já foi digitado. */
+  if (rd("campos-do-funil")) {
+    return (
+      <details data-rd-chat={rd("campos-do-funil")} className="group rounded-md border border-border">
+        <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 px-3 text-[13px] font-semibold text-text">
+          {t("Campos do funil")}
+          <CaretRight size={14} aria-hidden className="text-muted-foreground transition-transform group-open:rotate-90" />
+        </summary>
+        <div className="px-3 pt-1 pb-3">{editor}</div>
+      </details>
+    );
+  }
+  return editor;
 }
 
 /**
@@ -768,8 +808,26 @@ function BotaoDeRecolherDoPainel({
   onAlternar: () => void;
 }) {
   const t = useT();
+  const rd = useMarcaDoChat();
   // Um rótulo só para `aria-label` e `title`: os dois nomeiam a MESMA ação.
   const rotulo = recolhido ? t("Expandir painel do contato") : t("Recolher painel do contato");
+  if (rd("ficha-seta")) {
+    // Redesign (onda 7, v49): só a seta, 36px — › recolhe, ‹ expande.
+    return (
+      <button
+        type="button"
+        onClick={onAlternar}
+        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:text-text focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={rotulo}
+        aria-expanded={!recolhido}
+        title={rotulo}
+        data-testid="inbox-recolher-painel"
+        data-rd-chat={rd("ficha-seta")}
+      >
+        {recolhido ? <CaretLeft size={18} aria-hidden /> : <CaretRight size={18} aria-hidden />}
+      </button>
+    );
+  }
   return (
     <button
       type="button"
@@ -791,6 +849,75 @@ function BotaoDeRecolherDoPainel({
       )}
       {!recolhido && <span>{t("Recolher")}</span>}
     </button>
+  );
+}
+
+/**
+ * A SEÇÃO "CONTATO" DA FICHA (redesign, onda 7, v49): e-mail e origem do
+ * contato, e as tags dele.
+ *
+ * Componente próprio, montado SÓ com a chave ligada: a leitura da ficha
+ * (`GET /api/v1/contacts/[id]`) não acontece na tela de sempre. A chave do
+ * cache é a MESMA do `useContact` (`["contact", id]`) e o formato também
+ * (`{ data, meta }`), para a ficha do contato reaproveitar sem se corromper.
+ * Sem toast de erro: falhou, a linha some — o painel não é a ficha.
+ */
+/**
+ * O rótulo de `contacts.source`, o MESMO de `ORIGENS_DE_CONTATO`
+ * (`lib/contacts/origens.ts`), em tabela por valor para o `t()` alcançar cada
+ * frase pelo literal.
+ */
+const ROTULO_DA_ORIGEM: Record<string, string> = {
+  manual: "Manual",
+  whatsapp: "WhatsApp",
+  site: "Site (landing page)",
+  nuvemshop: "Nuvemshop",
+  import_csv: "Importado (CSV)",
+  meta_ads: "Anúncio da Meta",
+  google_ads: "Anúncio do Google",
+};
+
+function SecaoDadosDoContato({
+  contactId,
+  anonimizado,
+  tags,
+}: {
+  contactId: string;
+  anonimizado: boolean;
+  /** As tags do contato e o "+ Tag", ou `null` quando o módulo de tags está oculto. */
+  tags: ReactNode;
+}) {
+  const t = useT();
+  const rd = useMarcaDoChat();
+  const ficha = useQuery({
+    queryKey: ["contact", contactId],
+    enabled: !anonimizado,
+    queryFn: () =>
+      apiClient.get<{ data: Contact; meta?: { cpf_available?: boolean } }>(`/api/v1/contacts/${contactId}`),
+  });
+  const contato = anonimizado ? null : (ficha.data?.data ?? null);
+  const email = contato?.email || null;
+  const fonte = contato?.source ?? "";
+  // Valor conhecido sai traduzido; desconhecido, como está (não esconde dado).
+  const origem = ROTULO_DA_ORIGEM[fonte] ? t(ROTULO_DA_ORIGEM[fonte]) : fonte;
+  if (!email && !origem && !tags) return null;
+  return (
+    <section data-rd-chat={rd("contato-dados")} className="space-y-2.5">
+      <h3 className="text-xs font-semibold text-text">{t("Contato")}</h3>
+      {email && (
+        <div data-rd-chat={rd("contato-par")} className="flex justify-between gap-3 text-[13px]">
+          <span className="text-muted-foreground">{t("E-mail")}</span>
+          <span className="min-w-0 text-right wrap-anywhere">{email}</span>
+        </div>
+      )}
+      {origem && (
+        <div data-rd-chat={rd("contato-par")} className="flex justify-between gap-3 text-[13px]">
+          <span className="text-muted-foreground">{t("Entrou por")}</span>
+          <span className="min-w-0 text-right wrap-anywhere">{origem}</span>
+        </div>
+      )}
+      {tags}
+    </section>
   );
 }
 
@@ -1067,12 +1194,59 @@ export function CRMSidePanel({
    * esconder "Sobre a empresa" faria o "Novo negócio" parar de abrir qualquer
    * coisa — defeito que só apareceria na lateral de quem configurou.
    */
+  const visivel = (id: IdModuloDaLateral) => modulos.some((m) => m.id === id && m.visivel);
+  const leadsVisiveis = visivel("leads");
+  const contatoVisivel = visivel("contato");
+  const tagsVisiveis = visivel("tags-do-contato");
+
+  const botaoNovoNegocio = (
+    <Button
+      size="sm"
+      variant="outline"
+      className="h-11 px-2 text-xs lg:h-7"
+      disabled={readonly || !contactId || (leadDialogOpen && defaultPipeline.isLoading)}
+      onClick={() => setLeadDialogOpen(true)}
+    >
+      <Users size={12} className="mr-1" weight="regular" aria-hidden />
+      {leadDialogOpen && defaultPipeline.isLoading ? t("Carregando…") : t("Novo negócio")}
+    </Button>
+  );
+
+  /* Redesign (onda 7, v49): as tags do contato como etiquetas, com o "+ Tag"
+     tracejado que abre o MESMO editor (`ContactTagsEditor`). */
+  const etiquetasDoContato = (
+    <div data-rd-chat={rd("contato-tags")} className="space-y-2">
+      <div className="flex flex-wrap items-center gap-1">
+        {tags.map((tag) => (
+          <ChipDeEtiqueta key={tag} tag={tag} className="h-5 px-2 text-2xs" />
+        ))}
+        <button
+          type="button"
+          data-rd-chat={rd("tag-nova")}
+          className="inline-flex h-5 items-center rounded-full border border-dashed border-border-strong px-2 text-2xs font-semibold text-muted-foreground hover:text-text disabled:opacity-50"
+          disabled={readonly || !contactId}
+          aria-pressed={tagEditorOpen}
+          onClick={() => setTagEditorOpen((v) => !v)}
+        >
+          {t("+ Tag")}
+        </button>
+      </div>
+      {tagEditorOpen && contactId && (
+        <ContactTagsEditor entityId={contactId} orgId={conversation.organization_id} tags={tags} />
+      )}
+    </div>
+  );
+
   const conteudo: Record<IdModuloDaLateral, ReactNode> = {
     contato: (
+      <>
       <section data-testid="inbox-contato" data-rd-chat={rd("contato")}>
+        {/* Ligada, o título "Contato" é o da seção de dados logo abaixo. */}
+        {!rd("contato-dados") && (
         <h3 className="text-xs font-semibold text-text">
           {t("Contato")}
         </h3>
+        )}
         <Card className="mt-2 space-y-2 p-3 text-sm" data-rd-chat={rd("contato-cartao")}>
           {/* Onda 3 (v49): a identidade do contato, avatar centralizado. */}
           {rd("contato-avatar") ? (
@@ -1111,18 +1285,28 @@ export function CRMSidePanel({
             lead={negocioAtivo}
             contactId={contactId}
           />
+          {rd("contato-acoes") ? (
+            /* Redesign (onda 7, v49): "Ver contato" e "Marcar compromisso",
+               dois botões contornados de 32px. "Novo negócio" mora no topo de
+               "Negócios recentes" — e volta para cá quando essa seção está
+               oculta no "Personalizar lateral". */
+            <div className="flex flex-wrap justify-center gap-1.5 pt-1" data-rd-chat={rd("contato-acoes")}>
+              {contactId && (
+                <Button asChild size="sm" variant="outline" className="h-8 px-3 text-[13px]">
+                  <Link href={`/app/contacts/${contactId}`}>{t("Ver contato")}</Link>
+                </Button>
+              )}
+              {contactId && conversation ? (
+                <Button asChild size="sm" variant="outline" className="h-8 px-3 text-[13px]">
+                  <Link href={`/app/agenda?contato=${contactId}&conversa=${conversation.id}`}>{t("Marcar compromisso")}</Link>
+                </Button>
+              ) : null}
+              {!leadsVisiveis && botaoNovoNegocio}
+            </div>
+          ) : (
           <div className="flex flex-wrap gap-2 pt-1" data-rd-chat={rd("contato-acoes")}>
             {contactId&&conversation?<Link className="underline" href={`/app/agenda?contato=${contactId}&conversa=${conversation.id}`}>{t("Marcar compromisso")}</Link>:null}
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-11 px-2 text-xs lg:h-7"
-              disabled={readonly || !contactId || (leadDialogOpen && defaultPipeline.isLoading)}
-              onClick={() => setLeadDialogOpen(true)}
-            >
-              <Users size={12} className="mr-1" weight="regular" aria-hidden />
-              {leadDialogOpen && defaultPipeline.isLoading ? t("Carregando…") : t("Novo negócio")}
-            </Button>
+            {botaoNovoNegocio}
             {contactId && (
               <Button asChild size="sm" variant="ghost" className="h-11 px-2 text-xs lg:h-7">
                 <Link href={`/app/contacts/${contactId}`}>
@@ -1132,8 +1316,18 @@ export function CRMSidePanel({
               </Button>
             )}
           </div>
+          )}
         </Card>
       </section>
+      {/* Redesign (onda 7, v49): a seção CONTATO logo abaixo da identidade. */}
+      {rd("contato-dados") && contactId ? (
+        <SecaoDadosDoContato
+          contactId={contactId}
+          anonimizado={Boolean(contact?.is_anonymized)}
+          tags={tagsVisiveis ? etiquetasDoContato : null}
+        />
+      ) : null}
+      </>
     ),
 
     /*
@@ -1144,7 +1338,11 @@ export function CRMSidePanel({
       editor continuam os mesmos (`ChipDeEtiqueta`, `ContactTagsEditor`), na
       mesma posição do fluxo: logo abaixo do contato.
     */
-    "tags-do-contato": (
+    "tags-do-contato": rd("contato-tags") && contatoVisivel ? (
+      /* Redesign (onda 7): as tags moram na seção CONTATO; o bloco fica vazio
+         (o CSS o esconde) para a ordem do "Personalizar lateral" continuar. */
+      <section data-testid="inbox-tags-do-contato" />
+    ) : (
       <section data-testid="inbox-tags-do-contato" className="space-y-2">
         {tags.length > 0 && (
           <div className="flex flex-wrap gap-1">
@@ -1337,9 +1535,16 @@ export function CRMSidePanel({
 
     leads: (
       <section data-testid="inbox-campos-lead">
+        {rd("secao-topo") ? (
+          <div data-rd-chat={rd("secao-topo")} className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold text-text">{t("Negócios recentes")}</h3>
+            {botaoNovoNegocio}
+          </div>
+        ) : (
         <h3 className="text-xs font-semibold text-text">
           {t("Negócios recentes")}
         </h3>
+        )}
         {sectionsLoading ? (
           <Skeleton className="mt-2 h-14 w-full" />
         ) : leads && leads.length > 0 ? (
@@ -1481,7 +1686,13 @@ export function CRMSidePanel({
         data-testid="inbox-cabecalho-do-painel"
         data-rd-chat={rd("ficha-topo")}
       >
-        <DialogoDosModulos modulos={modulos} onSalvos={setModulos} />
+        {rd("ficha-titulo") ? (
+          <span data-rd-chat={rd("ficha-titulo")} className="text-sm font-semibold text-text">
+            {t("Ficha do contato")}
+          </span>
+        ) : (
+          <DialogoDosModulos modulos={modulos} onSalvos={setModulos} />
+        )}
         {onAlternarRecolhido ? (
           <BotaoDeRecolherDoPainel recolhido={false} onAlternar={onAlternarRecolhido} />
         ) : (
@@ -1520,6 +1731,12 @@ export function CRMSidePanel({
             {conteudo[modulo.id]}
           </div>
         ))}
+      {/* Redesign (onda 7): a personalização da lateral no fim da ficha. */}
+      {rd("ficha-rodape") ? (
+        <div data-rd-chat={rd("ficha-rodape")}>
+          <DialogoDosModulos modulos={modulos} onSalvos={setModulos} comRotulo />
+        </div>
+      ) : null}
     </aside>
   );
 }

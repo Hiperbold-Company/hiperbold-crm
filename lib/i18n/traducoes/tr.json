@@ -11431,5 +11431,6 @@
   "Liga o novo visual só para esta empresa. As outras continuam no visual atual.": "Yeni görünümü yalnızca bu şirket için açar. Diğerleri mevcut görünümde kalır.",
   "Novo visual ligado para esta empresa.": "Bu şirket için yeni görünüm açıldı.",
   "Novo visual desligado para esta empresa.": "Bu şirket için yeni görünüm kapatıldı.",
-  "Erro ao alterar o novo visual": "Yeni görünüm değiştirilirken hata oluştu"
+  "Erro ao alterar o novo visual": "Yeni görünüm değiştirilirken hata oluştu",
+  "+ Tag": "+ Etiket"
 }

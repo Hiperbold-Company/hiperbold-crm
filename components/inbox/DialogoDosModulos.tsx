@@ -56,6 +56,12 @@ interface Props {
   modulos: ModuloDaLateral[];
   /** Chamado com o que o servidor gravou — o que a lateral deve desenhar. */
   onSalvos: (modulos: ModuloDaLateral[]) => void;
+  /**
+   * Redesign (onda 7, v49): o gatilho deixa de ser só a engrenagem e mostra o
+   * texto, porque mora no fim da "Ficha do contato" e não no topo. Ausente =
+   * o gatilho de sempre, sem um atributo de diferença.
+   */
+  comRotulo?: boolean;
 }
 
 const MENSAGEM_DO_ERRO: Record<ErroDosModulosDaLateral, string> = {
@@ -65,7 +71,7 @@ const MENSAGEM_DO_ERRO: Record<ErroDosModulosDaLateral, string> = {
   falha: "Não foi possível salvar a lateral. Tente novamente.",
 };
 
-export function DialogoDosModulos({ modulos, onSalvos }: Props) {
+export function DialogoDosModulos({ modulos, onSalvos, comRotulo }: Props) {
   const t = useT();
   const [aberto, setAberto] = useState(false);
   const [rascunho, setRascunho] = useState<ModuloDaLateral[]>(modulos);
@@ -119,14 +125,24 @@ export function DialogoDosModulos({ modulos, onSalvos }: Props) {
   return (
     <Dialog open={aberto} onOpenChange={aoMudarAbertura}>
       <DialogTrigger asChild>
-        <button
-          type="button"
-          aria-label={t("Personalizar lateral")}
-          title={t("Personalizar lateral")}
-          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-surface hover:text-text focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Gear size={14} aria-hidden />
-        </button>
+        {comRotulo ? (
+          <button
+            type="button"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-surface hover:text-text focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Gear size={14} aria-hidden />
+            {t("Personalizar lateral")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={t("Personalizar lateral")}
+            title={t("Personalizar lateral")}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-surface hover:text-text focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Gear size={14} aria-hidden />
+          </button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
