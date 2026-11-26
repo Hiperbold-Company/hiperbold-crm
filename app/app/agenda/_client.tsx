@@ -9,12 +9,14 @@ import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDaAgenda } from "@/lib/redesign/agenda";
+import { useRedesign } from "@/lib/redesign/contexto";
 
-import { addDays, format, startOfDay, startOfMonth, startOfWeek } from "date-fns";
+import { addDays, format, isBefore, startOfDay, startOfMonth, startOfWeek } from "date-fns";
 import * as React from "react";
 
 import { AvisoDaConexaoGoogle } from "./_components/AvisoDaConexaoGoogle";
 import { CartaoDaConexaoGoogle } from "./_components/CartaoDaConexaoGoogle";
+import { CabecalhoDaAgenda } from "./_components/CabecalhoDaAgenda";
 
 import { AgendaInterativa } from "@/components/agenda/AgendaInterativa";
 import { ReservasColetivas } from "@/components/agenda/ReservasColetivas";
@@ -149,6 +151,10 @@ export function AgendaClient({
   const localeDaData = useLocaleDeData();
   const t = useT();
   const rd = useMarcaDaAgenda();
+  // Redesign ligado: cabeçalho do protótipo, visão "Lista" (o histórico no
+  // lugar da grade) e o cartão do Google abaixo da grade. Desligado, nada muda.
+  const redesign = useRedesign();
+  const [emLista, setEmLista] = React.useState(false);
   const router = useRouter();
   const [marcando, setMarcando] = React.useState(false);
   // O compromisso criado NESTA abertura do painel. Serve para levar a grade até
@@ -534,6 +540,19 @@ export function AgendaClient({
     [agendamentos],
   );
 
+  // "N agendamentos pela frente" do cabeçalho do redesign: a MESMA régua da aba
+  // "Próximos" do histórico (sem cancelado, sem aguardando, do agora em diante),
+  // sobre o que a tela carregou.
+  // Sem `useMemo`: o "agora" muda a cada render, como o `agora={new Date()}` que o
+  // histórico recebe abaixo — memorizar congelaria a contagem no primeiro frame.
+  const agoraDoResumo = new Date();
+  const pelaFrente = agendamentosAcionaveis.filter(
+    (a) =>
+      a.situacao !== "cancelled" &&
+      a.situacao !== "pending" &&
+      !isBefore(new Date(a.comeca), agoraDoResumo),
+  ).length;
+
   const passo = visao === "mes" ? 30 : visao === "semana" ? 7 : 1;
   // O PADRÃO de formato também muda de idioma, não só o locale: em português
   // "d 'de' MMMM" tem a preposição escrita à mão dentro do padrão, e em
@@ -546,6 +565,16 @@ export function AgendaClient({
       : visao === "semana"
         ? `${format(startOfWeek(ancora, { weekStartsOn: 0 }), t("d 'de' MMM"), { locale: localeDaData })} — ${format(addDays(startOfWeek(ancora, { weekStartsOn: 0 }), 6), t("d 'de' MMM"), { locale: localeDaData })}`
         : format(ancora, t("EEEE, d 'de' MMMM"), { locale: localeDaData });
+
+  const cartaoDoGoogle = (
+    <CartaoDaConexaoGoogle
+      configurado={googleConfigurado}
+      falta={faltaNoGoogle}
+      linkDeConfiguracao={linkDeConfiguracaoDoGoogle}
+      contaConectada={contaConectada}
+      enderecoDeRetorno={enderecoDeRetorno}
+    />
+  );
 
   return (
     <div
@@ -566,14 +595,35 @@ export function AgendaClient({
         <EntradaDaAgenda onContext={onContext} />
       </React.Suspense>
 
-      <CartaoDaConexaoGoogle
-        configurado={googleConfigurado}
-        falta={faltaNoGoogle}
-        linkDeConfiguracao={linkDeConfiguracaoDoGoogle}
-        contaConectada={contaConectada}
-        enderecoDeRetorno={enderecoDeRetorno}
-      />
+      {redesign ? null : cartaoDoGoogle}
 
+      {redesign ? (
+        <CabecalhoDaAgenda
+          titulo={tituloDaAgenda ?? t("Agenda")}
+          pelaFrente={pelaFrente}
+          podeMarcar={podeMarcar}
+          temTipo={Boolean(tipo)}
+          onNovo={abrirMarcacao}
+          onHoje={() => setAncora(ancoraLocalDoDia(hojeNaOrganizacao))}
+          onAnterior={() => setAncora((d) => addDays(d, -passo))}
+          onSeguinte={() => setAncora((d) => addDays(d, passo))}
+          periodo={periodo}
+          pessoas={pessoas}
+          isolada={isolada}
+          onIsolar={setIsolada}
+          visao={visao}
+          emLista={emLista}
+          onVisao={(v) => {
+            if (v === "lista") {
+              setEmLista(true);
+              return;
+            }
+            setEmLista(false);
+            setVisao(v);
+          }}
+        />
+      ) : (
+      <>
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4" data-rd-agenda={rd("cabecalho")}>
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">{tituloDaAgenda ?? t("Agendamentos")}</h1>
@@ -741,6 +791,9 @@ export function AgendaClient({
           </div>
         </div>
       </div>
+
+      </>
+      )}
 
       {/*
         O HISTÓRICO na tela do produto, e não só na vitrine. Ele aparece mesmo
@@ -1255,6 +1308,7 @@ export function AgendaClient({
         não informa nada que a grade — que O DESENHA no horário — já não diga
         melhor. A ocupação continua inteira onde ela serve.
       */}
+      {(!redesign || emLista) && (
       <HistoricoDaAgenda
         agendamentos={agendamentosAcionaveis}
         pessoas={pessoas}
@@ -1262,7 +1316,7 @@ export function AgendaClient({
         // Mesma régua da grade ao lado: sem isto a lista imprime o relógio do
         // navegador e a MESMA tela diz duas horas para o mesmo compromisso.
         fuso={fusoDaAgenda}
-        className="max-h-[320px]"
+        className={redesign ? undefined : "max-h-[320px]"}
         // ⚠️ ESTAS DUAS PROPS FALTAVAM, e a ausência tinha cara de permissão.
         // `HistoricoDaAgenda` usa `disabled={!onRemarcar}`; sem elas os botões
         // nasciam cinzas em toda linha, de toda organização — e o `title` dizia
@@ -1309,6 +1363,7 @@ export function AgendaClient({
           })
         }
       />
+      )}
 
       {/* ⚠️ O VAZIO NÃO ESCONDE MAIS A GRADE, e o achado veio do CI.
           Isto era um ternário: com zero agendamentos, `EmptyAgenda` entrava NO
@@ -1325,7 +1380,7 @@ export function AgendaClient({
           dados de execuções anteriores) e reprovou no CI, onde o banco nasce
           limpo. O mesmo formato do defeito que `agenda-tela-do-produto` já
           tinha pago: verde por banco sujo. */}
-      {agendamentos.length === 0 ? (
+      {!redesign && agendamentos.length === 0 ? (
         <div className="rounded-lg border border-border bg-surface p-4">
           <EmptyAgenda />
         </div>
@@ -1334,6 +1389,7 @@ export function AgendaClient({
           remarca. Toda a fiação (a consulta de horários da janela desenhada, a
           proposta de remarcação, o otimismo com volta atrás) mora em
           `AgendaInterativa`; aqui fica só o que esta tela já sabia. */}
+      {redesign && emLista ? null : (
       <AgendaInterativa
         fuso={fusoDaAgenda}
         visao={visao}
@@ -1383,6 +1439,8 @@ export function AgendaClient({
         }}
         className="min-h-0 flex-1"
       />
+      )}
+      {redesign ? cartaoDoGoogle : null}
     </div>
   );
 }

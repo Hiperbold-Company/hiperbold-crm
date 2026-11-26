@@ -14956,5 +14956,14 @@
   "Marcar como": "Mark as",
   "Mais opções do funil": "More pipeline options",
   "Como chamar o contato, campos do negócio, motivos de ganho, entrada das conversas e atalhos do card.": "What to call the contact, deal fields, win reasons, where conversations enter and card shortcuts.",
-  "As colunas de cada funil e para onde o agente leva o card em cada passo.": "The columns of each pipeline and where the agent moves the card at each step."
+  "As colunas de cada funil e para onde o agente leva o card em cada passo.": "The columns of each pipeline and where the agent moves the card at each step.",
+  "1 agendamento pela frente": "1 upcoming appointment",
+  "{n} agendamentos pela frente": "{n} upcoming appointments",
+  "Filtrar por pessoa": "Filter by person",
+  "Toda a equipe": "Whole team",
+  "Visão": "View",
+  "Mais opções": "More options",
+  "Ver o mês": "View the month",
+  "1 marcado": "1 booked",
+  "{n} marcados": "{n} booked"
 }

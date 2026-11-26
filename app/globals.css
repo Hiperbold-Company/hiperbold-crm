@@ -5424,6 +5424,141 @@
   box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
 
+/* Agenda (onda 7): topo do protótipo — título + resumo + "Novo agendamento",
+   e a barra ‹ Hoje › período · "Toda a equipe" · Dia/Semana/Lista. */
+[data-redesign="ligado"] [data-rd-agenda="topo"] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 -24px;
+  padding: 16px 24px 12px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-agenda="tela"] > [data-rd-agenda="topo"]:first-child {
+  margin-top: -24px;
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="cabecalho"] h1 {
+  margin: 0;
+}
+[data-redesign="ligado"] [data-rd-agenda="resumo"] {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-primario"],
+[data-redesign="ligado"] [data-rd-agenda="botao"],
+[data-redesign="ligado"] [data-rd-agenda="botao-icone"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-primario"] {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-primario"]:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-primario"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+[data-redesign="ligado"] [data-rd-agenda="botao"],
+[data-redesign="ligado"] [data-rd-agenda="botao-icone"] {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-icone"] {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao"]:hover,
+[data-redesign="ligado"] [data-rd-agenda="botao-icone"]:hover {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-primario"]:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="botao"]:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="botao-icone"]:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="campo"]:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="visoes"] button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-agenda="periodo"] {
+  margin-left: 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="campo"] {
+  box-sizing: border-box;
+  width: 200px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="visoes"] {
+  display: inline-flex;
+  gap: 2px;
+  border: 0;
+  border-radius: 9px;
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="barra"] {
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="visoes"] button {
+  padding: 6px 14px;
+  border-radius: 7px;
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="visoes"] button:not([aria-selected="true"]) {
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+/* Topo da coluna da grade: "TER 17 · N marcados". */
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"] {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 10px;
+}
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"],
+[data-redesign="ligado"] [data-rd-agenda="horas-topo"] {
+  height: 44px;
+}
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"] > span:nth-child(2) {
+  height: 26px;
+  min-width: 26px;
+  font-size: 16px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-agenda="coluna-contagem"] {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-agenda="campo"] {
+    width: 100%;
+  }
+}
+
 /* Radar: cabeçalho, avisos, contagem e lista de demandas em risco. */
 [data-redesign="ligado"] [data-rd-agenda="radar-cabecalho"] h1 {
   font-size: 22px;
