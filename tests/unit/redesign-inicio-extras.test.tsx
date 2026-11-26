@@ -78,7 +78,7 @@ function pecas(raiz: ParentNode, atributo: string): string[] {
 }
 
 async function abrirNovoPlano() {
-  const botao = await screen.findByRole("button", { name: "Novo plano" });
+  const botao = await screen.findByRole("button", { name: /^Novo plano/ });
   await waitFor(() => expect((botao as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(botao);
   await screen.findByLabelText("Nome do plano");

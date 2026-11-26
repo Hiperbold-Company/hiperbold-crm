@@ -29466,6 +29466,20 @@ export const DICIONARIO: Traducoes = {
   "Carteira aberta": { es: "Cartera abierta" },
   "em andamento": { es: "en curso" },
   "Ver todas as métricas": { es: "Ver todas las métricas" },
+  "Sequências de tarefas para montar uma vez e aplicar a cada negócio.": { es: "Secuencias de tareas para armar una vez y aplicar a cada negocio." },
+  "Novo plano de tarefa": { es: "Nuevo plan de tareas" },
+  "{n} de {total} planos": { es: "{n} de {total} planes" },
+  "Visão": { es: "Vista" },
+  "{n} tarefa em aberto": { es: "{n} tarea abierta" },
+  "{n} tarefas em aberto": { es: "{n} tareas abiertas" },
+  "Próximas": { es: "Próximas" },
+  "Concluídas": { es: "Completadas" },
+  "Mais filtros": { es: "Más filtros" },
+  "Mostrar concluídas": { es: "Mostrar completadas" },
+  "Todas as pessoas que já falaram com a sua empresa, de qualquer canal.": { es: "Todas las personas que ya hablaron con tu empresa, por cualquier canal." },
+  "Só clientes": { es: "Solo clientes" },
+  "Página {n} de {total} · {contatos} contatos": { es: "Página {n} de {total} · {contatos} contactos" },
+  "Página {n}": { es: "Página {n}" },
 };
 
 /**

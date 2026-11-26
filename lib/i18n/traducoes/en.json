@@ -14989,5 +14989,19 @@
   "fechados": "closed",
   "Carteira aberta": "Open portfolio",
   "em andamento": "in progress",
-  "Ver todas as métricas": "See all metrics"
+  "Ver todas as métricas": "See all metrics",
+  "Sequências de tarefas para montar uma vez e aplicar a cada negócio.": "Task sequences you set up once and apply to each deal.",
+  "Novo plano de tarefa": "New task plan",
+  "{n} de {total} planos": "{n} of {total} plans",
+  "Visão": "View",
+  "{n} tarefa em aberto": "{n} open task",
+  "{n} tarefas em aberto": "{n} open tasks",
+  "Próximas": "Upcoming",
+  "Concluídas": "Completed",
+  "Mais filtros": "More filters",
+  "Mostrar concluídas": "Show completed",
+  "Todas as pessoas que já falaram com a sua empresa, de qualquer canal.": "Everyone who has ever talked to your company, on any channel.",
+  "Só clientes": "Customers only",
+  "Página {n} de {total} · {contatos} contatos": "Page {n} of {total} · {contatos} contacts",
+  "Página {n}": "Page {n}"
 }
