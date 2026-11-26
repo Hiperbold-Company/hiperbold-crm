@@ -46,6 +46,8 @@ export interface ListaPadraoProps<T> {
   filtrosExtras?: ReactNode;
   /** Conteúdo logo abaixo da tabela (ex.: "Carregar mais"). */
   rodape?: ReactNode;
+  /** Texto à direita da linha da busca (ex.: "6 de 6 planos"). Recebe quantas linhas o filtro deixa e o total. */
+  contador?: (visiveis: number, total: number) => ReactNode;
 }
 
 export function ListaPadrao<T>({
@@ -64,6 +66,7 @@ export function ListaPadrao<T>({
   vazio,
   filtrosExtras,
   rodape,
+  contador,
 }: ListaPadraoProps<T>) {
   const t = useT();
   const idTitulo = useId();
@@ -106,6 +109,7 @@ export function ListaPadrao<T>({
             {acoes ? <div className="flex items-center gap-2">{acoes}</div> : null}
           </div>
 
+          {resumo.length > 0 ? (
           <ul aria-label={t("Resumo")} className="m-0 flex list-none flex-wrap gap-3 p-0">
             {resumo.map((r) => (
               <li
@@ -117,6 +121,7 @@ export function ListaPadrao<T>({
               </li>
             ))}
           </ul>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-3.5">
             <input
@@ -156,6 +161,11 @@ export function ListaPadrao<T>({
                 );
               })}
             </div>
+            {contador ? (
+              <span aria-live="polite" className="ml-auto text-sm text-[var(--color-text-muted)] tabular-nums">
+                {contador(visiveis.length, linhas.length)}
+              </span>
+            ) : null}
           </div>
           {filtrosExtras ? <div className="flex flex-wrap items-end gap-3">{filtrosExtras}</div> : null}
         </header>

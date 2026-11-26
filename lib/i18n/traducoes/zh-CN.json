@@ -6630,5 +6630,8 @@
   "Mais opções do funil": "更多销售漏斗选项",
   "Como chamar o contato, campos do negócio, motivos de ganho, entrada das conversas e atalhos do card.": "联系人的称呼、商机字段、赢单原因、会话的进入位置和卡片快捷方式。",
   "Como criar campos personalizados": "如何创建自定义字段",
-  "As colunas de cada funil e para onde o agente leva o card em cada passo.": "每个销售漏斗的列，以及智能体在每一步把卡片移到哪里。"
+  "As colunas de cada funil e para onde o agente leva o card em cada passo.": "每个销售漏斗的列，以及智能体在每一步把卡片移到哪里。",
+  "Sequências de tarefas para montar uma vez e aplicar a cada negócio.": "一次设置、可应用到每个商机的任务序列。",
+  "Novo plano de tarefa": "新建任务计划",
+  "{n} de {total} planos": "{n} / {total} 个计划"
 }

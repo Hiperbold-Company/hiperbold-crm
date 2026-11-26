@@ -1,6 +1,6 @@
 /**
- * AS TRÊS LISTAS DA ONDA 1 NO REDESIGN — Planos de tarefa, Chamadas e Histórico
- * de ações. Desligado é a tela de sempre (sem o resumo em cartões); ligado
+ * AS LISTAS DA ONDA 1 NO REDESIGN — Chamadas e Histórico de ações (Planos de
+ * tarefa saiu para `redesign-onda7-planos-tarefa.test.tsx`, sem o resumo). Desligado é a tela de sempre (sem o resumo em cartões); ligado
  * (`ProvedorDoRedesign ligado`) entra o padrão de lista do v49.
  *
  * NÃO prova a aparência: jsdom não pinta.
@@ -28,28 +28,12 @@ vi.mock("@/hooks/contacts/useTelefoneExemplo", () => ({ useTelefoneExemplo: () =
 
 import { AuditClient } from "@/app/app/audit/_client";
 import { CallsClient } from "@/app/app/calls/_client";
-import { PlanosDeTarefa } from "@/app/app/tasks/planos/_client";
 
 function envolver(ui: ReactNode, ligado: boolean) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const miolo = <QueryClientProvider client={qc}>{ui}</QueryClientProvider>;
   return render(ligado ? <ProvedorDoRedesign ligado>{miolo}</ProvedorDoRedesign> : miolo);
 }
-
-const PLANOS = {
-  data: {
-    planos: [
-      {
-        id: "p1",
-        nome: "Proposta enviada",
-        descricao: "Acompanhar a proposta",
-        passos: [
-          { ordem: 1, titulo: "Ligar", descricao: null, vence_em_dias: 1, prioridade: "medium", atribuir_a: "dono_do_lead" },
-        ],
-      },
-    ],
-  },
-};
 
 const CHAMADAS = {
   data: [
@@ -93,7 +77,6 @@ const AUDITORIA = {
 beforeEach(() => {
   apiGet.mockReset();
   apiGet.mockImplementation(async (url: string) => {
-    if (url.includes("task-plans")) return PLANOS;
     if (url.includes("/calls")) return CHAMADAS;
     return AUDITORIA;
   });
@@ -101,7 +84,6 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const telas: Array<[string, () => ReactNode, string, string[]]> = [
-  ["Planos de tarefa", () => <PlanosDeTarefa />, "Proposta enviada", ["Nome", "Tarefas"]],
   ["Chamadas", () => <CallsClient />, "Maria", ["Contato", "Direção", "Status", "Atendido por", "Duração", "Quando"]],
   ["Histórico de ações", () => <AuditClient />, "lead.created", ["Quem", "Ação", "Onde", "Quando"]],
 ];

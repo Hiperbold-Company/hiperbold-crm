@@ -11513,5 +11513,8 @@
   "Mais opções do funil": "Diğer huni seçenekleri",
   "Como chamar o contato, campos do negócio, motivos de ganho, entrada das conversas e atalhos do card.": "Kişiye verilecek ad, fırsat alanları, kazanma nedenleri, konuşmaların giriş yeri ve kart kısayolları.",
   "Como criar campos personalizados": "Özel alanlar nasıl oluşturulur",
-  "As colunas de cada funil e para onde o agente leva o card em cada passo.": "Her huninin sütunları ve ajanın kartı her adımda nereye taşıdığı."
+  "As colunas de cada funil e para onde o agente leva o card em cada passo.": "Her huninin sütunları ve ajanın kartı her adımda nereye taşıdığı.",
+  "Sequências de tarefas para montar uma vez e aplicar a cada negócio.": "Bir kez kurup her fırsata uyguladığınız görev dizileri.",
+  "Novo plano de tarefa": "Yeni görev planı",
+  "{n} de {total} planos": "{total} plandan {n}"
 }

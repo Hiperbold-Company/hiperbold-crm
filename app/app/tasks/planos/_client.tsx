@@ -43,7 +43,7 @@ import { randomId } from "@/lib/random-id";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
 import { useRedesign } from "@/lib/redesign/contexto";
 import { useMarcaDoInicio } from "@/lib/redesign/inicio";
-import { ArrowBendUpLeft } from "@/lib/ui/icons";
+import { ArrowBendUpLeft, Plus } from "@/lib/ui/icons";
 import { LIMITES_DO_PLANO } from "@/lib/tarefas/limites-do-plano";
 import type { PassoDePlano, PlanoDeTarefas } from "@/lib/tarefas/plano";
 import { explicarRecusaDoPlano, frasePrazoDoPasso } from "@/lib/tarefas/recusa-do-plano";
@@ -158,7 +158,6 @@ export function PlanosDeTarefa() {
   }
 
   if (ligado) {
-    const totalDePassos = planos.reduce((soma, p) => soma + p.passos.length, 0);
     const comDescricao = planos.filter((p) => p.descricao?.trim()).length;
     return (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -197,26 +196,25 @@ export function PlanosDeTarefa() {
         ) : null}
         <ListaPadrao<PlanoDeTarefas>
           rotulo={t("Planos de tarefa")}
-          descricao={t(
-            "Monte a sequência uma vez; a ação Aplicar um plano de tarefas aplica o plano ao negócio.",
-          )}
+          descricao={t("Sequências de tarefas para montar uma vez e aplicar a cada negócio.")}
           acoes={
             <Button
               type="button"
               disabled={!listaLida}
+              data-rd-planos="novo"
               onClick={() => {
                 setErro(null);
                 setRascunho(novoPlano());
               }}
             >
-              {t("Novo plano")}
+              <Plus size={14} weight="bold" aria-hidden />
+              {t("Novo plano de tarefa")}
             </Button>
           }
-          resumo={[
-            { rotulo: t("Planos"), valor: String(planos.length) },
-            { rotulo: t("Passos no total"), valor: String(totalDePassos) },
-            { rotulo: t("Com descrição"), valor: String(comDescricao) },
-          ]}
+          resumo={[]}
+          contador={(n, total) =>
+            t("{n} de {total} planos").replace("{n}", String(n)).replace("{total}", String(total))
+          }
           busca={{ placeholder: t("Buscar por nome") }}
           pilulas={[
             { id: "todos", rotulo: t("Todos"), contagem: planos.length },
@@ -236,7 +234,11 @@ export function PlanosDeTarefa() {
                 </span>
               ),
             },
-            { id: "tarefas", titulo: t("Tarefas"), celula: (p) => p.passos.length },
+            {
+              id: "tarefas",
+              titulo: t("Tarefas"),
+              celula: (p) => <span className="font-semibold tabular-nums">{p.passos.length}</span>,
+            },
           ]}
           linhas={planos}
           chave={(p) => p.id}

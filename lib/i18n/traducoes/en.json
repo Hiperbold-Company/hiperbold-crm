@@ -14956,5 +14956,8 @@
   "Marcar como": "Mark as",
   "Mais opções do funil": "More pipeline options",
   "Como chamar o contato, campos do negócio, motivos de ganho, entrada das conversas e atalhos do card.": "What to call the contact, deal fields, win reasons, where conversations enter and card shortcuts.",
-  "As colunas de cada funil e para onde o agente leva o card em cada passo.": "The columns of each pipeline and where the agent moves the card at each step."
+  "As colunas de cada funil e para onde o agente leva o card em cada passo.": "The columns of each pipeline and where the agent moves the card at each step.",
+  "Sequências de tarefas para montar uma vez e aplicar a cada negócio.": "Task sequences you set up once and apply to each deal.",
+  "Novo plano de tarefa": "New task plan",
+  "{n} de {total} planos": "{n} of {total} plans"
 }
