@@ -1012,7 +1012,7 @@ export function StagesSection({
                       para a etapa): o ícone é a lixeira do protótipo, o nome é o verdadeiro. */}
                   <button
                     type="button"
-                    className={`${CLASSE_MINI} text-error`}
+                    className={CLASSE_MINI.replace("text-text", "text-error")}
                     aria-label={`${t("Arquivar")} «${etapa.name}»`}
                     title={t("Arquivar etapa")}
                     data-testid={`arquivar-${etapa.id}`}
