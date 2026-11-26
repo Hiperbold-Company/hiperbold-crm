@@ -29432,6 +29432,11 @@ export const DICIONARIO: Traducoes = {
   "Métricas": { es: "Métricas" },
   "Montar": { es: "Montar" },
   "Ensinar": { es: "Enseñar" },
+  // Quadro do funil no redesign (onda 7).
+  "Buscar negócio ou telefone": { es: "Buscar negocio o teléfono", en: "Search deal or phone" },
+  "Todos os responsáveis": { es: "Todos los responsables", en: "All owners" },
+  "Parados há mais de 7 dias": { es: "Detenidos hace más de 7 días", en: "Idle for more than 7 days" },
+  "Mais filtros": { es: "Más filtros", en: "More filters" },
 };
 
 /**
