@@ -30,6 +30,8 @@ export interface EtapaDoFunil {
    * sem calibração. `undefined` em leituras antigas em cache.
    */
   win_probability?: number | null;
+  /** A cor da coluna (`crm_stages.color`, `#RRGGBB`); `null` = sem cor escolhida. */
+  color?: string | null;
   /** Negócio que entra aqui abre um aviso na Central (migration 0440). */
   avisar_na_central?: boolean;
   /**
