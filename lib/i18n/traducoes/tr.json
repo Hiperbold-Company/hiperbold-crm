@@ -11523,5 +11523,10 @@
   "Próximas": "Yaklaşan",
   "Concluídas": "Tamamlananlar",
   "Mais filtros": "Daha fazla filtre",
-  "Mostrar concluídas": "Tamamlananları göster"
+  "Mostrar concluídas": "Tamamlananları göster",
+  "Todas as pessoas que já falaram com a sua empresa, de qualquer canal.": "Şirketinizle herhangi bir kanaldan konuşmuş olan herkes.",
+  "Só clientes": "Yalnızca müşteriler",
+  "Paginação": "Sayfalama",
+  "Página {n} de {total} · {contatos} contatos": "Sayfa {n} / {total} · {contatos} kişi",
+  "Página {n}": "Sayfa {n}"
 }

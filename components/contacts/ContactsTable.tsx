@@ -7,6 +7,7 @@ import type { Locale } from "date-fns";
 
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDoRedesign } from "@/components/contacts/useMarcaDoRedesign";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { corDoAvatar } from "@/components/inbox/redesign/marca";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
 import { useState } from "react";
@@ -200,6 +201,7 @@ export function ContactsTable({
   const localeDaData = useLocaleDeData();
   const t = useT();
   const rd = useMarcaDoRedesign();
+  const ligado = useRedesign();
   const orgAtiva = useActiveOrg();
   const clientesLigado = orgAtiva?.cliente_pela_agenda === true;
   // O autocompletar de etiquetas do diálogo de edição (issue #2732): o mesmo
@@ -480,8 +482,17 @@ export function ContactsTable({
                               href={`/app/inbox?id=${c.conversa.id}`}
                               title={t("Abrir conversa no Chat do CRM")}
                               aria-label={`${t("Abrir conversa com")} ${displayName(c, t)} ${t("no Inbox")}`}
+                              className={ligado ? "relative" : undefined}
                             >
                               <ChatCircle size={16} weight="regular" aria-hidden />
+                              {/* Redesign: a bolinha de "mensagem sem ler" (o número segue no sr-only). */}
+                              {ligado && c.conversa.unread > 0 ? (
+                                <span
+                                  data-nao-lida
+                                  aria-hidden
+                                  className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--color-accent)] ring-2 ring-[var(--color-surface)]"
+                                />
+                              ) : null}
                               {c.conversa.unread > 0 && (
                                 <span className="sr-only">{c.conversa.unread} {t("sem ler")}</span>
                               )}

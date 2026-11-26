@@ -6640,5 +6640,12 @@
   "Próximas": "即将到来",
   "Concluídas": "已完成",
   "Mais filtros": "更多筛选",
-  "Mostrar concluídas": "显示已完成"
+  "Mostrar concluídas": "显示已完成",
+  "Todas as pessoas que já falaram com a sua empresa, de qualquer canal.": "通过任何渠道与贵公司沟通过的所有人。",
+  "Só clientes": "仅客户",
+  "Paginação": "分页",
+  "Página anterior": "上一页",
+  "Próxima página": "下一页",
+  "Página {n} de {total} · {contatos} contatos": "第 {n} 页，共 {total} 页 · {contatos} 个联系人",
+  "Página {n}": "第 {n} 页"
 }
