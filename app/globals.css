@@ -612,6 +612,14 @@
   --ring: var(--color-accent-400);
 }
 
+/* Botão destrutivo no escuro: o vermelho do redesign (#e08a7a) é claro demais
+   para o `text-white` da variante (2,6:1). Letra escura, como no botão primário
+   (`--color-accent-fg`), dá 8:1. O claro e a chave desligada não mudam. */
+[data-redesign="ligado"][data-theme="dark"] [data-slot="button"][data-variant="destructive"],
+[data-redesign="ligado"] [data-theme="dark"] [data-slot="button"][data-variant="destructive"] {
+  color: var(--color-accent-fg);
+}
+
 /* O protótipo desenha a Inter sem o conjunto estilístico `ss01`. */
 [data-redesign="ligado"] body {
   font-feature-settings:
