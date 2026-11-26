@@ -4343,6 +4343,35 @@
     align-self: start;
     justify-self: end;
   }
+  /* Onda 6, ordem do Tab: no Conhecimento a ação sobe por cima da chave e do
+     status, que ficam FORA da barra. Para o Tab ler título → ação → chave, a tela
+     põe a ação como primeiro filho do conteúdo (`useAcaoNoTitulo`), e a grade
+     ganha esta segunda forma. O desenho é o mesmo da forma de cima. */
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(32rem);
+    align-content: start;
+    gap: 20px 24px;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"],
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > [data-rd-ia="barra"] {
+    display: contents;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="cabecalho"] {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > *,
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > [data-rd-ia="barra"] > * {
+    grid-column: 1 / -1;
+    margin-block: 0;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > [data-rd-ia="acoes"] {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    justify-self: end;
+  }
 }
 [data-redesign="ligado"] [data-rd-ia="acoes"] {
   gap: 8px;

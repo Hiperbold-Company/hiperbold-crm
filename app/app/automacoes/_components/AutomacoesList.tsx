@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 
 import { AvisoDeLimiteDoPlano } from "@/components/billing/AvisoDeLimiteDoPlano";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import {
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDasAutomacoes } from "@/lib/redesign/automacoes";
+import { ordenarBarra, useAcaoNoTitulo } from "@/lib/redesign/acao-no-titulo";
 import { dataDaUltimaExecucao } from "@/lib/automacoes/data-da-lista";
 import { useFusoDaOrganizacao } from "@/hooks/auth/AuthProvider";
 import { ErroComRetry } from "@/components/empty/ErroComRetry";
@@ -75,6 +76,7 @@ export function AutomacoesList({
   falhouNoServidor?: boolean;
 }) {
   const t = useT();
+  const acaoPrimeiro = useAcaoNoTitulo(1280);
   const rd = useMarcaDasAutomacoes();
   const idioma = useTagDeIdioma();
   const fuso = useFusoDaOrganizacao();
@@ -188,7 +190,10 @@ export function AutomacoesList({
       ) : (
         <>
           <div className="flex flex-wrap items-end justify-between gap-3" data-rd-automacoes={rd("barra")}>
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Ação na faixa do título (redesign, computador): antes no DOM, para o
+                Tab seguir a ordem que o olho lê; `key` só move o nó. */}
+            {ordenarBarra(acaoPrimeiro, [
+            <div key="filtros" className="flex flex-wrap items-center gap-2">
               <Input
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
@@ -215,8 +220,9 @@ export function AutomacoesList({
                 ))}
               </div>
               </FiltrosNoCelular>
-            </div>
-            {botaoNova}
+            </div>,
+            <Fragment key="acao">{botaoNova}</Fragment>,
+            ])}
           </div>
           {lista.length === 0 ? (
             <p className="text-sm text-text-muted" data-rd-automacoes={rd("vazio")}>{t("Nada encontrado com esse filtro.")}</p>
