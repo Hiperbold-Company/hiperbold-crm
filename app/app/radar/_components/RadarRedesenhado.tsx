@@ -43,9 +43,11 @@ type Dias = (typeof OPCOES_DE_DIAS)[number];
 type Conversa = ConversationWithContact;
 
 export interface Responsavel {
-  /** id do usuário humano; `null` para agente ou ninguém. */
+  /** id do usuário humano; `null` para agente, assistente ou ninguém. */
   userId: string | null;
   nome: string | null;
+  /** Mesma distinção do radar de sempre: atendente, agente dono, assistente na conversa ou ninguém. */
+  tipo: "humano" | "agente" | "assistente" | "ninguem";
 }
 
 /**
@@ -60,11 +62,19 @@ export function responsavelDoCartao(
   const nomeDoMembro = (id: string) => membros.find((m) => m.user_id === id)?.full_name ?? null;
   if (conversa?.assigned_to_user_id) {
     const id = conversa.assigned_to_user_id;
-    return { userId: id, nome: conversa.assigned_to_user_name ?? nomeDoMembro(id) };
+    return { userId: id, nome: conversa.assigned_to_user_name ?? nomeDoMembro(id), tipo: "humano" };
   }
-  if (lead.owner_user_id) return { userId: lead.owner_user_id, nome: nomeDoMembro(lead.owner_user_id) };
-  if (lead.owner_kind === "ai") return { userId: null, nome: lead.owner_agent_name };
-  return { userId: null, nome: null };
+  if (lead.owner_user_id) {
+    return { userId: lead.owner_user_id, nome: nomeDoMembro(lead.owner_user_id), tipo: "humano" };
+  }
+  if (lead.owner_kind === "ai") return { userId: null, nome: lead.owner_agent_name, tipo: "agente" };
+  // Sem conversa legível (404), o radar ainda sabe que há atendente humano.
+  if (lead.assignee_kind === "user") return { userId: null, nome: null, tipo: "humano" };
+  // A IA atende a conversa sem ser dona do negócio: não é "sem responsável".
+  if ((conversa?.assignee_kind ?? lead.assignee_kind) === "ai") {
+    return { userId: null, nome: null, tipo: "assistente" };
+  }
+  return { userId: null, nome: null, tipo: "ninguem" };
 }
 
 /** "Equipe:" quando a última palavra foi nossa; o primeiro nome do cliente quando foi dele. Pura. */
@@ -149,13 +159,17 @@ export function RadarRedesenhado() {
     );
   }
 
+  // Conexão escolhida que saiu das opções (outro corte de dias) volta a "Todas",
+  // senão o select mostraria "Todas" com o filtro ainda valendo.
+  const filtroConAtivo = conexoes.has(filtroCon) ? filtroCon : TODOS;
+
   const linhas = itens
     .filter((l) => {
       const conversa = l.conversation_id ? conversas.get(l.conversation_id) : undefined;
-      if (filtroCon !== TODOS && conversa?.channel_session_id !== filtroCon) return false;
+      if (filtroConAtivo !== TODOS && conversa?.channel_session_id !== filtroConAtivo) return false;
       if (filtroResp === TODOS) return true;
       const r = responsavelDoCartao(l, conversa, membros);
-      if (filtroResp === SEM) return !r.userId && !r.nome;
+      if (filtroResp === SEM) return r.tipo === "ninguem";
       return r.userId === filtroResp;
     })
     .sort((a, b) => b.hours_since_activity - a.hours_since_activity);
@@ -173,7 +187,7 @@ export function RadarRedesenhado() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5" data-testid="radar-redesenhado">
-      <div className="flex flex-wrap items-end gap-3.5" data-testid="radar-filtros">
+      <div className="flex flex-wrap items-end gap-3.5 max-md:hidden" data-testid="radar-filtros">
         <label className="flex flex-col gap-1.5 text-xs font-semibold text-text-muted">
           {t("Responsável")}
           <select
@@ -194,7 +208,7 @@ export function RadarRedesenhado() {
           {t("Conexão")}
           <select
             className="h-[38px] min-w-[170px] cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 text-sm font-normal text-text focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-accent-soft"
-            value={filtroCon}
+            value={filtroConAtivo}
             onChange={(e) => setFiltroCon(e.target.value)}
           >
             <option value={TODOS}>{t("Todas")}</option>
@@ -219,9 +233,9 @@ export function RadarRedesenhado() {
             ))}
           </select>
         </label>
-        <div className="flex-1 max-md:hidden" />
+        <div className="flex-1" />
         <div
-          className="flex items-center gap-3.5 pb-[9px] text-xs text-text-muted"
+          className="flex items-center gap-3.5 pb-[9px] text-xs text-text-muted max-md:hidden"
           data-testid="radar-legenda"
         >
           <span className="inline-flex items-center gap-1.5">
@@ -232,6 +246,28 @@ export function RadarRedesenhado() {
             <span className="size-2.5 rounded-[3px] bg-error" aria-hidden />
             {t("Mais de 3 dias")}
           </span>
+        </div>
+      </div>
+
+      {/* Celular (RadarCelular.dc.html): só o corte de dias, em pílulas. */}
+      <div className="flex flex-col gap-2 md:hidden" data-testid="radar-dias-celular">
+        <span className="text-[13px] text-text-muted">{t("Parado há mais de")}</span>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {OPCOES_DE_DIAS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={dias === d}
+              onClick={() => setDias(d)}
+              className={`inline-flex min-h-9 flex-none items-center rounded-full border px-3.5 text-sm whitespace-nowrap ${
+                dias === d
+                  ? "border-accent bg-accent font-semibold text-accent-foreground"
+                  : "border-border bg-surface text-text-muted"
+              }`}
+            >
+              {d} {d === 1 ? t("dia") : t("dias")}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -318,7 +354,7 @@ function CartaoDeResumo({
 }) {
   return (
     <div
-      className={`flex min-w-0 flex-col gap-1 rounded-xl border bg-surface px-[18px] py-4 max-md:px-3 max-md:py-2.5 ${
+      className={`flex min-w-0 flex-col gap-1 rounded-xl border bg-surface px-[18px] py-4 max-md:flex-col-reverse max-md:gap-0.5 max-md:border-transparent max-md:bg-surface-elevated max-md:px-3 max-md:py-2.5 ${
         destaque ? "border-[color-mix(in_srgb,var(--color-error)_45%,transparent)]" : "border-border"
       }`}
       data-testid="radar-resumo-cartao"
@@ -403,42 +439,45 @@ function CartaoDoRadar({
       data-risk={lead.risk}
       data-grave={grave ? "sim" : "nao"}
     >
-      <div className="grid grid-cols-[44px_minmax(0,1fr)_190px_150px_170px] items-center gap-4 max-lg:grid-cols-[44px_minmax(0,1fr)_auto] max-lg:gap-x-3 max-lg:gap-y-2">
+      {/* Computador: uma linha de cinco colunas (Radar.dc.html). Abaixo de lg:
+          avatar, nome e negócio, tempo; a mensagem embaixo, inteira
+          (RadarCelular.dc.html). A ordem do DOM é a mesma nos dois. */}
+      <div className="grid grid-cols-[44px_minmax(0,1fr)_190px_150px_170px] grid-rows-[auto_auto] items-center gap-x-4 gap-y-[5px] max-lg:grid-cols-[40px_minmax(0,1fr)_auto] max-lg:gap-x-2.5 max-lg:gap-y-2">
         <span
-          className="inline-flex size-11 flex-none items-center justify-center rounded-full bg-[var(--rd-chat-avatar,var(--color-accent))] text-base font-semibold text-[var(--rd-chat-avatar-texto,var(--color-accent-fg))]"
+          className="row-span-2 inline-flex size-11 flex-none items-center justify-center rounded-full bg-[var(--rd-chat-avatar,var(--color-accent))] text-base font-semibold text-[var(--rd-chat-avatar-texto,var(--color-accent-fg))] max-lg:size-10 max-lg:text-sm"
           data-rd-cor={corDoAvatar(lead.contact_id ?? lead.id)}
           aria-hidden
         >
           {iniciaisDoNome(nome) ?? "?"}
         </span>
-        <div className="flex min-w-0 flex-col gap-[5px]">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-[15px] font-semibold">{nome}</span>
-            {conexao ? (
-              <EtiquetaDaConexao
-                texto={conexao}
-                cor={conversa?.channel_sessions?.label_color}
-                title={t("Conexão usada nesta conversa")}
-                className="h-5 flex-none px-2 text-[11px] font-medium"
-              />
-            ) : null}
-          </div>
-          {conversa?.last_message_preview ? (
-            <div className="flex min-w-0 gap-1.5 text-[13px]">
-              <span className="flex-none font-semibold text-text-muted">{deQuem}</span>
-              <span className="min-w-0 truncate">{conversa.last_message_preview}</span>
-            </div>
+        <div className="col-start-2 row-start-1 flex min-w-0 items-center gap-2 self-end max-lg:self-auto">
+          <span className="truncate text-[15px] font-semibold max-md:text-base">{nome}</span>
+          {conexao ? (
+            <EtiquetaDaConexao
+              texto={conexao}
+              cor={conversa?.channel_sessions?.label_color}
+              title={t("Conexão usada nesta conversa")}
+              className="h-5 flex-none px-2 text-[11px] font-medium max-md:hidden"
+            />
           ) : null}
         </div>
-        <div className="flex min-w-0 flex-col gap-0.5 max-lg:col-start-2 max-lg:row-start-2">
+        {conversa?.last_message_preview ? (
+          <div className="col-start-2 row-start-2 flex min-w-0 gap-1.5 self-start text-[13px] max-lg:col-span-3 max-lg:col-start-1 max-lg:row-start-3 max-md:text-sm">
+            <span className="flex-none font-semibold text-text-muted">{deQuem}</span>
+            <span className="min-w-0 truncate max-lg:whitespace-normal max-lg:text-text-muted">
+              {conversa.last_message_preview}
+            </span>
+          </div>
+        ) : null}
+        <div className="col-start-3 row-span-2 row-start-1 flex min-w-0 flex-col gap-0.5 max-lg:col-start-2 max-lg:row-span-1 max-lg:row-start-2">
           {temValor ? (
-            <span className="text-[15px] font-semibold">
+            <span className="text-[15px] font-semibold max-lg:text-[13px]">
               {formatCents(lead.value_cents as number, lead.currency || "BRL")}
             </span>
           ) : null}
           <span className={`truncate ${temValor ? "text-xs" : "text-[13px]"} text-text-muted`}>{lead.title}</span>
         </div>
-        <div className="max-lg:col-start-3 max-lg:row-start-1">
+        <div className="col-start-4 row-span-2 row-start-1 max-lg:col-start-3 max-lg:row-span-1">
           <span
             className={`inline-flex h-[26px] items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ${
               grave ? "bg-error-bg text-error" : "bg-warning-bg text-warning"
@@ -447,7 +486,10 @@ function CartaoDoRadar({
             {tempo}
           </span>
         </div>
-        <div className="flex min-w-0 items-center gap-2 max-lg:col-span-2 max-lg:col-start-2" data-testid="radar-assignee">
+        <div
+          className="col-start-5 row-span-2 row-start-1 flex min-w-0 items-center gap-2 max-lg:col-span-3 max-lg:col-start-1 max-lg:row-span-1 max-lg:row-start-4 max-md:hidden"
+          data-testid="radar-assignee"
+        >
           {resp.nome ? (
             <span
               className="inline-flex size-7 flex-none items-center justify-center rounded-full bg-[var(--rd-chat-avatar,var(--color-accent))] text-[10px] font-semibold text-[var(--rd-chat-avatar-texto,var(--color-accent-fg))]"
@@ -465,17 +507,24 @@ function CartaoDoRadar({
             </span>
           )}
           <span className="min-w-0 truncate text-[13px]">
-            {resp.nome ?? (lead.owner_kind === "ai" ? t("sem nome") : t("Sem responsável"))}
+            {resp.nome ??
+              (resp.tipo === "agente"
+                ? t("sem nome")
+                : resp.tipo === "assistente"
+                  ? t("Assistente na conversa")
+                  : resp.tipo === "humano"
+                    ? t("Com atendente")
+                    : t("Sem responsável"))}
           </span>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <Button asChild size="sm">
+        <Button asChild size="sm" className="max-md:min-h-11 max-md:flex-1">
           <Link href={destinoDoCartao(lead)}>{t("Responder")}</Link>
         </Button>
         {lead.conversation_id ? (
           <select
-            className="h-[34px] w-[150px] cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 text-[13px] font-semibold text-text focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-accent-soft disabled:opacity-50"
+            className="h-[34px] w-[150px] cursor-pointer max-md:h-11 max-md:w-auto max-md:min-w-0 max-md:flex-1 rounded-lg border border-border-strong bg-surface px-2.5 text-[13px] font-semibold text-text focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-accent-soft disabled:opacity-50"
             aria-label={`${t("Passar para…")} ${nome}`}
             value=""
             disabled={transferir.isPending}
@@ -499,6 +548,7 @@ function CartaoDoRadar({
             disabled={claim.isPending}
             onClick={handleClaim}
             data-testid="radar-claim"
+            className="max-md:min-h-11 max-md:flex-1"
           >
             {t("Assumir")}
           </Button>

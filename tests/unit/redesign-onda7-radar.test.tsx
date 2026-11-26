@@ -25,6 +25,7 @@ vi.mock("@/lib/api/client", () => ({
 }));
 
 import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/types";
 import { RadarRedesenhado, quemFalouPorUltimo, responsavelDoCartao, totalPorMoeda } from "@/app/app/radar/_components/RadarRedesenhado";
 import { RiskRadarList } from "@/app/app/radar/_components/RiskRadarList";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
@@ -264,6 +265,72 @@ describe("Radar com a chave LIGADA: as peças do protótipo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mostrar tudo" }));
     expect(screen.getAllByTestId("radar-item")).toHaveLength(2);
   });
+
+  it("assistente na conversa não cai em Sem responsável", async () => {
+    const original = RADAR.items;
+    RADAR.items = [LEAD_VELHO, { ...LEAD_NOVO, assignee_kind: "ai" }] as never;
+    try {
+      await abrir();
+      const novo = screen.getAllByTestId("radar-item")[1] as HTMLElement;
+      expect(within(novo).getByTestId("radar-assignee").textContent).toContain("Assistente na conversa");
+      fireEvent.change(screen.getByLabelText("Responsável"), { target: { value: "sem" } });
+      expect(screen.queryAllByTestId("radar-item")).toHaveLength(0);
+    } finally {
+      RADAR.items = original;
+    }
+  });
+
+  it("conversa fora do escopo (404) só esconde conexão e última mensagem", async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/v1/leads/at-risk")) return { data: RADAR };
+      if (url === "/api/v1/team/assignable") return { data: MEMBROS };
+      throw new ApiError(404, "not_found", undefined, "req-1");
+    });
+    montar(<RadarRedesenhado />, true);
+    const [velho] = await screen.findAllByTestId("radar-item");
+    await waitFor(() =>
+      expect(vi.mocked(apiClient.get).mock.calls.map((c) => c[0])).toContain("/api/v1/conversations/conv-1"),
+    );
+    const v = within(velho as HTMLElement);
+    expect(v.queryByText("WhatsApp Suporte")).toBeNull();
+    expect(v.queryByText("Pode me mandar o boleto de novo?")).toBeNull();
+    expect(v.getByText("Parado há 6 dias")).toBeTruthy();
+    expect(v.getByRole("link", { name: "Responder" }).getAttribute("href")).toBe("/app/inbox?id=conv-1");
+    // Sem conversa legível, o responsável vem do dono do negócio.
+    expect(v.getByTestId("radar-assignee").textContent).toContain("Diego Matos");
+  });
+
+  it("conexão escolhida que some das opções volta a valer Todas", async () => {
+    await abrir();
+    fireEvent.change(screen.getByLabelText("Conexão"), { target: { value: "cs-1" } });
+    expect(screen.getAllByTestId("radar-item")).toHaveLength(1);
+    // Novo corte em que a conversa da conexão não vem: a opção some.
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/v1/leads/at-risk")) return { data: { ...RADAR, items: [LEAD_NOVO] } };
+      if (url === "/api/v1/team/assignable") return { data: MEMBROS };
+      throw new Error(`requisição inesperada: ${url}`);
+    });
+    fireEvent.change(screen.getByLabelText("Parado há mais de"), { target: { value: "7" } });
+    await waitFor(() =>
+      expect((screen.getByLabelText("Conexão") as HTMLSelectElement).value).toBe("todos"),
+    );
+    expect(screen.getAllByTestId("radar-item")).toHaveLength(1);
+    expect(screen.getAllByTestId("radar-item")[0]?.getAttribute("aria-label")).toBe("Mariana Alves, parado há 1 dia");
+  });
+
+  it("celular: o corte de dias em pílulas com aria-pressed", async () => {
+    await abrir();
+    const pilulas = within(screen.getByTestId("radar-dias-celular")).getAllByRole("button");
+    expect(pilulas.map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([
+      ["1 dia", "true"],
+      ["3 dias", "false"],
+      ["7 dias", "false"],
+    ]);
+    fireEvent.click(pilulas[2] as HTMLElement);
+    await waitFor(() =>
+      expect(vi.mocked(apiClient.get).mock.calls.map((c) => c[0])).toContain("/api/v1/leads/at-risk?min_hours=168"),
+    );
+  });
 });
 
 describe("regras puras do Radar redesenhado", () => {
@@ -273,13 +340,31 @@ describe("regras puras do Radar redesenhado", () => {
     expect(quemFalouPorUltimo({ ...CONVERSA, last_inbound_at: null } as never)).toBe("equipe");
   });
 
-  it("responsável: atendente da conversa, depois dono humano, depois agente", () => {
-    expect(responsavelDoCartao(LEAD_VELHO as never, CONVERSA as never, MEMBROS)).toEqual({ userId: "u-2", nome: "Diego Matos" });
-    expect(responsavelDoCartao(LEAD_VELHO as never, undefined, MEMBROS)).toEqual({ userId: "u-2", nome: "Diego Matos" });
+  it("responsável: atendente da conversa, dono humano, agente, assistente, ninguém", () => {
+    expect(responsavelDoCartao(LEAD_VELHO as never, CONVERSA as never, MEMBROS)).toEqual({
+      userId: "u-2",
+      nome: "Diego Matos",
+      tipo: "humano",
+    });
+    expect(responsavelDoCartao(LEAD_VELHO as never, undefined, MEMBROS)).toEqual({
+      userId: "u-2",
+      nome: "Diego Matos",
+      tipo: "humano",
+    });
     expect(
       responsavelDoCartao({ ...LEAD_NOVO, owner_kind: "ai", owner_agent_name: "Bia" } as never, undefined, MEMBROS),
-    ).toEqual({ userId: null, nome: "Bia" });
-    expect(responsavelDoCartao(LEAD_NOVO as never, undefined, MEMBROS)).toEqual({ userId: null, nome: null });
+    ).toEqual({ userId: null, nome: "Bia", tipo: "agente" });
+    // A IA atende a conversa sem ser dona do negócio: não é "sem responsável".
+    expect(responsavelDoCartao({ ...LEAD_NOVO, assignee_kind: "ai" } as never, undefined, MEMBROS)).toEqual({
+      userId: null,
+      nome: null,
+      tipo: "assistente",
+    });
+    expect(responsavelDoCartao(LEAD_NOVO as never, undefined, MEMBROS)).toEqual({
+      userId: null,
+      nome: null,
+      tipo: "ninguem",
+    });
   });
 
   it("total por moeda ignora negócio sem valor", () => {
