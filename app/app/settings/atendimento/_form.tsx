@@ -34,6 +34,7 @@ import {
 } from "@/lib/schemas/routing";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 export interface AtendimentoConfig {
   mode: RoutingMode;
@@ -161,6 +162,8 @@ function Escolha({
 
 export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
   const rd = useMarcaDosAjustes();
+  const ligado = useRedesign();
+  const ancora = (nome: string) => (ligado ? nome : undefined);
   const t = useT();
   const [form, setForm] = useState<AtendimentoConfig>(initial);
   const [salvo, setSalvo] = useState<AtendimentoConfig>(initial);
@@ -195,31 +198,53 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
 
   return (
     <form onSubmit={salvar} className="flex max-w-3xl flex-col gap-6" data-testid="form-atendimento">
-      <Card data-rd-ajustes={rd("secao")} className="space-y-4 p-4">
+      <Card id={ancora("sec-quem")} data-rd-ajustes={rd("secao")} className="space-y-4 p-4">
         <div>
           <h2 className="text-sm font-semibold">{t("Quem recebe o cliente novo")}</h2>
           <p className="text-xs text-muted-foreground">
             {t("Vale para conversa que chega sem dono.")}
           </p>
         </div>
-        <div className="space-y-2">
-          {ROUTING_MODES.map((m) => (
-            <Escolha
-              key={m}
-              nome="modo"
-              valor={m}
-              atual={form.mode}
-              titulo={t(MODO_COPY[m].titulo)}
-              corpo={t(MODO_COPY[m].corpo)}
+        {ligado ? (
+          // Redesign (v49): "Como distribuir" é um seletor compacto; a frase do
+          // modo escolhido fica sob o rótulo. Mesmo estado, mesmos três modos.
+          <div data-rd-ajustes="linha">
+            <Label htmlFor="modo_de_distribuicao">{t("Como distribuir")}</Label>
+            <select
+              id="modo_de_distribuicao"
+              data-rd-ajustes="seletor"
+              value={form.mode}
               disabled={isPending}
-              onPick={(v) => setForm((f) => ({ ...f, mode: v as RoutingMode }))}
-            />
-          ))}
-        </div>
+              onChange={(e) => setForm((f) => ({ ...f, mode: e.target.value as RoutingMode }))}
+            >
+              {ROUTING_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {t(MODO_COPY[m].titulo)}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">{t(MODO_COPY[form.mode].corpo)}</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {ROUTING_MODES.map((m) => (
+              <Escolha
+                key={m}
+                nome="modo"
+                valor={m}
+                atual={form.mode}
+                titulo={t(MODO_COPY[m].titulo)}
+                corpo={t(MODO_COPY[m].corpo)}
+                disabled={isPending}
+                onPick={(v) => setForm((f) => ({ ...f, mode: v as RoutingMode }))}
+              />
+            ))}
+          </div>
+        )}
 
         {form.mode !== "manual" ? (
-          <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-            <div className="space-y-1">
+          <div className={ligado ? "flex flex-col gap-4 border-t pt-4" : "grid gap-4 border-t pt-4 sm:grid-cols-2"}>
+            <div data-rd-ajustes={rd("linha")} className="space-y-1">
               <Label htmlFor="max_retries">{t("Tentativas antes de desistir")}</Label>
               <Input
                 id="max_retries"
@@ -238,7 +263,7 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
                 )}
               </p>
             </div>
-            <div className="space-y-1">
+            <div data-rd-ajustes={rd("linha")} className="space-y-1">
               <Label htmlFor="backoff_seconds">
                 {t("Espera entre tentativas (segundos)")}
               </Label>
@@ -258,7 +283,7 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
         ) : null}
       </Card>
 
-      <Card data-rd-ajustes={rd("secao")} className="space-y-4 p-4">
+      <Card id={ancora("sec-ver")} data-rd-ajustes={rd("secao")} className="space-y-4 p-4">
         <div>
           <h2 className="text-sm font-semibold">{t("O que cada atendente enxerga")}</h2>
           <p className="text-xs text-muted-foreground">
@@ -294,7 +319,7 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
         ) : null}
       </Card>
 
-      <Card data-rd-ajustes={rd("secao")} className="space-y-4 p-4" data-testid="devolucao-ao-agente">
+      <Card id={ancora("sec-ia")} data-rd-ajustes={rd("secao")} className="space-y-4 p-4" data-testid="devolucao-ao-agente">
         <div>
           <h2 className="text-sm font-semibold">{t("Quando a pessoa some, a IA volta?")}</h2>
           <p className="text-xs text-muted-foreground">
@@ -325,7 +350,7 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
           </span>
         </label>
         {devolveSozinho ? (
-          <div className="max-w-xs space-y-1 border-t pt-4">
+          <div data-rd-ajustes={rd("linha")} className="max-w-xs space-y-1 border-t pt-4">
             <Label htmlFor="handoff_return_after_minutes">{t("Minutos sem resposta da equipe")}</Label>
             <Input
               id="handoff_return_after_minutes"
@@ -360,7 +385,7 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
             )}
           </p>
         </div>
-        <div className="max-w-xs space-y-1">
+        <div data-rd-ajustes={rd("linha")} className="max-w-xs space-y-1">
           <Label htmlFor="manual_reply_silence_minutes">
             {t("Minutos de silêncio da IA depois de uma resposta pelo celular")}
           </Label>
@@ -383,7 +408,7 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
         </div>
       </Card>
 
-      <Card data-rd-ajustes={rd("secao")} className="space-y-4 p-4" data-testid="conversa-fica-com-quem-atendeu">
+      <Card id={ancora("sec-conversa")} data-rd-ajustes={rd("secao")} className="space-y-4 p-4" data-testid="conversa-fica-com-quem-atendeu">
         <div>
           <h2 className="text-sm font-semibold">
             {t("Quando alguém responde, a conversa fica com essa pessoa?")}
@@ -424,22 +449,50 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
             )}
           </p>
         </div>
-        <div className="space-y-2">
-          {MODOS_DE_CONEXAO_AO_ABRIR.map((m) => (
-            <Escolha
-              key={m}
-              nome="conexao-ao-abrir"
-              valor={m}
-              atual={form.conversation_connection_mode}
-              titulo={t(CONEXAO_COPY[m].titulo)}
-              corpo={t(CONEXAO_COPY[m].corpo)}
+        {ligado ? (
+          // Redesign (v49): seletor compacto; a frase do modo escolhido fica sob o rótulo.
+          <div data-rd-ajustes="linha">
+            <Label htmlFor="modo_de_conexao_ao_abrir">{t("Conexão ao abrir a conversa")}</Label>
+            <select
+              id="modo_de_conexao_ao_abrir"
+              data-rd-ajustes="seletor"
+              value={form.conversation_connection_mode}
               disabled={isPending}
-              onPick={(v) =>
-                setForm((f) => ({ ...f, conversation_connection_mode: v as ModoDeConexaoAoAbrir }))
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  conversation_connection_mode: e.target.value as ModoDeConexaoAoAbrir,
+                }))
               }
-            />
-          ))}
-        </div>
+            >
+              {MODOS_DE_CONEXAO_AO_ABRIR.map((m) => (
+                <option key={m} value={m}>
+                  {t(CONEXAO_COPY[m].titulo)}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">
+              {t(CONEXAO_COPY[form.conversation_connection_mode].corpo)}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {MODOS_DE_CONEXAO_AO_ABRIR.map((m) => (
+              <Escolha
+                key={m}
+                nome="conexao-ao-abrir"
+                valor={m}
+                atual={form.conversation_connection_mode}
+                titulo={t(CONEXAO_COPY[m].titulo)}
+                corpo={t(CONEXAO_COPY[m].corpo)}
+                disabled={isPending}
+                onPick={(v) =>
+                  setForm((f) => ({ ...f, conversation_connection_mode: v as ModoDeConexaoAoAbrir }))
+                }
+              />
+            ))}
+          </div>
+        )}
       </Card>
 
       <Card data-rd-ajustes={rd("secao")} className="space-y-4 p-4" data-testid="dono-ao-mover">

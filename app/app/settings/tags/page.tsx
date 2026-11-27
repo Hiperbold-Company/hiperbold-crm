@@ -102,27 +102,63 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
 
   const idioma = user.idioma;
   const t = (texto: string) => traduzir(texto, idioma);
-  const rd = marcaDasConfiguracoes(await redesignNaRequisicao());
+
+  const ligado = await redesignNaRequisicao();
+  const rd = marcaDasConfiguracoes(ligado);
+
+  const cabecalhoTexto = ligado ? (
+    <div>
+      <h1 className="text-2xl font-semibold tracking-tight">{t("Tags")}</h1>
+      <p className="max-w-2xl text-sm text-muted-foreground">
+        {t("As etiquetas que você põe nos contatos para achar e organizar.")}
+      </p>
+      <LinkDeAjudaDaTela />
+    </div>
+  ) : (
+    <>
+      <h1 className="text-2xl font-semibold tracking-tight">{t("Tags")}</h1>
+      <p className="max-w-2xl text-sm text-muted-foreground">
+        {t(
+          "As etiquetas que os agentes, o Inbox e o funil usam nesta organização. Renomear ou juntar corrige também as regras de agente que escrevem a etiqueta, na mesma operação.",
+        )}
+      </p>
+      <LinkDeAjudaDaTela />
+    </>
+  );
+  const formDeBusca = (
+    <form method="get" className="flex max-w-xl items-center gap-2">
+      <Input name="busca" aria-label={t("Buscar etiquetas")} placeholder={t("Buscar etiquetas")}
+        defaultValue={search} maxLength={60}/>
+      <Button type="submit">{t("Buscar")}</Button>
+    </form>
+  );
 
   return (
-    <div className="flex h-full flex-col gap-6 overflow-y-auto md:p-6">
-      <header data-rd-configuracoes={rd("cabecalho")}>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("Tags")}</h1>
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          {t(
-            "As etiquetas que os agentes, o Inbox e o funil usam nesta organização. Renomear ou juntar corrige também as regras de agente que escrevem a etiqueta, na mesma operação.",
-          )}
-        </p>
-        <LinkDeAjudaDaTela />
+    <div
+      data-rd-faixa={ligado ? "tela" : undefined}
+      className="flex h-full flex-col gap-6 overflow-y-auto md:p-6"
+    >
+      <header data-rd-configuracoes={rd("cabecalho")} data-rd-faixa={ligado ? "cabecalho" : undefined}>
+        {cabecalhoTexto}
+        {ligado ? (
+          <div data-rd-configuracoes={rd("nova-etiqueta")}>
+            <NovaEtiqueta idioma={idioma} />
+          </div>
+        ) : null}
       </header>
 
-      <NovaEtiqueta idioma={idioma} />
+      {ligado ? null : <NovaEtiqueta idioma={idioma} />}
 
-      <form method="get" className="flex max-w-xl items-center gap-2">
-        <Input name="busca" aria-label={t("Buscar etiquetas")} placeholder={t("Buscar etiquetas")}
-          defaultValue={search} maxLength={60}/>
-        <Button type="submit">{t("Buscar")}</Button>
-      </form>
+      {ligado ? (
+        <div data-rd-configuracoes={rd("barra-de-busca")}>
+          {formDeBusca}
+          {!error && result.success ? (
+            <span className="rd-fs-13">{total} {total === 1 ? t("etiqueta") : t("etiquetas")}</span>
+          ) : null}
+        </div>
+      ) : (
+        formDeBusca
+      )}
       {error || !result.success ? (
         // A falha NÃO vira lista vazia: "nenhuma etiqueta" e "não consegui ler"
         // levam o operador a decisões opostas (uma convida a criar tudo de novo).
@@ -131,13 +167,20 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
         </div>
       ) : (
         <>
+          {ligado && pageCount === 1 ? null : (
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span>{total} {total === 1 ? t("Etiqueta") : t("etiquetas")} · {t("Página")} {pageNumber} / {pageCount}</span>
             {pageNumber > 1 && <Link className="underline" href={pageUrl(pageNumber-1)}>{t("Anterior")}</Link>}
             {pageNumber < pageCount && <Link className="underline" href={pageUrl(pageNumber+1)}>{t("Próxima")}</Link>}
           </div>
+          )}
           {total === 0 ? <p>{t("Nenhuma etiqueta encontrada.")}</p> :
             <PainelDeTags key={pageNumber+":"+search} tags={result.data.items as LinhaDeVocabulario[]} idioma={idioma} paginado />}
+          {ligado && total > 0 ? (
+            <p data-rd-configuracoes={rd("nota")} className="rd-fs-13">
+              {t("A cor aparece nas listas e nos filtros. Renomear ou juntar corrige também as regras de agente que escrevem a etiqueta, na mesma operação.")}
+            </p>
+          ) : null}
         </>
       )}
 

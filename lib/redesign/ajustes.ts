@@ -20,6 +20,7 @@ export type PecaDosAjustes =
   | "lista"
   | "convites"
   | "secao"
+  | "linha"
   | "cartao-de-uso"
   | "linha-de-uso"
   | "barra-de-uso"

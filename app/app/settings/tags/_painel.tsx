@@ -54,6 +54,7 @@ import { cn } from "@/lib/utils";
 import { PALETA_DE_ETIQUETAS, NOME_DO_TOM, normalizarCorDeEtiqueta } from "@/lib/tags/cor-da-etiqueta";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { useMarcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
+import { useRedesign } from "@/lib/redesign/contexto";
 import type { Idioma } from "@/lib/i18n/idiomas";
 import type { AcaoDeVocabulario, LinhaDeVocabulario } from "@/lib/schemas/tags";
 
@@ -116,6 +117,7 @@ const ERRO_EM_PORTUGUES: Record<string, string> = {
 export function PainelDeTags({ tags, idioma, paginado = false }: { tags: LinhaDeVocabulario[]; idioma: Idioma; paginado?: boolean }) {
   const t = (texto: string) => traduzir(texto, idioma);
   const rd = useMarcaDasConfiguracoes();
+  const ligado = useRedesign();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [alvo, setAlvo] = useState<LinhaDeVocabulario | null>(null);
@@ -296,15 +298,44 @@ export function PainelDeTags({ tags, idioma, paginado = false }: { tags: LinhaDe
               <tr>
                 <th className="p-3 font-medium">{t("Etiqueta")}</th>
                 <th className="p-3 font-medium">{t("Contatos")}</th>
-                <th className="p-3 font-medium max-md:hidden">{t("Leads")}</th>
-                <th className="p-3 font-medium max-md:hidden">{t("Conversas")}</th>
-                <th className="p-3 font-medium max-md:hidden">{t("Regras de agente")}</th>
+                {ligado ? null : (
+                  <>
+                    <th className="p-3 font-medium max-md:hidden">{t("Leads")}</th>
+                    <th className="p-3 font-medium max-md:hidden">{t("Conversas")}</th>
+                    <th className="p-3 font-medium max-md:hidden">{t("Regras de agente")}</th>
+                  </>
+                )}
                 <th className="p-3 font-medium">{t("Ações")}</th>
               </tr>
             </thead>
             <tbody>
               {tags.map((linha) => (
                 <tr key={linha.tag} className="border-t border-border/60">
+                  {ligado ? (
+                    <td className="p-3">
+                      <div data-rd-configuracoes="etiqueta">
+                        <span
+                          aria-hidden="true"
+                          data-rd-configuracoes="ponto-de-cor"
+                          style={linha.cor ? { backgroundColor: linha.cor } : undefined}
+                        />
+                        <div>
+                          <span className="rd-fs-13" data-rd-configuracoes="etiqueta-nome">{linha.tag}</span>
+                          <span className="rd-fs-11" data-rd-configuracoes="etiqueta-descricao">
+                            {[
+                              linha.descricao,
+                              !linha.no_vocabulario ? t("em uso, fora do vocabulário") : null,
+                              linha.em_regras > 0
+                                ? `${linha.em_regras} ${t("regra(s) de agente")}`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                  ) : (
                   <td className="p-3">
                     {/* A cor do SERVIDOR, não a do cache do chip: esta lista acabou
                         de ler o vocabulário, e mostrar o que a outra leitura
@@ -321,16 +352,30 @@ export function PainelDeTags({ tags, idioma, paginado = false }: { tags: LinhaDe
                       </span>
                     )}
                   </td>
-                  <td className="p-3 tabular-nums">{linha.uso_em_contatos}</td>
-                  <td className="p-3 tabular-nums max-md:hidden">{linha.uso_em_leads}</td>
-                  <td className="p-3 tabular-nums max-md:hidden">{linha.uso_em_conversas}</td>
-                  <td className="p-3 tabular-nums max-md:hidden">
-                    {linha.em_regras > 0 ? (
-                      <span className="font-medium">{linha.em_regras}</span>
-                    ) : (
-                      <span className="text-muted-foreground">0</span>
-                    )}
+                  )}
+                  <td
+                    className="p-3 tabular-nums"
+                    title={
+                      ligado
+                        ? `${t("Leads")}: ${linha.uso_em_leads} · ${t("Conversas")}: ${linha.uso_em_conversas}`
+                        : undefined
+                    }
+                  >
+                    {linha.uso_em_contatos}
                   </td>
+                  {ligado ? null : (
+                    <>
+                      <td className="p-3 tabular-nums max-md:hidden">{linha.uso_em_leads}</td>
+                      <td className="p-3 tabular-nums max-md:hidden">{linha.uso_em_conversas}</td>
+                      <td className="p-3 tabular-nums max-md:hidden">
+                        {linha.em_regras > 0 ? (
+                          <span className="font-medium">{linha.em_regras}</span>
+                        ) : (
+                          <span className="text-muted-foreground">0</span>
+                        )}
+                      </td>
+                    </>
+                  )}
                   <td className="flex flex-wrap gap-2 p-3">
                     <Button size="sm" variant="outline" onClick={() => abrir(linha, "definir_cor")}>
                       {t("Cor")}
