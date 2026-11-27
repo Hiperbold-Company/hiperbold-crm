@@ -253,7 +253,16 @@ describe("CSS da onda 7 (C)", () => {
   });
 
   it("o link de Chaves secretas do cabeçalho some quando o do grupo existe", () => {
-    expect(bloco).toMatch(/> \[data-rd-faixa="cabecalho"\] > \[data-rd-automacoes="link-secundario"\] \{\s*display: none;/);
+    expect(css).toMatch(/> \[data-rd-automacoes="cabecalho"\] > \[data-rd-automacoes="link-secundario"\] \{\s*display: none;/);
+  });
+
+  it("Tags: o cabeçalho com a ação vira linha (título à esquerda, botão à direita)", () => {
+    const i = css.indexOf("/* ---- Tags ---- */");
+    expect(css.slice(i, i + 500)).toMatch(/flex-direction: row;/);
+  });
+
+  it("Follow-ups: a faixa do título ocupa a largura toda, para a ação ir à direita", () => {
+    expect(css).toMatch(/\[data-rd-ia="faixa-topo"\] \{\s*align-items: center;\s*align-self: stretch;\s*width: 100%;/);
   });
 
   it("o bloco novo de Conexões só casa com a chave ligada", () => {

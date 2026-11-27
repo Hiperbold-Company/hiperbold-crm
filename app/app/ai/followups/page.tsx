@@ -85,7 +85,7 @@ export default async function FollowupFlowsPage() {
       <div className="flex h-full flex-col gap-6 p-6" data-rd-automacoes={rd("pagina")} data-rd-faixa="tela">
         <Tabs defaultValue="fluxos" className="flex flex-1 flex-col gap-6">
           <header className="flex flex-col gap-4" data-rd-automacoes={rd("cabecalho")} data-rd-faixa="cabecalho">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2" data-rd-ia="faixa-topo">
               {textoDoCabecalho}
               {canWrite ? <NovaReguaRd /> : null}
             </div>

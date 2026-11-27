@@ -9292,6 +9292,8 @@
    duas linhas: título + ação em cima, busca + chips + contador embaixo. */
 [data-redesign="ligado"] [data-rd-faixa="cabecalho"] > [data-rd-ia="faixa-topo"] {
   align-items: center;
+  align-self: stretch;
+  width: 100%;
 }
 [data-redesign="ligado"] [data-rd-faixa="cabecalho"] > [data-rd-ia="faixa-topo"] > :first-child {
   min-width: 0;
@@ -9309,11 +9311,11 @@
     z-index: 1;
     margin: 20px 4px 0 0;
   }
-  /* "Chaves secretas" mora no grupo de ações (à esquerda de Importar): o link do
-     cabeçalho some só quando o do grupo existe. */
-  [data-redesign="ligado"] [data-rd-automacoes="pagina"][data-rd-faixa="tela"]:has(> [data-rd-automacoes="conteudo"] > [data-rd-automacoes="barra"] > [data-rd-automacoes="acoes"] > [data-rd-automacoes="link-secundario"]) > [data-rd-faixa="cabecalho"] > [data-rd-automacoes="link-secundario"] {
-    display: none;
-  }
+}
+/* "Chaves secretas" mora no grupo de ações (à esquerda de Importar): o link do
+   cabeçalho some só quando o do grupo existe (em qualquer largura). */
+[data-redesign="ligado"] [data-rd-automacoes="pagina"]:has(> [data-rd-automacoes="conteudo"] > [data-rd-automacoes="barra"] > [data-rd-automacoes="acoes"] > [data-rd-automacoes="link-secundario"]) > [data-rd-automacoes="cabecalho"] > [data-rd-automacoes="link-secundario"] {
+  display: none;
 }
 
 /* Lupa na busca: um recuo só, para a peça compartilhada. O campo do projeto
@@ -10394,6 +10396,7 @@
 @media (min-width: 768px) {
   [data-redesign="ligado"] [data-rd-faixa="tela"] > [data-rd-configuracoes="cabecalho"]:has(> [data-rd-configuracoes="nova-etiqueta"]) {
     display: flex;
+    flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 16px;
