@@ -117,8 +117,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.location.hash = "";
   vi.mocked(apiClient.get).mockImplementation(async (rota: string) => {
-    // Dados de USO (taxa histórica e tempo na etapa): a tela de sempre os mostra;
-    // o redesign não mostra nenhum.
+    // Dados de USO (taxa histórica e tempo na etapa): nenhum dos dois modos os
+    // mostra; o mock fica para provar que, mesmo com a rota respondendo, nada aparece.
     if (String(rota).includes("/win-rates")) {
       return {
         data: {
@@ -150,16 +150,14 @@ async function abrirTudoDesligado() {
   await waitFor(() => expect(screen.getByTestId(`etapas-${VENDAS}`)).toBeTruthy());
   await waitFor(() => expect(screen.getByTestId(`etapas-${TURMAS}`)).toBeTruthy());
   await waitFor(() => expect(screen.queryAllByTestId("etapas-carregando")).toHaveLength(0));
-  await waitFor(() => expect(screen.getByTestId("tempo-etapa-v1")).toBeTruthy());
 }
 
 describe("onda 7 — Etapas do funil, retrato da chave DESLIGADA", () => {
-  it("a tela de sempre segue mostrando os dados de uso (é do lote do chat principal)", async () => {
-    montar({ ligado: false });
+  it("a tela de sempre também não mostra dado de uso (decisão da 2.8.0)", async () => {
+    const { container } = montar({ ligado: false });
     await abrirTudoDesligado();
-    await waitFor(() => expect(screen.getByTestId("taxa-v1")).toBeTruthy());
-    expect(screen.getByTestId("usar-taxa-v1")).toBeTruthy();
-    expect(screen.getByTestId("tempo-etapa-v1").textContent).toContain("nesta etapa agora");
+    expect(container.querySelector('[data-testid^="taxa-"], [data-testid^="usar-taxa-"], [data-testid^="tempo-etapa-"]')).toBeNull();
+    expect(container.textContent ?? "").not.toMatch(/nesta etapa agora|Usar \d+%/);
   });
 
   it("admin, dois funis abertos e o editor do primeiro aberto", async () => {
@@ -212,9 +210,6 @@ describe("onda 7 — Etapas do funil com a chave LIGADA (protótipo v49)", () =>
   it("nenhum dado de uso: sem taxa, sem «nesta etapa agora», sem «Usar N%?»", async () => {
     const { container } = montar({ ligado: true });
     await esperarEtapas(VENDAS);
-    await waitFor(() =>
-      expect(vi.mocked(apiClient.get).mock.calls.some(([r]) => String(r).includes("/win-rates"))).toBe(true),
-    );
     fireEvent.click(screen.getByTestId(`abrir-editor-${VENDAS}`));
     const texto = container.textContent ?? "";
     expect(texto).not.toMatch(/nesta etapa agora|passaram por esta etapa|passou por esta etapa|Usar \d+%/);
