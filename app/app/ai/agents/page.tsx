@@ -65,25 +65,38 @@ export default async function AgentsListPage() {
     ? await bloqueioDoBotaoDeCriacao(createAdminClient(), activeOrg.orgId, "agentes_ia", idioma, logger)
     : null;
 
+  const textoDoCabecalho = (
+    <div>
+      <h1 className="text-2xl font-semibold tracking-tight">
+        {traduzir("Agentes de IA", idioma)}
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        {rdIa("pagina")
+          ? traduzir(
+              "Cada agente é um atendente virtual: ele responde seus clientes no WhatsApp seguindo as instruções que você escrever.",
+              idioma,
+            )
+          : traduzir("Configure o comportamento dos agentes que respondem no WhatsApp.", idioma)}
+      </p>
+      <LinkDeAjudaDaTela />
+    </div>
+  );
+
   return (
     <div className="flex h-full flex-col gap-6 p-6" data-rd-metricas={rd("agentes-tela")} data-rd-ia={rdIa("pagina")} data-rd-faixa={rdIa("pagina") ? "tela" : undefined}>
-      <header className="flex flex-wrap items-end justify-between gap-2" data-rd-metricas={rd("agentes-cabecalho")} data-rd-ia={rdIa("cabecalho")} data-rd-faixa={rdIa("cabecalho") ? "cabecalho" : undefined}>
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {traduzir("Agentes de IA", idioma)}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {rdIa("pagina")
-              ? traduzir(
-                  "Cada agente é um atendente virtual: ele responde seus clientes no WhatsApp seguindo as instruções que você escrever.",
-                  idioma,
-                )
-              : traduzir("Configure o comportamento dos agentes que respondem no WhatsApp.", idioma)}
-          </p>
-          <LinkDeAjudaDaTela />
-        </div>
-      </header>
-      <AgentsList initialData={agents} canWrite={canWrite} motivoDoBloqueio={bloqueioDeCriar?.motivo ?? null} />
+      {/* Com a chave ligada o cabeçalho mora DENTRO da lista: a faixa branca do v49
+          reúne título, ação, busca e chips. Desligada, o cabeçalho é este, como sempre. */}
+      {rdIa("pagina") ? null : (
+        <header className="flex flex-wrap items-end justify-between gap-2" data-rd-metricas={rd("agentes-cabecalho")}>
+          {textoDoCabecalho}
+        </header>
+      )}
+      <AgentsList
+        initialData={agents}
+        canWrite={canWrite}
+        motivoDoBloqueio={bloqueioDeCriar?.motivo ?? null}
+        cabecalho={rdIa("pagina") ? textoDoCabecalho : undefined}
+      />
     </div>
   );
 }

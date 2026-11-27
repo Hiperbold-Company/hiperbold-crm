@@ -29662,6 +29662,19 @@ export const DICIONARIO: Traducoes = {
   "Encerrados": { es: "Cerrados", en: "Closed" },
   "Quem pediu": { es: "Quién pidió", en: "Requested by" },
   "Pedido": { es: "Pedido", en: "Request" },
+  "Tela antiga. Para regras novas, use Automações.": { es: "Pantalla antigua. Para reglas nuevas, usa Automatizaciones." },
+  "Entradas de leads": { es: "Entradas de leads" },
+  "Registro": { es: "Registro" },
+  "Vezes": { es: "Veces" },
+  "{n} de {total} itens": { es: "{n} de {total} elementos" },
+  "Ver em detalhe (regras, fontes, leads e registro)": { es: "Ver en detalle (reglas, fuentes, leads y registro)" },
+  "Nada por aqui ainda.": { es: "Nada por aquí todavía." },
+  "Criada em {data}": { es: "Creada el {data}" },
+  "A conexão “{nome}” parou de receber mensagens. Reconecte para voltar a atender por ela.": { es: "La conexión “{nome}” dejó de recibir mensajes. Reconecta para volver a atender por ella." },
+  "{n} conexões pararam de receber mensagens. Reconecte para voltar a atender por elas.": { es: "{n} conexiones dejaron de recibir mensajes. Reconecta para volver a atender por ellas." },
+  "Ver conexão": { es: "Ver conexión" },
+  "Parou de receber mensagens. Reconecte para voltar.": { es: "Dejó de recibir mensajes. Reconecta para volver." },
+  "Aguardando a leitura do QR Code no celular.": { es: "Esperando la lectura del código QR en el celular." },
 };
 
 /**

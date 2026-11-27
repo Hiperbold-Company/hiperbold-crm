@@ -31,7 +31,7 @@ import { plataformaDaConexao } from "@/lib/channels/listar-conexoes";
 const COLUNAS_BASICAS =
   "id, provider, display_name, phone_number, status, created_at, meta_waba_id, meta_phone_number_id";
 /** Extras de migrations posteriores (canal social, desfecho do webhook da 0311): sem elas, o cartão sai igual. */
-const COLUNAS_EXTRAS = "meta_social_platform, meta_social_username, meta_webhook_override_uri, meta_webhook_override_erro";
+const COLUNAS_EXTRAS = "meta_social_platform, meta_social_username, meta_webhook_override_uri, meta_webhook_override_erro, label_color";
 
 export type TipoDaConexao = "whatsapp_oficial" | "whatsapp_qr" | "instagram" | "messenger" | "outros";
 export type StatusDaConexao = "conectado" | "desconectado" | "precisa_atencao";
@@ -55,6 +55,8 @@ export interface CartaoDaConexao {
    * qr, pairing-code, DELETE). `null` nos demais. A tela decide por aqui, sem nomear provider.
    */
   pareamento: PareamentoDaConexao;
+  /** A cor da etiqueta (`channel_sessions.label_color`, chave da paleta); `null` sem cor ou em banco sem a coluna. */
+  cor?: string | null;
   /** Só na oficial; `null` nos demais. */
   oficial: { waba_id: string | null; meta_phone_number_id: string | null; webhook_registrado: boolean } | null;
 }
@@ -124,6 +126,7 @@ export function cartaoDaLinha(linha: Record<string, unknown>): CartaoDaConexao {
     status_bruto: statusBruto,
     pareamento: pareamentoDaConexao(provider),
     created_at: String(linha.created_at ?? ""),
+    cor: texto(linha.label_color),
     oficial:
       tipo === "whatsapp_oficial"
         ? {

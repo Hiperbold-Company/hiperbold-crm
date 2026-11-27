@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 
 import { AvisoDeLimiteDoPlano } from "@/components/billing/AvisoDeLimiteDoPlano";
@@ -24,6 +24,11 @@ interface Props {
   canWrite: boolean;
   /** D-227: o teto de agentes do plano está cheio (frase pronta do servidor); `null` = pode criar. */
   motivoDoBloqueio?: string | null;
+  /**
+   * Só com a chave ligada: título e descrição da tela. Eles entram na faixa branca do v49,
+   * junto da ação, da busca e dos chips (desligada, o cabeçalho é da página, como sempre).
+   */
+  cabecalho?: ReactNode;
 }
 
 /**
@@ -63,7 +68,7 @@ function BotaoCriarAgente({
   );
 }
 
-export function AgentsList({ initialData, canWrite, motivoDoBloqueio = null }: Props) {
+export function AgentsList({ initialData, canWrite, motivoDoBloqueio = null, cabecalho }: Props) {
   const t = useT();
   const redesign = useRedesign();
   const rd = useMarcaDasMetricas();
@@ -108,18 +113,72 @@ export function AgentsList({ initialData, canWrite, motivoDoBloqueio = null }: P
     });
   }, [agents, status, query, showArchived, redesign, filtroRd]);
 
+  // Redesign: a faixa branca do topo (título + ação + busca + chips). Fica DENTRO da lista para
+  // que busca e chips estejam nela, e a ação vem logo depois do título (a ordem do Tab = a visual).
+  const faixaDoTopo = (comFiltros: boolean) => (
+    <header
+      className="flex flex-col gap-4"
+      data-rd-metricas={rd("agentes-cabecalho")}
+      data-rd-ia={rdIa("cabecalho")}
+      data-rd-faixa={redesign ? "cabecalho" : undefined}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3.5" data-rd-ia={rdIa("faixa-topo")}>
+        {cabecalho}
+        {canWrite && comFiltros ? (
+          <BotaoCriarAgente motivo={motivoDoBloqueio} marca={rdIa("acoes")} />
+        ) : null}
+      </div>
+      {comFiltros ? (
+        <AgentsListFiltrosRd
+          query={query}
+          onQueryChange={setQuery}
+          filtro={filtroRd}
+          onFiltro={setFiltroRd}
+          contagens={contagensRd}
+          visiveis={filtered.length}
+        />
+      ) : null}
+    </header>
+  );
+
   if (!isLoading && agents.length === 0) {
     return (
-      <Card className="flex flex-col items-center gap-3 p-10 text-center" data-rd-metricas={rd("agentes-vazio")}>
-        <Robot size={36} aria-hidden className="text-muted-foreground" />
-        <h2 className="font-medium">{t("Nenhum agente configurado")}</h2>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          {t(
-            "Crie um agente para responder a conversas no WhatsApp com IA. Você configura prompt, tools, gatilhos e janela de contexto.",
+      <>
+        {redesign ? faixaDoTopo(false) : null}
+        <Card className="flex flex-col items-center gap-3 p-10 text-center" data-rd-metricas={rd("agentes-vazio")}>
+          <Robot size={36} aria-hidden className="text-muted-foreground" />
+          <h2 className="font-medium">{t("Nenhum agente configurado")}</h2>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            {t(
+              "Crie um agente para responder a conversas no WhatsApp com IA. Você configura prompt, tools, gatilhos e janela de contexto.",
+            )}
+          </p>
+          {canWrite && <BotaoCriarAgente motivo={motivoDoBloqueio} className="mt-1" />}
+        </Card>
+      </>
+    );
+  }
+
+  if (redesign) {
+    return (
+      <>
+        {faixaDoTopo(true)}
+        <div className="flex flex-col gap-4" data-rd-ia={rdIa("conteudo")}>
+          {filtered.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-muted-foreground">
+              {t("Nenhum agente corresponde aos filtros atuais.")}
+            </Card>
+          ) : (
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-rd-metricas={rd("agentes-grade")}>
+              {filtered.map((agent) => (
+                <li key={agent.id}>
+                  <AgentCardRd agent={agent} canWrite={canWrite} />
+                </li>
+              ))}
+            </ul>
           )}
-        </p>
-        {canWrite && <BotaoCriarAgente motivo={motivoDoBloqueio} className="mt-1" />}
-      </Card>
+        </div>
+      </>
     );
   }
 

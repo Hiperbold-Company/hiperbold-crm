@@ -233,7 +233,7 @@ const TELAS: Array<{ nome: string; ui: () => ReactNode; pecas: string[] }> = [
   {
     nome: "Agentes",
     ui: () => <AgentsList initialData={[AGENTE] as never} canWrite />,
-    pecas: ["conteudo", "barra", "acoes", "filtros-rd", "cartao-topo", "avatar", "selos", "cartao-rodape"],
+    pecas: ["conteudo", "acoes", "faixa-topo", "filtros-rd", "cartao-topo", "avatar", "selos", "cartao-rodape"],
   },
   {
     nome: "Conhecimento",
@@ -288,10 +288,13 @@ describe("onda 4 — IA com a chave LIGADA", () => {
     expect(ligado.querySelectorAll('[data-slot="badge"]')).toHaveLength(0);
   });
 
-  it("Agentes: a ação de criar fica na barra, direto, para o CSS subi-la à faixa do título", () => {
-    const { ligado } = nas2Chaves(() => <AgentsList initialData={[AGENTE] as never} canWrite />);
-    const acoes = ligado.querySelector('[data-rd-ia="conteudo"] > [data-rd-ia="barra"] > [data-rd-ia="acoes"]');
-    expect(acoes?.textContent).toContain("Novo agente");
+  it("Agentes: a ação de criar fica na faixa do título (onda 7 C), antes da busca e dos chips", () => {
+    const { ligado } = nas2Chaves(() => <AgentsList initialData={[AGENTE] as never} canWrite cabecalho={<h1>Agentes de IA</h1>} />);
+    const topo = ligado.querySelector('[data-rd-faixa="cabecalho"] > [data-rd-ia="faixa-topo"]');
+    expect(topo?.querySelector('[data-rd-ia="acoes"]')?.textContent).toContain("Novo agente");
+    const faixa = ligado.querySelector('[data-rd-faixa="cabecalho"]');
+    expect(faixa?.firstElementChild).toBe(topo);
+    expect(faixa?.querySelector('[data-rd-ia="filtros-rd"]')).not.toBeNull();
   });
 
   it("Agentes: sem permissão de escrita não há ação na barra (o CSS não monta a grade)", () => {
@@ -423,14 +426,15 @@ describe("onda 6 — a ação na faixa do título vem antes no Tab", () => {
     />
   );
 
-  it("Agentes: ligada e larga, a ação é o primeiro filho da barra; estreita, o último", () => {
-    largura(true);
-    const larga = nas2Chaves(agentes).ligado.querySelector('[data-rd-ia="barra"]');
-    expect(larga?.firstElementChild?.getAttribute("data-rd-ia")).toBe("acoes");
-    cleanup();
-    largura(false);
-    const estreita = nas2Chaves(agentes).ligado.querySelector('[data-rd-ia="barra"]');
-    expect(estreita?.lastElementChild?.getAttribute("data-rd-ia")).toBe("acoes");
+  it("Agentes: ligada, a ação vem antes da busca em qualquer largura (a faixa do título a contém)", () => {
+    for (const larga of [true, false]) {
+      largura(larga);
+      const faixa = nas2Chaves(agentes).ligado.querySelector('[data-rd-faixa="cabecalho"]');
+      const acao = faixa?.querySelector('[data-rd-ia="acoes"]');
+      const busca = faixa?.querySelector('[data-rd-ia="filtros-rd"]');
+      expect(acao && busca && acao.compareDocumentPosition(busca) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      cleanup();
+    }
   });
 
   it("Conhecimento: ligada e larga, a ação sai da barra e abre o conteúdo (antes da chave)", () => {

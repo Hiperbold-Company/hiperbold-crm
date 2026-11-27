@@ -118,6 +118,17 @@ export function AutomacoesList({
   // faixa do título (v49) sem mover elemento nenhum: desligada, nenhum atributo.
   const botaoNova = (
     <div className="flex w-full items-start gap-2 sm:w-auto" data-rd-automacoes={rd("acoes")}>
+      {/* v49: "Chaves secretas" na mesma linha dos botões, à esquerda de Importar. Só quando a
+          ação sobe ao título (redesign, ≥1280px): o link do cabeçalho some por CSS nessa largura. */}
+      {acaoPrimeiro ? (
+        <Link
+          href="/app/automacoes/chaves"
+          className="self-center whitespace-nowrap text-sm font-medium text-accent underline-offset-4 hover:underline"
+          data-rd-automacoes={rd("link-secundario")}
+        >
+          {t("Chaves secretas")}
+        </Link>
+      ) : null}
       <AcoesNoCelular
         acoes={[
           { rotulo: t("Importar"), onSelect: () => setImportarAberto(true), desativada: motivoDoBloqueio !== null },
