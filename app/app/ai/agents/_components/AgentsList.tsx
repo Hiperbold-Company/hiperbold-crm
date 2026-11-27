@@ -7,12 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Robot, Plus } from "@/lib/ui/icons";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
 import { useMarcaDaIa, type PecaDaIa } from "@/lib/redesign/ia";
 import { ordenarBarra, useAcaoNoTitulo } from "@/lib/redesign/acao-no-titulo";
 import { useAgentsList } from "@/hooks/ai/useAgents";
 import type { AgentRow } from "@/hooks/ai/useAgent";
 import { AgentCard } from "./AgentCard";
+import { AgentCardRd } from "./AgentCardRd";
+import { AgentsListFiltrosRd, type FiltroRd } from "./AgentsListFiltrosRd";
 import { AgentsListFilters, type StatusFilter } from "./AgentsListFilters";
 import { deriveAgentStatus } from "./AgentStatusBadge";
 
@@ -37,9 +40,10 @@ function BotaoCriarAgente({
   marca?: PecaDaIa;
 }) {
   const t = useT();
+  const redesign = useRedesign();
   const rotulo = (
     <>
-      <Plus size={14} aria-hidden className="mr-2" /> {t("Criar novo")}
+      <Plus size={14} aria-hidden className="mr-2" /> {redesign ? t("Novo agente") : t("Criar novo")}
     </>
   );
   if (motivo) {
@@ -61,6 +65,7 @@ function BotaoCriarAgente({
 
 export function AgentsList({ initialData, canWrite, motivoDoBloqueio = null }: Props) {
   const t = useT();
+  const redesign = useRedesign();
   const rd = useMarcaDasMetricas();
   const rdIa = useMarcaDaIa();
   const acaoPrimeiro = useAcaoNoTitulo(1024);
@@ -68,19 +73,40 @@ export function AgentsList({ initialData, canWrite, motivoDoBloqueio = null }: P
   const [status, setStatus] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
+  const [filtroRd, setFiltroRd] = useState<FiltroRd>("todos");
 
   const agents = data ?? [];
+
+  const contagensRd = useMemo(() => {
+    const c: Record<FiltroRd, number> = { todos: 0, ligados: 0, desligados: 0, arquivados: 0 };
+    for (const a of agents) {
+      const s = deriveAgentStatus(a);
+      if (s === "archived") c.arquivados += 1;
+      else {
+        c.todos += 1;
+        if (s === "published") c.ligados += 1;
+        else c.desligados += 1;
+      }
+    }
+    return c;
+  }, [agents]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return agents.filter((a) => {
       const s = deriveAgentStatus(a);
+      if (redesign) {
+        if (filtroRd === "arquivados" ? s !== "archived" : s === "archived") return false;
+        if (filtroRd === "ligados" && s !== "published") return false;
+        if (filtroRd === "desligados" && s === "published") return false;
+        return !q || a.name.toLowerCase().includes(q);
+      }
       if (!showArchived && s === "archived") return false;
       if (status !== "all" && s !== status) return false;
       if (q && !a.name.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [agents, status, query, showArchived]);
+  }, [agents, status, query, showArchived, redesign, filtroRd]);
 
   if (!isLoading && agents.length === 0) {
     return (
@@ -107,15 +133,27 @@ export function AgentsList({ initialData, canWrite, motivoDoBloqueio = null }: P
         {/* Com a ação na faixa do título (redesign, computador), ela vem antes no
             DOM para o Tab seguir a ordem que o olho lê; `key` só move o nó. */}
         {ordenarBarra(acaoPrimeiro, [
-          <AgentsListFilters
-            key="filtros"
-            status={status}
-            onStatusChange={setStatus}
-            query={query}
-            onQueryChange={setQuery}
-            showArchived={showArchived}
-            onShowArchivedChange={setShowArchived}
-          />,
+          redesign ? (
+            <AgentsListFiltrosRd
+              key="filtros"
+              query={query}
+              onQueryChange={setQuery}
+              filtro={filtroRd}
+              onFiltro={setFiltroRd}
+              contagens={contagensRd}
+              visiveis={filtered.length}
+            />
+          ) : (
+            <AgentsListFilters
+              key="filtros"
+              status={status}
+              onStatusChange={setStatus}
+              query={query}
+              onQueryChange={setQuery}
+              showArchived={showArchived}
+              onShowArchivedChange={setShowArchived}
+            />
+          ),
           canWrite ? <BotaoCriarAgente key="acao" motivo={motivoDoBloqueio} marca={rdIa("acoes")} /> : null,
         ])}
       </div>
@@ -128,7 +166,11 @@ export function AgentsList({ initialData, canWrite, motivoDoBloqueio = null }: P
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-rd-metricas={rd("agentes-grade")}>
           {filtered.map((agent) => (
             <li key={agent.id}>
-              <AgentCard agent={agent} canWrite={canWrite} />
+              {redesign ? (
+                <AgentCardRd agent={agent} canWrite={canWrite} />
+              ) : (
+                <AgentCard agent={agent} canWrite={canWrite} />
+              )}
             </li>
           ))}
         </ul>

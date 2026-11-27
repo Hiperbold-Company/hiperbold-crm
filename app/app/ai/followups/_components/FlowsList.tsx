@@ -4,18 +4,20 @@ import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDasAutomacoes } from "@/lib/redesign/automacoes";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { useState } from "react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { FlowArrow, Plus, Sparkle, UploadSimple } from "@/lib/ui/icons";
+import { FlowArrow, Info, Plus, Sparkle, UploadSimple } from "@/lib/ui/icons";
 import { useFollowupFlows, type FollowupFlowPointerRow } from "@/hooks/followup/useFollowupFlows";
 import type { FollowupFlowSurface } from "@/lib/followup/api-schemas";
 import { DeleteFollowupFlowButton } from "./DeleteFollowupFlowButton";
 import { DuplicateFollowupFlowButton } from "./DuplicateFollowupFlowButton";
 import { ExportFollowupFlowButton } from "./ExportFollowupFlowButton";
 import { FlowStatusBadge } from "./FlowStatusBadge";
+import { FlowSwitchRd } from "./FlowSwitchRd";
 import { ImportFlowDialog } from "./ImportFlowDialog";
 import { ModelosDialog } from "./ModelosDialog";
 import { NewFlowDialog } from "./NewFlowDialog";
@@ -54,6 +56,7 @@ export function FlowsList({ initialData, canWrite, surface }: Props) {
   const tagDoIdioma = useTagDeIdioma();
   const t = useT();
   const rd = useMarcaDasAutomacoes();
+  const redesign = useRedesign();
   const { data } = useFollowupFlows({ initialData, ...(surface ? { surface } : {}) });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [modelosOpen, setModelosOpen] = useState(false);
@@ -153,14 +156,58 @@ export function FlowsList({ initialData, canWrite, surface }: Props) {
       {canWrite && (
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-end" data-rd-automacoes={rd("barra")}>
           {!deAtendimento && modelosButton}
-          {newFlowButton}
+          {redesign && !deAtendimento ? null : newFlowButton}
           {importButton}
         </div>
       )}
+      {redesign && !deAtendimento ? (
+        <p data-rd-ia="faixa-info" role="note">
+          <Info size={18} aria-hidden />
+          <span>
+            {t(
+              "Uma régua é uma sequência de mensagens que o agente manda quando o cliente para de responder. Quem pediu para sair da lista (STOP) nunca recebe nenhuma.",
+            )}
+          </span>
+        </p>
+      ) : null}
 
       <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" data-rd-automacoes={rd("grade")}>
         {flows.map((flow) => (
           <li key={flow.id}>
+            {redesign && !deAtendimento ? (
+              <Card className="flex h-full flex-col gap-3 p-4" data-rd-ia="regua-cartao" data-rd-automacoes={rd("cartao")}>
+                <div className="flex items-start gap-2.5">
+                  <Link href={`${baseHref}/${flow.id}`} className="flex min-w-0 flex-1 flex-col items-start gap-1" data-rd-ia="regua-titulo">
+                    <h3 className="min-w-0 max-w-full truncate font-medium" title={flow.name}>
+                      {flow.name}
+                    </h3>
+                    <FlowStatusBadge status={flow.status} />
+                  </Link>
+                  <FlowSwitchRd flowId={flow.id} flowName={flow.name} status={flow.status} canWrite={canWrite} />
+                </div>
+                <Link href={`${baseHref}/${flow.id}`} className="flex flex-1 flex-col gap-1 text-sm" data-rd-ia="regua-corpo">
+                  <span>
+                    <span className="text-muted-foreground">{t("Versão")}:</span>{" "}
+                    {flow.active_version_id ? t("publicada") : "—"}
+                  </span>
+                  <span>
+                    <span className="text-muted-foreground">{t("Handoff")}:</span>{" "}
+                    {t(HANDOFF_EM_PALAVRA[flow.handoff_policy] ?? flow.handoff_policy)}
+                  </span>
+                  <span className="mt-auto pt-2 text-xs text-muted-foreground">
+                    {t("Atualizado em")} {formatUpdatedAt(flow.updated_at, tagDoIdioma)}
+                  </span>
+                </Link>
+                {canWrite && (
+                  <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-2" data-rd-automacoes={rd("cartao-rodape")}>
+                    <RenameFollowupFlowButton flowId={flow.id} flowName={flow.name} />
+                    <DuplicateFollowupFlowButton flowId={flow.id} />
+                    <ExportFollowupFlowButton flowId={flow.id} />
+                    <DeleteFollowupFlowButton flowId={flow.id} flowName={flow.name} listHref={baseHref} />
+                  </div>
+                )}
+              </Card>
+            ) : (
             <Card className="flex h-full flex-col gap-3 p-4 transition-colors hover:border-accent-400" data-rd-automacoes={rd("cartao")}>
               <Link href={`${baseHref}/${flow.id}`} className="flex flex-1 flex-col gap-3" data-rd-automacoes={rd("cartao-corpo")}>
                 <div className="flex items-start justify-between gap-2">
@@ -194,6 +241,7 @@ export function FlowsList({ initialData, canWrite, surface }: Props) {
                 </div>
               )}
             </Card>
+            )}
           </li>
         ))}
       </ul>
