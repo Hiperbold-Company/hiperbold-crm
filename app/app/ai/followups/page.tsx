@@ -44,7 +44,11 @@ export default async function FollowupFlowsPage() {
   const reguasLigadas = flows.filter((f) => f.status === "active").length;
   const listaDeAbas = (
     <TabsList data-rd-automacoes={rd("abas")}>
-      <TabsTrigger value="fluxos">{redesign ? t("Réguas") : t("Fluxos")}</TabsTrigger>
+      {redesign ? (
+        <TabsTrigger value="fluxos">{t("Réguas")}</TabsTrigger>
+      ) : (
+        <TabsTrigger value="fluxos">{t("Fluxos")}</TabsTrigger>
+      )}
       <TabsTrigger value="fila">{t("Fila")}</TabsTrigger>
     </TabsList>
   );

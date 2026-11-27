@@ -7,6 +7,7 @@ import { Plus } from "@/lib/ui/icons";
 import {
   ehProvedorDeDecisao,
   ehProvedorSuportado,
+  PROVEDORES,
   PROVEDORES_COM_CHAVE,
   type ProvedorComChave,
 } from "@/lib/ai/pontos/provedores";
@@ -128,7 +129,7 @@ export function CredentialsList({
   // Os três de sempre (Anthropic, OpenAI, Google) aparecem mesmo sem chave; os outros provedores só
   // quando já têm credencial — cadastrar qualquer um segue pelo botão "Adicionar credencial".
   if (redesign) {
-    const sempreVisiveis: readonly string[] = ["anthropic", "openai", "google"];
+    const sempreVisiveis: readonly string[] = PROVEDORES.filter((p) => "emDestaque" in p).map((p) => p.id);
     const visiveis = PROVIDER_ORDER.filter((p) => sempreVisiveis.includes(p) || (grouped[p] ?? []).length > 0);
     const abrirDialogo = (provedor: ProvedorComChave) => {
       setProvedorDoDialogo(provedor);
