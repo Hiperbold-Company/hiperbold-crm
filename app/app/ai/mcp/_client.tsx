@@ -5,6 +5,9 @@ import { z } from "zod";
 
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
+import { ListaPadrao } from "@/components/redesign/ListaPadrao";
+import { SeloDeStatus, type TomDoSelo } from "@/components/redesign/SeloDeStatus";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -82,6 +85,7 @@ function contaComoRisco(f: FerramentaEmCache): "seguro" | "critico" {
 
 export function McpClient({ initialData, canWrite }: Props) {
   const t = useT();
+  const ligado = useRedesign();
   const tagDoIdioma = useTagDeIdioma();
   const { data } = useMcpConexoes(initialData);
   const conexoes = data ?? [];
@@ -138,6 +142,326 @@ export function McpClient({ initialData, canWrite }: Props) {
     });
   }
 
+  function itemDaConexao(conexao: ConexaoPublica) {
+    const aguardando = conexao.ferramentas.filter(
+      (f) => f.recusada === null && (f.somente_leitura_confirmado ?? null) === null,
+    ).length;
+
+    return (
+      <li key={conexao.id}>
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  {conexao.nome}
+                  <Badge variant={conexao.ativa ? "success" : "neutral"} className="text-2xs">
+                    {conexao.ativa ? t("Ativa") : t("Desligada")}
+                  </Badge>
+                  {aguardando > 0 && (
+                    <Badge variant="warning" className="text-2xs">
+                      {aguardando} {t("aguardando aprovação")}
+                    </Badge>
+                  )}
+                </CardTitle>
+                <CardDescription>
+                  {conexao.apelido} · {conexao.url} ·{" "}
+                  {conexao.tem_cabecalho ? t("com chave") : t("sem chave")} ·{" "}
+                  {conexao.ferramentas.length} {t("ferramentas")}
+                </CardDescription>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t("Ferramentas atualizadas em")} {formatDate(conexao.ferramentas_atualizadas_em, tagDoIdioma)}
+                </p>
+                {conexao.ultimo_erro && (
+                  <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
+                    <Warning size={12} aria-hidden /> {conexao.ultimo_erro}
+                  </p>
+                )}
+              </div>
+              {canWrite && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={atualizar.isPending}
+                    onClick={() => handleAtualizar(conexao)}
+                  >
+                    {t("Atualizar ferramentas")}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => handleLigarDesligar(conexao)}>
+                    {conexao.ativa ? t("Desligar") : t("Ligar")}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setTrocarChaveId(conexao.id)}>
+                    {t("Trocar chave")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive"
+                    onClick={() => setRemoverId(conexao.id)}
+                  >
+                    <Trash size={14} aria-hidden />
+                  </Button>
+                </div>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            {conexao.ferramentas.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("Nenhuma ferramenta neste servidor.")}</p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {conexao.ferramentas.map((ferramenta) => {
+                  if (ferramenta.recusada) {
+                    return (
+                      <li
+                        key={ferramenta.nome}
+                        className="flex flex-col gap-1 rounded-md border border-border/60 p-3 text-sm opacity-60"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{ferramenta.nome}</span>
+                          <Badge variant="error" className="text-2xs">
+                            {t("recusada")}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-destructive">{ferramenta.recusada}</p>
+                      </li>
+                    );
+                  }
+
+                  const confirmado = ferramenta.somente_leitura_confirmado ?? null;
+                  const risco = contaComoRisco(ferramenta);
+
+                  return (
+                    <li
+                      key={ferramenta.nome}
+                      className="flex flex-col gap-1.5 rounded-md border border-border/60 p-3 text-sm"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{ferramenta.nome}</span>
+                        {confirmado === true && (
+                          <Badge variant="success" className="text-2xs">
+                            {t("Só consulta")}
+                          </Badge>
+                        )}
+                        {confirmado === false && (
+                          <Badge variant="warning" className="text-2xs">
+                            {t("Altera dados")}
+                          </Badge>
+                        )}
+                        {confirmado === null && (
+                          <Badge variant="neutral" className="text-2xs">
+                            {t("Aguardando aprovação")}
+                          </Badge>
+                        )}
+                        {ferramenta.mudou_desde_aprovacao && (
+                          <Badge variant="warning" className="text-2xs">
+                            {t("mudou desde a última aprovação")}
+                          </Badge>
+                        )}
+                        <span className="text-xs text-muted-foreground">
+                          {t("Sugestão do servidor:")}{" "}
+                          {ferramenta.somente_leitura ? t("só consulta") : t("altera dados")}
+                        </span>
+                      </div>
+                      {ferramenta.descricao && (
+                        <p className="text-text-muted">{ferramenta.descricao}</p>
+                      )}
+                      {canWrite && (
+                        <div className="flex gap-1">
+                          <Button
+                            size="sm"
+                            variant={risco === "seguro" && confirmado === true ? "default" : "outline"}
+                            disabled={aprovar.isPending}
+                            onClick={() => handleAprovar(conexao, ferramenta.nome, true)}
+                          >
+                            {t("Só consulta")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant={confirmado === false ? "default" : "outline"}
+                            disabled={aprovar.isPending}
+                            onClick={() => handleAprovar(conexao, ferramenta.nome, false)}
+                          >
+                            {t("Altera dados")}
+                          </Button>
+                          {confirmado !== null && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={aprovar.isPending}
+                              onClick={() => handleAprovar(conexao, ferramenta.nome, null)}
+                            >
+                              {t("Desfazer aprovação")}
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </li>
+    );
+  }
+
+  const dialogos = (
+    <>
+    <ConectarServidorDialog
+      open={addOpen}
+      onOpenChange={setAddOpen}
+      submitting={criar.isPending}
+      onSubmit={(valores) =>
+        criar.mutate(valores, {
+          onSuccess: () => {
+            toast.success(t("Servidor conectado. As ferramentas dele já entraram na lista, aguardando aprovação."));
+            setAddOpen(false);
+          },
+          onError: showApiError,
+        })
+      }
+    />
+
+    <TrocarChaveDialog
+      open={trocarChaveId !== null}
+      onOpenChange={(open) => !open && setTrocarChaveId(null)}
+      submitting={editar.isPending}
+      onSubmit={(cabecalho) => {
+        if (!trocarChaveId) return;
+        editar.mutate(
+          { id: trocarChaveId, patch: cabecalho },
+          {
+            onSuccess: () => {
+              toast.success(t("Chave atualizada."));
+              setTrocarChaveId(null);
+            },
+            onError: showApiError,
+          },
+        );
+      }}
+    />
+
+    <AlertDialog open={removerId !== null} onOpenChange={(open) => !open && setRemoverId(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("Remover esta conexão?")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t(
+              "Os agentes que usam ferramentas dela vão mostrá-las como indisponíveis. Esta ação não pode ser desfeita.",
+            )}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("Cancelar")}</AlertDialogCancel>
+          <AlertDialogAction disabled={remover.isPending} onClick={(e) => { e.preventDefault(); handleRemover(); }}>
+            {t("Remover")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
+  );
+
+  if (ligado) {
+    const statusDe = (c: ConexaoPublica): { id: string; tom: TomDoSelo; rotulo: string } =>
+      c.ultimo_erro
+        ? { id: "erro", tom: "erro", rotulo: t("Com erro") }
+        : c.ativa
+          ? { id: "ok", tom: "ok", rotulo: t("Funcionando") }
+          : { id: "off", tom: "neutro", rotulo: t("Desligada") };
+    const nOk = conexoes.filter((c) => statusDe(c).id === "ok").length;
+    const nErro = conexoes.filter((c) => statusDe(c).id === "erro").length;
+    const nOff = conexoes.length - nOk - nErro;
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ListaPadrao<ConexaoPublica>
+          rotulo={t("Ferramentas externas da IA")}
+          descricao={t("Ferramentas de outros sistemas que o agente consulta ou aciona durante o atendimento.")}
+          acoes={
+            canWrite ? (
+              <Button type="button" data-rd-mcp="conectar" onClick={() => setAddOpen(true)}>
+                <Plus size={14} aria-hidden /> {t("Conectar servidor MCP")}
+              </Button>
+            ) : undefined
+          }
+          resumo={[
+            { rotulo: t("Conexões"), valor: String(conexoes.length) },
+            { rotulo: t("Funcionando"), valor: String(nOk) },
+            { rotulo: t("Com erro"), valor: String(nErro) },
+          ]}
+          contador={(n, total) =>
+            t("{n} de {total} conexões").replace("{n}", String(n)).replace("{total}", String(total))
+          }
+          busca={{ placeholder: t("Buscar por nome") }}
+          pilulas={[
+            { id: "todos", rotulo: t("Todos"), contagem: conexoes.length },
+            { id: "ok", rotulo: t("Funcionando"), contagem: nOk },
+            { id: "erro", rotulo: t("Com erro"), contagem: nErro },
+            { id: "off", rotulo: t("Desligada"), contagem: nOff },
+          ]}
+          colunas={[
+            {
+              id: "ferramenta",
+              titulo: t("Ferramenta"),
+              celula: (c) => (
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate font-semibold">{c.nome}</span>
+                  <span className="truncate text-xs text-[var(--color-text-muted)]">{c.apelido}</span>
+                </span>
+              ),
+            },
+            {
+              id: "endereco",
+              titulo: t("Endereço"),
+              celula: (c) => <span className="block max-w-[320px] truncate">{c.url}</span>,
+            },
+            {
+              id: "ferramentas",
+              titulo: t("Ferramentas"),
+              celula: (c) => <span className="tabular-nums">{c.ferramentas.length}</span>,
+            },
+            {
+              id: "status",
+              titulo: t("Status"),
+              celula: (c) => {
+                const s = statusDe(c);
+                return <SeloDeStatus tom={s.tom}>{s.rotulo}</SeloDeStatus>;
+              },
+            },
+          ]}
+          linhas={conexoes}
+          chave={(c) => c.id}
+          filtrar={(c, { busca, pilula }) =>
+            (pilula === "todos" || statusDe(c).id === pilula) &&
+            `${c.nome} ${c.apelido}`.toLowerCase().includes(busca.trim().toLowerCase())
+          }
+          tituloDoPainel={(c) => c.nome}
+          painel={(c) => <ul className="flex flex-col gap-4">{itemDaConexao(c)}</ul>}
+          vazio={
+            <span className="flex flex-col items-center gap-2">
+              <Plug size={28} aria-hidden />
+              <strong className="text-[var(--color-text)]">{t("Nenhuma conexão MCP cadastrada ainda")}</strong>
+              <span className="max-w-md">
+                {t(
+                  "Cadastre um servidor MCP (n8n, DeepWiki, Context7, sistema de cliente) e as ferramentas dele viram capacidades que você libera agente a agente.",
+                )}
+              </span>
+            </span>
+          }
+          rodape={
+            <p className="text-xs text-[var(--color-text-muted)]">
+              {t("Cada ferramenta marcada num agente ocupa uma das 25 vagas de capacidade dele.")}
+            </p>
+          }
+        />
+        {dialogos}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-accent-soft p-3 text-xs text-text-muted">
@@ -161,226 +485,11 @@ export function McpClient({ initialData, canWrite }: Props) {
         </Card>
       ) : (
         <ul className="flex flex-col gap-4">
-          {conexoes.map((conexao) => {
-            const aguardando = conexao.ferramentas.filter(
-              (f) => f.recusada === null && (f.somente_leitura_confirmado ?? null) === null,
-            ).length;
-
-            return (
-              <li key={conexao.id}>
-                <Card>
-                  <CardHeader>
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <CardTitle className="flex items-center gap-2">
-                          {conexao.nome}
-                          <Badge variant={conexao.ativa ? "success" : "neutral"} className="text-2xs">
-                            {conexao.ativa ? t("Ativa") : t("Desligada")}
-                          </Badge>
-                          {aguardando > 0 && (
-                            <Badge variant="warning" className="text-2xs">
-                              {aguardando} {t("aguardando aprovação")}
-                            </Badge>
-                          )}
-                        </CardTitle>
-                        <CardDescription>
-                          {conexao.apelido} · {conexao.url} ·{" "}
-                          {conexao.tem_cabecalho ? t("com chave") : t("sem chave")} ·{" "}
-                          {conexao.ferramentas.length} {t("ferramentas")}
-                        </CardDescription>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {t("Ferramentas atualizadas em")} {formatDate(conexao.ferramentas_atualizadas_em, tagDoIdioma)}
-                        </p>
-                        {conexao.ultimo_erro && (
-                          <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
-                            <Warning size={12} aria-hidden /> {conexao.ultimo_erro}
-                          </p>
-                        )}
-                      </div>
-                      {canWrite && (
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={atualizar.isPending}
-                            onClick={() => handleAtualizar(conexao)}
-                          >
-                            {t("Atualizar ferramentas")}
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => handleLigarDesligar(conexao)}>
-                            {conexao.ativa ? t("Desligar") : t("Ligar")}
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => setTrocarChaveId(conexao.id)}>
-                            {t("Trocar chave")}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-destructive"
-                            onClick={() => setRemoverId(conexao.id)}
-                          >
-                            <Trash size={14} aria-hidden />
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    {conexao.ferramentas.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">{t("Nenhuma ferramenta neste servidor.")}</p>
-                    ) : (
-                      <ul className="flex flex-col gap-2">
-                        {conexao.ferramentas.map((ferramenta) => {
-                          if (ferramenta.recusada) {
-                            return (
-                              <li
-                                key={ferramenta.nome}
-                                className="flex flex-col gap-1 rounded-md border border-border/60 p-3 text-sm opacity-60"
-                              >
-                                <div className="flex items-center gap-2">
-                                  <span className="font-medium">{ferramenta.nome}</span>
-                                  <Badge variant="error" className="text-2xs">
-                                    {t("recusada")}
-                                  </Badge>
-                                </div>
-                                <p className="text-xs text-destructive">{ferramenta.recusada}</p>
-                              </li>
-                            );
-                          }
-
-                          const confirmado = ferramenta.somente_leitura_confirmado ?? null;
-                          const risco = contaComoRisco(ferramenta);
-
-                          return (
-                            <li
-                              key={ferramenta.nome}
-                              className="flex flex-col gap-1.5 rounded-md border border-border/60 p-3 text-sm"
-                            >
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-medium">{ferramenta.nome}</span>
-                                {confirmado === true && (
-                                  <Badge variant="success" className="text-2xs">
-                                    {t("Só consulta")}
-                                  </Badge>
-                                )}
-                                {confirmado === false && (
-                                  <Badge variant="warning" className="text-2xs">
-                                    {t("Altera dados")}
-                                  </Badge>
-                                )}
-                                {confirmado === null && (
-                                  <Badge variant="neutral" className="text-2xs">
-                                    {t("Aguardando aprovação")}
-                                  </Badge>
-                                )}
-                                {ferramenta.mudou_desde_aprovacao && (
-                                  <Badge variant="warning" className="text-2xs">
-                                    {t("mudou desde a última aprovação")}
-                                  </Badge>
-                                )}
-                                <span className="text-xs text-muted-foreground">
-                                  {t("Sugestão do servidor:")}{" "}
-                                  {ferramenta.somente_leitura ? t("só consulta") : t("altera dados")}
-                                </span>
-                              </div>
-                              {ferramenta.descricao && (
-                                <p className="text-text-muted">{ferramenta.descricao}</p>
-                              )}
-                              {canWrite && (
-                                <div className="flex gap-1">
-                                  <Button
-                                    size="sm"
-                                    variant={risco === "seguro" && confirmado === true ? "default" : "outline"}
-                                    disabled={aprovar.isPending}
-                                    onClick={() => handleAprovar(conexao, ferramenta.nome, true)}
-                                  >
-                                    {t("Só consulta")}
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant={confirmado === false ? "default" : "outline"}
-                                    disabled={aprovar.isPending}
-                                    onClick={() => handleAprovar(conexao, ferramenta.nome, false)}
-                                  >
-                                    {t("Altera dados")}
-                                  </Button>
-                                  {confirmado !== null && (
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      disabled={aprovar.isPending}
-                                      onClick={() => handleAprovar(conexao, ferramenta.nome, null)}
-                                    >
-                                      {t("Desfazer aprovação")}
-                                    </Button>
-                                  )}
-                                </div>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </CardContent>
-                </Card>
-              </li>
-            );
-          })}
+          {conexoes.map(itemDaConexao)}
         </ul>
       )}
 
-      <ConectarServidorDialog
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        submitting={criar.isPending}
-        onSubmit={(valores) =>
-          criar.mutate(valores, {
-            onSuccess: () => {
-              toast.success(t("Servidor conectado. As ferramentas dele já entraram na lista, aguardando aprovação."));
-              setAddOpen(false);
-            },
-            onError: showApiError,
-          })
-        }
-      />
-
-      <TrocarChaveDialog
-        open={trocarChaveId !== null}
-        onOpenChange={(open) => !open && setTrocarChaveId(null)}
-        submitting={editar.isPending}
-        onSubmit={(cabecalho) => {
-          if (!trocarChaveId) return;
-          editar.mutate(
-            { id: trocarChaveId, patch: cabecalho },
-            {
-              onSuccess: () => {
-                toast.success(t("Chave atualizada."));
-                setTrocarChaveId(null);
-              },
-              onError: showApiError,
-            },
-          );
-        }}
-      />
-
-      <AlertDialog open={removerId !== null} onOpenChange={(open) => !open && setRemoverId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Remover esta conexão?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t(
-                "Os agentes que usam ferramentas dela vão mostrá-las como indisponíveis. Esta ação não pode ser desfeita.",
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("Cancelar")}</AlertDialogCancel>
-            <AlertDialogAction disabled={remover.isPending} onClick={(e) => { e.preventDefault(); handleRemover(); }}>
-              {t("Remover")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {dialogos}
     </div>
   );
 }

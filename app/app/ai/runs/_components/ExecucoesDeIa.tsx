@@ -22,7 +22,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useT } from "@/hooks/i18n/useT";
+import { ListaPadrao } from "@/components/redesign/ListaPadrao";
+import { SeloDeStatus } from "@/components/redesign/SeloDeStatus";
 import { useMarcaDasAutomacoes } from "@/lib/redesign/automacoes";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { PROVEDOR_DO_JEV } from "@/lib/ai/decisao/credencial";
 import { RoteamentoResultados } from "./RoteamentoResultados";
 
@@ -53,9 +56,15 @@ interface Resumo {
   porCodigo: Array<{ codigo: string; quantas: number; oQueFazer: string | null }>;
 }
 
+function duracao(ms: number | null): string {
+  if (ms === null) return "—";
+  return ms < 1000 ? `${ms} ms` : `${Math.round(ms / 1000)} s`;
+}
+
 export function ExecucoesDeIa() {
   const tagDoIdioma = useTagDeIdioma();
   const t = useT();
+  const ligado = useRedesign();
   const rd = useMarcaDasAutomacoes();
   const [execucoes, setExecucoes] = useState<Execucao[] | null>(null);
   const [resumo, setResumo] = useState<Resumo | null>(null);
@@ -123,6 +132,158 @@ export function ExecucoesDeIa() {
 
   if (!execucoes || !resumo) {
     return <div className="p-6 text-sm text-muted-foreground" data-rd-automacoes={rd("pagina")}>{t("Carregando…")}</div>;
+  }
+
+  if (ligado) {
+    const falhou = (e: Execucao) => e.status === "erro";
+    const nFalhas = execucoes.filter(falhou).length;
+    const certas = resumo.total - resumo.erros;
+    const jevExiste = soOJev || execucoes.some((e) => e.provider === PROVEDOR_DO_JEV);
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="execucoes-de-ia">
+        <ListaPadrao<Execucao>
+          rotulo={t("Execuções")}
+          descricao={t("O que a IA fez e, quando falhou, o que aconteceu e o que fazer.")}
+          acoes={
+            <a
+              href="/app/ai/runs?tab=roteamento"
+              className="inline-flex h-9 items-center rounded-lg border border-[var(--color-border-strong)] px-3 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-elevated)]"
+            >
+              {t("Roteamento")}
+            </a>
+          }
+          resumo={[
+            { rotulo: t("Execuções"), valor: String(resumo.total) },
+            {
+              rotulo: t("Deram certo"),
+              valor: resumo.total > 0 ? `${Math.round((certas / resumo.total) * 100)}%` : "—",
+            },
+            { rotulo: t("Falharam"), valor: String(resumo.erros) },
+          ]}
+          contador={(n, total) =>
+            t("{n} de {total} execuções").replace("{n}", String(n)).replace("{total}", String(total))
+          }
+          busca={{ placeholder: t("Buscar por ação ou modelo") }}
+          pilulas={[
+            { id: "todos", rotulo: t("Todos"), contagem: execucoes.length },
+            { id: "ok", rotulo: t("Deu certo"), contagem: execucoes.length - nFalhas },
+            { id: "erro", rotulo: t("Falhou"), contagem: nFalhas },
+          ]}
+          colunas={[
+            {
+              id: "acao",
+              titulo: t("O que fez"),
+              celula: (e) => <span className="block max-w-[360px] truncate font-semibold">{t(e.pontoRotulo)}</span>,
+            },
+            {
+              id: "modelo",
+              titulo: t("Modelo"),
+              celula: (e) => (
+                <span className="block max-w-[300px] truncate rd-fs-13 text-[var(--color-text-muted)]">
+                  {e.provedorRotulo} · {e.model}
+                </span>
+              ),
+            },
+            {
+              id: "resultado",
+              titulo: t("Resultado"),
+              celula: (e) => (
+                <SeloDeStatus tom={falhou(e) ? "erro" : "ok"}>{falhou(e) ? t("Falhou") : t("Deu certo")}</SeloDeStatus>
+              ),
+            },
+            { id: "duracao", titulo: t("Duração"), celula: (e) => <span className="tabular-nums">{duracao(e.latency_ms)}</span> },
+            {
+              id: "quando",
+              titulo: t("Quando"),
+              celula: (e) => (
+                <span className="whitespace-nowrap">{new Date(e.created_at).toLocaleString(tagDoIdioma)}</span>
+              ),
+            },
+          ]}
+          linhas={execucoes}
+          chave={(e) => e.id}
+          filtrar={(e, { busca, pilula }) =>
+            (pilula === "todos" || falhou(e) === (pilula === "erro")) &&
+            `${t(e.pontoRotulo)} ${e.model} ${e.provedorRotulo}`.toLowerCase().includes(busca.trim().toLowerCase())
+          }
+          filtrosExtras={
+            jevExiste || resumo.erros > 0 ? (
+              <>
+                {jevExiste ? (
+                  <Button
+                    size="sm"
+                    variant={soOJev ? "default" : "outline"}
+                    aria-pressed={soOJev}
+                    onClick={() =>
+                      router.replace(soOJev ? pathname : `${pathname}?provider=${PROVEDOR_DO_JEV}`)
+                    }
+                    data-testid="filtro-jev"
+                  >
+                    {soOJev ? t("Mostrando só o Jev") : t("Só o Jev")}
+                  </Button>
+                ) : null}
+                {resumo.erros > 0 ? (
+                  <ul className="m-0 flex list-none flex-col gap-1 p-0" data-testid="resumo">
+                    {resumo.porCodigo.map((c) => (
+                      <li key={c.codigo} className="text-sm text-[var(--color-text-muted)]">
+                        <strong className="mr-1.5 text-[var(--color-text)]">{c.quantas}×</strong>
+                        {c.oQueFazer ? t(c.oQueFazer) : c.codigo}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </>
+            ) : undefined
+          }
+          tituloDoPainel={(e) => t(e.pontoRotulo)}
+          painel={(e) => (
+            <div className="space-y-3 text-sm" data-testid={`execucao-${e.id}`}>
+              <SeloDeStatus tom={falhou(e) ? "erro" : "ok"}>{falhou(e) ? t("Falhou") : t("Deu certo")}</SeloDeStatus>
+              <p className="font-mono text-xs text-[var(--color-text-muted)]">
+                {e.provedorRotulo} · {e.model}
+              </p>
+              {falhou(e) ? (
+                <>
+                  {e.consequencia ? (
+                    <p data-testid="consequencia">
+                      <span className="font-medium">{t("O que aconteceu:")}</span> {t(e.consequencia)}
+                    </p>
+                  ) : null}
+                  {e.oQueFazer ? (
+                    <p className="text-[var(--color-text-muted)]" data-testid="o-que-fazer">
+                      <span className="font-medium">{t("O que fazer:")}</span> {t(e.oQueFazer)}
+                    </p>
+                  ) : null}
+                  {e.error_message ? (
+                    <details className="text-xs text-[var(--color-text-muted)]">
+                      <summary className="cursor-pointer">{t("Mensagem técnica do provedor")}</summary>
+                      <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-words rounded-md bg-[var(--color-surface-elevated)] p-2">
+                        {e.error_message}
+                        {e.http_status ? `\n(${t("código")} ${e.http_status})` : ""}
+                      </pre>
+                    </details>
+                  ) : null}
+                </>
+              ) : (
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  {e.input_tokens + e.output_tokens} {t("tokens")}
+                  {e.latency_ms !== null ? ` · ${e.latency_ms} ms` : ""}
+                </p>
+              )}
+              <p className="text-xs text-[var(--color-text-muted)]">
+                {new Date(e.created_at).toLocaleString(tagDoIdioma)}
+                {e.porQueEsteModelo ? ` · ${t(e.porQueEsteModelo)}` : ""}
+              </p>
+            </div>
+          )}
+          vazio={
+            soOJev
+              ? t("O Jev ainda não mediu nenhuma mensagem.")
+              : t("Nenhuma execução ainda. Assim que o agente atender alguém, aparece aqui.")
+          }
+        />
+      </div>
+    );
   }
 
   return (
