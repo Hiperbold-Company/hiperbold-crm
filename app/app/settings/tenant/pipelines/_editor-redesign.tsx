@@ -58,7 +58,7 @@ export function EditorDoRedesign({
 
   const campo = (rotulo: string, valor: string, mudar: (v: string) => void, exemplo: string, id: string) => (
     <div className="flex min-w-[160px] flex-1 flex-col gap-1.5">
-      <Label htmlFor={id} className="text-[13px] font-semibold">
+      <Label htmlFor={id} className="rd-fs-13 font-semibold">
         {rotulo}
       </Label>
       <Input id={id} value={valor} placeholder={exemplo} onChange={(e) => mudar(e.target.value)} />
@@ -77,7 +77,7 @@ export function EditorDoRedesign({
           <h2 id={idVocabulario} className="m-0 text-base font-bold">
             {t("Vocabulário")}
           </h2>
-          <p className="m-0 text-[13px] leading-normal text-text-muted">
+          <p className="m-0 rd-fs-13 leading-normal text-text-muted">
             {t("Como o seu negócio chama as coisas. Isso muda os nomes dos botões e das telas deste funil.")}
           </p>
         </div>
@@ -91,14 +91,14 @@ export function EditorDoRedesign({
           data-testid={`previa-do-vocabulario-${pipelineId}`}
           className="flex flex-wrap items-center gap-2.5 rounded-[10px] bg-surface-elevated px-3.5 py-3"
         >
-          <span className="text-[13px] text-text-muted">{t("Seu funil vai mostrar:")}</span>
-          <span className="inline-flex h-[26px] items-center rounded-full border border-border-strong bg-surface px-3 text-[13px] font-semibold">
+          <span className="rd-fs-13 text-text-muted">{t("Seu funil vai mostrar:")}</span>
+          <span className="inline-flex h-[26px] items-center rounded-full border border-border-strong bg-surface px-3 rd-fs-13 font-semibold">
             {t("Novo")} {deal.trim() || t(PADRAO.deal)}
           </span>
-          <span className="inline-flex h-[26px] items-center rounded-full bg-success-bg px-3 text-[13px] font-semibold text-success-fg">
+          <span className="inline-flex h-[26px] items-center rounded-full bg-success-bg px-3 rd-fs-13 font-semibold text-success-fg">
             {t("Marcar como")} {won.trim() || t(PADRAO.won)}
           </span>
-          <span className="inline-flex h-[26px] items-center rounded-full bg-error-bg px-3 text-[13px] font-semibold text-error">
+          <span className="inline-flex h-[26px] items-center rounded-full bg-error-bg px-3 rd-fs-13 font-semibold text-error">
             {t("Marcar como")} {lost.trim() || t(PADRAO.lost)}
           </span>
         </div>
@@ -128,7 +128,7 @@ export function EditorDoRedesign({
           />
           <span className="flex flex-col gap-1">
             <span className="text-base font-bold">{t("Mais opções do funil")}</span>
-            <span className="text-[13px] font-normal leading-normal text-text-muted">
+            <span className="rd-fs-13 font-normal leading-normal text-text-muted">
               {t("Como chamar o contato, campos do negócio, motivos de ganho, entrada das conversas e atalhos do card.")}
             </span>
           </span>
@@ -136,7 +136,7 @@ export function EditorDoRedesign({
         {maisMontado && (
           <div id={idMais} hidden={!maisAberto} className="flex flex-col gap-4">
             <div className="flex max-w-xs flex-col gap-1.5">
-              <Label htmlFor={`${base}-contato`} className="text-[13px] font-semibold">
+              <Label htmlFor={`${base}-contato`} className="rd-fs-13 font-semibold">
                 {t("Contato")}
               </Label>
               <Input id={`${base}-contato`} value={lead} onChange={(e) => setLead(e.target.value)} />

@@ -856,7 +856,7 @@ export function StagesSection({
             <h2 id={tituloId} className="m-0 text-base font-bold">
               {t("Etapas")}
             </h2>
-            <p className="m-0 text-[13px] leading-normal text-text-muted">
+            <p className="m-0 rd-fs-13 leading-normal text-text-muted">
               {t(
                 "São as colunas do funil, da esquerda para a direita. Arraste pela alça ou use as setas para mudar a ordem.",
               )}
@@ -1048,7 +1048,7 @@ export function StagesSection({
             {t("Mais opções das etapas")}
           </summary>
           <div className="flex flex-col gap-3 border-t border-border p-3.5">
-            <p className="m-0 text-[13px] leading-normal text-text-muted">
+            <p className="m-0 rd-fs-13 leading-normal text-text-muted">
               {t("Chance de fechamento, janela de esfriando, follow-up e aviso à equipe de cada etapa.")}
             </p>
             <ul className="flex flex-col gap-3">

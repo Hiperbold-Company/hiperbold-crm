@@ -75,7 +75,7 @@ function CartaoDoFunil({
       <span className="flex w-full items-center gap-1.5">
         <span className="truncate text-sm font-semibold">{funil.name}</span>
         {funil.is_default && (
-          <span className="inline-flex h-5 items-center rounded-full bg-accent-soft px-2 text-[11px] font-semibold text-accent">
+          <span className="inline-flex h-5 items-center rounded-full bg-accent-soft px-2 rd-fs-11 font-semibold text-accent">
             {t("Entrada")}
           </span>
         )}
@@ -96,7 +96,7 @@ function TituloDoFunil({ funil, etapasDoServidor }: { funil: FunilDeOrigem; etap
   return (
     <div className="flex flex-wrap items-center gap-2.5">
       <h2 className="m-0 text-xl font-bold">{funil.name}</h2>
-      <span className="text-[13px] text-text-muted">{textoDasEtapas(n, t)}</span>
+      <span className="rd-fs-13 text-text-muted">{textoDasEtapas(n, t)}</span>
     </div>
   );
 }

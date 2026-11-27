@@ -124,7 +124,7 @@ export function TarefasClient({
     const daEquipe = responsavel !== "eu";
     const classeDoSeg = (on: boolean) =>
       cn(
-        "rounded-[7px] px-3.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--color-accent-soft)]",
+        "rounded-[7px] px-3.5 py-1.5 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-[var(--color-accent-soft)]",
         on
           ? "bg-[var(--color-surface)] font-semibold text-[var(--color-text)] shadow-[0_1px_2px_rgba(15,23,42,0.12)]"
           : "font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]",
@@ -134,7 +134,7 @@ export function TarefasClient({
       <div className="flex min-h-0 flex-1 flex-col bg-[var(--color-bg)] text-[var(--color-text)]" data-rd-tarefas="tela">
         <header className="flex flex-col gap-3.5 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-6 pb-3.5 pt-[18px]">
           <div className="flex flex-wrap items-center gap-3.5" data-rd-tarefas="cabecalho">
-            <h1 className="m-0 text-[22px] font-bold">{t("Tarefas")}</h1>
+            <h1 className="m-0 rd-fs-22 font-bold">{t("Tarefas")}</h1>
             <div
               className="hidden gap-0.5 rounded-[9px] bg-[var(--color-surface-elevated)] p-[3px] md:inline-flex"
               role="group"

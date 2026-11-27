@@ -251,7 +251,7 @@ export function RadarRedesenhado() {
 
       {/* Celular (RadarCelular.dc.html): só o corte de dias, em pílulas. */}
       <div className="flex flex-col gap-2 md:hidden" data-testid="radar-dias-celular">
-        <span className="text-[13px] text-text-muted">{t("Parado há mais de")}</span>
+        <span className="rd-fs-13 text-text-muted">{t("Parado há mais de")}</span>
         <div className="flex gap-2 overflow-x-auto pb-1">
           {OPCOES_DE_DIAS.map((d) => (
             <button
@@ -294,7 +294,7 @@ export function RadarRedesenhado() {
           </section>
 
           {linhas.length > 0 ? (
-            <p className="text-[13px] text-text-muted" data-testid="radar-contagem-texto">
+            <p className="rd-fs-13 text-text-muted" data-testid="radar-contagem-texto">
               {linhas.length}{" "}
               {linhas.length === 1
                 ? t("conversa, da mais antiga para a mais recente")
@@ -359,7 +359,7 @@ function CartaoDeResumo({
       }`}
       data-testid="radar-resumo-cartao"
     >
-      <span className="truncate text-[28px] font-bold leading-[1.1] max-md:text-lg">{numero}</span>
+      <span className="truncate rd-fs-28 font-bold leading-[1.1] max-md:text-lg">{numero}</span>
       <span className="text-sm text-text-muted max-md:text-xs">{rotulo}</span>
     </div>
   );
@@ -451,18 +451,18 @@ function CartaoDoRadar({
           {iniciaisDoNome(nome) ?? "?"}
         </span>
         <div className="col-start-2 row-start-1 flex min-w-0 items-center gap-2 self-end max-lg:self-auto">
-          <span className="truncate text-[15px] font-semibold max-md:text-base">{nome}</span>
+          <span className="truncate rd-fs-15 font-semibold max-md:text-base">{nome}</span>
           {conexao ? (
             <EtiquetaDaConexao
               texto={conexao}
               cor={conversa?.channel_sessions?.label_color}
               title={t("Conexão usada nesta conversa")}
-              className="h-5 flex-none px-2 text-[11px] font-medium max-md:hidden"
+              className="h-5 flex-none px-2 rd-fs-11 font-medium max-md:hidden"
             />
           ) : null}
         </div>
         {conversa?.last_message_preview ? (
-          <div className="col-start-2 row-start-2 flex min-w-0 gap-1.5 self-start text-[13px] max-lg:col-span-3 max-lg:col-start-1 max-lg:row-start-3 max-md:text-sm">
+          <div className="col-start-2 row-start-2 flex min-w-0 gap-1.5 self-start rd-fs-13 max-lg:col-span-3 max-lg:col-start-1 max-lg:row-start-3 max-md:text-sm">
             <span className="flex-none font-semibold text-text-muted">{deQuem}</span>
             <span className="min-w-0 truncate max-lg:whitespace-normal max-lg:text-text-muted">
               {conversa.last_message_preview}
@@ -471,11 +471,11 @@ function CartaoDoRadar({
         ) : null}
         <div className="col-start-3 row-span-2 row-start-1 flex min-w-0 flex-col gap-0.5 max-lg:col-start-2 max-lg:row-span-1 max-lg:row-start-2">
           {temValor ? (
-            <span className="text-[15px] font-semibold max-lg:text-[13px]">
+            <span className="rd-fs-15 font-semibold max-lg:rd-fs-13">
               {formatCents(lead.value_cents as number, lead.currency || "BRL")}
             </span>
           ) : null}
-          <span className={`truncate ${temValor ? "text-xs" : "text-[13px]"} text-text-muted`}>{lead.title}</span>
+          <span className={`truncate ${temValor ? "text-xs" : "rd-fs-13"} text-text-muted`}>{lead.title}</span>
         </div>
         <div className="col-start-4 row-span-2 row-start-1 max-lg:col-start-3 max-lg:row-span-1">
           <span
@@ -492,7 +492,7 @@ function CartaoDoRadar({
         >
           {resp.nome ? (
             <span
-              className="inline-flex size-7 flex-none items-center justify-center rounded-full bg-[var(--rd-chat-avatar,var(--color-accent))] text-[10px] font-semibold text-[var(--rd-chat-avatar-texto,var(--color-accent-fg))]"
+              className="inline-flex size-7 flex-none items-center justify-center rounded-full bg-[var(--rd-chat-avatar,var(--color-accent))] rd-fs-10 font-semibold text-[var(--rd-chat-avatar-texto,var(--color-accent-fg))]"
               data-rd-cor={corDoAvatar(resp.userId ?? lead.owner_agent_id ?? resp.nome)}
               aria-hidden
             >
@@ -506,7 +506,7 @@ function CartaoDoRadar({
               ?
             </span>
           )}
-          <span className="min-w-0 truncate text-[13px]">
+          <span className="min-w-0 truncate rd-fs-13">
             {resp.nome ??
               (resp.tipo === "agente"
                 ? t("sem nome")
@@ -524,7 +524,7 @@ function CartaoDoRadar({
         </Button>
         {lead.conversation_id ? (
           <select
-            className="h-[34px] w-[150px] cursor-pointer max-md:h-11 max-md:w-auto max-md:min-w-0 max-md:flex-1 rounded-lg border border-border-strong bg-surface px-2.5 text-[13px] font-semibold text-text focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-accent-soft disabled:opacity-50"
+            className="h-[34px] w-[150px] cursor-pointer max-md:h-11 max-md:w-auto max-md:min-w-0 max-md:flex-1 rounded-lg border border-border-strong bg-surface px-2.5 rd-fs-13 font-semibold text-text focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-accent-soft disabled:opacity-50"
             aria-label={`${t("Passar para…")} ${nome}`}
             value=""
             disabled={transferir.isPending}
@@ -554,7 +554,7 @@ function CartaoDoRadar({
           </Button>
         ) : null}
         {selo ? (
-          <span className="inline-flex h-6 items-center rounded-full bg-accent-soft px-2 text-[11px] font-semibold text-accent">
+          <span className="inline-flex h-6 items-center rounded-full bg-accent-soft px-2 rd-fs-11 font-semibold text-accent">
             {selo}
           </span>
         ) : null}
