@@ -191,6 +191,7 @@ export function SkillsClient({ initialState }: Props) {
     return (
       <>
         <ListaPadrao<LinhaDeAcao>
+          pontaAPonta
           rotulo={t("Ações da IA")}
           descricao={t(
             "Habilidades especializadas que seus agentes carregam só quando a conversa pede — instale prontas do catálogo ou envie a sua.",

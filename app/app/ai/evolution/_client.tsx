@@ -359,7 +359,7 @@ export function EvolutionClient({ defaultRange }: { defaultRange: { from: string
 
   if (ligado) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
+      <div className="flex min-h-0 flex-1 flex-col bg-[var(--color-bg)] text-[var(--color-text)]" data-rd-faixa="lista">
         <CabecalhoDeTela
           rotulo={t("Evolução da IA")}
           descricao={t(

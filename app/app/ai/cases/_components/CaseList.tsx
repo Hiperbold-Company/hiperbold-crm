@@ -66,6 +66,7 @@ export function CaseList({ heading }: { heading?: ReactNode } = {}) {
         .join("") || "?";
     return (
       <ListaPadrao<CaseListItem>
+        pontaAPonta
         rotulo={t("Casos")}
         descricao={t(
           "Quando a IA trava em algo que só um humano resolve, ela abre um caso aqui — e continua conversando com o cliente enquanto espera sua resposta.",

@@ -72,6 +72,8 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
       s === "nova" ? t("Nova") : s === "approve" ? t("Aprovada") : t("Ignorada");
     return (
       <ListaPadrao<LinhaDeSugestao>
+        pontaAPonta
+        resumoNoCabecalho
         rotulo={t("Sugestões da IA")}
         descricao={t("Melhorias que a IA propõe para os seus agentes; você aceita ou recusa.")}
         resumo={[

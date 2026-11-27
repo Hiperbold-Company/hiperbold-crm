@@ -54,6 +54,11 @@ export interface ListaPadraoProps<T> {
   abertaInicial?: string | null;
   /** Faixa acima do cabeçalho (ex.: aviso de recurso desligado). */
   faixa?: ReactNode;
+  /**
+   * Cabeçalho de ponta a ponta (telas de IA, onda 7): marca a raiz com
+   * `data-rd-faixa="lista"` e o casco tira o respiro do <main>.
+   */
+  pontaAPonta?: boolean;
 }
 
 export function ListaPadrao<T>({
@@ -76,6 +81,7 @@ export function ListaPadrao<T>({
   resumoNoCabecalho,
   abertaInicial,
   faixa,
+  pontaAPonta,
 }: ListaPadraoProps<T>) {
   const t = useT();
   const idTitulo = useId();
@@ -107,7 +113,10 @@ export function ListaPadrao<T>({
   }
 
   return (
-    <div className="relative flex min-h-0 flex-1 bg-[var(--color-bg)] text-[var(--color-text)]">
+    <div
+      className="relative flex min-h-0 flex-1 bg-[var(--color-bg)] text-[var(--color-text)]"
+      data-rd-faixa={pontaAPonta ? "lista" : undefined}
+    >
       <div className="flex min-w-0 flex-1 flex-col">
         {faixa}
         <header className="flex flex-col gap-3.5 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-7 pb-3.5 pt-5">
@@ -144,14 +153,30 @@ export function ListaPadrao<T>({
           ) : null}
 
           <div className="flex flex-wrap items-center gap-3.5">
-            <input
-              type="search"
-              aria-label={cfgBusca.placeholder}
-              placeholder={cfgBusca.placeholder}
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              className="box-border h-[38px] w-[300px] max-w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)]"
-            />
+            <span className="relative inline-flex max-w-full" data-rd-lupa="campo">
+              <svg
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+              </svg>
+              <input
+                type="search"
+                aria-label={cfgBusca.placeholder}
+                placeholder={cfgBusca.placeholder}
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                className="box-border h-[38px] w-[300px] max-w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] pl-9 pr-3 text-sm text-[var(--color-text)]"
+              />
+            </span>
             <div className="flex flex-wrap gap-2">
               {pilulas.map((p) => {
                 const ativa = p.id === pilula;

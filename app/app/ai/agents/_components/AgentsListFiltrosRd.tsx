@@ -25,7 +25,7 @@ export function AgentsListFiltrosRd({ query, onQueryChange, filtro, onFiltro, co
   ];
   return (
     <div data-rd-ia="filtros-rd">
-      <div data-rd-ia="busca">
+      <div data-rd-ia="busca" data-rd-lupa="campo">
         <MagnifyingGlass size={16} aria-hidden />
         <Input
           type="search"

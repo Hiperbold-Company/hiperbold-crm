@@ -84,6 +84,7 @@ export function AgentInboxList({ canResolve, lembrete }: { canResolve: boolean; 
     const contar = (g: AgentInboxSeverity) => itens.filter((i) => i.severity === g).length;
     return (
       <ListaPadrao<AgentInboxItem>
+        pontaAPonta
         rotulo={t("Alertas")}
         descricao={t(
           "O que o assistente precisou escalar para o time: conexões caídas, tarefas que falharam, atendimentos passados a humanos.",

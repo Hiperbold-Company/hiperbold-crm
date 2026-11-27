@@ -378,6 +378,8 @@ export function McpClient({ initialData, canWrite }: Props) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <ListaPadrao<ConexaoPublica>
+          pontaAPonta
+          resumoNoCabecalho
           rotulo={t("Ferramentas externas da IA")}
           descricao={t("Ferramentas de outros sistemas que o agente consulta ou aciona durante o atendimento.")}
           acoes={

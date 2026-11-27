@@ -399,6 +399,8 @@ export function OrgMemoryClient({ initialState }: Props) {
       <div className="flex min-h-0 flex-1 flex-col">
         {formOpen ? <div className="px-7 pt-5">{formularioDeNovo}</div> : null}
         <ListaPadrao<EntradaDaMemoria>
+          pontaAPonta
+          resumoNoCabecalho
           rotulo={t("Memória")}
           descricao={t("O que o agente já aprendeu sobre a sua operação e reaproveita.")}
           acoes={

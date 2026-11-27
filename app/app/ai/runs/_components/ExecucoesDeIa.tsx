@@ -142,6 +142,8 @@ export function ExecucoesDeIa() {
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="execucoes-de-ia">
         <ListaPadrao<Execucao>
+          pontaAPonta
+          resumoNoCabecalho
           rotulo={t("Execuções")}
           descricao={t("O que a IA fez e, quando falhou, o que aconteceu e o que fazer.")}
           acoes={

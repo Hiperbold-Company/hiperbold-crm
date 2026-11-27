@@ -50,8 +50,8 @@ export default async function FollowupFlowsPage() {
   );
 
   return (
-    <div className="flex h-full flex-col gap-6 p-6" data-rd-automacoes={rd("pagina")}>
-      <header className="flex flex-wrap items-end justify-between gap-2" data-rd-automacoes={rd("cabecalho")}>
+    <div className="flex h-full flex-col gap-6 p-6" data-rd-automacoes={rd("pagina")} data-rd-faixa={rd("pagina") ? "tela" : undefined}>
+      <header className="flex flex-wrap items-end justify-between gap-2" data-rd-automacoes={rd("cabecalho")} data-rd-faixa={rd("cabecalho") ? "cabecalho" : undefined}>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight" data-rd-automacoes={rd("titulo")}>Follow-ups</h1>
           <p className="text-sm text-text-muted" data-rd-automacoes={rd("descricao")}>

@@ -16,7 +16,7 @@ export function PainelDoJev() {
   if (ligado) {
     const dados = jev.dados;
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-[var(--color-bg)] text-[var(--color-text)]" data-testid="painel-do-jev">
+      <div className="flex min-h-0 flex-1 flex-col bg-[var(--color-bg)] text-[var(--color-text)]" data-testid="painel-do-jev" data-rd-faixa="lista">
         {dados && !dados.config.ligado ? (
           <p
             role="status"

@@ -66,8 +66,8 @@ export default async function AgentsListPage() {
     : null;
 
   return (
-    <div className="flex h-full flex-col gap-6 p-6" data-rd-metricas={rd("agentes-tela")} data-rd-ia={rdIa("pagina")}>
-      <header className="flex flex-wrap items-end justify-between gap-2" data-rd-metricas={rd("agentes-cabecalho")} data-rd-ia={rdIa("cabecalho")}>
+    <div className="flex h-full flex-col gap-6 p-6" data-rd-metricas={rd("agentes-tela")} data-rd-ia={rdIa("pagina")} data-rd-faixa={rdIa("pagina") ? "tela" : undefined}>
+      <header className="flex flex-wrap items-end justify-between gap-2" data-rd-metricas={rd("agentes-cabecalho")} data-rd-ia={rdIa("cabecalho")} data-rd-faixa={rdIa("cabecalho") ? "cabecalho" : undefined}>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
             {traduzir("Agentes de IA", idioma)}

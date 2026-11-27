@@ -229,10 +229,10 @@ export default async function CredentialsPage() {
   );
 
   return (
-    <div className="flex h-full flex-col gap-6 p-6">
+    <div className="flex h-full flex-col gap-6 p-6" data-rd-faixa={redesign ? "tela" : undefined}>
       {redesign ? (
         <>
-          <header data-rd-ia="cabecalho-chave">
+          <header data-rd-ia="cabecalho-chave" data-rd-faixa="cabecalho">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-semibold tracking-tight">{traduzir("Chave de IA própria", idioma)}</h1>
               <span data-rd-ia="etiqueta" data-estado="aviso">

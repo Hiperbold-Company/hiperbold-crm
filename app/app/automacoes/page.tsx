@@ -119,8 +119,8 @@ export default async function AutomacoesPage() {
   const bloqueio = await bloqueioDoBotaoDeCriacao(createAdminClient(), activeOrg.orgId, "automacoes", user.idioma, logger);
 
   return (
-    <div className="flex h-full flex-col gap-6 p-6" data-rd-automacoes={rd("pagina")}>
-      <header className="flex flex-wrap items-start justify-between gap-3" data-rd-automacoes={rd("cabecalho")}>
+    <div className="flex h-full flex-col gap-6 p-6" data-rd-automacoes={rd("pagina")} data-rd-faixa={rd("pagina") ? "tela" : undefined}>
+      <header className="flex flex-wrap items-start justify-between gap-3" data-rd-automacoes={rd("cabecalho")} data-rd-faixa={rd("cabecalho") ? "cabecalho" : undefined}>
         <div>
         <h1 className="text-2xl font-semibold tracking-tight" data-rd-automacoes={rd("titulo")}>{t("Automações")}</h1>
         <p className="text-sm text-text-muted" data-rd-automacoes={rd("descricao")}>

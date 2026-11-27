@@ -9170,6 +9170,101 @@
     padding: 0;
   }
 }
+
+/* Telas de IA e Automações (onda 7, passo 2): o cabeçalho vira a faixa branca
+   de ponta a ponta do v49 e o corpo fica sobre o fundo cinza.
+   - `data-rd-faixa="lista"` (raiz de ListaPadrao com `pontaAPonta` e das telas
+     com CabecalhoDeTela): a peça já é de ponta a ponta; só falta o <main> tirar
+     o respiro.
+   - `data-rd-faixa="tela"` / `"cabecalho"` (Agentes, Follow-ups, Automações,
+     Chave de IA própria): a raiz recebe o respiro de 24px e o cabeçalho o
+     anula com margem negativa, como a Agenda. */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] main[data-rd-casco="principal"]:has([data-rd-faixa]) {
+    padding: 0;
+  }
+  [data-redesign="ligado"] [data-rd-faixa="tela"] {
+    padding: 0 24px 24px;
+  }
+  [data-redesign="ligado"] [data-rd-faixa="tela"] > [data-rd-faixa="cabecalho"] {
+    margin: 0 -24px;
+    padding: 20px 28px 14px;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+  [data-redesign="ligado"] [data-rd-faixa="tela"] > [data-rd-faixa="cabecalho"] p {
+    max-width: 520px;
+  }
+}
+/* Com a ação principal na grade (Agentes ≥1024px, Automações ≥1280px) o
+   cabeçalho ocupa a linha inteira e a ação passa por cima dele, no mesmo lugar
+   de antes. `!important` só no encaixe: as regras de grade que ele vence têm
+   especificidade maior por causa dos `:has`. */
+@media (min-width: 1024px) {
+  [data-redesign="ligado"] [data-rd-ia="pagina"][data-rd-faixa="tela"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="barra"] > [data-rd-ia="acoes"]) > [data-rd-faixa="cabecalho"] {
+    grid-column: 1 / -1 !important;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"][data-rd-faixa="tela"] [data-rd-ia="barra"] > [data-rd-ia="acoes"] {
+    position: relative;
+    z-index: 1;
+    margin: 20px 4px 0 0;
+  }
+}
+@media (min-width: 1280px) {
+  [data-redesign="ligado"] [data-rd-automacoes="pagina"][data-rd-faixa="tela"]:has(> [data-rd-automacoes="conteudo"] > [data-rd-automacoes="barra"]) > [data-rd-faixa="cabecalho"] {
+    grid-column: 1 / -1 !important;
+  }
+  [data-redesign="ligado"] [data-rd-automacoes="pagina"][data-rd-faixa="tela"] [data-rd-automacoes="barra"] > [data-rd-automacoes="acoes"] {
+    position: relative;
+    z-index: 1;
+    margin: 20px 4px 0 0;
+  }
+}
+
+/* Lupa na busca: um recuo só, para a peça compartilhada. O campo do projeto
+   recebe `padding-left: 12px` por regra de especificidade alta (bloco "Campo de
+   texto"), e o ícone caía por cima do texto. */
+[data-redesign="ligado"] [data-rd-lupa="campo"] {
+  position: relative;
+}
+[data-redesign="ligado"] [data-rd-lupa="campo"] > svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+[data-redesign="ligado"] [data-rd-lupa="campo"] input[data-slot="input"] {
+  padding-left: 36px !important;
+}
+
+/* Automações e Follow-ups: chips de filtro em segmento sem borda e ações do
+   cartão em texto. As regras de antes (onda 4) perdiam em especificidade para
+   as do botão do projeto (`[data-slot="button"][class~="border-border"]`). */
+[data-redesign="ligado"] [data-rd-automacoes="filtros"] > [data-slot="button"][data-variant] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-automacoes="filtros"] > [data-slot="button"][data-variant][aria-pressed="true"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] [data-slot="button"][data-variant] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] [data-slot="button"][data-variant]:hover:not(:disabled) {
+  background: var(--color-surface-elevated);
+}
+/* Excluir fica à direita do rodapé. */
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] [data-slot="button"].text-destructive {
+  margin-left: auto;
+}
 /* redesign: onda7 casco — fim ─────────────────────── */
 
 /* redesign: onda7 conversas ───────────────────────────────
