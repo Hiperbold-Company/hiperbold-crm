@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { FollowupFlowPointerRow } from "@/hooks/followup/useFollowupFlows";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FlowsList } from "./_components/FlowsList";
+import { NovaReguaRd } from "./_components/NovaReguaRd";
 import { QueueTab } from "./_components/QueueTab";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +40,14 @@ export default async function FollowupFlowsPage() {
 
   const flows = (data ?? []) as unknown as FollowupFlowPointerRow[];
   const canWrite = ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
+  const redesign = rd("pagina") !== undefined;
+  const reguasLigadas = flows.filter((f) => f.status === "active").length;
+  const listaDeAbas = (
+    <TabsList data-rd-automacoes={rd("abas")}>
+      <TabsTrigger value="fluxos">{redesign ? t("Réguas") : t("Fluxos")}</TabsTrigger>
+      <TabsTrigger value="fila">{t("Fila")}</TabsTrigger>
+    </TabsList>
+  );
 
   return (
     <div className="flex h-full flex-col gap-6 p-6" data-rd-automacoes={rd("pagina")}>
@@ -46,15 +55,24 @@ export default async function FollowupFlowsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight" data-rd-automacoes={rd("titulo")}>Follow-ups</h1>
           <p className="text-sm text-text-muted" data-rd-automacoes={rd("descricao")}>
-            {t("Fluxos automáticos de reengajamento — silêncio, etapa, webhook ou resposta do contato, sem intervenção em cada mensagem.")}
+            {redesign
+              ? t("Como o agente retoma uma conversa que esfriou, para nenhuma morrer no silêncio.")
+              : t("Fluxos automáticos de reengajamento — silêncio, etapa, webhook ou resposta do contato, sem intervenção em cada mensagem.")}
           </p>
         </div>
+        {redesign && canWrite ? <NovaReguaRd /> : null}
       </header>
       <Tabs defaultValue="fluxos" className="flex flex-1 flex-col">
-        <TabsList data-rd-automacoes={rd("abas")}>
-          <TabsTrigger value="fluxos">{t("Fluxos")}</TabsTrigger>
-          <TabsTrigger value="fila">{t("Fila")}</TabsTrigger>
-        </TabsList>
+        {redesign ? (
+          <div className="flex flex-wrap items-center gap-3.5">
+            {listaDeAbas}
+            <span data-rd-ia="resumo-reguas" className="text-sm text-text-muted">
+              {`${flows.length} ${flows.length === 1 ? t("régua") : t("réguas")} · ${reguasLigadas} ${reguasLigadas === 1 ? t("ligada") : t("ligadas")}`}
+            </span>
+          </div>
+        ) : (
+          listaDeAbas
+        )}
         <TabsContent value="fluxos">
           <FlowsList initialData={flows} canWrite={canWrite} />
         </TabsContent>

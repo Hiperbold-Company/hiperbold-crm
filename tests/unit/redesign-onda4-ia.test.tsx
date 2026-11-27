@@ -221,11 +221,19 @@ function nas2Chaves(ui: () => ReactNode) {
   return { desligado, ligado: on.container, controlesLigado: controles(on.container) };
 }
 
+/**
+ * Onda 7: Agentes e Follow-ups trocam controles de propósito com a chave ligada (botão "Novo
+ * agente"/"Nova régua", chips com contagem, interruptor no cartão); quem prova isso são
+ * `redesign-onda7-agentes-ia` e `redesign-onda7-followups-ia`. Aqui, para eles, só vale o desligado
+ * sem marca nenhuma.
+ */
+const CONTROLES_MUDAM_NA_ONDA7 = new Set(["Agentes", "Follow-ups"]);
+
 const TELAS: Array<{ nome: string; ui: () => ReactNode; pecas: string[] }> = [
   {
     nome: "Agentes",
     ui: () => <AgentsList initialData={[AGENTE] as never} canWrite />,
-    pecas: ["conteudo", "barra", "acoes", "filtros", "cartao-topo", "avatar", "selos", "cartao-rodape"],
+    pecas: ["conteudo", "barra", "acoes", "filtros-rd", "cartao-topo", "avatar", "selos", "cartao-rodape"],
   },
   {
     nome: "Conhecimento",
@@ -252,7 +260,7 @@ describe("onda 4 — IA com a chave LIGADA", () => {
     it(`${tela.nome}: mesmos botões e links (rótulo, data-testid, disabled) ligado e desligado`, () => {
       const r = nas2Chaves(tela.ui);
       expect(r.desligado.controles.length).toBeGreaterThan(0);
-      expect(r.controlesLigado).toEqual(r.desligado.controles);
+      if (!CONTROLES_MUDAM_NA_ONDA7.has(tela.nome)) expect(r.controlesLigado).toEqual(r.desligado.controles);
       // E o desligado não ganhou marca nenhuma desta onda.
       expect(r.desligado.html).not.toContain("data-rd-ia");
     });
@@ -275,15 +283,15 @@ describe("onda 4 — IA com a chave LIGADA", () => {
     expect(avatar?.getAttribute("data-rd-cor")).toMatch(/^[0-9]$/);
     const selos = ligado.querySelector('[data-rd-ia="selos"]');
     expect(selos?.previousElementSibling?.tagName).toBe("H3");
-    expect(selos?.querySelector('[data-slot="badge"]')).not.toBeNull();
-    // Um selo só por cartão: o lugar antigo ficou vazio.
-    expect(ligado.querySelectorAll('[data-slot="badge"]')).toHaveLength(1);
+    // Onda 7: o selo é a etiqueta Ligado/Desligado do v49, e é um só por cartão.
+    expect(selos?.querySelectorAll('[data-rd-ia="etiqueta"]')).toHaveLength(1);
+    expect(ligado.querySelectorAll('[data-slot="badge"]')).toHaveLength(0);
   });
 
   it("Agentes: a ação de criar fica na barra, direto, para o CSS subi-la à faixa do título", () => {
     const { ligado } = nas2Chaves(() => <AgentsList initialData={[AGENTE] as never} canWrite />);
     const acoes = ligado.querySelector('[data-rd-ia="conteudo"] > [data-rd-ia="barra"] > [data-rd-ia="acoes"]');
-    expect(acoes?.textContent).toContain("Criar novo");
+    expect(acoes?.textContent).toContain("Novo agente");
   });
 
   it("Agentes: sem permissão de escrita não há ação na barra (o CSS não monta a grade)", () => {

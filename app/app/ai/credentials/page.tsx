@@ -29,6 +29,7 @@ import { emitirEstado } from "@/lib/agenda/google/estado";
 import { env } from "@/lib/env";
 import { PROVEDOR_POR_ASSINATURA, PROVEDORES } from "@/lib/ai/pontos/provedores";
 import { moduloLigado } from "@/lib/instalacao/modulos";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { tagDeIdioma } from "@/lib/i18n/datas";
 import { CredentialsList } from "./_components/CredentialsList";
@@ -45,6 +46,7 @@ export default async function CredentialsPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   const idioma = user.idioma;
+  const redesign = await redesignNaRequisicao();
   if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
     redirect("/403");
   }
@@ -218,23 +220,54 @@ export default async function CredentialsPage() {
   // diretas da OpenAI/Anthropic não atendem a conversa — 20/10/2026).
   const instalacaoTemIa = Object.values(ambiente.chavesDeProvedor).some(Boolean);
 
+  const descricaoLonga = traduzir(
+    "A chave do Hiperbold CRM já vem incluída no seu plano: seus agentes funcionam com ela, e o uso desconta do limite de tokens do plano. Cadastrar uma chave própria é opcional e avançado — serve para quem quer usar outro fornecedor de IA ({provedores}) e paga direto a ele. A chave fica guardada criptografada e nunca mais aparece na tela depois de salva — nem para você. O Jev (TypeSafe) não conversa com o cliente: a chave dele serve só para decisões rápidas.",
+    idioma,
+  ).replace(
+    "{provedores}",
+    new Intl.ListFormat(tagDeIdioma(idioma), { type: "disjunction" }).format(PROVEDORES.map((p) => p.rotulo)),
+  );
+
   return (
     <div className="flex h-full flex-col gap-6 p-6">
+      {redesign ? (
+        <>
+          <header data-rd-ia="cabecalho-chave">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-2xl font-semibold tracking-tight">{traduzir("Chave de IA própria", idioma)}</h1>
+              <span data-rd-ia="etiqueta" data-estado="aviso">
+                {traduzir("Avançado", idioma)}
+              </span>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {traduzir(
+                "Conecte a sua conta de IA em vez de usar a do plano. Só para quem sabe o que está fazendo.",
+                idioma,
+              )}
+            </p>
+            <LinkDeAjudaDaTela />
+          </header>
+          <div role="note" data-rd-ia="faixa-aviso">
+            <strong>{traduzir("Avançado", idioma)}</strong>
+            <span>
+              {traduzir(
+                "Use sua própria conta de IA. O custo vem direto na sua fatura do provedor, não no plano.",
+                idioma,
+              )}
+            </span>
+          </div>
+          <details data-rd-ia="saiba-mais">
+            <summary>{traduzir("Como funciona a chave própria", idioma)}</summary>
+            <p className="text-sm text-muted-foreground">{descricaoLonga}</p>
+          </details>
+        </>
+      ) : (
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{traduzir("Chaves de acesso à IA", idioma)}</h1>
-        <p className="text-sm text-muted-foreground">
-          {traduzir(
-            "A chave do Hiperbold CRM já vem incluída no seu plano: seus agentes funcionam com ela, e o uso desconta do limite de tokens do plano. Cadastrar uma chave própria é opcional e avançado — serve para quem quer usar outro fornecedor de IA ({provedores}) e paga direto a ele. A chave fica guardada criptografada e nunca mais aparece na tela depois de salva — nem para você. O Jev (TypeSafe) não conversa com o cliente: a chave dele serve só para decisões rápidas.",
-            idioma,
-          ).replace(
-            "{provedores}",
-            new Intl.ListFormat(tagDeIdioma(idioma), { type: "disjunction" }).format(
-              PROVEDORES.map((p) => p.rotulo),
-            ),
-          )}
-        </p>
+        <p className="text-sm text-muted-foreground">{descricaoLonga}</p>
         <LinkDeAjudaDaTela />
       </header>
+      )}
       {moduloLoginCodex && sessaoPkce && (
         <PainelDeLoginCodex
           url={sessaoPkce.url}

@@ -73,7 +73,12 @@ export default async function AgentsListPage() {
             {traduzir("Agentes de IA", idioma)}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {traduzir("Configure o comportamento dos agentes que respondem no WhatsApp.", idioma)}
+            {rdIa("pagina")
+              ? traduzir(
+                  "Cada agente é um atendente virtual: ele responde seus clientes no WhatsApp seguindo as instruções que você escrever.",
+                  idioma,
+                )
+              : traduzir("Configure o comportamento dos agentes que respondem no WhatsApp.", idioma)}
           </p>
           <LinkDeAjudaDaTela />
         </div>
