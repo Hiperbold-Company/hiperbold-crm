@@ -29503,6 +29503,12 @@ export const DICIONARIO: Traducoes = {
   "Todos os responsáveis": { es: "Todos los responsables", en: "All owners" },
   "Parados há mais de 7 dias": { es: "Detenidos hace más de 7 días", en: "Idle for more than 7 days" },
   "Mais filtros": { es: "Más filtros", en: "More filters" },
+  "Buscar por pessoa ou agente": { es: "Buscar por persona o agente", en: "Search by person or agent" },
+  "Negócios movidos": { es: "Negocios movidos", en: "Deals moved" },
+  "Acontecimentos": { es: "Acontecimientos", en: "Events" },
+  "Nenhuma linha encontrada": { es: "Ninguna fila encontrada", en: "No rows found" },
+  "Limpar busca e filtros": { es: "Limpiar búsqueda y filtros", en: "Clear search and filters" },
+  "Ver linha do tempo e gráficos": { es: "Ver línea de tiempo y gráficos", en: "View timeline and charts" },
 };
 
 /**

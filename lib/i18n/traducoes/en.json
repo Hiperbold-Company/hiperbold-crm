@@ -15019,5 +15019,12 @@
   "Soma das comandas finalizadas.": "Sum of the closed tabs.",
   "Comandas fechadas no período.": "Tabs closed in the period.",
   "Valor médio de cada venda.": "Average value of each sale.",
-  "Período do relatório": "Report period"
+  "Período do relatório": "Report period",
+  "Mais filtros": "More filters",
+  "Buscar por pessoa ou agente": "Search by person or agent",
+  "Negócios movidos": "Deals moved",
+  "Acontecimentos": "Events",
+  "Nenhuma linha encontrada": "No rows found",
+  "Limpar busca e filtros": "Clear search and filters",
+  "Ver linha do tempo e gráficos": "View timeline and charts"
 }

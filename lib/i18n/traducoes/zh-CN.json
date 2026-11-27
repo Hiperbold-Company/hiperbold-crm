@@ -6698,5 +6698,12 @@
   "Soma das comandas finalizadas.": "已结算单据的总额。",
   "Comandas fechadas no período.": "本期内结算的单据。",
   "Valor médio de cada venda.": "每笔销售的平均金额。",
-  "Período do relatório": "报表期间"
+  "Período do relatório": "报表期间",
+  "Mais filtros": "更多筛选",
+  "Buscar por pessoa ou agente": "按人员或代理搜索",
+  "Negócios movidos": "已移动的商机",
+  "Acontecimentos": "事件",
+  "Nenhuma linha encontrada": "未找到任何行",
+  "Limpar busca e filtros": "清除搜索和筛选",
+  "Ver linha do tempo e gráficos": "查看时间线和图表"
 }

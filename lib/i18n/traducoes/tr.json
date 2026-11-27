@@ -11579,5 +11579,12 @@
   "Soma das comandas finalizadas.": "Kapatılan adisyonların toplamı.",
   "Comandas fechadas no período.": "Dönemde kapatılan adisyonlar.",
   "Valor médio de cada venda.": "Her satışın ortalama değeri.",
-  "Período do relatório": "Rapor dönemi"
+  "Período do relatório": "Rapor dönemi",
+  "Mais filtros": "Daha fazla filtre",
+  "Buscar por pessoa ou agente": "Kişi veya ajana göre ara",
+  "Negócios movidos": "Taşınan fırsatlar",
+  "Acontecimentos": "Olaylar",
+  "Nenhuma linha encontrada": "Satır bulunamadı",
+  "Limpar busca e filtros": "Aramayı ve filtreleri temizle",
+  "Ver linha do tempo e gráficos": "Zaman çizelgesini ve grafikleri gör"
 }
