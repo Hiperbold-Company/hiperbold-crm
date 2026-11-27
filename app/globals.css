@@ -9379,6 +9379,9 @@
   top: 50%;
   left: 12px;
   transform: translateY(-50%);
+  /* A classe -translate-y-1/2 do Tailwind 4 usa a propriedade `translate`, que
+     soma com este `transform`: o ícone subia 8px. */
+  translate: none;
   color: var(--color-text-muted);
   pointer-events: none;
 }
