@@ -15114,5 +15114,18 @@
   "nenhuma execução falhou este mês": "no run failed this month",
   "com execução que falhou este mês": "with a run that failed this month",
   "1 falhou": "1 failed",
-  "{n} falharam": "{n} failed"
+  "{n} falharam": "{n} failed",
+  "Tela antiga. Para regras novas, use Automações.": "Legacy screen. For new rules, use Automations.",
+  "Entradas de leads": "Lead intake",
+  "Registro": "Log",
+  "Vezes": "Times",
+  "{n} de {total} itens": "{n} of {total} items",
+  "Ver em detalhe (regras, fontes, leads e registro)": "See details (rules, sources, leads and log)",
+  "Nada por aqui ainda.": "Nothing here yet.",
+  "Criada em {data}": "Created on {data}",
+  "A conexão “{nome}” parou de receber mensagens. Reconecte para voltar a atender por ela.": "The connection “{nome}” stopped receiving messages. Reconnect to resume serving through it.",
+  "{n} conexões pararam de receber mensagens. Reconecte para voltar a atender por elas.": "{n} connections stopped receiving messages. Reconnect to resume serving through them.",
+  "Ver conexão": "View connection",
+  "Parou de receber mensagens. Reconecte para voltar.": "Stopped receiving messages. Reconnect to resume.",
+  "Aguardando a leitura do QR Code no celular.": "Waiting for the QR Code to be scanned on the phone."
 }

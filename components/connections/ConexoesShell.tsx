@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import { useT } from "@/hooks/i18n/useT";
 import type { BloqueioDoBotao } from "@/lib/billing/planos/estado-do-bloqueio";
 import { funcaoOculta } from "@/lib/hiperbold/funcoes-ocultas";
 import { useMarcaDasConexoes } from "@/lib/redesign/conexoes";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { MagnifyingGlass, Plus } from "@/lib/ui/icons";
 import { CartaoDeConexao, tituloDaConexao } from "./CartaoDeConexao";
 import { CriarConexao, type SubDoCriar, type TipoDoCriar } from "./CriarConexao";
@@ -89,7 +90,10 @@ export function ConexoesShell({
   podeEditarProtecao,
   pareamentoQr = false,
   redesSociaisLiberadas = false,
+  cabecalho,
 }: {
+  /** Só com a chave ligada: título e subtítulo da tela, que entram na faixa branca junto da busca. */
+  cabecalho?: ReactNode;
   /**
    * A instalação tem o serviço de WhatsApp por sessão configurado (calculado no servidor): o Criar
    * oferece a terceira forma de conexão por QR Code (Hiperbold, 18/11/2026). `false` = não aparece.
@@ -265,9 +269,12 @@ export function ConexoesShell({
 
   const total = filtradas.length;
   const rd = useMarcaDasConexoes();
+  const ligado = useRedesign();
+  // v49: conexões que pararam ou pedem atenção viram o banner do topo. "Ver conexão" abre o
+  // Gerenciar da primeira (a mesma ação do botão do cartão).
+  const emAtencao = lista.filter((c) => c.status !== "conectado");
 
-  return (
-    <div className="flex flex-col gap-6">
+  const barra = (
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" data-rd-conexoes={rd("barra")}>
         <div className="relative w-full sm:max-w-sm" data-rd-conexoes={rd("busca")}>
           <MagnifyingGlass
@@ -291,11 +298,43 @@ export function ConexoesShell({
           </span>
           <Button onClick={() => abrirCriar()} data-testid="btn-criar-conexao" data-rd-conexoes={rd("criar")}>
             <Plus size={16} aria-hidden />
-            {t("Criar")}
+            {ligado ? t("Criar conexão") : t("Criar")}
           </Button>
         </div>
       </div>
+  );
 
+  const primeiraEmAtencao = emAtencao[0];
+  const banner =
+    ligado && primeiraEmAtencao ? (
+      <div role="status" data-rd-conexoes={rd("alerta")} data-testid="alerta-de-conexoes">
+        <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
+        <span className="flex-1">
+          {emAtencao.length === 1
+            ? t("A conexão “{nome}” parou de receber mensagens. Reconecte para voltar a atender por ela.").replace(
+                "{nome}",
+                primeiraEmAtencao.nome ?? primeiraEmAtencao.numero_ou_handle ?? t("Conexão sem nome"),
+              )
+            : t("{n} conexões pararam de receber mensagens. Reconecte para voltar a atender por elas.").replace(
+                "{n}",
+                String(emAtencao.length),
+              )}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setDestaque(null);
+            setGerenciar({ id: primeiraEmAtencao.id, aba: "conexao", reconectar: false, avancado: false });
+          }}
+        >
+          {t("Ver conexão")}
+        </Button>
+      </div>
+    ) : null;
+
+  const conteudo = (
+    <>
       {conexoes.isPending ? (
         <p className="text-sm text-muted-foreground" role="status">
           {t("Carregando…")}
@@ -337,7 +376,11 @@ export function ConexoesShell({
           ))}
         </div>
       )}
+    </>
+  );
 
+  const dialogos = (
+    <>
       {criar ? (
         <CriarConexao
           key={criar.chave}
@@ -398,6 +441,32 @@ export function ConexoesShell({
         // A faixa vermelha do topo vem do layout de /app (servidor): só um refresh a recalcula.
         aoReconectar={() => router.refresh()}
       />
+    </>
+  );
+
+  // Redesign: a faixa branca do v49 reúne título, busca, contador e "Criar conexão"; o banner e a
+  // grade ficam no corpo. Desligada, a árvore é a de sempre (barra, conteúdo, diálogos).
+  if (ligado && cabecalho) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-rd-conexoes={rd("raiz")}>
+        <header data-rd-conexoes={rd("faixa")}>
+          {cabecalho}
+          {barra}
+        </header>
+        <div className="flex flex-col gap-4" data-rd-conexoes={rd("corpo")}>
+          {banner}
+          {conteudo}
+        </div>
+        {dialogos}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {barra}
+      {conteudo}
+      {dialogos}
     </div>
   );
 }

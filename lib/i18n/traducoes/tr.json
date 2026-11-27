@@ -11683,5 +11683,19 @@
   "nenhuma execução falhou este mês": "bu ay hiçbir çalıştırma başarısız olmadı",
   "com execução que falhou este mês": "bu ay başarısız çalıştırması olanlar",
   "1 falhou": "1 başarısız",
-  "{n} falharam": "{n} başarısız"
+  "{n} falharam": "{n} başarısız",
+  "Tela antiga. Para regras novas, use Automações.": "Eski ekran. Yeni kurallar için Otomasyonlar'ı kullanın.",
+  "Entradas de leads": "Lead girişleri",
+  "Registro": "Kayıt",
+  "Vezes": "Kez",
+  "{n} de {total} itens": "{total} öğeden {n}",
+  "Ver em detalhe (regras, fontes, leads e registro)": "Ayrıntıları gör (kurallar, kaynaklar, lead'ler ve kayıt)",
+  "Nada por aqui ainda.": "Burada henüz bir şey yok.",
+  "Criada em {data}": "{data} tarihinde oluşturuldu",
+  "A conexão “{nome}” parou de receber mensagens. Reconecte para voltar a atender por ela.": "“{nome}” bağlantısı mesaj almayı durdurdu. Üzerinden hizmete devam etmek için yeniden bağlanın.",
+  "{n} conexões pararam de receber mensagens. Reconecte para voltar a atender por elas.": "{n} bağlantı mesaj almayı durdurdu. Üzerlerinden hizmete devam etmek için yeniden bağlanın.",
+  "Ver conexão": "Bağlantıyı gör",
+  "Parou de receber mensagens. Reconecte para voltar.": "Mesaj almayı durdurdu. Devam etmek için yeniden bağlanın.",
+  "Reconecte para continuar recebendo mensagens.": "Mesaj almaya devam etmek için yeniden bağlanın.",
+  "Aguardando a leitura do QR Code no celular.": "QR Kod'un telefonda okunması bekleniyor."
 }

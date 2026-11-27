@@ -66,7 +66,7 @@ describe("CSS do casco — telas de IA e Automações", () => {
   });
 
   it("o cabeçalho vira faixa de ponta a ponta com borda inferior", () => {
-    expect(bloco).toMatch(/\[data-rd-faixa="tela"\] > \[data-rd-faixa="cabecalho"\] \{[^}]*margin: 0 -24px;[^}]*border-bottom: 1px solid var\(--color-border\)/);
+    expect(bloco).toMatch(/\[data-rd-faixa="tela"\] \[data-rd-faixa="cabecalho"\] \{[^}]*margin: 0 -24px;[^}]*border-bottom: 1px solid var\(--color-border\)/);
     expect(bloco).toMatch(/\[data-rd-faixa="tela"\] \{\s*padding: 0 24px 24px;/);
   });
 

@@ -31,7 +31,8 @@ export type PecaDaIa =
   | "cartao-topo"
   | "selos"
   | "cartao-rodape"
-  | "grade-materiais";
+  | "grade-materiais"
+  | "faixa-topo";
 
 export type MarcaDaIa = (peca: PecaDaIa) => PecaDaIa | undefined;
 

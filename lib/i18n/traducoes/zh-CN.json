@@ -6806,5 +6806,19 @@
   "nenhuma execução falhou este mês": "本月没有运行失败",
   "com execução que falhou este mês": "本月有运行失败",
   "1 falhou": "1 次失败",
-  "{n} falharam": "{n} 次失败"
+  "{n} falharam": "{n} 次失败",
+  "Tela antiga. Para regras novas, use Automações.": "旧页面。新规则请使用自动化。",
+  "Entradas de leads": "线索接入",
+  "Registro": "记录",
+  "Vezes": "次数",
+  "{n} de {total} itens": "{total} 项中的 {n} 项",
+  "Ver em detalhe (regras, fontes, leads e registro)": "查看详情（规则、来源、线索和记录）",
+  "Nada por aqui ainda.": "这里还没有内容。",
+  "Criada em {data}": "创建于 {data}",
+  "A conexão “{nome}” parou de receber mensagens. Reconecte para voltar a atender por ela.": "连接“{nome}”已停止接收消息。请重新连接以继续通过它接待客户。",
+  "{n} conexões pararam de receber mensagens. Reconecte para voltar a atender por elas.": "{n} 个连接已停止接收消息。请重新连接以继续通过它们接待客户。",
+  "Ver conexão": "查看连接",
+  "Parou de receber mensagens. Reconecte para voltar.": "已停止接收消息。请重新连接以恢复。",
+  "Reconecte para continuar recebendo mensagens.": "请重新连接以继续接收消息。",
+  "Aguardando a leitura do QR Code no celular.": "正在等待用手机扫描二维码。"
 }
