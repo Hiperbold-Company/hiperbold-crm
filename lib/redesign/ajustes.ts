@@ -24,7 +24,21 @@ export type PecaDosAjustes =
   | "linha-de-uso"
   | "barra-de-uso"
   | "cartao-do-plano"
-  | "plano-detalhes";
+  | "plano-detalhes"
+  // Onda 7 C (App no celular, LGPD, Recursos opcionais, Servidor MCP externo)
+  | "pagina-cfg"
+  | "cartao-cfg"
+  | "interruptor"
+  | "icone-q"
+  | "aviso-info"
+  | "aviso-amarelo"
+  | "grade-cfg"
+  | "campo-com-botao"
+  | "acoes-cfg"
+  | "passos-cfg"
+  | "lista-cfg"
+  | "pilula"
+  | "linha-pedido";
 
 export type MarcaDosAjustes = (peca: PecaDosAjustes) => PecaDosAjustes | undefined;
 

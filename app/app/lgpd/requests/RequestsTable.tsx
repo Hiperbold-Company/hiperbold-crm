@@ -1,8 +1,12 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
 
 import { useT } from "@/hooks/i18n/useT";
+import { tagDeIdioma } from "@/lib/i18n/datas";
+import { useIdioma } from "@/lib/i18n/IdiomaProvider";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { CaretRight, UserCircle } from "@/lib/ui/icons";
 import { distanciaDoPrazo } from "@/lib/lgpd/contagem-do-prazo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -109,6 +113,9 @@ function fmtRelative(iso: string, t: (texto: string) => string): string {
 
 const ALL = "__ALL__";
 
+type Aba = "abertos" | "encerrados" | "all";
+const ENCERRADOS = new Set<LgpdRequestStatus>(["completed", "failed"]);
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function RequestsTable({
@@ -123,21 +130,70 @@ export function RequestsTable({
   baseDoPedido?: string;
 } = {}) {
   const t = useT();
+  const ligado = useRedesign();
+  const tag = tagDeIdioma(useIdioma());
+  const [aba, setAba] = useState<Aba>("abertos");
   const [status, setStatus] = useState<LgpdRequestStatus | undefined>();
   const [type, setType] = useState<LgpdRequestType | undefined>();
   const [slaBucket, setSlaBucket] = useState<SlaBucket | undefined>();
   const [page, setPage] = useState(1);
 
   const q = useLgpdRequests({ status, type, sla_bucket: slaBucket, page, limit: 25 });
-  const rows = q.data?.data ?? [];
+  const todas = q.data?.data ?? [];
   const meta = q.data?.meta;
+  // Redesign: as abas filtram a página carregada (a rota só filtra por um status).
+  const rows = !ligado || aba === "all" ? todas : todas.filter((r) => ENCERRADOS.has(r.status) === (aba === "encerrados"));
+  // O número só vale quando a página é a lista inteira.
+  const listaCompleta = !!meta && !meta.has_more && meta.page === 1;
+  const nAbertos = todas.filter((r) => !ENCERRADOS.has(r.status)).length;
+  const colunas = ligado ? 6 : 8;
+
+  const Casca = ligado ? "section" : Fragment;
+  const cascaProps = ligado ? { "data-rd-ajustes": "cartao-cfg", "aria-labelledby": "lgpd-pedidos" } : {};
+  const embrulhar = (filtros: ReactNode) =>
+    ligado ? (
+      <details data-rd-ajustes="lista-cfg">
+        <summary>{t("Mais filtros")}</summary>
+        {filtros}
+      </details>
+    ) : (
+      filtros
+    );
 
   return (
     <div className="flex flex-col gap-4">
       {/* SLA Banner — shown based on full current page data */}
-      {!q.isLoading && rows.length > 0 && <SlaBanner requests={rows} />}
+      {!q.isLoading && todas.length > 0 && <SlaBanner requests={todas} />}
+
+      <Casca {...cascaProps}>
+      {ligado && (
+        <div data-rd-ajustes="linha-pedido">
+          <div>
+            <h2 id="lgpd-pedidos">{t("Pedidos de titulares")}</h2>
+            <p>
+              {t(
+                "Pedidos para ver, corrigir ou apagar dados. Ver e corrigir: responder em até 7 dias. Apagar: em até 15 dias.",
+              )}
+            </p>
+          </div>
+          <div role="group" aria-label={t("Filtrar pedidos")} data-rd-ajustes="pilula">
+            {(
+              [
+                ["abertos", listaCompleta ? `${t("Abertos")} (${nAbertos})` : t("Abertos")],
+                ["encerrados", t("Encerrados")],
+                ["all", t("Todos")],
+              ] as const
+            ).map(([valor, rotulo]) => (
+              <button key={valor} type="button" aria-pressed={aba === valor} onClick={() => setAba(valor)}>
+                {rotulo}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Toolbar */}
+      {embrulhar(
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2">
         <Select
           value={status ?? ALL}
@@ -216,28 +272,40 @@ export function RequestsTable({
             {meta.total} {t(meta.total === 1 ? "solicitação" : "solicitações")}
           </span>
         )}
-      </div>
+      </div>,
+      )}
 
       {/* Table */}
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden" data-rd-ajustes={ligado ? "lista-cfg" : undefined}>
         <Table className="max-md:block">
           <TableHeader className="max-md:hidden">
-            <TableRow>
-              <TableHead className="w-[90px]">ID</TableHead>
-              <TableHead>{t("Tipo")}</TableHead>
-              <TableHead>{t("Sujeito")}</TableHead>
-              <TableHead>{t("Recebido")}</TableHead>
-              <TableHead>{t("Vence")}</TableHead>
-              <TableHead>SLA</TableHead>
-              <TableHead>{t("Status")}</TableHead>
-              <TableHead className="w-[60px]" />
-            </TableRow>
+            {ligado ? (
+              <TableRow>
+                <TableHead>{t("Quem pediu")}</TableHead>
+                <TableHead>{t("Pedido")}</TableHead>
+                <TableHead>{t("Quando")}</TableHead>
+                <TableHead>{t("Prazo")}</TableHead>
+                <TableHead>{t("Status")}</TableHead>
+                <TableHead className="w-[60px]" />
+              </TableRow>
+            ) : (
+              <TableRow>
+                <TableHead className="w-[90px]">ID</TableHead>
+                <TableHead>{t("Tipo")}</TableHead>
+                <TableHead>{t("Sujeito")}</TableHead>
+                <TableHead>{t("Recebido")}</TableHead>
+                <TableHead>{t("Vence")}</TableHead>
+                <TableHead>SLA</TableHead>
+                <TableHead>{t("Status")}</TableHead>
+                <TableHead className="w-[60px]" />
+              </TableRow>
+            )}
           </TableHeader>
           <TableBody className="max-md:block">
             {q.isLoading ? (
               Array.from({ length: 8 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 8 }).map((__, j) => (
+                  {Array.from({ length: colunas }).map((__, j) => (
                     <TableCell key={j}>
                       <Skeleton className="h-4 w-full" />
                     </TableCell>
@@ -246,7 +314,7 @@ export function RequestsTable({
               ))
             ) : q.isError ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center">
+                <TableCell colSpan={colunas} className="text-center">
                   <div className="flex flex-col items-center gap-2 py-8 text-sm text-muted-foreground">
                     <Warning size={24} weight="fill" className="text-error" aria-hidden />
                     <p>{t("Erro ao carregar solicitações.")}</p>
@@ -258,7 +326,7 @@ export function RequestsTable({
               </TableRow>
             ) : rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center">
+                <TableCell colSpan={colunas} className="text-center">
                   <div className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground">
                     <Warning size={32} weight="thin" aria-hidden />
                     <p className="font-medium">{t("Nenhuma solicitação LGPD")}</p>
@@ -277,6 +345,42 @@ export function RequestsTable({
                     ? `ctt:${r.contact_id.slice(0, 8)}`
                     : "—";
 
+                if (ligado) {
+                  const prazoTom = r.sla_bucket === "overdue" || r.sla_bucket === "critical" ? "erro" : r.sla_bucket === "warning" ? "atencao" : "ok";
+                  return (
+                    <TableRow key={r.id} data-rd-ajustes="linha-pedido">
+                      <TableCell>
+                        <span data-rd-ajustes="icone-q" aria-hidden>
+                          <UserCircle size={20} />
+                        </span>
+                        <span>{subject}</span>
+                      </TableCell>
+                      <TableCell>
+                        <span data-rd-ajustes="pilula">{t(TYPE_LABELS[r.request_type] ?? r.request_type)}</span>
+                      </TableCell>
+                      <TableCell>
+                        <span>{fmtRelative(r.received_at, t)}</span>
+                        <small>{new Date(r.received_at).toLocaleDateString(tag)}</small>
+                      </TableCell>
+                      <TableCell data-tom={prazoTom}>
+                        <span>{due.label}</span>
+                        <small data-tom={prazoTom}>{t(SLA_LABELS[r.sla_bucket])}</small>
+                      </TableCell>
+                      <TableCell>
+                        <span data-rd-ajustes="aviso-info" data-status={r.status}>
+                          {t(STATUS_LABELS[r.status] ?? r.status)}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <Button asChild size="sm" variant="ghost" className="px-2 text-xs">
+                          <Link href={`${baseDoPedido}${r.id}`} aria-label={`${t("Ver")}: ${subject}`}>
+                            <CaretRight size={16} aria-hidden />
+                          </Link>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                }
                 return (
                   <TableRow
                     key={r.id}
@@ -332,6 +436,7 @@ export function RequestsTable({
       {meta && (meta.page > 1 || meta.has_more) && (
         <Paginacao pagina={meta.page} temProxima={meta.has_more} carregando={q.isFetching} onIr={setPage} />
       )}
+      </Casca>
     </div>
   );
 }
