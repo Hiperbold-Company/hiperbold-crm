@@ -806,7 +806,13 @@ function ColunaDeDia({
         data-rd-agenda={rdColuna("coluna-topo")}
       >
         <span className="truncate text-2xs font-semibold uppercase tracking-wide text-text-muted">
-          {format(dia, "EEE", { locale: localeDaData }).replace(".", "")}
+          {
+            // v49: três letras ("DOM 22"). No pt-BR o "EEE" do date-fns já vem por
+            // extenso ("domingo"), então o corte é explícito — só com a chave ligada.
+            rdColuna("coluna-topo")
+              ? Array.from(format(dia, "EEE", { locale: localeDaData }).replace(".", "")).slice(0, 3).join("")
+              : format(dia, "EEE", { locale: localeDaData }).replace(".", "")
+          }
         </span>
         <span
           className={cn(

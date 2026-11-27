@@ -171,6 +171,20 @@ describe("casco — chave ligada", () => {
     expect(within(menu).queryByTestId("versao")).toBeNull();
   });
 
+  it("nenhum item do trilho fica preso numa área rolável: Automações, Mais e Ajuda saem com rótulo, e quem rola é o trilho todo", () => {
+    const { container } = montar(true, true);
+    const trilho = container.querySelector("aside[data-moldura='redesign']") as HTMLElement;
+    // Quem rola é o trilho inteiro (sem barra de rolagem comendo a largura do
+    // rótulo); a lista do meio não tem rolagem própria que esconda item.
+    expect(trilho.className).toContain("overflow-y-auto");
+    const nav = trilho.querySelector("nav") as HTMLElement;
+    expect(nav.className).not.toMatch(/overflow|flex-1/);
+    for (const nome of [/^Conversas$/, /^Automações$/, /^Mais$/]) {
+      expect(within(nav).getByText(nome).className).toContain("truncate");
+    }
+    expect(within(trilho).getByText("Ajuda")).toBeTruthy(); // com a central configurada (ajudaBase)
+  });
+
   it("o contador sai como selo preso ao ícone (com número)", () => {
     const { container } = montar(true, true);
     const menu = container.querySelector('aside[data-moldura="redesign"]') as HTMLElement;

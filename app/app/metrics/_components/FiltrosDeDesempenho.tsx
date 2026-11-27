@@ -211,7 +211,9 @@ export function FiltrosDeDesempenho({
   const idioma = useTagDeIdioma();
   const solto = !!rd("filtros");
   // Protótipo: selects soltos, sem rótulo visível (o rótulo segue para leitor de tela) e o período em texto.
-  const rotulo = solto ? "sr-only" : "flex flex-col gap-1 text-xs text-muted-foreground";
+  // O `sr-only` vai só no TEXTO do rótulo: na <label> inteira escondia o select junto.
+  const rotulo = solto ? "flex items-center" : "flex flex-col gap-1 text-xs text-muted-foreground";
+  const textoDoRotulo = (texto: string) => (solto ? <span className="sr-only">{texto}</span> : texto);
   let periodoEmTexto = "";
   if (solto) {
     const { from, to } = janelaDosFiltros(filtros);
@@ -236,7 +238,7 @@ export function FiltrosDeDesempenho({
         <SeletorDePeriodo filtros={filtros} onChange={onChange} />
       )}
       <label className={rotulo}>
-        {t("Funil")}
+        {textoDoRotulo(t("Funil"))}
         <Select
           value={filtros.funil ?? TODOS}
           onValueChange={(v) => onChange({ ...filtros, funil: v === TODOS ? null : v })}
@@ -257,7 +259,7 @@ export function FiltrosDeDesempenho({
 
       {podeEscolherAtendente ? (
         <label className={rotulo}>
-          {t("Atendente")}
+          {textoDoRotulo(t("Atendente"))}
           <Select
             value={filtros.atendente ?? TODOS}
             onValueChange={(v) => onChange({ ...filtros, atendente: v === TODOS ? null : v })}

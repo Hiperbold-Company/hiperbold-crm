@@ -105,7 +105,7 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
     <aside
       data-moldura="redesign"
       className={cn(
-        "sticky top-[var(--faixas-de-cima,0px)] z-30 flex h-[calc(100dvh-var(--faixas-de-cima,0px))] shrink-0 flex-col gap-0.5 border-r border-border bg-surface transition-[width] duration-base",
+        "sticky top-[var(--faixas-de-cima,0px)] z-30 flex h-[calc(100dvh-var(--faixas-de-cima,0px))] shrink-0 flex-col gap-0.5 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-r border-border bg-surface transition-[width] duration-base",
         aberto ? "w-58 p-3" : "w-19 px-2 py-3",
       )}
     >
@@ -116,7 +116,7 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
         <CartaoDaEmpresa aberto={aberto} />
       </div>
 
-      <nav aria-label={t("Navegação principal")} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+      <nav aria-label={t("Navegação principal")} className="flex shrink-0 flex-col gap-0.5">
         <ul className="flex flex-col gap-0.5">
           {nav.areas.map((area) => {
             const item = area.primeira;
@@ -177,7 +177,7 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
         </ul>
       </nav>
 
-      <div className="flex flex-col gap-0.5 pt-2">
+      <div className="mt-auto flex shrink-0 flex-col gap-0.5 pt-2">
         {!celular && (
           <>
             <SearchTrigger trilho={{ aberto }} />

@@ -99,14 +99,14 @@ function Provedores({ ligado, children }: { ligado: boolean; children: ReactNode
   );
 }
 
-function filtros(ligado: boolean, onChange = vi.fn()) {
+function filtros(ligado: boolean, onChange = vi.fn(), comAtendente = false) {
   return render(
     <Provedores ligado={ligado}>
       <FiltrosDeDesempenho
         filtros={FILTROS}
         onChange={onChange}
         funis={[]}
-        podeEscolherAtendente={false}
+        podeEscolherAtendente={comAtendente}
         currentUserId="u-1"
       />
     </Provedores>,
@@ -163,11 +163,22 @@ describe("Métricas — filtros soltos e cartões", () => {
   });
 
   it("ligada: selects soltos (rótulo só para leitor de tela), sem cartão, com o período em texto", () => {
-    const { container } = filtros(true);
+    vi.mocked(apiClient.get).mockResolvedValue({ data: [] } as never);
+    const { container } = filtros(true, vi.fn(), true);
     const barra = container.querySelector("[data-testid='desempenho-filtros']") as HTMLElement;
     expect(barra.className).not.toContain("bg-card");
-    expect(barra.querySelector("label.sr-only")?.textContent).toContain("Funil");
-    expect(screen.getByRole("combobox", { name: "Funil" })).toBeTruthy();
+    // O rótulo é o que fica invisível; o select (e a <label> que o envolve) não.
+    expect(barra.querySelector("label.sr-only")).toBeNull();
+    expect(barra.querySelector("label > span.sr-only")?.textContent).toBe("Funil");
+    for (const nome of ["Funil", "Atendente"]) {
+      const caixa = screen.getByRole("combobox", { name: nome });
+      expect(caixa).toBeTruthy();
+      for (let el: HTMLElement | null = caixa; el && el !== barra; el = el.parentElement) {
+        expect(el.className).not.toMatch(/(^|\s)(sr-only|hidden)(\s|$)/);
+      }
+    }
+    expect(screen.getByRole("combobox", { name: "Funil" }).textContent).toContain("Todos os funis");
+    expect(screen.getByRole("combobox", { name: "Atendente" }).textContent).toContain("Todos os atendentes");
     expect(barra.querySelector("[data-rd-metricas='periodo-texto']")?.textContent).toMatch(/\d{4}/);
   });
 

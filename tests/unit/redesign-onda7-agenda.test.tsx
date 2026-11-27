@@ -190,6 +190,8 @@ describe("Agenda (onda 7) — chave desligada: a tela de antes", () => {
     expect(screen.getByTestId("grade-da-agenda")).toBeTruthy();
     expect(screen.queryAllByTestId("coluna-contagem")).toHaveLength(0);
     expect(container.querySelector("[data-rd-agenda]")).toBeNull();
+    // Desligada: o dia da semana segue como o date-fns o dá (por extenso no pt-BR).
+    expect(container.querySelector('[data-testid="coluna-dia-2026-09-13"] span')?.textContent).toBe("domingo");
     expect(screen.queryByTestId("agenda-no-celular")).toBeNull();
     // Hora de 48px: 10:00 fica 3h abaixo das 7h.
     expect(screen.getByTestId("agendamento-a-1").style.top).toBe("144px");
@@ -226,6 +228,16 @@ describe("Agenda (onda 7) — chave ligada: as peças do protótipo", () => {
     expect(coluna?.querySelector('[data-testid="coluna-contagem"]')?.textContent).toBe("1 marcado");
     const outra = container.querySelector('[data-testid="coluna-dia-2026-09-17"]');
     expect(outra?.querySelector('[data-testid="coluna-contagem"]')?.textContent).toBe("0 marcados");
+  });
+
+  it("o dia da semana tem 3 letras (DOM 22), nunca por extenso", () => {
+    const { container } = montar(true);
+    const topo = (dia: string) =>
+      container.querySelector(`[data-testid="coluna-dia-${dia}"] [data-rd-agenda="coluna-topo"] > span`)?.textContent;
+    expect(topo("2026-09-16")).toBe("qua");
+    expect(topo("2026-09-13")).toBe("dom");
+    expect(topo("2026-09-15")).toBe("ter");
+    expect(topo("2026-09-19")).toBe("sáb");
   });
 
   it("cartão da grade: hora + avatar, contato e tipo; hora de 56px", () => {
