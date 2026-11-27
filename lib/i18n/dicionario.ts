@@ -49,6 +49,12 @@ export const DICIONARIO: Traducoes = {
   "Ver o mês": { es: "Ver el mes", en: "View the month" },
   "1 marcado": { es: "1 agendado", en: "1 booked" },
   "{n} marcados": { es: "{n} agendados", en: "{n} booked" },
+  "Sem compromissos": { es: "Sin citas", en: "No appointments" },
+  "1 compromisso": { es: "1 cita", en: "1 appointment" },
+  "{n} compromissos": { es: "{n} citas", en: "{n} appointments" },
+  "Dia livre": { es: "Día libre", en: "Free day" },
+  "Toque em + para marcar algo neste dia.": { es: "Toque + para agendar algo en este día.", en: "Tap + to book something on this day." },
+  "{n} min": { es: "{n} min", en: "{n} min" },
   // Moldura do redesign exclusivo Hiperbold (`components/shell/redesign/`).
   "Saia do acompanhamento para trocar de organização": { es: "Salga del acompañamiento para cambiar de organización", en: "Leave support mode to switch organizations" },
   "Suas empresas": { es: "Sus empresas", en: "Your companies" },

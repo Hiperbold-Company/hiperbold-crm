@@ -15003,5 +15003,11 @@
   "Todas as pessoas que já falaram com a sua empresa, de qualquer canal.": "Everyone who has ever talked to your company, on any channel.",
   "Só clientes": "Customers only",
   "Página {n} de {total} · {contatos} contatos": "Page {n} of {total} · {contatos} contacts",
-  "Página {n}": "Page {n}"
+  "Página {n}": "Page {n}",
+  "Sem compromissos": "No appointments",
+  "1 compromisso": "1 appointment",
+  "{n} compromissos": "{n} appointments",
+  "Dia livre": "Free day",
+  "Toque em + para marcar algo neste dia.": "Tap + to book something on this day.",
+  "{n} min": "{n} min"
 }

@@ -51,8 +51,11 @@ export function CabecalhoDaAgenda({
   onVisao,
 }: {
   titulo: string;
-  /** Mesma régua da aba "Próximos" do histórico, para os dois números baterem. */
-  pelaFrente: number;
+  /**
+   * Mesma régua da aba "Próximos" do histórico, contada a partir de agora (não da
+   * semana na tela). `null` enquanto a consulta não respondeu: sem número.
+   */
+  pelaFrente: number | null;
   podeMarcar: boolean;
   temTipo: boolean;
   onNovo: () => void;
@@ -71,12 +74,15 @@ export function CabecalhoDaAgenda({
   const rd = useMarcaDaAgenda();
   const ativo: VisaoDoCabecalho | "mes" = emLista ? "lista" : visao;
   const resumo =
-    pelaFrente === 1
+    pelaFrente === null
+      ? null
+      : pelaFrente === 1
       ? t("1 agendamento pela frente")
       : t("{n} agendamentos pela frente").replace("{n}", String(pelaFrente));
 
   return (
-    <header data-rd-agenda={rd("topo")} data-testid="cabecalho-da-agenda">
+    // No celular quem aparece é `AgendaNoCelular`; este topo é do desktop.
+    <header data-rd-agenda={rd("topo")} data-testid="cabecalho-da-agenda" className="max-md:hidden">
       <div data-rd-agenda={rd("cabecalho")} className="flex flex-wrap items-center gap-3.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h1>{titulo}</h1>
@@ -84,9 +90,11 @@ export function CabecalhoDaAgenda({
           <LinkDeAjudaDaTela />
         </div>
         <div className="flex-1" />
-        <span data-testid="agendamentos-pela-frente" data-rd-agenda={rd("resumo")}>
-          {resumo}
-        </span>
+        {resumo !== null && (
+          <span data-testid="agendamentos-pela-frente" data-rd-agenda={rd("resumo")}>
+            {resumo}
+          </span>
+        )}
         {podeMarcar && !temTipo && (
           <span data-testid="motivo-novo-agendamento" data-rd-agenda={rd("resumo")} className="hidden sm:inline">
             {t("Cadastre um tipo de agendamento para começar")}

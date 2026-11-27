@@ -11561,5 +11561,11 @@
   "Só clientes": "Yalnızca müşteriler",
   "Paginação": "Sayfalama",
   "Página {n} de {total} · {contatos} contatos": "Sayfa {n} / {total} · {contatos} kişi",
-  "Página {n}": "Sayfa {n}"
+  "Página {n}": "Sayfa {n}",
+  "Sem compromissos": "Randevu yok",
+  "1 compromisso": "1 randevu",
+  "{n} compromissos": "{n} randevu",
+  "Dia livre": "Boş gün",
+  "Toque em + para marcar algo neste dia.": "Bu güne randevu eklemek için + simgesine dokunun.",
+  "{n} min": "{n} dk"
 }

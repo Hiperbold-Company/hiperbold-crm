@@ -6680,5 +6680,11 @@
   "Página anterior": "上一页",
   "Próxima página": "下一页",
   "Página {n} de {total} · {contatos} contatos": "第 {n} 页，共 {total} 页 · {contatos} 个联系人",
-  "Página {n}": "第 {n} 页"
+  "Página {n}": "第 {n} 页",
+  "Sem compromissos": "没有预约",
+  "1 compromisso": "1 个预约",
+  "{n} compromissos": "{n} 个预约",
+  "Dia livre": "空闲日",
+  "Toque em + para marcar algo neste dia.": "点按 + 在这一天添加预约。",
+  "{n} min": "{n} 分钟"
 }
