@@ -1,5 +1,7 @@
 "use client";
 import { useMarcaDoPipeline } from "@/lib/redesign/pipeline";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { Clock } from "@/lib/ui/icons";
 import { Draggable } from "@hello-pangea/dnd";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { MouseEvent } from "react";
@@ -117,6 +119,7 @@ export function KanbanCard({
 }: KanbanCardProps) {
   const t = useT();
   const rd = useMarcaDoPipeline();
+  const ligado = useRedesign();
   // Mover etapa é permissão por perfil (a rota é quem barra): sem ela o card não arrasta.
   const podeMover = usePermission("negocios.mover");
   const value = formatValor(card.valueCents, card.currency);
@@ -346,8 +349,11 @@ export function KanbanCard({
             {!value && !recorrente && "—"}
           </p>
 
-          {/* ③ a linha do agente — um slot, três estados, nunca três blocos. */}
+          {/* ③ a linha do agente — um slot, três estados, nunca três blocos.
+              Com o redesign, a marca deixa o CSS recolher a faixa quando o
+              slot está vazio (o protótipo não reserva a linha). */}
           <div
+            data-rd-pipeline={rd("cartao-agente")}
             className={cn(
               "flex items-center gap-2 text-xs",
               denso ? "mt-1 h-5" : "mt-1.5 h-6",
@@ -435,7 +441,17 @@ export function KanbanCard({
                 title={`${age} ${t("em")} ${card.stageName} · ${datasDoCard}`}
                 data-tempo-na-etapa
               >
-                {age} {t("na etapa")}
+                {ligado ? (
+                  // Protótipo: relógio + "3d"; "na etapa" segue no `title`.
+                  <>
+                    <Clock size={12} weight="bold" aria-hidden />
+                    {age}
+                  </>
+                ) : (
+                  <>
+                    {age} {t("na etapa")}
+                  </>
+                )}
               </span>
             ) : null}
           </div>

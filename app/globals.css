@@ -3288,7 +3288,7 @@
   [data-rd-pipeline="cartao"][data-densidade="confortavel"]
   [data-rd-pipeline="cartao-rodape"] {
   height: 33px;
-  margin-top: 8px;
+  margin-top: 0;
   padding-top: 8px;
   border-top: 1px solid var(--color-border);
 }
@@ -3328,6 +3328,68 @@
 /* Sem valor, o v49 não desenha nada (o traço só ocupava a linha). */
 [data-redesign="ligado"] [data-rd-pipeline="cartao"] > [data-rd-pipeline="cartao-sem-valor"] {
   display: none;
+}
+
+/* ---- Onda 7: cartão e cabeçalho da coluna como no protótipo -------------
+   Pipeline.dc.html: `.cartao` é uma coluna com 8px entre as linhas; o título
+   começa rente à borda (sem a caixa de seleção reservando largura); a faixa
+   do agente só existe quando tem o que dizer; rodapé com relógio + "3d". */
+[data-redesign="ligado"] [data-rd-pipeline="cartao"] {
+  row-gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-pipeline="cartao"] > :not([aria-hidden="true"]) {
+  margin-top: 0;
+}
+/* A caixa de seleção (aparece no hover e quando há seleção) sai do fluxo e
+   fica sobre o canto do cartão: o título deixa de ser empurrado 22px. */
+[data-redesign="ligado"] [data-rd-pipeline="cartao-identidade"] input[data-slot="checkbox"] {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  margin: 0;
+}
+[data-redesign="ligado"] [data-rd-pipeline="cartao"][data-densidade="confortavel"] [data-rd-pipeline="cartao-titulo"] {
+  height: auto;
+  line-height: 20px;
+}
+[data-redesign="ligado"] [data-rd-pipeline="cartao"][data-densidade="confortavel"] [data-rd-pipeline="cartao-agente"] {
+  height: auto;
+  min-height: 0;
+}
+[data-redesign="ligado"] [data-rd-pipeline="cartao-agente"]:empty {
+  display: none;
+}
+/* "Sem resposta há N dias": selo âmbar, como o alerta do protótipo. */
+[data-redesign="ligado"] [data-rd-pipeline="cartao-agente"] > span[class~="text-warning-fg"] {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-pipeline="cartao-rodape"] [data-tempo-na-etapa] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+}
+/* Cabeçalho da coluna: bolinha, NOME, contagem; o total embaixo. A caixa de
+   "selecionar a etapa" sai do fluxo e fica sobre a bolinha (some igual). */
+[data-redesign="ligado"] [data-rd-pipeline="coluna-topo"] > div > div:first-child {
+  position: relative;
+}
+[data-redesign="ligado"] [data-rd-pipeline="coluna-topo"] > div > div:first-child > input[data-slot="checkbox"] {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  z-index: 1;
+  margin: -8px 0 0;
+}
+[data-redesign="ligado"] [data-rd-pipeline="coluna-total"] {
+  font-size: 13px;
+  color: var(--color-text-muted);
 }
 
 /* ---- Onda 3: nome do funil e visões lado a lado ------------------------ */
