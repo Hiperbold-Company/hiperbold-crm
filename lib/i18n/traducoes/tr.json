@@ -11786,5 +11786,12 @@
   "etiqueta": "etiket",
   "A cor aparece nas listas e nos filtros. Renomear ou juntar corrige também as regras de agente que escrevem a etiqueta, na mesma operação.": "Renk listelerde ve filtrelerde görünür. Yeniden adlandırma veya birleştirme, etiketi yazan temsilci kurallarını da aynı işlemde düzeltir.",
   "regra(s) de agente": "temsilci kuralı",
-  "Conexão ao abrir a conversa": "Görüşme açılırken bağlantı"
+  "Conexão ao abrir a conversa": "Görüşme açılırken bağlantı",
+  "Uso": "Kullanım",
+  "Meta": "Meta",
+  "Produto": "Ürün",
+  "Caixa de entrada": "Gelen kutusu",
+  "Marca da instalação": "Kurulum markası",
+  "Admins da plataforma": "Platform yöneticileri",
+  "Voltar para o CRM": "CRM'e dön"
 }

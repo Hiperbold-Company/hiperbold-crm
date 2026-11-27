@@ -15213,5 +15213,12 @@
   "etiqueta": "label",
   "A cor aparece nas listas e nos filtros. Renomear ou juntar corrige também as regras de agente que escrevem a etiqueta, na mesma operação.": "The color shows in lists and filters. Renaming or merging also fixes the agent rules that write the label, in the same operation.",
   "regra(s) de agente": "agent rule(s)",
-  "Conexão ao abrir a conversa": "Connection when opening a conversation"
+  "Conexão ao abrir a conversa": "Connection when opening a conversation",
+  "Uso": "Usage",
+  "Meta": "Meta",
+  "Produto": "Product",
+  "Caixa de entrada": "Inbox",
+  "Marca da instalação": "Installation brand",
+  "Admins da plataforma": "Platform admins",
+  "Voltar para o CRM": "Back to the CRM"
 }

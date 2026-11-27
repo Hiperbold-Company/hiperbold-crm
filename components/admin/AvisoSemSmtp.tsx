@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { Warning } from "@/lib/ui/icons";
+import { Info, Warning } from "@/lib/ui/icons";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
 
 /**
  * O SINAL PERSISTENTE DE "SEM SMTP" NO PAINEL DO ADMIN (#2755, item 3).
@@ -34,6 +35,28 @@ import { useT } from "@/hooks/i18n/useT";
  */
 export function AvisoSemSmtp() {
   const t = useT();
+  const rd = useMarcaDaPlataforma();
+  if (rd("faixa-info") !== undefined) {
+    // v49: a faixa fina de informação no topo do conteúdo (PlatAdmins.dc.html).
+    // Mesmo aviso, mesmo link; só deixa de ser a tarja amarela e fixa.
+    return (
+      <div
+        role="status"
+        aria-label={t("Aviso: sem SMTP na instalação")}
+        data-rd-plataforma={rd("faixa-info")}
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-7 py-2.5 rd-fs-13"
+      >
+        <Info size={18} aria-hidden />
+        <span className="font-semibold">{t("Sem SMTP configurado")}</span>
+        <span>
+          {t("Convites, recuperação de senha e avisos por e-mail não saem por SMTP até configurá-lo aqui.")}
+        </span>
+        <Link href="/admin/email" className="font-medium underline underline-offset-2">
+          {t("Configurar em /admin/email")}
+        </Link>
+      </div>
+    );
+  }
   return (
     <div role="status" aria-label={t("Aviso: sem SMTP na instalação")} className="sticky top-10 z-30 w-full bg-bg">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning/35 bg-warning-bg px-4 py-2 text-sm text-warning-fg">

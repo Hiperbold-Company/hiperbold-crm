@@ -6914,5 +6914,13 @@
   "etiqueta": "个标签",
   "A cor aparece nas listas e nos filtros. Renomear ou juntar corrige também as regras de agente que escrevem a etiqueta, na mesma operação.": "颜色会显示在列表和筛选中。重命名或合并时，会同时修正写入该标签的坐席规则。",
   "regra(s) de agente": "条坐席规则",
-  "Conexão ao abrir a conversa": "打开对话时使用的连接"
+  "Conexão ao abrir a conversa": "打开对话时使用的连接",
+  "Uso": "用量",
+  "Meta": "Meta",
+  "Google": "Google",
+  "Produto": "产品",
+  "Caixa de entrada": "收件箱",
+  "Marca da instalação": "安装品牌",
+  "Admins da plataforma": "平台管理员",
+  "Voltar para o CRM": "返回 CRM"
 }

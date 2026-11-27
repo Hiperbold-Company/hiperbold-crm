@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { ArrowRight } from "@/lib/ui/icons";
+import { ArrowLeft, ArrowRight } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { SimboloDoProduto } from "@/components/branding/MarcaDoProduto";
 import { marcaEhADoProduto } from "@/lib/branding";
@@ -10,7 +10,9 @@ import { useMarcaDaInstalacao } from "@/lib/branding/contexto";
 import { useT } from "@/hooks/i18n/useT";
 import type { ModuloOpcional } from "@/lib/instalacao/modulos";
 import { destinosDoAdmin } from "@/lib/admin/navegacao";
-import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
+import { secoesDoMenuDaPlataforma, useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
+import { BuscaDoAdmin } from "./BuscaDoAdmin";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 
 /**
  * Menu do administrador da instalação.
@@ -65,6 +67,96 @@ export function AdminSidebar({ userEmail, variant = "desktop", modulosLigados = 
       n.scrollTop += item.top - caixa.top - (caixa.height - item.height) / 2;
     }
   }, [pathname, redesignLigado]);
+
+  if (redesignLigado) {
+    // O casco do v49: selo "PLATAFORMA", seções, "Voltar para o CRM" e o cartão
+    // do usuário. Mesma lista de telas (`destinosDoAdmin`), só reagrupada.
+    const secoes = secoesDoMenuDaPlataforma(destinos);
+    const iniciais = userEmail.replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase();
+    return (
+      <aside
+        data-rd-plataforma={rd("menu")}
+        className={cn(
+          "flex flex-col border-r bg-card",
+          isMobile ? "h-full w-full" : "hidden w-60 shrink-0 lg:flex",
+        )}
+      >
+        <div
+          className="flex flex-col items-start gap-2 border-b px-4 py-4"
+          data-rd-plataforma={rd("menu-topo")}
+        >
+          <div className="flex items-center gap-2" data-rd-plataforma={rd("menu-marca")}>
+            {marcaEhADoProduto(marca) && (
+              <SimboloDoProduto nome={marca.name} decorativo className="h-6 w-6" />
+            )}
+            <span className="text-sm font-semibold tracking-tight">{marca.name}</span>
+          </div>
+          <span data-rd-plataforma={rd("menu-selo")} className="rd-fs-11">
+            {t("Plataforma")}
+          </span>
+        </div>
+        <div className="px-3 pt-3" data-rd-plataforma={rd("menu-busca")}>
+          <BuscaDoAdmin
+            modulosLigados={modulosLigados}
+            atalho={!isMobile}
+            className="w-full justify-start"
+          />
+        </div>
+        <nav
+          ref={lista}
+          className="flex-1 overflow-y-auto p-2"
+          data-rd-plataforma={rd("menu-lista")}
+          aria-label={t("Navegação plataforma")}
+        >
+          {secoes.map((secao) => (
+            <div key={secao.titulo} className="flex flex-col">
+              <p data-rd-plataforma={rd("menu-grupo")} className="rd-fs-11">
+                {t(secao.titulo)}
+              </p>
+              {secao.itens.map((entrada) => {
+                const destino = entrada.destino;
+                const isActive =
+                  pathname === destino.href || pathname.startsWith(destino.href + "/");
+                const Icon = destino.icon;
+                return (
+                  <Link
+                    key={destino.href}
+                    href={destino.href}
+                    aria-current={isActive ? "page" : undefined}
+                    data-rd-plataforma={rd("menu-item")}
+                    className="flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors"
+                  >
+                    <Icon size={18} weight={isActive ? "fill" : "regular"} aria-hidden />
+                    <span className="truncate">{t(entrada.rotulo)}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+        <div className="space-y-1 border-t p-3" data-rd-plataforma={rd("menu-rodape")}>
+          <Link
+            href="/app"
+            data-rd-plataforma={rd("menu-item")}
+            className="flex items-center gap-3 rounded-md px-3 py-2 text-sm"
+          >
+            <ArrowLeft size={18} aria-hidden />
+            <span className="truncate">{t("Voltar para o CRM")}</span>
+          </Link>
+          <div className="flex items-center gap-2" data-rd-plataforma={rd("menu-usuario")}>
+            <span aria-hidden>{iniciais}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate" title={userEmail}>
+                {userEmail}
+              </span>
+              <small className="rd-fs-11">{t("Admin da plataforma")}</small>
+            </span>
+            <ThemeToggle atalho={!isMobile} className="h-8 w-8 shrink-0 lg:h-8 lg:w-8" />
+          </div>
+        </div>
+      </aside>
+    );
+  }
 
   return (
     <aside
