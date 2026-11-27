@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { requireAuth } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 
 import { Relatorios } from "./_components/Relatorios";
 
@@ -29,8 +30,13 @@ export default async function ActivitiesReportPage({
   const { aba } = await searchParams;
   const abaInicial = ABAS[aba ?? ""] ?? "atividades";
 
+  const ligado = await redesignNaRequisicao();
+
   return (
-    <div className="flex h-full flex-col gap-6 md:p-6">
+    <div
+      className="flex h-full flex-col gap-6 md:p-6"
+      data-rd-atividades={ligado ? "tela" : undefined}
+    >
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Atividades")}</h1>
         <p className="text-sm text-muted-foreground">

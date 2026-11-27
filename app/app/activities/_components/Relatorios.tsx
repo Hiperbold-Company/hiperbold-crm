@@ -2,6 +2,7 @@
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 import { ActivityReportClient } from "./ActivityReportClient";
 import { TagReportClient } from "./TagReportClient";
@@ -23,9 +24,10 @@ import { TagReportClient } from "./TagReportClient";
  */
 export function Relatorios({ abaInicial }: { abaInicial: string }) {
   const t = useT();
+  const rd = useRedesign();
   return (
     <Tabs defaultValue={abaInicial} className="flex flex-1 flex-col">
-      <TabsList>
+      <TabsList data-rd-atividades={rd ? "abas" : undefined}>
         <TabsTrigger value="atividades">{t("Atividades")}</TabsTrigger>
         <TabsTrigger value="etiquetas">{t("Por etiqueta")}</TabsTrigger>
       </TabsList>

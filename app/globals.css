@@ -6361,34 +6361,37 @@
 
 /* ---- Desempenho: filtros, abas ----------------------------------------- */
 [data-redesign="ligado"] [data-rd-metricas="filtros"] {
-  border-color: var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
+  padding: 0;
+  border: 0;
+  background: transparent;
   box-shadow: none;
 }
-[data-redesign="ligado"] [data-rd-metricas="filtros"] label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text-muted);
-}
 [data-redesign="ligado"] [data-rd-metricas="abas"] {
-  gap: 2px;
-  padding: 3px;
-  border-radius: 9px;
-  background: var(--color-surface-elevated);
+  gap: 4px;
+  height: auto;
+  padding: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
 }
 [data-redesign="ligado"] [data-rd-metricas="abas"] > [data-slot="tabs-trigger"] {
-  padding: 6px 14px;
-  border-radius: 7px;
-  font-size: 13px;
+  margin-bottom: -1px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: 14px;
   font-weight: 500;
   color: var(--color-text-muted);
+  box-shadow: none;
 }
 [data-redesign="ligado"] [data-rd-metricas="abas"] > [data-slot="tabs-trigger"][data-state="active"] {
-  background: var(--color-surface);
-  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+  background: transparent;
+  color: var(--color-accent);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+  box-shadow: none;
 }
 
 /* ---- Cartões de indicador: número grande + rótulo ---------------------- */
@@ -6406,11 +6409,11 @@
 }
 [data-redesign="ligado"] [data-rd-metricas="kpi"][aria-pressed="true"] {
   border-color: var(--color-accent);
-  background: var(--color-accent-soft);
+  box-shadow: 0 0 0 1px var(--color-accent);
 }
 [data-redesign="ligado"] [data-rd-metricas="kpi"] > span:nth-child(1) {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--color-text-muted);
 }
 [data-redesign="ligado"] [data-rd-metricas="kpi"] > span:nth-child(2) {
@@ -8803,6 +8806,31 @@
   color: var(--color-text-muted);
   font-size: 13px;
 }
+/* O período vai ao topo direito, na linha do título; as datas ficam compactas embaixo. */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-faturamento="tela"] {
+    position: relative;
+  }
+  [data-redesign="ligado"] [data-rd-faturamento="tela"] [data-rd-faturamento="periodo"] {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+}
+[data-redesign="ligado"] [data-rd-faturamento="datas"] {
+  align-items: center;
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-faturamento="datas"] label {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-faturamento="datas"] input {
+  padding: 4px 8px;
+  font-size: 13px;
+}
 /* redesign: faturamento (onda 7) — fim ─────────────────────── */
 
 /* redesign: onda7 metricas ───────────────────────────────
@@ -8872,6 +8900,46 @@
   font-weight: 600;
 }
 /* redesign: onda7 metricas — fim ─────────────────────── */
+
+/* redesign: onda7 atividades ───────────────────────────────
+   Atividades.dc.html: números pequenos no topo direito do cabeçalho, busca e chips
+   logo abaixo do título, abas compactas em sublinhado. */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-atividades="tela"] {
+    position: relative;
+  }
+  [data-redesign="ligado"] [data-rd-atividades="tela"] [data-rd-atividades="resumo"] {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+    text-align: right;
+  }
+}
+[data-redesign="ligado"] [data-rd-atividades="abas"] {
+  gap: 4px;
+  height: auto;
+  padding: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+}
+[data-redesign="ligado"] [data-rd-atividades="abas"] > [data-slot="tabs-trigger"] {
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-atividades="abas"] > [data-slot="tabs-trigger"][data-state="active"] {
+  border-bottom-color: var(--color-accent);
+  background: transparent;
+  color: var(--color-accent);
+  box-shadow: none;
+}
+/* redesign: onda7 atividades — fim ─────────────────────── */
 
 /* redesign: onda7 meu plano ───────────────────────────────
    MeuPlano.dc.html: cartão "Plano atual" com borda de destaque, "Uso do plano" em grade 2x2 com

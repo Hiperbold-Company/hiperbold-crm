@@ -119,3 +119,25 @@ describe("Atividades com a chave LIGADA: as peças do protótipo", () => {
     expect(within(mais).getByTestId("lista-de-atividades")).toBeTruthy();
   });
 });
+
+describe("Atividades ligada: período e atendente compactos na linha da busca", () => {
+  it("os selects e o total entram junto da busca; os números são pequenos (13px/11px)", () => {
+    const { container } = montar(true);
+    const busca = screen.getByLabelText("Buscar por pessoa ou agente");
+    const linha = busca.parentElement as HTMLElement;
+    expect(within(linha).getByRole("combobox", { name: "Período" })).toBeTruthy();
+    expect(within(linha).getByTestId("filtro-de-atendente")).toBeTruthy();
+    expect(within(linha).getByTestId("total-de-atividades")).toBeTruthy();
+    const resumo = container.querySelector('[data-rd-atividades="resumo"]') as HTMLElement;
+    expect(resumo.querySelector("strong")?.className).toContain("rd-fs-13");
+    expect(resumo.querySelector("span")?.className).toContain("rd-fs-11");
+    // Só uma barra de seletores (não duplica no topo).
+    expect(screen.getAllByRole("combobox", { name: "Período" })).toHaveLength(1);
+  });
+
+  it("desligada: os selects seguem na faixa de cima, fora da busca", () => {
+    montar(false);
+    expect(screen.getAllByRole("combobox", { name: "Período" })).toHaveLength(1);
+    expect(screen.getByTestId("total-de-atividades")).toBeTruthy();
+  });
+});

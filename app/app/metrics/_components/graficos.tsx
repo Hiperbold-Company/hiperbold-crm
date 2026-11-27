@@ -86,7 +86,9 @@ export function CartaoKpi({
   const conteudo = (
     <>
       <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        <span aria-hidden className="size-2 rounded-full" style={{ background: COR[tom] }} />
+        {rd("kpi") ? null : (
+          <span aria-hidden className="size-2 rounded-full" style={{ background: COR[tom] }} />
+        )}
         {titulo}
       </span>
       <span className="text-xl font-semibold tabular-nums">{valor}</span>
