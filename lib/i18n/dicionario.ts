@@ -29729,7 +29729,6 @@ export const DICIONARIO: Traducoes = {
   "Buscar por empresa, tipo ou número": { es: "Buscar por empresa, tipo o número" },
   "Buscar por extensão": { es: "Buscar por extensión" },
   "Buscar por módulo": { es: "Buscar por módulo" },
-  "Caixa de entrada": { es: "Bandeja de entrada" },
   "Com agente publicado": { es: "Con agente publicado" },
   "Conversas de todas as empresas, só para leitura.": { es: "Conversaciones de todas las empresas, solo lectura." },
   "Eventos carregados": { es: "Eventos cargados" },
