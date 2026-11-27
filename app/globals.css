@@ -8740,6 +8740,71 @@
 }
 /* redesign: tamanhos do protótipo — fim ─────────────────────── */
 
+/* redesign: faturamento (onda 7) ───────────────────────────────
+   Protótipo v49 (Faturamento.dc.html): seletor segmentado de período e KPIs
+   de 3 colunas com valor grande. Só vale com a chave ligada. */
+[data-redesign="ligado"] [data-rd-faturamento="periodo"] {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-faturamento="periodo"] button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-faturamento="periodo"] button[aria-pressed="true"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 12%);
+}
+[data-redesign="ligado"] [data-rd-faturamento="periodo"] button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpis"] {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-faturamento="kpis"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi"] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi-titulo"] {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi-valor"] {
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi-nota"] {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+/* redesign: faturamento (onda 7) — fim ─────────────────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela

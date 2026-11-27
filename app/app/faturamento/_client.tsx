@@ -26,6 +26,7 @@ import { diaDeHojeLocal } from "@/lib/ai/pacing-knobs";
 import { apiClient } from "@/lib/api/client";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { formatCents } from "@/lib/money";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 import { ListaDeLancamentos, type Conta, type Lancamento } from "./_lancamentos";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
@@ -68,6 +69,34 @@ type Pessoa = { user_id: string; full_name: string | null };
 export const hoje = () => diaDeHojeLocal();
 export const primeiroDoMes = () => `${hoje().slice(0, 7)}-01`;
 
+export type PeriodoRapido = "mes" | "passado" | "trimestre" | "ano";
+
+const doisDigitos = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Os intervalos do seletor do protótipo, no calendário de quem usa a tela, a
+ * partir do mesmo `hoje` local. Texto puro (AAAA-MM-DD): sem `Date`, para o dia
+ * não andar com o fuso.
+ */
+export function intervaloRapido(p: PeriodoRapido, dia: string): { de: string; ate: string } {
+  const ano = Number(dia.slice(0, 4));
+  const mes = Number(dia.slice(5, 7));
+  if (p === "ano") return { de: `${ano}-01-01`, ate: dia };
+  if (p === "trimestre") {
+    const inicio = Math.floor((mes - 1) / 3) * 3 + 1;
+    return { de: `${ano}-${doisDigitos(inicio)}-01`, ate: dia };
+  }
+  if (p === "passado") {
+    const a = mes === 1 ? ano - 1 : ano;
+    const m = mes === 1 ? 12 : mes - 1;
+    const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+    return { de: `${a}-${doisDigitos(m)}-01`, ate: `${a}-${doisDigitos(m)}-${doisDigitos(ultimo)}` };
+  }
+  return { de: `${dia.slice(0, 7)}-01`, ate: dia };
+}
+
+const PERIODOS_RAPIDOS: PeriodoRapido[] = ["mes", "passado", "trimestre", "ano"];
+
 /**
  * Um bloco por moeda, na ordem de `formatSomaPorMoeda` (lib/money.ts): a moeda
  * da organização primeiro, as demais em ordem alfabética do código ISO —
@@ -100,6 +129,7 @@ export function Faturamento({
   moedaDaOrg: string;
 }) {
   const t = useT();
+  const ligado = useRedesign();
   const qc = useQueryClient();
   const [de, setDe] = useState(primeiroDoMes);
   const [ate, setAte] = useState(hoje);
@@ -195,6 +225,39 @@ export function Faturamento({
 
   return (
     <div className="flex flex-col gap-4">
+      {ligado ? (
+        <div
+          role="group"
+          aria-label={t("Período do relatório")}
+          data-rd-faturamento="periodo"
+        >
+          {PERIODOS_RAPIDOS.map((id) => {
+            const alvo = intervaloRapido(id, hoje());
+            const ativo = alvo.de === de && alvo.ate === ate;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={ativo}
+                data-ativo={ativo ? "true" : undefined}
+                onClick={() => {
+                  setDe(alvo.de);
+                  setAte(alvo.ate);
+                }}
+              >
+                {id === "mes"
+                  ? t("Este mês")
+                  : id === "passado"
+                    ? t("Mês passado")
+                    : id === "trimestre"
+                      ? t("Trimestre")
+                      : t("Ano")}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
       <form className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-xs text-text-muted">
           {t("De")}
@@ -290,8 +353,28 @@ function BlocoDaMoeda({
   nomeDoContato: (id: string) => string;
 }) {
   const t = useT();
+  const ligado = useRedesign();
   return (
     <>
+      {ligado ? (
+        <div data-rd-faturamento="kpis">
+          <CartaoDoPrototipo
+            titulo={t("Faturado")}
+            valor={formatCents(totais.faturado_cents, moeda)}
+            nota={t("Soma das comandas finalizadas.")}
+          />
+          <CartaoDoPrototipo
+            titulo={t("Comandas finalizadas")}
+            valor={String(totais.comandas_finalizadas)}
+            nota={t("Comandas fechadas no período.")}
+          />
+          <CartaoDoPrototipo
+            titulo={t("Ticket médio")}
+            valor={formatCents(totais.ticket_medio_cents, moeda)}
+            nota={t("Valor médio de cada venda.")}
+          />
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Cartao titulo={t("Entrou")} valor={formatCents(totais.entradas_cents, moeda)} destaque />
         <Cartao titulo={t("Saiu")} valor={formatCents(totais.saidas_cents, moeda)} />
@@ -375,6 +458,24 @@ function BlocoDaMoeda({
         ))}
       </Tabela>
     </>
+  );
+}
+
+function CartaoDoPrototipo({
+  titulo,
+  valor,
+  nota,
+}: {
+  titulo: string;
+  valor: string;
+  nota: string;
+}) {
+  return (
+    <div data-rd-faturamento="kpi">
+      <p data-rd-faturamento="kpi-titulo">{titulo}</p>
+      <p data-rd-faturamento="kpi-valor">{valor}</p>
+      <p data-rd-faturamento="kpi-nota">{nota}</p>
+    </div>
   );
 }
 
