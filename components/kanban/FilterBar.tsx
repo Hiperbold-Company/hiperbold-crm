@@ -1,6 +1,10 @@
 "use client";
 import { useMarcaDoPipeline } from "@/lib/redesign/pipeline";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useAbaixoDeMd } from "@/hooks/useAbaixoDeMd";
+import { FunnelSimple, MagnifyingGlass } from "@/lib/ui/icons";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useT } from "@/hooks/i18n/useT";
 import { Input } from "@/components/ui/input";
@@ -26,7 +30,7 @@ import { marcadoresDoCard } from "@/lib/kanban/marcadores-do-card";
 import { OwnerBadge } from "./OwnerBadge";
 import { FiltroDeDataPopover } from "./FiltroDeDataPopover";
 import { FiltroDeEventosManuaisPopover } from "./FiltroDeEventosManuaisPopover";
-import { filtroDeDataAtivo } from "@/lib/kanban/datas-do-lead";
+import { diaNoFuso, filtroDeDataAtivo, somaDias } from "@/lib/kanban/datas-do-lead";
 import {
   agentOwnerFilter,
   marcadoresDoFiltro,
@@ -48,6 +52,27 @@ interface FilterBarProps {
    * de categoria não teria o que oferecer.
    */
   settings?: Record<string, unknown>;
+  /**
+   * Só com o redesign LIGADO: o atalho "Parados há mais de 7 dias" (o filtro
+   * de última movimentação já existente, com a ponta final em hoje − 8 dias).
+   * A Lista não lê `movedAt` na consulta, então ela passa `false`.
+   */
+  comParados?: boolean;
+  /** Só com o redesign LIGADO: ações do quadro na ponta direita da linha (Editar cartão). */
+  acoes?: ReactNode;
+  /** O fuso da organização: "hoje − 8 dias" do atalho Parados conta nele. */
+  fuso?: string | null;
+}
+
+/**
+ * "Parados há mais de 7 dias" = última movimentação até hoje − 8 dias, no fuso
+ * da organização. É a mesma data do rodapé do cartão (`stage_changed_at`, e a
+ * criação quando falta — `ultimaMovimentacao`): o card que diz "8d" entra, o que
+ * diz "7d" não.
+ */
+export function limiteDosParados(agora: Date, tz: string | null | undefined): string | null {
+  const hoje = diaNoFuso(agora, tz);
+  return hoje ? somaDias(hoje, -8) : null;
 }
 
 const STATUS_OPTIONS: Array<{ value: NonNullable<LeadFilters["status"]>; label: string }> = [
@@ -57,9 +82,11 @@ const STATUS_OPTIONS: Array<{ value: NonNullable<LeadFilters["status"]>; label: 
   { value: "lost", label: "Perdidos" },
 ];
 
-export function FilterBar({ filters, onChange, leads, settings }: FilterBarProps) {
+export function FilterBar({ filters, onChange, leads, settings, comParados = true, acoes, fuso = null }: FilterBarProps) {
   const t = useT();
   const rd = useMarcaDoPipeline();
+  const ligado = useRedesign();
+  const celular = useAbaixoDeMd();
   const user = useUser();
   const { data: members } = useAssignableMembers(true);
   const { data: agents } = useAssignableAgents(true);
@@ -209,24 +236,47 @@ export function FilterBar({ filters, onChange, leads, settings }: FilterBarProps
     filters.status && filters.status !== "all",
   ].filter(Boolean).length;
 
-  return (
-    <div
-      className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2"
-      data-rd-pipeline={rd("filtros")}
-    >
-      <Input
-        type="search"
-        placeholder={t("Buscar por título…")}
-        value={searchInput}
-        onChange={(e) => setSearchInput(e.target.value)}
-        className="h-9 w-full sm:w-64"
-      />
+  const limiteParados = limiteDosParados(new Date(), fuso);
+  const paradosLigado = Boolean(
+    limiteParados &&
+      filters.movedAt?.ate === limiteParados &&
+      !filters.movedAt.de &&
+      !filters.movedAt.predefinido,
+  );
+  const botaoDeParados =
+    comParados && limiteParados ? (
+      <Button
+        variant="outline"
+        size="sm"
+        aria-pressed={paradosLigado}
+        data-testid="filtro-parados"
+        onClick={() =>
+          onChange({ ...filters, movedAt: paradosLigado ? undefined : { ate: limiteParados } })
+        }
+      >
+        {t("Parados há mais de 7 dias")}
+      </Button>
+    ) : null;
+  // O que "Mais filtros" recolhe (tudo menos responsável e parados).
+  const secundariosAtivos = [
+    marcadoresEscolhidos.length > 0,
+    filters.overdueOnly,
+    filters.lostReason,
+    filters.lostCategory,
+    filters.manualEvents,
+    filtroDeDataAtivo(filters.createdAt),
+    filtroDeDataAtivo(filters.movedAt) && !paradosLigado,
+    filters.status && filters.status !== "all",
+  ].filter(Boolean).length;
 
-      <FiltrosNoCelular ativos={filtrosAtivos}>
+  const seletorDeResponsavel = (
+    <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm">
-            {t("Responsável")}: {ownerLabel}
+            {ligado && (!filters.owner || filters.owner === "any")
+              ? t("Todos os responsáveis")
+              : `${t("Responsável")}: ${ownerLabel}`}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
@@ -267,7 +317,11 @@ export function FilterBar({ filters, onChange, leads, settings }: FilterBarProps
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+    </>
+  );
 
+  const filtrosSecundarios = (
+    <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm">
@@ -419,6 +473,64 @@ export function FilterBar({ filters, onChange, leads, settings }: FilterBarProps
         />
         {t("Apenas atrasados")}
       </label>
+    </>
+  );
+
+  return (
+    <div
+      className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2"
+      data-rd-pipeline={rd("filtros")}
+    >
+      {ligado ? (
+        <div className="relative w-full sm:w-64" data-rd-pipeline={rd("busca")}>
+          <MagnifyingGlass
+            size={16}
+            aria-hidden
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
+          />
+          <Input
+            type="search"
+            aria-label={t("Buscar negócio ou telefone")}
+            placeholder={t("Buscar negócio ou telefone")}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="h-9 w-full pl-9"
+          />
+        </div>
+      ) : (
+        <Input
+          type="search"
+          placeholder={t("Buscar por título…")}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          className="h-9 w-full sm:w-64"
+        />
+      )}
+
+      <FiltrosNoCelular ativos={filtrosAtivos}>
+      {seletorDeResponsavel}
+      {ligado ? (
+        <>
+          {botaoDeParados}
+          {celular ? (
+            filtrosSecundarios
+          ) : (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" data-rd-pipeline={rd("mais-filtros")}>
+                  <FunnelSimple size={14} aria-hidden className="mr-1.5" />
+                  {secundariosAtivos > 0 ? `${t("Mais filtros")} (${secundariosAtivos})` : t("Mais filtros")}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="flex w-auto max-w-[min(32rem,90vw)] flex-wrap gap-2" data-rd-pipeline={rd("mais-filtros-lista")}>
+                {filtrosSecundarios}
+              </PopoverContent>
+            </Popover>
+          )}
+        </>
+      ) : (
+        filtrosSecundarios
+      )}
       </FiltrosNoCelular>
 
       {(filters.search ||
@@ -442,6 +554,11 @@ export function FilterBar({ filters, onChange, leads, settings }: FilterBarProps
           {t("Limpar filtros")}
         </Button>
       )}
+      {ligado && acoes ? (
+        <div className="ml-auto flex items-center gap-2" data-rd-pipeline={rd("filtros-acoes")}>
+          {acoes}
+        </div>
+      ) : null}
     </div>
   );
 }

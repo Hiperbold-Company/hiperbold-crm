@@ -11567,5 +11567,9 @@
   "{n} compromissos": "{n} randevu",
   "Dia livre": "Boş gün",
   "Toque em + para marcar algo neste dia.": "Bu güne randevu eklemek için + simgesine dokunun.",
-  "{n} min": "{n} dk"
+  "{n} min": "{n} dk",
+  "Buscar negócio ou telefone": "Fırsat veya telefon ara",
+  "Todos os responsáveis": "Tüm sorumlular",
+  "Parados há mais de 7 dias": "7 günden uzun süredir bekleyen",
+  "Mais filtros": "Daha fazla filtre"
 }

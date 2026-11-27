@@ -29479,12 +29479,16 @@ export const DICIONARIO: Traducoes = {
   "{n} tarefas em aberto": { es: "{n} tareas abiertas" },
   "Próximas": { es: "Próximas" },
   "Concluídas": { es: "Completadas" },
-  "Mais filtros": { es: "Más filtros" },
   "Mostrar concluídas": { es: "Mostrar completadas" },
   "Todas as pessoas que já falaram com a sua empresa, de qualquer canal.": { es: "Todas las personas que ya hablaron con tu empresa, por cualquier canal." },
   "Só clientes": { es: "Solo clientes" },
   "Página {n} de {total} · {contatos} contatos": { es: "Página {n} de {total} · {contatos} contactos" },
   "Página {n}": { es: "Página {n}" },
+  // Quadro do funil no redesign (onda 7).
+  "Buscar negócio ou telefone": { es: "Buscar negocio o teléfono", en: "Search deal or phone" },
+  "Todos os responsáveis": { es: "Todos los responsables", en: "All owners" },
+  "Parados há mais de 7 dias": { es: "Detenidos hace más de 7 días", en: "Idle for more than 7 days" },
+  "Mais filtros": { es: "Más filtros", en: "More filters" },
 };
 
 /**
