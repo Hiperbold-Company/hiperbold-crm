@@ -7298,6 +7298,56 @@
   color: var(--color-text-muted);
 }
 
+/* ── Onda 7 D: medidas exatas do protótipo v49 (PaginasSistema e irmãs) ──
+   Logo pequeno (19px de altura), ícone de 112px com desenho de 56px, rótulo
+   "Erro NNN" sem caixa alta, cartão de 480px com a sombra do protótipo e o
+   vão de 28px entre logo, cartão e rodapé. Só sob a chave ligada. */
+[data-redesign="ligado"] main[data-rd-sistema="pagina"] {
+  gap: 28px;
+}
+[data-redesign="ligado"] [data-rd-sistema="logo"] > :is(img, span, svg) {
+  height: 19px;
+  max-height: 19px;
+  width: auto;
+}
+[data-redesign="ligado"] [data-rd-sistema="logo"] > span:not([aria-label]):not([role]) {
+  font-size: 15px;
+}
+[data-redesign="ligado"] section[data-rd-sistema="cartao"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+[data-redesign="ligado"] [data-rd-sistema="cartao"] {
+  box-shadow: 0 8px 28px rgb(15 23 42 / 0.14), 0 1px 3px rgb(15 23 42 / 0.08);
+}
+[data-redesign="ligado"] section[data-rd-sistema="cartao"] > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+[data-redesign="ligado"] [data-rd-sistema="icone"] {
+  width: 112px;
+  height: 112px;
+  margin-bottom: 6px;
+  font-size: 56px;
+}
+[data-redesign="ligado"] [data-rd-sistema="rotulo"] {
+  text-transform: none;
+}
+[data-redesign="ligado"] section[data-rd-sistema="cartao"] [data-rd-sistema="acoes"] {
+  width: 100%;
+  margin-top: 8px;
+}
+[data-redesign="ligado"] [data-rd-sistema="aviso"][data-rd-motivo] {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-sistema="aviso"][data-rd-motivo] small {
+  font-size: 12.5px;
+}
+
 /* redesign: sistema — fim ─────────────────────── */
 
 /* redesign: plataforma ───────────────────────────────

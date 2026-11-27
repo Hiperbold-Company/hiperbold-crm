@@ -20,7 +20,7 @@ import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { ehOperante, tipoDaSuspensao } from "@/lib/organizacao/operante";
-import { Pause } from "@/lib/ui/icons";
+import { PauseCircle } from "@/lib/ui/icons";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -113,7 +113,7 @@ export default async function AccountSuspendedPage({
           {/* Onda 2 (v49): ícone de pausa e título que diz o estado. Desligada, nada disto existe. */}
           {ligado ? (
             <span className="mx-auto flex items-center justify-center" data-rd-sistema="icone" data-tom="pausa" aria-hidden="true">
-              <Pause weight="bold" />
+              <PauseCircle weight="bold" />
             </span>
           ) : null}
           <h1 className="text-2xl font-semibold" data-rd-sistema={rd("titulo")}>
@@ -147,6 +147,13 @@ export default async function AccountSuspendedPage({
               )}
             </p>
           )}
+          {/* Motivo do protótipo v49: só quando o banco diz que foi falta de pagamento (kind `cobranca`). */}
+          {ligado && mostra === "pagamento" ? (
+            <div className="w-full" data-rd-sistema="aviso" data-rd-motivo="">
+              <small className="block text-muted-foreground">{t("Motivo")}</small>
+              <b className="block">{t("Pagamento pendente")}</b>
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2" data-rd-sistema={rd("acoes")}>
             <OutrasOrganizacoes outras={outras} />
             {/* Encerra a sessão, como a irmã /acesso-revogado: um link para /login

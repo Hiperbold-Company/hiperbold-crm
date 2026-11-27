@@ -5,7 +5,7 @@ import { LogoDaMarca } from "@/components/redesign/LogoDaMarca";
 import type { MarcaDeSaida } from "@/lib/branding/saida";
 import type { Idioma } from "@/lib/i18n/idiomas";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { Lock, MagnifyingGlass, Pause, Warning } from "@/lib/ui/icons";
+import { Lock, MagnifyingGlassMinus, PauseCircle, Warning } from "@/lib/ui/icons";
 
 /**
  * O CARTÃO DAS PÁGINAS DE SISTEMA NO V49 (onda 2 do redesign).
@@ -25,7 +25,7 @@ export type AcaoDoSistema =
   | { tipo: "link"; href: string; rotulo: string }
   | { tipo: "voltar" | "recarregar"; rotulo: string };
 
-const ICONE = { aviso: Lock, info: MagnifyingGlass, erro: Warning, pausa: Pause } as const;
+const ICONE = { aviso: Lock, info: MagnifyingGlassMinus, erro: Warning, pausa: PauseCircle } as const;
 
 function Acao({ acao, className }: { acao: AcaoDoSistema; className: string }) {
   if (acao.tipo === "link") {
