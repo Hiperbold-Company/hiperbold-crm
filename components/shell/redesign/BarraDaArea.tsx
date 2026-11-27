@@ -9,6 +9,7 @@ import { SearchTrigger } from "@/components/shell/SearchTrigger";
 import { SinoDeTarefas } from "@/components/shell/SinoDeTarefas";
 import { useT } from "@/hooks/i18n/useT";
 import { usePrefetchPorIntencao } from "@/hooks/navigation/prefetchPorIntencao";
+import { useAbaixoDeMd } from "@/hooks/useAbaixoDeMd";
 import { cn } from "@/lib/utils";
 
 import { abaDaTela, useNavegacaoDaMoldura } from "./navegacao";
@@ -31,10 +32,14 @@ export function mascaraDaFaixa(scrollLeft: number, clientWidth: number, scrollWi
 /**
  * O TOPO DA ÁREA DE CONTEÚDO na moldura nova.
  *
- * O protótipo põe aqui só as abas da área. As ferramentas que a casca de
- * sempre tem no topo — busca (⌘K), ajuda da tela, sino de tarefas, alertas e
- * o aviso de proposta — não têm lugar desenhado no protótipo, e sumir com elas
- * mudaria a função; ficam à direita desta mesma faixa, os mesmos componentes.
+ * O protótipo põe aqui SÓ as abas da área, sublinhadas, numa faixa de 44px —
+ * e a tela sem abas (Início) não tem faixa nenhuma. No computador, então, a
+ * faixa sem abas se esconde, e as ferramentas que a casca de sempre tem no
+ * topo — busca (⌘K), tarefas vencidas e avisos — moram no trilho do menu
+ * lateral (`MenuLateral`); a ajuda da tela virou o "Ajuda" do trilho. No
+ * celular nada muda: nome da tela e as mesmas ferramentas à direita.
+ * O aviso de proposta é `fixed` e fica FORA do `<header>`: esconder a faixa
+ * não pode escondê-lo.
  *
  * As abas são os destinos que este papel vê no MESMO grupo e na MESMA seção
  * do catálogo que a tela atual (`useNavegacaoDaMoldura`). Com menos de duas,
@@ -52,6 +57,9 @@ export function BarraDaArea({ ajudaBase = null }: { ajudaBase?: string | null })
   const daIA = nav.area?.id === "ia";
   const daConfiguracao = nav.gruposDasConfiguracoes.length > 0;
   const abas = !daIA && !daConfiguracao && nav.abasDaArea.length >= 2 ? nav.abasDaArea : [];
+  const celular = useAbaixoDeMd();
+  // Sem abas (nem a trilha de Configurações), no computador não há faixa.
+  const semFaixaNoComputador = abas.length === 0 && !daConfiguracao;
   const faixa = useRef<HTMLElement>(null);
   const [mascara, setMascara] = useState<string | undefined>(undefined);
   // Uma aba só: a de caminho mais longo que contém a tela atual. Sem isto,
@@ -85,9 +93,14 @@ export function BarraDaArea({ ajudaBase = null }: { ajudaBase?: string | null })
   }, [nav.pathname, abas.length]);
 
   return (
+    <>
     <header
       data-moldura="redesign"
-      className="sticky top-[var(--faixas-de-cima,0px)] z-20 flex min-h-14 items-center gap-2 border-b border-border bg-surface px-3 md:px-6"
+      data-rd-casco="faixa"
+      className={cn(
+        "sticky top-[var(--faixas-de-cima,0px)] z-20 flex min-h-14 items-center gap-2 border-b border-border bg-surface px-3 md:h-11 md:min-h-0 md:px-6",
+        semFaixaNoComputador && "md:hidden",
+      )}
     >
       <div className={cn("flex min-w-0 items-center gap-2", (abas.length > 0 || daConfiguracao) && "md:hidden")}>
         {nav.titulo && (
@@ -107,7 +120,7 @@ export function BarraDaArea({ ajudaBase = null }: { ajudaBase?: string | null })
       <nav
         ref={faixa}
         aria-label={t("Seções da área")}
-        className="hidden min-w-0 flex-1 self-stretch overflow-x-auto md:flex"
+        className="hidden min-w-0 flex-1 self-stretch overflow-x-auto md:flex md:gap-1"
         style={mascara ? { maskImage: mascara, WebkitMaskImage: mascara } : undefined}
       >
         {abas.map((aba) => {
@@ -130,13 +143,16 @@ export function BarraDaArea({ ajudaBase = null }: { ajudaBase?: string | null })
           );
         })}
       </nav>
-      <div className="ml-auto flex shrink-0 items-center gap-1.5 md:gap-2">
-        <SearchTrigger />
-        <BotaoAjuda base={ajudaBase} />
-        <SinoDeTarefas />
-        <AlertsBell />
-        <AvisoDePropostaEmDestaque />
-      </div>
+      {celular && (
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <SearchTrigger />
+          <BotaoAjuda base={ajudaBase} />
+          <SinoDeTarefas />
+          <AlertsBell />
+        </div>
+      )}
     </header>
+    <AvisoDePropostaEmDestaque />
+    </>
   );
 }

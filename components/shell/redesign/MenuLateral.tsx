@@ -1,37 +1,69 @@
 "use client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { toggleSidebar } from "@/app/actions/shell/toggleSidebar";
 import { ConnectionHealthDot } from "@/components/connections/ConnectionHealthDot";
+import { AlertsBell } from "@/components/shell/AlertsBell";
 import { ContadorDaFila } from "@/components/shell/ContadorDaFila";
 import { ContadorDeCasos } from "@/components/shell/ContadorDeCasos";
 import { ContadorDeTarefas } from "@/components/shell/ContadorDeTarefas";
+import { SearchTrigger } from "@/components/shell/SearchTrigger";
+import { SinoDeTarefas } from "@/components/shell/SinoDeTarefas";
 import { VersionFooter } from "@/components/shell/VersionFooter";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useT } from "@/hooks/i18n/useT";
 import { usePrefetchPorIntencao } from "@/hooks/navigation/prefetchPorIntencao";
-import { CAMINHO_PADRAO_DA_AJUDA, urlNaCentral } from "@/lib/ajuda/artigos";
+import { useAbaixoDeMd } from "@/hooks/useAbaixoDeMd";
+import { urlDaAjuda } from "@/lib/ajuda/artigos";
 import { useBaseDaCentralDeAjuda } from "@/lib/ajuda/contexto";
 import type { NavDestination } from "@/lib/navigation/registry";
-import { ArrowSquareOut, CaretDoubleLeft, CaretDoubleRight, DotsThree, Gear, Question } from "@/lib/ui/icons";
+import type { IdDeArea } from "@/lib/redesign/areas";
+import {
+  ArrowSquareOut,
+  CalendarBlank,
+  CaretDoubleLeft,
+  CaretDoubleRight,
+  ChartBar,
+  Chat,
+  Gear,
+  House,
+  Kanban,
+  Lightning,
+  ListChecks,
+  Plugs,
+  Question,
+  Sparkle,
+  SquaresFour,
+  Users,
+  type Icon,
+} from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
+import { classeDoItemDoTrilho as classeDoItem } from "./item-do-trilho";
 import { CartaoDaEmpresa, MarcaDoMenu } from "./MarcaECartaoDaEmpresa";
 import { MenuDoUsuarioNovo } from "./MenuDoUsuarioNovo";
 import { useNavegacaoDaMoldura } from "./navegacao";
 import { TodasAsSecoes } from "./TodasAsSecoes";
 
-/** Item do trilho: ícone com rótulo curto embaixo (recolhido) ou em linha (aberto). */
-function classeDoItem(aberto: boolean, ativo: boolean): string {
-  return cn(
-    "relative flex w-full items-center rounded-lg transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-    aberto ? "gap-3 px-3 py-2 text-sm" : "flex-col gap-1 px-0 py-1.5 text-2xs font-medium",
-    ativo
-      ? "bg-accent-soft font-semibold text-accent"
-      : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground",
-  );
-}
+/**
+ * Os ícones do trilho, como no v49 (balão em Conversas, brilho na IA, raio em
+ * Automações). Só desenho: a porta, o rótulo e a permissão continuam vindo do
+ * catálogo — área sem ícone aqui usa o do catálogo.
+ */
+const ICONE_DA_AREA: Partial<Record<IdDeArea, Icon>> = {
+  inicio: House,
+  conversas: Chat,
+  pipeline: Kanban,
+  contatos: Users,
+  tarefas: ListChecks,
+  agenda: CalendarBlank,
+  metricas: ChartBar,
+  ia: Sparkle,
+  automacoes: Lightning,
+  conexoes: Plugs,
+};
 
 function Contador({ item, compacto }: { item: NavDestination; compacto: boolean }) {
   if (item.contador === "casos") return <ContadorDeCasos compacto={compacto} />;
@@ -59,7 +91,14 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
   const intencao = usePrefetchPorIntencao();
   const [recolhendo, startTransition] = useTransition();
   const [maisAberto, setMaisAberto] = useState(false);
-  const centralDeAjuda = urlNaCentral(useBaseDaCentralDeAjuda(), CAMINHO_PADRAO_DA_AJUDA);
+  // O "Ajuda" do trilho abre o artigo da tela atual (o que o botão "Ajuda" do
+  // topo fazia) e, sem artigo próprio, a página inicial da central.
+  const aba = useSearchParams()?.get("tab") ?? null;
+  const centralDeAjuda = urlDaAjuda(useBaseDaCentralDeAjuda(), nav.pathname, aba);
+  // Busca, tarefas vencidas e avisos moram no trilho só no computador; no
+  // celular quem os monta é a faixa de cima (`BarraDaArea`). Um lugar por vez:
+  // duas buscas seriam dois ⌘K e duas paletas.
+  const celular = useAbaixoDeMd();
   const rotuloAlternar = aberto ? t("Recolher menu") : t("Abrir menu");
 
   return (
@@ -81,7 +120,7 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
         <ul className="flex flex-col gap-0.5">
           {nav.areas.map((area) => {
             const item = area.primeira;
-            const Icone = item.icon;
+            const Icone = ICONE_DA_AREA[area.id] ?? item.icon;
             const ativo = nav.area?.id === area.id;
             return (
               <li key={area.id}>
@@ -97,15 +136,12 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
                     {item.healthDot && (
                       <ConnectionHealthDot className="absolute -top-1 -right-1.5" />
                     )}
+                    {/* O selo do v49: número preso ao ícone, nos dois estados do menu. */}
+                    <span data-rd-casco="selo">
+                      <Contador item={item} compacto={false} />
+                    </span>
                   </span>
                   <span className={cn("max-w-full truncate", aberto && "flex-1")}>{t(area.rotulo)}</span>
-                  {aberto ? (
-                    <Contador item={item} compacto={false} />
-                  ) : (
-                    <span className="absolute top-1 right-2">
-                      <Contador item={item} compacto />
-                    </span>
-                  )}
                 </Link>
               </li>
             );
@@ -119,7 +155,7 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
                   title={aberto ? undefined : t("Todas as seções")}
                   className={classeDoItem(aberto, maisAberto)}
                 >
-                  <DotsThree size={20} aria-hidden />
+                  <SquaresFour size={20} weight={maisAberto ? "fill" : "regular"} aria-hidden />
                   <span className={cn("max-w-full truncate", aberto && "flex-1 text-left")}>{t("Mais")}</span>
                 </button>
               </SheetTrigger>
@@ -142,6 +178,13 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
       </nav>
 
       <div className="flex flex-col gap-0.5 pt-2">
+        {!celular && (
+          <>
+            <SearchTrigger trilho={{ aberto }} />
+            <SinoDeTarefas trilho={{ aberto }} />
+            <AlertsBell trilho={{ aberto, ativo: nav.pathname.startsWith("/app/ai/inbox") }} />
+          </>
+        )}
         {centralDeAjuda && (
           <a
             href={centralDeAjuda}
@@ -177,7 +220,8 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
             </span>
           </Link>
         )}
-        <VersionFooter collapsed={collapsed} />
+        {/* A versão fica na lateral aberta ("»"): o trilho do v49 não tem rodapé de texto. */}
+        {aberto && <VersionFooter collapsed={false} />}
         <div aria-hidden className="mx-1.5 my-2 h-px bg-border" />
         <MenuDoUsuarioNovo aberto={aberto} />
         <button

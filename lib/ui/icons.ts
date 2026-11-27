@@ -186,6 +186,10 @@ export {
   ArrowsLeftRight,
   // painel de mensagens do chat: respostas rápidas e modelos do WhatsApp
   Quotes,
+  // trilho do casco do redesign (v49): Conversas, Automações e "Mais"
+  Chat,
+  Lightning,
+  SquaresFour,
 } from "@phosphor-icons/react/dist/ssr";
 
 // Tipo dos componentes de ícone (antes importado direto de @phosphor-icons/react).
