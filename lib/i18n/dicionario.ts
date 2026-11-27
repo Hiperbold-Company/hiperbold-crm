@@ -27894,6 +27894,8 @@ export const DICIONARIO: Traducoes = {
   "Registrar evento": { es: "Registrar evento" },
   // Tarefas no painel do negócio e o aviso de vencimento (migration 0980).
   "Tarefas vencidas": { es: "Tareas vencidas" },
+  "Avisos": { es: "Avisos" },
+  "Vencidas": { es: "Vencidas" },
   "Ver todas as tarefas": { es: "Ver todas las tareas" },
   "Hora da tarefa": { es: "Hora de la tarea" },
   "Abrir tarefas": { es: "Abrir tareas" },
