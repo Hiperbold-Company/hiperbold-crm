@@ -25,6 +25,8 @@ import type {
 } from "@/hooks/useAdminLGPDRequests";
 import { contagemDoPrazo } from "@/lib/lgpd/contagem-do-prazo";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { iniciaisDe, PlataformaVazio } from "@/components/redesign/PlataformaTela";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -158,17 +160,26 @@ export function LgpdRequestsTable({
 }: LgpdRequestsTableProps) {
   const localeDaData = useLocaleDeData();
   const t = useT();
-  if (data.length === 0) return <EmptyState />;
+  const ligado = useRedesign();
+  if (data.length === 0) {
+    return ligado ? (
+      <div data-rd-plataforma="tabela">
+        <PlataformaVazio>{t("Nenhuma solicitação encontrada")}</PlataformaVazio>
+      </div>
+    ) : (
+      <EmptyState />
+    );
+  }
 
   return (
     <div className="space-y-3">
-      <div className="rounded-md border">
+      <div className={ligado ? undefined : "rounded-md border"} data-rd-plataforma={ligado ? "tabela" : undefined}>
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead className="w-[90px]">ID</TableHead>
               <TableHead>{t("Tipo")}</TableHead>
-              <TableHead className="w-[160px]">Tenant</TableHead>
+              <TableHead className="w-[160px]">{ligado ? t("Empresa") : "Tenant"}</TableHead>
               <TableHead className="w-[130px]">{t("Recebido em")}</TableHead>
               <TableHead className="w-[130px]">{t("Vence em")}</TableHead>
               <TableHead className="w-[80px]">{t("Risco")}</TableHead>
@@ -180,7 +191,16 @@ export function LgpdRequestsTable({
             {data.map((row) => (
               <TableRow key={row.id}>
                 <TableCell className="font-mono text-xs text-muted-foreground">
-                  #{shortId(row.id)}
+                  {ligado ? (
+                    <span data-rd-plataforma="nome">
+                      <span data-rd-plataforma="avatar" aria-hidden="true">
+                        {iniciaisDe(row.tenant_name ?? "")}
+                      </span>
+                      #{shortId(row.id)}
+                    </span>
+                  ) : (
+                    <>#{shortId(row.id)}</>
+                  )}
                 </TableCell>
                 <TableCell>
                   <Badge variant="outline" className="text-xs font-normal">
@@ -206,12 +226,20 @@ export function LgpdRequestsTable({
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  <Badge
-                    variant={STATUS_VARIANT[row.status]}
-                    className="text-2xs"
-                  >
-                    {t(STATUS_LABELS[row.status] ?? row.status)}
-                  </Badge>
+                  {ligado ? (
+                    <span
+                      data-rd-plataforma="selo-estado"
+                      data-tom={
+                        row.status === "completed" ? "ok" : row.status === "failed" ? "erro" : "atencao"
+                      }
+                    >
+                      {t(STATUS_LABELS[row.status] ?? row.status)}
+                    </span>
+                  ) : (
+                    <Badge variant={STATUS_VARIANT[row.status]} className="text-2xs">
+                      {t(STATUS_LABELS[row.status] ?? row.status)}
+                    </Badge>
+                  )}
                 </TableCell>
                 <TableCell>
                   <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">

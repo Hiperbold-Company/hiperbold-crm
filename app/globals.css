@@ -10594,6 +10594,260 @@
 }
 /* redesign: páginas públicas do cliente final — fim ─────────── */
 
+/* Onda 7 E listas2 ─────────────────────────────────────
+   Padrão lista do v49 em Auditoria, LGPD, Uso, Módulos, Extensões e Caixa de
+   entrada (/admin). Peças `data-rd-plataforma` de `components/redesign/PlataformaTela.tsx`:
+   cabeçalho de ponta a ponta (o <main> do painel perde o respiro quando a tela
+   traz a faixa), KPIs pequenos à direita, busca com lupa, chips com contador,
+   "N de N" e tabela em cartão. Tudo sob `[data-redesign="ligado"]`, só tokens. */
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"]:has([data-rd-plataforma="faixa-tela"]) {
+  padding: 0;
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-cabecalho"] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 28px 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-topo"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-titulo"] {
+  flex: 1 1 15rem;
+  min-width: 15rem;
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-titulo"] p {
+  max-width: 560px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="kpis"] {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-redesign="ligado"] [data-rd-plataforma="kpis"] li {
+  display: flex;
+  flex-direction: column;
+}
+[data-redesign="ligado"] [data-rd-plataforma="kpis"] strong {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-plataforma="kpis"] span {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-acoes"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-corpo"] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 28px 40px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="busca-linha"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="busca-campo"] {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+[data-redesign="ligado"] [data-rd-plataforma="busca-campo"] svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+[data-redesign="ligado"] [data-rd-plataforma="busca-campo"] input {
+  box-sizing: border-box;
+  width: 300px;
+  max-width: 100%;
+  height: 38px;
+  padding: 0 12px 0 36px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="chips"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="chip"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-plataforma="chip"]:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-plataforma="chip"][aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-plataforma="chip-contagem"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  font-size: 11px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-plataforma="chip"][aria-pressed="true"] [data-rd-plataforma="chip-contagem"] {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-plataforma="contador"] {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-plataforma="vazio"] {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="selo-estado"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="selo-estado"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+[data-redesign="ligado"] [data-rd-plataforma="selo-estado"][data-tom="ok"] {
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+[data-redesign="ligado"] [data-rd-plataforma="selo-estado"][data-tom="atencao"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] [data-rd-plataforma="selo-estado"][data-tom="erro"] {
+  background: var(--color-error-bg);
+  color: var(--color-error-fg);
+}
+[data-redesign="ligado"] [data-rd-plataforma="lista-cartao"] {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+@media (max-width: 640px) {
+  [data-redesign="ligado"] [data-rd-plataforma="faixa-cabecalho"] {
+    padding: 16px;
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="faixa-corpo"] {
+    padding: 16px 16px 32px;
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="busca-campo"] input {
+    width: 100%;
+  }
+}
+/* Tabelas cruas (Módulos, Extensões): mesmo desenho da tabela de `ui/table` no cartão. */
+[data-redesign="ligado"] [data-rd-plataforma="tabela"] > table th {
+  height: 40px;
+  padding: 0 16px;
+  background: var(--color-surface-elevated);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="tabela"] > table td {
+  height: 54px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+[data-redesign="ligado"] [data-rd-plataforma="tabela"] > table tbody tr:last-child td {
+  border-bottom: 0;
+}
+[data-redesign="ligado"] [data-rd-plataforma="tabela"] > table td [data-rd-plataforma="nome"] {
+  font-weight: 600;
+}
+/* Caixa de entrada: a faixa de cima da coluna de conversas (a tela é lista + conversa, não tabela). */
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] h1 {
+  margin: 0;
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] p {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] [data-rd-plataforma="busca-linha"] {
+  gap: 10px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] [data-rd-plataforma="busca-campo"] {
+  width: 100%;
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] [data-rd-plataforma="chip"] {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] [data-rd-plataforma="contador"] {
+  margin-left: 0;
+  font-size: 13px;
+}
+/* Onda 7 E listas2 — fim ─────────────────────────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela

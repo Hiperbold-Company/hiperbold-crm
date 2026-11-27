@@ -22,11 +22,15 @@ import {
   LgpdRequestsTableSkeleton,
 } from "@/components/admin/lgpd/LgpdRequestsTable";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { PlataformaBusca, PlataformaTela } from "@/components/redesign/PlataformaTela";
 
 const NONE = "__none__";
 
 export function LgpdAdminClient() {
   const t = useT();
+  const ligado = useRedesign();
+  const [busca, setBusca] = useState("");
   const [filters, setFilters] = useState<AdminLgpdFilters>({});
 
   const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
@@ -65,6 +69,95 @@ export function LgpdAdminClient() {
   }
 
   const hasActiveFilters = !!(filters.status || filters.request_type || filters.risk_level || filters.tenant_id);
+
+  if (ligado) {
+    const STATUS_CHIPS: { id: string; rotulo: string }[] = [
+      { id: NONE, rotulo: t("Todos") },
+      { id: "received", rotulo: t("Recebido") },
+      { id: "processing", rotulo: t("Processando") },
+      { id: "pending_review", rotulo: t("Revisão") },
+      { id: "completed", rotulo: t("Concluído") },
+      { id: "failed", rotulo: t("Falhou") },
+    ];
+    const q = busca.trim().toLowerCase();
+    const visiveis = rows.filter(
+      (r) =>
+        !q ||
+        [r.id, r.tenant_name, r.tenant_slug, r.request_type].some((v) => v && String(v).toLowerCase().includes(q)),
+    );
+    const vencidas = bannerRows.filter((r) => r.risk_level === "expired").length;
+    const criticas = bannerRows.filter((r) => r.risk_level === "at_risk").length;
+    return (
+      <PlataformaTela
+        titulo={t("LGPD")}
+        subtitulo={t("Pedidos de titulares de todas as empresas, com prazo e risco de cada um.")}
+        kpis={[
+          { rotulo: t("Solicitações"), valor: isLoading ? "…" : `${total}${hasNextPage ? "+" : ""}` },
+          { rotulo: t("Vencido"), valor: String(vencidas) },
+          { rotulo: t("Crítico"), valor: String(criticas) },
+        ]}
+        barra={
+          <>
+            <PlataformaBusca
+              placeholder={t("Buscar por empresa, tipo ou número")}
+              valor={busca}
+              onChange={setBusca}
+              chips={STATUS_CHIPS.map((c) => ({
+                ...c,
+                contagem:
+                  c.id === NONE ? bannerRows.length : bannerRows.filter((r) => r.status === c.id).length,
+              }))}
+              ativo={filters.status ?? NONE}
+              onChip={setStatus}
+              contador={`${visiveis.length} ${t("de")} ${total} ${t("solicitações")}`}
+            />
+            <div className="flex flex-wrap items-center gap-3" data-rd-plataforma="filtros">
+              <Select onValueChange={setType} value={filters.request_type ?? NONE}>
+                <SelectTrigger className="h-8 w-[200px] text-xs">
+                  <SelectValue placeholder={t("Tipo")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>{t("Todos os tipos")}</SelectItem>
+                  <SelectItem value="redact">{t("Anonimização cliente")}</SelectItem>
+                  <SelectItem value="data_request">{t("Solicitação de dados")}</SelectItem>
+                  <SelectItem value="store_redact">{t("Anonimização tenant")}</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select onValueChange={setRisk} value={filters.risk_level ?? NONE}>
+                <SelectTrigger className="h-8 w-[160px] text-xs">
+                  <SelectValue placeholder={t("Risco")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>{t("Todos os riscos")}</SelectItem>
+                  <SelectItem value="expired">{t("Vencido")}</SelectItem>
+                  <SelectItem value="at_risk">{t("Crítico (<24h)")}</SelectItem>
+                  <SelectItem value="warning">{t("Alerta (>50%)")}</SelectItem>
+                  <SelectItem value="ok">OK</SelectItem>
+                </SelectContent>
+              </Select>
+              {hasActiveFilters && (
+                <Badge variant="secondary" className="cursor-pointer text-xs" onClick={clearFilters}>
+                  {t("Limpar filtros")} ×
+                </Badge>
+              )}
+            </div>
+          </>
+        }
+      >
+        <LgpdRiskBanner requests={bannerRows} />
+        {isLoading ? (
+          <LgpdRequestsTableSkeleton />
+        ) : (
+          <LgpdRequestsTable
+            data={visiveis}
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            onLoadMore={() => void fetchNextPage()}
+          />
+        )}
+      </PlataformaTela>
+    );
+  }
 
   return (
     <div className="space-y-6">
