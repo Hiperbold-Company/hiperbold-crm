@@ -21,6 +21,9 @@ import { useAuditQuery, type AuditFilters } from "@/hooks/audit/useAuditQuery";
 import type { AuditEntry } from "@/hooks/audit/useAuditQuery";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
 import { useRedesign } from "@/lib/redesign/contexto";
+import { AvatarIniciais } from "@/components/redesign/AvatarIniciais";
+import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
+import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 
 function fmtDate(iso: string, idioma: string): string {
   try {
@@ -51,6 +54,16 @@ function rotuloDoAtor(r: AuditEntry): string {
   return "system";
 }
 
+/** Nome de quem agiu, para a coluna "Quem" do redesign. Sem nome conhecido, a régua de rótulo do membro. */
+function nomeDoAtor(r: AuditEntry, nomes: Map<string, string>, t: (s: string) => string): string {
+  if (r.acting_as_platform_admin) return t("Suporte da plataforma");
+  if (r.actor_user_id) {
+    return nomes.get(r.actor_user_id) ?? rotuloDoMembro({ user_id: r.actor_user_id, full_name: null }, t);
+  }
+  if (r.actor_api_token_id) return `${t("Integração")} ${r.actor_api_token_id.slice(0, 8)}`;
+  return t("Sistema");
+}
+
 export function AuditClient() {
   const ligado = useRedesign();
   const tagDoIdioma = useTagDeIdioma();
@@ -71,6 +84,8 @@ export function AuditClient() {
   );
 
   const q = useAuditQuery(filters);
+  // Nome de quem agiu (só com o redesign): a lista de membros que a tela já pode ler.
+  const membros = useAssignableMembers(ligado);
   const rows = useMemo(() => q.data?.pages.flatMap((p) => p.data) ?? [], [q.data]);
 
   function handleExport() {
@@ -85,11 +100,17 @@ export function AuditClient() {
   if (ligado) {
     const pessoasDistintas = new Set(rows.filter((r) => tipoDoAtor(r) === "pessoa").map((r) => r.actor_user_id ?? "platform_admin")).size;
     const automaticas = rows.filter((r) => tipoDoAtor(r) !== "pessoa").length;
+    const nomes = new Map(
+      (membros.data ?? []).flatMap((m) => (m.full_name?.trim() ? [[m.user_id, m.full_name.trim()] as const] : [])),
+    );
     const qtd = (tipo: ReturnType<typeof tipoDoAtor>) => rows.filter((r) => tipoDoAtor(r) === tipo).length;
     return (
       <ListaPadrao<AuditEntry>
         rotulo={t("Histórico de ações")}
         descricao={t("Quem fez o quê e quando no sistema.")}
+        pontaAPonta
+        resumoNoCabecalho
+        contador={(n, total) => t("{n} de {total} ações").replace("{n}", String(n)).replace("{total}", String(total))}
         acoes={
           <Button variant="outline" onClick={handleExport}>
             {t("Exportar CSV")}
@@ -102,13 +123,25 @@ export function AuditClient() {
         ]}
         busca={{ placeholder: t("Buscar por ação, recurso ou quem fez") }}
         pilulas={[
-          { id: "todas", rotulo: t("Todas"), contagem: rows.length },
+          { id: "todas", rotulo: t("Todos"), contagem: rows.length },
           { id: "pessoa", rotulo: t("Pessoas"), contagem: qtd("pessoa") },
           { id: "integracao", rotulo: t("Integrações"), contagem: qtd("integracao") },
           { id: "sistema", rotulo: t("Sistema"), contagem: qtd("sistema") },
         ]}
         colunas={[
-          { id: "quem", titulo: t("Quem"), celula: (r) => <span className="font-mono text-xs">{rotuloDoAtor(r)}</span> },
+          {
+            id: "quem",
+            titulo: t("Quem"),
+            celula: (r) => {
+              const nome = nomeDoAtor(r, nomes, t);
+              return (
+                <span className="flex items-center gap-2.5">
+                  <AvatarIniciais nome={nome} />
+                  <span className="font-semibold">{nome}</span>
+                </span>
+              );
+            },
+          },
           { id: "acao", titulo: t("Ação"), celula: (r) => <span className="font-mono text-xs">{r.action}</span> },
           {
             id: "onde",
@@ -132,7 +165,7 @@ export function AuditClient() {
           if (pilula !== "todas" && tipoDoAtor(r) !== pilula) return false;
           const q = busca.trim().toLowerCase();
           if (!q) return true;
-          return [r.action, r.resource_type ?? "", r.resource_id ?? "", rotuloDoAtor(r)].some((x) =>
+          return [r.action, r.resource_type ?? "", r.resource_id ?? "", rotuloDoAtor(r), nomeDoAtor(r, nomes, t)].some((x) =>
             x.toLowerCase().includes(q),
           );
         }}
@@ -141,7 +174,7 @@ export function AuditClient() {
           <div className="space-y-5">
             <dl className="m-0 flex flex-col text-sm">
               {[
-                [t("Quem"), rotuloDoAtor(r)],
+                [t("Quem"), nomeDoAtor(r, nomes, t)],
                 [t("Quando"), fmtDate(r.created_at, tagDoIdioma)],
                 [t("Recurso"), `${r.resource_type ?? "—"}${r.resource_id ? `:${r.resource_id}` : ""}`],
                 ["Request ID", r.request_id ?? "—"],
@@ -167,20 +200,25 @@ export function AuditClient() {
         )}
         vazio={q.isLoading ? <Skeleton className="mx-auto h-10 w-full" /> : t("Nenhum log no período.")}
         filtrosExtras={
-          <>
-            <div className="space-y-1">
-              <label htmlFor="audit-recurso" className="block text-xs text-muted-foreground">{t("Tipo de recurso")}</label>
-              <Input id="audit-recurso" value={resourceType} onChange={(e) => setResourceType(e.target.value)} placeholder="ex: contact" />
+          // O protótipo só tem busca e pílulas: os filtros por recurso e data
+          // seguem alcançáveis, recolhidos.
+          <details className="w-full" data-rd-audit="mais-filtros">
+            <summary className="cursor-pointer text-sm text-[var(--color-text-muted)]">{t("Mais filtros")}</summary>
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <div className="space-y-1">
+                <label htmlFor="audit-recurso" className="block text-xs text-muted-foreground">{t("Tipo de recurso")}</label>
+                <Input id="audit-recurso" value={resourceType} onChange={(e) => setResourceType(e.target.value)} placeholder="ex: contact" />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="audit-de" className="block text-xs text-muted-foreground">{t("De")}</label>
+                <Input id="audit-de" type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="audit-ate" className="block text-xs text-muted-foreground">{t("Até")}</label>
+                <Input id="audit-ate" type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} />
+              </div>
             </div>
-            <div className="space-y-1">
-              <label htmlFor="audit-de" className="block text-xs text-muted-foreground">{t("De")}</label>
-              <Input id="audit-de" type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="audit-ate" className="block text-xs text-muted-foreground">{t("Até")}</label>
-              <Input id="audit-ate" type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} />
-            </div>
-          </>
+          </details>
         }
         rodape={
           q.hasNextPage ? (
