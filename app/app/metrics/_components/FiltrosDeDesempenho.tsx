@@ -14,14 +14,120 @@ import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 import { useTeamMembers } from "@/hooks/team/useTeamMembers";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { type Atalho, type FiltrosDaTela, janelaDosFiltros, paraDiaLocal } from "@/lib/metrics/desempenho";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  type Atalho,
+  type FiltrosDaTela,
+  janelaDosFiltros,
+  paraDiaLocal,
+} from "@/lib/metrics/desempenho";
 
 const TODOS = "__todos__";
 
 export interface FunilDoFiltro {
   id: string;
   name: string;
+}
+
+/** As duas datas do atalho "Personalizado" (`ate` inclusivo). */
+function CamposDeDatas({
+  filtros,
+  onChange,
+}: {
+  filtros: FiltrosDaTela;
+  onChange: (f: FiltrosDaTela) => void;
+}) {
+  const t = useT();
+  const mudarDia = (campo: "de" | "ate", valor: string) => {
+    if (!valor) return;
+    const proximo = { ...filtros, [campo]: valor };
+    if (proximo.de && proximo.ate && proximo.de > proximo.ate) return;
+    onChange(proximo);
+  };
+
+  return (
+    <div className="flex gap-2">
+      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        {t("De")}
+        <Input
+          type="date"
+          value={filtros.de ?? ""}
+          max={filtros.ate ?? undefined}
+          onChange={(e) => mudarDia("de", e.target.value)}
+          className="w-40"
+        />
+      </label>
+      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        {t("Até")}
+        <Input
+          type="date"
+          value={filtros.ate ?? ""}
+          min={filtros.de ?? undefined}
+          onChange={(e) => mudarDia("ate", e.target.value)}
+          className="w-40"
+        />
+      </label>
+    </div>
+  );
+}
+
+/**
+ * Seletor segmentado de período do redesign (Metricas.dc.html, `.seg`). Mesma
+ * regra do `SeletorDePeriodo` (mesmo `onChange`, mesmos atalhos); só o desenho
+ * muda. Vive só com a chave ligada.
+ */
+function SeletorSegmentado({
+  filtros,
+  onChange,
+}: {
+  filtros: FiltrosDaTela;
+  onChange: (f: FiltrosDaTela) => void;
+}) {
+  const t = useT();
+  const opcoes: Array<{ atalho: Atalho; rotulo: string }> = [
+    { atalho: "hoje", rotulo: t("Hoje") },
+    { atalho: "7d", rotulo: t("7 dias") },
+    { atalho: "30d", rotulo: t("30 dias") },
+    { atalho: "90d", rotulo: t("90 dias") },
+    { atalho: "mes", rotulo: t("Este mês") },
+    { atalho: "mes_anterior", rotulo: t("Mês passado") },
+    { atalho: "personalizado", rotulo: t("Personalizado") },
+  ];
+  const escolher = (atalho: Atalho) => {
+    if (atalho === "personalizado") {
+      const { from, to } = janelaDosFiltros(filtros);
+      const ultimo = new Date(to.getTime());
+      ultimo.setDate(ultimo.getDate() - 1);
+      onChange({ ...filtros, atalho, de: paraDiaLocal(from), ate: paraDiaLocal(ultimo) });
+      return;
+    }
+    onChange({ ...filtros, atalho, de: null, ate: null });
+  };
+  return (
+    <>
+      <div role="group" aria-label={t("Período")} data-rd-metricas="periodo">
+        {opcoes.map((o) => (
+          <button
+            key={o.atalho}
+            type="button"
+            aria-pressed={filtros.atalho === o.atalho}
+            onClick={() => escolher(o.atalho)}
+          >
+            {o.rotulo}
+          </button>
+        ))}
+      </div>
+      {filtros.atalho === "personalizado" ? (
+        <CamposDeDatas filtros={filtros} onChange={onChange} />
+      ) : null}
+    </>
+  );
 }
 
 /**
@@ -60,13 +166,6 @@ export function SeletorDePeriodo({
     onChange({ ...filtros, atalho, de: null, ate: null });
   };
 
-  const mudarDia = (campo: "de" | "ate", valor: string) => {
-    if (!valor) return;
-    const proximo = { ...filtros, [campo]: valor };
-    if (proximo.de && proximo.ate && proximo.de > proximo.ate) return;
-    onChange(proximo);
-  };
-
   return (
     <>
       <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -86,30 +185,8 @@ export function SeletorDePeriodo({
       </label>
 
       {filtros.atalho === "personalizado" ? (
-        <div className="flex gap-2">
-          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            {t("De")}
-            <Input
-              type="date"
-              value={filtros.de ?? ""}
-              max={filtros.ate ?? undefined}
-              onChange={(e) => mudarDia("de", e.target.value)}
-              className="w-40"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            {t("Até")}
-            <Input
-              type="date"
-              value={filtros.ate ?? ""}
-              min={filtros.de ?? undefined}
-              onChange={(e) => mudarDia("ate", e.target.value)}
-              className="w-40"
-            />
-          </label>
-        </div>
+        <CamposDeDatas filtros={filtros} onChange={onChange} />
       ) : null}
-
     </>
   );
 }
@@ -137,7 +214,11 @@ export function FiltrosDeDesempenho({
       data-testid="desempenho-filtros"
       data-rd-metricas={rd("filtros")}
     >
-      <SeletorDePeriodo filtros={filtros} onChange={onChange} />
+      {rd("filtros") ? (
+        <SeletorSegmentado filtros={filtros} onChange={onChange} />
+      ) : (
+        <SeletorDePeriodo filtros={filtros} onChange={onChange} />
+      )}
       <label className="flex flex-col gap-1 text-xs text-muted-foreground">
         {t("Funil")}
         <Select

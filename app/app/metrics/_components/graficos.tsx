@@ -70,10 +70,13 @@ export function CartaoKpi({
   ativo = false,
   onClick,
   testId,
+  variacao,
 }: {
   titulo: string;
   valor: ReactNode;
   detalhe?: ReactNode;
+  /** Variação contra o período anterior (só com a chave do redesign ligada). */
+  variacao?: { texto: string; bom: boolean } | null;
   tom?: keyof typeof COR;
   ativo?: boolean;
   onClick?: () => void;
@@ -88,6 +91,14 @@ export function CartaoKpi({
       </span>
       <span className="text-xl font-semibold tabular-nums">{valor}</span>
       {detalhe ? <span className="text-xs text-muted-foreground tabular-nums">{detalhe}</span> : null}
+      {variacao && rd("kpi") ? (
+        <span
+          className={cn("text-xs font-semibold tabular-nums", variacao.bom ? "text-success" : "text-destructive")}
+          data-rd-metricas="kpi-variacao"
+        >
+          {variacao.texto}
+        </span>
+      ) : null}
     </>
   );
   const classe = cn(
