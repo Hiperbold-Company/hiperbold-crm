@@ -10533,6 +10533,67 @@
 }
 /* redesign: onda7 equipe, distribuição e tags — fim ─────────────────────── */
 
+/* redesign: páginas públicas do cliente final (onda 7) ──────────
+   Protótipo v49 (PaginaExclusaoDados/Privacidade/Termos): marca com avatar
+   redondo e nome em 17px sobre o fundo da página, coluna de 720px, índice de
+   âncoras em pílulas. Só com a chave ligada. */
+[data-redesign="ligado"] [data-rd-sistema="cabecalho"] {
+  border-bottom: 0;
+  background: transparent;
+}
+[data-redesign="ligado"] [data-rd-sistema="cabecalho"] > div,
+[data-redesign="ligado"] [data-rd-sistema="pagina"] > main {
+  max-width: 720px;
+}
+[data-redesign="ligado"] [data-rd-sistema="cabecalho"] [data-rd-sistema="marca"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-sistema="avatar"] {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-size: 16px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-sistema="indice"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-sistema="documento"] [data-rd-sistema="indice"] a:not([data-slot="button"]) {
+  padding: 6px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-decoration: none;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-sistema="documento"] [data-rd-sistema="indice"] a:hover {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-sistema="secao"] {
+  scroll-margin-top: 16px;
+}
+/* redesign: páginas públicas do cliente final — fim ─────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela

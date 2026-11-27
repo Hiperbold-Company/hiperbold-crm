@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
 import { nomeDoOperador, resolverOperador } from "@/lib/legal/operador";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { marcaDoSistema } from "@/lib/redesign/sistema";
 import { createClient } from "@/lib/supabase/server";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -30,6 +32,20 @@ export default async function DataDeletionPage() {
     (user?.user_metadata?.locale as string | undefined) ?? null,
   );
   const t = (texto: string) => traduzir(texto, idioma);
+  const rd = marcaDoSistema(await redesignNaRequisicao());
+  // Índice do protótipo v49 (PaginaExclusaoDados): só com o redesign ligado. Os rótulos são os
+  // títulos das seções já existentes, sem o número; desligada, nada disto vai ao DOM.
+  const ancoras = rd("indice")
+    ? [
+        t("1. O que esta página explica"),
+        t("2. Como pedir"),
+        t("3. O que acontece com os seus dados"),
+        t("4. O que pode ficar"),
+        t("5. Empresas que conectaram um número"),
+        t("6. Saiba mais"),
+      ].map((titulo, i) => ({ id: `secao-${i + 1}`, rotulo: titulo.replace(/^\d+\.\s*/, "") }))
+    : [];
+  const idDaSecao = (n: number) => (rd("indice") ? `secao-${n}` : undefined);
 
   return (
     <>
@@ -40,7 +56,17 @@ export default async function DataDeletionPage() {
         </p>
       </header>
 
-      <section className="space-y-2">
+      {ancoras.length > 0 ? (
+        <nav aria-label={t("Nesta página")} data-rd-sistema="indice">
+          {ancoras.map((a) => (
+            <a key={a.id} href={`#${a.id}`}>
+              {a.rotulo}
+            </a>
+          ))}
+        </nav>
+      ) : null}
+
+      <section className="space-y-2" id={idDaSecao(1)} data-rd-sistema={rd("secao")}>
         <h2 className="text-base font-semibold">{t("1. O que esta página explica")}</h2>
         <p>
           {t(
@@ -51,7 +77,7 @@ export default async function DataDeletionPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+      <section className="space-y-2" id={idDaSecao(2)} data-rd-sistema={rd("secao")}>
         <h2 className="text-base font-semibold">{t("2. Como pedir")}</h2>
         <p>
           {op.dpoEmail ? (
@@ -77,7 +103,7 @@ export default async function DataDeletionPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+      <section className="space-y-2" id={idDaSecao(3)} data-rd-sistema={rd("secao")}>
         <h2 className="text-base font-semibold">{t("3. O que acontece com os seus dados")}</h2>
         <p>
           {t(
@@ -92,7 +118,7 @@ export default async function DataDeletionPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+      <section className="space-y-2" id={idDaSecao(4)} data-rd-sistema={rd("secao")}>
         <h2 className="text-base font-semibold">{t("4. O que pode ficar")}</h2>
         <p>
           {t(
@@ -101,7 +127,7 @@ export default async function DataDeletionPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+      <section className="space-y-2" id={idDaSecao(5)} data-rd-sistema={rd("secao")}>
         <h2 className="text-base font-semibold">{t("5. Empresas que conectaram um número")}</h2>
         <p>
           {t(
@@ -110,7 +136,7 @@ export default async function DataDeletionPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
+      <section className="space-y-2" id={idDaSecao(6)} data-rd-sistema={rd("secao")}>
         <h2 className="text-base font-semibold">{t("6. Saiba mais")}</h2>
         <p>
           {t("O tratamento dos dados é descrito na")}{" "}
