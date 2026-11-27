@@ -6712,5 +6712,19 @@
   "vs. período anterior": "对比上一周期",
   "Métricas": "指标",
   "Este mês": "本月",
-  "Mês passado": "上月"
+  "Mês passado": "上月",
+  "Meu plano": "我的套餐",
+  "O plano que você assina, quanto já usou e como pagar.": "您订阅的套餐、已使用的额度以及付款方式。",
+  "Sem plano": "无套餐",
+  "renova em": "续订日期：",
+  "Uso do plano": "套餐用量",
+  "O quanto você já usou do que o plano permite. A barra fica âmbar quando passa de 80%.": "您已使用套餐允许额度的多少。超过 80% 时进度条变为琥珀色。",
+  "Comparar planos": "比较套餐",
+  "Veja os planos e os ciclos de cobrança, e mude de plano.": "查看套餐和计费周期，并更换套餐。",
+  "Pessoas": "成员",
+  "sem limite": "不限",
+  "Não foi possível medir agora.": "目前无法统计。",
+  "No limite do plano.": "已达套餐上限。",
+  "Perto do limite do plano.": "接近套餐上限。",
+  "Todos os itens do plano e consumo de IA": "所有套餐项目和 AI 用量"
 }

@@ -29509,6 +29509,16 @@ export const DICIONARIO: Traducoes = {
   "Nenhuma linha encontrada": { es: "Ninguna fila encontrada", en: "No rows found" },
   "Limpar busca e filtros": { es: "Limpiar búsqueda y filtros", en: "Clear search and filters" },
   "Ver linha do tempo e gráficos": { es: "Ver línea de tiempo y gráficos", en: "View timeline and charts" },
+  // Meu plano no redesign (onda 7).
+  "O plano que você assina, quanto já usou e como pagar.": { es: "El plan que tienes, cuánto ya usaste y cómo pagar.", en: "The plan you subscribe to, how much you have used and how to pay." },
+  "renova em": { es: "se renueva el", en: "renews on" },
+  "Uso do plano": { es: "Uso del plan", en: "Plan usage" },
+  "O quanto você já usou do que o plano permite. A barra fica âmbar quando passa de 80%.": { es: "Cuánto ya usaste de lo que permite el plan. La barra se vuelve ámbar al pasar del 80%.", en: "How much of what the plan allows you have already used. The bar turns amber above 80%." },
+  "Comparar planos": { es: "Comparar planes", en: "Compare plans" },
+  "Veja os planos e os ciclos de cobrança, e mude de plano.": { es: "Mira los planes y los ciclos de cobro, y cambia de plan.", en: "See the plans and billing cycles, and change plan." },
+  "No limite do plano.": { es: "En el límite del plan.", en: "At the plan limit." },
+  "Perto do limite do plano.": { es: "Cerca del límite del plan.", en: "Close to the plan limit." },
+  "Todos os itens do plano e consumo de IA": { es: "Todos los ítems del plan y consumo de IA", en: "All plan items and AI usage" },
 };
 
 /**

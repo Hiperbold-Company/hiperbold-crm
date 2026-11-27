@@ -15027,5 +15027,14 @@
   "Nenhuma linha encontrada": "No rows found",
   "Limpar busca e filtros": "Clear search and filters",
   "Ver linha do tempo e gráficos": "View timeline and charts",
-  "90 dias": "90 days"
+  "90 dias": "90 days",
+  "O plano que você assina, quanto já usou e como pagar.": "The plan you subscribe to, how much you have used and how to pay.",
+  "renova em": "renews on",
+  "Uso do plano": "Plan usage",
+  "O quanto você já usou do que o plano permite. A barra fica âmbar quando passa de 80%.": "How much of what the plan allows you have already used. The bar turns amber above 80%.",
+  "Comparar planos": "Compare plans",
+  "Veja os planos e os ciclos de cobrança, e mude de plano.": "See the plans and billing cycles, and change plan.",
+  "No limite do plano.": "At the plan limit.",
+  "Perto do limite do plano.": "Close to the plan limit.",
+  "Todos os itens do plano e consumo de IA": "All plan items and AI usage"
 }

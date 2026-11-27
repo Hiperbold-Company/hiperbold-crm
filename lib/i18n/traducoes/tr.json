@@ -11591,5 +11591,18 @@
   "vs. período anterior": "önceki döneme göre",
   "Métricas": "Metrikler",
   "Este mês": "Bu ay",
-  "Mês passado": "Geçen ay"
+  "Mês passado": "Geçen ay",
+  "Meu plano": "Planım",
+  "O plano que você assina, quanto já usou e como pagar.": "Abone olduğunuz plan, ne kadarını kullandığınız ve nasıl ödeyeceğiniz.",
+  "Sem plano": "Plan yok",
+  "renova em": "yenilenme tarihi:",
+  "Uso do plano": "Plan kullanımı",
+  "O quanto você já usou do que o plano permite. A barra fica âmbar quando passa de 80%.": "Planın izin verdiği kadarının ne kadarını kullandınız. Çubuk %80'i geçince kehribar olur.",
+  "Comparar planos": "Planları karşılaştır",
+  "Veja os planos e os ciclos de cobrança, e mude de plano.": "Planları ve faturalandırma döngülerini görün, planınızı değiştirin.",
+  "Ver planos": "Planları gör",
+  "Não foi possível medir agora.": "Şu anda ölçülemedi.",
+  "No limite do plano.": "Plan sınırında.",
+  "Perto do limite do plano.": "Plan sınırına yakın.",
+  "Todos os itens do plano e consumo de IA": "Tüm plan öğeleri ve yapay zekâ kullanımı"
 }
