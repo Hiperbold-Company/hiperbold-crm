@@ -6,10 +6,17 @@ import {
 } from "@/components/admin/platform-admins/PlatformAdminsTable";
 import { useAdminPlatformAdmins } from "@/hooks/useAdminPlatformAdmins";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { AdminsDaPlataformaLigado } from "@/components/admin/redesign/ListasDaPlataforma";
 
 export function PlatformAdminsClient() {
   const t = useT();
   const { data, isLoading, isError } = useAdminPlatformAdmins();
+  const ligado = useRedesign();
+
+  if (ligado) {
+    return <AdminsDaPlataformaLigado linhas={data ?? []} carregando={isLoading} erro={isError} />;
+  }
 
   return (
     <div className="space-y-6">

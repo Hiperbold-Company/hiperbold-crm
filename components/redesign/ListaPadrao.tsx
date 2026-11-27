@@ -59,6 +59,11 @@ export interface ListaPadraoProps<T> {
    * `data-rd-faixa="lista"` e o casco tira o respiro do <main>.
    */
   pontaAPonta?: boolean;
+  /**
+   * Avisa a tela a cada mudança do texto da busca (ex.: busca no servidor, com
+   * pausa). A filtragem local continua em `filtrar`.
+   */
+  aoBuscar?: (texto: string) => void;
 }
 
 export function ListaPadrao<T>({
@@ -82,6 +87,7 @@ export function ListaPadrao<T>({
   abertaInicial,
   faixa,
   pontaAPonta,
+  aoBuscar,
 }: ListaPadraoProps<T>) {
   const t = useT();
   const idTitulo = useId();
@@ -173,7 +179,10 @@ export function ListaPadrao<T>({
                 aria-label={cfgBusca.placeholder}
                 placeholder={cfgBusca.placeholder}
                 value={busca}
-                onChange={(e) => setBusca(e.target.value)}
+                onChange={(e) => {
+                  setBusca(e.target.value);
+                  aoBuscar?.(e.target.value);
+                }}
                 className="box-border h-[38px] w-[300px] max-w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] pl-9 pr-3 text-sm text-[var(--color-text)]"
               />
             </span>
