@@ -198,7 +198,7 @@ export function CadastroDoServidorMcpExterno() {
             <Input
               id="mcp-endpoint"
               data-testid="endpoint"
-              placeholder={ligado ? "https://mcp.seusistema.com.br/mcp" : "https://erp.example.com/mcp"}
+              placeholder={"https://erp.example.com/mcp"}
               value={endpoint}
               spellCheck={false}
               onChange={(e) => setEndpoint(e.target.value)}

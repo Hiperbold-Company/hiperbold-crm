@@ -59,7 +59,7 @@ describe("Servidor MCP externo — onda 7", () => {
     expect(container.querySelector('[data-rd-faixa="tela"] > [data-rd-faixa="cabecalho"]')).toBeTruthy();
     expect(screen.getByText("Servidor de fora")).toBeTruthy();
     expect(screen.getByText("Tem que ser um servidor público, em https.")).toBeTruthy();
-    expect(screen.getByPlaceholderText("https://mcp.seusistema.com.br/mcp")).toBeTruthy();
+    expect(screen.getByPlaceholderText("https://erp.example.com/mcp")).toBeTruthy();
     expect(screen.getByPlaceholderText("Cole a chave que o sistema de fora gerou")).toBeTruthy();
   });
 
