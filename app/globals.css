@@ -8740,6 +8740,132 @@
 }
 /* redesign: tamanhos do protótipo — fim ─────────────────────── */
 
+/* redesign: onda7 meu plano ───────────────────────────────
+   MeuPlano.dc.html: cartão "Plano atual" com borda de destaque, "Uso do plano" em grade 2x2 com
+   barra âmbar acima de 80%, "Comparar planos" e o resto recolhido em "Todos os itens do plano". */
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual"] {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 22px 24px;
+  border: 2px solid var(--color-accent);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-icone"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-texto"] {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-linha"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-rotulo"] {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-nome"] {
+  font-weight: 700;
+  line-height: 1.2;
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-sub"] {
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano"],
+[data-redesign="ligado"] [data-rd-ajustes="comparar-planos"] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano"] {
+  padding: 20px 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-ajustes="comparar-planos"] {
+  align-items: flex-start;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-cabecalho"] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-cabecalho"] h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-cabecalho"] span {
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-grade"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 36px;
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-grade"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="plano-atual"] {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-item"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-linha"] {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-nome"] {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-valor"] {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-aviso"] {
+  font-weight: 600;
+  color: var(--color-warning);
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-detalhes"] > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-detalhes"] > summary:hover {
+  color: var(--color-text);
+}
+/* redesign: onda7 meu plano — fim ─────────────────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela

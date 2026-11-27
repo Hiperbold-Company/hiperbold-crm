@@ -23,7 +23,8 @@ export type PecaDosAjustes =
   | "cartao-de-uso"
   | "linha-de-uso"
   | "barra-de-uso"
-  | "cartao-do-plano";
+  | "cartao-do-plano"
+  | "plano-detalhes";
 
 export type MarcaDosAjustes = (peca: PecaDosAjustes) => PecaDosAjustes | undefined;
 

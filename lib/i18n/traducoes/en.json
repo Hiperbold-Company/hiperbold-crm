@@ -14993,7 +14993,6 @@
   "Sequências de tarefas para montar uma vez e aplicar a cada negócio.": "Task sequences you set up once and apply to each deal.",
   "Novo plano de tarefa": "New task plan",
   "{n} de {total} planos": "{n} of {total} plans",
-  "Visão": "View",
   "{n} tarefa em aberto": "{n} open task",
   "{n} tarefas em aberto": "{n} open tasks",
   "Próximas": "Upcoming",
@@ -15013,5 +15012,13 @@
   "Buscar negócio ou telefone": "Search deal or phone",
   "Todos os responsáveis": "All owners",
   "Parados há mais de 7 dias": "Idle for more than 7 days",
-  "Mais filtros": "More filters"
+  "O plano que você assina, quanto já usou e como pagar.": "The plan you subscribe to, how much you have used and how to pay.",
+  "renova em": "renews on",
+  "Uso do plano": "Plan usage",
+  "O quanto você já usou do que o plano permite. A barra fica âmbar quando passa de 80%.": "How much of what the plan allows you have already used. The bar turns amber above 80%.",
+  "Comparar planos": "Compare plans",
+  "Veja os planos e os ciclos de cobrança, e mude de plano.": "See the plans and billing cycles, and change plan.",
+  "No limite do plano.": "At the plan limit.",
+  "Perto do limite do plano.": "Close to the plan limit.",
+  "Todos os itens do plano e consumo de IA": "All plan items and AI usage"
 }
