@@ -27,6 +27,7 @@ import {
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDasAutomacoes } from "@/lib/redesign/automacoes";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { ordenarBarra, useAcaoNoTitulo } from "@/lib/redesign/acao-no-titulo";
 import { dataDaUltimaExecucao } from "@/lib/automacoes/data-da-lista";
 import { useFusoDaOrganizacao } from "@/hooks/auth/AuthProvider";
@@ -58,6 +59,8 @@ export function AutomacoesList({
   followups = [],
   regras = [],
   ultimasExecucoes = {},
+  execucoesNoMes,
+  falhasNoMes,
   etapas = [],
   camposDeData = [],
   motivoDoBloqueio = null,
@@ -68,6 +71,13 @@ export function AutomacoesList({
   followups?: PonteiroDaLista[];
   regras?: RegraDaLista[];
   ultimasExecucoes?: Record<string, string>;
+  /**
+   * Redesign: execuções começadas neste mês, por automação/follow-up (o servidor só manda com a
+   * chave ligada e a leitura completa). `undefined` = sem o dado: nenhuma contagem aparece.
+   */
+  execucoesNoMes?: Record<string, number>;
+  /** Redesign: execuções que falharam (`dead`) neste mês, por automação/follow-up; mesma regra de `execucoesNoMes`. */
+  falhasNoMes?: Record<string, number>;
   etapas?: OpcaoDeEtapa[];
   camposDeData?: OpcaoDeCampo[];
   /** D-227: o teto de automações do plano está cheio (frase pronta do servidor); `null` = pode criar. */
@@ -78,6 +88,7 @@ export function AutomacoesList({
   const t = useT();
   const acaoPrimeiro = useAcaoNoTitulo(1280);
   const rd = useMarcaDasAutomacoes();
+  const ligado = useRedesign();
   const idioma = useTagDeIdioma();
   const fuso = useFusoDaOrganizacao();
   const { data, isError, refetch, isFetching } = useFollowupFlows({ initialData, surface: "automacao" });
@@ -98,6 +109,9 @@ export function AutomacoesList({
     [data, followups, regras, ultimasExecucoes],
   );
   const lista = filtrarLista(todas, tipo, busca);
+  // Resumo do cabeçalho (v49): só o que a tela já sabe. "Negócios criados" e "precisam de atenção"
+  // não têm fonte (falta dado) e ficam de fora.
+  const resumo = ligado ? resumoDaLista(todas, execucoesNoMes, falhasNoMes, t) : [];
   const data_ = (iso: string) => dataDaUltimaExecucao(iso, idioma, fuso);
 
   // Com a chave ligada, `acoes` e `conteudo` deixam o CSS subir estes botões para a
@@ -155,6 +169,17 @@ export function AutomacoesList({
 
   return (
     <div className="flex flex-col gap-4" data-rd-automacoes={rd("conteudo")}>
+      {resumo.length > 0 && todas.length > 0 ? (
+        <ul aria-label={t("Resumo")} className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 xl:grid-cols-4" data-rd-automacoes={rd("kpis")}>
+          {resumo.map((r) => (
+            <li key={r.rotulo} className="flex flex-col gap-1 rounded-xl border border-border bg-surface px-[18px] py-4">
+              <span className="rd-fs-13 text-text-muted">{r.rotulo}</span>
+              <strong className="text-2xl font-bold tabular-nums">{r.valor}</strong>
+              <span className="rd-fs-13 text-text-muted">{r.nota}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {falhou && todas.length > 0 ? (
         <div
           role="alert"
@@ -194,6 +219,23 @@ export function AutomacoesList({
                 Tab seguir a ordem que o olho lê; `key` só move o nó. */}
             {ordenarBarra(acaoPrimeiro, [
             <div key="filtros" className="flex flex-wrap items-center gap-2">
+              {ligado ? (
+                <span className="relative inline-flex">
+                  <svg className="pointer-events-none absolute left-[11px] top-3 text-text-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-3.5-3.5" />
+                  </svg>
+                <Input
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder={t("Buscar pelo nome")}
+                  aria-label={t("Buscar pelo nome")}
+                  className="w-full sm:w-56"
+                  data-testid="busca-de-automacoes"
+                  data-rd-automacoes={rd("busca")}
+                />
+                </span>
+              ) : (
               <Input
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
@@ -203,6 +245,7 @@ export function AutomacoesList({
                 data-testid="busca-de-automacoes"
                 data-rd-automacoes={rd("busca")}
               />
+              )}
               <FiltrosNoCelular ativos={tipo !== "todos" ? 1 : 0}>
               <div role="group" aria-label={t("Filtrar por tipo")} className="flex flex-wrap gap-1" data-rd-automacoes={rd("filtros")}>
                 {FILTROS_DE_TIPO.map((v) => (
@@ -220,6 +263,11 @@ export function AutomacoesList({
                 ))}
               </div>
               </FiltrosNoCelular>
+              {ligado ? (
+                <span aria-live="polite" className="ml-auto text-sm text-text-muted" data-rd-automacoes={rd("contagem")}>
+                  {lista.length === 1 ? t("1 automação") : t("{n} automações").replace("{n}", String(lista.length))}
+                </span>
+              ) : null}
             </div>,
             <Fragment key="acao">{botaoNova}</Fragment>,
             ])}
@@ -233,6 +281,8 @@ export function AutomacoesList({
                   key={`${a.tipo}:${a.id}`}
                   linha={a}
                   data_={data_}
+                  vezesNoMes={execucoesNoMes?.[a.id]}
+                  falhasNoMes={falhasNoMes?.[a.id]}
                   bloqueado={motivoDoBloqueio !== null}
                 />
               ))}
@@ -250,19 +300,51 @@ export function AutomacoesList({
 function LinhaDaListaUnica({
   linha: a,
   data_,
+  vezesNoMes,
+  falhasNoMes,
   bloqueado,
 }: {
   linha: LinhaDaLista;
   data_: (iso: string) => string;
+  /** Redesign: execuções deste mês (só automação e follow-up; `undefined` = sem o dado). */
+  vezesNoMes?: number;
+  /** Redesign: execuções que falharam neste mês (`undefined` = sem o dado). */
+  falhasNoMes?: number;
   /** Teto de automações do plano cheio (follow-up não conta): duplicar seria recusado. */
   bloqueado: boolean;
 }) {
   const t = useT();
   const rd = useMarcaDasAutomacoes();
+  const ligado = useRedesign();
   return (
     <li data-testid={`linha-${a.tipo}`} data-id={a.id}>
       <Card className="flex h-full flex-col gap-3 p-4 transition-colors hover:border-accent-400" data-rd-automacoes={rd("cartao")}>
         <Link href={a.href} className="flex flex-1 flex-col gap-2" data-rd-automacoes={rd("cartao-corpo")}>
+          {ligado ? (
+            <div className="flex items-start gap-2.5">
+              <span className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-[10px] bg-accent-soft text-accent" data-rd-automacoes={rd("icone")}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M13 3L5 14h6l-1 7 8-11h-6z" />
+                </svg>
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <h3 className="truncate font-medium" title={a.nome} data-rd-automacoes={rd("cartao-nome")}>
+                  {a.nome}
+                </h3>
+                <p className="text-xs font-medium text-text-muted" data-testid="tipo-da-linha" data-rd-automacoes={rd("cartao-tipo")}>
+                  {t(ROTULO_DO_TIPO[a.tipo])}
+                </p>
+              </div>
+            {a.tipo === "regra" ? (
+              <span className="rounded-full border border-border px-2 py-0.5 text-xs text-text-muted" data-rd-automacoes={rd("estado")}>
+                {a.ligado ? t("Ligada") : t("Desligada")}
+              </span>
+            ) : (
+              <FlowStatusBadge status={a.status as FollowupFlowPointerRow["status"]} />
+            )}
+            </div>
+          ) : (
+            <>
           <div className="flex items-start justify-between gap-2">
             <h3 className="min-w-0 flex-1 truncate font-medium" title={a.nome} data-rd-automacoes={rd("cartao-nome")}>
               {a.nome}
@@ -278,6 +360,8 @@ function LinhaDaListaUnica({
           <p className="text-xs font-medium text-text-muted" data-testid="tipo-da-linha" data-rd-automacoes={rd("cartao-tipo")}>
             {t(ROTULO_DO_TIPO[a.tipo])}
           </p>
+            </>
+          )}
           {a.tipo === "regra" && (
             <p className="text-xs text-text-muted">
               {a.conversivel
@@ -285,9 +369,27 @@ function LinhaDaListaUnica({
                 : t("Regra antiga — continua funcionando; abra na tela antiga.")}
             </p>
           )}
-          <p className="text-xs text-text-muted">
-            {a.ultimaExecucao ? `${t("Última execução em")} ${data_(a.ultimaExecucao)}` : t("Ainda não rodou")}
-          </p>
+          {ligado ? (
+            <div className="flex items-center gap-2 text-xs text-text-muted" data-rd-automacoes={rd("ultima-execucao")}>
+              <span className="flex-1">
+                {a.ultimaExecucao ? `${t("Última execução em")} ${data_(a.ultimaExecucao)}` : t("Ainda não rodou")}
+              </span>
+              {vezesNoMes !== undefined && a.tipo !== "regra" ? (
+                <strong className="font-semibold text-text">
+                  {vezesNoMes === 1 ? t("1 vez este mês") : t("{n} vezes este mês").replace("{n}", String(vezesNoMes))}
+                </strong>
+              ) : null}
+              {falhasNoMes && a.tipo !== "regra" ? (
+                <span className="rounded-full bg-error-bg px-2 py-0.5 font-semibold text-error-fg" data-rd-automacoes={rd("falhas")}>
+                  {falhasNoMes === 1 ? t("1 falhou") : t("{n} falharam").replace("{n}", String(falhasNoMes))}
+                </span>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-xs text-text-muted">
+              {a.ultimaExecucao ? `${t("Última execução em")} ${data_(a.ultimaExecucao)}` : t("Ainda não rodou")}
+            </p>
+          )}
         </Link>
         {a.tipo === "automacao" && (
           <div className="flex items-center justify-between gap-2 border-t border-border pt-2" data-rd-automacoes={rd("cartao-rodape")}>
@@ -295,8 +397,9 @@ function LinhaDaListaUnica({
               {t("Ver execuções")}
             </Link>
             <div className="flex flex-wrap items-center justify-end gap-1">
+              {ligado ? <ExportarAutomacaoButton flowId={a.id} /> : null}
               <DuplicarAutomacaoButton flowId={a.id} tipo="automacao" bloqueado={bloqueado} />
-              <ExportarAutomacaoButton flowId={a.id} />
+              {ligado ? null : <ExportarAutomacaoButton flowId={a.id} />}
               <DeleteFollowupFlowButton flowId={a.id} flowName={a.nome} />
             </div>
           </div>
@@ -380,4 +483,48 @@ function NovaAutomacaoDialog({ aberto, onAberto }: { aberto: boolean; onAberto: 
       </DialogContent>
     </Dialog>
   );
+}
+
+interface ItemDoResumo {
+  rotulo: string;
+  valor: string;
+  nota: string;
+}
+
+/** Os números do cabeçalho (v49) que a lista já permite calcular, sem inventar nenhum. */
+function resumoDaLista(
+  todas: LinhaDaLista[],
+  execucoesNoMes: Record<string, number> | undefined,
+  falhasNoMes: Record<string, number> | undefined,
+  t: (texto: string) => string,
+): ItemDoResumo[] {
+  if (todas.length === 0) return [];
+  const itens: ItemDoResumo[] = [
+    {
+      rotulo: t("Ligadas agora"),
+      valor: String(todas.filter((l) => l.ligado).length),
+      nota: t("de {n} automações").replace("{n}", String(todas.length)),
+    },
+  ];
+  if (execucoesNoMes) {
+    itens.push({
+      rotulo: t("Rodaram este mês"),
+      valor: String(Object.values(execucoesNoMes).reduce((soma, n) => soma + n, 0)),
+      nota: t("execuções de automações e follow-ups"),
+    });
+  }
+  itens.push({
+    rotulo: t("Em rascunho"),
+    valor: String(todas.filter((l) => l.tipo !== "regra" && l.status === "draft").length),
+    nota: t("ainda não publicadas"),
+  });
+  if (falhasNoMes) {
+    const comFalha = Object.values(falhasNoMes).filter((n) => n > 0).length;
+    itens.push({
+      rotulo: t("Precisam de atenção"),
+      valor: String(comFalha),
+      nota: comFalha === 0 ? t("nenhuma execução falhou este mês") : t("com execução que falhou este mês"),
+    });
+  }
+  return itens;
 }

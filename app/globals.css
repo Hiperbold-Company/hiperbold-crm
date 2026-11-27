@@ -9466,6 +9466,52 @@
   font-size: 15px;
 }
 /* redesign: onda7 ia — fim ─────────────────────────────────────────── */
+/* redesign: onda7 automacoes ───────────────────────────────
+   Lista de Automações igual ao v49: "Chaves secretas" ao lado dos botões do
+   topo, 4 números, cartão com ícone, última execução com a contagem do mês e
+   ações em texto. Tudo sob a chave ligada. */
+[data-redesign="ligado"] [data-rd-automacoes="cabecalho"] {
+  flex-wrap: nowrap;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cabecalho"] > div {
+  min-width: 0;
+  flex: 1;
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-automacoes="cabecalho"] {
+    flex-wrap: wrap;
+  }
+}
+[data-redesign="ligado"] input[data-rd-automacoes="busca"] {
+  padding-left: 34px;
+}
+[data-redesign="ligado"] [data-rd-automacoes="kpis"] {
+  margin: 0;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] button {
+  height: 30px;
+  padding: 0 10px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] button svg {
+  display: none;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] button:hover:not(:disabled) {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] button[data-testid="delete-followup-flow"] {
+  margin-left: auto;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] button[data-testid="delete-followup-flow"]:hover:not(:disabled) {
+  color: var(--color-error-fg);
+}
+/* redesign: onda7 automacoes — fim ─────────────────────── */
 
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,

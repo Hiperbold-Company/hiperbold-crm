@@ -265,9 +265,11 @@ describe("onda 4 — chave LIGADA: mesmas ações, outro lugar", () => {
       );
       const { container } = render(ligado ? <ProvedorDoRedesign ligado>{conteudo}</ProvedorDoRedesign> : conteudo);
       const porCartao = Array.from(container.querySelectorAll('[data-testid="lista-de-automacoes"] > li')).map(
-        (li) => `${li.getAttribute("data-testid")}:${li.getAttribute("data-id")} → ${controles(li).join(" ; ")}`,
+        // Onda 7: o corpo do cartão (o link com nome, tipo, estado e última execução) reagrupa o
+        // texto com a chave ligada; o que se compara aqui são as AÇÕES (botões e "Ver execuções").
+        (li) => `${li.getAttribute("data-testid")}:${li.getAttribute("data-id")} → ${controles(li).filter((c) => !c.startsWith("|") || c.includes("Ver execuções")).join(" ; ")}`,
       );
-      const topo = controles(container).filter((c) => !porCartao.some((p) => p.includes(c)));
+      const topo = controles(container).filter((c) => (!c.startsWith("|") || c.includes("Ver execuções")) && !porCartao.some((p) => p.includes(c)));
       cleanup();
       return { porCartao, topo };
     };

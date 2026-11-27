@@ -11667,5 +11667,21 @@
   "{n} de {total} aprendizados": "{total} öğrenilenden {n}",
   "{n} de {total} conexões": "{total} bağlantıdan {n}",
   "{n} de {total} execuções": "{total} çalıştırmadan {n}",
-  "{n} de {total} sugestões": "{total} öneriden {n}"
+  "{n} de {total} sugestões": "{total} öneriden {n}",
+  "Ligadas agora": "Şu an açık",
+  "Rodaram este mês": "Bu ay çalışanlar",
+  "Em rascunho": "Taslakta",
+  "de {n} automações": "{n} otomasyondan",
+  "execuções de automações e follow-ups": "otomasyon ve takip çalıştırmaları",
+  "ainda não publicadas": "henüz yayınlanmadı",
+  "continuam funcionando": "çalışmaya devam ediyor",
+  "1 automação": "1 otomasyon",
+  "{n} automações": "{n} otomasyon",
+  "1 vez este mês": "bu ay 1 kez",
+  "{n} vezes este mês": "bu ay {n} kez",
+  "Precisam de atenção": "Dikkat gerekenler",
+  "nenhuma execução falhou este mês": "bu ay hiçbir çalıştırma başarısız olmadı",
+  "com execução que falhou este mês": "bu ay başarısız çalıştırması olanlar",
+  "1 falhou": "1 başarısız",
+  "{n} falharam": "{n} başarısız"
 }
