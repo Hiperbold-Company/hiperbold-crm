@@ -21,6 +21,8 @@ import { CircleNotch, MagnifyingGlass } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { PlataformaBusca } from "@/components/redesign/PlataformaTela";
 
 function useDebounced<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState<T>(value);
@@ -71,6 +73,7 @@ const STATUS_OPTIONS = [
 export function InboxList() {
   const localeDaData = useLocaleDeData();
   const t = useT();
+  const ligado = useRedesign();
   const router = useRouter();
   const params = useParams();
   const selectedId = params?.conversationId as string | undefined;
@@ -111,6 +114,23 @@ export function InboxList() {
   return (
     <div className="flex h-full flex-col">
       {/* ── Filters ── */}
+      {ligado ? (
+        <div data-rd-plataforma="inbox-cabecalho">
+          <div>
+            <h1>{t("Caixa de entrada")}</h1>
+            <p>{t("Conversas de todas as empresas, só para leitura.")}</p>
+          </div>
+          <PlataformaBusca
+            placeholder={t("Buscar mensagem...")}
+            valor={rawSearch}
+            onChange={setRawSearch}
+            chips={STATUS_OPTIONS.map((o) => ({ id: o.value, rotulo: t(o.label) }))}
+            ativo={statusFilter}
+            onChip={(id) => setStatusFilter(id as "all" | "pending" | "open" | "resolved")}
+            contador={isLoading ? undefined : `${rows.length}${hasNextPage ? "+" : ""} ${t("conversas")}`}
+          />
+        </div>
+      ) : (
       <div className="flex flex-col gap-2 border-b border-border p-3">
         <div className="relative">
           <MagnifyingGlass
@@ -143,6 +163,7 @@ export function InboxList() {
           </SelectContent>
         </Select>
       </div>
+      )}
 
       {/* ── List ── */}
       <div className="flex-1 overflow-y-auto">

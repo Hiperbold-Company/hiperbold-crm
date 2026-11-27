@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/table";
 import type { AdminAuditRow } from "@/hooks/useAdminAuditLog";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { iniciaisDe, PlataformaVazio } from "@/components/redesign/PlataformaTela";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -115,31 +117,52 @@ export function AuditTable({
 }: AuditTableProps) {
   const localeDaData = useLocaleDeData();
   const t = useT();
+  const ligado = useRedesign();
   if (data.length === 0) {
-    return <EmptyState />;
+    return ligado ? (
+      <div data-rd-plataforma="tabela">
+        <PlataformaVazio>{t("Nenhum evento encontrado")}</PlataformaVazio>
+      </div>
+    ) : (
+      <EmptyState />
+    );
   }
 
   return (
     <div className="space-y-3">
-      <div className="rounded-md border">
+      <div className={ligado ? undefined : "rounded-md border"} data-rd-plataforma={ligado ? "tabela" : undefined}>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-[130px]">{t("Quando")}</TableHead>
-              <TableHead>Action</TableHead>
-              <TableHead className="w-[130px]">Tenant</TableHead>
-              <TableHead className="w-[160px]">Actor</TableHead>
+              {ligado ? null : <TableHead className="w-[130px]">{t("Quando")}</TableHead>}
+              <TableHead>{ligado ? t("Ação") : "Action"}</TableHead>
+              <TableHead className="w-[130px]">{ligado ? t("Empresa") : "Tenant"}</TableHead>
+              <TableHead className="w-[160px]">{ligado ? t("Ator") : "Actor"}</TableHead>
               <TableHead className="w-[180px]">{t("Recurso")}</TableHead>
+              {ligado ? <TableHead className="w-[130px]">{t("Quando")}</TableHead> : null}
               <TableHead className="w-[60px]" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {data.map((row) => (
               <TableRow key={row.id}>
-                <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                  {relativeDate(row.created_at, localeDaData)}
+                {ligado ? null : (
+                  <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                    {relativeDate(row.created_at, localeDaData)}
+                  </TableCell>
+                )}
+                <TableCell className="font-mono text-xs">
+                  {ligado ? (
+                    <span data-rd-plataforma="nome">
+                      <span data-rd-plataforma="avatar" aria-hidden="true">
+                        {iniciaisDe(row.action)}
+                      </span>
+                      {row.action}
+                    </span>
+                  ) : (
+                    row.action
+                  )}
                 </TableCell>
-                <TableCell className="font-mono text-xs">{row.action}</TableCell>
                 <TableCell>
                   {row.organizations ? (
                     <Badge variant="neutral" className="font-mono text-2xs">
@@ -162,6 +185,11 @@ export function AuditTable({
                     "—"
                   )}
                 </TableCell>
+                {ligado ? (
+                  <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                    {relativeDate(row.created_at, localeDaData)}
+                  </TableCell>
+                ) : null}
                 <TableCell>
                   <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs">
                     <Link href={`/admin/audit/${row.id}`}>{t("Ver")}</Link>
