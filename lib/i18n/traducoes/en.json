@@ -15036,5 +15036,7 @@
   "Veja os planos e os ciclos de cobrança, e mude de plano.": "See the plans and billing cycles, and change plan.",
   "No limite do plano.": "At the plan limit.",
   "Perto do limite do plano.": "Close to the plan limit.",
-  "Todos os itens do plano e consumo de IA": "All plan items and AI usage"
+  "Todos os itens do plano e consumo de IA": "All plan items and AI usage",
+  "Avisos": "Alerts",
+  "Vencidas": "Overdue"
 }

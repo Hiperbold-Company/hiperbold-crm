@@ -2775,13 +2775,13 @@
    No protótipo as três colunas encostam no menu e na barra de abas: sem o
    respiro do <main> nem a moldura do cartão. Só sem peça fixa no rodapé
    (`data-rodape-ocupado="0"`); com o painel de chamada aberto, a folga e a
-   moldura de antes continuam. A altura desconta só a barra de cima (min-h-14). */
+   moldura de antes continuam. A altura desconta só a faixa de abas (md:h-11). */
 @media (min-width: 768px) {
   [data-redesign="ligado"] main[data-rodape-ocupado="0"]:has([data-rd-chat="grade"]) {
     padding: 0;
   }
   [data-redesign="ligado"] main[data-rodape-ocupado="0"] [data-rd-chat="grade"] {
-    height: calc(100dvh - var(--faixas-de-cima, 0px) - 3.5rem);
+    height: calc(100dvh - var(--faixas-de-cima, 0px) - 2.75rem);
     border: 0;
     border-radius: 0;
   }
@@ -9120,6 +9120,57 @@
   height: 9px;
   opacity: 0.6;
 }
+
+/* redesign: onda7 casco ───────────────────────────────
+   O casco do v49: trilho de 76px (MenuLateral recolhido por padrão), faixa de
+   abas de 44px (BarraDaArea) e o cabeçalho de página de ponta a ponta.
+   TODA regra começa por `[data-redesign="ligado"]`; desligada nada casa.
+   Cobrado por `tests/unit/redesign-onda7-casco.test.tsx`. */
+
+/* O selo do trilho (`.menu-badge` do v49): número preso ao ícone, na cor de
+   destaque, com aro da cor do menu. Os contadores são os de sempre; só o
+   desenho muda aqui. */
+[data-redesign="ligado"] [data-rd-casco="selo"] > span {
+  position: absolute;
+  top: -6px;
+  right: -11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 17px;
+  height: 17px;
+  margin: 0;
+  padding: 0 4px;
+  border: 2px solid var(--color-surface);
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Cabeçalho de página de ponta a ponta. No v49 o título, as ações e os
+   filtros ficam numa faixa branca que encosta no menu e na borda direita, e o
+   conteúdo tem 24px de respiro. A tela já declara esse respiro (p-6) e a faixa
+   o anula com margem negativa (ex.: `data-rd-agenda="topo"`); o respiro do
+   <main> do casco se somava e a faixa virava cartão com margem. Aqui o <main>
+   perde o respiro nas telas que têm o seu próprio — só no computador, e só
+   nelas: as telas que contam com o respiro do casco (IA, Automações) ficam
+   como estão. Tela nova de faixa de ponta a ponta entra nesta lista. */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] main[data-rd-casco="principal"]:has(
+      [data-rd-inicio="painel"],
+      [data-rd-agenda="tela"],
+      [data-rd-inicio="tarefas-tela"],
+      [data-rd-inicio="planos-tela"],
+      [data-rd-contatos="lista"]
+    ) {
+    padding: 0;
+  }
+}
+/* redesign: onda7 casco — fim ─────────────────────── */
 
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,

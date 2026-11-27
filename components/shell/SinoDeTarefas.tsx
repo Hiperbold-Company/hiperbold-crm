@@ -13,6 +13,7 @@ import { entregarAviso } from "@/lib/notifications/deliver";
 import { avisosNovos, chaveDoAviso, destinoDaTarefa } from "@/lib/tarefas/aviso-de-vencimento";
 import type { TarefaComNegocio } from "@/lib/tarefas/tipos";
 import { ListChecks } from "@/lib/ui/icons";
+import { classeDoItemDoTrilho } from "@/components/shell/redesign/item-do-trilho";
 
 /** O que este navegador já avisou (tarefa + prazo). */
 const CHAVE_LOCAL = "tarefas.avisadas.v1";
@@ -53,7 +54,11 @@ function hrefDa(tarefa: TarefaComNegocio): string {
  * Não é a Central de avisos (`AlertsBell`): aquela é da organização inteira, e
  * a tarefa é um combinado de UMA pessoa. Sem tarefa vencida, o sino não aparece.
  */
-export function SinoDeTarefas() {
+/**
+ * `trilho`: o sino como item do menu lateral da moldura nova (ícone com o
+ * rótulo embaixo, a lista abre ao lado). Sem ele, o botão de sempre do topo.
+ */
+export function SinoDeTarefas({ trilho }: { trilho?: { aberto: boolean } } = {}) {
   const org = useActiveOrg();
   const t = useT();
   const fuso = useFusoDaOrganizacao();
@@ -87,6 +92,23 @@ export function SinoDeTarefas() {
   return (
     <Popover>
       <PopoverTrigger asChild>
+        {trilho ? (
+          <button
+            type="button"
+            aria-label={`${t("Tarefas vencidas")} — ${total}`}
+            title={t("Tarefas vencidas")}
+            data-testid="sino-de-tarefas"
+            className={classeDoItemDoTrilho(trilho.aberto, false)}
+          >
+            <span className="relative inline-flex shrink-0">
+              <ListChecks size={20} aria-hidden />
+              <span data-rd-casco="selo">
+                <span data-testid="sino-de-tarefas-contagem">{total > 99 ? "99+" : total}</span>
+              </span>
+            </span>
+            <span className={trilho.aberto ? "flex-1 text-left" : "max-w-full truncate"}>{t("Vencidas")}</span>
+          </button>
+        ) : (
         <button
           type="button"
           aria-label={`${t("Tarefas vencidas")} — ${total}`}
@@ -101,8 +123,13 @@ export function SinoDeTarefas() {
             {total > 99 ? "99+" : total}
           </span>
         </button>
+        )}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
+      <PopoverContent
+        align="end"
+        {...(trilho ? { side: "right" as const } : {})}
+        className="w-80 p-0"
+      >
         <p className="border-b border-border px-3 py-2 text-xs font-medium uppercase tracking-wide text-text-muted">
           {t("Tarefas vencidas")}
         </p>

@@ -6726,5 +6726,7 @@
   "Não foi possível medir agora.": "目前无法统计。",
   "No limite do plano.": "已达套餐上限。",
   "Perto do limite do plano.": "接近套餐上限。",
-  "Todos os itens do plano e consumo de IA": "所有套餐项目和 AI 用量"
+  "Todos os itens do plano e consumo de IA": "所有套餐项目和 AI 用量",
+  "Avisos": "提醒",
+  "Vencidas": "已逾期"
 }
