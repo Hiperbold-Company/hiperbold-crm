@@ -132,17 +132,8 @@ describe("Automações no redesign — Execuções de IA", () => {
     expect(container.querySelectorAll(ATRIBUTOS)).toHaveLength(0);
   });
 
-  it("ligado: página, cabeçalho, abas, resumo, barra e vazio aparecem", async () => {
-    const { container } = render(
-      <ProvedorDoRedesign ligado>
-        <ExecucoesDeIa />
-      </ProvedorDoRedesign>,
-    );
-    await screen.findByTestId("resumo");
-    for (const peca of ["pagina", "cabecalho", "titulo", "abas", "descricao", "resumo", "barra", "vazio"]) {
-      expect(container.querySelector(`[data-rd-automacoes="${peca}"]`), peca).not.toBeNull();
-    }
-  });
+  // Ligado: desde a onda 7 a tela é o padrão lista do v49 — coberto em
+  // tests/unit/redesign-onda7-ia-listas.test.tsx.
 });
 
 describe("marcaDasAutomacoes (a regra pura, usada nas páginas de servidor)", () => {
