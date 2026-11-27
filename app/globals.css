@@ -10674,6 +10674,61 @@
 }
 /* Onda 7 E casco da plataforma — fim ─────────────────────── */
 
+/* Onda 7 E formularios ─────────────────────────────────────
+   Telas de configuração de /admin (E-mail, Meta, Google, Destinos internos,
+   Cadastro, Marca, Recursos opcionais, Configuração): cabeçalho branco de ponta
+   a ponta (data-rd-faixa="cabecalho", o mecanismo da onda 7) e o conteúdo em
+   cartões de borda suave, com rótulos e ajudas na escala do protótipo v49.
+   Só apresentação: nenhum controle muda. O <main> do /admin é marcado por
+   data-rd-plataforma="conteudo" (não por data-rd-casco).
+   ───────────────────────────────────────────────────────────── */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] main[data-rd-plataforma="conteudo"]:has([data-rd-faixa="tela"]) {
+    padding: 0;
+  }
+}
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] {
+  max-width: none;
+  margin-inline: 0;
+}
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] > :not([data-rd-faixa="cabecalho"]) {
+  width: 100%;
+  max-width: 56rem;
+}
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] {
+    padding-top: 0;
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] > [data-rd-faixa="cabecalho"] + * {
+    margin-top: 24px;
+  }
+}
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] [data-slot="card"] {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] [data-slot="card"] p.text-xs {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+/* Avisos: faixa de atenção do protótipo (fundo suave, sem sombra). */
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] [class*="bg-warning-bg"] {
+  border-radius: 10px;
+  border: 1px solid var(--color-warning);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+  font-size: 13px;
+}
+/* Onda 7 E formularios — fim ────────────────────────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela

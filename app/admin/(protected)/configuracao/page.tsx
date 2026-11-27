@@ -107,8 +107,8 @@ export default async function Page() {
 
   const rd = marcaDaPlataforma(await redesignNaRequisicao());
   return (
-    <div className="space-y-6" data-rd-plataforma={rd("formulario")}>
-      <div>
+    <div className="space-y-6" data-rd-plataforma={rd("formulario")} data-rd-faixa={rd("formulario") ? "tela" : undefined}>
+      <div data-rd-faixa={rd("formulario") ? "cabecalho" : undefined}>
         <h1 className="text-2xl font-semibold tracking-tight">
           {traduzir("Configuração da instalação", idioma)}
         </h1>
