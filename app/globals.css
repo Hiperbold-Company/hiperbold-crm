@@ -8999,6 +8999,106 @@
 }
 /* redesign: onda7 meu plano — fim ─────────────────────── */
 
+/* redesign: onda7 conversas ───────────────────────────────
+   Protótipo v49 (Conversas.dc.html): compositor com ferramentas à esquerda,
+   "Sugerir resposta" em contorno e "Enviar" à direita; dica de teclado ao
+   lado das abas; seleção em lote só sob demanda; abas da lista compactas. */
+[data-redesign="ligado"] [data-rd-chat="modos-linha"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+[data-redesign="ligado"] [data-rd-chat="modos-linha"] > [data-rd-chat="modos"] {
+  margin-bottom: 0;
+}
+[data-redesign="ligado"] [data-rd-chat="dica"] {
+  min-width: 0;
+  color: var(--color-text-muted);
+  text-align: right;
+}
+@media (max-width: 767.98px) {
+  [data-redesign="ligado"] [data-rd-chat="dica"] {
+    display: none;
+  }
+}
+[data-redesign="ligado"] [data-rd-chat="sugerir"] {
+  height: 32px;
+  border-color: var(--rd-chat-ia-borda);
+  background: transparent;
+  color: var(--color-ia);
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-chat="sugerir"]:hover:not(:disabled) {
+  background: var(--rd-chat-ia-soft);
+  color: var(--color-ia);
+}
+[data-redesign="ligado"] [data-rd-chat="agendar"] {
+  display: inline-flex;
+  margin-left: auto;
+}
+[data-redesign="ligado"] [data-rd-chat="caixa"] > [data-rd-chat="enviar"] {
+  margin-left: 0;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-chat="caixa"] > [data-rd-chat="enviar"]:disabled {
+  opacity: 0.55;
+}
+
+/* Seleção em lote: a caixa da linha e "Selecionar todas" só aparecem sob
+   demanda (passar o mouse, foco por teclado ou já haver algo marcado). */
+[data-redesign="ligado"] [data-rd-selecao="desligada"] [data-rd-chat="caixa-linha"] {
+  position: absolute;
+  top: 12px;
+  left: 4px;
+  z-index: 2;
+  margin: 0;
+  opacity: 0;
+}
+[data-redesign="ligado"] [data-rd-selecao="desligada"] [data-rd-chat="linha"]:hover [data-rd-chat="caixa-linha"],
+[data-redesign="ligado"] [data-rd-selecao="desligada"] [data-rd-chat="caixa-linha"]:focus-visible {
+  opacity: 1;
+}
+[data-redesign="ligado"] [data-rd-selecao="desligada"] [data-rd-chat="selecionar-todas"] {
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+  border-bottom-width: 0;
+}
+[data-redesign="ligado"] [data-rd-selecao="desligada"] [data-rd-chat="selecionar-todas"]:focus-within {
+  max-height: 40px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-bottom-width: 1px;
+}
+
+/* Abas da lista (Automático / Fila / Minhas / Todas) inteiras na coluna. */
+[data-redesign="ligado"] [data-rd-chat="aba-folga"] {
+  display: none;
+}
+[data-redesign="ligado"] [data-rd-chat="abas"] {
+  column-gap: 10px;
+  justify-content: space-between;
+}
+[data-redesign="ligado"] [data-rd-chat="aba"] {
+  padding: 10px 0;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-chat="aba-n"] {
+  min-width: 16px;
+  height: 16px;
+  margin-left: 3px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+/* redesign: onda7 conversas — fim ─────────────────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela

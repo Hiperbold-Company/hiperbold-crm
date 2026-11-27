@@ -9,10 +9,12 @@ interface Props {
   conversationId: string;
   onDraft: (text: string) => void;
   disabled?: boolean;
+  /** Redesign: botão de contorno com ícone e rótulo, como o protótipo. */
+  comRotulo?: boolean;
 }
 
 /** Onda 5.1: botão "Sugerir resposta" — gera rascunho via agente publicado, sem enviar. */
-export function DraftReplyButton({ conversationId, onDraft, disabled }: Props) {
+export function DraftReplyButton({ conversationId, onDraft, disabled, comRotulo }: Props) {
   const t = useT();
   const mutation = useDraftReply();
 
@@ -31,9 +33,10 @@ export function DraftReplyButton({ conversationId, onDraft, disabled }: Props) {
         <TooltipTrigger asChild>
           <Button
             type="button"
-            size="icon"
-            variant="ghost"
-            className="h-9 w-9 shrink-0"
+            size={comRotulo ? "sm" : "icon"}
+            variant={comRotulo ? "outline" : "ghost"}
+            data-rd-chat={comRotulo ? "sugerir" : undefined}
+            className={comRotulo ? "shrink-0 gap-1.5" : "h-9 w-9 shrink-0"}
             aria-label={t("Sugerir resposta")}
             aria-busy={mutation.isPending}
             disabled={disabled || mutation.isPending}
@@ -43,7 +46,8 @@ export function DraftReplyButton({ conversationId, onDraft, disabled }: Props) {
               });
             }}
           >
-            <Sparkle size={18} weight={mutation.isPending ? "duotone" : "regular"} aria-hidden />
+            <Sparkle size={comRotulo ? 14 : 18} weight={mutation.isPending ? "duotone" : "regular"} aria-hidden />
+            {comRotulo && <span className="rd-fs-13">{t("Sugerir resposta")}</span>}
           </Button>
         </TooltipTrigger>
         <TooltipContent>{t("Sugerir resposta")}</TooltipContent>
