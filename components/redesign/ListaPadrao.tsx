@@ -161,7 +161,7 @@ export function ListaPadrao<T>({
           <div className="flex flex-wrap items-center gap-3.5">
             <span className="relative inline-flex max-w-full" data-rd-lupa="campo">
               <svg
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]"
+                className="pointer-events-none absolute left-3 top-1/2 text-[var(--color-text-muted)]"
                 width="16"
                 height="16"
                 viewBox="0 0 24 24"
