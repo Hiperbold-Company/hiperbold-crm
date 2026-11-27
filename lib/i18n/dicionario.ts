@@ -1495,6 +1495,7 @@ export const DICIONARIO: Traducoes = {
   "Últimas 24h": { es: "Últimas 24 h" },
   "7 dias": { es: "7 días" },
   "30 dias": { es: "30 días" },
+  "90 dias": { es: "90 días" },
   "Todo o período": { es: "Todo el período" },
   "Não enviados": { es: "No enviados" },
   "Não enviado": { es: "No enviado" },
