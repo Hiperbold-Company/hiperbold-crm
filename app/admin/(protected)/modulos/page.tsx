@@ -33,7 +33,7 @@ export default async function Page() {
         <ModulosManager
           inicial={modulos}
           cabecalho={{
-            titulo: t("Módulos da instalação"),
+            titulo: t("Módulos"),
             descricao: t(
               "Módulos opcionais com tabela própria, criados quando você instala — quem não instala não carrega as tabelas dele. Instalar aqui vale para todas as organizações desta instalação.",
             ),

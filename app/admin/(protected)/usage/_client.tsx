@@ -45,7 +45,7 @@ export function UsageClient() {
     const soma = (f: (e: (typeof empresas)[number]) => number) => empresas.reduce((a, e) => a + f(e), 0);
     return (
       <PlataformaTela
-        titulo={t("Uso & Custo")}
+        titulo={t("Uso")}
         subtitulo={t("Consumo de mensagens, conversas e AI por tenant")}
         kpis={
           usageData

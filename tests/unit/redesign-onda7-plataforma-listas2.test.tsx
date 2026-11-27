@@ -174,6 +174,7 @@ describe("Uso", () => {
 
   it("ligada: KPIs com os totais da tela, período, busca, chips, tabela e gráficos mantidos", () => {
     const { container } = tela(true, <UsageClient />);
+    expect(screen.getByRole("heading", { name: "Uso" })).toBeTruthy();
     expect(peca(container, "kpis")?.textContent).toContain("150");
     expect(screen.getByRole("combobox")).toBeTruthy();
     expect(peca(container, "contador")?.textContent).toBe("2 de 2 empresa(s)");
@@ -202,8 +203,8 @@ describe("Módulos", () => {
   });
 
   it("ligada: tabela com cabeçalho, KPIs, chips e os botões Instalar/Desligar na linha", () => {
-    const { container } = tela(true, <ModulosManager inicial={inicial} cabecalho={{ titulo: "Módulos da instalação", descricao: "Descrição" }} />);
-    expect(screen.getByRole("heading", { name: "Módulos da instalação" })).toBeTruthy();
+    const { container } = tela(true, <ModulosManager inicial={inicial} cabecalho={{ titulo: "Módulos", descricao: "Descrição" }} />);
+    expect(screen.getByRole("heading", { name: "Módulos" })).toBeTruthy();
     expect(peca(container, "kpis")?.textContent).toContain("2");
     expect(within(screen.getByTestId("modulo-honorarios")).getByTestId("instalar-honorarios")).toBeTruthy();
     expect(within(screen.getByTestId("modulo-comandas")).getByTestId("desligar-comandas")).toBeTruthy();
@@ -223,8 +224,8 @@ describe("Extensões", () => {
   ];
 
   it("ligada: faixa, chips por uso, linhas reais e o estado vazio do padrão", () => {
-    const { container } = tela(true, <ExtensoesDaInstalacao titulo="Extensões da instalação" descricao="D" catalogos={catalogos} instaladas={instaladas} />);
-    expect(screen.getByRole("heading", { name: "Extensões da instalação" })).toBeTruthy();
+    const { container } = tela(true, <ExtensoesDaInstalacao titulo="Extensões" descricao="D" catalogos={catalogos} instaladas={instaladas} />);
+    expect(screen.getByRole("heading", { name: "Extensões" })).toBeTruthy();
     expect(peca(container, "contador")?.textContent).toBe("2 de 2 extensões");
     expect(screen.getByTestId("extensao-acme-agenda-plus").textContent).toContain("2 de 3");
     expect(screen.getByTestId("catalogo-c1").textContent).toContain("abcdef012345");
@@ -254,5 +255,16 @@ describe("Caixa de entrada", () => {
     fireEvent.click(screen.getByRole("button", { name: "Aberto" }));
     expect(screen.getByRole("button", { name: "Aberto" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("Ana")).toBeTruthy();
+  });
+
+  it("ligada com a conversa ao lado: a faixa fica fora da coluna estreita e a conversa abaixo dela", () => {
+    const { container } = tela(true, <InboxList filhos={<p>painel da conversa</p>} />);
+    const faixa = peca(container, "inbox-cabecalho") as HTMLElement;
+    expect(faixa).toBeTruthy();
+    expect(faixa.closest("aside")).toBeNull();
+    expect(faixa.querySelector("h1")?.textContent).toBe("Caixa de entrada");
+    expect(peca(container, "contador")?.closest("[data-rd-plataforma='inbox-cabecalho']")).toBe(faixa);
+    expect(screen.getByText("Ana").closest("aside")).toBeTruthy();
+    expect(screen.getByText("painel da conversa").closest("aside")).toBeNull();
   });
 });

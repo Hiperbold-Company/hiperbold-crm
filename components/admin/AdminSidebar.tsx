@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { ArrowLeft, ArrowRight } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
-import { SimboloDoProduto } from "@/components/branding/MarcaDoProduto";
+import { LogotipoDoProduto, SimboloDoProduto } from "@/components/branding/MarcaDoProduto";
 import { marcaEhADoProduto } from "@/lib/branding";
 import { useMarcaDaInstalacao } from "@/lib/branding/contexto";
 import { useT } from "@/hooks/i18n/useT";
@@ -86,10 +86,32 @@ export function AdminSidebar({ userEmail, variant = "desktop", modulosLigados = 
           data-rd-plataforma={rd("menu-topo")}
         >
           <div className="flex items-center gap-2" data-rd-plataforma={rd("menu-marca")}>
-            {marcaEhADoProduto(marca) && (
-              <SimboloDoProduto nome={marca.name} decorativo className="h-6 w-6" />
+            {marca.logoUrl ? (
+              <>
+                {/* <img> de propósito: a URL é de quem hospeda (ver Sidebar do /app). */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={marca.logoUrl}
+                  alt={marca.name}
+                  className={cn(
+                    "h-7 w-auto max-w-[min(10rem,100%)] object-contain",
+                    marca.logoDarkUrl && "dark:hidden",
+                  )}
+                />
+                {marca.logoDarkUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={marca.logoDarkUrl}
+                    alt={marca.name}
+                    className="hidden h-7 w-auto max-w-[min(10rem,100%)] object-contain dark:block"
+                  />
+                ) : null}
+              </>
+            ) : marcaEhADoProduto(marca) ? (
+              <LogotipoDoProduto nome={marca.name} className="h-6 w-auto" />
+            ) : (
+              <span className="text-sm font-semibold tracking-tight">{marca.name}</span>
             )}
-            <span className="text-sm font-semibold tracking-tight">{marca.name}</span>
           </div>
           <span data-rd-plataforma={rd("menu-selo")} className="rd-fs-11">
             {t("Plataforma")}

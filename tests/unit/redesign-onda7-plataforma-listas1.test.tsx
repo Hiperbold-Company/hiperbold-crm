@@ -138,6 +138,7 @@ describe("Empresas — onda 7", () => {
   it("desligado: a tela de sempre", async () => {
     envolver(<TenantsClient />, false);
     await screen.findByText("Clínica Bem Estar");
+    expect(screen.getByRole("heading", { name: "Tenants" })).toBeTruthy();
     expect(document.querySelector("[data-rd-lupa]")).toBeNull();
     expect(screen.queryByText(/de 2 tenants/)).toBeNull();
   });
@@ -145,6 +146,7 @@ describe("Empresas — onda 7", () => {
   it("ligado: lupa, pílulas por estado, avatar na 1ª coluna e ações preservadas", async () => {
     envolver(<TenantsClient />, true);
     await screen.findByText("Clínica Bem Estar");
+    expect(screen.getByRole("heading", { name: "Empresas" })).toBeTruthy();
     expect(document.querySelector("[data-rd-lupa='campo']")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Todos\s*2/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Suspenso\s*1/ })).toBeTruthy();
@@ -184,6 +186,7 @@ describe("Admins da plataforma — onda 7", () => {
   it("desligado: aviso do DBA como cartão e tabela de sempre", async () => {
     envolver(<PlatformAdminsClient />, false);
     await screen.findByText("filipe@h.com");
+    expect(screen.getByRole("heading", { name: "Platform Admins" })).toBeTruthy();
     expect(document.querySelector("[data-rd-plataforma='faixa-info']")).toBeNull();
     expect(document.querySelector("[data-rd-lupa]")).toBeNull();
   });
@@ -191,6 +194,7 @@ describe("Admins da plataforma — onda 7", () => {
   it("ligado: aviso vira faixa, só leitura (sem botão de adicionar), pílulas Ativo/Revogado", async () => {
     envolver(<PlatformAdminsClient />, true);
     await screen.findByText("Filipe Oliveira");
+    expect(screen.getByRole("heading", { name: "Admins da plataforma" })).toBeTruthy();
     const faixa = document.querySelector("[data-rd-plataforma='faixa-info']") as HTMLElement;
     expect(faixa).toBeTruthy();
     expect(within(faixa).getByRole("note")).toBeTruthy();

@@ -88,9 +88,9 @@ describe("formulários da plataforma — chave desligada", () => {
 
 describe("formulários da plataforma — chave ligada", () => {
   it.each([
-    ["e-mail", smtp, "Servidor de e-mail desta instalação", "smtp-host"],
-    ["meta", meta, "API Oficial da Meta desta instalação", null],
-    ["google", google, "Google Agenda desta instalação", "google-redirect"],
+    ["e-mail", smtp, "E-mail", "smtp-host"],
+    ["meta", meta, "Meta", null],
+    ["google", google, "Google", "google-redirect"],
   ])("%s: cabeçalho de ponta a ponta e controles intactos", (_n, tela, titulo, testid) => {
     const { container } = com(true, tela);
     const raiz = container.querySelector('[data-rd-faixa="tela"]');

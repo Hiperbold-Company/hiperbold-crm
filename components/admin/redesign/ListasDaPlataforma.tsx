@@ -285,7 +285,7 @@ export function EmpresasLigado({
       <ListaPadrao<AdminTenantRow>
         pontaAPonta
         resumoNoCabecalho
-        rotulo={t("Tenants")}
+        rotulo={t("Empresas")}
         descricao={t("Todas as empresas que usam esta instalação.")}
         acoes={
           <Button asChild size="sm" className="shrink-0" data-rd-plataforma="criar">
@@ -296,7 +296,7 @@ export function EmpresasLigado({
           </Button>
         }
         resumo={[
-          { rotulo: t("Tenants"), valor: `${linhas.length}${mais}` },
+          { rotulo: t("Empresas"), valor: `${linhas.length}${mais}` },
           { rotulo: t("Onboarding"), valor: String(contar(linhas, (l) => estadoDaEmpresa(l) === "onboarding")) },
           { rotulo: t("Suspenso"), valor: String(contar(linhas, (l) => l.status === "suspended")) },
         ]}
@@ -549,7 +549,7 @@ export function AdminsDaPlataformaLigado({
           <DBAOnlyNotice />
         </div>
       }
-      rotulo={t("Platform Admins")}
+      rotulo={t("Admins da plataforma")}
       descricao={t("Administradores com acesso privilegiado à plataforma")}
       resumo={resumo}
       busca={{ placeholder: t("Buscar por nome ou e-mail") }}

@@ -10727,6 +10727,16 @@
   color: var(--color-warning-fg);
   font-size: 13px;
 }
+/* Título do formulário = título das listas: mesma família (a da tela), 24px, peso 700, sem o
+   tracking-tight da classe do h1. */
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] [data-rd-faixa="cabecalho"] h1 {
+  font-family: inherit;
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: normal;
+  margin: 0;
+}
 /* Onda 7 E formularios — fim ────────────────────────────── */
 
 /* Onda 7 E listas1 ───────────────────────────────────────────
@@ -10990,13 +11000,21 @@
 [data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  gap: 14px;
+  padding: 20px 28px 14px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
 }
+/* A caixa de entrada ocupa o <main> inteiro: faixa de ponta a ponta no topo,
+   lista + conversa embaixo (sem o respiro do <main>). */
+[data-redesign="ligado"] main[data-rd-plataforma="conteudo"]:has([data-rd-plataforma="inbox-tela"]) {
+  padding: 0;
+}
 [data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] h1 {
   margin: 0;
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 700;
 }
 [data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] p {
   margin: 2px 0 0;
@@ -11007,6 +11025,7 @@
 }
 [data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] [data-rd-plataforma="busca-campo"] {
   width: 100%;
+  max-width: 320px;
 }
 [data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] [data-rd-plataforma="chip"] {
   min-height: 28px;
@@ -11014,7 +11033,7 @@
   font-size: 13px;
 }
 [data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] [data-rd-plataforma="contador"] {
-  margin-left: 0;
+  margin-left: auto;
   font-size: 13px;
 }
 /* Onda 7 E listas2 — fim ─────────────────────────────── */

@@ -85,7 +85,7 @@ export default async function Page() {
   if (await redesignNaRequisicao()) {
     return (
       <ExtensoesDaInstalacao
-        titulo={t("Extensões da instalação")}
+        titulo={t("Extensões")}
         descricao={t(
           "O que este servidor conhece, de onde veio e quem está usando. Instalar e configurar continua sendo feito dentro de cada empresa.",
         )}

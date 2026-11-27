@@ -126,7 +126,7 @@ export function FormularioDeSmtp({
     >
       <header data-rd-faixa={rd("formulario") ? "cabecalho" : undefined}>
         <h1 className="text-2xl font-semibold tracking-tight">
-          {t("Servidor de e-mail desta instalação")}
+          {rd("formulario") ? t("E-mail") : t("Servidor de e-mail desta instalação")}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {t(

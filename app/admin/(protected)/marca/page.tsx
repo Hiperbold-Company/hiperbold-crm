@@ -98,7 +98,7 @@ export default async function Page() {
   return (
     <div className="space-y-6" data-rd-plataforma={rd("formulario")} data-rd-faixa={rd("formulario") ? "tela" : undefined}>
       <div data-rd-faixa={rd("formulario") ? "cabecalho" : undefined}>
-        <h1 className="text-2xl font-semibold tracking-tight">{traduzir("Marca", idioma)}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{rd("formulario") ? traduzir("Marca da instalação", idioma) : traduzir("Marca", idioma)}</h1>
         <p className="mt-1 text-sm text-text-muted">
           {traduzir(
             "O nome e a cor que este sistema mostra para todo mundo que usa esta instalação.",
