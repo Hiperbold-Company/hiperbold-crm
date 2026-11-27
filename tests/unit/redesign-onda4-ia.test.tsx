@@ -238,7 +238,7 @@ const TELAS: Array<{ nome: string; ui: () => ReactNode; pecas: string[] }> = [
     ),
     pecas: ["conteudo", "barra", "acoes", "grade-materiais"],
   },
-  { nome: "Casos", ui: () => <CaseList />, pecas: ["pilulas"] },
+  // Casos ligado virou o padrão lista da onda 7: ver redesign-onda7-ia-lista.test.tsx.
   {
     nome: "Roteadores",
     ui: () => <RoutersClient initialState={{ routers: [ROTEADOR] }} channelSessions={[{ id: "cs-1", name: "WhatsApp Vendas" }] as never} />,

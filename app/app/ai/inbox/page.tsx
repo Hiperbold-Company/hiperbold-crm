@@ -4,6 +4,7 @@ import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { createClient } from "@/lib/supabase/server";
 import { AgentInboxList } from "./_components/AgentInboxList";
 import { LembreteDeCasoParado } from "./_components/LembreteDeCasoParado";
@@ -35,6 +36,18 @@ export default async function AgentInboxPage() {
         teto: data.lembrete_caso_teto as number,
       };
     }
+  }
+
+  // Com o redesign, o cabeçalho é da própria lista e o lembrete vira "Mais opções".
+  if (await redesignNaRequisicao()) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <AgentInboxList
+          canResolve={canResolve}
+          lembrete={lembrete ? <LembreteDeCasoParado inicial={lembrete} /> : undefined}
+        />
+      </div>
+    );
   }
 
   return (

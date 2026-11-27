@@ -48,6 +48,12 @@ export interface ListaPadraoProps<T> {
   rodape?: ReactNode;
   /** Texto à direita da linha da busca (ex.: "6 de 6 planos"). Recebe quantas linhas o filtro deixa e o total. */
   contador?: (visiveis: number, total: number) => ReactNode;
+  /** Resumo pequeno à direita do título (padrão do v49 nas telas de IA), em vez dos cartões abaixo dele. */
+  resumoNoCabecalho?: boolean;
+  /** Linha que já nasce aberta no painel (ex.: link `?caso=`). */
+  abertaInicial?: string | null;
+  /** Faixa acima do cabeçalho (ex.: aviso de recurso desligado). */
+  faixa?: ReactNode;
 }
 
 export function ListaPadrao<T>({
@@ -67,12 +73,15 @@ export function ListaPadrao<T>({
   filtrosExtras,
   rodape,
   contador,
+  resumoNoCabecalho,
+  abertaInicial,
+  faixa,
 }: ListaPadraoProps<T>) {
   const t = useT();
   const idTitulo = useId();
   const [busca, setBusca] = useState("");
   const [pilula, setPilula] = useState(pilulas[0]?.id ?? "");
-  const [aberta, setAberta] = useState<string | null>(null);
+  const [aberta, setAberta] = useState<string | null>(abertaInicial ?? null);
 
   const visiveis = useMemo(
     () => linhas.filter((l) => filtrar(l, { busca, pilula })),
@@ -100,16 +109,27 @@ export function ListaPadrao<T>({
   return (
     <div className="relative flex min-h-0 flex-1 bg-[var(--color-bg)] text-[var(--color-text)]">
       <div className="flex min-w-0 flex-1 flex-col">
+        {faixa}
         <header className="flex flex-col gap-3.5 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-7 pb-3.5 pt-5">
           <div className="flex flex-wrap items-start gap-3.5">
             <div className="min-w-60 flex-1">
               <h1 className="m-0 text-xl font-bold">{rotulo}</h1>
               {descricao ? <p className="m-0 mt-1 text-sm text-[var(--color-text-muted)]">{descricao}</p> : null}
             </div>
+            {resumoNoCabecalho && resumo.length > 0 ? (
+              <ul aria-label={t("Resumo")} className="m-0 flex list-none gap-6 p-0" data-rd-lista="resumo-compacto">
+                {resumo.map((r) => (
+                  <li key={r.rotulo} className="flex flex-col">
+                    <strong className="text-sm font-bold leading-tight tabular-nums">{r.valor}</strong>
+                    <span className="text-xs text-[var(--color-text-muted)]">{r.rotulo}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {acoes ? <div className="flex items-center gap-2">{acoes}</div> : null}
           </div>
 
-          {resumo.length > 0 ? (
+          {resumo.length > 0 && !resumoNoCabecalho ? (
           <ul aria-label={t("Resumo")} className="m-0 flex list-none flex-wrap gap-3 p-0">
             {resumo.map((r) => (
               <li

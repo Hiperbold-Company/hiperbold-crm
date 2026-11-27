@@ -29522,6 +29522,25 @@ export const DICIONARIO: Traducoes = {
   "No limite do plano.": { es: "En el límite del plan.", en: "At the plan limit." },
   "Perto do limite do plano.": { es: "Cerca del límite del plan.", en: "Close to the plan limit." },
   "Todos os itens do plano e consumo de IA": { es: "Todos los ítems del plan y consumo de IA", en: "All plan items and AI usage" },
+  // Telas de IA no padrão lista (onda 7).
+  "Com versão nova": { es: "Con versión nueva" },
+  "{n} de {total} ações": { es: "{n} de {total} acciones" },
+  "Versão nova": { es: "Versión nueva" },
+  "Instalada": { es: "Instalada" },
+  "Disponíveis": { es: "Disponibles" },
+  "Nenhuma ação encontrada.": { es: "No se encontró ninguna acción." },
+  "Informativo": { es: "Informativo" },
+  "Alertas abertos": { es: "Alertas abiertas" },
+  "Gravidade crítica": { es: "Gravedad crítica" },
+  "Buscar por alerta": { es: "Buscar por alerta" },
+  "{n} de {total} alertas": { es: "{n} de {total} alertas" },
+  "Gravidade": { es: "Gravedad" },
+  "Casos abertos": { es: "Casos abiertos" },
+  "Buscar por contato ou assunto": { es: "Buscar por contacto o asunto" },
+  "{n} de {total} casos": { es: "{n} de {total} casos" },
+  "Decisões no período": { es: "Decisiones en el período" },
+  "Tipos de decisão": { es: "Tipos de decisión" },
+  "Este recurso precisa ser ligado por um administrador antes de funcionar. Enquanto estiver desligado, nenhuma decisão é tomada.": { es: "Este recurso debe ser activado por un administrador antes de funcionar. Mientras esté desactivado, no se toma ninguna decisión." },
 };
 
 /**

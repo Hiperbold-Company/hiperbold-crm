@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { formatDistanceToNowStrict } from "date-fns";
 
@@ -19,6 +19,8 @@ import { kindLabel, SEVERITY_LABEL, type AgentInboxSeverity } from "@/lib/ai/age
 import { linkDePagamentoSeguro } from "@/lib/cobranca/link";
 import { Bell, Check } from "@/lib/ui/icons";
 import { useT } from "@/hooks/i18n/useT";
+import { ListaPadrao } from "@/components/redesign/ListaPadrao";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { ApiError } from "@/lib/api/types";
 
 const SEVERITY_VARIANT: Record<AgentInboxSeverity, "info" | "warning" | "error"> = {
@@ -27,8 +29,10 @@ const SEVERITY_VARIANT: Record<AgentInboxSeverity, "info" | "warning" | "error">
   critical: "error",
 };
 
-export function AgentInboxList({ canResolve }: { canResolve: boolean }) {
+export function AgentInboxList({ canResolve, lembrete }: { canResolve: boolean; lembrete?: ReactNode }) {
   const t = useT();
+  const ligado = useRedesign();
+  const localeDaData = useLocaleDeData();
   const [tab, setTab] = useState<"open" | "resolved">("open");
   const { data: cachedData, error, isLoading, isError, refetch, isFetching, podeConsultar } = useAgentInbox(tab);
   const acessoNegado = error instanceof ApiError && (error.status === 401 || error.status === 403);
@@ -65,6 +69,168 @@ export function AgentInboxList({ canResolve }: { canResolve: boolean }) {
           )}
         </p>
       </div>
+    );
+  }
+
+  if (ligado) {
+    const itens = data?.items ?? [];
+    const quandoDe = (iso: string) =>
+      formatDistanceToNowStrict(new Date(iso), { addSuffix: true, locale: localeDaData });
+    const rotuloDaGravidade: Record<AgentInboxSeverity, string> = {
+      critical: t("Crítico"),
+      warn: t("Atenção"),
+      info: t("Informativo"),
+    };
+    const contar = (g: AgentInboxSeverity) => itens.filter((i) => i.severity === g).length;
+    return (
+      <ListaPadrao<AgentInboxItem>
+        rotulo={t("Alertas")}
+        descricao={t(
+          "O que o assistente precisou escalar para o time: conexões caídas, tarefas que falharam, atendimentos passados a humanos.",
+        )}
+        resumoNoCabecalho
+        resumo={
+          data
+            ? tab === "open"
+              ? [
+                  { rotulo: t("Alertas abertos"), valor: String(data.open_count) },
+                  { rotulo: t("Gravidade crítica"), valor: String(contar("critical")) },
+                ]
+              : [{ rotulo: t("Alertas abertos"), valor: String(data.open_count) }]
+            : []
+        }
+        acoes={
+          canResolve && tab === "open" && itens.length > 0 ? (
+            <Button variant="outline" disabled={resolveAll.isPending} onClick={() => resolveAll.mutate()}>
+              <Check size={14} aria-hidden />
+              {t("Marcar todos resolvidos")}
+            </Button>
+          ) : undefined
+        }
+        busca={{ placeholder: t("Buscar por alerta") }}
+        pilulas={[
+          { id: "todos", rotulo: t("Todos"), contagem: itens.length },
+          { id: "critical", rotulo: rotuloDaGravidade.critical, contagem: contar("critical") },
+          { id: "warn", rotulo: rotuloDaGravidade.warn, contagem: contar("warn") },
+          { id: "info", rotulo: rotuloDaGravidade.info, contagem: contar("info") },
+        ]}
+        contador={(n, total) =>
+          t("{n} de {total} alertas").replace("{n}", String(n)).replace("{total}", String(total))
+        }
+        filtrosExtras={
+          <>
+            <div role="tablist" aria-label={t("Situação")} className="flex gap-2">
+              {(["open", "resolved"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === v}
+                  onClick={() => setTab(v)}
+                  className={`min-h-[30px] rounded-md border px-3 text-sm ${
+                    tab === v
+                      ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent)]"
+                      : "border-[var(--color-border)] text-[var(--color-text-muted)]"
+                  }`}
+                >
+                  {v === "open" ? `${t("Abertos")}${data ? ` (${data.open_count})` : ""}` : t("Resolvidos")}
+                </button>
+              ))}
+            </div>
+            {isError ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+                <p className="m-0">{t(acessoNegado ? "Seu acesso aos avisos não está disponível. Confira sua sessão e tente novamente." : data ? "Não foi possível atualizar os avisos. A lista abaixo pode estar desatualizada." : "Não foi possível carregar os avisos. Tente novamente.")}</p>
+                <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>{t("Tentar novamente")}</Button>
+              </div>
+            ) : null}
+            {update.isError ? <p role="alert" className="m-0 text-sm text-destructive">{t("Não foi possível atualizar este aviso. Tente novamente.")}</p> : null}
+            {resolveAll.isError ? <p role="alert" className="m-0 text-sm text-destructive">{t("Não foi possível resolver todos os avisos. Confira a lista e tente novamente.")}</p> : null}
+          </>
+        }
+        colunas={[
+          {
+            id: "alerta",
+            titulo: t("Alerta"),
+            celula: (item) => (
+              <span className="flex min-w-0 flex-col gap-0.5" data-testid="inbox-item">
+                <span className="font-semibold">{item.title}</span>
+                <span className="text-xs text-[var(--color-text-muted)]">{kindLabel(item.kind, t)}</span>
+                {item.body ? <span className="line-clamp-2 text-xs text-[var(--color-text-muted)]">{item.body}</span> : null}
+                {item.destination.orientacao ? (
+                  <span className="text-xs text-[var(--color-text-muted)]">{t(item.destination.orientacao)}</span>
+                ) : null}
+              </span>
+            ),
+          },
+          {
+            id: "gravidade",
+            titulo: t("Gravidade"),
+            celula: (item) => <Badge variant={SEVERITY_VARIANT[item.severity]}>{rotuloDaGravidade[item.severity]}</Badge>,
+          },
+          {
+            id: "quando",
+            titulo: t("Quando"),
+            celula: (item) => <span className="whitespace-nowrap text-[var(--color-text-muted)]">{quandoDe(item.created_at)}</span>,
+          },
+          {
+            id: "acoes",
+            titulo: t("Ações"),
+            celula: (item) => (
+              <span className="flex flex-wrap items-center gap-2">
+                {item.destination.estado === "disponivel" ? (
+                  <Button asChild size="sm" variant="link" className="h-auto whitespace-normal px-0 text-left">
+                    <Link href={item.destination.href}>{t(item.destination.rotulo)}</Link>
+                  </Button>
+                ) : null}
+                {linkDePagamentoSeguro(item.link_de_pagamento) ? (
+                  <Button asChild size="sm">
+                    <a href={linkDePagamentoSeguro(item.link_de_pagamento) ?? undefined} target="_blank" rel="noopener noreferrer">
+                      {t("Pagar agora")}
+                    </a>
+                  </Button>
+                ) : null}
+                {canResolve ? (
+                  item.status === "resolved" ? (
+                    <Button size="sm" variant="ghost" disabled={update.isPending} onClick={() => update.mutate({ id: item.id, status: "open" })}>
+                      {t("Reabrir")}
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="outline" disabled={update.isPending} onClick={() => update.mutate({ id: item.id, status: "resolved" })}>
+                      <Check size={14} aria-hidden />
+                      {t("Marcar resolvido")}
+                    </Button>
+                  )
+                ) : null}
+              </span>
+            ),
+          },
+        ]}
+        linhas={itens}
+        chave={(item) => item.id}
+        filtrar={(item, { busca, pilula }) =>
+          (pilula === "todos" || item.severity === pilula) &&
+          `${item.title} ${item.body ?? ""}`.toLowerCase().includes(busca.trim().toLowerCase())
+        }
+        rodape={
+          lembrete ? (
+            <details className="w-full max-w-3xl">
+              <summary className="cursor-pointer text-xs font-medium text-[var(--color-text-muted)]">
+                {t("Mais opções")}
+              </summary>
+              <div className="mt-3">{lembrete}</div>
+            </details>
+          ) : undefined
+        }
+        vazio={
+          isLoading ? (
+            <Skeleton className="mx-auto h-10 w-full" />
+          ) : tab === "open" ? (
+            t("Nenhum aviso em aberto")
+          ) : (
+            t("Nenhum aviso resolvido")
+          )
+        }
+      />
     );
   }
 

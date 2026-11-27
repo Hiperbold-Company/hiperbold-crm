@@ -15,11 +15,15 @@ import { CaretLeft, Robot } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDaIa } from "@/lib/redesign/ia";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { ListaPadrao } from "@/components/redesign/ListaPadrao";
 import { CaseDetail } from "./CaseDetail";
 
 export function CaseList({ heading }: { heading?: ReactNode } = {}) {
   const t = useT();
   const rd = useMarcaDaIa();
+  const ligado = useRedesign();
+  const localeDaData = useLocaleDeData();
   const [tab, setTab] = useState<"open" | "resolved">("open");
   // Deep link: o aviso "um atendimento espera decisão" na Central manda para cá
   // com o id do caso. Sem isto ele abriria a LISTA, e quem clicou teria que
@@ -49,6 +53,123 @@ export function CaseList({ heading }: { heading?: ReactNode } = {}) {
       : listRef.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
     target?.focus({ preventScroll: true });
   }, [selectedId]);
+
+  if (ligado) {
+    const casos = data?.cases ?? [];
+    const statusPresentes = Array.from(new Set(casos.map((c) => c.status)));
+    const iniciais = (nome: string | null) =>
+      (nome ?? "?")
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() ?? "")
+        .join("") || "?";
+    return (
+      <ListaPadrao<CaseListItem>
+        rotulo={t("Casos")}
+        descricao={t(
+          "Quando a IA trava em algo que só um humano resolve, ela abre um caso aqui — e continua conversando com o cliente enquanto espera sua resposta.",
+        )}
+        resumoNoCabecalho
+        resumo={data ? [{ rotulo: t("Casos abertos"), valor: String(data.open_count) }] : []}
+        busca={{ placeholder: t("Buscar por contato ou assunto") }}
+        pilulas={[
+          { id: "todos", rotulo: t("Todos"), contagem: casos.length },
+          ...statusPresentes.map((st) => ({
+            id: st,
+            rotulo: t(STATUS_LABEL[st]),
+            contagem: casos.filter((c) => c.status === st).length,
+          })),
+        ]}
+        contador={(n, total) =>
+          t("{n} de {total} casos").replace("{n}", String(n)).replace("{total}", String(total))
+        }
+        filtrosExtras={
+          <div role="tablist" aria-label={t("Situação")} className="flex gap-2">
+            {(["open", "resolved"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={tab === v}
+                onClick={() => setTab(v)}
+                className={`min-h-[30px] rounded-md border px-3 text-sm ${
+                  tab === v
+                    ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent)]"
+                    : "border-[var(--color-border)] text-[var(--color-text-muted)]"
+                }`}
+              >
+                {v === "open" ? `${t("Abertos")}${data ? ` (${data.open_count})` : ""}` : t("Concluídos")}
+              </button>
+            ))}
+          </div>
+        }
+        colunas={[
+          {
+            id: "contato",
+            titulo: t("Contato"),
+            celula: (c) => (
+              <span className="flex min-w-0 items-center gap-2.5" data-testid="case-item">
+                <span
+                  aria-hidden
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] text-xs font-semibold text-[var(--color-accent)]"
+                >
+                  {iniciais(c.contact_name)}
+                </span>
+                <span className="truncate font-semibold">{c.contact_name ?? t("Contato sem nome")}</span>
+              </span>
+            ),
+          },
+          {
+            id: "assunto",
+            titulo: t("Assunto"),
+            celula: (c) => (
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="truncate">{c.title}</span>
+                <span className="text-xs text-[var(--color-text-muted)]">{t(tipoDeCasoLabel(c.kind))}</span>
+              </span>
+            ),
+          },
+          {
+            id: "status",
+            titulo: t("Status"),
+            celula: (c) => <Badge variant={STATUS_BADGE_VARIANT[c.status]}>{t(STATUS_LABEL[c.status])}</Badge>,
+          },
+          {
+            id: "quando",
+            titulo: t("Quando"),
+            celula: (c) => (
+              <span className="whitespace-nowrap text-[var(--color-text-muted)]">
+                {formatDistanceToNowStrict(new Date(c.opened_at), { addSuffix: true, locale: localeDaData })}
+              </span>
+            ),
+          },
+        ]}
+        linhas={casos}
+        chave={(c) => c.id}
+        filtrar={(c, { busca, pilula }) =>
+          (pilula === "todos" || c.status === pilula) &&
+          `${c.contact_name ?? ""} ${c.title}`.toLowerCase().includes(busca.trim().toLowerCase())
+        }
+        abertaInicial={idDaUrl}
+        tituloDoPainel={(c) => c.title}
+        painel={(c) => (
+          <div data-testid="case-detail" role="region" aria-label={t("Detalhes do caso")} className="flex min-h-0 flex-col">
+            <CaseDetail caseId={c.id} />
+          </div>
+        )}
+        vazio={
+          isLoading ? (
+            <Skeleton className="mx-auto h-10 w-full" />
+          ) : tab === "open" ? (
+            t("Nenhum caso aberto")
+          ) : (
+            t("Nenhum caso concluído")
+          )
+        }
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 md:gap-6">

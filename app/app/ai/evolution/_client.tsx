@@ -22,6 +22,8 @@ import { EvolutionTimeline } from "@/components/ai/EvolutionTimeline";
 import { useEvolution } from "@/hooks/ai/useEvolution";
 import type { EvolutionPayload } from "@/lib/ai/evolution/aggregate";
 import { useT } from "@/hooks/i18n/useT";
+import { CabecalhoDeTela } from "@/components/redesign/CabecalhoDeTela";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 /**
  * O painel responde UMA pergunta do dono do negócio: "o que meu agente aprendeu
@@ -343,6 +345,63 @@ export function EvolutionClient({ defaultRange }: { defaultRange: { from: string
   const [from, setFrom] = React.useState(defaultRange.from);
   const [to, setTo] = React.useState(defaultRange.to);
   const q = useEvolution({ from, to });
+  const ligado = useRedesign();
+
+  const erroOuCarregando = q.error ? (
+    <Card className="p-6 text-sm" data-testid="evolution-erro">
+      {t(
+        "Não conseguimos carregar os números agora. Recarregue a página em alguns instantes — se continuar assim, avise quem cuida da sua instalação.",
+      )}
+    </Card>
+  ) : !q.data ? (
+    <Carregando />
+  ) : null;
+
+  if (ligado) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
+        <CabecalhoDeTela
+          rotulo={t("Evolução da IA")}
+          descricao={t(
+            "O que seu agente aprendeu no período, o que ele fez com isso, o que mudou no seu resultado — e o que ainda está travando.",
+          )}
+          resumo={
+            q.data
+              ? [
+                  { rotulo: t("Regras que você ensinou"), valor: num(q.data.learned.memory_entries) },
+                  { rotulo: t("Melhorias que você aprovou"), valor: num(q.data.learned.proposals_applied) },
+                  { rotulo: t("Casos que precisaram de uma pessoa"), valor: taxaDeAjuda(q.data.outcome.handoff_rate, t) },
+                ]
+              : []
+          }
+          barra={
+            <>
+              <div className="space-y-1">
+                <Label htmlFor="evolution-de" className="text-xs text-text-muted">
+                  {t("De")}
+                </Label>
+                <Input id="evolution-de" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="evolution-ate" className="text-xs text-text-muted">
+                  {t("Até")}
+                </Label>
+                <Input id="evolution-ate" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+              </div>
+              <p className="m-0 pb-2 text-xs text-[var(--color-text-muted)]">
+                {t(
+                  "Todos os números desta página são só deste intervalo. Mude as datas para comparar um mês com o outro.",
+                )}
+              </p>
+            </>
+          }
+        />
+        <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-auto px-7 pb-10 pt-5">
+          {erroOuCarregando ?? (q.data ? <Conteudo payload={q.data} /> : null)}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-8">
