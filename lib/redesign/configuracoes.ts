@@ -24,7 +24,10 @@ export type PecaDasConfiguracoes =
   | "atalho"
   | "cartao"
   | "linha"
-  | "barra-de-salvar";
+  | "barra-de-salvar"
+  | "nova-etiqueta"
+  | "barra-de-busca"
+  | "nota";
 
 export type MarcaDasConfiguracoes = (
   peca: PecaDasConfiguracoes,

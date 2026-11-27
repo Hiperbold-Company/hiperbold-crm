@@ -9608,6 +9608,434 @@
 }
 /* redesign: onda7 automacoes — fim ─────────────────────── */
 
+/* redesign: onda7 equipe, distribuição e tags ───────────────────────────────
+   Equipe (Pessoas), Distribuição de atendimento e Tags, v49. Marcas
+   `data-rd-ajustes` / `data-rd-configuracoes`; toda regra começa por
+   `[data-redesign="ligado"]`. Cobrado por redesign-onda7-equipe/-distribuicao/-tags. */
+
+/* ---- Equipe › Pessoas ---- */
+[data-redesign="ligado"] [data-rd-ajustes="selo-de-aba"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-barra"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-busca"] {
+  box-sizing: border-box;
+  width: 280px;
+  max-width: 100%;
+  height: 38px;
+  padding: 0 12px 0 36px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-resumo"] {
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-cabeca"],
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-cabeca"] {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] {
+  min-height: 58px;
+  border-top: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"][data-revogado="sim"] {
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="pessoa"] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="papel"],
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="setores"] {
+  flex: none;
+  width: 128px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="status"],
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="carga"] {
+  flex: none;
+  width: 104px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="capacidade"] {
+  flex: none;
+  width: 186px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="menu"] {
+  flex: none;
+  width: 36px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoa"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoa"] > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoa-nome"] {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoa-email"] {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-ajustes="avatar"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-size: 13px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-ajustes="seletor"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="seletor"]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="selo-papel"],
+[data-redesign="ligado"] [data-rd-ajustes="selo-sem-acesso"],
+[data-redesign="ligado"] [data-rd-ajustes="pilula"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  font-size: 12px;
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-ajustes="selo-sem-acesso"] {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-ajustes="setores-da-pessoa"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="status"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="ponto"] {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="status"][data-tom="ok"] [data-rd-ajustes="ponto"] {
+  background: var(--color-success);
+}
+[data-redesign="ligado"] [data-rd-ajustes="status"][data-tom="aviso"] [data-rd-ajustes="ponto"] {
+  background: var(--color-warning);
+}
+[data-redesign="ligado"] [data-rd-ajustes="capacidade"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="capacidade-campo"] {
+  box-sizing: border-box;
+  width: 48px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  text-align: center;
+}
+[data-redesign="ligado"] [data-rd-ajustes="carga"] {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="carga-texto"] {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-ajustes="carga-trilho"] {
+  display: block;
+  width: 88px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-ajustes="carga-barra"] {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-ajustes="carga-barra"][data-cheia="sim"] {
+  background: var(--color-warning);
+}
+[data-redesign="ligado"] [data-rd-ajustes="mudo"] {
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-vazio"] {
+  padding: 32px 16px;
+  border-top: 1px solid var(--color-border);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="papeis"] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-ajustes="papeis"] h2 {
+  margin: 0;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-ajustes="papeis-grade"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="papeis-grade"] p {
+  margin: 0;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="papeis-grade"] strong {
+  font-weight: 600;
+  color: var(--color-text);
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-cabeca"] {
+    display: none;
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] {
+    flex-wrap: wrap;
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="papeis-grade"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- Distribuição de atendimento ---- */
+[data-redesign="ligado"] [data-rd-ajustes="ancoras"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="ancoras"] > span {
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="ancoras"] a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+[data-redesign="ligado"] [data-rd-ajustes="ancoras"] a:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-ajustes="secao"][id^="sec-"] {
+  scroll-margin-top: 16px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="linha"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+  gap: 2px 24px;
+  align-items: center;
+  max-width: none;
+}
+[data-redesign="ligado"] [data-rd-ajustes="linha"] > label {
+  grid-column: 1;
+  grid-row: 1;
+}
+[data-redesign="ligado"] [data-rd-ajustes="linha"] > :is(input, select) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-ajustes="linha"] > p {
+  grid-column: 1;
+  grid-row: 2;
+}
+[data-redesign="ligado"] [data-rd-ajustes="linha"] > [data-rd-ajustes="seletor"] {
+  min-height: 38px;
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-ajustes="linha"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="linha"] > :is(label, input, select, p) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+/* ---- Tags ---- */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-faixa="tela"] > [data-rd-configuracoes="cabecalho"]:has(> [data-rd-configuracoes="nova-etiqueta"]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 16px;
+  }
+}
+[data-redesign="ligado"] [data-rd-configuracoes="cabecalho"] > div:first-child:has(+ [data-rd-configuracoes="nova-etiqueta"]) {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="nova-etiqueta"] {
+  margin-top: 22px;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="nova-etiqueta"]:has([role="group"]) {
+  flex: 1 1 100%;
+  margin-top: 0;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="barra-de-busca"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="barra-de-busca"] > span {
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="etiqueta"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="etiqueta"] > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="ponto-de-cor"] {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="etiqueta-nome"] {
+  font-size: 14px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="etiqueta-descricao"] {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table thead {
+  background: transparent;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table th {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table td:last-child button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table td:last-child button:last-child {
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="nota"] {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+/* redesign: onda7 equipe, distribuição e tags — fim ─────────────────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela
