@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,14 +16,18 @@ import {
 import { useT } from "@/hooks/i18n/useT";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useActivityReport } from "@/hooks/reports/useActivityReport";
+import { useRedesign } from "@/lib/redesign/contexto";
 import type {
   LinhaDeAtividade,
   LinhaDeAtor,
   LinhaDeTipo,
   LinhaDoDia,
+  RelatorioDeAtividades,
 } from "@/lib/reports/atividades";
 import { ClockCounterClockwise } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
+
+import { AtividadesPorAtor } from "./AtividadesPorAtor";
 
 const PERIODOS = [7, 30, 90] as const;
 
@@ -97,6 +101,7 @@ function SerieDiaria({ dias }: { dias: LinhaDoDia[] }) {
 
 export function ActivityReportClient() {
   const t = useT();
+  const redesign = useRedesign();
   const [dias, setDias] = useState<number>(7);
 
   // O atendente mora na URL (`?atendente=<user_id>`), como os outros filtros do
@@ -208,7 +213,7 @@ export function ActivityReportClient() {
           primary={{ label: t("Ver conversas"), href: "/app/inbox" }}
         />
       ) : (
-        <>
+        <ComRedesign redesign={redesign} relatorio={relatorio} rotulo={t("Ver linha do tempo e gráficos")}>
           {/* A PERGUNTA, respondida em três números: quanto foi gente, quanto
               foi agente, quanto não foi nem um nem outro. */}
           <div className="grid gap-3 sm:grid-cols-3">
@@ -325,9 +330,40 @@ export function ActivityReportClient() {
               )}
             </CardContent>
           </Card>
-        </>
+        </ComRedesign>
       )}
     </div>
+  );
+}
+
+/**
+ * Chave desligada: os filhos saem soltos, como sempre. Ligada: a tabela por
+ * ator do protótipo vem primeiro e o que a tela já fazia (origem, série,
+ * rankings, linha do tempo) fica recolhido num `<details>` — nada desmonta de
+ * quem consulta, só se esconde.
+ */
+function ComRedesign({
+  redesign,
+  relatorio,
+  rotulo,
+  children,
+}: {
+  redesign: boolean;
+  relatorio: RelatorioDeAtividades;
+  rotulo: string;
+  children: ReactNode;
+}) {
+  if (!redesign) return <>{children}</>;
+  return (
+    <>
+      <AtividadesPorAtor relatorio={relatorio} />
+      <details data-rd-atividades="mais" className="group">
+        <summary className="rd-fs-15 cursor-pointer font-semibold text-accent outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40">
+          {rotulo}
+        </summary>
+        <div className="mt-4 flex flex-col gap-6">{children}</div>
+      </details>
+    </>
   );
 }
 
