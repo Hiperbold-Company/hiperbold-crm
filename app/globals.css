@@ -9608,6 +9608,355 @@
 }
 /* redesign: onda7 automacoes — fim ─────────────────────── */
 
+/* redesign: onda7 configuracoes C ───────────────────────────────
+   App no celular, LGPD, Recursos opcionais e Servidor MCP externo
+   (AppCelular / LGPD / RecursosOpcionais / ServidorMCP .dc.html).
+   TODA regra começa por `[data-redesign="ligado"]`; peças vêm de
+   `data-rd-ajustes` (`lib/redesign/ajustes.ts`). */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-configuracoes="area"] > div[data-rd-ajustes="pagina-cfg"][data-rd-faixa="tela"] {
+    max-width: none;
+    gap: 18px;
+  }
+}
+[data-redesign="ligado"] [data-rd-ajustes="pagina-cfg"] [data-rd-faixa="cabecalho"] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pagina-cfg"] [data-rd-faixa="cabecalho"] h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pagina-cfg"] [data-rd-faixa="cabecalho"] p {
+  margin: 0;
+  max-width: 760px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+/* Cartão do protótipo (.cartao-cfg): 12px de raio, 20x22, vão de 14. */
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  padding: 20px 22px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  list-style: none;
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] h2,
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] h3 {
+  font-size: 16px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] label > span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] input[readonly] {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+/* Grade de duas colunas (cartões lado a lado). */
+[data-redesign="ligado"] [data-rd-ajustes="grade-cfg"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 900px) {
+  [data-redesign="ligado"] [data-rd-ajustes="grade-cfg"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+[data-redesign="ligado"] ul[data-rd-ajustes="grade-cfg"] {
+  gap: 16px;
+}
+
+/* Coluna única de largura de formulário (Servidor MCP). */
+[data-redesign="ligado"] div[data-rd-ajustes="lista-cfg"] {
+  display: flex;
+  max-width: 720px;
+  flex-direction: column;
+  gap: 18px;
+}
+[data-redesign="ligado"] details[data-rd-ajustes="lista-cfg"] > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] [data-slot="card"][data-rd-ajustes="lista-cfg"] {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Cabeça do cartão: ícone, texto e controle na mesma linha. */
+[data-redesign="ligado"] div[data-rd-ajustes="linha-pedido"] {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+[data-redesign="ligado"] div[data-rd-ajustes="linha-pedido"] > div:not([data-rd-ajustes]) {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="icone-q"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] div[data-rd-ajustes="icone-q"][role="img"] {
+  width: 156px;
+  height: 156px;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 12px;
+  background: #ffffff;
+}
+[data-redesign="ligado"] [data-rd-ajustes="icone-q"] img {
+  display: block;
+}
+
+/* Interruptor (.switch): 40x24, só leitura em Recursos opcionais. */
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"] {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-border-strong);
+  cursor: default;
+}
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"][aria-checked="true"] {
+  background: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"] > span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"][aria-checked="true"] > span {
+  left: 19px;
+}
+
+/* Pílula / segmento (abas iPhone/Android, Abertos/Encerrados/Todos, etiquetas). */
+[data-redesign="ligado"] span[data-rd-ajustes="pilula"] {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] div[data-rd-ajustes="pilula"] {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] div[data-rd-ajustes="pilula"] > button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+[data-redesign="ligado"] div[data-rd-ajustes="pilula"] > button:is([aria-selected="true"], [aria-pressed="true"]) {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+[data-redesign="ligado"] div[data-rd-ajustes="pilula"] > button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* Passos numerados. */
+[data-redesign="ligado"] ol[data-rd-ajustes="passos-cfg"] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 0 20px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Faixas: informativa (cinza) e de aviso (amarela). */
+[data-redesign="ligado"] p[data-rd-ajustes="aviso-info"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] p[data-rd-ajustes="aviso-info"] > svg {
+  flex: none;
+}
+[data-redesign="ligado"] p[data-rd-ajustes="aviso-amarelo"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--color-warning-bg);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"] {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"][data-status="received"],
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"][data-status="completed"] {
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"][data-status="processing"],
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"][data-status="pending_review"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"][data-status="failed"] {
+  background: var(--color-error-bg);
+  color: var(--color-error-fg);
+}
+
+/* Rodapé do cartão / fila de botões. */
+[data-redesign="ligado"] div[data-rd-ajustes="acoes-cfg"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+[data-redesign="ligado"] li[data-rd-ajustes="cartao-cfg"] > div[data-rd-ajustes="acoes-cfg"] {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] li[data-rd-ajustes="cartao-cfg"] > div[data-rd-ajustes="acoes-cfg"] > span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Campo com botão ao lado ("Mostrar" da chave). */
+[data-redesign="ligado"] [data-rd-ajustes="campo-com-botao"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="campo-com-botao"] > input {
+  flex: 1;
+}
+
+/* LGPD: lista de pedidos dentro do cartão, linhas altas com chevron. */
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] [data-slot="table-head"] {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] tr[data-rd-ajustes="linha-pedido"] > td:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] tr[data-rd-ajustes="linha-pedido"] > td:first-child [data-rd-ajustes="icone-q"] {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+[data-redesign="ligado"] tr[data-rd-ajustes="linha-pedido"] small {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] tr[data-rd-ajustes="linha-pedido"] > td[data-tom="erro"] > span {
+  color: var(--color-error-fg);
+  font-weight: 600;
+}
+/* redesign: onda7 configuracoes C — fim ─────────────────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela

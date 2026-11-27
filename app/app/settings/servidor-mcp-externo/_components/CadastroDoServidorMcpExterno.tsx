@@ -46,6 +46,7 @@ import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
 import { irAoDesafioDeMfa } from "@/lib/auth/ir-ao-desafio-de-mfa";
 import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 /** Todo motivo de recusa que as DUAS actions sabem devolver. */
 type CodigoDeRecusa =
@@ -83,7 +84,9 @@ interface FerramentaAnunciada {
 
 export function CadastroDoServidorMcpExterno() {
   const rd = useMarcaDosAjustes();
+  const ligado = useRedesign();
   const t = useT();
+  const [mostrarChave, setMostrarChave] = useState(false);
   const [endpoint, setEndpoint] = useState("");
   const [chave, setChave] = useState("");
   const [erro, setErro] = useState<string | null>(null);
@@ -165,15 +168,28 @@ export function CadastroDoServidorMcpExterno() {
     });
   }
 
+  const botaoSalvar = (
+    <Button onClick={salvar} disabled={pendente} data-testid="salvar">
+      {pendente ? t("Salvando…") : t("Salvar")}
+    </Button>
+  );
+  const botaoTestar = (
+    <Button variant="outline" onClick={testar} disabled={pendente} data-testid="testar">
+      {pendente ? t("Testando…") : t("Testar conexão")}
+    </Button>
+  );
+
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
+    <div className="flex max-w-2xl flex-col gap-6" data-rd-ajustes={rd("lista-cfg")}>
       <Card data-rd-ajustes={rd("secao")}>
         <CardHeader>
-          <CardTitle>{t("Endereço e chave")}</CardTitle>
+          <CardTitle>{ligado ? t("Servidor de fora") : t("Endereço e chave")}</CardTitle>
           <CardDescription>
-            {t(
-              "O endereço precisa ser um servidor público em https. Rede interna, localhost e segredo colado no endereço são recusados na hora de salvar.",
-            )}
+            {ligado
+              ? t("Por segurança, não mostramos o que já está salvo. Teste para ver se está funcionando.")
+              : t(
+                  "O endereço precisa ser um servidor público em https. Rede interna, localhost e segredo colado no endereço são recusados na hora de salvar.",
+                )}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -182,22 +198,47 @@ export function CadastroDoServidorMcpExterno() {
             <Input
               id="mcp-endpoint"
               data-testid="endpoint"
-              placeholder="https://erp.example.com/mcp"
+              placeholder={ligado ? "https://mcp.seusistema.com.br/mcp" : "https://erp.example.com/mcp"}
               value={endpoint}
               spellCheck={false}
               onChange={(e) => setEndpoint(e.target.value)}
             />
+            {ligado ? (
+              <p className="text-xs text-muted-foreground">{t("Tem que ser um servidor público, em https.")}</p>
+            ) : null}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="mcp-chave">{t("Chave de acesso")}</Label>
-            <Input
-              id="mcp-chave"
-              data-testid="chave"
-              type="password"
-              value={chave}
-              spellCheck={false}
-              onChange={(e) => setChave(e.target.value)}
-            />
+            {ligado ? (
+              <div data-rd-ajustes="campo-com-botao">
+                <Input
+                  id="mcp-chave"
+                  data-testid="chave"
+                  type={mostrarChave ? "text" : "password"}
+                  placeholder={t("Cole a chave que o sistema de fora gerou")}
+                  value={chave}
+                  spellCheck={false}
+                  onChange={(e) => setChave(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-pressed={mostrarChave}
+                  onClick={() => setMostrarChave((v) => !v)}
+                >
+                  {mostrarChave ? t("Ocultar") : t("Mostrar")}
+                </Button>
+              </div>
+            ) : (
+              <Input
+                id="mcp-chave"
+                data-testid="chave"
+                type="password"
+                value={chave}
+                spellCheck={false}
+                onChange={(e) => setChave(e.target.value)}
+              />
+            )}
             <p className="text-xs text-muted-foreground">
               {t(
                 "A chave é gravada cifrada e não é mostrada de novo: depois de salvar, a tela revela só os quatro últimos caracteres.",
@@ -205,14 +246,27 @@ export function CadastroDoServidorMcpExterno() {
             </p>
           </div>
 
+          {ligado ? (
+            // Ordem do protótipo: Testar conexão, Salvar e, à direita, Remover.
+            <div data-rd-ajustes="acoes-cfg">
+              {botaoTestar}
+              {botaoSalvar}
+              <Button
+                variant="ghost"
+                className="ml-auto w-fit text-destructive"
+                onClick={remover}
+                disabled={pendente}
+                data-testid="remover"
+              >
+                {t("Remover")}
+              </Button>
+            </div>
+          ) : (
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={salvar} disabled={pendente} data-testid="salvar">
-              {pendente ? t("Salvando…") : t("Salvar")}
-            </Button>
-            <Button variant="outline" onClick={testar} disabled={pendente} data-testid="testar">
-              {pendente ? t("Testando…") : t("Testar conexão")}
-            </Button>
+            {botaoSalvar}
+            {botaoTestar}
           </div>
+          )}
           {/*
             A remoção fica SEPARADA do par acima e com a consequência escrita:
             "Remover" ao lado de "Salvar", sem uma linha explicando, é o botão
@@ -223,15 +277,17 @@ export function CadastroDoServidorMcpExterno() {
               "Remover apaga o endereço e a chave desta empresa: a IA deixa de alcançar o servidor de fora.",
             )}
           </p>
-          <Button
-            variant="ghost"
-            className="w-fit text-destructive"
-            onClick={remover}
-            disabled={pendente}
-            data-testid="remover"
-          >
-            {t("Remover")}
-          </Button>
+          {ligado ? null : (
+            <Button
+              variant="ghost"
+              className="w-fit text-destructive"
+              onClick={remover}
+              disabled={pendente}
+              data-testid="remover"
+            >
+              {t("Remover")}
+            </Button>
+          )}
         </CardContent>
       </Card>
 
