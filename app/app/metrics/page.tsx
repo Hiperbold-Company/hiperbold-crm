@@ -56,7 +56,7 @@ export default async function MetricsPage() {
   return (
     <div className="flex h-full flex-col gap-4 sm:gap-6 md:p-6" data-rd-metricas={rd("tela")}>
       <header data-rd-metricas={rd("cabecalho")}>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("Desempenho")}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{rd("tela") ? t("Métricas") : t("Desempenho")}</h1>
         <p className="text-sm text-muted-foreground">
           {canCompare
             ? t("Negócios, origens e atendimento da equipe, com filtro de período, funil e atendente.")

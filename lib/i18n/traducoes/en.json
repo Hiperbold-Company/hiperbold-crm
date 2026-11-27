@@ -14993,7 +14993,6 @@
   "Sequências de tarefas para montar uma vez e aplicar a cada negócio.": "Task sequences you set up once and apply to each deal.",
   "Novo plano de tarefa": "New task plan",
   "{n} de {total} planos": "{n} of {total} plans",
-  "Visão": "View",
   "{n} tarefa em aberto": "{n} open task",
   "{n} tarefas em aberto": "{n} open tasks",
   "Próximas": "Upcoming",
@@ -15013,5 +15012,5 @@
   "Buscar negócio ou telefone": "Search deal or phone",
   "Todos os responsáveis": "All owners",
   "Parados há mais de 7 dias": "Idle for more than 7 days",
-  "Mais filtros": "More filters"
+  "90 dias": "90 days"
 }

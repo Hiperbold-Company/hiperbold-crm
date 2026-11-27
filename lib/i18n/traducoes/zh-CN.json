@@ -6667,7 +6667,6 @@
   "Sequências de tarefas para montar uma vez e aplicar a cada negócio.": "一次设置、可应用到每个商机的任务序列。",
   "Novo plano de tarefa": "新建任务计划",
   "{n} de {total} planos": "{n} / {total} 个计划",
-  "Visão": "视图",
   "{n} tarefa em aberto": "{n} 个未完成任务",
   "{n} tarefas em aberto": "{n} 个未完成任务",
   "Próximas": "即将到来",
@@ -6690,5 +6689,11 @@
   "Buscar negócio ou telefone": "搜索商机或电话",
   "Todos os responsáveis": "所有负责人",
   "Parados há mais de 7 dias": "停滞超过 7 天",
-  "Mais filtros": "更多筛选"
+  "90 dias": "90 天",
+  "7 dias": "7 天",
+  "30 dias": "30 天",
+  "vs. período anterior": "对比上一周期",
+  "Métricas": "指标",
+  "Este mês": "本月",
+  "Mês passado": "上月"
 }

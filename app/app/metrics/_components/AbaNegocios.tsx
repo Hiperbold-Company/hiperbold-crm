@@ -11,11 +11,13 @@
 import { useState } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
 import { useDesempenhoNegocios, useListaDeNegocios, type DesempenhoNegocios } from "@/hooks/metrics/useDesempenho";
 import { Badge } from "@/components/ui/badge";
 import { Paginacao } from "@/components/ui/paginacao";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { TipoDaLista } from "@/lib/metrics/desempenho";
+import { variacaoPercentual, type TipoDaLista } from "@/lib/metrics/desempenho";
 
 import {
   Alternador,
@@ -39,6 +41,19 @@ const CELULA_ROTULADA = "max-md:p-0 max-md:before:mr-1 max-md:before:text-muted-
 
 type Medida = "quantidade" | "valor";
 
+/**
+ * A query do período imediatamente anterior, do mesmo tamanho: [from - (to - from), from).
+ * Só os dois limites mudam; funil e atendente seguem o filtro.
+ */
+function queryDoPeriodoAnterior(query: string, janela: { from: string; to: string }): string {
+  const from = new Date(janela.from).getTime();
+  const to = new Date(janela.to).getTime();
+  const p = new URLSearchParams(query);
+  p.set("from", new Date(from - (to - from)).toISOString());
+  p.set("to", new Date(from).toISOString());
+  return p.toString();
+}
+
 export function AbaNegocios({
   query,
   janela,
@@ -58,6 +73,12 @@ export function AbaNegocios({
   const [tipo, setTipo] = useState<TipoDaLista>("criados");
   const [medida, setMedida] = useState<Medida>("quantidade");
   const { data, isLoading, isError } = useDesempenhoNegocios(query);
+  const rd = useMarcaDasMetricas();
+  const tag = useTagDeIdioma();
+  // Variação contra o período anterior: só com o redesign ligado (com ele
+  // desligado nenhuma requisição nova sai) e só para o que tem série no tempo.
+  const comVariacao = !!rd("kpi");
+  const anterior = useDesempenhoNegocios(queryDoPeriodoAnterior(query, janela), comVariacao);
 
   if (isLoading) return <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>;
   if (isError || !data) return <p className="text-sm text-destructive">{t("Erro ao carregar métricas.")}</p>;
@@ -89,6 +110,16 @@ export function AbaNegocios({
             testId={`cartao-${c.tipo}`}
             valor={d.cartoes[c.tipo].quantidade.toLocaleString()}
             detalhe={dinheiro(d.cartoes[c.tipo].valor_cents, moeda)}
+            variacao={
+              comVariacao && (c.tipo === "criados" || c.tipo === "ganhos" || c.tipo === "perdidos") && anterior.data
+                ? textoDaVariacao(
+                    variacaoPercentual(d.cartoes[c.tipo].quantidade, anterior.data.data.cartoes[c.tipo].quantidade),
+                    c.tipo === "perdidos",
+                    tag,
+                    t("vs. período anterior"),
+                  )
+                : null
+            }
           />
         ))}
       </div>
@@ -153,6 +184,18 @@ export function AbaNegocios({
       <PrevisaoPanel />
     </div>
   );
+}
+
+/** "+11,2% vs. período anterior"; `null` sem base (período anterior zerado). Perder mais é pior, então perdidos inverte o tom. */
+function textoDaVariacao(
+  pct: number | null,
+  subirEMau: boolean,
+  tag: string,
+  sufixo: string,
+): { texto: string; bom: boolean } | null {
+  if (pct === null) return null;
+  const n = new Intl.NumberFormat(tag, { maximumFractionDigits: 1, signDisplay: "exceptZero" }).format(pct);
+  return { texto: `${n}% ${sufixo}`, bom: subirEMau ? pct <= 0 : pct >= 0 };
 }
 
 function nomeDe(

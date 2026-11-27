@@ -11550,7 +11550,6 @@
   "Sequências de tarefas para montar uma vez e aplicar a cada negócio.": "Bir kez kurup her fırsata uyguladığınız görev dizileri.",
   "Novo plano de tarefa": "Yeni görev planı",
   "{n} de {total} planos": "{total} plandan {n}",
-  "Visão": "Görünüm",
   "{n} tarefa em aberto": "{n} açık görev",
   "{n} tarefas em aberto": "{n} açık görev",
   "Próximas": "Yaklaşan",
@@ -11571,5 +11570,9 @@
   "Buscar negócio ou telefone": "Fırsat veya telefon ara",
   "Todos os responsáveis": "Tüm sorumlular",
   "Parados há mais de 7 dias": "7 günden uzun süredir bekleyen",
-  "Mais filtros": "Daha fazla filtre"
+  "90 dias": "90 gün",
+  "vs. período anterior": "önceki döneme göre",
+  "Métricas": "Metrikler",
+  "Este mês": "Bu ay",
+  "Mês passado": "Geçen ay"
 }
