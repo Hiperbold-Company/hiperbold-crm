@@ -11,6 +11,7 @@ import { CampoEditavel, type LinhaDaInstalacao } from "@/components/admin/CampoD
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
 import { MENSAGEM_DA_RECUSA_DE_ESCRITA, ehRecusaDeEscrita } from "@/lib/auth/recusa-de-escrita-de-admin";
 import type { SmtpSecurity } from "@/lib/email/config";
 import type { Idioma } from "@/lib/i18n/idiomas";
@@ -58,6 +59,7 @@ export function FormularioDeSmtp({
   idioma,
 }: Props) {
   const t = useT();
+  const rd = useMarcaDaPlataforma();
   const router = useRouter();
   const [form, setForm] = useState({
     host,
@@ -117,8 +119,12 @@ export function FormularioDeSmtp({
     });
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
-      <header>
+    <div
+      className="mx-auto flex max-w-2xl flex-col gap-6 p-6"
+      data-rd-plataforma={rd("formulario")}
+      data-rd-faixa={rd("formulario") ? "tela" : undefined}
+    >
+      <header data-rd-faixa={rd("formulario") ? "cabecalho" : undefined}>
         <h1 className="text-2xl font-semibold tracking-tight">
           {t("Servidor de e-mail desta instalação")}
         </h1>

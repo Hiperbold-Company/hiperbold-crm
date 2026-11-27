@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { loadAuthUser } from "@/lib/auth/server";
 import { estadoDosDestinosInternos } from "@/lib/automation/destinos-internos-autorizados";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { marcaDaPlataforma } from "@/lib/redesign/plataforma";
 
 import { FormularioDeDestinosInternos } from "./_form";
 
@@ -44,9 +46,10 @@ export default async function Page() {
 
   const estado = await estadoDosDestinosInternos();
 
+  const rd = marcaDaPlataforma(await redesignNaRequisicao());
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
+    <div className="space-y-6" data-rd-plataforma={rd("formulario")} data-rd-faixa={rd("formulario") ? "tela" : undefined}>
+      <div className="space-y-1" data-rd-faixa={rd("formulario") ? "cabecalho" : undefined}>
         <h1 className="text-2xl font-semibold tracking-tight">
           {traduzir("Destinos internos", usuario.idioma)}
         </h1>
