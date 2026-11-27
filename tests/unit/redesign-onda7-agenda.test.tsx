@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -234,6 +236,12 @@ describe("Agenda (onda 7) — chave ligada: as peças do protótipo", () => {
     expect(cartao.querySelector('[data-rd-agenda="compromisso-avatar"]')?.textContent).toMatch(/^A/);
     expect(cartao.querySelector('[data-rd-agenda="compromisso-contato"]')?.textContent).toBe("Ana Paula");
     expect(cartao.querySelector('[data-rd-agenda="compromisso-tipo"]')?.textContent).toBe("Consulta");
+  });
+
+  it("acabamento: o dia da semana não trunca e a contagem some antes (regra no CSS)", () => {
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+    expect(css).toMatch(/\[data-rd-agenda="coluna-topo"\] > span:first-child \{[^}]*overflow: visible/);
+    expect(css).toMatch(/@container \(max-width: 170px\) \{\s*\[data-redesign="ligado"\] \[data-rd-agenda="coluna-contagem"\] \{\s*display: none/);
   });
 
   it("celular: faixa de dias, cartões do dia e o '+'", () => {

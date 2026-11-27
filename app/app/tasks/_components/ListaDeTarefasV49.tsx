@@ -180,7 +180,7 @@ function Linha({
       </span>
       <span
         className={cn(
-          "w-[110px] flex-none text-right text-sm tabular-nums",
+          "min-w-[130px] flex-none whitespace-nowrap text-right text-sm tabular-nums",
           atrasada ? "font-semibold text-[var(--color-error)]" : "font-medium text-[var(--color-text-muted)]",
         )}
       >

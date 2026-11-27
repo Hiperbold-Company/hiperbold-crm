@@ -125,6 +125,14 @@ describe("Tarefas — onda 7", () => {
     expect(screen.getAllByLabelText("Ana Paula Ramos").length).toBe(3);
   });
 
+  it("ligado: a data da tarefa fica numa linha só", async () => {
+    renderTela(true);
+    await screen.findByText("Ligar para confirmar o contrato");
+    const datas = document.querySelectorAll('[data-rd-tarefas="linha"] span.tabular-nums');
+    expect(datas.length).toBeGreaterThan(0);
+    datas.forEach((d) => expect(d.className).toContain("whitespace-nowrap"));
+  });
+
   it("ligado: o chip filtra a lista sem nova busca", async () => {
     renderTela(true);
     await screen.findByText("Ligar para confirmar o contrato");

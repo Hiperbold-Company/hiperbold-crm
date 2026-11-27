@@ -8999,6 +8999,60 @@
 }
 /* redesign: onda7 meu plano — fim ─────────────────────── */
 
+/* Agenda (onda 7, acabamento): o dia da semana nunca trunca; "N marcados" cede
+   primeiro (some quando a coluna é estreita); cartão de 1 h cabe sem cortar. */
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"] {
+  container-type: inline-size;
+  overflow: hidden;
+}
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"] > span:first-child {
+  flex: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"] > span:nth-child(2) {
+  flex: none;
+}
+@container (max-width: 170px) {
+  [data-redesign="ligado"] [data-rd-agenda="coluna-contagem"] {
+    display: none;
+  }
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso"] {
+  gap: 1px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  line-height: 1.2;
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-avatar"] {
+  width: 16px;
+  height: 16px;
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-contato"],
+[data-redesign="ligado"] [data-rd-agenda="compromisso-tipo"] {
+  line-height: 1.25;
+}
+
+/* Contatos (onda 7, acabamento): cabeçalho da tabela em caixa alta 11px/600,
+   apagado; setas de ordenação discretas e sem quebrar o rótulo. */
+[data-redesign="ligado"] [data-rd-contatos="tabela"] [data-slot="table-head"],
+[data-redesign="ligado"] [data-rd-contatos="tabela"] [data-slot="table-head"] button {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-contatos="tabela"] [data-slot="table-head"] button:hover {
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-contatos="tabela"] [data-slot="table-head"] button svg {
+  width: 9px;
+  height: 9px;
+  opacity: 0.6;
+}
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela

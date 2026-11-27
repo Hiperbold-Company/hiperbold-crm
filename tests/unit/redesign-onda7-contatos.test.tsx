@@ -11,6 +11,8 @@
  *
  * NÃO prova a aparência: jsdom não pinta.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -160,6 +162,11 @@ describe("Contatos — onda 7, chave LIGADA", () => {
     const mais = filtros.querySelector('[data-rd-filtro="mais-filtros"]') as HTMLElement;
     expect(within(mais).getByRole("button", { name: "Pessoais" })).toBeTruthy();
     expect(within(mais).getByRole("button", { name: "25 por página" })).toBeTruthy();
+  });
+
+  it("acabamento: cabeçalho da tabela em caixa alta 11px/600 (regra no CSS)", () => {
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+    expect(css).toMatch(/\[data-slot="table-head"\] button \{\s*font-size: 11px;\s*font-weight: 600;[^}]*text-transform: uppercase;\s*white-space: nowrap/);
   });
 
   it("Só clientes filtra pela etiqueta cliente (na URL)", () => {
