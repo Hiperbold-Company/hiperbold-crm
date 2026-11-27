@@ -63,6 +63,8 @@ describe("Faturamento — onda 7", () => {
     expect(container.querySelector("[data-rd-faturamento]")).toBeNull();
     expect(screen.queryByText("Mês passado")).toBeNull();
     expect(screen.getByTestId("periodo-de")).toBeTruthy();
+    // O cartão antigo "Ticket médio" segue na segunda fileira.
+    expect(screen.getAllByText("Ticket médio")).toHaveLength(1);
   });
 
   it("ligado: seletor de período e os três KPIs do protótipo, com os números do relatório", async () => {
@@ -82,6 +84,10 @@ describe("Faturamento — onda 7", () => {
     // Não perde função: Entrou/Saiu/Saldo e as datas seguem na tela.
     expect(screen.getByText("Entrou")).toBeTruthy();
     expect(screen.getByTestId("periodo-de")).toBeTruthy();
+    // As datas ficam compactas (marca própria) e o cartão antigo "Ticket médio" não duplica o KPI novo.
+    expect(container.querySelector('[data-rd-faturamento="datas"]')).not.toBeNull();
+    expect(screen.getAllByText("Ticket médio")).toHaveLength(1);
+    expect(kpis.textContent).toContain("Ticket médio");
     // Sem dado: nada de previsto nem exportação inventados.
     expect(screen.queryByText("Previsto")).toBeNull();
     expect(screen.queryByText("Exportar")).toBeNull();

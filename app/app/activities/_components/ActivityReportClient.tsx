@@ -190,15 +190,22 @@ export function ActivityReportClient() {
   }
 
   const { total, resumo, atores, tipos, atividades, truncado, vocabulario } = relatorio;
+  const totalDoRelatorio = (
+    <p className="text-sm text-muted-foreground" data-testid="total-de-atividades">
+      {total} {total === 1 ? t("acontecimento") : t("acontecimentos")}
+    </p>
+  );
+  // Com a chave ligada (e dados), período, atendente e total entram na linha da busca.
+  const compacto = redesign && total > 0;
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-3">
-        {seletor}
-        <p className="text-sm text-muted-foreground" data-testid="total-de-atividades">
-          {total} {total === 1 ? t("acontecimento") : t("acontecimentos")}
-        </p>
-      </div>
+      {compacto ? null : (
+        <div className="flex items-center justify-between gap-3">
+          {seletor}
+          {totalDoRelatorio}
+        </div>
+      )}
 
       {total === 0 ? (
         // Zero é RESPOSTA, não erro: "ninguém mexeu em nada neste período" é
@@ -213,7 +220,17 @@ export function ActivityReportClient() {
           primary={{ label: t("Ver conversas"), href: "/app/inbox" }}
         />
       ) : (
-        <ComRedesign redesign={redesign} relatorio={relatorio} rotulo={t("Ver linha do tempo e gráficos")}>
+        <ComRedesign
+          redesign={redesign}
+          relatorio={relatorio}
+          rotulo={t("Ver linha do tempo e gráficos")}
+          extras={
+            <>
+              {seletor}
+              {totalDoRelatorio}
+            </>
+          }
+        >
           {/* A PERGUNTA, respondida em três números: quanto foi gente, quanto
               foi agente, quanto não foi nem um nem outro. */}
           <div className="grid gap-3 sm:grid-cols-3">
@@ -346,17 +363,19 @@ function ComRedesign({
   redesign,
   relatorio,
   rotulo,
+  extras,
   children,
 }: {
   redesign: boolean;
   relatorio: RelatorioDeAtividades;
   rotulo: string;
+  extras: ReactNode;
   children: ReactNode;
 }) {
   if (!redesign) return <>{children}</>;
   return (
     <>
-      <AtividadesPorAtor relatorio={relatorio} />
+      <AtividadesPorAtor relatorio={relatorio} extras={extras} />
       <details data-rd-atividades="mais" className="group">
         <summary className="rd-fs-15 cursor-pointer font-semibold text-accent outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40">
           {rotulo}

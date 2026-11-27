@@ -258,7 +258,7 @@ export function Faturamento({
         </div>
       ) : null}
 
-      <form className="flex flex-wrap items-end gap-2">
+      <form className="flex flex-wrap items-end gap-2" data-rd-faturamento={ligado ? "datas" : undefined}>
         <label className="flex flex-col gap-1 text-xs text-text-muted">
           {t("De")}
           <input
@@ -379,7 +379,10 @@ function BlocoDaMoeda({
         <Cartao titulo={t("Entrou")} valor={formatCents(totais.entradas_cents, moeda)} destaque />
         <Cartao titulo={t("Saiu")} valor={formatCents(totais.saidas_cents, moeda)} />
         <Cartao titulo={t("Saldo")} valor={formatCents(totais.saldo_cents, moeda)} destaque />
-        <Cartao titulo={t("Ticket médio")} valor={formatCents(totais.ticket_medio_cents, moeda)} />
+        {/* Com a chave ligada o KPI "Ticket médio" de cima já o mostra. */}
+        {ligado ? null : (
+          <Cartao titulo={t("Ticket médio")} valor={formatCents(totais.ticket_medio_cents, moeda)} />
+        )}
       </div>
 
       <p className="text-sm text-text-muted" data-testid="resumo-de-comandas">

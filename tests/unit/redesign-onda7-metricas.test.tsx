@@ -33,6 +33,7 @@ vi.mock("@/lib/api/client", () => ({
 }));
 
 import { AbaNegocios } from "@/app/app/metrics/_components/AbaNegocios";
+import { CartaoKpi } from "@/app/app/metrics/_components/graficos";
 import { FiltrosDeDesempenho } from "@/app/app/metrics/_components/FiltrosDeDesempenho";
 import { MetaDoMesPanel, type MetaDaEmpresa } from "@/app/app/metrics/_components/MetaDoMesPanel";
 import { apiClient } from "@/lib/api/client";
@@ -150,6 +151,36 @@ describe("Métricas — filtro de período", () => {
     // As datas do "Personalizado" seguem alcançáveis.
     fireEvent.click(within(grupo).getByRole("button", { name: "Personalizado" }));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ atalho: "personalizado" }));
+  });
+});
+
+describe("Métricas — filtros soltos e cartões", () => {
+  it("desligada: filtros em cartão com rótulos visíveis e sem período em texto", () => {
+    const { container } = filtros(false);
+    expect(container.querySelector("[data-testid='desempenho-filtros']")?.className).toContain("bg-card");
+    expect(container.querySelector("label.sr-only")).toBeNull();
+    expect(container.querySelector("[data-rd-metricas='periodo-texto']")).toBeNull();
+  });
+
+  it("ligada: selects soltos (rótulo só para leitor de tela), sem cartão, com o período em texto", () => {
+    const { container } = filtros(true);
+    const barra = container.querySelector("[data-testid='desempenho-filtros']") as HTMLElement;
+    expect(barra.className).not.toContain("bg-card");
+    expect(barra.querySelector("label.sr-only")?.textContent).toContain("Funil");
+    expect(screen.getByRole("combobox", { name: "Funil" })).toBeTruthy();
+    expect(barra.querySelector("[data-rd-metricas='periodo-texto']")?.textContent).toMatch(/\d{4}/);
+  });
+
+  it("cartão KPI: a bolinha colorida só existe com a chave desligada", () => {
+    const c = (ligado: boolean) =>
+      render(
+        <Provedores ligado={ligado}>
+          <CartaoKpi titulo="Criados" valor="5" />
+        </Provedores>,
+      ).container.querySelector("[aria-hidden]");
+    expect(c(false)).not.toBeNull();
+    cleanup();
+    expect(c(true)).toBeNull();
   });
 });
 

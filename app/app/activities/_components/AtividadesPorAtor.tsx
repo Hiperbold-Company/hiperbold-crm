@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
 import type { RelatorioDeAtividades } from "@/lib/reports/atividades";
@@ -26,7 +26,14 @@ function iniciais(nome: string): string {
  * `stage_changed`. Mensagens, tarefas, ligações e tempo de resposta por pessoa
  * não vêm da rota — ficam de fora em vez de inventados.
  */
-export function AtividadesPorAtor({ relatorio }: { relatorio: RelatorioDeAtividades }) {
+export function AtividadesPorAtor({
+  relatorio,
+  extras,
+}: {
+  relatorio: RelatorioDeAtividades;
+  /** Período, atendente e total do relatório: entram compactos na linha da busca. */
+  extras?: ReactNode;
+}) {
   const t = useT();
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
@@ -59,12 +66,12 @@ export function AtividadesPorAtor({ relatorio }: { relatorio: RelatorioDeAtivida
     <section data-rd-atividades="tabela" className="flex flex-col gap-4">
       <div className="flex gap-7" data-rd-atividades="resumo">
         <div className="flex flex-col">
-          <strong className="rd-fs-22 font-bold leading-tight tabular-nums">{total}</strong>
-          <span className="text-xs text-muted-foreground">{t("Acontecimentos")}</span>
+          <strong className="rd-fs-13 font-bold leading-tight tabular-nums">{total}</strong>
+          <span className="rd-fs-11 text-muted-foreground">{t("Acontecimentos")}</span>
         </div>
         <div className="flex flex-col">
-          <strong className="rd-fs-22 font-bold leading-tight tabular-nums">{movidos}</strong>
-          <span className="text-xs text-muted-foreground">{t("Negócios movidos")}</span>
+          <strong className="rd-fs-13 font-bold leading-tight tabular-nums">{movidos}</strong>
+          <span className="rd-fs-11 text-muted-foreground">{t("Negócios movidos")}</span>
         </div>
       </div>
 
@@ -105,6 +112,7 @@ export function AtividadesPorAtor({ relatorio }: { relatorio: RelatorioDeAtivida
             </button>
           ))}
         </div>
+        {extras}
         <span role="status" aria-live="polite" className="rd-fs-13 ml-auto text-muted-foreground">
           {linhas.length} {t("de")} {atores.length} {t("linhas")}
         </span>

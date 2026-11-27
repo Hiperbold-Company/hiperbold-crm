@@ -10,6 +10,7 @@
  * nada.
  */
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 import { useTeamMembers } from "@/hooks/team/useTeamMembers";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
@@ -207,10 +208,25 @@ export function FiltrosDeDesempenho({
   const t = useT();
   const equipe = useTeamMembers({ enabled: podeEscolherAtendente });
   const rd = useMarcaDasMetricas();
+  const idioma = useTagDeIdioma();
+  const solto = !!rd("filtros");
+  // Protótipo: selects soltos, sem rótulo visível (o rótulo segue para leitor de tela) e o período em texto.
+  const rotulo = solto ? "sr-only" : "flex flex-col gap-1 text-xs text-muted-foreground";
+  let periodoEmTexto = "";
+  if (solto) {
+    const { from, to } = janelaDosFiltros(filtros);
+    const ultimo = new Date(to.getTime());
+    ultimo.setDate(ultimo.getDate() - 1);
+    periodoEmTexto = new Intl.DateTimeFormat(idioma, { dateStyle: "medium" }).formatRange(from, ultimo);
+  }
 
   return (
     <div
-      className="flex flex-col gap-3 rounded-xl border bg-card p-3 shadow-sm sm:flex-row sm:flex-wrap sm:items-end"
+      className={
+        solto
+          ? "flex flex-wrap items-center gap-3"
+          : "flex flex-col gap-3 rounded-xl border bg-card p-3 shadow-sm sm:flex-row sm:flex-wrap sm:items-end"
+      }
       data-testid="desempenho-filtros"
       data-rd-metricas={rd("filtros")}
     >
@@ -219,7 +235,7 @@ export function FiltrosDeDesempenho({
       ) : (
         <SeletorDePeriodo filtros={filtros} onChange={onChange} />
       )}
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      <label className={rotulo}>
         {t("Funil")}
         <Select
           value={filtros.funil ?? TODOS}
@@ -240,7 +256,7 @@ export function FiltrosDeDesempenho({
       </label>
 
       {podeEscolherAtendente ? (
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <label className={rotulo}>
           {t("Atendente")}
           <Select
             value={filtros.atendente ?? TODOS}
@@ -262,6 +278,11 @@ export function FiltrosDeDesempenho({
             </SelectContent>
           </Select>
         </label>
+      ) : null}
+      {solto ? (
+        <span className="rd-fs-13 text-muted-foreground" data-rd-metricas="periodo-texto">
+          {periodoEmTexto}
+        </span>
       ) : null}
     </div>
   );
