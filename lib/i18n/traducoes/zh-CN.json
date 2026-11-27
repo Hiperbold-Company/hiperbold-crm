@@ -6728,5 +6728,21 @@
   "Perto do limite do plano.": "接近套餐上限。",
   "Todos os itens do plano e consumo de IA": "所有套餐项目和 AI 用量",
   "Avisos": "提醒",
-  "Vencidas": "已逾期"
+  "Vencidas": "已逾期",
+  "Ligadas agora": "当前已开启",
+  "Rodaram este mês": "本月已运行",
+  "Em rascunho": "草稿中",
+  "de {n} automações": "共 {n} 个自动化",
+  "execuções de automações e follow-ups": "自动化和跟进的运行次数",
+  "ainda não publicadas": "尚未发布",
+  "continuam funcionando": "仍在运行",
+  "1 automação": "1 个自动化",
+  "{n} automações": "{n} 个自动化",
+  "1 vez este mês": "本月 1 次",
+  "{n} vezes este mês": "本月 {n} 次",
+  "Precisam de atenção": "需要关注",
+  "nenhuma execução falhou este mês": "本月没有运行失败",
+  "com execução que falhou este mês": "本月有运行失败",
+  "1 falhou": "1 次失败",
+  "{n} falharam": "{n} 次失败"
 }

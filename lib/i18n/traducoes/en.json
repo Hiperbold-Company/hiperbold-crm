@@ -15038,5 +15038,21 @@
   "Perto do limite do plano.": "Close to the plan limit.",
   "Todos os itens do plano e consumo de IA": "All plan items and AI usage",
   "Avisos": "Alerts",
-  "Vencidas": "Overdue"
+  "Vencidas": "Overdue",
+  "Ligadas agora": "On now",
+  "Rodaram este mês": "Ran this month",
+  "Em rascunho": "Drafts",
+  "de {n} automações": "of {n} automations",
+  "execuções de automações e follow-ups": "runs of automations and follow-ups",
+  "ainda não publicadas": "not published yet",
+  "continuam funcionando": "still running",
+  "1 automação": "1 automation",
+  "{n} automações": "{n} automations",
+  "1 vez este mês": "1 time this month",
+  "{n} vezes este mês": "{n} times this month",
+  "Precisam de atenção": "Need attention",
+  "nenhuma execução falhou este mês": "no run failed this month",
+  "com execução que falhou este mês": "with a run that failed this month",
+  "1 falhou": "1 failed",
+  "{n} falharam": "{n} failed"
 }

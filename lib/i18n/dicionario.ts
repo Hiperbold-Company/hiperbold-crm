@@ -29522,6 +29522,24 @@ export const DICIONARIO: Traducoes = {
   "No limite do plano.": { es: "En el límite del plan.", en: "At the plan limit." },
   "Perto do limite do plano.": { es: "Cerca del límite del plan.", en: "Close to the plan limit." },
   "Todos os itens do plano e consumo de IA": { es: "Todos los ítems del plan y consumo de IA", en: "All plan items and AI usage" },
+  // Automações no redesign (onda 7).
+  "Ligadas agora": { es: "Activas ahora", en: "On now" },
+  "Rodaram este mês": { es: "Se ejecutaron este mes", en: "Ran this month" },
+  "Em rascunho": { es: "En borrador", en: "Drafts" },
+  "de {n} automações": { es: "de {n} automatizaciones", en: "of {n} automations" },
+  "execuções de automações e follow-ups": { es: "ejecuciones de automatizaciones y seguimientos", en: "runs of automations and follow-ups" },
+  "ainda não publicadas": { es: "aún sin publicar", en: "not published yet" },
+  "continuam funcionando": { es: "siguen funcionando", en: "still running" },
+  "1 automação": { es: "1 automatización", en: "1 automation" },
+  "{n} automações": { es: "{n} automatizaciones", en: "{n} automations" },
+  "1 vez este mês": { es: "1 vez este mes", en: "1 time this month" },
+  "{n} vezes este mês": { es: "{n} veces este mes", en: "{n} times this month" },
+  // Automações no redesign (onda 7).
+  "Precisam de atenção": { es: "Necesitan atención", en: "Need attention" },
+  "nenhuma execução falhou este mês": { es: "ninguna ejecución falló este mes", en: "no run failed this month" },
+  "com execução que falhou este mês": { es: "con ejecuciones fallidas este mes", en: "with a run that failed this month" },
+  "1 falhou": { es: "1 falló", en: "1 failed" },
+  "{n} falharam": { es: "{n} fallaron", en: "{n} failed" },
 };
 
 /**

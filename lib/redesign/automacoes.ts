@@ -44,7 +44,12 @@ export type PecaDasAutomacoes =
   | "mais-acoes-lista"
   | "paleta"
   | "tela"
-  | "painel";
+  | "painel"
+  | "kpis"
+  | "icone"
+  | "contagem"
+  | "ultima-execucao"
+  | "falhas";
 
 export type MarcaDasAutomacoes = (peca: PecaDasAutomacoes) => PecaDasAutomacoes | undefined;
 
