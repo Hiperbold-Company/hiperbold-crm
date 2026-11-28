@@ -78,10 +78,7 @@ export function MetricsClient({
   const chaveDosFiltros = filtrosParaUrl({ ...efetivos, aba: "negocios" });
   const { query, janela } = useMemo(() => {
     const { from, to } = janelaDosFiltros(efetivos);
-    return {
-      query: queryDaApi(efetivos),
-      janela: { from: from.toISOString(), to: to.toISOString() },
-    };
+    return { query: queryDaApi(efetivos), janela: { from: from.toISOString(), to: to.toISOString() } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chaveDosFiltros]);
 
@@ -124,17 +121,12 @@ export function MetricsClient({
       />
 
       <Tabs value={filtros.aba} onValueChange={(v) => mudar({ ...filtros, aba: v as Aba })}>
-        <TabsList
-          className="w-full justify-start overflow-x-auto sm:w-auto"
-          data-rd-metricas={rd("abas")}
-        >
+        <TabsList className="w-full justify-start overflow-x-auto sm:w-auto" data-rd-metricas={rd("abas")}>
           <TabsTrigger value="negocios">{t("Negócios")}</TabsTrigger>
           <TabsTrigger value="origens">{t("Origens")}</TabsTrigger>
           <TabsTrigger value="atendimento">{t("Atendimento")}</TabsTrigger>
           <TabsTrigger value="atrito">{t("Atrito")}</TabsTrigger>
-          {canCompare ? (
-            <TabsTrigger value="agentes_de_ia">{t("Agentes de IA")}</TabsTrigger>
-          ) : null}
+          {canCompare ? <TabsTrigger value="agentes_de_ia">{t("Agentes de IA")}</TabsTrigger> : null}
         </TabsList>
 
         <TabsContent value="negocios" className="mt-4">
@@ -150,12 +142,12 @@ export function MetricsClient({
                 valores={metasDoMes.data?.data.valores_do_periodo ?? null}
               />
               <AbaNegocios
-                query={query}
-                janela={janela}
-                funilEscolhido={!!efetivos.funil}
-                podeVerPerdas={podeVerPerdas}
-                perdasDaEmpresaToda={!canCompare}
-                currentUserId={currentUserId}
+              query={query}
+              janela={janela}
+              funilEscolhido={!!efetivos.funil}
+              podeVerPerdas={podeVerPerdas}
+              perdasDaEmpresaToda={!canCompare}
+              currentUserId={currentUserId}
               />
             </div>
           ) : null}

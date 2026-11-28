@@ -12,14 +12,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useAttendantMetrics, type AttendantMetric } from "@/hooks/metrics/useAttendantMetrics";
 import { useDesempenhoAtendimento } from "@/hooks/metrics/useDesempenho";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatarDuracao, variacaoPercentual } from "@/lib/metrics/desempenho";
 import { queryDoPeriodoAnterior, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
@@ -64,17 +57,13 @@ export function AbaAtendimento({
   const anterior = useDesempenhoAtendimento(queryDoPeriodoAnterior(query, janela), comVariacao);
 
   if (isLoading) return <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>;
-  if (isError || !data)
-    return <p className="text-sm text-destructive">{t("Erro ao carregar métricas.")}</p>;
+  if (isError || !data) return <p className="text-sm text-destructive">{t("Erro ao carregar métricas.")}</p>;
   const d = data.data;
   const variacao = variacaoPercentual(d.cartoes.atendimentos, d.cartoes.atendimentos_anterior);
 
   return (
     <div className="flex flex-col gap-4">
-      <div
-        className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
-        data-testid="desempenho-cartoes-atendimento"
-      >
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" data-testid="desempenho-cartoes-atendimento">
         <CartaoKpi
           titulo={t("Atendimentos")}
           valor={d.cartoes.atendimentos.toLocaleString()}
@@ -99,22 +88,14 @@ export function AbaAtendimento({
               : null
           }
         />
-        <CartaoKpi
-          titulo={t("Em aberto")}
-          tom="alerta"
-          valor={d.cartoes.em_aberto.toLocaleString()}
-        />
+        <CartaoKpi titulo={t("Em aberto")} tom="alerta" valor={d.cartoes.em_aberto.toLocaleString()} />
         <CartaoKpi
           titulo={t("Aguardando resposta")}
           tom="perda"
           valor={d.cartoes.aguardando.toLocaleString()}
           detalhe={t("cliente falou por último")}
         />
-        <CartaoKpi
-          titulo={t("1ª resposta (média)")}
-          tom="info"
-          valor={formatarDuracao(d.tempos.primeira_resposta_seg)}
-        />
+        <CartaoKpi titulo={t("1ª resposta (média)")} tom="info" valor={formatarDuracao(d.tempos.primeira_resposta_seg)} />
         <CartaoKpi
           titulo={t("Tempo de resposta (média)")}
           tom="info"
@@ -124,10 +105,7 @@ export function AbaAtendimento({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Painel
-          titulo={t("Atendimentos por dia")}
-          descricao={t("Atendimentos iniciados em cada dia.")}
-        >
+        <Painel titulo={t("Atendimentos por dia")} descricao={t("Atendimentos iniciados em cada dia.")}>
           <BarrasPorDia dados={d.diario} chave="atendimentos" />
         </Painel>
         <Painel
@@ -148,14 +126,8 @@ export function AbaAtendimento({
       <PainelQuandoOsClientesEscrevem d={d} />
 
       <div className="grid gap-4 lg:grid-cols-5">
-        <PainelAtendimentosPorAtendente
-          atendentes={d.atendentes}
-          nomeDe={(a) => nome(a, t, currentUserId)}
-        />
-        <PainelRankingDeAtendimento
-          atendentes={d.atendentes}
-          nomeDe={(a) => nome(a, t, currentUserId)}
-        />
+        <PainelAtendimentosPorAtendente atendentes={d.atendentes} nomeDe={(a) => nome(a, t, currentUserId)} />
+        <PainelRankingDeAtendimento atendentes={d.atendentes} nomeDe={(a) => nome(a, t, currentUserId)} />
       </div>
 
       <PerformanceDosAtendentes
@@ -206,13 +178,8 @@ function PerformanceDosAtendentes({
           </TableHeader>
           <TableBody className="max-md:block">
             {linhas.map((a) => (
-              <TableRow
-                key={a.user_id}
-                className="max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:py-2"
-              >
-                <TableCell className="font-medium max-md:col-span-2 max-md:p-0">
-                  {nome(a, t, currentUserId)}
-                </TableCell>
+              <TableRow key={a.user_id} className="max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:py-2">
+                <TableCell className="font-medium max-md:col-span-2 max-md:p-0">{nome(a, t, currentUserId)}</TableCell>
                 <TableCell data-rotulo={t("Ganhos")} className={CELULA_DE_NUMERO}>
                   {a.won}
                 </TableCell>

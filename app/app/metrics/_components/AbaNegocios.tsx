@@ -13,31 +13,22 @@ import { useState } from "react";
 import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
-import {
-  useDesempenhoNegocios,
-  useListaDeNegocios,
-  type DesempenhoNegocios,
-} from "@/hooks/metrics/useDesempenho";
+import { useDesempenhoNegocios, useListaDeNegocios, type DesempenhoNegocios } from "@/hooks/metrics/useDesempenho";
 import { Badge } from "@/components/ui/badge";
 import { Paginacao } from "@/components/ui/paginacao";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { variacaoPercentual, type TipoDaLista } from "@/lib/metrics/desempenho";
 import { queryDoPeriodoAnterior, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
 
-import { Alternador, BarrasHorizontais, BarrasPorDia, CartaoKpi, COR, Painel } from "./graficos";
 import {
-  CELULA_DE_NUMERO,
-  dinheiro,
-  PainelAtendentesComMaisVendas,
-  PainelPercentualDeGanhos,
-} from "./paineis-compartilhados";
+  Alternador,
+  BarrasHorizontais,
+  BarrasPorDia,
+  CartaoKpi,
+  COR,
+  Painel,
+} from "./graficos";
+import { CELULA_DE_NUMERO, dinheiro, PainelAtendentesComMaisVendas, PainelPercentualDeGanhos } from "./paineis-compartilhados";
 import { PerdasPanel } from "./PerdasPanel";
 import { PrevisaoPanel } from "./PrevisaoPanel";
 
@@ -47,8 +38,7 @@ import { PrevisaoPanel } from "./PrevisaoPanel";
  * vem do `data-rotulo` da própria célula. Só classes `max-md:`; no computador a
  * tabela não muda.
  */
-const CELULA_ROTULADA =
-  "max-md:p-0 max-md:before:mr-1 max-md:before:text-muted-foreground max-md:before:content-[attr(data-rotulo)]";
+const CELULA_ROTULADA = "max-md:p-0 max-md:before:mr-1 max-md:before:text-muted-foreground max-md:before:content-[attr(data-rotulo)]";
 
 type Medida = "quantidade" | "valor";
 
@@ -79,8 +69,7 @@ export function AbaNegocios({
   const anterior = useDesempenhoNegocios(queryDoPeriodoAnterior(query, janela), comVariacao);
 
   if (isLoading) return <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>;
-  if (isError || !data)
-    return <p className="text-sm text-destructive">{t("Erro ao carregar métricas.")}</p>;
+  if (isError || !data) return <p className="text-sm text-destructive">{t("Erro ao carregar métricas.")}</p>;
   const d = data.data;
   const moeda = d.moeda;
 
@@ -98,10 +87,7 @@ export function AbaNegocios({
 
   return (
     <div className="flex flex-col gap-4">
-      <div
-        className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"
-        data-testid="desempenho-cartoes-negocios"
-      >
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" data-testid="desempenho-cartoes-negocios">
         {cartoes.map((c) => (
           <CartaoKpi
             key={c.tipo}
@@ -113,14 +99,9 @@ export function AbaNegocios({
             valor={d.cartoes[c.tipo].quantidade.toLocaleString()}
             detalhe={dinheiro(d.cartoes[c.tipo].valor_cents, moeda)}
             variacao={
-              comVariacao &&
-              (c.tipo === "criados" || c.tipo === "ganhos" || c.tipo === "perdidos") &&
-              anterior.data
+              comVariacao && (c.tipo === "criados" || c.tipo === "ganhos" || c.tipo === "perdidos") && anterior.data
                 ? textoDaVariacao(
-                    variacaoPercentual(
-                      d.cartoes[c.tipo].quantidade,
-                      anterior.data.data.cartoes[c.tipo].quantidade,
-                    ),
+                    variacaoPercentual(d.cartoes[c.tipo].quantidade, anterior.data.data.cartoes[c.tipo].quantidade),
                     c.tipo === "perdidos",
                     tag,
                     t("vs. período anterior"),
@@ -170,10 +151,7 @@ export function AbaNegocios({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-5">
-        <PainelPercentualDeGanhos
-          atendentes={d.atendentes}
-          nomeDe={(a) => nomeDe(a, t, currentUserId)}
-        />
+        <PainelPercentualDeGanhos atendentes={d.atendentes} nomeDe={(a) => nomeDe(a, t, currentUserId)} />
         <PainelAtendentesComMaisVendas
           atendentes={d.atendentes}
           moeda={moeda}
@@ -181,18 +159,12 @@ export function AbaNegocios({
         />
       </div>
 
-      <TabelaDeNegocios
-        query={query}
-        tipo={tipo}
-        titulo={cartoes.find((c) => c.tipo === tipo)?.titulo ?? ""}
-      />
+      <TabelaDeNegocios query={query} tipo={tipo} titulo={cartoes.find((c) => c.tipo === tipo)?.titulo ?? ""} />
 
       {podeVerPerdas ? (
         <div className="flex flex-col gap-1">
           <p className="text-xs text-muted-foreground">
-            {t(
-              "Perdas segue o período escolhido; funil e atendente não se aplicam a este relatório.",
-            )}
+            {t("Perdas segue o período escolhido; funil e atendente não se aplicam a este relatório.")}
           </p>
           <PerdasPanel avisoDaEmpresaToda={perdasDaEmpresaToda} janela={janela} />
         </div>
@@ -271,15 +243,7 @@ function Movimentacoes({ d }: { d: DesempenhoNegocios }) {
   );
 }
 
-function TabelaDeNegocios({
-  query,
-  tipo,
-  titulo,
-}: {
-  query: string;
-  tipo: TipoDaLista;
-  titulo: string;
-}) {
+function TabelaDeNegocios({ query, tipo, titulo }: { query: string; tipo: TipoDaLista; titulo: string }) {
   const t = useT();
   const [pagina, setPagina] = useState(1);
   const [chave, setChave] = useState(`${query}|${tipo}`);
@@ -295,11 +259,7 @@ function TabelaDeNegocios({
   return (
     <Painel
       titulo={`${t("Negócios")} — ${titulo}`}
-      descricao={
-        lista
-          ? `${lista.total.toLocaleString()} ${lista.total === 1 ? t("negócio") : t("negócios")}`
-          : undefined
-      }
+      descricao={lista ? `${lista.total.toLocaleString()} ${lista.total === 1 ? t("negócio") : t("negócios")}` : undefined}
     >
       {isLoading ? (
         <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>
@@ -322,22 +282,12 @@ function TabelaDeNegocios({
             </TableHeader>
             <TableBody className="max-md:block">
               {lista.negocios.map((n) => (
-                <TableRow
-                  key={n.id}
-                  className="max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1 max-md:py-2"
-                >
+                <TableRow key={n.id} className="max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1 max-md:py-2">
                   <TableCell className="max-w-64 max-md:col-span-2 max-md:max-w-none max-md:min-w-0 max-md:p-0">
-                    <a
-                      href={`/app/leads/${n.id}`}
-                      className="block truncate font-medium hover:underline"
-                    >
+                    <a href={`/app/leads/${n.id}`} className="block truncate font-medium hover:underline">
                       {n.contato ?? n.titulo}
                     </a>
-                    {n.contato ? (
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {n.titulo}
-                      </span>
-                    ) : null}
+                    {n.contato ? <span className="block truncate text-xs text-muted-foreground">{n.titulo}</span> : null}
                     {n.tags.length > 0 ? (
                       <span className="mt-1 flex flex-wrap gap-1">
                         {n.tags.slice(0, 3).map((tag) => (
@@ -349,24 +299,12 @@ function TabelaDeNegocios({
                     ) : null}
                   </TableCell>
                   <TableCell data-rotulo={t("Valor")} className={`tabular-nums ${CELULA_ROTULADA}`}>
-                    {n.value_cents == null || !n.currency
-                      ? "—"
-                      : dinheiro(n.value_cents, n.currency)}
+                    {n.value_cents == null || !n.currency ? "—" : dinheiro(n.value_cents, n.currency)}
                   </TableCell>
-                  <TableCell
-                    data-rotulo={t("Atendente")}
-                    className={`truncate max-md:min-w-0 ${CELULA_ROTULADA}`}
-                  >
-                    {n.owner_name ??
-                      (n.owner_user_id ? n.owner_user_id.slice(0, 8) : t("Sem responsável"))}
-                  </TableCell>
+                  <TableCell data-rotulo={t("Atendente")} className={`truncate max-md:min-w-0 ${CELULA_ROTULADA}`}>{n.owner_name ?? (n.owner_user_id ? n.owner_user_id.slice(0, 8) : t("Sem responsável"))}</TableCell>
                   <TableCell className="min-w-36 max-md:col-span-2 max-md:min-w-0 max-md:p-0">
                     <span className="block truncate text-sm">
-                      {n.status === "won"
-                        ? t("Ganho")
-                        : n.status === "lost"
-                          ? t("Perdido")
-                          : (n.etapa ?? "—")}
+                      {n.status === "won" ? t("Ganho") : n.status === "lost" ? t("Perdido") : (n.etapa ?? "—")}
                     </span>
                     {n.status === "open" && n.progresso != null ? (
                       <span className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-muted">

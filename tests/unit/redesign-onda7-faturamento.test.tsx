@@ -40,17 +40,9 @@ const RELATORIO = {
 
 // O período anterior: faturou 10000 (o atual, 15000, subiu 50%) e NÃO teve comanda
 // (então a variação de "Comandas finalizadas" não tem base e sai "—", não 100%).
-const ANTERIOR = {
-  ...RELATORIO,
-  faturado_cents: 10000,
-  comandas_finalizadas: 0,
-  ticket_medio_cents: 0,
-};
+const ANTERIOR = { ...RELATORIO, faturado_cents: 10000, comandas_finalizadas: 0, ticket_medio_cents: 0 };
 
-const PREVISTO = {
-  totais: [{ moeda: "BRL", ponderado_cents: 4200, bruto_cents: 10000, n: 3 }],
-  parcial: false,
-};
+const PREVISTO = { totais: [{ moeda: "BRL", ponderado_cents: 4200, bruto_cents: 10000, n: 3 }], parcial: false };
 
 function montar(ligado: boolean) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -91,9 +83,7 @@ describe("Faturamento — onda 7", () => {
     for (const r of ["Este mês", "Mês passado", "Trimestre", "Ano"]) {
       expect(screen.getByRole("button", { name: r })).toBeTruthy();
     }
-    expect(screen.getByRole("button", { name: "Este mês" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
+    expect(screen.getByRole("button", { name: "Este mês" }).getAttribute("aria-pressed")).toBe("true");
     const kpis = container.querySelector('[data-rd-faturamento="kpis"]')!;
     const texto = (kpis.textContent ?? "").replace(/[  ]/g, " ");
     expect(texto).toContain("Faturado");
@@ -110,12 +100,12 @@ describe("Faturamento — onda 7", () => {
     expect(kpis.textContent).toContain("Ticket médio");
   });
 
-  it('ligado: variação contra o período anterior; sem base mostra "—" e nunca 100%', async () => {
+  it("ligado: variação contra o período anterior; sem base mostra \"—\" e nunca 100%", async () => {
     const { container } = montar(true);
     await screen.findByTestId("resumo-de-comandas");
     await waitFor(() => {
-      const v = [...container.querySelectorAll('[data-rd-faturamento="kpi-variacao"]')].map((e) =>
-        (e.textContent ?? "").replace(/[  ]/g, " "),
+      const v = [...container.querySelectorAll('[data-rd-faturamento="kpi-variacao"]')].map(
+        (e) => (e.textContent ?? "").replace(/[  ]/g, " "),
       );
       // Faturado: 15000 contra 10000 = +50%. Comandas e ticket: anterior zerado = "—".
       expect(v[0]).toContain("50");
@@ -131,9 +121,7 @@ describe("Faturamento — onda 7", () => {
   it("ligado: KPI Previsto com o valor ponderado e o botão Exportar com o período da tela", async () => {
     const { container } = montar(true);
     await screen.findByTestId("resumo-de-comandas");
-    await waitFor(() =>
-      expect((container.textContent ?? "").replace(/[  ]/g, " ")).toContain("R$ 42,00"),
-    );
+    await waitFor(() => expect((container.textContent ?? "").replace(/[  ]/g, " ")).toContain("R$ 42,00"));
     expect(screen.getByText("Previsto")).toBeTruthy();
     const link = screen.getByText("Exportar").closest("a")!;
     const href = link.getAttribute("href")!;
@@ -169,18 +157,9 @@ describe("Faturamento — onda 7", () => {
   });
 
   it("intervaloRapido: janeiro volta a dezembro, trimestre e ano começam no dia 1º", () => {
-    expect(intervaloRapido("passado", "2026-01-15")).toEqual({
-      de: "2025-12-01",
-      ate: "2025-12-31",
-    });
-    expect(intervaloRapido("passado", "2026-03-10")).toEqual({
-      de: "2026-02-01",
-      ate: "2026-02-28",
-    });
-    expect(intervaloRapido("trimestre", "2026-11-17")).toEqual({
-      de: "2026-10-01",
-      ate: "2026-11-17",
-    });
+    expect(intervaloRapido("passado", "2026-01-15")).toEqual({ de: "2025-12-01", ate: "2025-12-31" });
+    expect(intervaloRapido("passado", "2026-03-10")).toEqual({ de: "2026-02-01", ate: "2026-02-28" });
+    expect(intervaloRapido("trimestre", "2026-11-17")).toEqual({ de: "2026-10-01", ate: "2026-11-17" });
     expect(intervaloRapido("ano", "2026-11-17")).toEqual({ de: "2026-01-01", ate: "2026-11-17" });
     expect(intervaloRapido("mes", "2026-11-17")).toEqual({ de: "2026-11-01", ate: "2026-11-17" });
   });

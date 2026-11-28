@@ -99,10 +99,7 @@ export function intervaloRapido(p: PeriodoRapido, dia: string): { de: string; at
     const a = mes === 1 ? ano - 1 : ano;
     const m = mes === 1 ? 12 : mes - 1;
     const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
-    return {
-      de: `${a}-${doisDigitos(m)}-01`,
-      ate: `${a}-${doisDigitos(m)}-${doisDigitos(ultimo)}`,
-    };
+    return { de: `${a}-${doisDigitos(m)}-01`, ate: `${a}-${doisDigitos(m)}-${doisDigitos(ultimo)}` };
   }
   return { de: `${dia.slice(0, 7)}-01`, ate: dia };
 }
@@ -149,8 +146,11 @@ export function Faturamento({
   const relatorio = useQuery({
     queryKey: ["relatorio", "financeiro", de, ate],
     queryFn: async () =>
-      (await apiClient.get<{ data: Relatorio }>(`/api/v1/reports/financeiro?de=${de}&ate=${ate}`))
-        .data,
+      (
+        await apiClient.get<{ data: Relatorio }>(
+          `/api/v1/reports/financeiro?de=${de}&ate=${ate}`,
+        )
+      ).data,
   });
 
   // Só com o redesign ligado (desligado, nenhuma requisição nova sai): o mesmo
@@ -195,9 +195,9 @@ export function Faturamento({
     queryKey: ["contacts", "para-relatorio"],
     queryFn: async () =>
       (
-        await apiClient.get<{
-          data: Array<{ id: string; display_name: string | null; name: string | null }>;
-        }>("/api/v1/contacts?limit=100")
+        await apiClient.get<{ data: Array<{ id: string; display_name: string | null; name: string | null }> }>(
+          "/api/v1/contacts?limit=100",
+        )
       ).data,
   });
 
@@ -258,7 +258,11 @@ export function Faturamento({
   return (
     <div className="flex flex-col gap-4">
       {ligado ? (
-        <div role="group" aria-label={t("Período do relatório")} data-rd-faturamento="periodo">
+        <div
+          role="group"
+          aria-label={t("Período do relatório")}
+          data-rd-faturamento="periodo"
+        >
           {PERIODOS_RAPIDOS.map((id) => {
             const alvo = intervaloRapido(id, hoje());
             const ativo = alvo.de === de && alvo.ate === ate;
@@ -286,10 +290,7 @@ export function Faturamento({
         </div>
       ) : null}
 
-      <form
-        className="flex flex-wrap items-end gap-2"
-        data-rd-faturamento={ligado ? "datas" : undefined}
-      >
+      <form className="flex flex-wrap items-end gap-2" data-rd-faturamento={ligado ? "datas" : undefined}>
         <label className="flex flex-col gap-1 text-xs text-text-muted">
           {t("De")}
           <input
@@ -324,7 +325,7 @@ export function Faturamento({
       </form>
 
       {relatorio.isError ? (
-        <p className="text-danger text-sm">{t("Não foi possível carregar o período.")}</p>
+        <p className="text-sm text-danger">{t("Não foi possível carregar o período.")}</p>
       ) : null}
 
       {variasMoedas ? (
@@ -347,16 +348,12 @@ export function Faturamento({
             nomeDoContato={nomeDoContato}
             anterior={
               relatorioAnterior.data
-                ? (blocosPorMoeda(relatorioAnterior.data, moedaDaOrg).find(
-                    ([m]) => m === moeda,
-                  )?.[1] ?? null)
+                ? (blocosPorMoeda(relatorioAnterior.data, moedaDaOrg).find(([m]) => m === moeda)?.[1] ?? null)
                 : null
             }
             anteriorCarregado={!!relatorioAnterior.data}
             previstoCents={
-              previsto.data
-                ? (previsto.data.totais.find((x) => x.moeda === moeda)?.ponderado_cents ?? 0)
-                : null
+              previsto.data ? (previsto.data.totais.find((x) => x.moeda === moeda)?.ponderado_cents ?? 0) : null
             }
           />
         );
@@ -466,10 +463,7 @@ function BlocoDaMoeda({
         <Cartao titulo={t("Saldo")} valor={formatCents(totais.saldo_cents, moeda)} destaque />
         {/* Com a chave ligada o KPI "Ticket médio" de cima já o mostra. */}
         {ligado ? null : (
-          <Cartao
-            titulo={t("Ticket médio")}
-            valor={formatCents(totais.ticket_medio_cents, moeda)}
-          />
+          <Cartao titulo={t("Ticket médio")} valor={formatCents(totais.ticket_medio_cents, moeda)} />
         )}
       </div>
 

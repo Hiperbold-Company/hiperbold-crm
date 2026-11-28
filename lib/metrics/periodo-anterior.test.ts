@@ -10,28 +10,16 @@ import {
 describe("periodoAnteriorDeDias", () => {
   it("devolve o intervalo de mesma duração que termina na véspera", () => {
     // 1 a 17 de novembro = 17 dias → 15 a 31 de outubro (17 dias).
-    expect(periodoAnteriorDeDias("2026-11-01", "2026-11-17")).toEqual({
-      de: "2026-10-15",
-      ate: "2026-10-31",
-    });
+    expect(periodoAnteriorDeDias("2026-11-01", "2026-11-17")).toEqual({ de: "2026-10-15", ate: "2026-10-31" });
   });
 
   it("um dia só tem como anterior a véspera", () => {
-    expect(periodoAnteriorDeDias("2026-03-01", "2026-03-01")).toEqual({
-      de: "2026-02-28",
-      ate: "2026-02-28",
-    });
+    expect(periodoAnteriorDeDias("2026-03-01", "2026-03-01")).toEqual({ de: "2026-02-28", ate: "2026-02-28" });
   });
 
   it("atravessa virada de ano e ano bissexto", () => {
-    expect(periodoAnteriorDeDias("2026-01-01", "2026-01-31")).toEqual({
-      de: "2025-12-01",
-      ate: "2025-12-31",
-    });
-    expect(periodoAnteriorDeDias("2024-03-01", "2024-03-10")).toEqual({
-      de: "2024-02-20",
-      ate: "2024-02-29",
-    });
+    expect(periodoAnteriorDeDias("2026-01-01", "2026-01-31")).toEqual({ de: "2025-12-01", ate: "2025-12-31" });
+    expect(periodoAnteriorDeDias("2024-03-01", "2024-03-10")).toEqual({ de: "2024-02-20", ate: "2024-02-29" });
   });
 
   it("recusa data torta ou invertida", () => {
@@ -65,9 +53,7 @@ describe("variação contra o período anterior", () => {
   });
 
   it("igual ao anterior é 0%, sem sinal", () => {
-    expect(textoDaVariacao(variacaoPercentual(100, 100), false, tag, sufixo)?.texto).toBe(
-      `0% ${sufixo}`,
-    );
+    expect(textoDaVariacao(variacaoPercentual(100, 100), false, tag, sufixo)?.texto).toBe(`0% ${sufixo}`);
   });
 });
 
