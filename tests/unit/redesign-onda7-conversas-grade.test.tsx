@@ -200,6 +200,8 @@ describe("Conversas (onda 7) — coluna da lista", () => {
     await screen.findByTestId("inbox-demandas");
     expect(grade().className).toContain("xl:grid-cols-[272px_1fr_296px]");
     expect(grade().className).not.toContain("xl:grid-cols-[300px_1fr_296px]");
+    expect(grade().className).toContain("2xl:grid-cols-[300px_1fr_320px]");
+    expect(grade().className).not.toContain("340px");
     expect(grade().hasAttribute("data-rd-chat")).toBe(false);
   });
 
@@ -208,6 +210,9 @@ describe("Conversas (onda 7) — coluna da lista", () => {
     await screen.findByTestId("inbox-demandas");
     expect(grade().className).toContain("xl:grid-cols-[300px_1fr_296px]");
     expect(grade().className).not.toContain("xl:grid-cols-[272px_1fr_296px]");
+    // Tela larga: 340px de lista e 320px de ficha, como o v49.
+    expect(grade().className).toContain("2xl:grid-cols-[340px_1fr_320px]");
+    expect(grade().className).not.toContain("2xl:grid-cols-[300px_1fr_320px]");
   });
 
   it("ligada e recolhida: 300px com o trilho estreito da ficha", async () => {
@@ -215,5 +220,6 @@ describe("Conversas (onda 7) — coluna da lista", () => {
     await screen.findByTestId("inbox-painel-recolhido");
     expect(grade().className).toContain("xl:grid-cols-[300px_1fr_2.75rem]");
     expect(grade().className).not.toContain("xl:grid-cols-[272px_1fr_2.75rem]");
+    expect(grade().className).toContain("2xl:grid-cols-[340px_1fr_2.75rem]");
   });
 });
