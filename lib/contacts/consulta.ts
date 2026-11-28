@@ -82,6 +82,14 @@ const FK_DO_NEGOCIO = "crm_leads!crm_leads_contact_id_fkey!inner(id)";
  */
 const JUNCAO_DO_CAMPO = "lc";
 const FK_DO_NEGOCIO_OPCIONAL = "crm_leads!crm_leads_contact_id_fkey(id)";
+/**
+ * A junção "tem conversa com mensagem não lida" (`nao_lidas`). Apelido próprio: é OUTRA tabela
+ * (`conversations`) e não pode dividir predicados com `lf` (negócio). `!inner`: o contato só
+ * fica se ALGUMA conversa dele satisfaz os predicados (organização + contador > 0) — a mesma
+ * conversa, e não "uma com a org e outra com o contador".
+ */
+const JUNCAO_NAO_LIDAS = "lu";
+const FK_DA_CONVERSA = "conversations!conversations_contact_id_fkey!inner(id)";
 /** Teto de etapas num filtro: o `in` vai na URL, e a tela nunca passa de um funil. */
 export const MAXIMO_DE_ETAPAS_NO_FILTRO = 100;
 
@@ -118,11 +126,15 @@ function temEtapa(f: FiltrosDeContatos): boolean {
 }
 
 /**
- * O filtro lê `crm_leads`? Decide a regra D-148 do token (route.ts): funil, etapa e campo que
- * olha negócio ("negocio" e "qualquer").
+ * O filtro lê dado COM DONO por atendente (`crm_leads` ou `conversations`)? Decide a regra D-148
+ * do token (route.ts): funil, etapa, campo que olha negócio ("negocio" e "qualquer") e
+ * "mensagem não lida" (a conversa tem dono; o token com visão restrita não pode descobrir por
+ * aqui quem tem conversa pendente com outro atendente).
  */
 export function filtraPorNegocio(f: FiltrosDeContatos): boolean {
-  return Boolean(f.funil || temEtapa(f) || campoDeNegocioAtivo(f) || campoEmQualquerAtivo(f));
+  return Boolean(
+    f.funil || temEtapa(f) || campoDeNegocioAtivo(f) || campoEmQualquerAtivo(f) || f.nao_lidas,
+  );
 }
 
 /** As colunas pedidas + as junções, quando algum filtro de negócio está ativo. */
@@ -130,6 +142,7 @@ export function colunasComJuncoes(colunas: string, f: FiltrosDeContatos): string
   let saida = colunas;
   if (f.funil || temEtapa(f) || campoDeNegocioAtivo(f)) saida += `, ${JUNCAO}:${FK_DO_NEGOCIO}`;
   if (usaJuncaoDoCampo(f)) saida += `, ${JUNCAO_DO_CAMPO}:${FK_DO_NEGOCIO_OPCIONAL}`;
+  if (f.nao_lidas) saida += `, ${JUNCAO_NAO_LIDAS}:${FK_DA_CONVERSA}`;
   return saida;
 }
 
@@ -138,6 +151,7 @@ export function semJuncoes<T extends object>(linha: T): T {
   const copia = { ...(linha as Record<string, unknown>) };
   delete copia[JUNCAO];
   delete copia[JUNCAO_DO_CAMPO];
+  delete copia[JUNCAO_NAO_LIDAS];
   return copia as T;
 }
 
@@ -323,6 +337,14 @@ export async function consultaDeContatos(
     query = query.eq(`${JUNCAO}.organization_id`, ctx.organizationId);
     if (f.funil) query = query.eq(`${JUNCAO}.pipeline_id`, f.funil);
     if (temEtapa(f)) query = query.in(`${JUNCAO}.stage_id`, f.etapa!);
+  }
+
+  // Só quem tem conversa com mensagem não lida: o contador do Inbox (`unread_count_for_assignee`),
+  // numa junção que confere a organização também na tabela de conversas.
+  if (f.nao_lidas) {
+    query = query
+      .eq(`${JUNCAO_NAO_LIDAS}.organization_id`, ctx.organizationId)
+      .gt(`${JUNCAO_NAO_LIDAS}.unread_count_for_assignee`, 0);
   }
 
   if (campoAtivo(f)) {

@@ -241,3 +241,110 @@ describe.skipIf(!LIGADO)("filtro de campo contra PostgREST real", () => {
     for (const id of ids) expect(idsDeB.has(id)).toBe(true);
   });
 });
+
+/**
+ * O chip "Com mensagem sem ler" (`nao_lidas`) contra o PostgREST real: a junção `!inner` com
+ * `conversations` por `conversations_contact_id_fkey`, o `gt` na coluna da junção e a conferência da
+ * organização NA tabela de conversas. Mesmas travas do bloco acima (opt-in, só banco local).
+ *
+ * Esperado à mão: 1 = conversa com 3 não lidas; 2 = conversa lida; 3 = duas conversas (lida e com 2
+ * não lidas, deve sair UMA vez); 4 = sem conversa; org B: um contato com 4 não lidas.
+ */
+describe.skipIf(!LIGADO)("filtro 'com mensagem sem ler' contra PostgREST real", () => {
+  const PREFIXO_NL = "teste-filtro-nao-lidas-pgrst-";
+  let db: SupabaseClient;
+  let orgA = "";
+  let orgB = "";
+  const idDe = new Map<number, string>();
+  let idB = "";
+
+  async function apagarOrgs() {
+    const { data, error } = await db.from("organizations").select("id").like("slug", `${PREFIXO_NL}%`);
+    if (error) throw error;
+    const ids = (data ?? []).map((o) => o.id as string);
+    if (ids.length === 0) return;
+    // `conversations.contact_id` é RESTRICT: as conversas saem antes dos contatos.
+    const conv = await db.from("conversations").delete().in("organization_id", ids);
+    if (conv.error) throw conv.error;
+    const apagou = await db.from("organizations").delete().in("id", ids);
+    if (apagou.error) throw apagou.error;
+  }
+
+  async function criarOrg(rotulo: string): Promise<string> {
+    const org = await db
+      .from("organizations")
+      .insert({ slug: `${PREFIXO_NL}${rotulo}-${randomUUID().slice(0, 8)}`, display_name: `Teste nao lidas ${rotulo}`, legal_name: "Teste" })
+      .select("id")
+      .single();
+    if (org.error) throw org.error;
+    return org.data.id as string;
+  }
+
+  async function criarSessao(org: string): Promise<string> {
+    const r = await db
+      .from("channel_sessions")
+      .insert({ organization_id: org, waha_session_name: `s-${randomUUID().slice(0, 8)}`, webhook_secret_encrypted: "\\x00" })
+      .select("id")
+      .single();
+    if (r.error) throw r.error;
+    return r.data.id as string;
+  }
+
+  // Uma conversa por contato E sessão (`uniq_conversations_1to1_per_contact_session`): a i-ésima usa a i-ésima sessão.
+  async function criarContatoComConversas(org: string, sessoes: string[], nome: string, naoLidas: number[]): Promise<string> {
+    const c = await db.from("contacts").insert({ organization_id: org, name: nome }).select("id").single();
+    if (c.error) throw c.error;
+    const id = c.data.id as string;
+    if (naoLidas.length > 0) {
+      const r = await db.from("conversations").insert(
+        naoLidas.map((n, i) => ({
+          organization_id: org,
+          contact_id: id,
+          channel_session_id: sessoes[i]!,
+          unread_count_for_assignee: n,
+        })),
+      );
+      if (r.error) throw r.error;
+    }
+    return id;
+  }
+
+  beforeAll(async () => {
+    db = createClient(URL_DO_BANCO, CHAVE, { auth: { persistSession: false, autoRefreshToken: false } });
+    await apagarOrgs();
+    orgA = await criarOrg("a");
+    orgB = await criarOrg("b");
+    const sessoesA = [await criarSessao(orgA), await criarSessao(orgA)];
+    const sessoesB = [await criarSessao(orgB)];
+    idDe.set(1, await criarContatoComConversas(orgA, sessoesA, "Contato 1", [3]));
+    idDe.set(2, await criarContatoComConversas(orgA, sessoesA, "Contato 2", [0]));
+    idDe.set(3, await criarContatoComConversas(orgA, sessoesA, "Contato 3", [0, 2]));
+    idDe.set(4, await criarContatoComConversas(orgA, sessoesA, "Contato 4", []));
+    idB = await criarContatoComConversas(orgB, sessoesB, "Contato B", [4]);
+  }, 60_000);
+
+  afterAll(async () => {
+    if (!db) return;
+    await apagarOrgs();
+    const sobra = await db.from("contacts").select("id", { count: "exact", head: true }).in("organization_id", [orgA, orgB].filter(Boolean));
+    if (sobra.error) throw sobra.error;
+    expect(sobra.count).toBe(0);
+  }, 60_000);
+
+  it("lista e contagem: quem tem conversa com contador > 0, uma vez só, e nada da outra organização", async () => {
+    const f = filtrosDeContatosSchema.parse({ nao_lidas: "true" });
+    const ctx = { organizationId: orgA, requestId: "teste-integracao", timezone: "UTC" };
+    const { ids } = await idsDoFiltro(db, f, ctx, 5_000);
+    expect(ids.sort()).toEqual([idDe.get(1)!, idDe.get(3)!].sort());
+    expect(ids).not.toContain(idB);
+    expect(await contarContatos(db, f, ctx)).toBe(2);
+    // Sem o filtro, os quatro contatos da organização A.
+    expect(await contarContatos(db, filtrosDeContatosSchema.parse({}), ctx)).toBe(4);
+  });
+
+  it("a organização B, com o mesmo filtro, só devolve o dela", async () => {
+    const f = filtrosDeContatosSchema.parse({ nao_lidas: true });
+    const { ids } = await idsDoFiltro(db, f, { organizationId: orgB, requestId: "t", timezone: "UTC" }, 5_000);
+    expect(ids).toEqual([idB]);
+  });
+});
