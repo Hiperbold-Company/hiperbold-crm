@@ -8917,12 +8917,47 @@
 [data-redesign="ligado"] [data-rd-faturamento="kpis"] {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 1023px) {
+  [data-redesign="ligado"] [data-rd-faturamento="kpis"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-faturamento="kpis"] {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+/* Variação contra o período anterior, sob o valor do cartão; "—" quando não há base. */
+[data-redesign="ligado"] [data-rd-faturamento="kpi-variacao"] {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi-variacao"][data-bom="true"] {
+  color: var(--color-success);
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi-variacao"][data-bom="false"] {
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-faturamento="exportar"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+[data-redesign="ligado"] [data-rd-faturamento="exportar"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent);
 }
 [data-redesign="ligado"] [data-rd-faturamento="kpi"] {
   display: flex;

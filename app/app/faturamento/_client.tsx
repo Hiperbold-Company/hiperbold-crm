@@ -22,9 +22,12 @@ import { Fragment, useState } from "react";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { diaDeHojeLocal } from "@/lib/ai/pacing-knobs";
 import { apiClient } from "@/lib/api/client";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { variacaoPercentual } from "@/lib/metrics/desempenho";
+import { periodoAnteriorDeDias, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
 import { formatCents } from "@/lib/money";
 import { useRedesign } from "@/lib/redesign/contexto";
 
@@ -55,6 +58,12 @@ type Relatorio = Totais & {
   de: string;
   ate: string;
   por_moeda?: Record<string, Totais>;
+};
+
+/** O que `/api/v1/reports/financeiro/previsto` devolve: um balde por moeda. */
+type Previsto = {
+  totais: Array<{ moeda: string; ponderado_cents: number; bruto_cents: number; n: number }>;
+  parcial: boolean;
 };
 
 /** O formato de `/api/v1/team/assignable`: o nome vem em `full_name`. */
@@ -142,6 +151,29 @@ export function Faturamento({
           `/api/v1/reports/financeiro?de=${de}&ate=${ate}`,
         )
       ).data,
+  });
+
+  // Só com o redesign ligado (desligado, nenhuma requisição nova sai): o mesmo
+  // relatório no período anterior de MESMA duração, para a variação dos cartões.
+  const diasAnteriores = periodoAnteriorDeDias(de, ate);
+  const relatorioAnterior = useQuery({
+    queryKey: ["relatorio", "financeiro", diasAnteriores?.de, diasAnteriores?.ate],
+    enabled: ligado && diasAnteriores !== null,
+    queryFn: async () =>
+      (
+        await apiClient.get<{ data: Relatorio }>(
+          `/api/v1/reports/financeiro?de=${diasAnteriores?.de}&ate=${diasAnteriores?.ate}`,
+        )
+      ).data,
+  });
+
+  // O "Previsto" é uma foto de hoje (negócios abertos × chance da etapa), não
+  // depende do período escolhido; por isso fica fora da chave do relatório.
+  const previsto = useQuery({
+    queryKey: ["relatorio", "financeiro", "previsto"],
+    enabled: ligado,
+    queryFn: async () =>
+      (await apiClient.get<{ data: Previsto }>("/api/v1/reports/financeiro/previsto")).data,
   });
 
   // Os nomes de quem atendeu não vêm do relatório: ele devolve o id, e juntar
@@ -279,6 +311,17 @@ export function Faturamento({
             className="rounded-md border border-border bg-surface-elevated p-2 text-sm text-text max-md:min-h-11"
           />
         </label>
+        {ligado ? (
+          // Link simples: o navegador manda o cookie de sessão e baixa o arquivo.
+          // O CSV sai do mesmo relatório, com este período e a empresa da sessão.
+          <a
+            href={`/api/v1/reports/financeiro/exportar?de=${de}&ate=${ate}`}
+            download
+            data-rd-faturamento="exportar"
+          >
+            {t("Exportar")}
+          </a>
+        ) : null}
       </form>
 
       {relatorio.isError ? (
@@ -303,6 +346,15 @@ export function Faturamento({
             comAviso={i === 0}
             nomeDe={nomeDe}
             nomeDoContato={nomeDoContato}
+            anterior={
+              relatorioAnterior.data
+                ? (blocosPorMoeda(relatorioAnterior.data, moedaDaOrg).find(([m]) => m === moeda)?.[1] ?? null)
+                : null
+            }
+            anteriorCarregado={!!relatorioAnterior.data}
+            previstoCents={
+              previsto.data ? (previsto.data.totais.find((x) => x.moeda === moeda)?.ponderado_cents ?? 0) : null
+            }
           />
         );
         return variasMoedas ? (
@@ -345,15 +397,35 @@ function BlocoDaMoeda({
   comAviso,
   nomeDe,
   nomeDoContato,
+  anterior,
+  anteriorCarregado,
+  previstoCents,
 }: {
   moeda: string;
   totais: Totais;
   comAviso: boolean;
   nomeDe: (id: string | null) => string;
   nomeDoContato: (id: string) => string;
+  /** Os totais desta moeda no período anterior; `null` quando a moeda não teve movimento lá. */
+  anterior: Totais | null;
+  anteriorCarregado: boolean;
+  /** O previsto desta moeda; `null` enquanto carrega. */
+  previstoCents: number | null;
 }) {
   const t = useT();
   const ligado = useRedesign();
+  const tag = useTagDeIdioma();
+  // Sem base (período anterior zerado, ou a moeda não existia lá) a variação é
+  // "—", nunca 100%: `variacaoPercentual` devolve `null` quando o anterior é 0.
+  const variacaoDe = (atual: number, antes: number | undefined) => ({
+    carregando: !anteriorCarregado,
+    valor: textoDaVariacao(
+      variacaoPercentual(atual, antes ?? 0),
+      false,
+      tag,
+      t("vs. período anterior"),
+    ),
+  });
   return (
     <>
       {ligado ? (
@@ -362,16 +434,26 @@ function BlocoDaMoeda({
             titulo={t("Faturado")}
             valor={formatCents(totais.faturado_cents, moeda)}
             nota={t("Soma das comandas finalizadas.")}
+            variacao={variacaoDe(totais.faturado_cents, anterior?.faturado_cents)}
           />
           <CartaoDoPrototipo
             titulo={t("Comandas finalizadas")}
             valor={String(totais.comandas_finalizadas)}
             nota={t("Comandas fechadas no período.")}
+            variacao={variacaoDe(totais.comandas_finalizadas, anterior?.comandas_finalizadas)}
           />
           <CartaoDoPrototipo
             titulo={t("Ticket médio")}
             valor={formatCents(totais.ticket_medio_cents, moeda)}
             nota={t("Valor médio de cada venda.")}
+            variacao={variacaoDe(totais.ticket_medio_cents, anterior?.ticket_medio_cents)}
+          />
+          <CartaoDoPrototipo
+            titulo={t("Previsto")}
+            valor={previstoCents === null ? "—" : formatCents(previstoCents, moeda)}
+            nota={t("Negócios abertos × chance de ganho.")}
+            // O previsto é uma foto de hoje: não há "período anterior" para comparar.
+            variacao={{ carregando: false, valor: null }}
           />
         </div>
       ) : null}
@@ -468,16 +550,24 @@ function CartaoDoPrototipo({
   titulo,
   valor,
   nota,
+  variacao,
 }: {
   titulo: string;
   valor: string;
   nota: string;
+  variacao: { carregando: boolean; valor: { texto: string; bom: boolean } | null };
 }) {
   return (
     <div data-rd-faturamento="kpi">
       <p data-rd-faturamento="kpi-titulo">{titulo}</p>
       <p data-rd-faturamento="kpi-valor">{valor}</p>
       <p data-rd-faturamento="kpi-nota">{nota}</p>
+      <p
+        data-rd-faturamento="kpi-variacao"
+        data-bom={variacao.valor ? String(variacao.valor.bom) : undefined}
+      >
+        {variacao.carregando ? "" : (variacao.valor?.texto ?? "—")}
+      </p>
     </div>
   );
 }

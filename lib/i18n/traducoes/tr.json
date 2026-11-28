@@ -11800,7 +11800,6 @@
   "Interface…": "Arayüz…",
   "Como distribuir": "Nasıl dağıtılır",
   "Nesta página": "Bu sayfada",
-  "Quem recebe": "Kim alır",
   "O que cada um vê": "Herkes neyi görür",
   "Volta da IA": "Yapay zekanın dönüşü",
   "Dono da conversa": "Görüşme sahibi",
@@ -11823,7 +11822,6 @@
   "Buscar por empresa, tipo ou número": "Şirket, tür veya numaraya göre ara",
   "Buscar por extensão": "Uzantıya göre ara",
   "Buscar por módulo": "Modüle göre ara",
-  "Caixa de entrada": "Gelen kutusu",
   "Com agente publicado": "Yayınlanmış ajanı olan",
   "Conversas de todas as empresas, só para leitura.": "Tüm şirketlerin görüşmeleri, salt okunur.",
   "Eventos carregados": "Yüklenen olaylar",
@@ -11835,5 +11833,10 @@
   "Sem uso": "Kullanılmıyor",
   "empresa(s)": "şirket",
   "extensões": "uzantı",
-  "módulos": "modül"
+  "módulos": "modül",
+  "Previsto": "Tahmini",
+  "Negócios abertos × chance de ganho.": "Açık fırsatlar × kazanma şansı.",
+  "Seção": "Bölüm",
+  "Item": "Öğe",
+  "Comandas estornadas": "İade edilen adisyonlar"
 }

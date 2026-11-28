@@ -9,17 +9,27 @@
 import { useState } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { ErroComRetry } from "@/components/empty/ErroComRetry";
 import { useDesempenhoOrigens, type LinhaDeOrigem } from "@/hooks/metrics/useDesempenho";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { variacaoPercentual } from "@/lib/metrics/desempenho";
+import { queryDoPeriodoAnterior, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
 import { formatValorDoNegocio } from "@/lib/money";
+import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
 
 import { Alternador, BarrasHorizontais, COR, CartaoKpi, Painel } from "./graficos";
 
 type Dimensao = "source" | "medium" | "campaign";
 
-export function AbaOrigens({ query }: { query: string }) {
+export function AbaOrigens({ query, janela }: { query: string; janela: { from: string; to: string } }) {
   const t = useT();
+  const tag = useTagDeIdioma();
+  const rd = useMarcaDasMetricas();
+  // Variação contra o período anterior: só com o redesign ligado (desligado,
+  // nenhuma requisição nova sai e a aba segue como era).
+  const comVariacao = !!rd("kpi");
+  const anterior = useDesempenhoOrigens(queryDoPeriodoAnterior(query, janela), comVariacao);
   const [dim, setDim] = useState<Dimensao>("source");
   const { data, isLoading, isError, refetch, isFetching } = useDesempenhoOrigens(query);
 
@@ -32,20 +42,36 @@ export function AbaOrigens({ query }: { query: string }) {
   const rotulo = (chave: string | null) => chave ?? t("(sem origem)");
   const comOrigem = d.por_source.filter((l) => l.chave !== null).reduce((s, l) => s + l.total, 0);
   const ganhos = d.por_source.reduce((s, l) => s + l.ganhos, 0);
+  const ganhosAnteriores = anterior.data
+    ? anterior.data.data.por_source.reduce((soma, l) => soma + l.ganhos, 0)
+    : null;
+  const variacaoDe = (atual: number, antes: number | null) =>
+    comVariacao && antes !== null
+      ? textoDaVariacao(variacaoPercentual(atual, antes), false, tag, t("vs. período anterior"))
+      : null;
   const valor = (cents: number) =>
     /^[A-Z]{3}$/.test(d.moeda) ? formatValorDoNegocio(cents, d.moeda) : "—";
 
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <CartaoKpi titulo={t("Negócios criados")} valor={d.total.toLocaleString()} />
+        <CartaoKpi
+          titulo={t("Negócios criados")}
+          valor={d.total.toLocaleString()}
+          variacao={variacaoDe(d.total, anterior.data ? anterior.data.data.total : null)}
+        />
         <CartaoKpi
           titulo={t("Com origem rastreada")}
           tom="info"
           valor={comOrigem.toLocaleString()}
           detalhe={d.total > 0 ? `${Math.round((comOrigem / d.total) * 100)}%` : "—"}
         />
-        <CartaoKpi titulo={t("Ganhos")} tom="ganho" valor={ganhos.toLocaleString()} />
+        <CartaoKpi
+          titulo={t("Ganhos")}
+          tom="ganho"
+          valor={ganhos.toLocaleString()}
+          variacao={variacaoDe(ganhos, ganhosAnteriores)}
+        />
         <CartaoKpi
           titulo={t("Taxa de ganho")}
           tom="ganho"

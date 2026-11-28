@@ -4,8 +4,9 @@
  * Faturado, Comandas finalizadas e Ticket médio com valor grande. Desligado,
  * a tela de sempre. NÃO prova a aparência: jsdom não pinta.
  *
- * Falta dado (ficam de fora): filtros Funis/Atendentes, variação vs. período
- * anterior, "Previsto", gráfico mês a mês com meta e "Exportar".
+ * Fase 1a: variação contra o período anterior (▲/▼, "—" sem base), KPI
+ * "Previsto" e o botão "Exportar". Seguem de fora: filtros Funil/Atendente (o
+ * relatório vem de comandas, que não têm funil) e o gráfico mês a mês com meta.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -17,7 +18,7 @@ vi.mock("@/lib/api/client", () => ({
 vi.mock("@/components/feedback/ApiErrorToast", () => ({ showApiError: vi.fn() }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 
-import { Faturamento, intervaloRapido } from "@/app/app/faturamento/_client";
+import { Faturamento, intervaloRapido, primeiroDoMes } from "@/app/app/faturamento/_client";
 import { apiClient } from "@/lib/api/client";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 
@@ -37,6 +38,12 @@ const RELATORIO = {
   por_cliente: [],
 };
 
+// O período anterior: faturou 10000 (o atual, 15000, subiu 50%) e NÃO teve comanda
+// (então a variação de "Comandas finalizadas" não tem base e sai "—", não 100%).
+const ANTERIOR = { ...RELATORIO, faturado_cents: 10000, comandas_finalizadas: 0, ticket_medio_cents: 0 };
+
+const PREVISTO = { totais: [{ moeda: "BRL", ponderado_cents: 4200, bruto_cents: 10000, n: 3 }], parcial: false };
+
 function montar(ligado: boolean) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const miolo = (
@@ -50,7 +57,10 @@ function montar(ligado: boolean) {
 beforeEach(() => {
   vi.mocked(apiClient.get).mockReset();
   vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
-    if (url.startsWith("/api/v1/reports/financeiro")) return { data: RELATORIO };
+    if (url.startsWith("/api/v1/reports/financeiro/previsto")) return { data: PREVISTO };
+    if (url.startsWith("/api/v1/reports/financeiro")) {
+      return { data: url.includes(`de=${primeiroDoMes()}&`) ? RELATORIO : ANTERIOR };
+    }
     return { data: [] };
   });
 });
@@ -88,9 +98,46 @@ describe("Faturamento — onda 7", () => {
     expect(container.querySelector('[data-rd-faturamento="datas"]')).not.toBeNull();
     expect(screen.getAllByText("Ticket médio")).toHaveLength(1);
     expect(kpis.textContent).toContain("Ticket médio");
-    // Sem dado: nada de previsto nem exportação inventados.
-    expect(screen.queryByText("Previsto")).toBeNull();
+  });
+
+  it("ligado: variação contra o período anterior; sem base mostra \"—\" e nunca 100%", async () => {
+    const { container } = montar(true);
+    await screen.findByTestId("resumo-de-comandas");
+    await waitFor(() => {
+      const v = [...container.querySelectorAll('[data-rd-faturamento="kpi-variacao"]')].map(
+        (e) => (e.textContent ?? "").replace(/[  ]/g, " "),
+      );
+      // Faturado: 15000 contra 10000 = +50%. Comandas e ticket: anterior zerado = "—".
+      expect(v[0]).toContain("50");
+      expect(v[0]).toContain("vs. período anterior");
+      expect(v[1]).toBe("—");
+      expect(v[2]).toBe("—");
+      // Previsto não tem período anterior.
+      expect(v[3]).toBe("—");
+    });
+    expect(container.textContent).not.toContain("100%");
+  });
+
+  it("ligado: KPI Previsto com o valor ponderado e o botão Exportar com o período da tela", async () => {
+    const { container } = montar(true);
+    await screen.findByTestId("resumo-de-comandas");
+    await waitFor(() => expect((container.textContent ?? "").replace(/[  ]/g, " ")).toContain("R$ 42,00"));
+    expect(screen.getByText("Previsto")).toBeTruthy();
+    const link = screen.getByText("Exportar").closest("a")!;
+    const href = link.getAttribute("href")!;
+    expect(href).toContain("/api/v1/reports/financeiro/exportar?");
+    expect(href).toContain(`de=${primeiroDoMes()}`);
+    // A organização nunca viaja na URL: ela sai da sessão.
+    expect(href).not.toContain("organization");
+  });
+
+  it("desligado: nenhuma requisição nova (nem previsto, nem período anterior) e sem botão Exportar", async () => {
+    montar(false);
+    await screen.findByTestId("resumo-de-comandas");
     expect(screen.queryByText("Exportar")).toBeNull();
+    const urls = vi.mocked(apiClient.get).mock.calls.map(([u]) => String(u));
+    expect(urls.some((u) => u.includes("/previsto"))).toBe(false);
+    expect(urls.filter((u) => u.startsWith("/api/v1/reports/financeiro"))).toHaveLength(1);
   });
 
   it("ligado: Mês passado pede o relatório do mês anterior", async () => {
