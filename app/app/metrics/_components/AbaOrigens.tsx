@@ -12,7 +12,14 @@ import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { ErroComRetry } from "@/components/empty/ErroComRetry";
 import { useDesempenhoOrigens, type LinhaDeOrigem } from "@/hooks/metrics/useDesempenho";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { variacaoPercentual } from "@/lib/metrics/desempenho";
 import { queryDoPeriodoAnterior, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
 import { formatValorDoNegocio } from "@/lib/money";
@@ -22,7 +29,13 @@ import { Alternador, BarrasHorizontais, COR, CartaoKpi, Painel } from "./grafico
 
 type Dimensao = "source" | "medium" | "campaign";
 
-export function AbaOrigens({ query, janela }: { query: string; janela: { from: string; to: string } }) {
+export function AbaOrigens({
+  query,
+  janela,
+}: {
+  query: string;
+  janela: { from: string; to: string };
+}) {
   const t = useT();
   const tag = useTagDeIdioma();
   const rd = useMarcaDasMetricas();
@@ -35,10 +48,17 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
 
   if (isLoading) return <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>;
   if (isError || !data) {
-    return <ErroComRetry titulo={t("Não foi possível carregar as métricas")} onRetry={() => refetch()} tentando={isFetching} />;
+    return (
+      <ErroComRetry
+        titulo={t("Não foi possível carregar as métricas")}
+        onRetry={() => refetch()}
+        tentando={isFetching}
+      />
+    );
   }
   const d = data.data;
-  const linhas: LinhaDeOrigem[] = dim === "source" ? d.por_source : dim === "medium" ? d.por_medium : d.por_campaign;
+  const linhas: LinhaDeOrigem[] =
+    dim === "source" ? d.por_source : dim === "medium" ? d.por_medium : d.por_campaign;
   const rotulo = (chave: string | null) => chave ?? t("(sem origem)");
   const comOrigem = d.por_source.filter((l) => l.chave !== null).reduce((s, l) => s + l.total, 0);
   const ganhos = d.por_source.reduce((s, l) => s + l.ganhos, 0);
@@ -81,7 +101,9 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
 
       <Painel
         titulo={t("Negócios por origem")}
-        descricao={t("Negócios criados no período, pela UTM gravada no negócio. Taxa de ganho = ganhos ÷ criados.")}
+        descricao={t(
+          "Negócios criados no período, pela UTM gravada no negócio. Taxa de ganho = ganhos ÷ criados.",
+        )}
         acoes={
           <Alternador<Dimensao>
             rotulo={t("Dimensão")}
@@ -127,8 +149,12 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
                       <TableCell className="text-right tabular-nums">{l.total}</TableCell>
                       <TableCell className="text-right tabular-nums">{l.ganhos}</TableCell>
                       <TableCell className="text-right tabular-nums">{l.perdidos}</TableCell>
-                      <TableCell className="text-right tabular-nums">{Math.round(l.taxa_de_ganho * 1000) / 10}%</TableCell>
-                      <TableCell className="text-right tabular-nums">{valor(l.valor_ganho_cents)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {Math.round(l.taxa_de_ganho * 1000) / 10}%
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {valor(l.valor_ganho_cents)}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

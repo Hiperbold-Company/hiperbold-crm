@@ -85,7 +85,7 @@ export interface EntradaDoCsv {
 export function linhasDoFaturamento(e: EntradaDoCsv): LinhaDeCsv[] {
   const { rotulos: r } = e;
   const linhas: LinhaDeCsv[] = [[...r.cabecalho]];
-  const base = (secao: string, moeda: string) => [e.de, e.ate, secao, moeda];
+  const base = (secao: string, moeda: string) => [e.de, e.ate, secao, celulaDeTexto(moeda)];
 
   for (const [moeda, t] of e.blocos) {
     const resumo = (item: string, quantidade: string, valor: string) =>
@@ -99,10 +99,20 @@ export function linhasDoFaturamento(e: EntradaDoCsv): LinhaDeCsv[] {
     resumo(r.resumo.ticket, "", centavos(t.ticket_medio_cents));
 
     for (const f of t.por_forma) {
-      linhas.push([...base(r.secoes.forma, moeda), celulaDeTexto(f.nome), String(f.quantidade), centavos(f.total_cents)]);
+      linhas.push([
+        ...base(r.secoes.forma, moeda),
+        celulaDeTexto(f.nome),
+        String(f.quantidade),
+        centavos(f.total_cents),
+      ]);
     }
     for (const s of t.por_servico) {
-      linhas.push([...base(r.secoes.servico, moeda), celulaDeTexto(s.nome), String(s.quantidade), centavos(s.total_cents)]);
+      linhas.push([
+        ...base(r.secoes.servico, moeda),
+        celulaDeTexto(s.nome),
+        String(s.quantidade),
+        centavos(s.total_cents),
+      ]);
     }
     for (const c of t.por_cliente) {
       linhas.push([

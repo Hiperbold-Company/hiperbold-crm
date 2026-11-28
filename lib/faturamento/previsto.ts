@@ -39,6 +39,15 @@ export async function carregarPrevistoDaOrganizacao(
   supabase: SupabaseClient,
   organizationId: string,
 ): Promise<PrevistoDoFaturamento> {
+  // Funil arquivado não entra: o negócio dele não está mais no jogo.
+  const funisRes = await supabase
+    .from("crm_pipelines")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("is_archived", false);
+  if (funisRes.error) throw new Error(funisRes.error.message);
+  const funisVivos = new Set(((funisRes.data ?? []) as Array<{ id: string }>).map((f) => f.id));
+
   const etapasRes = await supabase
     .from("crm_stages")
     .select("id, name, is_won, is_lost, win_probability")
@@ -55,14 +64,14 @@ export async function carregarPrevistoDaOrganizacao(
     }
     const res = await supabase
       .from("crm_leads")
-      .select("id, stage_id, status, value_cents, currency, expected_close_date")
+      .select("id, pipeline_id, stage_id, status, value_cents, currency, expected_close_date")
       .eq("organization_id", organizationId)
       .eq("status", "open")
       .order("id", { ascending: true })
       .range(pagina * PAGINA, pagina * PAGINA + PAGINA - 1);
     if (res.error) throw new Error(res.error.message);
-    const linhas = (res.data ?? []) as unknown as LeadDaPrevisao[];
-    leads.push(...linhas);
+    const linhas = (res.data ?? []) as unknown as Array<LeadDaPrevisao & { pipeline_id: string }>;
+    leads.push(...linhas.filter((l) => funisVivos.has(l.pipeline_id)));
     if (linhas.length < PAGINA) break;
   }
 

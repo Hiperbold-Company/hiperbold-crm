@@ -25,6 +25,32 @@ vi.mock("@/lib/instalacao/modulos", async (orig) => ({
   moduloLigado: vi.fn(async () => true),
 }));
 
+// Quem é membro ATIVO da empresa (o que `user_organizations` diz). O dublê do admin
+// responde pelo `user_id` que a rota pergunta; a org perguntada fica registrada.
+const { MEMBROS, perguntas } = vi.hoisted(() => ({
+  MEMBROS: new Set<string>(),
+  perguntas: [] as Array<{ org?: unknown; user?: unknown }>,
+}));
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    from: () => {
+      const q: Record<string, unknown> = {};
+      const f: { org?: unknown; user?: unknown } = {};
+      for (const m of ["select", "is", "neq"]) q[m] = () => q;
+      q.eq = (col: string, v: unknown) => {
+        if (col === "organization_id") f.org = v;
+        if (col === "user_id") f.user = v;
+        return q;
+      };
+      q.maybeSingle = async () => {
+        perguntas.push(f);
+        return { data: MEMBROS.has(String(f.user)) ? { user_id: f.user } : null, error: null };
+      };
+      return q;
+    },
+  }),
+}));
+
 const ORG = "22222222-2222-4222-8222-222222222222";
 const RECEPCAO = "11111111-1111-4111-8111-111111111111";
 const PROFISSIONAL = "33333333-3333-4333-8333-333333333333";
@@ -32,6 +58,9 @@ const APPOINTMENT = "44444444-4444-4444-8444-444444444444";
 const COMANDA = "55555555-5555-4555-8555-555555555555";
 const PAYMENT = "66666666-6666-4666-8666-666666666666";
 const SERVICO = "77777777-7777-4777-8777-777777777777";
+
+MEMBROS.add("11111111-1111-4111-8111-111111111111");
+MEMBROS.add("33333333-3333-4333-8333-333333333333");
 
 const REGRAS = [
   { attendant_user_id: RECEPCAO, event_type_id: null, percent: 5 },
@@ -152,7 +181,13 @@ describe("item lançado no balcão", () => {
   it("comanda avulsa: o item vai para quem abriu a comanda", async () => {
     const itens = montarMundo({
       dono: null,
-      comanda: { id: COMANDA, status: "open", number: 7, attendant_user_id: RECEPCAO, calendar_appointments: null },
+      comanda: {
+        id: COMANDA,
+        status: "open",
+        number: 7,
+        attendant_user_id: RECEPCAO,
+        calendar_appointments: null,
+      },
     });
     const { POST } = await import("@/app/api/v1/financeiro/comandas/[id]/itens/route");
 
@@ -173,7 +208,31 @@ describe("item lançado no balcão", () => {
     });
     const { POST } = await import("@/app/api/v1/financeiro/comandas/[id]/itens/route");
 
-    expect((await POST(pedido(url, { ...corpo, attendant_user_id: RECEPCAO }), ctx)).status).toBe(200);
+    expect((await POST(pedido(url, { ...corpo, attendant_user_id: RECEPCAO }), ctx)).status).toBe(
+      200,
+    );
     expect(itens[0]).toMatchObject({ attendant_user_id: RECEPCAO, commission_percent: 5 });
+  });
+
+  it("atendente que NÃO é membro da empresa: 422 e nada é gravado", async () => {
+    const itens = montarMundo({
+      dono: PROFISSIONAL,
+      comanda: {
+        id: COMANDA,
+        status: "open",
+        number: 7,
+        attendant_user_id: RECEPCAO,
+        calendar_appointments: null,
+      },
+    });
+    perguntas.length = 0;
+    const { POST } = await import("@/app/api/v1/financeiro/comandas/[id]/itens/route");
+    const DE_FORA = "99999999-9999-4999-8999-999999999999";
+
+    const res = await POST(pedido(url, { ...corpo, attendant_user_id: DE_FORA }), ctx);
+    expect(res.status).toBe(422);
+    expect(itens).toHaveLength(0);
+    // A pergunta de vínculo leva a empresa da SESSÃO.
+    expect(perguntas[0]).toEqual({ org: ORG, user: DE_FORA });
   });
 });

@@ -30,7 +30,13 @@ const entrada = (blocos: EntradaDoCsv["blocos"]): EntradaDoCsv => ({
   blocos,
   rotulos: {
     cabecalho: ["De", "Até", "Seção", "Moeda", "Item", "Quantidade", "Valor"],
-    secoes: { resumo: "Resumo", forma: "Forma", servico: "Serviço", cliente: "Cliente", comissao: "Comissão" },
+    secoes: {
+      resumo: "Resumo",
+      forma: "Forma",
+      servico: "Serviço",
+      cliente: "Cliente",
+      comissao: "Comissão",
+    },
     resumo: {
       entrou: "Entrou",
       saiu: "Saiu",
@@ -79,7 +85,13 @@ describe("linhasDoFaturamento / montarCsv", () => {
   });
 
   it("moedas diferentes ficam em linhas diferentes, nunca somadas", () => {
-    const eur = totais({ faturado_cents: 2000, por_forma: [], por_servico: [], por_cliente: [], por_profissional: [] });
+    const eur = totais({
+      faturado_cents: 2000,
+      por_forma: [],
+      por_servico: [],
+      por_cliente: [],
+      por_profissional: [],
+    });
     const linhas = linhasDoFaturamento(
       entrada([
         ["BRL", totais()],

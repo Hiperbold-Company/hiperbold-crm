@@ -10,7 +10,10 @@
  * A query do período imediatamente anterior, do mesmo tamanho: [from - (to - from), from).
  * Só os dois limites mudam; funil e atendente seguem o filtro.
  */
-export function queryDoPeriodoAnterior(query: string, janela: { from: string; to: string }): string {
+export function queryDoPeriodoAnterior(
+  query: string,
+  janela: { from: string; to: string },
+): string {
   const from = new Date(janela.from).getTime();
   const to = new Date(janela.to).getTime();
   const p = new URLSearchParams(query);
@@ -27,7 +30,10 @@ export function textoDaVariacao(
   sufixo: string,
 ): { texto: string; bom: boolean } | null {
   if (pct === null) return null;
-  const n = new Intl.NumberFormat(tag, { maximumFractionDigits: 1, signDisplay: "exceptZero" }).format(pct);
+  const n = new Intl.NumberFormat(tag, {
+    maximumFractionDigits: 1,
+    signDisplay: "exceptZero",
+  }).format(pct);
   return { texto: `${n}% ${sufixo}`, bom: subirEMau ? pct <= 0 : pct >= 0 };
 }
 
@@ -42,10 +48,7 @@ const soDia = (ms: number) => new Date(ms).toISOString().slice(0, 10);
  * sobre texto puro: o dia não anda com o fuso. `null` para data inválida ou
  * invertida.
  */
-export function periodoAnteriorDeDias(
-  de: string,
-  ate: string,
-): { de: string; ate: string } | null {
+export function periodoAnteriorDeDias(de: string, ate: string): { de: string; ate: string } | null {
   if (!DATA.test(de) || !DATA.test(ate)) return null;
   const ini = Date.parse(`${de}T00:00:00Z`);
   const fim = Date.parse(`${ate}T00:00:00Z`);

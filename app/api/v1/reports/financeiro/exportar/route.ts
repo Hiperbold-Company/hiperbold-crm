@@ -17,13 +17,16 @@ import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 
-import { isServiceRoleConfigured } from "@/lib/audit";
+import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
+import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { falhaInterna, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { linhasDoFaturamento, montarCsv, type TotaisParaCsv } from "@/lib/faturamento/csv";
+import { idsComVinculoComAEmpresa } from "@/lib/financeiro/membro-da-empresa";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
@@ -33,6 +36,10 @@ export const dynamic = "force-dynamic";
 /** Quantos dias um período pode cobrir — o mesmo limite da tela. */
 const JANELA_MAXIMA_DIAS = 400;
 
+/** A régua da exportação de contatos: cada chamada leva dado da empresa para fora. */
+const CHAMADAS_POR_JANELA = 6;
+const JANELA_EM_SEGUNDOS = 60;
+
 const periodoSchema = z.object({
   de: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inicial inválida."),
   ate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data final inválida."),
@@ -41,11 +48,31 @@ const periodoSchema = z.object({
 type Relatorio = TotaisParaCsv & { por_moeda?: Record<string, TotaisParaCsv> };
 
 export async function GET(req: NextRequest): Promise<Response> {
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+
   const requestId = randomUUID();
   const authz = await requireRole("viewer", { requestId, resource: "reports" });
   if (!authz.ok) return authz.response;
   const orgId = authz.org.orgId;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
+
+  const limite = await checkRateLimit(
+    `reports:financeiro:export:${authz.user.id}`,
+    CHAMADAS_POR_JANELA,
+    JANELA_EM_SEGUNDOS,
+  );
+  if (!limite.allowed) {
+    return fail(
+      "rate_limited",
+      t("Muitas exportações em pouco tempo. Tente de novo em instantes."),
+      429,
+      {
+        requestId,
+        headers: { "Retry-After": String(JANELA_EM_SEGUNDOS) },
+      },
+    );
+  }
 
   const url = new URL(req.url);
   const hoje = new Date().toISOString().slice(0, 10);
@@ -54,7 +81,9 @@ export async function GET(req: NextRequest): Promise<Response> {
     ate: url.searchParams.get("ate") ?? hoje,
   });
   if (!lido.success) {
-    return fail("validation_failed", lido.error.issues[0]?.message ?? "período inválido", 422, { requestId });
+    return fail("validation_failed", lido.error.issues[0]?.message ?? "período inválido", 422, {
+      requestId,
+    });
   }
   const { de, ate } = lido.data;
   if (de > ate) {
@@ -80,12 +109,18 @@ export async function GET(req: NextRequest): Promise<Response> {
   const blocos: Array<[string, TotaisParaCsv]> =
     porMoeda.length === 0
       ? [[moedaDaOrg, r]]
-      : porMoeda.sort(([a], [b]) => (a === moedaDaOrg ? -1 : b === moedaDaOrg ? 1 : a.localeCompare(b)));
+      : porMoeda.sort(([a], [b]) =>
+          a === moedaDaOrg ? -1 : b === moedaDaOrg ? 1 : a.localeCompare(b),
+        );
 
   const todos = blocos.map(([, b]) => b);
   const idsDeContato = [...new Set(todos.flatMap((b) => b.por_cliente.map((c) => c.contact_id)))];
   const idsDeAtendente = [
-    ...new Set(todos.flatMap((b) => b.por_profissional.map((p) => p.attendant_user_id).filter((id): id is string => !!id))),
+    ...new Set(
+      todos.flatMap((b) =>
+        b.por_profissional.map((p) => p.attendant_user_id).filter((id): id is string => !!id),
+      ),
+    ),
   ];
 
   const contatos = new Map<string, { display_name: string | null; name: string | null }>();
@@ -99,49 +134,82 @@ export async function GET(req: NextRequest): Promise<Response> {
     for (const c of res.data ?? []) contatos.set(c.id, c);
   }
 
+  // O nome só é resolvido para quem tem vínculo (ativo ou revogado) COM ESTA
+  // empresa. O id em `commissions` pode ter sido gravado por qualquer uuid; quem
+  // não é da empresa vira "Atendente xxxx" e o nome dele não sai daqui.
   const atendentes = new Map<string, string | null>();
   if (idsDeAtendente.length > 0 && isServiceRoleConfigured()) {
-    // Só ids que o relatório da organização da sessão devolveu — mesma
-    // consulta de nomes de `/api/v1/team/assignable`.
     const admin = createAdminClient();
+    let daEmpresa: Set<string>;
+    try {
+      daEmpresa = await idsComVinculoComAEmpresa(admin, orgId, idsDeAtendente);
+    } catch (e) {
+      return falhaInterna("internal_error", e, { requestId });
+    }
     await Promise.all(
-      idsDeAtendente.map(async (id) => {
-        const { data: u } = await admin.auth.admin.getUserById(id);
-        atendentes.set(id, (u?.user?.user_metadata?.full_name as string | undefined) ?? null);
-      }),
+      idsDeAtendente
+        .filter((id) => daEmpresa.has(id))
+        .map(async (id) => {
+          const { data: u } = await admin.auth.admin.getUserById(id);
+          atendentes.set(id, (u?.user?.user_metadata?.full_name as string | undefined) ?? null);
+        }),
     );
   }
 
-  const csv = montarCsv(
-    linhasDoFaturamento({
+  const linhas = linhasDoFaturamento({
+    de,
+    ate,
+    blocos,
+    rotulos: {
+      cabecalho: [
+        t("De"),
+        t("Até"),
+        t("Seção"),
+        t("Moeda"),
+        t("Item"),
+        t("Quantidade"),
+        t("Valor"),
+      ],
+      secoes: {
+        resumo: t("Resumo"),
+        forma: t("Por forma de pagamento"),
+        servico: t("Serviços que mais faturaram"),
+        cliente: t("Clientes que mais gastaram"),
+        comissao: t("Comissão por pessoa"),
+      },
+      resumo: {
+        entrou: t("Entrou"),
+        saiu: t("Saiu"),
+        saldo: t("Saldo"),
+        faturado: t("Faturado"),
+        comandas: t("Comandas finalizadas"),
+        estornadas: t("Comandas estornadas"),
+        ticket: t("Ticket médio"),
+      },
+      semResponsavel: t("Sem responsável"),
+    },
+    nomeDoContato: (id) => rotuloDoContato(contatos.get(id), t),
+    nomeDoAtendente: (id) =>
+      id
+        ? rotuloDoMembro({ user_id: id, full_name: atendentes.get(id) ?? null }, t)
+        : t("Sem responsável"),
+  });
+  const csv = montarCsv(linhas);
+
+  // Só período e contagem: nome de cliente ou de atendente nunca vai para o audit.
+  await audit({
+    action: "reports.financeiro_exported",
+    actorUserId: authz.user.id,
+    organizationId: orgId,
+    resourceType: "report",
+    requestId,
+    metadata: {
       de,
       ate,
-      blocos,
-      rotulos: {
-        cabecalho: [t("De"), t("Até"), t("Seção"), t("Moeda"), t("Item"), t("Quantidade"), t("Valor")],
-        secoes: {
-          resumo: t("Resumo"),
-          forma: t("Por forma de pagamento"),
-          servico: t("Serviços que mais faturaram"),
-          cliente: t("Clientes que mais gastaram"),
-          comissao: t("Comissão por pessoa"),
-        },
-        resumo: {
-          entrou: t("Entrou"),
-          saiu: t("Saiu"),
-          saldo: t("Saldo"),
-          faturado: t("Faturado"),
-          comandas: t("Comandas finalizadas"),
-          estornadas: t("Comandas estornadas"),
-          ticket: t("Ticket médio"),
-        },
-        semResponsavel: t("Sem responsável"),
-      },
-      nomeDoContato: (id) => rotuloDoContato(contatos.get(id), t),
-      nomeDoAtendente: (id) =>
-        id ? rotuloDoMembro({ user_id: id, full_name: atendentes.get(id) ?? null }, t) : t("Sem responsável"),
-    }),
-  );
+      moedas: blocos.length,
+      linhas: linhas.length - 1,
+    },
+  });
 
   return new Response(csv, {
     status: 200,
