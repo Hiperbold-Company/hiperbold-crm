@@ -32,7 +32,7 @@ export default function GlobalError({
     relatarErroDoNavegador(error, "global");
   }, [error]);
 
-  const displayId = eventId ?? error.digest ?? "—";
+  const displayId = error.digest ?? eventId ?? "—";
 
   return (
     <html lang={idioma}>

@@ -14,6 +14,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { computeSlaBucket } from "@/lib/lgpd/balde-de-sla";
+import { nomeDoTitular } from "@/lib/lgpd/nome-do-titular";
 
 export const dynamic = "force-dynamic";
 
@@ -96,12 +97,28 @@ export async function GET(req: NextRequest): Promise<Response> {
     return falhaInterna("internal_error", dbErr, { requestId });
   }
 
+  // Nome do titular (contato) de cada linha. Mesma empresa da sessão, filtrada
+  // à mão; titular anonimizado mostra só o rótulo anonimizado, nunca `name`.
+  const contactIds = [...new Set((rows ?? []).map((r) => r.contact_id).filter((id): id is string => !!id))];
+  const nomes = new Map<string, string | null>();
+  if (contactIds.length > 0) {
+    const { data: contatos } = await supabase
+      .from("contacts")
+      .select("id, name, display_name, is_anonymized")
+      .eq("organization_id", orgId)
+      .in("id", contactIds);
+    for (const c of contatos ?? []) {
+      nomes.set(c.id, nomeDoTitular(c));
+    }
+  }
+
   // Balde por linha. A régua mora em `lib/lgpd/balde-de-sla.ts` porque é
   // aritmética de DIA CIVIL (`due_at` guarda um dia, não um instante) e
   // aritmética testada precisa ficar onde o teste alcança. A versão que estava
   // neste arquivo comparava milissegundos e marcava "Vencido" 26h antes do prazo.
   const enriched = (rows ?? []).map((r) => ({
     ...r,
+    contact_name: r.contact_id ? (nomes.get(r.contact_id) ?? null) : null,
     sla_bucket: computeSlaBucket(r.due_at, r.received_at),
   }));
 

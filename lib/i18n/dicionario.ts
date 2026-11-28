@@ -29776,6 +29776,9 @@ export const DICIONARIO: Traducoes = {
   "empresa(s)": { es: "empresa(s)" },
   "extensões": { es: "extensiones" },
   "módulos": { es: "módulos" },
+  "Quem pode liberar": { es: "Quién puede liberar" },
+  "Renove a autorização da Meta": { es: "Renueva la autorización de Meta" },
+  "Renovar autorização": { es: "Renovar autorización" },
 };
 
 /**

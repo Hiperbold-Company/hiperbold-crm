@@ -22,6 +22,8 @@ export interface LgpdRequest {
   request_type: LgpdRequestType;
   source: string | null;
   contact_id: string | null;
+  /** Nome do titular; anonimizado vem como o rótulo anonimizado. */
+  contact_name?: string | null;
   external_customer_id: string | null;
   status: LgpdRequestStatus;
   attempts: number;

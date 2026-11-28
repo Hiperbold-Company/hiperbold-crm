@@ -30,7 +30,7 @@ export function SegmentError({ error, reset, segment }: SegmentErrorProps) {
     relatarErroDoNavegador(error, segment);
   }, [error, segment]);
 
-  const displayId = eventId ?? error.digest ?? "—";
+  const displayId = error.digest ?? eventId ?? "—";
 
   function copyId() {
     void copyToClipboard(displayId).then((ok) => {

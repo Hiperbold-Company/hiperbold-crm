@@ -9,6 +9,8 @@ import { createClient } from "@/lib/supabase/server";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { QuemPodeLiberar } from "@/components/redesign/QuemPodeLiberar";
+import { administradoresParaLiberar } from "@/lib/auth/quem-pode-liberar";
 
 export default async function ForbiddenPage() {
   // Rota fora da árvore de `app/app/layout.tsx` — sem o `IdiomaProvider` de lá, então
@@ -25,6 +27,8 @@ export default async function ForbiddenPage() {
   const t = (texto: string) => traduzir(texto, idioma);
 
   if (ligado) {
+    // Só no redesign. Sem sessão ou sem empresa a lista vem vazia e o cartão some.
+    const administradores = await administradoresParaLiberar();
     return (
       <IdiomaProvider locale={idioma}>
         <PaginaDoSistema
@@ -39,7 +43,9 @@ export default async function ForbiddenPage() {
           secundaria={{ tipo: "voltar", rotulo: t("Voltar à página anterior") }}
           marca={await marcaDoSistemaComTeto()}
           idioma={idioma}
-        />
+        >
+          <QuemPodeLiberar nomes={administradores} idioma={idioma} />
+        </PaginaDoSistema>
       </IdiomaProvider>
     );
   }
