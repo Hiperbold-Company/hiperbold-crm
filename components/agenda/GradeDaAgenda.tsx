@@ -34,6 +34,7 @@ import { diaLocalISO, instanteDe, partesNoFuso } from "@/lib/agenda/fuso";
 import { cn } from "@/lib/utils";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDaAgenda } from "@/lib/redesign/agenda";
+import { iniciaisDoNome } from "@/lib/ui/iniciais";
 
 import { corDaTrilha, fundoDaTrilha } from "./paleta";
 import type { Agendamento, Pessoa, VisaoDaAgenda } from "./tipos";
@@ -140,8 +141,16 @@ function rotuloHora(d: Date, fuso: string): string {
   return `${dois(p.hora)}:${dois(p.minuto)}`;
 }
 
-function pixelsDe(minutos: number): number {
-  return (minutos / 60) * ALTURA_DA_HORA;
+/**
+ * A altura da hora em vigor. 48px de fábrica; com o redesign ligado, 56px como
+ * no protótipo v49. Vem por contexto (sem DOM) para que posição, duração, régua
+ * do agora, fantasma e a leitura do arraste usem a MESMA régua.
+ */
+const AlturaDaHora = React.createContext(ALTURA_DA_HORA);
+
+function usePixelsDe(): (minutos: number) => number {
+  const altura = React.useContext(AlturaDaHora);
+  return (minutos) => (minutos / 60) * altura;
 }
 
 /**
@@ -279,6 +288,7 @@ function CamadaDeMarcacao({
   interacao: InteracaoDaGrade;
 }) {
   const t = useT();
+  const pixelsDe = usePixelsDe();
   const localeDaData = useLocaleDeData();
   const chave = chaveDoDia(dia);
   const publicados = interacao.horariosPorDia[chave] ?? [];
@@ -409,6 +419,7 @@ function FaixaFechada({
   mostrarQuem: boolean;
 }) {
   const t = useT();
+  const pixelsDe = usePixelsDe();
   const topo = Math.max(trecho.de, PRIMEIRA_HORA * 60);
   const fim = Math.min(trecho.ate, (ULTIMA_HORA + 1) * 60);
   // Fechamento todo fora da janela desenhada (22h–23h, por exemplo): não há
@@ -487,6 +498,7 @@ function BlocoDeAgendamento({
 }) {
   const t = useT();
   const rd = useMarcaDaAgenda();
+  const pixelsDe = usePixelsDe();
   const comeca = new Date(agendamento.comeca);
   const termina = new Date(agendamento.termina);
   const duracao = Math.max(differenceInMinutes(termina, comeca), 15);
@@ -587,14 +599,49 @@ function BlocoDeAgendamento({
         className="absolute inset-y-0 left-0 w-[3px] rounded-l-sm"
         style={{ backgroundColor: doGoogle ? "var(--color-border-strong)" : corDaTrilha(trilha) }}
       />
-      <span className="ml-1 truncate text-2xs font-semibold leading-4 text-text">
-        {agendamento.titulo}
-      </span>
-      {duracao >= 45 && (
-        <span className="ml-1 truncate text-2xs leading-3 tabular-nums text-text-muted">
-          {rotuloHora(comeca, fuso)}
-          {agendamento.quemSeraAtendido ? ` · ${agendamento.quemSeraAtendido}` : ""}
-        </span>
+      {rd("compromisso") ? (
+        // Redesign (protótipo v49): faixa de hora + avatar de quem atende,
+        // contato, e o tipo quando o bloco tem altura para a terceira linha.
+        // A cor segue a da PESSOA: o tipo não tem cor própria no banco.
+        <>
+          <span data-rd-agenda="compromisso-linha">
+            <span data-rd-agenda="compromisso-hora">
+              {rotuloHora(comeca, fuso)} – {rotuloHora(termina, fuso)}
+            </span>
+            {pessoa && !doGoogle && (
+              <span
+                aria-hidden
+                data-rd-agenda="compromisso-avatar"
+                style={{ backgroundColor: corDaTrilha(trilha) }}
+              >
+                {iniciaisDoNome(pessoa.nome)}
+              </span>
+            )}
+          </span>
+          <span data-rd-agenda="compromisso-contato">
+            {agendamento.quemSeraAtendido ?? agendamento.titulo}
+          </span>
+          {agendamento.quemSeraAtendido && pixelsDe(duracao) >= 52 && (
+            <span
+              data-rd-agenda="compromisso-tipo"
+              style={doGoogle ? undefined : { color: corDaTrilha(trilha) }}
+            >
+              {agendamento.tipo ?? agendamento.titulo}
+            </span>
+          )}
+        </>
+      ) : (
+        <>
+          <span className="ml-1 truncate text-2xs font-semibold leading-4 text-text">
+            {agendamento.titulo}
+          </span>
+          {duracao >= 45 && (
+            <span className="ml-1 truncate text-2xs leading-3 tabular-nums text-text-muted">
+              {rotuloHora(comeca, fuso)}
+              {agendamento.quemSeraAtendido ? ` · ${agendamento.quemSeraAtendido}` : ""}
+            </span>
+          )}
+        </>
       )}
     </button>
   );
@@ -602,6 +649,7 @@ function BlocoDeAgendamento({
 
 /** A régua do agora — a linha que faz a tela parecer viva em vez de impressa. */
 function ReguaDoAgora({ agora, fuso }: { agora: Date; fuso: string }) {
+  const pixelsDe = usePixelsDe();
   const minutos = minutosDesdeOTopo(agora, fuso);
   if (minutos < 0 || minutos > (ULTIMA_HORA - PRIMEIRA_HORA + 1) * 60) return null;
   return (
@@ -622,14 +670,17 @@ function ReguaDoAgora({ agora, fuso }: { agora: Date; fuso: string }) {
 }
 
 function ColunaDeHoras() {
+  // Redesign: o espaçador acompanha a altura do topo das colunas de dia (44px).
+  const rd = useMarcaDaAgenda();
+  const alturaDaHora = React.useContext(AlturaDaHora);
   return (
     <div className="w-12 shrink-0 select-none border-r border-border" aria-hidden>
-      <div className="h-8 border-b border-border" />
+      <div className="h-8 border-b border-border" data-rd-agenda={rd("horas-topo")} />
       {HORAS.map((h) => (
         <div
           key={h}
           className="relative border-b border-border/50 text-right"
-          style={{ height: ALTURA_DA_HORA }}
+          style={{ height: alturaDaHora }}
         >
           <span className="absolute -top-1.5 right-1 text-2xs tabular-nums text-text-subtle">
             {String(h).padStart(2, "0")}h
@@ -663,6 +714,7 @@ function FantasmaDoArraste({
   fuso: string;
 }) {
   const t = useT();
+  const pixelsDe = usePixelsDe();
   const valido = proposta.instante !== null;
   return (
     <div
@@ -729,6 +781,11 @@ function ColunaDeDia({
   const doDia = agendamentos.filter(
     (c) => chaveDoDiaDoInstante(new Date(c.comeca), fuso) === chaveDoDia(dia),
   );
+  // Redesign: o topo da coluna ganha "N marcados" (protótipo v49). Desligado,
+  // `rd()` devolve `undefined` e a contagem não é desenhada.
+  const rdColuna = useMarcaDaAgenda();
+  const tColuna = useT();
+  const alturaDaHora = React.useContext(AlturaDaHora);
   // "Hoje" é o dia da ORGANIZAÇÃO, não o do navegador: a mesma data marca
   // colunas diferentes em cada lado do mundo.
   const ehHoje = chaveDoDia(dia) === chaveDoDiaDoInstante(agora, fuso);
@@ -746,9 +803,16 @@ function ColunaDeDia({
         className={cn(
           "sticky top-0 z-20 flex h-8 items-center justify-center gap-1.5 border-b border-border bg-surface px-2",
         )}
+        data-rd-agenda={rdColuna("coluna-topo")}
       >
         <span className="truncate text-2xs font-semibold uppercase tracking-wide text-text-muted">
-          {format(dia, "EEE", { locale: localeDaData }).replace(".", "")}
+          {
+            // v49: três letras ("DOM 22"). No pt-BR o "EEE" do date-fns já vem por
+            // extenso ("domingo"), então o corte é explícito — só com a chave ligada.
+            rdColuna("coluna-topo")
+              ? Array.from(format(dia, "EEE", { locale: localeDaData }).replace(".", "")).slice(0, 3).join("")
+              : format(dia, "EEE", { locale: localeDaData }).replace(".", "")
+          }
         </span>
         <span
           className={cn(
@@ -758,6 +822,13 @@ function ColunaDeDia({
         >
           {format(dia, "d")}
         </span>
+        {rdColuna("coluna-contagem") && (
+          <span data-rd-agenda="coluna-contagem" data-testid="coluna-contagem">
+            {doDia.length === 1
+              ? tColuna("1 marcado")
+              : tColuna("{n} marcados").replace("{n}", String(doDia.length))}
+          </span>
+        )}
       </div>
 
       <div
@@ -770,13 +841,13 @@ function ColunaDeDia({
         // corpo de dia é determinístico e independe do que está desenhado por
         // cima — que é exatamente o que muda durante um arraste.
         data-corpo-do-dia={chaveDoDia(dia)}
-        style={{ height: HORAS.length * ALTURA_DA_HORA }}
+        style={{ height: HORAS.length * alturaDaHora }}
       >
         {HORAS.map((h) => (
           <div
             key={h}
             className="border-b border-border/50"
-            style={{ height: ALTURA_DA_HORA }}
+            style={{ height: alturaDaHora }}
           />
         ))}
         {interacao && (
@@ -1025,6 +1096,8 @@ export function GradeDaAgenda({
   className?: string;
 }) {
   const rd = useMarcaDaAgenda();
+  // Redesign ligado: a hora mede 56px como no protótipo; desligado, os 48px de sempre.
+  const alturaDaHora = rd("grade") ? 56 : ALTURA_DA_HORA;
   const dias = visao === "dia" ? [ancora] : diasDaSemanaDe(ancora);
 
   const gradeRef = React.useRef<HTMLDivElement>(null);
@@ -1105,7 +1178,7 @@ export function GradeDaAgenda({
       const r = escolhido.getBoundingClientRect();
       const bruto = minutoSobY({
         y: clientYDoTopo - r.top,
-        alturaDaHoraPx: ALTURA_DA_HORA,
+        alturaDaHoraPx: alturaDaHora,
         primeiraHora: PRIMEIRA_HORA,
       });
       return montarProposta(
@@ -1114,7 +1187,7 @@ export function GradeDaAgenda({
         Math.min(Math.max(bruto, limites.primeiro), limites.ultimo - PASSO_DA_CELULA_MIN),
       );
     },
-    [montarProposta, limites.primeiro, limites.ultimo],
+    [montarProposta, limites.primeiro, limites.ultimo, alturaDaHora],
   );
 
   const aoApontar = React.useCallback(
@@ -1225,6 +1298,7 @@ export function GradeDaAgenda({
     : undefined;
 
   return (
+    <AlturaDaHora.Provider value={alturaDaHora}>
     <div
       data-testid="grade-da-agenda"
       data-rd-agenda={rd("grade")}
@@ -1271,6 +1345,7 @@ export function GradeDaAgenda({
         </div>
       )}
     </div>
+    </AlturaDaHora.Provider>
   );
 }
 

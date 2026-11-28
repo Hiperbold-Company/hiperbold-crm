@@ -31,7 +31,17 @@ export default async function EvolutionPage() {
     redirect("/403");
   }
   const idioma = user.idioma;
-  const rd = marcaDaIa(await redesignNaRequisicao());
+  const ligado = await redesignNaRequisicao();
+  const rd = marcaDaIa(ligado);
+
+  // Com o redesign, o cabeçalho (título, números e período) é do próprio painel.
+  if (ligado) {
+    return (
+      <div className="flex h-full min-h-0 flex-col" data-rd-ia={rd("pagina")}>
+        <EvolutionClient defaultRange={ultimosTrintaDiasUtc()} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col gap-6 p-6" data-rd-ia={rd("pagina")}>

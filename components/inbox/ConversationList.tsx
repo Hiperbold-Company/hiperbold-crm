@@ -2,6 +2,7 @@
 import { ehAFila } from "@/lib/inbox/comando-da-conversa";
 import { useEffect, useMemo } from "react";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -64,6 +65,7 @@ export function ConversationList({
   podeMarcarExemplo = false,
 }: Props) {
   const t = useT();
+  const rd = useMarcaDoChat();
   // Só mostra POR ONDE a conversa entrou quando há mais de um número. Com um
   // só, o rótulo seria a mesma palavra em toda linha — ruído que ensina o olho
   // a ignorar a área onde vivem os avisos que importam.
@@ -206,7 +208,11 @@ export function ConversationList({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex-1 overflow-y-auto">
+      <div
+        className="flex-1 overflow-y-auto"
+        data-rd-chat={rd("lista-itens")}
+        data-rd-selecao={rd("lista-itens") && (selecionados && selecionados.size > 0 ? "ligada" : "desligada")}
+      >
         {/* Vazio por FILTRO: fica DENTRO do return, nunca como `return` precoce —
             e por isso o bloco do `hasNextPage` abaixo continua sendo alcancado. */}
         {items.length === 0 && filtrosAtivos.length > 0 && (
@@ -228,7 +234,10 @@ export function ConversationList({
             está na tela. Some com a lista vazia — oferecer "selecionar todas"
             quando não há nenhuma é botão de mentira. */}
         {onAlternarSelecao && items.length > 0 && (
-          <div className="flex items-center gap-2 border-b border-border/70 px-3 py-1.5">
+          <div
+            data-rd-chat={rd("selecionar-todas")}
+            className="flex items-center gap-2 border-b border-border/70 px-3 py-1.5"
+          >
             <button
               type="button"
               role="checkbox"

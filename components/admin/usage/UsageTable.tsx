@@ -14,6 +14,8 @@ import type { UsageTenantRow } from "@/app/api/v1/admin/usage/route";
 import type { UsageRange } from "@/hooks/useAdminUsage";
 import { formatCentsUSD } from "@/lib/money";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { iniciaisDe, PlataformaVazio } from "@/components/redesign/PlataformaTela";
 
 // ---------------------------------------------------------------------------
 // Formatters
@@ -72,11 +74,23 @@ function exportCSV(tenants: UsageTenantRow[], range: UsageRange): void {
 interface UsageTableProps {
   tenants: UsageTenantRow[];
   range: UsageRange;
+  /** Tudo o que o período trouxe: o CSV exporta isto, mesmo com a lista recortada pela busca. */
+  todos?: UsageTenantRow[];
 }
 
-export function UsageTable({ tenants, range }: UsageTableProps) {
+export function UsageTable({ tenants, range, todos }: UsageTableProps) {
   const t = useT();
+  const ligado = useRedesign();
   if (tenants.length === 0) {
+    if (ligado) {
+      return (
+        <div data-rd-plataforma="tabela">
+          <PlataformaVazio>
+            {t("Nenhum tenant encontrado")} — {t("Não há dados de uso no período selecionado.")}
+          </PlataformaVazio>
+        </div>
+      );
+    }
     return (
       <div className="flex flex-col items-center justify-center gap-3 rounded-md border py-16 text-center text-muted-foreground">
         <ChartBar size={36} weight="duotone" className="opacity-40" aria-hidden />
@@ -95,18 +109,18 @@ export function UsageTable({ tenants, range }: UsageTableProps) {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => exportCSV(tenants, range)}
+          onClick={() => exportCSV(todos ?? tenants, range)}
           className="gap-1.5 text-xs"
         >
           {t("Exportar CSV")}
         </Button>
       </div>
 
-      <div className="rounded-md border">
+      <div className={ligado ? undefined : "rounded-md border"} data-rd-plataforma={ligado ? "tabela" : undefined}>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Tenant</TableHead>
+              <TableHead>{ligado ? t("Empresa") : "Tenant"}</TableHead>
               <TableHead>{t("Agente")}</TableHead>
               <TableHead className="text-right">{t("Mensagens")}</TableHead>
               <TableHead className="text-right">{t("Conversas")}</TableHead>
@@ -119,12 +133,24 @@ export function UsageTable({ tenants, range }: UsageTableProps) {
             {tenants.map((row) => (
               <TableRow key={row.organization_id}>
                 <TableCell>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-medium">{row.tenant_name}</span>
-                    <Badge variant="secondary" className="w-fit px-1.5 py-0 text-2xs">
-                      {row.tenant_slug}
-                    </Badge>
-                  </div>
+                  {ligado ? (
+                    <span data-rd-plataforma="nome">
+                      <span data-rd-plataforma="avatar" aria-hidden="true">
+                        {iniciaisDe(row.tenant_name)}
+                      </span>
+                      <span className="flex flex-col gap-0.5">
+                        <span className="text-sm font-medium">{row.tenant_name}</span>
+                        <span className="text-xs font-normal text-muted-foreground">{row.tenant_slug}</span>
+                      </span>
+                    </span>
+                  ) : (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-sm font-medium">{row.tenant_name}</span>
+                      <Badge variant="secondary" className="w-fit px-1.5 py-0 text-2xs">
+                        {row.tenant_slug}
+                      </Badge>
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell className="text-sm">
                   {row.agent_name ?? (

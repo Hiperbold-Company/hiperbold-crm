@@ -50,6 +50,8 @@ export interface PatchDeEtapa {
    * inteiro a rota responde 422 — a coluna é `numeric` sem CHECK.
    */
   expected_duration_hours?: number | null;
+  /** A cor da coluna, `#RRGGBB` (mesma régua de `corDaEtapaSchema`); `null` limpa. */
+  color?: string | null;
 }
 
 function useReler(pipelineId: string) {

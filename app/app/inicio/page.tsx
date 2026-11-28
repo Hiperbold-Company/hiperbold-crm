@@ -26,6 +26,7 @@ import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 
 import { ListasDePassos, ProgressoDosPassos } from "./_components/ChecklistDoInicio";
 import { InicioComPainel } from "./_components/InicioComPainel";
+import { InicioRedesenhado } from "./_components/InicioRedesenhado";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Início" };
@@ -40,8 +41,16 @@ export default async function InicioPage() {
 
   const idioma = user.idioma;
   const t = (texto: string) => traduzir(texto, idioma);
-  const rd = marcaDoInicio(await redesignNaRequisicao());
+  const ligado = await redesignNaRequisicao();
+  const rd = marcaDoInicio(ligado);
   const { passos, contagem } = await carregarPrimeirosPassos(createAdminClient(), activeOrg.orgId, user.id);
+
+  // Redesign ligado: a tela do protótipo v49 nos dois estados (com ou sem obrigatório faltando),
+  // com o checklist na barra lateral. Desligado, segue exatamente como era.
+  if (ligado) {
+    const primeiroNome = user.full_name?.trim().split(/\s+/)[0] || null;
+    return <InicioRedesenhado passos={passos} contagem={contagem} primeiroNome={primeiroNome} />;
+  }
 
   // Os obrigatórios cumpridos: o checklist vira barra lateral e a área principal é o painel.
   if (contagem.obrigatoriosFaltando === 0) {

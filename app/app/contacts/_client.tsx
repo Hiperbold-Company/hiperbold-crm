@@ -69,6 +69,13 @@ const SOURCE_OPTIONS: Array<{ value: string | undefined; label: string }> = [
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
 
+/**
+ * As colunas do v49 (redesign ligado) para quem NUNCA personalizou: Nome,
+ * Telefone, E-mail, Tags, Origem, Última atividade. Quem escolheu as suas
+ * continua com elas; desligado, o padrão de sempre.
+ */
+const COLUNAS_DO_V49 = ["nome", "telefone", "email", "tags", "origem", "ultima_atividade", "acoes"];
+
 export function ContactsListClient() {
   const t = useT();
   const rd = useMarcaDoRedesign();
@@ -94,13 +101,15 @@ export function ContactsListClient() {
   const [orderBy, setOrderBy] = useState<ContactOrderBy>("last_activity_at");
   const [orderDir, setOrderDir] = useState<"asc" | "desc">("desc");
   const [limit, setLimit] = useState<number>(25);
+  // Redesign: a lista vira PÁGINAS (Anterior/Próxima) sobre as mesmas páginas do cursor.
+  const [pagina, setPagina] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [duplicadosOpen, setDuplicadosOpen] = useState(false);
   const [colunasOpen, setColunasOpen] = useState(false);
   // As colunas que ESTE usuário escolheu (salvas no servidor, `user_preferences`).
-  const { colunas } = useColunasDeContatos();
+  const { colunas, padrao: colunasPadrao } = useColunasDeContatos();
 
   const podeExcluirEmLote = usePermission("contact.bulk_delete");
   const podeExportar = usePermission("contact.export");
@@ -147,6 +156,7 @@ export function ContactsListClient() {
   useEffect(() => {
     setSelecionados(new Set());
     setTodosDoFiltro(false);
+    setPagina(0);
   }, [chaveDosFiltros]);
 
   // LOTE (#2484, fatia F3): a seleção múltipla e a barra de ações dos contatos.
@@ -183,6 +193,13 @@ export function ContactsListClient() {
     () => q.data?.pages.flatMap((p) => p.data) ?? [],
     [q.data],
   );
+  // O que a tabela mostra: tudo o que foi carregado (desligado) ou só a página
+  // escolhida (ligado). A seleção da página segue o que está na tela.
+  const paginasCarregadas = q.data?.pages.length ?? 0;
+  const contatosNaTela = useMemo(
+    () => (ligado ? (q.data?.pages[Math.min(pagina, Math.max(paginasCarregadas - 1, 0))]?.data ?? []) : allContacts),
+    [ligado, q.data, pagina, paginasCarregadas, allContacts],
+  );
 
   const tagOptions = useMemo(() => {
     const set = new Set<string>();
@@ -202,6 +219,7 @@ export function ContactsListClient() {
 
   const handleSort = useCallback(
     (column: ContactOrderBy) => {
+      setPagina(0);
       if (column === orderBy) {
         setOrderDir((d) => (d === "asc" ? "desc" : "asc"));
       } else {
@@ -216,8 +234,8 @@ export function ContactsListClient() {
   const selecaoDisponivel = podeExcluirEmLote || podeExportar || podeAgirEmLote;
   // Contato anonimizado (LGPD) aparece na lista, com o selo, mas não entra no lote nem na exportação.
   const idsCarregados = useMemo(
-    () => allContacts.filter((c) => !c.is_anonymized).map((c) => c.id),
-    [allContacts],
+    () => contatosNaTela.filter((c) => !c.is_anonymized).map((c) => c.id),
+    [contatosNaTela],
   );
   const quantidadeSelecionada = todosDoFiltro ? (totalDoFiltro ?? 0) : selecionados.size;
   const selecaoAtiva = selecaoDisponivel && quantidadeSelecionada > 0;
@@ -231,6 +249,14 @@ export function ContactsListClient() {
   const idsMarcadosNaTabela = useMemo<ReadonlySet<string>>(
     () => (todosDoFiltro ? new Set(idsCarregados) : selecionados),
     [todosDoFiltro, idsCarregados, selecionados],
+  );
+
+  const irParaPagina = useCallback(
+    (n: number) => {
+      setPagina(n);
+      if (!todosDoFiltro) setSelecionados(new Set());
+    },
+    [todosDoFiltro],
   );
 
   const limparSelecao = useCallback(() => {
@@ -368,124 +394,16 @@ export function ContactsListClient() {
     </>
   );
 
-  return (
-    <div className="space-y-4 md:p-6" data-rd-contatos={rd("lista")}>
-      <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-4" data-rd-contatos={rd("cabecalho")}>
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight" data-rd-contatos={rd("titulo")}>{t("Contatos")}</h1>
-          <p className="text-sm text-muted-foreground" data-rd-contatos={rd("subtitulo")}>
-            {t("Customer 360 — busque, filtre e gerencie contatos.")}
-          </p>
-          <LinkDeAjudaDaTela />
-        </div>
-        {/*
-          A estrutura é a da main (o "Importar CSV" do PR #313). Os botões
-          QUEBRAM linha em vez de passar da tela: o `whitespace-nowrap` do
-          Button impede o rótulo de comprimir, e sem `flex-wrap` a fila
-          estourava em 390px (medido: "Novo contato" em 446–585). O `shrink-0`
-          do PR #267 saiu por outro motivo: com o header em linha (sm+), ele
-          esmagava o título até largura 0. O `flex-wrap` do header faz o mesmo
-          um nível acima: quando título e botões não cabem lado a lado, os
-          botões descem de linha e o título não é espremido. Onde cabem
-          (1280px), nada muda.
-        */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/*
-            A porta do recurso de duplicados fica AQUI, na tela que já existe, e
-            não num item de menu novo: quem descobre que tem contato repetido
-            descobre olhando a lista, e a barra lateral não precisa crescer para
-            um trabalho que se faz de vez em quando.
-          */}
-          <AcoesNoCelular
-            acoes={[
-              { rotulo: t("Personalizar colunas"), icone: Columns, onSelect: () => setColunasOpen(true) },
-              { rotulo: t("Duplicados"), icone: UsersThree, onSelect: () => setDuplicadosOpen(true) },
-              ...(podeImportar
-                ? [{ rotulo: t("Importar CSV"), icone: UploadSimple, onSelect: () => setImportOpen(true) }]
-                : []),
-              { rotulo: t("Sincronizar agenda"), icone: ArrowsClockwise, onSelect: () => setSyncOpen(true) },
-              ...(podeExportar && !filtrosAvancadosLigados
-                ? [
-                    { rotulo: t("Exportar CSV"), icone: DownloadSimple, onSelect: () => exportarArquivo("csv") },
-                    { rotulo: t("Exportar vCard"), icone: DownloadSimple, onSelect: () => exportarArquivo("vcf") },
-                  ]
-                : []),
-            ]}
-          >
-          {ligado ? (
-            <>
-              {/* Onda 3: as ações raras vão para o "⋯"; as do dia a dia ficam à vista.
-                  As mesmas ações, que abrem os mesmos diálogos. */}
-              <MenuDeAcoes
-                acoes={[
-                  { rotulo: t("Personalizar colunas"), icone: Columns, onSelect: () => setColunasOpen(true) },
-                  { rotulo: t("Duplicados"), icone: UsersThree, onSelect: () => setDuplicadosOpen(true) },
-                  { rotulo: t("Sincronizar agenda"), icone: ArrowsClockwise, onSelect: () => setSyncOpen(true) },
-                ]}
-              />
-            {podeImportar ? (
-              <Button variant="outline" onClick={() => setImportOpen(true)}>
-                <UploadSimple size={16} weight="bold" aria-hidden />
-                <span>{t("Importar CSV")}</span>
-              </Button>
-            ) : null}
-              {menuExportar}
-            </>
-          ) : (
-            <>
-            <Button variant="outline" onClick={() => setColunasOpen(true)} data-acao="personalizar-colunas">
-              <Columns size={16} weight="bold" aria-hidden />
-              <span>{t("Personalizar colunas")}</span>
-            </Button>
-            <Button variant="outline" onClick={() => setDuplicadosOpen(true)}>
-              <UsersThree size={16} weight="bold" aria-hidden />
-              <span>{t("Duplicados")}</span>
-            </Button>
-            {podeImportar ? (
-              <Button variant="outline" onClick={() => setImportOpen(true)}>
-                <UploadSimple size={16} weight="bold" aria-hidden />
-                <span>{t("Importar CSV")}</span>
-              </Button>
-            ) : null}
-            {/*
-              O lado de cá do mesmo gesto (#2736): a base que a equipe já tem
-              mora na agenda do celular pareado, e ela não passa por CSV nenhum.
-              Colado ao "Importar CSV" de propósito — os dois são "trazer base de
-              fora", e separá-los em cantos diferentes da tela faria cada um
-              parecer um recurso que o outro não é.
-            */}
-            <Button variant="outline" onClick={() => setSyncOpen(true)}>
-              <ArrowsClockwise size={16} weight="bold" aria-hidden />
-              <span>{t("Sincronizar agenda")}</span>
-            </Button>
-              {menuExportar}
-            </>
-          )}
-          </AcoesNoCelular>
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus size={16} weight="bold" aria-hidden />
-            <span>{t("Novo contato")}</span>
-          </Button>
-        </div>
-      </header>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2" data-rd-contatos={rd("filtros")}>
-        <div className="relative w-full sm:w-72" data-rd-contatos={rd("busca")}>
-          <MagnifyingGlass
-            size={16}
-            className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            type="search"
-            placeholder={t("Buscar por nome, email ou telefone…")}
-            value={searchInput}
-            onChange={(e) => busca.setTexto(e.target.value)}
-            className="h-9 w-full pl-8"
-          />
-        </div>
-
-        <FiltrosNoCelular ativos={quantidadeDeFiltros(filtros) - (search ? 1 : 0)}>
+  // As peças dos filtros, montadas uma vez: desligado elas saem na ordem de
+  // sempre; ligado, Tag e Origem à vista e o resto em "Mais filtros".
+  const rotuloDaOrigem = ligado
+    ? source
+      ? `${t("Origem")}: ${t(SOURCE_OPTIONS.find((s) => s.value === source)?.label ?? "Origem")}`
+      : `${t("Origem")}: ${t("todas")}`
+    : t(SOURCE_OPTIONS.find((s) => s.value === source)?.label ?? "Origem");
+  const filtroDeTag = (
+    <>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" disabled={tagOptions.length === 0}>
@@ -547,11 +465,14 @@ export function ContactsListClient() {
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-
+    </>
+  );
+  const filtroDeOrigem = (
+    <>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm">
-              {t(SOURCE_OPTIONS.find((s) => s.value === source)?.label ?? "Origem")}
+              {rotuloDaOrigem}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
@@ -562,7 +483,10 @@ export function ContactsListClient() {
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-
+    </>
+  );
+  const filtroPessoais = (
+    <>
         {/* Só pessoais: o filtro que acha quem saiu da operação. O
             `data-testid` é contrato do e2e da spec. */}
         <Button
@@ -574,13 +498,19 @@ export function ContactsListClient() {
         >
           {t("Pessoais")}
         </Button>
-
+    </>
+  );
+  const filtrosAvancados = (
+    <>
         <FiltrosAvancadosDeContatos
           filtros={filtros}
           opcoes={opcoesDeFiltro.data}
           onChange={mudarFiltros}
         />
-
+    </>
+  );
+  const filtroPorPagina = (
+    <>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm">
@@ -591,13 +521,177 @@ export function ContactsListClient() {
             <DropdownMenuLabel>{t("Itens por página")}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             {PAGE_SIZE_OPTIONS.map((n) => (
-              <DropdownMenuItem key={n} onClick={() => setLimit(n)}>
+              <DropdownMenuItem key={n} onClick={() => { setLimit(n); setPagina(0); }}>
                 {n}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+    </>
+  );
+  const soClientes = tags.includes(TAG_DE_CLIENTE);
+
+  return (
+    <div className="space-y-4 md:p-6" data-rd-contatos={rd("lista")}>
+      <header className="flex flex-wrap items-center justify-between gap-3 sm:gap-4" data-rd-contatos={rd("cabecalho")}>
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight" data-rd-contatos={rd("titulo")}>{t("Contatos")}</h1>
+          <p className="text-sm text-muted-foreground" data-rd-contatos={rd("subtitulo")}>
+            {ligado
+              ? t("Todas as pessoas que já falaram com a sua empresa, de qualquer canal.")
+              : t("Customer 360 — busque, filtre e gerencie contatos.")}
+          </p>
+          <LinkDeAjudaDaTela />
+        </div>
+        {/*
+          A estrutura é a da main (o "Importar CSV" do PR #313). Os botões
+          QUEBRAM linha em vez de passar da tela: o `whitespace-nowrap` do
+          Button impede o rótulo de comprimir, e sem `flex-wrap` a fila
+          estourava em 390px (medido: "Novo contato" em 446–585). O `shrink-0`
+          do PR #267 saiu por outro motivo: com o header em linha (sm+), ele
+          esmagava o título até largura 0. O `flex-wrap` do header faz o mesmo
+          um nível acima: quando título e botões não cabem lado a lado, os
+          botões descem de linha e o título não é espremido. Onde cabem
+          (1280px), nada muda.
+        */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/*
+            A porta do recurso de duplicados fica AQUI, na tela que já existe, e
+            não num item de menu novo: quem descobre que tem contato repetido
+            descobre olhando a lista, e a barra lateral não precisa crescer para
+            um trabalho que se faz de vez em quando.
+          */}
+          <AcoesNoCelular
+            acoes={[
+              { rotulo: t("Personalizar colunas"), icone: Columns, onSelect: () => setColunasOpen(true) },
+              { rotulo: t("Duplicados"), icone: UsersThree, onSelect: () => setDuplicadosOpen(true) },
+              ...(podeImportar
+                ? [{ rotulo: t("Importar CSV"), icone: UploadSimple, onSelect: () => setImportOpen(true) }]
+                : []),
+              { rotulo: t("Sincronizar agenda"), icone: ArrowsClockwise, onSelect: () => setSyncOpen(true) },
+              ...(podeExportar && !filtrosAvancadosLigados
+                ? [
+                    { rotulo: t("Exportar CSV"), icone: DownloadSimple, onSelect: () => exportarArquivo("csv") },
+                    { rotulo: t("Exportar vCard"), icone: DownloadSimple, onSelect: () => exportarArquivo("vcf") },
+                  ]
+                : []),
+            ]}
+          >
+          {ligado ? (
+            <>
+              {/* Onda 3: as ações raras vão para o "⋯"; as do dia a dia ficam à vista.
+                  As mesmas ações, que abrem os mesmos diálogos. */}
+              <MenuDeAcoes
+                acoes={[
+                  { rotulo: t("Duplicados"), icone: UsersThree, onSelect: () => setDuplicadosOpen(true) },
+                  { rotulo: t("Sincronizar agenda"), icone: ArrowsClockwise, onSelect: () => setSyncOpen(true) },
+                ]}
+              />
+            {podeImportar ? (
+              <Button variant="outline" onClick={() => setImportOpen(true)} title={t("Importar CSV")}>
+                <span>{t("Importar")}</span>
+              </Button>
+            ) : null}
+              {menuExportar}
+            </>
+          ) : (
+            <>
+            <Button variant="outline" onClick={() => setColunasOpen(true)} data-acao="personalizar-colunas">
+              <Columns size={16} weight="bold" aria-hidden />
+              <span>{t("Personalizar colunas")}</span>
+            </Button>
+            <Button variant="outline" onClick={() => setDuplicadosOpen(true)}>
+              <UsersThree size={16} weight="bold" aria-hidden />
+              <span>{t("Duplicados")}</span>
+            </Button>
+            {podeImportar ? (
+              <Button variant="outline" onClick={() => setImportOpen(true)}>
+                <UploadSimple size={16} weight="bold" aria-hidden />
+                <span>{t("Importar CSV")}</span>
+              </Button>
+            ) : null}
+            {/*
+              O lado de cá do mesmo gesto (#2736): a base que a equipe já tem
+              mora na agenda do celular pareado, e ela não passa por CSV nenhum.
+              Colado ao "Importar CSV" de propósito — os dois são "trazer base de
+              fora", e separá-los em cantos diferentes da tela faria cada um
+              parecer um recurso que o outro não é.
+            */}
+            <Button variant="outline" onClick={() => setSyncOpen(true)}>
+              <ArrowsClockwise size={16} weight="bold" aria-hidden />
+              <span>{t("Sincronizar agenda")}</span>
+            </Button>
+              {menuExportar}
+            </>
+          )}
+          </AcoesNoCelular>
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus size={16} weight="bold" aria-hidden />
+            <span>{t("Novo contato")}</span>
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2" data-rd-contatos={rd("filtros")}>
+        <div className="relative w-full sm:w-72" data-rd-contatos={rd("busca")}>
+          <MagnifyingGlass
+            size={16}
+            className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            type="search"
+            placeholder={t("Buscar por nome, email ou telefone…")}
+            value={searchInput}
+            onChange={(e) => busca.setTexto(e.target.value)}
+            className="h-9 w-full pl-8"
+          />
+        </div>
+
+        {ligado ? (
+          <>
+            {clientesLigado && (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-pressed={soClientes}
+                data-rd-filtro="so-clientes"
+                onClick={() => {
+                  const proximas = soClientes ? tags.filter((et) => et !== TAG_DE_CLIENTE) : [...tags, TAG_DE_CLIENTE];
+                  mudarFiltros({
+                    tag: proximas.length > 0 ? proximas : undefined,
+                    modo: proximas.length > 1 ? tagMode : undefined,
+                  });
+                }}
+              >
+                {t("Só clientes")}
+              </Button>
+            )}
+            {filtroDeTag}
+            {filtroDeOrigem}
+            <details className="relative" data-rd-filtro="mais-filtros">
+              <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full px-3 text-sm text-muted-foreground hover:text-text">
+                {t("Mais filtros")}
+                {quantidadeDeFiltros(filtros) - [search, tags.length > 0, source].filter(Boolean).length > 0
+                  ? ` (${quantidadeDeFiltros(filtros) - [search, tags.length > 0, source].filter(Boolean).length})`
+                  : ""}
+              </summary>
+              <div className="absolute left-0 z-20 mt-1 flex w-max max-w-[90vw] flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-3 shadow-lg">
+                {filtroPessoais}
+                {filtrosAvancados}
+                {filtroPorPagina}
+              </div>
+            </details>
+          </>
+        ) : (
+        <FiltrosNoCelular ativos={quantidadeDeFiltros(filtros) - (search ? 1 : 0)}>
+        {filtroDeTag}
+        {filtroDeOrigem}
+        {filtroPessoais}
+        {filtrosAvancados}
+        {filtroPorPagina}
         </FiltrosNoCelular>
+        )}
 
         {(quantidadeDeFiltros(filtros) > 0 || searchInput.trim() !== "") && (
           <Button
@@ -611,6 +705,11 @@ export function ContactsListClient() {
             {t("Limpar filtros")}
           </Button>
         )}
+        {ligado ? (
+          <Button variant="outline" size="sm" className="ml-auto" onClick={() => setColunasOpen(true)} data-acao="personalizar-colunas">
+            {t("Personalizar colunas")}
+          </Button>
+        ) : null}
       </div>
 
       {selecaoAtiva && (
@@ -710,7 +809,7 @@ export function ContactsListClient() {
           )}
           <Card className="overflow-hidden" data-rd-contatos={rd("tabela")}>
             <ContactsTable
-              contacts={allContacts}
+              contacts={contatosNaTela}
               selecao={
                 selecaoDisponivel
                   ? { ids: idsMarcadosNaTabela, onToggle: alternarContato, onTogglePagina: alternarPagina }
@@ -719,10 +818,54 @@ export function ContactsListClient() {
               orderBy={orderBy}
               orderDir={orderDir}
               onSort={handleSort}
-              colunas={colunas}
+              colunas={ligado && colunasPadrao !== false ? COLUNAS_DO_V49 : colunas}
               rotulosDeCampo={rotulosDeCampo}
             />
           </Card>
+          {ligado ? (
+            <nav
+              aria-label={t("Paginação")}
+              className="flex items-center justify-between gap-2"
+              data-rd-contatos={rd("rodape")}
+            >
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={t("Página anterior")}
+                disabled={pagina === 0}
+                onClick={() => irParaPagina(Math.max(0, pagina - 1))}
+              >
+                ‹ {t("Anterior")}
+              </Button>
+              <p className="text-sm text-muted-foreground" aria-live="polite">
+                {totalDoFiltro !== undefined
+                  ? t("Página {n} de {total} · {contatos} contatos")
+                      .replace("{n}", String(pagina + 1))
+                      .replace("{total}", String(Math.max(1, Math.ceil(totalDoFiltro / limit))))
+                      .replace("{contatos}", totalDoFiltro.toLocaleString("pt-BR"))
+                  : t("Página {n}").replace("{n}", String(pagina + 1))}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={t("Próxima página")}
+                disabled={(pagina >= paginasCarregadas - 1 && !q.hasNextPage) || q.isFetchingNextPage}
+                onClick={() => {
+                  const proxima = pagina + 1;
+                  if (pagina >= paginasCarregadas - 1) {
+                    // Só avança se a página chegou: falha de rede deixa a pessoa onde estava.
+                    void q.fetchNextPage().then((r) => {
+                      if (!r.isError) irParaPagina(proxima);
+                    });
+                  } else {
+                    irParaPagina(proxima);
+                  }
+                }}
+              >
+                {q.isFetchingNextPage ? t("Carregando…") : <>{t("Próxima")} ›</>}
+              </Button>
+            </nav>
+          ) : (
           <div className="flex flex-col items-center gap-2 sm:flex-row sm:justify-between" data-rd-contatos={rd("rodape")}>
             <p className="text-sm text-muted-foreground">
               {totalDoFiltro !== undefined && totalDoFiltro > allContacts.length
@@ -741,6 +884,7 @@ export function ContactsListClient() {
               </Button>
             )}
           </div>
+          )}
         </>
       )}
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { CopiarLinkDePagamento } from "@/components/admin/cobranca/CopiarLinkDePagamento";
+import { PlataformaTela } from "@/components/redesign/PlataformaTela";
 import { requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
 import { toleranciaDias } from "@/lib/cobranca/configuracao";
 import { ROTULO_DO_ERRO, ROTULO_DO_ESTADO } from "@/lib/cobranca/rotulos";
@@ -11,6 +12,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { idiomaDaTela } from "@/lib/i18n/idiomas";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { COLUNAS_DO_PLANO } from "@/lib/schemas/cobranca-plano";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { AbasDaCobranca } from "./_abas";
@@ -126,14 +128,9 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
       </div>
     );
 
-  return (
-    <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("Cobrança dos seus clientes")}</h1>
-        <p className="text-sm text-muted-foreground">
-          {t("Os planos que você vende e as empresas que pagam. Empresa sem plano é isenta: não paga e não tem limites.")}
-        </p>
-      </header>
+  const subtitulo = t("Os planos que você vende e as empresas que pagam. Empresa sem plano é isenta: não paga e não tem limites.");
+  const corpo = (
+    <>
       <FaixaDoModoDeTeste modo={visao.modo} idioma={idioma} />
       <AbasDaCobranca
         inicial={inicial}
@@ -145,6 +142,27 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
           clientes: clientesDaTela,
         }}
       />
+    </>
+  );
+
+  // Redesign (v49, PlatCobranca): título na faixa branca de ponta a ponta, como as
+  // outras telas da Plataforma. MRR, inadimplência e a tabela única do protótipo
+  // dependem de dado que não existe; as abas reais ficam no corpo.
+  if (await redesignNaRequisicao()) {
+    return (
+      <PlataformaTela titulo={t("Cobrança")} subtitulo={subtitulo}>
+        <div className="space-y-6">{corpo}</div>
+      </PlataformaTela>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <header className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">{t("Cobrança dos seus clientes")}</h1>
+        <p className="text-sm text-muted-foreground">{subtitulo}</p>
+      </header>
+      {corpo}
     </div>
   );
 }

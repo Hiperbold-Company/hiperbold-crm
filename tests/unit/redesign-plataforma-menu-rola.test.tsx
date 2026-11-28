@@ -21,6 +21,9 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(""),
 }));
 
+// O ThemeToggle do rodapé exige o ThemeProvider da raiz; aqui só a casca é medida.
+vi.mock("@/components/theme/theme-toggle", () => ({ ThemeToggle: () => null }));
+
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 

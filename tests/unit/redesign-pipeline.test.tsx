@@ -1,6 +1,6 @@
 import { DragDropContext, Droppable } from "@hello-pangea/dnd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import fs from "node:fs";
 import path from "node:path";
 import postcss from "postcss";
@@ -205,8 +205,10 @@ describe("redesign do Pipeline: ligado marca as peças", () => {
   it("cartão: raiz, identidade, título, valor e rodapé", () => {
     const { container } = montarCartao(true);
     // Onda 3: identidade e valor ganham marca para o valor subir à linha do título.
+    // Onda 7: a faixa do agente ganha marca para o CSS recolhê-la quando vazia.
     expect(marcas(container)).toEqual([
       "cartao",
+      "cartao-agente",
       "cartao-identidade",
       "cartao-rodape",
       "cartao-titulo",
@@ -221,6 +223,25 @@ describe("redesign do Pipeline: ligado marca as peças", () => {
     expect(
       cartao?.querySelector("[data-tempo-na-etapa]")?.closest('[data-rd-pipeline="cartao-rodape"]'),
     ).not.toBeNull();
+  });
+
+  it("onda 7: rodapé com relógio + idade (sem \"na etapa\"); desligado segue \"5d na etapa\"", () => {
+    const ligado = montarCartao(true).container.querySelector("[data-tempo-na-etapa]");
+    expect(ligado?.querySelector("svg")).not.toBeNull();
+    expect(ligado?.textContent).not.toContain("na etapa");
+    expect(ligado?.getAttribute("title")).toContain("em");
+    cleanup();
+    const desligado = montarCartao(false).container.querySelector("[data-tempo-na-etapa]");
+    expect(desligado?.querySelector("svg")).toBeNull();
+    expect(desligado?.textContent).toContain("na etapa");
+  });
+
+  it("onda 7: total da coluna sem centavos com a chave ligada, com centavos desligada", () => {
+    const ligado = montarColuna(true, [LEAD]).container.querySelector('[data-rd-pipeline="coluna-total"]');
+    expect(ligado?.textContent).toMatch(/2\.500$/);
+    cleanup();
+    const desligado = montarColuna(false, [LEAD]).container;
+    expect(desligado.textContent).toMatch(/2\.500,00/);
   });
 
   it("coluna: raiz, cabeçalho preso, corpo de soltar — e o aviso de vazia só quando vazia", () => {

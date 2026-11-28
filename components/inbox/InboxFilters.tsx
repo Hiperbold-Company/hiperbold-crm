@@ -715,7 +715,7 @@ export function InboxFilters({ value, onChange }: Props) {
               <CaretLeft size={13} aria-hidden />
             </button>
           ) : (
-            <span className="w-4 shrink-0" aria-hidden />
+            <span data-rd-chat={rd("aba-folga")} className="w-4 shrink-0" aria-hidden />
           )}
           <TabsList
             ref={tabsListRef}
@@ -756,7 +756,7 @@ export function InboxFilters({ value, onChange }: Props) {
               <CaretRight size={13} aria-hidden />
             </button>
           ) : (
-            <span className="w-4 shrink-0" aria-hidden />
+            <span data-rd-chat={rd("aba-folga")} className="w-4 shrink-0" aria-hidden />
           )}
         </div>
       </Tabs>

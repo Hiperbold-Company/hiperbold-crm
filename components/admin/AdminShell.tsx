@@ -75,6 +75,7 @@ export function AdminShell({
 }: AdminShellProps) {
   const t = useT();
   const rd = useMarcaDaPlataforma();
+  const redesignLigado = rd("casca") !== undefined;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   // Mesmo padrão de `app/app/_components/AppShell.tsx`: ajuste de estado
   // durante o render, não em `useEffect` (ver comentário lá).
@@ -88,11 +89,14 @@ export function AdminShell({
   return (
     <TooltipProvider>
       <div className="flex min-h-screen w-full flex-col bg-background" data-rd-plataforma={rd("casca")}>
-        <PlatformModeBanner />
+        {/* Com o redesign a tarja amarela some (o "Sair pra app pessoal" virou o
+            "Voltar para o CRM" do menu) e o aviso de SMTP vira a faixa fina de
+            informação no topo do conteúdo, mais abaixo. */}
+        {redesignLigado ? null : <PlatformModeBanner />}
         {/* Logo abaixo da tarja do modo plataforma: as duas são o topo
             persistente deste painel — ver a medição de largura em
             `PlatformModeBanner.tsx` e a decisão de lugar em `AvisoSemSmtp.tsx`. */}
-        {semSmtp ? <AvisoSemSmtp /> : null}
+        {semSmtp && !redesignLigado ? <AvisoSemSmtp /> : null}
         <div className="flex flex-1">
           <AdminSidebar userEmail={userEmail} modulosLigados={modulosLigados} />
           <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
@@ -102,13 +106,18 @@ export function AdminShell({
             </SheetContent>
           </Sheet>
           <div className="flex min-w-0 flex-1 flex-col">
+            {semSmtp && redesignLigado ? <AvisoSemSmtp /> : null}
             {/* Barra do topo do painel. Nasceu só para carregar o hambúrguer
                 abaixo de `lg`, onde a sidebar fixa não está mais no DOM; agora
                 carrega também a BUSCA (⌘K), que é o que o painel não tinha e o
                 app do tenant já tinha. Ela existe nos dois tamanhos: no desktop
                 a busca fica à direita e o hambúrguer some. */}
             <header
-              className="flex h-14 items-center gap-2 border-b bg-background px-3"
+              className={
+                redesignLigado
+                  ? "flex h-14 items-center gap-2 border-b bg-background px-3 lg:hidden"
+                  : "flex h-14 items-center gap-2 border-b bg-background px-3"
+              }
               data-rd-plataforma={rd("topo")}
             >
               <Button
@@ -125,7 +134,7 @@ export function AdminShell({
                 {t("Admin Plataforma")}
               </span>
               <div className="ml-auto">
-                <BuscaDoAdmin modulosLigados={modulosLigados} />
+                <BuscaDoAdmin modulosLigados={modulosLigados} atalho={!redesignLigado} />
               </div>
             </header>
             {/* `overflow-x-hidden` como rede de segurança — mesmo motivo do

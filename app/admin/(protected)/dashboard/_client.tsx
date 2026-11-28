@@ -6,6 +6,8 @@ import { AlertsBanner } from "@/components/admin/dashboard/AlertsBanner";
 import { useAdminDashboardKPIs } from "@/hooks/useAdminDashboardKPIs";
 import { useAlertsRealtime } from "@/hooks/useAlertsRealtime";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { PainelLigado } from "@/components/admin/redesign/ListasDaPlataforma";
 
 function KPISkeleton() {
   return (
@@ -39,6 +41,9 @@ export function DashboardClient() {
   const t = useT();
   const { data, isLoading } = useAdminDashboardKPIs();
   useAlertsRealtime();
+  const ligado = useRedesign();
+
+  if (ligado) return <PainelLigado kpis={data} />;
 
   return (
     <div className="space-y-6">

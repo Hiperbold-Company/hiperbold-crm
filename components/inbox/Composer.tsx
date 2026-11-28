@@ -10,7 +10,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import { PaperPlaneTilt } from "@/lib/ui/icons";
+import { ArrowRight, PaperPlaneTilt } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
 import { AttachMenu } from "@/components/inbox/composer/AttachMenu";
 import { AttachmentPreviewDialog } from "@/components/inbox/composer/AttachmentPreviewDialog";
@@ -73,6 +73,7 @@ import { type Recurso } from "@/lib/inbox/recursos";
 import { lerRespostaRapidaGravada } from "@/lib/inbox/resposta-rapida";
 import type { Message } from "@/lib/types/messaging";
 import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 export interface ComposerHandle {
   focus: () => void;
@@ -232,6 +233,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
 ) {
   const t = useT();
   const rd = useMarcaDoChat();
+  const redesignLigado = useRedesign();
   /** O painel de mensagens (botão de aspas): respostas rápidas e modelos. */
   const [painelAberto, setPainelAberto] = useState(false);
   const botaoDoPainelRef = useRef<HTMLButtonElement>(null);
@@ -1082,6 +1084,50 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     );
   }
 
+  const agendarNo =
+    mode === "reply" ? (
+            <AgendarMensagemButton
+              disabled={calendarioBarrado}
+              fuso={fusoDaOrganizacao}
+              onEscolher={(quando) => {
+                setAgenda({ conversationId, quando });
+                setModeloAgendado(null);
+                requestAnimationFrame(() => taRef.current?.focus());
+              }}
+            />
+    ) : null;
+
+  const modosEl = (
+    <div data-rd-chat={rd("modos")} className="mb-1.5 flex gap-1">
+          <button
+            type="button"
+            data-rd-chat={rd("modo-responder")}
+            onClick={() => setMode("reply")}
+            className={cn(
+              "min-h-11 rounded-full px-3 py-1 text-xs font-medium transition-colors lg:min-h-0 lg:px-2.5",
+              mode === "reply"
+                ? "bg-accent text-accent-foreground"
+                : "text-muted-foreground hover:bg-muted",
+            )}
+          >
+            {t("Responder")}
+          </button>
+          <button
+            type="button"
+            data-rd-chat={rd("modo-nota")}
+            onClick={() => setMode("note")}
+            className={cn(
+              "min-h-11 rounded-full px-3 py-1 text-xs font-medium transition-colors lg:min-h-0 lg:px-2.5",
+              mode === "note"
+                ? "bg-warning text-warning-fg"
+                : "text-muted-foreground hover:bg-muted",
+            )}
+          >
+            {t("Nota interna")}
+          </button>
+        </div>
+  );
+
   return (
     <>
       <div
@@ -1217,34 +1263,18 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             </p>
           </div>
         )}
-        <div data-rd-chat={rd("modos")} className="mb-1.5 flex gap-1">
-          <button
-            type="button"
-            data-rd-chat={rd("modo-responder")}
-            onClick={() => setMode("reply")}
-            className={cn(
-              "min-h-11 rounded-full px-3 py-1 text-xs font-medium transition-colors lg:min-h-0 lg:px-2.5",
-              mode === "reply"
-                ? "bg-accent text-accent-foreground"
-                : "text-muted-foreground hover:bg-muted",
-            )}
-          >
-            {t("Responder")}
-          </button>
-          <button
-            type="button"
-            data-rd-chat={rd("modo-nota")}
-            onClick={() => setMode("note")}
-            className={cn(
-              "min-h-11 rounded-full px-3 py-1 text-xs font-medium transition-colors lg:min-h-0 lg:px-2.5",
-              mode === "note"
-                ? "bg-warning text-warning-fg"
-                : "text-muted-foreground hover:bg-muted",
-            )}
-          >
-            {t("Nota interna")}
-          </button>
-        </div>
+        {redesignLigado ? (
+          <div data-rd-chat="modos-linha">
+            {modosEl}
+            <span data-rd-chat="dica" className="rd-fs-11">
+              {mode === "note"
+                ? t("Enter salva a nota · Shift+Enter quebra linha")
+                : t("Enter envia · Shift+Enter quebra linha")}
+            </span>
+          </div>
+        ) : (
+          modosEl
+        )}
         {/*
           A FAIXA DA CITAÇÃO — o que o atendente escolheu responder.
 
@@ -1400,21 +1430,15 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               <Quotes size={18} aria-hidden />
             </button>
           )}
-          {mode === "reply" && (
-            <AgendarMensagemButton
-              disabled={calendarioBarrado}
-              fuso={fusoDaOrganizacao}
-              onEscolher={(quando) => {
-                setAgenda({ conversationId, quando });
-                setModeloAgendado(null);
-                requestAnimationFrame(() => taRef.current?.focus());
-              }}
-            />
+          {!redesignLigado && agendarNo}
+          {redesignLigado && mode === "reply" && active && anexos.voz && (
+            <AudioRecorder conversationId={conversationId} disabled={respostaBarrada} discreto />
           )}
           {mode === "reply" && !sugestao && (
             <DraftReplyButton
               conversationId={conversationId}
               disabled={isDisabled}
+              comRotulo={redesignLigado}
               onDraft={() => {
                 void invalidar();
               }}
@@ -1484,7 +1508,22 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             aria-label={t("Mensagem")}
             data-rd-chat={rd("campo")}
           />
-          {text.trim() || mode === "note" ? (
+          {redesignLigado && agendarNo && (
+            <span data-rd-chat="agendar">{agendarNo}</span>
+          )}
+          {redesignLigado ? (
+            <Button
+              type="button"
+              data-rd-chat="enviar"
+              className="shrink-0"
+              onClick={handleSubmit}
+              disabled={(mode === "note" ? isDisabled : envioBarrado) || !text.trim()}
+              aria-label={agendando ? t("Agendar") : t("Enviar")}
+            >
+              <span className="rd-fs-13">{agendando ? t("Agendar") : t("Enviar")}</span>
+              <ArrowRight size={14} weight="bold" aria-hidden />
+            </Button>
+          ) : text.trim() || mode === "note" ? (
             <Button
               type="button"
               size="icon"

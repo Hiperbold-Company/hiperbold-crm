@@ -42,16 +42,23 @@ export default async function ConnectionsPage() {
   // mostra é uma conexão NOVA.
   const bloqueio = await bloqueioDoBotaoDeConexoes(createAdminClient(), activeOrg.orgId, idioma, logger);
 
+  const ligado = rd("pagina") !== undefined;
+  const titulos = (
+    <>
+      <h1 className="text-2xl font-semibold tracking-tight" data-rd-conexoes={rd("titulo")}>{traduzir("Conexões", idioma)}</h1>
+      <p className="text-sm text-muted-foreground" data-rd-conexoes={rd("subtitulo")}>
+        {traduzir("Gerencie suas conexões de atendimento", idioma)}
+      </p>
+      <LinkDeAjudaDaTela />
+    </>
+  );
+
   return (
     <div className="flex h-full flex-col gap-6 p-6" data-rd-conexoes={rd("pagina")}>
-      <header data-rd-conexoes={rd("cabecalho")}>
-        <h1 className="text-2xl font-semibold tracking-tight" data-rd-conexoes={rd("titulo")}>{traduzir("Conexões", idioma)}</h1>
-        <p className="text-sm text-muted-foreground" data-rd-conexoes={rd("subtitulo")}>
-          {traduzir("Gerencie suas conexões de atendimento", idioma)}
-        </p>
-        <LinkDeAjudaDaTela />
-      </header>
+      {/* Ligada, o título entra na faixa branca da própria tela (com a busca e o Criar). */}
+      {ligado ? null : <header data-rd-conexoes={rd("cabecalho")}>{titulos}</header>}
       <ConexoesShell
+        cabecalho={ligado ? <div data-rd-conexoes={rd("cabecalho")}>{titulos}</div> : undefined}
         wahaConfigured={wahaConfigured}
         wacallsConfigured={wacallsConfigured}
         bloqueio={bloqueio}

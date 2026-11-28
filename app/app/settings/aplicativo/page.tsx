@@ -15,12 +15,20 @@ export const dynamic = "force-dynamic";
 export default async function AplicativoPage() {
   const user = await requireAuth();
   const t = (texto: string) => traduzir(texto, user.idioma);
+  const redesign = await redesignNaRequisicao();
+  const ra = marcaDosAjustes(redesign);
   return (
-    <div className="flex h-full flex-col gap-6 p-6">
-      <header data-rd-ajustes={marcaDosAjustes(await redesignNaRequisicao())("cabecalho")}>
+    <div
+      className="flex h-full flex-col gap-6 p-6"
+      data-rd-ajustes={ra("pagina-cfg")}
+      data-rd-faixa={redesign ? "tela" : undefined}
+    >
+      <header data-rd-ajustes={ra("cabecalho")} data-rd-faixa={redesign ? "cabecalho" : undefined}>
         <h1 className="text-2xl font-semibold tracking-tight">{t("App no celular")}</h1>
         <p className="text-sm text-muted-foreground">
-          {t("Instale o sistema na tela de início do celular e receba os avisos.")}
+          {redesign
+            ? t("Instale o sistema no celular e receba os avisos das conversas mesmo com o app fechado.")
+            : t("Instale o sistema na tela de início do celular e receba os avisos.")}
         </p>
       </header>
       <AplicativoNoCelular />

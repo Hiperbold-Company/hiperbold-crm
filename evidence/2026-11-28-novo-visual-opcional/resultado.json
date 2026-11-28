@@ -1,0 +1,232 @@
+{
+ "A_toggle": {
+  "antes": "true",
+  "depois": "false",
+  "rotulo": "Desligado"
+ },
+ "A_telas": {
+  "inicio": {
+   "url": "/app/inbox",
+   "htmlRedesign": null,
+   "casco": 0,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 0,
+   "nav": 2,
+   "texto": "Hiperbold CRM Atendimento Início Chat 7 Radar CRM Pipeline Contatos Automações Ver tudo em CRM Agente de IA Agentes Ver tudo em IA Análise Desempenho Atividades Ver tudo em Análise Configurações Vers",
+   "menuLateral": false
+  },
+  "contatos": {
+   "url": "/app/contacts",
+   "htmlRedesign": null,
+   "casco": 0,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 0,
+   "nav": 2,
+   "texto": "Hiperbold CRM Atendimento Início Chat 7 Radar CRM Pipeline Contatos Automações Ver tudo em CRM Agente de IA Agentes Ver tudo em IA Análise Desempenho Atividades Ver tudo em Análise Configurações Vers",
+   "menuLateral": false
+  },
+  "conversas": {
+   "url": "/app/inbox",
+   "htmlRedesign": null,
+   "casco": 0,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 0,
+   "nav": 2,
+   "texto": "Hiperbold CRM Atendimento Início Chat 7 Radar CRM Pipeline Contatos Automações Ver tudo em CRM Agente de IA Agentes Ver tudo em IA Análise Desempenho Atividades Ver tudo em Análise Configurações Vers",
+   "menuLateral": false
+  },
+  "funil": {
+   "url": "/app/pipeline",
+   "htmlRedesign": null,
+   "casco": 0,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 0,
+   "nav": 0,
+   "texto": "404 — Página não encontrada Verifique o link ou volte pra inbox. Voltar Voltar pra Inbox",
+   "menuLateral": false
+  },
+  "ajustes": {
+   "url": "/app/settings",
+   "htmlRedesign": null,
+   "casco": 0,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 0,
+   "nav": 2,
+   "texto": "Hiperbold CRM Atendimento Início Chat 7 Radar CRM Pipeline Contatos Automações Ver tudo em CRM Agente de IA Agentes Ver tudo em IA Análise Desempenho Atividades Ver tudo em Análise Configurações Vers",
+   "menuLateral": false
+  }
+ },
+ "A_filtro": {
+  "opcoes": [
+   "contém",
+   "não contém",
+   "é igual a",
+   "é diferente de",
+   "é qualquer um de",
+   "está vazio",
+   "não está vazio"
+  ],
+  "n": 7,
+  "campoValor": [],
+  "opSelecionado": "está vazio"
+ },
+ "A_caixa": {
+  "abra": true,
+  "irParaEmpresas": 1,
+  "falha": false,
+  "htmlRedesign": null,
+  "plataforma": 0,
+  "casco": 0
+ },
+ "B_toggle": {
+  "antes": "false",
+  "depois": "true",
+  "rotulo": "Ligado"
+ },
+ "B_telas": {
+  "inicio": {
+   "url": "/app/inbox",
+   "htmlRedesign": "ligado",
+   "casco": 12,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 119,
+   "nav": 3,
+   "texto": "H CD Início 7 Conversas Pipeline Contatos Tarefas Agenda Métricas IA Automações Mais Buscar 6 Avisos Ajustes JF Chat Radar Respostas rápidas Conversas Iniciar conversa Não lidos Grupos Todas as tags T",
+   "menuLateral": true
+  },
+  "contatos": {
+   "url": "/app/contacts",
+   "htmlRedesign": "ligado",
+   "casco": 12,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 72,
+   "nav": 4,
+   "texto": "H CD Início 7 Conversas Pipeline Contatos Tarefas Agenda Métricas IA Automações Mais Buscar 6 Avisos Ajustes JF Contatos Campanhas Contatos Todas as pessoas que já falaram com a sua empresa, de qualq",
+   "menuLateral": true
+  },
+  "conversas": {
+   "url": "/app/inbox",
+   "htmlRedesign": "ligado",
+   "casco": 12,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 119,
+   "nav": 3,
+   "texto": "H CD Início 7 Conversas Pipeline Contatos Tarefas Agenda Métricas IA Automações Mais Buscar 6 Avisos Ajustes JF Chat Radar Respostas rápidas Conversas Iniciar conversa Não lidos Grupos Todas as tags T",
+   "menuLateral": true
+  },
+  "funil": {
+   "url": "/app/pipeline",
+   "htmlRedesign": "ligado",
+   "casco": 0,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 10,
+   "nav": 0,
+   "texto": "Hiperbold CRM Erro 404 Não achamos esta página O link pode estar errado ou a página mudou de lugar. Confira o endereço ou siga para o Início. Ir para o Início Voltar à página anterior Hiperbold ",
+   "menuLateral": false
+  },
+  "ajustes": {
+   "url": "/app/settings",
+   "htmlRedesign": "ligado",
+   "casco": 12,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 60,
+   "nav": 4,
+   "texto": "H CD Início 7 Conversas Pipeline Contatos Tarefas Agenda Métricas IA Automações Mais Buscar 6 Avisos Ajustes JF Configurações Configurações VOCÊ Perfil Segurança Notificações App no celular Ajuda EM",
+   "menuLateral": true
+  }
+ },
+ "B_filtro": {
+  "opcoes": [
+   "contém",
+   "não contém",
+   "é igual a",
+   "é diferente de",
+   "é qualquer um de",
+   "está vazio",
+   "não está vazio"
+  ],
+  "n": 7,
+  "campoValor": [],
+  "opSelecionado": "está vazio"
+ },
+ "B_caixa": {
+  "abra": true,
+  "irParaEmpresas": 1,
+  "falha": false,
+  "htmlRedesign": "ligado",
+  "plataforma": 49,
+  "casco": 0
+ },
+ "C_toggle": {
+  "antes": "true",
+  "depois": "false",
+  "rotulo": "Desligado"
+ },
+ "C_telas": {
+  "inicio": {
+   "url": "/app/inbox",
+   "htmlRedesign": null,
+   "casco": 0,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 0,
+   "nav": 2,
+   "texto": "Hiperbold CRM Atendimento Início Chat 7 Radar CRM Pipeline Contatos Automações Ver tudo em CRM Agente de IA Agentes Ver tudo em IA Análise Desempenho Atividades Ver tudo em Análise Configurações Vers",
+   "menuLateral": false
+  },
+  "contatos": {
+   "url": "/app/contacts",
+   "htmlRedesign": null,
+   "casco": 0,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 0,
+   "nav": 2,
+   "texto": "Hiperbold CRM Atendimento Início Chat 7 Radar CRM Pipeline Contatos Automações Ver tudo em CRM Agente de IA Agentes Ver tudo em IA Análise Desempenho Atividades Ver tudo em Análise Configurações Vers",
+   "menuLateral": false
+  },
+  "conversas": {
+   "url": "/app/inbox",
+   "htmlRedesign": null,
+   "casco": 0,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 0,
+   "nav": 2,
+   "texto": "Hiperbold CRM Atendimento Início Chat 7 Radar CRM Pipeline Contatos Automações Ver tudo em CRM Agente de IA Agentes Ver tudo em IA Análise Desempenho Atividades Ver tudo em Análise Configurações Vers",
+   "menuLateral": false
+  },
+  "funil": {
+   "url": "/app/pipeline",
+   "htmlRedesign": null,
+   "casco": 0,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 0,
+   "nav": 0,
+   "texto": "404 — Página não encontrada Verifique o link ou volte pra inbox. Voltar Voltar pra Inbox",
+   "menuLateral": false
+  },
+  "ajustes": {
+   "url": "/app/settings",
+   "htmlRedesign": null,
+   "casco": 0,
+   "faixa": 0,
+   "plataforma": 0,
+   "qualquerRd": 0,
+   "nav": 2,
+   "texto": "Hiperbold CRM Atendimento Início Chat 7 Radar CRM Pipeline Contatos Automações Ver tudo em CRM Agente de IA Agentes Ver tudo em IA Análise Desempenho Atividades Ver tudo em Análise Configurações Vers",
+   "menuLateral": false
+  }
+ }
+}

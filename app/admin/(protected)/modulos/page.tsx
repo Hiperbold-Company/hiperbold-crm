@@ -5,6 +5,7 @@ import { loadAuthUser } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { idiomaDaTela } from "@/lib/i18n/idiomas";
 import { listarModulos } from "@/lib/modulos/service";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 
 export const metadata = { title: "Módulos da instalação" };
 export const dynamic = "force-dynamic";
@@ -25,6 +26,22 @@ export default async function Page() {
   const t = (s: string) => traduzir(s, idioma);
 
   const modulos = await listarModulos();
+
+  if (await redesignNaRequisicao()) {
+    return (
+      <div data-testid="tela-modulos-da-instalacao">
+        <ModulosManager
+          inicial={modulos}
+          cabecalho={{
+            titulo: t("Módulos"),
+            descricao: t(
+              "Módulos opcionais com tabela própria, criados quando você instala — quem não instala não carrega as tabelas dele. Instalar aqui vale para todas as organizações desta instalação.",
+            ),
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6" data-testid="tela-modulos-da-instalacao">

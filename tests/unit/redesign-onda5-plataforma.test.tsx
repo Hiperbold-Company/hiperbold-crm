@@ -231,6 +231,15 @@ describe("onda 5 — Plataforma com a chave LIGADA", () => {
       cleanup();
       const on = render(<ProvedorDoRedesign ligado>{tela.ui()}</ProvedorDoRedesign>);
       await screen.findAllByText(new RegExp(tela.pronto));
+      if (tela.nome.includes("lista carregada")) {
+        // Onda 7 (E): a lista carregada ganha busca com lupa e pílulas (ver
+        // `redesign-onda7-plataforma-listas1.test.tsx`); o que não pode sumir
+        // são os links e as ações com testid da linha.
+        const alcance = (c: string[]) => c.filter((x) => x.includes("/admin") || x.includes("excluir-organizacao"));
+        const ligado = controles(on.container).join("\n");
+        for (const c of alcance(desligado)) expect(ligado).toContain(c);
+        return;
+      }
       expect(controles(on.container)).toEqual(desligado);
     });
   }
@@ -316,16 +325,16 @@ describe("onda 5 — peças marcadas com a chave ligada", () => {
       </ProvedorDoRedesign>,
     );
     await screen.findAllByText(/Studio Corpo em Foco/);
-    for (const peca of ["cabecalho", "filtros", "tabela", "nome", "avatar"]) {
+    for (const peca of ["criar", "nome", "avatar", "selo"]) {
       expect(container.querySelector(`[data-rd-plataforma="${peca}"]`), peca).not.toBeNull();
     }
     const avatares = Array.from(container.querySelectorAll('[data-rd-plataforma="avatar"]'));
     expect(avatares.map((a) => a.textContent)).toEqual(["CE", "LA", "SF"]);
     for (const a of avatares) expect(a.getAttribute("aria-hidden")).toBe("true");
-    expect(screen.getByRole("cell", { name: "Clínica Bem Estar" })).toBeTruthy();
+    expect(screen.getByText("Clínica Bem Estar")).toBeTruthy();
   });
 
-  it("Usuários: avatar só onde há nome; sem nome segue o travessão", async () => {
+  it("Usuários: avatar na 1ª coluna (sem nome, a inicial do e-mail)", async () => {
     const { container } = render(
       <ProvedorDoRedesign ligado>
         <UsersClient />
@@ -333,8 +342,8 @@ describe("onda 5 — peças marcadas com a chave ligada", () => {
     );
     await screen.findAllByText(/helena@clinicabemestar/);
     const avatares = Array.from(container.querySelectorAll('[data-rd-plataforma="avatar"]'));
-    expect(avatares.map((a) => a.textContent)).toEqual(["HP"]);
-    expect(container.querySelector('[data-rd-plataforma="filtros"]')).not.toBeNull();
+    expect(avatares.map((a) => a.textContent)).toEqual(["HP", "M"]);
+    expect(container.querySelector('[data-rd-lupa="campo"]')).not.toBeNull();
   });
 
   it("marcaDaPlataforma: as peças novas seguem a mesma regra pura", () => {

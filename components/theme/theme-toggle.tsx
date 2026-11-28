@@ -35,9 +35,9 @@ export function useCicloDoTema({ atalho = true }: { atalho?: boolean } = {}) {
   return { theme, setTheme, cycle };
 }
 
-export function ThemeToggle({ className }: { className?: string }) {
+export function ThemeToggle({ className, atalho = true }: { className?: string; atalho?: boolean }) {
   const t = useT();
-  const { theme, cycle } = useCicloDoTema();
+  const { theme, cycle } = useCicloDoTema({ atalho });
 
   const Icon = theme === "dark" ? Moon : theme === "system" ? MonitorPlay : Sun;
 

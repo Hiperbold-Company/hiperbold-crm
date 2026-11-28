@@ -170,13 +170,19 @@ describe("onda 3 — Contatos, chave LIGADA", () => {
     montar(<ContactsListClient />, true);
     const cabecalho = document.querySelector('[data-rd-contatos="cabecalho"]') as HTMLElement;
     const visiveis = rotulos(cabecalho);
-    expect(visiveis).toEqual(expect.arrayContaining(["Importar CSV", "Exportar", "Novo contato"]));
+    // Onda 7: "Importar CSV" virou "Importar" e "Personalizar colunas" foi para
+    // a linha dos filtros (ver `redesign-onda7-contatos.test.tsx`).
+    expect(visiveis).toEqual(expect.arrayContaining(["Importar", "Exportar", "Novo contato"]));
     expect(visiveis).not.toContain("Duplicados");
 
     await user.click(within(cabecalho).getByRole("button", { name: "Mais ações" }));
     const itens = screen.getAllByRole("menuitem").map((i) => i.textContent?.trim() ?? "");
-    expect(itens).toEqual(["Personalizar colunas", "Duplicados", "Sincronizar agenda"]);
-    expect([...visiveis, ...itens].sort()).toEqual(antes);
+    expect(itens).toEqual(["Duplicados", "Sincronizar agenda"]);
+    const filtros = document.querySelector('[data-rd-contatos="filtros"]') as HTMLElement;
+    expect(within(filtros).getByRole("button", { name: "Personalizar colunas", hidden: true })).toBeTruthy();
+    expect(
+      [...visiveis, ...itens, "Personalizar colunas"].map((r) => (r === "Importar" ? "Importar CSV" : r)).sort(),
+    ).toEqual(antes);
   });
 
   it("lista: cada linha tem o avatar com as iniciais", () => {

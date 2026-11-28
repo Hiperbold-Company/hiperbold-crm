@@ -23,6 +23,7 @@ import { marcaDaInstalacao } from "@/lib/branding/instalacao";
 import { resolverMarcaDaOrganizacao } from "@/lib/branding/organizacao";
 import { env } from "@/lib/env";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { menuRecolhido } from "@/lib/redesign/casco";
 import { baseDaCentralDeAjuda } from "@/lib/ajuda/artigos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -321,9 +322,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // não o provou nesta sessão — com ou sem política.
   await exigirProvaDeMfa();
 
-  // Read sidebar collapsed state SSR to avoid flash.
+  // Read sidebar collapsed state SSR to avoid flash. Com o redesign ligado,
+  // sem cookie o menu nasce como o trilho do protótipo (`menuRecolhido`).
   const store = await cookies();
-  const collapsed = store.get("sidebar_collapsed")?.value === "1";
+  const redesign = await redesignNaRequisicao();
+  const collapsed = menuRecolhido(redesign, store.get("sidebar_collapsed")?.value);
 
   const impersonating = user.support ? {
     tenantId: user.support.organization_id, tenantName: user.support.name,
@@ -342,7 +345,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           sidebarCollapsed={collapsed}
           podeAtender={Boolean(activeOrg && roleAtLeast(activeOrg.role, "agent"))}
           ajudaBase={baseDaCentralDeAjuda(env.HELP_CENTER_URL)}
-          redesign={await redesignNaRequisicao()}
+          redesign={redesign}
         >
           {children}
         </AppShell>

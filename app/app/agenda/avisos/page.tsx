@@ -17,7 +17,10 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
+
 import { AvisoDeAgendamento } from "./_components/AvisoDeAgendamento";
+import { ListaDeAvisosDeAgendamento } from "./_components/ListaDeAvisosDeAgendamento";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Aviso de agendamento" };
@@ -30,6 +33,9 @@ export default async function AvisoDeAgendamentoPage() {
     redirect("/403");
   }
   const idioma = user.idioma;
+
+  // Com o redesign, título, números e busca são da própria lista.
+  if (await redesignNaRequisicao()) return <ListaDeAvisosDeAgendamento />;
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">

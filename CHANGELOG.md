@@ -8,6 +8,18 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.9.0] — 2026-11-28
+
+### Adicionado
+
+- **Filtro de campo com mais condições** Na tela Contatos, o filtro por campo personalizado ganhou cinco condições novas: "não contém", "é diferente de", "é qualquer um de" (vários valores separados por vírgula), "está vazio" e "não está vazio" (as duas últimas dispensam o valor). Valem para o campo do contato, do negócio ou dos dois. Não é preciso mudar nada para atualizar.
+
+- **Novo visual do CRM, opcional por empresa** O novo visual do CRM chega desligado. Quem administra a plataforma pode ligá-lo para uma empresa de cada vez, no cartão "Novo visual" da página da empresa. As empresas que não forem ligadas continuam com o visual de hoje. Não é preciso mudar nada para atualizar.
+
+### Alterado
+
+- **Caixa de entrada da Plataforma explica que é preciso abrir um acompanhamento** Na área Plataforma, a Caixa de entrada mostrava "Falha ao carregar conversas" quando nenhum acompanhamento da empresa estava aberto. Agora ela explica que, por segurança, é preciso abrir o acompanhamento para ver as conversas. Não é preciso mudar nada para atualizar.
+
 ## [2.8.0] — 2026-11-27
 
 ### Adicionado
@@ -14941,7 +14953,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.8.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.6.0...v2.7.0

@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import postcss from "postcss";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,11 +82,15 @@ describe("Automações no redesign — a lista", () => {
     expect(screen.getByText("Novo lead do Facebook")).toBeInTheDocument();
   });
 
-  it("o DOM ligado só difere do desligado pelos atributos do redesign", () => {
-    const off = lista(false).container.innerHTML;
-    const on = lista(true).container.innerHTML;
-    const semAtributos = on.replace(/ data-rd-(automacoes|estado)="[^"]*"/g, "");
-    expect(semAtributos).toBe(off);
+  it("ligado: a tela é a mesma (mesmos controles e ids de teste); a onda 7 só acrescenta resumo, lupa, contador e ícone", () => {
+    const controles = (raiz: Element) =>
+      Array.from(raiz.querySelectorAll("button[data-testid], a[data-testid], input[data-testid]"))
+        .map((el) => `${el.getAttribute("data-testid")}|${(el.textContent ?? "").trim()}`)
+        .sort();
+    const off = controles(lista(false).container);
+    cleanup();
+    const on = controles(lista(true).container);
+    expect(on).toEqual(off);
   });
 });
 
@@ -128,17 +132,8 @@ describe("Automações no redesign — Execuções de IA", () => {
     expect(container.querySelectorAll(ATRIBUTOS)).toHaveLength(0);
   });
 
-  it("ligado: página, cabeçalho, abas, resumo, barra e vazio aparecem", async () => {
-    const { container } = render(
-      <ProvedorDoRedesign ligado>
-        <ExecucoesDeIa />
-      </ProvedorDoRedesign>,
-    );
-    await screen.findByTestId("resumo");
-    for (const peca of ["pagina", "cabecalho", "titulo", "abas", "descricao", "resumo", "barra", "vazio"]) {
-      expect(container.querySelector(`[data-rd-automacoes="${peca}"]`), peca).not.toBeNull();
-    }
-  });
+  // Ligado: desde a onda 7 a tela é o padrão lista do v49 — coberto em
+  // tests/unit/redesign-onda7-ia-listas.test.tsx.
 });
 
 describe("marcaDasAutomacoes (a regra pura, usada nas páginas de servidor)", () => {

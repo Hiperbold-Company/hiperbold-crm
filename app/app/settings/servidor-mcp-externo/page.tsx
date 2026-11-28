@@ -5,6 +5,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { CadastroDoServidorMcpExterno } from "./_components/CadastroDoServidorMcpExterno";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { Lock } from "@/lib/ui/icons";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Sistema externo da IA" };
@@ -42,19 +43,37 @@ export default async function ServidorMcpExternoPage() {
 
   const idioma = user.idioma;
 
+  const redesign = await redesignNaRequisicao();
+  const ra = marcaDosAjustes(redesign);
+
   return (
-    <div className="flex h-full flex-col gap-6 p-6">
-      <header data-rd-ajustes={marcaDosAjustes(await redesignNaRequisicao())("cabecalho")}>
+    <div
+      className="flex h-full flex-col gap-6 p-6"
+      data-rd-ajustes={ra("pagina-cfg")}
+      data-rd-faixa={redesign ? "tela" : undefined}
+    >
+      <header data-rd-ajustes={ra("cabecalho")} data-rd-faixa={redesign ? "cabecalho" : undefined}>
         <h1 className="text-2xl font-semibold tracking-tight">
-          {traduzir("Sistema externo da IA", idioma)}
+          {redesign ? traduzir("Servidor MCP externo", idioma) : traduzir("Sistema externo da IA", idioma)}
         </h1>
         <p className="text-sm text-muted-foreground">
-          {traduzir(
-            "O endereço e a chave do sistema de fora que a IA desta empresa pode consultar. Só o dono da instalação vê esta tela.",
-            idioma,
-          )}
+          {redesign
+            ? traduzir(
+                "O endereço e a chave de um sistema de fora que a IA da sua empresa pode consultar, como um sistema de pedidos ou de estoque.",
+                idioma,
+              )
+            : traduzir(
+                "O endereço e a chave do sistema de fora que a IA desta empresa pode consultar. Só o dono da instalação vê esta tela.",
+                idioma,
+              )}
         </p>
       </header>
+      {redesign ? (
+        <p data-rd-ajustes="aviso-amarelo" role="note">
+          <Lock size={16} aria-hidden />
+          {traduzir("Só o dono da instalação configura isto.", idioma)}
+        </p>
+      ) : null}
       <CadastroDoServidorMcpExterno />
     </div>
   );

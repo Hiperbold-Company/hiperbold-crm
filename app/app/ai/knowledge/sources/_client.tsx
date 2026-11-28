@@ -2,6 +2,7 @@
 
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDaIa } from "@/lib/redesign/ia";
+import { useAcaoNoTitulo } from "@/lib/redesign/acao-no-titulo";
 import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus, ArrowsClockwise } from "@/lib/ui/icons";
@@ -38,6 +39,7 @@ interface Props {
 export function AcervoClient({ initialSources, initialChave, agentes }: Props) {
   const t = useT();
   const rd = useMarcaDaIa();
+  const acaoPrimeiro = useAcaoNoTitulo(1024);
   const qc = useQueryClient();
   const [novoAberto, setNovoAberto] = useState(false);
 
@@ -70,8 +72,35 @@ export function AcervoClient({ initialSources, initialChave, agentes }: Props) {
     return agentes.filter((a) => a.materiais.includes(sourceId)).map((a) => a.nome);
   }
 
+  // Ação na faixa do título (redesign, computador): o CSS a sobe para a linha do
+  // título, acima da chave e do status. Ali ela vem antes no DOM, para o Tab seguir
+  // a ordem que o olho lê; no resto, fica na barra como sempre.
+  const acoes = (
+    <div className="flex flex-wrap items-center gap-2" data-rd-ia={rd("acoes")}>
+      {lista.length > 0 ? (
+        <Button
+          variant="outline"
+          onClick={() => reindexAll.mutate()}
+          disabled={reindexAll.isPending || !estado.pode_indexar}
+          data-testid="acervo-reindexar-tudo"
+        >
+          <ArrowsClockwise
+            className={`mr-2 h-4 w-4 ${reindexAll.isPending ? "animate-spin" : ""}`}
+            aria-hidden
+          />
+          {reindexAll.isPending ? t("Preparando…") : t("Preparar tudo de novo")}
+        </Button>
+      ) : null}
+      <Button onClick={() => setNovoAberto(true)} data-testid="acervo-adicionar">
+        <Plus className="mr-2 h-4 w-4" aria-hidden />
+        {t("Adicionar material")}
+      </Button>
+    </div>
+  );
+
   return (
     <div className="space-y-5" data-rd-ia={rd("conteudo")}>
+      {acaoPrimeiro ? acoes : null}
       <ChaveDeConhecimento estado={estado} onChaveCadastrada={recarregar} />
       <StatusDaBase materiais={lista} podeIndexar={estado.pode_indexar} />
 
@@ -81,26 +110,7 @@ export function AcervoClient({ initialSources, initialChave, agentes }: Props) {
             ? t("Nenhum material ainda.")
             : `${lista.length} ${lista.length === 1 ? t("material") : t("materiais")} ${t("no acervo.")}`}
         </p>
-        <div className="flex flex-wrap items-center gap-2" data-rd-ia={rd("acoes")}>
-          {lista.length > 0 ? (
-            <Button
-              variant="outline"
-              onClick={() => reindexAll.mutate()}
-              disabled={reindexAll.isPending || !estado.pode_indexar}
-              data-testid="acervo-reindexar-tudo"
-            >
-              <ArrowsClockwise
-                className={`mr-2 h-4 w-4 ${reindexAll.isPending ? "animate-spin" : ""}`}
-                aria-hidden
-              />
-              {reindexAll.isPending ? t("Preparando…") : t("Preparar tudo de novo")}
-            </Button>
-          ) : null}
-          <Button onClick={() => setNovoAberto(true)} data-testid="acervo-adicionar">
-            <Plus className="mr-2 h-4 w-4" aria-hidden />
-            {t("Adicionar material")}
-          </Button>
-        </div>
+        {acaoPrimeiro ? null : acoes}
       </div>
 
       <NovoMaterialDialog

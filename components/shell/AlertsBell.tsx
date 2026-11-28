@@ -7,12 +7,15 @@ import { useAgentInbox } from "@/hooks/ai/useAgentInbox";
 import { useSonsDaCentral } from "@/hooks/notifications/useSonsDaCentral";
 import { useT } from "@/hooks/i18n/useT";
 import { Bell } from "@/lib/ui/icons";
+import { classeDoItemDoTrilho } from "@/components/shell/redesign/item-do-trilho";
+
+type Trilho = { aberto: boolean; ativo: boolean };
 
 /**
  * Sino da central de avisos (Operação Visível F1): contador de avisos abertos
  * do runtime do agente no header; clique leva a /app/ai/inbox.
  */
-export function AlertsBell() {
+export function AlertsBell({ trilho }: { trilho?: Trilho } = {}) {
   const { user, activeOrg } = useAuth();
   if (
     !destinosDaInterface(
@@ -22,14 +25,42 @@ export function AlertsBell() {
     ).some((d) => d.href === "/app/ai/inbox")
   )
     return null;
-  return <VisibleAlertsBell />;
+  return <VisibleAlertsBell trilho={trilho} />;
 }
-function VisibleAlertsBell() {
+function VisibleAlertsBell({ trilho }: { trilho?: Trilho }) {
   const t = useT();
   const { data } = useAgentInbox("open");
   // O som da organização para a etapa que avisa e o pedido de pessoa.
   useSonsDaCentral(data?.items);
   const count = data?.open_count ?? 0;
+
+  const rotulo =
+    count > 0 ? `${t("Central de avisos")} — ${count} ${t("em aberto")}` : t("Central de avisos");
+
+  // No trilho da moldura nova: ícone com "Avisos" embaixo e o selo preso ao
+  // ícone, como os contadores dos vizinhos.
+  if (trilho) {
+    return (
+      <Link
+        href="/app/ai/inbox"
+        aria-label={rotulo}
+        title={rotulo}
+        aria-current={trilho.ativo ? "page" : undefined}
+        data-testid="alerts-bell"
+        className={classeDoItemDoTrilho(trilho.aberto, trilho.ativo)}
+      >
+        <span className="relative inline-flex shrink-0">
+          <Bell size={20} weight={trilho.ativo ? "fill" : "regular"} aria-hidden />
+          {count > 0 ? (
+            <span data-rd-casco="selo">
+              <span data-testid="alerts-bell-count">{count > 99 ? "99+" : count}</span>
+            </span>
+          ) : null}
+        </span>
+        <span className={trilho.aberto ? "flex-1" : "max-w-full truncate"}>{t("Avisos")}</span>
+      </Link>
+    );
+  }
 
   return (
     <Link

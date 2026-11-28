@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { ROLE_RANK } from "@/lib/auth/types";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { TemplatesClient } from "./_components/TemplatesClient";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,17 @@ export default async function TemplatesPage() {
   // padrão vive em `lib/auth/server.ts`), sem reler o `locale` cru.
   const idioma = user.idioma;
   const t = (texto: string) => traduzir(texto, idioma);
+  // Onda 7: com a chave ligada o cliente desenha título, subtítulo e o botão
+  // "Nova resposta" na mesma faixa, como o protótipo v49. Desligada, o de sempre.
+  const ligado = await redesignNaRequisicao();
+
+  if (ligado) {
+    return (
+      <div className="flex h-full flex-col gap-6 p-6" data-rd-respostas="pagina">
+        <TemplatesClient canShare={canShare} currentUserId={user.id} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">

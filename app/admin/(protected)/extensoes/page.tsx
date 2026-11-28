@@ -7,6 +7,8 @@ import { tagDeIdioma } from "@/lib/i18n/datas";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { idiomaDaTela } from "@/lib/i18n/idiomas";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { ExtensoesDaInstalacao } from "@/components/redesign/ExtensoesDaInstalacao";
 
 export const metadata = { title: "Extensões da instalação" };
 export const dynamic = "force-dynamic";
@@ -79,6 +81,36 @@ export default async function Page() {
       month: "short",
       year: "numeric",
     });
+
+  if (await redesignNaRequisicao()) {
+    return (
+      <ExtensoesDaInstalacao
+        titulo={t("Extensões")}
+        descricao={t(
+          "O que este servidor conhece, de onde veio e quem está usando. Instalar e configurar continua sendo feito dentro de cada empresa.",
+        )}
+        catalogos={(catalogos.data ?? []).map((c) => ({
+          id: c.id,
+          origin: c.origin,
+          revision: String(c.revision),
+          admitidoEm: dataLegivel(c.admitted_at),
+          digest: c.digest.slice(0, 12),
+        }))}
+        instaladas={(instalacoes.data ?? []).map((e) => {
+          const uso = porInstalacao.get(e.id) ?? { ligadas: 0, total: 0 };
+          return {
+            id: e.id,
+            publisher: e.publisher,
+            name: e.name,
+            version: e.version,
+            instaladaEm: dataLegivel(e.installed_at),
+            ligadas: uso.ligadas,
+            total: uso.total,
+          };
+        })}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6" data-testid="tela-extensoes-da-instalacao">

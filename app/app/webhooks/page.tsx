@@ -12,6 +12,8 @@ import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ABAS_DOS_WEBHOOKS, abaInicialDeAutomacoes } from "./_components/abas";
 import { WebhooksClient } from "./_components/WebhooksClient";
+import { ListaUnicaDeWebhooks } from "./_components/ListaUnicaDeWebhooks";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Webhooks e regras antigas" };
@@ -50,6 +52,18 @@ export default async function WebhooksPage({
     ? { ...bloqueioCru, motivo: traduzir(MOTIVO_CONTA_SUSPENSA_ASSINATURA, idioma) }
     : bloqueioCru;
 
+  const detalhe = <WebhooksClient bloqueio={bloqueio} abaInicial={abaInicial} regraInicial={regraInicial} />;
+
+  // Redesign (v49): faixa "Tela antiga", busca + chips e tabela única; as quatro abas ficam em
+  // "Ver em detalhe", então nada deixa de ser alcançável. Desligada, a tela é a de sempre.
+  if (await redesignNaRequisicao()) {
+    return (
+      <div className="flex h-full flex-col">
+        <ListaUnicaDeWebhooks detalhe={detalhe} />
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col gap-6 p-6">
       <header>
@@ -63,7 +77,7 @@ export default async function WebhooksPage({
           )}
         </p>
       </header>
-      <WebhooksClient bloqueio={bloqueio} abaInicial={abaInicial} regraInicial={regraInicial} />
+      {detalhe}
     </div>
   );
 }

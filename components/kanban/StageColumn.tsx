@@ -1,5 +1,6 @@
 "use client";
 import { useMarcaDoPipeline } from "@/lib/redesign/pipeline";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { Droppable } from "@hello-pangea/dnd";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useRef, useState, type CSSProperties } from "react";
@@ -77,6 +78,7 @@ export function StageColumn({
 }: StageColumnProps) {
   const t = useT();
   const rd = useMarcaDoPipeline();
+  const ligado = useRedesign();
   // O TOTAL É POR MOEDA (#1531). Antes ele somava todos os `value_cents` e
   // escrevia o resultado na moeda do primeiro negócio: R$ 5.000 e 5.000 € saíam
   // "R$ 10.000,00", um valor que não existe. Agora cada moeda tem o seu total,
@@ -249,7 +251,25 @@ export function StageColumn({
             </span>
           </div>
 
-          {temTotal && (
+          {temTotal && ligado ? (
+            // Protótipo: só o total, sem centavos (a régua do cartão). O
+            // ponderado não some: vai para o `title` da mesma linha.
+            <div
+              className="border-b border-border px-3 py-1.5 text-2xs text-text-muted tabular-nums"
+              data-rd-pipeline={rd("coluna-total")}
+              title={
+                ponderados !== null
+                  ? `${t("ponderado")} ${formatSomaPorMoeda(ponderados, formatValorDoNegocio, { primeira })}`
+                  : undefined
+              }
+            >
+              {formatSomaPorMoeda(
+                totais,
+                (c, m) => formatValorDoNegocio(c, m, { semCentavos: true }),
+                { primeira },
+              )}
+            </div>
+          ) : temTotal && (
             <div className="border-b border-border px-3 py-1.5 text-2xs text-text-muted tabular-nums">
               {formatSomaPorMoeda(totais, formatValorDoNegocio, { primeira })}
               {ponderados !== null && (

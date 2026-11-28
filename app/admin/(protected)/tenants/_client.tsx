@@ -11,10 +11,13 @@ import {
 import { useAdminTenants, type AdminTenantsFilters } from "@/hooks/useAdminTenants";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { EmpresasLigado } from "@/components/admin/redesign/ListasDaPlataforma";
 
 export function TenantsClient() {
   const t = useT();
   const rd = useMarcaDaPlataforma();
+  const ligado = useRedesign();
   const [filters, setFilters] = useState<AdminTenantsFilters>({});
 
   const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
@@ -22,6 +25,19 @@ export function TenantsClient() {
 
   const rows = data?.pages.flatMap((p) => p.data ?? []) ?? [];
   const total = rows.length;
+
+  if (ligado) {
+    return (
+      <EmpresasLigado
+        linhas={rows}
+        carregando={isLoading}
+        temMais={!!hasNextPage}
+        buscandoMais={isFetchingNextPage}
+        aoCarregarMais={() => void fetchNextPage()}
+        aoBuscar={(q) => setFilters((f) => ({ ...f, q: q || undefined }))}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">

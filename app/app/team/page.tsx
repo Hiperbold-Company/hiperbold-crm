@@ -17,6 +17,10 @@ import { moduloLigado } from "@/lib/instalacao/modulos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { planoDaOrganizacao } from "@/lib/billing/planos/plano-da-organizacao";
+import { logger } from "@/lib/logger";
+import { PessoasDaEquipeClient } from "./_components/PessoasDaEquipeClient";
+import { RotuloDeConvites } from "./_components/RotuloDeConvites";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Equipe" };
@@ -34,6 +38,8 @@ export const metadata: Metadata = { title: "Equipe" };
  * produto; os valores internos das abas seguem os do componente.
  */
 const ABAS: Record<string, string> = { membros: "members", atendimento: "attendants", permissoes: "permissions" };
+// Redesign: o protótipo tem Pessoas, Setores e Convites; Atendimento e Permissões seguem como abas.
+const ABAS_NOVAS: Record<string, string> = { pessoas: "members", convites: "invites" };
 
 export default async function TeamPage({
   searchParams,
@@ -45,7 +51,9 @@ export default async function TeamPage({
   // Setores são módulo opcional da instalação (doc 213): desligado, a aba, o
   // endereço `?aba=setores` e a coluna da aba Atendimento somem juntos.
   const setoresLigado = await moduloLigado(createAdminClient(), "setores");
-  const abas = setoresLigado ? { ...ABAS, setores: "sectors" } : ABAS;
+  const ligado = await redesignNaRequisicao();
+  const base = ligado ? { ...ABAS, ...ABAS_NOVAS } : ABAS;
+  const abas = setoresLigado ? { ...base, setores: "sectors" } : base;
   // Valor desconhecido cai na aba padrão em vez de deixar as duas fechadas —
   // link velho ou digitado errado não pode devolver uma tela sem conteúdo.
   const abaInicial = abas[aba ?? ""] ?? "members";
@@ -57,33 +65,46 @@ export default async function TeamPage({
   const isAdmin = !!activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin;
   const isManager = !!activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
 
-  const rd = marcaDosAjustes(await redesignNaRequisicao());
+  const rd = marcaDosAjustes(ligado);
+  // Vagas do plano para "N pessoas com acesso de M do plano" (só no redesign).
+  const limiteDoPlano =
+    ligado && activeOrg
+      ? ((await planoDaOrganizacao(createAdminClient(), activeOrg.orgId, logger)).limites.membros ?? null)
+      : null;
 
   return (
-    <div data-rd-ajustes={rd("pagina")} className="flex h-full flex-col gap-6 md:p-6">
-      <header data-rd-ajustes={rd("cabecalho")} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div data-rd-ajustes={rd("pagina")} data-rd-faixa={ligado ? "tela" : undefined} className="flex h-full flex-col gap-6 md:p-6">
+      <header data-rd-ajustes={rd("cabecalho")} data-rd-faixa={ligado ? "cabecalho" : undefined} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">{t("Equipe")}</h1>
           <p className="text-sm text-muted-foreground">
-            {t("Gestão de membros, roles e atendimento do tenant.")}
+            {ligado
+              ? t("Quem trabalha aqui, com qual papel e quanta conversa cada um aguenta.")
+              : t("Gestão de membros, roles e atendimento do tenant.")}
           </p>
           <LinkDeAjudaDaTela />
         </div>
         {isAdmin ? (
           <Button asChild className="shrink-0">
-            <Link href="/app/team/invite">{t("Convidar membros")}</Link>
+            <Link href="/app/team/invite">{ligado ? `+ ${t("Convidar pessoas")}` : t("Convidar membros")}</Link>
           </Button>
         ) : null}
       </header>
 
-      <Tabs defaultValue={abaInicial === "permissions" && !isManager ? "members" : abaInicial} className="flex flex-1 flex-col">
+      <Tabs defaultValue={(abaInicial === "permissions" || abaInicial === "invites") && !isManager ? "members" : abaInicial} className="flex flex-1 flex-col">
         <TabsList data-rd-ajustes={rd("abas")}>
-          <TabsTrigger value="members">{t("Membros")}</TabsTrigger>
+          <TabsTrigger value="members">{ligado ? t("Pessoas") : t("Membros")}</TabsTrigger>
+          {ligado && setoresLigado ? <TabsTrigger value="sectors">{t("Setores")}</TabsTrigger> : null}
+          {ligado && isManager ? (
+            <TabsTrigger value="invites">
+              <RotuloDeConvites />
+            </TabsTrigger>
+          ) : null}
           <TabsTrigger value="attendants">{t("Atendimento")}</TabsTrigger>
           {/* Permissões por perfil: gerente vê em modo leitura (sabe o que pode),
               só o administrador edita — a action confere de novo. */}
           {isManager ? <TabsTrigger value="permissions">{t("Permissões")}</TabsTrigger> : null}
-          {setoresLigado ? (
+          {!ligado && setoresLigado ? (
             <TabsTrigger value="sectors">{t("Setores")}</TabsTrigger>
           ) : null}
         </TabsList>
@@ -95,7 +116,14 @@ export default async function TeamPage({
             caía aqui num "Erro ao carregar membros." em vermelho. A recusa diz o
             que fazer, como a da aba de atendimento.
           */}
-          {isManager ? (
+          {isManager && ligado ? (
+            <PessoasDaEquipeClient
+              currentUserId={user.id}
+              canManage={isAdmin}
+              setoresLigado={setoresLigado}
+              limiteDoPlano={limiteDoPlano}
+            />
+          ) : isManager ? (
             <TeamMembersClient currentUserId={user.id} canManage={isAdmin} />
           ) : (
             <p className="text-sm text-muted-foreground">
@@ -110,8 +138,13 @@ export default async function TeamPage({
             membros", que sumia ao fechar. Manager+ vê; só admin reenvia/revoga
             (as rotas são admin-only). Ver `docs/testing/user-journey-map.md`.
           */}
-          {isManager ? <TeamInvitesClient canManage={isAdmin} /> : null}
+          {isManager && !ligado ? <TeamInvitesClient canManage={isAdmin} /> : null}
         </TabsContent>
+        {ligado && isManager ? (
+          <TabsContent value="invites" className="mt-4">
+            <TeamInvitesClient canManage={isAdmin} />
+          </TabsContent>
+        ) : null}
         <TabsContent value="attendants" className="mt-4">
           {isManager ? (
             <AttendantsClient

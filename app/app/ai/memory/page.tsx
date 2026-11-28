@@ -5,6 +5,7 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
 import type { OrgMemoryState } from "@/hooks/ai/useOrgMemory";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { OrgMemoryClient } from "./_client";
 
 export const dynamic = "force-dynamic";
@@ -64,6 +65,9 @@ export default async function OrgMemoryPage() {
     versions: (versionsRaw ?? []) as unknown as OrgMemoryState["versions"],
     entries: (entriesRaw ?? []) as unknown as OrgMemoryState["entries"],
   };
+
+  // Com o redesign ligado a lista traz o próprio cabeçalho (padrão lista do v49).
+  if (await redesignNaRequisicao()) return <OrgMemoryClient initialState={initialState} />;
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">

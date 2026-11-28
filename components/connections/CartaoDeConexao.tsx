@@ -8,6 +8,8 @@ import { useT } from "@/hooks/i18n/useT";
 import { ROTULO_DO_QR_POR_INSTANCIA, ROTULO_DO_QR_POR_SESSAO } from "@/lib/channels/rotulo-do-qr-por-sessao";
 import { InstagramLogo, MessengerLogo, Plug, QrCode, WhatsappLogo } from "@/lib/ui/icons";
 import { useMarcaDasConexoes } from "@/lib/redesign/conexoes";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { EtiquetaDaConexao } from "./EtiquetaDaConexao";
 import { cn } from "@/lib/utils";
 
 /**
@@ -58,6 +60,27 @@ export function tituloDaConexao(conexao: Pick<CartaoDaConexao, "tipo" | "via"> &
   return TITULO_DO_TIPO[conexao.tipo];
 }
 
+/**
+ * A frase do cartão que pede reconexão (v49). Só diz o que o estado já prova: o QR por sessão
+ * que parou, o QR que aguarda leitura, qualquer outra que parou. Sem frase para "precisa de
+ * atenção" que não seja o QR (não há dado de qual é a causa).
+ */
+const AVISO_DA_CONEXAO = {
+  parou: "Parou de receber mensagens. Reconecte para voltar.",
+  parou_por_sessao: "Reconecte para continuar recebendo mensagens.",
+  aguardando_qr: "Aguardando a leitura do QR Code no celular.",
+} as const;
+
+export function avisoDaConexao(c: Pick<CartaoDaConexao, "status" | "status_bruto" | "tipo" | "pareamento">): keyof typeof AVISO_DA_CONEXAO | null {
+  if (c.status === "desconectado") {
+    return c.tipo === "whatsapp_qr" && c.pareamento === "sessao" ? "parou_por_sessao" : "parou";
+  }
+  if (c.status === "precisa_atencao" && c.tipo === "whatsapp_qr" && c.status_bruto === "SCAN_QR_CODE") {
+    return "aguardando_qr";
+  }
+  return null;
+}
+
 export function StatusDaConexaoBadge({ status }: { status: StatusDaConexao }) {
   const t = useT();
   const rd = useMarcaDasConexoes();
@@ -85,6 +108,11 @@ export function CartaoDeConexao({
   useEffect(() => {
     if (destacado) ref.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
   }, [destacado]);
+  const ligado = useRedesign();
+  // v49: conexão que parou ou pede atenção oferece "Reconectar" (a mesma ação do Gerenciar, que
+  // abre a ficha na conexão) e diz o que houve. Só a apresentação muda.
+  const pedeReconexao = conexao.status !== "conectado";
+  const avisoDoCartao = ligado ? avisoDaConexao(conexao) : null;
   const Icone = ICONE_DO_TIPO[conexao.tipo];
   const titulo = t(tituloDaConexao(conexao));
   const nome = conexao.nome ?? conexao.numero_ou_handle ?? t("Conexão sem nome");
@@ -117,19 +145,31 @@ export function CartaoDeConexao({
         <p className="min-h-5 truncate text-sm text-muted-foreground" data-testid="numero-da-conexao" data-rd-conexoes={rd("numero")}>
           {conexao.numero_ou_handle === nome ? null : (conexao.numero_ou_handle ?? t("sem número informado"))}
         </p>
+        {/* v49: a etiqueta colorida da conexão (o nome, na cor escolhida). Só com a chave ligada. */}
+        {ligado && conexao.nome ? (
+          <span className="flex" data-rd-conexoes={rd("etiqueta")}>
+            <EtiquetaDaConexao texto={conexao.nome} cor={conexao.cor} title={conexao.nome} />
+          </span>
+        ) : null}
       </div>
+
+      {avisoDoCartao ? (
+        <p className="text-sm text-muted-foreground" data-rd-conexoes={rd("aviso")}>
+          {t(AVISO_DA_CONEXAO[avisoDoCartao])}
+        </p>
+      ) : null}
 
       <div className="mt-auto border-t pt-4" data-rd-conexoes={rd("rodape")}>
         <Button
           type="button"
-          variant="outline"
+          variant={ligado && pedeReconexao ? "default" : "outline"}
           className="w-full"
           onClick={aoGerenciar}
-          aria-label={`${t("Gerenciar")} ${nome}`}
+          aria-label={`${ligado && pedeReconexao ? t("Reconectar") : t("Gerenciar")} ${nome}`}
           data-testid={`gerenciar-${conexao.id}`}
-          data-rd-conexoes={rd("gerenciar")}
+          data-rd-conexoes={rd(pedeReconexao ? "reconectar" : "gerenciar")}
         >
-          {t("Gerenciar")}
+          {ligado && pedeReconexao ? t("Reconectar") : t("Gerenciar")}
         </Button>
       </div>
     </Card>

@@ -15,7 +15,17 @@ import { useRedesign } from "@/lib/redesign/contexto";
  */
 export type PecaDaAgenda =
   | "tela"
+  | "topo"
   | "cabecalho"
+  | "resumo"
+  | "botao-primario"
+  | "botao"
+  | "botao-icone"
+  | "periodo"
+  | "campo"
+  | "coluna-topo"
+  | "horas-topo"
+  | "coluna-contagem"
   | "barra"
   | "visoes"
   | "grade"

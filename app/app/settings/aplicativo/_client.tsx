@@ -9,6 +9,8 @@ import { useT } from "@/hooks/i18n/useT";
 import { ensureNotifyServiceWorker } from "@/lib/notifications/service_worker";
 import { estadoDoApp, type AmbienteDoAparelho } from "@/lib/pwa/estado-da-instalacao";
 import { pedirInstalacao, usePedidoDeInstalacao } from "@/lib/pwa/pedido-de-instalacao";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { Bell } from "@/lib/ui/icons";
 
 type Aparelho = Omit<AmbienteDoAparelho, "temPedido">;
 
@@ -43,8 +45,126 @@ function Caixa({ estado, children }: { estado: string; children: ReactNode }) {
   );
 }
 
+type Plataforma = "iphone" | "android";
+
+/**
+ * O QR do endereço em que a pessoa está, gerado aqui mesmo (sem rede): o servidor
+ * não conhece o endereço público. Falha de geração deixa só o texto do endereço.
+ */
+function useQrDoEndereco(endereco: string): string | null {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void import("qrcode")
+      .then((m) => m.default.toString(endereco, { type: "svg", margin: 0 }))
+      .then((svg) => {
+        if (vivo) setSrc(`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`);
+      })
+      .catch(() => {
+        if (vivo) setSrc(null);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [endereco]);
+  return src;
+}
+
+/**
+ * "App no celular" do protótipo v49 para quem abre a tela no computador: QR + abas
+ * iPhone/Android + passos, e o cartão de avisos. Só com a chave ligada.
+ *
+ * Falta dado/rota (não inventados): interruptor de avisos e "Enviar aviso de teste"
+ * (o aviso é ligado em Notificações) e "Aparelhos conectados" (não há leitura dos
+ * aparelhos com push nem como desconectar um deles).
+ */
+function InstalarNoCelularRd() {
+  const t = useT();
+  const [plataforma, setPlataforma] = useState<Plataforma>("iphone");
+  const endereco = window.location.origin;
+  const qr = useQrDoEndereco(endereco);
+  const passos =
+    plataforma === "iphone"
+      ? [
+          t("Abra este endereço no Safari do iPhone (ou aponte a câmera para o QR code)."),
+          t("Toque em Compartilhar, na barra do Safari."),
+          t("Escolha Adicionar à Tela de Início."),
+          t("Abra pelo ícone novo, entre de novo com seu e-mail e senha e ligue os avisos em Notificações."),
+        ]
+      : [
+          t("Abra este endereço no Chrome do celular (ou aponte a câmera para o QR code)."),
+          t("No menu do navegador (⋮), toque em Instalar app ou Adicionar à tela inicial."),
+          t("Depois, abra pelo ícone novo e ligue os avisos em Notificações."),
+        ];
+  const dica =
+    plataforma === "iphone"
+      ? t("No iPhone, os avisos só funcionam no app aberto pela tela de início, com iOS 16.4 ou mais novo.")
+      : t(
+          "Não achou a opção? Se o link foi aberto por outro aplicativo (como o WhatsApp), toque no menu (⋮), escolha Abrir no Chrome e repita.",
+        );
+  return (
+    <div data-testid="app-outro" data-rd-ajustes="grade-cfg">
+      <section data-rd-ajustes="cartao-cfg" aria-labelledby="app-instalar">
+        <div>
+          <h2 id="app-instalar">{t("Instalar no celular")}</h2>
+          <p>{t("Leva menos de um minuto e não precisa de loja de aplicativos.")}</p>
+        </div>
+        <div data-rd-ajustes="linha-pedido">
+          <div data-rd-ajustes="icone-q" role="img" aria-label={t("QR code para instalar o app")}>
+            {qr ? <img src={qr} alt="" width={132} height={132} /> : null}
+          </div>
+          <div>
+            <strong>{t("Aponte a câmera do celular para instalar")}</strong>
+            <p>{t("Ou abra este endereço no navegador do celular e siga os passos abaixo.")}</p>
+            <p>
+              <code>{endereco}</code>
+            </p>
+          </div>
+        </div>
+        <div role="tablist" aria-label={t("Tipo de celular")} data-rd-ajustes="pilula">
+          {(["iphone", "android"] as const).map((p) => (
+            <button
+              key={p}
+              type="button"
+              role="tab"
+              aria-selected={plataforma === p}
+              onClick={() => setPlataforma(p)}
+            >
+              {p === "iphone" ? "iPhone" : "Android"}
+            </button>
+          ))}
+        </div>
+        <ol data-rd-ajustes="passos-cfg">
+          {passos.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ol>
+        <p data-rd-ajustes="aviso-info">{dica}</p>
+      </section>
+      <section data-rd-ajustes="cartao-cfg" aria-labelledby="app-avisos">
+        <div>
+          <h2 id="app-avisos">{t("Avisos no celular")}</h2>
+          <p>
+            {t("Receba um aviso quando chegar mensagem nova ou uma tarefa vencer, mesmo com o app fechado.")}
+          </p>
+        </div>
+        <div data-rd-ajustes="acoes-cfg">
+          <Link
+            href="/app/settings/notifications"
+            className="inline-flex min-h-11 items-center gap-2 font-medium text-accent underline-offset-4 hover:underline"
+          >
+            <Bell size={16} aria-hidden />
+            {t("Ligar os avisos em Notificações")}
+          </Link>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function AplicativoNoCelular() {
   const t = useT();
+  const ligado = useRedesign();
   const temPedido = usePedidoDeInstalacao();
   const [aparelho, setAparelho] = useState<Aparelho | null>(null);
 
@@ -166,6 +286,7 @@ export function AplicativoNoCelular() {
         </Caixa>
       );
     case "outro":
+      if (ligado) return <InstalarNoCelularRd />;
       return (
         <Caixa estado={estado}>
           <p>

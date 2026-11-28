@@ -265,9 +265,11 @@ describe("onda 4 — chave LIGADA: mesmas ações, outro lugar", () => {
       );
       const { container } = render(ligado ? <ProvedorDoRedesign ligado>{conteudo}</ProvedorDoRedesign> : conteudo);
       const porCartao = Array.from(container.querySelectorAll('[data-testid="lista-de-automacoes"] > li')).map(
-        (li) => `${li.getAttribute("data-testid")}:${li.getAttribute("data-id")} → ${controles(li).join(" ; ")}`,
+        // Onda 7: o corpo do cartão (o link com nome, tipo, estado e última execução) reagrupa o
+        // texto com a chave ligada; o que se compara aqui são as AÇÕES (botões e "Ver execuções").
+        (li) => `${li.getAttribute("data-testid")}:${li.getAttribute("data-id")} → ${controles(li).filter((c) => !c.startsWith("|") || c.includes("Ver execuções")).join(" ; ")}`,
       );
-      const topo = controles(container).filter((c) => !porCartao.some((p) => p.includes(c)));
+      const topo = controles(container).filter((c) => (!c.startsWith("|") || c.includes("Ver execuções")) && !porCartao.some((p) => p.includes(c)));
       cleanup();
       return { porCartao, topo };
     };
@@ -276,5 +278,47 @@ describe("onda 4 — chave LIGADA: mesmas ações, outro lugar", () => {
     expect(off.porCartao).toHaveLength(4);
     expect(on.porCartao).toEqual(off.porCartao);
     expect(on.topo).toEqual(off.topo);
+  });
+});
+
+/** Onda 6: ordem do Tab. A partir de 1280px o CSS sobe "Nova automação" ao título; ali ela vem antes no DOM. */
+describe("onda 6 — Automações: a ação na faixa do título vem antes no Tab", () => {
+  function largura(larga: boolean) {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (q: string) => ({ matches: larga && q === "(min-width: 1280px)", media: q, addEventListener: () => {}, removeEventListener: () => {} }),
+    });
+  }
+  afterEach(() => {
+    // @ts-expect-error — o jsdom não tem matchMedia; volta ao estado de sempre.
+    delete window.matchMedia;
+  });
+  const montar = (ligado: boolean) => {
+    const conteudo = (
+      <Envoltorio>
+        <AutomacoesList initialData={[AUTOMACAO, RASCUNHO] as never} followups={[]} regras={[]} />
+      </Envoltorio>
+    );
+    return render(ligado ? <ProvedorDoRedesign ligado>{conteudo}</ProvedorDoRedesign> : conteudo).container;
+  };
+  const primeiro = (c: HTMLElement) => c.querySelector('[data-rd-automacoes="barra"]')?.firstElementChild?.getAttribute("data-rd-automacoes");
+
+  it("ligada e a partir de 1280px, a ação abre a barra; abaixo, fecha", () => {
+    largura(true);
+    expect(primeiro(montar(true))).toBe("acoes");
+    cleanup();
+    largura(false);
+    const barra = montar(true).querySelector('[data-rd-automacoes="barra"]');
+    expect(barra?.lastElementChild?.getAttribute("data-rd-automacoes")).toBe("acoes");
+  });
+
+  it("desligada, o HTML é o mesmo em qualquer largura", () => {
+    const semId = (h: string) => h.replace(/radix-_r_[0-9a-z]+_/g, "radix-id");
+    largura(false);
+    const estreito = semId(montar(false).innerHTML);
+    cleanup();
+    largura(true);
+    expect(semId(montar(false).innerHTML)).toBe(estreito);
   });
 });

@@ -8,6 +8,17 @@ import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 import { traduzir } from "@/lib/i18n/dicionario";
 
+/** Iniciais para o avatar do cabeçalho (só com o redesign ligado): até duas letras do nome da marca. */
+function iniciaisDaMarca(nome: string): string {
+  const letras = nome
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => Array.from(p)[0]?.toUpperCase() ?? "")
+    .join("");
+  return letras || "?";
+}
+
 /**
  * Container de leitura longa.
  *
@@ -38,7 +49,14 @@ export default async function LegalLayout({ children }: { children: React.ReactN
       <div className="min-h-screen bg-muted/40" data-rd-sistema={rd("pagina")}>
         <header className="border-b bg-background" data-rd-sistema={rd("cabecalho")}>
           <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 px-6 py-4">
-            <p className="text-xs uppercase tracking-wider text-muted-foreground" data-rd-sistema={rd("marca")}>{marca.nome}</p>
+            <p className="text-xs uppercase tracking-wider text-muted-foreground" data-rd-sistema={rd("marca")}>
+              {rd("marca") ? (
+                <span aria-hidden="true" data-rd-sistema="avatar">
+                  {iniciaisDaMarca(marca.nome)}
+                </span>
+              ) : null}
+              {marca.nome}
+            </p>
             <Link href="/login" className="text-sm underline underline-offset-2" data-rd-sistema={rd("voltar")}>
               {traduzir("Voltar", idioma)}
             </Link>

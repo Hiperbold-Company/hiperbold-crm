@@ -16,6 +16,8 @@ import {
 } from "@/components/admin/users/UsersTableAdmin";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { UsuariosLigado } from "@/components/admin/redesign/ListasDaPlataforma";
 
 // ---------------------------------------------------------------------------
 // Component
@@ -24,6 +26,7 @@ import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
 export function UsersClient() {
   const t = useT();
   const rd = useMarcaDaPlataforma();
+  const ligado = useRedesign();
   const [filters, setFilters] = useState<AdminUsersFilters>({});
   const [inputValue, setInputValue] = useState("");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -68,6 +71,54 @@ export function UsersClient() {
     }));
   }, []);
 
+  const seletores = (
+    <>
+    <Select
+      value={filters.tenant_id ?? "all"}
+      onValueChange={handleTenant}
+    >
+      <SelectTrigger className="sm:w-52" aria-label={t("Filtrar por tenant")}>
+        <SelectValue placeholder="Tenant" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">{t("Todos os tenants")}</SelectItem>
+        {tenants.map((tenant) => (
+          <SelectItem key={tenant.id} value={tenant.id}>
+            {tenant.display_name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+
+    <Select value={filters.role ?? "all"} onValueChange={handleRole}>
+      <SelectTrigger className="sm:w-40" aria-label={t("Filtrar por role")}>
+        <SelectValue placeholder="Role" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">{t("Todos os roles")}</SelectItem>
+        <SelectItem value="admin">{t("Admin")}</SelectItem>
+        <SelectItem value="manager">{t("Manager")}</SelectItem>
+        <SelectItem value="agent">{t("Agente")}</SelectItem>
+        <SelectItem value="viewer">{t("Viewer")}</SelectItem>
+      </SelectContent>
+    </Select>
+    </>
+  );
+
+  if (ligado) {
+    return (
+      <UsuariosLigado
+        linhas={rows}
+        carregando={isLoading}
+        temMais={!!hasNextPage}
+        buscandoMais={isFetchingNextPage}
+        aoCarregarMais={() => void fetchNextPage()}
+        aoBuscar={(q) => setFilters((prev) => ({ ...prev, q: q || undefined }))}
+        filtroDeServidor={seletores}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -90,35 +141,7 @@ export function UsersClient() {
           aria-label={t("Buscar usuários")}
         />
 
-        <Select
-          value={filters.tenant_id ?? "all"}
-          onValueChange={handleTenant}
-        >
-          <SelectTrigger className="sm:w-52" aria-label={t("Filtrar por tenant")}>
-            <SelectValue placeholder="Tenant" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("Todos os tenants")}</SelectItem>
-            {tenants.map((tenant) => (
-              <SelectItem key={tenant.id} value={tenant.id}>
-                {tenant.display_name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select value={filters.role ?? "all"} onValueChange={handleRole}>
-          <SelectTrigger className="sm:w-40" aria-label={t("Filtrar por role")}>
-            <SelectValue placeholder="Role" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("Todos os roles")}</SelectItem>
-            <SelectItem value="admin">{t("Admin")}</SelectItem>
-            <SelectItem value="manager">{t("Manager")}</SelectItem>
-            <SelectItem value="agent">{t("Agente")}</SelectItem>
-            <SelectItem value="viewer">{t("Viewer")}</SelectItem>
-          </SelectContent>
-        </Select>
+        {seletores}
       </div>
 
       {/* Table */}

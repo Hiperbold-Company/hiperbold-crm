@@ -50,6 +50,9 @@ import { entradaDoInboxDeclarada } from "@/lib/leads/entrada-do-inbox";
 import { AgentMappingSection, ancoraDoMapeamento } from "./_mapping";
 import { StagesSection, ancoraDasEtapas } from "./_stages";
 import { AcordeaoDoFunil, AcordeaoDosFunis } from "./_acordeao-do-funil";
+import { EditorDoRedesign } from "./_editor-redesign";
+import { FunisDoRedesign } from "./_funis-redesign";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 import { CAMINHO_CAMPOS_PERSONALIZADOS } from "@/lib/ajuda/artigos";
 
@@ -289,6 +292,7 @@ export function PipelinesClient({
   comandaDisponivel?: boolean;
 }) {
   const t = useT();
+  const redesign = useRedesign();
   if (pipelines.length === 0) {
     // ⚠️ NÃO PROMETA UM CAMINHO QUE NÃO EXISTE — nem NEGUE um que existe. Este
     // texto dizia que criar funil "é feito por quem instalou o sistema, direto
@@ -298,7 +302,7 @@ export function PipelinesClient({
     // está a um clique, é o mesmo beco sem saída de antes, no sentido inverso.
     // O link NÃO cita o rótulo do botão: com zero funil vivo a lista mostra
     // "Criar meu primeiro funil", não "Novo funil".
-    return (
+    const vazio = (
       <Card className="p-6 text-sm leading-relaxed text-muted-foreground" data-testid="sem-funil-configuracao">
         {t("Você ainda não tem nenhum funil. Enquanto for assim, o agente atende normalmente, mas não tem para onde levar o card de ninguém — não há etapas para onde mover.")}{" "}
         <Link href="/app/kanban" className="font-medium text-foreground underline underline-offset-2" data-testid="link-criar-funil">
@@ -306,6 +310,31 @@ export function PipelinesClient({
         </Link>
         {t(": ele já nasce com etapas, e depois aparece aqui para você escolher a etapa de cada passo.")}
       </Card>
+    );
+    // No redesign a página não tem mais o `p-6` em volta (cabeçalho de ponta a ponta).
+    return redesign ? <div className="p-6">{vazio}</div> : vazio;
+  }
+  const cardDoFunil = (p: PipelineRow) => (
+    <CardDoFunil
+      pipeline={p}
+      etapas={etapas[p.id] ?? []}
+      podeEditarConfig={podeEditarConfig}
+      comandaDisponivel={comandaDisponivel}
+      bloqueio={bloqueioPorFunil?.[p.id]}
+      ehFunilPadrao={p.id === (pipelines.find((x) => x.is_default) ?? pipelines[0])?.id}
+    />
+  );
+  if (redesign) {
+    // Onda 7: «Seus funis» à esquerda e um funil por vez à direita (`_funis-redesign.tsx`).
+    return (
+      <FunisDoRedesign
+        pipelines={pipelines}
+        etapasPorFunil={Object.fromEntries(
+          pipelines.map((p) => [p.id, (etapas[p.id] ?? []).filter((e) => !e.is_archived).length]),
+        )}
+        podeDuplicar={podeDuplicar}
+        corpoDoFunil={(f) => cardDoFunil(pipelines.find((p) => p.id === f.id) ?? (f as PipelineRow))}
+      />
     );
   }
   return (
@@ -316,14 +345,7 @@ export function PipelinesClient({
           pipeline={p}
           numeroDeEtapas={(etapas[p.id] ?? []).filter((e) => !e.is_archived).length}
         >
-          <CardDoFunil
-            pipeline={p}
-            etapas={etapas[p.id] ?? []}
-            podeEditarConfig={podeEditarConfig}
-            comandaDisponivel={comandaDisponivel}
-            bloqueio={bloqueioPorFunil?.[p.id]}
-            ehFunilPadrao={p.id === (pipelines.find((x) => x.is_default) ?? pipelines[0])?.id}
-          />
+          {cardDoFunil(p)}
         </AcordeaoDoFunil>
       ))}
     </AcordeaoDosFunis>
@@ -364,10 +386,42 @@ function CardDoFunil({
   bloqueio?: BloqueioDoBotao;
 }) {
   const t = useT();
+  const redesign = useRedesign();
   const [editorAberto, setEditorAberto] = useState(false);
   // Monta na primeira vez que abre e fica montado: recolher só ESCONDE. Desmontar
   // apagaria em silêncio o que foi editado e ainda não salvo.
   const [editorMontado, setEditorMontado] = useState(false);
+  if (redesign) {
+    // Onda 7: os cartões do protótipo, na ordem dele — Etapas, depois Vocabulário
+    // (e «Mais opções do funil», recolhido). O editor monta com o corpo do funil,
+    // que só monta quando o funil é escolhido; as listas longas, só ao abrir as
+    // mais opções (#3176). O mapeamento do assistente não está no protótipo, mas
+    // é o que traz o gerente a esta tela: fica num cartão próprio, à mostra, para
+    // os links «Mudar isso» das etapas chegarem a ele.
+    return (
+      <>
+        <StagesSection
+          pipelineId={pipeline.id}
+          ancoraMapeamento={ancoraDoMapeamento(pipeline.id)}
+          bloqueio={bloqueio}
+        />
+        {podeEditarConfig && (
+          <PipelineEditor
+            pipeline={pipeline}
+            etapas={etapas}
+            comandaDisponivel={comandaDisponivel}
+            ehFunilPadrao={ehFunilPadrao}
+          />
+        )}
+        <section
+          data-rd-etapas="cartao"
+          className="flex flex-col gap-3.5 rounded-xl border border-border bg-surface p-5"
+        >
+          <AgentMappingSection pipelineId={pipeline.id} ancoraEtapas={ancoraDasEtapas(pipeline.id)} />
+        </section>
+      </>
+    );
+  }
   return (
     // O Card e o cabeçalho (nome, selo, etapas) são do AcordeaoDoFunil que envolve este corpo.
     <div className="space-y-6">
@@ -686,6 +740,7 @@ function PipelineEditor({
   ehFunilPadrao: boolean;
 }) {
   const t = useT();
+  const redesign = useRedesign();
   const v = pipeline.vocabulary ?? {};
   const [lead, setLead] = useState(v.lead ?? "Contato");
   const [deal, setDeal] = useState(v.deal ?? "Negócio");
@@ -880,38 +935,10 @@ function PipelineEditor({
     ? `${etapas.find((e) => e.id === etapaDeclarada)?.name ?? t("Etapa removida")} (${t("indisponível")})`
     : "";
 
-  return (
-    <div className="space-y-4" data-testid={`editor-${pipeline.id}`}>
-      <div className="space-y-1">
-        <h3 className="text-sm font-semibold">{t("Vocabulário e campos")}</h3>
-        <LinkDeAjudaDaTela
-          caminho={CAMINHO_CAMPOS_PERSONALIZADOS}
-          rotulo={t("Como criar campos personalizados")}
-        />
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {t("Como este funil chama o card nas telas (o Negócio). Ex.: numa loja, o Negócio pode se chamar Pedido.")}
-      </p>
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="space-y-1">
-          <Label className="text-xs">{t("Contato")}</Label>
-          <Input value={lead} onChange={(e) => setLead(e.target.value)} />
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">{t("Negócio")}</Label>
-          <Input value={deal} onChange={(e) => setDeal(e.target.value)} />
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">{t("Ganho")}</Label>
-          <Input value={won} onChange={(e) => setWon(e.target.value)} />
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs">{t("Perdido")}</Label>
-          <Input value={lost} onChange={(e) => setLost(e.target.value)} />
-        </div>
-      </div>
-
+  // O resto do editor, numa função: a tela de sempre o desenha inteiro; o
+  // redesign (onda 7) só o monta quando «Mais opções do funil» abre (#3176).
+  const restoDoEditor = () => (
+    <>
       {/*
         1021 (decisão de 24/11/2026): os motivos de perda são da EMPRESA, iguais em todos os funis.
         O campo saiu daqui; a lista se edita em Configurações › Motivos de perda.
@@ -1199,11 +1226,70 @@ function PipelineEditor({
         )}
       </div>
 
-      <div className="flex sm:justify-end">
-        <Button onClick={handleSave} disabled={isPending} className="w-full sm:w-auto">
-          {isPending ? t("Salvando…") : t("Salvar vocabulário e campos")}
-        </Button>
+    </>
+  );
+
+  const botaoSalvar = (
+    <div className="flex sm:justify-end">
+      <Button onClick={handleSave} disabled={isPending} className="w-full sm:w-auto">
+        {isPending ? t("Salvando…") : t("Salvar vocabulário e campos")}
+      </Button>
+    </div>
+  );
+
+  if (redesign) {
+    return (
+      <EditorDoRedesign
+        pipelineId={pipeline.id}
+        deal={deal}
+        won={won}
+        lost={lost}
+        lead={lead}
+        setDeal={setDeal}
+        setWon={setWon}
+        setLost={setLost}
+        setLead={setLead}
+        botaoSalvar={botaoSalvar}
+        restoDoEditor={restoDoEditor}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-4" data-testid={`editor-${pipeline.id}`}>
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold">{t("Vocabulário e campos")}</h3>
+        <LinkDeAjudaDaTela
+          caminho={CAMINHO_CAMPOS_PERSONALIZADOS}
+          rotulo={t("Como criar campos personalizados")}
+        />
       </div>
+      <p className="text-xs text-muted-foreground">
+        {t("Como este funil chama o card nas telas (o Negócio). Ex.: numa loja, o Negócio pode se chamar Pedido.")}
+      </p>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="space-y-1">
+          <Label className="text-xs">{t("Contato")}</Label>
+          <Input value={lead} onChange={(e) => setLead(e.target.value)} />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">{t("Negócio")}</Label>
+          <Input value={deal} onChange={(e) => setDeal(e.target.value)} />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">{t("Ganho")}</Label>
+          <Input value={won} onChange={(e) => setWon(e.target.value)} />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">{t("Perdido")}</Label>
+          <Input value={lost} onChange={(e) => setLost(e.target.value)} />
+        </div>
+      </div>
+
+      {restoDoEditor()}
+
+      {botaoSalvar}
     </div>
   );
 }
