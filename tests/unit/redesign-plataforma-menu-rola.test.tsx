@@ -15,6 +15,7 @@ import { destinosDoAdmin } from "@/lib/admin/navegacao";
 
 const ultimo = destinosDoAdmin([]).at(-1)!.href;
 
+vi.mock("@/hooks/useAdminDashboardResumo", () => ({ useAdminDashboardResumo: () => ({ data: undefined }) }));
 vi.mock("next/navigation", () => ({
   usePathname: () => ultimo,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),

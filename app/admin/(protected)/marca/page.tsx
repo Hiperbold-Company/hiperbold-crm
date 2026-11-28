@@ -22,6 +22,9 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { marcaDaPlataforma } from "@/lib/redesign/plataforma";
 
+import { ResumoDaMarca } from "@/components/admin/redesign/ResumoDaMarca";
+import { resumoDaMarca } from "@/lib/branding/resumo-da-marca";
+
 import { FormularioDaMarca } from "./_form";
 
 export const metadata = { title: "Marca da instalação" };
@@ -106,6 +109,8 @@ export default async function Page() {
           )}
         </p>
       </div>
+
+      {rd("formulario") ? <ResumoDaMarca linhas={resumoDaMarca(marca)} /> : null}
 
       <FormularioDaMarca
         gravada={{

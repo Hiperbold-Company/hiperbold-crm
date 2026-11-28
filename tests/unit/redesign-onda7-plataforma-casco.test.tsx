@@ -14,6 +14,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 import { ThemeProvider } from "@/lib/theme";
 
+vi.mock("@/hooks/useAdminDashboardResumo", () => ({ useAdminDashboardResumo: () => ({ data: undefined }) }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/tenants",
 }));

@@ -15,6 +15,8 @@ import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
 
 interface AdminShellProps {
   userEmail: string;
+  /** Nome da sessão (`user_metadata`), para o cartão do menu no redesign. Sem nome, o cartão mostra o e-mail. */
+  userName?: string | null;
   /** Repassado ao menu: entradas de módulo só aparecem com ele ligado. */
   modulosLigados?: readonly ModuloOpcional[];
   /**
@@ -69,6 +71,7 @@ interface AdminShellProps {
  */
 export function AdminShell({
   userEmail,
+  userName = null,
   modulosLigados = [],
   semSmtp = false,
   children,
@@ -98,11 +101,11 @@ export function AdminShell({
             `PlatformModeBanner.tsx` e a decisão de lugar em `AvisoSemSmtp.tsx`. */}
         {semSmtp && !redesignLigado ? <AvisoSemSmtp /> : null}
         <div className="flex flex-1">
-          <AdminSidebar userEmail={userEmail} modulosLigados={modulosLigados} />
+          <AdminSidebar userEmail={userEmail} userName={userName} modulosLigados={modulosLigados} />
           <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
             <SheetContent side="left" className="w-72 max-w-[85vw] gap-0 p-0 lg:hidden">
               <SheetTitle className="sr-only">{t("Menu de navegação")}</SheetTitle>
-              <AdminSidebar userEmail={userEmail} variant="mobile" modulosLigados={modulosLigados} />
+              <AdminSidebar userEmail={userEmail} userName={userName} variant="mobile" modulosLigados={modulosLigados} />
             </SheetContent>
           </Sheet>
           <div className="flex min-w-0 flex-1 flex-col">
