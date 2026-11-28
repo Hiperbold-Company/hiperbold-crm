@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { FlowArrow, Info, Plus, Sparkle, UploadSimple } from "@/lib/ui/icons";
 import { useFollowupFlows, type FollowupFlowPointerRow } from "@/hooks/followup/useFollowupFlows";
 import type { FollowupFlowSurface } from "@/lib/followup/api-schemas";
+import type { ResumoDaRegua } from "@/lib/followup/resumo-das-reguas";
 import { DeleteFollowupFlowButton } from "./DeleteFollowupFlowButton";
 import { DuplicateFollowupFlowButton } from "./DuplicateFollowupFlowButton";
 import { ExportFollowupFlowButton } from "./ExportFollowupFlowButton";
@@ -28,6 +29,8 @@ interface Props {
   canWrite: boolean;
   /** Recorte por superfície. Ausente = todos (comportamento atual). */
   surface?: FollowupFlowSurface;
+  /** Só o redesign: o que o cartão mostra além do nome, por id da régua. Ausente = nada a mais. */
+  resumos?: Record<string, ResumoDaRegua>;
 }
 
 function formatUpdatedAt(iso: string, idioma: string): string {
@@ -52,7 +55,7 @@ const HANDOFF_EM_PALAVRA: Record<string, string> = {
   allow: "Permitir",
 };
 
-export function FlowsList({ initialData, canWrite, surface }: Props) {
+export function FlowsList({ initialData, canWrite, surface, resumos }: Props) {
   const tagDoIdioma = useTagDeIdioma();
   const t = useT();
   const rd = useMarcaDasAutomacoes();
@@ -194,6 +197,7 @@ export function FlowsList({ initialData, canWrite, surface }: Props) {
                     <span className="text-muted-foreground">{t("Handoff")}:</span>{" "}
                     {t(HANDOFF_EM_PALAVRA[flow.handoff_policy] ?? flow.handoff_policy)}
                   </span>
+                  {resumos?.[flow.id] ? <ResumoDoCartao resumo={resumos[flow.id]!} t={t} /> : null}
                   <span className="mt-auto pt-2 text-xs text-muted-foreground">
                     {t("Atualizado em")} {formatUpdatedAt(flow.updated_at, tagDoIdioma)}
                   </span>
@@ -247,6 +251,47 @@ export function FlowsList({ initialData, canWrite, surface }: Props) {
       </ul>
     </div>
     {dialogos}
+    </>
+  );
+}
+
+/**
+ * Linhas extras do cartão no redesign. Item sem dado verdadeiro não aparece:
+ * sem agente vinculado, sem versão ativa ou com gatilho que não sabemos
+ * descrever, a linha some — nunca vira "—" fingindo ser um valor.
+ */
+function ResumoDoCartao({ resumo, t }: { resumo: ResumoDaRegua; t: (texto: string) => string }) {
+  return (
+    <>
+      {resumo.agentes.length > 0 ? (
+        <span data-rd-ia="regua-agente">
+          <span className="text-muted-foreground">{t("Agente")}:</span> {resumo.agentes.join(", ")}
+        </span>
+      ) : null}
+      {resumo.gatilho ? (
+        <span data-rd-ia="regua-gatilho">
+          <span className="text-muted-foreground">{t("Começa quando")}:</span> {resumo.gatilho}
+        </span>
+      ) : null}
+      {resumo.tentativas !== null ? (
+        <span data-rd-ia="regua-tentativas">
+          <span className="text-muted-foreground">{t("Tentativas")}:</span> {resumo.tentativas}
+        </span>
+      ) : null}
+      <div data-rd-ia="regua-numeros" className="mt-2 grid grid-cols-3 gap-2 text-xs">
+        <div>
+          <span className="block text-base font-semibold" data-testid="regua-retomadas">{resumo.retomadas}</span>
+          <span className="text-muted-foreground">{t("Retomadas")}</span>
+        </div>
+        <div>
+          <span className="block text-base font-semibold" data-testid="regua-responderam">{resumo.responderam}</span>
+          <span className="text-muted-foreground">{t("Responderam")}</span>
+        </div>
+        <div>
+          <span className="block text-base font-semibold" data-testid="regua-pararam">{resumo.pararam}</span>
+          <span className="text-muted-foreground">{t("Pararam no STOP")}</span>
+        </div>
+      </div>
     </>
   );
 }

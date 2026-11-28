@@ -29776,6 +29776,20 @@ export const DICIONARIO: Traducoes = {
   "empresa(s)": { es: "empresa(s)" },
   "extensões": { es: "extensiones" },
   "módulos": { es: "módulos" },
+  "Começa quando": { es: "Empieza cuando" },
+  "Retomadas": { es: "Retomas" },
+  "Pararam no STOP": { es: "Pararon con STOP" },
+  "Manual, quando alguém inscreve o contato": { es: "Manual, cuando alguien inscribe al contacto" },
+  "Quando uma automação (Webhooks) dispara": { es: "Cuando se dispara una automatización (Webhooks)" },
+  "Quando um negócio é criado": { es: "Cuando se crea un negocio" },
+  "Quando a equipe confirma uma falta": { es: "Cuando el equipo confirma una ausencia" },
+  "Quando o agente pede ajuda de um humano": { es: "Cuando el agente pide ayuda a una persona" },
+  "Quando a conversa termina": { es: "Cuando termina la conversación" },
+  "Quando um negócio entra na etapa": { es: "Cuando un negocio entra en la etapa" },
+  "Quando um negócio muda de etapa": { es: "Cuando un negocio cambia de etapa" },
+  "Quando o cliente fica sem responder por": { es: "Cuando el cliente pasa sin responder" },
+  "Quando o cliente volta depois de": { es: "Cuando el cliente vuelve después de" },
+  "sem falar": { es: "sin hablar" },
 };
 
 /**
