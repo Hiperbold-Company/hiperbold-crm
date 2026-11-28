@@ -4,6 +4,7 @@ import { falhaDaEscritaDePlatformAdmin, requirePlatformAdmin } from "@/lib/auth/
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { mascarar } from "@/lib/auth/mascara-de-email";
 import { randomUUID } from "node:crypto";
 
 // ---------------------------------------------------------------------------
@@ -46,17 +47,14 @@ function decodeCursor(cursor: string): CursorPayload | null {
 // ---------------------------------------------------------------------------
 
 const LOTE_DE_ATORES = 10;
-
-function mascarar(email: string | null | undefined): string | null {
-  if (!email) return null;
-  const [local, dominio] = email.split("@");
-  if (!local || !dominio) return null;
-  return `${local[0]}${"*".repeat(Math.min(local.length - 1, 4))}@${dominio}`;
-}
+/** Teto de atores resolvidos por página; os demais ficam só com o id. */
+const MAX_ATORES_RESOLVIDOS = 50;
 
 /**
  * Nome (e e-mail mascarado) dos atores DISTINTOS da página: uma leitura por
- * pessoa que aparece, não por linha, em lotes de 10. A API admin do Supabase
+ * pessoa que aparece, não por linha, em lotes de 10 e com teto de 50 por
+ * página (o mapa vive só nesta requisição; os atores além do teto ficam sem
+ * nome, só com o id). A API admin do Supabase
  * não tem leitura em lote por id e o schema `auth` não é exposto ao PostgREST.
  * Falha de uma leitura deixa só aquele ator sem nome (a tela cai no id curto);
  * nunca derruba a listagem.
@@ -65,7 +63,7 @@ async function nomesDosAtores(
   admin: ReturnType<typeof createAdminClient>,
   ids: Array<string | null>,
 ): Promise<Map<string, { nome: string | null; emailMascarado: string | null }>> {
-  const distintos = [...new Set(ids.filter((i): i is string => !!i))];
+  const distintos = [...new Set(ids.filter((i): i is string => !!i))].slice(0, MAX_ATORES_RESOLVIDOS);
   const mapa = new Map<string, { nome: string | null; emailMascarado: string | null }>();
   for (let i = 0; i < distintos.length; i += LOTE_DE_ATORES) {
     const lote = distintos.slice(i, i + LOTE_DE_ATORES);

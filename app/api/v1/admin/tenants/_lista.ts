@@ -156,6 +156,40 @@ interface ContratoComPlano {
   billing_plans: { name: string } | { name: string }[] | null;
 }
 
+/** Tamanho da página de leitura dos canais: abaixo do teto de linhas por resposta do PostgREST. */
+const PAGINA_DE_CANAIS = 1000;
+/** Defesa contra laço: 50 mil canais conectados numa página de empresas já seria absurdo. */
+const MAX_PAGINAS_DE_CANAIS = 50;
+
+/**
+ * Canais conectados das empresas, PAGINADOS por `range` (ordem estável por id):
+ * uma resposta única seria cortada em silêncio no teto de linhas do PostgREST
+ * e a contagem sairia menor que a real.
+ */
+async function lerCanaisConectados(
+  admin: ReturnType<typeof createAdminClient>,
+  ids: string[],
+): Promise<{ data: Array<{ organization_id: string }>; error: { message: string } | null }> {
+  const todas: Array<{ organization_id: string }> = [];
+  for (let pagina = 0; pagina < MAX_PAGINAS_DE_CANAIS; pagina += 1) {
+    const de = pagina * PAGINA_DE_CANAIS;
+    const { data, error } = await admin
+      .from("channel_sessions")
+      .select("id, organization_id")
+      .in("organization_id", ids)
+      .eq("status", "WORKING")
+      .is("archived_at", null)
+      .neq("provider", PROVIDER_DE_LIGACAO)
+      .order("id", { ascending: true })
+      .range(de, de + PAGINA_DE_CANAIS - 1);
+    if (error) return { data: [], error };
+    const linhas = (data ?? []) as Array<{ organization_id: string }>;
+    todas.push(...linhas);
+    if (linhas.length < PAGINA_DE_CANAIS) return { data: todas, error: null };
+  }
+  return { data: [], error: { message: "teto de páginas de canais atingido" } };
+}
+
 /**
  * Acrescenta `plan_name` e `connections_count` às empresas de UMA página, com
  * DUAS consultas em lote (nunca uma por empresa). O plano vem do contrato em
@@ -173,13 +207,7 @@ export async function enriquecerTenants(
 
   const [contratos, canais] = await Promise.all([
     admin.from("billing_contracts").select("organization_id, billing_plans(name)").in("organization_id", ids),
-    admin
-      .from("channel_sessions")
-      .select("organization_id")
-      .in("organization_id", ids)
-      .eq("status", "WORKING")
-      .is("archived_at", null)
-      .neq("provider", PROVIDER_DE_LIGACAO),
+    lerCanaisConectados(admin, ids),
   ]);
 
   const planoPorOrg = new Map<string, string>();

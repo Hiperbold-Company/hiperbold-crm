@@ -133,6 +133,7 @@ function dubleAdmin(tabelas: Record<string, Linha[]>) {
       select: () => consulta(tabela, predicados, ordens, limite),
       eq: (coluna: string, valor: unknown) =>
         consulta(tabela, [...predicados, (l) => l[coluna] === valor], ordens, limite),
+      range: () => consulta(tabela, predicados, ordens, limite),
       in: (coluna: string, valores: unknown[]) =>
         consulta(tabela, [...predicados, (l) => valores.includes(l[coluna])], ordens, limite),
       neq: (coluna: string, valor: unknown) =>

@@ -62,7 +62,7 @@ function dubleAdmin(porTabela: Record<string, Resposta>) {
       consultas.push(tabela);
       filtros[tabela] = [];
       const b: Record<string, unknown> = {};
-      for (const m of ["select", "order", "limit", "or", "in", "eq", "neq", "is", "gte"]) {
+      for (const m of ["select", "order", "limit", "or", "in", "eq", "neq", "is", "gte", "range"]) {
         b[m] = (...args: unknown[]) => {
           filtros[tabela]!.push([m, args]);
           return b;
@@ -144,6 +144,29 @@ describe("GET /api/v1/admin/tenants — Plano e Conexões", () => {
     const body = (await (await chamar()).json()) as { data: Linha[] };
 
     expect(body.data[0]!.connections_count).toBe(0);
+  });
+
+  it("lê os canais por páginas (range) e soma todas, sem parar no teto de linhas", async () => {
+    const pagina = (n: number) => Array.from({ length: n }, () => ({ organization_id: ORG_A }));
+    const respostas = [pagina(1000), pagina(5)];
+    const { admin, filtros } = dubleAdmin({
+      organizations: { data: [org(ORG_A, "a")], error: null },
+    });
+    const from = admin.from;
+    admin.from = (tabela: string) => {
+      const b = from(tabela) as Record<string, unknown>;
+      if (tabela === "channel_sessions") {
+        b.then = (resolve: (v: Resposta) => unknown) =>
+          Promise.resolve({ data: respostas.shift() ?? [], error: null }).then(resolve);
+      }
+      return b;
+    };
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+
+    const body = (await (await chamar()).json()) as { data: Linha[] };
+
+    expect(body.data[0]!.connections_count).toBe(1005);
+    expect(filtros.channel_sessions).toContainEqual(["range", [1000, 1999]]);
   });
 
   it("uma consulta em lote por dado, filtrada pelos ids da página — nunca uma por empresa", async () => {

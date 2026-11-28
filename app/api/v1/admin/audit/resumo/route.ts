@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { ok, fail } from "@/lib/api/wrappers";
+import { ok, falhaInterna } from "@/lib/api/wrappers";
 import { falhaDaEscritaDePlatformAdmin, requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -31,7 +31,7 @@ export async function GET(): Promise<Response> {
     .gte("created_at", desde);
 
   if (error) {
-    return fail("internal_error", "Query failed", 500, { requestId, details: error.message });
+    return falhaInterna("internal_error", error, { requestId });
   }
 
   return ok({ acoes_na_semana: count ?? 0, desde }, { requestId });

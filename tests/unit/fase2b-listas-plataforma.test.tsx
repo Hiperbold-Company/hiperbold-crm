@@ -254,7 +254,7 @@ describe("Auditoria — nome do ator (E18)", () => {
     ...extra,
   });
 
-  it("mostra o nome; sem nome, o e-mail mascarado; sem nenhum dos dois, o id curto — nunca o id inteiro", () => {
+  it("o nome vai SEMPRE junto do id curto (8 caracteres), com o id inteiro no title — nome é editável pela pessoa", () => {
     ligado(
       <AuditTable
         data={[
@@ -266,7 +266,10 @@ describe("Auditoria — nome do ator (E18)", () => {
     );
 
     const atores = screen.getAllByTestId("audit-ator").map((n) => n.textContent);
-    expect(atores).toEqual(["Ana Souza", "b**@exemplo.com", "9f8e7d6c…"]);
+    expect(atores).toEqual(["Ana Souza · 9f8e7d6c", "b**@exemplo.com · 9f8e7d6c", "9f8e7d6c"]);
+    for (const n of screen.getAllByTestId("audit-ator")) {
+      expect(n.getAttribute("title")).toBe("9f8e7d6c-0000-4000-8000-000000000000");
+    }
   });
 });
 

@@ -24,6 +24,7 @@ const ADMIN = "11111111-1111-4111-8111-111111111111";
 const ANA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BIA = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const SEM_NOME = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const UM_CHAR = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
 function linha(id: string, ator: string | null) {
   return {
@@ -47,6 +48,7 @@ function dubleAdmin(rows: unknown[], contagem: { count: number | null; error: { 
   const getUserById = vi.fn(async (id: string) => {
     if (id === ANA) return { data: { user: { id, email: "ana.souza@exemplo.com", user_metadata: { full_name: "Ana Souza" } } }, error: null };
     if (id === BIA) return { data: { user: { id, email: "bia@exemplo.com", user_metadata: {} } }, error: null };
+    if (id === UM_CHAR) return { data: { user: { id, email: "x@y.io", user_metadata: {} } }, error: null };
     if (id === SEM_NOME) return { data: { user: null }, error: { message: "not found", status: 404 } };
     return { data: { user: null }, error: { message: "?" } };
   });
@@ -86,10 +88,36 @@ describe("GET /api/v1/admin/audit — nome do ator", () => {
     };
     const por = (id: string) => body.data.find((r) => r.id === id)!;
 
-    expect(por("1")).toMatchObject({ actor_name: "Ana Souza", actor_email_masked: "a****@exemplo.com" });
-    expect(por("2")).toMatchObject({ actor_name: null, actor_email_masked: "b**@exemplo.com" });
+    expect(por("1")).toMatchObject({ actor_name: "Ana Souza", actor_email_masked: "a***@e***.com" });
+    expect(por("2")).toMatchObject({ actor_name: null, actor_email_masked: "b***@e***.com" });
     expect(por("3")).toMatchObject({ actor_name: null, actor_email_masked: null });
     expect(por("4")).toMatchObject({ actor_name: null, actor_email_masked: null });
+  });
+
+  it("e-mail com parte local de 1 caractere também sai mascarado, sem o domínio inteiro", async () => {
+    const { admin } = dubleAdmin([linha("1", UM_CHAR)]);
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+
+    const texto = await (await GET(new NextRequest("http://localhost/api/v1/admin/audit"))).text();
+    const body = JSON.parse(texto) as { data: Array<{ actor_email_masked: string | null }> };
+
+    expect(body.data[0]!.actor_email_masked).toBe("x***@y***.io");
+    expect(texto).not.toContain("x@y.io");
+  });
+
+  it("no máximo 50 atores são resolvidos por página; os outros ficam só com o id", async () => {
+    const ids = Array.from({ length: 60 }, (_, i) => `eeeeeeee-eeee-4eee-8eee-${String(i).padStart(12, "0")}`);
+    const { admin, getUserById } = dubleAdmin(ids.map((id, i) => linha(String(i), id)));
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+
+    const body = (await (await GET(new NextRequest("http://localhost/api/v1/admin/audit?limit=100"))).json()) as {
+      data: Array<{ actor_user_id: string; actor_email_masked: string | null }>;
+    };
+
+    expect(getUserById).toHaveBeenCalledTimes(50);
+    expect(body.data).toHaveLength(60);
+    expect(body.data[59]!.actor_email_masked).toBeNull();
+    expect(body.data[59]!.actor_user_id).toBe(ids[59]);
   });
 
   it("nunca devolve o e-mail inteiro", async () => {
@@ -145,5 +173,7 @@ describe("GET /api/v1/admin/audit/resumo — ações na semana", () => {
     const res = await GET_RESUMO();
 
     expect(res.status).toBe(500);
+    // A mensagem do banco não vai para o cliente.
+    expect(JSON.stringify(await res.json())).not.toContain("boom");
   });
 });
