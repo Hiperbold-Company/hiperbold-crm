@@ -34,23 +34,35 @@ export async function administradoresParaLiberar(): Promise<string[]> {
 
 /** Separada para o teste exercitar a consulta com a empresa dada. */
 export async function nomesDosAdministradores(organizationId: string): Promise<string[]> {
-  const { data, error } = await createAdminClient()
+  const admin = createAdminClient();
+  // Dono da plataforma não é "quem libera" da empresa (mesma regra de
+  // `emailDoAdminDaEmpresa`). Sem conseguir ler quem são, não mostra ninguém.
+  const donos = await admin.from("platform_admins").select("user_id").is("revoked_at", null);
+  if (donos.error) return [];
+  const excluidos = new Set(((donos.data ?? []) as Array<{ user_id: string }>).map((l) => l.user_id));
+
+  const { data, error } = await admin
     .from("user_organizations")
     .select("user_id")
     .eq("organization_id", organizationId)
     .eq("role", "admin")
+    .eq("provisional_until_handover", false)
     .is("revoked_at", null)
     .not("accepted_at", "is", null)
-    .order("created_at", { ascending: true })
-    .limit(20);
-  if (error || !data || data.length === 0) return [];
+    .order("created_at", { ascending: true });
+  if (error || !data) return [];
 
-  const nomes = await nomesDosAtendentes(data.map((l) => l.user_id as string));
+  // Corta ANTES de buscar os nomes: cada nome é uma chamada ao GoTrue.
+  const ids = [...new Set(data.map((l) => l.user_id as string))]
+    .filter((id) => !excluidos.has(id))
+    .slice(0, MAXIMO_DE_ADMINISTRADORES);
+  if (ids.length === 0) return [];
+
+  const nomes = await nomesDosAtendentes(ids);
   const vistos: string[] = [];
-  for (const l of data) {
-    const nome = nomes.get(l.user_id as string)?.trim();
+  for (const id of ids) {
+    const nome = nomes.get(id)?.trim();
     if (nome && !vistos.includes(nome)) vistos.push(nome);
-    if (vistos.length >= MAXIMO_DE_ADMINISTRADORES) break;
   }
   return vistos;
 }

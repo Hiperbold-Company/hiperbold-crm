@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   org: { orgId: "org-A" } as unknown,
   filtros: [] as Array<[string, unknown]>,
   linhas: [] as Array<{ user_id: string }>,
+  donos: [] as Array<{ user_id: string }>,
+  pedidos: [] as string[],
   nomes: new Map<string, string | null>(),
   copiado: [] as string[],
 }));
@@ -20,17 +22,25 @@ vi.mock("@/lib/auth/server", () => ({
   orgAtivaSemPortao: async () => h.org,
 }));
 vi.mock("@/lib/users/nome-do-atendente", () => ({
-  nomesDosAtendentes: async () => h.nomes,
+  nomesDosAtendentes: async (ids: string[]) => {
+    h.pedidos = ids;
+    return h.nomes;
+  },
 }));
 vi.mock("@/lib/supabase/admin", () => {
-  const consulta: Record<string, unknown> = {};
-  const encadeia = (nome: string) => (...args: unknown[]) => {
-    h.filtros.push([nome, args]);
+  const consultaDe = (tabela: string) => {
+    const consulta: Record<string, unknown> = {};
+    const encadeia = (nome: string) => (...args: unknown[]) => {
+      h.filtros.push([`${tabela}.${nome}`, args]);
+      return consulta;
+    };
+    for (const m of ["select", "eq", "is", "not", "order"]) consulta[m] = encadeia(m);
+    // Await direto na cadeia (sem .limit): devolve as linhas da tabela.
+    consulta.then = (ok: (v: unknown) => unknown) =>
+      ok({ data: tabela === "platform_admins" ? h.donos : h.linhas, error: null });
     return consulta;
   };
-  for (const m of ["select", "eq", "is", "not", "order"]) consulta[m] = encadeia(m);
-  consulta.limit = async () => ({ data: h.linhas, error: null });
-  return { createAdminClient: () => ({ from: () => consulta }) };
+  return { createAdminClient: () => ({ from: consultaDe }) };
 });
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(() => "evento-sentry") }));
 vi.mock("@/lib/erros/relatar-erro-do-navegador", () => ({ relatarErroDoNavegador: vi.fn() }));
@@ -60,6 +70,8 @@ beforeEach(() => {
     ["a3", "Bruno Reis"],
   ]);
   h.copiado = [];
+  h.donos = [];
+  h.pedidos = [];
 });
 afterEach(cleanup);
 
@@ -67,18 +79,19 @@ describe("D2: quem pode liberar", () => {
   it("consulta só admins ativos da empresa da sessão e devolve só nomes", async () => {
     const nomes = await administradoresParaLiberar();
     expect(nomes).toEqual(["Ana Lima", "Bruno Reis"]);
-    expect(h.filtros).toContainEqual(["eq", ["organization_id", "org-A"]]);
-    expect(h.filtros).toContainEqual(["eq", ["role", "admin"]]);
-    expect(h.filtros).toContainEqual(["is", ["revoked_at", null]]);
+    expect(h.filtros).toContainEqual(["user_organizations.eq", ["organization_id", "org-A"]]);
+    expect(h.filtros).toContainEqual(["user_organizations.eq", ["role", "admin"]]);
+    expect(h.filtros).toContainEqual(["user_organizations.eq", ["provisional_until_handover", false]]);
+    expect(h.filtros).toContainEqual(["user_organizations.is", ["revoked_at", null]]);
     // A consulta nunca pede e-mail nem telefone.
-    expect(JSON.stringify(h.filtros.filter(([n]) => n === "select"))).not.toMatch(/email|phone/i);
+    expect(JSON.stringify(h.filtros.filter(([n]) => String(n).endsWith(".select")))).not.toMatch(/email|phone/i);
   });
 
   it("outra empresa na sessão: o filtro acompanha a sessão, nunca fixo", async () => {
     h.org = { orgId: "org-B" };
     await administradoresParaLiberar();
-    expect(h.filtros).toContainEqual(["eq", ["organization_id", "org-B"]]);
-    expect(h.filtros).not.toContainEqual(["eq", ["organization_id", "org-A"]]);
+    expect(h.filtros).toContainEqual(["user_organizations.eq", ["organization_id", "org-B"]]);
+    expect(h.filtros).not.toContainEqual(["user_organizations.eq", ["organization_id", "org-A"]]);
   });
 
   it("sem sessão ou sem empresa: lista vazia, sem consultar o banco", async () => {
@@ -88,6 +101,18 @@ describe("D2: quem pode liberar", () => {
     h.org = null;
     expect(await administradoresParaLiberar()).toEqual([]);
     expect(h.filtros).toEqual([]);
+  });
+
+  it("dono da plataforma não aparece e não gasta busca de nome", async () => {
+    h.donos = [{ user_id: "a1" }];
+    expect(await administradoresParaLiberar()).toEqual(["Bruno Reis"]);
+    expect(h.pedidos).toEqual(["a2", "a3"]);
+  });
+
+  it("corta em 5 ANTES de buscar os nomes", async () => {
+    h.linhas = Array.from({ length: 12 }, (_, i) => ({ user_id: `u${i}` }));
+    await administradoresParaLiberar();
+    expect(h.pedidos).toEqual(["u0", "u1", "u2", "u3", "u4"]);
   });
 
   it("o cartão some sem nomes e lista com nomes", () => {
