@@ -29776,6 +29776,9 @@ export const DICIONARIO: Traducoes = {
   "empresa(s)": { es: "empresa(s)" },
   "extensões": { es: "extensiones" },
   "módulos": { es: "módulos" },
+  "No mês": { es: "En el mes" },
+  "Mais antigo sem decisão": { es: "Más antiguo sin decisión" },
+  "Aceitas no mês": { es: "Aceptadas en el mes" },
 };
 
 /**

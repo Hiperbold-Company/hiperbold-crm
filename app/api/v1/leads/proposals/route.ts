@@ -31,6 +31,7 @@ import { isServiceRoleConfigured } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { inicioDoMesNoFuso } from "@/lib/tempo/inicio-do-periodo";
 
 export const dynamic = "force-dynamic";
 
@@ -188,5 +189,17 @@ export async function GET(req: NextRequest): Promise<Response> {
     decided_at: d.performed_at,
   }));
 
-  return ok({ pending: pendentes, history: historico }, { requestId });
+  // "Aceitas no mês": contagem exata no banco (o histórico acima tem teto de 50 e não serve de total),
+  // com o mês do fuso da organização. Falha de contagem = `null`: a tela omite o KPI em vez de mentir 0.
+  const { count: aceitasNoMes, error: contErr } = await supabase
+    .from("crm_lead_activities")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", orgId)
+    .eq("type", "next_action_approved")
+    .gte("performed_at", inicioDoMesNoFuso(new Date(), authz.org.timezone).toISOString());
+
+  return ok(
+    { pending: pendentes, history: historico, approved_this_month: contErr ? null : (aceitasNoMes ?? 0) },
+    { requestId },
+  );
 }

@@ -80,7 +80,19 @@ export async function GET(req: NextRequest): Promise<Response> {
     .or(visivel)
     .eq("status", "open");
 
+  // O aviso aberto mais velho (KPI "mais antigo sem decisão"): a mesma visibilidade do `open_count` —
+  // sem `visivel`, a idade de um aviso endereçado a outra pessoa vazaria para quem não o vê.
+  const { data: maisAntigo } = await admin
+    .from("agent_inbox_items")
+    .select("created_at")
+    .eq("organization_id", org.orgId)
+    .or(visivel)
+    .eq("status", "open")
+    .order("created_at", { ascending: true })
+    .limit(1);
+  const oldestOpenAt = (maisAntigo?.[0] as { created_at?: string } | undefined)?.created_at ?? null;
+
   const comDestino = await resolverDestinosDosAvisos(await createClient(), org.orgId, org.role, data);
   const items = await anexarLinkDePagamento(admin, org.orgId, org.role, comDestino);
-  return ok({ items, open_count: openCount ?? 0 }, { requestId });
+  return ok({ items, open_count: openCount ?? 0, oldest_open_at: oldestOpenAt }, { requestId });
 }

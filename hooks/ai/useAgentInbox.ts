@@ -23,6 +23,8 @@ export interface AgentInboxItem {
 export interface AgentInboxData {
   items: AgentInboxItem[];
   open_count: number;
+  /** Quando nasceu o aviso aberto mais velho (visível a quem pergunta); `null` = nenhum aberto. */
+  oldest_open_at?: string | null;
 }
 
 /**

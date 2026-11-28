@@ -28,6 +28,8 @@ export interface DecisaoPassada {
 export interface Propostas {
   pending: PropostaPendente[];
   history: DecisaoPassada[];
+  /** Sugestões aprovadas no mês corrente (fuso da empresa); `null`/ausente = sem o dado. */
+  approved_this_month?: number | null;
 }
 
 const QUERY_KEY = ["proposals"] as const;
