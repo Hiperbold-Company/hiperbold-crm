@@ -117,10 +117,10 @@ function banco() {
   };
 }
 
-const sessaoComPapel = () =>
+const sessaoComPapel = (role = "viewer") =>
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
-    org: { orgId: MINHA_ORG, role: "viewer" },
+    org: { orgId: MINHA_ORG, role },
     user: { id: "u1", idioma: "pt-BR" },
   } as never);
 
@@ -183,7 +183,7 @@ describe("GET /api/v1/reports/financeiro/exportar", () => {
 
   it("com a chave de serviço LIGADA: só quem tem vínculo com a empresa vira nome; id de fora vira Atendente xxxx", async () => {
     estado.comChaveDeServico = true;
-    sessaoComPapel();
+    sessaoComPapel("agent");
     const res = await exportar(
       new NextRequest("http://x/api/v1/reports/financeiro/exportar?de=2026-11-01&ate=2026-11-17"),
     );
@@ -191,6 +191,18 @@ describe("GET /api/v1/reports/financeiro/exportar", () => {
     expect(nomesConsultados).toEqual([DE_DENTRO]);
     expect(corpo).toContain("Nome de a1");
     expect(corpo).not.toContain("Nome de f9");
+    expect(corpo).toContain("Atendente");
+  });
+
+  it("viewer não vê nome de atendente: nem consulta o nome, sai Atendente xxxx", async () => {
+    estado.comChaveDeServico = true;
+    sessaoComPapel("viewer");
+    const res = await exportar(
+      new NextRequest("http://x/api/v1/reports/financeiro/exportar?de=2026-11-01&ate=2026-11-17"),
+    );
+    const corpo = await res.text();
+    expect(nomesConsultados).toEqual([]);
+    expect(corpo).not.toContain("Nome de a1");
     expect(corpo).toContain("Atendente");
   });
 

@@ -21,6 +21,7 @@ import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { falhaInterna, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { roleAtLeast } from "@/lib/auth/types";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { linhasDoFaturamento, montarCsv, type TotaisParaCsv } from "@/lib/faturamento/csv";
@@ -138,7 +139,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   // empresa. O id em `commissions` pode ter sido gravado por qualquer uuid; quem
   // não é da empresa vira "Atendente xxxx" e o nome dele não sai daqui.
   const atendentes = new Map<string, string | null>();
-  if (idsDeAtendente.length > 0 && isServiceRoleConfigured()) {
+  // Nome de quem atende só para agent ou acima, como `/team/assignable`: para
+  // viewer, a tela também mostra "Atendente xxxx".
+  if (roleAtLeast(authz.org.role, "agent") && idsDeAtendente.length > 0 && isServiceRoleConfigured()) {
     const admin = createAdminClient();
     let daEmpresa: Set<string>;
     try {

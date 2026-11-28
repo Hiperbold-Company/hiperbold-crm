@@ -63,6 +63,13 @@ describe("celulaDeTexto", () => {
     }
     expect(celulaDeTexto("Pix")).toBe("Pix");
   });
+
+  it("neutraliza também o que vem depois de cada ponto e vírgula (Excel em português)", () => {
+    expect(celulaDeTexto('x;=HIPERLINK("http://x")')).toBe('x;\'=HIPERLINK("http://x")');
+    expect(celulaDeTexto("a;+1;@b;ok")).toBe("a;'+1;'@b;ok");
+    expect(celulaDeTexto("=a;=b")).toBe("'=a;'=b");
+    expect(celulaDeTexto("Ana; Souza")).toBe("Ana; Souza");
+  });
 });
 
 describe("linhasDoFaturamento / montarCsv", () => {

@@ -24,7 +24,12 @@ export function centavos(valor: number): string {
 
 /** Neutraliza o texto que o Excel leria como fórmula. */
 export function celulaDeTexto(texto: string): string {
-  return /^[=+\-@\t\r]/.test(texto) ? `'${texto}` : texto;
+  // O Excel em português separa o .csv por `;`: o que vem depois de cada `;`
+  // abre uma célula nova, e ali `=`, `+`, `-`, `@` também viram fórmula.
+  return texto
+    .split(";")
+    .map((pedaco) => (/^[=+\-@\t\r]/.test(pedaco) ? `'${pedaco}` : pedaco))
+    .join(";");
 }
 
 function escapar(celula: string): string {
