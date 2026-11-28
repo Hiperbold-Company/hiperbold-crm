@@ -63,14 +63,21 @@ export function MetaDoMesPanel({ estado, periodo, metas, podeConfigurar, valores
   const rd = useMarcaDasMetricas();
   const mes = mesLegivel(periodo);
 
+  // Redesign, com meta cadastrada: barra compacta numa linha só (título e
+  // números à esquerda, barra, percentual) — o cabeçalho do cartão sai, o título
+  // passa para dentro da linha.
+  const compacta = !!rd("meta") && estado === "ok";
+
   return (
-    <Card data-rd-metricas={rd("meta")}>
-      <CardHeader>
-        <CardTitle className="text-base">
-          {t("Meta do mês")}
-          {mes ? ` · ${mes}` : ""}
-        </CardTitle>
-      </CardHeader>
+    <Card data-rd-metricas={rd("meta")} data-rd-meta={compacta ? "compacta" : undefined}>
+      {compacta ? null : (
+        <CardHeader>
+          <CardTitle className="text-base">
+            {t("Meta do mês")}
+            {mes ? ` · ${mes}` : ""}
+          </CardTitle>
+        </CardHeader>
+      )}
       <CardContent className="flex flex-col gap-4">
         {estado === "carregando" ? (
           <div
@@ -116,7 +123,58 @@ export function MetaDoMesPanel({ estado, periodo, metas, podeConfigurar, valores
           </div>
         ) : null}
 
-        {estado === "ok"
+        {compacta
+          ? metas.map((m) => (
+              <div key={m.id} className="flex items-center gap-4" data-rd-metricas="meta-linha">
+                <div className="flex min-w-0 shrink-0 flex-col">
+                  <span className="truncate text-sm font-semibold">
+                    {t("Meta do mês")}
+                    {m.escopo === "funil" ? ` · ${m.pipeline_nome ?? t("Funil")}` : ""}
+                    {mes ? ` · ${mes}` : ""}
+                  </span>
+                  <span className="rd-fs-11 text-muted-foreground">
+                    <span className="tabular-nums" data-meta="realizado">
+                      {m.realizado}
+                    </span>{" "}
+                    {t("de")}{" "}
+                    <span className="tabular-nums" data-meta="alvo">
+                      {m.alvo}
+                    </span>{" "}
+                    {t("Vendas ganhas")}
+                    {m.atingida ? (
+                      <> · {t("Meta atingida.")}</>
+                    ) : (
+                      <>
+                        {" · "}
+                        {t("Faltam")}{" "}
+                        <span className="tabular-nums" data-meta="falta">
+                          {m.falta}
+                        </span>{" "}
+                        {t("para a meta")}
+                      </>
+                    )}
+                  </span>
+                </div>
+                <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+                  <div
+                    data-meta="barra"
+                    className={`h-full rounded-full transition-[width] ${
+                      m.atingida ? "bg-success" : "bg-primary"
+                    }`}
+                    style={{ width: `${Math.min(100, Math.max(0, m.percentual))}%` }}
+                  />
+                </div>
+                <span
+                  className="shrink-0 text-sm font-semibold tabular-nums"
+                  data-meta="percentual"
+                >
+                  {m.percentual}%
+                </span>
+              </div>
+            ))
+          : null}
+
+        {estado === "ok" && !compacta
           ? metas.map((m) => (
               <div key={m.id} className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-3">

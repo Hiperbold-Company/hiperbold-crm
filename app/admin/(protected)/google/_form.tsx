@@ -1,6 +1,7 @@
 "use client";
 
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
 import { MENSAGEM_DA_RECUSA_DE_ESCRITA, ehRecusaDeEscrita } from "@/lib/auth/recusa-de-escrita-de-admin";
 
 import { useState, useTransition } from "react";
@@ -38,6 +39,7 @@ export function FormularioDoGoogle({
   enderecoDeRetorno,
 }: Props) {
   const t = useT();
+  const rd = useMarcaDaPlataforma();
   const router = useRouter();
   const [clientId, setClientId] = useState(clientIdSalvo ?? "");
   const [clientSecret, setClientSecret] = useState("");
@@ -58,9 +60,13 @@ export function FormularioDoGoogle({
     (temSegredoSalvo || clientSecret.trim().length >= 10);
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("Google Agenda desta instalação")}</h1>
+    <div
+      className="mx-auto flex max-w-2xl flex-col gap-6 p-6"
+      data-rd-plataforma={rd("formulario")}
+      data-rd-faixa={rd("formulario") ? "tela" : undefined}
+    >
+      <header data-rd-faixa={rd("formulario") ? "cabecalho" : undefined}>
+        <h1 className="text-2xl font-semibold tracking-tight">{rd("formulario") ? t("Google") : t("Google Agenda desta instalação")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {t("Com estas duas informações, quem atende consegue conectar a agenda pessoal do Google e ver os compromissos do CRM lá. Elas valem para a instalação inteira — cada pessoa conecta a conta dela depois, sozinha.")}
         </p>

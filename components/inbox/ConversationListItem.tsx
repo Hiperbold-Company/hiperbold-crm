@@ -291,6 +291,7 @@ export function ConversationListItem({
           aria-label={t("Selecionar conversa")}
           title={t("Selecionar conversa")}
           data-testid={`selecao-em-lote-${conversation.id}`}
+          data-rd-chat={rd("caixa-linha")}
           onClick={() => onAlternarSelecao(conversation.id)}
           className={cn(
             "mt-3 ml-2 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border transition-colors",

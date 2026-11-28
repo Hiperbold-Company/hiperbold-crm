@@ -44,6 +44,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Plus } from "@/lib/ui/icons";
+import { MaisAcoesRecolhidas } from "@/components/redesign/MaisAcoesRecolhidas";
+import { formatSomaPorMoeda, formatValorDoNegocio, MOEDA_PADRAO, somaPorMoeda } from "@/lib/money";
 import type { LeadFilters } from "@/lib/kanban/filters";
 import { applyFilters, filtersFromParams, filtersToParams } from "@/lib/kanban/filters";
 import type { Pipeline, Stage } from "@/lib/kanban/types";
@@ -275,6 +277,26 @@ export function PipelinePageClient({
   );
 
   /**
+   * "N em aberto · R$" do cabeçalho (só com o redesign ligado). Conta os
+   * negócios ABERTOS do que o quadro mostra (a lista já filtrada), para bater com
+   * os totais das colunas, e soma POR MOEDA, como a coluna — nunca entre moedas.
+   * Sem o quadro carregado (Lista aberta direto, carregando, erro) não aparece:
+   * "0 em aberto" seria um número que ninguém contou.
+   */
+  const resumoDoQuadro = useMemo(() => {
+    if (!ligado || !data) return null;
+    const abertos = filteredLeads.filter((l) => l.status === "open");
+    const totais = somaPorMoeda(abertos, (l) => l.value_cents, (l) => l.currency ?? MOEDA_PADRAO);
+    const temValor = [...totais.values()].some((c) => c > 0);
+    return {
+      quantos: abertos.length,
+      valor: temValor
+        ? formatSomaPorMoeda(totais, (c, m) => formatValorDoNegocio(c, m, { semCentavos: true }))
+        : null,
+    };
+  }, [ligado, data, filteredLeads]);
+
+  /**
    * FUNIL ARQUIVADO ABRE PARA OLHAR (#1298, item 1).
    *
    * A gaveta de Funis leva o nome do funil arquivado para cá — antes o único
@@ -469,6 +491,25 @@ export function PipelinePageClient({
           (#3172, item 4 do CR), e é o endereço que faz a aba ser alcançável sem
           passar pelo quadro.
         */}
+        {ligado ? (
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+            {resumoDoQuadro && visaoEfetiva === "quadro" && (
+              <span className="text-sm text-text-muted tabular-nums" data-rd-pipeline={rd("resumo")}>
+                {resumoDoQuadro.quantos} {t("em aberto")}
+                {resumoDoQuadro.valor ? ` · ${resumoDoQuadro.valor}` : null}
+              </span>
+            )}
+            {!arquivado && (
+              <Button
+                onClick={() => setNewOpen(true)}
+                disabled={etapasIniciais.length === 0}
+                className="shrink-0"
+              >
+                <Plus size={16} className="mr-2" /> {t("Novo negócio")}
+              </Button>
+            )}
+          </div>
+        ) : (
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
           {/* A DENSIDADE DOS CARDS (issue #3461, item 2) mora AO LADO das abas
               da visão, e só no Quadro: é a mesma família de escolha ("como eu
@@ -515,6 +556,7 @@ export function PipelinePageClient({
             </Button>
           )}
         </div>
+        )}
       </header>
       {arquivado && (
         <p
@@ -554,6 +596,43 @@ export function PipelinePageClient({
         onChange={setFilters}
         leads={data?.leads ?? []}
         settings={data?.pipeline.settings}
+        {...(ligado
+          ? {
+              fuso: fusoDaOrganizacao,
+              // A Lista consulta o banco e não lê a última movimentação.
+              comParados: visaoEfetiva !== "lista",
+              // Com o redesign, "Editar cartão" vai para a ponta da linha dos
+              // filtros, como no protótipo; a densidade (que o protótipo não
+              // desenha) fica recolhida no "⋯" ao lado, sem perder a função.
+              acoes:
+                visao === "quadro" ? (
+                  <>
+                    {!arquivado && (
+                      <BotaoEditarCartao
+                        role={role}
+                        pipelineId={pipelineId}
+                        linhas={linhasDoCartao(data?.pipeline.settings ?? funilInicial.settings)}
+                      />
+                    )}
+                    <MaisAcoesRecolhidas
+                      marca={{ "data-rd-pipeline": rd("mais-acoes") }}
+                      marcaDaLista={{ "data-rd-pipeline": rd("mais-acoes-lista") }}
+                    >
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-pressed={cardsCompactos}
+                        title={t("Cards compactos")}
+                        data-testid="densidade-do-quadro"
+                        onClick={alternarDensidade}
+                      >
+                        {t("Compacta")}
+                      </Button>
+                    </MaisAcoesRecolhidas>
+                  </>
+                ) : null,
+            }
+          : {})}
       />
       {visaoEfetiva === "lista" ? (
         /**

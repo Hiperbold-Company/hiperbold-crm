@@ -7,6 +7,7 @@ import { Plus } from "@/lib/ui/icons";
 import {
   ehProvedorDeDecisao,
   ehProvedorSuportado,
+  PROVEDORES,
   PROVEDORES_COM_CHAVE,
   type ProvedorComChave,
 } from "@/lib/ai/pontos/provedores";
@@ -21,6 +22,8 @@ import { credencialEmUsoPeloJev } from "@/lib/ai/decisao/credencial";
 import type { OrigemDoJev } from "@/lib/ai/decisao/origem";
 import { avisoAoExcluirAChaveDoJev } from "@/lib/ai/decisao/textos";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { corDoAvatar } from "@/components/inbox/redesign/marca";
 import { CredentialCard } from "./CredentialCard";
 import { ChaveDoPlanoCard } from "./ChaveDoPlanoCard";
 import { ROTULO_DA_OPENROUTER_DA_EMPRESA } from "@/lib/ai/agents/opcoes-de-provedor";
@@ -79,8 +82,10 @@ export function CredentialsList({
   chaveDoPlano = false,
 }: Props) {
   const t = useT();
+  const redesign = useRedesign();
   const { data } = useCredentialsList({ initialData });
   const [addOpen, setAddOpen] = useState(false);
+  const [provedorDoDialogo, setProvedorDoDialogo] = useState<ProvedorComChave>("anthropic");
 
   const credentials = data ?? [];
 
@@ -119,6 +124,89 @@ export function CredentialsList({
     !credentials.some(
       (c) => c.is_active && ehProvedorSuportado(c.provider) && credentialStatus(c) !== "invalid",
     );
+
+  // Protótipo v49 (ChaveIAPropria.dc.html): um cartão por provedor, com a chave dele dentro.
+  // Os três de sempre (Anthropic, OpenAI, Google) aparecem mesmo sem chave; os outros provedores só
+  // quando já têm credencial — cadastrar qualquer um segue pelo botão "Adicionar credencial".
+  if (redesign) {
+    const sempreVisiveis: readonly string[] = PROVEDORES.filter((p) => "emDestaque" in p).map((p) => p.id);
+    const visiveis = PROVIDER_ORDER.filter((p) => sempreVisiveis.includes(p) || (grouped[p] ?? []).length > 0);
+    const abrirDialogo = (provedor: ProvedorComChave) => {
+      setProvedorDoDialogo(provedor);
+      setAddOpen(true);
+    };
+    return (
+      <div className="flex flex-col gap-6" data-rd-ia="chaves">
+        {chaveDoPlano && <ChaveDoPlanoCard />}
+        {soDecisao && (
+          <Card className="border-warning/30 bg-warning-bg p-4" data-testid="aviso-so-decisao">
+            <p className="text-sm">{t("O Jev não conversa com o cliente — falta a chave da sua IA principal.")}</p>
+          </Card>
+        )}
+        {canWrite && (
+          <div className="flex sm:justify-end">
+            <Button onClick={() => abrirDialogo("anthropic")} className="w-full sm:w-auto">
+              <Plus size={14} aria-hidden className="mr-2" /> {t("Adicionar credencial")}
+            </Button>
+          </div>
+        )}
+        <ul className="grid grid-cols-1 gap-4 lg:grid-cols-3" data-rd-ia="provedores">
+          {visiveis.map((p) => {
+            const rows = grouped[p] ?? [];
+            const meta = PROVEDORES_COM_CHAVE.find((x) => x.id === p);
+            const rotulo = PROVIDER_LABELS[p] ?? p;
+            return (
+              <li key={p}>
+                <Card className="flex h-full flex-col gap-3 p-4" data-rd-ia="provedor-cartao" data-testid={`provedor-${p}`}>
+                  <div className="flex items-start gap-2.5">
+                    <span data-rd-ia="avatar" data-rd-cor={corDoAvatar(p)} aria-hidden>
+                      {rotulo.slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-base font-bold">{rotulo}</h2>
+                      {meta ? <p className="text-xs text-muted-foreground">{t(meta.quandoUsar)}</p> : null}
+                    </div>
+                    <span data-rd-ia="etiqueta" data-estado={rows.length > 0 ? "ligado" : "neutro"}>
+                      {rows.length > 0 ? t("Chave salva") : t("Sem chave")}
+                    </span>
+                  </div>
+                  {rows.length > 0 ? (
+                    <ul className="flex flex-col gap-3">
+                      {rows.map((row) => (
+                        <li key={row.id}>
+                          <CredentialCard
+                            credential={row}
+                            canWrite={canWrite}
+                            usageCount={usageMap[row.id] ?? 0}
+                            usadaEm={row.id === doJev?.id ? jev?.tarefas : undefined}
+                            avisoAoExcluir={row.id === doJev?.id ? avisoAoExcluirOJev : undefined}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="mt-auto flex flex-col gap-2">
+                      {meta ? (
+                        <p className="text-xs text-muted-foreground">
+                          {t("Pegue em")} {new URL(meta.ondePegarAChave).host}. {t("Começa com")} {meta.prefixoDaChave}
+                        </p>
+                      ) : null}
+                      {canWrite && ehProvedorSuportado(p) ? (
+                        <Button variant="outline" size="sm" onClick={() => abrirDialogo(p as ProvedorComChave)}>
+                          {t("Adicionar chave")}
+                        </Button>
+                      ) : null}
+                    </div>
+                  )}
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+        <AddCredentialDialog key={provedorDoDialogo} open={addOpen} onOpenChange={setAddOpen} providerInicial={provedorDoDialogo} />
+      </div>
+    );
+  }
 
   if (credentials.length === 0) {
     return (

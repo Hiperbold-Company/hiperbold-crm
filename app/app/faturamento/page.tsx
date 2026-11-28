@@ -4,6 +4,7 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { createClient } from "@/lib/supabase/server";
 
 import { Faturamento } from "./_client";
@@ -40,11 +41,16 @@ export default async function Page() {
   const t = (texto: string) => traduzir(texto, user.idioma);
   const moedaDaOrg = await moedaDaOrganizacao(await createClient(), org.orgId);
 
+  const ligado = await redesignNaRequisicao();
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
+    <div
+      className="flex min-h-0 flex-1 flex-col gap-4"
+      data-rd-faturamento={ligado ? "tela" : undefined}
+    >
       <div>
-        <h1 className="text-xl font-semibold">{t("Faturamento")}</h1>
-        <p className="text-sm text-text-muted">
+        <h1 className={ligado ? "rd-fs-22 font-bold" : "text-xl font-semibold"}>{t("Faturamento")}</h1>
+        <p className={ligado ? "rd-fs-13 text-text-muted" : "text-sm text-text-muted"}>
           {t("Quanto entrou, de que forma, e quanto cada pessoa tem a receber.")}
         </p>
       </div>

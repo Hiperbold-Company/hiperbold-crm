@@ -17,8 +17,19 @@ import {
   useUninstallSkill,
   useImportSkill,
   type SkillsState,
+  type InstalledSkill,
 } from "@/hooks/ai/useSkills";
 import { useT } from "@/hooks/i18n/useT";
+import { ListaPadrao } from "@/components/redesign/ListaPadrao";
+import { useRedesign } from "@/lib/redesign/contexto";
+
+/** Uma linha da tabela do redesign: skill instalada ou do catálogo. */
+interface LinhaDeAcao {
+  nome: string;
+  descricao: string;
+  instalada: boolean;
+  skill?: InstalledSkill;
+}
 
 interface Props {
   initialState: SkillsState;
@@ -32,6 +43,68 @@ function formatDate(iso: string, idioma: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function AvisoDaVersaoNova({ skill }: { skill: InstalledSkill }) {
+  const t = useT();
+  return (
+  <span className="flex flex-col gap-1.5 text-text">
+    <span className="flex items-center gap-1.5">
+      <Info className="shrink-0" aria-hidden />
+      {t(
+        "Há uma versão nova desta skill no catálogo. Se você editou esta cópia, suas alterações ficam só no Histórico de versões: ao adotar, a versão nova do catálogo passa a ser a ativa. Confira antes de adotar.",
+      )}
+    </span>
+    {skill.comparativo && skill.comparativo.mudou_em.length > 0 && (
+      <span className="flex flex-col gap-1 pl-6">
+        <span className="font-medium text-text">
+          {t("Se você adotar a versão do catálogo, muda:")}
+        </span>
+        <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-text-muted">
+          {skill.comparativo.mudou_em.includes("descricao") && (
+            <span>• {t("Descrição")}</span>
+          )}
+          {skill.comparativo.mudou_em.includes("matcher") &&
+            (skill.comparativo.any_adicionadas.length > 0 ||
+              skill.comparativo.any_removidas.length > 0) && (
+              <span>
+                • {t("Palavras-chave de ativação")}:{" "}
+                {skill.comparativo.any_adicionadas.length > 0 && (
+                  <span className="text-accent">+{skill.comparativo.any_adicionadas.join(", ")}</span>
+                )}
+                {skill.comparativo.any_adicionadas.length > 0 &&
+                  skill.comparativo.any_removidas.length > 0 && <span aria-hidden> </span>}
+                {skill.comparativo.any_removidas.length > 0 && (
+                  <span className="text-destructive">−{skill.comparativo.any_removidas.join(", ")}</span>
+                )}
+              </span>
+            )}
+          {skill.comparativo.mudou_em.includes("matcher") &&
+            (skill.comparativo.tags_adicionadas.length > 0 ||
+              skill.comparativo.tags_removidas.length > 0) && (
+              <span>
+                • {t("Etiquetas de ativação")}:{" "}
+                {skill.comparativo.tags_adicionadas.length > 0 && (
+                  <span className="text-accent">+{skill.comparativo.tags_adicionadas.join(", ")}</span>
+                )}
+                {skill.comparativo.tags_adicionadas.length > 0 &&
+                  skill.comparativo.tags_removidas.length > 0 && <span aria-hidden> </span>}
+                {skill.comparativo.tags_removidas.length > 0 && (
+                  <span className="text-destructive">−{skill.comparativo.tags_removidas.join(", ")}</span>
+                )}
+              </span>
+            )}
+          {skill.comparativo.mudou_em.includes("corpo") && (
+            <span>
+              • {t("Procedimento (corpo)")}: +{skill.comparativo.linhas_adicionadas} −
+              {skill.comparativo.linhas_removidas}
+            </span>
+          )}
+        </span>
+      </span>
+    )}
+  </span>
+  );
 }
 
 export function SkillsClient({ initialState }: Props) {
@@ -107,6 +180,183 @@ export function SkillsClient({ initialState }: Props) {
     });
   }
 
+  const ligado = useRedesign();
+
+  if (ligado) {
+    const linhas: LinhaDeAcao[] = [
+      ...installed.map((skill) => ({ nome: skill.name, descricao: skill.description, instalada: true, skill })),
+      ...catalog.map((skill) => ({ nome: skill.name, descricao: skill.description, instalada: false })),
+    ];
+    const comVersaoNova = installed.filter((s) => s.versao_nova_catalogo).length;
+    return (
+      <>
+        <ListaPadrao<LinhaDeAcao>
+          pontaAPonta
+          rotulo={t("Ações da IA")}
+          descricao={t(
+            "Habilidades especializadas que seus agentes carregam só quando a conversa pede — instale prontas do catálogo ou envie a sua.",
+          )}
+          resumoNoCabecalho
+          resumo={[
+            { rotulo: t("Instaladas"), valor: String(installed.length) },
+            { rotulo: t("Disponíveis"), valor: String(catalog.length) },
+            { rotulo: t("Com versão nova"), valor: String(comVersaoNova) },
+          ]}
+          acoes={
+            canManage ? (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".zip"
+                  className="hidden"
+                  onChange={handleFileChosen}
+                />
+                <Button
+                  variant="secondary"
+                  disabled={importSkill.isPending}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <UploadSimple /> {importSkill.isPending ? t("Enviando…") : t("Enviar skill (.zip)")}
+                </Button>
+              </>
+            ) : undefined
+          }
+          busca={{ placeholder: t("Buscar por nome ou descrição") }}
+          pilulas={[
+            { id: "todos", rotulo: t("Todos"), contagem: linhas.length },
+            { id: "instaladas", rotulo: t("Instaladas"), contagem: installed.length },
+            { id: "disponiveis", rotulo: t("Disponíveis"), contagem: catalog.length },
+          ]}
+          contador={(n, total) =>
+            t("{n} de {total} ações").replace("{n}", String(n)).replace("{total}", String(total))
+          }
+          colunas={[
+            {
+              id: "acao",
+              titulo: t("Ação"),
+              celula: (l) => (
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
+                    <PuzzlePiece aria-hidden />
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate font-semibold">{l.nome}</span>
+                    {l.descricao ? (
+                      <span className="line-clamp-1 text-xs text-[var(--color-text-muted)]">{l.descricao}</span>
+                    ) : null}
+                  </span>
+                </span>
+              ),
+            },
+            {
+              id: "origem",
+              titulo: t("Origem"),
+              celula: (l) =>
+                l.skill ? (l.skill.source === "catalog" ? t("do catálogo") : t("manual")) : t("do catálogo"),
+            },
+            {
+              id: "atualizada",
+              titulo: t("Atualizada em"),
+              celula: (l) => (l.skill ? formatDate(l.skill.updated_at, tagDoIdioma) : "—"),
+            },
+            {
+              id: "status",
+              titulo: t("Status"),
+              celula: (l) =>
+                l.skill?.versao_nova_catalogo ? (
+                  <Badge variant="info">{t("Versão nova")}</Badge>
+                ) : l.instalada ? (
+                  <Badge variant="success">{t("Instalada")}</Badge>
+                ) : (
+                  <Badge variant="neutral">{t("Disponível")}</Badge>
+                ),
+            },
+          ]}
+          linhas={linhas}
+          chave={(l) => `${l.instalada ? "i" : "c"}:${l.nome}`}
+          filtrar={(l, { busca, pilula }) =>
+            (pilula === "todos" || (pilula === "instaladas") === l.instalada) &&
+            `${l.nome} ${l.descricao}`.toLowerCase().includes(busca.trim().toLowerCase())
+          }
+          tituloDoPainel={(l) => l.nome}
+          painel={(l, fechar) => (
+            <div className="flex flex-col gap-4 text-sm">
+              {l.descricao ? <p className="text-[var(--color-text-muted)]">{l.descricao}</p> : null}
+              {l.skill?.versao_nova_catalogo ? (
+                <div className="flex flex-col gap-2 rounded-md border border-accent bg-accent-soft p-2.5 text-xs">
+                  <AvisoDaVersaoNova skill={l.skill} />
+                  {canManage ? (
+                    <Button
+                      size="sm"
+                      disabled={install.isPending && pendingName === l.nome}
+                      onClick={() => handleAdotarVersao(l.nome)}
+                    >
+                      <ArrowsClockwise />
+                      {install.isPending && pendingName === l.nome ? t("Adotando…") : t("Adotar versão nova")}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+              {canManage ? (
+                <div className="flex flex-wrap gap-2">
+                  {l.instalada ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setEditando(l.nome);
+                          fechar();
+                        }}
+                      >
+                        <PencilSimple /> {t("Editar")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        disabled={uninstall.isPending && pendingName === l.nome}
+                        onClick={() => handleUninstall(l.nome)}
+                      >
+                        <Trash /> {t("Desinstalar")}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      disabled={install.isPending && pendingName === l.nome}
+                      onClick={() => handleInstall(l.nome)}
+                    >
+                      <DownloadSimple />
+                      {install.isPending && pendingName === l.nome ? t("Instalando…") : t("Instalar")}
+                    </Button>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          )}
+          rodape={
+            <details className="w-full max-w-3xl text-xs text-[var(--color-text-muted)]">
+              <summary className="cursor-pointer font-medium">{t("Mais opções")}</summary>
+              <p className="mt-2">
+                {t(
+                  "Use Editar para ajustar o texto de uma skill instalada — cada salvamento cria uma versão nova e a anterior fica no histórico. Também dá para reenviar um .zip com o mesmo nome; a sua versão passa a valer no lugar da do catálogo.",
+                )}
+              </p>
+            </details>
+          }
+          vazio={t("Nenhuma ação encontrada.")}
+        />
+        {editando !== null && (
+          <EditorDeSkill
+            nome={editando}
+            aberto
+            aoMudarAberto={(aberto) => {
+              if (!aberto) setEditando(null);
+            }}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <Card>
@@ -166,62 +416,7 @@ export function SkillsClient({ initialState }: Props) {
                   {skill.description && <p className="text-text-muted">{skill.description}</p>}
                   {skill.versao_nova_catalogo && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-accent bg-accent-soft p-2.5 text-xs">
-                      <span className="flex flex-col gap-1.5 text-text">
-                        <span className="flex items-center gap-1.5">
-                          <Info className="shrink-0" aria-hidden />
-                          {t(
-                            "Há uma versão nova desta skill no catálogo. Se você editou esta cópia, suas alterações ficam só no Histórico de versões: ao adotar, a versão nova do catálogo passa a ser a ativa. Confira antes de adotar.",
-                          )}
-                        </span>
-                        {skill.comparativo && skill.comparativo.mudou_em.length > 0 && (
-                          <span className="flex flex-col gap-1 pl-6">
-                            <span className="font-medium text-text">
-                              {t("Se você adotar a versão do catálogo, muda:")}
-                            </span>
-                            <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-text-muted">
-                              {skill.comparativo.mudou_em.includes("descricao") && (
-                                <span>• {t("Descrição")}</span>
-                              )}
-                              {skill.comparativo.mudou_em.includes("matcher") &&
-                                (skill.comparativo.any_adicionadas.length > 0 ||
-                                  skill.comparativo.any_removidas.length > 0) && (
-                                  <span>
-                                    • {t("Palavras-chave de ativação")}:{" "}
-                                    {skill.comparativo.any_adicionadas.length > 0 && (
-                                      <span className="text-accent">+{skill.comparativo.any_adicionadas.join(", ")}</span>
-                                    )}
-                                    {skill.comparativo.any_adicionadas.length > 0 &&
-                                      skill.comparativo.any_removidas.length > 0 && <span aria-hidden> </span>}
-                                    {skill.comparativo.any_removidas.length > 0 && (
-                                      <span className="text-destructive">−{skill.comparativo.any_removidas.join(", ")}</span>
-                                    )}
-                                  </span>
-                                )}
-                              {skill.comparativo.mudou_em.includes("matcher") &&
-                                (skill.comparativo.tags_adicionadas.length > 0 ||
-                                  skill.comparativo.tags_removidas.length > 0) && (
-                                  <span>
-                                    • {t("Etiquetas de ativação")}:{" "}
-                                    {skill.comparativo.tags_adicionadas.length > 0 && (
-                                      <span className="text-accent">+{skill.comparativo.tags_adicionadas.join(", ")}</span>
-                                    )}
-                                    {skill.comparativo.tags_adicionadas.length > 0 &&
-                                      skill.comparativo.tags_removidas.length > 0 && <span aria-hidden> </span>}
-                                    {skill.comparativo.tags_removidas.length > 0 && (
-                                      <span className="text-destructive">−{skill.comparativo.tags_removidas.join(", ")}</span>
-                                    )}
-                                  </span>
-                                )}
-                              {skill.comparativo.mudou_em.includes("corpo") && (
-                                <span>
-                                  • {t("Procedimento (corpo)")}: +{skill.comparativo.linhas_adicionadas} −
-                                  {skill.comparativo.linhas_removidas}
-                                </span>
-                              )}
-                            </span>
-                          </span>
-                        )}
-                      </span>
+                      <AvisoDaVersaoNova skill={skill} />
                       {canManage && (
                         <Button
                           size="sm"

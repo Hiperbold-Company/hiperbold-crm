@@ -27,6 +27,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
 import { MENSAGEM_DA_RECUSA_DE_ESCRITA, ehRecusaDeEscrita } from "@/lib/auth/recusa-de-escrita-de-admin";
 import { copyToClipboard } from "@/lib/clipboard";
 
@@ -70,6 +71,7 @@ export function FormularioDaMeta({
   social,
 }: Props) {
   const t = useT();
+  const rd = useMarcaDaPlataforma();
   const router = useRouter();
   const [chave, setChave] = useState("");
   /**
@@ -156,9 +158,13 @@ export function FormularioDaMeta({
   }
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("API Oficial da Meta desta instalação")}</h1>
+    <div
+      className="mx-auto flex max-w-2xl flex-col gap-6 p-6"
+      data-rd-plataforma={rd("formulario")}
+      data-rd-faixa={rd("formulario") ? "tela" : undefined}
+    >
+      <header data-rd-faixa={rd("formulario") ? "cabecalho" : undefined}>
+        <h1 className="text-2xl font-semibold tracking-tight">{rd("formulario") ? t("Meta") : t("API Oficial da Meta desta instalação")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {t("É com estas duas informações que o sistema confere que cada mensagem recebida pelo número oficial veio mesmo da Meta. Elas valem para a instalação inteira — cada empresa conecta o próprio número depois, em Conexões.")}
         </p>

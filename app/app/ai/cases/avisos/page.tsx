@@ -28,11 +28,13 @@ import { redirect } from "next/navigation";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { avisoDeTransferenciaLigado } from "@/lib/schemas/settings";
 import { createClient } from "@/lib/supabase/server";
 
 import { AvisoDeTransferencia } from "./_components/AvisoDeTransferencia";
 import { AvisoNoWhatsApp } from "./_components/AvisoNoWhatsApp";
+import { ListaDeAvisosDeCaso } from "./_components/ListaDeAvisosDeCaso";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Aviso no WhatsApp" };
@@ -52,6 +54,9 @@ export default async function AvisoDeCasoPage() {
   const supabase = await createClient();
   const { data } = await supabase.from("organizations").select("settings").eq("id", activeOrg.orgId).maybeSingle();
   const transferencias = avisoDeTransferenciaLigado(data?.settings);
+
+  // Com o redesign, título, números e busca são da própria lista.
+  if (await redesignNaRequisicao()) return <ListaDeAvisosDeCaso transferenciasLigadas={transferencias} />;
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">

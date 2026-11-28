@@ -39,6 +39,7 @@ interface StageRow {
   is_archived: boolean;
   agent_stage_hint: string | null;
   win_probability?: number | null;
+  color?: string | null;
   pipeline_id: string;
   organization_id: string;
 }
@@ -247,7 +248,7 @@ describe("GET /api/v1/pipelines/[id]/agent-mapping", () => {
     authOk();
     makeDb({
       stages: [
-        ...funil().map((e) => (e.id === "e2" ? { ...e, win_probability: 40 } : e)),
+        ...funil().map((e) => (e.id === "e2" ? { ...e, win_probability: 40, color: "#2f7d6d" } : e)),
         etapa({ id: "e9", name: "Arquivada", position: 9, is_archived: true, agent_stage_hint: "qualifying" }),
       ],
     });
@@ -285,6 +286,9 @@ describe("GET /api/v1/pipelines/[id]/agent-mapping", () => {
       // tela de etapas nasceria sempre com o campo vazio e gravaria por cima
       // da configuração. Ausente na fixture = etapa sem janela = null.
       expected_duration_hours: null,
+      // Onda 7 do redesign: a cor da coluna viaja na mesma leitura — a tela de
+      // etapas marca a bolinha da cor gravada. Ausente na fixture = sem cor = null.
+      color: null,
       last_change_actor_kind: null,
       last_change_at: null,
       // #3603: a lista de fluxos armados por etapa viaja na MESMA leitura — a
@@ -295,7 +299,7 @@ describe("GET /api/v1/pipelines/[id]/agent-mapping", () => {
 
     // O valor gravado volta como foi gravado (e não `undefined`, que a tela lê
     // como "sem calibração" e mostra o campo vazio).
-    expect(body.data.etapas[1]).toMatchObject({ id: "e2", win_probability: 40 });
+    expect(body.data.etapas[1]).toMatchObject({ id: "e2", win_probability: 40, color: "#2f7d6d" });
 
     expect(body.data.mapeamento).toEqual(
       mapa({ negotiating: "e2", won: "e3", lost: "e4" }),

@@ -34,7 +34,11 @@ export type PecaDoSistema =
   | "logo"
   | "icone"
   | "rotulo"
-  | "rodape";
+  | "rodape"
+  /* onda 7: páginas públicas do cliente final (avatar da marca, índice de âncoras, seção) */
+  | "avatar"
+  | "indice"
+  | "secao";
 
 export type MarcaDoSistema = (peca: PecaDoSistema) => PecaDoSistema | undefined;
 

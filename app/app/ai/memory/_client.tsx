@@ -33,6 +33,11 @@ import {
   type OrigemDaMemoria,
 } from "@/hooks/ai/useOrgMemory";
 import { useT } from "@/hooks/i18n/useT";
+import { ListaPadrao } from "@/components/redesign/ListaPadrao";
+import { SeloDeStatus, type TomDoSelo } from "@/components/redesign/SeloDeStatus";
+import { useRedesign } from "@/lib/redesign/contexto";
+
+type EntradaDaMemoria = OrgMemoryState["entries"][number];
 
 interface Props {
   initialState: OrgMemoryState;
@@ -103,6 +108,7 @@ function formatDate(iso: string, idioma: string): string {
 export function OrgMemoryClient({ initialState }: Props) {
   const tagDoIdioma = useTagDeIdioma();
   const t = useT();
+  const ligado = useRedesign();
   // Exaustivo por tipo: uma origem nova no CHECK sem rótulo aqui para de compilar,
   // em vez de a tela chamar de "manual" o que a IA anotou.
   const rotuloDaOrigem: Record<OrigemDaMemoria, string> = {
@@ -216,82 +222,325 @@ export function OrgMemoryClient({ initialState }: Props) {
     );
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle>{t("Documento da organização")}</CardTitle>
-              <CardDescription>
-                {t(
-                  'O texto-base que qualquer agente de IA lê antes de responder — como a "política da casa" que todo atendente novo teria que decorar.',
-                )}
-              </CardDescription>
-            </div>
-            {document ? (
-              <Badge variant="success">
-                v{document.version_number} {t("ativa")}
-              </Badge>
-            ) : (
-              <Badge variant="neutral">{t("Nenhuma versão publicada ainda")}</Badge>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <Textarea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder={t(
-              "Ex.: Nunca prometa desconto sem confirmar com um humano. Horário de atendimento: 9h–18h, seg-sex. Sempre chame o cliente pelo primeiro nome.",
-            )}
-            className="min-h-[220px] font-mono text-sm"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground">
-              {content.length} {t("caracteres")}
-            </span>
-            <div className="flex items-center gap-2">
-              {!canPublish && (
-                <span className="text-xs text-muted-foreground">
-                  {t("Somente admins podem publicar uma nova versão.")}
-                </span>
+  const cartaoDoDocumento = (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <CardTitle>{t("Documento da organização")}</CardTitle>
+            <CardDescription>
+              {t(
+                'O texto-base que qualquer agente de IA lê antes de responder — como a "política da casa" que todo atendente novo teria que decorar.',
               )}
-              <Button
-                onClick={handlePublish}
-                disabled={!canSubmitPublish || publish.isPending}
-              >
-                {publish.isPending ? t("Publicando…") : t("Publicar versão")}
-              </Button>
-            </div>
+            </CardDescription>
           </div>
+          {document ? (
+            <Badge variant="success">
+              v{document.version_number} {t("ativa")}
+            </Badge>
+          ) : (
+            <Badge variant="neutral">{t("Nenhuma versão publicada ainda")}</Badge>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <Textarea
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          placeholder={t(
+            "Ex.: Nunca prometa desconto sem confirmar com um humano. Horário de atendimento: 9h–18h, seg-sex. Sempre chame o cliente pelo primeiro nome.",
+          )}
+          className="min-h-[220px] font-mono text-sm"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-muted-foreground">
+            {content.length} {t("caracteres")}
+          </span>
+          <div className="flex items-center gap-2">
+            {!canPublish && (
+              <span className="text-xs text-muted-foreground">
+                {t("Somente admins podem publicar uma nova versão.")}
+              </span>
+            )}
+            <Button
+              onClick={handlePublish}
+              disabled={!canSubmitPublish || publish.isPending}
+            >
+              {publish.isPending ? t("Publicando…") : t("Publicar versão")}
+            </Button>
+          </div>
+        </div>
 
-          {versions.length > 0 && (
-            <div className="mt-4 border-t border-border pt-3">
-              <p className="mb-2 text-xs font-medium text-muted-foreground">{t("Histórico de versões")}</p>
-              <ul className="flex flex-col gap-1">
-                {versions.map((v) => (
-                  <li key={v.id}>
-                    <button
+        {versions.length > 0 && (
+          <div className="mt-4 border-t border-border pt-3">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">{t("Histórico de versões")}</p>
+            <ul className="flex flex-col gap-1">
+              {versions.map((v) => (
+                <li key={v.id}>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryTarget(v)}
+                    className="flex w-full items-center gap-3 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent-soft"
+                  >
+                    <span className="font-mono text-xs">v{v.version_number}</span>
+                    <span className="text-xs text-muted-foreground">{formatDate(v.created_at, tagDoIdioma)}</span>
+                    {document?.version_id === v.id && (
+                      <Badge variant="success" className="text-2xs">
+                        {t("ativa")}
+                      </Badge>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+
+  const formularioDeNovo = (
+    <form
+        onSubmit={handleCreateEntry}
+        className="flex flex-col gap-3 rounded-md border border-border bg-surface-elevated p-4"
+      >
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="entry-title">{t("Título")}</Label>
+          <Input
+            id="entry-title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={t("Ex.: Não oferecer frete grátis no primeiro contato")}
+            maxLength={200}
+            required
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="entry-body">{t("O que o agente deve saber")}</Label>
+          <Textarea
+            id="entry-body"
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            placeholder={t("Descreva a regra ou o aprendizado em texto simples.")}
+            className="min-h-[100px]"
+            required
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="entry-valid-until">{t("Vale até (opcional)")}</Label>
+          <Input
+            id="entry-valid-until"
+            type="date"
+            value={validUntil}
+            onChange={(e) => setValidUntil(e.target.value)}
+            className="w-full sm:w-56"
+          />
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "Sem data, o aprendizado vale para sempre. Com data, ele sai sozinho da conversa dos agentes depois desse dia — é assim que a programação da semana ou o cardápio do dia deixam de valer.",
+            )}
+          </p>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={() => setFormOpen(false)}>
+            {t("Cancelar")}
+          </Button>
+          <Button type="submit" size="sm" disabled={createEntry.isPending}>
+            {createEntry.isPending ? t("Salvando…") : t("Salvar aprendizado")}
+          </Button>
+        </div>
+      </form>
+  );
+
+  const dialogoDeVersao = (
+    <Dialog open={historyTarget != null} onOpenChange={(o) => !o && setHistoryTarget(null)}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>
+            {t("Versão")} v{historyTarget?.version_number}
+          </DialogTitle>
+          <DialogDescription>
+            {historyTarget ? `${t("Publicada em")} ${formatDate(historyTarget.created_at, tagDoIdioma)}` : null}
+          </DialogDescription>
+        </DialogHeader>
+        {versionDetail.isLoading ? (
+          <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>
+        ) : (
+          <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-surface-elevated p-4 font-mono text-sm">
+            {versionDetail.data?.content}
+          </pre>
+        )}
+        <DialogFooter>
+          <Button
+            variant="secondary"
+            disabled={!versionDetail.data}
+            onClick={() =>
+              versionDetail.data &&
+              handleRestore(versionDetail.data.content, versionDetail.data.version_number)
+            }
+          >
+            {t("Restaurar como nova versão")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+
+  if (ligado) {
+    const emUso = entries.filter((e) => e.status === "active");
+    const arquivados = entries.filter((e) => e.status === "archived");
+    const statusDe = (e: EntradaDaMemoria): { tom: TomDoSelo; rotulo: string } =>
+      e.status === "active"
+        ? { tom: "ok", rotulo: t("Em uso") }
+        : e.status === "proposed"
+          ? { tom: "atencao", rotulo: t("Aguardando sua revisão") }
+          : { tom: "neutro", rotulo: t("Arquivado") };
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        {formOpen ? <div className="px-7 pt-5">{formularioDeNovo}</div> : null}
+        <ListaPadrao<EntradaDaMemoria>
+          pontaAPonta
+          resumoNoCabecalho
+          rotulo={t("Memória")}
+          descricao={t("O que o agente já aprendeu sobre a sua operação e reaproveita.")}
+          acoes={
+            <Button type="button" data-rd-memoria="novo" onClick={() => setFormOpen((v) => !v)}>
+              <Plus aria-hidden /> {t("Novo aprendizado")}
+            </Button>
+          }
+          resumo={[
+            { rotulo: t("Aprendizados guardados"), valor: String(emUso.length) },
+            { rotulo: t("Aguardando sua revisão"), valor: String(pendentes.length) },
+          ]}
+          contador={(n, total) =>
+            t("{n} de {total} aprendizados").replace("{n}", String(n)).replace("{total}", String(total))
+          }
+          busca={{ placeholder: t("Buscar por aprendizado") }}
+          pilulas={[
+            { id: "todos", rotulo: t("Todos"), contagem: entries.length },
+            { id: "active", rotulo: t("Em uso"), contagem: emUso.length },
+            { id: "proposed", rotulo: t("Aguardando sua revisão"), contagem: pendentes.length },
+            { id: "archived", rotulo: t("Arquivado"), contagem: arquivados.length },
+          ]}
+          colunas={[
+            {
+              id: "aprendizado",
+              titulo: t("Aprendizado"),
+              celula: (e) => <span className="block max-w-[420px] truncate font-semibold">{e.title}</span>,
+            },
+            { id: "origem", titulo: t("De onde veio"), celula: (e) => <span>{rotuloDaOrigem[e.source]}</span> },
+            {
+              id: "validade",
+              titulo: t("Vale até"),
+              celula: (e) => (
+                <span className="tabular-nums">
+                  {e.valid_until ? formatDateOnly(e.valid_until, tagDoIdioma) : t("sem prazo")}
+                </span>
+              ),
+            },
+            {
+              id: "status",
+              titulo: t("Status"),
+              celula: (e) => {
+                const s = statusDe(e);
+                return <SeloDeStatus tom={s.tom}>{s.rotulo}</SeloDeStatus>;
+              },
+            },
+          ]}
+          linhas={entries}
+          chave={(e) => e.id}
+          filtrar={(e, { busca, pilula }) =>
+            (pilula === "todos" || e.status === pilula) &&
+            `${e.title} ${e.body}`.toLowerCase().includes(busca.trim().toLowerCase())
+          }
+          tituloDoPainel={(e) => e.title}
+          painel={(e, fechar) => (
+            <div className="space-y-4 text-sm">
+              <SeloDeStatus tom={statusDe(e).tom}>{statusDe(e).rotulo}</SeloDeStatus>
+              <p className="whitespace-pre-wrap text-[var(--color-text-muted)]">{e.body}</p>
+              <p className="text-xs text-[var(--color-text-muted)]">
+                {rotuloDaOrigem[e.source]} · {formatDate(e.created_at, tagDoIdioma)}
+              </p>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={`entry-validade-${e.id}`} className="text-xs">
+                  {t("Vale até")}
+                </Label>
+                <ValidadeDaLinha
+                  key={`${e.id}-${e.valid_until ?? ""}`}
+                  id={`entry-validade-${e.id}`}
+                  valor={e.valid_until ?? ""}
+                  onSalvar={(dia) => handleSetValidity(e.id, dia)}
+                />
+              </div>
+              <div className="flex gap-2">
+                {e.status === "proposed" ? (
+                  <>
+                    <Button
                       type="button"
-                      onClick={() => setHistoryTarget(v)}
-                      className="flex w-full items-center gap-3 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent-soft"
+                      disabled={setStatus.isPending}
+                      onClick={() => {
+                        handleDecidirSugestao(e.id, "active");
+                        fechar();
+                      }}
                     >
-                      <span className="font-mono text-xs">v{v.version_number}</span>
-                      <span className="text-xs text-muted-foreground">{formatDate(v.created_at, tagDoIdioma)}</span>
-                      {document?.version_id === v.id && (
-                        <Badge variant="success" className="text-2xs">
-                          {t("ativa")}
-                        </Badge>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                      {t("Aprovar")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={setStatus.isPending}
+                      onClick={() => {
+                        handleDecidirSugestao(e.id, "archived");
+                        fechar();
+                      }}
+                    >
+                      <Archive aria-hidden /> {t("Arquivar")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={setStatus.isPending}
+                    onClick={() => {
+                      handleToggleArchive(e.id, e.status === "active" ? "archived" : "active");
+                      fechar();
+                    }}
+                  >
+                    {e.status === "active" ? (
+                      <>
+                        <Archive aria-hidden /> {t("Arquivar")}
+                      </>
+                    ) : (
+                      <>
+                        <ArrowsClockwise aria-hidden /> {t("Reativar")}
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
             </div>
           )}
-        </CardContent>
-      </Card>
+          vazio={t(
+            'Nenhum aprendizado ainda. Use "+ Novo aprendizado" para ensinar algo que os agentes devem lembrar em toda conversa — ou aguarde o sistema sugerir aprendizados automaticamente a partir do atendimento real.',
+          )}
+          rodape={
+            <details className="w-full max-w-3xl" data-rd-memoria="mais-opcoes">
+              <summary className="cursor-pointer text-sm font-semibold text-[var(--color-text-muted)]">
+                {t("Mais opções")} — {t("Documento da organização")}
+              </summary>
+              <div className="mt-3">{cartaoDoDocumento}</div>
+            </details>
+          }
+        />
+        {dialogoDeVersao}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {cartaoDoDocumento}
 
       {pendentes.length > 0 && (
         <Card>
@@ -352,58 +601,7 @@ export function OrgMemoryClient({ initialState }: Props) {
           </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {formOpen && (
-            <form
-              onSubmit={handleCreateEntry}
-              className="flex flex-col gap-3 rounded-md border border-border bg-surface-elevated p-4"
-            >
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="entry-title">{t("Título")}</Label>
-                <Input
-                  id="entry-title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={t("Ex.: Não oferecer frete grátis no primeiro contato")}
-                  maxLength={200}
-                  required
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="entry-body">{t("O que o agente deve saber")}</Label>
-                <Textarea
-                  id="entry-body"
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  placeholder={t("Descreva a regra ou o aprendizado em texto simples.")}
-                  className="min-h-[100px]"
-                  required
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="entry-valid-until">{t("Vale até (opcional)")}</Label>
-                <Input
-                  id="entry-valid-until"
-                  type="date"
-                  value={validUntil}
-                  onChange={(e) => setValidUntil(e.target.value)}
-                  className="w-full sm:w-56"
-                />
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    "Sem data, o aprendizado vale para sempre. Com data, ele sai sozinho da conversa dos agentes depois desse dia — é assim que a programação da semana ou o cardápio do dia deixam de valer.",
-                  )}
-                </p>
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="ghost" size="sm" onClick={() => setFormOpen(false)}>
-                  {t("Cancelar")}
-                </Button>
-                <Button type="submit" size="sm" disabled={createEntry.isPending}>
-                  {createEntry.isPending ? t("Salvando…") : t("Salvar aprendizado")}
-                </Button>
-              </div>
-            </form>
-          )}
+          {formOpen && formularioDeNovo}
 
           {entries.some((e) => e.status === "archived") && (
             <button
@@ -484,37 +682,7 @@ export function OrgMemoryClient({ initialState }: Props) {
         </CardContent>
       </Card>
 
-      <Dialog open={historyTarget != null} onOpenChange={(o) => !o && setHistoryTarget(null)}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              {t("Versão")} v{historyTarget?.version_number}
-            </DialogTitle>
-            <DialogDescription>
-              {historyTarget ? `${t("Publicada em")} ${formatDate(historyTarget.created_at, tagDoIdioma)}` : null}
-            </DialogDescription>
-          </DialogHeader>
-          {versionDetail.isLoading ? (
-            <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>
-          ) : (
-            <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-surface-elevated p-4 font-mono text-sm">
-              {versionDetail.data?.content}
-            </pre>
-          )}
-          <DialogFooter>
-            <Button
-              variant="secondary"
-              disabled={!versionDetail.data}
-              onClick={() =>
-                versionDetail.data &&
-                handleRestore(versionDetail.data.content, versionDetail.data.version_number)
-              }
-            >
-              {t("Restaurar como nova versão")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {dialogoDeVersao}
     </div>
   );
 }

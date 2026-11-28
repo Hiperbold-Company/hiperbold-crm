@@ -24,6 +24,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/admin/BuscaDoAdmin", () => ({ BuscaDoAdmin: () => null }));
 vi.mock("@/components/admin/PlatformModeBanner", () => ({ PlatformModeBanner: () => null }));
 
+// O ThemeToggle do rodapé exige o ThemeProvider da raiz; aqui só a casca é medida.
+vi.mock("@/components/theme/theme-toggle", () => ({ ThemeToggle: () => null }));
+
 import { AdminShell } from "@/components/admin/AdminShell";
 import { marcaDaPlataforma } from "@/lib/redesign/plataforma";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";

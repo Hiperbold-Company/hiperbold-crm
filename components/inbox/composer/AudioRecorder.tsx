@@ -28,10 +28,12 @@ function pickMime(): string | undefined {
 interface Props {
   conversationId: string;
   disabled?: boolean;
+  /** Redesign: o microfone vira ícone discreto na fileira de ferramentas. */
+  discreto?: boolean;
 }
 
 /** Gravação de voz estilo WhatsApp: mic → timer + cancelar/enviar → PTT. */
-export function AudioRecorder({ conversationId, disabled }: Props) {
+export function AudioRecorder({ conversationId, disabled, discreto }: Props) {
   const t = useT();
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -143,12 +145,13 @@ export function AudioRecorder({ conversationId, disabled }: Props) {
       <Button
         type="button"
         size="icon"
-        className="shrink-0"
+        variant={discreto ? "ghost" : undefined}
+        className={discreto ? "h-9 w-9 shrink-0 text-muted-foreground" : "shrink-0"}
         aria-label={t("Gravar áudio")}
         onClick={start}
         disabled={disabled}
       >
-        <Microphone size={16} weight="fill" aria-hidden />
+        <Microphone size={discreto ? 18 : 16} weight={discreto ? "regular" : "fill"} aria-hidden />
       </Button>
     );
   }

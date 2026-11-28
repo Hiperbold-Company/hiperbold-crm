@@ -612,6 +612,14 @@
   --ring: var(--color-accent-400);
 }
 
+/* Botão destrutivo no escuro: o vermelho do redesign (#e08a7a) é claro demais
+   para o `text-white` da variante (2,6:1). Letra escura, como no botão primário
+   (`--color-accent-fg`), dá 8:1. O claro e a chave desligada não mudam. */
+[data-redesign="ligado"][data-theme="dark"] [data-slot="button"][data-variant="destructive"],
+[data-redesign="ligado"] [data-theme="dark"] [data-slot="button"][data-variant="destructive"] {
+  color: var(--color-accent-fg);
+}
+
 /* O protótipo desenha a Inter sem o conjunto estilístico `ss01`. */
 [data-redesign="ligado"] body {
   font-feature-settings:
@@ -2763,6 +2771,79 @@
   margin-top: 8px;
 }
 
+/* ---- Onda 7: a ficha do contato e a conversa sem caixa (v49) -----------
+   No protótipo as três colunas encostam no menu e na barra de abas: sem o
+   respiro do <main> nem a moldura do cartão. Só sem peça fixa no rodapé
+   (`data-rodape-ocupado="0"`); com o painel de chamada aberto, a folga e a
+   moldura de antes continuam. A altura desconta só a faixa de abas (md:h-11). */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] main[data-rodape-ocupado="0"]:has([data-rd-chat="grade"]) {
+    padding: 0;
+  }
+  [data-redesign="ligado"] main[data-rodape-ocupado="0"] [data-rd-chat="grade"] {
+    height: calc(100dvh - var(--faixas-de-cima, 0px) - 2.75rem);
+    border: 0;
+    border-radius: 0;
+  }
+}
+/* Os divisores e os blocos vazios dentro dos módulos viravam faixas cinzas
+   (cada filho do módulo ganha respiro e borda acima). */
+[data-redesign="ligado"] [data-rd-chat="ficha"] > [data-modulo] > [data-orientation="horizontal"],
+[data-redesign="ligado"] [data-rd-chat="ficha"] > [data-modulo] > :empty {
+  display: none;
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-topo"] {
+  min-height: 61px;
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-seta"]:hover {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a {
+  border-color: var(--color-border-strong);
+  background: transparent;
+  color: var(--color-text);
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a:hover {
+  background: var(--color-surface-elevated);
+}
+/* 13px do protótipo nas peças da ficha (o TSX usa a escala: text-xs). */
+[data-redesign="ligado"] [data-rd-chat="contato-cartao"] > .text-xs,
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a,
+[data-redesign="ligado"] [data-rd-chat="contato-par"],
+[data-redesign="ligado"] [data-rd-chat="negocio-unico"],
+[data-redesign="ligado"] [data-rd-chat="campos-do-funil"] > summary,
+[data-redesign="ligado"] [data-rd-chat="ficha-rodape"] button {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-chat="negocio-unico"] > [data-rd-chat="negocio-linha"] {
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-chat="secao-topo"] > h3 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-chat="contato-dados"] > h3 {
+  margin-bottom: 2px;
+}
+[data-redesign="ligado"] [data-rd-chat="tag-nova"]:focus-visible,
+[data-redesign="ligado"] [data-rd-chat="campos-do-funil"] > summary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--rd-chat-foco);
+}
+[data-redesign="ligado"] [data-rd-chat="campos-do-funil"] > summary::-webkit-details-marker {
+  display: none;
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-rodape"] {
+  display: flex;
+  justify-content: center;
+  padding: 12px 18px;
+}
+
 /* ---- Onda 3: abas e seletores da lista numa linha que rola de lado ---- */
 [data-redesign="ligado"] [data-rd-chat="abas"],
 [data-redesign="ligado"] [data-rd-chat="seletores"] {
@@ -2972,6 +3053,110 @@
   background: var(--color-surface);
 }
 
+/* ---- Onda 7: cabeçalho e linha de filtros como no protótipo ------------ */
+/* Com a chave ligada o título mora dentro da identidade (ao lado das visões). */
+[data-redesign="ligado"] [data-rd-pipeline="identidade"] > h1,
+[data-redesign="ligado"] [data-rd-pipeline="identidade"] > [data-slot="select-trigger"] {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+[data-redesign="ligado"] [data-rd-pipeline="identidade"] > [data-slot="select-trigger"][class~="bg-transparent"] {
+  background-color: transparent;
+}
+[data-redesign="ligado"] [data-rd-pipeline="resumo"] {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-pipeline="filtros"] {
+  gap: 8px;
+}
+@media (min-width: 40rem) {
+  [data-redesign="ligado"] [data-rd-pipeline="busca"] {
+    width: 240px;
+  }
+}
+[data-redesign="ligado"] [data-rd-pipeline="busca"] input[type="search"] {
+  height: 38px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+/* Os gatilhos da linha (responsáveis, parados, mais filtros, editar cartão) na
+   régua do `.btn.btn-fan` do protótipo: 38px, raio 8, fio forte. */
+[data-redesign="ligado"] [data-rd-pipeline="filtros"] > button[data-variant="outline"],
+[data-redesign="ligado"] [data-rd-pipeline="filtros-acoes"] > button {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+  font-size: 14px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-pipeline="filtros"] > button[data-variant="outline"]:hover,
+[data-redesign="ligado"] [data-rd-pipeline="filtros-acoes"] > button:hover {
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-pipeline="filtros"] > button[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+/* "Mais filtros" aberto: os filtros secundários em grade solta. */
+[data-redesign="ligado"] [data-rd-pipeline="mais-filtros-lista"] {
+  padding: 12px;
+  border-radius: 10px;
+}
+/* A densidade dos cartões, recolhida no "⋯" ao lado de Editar cartão. */
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes"] {
+  position: relative;
+}
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes"] > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes"] > summary::-webkit-details-marker {
+  display: none;
+}
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes"] > summary:hover,
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes"][open] > summary {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes"] > summary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--redesign-foco);
+}
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes-lista"] {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes-lista"] button {
+  justify-content: flex-start;
+  width: 100%;
+  border-color: transparent;
+}
+
 /* ---- Quadro e colunas --------------------------------------------------- */
 [data-redesign="ligado"] [data-rd-pipeline="quadro"],
 [data-redesign="ligado"] [data-rd-pipeline="quadro"] > [data-faixa-das-etapas] {
@@ -3103,7 +3288,7 @@
   [data-rd-pipeline="cartao"][data-densidade="confortavel"]
   [data-rd-pipeline="cartao-rodape"] {
   height: 33px;
-  margin-top: 8px;
+  margin-top: 0;
   padding-top: 8px;
   border-top: 1px solid var(--color-border);
 }
@@ -3143,6 +3328,68 @@
 /* Sem valor, o v49 não desenha nada (o traço só ocupava a linha). */
 [data-redesign="ligado"] [data-rd-pipeline="cartao"] > [data-rd-pipeline="cartao-sem-valor"] {
   display: none;
+}
+
+/* ---- Onda 7: cartão e cabeçalho da coluna como no protótipo -------------
+   Pipeline.dc.html: `.cartao` é uma coluna com 8px entre as linhas; o título
+   começa rente à borda (sem a caixa de seleção reservando largura); a faixa
+   do agente só existe quando tem o que dizer; rodapé com relógio + "3d". */
+[data-redesign="ligado"] [data-rd-pipeline="cartao"] {
+  row-gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-pipeline="cartao"] > :not([aria-hidden="true"]) {
+  margin-top: 0;
+}
+/* A caixa de seleção (aparece no hover e quando há seleção) sai do fluxo e
+   fica sobre o canto do cartão: o título deixa de ser empurrado 22px. */
+[data-redesign="ligado"] [data-rd-pipeline="cartao-identidade"] input[data-slot="checkbox"] {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  margin: 0;
+}
+[data-redesign="ligado"] [data-rd-pipeline="cartao"][data-densidade="confortavel"] [data-rd-pipeline="cartao-titulo"] {
+  height: auto;
+  line-height: 20px;
+}
+[data-redesign="ligado"] [data-rd-pipeline="cartao"][data-densidade="confortavel"] [data-rd-pipeline="cartao-agente"] {
+  height: auto;
+  min-height: 0;
+}
+[data-redesign="ligado"] [data-rd-pipeline="cartao-agente"]:empty {
+  display: none;
+}
+/* "Sem resposta há N dias": selo âmbar, como o alerta do protótipo. */
+[data-redesign="ligado"] [data-rd-pipeline="cartao-agente"] > span[class~="text-warning-fg"] {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-pipeline="cartao-rodape"] [data-tempo-na-etapa] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+}
+/* Cabeçalho da coluna: bolinha, NOME, contagem; o total embaixo. A caixa de
+   "selecionar a etapa" sai do fluxo e fica sobre a bolinha (some igual). */
+[data-redesign="ligado"] [data-rd-pipeline="coluna-topo"] > div > div:first-child {
+  position: relative;
+}
+[data-redesign="ligado"] [data-rd-pipeline="coluna-topo"] > div > div:first-child > input[data-slot="checkbox"] {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  z-index: 1;
+  margin: -8px 0 0;
+}
+[data-redesign="ligado"] [data-rd-pipeline="coluna-total"] {
+  font-size: 13px;
+  color: var(--color-text-muted);
 }
 
 /* ---- Onda 3: nome do funil e visões lado a lado ------------------------ */
@@ -4335,6 +4582,35 @@
     align-self: start;
     justify-self: end;
   }
+  /* Onda 6, ordem do Tab: no Conhecimento a ação sobe por cima da chave e do
+     status, que ficam FORA da barra. Para o Tab ler título → ação → chave, a tela
+     põe a ação como primeiro filho do conteúdo (`useAcaoNoTitulo`), e a grade
+     ganha esta segunda forma. O desenho é o mesmo da forma de cima. */
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(32rem);
+    align-content: start;
+    gap: 20px 24px;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"],
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > [data-rd-ia="barra"] {
+    display: contents;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="cabecalho"] {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > *,
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > [data-rd-ia="barra"] > * {
+    grid-column: 1 / -1;
+    margin-block: 0;
+  }
+  [data-redesign="ligado"] [data-rd-ia="pagina"]:has(> [data-rd-ia="conteudo"] > [data-rd-ia="acoes"]) > [data-rd-ia="conteudo"] > [data-rd-ia="acoes"] {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    justify-self: end;
+  }
 }
 [data-redesign="ligado"] [data-rd-ia="acoes"] {
   gap: 8px;
@@ -4768,6 +5044,96 @@
     padding: 24px 32px;
   }
 }
+/* ── Onda 7: faixa branca de ponta a ponta, banner de alerta, etiqueta e Reconectar ──
+   A faixa reúne título + busca + contador + "Criar conexão" (Conexoes.dc.html); o
+   corpo (banner + grade) tem o respiro de 24px 32px. */
+[data-redesign="ligado"] [data-rd-conexoes="pagina"] > [data-rd-conexoes="raiz"] {
+  padding: 0;
+}
+[data-redesign="ligado"] [data-rd-conexoes="faixa"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 16px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-conexoes="faixa"] > [data-rd-conexoes="cabecalho"] {
+  flex: 1 1 16rem;
+  padding: 0;
+}
+[data-redesign="ligado"] [data-rd-conexoes="faixa"] > [data-rd-conexoes="barra"] {
+  flex: none;
+  padding: 0;
+  gap: 16px;
+}
+[data-redesign="ligado"] [data-rd-conexoes="faixa"] [data-rd-conexoes="busca"] {
+  width: 240px;
+  max-width: 100%;
+}
+[data-redesign="ligado"] [data-rd-conexoes="corpo"] {
+  padding: 16px;
+}
+[data-redesign="ligado"] [data-rd-conexoes="alerta"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-warning-bg);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-conexoes="alerta"] > [data-slot="button"] {
+  flex: none;
+  min-height: 38px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-conexoes="etiqueta"] > [data-slot="badge"] {
+  height: 20px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-conexoes="aviso"] {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-conexoes="reconectar"] {
+  min-height: 38px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--color-accent);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-conexoes="reconectar"]:hover {
+  background: var(--color-accent-hover, var(--color-accent));
+  filter: brightness(0.92);
+}
+[data-redesign="ligado"] [data-rd-conexoes="reconectar"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-conexoes="faixa"] {
+    padding: 22px 32px 18px;
+  }
+  [data-redesign="ligado"] [data-rd-conexoes="corpo"] {
+    padding: 24px 32px;
+  }
+}
 /* redesign: conexoes — fim ─────────────────────────────────────────────── */
 
 /* redesign: configuracoes ─────────────────────────────────────────────────
@@ -5109,6 +5475,157 @@
   border-color: var(--color-border);
 }
 
+/* ---- Início redesenhado (InicioRedesenhado.tsx) ------------------------ */
+[data-redesign="ligado"] [data-rd-inicio="painel"] {
+  background: var(--color-bg);
+}
+[data-redesign="ligado"] [data-rd-inicio="topo"] {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-inicio="topo"] h1 {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="topo"] p {
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-inicio="bloco-titulo"] {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="apoio"] {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-inicio="bloco-titulo"] + [data-rd-inicio="apoio"] {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-inicio="cartao"],
+[data-redesign="ligado"] [data-rd-inicio="numero"],
+[data-redesign="ligado"] [data-rd-inicio="lateral"] {
+  border-color: var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-inicio="numero"] {
+  padding: 14px 16px;
+}
+[data-redesign="ligado"] [data-rd-inicio="numero"] > [data-rd-inicio="apoio"]:first-child {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-inicio="numero-valor"] {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="numero"][data-tom="perda"] [data-rd-inicio="numero-valor"] {
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-inicio="numero"][data-tom="destaque"] [data-rd-inicio="numero-valor"] {
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-inicio="numero"][data-tom="ganho"] [data-rd-inicio="numero-valor"] {
+  color: var(--color-success-fg);
+}
+[data-redesign="ligado"] [data-rd-inicio="atencao-icone"] {
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-inicio="cartao"][data-tipo="conversas"] [data-rd-inicio="atencao-icone"] {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-inicio="cartao"][data-tipo="tarefas"] [data-rd-inicio="atencao-icone"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+[data-redesign="ligado"] [data-rd-inicio="atencao-titulo"] {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="atencao-total"] {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="linha"] {
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-inicio="linha"]:hover {
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-inicio="linha"]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+[data-redesign="ligado"] [data-rd-inicio="avatar"] {
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-size: 11px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-inicio="tempo"] {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] [data-rd-inicio="seg"] {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-inicio="seg"] > button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-inicio="seg"] > button[aria-pressed="true"] {
+  background: var(--color-surface);
+  font-weight: 600;
+  color: var(--color-text);
+  box-shadow: var(--rd-in-sombra-seg);
+}
+[data-redesign="ligado"] [data-rd-inicio="seg"] > button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+[data-redesign="ligado"] [data-rd-inicio="lateral-titulo"] {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+/* Na barra estreita o cartão do passo empilha: texto em cima, botão embaixo. */
+[data-redesign="ligado"] [data-rd-inicio="lateral"] [data-rd-inicio="passo-cartao"] {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--color-bg);
+}
+[data-redesign="ligado"] [data-rd-inicio="lateral"] [data-rd-inicio="passo-cartao"] > :last-child {
+  align-self: flex-start;
+}
+
 /* ---- Tarefas: filtros e visões ----------------------------------------- */
 [data-redesign="ligado"] [data-rd-inicio="tarefas-filtros"] {
   gap: 8px;
@@ -5304,7 +5821,10 @@
   background: var(--color-surface);
 }
 [data-redesign="ligado"] [data-rd-agenda="compromisso"] {
-  border-radius: 6px;
+  gap: 2px;
+  padding: 5px 7px 5px 10px;
+  border: 0;
+  border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
@@ -5312,6 +5832,410 @@
 [data-redesign="ligado"] [data-rd-agenda="compromisso"]:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
+/* Agenda (onda 7): topo do protótipo — título + resumo + "Novo agendamento",
+   e a barra ‹ Hoje › período · "Toda a equipe" · Dia/Semana/Lista. */
+[data-redesign="ligado"] [data-rd-agenda="topo"] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 -24px;
+  padding: 16px 24px 12px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-agenda="tela"] > [data-rd-agenda="topo"]:first-child {
+  margin-top: -24px;
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="cabecalho"] h1 {
+  margin: 0;
+}
+[data-redesign="ligado"] [data-rd-agenda="resumo"] {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-primario"],
+[data-redesign="ligado"] [data-rd-agenda="botao"],
+[data-redesign="ligado"] [data-rd-agenda="botao-icone"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-primario"] {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-primario"]:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-primario"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+[data-redesign="ligado"] [data-rd-agenda="botao"],
+[data-redesign="ligado"] [data-rd-agenda="botao-icone"] {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-icone"] {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao"]:hover,
+[data-redesign="ligado"] [data-rd-agenda="botao-icone"]:hover {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="botao-primario"]:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="botao"]:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="botao-icone"]:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="campo"]:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="visoes"] button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-agenda="periodo"] {
+  margin-left: 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="campo"] {
+  box-sizing: border-box;
+  width: 200px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="visoes"] {
+  display: inline-flex;
+  gap: 2px;
+  border: 0;
+  border-radius: 9px;
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="barra"] {
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="visoes"] button {
+  padding: 6px 14px;
+  border-radius: 7px;
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] [data-rd-agenda="visoes"] button:not([aria-selected="true"]) {
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+/* Topo da coluna da grade: "TER 17 · N marcados". */
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"] {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 10px;
+}
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"],
+[data-redesign="ligado"] [data-rd-agenda="horas-topo"] {
+  height: 44px;
+}
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"] > span:nth-child(2) {
+  height: 26px;
+  min-width: 26px;
+  font-size: 16px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-agenda="coluna-contagem"] {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+/* Cartão da grade (onda 7): hora + avatar, contato e tipo. */
+[data-redesign="ligado"] [data-rd-agenda="compromisso-linha"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-hora"] {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-avatar"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--color-accent-fg);
+  font-size: 8px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-contato"] {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-tipo"] {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Celular (onda 7, protótipo AgendaCelular): faixa de dias, cartões e "+". */
+[data-redesign="ligado"] [data-rd-agenda="celular"] {
+  margin: 0 -24px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-agenda="tela"] > [data-rd-agenda="topo"]:first-child + [data-rd-agenda="celular"] {
+  margin-top: -24px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-topo"] [data-rd-agenda="botao"],
+[data-redesign="ligado"] [data-rd-agenda="celular-topo"] [data-rd-agenda="botao-icone"] {
+  min-height: 44px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-topo"] [data-rd-agenda="botao-icone"] {
+  width: 44px;
+  border-color: transparent;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-filtro"] {
+  padding: 0 16px 8px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-topo"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 0 8px 0 16px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-topo"] h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-mes"] {
+  padding-right: 4px;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 16px 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 54px;
+  min-height: 76px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button[data-hoje] {
+  border: 1.5px solid var(--color-accent);
+  background: var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button[aria-selected="true"] {
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="celular-cartao"]:focus-visible,
+[data-redesign="ligado"] [data-rd-agenda="celular-novo"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dow"] {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button[data-hoje] [data-rd-agenda="celular-dow"] {
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-dias"] > button[aria-selected="true"] [data-rd-agenda="celular-dow"] {
+  color: inherit;
+  opacity: 0.9;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-num"] {
+  font-size: 18px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-ponto"] {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-ponto"][data-tem] {
+  background: var(--color-accent);
+}
+[data-redesign="ligado"] [aria-selected="true"] > [data-rd-agenda="celular-ponto"][data-tem] {
+  background: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-resumo"] {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px 4px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-resumo"] > span:first-child {
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-lista"] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 12px 96px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-vazio"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-vazio"] > span:first-child {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-cartao"] {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-cartao"]:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-hora"] {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 48px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-hora"] > strong {
+  font-size: 17px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-hora"] > span {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-barra"] {
+  flex: none;
+  width: 4px;
+  border-radius: 4px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-corpo"] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-tipo"] {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-contato"] {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-quem"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-quem"] [data-rd-agenda="compromisso-avatar"] {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+[data-redesign="ligado"] [data-rd-agenda="celular-novo"] {
+  position: fixed;
+  right: 16px;
+  bottom: 88px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+  cursor: pointer;
+}
+
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-agenda="campo"] {
+    width: 100%;
+  }
 }
 
 /* Radar: cabeçalho, avisos, contagem e lista de demandas em risco. */
@@ -5322,8 +6246,15 @@
   color: var(--color-text);
 }
 [data-redesign="ligado"] [data-rd-agenda="radar-cabecalho"] p {
-  font-size: 13px;
+  margin-top: 4px;
+  font-size: 14px;
   color: var(--color-text-muted);
+}
+/* Radar do protótipo: coluna central de até 1180px (Radar.dc.html). */
+[data-redesign="ligado"] [data-rd-agenda="radar-tela"] {
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
 }
 [data-redesign="ligado"] [data-rd-agenda="radar-aviso"] {
   border-radius: 12px;
@@ -5520,34 +6451,37 @@
 
 /* ---- Desempenho: filtros, abas ----------------------------------------- */
 [data-redesign="ligado"] [data-rd-metricas="filtros"] {
-  border-color: var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
+  padding: 0;
+  border: 0;
+  background: transparent;
   box-shadow: none;
 }
-[data-redesign="ligado"] [data-rd-metricas="filtros"] label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text-muted);
-}
 [data-redesign="ligado"] [data-rd-metricas="abas"] {
-  gap: 2px;
-  padding: 3px;
-  border-radius: 9px;
-  background: var(--color-surface-elevated);
+  gap: 4px;
+  height: auto;
+  padding: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
 }
 [data-redesign="ligado"] [data-rd-metricas="abas"] > [data-slot="tabs-trigger"] {
-  padding: 6px 14px;
-  border-radius: 7px;
-  font-size: 13px;
+  margin-bottom: -1px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: 14px;
   font-weight: 500;
   color: var(--color-text-muted);
+  box-shadow: none;
 }
 [data-redesign="ligado"] [data-rd-metricas="abas"] > [data-slot="tabs-trigger"][data-state="active"] {
-  background: var(--color-surface);
-  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+  background: transparent;
+  color: var(--color-accent);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+  box-shadow: none;
 }
 
 /* ---- Cartões de indicador: número grande + rótulo ---------------------- */
@@ -5565,11 +6499,11 @@
 }
 [data-redesign="ligado"] [data-rd-metricas="kpi"][aria-pressed="true"] {
   border-color: var(--color-accent);
-  background: var(--color-accent-soft);
+  box-shadow: 0 0 0 1px var(--color-accent);
 }
 [data-redesign="ligado"] [data-rd-metricas="kpi"] > span:nth-child(1) {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--color-text-muted);
 }
 [data-redesign="ligado"] [data-rd-metricas="kpi"] > span:nth-child(2) {
@@ -6362,6 +7296,56 @@
   font-size: 12.5px;
   font-weight: 600;
   color: var(--color-text-muted);
+}
+
+/* ── Onda 7 D: medidas exatas do protótipo v49 (PaginasSistema e irmãs) ──
+   Logo pequeno (19px de altura), ícone de 112px com desenho de 56px, rótulo
+   "Erro NNN" sem caixa alta, cartão de 480px com a sombra do protótipo e o
+   vão de 28px entre logo, cartão e rodapé. Só sob a chave ligada. */
+[data-redesign="ligado"] main[data-rd-sistema="pagina"] {
+  gap: 28px;
+}
+[data-redesign="ligado"] [data-rd-sistema="logo"] > :is(img, span, svg) {
+  height: 19px;
+  max-height: 19px;
+  width: auto;
+}
+[data-redesign="ligado"] [data-rd-sistema="logo"] > span:not([aria-label]):not([role]) {
+  font-size: 15px;
+}
+[data-redesign="ligado"] section[data-rd-sistema="cartao"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+[data-redesign="ligado"] [data-rd-sistema="cartao"] {
+  box-shadow: 0 8px 28px rgb(15 23 42 / 0.14), 0 1px 3px rgb(15 23 42 / 0.08);
+}
+[data-redesign="ligado"] section[data-rd-sistema="cartao"] > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+[data-redesign="ligado"] [data-rd-sistema="icone"] {
+  width: 112px;
+  height: 112px;
+  margin-bottom: 6px;
+  font-size: 56px;
+}
+[data-redesign="ligado"] [data-rd-sistema="rotulo"] {
+  text-transform: none;
+}
+[data-redesign="ligado"] section[data-rd-sistema="cartao"] [data-rd-sistema="acoes"] {
+  width: 100%;
+  margin-top: 8px;
+}
+[data-redesign="ligado"] [data-rd-sistema="aviso"][data-rd-motivo] {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-sistema="aviso"][data-rd-motivo] small {
+  font-size: 12.5px;
 }
 
 /* redesign: sistema — fim ─────────────────────── */
@@ -7340,6 +8324,2722 @@
   background: var(--color-surface-elevated);
 }
 /* redesign: ajustes — fim ─────────────────────── */
+
+/* redesign: respostas ───────────────────────────────
+   Respostas rápidas (/app/templates) como o protótipo v49
+   (`RespostasRapidas.dc.html`): faixa do título com "Nova resposta", aviso do
+   "/", e duas colunas — a lista (abas, busca, pastas) e o editor inline. As
+   peças são `data-rd-respostas` de `RespostasRedesign`/`EditorDeResposta`, que
+   só montam com a chave ligada. */
+[data-redesign="ligado"] [data-rd-respostas="pagina"] {
+  padding: 24px 28px 120px;
+  overflow-y: auto;
+}
+[data-redesign="ligado"] [data-rd-respostas="tela"] {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+[data-redesign="ligado"] [data-rd-respostas="cabecalho"] {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+[data-redesign="ligado"] [data-rd-respostas="cabecalho"] > div {
+  flex: 1;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-respostas="cabecalho"] h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-respostas="cabecalho"] p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-respostas="aviso"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-respostas="aviso"] > svg {
+  flex: none;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-respostas="atalho"] {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="colunas"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  [data-redesign="ligado"] [data-rd-respostas="colunas"] {
+    grid-template-columns: 400px minmax(0, 1fr);
+  }
+}
+
+/* ---- Lista ------------------------------------------------------------- */
+[data-redesign="ligado"] [data-rd-respostas="lista"] {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+[data-redesign="ligado"] [data-rd-respostas="abas"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-respostas="mais-acoes"] {
+  margin-left: auto;
+}
+[data-redesign="ligado"] [data-rd-respostas="aba"] {
+  margin-right: 14px;
+  padding: 10px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="aba"]:hover {
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-respostas="aba"][aria-pressed="true"] {
+  color: var(--color-accent);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-respostas="contagem"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="aba"][aria-pressed="true"] [data-rd-respostas="contagem"] {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-respostas="filtros"] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 8px;
+}
+[data-redesign="ligado"] [data-rd-respostas="busca"] {
+  position: relative;
+}
+[data-redesign="ligado"] [data-rd-respostas="busca"] > svg {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+[data-redesign="ligado"] [data-rd-respostas="busca"] > input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-respostas="busca"] > input:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-respostas="pastas"] {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-redesign="ligado"] [data-rd-respostas="pastas"]::-webkit-scrollbar {
+  display: none;
+}
+[data-redesign="ligado"] [data-rd-respostas="pasta"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="pasta"][aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="itens"] {
+  max-height: 560px;
+  overflow-y: auto;
+}
+[data-redesign="ligado"] [data-rd-respostas="itens"] > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-redesign="ligado"] [data-rd-respostas="item"] {
+  position: relative;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-respostas="item"] > button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px 12px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="item"]:hover {
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-respostas="item"][data-aberto="true"] {
+  background: var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-respostas="item"][data-aberto="true"]::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-respostas="item"][data-arrastando="true"] {
+  box-shadow: var(--rd-mt-sombra-hover);
+}
+[data-redesign="ligado"] [data-rd-respostas="item"] > button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-respostas="alca"] {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  display: inline-flex;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  cursor: grab;
+  opacity: 0;
+}
+[data-redesign="ligado"] [data-rd-respostas="item"]:hover [data-rd-respostas="alca"],
+[data-redesign="ligado"] [data-rd-respostas="alca"]:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  [data-redesign="ligado"] [data-rd-respostas="alca"] {
+    opacity: 1;
+  }
+}
+[data-redesign="ligado"] [data-rd-respostas="item-topo"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-respostas="item-titulo"] {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-respostas="selo-compartilhada"],
+[data-redesign="ligado"] [data-rd-respostas="selo-pasta"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="selo-compartilhada"] {
+  margin-left: auto;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-respostas="selo-pasta"] {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-respostas="item-resumo"] {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-respostas="item-meta"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-respostas="vazio"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 24px;
+  text-align: center;
+}
+[data-redesign="ligado"] [data-rd-respostas="vazio"] > strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="vazio"] > span {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* ---- Editor ------------------------------------------------------------ */
+[data-redesign="ligado"] [data-rd-respostas="editor"],
+[data-redesign="ligado"] [data-rd-respostas="editor-form"] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+[data-redesign="ligado"] [data-rd-respostas="editor"] {
+  padding: 20px 22px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-respostas="editor-topo"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+[data-redesign="ligado"] [data-rd-respostas="editor-topo"] > h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--color-text);
+  font-size: 16px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-respostas="apagar"] {
+  border-color: var(--color-border-strong);
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-respostas="apagar"]:hover {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-respostas="linha-titulo"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+@media (min-width: 640px) {
+  [data-redesign="ligado"] [data-rd-respostas="linha-titulo"] {
+    grid-template-columns: minmax(0, 1fr) 180px;
+  }
+}
+[data-redesign="ligado"] [data-rd-respostas="campo"] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-respostas="campo"][data-largura="pasta"] {
+  max-width: 260px;
+}
+[data-redesign="ligado"] [data-rd-respostas="campo"] > label,
+[data-redesign="ligado"] [data-rd-respostas="rotulo"] {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="inserir"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-respostas="variavel"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px dashed var(--color-accent);
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="variavel"]:hover {
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-respostas="dica"] {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-respostas="erro"] {
+  color: var(--color-error);
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-respostas="anexar"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 14px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 10px;
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="anexar"]:hover {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] input:focus-visible + [data-rd-respostas="anexar"] {
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-respostas="miniaturas"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-redesign="ligado"] [data-rd-respostas="miniaturas"] > li {
+  position: relative;
+}
+[data-redesign="ligado"] [data-rd-respostas="miniaturas"] img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  object-fit: cover;
+}
+[data-redesign="ligado"] [data-rd-respostas="miniaturas"] button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-respostas="audio"] {
+  width: 100%;
+  height: 36px;
+}
+[data-redesign="ligado"] [data-rd-respostas="anexo-audio"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-respostas="anexo-audio"] > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-redesign="ligado"] [data-rd-respostas="opcao"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+[data-redesign="ligado"] [data-rd-respostas="opcao"] > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-redesign="ligado"] [data-rd-respostas="opcao"] label {
+  font-size: 14px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="rodape"] {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+[data-redesign="ligado"] [data-rd-respostas="leitura-aviso"] {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-respostas="leitura-titulo"] {
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-respostas="leitura-texto"] {
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+/* redesign: respostas — fim ─────────────────────── */
+
+/* redesign: tamanhos do protótipo ───────────────────────────────
+   Degraus do v49 fora da escala do @theme. O TSX usa rd-fs-N (nunca
+   text-[Npx]) e o tamanho só vale com a chave ligada. */
+[data-redesign="ligado"] .rd-fs-10 {
+  font-size: 10px;
+}
+[data-redesign="ligado"] .rd-fs-11 {
+  font-size: 11px;
+}
+[data-redesign="ligado"] .rd-fs-13 {
+  font-size: 13px;
+}
+[data-redesign="ligado"] .rd-fs-15 {
+  font-size: 15px;
+}
+[data-redesign="ligado"] .rd-fs-22 {
+  font-size: 22px;
+}
+[data-redesign="ligado"] .rd-fs-28 {
+  font-size: 28px;
+}
+/* redesign: tamanhos do protótipo — fim ─────────────────────── */
+
+/* redesign: faturamento (onda 7) ───────────────────────────────
+   Protótipo v49 (Faturamento.dc.html): seletor segmentado de período e KPIs
+   de 3 colunas com valor grande. Só vale com a chave ligada. */
+[data-redesign="ligado"] [data-rd-faturamento="periodo"] {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-faturamento="periodo"] button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-faturamento="periodo"] button[aria-pressed="true"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 12%);
+}
+[data-redesign="ligado"] [data-rd-faturamento="periodo"] button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpis"] {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-faturamento="kpis"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi"] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi-titulo"] {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi-valor"] {
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi-nota"] {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+/* O período vai ao topo direito, na linha do título; as datas ficam compactas embaixo. */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-faturamento="tela"] {
+    position: relative;
+  }
+  [data-redesign="ligado"] [data-rd-faturamento="tela"] [data-rd-faturamento="periodo"] {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+}
+[data-redesign="ligado"] [data-rd-faturamento="datas"] {
+  align-items: center;
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-faturamento="datas"] label {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-faturamento="datas"] input {
+  padding: 4px 8px;
+  font-size: 13px;
+}
+/* redesign: faturamento (onda 7) — fim ─────────────────────── */
+
+/* redesign: onda7 metricas ───────────────────────────────
+   Onda 7: Métricas (/app/metrics) igual ao protótipo v49 (Metricas.dc.html).
+   Seletor segmentado de período no topo direito, "Meta do mês" como barra
+   compacta e a variação dos cartões contra o período anterior. TODA regra
+   começa por `[data-redesign="ligado"]`.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-metricas="tela"] {
+  position: relative;
+}
+[data-redesign="ligado"] [data-rd-metricas="periodo"] {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  overflow-x: auto;
+  border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-metricas="periodo"] > button {
+  padding: 6px 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-metricas="periodo"] > button[aria-pressed="true"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+[data-redesign="ligado"] [data-rd-metricas="periodo"] > button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+/* O período vai ao topo direito, na linha do título. */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-metricas="tela"] [data-rd-metricas="filtros"] > [data-rd-metricas="periodo"] {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+  }
+}
+/* Meta do mês: uma linha só, sem o respiro do cartão cheio. */
+[data-redesign="ligado"] [data-rd-meta="compacta"] {
+  padding-block: 0;
+  gap: 0;
+}
+[data-redesign="ligado"] [data-rd-meta="compacta"] > [data-slot="card-content"] {
+  padding-block: 12px;
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-metricas="meta-linha"] {
+    flex-wrap: wrap;
+  }
+  [data-redesign="ligado"] [data-rd-metricas="meta-linha"] > div:nth-child(2) {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+/* Variação contra o período anterior, sob o valor do cartão. */
+[data-redesign="ligado"] [data-rd-metricas="kpi-variacao"] {
+  font-size: 12px;
+  font-weight: 600;
+}
+/* redesign: onda7 metricas — fim ─────────────────────── */
+
+/* redesign: onda7 atividades ───────────────────────────────
+   Atividades.dc.html: números pequenos no topo direito do cabeçalho, busca e chips
+   logo abaixo do título, abas compactas em sublinhado. */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-atividades="tela"] {
+    position: relative;
+  }
+  [data-redesign="ligado"] [data-rd-atividades="tela"] [data-rd-atividades="resumo"] {
+    position: absolute;
+    top: 24px;
+    right: 24px;
+    text-align: right;
+  }
+}
+[data-redesign="ligado"] [data-rd-atividades="abas"] {
+  gap: 4px;
+  height: auto;
+  padding: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+}
+[data-redesign="ligado"] [data-rd-atividades="abas"] > [data-slot="tabs-trigger"] {
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-atividades="abas"] > [data-slot="tabs-trigger"][data-state="active"] {
+  border-bottom-color: var(--color-accent);
+  background: transparent;
+  color: var(--color-accent);
+  box-shadow: none;
+}
+/* redesign: onda7 atividades — fim ─────────────────────── */
+
+/* redesign: onda7 meu plano ───────────────────────────────
+   MeuPlano.dc.html: cartão "Plano atual" com borda de destaque, "Uso do plano" em grade 2x2 com
+   barra âmbar acima de 80%, "Comparar planos" e o resto recolhido em "Todos os itens do plano". */
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual"] {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 22px 24px;
+  border: 2px solid var(--color-accent);
+  border-radius: 14px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-icone"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-texto"] {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-linha"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-rotulo"] {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-nome"] {
+  font-weight: 700;
+  line-height: 1.2;
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-atual-sub"] {
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano"],
+[data-redesign="ligado"] [data-rd-ajustes="comparar-planos"] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano"] {
+  padding: 20px 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-ajustes="comparar-planos"] {
+  align-items: flex-start;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-cabecalho"] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-cabecalho"] h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-cabecalho"] span {
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-grade"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 36px;
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-grade"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="plano-atual"] {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-item"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-linha"] {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-nome"] {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-valor"] {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="uso-do-plano-aviso"] {
+  font-weight: 600;
+  color: var(--color-warning);
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-detalhes"] > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="plano-detalhes"] > summary:hover {
+  color: var(--color-text);
+}
+/* redesign: onda7 meu plano — fim ─────────────────────── */
+
+/* Agenda (onda 7, acabamento): o dia da semana nunca trunca; "N marcados" cede
+   primeiro (some quando a coluna é estreita); cartão de 1 h cabe sem cortar. */
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"] {
+  container-type: inline-size;
+  overflow: hidden;
+}
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"] > span:first-child {
+  flex: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+[data-redesign="ligado"] [data-rd-agenda="coluna-topo"] > span:nth-child(2) {
+  flex: none;
+}
+@container (max-width: 170px) {
+  [data-redesign="ligado"] [data-rd-agenda="coluna-contagem"] {
+    display: none;
+  }
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso"] {
+  gap: 1px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  line-height: 1.2;
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-avatar"] {
+  width: 16px;
+  height: 16px;
+}
+[data-redesign="ligado"] [data-rd-agenda="compromisso-contato"],
+[data-redesign="ligado"] [data-rd-agenda="compromisso-tipo"] {
+  line-height: 1.25;
+}
+
+/* Contatos (onda 7, acabamento): cabeçalho da tabela em caixa alta 11px/600,
+   apagado; setas de ordenação discretas e sem quebrar o rótulo. */
+[data-redesign="ligado"] [data-rd-contatos="tabela"] [data-slot="table-head"],
+[data-redesign="ligado"] [data-rd-contatos="tabela"] [data-slot="table-head"] button {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-contatos="tabela"] [data-slot="table-head"] button:hover {
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-contatos="tabela"] [data-slot="table-head"] button svg {
+  width: 9px;
+  height: 9px;
+  opacity: 0.6;
+}
+
+/* redesign: onda7 casco ───────────────────────────────
+   O casco do v49: trilho de 76px (MenuLateral recolhido por padrão), faixa de
+   abas de 44px (BarraDaArea) e o cabeçalho de página de ponta a ponta.
+   TODA regra começa por `[data-redesign="ligado"]`; desligada nada casa.
+   Cobrado por `tests/unit/redesign-onda7-casco.test.tsx`. */
+
+/* O selo do trilho (`.menu-badge` do v49): número preso ao ícone, na cor de
+   destaque, com aro da cor do menu. Os contadores são os de sempre; só o
+   desenho muda aqui. */
+[data-redesign="ligado"] [data-rd-casco="selo"] > span {
+  position: absolute;
+  top: -6px;
+  right: -11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 17px;
+  height: 17px;
+  margin: 0;
+  padding: 0 4px;
+  border: 2px solid var(--color-surface);
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Cabeçalho de página de ponta a ponta. No v49 o título, as ações e os
+   filtros ficam numa faixa branca que encosta no menu e na borda direita, e o
+   conteúdo tem 24px de respiro. A tela já declara esse respiro (p-6) e a faixa
+   o anula com margem negativa (ex.: `data-rd-agenda="topo"`); o respiro do
+   <main> do casco se somava e a faixa virava cartão com margem. Aqui o <main>
+   perde o respiro nas telas que têm o seu próprio — só no computador, e só
+   nelas: as telas que contam com o respiro do casco (IA, Automações) ficam
+   como estão. Tela nova de faixa de ponta a ponta entra nesta lista. */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] main[data-rd-casco="principal"]:has(
+      [data-rd-inicio="painel"],
+      [data-rd-agenda="tela"],
+      [data-rd-inicio="tarefas-tela"],
+      [data-rd-inicio="planos-tela"],
+      [data-rd-contatos="lista"],
+      [data-rd-conexoes="faixa"]
+    ) {
+    padding: 0;
+  }
+}
+
+/* Telas de IA e Automações (onda 7, passo 2): o cabeçalho vira a faixa branca
+   de ponta a ponta do v49 e o corpo fica sobre o fundo cinza.
+   - `data-rd-faixa="lista"` (raiz de ListaPadrao com `pontaAPonta` e das telas
+     com CabecalhoDeTela): a peça já é de ponta a ponta; só falta o <main> tirar
+     o respiro.
+   - `data-rd-faixa="tela"` / `"cabecalho"` (Agentes, Follow-ups, Automações,
+     Chave de IA própria): a raiz recebe o respiro de 24px e o cabeçalho o
+     anula com margem negativa, como a Agenda. */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] main[data-rd-casco="principal"]:has([data-rd-faixa]) {
+    padding: 0;
+  }
+  [data-redesign="ligado"] [data-rd-faixa="tela"] {
+    padding: 0 24px 24px;
+  }
+  [data-redesign="ligado"] [data-rd-faixa="tela"] [data-rd-faixa="cabecalho"] {
+    margin: 0 -24px;
+    padding: 20px 28px 14px;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+  [data-redesign="ligado"] [data-rd-faixa="tela"] [data-rd-faixa="cabecalho"] p {
+    max-width: 520px;
+  }
+}
+/* Agentes: título, ação, busca e chips moram DENTRO do cabeçalho (a faixa branca),
+   sem sobreposição por grade; a ação fica inteira, alinhada ao título. A faixa de
+   duas linhas: título + ação em cima, busca + chips + contador embaixo. */
+[data-redesign="ligado"] [data-rd-faixa="cabecalho"] > [data-rd-ia="faixa-topo"] {
+  align-items: center;
+  align-self: stretch;
+  width: 100%;
+}
+[data-redesign="ligado"] [data-rd-faixa="cabecalho"] > [data-rd-ia="faixa-topo"] > :first-child {
+  min-width: 0;
+  flex: 1 1 24rem;
+}
+/* Com a ação na grade (Automações ≥1280px) o cabeçalho ocupa a linha inteira e a ação
+   passa por cima dele, no mesmo lugar de antes. `!important` só no encaixe: as regras
+   de grade que ele vence têm especificidade maior por causa dos `:has`. */
+@media (min-width: 1280px) {
+  [data-redesign="ligado"] [data-rd-automacoes="pagina"][data-rd-faixa="tela"]:has(> [data-rd-automacoes="conteudo"] > [data-rd-automacoes="barra"]) > [data-rd-faixa="cabecalho"] {
+    grid-column: 1 / -1 !important;
+  }
+  [data-redesign="ligado"] [data-rd-automacoes="pagina"][data-rd-faixa="tela"] [data-rd-automacoes="barra"] > [data-rd-automacoes="acoes"] {
+    position: relative;
+    z-index: 1;
+    margin: 20px 4px 0 0;
+  }
+}
+/* "Chaves secretas" mora no grupo de ações (à esquerda de Importar): o link do
+   cabeçalho some só quando o do grupo existe (em qualquer largura). */
+[data-redesign="ligado"] [data-rd-automacoes="pagina"]:has(> [data-rd-automacoes="conteudo"] > [data-rd-automacoes="barra"] > [data-rd-automacoes="acoes"] > [data-rd-automacoes="link-secundario"]) > [data-rd-automacoes="cabecalho"] > [data-rd-automacoes="link-secundario"] {
+  display: none;
+}
+
+/* Lupa na busca: um recuo só, para a peça compartilhada. O campo do projeto
+   recebe `padding-left: 12px` por regra de especificidade alta (bloco "Campo de
+   texto"), e o ícone caía por cima do texto. */
+[data-redesign="ligado"] [data-rd-lupa="campo"] {
+  position: relative;
+}
+[data-redesign="ligado"] [data-rd-lupa="campo"] > svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  /* A classe -translate-y-1/2 do Tailwind 4 usa a propriedade `translate`, que
+     soma com este `transform`: o ícone subia 8px. */
+  translate: none;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+[data-redesign="ligado"] [data-rd-lupa="campo"] input[data-slot="input"] {
+  padding-left: 36px !important;
+}
+
+/* Automações e Follow-ups: chips de filtro em segmento sem borda e ações do
+   cartão em texto. As regras de antes (onda 4) perdiam em especificidade para
+   as do botão do projeto (`[data-slot="button"][class~="border-border"]`). */
+[data-redesign="ligado"] [data-rd-automacoes="filtros"] > [data-slot="button"][data-variant] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-automacoes="filtros"] > [data-slot="button"][data-variant][aria-pressed="true"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] [data-slot="button"][data-variant] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] [data-slot="button"][data-variant]:hover:not(:disabled) {
+  background: var(--color-surface-elevated);
+}
+/* Excluir fica à direita do rodapé. */
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] [data-slot="button"].text-destructive {
+  margin-left: auto;
+}
+/* redesign: onda7 casco — fim ─────────────────────── */
+
+/* redesign: onda7 conversas ───────────────────────────────
+   Protótipo v49 (Conversas.dc.html): compositor com ferramentas à esquerda,
+   "Sugerir resposta" em contorno e "Enviar" à direita; dica de teclado ao
+   lado das abas; seleção em lote só sob demanda; abas da lista compactas. */
+[data-redesign="ligado"] [data-rd-chat="modos-linha"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+[data-redesign="ligado"] [data-rd-chat="modos-linha"] > [data-rd-chat="modos"] {
+  margin-bottom: 0;
+}
+[data-redesign="ligado"] [data-rd-chat="dica"] {
+  min-width: 0;
+  color: var(--color-text-muted);
+  text-align: right;
+}
+@media (max-width: 767.98px) {
+  [data-redesign="ligado"] [data-rd-chat="dica"] {
+    display: none;
+  }
+}
+[data-redesign="ligado"] [data-rd-chat="sugerir"] {
+  height: 32px;
+  border-color: var(--rd-chat-ia-borda);
+  background: transparent;
+  color: var(--color-ia);
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-chat="sugerir"]:hover:not(:disabled) {
+  background: var(--rd-chat-ia-soft);
+  color: var(--color-ia);
+}
+[data-redesign="ligado"] [data-rd-chat="agendar"] {
+  display: inline-flex;
+  margin-left: auto;
+}
+[data-redesign="ligado"] [data-rd-chat="caixa"] > [data-rd-chat="enviar"] {
+  margin-left: 0;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-chat="caixa"] > [data-rd-chat="enviar"]:disabled {
+  opacity: 0.55;
+}
+
+/* Seleção em lote: a caixa da linha e "Selecionar todas" só aparecem sob
+   demanda (passar o mouse, foco por teclado ou já haver algo marcado). */
+[data-redesign="ligado"] [data-rd-selecao="desligada"] [data-rd-chat="caixa-linha"] {
+  position: absolute;
+  top: 12px;
+  left: 4px;
+  z-index: 2;
+  margin: 0;
+  opacity: 0;
+}
+[data-redesign="ligado"] [data-rd-selecao="desligada"] [data-rd-chat="linha"]:hover [data-rd-chat="caixa-linha"],
+[data-redesign="ligado"] [data-rd-selecao="desligada"] [data-rd-chat="caixa-linha"]:focus-visible {
+  opacity: 1;
+}
+[data-redesign="ligado"] [data-rd-selecao="desligada"] [data-rd-chat="selecionar-todas"] {
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+  border-bottom-width: 0;
+}
+[data-redesign="ligado"] [data-rd-selecao="desligada"] [data-rd-chat="selecionar-todas"]:focus-within {
+  max-height: 40px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-bottom-width: 1px;
+}
+
+/* Abas da lista (Automático / Fila / Minhas / Todas) inteiras na coluna. */
+[data-redesign="ligado"] [data-rd-chat="aba-folga"] {
+  display: none;
+}
+[data-redesign="ligado"] [data-rd-chat="abas"] {
+  column-gap: 10px;
+  justify-content: space-between;
+}
+[data-redesign="ligado"] [data-rd-chat="aba"] {
+  padding: 10px 0;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-chat="aba-n"] {
+  min-width: 16px;
+  height: 16px;
+  margin-left: 3px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+/* redesign: onda7 conversas — fim ─────────────────────── */
+
+/* redesign: onda7 ia ───────────────────────────────────────────────────
+   Agentes, Follow-ups e Chave de IA própria iguais ao protótipo v49
+   (AgentesIA, FollowUps, ChaveIAPropria). Peças novas: etiqueta, interruptor,
+   filtros-rd, faixa-info, faixa-aviso, provedor-cartao. Tudo sob
+   [data-redesign="ligado"]; desligada nenhuma regra casa.
+   ───────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-ia="etiqueta"] {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ia="etiqueta"][data-estado="ligado"] {
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+[data-redesign="ligado"] [data-rd-ia="etiqueta"][data-estado="desligado"],
+[data-redesign="ligado"] [data-rd-ia="etiqueta"][data-estado="aviso"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] [data-rd-ia="agente-cartao"] [data-rd-ia="selos"] {
+  margin: 4px 0 0;
+}
+[data-redesign="ligado"] [data-rd-ia="agente-cartao"],
+[data-redesign="ligado"] [data-rd-ia="regua-cartao"],
+[data-redesign="ligado"] [data-rd-ia="provedor-cartao"] {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+[data-redesign="ligado"] [data-rd-ia="agente-cartao"]:hover,
+[data-redesign="ligado"] [data-rd-ia="regua-cartao"]:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+[data-redesign="ligado"] [data-rd-ia="agente-cartao"] h3,
+[data-redesign="ligado"] [data-rd-ia="regua-titulo"] h3 {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+[data-redesign="ligado"] [data-rd-ia="agente-cartao"] [data-rd-ia="cartao-rodape"] {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-ia="agente-cartao"] [data-rd-ia="cartao-rodape"] [data-slot="button"] {
+  height: 30px;
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-ia="interruptor"] {
+  flex: none;
+}
+[data-redesign="ligado"] [data-rd-ia="interruptor"][data-state="checked"] {
+  background: var(--color-accent);
+}
+
+/* ── Agentes: busca, chips com contagem e "N agentes na lista" ── */
+[data-redesign="ligado"] [data-rd-ia="filtros-rd"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+[data-redesign="ligado"] [data-rd-ia="filtros-rd"] [data-rd-ia="busca"] {
+  position: relative;
+  width: 240px;
+  max-width: 100%;
+}
+[data-redesign="ligado"] [data-rd-ia="filtros-rd"] [data-rd-ia="busca"] > svg {
+  position: absolute;
+  top: 12px;
+  left: 11px;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+[data-redesign="ligado"] [data-rd-ia="filtros-rd"] [data-rd-ia="busca"] input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-ia="chips"] {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-ia="chips"] > button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-ia="chips"] > button[aria-pressed="true"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+[data-redesign="ligado"] [data-rd-ia="chips"] > button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-ia="contador"] {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+/* ── Follow-ups: faixa informativa, resumo ao lado das abas, cartões de régua ── */
+[data-redesign="ligado"] [data-rd-ia="faixa-info"] {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+[data-redesign="ligado"] [data-rd-ia="faixa-info"] > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-ia="regua-titulo"],
+[data-redesign="ligado"] [data-rd-ia="regua-corpo"] {
+  color: var(--color-text);
+  text-decoration: none;
+}
+[data-redesign="ligado"] [data-rd-ia="resumo-reguas"] {
+  font-size: 13px;
+}
+
+/* ── Chave de IA própria: selo, faixa de aviso, cartões por provedor ── */
+[data-redesign="ligado"] [data-rd-ia="cabecalho-chave"] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+[data-redesign="ligado"] [data-rd-ia="faixa-aviso"] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 18px;
+  border: 1px solid var(--color-warning);
+  border-radius: 10px;
+  background: var(--color-warning-bg);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-ia="faixa-aviso"] > strong {
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-ia="saiba-mais"] > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-ia="saiba-mais"] > p {
+  margin-top: 8px;
+  max-width: 820px;
+}
+[data-redesign="ligado"] [data-rd-ia="provedor-cartao"] h2 {
+  font-size: 16px;
+  line-height: 1.3;
+}
+[data-redesign="ligado"] [data-rd-ia="provedores"] [data-rd-ia="avatar"] {
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+}
+/* redesign: onda7 ia — fim ─────────────────────────────────────────── */
+/* redesign: onda7 automacoes ───────────────────────────────
+   Lista de Automações igual ao v49: "Chaves secretas" ao lado dos botões do
+   topo, 4 números, cartão com ícone, última execução com a contagem do mês e
+   ações em texto. Tudo sob a chave ligada. */
+[data-redesign="ligado"] [data-rd-automacoes="cabecalho"] {
+  flex-wrap: nowrap;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cabecalho"] > div {
+  min-width: 0;
+  flex: 1;
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-automacoes="cabecalho"] {
+    flex-wrap: wrap;
+  }
+}
+[data-redesign="ligado"] input[data-rd-automacoes="busca"] {
+  padding-left: 34px;
+}
+[data-redesign="ligado"] [data-rd-automacoes="kpis"] {
+  margin: 0;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] button {
+  height: 30px;
+  padding: 0 10px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] button svg {
+  display: none;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] button:hover:not(:disabled) {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] button[data-testid="delete-followup-flow"] {
+  margin-left: auto;
+}
+[data-redesign="ligado"] [data-rd-automacoes="cartao-rodape"] button[data-testid="delete-followup-flow"]:hover:not(:disabled) {
+  color: var(--color-error-fg);
+}
+/* redesign: onda7 automacoes — fim ─────────────────────── */
+
+/* redesign: onda7 configuracoes C ───────────────────────────────
+   App no celular, LGPD, Recursos opcionais e Servidor MCP externo
+   (AppCelular / LGPD / RecursosOpcionais / ServidorMCP .dc.html).
+   TODA regra começa por `[data-redesign="ligado"]`; peças vêm de
+   `data-rd-ajustes` (`lib/redesign/ajustes.ts`). */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-configuracoes="area"] > div[data-rd-ajustes="pagina-cfg"][data-rd-faixa="tela"] {
+    max-width: none;
+    gap: 18px;
+  }
+}
+[data-redesign="ligado"] [data-rd-ajustes="pagina-cfg"] [data-rd-faixa="cabecalho"] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pagina-cfg"] [data-rd-faixa="cabecalho"] h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pagina-cfg"] [data-rd-faixa="cabecalho"] p {
+  margin: 0;
+  max-width: 760px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+/* Cartão do protótipo (.cartao-cfg): 12px de raio, 20x22, vão de 14. */
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  padding: 20px 22px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  list-style: none;
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] h2,
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] h3 {
+  font-size: 16px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] label > span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] input[readonly] {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+/* Grade de duas colunas (cartões lado a lado). */
+[data-redesign="ligado"] [data-rd-ajustes="grade-cfg"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 900px) {
+  [data-redesign="ligado"] [data-rd-ajustes="grade-cfg"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+[data-redesign="ligado"] ul[data-rd-ajustes="grade-cfg"] {
+  gap: 16px;
+}
+
+/* Coluna única de largura de formulário (Servidor MCP). */
+[data-redesign="ligado"] div[data-rd-ajustes="lista-cfg"] {
+  display: flex;
+  max-width: 720px;
+  flex-direction: column;
+  gap: 18px;
+}
+[data-redesign="ligado"] details[data-rd-ajustes="lista-cfg"] > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] [data-slot="card"][data-rd-ajustes="lista-cfg"] {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Cabeça do cartão: ícone, texto e controle na mesma linha. */
+[data-redesign="ligado"] div[data-rd-ajustes="linha-pedido"] {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+[data-redesign="ligado"] div[data-rd-ajustes="linha-pedido"] > div:not([data-rd-ajustes]) {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="icone-q"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] div[data-rd-ajustes="icone-q"][role="img"] {
+  width: 156px;
+  height: 156px;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 12px;
+  background: #ffffff;
+}
+[data-redesign="ligado"] [data-rd-ajustes="icone-q"] img {
+  display: block;
+}
+
+/* Interruptor (.switch): 40x24, só leitura em Recursos opcionais. */
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"] {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-border-strong);
+  cursor: default;
+}
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"][aria-checked="true"] {
+  background: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"] > span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+[data-redesign="ligado"] [data-rd-ajustes="interruptor"][aria-checked="true"] > span {
+  left: 19px;
+}
+
+/* Pílula / segmento (abas iPhone/Android, Abertos/Encerrados/Todos, etiquetas). */
+[data-redesign="ligado"] span[data-rd-ajustes="pilula"] {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] div[data-rd-ajustes="pilula"] {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] div[data-rd-ajustes="pilula"] > button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+[data-redesign="ligado"] div[data-rd-ajustes="pilula"] > button:is([aria-selected="true"], [aria-pressed="true"]) {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+[data-redesign="ligado"] div[data-rd-ajustes="pilula"] > button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* Passos numerados. */
+[data-redesign="ligado"] ol[data-rd-ajustes="passos-cfg"] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 0 20px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Faixas: informativa (cinza) e de aviso (amarela). */
+[data-redesign="ligado"] p[data-rd-ajustes="aviso-info"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] p[data-rd-ajustes="aviso-info"] > svg {
+  flex: none;
+}
+[data-redesign="ligado"] p[data-rd-ajustes="aviso-amarelo"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--color-warning-bg);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"] {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"][data-status="received"],
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"][data-status="completed"] {
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"][data-status="processing"],
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"][data-status="pending_review"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] span[data-rd-ajustes="aviso-info"][data-status="failed"] {
+  background: var(--color-error-bg);
+  color: var(--color-error-fg);
+}
+
+/* Rodapé do cartão / fila de botões. */
+[data-redesign="ligado"] div[data-rd-ajustes="acoes-cfg"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+[data-redesign="ligado"] li[data-rd-ajustes="cartao-cfg"] > div[data-rd-ajustes="acoes-cfg"] {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] li[data-rd-ajustes="cartao-cfg"] > div[data-rd-ajustes="acoes-cfg"] > span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Campo com botão ao lado ("Mostrar" da chave). */
+[data-redesign="ligado"] [data-rd-ajustes="campo-com-botao"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="campo-com-botao"] > input {
+  flex: 1;
+}
+
+/* LGPD: lista de pedidos dentro do cartão, linhas altas com chevron. */
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] [data-slot="table-head"] {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] tr[data-rd-ajustes="linha-pedido"] > td:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] tr[data-rd-ajustes="linha-pedido"] > td:first-child [data-rd-ajustes="icone-q"] {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+[data-redesign="ligado"] tr[data-rd-ajustes="linha-pedido"] small {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] tr[data-rd-ajustes="linha-pedido"] > td[data-tom="erro"] > span {
+  color: var(--color-error-fg);
+  font-weight: 600;
+}
+/* redesign: onda7 configuracoes C — fim ─────────────────────── */
+
+/* redesign: onda7 equipe, distribuição e tags ───────────────────────────────
+   Equipe (Pessoas), Distribuição de atendimento e Tags, v49. Marcas
+   `data-rd-ajustes` / `data-rd-configuracoes`; toda regra começa por
+   `[data-redesign="ligado"]`. Cobrado por redesign-onda7-equipe/-distribuicao/-tags. */
+
+/* ---- Equipe › Pessoas ---- */
+[data-redesign="ligado"] [data-rd-ajustes="selo-de-aba"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-barra"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-busca"] {
+  box-sizing: border-box;
+  width: 280px;
+  max-width: 100%;
+  height: 38px;
+  padding: 0 12px 0 36px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-resumo"] {
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-cabeca"],
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-cabeca"] {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] {
+  min-height: 58px;
+  border-top: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"][data-revogado="sim"] {
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="pessoa"] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="papel"],
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="setores"] {
+  flex: none;
+  width: 128px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="status"],
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="carga"] {
+  flex: none;
+  width: 104px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="capacidade"] {
+  flex: none;
+  width: 186px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-tabela"] [data-col="menu"] {
+  flex: none;
+  width: 36px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoa"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoa"] > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoa-nome"] {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoa-email"] {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-ajustes="avatar"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-size: 13px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-ajustes="seletor"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="seletor"]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="selo-papel"],
+[data-redesign="ligado"] [data-rd-ajustes="selo-sem-acesso"],
+[data-redesign="ligado"] [data-rd-ajustes="pilula"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  font-size: 12px;
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-ajustes="selo-sem-acesso"] {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-ajustes="setores-da-pessoa"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="status"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="ponto"] {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="status"][data-tom="ok"] [data-rd-ajustes="ponto"] {
+  background: var(--color-success);
+}
+[data-redesign="ligado"] [data-rd-ajustes="status"][data-tom="aviso"] [data-rd-ajustes="ponto"] {
+  background: var(--color-warning);
+}
+[data-redesign="ligado"] [data-rd-ajustes="capacidade"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="capacidade-campo"] {
+  box-sizing: border-box;
+  width: 48px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  text-align: center;
+}
+[data-redesign="ligado"] [data-rd-ajustes="carga"] {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="carga-texto"] {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-ajustes="carga-trilho"] {
+  display: block;
+  width: 88px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-ajustes="carga-barra"] {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-ajustes="carga-barra"][data-cheia="sim"] {
+  background: var(--color-warning);
+}
+[data-redesign="ligado"] [data-rd-ajustes="mudo"] {
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="pessoas-vazio"] {
+  padding: 32px 16px;
+  border-top: 1px solid var(--color-border);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="papeis"] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-ajustes="papeis"] h2 {
+  margin: 0;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-ajustes="papeis-grade"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="papeis-grade"] p {
+  margin: 0;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="papeis-grade"] strong {
+  font-weight: 600;
+  color: var(--color-text);
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-cabeca"] {
+    display: none;
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="pessoas-linha"] {
+    flex-wrap: wrap;
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="papeis-grade"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- Distribuição de atendimento ---- */
+[data-redesign="ligado"] [data-rd-ajustes="ancoras"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="ancoras"] > span {
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-ajustes="ancoras"] a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+[data-redesign="ligado"] [data-rd-ajustes="ancoras"] a:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-ajustes="secao"][id^="sec-"] {
+  scroll-margin-top: 16px;
+}
+[data-redesign="ligado"] [data-rd-ajustes="linha"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+  gap: 2px 24px;
+  align-items: center;
+  max-width: none;
+}
+[data-redesign="ligado"] [data-rd-ajustes="linha"] > label {
+  grid-column: 1;
+  grid-row: 1;
+}
+[data-redesign="ligado"] [data-rd-ajustes="linha"] > :is(input, select) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-ajustes="linha"] > p {
+  grid-column: 1;
+  grid-row: 2;
+}
+[data-redesign="ligado"] [data-rd-ajustes="linha"] > [data-rd-ajustes="seletor"] {
+  min-height: 38px;
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-ajustes="linha"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-redesign="ligado"] [data-rd-ajustes="linha"] > :is(label, input, select, p) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+/* ---- Tags ---- */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-faixa="tela"] > [data-rd-configuracoes="cabecalho"]:has(> [data-rd-configuracoes="nova-etiqueta"]) {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 16px;
+  }
+}
+[data-redesign="ligado"] [data-rd-configuracoes="cabecalho"] > div:first-child:has(+ [data-rd-configuracoes="nova-etiqueta"]) {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="nova-etiqueta"] {
+  margin-top: 22px;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="nova-etiqueta"]:has([role="group"]) {
+  flex: 1 1 100%;
+  margin-top: 0;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="barra-de-busca"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="barra-de-busca"] > span {
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="etiqueta"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="etiqueta"] > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="ponto-de-cor"] {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="etiqueta-nome"] {
+  font-size: 14px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="etiqueta-descricao"] {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table thead {
+  background: transparent;
+}
+[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table th {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table td:last-child button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table td:last-child button:last-child {
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-configuracoes="nota"] {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+/* redesign: onda7 equipe, distribuição e tags — fim ─────────────────────── */
+
+/* redesign: páginas públicas do cliente final (onda 7) ──────────
+   Protótipo v49 (PaginaExclusaoDados/Privacidade/Termos): marca com avatar
+   redondo e nome em 17px sobre o fundo da página, coluna de 720px, índice de
+   âncoras em pílulas. Só com a chave ligada. */
+[data-redesign="ligado"] [data-rd-sistema="cabecalho"] {
+  border-bottom: 0;
+  background: transparent;
+}
+[data-redesign="ligado"] [data-rd-sistema="cabecalho"] > div,
+[data-redesign="ligado"] [data-rd-sistema="pagina"] > main {
+  max-width: 720px;
+}
+[data-redesign="ligado"] [data-rd-sistema="cabecalho"] [data-rd-sistema="marca"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-sistema="avatar"] {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-size: 16px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-sistema="indice"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-sistema="documento"] [data-rd-sistema="indice"] a:not([data-slot="button"]) {
+  padding: 6px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-decoration: none;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-sistema="documento"] [data-rd-sistema="indice"] a:hover {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-sistema="secao"] {
+  scroll-margin-top: 16px;
+}
+/* redesign: páginas públicas do cliente final — fim ─────────── */
+
+/* Onda 7 E casco da plataforma ───────────────────────────────
+   Menu por seções do v49 (PlatEmpresas/PlatAdmins): selo roxo "PLATAFORMA",
+   títulos de seção em versalete, "Voltar para o CRM", cartão do usuário e a
+   faixa fina de informação no topo do conteúdo (aviso de SMTP). A tarja amarela
+   "Modo plataforma" e o topo com a busca somem no desktop; a busca mora no menu.
+   TODA regra começa por `[data-redesign="ligado"]`.
+   Cobrado por `tests/unit/redesign-onda7-plataforma-casco.test.tsx`. */
+[data-redesign="ligado"] [data-rd-plataforma="menu-selo"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--plat);
+  color: var(--plat-fg);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+[data-redesign="ligado"] [data-rd-plataforma="menu-busca"] > button {
+  width: 100%;
+  justify-content: flex-start;
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  border-radius: 10px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="menu-busca"] kbd {
+  margin-left: auto;
+}
+[data-redesign="ligado"] [data-rd-plataforma="menu-grupo"] {
+  padding: 12px 12px 4px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="menu-lista"] {
+  gap: 0;
+}
+[data-redesign="ligado"] [data-rd-plataforma="menu-rodape"] [data-rd-plataforma="menu-item"] {
+  width: 100%;
+}
+[data-redesign="ligado"] [data-rd-plataforma="menu-usuario"] {
+  padding: 8px 12px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="menu-usuario"] > span[aria-hidden] {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--plat);
+  color: var(--plat-fg);
+  font-size: 12px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-plataforma="menu-usuario"] > span:not([aria-hidden]) {
+  line-height: 1.25;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-plataforma="menu-usuario"] small {
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-info"] {
+  background: var(--color-accent-soft);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  line-height: 1.5;
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-info"] svg {
+  flex: none;
+  color: var(--color-accent);
+}
+/* Onda 7 E casco da plataforma — fim ─────────────────────── */
+
+/* Onda 7 E formularios ─────────────────────────────────────
+   Telas de configuração de /admin (E-mail, Meta, Google, Destinos internos,
+   Cadastro, Marca, Recursos opcionais, Configuração): cabeçalho branco de ponta
+   a ponta (data-rd-faixa="cabecalho", o mecanismo da onda 7) e o conteúdo em
+   cartões de borda suave, com rótulos e ajudas na escala do protótipo v49.
+   Só apresentação: nenhum controle muda. O <main> do /admin é marcado por
+   data-rd-plataforma="conteudo" (não por data-rd-casco).
+   ───────────────────────────────────────────────────────────── */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] main[data-rd-plataforma="conteudo"]:has([data-rd-faixa="tela"]) {
+    padding: 0;
+  }
+}
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] {
+  max-width: none;
+  margin-inline: 0;
+}
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] > :not([data-rd-faixa="cabecalho"]) {
+  width: 100%;
+  max-width: 56rem;
+}
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] {
+    padding-top: 0;
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] > [data-rd-faixa="cabecalho"] + * {
+    margin-top: 24px;
+  }
+}
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] [data-slot="card"] {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] [data-slot="card"] p.text-xs {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+/* Avisos: faixa de atenção do protótipo (fundo suave, sem sombra). */
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] [class*="bg-warning-bg"] {
+  border-radius: 10px;
+  border: 1px solid var(--color-warning);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+  font-size: 13px;
+}
+/* Título do formulário = título das listas: mesma família (a da tela), 24px, peso 700, sem o
+   tracking-tight da classe do h1. */
+[data-redesign="ligado"] [data-rd-plataforma="formulario"][data-rd-faixa="tela"] [data-rd-faixa="cabecalho"] h1 {
+  font-family: inherit;
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: normal;
+  margin: 0;
+}
+/* Onda 7 E formularios — fim ────────────────────────────── */
+
+/* Onda 7 E listas1 ───────────────────────────────────────────
+   Painel, Incidentes, Empresas, Usuários e Admins da plataforma no padrão
+   lista do v49: cabeçalho de ponta a ponta (o <main> do /admin tira o respiro
+   quando a tela traz `data-rd-faixa`) e o aviso dos admins como faixa de info. */
+@media (min-width: 768px) {
+  [data-redesign="ligado"] [data-rd-plataforma="conteudo"]:has([data-rd-faixa]) {
+    padding: 0;
+  }
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-info"] [role="note"] {
+  align-items: center;
+  gap: 10px;
+  padding: 10px 28px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  background: var(--color-info-bg);
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-info"] [role="note"] p {
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-info"] [role="note"] > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  row-gap: 2px;
+}
+[data-redesign="ligado"] [data-rd-faixa="lista"] table tbody tr:last-child {
+  border-bottom: 0;
+}
+/* Onda 7 E listas1 — fim ──────────────────────────────────── */
+
+/* Onda 7 E listas2 ─────────────────────────────────────
+   Padrão lista do v49 em Auditoria, LGPD, Uso, Módulos, Extensões e Caixa de
+   entrada (/admin). Peças `data-rd-plataforma` de `components/redesign/PlataformaTela.tsx`:
+   cabeçalho de ponta a ponta (o <main> do painel perde o respiro quando a tela
+   traz a faixa), KPIs pequenos à direita, busca com lupa, chips com contador,
+   "N de N" e tabela em cartão. Tudo sob `[data-redesign="ligado"]`, só tokens. */
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"]:has([data-rd-plataforma="faixa-tela"]) {
+  padding: 0;
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-cabecalho"] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 28px 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-topo"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-titulo"] {
+  flex: 1 1 15rem;
+  min-width: 15rem;
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-titulo"] p {
+  max-width: 560px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="kpis"] {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-redesign="ligado"] [data-rd-plataforma="kpis"] li {
+  display: flex;
+  flex-direction: column;
+}
+[data-redesign="ligado"] [data-rd-plataforma="kpis"] strong {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-plataforma="kpis"] span {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-acoes"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="faixa-corpo"] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 28px 40px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="busca-linha"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="busca-campo"] {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+[data-redesign="ligado"] [data-rd-plataforma="busca-campo"] svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+[data-redesign="ligado"] [data-rd-plataforma="busca-campo"] input {
+  box-sizing: border-box;
+  width: 300px;
+  max-width: 100%;
+  height: 38px;
+  padding: 0 12px 0 36px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="chips"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="chip"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] [data-rd-plataforma="chip"]:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-plataforma="chip"][aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-plataforma="chip-contagem"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  font-size: 11px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-plataforma="chip"][aria-pressed="true"] [data-rd-plataforma="chip-contagem"] {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-plataforma="contador"] {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-plataforma="vazio"] {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="selo-estado"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="selo-estado"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+[data-redesign="ligado"] [data-rd-plataforma="selo-estado"][data-tom="ok"] {
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+[data-redesign="ligado"] [data-rd-plataforma="selo-estado"][data-tom="atencao"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] [data-rd-plataforma="selo-estado"][data-tom="erro"] {
+  background: var(--color-error-bg);
+  color: var(--color-error-fg);
+}
+[data-redesign="ligado"] [data-rd-plataforma="lista-cartao"] {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+@media (max-width: 640px) {
+  [data-redesign="ligado"] [data-rd-plataforma="faixa-cabecalho"] {
+    padding: 16px;
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="faixa-corpo"] {
+    padding: 16px 16px 32px;
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="busca-campo"] input {
+    width: 100%;
+  }
+}
+/* Tabelas cruas (Módulos, Extensões): mesmo desenho da tabela de `ui/table` no cartão. */
+[data-redesign="ligado"] [data-rd-plataforma="tabela"] > table th {
+  height: 40px;
+  padding: 0 16px;
+  background: var(--color-surface-elevated);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="tabela"] > table td {
+  height: 54px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+[data-redesign="ligado"] [data-rd-plataforma="tabela"] > table tbody tr:last-child td {
+  border-bottom: 0;
+}
+[data-redesign="ligado"] [data-rd-plataforma="tabela"] > table td [data-rd-plataforma="nome"] {
+  font-weight: 600;
+}
+/* Caixa de entrada: a faixa de cima da coluna de conversas (a tela é lista + conversa, não tabela). */
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 28px 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+/* A caixa de entrada ocupa o <main> inteiro: faixa de ponta a ponta no topo,
+   lista + conversa embaixo (sem o respiro do <main>). */
+[data-redesign="ligado"] main[data-rd-plataforma="conteudo"]:has([data-rd-plataforma="inbox-tela"]) {
+  padding: 0;
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] p {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] [data-rd-plataforma="busca-linha"] {
+  gap: 10px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] [data-rd-plataforma="busca-campo"] {
+  width: 100%;
+  max-width: 320px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] [data-rd-plataforma="chip"] {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-plataforma="inbox-cabecalho"] [data-rd-plataforma="contador"] {
+  margin-left: auto;
+  font-size: 13px;
+}
+/* Onda 7 E listas2 — fim ─────────────────────────────── */
 
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,

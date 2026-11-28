@@ -19,6 +19,8 @@ import {
   type IncidentSeverity,
 } from "@/hooks/useAdminIncidents";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { IncidentesLigado } from "@/components/admin/redesign/ListasDaPlataforma";
 
 const STATUS_OPTIONS: { value: IncidentStatus; label: string }[] = [
   { value: "open", label: "Abertos" },
@@ -34,6 +36,7 @@ const SEVERITY_OPTIONS: { value: IncidentSeverity; label: string }[] = [
 
 export function IncidentsClient() {
   const t = useT();
+  const ligado = useRedesign();
   const [filters, setFilters] = useState<AdminIncidentsFilters>({
     status: "open",
   });
@@ -43,6 +46,39 @@ export function IncidentsClient() {
 
   const rows = data?.pages.flatMap((p) => p.data ?? []) ?? [];
   const total = rows.length;
+
+  const seletorDeStatus = (
+    <Select
+      value={filters.status ?? "open"}
+      onValueChange={(v) =>
+        setFilters((f) => ({ ...f, status: v as IncidentStatus }))
+      }
+    >
+      <SelectTrigger className="w-[160px]">
+        <SelectValue placeholder={t("Status")} />
+      </SelectTrigger>
+      <SelectContent>
+        {STATUS_OPTIONS.map((opt) => (
+          <SelectItem key={opt.value} value={opt.value}>
+            {t(opt.label)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
+  if (ligado) {
+    return (
+      <IncidentesLigado
+        linhas={rows}
+        carregando={isLoading}
+        temMais={!!hasNextPage}
+        buscandoMais={isFetchingNextPage}
+        aoCarregarMais={() => void fetchNextPage()}
+        filtroDeServidor={seletorDeStatus}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -60,23 +96,7 @@ export function IncidentsClient() {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3">
-        <Select
-          value={filters.status ?? "open"}
-          onValueChange={(v) =>
-            setFilters((f) => ({ ...f, status: v as IncidentStatus }))
-          }
-        >
-          <SelectTrigger className="w-[160px]">
-            <SelectValue placeholder={t("Status")} />
-          </SelectTrigger>
-          <SelectContent>
-            {STATUS_OPTIONS.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {t(opt.label)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {seletorDeStatus}
 
         <Select
           value={filters.severity ?? "all"}

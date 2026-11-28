@@ -43,6 +43,8 @@ export interface ProvedorSuportado {
   ondePegarAChave: string;
   /** Como a chave começa — vira placeholder do campo, para a pessoa reconhecer que copiou a coisa certa. */
   prefixoDaChave: string;
+  /** Aparece na tela de chaves mesmo sem credencial (os provedores de sempre). */
+  emDestaque?: true;
 }
 
 /**
@@ -65,6 +67,7 @@ export const PROVEDOR_POR_ASSINATURA = "openai-assinatura";
 export const PROVEDORES = [
   {
     id: "anthropic",
+    emDestaque: true,
     rotulo: "Anthropic (Claude)",
     quandoUsar:
       "O padrão recomendado para conversar com o cliente: é o que melhor segue instruções longas e usa as ferramentas do CRM.",
@@ -75,6 +78,7 @@ export const PROVEDORES = [
   },
   {
     id: "openai",
+    emDestaque: true,
     rotulo: "OpenAI (GPT)",
     quandoUsar:
       "Na configuração padrão, transcreve áudio. Para indexar material, uma chave OpenAI ou OpenRouter atende ao mesmo modelo de embedding.",
@@ -103,6 +107,7 @@ export const PROVEDORES = [
   },
   {
     id: "google",
+    emDestaque: true,
     rotulo: "Google (Gemini)",
     quandoUsar:
       "Alternativa com contexto muito longo e custo baixo para tarefas de classificação.",

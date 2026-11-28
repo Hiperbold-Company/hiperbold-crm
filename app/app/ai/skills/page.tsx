@@ -8,6 +8,7 @@ import { temVersaoNovaNoCatalogo } from "@/lib/ai/skills/versao-nova-catalogo";
 import { compararSkill, type ComparativoEntrada } from "@/lib/ai/skills/comparativo";
 import type { SkillsState } from "@/hooks/ai/useSkills";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { SkillsClient } from "./_client";
 
 export const dynamic = "force-dynamic";
@@ -86,6 +87,15 @@ export default async function SkillsPage() {
 
   const initialState: SkillsState = { installed, catalog };
   const idioma = user.idioma;
+
+  // Com o redesign, o cabeçalho é da própria lista (ListaPadrao).
+  if (await redesignNaRequisicao()) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <SkillsClient initialState={initialState} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">

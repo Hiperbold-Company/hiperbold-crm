@@ -15,7 +15,11 @@
  */
 import { redirect } from "next/navigation";
 
+import { CartaoDoRecurso } from "@/components/recursos-opcionais/CartaoDoRecurso";
 import { LinhaDoRecurso } from "@/components/recursos-opcionais/LinhaDoRecurso";
+import { planoDaOrganizacao } from "@/lib/billing/planos/plano-da-organizacao";
+import { logger } from "@/lib/logger";
+import { Info } from "@/lib/ui/icons";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK, type Role } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -54,6 +58,14 @@ export default async function RecursosOpcionaisPage() {
     dono ||
     (r.quemDecide !== "dono_do_servidor" && ROLE_RANK[activeOrg.role] >= ROLE_RANK[PAPEL_QUE_DECIDE[r.quemDecide]]);
 
+  const redesign = await redesignNaRequisicao();
+  const ra = marcaDosAjustes(redesign);
+  const Linha = redesign ? CartaoDoRecurso : LinhaDoRecurso;
+  // O aviso do plano só diz o plano atual: o catálogo não sabe que recurso exige que plano.
+  const nomeDoPlano = redesign
+    ? (await planoDaOrganizacao(createAdminClient(), activeOrg.orgId, logger)).plano?.name ?? null
+    : null;
+
   const modulos = MODULOS_DA_EMPRESA;
   const daEmpresa = RECURSOS_OPCIONAIS.filter((r) => r.nivel === "organizacao");
   const deCadaAgente = RECURSOS_OPCIONAIS.filter((r) => r.nivel === "agente");
@@ -68,7 +80,7 @@ export default async function RecursosOpcionaisPage() {
       ? traduzir("Desligado por quem administra o servidor", idioma)
       : traduzir(ROTULO_DO_ESTADO[estado], idioma);
     return (
-      <LinhaDoRecurso
+      <Linha
         key={r.id}
         recurso={r}
         estado={estado}
@@ -80,16 +92,36 @@ export default async function RecursosOpcionaisPage() {
   };
 
   return (
-    <div className="flex h-full flex-col gap-8 overflow-y-auto p-6">
-      <header data-rd-ajustes={marcaDosAjustes(await redesignNaRequisicao())("cabecalho")} className="space-y-1">
+    <div
+      className="flex h-full flex-col gap-8 overflow-y-auto p-6"
+      data-rd-ajustes={ra("pagina-cfg")}
+      data-rd-faixa={redesign ? "tela" : undefined}
+    >
+      <header
+        data-rd-ajustes={ra("cabecalho")}
+        data-rd-faixa={redesign ? "cabecalho" : undefined}
+        className="space-y-1"
+      >
         <h1 className="text-2xl font-semibold tracking-tight">{traduzir("Recursos opcionais", idioma)}</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          {traduzir(
-            "Tudo o que se liga e desliga, num lugar só. Cada recurso continua sendo ligado na tela dele: o botão Ajustar leva até lá.",
-            idioma,
-          )}
+          {redesign
+            ? traduzir(
+                "Ligue só o que a sua empresa usa. O que ficar desligado some do menu, e os dados continuam guardados.",
+                idioma,
+              )
+            : traduzir(
+                "Tudo o que se liga e desliga, num lugar só. Cada recurso continua sendo ligado na tela dele: o botão Ajustar leva até lá.",
+                idioma,
+              )}
         </p>
       </header>
+
+      {nomeDoPlano ? (
+        <p data-rd-ajustes="aviso-info" role="note">
+          <Info size={16} aria-hidden />
+          {traduzir("Seu plano atual é o {plano}.", idioma).replace("{plano}", nomeDoPlano)}
+        </p>
+      ) : null}
 
       <section className="space-y-3" aria-labelledby="recursos-modulos">
         <div className="space-y-1">
@@ -103,12 +135,12 @@ export default async function RecursosOpcionaisPage() {
             )}
           </p>
         </div>
-        <ul className="space-y-3">
+        <ul className="space-y-3" data-rd-ajustes={ra("grade-cfg")}>
           {modulos.map((r) => {
             const estado = estadoDoRecurso(r, fontes);
             const porta = r.modulo ? portaDoModuloNaEmpresa(r.modulo) : null;
             return (
-              <LinhaDoRecurso
+              <Linha
                 key={r.id}
                 recurso={r}
                 estado={estado}
@@ -135,7 +167,7 @@ export default async function RecursosOpcionaisPage() {
         <h2 id="recursos-empresa" className="text-lg font-semibold">
           {traduzir("Da sua empresa", idioma)}
         </h2>
-        <ul className="space-y-3">{daEmpresa.map(linha)}</ul>
+        <ul className="space-y-3" data-rd-ajustes={ra("grade-cfg")}>{daEmpresa.map(linha)}</ul>
       </section>
 
       <section className="space-y-3" aria-labelledby="recursos-agente">
@@ -147,7 +179,7 @@ export default async function RecursosOpcionaisPage() {
             {traduzir("Estes se ligam em cada agente, em Agente de IA › Agentes.", idioma)}
           </p>
         </div>
-        <ul className="space-y-3">{deCadaAgente.map(linha)}</ul>
+        <ul className="space-y-3" data-rd-ajustes={ra("grade-cfg")}>{deCadaAgente.map(linha)}</ul>
       </section>
     </div>
   );

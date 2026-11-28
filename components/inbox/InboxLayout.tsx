@@ -806,7 +806,14 @@ export function InboxLayout({
   }, [faixa, fichaOcupaEspaco, aplicarLarguras]);
 
   /** O que vale AGORA na tela: o ajuste salvo, ou o padrão da faixa. */
-  const efetivas: LargurasDoInbox | null = larguras ?? (faixa ? largurasPadrao(faixa) : null);
+  const efetivas: LargurasDoInbox | null = larguras ??
+    (faixa
+      ? rd("grade") && faixa.id === "xl"
+        ? { ...largurasPadrao(faixa), lista: 300 } // o padrão do v49, igual ao CSS acima
+        : rd("grade") && faixa.id === "2xl"
+          ? { ...largurasPadrao(faixa), lista: 340, ficha: 320 } // v49 na tela larga, igual ao CSS
+          : largurasPadrao(faixa)
+      : null);
 
   const estiloDaGrade: CSSProperties | undefined =
     faixa && larguras
@@ -939,6 +946,14 @@ export function InboxLayout({
         painelRecolhido
           ? "xl:grid-cols-[272px_1fr_2.75rem] 2xl:grid-cols-[300px_1fr_2.75rem]"
           : "xl:grid-cols-[272px_1fr_296px] 2xl:grid-cols-[300px_1fr_320px]",
+        // Protótipo v49: lista de 340px e ficha de 320px (desenhado na tela
+        // larga, `2xl`); no `xl` a lista fica em 300px para a conversa não
+        // espremer. Só com a chave ligada; o arraste salvo continua mandando
+        // (vai no `style`).
+        rd("grade") &&
+          (painelRecolhido
+            ? "xl:grid-cols-[300px_1fr_2.75rem] 2xl:grid-cols-[340px_1fr_2.75rem]"
+            : "xl:grid-cols-[300px_1fr_296px] 2xl:grid-cols-[340px_1fr_320px]"),
       )}
       style={estiloDaGrade}
       /*

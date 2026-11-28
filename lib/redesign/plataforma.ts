@@ -38,7 +38,13 @@ export type PecaDaPlataforma =
   | "cabecalho-da-empresa"
   | "selo"
   | "grade-de-cartoes"
-  | "formulario";
+  | "formulario"
+  // onda 7 E: o casco do v49 (menu por seções, selo, cartão do usuário, faixa info)
+  | "menu-selo"
+  | "menu-grupo"
+  | "menu-busca"
+  | "menu-usuario"
+  | "faixa-info";
 
 export type MarcaDaPlataforma = (peca: PecaDaPlataforma) => PecaDaPlataforma | undefined;
 
@@ -49,4 +55,88 @@ export function marcaDaPlataforma(ligado: boolean): MarcaDaPlataforma {
 
 export function useMarcaDaPlataforma(): MarcaDaPlataforma {
   return marcaDaPlataforma(useRedesign());
+}
+
+/**
+ * AS SEÇÕES DO MENU DA PLATAFORMA NO v49 (só com a chave ligada).
+ *
+ * A lista de telas continua a de `lib/admin/navegacao.ts` (fonte única, também
+ * da busca ⌘K); aqui só se decide em que seção cada uma cai e com que rótulo.
+ * Tela que não estiver aqui cai em "Sistema" com o rótulo que já tem, então
+ * item novo nunca some do menu. Os textos são chaves do dicionário (`t()`).
+ */
+export interface SecaoDoMenuDaPlataforma {
+  titulo: string;
+  itens: readonly { href: string; rotulo: string }[];
+}
+
+export const SECOES_DO_MENU_DA_PLATAFORMA: readonly SecaoDoMenuDaPlataforma[] = [
+  {
+    titulo: "Visão geral",
+    itens: [
+      { href: "/admin/dashboard", rotulo: "Painel" },
+      { href: "/admin/incidents", rotulo: "Incidentes" },
+      { href: "/admin/relatos", rotulo: "Relatos" },
+    ],
+  },
+  {
+    titulo: "Clientes",
+    itens: [
+      { href: "/admin/tenants", rotulo: "Empresas" },
+      { href: "/admin/users", rotulo: "Usuários" },
+      { href: "/admin/cobranca", rotulo: "Cobrança" },
+      { href: "/admin/usage", rotulo: "Uso" },
+      { href: "/admin/cadastro", rotulo: "Cadastro" },
+    ],
+  },
+  {
+    titulo: "Produto",
+    itens: [
+      { href: "/admin/modulos", rotulo: "Módulos" },
+      { href: "/admin/extensoes", rotulo: "Extensões" },
+      { href: "/admin/marca", rotulo: "Marca da instalação" },
+    ],
+  },
+  {
+    titulo: "Canais",
+    itens: [
+      { href: "/admin/meta", rotulo: "Meta" },
+      { href: "/admin/google", rotulo: "Google" },
+      { href: "/admin/email", rotulo: "E-mail" },
+      { href: "/admin/inbox", rotulo: "Caixa de entrada" },
+      { href: "/admin/destinos-internos", rotulo: "Destinos internos" },
+    ],
+  },
+  {
+    titulo: "Segurança",
+    itens: [
+      { href: "/admin/platform-admins", rotulo: "Admins da plataforma" },
+      { href: "/admin/audit", rotulo: "Auditoria" },
+      { href: "/admin/lgpd", rotulo: "LGPD" },
+      { href: "/admin/configuracao", rotulo: "Credenciais" },
+    ],
+  },
+  {
+    titulo: "Sistema",
+    itens: [{ href: "/admin/sistema", rotulo: "Recursos opcionais" }],
+  },
+];
+
+/** Distribui os destinos do admin nas seções; o que não tem lugar vai para a última. */
+export function secoesDoMenuDaPlataforma<D extends { href: string; label: string }>(
+  destinos: readonly D[],
+): { titulo: string; itens: { destino: D; rotulo: string }[] }[] {
+  const usados = new Set<string>();
+  const secoes = SECOES_DO_MENU_DA_PLATAFORMA.map((secao) => ({
+    titulo: secao.titulo,
+    itens: secao.itens.flatMap((i) => {
+      const destino = destinos.find((d) => d.href === i.href);
+      if (!destino) return [];
+      usados.add(destino.href);
+      return [{ destino, rotulo: i.rotulo }];
+    }),
+  }));
+  const sobras = destinos.filter((d) => !usados.has(d.href));
+  secoes.at(-1)?.itens.push(...sobras.map((d) => ({ destino: d, rotulo: d.label })));
+  return secoes.filter((s) => s.itens.length > 0);
 }

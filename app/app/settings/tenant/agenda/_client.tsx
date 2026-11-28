@@ -31,6 +31,10 @@ import {
   type UnidadeDeAntecedencia,
 } from "@/lib/agenda/lembretes";
 import { apiClient } from "@/lib/api/client";
+import { ListaPadrao } from "@/components/redesign/ListaPadrao";
+import { SeloDeStatus } from "@/components/redesign/SeloDeStatus";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { Plus } from "@/lib/ui/icons";
 
 export interface TipoRow {
   service_enabled?: boolean;
@@ -439,7 +443,10 @@ export function TiposDeAgendamentoClient({
   podeMudarAgendaDosColegas,
   meetAbertoLigado,
   podeMudarMeetAberto,
+  ajuda,
 }: {
+  /** Link de ajuda da tela; só o redesign o usa (o cabeçalho da página some). */
+  ajuda?: React.ReactNode;
   tiposIniciais: TipoRow[];
   canais?: CanalParaLembrete[];
   erroCanais?: string | null;
@@ -464,6 +471,7 @@ export function TiposDeAgendamentoClient({
   podeMudarMeetAberto: boolean;
 }) {
   const t = useT();
+  const ligado = useRedesign();
   const router = useRouter();
   // A moeda da organização é a régua do preço padrão digitado aqui (#3367).
   // O leitor de sessão devolve a MESMA coluna que `moedaDaOrganizacao` lê no
@@ -514,12 +522,8 @@ export function TiposDeAgendamentoClient({
     }
   }
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="tipos-de-agendamento-config">
-      {podeEditar && servicoId && <ConfiguracaoDoServico key={servicoId} typeId={servicoId} name={tiposIniciais.find((x) => x.id === servicoId)?.name ?? ""} pessoas={pessoas} onClose={() => setServicoId(null)} onEditType={() => { setEditandoId(servicoId); setServicoId(null); }}/>}
-      {podeEditar ? (
-        <div>
-          {criando ? (
+  // Peças da tela, definidas uma vez e usadas pela lista de sempre e pela do redesign.
+  const formularioNovo = (
             <form
               data-testid="form-novo-tipo"
               className="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2"
@@ -634,113 +638,9 @@ export function TiposDeAgendamentoClient({
                 </Button>
               </div>
             </form>
-          ) : (
-            <Button size="sm" data-testid="abrir-novo-tipo" onClick={() => setCriando(true)}>
-              {t("Novo tipo de agendamento")}
-            </Button>
-          )}
-        </div>
-      ) : null}
-
-      <ul className="flex flex-col gap-2" data-testid="lista-de-tipos">
-        {/*
-          TRÊS ESTADOS, NÃO DOIS. "A consulta falhou" nunca pode ser desenhada
-          como "não há nada": foi assim que esta tela disse "nenhum tipo" com
-          quatro tipos ativos no banco, enquanto a API recusava criar um deles
-          por duplicidade. Quem lê "ainda não existe" vai CRIAR — e leva um erro
-          que não explica nada.
-        */}
-        {erroDeLeitura ? (
-          <li
-            data-testid="erro-ao-ler-tipos"
-            role="alert"
-            className="rounded-lg border border-destructive/50 bg-destructive/5 p-4 text-sm"
-          >
-            <p className="font-medium text-destructive">
-              {t("Não consegui carregar os tipos de agendamento.")}
-            </p>
-            <p className="mt-1 text-text-muted">
-              {t(
-                "Isto é uma falha de leitura, não uma lista vazia — pode haver tipos cadastrados que não estão aparecendo. Recarregue a página; se continuar, avise quem cuida da instalação.",
-              )}
-            </p>
-            <p className="mt-1 font-mono text-xs text-text-muted">{erroDeLeitura}</p>
-          </li>
-        ) : tiposIniciais.length === 0 ? (
-          <li
-            data-testid="sem-tipos"
-            className="rounded-lg border border-border bg-surface p-4 text-sm text-text-muted"
-          >
-            {t(
-              "Nenhum tipo de agendamento ainda. Crie o primeiro para que a Agenda tenha o que oferecer.",
-            )}
-          </li>
-        ) : null}
-        {tiposIniciais.map((tipo) => (
-          <li
-            key={tipo.id}
-            data-testid={`tipo-${tipo.id}`}
-            className={`rounded-lg border border-border bg-surface p-3 ${tipo.is_active ? "" : "opacity-60"}`}
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Sem t(): é o nome que quem opera digitou no campo acima, não
-                  rótulo do sistema — traduzir trocaria "Retorno" por
-                  "Seguimiento" (chave existente, de outro contexto). */}
-              <span className="text-sm font-medium text-text">{tipo.name}</span>
-              <span className="rounded-full border border-border px-2 py-0.5 text-2xs text-text-muted">
-                {t(rotuloDe(CATEGORIAS, tipo.category))}
-              </span>
-              <span className="text-xs tabular-nums text-text-muted">{tipo.duration_minutes} min</span>
-              <span className="text-xs text-text-muted">{t(rotuloDe(LOCAIS, tipo.location_kind))}</span>
-              {tipo.service_enabled && <span className="text-xs text-text-muted">{tipo.booking_mode === "collective_limited" ? `${t("Coletivo com capacidade")} · ${tipo.service_capacity}` : tipo.booking_mode === "collective_unlimited" ? t("Coletivo sem limite automático") : t("Individual por profissional")}</span>}
-              {!tipo.default_owner_user_id && !tipo.service_enabled ? (
-                // O aviso existe porque o sintoma é MUDO: sem dono, a tela de
-                // marcar simplesmente não mostra horário, sem dizer por quê.
-                //
-                // E ele É A PORTA quando há como resolver. Antes era um `<span>`
-                // inerte: acusava o estado e a única saída era descobrir sozinho
-                // que o botão "Editar" abre um seletor de responsável. Acusar sem
-                // oferecer caminho é o mesmo defeito do aviso da Agenda que não
-                // levava aos horários — dito duas vezes no mesmo produto.
-                //
-                // Mesmo `data-testid` nos dois ramos: ele é contrato de quem lê a
-                // tela, e trocá-lo faria a cerca existente parar de encontrar o
-                // aviso sem nada acusar.
-                podeEditar ? (
-                  <button
-                    type="button"
-                    data-testid={`sem-dono-${tipo.id}`}
-                    onClick={() => setEditandoId(tipo.id)}
-                    className="text-xs text-warning underline underline-offset-2"
-                  >
-                    {t("sem responsável — definir quem atende")}
-                  </button>
-                ) : (
-                  <span data-testid={`sem-dono-${tipo.id}`} className="text-xs text-warning">
-                    {t("sem responsável — não aparece para marcar")}
-                  </span>
-                )
-              ) : null}
-              {tipo.reminder_enabled ? (
-                // O estado tem de aparecer SEM abrir o formulário: um aviso que
-                // sai sozinho para o telefone do cliente é a última coisa que
-                // pode viver escondida atrás de um clique em "Editar".
-                <span
-                  data-testid={`lembrete-ligado-${tipo.id}`}
-                  className="text-xs text-text-muted tabular-nums"
-                >
-                  {t("avisa o cliente")}{" "}
-                  {[tipo.reminder_minutes_before, ...(tipo.reminder_extra_offsets_minutes ?? [])]
-                    .sort((a, b) => b - a)
-                    .join(", ")}{" "}
-                  min {t("antes")}
-                  {tipo.reminder_body || Object.keys(tipo.reminder_bodies ?? {}).length > 0
-                    ? ` · ${t("texto próprio")}`
-                    : ""}
-                </span>
-              ) : null}
-              {!tipo.is_active ? <span className="text-xs text-text-subtle">{tipo.service_enabled ? t("Rascunho: novas reservas estão desativadas.") : t("desativado")}</span> : null}
-              {podeEditar ? (
+  );
+  const acoesDoTipo = (tipo: TipoRow) =>
+              podeEditar ? (
                 <span className="ml-auto flex flex-wrap gap-1">
                   {(tipo.is_active || !tipo.service_enabled) && <Button variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal text-left" onClick={() => { setServicoId(servicoId === tipo.id ? null : tipo.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t("Configurar")} {tipo.name}</Button>}
                   <Button
@@ -793,10 +693,8 @@ export function TiposDeAgendamentoClient({
                     </Button>
                   )}
                 </span>
-              ) : null}
-            </div>
-
-            {editandoId === tipo.id ? (
+              ) : null;
+  const formularioDeEdicao = (tipo: TipoRow) => (
               <form
                 data-testid={`form-editar-${tipo.id}`}
                 className="mt-3 flex flex-col gap-3 border-t border-border pt-3"
@@ -954,10 +852,9 @@ export function TiposDeAgendamentoClient({
                   </Button>
                 </div>
               </form>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+  );
+  const secoesGerais = (
+    <>
       {podeConfigurarGoogle && <details className="rounded-lg border border-border bg-surface p-4"><summary className="cursor-pointer font-semibold">{t("Contas e calendários Google")}</summary><div className="mt-4"><AgendasConectadas /></div></details>}
       <details className="rounded-lg border border-border bg-surface p-4"><summary className="cursor-pointer font-semibold">{t("Regras gerais da agenda")}</summary><div className="mt-4 space-y-4">
         <TituloDaAgenda tituloInicial={tituloDaAgenda} podeEditar={podeEditar}/>
@@ -977,6 +874,282 @@ export function TiposDeAgendamentoClient({
       <MeetComAcessoAberto ligadoInicial={meetAbertoLigado} podeMudar={podeMudarMeetAberto}/>
       <DiasBloqueados podeEditar={podeEditar}/>
       </div></details>
+    </>
+  );
+
+  if (ligado) {
+    const quemAtende = (tipo: TipoRow) =>
+      tipo.default_owner_user_id ? (pessoas.find((p) => p.id === tipo.default_owner_user_id)?.nome ?? null) : null;
+    const duracao = (min: number) =>
+      min % 60 === 0 && min >= 60 ? `${min / 60} h` : `${min} min`;
+    const ativos = tiposIniciais.filter((x) => x.is_active).length;
+    const temFaixa = erroDeLeitura !== null || (podeEditar && (criando || servicoId !== null));
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="tipos-de-agendamento-config">
+        <ListaPadrao<TipoRow>
+          rotulo={t("Tipos de agendamento")}
+          descricao={t("O que se pode marcar, quanto dura, onde acontece e quem atende.")}
+          pontaAPonta
+          contador={(n, total) => t("{n} de {total} tipos").replace("{n}", String(n)).replace("{total}", String(total))}
+          acoes={
+            podeEditar ? (
+              <Button type="button" data-testid="abrir-novo-tipo" onClick={() => setCriando(true)}>
+                <Plus size={14} weight="bold" aria-hidden />
+                {t("Novo tipo")}
+              </Button>
+            ) : null
+          }
+          faixa={
+            temFaixa ? (
+              <div className="flex flex-col gap-4 px-7 pt-4">
+                {erroDeLeitura ? (
+                  <div
+                    data-testid="erro-ao-ler-tipos"
+                    role="alert"
+                    className="rounded-lg border border-border bg-surface p-4 text-sm"
+                  >
+                    <p className="font-medium text-destructive">{t("Não consegui carregar os tipos de agendamento.")}</p>
+                    <p className="mt-1 text-text-muted">
+                      {t(
+                        "Isto é uma falha de leitura, não uma lista vazia — pode haver tipos cadastrados que não estão aparecendo. Recarregue a página; se continuar, avise quem cuida da instalação.",
+                      )}
+                    </p>
+                    <p className="mt-1 font-mono text-xs text-text-muted">{erroDeLeitura}</p>
+                  </div>
+                ) : null}
+                {podeEditar && servicoId ? (
+                  <ConfiguracaoDoServico
+                    key={servicoId}
+                    typeId={servicoId}
+                    name={tiposIniciais.find((x) => x.id === servicoId)?.name ?? ""}
+                    pessoas={pessoas}
+                    onClose={() => setServicoId(null)}
+                    onEditType={() => {
+                      setEditandoId(servicoId);
+                      setServicoId(null);
+                    }}
+                  />
+                ) : null}
+                {podeEditar && criando ? formularioNovo : null}
+              </div>
+            ) : undefined
+          }
+          resumo={[]}
+          busca={{ placeholder: t("Buscar por nome ou quem atende") }}
+          pilulas={[
+            { id: "todos", rotulo: t("Todos"), contagem: tiposIniciais.length },
+            { id: "ativo", rotulo: t("Ativo"), contagem: ativos },
+            { id: "inativo", rotulo: t("Inativo"), contagem: tiposIniciais.length - ativos },
+          ]}
+          colunas={[
+            {
+              id: "nome",
+              titulo: t("Nome"),
+              celula: (tipo) => (
+                <span className="flex flex-col">
+                  <span className="font-semibold">{tipo.name}</span>
+                  {tipo.description ? (
+                    <span className="text-xs text-[var(--color-text-muted)]">{tipo.description}</span>
+                  ) : null}
+                </span>
+              ),
+            },
+            { id: "duracao", titulo: t("Duração"), celula: (tipo) => duracao(tipo.duration_minutes) },
+            { id: "local", titulo: t("Local"), celula: (tipo) => t(rotuloDe(LOCAIS, tipo.location_kind)) },
+            {
+              id: "quem",
+              titulo: t("Quem atende"),
+              celula: (tipo) =>
+                quemAtende(tipo) ??
+                (tipo.service_enabled ? "—" : <span className="text-[var(--color-warning-fg)]">{t("Sem responsável")}</span>),
+            },
+            {
+              id: "status",
+              titulo: t("Status"),
+              celula: (tipo) =>
+                tipo.is_active ? (
+                  <SeloDeStatus tom="ok">{t("Ativo")}</SeloDeStatus>
+                ) : tipo.service_enabled ? (
+                  <SeloDeStatus tom="atencao">{t("Rascunho")}</SeloDeStatus>
+                ) : (
+                  <SeloDeStatus tom="neutro">{t("Inativo")}</SeloDeStatus>
+                ),
+            },
+          ]}
+          linhas={tiposIniciais}
+          chave={(tipo) => tipo.id}
+          filtrar={(tipo, { busca, pilula }) => {
+            if (pilula === "ativo" && !tipo.is_active) return false;
+            if (pilula === "inativo" && tipo.is_active) return false;
+            const q = busca.trim().toLowerCase();
+            if (!q) return true;
+            return [tipo.name, tipo.description ?? "", quemAtende(tipo) ?? ""].some((x) => x.toLowerCase().includes(q));
+          }}
+          tituloDoPainel={(tipo) => tipo.name}
+          painel={(tipo) => (
+            <div className="flex flex-col gap-4" data-testid={`tipo-${tipo.id}`}>
+              <dl className="m-0 flex flex-col text-sm">
+                {[
+                  [t("Categoria"), t(rotuloDe(CATEGORIAS, tipo.category))],
+                  [t("Duração"), duracao(tipo.duration_minutes)],
+                  [t("Local"), t(rotuloDe(LOCAIS, tipo.location_kind))],
+                  [t("Quem atende"), quemAtende(tipo) ?? t("Sem responsável")],
+                  [
+                    t("Aviso ao cliente"),
+                    tipo.reminder_enabled
+                      ? `${[tipo.reminder_minutes_before, ...(tipo.reminder_extra_offsets_minutes ?? [])]
+                          .sort((a, b) => b - a)
+                          .join(", ")} min ${t("antes")}`
+                      : t("desativado"),
+                  ],
+                ].map(([rotulo, valor]) => (
+                  <div
+                    key={rotulo}
+                    className="flex justify-between gap-4 border-b border-[var(--color-border)] py-2 last:border-b-0"
+                  >
+                    <dt className="flex-none text-[var(--color-text-muted)]">{rotulo}</dt>
+                    <dd className="m-0 text-right font-medium">{valor}</dd>
+                  </div>
+                ))}
+              </dl>
+              {acoesDoTipo(tipo)}
+              {editandoId === tipo.id ? formularioDeEdicao(tipo) : null}
+            </div>
+          )}
+          vazio={t("Nenhum tipo de agendamento ainda. Crie o primeiro para que a Agenda tenha o que oferecer.")}
+          rodape={
+            <div className="flex w-full flex-col gap-4 text-left" data-rd-tipos="secoes">
+              {ajuda}
+              {secoesGerais}
+            </div>
+          }
+        />
+      </div>
+    );
+  }
+
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="tipos-de-agendamento-config">
+      {podeEditar && servicoId && <ConfiguracaoDoServico key={servicoId} typeId={servicoId} name={tiposIniciais.find((x) => x.id === servicoId)?.name ?? ""} pessoas={pessoas} onClose={() => setServicoId(null)} onEditType={() => { setEditandoId(servicoId); setServicoId(null); }}/>}
+      {podeEditar ? (
+        <div>
+          {criando ? (
+              formularioNovo
+          ) : (
+            <Button size="sm" data-testid="abrir-novo-tipo" onClick={() => setCriando(true)}>
+              {t("Novo tipo de agendamento")}
+            </Button>
+          )}
+        </div>
+      ) : null}
+
+      <ul className="flex flex-col gap-2" data-testid="lista-de-tipos">
+        {/*
+          TRÊS ESTADOS, NÃO DOIS. "A consulta falhou" nunca pode ser desenhada
+          como "não há nada": foi assim que esta tela disse "nenhum tipo" com
+          quatro tipos ativos no banco, enquanto a API recusava criar um deles
+          por duplicidade. Quem lê "ainda não existe" vai CRIAR — e leva um erro
+          que não explica nada.
+        */}
+        {erroDeLeitura ? (
+          <li
+            data-testid="erro-ao-ler-tipos"
+            role="alert"
+            className="rounded-lg border border-destructive/50 bg-destructive/5 p-4 text-sm"
+          >
+            <p className="font-medium text-destructive">
+              {t("Não consegui carregar os tipos de agendamento.")}
+            </p>
+            <p className="mt-1 text-text-muted">
+              {t(
+                "Isto é uma falha de leitura, não uma lista vazia — pode haver tipos cadastrados que não estão aparecendo. Recarregue a página; se continuar, avise quem cuida da instalação.",
+              )}
+            </p>
+            <p className="mt-1 font-mono text-xs text-text-muted">{erroDeLeitura}</p>
+          </li>
+        ) : tiposIniciais.length === 0 ? (
+          <li
+            data-testid="sem-tipos"
+            className="rounded-lg border border-border bg-surface p-4 text-sm text-text-muted"
+          >
+            {t(
+              "Nenhum tipo de agendamento ainda. Crie o primeiro para que a Agenda tenha o que oferecer.",
+            )}
+          </li>
+        ) : null}
+        {tiposIniciais.map((tipo) => (
+          <li
+            key={tipo.id}
+            data-testid={`tipo-${tipo.id}`}
+            className={`rounded-lg border border-border bg-surface p-3 ${tipo.is_active ? "" : "opacity-60"}`}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Sem t(): é o nome que quem opera digitou no campo acima, não
+                  rótulo do sistema — traduzir trocaria "Retorno" por
+                  "Seguimiento" (chave existente, de outro contexto). */}
+              <span className="text-sm font-medium text-text">{tipo.name}</span>
+              <span className="rounded-full border border-border px-2 py-0.5 text-2xs text-text-muted">
+                {t(rotuloDe(CATEGORIAS, tipo.category))}
+              </span>
+              <span className="text-xs tabular-nums text-text-muted">{tipo.duration_minutes} min</span>
+              <span className="text-xs text-text-muted">{t(rotuloDe(LOCAIS, tipo.location_kind))}</span>
+              {tipo.service_enabled && <span className="text-xs text-text-muted">{tipo.booking_mode === "collective_limited" ? `${t("Coletivo com capacidade")} · ${tipo.service_capacity}` : tipo.booking_mode === "collective_unlimited" ? t("Coletivo sem limite automático") : t("Individual por profissional")}</span>}
+              {!tipo.default_owner_user_id && !tipo.service_enabled ? (
+                // O aviso existe porque o sintoma é MUDO: sem dono, a tela de
+                // marcar simplesmente não mostra horário, sem dizer por quê.
+                //
+                // E ele É A PORTA quando há como resolver. Antes era um `<span>`
+                // inerte: acusava o estado e a única saída era descobrir sozinho
+                // que o botão "Editar" abre um seletor de responsável. Acusar sem
+                // oferecer caminho é o mesmo defeito do aviso da Agenda que não
+                // levava aos horários — dito duas vezes no mesmo produto.
+                //
+                // Mesmo `data-testid` nos dois ramos: ele é contrato de quem lê a
+                // tela, e trocá-lo faria a cerca existente parar de encontrar o
+                // aviso sem nada acusar.
+                podeEditar ? (
+                  <button
+                    type="button"
+                    data-testid={`sem-dono-${tipo.id}`}
+                    onClick={() => setEditandoId(tipo.id)}
+                    className="text-xs text-warning underline underline-offset-2"
+                  >
+                    {t("sem responsável — definir quem atende")}
+                  </button>
+                ) : (
+                  <span data-testid={`sem-dono-${tipo.id}`} className="text-xs text-warning">
+                    {t("sem responsável — não aparece para marcar")}
+                  </span>
+                )
+              ) : null}
+              {tipo.reminder_enabled ? (
+                // O estado tem de aparecer SEM abrir o formulário: um aviso que
+                // sai sozinho para o telefone do cliente é a última coisa que
+                // pode viver escondida atrás de um clique em "Editar".
+                <span
+                  data-testid={`lembrete-ligado-${tipo.id}`}
+                  className="text-xs text-text-muted tabular-nums"
+                >
+                  {t("avisa o cliente")}{" "}
+                  {[tipo.reminder_minutes_before, ...(tipo.reminder_extra_offsets_minutes ?? [])]
+                    .sort((a, b) => b - a)
+                    .join(", ")}{" "}
+                  min {t("antes")}
+                  {tipo.reminder_body || Object.keys(tipo.reminder_bodies ?? {}).length > 0
+                    ? ` · ${t("texto próprio")}`
+                    : ""}
+                </span>
+              ) : null}
+              {!tipo.is_active ? <span className="text-xs text-text-subtle">{tipo.service_enabled ? t("Rascunho: novas reservas estão desativadas.") : t("desativado")}</span> : null}
+              {acoesDoTipo(tipo)}
+            </div>
+
+            {editandoId === tipo.id ? formularioDeEdicao(tipo) : null}
+          </li>
+        ))}
+      </ul>
+      {secoesGerais}
     </div>
   );
 }

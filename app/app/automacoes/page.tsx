@@ -27,6 +27,7 @@ const COLUNAS_DAS_REGRAS =
   "id, name, is_active, last_run_at, updated_at, migrated_to_pointer_id, trigger_event, trigger_config, conditions, actions";
 /** O mesmo teto da tela antiga de regras e da lista de fluxos: a lista não pagina, mas não lê sem fim. */
 const LIMITE_POR_TIPO = 500;
+const LIMITE_DE_EXECUCOES = 2000;
 
 /**
  * Automações do CRM (0986): fluxos da superfície `automacao`, com o mesmo motor
@@ -73,12 +74,26 @@ export default async function AutomacoesPage() {
   const { data: execucoes } = ids.length
     ? await supabase
         .from("followup_enrollments")
-        .select("pointer_id, started_at")
+        .select("pointer_id, started_at, status")
         .eq("organization_id", org)
         .in("pointer_id", ids)
         .order("started_at", { ascending: false })
-        .limit(2000)
+        .limit(LIMITE_DE_EXECUCOES)
     : { data: [] };
+  // Execuções começadas neste mês (UTC), por automação/follow-up. A leitura tem teto de 2000
+  // linhas, as mais recentes primeiro: se bateu no teto, o mês pode estar cortado — aí não há
+  // número honesto e a tela deixa o dado de fora.
+  const inicioDoMes = new Date();
+  const mesCorrente = `${inicioDoMes.getUTCFullYear()}-${String(inicioDoMes.getUTCMonth() + 1).padStart(2, "0")}`;
+  const execucoesNoMes: Record<string, number> = {};
+  // Falha = `dead` (esgotou as tentativas): o único status de falha do CHECK de followup_enrollments.
+  const falhasNoMes: Record<string, number> = {};
+  for (const e of (execucoes ?? []) as { pointer_id: string; started_at: string | null; status: string }[]) {
+    if (!e.started_at?.startsWith(mesCorrente)) continue;
+    execucoesNoMes[e.pointer_id] = (execucoesNoMes[e.pointer_id] ?? 0) + 1;
+    if (e.status === "dead") falhasNoMes[e.pointer_id] = (falhasNoMes[e.pointer_id] ?? 0) + 1;
+  }
+  const contagemDoMesCompleta = (execucoes ?? []).length < LIMITE_DE_EXECUCOES;
   const regrasDaLista: RegraDaLista[] = (regras ?? []).map((r) => ({
     id: r.id as string,
     name: r.name as string,
@@ -124,6 +139,8 @@ export default async function AutomacoesPage() {
         followups={(followups ?? []) as unknown as PonteiroDaLista[]}
         regras={regrasDaLista}
         ultimasExecucoes={ultimaExecucaoPorPonteiro((execucoes ?? []) as { pointer_id: string; started_at: string | null }[])}
+        execucoesNoMes={rd("pagina") && contagemDoMesCompleta ? execucoesNoMes : undefined}
+        falhasNoMes={rd("pagina") && contagemDoMesCompleta ? falhasNoMes : undefined}
         etapas={etapasAtivas}
         camposDeData={camposDeData}
         motivoDoBloqueio={bloqueio.motivo}

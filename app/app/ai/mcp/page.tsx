@@ -5,6 +5,7 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listarConexoes } from "@/lib/ai/mcp-externo/conexoes";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { McpClient } from "./_client";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,9 @@ export default async function McpPage() {
   const canWrite = ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin;
 
   const conexoes = await listarConexoes(createAdminClient(), activeOrg.orgId);
+
+  // Com o redesign ligado a lista traz o próprio cabeçalho (padrão lista do v49).
+  if (await redesignNaRequisicao()) return <McpClient initialData={conexoes} canWrite={canWrite} />;
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">

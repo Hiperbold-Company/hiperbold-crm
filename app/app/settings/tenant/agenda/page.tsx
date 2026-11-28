@@ -110,18 +110,24 @@ export default async function TiposDeAgendamentoPage() {
   // Nome válido primeiro; sem nome, e-mail do mesmo usuário. Não chamar a rota ampla da equipe.
   const identidades = await rotulosDosResponsaveisDaAgenda((pessoas ?? []).map((p) => String(p.user_id)), t);
 
+  // Com o redesign, título, busca e filtros são da própria lista (ListaPadrao).
+  const ligadoNaTela = await redesignNaRequisicao();
+
   return (
-    <div className="flex h-full flex-col gap-6 p-6">
-      <header data-rd-ajustes={marcaDosAjustes(await redesignNaRequisicao())("cabecalho")}>
-        <h1 className="text-2xl font-semibold tracking-tight">{tituloDaAgenda(org?.settings) ?? t("Agendamentos")}</h1>
-        <p className="mt-1 text-sm text-text-muted">
-          {t(
-            "O que se pode marcar, quanto dura e quem atende. É isto que a tela de marcar e o agente de IA oferecem ao cliente.",
-          )}
-        </p>
-        <LinkDeAjudaDaTela />
-      </header>
+    <div className={ligadoNaTela ? "flex h-full flex-col" : "flex h-full flex-col gap-6 p-6"}>
+      {ligadoNaTela ? null : (
+        <header data-rd-ajustes={marcaDosAjustes(false)("cabecalho")}>
+          <h1 className="text-2xl font-semibold tracking-tight">{tituloDaAgenda(org?.settings) ?? t("Agendamentos")}</h1>
+          <p className="mt-1 text-sm text-text-muted">
+            {t(
+              "O que se pode marcar, quanto dura e quem atende. É isto que a tela de marcar e o agente de IA oferecem ao cliente.",
+            )}
+          </p>
+          <LinkDeAjudaDaTela />
+        </header>
+      )}
       <TiposDeAgendamentoClient
+        ajuda={ligadoNaTela ? <LinkDeAjudaDaTela /> : undefined}
         tituloDaAgenda={tituloDaAgenda(org?.settings)}
         tiposIniciais={(tipos ?? []) as TipoRow[]}
         erroCanais={erroCanais ? erroCanais.message : null}

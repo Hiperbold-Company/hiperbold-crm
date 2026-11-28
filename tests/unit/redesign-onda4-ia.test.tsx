@@ -221,11 +221,19 @@ function nas2Chaves(ui: () => ReactNode) {
   return { desligado, ligado: on.container, controlesLigado: controles(on.container) };
 }
 
+/**
+ * Onda 7: Agentes e Follow-ups trocam controles de propósito com a chave ligada (botão "Novo
+ * agente"/"Nova régua", chips com contagem, interruptor no cartão); quem prova isso são
+ * `redesign-onda7-agentes-ia` e `redesign-onda7-followups-ia`. Aqui, para eles, só vale o desligado
+ * sem marca nenhuma.
+ */
+const CONTROLES_MUDAM_NA_ONDA7 = new Set(["Agentes", "Follow-ups"]);
+
 const TELAS: Array<{ nome: string; ui: () => ReactNode; pecas: string[] }> = [
   {
     nome: "Agentes",
     ui: () => <AgentsList initialData={[AGENTE] as never} canWrite />,
-    pecas: ["conteudo", "barra", "acoes", "filtros", "cartao-topo", "avatar", "selos", "cartao-rodape"],
+    pecas: ["conteudo", "acoes", "faixa-topo", "filtros-rd", "cartao-topo", "avatar", "selos", "cartao-rodape"],
   },
   {
     nome: "Conhecimento",
@@ -238,7 +246,7 @@ const TELAS: Array<{ nome: string; ui: () => ReactNode; pecas: string[] }> = [
     ),
     pecas: ["conteudo", "barra", "acoes", "grade-materiais"],
   },
-  { nome: "Casos", ui: () => <CaseList />, pecas: ["pilulas"] },
+  // Casos ligado virou o padrão lista da onda 7: ver redesign-onda7-ia-lista.test.tsx.
   {
     nome: "Roteadores",
     ui: () => <RoutersClient initialState={{ routers: [ROTEADOR] }} channelSessions={[{ id: "cs-1", name: "WhatsApp Vendas" }] as never} />,
@@ -252,7 +260,7 @@ describe("onda 4 — IA com a chave LIGADA", () => {
     it(`${tela.nome}: mesmos botões e links (rótulo, data-testid, disabled) ligado e desligado`, () => {
       const r = nas2Chaves(tela.ui);
       expect(r.desligado.controles.length).toBeGreaterThan(0);
-      expect(r.controlesLigado).toEqual(r.desligado.controles);
+      if (!CONTROLES_MUDAM_NA_ONDA7.has(tela.nome)) expect(r.controlesLigado).toEqual(r.desligado.controles);
       // E o desligado não ganhou marca nenhuma desta onda.
       expect(r.desligado.html).not.toContain("data-rd-ia");
     });
@@ -275,15 +283,18 @@ describe("onda 4 — IA com a chave LIGADA", () => {
     expect(avatar?.getAttribute("data-rd-cor")).toMatch(/^[0-9]$/);
     const selos = ligado.querySelector('[data-rd-ia="selos"]');
     expect(selos?.previousElementSibling?.tagName).toBe("H3");
-    expect(selos?.querySelector('[data-slot="badge"]')).not.toBeNull();
-    // Um selo só por cartão: o lugar antigo ficou vazio.
-    expect(ligado.querySelectorAll('[data-slot="badge"]')).toHaveLength(1);
+    // Onda 7: o selo é a etiqueta Ligado/Desligado do v49, e é um só por cartão.
+    expect(selos?.querySelectorAll('[data-rd-ia="etiqueta"]')).toHaveLength(1);
+    expect(ligado.querySelectorAll('[data-slot="badge"]')).toHaveLength(0);
   });
 
-  it("Agentes: a ação de criar fica na barra, direto, para o CSS subi-la à faixa do título", () => {
-    const { ligado } = nas2Chaves(() => <AgentsList initialData={[AGENTE] as never} canWrite />);
-    const acoes = ligado.querySelector('[data-rd-ia="conteudo"] > [data-rd-ia="barra"] > [data-rd-ia="acoes"]');
-    expect(acoes?.textContent).toContain("Criar novo");
+  it("Agentes: a ação de criar fica na faixa do título (onda 7 C), antes da busca e dos chips", () => {
+    const { ligado } = nas2Chaves(() => <AgentsList initialData={[AGENTE] as never} canWrite cabecalho={<h1>Agentes de IA</h1>} />);
+    const topo = ligado.querySelector('[data-rd-faixa="cabecalho"] > [data-rd-ia="faixa-topo"]');
+    expect(topo?.querySelector('[data-rd-ia="acoes"]')?.textContent).toContain("Novo agente");
+    const faixa = ligado.querySelector('[data-rd-faixa="cabecalho"]');
+    expect(faixa?.firstElementChild).toBe(topo);
+    expect(faixa?.querySelector('[data-rd-ia="filtros-rd"]')).not.toBeNull();
   });
 
   it("Agentes: sem permissão de escrita não há ação na barra (o CSS não monta a grade)", () => {
@@ -380,5 +391,82 @@ describe("CSS do redesign da IA: escopado pela chave", () => {
     const b = bloco(CSS);
     expect(b).toMatch(/\[data-rd-ia="pagina"\]:has\(> \[data-rd-ia="conteudo"\] > \[data-rd-ia="barra"\] > \[data-rd-ia="acoes"\]\) \{\s*display: grid;/);
     expect(b).toContain("fit-content(");
+  });
+});
+
+/**
+ * Onda 6: ordem do Tab. Com a chave ligada e a largura em que o CSS sobe a ação
+ * à faixa do título, a ação vem ANTES no DOM (o olho lê título → ação → resto).
+ * Medido no navegador em 26/11: o foco ia dos filtros (y=153) ao botão (y=80).
+ */
+describe("onda 6 — a ação na faixa do título vem antes no Tab", () => {
+  function largura(larga: boolean) {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: (q: string) => ({
+        matches: larga && /min-width/.test(q),
+        media: q,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+    });
+  }
+  afterEach(() => {
+    // @ts-expect-error — o jsdom não tem matchMedia; volta ao estado de sempre.
+    delete window.matchMedia;
+  });
+
+  const agentes = () => <AgentsList initialData={[AGENTE] as never} canWrite />;
+  const acervo = () => (
+    <AcervoClient
+      initialSources={[MATERIAL] as never}
+      initialChave={CHAVE as never}
+      agentes={[{ id: "a-1", nome: "Atendimento de vendas", materiais: ["s-1"] }]}
+    />
+  );
+
+  it("Agentes: ligada, a ação vem antes da busca em qualquer largura (a faixa do título a contém)", () => {
+    for (const larga of [true, false]) {
+      largura(larga);
+      const faixa = nas2Chaves(agentes).ligado.querySelector('[data-rd-faixa="cabecalho"]');
+      const acao = faixa?.querySelector('[data-rd-ia="acoes"]');
+      const busca = faixa?.querySelector('[data-rd-ia="filtros-rd"]');
+      expect(acao && busca && acao.compareDocumentPosition(busca) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it("Conhecimento: ligada e larga, a ação sai da barra e abre o conteúdo (antes da chave)", () => {
+    largura(true);
+    const { ligado } = nas2Chaves(acervo);
+    const conteudo = ligado.querySelector('[data-rd-ia="conteudo"]');
+    expect(conteudo?.firstElementChild?.getAttribute("data-rd-ia")).toBe("acoes");
+    expect(ligado.querySelector('[data-rd-ia="barra"] [data-rd-ia="acoes"]')).toBeNull();
+    expect(ligado.querySelectorAll('[data-testid="acervo-adicionar"]')).toHaveLength(1);
+  });
+
+  for (const [nome, ui] of [
+    ["Agentes", agentes],
+    ["Conhecimento", acervo],
+  ] as const) {
+    it(`${nome}: desligada, o HTML é o mesmo em qualquer largura`, () => {
+      // O id que o Radix gera muda a cada montagem; o resto tem de ser idêntico.
+      const semId = (h: string) => h.replace(/radix-_r_[0-9a-z]+_/g, "radix-id");
+      largura(false);
+      const estreito = semId(nas2Chaves(ui).desligado.html);
+      cleanup();
+      largura(true);
+      expect(semId(nas2Chaves(ui).desligado.html)).toBe(estreito);
+    });
+  }
+
+  it("o CSS tem a segunda forma da grade (ação filha direta do conteúdo) e a põe na coluna 2", () => {
+    const css = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
+    const b = css.slice(css.indexOf("/* redesign: ia ─"), css.indexOf("/* redesign: ia — fim"));
+    expect(b).toMatch(/\[data-rd-ia="pagina"\]:has\(> \[data-rd-ia="conteudo"\] > \[data-rd-ia="acoes"\]\) \{\s*display: grid;/);
+    expect(b).toMatch(
+      /:has\(> \[data-rd-ia="conteudo"\] > \[data-rd-ia="acoes"\]\) > \[data-rd-ia="conteudo"\] > \[data-rd-ia="acoes"\] \{\s*grid-column: 2;\s*grid-row: 1;/,
+    );
   });
 });

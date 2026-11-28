@@ -69,11 +69,15 @@ export function AppShell({
   // o `p-6` inteiro é rodapé. Com o painel de chamada na tela, é ele que
   // decide a faixa que o conteúdo perde, e ninguém mais mede isso por fora.
   const ocupacaoDoRodape = useOcupacaoDoRodape();
-  const principal = (classe: string) => (
+  // `casco`: só a moldura nova marca o `<main>` — é por essa marca que o CSS
+  // do casco tira o respiro das telas de faixa de ponta a ponta. Desligada, o
+  // atributo não existe e o DOM é o de sempre.
+  const principal = (classe: string, casco = false) => (
     <main
       className={classe}
       style={estiloDaReserva(ocupacaoDoRodape)}
       data-rodape-ocupado={ocupacaoDoRodape}
+      data-rd-casco={casco ? "principal" : undefined}
     >
       {children}
     </main>
@@ -148,7 +152,7 @@ export function AppShell({
             {redesign ? (
               <div className="flex min-h-0 flex-1">
                 <ColunaDaIA />
-                {principal("min-w-0 flex-1 overflow-auto p-4 pb-area-segura sm:p-6")}
+                {principal("min-w-0 flex-1 overflow-auto p-4 pb-area-segura sm:p-6", true)}
               </div>
             ) : (
               principal("flex-1 overflow-auto p-4 pb-area-segura sm:p-6")

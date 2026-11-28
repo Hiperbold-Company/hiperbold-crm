@@ -44,8 +44,10 @@ import {
   type MessageTemplate,
 } from "@/hooks/inbox/useMessageTemplates";
 import { secoesDeRespostas } from "@/lib/templates/grupos";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { TemplateFormDialog } from "./TemplateFormDialog";
 import { ListaDeRespostas, chaveDaSecao } from "./ListaDeRespostas";
+import { RespostasRedesign } from "./RespostasRedesign";
 
 const TEMPLATES_KEY = CHAVE_DOS_TEMPLATES;
 
@@ -86,6 +88,9 @@ interface Props {
  */
 export function TemplatesClient({ canShare, currentUserId }: Props) {
   const t = useT();
+  // Onda 7: com a chave ligada, a tela de duas colunas do protótipo v49
+  // (`RespostasRedesign`). Desligada, o DOM é o de sempre.
+  const ligado = useRedesign();
   const { data: templates, isLoading } = useMessageTemplates();
   const { data: grupos } = useGruposDeRespostas();
   const qc = useQueryClient();
@@ -206,7 +211,11 @@ export function TemplatesClient({ canShare, currentUserId }: Props) {
       // null`): a lista de respostas muda junto, e o cache dela é invalidado.
       void qc.invalidateQueries({ queryKey: CHAVE_DOS_GRUPOS });
       void qc.invalidateQueries({ queryKey: TEMPLATES_KEY });
-      toast.success(t("Grupo excluído. As respostas dele continuam na lista."));
+      toast.success(
+        ligado
+          ? t("Pasta excluída. As respostas dela continuam na lista.")
+          : t("Grupo excluído. As respostas dele continuam na lista."),
+      );
     },
   });
 
@@ -309,12 +318,119 @@ export function TemplatesClient({ canShare, currentUserId }: Props) {
     );
   };
 
+  // O grupo — criar e renomear no MESMO diálogo: é um campo só, e o
+  // formulário mudaria uma palavra entre os dois modos. No redesign, "pasta".
+  const dialogoDeGrupo = (
+      <Dialog
+        open={grupoEmEdicao !== null}
+        onOpenChange={(aberto) => {
+          if (!aberto) setGrupoEmEdicao(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {ligado
+                ? grupoEmEdicao?.id
+                  ? t("Renomear pasta")
+                  : t("Nova pasta")
+                : grupoEmEdicao?.id
+                  ? t("Renomear grupo")
+                  : t("Novo grupo")}
+            </DialogTitle>
+            <DialogDescription>
+              {ligado
+                ? t("Pastas organizam as respostas por etapa da venda. Elas são opcionais.")
+                : t("Grupos organizam as respostas por etapa da venda. Eles são opcionais.")}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(evento) => {
+              evento.preventDefault();
+              const nome = grupoEmEdicao?.nome.trim() ?? "";
+              if (!nome) return;
+              salvarGrupo.mutate(
+                { id: grupoEmEdicao?.id ?? null, nome },
+                {
+                  onSuccess: () => {
+                    setGrupoEmEdicao(null);
+                    toast.success(
+                      ligado
+                        ? grupoEmEdicao?.id
+                          ? t("Pasta renomeada.")
+                          : t("Pasta criada.")
+                        : grupoEmEdicao?.id
+                          ? t("Grupo renomeado.")
+                          : t("Grupo criado."),
+                    );
+                  },
+                },
+              );
+            }}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="grupo-nome">{ligado ? t("Nome da pasta") : t("Nome do grupo")}</Label>
+              <Input
+                id="grupo-nome"
+                value={grupoEmEdicao?.nome ?? ""}
+                onChange={(evento) =>
+                  setGrupoEmEdicao((atual) => (atual ? { ...atual, nome: evento.target.value } : atual))
+                }
+                placeholder={t("Atendimento inicial")}
+                minLength={1}
+                maxLength={60}
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setGrupoEmEdicao(null)}>
+                {t("Cancelar")}
+              </Button>
+              <Button type="submit" disabled={salvarGrupo.isPending}>
+                {t("Salvar")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+  );
+
   if (isLoading) {
     return (
       <div className="space-y-2">
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-16 w-full" />
       </div>
+    );
+  }
+
+  if (ligado) {
+    return (
+      <>
+        <RespostasRedesign
+          templates={lista}
+          grupos={grupos ?? []}
+          currentUserId={currentUserId}
+          canShare={canShare}
+          canModify={canModify}
+          idDoModelo={idDoModelo}
+          onExcluir={(template, depois) =>
+            del.mutate(template.id, {
+              onSuccess: () => {
+                toast.success(t("Resposta rápida excluída."));
+                depois();
+              },
+            })
+          }
+          aoSoltar={aoSoltar}
+          onNovaPasta={() => setGrupoEmEdicao({ id: null, nome: "" })}
+          onRenomearPasta={(grupo) => setGrupoEmEdicao({ id: grupo.id, nome: grupo.name })}
+          onExcluirPasta={(grupo) => excluirGrupo.mutate(grupo.id)}
+          onMoverPasta={moverGrupoNaLista}
+        />
+        {dialogoDeGrupo}
+      </>
     );
   }
 
@@ -366,67 +482,7 @@ export function TemplatesClient({ canShare, currentUserId }: Props) {
         template={editing}
         grupos={grupos ?? []}
       />
-      {/* O grupo — criar e renomear no MESMO diálogo: é um campo só, e o
-          formulário mudaria uma palavra entre os dois modos. */}
-      <Dialog
-        open={grupoEmEdicao !== null}
-        onOpenChange={(aberto) => {
-          if (!aberto) setGrupoEmEdicao(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {grupoEmEdicao?.id ? t("Renomear grupo") : t("Novo grupo")}
-            </DialogTitle>
-            <DialogDescription>
-              {t("Grupos organizam as respostas por etapa da venda. Eles são opcionais.")}
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="space-y-4"
-            onSubmit={(evento) => {
-              evento.preventDefault();
-              const nome = grupoEmEdicao?.nome.trim() ?? "";
-              if (!nome) return;
-              salvarGrupo.mutate(
-                { id: grupoEmEdicao?.id ?? null, nome },
-                {
-                  onSuccess: () => {
-                    setGrupoEmEdicao(null);
-                    toast.success(
-                      grupoEmEdicao?.id ? t("Grupo renomeado.") : t("Grupo criado."),
-                    );
-                  },
-                },
-              );
-            }}
-          >
-            <div className="space-y-2">
-              <Label htmlFor="grupo-nome">{t("Nome do grupo")}</Label>
-              <Input
-                id="grupo-nome"
-                value={grupoEmEdicao?.nome ?? ""}
-                onChange={(evento) =>
-                  setGrupoEmEdicao((atual) => (atual ? { ...atual, nome: evento.target.value } : atual))
-                }
-                placeholder={t("Atendimento inicial")}
-                minLength={1}
-                maxLength={60}
-                required
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setGrupoEmEdicao(null)}>
-                {t("Cancelar")}
-              </Button>
-              <Button type="submit" disabled={salvarGrupo.isPending}>
-                {t("Salvar")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {dialogoDeGrupo}
     </div>
   );
 }

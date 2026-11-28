@@ -46,6 +46,24 @@ export interface ListaPadraoProps<T> {
   filtrosExtras?: ReactNode;
   /** Conteúdo logo abaixo da tabela (ex.: "Carregar mais"). */
   rodape?: ReactNode;
+  /** Texto à direita da linha da busca (ex.: "6 de 6 planos"). Recebe quantas linhas o filtro deixa e o total. */
+  contador?: (visiveis: number, total: number) => ReactNode;
+  /** Resumo pequeno à direita do título (padrão do v49 nas telas de IA), em vez dos cartões abaixo dele. */
+  resumoNoCabecalho?: boolean;
+  /** Linha que já nasce aberta no painel (ex.: link `?caso=`). */
+  abertaInicial?: string | null;
+  /** Faixa acima do cabeçalho (ex.: aviso de recurso desligado). */
+  faixa?: ReactNode;
+  /**
+   * Cabeçalho de ponta a ponta (telas de IA, onda 7): marca a raiz com
+   * `data-rd-faixa="lista"` e o casco tira o respiro do <main>.
+   */
+  pontaAPonta?: boolean;
+  /**
+   * Avisa a tela a cada mudança do texto da busca (ex.: busca no servidor, com
+   * pausa). A filtragem local continua em `filtrar`.
+   */
+  aoBuscar?: (texto: string) => void;
 }
 
 export function ListaPadrao<T>({
@@ -64,12 +82,18 @@ export function ListaPadrao<T>({
   vazio,
   filtrosExtras,
   rodape,
+  contador,
+  resumoNoCabecalho,
+  abertaInicial,
+  faixa,
+  pontaAPonta,
+  aoBuscar,
 }: ListaPadraoProps<T>) {
   const t = useT();
   const idTitulo = useId();
   const [busca, setBusca] = useState("");
   const [pilula, setPilula] = useState(pilulas[0]?.id ?? "");
-  const [aberta, setAberta] = useState<string | null>(null);
+  const [aberta, setAberta] = useState<string | null>(abertaInicial ?? null);
 
   const visiveis = useMemo(
     () => linhas.filter((l) => filtrar(l, { busca, pilula })),
@@ -95,17 +119,32 @@ export function ListaPadrao<T>({
   }
 
   return (
-    <div className="relative flex min-h-0 flex-1 bg-[var(--color-bg)] text-[var(--color-text)]">
+    <div
+      className="relative flex min-h-0 flex-1 bg-[var(--color-bg)] text-[var(--color-text)]"
+      data-rd-faixa={pontaAPonta ? "lista" : undefined}
+    >
       <div className="flex min-w-0 flex-1 flex-col">
+        {faixa}
         <header className="flex flex-col gap-3.5 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-7 pb-3.5 pt-5">
           <div className="flex flex-wrap items-start gap-3.5">
             <div className="min-w-60 flex-1">
               <h1 className="m-0 text-xl font-bold">{rotulo}</h1>
               {descricao ? <p className="m-0 mt-1 text-sm text-[var(--color-text-muted)]">{descricao}</p> : null}
             </div>
+            {resumoNoCabecalho && resumo.length > 0 ? (
+              <ul aria-label={t("Resumo")} className="m-0 flex list-none gap-6 p-0" data-rd-lista="resumo-compacto">
+                {resumo.map((r) => (
+                  <li key={r.rotulo} className="flex flex-col">
+                    <strong className="text-sm font-bold leading-tight tabular-nums">{r.valor}</strong>
+                    <span className="text-xs text-[var(--color-text-muted)]">{r.rotulo}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {acoes ? <div className="flex items-center gap-2">{acoes}</div> : null}
           </div>
 
+          {resumo.length > 0 && !resumoNoCabecalho ? (
           <ul aria-label={t("Resumo")} className="m-0 flex list-none flex-wrap gap-3 p-0">
             {resumo.map((r) => (
               <li
@@ -117,16 +156,36 @@ export function ListaPadrao<T>({
               </li>
             ))}
           </ul>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-3.5">
-            <input
-              type="search"
-              aria-label={cfgBusca.placeholder}
-              placeholder={cfgBusca.placeholder}
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              className="box-border h-[38px] w-[300px] max-w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)]"
-            />
+            <span className="relative inline-flex max-w-full" data-rd-lupa="campo">
+              <svg
+                className="pointer-events-none absolute left-3 top-1/2 text-[var(--color-text-muted)]"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+              </svg>
+              <input
+                type="search"
+                aria-label={cfgBusca.placeholder}
+                placeholder={cfgBusca.placeholder}
+                value={busca}
+                onChange={(e) => {
+                  setBusca(e.target.value);
+                  aoBuscar?.(e.target.value);
+                }}
+                className="box-border h-[38px] w-[300px] max-w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] pl-9 pr-3 text-sm text-[var(--color-text)]"
+              />
+            </span>
             <div className="flex flex-wrap gap-2">
               {pilulas.map((p) => {
                 const ativa = p.id === pilula;
@@ -138,7 +197,7 @@ export function ListaPadrao<T>({
                     onClick={() => setPilula(p.id)}
                     className={`inline-flex min-h-[30px] items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm ${
                       ativa
-                        ? "border-[var(--color-accent-600)] bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent-600)]"
+                        ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent)]"
                         : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text)]"
                     }`}
                   >
@@ -146,7 +205,7 @@ export function ListaPadrao<T>({
                     <span
                       className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-[5px] text-2xs font-semibold ${
                         ativa
-                          ? "bg-[var(--color-accent-600)] text-[var(--color-accent-fg)]"
+                          ? "bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
                           : "bg-[var(--color-surface-elevated)] text-[var(--color-text-muted)]"
                       }`}
                     >
@@ -156,6 +215,11 @@ export function ListaPadrao<T>({
                 );
               })}
             </div>
+            {contador ? (
+              <span aria-live="polite" className="ml-auto text-sm text-[var(--color-text-muted)] tabular-nums">
+                {contador(visiveis.length, linhas.length)}
+              </span>
+            ) : null}
           </div>
           {filtrosExtras ? <div className="flex flex-wrap items-end gap-3">{filtrosExtras}</div> : null}
         </header>

@@ -115,6 +115,12 @@ import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 import { GraficoDeTokensPorDia } from "./_grafico-tokens-por-dia";
+import {
+  CartaoPlanoAtual,
+  CartaoUsoDoPlano,
+  SecaoCompararPlanos,
+  type ItemDeUsoDoPlano,
+} from "./_meu-plano-redesign";
 
 export const metadata = { title: "Meu plano e consumo de IA" };
 export const dynamic = "force-dynamic";
@@ -239,21 +245,104 @@ export default async function PlanoEUsoPage() {
   const rd = marcaDasConfiguracoes(redesign);
   const ra = marcaDosAjustes(redesign);
 
+  // Onda 7 (só com a chave ligada): as quatro barras do protótipo, com os mesmos números das linhas
+  // abaixo (nada novo é medido). Agentes e automações vêm de "O que o plano inclui".
+  const itensDeUso: ItemDeUsoDoPlano[] = redesign
+    ? [
+        itemDoRecurso("agentes_ia", t("Agentes de IA"), linhasDosRecursos),
+        itemDoRecurso("automacoes", t("Automações"), linhasDosRecursos),
+        itemDaLinha("membros", t("Pessoas"), linhas),
+        itemDaLinha("conexoes", t("Conexões"), linhas),
+      ]
+    : [];
+  const semPlano = !!(assinatura.contrato && contratoSemPlano(assinatura.contrato));
+  const podeComprarNaTela =
+    souAdminDaOrganizacao &&
+    !!chavesAsaas &&
+    chavesAsaas.habilitado &&
+    chavesAsaas.erroConfiguracao === null &&
+    chavesAsaas.compraPeloCliente;
+
+  const detalhes = (
+    <>
+      <Card data-rd-ajustes={ra("cartao-de-uso")}>
+        <CardContent className="divide-y divide-border/60 p-6">
+          {linhas.map((linha) => (
+            <LinhaDeUso ra={ra} key={linha.chave} linha={linha} t={t} tagDoIdioma={tagDoIdioma} />
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card data-rd-ajustes={ra("cartao-de-uso")}>
+        <CardHeader>
+          <CardTitle>{t("O que o plano inclui")}</CardTitle>
+        </CardHeader>
+        <CardContent className="divide-y divide-border/60">
+          {linhasDosRecursos.map((linha) => (
+            <LinhaDoRecurso ra={ra} key={linha.chave} linha={linha} t={t} tagDoIdioma={tagDoIdioma} />
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card data-rd-ajustes={ra("cartao-de-uso")}>
+        <CardHeader>
+          <CardTitle>{t("Tokens de IA")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <SecaoTokensDeIA ra={ra} linhas={linhasTokens} t={t} tagDoIdioma={tagDoIdioma} />
+        </CardContent>
+      </Card>
+    </>
+  );
+
   return (
     <div className="flex h-full flex-col gap-6 overflow-y-auto p-6">
       <header data-rd-configuracoes={rd("cabecalho")} className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("Meu plano e consumo de IA")}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {redesign ? t("Meu plano") : t("Meu plano e consumo de IA")}
+        </h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          {t("Quanto sua organização usa de cada item do plano contratado, e quantos tokens de IA já consumiu no mês.")}
+          {redesign
+            ? t("O plano que você assina, quanto já usou e como pagar.")
+            : t("Quanto sua organização usa de cada item do plano contratado, e quantos tokens de IA já consumiu no mês.")}
         </p>
         <LinkDeAjudaDaTela />
         {/* Sem plano (D-094 revisto), o contrato guarda um plano só como chave da linha: não o exibe. */}
-        {!leituraFalhou && !(assinatura.contrato && contratoSemPlano(assinatura.contrato)) && (
+        {!redesign && !leituraFalhou && !(assinatura.contrato && contratoSemPlano(assinatura.contrato)) && (
           <p className="text-sm text-muted-foreground">
             {t("Plano")}: <span className="font-medium text-text">{planoResultado.plano.name}</span>
           </p>
         )}
       </header>
+
+      {redesign && !leituraFalhou && (
+        <>
+          <CartaoPlanoAtual
+            nomeDoPlano={planoResultado.plano.name}
+            semPlano={semPlano}
+            rotuloDoEstado={
+              assinatura.contrato && !assinatura.leituraFalhou
+                ? semPlano
+                  ? null
+                  : rotuloDoEstadoDaAssinatura(assinatura.contrato.status, t)
+                : null
+            }
+            tomDoEstado={
+              (assinatura.contrato && ESTADO_DA_ASSINATURA_VARIANT[assinatura.contrato.status]) || "neutral"
+            }
+            renovaEm={
+              assinatura.contrato?.currentPeriodEnd && !semPlano
+                ? ultimoDiaDoPeriodo(assinatura.contrato.currentPeriodEnd).toLocaleDateString(tagDoIdioma, {
+                    timeZone: FUSO_SP,
+                  })
+                : null
+            }
+            t={t}
+          />
+          <CartaoUsoDoPlano itens={itensDeUso} tagDoIdioma={tagDoIdioma} t={t} />
+          {podeComprarNaTela && <SecaoCompararPlanos t={t} />}
+        </>
+      )}
 
       <CartaoDaAssinatura ra={ra} assinatura={assinatura} t={t} tagDoIdioma={tagDoIdioma} />
 
@@ -290,35 +379,36 @@ export default async function PlanoEUsoPage() {
         </div>
       )}
 
-      <Card data-rd-ajustes={ra("cartao-de-uso")}>
-        <CardContent className="divide-y divide-border/60 p-6">
-          {linhas.map((linha) => (
-            <LinhaDeUso ra={ra} key={linha.chave} linha={linha} t={t} tagDoIdioma={tagDoIdioma} />
-          ))}
-        </CardContent>
-      </Card>
-
-      <Card data-rd-ajustes={ra("cartao-de-uso")}>
-        <CardHeader>
-          <CardTitle>{t("O que o plano inclui")}</CardTitle>
-        </CardHeader>
-        <CardContent className="divide-y divide-border/60">
-          {linhasDosRecursos.map((linha) => (
-            <LinhaDoRecurso ra={ra} key={linha.chave} linha={linha} t={t} tagDoIdioma={tagDoIdioma} />
-          ))}
-        </CardContent>
-      </Card>
-
-      <Card data-rd-ajustes={ra("cartao-de-uso")}>
-        <CardHeader>
-          <CardTitle>{t("Tokens de IA")}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <SecaoTokensDeIA ra={ra} linhas={linhasTokens} t={t} tagDoIdioma={tagDoIdioma} />
-        </CardContent>
-      </Card>
+      {redesign ? (
+        <details data-rd-ajustes={ra("plano-detalhes")}>
+          <summary>{t("Todos os itens do plano e consumo de IA")}</summary>
+          <div className="mt-4 flex flex-col gap-6">{detalhes}</div>
+        </details>
+      ) : (
+        detalhes
+      )}
     </div>
   );
+}
+
+function itemDaLinha(
+  chave: ChaveDaTelaDePlano,
+  rotulo: string,
+  linhas: LinhaDaTelaDePlano[],
+): ItemDeUsoDoPlano {
+  const l = linhas.find((x) => x.chave === chave);
+  return { chave, rotulo, atual: l?.atual ?? null, teto: l?.teto ?? null, semLimite: !!l?.semLimite };
+}
+
+function itemDoRecurso(
+  chave: ChaveDosRecursosDoPlano,
+  rotulo: string,
+  linhas: LinhaDoRecursoDoPlano[],
+): ItemDeUsoDoPlano {
+  const v = linhas.find((x) => x.chave === chave)?.valor;
+  const atual = v && "atual" in v && typeof v.atual === "number" ? v.atual : null;
+  if (v?.tipo === "ate") return { chave, rotulo, atual, teto: v.quantidade, semLimite: false };
+  return { chave, rotulo, atual, teto: null, semLimite: v?.tipo === "sem_limite" };
 }
 
 /** Rótulo de cada estado do contrato (fase F4, tarefa 8), mesmo vocabulário da aba do admin. */

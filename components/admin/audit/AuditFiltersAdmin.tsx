@@ -17,6 +17,7 @@ import type { AdminAuditFilters } from "@/hooks/useAdminAuditLog";
 // mantém este import de cliente barato. Ver o cabeçalho de lá.
 import { AUDIT_ACTIONS } from "@/lib/audit/actions";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -129,6 +130,7 @@ export function AuditFiltersAdmin({
   tenants,
 }: AuditFiltersAdminProps) {
   const t = useT();
+  const ligado = useRedesign();
   const [actorInput, setActorInput] = useState(filters.actor_user_id ?? "");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -209,23 +211,23 @@ export function AuditFiltersAdmin({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2" data-rd-plataforma={ligado ? "filtros" : undefined}>
       <MultiSelectPopover
-        label="Tenants"
+        label={ligado ? t("Empresas") : "Tenants"}
         options={tenantOptions}
         selected={selectedTenants}
         onToggle={toggleTenant}
         onClear={() => onChange({ ...filters, tenant_ids: undefined })}
       />
       <MultiSelectPopover
-        label="Actions"
+        label={ligado ? t("Ações") : "Actions"}
         options={actionOptions}
         selected={selectedActions}
         onToggle={toggleAction}
         onClear={() => onChange({ ...filters, actions: undefined })}
       />
       <Input
-        placeholder="Actor (user ID)"
+        placeholder={ligado ? t("Ator (ID do usuário)") : "Actor (user ID)"}
         value={actorInput}
         onChange={(e) => handleActorChange(e.target.value)}
         className="h-9 w-60 text-sm"

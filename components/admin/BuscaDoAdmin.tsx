@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { MagnifyingGlass } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useT } from "@/hooks/i18n/useT";
 import { AdminCommandPalette } from "./AdminCommandPalette";
 import type { ModuloOpcional } from "@/lib/instalacao/modulos";
@@ -21,20 +22,29 @@ import type { ModuloOpcional } from "@/lib/instalacao/modulos";
  */
 export function BuscaDoAdmin({
   modulosLigados = [],
+  atalho = true,
+  className,
 }: {
   modulosLigados?: readonly ModuloOpcional[];
+  /** `false` quando outra instância já registra o ⌘K (menu mobile × menu fixo). */
+  atalho?: boolean;
+  className?: string;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
 
-  useHotkeys("mod+k", () => setOpen(true), { preventDefault: true, enableOnFormTags: true });
+  useHotkeys("mod+k", () => setOpen(true), {
+    preventDefault: true,
+    enableOnFormTags: true,
+    enabled: atalho,
+  });
 
   return (
     <>
       <Button
         variant="outline"
         size="sm"
-        className="gap-2 text-muted-foreground"
+        className={cn("gap-2 text-muted-foreground", className)}
         onClick={() => setOpen(true)}
         // O rótulo visível some no celular (só o ícone cabe na barra), então o
         // nome acessível precisa existir fora do texto escondido.

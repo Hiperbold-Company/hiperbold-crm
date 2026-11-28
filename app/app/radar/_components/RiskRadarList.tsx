@@ -11,6 +11,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useClaimConversation } from "@/hooks/inbox/useClaimConversation";
 import { useAtRiskLeads, type AtRiskLead } from "@/hooks/leads/useAtRiskLeads";
 import type { RiskBucket } from "@/lib/leads/risk-radar";
+import type {
+  DemandaSemProximoPasso,
+  PropostaEsperandoRevisao,
+  PropostaVencidaSemRetomada,
+} from "@/lib/leads/radar-de-risco";
 import {
   ArrowRight,
   CheckCircle,
@@ -95,6 +100,47 @@ export function RiskRadarList() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <AvisosDoRadar semPasso={semPasso} vencidas={vencidas} esperandoRevisao={esperandoRevisao} />
+
+      <div className="flex flex-wrap gap-2" data-testid="radar-counts" data-rd-agenda={rd("radar-contagem")}>
+        <Badge variant="error">
+          {data.counts.critico} {t("crítico")}
+        </Badge>
+        <Badge variant="warning">
+          {data.counts.em_risco} {t("em risco")}
+        </Badge>
+        <Badge variant="info">
+          {data.counts.em_voo} {t("em voo")}
+        </Badge>
+      </div>
+
+      <ul className="divide-y divide-border rounded-lg border border-border" data-rd-agenda={rd("radar-lista")}>
+        {data.items.map((lead) => (
+          <RadarRow key={lead.id} lead={lead} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * As três listas paralelas do radar (sem próximo passo, propostas vencidas e
+ * propostas esperando revisão). Uma fonte só para o radar de sempre e o
+ * redesenhado (`RadarRedesenhado`): o DOM daqui é o mesmo de antes da extração.
+ */
+export function AvisosDoRadar({
+  semPasso,
+  vencidas,
+  esperandoRevisao,
+}: {
+  semPasso: DemandaSemProximoPasso[];
+  vencidas: PropostaVencidaSemRetomada[];
+  esperandoRevisao: PropostaEsperandoRevisao[];
+}) {
+  const t = useT();
+  const rd = useMarcaDaAgenda();
+  return (
+    <>
       {/* INVARIANTE 4 em forma acionável: o índice de atrito publica a CONTAGEM
           ("N demandas abertas sem próximo passo"); contagem sem lugar para agir
           viola o invariante 5. Esta é a lista que responde "e daí?". */}
@@ -199,25 +245,7 @@ export function RiskRadarList() {
           </ul>
         </section>
       ) : null}
-
-      <div className="flex flex-wrap gap-2" data-testid="radar-counts" data-rd-agenda={rd("radar-contagem")}>
-        <Badge variant="error">
-          {data.counts.critico} {t("crítico")}
-        </Badge>
-        <Badge variant="warning">
-          {data.counts.em_risco} {t("em risco")}
-        </Badge>
-        <Badge variant="info">
-          {data.counts.em_voo} {t("em voo")}
-        </Badge>
-      </div>
-
-      <ul className="divide-y divide-border rounded-lg border border-border" data-rd-agenda={rd("radar-lista")}>
-        {data.items.map((lead) => (
-          <RadarRow key={lead.id} lead={lead} />
-        ))}
-      </ul>
-    </div>
+    </>
   );
 }
 

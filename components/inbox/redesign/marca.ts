@@ -35,6 +35,10 @@ export type PecaDoChat =
   | "aba"
   | "aba-n"
   | "linha"
+  | "caixa-linha"
+  | "selecionar-todas"
+  | "lista-itens"
+  | "aba-folga"
   | "item"
   | "marca-aberta"
   | "avatar"
@@ -71,6 +75,17 @@ export type PecaDoChat =
   | "travado"
   | "ficha"
   | "ficha-topo"
+  | "ficha-titulo"
+  | "ficha-seta"
+  | "ficha-rodape"
+  | "contato-dados"
+  | "contato-par"
+  | "contato-tags"
+  | "tag-nova"
+  | "secao-topo"
+  | "negocio-unico"
+  | "negocio-linha"
+  | "campos-do-funil"
   | "vazio";
 
 export function useMarcaDoChat(): (peca: PecaDoChat) => PecaDoChat | undefined {

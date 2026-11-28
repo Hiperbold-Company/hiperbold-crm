@@ -35,7 +35,14 @@ export type PecaDasConexoes =
   | "gerenciar"
   | "vazio"
   | "erro"
-  | "dialogo";
+  | "dialogo"
+  | "raiz"
+  | "faixa"
+  | "corpo"
+  | "alerta"
+  | "etiqueta"
+  | "aviso"
+  | "reconectar";
 
 export type MarcaDasConexoes = (peca: PecaDasConexoes) => PecaDasConexoes | undefined;
 

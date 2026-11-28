@@ -80,18 +80,30 @@ export default async function AtendimentoSettingsPage() {
   // ligado o que o roteamento lê como desligado.
   const venda = regrasDeCliente({ crm: settings.crm });
 
+  const ligado = await redesignNaRequisicao();
   return (
     <div className="flex h-full flex-col gap-6 overflow-y-auto p-6">
-      <header data-rd-ajustes={marcaDosAjustes(await redesignNaRequisicao())("cabecalho")}>
+      <header data-rd-ajustes={marcaDosAjustes(ligado)("cabecalho")}>
         <h1 className="text-2xl font-semibold tracking-tight">
           {traduzir("Distribuição de atendimento", idioma)}
         </h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          {traduzir(
-            "Quem recebe cada cliente novo, e o que cada atendente enxerga. As duas decisões andam juntas: distribuir sem restringir deixa todo mundo vendo a carteira do colega; restringir sem distribuir deixa o funil de cada um vazio.",
-            idioma,
-          )}
+          {ligado
+            ? traduzir("Como as conversas chegam à equipe e quando a IA volta a atender.", idioma)
+            : traduzir(
+                "Quem recebe cada cliente novo, e o que cada atendente enxerga. As duas decisões andam juntas: distribuir sem restringir deixa todo mundo vendo a carteira do colega; restringir sem distribuir deixa o funil de cada um vazio.",
+                idioma,
+              )}
         </p>
+        {ligado ? (
+          <nav data-rd-ajustes="ancoras" aria-label={traduzir("Nesta página", idioma)}>
+            <span className="rd-fs-13">{traduzir("Nesta página", idioma)}:</span>
+            <a href="#sec-quem">{traduzir("Quem recebe", idioma)}</a>
+            <a href="#sec-ver">{traduzir("O que cada um vê", idioma)}</a>
+            <a href="#sec-ia">{traduzir("Volta da IA", idioma)}</a>
+            <a href="#sec-conversa">{traduzir("Dono da conversa", idioma)}</a>
+          </nav>
+        ) : null}
       </header>
 
       <AtendimentoForm

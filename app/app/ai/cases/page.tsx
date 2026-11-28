@@ -16,7 +16,17 @@ export default async function CasesPage() {
   // abaixo disso a rota nem devolve dado, então a tela inteira gate aqui.
   if (!activeOrg || ROLE_RANK[activeOrg.role] < ROLE_RANK.agent) redirect("/app");
   const idioma = user.idioma;
-  const rd = marcaDaIa(await redesignNaRequisicao());
+  const ligado = await redesignNaRequisicao();
+  const rd = marcaDaIa(ligado);
+
+  // Com o redesign, o cabeçalho é da própria lista (ListaPadrao).
+  if (ligado) {
+    return (
+      <div className="flex h-full min-h-0 flex-col" data-rd-ia={rd("pagina")}>
+        <CaseList />
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem-var(--space-6)-max(var(--space-6),var(--rodape-ocupado,0px)))] min-h-0 flex-col sm:p-6" data-rd-ia={rd("pagina")}>

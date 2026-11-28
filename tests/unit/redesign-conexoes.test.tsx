@@ -96,7 +96,7 @@ describe("redesign: conexões, DOM", () => {
   it("ligado, o cartão marca as peças e mantém os data-testid", () => {
     const { container } = render(<CartaoDeConexao conexao={CONEXAO} aoGerenciar={() => {}} />, { wrapper: ligado });
     const pecas = Array.from(container.querySelectorAll("[data-rd-conexoes]")).map((e) => e.getAttribute("data-rd-conexoes"));
-    for (const p of ["cartao", "cartao-topo", "status", "icone", "tipo", "nome", "numero", "rodape", "gerenciar"]) {
+    for (const p of ["cartao", "cartao-topo", "status", "icone", "tipo", "nome", "numero", "rodape", "reconectar"]) {
       expect(pecas).toContain(p);
     }
     expect(screen.getByTestId("nome-da-conexao").textContent).toBe("Suporte");
