@@ -17,6 +17,8 @@ export interface AdminUserRow {
   email: string | null;
   full_name: string | null;
   last_sign_in_at: string | null;
+  /** Tem fator TOTP verificado (só o fato; o segredo nunca sai do servidor). */
+  has_mfa: boolean;
   created_at: string;
 }
 

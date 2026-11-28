@@ -42,6 +42,52 @@ function decodeCursor(cursor: string): CursorPayload | null {
 }
 
 // ---------------------------------------------------------------------------
+// Nome de quem agiu
+// ---------------------------------------------------------------------------
+
+const LOTE_DE_ATORES = 10;
+
+function mascarar(email: string | null | undefined): string | null {
+  if (!email) return null;
+  const [local, dominio] = email.split("@");
+  if (!local || !dominio) return null;
+  return `${local[0]}${"*".repeat(Math.min(local.length - 1, 4))}@${dominio}`;
+}
+
+/**
+ * Nome (e e-mail mascarado) dos atores DISTINTOS da página: uma leitura por
+ * pessoa que aparece, não por linha, em lotes de 10. A API admin do Supabase
+ * não tem leitura em lote por id e o schema `auth` não é exposto ao PostgREST.
+ * Falha de uma leitura deixa só aquele ator sem nome (a tela cai no id curto);
+ * nunca derruba a listagem.
+ */
+async function nomesDosAtores(
+  admin: ReturnType<typeof createAdminClient>,
+  ids: Array<string | null>,
+): Promise<Map<string, { nome: string | null; emailMascarado: string | null }>> {
+  const distintos = [...new Set(ids.filter((i): i is string => !!i))];
+  const mapa = new Map<string, { nome: string | null; emailMascarado: string | null }>();
+  for (let i = 0; i < distintos.length; i += LOTE_DE_ATORES) {
+    const lote = distintos.slice(i, i + LOTE_DE_ATORES);
+    const lidos = await Promise.all(
+      lote.map(async (id) => {
+        try {
+          const { data, error } = await admin.auth.admin.getUserById(id);
+          if (error || !data?.user) return null;
+          const meta = (data.user.user_metadata as Record<string, unknown> | null) ?? null;
+          const nome = typeof meta?.full_name === "string" && meta.full_name.trim() !== "" ? meta.full_name.trim() : null;
+          return [id, { nome, emailMascarado: mascarar(data.user.email) }] as const;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const l of lidos) if (l) mapa.set(l[0], l[1]);
+  }
+  return mapa;
+}
+
+// ---------------------------------------------------------------------------
 // GET /api/v1/admin/audit
 // ---------------------------------------------------------------------------
 
@@ -169,7 +215,16 @@ export async function GET(req: NextRequest) {
     },
   });
 
-  return ok(page, {
+  const atores = await nomesDosAtores(
+    admin,
+    page.map((r) => (r as { actor_user_id: string | null }).actor_user_id),
+  );
+  const comNome = page.map((r) => {
+    const ator = atores.get((r as { actor_user_id: string | null }).actor_user_id ?? "");
+    return { ...r, actor_name: ator?.nome ?? null, actor_email_masked: ator?.emailMascarado ?? null };
+  });
+
+  return ok(comNome, {
     requestId,
     meta: { has_more, cursor: nextCursor },
   });

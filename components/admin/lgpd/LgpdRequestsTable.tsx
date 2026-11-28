@@ -178,6 +178,7 @@ export function LgpdRequestsTable({
           <TableHeader>
             <TableRow>
               <TableHead className="w-[90px]">ID</TableHead>
+              {ligado ? <TableHead className="w-[160px]">{t("Titular")}</TableHead> : null}
               <TableHead>{t("Tipo")}</TableHead>
               <TableHead className="w-[160px]">{ligado ? t("Empresa") : "Tenant"}</TableHead>
               <TableHead className="w-[130px]">{t("Recebido em")}</TableHead>
@@ -202,6 +203,11 @@ export function LgpdRequestsTable({
                     <>#{shortId(row.id)}</>
                   )}
                 </TableCell>
+                {ligado ? (
+                  <TableCell className="text-sm" data-testid="lgpd-titular">
+                    {row.contact_name ?? <span className="text-xs text-muted-foreground">—</span>}
+                  </TableCell>
+                ) : null}
                 <TableCell>
                   <Badge variant="outline" className="text-xs font-normal">
                     {t(TYPE_LABELS[row.request_type] ?? row.request_type)}

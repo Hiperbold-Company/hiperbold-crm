@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useAdminAuditLog, type AdminAuditFilters } from "@/hooks/useAdminAuditLog";
+import { useAdminAuditResumo } from "@/hooks/useAdminAuditResumo";
 import { useAdminTenants } from "@/hooks/useAdminTenants";
 import { AuditFiltersAdmin } from "@/components/admin/audit/AuditFiltersAdmin";
 import {
@@ -29,6 +30,8 @@ export function AuditClient() {
   const { data, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } =
     useAdminAuditLog(filters);
 
+  const { data: resumo, isError: resumoFalhou } = useAdminAuditResumo();
+
   const rows = data?.pages.flatMap((p) => p.data ?? []) ?? [];
   const total = rows.length;
 
@@ -42,7 +45,7 @@ export function AuditClient() {
     if (familia !== "todos" && prefixo(r.action) !== familia) return false;
     const q = busca.trim().toLowerCase();
     if (!q) return true;
-    return [r.action, r.organizations?.slug, r.actor_user_id, r.resource_type]
+    return [r.action, r.organizations?.slug, r.actor_user_id, r.actor_name, r.resource_type]
       .filter(Boolean)
       .some((v) => String(v).toLowerCase().includes(q));
   });
@@ -52,7 +55,10 @@ export function AuditClient() {
       <PlataformaTela
         titulo={t("Auditoria")}
         subtitulo={t("O registro de tudo o que aconteceu na plataforma, com quem fez e quando.")}
-        kpis={[{ rotulo: t("Eventos carregados"), valor: isLoading ? "…" : `${total}${hasNextPage ? "+" : ""}` }]}
+        kpis={[
+          { rotulo: t("Eventos carregados"), valor: isLoading ? "…" : `${total}${hasNextPage ? "+" : ""}` },
+          { rotulo: t("Ações na semana"), valor: resumo ? String(resumo.acoes_na_semana) : resumoFalhou ? "—" : "…" },
+        ]}
         barra={
           <>
             <PlataformaBusca

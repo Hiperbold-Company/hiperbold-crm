@@ -20,6 +20,10 @@ export interface AdminTenantRow {
   created_at: string;
   user_count: Array<{ count: number }> | null;
   conversations_count: Array<{ count: number }> | null;
+  /** Só a listagem da tela preenche (não o export): nome do plano da empresa; `null` = leitura falhou. */
+  plan_name?: string | null;
+  /** Canais conectados (WhatsApp etc. com status WORKING, não arquivados). */
+  connections_count?: number;
 }
 
 export interface AdminTenantsFilters {

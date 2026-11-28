@@ -30,6 +30,7 @@ type AuthUserStub = {
   last_sign_in_at: string | null;
   created_at: string;
   user_metadata: Record<string, unknown>;
+  factors?: Array<{ id: string; factor_type: string; status: string }>;
 };
 
 function authUser(id: string, n: number): AuthUserStub {
@@ -318,5 +319,47 @@ describe("GET /api/v1/admin/users — GoTrue indisponível", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { data: Array<{ user_id: string }> };
     expect(body.data.map((r) => r.user_id)).toEqual([vivo.id]);
+  });
+});
+
+describe("GET /api/v1/admin/users — 2 etapas (fase 2b, E14)", () => {
+  it("recusa quem não é platform admin (403) sem abrir o banco", async () => {
+    vi.mocked(requirePlatformAdmin).mockRejectedValue(new Error("nope"));
+
+    const { GET } = await import("./route");
+    const res = await GET(req());
+
+    expect(res.status).toBe(403);
+    expect(createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it("has_mfa é true só com TOTP verificado, vindo da MESMA listagem (sem chamada a mais)", async () => {
+    const com = {
+      ...authUser("aaaaaaaa-0000-4000-8000-000000000001", 1),
+      factors: [{ id: "f-secreto", factor_type: "totp", status: "verified" }],
+    };
+    const pendente = {
+      ...authUser("aaaaaaaa-0000-4000-8000-000000000002", 2),
+      factors: [{ id: "f2", factor_type: "totp", status: "unverified" }],
+    };
+    const sem = authUser("aaaaaaaa-0000-4000-8000-000000000003", 3);
+    const { stub, listUsers, getUserById } = makeAdminStub({
+      uoRows: [uoRow(com.id), uoRow(pendente.id), uoRow(sem.id)],
+      authPages: [[com, pendente, sem]],
+    });
+    vi.mocked(createAdminClient).mockReturnValue(stub as never);
+
+    const { GET } = await import("./route");
+    const res = await GET(req());
+    const texto = await res.text();
+    const body = JSON.parse(texto) as { data: Array<{ user_id: string; has_mfa: boolean }> };
+    const por = (id: string) => body.data.find((r) => r.user_id === id)!;
+
+    expect(por(com.id).has_mfa).toBe(true);
+    expect(por(pendente.id).has_mfa).toBe(false);
+    expect(por(sem.id).has_mfa).toBe(false);
+    expect(listUsers.mock.calls.length + getUserById.mock.calls.length).toBeLessThanOrEqual(2);
+    // Nunca o fator em si.
+    expect(texto).not.toContain("f-secreto");
   });
 });

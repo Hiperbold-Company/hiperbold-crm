@@ -172,8 +172,14 @@ export function AuditTable({
                     <span className="text-xs text-muted-foreground">—</span>
                   )}
                 </TableCell>
-                <TableCell className="font-mono text-xs">
-                  {maskEmail(row.actor_user_id ?? undefined)}
+                <TableCell className={ligado ? "text-xs" : "font-mono text-xs"}>
+                  {ligado ? (
+                    <span data-testid="audit-ator">
+                      {row.actor_name ?? row.actor_email_masked ?? shortId(row.actor_user_id)}
+                    </span>
+                  ) : (
+                    maskEmail(row.actor_user_id ?? undefined)
+                  )}
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   {row.resource_type ? (
