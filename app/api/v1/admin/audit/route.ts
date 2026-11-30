@@ -129,6 +129,7 @@ export async function GET(req: NextRequest) {
       organization_id,
       action,
       actor_user_id,
+      actor_api_token_id,
       resource_type,
       resource_id,
       metadata,
