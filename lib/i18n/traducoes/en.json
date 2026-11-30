@@ -15277,5 +15277,19 @@
   "Negócios abertos × chance de ganho.": "Open deals × chance of winning.",
   "Seção": "Section",
   "Item": "Item",
-  "Comandas estornadas": "Reversed tabs"
+  "Comandas estornadas": "Reversed tabs",
+  "Começa quando": "Starts when",
+  "Retomadas": "Resumed",
+  "Pararam no STOP": "Stopped with STOP",
+  "Manual, quando alguém inscreve o contato": "Manual, when someone enrolls the contact",
+  "Quando uma automação (Webhooks) dispara": "When an automation (Webhooks) fires",
+  "Quando um negócio é criado": "When a deal is created",
+  "Quando a equipe confirma uma falta": "When the team confirms a no-show",
+  "Quando o agente pede ajuda de um humano": "When the agent asks a human for help",
+  "Quando a conversa termina": "When the conversation ends",
+  "Quando um negócio entra na etapa": "When a deal enters the stage",
+  "Quando um negócio muda de etapa": "When a deal changes stage",
+  "Quando o cliente fica sem responder por": "When the customer goes without replying for",
+  "Quando o cliente volta depois de": "When the customer comes back after",
+  "sem falar": "without talking"
 }

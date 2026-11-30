@@ -8,6 +8,7 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
 import type { FollowupFlowPointerRow } from "@/hooks/followup/useFollowupFlows";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { carregarResumoDasReguas, contarFilaPendente } from "@/lib/followup/resumo-das-reguas";
 import { FlowsList } from "./_components/FlowsList";
 import { NovaReguaRd } from "./_components/NovaReguaRd";
 import { QueueTab } from "./_components/QueueTab";
@@ -41,6 +42,31 @@ export default async function FollowupFlowsPage() {
   const flows = (data ?? []) as unknown as FollowupFlowPointerRow[];
   const canWrite = ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
   const redesign = rd("pagina") !== undefined;
+  // Só no redesign: gatilho, tentativas, agente e contagens por régua + itens da fila.
+  // Desligado, nenhuma consulta a mais e o DOM sai como era.
+  let resumos: Awaited<ReturnType<typeof carregarResumoDasReguas>> | undefined;
+  let filaPendente: number | undefined;
+  if (redesign) {
+    const { data: gatilhos } = await supabase
+      .from("followup_flow_pointers")
+      .select("id, trigger_config")
+      .eq("organization_id", activeOrg.orgId)
+      .in("id", flows.map((f) => f.id));
+    const gatilhoDoId = new Map((gatilhos ?? []).map((g) => [g.id, g.trigger_config as unknown]));
+    [resumos, filaPendente] = await Promise.all([
+      carregarResumoDasReguas(
+        supabase,
+        activeOrg.orgId,
+        flows.map((f) => ({
+          id: f.id,
+          active_version_id: f.active_version_id,
+          trigger_config: gatilhoDoId.get(f.id) ?? null,
+        })),
+        t,
+      ),
+      contarFilaPendente(supabase, activeOrg.orgId),
+    ]);
+  }
   const reguasLigadas = flows.filter((f) => f.status === "active").length;
   const listaDeAbas = (
     <TabsList data-rd-automacoes={rd("abas")}>
@@ -49,7 +75,14 @@ export default async function FollowupFlowsPage() {
       ) : (
         <TabsTrigger value="fluxos">{t("Fluxos")}</TabsTrigger>
       )}
-      <TabsTrigger value="fila">{t("Fila")}</TabsTrigger>
+      <TabsTrigger value="fila">
+        {t("Fila")}
+        {filaPendente !== undefined ? (
+          <span data-rd-ia="contador-fila" className="ml-1.5 text-xs text-text-muted">
+            {filaPendente}
+          </span>
+        ) : null}
+      </TabsTrigger>
     </TabsList>
   );
 
@@ -64,7 +97,7 @@ export default async function FollowupFlowsPage() {
   const conteudoDasAbas = (
     <>
       <TabsContent value="fluxos">
-        <FlowsList initialData={flows} canWrite={canWrite} />
+        <FlowsList initialData={flows} canWrite={canWrite} resumos={resumos} />
       </TabsContent>
       <TabsContent value="fila">
         <QueueTab canWrite={canWrite} />

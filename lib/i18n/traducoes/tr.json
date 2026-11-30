@@ -11842,5 +11842,19 @@
   "Negócios abertos × chance de ganho.": "Açık fırsatlar × kazanma şansı.",
   "Seção": "Bölüm",
   "Item": "Öğe",
-  "Comandas estornadas": "İade edilen adisyonlar"
+  "Comandas estornadas": "İade edilen adisyonlar",
+  "Começa quando": "Şu durumda başlar",
+  "Retomadas": "Yeniden başlatılan",
+  "Pararam no STOP": "STOP ile durduranlar",
+  "Manual, quando alguém inscreve o contato": "Manuel, biri kişiyi eklediğinde",
+  "Quando uma automação (Webhooks) dispara": "Bir otomasyon (Webhooks) tetiklendiğinde",
+  "Quando um negócio é criado": "Bir fırsat oluşturulduğunda",
+  "Quando a equipe confirma uma falta": "Ekip bir gelmemeyi onayladığında",
+  "Quando o agente pede ajuda de um humano": "Ajan bir insandan yardım istediğinde",
+  "Quando a conversa termina": "Konuşma bittiğinde",
+  "Quando um negócio entra na etapa": "Bir fırsat şu aşamaya girdiğinde",
+  "Quando um negócio muda de etapa": "Bir fırsat aşama değiştirdiğinde",
+  "Quando o cliente fica sem responder por": "Müşteri şu süre yanıt vermediğinde",
+  "Quando o cliente volta depois de": "Müşteri şu süreden sonra geri döndüğünde",
+  "sem falar": "konuşmadan"
 }

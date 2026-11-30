@@ -6972,5 +6972,20 @@
   "Seção": "分区",
   "Item": "项目",
   "Comandas estornadas": "已冲正的账单",
-  "Exportar": "导出"
+  "Exportar": "导出",
+  "Começa quando": "开始条件",
+  "Retomadas": "已重新跟进",
+  "Responderam": "已回复",
+  "Pararam no STOP": "已回复STOP退订",
+  "Manual, quando alguém inscreve o contato": "手动，由人工加入联系人时",
+  "Quando uma automação (Webhooks) dispara": "当自动化（Webhooks）触发时",
+  "Quando um negócio é criado": "创建商机时",
+  "Quando a equipe confirma uma falta": "团队确认客户未到场时",
+  "Quando o agente pede ajuda de um humano": "当智能体请求人工协助时",
+  "Quando a conversa termina": "对话结束时",
+  "Quando um negócio entra na etapa": "当商机进入阶段",
+  "Quando um negócio muda de etapa": "当商机更换阶段时",
+  "Quando o cliente fica sem responder por": "当客户未回复达",
+  "Quando o cliente volta depois de": "当客户在",
+  "sem falar": "没有联系后回来"
 }
