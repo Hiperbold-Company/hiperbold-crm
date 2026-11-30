@@ -138,7 +138,8 @@ describe("a aba « Fila » da página", () => {
   // layout: o que a tela mostra de fato é conferido na prova pela tela.
   it("passa por t(), e em espanhol vira « Cola »", () => {
     const src = readFileSync("app/app/ai/followups/page.tsx", "utf8");
-    expect(src).toMatch(/<TabsTrigger value="fila">\{t\("Fila"\)\}<\/TabsTrigger>/);
+    // O rótulo é o primeiro filho; depois dele pode vir o contador de itens pendentes (resumo das réguas).
+    expect(src).toMatch(/<TabsTrigger value="fila">\s*\{t\("Fila"\)\}/);
     expect(traduzir("Fila", "es")).toBe("Cola");
   });
 });
