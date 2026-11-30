@@ -40,7 +40,11 @@ const ADMIN_ID = "11111111-1111-4111-8111-111111111111";
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
 const RELATO_ID = "44444444-4444-4444-8444-444444444444";
 
-const espiao = { updates: [] as Record<string, unknown>[], assinadas: [] as Array<{ caminho: string; seg: number }> };
+const espiao = {
+  updates: [] as Record<string, unknown>[],
+  assinadas: [] as Array<{ caminho: string; seg: number }>,
+  filtros: [] as Array<[string, unknown]>,
+};
 
 function adminStub() {
   const linha = {
@@ -59,9 +63,15 @@ function adminStub() {
   };
   const builder: Record<string, unknown> = {};
   builder.select = () => builder;
-  builder.eq = () => builder;
+  builder.eq = (coluna: string, valor: unknown) => {
+    espiao.filtros.push([coluna, valor]);
+    return builder;
+  };
   builder.order = () => builder;
-  builder.limit = async () => ({ data: [linha], error: null });
+  // A lista aplica o filtro de status DEPOIS do `.limit()`: a consulta só resolve no `await`.
+  builder.limit = () => builder;
+  builder.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+    Promise.resolve({ data: [linha], error: null }).then(resolve, reject);
   builder.maybeSingle = async () => ({ data: linha, error: null });
   builder.update = (v: Record<string, unknown>) => {
     espiao.updates.push(v);
@@ -87,6 +97,7 @@ beforeEach(() => {
   sessao.scope = "full";
   espiao.updates = [];
   espiao.assinadas = [];
+  espiao.filtros = [];
   vi.mocked(mfaEmDividaEstrita).mockResolvedValue(false);
   vi.mocked(createAdminClient).mockReturnValue(adminStub() as never);
 });
@@ -124,6 +135,16 @@ describe("admin dos relatos de problema", () => {
     expect(res.status).toBe(200);
     const { data } = (await res.json()) as { data: Array<{ empresa: string; tem_print: boolean }> };
     expect(data[0]).toMatchObject({ empresa: "Empresa A", tem_print: true });
+    expect(espiao.filtros).toContainEqual(["status", "novo"]);
+  });
+
+  it("status=todos lista sem filtro de status (a caixa da Plataforma)", async () => {
+    const { GET } = await import("./route");
+    const res = await GET(new NextRequest("http://localhost/api/v1/admin/bug-reports?status=todos"));
+    expect(res.status).toBe(200);
+    const { data } = (await res.json()) as { data: unknown[] };
+    expect(data).toHaveLength(1);
+    expect(espiao.filtros.filter(([coluna]) => coluna === "status")).toEqual([]);
   });
 
   it("o detalhe assina o print por 5 minutos", async () => {
