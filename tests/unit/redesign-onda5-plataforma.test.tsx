@@ -120,6 +120,7 @@ const PESSOAS: AdminUserRow[] = [
     email: "helena@clinicabemestar.com.br",
     full_name: "Helena Prado",
     last_sign_in_at: "2026-11-24T12:00:00Z",
+    has_mfa: false,
     created_at: "2026-01-01T12:00:00Z",
   },
   {
@@ -133,6 +134,7 @@ const PESSOAS: AdminUserRow[] = [
     email: "marcos@corpoemfoco.com.br",
     full_name: null,
     last_sign_in_at: null,
+    has_mfa: false,
     created_at: "2026-02-01T12:00:00Z",
   },
 ];

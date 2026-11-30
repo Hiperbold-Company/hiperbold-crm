@@ -172,8 +172,20 @@ export function AuditTable({
                     <span className="text-xs text-muted-foreground">—</span>
                   )}
                 </TableCell>
-                <TableCell className="font-mono text-xs">
-                  {maskEmail(row.actor_user_id ?? undefined)}
+                <TableCell className={ligado ? "text-xs" : "font-mono text-xs"}>
+                  {ligado ? (
+                    // O nome vem do metadata que a própria pessoa edita: nunca
+                    // substitui o id. Vai junto do id curto, e o inteiro no title.
+                    <span data-testid="audit-ator" title={row.actor_user_id ?? undefined}>
+                      {row.actor_name ?? row.actor_email_masked}
+                      {row.actor_name || row.actor_email_masked ? " · " : ""}
+                      <span className="font-mono text-muted-foreground">
+                        {row.actor_user_id ? row.actor_user_id.slice(0, 8) : "—"}
+                      </span>
+                    </span>
+                  ) : (
+                    maskEmail(row.actor_user_id ?? undefined)
+                  )}
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   {row.resource_type ? (

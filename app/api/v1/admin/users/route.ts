@@ -4,6 +4,7 @@ import { falhaDaEscritaDePlatformAdmin, requirePlatformAdmin } from "@/lib/auth/
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { temTotpVerificado } from "@/lib/auth/segundo-fator";
 import { randomUUID } from "node:crypto";
 
 // ---------------------------------------------------------------------------
@@ -155,6 +156,7 @@ export async function GET(req: NextRequest) {
     last_sign_in_at: string | null;
     created_at: string;
     raw_user_meta_data: Record<string, unknown> | null;
+    has_mfa: boolean;
   };
 
   const needed = new Set(userIds);
@@ -209,6 +211,8 @@ export async function GET(req: NextRequest) {
         created_at: u.created_at,
         raw_user_meta_data:
           (u.user_metadata as Record<string, unknown> | null) ?? null,
+        // A listagem do GoTrue já traz `factors`: nenhuma chamada a mais por pessoa.
+        has_mfa: temTotpVerificado(u.factors),
       });
     }
 
@@ -251,6 +255,7 @@ export async function GET(req: NextRequest) {
     email: string | null;
     full_name: string | null;
     last_sign_in_at: string | null;
+    has_mfa: boolean;
     created_at: string;
   };
 
@@ -275,6 +280,7 @@ export async function GET(req: NextRequest) {
         full_name:
           (u.raw_user_meta_data?.full_name as string | undefined) ?? null,
         last_sign_in_at: u.last_sign_in_at,
+        has_mfa: u.has_mfa,
         created_at: u.created_at,
       },
     ];

@@ -13,6 +13,7 @@ import { falhaDaEscritaDePlatformAdmin, requirePlatformAdmin } from "@/lib/auth/
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { computeRiskLevel } from "@/lib/lgpd/balde-de-sla";
+import { nomeDoTitular } from "@/lib/lgpd/nome-do-titular";
 
 export const dynamic = "force-dynamic";
 
@@ -144,6 +145,24 @@ export async function GET(req: NextRequest): Promise<Response> {
   const has_more = rows.length > limit;
   const page = has_more ? rows.slice(0, limit) : rows;
 
+  // Nome do titular (contato) de cada linha, em UMA consulta para a página.
+  // O cliente de serviço ignora a RLS, então o filtro por `organization_id`
+  // (das próprias linhas, nunca do corpo) é explícito. Titular anonimizado
+  // mostra só o rótulo anonimizado (`nomeDoTitular`), nunca o `name` antigo.
+  const contactIds = [...new Set(page.map((r) => r.contact_id).filter((id): id is string => !!id))];
+  const orgIds = [...new Set(page.map((r) => r.organization_id))];
+  const nomes = new Map<string, string | null>();
+  if (contactIds.length > 0) {
+    const { data: contatos } = await admin
+      .from("contacts")
+      .select("id, organization_id, name, display_name, is_anonymized")
+      .in("organization_id", orgIds)
+      .in("id", contactIds);
+    for (const c of contatos ?? []) {
+      nomes.set(`${c.organization_id}:${c.id}`, nomeDoTitular(c));
+    }
+  }
+
   // Enrich with risk_level
   type OrgJoin = { display_name: string; slug: string } | { display_name: string; slug: string }[] | null;
   const enriched = page.map((r) => {
@@ -154,6 +173,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       organizations: undefined,
       tenant_name: org?.display_name ?? null,
       tenant_slug: org?.slug ?? null,
+      contact_name: r.contact_id ? (nomes.get(`${r.organization_id}:${r.contact_id}`) ?? null) : null,
       risk_level: computeRiskLevel(r.due_at, r.received_at),
     };
   });

@@ -3,6 +3,7 @@ import { falhaDaEscritaDePlatformAdmin, requirePlatformAdmin } from "@/lib/auth/
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { temTotpVerificado } from "@/lib/auth/segundo-fator";
 import { randomUUID } from "node:crypto";
 
 // ---------------------------------------------------------------------------
@@ -86,6 +87,8 @@ export async function GET(_req: NextRequest) {
     id: string;
     email: string | null;
     raw_user_meta_data: Record<string, unknown> | null;
+    last_sign_in_at: string | null;
+    has_mfa: boolean;
   };
 
   const resolved = await Promise.all(
@@ -109,6 +112,8 @@ export async function GET(_req: NextRequest) {
         email: data.user.email ?? null,
         raw_user_meta_data:
           (data.user.user_metadata as Record<string, unknown> | null) ?? null,
+        last_sign_in_at: data.user.last_sign_in_at ?? null,
+        has_mfa: temTotpVerificado(data.user.factors),
       } satisfies AuthUser;
     }),
   );
@@ -150,6 +155,9 @@ export async function GET(_req: NextRequest) {
       granted_at: pa.granted_at,
       scope: pa.scope,
       mfa_required: pa.mfa_required,
+      // Dado do próprio `getUserById` já feito acima: sem chamada extra.
+      has_mfa: targetUser?.has_mfa ?? false,
+      last_sign_in_at: targetUser?.last_sign_in_at ?? null,
       reason: pa.reason,
       revoked_at: pa.revoked_at,
       revoked_by: pa.revoked_by,

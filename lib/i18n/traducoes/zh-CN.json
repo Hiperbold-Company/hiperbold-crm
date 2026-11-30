@@ -7019,5 +7019,8 @@
   "Desenho do produto": "产品默认设计",
   "Banco (platform_branding)": "数据库（platform_branding）",
   "Arquivo .env (APP_*)": ".env 文件（APP_*）",
-  "Padrão do produto": "产品默认值"
+  "Padrão do produto": "产品默认值",
+  "2 etapas": "两步验证",
+  "Tempo médio para resolver": "平均解决时间",
+  "Ações na semana": "本周操作"
 }

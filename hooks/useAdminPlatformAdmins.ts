@@ -12,6 +12,9 @@ export interface PlatformAdminEntry {
   granted_at: string;
   scope: string | null;
   mfa_required: boolean;
+  /** Tem fator TOTP verificado (só o fato). */
+  has_mfa: boolean;
+  last_sign_in_at: string | null;
   reason: string | null;
   revoked_at: string | null;
   revoked_by: string | null;

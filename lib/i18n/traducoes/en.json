@@ -15322,5 +15322,8 @@
   "Desenho do produto": "Product design",
   "Banco (platform_branding)": "Database (platform_branding)",
   "Arquivo .env (APP_*)": "The .env file (APP_*)",
-  "Padrão do produto": "Product default"
+  "Padrão do produto": "Product default",
+  "2 etapas": "2 steps",
+  "Tempo médio para resolver": "Average time to resolve",
+  "Ações na semana": "Actions this week"
 }

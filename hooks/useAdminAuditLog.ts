@@ -18,6 +18,9 @@ export interface AdminAuditRow {
   created_at: string;
   acting_as_platform_admin: boolean;
   bypassed_rls: boolean;
+  /** Nome de quem agiu (`full_name`); `null` quando o usuário não tem nome ou não existe mais. */
+  actor_name?: string | null;
+  actor_email_masked?: string | null;
   organizations: {
     display_name: string;
     slug: string;
