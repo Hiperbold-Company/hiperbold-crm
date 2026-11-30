@@ -29802,6 +29802,9 @@ export const DICIONARIO: Traducoes = {
   "No mês": { es: "En el mes" },
   "Mais antigo sem decisão": { es: "Más antiguo sin decisión" },
   "Aceitas no mês": { es: "Aceptadas en el mes" },
+  "Quem pode liberar": { es: "Quién puede liberar" },
+  "Renove a autorização da Meta": { es: "Renueva la autorización de Meta" },
+  "Renovar autorização": { es: "Renovar autorización" },
 };
 
 /**
