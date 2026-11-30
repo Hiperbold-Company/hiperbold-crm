@@ -37,13 +37,13 @@ function AlertsSkeleton() {
   );
 }
 
-export function DashboardClient() {
+export function DashboardClient({ nome = null }: { nome?: string | null }) {
   const t = useT();
   const { data, isLoading } = useAdminDashboardKPIs();
   useAlertsRealtime();
   const ligado = useRedesign();
 
-  if (ligado) return <PainelLigado kpis={data} />;
+  if (ligado) return <PainelLigado kpis={data} nome={nome} />;
 
   return (
     <div className="space-y-6">

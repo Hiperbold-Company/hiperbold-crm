@@ -7,6 +7,7 @@ import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { modulosLigados } from "@/lib/instalacao/modulos";
 import { instalacaoSemSmtp } from "@/lib/email/estado";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { nomeDaSessao } from "@/lib/admin/saudacao";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 
@@ -38,7 +39,7 @@ export default async function ProtectedAdminLayout({ children }: { children: Rea
         {/* O painel fica fora de `/app`: o provedor do redesign precisa ser
             montado aqui, com o booleano lido no servidor. */}
         <ProvedorDoRedesign ligado={await redesignNaRequisicao()}>
-          <AdminShell userEmail={user.email ?? ""} modulosLigados={modulos} semSmtp={semSmtp}>
+          <AdminShell userEmail={user.email ?? ""} userName={nomeDaSessao(user.user_metadata)} modulosLigados={modulos} semSmtp={semSmtp}>
             {children}
           </AdminShell>
         </ProvedorDoRedesign>

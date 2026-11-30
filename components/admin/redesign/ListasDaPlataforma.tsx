@@ -26,6 +26,7 @@ import {
 } from "@/components/admin/redesign/PartesDaLista";
 import { ExcluirOrganizacaoDialog } from "@/components/admin/tenants/ExcluirOrganizacaoDialog";
 import { TenantRowActions } from "@/components/admin/tenants/TenantRowActions";
+import { ResumoDoPainel, SaudacaoDoPainel } from "@/components/admin/redesign/ResumoDoPainel";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -79,7 +80,7 @@ function RodapeCarregarMais({ temMais, buscandoMais, aoCarregarMais }: Omit<Pagi
 // Painel
 // ---------------------------------------------------------------------------
 
-export function PainelLigado({ kpis }: { kpis: DashboardKPIs | undefined }) {
+export function PainelLigado({ kpis, nome = null }: { kpis: DashboardKPIs | undefined; nome?: string | null }) {
   const t = useT();
   const alertas = kpis?.alerts.length ?? 0;
   return (
@@ -88,6 +89,9 @@ export function PainelLigado({ kpis }: { kpis: DashboardKPIs | undefined }) {
         <div className="flex flex-wrap items-start justify-between gap-3.5">
           <div>
             <h1 className="m-0 font-semibold tracking-tight">{t("Painel")}</h1>
+            <p className="mt-1 text-base font-medium" data-rd-plataforma="saudacao">
+              <SaudacaoDoPainel nome={nome} />
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {t("Visão cross-tenant — atualiza a cada 30 segundos.")}
             </p>
@@ -108,6 +112,7 @@ export function PainelLigado({ kpis }: { kpis: DashboardKPIs | undefined }) {
         ) : (
           <Skeleton className="h-32 w-full" />
         )}
+        <ResumoDoPainel />
       </div>
     </div>
   );
