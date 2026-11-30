@@ -7,7 +7,7 @@ import { useState, useCallback, useMemo, useEffect, useRef, type ReactNode } fro
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
 import { useAdminInbox, type AdminConversationRow } from "@/hooks/useAdminInbox";
-import { useAdminRelatos, type AdminRelatoRow } from "@/hooks/useAdminRelatos";
+import { LIMITE_DE_RELATOS_NA_CAIXA, useAdminRelatos, type AdminRelatoRow } from "@/hooks/useAdminRelatos";
 import { ROTULO_DO_STATUS_DO_RELATO } from "@/lib/relatos/regras";
 import { useAdminInboxRealtime } from "@/hooks/useAdminInboxRealtime";
 import { TenantBadge } from "@/components/admin/inbox/TenantBadge";
@@ -125,7 +125,14 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
   );
 
   // Relatos: só com o redesign ligado, e não dependem de acompanhamento.
-  const { data: relatosBrutos } = useAdminRelatos(ligado);
+  const {
+    data: relatosBrutos,
+    isLoading: relatosCarregando,
+    isError: relatosFalharam,
+  } = useAdminRelatos(ligado);
+  // Chip "Relatos": a lista é só de relatos, então carregamento, erro, "carregar mais" e o "+" do
+  // contador das conversas não valem aqui.
+  const soRelatos = ligado && statusFilter === "relatos";
 
   const itens = useMemo<ItemDaCaixa[]>(() => {
     if (!ligado) return [];
@@ -176,9 +183,13 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
         ativo={statusFilter}
         onChip={(id) => setStatusFilter(id as FiltroDaCaixa)}
         contador={
-          isLoading
-            ? undefined
-            : `${itens.length}${hasNextPage ? "+" : ""} ${t("itens")}`
+          soRelatos
+            ? relatosCarregando
+              ? undefined
+              : `${itens.length} ${t("itens")}`
+            : isLoading
+              ? undefined
+              : `${itens.length}${hasNextPage ? "+" : ""} ${t("itens")}`
         }
       />
     </div>
@@ -244,13 +255,13 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
 
   const corpo = (
       <div className="flex-1 overflow-y-auto">
-        {isLoading && !(ligado && statusFilter === "relatos") && (
+        {(soRelatos ? relatosCarregando : isLoading) && (
           <div className="flex items-center justify-center py-8 text-muted-foreground">
             <CircleNotch size={20} className="animate-spin" aria-label={t("Carregando")} />
           </div>
         )}
 
-        {pedeAcompanhamento && !(ligado && statusFilter === "relatos") && (
+        {pedeAcompanhamento && !soRelatos && (
           <div className="p-4 text-center" data-testid="caixa-pede-acompanhamento">
             <p className="text-sm font-medium">{t("Abra um acompanhamento para ver as conversas")}</p>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -267,9 +278,15 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
           </div>
         )}
 
-        {isError && !pedeAcompanhamento && !(ligado && statusFilter === "relatos") && (
+        {isError && !pedeAcompanhamento && !soRelatos && (
           <p className="p-4 text-center text-xs text-destructive">
             {t("Falha ao carregar conversas.")}
+          </p>
+        )}
+
+        {soRelatos && relatosFalharam && (
+          <p className="p-4 text-center text-xs text-destructive" data-testid="caixa-relatos-erro">
+            {t("Falha ao carregar relatos.")}
           </p>
         )}
 
@@ -279,7 +296,9 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
           </p>
         )}
 
-        {ligado && !isLoading && itens.length === 0 && !pedeAcompanhamento && !isError && (
+        {(soRelatos
+          ? !relatosCarregando && !relatosFalharam && itens.length === 0
+          : ligado && !isLoading && itens.length === 0 && !pedeAcompanhamento && !isError) && (
           <p className="p-4 text-center text-xs text-muted-foreground">
             {t("Nada encontrado")}
           </p>
@@ -292,7 +311,11 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
                 key={`relato-${item.relato.id}`}
                 type="button"
                 data-testid="caixa-item-relato"
-                onClick={() => router.push("/admin/relatos")}
+                onClick={() =>
+                  router.push(
+                    `/admin/relatos?status=${encodeURIComponent(item.relato.status)}&id=${encodeURIComponent(item.relato.id)}`,
+                  )
+                }
                 className="group flex w-full flex-col gap-1 border-b border-border px-3 py-2.5 text-left transition-colors hover:bg-accent/40"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -320,9 +343,18 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
             ),
           )}
 
+        {soRelatos && (relatosBrutos?.length ?? 0) > 0 && (
+          <p className="p-3 text-center text-2xs text-muted-foreground" data-testid="caixa-relatos-limite">
+            {t("Mostrando os {n} relatos mais recentes.").replace("{n}", String(LIMITE_DE_RELATOS_NA_CAIXA))}{" "}
+            <Link href="/admin/relatos" className="font-medium underline underline-offset-2">
+              {t("Ver todos em Relatos.")}
+            </Link>
+          </p>
+        )}
+
         {!ligado && rows.map((row) => renderConversa(row, false))}
 
-        {hasNextPage && (
+        {hasNextPage && !soRelatos && (
           <div className="flex justify-center p-3">
             <button
               type="button"

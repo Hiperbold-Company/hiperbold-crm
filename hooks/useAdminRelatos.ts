@@ -13,6 +13,9 @@ export interface AdminRelatoRow {
   usuario_email: string | null;
 }
 
+/** Quantos relatos a caixa mostra (só a primeira página; o resto mora em `/admin/relatos`). */
+export const LIMITE_DE_RELATOS_NA_CAIXA = 30;
+
 /**
  * Primeira página dos relatos de problema de todos os status (`GET /api/v1/admin/bug-reports`,
  * `status=todos`). Só a primeira página: a lista completa e a troca de status ficam em
@@ -23,7 +26,7 @@ export function useAdminRelatos(habilitado: boolean) {
     queryKey: ["admin", "relatos", "caixa"],
     enabled: habilitado,
     queryFn: async (): Promise<AdminRelatoRow[]> => {
-      const res = await fetch("/api/v1/admin/bug-reports?status=todos&limit=30");
+      const res = await fetch(`/api/v1/admin/bug-reports?status=todos&limit=${LIMITE_DE_RELATOS_NA_CAIXA}`);
       if (!res.ok) throw new Error(String(res.status));
       return ((await res.json()) as { data: AdminRelatoRow[] }).data;
     },
