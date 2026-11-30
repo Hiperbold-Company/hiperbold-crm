@@ -8981,12 +8981,23 @@
   color: var(--color-text-muted);
   font-size: 13px;
 }
-/* O período vai ao topo direito, na linha do título; as datas ficam compactas embaixo. */
+/* Período e Exportar vão ao topo direito, na linha do título; as datas ficam compactas embaixo. */
+[data-redesign="ligado"] [data-rd-faturamento="acoes"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+}
 @media (min-width: 768px) {
   [data-redesign="ligado"] [data-rd-faturamento="tela"] {
     position: relative;
   }
-  [data-redesign="ligado"] [data-rd-faturamento="tela"] [data-rd-faturamento="periodo"] {
+}
+/* Fixo no topo só com folga: abaixo de 1280px (ou com o menu aberto em 1024)
+   o bloco cobriria o subtítulo, então segue no fluxo, abaixo do título. */
+@media (min-width: 1280px) {
+  [data-redesign="ligado"] [data-rd-faturamento="tela"] [data-rd-faturamento="acoes"] {
     position: absolute;
     top: 0;
     right: 0;

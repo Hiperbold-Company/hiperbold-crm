@@ -258,6 +258,8 @@ export function Faturamento({
   return (
     <div className="flex flex-col gap-4">
       {ligado ? (
+        // Período e Exportar juntos no topo direito, como no protótipo v49.
+        <div data-rd-faturamento="acoes">
         <div
           role="group"
           aria-label={t("Período do relatório")}
@@ -288,6 +290,16 @@ export function Faturamento({
             );
           })}
         </div>
+          // Link simples: o navegador manda o cookie de sessão e baixa o arquivo.
+          // O CSV sai do mesmo relatório, com este período e a empresa da sessão.
+          <a
+            href={`/api/v1/reports/financeiro/exportar?de=${de}&ate=${ate}`}
+            download
+            data-rd-faturamento="exportar"
+          >
+            {t("Exportar")}
+          </a>
+        </div>
       ) : null}
 
       <form className="flex flex-wrap items-end gap-2" data-rd-faturamento={ligado ? "datas" : undefined}>
@@ -311,17 +323,6 @@ export function Faturamento({
             className="rounded-md border border-border bg-surface-elevated p-2 text-sm text-text max-md:min-h-11"
           />
         </label>
-        {ligado ? (
-          // Link simples: o navegador manda o cookie de sessão e baixa o arquivo.
-          // O CSV sai do mesmo relatório, com este período e a empresa da sessão.
-          <a
-            href={`/api/v1/reports/financeiro/exportar?de=${de}&ate=${ate}`}
-            download
-            data-rd-faturamento="exportar"
-          >
-            {t("Exportar")}
-          </a>
-        ) : null}
       </form>
 
       {relatorio.isError ? (
