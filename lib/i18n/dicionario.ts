@@ -7909,7 +7909,6 @@ export const DICIONARIO: Traducoes = {
   "Degradado": { es: "Degradado" },
   "Fora do ar": { es: "Fuera de servicio" },
   "De onde vem cada peça da marca": { es: "De dónde viene cada pieza de la marca" },
-  "Item": { es: "Elemento" },
   "Logo do tema escuro": { es: "Logo del tema oscuro" },
   "Cor no tema escuro": { es: "Color en el tema oscuro" },
   "Imagem própria": { es: "Imagen propia" },
