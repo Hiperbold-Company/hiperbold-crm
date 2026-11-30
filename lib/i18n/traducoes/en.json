@@ -15430,5 +15430,13 @@
   "Excluiu um registro": "Deleted a record",
   "Arquivou um registro": "Archived a record",
   "Tipo de autor": "Actor type",
-  "Código da ação": "Action code"
+  "Código da ação": "Action code",
+  "Abriu a ficha da empresa": "Opened the company record",
+  "Viu os membros da empresa": "Viewed the company members",
+  "Listou as empresas": "Listed the companies",
+  "Listou os usuários": "Listed the users",
+  "Listou os administradores da plataforma": "Listed the platform administrators",
+  "Ligou ou desligou o novo visual da empresa": "Turned the company's new look on or off",
+  "Rodou a confirmação automática dos agendamentos": "Ran the automatic appointment confirmation",
+  "Webhook": "Webhook"
 }

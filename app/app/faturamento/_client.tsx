@@ -290,8 +290,8 @@ export function Faturamento({
             );
           })}
         </div>
-          // Link simples: o navegador manda o cookie de sessão e baixa o arquivo.
-          // O CSV sai do mesmo relatório, com este período e a empresa da sessão.
+          {/* Link simples: o navegador manda o cookie de sessão e baixa o arquivo.
+              O CSV sai do mesmo relatório, com este período e a empresa da sessão. */}
           <a
             href={`/api/v1/reports/financeiro/exportar?de=${de}&ate=${ate}`}
             download

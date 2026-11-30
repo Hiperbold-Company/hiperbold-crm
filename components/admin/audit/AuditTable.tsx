@@ -19,7 +19,7 @@ import {
 import type { AdminAuditRow } from "@/hooks/useAdminAuditLog";
 import { useT } from "@/hooks/i18n/useT";
 import { useRedesign } from "@/lib/redesign/contexto";
-import { fraseDaAcao, ROTULO_DO_TIPO_DE_ATOR, tipoDoAtor } from "@/lib/audit/frases";
+import { fraseDaAcao, rotuloDoRecurso, ROTULO_DO_TIPO_DE_ATOR, tipoDoAtor } from "@/lib/audit/frases";
 import { iniciaisDe, PlataformaVazio } from "@/components/redesign/PlataformaTela";
 
 // ---------------------------------------------------------------------------
@@ -200,7 +200,7 @@ export function AuditTable({
                 <TableCell className="text-xs text-muted-foreground">
                   {row.resource_type ? (
                     <span>
-                      {row.resource_type}&nbsp;
+                      {t(rotuloDoRecurso(row.resource_type))}&nbsp;
                       <span className="font-mono">{shortId(row.resource_id)}</span>
                     </span>
                   ) : (

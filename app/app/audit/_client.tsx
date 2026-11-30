@@ -24,7 +24,7 @@ import { useRedesign } from "@/lib/redesign/contexto";
 import { AvatarIniciais } from "@/components/redesign/AvatarIniciais";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
-import { fraseDaAcao, ROTULO_DO_TIPO_DE_ATOR, tipoDoAtor } from "@/lib/audit/frases";
+import { fraseDaAcao, rotuloDoRecurso, ROTULO_DO_TIPO_DE_ATOR, tipoDoAtor } from "@/lib/audit/frases";
 
 function fmtDate(iso: string, idioma: string): string {
   try {
@@ -150,9 +150,11 @@ export function AuditClient() {
             id: "onde",
             titulo: t("Onde"),
             celula: (r) => (
-              <span className="font-mono text-xs">
-                {r.resource_type ?? "—"}
-                {r.resource_id ? `:${r.resource_id.slice(0, 8)}` : ""}
+              <span className="text-xs">
+                {r.resource_type ? t(rotuloDoRecurso(r.resource_type)) : "—"}
+                {r.resource_id ? (
+                  <span className="font-mono text-[var(--color-text-muted)]"> · {r.resource_id.slice(0, 8)}</span>
+                ) : null}
               </span>
             ),
           },

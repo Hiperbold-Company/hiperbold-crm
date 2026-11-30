@@ -9,8 +9,7 @@ import {
   FRASES_POR_SUFIXO,
   ROTULO_DO_TIPO_DE_ATOR,
   fraseDaAcao,
-  tipoDoAtor,
-} from "@/lib/audit/frases";
+  tipoDoAtor, ROTULO_DO_RECURSO, rotuloDoRecurso } from "@/lib/audit/frases";
 import { DICIONARIO } from "@/lib/i18n/dicionario";
 
 describe("fraseDaAcao", () => {
@@ -42,6 +41,7 @@ describe("i18n das frases", () => {
     ...Object.values(FRASES_DA_AUDITORIA),
     ...Object.values(FRASES_POR_SUFIXO),
     ...Object.values(ROTULO_DO_TIPO_DE_ATOR),
+    ...Object.values(ROTULO_DO_RECURSO),
   ];
 
   it("toda frase tem espanhol e inglês", () => {
@@ -62,5 +62,17 @@ describe("tipoDoAtor", () => {
   it("sistema: sem ator algum, inclusive quando a coluna do token nem veio", () => {
     expect(tipoDoAtor({ actor_user_id: null, actor_api_token_id: null })).toBe("sistema");
     expect(tipoDoAtor({ actor_user_id: null })).toBe("sistema");
+  });
+});
+
+describe("rotuloDoRecurso", () => {
+  it("nomeia o tipo conhecido e devolve o desconhecido como está", () => {
+    expect(rotuloDoRecurso("organization")).toBe("Empresa");
+    expect(rotuloDoRecurso("coisa_nova")).toBe("coisa_nova");
+    expect(rotuloDoRecurso("constructor")).toBe("constructor");
+  });
+  it("as ações da plataforma e do novo visual têm frase", () => {
+    expect(fraseDaAcao("platform_admin.tenant_viewed")).toBe("Abriu a ficha da empresa");
+    expect(fraseDaAcao("tenant.redesign_changed")).toBe("Ligou ou desligou o novo visual da empresa");
   });
 });

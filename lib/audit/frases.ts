@@ -101,11 +101,42 @@ export const FRASES_DA_AUDITORIA: Readonly<Record<string, string>> = {
   "agenda.updated": "Alterou o item da agenda",
   "agenda.deleted": "Excluiu o item da agenda",
   "agenda.archived": "Arquivou o item da agenda",
+  "platform_admin.tenant_viewed": "Abriu a ficha da empresa",
+  "platform_admin.tenant_members_viewed": "Viu os membros da empresa",
+  "platform_admin.tenants_listed": "Listou as empresas",
+  "platform_admin.users_listed": "Listou os usuários",
+  "platform_admin.platform_admins_listed": "Listou os administradores da plataforma",
+  "tenant.redesign_changed": "Ligou ou desligou o novo visual da empresa",
+  "agenda.confirmation_sweep_run": "Rodou a confirmação automática dos agendamentos",
   "template.created": "Criou um modelo",
   "template.updated": "Alterou o modelo",
   "template.deleted": "Excluiu o modelo",
   "template.archived": "Arquivou o modelo",
 };
+
+/** Nome legível do tipo de registro (coluna "Onde"); tipo desconhecido volta como está. */
+export const ROTULO_DO_RECURSO: Readonly<Record<string, string>> = {
+  organization: "Empresa",
+  lead: "Lead",
+  contact: "Contato",
+  conversation: "Conversa",
+  message: "Mensagem",
+  pipeline: "Funil",
+  stage: "Etapa",
+  campaign: "Campanha",
+  ai_agent: "Agente de IA",
+  member: "Membro",
+  user: "Usuário",
+  channel: "Canal",
+  webhook: "Webhook",
+  template: "Modelo",
+  proposal: "Proposta",
+  agenda: "Agenda",
+};
+
+export function rotuloDoRecurso(tipo: string): string {
+  return Object.hasOwn(ROTULO_DO_RECURSO, tipo) ? (ROTULO_DO_RECURSO[tipo] ?? tipo) : tipo;
+}
 
 /** Segunda camada: só o verbo, quando a ação não está na tabela acima. */
 export const FRASES_POR_SUFIXO: Readonly<Record<string, string>> = {
