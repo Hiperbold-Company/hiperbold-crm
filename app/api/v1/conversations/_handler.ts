@@ -20,6 +20,7 @@ import type {
 import type { Conversation } from "@/lib/types/messaging";
 import { normalizarTermoDeBusca, termoSemAcento } from "@/lib/inbox/termo-de-busca";
 import { aplicarMarcadores } from "@/lib/inbox/marcador-da-conversa";
+import { aplicarAguardandoResposta } from "@/lib/inbox/aguardando-resposta";
 import { exigirControleDaConversa } from "@/lib/inbox/controle-da-conversa";
 
 /**
@@ -290,6 +291,11 @@ export async function listConversationsHandler(
   // Este handler usa o admin client, que passa por cima da RLS: esse filtro é a Única
   // barreira. Consulta nova só para os não lidos nasceria sem barreira nenhuma.
   if (q.unread) query = query.gt("unread_count_for_assignee", 0);
+  // "Aguardando resposta" (migration 1027): a última mensagem é do cliente, sem
+  // grupos. No BANCO pelo mesmo motivo do "Não lidos", e sobre a MESMA `query`
+  // que já carrega `organization_id` (admin client: essa é a única barreira).
+  // A régua mora em `lib/inbox/aguardando-resposta.ts`, que a contagem também lê.
+  if (q.awaiting_reply === "true") query = aplicarAguardandoResposta(query);
 
   if (q.assigned_to === "me") {
     if (ctx.actor.type !== "user") {

@@ -96,6 +96,12 @@ export interface InboxFiltersValue {
   /** A aba "Grupos" (Task 10): manda `is_group=true` na listagem. */
   onlyGroups?: boolean;
   /**
+   * "Aguardando resposta": a última mensagem é do cliente (migration 1027).
+   * Manda `awaiting_reply=true`. Opcional pelo mesmo motivo de `onlyGroups`:
+   * quem monta este objeto sem ele continua valendo "desligado".
+   */
+  onlyAwaitingReply?: boolean;
+  /**
    * Só as conversas deste atendente (id do usuário). Filtro de GERENTE para cima;
    * ausente = todas. A aba Minhas já é "as minhas", então ali ele não vale.
    */
@@ -228,6 +234,7 @@ export function InboxFilters({ value, onChange }: Props) {
   const { data: counts } = useConversationCounts(activeOrg?.orgId ?? null, {
     assigned_to: value.assigned_to,
     unread: value.onlyUnread,
+    awaiting_reply: value.onlyAwaitingReply,
     tag: etiquetas,
     tagMode: value.tagMode,
     channel_session_id: value.channel_session_id,
@@ -401,50 +408,68 @@ export function InboxFilters({ value, onChange }: Props) {
   // Filtros auxiliares definidos uma vez: no computador ficam inline (busca +
   // botões numa linha, seletores na de baixo); no celular vão todos para a gaveta.
   const celular = useAbaixoDeMd();
+  /**
+   * O MENU "STATUS" — "Não lidos", "Aguardando resposta" e "Grupos" num lugar só.
+   *
+   * Eram dois botões pressionáveis na linha da busca, e o terceiro filtro não
+   * cabia na coluna de 280 px. O dono do produto pediu os três num menu, no
+   * mesmo lugar e no mesmo estilo do seletor de etiquetas: multisseleção
+   * (`DropdownMenuCheckboxItem`, que marca e NÃO fecha) e o gatilho destacado
+   * com a contagem quando há algo marcado — "Não lidos" é lembrado entre
+   * visitas, e um filtro ligado que não se anuncia faz a lista parecer vazia.
+   *
+   * Cada opção continua sendo o MESMO campo de antes (`onlyUnread`,
+   * `onlyAwaitingReply`, `onlyGroups`): a consulta, a contagem, o lembrado e o
+   * vazio por filtro não mudam de regra, só de controle.
+   */
+  const opcoesDeStatus: ReadonlyArray<{
+    campo: "onlyUnread" | "onlyAwaitingReply" | "onlyGroups";
+    rotulo: string;
+  }> = [
+    { campo: "onlyUnread", rotulo: t("Não lidos") },
+    { campo: "onlyAwaitingReply", rotulo: t("Aguardando resposta") },
+    { campo: "onlyGroups", rotulo: t("Grupos") },
+  ];
+  const statusMarcados = opcoesDeStatus.filter((o) => value[o.campo] === true).length;
   const filtrosAtivosNoCelular = [
     value.onlyUnread,
+    value.onlyAwaitingReply,
     value.onlyGroups,
     value.channel_session_id != null,
     etiquetas.length > 0,
     value.assigned_to != null,
   ].filter(Boolean).length;
   const botoesAuxiliares = (
-    <>
-      {/* Botão pressionável em vez de Switch: o filtro vive na mesma linha
-              da busca, e o Switch com rótulo pedia uma linha inteira só para
-              si numa coluna de 280px. */}
-      <button
-        type="button"
-        aria-pressed={value.onlyUnread}
-        onClick={() => onChange({ ...value, onlyUnread: !value.onlyUnread })}
-        className={cn(
-          "h-9 shrink-0 rounded-full border px-3 text-xs font-medium transition-colors",
-          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden",
-          value.onlyUnread
-            ? "border-accent bg-accent text-accent-foreground"
-            : "border-border bg-transparent text-text-muted hover:bg-surface-elevated",
-        )}
-      >
-        {t("Não lidos")}
-      </button>
-      {/* MESMO PADRÃO do botão acima: filtro auxiliar pressionável, na
-              mesma linha. "Grupos" manda `is_group=true` na listagem — sem ele
-              a aba mostra tudo, individual e grupo misturados, como hoje. */}
-      <button
-        type="button"
-        aria-pressed={value.onlyGroups ?? false}
-        onClick={() => onChange({ ...value, onlyGroups: !value.onlyGroups })}
-        className={cn(
-          "h-9 shrink-0 rounded-full border px-3 text-xs font-medium transition-colors",
-          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden",
-          value.onlyGroups
-            ? "border-accent bg-accent text-accent-foreground"
-            : "border-border bg-transparent text-text-muted hover:bg-surface-elevated",
-        )}
-      >
-        {t("Grupos")}
-      </button>
-    </>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            "h-9 shrink-0 rounded-full border border-transparent bg-surface-elevated px-3 text-xs font-medium whitespace-nowrap shadow-none",
+            "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden",
+            statusMarcados > 0 ? "border-accent bg-accent-soft text-accent" : "text-text-muted",
+          )}
+          data-filtro-status={statusMarcados > 0 ? "ligado" : "desligado"}
+        >
+          {t("Status")}
+          {statusMarcados > 0 && <span className="tabular-nums"> · {statusMarcados}</span>}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel>{t("Status")}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {opcoesDeStatus.map((opcao) => (
+          <DropdownMenuCheckboxItem
+            key={opcao.campo}
+            checked={value[opcao.campo] === true}
+            onCheckedChange={() => onChange({ ...value, [opcao.campo]: !value[opcao.campo] })}
+            onSelect={(e) => e.preventDefault()}
+          >
+            {opcao.rotulo}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
   const seletoresAuxiliares = (
     <>
