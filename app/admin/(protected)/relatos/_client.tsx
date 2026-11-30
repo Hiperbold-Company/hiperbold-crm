@@ -60,29 +60,6 @@ export function RelatosClient() {
   const [carregando, setCarregando] = useState(true);
   const [aberto, setAberto] = useState<Detalhe | null>(null);
 
-  const carregar = useCallback(
-    async (depois: string | null) => {
-      try {
-        const q = new URLSearchParams({ status });
-        if (depois) q.set("cursor", depois);
-        const res = await fetch(`/api/v1/admin/bug-reports?${q.toString()}`);
-        if (!res.ok) throw new Error(String(res.status));
-        const corpo = (await res.json()) as { data: Relato[]; meta?: { cursor: string | null } };
-        setLinhas((atuais) => (depois ? [...atuais, ...corpo.data] : corpo.data));
-        setCursor(corpo.meta?.cursor ?? null);
-      } catch {
-        toast.error(t("Não foi possível carregar os relatos."));
-      } finally {
-        setCarregando(false);
-      }
-    },
-    [status, t],
-  );
-
-  useEffect(() => {
-    void carregar(null);
-  }, [carregar]);
-
   const abrir = useCallback(
     async (id: string) => {
       const res = await fetch(`/api/v1/admin/bug-reports/${id}`);
@@ -95,13 +72,33 @@ export function RelatosClient() {
     [t],
   );
 
-  // O `id` da URL abre o diálogo uma vez só, e só quando o relato está na lista carregada.
+  const carregar = useCallback(
+    async (depois: string | null) => {
+      try {
+        const q = new URLSearchParams({ status });
+        if (depois) q.set("cursor", depois);
+        const res = await fetch(`/api/v1/admin/bug-reports?${q.toString()}`);
+        if (!res.ok) throw new Error(String(res.status));
+        const corpo = (await res.json()) as { data: Relato[]; meta?: { cursor: string | null } };
+        setLinhas((atuais) => (depois ? [...atuais, ...corpo.data] : corpo.data));
+        setCursor(corpo.meta?.cursor ?? null);
+        // O `id` da URL abre o diálogo uma vez só, e só quando o relato está na lista carregada.
+        if (!jaAbriuDaUrl.current && idDaUrl && corpo.data.some((r) => r.id === idDaUrl)) {
+          jaAbriuDaUrl.current = true;
+          void abrir(idDaUrl);
+        }
+      } catch {
+        toast.error(t("Não foi possível carregar os relatos."));
+      } finally {
+        setCarregando(false);
+      }
+    },
+    [status, t, idDaUrl, abrir],
+  );
+
   useEffect(() => {
-    if (jaAbriuDaUrl.current || !idDaUrl || carregando) return;
-    if (!linhas.some((r) => r.id === idDaUrl)) return;
-    jaAbriuDaUrl.current = true;
-    void abrir(idDaUrl);
-  }, [idDaUrl, carregando, linhas, abrir]);
+    void carregar(null);
+  }, [carregar]);
 
   return (
     <div className="space-y-6">
