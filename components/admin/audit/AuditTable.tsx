@@ -19,6 +19,7 @@ import {
 import type { AdminAuditRow } from "@/hooks/useAdminAuditLog";
 import { useT } from "@/hooks/i18n/useT";
 import { useRedesign } from "@/lib/redesign/contexto";
+import { fraseDaAcao, ROTULO_DO_TIPO_DE_ATOR, tipoDoAtor } from "@/lib/audit/frases";
 import { iniciaisDe, PlataformaVazio } from "@/components/redesign/PlataformaTela";
 
 // ---------------------------------------------------------------------------
@@ -157,10 +158,16 @@ export function AuditTable({
                       <span data-rd-plataforma="avatar" aria-hidden="true">
                         {iniciaisDe(row.action)}
                       </span>
-                      {row.action}
+                      <span className="flex flex-col font-sans">
+                        <span>{t(fraseDaAcao(row.action))}</span>
+                        <span className="font-mono text-2xs text-muted-foreground">{row.action}</span>
+                      </span>
                     </span>
                   ) : (
-                    row.action
+                    <span className="flex flex-col font-sans">
+                      <span>{t(fraseDaAcao(row.action))}</span>
+                      <span className="font-mono text-2xs text-muted-foreground">{row.action}</span>
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -172,8 +179,11 @@ export function AuditTable({
                     <span className="text-xs text-muted-foreground">—</span>
                   )}
                 </TableCell>
-                <TableCell className="font-mono text-xs">
-                  {maskEmail(row.actor_user_id ?? undefined)}
+                <TableCell className="text-xs">
+                  <span className="block text-2xs text-muted-foreground">
+                    {t(ROTULO_DO_TIPO_DE_ATOR[tipoDoAtor(row)])}
+                  </span>
+                  <span className="font-mono">{maskEmail(row.actor_user_id ?? undefined)}</span>
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   {row.resource_type ? (

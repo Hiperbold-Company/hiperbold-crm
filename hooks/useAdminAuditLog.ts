@@ -11,6 +11,8 @@ export interface AdminAuditRow {
   organization_id: string | null;
   action: string;
   actor_user_id: string | null;
+  /** Chave de API que agiu (integração); ausente em respostas antigas. */
+  actor_api_token_id?: string | null;
   resource_type: string | null;
   resource_id: string | null;
   metadata: Record<string, unknown>;
