@@ -88,13 +88,13 @@ function GraficoDeSemanas({ semanas }: { semanas: SemanaDeEmpresas[] }) {
               className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
               title={`${curto(s.inicio)}: ${s.total}`}
             >
-              <span className="text-[10px] tabular-nums text-muted-foreground">{s.total}</span>
+              <span className="text-2xs tabular-nums text-muted-foreground">{s.total}</span>
               <span
                 aria-hidden
                 className="w-full rounded-t bg-primary"
                 style={{ height: `${Math.max(s.total > 0 ? 6 : 2, Math.round((s.total / maior) * 100))}%`, opacity: s.total > 0 ? 1 : 0.25 }}
               />
-              <span className="text-[10px] tabular-nums text-muted-foreground">{curto(s.inicio)}</span>
+              <span className="text-2xs tabular-nums text-muted-foreground">{curto(s.inicio)}</span>
             </li>
           ))}
         </ul>
