@@ -103,7 +103,7 @@ describe("Execuções — onda 7", () => {
   it("ligada: KPIs reais, pílulas com contagem, colunas e 'N de N'; falha detalhada no painel", async () => {
     envolver(true, <ExecucoesDeIa />);
     await screen.findByText("Escolher qual agente atende");
-    expect(cabecalhos()).toEqual(["O que fez", "Modelo", "Resultado", "Duração", "Quando"]);
+    expect(cabecalhos()).toEqual(["O que fez", "Agente", "Modelo", "Resultado", "Duração", "Quando"]);
     expect(screen.getByText("50%")).toBeTruthy(); // 1 de 2 deram certo
     expect(screen.getByRole("button", { name: /Falhou\s*1/ })).toBeTruthy();
     expect(screen.getByText("2 de 2 execuções")).toBeTruthy();

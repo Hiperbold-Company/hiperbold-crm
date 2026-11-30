@@ -25,6 +25,7 @@ import { rotuloDoProvedor } from "@/lib/ai/pontos/provedores";
 import { PONTO_POR_ID } from "@/lib/ai/pontos/registro";
 import { EXPLICACAO_DA_ORIGEM, type OrigemDaEscolha } from "@/lib/ai/pontos/resolver";
 import { createClient } from "@/lib/supabase/server";
+import { inicioDoDiaNoFuso, inicioDoMesNoFuso } from "@/lib/tempo/inicio-do-periodo";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -86,6 +87,7 @@ interface LinhaDeExecucao {
   error_message: string | null;
   http_status: number | null;
   origem_da_escolha: string | null;
+  agent_id: string | null;
   input_tokens: number;
   output_tokens: number;
   cost_cents: number | null;
@@ -122,7 +124,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   let q = db
     .from("llm_calls")
     .select(
-      "id, purpose, provider, model, status, error_code, error_message, http_status, origem_da_escolha, input_tokens, output_tokens, cost_cents, latency_ms, created_at",
+      "id, purpose, provider, model, status, error_code, error_message, http_status, origem_da_escolha, agent_id, input_tokens, output_tokens, cost_cents, latency_ms, created_at",
     )
     .eq("organization_id", org.orgId)
     .order("created_at", { ascending: false })
@@ -142,12 +144,45 @@ export async function GET(req: NextRequest): Promise<Response> {
   const { data, error } = await q;
   if (error) return falhaInterna("query_failed", error);
 
-  const execucoes = ((data ?? []) as LinhaDeExecucao[]).map((l) => {
+  // Nome do agente de cada execução. `llm_calls.agent_id` é nulo nas execuções que não são de um
+  // agente (classificadores, Jev) e nas anteriores à gravação da coluna: ali a tela mostra "—".
+  // A organização filtra também a tabela juntada.
+  const linhasLidas = (data ?? []) as LinhaDeExecucao[];
+  const idsDosAgentes = [...new Set(linhasLidas.map((l) => l.agent_id).filter((id): id is string => !!id))];
+  const nomeDoAgente = new Map<string, string>();
+  if (idsDosAgentes.length > 0) {
+    const { data: agentes } = await db
+      .from("ai_agents")
+      .select("id, name")
+      .eq("organization_id", org.orgId)
+      .in("id", idsDosAgentes);
+    for (const a of (agentes ?? []) as Array<{ id: string; name: string }>) nomeDoAgente.set(a.id, a.name);
+  }
+
+  // Os KPIs "no mês" e "hoje" contam a ORGANIZAÇÃO inteira no banco (count exato, sem puxar linhas),
+  // no fuso dela, e não seguem os filtros de provedor/situação da lista: o resumo da lista tem teto de
+  // `limit` linhas e não serve de total. Falha de contagem devolve `null` (a tela omite o KPI).
+  const agora = new Date();
+  const contar = async (desde: Date): Promise<number | null> => {
+    const { count, error: erroDaContagem } = await db
+      .from("llm_calls")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", org.orgId)
+      .gte("created_at", desde.toISOString());
+    return erroDaContagem ? null : (count ?? 0);
+  };
+  const [noMes, hoje] = await Promise.all([
+    contar(inicioDoMesNoFuso(agora, org.timezone)),
+    contar(inicioDoDiaNoFuso(agora, org.timezone)),
+  ]);
+
+  const execucoes = linhasLidas.map((l) => {
     const ponto = PONTO_POR_ID.get(l.purpose);
     // As chamadas do Jev sem ponto (os pedidos, a conferência de campo) têm o porquê delas.
     const chamadaSemPonto = [PEDIDOS_DO_CLIENTE, CONFERENCIA_DE_CAMPO].find((c) => c.purpose === l.purpose);
     return {
       ...l,
+      agente_nome: l.agent_id ? (nomeDoAgente.get(l.agent_id) ?? null) : null,
       // O nome de gente do ponto. Sem isto a tela mostraria `flywheel_judge`, e
       // o operador não tem por que saber o que é isso. A chamada do Jev que não
       // é de ponto nenhum (os pedidos do cliente) tem o nome dela.
@@ -207,6 +242,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     resumo: {
       total: execucoes.length,
       erros: erros.length,
+      no_mes: noMes,
+      hoje,
       porCodigo: [...porCodigo.entries()].map(([codigo, quantas]) => ({
         codigo,
         quantas,

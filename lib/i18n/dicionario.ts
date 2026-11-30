@@ -29799,6 +29799,9 @@ export const DICIONARIO: Traducoes = {
   "Quando o cliente fica sem responder por": { es: "Cuando el cliente pasa sin responder" },
   "Quando o cliente volta depois de": { es: "Cuando el cliente vuelve después de" },
   "sem falar": { es: "sin hablar" },
+  "No mês": { es: "En el mes" },
+  "Mais antigo sem decisão": { es: "Más antiguo sin decisión" },
+  "Aceitas no mês": { es: "Aceptadas en el mes" },
 };
 
 /**

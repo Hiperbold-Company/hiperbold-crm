@@ -92,12 +92,22 @@ export function AgentInboxList({ canResolve, lembrete }: { canResolve: boolean; 
         resumoNoCabecalho
         resumo={
           data
-            ? tab === "open"
-              ? [
-                  { rotulo: t("Alertas abertos"), valor: String(data.open_count) },
-                  { rotulo: t("Gravidade crítica"), valor: String(contar("critical")) },
-                ]
-              : [{ rotulo: t("Alertas abertos"), valor: String(data.open_count) }]
+            ? [
+                { rotulo: t("Alertas abertos"), valor: String(data.open_count) },
+                ...(tab === "open" ? [{ rotulo: t("Gravidade crítica"), valor: String(contar("critical")) }] : []),
+                // Idade do aviso aberto mais velho da empresa (o servidor já aplica a visibilidade de
+                // quem pergunta). Sem aviso aberto não há idade: "—", nunca "0".
+                ...(data.oldest_open_at !== undefined
+                  ? [
+                      {
+                        rotulo: t("Mais antigo sem decisão"),
+                        valor: data.oldest_open_at
+                          ? formatDistanceToNowStrict(new Date(data.oldest_open_at), { locale: localeDaData })
+                          : "—",
+                      },
+                    ]
+                  : []),
+              ]
             : []
         }
         acoes={

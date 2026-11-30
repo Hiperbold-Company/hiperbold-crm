@@ -15291,5 +15291,8 @@
   "Quando um negócio muda de etapa": "When a deal changes stage",
   "Quando o cliente fica sem responder por": "When the customer goes without replying for",
   "Quando o cliente volta depois de": "When the customer comes back after",
-  "sem falar": "without talking"
+  "sem falar": "without talking",
+  "No mês": "This month",
+  "Mais antigo sem decisão": "Oldest without a decision",
+  "Aceitas no mês": "Accepted this month"
 }

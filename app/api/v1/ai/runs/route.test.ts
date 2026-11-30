@@ -51,32 +51,64 @@ function linha(over: Record<string, unknown>) {
 
 let filtros: Array<[string, unknown]>;
 let linhas: ReturnType<typeof linha>[];
+let agentes: Array<{ id: string; organization_id: string; name: string }>;
+let chamadasDoBanco: Array<{ organization_id: string; created_at: string }>;
 
 beforeEach(() => {
   filtros = [];
   linhas = [];
+  agentes = [];
+  chamadasDoBanco = [];
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
     user: { id: "u", idioma: "pt-BR" },
-    org: { orgId: ORG, role: "manager" },
+    org: { orgId: ORG, role: "manager", timezone: "America/Sao_Paulo" },
   } as unknown as Awaited<ReturnType<typeof requireRole>>);
-  const chain = {
-    select: () => chain,
-    order: () => chain,
-    limit: () => chain,
-    eq: (coluna: string, valor: unknown) => {
-      filtros.push([coluna, valor]);
-      return chain;
-    },
-    or: (expressao: string) => {
-      filtros.push(["or", expressao]);
-      return chain;
-    },
-    then: (resolve: (r: unknown) => unknown) => resolve({ data: linhas, error: null }),
-  };
+  // Banco falso que APLICA os filtros (eq, gte, in): a contagem e o nome do agente só provam
+  // isolamento de organização se uma linha de outra empresa existir e ficar de fora de verdade.
   vi.mocked(createClient).mockResolvedValue({
     from: (tabela: string) => {
-      expect(tabela).toBe("llm_calls");
+      const aplicados: Array<[string, string, unknown]> = [];
+      let contagem = false;
+      const chain = {
+        select: (_cols?: string, opts?: { head?: boolean }) => {
+          contagem = Boolean(opts?.head);
+          return chain;
+        },
+        order: () => chain,
+        limit: () => chain,
+        eq: (coluna: string, valor: unknown) => {
+          filtros.push([coluna, valor]);
+          aplicados.push(["eq", coluna, valor]);
+          return chain;
+        },
+        gte: (coluna: string, valor: unknown) => {
+          aplicados.push(["gte", coluna, valor]);
+          return chain;
+        },
+        in: (coluna: string, valores: unknown[]) => {
+          aplicados.push(["in", coluna, valores]);
+          return chain;
+        },
+        or: (expressao: string) => {
+          filtros.push(["or", expressao]);
+          return chain;
+        },
+        then: (resolve: (r: unknown) => unknown) => {
+          const passa = (l: Record<string, unknown>) =>
+            aplicados.every(([op, coluna, valor]) =>
+              op === "eq"
+                ? l[coluna] === valor
+                : op === "gte"
+                  ? String(l[coluna]) >= String(valor)
+                  : (valor as unknown[]).includes(l[coluna]),
+            );
+          if (tabela === "ai_agents") return resolve({ data: agentes.filter(passa), error: null });
+          expect(tabela).toBe("llm_calls");
+          if (contagem) return resolve({ count: chamadasDoBanco.filter(passa).length, error: null });
+          return resolve({ data: linhas, error: null });
+        },
+      };
       return chain;
     },
   } as unknown as Awaited<ReturnType<typeof createClient>>);
@@ -337,5 +369,53 @@ describe("GET /api/v1/ai/runs", () => {
     expect(linhaDaIa.consequencia).toBeNull();
     expect(linhaDaIa.oQueFazer).not.toBeNull();
     expect(linhaDaIa.porQueEsteModelo).toBe(EXPLICACAO_DA_ORIGEM.jev_cobriu);
+  });
+
+  describe("contadores no mês e hoje (B20)", () => {
+    const OUTRA = "99999999-9999-4999-8999-999999999999";
+
+    it("conta só a organização da sessão, no mês e no dia do fuso dela", async () => {
+      vi.useFakeTimers();
+      // 01/12 01:30 UTC = 30/11 22:30 em São Paulo: o "mês" e o "hoje" ainda são de novembro.
+      vi.setSystemTime(new Date("2026-12-01T01:30:00Z"));
+      try {
+        chamadasDoBanco = [
+          { organization_id: ORG, created_at: "2026-11-30T12:00:00Z" }, // hoje e mês
+          { organization_id: ORG, created_at: "2026-11-30T02:00:00Z" }, // 29/11 à noite local: só mês
+          { organization_id: ORG, created_at: "2026-11-10T12:00:00Z" }, // só mês
+          { organization_id: ORG, created_at: "2026-10-31T12:00:00Z" }, // mês passado
+          { organization_id: OUTRA, created_at: "2026-11-30T12:00:00Z" }, // outra empresa: nunca entra
+        ];
+        const { corpo } = await pedir();
+        expect(corpo.data.resumo.no_mes).toBe(3);
+        expect(corpo.data.resumo.hoje).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("sem nenhuma execução os contadores são zero, não nulos", async () => {
+      const { corpo } = await pedir();
+      expect(corpo.data.resumo.no_mes).toBe(0);
+      expect(corpo.data.resumo.hoje).toBe(0);
+    });
+  });
+
+  describe("agente da execução (B18)", () => {
+    it("traz o nome do agente da própria empresa; sem agent_id ou de outra empresa fica nulo", async () => {
+      const MEU = "aaaaaaaa-0000-4000-8000-000000000001";
+      const DE_FORA = "bbbbbbbb-0000-4000-8000-000000000002";
+      agentes = [
+        { id: MEU, organization_id: ORG, name: "Luna" },
+        { id: DE_FORA, organization_id: "99999999-9999-4999-8999-999999999999", name: "Agente alheio" },
+      ];
+      linhas = [linha({ agent_id: MEU }), linha({ agent_id: null }), linha({ agent_id: DE_FORA })];
+      const { corpo } = await pedir();
+      expect(corpo.data.execucoes.map((e: { agente_nome: string | null }) => e.agente_nome)).toEqual([
+        "Luna",
+        null,
+        null,
+      ]);
+    });
   });
 });

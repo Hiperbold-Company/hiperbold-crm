@@ -79,6 +79,9 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
         resumo={[
           { rotulo: t("Esperando decisão"), valor: String(n("nova")) },
           { rotulo: t("Já decididas"), valor: String(n("approve") + n("dismiss")) },
+          ...(typeof data?.approved_this_month === "number"
+            ? [{ rotulo: t("Aceitas no mês"), valor: String(data.approved_this_month) }]
+            : []),
         ]}
         contador={(v, total) =>
           t("{n} de {total} sugestões").replace("{n}", String(v)).replace("{total}", String(total))

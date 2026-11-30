@@ -11856,5 +11856,8 @@
   "Quando um negócio muda de etapa": "Bir fırsat aşama değiştirdiğinde",
   "Quando o cliente fica sem responder por": "Müşteri şu süre yanıt vermediğinde",
   "Quando o cliente volta depois de": "Müşteri şu süreden sonra geri döndüğünde",
-  "sem falar": "konuşmadan"
+  "sem falar": "konuşmadan",
+  "No mês": "Bu ay",
+  "Mais antigo sem decisão": "Kararsız en eski",
+  "Aceitas no mês": "Bu ay kabul edilen"
 }

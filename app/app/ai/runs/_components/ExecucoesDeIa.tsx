@@ -48,11 +48,16 @@ interface Execucao {
   cost_cents: number | null;
   latency_ms: number | null;
   created_at: string;
+  /** Nome do agente da execução; `null` quando ela não é de um agente (ou é anterior ao registro). */
+  agente_nome?: string | null;
 }
 
 interface Resumo {
   total: number;
   erros: number;
+  /** Execuções da empresa no mês e hoje (fuso dela); `null`/ausente = sem o dado. */
+  no_mes?: number | null;
+  hoje?: number | null;
   porCodigo: Array<{ codigo: string; quantas: number; oQueFazer: string | null }>;
 }
 
@@ -161,6 +166,8 @@ export function ExecucoesDeIa() {
               valor: resumo.total > 0 ? `${Math.round((certas / resumo.total) * 100)}%` : "—",
             },
             { rotulo: t("Falharam"), valor: String(resumo.erros) },
+            ...(typeof resumo.no_mes === "number" ? [{ rotulo: t("No mês"), valor: String(resumo.no_mes) }] : []),
+            ...(typeof resumo.hoje === "number" ? [{ rotulo: t("Hoje"), valor: String(resumo.hoje) }] : []),
           ]}
           contador={(n, total) =>
             t("{n} de {total} execuções").replace("{n}", String(n)).replace("{total}", String(total))
@@ -176,6 +183,15 @@ export function ExecucoesDeIa() {
               id: "acao",
               titulo: t("O que fez"),
               celula: (e) => <span className="block max-w-[360px] truncate font-semibold">{t(e.pontoRotulo)}</span>,
+            },
+            {
+              id: "agente",
+              titulo: t("Agente"),
+              celula: (e) => (
+                <span className="block max-w-[200px] truncate rd-fs-13 text-[var(--color-text-muted)]">
+                  {e.agente_nome ?? "—"}
+                </span>
+              ),
             },
             {
               id: "modelo",
