@@ -29950,7 +29950,10 @@ export function traduzirCom(
 ): (texto: string, idioma: Idioma) => string {
   return (texto, idioma) => {
     if (idioma === "pt-BR") return texto;
-    return DICIONARIO[texto]?.[idioma] ?? lerCatalogo(idioma, texto) ?? texto;
+    // `Object.hasOwn`: "constructor" e "__proto__" não podem ler o que o objeto herda.
+    const entrada = Object.hasOwn(DICIONARIO, texto) ? DICIONARIO[texto] : undefined;
+    const doDicionario = entrada && Object.hasOwn(entrada, idioma) ? entrada[idioma] : undefined;
+    return doDicionario ?? lerCatalogo(idioma, texto) ?? texto;
   };
 }
 
