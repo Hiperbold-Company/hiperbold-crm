@@ -72,6 +72,22 @@ const INBOX_TABS: { value: InboxTab; label: string }[] = [
  * para `agent` quando visibility_mode ≠ 'all'; viewer/manager/admin sempre veem.
  * É apenas cosmético — a RLS (G4-01) é quem garante o escopo mesmo via ?filter=all.
  */
+
+/**
+ * "Grupos" e "Aguardando resposta" se excluem: o segundo deixa grupo de fora,
+ * então os dois juntos dariam sempre lista vazia (achado da auditoria do
+ * filtro). Ligar um desliga o outro; "Não lidos" combina com qualquer um.
+ */
+export function alternarStatus<
+  T extends { onlyUnread?: boolean; onlyAwaitingReply?: boolean; onlyGroups?: boolean },
+>(value: T, campo: "onlyUnread" | "onlyAwaitingReply" | "onlyGroups"): T {
+  const ligar = !value[campo];
+  const proximo = { ...value, [campo]: ligar };
+  if (ligar && campo === "onlyGroups") proximo.onlyAwaitingReply = false;
+  if (ligar && campo === "onlyAwaitingReply") proximo.onlyGroups = false;
+  return proximo;
+}
+
 export function visibleInboxTabs(role: Role, mode: VisibilityMode | undefined): InboxTab[] {
   const hideAll = role === "agent" && mode !== "all";
   return INBOX_TABS.filter((t) => !(t.value === "all" && hideAll)).map((t) => t.value);
@@ -462,7 +478,7 @@ export function InboxFilters({ value, onChange }: Props) {
           <DropdownMenuCheckboxItem
             key={opcao.campo}
             checked={value[opcao.campo] === true}
-            onCheckedChange={() => onChange({ ...value, [opcao.campo]: !value[opcao.campo] })}
+            onCheckedChange={() => onChange(alternarStatus(value, opcao.campo))}
             onSelect={(e) => e.preventDefault()}
           >
             {opcao.rotulo}

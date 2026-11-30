@@ -25,11 +25,13 @@ const ctx: HandlerCtx = { organization_id: ORG, actor: { type: "user", id: USER 
 describe("sendMessageHandler — unread zera ao responder", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("atualiza unread_count_for_assignee = 0 junto com last_outbound_at", async () => {
     vi.stubEnv("WAHA_API_BASE_URL", "http://localhost:3030");
     vi.stubEnv("WAHA_API_KEY", "hash123");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ id: { _serialized: "TEXT1" } })));
 
     const { supabase, capturas } = criarDubleDoHandler({
       conversation: {
@@ -69,6 +71,7 @@ describe("sendMessageHandler — unread zera ao responder", () => {
   it("⭐ a resposta zera a ESPERA da Fila: `awaiting_since` = último inbound (issue #990)", async () => {
     vi.stubEnv("WAHA_API_BASE_URL", "http://localhost:3030");
     vi.stubEnv("WAHA_API_KEY", "hash123");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ id: { _serialized: "TEXT1" } })));
     const ULTIMO_INBOUND = "2026-09-18T10:05:00.000Z";
 
     const { supabase, capturas } = criarDubleDoHandler({
@@ -101,5 +104,36 @@ describe("sendMessageHandler — unread zera ao responder", () => {
     expect(capturas.patches.conversations?.at(-1)).toMatchObject({
       awaiting_since: ULTIMO_INBOUND,
     });
+  });
+
+  it("envio que FALHA não conta como resposta: não move last_outbound_at nem a espera", async () => {
+    // Sem destinatário resolvível o envio falha no pré-voo (`missing_phone_number`).
+    vi.stubEnv("WAHA_API_BASE_URL", "http://localhost:3030");
+    vi.stubEnv("WAHA_API_KEY", "hash123");
+    vi.stubGlobal("fetch", vi.fn());
+    const { supabase, capturas } = criarDubleDoHandler({
+      conversation: {
+        id: CONV,
+        organization_id: ORG,
+        contact_id: CONTACT,
+        channel_session_id: SESSION,
+        is_group: false,
+        group_chat_id: null,
+        last_inbound_at: "2026-09-18T10:05:00.000Z",
+        contacts: { phone_number: null, wa_identity: null, is_blocked: false },
+        channel_sessions: { provider: "waha", waha_session_name: "default", status: "WORKING", archived_at: null },
+      },
+    });
+
+    await sendMessageHandler(
+      supabase,
+      ctx,
+      { conversation_id: CONV, type: "text", body: "oi" } as SendMessageInput,
+    ).catch(() => undefined);
+
+    expect(capturas.patches.messages?.some((m) => (m as { status?: string }).status === "failed")).toBe(true);
+    const conv = capturas.patches.conversations?.at(-1) ?? {};
+    expect(conv).not.toHaveProperty("last_outbound_at");
+    expect(conv).not.toHaveProperty("awaiting_since");
   });
 });

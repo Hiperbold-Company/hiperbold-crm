@@ -1759,12 +1759,12 @@ export async function sendMessageHandler(
 
   if (!ctx.approvedReply) {
   const conversationUpdate: {
-    last_outbound_at: string;
+    last_outbound_at?: string;
     last_message_at: string;
     last_message_preview: string;
     unread_count_for_assignee: number;
     bot_silenced_until?: string;
-    awaiting_since: string | null;
+    awaiting_since?: string | null;
   } = {
     last_outbound_at: now,
     last_message_at: now,
@@ -1791,6 +1791,12 @@ export async function sendMessageHandler(
   // pessoa quem decidiu" que o `actor.type === "user"` tem. Mesmo carimbo,
   // mesma janela, mesma régua de quem lê `bot_silenced_until`; quem NÃO traz
   // `onBehalfOf` (automação, integração pura, agente) continua de fora.
+  // Envio que falhou não é resposta: o cliente não recebeu nada, então a
+  // conversa continua "Aguardando resposta" e a espera da Fila não zera.
+  if (message.status === "failed") {
+    delete conversationUpdate.last_outbound_at;
+    delete conversationUpdate.awaiting_since;
+  }
   if (ctx.actor.type === "user" || ctx.onBehalfOf) {
     const silenceUntil = extendBotSilence(c.bot_silenced_until, now);
     if (silenceUntil) conversationUpdate.bot_silenced_until = silenceUntil;
