@@ -29459,6 +29459,8 @@ export const DICIONARIO: Traducoes = {
   "Contexto": { es: "Contexto" },
   "Nota interna (opcional)": { es: "Nota interna (opcional)" },
   "Relatos": { es: "Reportes" },
+  "Relato": { es: "Reporte" },
+  "itens": { es: "elementos" },
   "Problemas relatados pelos usuários pelo botão do inseto, com print e contexto": { es: "Problemas reportados por los usuarios con el botón del insecto, con captura y contexto" },
   "utm_source: de onde veio o clique (ex.: google, instagram)": { es: "utm_source: de dónde vino el clic (ej.: google, instagram)" },
   "utm_medium: o tipo de mídia (ex.: cpc, email, social)": { es: "utm_medium: el tipo de medio (ej.: cpc, email, social)" },

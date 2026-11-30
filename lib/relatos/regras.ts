@@ -28,6 +28,14 @@ export const RETENCAO_DOS_RELATOS_DIAS = 90;
 export const STATUS_DO_RELATO = ["novo", "em_andamento", "resolvido", "descartado"] as const;
 export type StatusDoRelato = (typeof STATUS_DO_RELATO)[number];
 
+/** Rótulo (em pt-BR, passa por `t()`) de cada status, para as telas que listam relatos. */
+export const ROTULO_DO_STATUS_DO_RELATO: Record<StatusDoRelato, string> = {
+  novo: "Novo",
+  em_andamento: "Em andamento",
+  resolvido: "Resolvido",
+  descartado: "Descartado",
+};
+
 /**
  * O `page_url` é caminho RELATIVO da própria instalação: começa com `/`, nunca com `//`, e não
  * tem barra invertida (o navegador lê `/\\x` como `//x`). Sem esquema, sem host. A mesma regra

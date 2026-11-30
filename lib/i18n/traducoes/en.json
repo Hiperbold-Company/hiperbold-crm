@@ -14769,6 +14769,8 @@
   "Contexto": "Context",
   "Nota interna (opcional)": "Internal note (optional)",
   "Relatos": "Reports",
+  "Relato": "Report",
+  "itens": "items",
   "Problemas relatados pelos usuários pelo botão do inseto, com print e contexto": "Problems users reported with the bug button, with screenshot and context",
   "utm_source: de onde veio o clique (ex.: google, instagram)": "utm_source: where the click came from (e.g. google, instagram)",
   "utm_medium: o tipo de mídia (ex.: cpc, email, social)": "utm_medium: the type of medium (e.g. cpc, email, social)",

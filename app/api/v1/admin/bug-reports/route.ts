@@ -17,7 +17,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const dynamic = "force-dynamic";
 
 const querySchema = z.object({
-  status: z.enum(STATUS_DO_RELATO).default("novo"),
+  // "todos" = sem filtro de status (a caixa da Plataforma mistura relatos e conversas).
+  status: z.enum([...STATUS_DO_RELATO, "todos"]).default("novo"),
   cursor: z.string().max(500).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
@@ -69,10 +70,10 @@ export async function GET(req: NextRequest): Promise<Response> {
     .select(
       "id, organization_id, user_id, description, page_url, screenshot_path, status, admin_note, created_at, updated_at, organizations!bug_reports_organization_id_fkey(display_name)",
     )
-    .eq("status", status)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(limit + 1);
+  if (status !== "todos") query = query.eq("status", status);
   if (posicao) {
     query = query.or(
       `created_at.lt.${posicao.created_at},and(created_at.eq.${posicao.created_at},id.lt.${posicao.id})`,
