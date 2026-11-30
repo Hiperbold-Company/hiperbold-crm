@@ -22,6 +22,17 @@ describe("filtros lembrados do Inbox", () => {
     expect(lerFiltrosLembrados(s, "org-c")).toEqual({});
   });
 
+  it('lembra "Aguardando resposta" por organização, como o "Não lidos"', () => {
+    const s = armazenamento();
+    gravarFiltrosLembrados(s, "org-a", { onlyUnread: true, onlyAwaitingReply: true });
+    gravarFiltrosLembrados(s, "org-b", { onlyAwaitingReply: false });
+    expect(lerFiltrosLembrados(s, "org-a")).toEqual({ onlyUnread: true, onlyAwaitingReply: true });
+    expect(lerFiltrosLembrados(s, "org-b")).toEqual({});
+    // Só `true` vale: lixo não liga um filtro sozinho.
+    const lixo = armazenamento({ [CHAVE_DOS_FILTROS]: '{"org-a":{"onlyAwaitingReply":"sim"}}' });
+    expect(lerFiltrosLembrados(lixo, "org-a")).toEqual({});
+  });
+
   it("desligar os filtros apaga o que estava lembrado", () => {
     const s = armazenamento();
     gravarFiltrosLembrados(s, "org-a", { channel_session_id: "num", onlyUnread: true });

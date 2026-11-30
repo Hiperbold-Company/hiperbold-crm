@@ -448,6 +448,13 @@ export const listConversationsQuerySchema = z.object({
    */
   unread: z.coerce.boolean().optional(),
   /**
+   * "Aguardando resposta": a última mensagem é do cliente (migration 1027,
+   * coluna gerada `awaiting_reply`). Grupos ficam de fora. `"true"` como STRING,
+   * pelo mesmo motivo do `is_group`: `z.coerce.boolean()` leria `"false"` como
+   * `true`. Só `"true"` filtra; `"false"` ou ausente = sem filtro.
+   */
+  awaiting_reply: z.enum(["true", "false"]).optional(),
+  /**
    * O termo de busca. A régua inteira vive em `lib/inbox/termo-de-busca.ts`, e a
    * tela lê a MESMA — repetir aqui faria os dois divergirem, e a divergência
    * apareceria como erro na cara de quem digita (a rota recusa e o hook mostra).

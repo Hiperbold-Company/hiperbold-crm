@@ -7,6 +7,7 @@ import type {
 import { comandoDaConversa, type ComandoDoBanco } from "@/lib/inbox/comando-da-conversa";
 import { CONVERSATION_TERMINAL_STATUSES } from "@/lib/schemas/messaging";
 import { marcadoresEscolhidos } from "@/lib/inbox/marcador-da-conversa";
+import { aguardaResposta } from "@/lib/inbox/aguardando-resposta";
 
 /**
  * A ATUALIZAÇÃO DO REALTIME ENTRA NA LISTA QUE JÁ ESTÁ NA TELA (#2366).
@@ -190,6 +191,8 @@ export function julgarAtualizacao(
   }
 
   if (filtros.unread && (atual.unread_count_for_assignee ?? 0) <= 0) return "sai";
+  // Pelos dois carimbos, não pela coluna gerada: o evento pode não trazê-la.
+  if (filtros.awaiting_reply && !aguardaResposta(atual)) return "sai";
   if (filtros.channel_session_id && atual.channel_session_id !== filtros.channel_session_id) {
     return "sai";
   }

@@ -28,6 +28,8 @@ export interface ConversationCounts {
 /** Os filtros auxiliares ligados na barra, que a contagem tem de aplicar junto. */
 export interface FiltrosDaContagem {
   unread?: boolean;
+  /** "Aguardando resposta" (migration 1027): a contagem aplica o mesmo da lista. */
+  awaiting_reply?: boolean;
   /**
    * A etiqueta, ou VÁRIAS (#1274).
    *
@@ -54,6 +56,7 @@ export function useConversationCounts(
 ) {
   const qs = new URLSearchParams();
   if (filtros.unread) qs.set("unread", "true");
+  if (filtros.awaiting_reply) qs.set("awaiting_reply", "true");
   for (const marcador of marcadoresEscolhidos(
     typeof filtros.tag === "string" ? [filtros.tag] : (filtros.tag ?? []),
   ))

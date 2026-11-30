@@ -113050,3 +113050,18 @@ begin
  raise notice '1008: % função(ões) security definer ganharam pg_temp no search_path', v_curadas;
 end
 $hb_1008_definer_pg_temp$;
+
+-- ---- conversations.awaiting_reply (migration 1027) ----
+alter table public.conversations
+  add column if not exists awaiting_reply boolean
+  generated always as (
+    last_inbound_at is not null
+    and (last_outbound_at is null or last_inbound_at > last_outbound_at)
+  ) stored;
+
+comment on column public.conversations.awaiting_reply is
+  '1027: verdadeiro quando a última mensagem da conversa é do cliente (last_inbound_at posterior a last_outbound_at, ou nenhuma nossa ainda). Gerada a partir dos dois carimbos; é o filtro "Aguardando resposta" do Chat (a API exclui grupos).';
+
+create index if not exists idx_conversations_awaiting_reply
+  on public.conversations (organization_id, last_message_at desc nulls last)
+  where awaiting_reply;

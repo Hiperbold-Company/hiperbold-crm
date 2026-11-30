@@ -9,7 +9,8 @@
  * #2103: some quando o aviso entrar.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ORG = "00000000-0000-4000-8000-0000000000aa";
@@ -59,9 +60,11 @@ function montar() {
   );
 }
 
+/** "Grupos" mora no menu "Status", ao lado da busca, com "Não lidos" e "Aguardando resposta". */
 async function clicarEmGrupos() {
-  const botao = await screen.findByRole("button", { name: "Grupos" });
-  fireEvent.click(botao);
+  const user = userEvent.setup({ delay: null });
+  await user.click(await screen.findByRole("button", { name: "Status" }));
+  await user.click(await screen.findByRole("menuitemcheckbox", { name: "Grupos" }));
 }
 
 function urlsPedidas(): string[] {

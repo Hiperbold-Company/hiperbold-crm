@@ -128,7 +128,9 @@ test('"Não lidos" VAI ao servidor — o defeito era filtrar a página carregada
     if (r.url().includes("unread=true")) comUnread.push(r.url());
   });
 
-  await page.getByRole("button", { name: /Não lidos/i }).click();
+  // "Não lidos" mora no menu "Status", ao lado da busca.
+  await page.getByRole("button", { name: /^Status/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Não lidos", exact: true }).click();
 
   await expect
     .poll(() => comUnread.length, { timeout: 5_000 })
@@ -203,7 +205,16 @@ test("número e Não lidos sobrevivem à recarga e permanecem na sua organizaç�
     await expect.poll(async () => (await page.context().cookies()).find((cookie) => cookie.name === "active_org")?.value).toBe(id);
   };
   const numero = page.getByRole("combobox", { name: "Filtrar por número de WhatsApp" });
-  const naoLidos = page.getByRole("button", { name: "Não lidos", exact: true });
+  // "Não lidos" mora no menu "Status": o gatilho mostra a contagem do que está
+  // marcado ("Status · 1"), e é por ele que o filtro lembrado se anuncia.
+  const status = page.getByRole("button", { name: /^Status/ });
+  const alternarNaoLidos = async () => {
+    await status.click();
+    await page.getByRole("menuitemcheckbox", { name: "Não lidos", exact: true }).click();
+    await page.keyboard.press("Escape");
+  };
+  const naoLidosLigado = () => expect(status).toHaveText(/^Status\s*·\s*1$/);
+  const naoLidosDesligado = () => expect(status).toHaveText(/^Status$/);
   try {
     const canais: { org: string; id: string; nome: string }[] = [];
     for (const letra of ["A", "B"]) {
@@ -240,23 +251,23 @@ test("número e Não lidos sobrevivem à recarga e permanecem na sua organizaç�
     await trocar(canais[0]!.org);
     await numero.click();
     await page.getByRole("option", { name: canais[0]!.nome, exact: true }).click();
-    await naoLidos.click();
-    await expect(naoLidos).toHaveAttribute("aria-pressed", "true");
+    await alternarNaoLidos();
+    await naoLidosLigado();
     await page.reload();
     await expect(numero).toHaveText(canais[0]!.nome);
-    await expect(naoLidos).toHaveAttribute("aria-pressed", "true");
+    await naoLidosLigado();
 
     await trocar(canais[1]!.org);
     await expect(numero).toHaveText("Todos os números");
-    await expect(naoLidos).toHaveAttribute("aria-pressed", "false");
+    await naoLidosDesligado();
     await numero.click();
     await page.getByRole("option", { name: canais[1]!.nome, exact: true }).click();
     await trocar(canais[0]!.org);
     await expect(numero).toHaveText(canais[0]!.nome);
-    await expect(naoLidos).toHaveAttribute("aria-pressed", "true");
+    await naoLidosLigado();
     await trocar(canais[1]!.org);
     await expect(numero).toHaveText(canais[1]!.nome);
-    await expect(naoLidos).toHaveAttribute("aria-pressed", "false");
+    await naoLidosDesligado();
 
     const removido = await db.from("channel_sessions").delete().eq("organization_id", canais[1]!.org).eq("id", canais[1]!.id);
     expect(removido.error).toBeNull();
@@ -269,7 +280,7 @@ test("número e Não lidos sobrevivem à recarga e permanecem na sua organizaç�
     await expect(numero).toHaveText("Todos os números");
     await trocar(canais[0]!.org);
     await expect(numero).toHaveText(canais[0]!.nome);
-    await expect(naoLidos).toHaveAttribute("aria-pressed", "true");
+    await naoLidosLigado();
     await page.screenshot({ path: "evidence/antigos-core-3402/filtros-restaurados.png" });
 
     // Restrição do navegador declarada: bloqueia só o armazenamento, sem
@@ -278,9 +289,9 @@ test("número e Não lidos sobrevivem à recarga e permanecem na sua organizaç�
       Object.defineProperty(window, "localStorage", { configurable: true, get() { throw new DOMException("Bloqueado", "SecurityError"); } });
     });
     await page.reload();
-    await expect(naoLidos).toHaveAttribute("aria-pressed", "false");
-    await naoLidos.click();
-    await expect(naoLidos).toHaveAttribute("aria-pressed", "true");
+    await naoLidosDesligado();
+    await alternarNaoLidos();
+    await naoLidosLigado();
     await numero.click();
     await page.getByRole("option", { name: canais[0]!.nome, exact: true }).click();
     await expect(numero).toHaveText(canais[0]!.nome);

@@ -119,6 +119,12 @@ export interface ConversationsFilters {
    * a coluna `unread_count_for_assignee` já existe.
    */
   unread?: boolean;
+  /**
+   * "Aguardando resposta": a última mensagem é do cliente, sem grupos. Vai ao
+   * BANCO pela coluna gerada `awaiting_reply` (migration 1027); a régua mora em
+   * `lib/inbox/aguardando-resposta.ts`.
+   */
+  awaiting_reply?: boolean;
   channel_session_id?: string;
   /**
    * A etiqueta, ou VÁRIAS (#1274).
@@ -199,6 +205,7 @@ export function useConversationsRealtime(
       if (filters.assigned_to) qs.set("assigned_to", filters.assigned_to);
       if (filters.search) qs.set("search", filters.search);
       if (filters.unread) qs.set("unread", "true");
+      if (filters.awaiting_reply) qs.set("awaiting_reply", "true");
       if (filters.channel_session_id) qs.set("channel_session_id", filters.channel_session_id);
       // `append`, e não `set` (#1274): o filtro aceita várias etiquetas e cada
       // uma viaja como um `tag` repetido — que é o que a rota lê com `getAll`.
