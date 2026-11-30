@@ -15235,7 +15235,6 @@
   "Interface…": "Interface…",
   "Como distribuir": "How to distribute",
   "Nesta página": "On this page",
-  "Quem recebe": "Who receives",
   "O que cada um vê": "What each person sees",
   "Volta da IA": "AI takes over again",
   "Dono da conversa": "Conversation owner",
@@ -15258,7 +15257,6 @@
   "Buscar por empresa, tipo ou número": "Search by company, type or number",
   "Buscar por extensão": "Search by extension",
   "Buscar por módulo": "Search by module",
-  "Caixa de entrada": "Inbox",
   "Com agente publicado": "With a published agent",
   "Conversas de todas as empresas, só para leitura.": "Conversations from every company, read-only.",
   "Eventos carregados": "Loaded events",
@@ -15270,5 +15268,10 @@
   "Sem uso": "Not in use",
   "empresa(s)": "company(ies)",
   "extensões": "extensions",
-  "módulos": "modules"
+  "módulos": "modules",
+  "Previsto": "Forecast",
+  "Negócios abertos × chance de ganho.": "Open deals × chance of winning.",
+  "Seção": "Section",
+  "Item": "Item",
+  "Comandas estornadas": "Reversed tabs"
 }

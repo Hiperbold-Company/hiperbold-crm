@@ -1652,6 +1652,10 @@ export const AUDIT_ACTIONS = [
   // LGPD art. 18, V. Audita o GESTO com o total de linhas e os filtros que
   // valiam, nunca o termo de busca.
   "contacts.exported",
+  // O Faturamento do período saindo em CSV (`GET /reports/financeiro/exportar`).
+  // Metadata: período, número de moedas e de linhas; nome de cliente ou de
+  // atendente nunca entra.
+  "reports.financeiro_exported",
   // O operador carregou a imagem que a Resposta rápida passa a enviar junto
   // com o texto — `POST /message-templates/:id/midias` (#2526). A REMOÇÃO não
   // tem código próprio: ela acontece dentro do `template.updated` (campo

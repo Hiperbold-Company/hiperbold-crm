@@ -153,7 +153,7 @@ export function MetricsClient({
           ) : null}
         </TabsContent>
         <TabsContent value="origens" className="mt-4">
-          {filtros.aba === "origens" ? <AbaOrigens query={query} /> : null}
+          {filtros.aba === "origens" ? <AbaOrigens query={query} janela={janela} /> : null}
         </TabsContent>
         <TabsContent value="atendimento" className="mt-4">
           {filtros.aba === "atendimento" ? (

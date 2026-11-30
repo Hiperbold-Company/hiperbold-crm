@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Paginacao } from "@/components/ui/paginacao";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { variacaoPercentual, type TipoDaLista } from "@/lib/metrics/desempenho";
+import { queryDoPeriodoAnterior, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
 
 import {
   Alternador,
@@ -40,19 +41,6 @@ import { PrevisaoPanel } from "./PrevisaoPanel";
 const CELULA_ROTULADA = "max-md:p-0 max-md:before:mr-1 max-md:before:text-muted-foreground max-md:before:content-[attr(data-rotulo)]";
 
 type Medida = "quantidade" | "valor";
-
-/**
- * A query do período imediatamente anterior, do mesmo tamanho: [from - (to - from), from).
- * Só os dois limites mudam; funil e atendente seguem o filtro.
- */
-function queryDoPeriodoAnterior(query: string, janela: { from: string; to: string }): string {
-  const from = new Date(janela.from).getTime();
-  const to = new Date(janela.to).getTime();
-  const p = new URLSearchParams(query);
-  p.set("from", new Date(from - (to - from)).toISOString());
-  p.set("to", new Date(from).toISOString());
-  return p.toString();
-}
 
 export function AbaNegocios({
   query,
@@ -184,18 +172,6 @@ export function AbaNegocios({
       <PrevisaoPanel />
     </div>
   );
-}
-
-/** "+11,2% vs. período anterior"; `null` sem base (período anterior zerado). Perder mais é pior, então perdidos inverte o tom. */
-function textoDaVariacao(
-  pct: number | null,
-  subirEMau: boolean,
-  tag: string,
-  sufixo: string,
-): { texto: string; bom: boolean } | null {
-  if (pct === null) return null;
-  const n = new Intl.NumberFormat(tag, { maximumFractionDigits: 1, signDisplay: "exceptZero" }).format(pct);
-  return { texto: `${n}% ${sufixo}`, bom: subirEMau ? pct <= 0 : pct >= 0 };
 }
 
 function nomeDe(
