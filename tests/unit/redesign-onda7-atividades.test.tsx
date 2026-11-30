@@ -135,6 +135,35 @@ describe("Atividades ligada: período e atendente compactos na linha da busca", 
     expect(screen.getAllByRole("combobox", { name: "Período" })).toHaveLength(1);
   });
 
+  it("fase 1c: pela equipe, pelos agentes e a contagem de cada tipo do relatório", () => {
+    montar(true);
+    expect(within(screen.getByTestId("kpi-pela-equipe")).getByText("12")).toBeTruthy();
+    expect(within(screen.getByTestId("kpi-pelos-agentes")).getByText("6")).toBeTruthy();
+    const itens = within(screen.getByTestId("contagem-por-tipo"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+    expect(itens).toEqual(["Mudou de estágio9", "Anotação11"]);
+  });
+
+  it("fase 1c: tipo fora do vocabulário aparece com o código cru, sem quebrar", () => {
+    relatorio.tipos.push({ type: "tipo_do_clone", rotulo: "Atividade registrada", quantidade: 3, fatia: 0 });
+    try {
+      montar(true);
+      const itens = within(screen.getByTestId("contagem-por-tipo"))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent);
+      expect(itens).toContain("tipo_do_clone3");
+    } finally {
+      relatorio.tipos.pop();
+    }
+  });
+
+  it("fase 1c desligada: nada disso aparece", () => {
+    montar(false);
+    expect(screen.queryByTestId("contagem-por-tipo")).toBeNull();
+    expect(screen.queryByTestId("kpi-pela-equipe")).toBeNull();
+  });
+
   it("desligada: os selects seguem na faixa de cima, fora da busca", () => {
     montar(false);
     expect(screen.getAllByRole("combobox", { name: "Período" })).toHaveLength(1);
