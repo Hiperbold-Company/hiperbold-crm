@@ -10,9 +10,10 @@
  * relatos (Caixa de entrada: a tela real é conversas, não mensagens da plataforma), chips por
  * categoria de ação com nome de negócio (Auditoria), armazenamento e "limite usado" (Uso).
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
@@ -97,16 +98,27 @@ import { InboxList } from "@/app/admin/(protected)/inbox/_components/InboxList";
 import { ModulosManager } from "@/components/modulos/ModulosManager";
 import { ExtensoesDaInstalacao } from "@/components/redesign/ExtensoesDaInstalacao";
 
+// Os hooks que ficaram de verdade (o resumo da Auditoria, os relatos da caixa) usam react-query:
+// eles precisam de um QueryClient e, sem rede, ficam carregando (fetch que nunca responde).
 function tela(ligado: boolean, filho: ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <TooltipProvider>
-      <ProvedorDoRedesign ligado={ligado}>{filho}</ProvedorDoRedesign>
-    </TooltipProvider>,
+    <QueryClientProvider client={qc}>
+      <TooltipProvider>
+        <ProvedorDoRedesign ligado={ligado}>{filho}</ProvedorDoRedesign>
+      </TooltipProvider>
+    </QueryClientProvider>,
   );
 }
 const peca = (c: HTMLElement, p: string) => c.querySelector(`[data-rd-plataforma="${p}"]`);
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("Auditoria", () => {
   it("desligada: o DOM de antes (Audit Log, sem faixa nem busca)", () => {
@@ -251,7 +263,8 @@ describe("Caixa de entrada", () => {
     expect(container.querySelector('[data-rd-lupa="campo"]')).toBeTruthy();
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByRole("button", { name: "Resolvido" })).toBeTruthy();
-    expect(peca(container, "contador")?.textContent).toBe("1 conversas");
+    // Desde a fase 2e a caixa ligada mistura conversas e relatos: o contador conta "itens".
+    expect(peca(container, "contador")?.textContent).toBe("1 itens");
     fireEvent.click(screen.getByRole("button", { name: "Aberto" }));
     expect(screen.getByRole("button", { name: "Aberto" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("Ana")).toBeTruthy();
