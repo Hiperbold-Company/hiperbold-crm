@@ -667,13 +667,22 @@ export function ContactsListClient() {
                 {t("Só clientes")}
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={filtros.nao_lidas === true}
+              data-rd-filtro="com-nao-lidas"
+              onClick={() => mudarFiltros({ nao_lidas: filtros.nao_lidas ? undefined : true })}
+            >
+              {t("Com mensagem sem ler")}
+            </Button>
             {filtroDeTag}
             {filtroDeOrigem}
             <details className="relative" data-rd-filtro="mais-filtros">
               <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full px-3 text-sm text-muted-foreground hover:text-text">
                 {t("Mais filtros")}
-                {quantidadeDeFiltros(filtros) - [search, tags.length > 0, source].filter(Boolean).length > 0
-                  ? ` (${quantidadeDeFiltros(filtros) - [search, tags.length > 0, source].filter(Boolean).length})`
+                {quantidadeDeFiltros(filtros) - [search, tags.length > 0, source, filtros.nao_lidas].filter(Boolean).length > 0
+                  ? ` (${quantidadeDeFiltros(filtros) - [search, tags.length > 0, source, filtros.nao_lidas].filter(Boolean).length})`
                   : ""}
               </summary>
               <div className="absolute left-0 z-20 mt-1 flex w-max max-w-[90vw] flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-3 shadow-lg">

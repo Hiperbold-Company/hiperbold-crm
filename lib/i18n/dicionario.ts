@@ -29586,6 +29586,7 @@ export const DICIONARIO: Traducoes = {
   "Mostrar concluídas": { es: "Mostrar completadas" },
   "Todas as pessoas que já falaram com a sua empresa, de qualquer canal.": { es: "Todas las personas que ya hablaron con tu empresa, por cualquier canal." },
   "Só clientes": { es: "Solo clientes" },
+  "Com mensagem sem ler": { es: "Con mensaje sin leer" },
   "Página {n} de {total} · {contatos} contatos": { es: "Página {n} de {total} · {contatos} contactos" },
   "Página {n}": { es: "Página {n}" },
   // Quadro do funil no redesign (onda 7).

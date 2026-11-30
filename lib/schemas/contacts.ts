@@ -479,6 +479,16 @@ const formaDosFiltros = {
      * sempre); `z.enum` recusa o valor inventado com 422, como o `modo`.
      */
     blocked: z.enum(["yes", "no"]).optional(),
+    /**
+     * Só quem tem conversa com mensagem NÃO LIDA (`conversations.unread_count_for_assignee > 0`,
+     * o mesmo contador do Inbox e do "marcar como não lida"). Texto "true"/"false" como `pessoais`
+     * (a URL só conhece texto) e boolean de verdade para quem chama o schema direto. Desligado
+     * SAI AUSENTE (não `false`): o filtro desligado não aparece no objeto nem na auditoria.
+     */
+    nao_lidas: z
+      .union([z.boolean(), z.enum(["true", "false"])])
+      .optional()
+      .transform((v) => (v === true || v === "true" ? true : undefined)),
     /** Entrou no CRM (`contacts.created_at`): atalho OU `criado_de`/`criado_ate`. */
     criado: z.enum(PERIODOS_DE_CONTATOS).optional(),
     criado_de: diaIso().optional(),

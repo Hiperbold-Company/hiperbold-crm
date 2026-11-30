@@ -16,6 +16,7 @@
  *  - junção SEM `!inner` (`apelido:tabela!fk(id)`): não corta o contato; só responde ao
  *    `apelido.not.is.null` do `or` e ao anti-join `.is(apelido, null)` do topo (nenhum registro
  *    ligado satisfaz os predicados dela). Cada apelido tem os PRÓPRIOS predicados;
+ *  - `gt` numérico (só em coluna inteira; NULL nunca casa), no topo e na junção;
  *  - `regexMatch`/`regexIMatch` (`~`/`~*`) no topo e na junção; no `or`, `match`, `imatch`,
  *    `is.null` e a negação `not.<op>` — com NULL nunca casando nem a condição nem a negação,
  *    como no SQL.
@@ -219,6 +220,11 @@ export function clienteEmMemoria(banco: BancoEmMemoria): never {
         contains(col: string, arr: unknown[]) {
           filtros.push(["contains", col, arr]);
           adicionar(col, (v) => Array.isArray(v) && arr.every((x) => v.includes(x)));
+          return cadeia;
+        },
+        gt(col: string, val: number) {
+          filtros.push(["gt", col, val]);
+          adicionar(col, (v) => typeof v === "number" && v > val);
           return cadeia;
         },
         gte(col: string, val: string) {
