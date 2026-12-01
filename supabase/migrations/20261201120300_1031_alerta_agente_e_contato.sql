@@ -22,6 +22,19 @@ declare
   v_contact uuid;
   v_agent uuid;
 begin
+  -- agent_id/contact_id informados por quem insere só valem se forem DESTA organização; senão descarta e deriva
+  if new.organization_id is not null then
+    if new.agent_id is not null and not exists (
+      select 1 from public.ai_agents a where a.id = new.agent_id and a.organization_id = new.organization_id
+    ) then
+      new.agent_id := null;
+    end if;
+    if new.contact_id is not null and not exists (
+      select 1 from public.contacts c where c.id = new.contact_id and c.organization_id = new.organization_id
+    ) then
+      new.contact_id := null;
+    end if;
+  end if;
   if new.organization_id is null or new.ref_id is null or (new.agent_id is not null and new.contact_id is not null) then
     return new;
   end if;

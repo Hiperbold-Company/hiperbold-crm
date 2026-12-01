@@ -39,3 +39,8 @@ Registro do que atrasou ou quebrou uma publicação e de como evitar da próxima
   - `workers/agent-worker/healthz.test.ts`;
   - `tests/invariants/worker-acorda-por-notify.test.ts` (contagem de NOTIFY).
   - Se aparecerem de novo, vão para o `DEBITO.md` com o log.
+
+## 01/12/2026: integração da Leva 2 da Fase 3 (19 branches com migration)
+
+- **O merge automático embaralhou o apêndice do `baseline.sql`.** O script de junção resolvia conflito no baseline apagando os marcadores, como faz no dicionário. Três branches tinham posto o bloco no mesmo lugar, e os corpos `$fn$` de 1037, 1039 e 1042 ficaram entrelaçados. A instalação nova pararia no erro de sintaxe; a atualização (sem `ON_ERROR_STOP`) transformaria em texto o resto do arquivo, inclusive as curas 0116 e 1008. Achado pelo auditor antes do `test:db`. Corrigido reconstruindo o apêndice a partir do diff de cada branch.
+  **Regra:** conflito no `supabase/baseline.sql` nunca se resolve apagando marcadores. Monta-se o apêndice de novo: base da integração + bloco de cada branch (diff da branch contra a base dela), em ordem de migration, antes da `VARREDURA anon`. Script: `~/temp/2026-12-01/leva2/integ/reconstruir.py`.
