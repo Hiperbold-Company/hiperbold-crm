@@ -11890,5 +11890,10 @@
   "Padrão do produto": "Ürün varsayılanı",
   "2 etapas": "2 adım",
   "Tempo médio para resolver": "Ortalama çözüm süresi",
-  "Ações na semana": "Bu haftaki işlemler"
+  "Ações na semana": "Bu haftaki işlemler",
+  "Uso por tipo": "Türe göre kullanım",
+  "Decisões do Jev no mês corrente, por tipo.": "Bu ayki Jev kararları, türe göre.",
+  "Nenhuma decisão do Jev neste mês ainda.": "Bu ay henüz Jev kararı yok.",
+  "de concordância": "uyum",
+  "Há outros tipos que não cabem na lista.": "Listeye sığmayan başka türler var."
 }

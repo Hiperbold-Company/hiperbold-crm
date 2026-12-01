@@ -88,9 +88,11 @@ import { fail, ok, falhaInterna } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
+import { lerUsoNoMes } from "@/lib/ai/decisao/uso-no-mes";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 import { aiDispatchModeSchema } from "@/lib/schemas/settings";
+import { inicioDoMesNoFuso } from "@/lib/tempo/inicio-do-periodo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { env } from "@/lib/env";
@@ -462,7 +464,7 @@ export async function GET(): Promise<Response> {
     }
   };
 
-  const [orgRes, credsRes, semana, comparadasRes, iaDeSempre, percebidasRes, observacoes, percebidos, camadasRes, roteadoresRes, haQuemAtenda, fluxosRes, versoesEmCursoRes, roteadorTemIaDeSempre] = await Promise.all([
+  const [orgRes, credsRes, semana, comparadasRes, iaDeSempre, percebidasRes, observacoes, percebidos, camadasRes, roteadoresRes, haQuemAtenda, fluxosRes, versoesEmCursoRes, roteadorTemIaDeSempre, usoNoMes] = await Promise.all([
     db.from("organizations").select("settings").eq("id", org.orgId).maybeSingle(),
     db
       .from("ai_provider_credentials")
@@ -543,6 +545,8 @@ export async function GET(): Promise<Response> {
     // reserva (decisão B, doc 89). Nunca rejeita: na dúvida (até o pool que não
     // abre, como em `lerQuemAtende`), diz que não tem — e o turno diz o mesmo.
     (async () => temIaDeSempre(getRequestPool(), llmEdgeConfigFromEnv(env), org.orgId))().catch(() => false),
+    // "Uso por tipo": decisões do mês corrente (no fuso da organização) por tarefa, contadas no banco.
+    lerUsoNoMes(db, org.orgId, inicioDoMesNoFuso(new Date(), org.timezone)),
   ]);
 
   const erro =
@@ -556,7 +560,8 @@ export async function GET(): Promise<Response> {
     camadasRes.error?.message ??
     roteadoresRes.error?.message ??
     fluxosRes.error?.message ??
-    versoesEmCursoRes.error?.message;
+    versoesEmCursoRes.error?.message ??
+    usoNoMes.erro;
   if (erro) return fail("query_failed", erro, 500, { requestId });
 
   const config = lerConfigDoJev(orgRes.data?.settings);
@@ -644,6 +649,7 @@ export async function GET(): Promise<Response> {
         observacao: doClima,
       },
       ultima_falha,
+      uso_no_mes: usoNoMes.uso,
       pode_editar: roleAtLeast(org.role, "admin"),
     },
     { requestId },

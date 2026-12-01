@@ -42,6 +42,7 @@ import { descreverErroDeValidacao } from "@/lib/ai/credenciais/erro-de-validacao
 import type { EstadoDaTarefa } from "@/lib/ai/decisao/config";
 import { PROVEDOR_DO_JEV } from "@/lib/ai/decisao/credencial";
 import type { OrigemDoJev } from "@/lib/ai/decisao/origem";
+import type { UsoNoMes } from "@/lib/ai/decisao/uso-no-mes";
 import { ROTEADOR_SOB_DEMANDA, ROTEADOR_SOB_DEMANDA_SEM_IA, TAREFA_DO_CLIMA, TAREFAS_DO_JEV, tarefaPodeDecidir } from "@/lib/ai/decisao/tarefas";
 import { O_QUE_FAZER_DO_JEV } from "@/lib/ai/decisao/textos";
 import type { ProvedorComChave } from "@/lib/ai/pontos/provedores";
@@ -101,6 +102,8 @@ export interface DadosDoJev {
   };
   /** `tarefa`: o rótulo da tarefa que falhou. Ausente na imagem anterior. */
   ultima_falha: { motivo: string | null; em: string; tarefa?: string | null } | null;
+  /** "Uso por tipo": decisões do mês corrente por tarefa. Ausente na resposta da imagem anterior. */
+  uso_no_mes?: UsoNoMes;
   /**
    * DE ONDE O JEV RESPONDE hoje (`@/lib/ai/decisao/origem`): a TypeSafe direto,
    * ou via OpenRouter. Ausente na resposta da imagem anterior (a página aberta

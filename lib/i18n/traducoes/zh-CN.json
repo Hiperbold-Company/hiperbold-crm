@@ -7022,5 +7022,10 @@
   "Padrão do produto": "产品默认值",
   "2 etapas": "两步验证",
   "Tempo médio para resolver": "平均解决时间",
-  "Ações na semana": "本周操作"
+  "Ações na semana": "本周操作",
+  "Uso por tipo": "按类型使用情况",
+  "Decisões do Jev no mês corrente, por tipo.": "本月 Jev 的决策，按类型统计。",
+  "Nenhuma decisão do Jev neste mês ainda.": "本月暂无 Jev 决策。",
+  "de concordância": "一致",
+  "Há outros tipos que não cabem na lista.": "还有其他类型未在列表中显示。"
 }
