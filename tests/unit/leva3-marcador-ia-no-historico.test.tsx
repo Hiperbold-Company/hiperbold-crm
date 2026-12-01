@@ -86,7 +86,7 @@ describe("relatório de Atividades", () => {
     };
     const r = montarRelatorio(bruto, {
       nomes: { usuarios: {}, agentes: { a1: "Sofia" } },
-    } as Parameters<typeof montarRelatorio>[1]);
+    } as unknown as Parameters<typeof montarRelatorio>[1]);
     expect(r.atividades.map((a) => [a.atorKind, a.agenteNome])).toEqual([
       ["ai", "Sofia"],
       ["system", "Sofia"],
