@@ -203,10 +203,10 @@ describe("Casos — onda 7", () => {
     expect(screen.getByTestId("case-list")).toBeTruthy();
   });
 
-  it("ligado: tabela Contato/Assunto/Status/Quando; clicar abre o detalhe do caso", () => {
+  it("ligado: tabela Contato/Assunto/Status/Desfecho/Duração/Quando; clicar abre o detalhe do caso", () => {
     envolver(<CaseList />, true);
     expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
-      "Contato", "Assunto", "Status", "Quando",
+      "Contato", "Assunto", "Status", "Desfecho", "Duração", "Quando",
     ]);
     expect(screen.getByText("Marina Teixeira")).toBeTruthy();
     expect(screen.getByText("1 de 1 casos")).toBeTruthy();
