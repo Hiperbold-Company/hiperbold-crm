@@ -23,15 +23,17 @@ const CONVERSA = "10310000-0000-4000-8000-000000000004";
 const AGENTE = "10310000-0000-4000-8000-000000000005";
 const AGENTE_INFORMADO = "10310000-0000-4000-8000-000000000006";
 
+const AGENTE_OUTRA_ORG = "10310000-0000-4000-8000-000000000007";
+
 const MIGRATION = readFileSync(
   join(process.cwd(), "supabase/migrations/20261201120300_1031_alerta_agente_e_contato.sql"),
   "utf8",
 );
 
-function criarAlerta(extra: { refKind: string; refId: string; agentId?: string }): string {
+function criarAlerta(extra: { refKind: string; refId: string; agentId?: string; contactId?: string }): string {
   return sql(`
-    insert into public.agent_inbox_items (organization_id, kind, title, ref_kind, ref_id, agent_id)
-      values ('${ORG}', 'other', 'alerta 1031', '${extra.refKind}', '${extra.refId}', ${extra.agentId ? `'${extra.agentId}'` : "null"})
+    insert into public.agent_inbox_items (organization_id, kind, title, ref_kind, ref_id, agent_id, contact_id)
+      values ('${ORG}', 'other', 'alerta 1031', '${extra.refKind}', '${extra.refId}', ${extra.agentId ? `'${extra.agentId}'` : "null"}, ${extra.contactId ? `'${extra.contactId}'` : "null"})
       returning id;
   `)
     .split("\n")[0]!
@@ -56,7 +58,8 @@ beforeAll(() => {
       values ('${SESSAO}', '${ORG}', 'alerta-1031', '\\x00'::bytea) on conflict do nothing;
     insert into public.ai_agents (id, organization_id, name, system_prompt) values
       ('${AGENTE}', '${ORG}', 'Agente 1031', 'x'),
-      ('${AGENTE_INFORMADO}', '${ORG}', 'Agente informado', 'x') on conflict do nothing;
+      ('${AGENTE_INFORMADO}', '${ORG}', 'Agente informado', 'x'),
+      ('${AGENTE_OUTRA_ORG}', '${OUTRA}', 'Agente de outra org', 'x') on conflict do nothing;
     insert into public.conversations (id, organization_id, contact_id, channel_session_id, status, active_ai_agent_id)
       values ('${CONVERSA}', '${ORG}', '${CONTATO}', '${SESSAO}', 'open', '${AGENTE}') on conflict do nothing;
   `);
@@ -88,6 +91,18 @@ describe("1031: agent_inbox_items.agent_id e contact_id", () => {
   it("o agente informado pelo emissor vence a derivação", () => {
     const id = criarAlerta({ refKind: "conversation", refId: CONVERSA, agentId: AGENTE_INFORMADO });
     expect(alvo(id)).toBe(`${CONTATO}|${AGENTE_INFORMADO}`);
+  });
+
+  it("agent_id e contact_id informados de OUTRA organização são descartados e a derivação segue", () => {
+    const id = criarAlerta({
+      refKind: "conversation",
+      refId: CONVERSA,
+      agentId: AGENTE_OUTRA_ORG,
+      contactId: CONTATO_OUTRA_ORG,
+    });
+    expect(alvo(id)).toBe(`${CONTATO}|${AGENTE}`);
+    const semRef = criarAlerta({ refKind: "other", refId: CONVERSA, agentId: AGENTE_OUTRA_ORG, contactId: CONTATO_OUTRA_ORG });
+    expect(alvo(semRef)).toBe("-|-");
   });
 
   it("ref de outra organização não deriva nada (isolamento)", () => {

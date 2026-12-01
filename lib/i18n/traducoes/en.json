@@ -15482,6 +15482,7 @@
   "Vale para os casos do mês com negócio ligado.": "Applies to this month's cases with a linked deal.",
   "Pedir acesso": "Request access",
   "Você já pediu nas últimas 24 h": "You already asked in the last 24 h",
+  "Você já fez muitos pedidos hoje. Tente de novo amanhã.": "You have made too many requests today. Try again tomorrow.",
   "Muitos pedidos. Tente de novo mais tarde.": "Too many requests. Try again later.",
   "Não foi possível entender o pedido.": "We could not understand the request.",
   "Não há administrador para avisar. Fale com quem cuida do sistema.": "There is no administrator to notify. Talk to whoever looks after the system.",

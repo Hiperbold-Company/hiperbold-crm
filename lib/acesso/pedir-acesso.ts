@@ -12,10 +12,12 @@ import { emailConfigurado, sendEmail } from "@/lib/email/roteador";
 import { buildPedidoDeAcessoEmail } from "@/lib/email/templates/pedido-de-acesso";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
+import { normalizarTela } from "@/lib/auth/url-do-403";
 import { nomesDosAtendentes } from "@/lib/users/nome-do-atendente";
 
-/** Um pedido por pessoa por tela a cada 24 h. */
+/** Um pedido por pessoa por tela a cada 24 h, e no máximo `TETO_DIARIO_POR_PESSOA` telas por pessoa. */
 export const JANELA_DO_PEDIDO_MS = 24 * 60 * 60 * 1000;
+export const TETO_DIARIO_POR_PESSOA = 5;
 /** Marca dos avisos desta funcionalidade em `agent_inbox_items.ref_kind`. */
 export const REF_KIND_PEDIDO_DE_ACESSO = "access_request";
 const TETO_DE_ADMINISTRADORES = 10;
@@ -24,12 +26,9 @@ const TETO_DE_ADMINISTRADORES = 10;
 export const corpoDoPedidoSchema = z.object({
   tela: z
     .string()
-    .trim()
-    .min(1)
     .max(200)
-    .transform((v) => v.split(/[?#]/)[0] ?? "")
-    .refine((v) => v.startsWith("/") && !v.startsWith("//") && !v.includes("\\"), "tela inválida")
-    .refine((v) => /^\/(app|admin)(\/|$)/.test(v), "tela inválida"),
+    .transform((v) => normalizarTela(v) ?? "")
+    .refine((v) => v !== "", "tela inválida"),
   motivo: z
     .string()
     .trim()
@@ -39,17 +38,28 @@ export const corpoDoPedidoSchema = z.object({
 });
 export type CorpoDoPedido = z.infer<typeof corpoDoPedidoSchema>;
 
-type DesfechoDoEmail = "enviado" | "nao_configurado" | "falhou" | "sem_destinatario";
+type DesfechoDoEmail = "ja_enviado" | "enviado" | "nao_configurado" | "falhou" | "sem_destinatario";
 
 export type DesfechoDoPedido =
   | { status: "enviado"; avisos: number; email: DesfechoDoEmail }
   | { status: "ja_pedido" }
+  | { status: "limite_diario" }
   | { status: "sem_administrador" };
 
-/** UUID determinístico de (usuário, tela): é o `ref_id` que sustenta o limite de 24 h. */
+function hex(texto: string): string {
+  return createHash("sha256").update(texto).digest("hex");
+}
+
+/** Primeiros 12 hex do UUID: identificam a PESSOA (sustentam o teto diário e o e-mail 1x/24 h). */
+function prefixoDaPessoa(userId: string): string {
+  const h = hex(`pessoa|${userId}`);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}`;
+}
+
+/** UUID determinístico: prefixo da pessoa + 20 hex de (usuário, tela). É o `ref_id` que sustenta os limites. */
 export function refDoPedido(userId: string, tela: string): string {
-  const h = createHash("sha256").update(`${userId}|${tela}`).digest("hex");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+  const h = hex(`${userId}|${tela}`);
+  return `${prefixoDaPessoa(userId)}-${h.slice(0, 4)}-${h.slice(4, 16)}`;
 }
 
 async function idsDosAdministradores(admin: SupabaseClient, organizationId: string, exceto: string): Promise<string[]> {
@@ -80,17 +90,24 @@ export async function pedirAcesso(input: {
   const { admin, organizationId, userId, corpo } = input;
   const ref = refDoPedido(userId, corpo.tela);
 
+  // Todos os pedidos da pessoa na janela: o `ref_id` começa pelo prefixo dela.
   const desde = new Date(Date.now() - JANELA_DO_PEDIDO_MS).toISOString();
-  const { data: previo, error: erroPrevio } = await admin
+  const prefixo = prefixoDaPessoa(userId);
+  const { data: previos, error: erroPrevio } = await admin
     .from("agent_inbox_items")
-    .select("id")
+    .select("ref_id")
     .eq("organization_id", organizationId)
     .eq("ref_kind", REF_KIND_PEDIDO_DE_ACESSO)
-    .eq("ref_id", ref)
+    .gte("ref_id", `${prefixo}-0000-000000000000`)
+    .lte("ref_id", `${prefixo}-ffff-ffffffffffff`)
     .gte("created_at", desde)
-    .limit(1);
+    .limit(500);
   if (erroPrevio) throw new Error(`pedido anterior ilegível (${erroPrevio.code ?? "sem_codigo"})`);
-  if ((previo ?? []).length > 0) return { status: "ja_pedido" };
+  const pedidos = new Set(((previos ?? []) as Array<{ ref_id: string | null }>).map((l) => l.ref_id));
+  pedidos.delete(null);
+  if (pedidos.has(ref)) return { status: "ja_pedido" };
+  if (pedidos.size >= TETO_DIARIO_POR_PESSOA) return { status: "limite_diario" };
+  const emailJaSaiu = pedidos.size > 0;
 
   const admins = await idsDosAdministradores(admin, organizationId, userId);
   if (admins.length === 0) return { status: "sem_administrador" };
@@ -113,7 +130,7 @@ export async function pedirAcesso(input: {
   );
   if (erroAviso) throw new Error(`aviso não gravado (${erroAviso.code ?? "sem_codigo"})`);
 
-  const email = await enviarEmail(admin, organizationId, userId, nome, corpo);
+  const email: DesfechoDoEmail = emailJaSaiu ? "ja_enviado" : await enviarEmail(admin, organizationId, userId, nome, corpo);
 
   void audit({
     action: "access.requested",

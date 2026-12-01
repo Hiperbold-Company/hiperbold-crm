@@ -5,7 +5,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * Qualquer membro (viewer ou acima) pode pedir; quem decide é um administrador,
  * em Equipe › Permissões. O pedido vira um aviso na Central de CADA administrador
  * (`para_user_id`) e um e-mail, se houver e-mail configurado. Um pedido por
- * pessoa por tela a cada 24 h. A organização é SEMPRE a da sessão.
+ * pessoa por tela a cada 24 h, no máximo 5 telas por pessoa por dia e um e-mail por pessoa por dia. A organização é SEMPRE a da sessão.
  */
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -52,6 +52,9 @@ export async function POST(req: NextRequest): Promise<Response> {
     });
     if (r.status === "sem_administrador") {
       return fail("no_admin", t("Não há administrador para avisar. Fale com quem cuida do sistema."), 409, { requestId });
+    }
+    if (r.status === "limite_diario") {
+      return fail("daily_limit_reached", t("Você já fez muitos pedidos hoje. Tente de novo amanhã."), 429, { requestId });
     }
     return ok({ status: r.status }, { requestId, status: r.status === "enviado" ? 201 : 200 });
   } catch (err) {

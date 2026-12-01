@@ -115,4 +115,21 @@ describe("GET /api/v1/contacts/imports", () => {
     const { data } = (await r.json()) as { data: Array<{ created_by_name: string | null }> };
     expect(data[0]!.created_by_name).toBeNull();
   });
+
+  it("sem full_name o nome vem null: o e-mail do usuário nunca vai para a resposta", async () => {
+    const { admin } = bancos([
+      {
+        id: "l1", filename: "a.csv", status: "completed", total_rows: 1, successful_rows: 1,
+        failed_rows: 0, conflict_rows: 0, created_by: AUTOR,
+        created_at: "2026-12-01T10:00:00Z", completed_at: null,
+      },
+    ]);
+    admin.auth.admin.getUserById.mockResolvedValue({
+      data: { user: { email: "ana@example.com", user_metadata: {} } },
+    } as never);
+    const r = await GET();
+    const corpo = await r.text();
+    expect(corpo).not.toContain("ana@example.com");
+    expect((JSON.parse(corpo) as { data: Array<{ created_by_name: string | null }> }).data[0]!.created_by_name).toBeNull();
+  });
 });

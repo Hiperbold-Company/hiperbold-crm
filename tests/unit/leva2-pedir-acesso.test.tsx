@@ -55,7 +55,7 @@ function bancoFalso() {
     from(tabela: string) {
       const filtros: Array<[string, unknown]> = [];
       const q: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "is", "not", "order", "limit", "gte"]) {
+      for (const m of ["select", "eq", "is", "not", "order", "limit", "gte", "lte"]) {
         q[m] = (...a: unknown[]) => {
           filtros.push([m, a]);
           return q;
@@ -72,9 +72,13 @@ function bancoFalso() {
           const eq = Object.fromEntries(
             filtros.filter(([m]) => m === "eq").map(([, a]) => [(a as string[])[0], (a as unknown[])[1]]),
           );
-          const gte = filtros.find(([m]) => m === "gte")?.[1] as [string, string] | undefined;
+          const gtes = filtros.filter(([m]) => m === "gte").map(([, a]) => a as [string, string]);
+          const lte = filtros.find(([m]) => m === "lte")?.[1] as [string, string] | undefined;
           const achados = h.avisos.filter(
-            (l) => Object.entries(eq).every(([k, v]) => l[k] === v) && (!gte || String(l[gte[0]]) >= gte[1]),
+            (l) =>
+              Object.entries(eq).every(([k, v]) => l[k] === v) &&
+              gtes.every(([c, v]) => String(l[c]) >= v) &&
+              (!lte || String(l[lte[0]]) <= lte[1]),
           );
           return ok({ data: achados, error: null });
         }
@@ -136,6 +140,33 @@ describe("pedirAcesso (motor)", () => {
     expect(h.auditorias).toHaveLength(1);
   });
 
+  it("variar o texto da tela (caixa, barra final, query) não contorna o limite", async () => {
+    await pedir("/app/settings/tags");
+    for (const v of ["/APP/Settings/Tags", "/app/settings/tags/", "/app/settings/tags?x=1", "/app/settings/tags#y"]) {
+      expect(await pedir(v)).toEqual({ status: "ja_pedido" });
+    }
+    expect(h.avisos).toHaveLength(2);
+  });
+
+  it("no máximo 5 telas por pessoa por 24 h; a 6ª é limite_diario e nada é gravado", async () => {
+    for (let i = 0; i < 5; i++) expect((await pedir(`/app/t${i}`)).status).toBe("enviado");
+    const antes = h.avisos.length;
+    expect(await pedir("/app/t5")).toEqual({ status: "limite_diario" });
+    expect(h.avisos).toHaveLength(antes);
+    expect((await pedir("/app/t5", "u-outro")).status).toBe("enviado");
+  });
+
+  it("e-mail aos administradores: um por pessoa a cada 24 h, o aviso na Central continua por pedido", async () => {
+    const a = await pedir("/app/a");
+    const b = await pedir("/app/b");
+    expect(a).toMatchObject({ status: "enviado", email: "enviado" });
+    expect(b).toMatchObject({ status: "enviado", email: "ja_enviado" });
+    expect(h.avisos).toHaveLength(4);
+    expect(h.enviados).toHaveLength(1);
+    await pedir("/app/a", "u-outro");
+    expect(h.enviados).toHaveLength(2);
+  });
+
   it("outra tela, ou outra pessoa, pode pedir", async () => {
     await pedir("/app/settings/tags");
     expect((await pedir("/app/settings/metas")).status).toBe("enviado");
@@ -166,6 +197,10 @@ describe("pedirAcesso (motor)", () => {
     expect(corpoDoPedidoSchema.safeParse({ tela: "https://mau.com/x" }).success).toBe(false);
     expect(corpoDoPedidoSchema.safeParse({ tela: "//mau.com" }).success).toBe(false);
     expect(corpoDoPedidoSchema.parse({ tela: "/app/x?a=1" }).tela).toBe("/app/x");
+    for (const ruim of ["/app/x y", "/app//x", "/app/x%20y", "/app/a.b", "/appx", "/login"]) {
+      expect(corpoDoPedidoSchema.safeParse({ tela: ruim }).success, ruim).toBe(false);
+    }
+    expect(corpoDoPedidoSchema.parse({ tela: "/App/Team/" }).tela).toBe("/app/team");
   });
 });
 
@@ -187,6 +222,10 @@ describe("POST /api/v1/access-requests", () => {
     expect(de_novo.status).toBe(200);
     expect((await de_novo.json()).data.status).toBe("ja_pedido");
     expect((await POST(req({ tela: "http://fora" }))).status).toBe(400);
+    for (let i = 0; i < 5; i++) await POST(req({ tela: `/app/d${i}` }));
+    const teto = await POST(req({ tela: "/app/d9" }));
+    expect(teto.status).toBe(429);
+    expect((await teto.json()).error.code).toBe("daily_limit_reached");
     h.rate = { allowed: false };
     expect((await POST(req({ tela: "/app/b" }))).status).toBe(429);
   });

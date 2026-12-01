@@ -30040,6 +30040,7 @@ export const DICIONARIO: Traducoes = {
   "disponíveis": { es: "disponibles" },
   "Pedir acesso": { es: "Pedir acceso" },
   "Você já pediu nas últimas 24 h": { es: "Ya lo pediste en las últimas 24 h" },
+  "Você já fez muitos pedidos hoje. Tente de novo amanhã.": { es: "Has hecho demasiados pedidos hoy. Inténtalo de nuevo mañana." },
   "Muitos pedidos. Tente de novo mais tarde.": { es: "Demasiados pedidos. Inténtalo de nuevo más tarde." },
   "Não foi possível entender o pedido.": { es: "No se pudo entender el pedido." },
   "Não há administrador para avisar. Fale com quem cuida do sistema.": { es: "No hay administrador a quien avisar. Habla con quien se encarga del sistema." },

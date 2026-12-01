@@ -57,7 +57,7 @@ async function nomesDosMembros(orgId: string, ids: string[]): Promise<Map<string
       membros.map(async (id) => {
         const { data } = await admin.auth.admin.getUserById(id);
         const u = data?.user;
-        const nome = (u?.user_metadata?.full_name as string | undefined) ?? u?.email ?? null;
+        const nome = (u?.user_metadata?.full_name as string | undefined)?.trim() || null;
         if (nome) nomes.set(id, nome);
       }),
     );
