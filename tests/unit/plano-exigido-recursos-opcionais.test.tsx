@@ -1,6 +1,6 @@
 /**
  * C14: "plano exigido" na tela Recursos opcionais. Comportamento: a seção "Depende do plano" diz
- * "Incluído no seu plano" ou "Disponível no plano X" (X calculado do catálogo billing_plans: o
+ * "Incluído no seu plano" ou "Disponível no X" (X calculado do catálogo billing_plans: o
  * mais barato, ativo e à venda, que inclui a chave) com "Ver planos"; sem catálogo, sem selo.
  */
 import { cleanup, render, screen, within } from "@testing-library/react";
@@ -101,13 +101,13 @@ describe("plano exigido: a tela", () => {
     expect(estado.filtros).toEqual([]);
   });
 
-  it("não incluído: 'Disponível no plano X' com o plano certo de cada função e 'Ver planos' para /app/settings/plano", async () => {
+  it("não incluído: 'Disponível no X' com o plano certo de cada função e 'Ver planos' para /app/settings/plano", async () => {
     estado.limites = { acesso_api: 0, mcp_req_min: 0, automacao_comentario_instagram: 0 };
     estado.catalogo = { data: CATALOGO, error: null };
     const { container } = await montar();
-    expect(within(cartao(container, "api")).getByText("Disponível no plano Max")).toBeTruthy();
-    expect(within(cartao(container, "mcp")).getByText("Disponível no plano Max")).toBeTruthy();
-    expect(within(cartao(container, "comentario_instagram")).getByText("Disponível no plano Scale")).toBeTruthy();
+    expect(within(cartao(container, "api")).getByText("Disponível no Max")).toBeTruthy();
+    expect(within(cartao(container, "mcp")).getByText("Disponível no Max")).toBeTruthy();
+    expect(within(cartao(container, "comentario_instagram")).getByText("Disponível no Scale")).toBeTruthy();
     const link = within(cartao(container, "api")).getByRole("link");
     expect(link.getAttribute("href")).toBe("/app/settings/plano");
     expect(link.textContent).toBe("Ver planos");
@@ -123,7 +123,7 @@ describe("plano exigido: a tela", () => {
     const { container } = await montar();
     const api = cartao(container, "api");
     expect(api.getAttribute("data-plano-exigido")).toBe("sem_selo");
-    expect(within(api).queryByText(/Disponível no plano|Incluído/)).toBeNull();
+    expect(within(api).queryByText(/Disponível no|Incluído/)).toBeNull();
     expect(within(api).queryByRole("link")).toBeNull();
     expect(warn).toHaveBeenCalled();
     expect(within(cartao(container, "mcp")).getByText("Incluído no seu plano")).toBeTruthy();

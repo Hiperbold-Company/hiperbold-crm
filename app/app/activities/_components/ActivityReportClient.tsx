@@ -324,8 +324,10 @@ export function ActivityReportClient() {
                     </span>
                     <MarcadorDeAtor forma={i.atorForma} />
                     <span className="font-medium">{i.rotulo}</span>
-                    <span className="text-xs text-muted-foreground">{i.atorNome}</span>
-                    <SeloDeIA actorKind={i.atorKind} agentId={i.agenteId} agentName={i.agenteNome} />
+                    <span className="text-xs text-muted-foreground">
+                      <SeloDeIA actorKind={i.atorKind} agentId={i.agenteId} agentName={i.agenteNome} />
+                      {i.atorNome}
+                    </span>
                     {/* O "e daí" da linha: daqui se chega ao negócio. Um
                         relatório que só lista é decorativo. */}
                     {i.negocioId && (

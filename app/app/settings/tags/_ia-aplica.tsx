@@ -59,11 +59,16 @@ export function ChaveIaAplica({ tag, ligado, idioma }: { tag: string; ligado: bo
   }
 
   return (
-    <Switch
-      checked={valor}
-      disabled={ocupado}
-      onCheckedChange={(v) => void trocar(v)}
-      aria-label={`${t("IA aplica sozinha")}: ${tag}`}
-    />
+    <span className="inline-flex items-center gap-2">
+      <Switch
+        checked={valor}
+        disabled={ocupado}
+        onCheckedChange={(v) => void trocar(v)}
+        aria-label={`${t("IA aplica sozinha")}: ${tag}`}
+      />
+      <span className="text-sm text-muted-foreground" aria-hidden>
+        {valor ? t("Sim") : t("Não")}
+      </span>
+    </span>
   );
 }

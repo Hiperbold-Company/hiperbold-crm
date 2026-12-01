@@ -1643,14 +1643,14 @@ export function CRMSidePanel({
                       aria-hidden
                     />
                     {t(activityLabel(a.type))}
+                  </div>
+                  {a.reason && <div className="mt-0.5 truncate text-muted-foreground">{t(a.reason)}</div>}
+                  <div className="text-muted-foreground">
                     <SeloDeIA
                       actorKind={a.actor_kind}
                       agentId={a.actor_agent_id ?? null}
                       agentName={a.actor_agent_name ?? null}
                     />
-                  </div>
-                  {a.reason && <div className="mt-0.5 truncate text-muted-foreground">{t(a.reason)}</div>}
-                  <div className="text-muted-foreground">
                     {a.performed_by_name ?? t(actorLabel(a.actor_kind))} · {shortDate(a.performed_at, localeDaData)}
                   </div>
                 </li>

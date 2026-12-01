@@ -96,7 +96,7 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
     ];
     const n = (s: LinhaDeSugestao["situacao"]) => linhas.filter((l) => l.situacao === s).length;
     const rotuloDaSituacao = (s: LinhaDeSugestao["situacao"]) =>
-      s === "nova" ? t("Nova") : s === "approve" ? t("Aprovada") : t("Ignorada");
+      s === "nova" ? t("Nova") : s === "approve" ? t("Aceita") : t("Recusada");
     return (
       <ListaPadrao<LinhaDeSugestao>
         pontaAPonta
@@ -117,8 +117,8 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
         pilulas={[
           { id: "todos", rotulo: t("Todos"), contagem: linhas.length },
           { id: "nova", rotulo: t("Nova"), contagem: n("nova") },
-          { id: "approve", rotulo: t("Aprovada"), contagem: n("approve") },
-          { id: "dismiss", rotulo: t("Ignorada"), contagem: n("dismiss") },
+          { id: "approve", rotulo: t("Aceita"), contagem: n("approve") },
+          { id: "dismiss", rotulo: t("Recusada"), contagem: n("dismiss") },
         ]}
         colunas={[
           {
@@ -173,10 +173,10 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                     decidir.mutate({ leadId: l.pendente!.lead_id, decision: "approve", seq: l.pendente!.seq });
                     fechar();
                   }}
-                  aria-label={`${t("Aprovar")}: ${l.titulo}`}
+                  aria-label={`${t("Aceitar")}: ${l.titulo}`}
                 >
                   <Check size={14} aria-hidden />
-                  {t("Aprovar")}
+                  {t("Aceitar")}
                 </Button>
                 <Button
                   type="button"
@@ -186,10 +186,10 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                     decidir.mutate({ leadId: l.pendente!.lead_id, decision: "dismiss", seq: l.pendente!.seq });
                     fechar();
                   }}
-                  aria-label={`${t("Ignorar")}: ${l.titulo}`}
+                  aria-label={`${t("Recusar")}: ${l.titulo}`}
                 >
                   <X size={14} aria-hidden />
-                  {t("Ignorar")}
+                  {t("Recusar")}
                 </Button>
               </div>
             ) : null}
@@ -202,10 +202,10 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                     decidirEtiqueta.mutate({ id: l.etiqueta!.id, decision: "accept" });
                     fechar();
                   }}
-                  aria-label={`${t("Aprovar")}: ${l.titulo}`}
+                  aria-label={`${t("Aceitar")}: ${l.titulo}`}
                 >
                   <Check size={14} aria-hidden />
-                  {t("Aprovar")}
+                  {t("Aceitar")}
                 </Button>
                 <Button
                   type="button"
@@ -215,10 +215,10 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                     decidirEtiqueta.mutate({ id: l.etiqueta!.id, decision: "dismiss" });
                     fechar();
                   }}
-                  aria-label={`${t("Ignorar")}: ${l.titulo}`}
+                  aria-label={`${t("Recusar")}: ${l.titulo}`}
                 >
                   <X size={14} aria-hidden />
-                  {t("Ignorar")}
+                  {t("Recusar")}
                 </Button>
               </div>
             ) : null}

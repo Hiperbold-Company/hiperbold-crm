@@ -103,11 +103,6 @@ function Linha({
         <p className="flex items-center gap-1 text-xs text-text">
           {Icone && <Icone size={13} aria-hidden className="shrink-0 text-text-muted" />}
           {manual ? t(ROTULO_DO_SUBTIPO[manual.subtype]) : t(activityLabel(item.type))}
-          <SeloDeIA
-            actorKind={item.actor_kind ?? null}
-            agentId={item.actor_agent_id ?? null}
-            agentName={item.actor_agent_name ?? null}
-          />
           {aoVivo && (
             // O que chegou AGORA fica marcado: sem isto ele entraria na lista
             // idêntico ao resto e a chegada seria indistinguível do histórico.
@@ -133,6 +128,11 @@ function Linha({
           item.reason && <p className="mt-0.5 text-xs text-text-muted">{t(item.reason)}</p>
         )}
         <p className="mt-0.5 text-2xs text-text-muted">
+          <SeloDeIA
+            actorKind={item.actor_kind ?? null}
+            agentId={item.actor_agent_id ?? null}
+            agentName={item.actor_agent_name ?? null}
+          />
           {nome} · {quando(item.performed_at, tagDoIdioma)}
           {manual && ` · ${t("registro manual")}`}
         </p>

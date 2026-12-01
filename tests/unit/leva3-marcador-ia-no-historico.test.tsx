@@ -19,11 +19,12 @@ function ligado(filho: React.ReactNode) {
 }
 
 describe("SeloDeIA", () => {
-  it("ai com lastro: mostra IA e o nome do agente, com aria-label", () => {
+  it("ai com lastro: marca 'IA' na linha do autor (v49), nome só no aria-label — a linha já diz o nome", () => {
     ligado(<SeloDeIA actorKind="ai" agentId="a1" agentName="Sofia" />);
     const selo = screen.getByRole("img", { name: /Ação da IA: Sofia/ });
     expect(selo.textContent).toContain("IA");
-    expect(selo.textContent).toContain("Sofia");
+    expect(selo.textContent).not.toContain("Sofia");
+    expect(selo.getAttribute("data-selo-ia")).toBe("autor");
   });
 
   it("system com actor_agent_id (IA sem lastro): mostra o selo", () => {

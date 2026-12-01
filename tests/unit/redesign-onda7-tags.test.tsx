@@ -85,7 +85,7 @@ describe("Tags — onda 7", () => {
     const { container } = await montar(true);
     const cabecalho = container.querySelector('[data-rd-faixa="cabecalho"]') as HTMLElement;
     expect(within(cabecalho).getByRole("button", { name: "Nova etiqueta" })).toBeTruthy();
-    expect(within(cabecalho).getByText("As etiquetas que você põe nos contatos para achar e organizar.")).toBeTruthy();
+    expect(within(cabecalho).getByText("As etiquetas que você põe nos contatos para achar e organizar. Dá para deixar a IA aplicar algumas sozinha.")).toBeTruthy();
     const barra = container.querySelector('[data-rd-configuracoes="barra-de-busca"]') as HTMLElement;
     expect(within(barra).getByRole("textbox", { name: "Buscar etiquetas" })).toBeTruthy();
     expect(within(barra).getByText("2 etiquetas")).toBeTruthy();

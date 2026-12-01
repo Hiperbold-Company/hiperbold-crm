@@ -15574,7 +15574,6 @@
   "Assistentes de IA, como o Claude, consultam e operam o CRM pelo protocolo MCP.": "AI assistants, such as Claude, query and operate the CRM through the MCP protocol.",
   "Um comentário num post ou reel do Instagram dispara a resposta e o Direct automático.": "A comment on an Instagram post or reel triggers the automatic reply and Direct message.",
   "Incluído no seu plano": "Included in your plan",
-  "Disponível no plano {plano}": "Available on the {plano} plan",
   "Depende do plano": "Depends on the plan",
   "Funções que o plano contratado inclui ou não. Não se ligam aqui: o plano decide.": "Features the contracted plan includes or not. They are not switched on here: the plan decides.",
   "ligada — volta a valer para os agentes desta organização.": "turned on: it applies again to this organization's agents.",
@@ -15597,5 +15596,9 @@
   "O registro desta sugestão não está mais disponível.": "The record for this suggestion is no longer available.",
   "A etiqueta não está mais no vocabulário.": "The tag is no longer in the vocabulary.",
   "O registro já tem o máximo de 20 etiquetas. Tire alguma antes de aprovar.": "The record already has the maximum of 20 tags. Remove one before approving.",
-  "Não foi possível aplicar a etiqueta. Tente de novo.": "Could not apply the tag. Try again."
+  "Não foi possível aplicar a etiqueta. Tente de novo.": "Could not apply the tag. Try again.",
+  "Disponível no {plano}": "Available on {plano}",
+  "As etiquetas que você põe nos contatos para achar e organizar. Dá para deixar a IA aplicar algumas sozinha.": "The labels you put on contacts to find and organize them. You can let the AI apply some on its own.",
+  "Com \"IA aplica sozinha\" ligado, o agente de IA põe a etiqueta sozinho quando a conversa se encaixa. Desligado, ele só sugere, e a sugestão espera a equipe em IA › Sugestões.": "With \"AI applies on its own\" on, the AI agent puts the label on by itself when the conversation fits. Off, it only suggests, and the suggestion waits for the team in AI › Suggestions.",
+  "Aceitar": "Accept"
 }

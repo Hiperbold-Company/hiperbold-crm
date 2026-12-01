@@ -114,7 +114,7 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
     <div>
       <h1 className="text-2xl font-semibold tracking-tight">{t("Tags")}</h1>
       <p className="max-w-2xl text-sm text-muted-foreground">
-        {t("As etiquetas que você põe nos contatos para achar e organizar.")}
+        {t("As etiquetas que você põe nos contatos para achar e organizar. Dá para deixar a IA aplicar algumas sozinha.")}
       </p>
       <LinkDeAjudaDaTela />
     </div>
@@ -182,7 +182,12 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
             <PainelDeTags key={pageNumber+":"+search} tags={result.data.items as LinhaDeVocabulario[]} idioma={idioma} paginado iaAplica={iaAplica} />}
           {ligado && total > 0 ? (
             <p data-rd-configuracoes={rd("nota")} className="rd-fs-13">
-              {t("A cor aparece nas listas e nos filtros. Renomear ou juntar corrige também as regras de agente que escrevem a etiqueta, na mesma operação.")}
+              <span>
+                {t("Com \"IA aplica sozinha\" ligado, o agente de IA põe a etiqueta sozinho quando a conversa se encaixa. Desligado, ele só sugere, e a sugestão espera a equipe em IA › Sugestões.")}
+              </span>{" "}
+              <span>
+                {t("A cor aparece nas listas e nos filtros. Renomear ou juntar corrige também as regras de agente que escrevem a etiqueta, na mesma operação.")}
+              </span>
             </p>
           ) : null}
         </>

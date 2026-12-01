@@ -227,16 +227,19 @@ describe("Sugestões da IA — onda 7", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
-  it("ligada: tabela única com Nova/Ignorada, 'N de N' e Aprovar/Ignorar no painel", async () => {
+  it("ligada: tabela única com Nova/Aceita/Recusada (vocabulário do v49), 'N de N' e Aceitar/Recusar no painel", async () => {
     envolver(true, <ProposalsList canDecide />);
     await screen.findByText("Ligar amanhã");
     expect(cabecalhos()).toEqual(["Sugestão", "Agente", "Quando", "Situação"]);
     expect(screen.getByText("2 de 2 sugestões")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Ignorada\s*1/ }));
+    expect(screen.getByRole("button", { name: /Aceita\s*0/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Aprovada|Ignorada/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Recusada\s*1/ }));
     await waitFor(() => expect(screen.getByText("1 de 2 sugestões")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Todos/ }));
     fireEvent.click(screen.getByText("Ligar amanhã"));
-    expect(screen.getByRole("button", { name: /Aprovar: Ligar amanhã/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Ignorar: Ligar amanhã/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Aceitar: Ligar amanhã/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Recusar: Ligar amanhã/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Ignorar: / })).toBeNull();
   });
 });

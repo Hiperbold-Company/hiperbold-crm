@@ -9375,6 +9375,14 @@
   [data-redesign="ligado"] main[data-rd-casco="principal"]:has([data-rd-faixa]) {
     padding: 0;
   }
+  /* O painel lateral do ListaPadrao acompanha a altura da raiz, e a raiz cresce
+     só até onde a lista vai (o <main> do casco não é flex, e há invólucros de
+     layout entre ele e a lista). Sem isto o painel termina no meio da tela.
+     Descendente, não filho: `min-height: 100%` só vale quando o pai tem altura
+     definida; num invólucro de altura automática ele não faz nada. */
+  [data-redesign="ligado"] main[data-rd-casco="principal"] [data-rd-faixa="lista"] {
+    min-height: 100%;
+  }
   [data-redesign="ligado"] [data-rd-faixa="tela"] {
     padding: 0 24px 24px;
   }
@@ -9851,6 +9859,23 @@
   border-radius: 12px;
   background: var(--color-surface);
   list-style: none;
+}
+/* Função fora do plano: cartão cinza e selo âmbar com cadeado colado ao título. */
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"][data-trancado="true"] {
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-ajustes="selo-plano"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  white-space: nowrap;
 }
 [data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] h2,
 [data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] h3 {
