@@ -897,6 +897,18 @@ export interface ExportPayload {
     created_at: string;
     created_by_name: string | null;
   }>;
+  /**
+   * Etiquetas que a IA sugeriu para ele, para o negócio ou para a conversa dele
+   * (1046), APAGADAS na anonimização. Os ids internos ficam fora.
+   */
+  ai_tag_suggestions?: Array<{
+    alvo: "contato" | "negocio" | "conversa";
+    tag: string;
+    status: string;
+    proposed_at: string;
+    decided_at: string | null;
+    motivo_recusa: string | null;
+  }>;
   /** Propostas de campo do contato (0123), também APAGADAS na anonimização. */
   contact_field_proposals?: Array<{
     id: string;
@@ -2085,6 +2097,76 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     }
   }
 
+  // Etiquetas sugeridas pela IA (1046): o gatilho de anonimização as APAGA —
+  // as do contato, as dos negócios dele e as das conversas dele. Mesmo escopo
+  // aqui, por página, sem ids internos.
+  const ai_tag_suggestions: NonNullable<ExportPayload["ai_tag_suggestions"]> = [];
+  if (contactId) {
+    type LinhaDeSugestao = {
+      id: string;
+      contact_id: string | null;
+      lead_id: string | null;
+      conversation_id: string | null;
+      tag: string;
+      status: string;
+      proposed_at: string;
+      decided_at: string | null;
+      motivo_recusa: string | null;
+    };
+    const colunas = "id, contact_id, lead_id, conversation_id, tag, status, proposed_at, decided_at, motivo_recusa";
+    const vistos = new Set<string>();
+    const guardar = (linhas: LinhaDeSugestao[]) => {
+      for (const l of linhas) {
+        if (vistos.has(l.id)) continue;
+        vistos.add(l.id);
+        ai_tag_suggestions.push({
+          alvo: l.contact_id ? "contato" : l.lead_id ? "negocio" : "conversa",
+          tag: l.tag,
+          status: l.status,
+          proposed_at: l.proposed_at,
+          decided_at: l.decided_at,
+          motivo_recusa: l.motivo_recusa,
+        });
+      }
+    };
+    const conversasDoTitular: string[] = [];
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await admin
+        .from("conversations")
+        .select("id")
+        .eq("organization_id", organizationId)
+        .eq("contact_id", contactId)
+        .order("id")
+        .range(offset, offset + 499);
+      if (error) throw error;
+      conversasDoTitular.push(...(data ?? []).map((c: { id: string }) => c.id));
+      if (!data || data.length < 500) break;
+    }
+    const filtros: Array<{ coluna: "contact_id" | "lead_id" | "conversation_id"; ids: string[] }> = [
+      { coluna: "contact_id", ids: [contactId] },
+      { coluna: "lead_id", ids: leads.map((l) => l.id) },
+      { coluna: "conversation_id", ids: conversasDoTitular },
+    ];
+    for (const { coluna, ids } of filtros) {
+      for (let i = 0; i < ids.length; i += 100) {
+        const lote = ids.slice(i, i + 100);
+        for (let offset = 0; ; offset += 500) {
+          const { data, error } = await admin
+            .from("ai_tag_suggestions")
+            .select(colunas)
+            .eq("organization_id", organizationId)
+            .in(coluna, lote)
+            .order("id")
+            .range(offset, offset + 499);
+          // Uma falha não pode virar um relatório que diz que não guardamos dados.
+          if (error) throw error;
+          guardar((data ?? []) as LinhaDeSugestao[]);
+          if (!data || data.length < 500) break;
+        }
+      }
+    }
+  }
+
   // O clique liga o titular ao anúncio. A 0806 o apaga na anonimização; no
   // acesso ele precisa aparecer, inclusive além da primeira página. A chave
   // id ordena empates sem entregar o identificador interno no arquivo.
@@ -2663,6 +2745,7 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     scheduled_messages,
     knowledge_chunks,
     contact_field_proposals,
+    ai_tag_suggestions,
     lead_attachments,
     lead_notes,
     ai_agent_runs,

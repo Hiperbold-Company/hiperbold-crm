@@ -108470,8 +108470,6 @@ begin
 end
 $hb_1046_backfill$;
 
-notify pgrst, 'reload schema';
-
 
 -- LGPD: anonimizar o contato apaga as sugestões de etiqueta dele, do negócio e da conversa dele.
 -- A cascata já zera contacts.tags e crm_leads.tags; a sugestão pendente ("inadimplente" etc.) diria
@@ -108503,6 +108501,8 @@ create trigger trg_contacts_anonimizado_apaga_sugestoes_de_etiqueta
   for each row
   when (new.is_anonymized = true and coalesce(old.is_anonymized, false) = false)
   execute function public.fn_apaga_sugestoes_de_etiqueta_de_contato_anonimizado();
+
+notify pgrst, 'reload schema';
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
