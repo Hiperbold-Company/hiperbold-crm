@@ -19,6 +19,9 @@
  */
 import { ApiError } from "@/lib/api/types";
 import { canonicalConversationTagsSchema } from "@/lib/schemas/settings";
+import { chaveDaEtiqueta } from "@/lib/tags/cor-da-etiqueta";
+import { env } from "@/lib/env";
+import { chavesDoVocabularioEmSettings, etiquetasQueAIaAplica, regraDaIaAtiva } from "@/lib/tags/ia-aplica";
 import type { DepsDaOperacao } from "@/lib/operacao/entradas-automaticas";
 
 export interface MarcadorEmUso {
@@ -27,6 +30,12 @@ export interface MarcadorEmUso {
   conversas: number;
   /** `true` = está no vocabulário oficial da empresa; `false` = nasceu no uso. */
   oficial: boolean;
+  /**
+   * `true` = marcada "IA aplica sozinha" na tela Etiquetas (migration 1046): o
+   * agente de IA aplica direto. `false` = se o agente pedir, vira SUGESTÃO para a
+   * equipe aprovar em IA › Sugestões.
+   */
+  ia_aplica: boolean;
 }
 
 /**
@@ -54,11 +63,16 @@ export async function listarMarcadores(
     .maybeSingle();
   if (orgErr) throw new ApiError(500, "internal_error", undefined, deps.requestId, orgErr.message);
 
+  const settings = (org?.settings as Record<string, unknown> | null) ?? null;
   const oficiais = new Set<string>(
-    canonicalConversationTagsSchema.parse(
-      (org?.settings as Record<string, unknown> | null)?.["canonical_conversation_tags"] ?? [],
-    ),
+    canonicalConversationTagsSchema.parse(settings?.["canonical_conversation_tags"] ?? []),
   );
+  // A lista curada da tela Etiquetas (`settings.tags`) também é vocabulário
+  // oficial — e é ela que diz o que a IA aplica sozinha (1046).
+  for (const chave of chavesDoVocabularioEmSettings({ tags: settings?.["tags"] })) oficiais.add(chave);
+  const iaAplica = etiquetasQueAIaAplica(settings);
+  // Visual antigo: a régua não vale e a IA aplica tudo direto (crm_manage_tags).
+  const reguaAtiva = regraDaIaAtiva(settings, env.REDESIGN_HIPERBOLD);
 
   // ⚠️ CONTAGEM EM JS, e não com um `unnest` no banco: `tags` é `text[]` e o
   // PostgREST não agrega. Uma RPC nova só para isto seria mais schema para o
@@ -78,15 +92,17 @@ export async function listarMarcadores(
   for (const c of (conversas ?? []) as unknown as Array<{ tags: string[] | null }>) {
     for (const t of c.tags ?? []) contagem.set(t, (contagem.get(t) ?? 0) + 1);
   }
+  const chavesEmUso = new Set([...contagem.keys()].map(chaveDaEtiqueta));
   for (const oficial of oficiais) {
-    if (!contagem.has(oficial)) contagem.set(oficial, 0);
+    if (!chavesEmUso.has(oficial)) contagem.set(oficial, 0);
   }
 
   return [...contagem.entries()]
     .map(([marcador, conversas_]) => ({
       marcador,
       conversas: conversas_,
-      oficial: oficiais.has(marcador),
+      oficial: oficiais.has(chaveDaEtiqueta(marcador)),
+      ia_aplica: !reguaAtiva || iaAplica.has(chaveDaEtiqueta(marcador)),
     }))
     // Os mais usados primeiro: é a ordem em que alguém decidiria reaproveitar.
     .sort((a, b) => b.conversas - a.conversas || a.marcador.localeCompare(b.marcador))

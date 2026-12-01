@@ -119,6 +119,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   const db = await createClient();
 
   if (acao === "criar") return criarEtiqueta({ db, auth, requestId, tag, cor });
+  if (acao === "definir_ia_aplica")
+    return definirIaAplica({ auth, requestId, tag, ligado: parsed.data.ia_aplica === true });
 
   // #2855 — com a tela paginada, o destino da junção é digitado, não escolhido
   // numa lista. A função só recusa destino vazio: um nome que não existe faria
@@ -235,4 +237,50 @@ async function criarEtiqueta(p: {
     metadata: { acao: "criar", tag: nome, destino: null, cor },
   });
   return ok(resultado, { requestId, status: 201 });
+}
+
+/**
+ * `definir_ia_aplica` (C20 do v49, migration 1046): marca ou desmarca "IA aplica
+ * sozinha". Marcada, o agente de IA põe a etiqueta sem perguntar; desmarcada, ele
+ * só sugere e a equipe aprova em IA › Sugestões. A escrita é atômica no banco
+ * (`fn_definir_ia_aplica_etiqueta`, linha da organização travada); etiqueta em
+ * uso fora da lista curada entra nela ao ser marcada.
+ */
+async function definirIaAplica(p: {
+  auth: Extract<Awaited<ReturnType<typeof requireRole>>, { ok: true }>;
+  requestId: string;
+  tag: string;
+  ligado: boolean;
+}): Promise<Response> {
+  const { auth, requestId, ligado } = p;
+  const tag = p.tag.trim();
+  const { data: situacao, error } = await createAdminClient().rpc("fn_definir_ia_aplica_etiqueta", {
+    p_org: auth.org.orgId,
+    p_tag: tag,
+    p_ligado: ligado,
+    p_teto: TETO_DO_VOCABULARIO,
+  });
+  if (error) {
+    if (error.code === "22023") return fail("validation_failed", "Confira a etiqueta.", 422, { requestId });
+    return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
+  }
+  if (situacao === "limite")
+    return fail(
+      "limite_de_etiquetas",
+      `O vocabulário chegou ao limite de ${TETO_DO_VOCABULARIO} etiquetas. Exclua ou junte alguma antes.`,
+      422,
+      { requestId },
+    );
+  if (situacao !== "definida") return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
+
+  void audit({
+    action: "tag_vocabulary.changed",
+    actorUserId: auth.user.id,
+    organizationId: auth.org.orgId,
+    resourceType: "organization",
+    resourceId: auth.org.orgId,
+    requestId,
+    metadata: { acao: "definir_ia_aplica", tag, ia_aplica: ligado },
+  });
+  return ok({ tag, ia_aplica: ligado }, { requestId });
 }

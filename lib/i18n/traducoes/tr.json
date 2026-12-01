@@ -12030,5 +12030,15 @@
   "Agentes que usam": "Kullanan temsilciler",
   "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.": "Kapalı: yeniden açılana kadar hiçbir temsilci bu eylemi kullanmaz. Metin ve sürümler saklı kalır.",
   "Erro ao ligar ou desligar a ação.": "Eylem açılırken veya kapatılırken hata oluştu.",
-  "Ação não encontrada nesta organização.": "Eylem bu kuruluşta bulunamadı."
+  "Ação não encontrada nesta organização.": "Eylem bu kuruluşta bulunamadı.",
+  "O vocabulário chegou ao limite de etiquetas. Exclua ou junte alguma antes.": "Sözlük etiket sınırına ulaştı. Önce birini silin veya birleştirin.",
+  "A IA vai aplicar esta etiqueta sozinha.": "Yapay zekâ bu etiketi kendi başına uygulayacak.",
+  "A IA vai só sugerir esta etiqueta para a equipe aprovar.": "Yapay zekâ bu etiketi yalnızca ekibin onayına önerecek.",
+  "IA aplica sozinha": "Yapay zekâ kendisi uygular",
+  "Ligada: a IA aplica sem perguntar. Desligada: a IA só sugere, e a equipe aprova em IA › Sugestões.": "Açık: yapay zekâ sormadan uygular. Kapalı: yapay zekâ yalnızca önerir, ekip Yapay Zekâ › Öneriler'de onaylar.",
+  "Aplicar a etiqueta": "Etiketi uygula",
+  "O registro desta sugestão não está mais disponível.": "Bu önerinin kaydı artık mevcut değil.",
+  "A etiqueta não está mais no vocabulário.": "Etiket artık sözlükte değil.",
+  "O registro já tem o máximo de 20 etiquetas. Tire alguma antes de aprovar.": "Kayıtta zaten en fazla 20 etiket var. Onaylamadan önce birini kaldırın.",
+  "Não foi possível aplicar a etiqueta. Tente de novo.": "Etiket uygulanamadı. Tekrar deneyin."
 }

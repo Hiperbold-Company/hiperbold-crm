@@ -93,11 +93,11 @@ describe("Tags — onda 7", () => {
     expect(screen.queryByText(/Página 1 \/ 1/)).toBeNull();
   });
 
-  it("ligado: colunas Etiqueta / Contatos / Ações; bolinha de cor e descrição; nada inventado", async () => {
+  it("ligado: colunas Etiqueta / Contatos / IA aplica sozinha / Ações; bolinha de cor e descrição; nada inventado", async () => {
     const { container } = await montar(true);
-    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Etiqueta", "Contatos", "Ações"]);
+    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Etiqueta", "Contatos", "IA aplica sozinha", "Ações"]);
     expect(screen.queryByText("Criada por")).toBeNull();
-    expect(screen.queryByText("IA aplica sozinha")).toBeNull();
+    // "IA aplica sozinha" agora existe de verdade (C20, migration 1046): vira coluna com chave por etiqueta.
     const linhas = container.querySelectorAll("tbody tr");
     const vip = linhas[0] as HTMLElement;
     expect(within(vip).getByText("cliente-vip")).toBeTruthy();

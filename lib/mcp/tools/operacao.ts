@@ -236,7 +236,8 @@ export const crmListTags: McpToolDefinition<typeof listTagsShape> = {
   description:
     "Lista os marcadores (tags) que a organização já usa, com a contagem de conversas de cada um e se ele está no " +
     "vocabulário canônico da org. Chame ANTES de crm_manage_tags: aplicar 'cliente-vip' quando já existe 'vip' " +
-    "quebra os filtros de quem opera. Ordenado pelos mais usados.",
+    "quebra os filtros de quem opera. `ia_aplica: true` = você (agente de IA) aplica direto; `false` = crm_manage_tags " +
+    "vira SUGESTÃO para a equipe aprovar. Agente de IA só usa marcadores do vocabulário. Ordenado pelos mais usados.",
   inputSchema: listTagsShape,
   category: "read",
   requiresRole: "agent",

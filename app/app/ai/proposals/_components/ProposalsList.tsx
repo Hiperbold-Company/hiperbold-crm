@@ -17,6 +17,11 @@ import {
   type PropostaPendente,
 } from "@/hooks/leads/useProposals";
 import { Check, X } from "@/lib/ui/icons";
+import {
+  useDecidirSugestaoDeEtiqueta,
+  useSugestoesDeEtiqueta,
+  type SugestaoDeEtiqueta,
+} from "@/hooks/tags/useSugestoesDeEtiqueta";
 import { useT } from "@/hooks/i18n/useT";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
 import { SeloDeStatus } from "@/components/redesign/SeloDeStatus";
@@ -32,6 +37,8 @@ interface LinhaDeSugestao {
   decididaPor: string | null;
   agente: string | null;
   pendente?: PropostaPendente;
+  /** Segunda fonte (C20, 1046): etiqueta que a IA quis pôr e espera a equipe. */
+  etiqueta?: SugestaoDeEtiqueta;
 }
 
 function quando(iso: string, locale: Locale): string {
@@ -47,8 +54,23 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
   const [tab, setTab] = useState<"pending" | "history">("pending");
   const { data, isLoading } = useProposals();
   const decidir = useDecidirProposta();
+  // A fila de etiquetas é acessória: falha na leitura não derruba a lista de próximas ações.
+  const { data: etiquetas } = useSugestoesDeEtiqueta();
+  const decidirEtiqueta = useDecidirSugestaoDeEtiqueta();
 
   if (ligado) {
+    const rotuloDoAlvo = (e: SugestaoDeEtiqueta) =>
+      `${e.alvo === "lead" ? t("Negócio") : e.alvo === "contact" ? t("Contato") : t("Conversa")}: ${e.alvo_rotulo ?? "—"}`;
+    const daEtiqueta = (e: SugestaoDeEtiqueta): LinhaDeSugestao => ({
+      id: `e-${e.id}`,
+      situacao: e.status === "pending" ? "nova" : e.status === "accepted" ? "approve" : "dismiss",
+      titulo: `${t("Aplicar a etiqueta")} “${e.tag}”`,
+      negocio: rotuloDoAlvo(e),
+      quando: e.status === "pending" ? e.proposed_at : (e.decided_at ?? e.proposed_at),
+      decididaPor: e.decided_by,
+      agente: e.agent_name,
+      etiqueta: e,
+    });
     const linhas: LinhaDeSugestao[] = [
       ...(data?.pending ?? []).map((p): LinhaDeSugestao => ({
         id: `p-${p.lead_id}-${p.seq}`,
@@ -69,6 +91,8 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
         decididaPor: d.decided_by,
         agente: d.agent_name ?? null,
       })),
+      ...(etiquetas?.pending ?? []).map(daEtiqueta),
+      ...(etiquetas?.history ?? []).map(daEtiqueta),
     ];
     const n = (s: LinhaDeSugestao["situacao"]) => linhas.filter((l) => l.situacao === s).length;
     const rotuloDaSituacao = (s: LinhaDeSugestao["situacao"]) =>
@@ -160,6 +184,35 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                   disabled={!canDecide || decidir.isPending}
                   onClick={() => {
                     decidir.mutate({ leadId: l.pendente!.lead_id, decision: "dismiss", seq: l.pendente!.seq });
+                    fechar();
+                  }}
+                  aria-label={`${t("Ignorar")}: ${l.titulo}`}
+                >
+                  <X size={14} aria-hidden />
+                  {t("Ignorar")}
+                </Button>
+              </div>
+            ) : null}
+            {l.etiqueta && l.etiqueta.status === "pending" ? (
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  disabled={!canDecide || decidirEtiqueta.isPending}
+                  onClick={() => {
+                    decidirEtiqueta.mutate({ id: l.etiqueta!.id, decision: "accept" });
+                    fechar();
+                  }}
+                  aria-label={`${t("Aprovar")}: ${l.titulo}`}
+                >
+                  <Check size={14} aria-hidden />
+                  {t("Aprovar")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!canDecide || decidirEtiqueta.isPending}
+                  onClick={() => {
+                    decidirEtiqueta.mutate({ id: l.etiqueta!.id, decision: "dismiss" });
                     fechar();
                   }}
                   aria-label={`${t("Ignorar")}: ${l.titulo}`}

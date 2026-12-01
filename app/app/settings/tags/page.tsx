@@ -35,6 +35,7 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { tagsDaEquipeDaOrg, tagsInternasDaOrg } from "@/lib/schemas/settings";
+import { etiquetasQueAIaAplica } from "@/lib/tags/ia-aplica";
 import type { LinhaDeVocabulario } from "@/lib/schemas/tags";
 import { createClient } from "@/lib/supabase/server";
 
@@ -100,6 +101,8 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
   const tagsDaEquipe = tagsDaEquipeDaOrg(
     (linhaDaOrganizacao as { settings?: unknown } | null)?.settings,
   );
+  // C20 (1046): as etiquetas marcadas "IA aplica sozinha", da mesma leitura de `settings`.
+  const iaAplica = [...etiquetasQueAIaAplica((linhaDaOrganizacao as { settings?: unknown } | null)?.settings)];
 
   const idioma = user.idioma;
   const t = (texto: string) => traduzir(texto, idioma);
@@ -176,7 +179,7 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
           </div>
           )}
           {total === 0 ? <p>{t("Nenhuma etiqueta encontrada.")}</p> :
-            <PainelDeTags key={pageNumber+":"+search} tags={result.data.items as LinhaDeVocabulario[]} idioma={idioma} paginado />}
+            <PainelDeTags key={pageNumber+":"+search} tags={result.data.items as LinhaDeVocabulario[]} idioma={idioma} paginado iaAplica={iaAplica} />}
           {ligado && total > 0 ? (
             <p data-rd-configuracoes={rd("nota")} className="rd-fs-13">
               {t("A cor aparece nas listas e nos filtros. Renomear ou juntar corrige também as regras de agente que escrevem a etiqueta, na mesma operação.")}
