@@ -141,7 +141,7 @@ describe("1048: etiquetas de conversa para o contato", () => {
     // dedupe contra o que o contato TEM, mesmo fora da forma normalizada ("VIP "), e a etiqueta
     // de sistema "cliente" (dono automático) nunca é copiada
     expect(pessoa).toBe("VIP |time interno|urgente");
-    expect(pessoa.split("|")).not.toContain("cliente");
+    expect((pessoa ?? "").split("|")).not.toContain("cliente");
     // teto de 20: entra só "a"; "b" e "c" ficam na conversa e são contados
     expect(cheio).toBe([...DEZENOVE, "a"].join("|"));
     expect(fora).toBe("2,1");
