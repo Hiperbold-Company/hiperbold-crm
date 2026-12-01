@@ -70,6 +70,14 @@ describe("quais filtros a contagem aplica", () => {
     expect(contagemSoNaoLidas(sp(""))).toBe(false);
   });
 
+  it('"Aguardando resposta" aplica os MESMOS predicados da lista (coluna gerada + sem grupos)', () => {
+    const filtros = filtrosAuxiliaresDaContagem(sp("awaiting_reply=true"));
+    expect(filtros).toContainEqual(["awaiting_reply", true]);
+    expect(filtros).toContainEqual(["is_group", false]);
+    // Só "true" liga, como na rota da lista (`z.enum(["true","false"])`).
+    expect(filtrosAuxiliaresDaContagem(sp("awaiting_reply=false"))).toEqual([]);
+  });
+
   it("CONTROLE: sem filtro na URL, nenhum predicado extra", () => {
     // Sem este caso, uma implementação que devolvesse sempre um filtro passaria
     // nos de cima — e a contagem passaria a mentir para baixo, em vez de para cima.

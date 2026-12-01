@@ -17,6 +17,7 @@ import { CONVERSATION_TERMINAL_STATUSES } from "@/lib/schemas";
 import { orgTemAutomatico } from "@/lib/ai/agents/org-tem-automatico";
 import { comandosDaFila } from "@/lib/inbox/comando-da-conversa";
 import { aplicarMarcadores, modoDeEtiqueta } from "@/lib/inbox/marcador-da-conversa";
+import { PREDICADOS_AGUARDANDO_RESPOSTA } from "@/lib/inbox/aguardando-resposta";
 import { createClient } from "@/lib/supabase/server";
 import { idsDeContatosPessoais } from "../_handler";
 
@@ -58,6 +59,10 @@ export function filtrosAuxiliaresDaContagem(
   if (atendente && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(atendente)) {
     filtros.push(["assigned_to_user_id", atendente]);
   }
+  // "Aguardando resposta" (migration 1027): os MESMOS predicados que a lista
+  // aplica (`lib/inbox/aguardando-resposta.ts`) — última mensagem do cliente,
+  // sem grupos. Só `"true"` liga, como na rota da lista.
+  if (sp.get("awaiting_reply") === "true") filtros.push(...PREDICADOS_AGUARDANDO_RESPOSTA);
   // O MARCADOR não entra nesta lista, e não é esquecimento: ele não é
   // IGUALDADE numa coluna, é um `or=` sobre DUAS caixas — `conversations.tags`
   // e o campo calculado do contato. `conversations` não tem coluna `tag` (`tag`

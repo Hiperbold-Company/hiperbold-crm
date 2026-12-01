@@ -112976,6 +112976,29 @@ comment on column public.platform_meta_app.whatsapp_config_id is
 
 notify pgrst, 'reload schema';
 
+-- ---- conversations.awaiting_reply (migration 1027) ----
+-- lock_timeout curto: com o app no ar, o ALTER não pode enfileirar a Inbox
+-- atrás de uma transação longa. Se não pegar o lock em 3s, falha e a próxima
+-- aplicação tenta de novo (o update.sh reaplica o baseline).
+do $d1027$
+begin
+  perform set_config('lock_timeout', '3s', true);
+  alter table public.conversations
+    add column if not exists awaiting_reply boolean
+    generated always as (
+      last_inbound_at is not null
+      and (last_outbound_at is null or last_inbound_at > last_outbound_at)
+    ) stored;
+end
+$d1027$;
+
+comment on column public.conversations.awaiting_reply is
+  '1027: verdadeiro quando a última mensagem da conversa é do cliente (last_inbound_at posterior a last_outbound_at, ou nenhuma nossa ainda). Gerada a partir dos dois carimbos; é o filtro "Aguardando resposta" do Chat (a API exclui grupos).';
+
+create index if not exists idx_conversations_awaiting_reply
+  on public.conversations (organization_id, last_message_at desc nulls last)
+  where awaiting_reply;
+
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
 -- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando

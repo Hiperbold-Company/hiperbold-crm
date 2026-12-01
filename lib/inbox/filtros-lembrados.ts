@@ -1,5 +1,6 @@
 /**
- * OS FILTROS QUE O INBOX LEMBRA — número e "Não lidos", por organização.
+ * OS FILTROS QUE O INBOX LEMBRA — número, "Não lidos" e "Aguardando resposta",
+ * por organização.
  *
  * Quem atende um setor só (cada setor com o seu número) abria o
  * Inbox e tinha de escolher o número e ligar "Não lidos" a cada recarga: os
@@ -11,13 +12,16 @@
  * org, trocar de organização abriria a lista filtrada por um número que ali não
  * existe — vazia, sem motivo aparente.
  *
- * Só estes dois. Busca e etiqueta continuam valendo para a visita: a busca é
- * pergunta do momento, e a etiqueta já tem o deep-link `?tag=`.
+ * Só estes três. "Aguardando resposta" entrou com a mesma razão do "Não lidos":
+ * é o recorte de trabalho de quem atende, escolhido a cada recarga. Busca e
+ * etiqueta continuam valendo para a visita: a busca é pergunta do momento, e a
+ * etiqueta já tem o deep-link `?tag=`.
  */
 
 export interface FiltrosLembrados {
   channel_session_id?: string;
   onlyUnread?: boolean;
+  onlyAwaitingReply?: boolean;
 }
 
 type Armazenamento = Pick<Storage, "getItem" | "setItem">;
@@ -41,10 +45,11 @@ export function lerFiltrosLembrados(storage: Armazenamento | null, orgId: string
   const saida: FiltrosLembrados = {};
   if (typeof f.channel_session_id === "string" && f.channel_session_id) saida.channel_session_id = f.channel_session_id;
   if (f.onlyUnread === true) saida.onlyUnread = true;
+  if (f.onlyAwaitingReply === true) saida.onlyAwaitingReply = true;
   return saida;
 }
 
-/** Grava os dois filtros desta organização sem tocar nos das outras. */
+/** Grava os filtros desta organização sem tocar nos das outras. */
 export function gravarFiltrosLembrados(
   storage: Armazenamento | null,
   orgId: string,
@@ -55,6 +60,7 @@ export function gravarFiltrosLembrados(
   tudo[orgId] = {
     ...(filtros.channel_session_id ? { channel_session_id: filtros.channel_session_id } : {}),
     ...(filtros.onlyUnread ? { onlyUnread: true } : {}),
+    ...(filtros.onlyAwaitingReply ? { onlyAwaitingReply: true } : {}),
   };
   try {
     storage.setItem(CHAVE_DOS_FILTROS, JSON.stringify(tudo));

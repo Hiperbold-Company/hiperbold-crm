@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "diagram_type": "architecture",
-  "meta": { "title": "Preferências lembradas no Inbox", "subtitle": "Número e Não lidos por organização, depois da hidratação", "output": "inbox-filtros-lembrados.html", "quality_profile": "standard" },
+  "meta": { "title": "Preferências lembradas no Inbox", "subtitle": "Número, Não lidos e Aguardando resposta por organização, depois da hidratação", "output": "inbox-filtros-lembrados.html", "quality_profile": "standard" },
   "lanes": [{ "id": "navegador", "label": "Navegador" }, { "id": "inbox", "label": "Inbox" }, { "id": "dados", "label": "Dados" }],
   "mainPath": ["memoria", "layout", "consulta"],
   "nodes": [

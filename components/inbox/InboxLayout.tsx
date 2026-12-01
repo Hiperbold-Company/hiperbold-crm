@@ -320,11 +320,13 @@ export function InboxLayout({
   const tagNaUrl = searchParams.get("tag");
 
   // tab vive na URL (?filter=); os demais filtros são estado local de sessão —
-  // exceto a etiqueta, que entra UMA vez, na abertura, pela URL, e o número e o
-  // "Não lidos", lembrados por organização (lib/inbox/filtros-lembrados).
+  // exceto a etiqueta, que entra UMA vez, na abertura, pela URL, e o número, o
+  // "Não lidos" e o "Aguardando resposta", lembrados por organização
+  // (lib/inbox/filtros-lembrados).
   const [aux, setAux] = useState<Omit<InboxFiltersValue, "tab">>({
     search: "",
     onlyUnread: false,
+    onlyAwaitingReply: false,
     onlyGroups: false,
     ...(tagNaUrl ? { tag: tagNaUrl } : {}),
   });
@@ -337,6 +339,7 @@ export function InboxLayout({
       ...atual,
       channel_session_id: lembrados.channel_session_id,
       onlyUnread: lembrados.onlyUnread ?? false,
+      onlyAwaitingReply: lembrados.onlyAwaitingReply ?? false,
     }));
     // O contexto acompanha o estado restaurado no PRÓXIMO render. Uma ref
     // marcada aqui liberaria o efeito de gravação com os filtros anteriores.
@@ -347,13 +350,16 @@ export function InboxLayout({
     gravarFiltrosLembrados(armazenamentoDoNavegador(), orgId, {
       channel_session_id: aux.channel_session_id,
       onlyUnread: aux.onlyUnread,
+      onlyAwaitingReply: aux.onlyAwaitingReply,
     });
-  }, [orgId, orgDosFiltros, aux.channel_session_id, aux.onlyUnread]);
+  }, [orgId, orgDosFiltros, aux.channel_session_id, aux.onlyUnread, aux.onlyAwaitingReply]);
   const filterValue: InboxFiltersValue = {
     tab,
     ...aux,
     // Uma troca de organização não leva o número anterior nem à consulta.
-    ...(orgDosFiltros !== orgId ? { channel_session_id: undefined, onlyUnread: false } : {}),
+    ...(orgDosFiltros !== orgId
+      ? { channel_session_id: undefined, onlyUnread: false, onlyAwaitingReply: false }
+      : {}),
   };
   const setFilterValue = useCallback(
     (next: InboxFiltersValue) => {
@@ -371,7 +377,13 @@ export function InboxLayout({
   // Desliga só os AUXILIARES e mantém a aba: a aba é onde a pessoa está, e
   // limpá-la junto a tiraria do lugar sem ela ter pedido.
   const limparFiltrosAuxiliares = useCallback(() => {
-    setFilterValue({ tab, search: "", onlyUnread: false, onlyGroups: false });
+    setFilterValue({
+      tab,
+      search: "",
+      onlyUnread: false,
+      onlyAwaitingReply: false,
+      onlyGroups: false,
+    });
   }, [tab, setFilterValue]);
 
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId ?? idNaUrl);
@@ -476,6 +488,7 @@ export function InboxLayout({
       tag: filterValue.tag,
       tagMode: filterValue.tagMode,
       unread: filterValue.onlyUnread || undefined,
+      awaiting_reply: filterValue.onlyAwaitingReply || undefined,
       is_group: filterValue.onlyGroups || undefined,
     }),
     [
@@ -487,6 +500,7 @@ export function InboxLayout({
       filterValue.tag,
       filterValue.tagMode,
       filterValue.onlyUnread,
+      filterValue.onlyAwaitingReply,
       filterValue.onlyGroups,
     ],
   );
