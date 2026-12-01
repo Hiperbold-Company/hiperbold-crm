@@ -7051,5 +7051,11 @@
   "Fechar a gestão": "关闭管理",
   "disponíveis": "可接待",
   "% que viraram venda": "成交占比",
-  "Vale para os casos do mês com negócio ligado.": "仅适用于本月已关联商机的案例。"
+  "Vale para os casos do mês com negócio ligado.": "仅适用于本月已关联商机的案例。",
+  "Pedir acesso": "申请访问",
+  "Você já pediu nas últimas 24 h": "您在过去 24 小时内已申请过",
+  "Muitos pedidos. Tente de novo mais tarde.": "请求过多，请稍后再试。",
+  "Não foi possível entender o pedido.": "无法理解该请求。",
+  "Não há administrador para avisar. Fale com quem cuida do sistema.": "没有可通知的管理员，请联系负责系统的人。",
+  "Não foi possível enviar o pedido agora.": "目前无法发送申请。"
 }

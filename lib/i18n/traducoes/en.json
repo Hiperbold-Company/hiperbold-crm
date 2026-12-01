@@ -15478,5 +15478,11 @@
   "Fechar a gestão": "Close management",
   "disponíveis": "available",
   "% que viraram venda": "% that became a sale",
-  "Vale para os casos do mês com negócio ligado.": "Applies to this month's cases with a linked deal."
+  "Vale para os casos do mês com negócio ligado.": "Applies to this month's cases with a linked deal.",
+  "Pedir acesso": "Request access",
+  "Você já pediu nas últimas 24 h": "You already asked in the last 24 h",
+  "Muitos pedidos. Tente de novo mais tarde.": "Too many requests. Try again later.",
+  "Não foi possível entender o pedido.": "We could not understand the request.",
+  "Não há administrador para avisar. Fale com quem cuida do sistema.": "There is no administrator to notify. Talk to whoever looks after the system.",
+  "Não foi possível enviar o pedido agora.": "We could not send the request right now."
 }

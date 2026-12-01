@@ -11919,5 +11919,11 @@
   "Fechar a gestão": "Yönetimi kapat",
   "disponíveis": "müsait",
   "% que viraram venda": "Satışa dönüşen %",
-  "Vale para os casos do mês com negócio ligado.": "Bu ay bağlı fırsatı olan vakalar için geçerlidir."
+  "Vale para os casos do mês com negócio ligado.": "Bu ay bağlı fırsatı olan vakalar için geçerlidir.",
+  "Pedir acesso": "Erişim iste",
+  "Você já pediu nas últimas 24 h": "Son 24 saat içinde zaten istediniz",
+  "Muitos pedidos. Tente de novo mais tarde.": "Çok fazla istek. Daha sonra tekrar deneyin.",
+  "Não foi possível entender o pedido.": "İstek anlaşılamadı.",
+  "Não há administrador para avisar. Fale com quem cuida do sistema.": "Bilgilendirilecek yönetici yok. Sistemden sorumlu kişiyle konuşun.",
+  "Não foi possível enviar o pedido agora.": "İstek şu anda gönderilemedi."
 }
