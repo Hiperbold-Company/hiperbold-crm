@@ -2855,6 +2855,10 @@
 [data-redesign="ligado"] [data-rd-chat="seletores"] > * {
   flex: none;
 }
+/* O "Status" entra na faixa com a altura das outras cápsulas (32 px). */
+[data-redesign="ligado"] [data-rd-chat="seletores"] > [data-filtro-status] {
+  height: 32px;
+}
 
 /* ---- Onda 3: "Mais ações" do cabeçalho da conversa --------------------
    Só esconde: as ações raras seguem montadas dentro do <details>. Sem

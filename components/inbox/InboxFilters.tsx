@@ -455,6 +455,10 @@ export function InboxFilters({ value, onChange }: Props) {
     etiquetas.length > 0,
     value.assigned_to != null,
   ].filter(Boolean).length;
+  // No redesign (computador) o "Status" abre a faixa de filtros, como no
+  // protótipo v49 ("Não lidos · Todas as tags · Todos os atendentes" numa linha
+  // só), em vez de ocupar uma linha sozinho abaixo da busca.
+  const statusNaFaixa = rd("seletores") !== undefined && !celular;
   const botoesAuxiliares = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -471,7 +475,9 @@ export function InboxFilters({ value, onChange }: Props) {
           {statusMarcados > 0 && <span className="tabular-nums"> · {statusMarcados}</span>}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      {/* Na faixa o gatilho fica à esquerda: alinhado ao fim, o menu de 224 px
+          não cabe e o Radix o empurra para cima do menu lateral. */}
+      <DropdownMenuContent align={statusNaFaixa ? "start" : "end"} className="w-56">
         <DropdownMenuLabel>{t("Status")}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {opcoesDeStatus.map((opcao) => (
@@ -489,11 +495,12 @@ export function InboxFilters({ value, onChange }: Props) {
   );
   const seletoresAuxiliares = (
     <>
-      {(showChannelSwitch || mostrarSeletorDeTag || mostrarSeletorDeAtendente) && (
+      {(statusNaFaixa || showChannelSwitch || mostrarSeletorDeTag || mostrarSeletorDeAtendente) && (
         <div
           data-rd-chat={celular ? undefined : rd("seletores")}
           className={celular ? "flex flex-col gap-3" : "flex gap-2"}
         >
+          {statusNaFaixa && botoesAuxiliares}
           {showChannelSwitch && (
             <Select
               value={value.channel_session_id ?? "all"}
@@ -707,7 +714,7 @@ export function InboxFilters({ value, onChange }: Props) {
               <div className="flex gap-2">{botoesAuxiliares}</div>
               {seletoresAuxiliares}
             </FiltrosNoCelular>
-          ) : (
+          ) : statusNaFaixa ? null : (
             botoesAuxiliares
           )}
         </div>
