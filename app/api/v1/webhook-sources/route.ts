@@ -1,3 +1,4 @@
+import { logger } from "@/lib/logger";
 import { recusaSeEmailNaoVerificado } from "@/lib/auth/exigir-email-verificado";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 /**
@@ -63,17 +64,27 @@ export async function GET(req: NextRequest): Promise<Response> {
       requestId,
     });
     // Chamadas dos últimos 30 dias e último erro de cada entrada: UMA consulta para todas.
-    const resumo = await resumoPorEntrada({
-      supabase: authz.supabase,
-      organizationId: authz.organizationId,
-      ids: entradas.map((e) => e.id),
-      t: traducaoDe(authz),
-    });
+    // O resumo é acessório: se a contagem falhar, a lista segue e os dois campos vêm null.
+    let resumo: Awaited<ReturnType<typeof resumoPorEntrada>> | null = null;
+    try {
+      resumo = await resumoPorEntrada({
+        supabase: authz.supabase,
+        organizationId: authz.organizationId,
+        ids: entradas.map((e) => e.id),
+        t: traducaoDe(authz),
+      });
+    } catch (erroDoResumo) {
+      logger.warn("[webhook-sources] falha ao resumir chamadas por entrada", {
+        requestId,
+        organizationId: authz.organizationId,
+        erro: erroDoResumo instanceof Error ? erroDoResumo.message : String(erroDoResumo),
+      });
+    }
     return ok(
       entradas.map((e) => ({
         ...e,
-        calls_30d: resumo.get(e.id)?.calls_30d ?? 0,
-        last_error: resumo.get(e.id)?.last_error ?? null,
+        calls_30d: resumo ? (resumo.get(e.id)?.calls_30d ?? 0) : null,
+        last_error: resumo ? (resumo.get(e.id)?.last_error ?? null) : null,
       })),
       { requestId },
     );

@@ -67,12 +67,18 @@ function listaCurta(nomes: readonly string[]): string {
 export function textoDeOndeUsada(
   onde: Props["ondeUsada"],
   t: (texto: string) => string,
+  usageCount = 0,
 ): string {
+  // Sem nome (a leitura falhou, ou a chave só está em versão antiga/rascunho):
+  // a contagem que trava a exclusão é a verdade — nunca dizer "Não usada" com uso.
+  const emUsoPorVersoes = `${t("Em uso por")} ${usageCount} ${t("versão(ões) de agente")}`;
+  if (!onde) return usageCount > 0 ? emUsoPorVersoes : t("Não usada");
   const partes: string[] = [];
-  if (onde && onde.agentes.length > 0) partes.push(`${t("Agentes")}: ${listaCurta(onde.agentes)}`);
-  if (onde && onde.recursos.length > 0)
+  if (onde.agentes.length > 0) partes.push(`${t("Agentes")}: ${listaCurta(onde.agentes)}`);
+  if (onde.recursos.length > 0)
     partes.push(`${t("Recursos")}: ${listaCurta(onde.recursos.map((r) => t(r)))}`);
-  return partes.length > 0 ? partes.join(" · ") : t("Não usada");
+  if (partes.length > 0) return partes.join(" · ");
+  return usageCount > 0 ? emUsoPorVersoes : t("Não usada");
 }
 
 const STATUS_LABEL: Record<CredentialStatus, string> = {
@@ -209,7 +215,7 @@ export function CredentialCard({ credential, canWrite, usageCount, ondeUsada, us
           </div>
           <div>
             <dt className="text-muted-foreground">{t("Onde é usada")}</dt>
-            <dd data-testid="credencial-onde-usada">{textoDeOndeUsada(ondeUsada, t)}</dd>
+            <dd data-testid="credencial-onde-usada">{textoDeOndeUsada(ondeUsada, t, usageCount)}</dd>
           </div>
         </dl>
       )}

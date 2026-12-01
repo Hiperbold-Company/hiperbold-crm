@@ -125,7 +125,7 @@ export default async function CredentialsPage() {
   // que aponta para a credencial trava a exclusão, não só a publicada. O número
   // que a tela mostra é o que explica o bloqueio (ver `lib/ai/credenciais/uso.ts`).
   let usageMap: Record<string, number> = {};
-  let ondeUsadaMap: Record<string, OndeUsada> = {};
+  let ondeUsadaMap: Record<string, OndeUsada> | null = {};
   if (credentials.length > 0) {
     const { data: linked } = await supabase
       .from("ai_agent_versions")

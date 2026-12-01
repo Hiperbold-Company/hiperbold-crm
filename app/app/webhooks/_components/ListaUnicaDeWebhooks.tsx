@@ -60,10 +60,14 @@ export function ListaUnicaDeWebhooks({ detalhe }: { detalhe: React.ReactNode }) 
       id: `f-${f.id}`,
       tipo: "entrada",
       nome: f.name,
-      apoio: (f.calls_30d === 1
-        ? t("1 chamada recebida nos últimos 30 dias")
-        : t("{n} chamadas recebidas nos últimos 30 dias")
-      ).replace("{n}", String(f.calls_30d ?? 0)),
+      // null/ausente = a contagem falhou ou a API é antiga: a linha some, não vira "0".
+      apoio:
+        typeof f.calls_30d === "number"
+          ? (f.calls_30d === 1
+              ? t("1 chamada recebida nos últimos 30 dias")
+              : t("{n} chamadas recebidas nos últimos 30 dias")
+            ).replace("{n}", String(f.calls_30d))
+          : null,
       erro: f.last_error
         ? t("Último erro: {frase} ({quando})")
             .replace("{frase}", f.last_error.message)

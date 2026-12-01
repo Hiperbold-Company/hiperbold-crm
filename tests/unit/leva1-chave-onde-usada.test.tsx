@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { CredentialCard } from "@/app/app/ai/credentials/_components/CredentialCard";
+import { CredentialCard, textoDeOndeUsada } from "@/app/app/ai/credentials/_components/CredentialCard";
 import { carregarOndeUsada, type ClienteDeConsulta } from "@/lib/ai/credenciais/onde-usada";
 import type { CredentialRow } from "@/hooks/ai/useCredentials";
 
@@ -147,5 +147,35 @@ describe("CredentialCard: Onde é usada", () => {
     expect(screen.getByTestId("credencial-onde-usada")).toHaveTextContent(
       "Agentes: Ana, Bruno, Carla +2 · Recursos: Ouvir o áudio do cliente",
     );
+  });
+});
+
+describe("onde a chave é usada: nunca 'Não usada' com uso (auditoria da leva 1)", () => {
+  const t = (s: string) => s;
+
+  it("leitura falhou (mapa nulo) e há versões usando: mostra a contagem que trava a exclusão", () => {
+    expect(textoDeOndeUsada(undefined, t, 2)).toBe("Em uso por 2 versão(ões) de agente");
+  });
+
+  it("chave só em versão antiga ou rascunho (sem nome publicado): mostra a contagem", () => {
+    expect(textoDeOndeUsada({ agentes: [], recursos: [] }, t, 1)).toBe("Em uso por 1 versão(ões) de agente");
+  });
+
+  it("sem nome e sem versão: 'Não usada'", () => {
+    expect(textoDeOndeUsada(undefined, t, 0)).toBe("Não usada");
+    expect(textoDeOndeUsada({ agentes: [], recursos: [] }, t, 0)).toBe("Não usada");
+  });
+
+  it("carregarOndeUsada devolve null quando uma das leituras falha", async () => {
+    const consulta = (erro: boolean) => {
+      const q: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "not", "in"]) q[m] = () => q;
+      q.then = (ok: (v: unknown) => unknown) => ok({ data: [], error: erro ? { message: "falhou" } : null });
+      return q;
+    };
+    const client = {
+      from: (tabela: string) => consulta(tabela === "ai_agent_versions"),
+    } as unknown as ClienteDeConsulta;
+    await expect(carregarOndeUsada(client, "org-1", ["k1"])).resolves.toBeNull();
   });
 });

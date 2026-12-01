@@ -69,10 +69,16 @@ export async function comConversasNoMes<T extends { id: string }>(
   organizationId: string,
   agentes: T[],
 ): Promise<Array<T & { conversas_no_mes: number | null }>> {
-  const mapa = await contarConversasNoMesPorAgente(
-    admin,
-    organizationId,
-    agentes.map((a) => a.id),
-  );
+  // O número é acessório: uma exceção na contagem não derruba a lista de agentes.
+  let mapa: Awaited<ReturnType<typeof contarConversasNoMesPorAgente>> = null;
+  try {
+    mapa = await contarConversasNoMesPorAgente(
+      admin,
+      organizationId,
+      agentes.map((a) => a.id),
+    );
+  } catch {
+    mapa = null;
+  }
   return agentes.map((a) => ({ ...a, conversas_no_mes: mapa ? (mapa.get(a.id) ?? 0) : null }));
 }

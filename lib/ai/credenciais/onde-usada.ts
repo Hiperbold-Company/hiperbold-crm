@@ -82,7 +82,7 @@ export async function carregarOndeUsada(
   client: ClienteDeConsulta,
   orgId: string,
   idsDasChaves: readonly string[],
-): Promise<Record<string, OndeUsada>> {
+): Promise<Record<string, OndeUsada> | null> {
   if (idsDasChaves.length === 0) return {};
   const [agentes, versoes, vinculos] = await Promise.all([
     client
@@ -102,6 +102,8 @@ export async function carregarOndeUsada(
       .eq("is_enabled", true)
       .in("credential_id", idsDasChaves),
   ]);
+  // Leitura incompleta não vira "Não usada": quem chama cai na contagem de versões.
+  if (agentes.error || versoes.error || vinculos.error) return null;
   return montarOndeUsada(
     (agentes.data ?? []) as AgenteComPublicada[],
     (versoes.data ?? []) as VersaoDaChave[],

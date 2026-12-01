@@ -34,7 +34,7 @@ interface Props {
   canWrite: boolean;
   usageMap: Record<string, number>;
   /** Nomes dos agentes e recursos que usam cada chave (só o que está em uso agora). */
-  ondeUsadaMap?: Record<string, { agentes: string[]; recursos: string[] }>;
+  ondeUsadaMap?: Record<string, { agentes: string[]; recursos: string[] }> | null;
   /**
    * O Jev LIGADO: as tarefas dele e se há IA principal para medir sem ele
    * (`page.tsx`). Qual chave ele usa sai da lista viva, aqui — ver `doJev`.
@@ -181,7 +181,7 @@ export function CredentialsList({
                             credential={row}
                             canWrite={canWrite}
                             usageCount={usageMap[row.id] ?? 0}
-                            ondeUsada={ondeUsadaMap[row.id]}
+                            ondeUsada={ondeUsadaMap?.[row.id]}
                             usadaEm={row.id === doJev?.id ? jev?.tarefas : undefined}
                             avisoAoExcluir={row.id === doJev?.id ? avisoAoExcluirOJev : undefined}
                           />
@@ -273,7 +273,7 @@ export function CredentialsList({
                     credential={row}
                     canWrite={canWrite}
                     usageCount={usageMap[row.id] ?? 0}
-                            ondeUsada={ondeUsadaMap[row.id]}
+                            ondeUsada={ondeUsadaMap?.[row.id]}
                     usadaEm={row.id === doJev?.id ? jev?.tarefas : undefined}
                     avisoAoExcluir={row.id === doJev?.id ? avisoAoExcluirOJev : undefined}
                   />

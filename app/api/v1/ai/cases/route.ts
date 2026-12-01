@@ -79,6 +79,13 @@ export async function GET(req: NextRequest): Promise<Response> {
           .eq("organization_id", org.orgId)
           .in("conversation_id", visiveisPara)
           .gte("opened_at", inicioDoMesNoFuso(agora, org.timezone).toISOString());
+        if (erroDaContagem) {
+          logger.warn("[ai/cases] falha ao contar os casos do mês", {
+            requestId,
+            organizationId: org.orgId,
+            erro: erroDaContagem.message,
+          });
+        }
         casosNoMes = erroDaContagem ? null : (count ?? 0);
       } catch (erroDaContagem) {
         // O KPI é acessório: a lista não cai por causa dele.

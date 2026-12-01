@@ -560,9 +560,12 @@ export async function GET(): Promise<Response> {
     camadasRes.error?.message ??
     roteadoresRes.error?.message ??
     fluxosRes.error?.message ??
-    versoesEmCursoRes.error?.message ??
-    usoNoMes.erro;
+    versoesEmCursoRes.error?.message;
   if (erro) return fail("query_failed", erro, 500, { requestId });
+  // "Uso por tipo" é acessório: a falha dele não derruba o cartão do Jev.
+  if (usoNoMes.erro) {
+    logger.warn("[ai/jev] falha ao contar o uso por tipo no mês", { requestId, erro: usoNoMes.erro });
+  }
 
   const config = lerConfigDoJev(orgRes.data?.settings);
   const { numeros, ultima_falha } = numerosDaSemana(semana.linhas);
@@ -649,7 +652,7 @@ export async function GET(): Promise<Response> {
         observacao: doClima,
       },
       ultima_falha,
-      uso_no_mes: usoNoMes.uso,
+      uso_no_mes: usoNoMes.erro ? null : usoNoMes.uso,
       pode_editar: roleAtLeast(org.role, "admin"),
     },
     { requestId },
