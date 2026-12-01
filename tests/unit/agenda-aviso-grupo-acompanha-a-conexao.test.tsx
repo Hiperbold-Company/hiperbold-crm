@@ -46,6 +46,7 @@ function estado(): EstadoDaTelaDoAvisoDeAgendamento {
       usa_numero_do_aviso_de_caso: false,
       channel_session_id: CONEXAO_PROPRIA,
       telefone: "+5531992220002",
+      telefone_mascarado: "+55 31 9****-0002",
       grupo: GRUPO_DA_PROPRIA,
       ligado: true,
       atualizado_em: "2026-10-25T12:00:00.000Z",
@@ -56,6 +57,7 @@ function estado(): EstadoDaTelaDoAvisoDeAgendamento {
       { id: CONEXAO_DO_CASO, nome: "Plantão", status: "WORKING", aceitaMensagemLivre: true },
     ],
     entregas: [],
+    enviados_na_semana: { marcado: null, remarcado: null, cancelado: null, resumo: null },
     fuso: "America/Sao_Paulo",
   } as EstadoDaTelaDoAvisoDeAgendamento;
 }

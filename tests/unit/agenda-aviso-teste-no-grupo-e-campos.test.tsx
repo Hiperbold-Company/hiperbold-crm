@@ -53,6 +53,7 @@ function estado(config: Partial<NonNullable<EstadoDaTelaDoAvisoDeAgendamento["co
             usa_numero_do_aviso_de_caso: false,
             channel_session_id: CONEXAO,
             telefone: "+5531992220002",
+            telefone_mascarado: "+55 31 9****-0002",
             grupo: GRUPO,
             ligado: true,
             atualizado_em: "2026-10-25T12:00:00.000Z",
@@ -61,6 +62,7 @@ function estado(config: Partial<NonNullable<EstadoDaTelaDoAvisoDeAgendamento["co
     aviso_de_caso: null,
     conexoes: [{ id: CONEXAO, nome: "Agenda", status: "WORKING", aceitaMensagemLivre: true }],
     entregas: [],
+    enviados_na_semana: { marcado: null, remarcado: null, cancelado: null, resumo: null },
     fuso: "America/Sao_Paulo",
   } as EstadoDaTelaDoAvisoDeAgendamento;
 }

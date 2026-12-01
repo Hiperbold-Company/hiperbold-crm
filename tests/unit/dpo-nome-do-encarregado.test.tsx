@@ -79,16 +79,16 @@ describe("salvar o nome do encarregado", () => {
     const r = await updateTenant(DADOS);
     expect(r).toEqual({ ok: true });
     expect(h.updates).toHaveLength(1);
-    expect(h.updates[0].orgId).toBe(ORG);
-    expect(h.updates[0].patch.dpo_name).toBe("Maria Souza");
+    expect(h.updates[0]!.orgId).toBe(ORG);
+    expect(h.updates[0]!.patch.dpo_name).toBe("Maria Souza");
     expect(h.audits).toHaveLength(1);
     expect(h.audits[0]).toMatchObject({ action: "org.updated", organizationId: ORG });
-    expect((h.audits[0].metadata as { fields_changed: string[] }).fields_changed).toContain("dpo_name");
+    expect((h.audits[0]!.metadata as { fields_changed: string[] }).fields_changed).toContain("dpo_name");
   });
 
   it("nome vazio vira null (apaga o nome)", async () => {
     await updateTenant({ ...(DADOS as object), dpo_name: "" } as never);
-    expect(h.updates[0].patch.dpo_name).toBeNull();
+    expect(h.updates[0]!.patch.dpo_name).toBeNull();
   });
 
   it("agente não edita: recusa e não grava", async () => {

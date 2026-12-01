@@ -90,13 +90,13 @@ describe("nomes na rota (anexarAgenteEContato)", () => {
     );
     expect(out[0]).toMatchObject({ agent_name: "Luna", contact_name: "Ana" });
     expect(out[1]).toMatchObject({ agent_id: null, contact_id: null, agent_name: null, contact_name: null });
-    expect(out[2].contact_name).toBeNull();
+    expect(out[2]!.contact_name).toBeNull();
   });
 
   it("falha na leitura não derruba: itens seguem sem nome", async () => {
     const out = await anexarAgenteEContato(fake({}, true), ORG, base);
     expect(out).toHaveLength(3);
-    expect(out[0].agent_name).toBeNull();
+    expect(out[0]!.agent_name).toBeNull();
   });
 });
 

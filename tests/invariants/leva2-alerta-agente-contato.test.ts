@@ -34,7 +34,7 @@ function criarAlerta(extra: { refKind: string; refId: string; agentId?: string }
       values ('${ORG}', 'other', 'alerta 1031', '${extra.refKind}', '${extra.refId}', ${extra.agentId ? `'${extra.agentId}'` : "null"})
       returning id;
   `)
-    .split("\n")[0]
+    .split("\n")[0]!
     .trim();
 }
 
@@ -99,7 +99,7 @@ describe("1031: agent_inbox_items.agent_id e contact_id", () => {
     const id = sql(`
       insert into public.agent_inbox_items (organization_id, kind, title) values ('${ORG}', 'other', 'sem alvo') returning id;
     `)
-      .split("\n")[0]
+      .split("\n")[0]!
       .trim();
     expect(alvo(id)).toBe("-|-");
   });

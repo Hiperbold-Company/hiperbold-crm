@@ -78,6 +78,7 @@ describe("TenantActions (página do tenant)", () => {
       slug: "acme-ltda",
       display_name: "Acme Ltda",
       legal_name: null,
+      dpo_name: null,
       cnpj: null,
       status,
       onboarded_at: "2026-01-01T00:00:00.000Z",

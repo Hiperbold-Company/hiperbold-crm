@@ -83,7 +83,7 @@ describe("lerUsoNoMes", () => {
     const { uso } = await lerUsoNoMes(bancoCom(muitos), ORG, INICIO_DO_MES);
     expect(uso.tipos).toHaveLength(TIPOS_DESCONHECIDOS_MAX);
     expect(uso.mais_tipos).toBe(true);
-    expect(uso.tipos[0].decisoes).toBe(TIPOS_DESCONHECIDOS_MAX + 2);
+    expect(uso.tipos[0]!.decisoes).toBe(TIPOS_DESCONHECIDOS_MAX + 2);
   });
 
   it("sem decisões no mês: lista vazia", async () => {
