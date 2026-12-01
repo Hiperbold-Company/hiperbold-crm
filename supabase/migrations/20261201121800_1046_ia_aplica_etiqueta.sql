@@ -253,4 +253,36 @@ begin
 end
 $hb_1046_backfill$;
 
+
+-- LGPD: anonimizar o contato apaga as sugestões de etiqueta dele, do negócio e da conversa dele.
+-- A cascata já zera contacts.tags e crm_leads.tags; a sugestão pendente ("inadimplente" etc.) diria
+-- o mesmo sobre a pessoa. Mesmo padrão da 0806 (fn_apaga_cliques_ctwa_de_contato_anonimizado).
+create or replace function public.fn_apaga_sugestoes_de_etiqueta_de_contato_anonimizado()
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path to ''
+as $$
+begin
+  delete from public.ai_tag_suggestions s
+   where s.organization_id = new.organization_id
+     and (
+       s.contact_id = new.id
+       or s.lead_id in (select l.id from public.crm_leads l
+                         where l.organization_id = new.organization_id and l.contact_id = new.id)
+       or s.conversation_id in (select c.id from public.conversations c
+                                 where c.organization_id = new.organization_id and c.contact_id = new.id)
+     );
+  return new;
+end$$;
+
+revoke execute on function public.fn_apaga_sugestoes_de_etiqueta_de_contato_anonimizado() from public, anon, authenticated;
+
+drop trigger if exists trg_contacts_anonimizado_apaga_sugestoes_de_etiqueta on public.contacts;
+create trigger trg_contacts_anonimizado_apaga_sugestoes_de_etiqueta
+  after update of is_anonymized on public.contacts
+  for each row
+  when (new.is_anonymized = true and coalesce(old.is_anonymized, false) = false)
+  execute function public.fn_apaga_sugestoes_de_etiqueta_de_contato_anonimizado();
+
 notify pgrst, 'reload schema';

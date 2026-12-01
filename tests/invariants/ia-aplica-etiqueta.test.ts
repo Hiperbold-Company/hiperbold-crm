@@ -297,3 +297,22 @@ describe("1046: ai_tag_suggestions", () => {
     ).rejects.toMatchObject({ code: "23514" });
   });
 });
+
+describe("1046: LGPD apaga a sugestão do contato anonimizado", () => {
+  it("anonimizar o contato apaga as sugestões dele e deixa as de outro contato", async () => {
+    const cliente = await pool.connect();
+    try {
+      await cliente.query("begin");
+      await cliente.query("insert into ai_tag_suggestions(organization_id,contact_id,tag) values($1,$2,'lgpd-a')", [orgA, contatoA]);
+      await cliente.query("insert into ai_tag_suggestions(organization_id,contact_id,tag) values($1,$2,'lgpd-b')", [orgB, contatoB]);
+      await cliente.query("update contacts set is_anonymized = true where id = $1", [contatoA]);
+      const { rows } = await cliente.query<{ tag: string }>(
+        "select tag from ai_tag_suggestions where tag like 'lgpd-%' order by tag",
+      );
+      expect(rows.map((r) => r.tag)).toEqual(["lgpd-b"]);
+    } finally {
+      await cliente.query("rollback");
+      cliente.release();
+    }
+  });
+});

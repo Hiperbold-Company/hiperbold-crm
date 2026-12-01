@@ -331,6 +331,15 @@ const DECISOES: Record<string, Decisao> = {
     caminho: "gatilho",
     razao: "0494 (#1964): a LINHA e o estágio ficam (é o estado do negócio), mas next_action (texto) e qualification (jsonb) — texto livre que cita a pessoa — são zerados na virada de is_anonymized pelo gatilho fn_redigir_conversas_ao_anonimizar (a porta da 0391 que a app já usava em lib/lgpd/cascata.ts passo 7).",
   },
+  ai_tag_suggestions: {
+    decidida: "redigir",
+    caminho: "gatilho",
+    razao:
+      "1046 (fork Hiperbold, Leva 3): sugestão de etiqueta da IA para o contato, o negócio ou a conversa dele. " +
+      "A cascata zera contacts.tags e crm_leads.tags, e a sugestão diria o mesmo sobre a pessoa: " +
+      "fn_apaga_sugestoes_de_etiqueta_de_contato_anonimizado APAGA as linhas dos três alvos do contato na " +
+      "virada de is_anonymized (mesmo padrão da 0806).",
+  },
   meta_ctwa_click_dispatches: {
     decidida: "redigir",
     caminho: "gatilho",
