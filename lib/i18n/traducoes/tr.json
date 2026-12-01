@@ -11933,5 +11933,21 @@
   "Importando": "İçe aktarılıyor",
   "Nenhuma importação ainda": "Henüz içe aktarma yok",
   "Quando você importar uma planilha de contatos, ela aparece aqui com o resultado de cada arquivo.": "Bir kişi tablosu içe aktardığınızda, her dosyanın sonucuyla birlikte burada görünür.",
-  "Não foi possível carregar as importações": "İçe aktarmalar yüklenemedi"
+  "Não foi possível carregar as importações": "İçe aktarmalar yüklenemedi",
+  "Os aparelhos seus que recebem avisos mesmo com o app fechado.": "Uygulama kapalıyken bile bildirim alan cihazlarınız.",
+  "Aviso de teste": "Test bildirimi",
+  "Está funcionando: este aparelho recebe os avisos.": "Çalışıyor: bu cihaz bildirimleri alıyor.",
+  "Aviso de teste enviado. Ele deve chegar em instantes.": "Test bildirimi gönderildi. Birazdan ulaşmalı.",
+  "Nenhum aparelho seu está com os avisos ligados. Ligue os avisos em Notificações e tente de novo.": "Hiçbir cihazınızda bildirimler açık değil. Bildirimler bölümünden açıp tekrar deneyin.",
+  "Não foi possível enviar o aviso de teste.": "Test bildirimi gönderilemedi.",
+  "Aparelho desconectado.": "Cihazın bağlantısı kesildi.",
+  "Não foi possível desconectar o aparelho.": "Cihazın bağlantısı kesilemedi.",
+  "Não foi possível carregar os aparelhos agora.": "Cihazlar şu anda yüklenemedi.",
+  "Nenhum aparelho conectado ainda.": "Henüz bağlı cihaz yok.",
+  "{navegador} no {sistema}": "{sistema} üzerinde {navegador}",
+  "Aparelho sem nome": "Adsız cihaz",
+  "este aparelho": "bu cihaz",
+  "Último uso": "Son kullanım",
+  "Os avisos no celular não estão configurados nesta instalação.": "Bu kurulumda mobil bildirimler yapılandırılmamış.",
+  "Muitos testes seguidos. Espere um minuto e tente de novo.": "Art arda çok fazla test. Bir dakika bekleyip tekrar deneyin."
 }

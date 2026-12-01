@@ -30000,6 +30000,22 @@ export const DICIONARIO: Traducoes = {
   "Não foi possível entender o pedido.": { es: "No se pudo entender el pedido." },
   "Não há administrador para avisar. Fale com quem cuida do sistema.": { es: "No hay administrador a quien avisar. Habla con quien se encarga del sistema." },
   "Não foi possível enviar o pedido agora.": { es: "No se pudo enviar el pedido ahora." },
+  "Os aparelhos seus que recebem avisos mesmo com o app fechado.": { es: "Tus dispositivos que reciben avisos incluso con la app cerrada." },
+  "Aviso de teste": { es: "Aviso de prueba" },
+  "Está funcionando: este aparelho recebe os avisos.": { es: "Funciona: este dispositivo recibe los avisos." },
+  "Aviso de teste enviado. Ele deve chegar em instantes.": { es: "Aviso de prueba enviado. Debería llegar en unos instantes." },
+  "Nenhum aparelho seu está com os avisos ligados. Ligue os avisos em Notificações e tente de novo.": { es: "Ninguno de tus dispositivos tiene los avisos activados. Actívalos en Notificaciones e inténtalo de nuevo." },
+  "Não foi possível enviar o aviso de teste.": { es: "No se pudo enviar el aviso de prueba." },
+  "Aparelho desconectado.": { es: "Dispositivo desconectado." },
+  "Não foi possível desconectar o aparelho.": { es: "No se pudo desconectar el dispositivo." },
+  "Não foi possível carregar os aparelhos agora.": { es: "No se pudieron cargar los dispositivos ahora." },
+  "Nenhum aparelho conectado ainda.": { es: "Ningún dispositivo conectado todavía." },
+  "{navegador} no {sistema}": { es: "{navegador} en {sistema}" },
+  "Aparelho sem nome": { es: "Dispositivo sin nombre" },
+  "este aparelho": { es: "este dispositivo" },
+  "Desconectar": { es: "Desconectar" },
+  "Os avisos no celular não estão configurados nesta instalação.": { es: "Los avisos en el celular no están configurados en esta instalación." },
+  "Muitos testes seguidos. Espere um minuto e tente de novo.": { es: "Demasiadas pruebas seguidas. Espera un minuto e inténtalo de nuevo." },
 };
 
 /**

@@ -15130,6 +15130,7 @@ export type Database = {
           organization_id: string;
           p256dh: string;
           updated_at: string;
+          user_agent: string | null;
           user_id: string;
         };
         ComputedFields: never;
@@ -15141,6 +15142,7 @@ export type Database = {
           organization_id: string;
           p256dh: string;
           updated_at?: string;
+          user_agent?: string | null;
           user_id: string;
         };
         Update: {
@@ -15151,6 +15153,7 @@ export type Database = {
           organization_id?: string;
           p256dh?: string;
           updated_at?: string;
+          user_agent?: string | null;
           user_id?: string;
         };
         Relationships: [

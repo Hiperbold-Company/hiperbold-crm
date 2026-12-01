@@ -112999,6 +112999,17 @@ create index if not exists idx_conversations_awaiting_reply
   on public.conversations (organization_id, last_message_at desc nulls last)
   where awaiting_reply;
 
+-- ---- nome do aparelho no push (migration 1036) ----
+-- Espelho idempotente da 1036; racional completo no arquivo da migration.
+
+alter table public.push_subscriptions
+  add column if not exists user_agent text;
+
+comment on column public.push_subscriptions.user_agent is
+  '1036: User-Agent do navegador que fez a inscrição (até 300 caracteres), só para rotular o aparelho na tela App no celular. Nulo em inscrição anterior à 1036.';
+
+notify pgrst, 'reload schema';
+
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
 -- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando

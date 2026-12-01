@@ -1685,6 +1685,8 @@ export const AUDIT_ACTIONS = [
   // Inscrição de push removida no servidor: desligar os alertas, sair, ou
   // "sair de todos os dispositivos" (metadata.escopo diz qual).
   "notification_prefs.push_subscription_removed",
+  // "Enviar aviso de teste" em App no celular: a pessoa mandou um push de teste aos próprios aparelhos.
+  "notification_prefs.push_test_sent",
   "agenda.service_block",
   "agenda.service_configure",
   "agenda.service_refresh",
