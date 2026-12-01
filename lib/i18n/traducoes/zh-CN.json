@@ -7042,5 +7042,22 @@
   "de concordância": "一致",
   "Há outros tipos que não cabem na lista.": "还有其他类型未在列表中显示。",
   "Onde é usada": "使用位置",
-  "Não usada": "未使用"
+  "Não usada": "未使用",
+  "Os aparelhos seus que recebem avisos mesmo com o app fechado.": "即使应用已关闭也能接收通知的您的设备。",
+  "Enviar aviso de teste": "发送测试通知",
+  "Aviso de teste": "测试通知",
+  "Está funcionando: este aparelho recebe os avisos.": "一切正常:此设备可以接收通知。",
+  "Aviso de teste enviado. Ele deve chegar em instantes.": "测试通知已发送,应该很快就会到达。",
+  "Nenhum aparelho seu está com os avisos ligados. Ligue os avisos em Notificações e tente de novo.": "您的设备都没有开启通知。请在“通知”中开启后重试。",
+  "Não foi possível enviar o aviso de teste.": "无法发送测试通知。",
+  "Aparelho desconectado.": "设备已断开。",
+  "Não foi possível desconectar o aparelho.": "无法断开设备。",
+  "Não foi possível carregar os aparelhos agora.": "暂时无法加载设备。",
+  "Nenhum aparelho conectado ainda.": "尚未连接任何设备。",
+  "{navegador} no {sistema}": "{sistema} 上的 {navegador}",
+  "Aparelho sem nome": "未命名设备",
+  "este aparelho": "此设备",
+  "Último uso": "最近使用",
+  "Os avisos no celular não estão configurados nesta instalação.": "此安装未配置手机通知。",
+  "Muitos testes seguidos. Espere um minuto e tente de novo.": "连续测试次数过多。请等待一分钟后重试。"
 }

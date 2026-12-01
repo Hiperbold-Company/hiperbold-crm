@@ -15469,5 +15469,21 @@
   "de concordância": "agreement",
   "Há outros tipos que não cabem na lista.": "There are other types that do not fit in the list.",
   "Onde é usada": "Where it is used",
-  "Não usada": "Not used"
+  "Não usada": "Not used",
+  "Os aparelhos seus que recebem avisos mesmo com o app fechado.": "Your devices that receive notifications even with the app closed.",
+  "Aviso de teste": "Test notification",
+  "Está funcionando: este aparelho recebe os avisos.": "It works: this device receives notifications.",
+  "Aviso de teste enviado. Ele deve chegar em instantes.": "Test notification sent. It should arrive shortly.",
+  "Nenhum aparelho seu está com os avisos ligados. Ligue os avisos em Notificações e tente de novo.": "None of your devices has notifications turned on. Turn them on in Notifications and try again.",
+  "Não foi possível enviar o aviso de teste.": "Could not send the test notification.",
+  "Aparelho desconectado.": "Device disconnected.",
+  "Não foi possível desconectar o aparelho.": "Could not disconnect the device.",
+  "Não foi possível carregar os aparelhos agora.": "Could not load the devices right now.",
+  "Nenhum aparelho conectado ainda.": "No device connected yet.",
+  "{navegador} no {sistema}": "{navegador} on {sistema}",
+  "Aparelho sem nome": "Unnamed device",
+  "este aparelho": "this device",
+  "Último uso": "Last used",
+  "Os avisos no celular não estão configurados nesta instalação.": "Mobile notifications are not set up on this installation.",
+  "Muitos testes seguidos. Espere um minuto e tente de novo.": "Too many tests in a row. Wait a minute and try again."
 }
