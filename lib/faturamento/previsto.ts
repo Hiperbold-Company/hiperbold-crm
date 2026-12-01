@@ -38,6 +38,10 @@ export interface PrevistoDoFaturamento {
 export async function carregarPrevistoDaOrganizacao(
   supabase: SupabaseClient,
   organizationId: string,
+  recorte: { pipelineId: string | null; ownerUserId: string | null } = {
+    pipelineId: null,
+    ownerUserId: null,
+  },
 ): Promise<PrevistoDoFaturamento> {
   // Funil arquivado não entra: o negócio dele não está mais no jogo.
   const funisRes = await supabase
@@ -62,11 +66,15 @@ export async function carregarPrevistoDaOrganizacao(
       parcial = true;
       break;
     }
-    const res = await supabase
+    // Recorte da tela (funil e responsável do negócio): o negócio É o que o previsto soma.
+    let consulta = supabase
       .from("crm_leads")
       .select("id, pipeline_id, stage_id, status, value_cents, currency, expected_close_date")
       .eq("organization_id", organizationId)
-      .eq("status", "open")
+      .eq("status", "open");
+    if (recorte.pipelineId) consulta = consulta.eq("pipeline_id", recorte.pipelineId);
+    if (recorte.ownerUserId) consulta = consulta.eq("owner_user_id", recorte.ownerUserId);
+    const res = await consulta
       .order("id", { ascending: true })
       .range(pagina * PAGINA, pagina * PAGINA + PAGINA - 1);
     if (res.error) throw new Error(res.error.message);

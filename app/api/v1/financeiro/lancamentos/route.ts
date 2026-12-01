@@ -24,6 +24,7 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { recusarEscritaEmModoLeitura } from "@/lib/billing/assinatura/recusa-de-escrita";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
+import { lerRecorte } from "@/lib/faturamento/recorte";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createClient } from "@/lib/supabase/server";
 
@@ -55,6 +56,26 @@ export async function GET(req: NextRequest): Promise<Response> {
   const status = url.searchParams.get("status");
 
   const supabase = await createClient();
+
+  // Recorte da tela do Faturamento: só os lançamentos das comandas ligadas a
+  // negócio do funil/responsável. Lançamento avulso sai. Quem monta o conjunto é
+  // o banco (`fn_lancamentos_do_recorte`): o PostgREST corta em 1000 linhas.
+  const recorte = lerRecorte(url, { userId: authz.user.id, role: authz.org.role }, requestId);
+  if (!recorte.ok) return recorte.response;
+  if (recorte.recorte.pipelineId || recorte.recorte.ownerUserId) {
+    const { data, error } = await supabase.rpc("fn_lancamentos_do_recorte", {
+      p_org: authz.org.orgId,
+      p_de: de ?? null,
+      p_ate: ate ?? null,
+      p_status: status === "pending" || status === "paid" ? status : null,
+      p_pipeline: recorte.recorte.pipelineId,
+      p_owner: recorte.recorte.ownerUserId,
+      p_limite: LIMITE_MAXIMO,
+    });
+    if (error) return falhaInterna("internal_error", error, { requestId });
+    return ok(data ?? [], { requestId });
+  }
+
   let q = supabase
     .from("financial_entries")
     .select(

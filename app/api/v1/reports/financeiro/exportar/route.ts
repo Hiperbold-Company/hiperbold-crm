@@ -24,6 +24,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { lerRecorte } from "@/lib/faturamento/recorte";
 import { linhasDoFaturamento, montarCsv, type TotaisParaCsv } from "@/lib/faturamento/csv";
 import { idsComVinculoComAEmpresa } from "@/lib/financeiro/membro-da-empresa";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -87,6 +88,9 @@ export async function GET(req: NextRequest): Promise<Response> {
     });
   }
   const { de, ate } = lido.data;
+  // Mesmo recorte da tela: o CSV tem de bater com o que ela mostra.
+  const recorte = lerRecorte(url, { userId: authz.user.id, role: authz.org.role }, requestId);
+  if (!recorte.ok) return recorte.response;
   if (de > ate) {
     return fail("validation_failed", "A data inicial é depois da final.", 422, { requestId });
   }
@@ -99,6 +103,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     p_org: orgId,
     p_de: de,
     p_ate: ate,
+    p_pipeline: recorte.recorte.pipelineId,
+    p_owner: recorte.recorte.ownerUserId,
   });
   if (error) return falhaInterna("internal_error", error, { requestId });
   const r = data as Relatorio;

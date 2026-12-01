@@ -231,3 +231,36 @@ describe("relatório financeiro — com filtro só entra o que está ligado a ne
     });
   });
 });
+
+
+describe("lançamentos do recorte (a lista da tela bate com os cartões)", () => {
+  function lancamentos(
+    funil: string | null,
+    dono: string | null,
+  ): Array<{ amount_cents: string; sale_id: string | null }> {
+    const out = sql(`
+      set role authenticated;
+      select set_config('request.jwt.claims', '{"sub":"${USER_1}"}', false);
+      select coalesce(json_agg(r), '[]')::text
+        from public.fn_lancamentos_do_recorte('${ORG}'::uuid, '2026-01-01'::date, '2026-01-31'::date, null,
+             ${funil ? `'${funil}'::uuid` : "null"}, ${dono ? `'${dono}'::uuid` : "null"}) r;
+    `);
+    return JSON.parse(lastLine(out));
+  }
+
+  it("com funil só vêm os lançamentos da comanda do funil; o avulso some", () => {
+    const l = lancamentos(FUNIL_A, null);
+    expect(l.map((x) => Number(x.amount_cents))).toEqual([10000]);
+    expect(l[0]?.sale_id).toBe(VENDA_A);
+  });
+
+  it("com responsável, o mesmo; funil e responsável em conflito dão lista vazia", () => {
+    expect(lancamentos(null, USER_2).map((x) => Number(x.amount_cents))).toEqual([5000]);
+    expect(lancamentos(FUNIL_A, USER_2)).toEqual([]);
+  });
+
+  it("a soma da lista é a entrada do relatório no mesmo recorte", () => {
+    const soma = lancamentos(FUNIL_B, null).reduce((a, x) => a + Number(x.amount_cents), 0);
+    expect(soma).toBe(relatorio({ funil: FUNIL_B }).entradas_cents);
+  });
+});

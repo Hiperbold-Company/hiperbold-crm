@@ -113310,6 +113310,80 @@ end $fn$;
 revoke execute on function public.fn_relatorio_financeiro(uuid, date, date, uuid, uuid) from public, anon;
 grant  execute on function public.fn_relatorio_financeiro(uuid, date, date, uuid, uuid) to authenticated, service_role;
 
+-- Lançamentos do caixa recortados por funil/responsável do negócio: o MESMO
+-- vínculo do relatório (crm_lead_links 'order' -> comanda, ou 'appointment' ->
+-- agendamento da comanda), para a lista da tela bater com os cartões. Lançamento
+-- sem comanda (sale_id nulo) não pertence a funil nem responsável: sai.
+-- plpgsql + to_regclass pelo mesmo motivo do relatório (ADR-0002 D7): `sales` só
+-- existe onde o módulo está instalado. Invoker: a RLS segue decidindo.
+create or replace function public.fn_lancamentos_do_recorte(
+  p_org uuid,
+  p_de date,
+  p_ate date,
+  p_status text,
+  p_pipeline uuid default null,
+  p_owner uuid default null,
+  p_limite int default 500
+)
+returns table (
+  id uuid,
+  account_id uuid,
+  account_plan_id uuid,
+  sale_id uuid,
+  direction text,
+  amount_cents bigint,
+  currency text,
+  description text,
+  entry_date date,
+  status text,
+  paid_at timestamptz,
+  origin text,
+  reverses_entry_id uuid,
+  created_at timestamptz
+)
+language plpgsql
+stable
+set search_path = public
+as $fn$
+begin
+  if to_regclass('public.sales') is null then
+    return;
+  end if;
+  return query execute $q$
+    select fe.id, fe.account_id, fe.account_plan_id, fe.sale_id, fe.direction,
+           fe.amount_cents, fe.currency, fe.description, fe.entry_date, fe.status,
+           fe.paid_at, fe.origin, fe.reverses_entry_id, fe.created_at
+      from public.financial_entries fe
+     where fe.organization_id = $1
+       and ($2::date is null or fe.entry_date >= $2)
+       and ($3::date is null or fe.entry_date <= $3)
+       and ($4::text is null or fe.status = $4)
+       and fe.sale_id in (
+         select s.id
+           from public.sales s
+          where s.organization_id = $1
+            and exists (
+              select 1
+                from public.crm_lead_links k
+                join public.crm_leads l
+                  on l.id = k.lead_id and l.organization_id = $1
+               where k.organization_id = $1
+                 and ((k.target_kind = 'order' and k.target_id = s.id)
+                   or (k.target_kind = 'appointment'
+                       and s.appointment_id is not null
+                       and k.target_id = s.appointment_id))
+                 and ($5::uuid is null or l.pipeline_id = $5)
+                 and ($6::uuid is null or l.owner_user_id = $6)
+            )
+       )
+     order by fe.entry_date desc
+     limit $7
+  $q$ using p_org, p_de, p_ate, p_status, p_pipeline, p_owner, p_limite;
+end $fn$;
+
+revoke execute on function public.fn_lancamentos_do_recorte(uuid, date, date, text, uuid, uuid, int) from public, anon;
+grant  execute on function public.fn_lancamentos_do_recorte(uuid, date, date, text, uuid, uuid, int) to authenticated, service_role;
+
 do $hb_1008_definer_pg_temp$
 declare
  f record;

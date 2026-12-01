@@ -202,12 +202,16 @@ export function Faturamento({
   });
 
   // O "Previsto" é uma foto de hoje (negócios abertos × chance da etapa), não
-  // depende do período escolhido; por isso fica fora da chave do relatório.
+  // depende do período escolhido, mas segue o recorte de funil e atendente.
   const previsto = useQuery({
-    queryKey: ["relatorio", "financeiro", "previsto"],
+    queryKey: ["relatorio", "financeiro", "previsto", funil, atendente],
     enabled: ligado,
     queryFn: async () =>
-      (await apiClient.get<{ data: Previsto }>("/api/v1/reports/financeiro/previsto")).data,
+      (
+        await apiClient.get<{ data: Previsto }>(
+          `/api/v1/reports/financeiro/previsto${recorte ? `?${recorte.slice(1)}` : ""}`,
+        )
+      ).data,
   });
 
   // Os nomes de quem atendeu não vêm do relatório: ele devolve o id, e juntar
@@ -242,11 +246,11 @@ export function Faturamento({
     );
 
   const lancamentos = useQuery({
-    queryKey: ["lancamentos", de, ate],
+    queryKey: ["lancamentos", de, ate, funil, atendente],
     queryFn: async () =>
       (
         await apiClient.get<{ data: Lancamento[] }>(
-          `/api/v1/financeiro/lancamentos?de=${de}&ate=${ate}`,
+          `/api/v1/financeiro/lancamentos?de=${de}&ate=${ate}${recorte}`,
         )
       ).data,
   });
@@ -327,7 +331,7 @@ export function Faturamento({
           {/* Link simples: o navegador manda o cookie de sessão e baixa o arquivo.
               O CSV sai do mesmo relatório, com este período e a empresa da sessão. */}
           <a
-            href={`/api/v1/reports/financeiro/exportar?de=${de}&ate=${ate}`}
+            href={`/api/v1/reports/financeiro/exportar?de=${de}&ate=${ate}${recorte}`}
             download
             data-rd-faturamento="exportar"
           >

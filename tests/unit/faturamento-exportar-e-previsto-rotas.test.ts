@@ -63,6 +63,8 @@ import { GET as previsto } from "@/app/api/v1/reports/financeiro/previsto/route"
 
 const MINHA_ORG = "f1a1ce00-0000-4000-8000-000000000001";
 const OUTRA_ORG = "f1a1ce00-0000-4000-8000-000000000002";
+const FUNIL = "f1a1ce00-0000-4000-8000-0000000000f1";
+const OUTRO_ATENDENTE = "f1a1ce00-0000-4000-8000-0000000000b2";
 
 const RELATORIO = {
   de: "2026-11-01",
@@ -138,6 +140,43 @@ beforeEach(() => {
 });
 
 describe("GET /api/v1/reports/financeiro/exportar", () => {
+  it("com funil e atendente, o CSV sai do MESMO recorte da tela (gerente)", async () => {
+    sessaoComPapel("manager");
+    const res = await exportar(
+      new NextRequest(
+        `http://x/api/v1/reports/financeiro/exportar?de=2026-11-01&ate=2026-11-17&pipeline_id=${FUNIL}&owner_user_id=${OUTRO_ATENDENTE}`,
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(rpcs[0]?.args).toMatchObject({
+      p_org: MINHA_ORG,
+      p_pipeline: FUNIL,
+      p_owner: OUTRO_ATENDENTE,
+    });
+  });
+
+  it("atendente (agent) não exporta o recorte de outra pessoa: 403 sem tocar o relatório", async () => {
+    sessaoComPapel("agent");
+    const res = await exportar(
+      new NextRequest(
+        `http://x/api/v1/reports/financeiro/exportar?de=2026-11-01&ate=2026-11-17&owner_user_id=${OUTRO_ATENDENTE}`,
+      ),
+    );
+    expect(res.status).toBe(403);
+    expect(rpcs).toHaveLength(0);
+  });
+
+  it("agent exporta o próprio recorte, e uuid inválido é 422", async () => {
+    sessaoComPapel("agent");
+    const meu = await exportar(
+      new NextRequest(
+        "http://x/api/v1/reports/financeiro/exportar?de=2026-11-01&ate=2026-11-17&owner_user_id=u1x",
+      ),
+    );
+    expect(meu.status).toBe(422);
+    expect(rpcs).toHaveLength(0);
+  });
+
   it("só usa a empresa da sessão: organization_id vindo da URL é ignorado", async () => {
     sessaoComPapel();
     const res = await exportar(
@@ -147,7 +186,13 @@ describe("GET /api/v1/reports/financeiro/exportar", () => {
     );
     expect(res.status).toBe(200);
     expect(rpcs).toHaveLength(1);
-    expect(rpcs[0]?.args).toEqual({ p_org: MINHA_ORG, p_de: "2026-11-01", p_ate: "2026-11-17" });
+    expect(rpcs[0]?.args).toEqual({
+      p_org: MINHA_ORG,
+      p_de: "2026-11-01",
+      p_ate: "2026-11-17",
+      p_pipeline: null,
+      p_owner: null,
+    });
     // Nomes dos clientes: também filtrados pela empresa da sessão.
     expect(eqs.filter((e) => e.col === "organization_id").every((e) => e.val === MINHA_ORG)).toBe(
       true,
@@ -254,17 +299,47 @@ describe("GET /api/v1/reports/financeiro/previsto", () => {
       ok: false,
       response: new Response("{}", { status: 401 }),
     } as never);
-    const res = await previsto();
+    const res = await previsto(new NextRequest("http://x/api/v1/reports/financeiro/previsto"));
     expect(res.status).toBe(401);
     expect(createClient).not.toHaveBeenCalled();
   });
 
   it("consulta etapas e negócios só da empresa da sessão", async () => {
     sessaoComPapel();
-    const res = await previsto();
+    const res = await previsto(new NextRequest("http://x/api/v1/reports/financeiro/previsto"));
     expect(res.status).toBe(200);
     const orgs = eqs.filter((e) => e.col === "organization_id");
     expect(orgs.map((e) => e.tabela).sort()).toEqual(["crm_leads", "crm_pipelines", "crm_stages"]);
     expect(orgs.every((e) => e.val === MINHA_ORG)).toBe(true);
+  });
+
+  it("sem filtro não recorta por funil nem por responsável", async () => {
+    sessaoComPapel("manager");
+    await previsto(new NextRequest("http://x/api/v1/reports/financeiro/previsto"));
+    expect(eqs.some((e) => e.tabela === "crm_leads" && e.col === "pipeline_id")).toBe(false);
+    expect(eqs.some((e) => e.tabela === "crm_leads" && e.col === "owner_user_id")).toBe(false);
+  });
+
+  it("com funil e atendente, os negócios somados são os do recorte (gerente)", async () => {
+    sessaoComPapel("manager");
+    const res = await previsto(
+      new NextRequest(
+        `http://x/api/v1/reports/financeiro/previsto?pipeline_id=${FUNIL}&owner_user_id=${OUTRO_ATENDENTE}`,
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(eqs).toContainEqual({ tabela: "crm_leads", col: "pipeline_id", val: FUNIL });
+    expect(eqs).toContainEqual({ tabela: "crm_leads", col: "owner_user_id", val: OUTRO_ATENDENTE });
+  });
+
+  it("agent não pede o previsto de outra pessoa: 403 sem consultar", async () => {
+    sessaoComPapel("agent");
+    const res = await previsto(
+      new NextRequest(
+        `http://x/api/v1/reports/financeiro/previsto?owner_user_id=${OUTRO_ATENDENTE}`,
+      ),
+    );
+    expect(res.status).toBe(403);
+    expect(createClient).not.toHaveBeenCalled();
   });
 });
