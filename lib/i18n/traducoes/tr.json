@@ -12005,5 +12005,9 @@
   "Usou a ferramenta {nome}": "{nome} aracını kullandı",
   "{frase} e mais {n} ação": "{frase} ve {n} eylem daha",
   "{frase} e mais {n} ações": "{frase} ve {n} eylem daha",
-  "Última chamada": "Son çağrı"
+  "Última chamada": "Son çağrı",
+  "1 negócio criado este mês": "Bu ay 1 anlaşma oluşturuldu",
+  "{n} negócios criados este mês": "Bu ay {n} anlaşma oluşturuldu",
+  "contra o mês anterior": "geçen aya göre",
+  "criados pelas automações este mês": "bu ay otomasyonlarca oluşturuldu"
 }

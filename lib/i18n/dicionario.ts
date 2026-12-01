@@ -30070,6 +30070,10 @@ export const DICIONARIO: Traducoes = {
   "Receita ganha por mês": { es: "Ingresos ganados por mes" },
   "Valor dos negócios ganhos em cada mês, nos últimos 12 meses.": { es: "Valor de los negocios ganados en cada mes, en los últimos 12 meses." },
   "Receita ganha": { es: "Ingresos ganados" },
+  "1 negócio criado este mês": { es: "1 negocio creado este mes" },
+  "{n} negócios criados este mês": { es: "{n} negocios creados este mes" },
+  "contra o mês anterior": { es: "contra el mes anterior" },
+  "criados pelas automações este mês": { es: "creados por las automatizaciones este mes" },
 };
 
 /**

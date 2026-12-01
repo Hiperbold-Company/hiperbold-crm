@@ -7147,5 +7147,9 @@
   "Última chamada": "最近调用",
   "por mês": "每月",
   "por semestre": "每半年",
-  "por ano": "每年"
+  "por ano": "每年",
+  "1 negócio criado este mês": "本月创建 1 个商机",
+  "{n} negócios criados este mês": "本月创建 {n} 个商机",
+  "contra o mês anterior": "较上月",
+  "criados pelas automações este mês": "本月由自动化创建"
 }

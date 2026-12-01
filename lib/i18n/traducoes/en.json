@@ -15562,5 +15562,9 @@
   "Usou a ferramenta {nome}": "Used the tool {nome}",
   "{frase} e mais {n} ação": "{frase} and {n} more action",
   "{frase} e mais {n} ações": "{frase} and {n} more actions",
-  "Última chamada": "Last call"
+  "Última chamada": "Last call",
+  "1 negócio criado este mês": "1 deal created this month",
+  "{n} negócios criados este mês": "{n} deals created this month",
+  "contra o mês anterior": "vs. last month",
+  "criados pelas automações este mês": "created by automations this month"
 }
