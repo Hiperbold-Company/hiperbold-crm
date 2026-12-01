@@ -9,19 +9,21 @@
  * destino e o mesmo status: nada aqui é inventado. O formulário, o teste e os
  * últimos avisos seguem abaixo da tabela, os mesmos de sempre.
  *
- * Fora, por falta de dado: nome de quem recebe (a configuração só guarda o
- * número), "pessoas recebendo" e "avisos enviados na semana" (a lista de
- * entregas traz só as últimas 20, sem contagem semanal).
+ * "Para quem vai" mostra o número mascarado (quatro últimos dígitos) e, se
+ * houver, o nome do grupo que também recebe. "Enviados na semana" conta as
+ * entregas `enviado` dos últimos 7 dias, por aviso (a rota conta no banco; a
+ * lista de 20 entregas não serve para isso). Fora, por falta de dado: nome de
+ * quem recebe (a configuração só guarda o número) e "pessoas recebendo".
  */
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
 import { SeloDeStatus } from "@/components/redesign/SeloDeStatus";
-import { useAvisoDeAgendamento } from "@/hooks/agenda/useAvisoDeAgendamento";
+import { useAvisoDeAgendamento, useGruposDaConexao } from "@/hooks/agenda/useAvisoDeAgendamento";
 import { useT } from "@/hooks/i18n/useT";
 
 import { AvisoDeAgendamento } from "./AvisoDeAgendamento";
 
 interface LinhaDeAviso {
-  id: string;
+  id: "marcado" | "remarcado" | "cancelado" | "resumo";
   titulo: string;
   detalhe: string;
 }
@@ -40,8 +42,23 @@ export function ListaDeAvisosDeAgendamento() {
   ];
 
   const usaCaso = config?.usa_numero_do_aviso_de_caso === true;
-  const numero = config ? (usaCaso ? (estado?.aviso_de_caso?.destino_mascarado ?? null) : config.telefone) : null;
+  const numero = config
+    ? usaCaso
+      ? (estado?.aviso_de_caso?.destino_mascarado ?? null)
+      : (config.telefone_mascarado ?? null)
+    : null;
   const idDaConexao = usaCaso ? estado?.aviso_de_caso?.channel_session_id : config?.channel_session_id;
+  // O nome do grupo vem da conexão que envia — a mesma consulta do formulário.
+  const grupoSalvo = config?.grupo ?? null;
+  const grupos = useGruposDaConexao(grupoSalvo ? (idDaConexao ?? null) : null);
+  const grupo = grupoSalvo
+    ? (grupos.data?.find((g) => g.chatId === grupoSalvo)?.subject?.trim() || t("Grupo salvo"))
+    : null;
+  const semana = estado?.enviados_na_semana;
+  const enviadosNaSemana = (id: LinhaDeAviso["id"]) => {
+    const n = semana?.[id];
+    return typeof n === "number" ? String(n) : "—";
+  };
   const conexao = estado?.conexoes.find((c) => c.id === idDaConexao)?.nome ?? null;
   const rotuloDoStatus = ligado ? t("Ligado") : config ? t("Desligado") : t("Sem configurar");
   const total = linhas.length;
@@ -75,8 +92,22 @@ export function ListaDeAvisosDeAgendamento() {
             </span>
           ),
         },
-        { id: "quem", titulo: t("Quem recebe"), celula: () => numero ?? "—" },
+        {
+          id: "quem",
+          titulo: t("Para quem vai"),
+          celula: () => (
+            <span className="flex flex-col">
+              <span>{numero ?? "—"}</span>
+              {grupo ? (
+                <span className="text-xs text-[var(--color-text-muted)]">
+                  {t("Grupo")}: {grupo}
+                </span>
+              ) : null}
+            </span>
+          ),
+        },
         { id: "whatsapp", titulo: t("WhatsApp"), celula: () => conexao ?? "—" },
+        { id: "semana", titulo: t("Enviados na semana"), celula: (l) => enviadosNaSemana(l.id) },
         {
           id: "status",
           titulo: t("Status"),
@@ -90,7 +121,7 @@ export function ListaDeAvisosDeAgendamento() {
         if (pilula === "desligado" && ligado) return false;
         const q = busca.trim().toLowerCase();
         if (!q) return true;
-        return [l.titulo, l.detalhe, numero ?? "", conexao ?? ""].some((x) => x.toLowerCase().includes(q));
+        return [l.titulo, l.detalhe, numero ?? "", grupo ?? "", conexao ?? ""].some((x) => x.toLowerCase().includes(q));
       }}
       vazio={t("Nenhum aviso encontrado.")}
       rodape={

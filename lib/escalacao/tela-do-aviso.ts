@@ -36,6 +36,7 @@ import { listSelectableChannels } from "@/lib/channels/selectable";
 import { lerEstadoDoPacing } from "@/lib/agent-engine/pacing/ledger-supabase";
 import { warmupCapFor } from "@/lib/agent-engine/pacing/engine";
 import { logger } from "@/lib/logger";
+import { inicioDoMesNoFuso } from "@/lib/tempo/inicio-do-periodo";
 
 import { nomesDosAtendentes } from "@/lib/users/nome-do-atendente";
 
@@ -102,6 +103,12 @@ export interface EstadoDaTelaDeAviso {
   pode_ligar: boolean;
   entregas: EntregaNaTela[];
   laco: LacoDoAviso;
+  /**
+   * Avisos de caso ENVIADOS no mês corrente (fuso da organização). É do aviso
+   * INTEIRO: a tabela de entregas não separa por regra (caso x transferência).
+   * `null` = não veio; a tela mostra "—".
+   */
+  avisos_no_mes: number | null;
 }
 
 /** Quantas entregas a lista mostra. Vinte responde "está saindo?" sem paginar. */
@@ -145,7 +152,7 @@ export async function lerEstadoDaTelaDeAviso(entrada: {
   ]);
 
   const canalEscolhido = config?.channel_session_id ?? null;
-  const [aquecimento, laco, equipe] = await Promise.all([
+  const [aquecimento, laco, equipe, avisosNoMes] = await Promise.all([
     canalEscolhido ? lerAquecimento(admin, orgId, canalEscolhido, agora) : Promise.resolve(null),
     lerLaco(admin, orgId, agora),
     // A equipe vem do `admin`: `user_organizations` tem o WhatsApp PESSOAL de
@@ -153,6 +160,7 @@ export async function lerEstadoDaTelaDeAviso(entrada: {
     // fica no client de serviço para não expor número de colega a `manager` por
     // uma policy que não foi escrita para isso.
     lerEquipe(admin, orgId),
+    contarAvisosNoMes(db, orgId, agora),
   ]);
 
   const configNaTela: ConfiguracaoNaTela | null = config
@@ -204,7 +212,34 @@ export async function lerEstadoDaTelaDeAviso(entrada: {
     pode_ligar: podeLigarOAviso(fatos),
     entregas,
     laco,
+    avisos_no_mes: avisosNoMes,
   };
+}
+
+/**
+ * Quantos avisos de caso SAÍRAM (`status = 'enviado'`) desde o início do mês,
+ * no fuso da organização. `count` com `head: true` (sem o teto de 1000 linhas);
+ * falha vira `null` e log, nunca derruba a tela.
+ */
+export async function contarAvisosNoMes(db: SupabaseClient, orgId: string, agora: Date): Promise<number | null> {
+  try {
+    const { data: org } = await db.from("organizations").select("timezone").eq("id", orgId).maybeSingle();
+    const fuso = (org as { timezone?: string | null } | null)?.timezone ?? null;
+    const { count, error } = await db
+      .from("entregas_de_aviso_de_caso")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", orgId)
+      .eq("status", "enviado")
+      .gte("enviado_em", inicioDoMesNoFuso(agora, fuso).toISOString());
+    if (error) throw new Error(error.message);
+    return count ?? null;
+  } catch (err) {
+    logger.warn("[aviso-de-caso] contagem do mês não lida", {
+      organizationId: orgId,
+      causa: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
 
 /**

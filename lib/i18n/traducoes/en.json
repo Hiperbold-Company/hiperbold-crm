@@ -15530,5 +15530,8 @@
   "Não foi possível carregar os e-mails.": "Could not load the e-mails.",
   "Mais antigos": "Older",
   "Armazenamento": "Storage",
-  "Sem empresa": "No company"
+  "Sem empresa": "No company",
+  "Para quem vai": "Who it goes to",
+  "Enviados na semana": "Sent this week",
+  "Avisos no mês (todos os avisos)": "Notices this month (all notices)"
 }
