@@ -10,6 +10,7 @@ Registro do que atrasou ou quebrou uma publicação e de como evitar da próxima
 4. **Teste que muda código de acesso** (cliente admin, RLS, função do banco) roda junto com os testes vizinhos do mesmo módulo, não só com o teste novo. Exemplo: `pnpm vitest run tests/unit/contato-*`.
 5. **Commit no PR do lote depois de o CI começar** só se for correção de falha. Documento, regra ou ajuste que não conserta nada vai para a branch do próximo lote.
 6. **Script que roda longe** (ssh, WSL) precisa sobreviver à queda da sessão: `nohup` ou `setsid` no servidor, com o resultado gravado lá.
+7. **Conflito no `baseline.sql` não se resolve apagando marcadores.** O apêndice é remontado (base + bloco de cada branch, em ordem, antes da `VARREDURA anon`) e provado com `test:db`.
 
 ## 19/11/2026: lote 2026-11-19-b (PR #65), cerca de 4 h de CI para uma versão
 
