@@ -37,6 +37,7 @@ import { useMarcaDaAgenda } from "@/lib/redesign/agenda";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
 
 import { corDaTrilha, fundoDaTrilha } from "./paleta";
+import { PontoDoTipo } from "./PontoDoTipo";
 import type { Agendamento, Pessoa, VisaoDaAgenda } from "./tipos";
 
 /**
@@ -599,6 +600,7 @@ function BlocoDeAgendamento({
         className="absolute inset-y-0 left-0 w-[3px] rounded-l-sm"
         style={{ backgroundColor: doGoogle ? "var(--color-border-strong)" : corDaTrilha(trilha) }}
       />
+      <PontoDoTipo agendamento={agendamento} />
       {rd("compromisso") ? (
         // Redesign (protótipo v49): faixa de hora + avatar de quem atende,
         // contato, e o tipo quando o bloco tem altura para a terceira linha.

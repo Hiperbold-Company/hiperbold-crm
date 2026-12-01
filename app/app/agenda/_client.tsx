@@ -20,6 +20,7 @@ import { CabecalhoDaAgenda } from "./_components/CabecalhoDaAgenda";
 import { AgendaNoCelular } from "./_components/AgendaNoCelular";
 
 import { AgendaInterativa } from "@/components/agenda/AgendaInterativa";
+import { LegendaDosTipos } from "@/components/agenda/LegendaDosTipos";
 import { ReservasColetivas } from "@/components/agenda/ReservasColetivas";
 import { FiltroDePessoas } from "@/components/agenda/FiltroDePessoas";
 import { HistoricoDaAgenda } from "@/components/agenda/HistoricoDaAgenda";
@@ -133,6 +134,8 @@ export function AgendaClient({
     servico?: boolean;
     localKind: string | null;
     localDetalhes: string | null;
+    /** Hex da paleta do tipo; `null` = sem cor. Só o ponto e a legenda leem. */
+    cor?: string | null;
   }>;
   /** A semana corrente, resolvida no servidor: `GET /agendamentos` não existe. */
   agendamentosIniciais: Agendamento[];
@@ -457,10 +460,12 @@ export function AgendaClient({
   const todos: Agendamento[] =
     agendamentosVivos ?? (naJanelaDoServidor ? agendamentosIniciais : []);
 
-  const agendamentos = React.useMemo(
-    () => (isolada === null ? todos : todos.filter((a) => a.responsavelId === isolada)),
-    [isolada, todos],
-  );
+  const agendamentos = React.useMemo(() => {
+    const doRecorte = isolada === null ? todos : todos.filter((a) => a.responsavelId === isolada);
+    // O ponto da cor do tipo é do NOVO VISUAL: com a chave desligada o compromisso
+    // sai como sempre saiu, sem ponto.
+    return redesign ? doRecorte : doRecorte.map((a) => (a.corDoTipo ? { ...a, corDoTipo: null } : a));
+  }, [isolada, todos, redesign]);
 
   /**
    * A DURAÇÃO DO COMPROMISSO QUE ESTÁ SENDO REMARCADO (#3709).
@@ -1444,6 +1449,7 @@ export function AgendaClient({
           remarca. Toda a fiação (a consulta de horários da janela desenhada, a
           proposta de remarcação, o otimismo com volta atrás) mora em
           `AgendaInterativa`; aqui fica só o que esta tela já sabia. */}
+      {redesign ? <LegendaDosTipos tipos={tiposIniciais} /> : null}
       {redesign && emLista ? null : (
       <AgendaInterativa
         fuso={fusoDaAgenda}

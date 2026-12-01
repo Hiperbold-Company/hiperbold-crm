@@ -358,7 +358,9 @@ describe("o que a resposta traz para um calendário desenhar (issue #1744)", () 
     // e segue a ordem DELE: `name` (o que a pessoa escolheu) antes de
     // `display_name` (o pushName do aparelho).
     expect(item.contatoNome).toBe("Maria");
-    expect(item.tipo).toEqual({ slug: "consulta", nome: "Consulta" });
+    // `id` e `corPosicao` entraram com a cor do tipo (migration 1038): a grade
+    // pinta o ponto pelo tipo. Sem cor gravada, `corPosicao` é nulo.
+    expect(item.tipo).toEqual({ slug: "consulta", nome: "Consulta", id: "t-1", corPosicao: null });
     expect(item.local).toEqual({ tipo: "in_person", descricao: "Sala 2" });
     expect(item.leadIds).toEqual([]);
   });

@@ -11910,5 +11910,9 @@
   "de concordância": "uyum",
   "Há outros tipos que não cabem na lista.": "Listeye sığmayan başka türler var.",
   "Onde é usada": "Nerede kullanılıyor",
-  "Não usada": "Kullanılmıyor"
+  "Não usada": "Kullanılmıyor",
+  "Cor do tipo na agenda": "Ajandada türün rengi",
+  "Aparece como um ponto no compromisso e na legenda da agenda. Opcional.": "Randevuda ve ajanda açıklamasında bir nokta olarak görünür. İsteğe bağlı.",
+  "Cores dos tipos de agendamento": "Randevu türü renkleri",
+  "Escolha uma cor da paleta.": "Paletten bir renk seçin."
 }

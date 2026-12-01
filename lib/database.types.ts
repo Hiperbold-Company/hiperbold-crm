@@ -4998,6 +4998,7 @@ export type Database = {
           booking_window_days: number;
           buffer_after_minutes: number;
           buffer_before_minutes: number;
+          color_slot: number | null;
           category: string;
           created_at: string;
           default_owner_user_id: string | null;
@@ -5037,6 +5038,7 @@ export type Database = {
           booking_window_days?: number;
           buffer_after_minutes?: number;
           buffer_before_minutes?: number;
+          color_slot?: number | null;
           category?: string;
           created_at?: string;
           default_owner_user_id?: string | null;
@@ -5076,6 +5078,7 @@ export type Database = {
           buffer_after_minutes?: number;
           buffer_before_minutes?: number;
           category?: string;
+          color_slot?: number | null;
           created_at?: string;
           default_owner_user_id?: string | null;
           default_price_cents?: number | null;

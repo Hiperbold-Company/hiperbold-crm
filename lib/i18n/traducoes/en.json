@@ -15469,5 +15469,9 @@
   "de concordância": "agreement",
   "Há outros tipos que não cabem na lista.": "There are other types that do not fit in the list.",
   "Onde é usada": "Where it is used",
-  "Não usada": "Not used"
+  "Não usada": "Not used",
+  "Cor do tipo na agenda": "Color of the type in the agenda",
+  "Aparece como um ponto no compromisso e na legenda da agenda. Opcional.": "Shown as a dot on the appointment and in the agenda legend. Optional.",
+  "Cores dos tipos de agendamento": "Appointment type colors",
+  "Escolha uma cor da paleta.": "Pick a color from the palette."
 }
