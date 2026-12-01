@@ -8,6 +8,27 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.9.3] — 2026-12-01
+
+### Alterado
+
+- **No chat, a tag vai para o contato** No painel lateral do chat, a caixa principal de tags passou a ser a do contato: a tag
+  marcada ali vale para a pessoa em todas as conversas e dispara as automações de "contato
+  ganhou tag". As tags que ficam só na conversa continuam existindo, agora recolhidas em
+  "Tags só desta conversa", logo abaixo. As tags de negócio não mudaram.
+
+  Na atualização, as tags que a equipe já tinha marcado nas conversas são copiadas uma vez
+  para o contato de cada conversa (sem apagar as da conversa e sem repetir). Essa cópia não
+  dispara automação nenhuma, não alcança contatos de grupo e nunca copia a tag "cliente", que é
+  posta e tirada pelo próprio sistema. Contato que chegaria a mais de 20 tags recebe só as que
+  cabem; as outras continuam na conversa.
+
+  Atenção ao que isso muda: tags que estavam só em conversas passam a valer para a pessoa. Isso
+  pode mudar quem a IA atende (por exemplo, tags de contato interno ou da equipe), quem entra
+  nos públicos de campanha filtrados por tag e quais condições de automação passam a valer para
+  esse contato. E uma tag que alguém tirou do contato de propósito pode voltar, se ela ainda
+  estiver numa conversa antiga dele.
+
 ## [2.9.2] — 2026-11-30
 
 ### Corrigido
@@ -14965,7 +14986,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.2...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.3...HEAD
+[2.9.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.2...v2.9.3
 [2.9.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.1...v2.9.2
 [2.9.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.8.0...v2.9.0
