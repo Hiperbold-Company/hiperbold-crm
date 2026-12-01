@@ -15566,5 +15566,15 @@
   "1 negócio criado este mês": "1 deal created this month",
   "{n} negócios criados este mês": "{n} deals created this month",
   "contra o mês anterior": "vs. last month",
-  "criados pelas automações este mês": "created by automations this month"
+  "criados pelas automações este mês": "created by automations this month",
+  "O vocabulário chegou ao limite de etiquetas. Exclua ou junte alguma antes.": "The vocabulary has reached the tag limit. Delete or merge one first.",
+  "A IA vai aplicar esta etiqueta sozinha.": "The AI will apply this tag on its own.",
+  "A IA vai só sugerir esta etiqueta para a equipe aprovar.": "The AI will only suggest this tag for the team to approve.",
+  "IA aplica sozinha": "AI applies on its own",
+  "Ligada: a IA aplica sem perguntar. Desligada: a IA só sugere, e a equipe aprova em IA › Sugestões.": "On: the AI applies without asking. Off: the AI only suggests, and the team approves in AI › Suggestions.",
+  "Aplicar a etiqueta": "Apply the tag",
+  "O registro desta sugestão não está mais disponível.": "The record for this suggestion is no longer available.",
+  "A etiqueta não está mais no vocabulário.": "The tag is no longer in the vocabulary.",
+  "O registro já tem o máximo de 20 etiquetas. Tire alguma antes de aprovar.": "The record already has the maximum of 20 tags. Remove one before approving.",
+  "Não foi possível aplicar a etiqueta. Tente de novo.": "Could not apply the tag. Try again."
 }

@@ -12,11 +12,14 @@
  */
 import { z } from "zod";
 
-import { observeServiceOrigin } from "@/lib/atendimento/origem";
 import { audit } from "@/lib/audit";
-import { logger } from "@/lib/logger";
-import { normalizarTags } from "@/lib/contacts/tag-normalizada";
-import { conversationTagSchema, conversationTagsSchema } from "@/lib/schemas/messaging";
+import { conversationTagSchema } from "@/lib/schemas/messaging";
+import { classificarEtiquetasDaIa } from "@/lib/tags/ia-aplica";
+import {
+  aplicarEtiquetas,
+  registrarSugestoesDeEtiqueta,
+  vocabularioDaIa,
+} from "@/lib/tags/aplicar-etiquetas";
 import { getQueueStatus } from "@/lib/routing/queue";
 import type { McpContext } from "../types";
 import type { McpToolDefinition } from "../types";
@@ -165,31 +168,6 @@ export const crmAssignConversation: McpToolDefinition<typeof assignInputShape> =
 // crm_manage_tags
 // ---------------------------------------------------------------------------
 
-const TAG_TARGET_TABLE = {
-  conversation: "conversations",
-  contact: "contacts",
-  lead: "crm_leads",
-} as const;
-
-const TAG_AUDIT_ACTION = {
-  conversation: "conversation.tags_changed",
-  contact: "contact.tags_changed",
-  lead: "lead.tags_changed",
-} as const;
-
-/**
- * O evento "ganhou tag" de cada alvo — o MESMO que a tela emite (PATCH de
- * contato em `app/api/v1/contacts/_handler.ts`, PATCH de negócio em
- * `app/api/v1/leads/_handler.ts`). Sem ele, a regra "Quando um contato ganhar
- * uma tag" disparava quando a pessoa punha a tag na tela e ficava muda quando
- * um sistema de fora (n8n) punha a mesma tag pela MCP — a mesma ação, dois
- * desfechos. Conversa não tem esse gatilho: fica de fora.
- */
-const TAG_ADDED_EVENT = {
-  contact: { eventType: "contact.tag_added", entityKind: "contact" },
-  lead: { eventType: "lead.tag_added", entityKind: "crm_lead" },
-} as const;
-
 const tagsInputShape = {
   target_kind: z.enum(["conversation", "contact", "lead"]),
   target_id: z.string().uuid(),
@@ -202,93 +180,97 @@ export const crmManageTags: McpToolDefinition<typeof tagsInputShape> = {
   description:
     "Adiciona/remove tags em uma conversation, contact ou lead. Tags são normalizadas " +
     "(lowercase, trim, ≤40 chars cada, ≤20 no total). Informe ao menos um de add/remove. " +
-    "Recusa alvo de outra org.",
+    "Recusa alvo de outra org. Para agente de IA: só etiquetas do vocabulário (crm_list_tags); " +
+    "as marcadas ia_aplica entram direto, as demais viram SUGESTÃO para a equipe aprovar " +
+    "(o retorno separa aplicadas, sugeridas e recusadas — não diga ao cliente que marcou o que só foi sugerido).",
   inputSchema: tagsInputShape,
   category: "write",
   requiresRole: "agent",
   requiresScope: "mcp:write",
   handler: async (input, ctx) => {
-    const addTags = (input.add ?? []).map((t) => conversationTagSchema.parse(t));
-    const removeTags = new Set((input.remove ?? []).map((t) => conversationTagSchema.parse(t)));
-    if (addTags.length === 0 && removeTags.size === 0) {
+    const addTags = [...new Set((input.add ?? []).map((t) => conversationTagSchema.parse(t)))];
+    const removeTags = [...new Set((input.remove ?? []).map((t) => conversationTagSchema.parse(t)))];
+    if (addTags.length === 0 && removeTags.length === 0) {
       throw new Error("informe ao menos uma tag em add ou remove");
     }
 
-    const table = TAG_TARGET_TABLE[input.target_kind];
-
-    // O contato do negócio entra na origem do atendimento do evento "ganhou tag".
-    const colunas: string = input.target_kind === "lead" ? "id, tags, contact_id" : "id, tags";
-    const { data, error: fetchErr } = await ctx.supabase
-      .from(table)
-      .select(colunas)
-      .eq("id", input.target_id)
-      .eq("organization_id", ctx.organizationId)
-      .maybeSingle();
-    if (fetchErr) throw new Error(fetchErr.message);
-    if (!data) throw new Error("target_not_found");
-    const row = data as unknown as { tags: string[] | null; contact_id?: string | null };
-
-    // O que já está gravado pode vir em caixa mista (dado anterior à #1224):
-    // sem normalizar aqui, `remove: ["vip"]` não alcançaria o "VIP" do banco e
-    // o marcador ficaria impossível de tirar pela MCP.
-    const current = normalizarTags(row.tags ?? []);
-    const merged = [...current, ...addTags].filter((t) => !removeTags.has(t));
-    // Dedup + teto de 20 (rejeita se estourar) — mesma validação da G3-05.
-    const nextTags = conversationTagsSchema.parse(merged);
-
-    // Só as tags que o alvo NÃO tinha: pôr de novo a que já estava não é "ganhar".
-    const addedTags = nextTags.filter((t) => !current.includes(t));
-    const eventoDeTag = input.target_kind === "conversation" ? null : TAG_ADDED_EVENT[input.target_kind];
-    const contatoDoAlvo =
-      input.target_kind === "contact"
-        ? input.target_id
-        : (row.contact_id ?? null);
-    // Observada ANTES da escrita, como a tela faz: é o atendimento em que a tag entrou.
-    const tagServiceOrigin =
-      eventoDeTag && addedTags.length > 0
-        ? await observeServiceOrigin(ctx.supabase, ctx.organizationId, contatoDoAlvo)
-        : null;
-
-    const { error: updateErr } = await ctx.supabase
-      .from(table)
-      .update({ tags: nextTags })
-      .eq("id", input.target_id)
-      .eq("organization_id", ctx.organizationId);
-    if (updateErr) throw new Error(updateErr.message);
-
-    const a = actorAudit(ctx);
-    await audit({
-      action: TAG_AUDIT_ACTION[input.target_kind],
-      actorUserId: a.actorUserId,
-      actorApiTokenId: ctx.apiTokenId,
+    const base = {
+      supabase: ctx.supabase,
       organizationId: ctx.organizationId,
-      resourceType: input.target_kind,
-      resourceId: input.target_id,
       requestId: ctx.requestId,
-      metadata: { ...a.metadataActor, tags: nextTags, via: "mcp" },
-    });
+      actor: ctx.actor,
+      apiTokenId: ctx.apiTokenId,
+      alvo: input.target_kind,
+      alvoId: input.target_id,
+      via: "mcp" as const,
+    };
 
-    if (eventoDeTag && addedTags.length > 0) {
-      // Mesmo envelope da tela. A tag já está gravada: falha ao emitir vira log,
-      // nunca desfaz a escrita nem derruba a ferramenta.
-      const { error: emitErr } = await ctx.supabase.rpc("emit_event", {
-        p_event_type: eventoDeTag.eventType,
-        p_entity_kind: eventoDeTag.entityKind,
-        p_entity_id: input.target_id,
-        p_payload: { added_tags: addedTags, tags: nextTags, service_origin: tagServiceOrigin },
-        p_metadata: { request_id: ctx.requestId, ...a.metadataActor, via: "mcp" },
-        p_organization_id: ctx.organizationId,
+    // Pessoa e token de integração (n8n) aplicam como sempre; remover segue
+    // direto para todo mundo, IA inclusive (a régua da 1046 fala só de pôr).
+    if (ctx.actor.type !== "ai_agent" || addTags.length === 0) {
+      const { tags } = await aplicarEtiquetas({ ...base, adicionar: addTags, remover: removeTags });
+      return { target_kind: input.target_kind, target_id: input.target_id, tags };
+    }
+
+    // ── AGENTE DE IA (migration 1046) ──────────────────────────────────────
+    // Marcada "IA aplica sozinha" → aplica; do vocabulário e desmarcada →
+    // sugestão em IA › Sugestões; fora do vocabulário → recusada. Remover segue direto.
+    const vocabulario = await vocabularioDaIa(ctx.supabase, ctx.organizationId, addTags);
+    // Empresa no visual antigo: sem a tela da marca nem a fila, a IA aplica como antes.
+    if (!vocabulario.ativa) {
+      const { tags } = await aplicarEtiquetas({ ...base, adicionar: addTags, remover: removeTags });
+      return { target_kind: input.target_kind, target_id: input.target_id, tags };
+    }
+    const { aplicar, sugerir, recusar } = classificarEtiquetasDaIa(
+      addTags,
+      vocabulario.iaAplica,
+      vocabulario.noVocabulario,
+    );
+
+    let tags: string[] | null = null;
+    if (aplicar.length > 0 || removeTags.length > 0) {
+      tags = (await aplicarEtiquetas({ ...base, adicionar: aplicar, remover: removeTags })).tags;
+    }
+    let sugeridas: string[] = [];
+    let jaTinha: string[] = [];
+    if (sugerir.length > 0) {
+      const r = await registrarSugestoesDeEtiqueta(ctx.supabase, {
+        organizationId: ctx.organizationId,
+        alvo: input.target_kind,
+        alvoId: input.target_id,
+        tags: sugerir,
+        agentId: ctx.actor.agent_id ?? null,
       });
-      if (emitErr) {
-        logger.error("[crm_manage_tags] emit_event falhou", {
-          organization_id: ctx.organizationId,
-          event_type: eventoDeTag.eventType,
-          error: emitErr.message,
+      sugeridas = [...r.registradas, ...r.jaPendentes];
+      jaTinha = r.jaTinha;
+      if (r.registradas.length > 0) {
+        await audit({
+          action: "tag_suggestion.created",
+          actorUserId: null,
+          actorApiTokenId: ctx.apiTokenId,
+          organizationId: ctx.organizationId,
+          resourceType: input.target_kind,
+          resourceId: input.target_id,
+          requestId: ctx.requestId,
+          metadata: { actor_type: "ai_agent", actor_id: ctx.actor.id, tags: r.registradas, via: "mcp" },
         });
       }
     }
 
-    return { target_kind: input.target_kind, target_id: input.target_id, tags: nextTags };
+    return {
+      target_kind: input.target_kind,
+      target_id: input.target_id,
+      ...(tags ? { tags } : {}),
+      aplicadas: [...aplicar, ...jaTinha],
+      sugeridas,
+      recusadas: recusar,
+      ...(sugeridas.length > 0
+        ? { aviso: "As sugeridas NÃO foram aplicadas: a equipe decide em IA › Sugestões." }
+        : {}),
+      ...(recusar.length > 0
+        ? { aviso_recusadas: "Fora do vocabulário da organização. Use só etiquetas de crm_list_tags." }
+        : {}),
+    };
   },
 };
 

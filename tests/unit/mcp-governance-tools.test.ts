@@ -87,11 +87,11 @@ function makeCap(over: Partial<Captures> = {}): Captures {
   };
 }
 
-function makeCtx(resolve: Resolver, cap: Captures): McpContext {
+function makeCtx(resolve: Resolver, cap: Captures, actor?: McpContext["actor"]): McpContext {
   return {
     organizationId: ORG,
     role: "agent",
-    actor: { type: "ai_agent", id: "run_1", role: "agent", api_token_id: "tok" },
+    actor: actor ?? { type: "ai_agent", id: "run_1", role: "agent", api_token_id: "tok" },
     apiTokenId: "tok",
     requestId: "req",
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -233,6 +233,12 @@ describe("crm_assign_conversation", () => {
 // crm_manage_tags
 // ---------------------------------------------------------------------------
 
+// A régua do agente de IA ("IA aplica sozinha", sugestão, vocabulário — 1046)
+// está em tests/unit/leva3-ia-aplica-etiqueta.test.ts. Aqui fica a escrita
+// comum, que pessoa e token de integração continuam usando como sempre.
+const ctxDePessoa = (resolve: Resolver, cap: Captures): McpContext =>
+  makeCtx(resolve, cap, { type: "user", id: USER_A });
+
 describe("crm_manage_tags", () => {
   const withTags = (table: string, tags: string[] | null): Resolver => (q) =>
     q.terminal === "maybeSingle" && q.table === table
@@ -243,7 +249,7 @@ describe("crm_manage_tags", () => {
     const cap = makeCap();
     const res = (await crmManageTags.handler(
       { target_kind: "conversation", target_id: CONV, add: ["VIP"], remove: ["a"] },
-      makeCtx(withTags("conversations", ["a", "b"]), cap),
+      ctxDePessoa(withTags("conversations", ["a", "b"]), cap),
     )) as { tags: string[] };
 
     expect(res.tags.sort()).toEqual(["b", "vip"]);
@@ -254,7 +260,7 @@ describe("crm_manage_tags", () => {
     const cap = makeCap();
     await crmManageTags.handler(
       { target_kind: "contact", target_id: CONV, add: ["novo"], remove: undefined },
-      makeCtx(withTags("contacts", []), cap),
+      ctxDePessoa(withTags("contacts", []), cap),
     );
     expect(cap.updates).toContainEqual({ table: "contacts", values: { tags: ["novo"] } });
   });
@@ -266,7 +272,7 @@ describe("crm_manage_tags", () => {
     const cap = makeCap();
     const res = (await crmManageTags.handler(
       { target_kind: "contact", target_id: CONV, add: undefined, remove: ["vip"] },
-      makeCtx(withTags("contacts", ["VIP"]), cap),
+      ctxDePessoa(withTags("contacts", ["VIP"]), cap),
     )) as { tags: string[] };
 
     expect(res.tags).toEqual([]);
@@ -278,7 +284,7 @@ describe("crm_manage_tags", () => {
     await expect(
       crmManageTags.handler(
         { target_kind: "conversation", target_id: CONV, add: ["x".repeat(41)], remove: undefined },
-        makeCtx(withTags("conversations", []), cap),
+        ctxDePessoa(withTags("conversations", []), cap),
       ),
     ).rejects.toThrow();
   });
@@ -289,7 +295,7 @@ describe("crm_manage_tags", () => {
     await expect(
       crmManageTags.handler(
         { target_kind: "conversation", target_id: CONV, add: ["extra"], remove: undefined },
-        makeCtx(withTags("conversations", existing), cap),
+        ctxDePessoa(withTags("conversations", existing), cap),
       ),
     ).rejects.toThrow();
   });
@@ -299,7 +305,7 @@ describe("crm_manage_tags", () => {
     await expect(
       crmManageTags.handler(
         { target_kind: "lead", target_id: CONV, add: ["x"], remove: undefined },
-        makeCtx(() => ({ data: null, error: null }), cap),
+        ctxDePessoa(() => ({ data: null, error: null }), cap),
       ),
     ).rejects.toThrow(/target_not_found/);
   });
@@ -309,7 +315,7 @@ describe("crm_manage_tags", () => {
     await expect(
       crmManageTags.handler(
         { target_kind: "conversation", target_id: CONV, add: undefined, remove: undefined },
-        makeCtx(withTags("conversations", []), cap),
+        ctxDePessoa(withTags("conversations", []), cap),
       ),
     ).rejects.toThrow();
   });
@@ -332,7 +338,7 @@ describe("crm_manage_tags emite tag_added como a tela", () => {
     const cap = makeCap({ rpcResult: { data: { observado: true }, error: null } });
     await crmManageTags.handler(
       { target_kind: "contact", target_id: CONTACT, add: ["VCA", "antiga"], remove: undefined },
-      makeCtx(linha("contacts", { id: CONTACT, tags: ["antiga"] }), cap),
+      ctxDePessoa(linha("contacts", { id: CONTACT, tags: ["antiga"] }), cap),
     );
 
     const [evento, ...resto] = emitidos(cap);
@@ -358,7 +364,7 @@ describe("crm_manage_tags emite tag_added como a tela", () => {
     const cap = makeCap({ rpcResult: { data: { observado: true }, error: null } });
     await crmManageTags.handler(
       { target_kind: "lead", target_id: CONV, add: ["vca"], remove: undefined },
-      makeCtx(linha("crm_leads", { id: CONV, tags: [], contact_id: CONTACT }), cap),
+      ctxDePessoa(linha("crm_leads", { id: CONV, tags: [], contact_id: CONTACT }), cap),
     );
 
     expect(emitidos(cap)).toEqual([
@@ -379,7 +385,7 @@ describe("crm_manage_tags emite tag_added como a tela", () => {
     const cap = makeCap();
     await crmManageTags.handler(
       { target_kind: "contact", target_id: CONTACT, add: ["vca"], remove: undefined },
-      makeCtx(linha("contacts", { id: CONTACT, tags: ["vca"] }), cap),
+      ctxDePessoa(linha("contacts", { id: CONTACT, tags: ["vca"] }), cap),
     );
     expect(emitidos(cap)).toEqual([]);
   });
@@ -388,7 +394,7 @@ describe("crm_manage_tags emite tag_added como a tela", () => {
     const cap = makeCap();
     await crmManageTags.handler(
       { target_kind: "contact", target_id: CONTACT, add: undefined, remove: ["vca"] },
-      makeCtx(linha("contacts", { id: CONTACT, tags: ["vca"] }), cap),
+      ctxDePessoa(linha("contacts", { id: CONTACT, tags: ["vca"] }), cap),
     );
     expect(emitidos(cap)).toEqual([]);
   });
@@ -397,7 +403,7 @@ describe("crm_manage_tags emite tag_added como a tela", () => {
     const cap = makeCap();
     await crmManageTags.handler(
       { target_kind: "conversation", target_id: CONV, add: ["vca"], remove: undefined },
-      makeCtx(linha("conversations", { id: CONV, tags: [] }), cap),
+      ctxDePessoa(linha("conversations", { id: CONV, tags: [] }), cap),
     );
     expect(emitidos(cap)).toEqual([]);
   });
@@ -406,7 +412,7 @@ describe("crm_manage_tags emite tag_added como a tela", () => {
     const cap = makeCap({ rpcResult: { data: null, error: { message: "fora do ar" } } });
     const res = (await crmManageTags.handler(
       { target_kind: "contact", target_id: CONTACT, add: ["vca"], remove: undefined },
-      makeCtx(linha("contacts", { id: CONTACT, tags: [] }), cap),
+      ctxDePessoa(linha("contacts", { id: CONTACT, tags: [] }), cap),
     )) as { tags: string[] };
     expect(res.tags).toEqual(["vca"]);
     expect(cap.updates).toContainEqual({ table: "contacts", values: { tags: ["vca"] } });

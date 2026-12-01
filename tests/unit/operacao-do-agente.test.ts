@@ -465,11 +465,37 @@ describe("listar marcadores", () => {
     const lista = await listarMarcadores(deps(db));
 
     expect(lista).toEqual([
-      { marcador: "urgente", conversas: 2, oficial: true },
-      { marcador: "vip", conversas: 1, oficial: false },
-      { marcador: "nunca-usado", conversas: 0, oficial: true },
+      // Visual antigo (sem `settings.redesign.ligado`): a régua da 1046 não vale, a IA aplica tudo.
+      { marcador: "urgente", conversas: 2, oficial: true, ia_aplica: true },
+      { marcador: "vip", conversas: 1, oficial: false, ia_aplica: true },
+      { marcador: "nunca-usado", conversas: 0, oficial: true, ia_aplica: true },
     ]);
     // Marcador de outro tenant não entra — o filtro de organização é o que separa.
     expect(lista.map((m) => m.marcador)).not.toContain("de-outra-empresa");
+  });
+
+  it("novo visual: a lista curada da tela entra como oficial e só a marcada tem ia_aplica", async () => {
+    const db = makeDb();
+    (db.tabelas as unknown as Record<string, unknown[]>).organizations = [
+      {
+        id: ORG_ID,
+        settings: {
+          tags: [{ tag: "Lead Quente", ia_aplica: true }, { tag: "orcamento" }, "antiga"],
+          redesign: { ligado: true },
+        },
+      },
+    ];
+    (db.tabelas as unknown as Record<string, unknown[]>).conversations = [
+      { id: "c1", organization_id: ORG_ID, tags: ["orcamento", "antiga"] },
+      { id: "c2", organization_id: ORG_ID, tags: ["orcamento"] },
+    ];
+
+    const lista = await listarMarcadores(deps(db));
+
+    expect(lista).toEqual([
+      { marcador: "orcamento", conversas: 2, oficial: true, ia_aplica: false },
+      { marcador: "antiga", conversas: 1, oficial: true, ia_aplica: false },
+      { marcador: "lead quente", conversas: 0, oficial: true, ia_aplica: true },
+    ]);
   });
 });

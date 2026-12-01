@@ -7151,5 +7151,15 @@
   "1 negócio criado este mês": "本月创建 1 个商机",
   "{n} negócios criados este mês": "本月创建 {n} 个商机",
   "contra o mês anterior": "较上月",
-  "criados pelas automações este mês": "本月由自动化创建"
+  "criados pelas automações este mês": "本月由自动化创建",
+  "O vocabulário chegou ao limite de etiquetas. Exclua ou junte alguma antes.": "词汇表已达到标签上限。请先删除或合并一个标签。",
+  "A IA vai aplicar esta etiqueta sozinha.": "AI 将自动应用此标签。",
+  "A IA vai só sugerir esta etiqueta para a equipe aprovar.": "AI 只会建议此标签，由团队批准。",
+  "IA aplica sozinha": "AI 自动应用",
+  "Ligada: a IA aplica sem perguntar. Desligada: a IA só sugere, e a equipe aprova em IA › Sugestões.": "开启：AI 无需询问直接应用。关闭：AI 只提出建议，由团队在 AI › 建议 中批准。",
+  "Aplicar a etiqueta": "应用标签",
+  "O registro desta sugestão não está mais disponível.": "此建议对应的记录已不可用。",
+  "A etiqueta não está mais no vocabulário.": "该标签已不在词汇表中。",
+  "O registro já tem o máximo de 20 etiquetas. Tire alguma antes de aprovar.": "该记录已达到 20 个标签的上限。请先移除一个再批准。",
+  "Não foi possível aplicar a etiqueta. Tente de novo.": "无法应用标签。请重试。"
 }

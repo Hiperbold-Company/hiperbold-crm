@@ -26,7 +26,7 @@ import { corDeEtiquetaValida, normalizarCorDeEtiqueta } from "@/lib/tags/cor-da-
 export const TAG_MAX = 60;
 
 /** Ações do vocabulário. Cada uma é uma operação atômica do banco. */
-export const ACOES_DE_VOCABULARIO = ["renomear", "juntar", "excluir", "definir_cor", "criar"] as const;
+export const ACOES_DE_VOCABULARIO = ["renomear", "juntar", "excluir", "definir_cor", "criar", "definir_ia_aplica"] as const;
 export type AcaoDeVocabulario = (typeof ACOES_DE_VOCABULARIO)[number];
 
 export const tagSchema = z
@@ -65,8 +65,28 @@ export const vocabularioDeTagsSchema = z
     tag: tagSchema,
     destino: tagSchema.nullish(),
     cor: corDeEtiquetaSchema.nullish(),
+    /** "IA aplica sozinha" (migration 1046): só na ação `definir_ia_aplica`. */
+    ia_aplica: z.boolean({ error: "ia_aplica_invalido" }).optional(),
   })
   .superRefine((valor, ctx) => {
+    if (valor.acao === "definir_ia_aplica") {
+      // Liga ou desliga: o booleano é obrigatório, e nada de destino nem cor —
+      // aceitar faria a tela prometer duas coisas e a rota fazer uma.
+      if (valor.ia_aplica === undefined) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["ia_aplica"], message: "ia_aplica_obrigatorio" });
+      }
+      if (valor.destino != null) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["destino"], message: "destino_invalido_para_acao" });
+      }
+      if (valor.cor != null) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["cor"], message: "cor_invalida_para_acao" });
+      }
+      return;
+    }
+    if (valor.ia_aplica !== undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["ia_aplica"], message: "ia_aplica_invalido_para_acao" });
+      return;
+    }
     if (valor.acao === "criar") {
       // `criar` nasce no vocabulário curado (a rota grava em `settings.tags`, sem
       // passar pela função de banco): o nome cabe no teto de 40 da normalização

@@ -1804,6 +1804,15 @@ export const AUDIT_ACTIONS = [
   "pipeline.card_lines_updated",
   /** "Pedir acesso" da tela 403: o pedido virou aviso para os administradores. */
   "access.requested",
+  /**
+   * Sugestão de etiqueta do agente de IA (migration 1046): a IA quis pôr uma
+   * etiqueta não marcada "IA aplica sozinha" (`created`), e a equipe aprovou —
+   * a etiqueta foi aplicada — (`accepted`) ou recusou (`dismissed`).
+   * metadata: nome da etiqueta e alvo; nunca dado do contato.
+   */
+  "tag_suggestion.created",
+  "tag_suggestion.accepted",
+  "tag_suggestion.dismissed",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
