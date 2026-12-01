@@ -18078,6 +18078,10 @@ export type Database = {
       };
       fn_cobranca_liberar_suspensoes: { Args: { p_ator: string }; Returns: number };
       fn_cobranca_ligada: { Args: Record<PropertyKey, never>; Returns: boolean };
+      fn_cobranca_numeros_da_plataforma: {
+        Args: { p_fim: string; p_inicio: string };
+        Returns: Json;
+      };
       fn_cobranca_reconciliaveis: {
         Args: Record<PropertyKey, never>;
         Returns: {

@@ -5,6 +5,7 @@ import { CopiarLinkDePagamento } from "@/components/admin/cobranca/CopiarLinkDeP
 import { PlataformaTela } from "@/components/redesign/PlataformaTela";
 import { requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
 import { toleranciaDias } from "@/lib/cobranca/configuracao";
+import { kpisDosNumeros, lerNumerosDaPlataforma } from "@/lib/cobranca/numeros-da-plataforma";
 import { ROTULO_DO_ERRO, ROTULO_DO_ESTADO } from "@/lib/cobranca/rotulos";
 import { leituraAtrasada, lerVisaoGeral, montarChecklist } from "@/lib/cobranca/visao-geral";
 import type { ErroDeLeitura, EstadoDaAssinatura } from "@/lib/cobranca/vocabulario";
@@ -81,6 +82,8 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   const quando = (v: string | null) => (v ? data.format(new Date(v)) : "—");
   const agora = new Date();
   const novoVisual = await redesignNaRequisicao();
+  // Números do topo (assinatura Hiperbold, billing_*): acessórios, falha vira null e a tela mostra "—".
+  const numeros = novoVisual ? await lerNumerosDaPlataforma(admin, agora) : null;
   // Sem `?aba=`: com o redesign a lista de assinaturas é a porta da tela; o clássico segue na visão geral.
   const inicial: AbaDaCobranca = abaPedida ?? (novoVisual && pagantes.length > 0 ? "clientes" : "visao-geral");
 
@@ -176,7 +179,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   // dependem de dado que não existe; as abas reais ficam no corpo.
   if (novoVisual) {
     return (
-      <PlataformaTela titulo={t("Cobrança")} subtitulo={subtitulo}>
+      <PlataformaTela titulo={t("Cobrança")} subtitulo={subtitulo} kpis={kpisDosNumeros(numeros, t)}>
         <div className="space-y-6">{corpo}</div>
       </PlataformaTela>
     );
