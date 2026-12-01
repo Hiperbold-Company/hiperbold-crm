@@ -7029,5 +7029,7 @@
   "Em andamento, aguardando você": "进行中，等待您处理",
   "Em andamento, aguardando o cliente": "进行中，等待客户",
   "Passou para atendimento humano": "已转人工客服",
-  "Encerrado sem necessidade": "因无需处理而关闭"
+  "Encerrado sem necessidade": "因无需处理而关闭",
+  "Onde aparece no menu": "在菜单中的位置",
+  "Não aparece no menu": "不显示在菜单中"
 }

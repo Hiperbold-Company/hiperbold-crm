@@ -11897,5 +11897,7 @@
   "Em andamento, aguardando você": "Devam ediyor, sizi bekliyor",
   "Em andamento, aguardando o cliente": "Devam ediyor, müşteri bekleniyor",
   "Passou para atendimento humano": "İnsan temsilciye devredildi",
-  "Encerrado sem necessidade": "Gerek kalmadığı için kapatıldı"
+  "Encerrado sem necessidade": "Gerek kalmadığı için kapatıldı",
+  "Onde aparece no menu": "Menüde göründüğü yer",
+  "Não aparece no menu": "Menüde görünmez"
 }

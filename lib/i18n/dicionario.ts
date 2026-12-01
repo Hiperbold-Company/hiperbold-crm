@@ -29964,6 +29964,8 @@ export const DICIONARIO: Traducoes = {
   "Em andamento, aguardando o cliente": { es: "En curso, esperando al cliente" },
   "Passou para atendimento humano": { es: "Pasó a atención humana" },
   "Encerrado sem necessidade": { es: "Cerrado por no ser necesario" },
+  "Onde aparece no menu": { es: "Dónde aparece en el menú" },
+  "Não aparece no menu": { es: "No aparece en el menú" },
 };
 
 /**

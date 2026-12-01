@@ -15456,5 +15456,7 @@
   "Em andamento, aguardando você": "In progress, waiting for you",
   "Em andamento, aguardando o cliente": "In progress, waiting for the customer",
   "Passou para atendimento humano": "Handed to a human agent",
-  "Encerrado sem necessidade": "Closed as unnecessary"
+  "Encerrado sem necessidade": "Closed as unnecessary",
+  "Onde aparece no menu": "Where it appears in the menu",
+  "Não aparece no menu": "Does not appear in the menu"
 }
