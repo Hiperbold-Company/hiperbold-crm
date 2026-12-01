@@ -151,11 +151,13 @@ export function fraseDaExecucao(toolCalls: unknown, contexto: ContextoDaFrase): 
   if (acoes.length === 0) return contexto.t(FRASE_SO_CONSULTA);
 
   const prioridade = (c: Chamada) =>
-    Object.hasOwn(REGRAS, c.nome) ? REGRAS[c.nome].prioridade : PRIORIDADE_DA_DESCONHECIDA;
+    (Object.hasOwn(REGRAS, c.nome) ? REGRAS[c.nome]?.prioridade : undefined) ?? PRIORIDADE_DA_DESCONHECIDA;
   // `sort` é estável: empate fica na ordem em que aconteceu.
   const [principal] = [...acoes].sort((a, b) => prioridade(b) - prioridade(a));
-  const frase = Object.hasOwn(REGRAS, principal.nome)
-    ? REGRAS[principal.nome].frase(principal.args, contexto)
+  if (!principal) return contexto.t(FRASE_SO_CONSULTA);
+  const regra = Object.hasOwn(REGRAS, principal.nome) ? REGRAS[principal.nome] : undefined;
+  const frase = regra
+    ? regra.frase(principal.args, contexto)
     : contexto.t(FRASE_FERRAMENTA_DESCONHECIDA).replace("{nome}", principal.nome);
 
   const outras = acoes.length - 1;

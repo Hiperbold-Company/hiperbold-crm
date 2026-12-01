@@ -8,6 +8,8 @@
  * porque é assim que o operador pensa depois de configurar o painel: "troquei o
  * modelo do classificador de estágio, está funcionando?".
  */
+import { FUSO_PADRAO } from "@/lib/mensagens-agendadas/horario";
+import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { z } from "zod";
 import type { NextRequest } from "next/server";
 
@@ -275,7 +277,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     contar(inicioDoDiaNoFuso(agora, org.timezone)),
   ]);
 
-  const fraseDe = await frasesDasExecucoes(db, org.orgId, linhasLidas, t, org.timezone, tagDeIdioma(authz.user.idioma));
+  const fraseDe = await frasesDasExecucoes(db, org.orgId, linhasLidas, t, org.timezone ?? FUSO_PADRAO, tagDeIdioma(normalizarIdioma(authz.user.idioma)));
 
   const execucoes = linhasLidas.map((l) => {
     const ponto = PONTO_POR_ID.get(l.purpose);
