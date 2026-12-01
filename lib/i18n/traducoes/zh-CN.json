@@ -7086,5 +7086,9 @@
   "este aparelho": "此设备",
   "Último uso": "最近使用",
   "Os avisos no celular não estão configurados nesta instalação.": "此安装未配置手机通知。",
-  "Muitos testes seguidos. Espere um minuto e tente de novo.": "连续测试次数过多。请等待一分钟后重试。"
+  "Muitos testes seguidos. Espere um minuto e tente de novo.": "连续测试次数过多。请等待一分钟后重试。",
+  "Rodando em": "运行中",
+  "Negócios abertos que ainda têm tarefa pendente deste plano.": "仍有该计划待办任务的未结商机。",
+  "Plano ligado": "计划已开启",
+  "Funil do plano (opcional)": "计划漏斗（可选）"
 }

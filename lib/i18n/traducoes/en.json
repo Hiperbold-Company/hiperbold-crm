@@ -15508,5 +15508,9 @@
   "este aparelho": "this device",
   "Último uso": "Last used",
   "Os avisos no celular não estão configurados nesta instalação.": "Mobile notifications are not set up on this installation.",
-  "Muitos testes seguidos. Espere um minuto e tente de novo.": "Too many tests in a row. Wait a minute and try again."
+  "Muitos testes seguidos. Espere um minuto e tente de novo.": "Too many tests in a row. Wait a minute and try again.",
+  "Rodando em": "Running in",
+  "Negócios abertos que ainda têm tarefa pendente deste plano.": "Open deals that still have a pending task from this plan.",
+  "Plano ligado": "Plan on",
+  "Funil do plano (opcional)": "Plan pipeline (optional)"
 }

@@ -67,6 +67,10 @@ export interface PlanoDeTarefas {
   id: string;
   nome: string;
   descricao: string | null;
+  /** Funil a que o plano se aplica; `null` = todos os funis. */
+  pipeline_id: string | null;
+  /** Plano desligado não é aplicado. Plano antigo (sem o campo) lê como ligado. */
+  ativo: boolean;
   passos: PassoDePlano[];
 }
 
@@ -94,6 +98,10 @@ export const planoSchema = z.object({
   id: z.string().trim().min(1).max(64),
   nome: z.string().trim().min(1).max(LIMITES_DO_PLANO.nome),
   descricao: z.string().max(LIMITES_DO_PLANO.descricao).nullish(),
+  // Opcionais e SEM default: plano gravado antes destes campos segue válido
+  // (leitura tolerante, sem migration de dados). Ausente = todos os funis / ligado.
+  pipeline_id: z.string().uuid().nullish(),
+  ativo: z.boolean().optional(),
   passos: z.array(passoSchema).min(1).max(LIMITES_DO_PLANO.passos),
 });
 
@@ -142,6 +150,8 @@ export function lePlanosDoSettings(settings: unknown): PlanoDeTarefas[] {
         id: plano.data.id,
         nome: plano.data.nome,
         descricao: plano.data.descricao ?? null,
+        pipeline_id: plano.data.pipeline_id ?? null,
+        ativo: plano.data.ativo ?? true,
         passos: ordenados.map((passo, indice) => ({
           ordem: indice + 1,
           titulo: passo.titulo,
@@ -158,6 +168,10 @@ export function lePlanosDoSettings(settings: unknown): PlanoDeTarefas[] {
 export type CodigoDaAplicacao =
   /** O `plano_id` não está em `settings.task_plans` (nunca existe). */
   | "plano_nao_encontrado"
+  /** O plano existe, mas está desligado: não é oferecido nem aplicado. */
+  | "plano_desligado"
+  /** O plano é de um funil e o negócio está em outro. */
+  | "outro_funil"
   /** Aplicar plano é aplicar a UM negócio: sem `leadId`, não há timeline nem dono. */
   | "sem_alvo"
   /** Os códigos de `criarTarefaInterna`, repassados intactos. */
@@ -216,6 +230,7 @@ export async function aplicarPlanoDeTarefas(
     (p) => p.id === planoId,
   );
   if (!plano) return { ok: false, codigo: "plano_nao_encontrado" };
+  if (!plano.ativo) return { ok: false, codigo: "plano_desligado" };
 
   const marca = await jaFoiAplicado(db, organizationId, leadId, planoId);
   if (marca.erro) return { ok: false, codigo: "falha", erro: marca.erro };
@@ -238,6 +253,9 @@ export async function aplicarPlanoDeTarefas(
   if (negocio.erro) return { ok: false, codigo: "falha", erro: negocio.erro };
   const lead = negocio.lead;
   if (!lead) return { ok: false, codigo: "sem_alvo" };
+  if (plano.pipeline_id && lead.pipeline_id !== plano.pipeline_id) {
+    return { ok: false, codigo: "outro_funil" };
+  }
 
   const contactId = lead.contact_id ?? null;
   const contato = contactId
@@ -337,10 +355,10 @@ async function lerNegocioDoPlano(
   db: Db,
   organizationId: string,
   leadId: string,
-): Promise<{ lead: LeadDoPedido | null; erro?: string }> {
+): Promise<{ lead: (LeadDoPedido & { pipeline_id?: string | null }) | null; erro?: string }> {
   try {
-    const lead = await db.queryOne<LeadDoPedido>(
-      `select id, title, contact_id, owner_user_id
+    const lead = await db.queryOne<LeadDoPedido & { pipeline_id?: string | null }>(
+      `select id, title, contact_id, owner_user_id, pipeline_id
          from crm_leads
         where id = $1
           and organization_id = $2
@@ -375,4 +393,62 @@ async function lerContatoDoPlano(
   } catch {
     return null;
   }
+}
+
+/**
+ * O plano é oferecido a este negócio? Ligado, e do funil dele (ou de todos).
+ * É a MESMA pergunta que `aplicarPlanoDeTarefas` faz — quem lista planos para
+ * aplicar num negócio filtra por aqui.
+ */
+export function planoServeAoNegocio(
+  plano: Pick<PlanoDeTarefas, "ativo" | "pipeline_id">,
+  pipelineDoNegocio: string | null | undefined,
+): boolean {
+  if (!plano.ativo) return false;
+  return !plano.pipeline_id || plano.pipeline_id === pipelineDoNegocio;
+}
+
+/**
+ * "RODANDO EM" — quantos negócios têm cada plano em andamento.
+ *
+ * Regra: negócios ABERTOS (`crm_leads.status = 'open'`) onde o plano foi
+ * aplicado (marca `task_plan_applied`) e que ainda têm pelo menos uma tarefa
+ * PENDENTE ou EM ANDAMENTO DAQUELE PLANO — a ligação é `payload.tarefa_ids` da
+ * marca, que lista as tarefas que a aplicação criou. Um negócio conta uma vez
+ * por plano. Ganhou/perdeu, ou acabou as tarefas, sai da conta.
+ *
+ * Uma consulta agregada no banco (nada de somar linhas em TypeScript). Plano
+ * sem negócio rodando não aparece no mapa: quem lê trata a ausência como 0.
+ * O `@>` evita erro quando `tarefa_ids` falta ou não é lista (marca antiga).
+ */
+export async function contarNegociosRodando(
+  db: Db,
+  organizationId: string,
+): Promise<Record<string, number>> {
+  const linhas = await db.query<{ plano_id: string | null; n: number | string }>(
+    `select a.payload->>'plano_id' as plano_id,
+            count(distinct a.lead_id) as n
+       from crm_lead_activities a
+       join crm_leads l
+         on l.id = a.lead_id
+        and l.organization_id = a.organization_id
+      where a.organization_id = $1
+        and a.type = 'task_plan_applied'
+        and l.status = 'open'
+        and exists (
+              select 1
+                from crm_tasks t
+               where t.organization_id = a.organization_id
+                 and t.lead_id = a.lead_id
+                 and t.status in ('pending', 'in_progress')
+                 and a.payload->'tarefa_ids' @> to_jsonb(t.id::text)
+            )
+      group by 1`,
+    [organizationId],
+  );
+  const mapa: Record<string, number> = {};
+  for (const linha of linhas) {
+    if (linha.plano_id) mapa[linha.plano_id] = Number(linha.n);
+  }
+  return mapa;
 }

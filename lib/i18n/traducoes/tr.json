@@ -11949,5 +11949,9 @@
   "este aparelho": "bu cihaz",
   "Último uso": "Son kullanım",
   "Os avisos no celular não estão configurados nesta instalação.": "Bu kurulumda mobil bildirimler yapılandırılmamış.",
-  "Muitos testes seguidos. Espere um minuto e tente de novo.": "Art arda çok fazla test. Bir dakika bekleyip tekrar deneyin."
+  "Muitos testes seguidos. Espere um minuto e tente de novo.": "Art arda çok fazla test. Bir dakika bekleyip tekrar deneyin.",
+  "Rodando em": "Şurada çalışıyor",
+  "Negócios abertos que ainda têm tarefa pendente deste plano.": "Bu plandan hâlâ bekleyen görevi olan açık fırsatlar.",
+  "Plano ligado": "Plan açık",
+  "Funil do plano (opcional)": "Plan hunisi (isteğe bağlı)"
 }
