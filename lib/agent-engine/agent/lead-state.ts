@@ -235,7 +235,7 @@ export async function getLeadState(
  */
 export async function applyLeadStateUpdate(
   db: Queryable,
-  ids: { tenantId: string; leadId: string; jobId?: string | null },
+  ids: { tenantId: string; leadId: string; jobId?: string | null; agentId?: string | null },
   rawInput: unknown,
 ): Promise<LeadStateUpdateResult> {
   const forbidden = findForbiddenKey(rawInput);
@@ -285,13 +285,15 @@ export async function applyLeadStateUpdate(
   // um lugar só. Trigger não serviria: do lado do banco, "escreveu o mesmo
   // valor de novo" é indistinguível de "não escreveu".
   const upsert = `
-    insert into lead_state (organization_id, contact_id, stage, qualification, next_action, next_action_seq)
-    values ($1, $2, $3, $4::jsonb, $5, case when $6::boolean then 1 else 0 end)
+    insert into lead_state (organization_id, contact_id, stage, qualification, next_action, next_action_seq, next_action_agent_id)
+    values ($1, $2, $3, $4::jsonb, $5, case when $6::boolean then 1 else 0 end, case when $6::boolean then $7::uuid else null end)
     on conflict (organization_id, contact_id) do update
       set stage = excluded.stage,
           qualification = excluded.qualification,
           next_action = excluded.next_action,
           next_action_seq = lead_state.next_action_seq + case when $6::boolean then 1 else 0 end,
+          -- O agente da sugestão acompanha a reescrita da próxima ação (1035); fora dela, fica como estava.
+          next_action_agent_id = case when $6::boolean then $7::uuid else lead_state.next_action_agent_id end,
           updated_at = now()
     returning *`;
   const upsertParams = [
@@ -301,6 +303,7 @@ export async function applyLeadStateUpdate(
     JSON.stringify(qualification),
     nextAction,
     novaProximaAcao !== undefined,
+    ids.agentId ?? null,
   ];
 
   let state: LeadStateRow;
@@ -309,7 +312,7 @@ export async function applyLeadStateUpdate(
       `with up as (${upsert}),
        tr as (
          insert into lead_state_transitions (organization_id, contact_id, job_id, from_stage, to_stage, reason)
-         values ($1, $2, $7, $8, $3, $9)
+         values ($1, $2, $8, $9, $3, $10)
        )
        select * from up`,
       [...upsertParams, ids.jobId ?? null, transition.from, transition.reason ?? null],

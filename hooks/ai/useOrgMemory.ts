@@ -34,6 +34,9 @@ export interface OrgMemoryEntryRow {
    * dos agentes — é o que faz a programação da semana passada sair sozinha.
    */
   valid_until: string | null;
+  /** Agente que sugeriu o aprendizado; `null`/ausente = pessoa, flywheel ou anterior ao vínculo. */
+  agent_id?: string | null;
+  agent_name?: string | null;
 }
 export interface OrgMemoryState {
   document: OrgMemoryDocument | null;

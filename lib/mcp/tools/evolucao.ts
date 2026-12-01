@@ -13,13 +13,15 @@
  */
 import { z } from "zod";
 
+import { logger } from "@/lib/logger";
+
 import {
   LIMIAR_PADRAO_BUSCA,
   buscarConhecimento,
   resolverAcervoDoAgente,
 } from "@/lib/ai/knowledge/busca";
 import { dataIsoNoFuso, fusoDaOrganizacao } from "@/lib/propostas/data-no-fuso";
-import type { McpToolDefinition } from "../types";
+import type { McpContext, McpToolDefinition } from "../types";
 
 // ---------------------------------------------------------------------------
 // buscar no acervo
@@ -207,6 +209,42 @@ const gravarMemoriaInputShape = {
   valido_ate: z.string().date().optional(),
 };
 
+/**
+ * O agente por trás de uma escrita do MCP, para a coluna "Agente" da Memória.
+ *
+ * `Actor.id` de um `ai_agent` é ambíguo (ver `lib/operacao/autoria.ts`): o runtime pode mandar o id do
+ * AGENTE, o MCP externo manda o id do RUN ou do token. Por isso resolve-se nas duas tabelas, sempre
+ * filtrando a organização, e só devolve o que existe — gravar o id cru numa coluna com FK recusaria a
+ * escrita com 23503. Qualquer falha ou ausência vira `null` ("—" na tela): a coluna é acessória e nunca
+ * pode derrubar a sugestão.
+ */
+export async function agenteDaEscrita(
+  supabase: McpContext["supabase"],
+  organizationId: string,
+  actor: McpContext["actor"],
+): Promise<string | null> {
+  if (actor?.type !== "ai_agent") return null;
+  try {
+    const { data: agente } = await supabase
+      .from("ai_agents")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("id", actor.id)
+      .maybeSingle();
+    if (agente?.id) return agente.id as string;
+    const { data: run } = await supabase
+      .from("ai_agent_runs")
+      .select("agent_id")
+      .eq("organization_id", organizationId)
+      .eq("id", actor.id)
+      .maybeSingle();
+    return (run?.agent_id as string | null | undefined) ?? null;
+  } catch (err) {
+    logger.warn("agente da memoria nao resolvido", { err: String(err) });
+    return null;
+  }
+}
+
 export const crmSaveOrgMemory: McpToolDefinition<typeof gravarMemoriaInputShape> = {
   name: "crm_save_org_memory",
   description:
@@ -245,9 +283,12 @@ export const crmSaveOrgMemory: McpToolDefinition<typeof gravarMemoriaInputShape>
       );
     }
 
+    const agentId = await agenteDaEscrita(ctx.supabase, ctx.organizationId, ctx.actor);
+
     const { data, error } = await ctx.supabase
       .from("org_memory_entries")
       .insert({
+        agent_id: agentId,
         organization_id: ctx.organizationId,
         title: input.titulo,
         body: input.corpo,

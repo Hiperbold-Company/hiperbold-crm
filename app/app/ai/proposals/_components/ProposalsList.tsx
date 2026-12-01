@@ -30,6 +30,7 @@ interface LinhaDeSugestao {
   negocio: string;
   quando: string;
   decididaPor: string | null;
+  agente: string | null;
   pendente?: PropostaPendente;
 }
 
@@ -56,6 +57,7 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
         negocio: [p.lead_title, p.contact_name].filter(Boolean).join(" · "),
         quando: p.proposed_at,
         decididaPor: null,
+        agente: p.agent_name ?? null,
         pendente: p,
       })),
       ...(data?.history ?? []).map((d): LinhaDeSugestao => ({
@@ -65,6 +67,7 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
         negocio: d.lead_title,
         quando: d.decided_at,
         decididaPor: d.decided_by,
+        agente: d.agent_name ?? null,
       })),
     ];
     const n = (s: LinhaDeSugestao["situacao"]) => linhas.filter((l) => l.situacao === s).length;
@@ -104,6 +107,7 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
               </span>
             ),
           },
+          { id: "agente", titulo: t("Agente"), celula: (l) => <span>{l.agente ?? "—"}</span> },
           {
             id: "quando",
             titulo: t("Quando"),
