@@ -98,7 +98,12 @@ export function UsageClient() {
           </div>
         ) : (
           <>
-            <UsageTable tenants={visiveis} todos={usageData.tenants} range={range} />
+            <UsageTable
+              tenants={visiveis}
+              todos={usageData.tenants}
+              range={range}
+              semEmpresaMb={usageData.armazenamento_sem_empresa_mb}
+            />
             <UsageCharts series={usageData.series} />
           </>
         )}

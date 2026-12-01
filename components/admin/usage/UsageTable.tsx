@@ -13,6 +13,7 @@ import { ChartBar } from "@/lib/ui/icons";
 import type { UsageTenantRow } from "@/app/api/v1/admin/usage/route";
 import type { UsageRange } from "@/hooks/useAdminUsage";
 import { formatCentsUSD } from "@/lib/money";
+import { formatarMb } from "@/lib/admin/armazenamento";
 import { useT } from "@/hooks/i18n/useT";
 import { useRedesign } from "@/lib/redesign/contexto";
 import { iniciaisDe, PlataformaVazio } from "@/components/redesign/PlataformaTela";
@@ -76,9 +77,30 @@ interface UsageTableProps {
   range: UsageRange;
   /** Tudo o que o período trouxe: o CSV exporta isto, mesmo com a lista recortada pela busca. */
   todos?: UsageTenantRow[];
+  /** Storage fora de qualquer empresa (MB); `undefined`/`null` = sem leitura. Só no novo visual. */
+  semEmpresaMb?: number | null;
 }
 
-export function UsageTable({ tenants, range, todos }: UsageTableProps) {
+function Armazenamento({ row }: { row: UsageTenantRow }) {
+  const t = useT();
+  if (row.armazenamento_mb == null) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span data-testid="armazenamento">
+      {formatarMb(row.armazenamento_mb)}
+      {row.armazenamento_limite_mb != null && row.armazenamento_pct != null ? (
+        <span className="block text-xs font-normal text-muted-foreground">
+          {fmtPct(row.armazenamento_pct)} {t("do limite")} ({formatarMb(row.armazenamento_limite_mb)})
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function fmtPct(p: number): string {
+  return `${p.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+}
+
+export function UsageTable({ tenants, range, todos, semEmpresaMb }: UsageTableProps) {
   const t = useT();
   const ligado = useRedesign();
   if (tenants.length === 0) {
@@ -127,6 +149,7 @@ export function UsageTable({ tenants, range, todos }: UsageTableProps) {
               <TableHead className="text-right">{t("Invoc. AI")}</TableHead>
               <TableHead className="text-right">Tokens</TableHead>
               <TableHead className="text-right">{t("Custo AI")}</TableHead>
+              {ligado ? <TableHead className="text-right">{t("Armazenamento")}</TableHead> : null}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -172,8 +195,22 @@ export function UsageTable({ tenants, range, todos }: UsageTableProps) {
                 <TableCell className="text-right text-sm font-medium tabular-nums">
                   {fmtUSD(row.ai_cost_cents)}
                 </TableCell>
+                {ligado ? (
+                  <TableCell className="text-right text-sm tabular-nums">
+                    <Armazenamento row={row} />
+                  </TableCell>
+                ) : null}
               </TableRow>
             ))}
+            {ligado && semEmpresaMb != null && semEmpresaMb > 0 ? (
+              <TableRow data-testid="armazenamento-sem-empresa">
+                <TableCell className="text-sm text-muted-foreground">{t("Sem empresa")}</TableCell>
+                <TableCell colSpan={5} />
+                <TableCell className="text-right text-sm tabular-nums text-muted-foreground">
+                  {formatarMb(semEmpresaMb)}
+                </TableCell>
+              </TableRow>
+            ) : null}
           </TableBody>
         </Table>
       </div>
