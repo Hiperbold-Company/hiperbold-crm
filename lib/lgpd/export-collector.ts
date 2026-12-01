@@ -6,6 +6,7 @@
  * (admin client bypasses RLS). PII is NEVER logged — only ids and counts.
  */
 
+import { argumentosSemIdentificadores } from "@/lib/ai/confirmacao/argumentos-para-o-titular";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { agenteAtende } from "@/lib/ai/agents/no-ar";
 import {
@@ -911,7 +912,8 @@ export interface ExportPayload {
   }>;
   /**
    * Ações de ferramenta da IA que pediram confirmação humana (1049), para ele ou para as
-   * conversas dele, APAGADAS na anonimização. Os ids internos ficam fora.
+   * conversas dele, APAGADAS na anonimização. Os ids internos ficam fora, inclusive os UUIDs
+   * dentro de `dados` (`argumentosSemIdentificadores`).
    */
   ai_tool_confirmations?: Array<{
     ferramenta: string;
@@ -2216,7 +2218,8 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
             vistasDeFerramenta.add(l.id);
             ai_tool_confirmations.push({
               ferramenta: l.tool_name,
-              dados: l.args ?? {},
+              // Sem os ids internos (negócio, etapa, responsável): chave do sistema, não dado dele.
+              dados: argumentosSemIdentificadores(l.args),
               status: l.status,
               proposed_at: l.proposed_at,
               decided_at: l.decided_at,

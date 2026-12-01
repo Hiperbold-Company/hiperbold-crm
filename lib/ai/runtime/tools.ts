@@ -15,6 +15,7 @@ import { tool, type Tool } from "ai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { canonicalHash } from "@/lib/agent-engine/agent/tool-breaker";
 import { auditMcpToolCall } from "@/lib/mcp/audit";
 import { McpAuthError, ensureRole, ensureScope } from "@/lib/mcp/auth";
 import type { McpAuthResult } from "@/lib/mcp/auth";
@@ -149,6 +150,13 @@ export interface PickToolsInput {
     marcadas: ReadonlySet<string>;
     registrar: (ferramenta: string, argumentos: Record<string, unknown>) => Promise<unknown>;
   };
+  /**
+   * APROVAÇÃO de uma pendente (Leva 4): o hash dos argumentos que a equipe aprovou. A ponte
+   * refaz a higiene, a troca contato → negócio e o escopo; se os argumentos FINAIS, no ponto em
+   * que executaria, não são os gravados (o negócio aberto mudou, o escopo reescreveu algo), a
+   * ferramenta NÃO roda: a equipe aprovou outra coisa. Recusa com motivo `argumentos_mudaram`.
+   */
+  aprovacaoDeConfirmacao?: { argsHash: string };
 }
 
 /**
@@ -529,6 +537,14 @@ function wrapMcpTool(
         // fala não pode afirmar registro (o gate lê `nao_tentada`).
         if (def.category === "write" && input.confirmacao?.marcadas.has(def.name)) {
           return await input.confirmacao.registrar(def.name, { ...argsRecord });
+        }
+        if (input.aprovacaoDeConfirmacao && canonicalHash(argsRecord) !== input.aprovacaoDeConfirmacao.argsHash) {
+          return {
+            permitido: false,
+            motivo: "argumentos_mudaram",
+            mensagem:
+              "Os dados desta ação mudaram desde que ela foi pedida (o negócio ou o escopo não são mais os mesmos). Ela não foi executada.",
+          };
         }
 
         // O contato do turno como CONTEXTO ao lado de `ctx.organizationId`, e

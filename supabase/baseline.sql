@@ -108532,7 +108532,7 @@ create policy tenant_isolation_ai_tools_confirmacao_all on public.ai_tools_confi
   using (organization_id in (select public.fn_user_org_ids()));
 
 comment on table public.ai_tools_confirmacao is
-  'Migration 1049 (fork Hiperbold): ferramentas de escrita do catálogo que pedem confirmação humana nesta organização. Linha presente = a chamada do agente vira pendente em ai_tool_confirmations em vez de executar. Escrita pela rota PUT /api/v1/ai/tools/[name]/confirmacao (manager, auditada).';
+  'Migration 1049 (fork Hiperbold): ferramentas de escrita do catálogo que pedem confirmação humana nesta organização. Linha presente = a chamada do agente vira pendente em ai_tool_confirmations em vez de executar. Escrita pela rota PUT /api/v1/ai/confirmacao-de-ferramentas/[name] (manager, auditada).';
 
 -- (2) As chamadas que esperam a equipe. O contato é o do TURNO (quem a conversa atende): é o
 -- escopo com que a ferramenta roda na aprovação, e é por ele que a anonimização alcança a linha.
@@ -108623,6 +108623,30 @@ create trigger trg_contacts_anonimizado_apaga_confirmacoes_de_ferramenta
   for each row
   when (new.is_anonymized = true and coalesce(old.is_anonymized, false) = false)
   execute function public.fn_apaga_confirmacoes_de_ferramenta_de_contato_anonimizado();
+
+-- (4) Visibilidade por atendente nas DUAS filas de sugestão da IA (esta e a das etiquetas, 1046).
+-- A policy de tenant isola a organização, não a conversa: sem isto, o agent em `own` ou
+-- `own_and_unassigned` lia pela REST a chamada (e os argumentos, que citam a pessoa) de conversa
+-- de outro atendente. Mesmo molde das 16 filhas (0939 + atalho da 0976): restritiva de SELECT,
+-- o atalho `fn_orgs_com_visao_total()` primeiro (uma vez por consulta) e a regra única
+-- `fn_registro_filho_visivel` por linha só para quem não tem visão total. Linha sem conversa (nem
+-- negócio, nas etiquetas) segue da organização, como nas outras filhas. Reaplicável:
+-- drop policy if exists + create, um DO por tabela com lock_timeout curto.
+do $t_ai_tool_confirmations_visibilidade$
+begin
+ perform set_config('lock_timeout','3s',true);
+ drop policy if exists visibilidade_por_atendente on public.ai_tool_confirmations;
+ create policy visibilidade_por_atendente on public.ai_tool_confirmations as restrictive for select using ((organization_id in (select public.fn_orgs_com_visao_total()) or public.fn_registro_filho_visivel(organization_id, conversation_id, null)));
+end
+$t_ai_tool_confirmations_visibilidade$;
+
+do $t_ai_tag_suggestions_visibilidade$
+begin
+ perform set_config('lock_timeout','3s',true);
+ drop policy if exists visibilidade_por_atendente on public.ai_tag_suggestions;
+ create policy visibilidade_por_atendente on public.ai_tag_suggestions as restrictive for select using ((organization_id in (select public.fn_orgs_com_visao_total()) or public.fn_registro_filho_visivel(organization_id, conversation_id, lead_id)));
+end
+$t_ai_tag_suggestions_visibilidade$;
 
 notify pgrst, 'reload schema';
 

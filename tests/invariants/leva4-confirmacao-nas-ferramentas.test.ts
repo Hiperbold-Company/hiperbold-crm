@@ -233,3 +233,79 @@ describe("1049: LGPD apaga as chamadas do contato anonimizado", () => {
     }
   });
 });
+
+describe("1049: visibilidade por atendente nas duas filas de sugestão da IA", () => {
+  it("agent em visão restrita não lê a linha de conversa que não vê; quem tem visão total lê", async () => {
+    const cliente = await pool.connect();
+    const agente = randomUUID();
+    const convDele = randomUUID();
+    const convAlheia = randomUUID();
+    const sessao = randomUUID();
+    try {
+      await cliente.query("begin");
+      // Fixture sem gatilhos (o que se mede é a policy, não a atribuição).
+      await cliente.query("set local session_replication_role = replica");
+      await cliente.query("insert into auth.users(id,email) values($1::uuid, $1::text || '@invariant.test')", [agente]);
+      await cliente.query(
+        "insert into user_organizations(user_id,organization_id,role,accepted_at) values($1,$2,'agent',now())",
+        [agente, orgA],
+      );
+      await cliente.query(
+        "insert into channel_sessions(id,organization_id,webhook_secret_encrypted,waha_session_name) values($1,$2,'\\x00',$3)",
+        [sessao, orgA, `leva4-vis-${sessao}`],
+      );
+      await cliente.query(
+        `insert into conversations(id,organization_id,contact_id,channel_session_id,status,assigned_to_user_id)
+         values ($1,$3,$4,$5,'claimed',$6), ($2,$3,$8,$5,'claimed',$7)`,
+        // Um contato por conversa: a conversa é única por contato + sessão.
+        [convDele, convAlheia, orgA, contatoA, sessao, agente, userA, contatoA2],
+      );
+      await cliente.query(
+        `insert into ai_tool_confirmations(organization_id,tool_name,args,args_hash,conversation_id)
+         values ($1,'vis-dele','{}',$2,$3), ($1,'vis-alheia','{}',$2,$4)`,
+        [orgA, HASH_2, convDele, convAlheia],
+      );
+      await cliente.query(
+        `insert into ai_tag_suggestions(organization_id,conversation_id,tag)
+         values ($1,$2,'vis-dele'), ($1,$3,'vis-alheia')`,
+        [orgA, convDele, convAlheia],
+      );
+      await cliente.query("set local session_replication_role = origin");
+      await cliente.query(
+        `update organizations set settings = jsonb_set(coalesce(settings,'{}'::jsonb), '{visibility_mode}', '"own"') where id = $1`,
+        [orgA],
+      );
+
+      await cliente.query("set local role authenticated");
+      const ler = async (usuario: string) => {
+        await cliente.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: usuario })]);
+        const { rows: f } = await cliente.query<{ v: string }>(
+          "select tool_name as v from public.ai_tool_confirmations where tool_name like 'vis-%' order by 1",
+        );
+        const { rows: e } = await cliente.query<{ v: string }>(
+          "select tag as v from public.ai_tag_suggestions where tag like 'vis-%' order by 1",
+        );
+        return { ferramentas: f.map((r) => r.v), etiquetas: e.map((r) => r.v) };
+      };
+
+      expect(await ler(agente)).toEqual({ ferramentas: ["vis-dele"], etiquetas: ["vis-dele"] });
+      // userA é manager da org A: visão total.
+      expect(await ler(userA)).toEqual({ ferramentas: ["vis-alheia", "vis-dele"], etiquetas: ["vis-alheia", "vis-dele"] });
+      // E a policy é a restritiva de SELECT com o atalho na frente, nas duas tabelas.
+      await cliente.query("reset role");
+      const { rows } = await cliente.query<{ t: string }>(
+        `select tablename || '|' || permissive || '|' || cmd || '|' ||
+           (position('fn_orgs_com_visao_total' in qual) between 1 and position('fn_registro_filho_visivel' in qual)) as t
+           from pg_policies where schemaname='public' and policyname='visibilidade_por_atendente'
+            and tablename in ('ai_tool_confirmations','ai_tag_suggestions') order by 1`,
+      );
+      expect(rows.map((r) => r.t)).toEqual([
+        "ai_tag_suggestions|RESTRICTIVE|SELECT|true",
+        "ai_tool_confirmations|RESTRICTIVE|SELECT|true",
+      ]);
+    } finally {
+      await cliente.query("rollback");
+      cliente.release();
+    }
+  });
+});

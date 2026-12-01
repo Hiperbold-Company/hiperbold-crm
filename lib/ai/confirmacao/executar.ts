@@ -38,6 +38,8 @@ export interface ConfirmacaoParaExecutar {
   organization_id: string;
   tool_name: string;
   args: Record<string, unknown>;
+  /** A revisão que a equipe aprovou: os argumentos finais da ponte precisam ter este hash. */
+  args_hash: string;
   contact_id: string | null;
   proposed_by_agent_id: string | null;
 }
@@ -64,7 +66,11 @@ const PADRAO: DependenciasDaExecucao = {
 export function codigoDaRecusa(resultado: unknown): string | null {
   if (typeof resultado !== "object" || resultado === null) return null;
   const r = resultado as Record<string, unknown>;
-  if (r.permitido === false) return typeof r.motivo === "string" ? `recusada:${r.motivo}` : "recusada";
+  if (r.permitido === false) {
+    // Código próprio: a tela explica que os dados mudaram desde o pedido.
+    if (r.motivo === "argumentos_mudaram") return "argumentos_mudaram";
+    return typeof r.motivo === "string" ? `recusada:${r.motivo}` : "recusada";
+  }
   if (r.ok === false) {
     const erro = r.error as { code?: unknown } | undefined;
     return typeof erro?.code === "string" ? `falhou:${erro.code}` : "falhou";
@@ -158,6 +164,7 @@ export async function executarFerramentaAprovada(
       modulosLigados: await deps.modulos(admin),
       capacidadesLigadas: await deps.capacidades(admin, c.organization_id),
       ...(c.contact_id ? { contatoDoTurno: c.contact_id } : {}),
+      aprovacaoDeConfirmacao: { argsHash: c.args_hash },
       // Só do Operador: a mesma régua de escopo que ele teria no turno dele.
       ...(doOperador && !doConversador ? { papelDoTurno: "operador" as const } : {}),
     });

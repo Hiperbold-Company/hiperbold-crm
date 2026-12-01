@@ -9,8 +9,13 @@
  * `organization_id` da sessão como filtro adicional. Ver é contexto de trabalho (viewer);
  * decidir exige `manager` (POST .../[id]) e a tela recebe `pode_decidir`.
  *
- * Só sai a chamada cujo contato a sessão enxerga (RLS de `contacts`, `visibility_mode`). Chamada
- * sem contato (turno sem cliente) é da organização inteira. Clone sem a 1049: lista vazia.
+ * Visibilidade DENTRO da consulta, antes do limite: a policy restritiva
+ * `visibilidade_por_atendente` (1049) aplica o `visibility_mode` pela conversa da linha
+ * (`fn_registro_filho_visivel`), então o agent nunca recebe a chamada de conversa que não vê e o
+ * limite conta só o que ele vê. Mais novas primeiro. Clone sem a 1049: lista vazia.
+ *
+ * Os ids dos argumentos (negócio, etapa, funil, responsável, agente) saem com o rótulo resolvido
+ * na organização (`rotulos`); a pendente vencida (7 dias) sai com `vencida: true`.
  */
 import { randomUUID } from "node:crypto";
 
@@ -19,8 +24,9 @@ import { isServiceRoleConfigured } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { nomesDosAgentes } from "@/lib/ai/agente-da-linha";
-import { rotuloDaFerramenta } from "@/lib/ai/confirmacao/ferramentas";
+import { pendenteVencida, rotuloDaFerramenta } from "@/lib/ai/confirmacao/ferramentas";
 import { ehTabelaAusente } from "@/lib/ai/confirmacao/pendentes";
+import { resolverRotulosDosIds, rotulosDaLinha } from "@/lib/ai/confirmacao/rotulos";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -38,6 +44,10 @@ export interface ConfirmacaoDeFerramenta {
   rotulo: string;
   /** Os argumentos que rodam na aprovação, como a tela deve mostrá-los. */
   args: Record<string, unknown>;
+  /** Nome do argumento → rótulo legível do id (só os que resolveram na organização). */
+  rotulos: Record<string, string>;
+  /** Pendente há mais de 7 dias: aprovar não executa. */
+  vencida: boolean;
   /** A revisão que a tela devolve ao aprovar (sha256 dos argumentos). */
   revisao: string;
   contato: string | null;
@@ -80,7 +90,7 @@ export async function GET(): Promise<Response> {
       .select(COLUNAS)
       .eq("organization_id", orgId)
       .eq("status", "pending")
-      .order("proposed_at", { ascending: true })
+      .order("proposed_at", { ascending: false })
       .limit(LIMITE_PENDENTES),
     supabase
       .from("ai_tool_confirmations")
@@ -95,13 +105,12 @@ export async function GET(): Promise<Response> {
   }
   if (pendentesRes.error) return falhaInterna("internal", pendentesRes.error, { requestId });
   if (historicoRes.error) return falhaInterna("internal", historicoRes.error, { requestId });
-  const linhas = [...((pendentesRes.data ?? []) as Linha[]), ...((historicoRes.data ?? []) as Linha[])];
+  const pendentes = (pendentesRes.data ?? []) as Linha[];
+  const historico = (historicoRes.data ?? []) as Linha[];
+  const linhasVisiveis = [...pendentes, ...historico];
 
-  // ⚠️ SÓ O QUE A SESSÃO ENXERGA: a RLS da tabela isola a organização, não o contato. Falha
-  // aqui é falha da rota (fechada): mostrar tudo seria o vazamento.
-  const visiveis = new Set<string>();
   const rotulos = new Map<string, string>();
-  const contatos = [...new Set(linhas.map((l) => l.contact_id).filter((x): x is string => !!x))];
+  const contatos = [...new Set(linhasVisiveis.map((l) => l.contact_id).filter((x): x is string => !!x))];
   if (contatos.length > 0) {
     const { data, error } = await supabase
       .from("contacts")
@@ -110,15 +119,16 @@ export async function GET(): Promise<Response> {
       .in("id", contatos);
     if (error) return falhaInterna("internal", error, { requestId });
     for (const c of (data ?? []) as Array<{ id: string; name: string | null; display_name: string | null }>) {
-      visiveis.add(c.id);
       const nome = nomeDoContato(c);
       if (nome) rotulos.set(c.id, nome);
     }
   }
-  const visivel = (l: Linha) => l.contact_id === null || visiveis.has(l.contact_id);
-  const pendentes = ((pendentesRes.data ?? []) as Linha[]).filter(visivel);
-  const historico = ((historicoRes.data ?? []) as Linha[]).filter(visivel);
-  const linhasVisiveis = [...pendentes, ...historico];
+  const rotulosDosIds = await resolverRotulosDosIds(
+    supabase,
+    orgId,
+    linhasVisiveis.map((l) => l.args ?? {}),
+  );
+  const agora = new Date();
 
   const agentes = new Map<string, string>();
   try {
@@ -150,6 +160,8 @@ export async function GET(): Promise<Response> {
     tool_name: l.tool_name,
     rotulo: rotuloDaFerramenta(l.tool_name),
     args: l.args ?? {},
+    rotulos: rotulosDaLinha(l.args ?? {}, rotulosDosIds),
+    vencida: l.status === "pending" && pendenteVencida(l.proposed_at, agora),
     revisao: l.args_hash,
     contato: l.contact_id ? (rotulos.get(l.contact_id) ?? null) : null,
     status: l.status,

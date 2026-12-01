@@ -42,7 +42,9 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: h.admin }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/ai/runtime/mcp_token", () => ({ mintEphemeralToken: h.mint, revokeEphemeralToken: h.revoke }));
 
-import { podePedirConfirmacao } from "@/lib/ai/confirmacao/ferramentas";
+import { PRAZO_DA_PENDENTE_MS, pendenteVencida, podePedirConfirmacao } from "@/lib/ai/confirmacao/ferramentas";
+import { argumentosSemIdentificadores } from "@/lib/ai/confirmacao/argumentos-para-o-titular";
+import { idsPorTipo, rotulosDaLinha } from "@/lib/ai/confirmacao/rotulos";
 import { lerFerramentasComConfirmacao, registrarConfirmacaoPendente } from "@/lib/ai/confirmacao/pendentes";
 import { codigoDaRecusa, executarFerramentaAprovada } from "@/lib/ai/confirmacao/executar";
 import { pickToolsFromMcp, type PickToolsInput } from "@/lib/ai/runtime/tools";
@@ -58,7 +60,7 @@ const USER = "77777777-7777-4777-8777-777777777777";
 /** Falso do Supabase que registra cada chamada; `responder` decide o retorno por tabela/operação. */
 type Chamada = { tabela: string; op: string; valores?: unknown; filtros: Array<[string, unknown]> };
 function banco(
-  responder: (c: Chamada) => { data: unknown; error: { code?: string; message?: string } | null },
+  responder: (c: Chamada) => { data: unknown; error: { code?: string; message?: string } | null; count?: number },
 ) {
   const chamadas: Chamada[] = [];
   const from = (tabela: string) => {
@@ -80,8 +82,9 @@ function banco(
       neq: (k: string, v: unknown) => (c.filtros.push([`!${k}`, v]), q),
       is: (k: string, v: unknown) => (c.filtros.push([k, v]), q),
       in: (k: string, v: unknown) => (c.filtros.push([k, v]), q),
+      lt: (k: string, v: unknown) => (c.filtros.push([`<${k}`, v]), q),
       not: () => q,
-      or: () => q,
+      or: (f: string) => (c.filtros.push(["or", f]), q),
       order: () => q,
       limit: () => q,
       range: () => q,
@@ -164,6 +167,19 @@ describe("a ponte com confirmação", () => {
     expect(h.handler).toHaveBeenCalledTimes(1);
   });
 
+  it("APROVAÇÃO: argumentos finais diferentes dos aprovados NÃO executam (argumentos_mudaram); iguais executam", async () => {
+    const args = { case_id: "11111111-1111-4111-8111-111111111111", note: "x" };
+    const outra = pickToolsFromMcp(entrada({ aprovacaoDeConfirmacao: { argsHash: canonicalHash({ ...args, note: "y" }) } }));
+    const r = await outra.crm_add_case_note!.execute!(args, { toolCallId: "t", messages: [], context: {} });
+    expect(r).toMatchObject({ permitido: false, motivo: "argumentos_mudaram" });
+    expect(h.handler).not.toHaveBeenCalled();
+    expect(codigoDaRecusa(r)).toBe("argumentos_mudaram");
+
+    const mesma = pickToolsFromMcp(entrada({ aprovacaoDeConfirmacao: { argsHash: canonicalHash(args) } }));
+    await mesma.crm_add_case_note!.execute!(args, { toolCallId: "t", messages: [], context: {} });
+    expect(h.handler).toHaveBeenCalledTimes(1);
+  });
+
   it("sem o campo (prévia, aprovação, clone sem a 1049) tudo executa", async () => {
     const tools = pickToolsFromMcp(entrada());
     await tools.crm_add_case_note!.execute!(
@@ -207,7 +223,7 @@ describe("registrarConfirmacaoPendente", () => {
     const args = { b: 2, a: "texto sobre a pessoa" };
     const r = await registrarConfirmacaoPendente(cliente as never, ctx, "crm_add_case_note", args);
     expect(r).toMatchObject({ ok: true, status: "aguardando_aprovacao", confirmacao_id: ID });
-    expect(chamadas[0]).toMatchObject({
+    expect(chamadas.find((c) => c.op === "insert")).toMatchObject({
       tabela: "ai_tool_confirmations",
       op: "insert",
       valores: {
@@ -222,6 +238,39 @@ describe("registrarConfirmacaoPendente", () => {
     const meta = (h.audit.mock.calls[0] as unknown as [{ metadata: unknown; action: string }])[0];
     expect(meta.action).toBe("ai_tool_confirmation.created");
     expect(JSON.stringify(meta.metadata)).not.toContain("texto sobre a pessoa");
+  });
+
+  it("antes de gravar, as vencidas (7 dias) deste contato e desta ferramenta viram failed `vencida`", async () => {
+    const { cliente, chamadas } = banco(() => ({ data: { id: ID }, error: null }));
+    const antes = Date.now();
+    await registrarConfirmacaoPendente(cliente as never, ctx, "crm_add_case_note", {});
+    const vencer = chamadas[0]!;
+    expect(vencer).toMatchObject({ tabela: "ai_tool_confirmations", op: "update", valores: { status: "failed", resultado_codigo: "vencida" } });
+    expect(vencer.filtros).toEqual(
+      expect.arrayContaining([
+        ["organization_id", ORG],
+        ["tool_name", "crm_add_case_note"],
+        ["status", "pending"],
+        ["or", `contact_id.eq.${CONTATO}`],
+      ]),
+    );
+    const limite = Date.parse(String(vencer.filtros.find(([k]) => k === "<proposed_at")?.[1]));
+    expect(Math.abs(antes - PRAZO_DA_PENDENTE_MS - limite)).toBeLessThan(5_000);
+  });
+
+  it("no teto (5 pendentes do contato + ferramenta) não grava e avisa o modelo, sem ok:false", async () => {
+    const { cliente, chamadas } = banco((c) =>
+      c.op === "select" ? { data: null, error: null, count: 5 } : { data: { id: ID }, error: null },
+    );
+    const r = await registrarConfirmacaoPendente(cliente as never, ctx, "crm_add_case_note", {});
+    expect(r).toMatchObject({ ok: true, status: "pedidos_aguardando" });
+    expect(chamadas.some((c) => c.op === "insert")).toBe(false);
+    expect(h.audit).not.toHaveBeenCalled();
+    // abaixo do teto grava
+    const abaixo = banco((c) => (c.op === "select" ? { data: null, error: null, count: 4 } : { data: { id: ID }, error: null }));
+    expect(await registrarConfirmacaoPendente(abaixo.cliente as never, ctx, "crm_add_case_note", {})).toMatchObject({
+      status: "aguardando_aprovacao",
+    });
   });
 
   it("a mesma chamada já pendente (23505) devolve a que existe, sem duplicar nem auditar", async () => {
@@ -266,6 +315,7 @@ const confirmacao = {
   organization_id: ORG,
   tool_name: "crm_add_case_note",
   args: { case_id: "c1", note: "n" },
+  args_hash: "c".repeat(64),
   contact_id: CONTATO,
   proposed_by_agent_id: AGENTE,
 };
@@ -298,6 +348,8 @@ describe("executarFerramentaAprovada", () => {
     expect(montagem.contatoDoTurno).toBe(CONTATO);
     expect(montagem.pipelineIds).toEqual(["p1"]);
     expect(montagem.confirmacao).toBeUndefined();
+    // A ponte confere que os argumentos finais são os aprovados.
+    expect(montagem.aprovacaoDeConfirmacao).toEqual({ argsHash: "c".repeat(64) });
     expect(montagem.ctx.organizationId).toBe(ORG);
     expect(execute).toHaveBeenCalledWith(confirmacao.args, expect.anything());
     expect(h.revoke).toHaveBeenCalledWith("tok-1", ORG);
@@ -361,6 +413,7 @@ const linhaPendente = {
   conversation_id: null,
   status: "pending",
   proposed_by_agent_id: AGENTE,
+  proposed_at: new Date().toISOString(),
 };
 const pedido = (body: unknown) =>
   new NextRequest(`http://localhost/api/v1/ai/tool-confirmations/${ID}`, { method: "POST", body: JSON.stringify(body) });
@@ -478,6 +531,104 @@ describe("POST /api/v1/ai/tool-confirmations/[id]", () => {
     );
     expect(desfecho?.valores).toEqual({ status: "failed", resultado_codigo: "agente_sem_versao_publicada" });
     expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "ai_tool_confirmation.failed" }));
+  });
+});
+
+describe("POST: pendente vencida", () => {
+  beforeEach(() => {
+    h.audit.mockClear();
+    h.role.mockReset();
+  });
+  it("aprovar a pendente de mais de 7 dias grava failed `vencida` na própria trava e NÃO executa", async () => {
+    autorizar();
+    const velha = new Date(Date.now() - PRAZO_DA_PENDENTE_MS - 60_000).toISOString();
+    h.client.mockResolvedValue(sessao({ ...linhaPendente, proposed_at: velha }).cliente);
+    const admin = adminDaRota(true);
+    h.admin.mockReturnValue(admin.cliente);
+    const { POST } = await import("@/app/api/v1/ai/tool-confirmations/[id]/route");
+    const res = await POST(pedido({ decision: "approve", revisao: "a".repeat(64) }), ctxRota);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ data: { status: "failed", resultado_codigo: "vencida" } });
+    expect(admin.chamadas[0]?.valores).toMatchObject({ status: "failed", resultado_codigo: "vencida", decided_by_user_id: USER });
+    expect(admin.chamadas[0]?.filtros).toContainEqual(["status", "pending"]);
+    expect(admin.chamadas.some((c) => c.tabela === "ai_agents")).toBe(false);
+    expect(h.mint).not.toHaveBeenCalled();
+    expect(h.audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "ai_tool_confirmation.failed", metadata: expect.objectContaining({ resultado: "vencida" }) }),
+    );
+  });
+  it("pendenteVencida: 7 dias é o limite", () => {
+    const agora = new Date("2026-12-10T12:00:00Z");
+    expect(pendenteVencida("2026-12-03T12:00:01Z", agora)).toBe(false);
+    expect(pendenteVencida("2026-12-03T11:59:59Z", agora)).toBe(true);
+  });
+});
+
+// ─── (5b) a lista: ordem, visibilidade na consulta, rótulos ──────────────────
+describe("GET /api/v1/ai/tool-confirmations", () => {
+  beforeEach(() => h.role.mockReset());
+  const LEAD = "99999999-9999-4999-8999-999999999999";
+  const ETAPA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  it("mais novas primeiro, sem filtrar depois do limite, com os ids rotulados e a vencida marcada", async () => {
+    h.role.mockResolvedValue({ ok: true, user: { id: USER, idioma: "pt-BR" }, org: { orgId: ORG, role: "manager" } });
+    const velha = new Date(Date.now() - PRAZO_DA_PENDENTE_MS - 60_000).toISOString();
+    const ordens: Array<[string, unknown]> = [];
+    const { cliente, chamadas } = banco((c) => {
+      if (c.tabela === "ai_tool_confirmations" && c.filtros.some(([k]) => k === "status"))
+        return {
+          data: [
+            { ...linhaPendente, args: { lead_id: LEAD, to_stage_id: ETAPA, note: "n" }, contact_id: null, resultado_codigo: null, decided_at: null, decided_by_user_id: null, proposed_at: velha },
+          ],
+          error: null,
+        };
+      if (c.tabela === "crm_leads") return { data: [{ id: LEAD, title: "Maria — Proposta" }], error: null };
+      if (c.tabela === "crm_stages") return { data: [{ id: ETAPA, name: "Fechamento" }], error: null };
+      return { data: [], error: null };
+    });
+    const original = cliente.from;
+    cliente.from = ((tabela: string) => {
+      const q = original(tabela);
+      const ord = q.order;
+      q.order = (col: string, o: unknown) => (ordens.push([col, o]), ord(col, o));
+      return q;
+    }) as typeof cliente.from;
+    h.client.mockResolvedValue(cliente);
+    const { GET } = await import("@/app/api/v1/ai/tool-confirmations/route");
+    const res = await GET();
+    const corpo = (await res.json()) as { data: { pending: Array<Record<string, unknown>> } };
+    expect(ordens).toContainEqual(["proposed_at", { ascending: false }]);
+    expect(corpo.data.pending[0]).toMatchObject({
+      rotulos: { lead_id: "Maria — Proposta", to_stage_id: "Fechamento" },
+      vencida: true,
+    });
+    // Os rótulos são lidos NA organização da sessão.
+    for (const c of chamadas.filter((x) => x.tabela === "crm_leads" || x.tabela === "crm_stages"))
+      expect(c.filtros).toContainEqual(["organization_id", ORG]);
+  });
+
+  it("idsPorTipo/rotulosDaLinha: só nomes conhecidos com forma de UUID", () => {
+    const args = { lead_id: LEAD, owner_user_id: USER, note: LEAD, stage_id: "não-é-uuid" };
+    const tipos = idsPorTipo([args]);
+    expect([...(tipos.get("negocio") ?? [])]).toEqual([LEAD]);
+    expect([...(tipos.get("pessoa") ?? [])]).toEqual([USER]);
+    expect(tipos.has("etapa")).toBe(false);
+    expect(rotulosDaLinha(args, new Map([[LEAD, "Negócio X"]]))).toEqual({ lead_id: "Negócio X" });
+  });
+});
+
+// ─── (5c) cópia do titular sem ids internos ─────────────────────────────────
+describe("argumentosSemIdentificadores (export LGPD)", () => {
+  it("tira todo UUID, em qualquer profundidade, e mantém o resto", () => {
+    expect(
+      argumentosSemIdentificadores({
+        lead_id: "99999999-9999-4999-8999-999999999999",
+        title: "Ligar para a Maria",
+        value_cents: 1500,
+        campos: { owner_user_id: "77777777-7777-4777-8777-777777777777", cidade: "Guaxupé" },
+        tags: ["vip", "88888888-8888-4888-8888-888888888888"],
+      }),
+    ).toEqual({ title: "Ligar para a Maria", value_cents: 1500, campos: { cidade: "Guaxupé" }, tags: ["vip"] });
+    expect(argumentosSemIdentificadores(null)).toEqual({});
   });
 });
 

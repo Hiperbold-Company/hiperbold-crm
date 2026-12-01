@@ -10,16 +10,22 @@
  *   IA › Ações e a chave "pede confirmação".
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
+import { useT } from "@/hooks/i18n/useT";
 
 export interface ConfirmacaoDeFerramenta {
   id: string;
   tool_name: string;
   rotulo: string;
   args: Record<string, unknown>;
+  /** Nome do argumento → rótulo do id resolvido na organização (negócio, etapa, responsável). */
+  rotulos?: Record<string, string>;
+  /** Pendente há mais de 7 dias: aprovar não executa. */
+  vencida?: boolean;
   revisao: string;
   contato: string | null;
   status: "pending" | "approved" | "dismissed" | "failed";
@@ -59,6 +65,7 @@ export function useConfirmacoesDeFerramenta() {
 
 export function useDecidirConfirmacao() {
   const qc = useQueryClient();
+  const t = useT();
   return useMutation({
     mutationFn: async (args: { id: string; decision: "approve" | "dismiss"; revisao: string; motivo?: string }) =>
       apiClient.post<{ data: { id: string; status: string; resultado_codigo?: string } }>(
@@ -69,6 +76,18 @@ export function useDecidirConfirmacao() {
           ...(args.motivo ? { motivo: args.motivo } : {}),
         },
       ),
+    onSuccess: (res) => {
+      // Aprovada e não feita: a equipe precisa saber na hora, não só no histórico.
+      if (res.data.status !== "failed") return;
+      const codigo = res.data.resultado_codigo;
+      toast.error(
+        codigo === "vencida"
+          ? t("Vencida: pedida há mais de 7 dias, a ação não foi feita.")
+          : codigo === "argumentos_mudaram"
+            ? t("Os dados mudaram desde o pedido (o negócio ou o escopo não são mais os mesmos), e a ação não foi feita.")
+            : t("Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}").replace("{codigo}", codigo ?? "—"),
+      );
+    },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) qc.invalidateQueries({ queryKey: CHAVE_CONFIRMACOES });
       showApiError(err);
