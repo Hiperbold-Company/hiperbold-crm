@@ -29968,6 +29968,8 @@ export const DICIONARIO: Traducoes = {
   "Tipo de autor": { es: "Tipo de autor" },
   "Código da ação": { es: "Código de la acción" },
   "Casos no mês": { es: "Casos del mes" },
+  "% que viraram venda": { es: "% que se convirtieron en venta" },
+  "Vale para os casos do mês com negócio ligado.": { es: "Vale para los casos del mes con negocio vinculado." },
   "aberto há {x}": { es: "abierto hace {x}" },
   "Em andamento, aguardando você": { es: "En curso, esperando tu respuesta" },
   "Em andamento, aguardando o cliente": { es: "En curso, esperando al cliente" },

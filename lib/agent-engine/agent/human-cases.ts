@@ -23,15 +23,17 @@ import { TIPOS_DE_CASO, type TipoDeCaso } from "@/lib/ai/case-copy";
  *
  * `agent_cases.lead_id` é FK para `crm_leads` (o lead do pipeline do CRM) — uma
  * entidade DIFERENTE do `contact_id`/`leadId` usado no resto do agent-engine (ver
- * draft-reply.ts). O espelho de estágio (mirrorLeadStageToCrm) já resolve o
- * negócio do contato para MOVER o card, mas nada aqui lê esse id, então
- * `agent_cases.lead_id` fica NULL sempre — o caso ancora em `conversation_id`
- * (CaseIds não carrega o contact_id: nada aqui o lê).
+ * draft-reply.ts). Ao abrir o caso, `openCase` grava nele o negócio ABERTO mais
+ * recente do contato da conversa (mesma organização); sem negócio aberto, ou se a
+ * leitura falhar, fica NULL — é o que alimenta o KPI "% que viraram venda". Casos
+ * abertos antes dessa gravação seguem com NULL. O caso ancora em `conversation_id`
+ * (CaseIds não carrega o contact_id: o SQL o resolve pela conversa).
  */
 import { z } from 'zod';
 import type pg from 'pg';
 
 import type { Queryable } from '../queue/queue';
+import { logger } from '@/lib/logger';
 
 export interface CaseIds {
   tenantId: string;
@@ -291,7 +293,41 @@ export async function openCase(
     // acionada quando ninguém foi avisado (#3097).
     return recusaDeCasoAberto();
   }
+  await ligarNegocioAoCaso(db, ids, caseId);
   return { ok: true, caseId };
+}
+
+/**
+ * Grava em `agent_cases.lead_id` o negócio ABERTO mais recente do contato da
+ * conversa, da MESMA organização (o filtro vale para a conversa, o negócio e o
+ * caso). Acessório: qualquer falha vira NULL + log e o caso já aberto segue.
+ */
+async function ligarNegocioAoCaso(db: pg.Pool, ids: CaseIds, caseId: string): Promise<void> {
+  try {
+    await db.query(
+      `update agent_cases
+          set lead_id = (
+            select l.id
+              from conversations c
+              join crm_leads l
+                on l.contact_id = c.contact_id
+               and l.organization_id = c.organization_id
+             where c.id = $3
+               and c.organization_id = $1
+               and l.status = 'open'
+             order by l.created_at desc
+             limit 1
+          )
+        where id = $2 and organization_id = $1`,
+      [ids.tenantId, caseId, ids.conversationId],
+    );
+  } catch (erro) {
+    logger.warn('[human-cases] não liguei o negócio ao caso', {
+      organizationId: ids.tenantId,
+      caseId,
+      erro: erro instanceof Error ? erro.message : String(erro),
+    });
+  }
 }
 
 export type ProvideCaseUpdateResult = { ok: true } | { ok: false; error: { code: string; message: string } };

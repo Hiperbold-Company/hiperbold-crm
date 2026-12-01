@@ -96,7 +96,53 @@ export async function GET(req: NextRequest): Promise<Response> {
         });
       }
     }
-    return ok({ cases: casos, open_count: abertos, cases_this_month: casosNoMes }, { requestId });
+    // KPI "% que viraram venda": entre os casos do mês COM negócio ligado (lead_id), os que têm
+    // o negócio em `won`. Dois counts head:true; falha = null (a tela omite), a lista não cai.
+    let casosComNegocio: number | null = null;
+    let casosGanhos: number | null = null;
+    if (visiveisPara.length === 0) {
+      casosComNegocio = 0;
+      casosGanhos = 0;
+    } else {
+      try {
+        const inicio = inicioDoMesNoFuso(agora, org.timezone).toISOString();
+        const base = () =>
+          createAdminClient()
+            .from("agent_cases")
+            .select("id, crm_leads!inner(status)", { count: "exact", head: true })
+            .eq("organization_id", org.orgId)
+            .in("conversation_id", visiveisPara)
+            .gte("opened_at", inicio)
+            .not("lead_id", "is", null);
+        const [comNegocio, ganhos] = await Promise.all([base(), base().eq("crm_leads.status", "won")]);
+        if (comNegocio.error || ganhos.error) {
+          logger.warn("[ai/cases] falha ao contar casos que viraram venda", {
+            requestId,
+            organizationId: org.orgId,
+            erro: (comNegocio.error ?? ganhos.error)?.message,
+          });
+        } else {
+          casosComNegocio = comNegocio.count ?? 0;
+          casosGanhos = ganhos.count ?? 0;
+        }
+      } catch (erroDoKpi) {
+        logger.warn("[ai/cases] falha ao contar casos que viraram venda", {
+          requestId,
+          organizationId: org.orgId,
+          erro: erroDoKpi instanceof Error ? erroDoKpi.message : String(erroDoKpi),
+        });
+      }
+    }
+    return ok(
+      {
+        cases: casos,
+        open_count: abertos,
+        cases_this_month: casosNoMes,
+        cases_with_deal_this_month: casosComNegocio,
+        cases_won_this_month: casosGanhos,
+      },
+      { requestId },
+    );
   } catch (erro) {
     /**
      * O `catch` era NU, e a fila de casos ficava sem causa em lugar nenhum.

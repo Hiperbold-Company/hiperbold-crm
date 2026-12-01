@@ -66,6 +66,9 @@ export interface CaseListData {
   open_count: number;
   /** Casos abertos no mês corrente (fuso da empresa); `null`/ausente = a tela omite o KPI. */
   cases_this_month?: number | null;
+  /** Casos do mês com negócio ligado (`lead_id`) e, entre eles, os com negócio ganho; `null`/ausente = a tela omite o KPI. */
+  cases_with_deal_this_month?: number | null;
+  cases_won_this_month?: number | null;
 }
 
 export interface CaseEvent {

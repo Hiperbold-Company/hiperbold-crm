@@ -79,6 +79,19 @@ export function CaseList({ heading }: { heading?: ReactNode } = {}) {
                 ...(typeof data.cases_this_month === "number"
                   ? [{ rotulo: t("Casos no mês"), valor: String(data.cases_this_month) }]
                   : []),
+                ...(typeof data.cases_with_deal_this_month === "number" &&
+                typeof data.cases_won_this_month === "number"
+                  ? [
+                      {
+                        rotulo: t("% que viraram venda"),
+                        valor:
+                          data.cases_with_deal_this_month > 0
+                            ? `${Math.round((data.cases_won_this_month / data.cases_with_deal_this_month) * 100)}%`
+                            : "—",
+                        apoio: t("Vale para os casos do mês com negócio ligado."),
+                      },
+                    ]
+                  : []),
               ]
             : []
         }
