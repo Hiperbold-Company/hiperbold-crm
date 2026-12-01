@@ -52,6 +52,7 @@ import type { NextRequest } from "next/server";
 
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { podarLogDeEmailVencido, type ResultadoDaPodaDoLogDeEmail } from "@/lib/email/log-de-envio-retencao";
 import { BUCKET_DOS_RELATOS } from "@/lib/relatos/regras";
 import { podarRelatosVencidos, type ResultadoDaPodaDosRelatos } from "@/lib/relatos/retencao";
 import { autorizaCron } from "@/lib/auth/cron-auth";
@@ -1007,6 +1008,32 @@ async function handle(req: NextRequest): Promise<Response> {
     resultado.falhas.push((err instanceof Error ? err.message : String(err)).slice(0, 300));
   }
 
+  // O registro de e-mails enviados (migration 1033): linhas com mais de 90 dias. Falha entra em `falhas`.
+  let emailsLog: ResultadoDaPodaDoLogDeEmail = {
+    emails_log_apagados: 0,
+    emails_log_tem_resto: false,
+    retencao_emails_log_dias: 90,
+  };
+  try {
+    emailsLog = await podarLogDeEmailVencido({
+      async vencidos(antesDe, lote) {
+        const { data, error } = await admin
+          .from("email_send_log")
+          .select("id")
+          .lt("created_at", antesDe)
+          .order("created_at")
+          .limit(lote);
+        return { data: (data ?? null) as { id: string }[] | null, error };
+      },
+      async apagar(ids) {
+        const { data, error } = await admin.from("email_send_log").delete().in("id", ids).select("id");
+        return { data: Array.isArray(data) ? data.length : null, error };
+      },
+    });
+  } catch (err) {
+    resultado.falhas.push((err instanceof Error ? err.message : String(err)).slice(0, 300));
+  }
+
   for (const aviso of resultado.avisos) {
     logger.warn("[data-retention] configuração de retenção ajustada", { aviso, requestId });
   }
@@ -1020,12 +1047,12 @@ async function handle(req: NextRequest): Promise<Response> {
   // a fazer. E o metadata leva as contagens do que JÁ foi apagado — antes, o
   // catch registrava só `{falhou, erro}` e o trabalho que aconteceu sumia.
   const houveFalhaParcial = resultado.falhas.length > 0;
-  if (houveEfeito(resultado) || relatos.relatos_apagados > 0 || houveFalhaParcial) {
+  if (houveEfeito(resultado) || relatos.relatos_apagados > 0 || emailsLog.emails_log_apagados > 0 || houveFalhaParcial) {
     void audit({
       action: "retention.sweep_run",
       organizationId: null,
       bypassedRls: true,
-      metadata: { ...(houveFalhaParcial ? { falhou: true } : {}), ...resultado, ...relatos },
+      metadata: { ...(houveFalhaParcial ? { falhou: true } : {}), ...resultado, ...relatos, ...emailsLog },
       requestId,
     });
   }
@@ -1068,6 +1095,7 @@ async function handle(req: NextRequest): Promise<Response> {
   const corpo = {
     ...resultado,
     ...relatos,
+    ...emailsLog,
     anonimizacoes_examinadas: varredura.examinados,
     anonimizacoes_completadas: varredura.completados.length,
     anonimizacoes_tem_resto: varredura.temResto,

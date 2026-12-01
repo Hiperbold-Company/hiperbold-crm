@@ -88,7 +88,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     rpc: async () => respostaRpc,
     from: (tabela: string) => {
       tabelasLidas.push(tabela);
-      if (tabela === "bug_reports") return relatosVazios();
+      if (tabela === "bug_reports" || tabela === "email_send_log") return relatosVazios();
       const q: Record<string, unknown> = {
         eq: () => q,
         in: () => q,

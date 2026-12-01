@@ -37,6 +37,7 @@
  * Nenhum chamador precisa saber qual transporte respondeu.
  */
 import { getSmtpConfig } from "@/lib/email/config";
+import { registrarEnvio } from "@/lib/email/log-de-envio";
 import { isEmailConfigured as resendConfigurada, sendEmail as enviarPelaResend } from "@/lib/email/resend";
 import { isSmtpConfigured, sendEmail as enviarPorSmtp } from "@/lib/email/smtp";
 
@@ -73,6 +74,9 @@ interface SendArgs {
   replyTo?: string;
   fromName?: string;
   tags?: { name: string; value: string }[];
+  /** Só para o log de envios (`email_send_log`): tipo do e-mail e empresa. Sem `kind`, vale a tag "tipo" ou "outro". */
+  kind?: string;
+  organizationId?: string | null;
 }
 
 /**
@@ -119,5 +123,17 @@ export async function transporteEmVigor(): Promise<TransporteDeEmail | "nenhum">
 export async function sendEmail(args: SendArgs): Promise<EmailSendResult> {
   const via = await transporteDeEmail();
   const resultado = via === "smtp" ? await enviarPorSmtp(args) : await enviarPelaResend(args);
+  // `not_configured` não é envio: nada saiu, então nada entra no log. O registro é fire-and-forget.
+  if (resultado.error !== "not_configured") {
+    const kind = args.kind ?? args.tags?.find((t) => t.name === "tipo")?.value;
+    void registrarEnvio({
+      to: args.to,
+      kind,
+      organizationId: args.organizationId,
+      ok: resultado.ok,
+      error: resultado.error,
+      via,
+    });
+  }
   return { ...resultado, via };
 }

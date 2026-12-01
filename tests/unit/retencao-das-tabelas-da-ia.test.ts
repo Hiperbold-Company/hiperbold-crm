@@ -59,7 +59,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     rpc: async (nome: string) => ({ data: apagadasPorFuncao[nome] ?? 0, error: null }),
     from: (tabela?: string) => {
-      if (tabela === "bug_reports") return relatosVazios();
+      if (tabela === "bug_reports" || tabela === "email_send_log") return relatosVazios();
       const q: Record<string, unknown> = {
         eq: () => q,
         in: () => q,

@@ -7042,5 +7042,16 @@
   "de concordância": "一致",
   "Há outros tipos que não cabem na lista.": "还有其他类型未在列表中显示。",
   "Onde é usada": "使用位置",
-  "Não usada": "未使用"
+  "Não usada": "未使用",
+  "E-mails enviados pelo sistema": "系统发送的电子邮件",
+  "Enviados (7 dias)": "已发送（7 天）",
+  "Falhas (7 dias)": "失败（7 天）",
+  "Enviados (30 dias)": "已发送（30 天）",
+  "Falhas (30 dias)": "失败（30 天）",
+  "Nenhum e-mail registrado ainda.": "尚无电子邮件记录。",
+  "Não foi possível carregar os e-mails.": "无法加载电子邮件。",
+  "Mais antigos": "更早的",
+  "Empresa": "公司",
+  "Enviado": "已发送",
+  "Instalação": "安装"
 }

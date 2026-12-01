@@ -11910,5 +11910,13 @@
   "de concordância": "uyum",
   "Há outros tipos que não cabem na lista.": "Listeye sığmayan başka türler var.",
   "Onde é usada": "Nerede kullanılıyor",
-  "Não usada": "Kullanılmıyor"
+  "Não usada": "Kullanılmıyor",
+  "E-mails enviados pelo sistema": "Sistem tarafından gönderilen e-postalar",
+  "Enviados (7 dias)": "Gönderilen (7 gün)",
+  "Falhas (7 dias)": "Hatalar (7 gün)",
+  "Enviados (30 dias)": "Gönderilen (30 gün)",
+  "Falhas (30 dias)": "Hatalar (30 gün)",
+  "Nenhum e-mail registrado ainda.": "Henüz kayıtlı e-posta yok.",
+  "Não foi possível carregar os e-mails.": "E-postalar yüklenemedi.",
+  "Mais antigos": "Daha eskiler"
 }
