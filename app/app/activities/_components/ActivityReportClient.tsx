@@ -18,6 +18,7 @@ import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useActivityReport } from "@/hooks/reports/useActivityReport";
 import { formatarDuracao } from "@/lib/metrics/desempenho";
 import { useRedesign } from "@/lib/redesign/contexto";
+import { SeloDeIA } from "@/components/leads/SeloDeIA";
 import type {
   LinhaDeAtividade,
   LinhaDeAtor,
@@ -324,6 +325,7 @@ export function ActivityReportClient() {
                     <MarcadorDeAtor forma={i.atorForma} />
                     <span className="font-medium">{i.rotulo}</span>
                     <span className="text-xs text-muted-foreground">{i.atorNome}</span>
+                    <SeloDeIA actorKind={i.atorKind} agentId={i.agenteId} agentName={i.agenteNome} />
                     {/* O "e daí" da linha: daqui se chega ao negócio. Um
                         relatório que só lista é decorativo. */}
                     {i.negocioId && (

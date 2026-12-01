@@ -242,7 +242,9 @@ async function resolveNomes(
   const agentes: Record<string, string | null> = {};
 
   const idsDeUsuario = [...new Set(bruto.by_actor.map((a) => a.user_id).filter(ehId))];
-  const idsDeAgente = [...new Set(bruto.by_actor.map((a) => a.agent_id).filter(ehId))];
+  const idsDeAgente = [
+    ...new Set([...bruto.by_actor.map((a) => a.agent_id), ...bruto.items.map((i) => i.agent_id)].filter(ehId)),
+  ];
 
   if (idsDeUsuario.length > 0 && isServiceRoleConfigured()) {
     const admin = createAdminClient();

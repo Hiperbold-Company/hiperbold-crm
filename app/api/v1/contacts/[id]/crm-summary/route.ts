@@ -30,6 +30,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { lerAnuncioDaMensagem, lerAnuncioDoContato, mesmoAnuncio } from "@/lib/leads/atribuicao-de-anuncio";
 import { prospectEnrichmentSchema } from "@/lib/prospecting/schema";
 import { lerPersonalizacao } from "@/lib/prospecting/personalizar";
+import { logger } from "@/lib/logger";
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
@@ -67,7 +68,7 @@ const ORDER_COLS = "id, external_id, status, total_cents, currency, created_at";
  * resposta errada para a pergunta que a entrega existe para responder.
  */
 const ACTIVITY_COLS =
-  "id, type, source_module, performed_at, payload, reason, actor_kind, performed_by_user_id";
+  "id, type, source_module, performed_at, payload, reason, actor_kind, performed_by_user_id, actor_agent_id";
 /**
  * Passo 4 do cap. 5 — a DEMANDA chega ao lugar onde o humano atende.
  *
@@ -252,9 +253,36 @@ export async function GET(
   // quando não há service role — a tela cai no rótulo genérico que ela já usava.
   const linhas = (activities.data ?? []) as Array<{
     performed_by_user_id?: string | null;
+    actor_agent_id?: string | null;
     [k: string]: unknown;
   }>;
   const nomes = await nomesDosAtendentes(linhas.map((a) => a.performed_by_user_id ?? null));
+  // Nome do agente de IA (selo "IA" do novo visual). Acessório: falha vira sem nome.
+  const nomesDeAgente = new Map<string, string>();
+  const idsDeAgente = [
+    ...new Set(
+      linhas
+        .map((a) => a.actor_agent_id)
+        .filter((id): id is string => typeof id === "string" && id !== ""),
+    ),
+  ];
+  if (idsDeAgente.length > 0) {
+    try {
+      const { data: ags, error: agsErr } = await supabase
+        .from("ai_agents")
+        .select("id, name")
+        .eq("organization_id", contactScope.organization_id)
+        .in("id", idsDeAgente);
+      if (agsErr) throw agsErr;
+      for (const ag of (ags ?? []) as Array<{ id: string; name: string }>) {
+        nomesDeAgente.set(ag.id, ag.name);
+      }
+    } catch (e) {
+      logger.warn("crm_summary.nome_do_agente_indisponivel", {
+        err: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
   // 1021: os motivos de perda que a janela oferece são os da ORGANIZAÇÃO (null = legado do funil).
   const motivosDaOrganizacao = await lerMotivosDaOrganizacao(supabase, contactScope.organization_id);
 
@@ -271,6 +299,8 @@ export async function GET(
         performed_by_name: a.performed_by_user_id
           ? (nomes.get(a.performed_by_user_id) ?? null)
           : null,
+        actor_agent_name:
+          typeof a.actor_agent_id === "string" ? (nomesDeAgente.get(a.actor_agent_id) ?? null) : null,
       })),
       demandas: demandas.data ?? [],
       fatos: fatos.data ?? [], historico: historico.data ?? [],

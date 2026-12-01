@@ -30,6 +30,7 @@ import { apiClient } from "@/lib/api/client";
 import { toast } from "sonner";
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
 import { activityLabel, actorLabel, actorShape } from "@/lib/leads/activity-vocabulary";
+import { SeloDeIA } from "@/components/leads/SeloDeIA";
 import { soChavesAlteradas } from "@/lib/leads/custom-fields-so-diff";
 import { rotuloDaRecorrencia } from "@/lib/leads/valor-recorrente";
 import { ConversationTagsEditor } from "./ConversationTagsEditor";
@@ -143,6 +144,9 @@ interface ActivityRow {
    * e aí a linha volta ao rótulo genérico.
    */
   performed_by_name?: string | null;
+  /** Agente de IA envolvido (inclusive em ação `system` sem lastro) e o nome dele. */
+  actor_agent_id?: string | null;
+  actor_agent_name?: string | null;
 }
 
 /**
@@ -1639,6 +1643,11 @@ export function CRMSidePanel({
                       aria-hidden
                     />
                     {t(activityLabel(a.type))}
+                    <SeloDeIA
+                      actorKind={a.actor_kind}
+                      agentId={a.actor_agent_id ?? null}
+                      agentName={a.actor_agent_name ?? null}
+                    />
                   </div>
                   {a.reason && <div className="mt-0.5 truncate text-muted-foreground">{t(a.reason)}</div>}
                   <div className="text-muted-foreground">
