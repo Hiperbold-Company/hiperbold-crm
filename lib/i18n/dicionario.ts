@@ -29957,6 +29957,8 @@ export const DICIONARIO: Traducoes = {
   "Arquivou um registro": { es: "Archivó un registro" },
   "Tipo de autor": { es: "Tipo de autor" },
   "Código da ação": { es: "Código de la acción" },
+  "Onde é usada": { es: "Dónde se usa" },
+  "Não usada": { es: "No usada" },
 };
 
 /**
