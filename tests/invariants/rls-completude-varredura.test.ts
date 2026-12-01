@@ -522,6 +522,19 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "só os pedidos da própria organização (controle positivo) e ZERO da B por JWT simulado, agent da " +
       "mesma org lê zero, anon barrado, authenticated não escreve e service_role não apaga.",
   },
+  // ─── email_send_log (migration 1033, fork Hiperbold, log geral de e-mails) ───
+  //
+  // Deny-all como billing_emails_enviados: RLS ligada, ZERO policy, privilégio NENHUM para anon e
+  // authenticated; service_role lê, insere e apaga (poda do data-retention), sem update.
+  // organization_id é NULLABLE (null = e-mail da instalação, sem organização).
+  {
+    tabela: "email_send_log",
+    razao:
+      "tests/invariants/leva2-log-de-emails.test.ts (fork Hiperbold, 1033): RLS ligada sem nenhuma " +
+      "policy; anon e authenticated barrados por permission denied ao SELECT, INSERT e DELETE, inclusive " +
+      "o admin da PRÓPRIA organização com JWT simulado (controle positivo: a linha existe para o dono); " +
+      "service_role com select/insert/delete e sem update.",
+  },
   // ─── org_exclusoes_programadas (migration 0959, fork Hiperbold, D-209) ───
   {
     tabela: "org_exclusoes_programadas",

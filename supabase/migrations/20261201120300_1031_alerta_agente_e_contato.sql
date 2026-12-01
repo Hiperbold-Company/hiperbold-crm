@@ -68,7 +68,8 @@ exception when others then
   return new;
 end
 $$;
-revoke execute on function public.fn_agent_inbox_derivar_alvo() from public, anon;
+-- Função de gatilho: quem dispara é o INSERT, que não pede EXECUTE. Ninguém a chama direto.
+revoke execute on function public.fn_agent_inbox_derivar_alvo() from public, anon, authenticated;
 
 drop trigger if exists trg_agent_inbox_derivar_alvo on public.agent_inbox_items;
 create trigger trg_agent_inbox_derivar_alvo

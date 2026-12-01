@@ -29,7 +29,7 @@ function serie(filtros: { funil?: string; tz?: string } = {}): Linha[] {
   const out = sql(`
     set role authenticated;
     select set_config('request.jwt.claims', '{"sub":"${USER}"}', false);
-    select coalesce(json_agg(r order by r.mes), '[]'::json)::text
+    select coalesce(jsonb_agg(to_jsonb(r) order by r.mes), '[]'::jsonb)::text
       from public.fn_receita_ganha_mensal(
         '${ORG}'::uuid, '2026-12-01'::date, 12, '${filtros.tz ?? "UTC"}',
         ${filtros.funil ? `'${filtros.funil}'::uuid` : "null"}, null) r;
@@ -69,20 +69,20 @@ beforeAll(() => {
       on conflict (id) do nothing;
 
     -- Janeiro: 10000 (funil A) + 2500 (funil B). Março: 7000 (A). Dezembro: 3300 (A).
-    -- Fora da conta: um perdido de 99900, um ganho em USD de 88800 e um ganho de
+    -- Fora da conta: um perdido de 99900 (com motivo: o gatilho exige), um ganho em USD de 88800 e um ganho de
     -- dezembro de 2025 (fora dos 12 meses).
     insert into public.crm_leads
-      (id, organization_id, pipeline_id, stage_id, title, status, closed_at, value_cents, currency)
+      (id, organization_id, pipeline_id, stage_id, title, status, closed_at, value_cents, currency, lost_reason)
     values
-      ('f2a90000-6666-4000-8000-000000000001', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'jan A',     'won',  '2026-01-10 12:00Z', 10000, 'BRL'),
-      ('f2a90000-6666-4000-8000-000000000002', '${ORG}', '${FUNIL_B}', '${ETAPA_B}', 'jan B',     'won',  '2026-01-20 12:00Z',  2500, 'BRL'),
-      ('f2a90000-6666-4000-8000-000000000003', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'mar A',     'won',  '2026-03-15 12:00Z',  7000, 'BRL'),
-      ('f2a90000-6666-4000-8000-000000000004', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'dez A',     'won',  '2026-12-02 12:00Z',  3300, 'BRL'),
-      ('f2a90000-6666-4000-8000-000000000005', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'perdido',   'lost', '2026-03-16 12:00Z', 99900, 'BRL'),
-      ('f2a90000-6666-4000-8000-000000000006', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'em dolar',  'won',  '2026-03-17 12:00Z', 88800, 'USD'),
-      ('f2a90000-6666-4000-8000-000000000007', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'antigo',    'won',  '2025-12-31 12:00Z',  4400, 'BRL'),
+      ('f2a90000-6666-4000-8000-000000000001', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'jan A',     'won',  '2026-01-10 12:00Z', 10000, 'BRL', null),
+      ('f2a90000-6666-4000-8000-000000000002', '${ORG}', '${FUNIL_B}', '${ETAPA_B}', 'jan B',     'won',  '2026-01-20 12:00Z',  2500, 'BRL', null),
+      ('f2a90000-6666-4000-8000-000000000003', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'mar A',     'won',  '2026-03-15 12:00Z',  7000, 'BRL', null),
+      ('f2a90000-6666-4000-8000-000000000004', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'dez A',     'won',  '2026-12-02 12:00Z',  3300, 'BRL', null),
+      ('f2a90000-6666-4000-8000-000000000005', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'perdido',   'lost', '2026-03-16 12:00Z', 99900, 'BRL', 'price'),
+      ('f2a90000-6666-4000-8000-000000000006', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'em dolar',  'won',  '2026-03-17 12:00Z', 88800, 'USD', null),
+      ('f2a90000-6666-4000-8000-000000000007', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'antigo',    'won',  '2025-12-31 12:00Z',  4400, 'BRL', null),
       -- 23h de 31/01 em UTC-3 já é 1º de fevereiro em UTC: o mês depende do fuso.
-      ('f2a90000-6666-4000-8000-000000000008', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'virada',    'won',  '2026-02-01 01:00Z',   600, 'BRL')
+      ('f2a90000-6666-4000-8000-000000000008', '${ORG}', '${FUNIL_A}', '${ETAPA_A}', 'virada',    'won',  '2026-02-01 01:00Z',   600, 'BRL', null)
       on conflict (id) do nothing;
 
     insert into public.crm_metas (organization_id, periodo, indicador, alvo_cents, currency) values

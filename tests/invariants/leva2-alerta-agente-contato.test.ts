@@ -74,7 +74,7 @@ describe("1031: agent_inbox_items.agent_id e contact_id", () => {
     `);
     expect(cols).toBe("agent_id:YES,contact_id:YES");
     const fks = sql(`
-      select string_agg(a.attname || ':' || c.confrelid::regclass::text || ':' || c.confdeltype, ',' order by a.attname)
+      select string_agg(a.attname || ':' || c.confrelid::regclass::text || ':' || c.confdeltype::text, ',' order by a.attname)
         from pg_constraint c
         join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
        where c.conrelid = 'public.agent_inbox_items'::regclass and c.contype = 'f'

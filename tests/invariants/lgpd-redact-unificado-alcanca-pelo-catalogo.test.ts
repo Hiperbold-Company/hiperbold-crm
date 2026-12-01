@@ -191,6 +191,20 @@ const DECISOES: Record<string, Decisao> = {
       "`trg_lgpd_secoes_de_modulo`, nos dois caminhos, com `to_regclass` pulando sem erro " +
       "onde o módulo não existe.",
   },
+  agent_inbox_items: {
+    decidida: "redigir",
+    caminho: "cascata",
+    razao:
+      "1031 (fork Hiperbold, Leva 2) deu à tabela a FK contact_id (on delete set null), só PONTEIRO: o nome " +
+      "do contato vem do join com `contacts`, que o passo 1 já anonimiza. A tabela não tem jsonb: o texto " +
+      "mora em title/body. Medido em 01/12/2026 nos 16 emissores SQL do baseline (última definição) e nos " +
+      "emissores TS de lib/: o texto que cita a pessoa é o aviso de caso (handoff — inclusive o briefing de " +
+      "inbound-turn/orchestrator —, case_stale, aviso_de_caso_nao_entregue), redigido por esta função desde a " +
+      "0280/0292 (body = 'Contato anonimizado.', ref_id nulo, resolvido); o de presença " +
+      "(fn_appointment_confirmation_sweep, 'Compromisso: '||title) é apagado pelo esquecimento da agenda " +
+      "(lgpd-agenda-lock-order). Os demais são contagem ou motivo técnico, sem dado pessoal. A FK nova não " +
+      "trouxe texto novo, então nenhum passo novo.",
+  },
   crm_proposals: {
     decidida: "redigir",
     caminho: "cascata",

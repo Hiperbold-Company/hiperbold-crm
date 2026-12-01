@@ -37,6 +37,15 @@ const COLUNAS_DA_AGENDA = `
      and (c.relname like 'calendar%' or c.relname = 'user_organizations')
 `;
 
+/**
+ * Exceção nomeada, uma só. Decisão do dono do produto de 01/12/2026 (item A17 da Leva 2,
+ * migration 1038): a cor da PESSOA continua sendo o fundo/trilha do compromisso; o TIPO de
+ * agendamento ganha só um PONTO de cor com legenda, guardado como POSIÇÃO (1..8) na paleta
+ * fixa de etiquetas, não hex. Qualquer outra coluna com cara de cor segue reprovando, e o
+ * último caso prova que esta continua sendo posição, não valor de cor.
+ */
+const COR_PERMITIDA: ReadonlySet<string> = new Set(["calendar_event_types.color_slot"]);
+
 describe("a cor da pessoa é uma trilha", () => {
   it("a varredura enxerga colunas (guarda de vacuidade)", () => {
     expect(linhas(`${COLUNAS_DA_AGENDA} order by 1`).length).toBeGreaterThan(40);
@@ -62,6 +71,16 @@ describe("a cor da pessoa é uma trilha", () => {
     const suspeitas = linhas(`${COLUNAS_DA_AGENDA}
       and (a.attname like '%color%' or a.attname like '%cor\\_%' or a.attname like '%\\_cor')
       order by 1`);
-    expect(suspeitas).toEqual([]);
+    expect(suspeitas.filter((c) => !COR_PERMITIDA.has(c))).toEqual([]);
+  });
+
+  it("a única exceção, o ponto do TIPO, é posição na paleta (smallint 1..8), nunca hex", () => {
+    const tipo = linhas(`select data_type from information_schema.columns
+                          where table_schema='public' and table_name='calendar_event_types'
+                            and column_name='color_slot'`);
+    expect(tipo).toEqual(["smallint"]);
+    const check = linhas(`select pg_get_constraintdef(oid) from pg_constraint
+                           where conname = 'calendar_event_types_color_slot_valido'`);
+    expect(check.join(" ")).toMatch(/1.*8/);
   });
 });

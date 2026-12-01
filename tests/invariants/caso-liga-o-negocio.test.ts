@@ -114,9 +114,29 @@ describe("B12 — o caso nasce ligado ao negócio aberto do contato", () => {
   it("negócio de outra organização nunca é escolhido", async () => {
     const { contato, conversa } = await seedConversa(ORG_A, "03");
     // Mesmo contact_id, mas o negócio é da ORG_B: não pode ser o escolhido.
-    await seedNegocio(ORG_B, PIPE_B, STAGE_B, contato, "de-outra-org", "open", "2026-11-25T10:00:00Z");
-    const r = await openCase(pool, { tenantId: ORG_A, conversationId: conversa }, entrada);
-    if (!r.ok) throw new Error("caso não abriu");
-    expect(await leadDoCaso(r.caseId)).toBeNull();
+    // O gatilho `fn_lead_so_liga_a_propria_empresa` já recusa essa linha num INSERT de
+    // hoje ("Contato não encontrado."). Ela ainda pode existir em banco que a gravou antes
+    // do gatilho; então a prova a grava com os gatilhos desligados NESTA conexão, para
+    // medir o filtro de organização do próprio `openCase`, e não só a guarda do banco.
+    const cli = await pool.connect();
+    try {
+      await cli.query("set session_replication_role = replica");
+      await cli.query(
+        `insert into crm_leads (organization_id, pipeline_id, stage_id, contact_id, title, status, created_at)
+         values ($1, $2, $3, $4, 'de-outra-org', 'open', '2026-11-25T10:00:00Z')`,
+        [ORG_B, PIPE_B, STAGE_B, contato],
+      );
+    } finally {
+      await cli.query("reset session_replication_role");
+      cli.release();
+    }
+    try {
+      const r = await openCase(pool, { tenantId: ORG_A, conversationId: conversa }, entrada);
+      if (!r.ok) throw new Error("caso não abriu");
+      expect(await leadDoCaso(r.caseId)).toBeNull();
+    } finally {
+      // A linha cruzada não fica no banco compartilhado do `test:db` para outras varreduras.
+      await pool.query(`delete from crm_leads where organization_id = $1 and contact_id = $2`, [ORG_B, contato]);
+    }
   });
 });
