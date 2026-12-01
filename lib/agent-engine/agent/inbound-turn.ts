@@ -5202,7 +5202,7 @@ async function executarTurnoDoAgente(
         try {
           const update = await applyLeadStateUpdate(
             pool,
-            { tenantId, leadId, jobId: liveJob().id },
+            { tenantId, leadId, jobId: liveJob().id, agentId: agentConfig?.agentId ?? null },
             raw,
           );
           if (!update.ok) {

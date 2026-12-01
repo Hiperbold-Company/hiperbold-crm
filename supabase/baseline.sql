@@ -112999,6 +112999,26 @@ create index if not exists idx_conversations_awaiting_reply
   on public.conversations (organization_id, last_message_at desc nulls last)
   where awaiting_reply;
 
+-- ---- agente da memória e da sugestão (migration 1035) ----
+alter table public.org_memory_entries
+  add column if not exists agent_id uuid null references public.ai_agents(id) on delete set null;
+
+alter table public.lead_state
+  add column if not exists next_action_agent_id uuid null references public.ai_agents(id) on delete set null;
+
+create index if not exists idx_org_memory_entries_agent
+  on public.org_memory_entries (agent_id) where agent_id is not null;
+
+create index if not exists idx_lead_state_next_action_agent
+  on public.lead_state (next_action_agent_id) where next_action_agent_id is not null;
+
+comment on column public.org_memory_entries.agent_id is
+  '1035: agente de IA que sugeriu o aprendizado (source = agent). Nulo: pessoa, flywheel ou anterior à 1035.';
+comment on column public.lead_state.next_action_agent_id is
+  '1035: agente de IA que escreveu a next_action atual (muda a cada reescrita, junto de next_action_seq). Nulo: anterior à 1035 ou sem agente.';
+
+notify pgrst, 'reload schema';
+
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
 -- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando

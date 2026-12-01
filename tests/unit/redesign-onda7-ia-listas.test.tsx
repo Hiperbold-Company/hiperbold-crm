@@ -181,7 +181,7 @@ describe("Memória — onda 7", () => {
 
   it("ligada: tabela de aprendizados, pílulas, documento em 'Mais opções' e aprovação no painel", () => {
     envolver(true, <OrgMemoryClient initialState={estado} />);
-    expect(cabecalhos()).toEqual(["Aprendizado", "De onde veio", "Vale até", "Status"]);
+    expect(cabecalhos()).toEqual(["Aprendizado", "De onde veio", "Agente", "Vale até", "Status"]);
     expect(screen.getByText("2 de 2 aprendizados")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Aguardando sua revisão\s*1/ })).toBeTruthy();
     expect(document.querySelector("details[data-rd-memoria='mais-opcoes']")?.textContent).toContain(
@@ -225,7 +225,7 @@ describe("Sugestões da IA — onda 7", () => {
   it("ligada: tabela única com Nova/Ignorada, 'N de N' e Aprovar/Ignorar no painel", async () => {
     envolver(true, <ProposalsList canDecide />);
     await screen.findByText("Ligar amanhã");
-    expect(cabecalhos()).toEqual(["Sugestão", "Quando", "Situação"]);
+    expect(cabecalhos()).toEqual(["Sugestão", "Agente", "Quando", "Situação"]);
     expect(screen.getByText("2 de 2 sugestões")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Ignorada\s*1/ }));
     await waitFor(() => expect(screen.getByText("1 de 2 sugestões")).toBeTruthy());

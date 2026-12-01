@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { OrgMemoryState } from "@/hooks/ai/useOrgMemory";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { comAgenteDaMemoria } from "@/lib/ai/agente-da-linha";
 import { OrgMemoryClient } from "./_client";
 
 export const dynamic = "force-dynamic";
@@ -63,7 +64,11 @@ export default async function OrgMemoryPage() {
   const initialState: OrgMemoryState = {
     document,
     versions: (versionsRaw ?? []) as unknown as OrgMemoryState["versions"],
-    entries: (entriesRaw ?? []) as unknown as OrgMemoryState["entries"],
+    entries: (await comAgenteDaMemoria(
+      supabase,
+      activeOrg.orgId,
+      (entriesRaw ?? []) as unknown as Array<{ id: string }>,
+    )) as unknown as OrgMemoryState["entries"],
   };
 
   // Com o redesign ligado a lista traz o próprio cabeçalho (padrão lista do v49).
