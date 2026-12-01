@@ -15600,5 +15600,7 @@
   "Disponível no {plano}": "Available on {plano}",
   "As etiquetas que você põe nos contatos para achar e organizar. Dá para deixar a IA aplicar algumas sozinha.": "The labels you put on contacts to find and organize them. You can let the AI apply some on its own.",
   "Com \"IA aplica sozinha\" ligado, o agente de IA põe a etiqueta sozinho quando a conversa se encaixa. Desligado, ele só sugere, e a sugestão espera a equipe em IA › Sugestões.": "With \"AI applies on its own\" on, the AI agent puts the label on by itself when the conversation fits. Off, it only suggests, and the suggestion waits for the team in AI › Suggestions.",
-  "Aceitar": "Accept"
+  "Aceitar": "Accept",
+  "Plano mínimo": "Minimum plan",
+  "Todos os planos": "All plans"
 }

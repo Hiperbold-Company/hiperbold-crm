@@ -4,8 +4,10 @@ import { ModulosManager } from "@/components/modulos/ModulosManager";
 import { loadAuthUser } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { idiomaDaTela } from "@/lib/i18n/idiomas";
+import { colunasDosModulos } from "@/lib/modulos/plano-e-empresas";
 import { listarModulos } from "@/lib/modulos/service";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const metadata = { title: "Módulos da instalação" };
 export const dynamic = "force-dynamic";
@@ -28,10 +30,15 @@ export default async function Page() {
   const modulos = await listarModulos();
 
   if (await redesignNaRequisicao()) {
+    const colunas = await colunasDosModulos(
+      createAdminClient(),
+      modulos.disponiveis.map((m) => m.slug),
+    );
     return (
       <div data-testid="tela-modulos-da-instalacao">
         <ModulosManager
           inicial={modulos}
+          colunas={colunas}
           cabecalho={{
             titulo: t("Módulos"),
             descricao: t(

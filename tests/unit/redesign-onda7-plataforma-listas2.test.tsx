@@ -6,7 +6,7 @@
  * Os hooks de leitura são trocados por dados fixos (as linhas); o que se mede é a moldura e o
  * comportamento da busca e dos chips. NÃO prova a aparência: isso é do print.
  *
- * Falta dado (não inventado): colunas Empresas/Plano mínimo (Módulos), "Quem/Tipo/Assunto" e KPIs de
+ * Falta dado (não inventado): "Quem/Tipo/Assunto" e KPIs de
  * relatos (Caixa de entrada: a tela real é conversas, não mensagens da plataforma), chips por
  * categoria de ação com nome de negócio (Auditoria), armazenamento e "limite usado" (Uso).
  */

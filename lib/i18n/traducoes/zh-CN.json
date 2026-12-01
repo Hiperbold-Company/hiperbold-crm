@@ -7188,5 +7188,8 @@
   "Recusada": "已拒绝",
   "Recusar": "拒绝",
   "As etiquetas que você põe nos contatos para achar e organizar. Dá para deixar a IA aplicar algumas sozinha.": "您为联系人添加的标签，便于查找和整理。可以让 AI 自动应用其中一部分。",
-  "Com \"IA aplica sozinha\" ligado, o agente de IA põe a etiqueta sozinho quando a conversa se encaixa. Desligado, ele só sugere, e a sugestão espera a equipe em IA › Sugestões.": "开启“AI 自动应用”后，当对话符合时，AI 智能体会自动添加该标签。关闭时，它只会提出建议，建议会在 AI › 建议中等待团队处理。"
+  "Com \"IA aplica sozinha\" ligado, o agente de IA põe a etiqueta sozinho quando a conversa se encaixa. Desligado, ele só sugere, e a sugestão espera a equipe em IA › Sugestões.": "开启“AI 自动应用”后，当对话符合时，AI 智能体会自动添加该标签。关闭时，它只会提出建议，建议会在 AI › 建议中等待团队处理。",
+  "Plano mínimo": "最低套餐",
+  "Todos os planos": "所有套餐",
+  "Empresas": "公司"
 }
