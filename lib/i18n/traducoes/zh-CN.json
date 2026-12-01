@@ -7035,5 +7035,10 @@
   "1 chamada recebida nos últimos 30 dias": "最近 30 天收到 1 次调用",
   "{n} chamadas recebidas nos últimos 30 dias": "最近 30 天收到 {n} 次调用",
   "Último erro: {frase} ({quando})": "最近一次错误：{frase}（{quando}）",
-  "A última chamada foi recusada por um motivo que o CRM não identificou.": "最近一次调用因 CRM 无法识别的原因被拒绝。"
+  "A última chamada foi recusada por um motivo que o CRM não identificou.": "最近一次调用因 CRM 无法识别的原因被拒绝。",
+  "Uso por tipo": "按类型使用情况",
+  "Decisões do Jev no mês corrente, por tipo.": "本月 Jev 的决策，按类型统计。",
+  "Nenhuma decisão do Jev neste mês ainda.": "本月暂无 Jev 决策。",
+  "de concordância": "一致",
+  "Há outros tipos que não cabem na lista.": "还有其他类型未在列表中显示。"
 }

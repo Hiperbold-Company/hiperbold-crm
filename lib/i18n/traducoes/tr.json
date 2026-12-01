@@ -11903,5 +11903,10 @@
   "1 chamada recebida nos últimos 30 dias": "Son 30 günde 1 çağrı alındı",
   "{n} chamadas recebidas nos últimos 30 dias": "Son 30 günde {n} çağrı alındı",
   "Último erro: {frase} ({quando})": "Son hata: {frase} ({quando})",
-  "A última chamada foi recusada por um motivo que o CRM não identificou.": "Son çağrı, CRM'in belirleyemediği bir nedenle reddedildi."
+  "A última chamada foi recusada por um motivo que o CRM não identificou.": "Son çağrı, CRM'in belirleyemediği bir nedenle reddedildi.",
+  "Uso por tipo": "Türe göre kullanım",
+  "Decisões do Jev no mês corrente, por tipo.": "Bu ayki Jev kararları, türe göre.",
+  "Nenhuma decisão do Jev neste mês ainda.": "Bu ay henüz Jev kararı yok.",
+  "de concordância": "uyum",
+  "Há outros tipos que não cabem na lista.": "Listeye sığmayan başka türler var."
 }
