@@ -15449,5 +15449,7 @@
   "Teste até {data}": "Trial until {data}",
   "Vencida há 1 dia": "Overdue for 1 day",
   "Vencida há {n} dias": "Overdue for {n} days",
-  "{n} de {total} assinaturas": "{n} of {total} subscriptions"
+  "{n} de {total} assinaturas": "{n} of {total} subscriptions",
+  "Onde aparece no menu": "Where it appears in the menu",
+  "Não aparece no menu": "Does not appear in the menu"
 }
