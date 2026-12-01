@@ -15566,5 +15566,14 @@
   "1 negócio criado este mês": "1 deal created this month",
   "{n} negócios criados este mês": "{n} deals created this month",
   "contra o mês anterior": "vs. last month",
-  "criados pelas automações este mês": "created by automations this month"
+  "criados pelas automações este mês": "created by automations this month",
+  "API com chave de acesso": "API with access key",
+  "Acesso ao CRM pelo MCP": "CRM access through MCP",
+  "Sistemas de fora leem e gravam no CRM por chave de acesso.": "Outside systems read and write in the CRM with an access key.",
+  "Assistentes de IA, como o Claude, consultam e operam o CRM pelo protocolo MCP.": "AI assistants, such as Claude, query and operate the CRM through the MCP protocol.",
+  "Um comentário num post ou reel do Instagram dispara a resposta e o Direct automático.": "A comment on an Instagram post or reel triggers the automatic reply and Direct message.",
+  "Incluído no seu plano": "Included in your plan",
+  "Disponível no plano {plano}": "Available on the {plano} plan",
+  "Depende do plano": "Depends on the plan",
+  "Funções que o plano contratado inclui ou não. Não se ligam aqui: o plano decide.": "Features the contracted plan includes or not. They are not switched on here: the plan decides."
 }

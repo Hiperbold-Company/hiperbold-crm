@@ -82,9 +82,13 @@ describe("Recursos opcionais — onda 7", () => {
     cleanup();
     const { container } = await montar(true);
     const cartoes = [...container.querySelectorAll('li[data-rd-ajustes="cartao-cfg"]')] as HTMLElement[];
-    expect(cartoes.map((c) => c.getAttribute("data-recurso"))).toEqual(idsAntes);
-    expect(container.querySelectorAll('ul[data-rd-ajustes="grade-cfg"]').length).toBe(3);
+    // C14: a seção "Depende do plano" acrescenta 3 cartões de exibição (data-recurso "plano-*"), fora do catálogo.
+    const ids = cartoes.map((c) => c.getAttribute("data-recurso"));
+    expect(ids.filter((i) => !i?.startsWith("plano-"))).toEqual(idsAntes);
+    expect(ids.filter((i) => i?.startsWith("plano-"))).toEqual(["plano-api", "plano-mcp", "plano-comentario_instagram"]);
+    expect(container.querySelectorAll('ul[data-rd-ajustes="grade-cfg"]').length).toBe(4);
     const comInterruptor = cartoes.filter((c) => c.querySelector('[role="switch"]'));
+    expect(comInterruptor.some((c) => c.getAttribute("data-recurso")?.startsWith("plano-"))).toBe(false);
     expect(comInterruptor.length).toBeGreaterThan(0);
     for (const c of comInterruptor) {
       const sw = within(c).getByRole("switch");
