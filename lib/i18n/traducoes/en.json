@@ -15513,5 +15513,9 @@
   "Rodando em": "Running in",
   "Negócios abertos que ainda têm tarefa pendente deste plano.": "Open deals that still have a pending task from this plan.",
   "Plano ligado": "Plan on",
-  "Funil do plano (opcional)": "Plan pipeline (optional)"
+  "Funil do plano (opcional)": "Plan pipeline (optional)",
+  "Cor do tipo na agenda": "Color of the type in the agenda",
+  "Aparece como um ponto no compromisso e na legenda da agenda. Opcional.": "Shown as a dot on the appointment and in the agenda legend. Optional.",
+  "Cores dos tipos de agendamento": "Appointment type colors",
+  "Escolha uma cor da paleta.": "Pick a color from the palette."
 }

@@ -145,6 +145,17 @@ const camposDoTipo = {
    * É semente do item da comanda, nunca o preço dele — o item congela o seu.
    */
   default_price_cents: z.number().int().min(0).max(100_000_000).nullish(),
+  /**
+   * A COR DO TIPO: posição 1..8 na paleta fixa (`lib/agenda/cor-do-tipo.ts`),
+   * nunca hex livre. `null` = sem cor (o ponto some). É o mesmo intervalo do
+   * CHECK `calendar_event_types_color_slot_valido`.
+   */
+  color_slot: z
+    .number()
+    .int()
+    .min(1, { message: "Escolha uma cor da paleta." })
+    .max(8, { message: "Escolha uma cor da paleta." })
+    .nullish(),
   reminder_minutes_before: z
     .number()
     .int()
@@ -357,6 +368,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       reminder_body: t.lembreteMensagem,
       reminder_bodies: t.lembreteMensagens,
       default_price_cents: t.precoPadraoCents,
+      color_slot: t.corPosicao,
       ...(t.servico ? { service_enabled: true, booking_mode: t.servico.booking_mode, service_capacity: t.servico.capacity,
         service_revision: t.servico.revision, service_publication_mode: t.servico.publication_mode } : {}),
     })),
@@ -443,6 +455,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       nome: lido.data.name,
       categoria: lido.data.category,
       duracao: lido.data.duration_minutes,
+      cor: lido.data.color_slot ?? null,
     },
   });
   return ok(data, { requestId, status: 201 });

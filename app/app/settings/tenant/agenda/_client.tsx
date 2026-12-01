@@ -8,6 +8,10 @@ import { MeetComAcessoAberto } from "@/components/agenda/MeetComAcessoAberto";
 import { ClientePelaAgenda } from "@/components/agenda/ClientePelaAgenda";
 import { DiasBloqueados } from "@/components/agenda/DiasBloqueados";
 import { ConfiguracaoDoServico } from "@/components/agenda/ConfiguracaoDoServico";
+import {
+  SeletorDeCorDoTipo,
+  SeletorDeCorDoTipoNoFormulario,
+} from "@/components/agenda/SeletorDeCorDoTipo";
 
 import { useMoedaDaOrgAtiva } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
@@ -60,6 +64,7 @@ export interface TipoRow {
   reminder_body: string | null;
   reminder_bodies: Record<string, string> | null;
   default_price_cents: number | null;
+  color_slot?: number | null;
 }
 
 /**
@@ -97,6 +102,8 @@ interface Rascunho {
   duration_minutes: number;
   location_kind: string;
   default_owner_user_id: string;
+  /** Posição 1..8 na paleta do tipo; `null` = sem cor. */
+  color_slot: number | null;
 }
 
 const VAZIO: Rascunho = {
@@ -105,6 +112,7 @@ const VAZIO: Rascunho = {
   duration_minutes: 30,
   location_kind: "in_person",
   default_owner_user_id: "",
+  color_slot: null,
 };
 
 /**
@@ -537,6 +545,7 @@ export function TiposDeAgendamentoClient({
                       duration_minutes: Number(rascunho.duration_minutes),
                       location_kind: rascunho.location_kind,
                       ...(serviceDraft ? { service_draft: true } : {}),
+                      ...(rascunho.color_slot !== null ? { color_slot: rascunho.color_slot } : {}),
                       ...(rascunho.default_owner_user_id
                         ? { default_owner_user_id: rascunho.default_owner_user_id }
                         : {}),
@@ -627,6 +636,13 @@ export function TiposDeAgendamentoClient({
                   ))}
                 </select>
               </label>
+              <div className="sm:col-span-2">
+                <SeletorDeCorDoTipo
+                  valor={rascunho.color_slot}
+                  onChange={(posicao) => setRascunho((r) => ({ ...r, color_slot: posicao }))}
+                  idDeTeste="novo-tipo-cor"
+                />
+              </div>
               <label className="flex items-center gap-2 text-sm"><Checkbox checked={serviceDraft} onChange={(e) => setServiceDraft(e.target.checked)}/>{t("Criar como serviço em rascunho")}</label>
               {serviceDraft && <p className="text-sm text-text-muted">{t("Depois de criar, abra Serviço e horários para configurar e ativar. Nenhuma reserva é oferecida antes da ativação.")}</p>}
               <div className="flex justify-end gap-2 sm:col-span-2">
@@ -739,6 +755,12 @@ export function TiposDeAgendamentoClient({
                           const cents = parseReaisToCents(bruto, moeda);
                           return cents === null ? null : cents;
                         })(),
+                        // `null` explícito quando "Sem cor": omitir deixaria a cor
+                        // antiga gravada e a tela mentindo (mesma regra do preço).
+                        color_slot: (() => {
+                          const bruto = String(dados.get("color_slot") ?? "").trim();
+                          return bruto === "" ? null : Number(bruto);
+                        })(),
                         reminder_enabled: dados.get("reminder_enabled") === "on",
                         // O campo desabilitado também não aparece, e omitir é o
                         // certo: desligar o aviso não pode apagar a lista que
@@ -834,6 +856,10 @@ export function TiposDeAgendamentoClient({
                     </span>
                   </label>
                 </div>
+                <SeletorDeCorDoTipoNoFormulario
+                  inicial={tipo.color_slot ?? null}
+                  idDeTeste={`editar-cor-${tipo.id}`}
+                />
                 <LembreteDoCompromisso
                   tipo={tipo}
                   canais={canais}

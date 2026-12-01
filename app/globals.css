@@ -6153,6 +6153,7 @@
   color: var(--color-text);
 }
 [data-redesign="ligado"] [data-rd-agenda="celular-cartao"] {
+  position: relative; /* âncora do ponto da cor do tipo */
   display: flex;
   align-items: stretch;
   gap: 12px;

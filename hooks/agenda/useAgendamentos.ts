@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
+import { corDoTipo } from "@/lib/agenda/cor-do-tipo";
 
 import type { Agendamento } from "@/components/agenda/tipos";
 
@@ -26,6 +27,8 @@ interface AgendamentoListado {
   donoId: string | null;
   contatoId: string | null;
   contatoNome: string | null;
+  /** O tipo do compromisso; `corPosicao` é a posição 1..8 na paleta do tipo (nulo = sem cor). */
+  tipo?: { nome?: string; corPosicao?: number | null } | null;
 }
 
 export interface RecorteDaGrade {
@@ -99,6 +102,9 @@ export function useAgendamentos(recorte: RecorteDaGrade | null) {
           // Campo novo é optional e a rota pode ainda não mandá-lo — `?? undefined`
           // mantém o wire tolerante a servidor mais velho que o cliente.
           quemSeraAtendido: a.contatoNome ?? undefined,
+          // O PONTO do tipo. Sem este campo o refetch apagaria o ponto que a
+          // semente do servidor trouxe (mesma regra do `quemSeraAtendido`).
+          corDoTipo: corDoTipo(a.tipo?.corPosicao),
         }));
       } catch (err) {
         showApiError(err);

@@ -7091,5 +7091,9 @@
   "Rodando em": "运行中",
   "Negócios abertos que ainda têm tarefa pendente deste plano.": "仍有该计划待办任务的未结商机。",
   "Plano ligado": "计划已开启",
-  "Funil do plano (opcional)": "计划漏斗（可选）"
+  "Funil do plano (opcional)": "计划漏斗（可选）",
+  "Cor do tipo na agenda": "日程中类型的颜色",
+  "Aparece como um ponto no compromisso e na legenda da agenda. Opcional.": "在日程项和图例中显示为一个圆点。可选。",
+  "Cores dos tipos de agendamento": "预约类型颜色",
+  "Escolha uma cor da paleta.": "请从调色板中选择一种颜色。"
 }

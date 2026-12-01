@@ -16283,6 +16283,8 @@ notify pgrst, 'reload schema';
 -- `calendar_event_types.color` SAI: há UM pixel por compromisso na grade, e duas
 -- colorações competindo pelo mesmo lugar significam que uma delas mente. O pedido
 -- é cor POR PESSOA. Se voltar um dia, volta como trilha, com alternador.
+-- ATUALIZAÇÃO (migration 1038): a cor do tipo voltou, mas como PONTO sobre o compromisso e legenda; a
+-- pessoa segue sendo o fundo. Coluna nova `color_slot` (posição na paleta), não esta `color` em hex.
 --
 -- ⚠️ DROP COLUMN é destrutivo. O que autoriza: as colunas nasceram na 0177 hoje,
 -- o seed da 0185 não preenche nenhuma, e a varredura por consumidor devolveu zero
@@ -113007,6 +113009,26 @@ alter table public.push_subscriptions
 
 comment on column public.push_subscriptions.user_agent is
   '1036: User-Agent do navegador que fez a inscrição (até 300 caracteres), só para rotular o aparelho na tela App no celular. Nulo em inscrição anterior à 1036.';
+-- ---- cor do tipo de agendamento volta como ponto (migration 1038) ----
+--
+-- A 0186 tirou a cor do tipo (duas cores no mesmo pixel). Decisão do dono do produto: a pessoa segue
+-- sendo o fundo do compromisso e o tipo volta como um PONTO, guardado como posição na paleta (1..8).
+alter table public.calendar_event_types
+  add column if not exists color_slot smallint;
+
+-- Auto-curativa: limpa o que a constraint recusaria ANTES de criá-la (o update.sh reaplica sem ON_ERROR_STOP).
+update public.calendar_event_types
+   set color_slot = null
+ where color_slot is not null and color_slot not between 1 and 8;
+
+alter table public.calendar_event_types
+  drop constraint if exists calendar_event_types_color_slot_valido;
+alter table public.calendar_event_types
+  add constraint calendar_event_types_color_slot_valido
+  check (color_slot is null or color_slot between 1 and 8);
+
+comment on column public.calendar_event_types.color_slot is
+  'A cor do tipo na Agenda, como POSICAO (1..8) na paleta fixa de lib/tags/cor-da-etiqueta.ts (PALETA_DE_ETIQUETAS). NULL = sem cor (sem ponto). Nao e hex: a tela decide o tom, e a pessoa continua sendo o fundo do compromisso.';
 
 notify pgrst, 'reload schema';
 

@@ -20,6 +20,7 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
 
 import type { Agendamento as AgendamentoDaTela } from "@/components/agenda/tipos";
+import { corDoTipo } from "@/lib/agenda/cor-do-tipo";
 
 import { AgendaClient } from "./_client";
 
@@ -131,7 +132,7 @@ export default async function AgendaPage() {
     supabase
       .from("calendar_event_types")
       .select(
-        "id, name, duration_minutes, location_kind, location_details, is_active, default_owner_user_id, service_enabled, booking_mode",
+        "id, name, duration_minutes, location_kind, location_details, is_active, default_owner_user_id, service_enabled, booking_mode, color_slot",
       )
       .eq("organization_id", activeOrg.orgId)
       .eq("is_active", true)
@@ -147,6 +148,14 @@ export default async function AgendaPage() {
       .order("starts_at"),
     supabase.from("organizations").select("settings").eq("id", activeOrg.orgId).maybeSingle(),
   ]);
+
+  // id do tipo → hex da paleta, para o ponto do compromisso. Tipo sem cor (ou
+  // inativo, que o select acima não traz) não entra: sem ponto.
+  const corPorTipo = new Map<string, string>();
+  for (const t of tipos ?? []) {
+    const cor = corDoTipo(t.color_slot);
+    if (cor) corPorTipo.set(t.id, cor);
+  }
 
   /**
    * A OCUPAÇÃO QUE VEM DO GOOGLE — o que o dono cria lá e não via aqui.
@@ -297,6 +306,8 @@ export default async function AgendaPage() {
         // "Presencial · Sala 2" numa tela real.
         localKind: t.location_kind ?? null,
         localDetalhes: t.location_details ?? null,
+        // A cor do tipo (hex da paleta), só para o ponto e a legenda.
+        cor: corDoTipo(t.color_slot),
       }))}
       agendamentosIniciais={(
         (linhas ?? []).map((a) => ({
@@ -320,6 +331,7 @@ export default async function AgendaPage() {
           // são reescritas pelo cascade de LGPD, então nenhuma vaza titular
           // anonimizado.
           quemSeraAtendido: contatoDoEmbed(a.contacts),
+          corDoTipo: a.event_type_id ? (corPorTipo.get(a.event_type_id) ?? null) : null,
         })) as AgendamentoDaTela[]
       ).concat(
         /**

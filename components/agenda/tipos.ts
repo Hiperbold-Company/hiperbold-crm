@@ -65,6 +65,11 @@ export type Agendamento = {
   comeca: string;
   termina: string;
   tipo?: string;
+  /**
+   * A cor do TIPO (hex da paleta fixa), desenhada como um ponto. O fundo do
+   * bloco continua sendo a cor da PESSOA. Ausente/nula = sem ponto.
+   */
+  corDoTipo?: string | null;
   local?: string;
   origem: OrigemDoAgendamento;
   situacao: SituacaoDoAgendamento;
