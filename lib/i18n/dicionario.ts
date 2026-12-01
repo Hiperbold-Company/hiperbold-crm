@@ -29977,6 +29977,10 @@ export const DICIONARIO: Traducoes = {
   "Não aparece no menu": { es: "No aparece en el menú" },
   "Onde é usada": { es: "Dónde se usa" },
   "Não usada": { es: "No usada" },
+  "1 negócio criado este mês": { es: "1 negocio creado este mes" },
+  "{n} negócios criados este mês": { es: "{n} negocios creados este mes" },
+  "contra o mês anterior": { es: "contra el mes anterior" },
+  "criados pelas automações este mês": { es: "creados por las automatizaciones este mes" },
 };
 
 /**

@@ -46,6 +46,7 @@ import {
   type TipoDaLista,
 } from "@/lib/automacoes/lista-unica";
 
+import { variacaoPercentual, type NegociosCriados } from "@/lib/automacoes/negocios-criados";
 import { DuplicarAutomacaoButton } from "./DuplicarAutomacaoButton";
 import { ExportarAutomacaoButton } from "./ExportarAutomacaoButton";
 import { ImportarAutomacaoDialog } from "./ImportarAutomacaoDialog";
@@ -61,6 +62,7 @@ export function AutomacoesList({
   ultimasExecucoes = {},
   execucoesNoMes,
   falhasNoMes,
+  negociosCriados,
   etapas = [],
   camposDeData = [],
   motivoDoBloqueio = null,
@@ -78,6 +80,11 @@ export function AutomacoesList({
   execucoesNoMes?: Record<string, number>;
   /** Redesign: execuções que falharam (`dead`) neste mês, por automação/follow-up; mesma regra de `execucoesNoMes`. */
   falhasNoMes?: Record<string, number>;
+  /**
+   * Redesign (B38/B39): negócios que cada AUTOMAÇÃO criou neste mês e no anterior (fuso da empresa).
+   * `null` numa janela = a contagem falhou (a tela mostra "—"); `undefined` = sem o dado.
+   */
+  negociosCriados?: Record<string, NegociosCriados>;
   etapas?: OpcaoDeEtapa[];
   camposDeData?: OpcaoDeCampo[];
   /** D-227: o teto de automações do plano está cheio (frase pronta do servidor); `null` = pode criar. */
@@ -109,9 +116,9 @@ export function AutomacoesList({
     [data, followups, regras, ultimasExecucoes],
   );
   const lista = filtrarLista(todas, tipo, busca);
-  // Resumo do cabeçalho (v49): só o que a tela já sabe. "Negócios criados" e "precisam de atenção"
-  // não têm fonte (falta dado) e ficam de fora.
-  const resumo = ligado ? resumoDaLista(todas, execucoesNoMes, falhasNoMes, t) : [];
+  // Resumo do cabeçalho (v49): só o que a tela já sabe ou o servidor contou no banco (B38/B39:
+  // negócios criados). Sem o dado, o item não aparece.
+  const resumo = ligado ? resumoDaLista(todas, execucoesNoMes, falhasNoMes, negociosCriados, t) : [];
   const data_ = (iso: string) => dataDaUltimaExecucao(iso, idioma, fuso);
 
   // Com a chave ligada, `acoes` e `conteudo` deixam o CSS subir estes botões para a
@@ -294,6 +301,7 @@ export function AutomacoesList({
                   data_={data_}
                   vezesNoMes={execucoesNoMes?.[a.id]}
                   falhasNoMes={falhasNoMes?.[a.id]}
+                  negocios={negociosCriados?.[a.id]}
                   bloqueado={motivoDoBloqueio !== null}
                 />
               ))}
@@ -313,6 +321,7 @@ function LinhaDaListaUnica({
   data_,
   vezesNoMes,
   falhasNoMes,
+  negocios,
   bloqueado,
 }: {
   linha: LinhaDaLista;
@@ -321,6 +330,8 @@ function LinhaDaListaUnica({
   vezesNoMes?: number;
   /** Redesign: execuções que falharam neste mês (`undefined` = sem o dado). */
   falhasNoMes?: number;
+  /** Redesign (B38/B39): negócios criados pela automação no mês e no anterior (`undefined` = sem o dado). */
+  negocios?: NegociosCriados;
   /** Teto de automações do plano cheio (follow-up não conta): duplicar seria recusado. */
   bloqueado: boolean;
 }) {
@@ -401,6 +412,7 @@ function LinhaDaListaUnica({
               {a.ultimaExecucao ? `${t("Última execução em")} ${data_(a.ultimaExecucao)}` : t("Ainda não rodou")}
             </p>
           )}
+          {ligado && a.tipo === "automacao" && negocios ? <NegociosCriadosDoMes negocios={negocios} /> : null}
         </Link>
         {a.tipo === "automacao" && (
           <div className="flex items-center justify-between gap-2 border-t border-border pt-2" data-rd-automacoes={rd("cartao-rodape")}>
@@ -496,6 +508,40 @@ function NovaAutomacaoDialog({ aberto, onAberto }: { aberto: boolean; onAberto: 
   );
 }
 
+/**
+ * B38/B39: "N negócios criados este mês" e a variação contra o mês anterior. Contagem que falhou
+ * mostra "—"; sem base no mês anterior (zero ou falha), a variação não aparece.
+ */
+function NegociosCriadosDoMes({ negocios }: { negocios: NegociosCriados }) {
+  const t = useT();
+  const variacao = variacaoPercentual(negocios.noMes, negocios.noMesAnterior);
+  const n = negocios.noMes;
+  return (
+    <div className="flex items-center gap-2 text-xs text-text-muted" data-testid="negocios-criados-do-mes">
+      <span className="flex-1">
+        {n === null ? (
+          <>
+            {t("Negócios criados")}: —
+          </>
+        ) : n === 1 ? (
+          t("1 negócio criado este mês")
+        ) : (
+          t("{n} negócios criados este mês").replace("{n}", String(n))
+        )}
+      </span>
+      {variacao !== null ? (
+        <span
+          className={`rounded-full px-2 py-0.5 font-semibold ${variacao < 0 ? "bg-error-bg text-error-fg" : "bg-accent-soft text-accent"}`}
+          data-testid="variacao-negocios-criados"
+          title={t("contra o mês anterior")}
+        >
+          {`${variacao > 0 ? "+" : variacao < 0 ? "−" : ""}${Math.abs(variacao)}%`}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 interface ItemDoResumo {
   rotulo: string;
   valor: string;
@@ -507,6 +553,7 @@ function resumoDaLista(
   todas: LinhaDaLista[],
   execucoesNoMes: Record<string, number> | undefined,
   falhasNoMes: Record<string, number> | undefined,
+  negociosCriados: Record<string, NegociosCriados> | undefined,
   t: (texto: string) => string,
 ): ItemDoResumo[] {
   if (todas.length === 0) return [];
@@ -522,6 +569,23 @@ function resumoDaLista(
       rotulo: t("Rodaram este mês"),
       valor: String(Object.values(execucoesNoMes).reduce((soma, n) => soma + n, 0)),
       nota: t("execuções de automações e follow-ups"),
+    });
+  }
+  if (negociosCriados) {
+    const janelas = Object.values(negociosCriados);
+    // Soma só quando TODAS as contagens vieram: total parcial seria número errado.
+    const completo = janelas.every((j) => j.noMes !== null);
+    const total = completo ? janelas.reduce((soma, j) => soma + (j.noMes ?? 0), 0) : null;
+    const anteriorCompleto = janelas.every((j) => j.noMesAnterior !== null);
+    const anterior = anteriorCompleto ? janelas.reduce((soma, j) => soma + (j.noMesAnterior ?? 0), 0) : null;
+    const variacao = variacaoPercentual(total, anterior);
+    itens.push({
+      rotulo: t("Negócios criados"),
+      valor: total === null ? "—" : String(total),
+      nota:
+        variacao === null
+          ? t("criados pelas automações este mês")
+          : `${variacao > 0 ? "+" : variacao < 0 ? "−" : ""}${Math.abs(variacao)}% ${t("contra o mês anterior")}`,
     });
   }
   itens.push({

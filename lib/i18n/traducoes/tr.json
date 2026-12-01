@@ -11910,5 +11910,9 @@
   "de concordância": "uyum",
   "Há outros tipos que não cabem na lista.": "Listeye sığmayan başka türler var.",
   "Onde é usada": "Nerede kullanılıyor",
-  "Não usada": "Kullanılmıyor"
+  "Não usada": "Kullanılmıyor",
+  "1 negócio criado este mês": "Bu ay 1 anlaşma oluşturuldu",
+  "{n} negócios criados este mês": "Bu ay {n} anlaşma oluşturuldu",
+  "contra o mês anterior": "geçen aya göre",
+  "criados pelas automações este mês": "bu ay otomasyonlarca oluşturuldu"
 }

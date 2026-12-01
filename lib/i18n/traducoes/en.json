@@ -15469,5 +15469,9 @@
   "de concordância": "agreement",
   "Há outros tipos que não cabem na lista.": "There are other types that do not fit in the list.",
   "Onde é usada": "Where it is used",
-  "Não usada": "Not used"
+  "Não usada": "Not used",
+  "1 negócio criado este mês": "1 deal created this month",
+  "{n} negócios criados este mês": "{n} deals created this month",
+  "contra o mês anterior": "vs. last month",
+  "criados pelas automações este mês": "created by automations this month"
 }
