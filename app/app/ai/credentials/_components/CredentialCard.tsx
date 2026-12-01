@@ -44,6 +44,8 @@ interface Props {
   credential: CredentialRow;
   canWrite: boolean;
   usageCount: number;
+  /** Nomes dos agentes (versão publicada) e recursos que usam a chave. */
+  ondeUsada?: { agentes: readonly string[]; recursos: readonly string[] };
   /**
    * As tarefas em que a chave trabalha fora dos agentes (hoje, as do Jev). Não
    * trava a exclusão como `usageCount`: excluir desliga o Jev, e o diálogo avisa.
@@ -51,6 +53,26 @@ interface Props {
   usadaEm?: readonly string[];
   /** As frases do diálogo de exclusão para a chave do Jev em uso (`avisoAoExcluirAChaveDoJev`). */
   avisoAoExcluir?: readonly string[];
+}
+
+const MAXIMO_DE_NOMES = 3;
+
+function listaCurta(nomes: readonly string[]): string {
+  const mostrados = nomes.slice(0, MAXIMO_DE_NOMES).join(", ");
+  const resto = nomes.length - MAXIMO_DE_NOMES;
+  return resto > 0 ? `${mostrados} +${resto}` : mostrados;
+}
+
+/** "Agentes: Ana, Bruno · Recursos: Transcrição de áudio", ou "Não usada". */
+export function textoDeOndeUsada(
+  onde: Props["ondeUsada"],
+  t: (texto: string) => string,
+): string {
+  const partes: string[] = [];
+  if (onde && onde.agentes.length > 0) partes.push(`${t("Agentes")}: ${listaCurta(onde.agentes)}`);
+  if (onde && onde.recursos.length > 0)
+    partes.push(`${t("Recursos")}: ${listaCurta(onde.recursos.map((r) => t(r)))}`);
+  return partes.length > 0 ? partes.join(" · ") : t("Não usada");
 }
 
 const STATUS_LABEL: Record<CredentialStatus, string> = {
@@ -69,7 +91,7 @@ const STATUS_VARIANT: Record<CredentialStatus, "default" | "secondary" | "destru
   inactive: "outline",
 };
 
-export function CredentialCard({ credential, canWrite, usageCount, usadaEm = [], avisoAoExcluir }: Props) {
+export function CredentialCard({ credential, canWrite, usageCount, ondeUsada, usadaEm = [], avisoAoExcluir }: Props) {
   const t = useT();
   const router = useRouter();
   const qc = useQueryClient();
@@ -186,8 +208,8 @@ export function CredentialCard({ credential, canWrite, usageCount, usadaEm = [],
             <dd className="font-mono">{credential.models_available?.length ?? "—"}</dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">{t("Em uso por")}</dt>
-            <dd className="font-mono">{usageCount}</dd>
+            <dt className="text-muted-foreground">{t("Onde é usada")}</dt>
+            <dd data-testid="credencial-onde-usada">{textoDeOndeUsada(ondeUsada, t)}</dd>
           </div>
         </dl>
       )}

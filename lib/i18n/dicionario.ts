@@ -29975,6 +29975,8 @@ export const DICIONARIO: Traducoes = {
   "Encerrado sem necessidade": { es: "Cerrado por no ser necesario" },
   "Onde aparece no menu": { es: "Dónde aparece en el menú" },
   "Não aparece no menu": { es: "No aparece en el menú" },
+  "Onde é usada": { es: "Dónde se usa" },
+  "Não usada": { es: "No usada" },
 };
 
 /**
