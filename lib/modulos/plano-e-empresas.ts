@@ -19,6 +19,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { RecursoDoPlano } from "@/lib/billing/planos/limites";
 import { logger } from "@/lib/logger";
+import { STATUS_OPERANTE } from "@/lib/organizacao/operante";
 import { planoMaisBaratoQueInclui } from "@/lib/recursos-opcionais/plano-exigido";
 
 /** Slug do módulo -> recurso do plano que o trava. Vazio de propósito: ver o cabeçalho. */
@@ -42,7 +43,7 @@ export async function colunasDosModulos(
     const { count, error } = await admin
       .from("organizations")
       .select("id", { count: "exact", head: true })
-      .eq("status", "active");
+      .eq("status", STATUS_OPERANTE);
     if (error) throw new Error(error.message);
     resultado.organizacoesAtivas = count ?? 0;
   } catch (err) {
