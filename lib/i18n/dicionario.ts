@@ -11315,6 +11315,14 @@ export const DICIONARIO: Traducoes = {
   "Tags do negócio": { es: "Etiquetas del negocio" },
   "Remover tag": { es: "Quitar etiqueta" },
   "Tags da conversa": { es: "Etiquetas de la conversación" },
+  // ─── 01/12/2026: no chat, a etiqueta vai para o contato ───
+  "Tags só desta conversa": { es: "Etiquetas solo de esta conversación" },
+  "Valem para a pessoa em todas as conversas e disparam as automações.": {
+    es: "Valen para la persona en todas las conversaciones y activan las automatizaciones.",
+  },
+  "Ficam só nesta conversa: não vão para o contato e não disparam automações.": {
+    es: "Quedan solo en esta conversación: no pasan al contacto y no activan automatizaciones.",
+  },
 
   "Aguarde uma nova mensagem do cliente para reabrir o atendimento nesta rede.": {
     es: "Espera un nuevo mensaje del cliente para reabrir la atención en esta red.",

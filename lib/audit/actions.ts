@@ -1796,6 +1796,11 @@ export const AUDIT_ACTIONS = [
    * voltou ao padrão; nunca valor de contato.
    */
   "pipeline.card_lines_updated",
+
+  // A cópia única das etiquetas de conversa para o contato (migration 1048,
+  // "no chat, a etiqueta vai para o contato"). Uma linha por instalação, com
+  // as contagens; é também a marca que impede a cópia de rodar de novo.
+  "contact.etiquetas_da_conversa_levadas_ao_contato",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

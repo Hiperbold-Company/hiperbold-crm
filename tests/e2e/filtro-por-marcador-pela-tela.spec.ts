@@ -90,6 +90,11 @@ async function marcar(page: Page, campo: string, rota: string, tag: string): Pro
     (r) => r.url().includes(rota) && r.request().method() === "PATCH",
   );
   const entrada = page.getByLabel(campo);
+  // Desde 01/12/2026 a caixa da conversa fica recolhida em "Tags só desta
+  // conversa" (a principal do chat é a do contato): abre antes de digitar.
+  if (campo === "Adicionar tag à conversa" && !(await entrada.isVisible())) {
+    await page.getByTestId("inbox-tags-so-da-conversa").locator("summary").click();
+  }
   await entrada.fill(tag);
   await entrada.press("Enter");
   const r = await resposta;

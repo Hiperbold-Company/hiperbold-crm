@@ -1226,6 +1226,9 @@ export function CRMSidePanel({
           className="inline-flex h-5 items-center rounded-full border border-dashed border-border-strong px-2 text-2xs font-semibold text-muted-foreground hover:text-text disabled:opacity-50"
           disabled={readonly || !contactId}
           aria-pressed={tagEditorOpen}
+          // A tag daqui é da PESSOA (01/12/2026): o título diz isso sem mudar
+          // o "+ Tag" do v49.
+          title={t("Valem para a pessoa em todas as conversas e disparam as automações.")}
           onClick={() => setTagEditorOpen((v) => !v)}
         >
           {t("+ Tag")}
@@ -1363,6 +1366,11 @@ export function CRMSidePanel({
             <Tag size={12} className="mr-1" weight="regular" aria-hidden /> {t("Tags do contato")}
           </Button>
         </div>
+        {/* A caixa PRINCIPAL de etiquetas do chat (01/12/2026): diz que a tag é
+            da pessoa e é a que as automações ouvem (`contact.tag_added`). */}
+        <p className="text-2xs text-muted-foreground">
+          {t("Valem para a pessoa em todas as conversas e disparam as automações.")}
+        </p>
         {tagEditorOpen && contactId && (
           // Contexto de PESSOA: a etiqueta vai para `contacts.tags` (#2979).
           <ContactTagsEditor entityId={contactId} orgId={conversation.organization_id} tags={tags} />
@@ -1402,10 +1410,14 @@ export function CRMSidePanel({
 
     "tags-da-conversa": (
       <>
+        {/* "No chat, a etiqueta vai para o contato" (01/12/2026): a caixa
+            principal é a do contato, logo acima; a da conversa é a opção
+            secundária, recolhida e com o nome dizendo de quem é. */}
         {!readonly && <ConversationTagsEditor
           conversationId={conversation.id}
           orgId={conversation.organization_id}
           tags={conversation.tags ?? []}
+          recolhido
         />}
         <Separator />
       </>
