@@ -670,6 +670,8 @@ export interface ExportPayload {
   organization_display_name: string;
   /** Encarregado da organização; `null` cai no encarregado da INSTALAÇÃO (0341). */
   dpo_email: string | null;
+  /** Nome do encarregado da organização; só existe quando o e-mail também é o dela. */
+  dpo_name?: string | null;
   /**
    * A lei que o documento de acesso cita, pronta (`LGPD Art. 18, II (Lei nº
    * 13.709/2018)`), ou `null` quando o país da organização ainda não tem
@@ -1056,6 +1058,7 @@ interface Controlador {
   legal_name: string;
   display_name: string;
   dpo_email: string | null;
+  dpo_name: string | null;
   /**
    * O país da organização (issue #1033). Lido JUNTO do controlador, na mesma
    * consulta, porque é dele que saem a lei citada e o rótulo do documento: dois
@@ -1090,13 +1093,14 @@ async function lerControlador(
     legal_name: "",
     display_name: "",
     dpo_email: dpoDaInstalacao,
+    dpo_name: null,
     country: null,
     timezone: null,
     art15: { finalidades: null, destinatarios: null, prazo_conservacao: null },
   };
   const { data, error } = await admin
     .from("organizations")
-    .select("legal_name, display_name, dpo_email, country, timezone, settings")
+    .select("legal_name, display_name, dpo_email, dpo_name, country, timezone, settings")
     .eq("id", organizationId)
     .maybeSingle();
   if (error || !data) {
@@ -1110,6 +1114,8 @@ async function lerControlador(
     legal_name: data.legal_name ?? "",
     display_name: data.display_name ?? "",
     dpo_email: data.dpo_email?.trim() || dpoDaInstalacao,
+    // O nome é da organização: só acompanha o e-mail dela, nunca o da instalação.
+    dpo_name: data.dpo_email?.trim() ? (data as { dpo_name?: string | null }).dpo_name?.trim() || null : null,
     country: (data as { country?: string | null }).country ?? null,
     timezone: (data as { timezone?: string | null }).timezone ?? null,
     art15: art15DoControlador((data as { settings?: unknown }).settings),
@@ -2604,6 +2610,7 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     organization_legal_name: controlador.legal_name,
     organization_display_name: controlador.display_name,
     dpo_email: controlador.dpo_email,
+    ...(controlador.dpo_name ? { dpo_name: controlador.dpo_name } : {}),
     lei_citada: citacaoDaLei(perfil),
     ...foraDoBrasil(perfil, controlador),
     ...blocoArt15(perfil, controlador, decisoes_automatizadas),
@@ -2806,6 +2813,7 @@ function emptyPayload(
     organization_legal_name: controlador.legal_name,
     organization_display_name: controlador.display_name,
     dpo_email: controlador.dpo_email,
+    ...(controlador.dpo_name ? { dpo_name: controlador.dpo_name } : {}),
     lei_citada: citacaoDaLei(perfilDoPais(controlador.country)),
     ...foraDoBrasil(perfilDoPais(controlador.country), controlador),
     // Sem identificador não há como ler `ai_agents` (o invariant de coleta

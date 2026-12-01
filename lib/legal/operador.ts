@@ -12,6 +12,7 @@
  * O documento nomeia o OPERADOR — e, quando ele publicou a política dele, é a
  * dele que vale.
  */
+import { resolverEncarregado } from "@/lib/lgpd/encarregado";
 import { env } from "@/lib/env";
 import { valorDaInstalacao } from "@/lib/instalacao/config";
 import { marcaDaSaida } from "@/lib/branding/saida";
@@ -28,6 +29,8 @@ export interface Operador {
   cnpj: string | null;
   /** Contato do encarregado de dados (LGPD). */
   dpoEmail: string | null;
+  /** Nome do encarregado, só quando o e-mail é o da organização (`organizations.dpo_name`). */
+  dpoNome?: string | null;
   /**
    * ISO-3166 alpha-2 da organização ativa, ou `null` (Brasil, o padrão).
    *
@@ -128,7 +131,7 @@ export async function resolverOperador(): Promise<Operador> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("organizations")
-    .select("display_name, legal_name, cnpj, dpo_email, privacy_policy_url, country")
+    .select("display_name, legal_name, cnpj, dpo_email, dpo_name, privacy_policy_url, country")
     .eq("id", activeOrg.orgId)
     .maybeSingle();
 
@@ -141,9 +144,16 @@ export async function resolverOperador(): Promise<Operador> {
     legal_name: string | null;
     cnpj: string | null;
     dpo_email: string | null;
+    dpo_name: string | null;
     privacy_policy_url: string | null;
     country: string | null;
   };
+
+  const encarregado = resolverEncarregado({
+    nomeDaOrganizacao: org.dpo_name,
+    emailDaOrganizacao: org.dpo_email,
+    emailDaInstalacao: (await valorDaInstalacao("LGPD_DPO_EMAIL")).valor,
+  });
 
   return {
     sistema: await sistemaDaInstalacao(),
@@ -151,10 +161,8 @@ export async function resolverOperador(): Promise<Operador> {
     razaoSocial: org.legal_name?.trim() || null,
     cnpj: org.cnpj?.trim() || null,
     // Mesmo fallback que o resto do produto já usa para o encarregado.
-    dpoEmail:
-      org.dpo_email?.trim() ||
-      (await valorDaInstalacao("LGPD_DPO_EMAIL")).valor?.trim() ||
-      null,
+    dpoEmail: encarregado.email,
+    dpoNome: encarregado.nome,
     politicaPropria: urlDePoliticaSegura(org.privacy_policy_url),
     resolvido: true,
     pais: org.country?.trim() || null,

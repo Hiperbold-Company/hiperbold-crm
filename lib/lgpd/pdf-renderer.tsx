@@ -31,6 +31,7 @@
  * guarda "se vazio, use X" nunca dispararia; o que resolve é preencher a tela.
  */
 
+import { textoDoEncarregado } from "@/lib/lgpd/encarregado";
 import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import React from "react";
 
@@ -174,7 +175,7 @@ function encarregado(data: ExportPayload): string {
   // obrigaria um componente de PDF a falar com o banco no meio do desenho.
   // Sem DPO, o rodapé diz quem não informou com o nome que a lei do país dá
   // ao papel — a mesma frase das alíneas do art. 15.º (`naoInformado`).
-  return data.dpo_email || naoInformado(data);
+  return textoDoEncarregado(data.dpo_name, data.dpo_email) || naoInformado(data);
 }
 
 // Concluir o processamento do job não comprova envio: ele também pode terminar

@@ -35,6 +35,7 @@ interface OrgRow {
   media_retention_days: number;
   media_retention_enforced: boolean;
   dpo_email: string | null;
+  dpo_name: string | null;
   privacy_policy_url: string | null;
   /** Portas escolhidas pela EMPRESA (issue #1341). Opaco aqui: quem lê é `lerInterface`. */
   interface_settings: unknown;
@@ -55,7 +56,7 @@ export default async function TenantSettingsPage() {
   const { data } = await supabase
     .from("organizations")
     .select(
-      "display_name, legal_name, cnpj, country, timezone, locale, currency, media_retention_days, media_retention_enforced, dpo_email, privacy_policy_url, interface_settings, settings, onboarding_state",
+      "display_name, legal_name, cnpj, country, timezone, locale, currency, media_retention_days, media_retention_enforced, dpo_email, dpo_name, privacy_policy_url, interface_settings, settings, onboarding_state",
     )
     .eq("id", activeOrg.orgId)
     .maybeSingle();
@@ -116,6 +117,7 @@ export default async function TenantSettingsPage() {
             media_retention_days: row.media_retention_days,
             media_retention_enforced: row.media_retention_enforced,
             dpo_email: row.dpo_email,
+            dpo_name: row.dpo_name,
             privacy_policy_url: row.privacy_policy_url,
           }}
         />

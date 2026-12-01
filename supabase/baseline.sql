@@ -113482,6 +113482,9 @@ update public.agent_inbox_items i set agent_id = coalesce(i.agent_id, k.agent_id
 update public.agent_inbox_items i set agent_id = a.id
   from public.ai_agents a
   where i.ref_kind = 'ai_agent' and i.ref_id = a.id and a.organization_id = i.organization_id and i.agent_id is null;
+-- ---- nome do encarregado / DPO (migration 1032) ----
+-- O nome de quem responde pelos dados, ao lado de `dpo_email`. Nulável: sem nome, só o e-mail aparece.
+alter table public.organizations add column if not exists dpo_name text;
 
 do $hb_1008_definer_pg_temp$
 declare

@@ -105,6 +105,15 @@ export function TenantForm({ initial, onSave, onSaved }: Props) {
             />
           </div>
           <div className="space-y-2">
+            <Label htmlFor="dpo_name">{t("Nome do encarregado")}</Label>
+            <Input
+              id="dpo_name"
+              maxLength={120}
+              value={form.dpo_name ?? ""}
+              onChange={(e) => set("dpo_name", e.target.value || null)}
+            />
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="dpo_email">{t("DPO email")}</Label>
             <Input
               id="dpo_email"

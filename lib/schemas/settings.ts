@@ -134,6 +134,14 @@ export const tenantSchema = z.object({
     .nullable()
     .optional()
     .or(z.literal("").transform(() => null)),
+  /** Nome do encarregado (DPO), mostrado ao lado do e-mail. Vazio vira `null`. */
+  dpo_name: z
+    .string()
+    .trim()
+    .max(120)
+    .transform((v) => v || null)
+    .nullable()
+    .optional(),
   privacy_policy_url: z
     .string()
     .url()

@@ -33,6 +33,7 @@ function valoresIniciais(o: TenantOrganization): TenantInput {
     // `true` é o padrão do banco (0557): ligado salvo quem desligou.
     media_retention_enforced: o.media_retention_enforced ?? true,
     dpo_email: o.dpo_email,
+    dpo_name: o.dpo_name,
     privacy_policy_url: o.privacy_policy_url,
   };
 }

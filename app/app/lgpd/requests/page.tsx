@@ -35,7 +35,7 @@ export default async function LgpdRequestsPage() {
     ? (
         await (await createClient())
           .from("organizations")
-          .select("legal_name, dpo_email")
+          .select("legal_name, dpo_email, dpo_name")
           .eq("id", activeOrg.orgId)
           .maybeSingle()
       ).data
@@ -71,6 +71,10 @@ export default async function LgpdRequestsPage() {
               {t("Razão social da empresa")}
               <input type="text" readOnly value={controlador.legal_name ?? ""} />
               <span>{t("É o “controlador”: a empresa que decide o que fazer com os dados.")}</span>
+            </label>
+            <label>
+              {t("Nome do encarregado")}
+              <input type="text" readOnly value={controlador.dpo_name ?? ""} />
             </label>
             <label>
               {t("Encarregado (DPO): e-mail")}

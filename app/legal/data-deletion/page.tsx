@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { EncarregadoDeDados } from "@/components/legal/EncarregadoDeDados";
 import { nomeDoOperador, resolverOperador } from "@/lib/legal/operador";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { marcaDoSistema } from "@/lib/redesign/sistema";
@@ -83,9 +84,7 @@ export default async function DataDeletionPage() {
           {op.dpoEmail ? (
             <>
               {t("Escreva para o encarregado de dados:")}{" "}
-              <a className="underline underline-offset-2" href={`mailto:${op.dpoEmail}`}>
-                {op.dpoEmail}
-              </a>
+              <EncarregadoDeDados nome={op.dpoNome} email={op.dpoEmail} />
               .
             </>
           ) : (
