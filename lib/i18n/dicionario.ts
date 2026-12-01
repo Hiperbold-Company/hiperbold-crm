@@ -29977,6 +29977,13 @@ export const DICIONARIO: Traducoes = {
   "Não aparece no menu": { es: "No aparece en el menú" },
   "Onde é usada": { es: "Dónde se usa" },
   "Não usada": { es: "No usada" },
+  "Ausente": { es: "Ausente" },
+  "Ficar ausente": { es: "Ausentarme" },
+  "Marcar como ausente": { es: "Marcar como ausente" },
+  "Voltar ao atendimento": { es: "Volver a atender" },
+  "Gerenciar setores": { es: "Gestionar sectores" },
+  "Fechar a gestão": { es: "Cerrar la gestión" },
+  "disponíveis": { es: "disponibles" },
 };
 
 /**
