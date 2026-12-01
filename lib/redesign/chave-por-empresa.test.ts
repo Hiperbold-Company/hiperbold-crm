@@ -57,7 +57,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-import { redesignDaEmpresa, redesignNaRequisicao } from "./chave";
+import { areaDaPlataforma, redesignDaEmpresa, redesignNaRequisicao } from "./chave";
 
 beforeEach(() => {
   h.envValor = "desligado";
@@ -159,5 +159,28 @@ describe("redesignNaRequisicao (env × empresa × sessão × falha)", () => {
     h.settings = { redesign: { ligado: true } };
     expect(await redesignNaRequisicao()).toBe(false);
     expect(h.leuUsuario).toBe(0);
+  });
+});
+
+describe("área da Plataforma (/admin) fica sempre no novo visual", () => {
+  it("/admin com a empresa ativa DESLIGADA → ligado, sem ler sessão nem banco", async () => {
+    h.caminho = "/admin/tenants";
+    h.settings = { redesign: { ligado: false } };
+    expect(await redesignNaRequisicao()).toBe(true);
+    expect(h.leuUsuario).toBe(0);
+    expect(h.leituras).toBe(0);
+  });
+
+  it("controle: a mesma empresa desligada numa tela do CRM → desligado", async () => {
+    h.caminho = "/app/inbox";
+    h.settings = { redesign: { ligado: false } };
+    expect(await redesignNaRequisicao()).toBe(false);
+  });
+
+  it("só /admin e abaixo: /administracao e /app/admin não contam", () => {
+    expect(areaDaPlataforma("/admin")).toBe(true);
+    expect(areaDaPlataforma("/admin/lgpd")).toBe(true);
+    expect(areaDaPlataforma("/administracao")).toBe(false);
+    expect(areaDaPlataforma("/app/admin")).toBe(false);
   });
 });
