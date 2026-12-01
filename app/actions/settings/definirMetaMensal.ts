@@ -34,6 +34,7 @@ import { audit } from "@/lib/audit";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { ROLE_RANK } from "@/lib/auth/types";
+import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { createClient } from "@/lib/supabase/server";
 
@@ -51,16 +52,29 @@ export type DefinirMetaMensalResult =
       details?: unknown;
     };
 
-/** O único indicador desta fatia: quantidade de vendas ganhas. */
-const INDICADOR_DA_FATIA = "vendas_ganhas" as const;
-
-const entradaSchema = z.object({
-  // 'YYYY-MM': o mês é o que a pessoa escolhe; o DIA é sempre o 1º, e quem
-  // garante isso é a action (a constraint da tabela recusa qualquer outro).
-  periodo: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mês inválido"),
-  indicador: z.literal(INDICADOR_DA_FATIA).default(INDICADOR_DA_FATIA),
-  alvo: z.number().int().min(1).max(1_000_000),
-});
+/**
+ * Os dois indicadores: a QUANTIDADE de vendas ganhas (`alvo`) e a RECEITA ganha
+ * em dinheiro (`alvo_cents` + a moeda DA ORGANIZAÇÃO, nunca a do corpo — migration
+ * 1029). Cada um exige o seu campo e recusa o do outro: a constraint da tabela
+ * cobra o mesmo par.
+ */
+const entradaSchema = z
+  .object({
+    // 'YYYY-MM': o mês é o que a pessoa escolhe; o DIA é sempre o 1º, e quem
+    // garante isso é a action (a constraint da tabela recusa qualquer outro).
+    periodo: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mês inválido"),
+    indicador: z.enum(["vendas_ganhas", "receita_ganha"]).default("vendas_ganhas"),
+    alvo: z.number().int().min(1).max(1_000_000).optional(),
+    alvo_cents: z.number().int().min(1).max(100_000_000_000_000).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.indicador === "vendas_ganhas" && (v.alvo === undefined || v.alvo_cents !== undefined)) {
+      ctx.addIssue({ code: "custom", path: ["alvo"], message: "Informe só a quantidade de vendas." });
+    }
+    if (v.indicador === "receita_ganha" && (v.alvo_cents === undefined || v.alvo !== undefined)) {
+      ctx.addIssue({ code: "custom", path: ["alvo_cents"], message: "Informe só o valor em centavos." });
+    }
+  });
 
 export type DefinirMetaMensalInput = z.input<typeof entradaSchema>;
 
@@ -88,14 +102,17 @@ export async function definirMetaMensal(
 
   const supabase = await createClient();
   const orgId = activeOrg.orgId;
-  const { periodo, indicador, alvo } = parsed.data;
+  const { periodo, indicador, alvo, alvo_cents: alvoCents } = parsed.data;
+  const ehReceita = indicador === "receita_ganha";
+  // A moeda da meta é a da organização, resolvida do lado confiável.
+  const moeda = ehReceita ? await moedaDaOrganizacao(supabase, orgId) : null;
   const primeiroDia = `${periodo}-01`;
 
   // A linha do mês, na organização ativa. `pipeline_id is null` é a meta da
   // EMPRESA — o recorte por funil é a fatia seguinte e não é gravado aqui.
   const { data: existente, error: erroLeitura } = await supabase
     .from("crm_metas")
-    .select("id, alvo")
+    .select("id, alvo, alvo_cents")
     .eq("organization_id", orgId)
     .eq("periodo", primeiroDia)
     .eq("indicador", indicador)
@@ -103,12 +120,20 @@ export async function definirMetaMensal(
     .maybeSingle();
   if (erroLeitura) return { ok: false, error: "erro_ao_gravar", details: erroLeitura.message };
 
-  const alvoAnterior = ((existente as { alvo?: number } | null)?.alvo ?? null) as number | null;
+  const anterior = existente as { alvo?: number | null; alvo_cents?: number | string | null } | null;
+  const alvoAnterior = ((ehReceita ? anterior?.alvo_cents : anterior?.alvo) ?? null) as
+    | number
+    | string
+    | null;
+  // Só o campo do indicador vai na linha; o outro fica nulo (constraint da tabela).
+  const valores = ehReceita
+    ? { alvo: null, alvo_cents: alvoCents ?? null, currency: moeda }
+    : { alvo: alvo ?? null, alvo_cents: null, currency: null };
 
   if (existente) {
     const { error } = await supabase
       .from("crm_metas")
-      .update({ alvo, updated_at: new Date().toISOString() })
+      .update({ ...valores, updated_at: new Date().toISOString() })
       .eq("id", (existente as { id: string }).id)
       .eq("organization_id", orgId);
     if (error) return { ok: false, error: "erro_ao_gravar", details: error.message };
@@ -118,7 +143,7 @@ export async function definirMetaMensal(
       periodo: primeiroDia,
       indicador,
       pipeline_id: null,
-      alvo,
+      ...valores,
       created_by: authUser.id,
     });
     if (error) return { ok: false, error: "erro_ao_gravar", details: error.message };
@@ -139,7 +164,9 @@ export async function definirMetaMensal(
     metadata: {
       periodo: primeiroDia,
       indicador,
-      alvo,
+      alvo: valores.alvo,
+      alvo_cents: valores.alvo_cents,
+      currency: valores.currency,
       // O alvo ANTERIOR entra: é a mudança que interessa a quem audita depois —
       // "de 40 para 25" é uma história diferente de "criou 25".
       alvo_anterior: alvoAnterior,
@@ -148,5 +175,6 @@ export async function definirMetaMensal(
 
   revalidatePath("/app/settings/metas");
   revalidatePath("/app/metrics");
+  revalidatePath("/app/faturamento");
   return { ok: true };
 }

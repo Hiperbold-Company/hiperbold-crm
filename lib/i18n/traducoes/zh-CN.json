@@ -7114,5 +7114,15 @@
   "Sem empresa": "无公司",
   "Para quem vai": "发送给谁",
   "Enviados na semana": "本周已发送",
-  "Avisos no mês (todos os avisos)": "本月通知（全部通知）"
+  "Avisos no mês (todos os avisos)": "本月通知（全部通知）",
+  "Informe um mês e uma meta maior que zero.": "请填写月份和大于零的目标。",
+  "Confira os campos: o mês e a meta precisam estar preenchidos.": "请检查字段：月份和目标必须填写。",
+  "A meta é da EMPRESA inteira: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês. Meta por vendedor, por período maior e por funil ficam para as próximas fatias.": "目标针对整个公司：成交的销售数量，以及（如需要）当月成交商机的金额收入。计入的是当月内以成交状态关闭的商机。按销售员、更长周期和漏斗设定目标留待后续阶段。",
+  "Meta de receita do mês": "当月收入目标",
+  "Ainda não há meta de receita para este mês.": "本月尚无收入目标。",
+  "Salvar de novo corrige a meta de receita deste mês — nada é duplicado.": "再次保存会更正本月的收入目标，不会重复。",
+  "Meta de receita": "收入目标",
+  "Receita ganha por mês": "每月成交收入",
+  "Valor dos negócios ganhos em cada mês, nos últimos 12 meses.": "最近 12 个月每月成交商机的金额。",
+  "Receita ganha": "成交收入"
 }

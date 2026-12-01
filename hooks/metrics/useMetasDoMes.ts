@@ -15,6 +15,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { apiClient } from "@/lib/api/client";
+import type { ProgressoDaReceita } from "@/lib/metas/receita";
 import type { ValoresDoPeriodo } from "@/lib/metrics/valores-do-periodo";
 
 export interface MetaDoMes {
@@ -40,6 +41,8 @@ export interface MetasDoMes {
    * nunca traz um total somado: somar as duas é o defeito que a issue descreve.
    */
   valores_do_periodo: ValoresDoPeriodo;
+  /** Meta de receita em R$ do mês (migration 1029); ausente/`null` = sem meta de receita. */
+  meta_receita?: ProgressoDaReceita | null;
   motivo: "sem_meta" | null;
   explicacao: string | null;
 }

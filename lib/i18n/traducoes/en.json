@@ -15533,5 +15533,15 @@
   "Sem empresa": "No company",
   "Para quem vai": "Who it goes to",
   "Enviados na semana": "Sent this week",
-  "Avisos no mês (todos os avisos)": "Notices this month (all notices)"
+  "Avisos no mês (todos os avisos)": "Notices this month (all notices)",
+  "Informe um mês e uma meta maior que zero.": "Enter a month and a goal greater than zero.",
+  "Confira os campos: o mês e a meta precisam estar preenchidos.": "Check the fields: the month and the goal must be filled in.",
+  "A meta é da EMPRESA inteira: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês. Meta por vendedor, por período maior e por funil ficam para as próximas fatias.": "The goal covers the WHOLE company: the number of won sales and, if you want, the money revenue from deals won in the month. What counts is the deal closed as won within the month. Goals per salesperson, longer periods and pipelines come in later steps.",
+  "Meta de receita do mês": "Monthly revenue goal",
+  "Ainda não há meta de receita para este mês.": "There is no revenue goal for this month yet.",
+  "Salvar de novo corrige a meta de receita deste mês — nada é duplicado.": "Saving again fixes this month's revenue goal; nothing is duplicated.",
+  "Meta de receita": "Revenue goal",
+  "Receita ganha por mês": "Won revenue per month",
+  "Valor dos negócios ganhos em cada mês, nos últimos 12 meses.": "Value of deals won in each month, over the last 12 months.",
+  "Receita ganha": "Won revenue"
 }

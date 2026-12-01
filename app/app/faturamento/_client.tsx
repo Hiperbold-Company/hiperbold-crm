@@ -40,6 +40,7 @@ import { formatCents } from "@/lib/money";
 import { useRedesign } from "@/lib/redesign/contexto";
 
 import { ListaDeLancamentos, type Conta, type Lancamento } from "./_lancamentos";
+import { ReceitaMensal, type SerieDaReceita } from "./_receita-mensal";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 
 type Forma = { nome: string; quantidade: number; total_cents: number };
@@ -212,6 +213,20 @@ export function Faturamento({
           `/api/v1/reports/financeiro/previsto${recorte ? `?${recorte.slice(1)}` : ""}`,
         )
       ).data,
+  });
+
+  // Série mensal de RECEITA GANHA (negócios ganhos) + meta de cada mês: só no
+  // novo visual, e segue o mesmo recorte de funil e atendente. O fuso é o de quem
+  // olha a tela — o mês de venda é o dele.
+  const receitaMensal = useQuery({
+    queryKey: ["relatorio", "financeiro", "receita-mensal", funil, atendente],
+    enabled: ligado,
+    queryFn: async () => {
+      const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const q = `tz=${encodeURIComponent(fuso)}${recorte}`;
+      return (await apiClient.get<{ data: SerieDaReceita }>(`/api/v1/reports/financeiro/receita-mensal?${q}`))
+        .data;
+    },
   });
 
   // Os nomes de quem atendeu não vêm do relatório: ele devolve o id, e juntar
@@ -428,6 +443,8 @@ export function Faturamento({
         Com UMA moeda o bloco entra sem moldura nem título: a tela fica
         exatamente como era. A moldura só aparece quando há o que separar.
       */}
+      {ligado && receitaMensal.data ? <ReceitaMensal serie={receitaMensal.data} /> : null}
+
       {blocos.map(([moeda, totais], i) => {
         const bloco = (
           <BlocoDaMoeda

@@ -8885,9 +8885,11 @@ export type Database = {
       };
       crm_metas: {
         Row: {
-          alvo: number;
+          alvo: number | null;
+          alvo_cents: number | null;
           created_at: string;
           created_by: string | null;
+          currency: string | null;
           id: string;
           indicador: string;
           organization_id: string;
@@ -8897,9 +8899,11 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
-          alvo: number;
+          alvo?: number | null;
+          alvo_cents?: number | null;
           created_at?: string;
           created_by?: string | null;
+          currency?: string | null;
           id?: string;
           indicador?: string;
           organization_id: string;
@@ -8908,9 +8912,11 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
-          alvo?: number;
+          alvo?: number | null;
+          alvo_cents?: number | null;
           created_at?: string;
           created_by?: string | null;
+          currency?: string | null;
           id?: string;
           indicador?: string;
           organization_id?: string;
@@ -18995,6 +19001,22 @@ export type Database = {
           reverses_entry_id: string;
           sale_id: string;
           status: string;
+        }[];
+      };
+      fn_receita_ganha_mensal: {
+        Args: {
+          p_meses?: number;
+          p_mes_fim: string;
+          p_org: string;
+          p_owner?: string;
+          p_pipeline?: string;
+          p_tz?: string;
+        };
+        Returns: {
+          currency: string;
+          meta_cents: number | null;
+          mes: string;
+          receita_cents: number;
         }[];
       };
       fn_relatorio_financeiro: {

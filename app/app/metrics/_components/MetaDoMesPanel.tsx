@@ -24,9 +24,10 @@
 import { useT } from "@/hooks/i18n/useT";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { ProgressoDaReceita } from "@/lib/metas/receita";
 import type { ValoresDoPeriodo } from "@/lib/metrics/valores-do-periodo";
 import { mesLegivel } from "@/lib/metas/periodo";
-import { MOEDA_PADRAO, formatValorDoNegocio } from "@/lib/money";
+import { MOEDA_PADRAO, formatCents, formatValorDoNegocio } from "@/lib/money";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
 import Link from "next/link";
 
@@ -56,9 +57,14 @@ interface Props {
    * `null` = nada a mostrar (resposta antiga ou leitura ainda sem o bloco).
    */
   valores?: ValoresDoPeriodo | null;
+  /**
+   * A meta de RECEITA em dinheiro do mês (migration 1029) e o quanto já foi
+   * ganho contra ela. `null`/ausente = sem meta de receita: nenhuma barra.
+   */
+  metaReceita?: ProgressoDaReceita | null;
 }
 
-export function MetaDoMesPanel({ estado, periodo, metas, podeConfigurar, valores }: Props) {
+export function MetaDoMesPanel({ estado, periodo, metas, podeConfigurar, valores, metaReceita }: Props) {
   const t = useT();
   const rd = useMarcaDasMetricas();
   const mes = mesLegivel(periodo);
@@ -224,6 +230,58 @@ export function MetaDoMesPanel({ estado, periodo, metas, podeConfigurar, valores
               </div>
             ))
           : null}
+
+        {/* Meta de RECEITA em R$ (migration 1029): ganho no mês / meta. Só aparece
+            com meta cadastrada — sem ela não há barra (e não é "0%") — e só no
+            NOVO VISUAL (o redesign), como os demais extras do v49. */}
+        {metaReceita && rd("meta") ? (
+          <div className="flex flex-col gap-2" data-meta-receita="bloco">
+            <div className="flex items-center justify-between gap-3">
+              <span className="truncate text-sm">{t("Meta de receita")}</span>
+              <span className="shrink-0 text-sm tabular-nums">
+                <span data-meta-receita="percentual">{metaReceita.percentual}%</span> {t("da meta")}
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                data-meta-receita="barra"
+                className={`h-full rounded-full transition-[width] ${
+                  metaReceita.atingida ? "bg-success" : "bg-primary"
+                }`}
+                style={{ width: `${Math.min(100, Math.max(0, metaReceita.percentual))}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+              <span>
+                <span className="tabular-nums" data-meta-receita="realizado">
+                  {formatCents(metaReceita.realizado_cents, metaReceita.moeda ?? MOEDA_PADRAO)}
+                </span>{" "}
+                {t("de")}{" "}
+                <span className="tabular-nums" data-meta-receita="alvo">
+                  {formatCents(metaReceita.alvo_cents, metaReceita.moeda ?? MOEDA_PADRAO)}
+                </span>
+              </span>
+              <span>
+                {metaReceita.atingida ? (
+                  t("Meta atingida.")
+                ) : (
+                  <>
+                    {t("Faltam")}{" "}
+                    <span className="tabular-nums" data-meta-receita="falta">
+                      {formatCents(metaReceita.falta_cents, metaReceita.moeda ?? MOEDA_PADRAO)}
+                    </span>{" "}
+                    {t("para a meta")}
+                  </>
+                )}
+              </span>
+            </div>
+            {metaReceita.parcial ? (
+              <p className="text-xs text-muted-foreground" data-meta-receita="piso">
+                {t("Leitura parcial: as parcelas somam o que foi lido no período.")}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* As DUAS parcelas do período (fatia 2, item 1, da #3602). Só aparecem
             quando há recorrência preenchida: quem nunca usa o campo continua

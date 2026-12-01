@@ -30041,6 +30041,16 @@ export const DICIONARIO: Traducoes = {
   "Desconectar": { es: "Desconectar" },
   "Os avisos no celular não estão configurados nesta instalação.": { es: "Los avisos en el celular no están configurados en esta instalación." },
   "Muitos testes seguidos. Espere um minuto e tente de novo.": { es: "Demasiadas pruebas seguidas. Espera un minuto e inténtalo de nuevo." },
+  "Informe um mês e uma meta maior que zero.": { es: "Indica un mes y una meta mayor que cero." },
+  "Confira os campos: o mês e a meta precisam estar preenchidos.": { es: "Revisa los campos: el mes y la meta deben estar completos." },
+  "A meta é da EMPRESA inteira: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês. Meta por vendedor, por período maior e por funil ficam para as próximas fatias.": { es: "La meta es de TODA la empresa: la cantidad de ventas ganadas y, si quieres, los ingresos en dinero de los negocios ganados en el mes. Cuenta el negocio cerrado como ganado dentro del mes. La meta por vendedor, por período mayor y por embudo queda para las próximas etapas." },
+  "Meta de receita do mês": { es: "Meta de ingresos del mes" },
+  "Ainda não há meta de receita para este mês.": { es: "Aún no hay meta de ingresos para este mes." },
+  "Salvar de novo corrige a meta de receita deste mês — nada é duplicado.": { es: "Guardar de nuevo corrige la meta de ingresos de este mes; nada se duplica." },
+  "Meta de receita": { es: "Meta de ingresos" },
+  "Receita ganha por mês": { es: "Ingresos ganados por mes" },
+  "Valor dos negócios ganhos em cada mês, nos últimos 12 meses.": { es: "Valor de los negocios ganados en cada mes, en los últimos 12 meses." },
+  "Receita ganha": { es: "Ingresos ganados" },
 };
 
 /**
