@@ -305,7 +305,7 @@ describe("1046: LGPD apaga a sugestão do contato anonimizado", () => {
       await cliente.query("begin");
       await cliente.query("insert into ai_tag_suggestions(organization_id,contact_id,tag) values($1,$2,'lgpd-a')", [orgA, contatoA]);
       await cliente.query("insert into ai_tag_suggestions(organization_id,contact_id,tag) values($1,$2,'lgpd-b')", [orgB, contatoB]);
-      await cliente.query("update contacts set is_anonymized = true where id = $1", [contatoA]);
+      await cliente.query("update contacts set is_anonymized = true, anonymized_at = now() where id = $1", [contatoA]);
       const { rows } = await cliente.query<{ tag: string }>(
         "select tag from ai_tag_suggestions where tag like 'lgpd-%' order by tag",
       );
