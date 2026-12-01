@@ -72,6 +72,7 @@ export const O_QUE_FICA = {
   organization_legal_name: "o controlador: quem responde pelos dados",
   organization_display_name: "o nome com que o controlador se apresenta a ele",
   dpo_email: "o encarregado a quem ele se dirige",
+  dpo_name: "o nome do encarregado, quando a organização o informou",
   lei_citada: "a lei que fundamenta a resposta",
   lei_rotulo: "o rótulo dessa lei no país dele",
   sem_lei_geral: "a marca de que o país dele não tem lei geral de proteção de dados a citar (Estados Unidos)",

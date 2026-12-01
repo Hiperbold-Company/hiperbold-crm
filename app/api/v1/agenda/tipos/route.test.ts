@@ -468,6 +468,7 @@ describe("GET /api/v1/agenda/tipos", () => {
           slug: "consulta",
           descricao: null,
           categoria: "consulta",
+          corPosicao: null,
           duracaoMin: 30,
           localKind: "in_person",
           localDetalhes: null,

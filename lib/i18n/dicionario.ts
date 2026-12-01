@@ -30038,7 +30038,6 @@ export const DICIONARIO: Traducoes = {
   "{navegador} no {sistema}": { es: "{navegador} en {sistema}" },
   "Aparelho sem nome": { es: "Dispositivo sin nombre" },
   "este aparelho": { es: "este dispositivo" },
-  "Desconectar": { es: "Desconectar" },
   "Os avisos no celular não estão configurados nesta instalação.": { es: "Los avisos en el celular no están configurados en esta instalación." },
   "Muitos testes seguidos. Espere um minuto e tente de novo.": { es: "Demasiadas pruebas seguidas. Espera un minuto e inténtalo de nuevo." },
   "Informe um mês e uma meta maior que zero.": { es: "Indica un mes y una meta mayor que cero." },
