@@ -38,6 +38,7 @@ export function CartaoPlanoAtual({
   rotuloDoEstado,
   tomDoEstado,
   renovaEm,
+  preco,
   t,
 }: {
   nomeDoPlano: string;
@@ -46,6 +47,8 @@ export function CartaoPlanoAtual({
   tomDoEstado: "success" | "info" | "warning" | "error" | "neutral";
   /** Data já formatada do próximo vencimento, ou `null`. */
   renovaEm: string | null;
+  /** Preço do ciclo contratado já formatado ("R$ 99,00 por mês"), ou `null` para não mostrar. */
+  preco?: string | null;
   t: Traduzir;
 }) {
   return (
@@ -63,6 +66,11 @@ export function CartaoPlanoAtual({
         <div data-rd-ajustes="plano-atual-nome" className="rd-fs-28">
           {semPlano ? t("Sem plano") : nomeDoPlano}
         </div>
+        {preco && !semPlano && (
+          <div data-rd-ajustes="plano-atual-preco" className="rd-fs-15">
+            {preco}
+          </div>
+        )}
         {renovaEm && (
           <div data-rd-ajustes="plano-atual-sub" className="rd-fs-15">
             {t("renova em")} {renovaEm}

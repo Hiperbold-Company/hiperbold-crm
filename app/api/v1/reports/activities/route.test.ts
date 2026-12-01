@@ -75,7 +75,11 @@ const RELATORIO_VAZIO = {
 let rpc: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
-  rpc = vi.fn(async () => ({ data: RELATORIO_VAZIO, error: null }));
+  rpc = vi.fn(async (nome: string) =>
+    nome === "fn_tempo_primeira_resposta"
+      ? { data: [{ media_segundos: 240, pares: 2 }], error: null }
+      : { data: RELATORIO_VAZIO, error: null },
+  );
   const db = fakeDb(rpc);
   vi.mocked(createClient).mockResolvedValue(db as never);
   vi.mocked(createAdminClient).mockReturnValue(db as never);
@@ -86,7 +90,7 @@ describe("GET /api/v1/reports/activities — filtro por atendente", () => {
   it("sem ?atendente a função é chamada sem p_user (Todos, como antes)", async () => {
     const res = await GET(pedido("?days=7"));
     expect(res.status).toBe(200);
-    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls.filter((c) => c[0] === "fn_activity_report")).toHaveLength(1);
     const args = rpc.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(args.p_org).toBe(ORG_A);
     expect("p_user" in args).toBe(false);
@@ -130,5 +134,46 @@ describe("GET /api/v1/reports/activities — filtro por atendente", () => {
     vi.mocked(requireRole).mockResolvedValue({ ok: true, org: { orgId: ORG_B } } as never);
     expect((await GET(pedido(`?atendente=${ROSANA}`))).status).toBe(422);
     expect((await GET(pedido(`?atendente=${DE_OUTRA_ORG}`))).status).toBe(200);
+  });
+});
+
+describe("GET /api/v1/reports/activities — tempo de resposta", () => {
+  type Corpo = { data: { tempo_resposta_segundos: number | null } };
+  const chamadaDoTempo = () => rpc.mock.calls.find((c) => c[0] === "fn_tempo_primeira_resposta");
+
+  it("devolve a média da organização e passa o período, sem p_owner em Todos", async () => {
+    const corpo = (await (await GET(pedido("?days=7"))).json()) as Corpo;
+    expect(corpo.data.tempo_resposta_segundos).toBe(240);
+    const args = chamadaDoTempo()?.[1] as Record<string, unknown>;
+    expect(args.p_org).toBe(ORG_A);
+    expect("p_owner" in args).toBe(false);
+    expect(typeof args.p_desde).toBe("string");
+    expect(typeof args.p_ate).toBe("string");
+  });
+
+  it("segue o filtro de atendente", async () => {
+    await GET(pedido(`?days=30&atendente=${INGRID}`));
+    expect((chamadaDoTempo()?.[1] as Record<string, unknown>).p_owner).toBe(INGRID);
+  });
+
+  it("sem par medido vira null", async () => {
+    rpc.mockImplementation(async (nome: string) =>
+      nome === "fn_tempo_primeira_resposta"
+        ? { data: [{ media_segundos: null, pares: 0 }], error: null }
+        : { data: RELATORIO_VAZIO, error: null },
+    );
+    const corpo = (await (await GET(pedido("?days=7"))).json()) as Corpo;
+    expect(corpo.data.tempo_resposta_segundos).toBeNull();
+  });
+
+  it("falha da função vira null e o relatório continua 200", async () => {
+    rpc.mockImplementation(async (nome: string) =>
+      nome === "fn_tempo_primeira_resposta"
+        ? { data: null, error: { message: "boom" } }
+        : { data: RELATORIO_VAZIO, error: null },
+    );
+    const res = await GET(pedido("?days=7"));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Corpo).data.tempo_resposta_segundos).toBeNull();
   });
 });

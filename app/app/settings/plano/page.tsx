@@ -80,6 +80,7 @@ import {
   type LinhaDoRecursoDoPlano,
 } from "@/lib/billing/planos/linhas-da-tela-de-plano";
 import { planoDaOrganizacao } from "@/lib/billing/planos/plano-da-organizacao";
+import { precoDoPlanoContratado } from "@/lib/billing/planos/preco-do-plano-contratado";
 import { usoDaOrganizacao } from "@/lib/billing/planos/uso-da-organizacao";
 import { estimativaDeRespostas } from "@/lib/billing/tokens/estimativa-de-respostas";
 import {
@@ -175,7 +176,7 @@ export default async function PlanoEUsoPage() {
   const tagDoIdioma = tagDeIdioma(idioma);
 
   const admin = createAdminClient();
-  const [usoResultado, planoResultado, saldoResultado, bloqueio, assinatura] = await Promise.all([
+  const [usoResultado, planoResultado, saldoResultado, bloqueio, assinatura, precoContratado] = await Promise.all([
     usoDaOrganizacao(admin, activeOrg.orgId, logger),
     planoDaOrganizacao(admin, activeOrg.orgId, logger),
     saldoDaOrganizacao(admin, activeOrg.orgId, logger),
@@ -190,6 +191,8 @@ export default async function PlanoEUsoPage() {
     // (decisão 5) está valendo de verdade para esta organização, o aviso do
     // que parou e do que continua.
     estadoDaAssinatura(admin, activeOrg.orgId, logger),
+    // Preço do plano atual (cartão do redesign); nunca lança, falha = sem preço.
+    precoDoPlanoContratado(admin, activeOrg.orgId, logger),
   ]);
 
   const leituraFalhou = usoResultado.leituraFalhou || planoResultado.leituraFalhou;
@@ -336,6 +339,20 @@ export default async function PlanoEUsoPage() {
                 ? ultimoDiaDoPeriodo(assinatura.contrato.currentPeriodEnd).toLocaleDateString(tagDoIdioma, {
                     timeZone: FUSO_SP,
                   })
+                : null
+            }
+            preco={
+              precoContratado
+                ? `${(precoContratado.centavos / 100).toLocaleString(tagDoIdioma, {
+                    style: "currency",
+                    currency: "BRL",
+                  })} ${
+                    precoContratado.periodo === "mes"
+                      ? t("por mês")
+                      : precoContratado.periodo === "semestre"
+                        ? t("por semestre")
+                        : t("por ano")
+                  }`
                 : null
             }
             t={t}

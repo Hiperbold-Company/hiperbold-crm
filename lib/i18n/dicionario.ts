@@ -27707,6 +27707,7 @@ export const DICIONARIO: Traducoes = {
   "Válido até (opcional)": { es: "Válido hasta (opcional)" },
   "em pedidos abertos": { es: "en pedidos abiertos" },
   "por semestre": { es: "por semestre" },
+  "Tempo de resposta": { es: "Tiempo de respuesta" },
   "Escolha seu plano": { es: "Elige tu plan" },
   "Escolha o plano e conclua o pagamento. Assim que ele for confirmado, você entra no CRM.": {
     es: "Elige el plan y completa el pago. En cuanto se confirme, entras al CRM.",

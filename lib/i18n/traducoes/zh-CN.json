@@ -7143,5 +7143,8 @@
   "Usou a ferramenta {nome}": "使用了工具{nome}",
   "{frase} e mais {n} ação": "{frase}，另有{n}项操作",
   "{frase} e mais {n} ações": "{frase}，另有{n}项操作",
-  "Última chamada": "最近调用"
+  "Última chamada": "最近调用",
+  "por mês": "每月",
+  "por semestre": "每半年",
+  "por ano": "每年"
 }

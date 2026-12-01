@@ -6,6 +6,8 @@ import type { RelatorioDeAtividades } from "@/lib/reports/atividades";
 
 export interface RelatorioComJanela extends RelatorioDeAtividades {
   window: { from: string; to: string };
+  /** Média da 1ª resposta humana no período; `null` = não medida ou falha (a tela mostra "—"). */
+  tempo_resposta_segundos?: number | null;
 }
 
 /**
