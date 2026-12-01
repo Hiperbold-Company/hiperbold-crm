@@ -17,6 +17,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 import { AbasDaCobranca } from "./_abas";
 import { ABAS_DA_COBRANCA, type AbaDaCobranca } from "./_abas-lista";
+import { AssinaturasDaCobranca, type LinhaDaAssinatura } from "./_assinaturas";
 import { ConexaoDaCobranca } from "./_conexao";
 import { PlanosDaInstalacao, type PlanoDaTela } from "./_planos";
 import { ReguaDaCobranca } from "./_regua";
@@ -57,7 +58,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   const admin = createAdminClient();
   if (!(await moduloLigado(admin, "cobranca"))) notFound();
   const { aba } = await searchParams;
-  const inicial: AbaDaCobranca = ABAS_DA_COBRANCA.find((a) => a === aba) ?? "visao-geral";
+  const abaPedida: AbaDaCobranca | undefined = ABAS_DA_COBRANCA.find((a) => a === aba);
 
   const [planos, clientes, visao, tolerancia] = await Promise.all([
     admin.from("cobranca_planos").select(COLUNAS_DO_PLANO).order("nome"),
@@ -79,6 +80,31 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   const data = new Intl.DateTimeFormat(idioma, { dateStyle: "short" });
   const quando = (v: string | null) => (v ? data.format(new Date(v)) : "—");
   const agora = new Date();
+  const novoVisual = await redesignNaRequisicao();
+  // Sem `?aba=`: com o redesign a lista de assinaturas é a porta da tela; o clássico segue na visão geral.
+  const inicial: AbaDaCobranca = abaPedida ?? (novoVisual && pagantes.length > 0 ? "clientes" : "visao-geral");
+
+  const linhas: LinhaDaAssinatura[] = pagantes.map((c) => {
+    const a = c.cobranca_assinaturas;
+    const plano = lista.find((p) => p.id === a.plano_id) as (PlanoDaTela & { moeda?: string }) | undefined;
+    return {
+      id: c.id,
+      empresa: c.display_name,
+      plano: nomeDoPlano.get(a.plano_id) ?? "—",
+      planoAgendado: a.plano_agendado_id ? (nomeDoPlano.get(a.plano_agendado_id) ?? "—") : null,
+      valorCents: plano?.preco_cents ?? null,
+      moeda: plano?.moeda ?? "BRL",
+      intervalo: plano?.intervalo ?? null,
+      estado: a.estado,
+      trialAte: a.trial_ate,
+      proximoVencimento: a.proximo_vencimento,
+      vencidaDesde: a.vencida_desde,
+      provedor: a.provedor === "stripe" || a.provedor === "asaas" ? a.provedor : null,
+      problema: a.ultimo_erro,
+      leituraAtrasada: a.provedor !== null && leituraAtrasada(a.relida_em, agora, 26),
+      linkDePagamento: a.link_de_pagamento,
+    };
+  });
 
   const clientesDaTela =
     pagantes.length === 0 ? (
@@ -139,7 +165,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
           conexao: <ConexaoDaCobranca provedor={visao.provedor} modo={visao.modo} last4={visao.chaveLast4} urlDoWebhook={visao.urlDoWebhook} />,
           regua: <ReguaDaCobranca tolerancia={tolerancia} />,
           planos: <PlanosDaInstalacao planos={lista} />,
-          clientes: clientesDaTela,
+          clientes: novoVisual ? <AssinaturasDaCobranca linhas={linhas} /> : clientesDaTela,
         }}
       />
     </>
@@ -148,7 +174,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   // Redesign (v49, PlatCobranca): título na faixa branca de ponta a ponta, como as
   // outras telas da Plataforma. MRR, inadimplência e a tabela única do protótipo
   // dependem de dado que não existe; as abas reais ficam no corpo.
-  if (await redesignNaRequisicao()) {
+  if (novoVisual) {
     return (
       <PlataformaTela titulo={t("Cobrança")} subtitulo={subtitulo}>
         <div className="space-y-6">{corpo}</div>

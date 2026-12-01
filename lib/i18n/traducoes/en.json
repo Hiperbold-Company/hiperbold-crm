@@ -15438,5 +15438,16 @@
   "Listou os administradores da plataforma": "Listed the platform administrators",
   "Ligou ou desligou o novo visual da empresa": "Turned the company's new look on or off",
   "Rodou a confirmação automática dos agendamentos": "Ran the automatic appointment confirmation",
-  "Webhook": "Webhook"
+  "Webhook": "Webhook",
+  "Próxima cobrança": "Next charge",
+  "Meio": "Method",
+  "/ano": "/year",
+  "Leitura atrasada": "Late reading",
+  "Sem próxima": "None upcoming",
+  "Buscar por empresa ou plano": "Search by company or plan",
+  "Nenhuma assinatura com esse filtro.": "No subscriptions match this filter.",
+  "Teste até {data}": "Trial until {data}",
+  "Vencida há 1 dia": "Overdue for 1 day",
+  "Vencida há {n} dias": "Overdue for {n} days",
+  "{n} de {total} assinaturas": "{n} of {total} subscriptions"
 }
