@@ -174,6 +174,29 @@ export function AgentInboxList({ canResolve, lembrete }: { canResolve: boolean; 
             ),
           },
           {
+            id: "agente",
+            titulo: t("Agente"),
+            celula: (item) => (
+              <span className="text-[var(--color-text-muted)]" data-testid="inbox-agente">
+                {item.agent_name ?? "—"}
+              </span>
+            ),
+          },
+          {
+            id: "contato",
+            titulo: t("Contato"),
+            celula: (item) =>
+              item.contact_id && item.contact_name ? (
+                <Link href={`/app/contacts/${item.contact_id}`} className="hover:underline" data-testid="inbox-contato">
+                  {item.contact_name}
+                </Link>
+              ) : (
+                <span className="text-[var(--color-text-muted)]" data-testid="inbox-contato">
+                  —
+                </span>
+              ),
+          },
+          {
             id: "gravidade",
             titulo: t("Gravidade"),
             celula: (item) => <Badge variant={SEVERITY_VARIANT[item.severity]}>{rotuloDaGravidade[item.severity]}</Badge>,

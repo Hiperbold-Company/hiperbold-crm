@@ -149,6 +149,8 @@ export interface InboxItemRow {
   body: string | null;
   ref_kind: string | null;
   ref_id: string | null;
+  agent_id?: string | null;
+  contact_id?: string | null;
   status: 'open' | 'ack' | 'resolved';
   created_at: Date;
 }
@@ -223,9 +225,10 @@ export type InboxDedupe = 'kind' | 'kind_e_ref' | 'kind_e_titulo' | 'kind_ref_e_
 export async function insertInboxItem(
   db: Pick<pg.Pool, "query">,
   tenantId: string | null, // null = plataforma (ex.: infra)
-  input: { kind: InboxKind; title: string; severity?: InboxItemRow['severity']; body?: string; refKind?: string; refId?: string },
+  input: { kind: InboxKind; title: string; severity?: InboxItemRow['severity']; body?: string; refKind?: string; refId?: string; agentId?: string | null; contactId?: string | null },
   dedupe?: InboxDedupe,
 ): Promise<InboxItemRow | null> {
+  // agent_id/contact_id: o emissor informa o que tem à mão; o trigger do banco deriva o resto do ref_kind.
   const valores = [
     tenantId,
     input.kind,
@@ -235,13 +238,15 @@ export async function insertInboxItem(
     input.refKind ?? null,
     input.refId ?? null,
   ];
+  // Vão DEPOIS dos sete e, no dedupe, depois das duas bandeiras: testes leem os parâmetros por posição.
+  const alvo = [input.agentId ?? null, input.contactId ?? null];
 
   if (dedupe === undefined) {
     const { rows } = await db.query<InboxItemRow>(
-      `insert into agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id)
-       values ($1, $2, $3, $4, $5, $6, $7)
+      `insert into agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id, agent_id, contact_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        returning *`,
-      valores,
+      [...valores, ...alvo],
     );
     return one(rows, 'agent_inbox_items');
   }
@@ -250,8 +255,8 @@ export async function insertInboxItem(
   // ref nula precisam casar com nula, e `null = null` é null, não true.
   try {
     const { rows } = await db.query<InboxItemRow>(
-      `insert into agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id)
-       select $1, $2, $3, $4, $5, $6, $7
+      `insert into agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id, agent_id, contact_id)
+       select $1, $2, $3, $4, $5, $6, $7, $10::uuid, $11::uuid
         where not exists (
           select 1 from agent_inbox_items
            where organization_id is not distinct from $1
@@ -265,6 +270,7 @@ export async function insertInboxItem(
         ...valores,
         dedupe === 'kind_e_ref' || dedupe === 'kind_ref_e_titulo',
         dedupe === 'kind_e_titulo' || dedupe === 'kind_ref_e_titulo',
+        ...alvo,
       ],
     );
     return rows[0] ?? null;
