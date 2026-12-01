@@ -49,7 +49,7 @@ describe("carregarOndeUsada", () => {
       ORG,
       ["k1"],
     );
-    expect(r.k1?.agentes).toEqual(["Ana"]);
+    expect(r?.k1?.agentes).toEqual(["Ana"]);
   });
 
   it("versão antiga (não publicada) não conta", async () => {
@@ -64,8 +64,8 @@ describe("carregarOndeUsada", () => {
       ORG,
       ["k-velha", "k-nova"],
     );
-    expect(r["k-velha"]).toBeUndefined();
-    expect(r["k-nova"]?.agentes).toEqual(["Ana"]);
+    expect(r?.["k-velha"]).toBeUndefined();
+    expect(r?.["k-nova"]?.agentes).toEqual(["Ana"]);
   });
 
   it("agente arquivado não conta", async () => {
@@ -91,7 +91,7 @@ describe("carregarOndeUsada", () => {
       ORG,
       ["k1"],
     );
-    expect(r.k1?.recursos).toEqual(["Ouvir o áudio do cliente"]);
+    expect(r?.k1?.recursos).toEqual(["Ouvir o áudio do cliente"]);
   });
 
   it("dados de outra organização não aparecem", async () => {

@@ -65,7 +65,7 @@ export function montarOndeUsada(
 }
 
 // Cliente mínimo: só o que a consulta usa (facilita o teste, aceita o do Supabase).
-interface ConsultaEncadeavel extends PromiseLike<{ data: unknown[] | null }> {
+interface ConsultaEncadeavel extends PromiseLike<{ data: unknown[] | null; error?: { message: string } | null }> {
   eq(coluna: string, valor: unknown): ConsultaEncadeavel;
   not(coluna: string, op: string, valor: null): ConsultaEncadeavel;
   in(coluna: string, valores: readonly string[]): ConsultaEncadeavel;
