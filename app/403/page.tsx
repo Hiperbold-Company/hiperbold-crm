@@ -10,10 +10,18 @@ import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { PedirAcesso } from "@/components/redesign/PedirAcesso";
+import { caminhoDeOrigemValido } from "@/lib/auth/url-do-403";
 import { QuemPodeLiberar } from "@/components/redesign/QuemPodeLiberar";
 import { administradoresParaLiberar } from "@/lib/auth/quem-pode-liberar";
 
-export default async function ForbiddenPage() {
+export default async function ForbiddenPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ de?: string | string[] }>;
+} = {}) {
+  // `?de=` é a tela bloqueada, posta pelo redirecionamento; só caminho interno vale.
+  const brutoDe = (await searchParams)?.de;
+  const de = caminhoDeOrigemValido(Array.isArray(brutoDe) ? brutoDe[0] : brutoDe);
   // Rota fora da árvore de `app/app/layout.tsx` — sem o `IdiomaProvider` de lá, então
   // resolve o idioma direto, como `admin/forbidden/page.tsx`. Pode chegar aqui
   // sem sessão (link direto, robô), por isso `user` é opcional.
@@ -46,7 +54,7 @@ export default async function ForbiddenPage() {
           idioma={idioma}
         >
           <QuemPodeLiberar nomes={administradores} idioma={idioma} />
-          {user ? <PedirAcesso /> : null}
+          {user ? <PedirAcesso de={de} /> : null}
         </PaginaDoSistema>
       </IdiomaProvider>
     );

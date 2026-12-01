@@ -15,6 +15,7 @@ import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { marcaDasMetricas } from "@/lib/redesign/metricas";
 import { marcaDaIa } from "@/lib/redesign/ia";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export default async function AgentsListPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const supabase = await createClient();

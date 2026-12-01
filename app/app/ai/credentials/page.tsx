@@ -36,6 +36,7 @@ import { tagDeIdioma } from "@/lib/i18n/datas";
 import { CredentialsList } from "./_components/CredentialsList";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 import { PainelDeLoginCodex } from "./_components/PainelDeLoginCodex";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +50,7 @@ export default async function CredentialsPage() {
   const idioma = user.idioma;
   const redesign = await redesignNaRequisicao();
   if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const supabase = await createClient();

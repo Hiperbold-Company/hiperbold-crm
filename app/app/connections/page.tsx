@@ -14,6 +14,7 @@ import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 import { acessoAntecipado } from "@/lib/hiperbold/funcoes-ocultas";
 import { marcaDasConexoes } from "@/lib/redesign/conexoes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Conexões" };
@@ -25,7 +26,7 @@ export default async function ConnectionsPage() {
   // Decisão do dono do produto (03/11/2026): administrador ou gerente veem Conexões;
   // atendente e leitor não. O mesmo piso do item do menu e das rotas da API da tela.
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
   const idioma = user.idioma;
   const rd = marcaDasConexoes(await redesignNaRequisicao());

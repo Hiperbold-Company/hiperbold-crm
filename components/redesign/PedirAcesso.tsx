@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { caminhoDeOrigemValido } from "@/lib/auth/url-do-403";
 import { useT } from "@/lib/i18n/IdiomaProvider";
 
 type Estado = "parado" | "enviando" | "enviado" | "ja_pedido" | "erro";
@@ -11,7 +12,7 @@ type Estado = "parado" | "enviando" | "enviado" | "ja_pedido" | "erro";
  * pessoa veio (o `referrer` do mesmo site; sem ele, `/app`) e mostra o desfecho:
  * pedido enviado, ou "já pediu nas últimas 24 h". Quem decide o limite é a rota.
  */
-export function PedirAcesso({ telaPadrao = "/app" }: { telaPadrao?: string }) {
+export function PedirAcesso({ telaPadrao = "/app", de }: { telaPadrao?: string; de?: string | null }) {
   const t = useT();
   const [estado, setEstado] = useState<Estado>("parado");
   const [erro, setErro] = useState<string | null>(null);
@@ -23,7 +24,7 @@ export function PedirAcesso({ telaPadrao = "/app" }: { telaPadrao?: string }) {
       const res = await fetch("/api/v1/access-requests", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ tela: telaDeOrigem(telaPadrao) }),
+        body: JSON.stringify({ tela: telaDeOrigem(telaPadrao, de) }),
       });
       const json = (await res.json().catch(() => null)) as {
         data?: { status?: string };
@@ -59,8 +60,10 @@ export function PedirAcesso({ telaPadrao = "/app" }: { telaPadrao?: string }) {
   );
 }
 
-/** Caminho interno de onde veio; qualquer outra origem cai no padrão. */
-function telaDeOrigem(padrao: string): string {
+/** A tela vem do `?de=` (posto no redirecionamento); sem ele, do referrer; sem os dois, o padrão. */
+export function telaDeOrigem(padrao: string, de?: string | null): string {
+  const daUrl = caminhoDeOrigemValido(de);
+  if (daUrl) return daUrl;
   try {
     if (document.referrer) {
       const url = new URL(document.referrer);

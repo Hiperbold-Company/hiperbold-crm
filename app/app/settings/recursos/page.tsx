@@ -35,6 +35,7 @@ import { fontesDaEmpresa } from "@/lib/recursos-opcionais/estado";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Recursos opcionais" };
@@ -49,7 +50,7 @@ export default async function RecursosOpcionaisPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   const dono = user.is_platform_admin && !user.support;
-  if (!dono && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect("/403");
+  if (!dono && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect(await urlSemAcesso());
 
   const idioma = user.idioma;
   // Admin client: `platform_config` não tem policy. O id da organização vem da sessão.

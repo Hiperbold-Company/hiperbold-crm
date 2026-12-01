@@ -10,6 +10,7 @@ import type { SkillsState } from "@/hooks/ai/useSkills";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { SkillsClient } from "./_client";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export default async function SkillsPage() {
   if (!activeOrg) redirect("/app");
 
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const admin = createAdminClient();

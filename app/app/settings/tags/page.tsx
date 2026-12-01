@@ -44,6 +44,7 @@ import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 import { TagsInternasForm } from "./_tags-internas-form";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { marcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const metadata = { title: "Tags" };
 export const dynamic = "force-dynamic";
@@ -65,7 +66,7 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
   // DEVER operar aqui, o lugar de mudar é o portão da função (e um invariante
   // que prove), nunca só esta linha.
   if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   // Client da SESSÃO: `fn_vocabulario_de_tags` é `security invoker`, então a

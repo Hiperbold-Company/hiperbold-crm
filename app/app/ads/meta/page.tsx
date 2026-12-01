@@ -28,6 +28,7 @@ import { existeConexaoDeLeitura } from "@/lib/plataformas-de-anuncio/credenciais
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { MetaAdsClient } from "./_components/MetaAdsClient";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const metadata = { title: "Meta Ads" };
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export default async function MetaAdsPage() {
   // Permissões por perfil (`relatorios.anuncios`, padrão gerente+): o mesmo
   // portão das rotas `/api/v1/ads/meta/*`.
   if (!(user.is_platform_admin && !user.support) && !papelPode(activeOrg.role, "relatorios.anuncios", activeOrg.permissoes)) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const admin = createAdminClient();

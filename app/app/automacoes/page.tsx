@@ -17,6 +17,7 @@ import { ultimaExecucaoPorPonteiro, type PonteiroDaLista, type RegraDaLista } fr
 import { camposDeDataDoNegocio } from "@/lib/leads/campos-do-funil";
 
 import { AutomacoesList } from "./_components/AutomacoesList";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Automações" };
@@ -40,7 +41,7 @@ export default async function AutomacoesPage() {
   const rd = marcaDasAutomacoes(await redesignNaRequisicao());
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
-  if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect("/403");
+  if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect(await urlSemAcesso());
 
   const supabase = await createClient();
   const org = activeOrg.orgId;

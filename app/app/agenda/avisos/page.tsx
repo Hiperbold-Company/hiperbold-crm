@@ -21,6 +21,7 @@ import { redesignNaRequisicao } from "@/lib/redesign/chave";
 
 import { AvisoDeAgendamento } from "./_components/AvisoDeAgendamento";
 import { ListaDeAvisosDeAgendamento } from "./_components/ListaDeAvisosDeAgendamento";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Aviso de agendamento" };
@@ -30,7 +31,7 @@ export default async function AvisoDeAgendamentoPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.admin) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
   const idioma = user.idioma;
 

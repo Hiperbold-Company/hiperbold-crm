@@ -26,6 +26,7 @@ import { createClient } from "@/lib/supabase/server";
 import { FormularioDaMeta } from "./_form";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const metadata = { title: "Meta de vendas" };
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ export default async function MetaDeVendasPage() {
   if (!activeOrg) redirect("/app");
   // O dono da instalação (sem modo suporte) passa; o resto precisa de manager.
   if (!(escreveComoPlatformAdmin(user) && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const mes = mesLocal();
