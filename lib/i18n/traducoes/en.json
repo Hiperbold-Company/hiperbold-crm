@@ -15543,5 +15543,22 @@
   "Meta de receita": "Revenue goal",
   "Receita ganha por mês": "Won revenue per month",
   "Valor dos negócios ganhos em cada mês, nos últimos 12 meses.": "Value of deals won in each month, over the last 12 months.",
-  "Receita ganha": "Won revenue"
+  "Receita ganha": "Won revenue",
+  "Moveu o negócio para {etapa}": "Moved the deal to {etapa}",
+  "Moveu o negócio de etapa": "Moved the deal to another stage",
+  "Agendou consulta para {quando}": "Booked an appointment for {quando}",
+  "Agendou um atendimento": "Booked an appointment",
+  "Remarcou o atendimento para {quando}": "Rescheduled the appointment to {quando}",
+  "Remarcou um atendimento": "Rescheduled an appointment",
+  "Cancelou um atendimento": "Cancelled an appointment",
+  "Confirmou um atendimento": "Confirmed an appointment",
+  "Atualizou o negócio": "Updated the deal",
+  "Atribuiu a conversa a um atendente": "Assigned the conversation to an agent",
+  "Programou um acompanhamento": "Scheduled a follow-up",
+  "Respondeu o cliente": "Replied to the customer",
+  "Respondeu sem usar ferramentas": "Replied without using tools",
+  "Consultou informações do CRM": "Looked up CRM information",
+  "Usou a ferramenta {nome}": "Used the tool {nome}",
+  "{frase} e mais {n} ação": "{frase} and {n} more action",
+  "{frase} e mais {n} ações": "{frase} and {n} more actions"
 }
