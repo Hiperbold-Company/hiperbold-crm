@@ -35,6 +35,7 @@ import { createClient } from "@/lib/supabase/server";
 import { AvisoDeTransferencia } from "./_components/AvisoDeTransferencia";
 import { AvisoNoWhatsApp } from "./_components/AvisoNoWhatsApp";
 import { ListaDeAvisosDeCaso } from "./_components/ListaDeAvisosDeCaso";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Aviso no WhatsApp" };
@@ -47,7 +48,7 @@ export default async function AvisoDeCasoPage() {
   // `config_aviso_de_caso`. Mostrar a tela a quem a API recusa seria oferecer
   // um formulário que nunca salva.
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.admin) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
   const idioma = user.idioma;
   // A MESMA régua que o handoff e o handler aplicam: ausente = ligado.

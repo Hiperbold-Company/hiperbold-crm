@@ -6,6 +6,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { AuditClient } from "./_client";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Histórico de ações" };
@@ -16,7 +17,7 @@ export default async function AuditPage() {
   if (!activeOrg) redirect("/app");
   const idioma = user.idioma;
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
   const t = (texto: string) => traduzir(texto, user.idioma);
 

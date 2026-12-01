@@ -30,7 +30,7 @@
  * É um interruptor da instalação em `/admin/sistema`, pensado para poder ser
  * liberado de novo (por exemplo como vantagem de um plano) sem tocar no código.
  *
- * `redirect("/403")` e não `notFound()` para o PAPEL: dentro do tenant, a existência desta
+ * `redirect(await urlSemAcesso())` e não `notFound()` para o PAPEL: dentro do tenant, a existência desta
  * tela não é segredo de ninguém — o `manager` sabe que a empresa tem marca, só
  * não é ele quem a troca. Mesma escolha de `settings/tenant/page.tsx`.
  */
@@ -50,6 +50,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { FormularioDaMarcaDaOrganizacao } from "./_form";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const metadata = { title: "Marca" };
 export const dynamic = "force-dynamic";
@@ -61,7 +62,7 @@ export default async function MarcaDaOrganizacaoPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.admin) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   // Client de SESSÃO para LER, igual às telas irmãs: a leitura de `organizations`

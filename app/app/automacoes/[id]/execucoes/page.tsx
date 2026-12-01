@@ -12,6 +12,7 @@ import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { createClient } from "@/lib/supabase/server";
 import { dataHoraDaExecucao } from "@/lib/automacoes/data-da-lista";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export default async function ExecucoesDaAutomacaoPage({ params }: { params: Pro
   const rd = marcaDasAutomacoes(await redesignNaRequisicao());
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
-  if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect("/403");
+  if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect(await urlSemAcesso());
 
   const supabase = await createClient();
   const { data: automacao } = await supabase

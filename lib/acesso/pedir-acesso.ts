@@ -28,7 +28,8 @@ export const corpoDoPedidoSchema = z.object({
     .min(1)
     .max(200)
     .transform((v) => v.split(/[?#]/)[0] ?? "")
-    .refine((v) => v.startsWith("/") && !v.startsWith("//") && !v.includes("\\"), "tela inválida"),
+    .refine((v) => v.startsWith("/") && !v.startsWith("//") && !v.includes("\\"), "tela inválida")
+    .refine((v) => /^\/(app|admin)(\/|$)/.test(v), "tela inválida"),
   motivo: z
     .string()
     .trim()

@@ -9,6 +9,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { marcaDasAutomacoes } from "@/lib/redesign/automacoes";
 import { RoutersClient } from "./_client";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export default async function RoutersPage() {
   const rd = marcaDasAutomacoes(await redesignNaRequisicao());
 
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const supabase = await createClient();

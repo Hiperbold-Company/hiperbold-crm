@@ -12,6 +12,7 @@ import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { InviteForm } from "./_components/InviteForm";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export default async function TeamInvitePage() {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg || ROLE_RANK[activeOrg.role] < ROLE_RANK.admin) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
   const idioma = user.idioma;
   const t = (texto: string) => traduzir(texto, idioma);

@@ -15,6 +15,7 @@ import { bloqueioDoBotaoDeCriacao } from "@/lib/billing/planos/limite-de-agentes
 import { logger } from "@/lib/logger";
 
 import { AgentForm } from "../[id]/_components/AgentForm";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function NewAgentPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   if (ROLE_RANK[activeOrg.role] < ROLE_RANK.admin) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const supabase = await createClient();

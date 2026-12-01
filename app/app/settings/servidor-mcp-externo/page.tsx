@@ -6,6 +6,7 @@ import { CadastroDoServidorMcpExterno } from "./_components/CadastroDoServidorMc
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { Lock } from "@/lib/ui/icons";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Sistema externo da IA" };
@@ -37,7 +38,7 @@ export const metadata = { title: "Sistema externo da IA" };
  */
 export default async function ServidorMcpExternoPage() {
   const user = await requireAuth();
-  if (!user.is_platform_admin || user.support) redirect("/403");
+  if (!user.is_platform_admin || user.support) redirect(await urlSemAcesso());
   // A action que grava exige o código provado nesta sessão: vai a ele antes.
   await exigirProvaDeMfa(mfaEmDividaEstrita);
 

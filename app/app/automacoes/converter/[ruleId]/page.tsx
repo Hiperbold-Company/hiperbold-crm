@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 
 import { BlocosDaConversao } from "./BlocosDaConversao";
 import { PublicarConversao } from "./PublicarConversao";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export default async function ConverterRegraPage({ params }: Props) {
   const t = (texto: string) => traduzir(texto, user.idioma);
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
-  if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect("/403");
+  if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect(await urlSemAcesso());
   const { ruleId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(ruleId)) notFound();
 

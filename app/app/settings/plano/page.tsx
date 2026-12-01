@@ -121,6 +121,7 @@ import {
   SecaoCompararPlanos,
   type ItemDeUsoDoPlano,
 } from "./_meu-plano-redesign";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const metadata = { title: "Meu plano e consumo de IA" };
 export const dynamic = "force-dynamic";
@@ -166,7 +167,7 @@ export default async function PlanoEUsoPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const idioma = user.idioma;
