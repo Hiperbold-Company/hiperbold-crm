@@ -11891,5 +11891,11 @@
   "2 etapas": "2 adım",
   "Tempo médio para resolver": "Ortalama çözüm süresi",
   "Ações na semana": "Bu haftaki işlemler",
-  "conversas atendidas no mês": "bu ay yanıtlanan görüşme"
+  "conversas atendidas no mês": "bu ay yanıtlanan görüşme",
+  "Casos no mês": "Bu ayki vakalar",
+  "aberto há {x}": "{x} önce açıldı",
+  "Em andamento, aguardando você": "Devam ediyor, sizi bekliyor",
+  "Em andamento, aguardando o cliente": "Devam ediyor, müşteri bekleniyor",
+  "Passou para atendimento humano": "İnsan temsilciye devredildi",
+  "Encerrado sem necessidade": "Gerek kalmadığı için kapatıldı"
 }

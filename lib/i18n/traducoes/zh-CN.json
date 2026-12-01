@@ -7023,5 +7023,11 @@
   "2 etapas": "两步验证",
   "Tempo médio para resolver": "平均解决时间",
   "Ações na semana": "本周操作",
-  "conversas atendidas no mês": "本月处理的对话"
+  "conversas atendidas no mês": "本月处理的对话",
+  "Casos no mês": "本月案例",
+  "aberto há {x}": "已开启 {x}",
+  "Em andamento, aguardando você": "进行中，等待您处理",
+  "Em andamento, aguardando o cliente": "进行中，等待客户",
+  "Passou para atendimento humano": "已转人工客服",
+  "Encerrado sem necessidade": "因无需处理而关闭"
 }

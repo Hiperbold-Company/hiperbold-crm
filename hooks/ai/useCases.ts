@@ -55,11 +55,17 @@ export type CaseHumanAction = "resolved" | "need_lead_info" | "escalate";
  */
 export interface CaseListItem extends ChamadoDaLista {
   status: CaseStatus;
+  /** Como o caso terminou, em texto de gente (`lib/escalacao/desfecho.ts`). Ausente em resposta antiga. */
+  desfecho?: string;
+  /** `aberto`: ainda sem `closed_at` ("aberto há X"); `segundos`: opened_at até closed_at (ou até agora). */
+  duracao?: { aberto: boolean; segundos: number };
 }
 
 export interface CaseListData {
   cases: CaseListItem[];
   open_count: number;
+  /** Casos abertos no mês corrente (fuso da empresa); `null`/ausente = a tela omite o KPI. */
+  cases_this_month?: number | null;
 }
 
 export interface CaseEvent {

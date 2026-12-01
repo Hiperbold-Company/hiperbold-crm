@@ -126,6 +126,7 @@ export interface ChamadoDaLista {
    */
   kind: string;
   opened_at: string;
+  closed_at?: string | null;
   conversation_id: string;
   contact_name: string | null;
   contact_phone: string | null;
@@ -159,7 +160,7 @@ export interface ChamadoDetalhado extends ChamadoDaLista {
 }
 
 const COLUNAS_LISTA =
-  "id, title, summary, blocker, status, kind, opened_at, conversation_id, " +
+  "id, title, summary, blocker, status, kind, opened_at, closed_at, conversation_id, " +
   "conversations:conversation_id(contacts:contact_id(name, phone_number))";
 
 const COLUNAS_DETALHE =
@@ -193,6 +194,7 @@ function achatarContato(r: LinhaComContato): ChamadoDaLista {
     // tela exatamente o buraco que este campo existe para fechar.
     kind: r.kind ?? "outro",
     opened_at: r.opened_at,
+    closed_at: r.closed_at ?? null,
     conversation_id: r.conversation_id,
     contact_name: r.conversations?.contacts?.name ?? null,
     contact_phone: r.conversations?.contacts?.phone_number ?? null,

@@ -20,7 +20,9 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { conversasVisiveisDosCasos, listarChamados } from "@/lib/escalacao/chamados";
+import { desfechoDoCaso, duracaoDoCaso } from "@/lib/escalacao/desfecho";
 import { logger } from "@/lib/logger";
+import { inicioDoMesNoFuso } from "@/lib/tempo/inicio-do-periodo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -58,7 +60,36 @@ export async function GET(req: NextRequest): Promise<Response> {
       estado: parsed.data.status === "open" ? "abertos" : "fechados",
       visiveisPara,
     });
-    return ok({ cases: chamados, open_count: abertos }, { requestId });
+    const agora = new Date();
+    const casos = chamados.map((c) => ({
+      ...c,
+      desfecho: desfechoDoCaso(c.status),
+      duracao: duracaoDoCaso(c, agora),
+    }));
+    // KPI "Casos no mês": casos ABERTOS (opened_at) no mês corrente, no fuso da organização,
+    // com o MESMO recorte de conversas da lista. Falha de contagem devolve `null` (a tela omite).
+    let casosNoMes: number | null = null;
+    if (visiveisPara.length === 0) {
+      casosNoMes = 0;
+    } else {
+      try {
+        const { count, error: erroDaContagem } = await createAdminClient()
+          .from("agent_cases")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", org.orgId)
+          .in("conversation_id", visiveisPara)
+          .gte("opened_at", inicioDoMesNoFuso(agora, org.timezone).toISOString());
+        casosNoMes = erroDaContagem ? null : (count ?? 0);
+      } catch (erroDaContagem) {
+        // O KPI é acessório: a lista não cai por causa dele.
+        logger.warn("[ai/cases] falha ao contar os casos do mês", {
+          requestId,
+          organizationId: org.orgId,
+          erro: erroDaContagem instanceof Error ? erroDaContagem.message : String(erroDaContagem),
+        });
+      }
+    }
+    return ok({ cases: casos, open_count: abertos, cases_this_month: casosNoMes }, { requestId });
   } catch (erro) {
     /**
      * O `catch` era NU, e a fila de casos ficava sem causa em lugar nenhum.
