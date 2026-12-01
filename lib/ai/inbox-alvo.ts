@@ -28,7 +28,7 @@ export async function anexarAgenteEContato<T extends ComPonteiros>(
   const agentIds = [...new Set(itens.map((i) => i.agent_id).filter((v): v is string => !!v))];
   const contactIds = [...new Set(itens.map((i) => i.contact_id).filter((v): v is string => !!v))];
   const nomeDoAgente = new Map<string, string>();
-  const nomeDoContato = new Map<string, string>();
+  const nomesDosContatos = new Map<string, string>();
   try {
     if (agentIds.length > 0) {
       const { data, error } = await admin
@@ -50,7 +50,7 @@ export async function anexarAgenteEContato<T extends ComPonteiros>(
       if (error) throw new Error(error.message);
       for (const c of (data ?? []) as Array<{ id: string; name: string | null; display_name: string | null }>) {
         const nome = nomeDoContato(c);
-        if (nome) nomeDoContato.set(c.id, nome);
+        if (nome) nomesDosContatos.set(c.id, nome);
       }
     }
   } catch (err) {
@@ -63,6 +63,6 @@ export async function anexarAgenteEContato<T extends ComPonteiros>(
     agent_id: i.agent_id ?? null,
     contact_id: i.contact_id ?? null,
     agent_name: i.agent_id ? (nomeDoAgente.get(i.agent_id) ?? null) : null,
-    contact_name: i.contact_id ? (nomeDoContato.get(i.contact_id) ?? null) : null,
+    contact_name: i.contact_id ? (nomesDosContatos.get(i.contact_id) ?? null) : null,
   }));
 }

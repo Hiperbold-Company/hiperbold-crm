@@ -107578,34 +107578,7 @@ grant  execute on function public.fn_lancamentos_do_recorte(uuid, date, date, te
 
 
 -- ---- meta de receita em dinheiro + série mensal de receita ganha (migration 1029) ----
--- A meta passa a poder ser em R$: o indicador `receita_ganha` guarda o alvo em CENTAVOS
--- (`alvo_cents`) + moeda ISO-4217 (`currency`), e a quantidade (`alvo`) fica só para
--- `vendas_ganhas`. `alvo` deixa de ser NOT NULL; a constraint nova obriga o par certo por
--- indicador (nunca os dois, nunca nenhum).
-alter table public.crm_metas add column if not exists alvo_cents bigint;
-alter table public.crm_metas add column if not exists currency text;
-alter table public.crm_metas alter column alvo drop not null;
-
-alter table public.crm_metas drop constraint if exists crm_metas_indicador_conhecido;
-alter table public.crm_metas add constraint crm_metas_indicador_conhecido
-  check (indicador in ('vendas_ganhas', 'receita_ganha'));
-
-alter table public.crm_metas drop constraint if exists crm_metas_alvo_positivo;
-alter table public.crm_metas drop constraint if exists crm_metas_alvo_por_indicador;
-alter table public.crm_metas add constraint crm_metas_alvo_por_indicador
-  check (
-    (indicador = 'vendas_ganhas' and alvo is not null and alvo > 0 and alvo_cents is null)
-    or (indicador = 'receita_ganha' and alvo_cents is not null and alvo_cents > 0 and alvo is null)
-  );
-
-alter table public.crm_metas drop constraint if exists crm_metas_currency_iso;
-alter table public.crm_metas add constraint crm_metas_currency_iso
-  check (currency is null or currency ~ '^[A-Z]{3}$');
-
-comment on column public.crm_metas.alvo_cents is
-  'Alvo em CENTAVOS da moeda `currency` — só para indicador receita_ganha (a receita de negócios ganhos no mês). Nulo em vendas_ganhas, que usa `alvo` (quantidade).';
-comment on column public.crm_metas.currency is
-  'Moeda ISO-4217 do `alvo_cents` (a da organização no momento em que a meta foi gravada). Nula em vendas_ganhas.';
+-- As colunas e constraints de crm_metas desta migration ficam no bloco "parte da tabela", depois da 0756.
 
 -- A série mensal de RECEITA GANHA: soma de `crm_leads.value_cents` dos negócios
 -- `won` com `closed_at` dentro do mês (calendário do fuso `p_tz`), na moeda da
@@ -113963,6 +113936,39 @@ comment on column public.conversations.awaiting_reply is
 create index if not exists idx_conversations_awaiting_reply
   on public.conversations (organization_id, last_message_at desc nulls last)
   where awaiting_reply;
+
+-- ---- meta de receita: colunas e vocabulário de crm_metas (migration 1029, parte da tabela) ----
+-- Fica DEPOIS do bloco da 0756, que cria crm_metas: na instalação nova a tabela ainda
+-- não existe no ponto da função (antes da VARREDURA anon). A função da 1029 fica lá.
+-- A meta passa a poder ser em R$: o indicador `receita_ganha` guarda o alvo em CENTAVOS
+-- (`alvo_cents`) + moeda ISO-4217 (`currency`), e a quantidade (`alvo`) fica só para
+-- `vendas_ganhas`. `alvo` deixa de ser NOT NULL; a constraint nova obriga o par certo por
+-- indicador (nunca os dois, nunca nenhum).
+alter table public.crm_metas add column if not exists alvo_cents bigint;
+alter table public.crm_metas add column if not exists currency text;
+alter table public.crm_metas alter column alvo drop not null;
+
+alter table public.crm_metas drop constraint if exists crm_metas_indicador_conhecido;
+alter table public.crm_metas add constraint crm_metas_indicador_conhecido
+  check (indicador in ('vendas_ganhas', 'receita_ganha'));
+
+alter table public.crm_metas drop constraint if exists crm_metas_alvo_positivo;
+alter table public.crm_metas drop constraint if exists crm_metas_alvo_por_indicador;
+alter table public.crm_metas add constraint crm_metas_alvo_por_indicador
+  check (
+    (indicador = 'vendas_ganhas' and alvo is not null and alvo > 0 and alvo_cents is null)
+    or (indicador = 'receita_ganha' and alvo_cents is not null and alvo_cents > 0 and alvo is null)
+  );
+
+alter table public.crm_metas drop constraint if exists crm_metas_currency_iso;
+alter table public.crm_metas add constraint crm_metas_currency_iso
+  check (currency is null or currency ~ '^[A-Z]{3}$');
+
+comment on column public.crm_metas.alvo_cents is
+  'Alvo em CENTAVOS da moeda `currency` — só para indicador receita_ganha (a receita de negócios ganhos no mês). Nulo em vendas_ganhas, que usa `alvo` (quantidade).';
+comment on column public.crm_metas.currency is
+  'Moeda ISO-4217 do `alvo_cents` (a da organização no momento em que a meta foi gravada). Nula em vendas_ganhas.';
+
 
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
