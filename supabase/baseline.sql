@@ -16283,8 +16283,6 @@ notify pgrst, 'reload schema';
 -- `calendar_event_types.color` SAI: há UM pixel por compromisso na grade, e duas
 -- colorações competindo pelo mesmo lugar significam que uma delas mente. O pedido
 -- é cor POR PESSOA. Se voltar um dia, volta como trilha, com alternador.
--- ATUALIZAÇÃO (migration 1038): a cor do tipo voltou, mas como PONTO sobre o compromisso e legenda; a
--- pessoa segue sendo o fundo. Coluna nova `color_slot` (posição na paleta), não esta `color` em hex.
 --
 -- ⚠️ DROP COLUMN é destrutivo. O que autoriza: as colunas nasceram na 0177 hoje,
 -- o seed da 0185 não preenche nenhuma, e a varredura por consumidor devolveu zero
@@ -107224,9 +107222,654 @@ comment on function public.fn_billing_asaas_aplicar_pagamento(jsonb, text) is
 
 revoke execute on function public.fn_billing_asaas_aplicar_pagamento(jsonb, text) from public, anon, authenticated, service_role;
 
--- ---- numeros do topo de /admin/cobranca (migration 1039) ----
-create or replace function public.fn_cobranca_numeros_da_plataforma(p_inicio timestamptz, p_fim timestamptz)
+-- ---- relatório financeiro filtra por funil e responsável (migration 1028) ----
+-- A assinatura de 3 argumentos sai: com as duas coexistindo, a chamada de 3
+-- argumentos da REST ficaria ambígua. Quem chama com 3 continua funcionando (os
+-- dois novos têm default nulo, e sem filtro o resultado é o de sempre).
+drop function if exists public.fn_relatorio_financeiro(uuid, date, date);
+
+create or replace function public.fn_relatorio_financeiro(
+  p_org uuid,
+  p_de date,
+  p_ate date,
+  p_pipeline uuid default null,
+  p_owner uuid default null
+)
 returns jsonb
+language plpgsql
+stable
+set search_path = public
+as $fn$
+-- ⚠️ `plpgsql` e NÃO `language sql`, por D7 da ADR-0002: as tabelas da comanda
+-- (`sales`, `commissions`, `sale_items`) saíram do baseline e só existem onde o
+-- módulo está instalado, e a forma `language sql` é validada na CRIAÇÃO
+-- (medido em Postgres 15: `relation does not exist`).
+--
+-- O relatório tem DUAS fontes — o caixa (`financial_entries`, do núcleo) e a
+-- comanda. Onde o módulo não está instalado, o relatório não some: ele devolve o
+-- MESMO formato com as seções da comanda vazias e o caixa fechado. Um relatório
+-- que volta `null` faria a tela quebrar num banco sem o módulo, e um relatório
+-- que fingisse "R$ 0,00 em comandas" seria mentira de negócio.
+declare v jsonb;
+begin
+  if to_regclass('public.sales') is null then
+    return jsonb_build_object(
+      'de', p_de,
+      'ate', p_ate,
+      'entradas_cents', coalesce((
+        select sum(amount_cents) from public.financial_entries
+         where organization_id = p_org and status = 'paid' and direction = 'in'
+           and entry_date between p_de and p_ate
+           and p_pipeline is null and p_owner is null), 0),
+      'saidas_cents', coalesce((
+        select sum(amount_cents) from public.financial_entries
+         where organization_id = p_org and status = 'paid' and direction = 'out'
+           and entry_date between p_de and p_ate
+           and p_pipeline is null and p_owner is null), 0),
+      'saldo_cents', coalesce((
+        select sum(case when direction = 'in' then amount_cents else -amount_cents end)
+          from public.financial_entries
+         where organization_id = p_org and status = 'paid'
+           and entry_date between p_de and p_ate
+           and p_pipeline is null and p_owner is null), 0),
+      'comandas_finalizadas', 0,
+      'comandas_estornadas', 0,
+      'faturado_cents', 0,
+      'ticket_medio_cents', 0,
+      'por_forma', '[]'::jsonb,
+      'por_profissional', '[]'::jsonb,
+      'por_servico', '[]'::jsonb,
+      'por_cliente', '[]'::jsonb,
+      'por_moeda', '{}'::jsonb
+    );
+  end if;
+
+  -- Os parâmetros plpgsql NÃO são visíveis dentro de EXECUTE (SQL dinâmico): sem o
+  -- USING, a primeira chamada em banco COM o módulo morria com
+  -- `column "p_org" does not exist` na linha 43 do corpo (medido no #1907, no teste
+  -- relatorio-financeiro-por-moeda). O USING resolve os três por posição e mantém o
+  -- D7: nada é validado na criação, e a query da comanda só existe para quem tem a
+  -- comanda — instalação sem módulo nem chega aqui (o `if to_regclass` de cima volta).
+  execute $q$
+  with vendas_do_recorte as (
+    -- Só existe com filtro de funil/responsável. A comanda entra quando algum
+    -- negócio (crm_leads) do recorte está ligado a ela por crm_lead_links:
+    -- 'order' (target = a comanda, o vínculo que o ganho grava) ou 'appointment'
+    -- (target = o agendamento da comanda). EXISTS, e não join, para uma comanda
+    -- ligada a dois negócios do recorte contar uma vez só.
+    select s.id
+      from public.sales s
+     where ($4::uuid is not null or $5::uuid is not null)
+       and s.organization_id = $1
+       and exists (
+         select 1
+           from public.crm_lead_links k
+           join public.crm_leads l
+             on l.id = k.lead_id and l.organization_id = $1
+          where k.organization_id = $1
+            and ((k.target_kind = 'order' and k.target_id = s.id)
+              or (k.target_kind = 'appointment'
+                  and s.appointment_id is not null
+                  and k.target_id = s.appointment_id))
+            and ($4::uuid is null or l.pipeline_id = $4)
+            and ($5::uuid is null or l.owner_user_id = $5)
+       )
+  ),
+  lancamentos as (
+    -- Com filtro, lançamento sem comanda (sale_id nulo) fica FORA do recorte:
+    -- ele não pertence a funil nem a responsável nenhum.
+    select direction, amount_cents, currency
+      from public.financial_entries
+     where organization_id = $1
+       and status = 'paid'
+       and entry_date between $2 and $3
+       and ($4::uuid is null and $5::uuid is null
+            or sale_id in (select id from vendas_do_recorte))
+  ),
+  comandas as (
+    select id, status, total_cents, currency, reversed_at, payment_method_id, contact_id
+      from public.sales
+     where organization_id = $1
+       and finalized_at is not null
+       and finalized_at::date between $2 and $3
+       and ($4::uuid is null and $5::uuid is null
+            or id in (select id from vendas_do_recorte))
+  ),
+  por_forma as (
+    select coalesce(pm.name, 'Sem forma') as nome,
+           count(*)                       as quantidade,
+           sum(c.total_cents)             as total_cents
+      from comandas c
+      left join public.payment_methods pm
+        on pm.id = c.payment_method_id and pm.organization_id = $1
+     group by 1
+  ),
+  por_profissional as (
+    select co.attendant_user_id,
+           count(*)              as itens,
+           sum(co.amount_cents)  as comissao_cents
+      from public.commissions co
+      join public.sale_items si
+        on si.id = co.sale_item_id and si.organization_id = $1
+      join comandas s on s.id = si.sale_id
+     where co.organization_id = $1
+       and co.status <> 'reversed'
+     group by 1
+  ),
+  por_servico as (
+    -- Agrupa pela DESCRIÇÃO congelada no item, e não pelo nome atual do tipo de
+    -- evento. É o que o cliente comprou, com o nome que tinha na hora — e é o
+    -- único agrupamento que continua verdadeiro depois de alguém renomear um
+    -- serviço. O item avulso (sem `event_type_id`) entra por aqui também, em vez
+    -- de sumir do relatório.
+    select si.description       as nome,
+           sum(si.quantity)     as quantidade,
+           sum(si.total_cents)  as total_cents
+      from public.sale_items si
+      join comandas s on s.id = si.sale_id
+     where si.organization_id = $1
+     group by 1
+  ),
+  por_cliente as (
+    select c.contact_id,
+           count(*)             as comandas,
+           sum(c.total_cents)   as total_cents
+      from comandas c
+     where c.contact_id is not null
+     group by 1
+  ),
+  -- Daqui para baixo, os mesmos agrupamentos com a moeda na chave. Ficam
+  -- paralelos aos de cima, em vez de o topo passar a somar os blocos, para que
+  -- se prove por leitura que nenhum campo antigo mudou de conta.
+  moedas as (
+    select currency as moeda from lancamentos
+    union
+    select currency from comandas
+  ),
+  forma_por_moeda as (
+    select c.currency                     as moeda,
+           coalesce(pm.name, 'Sem forma') as nome,
+           count(*)                       as quantidade,
+           sum(c.total_cents)             as total_cents
+      from comandas c
+      left join public.payment_methods pm
+        on pm.id = c.payment_method_id and pm.organization_id = $1
+     group by 1, 2
+  ),
+  profissional_por_moeda as (
+    select s.currency            as moeda,
+           co.attendant_user_id,
+           count(*)              as itens,
+           sum(co.amount_cents)  as comissao_cents
+      from public.commissions co
+      join public.sale_items si
+        on si.id = co.sale_item_id and si.organization_id = $1
+      join comandas s on s.id = si.sale_id
+     where co.organization_id = $1
+       and co.status <> 'reversed'
+     group by 1, 2
+  ),
+  servico_por_moeda as (
+    select s.currency           as moeda,
+           si.description       as nome,
+           sum(si.quantity)     as quantidade,
+           sum(si.total_cents)  as total_cents
+      from public.sale_items si
+      join comandas s on s.id = si.sale_id
+     where si.organization_id = $1
+     group by 1, 2
+  ),
+  cliente_por_moeda as (
+    select c.currency           as moeda,
+           c.contact_id,
+           count(*)             as comandas,
+           sum(c.total_cents)   as total_cents
+      from comandas c
+     where c.contact_id is not null
+     group by 1, 2
+  )
+  select jsonb_build_object(
+    'de', $2,
+    'ate', $3,
+    'entradas_cents', coalesce((select sum(amount_cents) from lancamentos where direction = 'in'), 0),
+    'saidas_cents',   coalesce((select sum(amount_cents) from lancamentos where direction = 'out'), 0),
+    'saldo_cents',    coalesce((select sum(case when direction = 'in' then amount_cents else -amount_cents end) from lancamentos), 0),
+    'comandas_finalizadas', (select count(*) from comandas),
+    'comandas_estornadas',  (select count(*) from comandas where reversed_at is not null),
+    'faturado_cents',       coalesce((select sum(total_cents) from comandas), 0),
+    'ticket_medio_cents',   coalesce((select sum(total_cents) / nullif(count(*), 0) from comandas), 0),
+    'por_forma', coalesce((
+      select jsonb_agg(jsonb_build_object('nome', nome, 'quantidade', quantidade, 'total_cents', total_cents)
+             order by total_cents desc)
+        from por_forma
+    ), '[]'::jsonb),
+    'por_profissional', coalesce((
+      select jsonb_agg(jsonb_build_object('attendant_user_id', attendant_user_id, 'itens', itens, 'comissao_cents', comissao_cents)
+             order by comissao_cents desc)
+        from por_profissional
+    ), '[]'::jsonb),
+    'por_servico', coalesce((
+      select jsonb_agg(jsonb_build_object('nome', nome, 'quantidade', quantidade, 'total_cents', total_cents)
+             order by total_cents desc)
+        from (select * from por_servico order by total_cents desc limit 10) t
+    ), '[]'::jsonb),
+    'por_cliente', coalesce((
+      select jsonb_agg(jsonb_build_object('contact_id', contact_id, 'comandas', comandas, 'total_cents', total_cents)
+             order by total_cents desc)
+        from (select * from por_cliente order by total_cents desc limit 10) t
+    ), '[]'::jsonb),
+    -- O corte de 10 vale POR MOEDA: a lista do real e a do euro são listas
+    -- diferentes, e cortar a soma misturada deixaria a moeda menor sem linha.
+    'por_moeda', coalesce((
+      select jsonb_object_agg(m.moeda, jsonb_build_object(
+        'entradas_cents', coalesce((select sum(l.amount_cents) from lancamentos l where l.currency = m.moeda and l.direction = 'in'), 0),
+        'saidas_cents',   coalesce((select sum(l.amount_cents) from lancamentos l where l.currency = m.moeda and l.direction = 'out'), 0),
+        'saldo_cents',    coalesce((select sum(case when l.direction = 'in' then l.amount_cents else -l.amount_cents end) from lancamentos l where l.currency = m.moeda), 0),
+        'comandas_finalizadas', (select count(*) from comandas c where c.currency = m.moeda),
+        'comandas_estornadas',  (select count(*) from comandas c where c.currency = m.moeda and c.reversed_at is not null),
+        'faturado_cents',       coalesce((select sum(c.total_cents) from comandas c where c.currency = m.moeda), 0),
+        'ticket_medio_cents',   coalesce((select sum(c.total_cents) / nullif(count(*), 0) from comandas c where c.currency = m.moeda), 0),
+        'por_forma', coalesce((
+          select jsonb_agg(jsonb_build_object('nome', f.nome, 'quantidade', f.quantidade, 'total_cents', f.total_cents)
+                 order by f.total_cents desc)
+            from forma_por_moeda f
+           where f.moeda = m.moeda
+        ), '[]'::jsonb),
+        'por_profissional', coalesce((
+          select jsonb_agg(jsonb_build_object('attendant_user_id', p.attendant_user_id, 'itens', p.itens, 'comissao_cents', p.comissao_cents)
+                 order by p.comissao_cents desc)
+            from profissional_por_moeda p
+           where p.moeda = m.moeda
+        ), '[]'::jsonb),
+        'por_servico', coalesce((
+          select jsonb_agg(jsonb_build_object('nome', t.nome, 'quantidade', t.quantidade, 'total_cents', t.total_cents)
+                 order by t.total_cents desc)
+            from (select * from servico_por_moeda sv where sv.moeda = m.moeda order by sv.total_cents desc limit 10) t
+        ), '[]'::jsonb),
+        'por_cliente', coalesce((
+          select jsonb_agg(jsonb_build_object('contact_id', t.contact_id, 'comandas', t.comandas, 'total_cents', t.total_cents)
+                 order by t.total_cents desc)
+            from (select * from cliente_por_moeda cl where cl.moeda = m.moeda order by cl.total_cents desc limit 10) t
+        ), '[]'::jsonb)
+      ))
+        from moedas m
+    ), '{}'::jsonb)
+  );
+  $q$ into v using p_org, p_de, p_ate, p_pipeline, p_owner;
+  return v;
+end $fn$;
+
+revoke execute on function public.fn_relatorio_financeiro(uuid, date, date, uuid, uuid) from public, anon;
+grant  execute on function public.fn_relatorio_financeiro(uuid, date, date, uuid, uuid) to authenticated, service_role;
+
+-- Lançamentos do caixa recortados por funil/responsável do negócio: o MESMO
+-- vínculo do relatório (crm_lead_links 'order' -> comanda, ou 'appointment' ->
+-- agendamento da comanda), para a lista da tela bater com os cartões. Lançamento
+-- sem comanda (sale_id nulo) não pertence a funil nem responsável: sai.
+-- plpgsql + to_regclass pelo mesmo motivo do relatório (ADR-0002 D7): `sales` só
+-- existe onde o módulo está instalado. Invoker: a RLS segue decidindo.
+create or replace function public.fn_lancamentos_do_recorte(
+  p_org uuid,
+  p_de date,
+  p_ate date,
+  p_status text,
+  p_pipeline uuid default null,
+  p_owner uuid default null,
+  p_limite int default 500
+)
+returns table (
+  id uuid,
+  account_id uuid,
+  account_plan_id uuid,
+  sale_id uuid,
+  direction text,
+  amount_cents bigint,
+  currency text,
+  description text,
+  entry_date date,
+  status text,
+  paid_at timestamptz,
+  origin text,
+  reverses_entry_id uuid,
+  created_at timestamptz
+)
+language plpgsql
+stable
+set search_path = public
+as $fn$
+begin
+  if to_regclass('public.sales') is null then
+    return;
+  end if;
+  return query execute $q$
+    select fe.id, fe.account_id, fe.account_plan_id, fe.sale_id, fe.direction,
+           fe.amount_cents, fe.currency, fe.description, fe.entry_date, fe.status,
+           fe.paid_at, fe.origin, fe.reverses_entry_id, fe.created_at
+      from public.financial_entries fe
+     where fe.organization_id = $1
+       and ($2::date is null or fe.entry_date >= $2)
+       and ($3::date is null or fe.entry_date <= $3)
+       and ($4::text is null or fe.status = $4)
+       and fe.sale_id in (
+         select s.id
+           from public.sales s
+          where s.organization_id = $1
+            and exists (
+              select 1
+                from public.crm_lead_links k
+                join public.crm_leads l
+                  on l.id = k.lead_id and l.organization_id = $1
+               where k.organization_id = $1
+                 and ((k.target_kind = 'order' and k.target_id = s.id)
+                   or (k.target_kind = 'appointment'
+                       and s.appointment_id is not null
+                       and k.target_id = s.appointment_id))
+                 and ($5::uuid is null or l.pipeline_id = $5)
+                 and ($6::uuid is null or l.owner_user_id = $6)
+            )
+       )
+     order by fe.entry_date desc
+     limit $7
+  $q$ using p_org, p_de, p_ate, p_status, p_pipeline, p_owner, p_limite;
+end $fn$;
+
+revoke execute on function public.fn_lancamentos_do_recorte(uuid, date, date, text, uuid, uuid, int) from public, anon;
+grant  execute on function public.fn_lancamentos_do_recorte(uuid, date, date, text, uuid, uuid, int) to authenticated, service_role;
+
+
+-- ---- meta de receita em dinheiro + série mensal de receita ganha (migration 1029) ----
+-- A meta passa a poder ser em R$: o indicador `receita_ganha` guarda o alvo em CENTAVOS
+-- (`alvo_cents`) + moeda ISO-4217 (`currency`), e a quantidade (`alvo`) fica só para
+-- `vendas_ganhas`. `alvo` deixa de ser NOT NULL; a constraint nova obriga o par certo por
+-- indicador (nunca os dois, nunca nenhum).
+alter table public.crm_metas add column if not exists alvo_cents bigint;
+alter table public.crm_metas add column if not exists currency text;
+alter table public.crm_metas alter column alvo drop not null;
+
+alter table public.crm_metas drop constraint if exists crm_metas_indicador_conhecido;
+alter table public.crm_metas add constraint crm_metas_indicador_conhecido
+  check (indicador in ('vendas_ganhas', 'receita_ganha'));
+
+alter table public.crm_metas drop constraint if exists crm_metas_alvo_positivo;
+alter table public.crm_metas drop constraint if exists crm_metas_alvo_por_indicador;
+alter table public.crm_metas add constraint crm_metas_alvo_por_indicador
+  check (
+    (indicador = 'vendas_ganhas' and alvo is not null and alvo > 0 and alvo_cents is null)
+    or (indicador = 'receita_ganha' and alvo_cents is not null and alvo_cents > 0 and alvo is null)
+  );
+
+alter table public.crm_metas drop constraint if exists crm_metas_currency_iso;
+alter table public.crm_metas add constraint crm_metas_currency_iso
+  check (currency is null or currency ~ '^[A-Z]{3}$');
+
+comment on column public.crm_metas.alvo_cents is
+  'Alvo em CENTAVOS da moeda `currency` — só para indicador receita_ganha (a receita de negócios ganhos no mês). Nulo em vendas_ganhas, que usa `alvo` (quantidade).';
+comment on column public.crm_metas.currency is
+  'Moeda ISO-4217 do `alvo_cents` (a da organização no momento em que a meta foi gravada). Nula em vendas_ganhas.';
+
+-- A série mensal de RECEITA GANHA: soma de `crm_leads.value_cents` dos negócios
+-- `won` com `closed_at` dentro do mês (calendário do fuso `p_tz`), na moeda da
+-- organização — a mesma régua de "vendido único" de lib/metrics/valores-do-periodo.ts
+-- (recorrência não entra: são parcelas separadas, e somá-las é o defeito que aquela
+-- régua evita). Devolve SEMPRE `p_meses` linhas (zero onde não houve venda), do mais
+-- antigo ao mês de `p_mes_fim`. `meta_cents` é a meta da EMPRESA do mês; com recorte
+-- de funil/responsável sai nula (comparar a receita de um funil com a meta da empresa
+-- inteira seria mentira). INVOKER: a RLS continua decidindo o que cada pessoa vê.
+create or replace function public.fn_receita_ganha_mensal(
+  p_org uuid,
+  p_mes_fim date,
+  p_meses int default 12,
+  p_tz text default 'America/Sao_Paulo',
+  p_pipeline uuid default null,
+  p_owner uuid default null
+)
+returns table (mes date, receita_cents bigint, meta_cents bigint, currency text)
+language sql
+stable
+set search_path = public
+as $fn$
+  with org as (
+    select coalesce(nullif(o.currency, ''), 'BRL') as moeda
+      from public.organizations o
+     where o.id = p_org
+  ),
+  meses as (
+    select (date_trunc('month', p_mes_fim::timestamp)
+            - make_interval(months => g.i))::date as mes
+      from generate_series(0, greatest(1, least(p_meses, 36)) - 1) as g(i)
+  ),
+  ganhos as (
+    select date_trunc('month', l.closed_at at time zone p_tz)::date as mes,
+           sum(l.value_cents) as cents
+      from public.crm_leads l
+      cross join org
+     where l.organization_id = p_org
+       and l.status = 'won'
+       and l.closed_at is not null
+       and l.closed_at >= ((select min(mes) from meses)::timestamp at time zone p_tz)
+       and l.closed_at <  (((select max(mes) from meses) + interval '1 month')::timestamp at time zone p_tz)
+       and coalesce(l.currency, org.moeda) = org.moeda
+       and (p_pipeline is null or l.pipeline_id = p_pipeline)
+       and (p_owner is null or l.owner_user_id = p_owner)
+     group by 1
+  )
+  select m.mes,
+         coalesce(g.cents, 0)::bigint as receita_cents,
+         case when p_pipeline is null and p_owner is null then mt.alvo_cents end as meta_cents,
+         org.moeda as currency
+    from meses m
+    cross join org
+    left join ganhos g on g.mes = m.mes
+    left join public.crm_metas mt
+      on mt.organization_id = p_org
+     and mt.periodo = m.mes
+     and mt.indicador = 'receita_ganha'
+     and mt.pipeline_id is null
+   order by m.mes
+$fn$;
+
+revoke execute on function public.fn_receita_ganha_mensal(uuid, date, int, text, uuid, uuid) from public, anon;
+grant  execute on function public.fn_receita_ganha_mensal(uuid, date, int, text, uuid, uuid) to authenticated, service_role;
+
+
+-- ---- agent_inbox_items: agent_id e contact_id do alerta (migration 1031) ----
+-- Colunas de ALVO do alerta. Só ponteiros: o nome vem do join (e o do contato anonimizado já vem anonimizado).
+alter table public.agent_inbox_items
+  add column if not exists agent_id uuid references public.ai_agents(id) on delete set null;
+alter table public.agent_inbox_items
+  add column if not exists contact_id uuid references public.contacts(id) on delete set null;
+
+create index if not exists agent_inbox_items_contact_idx
+  on public.agent_inbox_items (organization_id, contact_id) where contact_id is not null;
+create index if not exists agent_inbox_items_agent_idx
+  on public.agent_inbox_items (organization_id, agent_id) where agent_id is not null;
+
+-- Deriva agente/contato do ref_kind quando o emissor não os informou. Cobre os emissores em SQL e em TS
+-- de uma vez; filtra sempre pela organização da própria linha.
+create or replace function public.fn_agent_inbox_derivar_alvo()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_contact uuid;
+  v_agent uuid;
+begin
+  if new.organization_id is null or new.ref_id is null or (new.agent_id is not null and new.contact_id is not null) then
+    return new;
+  end if;
+  if new.ref_kind = 'conversation' then
+    select c.contact_id, c.active_ai_agent_id into v_contact, v_agent
+      from public.conversations c where c.id = new.ref_id and c.organization_id = new.organization_id;
+  elsif new.ref_kind = 'contact' then
+    select c.id into v_contact from public.contacts c
+      where c.id = new.ref_id and c.organization_id = new.organization_id;
+  elsif new.ref_kind = 'lead' then
+    select l.contact_id into v_contact from public.crm_leads l
+      where l.id = new.ref_id and l.organization_id = new.organization_id;
+  elsif new.ref_kind = 'appointment' then
+    select a.contact_id, a.created_by_agent_id into v_contact, v_agent
+      from public.calendar_appointments a where a.id = new.ref_id and a.organization_id = new.organization_id;
+  elsif new.ref_kind = 'agent_case' then
+    select cv.contact_id, k.agent_id into v_contact, v_agent
+      from public.agent_cases k
+      left join public.conversations cv on cv.id = k.conversation_id and cv.organization_id = k.organization_id
+      where k.id = new.ref_id and k.organization_id = new.organization_id;
+  elsif new.ref_kind = 'ai_agent' then
+    select a.id into v_agent from public.ai_agents a
+      where a.id = new.ref_id and a.organization_id = new.organization_id;
+  end if;
+  -- o que o emissor informou vence; só se preenche o que falta
+  new.contact_id := coalesce(new.contact_id, v_contact);
+  new.agent_id := coalesce(new.agent_id, v_agent);
+  return new;
+exception when others then
+  -- derivar é acessório: nunca derruba a emissão do alerta
+  return new;
+end
+$$;
+revoke execute on function public.fn_agent_inbox_derivar_alvo() from public, anon;
+
+drop trigger if exists trg_agent_inbox_derivar_alvo on public.agent_inbox_items;
+create trigger trg_agent_inbox_derivar_alvo
+  before insert on public.agent_inbox_items
+  for each row execute function public.fn_agent_inbox_derivar_alvo();
+
+-- Backfill best-effort (genérico, sem ids fixos).
+update public.agent_inbox_items i set contact_id = c.contact_id, agent_id = coalesce(i.agent_id, c.active_ai_agent_id)
+  from public.conversations c
+  where i.ref_kind = 'conversation' and i.ref_id = c.id and c.organization_id = i.organization_id
+    and i.contact_id is null and c.contact_id is not null;
+update public.agent_inbox_items i set contact_id = c.id
+  from public.contacts c
+  where i.ref_kind = 'contact' and i.ref_id = c.id and c.organization_id = i.organization_id and i.contact_id is null;
+update public.agent_inbox_items i set contact_id = l.contact_id
+  from public.crm_leads l
+  where i.ref_kind = 'lead' and i.ref_id = l.id and l.organization_id = i.organization_id
+    and i.contact_id is null and l.contact_id is not null;
+update public.agent_inbox_items i set contact_id = a.contact_id, agent_id = coalesce(i.agent_id, a.created_by_agent_id)
+  from public.calendar_appointments a
+  where i.ref_kind = 'appointment' and i.ref_id = a.id and a.organization_id = i.organization_id
+    and i.contact_id is null and a.contact_id is not null;
+update public.agent_inbox_items i set agent_id = coalesce(i.agent_id, k.agent_id), contact_id = cv.contact_id
+  from public.agent_cases k
+  left join public.conversations cv on cv.id = k.conversation_id and cv.organization_id = k.organization_id
+  where i.ref_kind = 'agent_case' and i.ref_id = k.id and k.organization_id = i.organization_id
+    and i.contact_id is null;
+update public.agent_inbox_items i set agent_id = a.id
+  from public.ai_agents a
+  where i.ref_kind = 'ai_agent' and i.ref_id = a.id and a.organization_id = i.organization_id and i.agent_id is null;
+
+
+-- ---- nome do encarregado / DPO (migration 1032) ----
+-- O nome de quem responde pelos dados, ao lado de `dpo_email`. Nulável: sem nome, só o e-mail aparece.
+alter table public.organizations add column if not exists dpo_name text;
+
+
+-- ---- log geral de e-mails enviados (migration 1033) ----
+create table if not exists public.email_send_log (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid references public.organizations(id) on delete set null,
+  kind text not null default 'outro',
+  to_masked text not null,
+  status text not null,
+  error_code text,
+  provider text,
+  created_at timestamptz not null default now(),
+  constraint email_send_log_status_valido check (status in ('enviado', 'falhou')),
+  constraint email_send_log_kind_tamanho check (char_length(kind) between 1 and 60),
+  constraint email_send_log_to_masked_tamanho check (char_length(to_masked) <= 200),
+  constraint email_send_log_error_code_tamanho check (error_code is null or char_length(error_code) <= 60)
+);
+
+create index if not exists idx_email_send_log_created_at on public.email_send_log (created_at desc, id desc);
+
+alter table public.email_send_log enable row level security;
+
+revoke all on public.email_send_log from public, anon, authenticated, service_role;
+grant select, insert, delete on public.email_send_log to service_role;
+
+comment on table public.email_send_log is
+  'Migration 1033 (fork Hiperbold): registro dos e-mails enviados pelo sistema (lib/email/roteador.ts). Sem endereço completo e sem corpo (LGPD): só o destinatário mascarado. Só o service role toca a tabela; o administrador da instalação lê em /admin/email. Linhas com mais de 90 dias saem no cron data-retention.';
+
+
+-- ---- fn_armazenamento_por_empresa (migration 1034) ----
+--
+-- Padrão de caminho dos buckets (o 1º segmento é o organization_id em todos):
+--   whatsapp-media  `<org>/<conversa>/…`, `<org>/avatars/…`, `<org>/templates/…`
+--   ai-policy       `<org>/<blob>.<ext>`
+--   internal-media  `<org>/leads/<lead>/<campo>/<anexo>.<ext>`
+--   propostas       `<org>/<proposta>.pdf`
+--   lgpd-exports    `<org>/<pedido>/…`
+--   skill-assets    `<org>/<skill>/<versão>/…` (camada da instalação usa outro prefixo)
+--   catalog-photos  `<org>/<produto>/…`
+--   org-sounds      `<org>/<tipo>-<uuid>.<ext>`
+--   brand-logos     `<org>/<uuid>.<ext>` (camada da instalação usa outro prefixo)
+--   bug-reports     sem garantia de prefixo de organização
+-- Objeto cujo 1º segmento não é uuid de organização existente soma na linha
+-- organization_id = null ("sem empresa").
+
+create or replace function public.fn_armazenamento_por_empresa()
+returns table (organization_id uuid, bytes bigint)
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+begin
+  if to_regclass('storage.objects') is null then
+    return;
+  end if;
+  return query execute $q$
+    select g.id as organization_id,
+           coalesce(sum(coalesce(nullif(o.metadata ->> 'size', ''), '0')::bigint), 0)::bigint as bytes
+      from storage.objects o
+      left join public.organizations g
+        on split_part(o.name, '/', 1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+       and g.id::text = split_part(o.name, '/', 1)
+     group by g.id
+  $q$;
+end;
+$fn$;
+
+revoke execute on function public.fn_armazenamento_por_empresa() from public, anon, authenticated;
+grant execute on function public.fn_armazenamento_por_empresa() to service_role;
+
+
+-- ---- agente da memória e da sugestão (migration 1035) ----
+alter table public.org_memory_entries
+  add column if not exists agent_id uuid null references public.ai_agents(id) on delete set null;
+
+alter table public.lead_state
+  add column if not exists next_action_agent_id uuid null references public.ai_agents(id) on delete set null;
+
+create index if not exists idx_org_memory_entries_agent
+  on public.org_memory_entries (agent_id) where agent_id is not null;
+
+create index if not exists idx_lead_state_next_action_agent
+  on public.lead_state (next_action_agent_id) where next_action_agent_id is not null;
+
+comment on column public.org_memory_entries.agent_id is
+  '1035: agente de IA que sugeriu o aprendizado (source = agent). Nulo: pessoa, flywheel ou anterior à 1035.';
+comment on column public.lead_state.next_action_agent_id is
+  '1035: agente de IA que escreveu a next_action atual (muda a cada reescrita, junto de next_action_seq). Nulo: anterior à 1035 ou sem agente.';
+
+notify pgrst, 'reload schema';
+
+
+-- ---- nome do aparelho no push (migration 1036) ----
+-- Espelho idempotente da 1036; racional completo no arquivo da migration.
+
+alter table public.push_subscriptions
+  add column if not exists user_agent text;
+
+comment on column public.push_subscriptions.user_agent is
+  '1036: User-Agent do navegador que fez a inscrição (até 300 caracteres), só para rotular o aparelho na tela App no celular. Nulo em inscrição anterior à 1036.';
+
+notify pgrst, 'reload schema';
+
+
 -- ---- rpcs de contagem da Leva 2 (migration 1037) ----
 --
 --  Três contagens da Leva 1 passam a agregar no banco em vez de paginar linhas no TypeScript: `fn_conversas_no_mes_por_agente` (conversas distintas por agente no mês, definer só para service_role, filtra p_org no corpo), `fn_resumo_webhooks_por_entrada` (chamadas na janela e a chamada mais recente por entrada, invoker) e `fn_jev_uso_no_mes` (decisões/comparadas/concordaram por tarefa, invoker). Sem tabela nem coluna nova; o teto de 1000 linhas do PostgREST e as 50 páginas deixam de existir.
@@ -107236,59 +107879,10 @@ returns jsonb
 -- anterior: só execução real (is_dry_run = false), só com conversa, a partir de p_desde.
 create or replace function public.fn_conversas_no_mes_por_agente(p_org uuid, p_desde timestamptz)
 returns table (agent_id uuid, conversas bigint)
--- ---- última chamada por ferramenta MCP (migration 1042) ----
-create or replace function public.fn_ultima_chamada_por_ferramenta(p_org uuid, p_desde timestamptz)
-returns table (tool_name text, ultima timestamptz)
 language sql
 stable
 security definer
 set search_path = public, pg_temp
-as $fn$
-  with recebido as (
-    select
-      coalesce(sum(gross_cents) filter (where status in ('RECEIVED_IN_CASH', 'CONFIRMED', 'RECEIVED')), 0)::bigint as recebido_cents,
-      coalesce(sum(gross_cents) filter (where status = 'REFUNDED'), 0)::bigint as estornado_cents
-    from public.billing_payments
-    where paid_at >= p_inicio and paid_at < p_fim
-  ),
-  atrasados as (
-    select
-      count(*)::bigint as qtd,
-      coalesce(sum(
-        case c.cycle
-          when 'yearly' then coalesce(p.price_yearly_cents, p.price_monthly_cents)
-          when 'semiannual' then coalesce(p.price_semiannual_cents, p.price_monthly_cents)
-          else p.price_monthly_cents
-        end
-      ), 0)::bigint as cents
-    from public.billing_contracts c
-    join public.billing_plans p on p.id = c.plan_id
-    where c.status = 'atrasada'
-  ),
-  cancelados as (
-    select count(distinct contract_id)::bigint as qtd
-    from public.billing_contract_eventos
-    where tipo in ('estado', 'conferidor')
-      and para = 'cancelada'
-      and criado_em >= p_inicio and criado_em < p_fim
-  )
-  select jsonb_build_object(
-    'moeda', 'BRL',
-    'recebido_cents', r.recebido_cents,
-    'estornado_cents', r.estornado_cents,
-    'receita_cents', r.recebido_cents - r.estornado_cents,
-    'inadimplencia_qtd', a.qtd,
-    'inadimplencia_cents', a.cents,
-    'cancelamentos_qtd', x.qtd
-  )
-  from recebido r, atrasados a, cancelados x;
-$fn$;
-
-comment on function public.fn_cobranca_numeros_da_plataforma(timestamptz, timestamptz) is
-  'Os três números do topo de /admin/cobranca (assinatura Hiperbold, módulo billing_*, sempre BRL). Receita = pagamentos RECEIVED_IN_CASH/CONFIRMED/RECEIVED com paid_at em [p_inicio, p_fim) MENOS as linhas REFUNDED (estorno é linha nova, billing_payments é só de acréscimo) com paid_at no mesmo intervalo; CHARGEBACK_REQUESTED não conta. Inadimplência = contratos billing_contracts.status=atrasada AGORA (qtd e soma do preço do plano contratado no ciclo do contrato: yearly/semiannual, senão mensal; sem preço do ciclo cai no mensal). Cancelamentos = contratos distintos com evento de transição para cancelada em billing_contract_eventos.criado_em no intervalo (fonte datada de toda saída, manual ou do conferidor; billing_cancel_feedback só existe quando o cliente responde a pesquisa). SECURITY DEFINER sem seletor de organização: agrega a instalação inteira, só service_role (a página do admin checa platform admin antes).';
-
-revoke execute on function public.fn_cobranca_numeros_da_plataforma(timestamptz, timestamptz) from public, anon, authenticated;
-grant execute on function public.fn_cobranca_numeros_da_plataforma(timestamptz, timestamptz) to service_role;
 as $$
   select r.agent_id, count(distinct r.conversation_id)::bigint
     from public.ai_agent_runs r
@@ -107363,28 +107957,89 @@ $$;
 
 revoke execute on function public.fn_jev_uso_no_mes(uuid, timestamptz) from public, anon;
 grant execute on function public.fn_jev_uso_no_mes(uuid, timestamptz) to authenticated, service_role;
-  select c.call ->> 'tool_name' as tool_name,
-         max(r.started_at)      as ultima
-    from public.ai_agent_runs r
-   cross join lateral jsonb_array_elements(
-           case when jsonb_typeof(r.tool_calls) = 'array' then r.tool_calls else '[]'::jsonb end
-         ) as s(step)
-   cross join lateral jsonb_array_elements(
-           case when jsonb_typeof(s.step -> 'tool_calls') = 'array'
-                then s.step -> 'tool_calls'
-                else jsonb_build_array(s.step)
-           end
-         ) as c(call)
-   where r.organization_id = p_org
-     and r.started_at >= p_desde
-     and coalesce(r.is_dry_run, false) = false
-     and jsonb_typeof(c.call -> 'tool_name') = 'string'
-     and (c.call ->> 'tool_name') like 'mcp\_%'
-   group by c.call ->> 'tool_name';
+
+
+-- ATUALIZAÇÃO (migration 1038): a cor do tipo voltou, mas como PONTO sobre o compromisso e legenda; a
+-- pessoa segue sendo o fundo. Coluna nova `color_slot` (posição na paleta), não esta `color` em hex.
+-- ---- cor do tipo de agendamento volta como ponto (migration 1038) ----
+--
+-- A 0186 tirou a cor do tipo (duas cores no mesmo pixel). Decisão do dono do produto: a pessoa segue
+-- sendo o fundo do compromisso e o tipo volta como um PONTO, guardado como posição na paleta (1..8).
+alter table public.calendar_event_types
+  add column if not exists color_slot smallint;
+
+-- Auto-curativa: limpa o que a constraint recusaria ANTES de criá-la (o update.sh reaplica sem ON_ERROR_STOP).
+update public.calendar_event_types
+   set color_slot = null
+ where color_slot is not null and color_slot not between 1 and 8;
+
+alter table public.calendar_event_types
+  drop constraint if exists calendar_event_types_color_slot_valido;
+alter table public.calendar_event_types
+  add constraint calendar_event_types_color_slot_valido
+  check (color_slot is null or color_slot between 1 and 8);
+
+comment on column public.calendar_event_types.color_slot is
+  'A cor do tipo na Agenda, como POSICAO (1..8) na paleta fixa de lib/tags/cor-da-etiqueta.ts (PALETA_DE_ETIQUETAS). NULL = sem cor (sem ponto). Nao e hex: a tela decide o tom, e a pessoa continua sendo o fundo do compromisso.';
+
+notify pgrst, 'reload schema';
+
+
+-- ---- numeros do topo de /admin/cobranca (migration 1039) ----
+create or replace function public.fn_cobranca_numeros_da_plataforma(p_inicio timestamptz, p_fim timestamptz)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+  with recebido as (
+    select
+      coalesce(sum(gross_cents) filter (where status in ('RECEIVED_IN_CASH', 'CONFIRMED', 'RECEIVED')), 0)::bigint as recebido_cents,
+      coalesce(sum(gross_cents) filter (where status = 'REFUNDED'), 0)::bigint as estornado_cents
+    from public.billing_payments
+    where paid_at >= p_inicio and paid_at < p_fim
+  ),
+  atrasados as (
+    select
+      count(*)::bigint as qtd,
+      coalesce(sum(
+        case c.cycle
+          when 'yearly' then coalesce(p.price_yearly_cents, p.price_monthly_cents)
+          when 'semiannual' then coalesce(p.price_semiannual_cents, p.price_monthly_cents)
+          else p.price_monthly_cents
+        end
+      ), 0)::bigint as cents
+    from public.billing_contracts c
+    join public.billing_plans p on p.id = c.plan_id
+    where c.status = 'atrasada'
+  ),
+  cancelados as (
+    select count(distinct contract_id)::bigint as qtd
+    from public.billing_contract_eventos
+    where tipo in ('estado', 'conferidor')
+      and para = 'cancelada'
+      and criado_em >= p_inicio and criado_em < p_fim
+  )
+  select jsonb_build_object(
+    'moeda', 'BRL',
+    'recebido_cents', r.recebido_cents,
+    'estornado_cents', r.estornado_cents,
+    'receita_cents', r.recebido_cents - r.estornado_cents,
+    'inadimplencia_qtd', a.qtd,
+    'inadimplencia_cents', a.cents,
+    'cancelamentos_qtd', x.qtd
+  )
+  from recebido r, atrasados a, cancelados x;
 $fn$;
 
-revoke execute on function public.fn_ultima_chamada_por_ferramenta(uuid, timestamptz) from public, anon, authenticated;
-grant execute on function public.fn_ultima_chamada_por_ferramenta(uuid, timestamptz) to service_role;
+comment on function public.fn_cobranca_numeros_da_plataforma(timestamptz, timestamptz) is
+  'Os três números do topo de /admin/cobranca (assinatura Hiperbold, módulo billing_*, sempre BRL). Receita = pagamentos RECEIVED_IN_CASH/CONFIRMED/RECEIVED com paid_at em [p_inicio, p_fim) MENOS as linhas REFUNDED (estorno é linha nova, billing_payments é só de acréscimo) com paid_at no mesmo intervalo; CHARGEBACK_REQUESTED não conta. Inadimplência = contratos billing_contracts.status=atrasada AGORA (qtd e soma do preço do plano contratado no ciclo do contrato: yearly/semiannual, senão mensal; sem preço do ciclo cai no mensal). Cancelamentos = contratos distintos com evento de transição para cancelada em billing_contract_eventos.criado_em no intervalo (fonte datada de toda saída, manual ou do conferidor; billing_cancel_feedback só existe quando o cliente responde a pesquisa). SECURITY DEFINER sem seletor de organização: agrega a instalação inteira, só service_role (a página do admin checa platform admin antes).';
+
+revoke execute on function public.fn_cobranca_numeros_da_plataforma(timestamptz, timestamptz) from public, anon, authenticated;
+grant execute on function public.fn_cobranca_numeros_da_plataforma(timestamptz, timestamptz) to service_role;
+
+
 -- ---- fn_tempo_primeira_resposta (migration 1040) ----
 create or replace function public.fn_tempo_primeira_resposta(
   p_org uuid,
@@ -107433,6 +108088,39 @@ revoke all on function public.fn_tempo_primeira_resposta(uuid, timestamptz, time
   from public, anon;
 grant execute on function public.fn_tempo_primeira_resposta(uuid, timestamptz, timestamptz, uuid)
   to authenticated, service_role;
+
+
+-- ---- última chamada por ferramenta MCP (migration 1042) ----
+create or replace function public.fn_ultima_chamada_por_ferramenta(p_org uuid, p_desde timestamptz)
+returns table (tool_name text, ultima timestamptz)
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+  select c.call ->> 'tool_name' as tool_name,
+         max(r.started_at)      as ultima
+    from public.ai_agent_runs r
+   cross join lateral jsonb_array_elements(
+           case when jsonb_typeof(r.tool_calls) = 'array' then r.tool_calls else '[]'::jsonb end
+         ) as s(step)
+   cross join lateral jsonb_array_elements(
+           case when jsonb_typeof(s.step -> 'tool_calls') = 'array'
+                then s.step -> 'tool_calls'
+                else jsonb_build_array(s.step)
+           end
+         ) as c(call)
+   where r.organization_id = p_org
+     and r.started_at >= p_desde
+     and coalesce(r.is_dry_run, false) = false
+     and jsonb_typeof(c.call -> 'tool_name') = 'string'
+     and (c.call ->> 'tool_name') like 'mcp\_%'
+   group by c.call ->> 'tool_name';
+$fn$;
+
+revoke execute on function public.fn_ultima_chamada_por_ferramenta(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.fn_ultima_chamada_por_ferramenta(uuid, timestamptz) to service_role;
+
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
@@ -113211,54 +113899,6 @@ create index if not exists idx_conversations_awaiting_reply
   on public.conversations (organization_id, last_message_at desc nulls last)
   where awaiting_reply;
 
--- ---- nome do aparelho no push (migration 1036) ----
--- Espelho idempotente da 1036; racional completo no arquivo da migration.
-
-alter table public.push_subscriptions
-  add column if not exists user_agent text;
-
-comment on column public.push_subscriptions.user_agent is
-  '1036: User-Agent do navegador que fez a inscrição (até 300 caracteres), só para rotular o aparelho na tela App no celular. Nulo em inscrição anterior à 1036.';
--- ---- cor do tipo de agendamento volta como ponto (migration 1038) ----
---
--- A 0186 tirou a cor do tipo (duas cores no mesmo pixel). Decisão do dono do produto: a pessoa segue
--- sendo o fundo do compromisso e o tipo volta como um PONTO, guardado como posição na paleta (1..8).
-alter table public.calendar_event_types
-  add column if not exists color_slot smallint;
-
--- Auto-curativa: limpa o que a constraint recusaria ANTES de criá-la (o update.sh reaplica sem ON_ERROR_STOP).
-update public.calendar_event_types
-   set color_slot = null
- where color_slot is not null and color_slot not between 1 and 8;
-
-alter table public.calendar_event_types
-  drop constraint if exists calendar_event_types_color_slot_valido;
-alter table public.calendar_event_types
-  add constraint calendar_event_types_color_slot_valido
-  check (color_slot is null or color_slot between 1 and 8);
-
-comment on column public.calendar_event_types.color_slot is
-  'A cor do tipo na Agenda, como POSICAO (1..8) na paleta fixa de lib/tags/cor-da-etiqueta.ts (PALETA_DE_ETIQUETAS). NULL = sem cor (sem ponto). Nao e hex: a tela decide o tom, e a pessoa continua sendo o fundo do compromisso.';
--- ---- agente da memória e da sugestão (migration 1035) ----
-alter table public.org_memory_entries
-  add column if not exists agent_id uuid null references public.ai_agents(id) on delete set null;
-
-alter table public.lead_state
-  add column if not exists next_action_agent_id uuid null references public.ai_agents(id) on delete set null;
-
-create index if not exists idx_org_memory_entries_agent
-  on public.org_memory_entries (agent_id) where agent_id is not null;
-
-create index if not exists idx_lead_state_next_action_agent
-  on public.lead_state (next_action_agent_id) where next_action_agent_id is not null;
-
-comment on column public.org_memory_entries.agent_id is
-  '1035: agente de IA que sugeriu o aprendizado (source = agent). Nulo: pessoa, flywheel ou anterior à 1035.';
-comment on column public.lead_state.next_action_agent_id is
-  '1035: agente de IA que escreveu a next_action atual (muda a cada reescrita, junto de next_action_seq). Nulo: anterior à 1035 ou sem agente.';
-
-notify pgrst, 'reload schema';
-
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
 -- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando
@@ -113289,611 +113929,6 @@ notify pgrst, 'reload schema';
 -- Função nova deve nascer já com `set search_path = public, pg_temp`.
 --
 -- Gate: tests/invariants/definer-com-pg-temp-e-escrita-de-negocios.test.ts.
-
--- ---- relatório financeiro filtra por funil e responsável (migration 1028) ----
--- A assinatura de 3 argumentos sai: com as duas coexistindo, a chamada de 3
--- argumentos da REST ficaria ambígua. Quem chama com 3 continua funcionando (os
--- dois novos têm default nulo, e sem filtro o resultado é o de sempre).
-drop function if exists public.fn_relatorio_financeiro(uuid, date, date);
-
-create or replace function public.fn_relatorio_financeiro(
-  p_org uuid,
-  p_de date,
-  p_ate date,
-  p_pipeline uuid default null,
-  p_owner uuid default null
-)
-returns jsonb
-language plpgsql
-stable
-set search_path = public
-as $fn$
--- ⚠️ `plpgsql` e NÃO `language sql`, por D7 da ADR-0002: as tabelas da comanda
--- (`sales`, `commissions`, `sale_items`) saíram do baseline e só existem onde o
--- módulo está instalado, e a forma `language sql` é validada na CRIAÇÃO
--- (medido em Postgres 15: `relation does not exist`).
---
--- O relatório tem DUAS fontes — o caixa (`financial_entries`, do núcleo) e a
--- comanda. Onde o módulo não está instalado, o relatório não some: ele devolve o
--- MESMO formato com as seções da comanda vazias e o caixa fechado. Um relatório
--- que volta `null` faria a tela quebrar num banco sem o módulo, e um relatório
--- que fingisse "R$ 0,00 em comandas" seria mentira de negócio.
-declare v jsonb;
-begin
-  if to_regclass('public.sales') is null then
-    return jsonb_build_object(
-      'de', p_de,
-      'ate', p_ate,
-      'entradas_cents', coalesce((
-        select sum(amount_cents) from public.financial_entries
-         where organization_id = p_org and status = 'paid' and direction = 'in'
-           and entry_date between p_de and p_ate
-           and p_pipeline is null and p_owner is null), 0),
-      'saidas_cents', coalesce((
-        select sum(amount_cents) from public.financial_entries
-         where organization_id = p_org and status = 'paid' and direction = 'out'
-           and entry_date between p_de and p_ate
-           and p_pipeline is null and p_owner is null), 0),
-      'saldo_cents', coalesce((
-        select sum(case when direction = 'in' then amount_cents else -amount_cents end)
-          from public.financial_entries
-         where organization_id = p_org and status = 'paid'
-           and entry_date between p_de and p_ate
-           and p_pipeline is null and p_owner is null), 0),
-      'comandas_finalizadas', 0,
-      'comandas_estornadas', 0,
-      'faturado_cents', 0,
-      'ticket_medio_cents', 0,
-      'por_forma', '[]'::jsonb,
-      'por_profissional', '[]'::jsonb,
-      'por_servico', '[]'::jsonb,
-      'por_cliente', '[]'::jsonb,
-      'por_moeda', '{}'::jsonb
-    );
-  end if;
-
-  -- Os parâmetros plpgsql NÃO são visíveis dentro de EXECUTE (SQL dinâmico): sem o
-  -- USING, a primeira chamada em banco COM o módulo morria com
-  -- `column "p_org" does not exist` na linha 43 do corpo (medido no #1907, no teste
-  -- relatorio-financeiro-por-moeda). O USING resolve os três por posição e mantém o
-  -- D7: nada é validado na criação, e a query da comanda só existe para quem tem a
-  -- comanda — instalação sem módulo nem chega aqui (o `if to_regclass` de cima volta).
-  execute $q$
-  with vendas_do_recorte as (
-    -- Só existe com filtro de funil/responsável. A comanda entra quando algum
-    -- negócio (crm_leads) do recorte está ligado a ela por crm_lead_links:
-    -- 'order' (target = a comanda, o vínculo que o ganho grava) ou 'appointment'
-    -- (target = o agendamento da comanda). EXISTS, e não join, para uma comanda
-    -- ligada a dois negócios do recorte contar uma vez só.
-    select s.id
-      from public.sales s
-     where ($4::uuid is not null or $5::uuid is not null)
-       and s.organization_id = $1
-       and exists (
-         select 1
-           from public.crm_lead_links k
-           join public.crm_leads l
-             on l.id = k.lead_id and l.organization_id = $1
-          where k.organization_id = $1
-            and ((k.target_kind = 'order' and k.target_id = s.id)
-              or (k.target_kind = 'appointment'
-                  and s.appointment_id is not null
-                  and k.target_id = s.appointment_id))
-            and ($4::uuid is null or l.pipeline_id = $4)
-            and ($5::uuid is null or l.owner_user_id = $5)
-       )
-  ),
-  lancamentos as (
-    -- Com filtro, lançamento sem comanda (sale_id nulo) fica FORA do recorte:
-    -- ele não pertence a funil nem a responsável nenhum.
-    select direction, amount_cents, currency
-      from public.financial_entries
-     where organization_id = $1
-       and status = 'paid'
-       and entry_date between $2 and $3
-       and ($4::uuid is null and $5::uuid is null
-            or sale_id in (select id from vendas_do_recorte))
-  ),
-  comandas as (
-    select id, status, total_cents, currency, reversed_at, payment_method_id, contact_id
-      from public.sales
-     where organization_id = $1
-       and finalized_at is not null
-       and finalized_at::date between $2 and $3
-       and ($4::uuid is null and $5::uuid is null
-            or id in (select id from vendas_do_recorte))
-  ),
-  por_forma as (
-    select coalesce(pm.name, 'Sem forma') as nome,
-           count(*)                       as quantidade,
-           sum(c.total_cents)             as total_cents
-      from comandas c
-      left join public.payment_methods pm
-        on pm.id = c.payment_method_id and pm.organization_id = $1
-     group by 1
-  ),
-  por_profissional as (
-    select co.attendant_user_id,
-           count(*)              as itens,
-           sum(co.amount_cents)  as comissao_cents
-      from public.commissions co
-      join public.sale_items si
-        on si.id = co.sale_item_id and si.organization_id = $1
-      join comandas s on s.id = si.sale_id
-     where co.organization_id = $1
-       and co.status <> 'reversed'
-     group by 1
-  ),
-  por_servico as (
-    -- Agrupa pela DESCRIÇÃO congelada no item, e não pelo nome atual do tipo de
-    -- evento. É o que o cliente comprou, com o nome que tinha na hora — e é o
-    -- único agrupamento que continua verdadeiro depois de alguém renomear um
-    -- serviço. O item avulso (sem `event_type_id`) entra por aqui também, em vez
-    -- de sumir do relatório.
-    select si.description       as nome,
-           sum(si.quantity)     as quantidade,
-           sum(si.total_cents)  as total_cents
-      from public.sale_items si
-      join comandas s on s.id = si.sale_id
-     where si.organization_id = $1
-     group by 1
-  ),
-  por_cliente as (
-    select c.contact_id,
-           count(*)             as comandas,
-           sum(c.total_cents)   as total_cents
-      from comandas c
-     where c.contact_id is not null
-     group by 1
-  ),
-  -- Daqui para baixo, os mesmos agrupamentos com a moeda na chave. Ficam
-  -- paralelos aos de cima, em vez de o topo passar a somar os blocos, para que
-  -- se prove por leitura que nenhum campo antigo mudou de conta.
-  moedas as (
-    select currency as moeda from lancamentos
-    union
-    select currency from comandas
-  ),
-  forma_por_moeda as (
-    select c.currency                     as moeda,
-           coalesce(pm.name, 'Sem forma') as nome,
-           count(*)                       as quantidade,
-           sum(c.total_cents)             as total_cents
-      from comandas c
-      left join public.payment_methods pm
-        on pm.id = c.payment_method_id and pm.organization_id = $1
-     group by 1, 2
-  ),
-  profissional_por_moeda as (
-    select s.currency            as moeda,
-           co.attendant_user_id,
-           count(*)              as itens,
-           sum(co.amount_cents)  as comissao_cents
-      from public.commissions co
-      join public.sale_items si
-        on si.id = co.sale_item_id and si.organization_id = $1
-      join comandas s on s.id = si.sale_id
-     where co.organization_id = $1
-       and co.status <> 'reversed'
-     group by 1, 2
-  ),
-  servico_por_moeda as (
-    select s.currency           as moeda,
-           si.description       as nome,
-           sum(si.quantity)     as quantidade,
-           sum(si.total_cents)  as total_cents
-      from public.sale_items si
-      join comandas s on s.id = si.sale_id
-     where si.organization_id = $1
-     group by 1, 2
-  ),
-  cliente_por_moeda as (
-    select c.currency           as moeda,
-           c.contact_id,
-           count(*)             as comandas,
-           sum(c.total_cents)   as total_cents
-      from comandas c
-     where c.contact_id is not null
-     group by 1, 2
-  )
-  select jsonb_build_object(
-    'de', $2,
-    'ate', $3,
-    'entradas_cents', coalesce((select sum(amount_cents) from lancamentos where direction = 'in'), 0),
-    'saidas_cents',   coalesce((select sum(amount_cents) from lancamentos where direction = 'out'), 0),
-    'saldo_cents',    coalesce((select sum(case when direction = 'in' then amount_cents else -amount_cents end) from lancamentos), 0),
-    'comandas_finalizadas', (select count(*) from comandas),
-    'comandas_estornadas',  (select count(*) from comandas where reversed_at is not null),
-    'faturado_cents',       coalesce((select sum(total_cents) from comandas), 0),
-    'ticket_medio_cents',   coalesce((select sum(total_cents) / nullif(count(*), 0) from comandas), 0),
-    'por_forma', coalesce((
-      select jsonb_agg(jsonb_build_object('nome', nome, 'quantidade', quantidade, 'total_cents', total_cents)
-             order by total_cents desc)
-        from por_forma
-    ), '[]'::jsonb),
-    'por_profissional', coalesce((
-      select jsonb_agg(jsonb_build_object('attendant_user_id', attendant_user_id, 'itens', itens, 'comissao_cents', comissao_cents)
-             order by comissao_cents desc)
-        from por_profissional
-    ), '[]'::jsonb),
-    'por_servico', coalesce((
-      select jsonb_agg(jsonb_build_object('nome', nome, 'quantidade', quantidade, 'total_cents', total_cents)
-             order by total_cents desc)
-        from (select * from por_servico order by total_cents desc limit 10) t
-    ), '[]'::jsonb),
-    'por_cliente', coalesce((
-      select jsonb_agg(jsonb_build_object('contact_id', contact_id, 'comandas', comandas, 'total_cents', total_cents)
-             order by total_cents desc)
-        from (select * from por_cliente order by total_cents desc limit 10) t
-    ), '[]'::jsonb),
-    -- O corte de 10 vale POR MOEDA: a lista do real e a do euro são listas
-    -- diferentes, e cortar a soma misturada deixaria a moeda menor sem linha.
-    'por_moeda', coalesce((
-      select jsonb_object_agg(m.moeda, jsonb_build_object(
-        'entradas_cents', coalesce((select sum(l.amount_cents) from lancamentos l where l.currency = m.moeda and l.direction = 'in'), 0),
-        'saidas_cents',   coalesce((select sum(l.amount_cents) from lancamentos l where l.currency = m.moeda and l.direction = 'out'), 0),
-        'saldo_cents',    coalesce((select sum(case when l.direction = 'in' then l.amount_cents else -l.amount_cents end) from lancamentos l where l.currency = m.moeda), 0),
-        'comandas_finalizadas', (select count(*) from comandas c where c.currency = m.moeda),
-        'comandas_estornadas',  (select count(*) from comandas c where c.currency = m.moeda and c.reversed_at is not null),
-        'faturado_cents',       coalesce((select sum(c.total_cents) from comandas c where c.currency = m.moeda), 0),
-        'ticket_medio_cents',   coalesce((select sum(c.total_cents) / nullif(count(*), 0) from comandas c where c.currency = m.moeda), 0),
-        'por_forma', coalesce((
-          select jsonb_agg(jsonb_build_object('nome', f.nome, 'quantidade', f.quantidade, 'total_cents', f.total_cents)
-                 order by f.total_cents desc)
-            from forma_por_moeda f
-           where f.moeda = m.moeda
-        ), '[]'::jsonb),
-        'por_profissional', coalesce((
-          select jsonb_agg(jsonb_build_object('attendant_user_id', p.attendant_user_id, 'itens', p.itens, 'comissao_cents', p.comissao_cents)
-                 order by p.comissao_cents desc)
-            from profissional_por_moeda p
-           where p.moeda = m.moeda
-        ), '[]'::jsonb),
-        'por_servico', coalesce((
-          select jsonb_agg(jsonb_build_object('nome', t.nome, 'quantidade', t.quantidade, 'total_cents', t.total_cents)
-                 order by t.total_cents desc)
-            from (select * from servico_por_moeda sv where sv.moeda = m.moeda order by sv.total_cents desc limit 10) t
-        ), '[]'::jsonb),
-        'por_cliente', coalesce((
-          select jsonb_agg(jsonb_build_object('contact_id', t.contact_id, 'comandas', t.comandas, 'total_cents', t.total_cents)
-                 order by t.total_cents desc)
-            from (select * from cliente_por_moeda cl where cl.moeda = m.moeda order by cl.total_cents desc limit 10) t
-        ), '[]'::jsonb)
-      ))
-        from moedas m
-    ), '{}'::jsonb)
-  );
-  $q$ into v using p_org, p_de, p_ate, p_pipeline, p_owner;
-  return v;
-end $fn$;
-
-revoke execute on function public.fn_relatorio_financeiro(uuid, date, date, uuid, uuid) from public, anon;
-grant  execute on function public.fn_relatorio_financeiro(uuid, date, date, uuid, uuid) to authenticated, service_role;
-
--- Lançamentos do caixa recortados por funil/responsável do negócio: o MESMO
--- vínculo do relatório (crm_lead_links 'order' -> comanda, ou 'appointment' ->
--- agendamento da comanda), para a lista da tela bater com os cartões. Lançamento
--- sem comanda (sale_id nulo) não pertence a funil nem responsável: sai.
--- plpgsql + to_regclass pelo mesmo motivo do relatório (ADR-0002 D7): `sales` só
--- existe onde o módulo está instalado. Invoker: a RLS segue decidindo.
-create or replace function public.fn_lancamentos_do_recorte(
-  p_org uuid,
-  p_de date,
-  p_ate date,
-  p_status text,
-  p_pipeline uuid default null,
-  p_owner uuid default null,
-  p_limite int default 500
-)
-returns table (
-  id uuid,
-  account_id uuid,
-  account_plan_id uuid,
-  sale_id uuid,
-  direction text,
-  amount_cents bigint,
-  currency text,
-  description text,
-  entry_date date,
-  status text,
-  paid_at timestamptz,
-  origin text,
-  reverses_entry_id uuid,
-  created_at timestamptz
-)
-language plpgsql
-stable
-set search_path = public
-as $fn$
-begin
-  if to_regclass('public.sales') is null then
-    return;
-  end if;
-  return query execute $q$
-    select fe.id, fe.account_id, fe.account_plan_id, fe.sale_id, fe.direction,
-           fe.amount_cents, fe.currency, fe.description, fe.entry_date, fe.status,
-           fe.paid_at, fe.origin, fe.reverses_entry_id, fe.created_at
-      from public.financial_entries fe
-     where fe.organization_id = $1
-       and ($2::date is null or fe.entry_date >= $2)
-       and ($3::date is null or fe.entry_date <= $3)
-       and ($4::text is null or fe.status = $4)
-       and fe.sale_id in (
-         select s.id
-           from public.sales s
-          where s.organization_id = $1
-            and exists (
-              select 1
-                from public.crm_lead_links k
-                join public.crm_leads l
-                  on l.id = k.lead_id and l.organization_id = $1
-               where k.organization_id = $1
-                 and ((k.target_kind = 'order' and k.target_id = s.id)
-                   or (k.target_kind = 'appointment'
-                       and s.appointment_id is not null
-                       and k.target_id = s.appointment_id))
-                 and ($5::uuid is null or l.pipeline_id = $5)
-                 and ($6::uuid is null or l.owner_user_id = $6)
-            )
-       )
-     order by fe.entry_date desc
-     limit $7
-  $q$ using p_org, p_de, p_ate, p_status, p_pipeline, p_owner, p_limite;
-end $fn$;
-
-revoke execute on function public.fn_lancamentos_do_recorte(uuid, date, date, text, uuid, uuid, int) from public, anon;
-grant  execute on function public.fn_lancamentos_do_recorte(uuid, date, date, text, uuid, uuid, int) to authenticated, service_role;
--- ---- agent_inbox_items: agent_id e contact_id do alerta (migration 1031) ----
--- Colunas de ALVO do alerta. Só ponteiros: o nome vem do join (e o do contato anonimizado já vem anonimizado).
-alter table public.agent_inbox_items
-  add column if not exists agent_id uuid references public.ai_agents(id) on delete set null;
-alter table public.agent_inbox_items
-  add column if not exists contact_id uuid references public.contacts(id) on delete set null;
-
-create index if not exists agent_inbox_items_contact_idx
-  on public.agent_inbox_items (organization_id, contact_id) where contact_id is not null;
-create index if not exists agent_inbox_items_agent_idx
-  on public.agent_inbox_items (organization_id, agent_id) where agent_id is not null;
-
--- Deriva agente/contato do ref_kind quando o emissor não os informou. Cobre os emissores em SQL e em TS
--- de uma vez; filtra sempre pela organização da própria linha.
-create or replace function public.fn_agent_inbox_derivar_alvo()
-returns trigger
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  v_contact uuid;
-  v_agent uuid;
-begin
-  if new.organization_id is null or new.ref_id is null or (new.agent_id is not null and new.contact_id is not null) then
-    return new;
-  end if;
-  if new.ref_kind = 'conversation' then
-    select c.contact_id, c.active_ai_agent_id into v_contact, v_agent
-      from public.conversations c where c.id = new.ref_id and c.organization_id = new.organization_id;
-  elsif new.ref_kind = 'contact' then
-    select c.id into v_contact from public.contacts c
-      where c.id = new.ref_id and c.organization_id = new.organization_id;
-  elsif new.ref_kind = 'lead' then
-    select l.contact_id into v_contact from public.crm_leads l
-      where l.id = new.ref_id and l.organization_id = new.organization_id;
-  elsif new.ref_kind = 'appointment' then
-    select a.contact_id, a.created_by_agent_id into v_contact, v_agent
-      from public.calendar_appointments a where a.id = new.ref_id and a.organization_id = new.organization_id;
-  elsif new.ref_kind = 'agent_case' then
-    select cv.contact_id, k.agent_id into v_contact, v_agent
-      from public.agent_cases k
-      left join public.conversations cv on cv.id = k.conversation_id and cv.organization_id = k.organization_id
-      where k.id = new.ref_id and k.organization_id = new.organization_id;
-  elsif new.ref_kind = 'ai_agent' then
-    select a.id into v_agent from public.ai_agents a
-      where a.id = new.ref_id and a.organization_id = new.organization_id;
-  end if;
-  -- o que o emissor informou vence; só se preenche o que falta
-  new.contact_id := coalesce(new.contact_id, v_contact);
-  new.agent_id := coalesce(new.agent_id, v_agent);
-  return new;
-exception when others then
-  -- derivar é acessório: nunca derruba a emissão do alerta
-  return new;
-end
-$$;
-revoke execute on function public.fn_agent_inbox_derivar_alvo() from public, anon;
-
-drop trigger if exists trg_agent_inbox_derivar_alvo on public.agent_inbox_items;
-create trigger trg_agent_inbox_derivar_alvo
-  before insert on public.agent_inbox_items
-  for each row execute function public.fn_agent_inbox_derivar_alvo();
-
--- Backfill best-effort (genérico, sem ids fixos).
-update public.agent_inbox_items i set contact_id = c.contact_id, agent_id = coalesce(i.agent_id, c.active_ai_agent_id)
-  from public.conversations c
-  where i.ref_kind = 'conversation' and i.ref_id = c.id and c.organization_id = i.organization_id
-    and i.contact_id is null and c.contact_id is not null;
-update public.agent_inbox_items i set contact_id = c.id
-  from public.contacts c
-  where i.ref_kind = 'contact' and i.ref_id = c.id and c.organization_id = i.organization_id and i.contact_id is null;
-update public.agent_inbox_items i set contact_id = l.contact_id
-  from public.crm_leads l
-  where i.ref_kind = 'lead' and i.ref_id = l.id and l.organization_id = i.organization_id
-    and i.contact_id is null and l.contact_id is not null;
-update public.agent_inbox_items i set contact_id = a.contact_id, agent_id = coalesce(i.agent_id, a.created_by_agent_id)
-  from public.calendar_appointments a
-  where i.ref_kind = 'appointment' and i.ref_id = a.id and a.organization_id = i.organization_id
-    and i.contact_id is null and a.contact_id is not null;
-update public.agent_inbox_items i set agent_id = coalesce(i.agent_id, k.agent_id), contact_id = cv.contact_id
-  from public.agent_cases k
-  left join public.conversations cv on cv.id = k.conversation_id and cv.organization_id = k.organization_id
-  where i.ref_kind = 'agent_case' and i.ref_id = k.id and k.organization_id = i.organization_id
-    and i.contact_id is null;
-update public.agent_inbox_items i set agent_id = a.id
-  from public.ai_agents a
-  where i.ref_kind = 'ai_agent' and i.ref_id = a.id and a.organization_id = i.organization_id and i.agent_id is null;
--- ---- nome do encarregado / DPO (migration 1032) ----
--- O nome de quem responde pelos dados, ao lado de `dpo_email`. Nulável: sem nome, só o e-mail aparece.
-alter table public.organizations add column if not exists dpo_name text;
--- ---- log geral de e-mails enviados (migration 1033) ----
-create table if not exists public.email_send_log (
-  id uuid primary key default gen_random_uuid(),
-  organization_id uuid references public.organizations(id) on delete set null,
-  kind text not null default 'outro',
-  to_masked text not null,
-  status text not null,
-  error_code text,
-  provider text,
-  created_at timestamptz not null default now(),
-  constraint email_send_log_status_valido check (status in ('enviado', 'falhou')),
-  constraint email_send_log_kind_tamanho check (char_length(kind) between 1 and 60),
-  constraint email_send_log_to_masked_tamanho check (char_length(to_masked) <= 200),
-  constraint email_send_log_error_code_tamanho check (error_code is null or char_length(error_code) <= 60)
-);
-
-create index if not exists idx_email_send_log_created_at on public.email_send_log (created_at desc, id desc);
-
-alter table public.email_send_log enable row level security;
-
-revoke all on public.email_send_log from public, anon, authenticated, service_role;
-grant select, insert, delete on public.email_send_log to service_role;
-
-comment on table public.email_send_log is
-  'Migration 1033 (fork Hiperbold): registro dos e-mails enviados pelo sistema (lib/email/roteador.ts). Sem endereço completo e sem corpo (LGPD): só o destinatário mascarado. Só o service role toca a tabela; o administrador da instalação lê em /admin/email. Linhas com mais de 90 dias saem no cron data-retention.';
--- ---- fn_armazenamento_por_empresa (migration 1034) ----
---
--- Padrão de caminho dos buckets (o 1º segmento é o organization_id em todos):
---   whatsapp-media  `<org>/<conversa>/…`, `<org>/avatars/…`, `<org>/templates/…`
---   ai-policy       `<org>/<blob>.<ext>`
---   internal-media  `<org>/leads/<lead>/<campo>/<anexo>.<ext>`
---   propostas       `<org>/<proposta>.pdf`
---   lgpd-exports    `<org>/<pedido>/…`
---   skill-assets    `<org>/<skill>/<versão>/…` (camada da instalação usa outro prefixo)
---   catalog-photos  `<org>/<produto>/…`
---   org-sounds      `<org>/<tipo>-<uuid>.<ext>`
---   brand-logos     `<org>/<uuid>.<ext>` (camada da instalação usa outro prefixo)
---   bug-reports     sem garantia de prefixo de organização
--- Objeto cujo 1º segmento não é uuid de organização existente soma na linha
--- organization_id = null ("sem empresa").
-
-create or replace function public.fn_armazenamento_por_empresa()
-returns table (organization_id uuid, bytes bigint)
-language plpgsql
-stable
-security definer
-set search_path = public, pg_temp
-as $fn$
-begin
-  if to_regclass('storage.objects') is null then
-    return;
-  end if;
-  return query execute $q$
-    select g.id as organization_id,
-           coalesce(sum(coalesce(nullif(o.metadata ->> 'size', ''), '0')::bigint), 0)::bigint as bytes
-      from storage.objects o
-      left join public.organizations g
-        on split_part(o.name, '/', 1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-       and g.id::text = split_part(o.name, '/', 1)
-     group by g.id
-  $q$;
-end;
-$fn$;
-
-revoke execute on function public.fn_armazenamento_por_empresa() from public, anon, authenticated;
-grant execute on function public.fn_armazenamento_por_empresa() to service_role;
-
--- ---- meta de receita em dinheiro + série mensal de receita ganha (migration 1029) ----
--- A meta passa a poder ser em R$: o indicador `receita_ganha` guarda o alvo em CENTAVOS
--- (`alvo_cents`) + moeda ISO-4217 (`currency`), e a quantidade (`alvo`) fica só para
--- `vendas_ganhas`. `alvo` deixa de ser NOT NULL; a constraint nova obriga o par certo por
--- indicador (nunca os dois, nunca nenhum).
-alter table public.crm_metas add column if not exists alvo_cents bigint;
-alter table public.crm_metas add column if not exists currency text;
-alter table public.crm_metas alter column alvo drop not null;
-
-alter table public.crm_metas drop constraint if exists crm_metas_indicador_conhecido;
-alter table public.crm_metas add constraint crm_metas_indicador_conhecido
-  check (indicador in ('vendas_ganhas', 'receita_ganha'));
-
-alter table public.crm_metas drop constraint if exists crm_metas_alvo_positivo;
-alter table public.crm_metas drop constraint if exists crm_metas_alvo_por_indicador;
-alter table public.crm_metas add constraint crm_metas_alvo_por_indicador
-  check (
-    (indicador = 'vendas_ganhas' and alvo is not null and alvo > 0 and alvo_cents is null)
-    or (indicador = 'receita_ganha' and alvo_cents is not null and alvo_cents > 0 and alvo is null)
-  );
-
-alter table public.crm_metas drop constraint if exists crm_metas_currency_iso;
-alter table public.crm_metas add constraint crm_metas_currency_iso
-  check (currency is null or currency ~ '^[A-Z]{3}$');
-
-comment on column public.crm_metas.alvo_cents is
-  'Alvo em CENTAVOS da moeda `currency` — só para indicador receita_ganha (a receita de negócios ganhos no mês). Nulo em vendas_ganhas, que usa `alvo` (quantidade).';
-comment on column public.crm_metas.currency is
-  'Moeda ISO-4217 do `alvo_cents` (a da organização no momento em que a meta foi gravada). Nula em vendas_ganhas.';
-
--- A série mensal de RECEITA GANHA: soma de `crm_leads.value_cents` dos negócios
--- `won` com `closed_at` dentro do mês (calendário do fuso `p_tz`), na moeda da
--- organização — a mesma régua de "vendido único" de lib/metrics/valores-do-periodo.ts
--- (recorrência não entra: são parcelas separadas, e somá-las é o defeito que aquela
--- régua evita). Devolve SEMPRE `p_meses` linhas (zero onde não houve venda), do mais
--- antigo ao mês de `p_mes_fim`. `meta_cents` é a meta da EMPRESA do mês; com recorte
--- de funil/responsável sai nula (comparar a receita de um funil com a meta da empresa
--- inteira seria mentira). INVOKER: a RLS continua decidindo o que cada pessoa vê.
-create or replace function public.fn_receita_ganha_mensal(
-  p_org uuid,
-  p_mes_fim date,
-  p_meses int default 12,
-  p_tz text default 'America/Sao_Paulo',
-  p_pipeline uuid default null,
-  p_owner uuid default null
-)
-returns table (mes date, receita_cents bigint, meta_cents bigint, currency text)
-language sql
-stable
-set search_path = public
-as $fn$
-  with org as (
-    select coalesce(nullif(o.currency, ''), 'BRL') as moeda
-      from public.organizations o
-     where o.id = p_org
-  ),
-  meses as (
-    select (date_trunc('month', p_mes_fim::timestamp)
-            - make_interval(months => g.i))::date as mes
-      from generate_series(0, greatest(1, least(p_meses, 36)) - 1) as g(i)
-  ),
-  ganhos as (
-    select date_trunc('month', l.closed_at at time zone p_tz)::date as mes,
-           sum(l.value_cents) as cents
-      from public.crm_leads l
-      cross join org
-     where l.organization_id = p_org
-       and l.status = 'won'
-       and l.closed_at is not null
-       and l.closed_at >= ((select min(mes) from meses)::timestamp at time zone p_tz)
-       and l.closed_at <  (((select max(mes) from meses) + interval '1 month')::timestamp at time zone p_tz)
-       and coalesce(l.currency, org.moeda) = org.moeda
-       and (p_pipeline is null or l.pipeline_id = p_pipeline)
-       and (p_owner is null or l.owner_user_id = p_owner)
-     group by 1
-  )
-  select m.mes,
-         coalesce(g.cents, 0)::bigint as receita_cents,
-         case when p_pipeline is null and p_owner is null then mt.alvo_cents end as meta_cents,
-         org.moeda as currency
-    from meses m
-    cross join org
-    left join ganhos g on g.mes = m.mes
-    left join public.crm_metas mt
-      on mt.organization_id = p_org
-     and mt.periodo = m.mes
-     and mt.indicador = 'receita_ganha'
-     and mt.pipeline_id is null
-   order by m.mes
-$fn$;
-
-revoke execute on function public.fn_receita_ganha_mensal(uuid, date, int, text, uuid, uuid) from public, anon;
-grant  execute on function public.fn_receita_ganha_mensal(uuid, date, int, text, uuid, uuid) to authenticated, service_role;
 
 do $hb_1008_definer_pg_temp$
 declare
