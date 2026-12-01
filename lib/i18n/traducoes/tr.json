@@ -11961,5 +11961,13 @@
   "Escolha uma cor da paleta.": "Paletten bir renk seçin.",
   "Receita do mês (Hiperbold)": "Bu ayın geliri (Hiperbold)",
   "Inadimplência (Hiperbold)": "Gecikmiş ödemeler (Hiperbold)",
-  "Cancelamentos no mês (Hiperbold)": "Bu ayki iptaller (Hiperbold)"
+  "Cancelamentos no mês (Hiperbold)": "Bu ayki iptaller (Hiperbold)",
+  "E-mails enviados pelo sistema": "Sistem tarafından gönderilen e-postalar",
+  "Enviados (7 dias)": "Gönderilen (7 gün)",
+  "Falhas (7 dias)": "Hatalar (7 gün)",
+  "Enviados (30 dias)": "Gönderilen (30 gün)",
+  "Falhas (30 dias)": "Hatalar (30 gün)",
+  "Nenhum e-mail registrado ainda.": "Henüz kayıtlı e-posta yok.",
+  "Não foi possível carregar os e-mails.": "E-postalar yüklenemedi.",
+  "Mais antigos": "Daha eskiler"
 }

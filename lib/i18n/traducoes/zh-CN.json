@@ -7098,5 +7098,16 @@
   "Escolha uma cor da paleta.": "请从调色板中选择一种颜色。",
   "Receita do mês (Hiperbold)": "本月收入（Hiperbold）",
   "Inadimplência (Hiperbold)": "逾期（Hiperbold）",
-  "Cancelamentos no mês (Hiperbold)": "本月取消（Hiperbold）"
+  "Cancelamentos no mês (Hiperbold)": "本月取消（Hiperbold）",
+  "E-mails enviados pelo sistema": "系统发送的电子邮件",
+  "Enviados (7 dias)": "已发送（7 天）",
+  "Falhas (7 dias)": "失败（7 天）",
+  "Enviados (30 dias)": "已发送（30 天）",
+  "Falhas (30 dias)": "失败（30 天）",
+  "Nenhum e-mail registrado ainda.": "尚无电子邮件记录。",
+  "Não foi possível carregar os e-mails.": "无法加载电子邮件。",
+  "Mais antigos": "更早的",
+  "Empresa": "公司",
+  "Enviado": "已发送",
+  "Instalação": "安装"
 }

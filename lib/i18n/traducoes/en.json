@@ -15520,5 +15520,13 @@
   "Escolha uma cor da paleta.": "Pick a color from the palette.",
   "Receita do mês (Hiperbold)": "Revenue this month (Hiperbold)",
   "Inadimplência (Hiperbold)": "Overdue (Hiperbold)",
-  "Cancelamentos no mês (Hiperbold)": "Cancellations this month (Hiperbold)"
+  "Cancelamentos no mês (Hiperbold)": "Cancellations this month (Hiperbold)",
+  "E-mails enviados pelo sistema": "E-mails sent by the system",
+  "Enviados (7 dias)": "Sent (7 days)",
+  "Falhas (7 dias)": "Failures (7 days)",
+  "Enviados (30 dias)": "Sent (30 days)",
+  "Falhas (30 dias)": "Failures (30 days)",
+  "Nenhum e-mail registrado ainda.": "No e-mails recorded yet.",
+  "Não foi possível carregar os e-mails.": "Could not load the e-mails.",
+  "Mais antigos": "Older"
 }
