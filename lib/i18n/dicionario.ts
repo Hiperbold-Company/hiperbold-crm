@@ -29862,6 +29862,7 @@ export const DICIONARIO: Traducoes = {
   "No mês": { es: "En el mes" },
   "Mais antigo sem decisão": { es: "Más antiguo sin decisión" },
   "Aceitas no mês": { es: "Aceptadas en el mes" },
+  "Ação da IA": { es: "Acción de la IA" },
   "Criadas": { es: "Creadas" },
   "Com falha": { es: "Con falla" },
   "Já existiam": { es: "Ya existían" },

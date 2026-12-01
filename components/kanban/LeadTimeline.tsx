@@ -15,6 +15,7 @@ import { agrupaTimeline, ehBlocoColapsavel, ehBlocoDeDia } from "@/lib/leads/tim
 import { eventoManualDaAtividade, foiRetroativo, ROTULO_DO_SUBTIPO, type SubtipoDeEventoManual } from "@/lib/leads/evento-manual";
 import { EnvelopeSimple, Note, Phone, UsersThree, WhatsappLogo, DotsThree } from "@/lib/ui/icons";
 import type { TimelineItemView } from "@/lib/types/contacts";
+import { SeloDeIA } from "@/components/leads/SeloDeIA";
 
 interface Props {
   /** O negócio ABERTO: evento de outro negócio do contato ganha a indicação de origem. */
@@ -102,6 +103,11 @@ function Linha({
         <p className="flex items-center gap-1 text-xs text-text">
           {Icone && <Icone size={13} aria-hidden className="shrink-0 text-text-muted" />}
           {manual ? t(ROTULO_DO_SUBTIPO[manual.subtype]) : t(activityLabel(item.type))}
+          <SeloDeIA
+            actorKind={item.actor_kind ?? null}
+            agentId={item.actor_agent_id ?? null}
+            agentName={item.actor_agent_name ?? null}
+          />
           {aoVivo && (
             // O que chegou AGORA fica marcado: sem isto ele entraria na lista
             // idêntico ao resto e a chegada seria indistinguível do histórico.

@@ -10,6 +10,7 @@ import { ChatCircle, Users, Storefront, Robot, Gear } from "@/lib/ui/icons";
 import type { Icon as PhosphorIcon } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { SeloDeIA } from "@/components/leads/SeloDeIA";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useTimeline } from "@/hooks/contacts/useTimeline";
@@ -171,6 +172,13 @@ export function TimelineView({ contactId, types }: Props) {
                               · {quem}
                             </span>
                           )}
+                          <span className="ml-1.5 align-middle">
+                            <SeloDeIA
+                              actorKind={it.actor_kind ?? null}
+                              agentId={it.actor_agent_id ?? null}
+                              agentName={it.actor_agent_name ?? null}
+                            />
+                          </span>
                         </span>
                         <span className="text-xs text-muted-foreground">{time}</span>
                       </div>
