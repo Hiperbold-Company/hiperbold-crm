@@ -7151,5 +7151,16 @@
   "1 negócio criado este mês": "本月创建 1 个商机",
   "{n} negócios criados este mês": "本月创建 {n} 个商机",
   "contra o mês anterior": "较上月",
-  "criados pelas automações este mês": "本月由自动化创建"
+  "criados pelas automações este mês": "本月由自动化创建",
+  "ligada — volta a valer para os agentes desta organização.": "已开启：重新对本组织的智能体生效。",
+  "desligada — nenhum agente desta organização usa mais esta ação.": "已关闭：本组织的智能体不再使用此操作。",
+  "Ligar a ação {nome}": "开启操作 {nome}",
+  "Desligar a ação {nome}": "关闭操作 {nome}",
+  "Desligadas": "已关闭",
+  "Ações ligadas": "已开启的操作",
+  "Usos no mês": "本月使用次数",
+  "Agentes que usam": "使用它的智能体",
+  "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.": "已关闭：在重新开启之前，没有智能体会使用此操作。文本和版本仍会保留。",
+  "Erro ao ligar ou desligar a ação.": "开启或关闭操作时出错。",
+  "Ação não encontrada nesta organização.": "在本组织中找不到该操作。"
 }

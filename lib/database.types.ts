@@ -2404,6 +2404,35 @@ export type Database = {
           },
         ];
       };
+      ai_skills_desligadas: {
+        Row: {
+          desligada_em: string;
+          desligada_por: string | null;
+          organization_id: string;
+          skill_name: string;
+        };
+        Insert: {
+          desligada_em?: string;
+          desligada_por?: string | null;
+          organization_id: string;
+          skill_name: string;
+        };
+        Update: {
+          desligada_em?: string;
+          desligada_por?: string | null;
+          organization_id?: string;
+          skill_name?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_skills_desligadas_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       api_audit_log: {
         Row: {
           acting_as_platform_admin: boolean;
@@ -18724,6 +18753,10 @@ export type Database = {
       fn_ultima_chamada_por_ferramenta: {
         Args: { p_desde: string; p_org: string };
         Returns: { tool_name: string; ultima: string }[];
+      };
+      fn_usos_de_skills_no_mes: {
+        Args: { p_desde: string; p_org: string };
+        Returns: { skill_name: string; usos: number }[];
       };
       fn_lgpd_rotulo_anonimizado: { Args: { p_contact_id: string }; Returns: string };
       fn_limite_do_plano: { Args: { p_org: string; p_recurso: string }; Returns: number };

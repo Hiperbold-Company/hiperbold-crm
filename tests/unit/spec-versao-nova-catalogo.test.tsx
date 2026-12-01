@@ -47,6 +47,7 @@ vi.mock("@/hooks/ai/useSkills", () => ({
   useInstallSkill: () => ({ mutate: vi.fn(), isPending: false }),
   useUninstallSkill: () => ({ mutate: vi.fn(), isPending: false }),
   useImportSkill: () => ({ mutate: vi.fn(), isPending: false }),
+  useLigarSkill: () => ({ mutate: vi.fn(), isPending: false }),
   // Exportes que `./_components/EditorDeSkill` importa do mesmo módulo.
   useSkill: () => ({ data: undefined, isLoading: false }),
   useSalvarSkill: () => ({ mutate: vi.fn(), isPending: false }),

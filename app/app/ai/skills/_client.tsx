@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { PuzzlePiece, UploadSimple, DownloadSimple, Trash, Info, PencilSimple, ArrowsClockwise } from "@/lib/ui/icons";
@@ -16,6 +17,8 @@ import {
   useInstallSkill,
   useUninstallSkill,
   useImportSkill,
+  useLigarSkill,
+  type ExtrasDaAcao,
   type SkillsState,
   type InstalledSkill,
 } from "@/hooks/ai/useSkills";
@@ -29,6 +32,19 @@ interface LinhaDeAcao {
   descricao: string;
   instalada: boolean;
   skill?: InstalledSkill;
+  /** Agentes, usos no mês e chave (B2/B4/B5); `null` em cada campo = não lido. */
+  extras: ExtrasDaAcao;
+}
+
+/** "Sofia, Atendimento" — ou "—" quando não deu para ler, "Nenhum" quando ninguém usa. */
+function rotuloDosAgentes(extras: ExtrasDaAcao, nenhum: string): string {
+  if (extras.agentes == null) return "—";
+  if (extras.agentes.length === 0) return nenhum;
+  return extras.agentes.map((a) => a.name).join(", ");
+}
+
+function rotuloDosUsos(extras: ExtrasDaAcao, idioma: string): string {
+  return extras.usos_no_mes == null ? "—" : extras.usos_no_mes.toLocaleString(idioma);
 }
 
 interface Props {
@@ -118,6 +134,7 @@ export function SkillsClient({ initialState }: Props) {
   const install = useInstallSkill();
   const uninstall = useUninstallSkill();
   const importSkill = useImportSkill();
+  const ligar = useLigarSkill();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [pendingName, setPendingName] = React.useState<string | null>(null);
   const [editando, setEditando] = React.useState<string | null>(null);
@@ -180,14 +197,76 @@ export function SkillsClient({ initialState }: Props) {
     });
   }
 
+  function handleLigar(name: string, ligada: boolean) {
+    setPendingName(name);
+    ligar.mutate(
+      { name, ligada },
+      {
+        onSuccess: () => {
+          toast.success(
+            ligada
+              ? `"${name}" ${t("ligada — volta a valer para os agentes desta organização.")}`
+              : `"${name}" ${t("desligada — nenhum agente desta organização usa mais esta ação.")}`,
+          );
+          setPendingName(null);
+        },
+        onError: (err) => {
+          showApiError(err);
+          setPendingName(null);
+        },
+      },
+    );
+  }
+
   const ligado = useRedesign();
 
   if (ligado) {
     const linhas: LinhaDeAcao[] = [
-      ...installed.map((skill) => ({ nome: skill.name, descricao: skill.description, instalada: true, skill })),
-      ...catalog.map((skill) => ({ nome: skill.name, descricao: skill.description, instalada: false })),
+      ...installed.map((skill) => ({
+        nome: skill.name,
+        descricao: skill.description,
+        instalada: true,
+        skill,
+        extras: skill,
+      })),
+      ...catalog.map((skill) => ({
+        nome: skill.name,
+        descricao: skill.description,
+        instalada: false,
+        extras: skill,
+      })),
     ];
     const comVersaoNova = installed.filter((s) => s.versao_nova_catalogo).length;
+    const ligadas = linhas.filter((l) => l.extras.ligada !== false).length;
+    const desligadas = linhas.filter((l) => l.extras.ligada === false).length;
+    // Total do mês: só quando TODA linha foi contada (uma falha da contagem vira "—").
+    const usosNoMes = linhas.every((l) => typeof l.extras.usos_no_mes === "number")
+      ? linhas.reduce((soma, l) => soma + (l.extras.usos_no_mes ?? 0), 0).toLocaleString(tagDoIdioma)
+      : "—";
+    const chaveDaAcao = (l: LinhaDeAcao) => {
+      const estado = l.extras.ligada;
+      return (
+        <span
+          className="inline-flex items-center gap-2"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Switch
+            checked={estado !== false}
+            disabled={!canManage || estado == null || (ligar.isPending && pendingName === l.nome)}
+            onCheckedChange={(v) => handleLigar(l.nome, v)}
+            aria-label={
+              estado === false
+                ? t("Ligar a ação {nome}").replace("{nome}", l.nome)
+                : t("Desligar a ação {nome}").replace("{nome}", l.nome)
+            }
+          />
+          <span className="text-xs text-[var(--color-text-muted)]">
+            {estado == null ? "—" : estado ? t("Ligada") : t("Desligada")}
+          </span>
+        </span>
+      );
+    };
     return (
       <>
         <ListaPadrao<LinhaDeAcao>
@@ -198,8 +277,8 @@ export function SkillsClient({ initialState }: Props) {
           )}
           resumoNoCabecalho
           resumo={[
-            { rotulo: t("Instaladas"), valor: String(installed.length) },
-            { rotulo: t("Disponíveis"), valor: String(catalog.length) },
+            { rotulo: t("Ações ligadas"), valor: String(ligadas) },
+            { rotulo: t("Usos no mês"), valor: usosNoMes },
             { rotulo: t("Com versão nova"), valor: String(comVersaoNova) },
           ]}
           acoes={
@@ -227,6 +306,7 @@ export function SkillsClient({ initialState }: Props) {
             { id: "todos", rotulo: t("Todos"), contagem: linhas.length },
             { id: "instaladas", rotulo: t("Instaladas"), contagem: installed.length },
             { id: "disponiveis", rotulo: t("Disponíveis"), contagem: catalog.length },
+            { id: "desligadas", rotulo: t("Desligadas"), contagem: desligadas },
           ]}
           contador={(n, total) =>
             t("{n} de {total} ações").replace("{n}", String(n)).replace("{total}", String(total))
@@ -250,15 +330,18 @@ export function SkillsClient({ initialState }: Props) {
               ),
             },
             {
-              id: "origem",
-              titulo: t("Origem"),
-              celula: (l) =>
-                l.skill ? (l.skill.source === "catalog" ? t("do catálogo") : t("manual")) : t("do catálogo"),
+              id: "agentes",
+              titulo: t("Agentes"),
+              celula: (l) => (
+                <span className="line-clamp-2 text-sm text-[var(--color-text-muted)]">
+                  {rotuloDosAgentes(l.extras, t("Nenhum"))}
+                </span>
+              ),
             },
             {
-              id: "atualizada",
-              titulo: t("Atualizada em"),
-              celula: (l) => (l.skill ? formatDate(l.skill.updated_at, tagDoIdioma) : "—"),
+              id: "usos",
+              titulo: t("Usos no mês"),
+              celula: (l) => <span className="tabular-nums">{rotuloDosUsos(l.extras, tagDoIdioma)}</span>,
             },
             {
               id: "status",
@@ -272,17 +355,38 @@ export function SkillsClient({ initialState }: Props) {
                   <Badge variant="neutral">{t("Disponível")}</Badge>
                 ),
             },
+            { id: "ligada", titulo: t("Ligada"), celula: chaveDaAcao },
           ]}
           linhas={linhas}
           chave={(l) => `${l.instalada ? "i" : "c"}:${l.nome}`}
           filtrar={(l, { busca, pilula }) =>
-            (pilula === "todos" || (pilula === "instaladas") === l.instalada) &&
+            (pilula === "todos" ||
+              (pilula === "desligadas" ? l.extras.ligada === false : (pilula === "instaladas") === l.instalada)) &&
             `${l.nome} ${l.descricao}`.toLowerCase().includes(busca.trim().toLowerCase())
           }
           tituloDoPainel={(l) => l.nome}
           painel={(l, fechar) => (
             <div className="flex flex-col gap-4 text-sm">
               {l.descricao ? <p className="text-[var(--color-text-muted)]">{l.descricao}</p> : null}
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+                <dt className="text-[var(--color-text-muted)]">{t("Agentes que usam")}</dt>
+                <dd>{rotuloDosAgentes(l.extras, t("Nenhum"))}</dd>
+                <dt className="text-[var(--color-text-muted)]">{t("Usos no mês")}</dt>
+                <dd className="tabular-nums">{rotuloDosUsos(l.extras, tagDoIdioma)}</dd>
+                <dt className="text-[var(--color-text-muted)]">{t("Origem")}</dt>
+                <dd>{l.skill?.source === "manual" ? t("manual") : t("do catálogo")}</dd>
+                <dt className="text-[var(--color-text-muted)]">{t("Atualizada em")}</dt>
+                <dd>{l.skill ? formatDate(l.skill.updated_at, tagDoIdioma) : "—"}</dd>
+                <dt className="text-[var(--color-text-muted)]">{t("Ligada")}</dt>
+                <dd>{chaveDaAcao(l)}</dd>
+              </dl>
+              {l.extras.ligada === false ? (
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  {t(
+                    "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.",
+                  )}
+                </p>
+              ) : null}
               {l.skill?.versao_nova_catalogo ? (
                 <div className="flex flex-col gap-2 rounded-md border border-accent bg-accent-soft p-2.5 text-xs">
                   <AvisoDaVersaoNova skill={l.skill} />

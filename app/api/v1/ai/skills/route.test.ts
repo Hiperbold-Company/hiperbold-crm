@@ -172,11 +172,16 @@ describe("GET /api/v1/ai/skills", () => {
         versao_nova_catalogo: false,
         comparativo: null,
         updated_at: "2026-07-20T00:00:00Z",
+        // O stub não conhece as tabelas dos extras (agentes, usos, chave): a leitura
+        // falha, vira null e a lista sai inteira mesmo assim (Leva 3, B2/B4/B5).
+        agentes: null,
+        usos_no_mes: null,
+        ligada: null,
       },
     ]);
     // frete-gratis já instalada pela org → sai do catálogo; só reativacao-d30 sobra.
     expect(body.data.catalog).toEqual([
-      { name: "reativacao-d30", description: "Reativação D+30." },
+      { name: "reativacao-d30", description: "Reativação D+30.", agentes: null, usos_no_mes: null, ligada: null },
     ]);
   });
 

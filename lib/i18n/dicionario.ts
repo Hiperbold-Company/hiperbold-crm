@@ -30074,6 +30074,17 @@ export const DICIONARIO: Traducoes = {
   "{n} negócios criados este mês": { es: "{n} negocios creados este mes" },
   "contra o mês anterior": { es: "contra el mes anterior" },
   "criados pelas automações este mês": { es: "creados por las automatizaciones este mes" },
+  "ligada — volta a valer para os agentes desta organização.": { es: "ligada: vuelve a valer para los agentes de esta organización." },
+  "desligada — nenhum agente desta organização usa mais esta ação.": { es: "desactivada: ningún agente de esta organización usa más esta acción." },
+  "Ligar a ação {nome}": { es: "Activar la acción {nome}" },
+  "Desligar a ação {nome}": { es: "Desactivar la acción {nome}" },
+  "Desligadas": { es: "Desactivadas" },
+  "Ações ligadas": { es: "Acciones activadas" },
+  "Usos no mês": { es: "Usos en el mes" },
+  "Agentes que usam": { es: "Agentes que la usan" },
+  "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.": { es: "Desactivada: ningún agente usa esta acción hasta que se vuelva a activar. El texto y las versiones siguen guardados." },
+  "Erro ao ligar ou desligar a ação.": { es: "Error al activar o desactivar la acción." },
+  "Ação não encontrada nesta organização.": { es: "Acción no encontrada en esta organización." },
 };
 
 /**

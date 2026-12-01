@@ -12009,5 +12009,16 @@
   "1 negócio criado este mês": "Bu ay 1 anlaşma oluşturuldu",
   "{n} negócios criados este mês": "Bu ay {n} anlaşma oluşturuldu",
   "contra o mês anterior": "geçen aya göre",
-  "criados pelas automações este mês": "bu ay otomasyonlarca oluşturuldu"
+  "criados pelas automações este mês": "bu ay otomasyonlarca oluşturuldu",
+  "ligada — volta a valer para os agentes desta organização.": "açıldı: bu kuruluşun temsilcileri için yeniden geçerli.",
+  "desligada — nenhum agente desta organização usa mais esta ação.": "kapatıldı: bu kuruluştaki hiçbir temsilci artık bu eylemi kullanmıyor.",
+  "Ligar a ação {nome}": "{nome} eylemini aç",
+  "Desligar a ação {nome}": "{nome} eylemini kapat",
+  "Desligadas": "Kapalı olanlar",
+  "Ações ligadas": "Açık eylemler",
+  "Usos no mês": "Bu ayki kullanım",
+  "Agentes que usam": "Kullanan temsilciler",
+  "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.": "Kapalı: yeniden açılana kadar hiçbir temsilci bu eylemi kullanmaz. Metin ve sürümler saklı kalır.",
+  "Erro ao ligar ou desligar a ação.": "Eylem açılırken veya kapatılırken hata oluştu.",
+  "Ação não encontrada nesta organização.": "Eylem bu kuruluşta bulunamadı."
 }

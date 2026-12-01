@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { temPonteiroCanonico } from "@/lib/ai/skills/ponteiro-canonico";
 import { temVersaoNovaNoCatalogo } from "@/lib/ai/skills/versao-nova-catalogo";
 import { compararSkill, type ComparativoEntrada } from "@/lib/ai/skills/comparativo";
+import { extrasDaLinha, lerExtrasDasAcoes } from "@/lib/ai/skills/extras-das-acoes";
 import type { SkillsState } from "@/hooks/ai/useSkills";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
@@ -43,6 +44,9 @@ export default async function SkillsPage() {
       : { data: [] };
   const versionById = new Map((versionsRaw ?? []).map((v) => [v.id, v]));
 
+  // Mesmo montador do GET /api/v1/ai/skills: agentes, usos no mês e chave liga/desliga.
+  const extras = await lerExtrasDasAcoes(admin, activeOrg.orgId, activeOrg.timezone);
+
   // Mesma régua do GET /api/v1/ai/skills (temVersaoNovaNoCatalogo), por name,
   // para o aviso de versão nova vir pronto no primeiro paint (SSR) — não só
   // depois do refetch da rota.
@@ -78,13 +82,18 @@ export default async function SkillsPage() {
       versao_nova_catalogo: versaoNova,
       comparativo,
       updated_at: p.updated_at,
+      ...extrasDaLinha(extras, p.name),
     };
   });
 
   const installedNames = new Set(installed.map((i) => i.name));
   const catalog: SkillsState["catalog"] = platformRows
     .filter((p) => !installedNames.has(p.name))
-    .map((p) => ({ name: p.name, description: versionById.get(p.version_id)?.description ?? "" }));
+    .map((p) => ({
+      name: p.name,
+      description: versionById.get(p.version_id)?.description ?? "",
+      ...extrasDaLinha(extras, p.name),
+    }));
 
   const initialState: SkillsState = { installed, catalog };
   const idioma = user.idioma;
