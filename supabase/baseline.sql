@@ -107228,7 +107228,8 @@ revoke execute on function public.fn_billing_asaas_aplicar_pagamento(jsonb, text
 -- para contacts.tags do mesmo contato e organização, até o teto de 20; não apaga conversations.tags,
 -- pula grupo, anonimizado e mesclado, e não grava em event_log (nenhum contact.tag_added em massa).
 -- A trava é o COMMENT [copia_1048_feita] de public.fn_marca_1048_etiquetas_levadas(), gravado no mesmo
--- `do` da cópia — nunca escreva `comment on function` nela fora daqui. Cria função, então fica antes
+-- `do` da cópia — nunca escreva `comment on function` nela fora daqui. Nunca copia a etiqueta `cliente`
+-- (dono automático); lock_timeout de 3s em volta. Cria função, então fica antes
 -- da VARREDURA anon (e depois das colunas contacts.kind e conversations.tags).
 create or replace function public.fn_marca_1048_etiquetas_levadas()
   returns void
@@ -107236,6 +107237,8 @@ create or replace function public.fn_marca_1048_etiquetas_levadas()
   set search_path = public, pg_temp
   as 'select null';
 revoke execute on function public.fn_marca_1048_etiquetas_levadas() from public, anon, authenticated, service_role;
+
+set lock_timeout = '3s';
 
 do $hb_1048$
 declare
@@ -107277,6 +107280,7 @@ begin
       from crua cr
       join public.contacts ct on ct.id = cr.contact_id
      where cr.tag <> ''
+       and cr.tag <> 'cliente'   -- etiqueta de sistema, com dono automático (ver o cabeçalho)
        and not exists (
          select 1 from unnest(ct.tags) as y(x)
           where left(lower(btrim(y.x)), 40) = cr.tag
@@ -107300,12 +107304,32 @@ begin
      group by contact_id, organization_id
   ),
   atualizados as (
+    -- `c.tags` aqui é a linha ATUAL (releitura sob READ COMMITTED): dedupe e teto contra ela.
     update public.contacts c
-       set tags = c.tags || e.acrescentar
+       set tags = c.tags || coalesce((
+             select array_agg(x.tag order by x.pos)
+               from (
+                 select a.tag, a.pos, row_number() over (order by a.pos) as k
+                   from unnest(e.acrescentar) with ordinality as a(tag, pos)
+                  where not exists (
+                    select 1 from unnest(c.tags) as y(v)
+                     where left(lower(btrim(y.v)), 40) = a.tag
+                  )
+               ) x
+              where x.k <= greatest(c_teto - cardinality(c.tags), 0)
+           ), '{}'::text[])
       from entram e
      where c.id = e.contact_id
        and c.organization_id = e.organization_id
-    returning c.id, cardinality(e.acrescentar) as n
+       and cardinality(c.tags) < c_teto
+       and exists (
+         select 1 from unnest(e.acrescentar) as a(tag)
+          where not exists (
+            select 1 from unnest(c.tags) as y(v)
+             where left(lower(btrim(y.v)), 40) = a.tag
+          )
+       )
+    returning c.id, (select count(*) from unnest(e.acrescentar) as a(tag) where a.tag = any(c.tags))::integer as n
   )
   select (select count(*) from atualizados),
          (select coalesce(sum(n), 0) from atualizados),
@@ -107336,6 +107360,8 @@ begin
   end if;
 end
 $hb_1048$;
+
+reset lock_timeout;
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --

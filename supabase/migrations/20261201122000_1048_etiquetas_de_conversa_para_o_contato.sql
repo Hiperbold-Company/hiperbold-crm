@@ -43,9 +43,24 @@
 -- A linha `contact.etiquetas_da_conversa_levadas_ao_contato` em `api_audit_log` registra as
 -- contagens da rodada; é informação, não guarda.
 
--- Efeito colateral conhecido: copiar a etiqueta `cliente` para um contato em que a regra "cliente pela
--- agenda" é dona da etiqueta (`client_tag_by_system` não nulo) faz o `trg_contato_colunas_de_cliente`
--- (0262) passar a etiqueta para a mão humana — o mesmo que acontece quando alguém a põe pela tela.
+-- A ETIQUETA `cliente` NUNCA É COPIADA. Ela tem dono automático: a regra "cliente pela agenda" (0262)
+-- põe e tira, e `client_tag_by_system` lembra quem mexeu por último. Se a cópia a acrescentasse num
+-- contato de onde o sistema a TIROU (`client_tag_by_system = 'removed'`), o
+-- `trg_contato_colunas_de_cliente` zeraria a coluna — e a etiqueta passaria a ser "da equipe" para
+-- sempre, sem ninguém ter decidido isso. Quem quer `cliente` no contato a põe pela tela.
+--
+-- O QUE MUDA PARA QUEM USA, na atualização: etiquetas que estavam só em conversas passam a valer para
+-- a pessoa. Isso pode mudar quem a IA atende (por exemplo, etiquetas de contato interno ou da equipe,
+-- que fazem a IA não responder), quem entra nos públicos de campanha filtrados por etiqueta e quais
+-- condições de automação passam a ser verdadeiras para esse contato (a cópia em si não dispara
+-- automação, mas o próximo evento já vê a etiqueta). E uma etiqueta que alguém tirou do contato de
+-- propósito pode voltar, se ela ainda estiver numa conversa antiga dele.
+--
+-- CONCORRÊNCIA: o app segue no ar durante o `update.sh`. `lock_timeout` de 3s em volta do bloco (como
+-- os vizinhos de tabela quente): sem a trava em 3s, a passada falha e a próxima tenta de novo (o
+-- marcador só é gravado junto com a cópia). E o SET do UPDATE relê `c.tags` ATUAL (sob READ COMMITTED
+-- o Postgres reavalia a linha que outra sessão acabou de gravar): deduplica contra ela e aplica o teto
+-- de 20 contra ela, nunca contra a foto tirada no começo do comando.
 --
 -- Portável: sem BEGIN/COMMIT, sem tabela temporária. A única função nova é o marcador, sem efeito,
 -- sem EXECUTE para ninguém do PostgREST.
@@ -56,6 +71,8 @@ create or replace function public.fn_marca_1048_etiquetas_levadas()
   set search_path = public, pg_temp
   as 'select null';
 revoke execute on function public.fn_marca_1048_etiquetas_levadas() from public, anon, authenticated, service_role;
+
+set lock_timeout = '3s';
 
 do $hb_1048$
 declare
@@ -97,6 +114,7 @@ begin
       from crua cr
       join public.contacts ct on ct.id = cr.contact_id
      where cr.tag <> ''
+       and cr.tag <> 'cliente'   -- etiqueta de sistema, com dono automático (ver o cabeçalho)
        and not exists (
          select 1 from unnest(ct.tags) as y(x)
           where left(lower(btrim(y.x)), 40) = cr.tag
@@ -120,12 +138,32 @@ begin
      group by contact_id, organization_id
   ),
   atualizados as (
+    -- `c.tags` aqui é a linha ATUAL (releitura sob READ COMMITTED): dedupe e teto contra ela.
     update public.contacts c
-       set tags = c.tags || e.acrescentar
+       set tags = c.tags || coalesce((
+             select array_agg(x.tag order by x.pos)
+               from (
+                 select a.tag, a.pos, row_number() over (order by a.pos) as k
+                   from unnest(e.acrescentar) with ordinality as a(tag, pos)
+                  where not exists (
+                    select 1 from unnest(c.tags) as y(v)
+                     where left(lower(btrim(y.v)), 40) = a.tag
+                  )
+               ) x
+              where x.k <= greatest(c_teto - cardinality(c.tags), 0)
+           ), '{}'::text[])
       from entram e
      where c.id = e.contact_id
        and c.organization_id = e.organization_id
-    returning c.id, cardinality(e.acrescentar) as n
+       and cardinality(c.tags) < c_teto
+       and exists (
+         select 1 from unnest(e.acrescentar) as a(tag)
+          where not exists (
+            select 1 from unnest(c.tags) as y(v)
+             where left(lower(btrim(y.v)), 40) = a.tag
+          )
+       )
+    returning c.id, (select count(*) from unnest(e.acrescentar) as a(tag) where a.tag = any(c.tags))::integer as n
   )
   select (select count(*) from atualizados),
          (select coalesce(sum(n), 0) from atualizados),
@@ -156,3 +194,5 @@ begin
   end if;
 end
 $hb_1048$;
+
+reset lock_timeout;

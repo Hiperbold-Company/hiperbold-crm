@@ -31,6 +31,23 @@ describe("migration 1048 — etiquetas de conversa para o contato", () => {
     expect(i).toBeLessThan(varredura);
   });
 
+  it("nunca copia a etiqueta de sistema 'cliente' (dono automático)", () => {
+    expect(BLOCO).toContain("and cr.tag <> 'cliente'");
+  });
+
+  it("lock_timeout de 3s em volta do do, e o SET deduplica e aplica o teto contra o c.tags ATUAL", () => {
+    const set = BLOCO.indexOf("set lock_timeout = '3s';");
+    const inicio = BLOCO.indexOf("do $hb_1048$");
+    const reset = BLOCO.indexOf("reset lock_timeout;");
+    expect(set).toBeGreaterThan(0);
+    expect(set).toBeLessThan(inicio);
+    expect(reset).toBeGreaterThan(BLOCO.indexOf("$hb_1048$;"));
+    const update = BLOCO.slice(BLOCO.indexOf("update public.contacts c"), BLOCO.indexOf("returning c.id"));
+    expect(update).toContain("from unnest(c.tags) as y(v)");
+    expect(update).toContain("greatest(c_teto - cardinality(c.tags), 0)");
+    expect(update).toContain("and cardinality(c.tags) < c_teto");
+  });
+
   it("não grava em event_log nem emite evento", () => {
     expect(BLOCO).not.toMatch(/event_log|emit_event|fn_emit/i);
   });

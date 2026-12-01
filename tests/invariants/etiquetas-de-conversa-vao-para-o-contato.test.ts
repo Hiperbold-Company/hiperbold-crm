@@ -7,7 +7,7 @@
  * linhas de verdade:
  *
  *   - união normalizada (`left(lower(btrim(x)), 40)`), sem repetir o que o
- *     contato já tem e sem reordenar o que ele já tinha;
+ *     contato já tem e sem reordenar o que ele já tinha; `cliente` nunca é copiada;
  *   - organização certa: etiqueta de uma organização não chega a contato de outra;
  *   - contato de grupo, conversa de grupo, contato anonimizado e mesclado ficam de fora;
  *   - teto de 20: o que não cabe fica na conversa e é CONTADO na linha da rodada;
@@ -83,7 +83,7 @@ const FIXTURES = `
     ('${SESSAO_A2}', '${ORG_A}', 'inv-1048-a2', '\\x00'::bytea),
     ('${SESSAO_B}', '${ORG_B}', 'inv-1048-b', '\\x00'::bytea);
   insert into public.contacts (id, organization_id, display_name, tags, kind, source_metadata, is_anonymized, anonymized_at) values
-    ('${PESSOA}',   '${ORG_A}', 'Pessoa',   array['vip'], 'person', '{}'::jsonb, false, null),
+    ('${PESSOA}',   '${ORG_A}', 'Pessoa',   array['VIP '], 'person', '{}'::jsonb, false, null),
     ('${CHEIO}',    '${ORG_A}', 'Cheio',    array[${DEZENOVE.map((t) => `'${t}'`).join(",")}], 'person', '{}'::jsonb, false, null),
     ('${GRUPO}',    '${ORG_A}', 'Grupo',    '{}', 'whatsapp_group', '{"group_chat_id":"1048@g.us"}'::jsonb, false, null),
     ('${ANONIMO}',  '${ORG_A}', 'Anônimo',  '{}', 'person', '{}'::jsonb, true, now()),
@@ -91,7 +91,7 @@ const FIXTURES = `
     ('${OUTRA}',    '${ORG_B}', 'Outra',    '{}', 'person', '{}'::jsonb, false, null);
   update public.contacts set is_merged_into = '${PESSOA}', merged_at = now() where id = '${MESCLADO}';
   insert into public.conversations (id, organization_id, contact_id, channel_session_id, status, is_group, tags, created_at) values
-    ('${CONV_1}',        '${ORG_A}', '${PESSOA}',   '${SESSAO_A}', 'open', false, array['time interno', ' VIP '], now() - interval '2 days'),
+    ('${CONV_1}',        '${ORG_A}', '${PESSOA}',   '${SESSAO_A}', 'open', false, array['time interno', ' VIP ', 'Cliente'], now() - interval '2 days'),
     ('${CONV_2}',        '${ORG_A}', '${PESSOA}',   '${SESSAO_A2}', 'open', false, array['Urgente', 'time interno', '   '], now() - interval '1 day'),
     ('${CONV_CHEIO}',    '${ORG_A}', '${CHEIO}',    '${SESSAO_A}', 'open', false, array['a', 'b', 'c'], now()),
     ('${CONV_GRUPO}',    '${ORG_A}', '${GRUPO}',    '${SESSAO_A}', 'open', true,  array['do-grupo'], now()),
@@ -138,7 +138,10 @@ describe("1048: etiquetas de conversa para o contato", () => {
 
     // união normalizada, sem repetir "vip", "time interno" uma vez só, vazio descartado,
     // e na ordem da primeira aparição (conversa mais antiga primeiro), depois do que já havia
-    expect(pessoa).toBe("vip|time interno|urgente");
+    // dedupe contra o que o contato TEM, mesmo fora da forma normalizada ("VIP "), e a etiqueta
+    // de sistema "cliente" (dono automático) nunca é copiada
+    expect(pessoa).toBe("VIP |time interno|urgente");
+    expect(pessoa.split("|")).not.toContain("cliente");
     // teto de 20: entra só "a"; "b" e "c" ficam na conversa e são contados
     expect(cheio).toBe([...DEZENOVE, "a"].join("|"));
     expect(fora).toBe("2,1");
@@ -187,10 +190,10 @@ describe("1048: etiquetas de conversa para o contato", () => {
       ${tagsDe(PESSOA)}
     `).split("\n");
     // nem a etiqueta nova da conversa subiu, nem a que foi tirada do contato voltou
-    expect(linhas[0]).toBe("vip|time interno");
+    expect(linhas[0]).toBe("VIP |time interno");
     expect(linhas[1]).toBe("t");
     // a trava não depende da auditoria: sem a linha (expurgada), a cópia continua sem voltar
-    expect(linhas[2]).toBe("vip|time interno");
+    expect(linhas[2]).toBe("VIP |time interno");
   });
 
   it("o banco instalado já tem a marca (baseline aplicado grava a rodada, mesmo vazia), e o marcador não é RPC", () => {
