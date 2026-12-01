@@ -15449,5 +15449,11 @@
   "Teste até {data}": "Trial until {data}",
   "Vencida há 1 dia": "Overdue for 1 day",
   "Vencida há {n} dias": "Overdue for {n} days",
-  "{n} de {total} assinaturas": "{n} of {total} subscriptions"
+  "{n} de {total} assinaturas": "{n} of {total} subscriptions",
+  "Casos no mês": "Cases this month",
+  "aberto há {x}": "open for {x}",
+  "Em andamento, aguardando você": "In progress, waiting for you",
+  "Em andamento, aguardando o cliente": "In progress, waiting for the customer",
+  "Passou para atendimento humano": "Handed to a human agent",
+  "Encerrado sem necessidade": "Closed as unnecessary"
 }

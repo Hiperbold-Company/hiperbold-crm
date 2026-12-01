@@ -29957,6 +29957,12 @@ export const DICIONARIO: Traducoes = {
   "Arquivou um registro": { es: "Archivó un registro" },
   "Tipo de autor": { es: "Tipo de autor" },
   "Código da ação": { es: "Código de la acción" },
+  "Casos no mês": { es: "Casos del mes" },
+  "aberto há {x}": { es: "abierto hace {x}" },
+  "Em andamento, aguardando você": { es: "En curso, esperando tu respuesta" },
+  "Em andamento, aguardando o cliente": { es: "En curso, esperando al cliente" },
+  "Passou para atendimento humano": { es: "Pasó a atención humana" },
+  "Encerrado sem necessidade": { es: "Cerrado por no ser necesario" },
 };
 
 /**
