@@ -29764,6 +29764,8 @@ export const DICIONARIO: Traducoes = {
   "Incluído no seu plano": { es: "Incluido en tu plan", en: "Included in your plan" },
   "Disponível no plano {plano}": { es: "Disponible en el plan {plano}", en: "Available on the {plano} plan" },
   "Depende do plano": { es: "Depende del plan", en: "Depends on the plan" },
+  "Plano mínimo": { es: "Plan mínimo", en: "Minimum plan" },
+  "Todos os planos": { es: "Todos los planos", en: "All plans" },
   "Funções que o plano contratado inclui ou não. Não se ligam aqui: o plano decide.": { es: "Funciones que el plan contratado incluye o no. No se activan aquí: lo decide el plan.", en: "Features the contracted plan includes or not. They are not switched on here: the plan decides." },
   "Instale o sistema no celular e receba os avisos das conversas mesmo com o app fechado.": { es: "Instala el sistema en el celular y recibe los avisos de las conversaciones aunque la app esté cerrada.", en: "Install the system on your phone and get conversation alerts even with the app closed." },
   "Instalar no celular": { es: "Instalar en el celular", en: "Install on your phone" },

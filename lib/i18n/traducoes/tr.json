@@ -12040,5 +12040,7 @@
   "O registro desta sugestão não está mais disponível.": "Bu önerinin kaydı artık mevcut değil.",
   "A etiqueta não está mais no vocabulário.": "Etiket artık sözlükte değil.",
   "O registro já tem o máximo de 20 etiquetas. Tire alguma antes de aprovar.": "Kayıtta zaten en fazla 20 etiket var. Onaylamadan önce birini kaldırın.",
-  "Não foi possível aplicar a etiqueta. Tente de novo.": "Etiket uygulanamadı. Tekrar deneyin."
+  "Não foi possível aplicar a etiqueta. Tente de novo.": "Etiket uygulanamadı. Tekrar deneyin.",
+  "Plano mínimo": "En düşük plan",
+  "Todos os planos": "Tüm planlar"
 }

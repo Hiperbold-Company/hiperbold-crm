@@ -51,10 +51,13 @@ interface ListagemDeModulos {
 export function ModulosManager({
   inicial,
   cabecalho,
+  colunas,
 }: {
   inicial: ListagemDeModulos;
   /** Só com o redesign ligado: título e descrição que a página entrega para a faixa de cima. */
   cabecalho?: { titulo: string; descricao: string };
+  /** Só com o redesign: empresas com o módulo ativo e plano mínimo (calculados no servidor). */
+  colunas?: { organizacoesAtivas: number | null; planoMinimo: Record<string, string> };
 }) {
   const t = useT();
   const ligado = useRedesign();
@@ -203,6 +206,8 @@ export function ModulosManager({
             <thead>
               <tr>
                 <th scope="col">{t("Módulo")}</th>
+                <th scope="col">{t("Empresas")}</th>
+                <th scope="col">{t("Plano mínimo")}</th>
                 <th scope="col">{t("Status")}</th>
                 <th scope="col">
                   <span className="sr-only">{t("Ação")}</span>
@@ -230,6 +235,12 @@ export function ModulosManager({
                           ) : null}
                         </span>
                       </span>
+                    </td>
+                    <td data-testid={`empresas-${modulo.slug}`}>
+                      {sit === "instalado" ? (colunas?.organizacoesAtivas ?? "—") : 0}
+                    </td>
+                    <td data-testid={`plano-minimo-${modulo.slug}`}>
+                      {colunas?.planoMinimo[modulo.slug] ?? t("Todos os planos")}
                     </td>
                     <td>
                       {instalado ? (
