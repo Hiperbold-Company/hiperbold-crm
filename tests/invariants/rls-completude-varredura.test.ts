@@ -522,6 +522,22 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "só os pedidos da própria organização (controle positivo) e ZERO da B por JWT simulado, agent da " +
       "mesma org lê zero, anon barrado, authenticated não escreve e service_role não apaga.",
   },
+  // ─── ai_skills_desligadas (migration 1043, fork Hiperbold, Ações da IA) ───
+  {
+    tabela: "ai_skills_desligadas",
+    razao:
+      "tests/invariants/leva3-acoes-da-ia.test.ts (fork Hiperbold, 1043): o manager da org A lê só a " +
+      "linha da própria organização e zero da B por JWT simulado (countAs); authenticated não insere nem " +
+      "apaga, anon sem acesso, escrita só pelo service_role.",
+  },
+  // ─── ai_tag_suggestions (migration 1046, fork Hiperbold, sugestão de etiqueta da IA) ───
+  {
+    tabela: "ai_tag_suggestions",
+    razao:
+      "tests/invariants/ia-aplica-etiqueta.test.ts, bloco \"1046: ai_tag_suggestions\" (fork Hiperbold): " +
+      "linhas nas orgs A e B; o membro de cada org lê só as da própria por JWT simulado; anon sem select; " +
+      "authenticated só lê (sem insert/update); escrita só pelo service_role.",
+  },
   // ─── email_send_log (migration 1033, fork Hiperbold, log geral de e-mails) ───
   //
   // Deny-all como billing_emails_enviados: RLS ligada, ZERO policy, privilégio NENHUM para anon e
