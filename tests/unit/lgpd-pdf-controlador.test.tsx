@@ -134,6 +134,18 @@ describe("rodapé do relatório LGPD", () => {
     expect(tudo).not.toContain("contato via canal oficial");
   });
 
+  it("com o nome do encarregado, imprime Nome <e-mail>", () => {
+    const tudo = rodape(LgpdExportPdf({ data: payload({ dpo_name: "Maria Souza" }) }));
+    expect(tudo).toContain("Maria Souza <encarregado@bemviver.com.br>");
+    expect(tudo).toContain("Bem Viver Serviços Médicos LTDA");
+  });
+
+  it("sem o nome, só o e-mail, como antes", () => {
+    const tudo = rodape(LgpdExportPdf({ data: payload() }));
+    expect(tudo).toContain("encarregado@bemviver.com.br");
+    expect(tudo).not.toContain("<encarregado@bemviver.com.br>");
+  });
+
   it("sem DPO na organização e sem o do ambiente, DIZ que não foi informado", () => {
     const tudo = rodape(LgpdExportPdf({ data: payload({ dpo_email: null }) }));
 

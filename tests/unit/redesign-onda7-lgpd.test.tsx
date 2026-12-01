@@ -35,7 +35,7 @@ vi.mock("@/lib/supabase/server", () => ({
     from: () => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({ data: { legal_name: "Clínica Bem Estar Ltda", dpo_email: "dpo@clinica.com.br" } }),
+          maybeSingle: async () => ({ data: { legal_name: "Clínica Bem Estar Ltda", dpo_email: "dpo@clinica.com.br", dpo_name: "Maria Souza" } }),
         }),
       }),
     }),
@@ -92,7 +92,7 @@ describe("LGPD — onda 7", () => {
     expect(container.querySelector('[data-rd-faixa="tela"] > [data-rd-faixa="cabecalho"]')).toBeTruthy();
     const quem = screen.getByRole("region", { name: "Quem responde pelos dados" });
     const campos = within(quem).getAllByRole("textbox") as HTMLInputElement[];
-    expect(campos.map((c) => c.value)).toEqual(["Clínica Bem Estar Ltda", "dpo@clinica.com.br"]);
+    expect(campos.map((c) => c.value)).toEqual(["Clínica Bem Estar Ltda", "Maria Souza", "dpo@clinica.com.br"]);
     expect(campos.every((c) => c.readOnly)).toBe(true);
     expect(within(quem).getByRole("link", { name: "Editar em Organização" }).getAttribute("href")).toBe("/app/settings/tenant");
     // sem dado para eles: nada de link público, retenção nem consentimento inventados

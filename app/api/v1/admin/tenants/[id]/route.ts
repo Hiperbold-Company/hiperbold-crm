@@ -60,6 +60,7 @@ export async function GET(
       media_retention_days,
       media_retention_enforced,
       dpo_email,
+      dpo_name,
       privacy_policy_url
     `,
     )

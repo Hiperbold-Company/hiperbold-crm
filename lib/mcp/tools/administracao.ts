@@ -386,6 +386,7 @@ const updateOrgShape = {
   // Interruptor da limpeza automática de mídia antiga (#1534): o mesmo campo da tela.
   media_retention_enforced: z.boolean().optional(),
   dpo_email: z.string().email().max(200).nullable().optional(),
+  dpo_name: z.string().trim().max(120).nullable().optional(),
   privacy_policy_url: z.string().url().max(2048).nullable().optional(),
   o_que_faz: z.string().min(2).max(280).optional(),
   interface_settings: z
@@ -400,7 +401,7 @@ export const crmUpdateOrganizationSettings: McpToolDefinition<typeof updateOrgSh
   name: "crm_update_organization_settings",
   description:
     "Atualiza dados da empresa (display_name, legal_name, cnpj, country, timezone, locale, currency, " +
-    "media_retention_days, media_retention_enforced, dpo_email, privacy_policy_url), o texto o_que_faz e/ou interface_settings. " +
+    "media_retention_days, media_retention_enforced, dpo_email, dpo_name, privacy_policy_url), o texto o_que_faz e/ou interface_settings. " +
     "Campo ausente não muda. Exige papel admin; o país precisa ter perfil legal revisado.",
   inputSchema: updateOrgShape,
   category: "write",

@@ -13935,6 +13935,7 @@ export type Database = {
           currency: string;
           display_name: string;
           dpo_email: string | null;
+          dpo_name: string | null;
           id: string;
           interface_settings: NonNullable<Json>;
           legal_name: string;
@@ -13972,6 +13973,7 @@ export type Database = {
           currency?: string;
           display_name: string;
           dpo_email?: string | null;
+          dpo_name?: string | null;
           id?: string;
           interface_settings?: NonNullable<Json>;
           legal_name: string;
@@ -14008,6 +14010,7 @@ export type Database = {
           currency?: string;
           display_name?: string;
           dpo_email?: string | null;
+          dpo_name?: string | null;
           id?: string;
           interface_settings?: NonNullable<Json>;
           legal_name?: string;

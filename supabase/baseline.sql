@@ -113030,6 +113030,10 @@ create index if not exists idx_conversations_awaiting_reply
 --
 -- Gate: tests/invariants/definer-com-pg-temp-e-escrita-de-negocios.test.ts.
 
+-- ---- nome do encarregado / DPO (migration 1032) ----
+-- O nome de quem responde pelos dados, ao lado de `dpo_email`. Nulável: sem nome, só o e-mail aparece.
+alter table public.organizations add column if not exists dpo_name text;
+
 do $hb_1008_definer_pg_temp$
 declare
  f record;
