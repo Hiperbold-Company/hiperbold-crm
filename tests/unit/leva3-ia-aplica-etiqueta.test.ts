@@ -18,6 +18,7 @@ import { crmManageTags } from "@/lib/mcp/tools/governance";
 import type { McpContext } from "@/lib/mcp/types";
 import { vocabularioDeTagsSchema } from "@/lib/schemas/tags";
 import {
+  chaveIaAplica,
   chavesDoVocabularioEmSettings,
   classificarEtiquetasDaIa,
   etiquetasQueAIaAplica,
@@ -72,6 +73,8 @@ function supabaseDe(db: Banco) {
         filtros[col] = val;
         return chain;
       },
+      gte: () => chain,
+      limit: () => chain,
       update: (values: Record<string, unknown>) => {
         db.updates.push({ table, values });
         return chain;
@@ -132,17 +135,34 @@ const IA: McpContext["actor"] = { type: "ai_agent", id: RUN, agent_id: AGENTE, r
 
 describe("régua de 'IA aplica sozinha'", () => {
   const settings = {
-    tags: ["antiga", { tag: "Lead Quente", ia_aplica: true }, { tag: "orcamento", ia_aplica: false }, { tag: "vip" }],
+    tags: ["antiga", { tag: "Lead Quente" }, { tag: "orcamento", ia_aplica: true }, { tag: "vip" }],
     canonical_conversation_tags: ["urgente"],
+    // A marca mora À PARTE: "excluida" sobrou de uma etiqueta que saiu do vocabulário.
+    tags_ia_aplica: ["Lead Quente ", "excluida", 7],
   };
 
-  it("só a entrada objeto com ia_aplica === true é marcada, pela chave canônica", () => {
-    expect([...etiquetasQueAIaAplica(settings)]).toEqual(["lead quente"]);
-    expect([...etiquetasQueAIaAplica({ tags: "lixo" })]).toEqual([]);
+  it("lê as marcadas do campo à parte, pela chave canônica; `ia_aplica` na entrada curada não vale mais", () => {
+    expect([...etiquetasQueAIaAplica(settings)].sort()).toEqual(["excluida", "lead quente"]);
+    expect([...etiquetasQueAIaAplica({ tags_ia_aplica: "lixo" })]).toEqual([]);
     expect([...etiquetasQueAIaAplica(null)]).toEqual([]);
   });
 
-  it("o vocabulário em settings junta texto, objeto e sementes", () => {
+  it("a chave corta em 40 caracteres, como o `left(lower(btrim()), 40)` do banco", () => {
+    const longa = "x".repeat(50);
+    expect(chaveIaAplica(`  ${longa.toUpperCase()} `)).toBe("x".repeat(40));
+    expect(etiquetasQueAIaAplica({ tags_ia_aplica: [longa] }).has(chaveIaAplica(longa))).toBe(true);
+  });
+
+  it("marca que sobrou de etiqueta excluída não autoriza a IA a recriá-la: fora do vocabulário é recusada", () => {
+    const r = classificarEtiquetasDaIa(
+      ["excluida"],
+      etiquetasQueAIaAplica(settings),
+      chavesDoVocabularioEmSettings(settings),
+    );
+    expect(r).toEqual({ aplicar: [], sugerir: [], recusar: ["excluida"] });
+  });
+
+  it("o vocabulário em settings junta texto, objeto e sementes — e não o campo das marcadas", () => {
     expect([...chavesDoVocabularioEmSettings(settings)].sort()).toEqual([
       "antiga",
       "lead quente",
@@ -169,7 +189,7 @@ describe("régua de 'IA aplica sozinha'", () => {
 describe("crm_manage_tags — agente de IA (1046)", () => {
   it("marcada aplica, desmarcada vira sugestão, fora do vocabulário é recusada", async () => {
     const db = novoBanco({
-      settings: { tags: [{ tag: "quente", ia_aplica: true }, { tag: "vip" }] },
+      settings: { tags: ["quente", { tag: "vip" }], tags_ia_aplica: ["quente"] },
       alvos: { crm_leads: { id: LEAD, tags: [], contact_id: CONTATO } },
     });
     const res = (await crmManageTags.handler(
@@ -191,7 +211,7 @@ describe("crm_manage_tags — agente de IA (1046)", () => {
 
   it("a timeline do negócio registra que foi a IA (actor_kind 'ai', agente e o run como lastro)", async () => {
     const db = novoBanco({
-      settings: { tags: [{ tag: "quente", ia_aplica: true }] },
+      settings: { tags: ["quente"], tags_ia_aplica: ["quente"] },
       alvos: { crm_leads: { id: LEAD, tags: [], contact_id: CONTATO } },
     });
     await crmManageTags.handler({ target_kind: "lead", target_id: LEAD, add: ["quente"] }, ctxDe(db, IA));
@@ -367,22 +387,49 @@ describe("migration 1046 e o apêndice do baseline", () => {
   it("função nova: security definer com search_path, revogada das duas origens e só para o servidor", () => {
     expect(migration).toMatch(/fn_definir_ia_aplica_etiqueta[\s\S]*security definer\s+set search_path to 'public', 'pg_temp'/);
     expect(migration).toMatch(
-      /revoke execute on function public\.fn_definir_ia_aplica_etiqueta\(uuid, text, boolean, integer\)\s+from public, anon, authenticated;/,
+      /revoke execute on function public\.fn_definir_ia_aplica_etiqueta\(uuid, text, boolean\)\s+from public, anon, authenticated;/,
     );
     expect(migration).toMatch(
-      /grant execute on function public\.fn_definir_ia_aplica_etiqueta\(uuid, text, boolean, integer\)\s+to service_role;/,
+      /grant execute on function public\.fn_definir_ia_aplica_etiqueta\(uuid, text, boolean\)\s+to service_role;/,
     );
+    // A versão de 4 argumentos (que curava no backfill) sai.
+    expect(migration).toContain("drop function if exists public.fn_definir_ia_aplica_etiqueta(uuid, text, boolean, integer);");
   });
 
-  it("tabela nasce com RLS, policy de tenant e grant próprio; o backfill só roda uma vez", () => {
+  it("tabela nasce com RLS, policy de tenant e grant próprio", () => {
     expect(migration).toContain("alter table public.ai_tag_suggestions enable row level security;");
     expect(migration).toContain("create policy tenant_isolation_ai_tag_suggestions_select on public.ai_tag_suggestions");
     expect(migration).toContain("revoke all on public.ai_tag_suggestions from public, anon, authenticated, service_role;");
     expect(migration).toContain("grant select on public.ai_tag_suggestions to authenticated;");
-    // O guarda do backfill vem ANTES da criação da função que ele procura.
-    const guarda = migration.indexOf("p.proname = 'fn_definir_ia_aplica_etiqueta'");
-    expect(guarda).toBeGreaterThan(0);
-    expect(guarda).toBeLessThan(migration.indexOf("create or replace function public.fn_definir_ia_aplica_etiqueta"));
     expect(migration).not.toMatch(/^\s*(begin|commit)\s*;/im);
+  });
+
+  it("M2: o marcador do backfill é gravado no MESMO `do` do backfill, e o comentário da função só é escrito ali", () => {
+    const inicio = migration.indexOf("do $hb_1046_backfill$");
+    const fim = migration.indexOf("$hb_1046_backfill$;", inicio + 10);
+    expect(inicio).toBeGreaterThan(0);
+    expect(fim).toBeGreaterThan(inicio);
+    const bloco = migration.slice(inicio, fim);
+    // A guarda lê o marcador; o mesmo bloco o grava, DEPOIS do backfill.
+    const guarda = bloco.indexOf("not like '%[backfill_1046_feito]%'");
+    const grava = bloco.indexOf("execute format('comment on function public.fn_definir_ia_aplica_etiqueta(uuid, text, boolean) is %L'");
+    expect(guarda).toBeGreaterThan(0);
+    expect(grava).toBeGreaterThan(bloco.indexOf("end loop;"));
+    expect(bloco.slice(grava)).toContain("[backfill_1046_feito]");
+    // Um `comment on function` solto apagaria o marcador e reabriria o backfill na passada seguinte.
+    for (const sql of [migration, baseline]) {
+      expect(sql.match(/^comment on function public\.fn_definir_ia_aplica_etiqueta/gim)).toBeNull();
+    }
+    // A função é criada uma vez só, antes do bloco que a comenta.
+    const cria = "create or replace function public.fn_definir_ia_aplica_etiqueta";
+    expect(migration.split(cria).length - 1).toBe(1);
+    expect(baseline.split(cria).length - 1).toBe(1);
+    expect(migration.indexOf(cria)).toBeLessThan(inicio);
+  });
+
+  it("M3: o backfill grava no campo à parte e nunca na lista curada", () => {
+    const bloco = migration.slice(migration.indexOf("do $hb_1046_backfill$"), migration.indexOf("$hb_1046_backfill$;", migration.indexOf("do $hb_1046_backfill$") + 10));
+    expect(bloco).toContain("'{tags_ia_aplica}'");
+    expect(bloco).not.toContain("'{tags}'");
   });
 });

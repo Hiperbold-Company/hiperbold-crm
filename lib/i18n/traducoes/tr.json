@@ -12031,7 +12031,7 @@
   "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.": "Kapalı: yeniden açılana kadar hiçbir temsilci bu eylemi kullanmaz. Metin ve sürümler saklı kalır.",
   "Erro ao ligar ou desligar a ação.": "Eylem açılırken veya kapatılırken hata oluştu.",
   "Ação não encontrada nesta organização.": "Eylem bu kuruluşta bulunamadı.",
-  "O vocabulário chegou ao limite de etiquetas. Exclua ou junte alguma antes.": "Sözlük etiket sınırına ulaştı. Önce birini silin veya birleştirin.",
+  "Esta etiqueta não existe mais nesta organização. Recarregue a página.": "Bu etiket artık bu kuruluşta yok. Sayfayı yeniden yükleyin.",
   "A IA vai aplicar esta etiqueta sozinha.": "Yapay zekâ bu etiketi kendi başına uygulayacak.",
   "A IA vai só sugerir esta etiqueta para a equipe aprovar.": "Yapay zekâ bu etiketi yalnızca ekibin onayına önerecek.",
   "IA aplica sozinha": "Yapay zekâ kendisi uygular",

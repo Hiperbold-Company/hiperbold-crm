@@ -40,7 +40,15 @@ export async function PUT(
   const { user: authUser, org } = authz;
 
   const { name: rawName } = await ctx.params;
-  const nameParsed = nameSchema.safeParse(decodeURIComponent(rawName));
+  // Mesmo padrão das rotas irmãs; `%` solto (`%E0%A4%A`) faz o decode lançar
+  // URIError, que sem isto virava 500.
+  let nomeDecodificado: string;
+  try {
+    nomeDecodificado = decodeURIComponent(rawName);
+  } catch {
+    return fail("invalid_request", t("Nome de skill inválido."), 400, { requestId });
+  }
+  const nameParsed = nameSchema.safeParse(nomeDecodificado);
   if (!nameParsed.success) {
     return fail("validation_failed", t("Nome de skill inválido."), 422, { requestId });
   }

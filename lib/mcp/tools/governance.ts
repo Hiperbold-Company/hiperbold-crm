@@ -14,11 +14,11 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { conversationTagSchema } from "@/lib/schemas/messaging";
-import { classificarEtiquetasDaIa } from "@/lib/tags/ia-aplica";
 import {
   aplicarEtiquetas,
-  registrarSugestoesDeEtiqueta,
-  vocabularioDaIa,
+  avisosDaRegua,
+  decidirEtiquetasDaIa,
+  sugerirEtiquetasDaIa,
 } from "@/lib/tags/aplicar-etiquetas";
 import { getQueueStatus } from "@/lib/routing/queue";
 import type { McpContext } from "../types";
@@ -213,63 +213,32 @@ export const crmManageTags: McpToolDefinition<typeof tagsInputShape> = {
     }
 
     // ── AGENTE DE IA (migration 1046) ──────────────────────────────────────
-    // Marcada "IA aplica sozinha" → aplica; do vocabulário e desmarcada →
-    // sugestão em IA › Sugestões; fora do vocabulário → recusada. Remover segue direto.
-    const vocabulario = await vocabularioDaIa(ctx.supabase, ctx.organizationId, addTags);
-    // Empresa no visual antigo: sem a tela da marca nem a fila, a IA aplica como antes.
-    if (!vocabulario.ativa) {
+    // No vocabulário e marcada "IA aplica sozinha" → aplica; do vocabulário e
+    // desmarcada → sugestão em IA › Sugestões; fora do vocabulário → recusada.
+    // Empresa no visual antigo (ou imagem antes da migration): aplica como antes.
+    const decisao = await decidirEtiquetasDaIa(ctx.supabase, ctx.organizationId, addTags);
+    if (!decisao.ativa) {
       const { tags } = await aplicarEtiquetas({ ...base, adicionar: addTags, remover: removeTags });
       return { target_kind: input.target_kind, target_id: input.target_id, tags };
     }
-    const { aplicar, sugerir, recusar } = classificarEtiquetasDaIa(
-      addTags,
-      vocabulario.iaAplica,
-      vocabulario.noVocabulario,
-    );
+    const { aplicar, sugerir, recusar } = decisao;
 
     let tags: string[] | null = null;
     if (aplicar.length > 0 || removeTags.length > 0) {
       tags = (await aplicarEtiquetas({ ...base, adicionar: aplicar, remover: removeTags })).tags;
     }
-    let sugeridas: string[] = [];
-    let jaTinha: string[] = [];
-    if (sugerir.length > 0) {
-      const r = await registrarSugestoesDeEtiqueta(ctx.supabase, {
-        organizationId: ctx.organizationId,
-        alvo: input.target_kind,
-        alvoId: input.target_id,
-        tags: sugerir,
-        agentId: ctx.actor.agent_id ?? null,
-      });
-      sugeridas = [...r.registradas, ...r.jaPendentes];
-      jaTinha = r.jaTinha;
-      if (r.registradas.length > 0) {
-        await audit({
-          action: "tag_suggestion.created",
-          actorUserId: null,
-          actorApiTokenId: ctx.apiTokenId,
-          organizationId: ctx.organizationId,
-          resourceType: input.target_kind,
-          resourceId: input.target_id,
-          requestId: ctx.requestId,
-          metadata: { actor_type: "ai_agent", actor_id: ctx.actor.id, tags: r.registradas, via: "mcp" },
-        });
-      }
-    }
+    const s = await sugerirEtiquetasDaIa({ ...base, tags: sugerir });
+    if (s.tags) tags = s.tags;
 
     return {
       target_kind: input.target_kind,
       target_id: input.target_id,
       ...(tags ? { tags } : {}),
-      aplicadas: [...aplicar, ...jaTinha],
-      sugeridas,
+      aplicadas: [...aplicar, ...s.jaTinha, ...s.aplicadasSemFila],
+      sugeridas: s.sugeridas,
       recusadas: recusar,
-      ...(sugeridas.length > 0
-        ? { aviso: "As sugeridas NÃO foram aplicadas: a equipe decide em IA › Sugestões." }
-        : {}),
-      ...(recusar.length > 0
-        ? { aviso_recusadas: "Fora do vocabulário da organização. Use só etiquetas de crm_list_tags." }
-        : {}),
+      ...(s.recusadasPelaEquipe.length > 0 ? { recusadas_pela_equipe: s.recusadasPelaEquipe } : {}),
+      ...avisosDaRegua({ sugeridas: s.sugeridas, recusadas: recusar, recusadasPelaEquipe: s.recusadasPelaEquipe }),
     };
   },
 };

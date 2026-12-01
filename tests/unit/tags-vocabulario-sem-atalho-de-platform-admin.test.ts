@@ -52,6 +52,8 @@ vi.mock("@/lib/auth/server", () => ({
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc, from }) }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: async () => null }));
+// A marca "IA aplica sozinha" acompanha renomear/juntar/excluir pelo admin (1046): dublê, nunca o banco.
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: async () => ({ data: "sem_mudanca", error: null }) }) }));
 vi.mock("next/navigation", () => ({ redirect: redirecionar, useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { GET, POST } from "@/app/api/v1/tags/vocabulario/route";

@@ -19,7 +19,7 @@ import type { Idioma } from "@/lib/i18n/idiomas";
 const ERROS: Record<string, string> = {
   forbidden: "Só um gerente ou administrador da organização pode mudar as etiquetas.",
   mfa_required: "Confirme o segundo fator para mudar as etiquetas.",
-  limite_de_etiquetas: "O vocabulário chegou ao limite de etiquetas. Exclua ou junte alguma antes.",
+  etiqueta_inexistente: "Esta etiqueta não existe mais nesta organização. Recarregue a página.",
 };
 
 export function ChaveIaAplica({ tag, ligado, idioma }: { tag: string; ligado: boolean; idioma: Idioma }) {

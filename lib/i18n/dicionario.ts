@@ -30049,7 +30049,7 @@ export const DICIONARIO: Traducoes = {
   "Fechar a gestão": { es: "Cerrar la gestión" },
   "disponíveis": { es: "disponibles" },
   "Pedir acesso": { es: "Pedir acceso" },
-  "O vocabulário chegou ao limite de etiquetas. Exclua ou junte alguma antes.": { es: "El vocabulario llegó al límite de etiquetas. Elimine o junte alguna antes." },
+  "Esta etiqueta não existe mais nesta organização. Recarregue a página.": { es: "Esta etiqueta ya no existe en esta organización. Recargue la página." },
   "A IA vai aplicar esta etiqueta sozinha.": { es: "La IA aplicará esta etiqueta por su cuenta." },
   "A IA vai só sugerir esta etiqueta para a equipe aprovar.": { es: "La IA solo sugerirá esta etiqueta para que el equipo la apruebe." },
   "IA aplica sozinha": { es: "La IA aplica sola" },

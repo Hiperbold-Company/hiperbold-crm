@@ -21,7 +21,12 @@ import { ApiError } from "@/lib/api/types";
 import { canonicalConversationTagsSchema } from "@/lib/schemas/settings";
 import { chaveDaEtiqueta } from "@/lib/tags/cor-da-etiqueta";
 import { env } from "@/lib/env";
-import { chavesDoVocabularioEmSettings, etiquetasQueAIaAplica, regraDaIaAtiva } from "@/lib/tags/ia-aplica";
+import {
+  chaveIaAplica,
+  chavesDoVocabularioEmSettings,
+  etiquetasQueAIaAplica,
+  regraDaIaAtiva,
+} from "@/lib/tags/ia-aplica";
 import type { DepsDaOperacao } from "@/lib/operacao/entradas-automaticas";
 
 export interface MarcadorEmUso {
@@ -102,7 +107,7 @@ export async function listarMarcadores(
       marcador,
       conversas: conversas_,
       oficial: oficiais.has(chaveDaEtiqueta(marcador)),
-      ia_aplica: !reguaAtiva || iaAplica.has(chaveDaEtiqueta(marcador)),
+      ia_aplica: !reguaAtiva || iaAplica.has(chaveIaAplica(marcador)),
     }))
     // Os mais usados primeiro: é a ordem em que alguém decidiria reaproveitar.
     .sort((a, b) => b.conversas - a.conversas || a.marcador.localeCompare(b.marcador))

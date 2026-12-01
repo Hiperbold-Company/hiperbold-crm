@@ -480,7 +480,9 @@ describe("listar marcadores", () => {
       {
         id: ORG_ID,
         settings: {
-          tags: [{ tag: "Lead Quente", ia_aplica: true }, { tag: "orcamento" }, "antiga"],
+          // A marca mora no campo à parte (1046); `ia_aplica` na entrada curada não vale.
+          tags: [{ tag: "Lead Quente" }, { tag: "orcamento", ia_aplica: true }, "antiga"],
+          tags_ia_aplica: ["lead quente"],
           redesign: { ligado: true },
         },
       },

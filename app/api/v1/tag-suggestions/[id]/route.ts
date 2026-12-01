@@ -7,8 +7,9 @@
  * ⚠️ A TRAVA É O `eq("status","pending")` DENTRO DO UPDATE: quem perde a corrida
  * (colega decidiu antes) recebe 409, nunca uma segunda aplicação.
  *
- * ⚠️ APROVAR REVALIDA: o alvo ainda tem de ser visível para QUEM aprova (client
- * da sessão, RLS) e a etiqueta ainda tem de estar no vocabulário da tela. A
+ * ⚠️ DECIDIR REVALIDA: o alvo ainda tem de ser visível para QUEM decide (client
+ * da sessão, RLS — aprovar e recusar) e, para aprovar, a etiqueta ainda tem de
+ * estar no vocabulário da tela. A
  * aplicação passa pela MESMA porta do `crm_manage_tags` (`aplicarEtiquetas`):
  * normalização, teto de 20, audit e evento "ganhou tag".
  *
@@ -98,17 +99,20 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const admin = createAdminClient();
   const metadata = { tag: s.tag, alvo, alvo_id: alvoId, proposed_by_agent_id: s.proposed_by_agent_id };
 
+  // Revalida ANTES de travar, para APROVAR E PARA RECUSAR: o alvo tem de ser
+  // visível para quem decide (client da sessão — a RLS aplica o `visibility_mode`).
+  // Sem isto, um atendente no "só os seus" decidia sobre o negócio do colega.
+  const { data: visivel, error: visErr } = await supabase
+    .from(TABELA[alvo])
+    .select("id")
+    .eq("id", alvoId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  if (visErr) return falhaInterna("internal", visErr, { requestId });
+  if (!visivel) return fail("not_found", t("O registro desta sugestão não está mais disponível."), 404, { requestId });
+
   if (decision === "accept") {
-    // Revalida ANTES de travar: o alvo tem de ser visível para quem aprova…
-    const { data: visivel, error: visErr } = await supabase
-      .from(TABELA[alvo])
-      .select("id")
-      .eq("id", alvoId)
-      .eq("organization_id", orgId)
-      .maybeSingle();
-    if (visErr) return falhaInterna("internal", visErr, { requestId });
-    if (!visivel) return fail("not_found", t("O registro desta sugestão não está mais disponível."), 404, { requestId });
-    // …e a etiqueta ainda tem de existir no vocabulário (pode ter sido excluída).
+    // …e, para aprovar, a etiqueta ainda tem de existir no vocabulário (pode ter sido excluída).
     const tag = conversationTagSchema.safeParse(s.tag);
     if (!tag.success) return fail("state_conflict", t("A etiqueta não está mais no vocabulário."), 409, { requestId });
     try {
@@ -147,7 +151,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       resourceType: "ai_tag_suggestion",
       resourceId: id,
       requestId,
-      metadata: { ...metadata, motivo: motivo || null },
+      // O motivo é texto livre da equipe: mora só na tabela (`motivo_recusa`),
+      // nunca no audit log, que é append-only e guardado por 5 anos.
+      metadata,
     });
     return ok({ id, status: "dismissed" }, { requestId });
   }
@@ -164,6 +170,8 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       adicionar: [s.tag.trim().toLowerCase()],
       remover: [],
       via: "sugestao_aprovada",
+      // Duas aprovações simultâneas no mesmo alvo: a junção no banco não perde uma.
+      atomica: true,
     });
     void audit({
       action: "tag_suggestion.accepted",
@@ -184,7 +192,21 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       .eq("id", id)
       .eq("organization_id", orgId)
       .eq("status", "accepted");
-    if (voltaErr) logger.warn("sugestão de etiqueta não voltou a pendente", { id, error: voltaErr.message });
+    if (voltaErr?.code === "23505") {
+      // Já nasceu outra pendente para o mesmo alvo + etiqueta enquanto esta estava
+      // travada. Aprovada sem etiqueta seria mentira, e marcá-la recusada ligaria a
+      // trava de 30 dias da IA sem ninguém ter recusado: a linha sai, e a outra
+      // pendente segue na fila.
+      const { error: apagarErr } = await admin
+        .from("ai_tag_suggestions")
+        .delete()
+        .eq("id", id)
+        .eq("organization_id", orgId)
+        .eq("status", "accepted");
+      if (apagarErr) logger.warn("sugestão de etiqueta não apagada", { id, error: apagarErr.message });
+    } else if (voltaErr) {
+      logger.warn("sugestão de etiqueta não voltou a pendente", { id, error: voltaErr.message });
+    }
     const teto = err instanceof z.ZodError;
     return fail(
       "state_conflict",

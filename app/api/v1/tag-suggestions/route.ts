@@ -9,8 +9,9 @@
  * `organization_id` da sessão como filtro adicional. Ver é contexto de trabalho
  * (viewer); decidir exige `agent` (POST .../[id]).
  *
- * Os rótulos (contato, negócio, agente, quem decidiu) são acessórios: falha em
- * qualquer um deixa o campo nulo e a lista sai do mesmo jeito.
+ * Só sai a sugestão cujo alvo a sessão enxerga (RLS do alvo, `visibility_mode`);
+ * essa leitura não é acessória. Os rótulos de agente e de quem decidiu são:
+ * falha em qualquer um deixa o campo nulo e a lista sai do mesmo jeito.
  */
 import { randomUUID } from "node:crypto";
 
@@ -85,55 +86,66 @@ export async function GET(): Promise<Response> {
   if (historicoRes.error) return falhaInterna("internal", historicoRes.error, { requestId });
   const linhas = [...((pendentesRes.data ?? []) as Linha[]), ...((historicoRes.data ?? []) as Linha[])];
 
+  // ⚠️ SÓ O QUE A SESSÃO ENXERGA. A RLS de `ai_tag_suggestions` isola a
+  // organização, não o alvo: num `visibility_mode` "só os seus", um atendente
+  // veria a sugestão (e o nome do contato) do negócio do colega. Cada alvo é lido
+  // pelo client da SESSÃO — a RLS de `crm_leads`/`conversations`/`contacts` aplica
+  // o modo —, e a sugestão de alvo que não voltou sai da lista. Falha aqui é falha
+  // da rota (fechada): mostrar tudo seria o vazamento.
+  const visiveis = new Set<string>();
   const rotulos = new Map<string, string>();
-  try {
-    const contatos = [...new Set(linhas.map((l) => l.contact_id).filter((x): x is string => !!x))];
-    const negocios = [...new Set(linhas.map((l) => l.lead_id).filter((x): x is string => !!x))];
-    const conversas = [...new Set(linhas.map((l) => l.conversation_id).filter((x): x is string => !!x))];
-    if (contatos.length > 0) {
-      const { data, error } = await supabase
-        .from("contacts")
-        .select("id, name, display_name")
-        .eq("organization_id", orgId)
-        .in("id", contatos);
-      if (error) throw error;
-      for (const c of (data ?? []) as Array<{ id: string; name: string | null; display_name: string | null }>) {
-        const nome = nomeDoContato(c);
-        if (nome) rotulos.set(c.id, nome);
-      }
+  const contatos = [...new Set(linhas.map((l) => l.contact_id).filter((x): x is string => !!x))];
+  const negocios = [...new Set(linhas.map((l) => l.lead_id).filter((x): x is string => !!x))];
+  const conversas = [...new Set(linhas.map((l) => l.conversation_id).filter((x): x is string => !!x))];
+  if (contatos.length > 0) {
+    const { data, error } = await supabase
+      .from("contacts")
+      .select("id, name, display_name")
+      .eq("organization_id", orgId)
+      .in("id", contatos);
+    if (error) return falhaInterna("internal", error, { requestId });
+    for (const c of (data ?? []) as Array<{ id: string; name: string | null; display_name: string | null }>) {
+      visiveis.add(c.id);
+      const nome = nomeDoContato(c);
+      if (nome) rotulos.set(c.id, nome);
     }
-    if (negocios.length > 0) {
-      const { data, error } = await supabase
-        .from("crm_leads")
-        .select("id, title")
-        .eq("organization_id", orgId)
-        .in("id", negocios);
-      if (error) throw error;
-      for (const l of (data ?? []) as Array<{ id: string; title: string | null }>) if (l.title) rotulos.set(l.id, l.title);
-    }
-    if (conversas.length > 0) {
-      const { data, error } = await supabase
-        .from("conversations")
-        .select("id, contacts(name, display_name)")
-        .eq("organization_id", orgId)
-        .in("id", conversas);
-      if (error) throw error;
-      for (const v of (data ?? []) as unknown as Array<{
-        id: string;
-        contacts: { name: string | null; display_name: string | null } | null;
-      }>)
-      {
-        const nome = nomeDoContato(v.contacts);
-        if (nome) rotulos.set(v.id, nome);
-      }
-    }
-  } catch (err) {
-    logger.warn("rótulos das sugestões de etiqueta não lidos", { err: String(err) });
   }
+  if (negocios.length > 0) {
+    const { data, error } = await supabase
+      .from("crm_leads")
+      .select("id, title")
+      .eq("organization_id", orgId)
+      .in("id", negocios);
+    if (error) return falhaInterna("internal", error, { requestId });
+    for (const l of (data ?? []) as Array<{ id: string; title: string | null }>) {
+      visiveis.add(l.id);
+      if (l.title) rotulos.set(l.id, l.title);
+    }
+  }
+  if (conversas.length > 0) {
+    const { data, error } = await supabase
+      .from("conversations")
+      .select("id, contacts(name, display_name)")
+      .eq("organization_id", orgId)
+      .in("id", conversas);
+    if (error) return falhaInterna("internal", error, { requestId });
+    for (const v of (data ?? []) as unknown as Array<{
+      id: string;
+      contacts: { name: string | null; display_name: string | null } | null;
+    }>) {
+      visiveis.add(v.id);
+      const nome = nomeDoContato(v.contacts);
+      if (nome) rotulos.set(v.id, nome);
+    }
+  }
+  const alvoDe = (l: Linha): string => (l.lead_id ?? l.contact_id ?? l.conversation_id) as string;
+  const pendentes = ((pendentesRes.data ?? []) as Linha[]).filter((l) => visiveis.has(alvoDe(l)));
+  const historico = ((historicoRes.data ?? []) as Linha[]).filter((l) => visiveis.has(alvoDe(l)));
+  const linhasVisiveis = [...pendentes, ...historico];
 
   const agentes = new Map<string, string>();
   try {
-    const ids = linhas.map((l) => l.proposed_by_agent_id).filter((x): x is string => !!x);
+    const ids = linhasVisiveis.map((l) => l.proposed_by_agent_id).filter((x): x is string => !!x);
     for (const [id, nome] of await nomesDosAgentes(supabase, orgId, ids)) agentes.set(id, nome);
   } catch (err) {
     logger.warn("agentes das sugestões de etiqueta não lidos", { err: String(err) });
@@ -141,7 +153,7 @@ export async function GET(): Promise<Response> {
 
   // Nome de quem decidiu: metadata do Auth, como a rota irmã (`/api/v1/leads/proposals`).
   const decisores = new Map<string, string>();
-  const userIds = [...new Set(linhas.map((l) => l.decided_by_user_id).filter((x): x is string => !!x))];
+  const userIds = [...new Set(linhasVisiveis.map((l) => l.decided_by_user_id).filter((x): x is string => !!x))];
   if (userIds.length > 0 && isServiceRoleConfigured()) {
     try {
       const admin = createAdminClient();
@@ -176,8 +188,8 @@ export async function GET(): Promise<Response> {
 
   return ok(
     {
-      pending: ((pendentesRes.data ?? []) as Linha[]).map(mapear),
-      history: ((historicoRes.data ?? []) as Linha[]).map(mapear),
+      pending: pendentes.map(mapear),
+      history: historico.map(mapear),
     },
     { requestId },
   );

@@ -7173,7 +7173,7 @@
   "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.": "已关闭：在重新开启之前，没有智能体会使用此操作。文本和版本仍会保留。",
   "Erro ao ligar ou desligar a ação.": "开启或关闭操作时出错。",
   "Ação não encontrada nesta organização.": "在本组织中找不到该操作。",
-  "O vocabulário chegou ao limite de etiquetas. Exclua ou junte alguma antes.": "词汇表已达到标签上限。请先删除或合并一个标签。",
+  "Esta etiqueta não existe mais nesta organização. Recarregue a página.": "此标签在该组织中已不存在。请刷新页面。",
   "A IA vai aplicar esta etiqueta sozinha.": "AI 将自动应用此标签。",
   "A IA vai só sugerir esta etiqueta para a equipe aprovar.": "AI 只会建议此标签，由团队批准。",
   "IA aplica sozinha": "AI 自动应用",

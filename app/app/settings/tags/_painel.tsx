@@ -51,6 +51,7 @@ import { Label } from "@/components/ui/label";
 import { ChipDeEtiqueta } from "@/components/tags/ChipDeEtiqueta";
 import { invalidarCoresDasEtiquetas } from "@/components/tags/CoresDasEtiquetas";
 import { ChaveIaAplica } from "./_ia-aplica";
+import { chaveIaAplica } from "@/lib/tags/ia-aplica";
 import { cn } from "@/lib/utils";
 import { PALETA_DE_ETIQUETAS, NOME_DO_TOM, normalizarCorDeEtiqueta } from "@/lib/tags/cor-da-etiqueta";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -124,7 +125,7 @@ export function PainelDeTags({
   tags: LinhaDeVocabulario[];
   idioma: Idioma;
   paginado?: boolean;
-  /** Chaves (`lower(trim)`) marcadas "IA aplica sozinha" (1046). Só o novo visual mostra a coluna. */
+  /** Chaves (`chaveIaAplica`) marcadas "IA aplica sozinha" (1046). Só o novo visual mostra a coluna. */
   iaAplica?: readonly string[];
 }) {
   const t = (texto: string) => traduzir(texto, idioma);
@@ -398,7 +399,7 @@ export function PainelDeTags({
                     <td className="p-3" data-rd-configuracoes="ia-aplica">
                       <ChaveIaAplica
                         tag={linha.tag}
-                        ligado={marcadasIa.has(linha.tag.trim().toLowerCase())}
+                        ligado={marcadasIa.has(chaveIaAplica(linha.tag))}
                         idioma={idioma}
                       />
                     </td>

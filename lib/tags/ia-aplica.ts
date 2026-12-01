@@ -1,11 +1,13 @@
 /**
  * "IA aplica sozinha" (C20 do v49, migration 1046) — a régua PURA.
  *
- * Cada entrada de `organizations.settings.tags` pode trazer `ia_aplica: true`.
- * Marcada, o agente de IA aplica a etiqueta sem perguntar; desmarcada (ou sem a
- * chave), ele só SUGERE, e a equipe aprova em IA › Sugestões. Etiqueta fora do
- * vocabulário da tela (curadas + sementes + em uso + regras) é recusada: a IA não
- * inventa nome.
+ * As etiquetas marcadas moram num campo À PARTE, `organizations.settings.tags_ia_aplica`
+ * (lista de chaves `chaveIaAplica`), e não na lista curada `settings.tags`: a marca
+ * não gasta o teto da lista curada e não faz etiqueta nenhuma virar "do vocabulário".
+ * Marcada, o agente de IA aplica a etiqueta sem perguntar; desmarcada, ele só
+ * SUGERE, e a equipe aprova em IA › Sugestões. Etiqueta fora do vocabulário da tela
+ * (curadas + sementes + em uso + regras) é recusada MESMO marcada: a marca de uma
+ * etiqueta excluída não pode fazer a IA recriá-la.
  *
  * A regra vale só para o ator `ai_agent`, e só na empresa com o NOVO VISUAL
  * (`regraDaIaAtiva`): a coluna da tela e a fila em IA › Sugestões só existem
@@ -43,14 +45,24 @@ export function regraDaIaAtiva(settings: unknown, chaveGeral: unknown): boolean 
   return (redesign as { ligado?: unknown }).ligado === true;
 }
 
-/** As etiquetas marcadas "IA aplica sozinha", pela chave canônica (`lower(trim)`). */
+/**
+ * A chave da marca: a MESMA normalização de `fn_definir_ia_aplica_etiqueta` e do
+ * backfill da 1046 (`left(lower(btrim(nome)), 40)`). Corta por caractere (code
+ * point), como o `left` do Postgres.
+ */
+export function chaveIaAplica(tag: string): string {
+  return Array.from(tag.trim().toLowerCase()).slice(0, 40).join("");
+}
+
+/** As etiquetas marcadas "IA aplica sozinha" (`settings.tags_ia_aplica`), pela `chaveIaAplica`. */
 export function etiquetasQueAIaAplica(settings: unknown): Set<string> {
   const chaves = new Set<string>();
-  for (const entrada of entradasCuradas(settings)) {
-    if (typeof entrada !== "object" || entrada === null) continue;
-    if ((entrada as Record<string, unknown>)["ia_aplica"] !== true) continue;
-    const nome = nomeDaEntrada(entrada);
-    if (nome) chaves.add(chaveDaEtiqueta(nome));
+  const lista = (settings as Record<string, unknown> | null | undefined)?.["tags_ia_aplica"];
+  if (!Array.isArray(lista)) return chaves;
+  for (const nome of lista) {
+    if (typeof nome !== "string") continue;
+    const chave = chaveIaAplica(nome);
+    if (chave !== "") chaves.add(chave);
   }
   return chaves;
 }
@@ -74,15 +86,19 @@ export function chavesDoVocabularioEmSettings(settings: unknown): Set<string> {
 }
 
 export interface EtiquetasDaIaClassificadas {
-  /** Marcadas "IA aplica sozinha": entram direto. */
+  /** No vocabulário e marcadas "IA aplica sozinha": entram direto. */
   aplicar: string[];
   /** No vocabulário, desmarcadas: viram sugestão para a equipe. */
   sugerir: string[];
-  /** Fora do vocabulário: recusadas. */
+  /** Fora do vocabulário (marcadas ou não): recusadas. */
   recusar: string[];
 }
 
-/** Separa o `add` do agente nas três saídas. Sem duplicata; mantém a ordem pedida. */
+/**
+ * Separa o `add` do agente nas três saídas. Sem duplicata; mantém a ordem pedida.
+ * O vocabulário decide PRIMEIRO: a marca guardada à parte pode sobrar de uma
+ * etiqueta excluída, e ela não autoriza a IA a recriar o nome.
+ */
 export function classificarEtiquetasDaIa(
   pedidas: readonly string[],
   iaAplica: ReadonlySet<string>,
@@ -94,9 +110,9 @@ export function classificarEtiquetasDaIa(
     const chave = chaveDaEtiqueta(tag);
     if (chave === "" || vistas.has(chave)) continue;
     vistas.add(chave);
-    if (iaAplica.has(chave)) saida.aplicar.push(tag);
-    else if (noVocabulario.has(chave)) saida.sugerir.push(tag);
-    else saida.recusar.push(tag);
+    if (!noVocabulario.has(chave)) saida.recusar.push(tag);
+    else if (iaAplica.has(chaveIaAplica(tag))) saida.aplicar.push(tag);
+    else saida.sugerir.push(tag);
   }
   return saida;
 }

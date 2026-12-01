@@ -26,6 +26,7 @@ import { objetoComTeto, tagsDeLeadComTeto } from "@/lib/schemas/tetos";
 import { conferirCamposPersonalizados } from "../conferencia-de-campos";
 import { proporCamposDoNegocio } from "@/lib/leads/proposta-de-campos-por-documento";
 import { audit } from "@/lib/audit";
+import { avisosDaRegua, separarListaDaIa, sugerirEtiquetasDaIa } from "@/lib/tags/aplicar-etiquetas";
 import { resolveUserNames } from "./_users";
 import type { McpContext, McpToolDefinition } from "../types";
 import { ApiError } from "@/lib/api/types";
@@ -351,7 +352,8 @@ const createInputShape = {
 export const crmCreateLead: McpToolDefinition<typeof createInputShape> = {
   name: "crm_create_lead",
   description:
-    "Cria um lead no pipeline informado. Use após qualificar um contato. Position é gerenciado pelo servidor.",
+    "Cria um lead no pipeline informado. Use após qualificar um contato. Position é gerenciado pelo servidor. " +
+    "Etiquetas (`tags`) de agente de IA seguem a régua do crm_manage_tags: as não marcadas ia_aplica viram sugestão.",
   inputSchema: createInputShape,
   category: "write",
   requiresRole: "agent",
@@ -380,6 +382,13 @@ export const crmCreateLead: McpToolDefinition<typeof createInputShape> = {
       tags: input.tags ?? [],
       source: input.source ?? "ai_agent",
     });
+    // "IA aplica sozinha" (1046) também aqui: sem isto o agente punha pela
+    // criação a etiqueta que o `crm_manage_tags` só sugeriria.
+    const regua =
+      ctx.actor.type === "ai_agent" && parsed.tags.length > 0
+        ? await separarListaDaIa(ctx.supabase, ctx.organizationId, parsed.tags, [])
+        : null;
+    if (regua) parsed.tags = regua.lista;
     // #2234 na CRIAÇÃO (#2302): a mesma conferência do `crm_update_lead`. Sem
     // ela, a chave nova deixava a IA cumprir a régua da etapa com um valor que
     // o cliente não disse. O campo recusado sai do insert; se a etapa o exige,
@@ -409,8 +418,10 @@ export const crmCreateLead: McpToolDefinition<typeof createInputShape> = {
         ...(custom_fields === undefined ? {} : { custom_fields }),
       },
     );
+    const etiquetas = await concluirReguaDoLead(ctx, (lead as { id: string }).id, regua);
     return {
       lead: await recortarLeadDoMcp(ctx, lead),
+      ...etiquetas,
       ...(conferencia.recusados.length > 0
         ? {
             campos_nao_gravados: conferencia.recusados,
@@ -420,6 +431,36 @@ export const crmCreateLead: McpToolDefinition<typeof createInputShape> = {
     };
   },
 };
+
+/**
+ * Depois que o handler aceitou a escrita: as etiquetas desmarcadas viram sugestão
+ * no negócio, e o modelo recebe o que foi sugerido e o que foi recusado — nunca
+ * pode dizer ao cliente que marcou o que só sugeriu.
+ */
+async function concluirReguaDoLead(
+  ctx: McpContext,
+  leadId: string,
+  regua: { sugerir: string[]; recusar: string[] } | null,
+): Promise<Record<string, unknown>> {
+  if (!regua || (regua.sugerir.length === 0 && regua.recusar.length === 0)) return {};
+  const s = await sugerirEtiquetasDaIa({
+    supabase: ctx.supabase,
+    organizationId: ctx.organizationId,
+    requestId: ctx.requestId,
+    actor: ctx.actor,
+    apiTokenId: ctx.apiTokenId,
+    alvo: "lead",
+    alvoId: leadId,
+    tags: regua.sugerir,
+  });
+  return {
+    etiquetas_sugeridas: s.sugeridas,
+    etiquetas_recusadas: regua.recusar,
+    ...(s.recusadasPelaEquipe.length > 0 ? { etiquetas_recusadas_pela_equipe: s.recusadasPelaEquipe } : {}),
+    ...(s.aplicadasSemFila.length > 0 ? { etiquetas_aplicadas: s.aplicadasSemFila } : {}),
+    ...avisosDaRegua({ sugeridas: s.sugeridas, recusadas: regua.recusar, recusadasPelaEquipe: s.recusadasPelaEquipe }),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // update
@@ -461,7 +502,8 @@ const updateInputShape = {
 export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
   name: "crm_update_lead",
   description:
-    "Atualiza campos editáveis de um lead. Stage transitions são via crm_move_lead_stage; status é gerenciado por triggers.",
+    "Atualiza campos editáveis de um lead. Stage transitions são via crm_move_lead_stage; status é gerenciado por triggers. " +
+    "Etiquetas (`tags`, lista inteira) de agente de IA seguem a régua do crm_manage_tags: as acrescentadas não marcadas ia_aplica viram sugestão.",
   inputSchema: updateInputShape,
   category: "write",
   requiresRole: "agent",
@@ -476,6 +518,29 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
     // cliente não disse volta como ERRO DE ENSINO para o modelo, com os outros
     // campos da mesma chamada seguindo gravando (`lib/mcp/conferencia-de-campos`).
     const conferencia = await conferirCamposPersonalizados(ctx, { leadId: lead_id }, parsed.custom_fields);
+    // "IA aplica sozinha" (1046): `tags` aqui é a lista INTEIRA. O que ela
+    // acrescenta passa pela mesma régua do `crm_manage_tags`; o que ela tira sai
+    // direto. Negócio que não é desta organização: segue sem régua e o handler
+    // devolve o 404 de sempre.
+    let regua: Awaited<ReturnType<typeof separarListaDaIa>> | null = null;
+    if (ctx.actor.type === "ai_agent" && parsed.tags !== undefined) {
+      const { data: atual, error: atualErr } = await ctx.supabase
+        .from("crm_leads")
+        .select("tags")
+        .eq("id", lead_id)
+        .eq("organization_id", ctx.organizationId)
+        .maybeSingle();
+      if (atualErr) throw new Error(atualErr.message);
+      if (atual) {
+        regua = await separarListaDaIa(
+          ctx.supabase,
+          ctx.organizationId,
+          parsed.tags,
+          ((atual as { tags?: string[] | null }).tags ?? []),
+        );
+        parsed.tags = regua.lista;
+      }
+    }
     const lead = await updateLeadHandler(
       ctx.supabase,
       {
@@ -488,8 +553,10 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
         ? parsed
         : { ...parsed, custom_fields: conferencia.custom_fields },
     );
+    const etiquetas = await concluirReguaDoLead(ctx, lead_id, regua);
     return {
       lead: await recortarLeadDoMcp(ctx, lead),
+      ...etiquetas,
       ...(conferencia.recusados.length > 0
         ? {
             campos_nao_gravados: conferencia.recusados,

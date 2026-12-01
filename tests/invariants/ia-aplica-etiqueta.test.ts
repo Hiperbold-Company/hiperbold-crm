@@ -2,12 +2,14 @@
  * Migration 1046 (C20 do v49): "IA aplica sozinha" por etiqueta e a fila
  * `ai_tag_suggestions`, contra o banco que o self-host instala.
  *
- *   1. `fn_definir_ia_aplica_etiqueta` marca/desmarca com a linha travada,
- *      converte entrada em texto, preserva cor, cura etiqueta em uso ao marcar,
- *      respeita o teto e só o servidor executa.
- *   2. O backfill (extraído da PRÓPRIA migration) marca tudo o que já existia no
- *      vocabulário da tela — curadas, sementes, em uso e regras `add_tag` — e só
- *      roda enquanto a função não existe (reaplicar o baseline não remarca nada).
+ *   1. `fn_definir_ia_aplica_etiqueta` grava a marca no campo À PARTE
+ *      `settings.tags_ia_aplica` (a lista curada não muda), com a normalização da
+ *      1023; recusa nome fora do vocabulário (`nao_existe`), devolve
+ *      `sem_mudanca` quando nada muda e só o servidor executa.
+ *   2. O bloco do backfill (extraído da PRÓPRIA migration) grava, na MESMA
+ *      instrução, o marcador no comentário da função: com o marcador é no-op; sem
+ *      ele, marca tudo o que já existia no vocabulário no campo à parte e grava o
+ *      marcador; a segunda passada não remarca etiqueta nova.
  *   3. `ai_tag_suggestions`: RLS isola as organizações, anon não alcança, um alvo
  *      por linha e uma pendente por alvo + etiqueta.
  *
@@ -33,14 +35,14 @@ const userB = randomUUID();
 const contatoA = randomUUID();
 const contatoB = randomUUID();
 
-const definir = async (o: string, tag: string, ligado: boolean, teto = 200): Promise<string> =>
-  (await pool.query("select public.fn_definir_ia_aplica_etiqueta($1,$2,$3,$4) as s", [o, tag, ligado, teto])).rows[0].s;
+const definir = async (o: string, tag: string, ligado: boolean): Promise<string> =>
+  (await pool.query("select public.fn_definir_ia_aplica_etiqueta($1,$2,$3) as s", [o, tag, ligado])).rows[0].s;
 
-const tags = async (o: string): Promise<unknown[]> =>
-  (await pool.query("select coalesce(settings->'tags','[]'::jsonb) as t from organizations where id=$1", [o])).rows[0].t;
+const settingsDe = async (c: Pick<pg.Pool, "query">, o: string): Promise<Record<string, unknown>> =>
+  (await c.query("select coalesce(settings,'{}'::jsonb) as s from organizations where id=$1", [o])).rows[0].s;
 
-/** O bloco do backfill, tirado da migration — nunca uma cópia escrita aqui. */
-function blocoDoBackfill(): string {
+/** O bloco do backfill + criação da função, tirado da migration — nunca uma cópia escrita aqui. */
+function blocoDaMigration(): string {
   const m = readFileSync(
     join(process.cwd(), "supabase/migrations/20261201121800_1046_ia_aplica_etiqueta.sql"),
     "utf8",
@@ -71,83 +73,153 @@ afterAll(async () => {
 });
 
 describe("1046: fn_definir_ia_aplica_etiqueta", () => {
-  it("marca entrada em texto (vira objeto) e em objeto (preserva a cor), e desmarca", async () => {
-    await pool.query(
-      `update organizations set settings='{"x":1,"tags":["vip",{"tag":"quente","cor":"#00ff00"}]}'::jsonb where id=$1`,
-      [orgA],
-    );
-    expect(await definir(orgA, "VIP", true)).toBe("definida");
+  it("marca no campo à parte (normalizada), sem tocar a lista curada; desmarca", async () => {
+    const curadas = ["vip", { tag: "Quente", cor: "#00ff00" }];
+    await pool.query(`update organizations set settings=$2::jsonb where id=$1`, [
+      orgA,
+      JSON.stringify({ x: 1, tags: curadas }),
+    ]);
+    expect(await definir(orgA, "  VIP ", true)).toBe("definida");
     expect(await definir(orgA, "quente", true)).toBe("definida");
-    expect(await tags(orgA)).toEqual([
-      { tag: "vip", ia_aplica: true },
-      { tag: "quente", cor: "#00ff00", ia_aplica: true },
-    ]);
-    expect(await definir(orgA, "quente", false)).toBe("definida");
-    expect(await tags(orgA)).toEqual([
-      { tag: "vip", ia_aplica: true },
-      { tag: "quente", cor: "#00ff00", ia_aplica: false },
-    ]);
-    const { rows } = await pool.query("select settings->'x' as x from organizations where id=$1", [orgA]);
-    expect(rows[0].x).toBe(1);
+    let s = await settingsDe(pool, orgA);
+    expect(s.tags_ia_aplica).toEqual(["vip", "quente"]);
+    expect(s.tags).toEqual(curadas);
+    expect(s.x).toBe(1);
+
+    expect(await definir(orgA, "Quente", false)).toBe("definida");
+    s = await settingsDe(pool, orgA);
+    expect(s.tags_ia_aplica).toEqual(["vip"]);
+    expect(s.tags).toEqual(curadas);
   });
 
-  it("marcar etiqueta fora da lista curada a acrescenta; desmarcar o que não está lá não grava nada", async () => {
+  it("nada a mudar devolve sem_mudanca e não grava", async () => {
+    const antes = await settingsDe(pool, orgA);
+    expect(await definir(orgA, "vip", true)).toBe("sem_mudanca");
+    expect(await definir(orgA, "quente", false)).toBe("sem_mudanca");
+    expect(await definir(orgA, "nunca-vista", false)).toBe("sem_mudanca");
+    expect(await settingsDe(pool, orgA)).toEqual(antes);
+  });
+
+  it("marcar nome fora do vocabulário inteiro é nao_existe; etiqueta só em uso (grafia legada) existe", async () => {
+    expect(await definir(orgA, "inventada", true)).toBe("nao_existe");
+    expect((await settingsDe(pool, orgA)).tags_ia_aplica).toEqual(["vip"]);
+    await pool.query("update contacts set tags=array['Em-Uso '] where id=$1", [contatoA]);
     expect(await definir(orgA, "em-uso", true)).toBe("definida");
-    expect((await tags(orgA)).at(-1)).toEqual({ tag: "em-uso", ia_aplica: true });
-    const antes = await tags(orgA);
-    expect(await definir(orgA, "nunca-vista", false)).toBe("definida");
-    expect(await tags(orgA)).toEqual(antes);
+    const s = await settingsDe(pool, orgA);
+    expect(s.tags_ia_aplica).toEqual(["vip", "em-uso"]);
+    // Marcar NÃO cura: a lista curada segue com duas entradas.
+    expect((s.tags as unknown[]).length).toBe(2);
   });
 
-  it("no teto devolve limite; argumento inválido é 22023", async () => {
-    expect(await definir(orgA, "mais-uma", true, 1)).toBe("limite");
+  it("argumento inválido é 22023; organização inexistente é organizacao_nao_encontrada", async () => {
     await expect(definir(orgA, "   ", true)).rejects.toMatchObject({ code: "22023" });
     expect(await definir(randomUUID(), "x", true)).toBe("organizacao_nao_encontrada");
   });
 
-  it("só o servidor executa", async () => {
-    const f = "fn_definir_ia_aplica_etiqueta(uuid,text,boolean,integer)";
+  it("só o servidor executa; a versão de 4 argumentos não existe", async () => {
+    const f = "fn_definir_ia_aplica_etiqueta(uuid,text,boolean)";
     const { rows } = await pool.query(`select
       has_function_privilege('anon','${f}','execute') as anon,
       has_function_privilege('authenticated','${f}','execute') as membro,
-      has_function_privilege('service_role','${f}','execute') as servidor`);
-    expect(rows[0]).toEqual({ anon: false, membro: false, servidor: true });
+      has_function_privilege('service_role','${f}','execute') as servidor,
+      to_regprocedure('public.fn_definir_ia_aplica_etiqueta(uuid,text,boolean,integer)') is null as sem_antiga`);
+    expect(rows[0]).toEqual({ anon: false, membro: false, servidor: true, sem_antiga: true });
   });
 });
 
-describe("1046: backfill único", () => {
-  it("marca curadas, sementes, em uso e regras; não toca quem já tinha a chave; não roda com a função existindo", async () => {
+const SEM_MARCADOR = "comment on function public.fn_definir_ia_aplica_etiqueta(uuid,text,boolean) is null";
+const comentario = async (c: Pick<pg.Pool, "query">): Promise<string | null> =>
+  (
+    await c.query(
+      "select obj_description('public.fn_definir_ia_aplica_etiqueta(uuid,text,boolean)'::regprocedure,'pg_proc') as d",
+    )
+  ).rows[0].d;
+
+describe("1046: backfill e marcador na mesma instrução", () => {
+  it("com o marcador é no-op; sem ele, marca curadas, sementes e em uso no campo à parte e grava o marcador; a segunda passada não remarca", async () => {
     const cliente = await pool.connect();
     try {
       await cliente.query("begin");
-      await cliente.query(
-        `update organizations set settings=$2::jsonb where id=$1`,
-        [orgB, JSON.stringify({ tags: ["curada", { tag: "desligada", ia_aplica: false }], canonical_conversation_tags: ["semente"] })],
-      );
+      const curadas = ["Curada", { tag: "outra", cor: "#00ff00" }];
+      await cliente.query(`update organizations set settings=$2::jsonb where id=$1`, [
+        orgB,
+        JSON.stringify({ tags: curadas, canonical_conversation_tags: ["semente"] }),
+      ]);
       await cliente.query("update contacts set tags=array['em-uso','curada'] where id=$1", [contatoB]);
 
-      // Com a função de pé (estado depois da 1046), o bloco é no-op.
-      await cliente.query(blocoDoBackfill());
-      const intacto = (await cliente.query("select settings->'tags' as t from organizations where id=$1", [orgB])).rows[0].t;
-      expect(intacto).toEqual(["curada", { tag: "desligada", ia_aplica: false }]);
+      // Baseline aplicado (marcador gravado na instalação): o backfill é pulado.
+      expect(await comentario(cliente)).toContain("[backfill_1046_feito]");
+      await cliente.query(blocoDaMigration());
+      expect((await settingsDe(cliente, orgB)).tags_ia_aplica).toBeUndefined();
 
-      // Banco antigo (sem a função): o bloco roda.
-      await cliente.query("drop function public.fn_definir_ia_aplica_etiqueta(uuid,text,boolean,integer)");
-      await cliente.query(blocoDoBackfill());
-      const depois = (await cliente.query("select settings->'tags' as t from organizations where id=$1", [orgB])).rows[0].t;
-      expect(depois).toEqual([
-        { tag: "curada", ia_aplica: true },
-        { tag: "desligada", ia_aplica: false },
-        { tag: "em-uso", ia_aplica: true },
-        { tag: "semente", ia_aplica: true },
-      ]);
+      // Banco que nunca concluiu o backfill (sem marcador): o bloco o faz E grava o marcador.
+      await cliente.query(SEM_MARCADOR);
+      await cliente.query(blocoDaMigration());
+      let s = await settingsDe(cliente, orgB);
+      expect(s.tags_ia_aplica).toEqual(["curada", "em-uso", "outra", "semente"]);
+      // A lista curada não muda: nada virou "do vocabulário" por causa do backfill.
+      expect(s.tags).toEqual(curadas);
+      expect(await comentario(cliente)).toContain("[backfill_1046_feito]");
+
+      // `create or replace` (reaplicar o baseline) preserva o marcador.
+      const def = (
+        await cliente.query(
+          "select pg_get_functiondef('public.fn_definir_ia_aplica_etiqueta(uuid,text,boolean)'::regprocedure) as d",
+        )
+      ).rows[0].d as string;
+      await cliente.query(def);
+      expect(await comentario(cliente)).toContain("[backfill_1046_feito]");
+
+      // Etiqueta criada depois + segunda passada do baseline: não é remarcada.
+      await cliente.query("update contacts set tags=array['em-uso','curada','nova-depois'] where id=$1", [contatoB]);
+      await cliente.query(blocoDaMigration());
+      s = await settingsDe(cliente, orgB);
+      expect(s.tags_ia_aplica).toEqual(["curada", "em-uso", "outra", "semente"]);
     } finally {
       await cliente.query("rollback");
       cliente.release();
     }
-    // O rollback devolveu a função.
-    const { rows } = await pool.query("select count(*)::int as n from pg_proc where proname='fn_definir_ia_aplica_etiqueta'");
-    expect(rows[0].n).toBe(1);
+    // O rollback devolveu o marcador e o estado.
+    expect(await comentario(pool)).toContain("[backfill_1046_feito]");
+  });
+
+  it("backfill que falha não grava o marcador: a passada seguinte tenta de novo", async () => {
+    const cliente = await pool.connect();
+    try {
+      await cliente.query("begin");
+      await cliente.query(SEM_MARCADOR);
+      // Sabotagem: o mesmo bloco, com um erro no meio do laço.
+      const sabotado = blocoDaMigration().replace(
+        "      if jsonb_array_length(v_marcadas) > 0 then",
+        "      perform 1/0;\n      if jsonb_array_length(v_marcadas) > 0 then",
+      );
+      expect(sabotado).not.toBe(blocoDaMigration());
+      await cliente.query("savepoint s");
+      await expect(cliente.query(sabotado)).rejects.toMatchObject({ code: "22012" });
+      await cliente.query("rollback to savepoint s");
+      expect(await comentario(cliente)).toBeNull();
+    } finally {
+      await cliente.query("rollback");
+      cliente.release();
+    }
+  });
+
+  it("organização sem vocabulário nenhum não ganha o campo", async () => {
+    const cliente = await pool.connect();
+    try {
+      await cliente.query("begin");
+      const vazia = randomUUID();
+      await cliente.query(
+        "insert into organizations(id,slug,legal_name,display_name) values($1::uuid,$1::text,'Vazia','Vazia')",
+        [vazia],
+      );
+      await cliente.query(SEM_MARCADOR);
+      await cliente.query(blocoDaMigration());
+      expect((await settingsDe(cliente, vazia)).tags_ia_aplica).toBeUndefined();
+    } finally {
+      await cliente.query("rollback");
+      cliente.release();
+    }
   });
 });
 

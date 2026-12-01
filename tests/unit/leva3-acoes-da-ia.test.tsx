@@ -218,6 +218,16 @@ describe("PUT /api/v1/ai/skills/[name]/ligada", () => {
     expect(admin.chamadas).toHaveLength(0);
   });
 
+  it("nome com escape inválido (URIError no decode) → 400, sem tocar no banco", async () => {
+    autorizar();
+    const admin = adminDaRota({});
+    vi.mocked(createAdminClient).mockReturnValue(admin as never);
+    const { PUT } = await import("@/app/api/v1/ai/skills/[name]/ligada/route");
+    const res = await PUT(put("x", { ligada: false }), { params: Promise.resolve({ name: "%E0%A4%A" }) });
+    expect(res.status).toBe(400);
+    expect(admin.chamadas).toHaveLength(0);
+  });
+
   it("skill que a organização não enxerga → 404", async () => {
     autorizar();
     const admin = adminDaRota({ ponteiros: [] });

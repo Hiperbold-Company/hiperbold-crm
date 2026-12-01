@@ -15588,7 +15588,7 @@
   "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.": "Off: no agent uses this action until it is turned on again. The text and versions stay saved.",
   "Erro ao ligar ou desligar a ação.": "Error turning the action on or off.",
   "Ação não encontrada nesta organização.": "Action not found in this organization.",
-  "O vocabulário chegou ao limite de etiquetas. Exclua ou junte alguma antes.": "The vocabulary has reached the tag limit. Delete or merge one first.",
+  "Esta etiqueta não existe mais nesta organização. Recarregue a página.": "This tag no longer exists in this organization. Reload the page.",
   "A IA vai aplicar esta etiqueta sozinha.": "The AI will apply this tag on its own.",
   "A IA vai só sugerir esta etiqueta para a equipe aprovar.": "The AI will only suggest this tag for the team to approve.",
   "IA aplica sozinha": "AI applies on its own",

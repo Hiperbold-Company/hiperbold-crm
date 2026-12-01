@@ -10,6 +10,8 @@ vi.mock("@/lib/supabase/server",()=>({createClient:vi.fn()}));
 vi.mock("@/lib/auth/server",()=>({mfaEmDivida:vi.fn().mockResolvedValue(false)}));
 vi.mock("@/lib/audit",()=>({audit:vi.fn()}));
 vi.mock("@/lib/impersonate/support",()=>({requireSupportWrite:vi.fn().mockResolvedValue(null)}));
+// A marca "IA aplica sozinha" acompanha renomear/juntar/excluir pelo admin (1046): dublê, nunca o banco.
+vi.mock("@/lib/supabase/admin",()=>({createAdminClient:()=>({rpc:vi.fn().mockResolvedValue({data:"sem_mudanca",error:null})})}));
 const rpc=vi.fn();
 const row={tag:"Loja Z — 2024",uso_em_contatos:0,uso_em_leads:0,uso_em_conversas:0,em_regras:0,cor:null,descricao:null,no_vocabulario:true};
 const routes=[['contato',contacts],['conversa',conversations],['vocabulário',vocabulary]] as const;

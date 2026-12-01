@@ -1,4 +1,4 @@
--- manifest: **"IA aplica sozinha" por etiqueta e sugestões de etiqueta da IA (fork Hiperbold, C20 do v49).** Cada entrada de `organizations.settings.tags` ganha `ia_aplica` (ausente = falso): marcada, o agente de IA aplica a etiqueta sozinho; desmarcada, ele só SUGERE, e a sugestão nasce em `ai_tag_suggestions` para a equipe aprovar ou recusar em IA › Sugestões. Backfill ÚNICO (só roda enquanto `fn_definir_ia_aplica_etiqueta` não existe): toda etiqueta que já existe no vocabulário da tela (curadas, sementes, em uso e regras `add_tag`) fica marcada, então nada que a IA já aplicava muda; só etiqueta nova nasce desmarcada. `fn_definir_ia_aplica_etiqueta` grava a marca com a linha travada (só service_role). Espelho no apêndice do `supabase/baseline.sql`.
+-- manifest: **"IA aplica sozinha" por etiqueta e sugestões de etiqueta da IA (fork Hiperbold, C20 do v49).** As etiquetas marcadas ficam num campo à parte, `organizations.settings.tags_ia_aplica` (chaves `left(lower(btrim(nome)), 40)`); marcada, o agente de IA aplica a etiqueta sozinho; desmarcada, ele só SUGERE, e a sugestão nasce em `ai_tag_suggestions` para a equipe aprovar ou recusar em IA › Sugestões. Backfill ÚNICO guardado por um marcador no comentário de `fn_definir_ia_aplica_etiqueta`, gravado no mesmo `do` do backfill (os dois caem ou ficam juntos no `update.sh`): toda etiqueta que já existe no vocabulário da tela (curadas, sementes, em uso e regras `add_tag`) fica marcada no campo à parte, sem tocar a lista curada; só etiqueta nova nasce desmarcada. A função marca/desmarca com a linha travada (só service_role) e devolve definida | sem_mudanca | nao_existe | organizacao_nao_encontrada. Espelho no apêndice do `supabase/baseline.sql`.
 -- Cria função: entra ANTES da VARREDURA anon.
 
 -- (1) A fila das sugestões. Um alvo só por linha (contato, negócio OU conversa), cada um com FK:
@@ -47,92 +47,17 @@ grant select, insert, update, delete on public.ai_tag_suggestions to service_rol
 comment on table public.ai_tag_suggestions is
   'Migration 1046 (fork Hiperbold): etiqueta que o agente de IA quis pôr e não está marcada "IA aplica sozinha" no vocabulário. A equipe aprova (a etiqueta é aplicada) ou recusa em IA › Sugestões; os dois são auditados. Um alvo por linha, uma pendente por alvo + etiqueta.';
 
--- (2) Backfill ÚNICO: as etiquetas que já existem continuam automáticas. Guardado pela
--- existência da função criada logo abaixo: roda na primeira aplicação (banco antigo ou novo) e
--- nunca mais — reaplicar o baseline no `update.sh` não pode marcar a etiqueta criada depois.
-do $hb_1046_backfill$
-declare
-  r        record;
-  v_curadas jsonb;
-  v_novas   jsonb;
-  v_extras  jsonb;
-begin
-  if exists (
-    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public' and p.proname = 'fn_definir_ia_aplica_etiqueta'
-  ) then
-    return;
-  end if;
+-- (2) Marcar/desmarcar "IA aplica sozinha" numa etiqueta, com a linha da organização travada
+-- (mesmo molde da 1023). Grava SÓ `settings.tags_ia_aplica`; a lista curada não é tocada.
+-- Marcar exige que o nome exista no vocabulário inteiro da tela (curadas, sementes, em uso,
+-- regras `add_tag`): senão `nao_existe`. Nada a mudar: `sem_mudanca` (quem chama não audita).
+-- A versão de 4 argumentos (que curava a etiqueta ao marcar) sai.
+drop function if exists public.fn_definir_ia_aplica_etiqueta(uuid, text, boolean, integer);
 
-  for r in select o.id, coalesce(o.settings, '{}'::jsonb) as s from public.organizations o for update loop
-    v_curadas := case when jsonb_typeof(r.s -> 'tags') = 'array' then r.s -> 'tags' else '[]'::jsonb end;
-
-    -- (a) as curadas ganham a marca (texto vira objeto; quem já tem a chave fica como está).
-    select coalesce(jsonb_agg(
-             case
-               when jsonb_typeof(e.v) = 'string' and btrim(e.v #>> '{}') <> ''
-                 then jsonb_build_object('tag', btrim(e.v #>> '{}'), 'ia_aplica', true)
-               when jsonb_typeof(e.v) = 'object' and coalesce(btrim(e.v ->> 'tag'), '') <> '' and not (e.v ? 'ia_aplica')
-                 then e.v || jsonb_build_object('ia_aplica', true)
-               else e.v
-             end order by e.ord), '[]'::jsonb)
-      into v_novas
-      from jsonb_array_elements(v_curadas) with ordinality as e(v, ord);
-
-    -- (b) o resto do vocabulário da tela (sementes, em uso, regras `add_tag`) ENTRA no vocabulário
-    -- curado já marcado — a mesma união de `fn_vocabulario_de_tags_pagina`, grafia com caixa vencendo.
-    select coalesce(jsonb_agg(jsonb_build_object('tag', x.tag, 'ia_aplica', true) order by x.chave), '[]'::jsonb)
-      into v_extras
-      from (
-        select (array_agg(b.tag order by (b.tag = lower(b.tag)), b.tag))[1] as tag, lower(b.tag) as chave
-          from (
-            select btrim(semente #>> '{}') as tag
-              from jsonb_array_elements(
-                     case when jsonb_typeof(r.s -> 'canonical_conversation_tags') = 'array'
-                          then r.s -> 'canonical_conversation_tags' else '[]'::jsonb end) as semente
-            union all
-            select btrim(t.valor) from public.contacts c, unnest(coalesce(c.tags, '{}'::text[])) as t(valor)
-             where c.organization_id = r.id
-            union all
-            select btrim(t.valor) from public.crm_leads l, unnest(coalesce(l.tags, '{}'::text[])) as t(valor)
-             where l.organization_id = r.id
-            union all
-            select btrim(t.valor) from public.conversations v, unnest(coalesce(v.tags, '{}'::text[])) as t(valor)
-             where v.organization_id = r.id
-            union all
-            select btrim(etiqueta.valor #>> '{}')
-              from public.automation_rules ar
-              cross join lateral jsonb_array_elements(coalesce(ar.actions, '[]'::jsonb)) as acao(valor)
-              cross join lateral jsonb_array_elements(
-                case when jsonb_typeof(acao.valor -> 'config' -> 'tags') = 'array'
-                     then acao.valor -> 'config' -> 'tags' else '[]'::jsonb end) as etiqueta(valor)
-             where ar.organization_id = r.id and acao.valor ->> 'type' = 'add_tag'
-          ) b
-         where b.tag is not null and b.tag <> '' and char_length(b.tag) <= 60
-         group by lower(b.tag)
-      ) x
-     where not exists (
-       select 1 from jsonb_array_elements(v_novas) as c(v)
-        where lower(btrim(coalesce(c.v ->> 'tag', c.v #>> '{}'))) = x.chave
-     );
-
-    if v_novas is distinct from v_curadas or jsonb_array_length(v_extras) > 0 then
-      update public.organizations o
-         set settings = jsonb_set(r.s, '{tags}', v_novas || v_extras, true)
-       where o.id = r.id;
-    end if;
-  end loop;
-end
-$hb_1046_backfill$;
-
--- (3) Marcar/desmarcar "IA aplica sozinha" numa etiqueta, com a linha da organização travada
--- (mesmo molde da 1023). Etiqueta em uso fora da lista curada entra nela ao ser MARCADA — marcar
--- é curar, como dar cor. Desmarcar o que não está na lista não muda nada (ausente já é falso).
 create or replace function public.fn_definir_ia_aplica_etiqueta(
   p_org    uuid,
   p_tag    text,
-  p_ligado boolean,
-  p_teto   integer
+  p_ligado boolean
 ) returns text
     language plpgsql
     volatile
@@ -141,11 +66,12 @@ create or replace function public.fn_definir_ia_aplica_etiqueta(
 as $$
 declare
   v_settings jsonb;
-  v_curadas  jsonb;
-  v_nome     text := btrim(coalesce(p_tag, ''));
-  v_achou    boolean;
+  v_marcadas jsonb;
+  -- A mesma normalização de `fn_acrescentar_etiqueta_ao_vocabulario` (1023).
+  v_nome     text := left(lower(btrim(coalesce(p_tag, ''))), 40);
+  v_existe   boolean;
 begin
-  if p_org is null or p_ligado is null or v_nome = '' or char_length(v_nome) > 60 then
+  if p_org is null or p_ligado is null or v_nome = '' then
     raise exception 'etiqueta_argumento_invalido' using errcode = '22023';
   end if;
   if not public.fn_billing_e_servidor()
@@ -163,44 +89,168 @@ begin
     return 'organizacao_nao_encontrada';
   end if;
 
-  v_curadas := case when jsonb_typeof(v_settings -> 'tags') = 'array' then v_settings -> 'tags' else '[]'::jsonb end;
+  v_marcadas := case when jsonb_typeof(v_settings -> 'tags_ia_aplica') = 'array'
+                     then v_settings -> 'tags_ia_aplica' else '[]'::jsonb end;
 
-  select exists (
-    select 1 from jsonb_array_elements(v_curadas) as e(v)
-     where lower(btrim(coalesce(e.v ->> 'tag', e.v #>> '{}'))) = lower(v_nome)
-  ) into v_achou;
-
-  if v_achou then
-    select jsonb_agg(
-             case when lower(btrim(coalesce(e.v ->> 'tag', e.v #>> '{}'))) = lower(v_nome)
-                  then (case when jsonb_typeof(e.v) = 'string' then jsonb_build_object('tag', btrim(e.v #>> '{}'))
-                             else e.v end) || jsonb_build_object('ia_aplica', p_ligado)
-                  else e.v end
-             order by e.ord)
-      into v_curadas
-      from jsonb_array_elements(v_curadas) with ordinality as e(v, ord);
-  elsif p_ligado then
-    if jsonb_array_length(v_curadas) >= coalesce(p_teto, 200) then
-      return 'limite';
+  if exists (
+    select 1 from jsonb_array_elements_text(v_marcadas) as e(v)
+     where left(lower(btrim(e.v)), 40) = v_nome
+  ) then
+    if p_ligado then
+      return 'sem_mudanca';
     end if;
-    v_curadas := v_curadas || jsonb_build_array(jsonb_build_object('tag', v_nome, 'ia_aplica', true));
+    select coalesce(jsonb_agg(e.v order by e.ord), '[]'::jsonb)
+      into v_marcadas
+      from jsonb_array_elements(v_marcadas) with ordinality as e(v, ord)
+     where left(lower(btrim(coalesce(e.v #>> '{}', ''))), 40) <> v_nome;
   else
-    return 'definida';
+    if not p_ligado then
+      return 'sem_mudanca';
+    end if;
+
+    -- O nome tem de existir no vocabulário da tela. Do mais barato ao mais caro.
+    v_existe := exists (
+      select 1
+        from jsonb_array_elements(
+               case when jsonb_typeof(v_settings -> 'tags') = 'array' then v_settings -> 'tags' else '[]'::jsonb end) as c(v)
+       where left(lower(btrim(case jsonb_typeof(c.v) when 'string' then c.v #>> '{}'
+                                                     when 'object' then coalesce(c.v ->> 'tag', '')
+                                                     else '' end)), 40) = v_nome
+    ) or exists (
+      select 1
+        from jsonb_array_elements_text(
+               case when jsonb_typeof(v_settings -> 'canonical_conversation_tags') = 'array'
+                    then v_settings -> 'canonical_conversation_tags' else '[]'::jsonb end) as s(v)
+       where left(lower(btrim(s.v)), 40) = v_nome
+    );
+    -- Em uso, pela forma já normalizada (o índice GIN de `tags` responde)…
+    if not v_existe then
+      v_existe := exists (select 1 from public.contacts c where c.organization_id = p_org and c.tags @> array[v_nome])
+               or exists (select 1 from public.crm_leads l where l.organization_id = p_org and l.tags @> array[v_nome])
+               or exists (select 1 from public.conversations v where v.organization_id = p_org and v.tags @> array[v_nome]);
+    end if;
+    -- …e pela grafia legada (caixa mista, espaço), que só a varredura alcança.
+    if not v_existe then
+      v_existe := exists (
+                    select 1 from public.contacts c, unnest(coalesce(c.tags, '{}'::text[])) as t(v)
+                     where c.organization_id = p_org and left(lower(btrim(t.v)), 40) = v_nome)
+               or exists (
+                    select 1 from public.crm_leads l, unnest(coalesce(l.tags, '{}'::text[])) as t(v)
+                     where l.organization_id = p_org and left(lower(btrim(t.v)), 40) = v_nome)
+               or exists (
+                    select 1 from public.conversations v, unnest(coalesce(v.tags, '{}'::text[])) as t(valor)
+                     where v.organization_id = p_org and left(lower(btrim(t.valor)), 40) = v_nome);
+    end if;
+    if not v_existe then
+      v_existe := exists (
+        select 1
+          from public.automation_rules ar
+          cross join lateral jsonb_array_elements(
+            case when jsonb_typeof(ar.actions) = 'array' then ar.actions else '[]'::jsonb end) as acao(valor)
+          cross join lateral jsonb_array_elements(
+            case when jsonb_typeof(acao.valor -> 'config' -> 'tags') = 'array'
+                 then acao.valor -> 'config' -> 'tags' else '[]'::jsonb end) as etiqueta(valor)
+         where ar.organization_id = p_org
+           and acao.valor ->> 'type' = 'add_tag'
+           and left(lower(btrim(coalesce(etiqueta.valor #>> '{}', ''))), 40) = v_nome
+      );
+    end if;
+    if not v_existe then
+      return 'nao_existe';
+    end if;
+
+    v_marcadas := v_marcadas || to_jsonb(v_nome);
   end if;
 
   update public.organizations o
-     set settings = jsonb_set(v_settings, '{tags}', v_curadas, true)
+     set settings = jsonb_set(v_settings, '{tags_ia_aplica}', v_marcadas, true)
    where o.id = p_org;
   return 'definida';
 end;
 $$;
 
-comment on function public.fn_definir_ia_aplica_etiqueta(uuid, text, boolean, integer) is
-  'Marca ou desmarca "IA aplica sozinha" (ia_aplica) numa etiqueta de organizations.settings.tags, com a linha travada. Devolve definida | limite | organizacao_nao_encontrada. Servidor, manager da organização ou admin de plataforma; senão 42501.';
-
-revoke execute on function public.fn_definir_ia_aplica_etiqueta(uuid, text, boolean, integer)
+revoke execute on function public.fn_definir_ia_aplica_etiqueta(uuid, text, boolean)
   from public, anon, authenticated;
-grant execute on function public.fn_definir_ia_aplica_etiqueta(uuid, text, boolean, integer)
+grant execute on function public.fn_definir_ia_aplica_etiqueta(uuid, text, boolean)
   to service_role;
+
+-- (3) Backfill ÚNICO. As etiquetas que já existem no dia da migração continuam automáticas: a
+-- marca vai para o campo À PARTE `organizations.settings.tags_ia_aplica` (chaves
+-- `left(lower(btrim(nome)), 40)`), e NÃO para a lista curada `settings.tags` — o backfill não
+-- cura nada, não gasta o teto de 200 da lista curada e não faz etiqueta nenhuma virar "do
+-- vocabulário" por causa dele.
+--
+-- ⚠️ O MARCADOR CAI JUNTO COM O BACKFILL. O `update.sh` aplica o baseline com `psql` sem
+-- `ON_ERROR_STOP` e sem transação única. A guarda não é a existência da função (criada acima, em
+-- outra instrução: um backfill que falhasse ficaria perdido para sempre), e sim o marcador
+-- `[backfill_1046_feito]` no COMMENT da função, gravado DENTRO deste mesmo `do`: backfill e marcador caem
+-- ou ficam juntos. `create or replace` preserva o comentário, então a segunda passada do
+-- baseline pula o backfill e etiqueta criada depois NÃO é remarcada. O comentário da função só é
+-- escrito aqui — um `comment on function` solto apagaria o marcador.
+do $hb_1046_backfill$
+declare
+  r          record;
+  v_marcadas jsonb;
+begin
+  if coalesce(obj_description('public.fn_definir_ia_aplica_etiqueta(uuid,text,boolean)'::regprocedure, 'pg_proc'), '')
+     not like '%[backfill_1046_feito]%'
+  then
+    for r in select o.id, coalesce(o.settings, '{}'::jsonb) as s from public.organizations o for update loop
+      -- O vocabulário da tela (a mesma união de `fn_vocabulario_de_tags_pagina`): curadas,
+      -- sementes, em uso (contatos, negócios, conversas) e regras `add_tag`. Mais o que já
+      -- estiver no campo (nada, salvo banco de desenvolvimento).
+      select coalesce(jsonb_agg(x.chave order by x.chave), '[]'::jsonb)
+        into v_marcadas
+        from (
+          select distinct left(lower(btrim(b.tag)), 40) as chave
+            from (
+              select case jsonb_typeof(c.v) when 'string' then c.v #>> '{}'
+                                            when 'object' then c.v ->> 'tag' end as tag
+                from jsonb_array_elements(
+                       case when jsonb_typeof(r.s -> 'tags') = 'array' then r.s -> 'tags' else '[]'::jsonb end) as c(v)
+              union all
+              select semente.v
+                from jsonb_array_elements_text(
+                       case when jsonb_typeof(r.s -> 'canonical_conversation_tags') = 'array'
+                            then r.s -> 'canonical_conversation_tags' else '[]'::jsonb end) as semente(v)
+              union all
+              select marcada.v
+                from jsonb_array_elements_text(
+                       case when jsonb_typeof(r.s -> 'tags_ia_aplica') = 'array'
+                            then r.s -> 'tags_ia_aplica' else '[]'::jsonb end) as marcada(v)
+              union all
+              select t.valor from public.contacts c, unnest(coalesce(c.tags, '{}'::text[])) as t(valor)
+               where c.organization_id = r.id
+              union all
+              select t.valor from public.crm_leads l, unnest(coalesce(l.tags, '{}'::text[])) as t(valor)
+               where l.organization_id = r.id
+              union all
+              select t.valor from public.conversations v, unnest(coalesce(v.tags, '{}'::text[])) as t(valor)
+               where v.organization_id = r.id
+              union all
+              select etiqueta.valor #>> '{}'
+                from public.automation_rules ar
+                cross join lateral jsonb_array_elements(
+                  case when jsonb_typeof(ar.actions) = 'array' then ar.actions else '[]'::jsonb end) as acao(valor)
+                cross join lateral jsonb_array_elements(
+                  case when jsonb_typeof(acao.valor -> 'config' -> 'tags') = 'array'
+                       then acao.valor -> 'config' -> 'tags' else '[]'::jsonb end) as etiqueta(valor)
+               where ar.organization_id = r.id and acao.valor ->> 'type' = 'add_tag'
+            ) b
+           where b.tag is not null and btrim(b.tag) <> ''
+        ) x;
+
+      if jsonb_array_length(v_marcadas) > 0 then
+        update public.organizations o
+           set settings = jsonb_set(coalesce(o.settings, '{}'::jsonb), '{tags_ia_aplica}', v_marcadas, true)
+         where o.id = r.id;
+      end if;
+    end loop;
+  end if;
+
+  execute format('comment on function public.fn_definir_ia_aplica_etiqueta(uuid, text, boolean) is %L',
+                 'Marca ou desmarca "IA aplica sozinha" numa etiqueta: grava a chave left(lower(btrim(nome)), 40) em organizations.settings.tags_ia_aplica, com a linha travada; a lista curada (settings.tags) não é tocada. Devolve definida | sem_mudanca | nao_existe (marcar nome fora do vocabulário da tela) | organizacao_nao_encontrada. Servidor, manager da organização ou admin de plataforma; senão 42501. [backfill_1046_feito]');
+end
+$hb_1046_backfill$;
 
 notify pgrst, 'reload schema';

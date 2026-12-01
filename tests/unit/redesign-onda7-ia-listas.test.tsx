@@ -203,7 +203,13 @@ describe("Memória — onda 7", () => {
 describe("Sugestões da IA — onda 7", () => {
   beforeEach(() => {
     apiGet.mockReset();
-    apiGet.mockResolvedValue({
+    // A segunda fonte da tela (sugestões de etiqueta da IA, 1046) tem rota própria:
+    // sem esta separação ela recebia o payload das próximas ações e duplicava a contagem.
+    apiGet.mockImplementation(async (caminho: string) =>
+      caminho === "/api/v1/tag-suggestions" ? { data: { pending: [], history: [] } } : PROXIMAS_ACOES,
+    );
+  });
+  const PROXIMAS_ACOES = {
       data: {
         pending: [
           { lead_id: "l1", lead_title: "Maria", stage_name: "Proposta", contact_name: "Maria Souza", next_action: "Ligar amanhã", seq: 1, proposed_at: "2026-11-20T10:00:00Z" },
@@ -212,8 +218,7 @@ describe("Sugestões da IA — onda 7", () => {
           { activity_id: "h1", lead_id: "l2", lead_title: "João", decision: "dismiss", next_action: "Mandar e-mail", decided_by: "Ana", decided_at: "2026-11-19T10:00:00Z" },
         ],
       },
-    });
-  });
+  };
 
   it("desligada: abas Aguardando decisão / Já decididas, sem tabela", async () => {
     envolver(false, <ProposalsList canDecide />);
