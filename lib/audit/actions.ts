@@ -448,6 +448,10 @@ export const AUDIT_ACTIONS = [
   "ai.skill_saved",
   // Rollback para uma versão anterior (Fase 5): move o ponteiro sem criar versão.
   "ai.skill_restored",
+  // Chave liga/desliga da tela Ações da IA (migration 1043): tira/devolve a skill de todos os
+  // agentes da organização sem desinstalar. Muda o comportamento do agente, então é auditada.
+  "ai.skill_enabled",
+  "ai.skill_disabled",
   "ai.router_created",
   "ai.router_updated",
   "ai.router_deleted",

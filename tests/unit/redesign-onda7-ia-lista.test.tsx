@@ -41,6 +41,7 @@ vi.mock("@/hooks/ai/useSkills", () => ({
   useInstallSkill: () => ({ mutate: vi.fn(), isPending: false }),
   useUninstallSkill: () => ({ mutate: vi.fn(), isPending: false }),
   useImportSkill: () => ({ mutate: vi.fn(), isPending: false }),
+  useLigarSkill: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/app/app/ai/skills/_components/EditorDeSkill", () => ({ EditorDeSkill: () => null }));
 vi.mock("@/hooks/ai/useAgentInbox", () => ({
@@ -157,7 +158,7 @@ describe("Ações da IA — onda 7", () => {
     envolver(<SkillsClient initialState={h.skills as never} />, true);
     expect(screen.queryByText("Skills instaladas")).toBeNull();
     expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
-      "Ação", "Origem", "Atualizada em", "Status",
+      "Ação", "Agentes", "Usos no mês", "Status", "Ligada",
     ]);
     expect(screen.getByText("agendamento")).toBeTruthy();
     expect(screen.getByText("objecao-preco")).toBeTruthy();

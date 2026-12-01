@@ -18,7 +18,15 @@ export interface ComparativoSkill {
   resumo: string;
 }
 
-export interface InstalledSkill {
+/** Extras da linha no redesign (B2/B4/B5). `null` = não foi possível ler; a tela mostra "—". */
+export interface ExtrasDaAcao {
+  /** Agentes publicados que usam a ação; vazio quando ela está desligada. */
+  agentes?: Array<{ id: string; name: string }> | null;
+  usos_no_mes?: number | null;
+  ligada?: boolean | null;
+}
+
+export interface InstalledSkill extends ExtrasDaAcao {
   name: string;
   description: string;
   version_id: string;
@@ -29,7 +37,7 @@ export interface InstalledSkill {
   comparativo: ComparativoSkill | null;
   updated_at: string;
 }
-export interface CatalogSkill {
+export interface CatalogSkill extends ExtrasDaAcao {
   name: string;
   description: string;
 }
@@ -151,6 +159,19 @@ export function useUninstallSkill() {
   return useMutation({
     mutationFn: (name: string) =>
       apiClient.delete<{ data: { name: string } }>(`/api/v1/ai/skills/${encodeURIComponent(name)}`),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** PUT — liga ou desliga a ação para todos os agentes da organização (sem desinstalar). */
+export function useLigarSkill() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, ligada }: { name: string; ligada: boolean }) =>
+      apiClient.put<{ data: { name: string; ligada: boolean } }>(
+        `/api/v1/ai/skills/${encodeURIComponent(name)}/ligada`,
+        { ligada },
+      ),
     onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
   });
 }

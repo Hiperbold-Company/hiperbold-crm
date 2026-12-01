@@ -15576,5 +15576,16 @@
   "Incluído no seu plano": "Included in your plan",
   "Disponível no plano {plano}": "Available on the {plano} plan",
   "Depende do plano": "Depends on the plan",
-  "Funções que o plano contratado inclui ou não. Não se ligam aqui: o plano decide.": "Features the contracted plan includes or not. They are not switched on here: the plan decides."
+  "Funções que o plano contratado inclui ou não. Não se ligam aqui: o plano decide.": "Features the contracted plan includes or not. They are not switched on here: the plan decides.",
+  "ligada — volta a valer para os agentes desta organização.": "turned on: it applies again to this organization's agents.",
+  "desligada — nenhum agente desta organização usa mais esta ação.": "turned off: no agent in this organization uses this action anymore.",
+  "Ligar a ação {nome}": "Turn on the action {nome}",
+  "Desligar a ação {nome}": "Turn off the action {nome}",
+  "Desligadas": "Off",
+  "Ações ligadas": "Actions on",
+  "Usos no mês": "Uses this month",
+  "Agentes que usam": "Agents using it",
+  "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.": "Off: no agent uses this action until it is turned on again. The text and versions stay saved.",
+  "Erro ao ligar ou desligar a ação.": "Error turning the action on or off.",
+  "Ação não encontrada nesta organização.": "Action not found in this organization."
 }
