@@ -15469,5 +15469,13 @@
   "de concordância": "agreement",
   "Há outros tipos que não cabem na lista.": "There are other types that do not fit in the list.",
   "Onde é usada": "Where it is used",
-  "Não usada": "Not used"
+  "Não usada": "Not used",
+  "Criadas": "Created",
+  "Com falha": "Failed",
+  "Já existiam": "Already existed",
+  "Importado por": "Imported by",
+  "Importando": "Importing",
+  "Nenhuma importação ainda": "No imports yet",
+  "Quando você importar uma planilha de contatos, ela aparece aqui com o resultado de cada arquivo.": "When you import a contacts spreadsheet, it shows up here with the result of each file.",
+  "Não foi possível carregar as importações": "Could not load the imports"
 }

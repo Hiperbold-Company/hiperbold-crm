@@ -11910,5 +11910,13 @@
   "de concordância": "uyum",
   "Há outros tipos que não cabem na lista.": "Listeye sığmayan başka türler var.",
   "Onde é usada": "Nerede kullanılıyor",
-  "Não usada": "Kullanılmıyor"
+  "Não usada": "Kullanılmıyor",
+  "Criadas": "Oluşturulan",
+  "Com falha": "Hatalı",
+  "Já existiam": "Zaten vardı",
+  "Importado por": "İçe aktaran",
+  "Importando": "İçe aktarılıyor",
+  "Nenhuma importação ainda": "Henüz içe aktarma yok",
+  "Quando você importar uma planilha de contatos, ela aparece aqui com o resultado de cada arquivo.": "Bir kişi tablosu içe aktardığınızda, her dosyanın sonucuyla birlikte burada görünür.",
+  "Não foi possível carregar as importações": "İçe aktarmalar yüklenemedi"
 }

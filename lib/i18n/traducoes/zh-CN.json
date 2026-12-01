@@ -7042,5 +7042,17 @@
   "de concordância": "一致",
   "Há outros tipos que não cabem na lista.": "还有其他类型未在列表中显示。",
   "Onde é usada": "使用位置",
-  "Não usada": "未使用"
+  "Não usada": "未使用",
+  "Importações": "导入记录",
+  "Arquivo": "文件",
+  "Linhas": "行数",
+  "Criadas": "已创建",
+  "Com falha": "失败",
+  "Já existiam": "已存在",
+  "Importado por": "导入者",
+  "Importando": "导入中",
+  "Na fila": "排队中",
+  "Nenhuma importação ainda": "暂无导入记录",
+  "Quando você importar uma planilha de contatos, ela aparece aqui com o resultado de cada arquivo.": "导入联系人表格后，这里会显示每个文件的结果。",
+  "Não foi possível carregar as importações": "无法加载导入记录"
 }
