@@ -29977,6 +29977,12 @@ export const DICIONARIO: Traducoes = {
   "Não aparece no menu": { es: "No aparece en el menú" },
   "Onde é usada": { es: "Dónde se usa" },
   "Não usada": { es: "No usada" },
+  "Pedir acesso": { es: "Pedir acceso" },
+  "Você já pediu nas últimas 24 h": { es: "Ya lo pediste en las últimas 24 h" },
+  "Muitos pedidos. Tente de novo mais tarde.": { es: "Demasiados pedidos. Inténtalo de nuevo más tarde." },
+  "Não foi possível entender o pedido.": { es: "No se pudo entender el pedido." },
+  "Não há administrador para avisar. Fale com quem cuida do sistema.": { es: "No hay administrador a quien avisar. Habla con quien se encarga del sistema." },
+  "Não foi possível enviar o pedido agora.": { es: "No se pudo enviar el pedido ahora." },
 };
 
 /**

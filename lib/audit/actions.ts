@@ -1800,6 +1800,8 @@ export const AUDIT_ACTIONS = [
    * voltou ao padrão; nunca valor de contato.
    */
   "pipeline.card_lines_updated",
+  /** "Pedir acesso" da tela 403: o pedido virou aviso para os administradores. */
+  "access.requested",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { PedirAcesso } from "@/components/redesign/PedirAcesso";
 import { QuemPodeLiberar } from "@/components/redesign/QuemPodeLiberar";
 import { administradoresParaLiberar } from "@/lib/auth/quem-pode-liberar";
 
@@ -45,6 +46,7 @@ export default async function ForbiddenPage() {
           idioma={idioma}
         >
           <QuemPodeLiberar nomes={administradores} idioma={idioma} />
+          {user ? <PedirAcesso /> : null}
         </PaginaDoSistema>
       </IdiomaProvider>
     );
