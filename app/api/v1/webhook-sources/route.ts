@@ -33,6 +33,7 @@ import {
   type DepsDaOperacao,
 } from "@/lib/operacao/entradas-automaticas";
 import { createWebhookSourceSchema } from "@/lib/schemas";
+import { resumoPorEntrada } from "@/lib/webhooks/resumo-por-entrada";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptWebhookSecret } from "@/lib/webhooks/secrets";
 
@@ -61,7 +62,21 @@ export async function GET(req: NextRequest): Promise<Response> {
       actor: authz.actor,
       requestId,
     });
-    return ok(entradas, { requestId });
+    // Chamadas dos últimos 30 dias e último erro de cada entrada: UMA consulta para todas.
+    const resumo = await resumoPorEntrada({
+      supabase: authz.supabase,
+      organizationId: authz.organizationId,
+      ids: entradas.map((e) => e.id),
+      t: traducaoDe(authz),
+    });
+    return ok(
+      entradas.map((e) => ({
+        ...e,
+        calls_30d: resumo.get(e.id)?.calls_30d ?? 0,
+        last_error: resumo.get(e.id)?.last_error ?? null,
+      })),
+      { requestId },
+    );
   } catch (err) {
     return respostaDeRecusa(err, requestId);
   }

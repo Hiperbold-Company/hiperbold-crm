@@ -15449,5 +15449,9 @@
   "Teste até {data}": "Trial until {data}",
   "Vencida há 1 dia": "Overdue for 1 day",
   "Vencida há {n} dias": "Overdue for {n} days",
-  "{n} de {total} assinaturas": "{n} of {total} subscriptions"
+  "{n} de {total} assinaturas": "{n} of {total} subscriptions",
+  "1 chamada recebida nos últimos 30 dias": "1 call received in the last 30 days",
+  "{n} chamadas recebidas nos últimos 30 dias": "{n} calls received in the last 30 days",
+  "Último erro: {frase} ({quando})": "Last error: {frase} ({quando})",
+  "A última chamada foi recusada por um motivo que o CRM não identificou.": "The last call was rejected for a reason the CRM could not identify."
 }

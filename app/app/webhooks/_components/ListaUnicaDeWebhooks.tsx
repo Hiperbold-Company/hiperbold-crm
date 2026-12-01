@@ -5,7 +5,8 @@
  * Só é montada com a chave ligada. Resume numa tabela única o que as quatro abas
  * guardam: regras antigas, entradas de leads (fontes) e o registro do que rodou.
  * Os dados vêm dos MESMOS hooks das abas; nada é inventado: o que não tem fonte
- * (vezes de uma entrada de leads, erro da fonte) aparece como traço.
+ * (vezes de uma regra sem contador) aparece como traço. A entrada de leads mostra as chamadas
+ * dos últimos 30 dias e o último erro (só se a chamada mais recente foi recusada).
  *
  * As quatro abas continuam inteiras logo abaixo ("Ver em detalhe"): é lá que se
  * edita regra, cria fonte, reenvia execução. Nada deixa de ser alcançável.
@@ -28,6 +29,8 @@ interface Linha {
   tipo: Tipo;
   nome: string;
   apoio: string | null;
+  /** Último erro da entrada (frase pronta), ou `null`. */
+  erro?: string | null;
   ultima: string | null;
   vezes: number | null;
   situacao: { tom: TomDoSelo; rotulo: string };
@@ -57,7 +60,18 @@ export function ListaUnicaDeWebhooks({ detalhe }: { detalhe: React.ReactNode }) 
       id: `f-${f.id}`,
       tipo: "entrada",
       nome: f.name,
-      apoio: null,
+      apoio: (f.calls_30d === 1
+        ? t("1 chamada recebida nos últimos 30 dias")
+        : t("{n} chamadas recebidas nos últimos 30 dias")
+      ).replace("{n}", String(f.calls_30d ?? 0)),
+      erro: f.last_error
+        ? t("Último erro: {frase} ({quando})")
+            .replace("{frase}", f.last_error.message)
+            .replace(
+              "{quando}",
+              new Date(f.last_error.at).toLocaleString(tag, { dateStyle: "short", timeStyle: "short" }),
+            )
+        : null,
       ultima: f.last_received_at,
       vezes: null,
       situacao: f.is_active ? { tom: "ok", rotulo: t("Recebendo") } : { tom: "atencao", rotulo: t("Pausada") },
@@ -127,6 +141,11 @@ export function ListaUnicaDeWebhooks({ detalhe }: { detalhe: React.ReactNode }) 
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="truncate font-semibold">{l.nome}</span>
               {l.apoio ? <span className="truncate text-xs text-[var(--color-text-muted)]">{l.apoio}</span> : null}
+              {l.erro ? (
+                <span data-rd-webhooks="ultimo-erro" className="text-xs text-[var(--color-error-fg)]">
+                  {l.erro}
+                </span>
+              ) : null}
             </span>
           ),
         },

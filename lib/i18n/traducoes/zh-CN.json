@@ -7022,5 +7022,9 @@
   "Padrão do produto": "产品默认值",
   "2 etapas": "两步验证",
   "Tempo médio para resolver": "平均解决时间",
-  "Ações na semana": "本周操作"
+  "Ações na semana": "本周操作",
+  "1 chamada recebida nos últimos 30 dias": "最近 30 天收到 1 次调用",
+  "{n} chamadas recebidas nos últimos 30 dias": "最近 30 天收到 {n} 次调用",
+  "Último erro: {frase} ({quando})": "最近一次错误：{frase}（{quando}）",
+  "A última chamada foi recusada por um motivo que o CRM não identificou.": "最近一次调用因 CRM 无法识别的原因被拒绝。"
 }

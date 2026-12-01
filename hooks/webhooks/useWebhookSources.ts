@@ -29,6 +29,10 @@ export interface WebhookSourceRow {
   /** Quem mexeu por último (migration 0101). `null` nas fontes anteriores a ela. */
   last_change_actor_kind: string | null;
   last_change_at: string | null;
+  /** Chamadas recebidas nos últimos 30 dias (só a lista). Ausente em resposta antiga. */
+  calls_30d?: number;
+  /** A última chamada, se foi recusada (frase já traduzida pelo servidor). */
+  last_error?: { message: string; at: string } | null;
 }
 
 export interface WebhookSourceEvent {
