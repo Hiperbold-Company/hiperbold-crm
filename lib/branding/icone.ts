@@ -70,6 +70,21 @@ export function iconeDaAba(
 }
 
 /**
+ * A URL do ícone que o operador SUBIU, ou `null` quando não há arquivo.
+ *
+ * A mesma resolução de `iconeDaAba`, sem o recurso ao ícone desenhado: quem
+ * chama (o menu lateral recolhido) tem o próprio padrão — a inicial ou o símbolo
+ * do produto — e trocar isso por `/icon` mudaria a tela de quem não subiu nada.
+ */
+export function iconeEnviado(
+  faviconPath: string | null | undefined,
+  base: string = baseDoStorage(),
+): string | null {
+  const url = iconeDaAba(faviconPath, base);
+  return url === ICONE_DESENHADO ? null : url;
+}
+
+/**
  * O `?v=` dos ícones do app instalado: muda quando o operador troca o arquivo,
  * para o navegador não ficar com o PNG antigo. Manifest e `<head>` usam o
  * mesmo sufixo, senão o cache de um diverge do outro.

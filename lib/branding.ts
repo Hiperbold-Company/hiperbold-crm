@@ -27,6 +27,13 @@ export type Branding = {
   logoDarkUrl?: string | null;
   /** Primeira letra do nome — usada onde só cabe um caractere (sidebar recolhida). */
   initial: string;
+  /**
+   * URL do ícone que o operador subiu em `/admin/marca` (o MESMO da aba e do app
+   * instalado — ver `iconeEnviado`), ou ausente/`null` sem arquivo. Opcional para
+   * `resolveBranding` e os demais produtores seguirem como estão: quem o preenche
+   * é `app/layout.tsx`. Usado no menu lateral recolhido.
+   */
+  iconUrl?: string | null;
 };
 
 /**

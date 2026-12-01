@@ -148,6 +148,14 @@ export function SidebarContent({
   // Só quando NINGUÉM — nem a instalação, nem a organização — pôs marca própria:
   // é a condição de `lib/branding.ts`, avaliada sobre o que a barra vai mostrar.
   const marcaDoProduto = marcaEhADoProduto({ name: nome, logoUrl: logo ?? null });
+  // Recolhida, a barra mostra o ÍCONE que o operador subiu em `/admin/marca` — o
+  // mesmo da aba e do app instalado. Só enquanto a barra mostra a marca da
+  // INSTALAÇÃO: com nome ou logo próprios da organização, o ícone seria de outra
+  // marca, e recolher o menu não pode trocar a marca (ver a inicial abaixo).
+  const iconeRecolhido =
+    collapsed && !activeOrg?.marca?.nome && !activeOrg?.marca?.logoUrl
+      ? brand.iconUrl || null
+      : null;
 
   return (
     <>
@@ -212,6 +220,14 @@ export function SidebarContent({
               />
             ) : null}
           </div>
+        ) : iconeRecolhido ? (
+          // eslint-disable-next-line @next/next/no-img-element -- URL de quem hospeda; ver acima
+          <img
+            src={iconeRecolhido}
+            alt={nome}
+            data-icone-da-instalacao=""
+            className="h-8 w-8 rounded-md object-contain"
+          />
         ) : marcaDoProduto ? (
           // O desenho do produto (ver `components/branding/MarcaDoProduto.tsx`):
           // logotipo com a barra aberta, só o símbolo com ela recolhida.
@@ -231,7 +247,7 @@ export function SidebarContent({
             {nome}
           </span>
         )}
-        {collapsed && !marcaDoProduto && (
+        {collapsed && !marcaDoProduto && !iconeRecolhido && (
           <span aria-hidden className="text-lg font-bold text-primary">
             {/* Spread e não `[0]`: nome começando com emoji ou acento composto
                 quebraria no meio do code point. Mesma regra de `resolveBranding`
