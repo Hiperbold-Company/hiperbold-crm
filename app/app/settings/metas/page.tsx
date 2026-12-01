@@ -18,6 +18,7 @@ import { redirect } from "next/navigation";
 
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK, escreveComoPlatformAdmin } from "@/lib/auth/types";
+import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { mesLocal } from "@/lib/metas/periodo";
 import { createClient } from "@/lib/supabase/server";
@@ -49,6 +50,20 @@ export default async function MetaDeVendasPage() {
     .eq("periodo", `${mes}-01`)
     .maybeSingle();
   const alvoAtual = ((data as { alvo?: number } | null)?.alvo ?? null) as number | null;
+  // A meta de receita (R$) do mesmo mês, na moeda da organização (migration 1029).
+  const { data: receita } = await supabase
+    .from("crm_metas")
+    .select("alvo_cents")
+    .eq("organization_id", activeOrg.orgId)
+    .eq("indicador", "receita_ganha")
+    .is("pipeline_id", null)
+    .eq("periodo", `${mes}-01`)
+    .maybeSingle();
+  const alvoReceitaAtual =
+    receita && (receita as { alvo_cents?: number | string | null }).alvo_cents != null
+      ? Number((receita as { alvo_cents: number | string }).alvo_cents)
+      : null;
+  const moeda = await moedaDaOrganizacao(supabase, activeOrg.orgId);
 
   const idioma = user.idioma;
   const t = (texto: string) => traduzir(texto, idioma);
@@ -64,11 +79,16 @@ export default async function MetaDeVendasPage() {
         </p>
       </header>
 
-      <FormularioDaMeta mes={mes} alvoAtual={alvoAtual} />
+      <FormularioDaMeta
+        mes={mes}
+        alvoAtual={alvoAtual}
+        alvoReceitaAtualCents={alvoReceitaAtual}
+        moeda={moeda}
+      />
 
       <p className="max-w-2xl text-xs text-muted-foreground">
         {t(
-          "Nesta primeira versão a meta é da EMPRESA inteira, para a quantidade de vendas ganhas: o que conta é o negócio fechado como ganho dentro do mês. Meta por vendedor, por período maior e por funil ficam para as próximas fatias.",
+          "A meta é da EMPRESA inteira: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês. Meta por vendedor, por período maior e por funil ficam para as próximas fatias.",
         )}
       </p>
     </div>

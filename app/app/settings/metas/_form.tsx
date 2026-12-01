@@ -21,10 +21,23 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
+import { centavosDoTexto, textoDosCentavos } from "@/lib/metas/receita";
 import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
 
+/** O símbolo da moeda ("R$", "$", "€") para o rótulo do campo; o código se não houver. */
+function simboloDaMoeda(moeda: string): string {
+  try {
+    const parte = new Intl.NumberFormat("pt-BR", { style: "currency", currency: moeda })
+      .formatToParts(0)
+      .find((p) => p.type === "currency");
+    return parte?.value ?? moeda;
+  } catch {
+    return moeda;
+  }
+}
+
 const ERRO_EM_PORTUGUES: Record<string, string> = {
-  validation_failed: "Confira os campos: o mês e a quantidade precisam estar preenchidos.",
+  validation_failed: "Confira os campos: o mês e a meta precisam estar preenchidos.",
   unauthenticated: "Sua sessão expirou. Entre de novo.",
   forbidden_tenant: "Você não está em nenhuma organização ativa.",
   forbidden_role: "Só quem administra a empresa pode definir a meta.",
@@ -34,9 +47,14 @@ const ERRO_EM_PORTUGUES: Record<string, string> = {
 export function FormularioDaMeta({
   mes,
   alvoAtual,
+  alvoReceitaAtualCents = null,
+  moeda = "BRL",
 }: {
   mes: string;
   alvoAtual: number | null;
+  /** A meta de receita já gravada para o mês, em centavos (nulo = sem meta). */
+  alvoReceitaAtualCents?: number | null;
+  moeda?: string;
 }) {
   const rd = useMarcaDosAjustes();
   const t = useT();
@@ -46,23 +64,48 @@ export function FormularioDaMeta({
   const [periodo, setPeriodo] = useState(mes);
   const [alvo, setAlvo] = useState(alvoAtual === null ? "" : String(alvoAtual));
 
+  const [receita, setReceita] = useState(textoDosCentavos(alvoReceitaAtualCents));
+
+  // Cada campo é opcional, mas ao menos um precisa ser válido. Campo preenchido
+  // e inválido trava o salvar: gravar só o outro em silêncio esconderia o erro.
   const numero = Number.parseInt(alvo, 10);
-  const podeSalvar = /^\d{4}-\d{2}$/.test(periodo) && Number.isInteger(numero) && numero > 0;
+  const vendasPreenchida = alvo.trim() !== "";
+  const vendasValida = Number.isInteger(numero) && numero > 0;
+  const receitaCents = centavosDoTexto(receita);
+  const receitaPreenchida = receita.trim() !== "";
+  const podeSalvar =
+    /^\d{4}-\d{2}$/.test(periodo) &&
+    (vendasPreenchida || receitaPreenchida) &&
+    (!vendasPreenchida || vendasValida) &&
+    (!receitaPreenchida || receitaCents !== null);
 
   function salvar(evento: React.FormEvent) {
     evento.preventDefault();
     if (!podeSalvar) {
-      toast.error(t("Informe um mês e uma quantidade de vendas maior que zero."));
+      toast.error(t("Informe um mês e uma meta maior que zero."));
       return;
     }
     startTransition(async () => {
-      const resultado = await definirMetaMensal({ periodo, alvo: numero });
-      if (resultado.ok) {
+      const resultados = [];
+      if (vendasPreenchida) {
+        resultados.push(await definirMetaMensal({ periodo, alvo: numero }));
+      }
+      if (receitaPreenchida && receitaCents !== null) {
+        resultados.push(
+          await definirMetaMensal({ periodo, indicador: "receita_ganha", alvo_cents: receitaCents }),
+        );
+      }
+      const falha = resultados.find((r) => !r.ok);
+      if (!falha) {
         toast.success(t("Meta salva."));
         router.refresh();
         return;
       }
-      toast.error(t(ERRO_EM_PORTUGUES[resultado.error] ?? "Não consegui salvar a meta agora."));
+      toast.error(
+        t(
+          ERRO_EM_PORTUGUES[(falha as { error: string }).error] ?? "Não consegui salvar a meta agora.",
+        ),
+      );
     });
   }
 
@@ -97,6 +140,25 @@ export function FormularioDaMeta({
             {alvoAtual === null
               ? t("Ainda não há meta para este mês.")
               : t("Salvar de novo corrige a meta deste mês — nada é duplicado.")}
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="alvo-receita">
+            {t("Meta de receita do mês")} ({simboloDaMoeda(moeda)})
+          </Label>
+          <Input
+            id="alvo-receita"
+            type="text"
+            inputMode="decimal"
+            placeholder="0,00"
+            value={receita}
+            onChange={(e) => setReceita(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            {alvoReceitaAtualCents === null
+              ? t("Ainda não há meta de receita para este mês.")
+              : t("Salvar de novo corrige a meta de receita deste mês — nada é duplicado.")}
           </p>
         </div>
 

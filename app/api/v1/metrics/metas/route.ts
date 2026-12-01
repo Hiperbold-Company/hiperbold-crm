@@ -50,6 +50,8 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { logger } from "@/lib/logger";
+import { progressoDaReceita, type ProgressoDaReceita } from "@/lib/metas/receita";
 import { type NegocioComValor, separarValoresDoPeriodo } from "@/lib/metrics/valores-do-periodo";
 import { lerPaginado } from "@/lib/supabase/pagina";
 import { createClient } from "@/lib/supabase/server";
@@ -234,6 +236,39 @@ export async function GET(req: NextRequest): Promise<Response> {
     truncado: leituraDeValores.truncado,
   });
 
+  // ─── A meta de RECEITA do mês (migration 1029) ───────────────────────────
+  // Meta em dinheiro da EMPRESA (`receita_ganha`, pipeline nulo). O realizado é
+  // a parcela "vendido único" que a conta acima já fez, na moeda da meta — a
+  // mesma régua, sem uma segunda apuração. Acessório: falha vira `null` + aviso
+  // e nunca derruba a meta de vendas nem a tela.
+  let metaReceita: ProgressoDaReceita | null = null;
+  try {
+    const { data: linhas, error } = await supabase
+      .from("crm_metas")
+      .select("id, pipeline_id, alvo_cents, currency")
+      .eq("organization_id", orgId)
+      .eq("periodo", periodo)
+      .eq("indicador", "receita_ganha");
+    if (error) throw new Error(error.message);
+    const daEmpresa = ((linhas ?? []) as Array<{
+      pipeline_id: string | null;
+      alvo_cents: number | string | null;
+      currency: string | null;
+    }>).find((m) => m.pipeline_id === null);
+    if (daEmpresa) {
+      const moeda = daEmpresa.currency ?? activeOrg.currency ?? null;
+      const balde = valoresDoPeriodo.por_moeda.find((b) => b.moeda === moeda);
+      metaReceita = progressoDaReceita({
+        alvoCents: Number(daEmpresa.alvo_cents),
+        realizadoCents: balde?.unico_centavos ?? 0,
+        moeda,
+        parcial: valoresDoPeriodo.truncado,
+      });
+    }
+  } catch (e) {
+    logger.warn("metas.meta_receita_indisponivel", { err: e instanceof Error ? e.message : String(e) });
+  }
+
   const semMeta = saida.length === 0;
 
   return ok(
@@ -245,6 +280,8 @@ export async function GET(req: NextRequest): Promise<Response> {
       // Duas parcelas SEPARADAS (nunca um total): o painel mostra as duas lado
       // a lado, e a org sem recorrência recebe zero nos dois sem nada mudar.
       valores_do_periodo: valoresDoPeriodo,
+      // Meta de receita em R$ (ausente = sem meta de receita neste mês).
+      meta_receita: metaReceita,
       motivo: semMeta ? "sem_meta" : null,
       explicacao: semMeta
         ? t(

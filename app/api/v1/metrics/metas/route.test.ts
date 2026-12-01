@@ -490,6 +490,55 @@ describe("GET /api/v1/metrics/metas", () => {
     expect(valores.recorrente_mensal.centavos).toBe(50_000);
   });
 
+  it("meta de receita (R$): progresso = ganho do mês / meta, na moeda da meta", async () => {
+    permitido();
+    const dados = setembro();
+    dados.crm_metas = [
+      ...(dados.crm_metas ?? []),
+      {
+        id: "r1",
+        organization_id: ORG_ID,
+        indicador: "receita_ganha",
+        periodo: PERIODO,
+        pipeline_id: null,
+        alvo: null,
+        alvo_cents: 1_000_000,
+        currency: "BRL",
+      },
+    ];
+    dados.crm_leads = [
+      lead("g1", { value_cents: 150_000 }),
+      lead("g2", { value_cents: 100_000, closed_at: "2026-09-20T12:00:00.000Z" }),
+      // fora da janela e em outra moeda: não entram
+      lead("g4", { value_cents: 999_000, closed_at: "2026-08-31T23:00:00.000Z" }),
+      lead("g5", { value_cents: 777_000, currency: "USD" }),
+    ];
+    const { client } = fakeSupabase(dados);
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    const { data } = await chamar();
+    expect(data.meta_receita).toEqual(
+      expect.objectContaining({
+        alvo_cents: 1_000_000,
+        realizado_cents: 250_000,
+        percentual: 25,
+        falta_cents: 750_000,
+        atingida: false,
+        moeda: "BRL",
+      }),
+    );
+    // A meta de vendas segue a sua conta, intocada pela de receita.
+    expect((data.metas as MetaNaResposta[])).toHaveLength(1);
+  });
+
+  it("sem meta de receita no mês: meta_receita é null (nenhuma barra, nem 0%)", async () => {
+    permitido();
+    const { client } = fakeSupabase(setembro());
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    const { data } = await chamar();
+    expect(data.meta_receita).toBeNull();
+  });
+
   it("janela inválida (from >= to) é recusada antes de qualquer leitura", async () => {
     permitido();
     const { consultas, client } = fakeSupabase(setembro());

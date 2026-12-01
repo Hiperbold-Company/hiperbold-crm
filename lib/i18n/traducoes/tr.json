@@ -11910,5 +11910,15 @@
   "de concordância": "uyum",
   "Há outros tipos que não cabem na lista.": "Listeye sığmayan başka türler var.",
   "Onde é usada": "Nerede kullanılıyor",
-  "Não usada": "Kullanılmıyor"
+  "Não usada": "Kullanılmıyor",
+  "Informe um mês e uma meta maior que zero.": "Bir ay ve sıfırdan büyük bir hedef girin.",
+  "Confira os campos: o mês e a meta precisam estar preenchidos.": "Alanları kontrol edin: ay ve hedef doldurulmalıdır.",
+  "A meta é da EMPRESA inteira: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês. Meta por vendedor, por período maior e por funil ficam para as próximas fatias.": "Hedef TÜM şirket içindir: kazanılan satış sayısı ve isterseniz ay içinde kazanılan fırsatların parasal geliri. Sayılan, ay içinde kazanılmış olarak kapanan fırsattır. Satıcı, daha uzun dönem ve huni bazında hedefler sonraki adımlara kalıyor.",
+  "Meta de receita do mês": "Aylık gelir hedefi",
+  "Ainda não há meta de receita para este mês.": "Bu ay için henüz gelir hedefi yok.",
+  "Salvar de novo corrige a meta de receita deste mês — nada é duplicado.": "Tekrar kaydetmek bu ayın gelir hedefini düzeltir; hiçbir şey çoğalmaz.",
+  "Meta de receita": "Gelir hedefi",
+  "Receita ganha por mês": "Aylık kazanılan gelir",
+  "Valor dos negócios ganhos em cada mês, nos últimos 12 meses.": "Son 12 ayda her ay kazanılan fırsatların değeri.",
+  "Receita ganha": "Kazanılan gelir"
 }
