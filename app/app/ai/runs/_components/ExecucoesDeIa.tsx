@@ -50,6 +50,8 @@ interface Execucao {
   created_at: string;
   /** Nome do agente da execução; `null` quando ela não é de um agente (ou é anterior ao registro). */
   agente_nome?: string | null;
+  /** O que a execução fez, em frase já traduzida; ausente/`null` quando não há execução de agente por trás. */
+  frase?: string | null;
 }
 
 interface Resumo {
@@ -182,7 +184,7 @@ export function ExecucoesDeIa() {
             {
               id: "acao",
               titulo: t("O que fez"),
-              celula: (e) => <span className="block max-w-[360px] truncate font-semibold">{t(e.pontoRotulo)}</span>,
+              celula: (e) => <span className="block max-w-[360px] truncate font-semibold">{e.frase ?? t(e.pontoRotulo)}</span>,
             },
             {
               id: "agente",
@@ -222,7 +224,7 @@ export function ExecucoesDeIa() {
           chave={(e) => e.id}
           filtrar={(e, { busca, pilula }) =>
             (pilula === "todos" || falhou(e) === (pilula === "erro")) &&
-            `${t(e.pontoRotulo)} ${e.model} ${e.provedorRotulo}`.toLowerCase().includes(busca.trim().toLowerCase())
+            `${e.frase ?? ""} ${t(e.pontoRotulo)} ${e.model} ${e.provedorRotulo}`.toLowerCase().includes(busca.trim().toLowerCase())
           }
           filtrosExtras={
             jevExiste || resumo.erros > 0 ? (
