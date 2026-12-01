@@ -45,6 +45,7 @@ import {
   versionCreateSchema,
   type VersionInput,
 } from "./validation";
+import { comConversasNoMes } from "./conversas-no-mes";
 
 export interface DepsDeAgentes {
   /** Leitura: o cliente da sessão (RLS) ou o de servidor do token — ambos com filtro de organização. */
@@ -99,7 +100,8 @@ export async function listarAgentes(
   if (!opts.incluirArquivados) query = query.is("archived_at", null);
   const { data, error } = await query.order("created_at", { ascending: false });
   if (error) throw recusa(deps, 500, "internal_error", "Erro ao listar agents.");
-  return data ?? [];
+  // Conversas atendidas no mês, por agente: uma consulta para a lista toda (nunca derruba a lista).
+  return comConversasNoMes(deps.admin, deps.organizationId, (data ?? []) as unknown as Array<{ id: string }>);
 }
 
 /** O agente e as versões dele (da mais nova para a mais velha). */

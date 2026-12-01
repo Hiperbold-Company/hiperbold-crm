@@ -29829,6 +29829,7 @@ export const DICIONARIO: Traducoes = {
   "empresa(s)": { es: "empresa(s)" },
   "extensões": { es: "extensiones" },
   "módulos": { es: "módulos" },
+  "conversas atendidas no mês": { es: "conversaciones atendidas en el mes" },
   "Começa quando": { es: "Empieza cuando" },
   "Retomadas": { es: "Retomas" },
   "Pararam no STOP": { es: "Pararon con STOP" },
