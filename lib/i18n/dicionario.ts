@@ -8320,6 +8320,8 @@ export const DICIONARIO: Traducoes = {
   },
   "Uso por tenant": { es: "Uso por tenant" },
   "Exportar CSV": { es: "Exportar CSV" },
+  Armazenamento: { es: "Almacenamiento" },
+  "Sem empresa": { es: "Sin empresa" },
   Exportar: { es: "Exportar" },
   "Exportar vCard": { es: "Exportar vCard" },
   "Invoc. AI": { es: "Invoc. IA" },

@@ -17301,6 +17301,10 @@ export type Database = {
         Args: { p_novo_email: string; p_user: string };
         Returns: string;
       };
+      fn_armazenamento_por_empresa: {
+        Args: Record<PropertyKey, never>;
+        Returns: { bytes: number; organization_id: string | null }[];
+      };
       fn_arquivos_da_organizacao: {
         Args: { p_apos_bucket?: string; p_apos_nome?: string; p_limite?: number; p_org: string };
         Returns: {
