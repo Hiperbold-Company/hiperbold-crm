@@ -23,116 +23,91 @@ import type { AgentRow } from "@/hooks/ai/useAgent";
 
 type Linha = Record<string, unknown>;
 
-function clienteFalso(tabelas: Record<string, Linha[]>) {
-  return {
+/**
+ * A contagem é uma RPC (`fn_conversas_no_mes_por_agente`, migration 1037); a prova de que ela conta
+ * distintas, respeita mês, dry run e isolamento entre organizações está em
+ * `tests/invariants/leva2-rpcs-de-contagem.test.ts` (Postgres real). Aqui: o contrato com a RPC
+ * (parâmetros, fuso do mês) e o mapeamento/resiliência do TypeScript.
+ */
+function banco(rpc: { data?: Linha[] | null; error?: { message: string } | null } = {}) {
+  const chamadas: Array<{ nome: string; args: Record<string, unknown> }> = [];
+  const admin = {
     from(nome: string) {
-      let linhas = [...(tabelas[nome] ?? [])];
-      let ini = 0;
-      let fim = Infinity;
+      expect(nome).toBe("organizations");
       const q: Record<string, unknown> = {
         select: () => q,
-        eq: (c: string, v: unknown) => ((linhas = linhas.filter((l) => l[c] === v)), q),
-        in: (c: string, vs: unknown[]) => ((linhas = linhas.filter((l) => vs.includes(l[c]))), q),
-        not: (c: string, _op: string, v: unknown) => ((linhas = linhas.filter((l) => l[c] !== v)), q),
-        gte: (c: string, v: string) => ((linhas = linhas.filter((l) => String(l[c]) >= v)), q),
-        order: () => q,
-        range: (a: number, b: number) => ((ini = a), (fim = b), q),
-        maybeSingle: async () => ({ data: linhas[0] ?? null, error: null }),
-        then: (res: (v: unknown) => unknown) => res({ data: linhas.slice(ini, fim + 1), error: null }),
+        eq: () => q,
+        maybeSingle: async () => ({ data: { timezone: "America/Sao_Paulo" }, error: null }),
       };
       return q;
     },
+    rpc: async (nome: string, args: Record<string, unknown>) => {
+      chamadas.push({ nome, args });
+      return { data: rpc.data ?? [], error: rpc.error ?? null };
+    },
   } as never;
+  return { admin, chamadas };
 }
 
 const ORG = "org-1";
 const AGORA = new Date("2026-12-15T15:00:00Z");
-const run = (agent_id: string, conversation_id: string | null, started_at: string, extra: Linha = {}) => ({
-  id: Math.random().toString(36),
-  organization_id: ORG,
-  agent_id,
-  conversation_id,
-  started_at,
-  is_dry_run: false,
-  ...extra,
-});
-
-function banco(runs: Linha[]) {
-  return clienteFalso({ organizations: [{ id: ORG, timezone: "America/Sao_Paulo" }], ai_agent_runs: runs });
-}
 
 afterEach(cleanup);
 
 describe("contarConversasNoMesPorAgente", () => {
-  it("conta conversas distintas: 2 execuções na mesma conversa = 1", async () => {
-    const r = await contarConversasNoMesPorAgente(
-      banco([
-        run("a1", "c1", "2026-12-02T10:00:00Z"),
-        run("a1", "c1", "2026-12-03T10:00:00Z"),
-        run("a1", "c2", "2026-12-04T10:00:00Z"),
-      ]),
-      ORG,
-      ["a1"],
-      AGORA,
-    );
+  it("chama a RPC uma vez, com a organização e o início do mês no fuso da organização", async () => {
+    const { admin, chamadas } = banco({ data: [{ agent_id: "a1", conversas: 2 }] });
+    const r = await contarConversasNoMesPorAgente(admin, ORG, ["a1", "a2"], AGORA);
+    expect(chamadas).toEqual([
+      {
+        nome: "fn_conversas_no_mes_por_agente",
+        // 01/12 00:00 em São Paulo (UTC-3) = 03:00 UTC: o mês vira no fuso, não em UTC.
+        args: { p_org: ORG, p_desde: "2026-12-01T03:00:00.000Z" },
+      },
+    ]);
     expect(r?.get("a1")).toBe(2);
-  });
-
-  it("ignora execuções do mês anterior", async () => {
-    const r = await contarConversasNoMesPorAgente(
-      banco([run("a1", "c1", "2026-11-20T10:00:00Z"), run("a1", "c2", "2026-12-05T10:00:00Z")]),
-      ORG,
-      ["a1"],
-      AGORA,
-    );
-    expect(r?.get("a1")).toBe(1);
-  });
-
-  it("ignora execuções de outra organização", async () => {
-    const r = await contarConversasNoMesPorAgente(
-      banco([
-        run("a1", "c1", "2026-12-05T10:00:00Z", { organization_id: "org-2" }),
-        run("a1", "c2", "2026-12-05T10:00:00Z"),
-      ]),
-      ORG,
-      ["a1"],
-      AGORA,
-    );
-    expect(r?.get("a1")).toBe(1);
-  });
-
-  it("agente sem execuções fica com 0; teste (dry run) e execução sem conversa não contam", async () => {
-    const r = await contarConversasNoMesPorAgente(
-      banco([
-        run("a1", "c1", "2026-12-05T10:00:00Z"),
-        run("a2", "c9", "2026-12-05T10:00:00Z", { is_dry_run: true }),
-        run("a2", null, "2026-12-05T10:00:00Z"),
-      ]),
-      ORG,
-      ["a1", "a2", "a3"],
-      AGORA,
-    );
     expect(r?.get("a2")).toBe(0);
-    expect(r?.get("a3")).toBe(0);
   });
 
-  it("o mês vira no fuso da organização, não em UTC", async () => {
-    // 01/12 01:00 UTC ainda é 30/11 em São Paulo: fica fora do mês de dezembro.
-    const r = await contarConversasNoMesPorAgente(
-      banco([run("a1", "c1", "2026-12-01T01:00:00Z"), run("a1", "c2", "2026-12-01T04:00:00Z")]),
-      ORG,
-      ["a1"],
-      AGORA,
-    );
-    expect(r?.get("a1")).toBe(1);
+  it("bigint vindo como texto vira número; agente fora da lista é ignorado", async () => {
+    const { admin } = banco({
+      data: [
+        { agent_id: "a1", conversas: "7" },
+        { agent_id: "de-outra-lista", conversas: 9 },
+      ],
+    });
+    const r = await contarConversasNoMesPorAgente(admin, ORG, ["a1"], AGORA);
+    expect(r?.get("a1")).toBe(7);
+    expect(r?.has("de-outra-lista")).toBe(false);
+  });
+
+  it("lista vazia não consulta nada", async () => {
+    const { admin, chamadas } = banco();
+    const r = await contarConversasNoMesPorAgente(admin, ORG, [], AGORA);
+    expect(r?.size).toBe(0);
+    expect(chamadas).toEqual([]);
+  });
+
+  it("falha da RPC devolve null (a tela omite o número)", async () => {
+    const { admin } = banco({ error: { message: "boom" } });
+    expect(await contarConversasNoMesPorAgente(admin, ORG, ["a1"], AGORA)).toBeNull();
   });
 
   it("comConversasNoMes anexa o número a cada agente", async () => {
-    const lista = await comConversasNoMes(banco([run("a1", "c1", "2026-12-05T10:00:00Z")]), ORG, [
-      { id: "a1" },
-      { id: "a2" },
-    ]);
+    const { admin } = banco({ data: [{ agent_id: "a1", conversas: 1 }] });
+    const lista = await comConversasNoMes(admin, ORG, [{ id: "a1" }, { id: "a2" }]);
     expect(lista.map((a) => a.conversas_no_mes)).toEqual([1, 0]);
+  });
+
+  it("comConversasNoMes: falha ou exceção da leitura vira null e não derruba a lista", async () => {
+    const { admin } = banco({ error: { message: "boom" } });
+    expect((await comConversasNoMes(admin, ORG, [{ id: "a1" }])).map((a) => a.conversas_no_mes)).toEqual([null]);
+    const quebrado = {
+      from: () => {
+        throw new Error("x");
+      },
+    } as never;
+    expect((await comConversasNoMes(quebrado, ORG, [{ id: "a1" }])).map((a) => a.conversas_no_mes)).toEqual([null]);
   });
 });
 
