@@ -18721,6 +18721,10 @@ export type Database = {
         Returns: Json;
       };
       fn_lgpd_redigir_tool_calls: { Args: { p_tool_calls: Json }; Returns: Json };
+      fn_ultima_chamada_por_ferramenta: {
+        Args: { p_desde: string; p_org: string };
+        Returns: { tool_name: string; ultima: string }[];
+      };
       fn_lgpd_rotulo_anonimizado: { Args: { p_contact_id: string }; Returns: string };
       fn_limite_do_plano: { Args: { p_org: string; p_recurso: string }; Returns: number };
       fn_limpar_rastro_do_titular: {

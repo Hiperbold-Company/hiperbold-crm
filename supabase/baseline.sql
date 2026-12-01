@@ -107236,6 +107236,9 @@ returns jsonb
 -- anterior: só execução real (is_dry_run = false), só com conversa, a partir de p_desde.
 create or replace function public.fn_conversas_no_mes_por_agente(p_org uuid, p_desde timestamptz)
 returns table (agent_id uuid, conversas bigint)
+-- ---- última chamada por ferramenta MCP (migration 1042) ----
+create or replace function public.fn_ultima_chamada_por_ferramenta(p_org uuid, p_desde timestamptz)
+returns table (tool_name text, ultima timestamptz)
 language sql
 stable
 security definer
@@ -107360,6 +107363,28 @@ $$;
 
 revoke execute on function public.fn_jev_uso_no_mes(uuid, timestamptz) from public, anon;
 grant execute on function public.fn_jev_uso_no_mes(uuid, timestamptz) to authenticated, service_role;
+  select c.call ->> 'tool_name' as tool_name,
+         max(r.started_at)      as ultima
+    from public.ai_agent_runs r
+   cross join lateral jsonb_array_elements(
+           case when jsonb_typeof(r.tool_calls) = 'array' then r.tool_calls else '[]'::jsonb end
+         ) as s(step)
+   cross join lateral jsonb_array_elements(
+           case when jsonb_typeof(s.step -> 'tool_calls') = 'array'
+                then s.step -> 'tool_calls'
+                else jsonb_build_array(s.step)
+           end
+         ) as c(call)
+   where r.organization_id = p_org
+     and r.started_at >= p_desde
+     and coalesce(r.is_dry_run, false) = false
+     and jsonb_typeof(c.call -> 'tool_name') = 'string'
+     and (c.call ->> 'tool_name') like 'mcp\_%'
+   group by c.call ->> 'tool_name';
+$fn$;
+
+revoke execute on function public.fn_ultima_chamada_por_ferramenta(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.fn_ultima_chamada_por_ferramenta(uuid, timestamptz) to service_role;
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --

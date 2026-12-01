@@ -143,12 +143,12 @@ describe("Ferramentas externas — onda 7", () => {
 
   it("ligada: tabela com status, pílulas, 'N de N' e cartão da conexão no painel", () => {
     envolver(true, <McpClient initialData={dados} canWrite />);
-    expect(cabecalhos()).toEqual(["Ferramenta", "Endereço", "Ferramentas", "Status"]);
-    expect(screen.getByText("2 de 2 conexões")).toBeTruthy();
+    expect(cabecalhos()).toEqual(["Ferramenta", "Endereço", "Agentes", "Última chamada", "Status"]);
+    expect(screen.getByText("2 de 2 itens")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Com erro\s*1/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Conectar servidor MCP/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Com erro\s*1/ }));
-    expect(screen.getByText("1 de 2 conexões")).toBeTruthy();
+    expect(screen.getByText("1 de 2 itens")).toBeTruthy();
     fireEvent.click(screen.getByText("Boletos"));
     const painel = screen.getByRole("dialog");
     expect(painel.textContent).toContain("timeout");

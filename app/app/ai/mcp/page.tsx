@@ -4,6 +4,7 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listarConexoes } from "@/lib/ai/mcp-externo/conexoes";
+import { anexarUso } from "@/lib/ai/mcp-externo/uso";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { McpClient } from "./_client";
@@ -29,7 +30,8 @@ export default async function McpPage() {
   const idioma = user.idioma;
   const canWrite = ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin;
 
-  const conexoes = await listarConexoes(createAdminClient(), activeOrg.orgId);
+  const admin = createAdminClient();
+  const conexoes = await anexarUso(admin, activeOrg.orgId, await listarConexoes(admin, activeOrg.orgId));
 
   // Com o redesign ligado a lista traz o próprio cabeçalho (padrão lista do v49).
   if (await redesignNaRequisicao()) return <McpClient initialData={conexoes} canWrite={canWrite} />;

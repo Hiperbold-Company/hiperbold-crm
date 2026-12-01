@@ -12002,5 +12002,6 @@
   "Consultou informações do CRM": "CRM bilgilerini sorguladı",
   "Usou a ferramenta {nome}": "{nome} aracını kullandı",
   "{frase} e mais {n} ação": "{frase} ve {n} eylem daha",
-  "{frase} e mais {n} ações": "{frase} ve {n} eylem daha"
+  "{frase} e mais {n} ações": "{frase} ve {n} eylem daha",
+  "Última chamada": "Son çağrı"
 }
