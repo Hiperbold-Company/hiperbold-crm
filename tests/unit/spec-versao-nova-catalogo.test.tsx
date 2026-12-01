@@ -58,6 +58,12 @@ vi.mock("@/hooks/ai/useSkills", () => ({
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({ usePermission: () => true }));
+vi.mock("@/hooks/ai/useConfirmacoesDeFerramenta", () => ({
+  useFerramentasDeConfirmacao: (inicial?: unknown) => ({ data: inicial }),
+  useMarcarConfirmacao: () => ({ mutate: vi.fn(), isPending: false }),
+  useConfirmacoesDeFerramenta: () => ({ data: undefined }),
+  useDecidirConfirmacao: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/feedback/ApiErrorToast", () => ({ showApiError: vi.fn() }));
 

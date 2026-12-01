@@ -1817,6 +1817,23 @@ export const AUDIT_ACTIONS = [
   "tag_suggestion.created",
   "tag_suggestion.accepted",
   "tag_suggestion.dismissed",
+  /**
+   * Confirmação nas ferramentas da IA (migration 1049): a organização marcou
+   * (`enabled`) ou desmarcou (`disabled`) uma ferramenta de escrita para pedir
+   * aprovação humana. metadata: o nome da ferramenta.
+   */
+  "ai.tool_confirmation_enabled",
+  "ai.tool_confirmation_disabled",
+  /**
+   * A chamada de uma ferramenta marcada virou pendente (`created`), a equipe
+   * aprovou e ela rodou (`approved`), aprovou e ela não rodou (`failed`, com o
+   * código do desfecho) ou recusou (`dismissed`). metadata: nome da ferramenta,
+   * agente e ids; nunca os argumentos nem o motivo da recusa.
+   */
+  "ai_tool_confirmation.created",
+  "ai_tool_confirmation.approved",
+  "ai_tool_confirmation.failed",
+  "ai_tool_confirmation.dismissed",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

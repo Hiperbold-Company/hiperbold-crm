@@ -118,9 +118,14 @@ describe("Sugestões — aceitas no mês", () => {
     },
   });
   beforeEach(() => apiGet.mockReset());
+  // As ações de ferramenta que pedem confirmação (1049) têm rota própria e outro formato.
+  const responder = (extra: Record<string, unknown>) =>
+    apiGet.mockImplementation(async (caminho: string) =>
+      caminho === "/api/v1/ai/tool-confirmations" ? { data: { pending: [], history: [] } } : dados(extra),
+    );
 
   it("ligada: mostra o número do servidor (não o do histórico, que tem teto)", async () => {
-    apiGet.mockResolvedValue(dados({ approved_this_month: 73 }));
+    responder({ approved_this_month: 73 });
     envolver(true, <ProposalsList canDecide />);
     await screen.findByText("Ligar amanhã");
     expect(screen.getByText("Aceitas no mês")).toBeTruthy();
@@ -128,14 +133,14 @@ describe("Sugestões — aceitas no mês", () => {
   });
 
   it("ligada sem o dado: o KPI não aparece", async () => {
-    apiGet.mockResolvedValue(dados({ approved_this_month: null }));
+    responder({ approved_this_month: null });
     envolver(true, <ProposalsList canDecide />);
     await screen.findByText("Ligar amanhã");
     expect(screen.queryByText("Aceitas no mês")).toBeNull();
   });
 
   it("desligada: sem o KPI", async () => {
-    apiGet.mockResolvedValue(dados({ approved_this_month: 73 }));
+    responder({ approved_this_month: 73 });
     envolver(false, <ProposalsList canDecide />);
     await screen.findByText("Ligar amanhã");
     expect(screen.queryByText("Aceitas no mês")).toBeNull();

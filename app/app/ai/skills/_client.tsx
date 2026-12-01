@@ -9,7 +9,16 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
-import { PuzzlePiece, UploadSimple, DownloadSimple, Trash, Info, PencilSimple, ArrowsClockwise } from "@/lib/ui/icons";
+import {
+  PuzzlePiece,
+  UploadSimple,
+  DownloadSimple,
+  Trash,
+  Info,
+  PencilSimple,
+  ArrowsClockwise,
+  Lightning,
+} from "@/lib/ui/icons";
 import { EditorDeSkill } from "./_components/EditorDeSkill";
 import { usePermission } from "@/hooks/auth/AuthProvider";
 import {
@@ -22,17 +31,32 @@ import {
   type SkillsState,
   type InstalledSkill,
 } from "@/hooks/ai/useSkills";
+import {
+  useFerramentasDeConfirmacao,
+  useMarcarConfirmacao,
+  type FerramentaDaTela,
+} from "@/hooks/ai/useConfirmacoesDeFerramenta";
 import { useT } from "@/hooks/i18n/useT";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
+import { SeloDeStatus } from "@/components/redesign/SeloDeStatus";
+import { descricaoCurta, tituloDaSkill } from "@/lib/ai/skills/titulo-da-skill";
 import { useRedesign } from "@/lib/redesign/contexto";
 
-/** Uma linha da tabela do redesign: skill instalada ou do catálogo. */
+/**
+ * Uma linha da tabela do redesign: ferramenta com efeito (Leva 4, com a coluna Confirmação) ou
+ * skill, instalada ou do catálogo.
+ */
 interface LinhaDeAcao {
+  tipo: "ferramenta" | "skill";
+  /** O id: nome da skill ou da ferramenta do catálogo. */
   nome: string;
+  /** O nome legível que a tabela mostra. */
+  titulo: string;
   descricao: string;
   instalada: boolean;
   skill?: InstalledSkill;
-  /** Agentes, usos no mês e chave (B2/B4/B5); `null` em cada campo = não lido. */
+  ferramenta?: FerramentaDaTela;
+  /** Agentes, usos no mês e estado ligada (B2/B4/B5); `null` em cada campo = não lido. */
   extras: ExtrasDaAcao;
 }
 
@@ -49,6 +73,8 @@ function rotuloDosUsos(extras: ExtrasDaAcao, idioma: string): string {
 
 interface Props {
   initialState: SkillsState;
+  /** As ferramentas com efeito e a confirmação de cada uma (Leva 4), lidas no SSR. */
+  ferramentasIniciais?: FerramentaDaTela[];
 }
 
 function formatDate(iso: string, idioma: string): string {
@@ -123,7 +149,7 @@ function AvisoDaVersaoNova({ skill }: { skill: InstalledSkill }) {
   );
 }
 
-export function SkillsClient({ initialState }: Props) {
+export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
   const tagDoIdioma = useTagDeIdioma();
   const t = useT();
   const { data } = useSkills(initialState);
@@ -135,6 +161,9 @@ export function SkillsClient({ initialState }: Props) {
   const uninstall = useUninstallSkill();
   const importSkill = useImportSkill();
   const ligar = useLigarSkill();
+  const marcar = useMarcarConfirmacao();
+  const { data: ferramentasLidas } = useFerramentasDeConfirmacao(ferramentasIniciais);
+  const ferramentas = ferramentasLidas ?? [];
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [pendingName, setPendingName] = React.useState<string | null>(null);
   const [editando, setEditando] = React.useState<string | null>(null);
@@ -218,30 +247,73 @@ export function SkillsClient({ initialState }: Props) {
     );
   }
 
+  function handleConfirmacao(name: string, pedeConfirmacao: boolean) {
+    setPendingName(name);
+    marcar.mutate(
+      { name, pede_confirmacao: pedeConfirmacao },
+      {
+        onSuccess: () => {
+          toast.success(
+            pedeConfirmacao
+              ? t("Confirmação ligada — o agente vai pedir a aprovação da equipe antes desta ação.")
+              : t("Confirmação desligada — o agente faz esta ação sem esperar aprovação."),
+          );
+          setPendingName(null);
+        },
+        onError: (err) => {
+          showApiError(err);
+          setPendingName(null);
+        },
+      },
+    );
+  }
+
   const ligado = useRedesign();
 
   if (ligado) {
-    const linhas: LinhaDeAcao[] = [
+    const linhasDeSkill: LinhaDeAcao[] = [
       ...installed.map((skill) => ({
+        tipo: "skill" as const,
         nome: skill.name,
+        titulo: tituloDaSkill(skill.name),
         descricao: skill.description,
         instalada: true,
         skill,
         extras: skill,
       })),
       ...catalog.map((skill) => ({
+        tipo: "skill" as const,
         nome: skill.name,
+        titulo: tituloDaSkill(skill.name),
         descricao: skill.description,
         instalada: false,
         extras: skill,
       })),
     ];
-    const comVersaoNova = installed.filter((s) => s.versao_nova_catalogo).length;
-    const ligadas = linhas.filter((l) => l.extras.ligada !== false).length;
-    const desligadas = linhas.filter((l) => l.extras.ligada === false).length;
-    // Total do mês: só quando TODA linha foi contada (uma falha da contagem vira "—").
-    const usosNoMes = linhas.every((l) => typeof l.extras.usos_no_mes === "number")
-      ? linhas.reduce((soma, l) => soma + (l.extras.usos_no_mes ?? 0), 0).toLocaleString(tagDoIdioma)
+    // Ferramentas com efeito (Leva 4): a coluna Confirmação só vale para elas.
+    const linhasDeFerramenta: LinhaDeAcao[] = ferramentas.map((f) => ({
+      tipo: "ferramenta" as const,
+      nome: f.name,
+      titulo: f.rotulo,
+      descricao: f.explicacao,
+      instalada: true,
+      ferramenta: f,
+      extras: {
+        agentes: f.agentes,
+        usos_no_mes: null,
+        // Ligada = algum agente publicado a usa. Quem liga e desliga ferramenta é o agente.
+        ligada: f.agentes === null ? null : f.agentes.length > 0,
+      },
+    }));
+    const linhas = [...linhasDeFerramenta, ...linhasDeSkill];
+    // UM estado por linha, o mesmo no selo, no contador, nos chips e no filtro: ligada ou desligada.
+    const estaLigada = (l: LinhaDeAcao) => l.extras.ligada !== false;
+    const ligadas = linhas.filter(estaLigada).length;
+    const desligadas = linhas.length - ligadas;
+    const pedemConfirmacao = linhasDeFerramenta.filter((l) => l.ferramenta?.pede_confirmacao === true).length;
+    // Total do mês: só das skills e só quando TODA skill foi contada (uma falha vira "—").
+    const usosNoMes = linhasDeSkill.every((l) => typeof l.extras.usos_no_mes === "number")
+      ? linhasDeSkill.reduce((soma, l) => soma + (l.extras.usos_no_mes ?? 0), 0).toLocaleString(tagDoIdioma)
       : "—";
     const chaveDaAcao = (l: LinhaDeAcao) => {
       const estado = l.extras.ligada;
@@ -267,19 +339,32 @@ export function SkillsClient({ initialState }: Props) {
         </span>
       );
     };
+    const chaveDaConfirmacao = (f: FerramentaDaTela) => (
+      <span className="inline-flex items-center gap-2">
+        <Switch
+          checked={f.pede_confirmacao === true}
+          disabled={!canManage || f.pede_confirmacao == null || (marcar.isPending && pendingName === f.name)}
+          onCheckedChange={(v) => handleConfirmacao(f.name, v)}
+          aria-label={t("Pedir confirmação antes de: {acao}").replace("{acao}", f.rotulo)}
+        />
+        <span className="text-xs text-[var(--color-text-muted)]">
+          {f.pede_confirmacao == null ? "—" : f.pede_confirmacao ? t("Sim") : t("Não")}
+        </span>
+      </span>
+    );
     return (
       <>
         <ListaPadrao<LinhaDeAcao>
           pontaAPonta
           rotulo={t("Ações da IA")}
           descricao={t(
-            "Habilidades especializadas que seus agentes carregam só quando a conversa pede — instale prontas do catálogo ou envie a sua.",
+            "O que seus agentes podem fazer: as ferramentas que mexem no CRM e as habilidades que eles carregam quando a conversa pede.",
           )}
           resumoNoCabecalho
           resumo={[
             { rotulo: t("Ações ligadas"), valor: String(ligadas) },
+            { rotulo: t("Pede confirmação"), valor: String(pedemConfirmacao) },
             { rotulo: t("Usos no mês"), valor: usosNoMes },
-            { rotulo: t("Com versão nova"), valor: String(comVersaoNova) },
           ]}
           acoes={
             canManage ? (
@@ -304,9 +389,8 @@ export function SkillsClient({ initialState }: Props) {
           busca={{ placeholder: t("Buscar por nome ou descrição") }}
           pilulas={[
             { id: "todos", rotulo: t("Todos"), contagem: linhas.length },
-            { id: "instaladas", rotulo: t("Instaladas"), contagem: installed.length },
-            { id: "disponiveis", rotulo: t("Disponíveis"), contagem: catalog.length },
-            { id: "desligadas", rotulo: t("Desligadas"), contagem: desligadas },
+            { id: "ligada", rotulo: t("Ligada"), contagem: ligadas },
+            { id: "desligada", rotulo: t("Desligada"), contagem: desligadas },
           ]}
           contador={(n, total) =>
             t("{n} de {total} ações").replace("{n}", String(n)).replace("{total}", String(total))
@@ -318,12 +402,17 @@ export function SkillsClient({ initialState }: Props) {
               celula: (l) => (
                 <span className="flex min-w-0 items-center gap-3">
                   <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
-                    <PuzzlePiece aria-hidden />
+                    {l.tipo === "ferramenta" ? <Lightning aria-hidden /> : <PuzzlePiece aria-hidden />}
                   </span>
                   <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate font-semibold">{l.nome}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="truncate font-semibold">{l.titulo}</span>
+                      {l.skill?.versao_nova_catalogo ? <Badge variant="info">{t("Versão nova")}</Badge> : null}
+                    </span>
                     {l.descricao ? (
-                      <span className="line-clamp-1 text-xs text-[var(--color-text-muted)]">{l.descricao}</span>
+                      <span className="line-clamp-1 text-xs text-[var(--color-text-muted)]">
+                        {descricaoCurta(l.descricao)}
+                      </span>
                     ) : null}
                   </span>
                 </span>
@@ -339,107 +428,149 @@ export function SkillsClient({ initialState }: Props) {
               ),
             },
             {
+              id: "confirmacao",
+              titulo: t("Confirmação"),
+              celula: (l) =>
+                l.ferramenta ? (
+                  <span>
+                    {l.ferramenta.pede_confirmacao == null
+                      ? "—"
+                      : l.ferramenta.pede_confirmacao
+                        ? t("Sim")
+                        : t("Não")}
+                  </span>
+                ) : (
+                  <span className="text-[var(--color-text-muted)]" title={t("Habilidade não executa nada sozinha")}>
+                    —
+                  </span>
+                ),
+            },
+            {
               id: "usos",
               titulo: t("Usos no mês"),
+              alinhar: "direita",
               celula: (l) => <span className="tabular-nums">{rotuloDosUsos(l.extras, tagDoIdioma)}</span>,
             },
             {
               id: "status",
               titulo: t("Status"),
               celula: (l) =>
-                l.skill?.versao_nova_catalogo ? (
-                  <Badge variant="info">{t("Versão nova")}</Badge>
-                ) : l.instalada ? (
-                  <Badge variant="success">{t("Instalada")}</Badge>
+                l.extras.ligada == null ? (
+                  <span>—</span>
                 ) : (
-                  <Badge variant="neutral">{t("Disponível")}</Badge>
+                  <SeloDeStatus tom={l.extras.ligada ? "ok" : "neutro"}>
+                    {l.extras.ligada ? t("Ligada") : t("Desligada")}
+                  </SeloDeStatus>
                 ),
             },
-            { id: "ligada", titulo: t("Ligada"), celula: chaveDaAcao },
           ]}
           linhas={linhas}
-          chave={(l) => `${l.instalada ? "i" : "c"}:${l.nome}`}
+          chave={(l) => `${l.tipo === "ferramenta" ? "f" : l.instalada ? "i" : "c"}:${l.nome}`}
           filtrar={(l, { busca, pilula }) =>
-            (pilula === "todos" ||
-              (pilula === "desligadas" ? l.extras.ligada === false : (pilula === "instaladas") === l.instalada)) &&
-            `${l.nome} ${l.descricao}`.toLowerCase().includes(busca.trim().toLowerCase())
+            (pilula === "todos" || (pilula === "ligada") === estaLigada(l)) &&
+            `${l.titulo} ${l.nome} ${l.descricao}`.toLowerCase().includes(busca.trim().toLowerCase())
           }
-          tituloDoPainel={(l) => l.nome}
-          painel={(l, fechar) => (
-            <div className="flex flex-col gap-4 text-sm">
-              {l.descricao ? <p className="text-[var(--color-text-muted)]">{l.descricao}</p> : null}
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-                <dt className="text-[var(--color-text-muted)]">{t("Agentes que usam")}</dt>
-                <dd>{rotuloDosAgentes(l.extras, t("Nenhum"))}</dd>
-                <dt className="text-[var(--color-text-muted)]">{t("Usos no mês")}</dt>
-                <dd className="tabular-nums">{rotuloDosUsos(l.extras, tagDoIdioma)}</dd>
-                <dt className="text-[var(--color-text-muted)]">{t("Origem")}</dt>
-                <dd>{l.skill?.source === "manual" ? t("manual") : t("do catálogo")}</dd>
-                <dt className="text-[var(--color-text-muted)]">{t("Atualizada em")}</dt>
-                <dd>{l.skill ? formatDate(l.skill.updated_at, tagDoIdioma) : "—"}</dd>
-                <dt className="text-[var(--color-text-muted)]">{t("Ligada")}</dt>
-                <dd>{chaveDaAcao(l)}</dd>
-              </dl>
-              {l.extras.ligada === false ? (
+          tituloDoPainel={(l) => l.titulo}
+          painel={(l, fechar) =>
+            l.ferramenta ? (
+              <div className="flex flex-col gap-4 text-sm">
+                {l.descricao ? <p className="text-[var(--color-text-muted)]">{l.descricao}</p> : null}
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+                  <dt className="text-[var(--color-text-muted)]">{t("Agentes que usam")}</dt>
+                  <dd>{rotuloDosAgentes(l.extras, t("Nenhum"))}</dd>
+                  <dt className="text-[var(--color-text-muted)]">{t("Pede confirmação")}</dt>
+                  <dd>{chaveDaConfirmacao(l.ferramenta)}</dd>
+                </dl>
                 <p className="text-xs text-[var(--color-text-muted)]">
                   {t(
-                    "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.",
+                    "Com a confirmação ligada, quando o agente for usar esta ação ela não acontece na hora: vira uma sugestão em IA › Sugestões e só é feita quando alguém da equipe aprovar.",
                   )}
                 </p>
-              ) : null}
-              {l.skill?.versao_nova_catalogo ? (
-                <div className="flex flex-col gap-2 rounded-md border border-accent bg-accent-soft p-2.5 text-xs">
-                  <AvisoDaVersaoNova skill={l.skill} />
-                  {canManage ? (
-                    <Button
-                      size="sm"
-                      disabled={install.isPending && pendingName === l.nome}
-                      onClick={() => handleAdotarVersao(l.nome)}
-                    >
-                      <ArrowsClockwise />
-                      {install.isPending && pendingName === l.nome ? t("Adotando…") : t("Adotar versão nova")}
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
-              {canManage ? (
-                <div className="flex flex-wrap gap-2">
-                  {l.instalada ? (
-                    <>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-4 text-sm">
+                {l.descricao ? <p className="text-[var(--color-text-muted)]">{l.descricao}</p> : null}
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+                  <dt className="text-[var(--color-text-muted)]">{t("Agentes que usam")}</dt>
+                  <dd>{rotuloDosAgentes(l.extras, t("Nenhum"))}</dd>
+                  <dt className="text-[var(--color-text-muted)]">{t("Usos no mês")}</dt>
+                  <dd className="tabular-nums">{rotuloDosUsos(l.extras, tagDoIdioma)}</dd>
+                  <dt className="text-[var(--color-text-muted)]">{t("Nome técnico")}</dt>
+                  <dd className="font-mono text-xs">{l.nome}</dd>
+                  <dt className="text-[var(--color-text-muted)]">{t("Origem")}</dt>
+                  <dd>
+                    {!l.instalada
+                      ? t("do catálogo, sem cópia instalada")
+                      : l.skill?.source === "manual"
+                        ? t("manual")
+                        : t("do catálogo")}
+                  </dd>
+                  <dt className="text-[var(--color-text-muted)]">{t("Atualizada em")}</dt>
+                  <dd>{l.skill ? formatDate(l.skill.updated_at, tagDoIdioma) : "—"}</dd>
+                  <dt className="text-[var(--color-text-muted)]">{t("Ligada")}</dt>
+                  <dd>{chaveDaAcao(l)}</dd>
+                </dl>
+                {l.extras.ligada === false ? (
+                  <p className="text-xs text-[var(--color-text-muted)]">
+                    {t(
+                      "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.",
+                    )}
+                  </p>
+                ) : null}
+                {l.skill?.versao_nova_catalogo ? (
+                  <div className="flex flex-col gap-2 rounded-md border border-accent bg-accent-soft p-2.5 text-xs">
+                    <AvisoDaVersaoNova skill={l.skill} />
+                    {canManage ? (
                       <Button
-                        variant="outline"
-                        onClick={() => {
-                          setEditando(l.nome);
-                          fechar();
-                        }}
+                        size="sm"
+                        disabled={install.isPending && pendingName === l.nome}
+                        onClick={() => handleAdotarVersao(l.nome)}
                       >
-                        <PencilSimple /> {t("Editar")}
+                        <ArrowsClockwise />
+                        {install.isPending && pendingName === l.nome ? t("Adotando…") : t("Adotar versão nova")}
                       </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+                {canManage ? (
+                  <div className="flex flex-wrap gap-2">
+                    {l.instalada ? (
+                      <>
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            setEditando(l.nome);
+                            fechar();
+                          }}
+                        >
+                          <PencilSimple /> {t("Editar")}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          disabled={uninstall.isPending && pendingName === l.nome}
+                          onClick={() => handleUninstall(l.nome)}
+                        >
+                          <Trash /> {t("Desinstalar")}
+                        </Button>
+                      </>
+                    ) : (
                       <Button
-                        variant="ghost"
-                        disabled={uninstall.isPending && pendingName === l.nome}
-                        onClick={() => handleUninstall(l.nome)}
+                        disabled={install.isPending && pendingName === l.nome}
+                        onClick={() => handleInstall(l.nome)}
                       >
-                        <Trash /> {t("Desinstalar")}
+                        <DownloadSimple />
+                        {install.isPending && pendingName === l.nome ? t("Instalando…") : t("Instalar")}
                       </Button>
-                    </>
-                  ) : (
-                    <Button
-                      disabled={install.isPending && pendingName === l.nome}
-                      onClick={() => handleInstall(l.nome)}
-                    >
-                      <DownloadSimple />
-                      {install.isPending && pendingName === l.nome ? t("Instalando…") : t("Instalar")}
-                    </Button>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          )}
-          rodape={
-            <details className="w-full max-w-3xl text-xs text-[var(--color-text-muted)]">
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            )
+          }
+          rodapeNaTabela={
+            <details className="text-xs text-[var(--color-text-muted)]">
               <summary className="cursor-pointer font-medium">{t("Mais opções")}</summary>
-              <p className="mt-2">
+              <p className="mt-2 max-w-3xl">
                 {t(
                   "Use Editar para ajustar o texto de uma skill instalada — cada salvamento cria uma versão nova e a anterior fica no histórico. Também dá para reenviar um .zip com o mesmo nome; a sua versão passa a valer no lugar da do catálogo.",
                 )}

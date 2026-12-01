@@ -39,6 +39,10 @@
  * aqui), a seção das etiquetas que a IA sugeriu (1046), que a anonimização
  * apaga e por isso o export tem de visitar. Nenhuma outra linha muda.
  *
+ * Sétima exceção: `data-cheio.json` ganhou a chave `ai_tool_confirmations` (vazia
+ * aqui), a seção das ações de ferramenta que pediram confirmação (1049), que a
+ * anonimização apaga e por isso o export tem de visitar. Nenhuma outra linha muda.
+ *
  *
  * Terceira exceção, e esta NÃO regrava fixture: o doc 110 (resposta 2A) dá ao
  * `data.json` brasileiro TODAS as mensagens (`messages_completas`) e a lista

@@ -44,6 +44,12 @@ vi.mock("@/hooks/ai/useSkills", () => ({
   useLigarSkill: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/app/app/ai/skills/_components/EditorDeSkill", () => ({ EditorDeSkill: () => null }));
+vi.mock("@/hooks/ai/useConfirmacoesDeFerramenta", () => ({
+  useFerramentasDeConfirmacao: (inicial?: unknown) => ({ data: inicial }),
+  useMarcarConfirmacao: () => ({ mutate: vi.fn(), isPending: false }),
+  useConfirmacoesDeFerramenta: () => ({ data: undefined }),
+  useDecidirConfirmacao: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("@/hooks/ai/useAgentInbox", () => ({
   useAgentInbox: () => ({
     data: h.inbox,
@@ -157,19 +163,21 @@ describe("Ações da IA — onda 7", () => {
   it("ligado: tabela com instaladas e catálogo, pílulas, 'N de N' e os números do cabeçalho", () => {
     envolver(<SkillsClient initialState={h.skills as never} />, true);
     expect(screen.queryByText("Skills instaladas")).toBeNull();
+    // Leva 4: a coluna Confirmação entra; o estado da linha é UM só (o selo de Status), e a
+    // chave liga/desliga mora no painel da linha.
     expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
-      "Ação", "Agentes", "Usos no mês", "Status", "Ligada",
+      "Ação", "Agentes", "Confirmação", "Usos no mês", "Status",
     ]);
-    expect(screen.getByText("agendamento")).toBeTruthy();
-    expect(screen.getByText("objecao-preco")).toBeTruthy();
+    // Nome legível na tabela (o técnico fica no painel).
+    expect(screen.getByText("Agendamento")).toBeTruthy();
+    expect(screen.getByText("Objecao preco")).toBeTruthy();
+    expect(screen.queryByText("objecao-preco")).toBeNull();
     expect(screen.getByText("2 de 2 ações")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Enviar skill/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Disponíveis/ }));
-    expect(screen.getByText("1 de 2 ações")).toBeTruthy();
-    expect(screen.queryByText("agendamento")).toBeNull();
     // A função continua alcançável: instalar mora no painel da linha.
-    fireEvent.click(screen.getByText("objecao-preco"));
+    fireEvent.click(screen.getByText("Objecao preco"));
     expect(screen.getByRole("button", { name: "Instalar" })).toBeTruthy();
+    expect(screen.getByText("objecao-preco")).toBeTruthy();
   });
 });
 

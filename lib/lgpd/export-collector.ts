@@ -909,6 +909,18 @@ export interface ExportPayload {
     decided_at: string | null;
     motivo_recusa: string | null;
   }>;
+  /**
+   * Ações de ferramenta da IA que pediram confirmação humana (1049), para ele ou para as
+   * conversas dele, APAGADAS na anonimização. Os ids internos ficam fora.
+   */
+  ai_tool_confirmations?: Array<{
+    ferramenta: string;
+    dados: Record<string, unknown>;
+    status: string;
+    proposed_at: string;
+    decided_at: string | null;
+    motivo_recusa: string | null;
+  }>;
   /** Propostas de campo do contato (0123), também APAGADAS na anonimização. */
   contact_field_proposals?: Array<{
     id: string;
@@ -2101,6 +2113,7 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
   // as do contato, as dos negócios dele e as das conversas dele. Mesmo escopo
   // aqui, por página, sem ids internos.
   const ai_tag_suggestions: NonNullable<ExportPayload["ai_tag_suggestions"]> = [];
+  const ai_tool_confirmations: NonNullable<ExportPayload["ai_tool_confirmations"]> = [];
   if (contactId) {
     type LinhaDeSugestao = {
       id: string;
@@ -2161,6 +2174,55 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
           // Uma falha não pode virar um relatório que diz que não guardamos dados.
           if (error) throw error;
           guardar((data ?? []) as LinhaDeSugestao[]);
+          if (!data || data.length < 500) break;
+        }
+      }
+    }
+
+    // Ações de ferramenta que pediram confirmação (1049): o gatilho de anonimização as APAGA —
+    // as do contato e as das conversas dele. Os argumentos são texto que a IA escreveu sobre a
+    // pessoa; saem como foram gravados, sem ids internos.
+    const vistasDeFerramenta = new Set<string>();
+    const filtrosDeFerramenta: Array<{ coluna: "contact_id" | "conversation_id"; ids: string[] }> = [
+      { coluna: "contact_id", ids: [contactId] },
+      { coluna: "conversation_id", ids: conversasDoTitular },
+    ];
+    for (const { coluna, ids } of filtrosDeFerramenta) {
+      for (let i = 0; i < ids.length; i += 100) {
+        const lote = ids.slice(i, i + 100);
+        for (let offset = 0; ; offset += 500) {
+          const { data, error } = await admin
+            .from("ai_tool_confirmations")
+            .select("id, tool_name, args, status, proposed_at, decided_at, motivo_recusa")
+            .eq("organization_id", organizationId)
+            .in(coluna, lote)
+            .order("id")
+            .range(offset, offset + 499);
+          // Clone sem a 1049: não há o que exportar. Outra falha não pode virar relatório vazio.
+          if (error) {
+            if (error.code === "42P01" || error.code === "PGRST205") break;
+            throw error;
+          }
+          for (const l of (data ?? []) as Array<{
+            id: string;
+            tool_name: string;
+            args: Record<string, unknown> | null;
+            status: string;
+            proposed_at: string;
+            decided_at: string | null;
+            motivo_recusa: string | null;
+          }>) {
+            if (vistasDeFerramenta.has(l.id)) continue;
+            vistasDeFerramenta.add(l.id);
+            ai_tool_confirmations.push({
+              ferramenta: l.tool_name,
+              dados: l.args ?? {},
+              status: l.status,
+              proposed_at: l.proposed_at,
+              decided_at: l.decided_at,
+              motivo_recusa: l.motivo_recusa,
+            });
+          }
           if (!data || data.length < 500) break;
         }
       }
@@ -2746,6 +2808,7 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     knowledge_chunks,
     contact_field_proposals,
     ai_tag_suggestions,
+    ai_tool_confirmations,
     lead_attachments,
     lead_notes,
     ai_agent_runs,

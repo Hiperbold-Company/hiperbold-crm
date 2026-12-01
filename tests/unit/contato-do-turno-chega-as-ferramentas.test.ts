@@ -105,7 +105,8 @@ describe("motor: buildMcpTurnTools repassa o contato do turno", () => {
     pickToolsFromMcp.mockImplementationOnce(() => ({}));
     const { buildMcpTurnTools } = await import("@/lib/agent-engine/edge/crm/mcp-tools");
     await buildMcpTurnTools(
-      { supabase: {} as never },
+      // Só a leitura das ferramentas com confirmação (Leva 4) toca o banco aqui: nenhuma marcada.
+      { supabase: { from: () => ({ select: () => ({ eq: async () => ({ data: [], error: null }) }) }) } as never },
       { organizationId: "org-1", jobId: "job-1", contactId, conversationId: "conv-1" },
       {
         agentId: "agente-1",
