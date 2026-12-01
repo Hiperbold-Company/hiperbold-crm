@@ -4,6 +4,7 @@ import { ErroComRetry } from "@/components/empty/ErroComRetry";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useImportacoesDeContatos } from "@/hooks/contacts/useImportacoesDeContatos";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { UploadSimple } from "@/lib/ui/icons";
 
@@ -14,8 +15,8 @@ const ROTULO_DO_STATUS: Record<string, string> = {
   failed: "Falhou",
 };
 
-function dataCurta(iso: string): string {
-  return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+function dataCurta(iso: string, tag: string): string {
+  return new Date(iso).toLocaleString(tag, { dateStyle: "short", timeStyle: "short" });
 }
 
 /**
@@ -26,6 +27,7 @@ function dataCurta(iso: string): string {
  */
 export function AbaImportacoesDeContatos() {
   const t = useT();
+  const tag = useTagDeIdioma();
   const q = useImportacoesDeContatos({ enabled: true });
 
   if (q.isLoading) {
@@ -86,7 +88,7 @@ export function AbaImportacoesDeContatos() {
               <td className="px-3 py-2 text-right tabular-nums">{l.failed_rows}</td>
               <td className="px-3 py-2 text-right tabular-nums">{l.conflict_rows}</td>
               <td className="px-3 py-2">{t(ROTULO_DO_STATUS[l.status] ?? l.status)}</td>
-              <td className="whitespace-nowrap px-3 py-2">{dataCurta(l.created_at)}</td>
+              <td className="whitespace-nowrap px-3 py-2">{dataCurta(l.created_at, tag)}</td>
               <td className="px-3 py-2">{l.created_by_name ?? "—"}</td>
             </tr>
           ))}

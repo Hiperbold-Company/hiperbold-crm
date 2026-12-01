@@ -3,9 +3,8 @@
  * computador: "Instalar no celular" com QR do endereço, abas iPhone/Android e passos; "Avisos no
  * celular". Desligado, a caixa de sempre ("Abra este endereço no celular...").
  *
- * Falta dado/rota: o interruptor de avisos e o "Enviar aviso de teste" (os avisos se ligam em
- * Notificações; o cartão leva até lá) e "Aparelhos conectados" (não há leitura dos aparelhos com
- * push nem rota para desconectar um). Nada disso é inventado. NÃO prova a aparência.
+ * Falta dado/rota: o interruptor de avisos (os avisos se ligam em Notificações; o cartão leva até
+ * lá). "Aparelhos conectados" e "Enviar aviso de teste" existem (migration 1036). Nada é inventado. NÃO prova a aparência.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -82,14 +81,16 @@ describe("App no celular — onda 7", () => {
     expect(within(instalar).queryByText("Escolha Adicionar à Tela de Início.")).toBeNull();
   });
 
-  it("ligado: 'Avisos no celular' leva a Notificações e não inventa aparelhos nem aviso de teste", async () => {
+  it("ligado: 'Avisos no celular' leva a Notificações e traz os aparelhos e o aviso de teste, sem interruptor", async () => {
     tela(true);
     const avisos = (await screen.findByRole("region", { name: "Avisos no celular" })) as HTMLElement;
     expect(within(avisos).getByRole("link", { name: "Ligar os avisos em Notificações" }).getAttribute("href")).toBe(
       "/app/settings/notifications",
     );
-    expect(screen.queryByText("Aparelhos conectados")).toBeNull();
-    expect(screen.queryByText("Enviar aviso de teste")).toBeNull();
+    // Os aparelhos e o aviso de teste chegaram com a migration 1036 (rota própria, só da pessoa).
+    expect(screen.getByRole("heading", { name: "Aparelhos conectados" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Enviar aviso de teste" })).toBeTruthy();
+    // O interruptor continua fora: ligar os avisos é em Notificações.
     expect(screen.queryByRole("switch")).toBeNull();
   });
 

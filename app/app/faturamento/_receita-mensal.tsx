@@ -42,13 +42,15 @@ function mesCurto(mes: string, tag: string): string {
 export function ReceitaMensal({ serie }: { serie: SerieDaReceita }) {
   const t = useT();
   const tag = useTagDeIdioma();
-  const dados = serie.meses.map((m) => ({
+  // Série que não veio (resposta sem `meses`): estado vazio, nunca a tela quebrada.
+  const meses = Array.isArray(serie?.meses) ? serie.meses : [];
+  const dados = meses.map((m) => ({
     mes: m.mes,
     receita: m.receita_cents,
     // Sem meta no mês, o ponto some (nulo): a linha não despenca a zero.
     meta: m.meta_cents,
   }));
-  const dinheiro = (cents: number) => formatCents(cents, serie.moeda);
+  const dinheiro = (cents: number) => formatCents(cents, serie?.moeda ?? "BRL");
 
   return (
     <section
@@ -62,7 +64,12 @@ export function ReceitaMensal({ serie }: { serie: SerieDaReceita }) {
           {t("Valor dos negócios ganhos em cada mês, nos últimos 12 meses.")}
         </p>
       </div>
-      <div style={{ height: 240 }} className="w-full">
+      {meses.length === 0 ? (
+        <p className="py-8 text-center text-sm text-text-muted" data-testid="receita-mensal-vazia">
+          —
+        </p>
+      ) : null}
+      <div style={{ height: 240 }} className={meses.length === 0 ? "hidden" : "w-full"}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={dados} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" />
@@ -97,7 +104,7 @@ export function ReceitaMensal({ serie }: { serie: SerieDaReceita }) {
               radius={[4, 4, 0, 0]}
               isAnimationActive={false}
             />
-            {serie.tem_meta ? (
+            {serie?.tem_meta ? (
               <Line
                 dataKey="meta"
                 name={t("Meta")}

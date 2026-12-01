@@ -193,10 +193,11 @@ function modulosImportados(texto: string): string[] {
  * As funções do banco que a cerca CONHECE e sabe que não tocam na conversa. Entra
  * só quem tem o corpo conferido abaixo (`fn_atualizar_setting_da_organizacao` só
  * escreve em `organizations.settings`: é como o interruptor do Jev se grava sem
- * apagar a chave de outro escritor, D-132). Qualquer outra `.rpc()`, ou uma com
+ * apagar a chave de outro escritor, D-132; `fn_jev_uso_no_mes` é só um `select` agrupado de
+ * `jev_observacoes`, security invoker: a contagem do "Uso por tipo", migration 1037). Qualquer outra `.rpc()`, ou uma com
  * o nome que não é texto fixo, continua reprovando.
  */
-const RPCS_QUE_NAO_ESCREVEM_NA_CONVERSA: ReadonlySet<string> = new Set(["fn_atualizar_setting_da_organizacao"]);
+const RPCS_QUE_NAO_ESCREVEM_NA_CONVERSA: ReadonlySet<string> = new Set(["fn_atualizar_setting_da_organizacao", "fn_jev_uso_no_mes"]);
 
 /** A tabela da cadeia não é um texto fixo: pode ser qualquer uma, a da conversa inclusive. */
 const TABELA_DESCONHECIDA = "<tabela que não é texto fixo>";
@@ -515,6 +516,20 @@ describe("o Jev nunca cala, bloqueia nem responde o cliente", () => {
     const escritas = [...sql.matchAll(/\b(insert\s+into|update|delete\s+from)\s+(public\.\w+)/gi)].map((m) => m[2]);
     expect(escritas).toEqual(["public.organizations"]);
     expect(sql).not.toMatch(/\bexecute\s+(format|')/i);
+  });
+
+  it("a contagem do uso por tipo liberada na cerca só LÊ jev_observacoes, sem escrever em lugar nenhum", () => {
+    const sql = readFileSync("supabase/migrations/20261201120900_1037_rpcs_de_contagem.sql", "utf8")
+      .split("\n")
+      .filter((l) => !l.trim().startsWith("--"))
+      .join("\n");
+    const inicio = sql.indexOf("create or replace function public.fn_jev_uso_no_mes");
+    const corpo = sql.slice(inicio, sql.indexOf("revoke execute on function public.fn_jev_uso_no_mes", inicio));
+    expect(inicio).toBeGreaterThan(-1);
+    expect(corpo).toMatch(/from public\.jev_observacoes/);
+    expect(corpo).toMatch(/security invoker/);
+    expect(corpo).not.toMatch(/\b(insert\s+into|update|delete\s+from|truncate)\b/i);
+    expect(corpo).not.toMatch(/\bexecute\s+(format|')/i);
   });
 
   it("nada que o Jev executa escreve na mensagem, na conversa ou no contato", () => {

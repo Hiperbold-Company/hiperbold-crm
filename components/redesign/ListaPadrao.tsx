@@ -139,7 +139,7 @@ export function ListaPadrao<T>({
                   <li key={r.rotulo} className="flex flex-col">
                     <strong className="text-sm font-bold leading-tight tabular-nums">{r.valor}</strong>
                     <span className="text-xs text-[var(--color-text-muted)]">{r.rotulo}</span>
-                    {r.apoio ? <span className="max-w-48 text-[11px] leading-tight text-[var(--color-text-muted)]">{r.apoio}</span> : null}
+                {r.apoio ? <span className="max-w-48 text-2xs leading-tight text-[var(--color-text-muted)]">{r.apoio}</span> : null}
                   </li>
                 ))}
               </ul>
@@ -156,7 +156,7 @@ export function ListaPadrao<T>({
               >
                 <strong className="text-xl font-bold leading-tight tabular-nums">{r.valor}</strong>
                 <span className="text-xs text-[var(--color-text-muted)]">{r.rotulo}</span>
-                    {r.apoio ? <span className="max-w-48 text-[11px] leading-tight text-[var(--color-text-muted)]">{r.apoio}</span> : null}
+                {r.apoio ? <span className="max-w-48 text-2xs leading-tight text-[var(--color-text-muted)]">{r.apoio}</span> : null}
               </li>
             ))}
           </ul>

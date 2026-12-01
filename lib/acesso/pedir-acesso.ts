@@ -88,7 +88,7 @@ export async function pedirAcesso(input: {
   corpo: CorpoDoPedido;
 }): Promise<DesfechoDoPedido> {
   const { admin, organizationId, userId, corpo } = input;
-  const ref = refDoPedido(userId, corpo.tela);
+  const refId = refDoPedido(userId, corpo.tela);
 
   // Todos os pedidos da pessoa na janela: o `ref_id` começa pelo prefixo dela.
   const desde = new Date(Date.now() - JANELA_DO_PEDIDO_MS).toISOString();
@@ -105,7 +105,7 @@ export async function pedirAcesso(input: {
   if (erroPrevio) throw new Error(`pedido anterior ilegível (${erroPrevio.code ?? "sem_codigo"})`);
   const pedidos = new Set(((previos ?? []) as Array<{ ref_id: string | null }>).map((l) => l.ref_id));
   pedidos.delete(null);
-  if (pedidos.has(ref)) return { status: "ja_pedido" };
+  if (pedidos.has(refId)) return { status: "ja_pedido" };
   if (pedidos.size >= TETO_DIARIO_POR_PESSOA) return { status: "limite_diario" };
   const emailJaSaiu = pedidos.size > 0;
 
@@ -125,7 +125,7 @@ export async function pedirAcesso(input: {
       title: titulo,
       body: texto,
       ref_kind: REF_KIND_PEDIDO_DE_ACESSO,
-      ref_id: ref,
+      ref_id: refId,
     })),
   );
   if (erroAviso) throw new Error(`aviso não gravado (${erroAviso.code ?? "sem_codigo"})`);
@@ -137,7 +137,7 @@ export async function pedirAcesso(input: {
     actorUserId: userId,
     organizationId,
     resourceType: "access_request",
-    resourceId: ref,
+    resourceId: refId,
     requestId: input.requestId ?? null,
     metadata: { tela: corpo.tela, com_motivo: Boolean(corpo.motivo), avisos: admins.length, email },
   });

@@ -140,6 +140,12 @@ describe("Faturamento — onda 7", () => {
     expect(urls.filter((u) => u.startsWith("/api/v1/reports/financeiro"))).toHaveLength(1);
   });
 
+  it("ligado: série mensal que não veio (sem `meses`) mostra o estado vazio e não derruba a tela", async () => {
+    montar(true);
+    await screen.findByTestId("resumo-de-comandas");
+    expect((await screen.findByTestId("receita-mensal-vazia")).textContent).toBe("—");
+  });
+
   it("ligado: Mês passado pede o relatório do mês anterior", async () => {
     montar(true);
     await screen.findByTestId("resumo-de-comandas");

@@ -166,7 +166,9 @@ describe("o que vai para o banco", () => {
     ]);
     expect(insert.params[4]).toMatch(/Proveedor: anthropic$/);
     // dedupe por kind + título: um aviso aberto por organização
-    expect(insert.params.slice(7)).toEqual([false, true]);
+    expect(insert.params.slice(7, 9)).toEqual([false, true]);
+    // agente e contato (migration 1031) vão por último; este aviso não tem nenhum dos dois
+    expect(insert.params.slice(9)).toEqual([null, null]);
   });
 
   it("com a chave da instalação (sem credencial da organização) o aviso nasce sem destino", async () => {

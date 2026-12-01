@@ -8,6 +8,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { logger } from "@/lib/logger";
 
 export interface AlvoDoAlerta {
@@ -48,7 +49,7 @@ export async function anexarAgenteEContato<T extends ComPonteiros>(
         .in("id", contactIds);
       if (error) throw new Error(error.message);
       for (const c of (data ?? []) as Array<{ id: string; name: string | null; display_name: string | null }>) {
-        const nome = c.display_name || c.name;
+        const nome = nomeDoContato(c);
         if (nome) nomeDoContato.set(c.id, nome);
       }
     }

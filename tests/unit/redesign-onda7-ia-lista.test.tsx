@@ -179,11 +179,11 @@ describe("Alertas — onda 7", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
-  it("ligado: tabela Alerta/Gravidade/Quando, pílulas por gravidade e ação de resolver", () => {
+  it("ligado: tabela Alerta/Agente/Contato/Gravidade/Quando, pílulas por gravidade e ação de resolver", () => {
     envolver(<AgentInboxList canResolve lembrete={<p>cartao-lembrete</p>} />, true);
     expect(screen.getByRole("heading", { level: 1, name: "Alertas" })).toBeTruthy();
     expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
-      "Alerta", "Gravidade", "Quando", "Ações",
+      "Alerta", "Agente", "Contato", "Gravidade", "Quando", "Ações",
     ]);
     expect(screen.getByText("2 de 2 alertas")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Marcar resolvido/ })).toHaveLength(2);
