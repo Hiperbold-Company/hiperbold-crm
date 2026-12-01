@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.9.2] — 2026-11-30
+
+### Corrigido
+
+- **Menu lateral recolhido mostra o ícone da instalação** Com o menu lateral recolhido, o topo passa a mostrar o ícone enviado em Plataforma › Marca (o mesmo da aba do navegador e do aplicativo instalado), em vez da letra inicial. Sem ícone enviado, continua como antes. Empresas com marca própria mantêm a marca delas.
+
 ## [2.9.1] — 2026-11-30
 
 ### Alterado
@@ -14959,7 +14965,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.2...HEAD
+[2.9.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.1...v2.9.2
 [2.9.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.7.1...v2.8.0
