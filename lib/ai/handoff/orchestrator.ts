@@ -210,7 +210,7 @@ export async function triggerHandoff(
     const { data: convNow } = await admin
       .from("conversations")
       .select(
-        "id, organization_id, contact_id, last_handoff_at, last_handoff_reason, last_outbound_at",
+        "id, organization_id, contact_id, active_ai_agent_id, last_handoff_at, last_handoff_reason, last_outbound_at",
       )
       .eq("id", input.conversationId)
       .eq("organization_id", input.organizationId)
@@ -290,6 +290,9 @@ export async function triggerHandoff(
     // (conversa órfã, que a UI não mostra) seguimos sem avisar: o handoff é mais
     // importante que o aviso, e a falta vira linha no item da Central abaixo.
     const contactId = (convNow as unknown as { contact_id?: string | null }).contact_id ?? null;
+    // O agente que atendia ANTES da passagem (o passo 1 zera active_ai_agent_id): é o "Agente" do alerta.
+    const agenteDoAlerta =
+      (convNow as unknown as { active_ai_agent_id?: string | null }).active_ai_agent_id ?? null;
     const aviso =
       contactId === null
         ? { avisado: false, porque: "conversa_sem_contato" }
@@ -540,6 +543,8 @@ export async function triggerHandoff(
               body: corpo,
               ref_kind: "conversation",
               ref_id: input.conversationId,
+              contact_id: contactId,
+              agent_id: agenteDoAlerta,
             });
         if (inboxErr) {
           logger.warn("[handoff-orchestrator] inbox item insert failed", {

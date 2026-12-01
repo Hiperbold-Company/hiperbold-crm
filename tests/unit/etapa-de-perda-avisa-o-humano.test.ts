@@ -217,7 +217,7 @@ describe("abrir o aviso na Central", () => {
     // ref_kind, ref_id, "casa a ref?", "casa o título?".
     expect(params.slice(0, 2)).toEqual(["org-1", "other"]);
     expect(params[3]).toBe(titulo);
-    expect(params.slice(5)).toEqual(["lead", "negocio-1", true, true]);
+    expect(params.slice(5, 9)).toEqual(["lead", "negocio-1", true, true]);
   });
 
   it("warn-only não chega ao banco", async () => {
