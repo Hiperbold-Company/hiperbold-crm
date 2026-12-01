@@ -8,8 +8,10 @@
  * transferências. O formulário, os alertas, o teste e os últimos avisos seguem
  * logo abaixo da tabela, os mesmos de sempre.
  *
- * Fora, por falta de dado: "avisos no mês" por regra (a tabela de entregas não
- * separa por regra), "pessoas recebendo" e regras de aviso por tipo de caso.
+ * "Avisos no mês" conta as entregas `enviado` do mês corrente (fuso da empresa)
+ * e é do aviso INTEIRO: a tabela de entregas não separa por regra, então o
+ * número fica no cabeçalho, rotulado como "todos os avisos", e não por linha.
+ * Fora, por falta de dado: "pessoas recebendo" e regras de aviso por tipo de caso.
  */
 import { AvatarIniciais } from "@/components/redesign/AvatarIniciais";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
@@ -70,6 +72,10 @@ export function ListaDeAvisosDeCaso({ transferenciasLigadas }: { transferenciasL
       resumo={[
         { rotulo: t("Avisos ligados"), valor: String(ligados) },
         { rotulo: t("Últimos avisos"), valor: String(estado?.entregas.length ?? 0) },
+        {
+          rotulo: t("Avisos no mês (todos os avisos)"),
+          valor: typeof estado?.avisos_no_mes === "number" ? String(estado.avisos_no_mes) : "—",
+        },
       ]}
       contador={(n, total) => t("{n} de {total} avisos").replace("{n}", String(n)).replace("{total}", String(total))}
       busca={{ placeholder: t("Buscar por aviso ou pessoa") }}

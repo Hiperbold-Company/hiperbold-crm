@@ -6,8 +6,8 @@
  * Todos partilham a mesma configuração, então partilham destino e status.
  * O formulário de sempre continua abaixo (aqui um marcador).
  *
- * Fora, por falta de dado: nome de quem recebe, "pessoas recebendo" e "avisos
- * enviados na semana". NÃO prova a aparência: jsdom não pinta.
+ * Fora, por falta de dado: nome de quem recebe e "pessoas recebendo".
+ * (Destino mascarado e "Enviados na semana": `fase3-leva2-contadores-de-avisos`.) NÃO prova a aparência: jsdom não pinta.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -39,6 +39,7 @@ const CONFIG = {
   usa_numero_do_aviso_de_caso: false,
   channel_session_id: "c1",
   telefone: "+5535991485627",
+  telefone_mascarado: "••••5627",
   grupo: null,
   ligado: true,
   atualizado_em: "2026-11-27T10:00:00Z",
@@ -76,14 +77,15 @@ describe("Aviso de agendamento — onda 7", () => {
     expect(screen.getByText("4 de 4 avisos")).toBeTruthy();
     expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
       "Aviso",
-      "Quem recebe",
+      "Para quem vai",
       "WhatsApp",
+      "Enviados na semana",
       "Status",
     ]);
     for (const nome of ["Horário remarcado", "Horário cancelado", "Resumo das 7h"]) {
       expect(screen.getByText(nome)).toBeTruthy();
     }
-    expect(screen.getAllByText("+5535991485627").length).toBe(4);
+    expect(screen.getAllByText("••••5627").length).toBe(4);
     expect(screen.getAllByText("WhatsApp Vendas").length).toBe(4);
     expect(screen.getByTestId("formulario-do-aviso")).toBeTruthy();
     expect(document.querySelector('[data-rd-faixa="lista"]')).toBeTruthy();
@@ -102,6 +104,6 @@ describe("Aviso de agendamento — onda 7", () => {
     apiGet.mockResolvedValue(estado(null));
     montar();
     await screen.findAllByText("Sem configurar");
-    expect(screen.queryByText("+5535991485627")).toBeNull();
+    expect(screen.queryByText("••••5627")).toBeNull();
   });
 });

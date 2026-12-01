@@ -64,6 +64,8 @@ export interface EstadoDoAviso {
   pode_ligar: boolean;
   entregas: EntregaNaTela[];
   laco: LacoDoAviso;
+  /** Avisos enviados no mês, do aviso inteiro; `null`/ausente = não veio. */
+  avisos_no_mes?: number | null;
 }
 
 export interface ResultadoDoTeste {
