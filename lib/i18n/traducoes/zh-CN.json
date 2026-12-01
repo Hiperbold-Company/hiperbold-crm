@@ -7057,5 +7057,17 @@
   "Muitos pedidos. Tente de novo mais tarde.": "请求过多，请稍后再试。",
   "Não foi possível entender o pedido.": "无法理解该请求。",
   "Não há administrador para avisar. Fale com quem cuida do sistema.": "没有可通知的管理员，请联系负责系统的人。",
-  "Não foi possível enviar o pedido agora.": "目前无法发送申请。"
+  "Não foi possível enviar o pedido agora.": "目前无法发送申请。",
+  "Importações": "导入记录",
+  "Arquivo": "文件",
+  "Linhas": "行数",
+  "Criadas": "已创建",
+  "Com falha": "失败",
+  "Já existiam": "已存在",
+  "Importado por": "导入者",
+  "Importando": "导入中",
+  "Na fila": "排队中",
+  "Nenhuma importação ainda": "暂无导入记录",
+  "Quando você importar uma planilha de contatos, ela aparece aqui com o resultado de cada arquivo.": "导入联系人表格后，这里会显示每个文件的结果。",
+  "Não foi possível carregar as importações": "无法加载导入记录"
 }

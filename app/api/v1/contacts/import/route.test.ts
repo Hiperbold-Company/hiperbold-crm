@@ -17,6 +17,11 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+// O histórico (import_batches) tem teste próprio em `./lote.test.ts`; aqui fica fora.
+vi.mock("@/lib/contacts/lote-de-importacao", () => ({
+  abrirLoteDeContatos: vi.fn(async () => null),
+  fecharLoteDeContatos: vi.fn(async () => undefined),
+}));
 // D-216: o CPF não vai no INSERT do usuário; o servidor o grava à parte (cliente de serviço).
 vi.mock("@/lib/contacts/cpf-do-contato", () => ({
   cifrarCpfDoContato: vi.fn(async (_cpf: string): Promise<string | null> => "\\x01"),

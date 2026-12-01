@@ -15484,5 +15484,13 @@
   "Muitos pedidos. Tente de novo mais tarde.": "Too many requests. Try again later.",
   "Não foi possível entender o pedido.": "We could not understand the request.",
   "Não há administrador para avisar. Fale com quem cuida do sistema.": "There is no administrator to notify. Talk to whoever looks after the system.",
-  "Não foi possível enviar o pedido agora.": "We could not send the request right now."
+  "Não foi possível enviar o pedido agora.": "We could not send the request right now.",
+  "Criadas": "Created",
+  "Com falha": "Failed",
+  "Já existiam": "Already existed",
+  "Importado por": "Imported by",
+  "Importando": "Importing",
+  "Nenhuma importação ainda": "No imports yet",
+  "Quando você importar uma planilha de contatos, ela aparece aqui com o resultado de cada arquivo.": "When you import a contacts spreadsheet, it shows up here with the result of each file.",
+  "Não foi possível carregar as importações": "Could not load the imports"
 }

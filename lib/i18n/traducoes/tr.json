@@ -11925,5 +11925,13 @@
   "Muitos pedidos. Tente de novo mais tarde.": "Çok fazla istek. Daha sonra tekrar deneyin.",
   "Não foi possível entender o pedido.": "İstek anlaşılamadı.",
   "Não há administrador para avisar. Fale com quem cuida do sistema.": "Bilgilendirilecek yönetici yok. Sistemden sorumlu kişiyle konuşun.",
-  "Não foi possível enviar o pedido agora.": "İstek şu anda gönderilemedi."
+  "Não foi possível enviar o pedido agora.": "İstek şu anda gönderilemedi.",
+  "Criadas": "Oluşturulan",
+  "Com falha": "Hatalı",
+  "Já existiam": "Zaten vardı",
+  "Importado por": "İçe aktaran",
+  "Importando": "İçe aktarılıyor",
+  "Nenhuma importação ainda": "Henüz içe aktarma yok",
+  "Quando você importar uma planilha de contatos, ela aparece aqui com o resultado de cada arquivo.": "Bir kişi tablosu içe aktardığınızda, her dosyanın sonucuyla birlikte burada görünür.",
+  "Não foi possível carregar as importações": "İçe aktarmalar yüklenemedi"
 }
