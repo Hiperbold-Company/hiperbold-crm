@@ -7095,5 +7095,8 @@
   "Cor do tipo na agenda": "日程中类型的颜色",
   "Aparece como um ponto no compromisso e na legenda da agenda. Opcional.": "在日程项和图例中显示为一个圆点。可选。",
   "Cores dos tipos de agendamento": "预约类型颜色",
-  "Escolha uma cor da paleta.": "请从调色板中选择一种颜色。"
+  "Escolha uma cor da paleta.": "请从调色板中选择一种颜色。",
+  "Receita do mês (Hiperbold)": "本月收入（Hiperbold）",
+  "Inadimplência (Hiperbold)": "逾期（Hiperbold）",
+  "Cancelamentos no mês (Hiperbold)": "本月取消（Hiperbold）"
 }

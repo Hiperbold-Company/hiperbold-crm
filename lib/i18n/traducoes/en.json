@@ -15517,5 +15517,8 @@
   "Cor do tipo na agenda": "Color of the type in the agenda",
   "Aparece como um ponto no compromisso e na legenda da agenda. Opcional.": "Shown as a dot on the appointment and in the agenda legend. Optional.",
   "Cores dos tipos de agendamento": "Appointment type colors",
-  "Escolha uma cor da paleta.": "Pick a color from the palette."
+  "Escolha uma cor da paleta.": "Pick a color from the palette.",
+  "Receita do mês (Hiperbold)": "Revenue this month (Hiperbold)",
+  "Inadimplência (Hiperbold)": "Overdue (Hiperbold)",
+  "Cancelamentos no mês (Hiperbold)": "Cancellations this month (Hiperbold)"
 }
