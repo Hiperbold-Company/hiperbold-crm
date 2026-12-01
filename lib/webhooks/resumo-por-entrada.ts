@@ -13,8 +13,9 @@
  * recadastro), não há erro a mostrar — o problema já passou. Sem chamadas na janela:
  * contador 0 e sem erro.
  *
- * UMA consulta (paginada só para passar do teto de linhas do PostgREST) para todas as
- * entradas — sem N+1 —, filtrada por `organization_id` da sessão.
+ * UMA chamada à RPC `fn_resumo_webhooks_por_entrada` (migration 1037, agrega no banco, `security
+ * invoker`: a RLS de gerente vale) para todas as entradas — sem N+1 e sem teto de linhas —,
+ * filtrada por `organization_id` da sessão.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -26,8 +27,6 @@ export const JANELA_DO_RESUMO_EM_DIAS = 30;
 export const FRASE_DE_ERRO_GENERICA =
   "A última chamada foi recusada por um motivo que o CRM não identificou.";
 
-const PAGINA = 1000;
-const MAXIMO_DE_PAGINAS = 10;
 const DIA_EM_MS = 24 * 60 * 60 * 1000;
 
 export interface ResumoDaEntrada {
@@ -37,48 +36,18 @@ export interface ResumoDaEntrada {
   last_error: { message: string; at: string } | null;
 }
 
-export interface CapturaResumida {
-  webhook_source_id: string | null;
-  outcome: string;
-  reject_reason: string | null;
-  received_at: string;
+/** Uma linha da RPC `fn_resumo_webhooks_por_entrada` (migration 1037): uma por entrada com chamadas. */
+export interface LinhaDoResumo {
+  webhook_source_id: string;
+  chamadas: number | string;
+  ultimo_outcome: string;
+  ultimo_motivo: string | null;
+  ultimo_em: string;
 }
 
 export function fraseDoErro(motivo: string | null, t: (texto: string) => string): string {
   const conhecida = motivo !== null && Object.hasOwn(MOTIVO_DA_RECUSA_LABEL, motivo);
   return t(conhecida ? MOTIVO_DA_RECUSA_LABEL[motivo as MotivoDaRecusa] : FRASE_DE_ERRO_GENERICA);
-}
-
-/** Pura: agrega capturas (qualquer ordem) por entrada. Ignora o que está fora da janela. */
-export function resumirCapturas(
-  capturas: CapturaResumida[],
-  ids: string[],
-  agora: Date,
-  t: (texto: string) => string,
-): Map<string, ResumoDaEntrada> {
-  const limite = agora.getTime() - JANELA_DO_RESUMO_EM_DIAS * DIA_EM_MS;
-  const resumo = new Map<string, ResumoDaEntrada>(
-    ids.map((id) => [id, { calls_30d: 0, last_error: null }]),
-  );
-  const maisRecente = new Map<string, CapturaResumida>();
-  for (const c of capturas) {
-    if (!c.webhook_source_id) continue;
-    const r = resumo.get(c.webhook_source_id);
-    const quando = new Date(c.received_at).getTime();
-    if (!r || Number.isNaN(quando) || quando < limite) continue;
-    r.calls_30d += 1;
-    const atual = maisRecente.get(c.webhook_source_id);
-    if (!atual || quando > new Date(atual.received_at).getTime()) {
-      maisRecente.set(c.webhook_source_id, c);
-    }
-  }
-  for (const [id, c] of maisRecente) {
-    if (c.outcome === "recusado") {
-      const r = resumo.get(id);
-      if (r) r.last_error = { message: fraseDoErro(c.reject_reason, t), at: c.received_at };
-    }
-  }
-  return resumo;
 }
 
 export async function resumoPorEntrada(opts: {
@@ -91,21 +60,22 @@ export async function resumoPorEntrada(opts: {
   const agora = opts.agora ?? new Date();
   if (opts.ids.length === 0) return new Map();
   const desde = new Date(agora.getTime() - JANELA_DO_RESUMO_EM_DIAS * DIA_EM_MS).toISOString();
-  const linhas: CapturaResumida[] = [];
-  for (let p = 0; p < MAXIMO_DE_PAGINAS; p++) {
-    const { data, error } = await opts.supabase
-      .from("webhook_lead_captures")
-      .select("webhook_source_id, outcome, reject_reason, received_at")
-      .eq("organization_id", opts.organizationId)
-      .in("webhook_source_id", opts.ids)
-      .gte("received_at", desde)
-      .order("received_at", { ascending: false })
-      .order("id", { ascending: false })
-      .range(p * PAGINA, (p + 1) * PAGINA - 1);
-    if (error) throw new Error(error.message);
-    const pagina = (data ?? []) as unknown as CapturaResumida[];
-    linhas.push(...pagina);
-    if (pagina.length < PAGINA) break;
+  const { data, error } = await opts.supabase.rpc("fn_resumo_webhooks_por_entrada", {
+    p_org: opts.organizationId,
+    p_desde: desde,
+    p_ids: opts.ids,
+  });
+  if (error) throw new Error(error.message);
+  const resumo = new Map<string, ResumoDaEntrada>(
+    opts.ids.map((id) => [id, { calls_30d: 0, last_error: null }]),
+  );
+  for (const l of (data ?? []) as LinhaDoResumo[]) {
+    const r = resumo.get(l.webhook_source_id);
+    if (!r) continue;
+    r.calls_30d = Number(l.chamadas);
+    if (l.ultimo_outcome === "recusado") {
+      r.last_error = { message: fraseDoErro(l.ultimo_motivo, opts.t), at: l.ultimo_em };
+    }
   }
-  return resumirCapturas(linhas, opts.ids, agora, opts.t);
+  return resumo;
 }

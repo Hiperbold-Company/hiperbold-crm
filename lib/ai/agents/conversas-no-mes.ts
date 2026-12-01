@@ -1,10 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { logger } from "@/lib/logger";
 import { inicioDoMesNoFuso } from "@/lib/tempo/inicio-do-periodo";
-
-const TAMANHO_DA_PAGINA = 1000;
-/** Teto de páginas lidas: o contador nunca trava a lista; passou disso, o número sai como `null`. */
-const TETO_DE_PAGINAS = 50;
 
 /**
  * Conversas DISTINTAS atendidas no mês corrente (no fuso da organização), por agente.
@@ -12,8 +9,9 @@ const TETO_DE_PAGINAS = 50;
  * Fonte: `ai_agent_runs` (`agent_id`, `conversation_id`, `started_at`). Execução de teste
  * (`is_dry_run`) não é atendimento e fica de fora. O client é o ADMIN (service role), então o
  * filtro por `organization_id` é manual e obrigatório — a organização vem da sessão, nunca do corpo.
- * Uma consulta (paginada) para todos os agentes da lista, sem N+1; a contagem de distintos é feita
- * aqui porque o PostgREST não tem `count(distinct)`.
+ * Uma chamada à RPC `fn_conversas_no_mes_por_agente` (migration 1037) agrega no banco com
+ * `count(distinct conversation_id)`: sem N+1, sem paginar e sem o teto de 1000 linhas do PostgREST.
+ * A RPC é `security definer` só para `service_role` e filtra `p_org` no corpo.
  *
  * Falha de leitura devolve `null` (a tela omite o número) e nunca derruba a lista.
  */
@@ -34,33 +32,19 @@ export async function contarConversasNoMesPorAgente(
   if (erroDoFuso) return null;
   const desde = inicioDoMesNoFuso(agora, (org as { timezone?: string | null } | null)?.timezone ?? null);
 
-  const distintas = new Map<string, Set<string>>();
-  for (let pagina = 0; pagina < TETO_DE_PAGINAS; pagina += 1) {
-    const { data, error } = await admin
-      .from("ai_agent_runs")
-      .select("agent_id, conversation_id")
-      .eq("organization_id", organizationId)
-      .in("agent_id", agentIds)
-      .eq("is_dry_run", false)
-      .not("conversation_id", "is", null)
-      .gte("started_at", desde.toISOString())
-      .order("started_at", { ascending: true })
-      .order("id", { ascending: true })
-      .range(pagina * TAMANHO_DA_PAGINA, (pagina + 1) * TAMANHO_DA_PAGINA - 1);
-    if (error) return null;
-    const linhas = (data ?? []) as Array<{ agent_id: string; conversation_id: string | null }>;
-    for (const l of linhas) {
-      if (!l.conversation_id) continue;
-      const conjunto = distintas.get(l.agent_id) ?? new Set<string>();
-      conjunto.add(l.conversation_id);
-      distintas.set(l.agent_id, conjunto);
-    }
-    if (linhas.length < TAMANHO_DA_PAGINA) {
-      for (const [id, conjunto] of distintas) contagem.set(id, conjunto.size);
-      return contagem;
-    }
+  const { data, error } = await admin.rpc("fn_conversas_no_mes_por_agente", {
+    p_org: organizationId,
+    p_desde: desde.toISOString(),
+  });
+  if (error) {
+    logger.warn("[agentes] falha ao contar conversas no mês", { organizationId, erro: error.message });
+    return null;
   }
-  return null;
+  for (const l of (data ?? []) as Array<{ agent_id: string; conversas: number | string }>) {
+    // Só os agentes da lista: a RPC devolve todos os da organização.
+    if (contagem.has(l.agent_id)) contagem.set(l.agent_id, Number(l.conversas));
+  }
+  return contagem;
 }
 
 /** Acrescenta `conversas_no_mes` (número, ou `null` se a leitura falhou) a cada agente da lista. */

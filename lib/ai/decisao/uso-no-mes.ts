@@ -6,9 +6,10 @@
  * tarefas conhecidas (`TAREFAS_DO_JEV`) pode haver linha com um nome que esta versão não
  * conhece (de uma versão mais nova que gravou, ou de uma tarefa retirada).
  *
- * Tudo é contagem no banco (`head`): somar linhas no TypeScript esbarraria no teto de 1000
- * linhas por resposta do PostgREST. Os nomes desconhecidos são descobertos um a um (a primeira
- * linha cujo `tarefa` ainda não foi visto), e cada um é contado também por `head`.
+ * Uma chamada só à RPC `fn_jev_uso_no_mes` (migration 1037, `security invoker`, a RLS vale): o
+ * banco agrupa por `tarefa` e devolve decisões, comparadas e concordâncias — sem somar linhas
+ * no TypeScript (teto de 1000 do PostgREST) e sem uma consulta por tarefa. Nomes desconhecidos
+ * entram pelos de maior volume, até `TIPOS_DESCONHECIDOS_MAX`.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -36,7 +37,14 @@ export interface UsoNoMes {
   mais_tipos: boolean;
 }
 
-type Cliente = Pick<SupabaseClient, "from">;
+type Cliente = Pick<SupabaseClient, "rpc">;
+
+interface LinhaDoUso {
+  tarefa: string;
+  decisoes: number | string;
+  comparadas: number | string;
+  concordaram: number | string;
+}
 
 export async function lerUsoNoMes(
   db: Cliente,
@@ -46,74 +54,30 @@ export async function lerUsoNoMes(
   const desdeIso = desde.toISOString();
   const vazio: UsoNoMes = { desde: desdeIso, tipos: [], mais_tipos: false };
 
-  const contagem = () =>
-    db
-      .from("jev_observacoes")
-      .select("id", { count: "exact", head: true })
-      .eq("organization_id", organizationId)
-      .gte("created_at", desdeIso);
-
-  const contar = async (tarefa: string): Promise<{ item: UsoDoTipo | null; erro: string | null }> => {
-    const [todas, comparadas, concordaram] = await Promise.all([
-      contagem().eq("tarefa", tarefa),
-      contagem().eq("tarefa", tarefa).not("concordou", "is", null),
-      contagem().eq("tarefa", tarefa).eq("concordou", true),
-    ]);
-    const erro = todas.error?.message ?? comparadas.error?.message ?? concordaram.error?.message ?? null;
-    if (erro) return { item: null, erro };
-    return {
-      item: {
-        tarefa,
-        rotulo: null,
-        decisoes: todas.count ?? 0,
-        comparadas: comparadas.count ?? 0,
-        concordaram: concordaram.count ?? 0,
-      },
-      erro: null,
-    };
-  };
+  const { data, error } = await db.rpc("fn_jev_uso_no_mes", { p_org: organizationId, p_desde: desdeIso });
+  if (error) return { uso: vazio, erro: error.message };
 
   const conhecidas = new Map<string, string>();
   for (const t of TAREFAS_DO_JEV) {
     if (t.id !== TAREFA_DO_CLIMA.id && !conhecidas.has(t.id)) conhecidas.set(t.id, t.rotulo);
   }
 
-  const contadas = await Promise.all([...conhecidas.keys()].map(contar));
-  const tipos: UsoDoTipo[] = [];
-  for (const { item, erro } of contadas) {
-    if (erro) return { uso: vazio, erro };
-    if (item && item.decisoes > 0) tipos.push({ ...item, rotulo: conhecidas.get(item.tarefa) ?? null });
-  }
+  const itens: UsoDoTipo[] = ((data ?? []) as LinhaDoUso[])
+    .map((l) => ({
+      tarefa: l.tarefa,
+      rotulo: conhecidas.get(l.tarefa) ?? null,
+      decisoes: Number(l.decisoes),
+      comparadas: Number(l.comparadas),
+      concordaram: Number(l.concordaram),
+    }))
+    .filter((i) => i.decisoes > 0);
 
-  // O que sobra do total são nomes que esta versão não conhece.
-  const total = await contagem();
-  if (total.error) return { uso: vazio, erro: total.error.message };
-  const soConhecidas = tipos.reduce((soma, t) => soma + t.decisoes, 0);
-  let maisTipos = false;
-  if ((total.count ?? 0) > soConhecidas) {
-    const vistos = [...conhecidas.keys()];
-    for (;;) {
-      const proxima = await db
-        .from("jev_observacoes")
-        .select("tarefa")
-        .eq("organization_id", organizationId)
-        .gte("created_at", desdeIso)
-        .not("tarefa", "in", `(${vistos.map((v) => `"${v}"`).join(",")})`)
-        .limit(1);
-      if (proxima.error) return { uso: vazio, erro: proxima.error.message };
-      const nome = (proxima.data as Array<{ tarefa: string }> | null)?.[0]?.tarefa;
-      if (!nome) break;
-      if (vistos.length - conhecidas.size >= TIPOS_DESCONHECIDOS_MAX) {
-        maisTipos = true;
-        break;
-      }
-      vistos.push(nome);
-      const { item, erro } = await contar(nome);
-      if (erro) return { uso: vazio, erro };
-      if (item) tipos.push(item);
-    }
-  }
+  const porVolume = (a: UsoDoTipo, b: UsoDoTipo) => b.decisoes - a.decisoes || a.tarefa.localeCompare(b.tarefa);
+  const tipos = itens.filter((i) => conhecidas.has(i.tarefa));
+  const desconhecidos = itens.filter((i) => !conhecidas.has(i.tarefa)).sort(porVolume);
+  tipos.push(...desconhecidos.slice(0, TIPOS_DESCONHECIDOS_MAX));
+  const maisTipos = desconhecidos.length > TIPOS_DESCONHECIDOS_MAX;
 
-  tipos.sort((a, b) => b.decisoes - a.decisoes || a.tarefa.localeCompare(b.tarefa));
+  tipos.sort(porVolume);
   return { uso: { desde: desdeIso, tipos, mais_tipos: maisTipos }, erro: null };
 }

@@ -18166,6 +18166,13 @@ export type Database = {
         Args: { p_conversation: string; p_org: string };
         Returns: number;
       };
+      fn_conversas_no_mes_por_agente: {
+        Args: { p_desde: string; p_org: string };
+        Returns: {
+          agent_id: string;
+          conversas: number;
+        }[];
+      };
       fn_conversation_assign: {
         Args: {
           p_conversation_id: string;
@@ -18688,6 +18695,15 @@ export type Database = {
       fn_honorarios_provisionar: { Args: Record<PropertyKey, never>; Returns: undefined };
       fn_is_platform_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       fn_is_platform_admin_full: { Args: Record<PropertyKey, never>; Returns: boolean };
+      fn_jev_uso_no_mes: {
+        Args: { p_desde: string; p_org: string };
+        Returns: {
+          comparadas: number;
+          concordaram: number;
+          decisoes: number;
+          tarefa: string;
+        }[];
+      };
       fn_lead_adicionar_etiquetas: {
         Args: { p_etiquetas: string[]; p_lead: string; p_org: string };
         Returns: Json;
@@ -19160,6 +19176,16 @@ export type Database = {
         Returns: string;
       };
       fn_role_at_least: { Args: { p_min: string; p_org: string }; Returns: boolean };
+      fn_resumo_webhooks_por_entrada: {
+        Args: { p_desde: string; p_ids: string[]; p_org: string };
+        Returns: {
+          chamadas: number;
+          ultimo_em: string;
+          ultimo_motivo: string;
+          ultimo_outcome: string;
+          webhook_source_id: string;
+        }[];
+      };
       fn_routing_unassigned_notice: {
         Args: { p_conversation: string; p_org: string; p_reason: string };
         Returns: undefined;
