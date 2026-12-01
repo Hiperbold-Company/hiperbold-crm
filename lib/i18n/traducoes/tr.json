@@ -12010,5 +12010,14 @@
   "{n} negócios criados este mês": "Bu ay {n} anlaşma oluşturuldu",
   "contra o mês anterior": "geçen aya göre",
   "criados pelas automações este mês": "bu ay otomasyonlarca oluşturuldu",
-  "Ação da IA": "Yapay zekâ eylemi"
+  "Ação da IA": "Yapay zekâ eylemi",
+  "API com chave de acesso": "Erişim anahtarlı API",
+  "Acesso ao CRM pelo MCP": "MCP ile CRM erişimi",
+  "Sistemas de fora leem e gravam no CRM por chave de acesso.": "Dış sistemler bir erişim anahtarıyla CRM'den okur ve CRM'e yazar.",
+  "Assistentes de IA, como o Claude, consultam e operam o CRM pelo protocolo MCP.": "Claude gibi yapay zeka asistanları CRM'i MCP protokolüyle sorgular ve yönetir.",
+  "Um comentário num post ou reel do Instagram dispara a resposta e o Direct automático.": "Instagram gönderisi veya reel'indeki bir yorum otomatik yanıtı ve Direct mesajını tetikler.",
+  "Incluído no seu plano": "Planınıza dahil",
+  "Disponível no plano {plano}": "{plano} planında mevcut",
+  "Depende do plano": "Plana bağlıdır",
+  "Funções que o plano contratado inclui ou não. Não se ligam aqui: o plano decide.": "Sözleşmeli planın içerdiği veya içermediği özellikler. Burada açılmaz: planı belirler."
 }

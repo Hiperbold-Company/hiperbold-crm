@@ -7152,5 +7152,14 @@
   "{n} negócios criados este mês": "本月创建 {n} 个商机",
   "contra o mês anterior": "较上月",
   "criados pelas automações este mês": "本月由自动化创建",
-  "Ação da IA": "AI 操作"
+  "Ação da IA": "AI 操作",
+  "API com chave de acesso": "使用访问密钥的 API",
+  "Acesso ao CRM pelo MCP": "通过 MCP 访问 CRM",
+  "Sistemas de fora leem e gravam no CRM por chave de acesso.": "外部系统通过访问密钥读写 CRM。",
+  "Assistentes de IA, como o Claude, consultam e operam o CRM pelo protocolo MCP.": "Claude 等 AI 助手通过 MCP 协议查询并操作 CRM。",
+  "Um comentário num post ou reel do Instagram dispara a resposta e o Direct automático.": "Instagram 帖子或 Reel 下的评论会触发自动回复和私信。",
+  "Incluído no seu plano": "已包含在您的套餐中",
+  "Disponível no plano {plano}": "{plano} 套餐提供",
+  "Depende do plano": "取决于套餐",
+  "Funções que o plano contratado inclui ou não. Não se ligam aqui: o plano decide.": "所订套餐包含或不包含的功能。无法在此开启，由套餐决定。"
 }
