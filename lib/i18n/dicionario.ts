@@ -29642,6 +29642,7 @@ export const DICIONARIO: Traducoes = {
   "{n} de {total} conexões": { es: "{n} de {total} conexiones", en: "{n} of {total} connections" },
   "Ferramenta": { es: "Herramienta", en: "Tool" },
   "Em uso": { es: "En uso", en: "In use" },
+  "Última chamada": { es: "Última llamada", en: "Last call" },
   "Aguardando sua revisão": { es: "Esperando tu revisión", en: "Awaiting your review" },
   "Aprendizados guardados": { es: "Aprendizajes guardados", en: "Saved learnings" },
   "{n} de {total} aprendizados": { es: "{n} de {total} aprendizajes", en: "{n} of {total} learnings" },

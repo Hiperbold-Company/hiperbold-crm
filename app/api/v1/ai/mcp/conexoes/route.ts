@@ -23,6 +23,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { criarConexao, listarConexoes } from "@/lib/ai/mcp-externo/conexoes";
+import { anexarUso } from "@/lib/ai/mcp-externo/uso";
 // O orçamento de tentativas mora fora da rota (partilhado com
 // `[id]/atualizar/route.ts`): um `route.ts` só pode exportar handler HTTP e
 // config de rota, e `next build` recusa qualquer outro export nomeado — ver
@@ -80,7 +81,8 @@ export async function GET(): Promise<Response> {
   const authz = await requireRole("admin", { requestId, resource: "ai_mcp_connections" });
   if (!authz.ok) return authz.response;
 
-  const conexoes = await listarConexoes(createAdminClient(), authz.org.orgId);
+  const admin = createAdminClient();
+  const conexoes = await anexarUso(admin, authz.org.orgId, await listarConexoes(admin, authz.org.orgId));
   return ok({ conexoes }, { requestId });
 }
 

@@ -43,6 +43,14 @@ export interface FerramentaEmCache {
    * `true`/`false` de novo; decidir `null` (desfazer) não mexe nele.
    */
   mudou_desde_aprovacao?: boolean;
+  /**
+   * Agentes (versão publicada, não arquivados) que têm esta ferramenta marcada.
+   * Preenchido só pela leitura da tela (`anexarUso`); `null` = a consulta
+   * falhou (a tela mostra "—"), ausente = nunca foi pedido.
+   */
+  agentes?: Array<{ id: string; nome: string }> | null;
+  /** Início da execução mais recente (ISO) que chamou a ferramenta; `null` = nenhuma ou consulta falhou. */
+  ultima_chamada?: string | null;
 }
 
 /** O que a API devolve de uma conexão. Nunca o valor do cabeçalho. */
