@@ -24,8 +24,10 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { portaDaAplicacao } from "@/lib/db";
+import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { lePlanosDoSettings, planosSchema } from "@/lib/tarefas/plano";
+import { contarNegociosRodando, lePlanosDoSettings, planosSchema } from "@/lib/tarefas/plano";
 
 export const dynamic = "force-dynamic";
 
@@ -44,8 +46,19 @@ export async function GET(): Promise<Response> {
     .maybeSingle();
   if (error) return falhaInterna("internal_error", error, { requestId });
 
+  // "Rodando em" é acessório: se a contagem falhar a lista de planos segue (null).
+  let rodandoEm: Record<string, number> | null = null;
+  try {
+    rodandoEm = await contarNegociosRodando(portaDaAplicacao(), authz.org.orgId);
+  } catch (err) {
+    logger.warn("task_plans_rodando_em_failed", {
+      requestId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
   return ok(
-    { planos: lePlanosDoSettings((data as LinhaDeOrganizacao)?.settings) },
+    { planos: lePlanosDoSettings((data as LinhaDeOrganizacao)?.settings), rodando_em: rodandoEm },
     { requestId },
   );
 }
@@ -80,6 +93,27 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   }
 
   const admin = createAdminClient();
+
+  // O funil do plano tem de ser DESTA organização: o uuid vem do body, e um funil
+  // de outra empresa gravado aqui nunca casaria (plano morto) e vazaria a existência dele.
+  const funis = [...new Set(parsed.data.flatMap((p) => (p.pipeline_id ? [p.pipeline_id] : [])))];
+  if (funis.length > 0) {
+    const { data: doTenant, error: erroFunis } = await admin
+      .from("crm_pipelines")
+      .select("id")
+      .eq("organization_id", authz.org.orgId)
+      .in("id", funis);
+    if (erroFunis) return falhaInterna("internal_error", erroFunis, { requestId });
+    const conhecidos = new Set(((doTenant ?? []) as Array<{ id: string }>).map((f) => f.id));
+    const alheio = funis.find((id) => !conhecidos.has(id));
+    if (alheio) {
+      return fail("validation_failed", t("Funil não encontrado."), 422, {
+        requestId,
+        details: { pipeline_id: t("Funil não encontrado.") },
+      });
+    }
+  }
+
   const { data: atual, error: erroLeitura } = await admin
     .from("organizations")
     .select("settings")
@@ -102,7 +136,11 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     resourceType: "organization",
     resourceId: authz.org.orgId,
     requestId,
-    metadata: { planos: parsed.data.length } as unknown as Record<string, unknown>,
+    metadata: {
+      planos: parsed.data.length,
+      desligados: parsed.data.filter((p) => p.ativo === false).length,
+      por_funil: parsed.data.filter((p) => p.pipeline_id).length,
+    } as unknown as Record<string, unknown>,
   });
 
   return ok({ planos: parsed.data }, { requestId });

@@ -66,13 +66,19 @@ describe("Planos de tarefa — onda 7", () => {
     expect(document.querySelector("[data-rd-planos]")).toBeNull();
   });
 
-  it("ligado: sem resumo em cartões, subtítulo e botão do protótipo, colunas Nome e Tarefas", async () => {
+  it("ligado: sem resumo em cartões, subtítulo e botão do protótipo, colunas Nome, Tarefas, Funil, Rodando em e Status", async () => {
     envolver(true);
     await screen.findByText("Proposta enviada");
     expect(screen.queryByRole("list", { name: /resumo/i })).toBeNull();
     expect(screen.getByText("Sequências de tarefas para montar uma vez e aplicar a cada negócio.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Novo plano de tarefa" })).toBeTruthy();
-    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Nome", "Tarefas"]);
+    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
+      "Nome",
+      "Tarefas",
+      "Funil",
+      "Rodando em",
+      "Status",
+    ]);
   });
 
   it("ligado: o contador acompanha a busca ('2 de 2' → '1 de 2')", async () => {

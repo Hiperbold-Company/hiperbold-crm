@@ -1563,7 +1563,8 @@ function ApplyTaskPlanForm({ config, onChange }: FormProps<{ plano_id: string }>
         )
       ).data,
   });
-  const planos = data?.planos ?? [];
+  // Plano desligado não é oferecido (o motor também o recusa) — salvo o já escolhido, para o seletor não esvaziar.
+  const planos = (data?.planos ?? []).filter((p) => p.ativo !== false || p.id === config.plano_id);
 
   return (
     <div className="space-y-1">
