@@ -173,7 +173,7 @@ describe("relatório financeiro — a função", () => {
   });
 
   it("não é alcançável pela anon key, e é alcançável por quem tem sessão", () => {
-    const assinatura = "public.fn_relatorio_financeiro(uuid,date,date)";
+    const assinatura = "public.fn_relatorio_financeiro(uuid,date,date,uuid,uuid)";
     expect(sql(`select has_function_privilege('anon', '${assinatura}', 'EXECUTE');`)).toBe("f");
     expect(sql(`select has_function_privilege('authenticated', '${assinatura}', 'EXECUTE');`)).toBe(
       "t",

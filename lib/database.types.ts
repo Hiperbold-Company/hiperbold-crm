@@ -18953,8 +18953,41 @@ export type Database = {
           task_id: string;
         }[];
       };
+      fn_lancamentos_do_recorte: {
+        Args: {
+          p_ate: string;
+          p_de: string;
+          p_limite?: number;
+          p_org: string;
+          p_owner?: string;
+          p_pipeline?: string;
+          p_status: string;
+        };
+        Returns: {
+          account_id: string;
+          account_plan_id: string;
+          amount_cents: number;
+          created_at: string;
+          currency: string;
+          description: string;
+          direction: string;
+          entry_date: string;
+          id: string;
+          origin: string;
+          paid_at: string;
+          reverses_entry_id: string;
+          sale_id: string;
+          status: string;
+        }[];
+      };
       fn_relatorio_financeiro: {
-        Args: { p_ate: string; p_de: string; p_org: string };
+        Args: {
+          p_ate: string;
+          p_de: string;
+          p_org: string;
+          p_owner?: string;
+          p_pipeline?: string;
+        };
         Returns: Json;
       };
       fn_reply_action: {

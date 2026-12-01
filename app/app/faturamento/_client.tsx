@@ -22,6 +22,14 @@ import { Fragment, useState } from "react";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { useT } from "@/hooks/i18n/useT";
+import { useTeamMembers } from "@/hooks/team/useTeamMembers";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { diaDeHojeLocal } from "@/lib/ai/pacing-knobs";
 import { apiClient } from "@/lib/api/client";
@@ -130,25 +138,51 @@ function blocosPorMoeda(r: Relatorio, moedaDaOrg: string): Array<[string, Totais
   );
 }
 
+const TODOS = "__todos__";
+
+/** Um funil do seletor (o mesmo formato do filtro de Métricas). */
+export type FunilDoFiltro = { id: string; name: string };
+
+/** A parte da query com o recorte por funil e atendente (vazia sem filtro). */
+export function recorteNaQuery(funil: string | null, atendente: string | null): string {
+  const p = new URLSearchParams();
+  if (funil) p.set("pipeline_id", funil);
+  if (atendente) p.set("owner_user_id", atendente);
+  const q = p.toString();
+  return q ? `&${q}` : "";
+}
+
 export function Faturamento({
   podeLancar,
   moedaDaOrg,
+  funis = [],
+  podeEscolherAtendente = false,
+  currentUserId = "",
 }: {
   podeLancar: boolean;
   moedaDaOrg: string;
+  funis?: FunilDoFiltro[];
+  /** Gerente para cima — o mesmo piso do filtro de atendente de Métricas. */
+  podeEscolherAtendente?: boolean;
+  currentUserId?: string;
 }) {
   const t = useT();
   const ligado = useRedesign();
   const qc = useQueryClient();
   const [de, setDe] = useState(primeiroDoMes);
   const [ate, setAte] = useState(hoje);
+  // Recorte pelo negócio ao qual a comanda está ligada (funil e responsável).
+  const [funil, setFunil] = useState<string | null>(null);
+  const [atendente, setAtendente] = useState<string | null>(null);
+  const recorte = recorteNaQuery(funil, atendente);
+  const membros = useTeamMembers({ enabled: podeEscolherAtendente });
 
   const relatorio = useQuery({
-    queryKey: ["relatorio", "financeiro", de, ate],
+    queryKey: ["relatorio", "financeiro", de, ate, funil, atendente],
     queryFn: async () =>
       (
         await apiClient.get<{ data: Relatorio }>(
-          `/api/v1/reports/financeiro?de=${de}&ate=${ate}`,
+          `/api/v1/reports/financeiro?de=${de}&ate=${ate}${recorte}`,
         )
       ).data,
   });
@@ -157,23 +191,27 @@ export function Faturamento({
   // relatório no período anterior de MESMA duração, para a variação dos cartões.
   const diasAnteriores = periodoAnteriorDeDias(de, ate);
   const relatorioAnterior = useQuery({
-    queryKey: ["relatorio", "financeiro", diasAnteriores?.de, diasAnteriores?.ate],
+    queryKey: ["relatorio", "financeiro", diasAnteriores?.de, diasAnteriores?.ate, funil, atendente],
     enabled: ligado && diasAnteriores !== null,
     queryFn: async () =>
       (
         await apiClient.get<{ data: Relatorio }>(
-          `/api/v1/reports/financeiro?de=${diasAnteriores?.de}&ate=${diasAnteriores?.ate}`,
+          `/api/v1/reports/financeiro?de=${diasAnteriores?.de}&ate=${diasAnteriores?.ate}${recorte}`,
         )
       ).data,
   });
 
   // O "Previsto" é uma foto de hoje (negócios abertos × chance da etapa), não
-  // depende do período escolhido; por isso fica fora da chave do relatório.
+  // depende do período escolhido, mas segue o recorte de funil e atendente.
   const previsto = useQuery({
-    queryKey: ["relatorio", "financeiro", "previsto"],
+    queryKey: ["relatorio", "financeiro", "previsto", funil, atendente],
     enabled: ligado,
     queryFn: async () =>
-      (await apiClient.get<{ data: Previsto }>("/api/v1/reports/financeiro/previsto")).data,
+      (
+        await apiClient.get<{ data: Previsto }>(
+          `/api/v1/reports/financeiro/previsto${recorte ? `?${recorte.slice(1)}` : ""}`,
+        )
+      ).data,
   });
 
   // Os nomes de quem atendeu não vêm do relatório: ele devolve o id, e juntar
@@ -208,11 +246,11 @@ export function Faturamento({
     );
 
   const lancamentos = useQuery({
-    queryKey: ["lancamentos", de, ate],
+    queryKey: ["lancamentos", de, ate, funil, atendente],
     queryFn: async () =>
       (
         await apiClient.get<{ data: Lancamento[] }>(
-          `/api/v1/financeiro/lancamentos?de=${de}&ate=${ate}`,
+          `/api/v1/financeiro/lancamentos?de=${de}&ate=${ate}${recorte}`,
         )
       ).data,
   });
@@ -293,7 +331,7 @@ export function Faturamento({
           {/* Link simples: o navegador manda o cookie de sessão e baixa o arquivo.
               O CSV sai do mesmo relatório, com este período e a empresa da sessão. */}
           <a
-            href={`/api/v1/reports/financeiro/exportar?de=${de}&ate=${ate}`}
+            href={`/api/v1/reports/financeiro/exportar?de=${de}&ate=${ate}${recorte}`}
             download
             data-rd-faturamento="exportar"
           >
@@ -323,6 +361,57 @@ export function Faturamento({
             className="rounded-md border border-border bg-surface-elevated p-2 text-sm text-text max-md:min-h-11"
           />
         </label>
+        <label className="flex flex-col gap-1 text-xs text-text-muted">
+          {t("Funil")}
+          <Select
+            value={funil ?? TODOS}
+            onValueChange={(v) => setFunil(v === TODOS ? null : v)}
+          >
+            <SelectTrigger
+              className="w-full sm:w-56"
+              aria-label={t("Funil")}
+              data-testid="faturamento-funil"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TODOS}>{t("Todos os funis")}</SelectItem>
+              {funis.map((f) => (
+                <SelectItem key={f.id} value={f.id}>
+                  {f.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
+        {podeEscolherAtendente ? (
+          <label className="flex flex-col gap-1 text-xs text-text-muted">
+            {t("Atendente")}
+            <Select
+              value={atendente ?? TODOS}
+              onValueChange={(v) => setAtendente(v === TODOS ? null : v)}
+            >
+              <SelectTrigger
+                className="w-full sm:w-56"
+                aria-label={t("Atendente")}
+                data-testid="faturamento-atendente"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={TODOS}>{t("Todos os atendentes")}</SelectItem>
+                {(membros.data?.data ?? [])
+                  .filter((m) => m.role !== "viewer" && !m.revoked_at)
+                  .map((m) => (
+                    <SelectItem key={m.user_id} value={m.user_id}>
+                      {rotuloDoMembro(m, t)}
+                      {m.user_id === currentUserId ? ` ${t("(você)")}` : ""}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </label>
+        ) : null}
       </form>
 
       {relatorio.isError ? (
