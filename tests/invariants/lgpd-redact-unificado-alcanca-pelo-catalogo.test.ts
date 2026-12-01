@@ -340,6 +340,15 @@ const DECISOES: Record<string, Decisao> = {
       "fn_apaga_sugestoes_de_etiqueta_de_contato_anonimizado APAGA as linhas dos três alvos do contato na " +
       "virada de is_anonymized (mesmo padrão da 0806).",
   },
+  ai_tool_confirmations: {
+    decidida: "redigir",
+    caminho: "gatilho",
+    razao:
+      "1049 (fork Hiperbold, Leva 4): ação de ferramenta da IA que pediu confirmação humana, com os argumentos " +
+      "que o modelo escreveu (título de tarefa, valor de campo) — texto sobre a pessoa. " +
+      "fn_apaga_confirmacoes_de_ferramenta_de_contato_anonimizado APAGA as linhas do contato e das conversas " +
+      "dele na virada de is_anonymized (mesmo padrão da 1046 e da 0806).",
+  },
   meta_ctwa_click_dispatches: {
     decidida: "redigir",
     caminho: "gatilho",

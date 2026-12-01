@@ -48,6 +48,7 @@
   "scheduled_messages": [],
   "contact_field_proposals": [],
   "ai_tag_suggestions": [],
+  "ai_tool_confirmations": [],
   "lead_attachments": [],
   "lead_notes": [],
   "ai_agent_runs": [],

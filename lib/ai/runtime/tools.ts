@@ -136,6 +136,19 @@ export interface PickToolsInput {
    * nunca libera uma escrita.
    */
   efeitos?: EfeitoDasEscrituras;
+  /**
+   * CONFIRMAÇÃO NAS FERRAMENTAS (Leva 4, migration 1049): as ferramentas de escrita que a
+   * organização marcou para pedir aprovação humana, e quem grava a chamada pendente.
+   *
+   * Ausente = nada pede confirmação (prévia, Testar, aprovação já decidida, chamador que não
+   * conhece o campo). Presente, a escrita marcada passa por TODOS os escopos abaixo e, no
+   * ponto em que executaria, vira pendente: só a escrita que seria permitida espera a equipe.
+   * Quem decide quais podem ser marcadas é `podePedirConfirmacao` (`lib/ai/confirmacao`).
+   */
+  confirmacao?: {
+    marcadas: ReadonlySet<string>;
+    registrar: (ferramenta: string, argumentos: Record<string, unknown>) => Promise<unknown>;
+  };
 }
 
 /**
@@ -505,6 +518,17 @@ function wrapMcpTool(
           // o turno morreria — para o cliente, o assistente teria emudecido.
           anotarEfeito("falhou");
           return { permitido: false, motivo: veredito.motivo, mensagem: explicacao };
+        }
+
+        // ── CONFIRMAÇÃO NAS FERRAMENTAS (Leva 4) ─────────────────────────────
+        //
+        // Aqui, depois de todos os escopos e antes da execução: a chamada marcada
+        // que chegou até este ponto seria permitida, e em vez de rodar ela vira
+        // pendente com os argumentos já higienizados e traduzidos — exatamente o
+        // que rodará na aprovação. Sem `anotarEfeito`: nada aconteceu ainda, e a
+        // fala não pode afirmar registro (o gate lê `nao_tentada`).
+        if (def.category === "write" && input.confirmacao?.marcadas.has(def.name)) {
+          return await input.confirmacao.registrar(def.name, { ...argsRecord });
         }
 
         // O contato do turno como CONTEXTO ao lado de `ctx.organizationId`, e

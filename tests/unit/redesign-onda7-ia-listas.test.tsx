@@ -206,7 +206,10 @@ describe("Sugestões da IA — onda 7", () => {
     // A segunda fonte da tela (sugestões de etiqueta da IA, 1046) tem rota própria:
     // sem esta separação ela recebia o payload das próximas ações e duplicava a contagem.
     apiGet.mockImplementation(async (caminho: string) =>
-      caminho === "/api/v1/tag-suggestions" ? { data: { pending: [], history: [] } } : PROXIMAS_ACOES,
+      // A terceira (ações de ferramenta que pedem confirmação, 1049) também.
+      caminho === "/api/v1/tag-suggestions" || caminho === "/api/v1/ai/tool-confirmations"
+        ? { data: { pending: [], history: [] } }
+        : PROXIMAS_ACOES,
     );
   });
   const PROXIMAS_ACOES = {

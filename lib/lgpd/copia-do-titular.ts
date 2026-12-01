@@ -131,6 +131,7 @@ export const O_QUE_FICA = {
   scheduled_messages: "as mensagens agendadas PARA ele: o texto, o estado e o horário (o motivo interno e a sessão não são coletados)",
   contact_field_proposals: "o dado dele que a IA ouviu na conversa e propôs gravar, e o que se decidiu",
   ai_tag_suggestions: "as etiquetas que a IA sugeriu para ele, para os negócios ou para as conversas dele, e o que se decidiu",
+  ai_tool_confirmations: "as ações que a IA quis fazer no CRM sobre ele e que pediram a aprovação da equipe: os dados que a IA enviou e o que se decidiu",
   lead_attachments: "os documentos anexados aos negócios dele: nome, tipo, tamanho e data (o arquivo não vai no relatório)",
   lead_notes: "a memória que a IA guarda sobre ele (LGPD art. 20)",
   knowledge_chunks: "os trechos da base de conhecimento nascidos das conversas dele (Hiperbold, D-104)",
@@ -209,6 +210,7 @@ export const NOTAS_SOBRE_O_TITULAR: Readonly<Record<string, Readonly<Record<stri
   "b2b.vinculos": { notes: "anotação da equipe sobre o vínculo com a empresa" },
   contact_field_proposals: { motivo_recusa: "por que a equipe recusou a proposta de gravar um dado dele" },
   ai_tag_suggestions: { motivo_recusa: "por que a equipe recusou a etiqueta que a IA sugeriu" },
+  ai_tool_confirmations: { motivo_recusa: "por que a equipe recusou a ação que a IA quis fazer" },
   passagens: {
     content:
       "a razão que a pessoa da equipe escreveu ao escalar o caso (origem `caso_escalado`). Nas outras origens ele sai em todo país: ver `ORIGENS_DIGITADAS_PELA_IA`",

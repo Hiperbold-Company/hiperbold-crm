@@ -28,6 +28,8 @@ export interface ColunaDaLista<T> {
   id: string;
   titulo: string;
   celula: (linha: T) => ReactNode;
+  /** Coluna de número (v49): cabeçalho numa linha só e conteúdo alinhado à direita. */
+  alinhar?: "direita";
 }
 
 export interface ListaPadraoProps<T> {
@@ -48,6 +50,8 @@ export interface ListaPadraoProps<T> {
   filtrosExtras?: ReactNode;
   /** Conteúdo logo abaixo da tabela (ex.: "Carregar mais"). */
   rodape?: ReactNode;
+  /** Conteúdo DENTRO do cartão da tabela, na última faixa, alinhado à esquerda (ex.: "Mais opções"). */
+  rodapeNaTabela?: ReactNode;
   /** Texto à direita da linha da busca (ex.: "6 de 6 planos"). Recebe quantas linhas o filtro deixa e o total. */
   contador?: (visiveis: number, total: number) => ReactNode;
   /** Resumo pequeno à direita do título (padrão do v49 nas telas de IA), em vez dos cartões abaixo dele. */
@@ -84,6 +88,7 @@ export function ListaPadrao<T>({
   vazio,
   filtrosExtras,
   rodape,
+  rodapeNaTabela,
   contador,
   resumoNoCabecalho,
   abertaInicial,
@@ -237,7 +242,9 @@ export function ListaPadrao<T>({
                     <th
                       key={c.id}
                       scope="col"
-                      className="border-b border-[var(--color-border)] px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]"
+                      className={`border-b border-[var(--color-border)] px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)] ${
+                        c.alinhar === "direita" ? "whitespace-nowrap text-right" : "text-left"
+                      }`}
                     >
                       {c.titulo}
                     </th>
@@ -260,7 +267,12 @@ export function ListaPadrao<T>({
                       } ${selecionada ? "bg-[var(--color-accent-soft)]" : ""}`}
                     >
                       {colunas.map((c) => (
-                        <td key={c.id} className="min-h-[58px] px-4 py-3 align-middle">
+                        <td
+                          key={c.id}
+                          className={`min-h-[58px] px-4 py-3 align-middle ${
+                            c.alinhar === "direita" ? "whitespace-nowrap text-right" : ""
+                          }`}
+                        >
                           {c.celula(l)}
                         </td>
                       ))}
@@ -271,6 +283,9 @@ export function ListaPadrao<T>({
             </table>
             {visiveis.length === 0 ? (
               <div className="px-6 py-12 text-center text-sm text-[var(--color-text-muted)]">{vazio}</div>
+            ) : null}
+            {rodapeNaTabela ? (
+              <div className="border-t border-[var(--color-border)] px-4 py-3">{rodapeNaTabela}</div>
             ) : null}
           </div>
           {rodape ? <div className="mt-4 flex justify-center">{rodape}</div> : null}

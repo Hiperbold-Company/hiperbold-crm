@@ -6,16 +6,18 @@
  * (2) `extrasDaLinha`: ação desligada não é usada por agente nenhum; usos ausentes = 0.
  * (3) PUT /api/v1/ai/skills/[name]/ligada: papel manager, Zod, 404 para skill que a
  *     organização não enxerga, desligar grava e audita, repetir não audita, ligar apaga.
- * (4) Tela (redesign): colunas Agentes / Usos no mês / Ligada, "—" quando não lido, a chave
- *     manda desligar e fica travada quando o estado não foi lido.
+ * (4) Tela (redesign): colunas Agentes / Confirmação / Usos no mês / Status, "—" quando não
+ *     lido, um estado só por linha (selo, topo e chips), a chave do painel manda desligar e fica
+ *     travada quando o estado não foi lido; linhas de ferramenta com a confirmação (Leva 4).
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   warn: vi.fn(),
   ligar: vi.fn(),
+  marcar: vi.fn(),
   audit: vi.fn(async () => undefined),
 }));
 
@@ -32,6 +34,12 @@ vi.mock("@/hooks/ai/useSkills", () => ({
   useLigarSkill: () => ({ mutate: h.ligar, isPending: false }),
 }));
 vi.mock("@/app/app/ai/skills/_components/EditorDeSkill", () => ({ EditorDeSkill: () => null }));
+vi.mock("@/hooks/ai/useConfirmacoesDeFerramenta", () => ({
+  useFerramentasDeConfirmacao: (inicial?: unknown) => ({ data: inicial }),
+  useMarcarConfirmacao: () => ({ mutate: h.marcar, isPending: false }),
+  useConfirmacoesDeFerramenta: () => ({ data: undefined }),
+  useDecidirConfirmacao: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({ usePermission: () => true }));
@@ -318,45 +326,105 @@ const estado: SkillsState = {
 };
 
 describe("tela Ações da IA — agentes, usos e chave", () => {
-  it("mostra as colunas com o dado e '—' quando não foi lido", () => {
+  const linha = (titulo: string) => screen.getByText(titulo).closest("tr") as HTMLElement;
+
+  it("mostra as colunas com o dado e '—' quando não foi lido; nome legível na tabela", () => {
     render(<SkillsClient initialState={estado} />);
     expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
       "Ação",
       "Agentes",
+      "Confirmação",
       "Usos no mês",
       "Status",
-      "Ligada",
     ]);
-    const linha = (nome: string) => screen.getByText(nome).closest("tr") as HTMLElement;
-    expect(linha("frete").textContent).toContain("Sofia, Atendimento");
-    expect(linha("frete").textContent).toContain("1.234");
-    expect(linha("preco").textContent).toContain("Nenhum");
-    expect(linha("preco").textContent).toContain("Desligada");
-    expect(linha("agenda").textContent).toContain("—");
+    expect(linha("Frete").textContent).toContain("Sofia, Atendimento");
+    expect(linha("Frete").textContent).toContain("1.234");
+    expect(linha("Preco").textContent).toContain("Nenhum");
+    expect(linha("Preco").textContent).toContain("Desligada");
+    expect(linha("Agenda").textContent).toContain("—");
     // Um contador ilegível (preco) faz o total do mês virar "—", nunca um total parcial.
     const rotuloUsos = screen.getAllByText("Usos no mês").find((el) => el.closest("th") === null);
     expect(rotuloUsos?.parentElement?.textContent).toContain("—");
     expect(rotuloUsos?.parentElement?.textContent).not.toContain("1.234");
   });
 
-  it("a chave desliga a ação ligada e fica travada quando o estado não foi lido", () => {
+  it("UM estado por linha: selo, contador do topo e chips dizem a mesma coisa", () => {
     render(<SkillsClient initialState={estado} />);
-    const desligar = screen.getByRole("switch", { name: "Desligar a ação frete" });
-    fireEvent.click(desligar);
+    // frete ligada, agenda sem leitura (conta como ligada, como a chave), preco desligada.
+    expect(linha("Frete").textContent).toContain("Ligada");
+    expect(linha("Frete").textContent).not.toContain("Disponível");
+    const rotuloLigadas = screen.getByText("Ações ligadas");
+    expect(rotuloLigadas.parentElement?.textContent).toContain("2");
+    expect(screen.getByRole("button", { name: /^Ligada/ }).textContent).toContain("2");
+    expect(screen.getByRole("button", { name: /^Desligada/ }).textContent).toContain("1");
+  });
+
+  it("a chave (no painel da linha) desliga a ação ligada e fica travada quando o estado não foi lido", () => {
+    render(<SkillsClient initialState={estado} />);
+    fireEvent.click(screen.getByText("Frete"));
+    fireEvent.click(screen.getByRole("switch", { name: "Desligar a ação frete" }));
     expect(h.ligar).toHaveBeenCalledWith({ name: "frete", ligada: false }, expect.anything());
+    cleanup();
 
-    const ligar = screen.getByRole("switch", { name: "Ligar a ação preco" });
-    fireEvent.click(ligar);
+    render(<SkillsClient initialState={estado} />);
+    fireEvent.click(screen.getByText("Preco"));
+    fireEvent.click(screen.getByRole("switch", { name: "Ligar a ação preco" }));
     expect(h.ligar).toHaveBeenCalledWith({ name: "preco", ligada: true }, expect.anything());
+    cleanup();
 
+    render(<SkillsClient initialState={estado} />);
+    fireEvent.click(screen.getByText("Agenda"));
     const travada = screen.getByRole("switch", { name: "Desligar a ação agenda" });
     expect((travada as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("filtro Desligadas mostra só a desligada", () => {
+  it("filtro Desligada mostra só a desligada", () => {
     render(<SkillsClient initialState={estado} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Desligadas/ }));
-    expect(screen.queryByText("frete")).toBeNull();
-    expect(screen.getByText("preco")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Desligada/ }));
+    expect(screen.queryByText("Frete")).toBeNull();
+    expect(screen.getByText("Preco")).toBeTruthy();
+  });
+});
+
+describe("tela Ações da IA — confirmação nas ferramentas (Leva 4)", () => {
+  const ferramentas = [
+    {
+      name: "crm_move_lead_stage",
+      rotulo: "Mover oportunidade de etapa",
+      explicacao: "Avança o negócio no funil.",
+      agentes: [{ id: "a1", name: "Sofia" }],
+      pede_confirmacao: true,
+    },
+    {
+      name: "crm_add_case_note",
+      rotulo: "Registrar o que aconteceu num chamado",
+      explicacao: "Deixa escrito no chamado.",
+      agentes: [],
+      pede_confirmacao: false,
+    },
+  ];
+
+  it("ferramenta vira linha com Confirmação Sim/Não; skill mostra '—'; o topo conta quem pede", () => {
+    render(<SkillsClient initialState={estado} ferramentasIniciais={ferramentas} />);
+    const mover = screen.getByText("Mover oportunidade de etapa").closest("tr") as HTMLElement;
+    const celulas = within(mover).getAllByRole("cell").map((c) => c.textContent);
+    expect(celulas[1]).toBe("Sofia");
+    expect(celulas[2]).toBe("Sim");
+    expect(celulas[4]).toContain("Ligada");
+    const nota = screen.getByText("Registrar o que aconteceu num chamado").closest("tr") as HTMLElement;
+    expect(within(nota).getAllByRole("cell")[2]?.textContent).toBe("Não");
+    expect(within(nota).getAllByRole("cell")[4]?.textContent).toContain("Desligada");
+    const frete = screen.getByText("Frete").closest("tr") as HTMLElement;
+    expect(within(frete).getAllByRole("cell")[2]?.textContent).toBe("—");
+    expect(screen.getByText("Pede confirmação").parentElement?.textContent).toContain("1");
+  });
+
+  it("a chave do painel liga a confirmação da ferramenta", () => {
+    render(<SkillsClient initialState={estado} ferramentasIniciais={ferramentas} />);
+    fireEvent.click(screen.getByText("Registrar o que aconteceu num chamado"));
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Pedir confirmação antes de: Registrar o que aconteceu num chamado" }),
+    );
+    expect(h.marcar).toHaveBeenCalledWith({ name: "crm_add_case_note", pede_confirmacao: true }, expect.anything());
   });
 });

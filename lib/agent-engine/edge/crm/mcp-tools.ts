@@ -30,6 +30,7 @@ import type { PapelDoTurno } from '@/lib/mcp/escopo-do-turno';
 import { modulosLigados } from '@/lib/instalacao/modulos';
 import { capacidadesDaOrganizacao } from '@/lib/organizacao/capacidades';
 import { filtrarToolsComCallbackDesabilitado } from '@/lib/followup/callback-policy';
+import { lerFerramentasComConfirmacao, registrarConfirmacaoPendente } from '@/lib/ai/confirmacao/pendentes';
 
 import type { Logger } from '../../obs/logger';
 import type { CrmEdgeConfig } from './mcp-client';
@@ -108,6 +109,14 @@ export async function buildMcpTurnTools(
   if (allowed.length === 0) {
     return null;
   }
+
+  // Confirmação nas ferramentas (Leva 4, migration 1049): só no turno que ESCREVE. A prévia
+  // e o Testar (`readOnly`) nunca gravam pendente. Sem a tabela (clone sem a 1049), o conjunto
+  // vem vazio e nada muda; outro erro de leitura sobe para quem monta o turno — antes do
+  // token, para não deixar token efêmero sem revogar.
+  const marcadas = options?.readOnly
+    ? new Set<string>()
+    : await lerFerramentasComConfirmacao(cfg.supabase, ids.organizationId);
 
   const ephemeral = await mintEphemeralToken({
     organizationId: ids.organizationId,
@@ -189,6 +198,27 @@ export async function buildMcpTurnTools(
     },
   );
 
+  const confirmacao =
+    marcadas.size > 0
+      ? {
+          marcadas,
+          registrar: (ferramenta: string, argumentos: Record<string, unknown>) =>
+            registrarConfirmacaoPendente(
+              cfg.supabase,
+              {
+                organizationId: ids.organizationId,
+                contactId: ids.contactId,
+                conversationId: ids.conversationId ?? null,
+                agentId: agentConfig.agentId,
+                apiTokenId: ephemeral.id,
+                requestId: ids.jobId,
+              },
+              ferramenta,
+              argumentos,
+            ),
+        }
+      : undefined;
+
   const tools = pickToolsFromMcp({
     supabase: cfg.supabase,
     ctx,
@@ -211,6 +241,7 @@ export async function buildMcpTurnTools(
     ...(servidorExterno ? { servidorMcpExterno: servidorExterno } : {}),
     ...(servidoresDoAgente.length > 0 ? { servidoresDoAgente } : {}),
     ...(options?.efeitos ? { efeitos: options.efeitos } : {}),
+    ...(confirmacao ? { confirmacao } : {}),
   });
 
   return {

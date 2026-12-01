@@ -7,6 +7,7 @@ import { temPonteiroCanonico } from "@/lib/ai/skills/ponteiro-canonico";
 import { temVersaoNovaNoCatalogo } from "@/lib/ai/skills/versao-nova-catalogo";
 import { compararSkill, type ComparativoEntrada } from "@/lib/ai/skills/comparativo";
 import { extrasDaLinha, lerExtrasDasAcoes } from "@/lib/ai/skills/extras-das-acoes";
+import { lerFerramentasDaTela } from "@/lib/ai/confirmacao/tela";
 import type { SkillsState } from "@/hooks/ai/useSkills";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
@@ -98,11 +99,13 @@ export default async function SkillsPage() {
   const initialState: SkillsState = { installed, catalog };
   const idioma = user.idioma;
 
-  // Com o redesign, o cabeçalho é da própria lista (ListaPadrao).
+  // Com o redesign, o cabeçalho é da própria lista (ListaPadrao), que traz também as ferramentas
+  // com efeito e a confirmação de cada uma (Leva 4) — mesmo montador do GET da rota.
   if (await redesignNaRequisicao()) {
+    const ferramentas = await lerFerramentasDaTela(admin, activeOrg.orgId);
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <SkillsClient initialState={initialState} />
+        <SkillsClient initialState={initialState} ferramentasIniciais={ferramentas} />
       </div>
     );
   }
