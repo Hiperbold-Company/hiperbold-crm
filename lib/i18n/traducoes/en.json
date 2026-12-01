@@ -15449,5 +15449,6 @@
   "Teste até {data}": "Trial until {data}",
   "Vencida há 1 dia": "Overdue for 1 day",
   "Vencida há {n} dias": "Overdue for {n} days",
-  "{n} de {total} assinaturas": "{n} of {total} subscriptions"
+  "{n} de {total} assinaturas": "{n} of {total} subscriptions",
+  "conversas atendidas no mês": "conversations handled this month"
 }

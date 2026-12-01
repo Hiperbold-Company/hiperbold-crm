@@ -26,8 +26,8 @@ interface Props {
  * Nome + selo Ligado/Desligado + interruptor, descrição, rodapé com o modelo em vigor e "Editar".
  * O interruptor é o pausar/despausar de sempre (as mesmas ações do menu "...", que segue no cartão).
  *
- * Falta dado: "conversas atendidas no mês" e o número do WhatsApp do agente — não há contador por
- * agente nem vínculo agente-número na lista, e nada é inventado.
+ * "Conversas atendidas no mês" vem da lista (`conversas_no_mes`); ausente, a linha some. Falta dado:
+ * o número do WhatsApp do agente — não há vínculo agente-número na lista, e nada é inventado.
  */
 export function AgentCardRd({ agent, canWrite }: Props) {
   const t = useT();
@@ -92,6 +92,12 @@ export function AgentCardRd({ agent, canWrite }: Props) {
         {canWrite ? <AgentRowMenu agent={agent} /> : null}
       </div>
       {agent.description ? <p className="line-clamp-3 text-sm text-muted-foreground">{agent.description}</p> : null}
+      {typeof agent.conversas_no_mes === "number" ? (
+        <p className="text-xs text-muted-foreground" data-rd-ia="conversas-no-mes">
+          <span className="font-medium text-foreground">{agent.conversas_no_mes}</span>{" "}
+          {t("conversas atendidas no mês")}
+        </p>
+      ) : null}
       <div data-rd-ia="cartao-rodape" className="mt-auto flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={modeloEmVigor(agent)}>
           {modeloEmVigor(agent)}

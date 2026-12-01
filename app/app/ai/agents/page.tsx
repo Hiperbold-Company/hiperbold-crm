@@ -4,6 +4,7 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { createClient } from "@/lib/supabase/server";
+import { comConversasNoMes } from "@/lib/ai/agents/conversas-no-mes";
 import { COLUNAS_DO_AGENTE_NA_LISTA } from "@/lib/ai/agents/administracao";
 import type { AgentRow } from "@/hooks/ai/useAgent";
 import { bloqueioDoBotaoDeCriacao } from "@/lib/billing/planos/limite-de-agentes-e-automacoes";
@@ -55,7 +56,11 @@ export default async function AgentsListPage() {
     });
   }
 
-  const agents = (data ?? []) as unknown as AgentRow[];
+  const agents = (await comConversasNoMes(
+    createAdminClient(),
+    activeOrg.orgId,
+    (data ?? []) as unknown as AgentRow[],
+  )) as AgentRow[];
   const canWrite = ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin;
   const idioma = user.idioma;
   const rd = marcaDasMetricas(await redesignNaRequisicao());
