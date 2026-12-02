@@ -396,6 +396,18 @@ export const TOOLS_ADMINISTRACAO_FASE3 = declararTools([
     apenasHumano: true,
   },
   {
+    name: "crm_get_channel_status",
+    category: "read",
+    rotulo: "Ver se os números estão conectados",
+    explicacao:
+      "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.",
+    oQueToca: "Conexões de canal",
+    risco: "seguro",
+    pacotes: ["escalar"],
+    // Papel manager (piso da vizinha `crm_list_channel_sessions`) fica acima do teto do agente: restrição declarada.
+    apenasHumano: true,
+  },
+  {
     name: "crm_list_ai_credentials",
     category: "read",
     rotulo: "Ver as chaves de IA cadastradas",

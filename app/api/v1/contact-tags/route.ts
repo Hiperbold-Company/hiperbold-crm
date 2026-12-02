@@ -1,15 +1,19 @@
 /** Sugestões do contato: sem busca mantém compatibilidade; com busca lê a página do
  * vocabulário curado e em uso, com a sessão e a RLS. Não depende de clientes fictícios
- * portando a etiqueta para que os atendentes possam escolher uma etiqueta importada. */
+ * portando a etiqueta para que os atendentes possam escolher uma etiqueta importada.
+ *
+ * Sessão OU chave `dsk_…` com `mcp:read` (só leitura). No ramo do token o client é service role
+ * e a RLS não vale: a organização sai da linha do token e vai explícita em toda consulta (e no
+ * `p_org` da função, que filtra por ele). `comDono`: o vocabulário soma etiquetas de negócios e
+ * conversas, que têm dono — numa empresa em "só os meus", a chave abaixo de gerente é recusada. */
 import { randomUUID } from "node:crypto";
 import { tagsPageQuerySchema, tagsPageResultSchema } from "@/lib/schemas/tags";
 import type { NextRequest } from "next/server";
 
+import { autorizarAdministracao } from "@/lib/api/auth-dual-admin";
 import { ok, fail } from "@/lib/api/wrappers";
-import { requireRole } from "@/lib/auth/require-role";
 import { normalizarTag } from "@/lib/contacts/tag-normalizada";
 import { logger } from "@/lib/logger";
-import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -21,15 +25,22 @@ const TETO_DE_TAGS = 200;
 
 export async function GET(_req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("viewer", { requestId, resource: "contacts" });
+  const authz = await autorizarAdministracao(_req, {
+    requestId,
+    resource: "contacts",
+    role: "viewer",
+    escrita: false,
+    comDono: true,
+  });
   if (!authz.ok) return authz.response;
+  const orgId = authz.organizationId;
 
-  const supabase = await createClient();
+  const supabase = authz.supabase;
   if (_req.nextUrl.searchParams.has("busca")) {
     const query = tagsPageQuerySchema.safeParse({ busca: _req.nextUrl.searchParams.get("busca") });
     if (!query.success) return fail("validation_failed", "Confira a busca e a página.", 422, { requestId });
     const { data: result, error: readError } = await supabase.rpc("fn_vocabulario_de_tags_pagina", {
-      p_org: authz.org.orgId, p_busca: query.data.busca, p_offset: 0, p_limit: 200,
+      p_org: orgId, p_busca: query.data.busca, p_offset: 0, p_limit: 200,
     });
     const parsed = tagsPageResultSchema.safeParse(result);
     if (readError || !parsed.success) return fail("internal_error", "Não foi possível carregar as tags.", 500, { requestId });
@@ -40,7 +51,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
   const { data, error } = await supabase
     .from("contacts")
     .select("tags")
-    .eq("organization_id", authz.org.orgId)
+    .eq("organization_id", orgId)
     .neq("tags", "{}")
     .order("updated_at", { ascending: false })
     .limit(CONTATOS_LIDOS);
@@ -54,7 +65,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
   if (error) {
     logger.error("contact-tags: leitura das tags do contato falhou", {
       requestId,
-      orgId: authz.org.orgId,
+      orgId: orgId,
       cause: error.message,
     });
     return fail("internal_error", "Não foi possível carregar as tags.", 500, { requestId });

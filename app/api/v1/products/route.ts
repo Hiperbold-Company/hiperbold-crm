@@ -2,6 +2,8 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 /**
  * GET  /api/v1/products — o catálogo da organização ativa. `?busca=` filtra no
  *      servidor; `?pagina=N` (opcional) devolve 50 por página com `meta.total`.
+ *      Sessão OU chave `dsk_…` com `mcp:read` (só leitura; org da linha do token,
+ *      e toda consulta filtra `organization_id` porque o client do token é service role).
  * POST /api/v1/products — cadastra um produto.
  *
  * `fotos` (lista de URLs, até 5, na ordem da capa) é aceita no corpo: o
@@ -17,6 +19,7 @@ import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
 import { audit } from "@/lib/audit";
+import { autorizarAdministracao } from "@/lib/api/auth-dual-admin";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import {
@@ -37,8 +40,15 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("viewer", { requestId, resource: "catalog_products" });
+  // Sessão OU token (`viewer`+ e `mcp:read`). Catálogo não tem dono por atendente: sem `comDono`.
+  const authz = await autorizarAdministracao(req, {
+    requestId,
+    resource: "catalog_products",
+    role: "viewer",
+    escrita: false,
+  });
   if (!authz.ok) return authz.response;
+  const orgId = authz.organizationId;
 
   const params = req.nextUrl.searchParams;
   const filtro = filtroDaBuscaDoCatalogo(params.get("busca"));
@@ -60,12 +70,12 @@ export async function GET(req: NextRequest): Promise<Response> {
     return ok([], { requestId, meta: { total: 0, pagina, por_pagina: PRODUTOS_POR_PAGINA, has_more: false } });
   }
 
-  const supabase = await createClient();
+  const supabase = authz.supabase;
 
   let q = supabase
     .from("catalog_products")
     .select(COLUNAS_DO_PRODUTO, paginado ? { count: "exact" } : undefined)
-    .eq("organization_id", authz.org.orgId);
+    .eq("organization_id", orgId);
 
   // A régua do termo (vírgula, parêntese, `%`, termo só de pontuação) mora em
   // `filtroDaBuscaDoCatalogo` — a mesma que a tela usa.
@@ -80,7 +90,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     let contagem = supabase
       .from("catalog_products")
       .select("id", { count: "exact", head: true })
-      .eq("organization_id", authz.org.orgId);
+      .eq("organization_id", orgId);
     if (filtro) contagem = contagem.or(filtro);
     const { count: agora } = await contagem;
     return ok([], {

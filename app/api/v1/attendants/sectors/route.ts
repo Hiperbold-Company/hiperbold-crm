@@ -1,6 +1,8 @@
 import { requireSupportWrite } from "@/lib/impersonate/support";
 /**
- * GET  /api/v1/attendants/sectors — setores de atendimento da org (qualquer membro).
+ * GET  /api/v1/attendants/sectors — setores de atendimento da org (qualquer membro), por sessão OU chave
+ *      `dsk_…` com `mcp:read` (`autorizarAdministracao`, só leitura; a organização sai da linha do token).
+ *      No ramo do token o cliente é service role: toda consulta filtra `organization_id` à mão.
  * POST /api/v1/attendants/sectors — cria um setor (manager+).
  *
  * A leitura dos setores vai pelo client da sessão: a RLS de `attendant_sectors`
@@ -16,6 +18,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 
+import { autorizarAdministracao } from "@/lib/api/auth-dual-admin";
 import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { ApiError } from "@/lib/api/types";
 import { audit } from "@/lib/audit";
@@ -24,20 +27,25 @@ import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast, type Role } from "@/lib/auth/types";
 import { sectorCreateSchema, validateRequest } from "@/lib/schemas";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
 
 const SELECT_COLS = "id, name, description, schedule, color, created_at, updated_at";
 
-export async function GET(_req: NextRequest): Promise<Response> {
+export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
   const desligado = await seSetoresDesligado(requestId);
   if (desligado) return desligado;
-  const authz = await requireRole("viewer", { requestId, resource: "attendant_sectors" });
+  // Sessão OU token (`viewer`+ e `mcp:read`). Setor não tem dono por atendente: sem `comDono`.
+  const authz = await autorizarAdministracao(req, {
+    requestId,
+    resource: "attendant_sectors",
+    role: "viewer",
+    escrita: false,
+  });
   if (!authz.ok) return authz.response;
-  const orgId = authz.org.orgId;
+  const orgId = authz.organizationId;
 
   // O contador usa a MESMA régua do roster da aba Atendimento
   // (`carregarRosterDeAtendimento`): filiação ATIVA (`revoked_at is null`) e
@@ -46,7 +54,8 @@ export async function GET(_req: NextRequest): Promise<Response> {
   // aba Atendimento já não mostra. A RLS de user_organizations mostra a
   // manager/viewer só a própria linha, então a filiação ativa é lida pelo admin
   // client, com a org de fonte confiável (activeOrg do cookie) filtrada à mão.
-  const supabase = await createClient();
+  // Sessão: o client dela (RLS). Token: o admin client do token, com a org do token filtrada abaixo.
+  const supabase = authz.supabase;
   const admin = createAdminClient();
   const [sectors, members, active] = await Promise.all([
     supabase.from("attendant_sectors").select(SELECT_COLS)

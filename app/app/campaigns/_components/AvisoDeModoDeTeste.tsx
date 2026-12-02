@@ -22,18 +22,25 @@ import { useT } from "@/hooks/i18n/useT";
 export function AvisoDeModoDeTeste({
   numero,
   vaoFalhar,
+  maisDe = false,
   comRodizio = false,
 }: {
   /** O número pelo nome que a pessoa reconhece na Central de Conexões. */
   numero: string;
   vaoFalhar: number;
+  /** A conta parou no teto do servidor: `vaoFalhar` é um piso e a frase diz "mais de". */
+  maisDe?: boolean;
   /** A campanha fala por mais de um número: a conta é do principal. */
   comRodizio?: boolean;
 }) {
   const t = useT();
   if (vaoFalhar <= 0) return null;
 
-  const modelo = comRodizio
+  const modelo = maisDe
+    ? comRodizio
+      ? t("O número principal {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar se saírem por ele.")
+      : t("O número {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar.")
+    : comRodizio
     ? vaoFalhar === 1
       ? t("O número principal {numero} está em modo de teste: 1 destinatário desta campanha vai falhar se sair por ele.")
       : t("O número principal {numero} está em modo de teste: {n} destinatários desta campanha vão falhar se saírem por ele.")

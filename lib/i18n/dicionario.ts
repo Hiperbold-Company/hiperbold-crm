@@ -30376,6 +30376,10 @@ export const DICIONARIO: Traducoes = {
   "Contar conversas": { es: "Contar conversaciones" },
   "Conta quantas conversas existem, no total e por situação (abertas, pendentes, com a IA, encerradas), sem abrir nenhuma delas: devolve só números.": { es: "Cuenta cuántas conversaciones existen, en total y por situación (abiertas, pendientes, con la IA, cerradas), sin abrir ninguna: devuelve solo números." },
   "por_etapa exige pipeline_id e não combina com stage_id.": { es: "por_etapa exige pipeline_id y no se combina con stage_id." },
+  "O número {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar.": { es: "El número {numero} está en modo de prueba: más de {n} destinatarios de esta campaña van a fallar." },
+  "O número principal {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar se saírem por ele.": { es: "El número principal {numero} está en modo de prueba: más de {n} destinatarios de esta campaña van a fallar si salen por él." },
+  "Ver se os números estão conectados": { es: "Ver si los números están conectados" },
+  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": { es: "Muestra, para cada número de WhatsApp de la empresa, si está conectado, desde cuándo y el motivo cuando se cayó. No muestra el teléfono ni ninguna contraseña o clave de acceso." },
 };
 
 /**

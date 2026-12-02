@@ -30,6 +30,14 @@
  * principal (`campaigns.channel_session_id`), e a tela diz isso quando há
  * rodízio. Depois do envio, a frase por destinatário nomeia o número por onde
  * ele saiu.
+ *
+ * ─── A conta tem TETO ───────────────────────────────────────────────────────
+ *
+ * A tela da campanha chama isto a cada abertura, e a regra é em JS (cada linha
+ * vem do banco). Contar uma fila de 200 mil para dizer "200 mil vão falhar" não
+ * muda a decisão de ninguém: passando de `TETO_DA_CONTAGEM` falhas, a leitura
+ * para e a frase diz "mais de N". `LIMITE_DE_LINHAS_LIDAS` segura o caso
+ * improvável de uma fila quase toda dentro da lista de teste.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -38,9 +46,20 @@ import { lerNumerosDeTeste, numeroPodeTestar, preGoLiveAtivo } from "@/lib/ai/el
 /** Teto de linhas por página da leitura de destinatários (o mesmo do PostgREST). */
 const PAGINA = 1000;
 
+/** Acima deste número de falhas a conta para e a tela diz "mais de N". */
+export const TETO_DA_CONTAGEM = 1000;
+
+/** Teto de linhas lidas numa conta, mesmo que poucas falhem (fila quase toda na lista de teste). */
+export const LIMITE_DE_LINHAS_LIDAS = 5 * PAGINA;
+
 export interface AvisoDoModoDeTeste {
-  /** Destinatários ainda na fila que a trava vai recusar. Sempre maior que zero. */
+  /**
+   * Destinatários ainda na fila que a trava vai recusar. Sempre maior que zero.
+   * Com `mais_de: true`, é um piso: vão falhar MAIS do que este número.
+   */
   vao_falhar: number;
+  /** A conta parou no teto: a tela diz "mais de {vao_falhar}". */
+  mais_de: boolean;
 }
 
 type LinhaDaFila = { contacts: { phone_number: string | null } | null };
@@ -71,6 +90,10 @@ export async function avisoDoModoDeTesteDoCanal(
 
   let vaoFalhar = 0;
   for (let de = 0; ; de += PAGINA) {
+    if (de >= LIMITE_DE_LINHAS_LIDAS) {
+      // Leu o limite sem esgotar a fila: há mais gente além do que foi contado.
+      return vaoFalhar > 0 ? { vao_falhar: vaoFalhar, mais_de: true } : null;
+    }
     const { data, error } = await db
       .from("campaign_recipients")
       .select("contacts(phone_number)")
@@ -84,9 +107,10 @@ export async function avisoDoModoDeTesteDoCanal(
     const linhas = (data ?? []) as unknown as LinhaDaFila[];
     for (const linha of linhas) {
       if (!numeroPodeTestar(linha.contacts?.phone_number ?? null, numerosDeTeste)) vaoFalhar++;
+      if (vaoFalhar > TETO_DA_CONTAGEM) return { vao_falhar: TETO_DA_CONTAGEM, mais_de: true };
     }
     if (linhas.length < PAGINA) break;
   }
 
-  return vaoFalhar > 0 ? { vao_falhar: vaoFalhar } : null;
+  return vaoFalhar > 0 ? { vao_falhar: vaoFalhar, mais_de: false } : null;
 }

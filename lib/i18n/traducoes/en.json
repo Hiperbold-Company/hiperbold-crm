@@ -15990,5 +15990,9 @@
   "Conta quantas oportunidades de venda existem, por funil, etapa ou situação, sem abrir nenhuma delas: devolve só números. Num funil, pode devolver de uma vez o total de cada etapa.": "Counts how many sales opportunities exist, by pipeline, stage or status, without opening any of them: it returns only numbers. In a pipeline, it can return the total of each stage at once.",
   "Contar conversas": "Count conversations",
   "Conta quantas conversas existem, no total e por situação (abertas, pendentes, com a IA, encerradas), sem abrir nenhuma delas: devolve só números.": "Counts how many conversations exist, in total and by status (open, pending, with the AI, closed), without opening any of them: it returns only numbers.",
-  "por_etapa exige pipeline_id e não combina com stage_id.": "The per-stage count requires pipeline_id and cannot be combined with stage_id."
+  "por_etapa exige pipeline_id e não combina com stage_id.": "The per-stage count requires pipeline_id and cannot be combined with stage_id.",
+  "O número {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar.": "The {numero} number is in test mode: more than {n} recipients of this campaign will fail.",
+  "O número principal {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar se saírem por ele.": "The main number {numero} is in test mode: more than {n} recipients of this campaign will fail if sent through it.",
+  "Ver se os números estão conectados": "Check whether the numbers are connected",
+  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "Shows, for each of the company's WhatsApp numbers, whether it is connected, since when, and the reason when it went down. It does not show the phone number or any password or access key."
 }

@@ -129,6 +129,10 @@ export const ESCOPO_DO_TURNO: Readonly<Record<string, RegraDoTurno>> = {
   crm_get_human_case: { modo: "recursos", recursos: [{ campo: "case_id", tipo: "caso" }] },
   crm_add_case_note: { modo: "recursos", recursos: [{ campo: "case_id", tipo: "caso" }] },
   crm_close_human_case: { modo: "recursos", recursos: [{ campo: "case_id", tipo: "caso" }] },
+
+  // ---- conexões ----
+  // O estado dos números é da empresa, não do cliente do turno: o Conversador nem a monta.
+  crm_get_channel_status: { modo: "ampla" },
 };
 
 /**

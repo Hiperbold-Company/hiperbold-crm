@@ -130,6 +130,7 @@ export const FERRAMENTAS_SEM_DONO: ReadonlySet<string> = new Set([
   "crm_get_attendance_routing",
   "crm_get_knowledge_source",
   "crm_list_channel_sessions",
+  "crm_get_channel_status",
   "crm_list_ai_credentials",
   "crm_list_pipeline_fields",
   "crm_list_ai_agents",

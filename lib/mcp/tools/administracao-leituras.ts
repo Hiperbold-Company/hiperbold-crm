@@ -33,6 +33,65 @@ export const crmListChannelSessions: McpToolDefinition<typeof vazio> = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// crm_get_channel_status — o estado da conexão de cada número, SEM telefone
+// ---------------------------------------------------------------------------
+
+/**
+ * Os campos que `crm_get_channel_status` devolve, e só eles (lista fixa: uma
+ * coluna nova em `listarConexoesDeMensagem` não vaza por aqui). Sem telefone,
+ * nome de sessão do provedor, QR, token ou limite.
+ */
+export const CHANNEL_STATUS_CAMPOS = [
+  "id",
+  "display_name",
+  "plataforma",
+  "status",
+  "status_reason",
+  "pausado",
+  "last_status_change_at",
+  "last_health_check_at",
+] as const;
+
+/** Um apelido com 8 dígitos ou mais é um telefone (o nome padrão da conexão pode ser o próprio número). */
+const DIGITOS_DE_TELEFONE = 8;
+
+function apelidoSemTelefone(apelido: string | null): string | null {
+  if (!apelido) return null;
+  return (apelido.match(/\d/g)?.length ?? 0) >= DIGITOS_DE_TELEFONE ? null : apelido;
+}
+
+export const crmGetChannelStatus: McpToolDefinition<typeof vazio> = {
+  name: "crm_get_channel_status",
+  description:
+    "Estado da conexão de cada número de WhatsApp (e conta social) da empresa: id, display_name, plataforma, status " +
+    "(ex.: WORKING, STOPPED, FAILED, SCAN_QR_CODE), status_reason, pausado, last_status_change_at e last_health_check_at. " +
+    "Somente leitura, para um vigia avisar quando um número cai. Não devolve telefone, credencial, QR nem conversa " +
+    "(um apelido que é o próprio telefone volta como null).",
+  inputSchema: vazio,
+  category: "read",
+  // Piso da leitura vizinha (`crm_list_channel_sessions`); no oficial é `agent`.
+  requiresRole: "manager",
+  requiresScope: "mcp:read",
+  handler: async (_input, ctx) => {
+    const { data, error, schemaOutdated } = await listarConexoesDeMensagem(ctx.supabase, ctx.organizationId);
+    if (error) {
+      throw new ApiError(500, "internal_error", undefined, ctx.requestId, "Não foi possível ler o estado dos canais.");
+    }
+    const canais = (data ?? []).map((c) => ({
+      id: c.id,
+      display_name: apelidoSemTelefone(c.display_name),
+      plataforma: c.plataforma,
+      status: c.status,
+      status_reason: c.status_reason,
+      pausado: c.metadata.disabled,
+      last_status_change_at: c.last_status_change_at,
+      last_health_check_at: c.last_health_check_at,
+    }));
+    return schemaOutdated ? { canais, schema_outdated: true } : { canais };
+  },
+};
+
 export const crmListAiCredentials: McpToolDefinition<typeof vazio> = {
   name: "crm_list_ai_credentials",
   description:

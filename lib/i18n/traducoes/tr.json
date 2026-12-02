@@ -12526,5 +12526,9 @@
   "Conta quantas oportunidades de venda existem, por funil, etapa ou situação, sem abrir nenhuma delas: devolve só números. Num funil, pode devolver de uma vez o total de cada etapa.": "Satış hunisine, aşamaya veya duruma göre kaç satış fırsatı olduğunu hiçbirini açmadan sayar: yalnızca sayı döndürür. Bir hunide her aşamanın toplamını tek seferde döndürebilir.",
   "Contar conversas": "Konuşmaları say",
   "Conta quantas conversas existem, no total e por situação (abertas, pendentes, com a IA, encerradas), sem abrir nenhuma delas: devolve só números.": "Toplamda ve duruma göre (açık, beklemede, yapay zekâda, kapalı) kaç konuşma olduğunu hiçbirini açmadan sayar: yalnızca sayı döndürür.",
-  "por_etapa exige pipeline_id e não combina com stage_id.": "por_etapa, pipeline_id gerektirir ve stage_id ile birlikte kullanılamaz."
+  "por_etapa exige pipeline_id e não combina com stage_id.": "por_etapa, pipeline_id gerektirir ve stage_id ile birlikte kullanılamaz.",
+  "O número {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar.": "{numero} numarası test modunda: bu kampanyanın {n} alıcısından fazlasına gönderim başarısız olacak.",
+  "O número principal {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar se saírem por ele.": "Ana numara {numero} test modunda: bu kampanyanın {n} alıcısından fazlası bu numaradan gönderilirse başarısız olacak.",
+  "Ver se os números estão conectados": "Numaraların bağlı olup olmadığını gör",
+  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "Şirketin her WhatsApp numarası için bağlı olup olmadığını, ne zamandan beri bağlı olduğunu ve bağlantı koptuğunda nedenini gösterir. Telefon numarasını, şifreyi veya erişim anahtarını göstermez."
 }

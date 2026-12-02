@@ -171,6 +171,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
         <AvisoDeModoDeTeste
           numero={nomeDoNumero(null)}
           vaoFalhar={c.modo_de_teste.vao_falhar}
+          maisDe={c.modo_de_teste.mais_de === true}
           comRodizio={comRodizio}
         />
       )}
@@ -212,6 +213,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
         <TesteDaCampanha
           numero={nomeDoNumero(null)}
           vaoFalhar={c.modo_de_teste?.vao_falhar ?? 0}
+          maisDe={c.modo_de_teste?.mais_de === true}
           comRodizio={comRodizio}
           onCancelar={() => setTestando(false)}
           onEnviar={(contactId) => {
@@ -357,6 +359,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
 function TesteDaCampanha({
   numero,
   vaoFalhar,
+  maisDe,
   comRodizio,
   onCancelar,
   onEnviar,
@@ -366,6 +369,8 @@ function TesteDaCampanha({
   numero: string;
   /** Quantos destinatários da fila vão falhar; `0` = sem aviso. */
   vaoFalhar: number;
+  /** A conta parou no teto: a frase diz "mais de". */
+  maisDe: boolean;
   comRodizio: boolean;
   onCancelar: () => void;
   onEnviar: (contactId: string) => void;
@@ -387,7 +392,7 @@ function TesteDaCampanha({
       {/* "Enviar teste" também passa pela trava: o contato do teste precisa
           estar na lista de teste do número, e o aviso diz quantos da fila vão
           falhar quando a campanha começar. */}
-      <AvisoDeModoDeTeste numero={numero} vaoFalhar={vaoFalhar} comRodizio={comRodizio} />
+      <AvisoDeModoDeTeste numero={numero} vaoFalhar={vaoFalhar} maisDe={maisDe} comRodizio={comRodizio} />
       <Input
         value={busca}
         onChange={(e) => setBusca(e.target.value)}

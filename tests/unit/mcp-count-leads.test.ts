@@ -41,6 +41,8 @@ interface Call {
   eqs: Record<string, unknown>;
   nots: Array<[string, string, string]>;
   orders: string[];
+  /** A sonda do limiar (`range(L, L)`), quando a consulta é ela. */
+  range?: [number, number];
 }
 
 type Counts = { all?: number; open?: number; won?: number; lost?: number };
@@ -55,6 +57,8 @@ function makeCtx(
     etapas?: string[];
     /** Contagem por `stage_id` (quando a consulta filtra etapa). */
     porEtapa?: Record<string, number>;
+    /** A sonda acha a linha além do limiar: as contagens viram estimativa. */
+    acimaDoLimiar?: boolean;
   } = {},
 ): { ctx: McpContext; calls: Call[] } {
   const calls: Call[] = [];
@@ -79,6 +83,11 @@ function makeCtx(
       order: (col: string) => {
         call.orders.push(col);
         return chain;
+      },
+      range: (de: number, ate: number) => {
+        call.range = [de, ate];
+        if (opts.error) return Promise.resolve({ data: null, error: { message: opts.error } });
+        return Promise.resolve({ data: opts.acimaDoLimiar ? [{ id: "x" }] : [], error: null });
       },
       then: (res: (v: unknown) => unknown) => {
         if (table === "crm_stages") {
@@ -119,15 +128,18 @@ function makeCtx(
   return { ctx, calls };
 }
 
-const soLeads = (calls: Call[]) => calls.filter((c) => c.table === "crm_leads");
+/** As CONTAGENS em crm_leads (a sonda do limiar fica de fora: ela não tem `count`). */
+const soLeads = (calls: Call[]) => calls.filter((c) => c.table === "crm_leads" && c.opts);
+const sondas = (calls: Call[]) => calls.filter((c) => c.table === "crm_leads" && c.range);
 
 describe("crm_count_leads", () => {
   it("sem filtro de status devolve total e by_status, sempre com organization_id", async () => {
-    const { ctx, calls } = makeCtx({ all: 1391, open: 1300, won: 3, lost: 88 });
+    const { ctx, calls } = makeCtx({ open: 1300, won: 3, lost: 88 });
     const out = await crmCountLeads.handler({}, ctx);
+    // O total é a soma dos três status (o CHECK da coluna só aceita esses três): uma consulta a menos.
     expect(out).toEqual({ total: 1391, by_status: { open: 1300, won: 3, lost: 88 } });
     const leads = soLeads(calls);
-    expect(leads).toHaveLength(4);
+    expect(leads).toHaveLength(3);
     for (const c of leads) {
       expect(c.eqs.organization_id).toBe(ORG);
       // head + count exato: não traz nenhuma linha
@@ -142,6 +154,52 @@ describe("crm_count_leads", () => {
     const leads = soLeads(calls);
     expect(leads).toHaveLength(1);
     expect(leads[0]?.eqs).toMatchObject({ organization_id: ORG, status: "won" });
+  });
+
+  describe("custo limitado (limiar da contagem exata)", () => {
+    it("a sonda vem antes, com os MESMOS filtros e organização, e lê uma linha só no limiar", async () => {
+      const { LIMIAR_DA_CONTAGEM_EXATA } = await import("@/lib/api/contagem-com-limiar");
+      const { ctx, calls } = makeCtx({ open: 2 }, { pessoais: [PESSOAL], contatoDoTurno: CONTATO_TURNO });
+      await crmCountLeads.handler({ pipeline_id: PIPE, status: "open" }, ctx);
+      const [sonda] = sondas(calls);
+      expect(sonda?.range).toEqual([LIMIAR_DA_CONTAGEM_EXATA, LIMIAR_DA_CONTAGEM_EXATA]);
+      expect(sonda?.opts).toBeUndefined();
+      expect(sonda?.eqs).toMatchObject({ organization_id: ORG, pipeline_id: PIPE, status: "open", contact_id: CONTATO_TURNO });
+      expect(sonda?.nots).toEqual([["contact_id", "in", `(${PESSOAL})`]]);
+    });
+
+    it("abaixo do limiar a contagem é exata e a resposta não diz 'aproximado'", async () => {
+      const { ctx, calls } = makeCtx({ open: 5 });
+      const out = (await crmCountLeads.handler({}, ctx)) as Record<string, unknown>;
+      expect(out.aproximado).toBeUndefined();
+      for (const c of soLeads(calls)) expect(c.opts).toEqual({ count: "exact", head: true });
+    });
+
+    it("acima do limiar nenhuma contagem é exata: estimativa do planejador e aproximado: true", async () => {
+      const { ctx, calls } = makeCtx({ open: 250_000, won: 10, lost: 5 }, { acimaDoLimiar: true });
+      const out = await crmCountLeads.handler({}, ctx);
+      expect(out).toEqual({ total: 250_015, by_status: { open: 250_000, won: 10, lost: 5 }, aproximado: true });
+      expect(soLeads(calls).length).toBeGreaterThan(0);
+      for (const c of soLeads(calls)) {
+        expect(c.opts).toEqual({ count: "planned", head: true });
+        expect(c.eqs.organization_id).toBe(ORG);
+      }
+    });
+
+    it("por_etapa conta no máximo o teto de etapas e avisa o corte", async () => {
+      const { TETO_DE_ETAPAS_NA_CONTAGEM } = await import("@/app/api/v1/leads/_handler");
+      const etapas = Array.from({ length: TETO_DE_ETAPAS_NA_CONTAGEM + 5 }, (_, i) =>
+        `55555555-5555-4555-8555-${String(i).padStart(12, "0")}`,
+      );
+      const { ctx, calls } = makeCtx({ open: 1 }, { etapas });
+      const out = (await crmCountLeads.handler({ pipeline_id: PIPE, por_etapa: true }, ctx)) as {
+        por_etapa: unknown[];
+        por_etapa_cortado?: boolean;
+      };
+      expect(out.por_etapa).toHaveLength(TETO_DE_ETAPAS_NA_CONTAGEM);
+      expect(out.por_etapa_cortado).toBe(true);
+      expect(soLeads(calls).filter((c) => c.eqs.stage_id)).toHaveLength(TETO_DE_ETAPAS_NA_CONTAGEM);
+    });
   });
 
   it("repassa funil e etapa", async () => {
@@ -193,7 +251,7 @@ describe("crm_count_leads", () => {
 
     it("devolve uma linha por etapa do funil, na ordem do quadro, só ids e números", async () => {
       const { ctx, calls } = makeCtx(
-        { all: 10, open: 8, won: 1, lost: 1 },
+        { open: 8, won: 1, lost: 1 },
         { etapas: [S1, S2], porEtapa: { [S1]: 6, [S2]: 4 } },
       );
       const out = await crmCountLeads.handler({ pipeline_id: PIPE, por_etapa: true }, ctx);

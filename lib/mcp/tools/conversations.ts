@@ -174,7 +174,8 @@ export const crmCountConversations: McpToolDefinition<typeof countInputShape> = 
   name: "crm_count_conversations",
   description:
     "Conta conversas por status e devolve só números (total e, sem filtro de status, o total por status), sem prévia nem mensagens. " +
-    "Para 'quantas conversas abertas/pendentes/com a IA?', use esta em vez de paginar crm_list_conversations. Em atendimento, conta só as conversas do contato desta conversa.",
+    "Para 'quantas conversas abertas/pendentes/com a IA?', use esta em vez de paginar crm_list_conversations. Em atendimento, conta só as conversas do contato desta conversa. " +
+    "Acima de 10.000 conversas os números são estimativa (aproximado: true).",
   inputSchema: countInputShape,
   category: "read",
   requiresRole: "agent",

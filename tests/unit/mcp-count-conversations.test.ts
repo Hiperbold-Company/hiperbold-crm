@@ -39,6 +39,8 @@ interface Call {
   opts: Record<string, unknown> | undefined;
   eqs: Record<string, unknown>;
   nots: Array<[string, string, string]>;
+  /** A sonda do limiar (`range(L, L)`), quando a consulta é ela. */
+  range?: [number, number];
 }
 
 type Counts = Partial<
@@ -52,6 +54,8 @@ function makeCtx(
     pessoais?: string[];
     desativados?: string[];
     contatoDoTurno?: string;
+    /** A sonda acha a linha além do limiar: as contagens viram estimativa. */
+    acimaDoLimiar?: boolean;
   } = {},
 ): { ctx: McpContext; calls: Call[] } {
   const calls: Call[] = [];
@@ -74,6 +78,11 @@ function makeCtx(
       },
       filter: () => chain,
       limit: () => chain,
+      range: (de: number, ate: number) => {
+        call.range = [de, ate];
+        if (opts.error) return Promise.resolve({ data: null, error: { message: opts.error } });
+        return Promise.resolve({ data: opts.acimaDoLimiar ? [{ id: "x" }] : [], error: null });
+      },
       then: (res: (v: unknown) => unknown) => {
         if (table === "contacts") {
           return Promise.resolve({
@@ -109,7 +118,9 @@ function makeCtx(
   return { ctx, calls };
 }
 
-const soConversas = (calls: Call[]) => calls.filter((c) => c.table === "conversations");
+/** As CONTAGENS em conversations (a sonda do limiar fica de fora: ela não tem `count`). */
+const soConversas = (calls: Call[]) => calls.filter((c) => c.table === "conversations" && c.opts);
+const sondas = (calls: Call[]) => calls.filter((c) => c.table === "conversations" && c.range);
 
 describe("crm_count_conversations", () => {
   it("sem filtro de status devolve total e by_status, sempre com organization_id", async () => {
@@ -143,6 +154,36 @@ describe("crm_count_conversations", () => {
     const conversas = soConversas(calls);
     expect(conversas).toHaveLength(1);
     expect(conversas[0]?.eqs).toMatchObject({ organization_id: ORG, status: "pending" });
+  });
+
+  describe("custo limitado (limiar da contagem exata)", () => {
+    it("a sonda vem antes, com os mesmos filtros e organização, e lê uma linha só no limiar", async () => {
+      const { LIMIAR_DA_CONTAGEM_EXATA } = await import("@/lib/api/contagem-com-limiar");
+      const { ctx, calls } = makeCtx({ pending: 1 }, { pessoais: [PESSOAL], desativados: [CANAL_OFF], contatoDoTurno: CONTATO_TURNO });
+      await crmCountConversations.handler({ status: "pending" }, ctx);
+      const [sonda] = sondas(calls);
+      expect(sonda?.range).toEqual([LIMIAR_DA_CONTAGEM_EXATA, LIMIAR_DA_CONTAGEM_EXATA]);
+      expect(sonda?.opts).toBeUndefined();
+      expect(sonda?.eqs).toMatchObject({ organization_id: ORG, status: "pending", contact_id: CONTATO_TURNO });
+      expect(sonda?.nots).toContainEqual(["contact_id", "in", `(${PESSOAL})`]);
+      expect(sonda?.nots).toContainEqual(["channel_session_id", "in", `(${CANAL_OFF})`]);
+    });
+
+    it("acima do limiar nenhuma contagem é exata: estimativa do planejador e aproximado: true", async () => {
+      const { ctx, calls } = makeCtx({ all: 300_000, open: 1000 }, { acimaDoLimiar: true });
+      const out = (await crmCountConversations.handler({}, ctx)) as Record<string, unknown>;
+      expect(out).toMatchObject({ total: 300_000, aproximado: true });
+      for (const c of soConversas(calls)) {
+        expect(c.opts).toEqual({ count: "planned", head: true });
+        expect(c.eqs.organization_id).toBe(ORG);
+      }
+    });
+
+    it("abaixo do limiar, exata e sem 'aproximado'", async () => {
+      const { ctx } = makeCtx({ all: 3 });
+      const out = (await crmCountConversations.handler({}, ctx)) as Record<string, unknown>;
+      expect(out.aproximado).toBeUndefined();
+    });
   });
 
   it("contato pessoal fica de fora, como na listagem", async () => {

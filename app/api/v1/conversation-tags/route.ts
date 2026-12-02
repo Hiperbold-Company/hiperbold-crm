@@ -5,16 +5,20 @@
  * Server route (não query browser-supabase direta): o cookie de sessão é
  * HttpOnly, então o client do browser não lê a sessão — leitura autenticada
  * passa pelo servidor, mesmo padrão do board de pipelines.
+ *
+ * Sessão OU chave `dsk_…` com `mcp:read` (só leitura). No ramo do token o client é service role
+ * e a RLS não vale: a organização sai da linha do token e vai explícita em toda consulta (e no
+ * `p_org` das funções, que filtram por ele). `comDono`: etiqueta em uso vem de conversas, que têm
+ * dono — numa empresa em "só os meus", a chave abaixo de gerente é recusada.
  */
 import { randomUUID } from "node:crypto";
 import { tagsPageQuerySchema, tagsPageResultSchema } from "@/lib/schemas/tags";
 import type { NextRequest } from "next/server";
 
+import { autorizarAdministracao } from "@/lib/api/auth-dual-admin";
 import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
-import { requireRole } from "@/lib/auth/require-role";
 import { logger } from "@/lib/logger";
 import { canonicalConversationTagsSchema } from "@/lib/schemas/settings";
-import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
@@ -26,11 +30,17 @@ const CONVERSAS_LIDAS = 1000;
 
 export async function GET(_req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const authz = await requireRole("viewer", { requestId, resource: "conversations" });
+  const authz = await autorizarAdministracao(_req, {
+    requestId,
+    resource: "conversations",
+    role: "viewer",
+    escrita: false,
+    comDono: true,
+  });
   if (!authz.ok) return authz.response;
-  const { org: activeOrg } = authz;
+  const activeOrg = { orgId: authz.organizationId };
 
-  const supabase = await createClient();
+  const supabase = authz.supabase;
   if (_req.nextUrl.searchParams.has("busca")) {
     const query = tagsPageQuerySchema.safeParse({ busca: _req.nextUrl.searchParams.get("busca") });
     if (!query.success) return fail("validation_failed", "Confira a busca e a página.", 422, { requestId });
@@ -63,9 +73,9 @@ export async function GET(_req: NextRequest): Promise<Response> {
   // de conversas EXIBIA não estava entre as 8. O operador vê a etiqueta na tela
   // e não consegue filtrar por ela.
   //
-  // A organização vem de `requireRole`, NUNCA do body. E `supabase` aqui é o
-  // client da SESSÃO: a função é `security invoker`, então a RLS de
-  // `conversations` isola sozinha — pedir a de outra organização devolve zero.
+  // A organização vem da sessão ou da linha do token, NUNCA do body. Pela sessão
+  // a função (`security invoker`) passa pela RLS de `conversations`; pelo token
+  // (service role) quem isola é o `where c.organization_id = p_org` do corpo dela.
   const { data: emUso, error: erroEmUso } = await supabase.rpc(
     "fn_tags_de_conversa_em_uso",
     { p_org: activeOrg.orgId },

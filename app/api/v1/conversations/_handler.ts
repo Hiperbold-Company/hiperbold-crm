@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ApiError } from "@/lib/api/types";
+import { modoDaContagem, type ModoDaContagem } from "@/lib/api/contagem-com-limiar";
 import { ehInstante, ehUuid } from "@/lib/query/cursor-seguro";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
@@ -870,6 +871,8 @@ export interface CountConversationsResult {
   total: number;
   /** Só quando a consulta não filtra por status: o mesmo total, aberto por status. */
   by_status?: Record<StatusDeConversa, number>;
+  /** Só acima de `LIMIAR_DA_CONTAGEM_EXATA`: os números são estimativa do banco, não contagem exata. */
+  aproximado?: true;
 }
 
 /**
@@ -878,7 +881,11 @@ export interface CountConversationsResult {
  * Existe pelo mesmo motivo de `countLeadsHandler`: `listConversationsHandler`
  * pagina de 50 em 50 e traz a prévia da última mensagem, e quem só precisa
  * responder "quantas conversas abertas?" acabava levando as mensagens ao modelo.
- * Contar no banco (`head: true`, `count: exact`) não traz nenhuma linha.
+ * Contar no banco (`head: true`) não traz nenhuma linha.
+ *
+ * Custo limitado (`lib/api/contagem-com-limiar.ts`): uma sonda decide se as
+ * contagens são exatas (até o limiar) ou estimadas. O total segue contado à
+ * parte: o CHECK da coluna aceita também o legado `resolved`, fora de `by_status`.
  *
  * Mesma régua de visibilidade da listagem, para os números fecharem com a lista:
  *  - `organization_id` é a PRIMEIRA cláusula (client service-role no MCP, RLS não vale);
@@ -896,11 +903,10 @@ export async function countConversationsHandler(
     idsDosCanaisDesativados(supabase, ctx.organization_id),
   ]);
 
-  const contar = async (status?: StatusDeConversa): Promise<number> => {
-    let query = supabase
-      .from("conversations")
-      .select("id", { count: "exact", head: true })
-      .eq("organization_id", ctx.organization_id);
+  const montar = (contagem: { count: ModoDaContagem; head: true } | null, status?: StatusDeConversa) => {
+    let query = (
+      contagem ? supabase.from("conversations").select("id", contagem) : supabase.from("conversations").select("id")
+    ).eq("organization_id", ctx.organization_id);
     if (status) query = query.eq("status", status);
     if (q.contact_id) query = query.eq("contact_id", q.contact_id);
     if (pessoais.length > 0) {
@@ -909,14 +915,26 @@ export async function countConversationsHandler(
     if (desativados.length > 0) {
       query = query.not("channel_session_id", "in", `(${desativados.join(",")})`);
     }
-    const { count, error } = await query;
+    return query;
+  };
+
+  // A sonda usa os filtros do TOTAL pedido: cada contagem por status cabe dentro dele.
+  const sonda = await modoDaContagem(montar(null, q.status));
+  if (sonda.erro) {
+    throw new ApiError(500, "internal_error", undefined, ctx.requestId, sonda.erro.message);
+  }
+  const modo = sonda.modo;
+  const aproximado = modo === "planned" ? { aproximado: true as const } : {};
+
+  const contar = async (status?: StatusDeConversa): Promise<number> => {
+    const { count, error } = await montar({ count: modo, head: true }, status);
     if (error) {
       throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
     }
     return count ?? 0;
   };
 
-  if (q.status) return { total: await contar(q.status) };
+  if (q.status) return { total: await contar(q.status), ...aproximado };
 
   const [total, ...porStatus] = await Promise.all([
     contar(),
@@ -925,5 +943,5 @@ export async function countConversationsHandler(
   const by_status = Object.fromEntries(
     STATUS_DE_CONVERSA.map((s, i) => [s, porStatus[i]]),
   ) as Record<StatusDeConversa, number>;
-  return { total, by_status };
+  return { total, by_status, ...aproximado };
 }

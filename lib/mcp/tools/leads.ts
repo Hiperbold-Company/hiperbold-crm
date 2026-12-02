@@ -282,7 +282,8 @@ export const crmCountLeads: McpToolDefinition<typeof countInputShape> = {
   name: "crm_count_leads",
   description:
     "Conta leads por pipeline, stage e status e devolve só números (total e, sem filtro de status, o total por status), nunca nomes de leads (por_etapa traz só stage_id). " +
-    "Para 'quantos leads?', use esta em vez de paginar crm_list_leads. Com por_etapa=true (exige pipeline_id) devolve também o total de cada etapa do funil. Durante a conversa com um cliente, conta só os negócios desse cliente.",
+    "Para 'quantos leads?', use esta em vez de paginar crm_list_leads. Com por_etapa=true (exige pipeline_id) devolve também o total de cada etapa do funil. Durante a conversa com um cliente, conta só os negócios desse cliente. " +
+    "Acima de 10.000 negócios os números são estimativa (aproximado: true); por_etapa conta no máximo 50 etapas (por_etapa_cortado: true quando o funil tem mais).",
   inputSchema: countInputShape,
   category: "read",
   requiresRole: "agent",

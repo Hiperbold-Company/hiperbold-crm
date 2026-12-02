@@ -43,6 +43,18 @@ describe("aviso do modo de teste na tela da campanha", () => {
     );
   });
 
+  it("acima do teto da contagem, a frase diz 'mais de N' (com e sem rodízio)", () => {
+    const { unmount } = render(<AvisoDeModoDeTeste numero="Vendas SP" vaoFalhar={1000} maisDe />);
+    expect(screen.getByTestId("aviso-modo-de-teste")).toHaveTextContent(
+      "O número Vendas SP está em modo de teste: mais de 1000 destinatários desta campanha vão falhar.",
+    );
+    unmount();
+    render(<AvisoDeModoDeTeste numero="Vendas SP" vaoFalhar={1000} maisDe comRodizio />);
+    expect(screen.getByTestId("aviso-modo-de-teste")).toHaveTextContent(
+      "O número principal Vendas SP está em modo de teste: mais de 1000 destinatários desta campanha vão falhar se saírem por ele.",
+    );
+  });
+
   it("sem ninguém a perder, o aviso não existe", () => {
     render(<AvisoDeModoDeTeste numero="Vendas SP" vaoFalhar={0} />);
     expect(screen.queryByTestId("aviso-modo-de-teste")).toBeNull();
