@@ -10,6 +10,7 @@ import type { ProspectEnrichment } from "@/lib/prospecting/schema";
 import type { PersonalizacaoProspeccao } from "@/lib/prospecting/personalizar";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { roleAtLeast } from "@/lib/auth/types";
+import { papelPode } from "@/lib/permissoes/resolver";
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
@@ -447,7 +448,7 @@ function InboxLeadEditor({
   selecionadoId: string | null;
   onSelecionar: (id: string) => void;
   onSalvo: () => void;
-  /** Mesmo portão do Kanban (`pipeline.move_card`) — ver `LevarParaOutroFunil`. */
+  /** Mesmo portão do Kanban (`negocios.mover`) — ver `LevarParaOutroFunil`. */
   podeLevarParaOutroFunil: boolean;
   /** Recarrega o resumo e deixa o negócio NOVO (se algum nasceu) virar o ativo. */
   onTrocouDeNegocio: () => void;
@@ -658,12 +659,11 @@ function EtapaDoNegocio({ lead, onMovido }: { lead: LeadRow; onMovido: () => voi
  * (na etapa de entrada escolhida, ou na primeira aberta quando ninguém escolhe,
  * issue #3643) e encerra a origem com o motivo canônico.
  *
- * O portão é o do Kanban: `pipeline.move_card` (agent+) — a MESMA chave de
- * `usePermission` em `KanbanCardActions` e o mesmo piso que `POST /clone` exige
- * (`requireRole("agent")`). Aqui a régua entra escrita como `roleAtLeast` porque
- * este painel já resolve `podeCriarTarefa` assim (o `usePermission` não sobrevive
- * aos dublês de `useAuth` dos testes do painel); a semântica é idêntica — floor
- * `agent` mais o atalho do platform admin. Mostrar a ação a quem o servidor
+ * O portão é o do Kanban: `negocios.mover` — a MESMA chave de `usePermission`
+ * em `KanbanCardActions` e a que `POST /clone` confere no servidor. Aqui a régua
+ * entra pelo `papelPode` direto (o `usePermission` não sobrevive aos dublês de
+ * `useAuth` dos testes do painel); a semântica é idêntica — papel e mapa da
+ * organização, mais o atalho do platform admin. Mostrar a ação a quem o servidor
  * recusaria seria prometer o que não se cumpre.
  *
  * O erro sai como toast pelo `onError` do hook (o próprio `showApiError` do
@@ -939,12 +939,15 @@ export function CRMSidePanel({
   // da tela de Tarefas (`app/app/tasks/page.tsx`). `readonly` sozinho deixava o
   // `viewer` ver "Nova tarefa", preencher e levar 403 ao salvar (#2842).
   const podeCriarTarefa = (user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "agent");
-  // A MESMA régua do Kanban para "Levar para outro funil": `pipeline.move_card`
-  // (agent+) é a chave que `KanbanCardActions` consulta e o piso que
-  // `POST /api/v1/leads/[id]/clone` cobra no servidor. Escrita como `roleAtLeast`
-  // pelo mesmo motivo de `podeCriarTarefa` acima — os dublês de `useAuth` dos
-  // testes deste painel não expõem `usePermission`, e a semântica é a mesma.
-  const podeLevarParaOutroFunil = (user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "agent");
+  // A MESMA régua do Kanban para "Levar para outro funil": `negocios.mover` é a
+  // chave que `KanbanCardActions` consulta e que `POST /api/v1/leads/[id]/clone`
+  // confere no servidor (levar encerra a origem como perdida). Resolvida pelo
+  // `papelPode` direto, com a mesma regra de `usePermission` (super-admin fora do
+  // suporte passa; senão o papel e o mapa da organização), porque os dublês de
+  // `useAuth` dos testes deste painel não expõem `usePermission`.
+  const podeLevarParaOutroFunil =
+    (user.is_platform_admin && !user.support) ||
+    papelPode(activeOrg?.role, "negocios.mover", activeOrg?.permissoes);
   // O MESMO piso da ficha do contato para o bloco da carteira (#2591): `agent`+
   // é quem LÊ a carteira (o GET da rota cobra `requireRole("agent")`), e o
   // `viewer` receberia 403. Escrever é outra régua — e ela NÃO é decidida aqui:

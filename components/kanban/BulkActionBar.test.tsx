@@ -22,7 +22,14 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
   useUser: () => ({ id: "u1", is_platform_admin: false }),
   useActiveOrg: () => ({ role: "manager" }),
   // Gerente move negócio (régua `negocios.mover` do papel manager).
-  usePermission: () => true,
+  usePermission: () => permissao.mover,
+}));
+const permissao = vi.hoisted(() => ({ mover: true }));
+// O diálogo do lote entre funis tem teste próprio; aqui só importa se a barra o abre.
+vi.mock("./LevarLoteParaOutroFunilDialog", () => ({
+  LevarLoteParaOutroFunilDialog: (p: { leadIds: string[] }) => (
+    <div data-testid="dialogo-outro-funil">{p.leadIds.join(",")}</div>
+  ),
 }));
 vi.mock("@/hooks/inbox/useAssignableMembers", () => ({ useAssignableMembers: () => ({ data: [] }) }));
 vi.mock("@/hooks/kanban/useBulkAction", () => ({
@@ -214,5 +221,30 @@ describe("BulkActionBar — o card é o NEGÓCIO do funil (#3811)", () => {
 
     await user.click(screen.getByRole("button", { name: "Excluir" }));
     expect(await screen.findByText("Excluir 1 Pedido?")).toBeInTheDocument();
+  });
+});
+
+describe("BulkActionBar — levar os selecionados para outro funil", () => {
+  beforeEach(() => {
+    permissao.mover = true;
+  });
+
+  it("com permissão de mover, «Outro funil…» abre a janela com os selecionados", async () => {
+    const user = userEvent.setup();
+    render(
+      <BulkActionBar selectedIds={["l1", "l2"]} stages={STAGES} pipelineId="p-1" tagsExistentes={[]} onClear={vi.fn()} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Mover para…" }));
+    await user.click(await screen.findByTestId("lote-outro-funil"));
+    expect(screen.getByTestId("dialogo-outro-funil").textContent).toBe("l1,l2");
+  });
+
+  it("sem a permissão `negocios.mover` (o viewer nunca tem), nem o menu aparece", () => {
+    permissao.mover = false;
+    render(
+      <BulkActionBar selectedIds={["l1"]} stages={STAGES} pipelineId="p-1" tagsExistentes={[]} onClear={vi.fn()} />,
+    );
+    expect(screen.queryByRole("button", { name: "Mover para…" })).toBeNull();
+    expect(screen.queryByTestId("lote-outro-funil")).toBeNull();
   });
 });

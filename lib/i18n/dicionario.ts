@@ -17363,6 +17363,9 @@ export const DICIONARIO: Traducoes = {
   "Só um negócio aberto pode ser levado para outro funil.": {
     es: "Solo un negocio abierto puede moverse a otro embudo.",
   },
+  "Este negócio já foi levado para este funil. Abra o negócio que está lá.": {
+    es: "Este negocio ya fue llevado a este embudo. Abre el negocio que está allí.",
+  },
   "A etapa não pertence ao funil de destino.": {
     es: "La etapa no pertenece al embudo de destino.",
   },
@@ -30195,6 +30198,30 @@ export const DICIONARIO: Traducoes = {
   "Adicionar anotação": { es: "Agregar nota" },
   "Nenhuma anotação sobre este cliente.": { es: "Ninguna nota sobre este cliente." },
   "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": { es: "Ej.: empresa de ajuares en Recife, compra al por mayor cada mes, entregar por la tarde." },
+  // ─── Funil: critério e cor da etapa, ordem por arrasto e levar em lote (porte do oficial 1.118–1.125) ───
+  "Critério da etapa (quando um negócio entra aqui)": { es: "Criterio de la etapa (cuándo entra un negocio aquí)" },
+  "O assistente lê este texto para decidir quando mover o negócio para esta etapa.": { es: "El asistente lee este texto para decidir cuándo mover el negocio a esta etapa." },
+  "Ex.: entra aqui quando o cliente aprova o orçamento e pede o link de pagamento.": { es: "Ej.: entra aquí cuando el cliente aprueba el presupuesto y pide el enlace de pago." },
+  "O critério da etapa vai até {teto} caracteres.": { es: "El criterio de la etapa admite hasta {teto} caracteres." },
+  "Cor da coluna no quadro": { es: "Color de la columna en el tablero" },
+  "Para mudar a ordem, arraste a coluna pela alça ou use as setas.": { es: "Para cambiar el orden, arrastra la columna por el asa o usa las flechas." },
+  "Cor na coluna": { es: "Color en la columna" },
+  "Pintar a coluna com a cor da etapa": { es: "Pintar la columna con el color de la etapa" },
+  "Outro funil…": { es: "Otro embudo…" },
+  "Levar selecionados para outro funil": { es: "Llevar seleccionados a otro embudo" },
+  "Cada negócio é recriado no funil escolhido e encerra aqui como perdido, com o motivo \"Levado para outro funil\" — o mesmo que acontece ao levar um card só.": { es: "Cada negocio se recrea en el embudo elegido y se cierra aquí como perdido, con el motivo \"Movido a otro embudo\" — lo mismo que ocurre al llevar una sola tarjeta." },
+  "Só os 50 primeiros serão levados nesta vez.": { es: "Solo los 50 primeros se llevarán esta vez." },
+  "Levar": { es: "Llevar" },
+  "Levando": { es: "Llevando" },
+  "Levando…": { es: "Llevando…" },
+  "negócio levado.": { es: "negocio llevado." },
+  "negócios levados.": { es: "negocios llevados." },
+  "Não foram levados:": { es: "No se llevaron:" },
+  "O negócio já foi criado no funil de destino. Confira-o antes de tentar novamente.": { es: "El negocio ya se creó en el embudo de destino. Revíselo antes de volver a intentarlo." },
+  "levados para": { es: "llevados a" },
+  "levado para": { es: "llevado a" },
+  "Não foi possível levar este negócio.": { es: "No fue posible llevar este negocio." },
+  "ficaram de fora pelo limite de 50 por vez. Selecione-os de novo para levar.": { es: "quedaron fuera por el límite de 50 por vez. Selecciónelos de nuevo para llevarlos." },
 };
 
 /**

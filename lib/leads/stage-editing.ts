@@ -143,6 +143,42 @@ export function validarJanelaDeEsfriamento(horas: number): Resultado {
   return { ok: true };
 }
 
+/**
+ * O teto do CRITÉRIO da etapa (`crm_stages.description`), em caracteres.
+ *
+ * ~500 é um parágrafo curto: o texto vai INTEIRO para o assistente
+ * (`crm_list_stages`), então um teto generoso gastaria tokens de toda etapa em
+ * todo turno que ele pensa no funil. É a MESMA constante na tela, na API e no
+ * MCP — duas cópias divergiriam.
+ */
+export const TETO_DA_DESCRICAO_DA_ETAPA = 500;
+
+/**
+ * Recusa o critério que não cabe. O teto é medido DEPOIS do `trim`, a mesma
+ * régua de `normalizarDescricaoDeEtapa`: contar antes faria a tela (que recorta)
+ * e a API discordarem sobre a mesma frase.
+ */
+export function validarDescricaoDeEtapa(descricao: string): Resultado {
+  if (descricao.trim().length > TETO_DA_DESCRICAO_DA_ETAPA) {
+    return {
+      ok: false,
+      erro: `O critério da etapa vai até ${TETO_DA_DESCRICAO_DA_ETAPA} caracteres. Encurte o texto — ele é lido pelo assistente a cada decisão de mover o negócio.`,
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * O critério como ele vai para a coluna: sem espaço sobrando, ou `null` quando
+ * não sobra nada. VAZIO É `NULL`, NÃO `""` — uma string vazia chegaria ao
+ * assistente como um critério que existe e não diz nada.
+ */
+export function normalizarDescricaoDeEtapa(descricao: string | null): string | null {
+  if (descricao === null) return null;
+  const limpo = descricao.trim();
+  return limpo === "" ? null : limpo;
+}
+
 // `crm_stages_slug_format`: ^[a-z0-9_-]{2,40}$. Um caractere já viola.
 const SLUG_MIN = 2;
 const SLUG_MAX = 40;

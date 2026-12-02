@@ -3178,6 +3178,22 @@
   width: 100%;
   border-color: transparent;
 }
+/* Fase 3: a linha de filtros rola de lado no computador (overflow-x: auto),
+   e isso cortava a lista do "⋯" inteira — Compacta e Cor na coluna ficavam
+   inalcançáveis. Aberta, a linha deixa a lista sair. */
+[data-redesign="ligado"] [data-rd-pipeline="filtros"]:has([data-rd-pipeline="mais-acoes"][open]) {
+  overflow: visible;
+}
+/* Os interruptores da lista (aria-pressed) mostram quando estão ligados. */
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes-lista"] button[aria-pressed="true"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes-lista"] button[aria-pressed="true"]::after {
+  content: "✓";
+  margin-left: auto;
+}
 
 /* ---- Quadro e colunas --------------------------------------------------- */
 [data-redesign="ligado"] [data-rd-pipeline="quadro"],

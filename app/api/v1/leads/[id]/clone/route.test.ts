@@ -8,8 +8,11 @@ import { createClient } from "@/lib/supabase/server";
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
+// O cliente de servidor: só `rpc` por padrão; os casos de `Idempotency-Key`
+// trocam por um banco em memória com `idempotency_keys`.
+const adminAtual = vi.hoisted(() => ({ client: null as unknown }));
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ rpc: async () => ({ error: null }) }),
+  createAdminClient: () => adminAtual.client ?? { rpc: async () => ({ error: null }) },
 }));
 vi.mock("@/lib/atendimento/origem", () => ({
   observeServiceOrigin: vi.fn(async () => "api"),
@@ -53,11 +56,13 @@ function fakeDb(seed: Record<string, Row[]>) {
 
     const rows = (): Row[] => (tables[table] ??= []);
     const inFilters: [string, unknown[]][] = [];
+    const gtFilters: [string, string][] = [];
     const matches = () =>
       rows().filter(
         (row) =>
           filters.every(([c, v]) => row[c] === v) &&
-          inFilters.every(([c, vs]) => vs.includes(row[c])),
+          inFilters.every(([c, vs]) => vs.includes(row[c])) &&
+          gtFilters.every(([c, v]) => String(row[c] ?? "") > v),
       );
 
     function selectRows(): Row[] {
@@ -109,6 +114,10 @@ function fakeDb(seed: Record<string, Row[]>) {
       },
       in: (column: string, values: unknown[]) => {
         inFilters.push([column, values]);
+        return builder;
+      },
+      gt: (column: string, value: string) => {
+        gtFilters.push([column, value]);
         return builder;
       },
       order: (column: string, options?: { ascending?: boolean }) => {
@@ -192,6 +201,7 @@ let db: ReturnType<typeof fakeDb>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  adminAtual.client = null;
   db = fakeDb(seed());
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
@@ -337,6 +347,41 @@ describe("POST /api/v1/leads/[id]/clone", () => {
       stage_id: S2_A,
     });
     expect((origem.source_metadata as Row).canal).toBe("whatsapp");
+  });
+
+  it("falha DEPOIS de a cópia nascer: 500 com o id da cópia em details.cloned_lead_id (lote do quadro)", async () => {
+    // O ponteiro `movido_para` na origem é o último passo: se ele falha, a cópia
+    // já existe no destino, e quem chamou precisa saber qual é para não criar outra.
+    const de = (db.client as unknown as { from: (t: string) => Record<string, unknown> }).from;
+    const comFalha = {
+      from: (table: string) => {
+        const b = de(table) as { update: (v: Row) => unknown };
+        if (table === "crm_leads") {
+          const update = b.update;
+          b.update = (v: Row) => {
+            if ((v.source_metadata as Row | undefined)?.movido_para) throw new Error("falha simulada");
+            return update(v);
+          };
+        }
+        return b;
+      },
+    };
+    vi.mocked(createClient).mockResolvedValue(comFalha as never);
+    const { POST } = await import("./route");
+    const response = await POST(cloneRequest({ pipeline_id: P2 }), params);
+    const body = await response.json();
+    expect(response.status).toBe(500);
+    const copia = (db.tables.crm_leads ?? []).find((l) => l.pipeline_id === P2);
+    expect(copia).toBeDefined();
+    expect(body.error.details).toEqual({ cloned_lead_id: copia!.id });
+  });
+
+  it("recusa ANTES de a cópia nascer: nenhum cloned_lead_id na resposta", async () => {
+    const { POST } = await import("./route");
+    const response = await POST(cloneRequest({ pipeline_id: P1 }), params);
+    const body = await response.json();
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(body.error.details?.cloned_lead_id).toBeUndefined();
   });
 
   it("cada lado conta a troca na LINHA DO TEMPO — e a origem não diz 'Perdido — other'", async () => {
@@ -733,5 +778,268 @@ describe("POST /api/v1/leads/[id]/clone — campo restrito (1015)", () => {
     expect(response.status).toBe(201);
     expect(body.data.lead.custom_fields).toEqual({ renda: "R$ 20 mil", cidade: "Recife" });
     expect(body.data.origem.custom_fields).toEqual({ renda: "R$ 20 mil", cidade: "Recife" });
+  });
+});
+
+// ─── Achados da auditoria do porte do Funil ─────────────────────────────────
+
+type Construtor = Record<string, unknown>;
+
+/** Uma escrita que DEVOLVE erro (o supabase-js não lança): `{ data: null, error }`. */
+function escritaQueDevolveErro(erro: { message: string; code?: string }) {
+  const resultado = { data: null, error: erro };
+  const cadeia: Construtor = {
+    eq: () => cadeia,
+    select: () => cadeia,
+    maybeSingle: async () => resultado,
+    single: async () => resultado,
+    then: (resolve: (v: unknown) => unknown) => resolve(resultado),
+  };
+  return cadeia;
+}
+
+/** O client do teste com o `update` de `crm_leads` trocado quando `quando(patch)`. */
+function comUpdateQueDevolveErro(quando: (patch: Row) => boolean, erro: { message: string; code?: string }) {
+  const de = (db.client as unknown as { from: (t: string) => Construtor }).from;
+  return {
+    from: (table: string) => {
+      const b = de(table) as { update: (v: Row) => unknown };
+      if (table === "crm_leads") {
+        const update = b.update;
+        b.update = (v: Row) => (quando(v) ? escritaQueDevolveErro(erro) : update(v));
+      }
+      return b;
+    },
+  } as never;
+}
+
+const copiasNoDestino = () => (db.tables.crm_leads ?? []).filter((l) => l.pipeline_id === P2);
+
+describe("POST /clone — permissão `negocios.mover` no servidor", () => {
+  it("atendente sem a chave recebe 403 forbidden_permission e NADA é criado nem encerrado", async () => {
+    const { resolverPermissoes } = await import("@/lib/permissoes/resolver");
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: USER_ID, idioma: "pt-BR" },
+      org: { orgId: ORG_ID, role: "agent", permissoes: resolverPermissoes({ "negocios.mover": ["manager"] }) },
+    } as never);
+    const { POST } = await import("./route");
+
+    const response = await POST(cloneRequest({ pipeline_id: P2 }), params);
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body.error.code).toBe("forbidden_permission");
+    expect(copiasNoDestino()).toHaveLength(0);
+    const origem = (db.tables.crm_leads ?? []).find((l) => l.id === LEAD_ID) as Row;
+    expect(origem.status).toBe("open");
+    expect((origem.source_metadata as Row).movido_para).toBeUndefined();
+  });
+
+  it("controle: o gerente com a chave leva normalmente (201)", async () => {
+    const { resolverPermissoes } = await import("@/lib/permissoes/resolver");
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: USER_ID, idioma: "pt-BR" },
+      org: { orgId: ORG_ID, role: "manager", permissoes: resolverPermissoes({ "negocios.mover": ["manager"] }) },
+    } as never);
+    const { POST } = await import("./route");
+    const response = await POST(cloneRequest({ pipeline_id: P2 }), params);
+    expect(response.status).toBe(201);
+    expect(copiasNoDestino()).toHaveLength(1);
+  });
+});
+
+describe("POST /clone — falha depois da cópia sempre leva o id dela", () => {
+  it("erro DEVOLVIDO (não lançado) ao gravar o ponteiro: 500 com details.cloned_lead_id", async () => {
+    vi.mocked(createClient).mockResolvedValue(
+      comUpdateQueDevolveErro((v) => Boolean((v.source_metadata as Row | undefined)?.movido_para), {
+        message: "falha devolvida",
+      }),
+    );
+    const { POST } = await import("./route");
+    const response = await POST(cloneRequest({ pipeline_id: P2 }), params);
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(copiasNoDestino()).toHaveLength(1);
+    expect(body.error.details).toEqual({ cloned_lead_id: copiasNoDestino()[0]!.id });
+  });
+
+  it("falha ao ler as chaves restritas para recortar a resposta: 500 com details.cloned_lead_id", async () => {
+    const base = seed();
+    base.crm_leads![0]!.custom_fields = { renda: "R$ 20 mil" };
+    db = fakeDb(base);
+    const de = (db.client as unknown as { from: (t: string) => Construtor }).from;
+    vi.mocked(createClient).mockResolvedValue({
+      from: (table: string) => {
+        // A leitura das chaves restritas só falha DEPOIS de a cópia existir.
+        if (table === "custom_field_definitions" && copiasNoDestino().length > 0) {
+          throw new Error("tabela fora do ar");
+        }
+        return de(table);
+      },
+    } as never);
+    const { POST } = await import("./route");
+    const response = await POST(cloneRequest({ pipeline_id: P2 }), params);
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(copiasNoDestino()).toHaveLength(1);
+    expect(body.error.details).toEqual({ cloned_lead_id: copiasNoDestino()[0]!.id });
+  });
+});
+
+describe("POST /clone — 5xx não devolve a mensagem crua do Postgres", () => {
+  it("encerrar a origem falha no banco: frase genérica, sem o texto do Postgres, com o id da cópia", async () => {
+    const { MENSAGEM_DE_FALHA_INTERNA } = await import("@/lib/api/wrappers");
+    vi.mocked(createClient).mockResolvedValue(
+      comUpdateQueDevolveErro((v) => v.stage_id === S1_LOST, {
+        message: 'duplicate key value violates unique constraint "uniq_segredo_interno"',
+        code: "23505",
+      }),
+    );
+    const { POST } = await import("./route");
+    const response = await POST(cloneRequest({ pipeline_id: P2 }), params);
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.error.message).toBe(MENSAGEM_DE_FALHA_INTERNA);
+    expect(JSON.stringify(body)).not.toContain("uniq_segredo_interno");
+    expect(body.error.details).toEqual({ cloned_lead_id: copiasNoDestino()[0]!.id });
+  });
+});
+
+describe("POST /clone — repetição não duplica o negócio", () => {
+  function semeiaEncerradaNovoNegocio(movidoParaPipeline: string, status = "lost") {
+    const base = seed();
+    base.crm_pipelines![0]!.settings = { reabertura: "novo_negocio" };
+    base.crm_pipelines!.push({
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      organization_id: ORG_ID,
+      name: "Pós-venda",
+      position: 3000,
+      is_archived: false,
+    });
+    const lead = base.crm_leads![0]!;
+    lead.status = status;
+    if (status !== "open") {
+      lead.stage_id = S1_LOST;
+      lead.lost_reason = "moved_to_another_pipeline";
+    }
+    lead.source_metadata = {
+      canal: "whatsapp",
+      movido_para: { lead_id: "copia-anterior", pipeline_id: movidoParaPipeline, stage_id: null },
+    };
+    db = fakeDb(base);
+    vi.mocked(createClient).mockResolvedValue(db.client);
+  }
+
+  it("origem encerrada já levada para o MESMO funil: 409 com o id da cópia que já existe, e nada é criado", async () => {
+    semeiaEncerradaNovoNegocio(P2);
+    const { POST } = await import("./route");
+    const response = await POST(cloneRequest({ pipeline_id: P2 }), params);
+    const body = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(body.error.code).toBe("lead_already_moved_to_pipeline");
+    expect(body.error.details).toEqual({ cloned_lead_id: "copia-anterior" });
+    expect(copiasNoDestino()).toHaveLength(0);
+  });
+
+  it("a mesma origem levada antes para OUTRO funil segue podendo ir a este (novo_negocio)", async () => {
+    semeiaEncerradaNovoNegocio("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+    const { POST } = await import("./route");
+    const response = await POST(cloneRequest({ pipeline_id: P2 }), params);
+    expect(response.status).toBe(201);
+    expect(copiasNoDestino()).toHaveLength(1);
+  });
+
+  it("origem REABERTA depois da troca (aberta com movido_para) pode ser levada de novo", async () => {
+    semeiaEncerradaNovoNegocio(P2, "open");
+    const { POST } = await import("./route");
+    const response = await POST(cloneRequest({ pipeline_id: P2 }), params);
+    expect(response.status).toBe(201);
+    expect(copiasNoDestino()).toHaveLength(1);
+  });
+
+  describe("com Idempotency-Key", () => {
+    const CHAVE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    let idem: ReturnType<typeof fakeDb>;
+
+    beforeEach(() => {
+      idem = fakeDb({ idempotency_keys: [] });
+      adminAtual.client = { rpc: async () => ({ error: null }), from: (idem.client as unknown as { from: unknown }).from };
+    });
+
+    function comChave(body: unknown, chave = CHAVE): NextRequest {
+      return new NextRequest(`http://localhost/api/v1/leads/${LEAD_ID}/clone`, {
+        method: "POST",
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json", "Idempotency-Key": chave },
+      });
+    }
+
+    it("a mesma chave duas vezes: UMA cópia, e a segunda resposta é a da primeira", async () => {
+      const { POST } = await import("./route");
+      const primeira = await POST(comChave({ pipeline_id: P2 }), params);
+      const segunda = await POST(comChave({ pipeline_id: P2 }), params);
+      const a = await primeira.json();
+      const b = await segunda.json();
+
+      expect(primeira.status).toBe(201);
+      expect(segunda.status).toBe(201);
+      expect(b.data.lead.id).toBe(a.data.lead.id);
+      expect(copiasNoDestino()).toHaveLength(1);
+    });
+
+    it("meia-execução vira recibo: repetir a chave devolve o MESMO 500 com o id, sem segunda cópia", async () => {
+      vi.mocked(createClient).mockResolvedValue(
+        comUpdateQueDevolveErro((v) => Boolean((v.source_metadata as Row | undefined)?.movido_para), {
+          message: "falha devolvida",
+        }),
+      );
+      const { POST } = await import("./route");
+      const primeira = await POST(comChave({ pipeline_id: P2 }), params);
+      const segunda = await POST(comChave({ pipeline_id: P2 }), params);
+      const a = await primeira.json();
+      const b = await segunda.json();
+
+      expect(primeira.status).toBe(500);
+      expect(segunda.status).toBe(500);
+      expect(b.error.details).toEqual(a.error.details);
+      expect(copiasNoDestino()).toHaveLength(1);
+    });
+
+    it("recusa ANTES da cópia não vira recibo: corrigido o motivo, a mesma chave executa", async () => {
+      const funis = db.tables.crm_pipelines!;
+      const destino = funis.find((p) => p.id === P2)!;
+      db.tables.crm_pipelines = funis.filter((p) => p.id !== P2);
+      const { POST } = await import("./route");
+
+      const primeira = await POST(comChave({ pipeline_id: P2 }), params);
+      expect(primeira.status).toBe(404);
+
+      db.tables.crm_pipelines!.push(destino);
+      const segunda = await POST(comChave({ pipeline_id: P2 }), params);
+      expect(segunda.status).toBe(201);
+      expect(copiasNoDestino()).toHaveLength(1);
+    });
+
+    it("a mesma chave com OUTRO corpo é 409 idempotency_conflict, sem nova cópia", async () => {
+      const { POST } = await import("./route");
+      await POST(comChave({ pipeline_id: P2 }), params);
+      const outra = await POST(comChave({ pipeline_id: P2, stage_id: S2_B }), params);
+      expect(outra.status).toBe(409);
+      expect((await outra.json()).error.code).toBe("idempotency_conflict");
+      expect(copiasNoDestino()).toHaveLength(1);
+    });
+
+    it("chave que não é UUID: 400, sem efeito", async () => {
+      const { POST } = await import("./route");
+      const response = await POST(comChave({ pipeline_id: P2 }, "nao-e-uuid"), params);
+      expect(response.status).toBe(400);
+      expect(copiasNoDestino()).toHaveLength(0);
+    });
   });
 });
