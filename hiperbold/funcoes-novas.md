@@ -114,6 +114,9 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 
 - **Agenda pela voz, identidade de quem liga (02/12):** na ligação a pessoa é identificada só pelo número, que pode ser forjado. Já ficou decidido tecnicamente: a IA de voz não fala o título do compromisso nem os passados, só atende contato que já existia e tem teto de marcações por ligação. Falta o dono decidir: para REMARCAR por voz, exigir um código enviado ao WhatsApp do contato, ou só avisar o contato pelo WhatsApp a cada remarcação, ou deixar como está.
 
+- **Voz, gatilho "ligação não atendida" (02/12):** hoje ele existe nas Regras (com o campo de horas para não repetir) e aparece na lista das Automações novas sem o campo de horas. Decidir: o gatilho entra completo nas Automações novas (com horas), ou fica só nas Regras por enquanto.
+- **Voz, prévia da voz no agente (02/12):** a prévia de voz só existe na tela de provedores; decidir se a aba Voz do agente também deve ter o botão de ouvir a voz escolhida, e se os nomes de modelo/voz devem aparecer com rótulo amigável em vez do código (ex.: "marin").
+
 ## Ajustes pedidos durante os testes do Filipe
 
 - **Cor personalizada na etapa do funil (02/12):** 7ª opção no seletor de cor das etapas (Configurações › Funis › etapas), abrindo o seletor de cor livre e salvando. Motivo do Filipe: há funis com mais de 10 etapas e 6 cores não bastam. Mapa: banco, rota e MCP já aceitam qualquer `#RRGGBB`; só a tela (`app/app/settings/tenant/pipelines/_stages.tsx`) limita à paleta. Status: pronta na integração (e73ee1c03a), sobe no próximo envio da prévia.
