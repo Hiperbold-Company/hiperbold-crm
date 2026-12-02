@@ -12,7 +12,10 @@ import { countAs, lastLine, sql, writeCountAs } from "./gov-helpers";
  *  3. isolamento entre 2 organizações: o membro de B não vê nada de A;
  *  4. visibilidade: o vendedor vê a dele e a da empresa, o colega atendente não
  *     vê a dele, o gerente vê todas; atendente não grava;
- *  5. fn_receita_ganha_mensal continua com UMA linha por mês e a meta da empresa,
+ *  5. escrita: o manager, pela sessão e SEM a Server Action, só grava meta para vendedor
+ *     membro ativo e não viewer da PRÓPRIA organização (outra organização, revogado e
+ *     leitor são recusados no insert e no update);
+ *  6. fn_receita_ganha_mensal continua com UMA linha por mês e a meta da empresa,
  *     mesmo com meta de receita de vendedor no mês.
  */
 
@@ -22,6 +25,8 @@ const GERENTE = "f3b00000-1111-4000-8000-000000000001";
 const ANA = "f3b00000-1111-4000-8000-000000000002";
 const BETO = "f3b00000-1111-4000-8000-000000000003";
 const DE_B = "f3b00000-1111-4000-8000-000000000004";
+const REVOGADO = "f3b00000-1111-4000-8000-000000000005";
+const LEITOR = "f3b00000-1111-4000-8000-000000000006";
 const FUNIL = "f3b00000-4444-4000-8000-000000000001";
 
 function tentar(comando: string): boolean {
@@ -39,7 +44,9 @@ beforeAll(() => {
       ('${GERENTE}', 'mv-gerente@invariant.test'),
       ('${ANA}', 'mv-ana@invariant.test'),
       ('${BETO}', 'mv-beto@invariant.test'),
-      ('${DE_B}', 'mv-b@invariant.test')
+      ('${DE_B}', 'mv-b@invariant.test'),
+      ('${REVOGADO}', 'mv-revogado@invariant.test'),
+      ('${LEITOR}', 'mv-leitor@invariant.test')
       on conflict (id) do nothing;
 
     insert into public.organizations (id, slug, legal_name, display_name) values
@@ -47,11 +54,13 @@ beforeAll(() => {
       ('${ORG_B}', 'mv-org-b', 'MV Org B', 'MV B')
       on conflict (id) do nothing;
 
-    insert into public.user_organizations (user_id, organization_id, role, accepted_at) values
-      ('${GERENTE}', '${ORG_A}', 'manager', now()),
-      ('${ANA}', '${ORG_A}', 'agent', now()),
-      ('${BETO}', '${ORG_A}', 'agent', now()),
-      ('${DE_B}', '${ORG_B}', 'admin', now())
+    insert into public.user_organizations (user_id, organization_id, role, accepted_at, revoked_at) values
+      ('${GERENTE}', '${ORG_A}', 'manager', now(), null),
+      ('${ANA}', '${ORG_A}', 'agent', now(), null),
+      ('${BETO}', '${ORG_A}', 'agent', now(), null),
+      ('${DE_B}', '${ORG_B}', 'admin', now(), null),
+      ('${REVOGADO}', '${ORG_A}', 'agent', now(), now()),
+      ('${LEITOR}', '${ORG_A}', 'viewer', now(), null)
       on conflict do nothing;
 
     insert into public.crm_pipelines (id, organization_id, name, slug) values
@@ -147,6 +156,34 @@ describe("crm_metas — isolamento e visibilidade", () => {
          values ('${ORG_A}', '2027-03-01', 'vendas_ganhas', 99, '${ANA}')`,
       ),
     ).toBe(0);
+  });
+});
+
+describe("crm_metas — o dono da meta é validado pelo banco (REST direta)", () => {
+  const inserir = (mes: string, vendedor: string) =>
+    `insert into public.crm_metas (organization_id, periodo, indicador, alvo, vendedor_id)
+     values ('${ORG_A}', '${mes}', 'vendas_ganhas', 5, '${vendedor}')`;
+
+  it("recusa vendedor de outra organização, revogado e viewer", () => {
+    expect(writeCountAs(GERENTE, inserir("2027-04-01", DE_B))).toBe(0);
+    expect(writeCountAs(GERENTE, inserir("2027-04-01", REVOGADO))).toBe(0);
+    expect(writeCountAs(GERENTE, inserir("2027-04-01", LEITOR))).toBe(0);
+  });
+
+  it("aceita vendedor membro ativo da organização", () => {
+    expect(writeCountAs(GERENTE, inserir("2027-04-01", BETO))).toBe(1);
+  });
+
+  it("o update não troca o dono para quem não pode ser dono", () => {
+    for (const invalido of [DE_B, REVOGADO, LEITOR]) {
+      expect(
+        writeCountAs(
+          GERENTE,
+          `update public.crm_metas set vendedor_id = '${invalido}'
+            where organization_id = '${ORG_A}' and periodo = '2027-04-01' and vendedor_id = '${BETO}'`,
+        ),
+      ).toBe(0);
+    }
   });
 });
 

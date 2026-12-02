@@ -58,7 +58,6 @@ import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { ROLE_RANK } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 import { projetarFimDaJanela } from "@/lib/metas/projecao";
@@ -124,8 +123,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const { org: activeOrg } = authz;
-  // manager+ vê a meta de todo vendedor; abaixo disso, só a própria.
-  const veTodas = ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
+  // A mesma régua de `crm_metas_select` (fn_orgs_com_visao_total): viewer, manager e
+  // admin veem a meta de todo vendedor; o atendente, só a própria.
+  const veTodas = (["viewer", "manager", "admin"] as string[]).includes(activeOrg.role);
   const euMesmo = authz.user.id;
 
   const url = new URL(req.url);

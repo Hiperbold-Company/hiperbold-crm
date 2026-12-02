@@ -703,6 +703,18 @@ describe("GET /api/v1/metrics/metas — meta por vendedor", () => {
     ]);
   });
 
+  it("quem tem visão total (viewer, como na policy da tabela) vê a meta de todo vendedor", async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { ...usuario(), id: USER_ID },
+      org: { orgId: ORG_ID, name: "Org", role: "viewer" },
+    } as never);
+    const { client } = fakeSupabase(setembroComVendedores());
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    const { data } = await chamar();
+    expect((data.metas as MetaDeVendedor[]).map((m) => m.escopo)).toEqual(["empresa", "vendedor", "vendedor"]);
+  });
+
   it("atendente sem meta própria não vê a dos colegas", async () => {
     comoAtendente(USER_ID);
     const dados = setembroComVendedores();
