@@ -81,11 +81,13 @@ export interface OpcoesAuthAdmin {
   configuracao?: boolean;
   /** Balde do teto de escrita, quando difere de `resource` (ex.: `ai_agents_publish`). */
   balde?: string;
+  /** Leitura que varre a empresa inteira ou chama outro serviço por linha: teto menor (60/600). */
+  leituraCara?: boolean;
 }
 
 export async function autorizarAdministracao(
   req: NextRequest,
-  { requestId, resource, role, escrita, comDono, tokenRole, permissao, configuracao, balde }: OpcoesAuthAdmin,
+  { requestId, resource, role, escrita, comDono, tokenRole, permissao, configuracao, balde, leituraCara }: OpcoesAuthAdmin,
 ): Promise<ResultadoAuthAdmin> {
   const authz = await resolveAuthDual(req, {
     requestId,
@@ -126,6 +128,7 @@ export async function autorizarAdministracao(
     const teto = await tetoDeLeituraDoToken(
       { apiTokenId: authz.apiTokenId ?? authz.actor.id, organizationId: authz.organizationId },
       requestId,
+      { cara: leituraCara },
     );
     if (teto) return { ok: false, response: teto };
   }

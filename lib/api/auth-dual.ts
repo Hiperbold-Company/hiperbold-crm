@@ -201,7 +201,8 @@ export async function resolveAuthDual(
       }
     }
 
-    // Por último: 401/402/403 não gastam cota, e só o token que passaria lê.
+    // Por último: o 401/402/403 da AUTENTICAÇÃO não gasta cota, e só o token que
+    // passaria lê. (Recusa da própria rota, depois daqui, gasta a cota da empresa dona da chave.)
     const contaLeitura = tetoDeLeitura ?? (req.method === "GET" || req.method === "HEAD");
     if (contaLeitura) {
       const teto = await tetoDeLeituraDoToken(
@@ -294,6 +295,15 @@ export const TETO_DE_LEITURA_POR_EMPRESA = 1500;
 /** Baldes próprios: a leitura REST não divide cota com o `/api/mcp` (`mcp:tok:`, `mcp:org:`). */
 export const BALDE_DE_LEITURA_POR_CHAVE = "api:leitura:tok:";
 export const BALDE_DE_LEITURA_POR_EMPRESA = "api:leitura:org:";
+/**
+ * Leitura CARA (varre a empresa inteira ou chama outro serviço por linha): teto
+ * próprio e menor, somado ao geral. O banco e o serviço de autenticação são
+ * divididos entre todas as empresas da instalação.
+ */
+export const TETO_DE_LEITURA_CARA_POR_CHAVE = 60;
+export const TETO_DE_LEITURA_CARA_POR_EMPRESA = 600;
+export const BALDE_DE_LEITURA_CARA_POR_CHAVE = "api:leitura:cara:tok:";
+export const BALDE_DE_LEITURA_CARA_POR_EMPRESA = "api:leitura:cara:org:";
 
 /**
  * Teto de LEITURA por chave: mesmo motor do `/api/mcp` (`checkRateLimit`), em
@@ -310,7 +320,31 @@ export const BALDE_DE_LEITURA_POR_EMPRESA = "api:leitura:org:";
 export async function tetoDeLeituraDoToken(
   chave: { apiTokenId: string; organizationId: string },
   requestId: string,
+  opcoes: { cara?: boolean } = {},
 ): Promise<Response | null> {
+  if (opcoes.cara) {
+    const caraPorChave = await checkRateLimit(
+      `${BALDE_DE_LEITURA_CARA_POR_CHAVE}${chave.apiTokenId}`,
+      TETO_DE_LEITURA_CARA_POR_CHAVE,
+      JANELA_SEGUNDOS,
+    );
+    if (!caraPorChave.allowed) {
+      return recusaDeLeitura("Too many requests.", TETO_DE_LEITURA_CARA_POR_CHAVE, caraPorChave.count, requestId);
+    }
+    const caraPorEmpresa = await checkRateLimit(
+      `${BALDE_DE_LEITURA_CARA_POR_EMPRESA}${chave.organizationId}`,
+      TETO_DE_LEITURA_CARA_POR_EMPRESA,
+      JANELA_SEGUNDOS,
+    );
+    if (!caraPorEmpresa.allowed) {
+      return recusaDeLeitura(
+        "Too many requests for organization.",
+        TETO_DE_LEITURA_CARA_POR_EMPRESA,
+        caraPorEmpresa.count,
+        requestId,
+      );
+    }
+  }
   // Sequencial de propósito: `checkRateLimit` INCREMENTA ao consultar, e a
   // chamada já recusada pelo teto da chave não deve gastar a cota da empresa.
   const porChave = await checkRateLimit(
