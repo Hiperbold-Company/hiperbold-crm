@@ -1848,6 +1848,10 @@ export const AUDIT_ACTIONS = [
   // A leitura do documento do contato na ficha (gerente+), com o motivo na
   // própria linha (`metadata.purpose`). Leitura, não alteração.
   "contact.cpf_decrypted",
+  // A conta Resend da EMPRESA conectada/desconectada (migration 1064). Nem a
+  // chave nem o endereço entram no metadata: só o fato e os campos tocados.
+  "org.resend_account_connected",
+  "org.resend_account_disconnected",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

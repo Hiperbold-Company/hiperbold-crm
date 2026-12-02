@@ -104,7 +104,7 @@ export function fromAddress(remetente: string | null, fromName?: string): string
  * entre "reinicie o container" e "verifique seu domínio na Resend" — a lição
  * já paga neste projeto: erro que não nomeia a causa vira caça ao fantasma.
  */
-function classificar(nome: string, mensagem: string): NonNullable<SendResult["error"]> {
+export function classificarErroResend(nome: string, mensagem: string): NonNullable<SendResult["error"]> {
   if (nome.toLowerCase().includes("rate")) return "rate_limited";
   if (/not verified|domain is not verified|não verificad/i.test(mensagem)) {
     return "dominio_nao_verificado";
@@ -159,7 +159,7 @@ export async function sendEmail(args: SendArgs): Promise<SendResult> {
     if (error) {
       return {
         ok: false,
-        error: classificar(String(error.name || ""), error.message ?? ""),
+        error: classificarErroResend(String(error.name || ""), error.message ?? ""),
         details: error.message,
       };
     }
