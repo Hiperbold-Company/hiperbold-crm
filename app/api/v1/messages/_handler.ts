@@ -1887,8 +1887,10 @@ export async function sendMessageHandler(
       .update({ bot_silenced_until: "infinity" })
       .eq("id", c.id)
       .eq("organization_id", ctx.organization_id)
-      .eq("assigned_to_user_id", silencioDoDono)
-      .eq("assignee_kind", "user");
+      // Só o responsável: linha antiga com dono e `assignee_kind` vazio também
+      // precisa do silêncio (a devolução limpa `assigned_to_user_id`, então a
+      // condição de dono basta contra a corrida).
+      .eq("assigned_to_user_id", silencioDoDono);
   }
 
   // Envio pelo CRM não passa por `fn_mark_conversation_message` — carimba o
