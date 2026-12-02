@@ -82,7 +82,7 @@ export type MedidaDoTetoMcp =
 /**
  * O MESMO limitador de `verificarTetoMcp`, sem lançar: devolve qual teto
  * recusou e os números da janela, para quem responde HTTP com `429` +
- * `X-RateLimit-*` (as leituras REST por chave, `lib/api/auth-dual-admin.ts`).
+ * `X-RateLimit-*` (as leituras REST por chave, `tetoDeLeituraDoToken` em `lib/api/auth-dual.ts`).
  * Os baldes são os mesmos (`mcp:tok:`, `mcp:org:`): a chave tem UMA cota de
  * chamadas, pelo MCP ou pela API.
  */

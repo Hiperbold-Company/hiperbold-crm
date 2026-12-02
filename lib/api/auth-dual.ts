@@ -46,7 +46,10 @@ import {
 import { exigirVisibilidadeDoToken } from "@/lib/mcp/visibilidade-do-token";
 import { pisoDaPermissao, type ChaveDePermissao } from "@/lib/permissoes/catalogo";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
-import { JANELA_SEGUNDOS, TETO_DE_ESCRITA, TETO_POR_ORGANIZACAO } from "@/lib/mcp/rate-limit";
+import { JANELA_SEGUNDOS, TETO_DE_ESCRITA, TETO_POR_ORGANIZACAO, medirTetoMcp } from "@/lib/mcp/rate-limit";
+import { limitesComCacheCurto } from "@/lib/billing/planos/limites-com-cache-curto";
+import { CHAVE_DO_RECURSO, limiteDaChave } from "@/lib/billing/planos/limites";
+import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -115,6 +118,16 @@ export interface AuthDualOptions {
    * (`role:<papel>` + escopo) e não é uma pessoa com perfil na organização.
    */
   permissao?: ChaveDePermissao;
+  /**
+   * Teto de LEITURA por chave (`tetoDeLeituraDoToken`). Padrão: ligado quando o
+   * método é `GET` ou `HEAD`, só no caminho do token — rota nova que aceita
+   * chave em leitura já nasce contada. Passe `false` só quando a MESMA
+   * requisição já é contada por outro teto (o `autorizarAdministracao`, que
+   * conta depois de recusar o token de agente; o GET do avatar, que conta no
+   * teto de escrita), senão ela gasta a cota duas vezes. A dispensa é cobrada
+   * por `tests/unit/rotas-bearer-aplicam-teto-de-leitura.test.ts`.
+   */
+  tetoDeLeitura?: boolean;
 }
 
 /**
@@ -123,7 +136,7 @@ export interface AuthDualOptions {
  */
 export async function resolveAuthDual(
   req: NextRequest,
-  { requestId, resource, role, scope, tokenRole, comDono, permissao }: AuthDualOptions,
+  { requestId, resource, role, scope, tokenRole, comDono, permissao, tetoDeLeitura }: AuthDualOptions,
 ): Promise<AuthDual> {
   // `role` é o piso do TOKEN e era o da sessão; com `permissao`, o da sessão
   // passa a ser o piso da chave. Uma rota que declarasse `role` ACIMA desse piso
@@ -189,6 +202,16 @@ export async function resolveAuthDual(
         }
         throw err;
       }
+    }
+
+    // Por último: 401/402/403 não gastam cota, e só o token que passaria lê.
+    const contaLeitura = tetoDeLeitura ?? (req.method === "GET" || req.method === "HEAD");
+    if (contaLeitura) {
+      const teto = await tetoDeLeituraDoToken(
+        { apiTokenId: auth.apiTokenId, organizationId: auth.organizationId },
+        requestId,
+      );
+      if (teto) return { ok: false, response: teto };
     }
 
     // organization_id vem do TOKEN (fonte confiável), nunca do cliente.
@@ -261,4 +284,48 @@ export async function tetoDeEscritaDoToken(
     });
   }
   return null;
+}
+
+/**
+ * Teto de LEITURA por chave: o MESMO limitador do `/api/mcp` (`medirTetoMcp`,
+ * `lib/mcp/rate-limit.ts`), com os mesmos baldes (`mcp:tok:`, `mcp:org:`) — a
+ * chave tem uma cota só, pelo MCP ou pela API. Com `mcp_req_min` no plano
+ * (D-227), o teto por organização é o do plano; ausente ou `0` (plano com API e
+ * sem MCP), valem os tetos fixos. O plano sem API já foi recusado antes, e a
+ * leitura dos limites tem cache curto (é a mesma que aquela recusa fez).
+ *
+ * Só para o caminho do TOKEN — quem chama já sabe que é token; a sessão por
+ * cookie nunca conta. Recusa: `429` com `Retry-After` e `X-RateLimit-*`.
+ *
+ * Quem chama: `resolveAuthDual` (GET/HEAD por padrão), `autorizarAdministracao`
+ * (leitura) e o GET inline de `app/api/v1/contacts/route.ts`.
+ */
+export async function tetoDeLeituraDoToken(
+  chave: { apiTokenId: string; organizationId: string },
+  requestId: string,
+): Promise<Response | null> {
+  const { limites } = await limitesComCacheCurto(createAdminClient(), chave.organizationId, logger);
+  const doPlano = limiteDaChave(limites, CHAVE_DO_RECURSO.mcp);
+  const medida = await medirTetoMcp(
+    {
+      apiTokenId: chave.apiTokenId,
+      organizationId: chave.organizationId,
+      mcpReqMinDoPlano: doPlano !== null && doPlano > 0 ? doPlano : undefined,
+    },
+    "read",
+  );
+  if (medida.allowed) return null;
+  return fail(
+    "rate_limited",
+    medida.qual === "token" ? "Too many requests." : "Too many requests for organization.",
+    429,
+    {
+      requestId,
+      headers: {
+        "Retry-After": String(JANELA_SEGUNDOS),
+        "X-RateLimit-Limit": String(medida.limite),
+        "X-RateLimit-Remaining": String(Math.max(0, medida.limite - (medida.contagem ?? medida.limite))),
+      },
+    },
+  );
 }
