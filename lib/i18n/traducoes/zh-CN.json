@@ -7215,5 +7215,18 @@
   "Ações da IA esperando confirmação": "等待确认的 AI 操作",
   "Vencida: pedida há mais de 7 dias, a ação não foi feita.": "已过期：请求已超过 7 天，操作未执行。",
   "Os dados mudaram desde o pedido (o negócio ou o escopo não são mais os mesmos), e a ação não foi feita.": "自请求以来数据已更改（商机或范围已不同），操作未执行。",
-  "Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:": "请求已超过 7 天：批准将不再执行该操作。AI 发送的数据："
+  "Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:": "请求已超过 7 天：批准将不再执行该操作。AI 发送的数据：",
+  "Sobre": "关于",
+  "Decidida por": "决定人",
+  "Dados que a IA enviou": "AI 发送的数据",
+  "Etapa de origem": "来源阶段",
+  "Marcadores": "标记",
+  "Recusar esta ação?": "要拒绝此操作吗？",
+  "A IA não faz a ação e o pedido fica como recusado.": "AI 不会执行该操作，请求将标记为已拒绝。",
+  "Agentes que podem usar": "可使用的智能体",
+  "Pede confirmação de uma pessoa": "需要人工确认",
+  "Etiqueta": "标签",
+  "Próximo passo": "下一步",
+  "Pessoa": "人员",
+  "Observação": "备注"
 }

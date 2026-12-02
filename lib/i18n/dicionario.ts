@@ -30133,6 +30133,15 @@ export const DICIONARIO: Traducoes = {
   "A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:": { es: "La IA quiso hacer esta acción y pide confirmación. Al aprobar, se realiza ahora con estos datos:" },
   "Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}": { es: "Aprobada, pero no fue posible realizar la acción. Motivo técnico: {codigo}" },
   "Dados que a IA enviou:": { es: "Datos que envió la IA:" },
+  "Sobre": { es: "Sobre" },
+  "Decidida por": { es: "Decidida por" },
+  "Dados que a IA enviou": { es: "Datos que envió la IA" },
+  "Etapa de origem": { es: "Etapa de origen" },
+  "Marcadores": { es: "Marcadores" },
+  "Recusar esta ação?": { es: "¿Rechazar esta acción?" },
+  "A IA não faz a ação e o pedido fica como recusado.": { es: "La IA no realiza la acción y la solicitud queda como rechazada." },
+  "Agentes que podem usar": { es: "Agentes que pueden usarla" },
+  "Pede confirmação de uma pessoa": { es: "Pide confirmación de una persona" },
   "Ações da IA esperando confirmação": { es: "Acciones de la IA esperando confirmación" },
 };
 

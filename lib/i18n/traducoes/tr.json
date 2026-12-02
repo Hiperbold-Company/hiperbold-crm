@@ -12069,5 +12069,14 @@
   "Ações da IA esperando confirmação": "Onay bekleyen YZ eylemleri",
   "Vencida: pedida há mais de 7 dias, a ação não foi feita.": "Süresi doldu: 7 günden uzun süre önce istendi, işlem yapılmadı.",
   "Os dados mudaram desde o pedido (o negócio ou o escopo não são mais os mesmos), e a ação não foi feita.": "Talepten bu yana veriler değişti (fırsat veya kapsam artık aynı değil) ve işlem yapılmadı.",
-  "Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:": "7 günden uzun süre önce istendi: onaylamak artık işlemi yapmaz. Yapay zekânın gönderdiği veriler:"
+  "Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:": "7 günden uzun süre önce istendi: onaylamak artık işlemi yapmaz. Yapay zekânın gönderdiği veriler:",
+  "Sobre": "Hakkında",
+  "Decidida por": "Karar veren",
+  "Dados que a IA enviou": "Yapay zekanın gönderdiği veriler",
+  "Etapa de origem": "Kaynak aşama",
+  "Marcadores": "Etiketler",
+  "Recusar esta ação?": "Bu işlem reddedilsin mi?",
+  "A IA não faz a ação e o pedido fica como recusado.": "Yapay zeka işlemi yapmaz ve istek reddedilmiş olarak kalır.",
+  "Agentes que podem usar": "Kullanabilen ajanlar",
+  "Pede confirmação de uma pessoa": "Bir kişinin onayını ister"
 }

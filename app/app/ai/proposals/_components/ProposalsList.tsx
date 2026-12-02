@@ -29,6 +29,7 @@ import {
 } from "@/hooks/ai/useConfirmacoesDeFerramenta";
 import { useT } from "@/hooks/i18n/useT";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
+import { CamposDoPainel, SecaoDoPainel } from "@/components/redesign/CamposDoPainel";
 import { SeloDeStatus, type TomDoSelo } from "@/components/redesign/SeloDeStatus";
 import { useRedesign } from "@/lib/redesign/contexto";
 
@@ -86,6 +87,89 @@ function ArgumentosDaFerramenta({
   );
 }
 
+const ESTILO_RECUSAR =
+  "border-[var(--color-error)] text-[var(--color-error)] hover:bg-[var(--color-error-bg)]";
+
+/** Rótulo legível de cada argumento conhecido das ferramentas; chave desconhecida mostra a própria chave. */
+function rotuloDoArgumento(chave: string, t: (s: string) => string): string {
+  switch (chave) {
+    case "lead_id":
+      return t("Negócio");
+    case "stage_id":
+      return t("Etapa");
+    case "to_stage_id":
+      return t("Etapa de destino");
+    case "from_stage_id":
+      return t("Etapa de origem");
+    case "pipeline_id":
+      return t("Funil");
+    case "contact_id":
+      return t("Contato");
+    case "owner_user_id":
+      return t("Responsável");
+    case "user_id":
+    case "to_user_id":
+    case "target_user_id":
+    case "assigned_to_user_id":
+      return t("Pessoa");
+    case "agent_id":
+      return t("Agente");
+    case "reason":
+      return t("Motivo");
+    case "note":
+      return t("Observação");
+    case "outcome":
+      return t("Desfecho");
+    case "tags":
+      return t("Marcadores");
+    case "title":
+      return t("Título");
+    default:
+      return chave;
+  }
+}
+
+/** Argumentos no padrão v49 (redesign): rótulo legível, nome resolvido e o valor bruto sempre visível. */
+function ArgumentosLegiveis({
+  args,
+  rotulos,
+}: {
+  args: Record<string, unknown> | null | undefined;
+  rotulos?: Record<string, string> | null;
+}) {
+  const t = useT();
+  const entradas = Object.entries(args ?? {});
+  if (entradas.length === 0) return null;
+  return (
+    <dl className="m-0 flex flex-col gap-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-3 text-sm">
+      {entradas.map(([chave, valor]) => {
+        const bruto = typeof valor === "string" ? valor : JSON.stringify(valor);
+        const nomeado =
+          chave === "outcome" && valor === "won"
+            ? t("Ganho")
+            : chave === "outcome" && valor === "lost"
+              ? t("Perdido")
+              : rotulos?.[chave];
+        return (
+          <div key={chave} className="flex flex-col gap-0.5">
+            <dt title={chave} className="text-xs text-[var(--color-text-muted)]">
+              {rotuloDoArgumento(chave, t)}
+            </dt>
+            <dd className="m-0 break-words">
+              {nomeado ? <span>{nomeado}</span> : null}
+              {nomeado ? (
+                <span className="block font-mono text-xs text-[var(--color-text-muted)]">{bruto}</span>
+              ) : (
+                <span>{bruto}</span>
+              )}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
 /** O que a tela diz quando a ação aprovada não foi feita. */
 function motivoDaFalha(codigo: string | null, t: (s: string) => string): string {
   if (codigo === "vencida") return t("Vencida: pedida há mais de 7 dias, a ação não foi feita.");
@@ -109,63 +193,76 @@ function DecisaoDaConfirmacao({
   const decidir = useDecidirConfirmacao();
   const [recusando, setRecusando] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const botaoRecusa = (
+    <Button
+      type="button"
+      variant="outline"
+      className={ESTILO_RECUSAR}
+      disabled={!podeDecidir || decidir.isPending}
+      onClick={() => setRecusando(true)}
+      aria-label={`${t("Recusar")}: ${c.rotulo}`}
+    >
+      <X size={14} aria-hidden />
+      {t("Recusar")}
+    </Button>
+  );
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex w-full flex-col gap-2">
       {!podeDecidir ? (
         <p className="text-xs text-muted-foreground">{t("Só gerentes e administradores aprovam ações da IA.")}</p>
       ) : null}
       {recusando ? (
-        <label className="flex flex-col gap-1 text-xs">
-          {t("Motivo (opcional)")}
-          <textarea
-            className="min-h-[60px] rounded-md border border-border bg-transparent p-2 text-sm"
-            maxLength={300}
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-          />
-        </label>
-      ) : null}
-      <div className="flex gap-2">
-        {recusando ? (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!podeDecidir || decidir.isPending}
-            onClick={() => {
-              decidir.mutate({ id: c.id, decision: "dismiss", revisao: c.revisao, motivo: motivo.trim() || undefined });
-              aoDecidir();
-            }}
-          >
-            <X size={14} aria-hidden />
-            {t("Confirmar recusa")}
-          </Button>
-        ) : (
-          <>
+        <div
+          role="alertdialog"
+          aria-label={t("Recusar esta ação?")}
+          className="flex w-full flex-col gap-1.5 rounded-[10px] bg-[var(--color-error-bg)] px-3.5 py-3 text-sm"
+        >
+          <strong className="text-sm">{t("Recusar esta ação?")}</strong>
+          <span>{t("A IA não faz a ação e o pedido fica como recusado.")}</span>
+          <label className="flex flex-col gap-1 text-xs">
+            {t("Motivo (opcional)")}
+            <textarea
+              className="min-h-[60px] rounded-md border border-border bg-transparent p-2 text-sm"
+              maxLength={300}
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+            />
+          </label>
+          <div className="flex gap-2">
             <Button
               type="button"
+              className="bg-[var(--color-error)] text-white hover:brightness-95"
               disabled={!podeDecidir || decidir.isPending}
               onClick={() => {
-                decidir.mutate({ id: c.id, decision: "approve", revisao: c.revisao });
+                decidir.mutate({ id: c.id, decision: "dismiss", revisao: c.revisao, motivo: motivo.trim() || undefined });
                 aoDecidir();
               }}
-              aria-label={`${t("Aceitar")}: ${c.rotulo}`}
-            >
-              <Check size={14} aria-hidden />
-              {t("Aceitar")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!podeDecidir || decidir.isPending}
-              onClick={() => setRecusando(true)}
-              aria-label={`${t("Recusar")}: ${c.rotulo}`}
             >
               <X size={14} aria-hidden />
-              {t("Recusar")}
+              {t("Confirmar recusa")}
             </Button>
-          </>
-        )}
-      </div>
+            <Button type="button" variant="ghost" onClick={() => setRecusando(false)}>
+              {t("Cancelar")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            disabled={!podeDecidir || decidir.isPending}
+            onClick={() => {
+              decidir.mutate({ id: c.id, decision: "approve", revisao: c.revisao });
+              aoDecidir();
+            }}
+            aria-label={`${t("Aceitar")}: ${c.rotulo}`}
+          >
+            <Check size={14} aria-hidden />
+            {t("Aceitar")}
+          </Button>
+          {botaoRecusa}
+        </div>
+      )}
     </div>
   );
 }
@@ -294,10 +391,11 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
               </span>
             ),
           },
-          { id: "agente", titulo: t("Agente"), celula: (l) => <span>{l.agente ?? "—"}</span> },
+          { id: "agente", titulo: t("Agente"), ocultarComPainel: true, celula: (l) => <span>{l.agente ?? "—"}</span> },
           {
             id: "quando",
             titulo: t("Quando"),
+            ocultarComPainel: true,
             celula: (l) => <span className="whitespace-nowrap">{quando(l.quando, localeDaData)}</span>,
           },
           {
@@ -315,16 +413,46 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
           `${l.titulo} ${l.negocio}`.toLowerCase().includes(busca.trim().toLowerCase())
         }
         tituloDoPainel={(l) => l.titulo}
-        painel={(l, fechar) => (
-          <div className="space-y-4 text-sm">
+        seloDoPainel={(l) => (
+          <span className="self-start">
             <SeloDeStatus tom={tomDaSituacao(l.situacao)}>{rotuloDaSituacao(l.situacao)}</SeloDeStatus>
-            <p>{l.titulo}</p>
-            <p className="text-xs text-[var(--color-text-muted)]">
-              {l.negocio} · {quando(l.quando, localeDaData)}
-              {l.decididaPor ? ` · ${t("por")} ${l.decididaPor}` : ""}
-            </p>
-            {l.pendente ? (
-              <div className="flex gap-2">
+          </span>
+        )}
+        painel={(l) => (
+          <div className="flex flex-col gap-5 text-sm">
+            <CamposDoPainel
+              campos={[
+                { rotulo: t("Agente"), valor: l.agente ?? "—" },
+                {
+                  rotulo: t("Tipo"),
+                  valor: l.confirmacao ? t("Ação da IA") : l.etiqueta ? t("Etiqueta") : t("Próximo passo"),
+                },
+                { rotulo: t("Sobre"), valor: l.negocio },
+                { rotulo: t("Quando"), valor: quando(l.quando, localeDaData) },
+                { rotulo: t("Situação"), valor: rotuloDaSituacao(l.situacao) },
+                l.decididaPor ? { rotulo: t("Decidida por"), valor: l.decididaPor } : null,
+              ]}
+            />
+            {l.confirmacao ? (
+              <SecaoDoPainel titulo={t("Dados que a IA enviou")}>
+                <p className="m-0 text-xs text-[var(--color-text-muted)]">
+                  {l.confirmacao.status === "pending" && l.confirmacao.vencida
+                    ? t("Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:")
+                    : l.confirmacao.status === "pending"
+                      ? t("A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:")
+                      : l.confirmacao.status === "failed"
+                        ? motivoDaFalha(l.confirmacao.resultado_codigo, t)
+                        : t("Dados que a IA enviou:")}
+                </p>
+                <ArgumentosLegiveis args={l.confirmacao.args} rotulos={l.confirmacao.rotulos} />
+              </SecaoDoPainel>
+            ) : null}
+          </div>
+        )}
+        rodapeDoPainel={(l, fechar) => {
+          if (l.pendente) {
+            return (
+              <>
                 <Button
                   type="button"
                   disabled={!canDecide || decidir.isPending}
@@ -340,6 +468,7 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                 <Button
                   type="button"
                   variant="outline"
+                  className={ESTILO_RECUSAR}
                   disabled={!canDecide || decidir.isPending}
                   onClick={() => {
                     decidir.mutate({ leadId: l.pendente!.lead_id, decision: "dismiss", seq: l.pendente!.seq });
@@ -350,27 +479,15 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                   <X size={14} aria-hidden />
                   {t("Recusar")}
                 </Button>
-              </div>
-            ) : null}
-            {l.confirmacao ? (
-              <div className="flex flex-col gap-3">
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  {l.confirmacao.status === "pending" && l.confirmacao.vencida
-                    ? t("Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:")
-                    : l.confirmacao.status === "pending"
-                      ? t("A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:")
-                      : l.confirmacao.status === "failed"
-                        ? motivoDaFalha(l.confirmacao.resultado_codigo, t)
-                        : t("Dados que a IA enviou:")}
-                </p>
-                <ArgumentosDaFerramenta args={l.confirmacao.args} rotulos={l.confirmacao.rotulos} />
-                {l.confirmacao.status === "pending" ? (
-                  <DecisaoDaConfirmacao c={l.confirmacao} podeDecidir={podeDecidirConfirmacao} aoDecidir={fechar} />
-                ) : null}
-              </div>
-            ) : null}
-            {l.etiqueta && l.etiqueta.status === "pending" ? (
-              <div className="flex gap-2">
+              </>
+            );
+          }
+          if (l.confirmacao && l.confirmacao.status === "pending") {
+            return <DecisaoDaConfirmacao c={l.confirmacao} podeDecidir={podeDecidirConfirmacao} aoDecidir={fechar} />;
+          }
+          if (l.etiqueta && l.etiqueta.status === "pending") {
+            return (
+              <>
                 <Button
                   type="button"
                   disabled={!canDecide || decidirEtiqueta.isPending}
@@ -386,6 +503,7 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                 <Button
                   type="button"
                   variant="outline"
+                  className={ESTILO_RECUSAR}
                   disabled={!canDecide || decidirEtiqueta.isPending}
                   onClick={() => {
                     decidirEtiqueta.mutate({ id: l.etiqueta!.id, decision: "dismiss" });
@@ -396,10 +514,11 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                   <X size={14} aria-hidden />
                   {t("Recusar")}
                 </Button>
-              </div>
-            ) : null}
-          </div>
-        )}
+              </>
+            );
+          }
+          return null;
+        }}
         vazio={
           isLoading ? (
             <Skeleton className="mx-auto h-10 w-full" />

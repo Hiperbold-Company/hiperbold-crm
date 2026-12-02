@@ -15626,5 +15626,14 @@
   "Ações da IA esperando confirmação": "AI actions waiting for confirmation",
   "Vencida: pedida há mais de 7 dias, a ação não foi feita.": "Expired: requested more than 7 days ago, the action was not carried out.",
   "Os dados mudaram desde o pedido (o negócio ou o escopo não são mais os mesmos), e a ação não foi feita.": "The data changed since the request (the deal or the scope is no longer the same), and the action was not carried out.",
-  "Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:": "Requested more than 7 days ago: approving no longer carries out the action. Data the AI sent:"
+  "Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:": "Requested more than 7 days ago: approving no longer carries out the action. Data the AI sent:",
+  "Sobre": "About",
+  "Decidida por": "Decided by",
+  "Dados que a IA enviou": "Data the AI sent",
+  "Etapa de origem": "Source stage",
+  "Marcadores": "Tags",
+  "Recusar esta ação?": "Decline this action?",
+  "A IA não faz a ação e o pedido fica como recusado.": "The AI will not do the action and the request is marked as declined.",
+  "Agentes que podem usar": "Agents that can use it",
+  "Pede confirmação de uma pessoa": "Asks a person to confirm"
 }

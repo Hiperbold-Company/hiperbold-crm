@@ -38,6 +38,7 @@ import {
 } from "@/hooks/ai/useConfirmacoesDeFerramenta";
 import { useT } from "@/hooks/i18n/useT";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
+import { CamposDoPainel } from "@/components/redesign/CamposDoPainel";
 import { SeloDeStatus } from "@/components/redesign/SeloDeStatus";
 import { descricaoCurta, tituloDaSkill } from "@/lib/ai/skills/titulo-da-skill";
 import { useRedesign } from "@/lib/redesign/contexto";
@@ -404,7 +405,7 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
                   <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
                     {l.tipo === "ferramenta" ? <Lightning aria-hidden /> : <PuzzlePiece aria-hidden />}
                   </span>
-                  <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="flex min-w-0 flex-col gap-0.5 group-data-[painel=aberto]/lista:max-w-[16rem]">
                     <span className="flex items-center gap-2">
                       <span className="truncate font-semibold">{l.titulo}</span>
                       {l.skill?.versao_nova_catalogo ? <Badge variant="info">{t("Versão nova")}</Badge> : null}
@@ -421,6 +422,7 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
             {
               id: "agentes",
               titulo: t("Agentes"),
+              ocultarComPainel: true,
               celula: (l) => (
                 <span className="line-clamp-2 text-sm text-[var(--color-text-muted)]">
                   {rotuloDosAgentes(l.extras, t("Nenhum"))}
@@ -449,6 +451,7 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
               id: "usos",
               titulo: t("Usos no mês"),
               alinhar: "direita",
+              ocultarComPainel: true,
               celula: (l) => <span className="tabular-nums">{rotuloDosUsos(l.extras, tagDoIdioma)}</span>,
             },
             {
@@ -471,17 +474,32 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
             `${l.titulo} ${l.nome} ${l.descricao}`.toLowerCase().includes(busca.trim().toLowerCase())
           }
           tituloDoPainel={(l) => l.titulo}
-          painel={(l, fechar) =>
+          seloDoPainel={(l) =>
+            l.extras.ligada == null ? null : (
+              <span className="self-start">
+                <SeloDeStatus tom={l.extras.ligada ? "ok" : "neutro"}>
+                  {l.extras.ligada ? t("Ligada") : t("Desligada")}
+                </SeloDeStatus>
+              </span>
+            )
+          }
+          painel={(l) =>
             l.ferramenta ? (
               <div className="flex flex-col gap-4 text-sm">
-                {l.descricao ? <p className="text-[var(--color-text-muted)]">{l.descricao}</p> : null}
-                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-                  <dt className="text-[var(--color-text-muted)]">{t("Agentes que usam")}</dt>
-                  <dd>{rotuloDosAgentes(l.extras, t("Nenhum"))}</dd>
-                  <dt className="text-[var(--color-text-muted)]">{t("Pede confirmação")}</dt>
-                  <dd>{chaveDaConfirmacao(l.ferramenta)}</dd>
-                </dl>
-                <p className="text-xs text-[var(--color-text-muted)]">
+                {l.descricao ? <p className="m-0 text-[var(--color-text-muted)]">{l.descricao}</p> : null}
+                <CamposDoPainel
+                  campos={[
+                    { rotulo: t("Ação"), valor: l.titulo },
+                    { rotulo: t("Agentes que podem usar"), valor: rotuloDosAgentes(l.extras, t("Nenhum")) },
+                    { rotulo: t("Pede confirmação de uma pessoa"), valor: chaveDaConfirmacao(l.ferramenta) },
+                    { rotulo: t("Usos no mês"), valor: <span className="tabular-nums">{rotuloDosUsos(l.extras, tagDoIdioma)}</span> },
+                    {
+                      rotulo: t("Status"),
+                      valor: l.extras.ligada == null ? "—" : l.extras.ligada ? t("Ligada") : t("Desligada"),
+                    },
+                  ]}
+                />
+                <p className="m-0 text-xs text-[var(--color-text-muted)]">
                   {t(
                     "Com a confirmação ligada, quando o agente for usar esta ação ela não acontece na hora: vira uma sugestão em IA › Sugestões e só é feita quando alguém da equipe aprovar.",
                   )}
@@ -489,29 +507,26 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
               </div>
             ) : (
               <div className="flex flex-col gap-4 text-sm">
-                {l.descricao ? <p className="text-[var(--color-text-muted)]">{l.descricao}</p> : null}
-                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-                  <dt className="text-[var(--color-text-muted)]">{t("Agentes que usam")}</dt>
-                  <dd>{rotuloDosAgentes(l.extras, t("Nenhum"))}</dd>
-                  <dt className="text-[var(--color-text-muted)]">{t("Usos no mês")}</dt>
-                  <dd className="tabular-nums">{rotuloDosUsos(l.extras, tagDoIdioma)}</dd>
-                  <dt className="text-[var(--color-text-muted)]">{t("Nome técnico")}</dt>
-                  <dd className="font-mono text-xs">{l.nome}</dd>
-                  <dt className="text-[var(--color-text-muted)]">{t("Origem")}</dt>
-                  <dd>
-                    {!l.instalada
-                      ? t("do catálogo, sem cópia instalada")
-                      : l.skill?.source === "manual"
-                        ? t("manual")
-                        : t("do catálogo")}
-                  </dd>
-                  <dt className="text-[var(--color-text-muted)]">{t("Atualizada em")}</dt>
-                  <dd>{l.skill ? formatDate(l.skill.updated_at, tagDoIdioma) : "—"}</dd>
-                  <dt className="text-[var(--color-text-muted)]">{t("Ligada")}</dt>
-                  <dd>{chaveDaAcao(l)}</dd>
-                </dl>
+                {l.descricao ? <p className="m-0 text-[var(--color-text-muted)]">{l.descricao}</p> : null}
+                <CamposDoPainel
+                  campos={[
+                    { rotulo: t("Agentes que podem usar"), valor: rotuloDosAgentes(l.extras, t("Nenhum")) },
+                    { rotulo: t("Usos no mês"), valor: <span className="tabular-nums">{rotuloDosUsos(l.extras, tagDoIdioma)}</span> },
+                    { rotulo: t("Nome técnico"), valor: <span className="font-mono text-xs">{l.nome}</span> },
+                    {
+                      rotulo: t("Origem"),
+                      valor: !l.instalada
+                        ? t("do catálogo, sem cópia instalada")
+                        : l.skill?.source === "manual"
+                          ? t("manual")
+                          : t("do catálogo"),
+                    },
+                    { rotulo: t("Atualizada em"), valor: l.skill ? formatDate(l.skill.updated_at, tagDoIdioma) : "—" },
+                    { rotulo: t("Ligada"), valor: chaveDaAcao(l) },
+                  ]}
+                />
                 {l.extras.ligada === false ? (
-                  <p className="text-xs text-[var(--color-text-muted)]">
+                  <p className="m-0 text-xs text-[var(--color-text-muted)]">
                     {t(
                       "Desligada: nenhum agente usa esta ação até ela ser ligada de novo. O texto e as versões continuam guardados.",
                     )}
@@ -532,41 +547,38 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
                     ) : null}
                   </div>
                 ) : null}
-                {canManage ? (
-                  <div className="flex flex-wrap gap-2">
-                    {l.instalada ? (
-                      <>
-                        <Button
-                          variant="outline"
-                          onClick={() => {
-                            setEditando(l.nome);
-                            fechar();
-                          }}
-                        >
-                          <PencilSimple /> {t("Editar")}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          disabled={uninstall.isPending && pendingName === l.nome}
-                          onClick={() => handleUninstall(l.nome)}
-                        >
-                          <Trash /> {t("Desinstalar")}
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        disabled={install.isPending && pendingName === l.nome}
-                        onClick={() => handleInstall(l.nome)}
-                      >
-                        <DownloadSimple />
-                        {install.isPending && pendingName === l.nome ? t("Instalando…") : t("Instalar")}
-                      </Button>
-                    )}
-                  </div>
-                ) : null}
               </div>
             )
           }
+          rodapeDoPainel={(l, fechar) => {
+            if (l.ferramenta || !canManage) return null;
+            return l.instalada ? (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setEditando(l.nome);
+                    fechar();
+                  }}
+                >
+                  <PencilSimple /> {t("Editar")}
+                </Button>
+                <Button
+                  variant="outline"
+                  className="border-[var(--color-error)] text-[var(--color-error)] hover:bg-[var(--color-error-bg)]"
+                  disabled={uninstall.isPending && pendingName === l.nome}
+                  onClick={() => handleUninstall(l.nome)}
+                >
+                  <Trash /> {t("Desinstalar")}
+                </Button>
+              </>
+            ) : (
+              <Button disabled={install.isPending && pendingName === l.nome} onClick={() => handleInstall(l.nome)}>
+                <DownloadSimple />
+                {install.isPending && pendingName === l.nome ? t("Instalando…") : t("Instalar")}
+              </Button>
+            );
+          }}
           rodapeNaTabela={
             <details className="text-xs text-[var(--color-text-muted)]">
               <summary className="cursor-pointer font-medium">{t("Mais opções")}</summary>

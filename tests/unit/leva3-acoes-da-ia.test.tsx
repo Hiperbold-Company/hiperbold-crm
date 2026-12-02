@@ -428,3 +428,41 @@ describe("tela Ações da IA — confirmação nas ferramentas (Leva 4)", () => 
     expect(h.marcar).toHaveBeenCalledWith({ name: "crm_add_case_note", pede_confirmacao: true }, expect.anything());
   });
 });
+
+describe("tela Ações da IA — painel no padrão v49 (conferência da Leva 4)", () => {
+  const ferramentas = [
+    {
+      name: "crm_close_demand",
+      rotulo: "Encerrar o negócio como ganho ou perdido",
+      explicacao: "Fecha a oportunidade.",
+      agentes: [{ id: "a1", name: "Pós-venda" }],
+      pede_confirmacao: true,
+    },
+  ];
+  const cabecalhos = () => screen.getAllByRole("columnheader").map((c) => c.textContent);
+
+  it("painel da ferramenta: selo de status sob o título, campos em linhas e a chave na linha 'Pede confirmação de uma pessoa'", () => {
+    const { container } = render(<SkillsClient initialState={estado} ferramentasIniciais={ferramentas} />);
+    expect(cabecalhos()).toContain("Agentes");
+    fireEvent.click(screen.getAllByText("Encerrar o negócio como ganho ou perdido")[0]!);
+    const cabecalho = container.querySelector("[data-rd-painel='cabecalho']") as HTMLElement;
+    expect(within(cabecalho).getByText("Ligada")).toBeTruthy();
+    const campos = container.querySelector("[data-rd-painel='campos']") as HTMLElement;
+    expect(within(campos).getByText("Ação")).toBeTruthy();
+    expect(within(campos).getByText("Agentes que podem usar")).toBeTruthy();
+    const linhaConf = within(campos).getByText("Pede confirmação de uma pessoa").parentElement as HTMLElement;
+    expect(within(linhaConf).getByRole("switch")).toBeTruthy();
+    expect(within(campos).getByText("Status")).toBeTruthy();
+    // v49: com o painel aberto a coluna Agentes sai da tabela (senão Status é cortado)
+    expect(cabecalhos()).not.toContain("Agentes");
+  });
+
+  it("painel da skill: botões de gerenciar no rodapé do painel", () => {
+    const { container } = render(<SkillsClient initialState={estado} />);
+    fireEvent.click(screen.getByText("Preco"));
+    const rodape = container.querySelector("[data-rd-painel='rodape']") as HTMLElement;
+    expect(rodape).toBeTruthy();
+    expect(within(rodape).getAllByRole("button").length).toBeGreaterThan(0);
+    expect(container.querySelector("[data-rd-painel='campos']")).toBeTruthy();
+  });
+});
