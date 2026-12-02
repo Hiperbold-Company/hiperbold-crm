@@ -2830,6 +2830,24 @@
 [data-redesign="ligado"] [data-rd-chat="contato-dados"] > h3 {
   margin-bottom: 2px;
 }
+/* Fase 2: "Anotações do cliente" na ficha, na linguagem da nota interna do
+   v49 (mesmos tons) e no 13px das peças da ficha. */
+[data-redesign="ligado"] [data-rd-chat="anotacao-texto"] {
+  padding: 10px 12px;
+  border-color: var(--rd-chat-nota-borda);
+  border-radius: 8px;
+  background: var(--rd-chat-nota-bg);
+  color: var(--rd-chat-nota-fg);
+  font-size: 13px;
+  line-height: 1.45;
+}
+[data-redesign="ligado"] [data-rd-chat="anotacao-campo"] {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-chat="anotacao-nova"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--rd-chat-foco);
+}
 [data-redesign="ligado"] [data-rd-chat="tag-nova"]:focus-visible,
 [data-redesign="ligado"] [data-rd-chat="campos-do-funil"] > summary:focus-visible {
   outline: none;
