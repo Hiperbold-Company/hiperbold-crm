@@ -34,7 +34,7 @@ beforeEach(() => {
         organization_id: ORG,
         pipeline_id: FUNIL,
         contact_id: null,
-        custom_fields: { localizador: "ABC123", faixa: "VALOR-GRAVADO", segredo: "RESTRITO-GRAVADO" },
+        custom_fields: { localizador: "ABC123", faixa: "VALOR-GRAVADO", faixa2: "OUTRO-GRAVADO", segredo: "RESTRITO-GRAVADO" },
       },
     ],
     crm_pipelines: [
@@ -45,6 +45,7 @@ beforeEach(() => {
           fields: [
             { key: "localizador", label: "Localizador", type: "text" },
             { key: "faixa", label: "Faixa", type: "text" },
+            { key: "faixa2", label: "Faixa 2", type: "text" },
             { key: "segredo", label: "Segredo", type: "text" },
           ],
         },
@@ -53,6 +54,7 @@ beforeEach(() => {
     custom_field_definitions: [
       { organization_id: ORG, key: "localizador", publico: true, ia_pode_ler: true },
       { organization_id: ORG, key: "faixa", publico: true, ia_pode_ler: false },
+      { organization_id: ORG, key: "faixa2", publico: true, ia_pode_ler: false },
       { organization_id: ORG, key: "segredo", publico: false, ia_pode_ler: true },
     ],
     organizations: [{ id: ORG, settings: {} }],
@@ -154,5 +156,64 @@ describe("proposta por documento: o que a IA não lê não volta ao modelo", () 
   it("token de PESSOA não é a IA: o comportamento de antes não muda", async () => {
     const r = await propor([{ campo: "faixa", valor: "NOVO" }], "admin");
     expect(r.propostas_criadas).toEqual([expect.objectContaining({ campo: "faixa", valorAnterior: "VALOR-GRAVADO" })]);
+  });
+
+  it("recebidas_para_conferencia sai na ORDEM do modelo, qualquer que seja o desfecho de cada campo", async () => {
+    // faixa: valor igual ao gravado (neutro); faixa2: valor novo (criada). Antes, as criadas vinham
+    // primeiro e a posição denunciava qual palpite era igual.
+    const a = await propor([
+      { campo: "faixa", valor: "VALOR-GRAVADO" },
+      { campo: "faixa2", valor: "NOVO" },
+    ]);
+    expect((a.recebidas_para_conferencia as Linha[]).map((x) => x.campo)).toEqual(["faixa", "faixa2"]);
+    tabelas.lead_field_proposals = [];
+    const b = await propor([
+      { campo: "faixa2", valor: "NOVO" },
+      { campo: "faixa", valor: "VALOR-GRAVADO" },
+    ]);
+    expect((b.recebidas_para_conferencia as Linha[]).map((x) => x.campo)).toEqual(["faixa2", "faixa"]);
+    tabelas.lead_field_proposals = [];
+    const c = await propor([
+      { campo: "faixa", valor: "NOVO" },
+      { campo: "faixa2", valor: "OUTRO-GRAVADO" },
+    ]);
+    expect((c.recebidas_para_conferencia as Linha[]).map((x) => x.campo)).toEqual(["faixa", "faixa2"]);
+  });
+
+  it("restrita repetida responde IGUAL a uma chave desconhecida repetida (sem oráculo de existência)", async () => {
+    const forma = (r: Linha, chave: string) => JSON.parse(JSON.stringify(r).split(chave).join("<K>"));
+    const restrita = await propor([
+      { campo: "segredo", valor: "A" },
+      { campo: "segredo", valor: "A" },
+    ]);
+    const desconhecida = await propor([
+      { campo: "inexistente", valor: "A" },
+      { campo: "inexistente", valor: "A" },
+    ]);
+    expect(forma(restrita, "segredo")).toEqual(forma(desconhecida, "inexistente"));
+    expect(restrita.recusadas).toEqual([
+      { campo: "segredo", motivo: "campo_fora_do_funil" },
+      { campo: "segredo", motivo: "ja_existe_proposta" },
+    ]);
+  });
+
+  it("restrita no meio de um lote misto mantém a posição e o desfecho de uma chave desconhecida", async () => {
+    const forma = (r: Linha, chave: string) => JSON.parse(JSON.stringify(r).split(chave).join("<K>"));
+    const comRestrita = await propor([
+      { campo: "localizador", valor: "ABC123" },
+      { campo: "segredo", valor: "A" },
+      { campo: "localizador", valor: "XYZ" },
+      { campo: "faixa", valor: "NOVO" },
+    ]);
+    tabelas.lead_field_proposals = [];
+    const comDesconhecida = await propor([
+      { campo: "localizador", valor: "ABC123" },
+      { campo: "inexistente", valor: "A" },
+      { campo: "localizador", valor: "XYZ" },
+      { campo: "faixa", valor: "NOVO" },
+    ]);
+    expect(forma(comRestrita, "segredo")).toEqual(forma(comDesconhecida, "inexistente"));
+    expect((comRestrita.recusadas as Linha[]).map((x) => x.campo)).toEqual(["localizador", "segredo", "localizador"]);
+    expect(JSON.stringify(comRestrita)).not.toContain("RESTRITO-GRAVADO");
   });
 });
