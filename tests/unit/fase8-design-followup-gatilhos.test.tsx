@@ -23,7 +23,7 @@ vi.mock("@/lib/api/client", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("@/hooks/inbox/useAssignableMembers", () => ({ useAssignableMembers: () => ({ data: [] }) }));
-vi.mock("@/hooks/followup/useFollowupFlows", () => ({ useFollowupFlows: () => ({ data: { data: [] } }) }));
+vi.mock("@/hooks/followup/useFollowupFlows", () => ({ useFollowupFlows: () => ({ data: [] }) }));
 
 import { TriggerConfigControl } from "@/components/fluxos/editor/TriggerConfigControl";
 import { CondicaoAutomacaoForm } from "@/components/fluxos/editor/forms/automacao/CondicaoAutomacaoForm";
