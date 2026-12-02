@@ -33,6 +33,7 @@ import { useCadencias } from "@/hooks/cadencias/useCadencias";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import type { Cadencia, StatusDaCadencia } from "@/lib/cadencias/tipos";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { EnvelopeSimple, Info, Plus, Trash } from "@/lib/ui/icons";
 
 const VARIANTE: Record<StatusDaCadencia, "success" | "warning" | "neutral"> = {
@@ -50,13 +51,16 @@ export function ListaDeCadencias() {
   const t = useT();
   const idioma = useTagDeIdioma();
   const router = useRouter();
+  // Redesign (v49, FollowUps): marcas só com a chave ligada.
+  const redesign = useRedesign();
+  const rd = (peca: string) => (redesign ? peca : undefined);
   const { lista, criar, excluir, carregando, erro, recarregar, carregarMais, temMais, carregandoMais, erroMais } = useCadencias();
   const [novaAberta, setNovaAberta] = useState(false);
   const [paraExcluir, setParaExcluir] = useState<Cadencia | null>(null);
 
   return (
-    <div className="space-y-4 p-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-4 p-6" data-rd-cadencias={rd("pagina")}>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" data-rd-cadencias={rd("cabecalho")}>
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">{t("Cadências")}</h1>
           <p className="text-sm text-muted-foreground">
@@ -68,7 +72,7 @@ export function ListaDeCadencias() {
         </Button>
       </header>
 
-      <div className="flex gap-2 rounded-md border border-info/30 bg-info-bg p-3 text-xs text-info-fg">
+      <div className="flex gap-2 rounded-md border border-info/30 bg-info-bg p-3 text-xs text-info-fg" data-rd-cadencias={rd("aviso")}>
         <Info size={14} aria-hidden className="mt-0.5 shrink-0" />
         <span>
           {t("O envio usa o e-mail da instalação. Respostas e devoluções ainda precisam ser acompanhadas pela equipe.")}
@@ -76,9 +80,9 @@ export function ListaDeCadencias() {
       </div>
 
       {erro ? <Card role="alert" className="space-y-3 p-6"><p>{t("Não foi possível carregar as cadências.")}</p><Button variant="outline" onClick={recarregar}>{t("Tentar novamente")}</Button></Card> : carregando ? (
-        <Skeleton className="h-40" />
+        <Skeleton className="h-40" data-rd-cadencias={rd("carregando")} />
       ) : lista.length === 0 ? (
-        <Card className="flex flex-col items-center gap-2 p-10 text-center">
+        <Card className="flex flex-col items-center gap-2 p-10 text-center" data-rd-cadencias={rd("vazio")}>
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
             <EnvelopeSimple size={24} aria-hidden />
           </span>
@@ -91,15 +95,16 @@ export function ListaDeCadencias() {
           </Button>
         </Card>
       ) : (
-        <Card className="divide-y divide-border">
+        <Card className="divide-y divide-border" data-rd-cadencias={rd("grade")}>
           {lista.map((c) => {
             return (
               <div
                 key={c.id}
                 className="flex flex-col gap-2 p-4 transition-colors hover:bg-surface-elevated sm:flex-row sm:items-center sm:justify-between"
+                data-rd-cadencias={rd("cartao")}
               >
-                <Link href={`/app/cadencias/${c.id}`} className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{c.nome}</p>
+                <Link href={`/app/cadencias/${c.id}`} className="min-w-0 flex-1" data-rd-cadencias={rd("cartao-corpo")}>
+                  <p className="truncate font-medium" data-rd-cadencias={rd("cartao-nome")}>{c.nome}</p>
                   <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                     {c.configuracao.tagDoSegmento ? (
                       <span className="rounded-sm bg-accent-soft px-1.5 py-0.5 font-mono text-xs text-accent">
@@ -111,8 +116,8 @@ export function ListaDeCadencias() {
 
                   </p>
                 </Link>
-                <div className="flex shrink-0 items-center gap-3">
-                  <span className="text-sm text-muted-foreground">
+                <div className="flex shrink-0 items-center gap-3" data-rd-cadencias={rd("cartao-rodape")}>
+                  <span className="text-sm text-muted-foreground" data-rd-cadencias={rd("cartao-data")}>
                     {t("Editada em")}{" "}
                     {new Date(c.atualizadaEm).toLocaleDateString(idioma, { day: "2-digit", month: "2-digit" })}
                   </span>

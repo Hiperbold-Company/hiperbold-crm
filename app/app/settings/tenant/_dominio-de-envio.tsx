@@ -18,6 +18,7 @@ import type {
   TipoDeRegistro,
 } from "@/lib/email/dominio-de-envio";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
 import type { Idioma } from "@/lib/i18n/idiomas";
 
 /** As recusas usam códigos próprios; mensagem bruta do provedor não vira texto da tela. */
@@ -87,6 +88,7 @@ export function DominioDeEnvio({
   readonly contaIndisponivel?: boolean;
 }) {
   const t = (texto: string) => traduzir(texto, idioma);
+  const rd = useMarcaDosAjustes();
   // Só as mensagens próprias conhecidas são traduzidas; DNS e dados livres ficam literais.
   const mensagensDoDiagnostico: Readonly<Record<string, string>> = {
     "Não foi possível consultar este registro. Tente de novo antes de alterar o DNS.": t(
@@ -140,7 +142,7 @@ export function DominioDeEnvio({
 
   return (
     <div id="dominio-de-envio" className="max-w-2xl scroll-mt-6" data-dominio-de-envio="">
-    <Card>
+    <Card data-rd-ajustes={rd("secao")}>
       <CardHeader>
         <CardTitle>{t("Domínio de envio")}</CardTitle>
         <CardDescription>
