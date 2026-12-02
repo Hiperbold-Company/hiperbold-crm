@@ -30175,6 +30175,7 @@ export const DICIONARIO: Traducoes = {
   "Pede confirmação de uma pessoa": { es: "Pide confirmación de una persona" },
   "Ações da IA esperando confirmação": { es: "Acciones de la IA esperando confirmación" },
   "Vendedor sem nome": { es: "Vendedor sin nombre" },
+  "Por vendedor": { es: "Por vendedor" },
   "Projeção para o fim do mês": { es: "Proyección para el fin de mes" },
   "Essa pessoa não faz mais parte da equipe. Escolha outra pessoa ou a empresa.": { es: "Esa persona ya no forma parte del equipo. Elige otra persona o la empresa." },
   "De quem é a meta": { es: "De quién es la meta" },

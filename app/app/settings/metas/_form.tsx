@@ -204,6 +204,7 @@ export function FormularioDaMeta({
           <Label htmlFor="dono-da-meta">{t("De quem é a meta")}</Label>
           <select
             id="dono-da-meta"
+            data-rd-ajustes={rd("campo")}
             className="rounded-md border bg-background p-2 text-sm"
             value={dono}
             onChange={(e) => trocarDono(e.target.value)}
