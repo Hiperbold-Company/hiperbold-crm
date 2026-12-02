@@ -21,6 +21,7 @@
 import Link from "next/link";
 
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { Warning } from "@/lib/ui/icons";
 
 export function AvisoDeModoDeTeste({
@@ -41,6 +42,7 @@ export function AvisoDeModoDeTeste({
   comRodizio?: boolean;
 }) {
   const t = useT();
+  const redesign = useRedesign();
   if (vaoFalhar <= 0 && !naoConferido) return null;
 
   const modelo = vaoFalhar <= 0
@@ -64,6 +66,7 @@ export function AvisoDeModoDeTeste({
     <div
       role="status"
       data-testid="aviso-modo-de-teste"
+      data-rd-campanha={redesign ? "aviso-teste" : undefined}
       className="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning-bg px-3.5 py-3 text-sm leading-relaxed text-foreground"
     >
       <Warning aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />

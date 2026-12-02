@@ -12129,3 +12129,43 @@
   }
 }
 /* redesign: onda5 celular — fim ─────────────────────── */
+
+/* redesign: funções de 02/12 — início ───────────────── */
+/* Etapas do funil (v74): a 7ª bolinha, "Cor personalizada". Tracejado de 1,5px
+   quando vazia e o anel de foco do redesign nas sete. As bolinhas cheias e a
+   marcada pintam por `style`, e o foco vai em `outline` para não brigar com ele. */
+[data-redesign="ligado"] [data-rd-cor="personalizada"] {
+  border-width: 1.5px;
+}
+[data-redesign="ligado"] [data-rd-cor="bolinha"]:focus-visible,
+[data-redesign="ligado"] :is([data-rd-cor="personalizada"], [data-rd-cor="personalizada-cheia"]):has(input:focus-visible) {
+  outline: 3px solid var(--redesign-foco);
+  outline-offset: 4px;
+}
+
+/* Campanhas (v76): aviso de número em modo de teste. */
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] {
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] > svg {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] span.font-semibold {
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] a {
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] a:focus-visible {
+  outline: 2px solid var(--redesign-foco);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+/* redesign: funções de 02/12 — fim ─────────────────── */

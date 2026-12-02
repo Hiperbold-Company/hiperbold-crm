@@ -169,6 +169,7 @@ function CorPersonalizada({
   aoEscolher: (hex: string) => void;
 }) {
   const t = useT();
+  const redesign = useRedesign();
   const entrada = useRef<HTMLInputElement>(null);
   const [rascunho, setRascunho] = useState<string | null>(null);
   const foraDaPaleta =
@@ -201,6 +202,7 @@ function CorPersonalizada({
   return (
     <label
       title={nome}
+      data-rd-cor={redesign ? (mostrada ? "personalizada-cheia" : "personalizada") : undefined}
       className="relative flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-full border border-dashed border-text-muted text-text-muted hover:border-text hover:text-text has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-ring has-disabled:cursor-default"
       style={{
         backgroundColor: mostrada ?? undefined,
@@ -580,6 +582,7 @@ export function StagesSection({
               title={t(tom.nome)}
               disabled={ocupado}
               data-testid={`cor-${etapa.id}-${tom.hex.slice(1)}`}
+              data-rd-cor={redesign ? "bolinha" : undefined}
               onClick={() => {
                 if (!marcada) aplicar(etapa.id, { color: tom.hex });
               }}
