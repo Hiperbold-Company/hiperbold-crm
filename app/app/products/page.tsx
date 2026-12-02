@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { exigirProvaDeMfa, requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import {
   FAIXA_ALEM_DO_FIM,
@@ -51,6 +51,10 @@ export default async function ProdutosPage({
   if (!activeOrg) redirect("/app");
 
   const podeEditar = (user.is_platform_admin && !user.support) || ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
+  // Quem edita lê o custo pelo client de serviço, que ignora a policy de prova de
+  // MFA da RLS. A prova tem de ser cobrada AQUI, não só no layout: numa navegação
+  // RSC o layout pode não rodar de novo.
+  if (podeEditar) await exigirProvaDeMfa();
 
   // Busca e página moram na URL: o servidor traz só a página pedida, de TODO o
   // catálogo. Antes eram os 500 primeiros, filtrados no navegador — o resto não

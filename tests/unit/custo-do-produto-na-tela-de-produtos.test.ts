@@ -19,7 +19,9 @@ const auth = vi.hoisted(() => ({
   role: "agent" as string,
 }));
 
+const exigirProvaDeMfa = vi.fn(async () => undefined);
 vi.mock("@/lib/auth/server", () => ({
+  exigirProvaDeMfa: (...a: unknown[]) => exigirProvaDeMfa(...(a as [])),
   requireAuth: vi.fn(async () => auth.user),
   resolveActiveOrg: vi.fn(async () => ({ orgId: ORG, role: auth.role })),
 }));
@@ -77,6 +79,29 @@ describe("tela de produtos — quem recebe o custo, e por qual client", () => {
     expect(servico.registro.colunas.join()).toContain("custo_cents");
     expect(servico.registro.filtros).toContainEqual(["organization_id", ORG]);
     expect(sessao.registro.colunas).toEqual([]);
+  });
+
+  it("gerente sem a prova de MFA desta sessão é desviado ANTES de o client de serviço ler o catálogo", async () => {
+    auth.role = "manager";
+    const servico = clienteGravador();
+    vi.mocked(createClient).mockResolvedValue(clienteGravador().cliente as never);
+    vi.mocked(createAdminClient).mockReturnValue(servico.cliente as never);
+    // O `redirect` real lança; o dublê imita isso para provar a ORDEM.
+    exigirProvaDeMfa.mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
+
+    await expect(abrirATela()).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(servico.registro.colunas).toEqual([]);
+  });
+
+  it("abaixo de gerente a página não cobra a prova por conta própria (a RLS da sessão já cobra)", async () => {
+    auth.role = "agent";
+    vi.mocked(createClient).mockResolvedValue(clienteGravador().cliente as never);
+    vi.mocked(createAdminClient).mockReturnValue(clienteGravador().cliente as never);
+
+    await abrirATela();
+
+    expect(exigirProvaDeMfa).not.toHaveBeenCalled();
   });
 
   it.each(["agent", "viewer"])(
