@@ -23,7 +23,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { mesLocal } from "@/lib/metas/periodo";
 import { createClient } from "@/lib/supabase/server";
 
-import { FormularioDaMeta } from "./_form";
+import { FormularioDaMeta, type MetaGravada } from "./_form";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
@@ -42,28 +42,29 @@ export default async function MetaDeVendasPage() {
 
   const mes = mesLocal();
   const supabase = await createClient();
+  // Todas as metas do MÊS sem funil — a da empresa e as dos vendedores (migration
+  // 1052): o formulário mostra a que já existe para o dono escolhido.
   const { data } = await supabase
     .from("crm_metas")
-    .select("alvo")
+    .select("indicador, vendedor_id, alvo, alvo_cents")
     .eq("organization_id", activeOrg.orgId)
-    .eq("indicador", "vendas_ganhas")
     .is("pipeline_id", null)
-    .eq("periodo", `${mes}-01`)
-    .maybeSingle();
-  const alvoAtual = ((data as { alvo?: number } | null)?.alvo ?? null) as number | null;
-  // A meta de receita (R$) do mesmo mês, na moeda da organização (migration 1029).
-  const { data: receita } = await supabase
-    .from("crm_metas")
-    .select("alvo_cents")
-    .eq("organization_id", activeOrg.orgId)
-    .eq("indicador", "receita_ganha")
-    .is("pipeline_id", null)
-    .eq("periodo", `${mes}-01`)
-    .maybeSingle();
-  const alvoReceitaAtual =
-    receita && (receita as { alvo_cents?: number | string | null }).alvo_cents != null
-      ? Number((receita as { alvo_cents: number | string }).alvo_cents)
-      : null;
+    .eq("periodo", `${mes}-01`);
+  const metas: MetaGravada[] = (
+    (data ?? []) as Array<{
+      indicador: string;
+      vendedor_id: string | null;
+      alvo: number | null;
+      alvo_cents: number | string | null;
+    }>
+  )
+    .filter((m) => m.indicador === "vendas_ganhas" || m.indicador === "receita_ganha")
+    .map((m) => ({
+      vendedor_id: m.vendedor_id ?? null,
+      indicador: m.indicador as MetaGravada["indicador"],
+      alvo: m.alvo == null ? null : Number(m.alvo),
+      alvo_cents: m.alvo_cents == null ? null : Number(m.alvo_cents),
+    }));
   const moeda = await moedaDaOrganizacao(supabase, activeOrg.orgId);
 
   const idioma = user.idioma;
@@ -75,21 +76,16 @@ export default async function MetaDeVendasPage() {
         <h1 className="text-2xl font-semibold tracking-tight">{t("Meta de vendas")}</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
           {t(
-            "Quanto a empresa quer vender neste mês. O Desempenho passa a mostrar o quanto já foi feito contra esse número — o realizado, o percentual e o quanto falta.",
+            "Quanto a empresa — ou um vendedor — quer vender neste mês. O Desempenho passa a mostrar o quanto já foi feito contra esse número: o realizado, o percentual, o quanto falta e a projeção até o fim do mês.",
           )}
         </p>
       </header>
 
-      <FormularioDaMeta
-        mes={mes}
-        alvoAtual={alvoAtual}
-        alvoReceitaAtualCents={alvoReceitaAtual}
-        moeda={moeda}
-      />
+      <FormularioDaMeta mes={mes} metas={metas} moeda={moeda} />
 
       <p className="max-w-2xl text-xs text-muted-foreground">
         {t(
-          "A meta é da EMPRESA inteira: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês. Meta por vendedor, por período maior e por funil ficam para as próximas fatias.",
+          "A meta pode ser da EMPRESA inteira ou de um vendedor: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês; na meta do vendedor, só os negócios em que ele é o responsável. A meta de quem sai da equipe para de contar.",
         )}
       </p>
     </div>

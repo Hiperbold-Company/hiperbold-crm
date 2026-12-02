@@ -26,6 +26,10 @@ import { createClient } from "@/lib/supabase/server";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+// Nomes dos vendedores (migration 1052): sem service role nos testes, um mapa fixo.
+vi.mock("@/lib/metrics/nomes", () => ({
+  nomesDasPessoas: vi.fn(async (ids: string[]) => new Map(ids.map((id) => [id, `Nome ${id.slice(0, 4)}`]))),
+}));
 
 const ORG_ID = "22222222-2222-4222-8222-222222222222";
 const ORG_VIZINHA = "33333333-3333-4333-8333-333333333333";
@@ -101,6 +105,21 @@ function fakeSupabase(dados: Record<string, Linha[]>, erroEm?: string) {
       builder.eq = (coluna: string, valor: unknown) => {
         registro.filtros.push([coluna, valor]);
         filtros.push((l) => !(coluna in l) || l[coluna] === valor);
+        return builder;
+      };
+      builder.neq = (coluna: string, valor: unknown) => {
+        registro.filtros.push([`${coluna} !=`, valor]);
+        filtros.push((l) => l[coluna] !== valor);
+        return builder;
+      };
+      builder.is = (coluna: string, valor: unknown) => {
+        registro.filtros.push([`${coluna} is`, valor]);
+        filtros.push((l) => (l[coluna] ?? null) === valor);
+        return builder;
+      };
+      builder.in = (coluna: string, valores: unknown[]) => {
+        registro.filtros.push([`${coluna} in`, valores]);
+        filtros.push((l) => valores.includes(l[coluna]));
         return builder;
       };
       builder.gte = (coluna: string, valor: unknown) => {
@@ -549,5 +568,199 @@ describe("GET /api/v1/metrics/metas", () => {
     const res = await GET(new NextRequest(url));
     expect(res.status).toBe(422);
     expect(consultas).toHaveLength(0);
+  });
+});
+
+// ─── Meta por VENDEDOR (migration 1052) ─────────────────────────────────────
+const VENDEDORA = "44444444-4444-4444-8444-444444444444";
+const VENDEDOR = "55555555-5555-4555-8555-555555555555";
+const REVOGADA = "66666666-6666-4666-8666-666666666666";
+
+type MetaDeVendedor = MetaNaResposta & {
+  vendedor_id: string | null;
+  vendedor_nome: string | null;
+  projecao: number | null;
+};
+
+/**
+ * Setembro com metas de vendedor: a empresa quer 10; a Vendedora quer 4, o
+ * Vendedor quer 5 e a Revogada (que saiu da equipe) quer 9. Os ganhos têm DONO
+ * em toda linha — sem `owner_user_id` o falso deixaria o filtro passar e o
+ * recorte por vendedor não seria medido.
+ */
+function setembroComVendedores(): Record<string, Linha[]> {
+  return {
+    crm_metas: [
+      meta("m-emp", { alvo: 10, vendedor_id: null }),
+      meta("m-va", { alvo: 4, vendedor_id: VENDEDORA }),
+      meta("m-vo", { alvo: 5, vendedor_id: VENDEDOR }),
+      meta("m-rev", { alvo: 9, vendedor_id: REVOGADA }),
+      {
+        id: "r-va",
+        organization_id: ORG_ID,
+        indicador: "receita_ganha",
+        periodo: PERIODO,
+        pipeline_id: null,
+        vendedor_id: VENDEDORA,
+        alvo: null,
+        alvo_cents: 200_000,
+        currency: "BRL",
+      },
+    ],
+    crm_leads: [
+      lead("a1", { owner_user_id: VENDEDORA, value_cents: 50_000 }),
+      lead("a2", { owner_user_id: VENDEDORA, value_cents: 30_000, closed_at: "2026-09-25T12:00:00.000Z" }),
+      // ganho da Vendedora FORA da janela: não conta para ela
+      lead("a3", { owner_user_id: VENDEDORA, value_cents: 999_000, closed_at: "2026-08-20T12:00:00.000Z" }),
+      // perdido da Vendedora dentro da janela: não conta
+      lead("a4", { owner_user_id: VENDEDORA, status: "lost" }),
+      lead("b1", { owner_user_id: VENDEDOR, value_cents: 70_000 }),
+      lead("c1", { owner_user_id: REVOGADA, value_cents: 10_000 }),
+      lead("d1", { owner_user_id: USER_ID, value_cents: 10_000 }),
+    ],
+    user_organizations: [
+      { organization_id: ORG_ID, user_id: VENDEDORA, role: "agent", revoked_at: null },
+      { organization_id: ORG_ID, user_id: VENDEDOR, role: "manager", revoked_at: null },
+      { organization_id: ORG_ID, user_id: REVOGADA, role: "agent", revoked_at: "2026-09-15T00:00:00Z" },
+    ],
+    crm_pipelines: [],
+  };
+}
+
+function comoAtendente(id: string): void {
+  vi.mocked(requireRole).mockResolvedValue({
+    ok: true,
+    user: { ...usuario(), id },
+    org: { orgId: ORG_ID, name: "Org", role: "agent" },
+  } as never);
+}
+
+describe("GET /api/v1/metrics/metas — meta por vendedor", () => {
+  it("manager vê a empresa e cada vendedor ativo, com o realizado recortado pelo dono", async () => {
+    permitido();
+    const { client } = fakeSupabase(setembroComVendedores());
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    const { data } = await chamar();
+    const metas = data.metas as MetaDeVendedor[];
+    expect(metas.map((m) => m.escopo)).toEqual(["empresa", "vendedor", "vendedor"]);
+    const empresa = metas[0]!;
+    // A empresa soma TODOS os ganhos da janela (5), inclusive os dos vendedores.
+    expect(empresa.realizado).toBe(5);
+    const va = metas.find((m) => m.vendedor_id === VENDEDORA)!;
+    expect(va).toEqual(
+      expect.objectContaining({ alvo: 4, realizado: 2, percentual: 50, falta: 2, vendedor_nome: "Nome 4444" }),
+    );
+    const vo = metas.find((m) => m.vendedor_id === VENDEDOR)!;
+    expect(vo).toEqual(expect.objectContaining({ alvo: 5, realizado: 1, percentual: 20, falta: 4 }));
+    // Janela passada: nada a projetar (nunca número inventado).
+    expect(va.projecao).toBeNull();
+  });
+
+  it("meta de quem saiu da equipe para de contar: não aparece no Desempenho", async () => {
+    permitido();
+    const { client } = fakeSupabase(setembroComVendedores());
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    const { data } = await chamar();
+    expect((data.metas as MetaDeVendedor[]).some((m) => m.vendedor_id === REVOGADA)).toBe(false);
+  });
+
+  it("receita do vendedor: vendido único dos ganhos dele na janela, contra a meta dele", async () => {
+    permitido();
+    const { client } = fakeSupabase(setembroComVendedores());
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    const { data } = await chamar();
+    expect(data.metas_receita_vendedores).toEqual([
+      expect.objectContaining({
+        vendedor_id: VENDEDORA,
+        alvo_cents: 200_000,
+        realizado_cents: 80_000,
+        percentual: 40,
+        falta_cents: 120_000,
+        moeda: "BRL",
+        projecao_cents: null,
+      }),
+    ]);
+    // A receita da EMPRESA não pega a meta da vendedora por engano.
+    expect(data.meta_receita).toBeNull();
+  });
+
+  it("atendente vê a meta da empresa e só a própria meta de vendedor", async () => {
+    comoAtendente(VENDEDORA);
+    const dados = setembroComVendedores();
+    // O atendente só lê o próprio vínculo (RLS de user_organizations).
+    dados.user_organizations = dados.user_organizations!.filter((m) => m.user_id === VENDEDORA);
+    const { client } = fakeSupabase(dados);
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    const { data } = await chamar();
+    const metas = data.metas as MetaDeVendedor[];
+    expect(metas.map((m) => [m.escopo, m.vendedor_id])).toEqual([
+      ["empresa", null],
+      ["vendedor", VENDEDORA],
+    ]);
+    expect((data.metas_receita_vendedores as Array<{ vendedor_id: string }>).map((m) => m.vendedor_id)).toEqual([
+      VENDEDORA,
+    ]);
+  });
+
+  it("quem tem visão total (viewer, como na policy da tabela) vê a meta de todo vendedor", async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { ...usuario(), id: USER_ID },
+      org: { orgId: ORG_ID, name: "Org", role: "viewer" },
+    } as never);
+    const { client } = fakeSupabase(setembroComVendedores());
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    const { data } = await chamar();
+    expect((data.metas as MetaDeVendedor[]).map((m) => m.escopo)).toEqual(["empresa", "vendedor", "vendedor"]);
+  });
+
+  it("atendente sem meta própria não vê a dos colegas", async () => {
+    comoAtendente(USER_ID);
+    const dados = setembroComVendedores();
+    dados.user_organizations = [];
+    const { client } = fakeSupabase(dados);
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    const { data } = await chamar();
+    expect((data.metas as MetaDeVendedor[]).map((m) => m.escopo)).toEqual(["empresa"]);
+    expect(data.metas_receita_vendedores).toEqual([]);
+  });
+
+  it("só metas de vendedor (sem a da empresa) ainda é 'com meta'", async () => {
+    permitido();
+    const dados = setembroComVendedores();
+    dados.crm_metas = dados.crm_metas!.filter((m) => m.vendedor_id);
+    const { client } = fakeSupabase(dados);
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    const { data } = await chamar();
+    expect(data.motivo).toBeNull();
+    expect((data.metas as MetaDeVendedor[]).every((m) => m.escopo === "vendedor")).toBe(true);
+  });
+
+  it("a meta do vizinho com o mesmo vendedor não aparece", async () => {
+    permitido();
+    const dados = setembroComVendedores();
+    dados.crm_metas = [meta("viz", { organization_id: ORG_VIZINHA, vendedor_id: VENDEDORA, alvo: 77 })];
+    const { client } = fakeSupabase(dados);
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    const { data } = await chamar();
+    expect(data.metas).toEqual([]);
+    expect(data.motivo).toBe("sem_meta");
+  });
+
+  it("projeção dentro da janela: o ritmo medido levado ao fim do mês", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-09-16T00:00:00.000Z"));
+    try {
+      permitido();
+      const { client } = fakeSupabase(setembroComVendedores());
+      vi.mocked(createClient).mockResolvedValue(client as never);
+      const { data } = await chamar();
+      const va = (data.metas as MetaDeVendedor[]).find((m) => m.vendedor_id === VENDEDORA)!;
+      // 2 ganhos com metade do mês decorrida → 4 no fim.
+      expect(va.projecao).toBe(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
