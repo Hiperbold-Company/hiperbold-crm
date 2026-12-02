@@ -21,6 +21,18 @@ vi.mock("@/lib/api/auth-dual", () => ({
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
+// A voz é função oculta: a aba Telefone (`conexao-telefone`) só aparece em acesso antecipado. Aqui a
+// lista é a de verdade (`acessoAntecipado`) trocada por uma controlada pelo teste; `funcaoVisivel`
+// continua a real, então o que se mede é a regra "oculta e fora da lista = não vê".
+const empresasComAcesso = vi.hoisted(() => ({ ids: [] as string[] }));
+vi.mock("@/lib/hiperbold/acesso-antecipado", async () => {
+  const { funcaoOculta } = await import("@/lib/hiperbold/funcoes-ocultas");
+  return {
+    acessoAntecipado: (_id: string, org: string | null | undefined) => Boolean(org && empresasComAcesso.ids.includes(org)),
+    funcaoVisivel: (id: Parameters<typeof funcaoOculta>[0], org: string | null | undefined) =>
+      !funcaoOculta(id) || Boolean(org && empresasComAcesso.ids.includes(org)),
+  };
+});
 
 const ORG = "22222222-2222-4222-8222-222222222222";
 const ORG_VIZINHA = "33333333-3333-4333-8333-333333333333";
@@ -72,6 +84,7 @@ const VOZ = { name: "Recepção por telefone", channel: "voice" };
 beforeEach(() => {
   vi.clearAllMocks();
   erroDoInsert = null;
+  empresasComAcesso.ids = [ORG];
   vi.mocked(requireSupportWrite).mockResolvedValue(null);
   vi.mocked(tetoDeEscritaDoToken).mockResolvedValue(null);
   vi.mocked(resolveAuthDual).mockResolvedValue({
@@ -154,5 +167,41 @@ describe("POST /api/v1/ai/agents — agente de voz", () => {
     const POST = await rota();
     await POST(post(VOZ));
     expect(resolveAuthDual).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ role: "admin" }));
+  });
+
+  describe("acesso antecipado (a API barra igual à tela)", () => {
+    it("empresa sem o acesso antecipado da voz recebe 404 e nada é gravado nem auditado", async () => {
+      empresasComAcesso.ids = [];
+      const POST = await rota();
+      const res = await POST(post(VOZ));
+      expect(res.status).toBe(404);
+      expect((await res.json()).error.code).toBe("not_found");
+      expect(gravados.ai_agents ?? []).toHaveLength(0);
+      expect(audit).not.toHaveBeenCalled();
+    });
+
+    it("a organização que decide é a da sessão: acesso só da vizinha não libera", async () => {
+      empresasComAcesso.ids = [ORG_VIZINHA];
+      const POST = await rota();
+      const res = await POST(post(VOZ));
+      expect(res.status).toBe(404);
+      expect(gravados.ai_agents ?? []).toHaveLength(0);
+    });
+
+    it("sem o acesso, a recusa vem antes da validação: corpo inválido também é 404", async () => {
+      empresasComAcesso.ids = [];
+      const POST = await rota();
+      const res = await POST(post({ ...VOZ, name: " a " }));
+      expect(res.status).toBe(404);
+    });
+
+    it("criar agente que NÃO é de voz não passa pela trava da voz", async () => {
+      empresasComAcesso.ids = [];
+      const POST = await rota();
+      const res = await POST(post({ name: "Atendimento", channel: "outro" }));
+      // Sem `channel: "voice"` o corpo segue o caminho de mensagens (aqui recusado por validação) —
+      // nunca o 404 da função oculta.
+      expect(res.status).not.toBe(404);
+    });
   });
 });

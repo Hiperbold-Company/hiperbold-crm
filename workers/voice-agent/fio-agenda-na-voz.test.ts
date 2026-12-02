@@ -181,6 +181,7 @@ function agendaFalsa() {
         operacao: "marcar",
         args: { event_type_slug: "consulta-inicial", starts_at: "2026-11-10T17:00:00.000Z" },
         resumo: "Consulta inicial, segunda-feira, 10 de novembro, às 14 horas.",
+        horario: { dia: 10, mes: 11, hora: 14, minuto: 0, diaDaSemana: 1 },
       }),
     ),
     executar: vi.fn(async () => "Pronto: marquei segunda-feira, 10 de novembro, às 14 horas."),
@@ -254,9 +255,27 @@ function chamarTool(nome: string, callId: string, args: unknown) {
  * começa e termina falando. `status`/`output` como a Realtime API manda.
  */
 let seqDaResposta = 0;
-function respostaDoModelo(opcoes: { status?: string; falou?: boolean } = {}) {
+/** O que o modelo diz quando lê o resumo padrão da agenda de brinquedo — literal, não copiado do pedido. */
+const TRANSCRICAO_PADRAO = "Consulta inicial, segunda-feira, 10 de novembro, às 14 horas. Posso confirmar?";
+function respostaDoModelo(
+  opcoes: {
+    status?: string;
+    falou?: boolean;
+    semMarca?: boolean;
+    transcricao?: string | null;
+    semCreated?: boolean;
+    /** O que acontece entre o `response.created` e o fim da resposta (fala da pessoa, áudio). */
+    antesDoDone?: () => void;
+  } = {},
+) {
   const id = `resp-${++seqDaResposta}`;
-  fakes.ultimoWs!.emit("message", JSON.stringify({ type: "response.created", response: { id } }));
+  const metadata = opcoes.semMarca ? null : marcaDaUltimaLeitura();
+  if (!opcoes.semCreated) {
+    fakes.ultimoWs!.emit("message", JSON.stringify({ type: "response.created", response: { id, metadata } }));
+  }
+  opcoes.antesDoDone?.();
+  const transcricao = opcoes.transcricao === undefined ? TRANSCRICAO_PADRAO : opcoes.transcricao;
+  if (transcricao !== null && opcoes.falou !== false) transcricaoDaResposta(id, transcricao);
   fakes.ultimoWs!.emit(
     "message",
     JSON.stringify({
@@ -265,11 +284,39 @@ function respostaDoModelo(opcoes: { status?: string; falou?: boolean } = {}) {
         id,
         status: opcoes.status ?? "completed",
         output: opcoes.falou === false ? [] : [{ type: "message" }],
+        metadata,
       },
     }),
   );
 }
-const leituraDoResumo = () => respostaDoModelo();
+
+/**
+ * O `metadata` do último `response.create` MARCADO que o bridge mandou — o
+ * servidor o devolve no `response.done` da resposta que ele gerou (guia
+ * "Realtime conversations" da OpenAI). É assim que a leitura é reconhecida.
+ */
+function marcaDaUltimaLeitura(): Record<string, string> | null {
+  const marcados = fakes.ultimoWs!.send.mock.calls
+    .map((c) => JSON.parse(c[0] as string) as { type: string; response?: { metadata?: Record<string, string> } })
+    .filter((e) => e.type === "response.create" && e.response?.metadata);
+  return marcados.at(-1)?.response?.metadata ?? null;
+}
+const leituraDoResumo = (transcricao?: string) => respostaDoModelo({ transcricao });
+
+/** A transcrição do áudio que uma resposta falou (`response.output_audio_transcript.done`). */
+function transcricaoDaResposta(responseId: string, transcript: string) {
+  fakes.ultimoWs!.emit(
+    "message",
+    JSON.stringify({
+      type: "response.output_audio_transcript.done",
+      response_id: responseId,
+      item_id: `item-${responseId}`,
+      output_index: 0,
+      content_index: 0,
+      transcript,
+    }),
+  );
+}
 
 /** A pessoa terminou de falar (o VAD fechou o turno dela). */
 function falaDoCliente() {
@@ -285,7 +332,7 @@ async function abrirSessao() {
 let ponte: AudioSocketCallBridge | null = null;
 let socketDaPonte: ReturnType<typeof socketDeBrinquedo> | null = null;
 
-function abrirPonte(agenda?: AgendaDaVoz) {
+function abrirPonte(agenda?: AgendaDaVoz, onCallEnded: (reason?: string) => void = () => {}) {
   socketDaPonte = socketDeBrinquedo();
   ponte = new AudioSocketCallBridge(socketDaPonte as never, {
     callId: "call1",
@@ -295,7 +342,7 @@ function abrirPonte(agenda?: AgendaDaVoz) {
     voiceSpeed: 1,
     voiceModel: "gpt-realtime",
     onTranscriptTurn: () => {},
-    onCallEnded: () => {},
+    onCallEnded,
     knowledgeSourceIdsPromise: Promise.resolve([]),
     searchKnowledge: async () => ({ trechos: [] }),
     ...(agenda ? { agenda } : {}),
@@ -432,6 +479,7 @@ describe("(e) remarcar", () => {
       operacao: "remarcar",
       args: { appointment_id: "3f0c1b7a-2d7e-4c1f-9a55-8f0f2f9e1d10", new_starts_at: "2026-11-11T12:00:00.000Z" },
       resumo: "Remarcar Consulta inicial, de segunda-feira, 10 de novembro, às 14 horas, para terça-feira, 11 de novembro, às 9 horas.",
+      horario: { dia: 11, mes: 11, hora: 9, minuto: 0, diaDaSemana: 2 },
     });
     abrirPonte(agenda);
     await abrirSessao();
@@ -447,7 +495,9 @@ describe("(e) remarcar", () => {
     expect(preparo).not.toMatch(UUID);
 
     const codigo = /prep-\d+/.exec(preparo)?.[0];
-    leituraDoResumo();
+    leituraDoResumo(
+      "Remarcar Consulta inicial, de segunda-feira, 10 de novembro, às 14 horas, para terça-feira, 11 de novembro, às 9 horas. Posso?",
+    );
     falaDoCliente();
     chamarTool("confirmar_agendamento", "call-q", { id: codigo });
     await outputDe("call-q");
@@ -642,9 +692,13 @@ describe("(i) a trava do sim só arma depois de o resumo terminar de ser dito", 
     // A leitura começa; a pessoa fala POR CIMA (antes do done) — não conta.
     fakes.ultimoWs!.emit("message", JSON.stringify({ type: "response.created", response: { id: "resp-leitura" } }));
     falaDoCliente();
+    transcricaoDaResposta("resp-leitura", TRANSCRICAO_PADRAO);
     fakes.ultimoWs!.emit(
       "message",
-      JSON.stringify({ type: "response.done", response: { id: "resp-leitura", status: "completed", output: [{ type: "message" }] } }),
+      JSON.stringify({
+        type: "response.done",
+        response: { id: "resp-leitura", status: "completed", output: [{ type: "message" }], metadata: marcaDaUltimaLeitura() },
+      }),
     );
     chamarTool("confirmar_agendamento", "call-r", { id: codigo });
     expect(await outputDe("call-r")).toMatch(/nada foi marcado/i);
@@ -692,6 +746,7 @@ describe("(j) um só preparo por ligação", () => {
       operacao: "marcar",
       args: { event_type_slug: "retorno", starts_at: "2026-11-11T12:00:00.000Z" },
       resumo: "Retorno, terça-feira, 11 de novembro, às 9 horas.",
+      horario: { dia: 11, mes: 11, hora: 9, minuto: 0, diaDaSemana: 2 },
     });
     chamarTool("preparar_agendamento", "call-p2", { tipo: "retorno", hora: "09:00" });
     const novo = /prep-\d+/.exec(await outputDe("call-p2"))?.[0];
@@ -702,7 +757,7 @@ describe("(j) um só preparo por ligação", () => {
     expect(await outputDe("call-r")).toMatch(/nada foi marcado/i);
     expect(agenda.executar).not.toHaveBeenCalled();
 
-    leituraDoResumo();
+    leituraDoResumo("Retorno, terça-feira, 11 de novembro, às 9 horas. Posso confirmar?");
     falaDoCliente();
     // Com o novo lido e respondido, o código VELHO segue sem valer.
     chamarTool("confirmar_agendamento", "call-q", { id: velho });
@@ -782,9 +837,13 @@ describe("(l) a trava arma quando o resumo terminou de TOCAR, não de ser gerado
         delta: Buffer.alloc(QUADROS * 160, 0xff).toString("base64"),
       }),
     );
+    transcricaoDaResposta("resp-leitura", TRANSCRICAO_PADRAO);
     fakes.ultimoWs!.emit(
       "message",
-      JSON.stringify({ type: "response.done", response: { id: "resp-leitura", status: "completed", output: [{ type: "message" }] } }),
+      JSON.stringify({
+        type: "response.done",
+        response: { id: "resp-leitura", status: "completed", output: [{ type: "message" }], metadata: marcaDaUltimaLeitura() },
+      }),
     );
 
     // O resumo ainda está tocando: a fala por cima não conta.
@@ -835,5 +894,407 @@ describe("(m) o fio: só a ligação FEITA libera sem a marca de contato antigo"
     const nomes = await toolsDaLigacao();
     expect(nomes).toContain("encerrar_chamada");
     expect(nomes).not.toContain("preparar_agendamento");
+  });
+});
+
+/**
+ * (n) FALA POR CIMA (barge-in). Na conexão por WebSocket quem toca o áudio é o
+ * bridge: ao `input_audio_buffer.speech_started` ele para de tocar, descarta a
+ * fila e manda `conversation.item.truncate` com o que de fato tocou. Na agenda,
+ * a leitura cortada nunca arma a trava — nem pelo pacer (fila agora vazia),
+ * nem pelo `response.done` tardio dela, nem por uma resposta curta do modelo.
+ *
+ * SABOTAGEM:
+ * - não esvaziar a fila no `speech_started` derruba "esvazia a fila";
+ * - esvaziar sem desarmar `aguardandoFimDoAudio` (o pacer arma com a fila
+ *   vazia) derruba "resumo cortado + resposta curta + pode NÃO grava";
+ * - voltar a aceitar como leitura a primeira resposta depois do preparo, sem
+ *   o metadado, derruba o mesmo caso;
+ * - aceitar o `response.done` completed de uma resposta cortada derruba
+ *   "resposta cortada ainda gerando".
+ */
+describe("(n) fala por cima", () => {
+  const escritas = () => (socketDaPonte!.write as ReturnType<typeof vi.fn>).mock.calls.length;
+
+  function audioDoModelo(responseId: string, itemId: string, quadros: number) {
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({
+        type: "response.output_audio.delta",
+        response_id: responseId,
+        item_id: itemId,
+        output_index: 0,
+        content_index: 0,
+        delta: Buffer.alloc(quadros * 160, 0xff).toString("base64"),
+      }),
+    );
+  }
+  const pessoaComecaAFalar = () =>
+    fakes.ultimoWs!.emit("message", JSON.stringify({ type: "input_audio_buffer.speech_started", item_id: "item-u" }));
+  const truncates = () =>
+    fakes.ultimoWs!.send.mock.calls
+      .map((c) => JSON.parse(c[0] as string) as { type: string; item_id?: string; content_index?: number; audio_end_ms?: number })
+      .filter((e) => e.type === "conversation.item.truncate");
+
+  it("esvazia a fila e trunca o item com o que de fato tocou", async () => {
+    abrirPonte();
+    await abrirSessao();
+    const antes = escritas();
+    audioDoModelo("resp-a", "item-a", 100);
+    await vi.waitFor(() => expect(escritas() - antes).toBeGreaterThanOrEqual(3));
+
+    pessoaComecaAFalar();
+    const tocados = escritas() - antes;
+    await new Promise((r) => setTimeout(r, 150));
+    // Parou de tocar: no máximo o quadro que já estava saindo.
+    expect(escritas() - antes).toBeLessThanOrEqual(tocados + 1);
+
+    const [t] = truncates();
+    expect(truncates()).toHaveLength(1);
+    expect(t).toMatchObject({ item_id: "item-a", content_index: 0 });
+    expect(t!.audio_end_ms).toBe(tocados * 20);
+  });
+
+  it("resumo cortado + resposta curta do modelo + \"pode\": NÃO grava, e o bridge pede a releitura marcada", async () => {
+    const agenda = agendaFalsa();
+    abrirPonte(agenda);
+    await abrirSessao();
+    chamarTool("preparar_agendamento", "call-p", { tipo: "consulta-inicial", hora: "14:00" });
+    const codigo = /prep-\d+/.exec(await outputDe("call-p"))?.[0];
+
+    // A leitura (marcada) foi gerada inteira, mas ainda está na fila tocando.
+    audioDoModelo("resp-leitura", "item-l", 100);
+    transcricaoDaResposta("resp-leitura", TRANSCRICAO_PADRAO);
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({
+        type: "response.done",
+        response: { id: "resp-leitura", status: "completed", output: [{ type: "message" }], metadata: marcaDaUltimaLeitura() },
+      }),
+    );
+    expect(marcaDaUltimaLeitura()).toEqual({ leitura_do_preparo: codigo });
+
+    pessoaComecaAFalar(); // "espera, é presencial?"
+    await new Promise((r) => setTimeout(r, 100)); // o pacer roda com a fila vazia
+    falaDoCliente();
+    const createsAntes = enviados().filter((t) => t === "response.create").length;
+    respostaDoModelo({ semMarca: true }); // "É presencial, sim. Posso confirmar?"
+
+    // O bridge pede a releitura: item de sistema com o resumo + response.create marcado.
+    const novos = fakes.ultimoWs!.send.mock.calls
+      .map((c) => JSON.parse(c[0] as string) as { type: string; item?: { role?: string; content?: Array<{ text?: string }> } })
+      .filter((e) => e.type === "conversation.item.create" && e.item?.role === "system");
+    expect(novos.at(-1)?.item?.content?.[0]?.text).toContain("Consulta inicial, segunda-feira, 10 de novembro, às 14 horas.");
+    expect(enviados().filter((t) => t === "response.create").length).toBe(createsAntes + 1);
+    expect(marcaDaUltimaLeitura()).toEqual({ leitura_do_preparo: codigo });
+
+    falaDoCliente(); // "pode"
+    chamarTool("confirmar_agendamento", "call-q", { id: codigo });
+    const recusa = await outputDe("call-q");
+    expect(recusa).toMatch(/nada foi marcado/i);
+    expect(recusa).toContain("Consulta inicial, segunda-feira, 10 de novembro, às 14 horas.");
+    expect(agenda.executar).not.toHaveBeenCalled();
+
+    // A releitura completa, e a fala nova depois dela, gravam.
+    leituraDoResumo();
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-r", { id: codigo });
+    await outputDe("call-r");
+    expect(agenda.executar).toHaveBeenCalledTimes(1);
+  });
+
+  it("resposta cortada ainda gerando: o done completed tardio não arma e o áudio tardio não toca", async () => {
+    const agenda = agendaFalsa();
+    abrirPonte(agenda);
+    await abrirSessao();
+    chamarTool("preparar_agendamento", "call-p", { tipo: "consulta-inicial", hora: "14:00" });
+    const codigo = /prep-\d+/.exec(await outputDe("call-p"))?.[0];
+
+    const antes = escritas();
+    audioDoModelo("resp-leitura", "item-l", 50);
+    await vi.waitFor(() => expect(escritas() - antes).toBeGreaterThanOrEqual(2));
+    pessoaComecaAFalar();
+    const depoisDoCorte = escritas();
+    audioDoModelo("resp-leitura", "item-l", 50); // chegou depois do corte
+    transcricaoDaResposta("resp-leitura", TRANSCRICAO_PADRAO);
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({
+        type: "response.done",
+        response: { id: "resp-leitura", status: "completed", output: [{ type: "message" }], metadata: marcaDaUltimaLeitura() },
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 150));
+    expect(escritas()).toBeLessThanOrEqual(depoisDoCorte + 1);
+
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-q", { id: codigo });
+    expect(await outputDe("call-q")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+  });
+
+  it("fora da agenda: depois da fala por cima o agente volta a responder normalmente", async () => {
+    abrirPonte();
+    await abrirSessao();
+    const antes = escritas();
+    audioDoModelo("resp-a", "item-a", 100);
+    await vi.waitFor(() => expect(escritas() - antes).toBeGreaterThanOrEqual(2));
+    pessoaComecaAFalar();
+    await new Promise((r) => setTimeout(r, 60));
+    falaDoCliente();
+
+    const base = escritas();
+    audioDoModelo("resp-a", "item-a", 40); // resto da resposta cortada: descartado
+    fakes.ultimoWs!.emit("message", JSON.stringify({ type: "response.created", response: { id: "resp-b" } }));
+    audioDoModelo("resp-b", "item-b", 10);
+    await vi.waitFor(() => expect(escritas() - base).toBeGreaterThanOrEqual(10));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(escritas() - base).toBeLessThanOrEqual(11);
+    // Nenhum truncate novo: a resposta nova tocou inteira.
+    expect(truncates()).toHaveLength(1);
+  });
+});
+
+/**
+ * (o) O QUE A AUDITORIA DA FALA POR CIMA PEDIU.
+ *
+ * 1. a trava confere o CONTEÚDO lido (dia e hora na transcrição da resposta
+ *    marcada), e o pedido de leitura vai com `tool_choice: "none"` e
+ *    instruções próprias;
+ * 2. teto de releituras por preparo — passou dele, o preparo é descartado e o
+ *    agente diz que a equipe confirma;
+ * 3. toda fala por cima corta a resposta em andamento, mesmo sem áudio na
+ *    fila — e a trava armada continua valendo depois da fala da pessoa;
+ * 4. a releitura pendente só some quando a resposta marcada é criada;
+ * 5. despedida cancelada ou interrompida não desliga a ligação.
+ *
+ * SABOTAGEM:
+ * - armar só pela marca, sem conferir a transcrição, derruba "só pergunta";
+ * - tirar o teto derruba "teto de releituras";
+ * - voltar a marcar como interrompida só com a fila cheia derruba "fala antes
+ *   do áudio" e "sem ids";
+ * - limpar `releituraPendente` ao ENVIAR o pedido derruba "resposta ativa";
+ * - aceitar `encerrar_chamada` de resposta cancelada ou interrompida derruba
+ *   "despedida cortada".
+ */
+describe("(o) auditoria da fala por cima", () => {
+  type Enviado = {
+    type: string;
+    event_id?: string;
+    response?: { metadata?: Record<string, string>; tool_choice?: string; instructions?: string };
+  };
+  const todos = () => fakes.ultimoWs!.send.mock.calls.map((c) => JSON.parse(c[0] as string) as Enviado);
+  const creates = () => todos().filter((e) => e.type === "response.create");
+  const marcados = () => creates().filter((e) => e.response?.metadata);
+  const pessoaComecaAFalar = () =>
+    fakes.ultimoWs!.emit("message", JSON.stringify({ type: "input_audio_buffer.speech_started", item_id: "item-u" }));
+
+  async function preparado() {
+    const agenda = agendaFalsa();
+    abrirPonte(agenda);
+    await abrirSessao();
+    chamarTool("preparar_agendamento", "call-p", { tipo: "consulta-inicial", hora: "14:00" });
+    const codigo = /prep-\d+/.exec(await outputDe("call-p"))?.[0];
+    return { agenda, codigo };
+  }
+
+  it("1. o pedido de leitura vai com tool_choice none e instruções com o resumo", async () => {
+    await preparado();
+    const pedido = marcados().at(-1)!;
+    expect(pedido.response!.tool_choice).toBe("none");
+    expect(pedido.response!.instructions).toContain("Você é a Ana.");
+    expect(pedido.response!.instructions).toContain("Consulta inicial, segunda-feira, 10 de novembro, às 14 horas.");
+  });
+
+  it("1. leitura marcada que só pergunta \"posso confirmar?\" não arma, e o bridge pede a releitura na hora", async () => {
+    const { agenda, codigo } = await preparado();
+    const antes = marcados().length;
+    respostaDoModelo({ transcricao: "Posso confirmar?" });
+    expect(marcados().length).toBe(antes + 1);
+
+    falaDoCliente(); // "sim"
+    chamarTool("confirmar_agendamento", "call-q", { id: codigo });
+    expect(await outputDe("call-q")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+
+    leituraDoResumo();
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-r", { id: codigo });
+    await outputDe("call-r");
+    expect(agenda.executar).toHaveBeenCalledTimes(1);
+  });
+
+  it("1. leitura sem transcrição não arma", async () => {
+    const { agenda, codigo } = await preparado();
+    respostaDoModelo({ transcricao: null });
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-q", { id: codigo });
+    expect(await outputDe("call-q")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+  });
+
+  it("2. teto de releituras: na quarta leitura falha o preparo é descartado e a equipe confirma", async () => {
+    const { agenda, codigo } = await preparado();
+    expect(marcados()).toHaveLength(1);
+    for (let i = 0; i < 3; i++) respostaDoModelo({ transcricao: "Posso confirmar?" });
+    expect(marcados()).toHaveLength(4); // a leitura e as três releituras
+
+    respostaDoModelo({ transcricao: "Posso confirmar?" });
+    expect(marcados()).toHaveLength(4);
+    const desistencia = creates().at(-1)!;
+    expect(desistencia.response?.metadata).toBeUndefined();
+    expect(desistencia.response?.tool_choice).toBe("none");
+    expect(desistencia.response?.instructions).toMatch(/equipe/i);
+
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-q", { id: codigo });
+    expect(await outputDe("call-q")).toMatch(/não tenho nada preparado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+
+    // Um preparo novo começa do zero.
+    chamarTool("preparar_agendamento", "call-p2", { tipo: "consulta-inicial", hora: "14:00" });
+    const novo = /prep-\d+/.exec(await outputDe("call-p2"))?.[0];
+    leituraDoResumo();
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-r", { id: novo });
+    await outputDe("call-r");
+    expect(agenda.executar).toHaveBeenCalledTimes(1);
+  });
+
+  it("2. teto também pela recusa do confirmar: depois de três releituras, descarta sem gravar", async () => {
+    const { agenda, codigo } = await preparado();
+    for (let i = 0; i < 3; i++) {
+      chamarTool("confirmar_agendamento", `call-c${i}`, { id: codigo });
+      expect(await outputDe(`call-c${i}`)).toMatch(/nada foi marcado/i);
+    }
+    chamarTool("confirmar_agendamento", "call-c3", { id: codigo });
+    expect(await outputDe("call-c3")).toMatch(/equipe/i);
+    expect(creates().at(-1)!.response?.metadata).toBeUndefined();
+
+    leituraDoResumo();
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-c4", { id: codigo });
+    expect(await outputDe("call-c4")).toMatch(/não tenho nada preparado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+  });
+
+  it("3. fala que começa antes de chegar o áudio da leitura corta a leitura", async () => {
+    const { agenda, codigo } = await preparado();
+    respostaDoModelo({ antesDoDone: pessoaComecaAFalar });
+    falaDoCliente(); // "pode" — dita por cima
+    chamarTool("confirmar_agendamento", "call-q", { id: codigo });
+    expect(await outputDe("call-q")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+  });
+
+  it("3. fala por cima de áudio sem ids e sem response.created: a leitura conta como cortada", async () => {
+    const { agenda, codigo } = await preparado();
+    respostaDoModelo({
+      semCreated: true,
+      antesDoDone: () => {
+        fakes.ultimoWs!.emit(
+          "message",
+          JSON.stringify({ type: "response.output_audio.delta", delta: Buffer.alloc(50 * 160, 0xff).toString("base64") }),
+        );
+        pessoaComecaAFalar();
+      },
+    });
+    await new Promise((r) => setTimeout(r, 60));
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-q", { id: codigo });
+    expect(await outputDe("call-q")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+  });
+
+  it("3. trava armada, depois a pessoa fala (speech_started + committed): confirma", async () => {
+    const { agenda, codigo } = await preparado();
+    leituraDoResumo();
+    pessoaComecaAFalar();
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-q", { id: codigo });
+    await outputDe("call-q");
+    expect(agenda.executar).toHaveBeenCalledTimes(1);
+  });
+
+  it("4. pedido de releitura recusado por resposta ativa volta a ficar pendente", async () => {
+    await preparado();
+    respostaDoModelo({ status: "cancelled" }); // leitura cortada
+    respostaDoModelo({ semMarca: true }); // a resposta à interrupção
+    expect(marcados()).toHaveLength(2);
+    // Antes de a resposta marcada ser criada, outro fim de resposta não pede em dobro.
+    respostaDoModelo({ semMarca: true });
+    expect(marcados()).toHaveLength(2);
+
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({
+        type: "error",
+        error: {
+          type: "invalid_request_error",
+          code: "conversation_already_has_active_response",
+          message: "Conversation already has an active response",
+          event_id: marcados().at(-1)!.event_id,
+        },
+      }),
+    );
+    respostaDoModelo({ semMarca: true });
+    expect(marcados()).toHaveLength(3);
+  });
+
+  it("5. despedida cancelada não desliga a ligação", async () => {
+    const encerrou = vi.fn();
+    abrirPonte(undefined, encerrou);
+    await abrirSessao();
+    fakes.ultimoWs!.emit("message", JSON.stringify({ type: "response.created", response: { id: "resp-tchau" } }));
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({
+        type: "response.done",
+        response: { id: "resp-tchau", status: "cancelled", output: [{ type: "function_call", name: "encerrar_chamada" }] },
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    expect(encerrou).not.toHaveBeenCalled();
+  });
+
+  it("5. despedida interrompida pela fala não desliga — nem pela function, nem pela narração", async () => {
+    const encerrou = vi.fn();
+    abrirPonte(undefined, encerrou);
+    await abrirSessao();
+    fakes.ultimoWs!.emit("message", JSON.stringify({ type: "response.created", response: { id: "resp-tchau" } }));
+    pessoaComecaAFalar();
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({
+        type: "response.output_audio_transcript.done",
+        response_id: "resp-tchau",
+        item_id: "item-tchau",
+        transcript: "Até mais! (functions.encerrar_chamada)",
+      }),
+    );
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({
+        type: "response.done",
+        response: { id: "resp-tchau", status: "completed", output: [{ type: "function_call", name: "encerrar_chamada" }] },
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    expect(encerrou).not.toHaveBeenCalled();
+  });
+
+  it("5. despedida normal segue desligando", async () => {
+    const encerrou = vi.fn();
+    abrirPonte(undefined, encerrou);
+    await abrirSessao();
+    fakes.ultimoWs!.emit("message", JSON.stringify({ type: "response.created", response: { id: "resp-tchau" } }));
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({
+        type: "response.done",
+        response: { id: "resp-tchau", status: "completed", output: [{ type: "function_call", name: "encerrar_chamada" }] },
+      }),
+    );
+    await vi.waitFor(() => expect(encerrou).toHaveBeenCalledWith("ia encerrou a chamada"));
   });
 });

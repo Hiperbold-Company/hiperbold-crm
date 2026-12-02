@@ -33,6 +33,7 @@ import { respostaDeRecusa } from "@/lib/api/recusa";
 import { ok, fail } from "@/lib/api/wrappers";
 import { autorizarAdministracao, pessoaResponsavel, traducaoDe } from "@/lib/api/auth-dual-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { funcaoVisivel } from "@/lib/hiperbold/acesso-antecipado";
 import { criarAgenteDeVoz, criarAgenteMcp, listarAgentes } from "@/lib/ai/agents/administracao";
 import { agentCreateSchema } from "@/lib/ai/guardrails-schema";
 import { corpoLegadoComoCorpoDeCriacao } from "@/lib/ai/agents/legado-para-versao";
@@ -171,6 +172,13 @@ export async function POST(req: NextRequest): Promise<Response> {
   };
 
   if (typeof rawBody === "object" && rawBody !== null && (rawBody as { channel?: unknown }).channel === "voice") {
+    // Função oculta (lib/hiperbold/funcoes-ocultas.ts): a tela só oferece "criar agente de voz" na aba
+    // Telefone, que segue oculta por `conexao-telefone`. Fora do acesso antecipado a empresa também não
+    // cria pela API — a mesma resposta das outras rotas de função oculta, antes da validação e da
+    // idempotência. Agente de voz que já existe segue listável e editável (o PATCH não muda o canal).
+    if (!funcaoVisivel("conexao-telefone", authz.organizationId)) {
+      return fail("not_found", t("Recurso não encontrado."), 404, { requestId });
+    }
     try {
       return await criarComChaveOpcional(req, authz, {
         requestId,
