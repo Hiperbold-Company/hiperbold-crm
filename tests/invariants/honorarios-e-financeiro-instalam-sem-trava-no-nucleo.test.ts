@@ -51,14 +51,14 @@ const MODULOS: readonly Modulo[] = [
   {
     modulo: "financeiro",
     tabelas: ["sales", "sale_items", "commission_rules", "commissions", "loyalty_ledger"],
-    // `fn_financeiro_ligar_caixa_a_comanda()` (0619) cria a FK do núcleo
-    // `financial_entries.sale_id → sales.id` com `drop constraint if exists … add constraint` num
-    // ALTER só, e o DROP CONSTRAINT leva o ALTER inteiro a AccessExclusiveLock. Só na primeira
-    // instalação (com a FK já existente a rotina retorna antes) e numa tabela só, não ~84. Fora do
-    // escopo da 1067; fica medido aqui para ninguém o confundir com a varredura que saiu.
-    exclusivasForaDoModulo: ["public.financial_entries"],
-    // `financial_entries` aparece também aqui: além da AccessExclusive acima, a sessão segura a
-    // ShareRowExclusive do `add constraint … foreign key`.
+    // Vazia desde a 1070. Até ela, `fn_financeiro_ligar_caixa_a_comanda()` (0619) criava a FK do
+    // núcleo `financial_entries.sale_id → sales.id` com `drop constraint if exists … add constraint`
+    // num ALTER só, e o DROP CONSTRAINT levava o ALTER inteiro a AccessExclusiveLock em
+    // `financial_entries` na primeira instalação. Agora o `add constraint` roda sozinho (o drop só
+    // existe, em comando próprio, quando o nome está ocupado por outra coisa).
+    exclusivasForaDoModulo: [],
+    // `financial_entries` segue aqui: o `add constraint … foreign key` toma ShareRowExclusive, que
+    // conflita com escrita em curso no caixa, não com leitura.
     outrasForaDoModulo: [
       "auth.users:ShareRowExclusiveLock",
       "public.calendar_appointments:ShareRowExclusiveLock",
@@ -122,8 +122,8 @@ async function instalarMedindo(m: Modulo, vezes = 1): Promise<Pegada> {
   }
 }
 
-/** Uma transação aberta do resto do CRM (worker, cron, tela) que só LEU tabelas do núcleo. Fica de
- * fora `financial_entries`, que a FK do caixa do Financeiro ainda trava (ver MODULOS). */
+/** Uma transação aberta do resto do CRM (worker, cron, tela) que só LEU tabelas do núcleo. Inclui
+ * `financial_entries` desde a 1070: a FK do caixa do Financeiro não toma mais AccessExclusive nela. */
 async function leituraAberta(): Promise<PoolClient> {
   const c = await pool.connect();
   await c.query("begin");
@@ -134,6 +134,7 @@ async function leituraAberta(): Promise<PoolClient> {
     "crm_tasks",
     "crm_leads",
     "organizations",
+    "financial_entries",
   ]) {
     await c.query(`select count(*) from public.${t}`);
   }

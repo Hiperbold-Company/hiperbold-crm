@@ -60,6 +60,12 @@ const BASELINE = join(process.cwd(), "supabase", "baseline.sql");
  */
 const EXCECOES_DECLARADAS: ReadonlySet<string> = new Set([
   "llm_calls_origem_da_chave_check", // 0906 (bloco imutável, guardado por if not exists) + 0960 (jev_da_instalacao)
+  // 0619 + 1070: as duas vivem dentro do corpo de `fn_financeiro_ligar_caixa_a_comanda()`, e as duas
+  // retornam antes do `add` quando QUALQUER FK de `financial_entries.sale_id → sales.id` já existe
+  // (consulta a `pg_constraint`). Num banco com a FK, nenhuma faz nada; não há janela sem
+  // constraint. A 1070 só tirou o `drop` do mesmo ALTER (que levava a AccessExclusiveLock); o
+  // vocabulário (nome, coluna, alvo, `on delete set null`) é o mesmo.
+  "financeiro_sale_id_fkey",
 ]);
 
 /** Nomes de constraint em cada `add constraint <nome>`, na ordem do arquivo. */
