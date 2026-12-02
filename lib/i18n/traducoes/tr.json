@@ -10153,7 +10153,6 @@
   "Vou tentar de novo sozinho a cada poucos minutos. Se continuar assim, quem tem acesso ao servidor pode conferir na hora com:": "Birkaç dakikada bir kendi kendime yeniden deneyeceğim. Böyle devam ederse sunucuya erişimi olan kişi hemen şununla kontrol edebilir:",
   "Vou ver com quem fez o site": "Siteyi yapan kişiye danışacağım",
   "Voz": "Ses",
-  "Voz do modelo": "Modelin sesi",
   "Voz e vocabulário": "Ses ve kelime dağarcığı",
   "Válido até": "Geçerlilik tarihi",
   "Vídeo": "Video",
@@ -12568,11 +12567,8 @@
   "Limites:": "Sınırlar:",
   "Chamadas no WhatsApp": "WhatsApp aramaları",
   "Número {numero} ativo": "{numero} numarası etkin",
-  "Seu compromisso foi remarcado por ligação.": "Randevunuz telefon görüşmesiyle yeniden planlandı.",
   "Atendimento:": "Hizmet:",
   "Antes:": "Önce:",
-  "Se não foi você, fale com a gente por aqui.": "Bu siz değilseniz, bize buradan yazın.",
-  "Compromisso remarcado por ligação e o aviso ao contato não foi entregue": "Randevu telefonla yeniden planlandı ve kişiye bildirim iletilmedi",
   "Abra o compromisso e avise o contato do horário novo por outro caminho. Se ele não pediu a mudança, volte o horário.": "Randevuyu açın ve kişiye yeni saati başka bir yoldan bildirin. Değişikliği istemediyse saati geri alın.",
   "Motivo: {motivo}": "Neden: {motivo}",
   "o WhatsApp do contato está fora da janela de 24 horas": "kişinin WhatsApp'ı 24 saatlik pencerenin dışında",
@@ -12592,5 +12588,12 @@
   "Parar": "Durdur",
   "A prévia usa a mesma voz, mas na ligação ela pode soar um pouco diferente.": "Önizleme aynı sesi kullanır, ancak aramada biraz farklı duyulabilir.",
   "Não consegui gerar a prévia agora. Tente de novo.": "Önizleme şu anda oluşturulamadı. Tekrar deneyin.",
-  "Muitas prévias em sequência. Espere um minuto e tente de novo.": "Arka arkaya çok fazla önizleme. Bir dakika bekleyip tekrar deneyin."
+  "Muitas prévias em sequência. Espere um minuto e tente de novo.": "Arka arkaya çok fazla önizleme. Bir dakika bekleyip tekrar deneyin.",
+  "Gerando a prévia da voz": "Ses önizlemesi oluşturuluyor",
+  "Não repetir para o mesmo contato por": "Aynı kişi için şu süre boyunca tekrarlama",
+  "Deixe vazio para agir a cada ligação perdida. Com um número (1 a 720, até 30 dias), a automação espera esse tempo antes de agir de novo para o mesmo contato.": "Her cevapsız çağrıda işlem yapmak için boş bırakın. Bir sayıyla (1 ila 720, en fazla 30 gün) otomasyon, aynı kişi için tekrar işlem yapmadan önce bu kadar bekler.",
+  "Seu horário foi remarcado na ligação.": "Randevu saatiniz görüşme sırasında yeniden planlandı.",
+  "Se você não pediu essa mudança, responda esta mensagem.": "Bu değişikliği siz istemediyseniz, bu mesajı yanıtlayın.",
+  "Aviso de remarcação não entregue": "Yeniden planlama bildirimi iletilemedi",
+  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "Randevu telefonla yeniden planlandı; kişi bildirimi almadı."
 }

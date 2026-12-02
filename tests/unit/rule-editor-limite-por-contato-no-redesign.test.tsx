@@ -76,7 +76,16 @@ describe("RuleEditor — ligação perdida: limite por contato", () => {
     const campo = montar(true);
     expect(campo, "o campo do intervalo não apareceu").not.toBeNull();
     expect(campo!.closest('[data-rd-regras="limite"]')).not.toBeNull();
-    expect(screen.getByText("Não repetir para o mesmo contato por (horas)")).toBeTruthy();
+    expect(screen.getByText("Não repetir para o mesmo contato por")).toBeTruthy();
+  });
+
+  it("ajuda ligada ao campo, unidade ao lado e texto novo", () => {
+    const campo = montar(false);
+    expect(campo!.getAttribute("aria-describedby")).toBe("repetir-apos-horas-ligacao-ajuda");
+    expect(document.getElementById("repetir-apos-horas-ligacao-ajuda")?.textContent).toContain(
+      "Deixe vazio para agir a cada ligação perdida.",
+    );
+    expect(screen.getByText("horas")).toBeTruthy();
   });
 
   it("redesign desligado: sem wrapper", () => {

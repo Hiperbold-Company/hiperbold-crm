@@ -366,7 +366,7 @@ describe("CrmActionForm — Iniciar outra automação", () => {
 });
 
 describe("AutomationTriggerForm — ligação recebida não atendida", () => {
-  const ROTULO = "Não repetir para o mesmo contato por (horas)";
+  const ROTULO = "Não repetir para o mesmo contato por";
 
   it("sem telefonia a opção não aparece; com telefonia, aparece", () => {
     capacidades.lista = [];
@@ -407,6 +407,20 @@ describe("AutomationTriggerForm — ligação recebida não atendida", () => {
 
     fireEvent.change(campo, { target: { value: "" } });
     expect(gatilhoGravado(onChange)).toEqual({ kind: "missed_call" });
+    capacidades.lista = [];
+  });
+
+  it("a ajuda está ligada ao campo; fora da régua marca aria-invalid", async () => {
+    capacidades.lista = ["telefonia"];
+    await escolherGatilho("missed_call");
+    const campo = screen.getByLabelText(ROTULO) as HTMLInputElement;
+    const ajuda = document.getElementById(`${campo.id}-ajuda`);
+    expect(campo.getAttribute("aria-describedby")).toBe(`${campo.id}-ajuda`);
+    expect(ajuda?.textContent).toContain("Deixe vazio para agir a cada ligação perdida.");
+    expect(screen.getByText("horas")).toBeTruthy();
+    expect(campo.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.change(campo, { target: { value: "721" } });
+    expect(campo.getAttribute("aria-invalid")).toBe("true");
     capacidades.lista = [];
   });
 

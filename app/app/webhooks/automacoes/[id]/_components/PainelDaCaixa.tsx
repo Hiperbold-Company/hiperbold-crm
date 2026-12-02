@@ -39,6 +39,7 @@ import { camposDeDataDoNegocio } from "@/lib/leads/campos-do-funil";
 import {
   INTERVALO_POR_CONTATO_MAX_HORAS,
   INTERVALO_POR_CONTATO_MIN_HORAS,
+  horasDoIntervaloDaTela,
 } from "@/lib/automation/limite-por-contato";
 import { ActionConfigForm, type ActionItem } from "@/app/app/webhooks/_components/ActionConfigForm";
 import {
@@ -114,6 +115,9 @@ export function PainelDoGatilho({
   const tela = dados.tela;
   const camposDeData = camposDeDataDoNegocio(funis.find((p) => p.id === tela.data.pipeline_id)?.settings ?? null);
   const valorDaFonte = tela.fonte ?? QUALQUER_FONTE;
+  // Mesma régua de gravação (1..720, inteiro): texto preenchido que ela não aceita.
+  const horasForaDaRegua =
+    !tela.umaVezPorContato && tela.repetirAposHoras.trim() !== "" && horasDoIntervaloDaTela(tela.repetirAposHoras, false) === null;
 
   return (
     <div className="space-y-4">
@@ -294,22 +298,32 @@ export function PainelDoGatilho({
       {evento === "voice_call.missed" ? (
         <div className="w-full space-y-1">
           <Label htmlFor="designer-repetir-apos-horas-ligacao">
-            {t("Não repetir para o mesmo contato por (horas)")}
+            {t("Não repetir para o mesmo contato por")}
           </Label>
-          <Input
-            id="designer-repetir-apos-horas-ligacao"
-            type="number"
-            inputMode="numeric"
-            className="w-40"
-            min={INTERVALO_POR_CONTATO_MIN_HORAS}
-            max={INTERVALO_POR_CONTATO_MAX_HORAS}
-            value={tela.repetirAposHoras}
-            disabled={tela.umaVezPorContato}
-            onChange={(e) => onTela({ ...tela, repetirAposHoras: e.target.value })}
-          />
-          <p className="text-xs text-text-muted">
+          <div className="flex items-center gap-2">
+            <Input
+              id="designer-repetir-apos-horas-ligacao"
+              type="number"
+              inputMode="numeric"
+              className="w-28"
+              min={INTERVALO_POR_CONTATO_MIN_HORAS}
+              max={INTERVALO_POR_CONTATO_MAX_HORAS}
+              value={tela.repetirAposHoras}
+              disabled={tela.umaVezPorContato}
+              aria-describedby="designer-repetir-apos-horas-ligacao-ajuda"
+              aria-invalid={horasForaDaRegua || undefined}
+              onChange={(e) => onTela({ ...tela, repetirAposHoras: e.target.value })}
+            />
+            <span className="text-sm text-text-muted">{t("horas")}</span>
+          </div>
+          {horasForaDaRegua ? (
+            <p className="text-xs text-destructive" role="alert">
+              {t("As horas sem repetir precisam ser um número inteiro de 1 a 720.")}
+            </p>
+          ) : null}
+          <p id="designer-repetir-apos-horas-ligacao-ajuda" className="text-xs text-text-muted">
             {t(
-              "Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.",
+              "Deixe vazio para agir a cada ligação perdida. Com um número (1 a 720, até 30 dias), a automação espera esse tempo antes de agir de novo para o mesmo contato.",
             )}
           </p>
         </div>

@@ -18158,12 +18158,16 @@ export const DICIONARIO: Traducoes = {
   "Oi!": { es: "¡Hola!" },
   "Passando pra lembrar do seu compromisso:": { es: "Te recuerdo tu cita:" },
   // lib/agenda/aviso-de-remarcacao-por-voz.ts (aviso ao contato quando a ligação remarca)
-  "Seu compromisso foi remarcado por ligação.": { es: "Tu cita fue reprogramada por llamada." },
+  "Gerando a prévia da voz": { es: "Generando la vista previa de la voz" },
+  "Não repetir para o mesmo contato por": { es: "No repetir para el mismo contacto durante" },
+  "Deixe vazio para agir a cada ligação perdida. Com um número (1 a 720, até 30 dias), a automação espera esse tempo antes de agir de novo para o mesmo contato.": { es: "Déjalo vacío para actuar en cada llamada perdida. Con un número (1 a 720, hasta 30 días), la automatización espera ese tiempo antes de volver a actuar para el mismo contacto." },
+  "Seu horário foi remarcado na ligação.": { es: "Tu horario fue reprogramado en la llamada." },
+  "Se você não pediu essa mudança, responda esta mensagem.": { es: "Si no pediste este cambio, responde a este mensaje." },
+  "Aviso de remarcação não entregue": { es: "Aviso de reprogramación no entregado" },
+  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": { es: "Cita reprogramada por llamada; el contacto no recibió el aviso." },
   "Atendimento:": { es: "Atención:" },
   "Antes:": { es: "Antes:" },
-  "Se não foi você, fale com a gente por aqui.": { es: "Si no fuiste tú, escríbenos por aquí." },
   // lib/agenda/aviso-de-remarcacao-por-voz.ts (item na Central quando o aviso não sai) e inbox-destino
-  "Compromisso remarcado por ligação e o aviso ao contato não foi entregue": { es: "Cita reprogramada por llamada y el aviso al contacto no fue entregado" },
   "Abra o compromisso e avise o contato do horário novo por outro caminho. Se ele não pediu a mudança, volte o horário.": { es: "Abre la cita y avisa al contacto del nuevo horario por otro medio. Si no pidió el cambio, vuelve al horario anterior." },
   "Motivo: {motivo}": { es: "Motivo: {motivo}" },
   "o WhatsApp do contato está fora da janela de 24 horas": { es: "el WhatsApp del contacto está fuera de la ventana de 24 horas" },
@@ -18208,7 +18212,6 @@ export const DICIONARIO: Traducoes = {
       es: "Este agente habla con la Realtime API de OpenAI. El modelo de voz se elige en la pestaña Voz, no aquí.",
     },
   "Modelo de voz": { es: "Modelo de voz" },
-  "Voz do modelo": { es: "Voz del modelo" },
   "Velocidade da fala (0,25–1,5)": { es: "Velocidad del habla (0,25–1,5)" },
   "1,0 é a velocidade padrão do modelo — abaixo disso fala mais devagar, acima fala mais rápido. Vale a partir da próxima ligação.":
     {

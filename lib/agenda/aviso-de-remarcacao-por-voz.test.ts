@@ -193,11 +193,41 @@ describe("texto do aviso", () => {
       novo: new Date(NOVO),
       fuso: "America/Sao_Paulo",
     });
-    expect(texto).toContain("Seu compromisso foi remarcado por ligação.");
+    expect(texto).toContain("Seu horário foi remarcado na ligação.");
     expect(texto).toContain("Atendimento: Consulta inicial");
     expect(texto).toMatch(/Antes: segunda-feira, 07\/01 às 14:00/);
-    expect(texto).toMatch(/Agora: terça-feira, 08\/01 às 09:00/);
-    expect(texto).toContain("Se não foi você, fale com a gente por aqui.");
+    expect(texto).toMatch(/\*Agora:\* terça-feira, 08\/01 às 09:00/);
+    expect(texto).toContain("Se você não pediu essa mudança, responda esta mensagem.");
+  });
+
+  it("texto completo, linha a linha, com negrito do WhatsApp só no Agora", () => {
+    const texto = textoDoAvisoDeRemarcacaoPorVoz({
+      tipoNome: "Consulta inicial",
+      antigo: new Date(ANTIGO),
+      novo: new Date(NOVO),
+      fuso: "America/Sao_Paulo",
+    });
+    expect(texto.split("\n")).toEqual([
+      "Seu horário foi remarcado na ligação.",
+      "Atendimento: Consulta inicial",
+      "Antes: segunda-feira, 07/01 às 14:00",
+      "*Agora:* terça-feira, 08/01 às 09:00",
+      "Se você não pediu essa mudança, responda esta mensagem.",
+    ]);
+  });
+
+  it("sem tipo e sem horário antigo: só as linhas que existem", () => {
+    const texto = textoDoAvisoDeRemarcacaoPorVoz({
+      tipoNome: null,
+      antigo: null,
+      novo: new Date(NOVO),
+      fuso: "America/Sao_Paulo",
+    });
+    expect(texto.split("\n")).toEqual([
+      "Seu horário foi remarcado na ligação.",
+      "*Agora:* terça-feira, 08/01 às 09:00",
+      "Se você não pediu essa mudança, responda esta mensagem.",
+    ]);
   });
 
   it("segue o idioma da organização", () => {
@@ -208,8 +238,8 @@ describe("texto do aviso", () => {
       fuso: "America/Sao_Paulo",
       idioma: "es",
     });
-    expect(texto).toContain("Tu cita fue reprogramada por llamada.");
-    expect(texto).toContain("Si no fuiste tú, escríbenos por aquí.");
+    expect(texto).toContain("Tu horario fue reprogramado en la llamada.");
+    expect(texto).toContain("Si no pediste este cambio, responde a este mensaje.");
     expect(texto).not.toContain("Antes:");
   });
 });
@@ -515,14 +545,18 @@ describe("reserva sem confirmação de envio", () => {
 describe("texto e gravação do item da Central", () => {
   it("diz o que aconteceu e o motivo legível, sem nome, telefone nem título", () => {
     const { titulo, corpo } = textoDoItemNaCentral("canal_fora_da_janela_24h");
-    expect(titulo).toBe("Compromisso remarcado por ligação e o aviso ao contato não foi entregue");
-    expect(corpo).toBe("Motivo: o WhatsApp do contato está fora da janela de 24 horas");
+    expect(titulo).toBe("Aviso de remarcação não entregue");
+    expect(corpo).toBe(
+      "Compromisso remarcado por ligação; o contato não recebeu o aviso.\nMotivo: o WhatsApp do contato está fora da janela de 24 horas",
+    );
   });
 
   it("segue o idioma da organização", () => {
     const { titulo, corpo } = textoDoItemNaCentral("sem_canal", "es");
-    expect(titulo).toBe("Cita reprogramada por llamada y el aviso al contacto no fue entregado");
-    expect(corpo).toBe("Motivo: no hay conexión de WhatsApp activa para enviar");
+    expect(titulo).toBe("Aviso de reprogramación no entregado");
+    expect(corpo).toBe(
+      "Cita reprogramada por llamada; el contacto no recibió el aviso.\nMotivo: no hay conexión de WhatsApp activa para enviar",
+    );
   });
 
   it("grava o kind da Central ligado ao compromisso e à revisão, no idioma da organização", async () => {
@@ -542,8 +576,8 @@ describe("texto e gravação do item da Central", () => {
         ref_id: COMPROMISSO,
         appointment_revision: 3,
         status: "open",
-        title: "Cita reprogramada por llamada y el aviso al contacto no fue entregado",
-        body: "Motivo: el envío falló",
+        title: "Aviso de reprogramación no entregado",
+        body: "Cita reprogramada por llamada; el contacto no recibió el aviso.\nMotivo: el envío falló",
       }),
     ]);
   });

@@ -109,7 +109,7 @@ describe("1069 — o aviso que não sai cabe na Central, um por remarcação", (
       insert into public.agent_inbox_items
         (organization_id, kind, severity, title, ref_kind, ref_id, appointment_revision, status)
       values ('${GOV_ORG}', 'aviso_de_remarcacao_nao_entregue', 'warn',
-              'Compromisso remarcado por ligação e o aviso ao contato não foi entregue',
+              'Aviso de remarcação não entregue',
               'appointment', '${COMPROMISSO}', ${revisao}, 'open')
       returning 'GRAVOU:' || id;`);
   }

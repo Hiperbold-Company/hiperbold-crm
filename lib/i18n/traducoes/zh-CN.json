@@ -7735,12 +7735,9 @@
   "Número {numero} ativo": "号码 {numero} 已启用",
   "Agente de voz": "语音助手",
   "Novo número": "新增号码",
-  "Seu compromisso foi remarcado por ligação.": "您的预约已通过电话改期。",
   "Atendimento:": "服务：",
   "Antes:": "之前：",
-  "Se não foi você, fale com a gente por aqui.": "如果不是您本人操作，请在这里联系我们。",
   "Agora:": "现在：",
-  "Compromisso remarcado por ligação e o aviso ao contato não foi entregue": "预约已通过电话改期，但给联系人的通知未送达",
   "Abra o compromisso e avise o contato do horário novo por outro caminho. Se ele não pediu a mudança, volte o horário.": "打开预约，并通过其他方式告知联系人新的时间。如果对方没有要求改期，请改回原时间。",
   "Motivo: {motivo}": "原因：{motivo}",
   "o WhatsApp do contato está fora da janela de 24 horas": "联系人的 WhatsApp 不在 24 小时窗口内",
@@ -7761,5 +7758,13 @@
   "Ouvir": "试听",
   "A prévia usa a mesma voz, mas na ligação ela pode soar um pouco diferente.": "预览使用的是同一个语音，但在通话中听起来可能略有不同。",
   "Não consegui gerar a prévia agora. Tente de novo.": "暂时无法生成预览，请重试。",
-  "Muitas prévias em sequência. Espere um minuto e tente de novo.": "连续预览次数过多，请等待一分钟后重试。"
+  "Muitas prévias em sequência. Espere um minuto e tente de novo.": "连续预览次数过多，请等待一分钟后重试。",
+  "Gerando a prévia da voz": "正在生成语音预览",
+  "Não repetir para o mesmo contato por": "对同一联系人在以下时间内不重复",
+  "Deixe vazio para agir a cada ligação perdida. Com um número (1 a 720, até 30 dias), a automação espera esse tempo antes de agir de novo para o mesmo contato.": "留空则每次未接来电都会执行。填写数字（1 至 720，最多 30 天）后，自动化会在该时间内不再对同一联系人重复执行。",
+  "Seu horário foi remarcado na ligação.": "您的预约时间已在通话中改期。",
+  "Se você não pediu essa mudança, responda esta mensagem.": "如果这不是您要求的更改，请回复此消息。",
+  "Aviso de remarcação não entregue": "改期通知未送达",
+  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "预约已通过电话改期；联系人未收到通知。",
+  "Voz": "语音"
 }

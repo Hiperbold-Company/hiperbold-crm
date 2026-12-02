@@ -20,7 +20,7 @@ import {
 } from "@/lib/ai/guardrails-schema";
 import { rotuloDaVoz, rotuloDoModeloDeVoz } from "@/lib/ai/voz/rotulos";
 import { ApiError } from "@/lib/api/types";
-import { CircleNotch, Play, StopCircle } from "@/lib/ui/icons";
+import { CircleNotch, Play, StopCircle, Warning } from "@/lib/ui/icons";
 
 const ROTA_DA_PREVIA = "/api/v1/ai/voz/preview-realtime";
 
@@ -87,11 +87,15 @@ export function SeletorDaVozDaLigacao({
     }
   }
 
-  const rotuloDoBotao = tocando ? t("Parar a prévia da voz") : t("Ouvir a voz escolhida");
+  const rotuloDoBotao = gerando
+    ? t("Gerando a prévia da voz")
+    : tocando
+      ? t("Parar a prévia da voz")
+      : t("Ouvir a voz escolhida");
 
   return (
     <div className="space-y-1">
-      <Label htmlFor="voz_da_ligacao">{t("Voz do modelo")}</Label>
+      <Label htmlFor="voz_da_ligacao">{t("Voz")}</Label>
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <Select
@@ -119,7 +123,9 @@ export function SeletorDaVozDaLigacao({
           type="button"
           size="sm"
           variant="outline"
+          className="min-w-28 shrink-0"
           aria-label={rotuloDoBotao}
+          aria-busy={gerando}
           title={rotuloDoBotao}
           disabled={semVoz || gerando}
           onClick={() => (tocando ? parar() : void ouvir())}
@@ -139,7 +145,8 @@ export function SeletorDaVozDaLigacao({
         {t("A prévia usa a mesma voz, mas na ligação ela pode soar um pouco diferente.")}
       </p>
       {erro !== null && (
-        <p className="text-xs text-destructive" role="alert" data-testid="voz-ligacao-erro">
+        <p className="flex items-start gap-1.5 text-xs text-destructive" role="alert" data-testid="voz-ligacao-erro">
+          <Warning className="mt-px size-3.5 shrink-0" aria-hidden />
           {erro}
         </p>
       )}

@@ -352,6 +352,8 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
    * para a gaveta e o desenho não divergirem.
    */
   const [repetirAposHoras, setRepetirAposHoras] = React.useState("");
+  const horasForaDaRegua =
+    !umaVezPorContato && repetirAposHoras.trim() !== "" && horasDoIntervaloDaTela(repetirAposHoras, false) === null;
 
   const create = useCreateAutomationRule();
   const update = useUpdateAutomationRule();
@@ -744,21 +746,31 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 {limitePorContato(
                   <>
                 <Label htmlFor="repetir-apos-horas-ligacao">
-                  {t("Não repetir para o mesmo contato por (horas)")}
+                  {t("Não repetir para o mesmo contato por")}
                 </Label>
-                <Input
-                  id="repetir-apos-horas-ligacao"
-                  type="number"
-                  inputMode="numeric"
-                  className="w-40"
-                  value={repetirAposHoras}
-                  min={INTERVALO_POR_CONTATO_MIN_HORAS}
-                  max={INTERVALO_POR_CONTATO_MAX_HORAS}
-                  disabled={umaVezPorContato}
-                  onChange={(e) => setRepetirAposHoras(e.target.value)}
-                />
-                <p className="text-xs text-muted-foreground">
-                  {t("Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.")}
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="repetir-apos-horas-ligacao"
+                    type="number"
+                    inputMode="numeric"
+                    className="w-28"
+                    value={repetirAposHoras}
+                    min={INTERVALO_POR_CONTATO_MIN_HORAS}
+                    max={INTERVALO_POR_CONTATO_MAX_HORAS}
+                    disabled={umaVezPorContato}
+                    aria-describedby="repetir-apos-horas-ligacao-ajuda"
+                    aria-invalid={horasForaDaRegua || undefined}
+                    onChange={(e) => setRepetirAposHoras(e.target.value)}
+                  />
+                  <span className="text-sm text-muted-foreground">{t("horas")}</span>
+                </div>
+                {horasForaDaRegua ? (
+                  <p className="text-xs text-destructive" role="alert">
+                    {t("As horas sem repetir precisam ser um número inteiro de 1 a 720.")}
+                  </p>
+                ) : null}
+                <p id="repetir-apos-horas-ligacao-ajuda" className="text-xs text-muted-foreground">
+                  {t("Deixe vazio para agir a cada ligação perdida. Com um número (1 a 720, até 30 dias), a automação espera esse tempo antes de agir de novo para o mesmo contato.")}
                 </p>
                   </>,
                 )}

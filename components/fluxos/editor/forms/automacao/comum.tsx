@@ -49,7 +49,11 @@ export function Campo({
     <div className="space-y-1.5">
       <Label htmlFor={id}>{rotulo}</Label>
       {children}
-      {ajuda && <p className="text-xs text-text-muted">{ajuda}</p>}
+      {ajuda && (
+        <p id={`${id}-ajuda`} className="text-xs text-text-muted">
+          {ajuda}
+        </p>
+      )}
     </div>
   );
 }

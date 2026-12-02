@@ -130,12 +130,13 @@ function quandoNoFuso(instante: Date, fuso: string, idioma: Idioma): string {
 export function textoDoAvisoDeRemarcacaoPorVoz(entrada: EntradaDoTexto): string {
   const idioma = entrada.idioma ?? IDIOMA_PADRAO;
   const t = (texto: string) => traduzir(texto, idioma);
-  const linhas = [t("Seu compromisso foi remarcado por ligação.")];
+  const linhas = [t("Seu horário foi remarcado na ligação.")];
   const tipo = entrada.tipoNome?.trim();
   if (tipo) linhas.push(`${t("Atendimento:")} ${tipo}`);
   if (entrada.antigo) linhas.push(`${t("Antes:")} ${quandoNoFuso(entrada.antigo, entrada.fuso, idioma)}`);
-  linhas.push(`${t("Agora:")} ${quandoNoFuso(entrada.novo, entrada.fuso, idioma)}`);
-  linhas.push(t("Se não foi você, fale com a gente por aqui."));
+  // Asteriscos literais: negrito do WhatsApp.
+  linhas.push(`*${t("Agora:")}* ${quandoNoFuso(entrada.novo, entrada.fuso, idioma)}`);
+  linhas.push(t("Se você não pediu essa mudança, responda esta mensagem."));
   return linhas.join("\n");
 }
 
@@ -309,8 +310,13 @@ export function textoDoItemNaCentral(
   const t = (texto: string) => traduzir(texto, idioma);
   const legivel = motivoLegivel(motivo, t);
   return {
-    titulo: t("Compromisso remarcado por ligação e o aviso ao contato não foi entregue"),
-    corpo: legivel ? t("Motivo: {motivo}").replace("{motivo}", legivel) : "",
+    titulo: t("Aviso de remarcação não entregue"),
+    corpo: [
+      t("Compromisso remarcado por ligação; o contato não recebeu o aviso."),
+      legivel ? t("Motivo: {motivo}").replace("{motivo}", legivel) : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
   };
 }
 

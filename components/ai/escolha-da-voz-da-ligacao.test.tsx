@@ -49,9 +49,9 @@ describe("aba Voz — nomes amigáveis", () => {
   it("a voz mostra o nome próprio e grava o código", () => {
     const onChange = vi.fn();
     render(<SeletorDaVozDaLigacao value="marin" onChange={onChange} />);
-    expect(screen.getByRole("combobox", { name: "Voz do modelo" })).toHaveTextContent("Marin");
+    expect(screen.getByRole("combobox", { name: "Voz" })).toHaveTextContent("Marin");
 
-    abrirEEscolher("Voz do modelo", "Cedar");
+    abrirEEscolher("Voz", "Cedar");
     expect(onChange).toHaveBeenCalledWith("cedar");
   });
 });
@@ -68,6 +68,31 @@ describe("aba Voz — ouvir a voz escolhida", () => {
     expect(JSON.parse(String(init.body))).toEqual({ voice: "cedar" });
     expect(await screen.findByRole("button", { name: "Parar a prévia da voz" })).toBeTruthy();
     expect((screen.getByTestId("voz-ligacao-audio") as HTMLAudioElement).src).toContain("data:audio/mpeg;base64,AA==");
+  });
+
+  it("durante a geração: aria-busy, rótulo de geração e largura fixa; depois volta ao normal", async () => {
+    let liberar!: (r: Response) => void;
+    fetchMock.mockImplementation(() => new Promise<Response>((res) => (liberar = res)));
+    render(<SeletorDaVozDaLigacao value="cedar" onChange={vi.fn()} />);
+    const antes = screen.getByRole("button", { name: "Ouvir a voz escolhida" });
+    expect(antes.getAttribute("aria-busy")).toBe("false");
+    expect(antes.className).toContain("min-w-28");
+    fireEvent.click(antes);
+
+    const gerando = await screen.findByRole("button", { name: "Gerando a prévia da voz" });
+    expect(gerando.getAttribute("aria-busy")).toBe("true");
+    expect(gerando.className).toContain("min-w-28");
+
+    liberar(resposta({ data: { audioBase64: "AA==", mimeType: "audio/mpeg" } }));
+    expect(await screen.findByRole("button", { name: "Parar a prévia da voz" })).toBeTruthy();
+  });
+
+  it("erro da prévia: alerta com ícone decorativo", async () => {
+    fetchMock.mockResolvedValue(resposta({ error: { code: "x", message: "x", request_id: "r" } }, 500));
+    render(<SeletorDaVozDaLigacao value="cedar" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ouvir a voz escolhida" }));
+    const alerta = await screen.findByRole("alert", {}, { timeout: 5000 });
+    expect(alerta.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("limite de prévias: mostra a mensagem da rota", async () => {

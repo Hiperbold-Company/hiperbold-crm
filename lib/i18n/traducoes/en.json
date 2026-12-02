@@ -12863,7 +12863,6 @@
   "Vou ver com quem fez o site": "I'll check with whoever built the site",
   "Voz": "Voice",
   "Voz do agente": "Agent voice",
-  "Voz do modelo": "Model voice",
   "Voz e vocabulário": "Voice and vocabulary",
   "Voz salva:": "Voice saved:",
   "Vozes": "Voices",
@@ -16032,11 +16031,8 @@
   "Limites:": "Limits:",
   "Chamadas no WhatsApp": "WhatsApp calls",
   "Número {numero} ativo": "Number {numero} active",
-  "Seu compromisso foi remarcado por ligação.": "Your appointment was rescheduled by phone call.",
   "Atendimento:": "Service:",
   "Antes:": "Before:",
-  "Se não foi você, fale com a gente por aqui.": "If this wasn't you, message us here.",
-  "Compromisso remarcado por ligação e o aviso ao contato não foi entregue": "Appointment rescheduled by phone call and the notice to the contact was not delivered",
   "Abra o compromisso e avise o contato do horário novo por outro caminho. Se ele não pediu a mudança, volte o horário.": "Open the appointment and tell the contact about the new time another way. If they did not ask for the change, revert the time.",
   "Motivo: {motivo}": "Reason: {motivo}",
   "o WhatsApp do contato está fora da janela de 24 horas": "the contact's WhatsApp is outside the 24-hour window",
@@ -16056,5 +16052,12 @@
   "Parar": "Stop",
   "A prévia usa a mesma voz, mas na ligação ela pode soar um pouco diferente.": "The preview uses the same voice, but it may sound a little different on the call.",
   "Não consegui gerar a prévia agora. Tente de novo.": "I couldn't generate the preview right now. Try again.",
-  "Muitas prévias em sequência. Espere um minuto e tente de novo.": "Too many previews in a row. Wait a minute and try again."
+  "Muitas prévias em sequência. Espere um minuto e tente de novo.": "Too many previews in a row. Wait a minute and try again.",
+  "Gerando a prévia da voz": "Generating the voice preview",
+  "Não repetir para o mesmo contato por": "Don't repeat for the same contact for",
+  "Deixe vazio para agir a cada ligação perdida. Com um número (1 a 720, até 30 dias), a automação espera esse tempo antes de agir de novo para o mesmo contato.": "Leave empty to act on every missed call. With a number (1 to 720, up to 30 days), the automation waits that long before acting again for the same contact.",
+  "Seu horário foi remarcado na ligação.": "Your appointment time was rescheduled during the call.",
+  "Se você não pediu essa mudança, responda esta mensagem.": "If you didn't ask for this change, reply to this message.",
+  "Aviso de remarcação não entregue": "Rescheduling notice not delivered",
+  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "Appointment rescheduled by phone call; the contact did not receive the notice."
 }

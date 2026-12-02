@@ -36,7 +36,7 @@ window.HTMLElement.prototype.releasePointerCapture = vi.fn();
 
 import { PainelDoGatilho } from "./PainelDaCaixa";
 
-const ROTULO = "Não repetir para o mesmo contato por (horas)";
+const ROTULO = "Não repetir para o mesmo contato por";
 const OPCAO = "Quando uma ligação recebida não for atendida";
 
 function painel(evento: string, tela: TelaDoGatilho, onTela = vi.fn()) {
@@ -66,6 +66,31 @@ describe("gatilho de ligação perdida no desenho da regra", () => {
     const onTela = painel("voice_call.missed", telaDoGatilho({}));
     fireEvent.change(screen.getByLabelText(ROTULO), { target: { value: "12" } });
     expect(onTela).toHaveBeenCalledWith(expect.objectContaining({ repetirAposHoras: "12" }));
+  });
+
+  it("a ajuda está ligada ao campo, a unidade aparece e o texto é o novo", () => {
+    painel("voice_call.missed", telaDoGatilho({}));
+    const campo = screen.getByLabelText(ROTULO);
+    expect(campo.getAttribute("aria-describedby")).toBe("designer-repetir-apos-horas-ligacao-ajuda");
+    const ajuda = document.getElementById("designer-repetir-apos-horas-ligacao-ajuda");
+    expect(ajuda?.textContent).toBe(
+      "Deixe vazio para agir a cada ligação perdida. Com um número (1 a 720, até 30 dias), a automação espera esse tempo antes de agir de novo para o mesmo contato.",
+    );
+    expect(screen.getByText("horas")).toBeTruthy();
+  });
+
+  it("valor fora de 1..720 mostra o erro em linha e marca o campo inválido", () => {
+    painel("voice_call.missed", { ...telaDoGatilho({}), repetirAposHoras: "721" });
+    expect(screen.getByLabelText(ROTULO).getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "As horas sem repetir precisam ser um número inteiro de 1 a 720.",
+    );
+  });
+
+  it("valor dentro da régua ou vazio: sem erro", () => {
+    painel("voice_call.missed", { ...telaDoGatilho({}), repetirAposHoras: "24" });
+    expect(screen.getByLabelText(ROTULO).getAttribute("aria-invalid")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("outro gatilho não mostra o campo de horas", () => {

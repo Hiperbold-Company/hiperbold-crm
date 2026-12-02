@@ -40,6 +40,7 @@ import { X } from "@/lib/ui/icons";
 import {
   INTERVALO_POR_CONTATO_MAX_HORAS,
   INTERVALO_POR_CONTATO_MIN_HORAS,
+  horasDoIntervaloDaTela,
 } from "@/lib/automation/limite-por-contato";
 
 import { EscolhaDePosts } from "./EscolhaDePosts";
@@ -685,33 +686,40 @@ function CamposDaLigacaoPerdida({
 }) {
   const t = useT();
   const [texto, setTexto] = useState(g.repeat_after_hours === undefined ? "" : String(g.repeat_after_hours));
+  const foraDaRegua = texto.trim() !== "" && horasDoIntervaloDaTela(texto, false) === null;
   return (
     <Campo
       id={`${prefixo}-repetir-apos-horas`}
-      rotulo={t("Não repetir para o mesmo contato por (horas)")}
+      rotulo={t("Não repetir para o mesmo contato por")}
       ajuda={t(
-        "Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.",
+        "Deixe vazio para agir a cada ligação perdida. Com um número (1 a 720, até 30 dias), a automação espera esse tempo antes de agir de novo para o mesmo contato.",
       )}
     >
-      <Input
-        id={`${prefixo}-repetir-apos-horas`}
-        type="number"
-        inputMode="numeric"
-        className="w-40"
-        min={INTERVALO_POR_CONTATO_MIN_HORAS}
-        max={INTERVALO_POR_CONTATO_MAX_HORAS}
-        value={texto}
-        onChange={(e) => {
-          const valor = e.target.value;
-          setTexto(valor);
-          // Vazio = sem intervalo (a chave sai). Fora da régua, o schema recusa e o aviso diz os limites.
-          onChange(
-            valor.trim() === ""
-              ? { kind: "missed_call" }
-              : { kind: "missed_call", repeat_after_hours: Number(valor) },
-          );
-        }}
-      />
+      <div className="flex items-center gap-2">
+        <Input
+          id={`${prefixo}-repetir-apos-horas`}
+          type="number"
+          inputMode="numeric"
+          className="w-28"
+          min={INTERVALO_POR_CONTATO_MIN_HORAS}
+          max={INTERVALO_POR_CONTATO_MAX_HORAS}
+          value={texto}
+          aria-describedby={`${prefixo}-repetir-apos-horas-ajuda`}
+          aria-invalid={foraDaRegua || undefined}
+          onChange={(e) => {
+            const valor = e.target.value;
+            setTexto(valor);
+            // Vazio = sem intervalo (a chave sai). Fora da régua, o schema recusa e o aviso diz os limites.
+            onChange(
+              valor.trim() === ""
+                ? { kind: "missed_call" }
+                : { kind: "missed_call", repeat_after_hours: Number(valor) },
+            );
+          }}
+        />
+        <span className="text-sm text-text-muted">{t("horas")}</span>
+      </div>
+      {/* O aviso em linha desta régua já sai do próprio formulário (AutomationTriggerForm). */}
     </Campo>
   );
 }
