@@ -696,9 +696,7 @@ const DA_EMPRESA: RecursoOpcional[] = [
     nivel: "organizacao",
     padrao: "desligado",
     quemDecide: "admin",
-    // Fase 9 (E1): a tela da empresa (`/app/settings/cadencias`) chega na E3; até lá
-    // não há onde ligar pela tela, e o teste de link morto recusa endereço sem página.
-    href: null,
+    href: "/app/settings/cadencias",
     modulo: "cadencias",
     capacidade: "cadencias",
     ler: (f) =>
