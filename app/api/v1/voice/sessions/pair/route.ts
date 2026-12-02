@@ -44,6 +44,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { funcaoVisivel } from "@/lib/hiperbold/acesso-antecipado";
 import { audit } from "@/lib/audit";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
@@ -104,6 +105,11 @@ export async function POST(request: Request): Promise<Response> {
   });
   if (!authz.ok) return authz.response;
   const { user, org: activeOrg } = authz;
+
+  // Função oculta: fora do acesso antecipado a empresa não pareia, nem chamando a rota direto.
+  if (!funcaoVisivel("voz-whatsapp", activeOrg.orgId)) {
+    return fail("not_found", "Recurso não encontrado.", 404, { requestId });
+  }
 
   try {
     const texto = await request.text();

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   erroNaEscrita: null as { message: string } | null,
   audit: vi.fn(),
   guarda: vi.fn(),
+  vozVisivel: true,
   canal: null as {
     id: string;
     wacalls_session_id: string | null;
@@ -31,6 +32,7 @@ vi.mock("@/lib/auth/require-role", () => ({
 }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: async () => null }));
 vi.mock("@/lib/voice/guarda", () => ({ exigirVozLigada: mocks.guarda }));
+vi.mock("@/lib/hiperbold/acesso-antecipado", () => ({ funcaoVisivel: () => mocks.vozVisivel }));
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 vi.mock("@/lib/env", () => ({
@@ -182,6 +184,17 @@ describe("o pareamento cria a sessão uma vez e nunca re-pareia", () => {
     expect((await corpo(res)).error).toMatchObject({ code: "voice_already_paired" });
     expect(mocks.createSession).not.toHaveBeenCalled();
     expect(mocks.deleteSession).not.toHaveBeenCalled();
+  });
+
+  it("empresa fora do acesso antecipado da voz recebe 404 e nada vai ao WaCalls", async () => {
+    mocks.vozVisivel = false;
+    try {
+      expect((await parear({})).status).toBe(404);
+      expect(mocks.createSession).not.toHaveBeenCalled();
+      expect(mocks.listSessions).not.toHaveBeenCalled();
+    } finally {
+      mocks.vozVisivel = true;
+    }
   });
 
   it("parear continua exigindo que a organização tenha ligado a voz", async () => {

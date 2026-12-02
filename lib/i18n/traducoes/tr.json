@@ -12217,5 +12217,6 @@
   "A etapa escolhida não é mais do funil desta etapa (ou foi arquivada). Escolha outra ou «Não mover».": "Seçilen aşama artık bu aşamanın hunisinde değil (veya arşivlendi). Başka birini ya da «Taşıma»yı seçin.",
   "Move o negócio aberto do contato que está na etapa acima, com as mesmas regras do quadro (campos obrigatórios da etapa). Só a resposta do cliente move; mensagem da equipe não.": "Kişinin yukarıdaki aşamada bulunan açık fırsatını panodaki kurallarla (aşamanın zorunlu alanları) taşır. Yalnızca müşterinin yanıtı taşır; ekibin mesajı taşımaz.",
   "O intervalo para não repetir precisa ser um número inteiro de horas entre 1 e 720.": "Tekrarlamama aralığı 1 ile 720 arasında tam sayı saat olmalıdır.",
-  "Escolha só uma opção: rodar no máximo uma vez por contato, ou não repetir por um número de horas.": "Yalnızca bir seçenek seçin: kişi başına en fazla bir kez çalıştır ya da belirli saat boyunca tekrarlama."
+  "Escolha só uma opção: rodar no máximo uma vez por contato, ou não repetir por um número de horas.": "Yalnızca bir seçenek seçin: kişi başına en fazla bir kez çalıştır ya da belirli saat boyunca tekrarlama.",
+  "Quando uma ligação recebida não for atendida": "Gelen bir arama cevapsız kaldığında"
 }

@@ -19,6 +19,7 @@ import {
   STATUS_DE_TOQUE,
   STUCK_CALL_AFTER_MS,
   recoverStuckCalls,
+  NAO_ATENDIDA_POR_NINGUEM,
 } from "@/app/api/v1/cron/recover-stuck-calls/route";
 
 interface Chamada {
@@ -53,6 +54,10 @@ function clientDuble(presas: { id: string; organization_id: string }[], atualiza
         },
         in(col: string, val: unknown) {
           filtros[`in:${col}`] = val;
+          return cadeia;
+        },
+        or(val: string) {
+          filtros["or"] = val;
           return cadeia;
         },
         lt(col: string, val: unknown) {
@@ -121,5 +126,15 @@ describe("recover-stuck-calls", () => {
     const { client } = clientDuble([{ id: "c1", organization_id: ORG_A }], []);
     const r = await recoverStuckCalls(client, AGORA, "req");
     expect(r).toEqual({ scanned: 1, ended: 0, organizations: 0 });
+  });
+
+  it("não encerra a recebida que alguém já atendeu (dono gravado), nem na busca nem no UPDATE", async () => {
+    expect(NAO_ATENDIDA_POR_NINGUEM).toBe("owner_user_id.is.null,direction.eq.outbound");
+    const { client, chamadas } = clientDuble([{ id: "c1", organization_id: ORG_A }]);
+    await recoverStuckCalls(client, AGORA, "req");
+    const busca = chamadas.find((c) => c.op === "select");
+    const update = chamadas.find((c) => c.op === "update");
+    expect(busca!.filtros["or"]).toBe(NAO_ATENDIDA_POR_NINGUEM);
+    expect(update!.filtros["or"]).toBe(NAO_ATENDIDA_POR_NINGUEM);
   });
 });

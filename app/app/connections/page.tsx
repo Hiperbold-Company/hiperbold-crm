@@ -11,7 +11,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
-import { acessoAntecipado, funcaoVisivel } from "@/lib/hiperbold/funcoes-ocultas";
+import { acessoAntecipado, funcaoVisivel } from "@/lib/hiperbold/acesso-antecipado";
 import { marcaDasConexoes } from "@/lib/redesign/conexoes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";

@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { empresaExigeMfa, politicaDaEmpresa, type PapelMinimoDeMfa } from "@/lib/auth/politica-mfa";
 import { listarDispositivosConfiaveis } from "@/lib/auth/dispositivo-confiavel";
 import { SecurityClient } from "./_client";
-import { funcaoVisivel } from "@/lib/hiperbold/funcoes-ocultas";
+import { funcaoVisivel } from "@/lib/hiperbold/acesso-antecipado";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";

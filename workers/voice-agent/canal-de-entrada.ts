@@ -16,19 +16,39 @@
  * carregamento, dias depois (medido em produção em 2026-11-04: 5 linhas de
  * 02/11 tocando, recusar não resolvia).
  *
- * Derivado do `channel.id` por hash, o UUID se recalcula a partir do evento —
+ * Derivado do `channel.id` por HMAC, o UUID se recalcula a partir do evento —
  * sem mapa em memória, então vale também depois de o worker reiniciar.
- * Não é segredo nem autorização: é só correlação, e o AudioSocket só é
- * alcançável pela rede interna do compose.
+ *
+ * O HMAC leva um SEGREDO que só o voice-agent tem. O servidor TCP do AudioSocket
+ * localiza a ligação só pelo UUID do primeiro frame, e o `channel.id` nativo é
+ * adivinhável ("<epoch>.<seq>"): um hash sem segredo deixaria qualquer processo
+ * da rede interna recalcular o UUID e entrar no áudio de uma ligação. O segredo
+ * é `VOICE_AUDIOSOCKET_SECRET` (opcional) e, sem ele, o `INTERNAL_SECRET` que todo
+ * `.env` já tem — nenhum `.env` antigo precisa mudar.
  */
-import { createHash } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 
 /** Prefixo fixo: o mesmo `channel.id` sempre dá o mesmo UUID. */
 const ESPACO = "voice-agent/audiosocket-de-entrada:";
 
-/** UUID (formato v5: SHA-1 + versão/variante) do AudioSocket de uma ligação recebida. */
+/**
+ * Sem nenhuma das variáveis (só acontece fora de uma instalação: `lib/env.ts` exige
+ * `INTERNAL_SECRET`), um segredo sorteado por processo: continua imprevisível, e só
+ * perde a correlação depois de reiniciar.
+ */
+const SEGREDO_DO_PROCESSO = randomBytes(32).toString("hex");
+
+function segredoDoAudioSocket(): string {
+  return (
+    process.env.VOICE_AUDIOSOCKET_SECRET?.trim() ||
+    process.env.INTERNAL_SECRET?.trim() ||
+    SEGREDO_DO_PROCESSO
+  );
+}
+
+/** UUID (formato v5: HMAC-SHA256 truncado + versão/variante) do AudioSocket de uma ligação recebida. */
 export function uuidDoAudioSocketDeEntrada(channelId: string): string {
-  const b = createHash("sha1").update(ESPACO + channelId).digest().subarray(0, 16);
+  const b = createHmac("sha256", segredoDoAudioSocket()).update(ESPACO + channelId).digest().subarray(0, 16);
   b[6] = (b[6]! & 0x0f) | 0x50;
   b[8] = (b[8]! & 0x3f) | 0x80;
   const h = b.toString("hex");

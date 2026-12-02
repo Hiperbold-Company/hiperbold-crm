@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { idsDaLinhaDoCanal, uuidDoAudioSocketDeEntrada } from "./canal-de-entrada";
 
@@ -24,5 +26,33 @@ describe("idsDaLinhaDoCanal", () => {
       "1789081888.0",
       uuidDoAudioSocketDeEntrada("1789081888.0"),
     ]);
+  });
+});
+
+describe("o UUID não se reproduz sem o segredo", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("o hash sem segredo do mesmo channel.id não dá o UUID", () => {
+    vi.stubEnv("VOICE_AUDIOSOCKET_SECRET", "segredo-do-voice-agent");
+    const semSegredo = createHash("sha1").update("voice-agent/audiosocket-de-entrada:1789081888.0").digest("hex");
+    const uuid = uuidDoAudioSocketDeEntrada("1789081888.0").replace(/-/g, "");
+    expect(uuid.slice(0, 12)).not.toBe(semSegredo.slice(0, 12));
+  });
+
+  it("segredos diferentes dão UUIDs diferentes para o mesmo canal", () => {
+    vi.stubEnv("VOICE_AUDIOSOCKET_SECRET", "segredo-a");
+    const a = uuidDoAudioSocketDeEntrada("1789081888.0");
+    vi.stubEnv("VOICE_AUDIOSOCKET_SECRET", "segredo-b");
+    expect(uuidDoAudioSocketDeEntrada("1789081888.0")).not.toBe(a);
+  });
+
+  it("sem VOICE_AUDIOSOCKET_SECRET usa o INTERNAL_SECRET, e continua reencontrando o canal", () => {
+    vi.stubEnv("VOICE_AUDIOSOCKET_SECRET", "");
+    vi.stubEnv("INTERNAL_SECRET", "segredo-interno");
+    const primeiro = uuidDoAudioSocketDeEntrada("1789081888.7");
+    expect(primeiro).toMatch(FORMATO_UUID);
+    expect(idsDaLinhaDoCanal("1789081888.7")).toContain(primeiro);
+    vi.stubEnv("INTERNAL_SECRET", "outro-segredo");
+    expect(uuidDoAudioSocketDeEntrada("1789081888.7")).not.toBe(primeiro);
   });
 });

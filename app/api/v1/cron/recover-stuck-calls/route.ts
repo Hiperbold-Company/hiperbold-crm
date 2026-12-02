@@ -58,6 +58,16 @@ export interface RecoverCallsResult {
 }
 
 /**
+ * A recebida que alguém JÁ ATENDEU não é presa, mesmo com `status` ainda em
+ * toque. No WaCalls, o "Atender" da tela grava só `owner_user_id`
+ * (`voice/calls/[id]/accept`); quem grava `connected` é o evento do upstream.
+ * Se esse evento se perde, a linha fica `ringing` com dono — e encerrá-la
+ * derrubaria a ligação em andamento na tela. A feita (outbound) nasce com dono
+ * e segue sendo encerrada quando presa.
+ */
+export const NAO_ATENDIDA_POR_NINGUEM = "owner_user_id.is.null,direction.eq.outbound";
+
+/**
  * Separado do handler HTTP para o teste exercitar a REGRA sem montar
  * request/auth.
  */
@@ -75,6 +85,7 @@ export async function recoverStuckCalls(
     .from("voice_calls")
     .select("id, organization_id")
     .in("status", [...STATUS_DE_TOQUE])
+    .or(NAO_ATENDIDA_POR_NINGUEM)
     .lt("created_at", cutoff)
     .limit(SCAN_LIMIT);
 
@@ -99,6 +110,7 @@ export async function recoverStuckCalls(
       .in("id", ids)
       .eq("organization_id", orgId)
       .in("status", [...STATUS_DE_TOQUE])
+      .or(NAO_ATENDIDA_POR_NINGUEM)
       .select("id");
 
     if (updErr) {

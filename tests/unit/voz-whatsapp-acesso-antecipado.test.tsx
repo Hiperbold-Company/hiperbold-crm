@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { funcaoOculta, funcaoVisivel } from "@/lib/hiperbold/funcoes-ocultas";
+import { funcaoOculta } from "@/lib/hiperbold/funcoes-ocultas";
+import { funcaoVisivel } from "@/lib/hiperbold/acesso-antecipado";
 
 const h = vi.hoisted(() => ({ busca: "" }));
 vi.mock("next/navigation", () => ({

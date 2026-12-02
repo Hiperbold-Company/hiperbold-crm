@@ -30285,6 +30285,7 @@ export const DICIONARIO: Traducoes = {
   "Move o negócio aberto do contato que está na etapa acima, com as mesmas regras do quadro (campos obrigatórios da etapa). Só a resposta do cliente move; mensagem da equipe não.": { es: "Mueve el negocio abierto del contacto que está en la etapa de arriba, con las mismas reglas del tablero (campos obligatorios de la etapa). Solo la respuesta del cliente mueve; el mensaje del equipo no." },
   "O intervalo para não repetir precisa ser um número inteiro de horas entre 1 e 720.": { es: "El intervalo para no repetir debe ser un número entero de horas entre 1 y 720." },
   "Escolha só uma opção: rodar no máximo uma vez por contato, ou não repetir por um número de horas.": { es: "Elija solo una opción: ejecutar como máximo una vez por contacto, o no repetir durante un número de horas." },
+  "Quando uma ligação recebida não for atendida": { es: "Cuando una llamada recibida no sea atendida" },
 };
 
 /**
