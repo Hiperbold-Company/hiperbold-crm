@@ -42,9 +42,10 @@ import {
 import { moedaDoCampo } from "@/lib/leads/campo-de-moeda";
 import { importarOpcoesCsv } from "@/lib/leads/campos-pesquisaveis";
 import { MOEDA_PADRAO } from "@/lib/money";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { ROTULOS_DO_TIPO, rotuloDoTipo } from "@/lib/schemas/rotulos-do-campo";
 import { MOEDAS_DO_CAMPO } from "@/lib/schemas/settings";
-import { CaretDown, Plus, Trash } from "@/lib/ui/icons";
+import { CaretDown, Lock, Plus, Trash } from "@/lib/ui/icons";
 
 type Opcao = { value: string; label: string; aliases?: string[] };
 
@@ -336,6 +337,37 @@ function Interruptor({
   ajuda?: string;
 }) {
   const idDaAjuda = ajuda ? `${id}-ajuda` : undefined;
+  const redesign = useRedesign();
+  if (redesign) {
+    // Linha de ajuste do v49: texto à esquerda, interruptor à direita.
+    return (
+      <div
+        data-rd-campos="interruptor"
+        data-travado={desabilitado ? "true" : undefined}
+        className={`flex gap-3.5 border-t border-border py-2.5 ${ajuda ? "items-start" : "items-center"}`}
+      >
+        <div className="min-w-0 flex-1">
+          <Label htmlFor={id} className={`text-sm font-semibold ${desabilitado ? "text-muted-foreground" : ""}`}>
+            {rotulo}
+          </Label>
+          {ajuda && (
+            <p id={idDaAjuda} className="mt-0.5 flex items-start gap-1 text-xs leading-snug text-muted-foreground">
+              {desabilitado ? <Lock aria-hidden className="mt-px size-3 shrink-0" /> : null}
+              <span>{ajuda}</span>
+            </p>
+          )}
+        </div>
+        <Switch
+          id={id}
+          checked={marcado}
+          onCheckedChange={aoMudar}
+          disabled={desabilitado}
+          aria-describedby={idDaAjuda}
+          className={ajuda ? "mt-0.5" : undefined}
+        />
+      </div>
+    );
+  }
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-2">
