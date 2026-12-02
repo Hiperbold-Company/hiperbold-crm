@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useT } from "@/hooks/i18n/useT";
 import { centavosDoTexto, textoDosCentavos } from "@/lib/metas/receita";
@@ -213,7 +214,7 @@ export function FormularioDaMeta({
             {naEquipe.map((membro) => (
               // O nome é dado da pessoa: não passa por `t()`.
               <option key={membro.user_id} value={membro.user_id}>
-                {membro.full_name ?? `${t("Pessoa sem nome")} · ${membro.user_id.slice(0, 8)}`}
+                {rotuloDoMembro(membro, t)}
               </option>
             ))}
             {/* Quem saiu com a tela aberta continua escolhido até a troca, marcado. */}

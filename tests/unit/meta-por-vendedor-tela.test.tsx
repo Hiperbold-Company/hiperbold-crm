@@ -200,7 +200,9 @@ describe("FormularioDaMeta — de quem é a meta", () => {
     const opcoes = Array.from(seletor().options).map((o) => o.textContent);
     expect(opcoes[0]).toBe("Empresa (todos)");
     expect(opcoes).toContain("Ana Souza");
-    expect(opcoes.some((o) => o?.startsWith("Pessoa sem nome · 22222222"))).toBe(true);
+    // Sem nome: a régua única de rótulo de membro (Atendente + sufixo estável), nunca o uuid.
+    expect(opcoes.some((o) => /^Atendente [0-9A-Z]{4}$/.test(o ?? ""))).toBe(true);
+    expect(opcoes.some((o) => o?.includes("22222222"))).toBe(false);
     expect(opcoes.some((o) => /funil/i.test(o ?? ""))).toBe(false);
   });
 

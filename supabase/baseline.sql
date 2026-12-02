@@ -109837,18 +109837,51 @@ create index if not exists crm_metas_org_periodo_idx
 
 alter table public.crm_metas enable row level security;
 
+-- As policies de crm_metas nascem JÁ na forma final da migration 1052 (meta por vendedor),
+-- que precisa da coluna `vendedor_id`: a coluna (idempotente) vem antes, igual à 1052.
+-- Uma forma intermediária mais larga reabriria a janela a cada update.sh, e sem policy
+-- aqui a trava de MFA da 1006 (que varre as tabelas com policy) pularia a tabela na instalação nova.
+alter table public.crm_metas
+  add column if not exists vendedor_id uuid references auth.users (id) on delete cascade;
+
 drop policy if exists crm_metas_select on public.crm_metas;
 create policy crm_metas_select on public.crm_metas
   for select using (
-    (organization_id in (select public.fn_user_org_ids())) or (select public.fn_is_platform_admin())
+    (select public.fn_is_platform_admin())
+    or (
+      organization_id in (select public.fn_user_org_ids())
+      and (
+        vendedor_id is null
+        or vendedor_id = (select auth.uid())
+        or organization_id in (select public.fn_orgs_com_visao_total())
+      )
+    )
   );
 
+-- Escrita: o dono da meta tem de ser MEMBRO ATIVO da organização e não ser viewer. A regra
+-- já valia na Server Action definirMetaMensal; aqui vai para o banco, porque a REST direta
+-- deixaria um manager gravar o id de qualquer usuário (outra organização, revogado, leitor).
+-- A subconsulta em user_organizations roda sob a RLS de quem grava: manager+ lê o roster
+-- inteiro da organização (user_orgs_select, migration 0044), então o caso legítimo passa.
+-- O `using` do update não muda: só a linha NOVA precisa de dono válido.
 drop policy if exists crm_metas_insert on public.crm_metas;
 create policy crm_metas_insert on public.crm_metas
   for insert with check (
-    (select public.fn_is_platform_admin_full())
-    or ((organization_id in (select public.fn_user_org_ids()))
-        and public.fn_role_at_least(organization_id, 'manager'))
+    (
+      (select public.fn_is_platform_admin_full())
+      or ((organization_id in (select public.fn_user_org_ids()))
+          and public.fn_role_at_least(organization_id, 'manager'))
+    )
+    and (
+      vendedor_id is null
+      or exists (
+        select 1 from public.user_organizations uo
+         where uo.organization_id = crm_metas.organization_id
+           and uo.user_id = crm_metas.vendedor_id
+           and uo.revoked_at is null
+           and uo.role <> 'viewer'
+      )
+    )
   );
 
 drop policy if exists crm_metas_write on public.crm_metas;
@@ -109859,9 +109892,21 @@ create policy crm_metas_write on public.crm_metas
         and public.fn_role_at_least(organization_id, 'manager'))
   )
   with check (
-    (select public.fn_is_platform_admin_full())
-    or ((organization_id in (select public.fn_user_org_ids()))
-        and public.fn_role_at_least(organization_id, 'manager'))
+    (
+      (select public.fn_is_platform_admin_full())
+      or ((organization_id in (select public.fn_user_org_ids()))
+          and public.fn_role_at_least(organization_id, 'manager'))
+    )
+    and (
+      vendedor_id is null
+      or exists (
+        select 1 from public.user_organizations uo
+         where uo.organization_id = crm_metas.organization_id
+           and uo.user_id = crm_metas.vendedor_id
+           and uo.revoked_at is null
+           and uo.role <> 'viewer'
+      )
+    )
   );
 
 -- `ALTER DEFAULT PRIVILEGES … GRANT ALL ON TABLES TO anon` do baseline alcança
