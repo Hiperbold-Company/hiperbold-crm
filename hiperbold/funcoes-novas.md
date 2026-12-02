@@ -128,6 +128,7 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 ## Atenção na publicação
 
 - **Migration 1068 (custo do produto só para gerente): ordem invertida.** Publicar o código primeiro, conferir o deploy, e só então aplicar a 1068 no banco de produção. As demais migrations seguem a regra de sempre (banco antes do deploy).
+- **Migration 1072 (configurações da empresa em lote):** antes de aplicar na produção, conferir o dono das funções (`select proname, proowner::regrole from pg_proc where proname in ('fn_atualizar_setting_da_organizacao','fn_settings_da_organizacao_aplicar','fn_settings_da_organizacao_exigir_permissao')`): os três têm de ter o mesmo dono, senão cerca de 20 telas de configuração passam a falhar ao salvar.
 
 ## Ajustes pedidos durante os testes do Filipe
 
