@@ -334,6 +334,20 @@ describe("D-113 e D-163: tabelas do servidor", () => {
 });
 
 describe("D-129: emit_event", () => {
+  // 1071: evento de negócio pedido por login exige um negócio que a pessoa enxerga; o
+  // controle positivo do agent aponta um negócio de verdade, dele, na organização.
+  beforeAll(() => {
+    sql(`
+      insert into public.crm_pipelines (id, organization_id, name, slug)
+        values ('09230001-f0f0-4000-8000-0000000000a1', '${ORG}', 'Funil lote6', 'lote6') on conflict do nothing;
+      insert into public.crm_stages (id, organization_id, pipeline_id, name, slug, position)
+        values ('09230001-f0f0-4000-8000-0000000000a2', '${ORG}', '09230001-f0f0-4000-8000-0000000000a1', 'Novo', 'novo', 1000)
+        on conflict do nothing;
+      insert into public.crm_leads (id, organization_id, pipeline_id, stage_id, title, owner_user_id)
+        values ('09230001-f0f0-4000-8000-000000000001', '${ORG}', '09230001-f0f0-4000-8000-0000000000a1',
+                '09230001-f0f0-4000-8000-0000000000a2', 'Negócio lote6', '${AGENT}') on conflict do nothing;`);
+  });
+
   const emite = (usuario: string, tipo: string, org: string | null, entidade = "09230001-f0f0-4000-8000-000000000001") =>
     como(
       usuario,
