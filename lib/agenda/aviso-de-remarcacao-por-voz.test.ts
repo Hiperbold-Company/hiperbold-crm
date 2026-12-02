@@ -19,9 +19,16 @@ import { OrgNaoOperanteError } from "@/lib/organizacao/operante";
 import {
   ACAO_AVISO_ENVIADO,
   ACAO_AVISO_NAO_ENVIADO,
+  CHAVE_DA_FALHA,
   CHAVE_DA_RESERVA,
+  CHAVE_DO_ENVIO,
   EVENTO_AVISO_DE_REMARCACAO_POR_VOZ,
+  KIND_AVISO_DE_REMARCACAO_NAO_ENTREGUE,
+  MOTIVO_ABRE_ITEM_NA_CENTRAL,
   aplicaAvisoDeRemarcacaoPorVoz,
+  gravarItemNaCentral,
+  textoDoItemNaCentral,
+  type ItemNaCentral,
   publicarAvisoDeRemarcacaoPorVoz,
   textoDoAvisoDeRemarcacaoPorVoz,
   type DepsDoAvisoDeRemarcacao,
@@ -35,6 +42,8 @@ interface Banco {
   tabelas: Record<string, Linha[]>;
   consultas: Array<{ tabela: string; op: string; filtros: Array<[string, unknown]> }>;
   falhaNoInsert?: boolean;
+  /** Código do erro devolvido pelo insert (ex.: '23505' do índice único). */
+  codigoNoInsert?: string;
 }
 
 function valor(linha: Linha, coluna: string): unknown {
@@ -70,7 +79,7 @@ function clienteDe(banco: Banco): never {
         update: (p: Linha) => ((op = "update"), (patch = p), q),
         insert: async (l: Linha) => {
           banco.consultas.push({ tabela, op: "insert", filtros: [] });
-          if (banco.falhaNoInsert) return { error: { message: "insert falhou" } };
+          if (banco.falhaNoInsert) return { error: { message: "insert falhou", code: banco.codigoNoInsert } };
           linhas().push({ id: `ev-${linhas().length + 1}`, metadata: {}, ...structuredClone(l) });
           return { error: null };
         },
@@ -115,12 +124,13 @@ function bancoPadrao(ajuste: (t: Record<string, Linha[]>) => void = () => undefi
         title: "Retorno — exame de HIV",
         starts_at: NOVO,
         status: "confirmed",
+        revision: 3,
         time_zone: "America/Sao_Paulo",
         calendar_event_types: { name: "Consulta inicial", reminder_channel_session_id: null },
       },
     ],
     voice_calls: [{ id: LIGACAO, organization_id: ORG, contact_id: CONTATO }],
-    contacts: [{ id: CONTATO, organization_id: ORG, phone_number: "+5511999990000", is_blocked: false, is_personal: false }],
+    contacts: [{ id: CONTATO, organization_id: ORG, phone_number: "+5511999990000", is_blocked: false, is_personal: false, is_anonymized: false }],
     organizations: [{ id: ORG, timezone: "America/Sao_Paulo", locale: "pt-BR" }],
     event_log: [],
   };
@@ -154,6 +164,7 @@ function evento(banco: Banco, payload: Linha = {}, org = ORG): EventRow {
 function depsDe(banco: Banco, ajuste: Partial<DepsDoAvisoDeRemarcacao> = {}) {
   const enviados: EnvioDoAviso[] = [];
   const auditoria: Array<{ action: string; metadata: Record<string, unknown> }> = [];
+  const itens: ItemNaCentral[] = [];
   const deps: DepsDoAvisoDeRemarcacao = {
     admin: clienteDe(banco),
     clock: () => new Date("2030-01-06T15:00:00.000Z"),
@@ -163,10 +174,13 @@ function depsDe(banco: Banco, ajuste: Partial<DepsDoAvisoDeRemarcacao> = {}) {
     enviar: async (e) => {
       enviados.push(e);
     },
+    abrirItemNaCentral: async (item) => {
+      itens.push(item);
+    },
     audita: (e) => auditoria.push({ action: e.action, metadata: e.metadata }),
     ...ajuste,
   };
-  return { deps, enviados, auditoria };
+  return { deps, enviados, auditoria, itens };
 }
 
 // ─── o texto ────────────────────────────────────────────────────────────────
@@ -303,6 +317,7 @@ describe("handler do aviso de remarcação por voz", () => {
       detail: "erro_no_envio",
     });
     expect(auditoria[0]).toMatchObject({ metadata: { motivo: "erro_no_envio" } });
+    expect(banco.tabelas.event_log![0]!.metadata).toHaveProperty(CHAVE_DA_FALHA);
     await expect(aplicaAvisoDeRemarcacaoPorVoz(deps, row)).resolves.toMatchObject({ detail: "ja_reservado" });
   });
 
@@ -341,6 +356,218 @@ describe("handler do aviso de remarcação por voz", () => {
 });
 
 // ─── a emissão ──────────────────────────────────────────────────────────────
+
+describe("aviso que não sai: item na Central", () => {
+  it.each([
+    ["sem_canal"],
+    ["canal_fora_da_janela_24h"],
+    ["remetente_ambiguo"],
+    ["canal_indicado_indisponivel"],
+  ] as const)("%s: abre UM item ligado ao compromisso e à revisão", async (motivo) => {
+    const banco = bancoPadrao();
+    const { deps, enviados, itens } = depsDe(banco, {
+      remetente: vi.fn(async () => ({ canal: null, motivo })) as never,
+    });
+    const r = await aplicaAvisoDeRemarcacaoPorVoz(deps, evento(banco));
+    expect(r).toMatchObject({ status: "skipped", detail: motivo });
+    expect(enviados).toHaveLength(0);
+    expect(itens).toEqual([{ organizationId: ORG, appointmentId: COMPROMISSO, contactId: CONTATO, revision: 3, motivo }]);
+  });
+
+  it("erro no envio abre o item uma vez, e a volta do dreno não abre outro", async () => {
+    const banco = bancoPadrao();
+    const { deps, itens } = depsDe(banco, {
+      enviar: async () => {
+        throw new Error("provedor fora");
+      },
+    });
+    const row = evento(banco);
+    await aplicaAvisoDeRemarcacaoPorVoz(deps, row);
+    await aplicaAvisoDeRemarcacaoPorVoz(deps, row);
+    expect(itens).toEqual([{ organizationId: ORG, appointmentId: COMPROMISSO, contactId: CONTATO, revision: 3, motivo: "erro_no_envio" }]);
+  });
+
+  it.each([
+    ["contato bloqueado", (t: Record<string, Linha[]>) => (t.contacts![0]!.is_blocked = true)],
+    ["contato pessoal", (t: Record<string, Linha[]>) => (t.contacts![0]!.is_personal = true)],
+    ["contato anonimizado", (t: Record<string, Linha[]>) => (t.contacts![0]!.is_anonymized = true)],
+    ["compromisso cancelado", (t: Record<string, Linha[]>) => (t.calendar_appointments![0]!.status = "cancelled")],
+    [
+      "remarcado de novo depois",
+      (t: Record<string, Linha[]>) => (t.calendar_appointments![0]!.starts_at = "2030-01-09T12:00:00.000Z"),
+    ],
+  ])("%s: não abre item (não enviar é o certo)", async (_nome, ajuste) => {
+    const banco = bancoPadrao(ajuste);
+    const { deps, itens } = depsDe(banco, {
+      remetente: vi.fn(async () => ({ canal: null, motivo: "sem_canal" as const })) as never,
+    });
+    await aplicaAvisoDeRemarcacaoPorVoz(deps, evento(banco));
+    expect(itens).toHaveLength(0);
+  });
+
+  it("modo leitura não abre item", async () => {
+    const banco = bancoPadrao();
+    const { deps, itens } = depsDe(banco, { modoLeitura: async () => true });
+    const r = await aplicaAvisoDeRemarcacaoPorVoz(deps, evento(banco));
+    expect(r).toMatchObject({ detail: "assinatura_suspensa" });
+    expect(itens).toHaveLength(0);
+  });
+
+  it("organização parada no meio do envio não abre item", async () => {
+    const banco = bancoPadrao();
+    const { deps, itens } = depsDe(banco, {
+      enviar: async () => {
+        throw new OrgNaoOperanteError(ORG, "suspended" as never);
+      },
+    });
+    await aplicaAvisoDeRemarcacaoPorVoz(deps, evento(banco));
+    expect(itens).toHaveLength(0);
+  });
+
+  it("o mapa de motivos segue o briefing do dono: os de contramedida abrem, os de 'não enviar é o certo' não", () => {
+    for (const m of ["canal_fora_da_janela_24h", "remetente_ambiguo", "sem_canal", "erro_no_envio", "reservado_sem_envio"] as const) {
+      expect(MOTIVO_ABRE_ITEM_NA_CENTRAL[m], m).toBe(true);
+    }
+    for (const m of [
+      "contato_bloqueado",
+      "contato_pessoal",
+      "contato_anonimizado",
+      "assinatura_suspensa",
+      "compromisso_cancelado",
+    ] as const) {
+      expect(MOTIVO_ABRE_ITEM_NA_CENTRAL[m], m).toBe(false);
+    }
+  });
+});
+
+describe("contato anonimizado (LGPD)", () => {
+  it("não recebe aviso e registra o motivo", async () => {
+    const banco = bancoPadrao((t) => (t.contacts![0]!.is_anonymized = true));
+    const { deps, enviados, auditoria } = depsDe(banco);
+    const r = await aplicaAvisoDeRemarcacaoPorVoz(deps, evento(banco));
+    expect(r).toMatchObject({ status: "skipped", detail: "contato_anonimizado" });
+    expect(enviados).toHaveLength(0);
+    expect(auditoria[0]).toMatchObject({ metadata: { motivo: "contato_anonimizado" } });
+  });
+});
+
+describe("reserva sem confirmação de envio", () => {
+  const AGORA = new Date("2030-01-06T15:00:00.000Z");
+  function reservadoHa(banco: Banco, minutos: number, extra: Linha = {}): EventRow {
+    const row = evento(banco);
+    const meta = { [CHAVE_DA_RESERVA]: new Date(AGORA.getTime() - minutos * 60_000).toISOString(), ...extra };
+    banco.tabelas.event_log![0]!.metadata = meta;
+    return { ...row, metadata: meta };
+  }
+
+  it("o envio que deu certo grava a marca de envio", async () => {
+    const banco = bancoPadrao();
+    const { deps } = depsDe(banco);
+    await aplicaAvisoDeRemarcacaoPorVoz(deps, evento(banco));
+    expect(banco.tabelas.event_log![0]!.metadata).toHaveProperty(CHAVE_DO_ENVIO);
+  });
+
+  it("reserva antiga sem envio vira item na Central (o envio morreu no meio)", async () => {
+    const banco = bancoPadrao();
+    const { deps, enviados, itens } = depsDe(banco);
+    const r = await aplicaAvisoDeRemarcacaoPorVoz(deps, reservadoHa(banco, 30));
+    expect(r).toMatchObject({ status: "skipped", detail: "reservado_sem_envio" });
+    expect(enviados).toHaveLength(0);
+    expect(itens).toEqual([{ organizationId: ORG, appointmentId: COMPROMISSO, contactId: CONTATO, revision: 3, motivo: "reservado_sem_envio" }]);
+  });
+
+  it("reserva recente sem envio: volta depois, sem item (o outro dreno pode estar enviando)", async () => {
+    const banco = bancoPadrao();
+    const { deps, itens } = depsDe(banco);
+    const r = await aplicaAvisoDeRemarcacaoPorVoz(deps, reservadoHa(banco, 2));
+    expect(r).toMatchObject({ status: "retry", retry_at: "2030-01-06T15:08:00.000Z" });
+    expect(itens).toHaveLength(0);
+  });
+
+  it("reserva antiga com a mensagem gravada (a marca se perdeu): não abre item", async () => {
+    const banco = bancoPadrao((t) => {
+      t.messages = [{ id: "m-1", organization_id: ORG, metadata: { aviso_de_remarcacao_por_voz: "ev-1" } }];
+    });
+    const { deps, itens } = depsDe(banco);
+    const r = await aplicaAvisoDeRemarcacaoPorVoz(deps, reservadoHa(banco, 30));
+    expect(r).toMatchObject({ status: "skipped", detail: "ja_reservado" });
+    expect(itens).toHaveLength(0);
+  });
+
+  it("mensagem de OUTRA organização com o mesmo id não conta como envio", async () => {
+    const banco = bancoPadrao((t) => {
+      t.messages = [{ id: "m-1", organization_id: OUTRA_ORG, metadata: { aviso_de_remarcacao_por_voz: "ev-1" } }];
+    });
+    const { deps, itens } = depsDe(banco);
+    await aplicaAvisoDeRemarcacaoPorVoz(deps, reservadoHa(banco, 30));
+    expect(itens).toHaveLength(1);
+  });
+
+  it("reserva com marca de envio: não abre item", async () => {
+    const banco = bancoPadrao();
+    const { deps, itens } = depsDe(banco);
+    const r = await aplicaAvisoDeRemarcacaoPorVoz(deps, reservadoHa(banco, 30, { [CHAVE_DO_ENVIO]: AGORA.toISOString() }));
+    expect(r).toMatchObject({ detail: "ja_reservado" });
+    expect(itens).toHaveLength(0);
+  });
+});
+
+describe("texto e gravação do item da Central", () => {
+  it("diz o que aconteceu e o motivo legível, sem nome, telefone nem título", () => {
+    const { titulo, corpo } = textoDoItemNaCentral("canal_fora_da_janela_24h");
+    expect(titulo).toBe("Compromisso remarcado por ligação e o aviso ao contato não foi entregue");
+    expect(corpo).toBe("Motivo: o WhatsApp do contato está fora da janela de 24 horas");
+  });
+
+  it("segue o idioma da organização", () => {
+    const { titulo, corpo } = textoDoItemNaCentral("sem_canal", "es");
+    expect(titulo).toBe("Cita reprogramada por llamada y el aviso al contacto no fue entregado");
+    expect(corpo).toBe("Motivo: no hay conexión de WhatsApp activa para enviar");
+  });
+
+  it("grava o kind da Central ligado ao compromisso e à revisão, no idioma da organização", async () => {
+    const banco = bancoPadrao((t) => (t.organizations![0]!.locale = "es"));
+    await gravarItemNaCentral(clienteDe(banco), {
+      organizationId: ORG,
+      appointmentId: COMPROMISSO,
+      contactId: CONTATO,
+      revision: 3,
+      motivo: "erro_no_envio",
+    });
+    expect(banco.tabelas.agent_inbox_items).toEqual([
+      expect.objectContaining({
+        organization_id: ORG,
+        kind: KIND_AVISO_DE_REMARCACAO_NAO_ENTREGUE,
+        ref_kind: "appointment",
+        ref_id: COMPROMISSO,
+        appointment_revision: 3,
+        status: "open",
+        title: "Cita reprogramada por llamada y el aviso al contacto no fue entregado",
+        body: "Motivo: el envío falló",
+      }),
+    ]);
+  });
+
+  it("contato anonimizado na hora de gravar: não grava item (LGPD, #701)", async () => {
+    const banco = bancoPadrao((t) => (t.contacts![0]!.is_anonymized = true));
+    await gravarItemNaCentral(clienteDe(banco), {
+      organizationId: ORG,
+      appointmentId: COMPROMISSO,
+      contactId: CONTATO,
+      revision: 3,
+      motivo: "sem_canal",
+    });
+    expect(banco.tabelas.agent_inbox_items ?? []).toHaveLength(0);
+  });
+
+  it("item repetido (23505 do índice da revisão) e falha do banco não lançam", async () => {
+    const item = { organizationId: ORG, appointmentId: COMPROMISSO, contactId: CONTATO, revision: 3, motivo: "sem_canal" as const };
+    const repetido = { ...bancoPadrao(), falhaNoInsert: true, codigoNoInsert: "23505" };
+    await expect(gravarItemNaCentral(clienteDe(repetido), item)).resolves.toBeUndefined();
+    const quebrado = { ...bancoPadrao(), falhaNoInsert: true };
+    await expect(gravarItemNaCentral(clienteDe(quebrado), item)).resolves.toBeUndefined();
+  });
+});
 
 describe("publicação do pedido de aviso", () => {
   const remarcacao = {

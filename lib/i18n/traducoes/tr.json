@@ -12566,5 +12566,14 @@
   "Seu compromisso foi remarcado por ligação.": "Randevunuz telefon görüşmesiyle yeniden planlandı.",
   "Atendimento:": "Hizmet:",
   "Antes:": "Önce:",
-  "Se não foi você, fale com a gente por aqui.": "Bu siz değilseniz, bize buradan yazın."
+  "Se não foi você, fale com a gente por aqui.": "Bu siz değilseniz, bize buradan yazın.",
+  "Compromisso remarcado por ligação e o aviso ao contato não foi entregue": "Randevu telefonla yeniden planlandı ve kişiye bildirim iletilmedi",
+  "Abra o compromisso e avise o contato do horário novo por outro caminho. Se ele não pediu a mudança, volte o horário.": "Randevuyu açın ve kişiye yeni saati başka bir yoldan bildirin. Değişikliği istemediyse saati geri alın.",
+  "Motivo: {motivo}": "Neden: {motivo}",
+  "o WhatsApp do contato está fora da janela de 24 horas": "kişinin WhatsApp'ı 24 saatlik pencerenin dışında",
+  "há mais de um número que poderia enviar e nenhum foi escolhido no tipo de atendimento": "gönderebilecek birden fazla numara var ve hizmet türünde hiçbiri seçilmedi",
+  "não há conexão de WhatsApp ativa para enviar": "göndermek için etkin bir WhatsApp bağlantısı yok",
+  "o número escolhido no tipo de atendimento não está disponível": "hizmet türünde seçilen numara kullanılamıyor",
+  "o envio falhou": "gönderim başarısız oldu",
+  "o envio começou e não foi confirmado": "gönderim başladı ve onaylanmadı"
 }

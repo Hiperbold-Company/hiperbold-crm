@@ -34,8 +34,9 @@
  *
  * ## O payload não é confiável
  *
- * `emit_event` aceita tipo novo de qualquer membro `agent` da organização. Por
- * isso o handler não acredita no payload: confere na linha REAL do compromisso
+ * O tipo é reservado ao servidor no `emit_event` (migration 1069: login recebe
+ * 42501), mas quem tem a chave de serviço ainda escreve no `event_log`, e o
+ * payload é dado de outro processo. Por isso o handler não acredita nele: confere na linha REAL do compromisso
  * (da organização do evento, do contato, não cancelado, já no horário novo) e
  * na linha REAL de `voice_calls` (mesma organização e mesmo contato).
  *
@@ -45,6 +46,18 @@
  * horário novo; e o handler reserva o envio no próprio evento (compare-and-swap em
  * `event_log.metadata`) ANTES de enviar — como o carimbo do lembrete: o envio
  * que falha não é refeito, porque aviso repetido é pior que um a menos.
+ *
+ * ## O aviso que não sai abre item na Central
+ *
+ * Quando o motivo deixa a remarcação SEM contramedida (fora da janela de 24 h,
+ * remetente ambíguo, sem canal, canal indicado fora, erro no envio, ou envio
+ * reservado que nunca se confirmou), a equipe recebe um item na Central
+ * (`aviso_de_remarcacao_nao_entregue`, ligado ao compromisso). Um por
+ * remarcação: `appointment_revision` + `inbox_appointment_revision_unique`.
+ * Contato bloqueado, pessoal ou anonimizado, modo leitura e compromisso
+ * cancelado ou mudado NÃO abrem item: ali não enviar é o comportamento certo.
+ * O mapa `MOTIVO_ABRE_ITEM_NA_CENTRAL` é exaustivo: motivo novo sem decisão é
+ * erro de compilação.
  *
  * ## NENHUM DESFECHO DE ESTADO DE MUNDO É `error`
  *
@@ -71,6 +84,13 @@ export const EVENTO_AVISO_DE_REMARCACAO_POR_VOZ = "appointment.voice_reschedule_
 export const AVISO_DE_REMARCACAO_POR_VOZ_HANDLER_KEY = "agenda-aviso-de-remarcacao-por-voz.v1";
 /** A reserva do envio, gravada em `event_log.metadata` do próprio evento. */
 export const CHAVE_DA_RESERVA = "aviso_de_remarcacao_reservado_em";
+/** Gravada depois do envio que deu certo: separa "reservado e saiu" de "reservado e morreu no meio". */
+export const CHAVE_DO_ENVIO = "aviso_de_remarcacao_enviado_em";
+/** Quanto uma reserva sem confirmação de envio espera antes de virar item na Central. */
+/** Gravada quando o envio reservado falhou e o desfecho já foi tratado (item aberto, audit feito). */
+export const CHAVE_DA_FALHA = "aviso_de_remarcacao_falhou_em";
+export const ESPERA_DA_RESERVA_SEM_ENVIO_MS = 10 * 60 * 1000;
+export const KIND_AVISO_DE_REMARCACAO_NAO_ENTREGUE = "aviso_de_remarcacao_nao_entregue" as const;
 
 export const ACAO_AVISO_ENVIADO = "agenda.aviso_de_remarcacao_por_voz_enviado";
 export const ACAO_AVISO_NAO_ENVIADO = "agenda.aviso_de_remarcacao_por_voz_nao_enviado";
@@ -213,13 +233,95 @@ export type MotivoDoAvisoNaoEnviado =
   | "contato_nao_encontrado"
   | "contato_bloqueado"
   | "contato_pessoal"
+  | "contato_anonimizado"
   | "assinatura_suspensa"
   | "org_nao_operante"
   | "ja_reservado"
   | "reserva_falhou"
   | "erro_no_envio"
+  | "reservado_sem_envio"
   | "falha_de_leitura"
   | Exclude<Awaited<ReturnType<typeof resolverRemetenteDoLembrete>>["motivo"], null>;
+
+/**
+ * Qual motivo deixa a remarcação sem contramedida e precisa chegar à equipe.
+ * `Record` exaustivo: motivo novo sem decisão aqui não compila.
+ */
+export const MOTIVO_ABRE_ITEM_NA_CENTRAL: Record<MotivoDoAvisoNaoEnviado, boolean> = {
+  canal_fora_da_janela_24h: true,
+  remetente_ambiguo: true,
+  sem_canal: true,
+  canal_indicado_indisponivel: true,
+  erro_no_envio: true,
+  reservado_sem_envio: true,
+  // Não enviar é o comportamento certo: o contato pediu para parar, é pessoal ou
+  // foi anonimizado; a conta está em modo leitura ou parada; o compromisso não
+  // está mais no horário que o aviso diria.
+  contato_bloqueado: false,
+  contato_pessoal: false,
+  contato_anonimizado: false,
+  assinatura_suspensa: false,
+  org_nao_operante: false,
+  compromisso_cancelado: false,
+  compromisso_mudou_de_novo: false,
+  // O pedido não confere com o banco: não há remarcação real a denunciar.
+  payload_invalido: false,
+  compromisso_nao_encontrado: false,
+  ligacao_nao_confere: false,
+  contato_nao_encontrado: false,
+  conversa_do_compromisso_invalida: false,
+  // Outro dreno já cuidou deste evento.
+  ja_reservado: false,
+  // Defeito de leitura/escrita do banco: vai ao log e ao audit, não à Central.
+  falha_de_leitura: false,
+  falha_ao_ler_remetente: false,
+  reserva_falhou: false,
+};
+
+/** O literal em cada ramo: chave montada em runtime não está em dicionário nenhum. */
+function motivoLegivel(motivo: MotivoDoAvisoNaoEnviado, t: (texto: string) => string): string | null {
+  switch (motivo) {
+    case "canal_fora_da_janela_24h":
+      return t("o WhatsApp do contato está fora da janela de 24 horas");
+    case "remetente_ambiguo":
+      return t("há mais de um número que poderia enviar e nenhum foi escolhido no tipo de atendimento");
+    case "sem_canal":
+      return t("não há conexão de WhatsApp ativa para enviar");
+    case "canal_indicado_indisponivel":
+      return t("o número escolhido no tipo de atendimento não está disponível");
+    case "erro_no_envio":
+      return t("o envio falhou");
+    case "reservado_sem_envio":
+      return t("o envio começou e não foi confirmado");
+    default:
+      return null;
+  }
+}
+
+/**
+ * Pura. O texto do item na Central, no idioma da organização. Sem nome,
+ * telefone nem título do compromisso: o botão do item leva ao compromisso.
+ */
+export function textoDoItemNaCentral(
+  motivo: MotivoDoAvisoNaoEnviado,
+  idioma: Idioma = IDIOMA_PADRAO,
+): { titulo: string; corpo: string } {
+  const t = (texto: string) => traduzir(texto, idioma);
+  const legivel = motivoLegivel(motivo, t);
+  return {
+    titulo: t("Compromisso remarcado por ligação e o aviso ao contato não foi entregue"),
+    corpo: legivel ? t("Motivo: {motivo}").replace("{motivo}", legivel) : "",
+  };
+}
+
+export interface ItemNaCentral {
+  organizationId: string;
+  appointmentId: string;
+  contactId: string;
+  /** `calendar_appointments.revision` no momento: a identidade da remarcação. */
+  revision: number;
+  motivo: MotivoDoAvisoNaoEnviado;
+}
 
 export interface EnvioDoAviso {
   organizationId: string;
@@ -240,6 +342,8 @@ export interface DepsDoAvisoDeRemarcacao {
   modoLeitura: (organizationId: string) => Promise<boolean>;
   /** A saída: espaçamento do canal, conversa e `sendMessageHandler`. */
   enviar: (envio: EnvioDoAviso) => Promise<void>;
+  /** Abre o item da Central (idempotente por remarcação). NUNCA lança. */
+  abrirItemNaCentral: (item: ItemNaCentral) => Promise<void>;
   audita: (entrada: {
     action: typeof ACAO_AVISO_ENVIADO | typeof ACAO_AVISO_NAO_ENVIADO;
     organizationId: string;
@@ -254,6 +358,7 @@ interface Compromisso {
   conversation_id: string | null;
   starts_at: string;
   status: string;
+  revision: number | null;
   time_zone: string | null;
   calendar_event_types:
     | { name: string | null; reminder_channel_session_id: string | null }
@@ -279,7 +384,16 @@ export async function aplicaAvisoDeRemarcacaoPorVoz(
   const org = row.organization_id;
   const { admin } = deps;
 
-  const naoEnviado = (motivo: MotivoDoAvisoNaoEnviado, extra: Record<string, unknown> = {}): HandlerResult => {
+  // A identidade da remarcação para o item da Central; só existe depois de ler o compromisso.
+  let alvo: { appointmentId: string; contactId: string; revision: number } | null = null;
+
+  const naoEnviado = async (
+    motivo: MotivoDoAvisoNaoEnviado,
+    extra: Record<string, unknown> = {},
+  ): Promise<HandlerResult> => {
+    if (MOTIVO_ABRE_ITEM_NA_CENTRAL[motivo] && alvo) {
+      await deps.abrirItemNaCentral({ organizationId: org, ...alvo, motivo });
+    }
     deps.audita({
       action: ACAO_AVISO_NAO_ENVIADO,
       organizationId: org,
@@ -298,7 +412,7 @@ export async function aplicaAvisoDeRemarcacaoPorVoz(
   const { data: compromissoBruto, error: erroDoCompromisso } = await admin
     .from("calendar_appointments")
     .select(
-      "id, contact_id, conversation_id, starts_at, status, time_zone, calendar_event_types(name, reminder_channel_session_id)",
+      "id, contact_id, conversation_id, starts_at, status, revision, time_zone, calendar_event_types(name, reminder_channel_session_id)",
     )
     .eq("organization_id", org)
     .eq("id", p.appointment_id)
@@ -307,6 +421,10 @@ export async function aplicaAvisoDeRemarcacaoPorVoz(
   const compromisso = compromissoBruto as Compromisso | null;
   if (!compromisso || compromisso.contact_id !== p.contact_id) return naoEnviado("compromisso_nao_encontrado", rastro);
   if (compromisso.status === "cancelled") return naoEnviado("compromisso_cancelado", rastro);
+  alvo =
+    typeof compromisso.revision === "number"
+      ? { appointmentId: compromisso.id, contactId: p.contact_id, revision: compromisso.revision }
+      : null;
   // Remarcado de novo depois (pela voz, pela tela ou pelo texto): este aviso
   // falaria de um horário que já não vale.
   if (!mesmoInstante(compromisso.starts_at, p.starts_at_novo)) return naoEnviado("compromisso_mudou_de_novo", rastro);
@@ -323,7 +441,7 @@ export async function aplicaAvisoDeRemarcacaoPorVoz(
 
   const { data: contatoBruto, error: erroDoContato } = await admin
     .from("contacts")
-    .select("id, phone_number, is_blocked, is_personal")
+    .select("id, phone_number, is_blocked, is_personal, is_anonymized")
     .eq("organization_id", org)
     .eq("id", p.contact_id)
     .maybeSingle();
@@ -333,10 +451,13 @@ export async function aplicaAvisoDeRemarcacaoPorVoz(
     phone_number: string | null;
     is_blocked: boolean | null;
     is_personal: boolean | null;
+    is_anonymized: boolean | null;
   } | null;
   if (!contato) return naoEnviado("contato_nao_encontrado", rastro);
   if (contato.is_blocked) return naoEnviado("contato_bloqueado", rastro);
   if (contato.is_personal) return naoEnviado("contato_pessoal", rastro);
+  // LGPD: contato anonimizado não recebe mensagem nenhuma, nem gera item.
+  if (contato.is_anonymized) return naoEnviado("contato_anonimizado", rastro);
 
   if (await deps.modoLeitura(org)) return naoEnviado("assinatura_suspensa", rastro);
 
@@ -386,7 +507,7 @@ export async function aplicaAvisoDeRemarcacaoPorVoz(
     .is(`metadata->>${CHAVE_DA_RESERVA}`, null)
     .select("id");
   if (erroDaReserva) return naoEnviado("reserva_falhou", rastro);
-  if (!reservado || (reservado as unknown[]).length === 0) return resultado("skipped", "ja_reservado");
+  if (!reservado || (reservado as unknown[]).length === 0) return reservaDeOutro(deps, row, agora, naoEnviado, rastro);
 
   try {
     await deps.enviar({
@@ -398,6 +519,7 @@ export async function aplicaAvisoDeRemarcacaoPorVoz(
       corpo,
     });
   } catch (err) {
+    await marcarNoEvento(admin, row, { [CHAVE_DA_RESERVA]: agora.toISOString(), [CHAVE_DA_FALHA]: deps.clock().toISOString() });
     if (err instanceof OrgNaoOperanteError) return naoEnviado("org_nao_operante", rastro);
     logger.error("[voz.aviso-de-remarcacao] envio falhou", {
       organization_id: org,
@@ -407,6 +529,10 @@ export async function aplicaAvisoDeRemarcacaoPorVoz(
     return naoEnviado("erro_no_envio", rastro);
   }
 
+  // A marca de "saiu": sem ela, uma reserva que sobrou de uma queda no meio do
+  // envio vira item na Central (`reservaDeOutro`). Falhar aqui só registra.
+  await marcarNoEvento(admin, row, { [CHAVE_DA_RESERVA]: agora.toISOString(), [CHAVE_DO_ENVIO]: deps.clock().toISOString() });
+
   deps.audita({
     action: ACAO_AVISO_ENVIADO,
     organizationId: org,
@@ -414,4 +540,115 @@ export async function aplicaAvisoDeRemarcacaoPorVoz(
     metadata: { event_id: row.id, channel_session_id: canal.id, ...rastro },
   });
   return resultado("ok", "enviado");
+}
+
+/**
+ * A reserva já estava feita quando este dreno chegou. Três casos:
+ * - o envio saiu (marca `CHAVE_DO_ENVIO`, ou a mensagem com o id do evento): nada a fazer;
+ * - a reserva é recente: o outro dreno pode estar enviando agora, volta depois;
+ * - a reserva envelheceu sem envio: o aviso morreu no meio, e a equipe precisa saber.
+ */
+async function reservaDeOutro(
+  deps: DepsDoAvisoDeRemarcacao,
+  row: EventRow,
+  agora: Date,
+  naoEnviado: (motivo: MotivoDoAvisoNaoEnviado, extra?: Record<string, unknown>) => Promise<HandlerResult>,
+  rastro: Record<string, unknown>,
+): Promise<HandlerResult> {
+  const org = row.organization_id;
+  const { data: evento, error } = await deps.admin
+    .from("event_log")
+    .select("metadata")
+    .eq("id", row.id)
+    .eq("organization_id", org)
+    .maybeSingle();
+  if (error) return resultado("skipped", "ja_reservado");
+  const meta = ((evento as { metadata?: Record<string, unknown> | null } | null)?.metadata ?? {}) as Record<
+    string,
+    unknown
+  >;
+  // Já tem desfecho (saiu, ou falhou e o item já foi aberto): nada a fazer.
+  if (typeof meta[CHAVE_DO_ENVIO] === "string" || typeof meta[CHAVE_DA_FALHA] === "string") {
+    return resultado("skipped", "ja_reservado");
+  }
+
+  const { data: mensagens, error: erroDaMensagem } = await deps.admin
+    .from("messages")
+    .select("id")
+    .eq("organization_id", org)
+    .eq("metadata->>aviso_de_remarcacao_por_voz", row.id)
+    .limit(1);
+  if (erroDaMensagem) return resultado("skipped", "ja_reservado");
+  if ((mensagens ?? []).length > 0) return resultado("skipped", "ja_reservado");
+
+  const reservadoEm = typeof meta[CHAVE_DA_RESERVA] === "string" ? Date.parse(meta[CHAVE_DA_RESERVA]) : NaN;
+  if (Number.isFinite(reservadoEm) && agora.getTime() - reservadoEm < ESPERA_DA_RESERVA_SEM_ENVIO_MS) {
+    return resultado("retry", "reserva_em_andamento", new Date(reservadoEm + ESPERA_DA_RESERVA_SEM_ENVIO_MS).toISOString());
+  }
+  return naoEnviado("reservado_sem_envio", rastro);
+}
+
+/** Acrescenta marcas ao `metadata` do evento. Falhar aqui só registra: o envio já aconteceu (ou já falhou). */
+async function marcarNoEvento(admin: SupabaseClient, row: EventRow, marcas: Record<string, string>): Promise<void> {
+  const { error } = await admin
+    .from("event_log")
+    .update({ metadata: { ...(row.metadata ?? {}), ...marcas } })
+    .eq("id", row.id)
+    .eq("organization_id", row.organization_id);
+  if (error) {
+    logger.warn("[voz.aviso-de-remarcacao] marca do desfecho não gravada", {
+      organization_id: row.organization_id,
+      event_id: row.id,
+      error: error.message,
+    });
+  }
+}
+
+/**
+ * Grava o item da Central (a dependência de produção `abrirItemNaCentral`).
+ * Um por remarcação: `appointment_revision` + `inbox_appointment_revision_unique`
+ * (o 23505 é "já existe", inclusive depois de resolvido). NUNCA lança: o item é
+ * o que torna a falha visível, e perdê-lo vai ao log como erro.
+ */
+export async function gravarItemNaCentral(admin: SupabaseClient, item: ItemNaCentral): Promise<void> {
+  try {
+    // LGPD (#701): o contato anonimizado entre a leitura do handler e esta escrita
+    // não ganha aviso novo apontando para o compromisso dele.
+    const { data: contato, error: erroDoContato } = await admin
+      .from("contacts")
+      .select("is_anonymized")
+      .eq("organization_id", item.organizationId)
+      .eq("id", item.contactId)
+      .maybeSingle();
+    if (erroDoContato) throw new Error(erroDoContato.message);
+    const anon = contato as { is_anonymized: boolean | null } | null;
+    if (!anon || anon.is_anonymized) return;
+    const { data: organizacao } = await admin
+      .from("organizations")
+      .select("locale")
+      .eq("id", item.organizationId)
+      .maybeSingle();
+    const idioma = normalizarIdioma((organizacao as { locale: string | null } | null)?.locale);
+    const { titulo, corpo } = textoDoItemNaCentral(item.motivo, idioma);
+    const { error } = await admin.from("agent_inbox_items").insert({
+      organization_id: item.organizationId,
+      kind: KIND_AVISO_DE_REMARCACAO_NAO_ENTREGUE,
+      // `warn`: nada quebrou no produto, mas um contato não soube que o horário mudou.
+      severity: "warn",
+      title: titulo,
+      body: corpo || null,
+      ref_kind: "appointment",
+      ref_id: item.appointmentId,
+      appointment_revision: item.revision,
+      status: "open",
+    });
+    if (error && (error as { code?: string }).code !== "23505") throw new Error(error.message);
+  } catch (err) {
+    logger.error("[voz.aviso-de-remarcacao] item na Central não foi aberto", {
+      organization_id: item.organizationId,
+      appointment_id: item.appointmentId,
+      motivo: item.motivo,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }

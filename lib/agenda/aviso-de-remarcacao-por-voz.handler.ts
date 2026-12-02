@@ -21,6 +21,7 @@ import {
   AVISO_DE_REMARCACAO_POR_VOZ_HANDLER_KEY,
   EVENTO_AVISO_DE_REMARCACAO_POR_VOZ,
   aplicaAvisoDeRemarcacaoPorVoz,
+  gravarItemNaCentral,
   type DepsDoAvisoDeRemarcacao,
 } from "./aviso-de-remarcacao-por-voz";
 import { ENTIDADE_DO_AGENDAMENTO } from "./tipos";
@@ -54,6 +55,7 @@ function depsDeProducao(): DepsDoAvisoDeRemarcacao {
         } as Parameters<typeof sendMessageHandler>[2],
       );
     },
+    abrirItemNaCentral: (item) => gravarItemNaCentral(admin, item),
     audita: (entrada) => {
       // Fire-and-forget, como todo audit do produto. Sem texto e sem telefone.
       void audit({

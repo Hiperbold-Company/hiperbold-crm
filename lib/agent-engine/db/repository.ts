@@ -138,6 +138,10 @@ export type InboxKind =
   // sem resposta e a Central vazia. UM item por incidente (índice único
   // parcial), fechado sozinho quando o login volta pela tela de Credenciais.
   | 'assinatura_desconectada'
+  // (migration 1069) A ligação remarcou o compromisso e o aviso ao contato no
+  // WhatsApp não saiu. `ref_kind='appointment'` com `appointment_revision`: um
+  // item por remarcação (`inbox_appointment_revision_unique`).
+  | 'aviso_de_remarcacao_nao_entregue'
   | 'other';
 
 export interface InboxItemRow {
