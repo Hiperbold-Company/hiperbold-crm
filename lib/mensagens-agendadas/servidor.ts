@@ -21,6 +21,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { linhaDoEspelho } from "@/lib/channels/linha-do-espelho";
 import { lerConteudo } from "@/lib/channels/template-conteudo";
+import { fusoDaOrganizacao } from "@/lib/automation/cron-de-data";
 
 import {
   canalTemModelo,
@@ -33,10 +34,11 @@ import {
   type ModeloEscolhido,
   type StatusDaAgendada,
 } from "./regras";
+import { motivoRegraInvalida, paredeDe, type RecorrenciaDaAgendada } from "./recorrencia";
 import { MENSAGEM_HORARIO_INVALIDO } from "./textos";
 
 export const COLUNAS_DA_AGENDADA =
-  "id, organization_id, conversation_id, contact_id, channel_session_id, created_by, body, template, send_at, status, motivo, message_id, adiada_ate, reservada_em, concluida_em, created_at, updated_at";
+  "id, organization_id, conversation_id, contact_id, channel_session_id, created_by, body, template, send_at, status, motivo, message_id, adiada_ate, reservada_em, concluida_em, recorrencia, intervalo_dias, inicio_local, termino_local, tz, created_at, updated_at";
 
 export interface LinhaDaAgendada {
   id: string;
@@ -54,8 +56,37 @@ export interface LinhaDaAgendada {
   adiada_ate: string | null;
   reservada_em: string | null;
   concluida_em: string | null;
+  /** A série (migration 1056). `nenhuma` = envio único; na série, `send_at` é a PRÓXIMA ocorrência. */
+  recorrencia?: RecorrenciaDaAgendada;
+  intervalo_dias?: number | null;
+  inicio_local?: string | null;
+  termino_local?: string | null;
+  tz?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** O que a linha grava da série. `null` = envio único. */
+export interface SerieParaGravar {
+  recorrencia: RecorrenciaDaAgendada;
+  intervalo_dias: number | null;
+  inicio_local: string;
+  termino_local: string | null;
+  tz: string;
+}
+
+/** As colunas da série para o INSERT/UPDATE: `nenhuma` limpa as outras. */
+export function colunasDaSerie(serie: SerieParaGravar | null): Record<string, unknown> {
+  if (!serie) {
+    return { recorrencia: "nenhuma", intervalo_dias: null, inicio_local: null, termino_local: null, tz: null };
+  }
+  return {
+    recorrencia: serie.recorrencia,
+    intervalo_dias: serie.recorrencia === "a_cada_n_dias" ? serie.intervalo_dias : null,
+    inicio_local: serie.inicio_local,
+    termino_local: serie.termino_local,
+    tz: serie.tz,
+  };
 }
 
 export interface ConversaDoAgendamento {
@@ -225,6 +256,8 @@ export async function inserirAgendada(
     body: string;
     sendAt: Date;
     modelo: ModeloDaAgendada | null;
+    /** A série (migration 1056). Ausente ou `null` = envio único. */
+    serie?: SerieParaGravar | null;
     agora: Date;
   },
 ): Promise<Leitura<LinhaDaAgendada>> {
@@ -242,6 +275,7 @@ export async function inserirAgendada(
       template: entrada.modelo,
       send_at: entrada.sendAt.toISOString(),
       status: "agendada",
+      ...colunasDaSerie(entrada.serie ?? null),
       created_at: agoraIso,
       updated_at: agoraIso,
     })
@@ -309,10 +343,16 @@ export async function editarAgendada(
     id: string;
     vistoEm: string;
     patch: { body?: string; send_at?: string; template?: ModeloDaAgendada | null };
+    /** Trocar a repetição (migration 1056): `null` = vira envio único. Ausente = não mexe. */
+    serie?: SerieParaGravar | null;
     agora: Date;
   },
 ): Promise<DesfechoDaEscrita> {
-  const patch: Record<string, unknown> = { ...entrada.patch, updated_at: entrada.agora.toISOString() };
+  const patch: Record<string, unknown> = {
+    ...entrada.patch,
+    ...(entrada.serie !== undefined ? colunasDaSerie(entrada.serie) : {}),
+    updated_at: entrada.agora.toISOString(),
+  };
   if (entrada.patch.send_at !== undefined) patch.adiada_ate = null;
   const { data, error } = await servico
     .from("scheduled_messages")
@@ -351,4 +391,35 @@ export async function cancelarAgendada(
   if (error) return { tipo: "erro", erro: error };
   if (!data) return { tipo: "conflito" };
   return { tipo: "ok", linha: data as unknown as LinhaDaAgendada };
+}
+
+export const MENSAGEM_REPETICAO_INVALIDA =
+  "A repetição escolhida não é válida. Confira o intervalo e a data de término.";
+
+/**
+ * A série a gravar a partir do que a tela escolheu (migration 1056). O início é
+ * o horário do envio, em hora de parede no fuso da organização; o término é o
+ * último minuto do dia escolhido. `null` = envio único. `erro` = regra inválida.
+ */
+export function montarSerie(
+  repeticao: { recorrencia: RecorrenciaDaAgendada; intervalo_dias?: number | null; termino?: string | null } | null | undefined,
+  sendAt: Date,
+  tz: string,
+): { ok: true; serie: SerieParaGravar | null } | { ok: false } {
+  if (!repeticao || repeticao.recorrencia === "nenhuma") return { ok: true, serie: null };
+  const serie: SerieParaGravar = {
+    recorrencia: repeticao.recorrencia,
+    intervalo_dias: repeticao.recorrencia === "a_cada_n_dias" ? (repeticao.intervalo_dias ?? null) : null,
+    inicio_local: paredeDe(sendAt, tz),
+    termino_local: repeticao.termino ? `${repeticao.termino}T23:59` : null,
+    tz,
+  };
+  if (motivoRegraInvalida(serie)) return { ok: false };
+  return { ok: true, serie };
+}
+
+/** O fuso da organização (o da série). Falha de leitura vira o padrão do produto, como em `fusoDaOrganizacao`. */
+export async function lerFusoDaOrganizacao(servico: SupabaseClient, organizationId: string): Promise<string> {
+  const { data } = await servico.from("organizations").select("timezone").eq("id", organizationId).maybeSingle();
+  return fusoDaOrganizacao((data as { timezone?: string | null } | null)?.timezone ?? null);
 }

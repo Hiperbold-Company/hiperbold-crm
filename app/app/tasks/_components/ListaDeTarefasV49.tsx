@@ -178,6 +178,12 @@ function Linha({
       >
         {rotuloDaPrioridade[tarefa.priority]}
       </span>
+      {/* A ROTINA (migration 1055): a série e as ocorrências levam o mesmo selo. */}
+      {tarefa.recurrence || tarefa.recurrence_source_id ? (
+        <span className="inline-flex h-5 flex-none items-center rounded-full border border-[var(--color-border)] px-2 text-2xs font-semibold text-[var(--color-text-muted)]">
+          {t("Rotina")}
+        </span>
+      ) : null}
       <span
         className={cn(
           "min-w-[130px] flex-none whitespace-nowrap text-right text-sm tabular-nums",

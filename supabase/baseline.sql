@@ -108627,6 +108627,153 @@ create trigger trg_contacts_anonimizado_apaga_confirmacoes_de_ferramenta
 notify pgrst, 'reload schema';
 
 
+-- ---- a tarefa que se repete (migration 1055) ----
+-- Mesmo conteúdo da migration 20261201140000_1055_tarefa_que_se_repete.sql (idempotente). Antes da VARREDURA anon.
+-- manifest: **Tarefa que se repete (porte do oficial 1.114/1.120/1.123, #4595).** `crm_tasks` ganha `recurrence` (jsonb: a regra da SÉRIE — diária, semanal em dias escolhidos ou mensal num dia do mês, com a hora de parede no fuso da organização e `ativa`) e `recurrence_source_id` (a série que gerou a ocorrência). Índice único `(recurrence_source_id, due_date)` é a trava: a mesma ocorrência nunca nasce duas vezes, nem quando a conclusão e o cron `task-recurrence` chegam juntos. Apagar a série solta as ocorrências (set null), não apaga o histórico. Espelho no apêndice do `supabase/baseline.sql`.
+--
+-- A regra mora na própria tarefa (a linha com `recurrence` preenchido e `recurrence_source_id`
+-- nulo é a SÉRIE); a ocorrência gerada é uma tarefa irmã com `recurrence` nulo e o vínculo
+-- preenchido. Tarefa sem repetição fica exatamente como era: as duas colunas nascem nulas.
+--
+-- `on delete set null` e não `cascade` (diferença deliberada do oficial): apagar a tarefa que
+-- carrega a regra não pode levar junto as ocorrências já concluídas — elas são história
+-- (anti-pattern 7 do CLAUDE.md, cascade fantasma). A ocorrência solta vira tarefa avulsa.
+--
+-- `recurrence_source_id` nunca vem do corpo da requisição: só o servidor o grava, sempre com
+-- uma série da MESMA organização (lida com filtro de organização em
+-- `lib/tarefas/recorrencia.ts`). Por isso o gatilho de vínculos da 0938 não precisa cobri-lo.
+--
+-- Reaplicável: `add column if not exists`, troca do CHECK num bloco DO, índices `if not exists`.
+
+alter table public.crm_tasks
+  add column if not exists recurrence jsonb,
+  add column if not exists recurrence_source_id uuid
+    references public.crm_tasks(id) on delete set null;
+
+comment on column public.crm_tasks.recurrence is
+  'Migration 1055 (fork Hiperbold): regra da SÉRIE {"tipo":"diaria|semanal|mensal","dias":[0..6 domingo=0],"dia_do_mes":1..31|null,"hora":0..23,"ativa":true}, no fuso da organização. Nula = tarefa avulsa ou ocorrência gerada.';
+comment on column public.crm_tasks.recurrence_source_id is
+  'Migration 1055 (fork Hiperbold): a série que gerou esta ocorrência. Nula nas tarefas avulsas e na própria série. Gravada só pelo servidor.';
+
+-- Forma do JSON: só "é objeto". O leitor (`normalizarRegra`) é tolerante e descarta a série torta
+-- sem derrubar a conclusão; uma constraint de shape exato recusaria linha que o produto sabe ler.
+do $hb_1055_forma$
+begin
+  alter table public.crm_tasks drop constraint if exists crm_tasks_recurrence_forma;
+  alter table public.crm_tasks
+    add constraint crm_tasks_recurrence_forma
+    check (recurrence is null or jsonb_typeof(recurrence) = 'object');
+end
+$hb_1055_forma$;
+
+-- A trava da ocorrência repetida. Parcial: a maioria das linhas não tem série, e `due_date` nulo
+-- nunca é ocorrência gerada.
+create unique index if not exists crm_tasks_recurrence_ocorrencia_unica
+  on public.crm_tasks (recurrence_source_id, due_date)
+  where recurrence_source_id is not null and due_date is not null;
+
+-- A varredura do cron: só as séries (com regra e sem vínculo).
+create index if not exists crm_tasks_series_idx
+  on public.crm_tasks (organization_id)
+  where recurrence is not null and recurrence_source_id is null;
+
+notify pgrst, 'reload schema';
+
+
+-- ---- a mensagem agendada que se repete (migration 1056) ----
+-- Mesmo conteúdo da migration 20261201140100_1056_mensagem_agendada_que_se_repete.sql (idempotente). Antes da VARREDURA anon.
+-- manifest: **Mensagem agendada que se repete (porte do oficial 1.126, #4431/#5175).** `scheduled_messages` (1017) passa a guardar a SÉRIE: `recorrencia` (nenhuma, diária, semanal, quinzenal, mensal, trimestral, semestral, anual ou a cada N dias), `intervalo_dias`, `inicio_local`/`termino_local` (hora de parede) e `tz`. A linha continua sendo uma só: `send_at` é a próxima ocorrência. A tabela nova `scheduled_message_envios` guarda o desfecho de cada ocorrência (enviada, falhou, cancelada), uma linha por (agendada, horário previsto). Envio único (`nenhuma`) fica como era. Leitura do histórico pela mesma régua da conversa; escrita só do servidor. Espelho no apêndice do `supabase/baseline.sql`.
+--
+-- O cron `mensagens-agendadas` (1017) continua o único que envia, pela MESMA porta do compositor
+-- (opt-out, janela de horário do canal, espaçamento anti-ban, janela de 24h e modelo aprovado medidos
+-- em CADA ocorrência). Depois de cada ocorrência ele grava o desfecho no histórico e devolve a série
+-- a `agendada` com o próximo `send_at` (sem rajada: as ocorrências que passaram com o cron parado
+-- não saem de uma vez). Opt-out, contato anonimizado, quem agendou sem acesso ou conversa apagada
+-- encerram a série; falha de envio ou de janela pula só aquela vez.
+--
+-- O histórico não tem `contact_id` nem texto: o desfecho, o motivo legível (frase do sistema) e a
+-- mensagem gerada (FK `messages`, que a cascata LGPD já redige). Apagar a agendada ou a conversa
+-- apaga o histórico dela (cascade).
+--
+-- Reaplicável: `add column if not exists`, trocas de CHECK num bloco DO, `create ... if not exists`,
+-- `drop policy if exists`.
+
+alter table public.scheduled_messages
+  add column if not exists recorrencia text not null default 'nenhuma',
+  add column if not exists intervalo_dias integer,
+  add column if not exists inicio_local text,
+  add column if not exists termino_local text,
+  add column if not exists tz text;
+
+do $hb_1056_serie$
+begin
+  alter table public.scheduled_messages drop constraint if exists scheduled_messages_recorrencia_check;
+  alter table public.scheduled_messages add constraint scheduled_messages_recorrencia_check
+    check (recorrencia in ('nenhuma', 'diaria', 'semanal', 'quinzenal', 'mensal', 'trimestral', 'semestral', 'anual', 'a_cada_n_dias'));
+
+  alter table public.scheduled_messages drop constraint if exists scheduled_messages_intervalo_check;
+  alter table public.scheduled_messages add constraint scheduled_messages_intervalo_check
+    check (
+      (recorrencia = 'a_cada_n_dias' and intervalo_dias between 1 and 365)
+      or (recorrencia <> 'a_cada_n_dias' and intervalo_dias is null)
+    );
+
+  alter table public.scheduled_messages drop constraint if exists scheduled_messages_serie_check;
+  alter table public.scheduled_messages add constraint scheduled_messages_serie_check
+    check (recorrencia = 'nenhuma' or (inicio_local is not null and length(btrim(coalesce(tz, ''))) > 0));
+end
+$hb_1056_serie$;
+
+comment on column public.scheduled_messages.recorrencia is
+  'Migration 1056 (fork Hiperbold): repetição da série. nenhuma = envio único (o caso da 1017). Na série, send_at é a PRÓXIMA ocorrência.';
+comment on column public.scheduled_messages.inicio_local is
+  'Migration 1056: início da série em hora de parede (YYYY-MM-DDTHH:MM) no fuso tz. As ocorrências são calculadas a partir dele (âncora), sem desvio.';
+comment on column public.scheduled_messages.termino_local is
+  'Migration 1056: último instante da série em hora de parede (YYYY-MM-DDTHH:MM). Nulo = sem término.';
+
+create table if not exists public.scheduled_message_envios (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  scheduled_message_id uuid not null references public.scheduled_messages(id) on delete cascade,
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  prevista_para timestamptz not null,
+  status text not null,
+  motivo text,
+  message_id uuid references public.messages(id) on delete set null,
+  created_at timestamptz not null default now(),
+  constraint scheduled_message_envios_status_check check (status in ('enviada', 'falhou', 'cancelada'))
+);
+
+-- Uma linha por ocorrência: duas rodadas que fechassem a mesma ocorrência caem aqui (23505) em vez
+-- de duplicar o histórico.
+create unique index if not exists scheduled_message_envios_ocorrencia_unica
+  on public.scheduled_message_envios (scheduled_message_id, prevista_para);
+create index if not exists scheduled_message_envios_org_idx
+  on public.scheduled_message_envios (organization_id, conversation_id, prevista_para desc);
+
+alter table public.scheduled_message_envios enable row level security;
+
+-- Mesma régua da linha da série (1017): a organização da linha E a conversa visível pela RLS dela.
+drop policy if exists tenant_isolation_scheduled_message_envios_select on public.scheduled_message_envios;
+create policy tenant_isolation_scheduled_message_envios_select on public.scheduled_message_envios
+  for select to authenticated using (
+    organization_id in (select public.fn_user_org_ids())
+    and exists (
+      select 1 from public.conversations c
+       where c.id = scheduled_message_envios.conversation_id
+    )
+  );
+
+revoke all on public.scheduled_message_envios from public, anon, authenticated, service_role;
+grant select on public.scheduled_message_envios to authenticated;
+grant select, insert, update, delete on public.scheduled_message_envios to service_role;
+
+comment on table public.scheduled_message_envios is
+  'Migration 1056 (fork Hiperbold): o desfecho de cada ocorrência de uma mensagem agendada que se repete. Escrita só pelo cron mensagens-agendadas (service role).';
+
+notify pgrst, 'reload schema';
+
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria

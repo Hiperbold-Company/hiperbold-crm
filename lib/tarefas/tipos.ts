@@ -49,6 +49,47 @@ export function tarefaEstaAberta(status: SituacaoDaTarefa): boolean {
   return ABERTAS.has(status);
 }
 
+/**
+ * De quanto em quanto tempo a série volta (tarefa que se repete, migration 1055).
+ *
+ * O `tipo` é GRAVADO, não inferido: "diária" e "semanal em todos os sete dias"
+ * produzem as mesmas datas, e sem o tipo guardado a edição não saberia qual das
+ * duas mostrar.
+ */
+export const PERIODICIDADES_DA_SERIE = ["diaria", "semanal", "mensal"] as const;
+export type PeriodicidadeDaSerie = (typeof PERIODICIDADES_DA_SERIE)[number];
+
+/**
+ * A REGRA da tarefa que se repete — o que `crm_tasks.recurrence` guarda.
+ *
+ * `dias` é dia da semana LOCAL da organização, domingo = 0, e só vale para
+ * `semanal`; `dia_do_mes` (1–31) só vale para `mensal`; `hora` é hora de PAREDE
+ * da organização (0–23). Quem vira instante é `proximaOcorrencia`
+ * (`lib/tarefas/recorrencia.ts`), com o fuso da organização.
+ *
+ * `ativa` é o interruptor da SÉRIE: desligada, para de gerar e não apaga o que
+ * já nasceu.
+ */
+export interface RegraDeRecorrencia {
+  tipo: PeriodicidadeDaSerie;
+  dias: number[];
+  dia_do_mes: number | null;
+  hora: number;
+  ativa: boolean;
+}
+
+/**
+ * A periodicidade de uma regra COMO ELA CHEGA DO BANCO: sem `tipo` (regra
+ * escrita à mão ou por cliente antigo) vale semanal, o mesmo critério de
+ * `normalizarRegra` no servidor. A tela não importa `lib/tarefas/recorrencia.ts`
+ * porque esse módulo puxa banco e logger.
+ */
+export function periodicidadeDaRegra(
+  regra: Pick<RegraDeRecorrencia, "ativa"> & { tipo?: PeriodicidadeDaSerie },
+): PeriodicidadeDaSerie {
+  return regra.tipo ?? "semanal";
+}
+
 /** O negócio a que a tarefa está presa, como a lista o mostra. */
 export interface NegocioDaTarefa {
   id: string;
@@ -75,6 +116,16 @@ export interface Tarefa {
   demanda_id: string | null;
   assigned_to: string | null;
   created_by: string | null;
+  /**
+   * A regra da SÉRIE (migration 1055). Nula = tarefa avulsa ou ocorrência já
+   * gerada: quem repete é a linha que carrega a regra.
+   */
+  recurrence?: RegraDeRecorrencia | null;
+  /**
+   * A SÉRIE de que esta linha é ocorrência. Nulo na própria série e na tarefa
+   * avulsa. É o que a lista lê para o selo "Rotina".
+   */
+  recurrence_source_id?: string | null;
   created_at: string;
   updated_at: string;
   /**
@@ -104,6 +155,8 @@ export interface NovaTarefa {
   /** A demanda do atendimento a que a tarefa fica presa (#2818). */
   demanda_id?: string | null;
   assigned_to?: string | null;
+  /** Presente = a tarefa criada é a SÉRIE; `null` na edição desliga a repetição. */
+  recurrence?: RegraDeRecorrencia | null;
 }
 
 export type EdicaoDaTarefa = Partial<NovaTarefa>;

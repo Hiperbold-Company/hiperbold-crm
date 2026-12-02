@@ -136,6 +136,13 @@ function Linha({
           >
             {rotuloDaPrioridade[tarefa.priority]}
           </span>
+          {/* A ROTINA (migration 1055): a série e cada ocorrência que ela gerou
+              levam o mesmo selo — é por ele que se vê que são a mesma rotina. */}
+          {tarefa.recurrence || tarefa.recurrence_source_id ? (
+            <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">
+              {t("Rotina")}
+            </span>
+          ) : null}
           <span className={cn("text-muted-foreground", atrasada && "font-semibold text-destructive")}>
             {tarefa.due_date
               ? new Date(tarefa.due_date).toLocaleString(tag, {

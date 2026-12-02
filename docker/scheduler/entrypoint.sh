@@ -143,6 +143,12 @@ CRONS="
 # transformaria avisar 15 minutos antes em avisar até 20. Barato: só tarefa
 # com prazo na janela, com responsável, e que ainda não virou item da Central.
 */5 * * * *|45|api/v1/cron/task-reminder
+# A TAREFA QUE SE REPETE (migration 1055). A cada 10 minutos cria a próxima
+# ocorrência de cada série que ficou sem uma futura, no fuso da organização. A
+# conclusão já cria a próxima na hora; esta rodada cobre quem não concluiu. O
+# índice único (série, prazo) impede duas para o mesmo horário. Barato: só lê
+# séries ligadas de organizações ativas sem ocorrência futura.
+*/10 * * * *|60|api/v1/cron/task-recurrence
 */15 * * * *|45|api/v1/cron/agenda-expira-pendentes
 */15 * * * *|60|api/v1/cron/risk-watcher
 # O CASO PARADO. De hora em hora, e não a cada 5 minutos: o prazo é de 24h, e
