@@ -389,3 +389,41 @@ describe("abrir o CPF do contato (decrypt_cpf não existe: decifra o servidor)",
     expect(logs.some((l) => l.nivel === "warn" && /decifrar o CPF/.test(l.mensagem))).toBe(true);
   });
 });
+
+describe("a leitura do documento sai na trilha certa, com o motivo nela (upstream #4892)", () => {
+  it("grava UMA linha contact.cpf_decrypted com o motivo, e nenhuma contact.updated", async () => {
+    const { audit } = await import("@/lib/audit");
+    const auditMock = vi.mocked(audit);
+    auditMock.mockClear();
+    usuario.linhas = [linha(CONTATO)];
+    servidor.comCpf.add(CONTATO);
+
+    await getContactHandler(clienteDoUsuario(), ctx, {
+      contactId: CONTATO,
+      decryptPurpose: "Emitir nota fiscal do pedido",
+    });
+
+    const acoes = auditMock.mock.calls.map((c) => (c[0] as { action: string }).action);
+    expect(acoes).toEqual(["contact.cpf_decrypted"]);
+    const entrada = auditMock.mock.calls[0]![0] as { metadata: Record<string, unknown>; resourceId: string };
+    expect(entrada.resourceId).toBe(CONTATO);
+    expect(entrada.metadata.purpose).toBe("Emitir nota fiscal do pedido");
+    expect(entrada.metadata.success).toBe(true);
+    expect("decrypt_purpose" in entrada.metadata).toBe(false);
+    // O número nunca entra na trilha.
+    expect(JSON.stringify(auditMock.mock.calls)).not.toContain(CPF);
+  });
+
+  it("papel abaixo de gerente não decifra e não grava linha de leitura", async () => {
+    const { audit } = await import("@/lib/audit");
+    const auditMock = vi.mocked(audit);
+    auditMock.mockClear();
+    usuario.linhas = [linha(CONTATO)];
+    servidor.comCpf.add(CONTATO);
+    papelDoUsuario = "agent";
+
+    await getContactHandler(clienteDoUsuario(), ctx, { contactId: CONTATO, decryptPurpose: "Conferir cadastro" });
+
+    expect(auditMock).not.toHaveBeenCalled();
+  });
+});

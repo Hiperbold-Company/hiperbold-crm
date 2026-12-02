@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { roleAtLeast } from "@/lib/auth/types";
-import { PAIS_PADRAO, perfilDoPais } from "@/lib/legal/perfil-do-pais";
+import { PAIS_PADRAO, perfilDoPais, validaDocumentoDoContato } from "@/lib/legal/perfil-do-pais";
 import {
   Dialog,
   DialogContent,
@@ -62,6 +62,14 @@ interface FormShape {
   /** As etiquetas do contato — o seletor com autocompletar grava esta lista. */
   tags?: string[];
   custom_fields?: Record<string, unknown>;
+  /**
+   * O documento do titular (CPF, NIF ou o tipo escolhido nos EUA). Nasce VAZIO:
+   * o número gravado nunca vem para a tela. Vazio mantém o que está gravado;
+   * preenchido troca (o PATCH grava o par cifrado no servidor).
+   */
+  cpf?: string;
+  /** O tipo do documento — só em país com seletor (EUA). */
+  document_type?: string;
 }
 
 const CAMPOS_DO_ENDERECO = [
@@ -130,8 +138,15 @@ export function EditContactDialog({
       contact_type: contact.contact_type ?? "cliente",
       tags: contact.tags,
       custom_fields: contact.custom_fields ?? {},
+      cpf: "",
+      document_type: "",
     },
   });
+  const tiposDeDocumento = perfil.tiposDeDocumento ?? [];
+  const comSeletor = tiposDeDocumento.length > 0;
+  const tipoEscolhido = useWatch({ control: form.control, name: "document_type" }) ?? "";
+  const tipoAtual = tiposDeDocumento.find((tipo) => tipo.codigo === tipoEscolhido) ?? null;
+  const cpfError = form.formState.errors.cpf;
 
   const customFields = useWatch({ control: form.control, name: "custom_fields" });
   const tags = useWatch({ control: form.control, name: "tags" }) ?? [];
@@ -258,6 +273,12 @@ export function EditContactDialog({
     // Sempre no payload, mesmo vazio: o PATCH SUBSTITUI, e é assim que apagar um
     // campo pela tela chega ao banco.
     payload.custom_fields = values.custom_fields ?? {};
+    // O documento: vazio não mexe no gravado; preenchido troca, com a mesma
+    // régua do cadastro (o tipo vai junto só onde há seletor).
+    if (values.cpf?.trim()) {
+      payload.cpf = values.cpf.trim();
+      if (comSeletor && values.document_type) payload.document_type = values.document_type;
+    }
 
     // A MESMA régua do servidor (a rota usa `contactPatchSchemaDoPais`): a
     // tela não pode recusar, com exemplo brasileiro, o que lá passaria.
@@ -304,6 +325,61 @@ export function EditContactDialog({
                   : t("Telefone (E.164)")}
               </Label>
               <Input id="ec-phone" {...form.register("phone_number")} />
+            </div>
+            <div className="space-y-2">
+              {comSeletor && (
+                <>
+                  <Label htmlFor="ec-document-type">{t("Tipo de documento")}</Label>
+                  <select
+                    id="ec-document-type"
+                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
+                    {...form.register("document_type", {
+                      onChange: () => {
+                        if ((form.getValues("cpf") ?? "").trim() !== "") void form.trigger("cpf");
+                      },
+                    })}
+                  >
+                    <option value="">{t("Escolha o tipo")}</option>
+                    {tiposDeDocumento.map((tipo) => (
+                      <option key={tipo.codigo} value={tipo.codigo}>
+                        {t(tipo.rotulo)}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+              <Label htmlFor="ec-cpf">
+                {comSeletor ? t("Número do documento") : t(perfil.documento.rotulo)}
+              </Label>
+              <Input
+                id="ec-cpf"
+                autoComplete="off"
+                placeholder={tipoAtual?.exemplo ?? perfil.documento.exemplo}
+                aria-invalid={cpfError ? true : undefined}
+                aria-describedby="ec-cpf-ajuda"
+                {...form.register("cpf", {
+                  validate: (valor) => {
+                    const texto = (valor ?? "").trim();
+                    if (texto.length === 0) return true;
+                    if (comSeletor) {
+                      const r = validaDocumentoDoContato(perfil, texto, form.getValues("document_type"));
+                      return r.ok || t(r.mensagem);
+                    }
+                    return perfil.documento.valida(texto) || t(perfil.documento.mensagemInvalido);
+                  },
+                })}
+              />
+              {cpfError ? (
+                <p id="ec-cpf-ajuda" role="alert" className="text-sm text-error-fg">
+                  {cpfError.message}
+                </p>
+              ) : (
+                <p id="ec-cpf-ajuda" className="text-xs text-muted-foreground">
+                  {contact.cpf_available
+                    ? t("Já há um documento cadastrado. Deixe vazio para manter; preencha para trocar.")
+                    : t("Opcional.")}
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="ec-birthdate">{t("Data de nascimento")}</Label>

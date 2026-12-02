@@ -15685,5 +15685,17 @@
   "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "E.g.: linen company in Recife, buys wholesale every month, deliver in the afternoon.",
   "Envie a anotação ou os campos personalizados, não os dois.": "Send either the note or the custom fields, not both.",
   "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "Someone else changed the note while you were editing. Check the current text and save again.",
-  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "The contact record changed while the note was being saved. Try saving again."
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "The contact record changed while the note was being saved. Try saving again.",
+  "Cadastrado": "Registered",
+  "Viu o documento de um contato": "Viewed a contact's ID document",
+  "Escreva o motivo para ver o documento (de 3 a 200 caracteres).": "Write the reason to view the document (3 to 200 characters).",
+  "Por que você precisa ver o documento? O motivo fica registrado na auditoria.": "Why do you need to see the document? The reason is recorded in the audit log.",
+  "Ex.: emitir a nota fiscal do pedido": "E.g.: issue the invoice for the order",
+  "Ver documento": "View document",
+  "Verificando permissão…": "Checking permission…",
+  "Você não tem permissão para ver este documento.": "You don't have permission to see this document.",
+  "Não foi possível mostrar agora. Tente de novo.": "Couldn't show it right now. Try again.",
+  "Só gerente ou administrador vê o número.": "Only a manager or administrator can see the number.",
+  "Já há um documento cadastrado. Deixe vazio para manter; preencha para trocar.": "A document is already on file. Leave blank to keep it; fill in to replace it.",
+  "Opcional.": "Optional."
 }

@@ -24,6 +24,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { contactPatchSchemaDoPais, validateRequest } from "@/lib/schemas";
 import { perfilDaOrganizacao } from "@/lib/legal/perfil-do-pais";
 import { createClient } from "@/lib/supabase/server";
+import { CABECALHO_DO_MOTIVO, motivoDaLeituraSchema } from "@/lib/contacts/motivo-da-leitura";
 
 import { deleteContactHandler, getContactHandler, patchContactHandler } from "../_handler";
 
@@ -106,7 +107,23 @@ export async function GET(
     return fail("no_active_org", t("No active organization."), 403, { requestId });
   }
 
-  const decryptPurpose = req.headers.get("x-decrypt-purpose");
+  // O documento só abre com MOTIVO (gerente+, conferido no handler) e a leitura
+  // é auditada com ele. Motivo presente e fora da régua: 422, sem decifrar nada.
+  const motivoCru = req.headers.get(CABECALHO_DO_MOTIVO);
+  let decryptPurpose: string | null = null;
+  if (motivoCru !== null) {
+    const motivo = motivoDaLeituraSchema.safeParse(motivoCru);
+    if (!motivo.success) {
+      return fail("validation_failed", t("Escreva o motivo para ver o documento (de 3 a 200 caracteres)."), 422, {
+        requestId,
+      });
+    }
+    // Acompanhamento só-leitura nunca vê o número: a leitura grava auditoria,
+    // e é a guarda de efeito que responde (403) antes de qualquer decifragem.
+    const suporteNegado = await requireSupportWrite(activeOrg.orgId);
+    if (suporteNegado) return suporteNegado;
+    decryptPurpose = motivo.data;
+  }
 
   try {
     const result = await getContactHandler(

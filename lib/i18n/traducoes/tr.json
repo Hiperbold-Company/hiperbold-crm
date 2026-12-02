@@ -12129,5 +12129,20 @@
   "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "Örn.: Recife'de ev tekstili firması, her ay toptan alır, öğleden sonra teslim edilmeli.",
   "Envie a anotação ou os campos personalizados, não os dois.": "Notu ya da özel alanları gönderin, ikisini birden değil.",
   "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "Siz düzenlerken başka biri notu değiştirdi. Güncel metni kontrol edip yeniden kaydedin.",
-  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "Not kaydedilirken kişi kaydı değişti. Yeniden kaydetmeyi deneyin."
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "Not kaydedilirken kişi kaydı değişti. Yeniden kaydetmeyi deneyin.",
+  "Cadastrado": "Kayıtlı",
+  "Viu o documento de um contato": "Bir kişinin kimlik belgesini görüntüledi",
+  "Escreva o motivo para ver o documento (de 3 a 200 caracteres).": "Belgeyi görmek için nedeni yazın (3 ile 200 karakter).",
+  "Por que você precisa ver o documento? O motivo fica registrado na auditoria.": "Belgeyi neden görmeniz gerekiyor? Neden denetim kaydına yazılır.",
+  "Ex.: emitir a nota fiscal do pedido": "Örn.: siparişin faturasını kesmek",
+  "Ver documento": "Belgeyi gör",
+  "Verificando permissão…": "İzin kontrol ediliyor…",
+  "Você não tem permissão para ver este documento.": "Bu belgeyi görme izniniz yok.",
+  "Não foi possível mostrar agora. Tente de novo.": "Şu anda gösterilemedi. Tekrar deneyin.",
+  "Só gerente ou administrador vê o número.": "Numarayı yalnızca yönetici veya admin görebilir.",
+  "Já há um documento cadastrado. Deixe vazio para manter; preencha para trocar.": "Kayıtlı bir belge zaten var. Korumak için boş bırakın; değiştirmek için doldurun.",
+  "Opcional.": "İsteğe bağlı.",
+  "Tipo de documento": "Belge türü",
+  "Número do documento": "Belge numarası",
+  "Escolha o tipo": "Türü seçin"
 }

@@ -32,6 +32,16 @@
  * vale mais que o da agenda do aparelho, e o vínculo de identidade WhatsApp
  * (`wa_identity`) a própria mensagem seguinte faz, pelo caminho de sempre.
  *
+ * ─── O TITULAR APAGADO A PEDIDO NÃO VOLTA POR AQUI (LGPD) ──────────────────
+ *
+ * A anonimização ZERA o telefone do cadastro. Para a pré-leitura de telefones a
+ * ficha anonimizada é INVISÍVEL — e `fn_upsert_wa_contact` criaria outra, com o
+ * número e o nome da agenda, desfazendo o pedido do titular. A pergunta é a
+ * MESMA da porta da agenda do app pelo canal oficial (`lib/channels/meta/ingest.ts`),
+ * aqui em LOTE (`perguntarTitularesApagadosNoLote`, migration 1054 — porte da
+ * 9321 do oficial, #3432), antes de qualquer escrita. Na dúvida não se cria —
+ * falha fechada — e o pulado entra em `ignorados`.
+ *
  * ─── Dois tetos, e a leitura RETOMA de onde parou ───────────────────────────
  *
  * Ler a agenda tem teto (`TETO_DE_LEITURA`): a agenda do aparelho devolve
@@ -63,7 +73,8 @@
 import { audit as auditReal } from "@/lib/audit";
 import type { ContatoDoAparelho } from "@/lib/channels";
 import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
-import { phoneLookupVariants } from "@/lib/channels/phone-variants";
+import { perguntarTitularesApagadosNoLote, type RespostaDoLote } from "@/lib/channels/meta/titular-apagado";
+import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { nomeGravavel } from "@/lib/contacts/nome-da-agenda";
 import { ORIGEM_AGENDA_DO_CELULAR } from "@/lib/leads/origem-do-contato";
 import { logger } from "@/lib/logger";
@@ -164,6 +175,11 @@ export interface AgendaDeps {
   telefonesExistentes(organizationId: string, variantes: string[]): Promise<Set<string>>;
   /** O upsert ATÔMICO do webhook (`fn_upsert_wa_contact`). Devolve o id do contato. */
   upsertContato(e: { organizationId: string; telefone: string; chatId: string; notify: string | null }): Promise<string | null>;
+  /**
+   * "Este número foi apagado a pedido?" — em LOTE (migration 1054). `erro`
+   * preenchido é falha FECHADA: nada do lote é criado.
+   */
+  titularesApagados(organizationId: string, telefones: string[]): Promise<RespostaDoLote>;
   /** `contact.created` para o contato que NASCEU agora — o mesmo evento do import de planilha. */
   emitirContatoCriado(e: { organizationId: string; contactId: string; requestId: string }): Promise<void>;
   /**
@@ -337,6 +353,26 @@ export async function sincronizarAgendaDoCelular(
   resumo.ignorados = leitura.lidos - leitura.candidatos.length;
 
   const existentes = await telefonesExistentesEmBlocos(deps, e.organizationId, leitura.candidatos);
+
+  // ─── LGPD: o titular apagado a pedido não volta pela agenda ────────────────
+  // Perguntar DEPOIS de escrever seria tarde: a ficha anonimizada já teria
+  // voltado com o número e o nome da agenda.
+  const apagados = await deps.titularesApagados(
+    e.organizationId,
+    leitura.candidatos.map((c) => c.telefone),
+  );
+  if (apagados.erro) {
+    // Falha FECHADA: sem a resposta, nenhum contato do lote é criado. A escrita
+    // não começou, então a rota devolve falha e o clique seguinte refaz tudo.
+    // Sem telefone nem nome no log.
+    logger.error("contacts.sync-agenda: a pergunta do titular apagado não foi respondida — nada foi criado", {
+      organization_id: e.organizationId,
+      request_id: e.requestId,
+      detail: apagados.erro.slice(0, 160),
+    });
+    throw new Error("titular_apagado: a pergunta não foi respondida");
+  }
+  let titularesPulados = 0;
   const criados: string[] = [];
 
   for (const candidato of leitura.candidatos) {
@@ -346,6 +382,13 @@ export async function sincronizarAgendaDoCelular(
       // leitura (que pode estar bem à frente) o pularia para sempre.
       resumo.proximo_offset = candidato.linha;
       break;
+    }
+    // Titular que pediu anonimização não volta: a resposta veio canônica, e a
+    // comparação é na mesma forma canônica do número do aparelho.
+    if (apagados.apagados.has(canonicalPhoneBR(candidato.telefone))) {
+      resumo.ignorados += 1;
+      titularesPulados += 1;
+      continue;
     }
     const variantes = phoneLookupVariants(candidato.telefone);
     // No CRM (pela pré-leitura) ou recém-criado neste mesmo lote: não toca.
@@ -406,6 +449,15 @@ export async function sincronizarAgendaDoCelular(
     }
   }
 
+  if (titularesPulados > 0) {
+    // Só a contagem: sem telefone, sem nome.
+    logger.info("contacts.sync-agenda: titulares apagados a pedido pulados", {
+      organization_id: e.organizationId,
+      request_id: e.requestId,
+      pulados: titularesPulados,
+    });
+  }
+
   for (let i = 0; i < criados.length; i += TELEFONES_POR_CONSULTA) {
     try {
       await deps.marcarOrigem(e.organizationId, criados.slice(i, i + TELEFONES_POR_CONSULTA));
@@ -447,6 +499,8 @@ export function criarDepsDeAgenda(
 ): AgendaDeps {
   return {
     listarPagina,
+    titularesApagados: (organizationId, telefones) =>
+      perguntarTitularesApagadosNoLote(admin as never, organizationId, telefones),
     telefonesExistentes: async (organizationId, variantes) => {
       const { data, error } = await admin
         .from("contacts")

@@ -491,9 +491,12 @@ export async function getContactHandler(
           contactId: input.contactId,
         });
       }
+      // A trilha da LEITURA é `contact.cpf_decrypted`, e o motivo vai NELA
+      // (upstream #4892): antes ia numa linha `contact.updated`, que anunciava
+      // uma alteração de ficha que não houve. O número nunca entra no audit.
       const a = actorAuditPayload(ctx.actor);
       await audit({
-        action: "contact.updated",
+        action: "contact.cpf_decrypted",
         actorUserId: a.actorUserId,
         actorApiTokenId: colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
         organizationId: contact.organization_id,
@@ -502,7 +505,7 @@ export async function getContactHandler(
         requestId: ctx.requestId,
         metadata: {
           ...a.metadataActor,
-          decrypt_purpose: input.decryptPurpose,
+          purpose: input.decryptPurpose,
           success: !!cpfDecrypted,
         },
       });

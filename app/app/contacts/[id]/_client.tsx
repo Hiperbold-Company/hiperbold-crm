@@ -47,6 +47,8 @@ import { useDefaultPipeline } from "@/hooks/pipelines/useDefaultPipeline";
 import { camposDoFunil, camposPorEscopo } from "@/lib/leads/campos-do-funil";
 import { canonicalTagsDoFunil } from "@/lib/contacts/etiquetas";
 import { ROLE_RANK, roleAtLeast } from "@/lib/auth/types";
+import { DocumentoDaFicha } from "@/components/contacts/DocumentoDaFicha";
+import { PAIS_PADRAO, perfilDoPais } from "@/lib/legal/perfil-do-pais";
 import { TimelineView } from "@/components/contacts/TimelineView";
 import { EditContactDialog } from "@/components/contacts/EditContactDialog";
 import { JuntarComOutraFicha } from "@/components/contacts/JuntarComOutraFicha";
@@ -238,6 +240,8 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   }
 
   const contact = q.data.data;
+  // O documento do titular é o do PAÍS da organização: rótulo e máscara saem do perfil.
+  const perfilDaOrg = perfilDoPais(activeOrg?.country);
   const linksDoContato = linksParaExibir(contact.custom_fields);
   const isAdmin =
     (user.is_platform_admin && !user.support) || (activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin);
@@ -699,6 +703,22 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                 <dt className="text-xs uppercase text-muted-foreground">Email</dt>
                 <dd className="mt-1">{contact.email ?? "—"}</dd>
               </div>
+              {/*
+                O documento do titular (CPF, NIF ou o tipo escolhido nos EUA). O
+                número não vem no payload: "Mostrar" pede um motivo e o servidor
+                confere papel (gerente+) e audita a leitura com o motivo.
+              */}
+              <DocumentoDaFicha
+                contatoId={contact.id}
+                temDocumento={contact.cpf_available === true}
+                rotulo={
+                  (perfilDaOrg.tiposDeDocumento ?? []).length > 0 ? t("Documento") : t(perfilDaOrg.documento.rotulo)
+                }
+                podeVer={
+                  roleAtLeast(activeOrg?.role, "manager") && user.support?.access_mode !== "support_readonly"
+                }
+                paisComCpf={perfilDaOrg.codigo === PAIS_PADRAO}
+              />
               {/*
                 Com telefone extra, o bloco lista o principal e os extras (Spec 31,
                 B1). Sem extra, a linha segue como hoje; o tipo do número vai ao lado.

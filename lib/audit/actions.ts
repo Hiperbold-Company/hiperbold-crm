@@ -1841,6 +1841,9 @@ export const AUDIT_ACTIONS = [
   "ai_tool_confirmation.approved",
   "ai_tool_confirmation.failed",
   "ai_tool_confirmation.dismissed",
+  // A leitura do documento do contato na ficha (gerente+), com o motivo na
+  // própria linha (`metadata.purpose`). Leitura, não alteração.
+  "contact.cpf_decrypted",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

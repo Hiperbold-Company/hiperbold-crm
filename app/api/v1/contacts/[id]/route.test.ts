@@ -177,3 +177,75 @@ describe("GET /api/v1/contacts/[id] — telefones extras", () => {
     expect(filtros).toContainEqual({ tabela: "contact_phones", coluna: "contact_id", valor: CONTATO });
   });
 });
+
+describe("GET /api/v1/contacts/[id] — o motivo para ver o documento", () => {
+  function reqComMotivo(motivo: string) {
+    return new NextRequest(`http://localhost/api/v1/contacts/${CONTATO}`, {
+      headers: { "x-decrypt-purpose": motivo },
+    });
+  }
+
+  it("motivo curto demais: 422 validation_failed e o handler nem é chamado", async () => {
+    vi.mocked(createClient).mockResolvedValue(fakeSupabase([], []) as never);
+    const { GET } = await import("./route");
+
+    const res = await GET(reqComMotivo(" a "), { params: Promise.resolve({ id: CONTATO }) });
+
+    expect(res.status).toBe(422);
+    const corpo = (await res.json()) as { error: { code: string } };
+    expect(corpo.error.code).toBe("validation_failed");
+    expect(getContactHandler).not.toHaveBeenCalled();
+  });
+
+  it("motivo longo demais: 422", async () => {
+    vi.mocked(createClient).mockResolvedValue(fakeSupabase([], []) as never);
+    const { GET } = await import("./route");
+
+    const res = await GET(reqComMotivo("x".repeat(201)), { params: Promise.resolve({ id: CONTATO }) });
+
+    expect(res.status).toBe(422);
+    expect(getContactHandler).not.toHaveBeenCalled();
+  });
+
+  it("acompanhamento só-leitura: 403 da guarda de suporte, sem decifrar", async () => {
+    vi.mocked(createClient).mockResolvedValue(fakeSupabase([], []) as never);
+    const { requireSupportWrite } = await import("@/lib/impersonate/support");
+    vi.mocked(requireSupportWrite).mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: "forbidden", message: "somente leitura" } }), {
+        status: 403,
+      }) as never,
+    );
+    const { GET } = await import("./route");
+
+    const res = await GET(reqComMotivo("Emitir nota fiscal"), { params: Promise.resolve({ id: CONTATO }) });
+
+    expect(res.status).toBe(403);
+    expect(requireSupportWrite).toHaveBeenCalledWith(ORG);
+    expect(getContactHandler).not.toHaveBeenCalled();
+  });
+
+  it("motivo válido segue ao handler já sem espaços nas pontas", async () => {
+    vi.mocked(createClient).mockResolvedValue(fakeSupabase([], []) as never);
+    const { GET } = await import("./route");
+
+    const res = await GET(reqComMotivo("  Emitir nota fiscal  "), { params: Promise.resolve({ id: CONTATO }) });
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(getContactHandler).mock.calls[0]![2]).toEqual({
+      contactId: CONTATO,
+      decryptPurpose: "Emitir nota fiscal",
+    });
+  });
+
+  it("sem cabeçalho, nem a guarda de suporte nem o motivo entram (a ficha segue legível)", async () => {
+    vi.mocked(createClient).mockResolvedValue(fakeSupabase([], []) as never);
+    const { requireSupportWrite } = await import("@/lib/impersonate/support");
+    const { GET } = await import("./route");
+
+    const res = await GET(reqGet(), { params: Promise.resolve({ id: CONTATO }) });
+
+    expect(res.status).toBe(200);
+    expect(requireSupportWrite).not.toHaveBeenCalled();
+    expect(vi.mocked(getContactHandler).mock.calls[0]![2]).toEqual({ contactId: CONTATO, decryptPurpose: null });
+  });
+});

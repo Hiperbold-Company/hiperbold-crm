@@ -179,6 +179,18 @@ function formaDaRegra(valorDaRegra: string): (valor: unknown) => string {
     : normalizarParaContains;
 }
 
+/**
+ * As colunas de CPF no contexto da automação (porte do oficial 1.104). Mensagem
+ * nenhuma as renderiza (`lib/automation/template.ts`) e condição nenhuma compara
+ * o VALOR delas: só `is_empty`/`is_not_empty` respondem. No fork o motor já não
+ * carrega essas colunas (`COLUNAS_DO_CONTATO_SEM_CPF`, D-216); a guarda vale para
+ * qualquer contexto que as traga por outro caminho.
+ */
+export const COLUNAS_DE_CPF_DO_CONTATO: ReadonlySet<string> = new Set([
+  "contact.cpf_hash",
+  "contact.cpf_encrypted",
+]);
+
 export function resolveField(context: Record<string, unknown>, path: string): unknown {
   let cur: unknown = context;
   for (const part of path.split(".")) {
@@ -501,6 +513,8 @@ function matches(
 
   // Todo o resto exige um valor presente.
   if (ausente) return false;
+  // Coluna de CPF responde só se está preenchida: nenhum comparador a alcança.
+  if (COLUNAS_DE_CPF_DO_CONTATO.has(cond.field)) return false;
 
   switch (cond.op) {
     case "eq":

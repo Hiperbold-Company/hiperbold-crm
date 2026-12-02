@@ -30195,6 +30195,19 @@ export const DICIONARIO: Traducoes = {
   "Adicionar anotação": { es: "Agregar nota" },
   "Nenhuma anotação sobre este cliente.": { es: "Ninguna nota sobre este cliente." },
   "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": { es: "Ej.: empresa de ajuares en Recife, compra al por mayor cada mes, entregar por la tarde." },
+  // Documento do contato na ficha: Mostrar com motivo (auditado) e edição.
+  "Cadastrado": { es: "Registrado" },
+  "Viu o documento de um contato": { es: "Vio el documento de un contacto" },
+  "Escreva o motivo para ver o documento (de 3 a 200 caracteres).": { es: "Escriba el motivo para ver el documento (de 3 a 200 caracteres)." },
+  "Por que você precisa ver o documento? O motivo fica registrado na auditoria.": { es: "¿Por qué necesita ver el documento? El motivo queda registrado en la auditoría." },
+  "Ex.: emitir a nota fiscal do pedido": { es: "Ej.: emitir la factura del pedido" },
+  "Ver documento": { es: "Ver documento" },
+  "Verificando permissão…": { es: "Verificando permiso…" },
+  "Você não tem permissão para ver este documento.": { es: "No tiene permiso para ver este documento." },
+  "Não foi possível mostrar agora. Tente de novo.": { es: "No fue posible mostrarlo ahora. Inténtelo de nuevo." },
+  "Só gerente ou administrador vê o número.": { es: "Solo el gerente o el administrador ve el número." },
+  "Já há um documento cadastrado. Deixe vazio para manter; preencha para trocar.": { es: "Ya hay un documento registrado. Déjelo vacío para mantenerlo; complételo para cambiarlo." },
+  "Opcional.": { es: "Opcional." },
 };
 
 /**
