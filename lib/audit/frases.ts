@@ -36,6 +36,7 @@ export const FRASES_DA_AUDITORIA: Readonly<Record<string, string>> = {
   "contact.anonymized": "Anonimizou um contato",
   "contact.blocked": "Bloqueou um contato",
   "contact.tags_changed": "Mudou as etiquetas de um contato",
+  "contact.cpf_decrypted": "Viu o documento de um contato",
   "conversation.claimed": "Assumiu uma conversa",
   "conversation.transferred": "Transferiu uma conversa",
   "conversation.released": "Devolveu uma conversa à fila",

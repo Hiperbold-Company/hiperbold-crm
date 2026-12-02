@@ -189,7 +189,7 @@ export const crmGetContact: McpToolDefinition<typeof getInputShape> = {
         actor: ctx.actor,
         requestId: ctx.requestId,
       },
-      { contactId: input.contact_id, decryptPurpose: null },
+      { contactId: input.contact_id },
     );
     // ── A FICHA DE PESSOAL NÃO SAI PELO MCP (spec 21, etapa 12) ─────────────
     //

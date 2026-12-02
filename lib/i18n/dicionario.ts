@@ -30236,6 +30236,24 @@ export const DICIONARIO: Traducoes = {
   "A IA pode ler este campo": { es: "La IA puede leer este campo" },
   "Desligado, o agente de IA não lê este campo. Automações, modelos de mensagem e integrações continuam lendo.": { es: "Desactivado, el agente de IA no lee este campo. Las automatizaciones, las plantillas de mensaje y las integraciones siguen leyéndolo." },
   "Campo visível só para administradores nunca chega à IA.": { es: "Un campo visible solo para administradores nunca llega a la IA." },
+  // Documento do contato na ficha: Mostrar com motivo (auditado) e edição.
+  "Cadastrado": { es: "Registrado" },
+  "Viu o documento de um contato": { es: "Vio el documento de un contacto" },
+  "Escreva o motivo para ver o documento (de 3 a 200 caracteres).": { es: "Escriba el motivo para ver el documento (de 3 a 200 caracteres)." },
+  "Por que você precisa ver o documento? O motivo fica registrado na auditoria.": { es: "¿Por qué necesita ver el documento? El motivo queda registrado en la auditoría." },
+  "Ex.: emitir a nota fiscal do pedido": { es: "Ej.: emitir la factura del pedido" },
+  "Ver documento": { es: "Ver documento" },
+  "Verificando permissão…": { es: "Verificando permiso…" },
+  "Você não tem permissão para ver este documento.": { es: "No tiene permiso para ver este documento." },
+  "Não foi possível mostrar agora. Tente de novo.": { es: "No fue posible mostrarlo ahora. Inténtelo de nuevo." },
+  "Só gerente ou administrador vê o número.": { es: "Solo el gerente o el administrador ve el número." },
+  "Já há um documento cadastrado. Deixe vazio para manter; preencha para trocar.": { es: "Ya hay un documento registrado. Déjelo vacío para mantenerlo; complételo para cambiarlo." },
+  "Opcional.": { es: "Opcional." },
+  // Documento na ficha (auditoria de segurança/LGPD) e checagem LGPD da agenda do celular.
+  "Não escreva dados pessoais no motivo.": { es: "No escriba datos personales en el motivo." },
+  "Este contato não tem documento cadastrado.": { es: "Este contacto no tiene documento registrado." },
+  "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": { es: "No fue posible registrar la consulta en la auditoría, así que el documento no se mostró. Inténtelo de nuevo." },
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": { es: "No fue posible verificar ahora las solicitudes de eliminación de datos (LGPD), así que no se importó ningún contacto. Inténtelo de nuevo en unos minutos." },
 };
 
 /**

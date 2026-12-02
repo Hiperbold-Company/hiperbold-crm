@@ -82,7 +82,7 @@ async function telefonesDaFicha(
 }
 
 export async function GET(
-  req: NextRequest,
+  _req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   const requestId = randomUUID();
@@ -106,7 +106,8 @@ export async function GET(
     return fail("no_active_org", t("No active organization."), 403, { requestId });
   }
 
-  const decryptPurpose = req.headers.get("x-decrypt-purpose");
+  // O documento NÃO abre por aqui: a ficha nunca traz o número. Quem abre é
+  // `POST /api/v1/contacts/:id/documento`, com o motivo no corpo.
 
   try {
     const result = await getContactHandler(
@@ -117,7 +118,7 @@ export async function GET(
         requestId,
         idioma: authUser?.idioma,
       },
-      { contactId: id, decryptPurpose },
+      { contactId: id },
     );
     const telefones = await telefonesDaFicha(supabase, activeOrg.orgId, id, requestId);
     // 1015: campo não público (definição e valor) só sai para administrador.

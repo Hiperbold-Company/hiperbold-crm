@@ -38,7 +38,12 @@ import {
   type ChannelProvider,
   type ChannelSessionRef,
 } from "@/lib/channels";
-import { criarDepsDeAgenda, sincronizarAgendaDoCelular } from "@/lib/contacts/agenda-do-celular";
+import {
+  ChecagemLgpdIndisponivelError,
+  criarDepsDeAgenda,
+  sincronizarAgendaDoCelular,
+} from "@/lib/contacts/agenda-do-celular";
+import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -141,6 +146,19 @@ export async function POST(req: NextRequest): Promise<Response> {
     );
     return ok(resumo, { requestId });
   } catch (err) {
+    // A checagem LGPD (titular apagado a pedido) não respondeu: nada foi criado,
+    // e a frase diz isso — não culpa o WhatsApp, que respondeu.
+    if (err instanceof ChecagemLgpdIndisponivelError) {
+      return fail(
+        "lgpd_check_unavailable",
+        traduzir(
+          "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.",
+          authz.user.idioma,
+        ),
+        503,
+        { requestId },
+      );
+    }
     // O transporte (fora do ar, sem configuração, teto estourado) vira a MESMA
     // frase de saída da rota de grupos — aponta para a conexão e nunca vaza
     // status/corpo do provedor (mesma doutrina do cabeçalho do cliente do

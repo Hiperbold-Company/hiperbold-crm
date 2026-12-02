@@ -15722,5 +15722,21 @@
   "A meta pode ser da EMPRESA inteira ou de um vendedor: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês; na meta do vendedor, só os negócios em que ele é o responsável. A meta de quem sai da equipe para de contar.": "The goal can be for the WHOLE company or for a salesperson: the number of won sales and, if you want, the revenue from deals won in the month. What counts is the deal closed as won within the month; in a salesperson's goal, only the deals they are responsible for. The goal of someone who leaves the team stops counting.",
   "A IA pode ler este campo": "AI can read this field",
   "Desligado, o agente de IA não lê este campo. Automações, modelos de mensagem e integrações continuam lendo.": "Off, the AI agent does not read this field. Automations, message templates and integrations still read it.",
-  "Campo visível só para administradores nunca chega à IA.": "A field visible only to administrators never reaches the AI."
+  "Campo visível só para administradores nunca chega à IA.": "A field visible only to administrators never reaches the AI.",
+  "Cadastrado": "Registered",
+  "Viu o documento de um contato": "Viewed a contact's ID document",
+  "Escreva o motivo para ver o documento (de 3 a 200 caracteres).": "Write the reason to view the document (3 to 200 characters).",
+  "Por que você precisa ver o documento? O motivo fica registrado na auditoria.": "Why do you need to see the document? The reason is recorded in the audit log.",
+  "Ex.: emitir a nota fiscal do pedido": "E.g.: issue the invoice for the order",
+  "Ver documento": "View document",
+  "Verificando permissão…": "Checking permission…",
+  "Você não tem permissão para ver este documento.": "You don't have permission to see this document.",
+  "Não foi possível mostrar agora. Tente de novo.": "Couldn't show it right now. Try again.",
+  "Só gerente ou administrador vê o número.": "Only a manager or administrator can see the number.",
+  "Já há um documento cadastrado. Deixe vazio para manter; preencha para trocar.": "A document is already on file. Leave blank to keep it; fill in to replace it.",
+  "Opcional.": "Optional.",
+  "Não escreva dados pessoais no motivo.": "Don't write personal data in the reason.",
+  "Este contato não tem documento cadastrado.": "This contact has no document on file.",
+  "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": "The view couldn't be recorded in the audit log, so the document wasn't shown. Try again.",
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "We couldn't check data deletion requests (LGPD) right now, so no contact was imported. Try again in a few minutes."
 }
