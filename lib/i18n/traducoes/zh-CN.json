@@ -7265,5 +7265,7 @@
   "Nenhum envio desta repetição ainda.": "此重复尚无发送记录。",
   "enviada": "已发送",
   "não enviada": "未发送",
-  "Mensagem agendada não encontrada.": "未找到定时消息。"
+  "Mensagem agendada não encontrada.": "未找到定时消息。",
+  "Dias da semana": "星期",
+  "até {data}": "截至 {data}"
 }

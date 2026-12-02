@@ -24360,6 +24360,8 @@ export const DICIONARIO: Traducoes = {
   falta: { es: "faltan" },
   "Casar resposta": { es: "Coincidir respuesta" },
   Repetir: { es: "Repetir" },
+  "Dias da semana": { es: "Días de la semana" },
+  "até {data}": { es: "hasta {data}" },
   "Repetir pela resposta": { es: "Repetir según la respuesta" },
   "Nova pergunta": { es: "Nueva pregunta" },
   Skill: { es: "Skill" },
