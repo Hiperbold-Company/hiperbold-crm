@@ -7727,5 +7727,10 @@
   "O número {numero} está em modo de teste: destinatários fora da lista de teste vão falhar.": "号码 {numero} 处于测试模式：不在测试名单中的收件人将发送失败。",
   "O número principal {numero} está em modo de teste: destinatários fora da lista de teste vão falhar se saírem por ele.": "主号码 {numero} 处于测试模式：不在测试名单中的收件人如通过该号码发送将会失败。",
   "Ver se os números estão conectados": "查看号码是否已连接",
-  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "显示公司每个 WhatsApp 号码是否已连接、连接起始时间以及断开时的原因。不显示电话号码，也不显示任何密码或访问密钥。"
+  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "显示公司每个 WhatsApp 号码是否已连接、连接起始时间以及断开时的原因。不显示电话号码，也不显示任何密码或访问密钥。",
+  "Ligado, o agente consulta a agenda e marca ou remarca horários enquanto fala com o cliente. Antes de gravar, ele lê o dia e a hora e só marca depois que a pessoa disser sim.": "开启后，助手会在与客户通话时查看日程并预约或改约。保存前，它会读出日期和时间，只有在对方说“是”之后才会预约。",
+  "Vale só para quem já estava no cadastro antes de ligar (contato criado por uma ligação não conta), e em cada ligação ele marca ou remarca no máximo 2 vezes. Desligado, o agente não mexe na agenda.": "仅对来电前已在联系人中的客户有效（由通话创建的联系人不算），每通电话最多预约或改约 2 次。关闭后，助手不会改动日程。",
+  "Limites:": "限制：",
+  "Chamadas no WhatsApp": "WhatsApp 通话",
+  "Número {numero} ativo": "号码 {numero} 已启用"
 }

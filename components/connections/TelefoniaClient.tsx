@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
@@ -9,14 +9,6 @@ import { Phone, Plus } from "@/lib/ui/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -28,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { useTelefoneExemplo } from "@/hooks/contacts/useTelefoneExemplo";
 import {
   useCreatePhoneNumber,
@@ -80,6 +73,8 @@ export function TelefoniaClient({ podeCriarAgente }: { podeCriarAgente: boolean 
   const createMut = useCreatePhoneNumber();
   const updateMut = useUpdatePhoneNumber();
 
+  // Os dois cadastros abrem NO PRÓPRIO painel (inline): a tela já vive dentro do
+  // diálogo "Criar conexão", e um segundo diálogo ficava modal sobre modal.
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogoDeAgenteAberto, setDialogoDeAgenteAberto] = useState(false);
   const [nomeDoAgente, setNomeDoAgente] = useState("");
@@ -149,55 +144,43 @@ export function TelefoniaClient({ podeCriarAgente }: { podeCriarAgente: boolean 
               {t("Novo agente de voz")}
             </Button>
           )}
-          <Button onClick={() => setDialogOpen(true)}>
+          <Button
+            onClick={() => {
+              if (!criandoOuAbrindoEditor) setDialogoDeAgenteAberto(false);
+              setDialogOpen(true);
+            }}
+          >
             <Plus size={16} className="mr-1" />
             {t("Novo número")}
           </Button>
         </div>
       </div>
 
-      {isLoading ? (
-        <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>
-      ) : (numbers ?? []).length === 0 ? (
-        <Card className="p-6 text-center text-sm text-muted-foreground">
-          {t("Nenhum número cadastrado ainda.")}
-        </Card>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {(numbers ?? []).map((row) => (
-            <PhoneNumberCard
-              key={row.id}
-              row={row}
-              voiceAgents={voiceAgents ?? []}
-              onUpdate={(patch) => updateMut.mutate({ id: row.id, ...patch })}
-            />
-          ))}
-        </div>
-      )}
-
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("Novo número")}</DialogTitle>
-            <DialogDescription>
+      {dialogOpen && (
+        <Card className="space-y-3 bg-muted/40 p-4" data-testid="form-novo-numero">
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold">{t("Novo número")}</h3>
+            <p className="text-xs text-muted-foreground">
               {t(
                 "Cadastre o número (DID) que vai receber ligações. O troncal de voz já está configurado pela plataforma.",
               )}
-            </DialogDescription>
-          </DialogHeader>
+            </p>
+          </div>
 
           <div className="flex flex-col gap-3">
             <div className="space-y-1">
-              <Label>{t("Número (E.164)")}</Label>
+              <Label htmlFor="novo-numero-did">{t("Número (E.164)")}</Label>
               <Input
+                id="novo-numero-did"
                 placeholder={telefoneExemplo}
                 value={form.number}
                 onChange={(e) => setForm((f) => ({ ...f, number: e.target.value }))}
               />
             </div>
             <div className="space-y-1">
-              <Label>{t("Rótulo (opcional)")}</Label>
+              <Label htmlFor="novo-numero-rotulo">{t("Rótulo (opcional)")}</Label>
               <Input
+                id="novo-numero-rotulo"
                 placeholder={t("Ex.: Linha principal")}
                 value={form.label}
                 onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
@@ -252,25 +235,25 @@ export function TelefoniaClient({ podeCriarAgente }: { podeCriarAgente: boolean 
             </div>
           </div>
 
-          <DialogFooter>
+          <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>
               {t("Cancelar")}
             </Button>
             <Button onClick={handleCreate} disabled={createMut.isPending || form.number.trim() === ""}>
               {createMut.isPending ? t("Salvando…") : t("Cadastrar")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+        </Card>
+      )}
 
-      <Dialog open={dialogoDeAgenteAberto} onOpenChange={aoMudarDialogoDeAgente}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("Novo agente de voz")}</DialogTitle>
-            <DialogDescription>
+      {dialogoDeAgenteAberto && (
+        <Card className="space-y-3 bg-muted/40 p-4" data-testid="form-novo-agente-de-voz">
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold">{t("Novo agente de voz")}</h3>
+            <p className="text-xs text-muted-foreground">
               {t("Depois de criar, configure e ative o agente no editor de voz.")}
-            </DialogDescription>
-          </DialogHeader>
+            </p>
+          </div>
           <form className="flex flex-col gap-4" onSubmit={salvarAgente}>
             <div className="space-y-2">
               <Label htmlFor="nome-agente-voz">{t("Nome")}</Label>
@@ -294,7 +277,7 @@ export function TelefoniaClient({ podeCriarAgente }: { podeCriarAgente: boolean 
                 </p>
               )}
             </div>
-            <DialogFooter>
+            <div className="flex justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -306,10 +289,29 @@ export function TelefoniaClient({ podeCriarAgente }: { podeCriarAgente: boolean 
               <Button type="submit" disabled={nomeDoAgente.trim().length < 2 || criandoOuAbrindoEditor}>
                 {criandoOuAbrindoEditor ? t("Salvando…") : t("Criar agente de voz")}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </Card>
+      )}
+
+      {isLoading ? (
+        <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>
+      ) : (numbers ?? []).length === 0 ? (
+        <Card className="p-6 text-center text-sm text-muted-foreground">
+          {t("Nenhum número cadastrado ainda.")}
+        </Card>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {(numbers ?? []).map((row) => (
+            <PhoneNumberCard
+              key={row.id}
+              row={row}
+              voiceAgents={voiceAgents ?? []}
+              onUpdate={(patch) => updateMut.mutate({ id: row.id, ...patch })}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -329,64 +331,94 @@ function PhoneNumberCard({
   }) => void;
 }) {
   const t = useT();
+  const redesign = useRedesign();
+  const aria = t("Número {numero} ativo").replace("{numero}", row.number);
+  // Redesign: rótulo pequeno em cima de cada Select da linha. Desligado, a
+  // linha fica como sempre foi (sem rótulo, sem aria-label nos Selects).
+  const comRotulo = (rotulo: string, conteudo: ReactNode) =>
+    redesign ? (
+      <div className="flex flex-col gap-1" data-rd-voz="campo">
+        <span className="text-2xs font-semibold text-text-muted">{rotulo}</span>
+        {conteudo}
+      </div>
+    ) : (
+      conteudo
+    );
+  const rotuloDoAtendimento = t("Atendimento");
+  const rotuloDoAgente = t("Agente de voz");
 
   return (
     <Card className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
       <div className="flex items-center gap-3">
-        <Phone size={20} className="text-muted-foreground" />
+        {redesign ? (
+          <span
+            className="flex size-9 items-center justify-center rounded-lg bg-muted"
+            data-rd-voz="icone"
+          >
+            <Phone size={20} className="text-muted-foreground" aria-hidden />
+          </span>
+        ) : (
+          <Phone size={20} className="text-muted-foreground" />
+        )}
         <div>
           <p className="font-medium">{row.number}</p>
           <p className="text-xs text-muted-foreground">{row.label ?? t("Sem rótulo")}</p>
         </div>
-        <Badge variant={row.is_active ? "default" : "outline"}>
-          {row.is_active ? t("Ativo") : t("Inativo")}
-        </Badge>
+        {!row.is_active && <Badge variant="outline">{t("Inativo")}</Badge>}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Select
-          value={row.routing_mode}
-          onValueChange={(v) => onUpdate({ routing_mode: v as RoutingMode })}
-        >
-          <SelectTrigger className="w-48">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(ROUTING_LABELS) as RoutingMode[]).map((v) => (
-              <SelectItem key={v} value={v}>
-                {t(ROUTING_LABELS[v])}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {comRotulo(
+          rotuloDoAtendimento,
+          <Select
+            value={row.routing_mode}
+            onValueChange={(v) => onUpdate({ routing_mode: v as RoutingMode })}
+          >
+            <SelectTrigger
+              className="w-48"
+              aria-label={redesign ? `${rotuloDoAtendimento} ${row.number}` : undefined}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(ROUTING_LABELS) as RoutingMode[]).map((v) => (
+                <SelectItem key={v} value={v}>
+                  {t(ROUTING_LABELS[v])}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>,
+        )}
 
-        <Select
-          value={row.default_ai_agent_id ?? SEM_AGENTE}
-          onValueChange={(v) => onUpdate({ default_ai_agent_id: v === SEM_AGENTE ? null : v })}
-        >
-          <SelectTrigger className="w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={SEM_AGENTE}>{t("Nenhum agente")}</SelectItem>
-            {voiceAgents.map((a) => (
-              <SelectItem key={a.agent_id} value={a.agent_id}>
-                {a.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {comRotulo(
+          rotuloDoAgente,
+          <Select
+            value={row.default_ai_agent_id ?? SEM_AGENTE}
+            onValueChange={(v) => onUpdate({ default_ai_agent_id: v === SEM_AGENTE ? null : v })}
+          >
+            <SelectTrigger
+              className="w-56"
+              aria-label={redesign ? `${rotuloDoAgente} ${row.number}` : undefined}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={SEM_AGENTE}>{t("Nenhum agente")}</SelectItem>
+              {voiceAgents.map((a) => (
+                <SelectItem key={a.agent_id} value={a.agent_id}>
+                  {a.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>,
+        )}
 
-        <div className="flex items-center gap-2">
-          <Switch
-            checked={row.is_active}
-            onCheckedChange={(v) => onUpdate({ is_active: v })}
-            id={`ativo-${row.id}`}
-          />
-          <Label htmlFor={`ativo-${row.id}`} className="text-xs">
-            {t("Ativo")}
-          </Label>
-        </div>
+        <Switch
+          checked={row.is_active}
+          onCheckedChange={(v) => onUpdate({ is_active: v })}
+          id={`ativo-${row.id}`}
+          aria-label={aria}
+        />
       </div>
     </Card>
   );
