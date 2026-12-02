@@ -30131,6 +30131,13 @@ export const DICIONARIO: Traducoes = {
   "Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}": { es: "Aprobada, pero no fue posible realizar la acción. Motivo técnico: {codigo}" },
   "Dados que a IA enviou:": { es: "Datos que envió la IA:" },
   "Ações da IA esperando confirmação": { es: "Acciones de la IA esperando confirmación" },
+  // Anotações do cliente (lateral do Inbox).
+  "Anotações do cliente": { es: "Notas del cliente" },
+  "Editar anotação": { es: "Editar nota" },
+  "Anotação salva.": { es: "Nota guardada." },
+  "Adicionar anotação": { es: "Agregar nota" },
+  "Nenhuma anotação sobre este cliente.": { es: "Ninguna nota sobre este cliente." },
+  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": { es: "Ej.: empresa de ajuares en Recife, compra al por mayor cada mes, entregar por la tarde." },
 };
 
 /**

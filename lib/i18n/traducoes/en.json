@@ -15623,5 +15623,11 @@
   "A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:": "The AI wanted to do this action and it asks for confirmation. If you approve, it runs now with this data:",
   "Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}": "Approved, but the action could not be carried out. Technical reason: {codigo}",
   "Dados que a IA enviou:": "Data the AI sent:",
-  "Ações da IA esperando confirmação": "AI actions waiting for confirmation"
+  "Ações da IA esperando confirmação": "AI actions waiting for confirmation",
+  "Anotações do cliente": "Customer notes",
+  "Editar anotação": "Edit note",
+  "Anotação salva.": "Note saved.",
+  "Adicionar anotação": "Add note",
+  "Nenhuma anotação sobre este cliente.": "No notes about this customer.",
+  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "E.g.: linen company in Recife, buys wholesale every month, deliver in the afternoon."
 }

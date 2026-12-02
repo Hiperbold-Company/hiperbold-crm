@@ -12066,5 +12066,11 @@
   "A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:": "YZ bu eylemi yapmak istedi ve onay gerekiyor. Onaylarsanız şimdi şu verilerle yapılır:",
   "Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}": "Onaylandı, ancak eylem yapılamadı. Teknik neden: {codigo}",
   "Dados que a IA enviou:": "YZ'nin gönderdiği veriler:",
-  "Ações da IA esperando confirmação": "Onay bekleyen YZ eylemleri"
+  "Ações da IA esperando confirmação": "Onay bekleyen YZ eylemleri",
+  "Anotações do cliente": "Müşteri notları",
+  "Editar anotação": "Notu düzenle",
+  "Anotação salva.": "Not kaydedildi.",
+  "Adicionar anotação": "Not ekle",
+  "Nenhuma anotação sobre este cliente.": "Bu müşteri hakkında not yok.",
+  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "Örn.: Recife'de ev tekstili firması, her ay toptan alır, öğleden sonra teslim edilmeli."
 }
