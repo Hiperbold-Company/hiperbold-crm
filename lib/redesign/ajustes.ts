@@ -35,6 +35,7 @@ export type PecaDosAjustes =
   | "aviso-amarelo"
   | "grade-cfg"
   | "campo-com-botao"
+  | "campo"
   | "acoes-cfg"
   | "passos-cfg"
   | "lista-cfg"

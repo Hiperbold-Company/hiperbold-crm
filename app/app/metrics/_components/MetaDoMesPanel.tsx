@@ -99,6 +99,138 @@ export function MetaDoMesPanel({
   // passa para dentro da linha.
   const compacta = !!rd("meta") && estado === "ok";
 
+  const linhaDeVendas = (m: MetaDaEmpresa) => (
+    <div key={m.id} className="flex items-center gap-4" data-rd-metricas="meta-linha">
+      <div className="flex min-w-0 shrink-0 flex-col">
+        <span className="truncate text-sm font-semibold">
+          {t("Meta do mês")}
+          {m.escopo !== "empresa" ? ` · ${rotulo(m)}` : ""}
+          {mes ? ` · ${mes}` : ""}
+        </span>
+        <span className="rd-fs-11 text-muted-foreground">
+          <span className="tabular-nums" data-meta="realizado">
+            {m.realizado}
+          </span>{" "}
+          {t("de")}{" "}
+          <span className="tabular-nums" data-meta="alvo">
+            {m.alvo}
+          </span>{" "}
+          {t("Vendas ganhas")}
+          {m.atingida ? (
+            <> · {t("Meta atingida.")}</>
+          ) : (
+            <>
+              {" · "}
+              {t("Faltam")}{" "}
+              <span className="tabular-nums" data-meta="falta">
+                {m.falta}
+              </span>{" "}
+              {t("para a meta")}
+            </>
+          )}
+          {m.projecao != null ? (
+            <>
+              {" · "}
+              {t("Projeção para o fim do mês")}:{" "}
+              <span className="tabular-nums" data-meta="projecao">
+                {m.projecao}
+              </span>
+            </>
+          ) : null}
+        </span>
+      </div>
+      <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+        <div
+          data-meta="barra"
+          className={`h-full rounded-full transition-[width] ${
+            m.atingida ? "bg-success" : "bg-primary"
+          }`}
+          style={{ width: `${Math.min(100, Math.max(0, m.percentual))}%` }}
+        />
+      </div>
+      <span className="shrink-0 text-sm font-semibold tabular-nums" data-meta="percentual">
+        {m.percentual}%
+      </span>
+    </div>
+  );
+
+  const linhaDeReceita = (
+    m: ProgressoDaReceita | ProgressoDaReceitaDoVendedor,
+    marca: Record<string, string>,
+    vendedorNome?: string | null,
+    chave?: string,
+  ) => {
+    const moeda = m.moeda ?? MOEDA_PADRAO;
+    const projecao = "projecao_cents" in m ? m.projecao_cents : null;
+    return (
+      <div key={chave} className="flex items-center gap-4" data-rd-metricas="meta-linha" {...marca}>
+        <div className="flex min-w-0 shrink-0 flex-col">
+          <span className="truncate text-sm font-semibold">
+            {t("Meta de receita")}
+            {vendedorNome !== undefined ? ` · ${vendedorNome ?? t("Vendedor sem nome")}` : ""}
+            {mes ? ` · ${mes}` : ""}
+          </span>
+          <span className="rd-fs-11 text-muted-foreground">
+            <span className="tabular-nums" data-meta-receita="realizado">
+              {formatCents(m.realizado_cents, moeda)}
+            </span>{" "}
+            {t("de")}{" "}
+            <span className="tabular-nums" data-meta-receita="alvo">
+              {formatCents(m.alvo_cents, moeda)}
+            </span>
+            {m.atingida ? (
+              <> · {t("Meta atingida.")}</>
+            ) : (
+              <>
+                {" · "}
+                {t("Faltam")}{" "}
+                <span className="tabular-nums" data-meta-receita="falta">
+                  {formatCents(m.falta_cents, moeda)}
+                </span>{" "}
+                {t("para a meta")}
+              </>
+            )}
+            {projecao != null ? (
+              <>
+                {" · "}
+                {t("Projeção para o fim do mês")}:{" "}
+                <span className="tabular-nums" data-meta-receita="projecao">
+                  {formatCents(projecao, moeda)}
+                </span>
+              </>
+            ) : null}
+            {m.parcial ? (
+              <>
+                {" · "}
+                <span data-meta-receita="piso">
+                  {t("Leitura parcial: as parcelas somam o que foi lido no período.")}
+                </span>
+              </>
+            ) : null}
+          </span>
+        </div>
+        <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+          <div
+            data-meta-receita="barra"
+            className={`h-full rounded-full transition-[width] ${
+              m.atingida ? "bg-success" : "bg-primary"
+            }`}
+            style={{ width: `${Math.min(100, Math.max(0, m.percentual))}%` }}
+          />
+        </div>
+        <span
+          className="shrink-0 text-sm font-semibold tabular-nums"
+          data-meta-receita="percentual"
+        >
+          {m.percentual}%
+        </span>
+      </div>
+    );
+  };
+
+  const daEmpresa = metas.filter((m) => m.escopo !== "vendedor");
+  const dosVendedores = metas.filter((m) => m.escopo === "vendedor");
+
   return (
     <Card data-rd-metricas={rd("meta")} data-rd-meta={compacta ? "compacta" : undefined}>
       {compacta ? null : (
@@ -154,65 +286,36 @@ export function MetaDoMesPanel({
           </div>
         ) : null}
 
-        {compacta
-          ? metas.map((m) => (
-              <div key={m.id} className="flex items-center gap-4" data-rd-metricas="meta-linha">
-                <div className="flex min-w-0 shrink-0 flex-col">
-                  <span className="truncate text-sm font-semibold">
-                    {t("Meta do mês")}
-                    {m.escopo !== "empresa" ? ` · ${rotulo(m)}` : ""}
-                    {mes ? ` · ${mes}` : ""}
-                  </span>
-                  <span className="rd-fs-11 text-muted-foreground">
-                    <span className="tabular-nums" data-meta="realizado">
-                      {m.realizado}
-                    </span>{" "}
-                    {t("de")}{" "}
-                    <span className="tabular-nums" data-meta="alvo">
-                      {m.alvo}
-                    </span>{" "}
-                    {t("Vendas ganhas")}
-                    {m.atingida ? (
-                      <> · {t("Meta atingida.")}</>
-                    ) : (
-                      <>
-                        {" · "}
-                        {t("Faltam")}{" "}
-                        <span className="tabular-nums" data-meta="falta">
-                          {m.falta}
-                        </span>{" "}
-                        {t("para a meta")}
-                      </>
-                    )}
-                    {m.projecao != null ? (
-                      <>
-                        {" · "}
-                        {t("Projeção para o fim do mês")}:{" "}
-                        <span className="tabular-nums" data-meta="projecao">
-                          {m.projecao}
-                        </span>
-                      </>
-                    ) : null}
-                  </span>
-                </div>
-                <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
-                  <div
-                    data-meta="barra"
-                    className={`h-full rounded-full transition-[width] ${
-                      m.atingida ? "bg-success" : "bg-primary"
-                    }`}
-                    style={{ width: `${Math.min(100, Math.max(0, m.percentual))}%` }}
-                  />
-                </div>
-                <span
-                  className="shrink-0 text-sm font-semibold tabular-nums"
-                  data-meta="percentual"
-                >
-                  {m.percentual}%
-                </span>
-              </div>
-            ))
-          : null}
+        {compacta ? (
+          <>
+            {daEmpresa.map((m) => linhaDeVendas(m))}
+            {metaReceita
+              ? linhaDeReceita(
+                  metaReceita,
+                  { "data-meta-receita": "bloco" },
+                  undefined,
+                  "receita-empresa",
+                )
+              : null}
+            {dosVendedores.length || metasReceitaVendedores.length ? (
+              <p
+                data-rd-metricas="meta-secao"
+                className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+              >
+                {t("Por vendedor")}
+              </p>
+            ) : null}
+            {dosVendedores.map((m) => linhaDeVendas(m))}
+            {metasReceitaVendedores.map((m) =>
+              linhaDeReceita(
+                m,
+                { "data-meta-receita-vendedor": m.vendedor_id },
+                m.vendedor_nome,
+                `receita-${m.id}`,
+              ),
+            )}
+          </>
+        ) : null}
 
         {estado === "ok" && !compacta
           ? metas.map((m) => (
@@ -275,9 +378,13 @@ export function MetaDoMesPanel({
 
         {/* Metas de RECEITA por vendedor (migration 1052): a parcela "vendido
             único" dos ganhos de cada um, contra a meta dele. Nos dois visuais. */}
-        {estado === "ok"
+        {estado === "ok" && !compacta
           ? metasReceitaVendedores.map((m) => (
-              <div key={m.id} className="flex flex-col gap-2" data-meta-receita-vendedor={m.vendedor_id}>
+              <div
+                key={m.id}
+                className="flex flex-col gap-2"
+                data-meta-receita-vendedor={m.vendedor_id}
+              >
                 <div className="flex items-center justify-between gap-3">
                   <span className="truncate text-sm">
                     {t("Meta de receita")} · {m.vendedor_nome ?? t("Vendedor sem nome")}
@@ -334,7 +441,7 @@ export function MetaDoMesPanel({
         {/* Meta de RECEITA em R$ (migration 1029): ganho no mês / meta. Só aparece
             com meta cadastrada — sem ela não há barra (e não é "0%") — e só no
             NOVO VISUAL (o redesign), como os demais extras do v49. */}
-        {metaReceita && rd("meta") ? (
+        {metaReceita && rd("meta") && !compacta ? (
           <div className="flex flex-col gap-2" data-meta-receita="bloco">
             <div className="flex items-center justify-between gap-3">
               <span className="truncate text-sm">{t("Meta de receita")}</span>

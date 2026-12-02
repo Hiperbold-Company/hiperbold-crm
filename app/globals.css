@@ -9075,6 +9075,24 @@
 }
 [data-redesign="ligado"] [data-rd-meta="compacta"] > [data-slot="card-content"] {
   padding-block: 12px;
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-metricas="meta-secao"] {
+  margin-top: 4px;
+  font-size: 12px;
+}
+/* Várias metas empilhadas: as barras começam e terminam na mesma coluna. */
+[data-redesign="ligado"] [data-rd-meta="compacta"] [data-rd-metricas="meta-linha"] > div:first-child {
+  flex: 0 0 42%;
+}
+[data-redesign="ligado"] [data-rd-meta="compacta"] [data-rd-metricas="meta-linha"] > span:last-child {
+  min-width: 4.5ch;
+  text-align: right;
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-meta="compacta"] [data-rd-metricas="meta-linha"] > div:first-child {
+    flex: 1 1 0;
+  }
 }
 @media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-metricas="meta-linha"] {
@@ -10141,6 +10159,21 @@
 [data-redesign="ligado"] li[data-rd-ajustes="cartao-cfg"] > div[data-rd-ajustes="acoes-cfg"] > span {
   flex: 1;
   min-width: 0;
+}
+
+/* Campo simples (seletor) do formulário de ajustes. */
+[data-redesign="ligado"] [data-rd-ajustes="campo"] {
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  font-size: 14px;
+  background: var(--color-background);
+}
+[data-redesign="ligado"] [data-rd-ajustes="campo"]:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
 
 /* Campo com botão ao lado ("Mostrar" da chave). */
