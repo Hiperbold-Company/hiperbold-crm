@@ -1,4 +1,20 @@
-> Plano para aprovação do Filipe (02/12/2026). Nada aqui foi executado; nenhuma ação em produção acontece sem o OK dele, fase por fase. Débito D-248.
+> **PARADO por decisão do Filipe (02/12/2026, noite): por enquanto não se faz NADA da migração de banco. Ela só começa quando ele der o OK explícito.** Este arquivo é só o plano escrito, para quando ele chamar. Débito D-248.
+
+## Motivo e direção dados pelo Filipe (02/12/2026)
+
+- Os cerca de US$ 25 por mês do Supabase em nuvem pagam uma VPS. Numa VPS de 8 GB de RAM, 3 a 4 GB ficam dedicados ao Supabase e o resto serve a outras aplicações.
+- Ganhos que ele quer: fim dos limites do plano em nuvem, outras coisas rodando na mesma máquina, e escala pronta para quando o banco crescer.
+- Isso aponta para uma VPS própria para o Supabase (dividida com outras aplicações), não para o mesmo servidor do CRM. A escolha final de hospedagem continua sendo dele, quando retomar.
+
+## Medições já feitas (02/12/2026, somente leitura no banco de produção, antes da ordem de parar)
+
+- Postgres 17.6. Banco: 548 MB (o plano abaixo cita 113 MB de novembro: está desatualizado). Maiores tabelas: `crm_lead_activities` 285 MB, `webhook_events_log` 117 MB, `event_log` 28 MB.
+- Arquivos (Storage): `whatsapp-media` 3.437 objetos, 2.189 MB; `brand-logos` 9 objetos, 1,5 MB.
+- 11 organizações, 7.295 contatos, 10.602 mensagens, 21 usuários, 1 com verificação em duas etapas.
+- Conexões no momento: 24 de 60. Papel próprio: `agent_worker`. Publicação do Realtime: 10 tabelas. Sem slot de replicação ativo no momento da leitura.
+- Extensões: citext, pg_trgm, pgcrypto, unaccent, uuid-ossp, vector 0.8.2, pg_stat_statements, supabase_vault. Auth no schema 20261116120000; Storage na migration 81. Dois gatilhos em `auth.users`; 7 policies no Storage (o baseline da integração tem 18: conferir quando retomar).
+- Horário de menor uso (mensagens por hora, 30 dias): das 2h às 5h; pico das 9h às 16h.
+- NÃO medido: folga do servidor (a demanda à `vps-hiperbold` foi cancelada), tipo de chave JWT, fatura, país do datacenter.
 
 # Plano de migração: Hiperbold CRM do Supabase em nuvem para Supabase auto-hospedado (D-248)
 
