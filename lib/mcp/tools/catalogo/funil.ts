@@ -25,6 +25,16 @@ export const TOOLS_FUNIL = declararTools([
     pacotes: ["vender"],
   },
   {
+    name: "crm_count_leads",
+    category: "read",
+    rotulo: "Contar oportunidades do funil",
+    explicacao:
+      "Conta quantas oportunidades de venda existem, por funil, etapa ou situação, sem abrir nenhuma delas: devolve só números. Num funil, pode devolver de uma vez o total de cada etapa.",
+    oQueToca: "Funil de vendas",
+    risco: "seguro",
+    pacotes: ["reter"],
+  },
+  {
     name: "crm_get_lead",
     category: "read",
     rotulo: "Ver uma oportunidade",

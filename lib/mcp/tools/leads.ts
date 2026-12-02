@@ -15,6 +15,7 @@ import { z } from "zod";
 
 import {
   listLeadsHandler,
+  countLeadsHandler,
   getLeadHandler,
   createLeadHandler,
   updateLeadHandler,
@@ -264,6 +265,45 @@ export const crmListLeads: McpToolDefinition<typeof listInputShape> = {
       cursor: result.cursor,
       has_more: result.has_more,
     };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// count
+// ---------------------------------------------------------------------------
+const countInputShape = {
+  pipeline_id: z.string().uuid().optional(),
+  stage_id: z.string().uuid().optional(),
+  status: z.enum(["open", "won", "lost"]).optional(),
+  por_etapa: z.boolean().optional(),
+};
+
+export const crmCountLeads: McpToolDefinition<typeof countInputShape> = {
+  name: "crm_count_leads",
+  description:
+    "Conta leads por pipeline, stage e status e devolve só números (total e, sem filtro de status, o total por status), nunca nomes de leads (por_etapa traz só stage_id). " +
+    "Para 'quantos leads?', use esta em vez de paginar crm_list_leads. Com por_etapa=true (exige pipeline_id) devolve também o total de cada etapa do funil. Durante a conversa com um cliente, conta só os negócios desse cliente.",
+  inputSchema: countInputShape,
+  category: "read",
+  requiresRole: "agent",
+  requiresScope: "mcp:read",
+  handler: async (input, ctx) => {
+    return countLeadsHandler(
+      ctx.supabase,
+      {
+        organization_id: ctx.organizationId,
+        actor: ctx.actor,
+        requestId: ctx.requestId,
+      },
+      {
+        pipeline_id: input.pipeline_id,
+        stage_id: input.stage_id,
+        status: input.status,
+        por_etapa: input.por_etapa,
+        // Mesmo escopo do turno da listagem, no WHERE.
+        contact_id: ctx.contatoDoTurno,
+      },
+    );
   },
 };
 

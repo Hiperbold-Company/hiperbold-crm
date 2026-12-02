@@ -90,6 +90,11 @@ export const ESCOPO_DO_TURNO: Readonly<Record<string, RegraDoTurno>> = {
 
   // ---- negócio (funil) ----
   crm_list_leads: { modo: "ampla" },
+  // As contagens não recebem id de pessoa, mas somam a organização inteira:
+  // "quantos negócios/conversas a empresa tem" não é dado do cliente do turno.
+  // Ampla como a listagem; o handler ainda filtra `contatoDoTurno` no WHERE.
+  crm_count_leads: { modo: "ampla" },
+  crm_count_conversations: { modo: "ampla" },
   crm_list_at_risk_leads: { modo: "ampla" },
   crm_get_lead: { modo: "recursos", recursos: [negocio()] },
   crm_create_lead: { modo: "recursos", recursos: [contato()] },

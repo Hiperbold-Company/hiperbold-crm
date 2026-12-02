@@ -12514,5 +12514,17 @@
   "Use uma chave Full Access para conferir o domínio da conta. A chave é cifrada e não volta à tela.": "Hesabın alan adının kontrol edilebilmesi için Full Access anahtarı kullanın. Anahtar şifrelenir ve ekrana geri gelmez.",
   "Verificação precisa de atenção na Resend": "Doğrulama Resend'de ilgi gerektiriyor",
   "Cole a chave da sua conta Resend.": "Resend hesabınızın anahtarını yapıştırın.",
-  "Para a linha sumir quando o campo estiver vazio, envolva-a: {{#campo}}rótulo {{campo}}{{/campo}}.": "Alan boşken satırın kaybolması için onu sarın: {{#campo}}etiket {{campo}}{{/campo}}."
+  "Para a linha sumir quando o campo estiver vazio, envolva-a: {{#campo}}rótulo {{campo}}{{/campo}}.": "Alan boşken satırın kaybolması için onu sarın: {{#campo}}etiket {{campo}}{{/campo}}.",
+  "O número {numero} está em modo de teste: 1 destinatário desta campanha vai falhar.": "{numero} numarası test modunda: bu kampanyanın 1 alıcısına gönderim başarısız olacak.",
+  "O número {numero} está em modo de teste: {n} destinatários desta campanha vão falhar.": "{numero} numarası test modunda: bu kampanyanın {n} alıcısına gönderim başarısız olacak.",
+  "O número principal {numero} está em modo de teste: 1 destinatário desta campanha vai falhar se sair por ele.": "Ana numara {numero} test modunda: bu kampanyanın 1 alıcısı bu numaradan gönderilirse başarısız olacak.",
+  "O número principal {numero} está em modo de teste: {n} destinatários desta campanha vão falhar se saírem por ele.": "Ana numara {numero} test modunda: bu kampanyanın {n} alıcısı bu numaradan gönderilirse başarısız olacak.",
+  "O modo de teste vale para todo envio automático, inclusive campanha: só os números da lista de teste recebem. Para liberar: Conexões › esse número › “Configurar acesso da IA”.": "Test modu kampanyalar dahil tüm otomatik gönderimler için geçerlidir: yalnızca test listesindeki numaralar alır. Kaldırmak için: Bağlantılar › o numara › “AI erişimini yapılandır”.",
+  "O número {numero} está em modo de teste: só os números da lista de teste recebem envio automático, inclusive campanha. Para liberar: Conexões › esse número › “Configurar acesso da IA”.": "{numero} numarası test modunda: kampanyalar dahil otomatik gönderimleri yalnızca test listesindeki numaralar alır. Kaldırmak için: Bağlantılar › o numara › “AI erişimini yapılandır”.",
+  "Não foi possível conferir o modo de teste do número {numero}: nenhuma mensagem foi enviada. Confira em Conexões › esse número › “Configurar acesso da IA”.": "{numero} numarasının test modu kontrol edilemedi: hiçbir mesaj gönderilmedi. Bağlantılar › o numara › “AI erişimini yapılandır” bölümünden kontrol edin.",
+  "Contar oportunidades do funil": "Satış hunisindeki fırsatları say",
+  "Conta quantas oportunidades de venda existem, por funil, etapa ou situação, sem abrir nenhuma delas: devolve só números. Num funil, pode devolver de uma vez o total de cada etapa.": "Satış hunisine, aşamaya veya duruma göre kaç satış fırsatı olduğunu hiçbirini açmadan sayar: yalnızca sayı döndürür. Bir hunide her aşamanın toplamını tek seferde döndürebilir.",
+  "Contar conversas": "Konuşmaları say",
+  "Conta quantas conversas existem, no total e por situação (abertas, pendentes, com a IA, encerradas), sem abrir nenhuma delas: devolve só números.": "Toplamda ve duruma göre (açık, beklemede, yapay zekâda, kapalı) kaç konuşma olduğunu hiçbirini açmadan sayar: yalnızca sayı döndürür.",
+  "por_etapa exige pipeline_id e não combina com stage_id.": "por_etapa, pipeline_id gerektirir ve stage_id ile birlikte kullanılamaz."
 }

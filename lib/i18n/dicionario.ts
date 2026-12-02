@@ -30364,6 +30364,18 @@ export const DICIONARIO: Traducoes = {
   "Verificação precisa de atenção na Resend": { es: "La verificación necesita atención en Resend" },
   "Cole a chave da sua conta Resend.": { es: "Pega la clave de tu cuenta de Resend." },
   "Com o módulo instalado no servidor, a empresa liga as próprias sequências de e-mail, com descadastro.": { es: "Con el módulo instalado en el servidor, la empresa activa sus propias secuencias de correo electrónico, con baja de suscripción." },
+  "O número {numero} está em modo de teste: 1 destinatário desta campanha vai falhar.": { es: "El número {numero} está en modo de prueba: 1 destinatario de esta campaña va a fallar." },
+  "O número {numero} está em modo de teste: {n} destinatários desta campanha vão falhar.": { es: "El número {numero} está en modo de prueba: {n} destinatarios de esta campaña van a fallar." },
+  "O número principal {numero} está em modo de teste: 1 destinatário desta campanha vai falhar se sair por ele.": { es: "El número principal {numero} está en modo de prueba: 1 destinatario de esta campaña va a fallar si sale por él." },
+  "O número principal {numero} está em modo de teste: {n} destinatários desta campanha vão falhar se saírem por ele.": { es: "El número principal {numero} está en modo de prueba: {n} destinatarios de esta campaña van a fallar si salen por él." },
+  "O modo de teste vale para todo envio automático, inclusive campanha: só os números da lista de teste recebem. Para liberar: Conexões › esse número › “Configurar acesso da IA”.": { es: "El modo de prueba vale para todo envío automático, incluidas las campañas: solo reciben los números de la lista de prueba. Para liberarlo: Conexiones › ese número › «Configurar acceso de la IA»." },
+  "O número {numero} está em modo de teste: só os números da lista de teste recebem envio automático, inclusive campanha. Para liberar: Conexões › esse número › “Configurar acesso da IA”.": { es: "El número {numero} está en modo de prueba: solo los números de la lista de prueba reciben envíos automáticos, incluidas las campañas. Para liberarlo: Conexiones › ese número › «Configurar acceso de la IA»." },
+  "Não foi possível conferir o modo de teste do número {numero}: nenhuma mensagem foi enviada. Confira em Conexões › esse número › “Configurar acesso da IA”.": { es: "No se pudo verificar el modo de prueba del número {numero}: no se envió ningún mensaje. Revísalo en Conexiones › ese número › «Configurar acceso de la IA»." },
+  "Contar oportunidades do funil": { es: "Contar oportunidades del embudo" },
+  "Conta quantas oportunidades de venda existem, por funil, etapa ou situação, sem abrir nenhuma delas: devolve só números. Num funil, pode devolver de uma vez o total de cada etapa.": { es: "Cuenta cuántas oportunidades de venta existen, por embudo, etapa o situación, sin abrir ninguna: devuelve solo números. En un embudo, puede devolver de una vez el total de cada etapa." },
+  "Contar conversas": { es: "Contar conversaciones" },
+  "Conta quantas conversas existem, no total e por situação (abertas, pendentes, com a IA, encerradas), sem abrir nenhuma delas: devolve só números.": { es: "Cuenta cuántas conversaciones existen, en total y por situación (abiertas, pendientes, con la IA, cerradas), sin abrir ninguna: devuelve solo números." },
+  "por_etapa exige pipeline_id e não combina com stage_id.": { es: "por_etapa exige pipeline_id y no se combina con stage_id." },
 };
 
 /**

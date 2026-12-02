@@ -15978,5 +15978,17 @@
   "Use uma chave Full Access para conferir o domínio da conta. A chave é cifrada e não volta à tela.": "Use a Full Access key so the account's domain can be checked. The key is encrypted and never shown again.",
   "Verificação precisa de atenção na Resend": "Verification needs attention in Resend",
   "Cole a chave da sua conta Resend.": "Paste your Resend account key.",
-  "Para a linha sumir quando o campo estiver vazio, envolva-a: {{#campo}}rótulo {{campo}}{{/campo}}.": "To make the line disappear when the field is empty, wrap it: {{#campo}}label {{campo}}{{/campo}}."
+  "Para a linha sumir quando o campo estiver vazio, envolva-a: {{#campo}}rótulo {{campo}}{{/campo}}.": "To make the line disappear when the field is empty, wrap it: {{#campo}}label {{campo}}{{/campo}}.",
+  "O número {numero} está em modo de teste: 1 destinatário desta campanha vai falhar.": "The {numero} number is in test mode: 1 recipient of this campaign will fail.",
+  "O número {numero} está em modo de teste: {n} destinatários desta campanha vão falhar.": "The {numero} number is in test mode: {n} recipients of this campaign will fail.",
+  "O número principal {numero} está em modo de teste: 1 destinatário desta campanha vai falhar se sair por ele.": "The main number {numero} is in test mode: 1 recipient of this campaign will fail if sent through it.",
+  "O número principal {numero} está em modo de teste: {n} destinatários desta campanha vão falhar se saírem por ele.": "The main number {numero} is in test mode: {n} recipients of this campaign will fail if sent through it.",
+  "O modo de teste vale para todo envio automático, inclusive campanha: só os números da lista de teste recebem. Para liberar: Conexões › esse número › “Configurar acesso da IA”.": "Test mode applies to every automatic send, campaigns included: only numbers on the test list receive. To release it: Connections › that number › “Configure AI access”.",
+  "O número {numero} está em modo de teste: só os números da lista de teste recebem envio automático, inclusive campanha. Para liberar: Conexões › esse número › “Configurar acesso da IA”.": "The {numero} number is in test mode: only numbers on the test list receive automatic sends, campaigns included. To release it: Connections › that number › “Configure AI access”.",
+  "Não foi possível conferir o modo de teste do número {numero}: nenhuma mensagem foi enviada. Confira em Conexões › esse número › “Configurar acesso da IA”.": "Could not check the test mode of the {numero} number: no message was sent. Check it in Connections › that number › “Configure AI access”.",
+  "Contar oportunidades do funil": "Count pipeline opportunities",
+  "Conta quantas oportunidades de venda existem, por funil, etapa ou situação, sem abrir nenhuma delas: devolve só números. Num funil, pode devolver de uma vez o total de cada etapa.": "Counts how many sales opportunities exist, by pipeline, stage or status, without opening any of them: it returns only numbers. In a pipeline, it can return the total of each stage at once.",
+  "Contar conversas": "Count conversations",
+  "Conta quantas conversas existem, no total e por situação (abertas, pendentes, com a IA, encerradas), sem abrir nenhuma delas: devolve só números.": "Counts how many conversations exist, in total and by status (open, pending, with the AI, closed), without opening any of them: it returns only numbers.",
+  "por_etapa exige pipeline_id e não combina com stage_id.": "The per-stage count requires pipeline_id and cannot be combined with stage_id."
 }
