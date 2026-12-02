@@ -165,7 +165,9 @@ describe("criar contato com CPF", () => {
     montar([
       { id: "existente", organization_id: ORG, name: "Ana", cpf_hash: hashCpf(CPF), cpf_encrypted: "cifrado(x)" },
     ]);
-    const erro = await createContactHandler(usuario as never, ctx, { name: "Maria", cpf: CPF, source: "manual" } as never).catch(
+    // O id de quem já tem o documento só sai para gerente ou acima (atendente recebe só o código).
+    const gerente = { ...ctx, actor: { ...ctx.actor, role: "manager" as const } };
+    const erro = await createContactHandler(usuario as never, gerente, { name: "Maria", cpf: CPF, source: "manual" } as never).catch(
       (e: unknown) => e,
     );
     expect(erro).toMatchObject({ status: 409, code: "contact_exists", details: { contact_id: "existente" } });
