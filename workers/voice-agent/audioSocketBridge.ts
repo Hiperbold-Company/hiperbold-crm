@@ -304,6 +304,9 @@ function buildFrame(type: number, payload: Buffer): Buffer {
 
 const FRAME_MS = 20;
 const FRAME_BYTES = 320; // 20ms @ 8kHz, PCM16 mono
+const BYTES_POR_MS = FRAME_BYTES / FRAME_MS;
+/** Chave do `metadata` do `response.create` que pede a leitura do resumo — volta no `response.done`. */
+const CHAVE_DA_LEITURA = "leitura_do_preparo";
 
 export class AudioSocketCallBridge {
   private realtimeWs: WebSocket;
@@ -333,14 +336,14 @@ export class AudioSocketCallBridge {
     id: string;
     operacao: PreparoDaVoz["operacao"];
     args: Record<string, unknown>;
+    /** O resumo que a pessoa precisa ouvir inteiro — repetido na releitura. */
+    resumo: string;
     /**
-     * A resposta do modelo que vai LER o resumo: a primeira `response.created`
-     * depois de o preparo ser entregue. `null` enquanto ela não começou (ou
-     * quando a anterior foi interrompida sem terminar de falar).
-     */
-    respostaDaLeitura: string | null;
-    /**
-     * `falasDoCliente` no `response.done` dessa resposta — a TRAVA. `null` =
+     * `falasDoCliente` quando a LEITURA terminou de tocar — a TRAVA. Leitura é
+     * só a resposta que volta no `response.done` com
+     * `metadata.leitura_do_preparo` igual ao código deste preparo: marca que só
+     * o bridge põe, no `response.create` que pede a leitura. Um "posso
+     * confirmar?" curto do modelo nunca vira leitura. `null` =
      * ainda não armada: o resumo não terminou de ser dito, e nenhum "sim" vale.
      */
     falasNaLeitura: number | null;
@@ -352,7 +355,26 @@ export class AudioSocketCallBridge {
      * resumo ainda tocava contaria.
      */
     aguardandoFimDoAudio: boolean;
+    /**
+     * A leitura foi cortada pela fala da pessoa (fila esvaziada ou resposta
+     * marcada que não terminou): o bridge pede uma nova leitura marcada assim
+     * que a resposta à interrupção terminar (`pedirReleituraSePreciso`).
+     */
+    releituraPendente: boolean;
   } | null = null;
+  /**
+   * Fala por cima (barge-in). Contagem em BYTES de PCM16 a 8 kHz (16 bytes = 1
+   * ms): o que já entrou na fila e o que o pacer já escreveu no socket. Cada
+   * item de áudio do modelo guarda onde começou e onde termina nessa contagem,
+   * para o `conversation.item.truncate` dizer quanto dele foi de fato tocado.
+   */
+  private bytesEnfileirados = 0;
+  private bytesTocados = 0;
+  private itensNaFila: Array<{ itemId: string; responseId: string; contentIndex: number; inicio: number; fim: number }> = [];
+  /** Respostas cujo áudio foi descartado pela fala por cima: delta tardio é jogado fora e o `response.done` delas nunca arma a trava. */
+  private respostasInterrompidas = new Set<string>();
+  /** Entre `speech_started` e o fim do turno da pessoa: o bridge não pede resposta por cima dela. */
+  private clienteFalando = false;
   /**
    * Turnos de fala do CLIENTE (`input_audio_buffer.committed`). A confirmação
    * só grava se a pessoa falou DEPOIS de o resumo terminar de ser dito
@@ -441,6 +463,7 @@ export class AudioSocketCallBridge {
       const frame = this.outboundQueue.subarray(0, FRAME_BYTES);
       this.outboundQueue = this.outboundQueue.subarray(FRAME_BYTES);
       this.socket.write(buildFrame(FRAME_TYPE.AUDIO, frame));
+      this.registrarTocado(FRAME_BYTES);
       this.isTalkspurtStart = false;
       return;
     }
@@ -459,10 +482,61 @@ export class AudioSocketCallBridge {
     if (!this.endCallRequested) return;
     if (this.outboundQueue.length > 0) {
       this.socket.write(buildFrame(FRAME_TYPE.AUDIO, this.outboundQueue));
+      this.registrarTocado(this.outboundQueue.length);
       this.outboundQueue = Buffer.alloc(0);
       return; // mais um tick de 20ms pro Asterisk tocar isto antes do hangup
     }
     this.handleEnd("ia encerrou a chamada");
+  }
+
+  /** Avança a contagem do que tocou e esquece os itens que já saíram inteiros. */
+  private registrarTocado(bytes: number) {
+    this.bytesTocados += bytes;
+    while (this.itensNaFila.length > 0 && this.itensNaFila[0]!.fim <= this.bytesTocados) this.itensNaFila.shift();
+  }
+
+  /**
+   * FALA POR CIMA (barge-in). Na conexão por WebSocket quem toca o áudio é o
+   * cliente, então é ele quem para: ao `input_audio_buffer.speech_started`, o
+   * guia "Realtime conversations" da OpenAI manda parar de tocar na hora,
+   * descartar o áudio enfileirado e mandar `conversation.item.truncate` com o
+   * que de fato tocou (`audio_end_ms`) — senão o modelo "lembra" de ter dito o
+   * que a pessoa nunca ouviu. Sem isto a fila local seguia tocando por cima
+   * dela até acabar.
+   *
+   * Na despedida (`endCallRequested`) a fila NÃO é esvaziada: fila vazia faz o
+   * pacer desligar na hora, e a despedida sumiria. Sobra menor que um quadro
+   * (o pacer só toca quadro cheio) não é fala em curso: o truncate apagaria a
+   * transcrição do item no servidor a cada turno, por menos de 20 ms de áudio.
+   */
+  private interromperFalaDoAgente() {
+    if (this.endCallRequested || this.outboundQueue.length < FRAME_BYTES) return;
+
+    for (const item of this.itensNaFila) {
+      this.respostasInterrompidas.add(item.responseId);
+      const tocado = Math.min(Math.max(this.bytesTocados - item.inicio, 0), item.fim - item.inicio);
+      if (this.realtimeWs.readyState === WebSocket.OPEN) {
+        this.realtimeWs.send(
+          JSON.stringify({
+            type: "conversation.item.truncate",
+            item_id: item.itemId,
+            content_index: item.contentIndex,
+            audio_end_ms: Math.floor(tocado / BYTES_POR_MS),
+          }),
+        );
+      }
+    }
+    this.itensNaFila = [];
+    this.bytesEnfileirados = this.bytesTocados;
+    this.outboundQueue = Buffer.alloc(0);
+
+    // A leitura do resumo foi cortada no meio: a trava não pode armar com o
+    // que sobrou (o pacer armaria no próximo tique, com a fila agora vazia).
+    const pendente = this.agendaPendente;
+    if (pendente && pendente.aguardandoFimDoAudio) {
+      pendente.aguardandoFimDoAudio = false;
+      pendente.releituraPendente = true;
+    }
   }
 
   private setupSocket() {
@@ -613,18 +687,26 @@ export class AudioSocketCallBridge {
       }
 
       switch (event.type) {
-        case "response.created": {
+        case "response.created":
           this.isTalkspurtStart = true;
-          // A primeira resposta criada DEPOIS do preparo é a que lê o resumo.
-          const pendente = this.agendaPendente;
-          const idDaResposta = (event.response as { id?: string } | undefined)?.id;
-          if (pendente && pendente.falasNaLeitura === null && pendente.respostaDaLeitura === null && idDaResposta) {
-            pendente.respostaDaLeitura = idDaResposta;
-          }
+          break;
+        case "response.output_audio.delta": {
+          // Áudio tardio de uma resposta já cortada pela fala da pessoa: não toca.
+          if (typeof event.response_id === "string" && this.respostasInterrompidas.has(event.response_id)) break;
+          this.sendAudioToAsterisk(Buffer.from(event.delta, "base64"), {
+            itemId: typeof event.item_id === "string" ? event.item_id : null,
+            responseId: typeof event.response_id === "string" ? event.response_id : null,
+            contentIndex: typeof event.content_index === "number" ? event.content_index : 0,
+          });
           break;
         }
-        case "response.output_audio.delta":
-          this.sendAudioToAsterisk(Buffer.from(event.delta, "base64"));
+        // A pessoa começou a falar: se o agente ainda tem áudio por tocar, para.
+        case "input_audio_buffer.speech_started":
+          this.clienteFalando = true;
+          this.interromperFalaDoAgente();
+          break;
+        case "input_audio_buffer.speech_stopped":
+          this.clienteFalando = false;
           break;
         case "response.output_audio_transcript.done": {
           // Visto ao vivo em 17/09: o modelo às vezes NARRA a function em vez
@@ -659,6 +741,7 @@ export class AudioSocketCallBridge {
         // assíncrona e pode vir depois da chamada de função.
         case "input_audio_buffer.committed":
           this.falasDoCliente += 1;
+          this.clienteFalando = false;
           break;
         case "conversation.item.input_audio_transcription.completed":
           this.ctx.onTranscriptTurn({ speaker: "customer", text: event.transcript });
@@ -691,6 +774,7 @@ export class AudioSocketCallBridge {
             console.info(`[realtime] call=${this.ctx.callId} agente pediu pra encerrar a chamada`);
             this.endCallRequested = true;
           }
+          this.pedirReleituraSePreciso(event.response);
           break;
         }
         case "error":
@@ -768,7 +852,7 @@ export class AudioSocketCallBridge {
    * algo que nunca chega, porque o resultado da function sozinho não dispara
    * resposta.
    */
-  private responderFunctionCall(callId: string, output: string) {
+  private responderFunctionCall(callId: string, output: string, leituraDoPreparo?: string) {
     if (this.realtimeWs.readyState !== WebSocket.OPEN) return;
     this.realtimeWs.send(
       JSON.stringify({
@@ -776,7 +860,55 @@ export class AudioSocketCallBridge {
         item: { type: "function_call_output", call_id: callId, output },
       }),
     );
-    this.realtimeWs.send(JSON.stringify({ type: "response.create" }));
+    this.realtimeWs.send(JSON.stringify(this.pedidoDeResposta(leituraDoPreparo)));
+  }
+
+  /**
+   * `response.create`, marcado com o código do preparo quando a resposta pedida
+   * é a LEITURA do resumo. O `metadata` volta no `response.response` do
+   * `response.done` (guia "Realtime conversations" da OpenAI) — é por ele, e só
+   * por ele, que a trava reconhece a leitura.
+   */
+  private pedidoDeResposta(leituraDoPreparo?: string) {
+    return leituraDoPreparo
+      ? { type: "response.create", response: { metadata: { [CHAVE_DA_LEITURA]: leituraDoPreparo } } }
+      : { type: "response.create" };
+  }
+
+  /**
+   * A leitura do resumo foi cortada pela fala da pessoa: assim que a resposta
+   * à interrupção terminar, o bridge pede uma NOVA leitura, marcada. Só pede
+   * quando dá para pedir sem atropelar nada: a resposta terminou sem chamar
+   * ferramenta (quem chama ferramenta já recebe um `response.create` do
+   * resultado), a pessoa não está falando e a ligação não está se despedindo.
+   */
+  private pedirReleituraSePreciso(resposta: unknown) {
+    const pendente = this.agendaPendente;
+    if (!pendente?.releituraPendente || this.endCallRequested || this.clienteFalando) return;
+    const r = (resposta ?? {}) as { status?: string; output?: Array<{ type?: string }>; metadata?: Record<string, unknown> | null };
+    if (r.status !== "completed" || r.metadata?.[CHAVE_DA_LEITURA] !== undefined) return;
+    if ((r.output ?? []).some((item) => item.type === "function_call")) return;
+    if (this.realtimeWs.readyState !== WebSocket.OPEN) return;
+
+    pendente.releituraPendente = false;
+    this.realtimeWs.send(
+      JSON.stringify({
+        type: "conversation.item.create",
+        item: {
+          type: "message",
+          role: "system",
+          content: [
+            {
+              type: "input_text",
+              text:
+                `A leitura do resumo foi interrompida e a pessoa não o ouviu inteiro. Leia de novo, por inteiro: ${pendente.resumo} ` +
+                `Depois pergunte se pode confirmar.`,
+            },
+          ],
+        },
+      }),
+    );
+    this.realtimeWs.send(JSON.stringify(this.pedidoDeResposta(pendente.id)));
   }
 
   /**
@@ -806,8 +938,11 @@ export class AudioSocketCallBridge {
     }
 
     let output: string;
+    let leitura: string | undefined;
     try {
-      output = await this.executarAgenda(agenda, nome, args);
+      const resposta = await this.executarAgenda(agenda, nome, args);
+      if (typeof resposta === "string") output = resposta;
+      else ({ texto: output, leitura } = resposta);
     } catch (err) {
       console.error(
         `[realtime] call=${this.ctx.callId} agenda (${nome}) falhou:`,
@@ -816,33 +951,39 @@ export class AudioSocketCallBridge {
       output =
         "A agenda não respondeu agora. Diga que vai verificar e peça para a pessoa aguardar um instante.";
     }
-    this.responderFunctionCall(callId, output);
+    // Quando o texto manda LER o resumo, o `response.create` vai marcado com o código do preparo.
+    this.responderFunctionCall(callId, output, leitura);
   }
 
   /**
-   * Arma a trava do "sim" no fim da resposta que LEU o resumo: só se ela
-   * terminou (`completed`) e falou (item `message`). Interrompida ou sem fala,
-   * a trava não arma — e a próxima resposta passa a ser a candidata, para a
-   * releitura não ficar sem saída.
+   * Arma a trava do "sim" no fim da resposta que LEU o resumo: a que volta com
+   * `metadata.leitura_do_preparo` = código deste preparo, terminou
+   * (`completed`), falou (item `message`) e não teve o áudio cortado pela fala
+   * da pessoa. Qualquer outra resposta não mexe na trava; leitura cortada ou
+   * sem fala pede releitura.
    */
   private armarTravaDaLeitura(resposta: unknown) {
     const pendente = this.agendaPendente;
-    if (
-      !pendente ||
-      pendente.falasNaLeitura !== null ||
-      pendente.aguardandoFimDoAudio ||
-      pendente.respostaDaLeitura === null
-    )
-      return;
-    const r = (resposta ?? {}) as { id?: string; status?: string; output?: Array<{ type?: string }> };
-    if (r.id !== pendente.respostaDaLeitura) return;
+    if (!pendente) return;
+    const r = (resposta ?? {}) as {
+      id?: string;
+      status?: string;
+      output?: Array<{ type?: string }>;
+      metadata?: Record<string, unknown> | null;
+    };
+    if (r.metadata?.[CHAVE_DA_LEITURA] !== pendente.id) return;
     const falou = (r.output ?? []).some((item) => item.type === "message");
-    if (r.status === "completed" && falou) {
+    const cortada = r.id !== undefined && this.respostasInterrompidas.has(r.id);
+    // Uma nova leitura recomeça a trava: só a fala depois DELA vale.
+    pendente.falasNaLeitura = null;
+    pendente.aguardandoFimDoAudio = false;
+    if (r.status === "completed" && falou && !cortada) {
+      pendente.releituraPendente = false;
       // Fila já drenada: arma agora. Com áudio por tocar, quem arma é o pacer.
       if (this.outboundQueue.length < FRAME_BYTES) pendente.falasNaLeitura = this.falasDoCliente;
       else pendente.aguardandoFimDoAudio = true;
     } else {
-      pendente.respostaDaLeitura = null;
+      pendente.releituraPendente = true;
     }
   }
 
@@ -851,7 +992,7 @@ export class AudioSocketCallBridge {
     agenda: AgendaDaVoz,
     nome: string,
     args: Record<string, unknown>,
-  ): Promise<string> {
+  ): Promise<string | { texto: string; leitura: string }> {
     const tipo = lerTexto(args.tipo);
     const dia = lerTexto(args.dia);
     const diasAFrente = lerDias(args.dias_a_frente);
@@ -894,15 +1035,18 @@ export class AudioSocketCallBridge {
           id,
           operacao: preparo.operacao,
           args: preparo.args,
-          respostaDaLeitura: null,
+          resumo: preparo.resumo,
           falasNaLeitura: null,
           aguardandoFimDoAudio: false,
+          releituraPendente: false,
         };
-        return (
-          `${preparo.resumo} ` +
-          `Leia isso à pessoa e pergunte se pode confirmar; se ela disser sim, chame "${CONFIRMAR_AGENDAMENTO_TOOL_NAME}" ` +
-          `com o código ${id} — não diga o código em voz alta.`
-        );
+        return {
+          texto:
+            `${preparo.resumo} ` +
+            `Leia isso à pessoa e pergunte se pode confirmar; se ela disser sim, chame "${CONFIRMAR_AGENDAMENTO_TOOL_NAME}" ` +
+            `com o código ${id} — não diga o código em voz alta.`,
+          leitura: id,
+        };
       }
 
       case CONFIRMAR_AGENDAMENTO_TOOL_NAME: {
@@ -915,12 +1059,17 @@ export class AudioSocketCallBridge {
           return "Não tenho nada preparado com esse código, e nada foi marcado. Posso olhar os horários de novo.";
         }
         if (pendente.falasNaLeitura === null || this.falasDoCliente <= pendente.falasNaLeitura) {
-          // O resumo ainda não terminou de ser dito, ou a pessoa não falou
-          // depois dele. O preparo FICA: depois do sim dela, o mesmo código confirma.
-          return (
-            "Nada foi marcado: a pessoa ainda não respondeu. Leia o resumo, pergunte se pode confirmar " +
-            `e só chame "${CONFIRMAR_AGENDAMENTO_TOOL_NAME}" depois que ela disser sim.`
-          );
+          // O resumo ainda não terminou de ser dito (ou foi cortado pela fala
+          // da pessoa), ou ela não falou depois dele. O preparo FICA: a resposta
+          // a esta recusa vai marcada como LEITURA e leva o resumo inteiro, e
+          // depois do sim dela o mesmo código confirma.
+          pendente.releituraPendente = false;
+          return {
+            texto:
+              `Nada foi marcado: a pessoa ainda não ouviu o resumo inteiro e respondeu. Leia de novo, por inteiro: ${pendente.resumo} ` +
+              `Pergunte se pode confirmar e só chame "${CONFIRMAR_AGENDAMENTO_TOOL_NAME}" depois que ela disser sim.`,
+            leitura: pendente.id,
+          };
         }
         this.agendaPendente = null;
         return agenda.executar(pendente.operacao, pendente.args);
@@ -934,12 +1083,31 @@ export class AudioSocketCallBridge {
   private outboundFramesLogged = false;
 
   /** NÃO escreve direto — só enfileira. Quem escreve é o pacer (pumpOutboundQueue), um frame por tick de 20ms. */
-  private sendAudioToAsterisk(ulawChunk: Buffer) {
+  private sendAudioToAsterisk(
+    ulawChunk: Buffer,
+    origem: { itemId: string | null; responseId: string | null; contentIndex: number },
+  ) {
     if (!this.outboundFramesLogged) {
       this.outboundFramesLogged = true;
       console.info(`[audiosocket] call=${this.ctx.callId} primeiro trecho de resposta enfileirado (pacing a 20ms/frame)`);
     }
-    this.outboundQueue = Buffer.concat([this.outboundQueue, ulawToPcm16(ulawChunk)]);
+    const pcm = ulawToPcm16(ulawChunk);
+    const inicio = this.bytesEnfileirados;
+    this.bytesEnfileirados += pcm.length;
+    this.outboundQueue = Buffer.concat([this.outboundQueue, pcm]);
+    // Onde cada item começa e termina na contagem: é o que o truncate precisa.
+    if (origem.itemId && origem.responseId) {
+      const ultimo = this.itensNaFila.at(-1);
+      if (ultimo && ultimo.itemId === origem.itemId) ultimo.fim = this.bytesEnfileirados;
+      else
+        this.itensNaFila.push({
+          itemId: origem.itemId,
+          responseId: origem.responseId,
+          contentIndex: origem.contentIndex,
+          inicio,
+          fim: this.bytesEnfileirados,
+        });
+    }
   }
 
   close() {
