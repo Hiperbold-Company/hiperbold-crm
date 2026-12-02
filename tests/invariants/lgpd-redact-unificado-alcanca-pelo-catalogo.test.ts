@@ -360,6 +360,11 @@ const DECISOES: Record<string, Decisao> = {
     razao:
       "Trava de corrida do dreno da automacao (#3267): guarda so identificadores (organizacao, regra, contato, evento) e o dado pessoal mora em `contacts`, que a cascata anonimiza. Apagar a linha aqui nao protege ninguem e destruiria a prova de que a regra ja executou — a chave unica e o proprio registro da corrida.",
   },
+  automation_rule_contact_window_claims: {
+    decidida: "manter",
+    razao:
+      "Trava de corrida do intervalo \"nao repetir por N horas\" (migration 1059): guarda so identificadores (organizacao, regra, contato, janela, evento) e o dado pessoal mora em `contacts`, que a cascata anonimiza. Apagar a linha aqui nao protege ninguem e reabriria a janela da corrida.",
+  },
   automation_rule_runs: {
     decidida: "manter",
     razao:

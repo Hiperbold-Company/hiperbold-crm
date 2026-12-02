@@ -59,6 +59,13 @@ export const triggerConfigSchema = z.discriminatedUnion("kind", [
     kind: z.literal("stage_change"),
     params: z.strictObject({ stage_id: z.string().uuid() }),
     ...CANCEL_ON_REPLY,
+    /**
+     * "Quando o cliente responder, mover o card para a etapa X" (portado do oficial, #3974). Só o
+     * gatilho de ETAPA a aceita: é o único que sabe QUAL card armou o fluxo (o que entrou em
+     * `params.stage_id`). Ortogonal a `cancel_on_reply`: juntas, o card anda e a inscrição encerra.
+     * Ausente = comportamento de sempre (a resposta não mexe no card).
+     */
+    move_to_stage_on_reply: z.string().uuid().optional(),
   }),
   z.strictObject({
     kind: z.literal("silence"),

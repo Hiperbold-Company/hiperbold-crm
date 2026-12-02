@@ -638,6 +638,7 @@ export const novaConditionCheckSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.open_deal_in_pipeline }),
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.deal_exists }),
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.deal_status }),
+  z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.lost_reason }),
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.business_hours }),
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.window_open }),
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.carteira }),

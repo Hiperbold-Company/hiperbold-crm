@@ -407,9 +407,12 @@ async function regraJaRodouParaOCntato(
  * por um caminho que ninguém vê na tela. É a mesma armadilha que faz um
  * `while` com `continue` não terminar.
  *
- * `adiado` também não conta, e por um motivo diferente: nada chegou ao cliente
- * e o PRÓPRIO evento volta (`retry_at`) — contar a linha do adiamento barraria
- * a retomada dela mesma.
+ * `adiado` conta SÓ quando é mensagem ENFILEIRADA: a ação saiu como `postponed` com
+ * `detail.message_id` (`desfecho-do-envio.ts`) — a mensagem existe e vai sair quando o canal
+ * aceitar, então o contato JÁ foi alcançado. O adiamento da janela de envio/agenda
+ * (`registrarAdiamento`) NÃO conta: nada foi tentado e o PRÓPRIO evento volta (`retry_at`) —
+ * contá-lo barraria a retomada dele mesmo. Esse adiamento não leva `message_id`, e é por aí que
+ * os dois se separam.
  *
  * `failed` de verdade (todas as ações tentaram e falharam) não conta pelo mesmo
  * espírito: nada saiu, e a próxima entrada do contato pode tentar de novo.
@@ -417,6 +420,15 @@ async function regraJaRodouParaOCntato(
  * FAIL-OPEN na leitura, como a de uma-vez: erro de consulta não cala automação,
  * e o log diz que foi isso.
  */
+/** A execução `adiado` deixou mensagem na FILA (ação `postponed` com `detail.message_id`)? */
+export function adiadoComMensagemNaFila(acoes: unknown): boolean {
+  if (!Array.isArray(acoes)) return false;
+  return acoes.some((a) => {
+    const acao = a as { status?: unknown; detail?: { message_id?: unknown } | null } | null;
+    return acao?.status === "postponed" && typeof acao.detail?.message_id === "string" && acao.detail.message_id !== "";
+  });
+}
+
 async function regraRodouNasUltimasHoras(
   admin: SupabaseClient,
   organizationId: string,
@@ -438,6 +450,29 @@ async function regraRodouNasUltimasHoras(
     .in("status", ["success", "partial"])
     .gte("created_at", desde)
     .limit(1);
+  if (!error && Array.isArray(data) && data.length > 0) return true;
+  // A mensagem enfileirada (`adiado` com `message_id`) também alcançou o contato.
+  const { data: adiados, error: erroAdiados } = error
+    ? { data: null, error }
+    : await admin
+        .from("automation_rule_runs")
+        .select("actions_result")
+        .eq("organization_id", organizationId)
+        .eq("rule_id", ruleId)
+        .eq("contact_id", contactId)
+        .eq("status", "adiado")
+        .gte("created_at", desde)
+        .limit(50);
+  if (!erroAdiados && Array.isArray(adiados) && adiados.some((r) => adiadoComMensagemNaFila(r.actions_result))) {
+    return true;
+  }
+  if (erroAdiados && !error) {
+    logger.warn(
+      "[automation.engine] não foi possível conferir o intervalo por contato — a regra segue (fail-open)",
+      { rule_id: ruleId, organization_id: organizationId, error: erroAdiados.message },
+    );
+    return false;
+  }
   if (error) {
     logger.warn(
       "[automation.engine] não foi possível conferir o intervalo por contato — a regra segue (fail-open)",
@@ -502,6 +537,50 @@ async function reservarExecucaoPorContato(
   }
   // Lista vazia = a chave já era de outro dreno (foi `on conflict do nothing`),
   // e o `maybeSingle` traduz isso em `data` nulo. Ninguém executa duas vezes.
+  return data !== null;
+}
+
+/** A janela fixa do intervalo: `floor(epoch / N horas)` — a chave que a reserva toma. */
+export function janelaDoIntervalo(agoraMs: number, horas: number): number {
+  return Math.floor(agoraMs / (horas * 60 * 60 * 1000));
+}
+
+/**
+ * A RESERVA DO INTERVALO (migration 1059): a chave (regra, contato, janela) tomada ANTES de executar.
+ * Fecha a corrida que a leitura das últimas N horas deixa aberta — dois drenos do mesmo contato ao
+ * mesmo tempo, os dois leem "não rodou". A leitura continua sendo a régua (janela MÓVEL); a reserva
+ * é só a barreira atômica, na janela FIXA. Dois eventos na fronteira de duas janelas fixas ainda
+ * podem passar pela reserva, mas o segundo esbarra na leitura se o primeiro já tiver gravado.
+ * `on conflict do nothing` (23505 sem erro): lista vazia = outro dreno levou. FAIL-OPEN no erro.
+ */
+async function reservarJanelaDoIntervalo(
+  admin: SupabaseClient,
+  row: EventRow,
+  rule: RuleRow,
+  contactId: string,
+  horas: number,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("automation_rule_contact_window_claims")
+    .upsert(
+      {
+        organization_id: row.organization_id,
+        rule_id: rule.id,
+        contact_id: contactId,
+        janela: janelaDoIntervalo(Date.now(), horas),
+        event_id: row.id,
+      },
+      { onConflict: "organization_id,rule_id,contact_id,janela", ignoreDuplicates: true },
+    )
+    .select("id")
+    .maybeSingle();
+  if (error) {
+    logger.warn(
+      "[automation.engine] não foi possível reservar a janela do intervalo do contato — a regra segue (fail-open)",
+      { rule_id: rule.id, organization_id: row.organization_id, error: error.message },
+    );
+    return true;
+  }
   return data !== null;
 }
 
@@ -950,22 +1029,33 @@ export async function runAutomationForEvent(
   // sair. Sem contato resolvível não há chave a tomar, e aí não há o que reservar
   // (fail-open já declarado no filtro acima).
   const barradasPelaReserva: RuleRow[] = [];
+  const motivoDaReserva = new Map<string, MotivoDoBloqueio>();
   if (contatoIdDoEvento) {
     for (const rule of applicable) {
-      // O INTERVALO não tem reserva, e é de propósito: a chave da tabela de
-      // reservas não se solta (é isso que faz "uma vez" valer), enquanto a do
-      // intervalo PRECISA soltar quando a janela termina. Quem decide ali é a
-      // leitura acima; o preço é que dois drenos simultâneos do mesmo contato
-      // podem executar os dois dentro da janela — a corrida que a reserva fecha
-      // para "uma vez" fica aberta aqui, e está declarada no PR.
-      if (intervaloPorContatoHoras(rule) !== null) continue;
+      // O INTERVALO reserva numa tabela própria (1059), com a JANELA na chave: a de "uma vez"
+      // (0740) não se solta, e a do intervalo precisa soltar quando a janela passa.
+      const horas = intervaloPorContatoHoras(rule);
+      if (horas !== null) {
+        if (!(await reservarJanelaDoIntervalo(admin, row, rule, contatoIdDoEvento, horas))) {
+          barradasPelaReserva.push(rule);
+          motivoDaReserva.set(rule.id, "intervalo_por_contato");
+        }
+        continue;
+      }
       if (!regraRodaUmaVezPorContato(rule)) continue;
       if (!(await reservarExecucaoPorContato(admin, row, rule, contatoIdDoEvento))) {
         barradasPelaReserva.push(rule);
+        motivoDaReserva.set(rule.id, "uma_vez_por_contato");
       }
     }
     for (const rule of barradasPelaReserva) {
-      await registrarBloqueioPorLimite(admin, row, rule, contatoIdDoEvento, "uma_vez_por_contato");
+      await registrarBloqueioPorLimite(
+        admin,
+        row,
+        rule,
+        contatoIdDoEvento,
+        motivoDaReserva.get(rule.id) ?? "uma_vez_por_contato",
+      );
     }
   }
 
@@ -979,7 +1069,7 @@ export async function runAutomationForEvent(
     return {
       consumer_key: AUTOMATION_CONSUMER_KEY,
       status: "ok",
-      detail: "uma_vez_por_contato",
+      detail: detailDoBloqueio([...motivoDaReserva.values()]),
     };
   }
 

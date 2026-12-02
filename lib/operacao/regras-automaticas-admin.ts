@@ -26,6 +26,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ApiError } from "@/lib/api/types";
+import { horasDoIntervalo } from "@/lib/automation/limite-por-contato";
+import { settingsDoFunil } from "@/lib/leads/campos-exigidos";
+import { recusaDeMotivoForaDoVocabulario } from "@/lib/leads/motivo-da-perda";
 import { MENSAGEM_DE_FALHA_INTERNA } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
@@ -232,7 +235,10 @@ async function conferirMotivoDaPerdaNasAcoes(deps: DepsDeRegras, acoes: unknown)
   const lidas = await lerEtapasDasAcoes(deps.supabase, deps.organizationId, lista);
   if ("erro" in lidas) throw falhaInterna(deps, new Error(lidas.erro));
   const semMotivo = acoesDePerdaSemMotivo(lista, lidas.etapas);
-  if (semMotivo.length === 0) return;
+  if (semMotivo.length === 0) {
+    await conferirMotivoNoVocabulario(deps, lista);
+    return;
+  }
   const nomes = semMotivo
     .map((achado) => (achado.etapa.name ?? "").trim())
     .filter((nome) => nome.length > 0)
@@ -245,11 +251,61 @@ async function conferirMotivoDaPerdaNasAcoes(deps: DepsDeRegras, acoes: unknown)
   throw new ApiError(422, "invalid_request", { campo: CAMPO_DO_MOTIVO_DA_PERDA }, deps.requestId, frase);
 }
 
+/**
+ * O motivo informado na ação precisa estar no vocabulário que o banco aceita (canônico ∪ lista da
+ * ORGANIZAÇÃO ∪ legado do funil, o settings EFETIVO da 1021) — senão a regra seria salva e a perda
+ * recusada pelo gatilho em toda execução.
+ */
+async function conferirMotivoNoVocabulario(
+  deps: DepsDeRegras,
+  lista: ReadonlyArray<{ type?: unknown; config?: unknown }>,
+): Promise<void> {
+  for (const acao of lista) {
+    if (acao.type !== "create_or_move_lead") continue;
+    const config = (acao.config ?? {}) as { pipeline_id?: unknown; lost_reason?: unknown };
+    const motivo = typeof config.lost_reason === "string" ? config.lost_reason.trim() : "";
+    if (!motivo || typeof config.pipeline_id !== "string") continue;
+    const recusa = recusaDeMotivoForaDoVocabulario({
+      motivo,
+      settingsDoFunil: await settingsDoFunil(deps.supabase, config.pipeline_id),
+    });
+    if (recusa) {
+      throw new ApiError(422, recusa.codigo, { campo: CAMPO_DO_MOTIVO_DA_PERDA }, deps.requestId, tr(deps)(recusa.mensagem));
+    }
+  }
+}
+
+/** Frase da recusa do intervalo fora da régua. */
+export const MENSAGEM_INTERVALO_INVALIDO =
+  "O intervalo para não repetir precisa ser um número inteiro de horas entre 1 e 720.";
+/** Frase da recusa das duas opções juntas. */
+export const MENSAGEM_INTERVALO_E_UMA_VEZ =
+  "Escolha só uma opção: rodar no máximo uma vez por contato, ou não repetir por um número de horas.";
+
+/**
+ * A porta confere o que o motor só lê com cuidado: `repetir_apos_horas` presente e não nulo precisa
+ * ser inteiro de 1 a 720 (o motor trata valor torto como "sem intervalo", calado), e as duas opções
+ * juntas não fazem sentido (a tela já não deixa). 422 nos dois casos.
+ */
+function conferirIntervaloPorContato(deps: DepsDeRegras, triggerConfig: unknown): void {
+  if (!triggerConfig || typeof triggerConfig !== "object" || Array.isArray(triggerConfig)) return;
+  const cfg = triggerConfig as Record<string, unknown>;
+  const bruto = cfg.repetir_apos_horas;
+  if (bruto === undefined || bruto === null) return;
+  if (horasDoIntervalo(bruto) === null) {
+    throw new ApiError(422, "invalid_request", { campo: "repetir_apos_horas" }, deps.requestId, tr(deps)(MENSAGEM_INTERVALO_INVALIDO));
+  }
+  if (cfg.uma_vez_por_contato === true) {
+    throw new ApiError(422, "invalid_request", { campo: "repetir_apos_horas" }, deps.requestId, tr(deps)(MENSAGEM_INTERVALO_E_UMA_VEZ));
+  }
+}
+
 export async function criarRegra(deps: DepsDeRegras, input: CreateAutomationRuleInput) {
   // Conferências que valem para a tela, o token `dsk_` e o MCP: fonte da própria empresa e #2791.
   await conferirFonteDoWebhook(deps, input.trigger_config);
   await conferirCampoDoGatilhoDeData(deps, input.trigger_event, input.trigger_config);
   await conferirMotivoDaPerdaNasAcoes(deps, input.actions);
+  conferirIntervaloPorContato(deps, input.trigger_config);
 
   // Secrets de call_webhook nunca ficam em claro no jsonb (migration 0041).
   const safeActions = await encryptRuleActionSecrets(
@@ -326,6 +382,7 @@ export async function alterarRegra(deps: DepsDeRegras, id: string, entrada: Upda
   // Só quando o PATCH TRAZ ações: regra antiga com etapa de perda sem motivo continua salvando nome e
   // interruptor (ela falha em execução, com o código real na Atividade). Regravar as ações é o momento.
   if (entrada.actions !== undefined) await conferirMotivoDaPerdaNasAcoes(deps, entrada.actions);
+  if (entrada.trigger_config !== undefined) conferirIntervaloPorContato(deps, entrada.trigger_config);
 
   // A autoria vai junto de TODA escrita: a tela precisa dizer quem ligou a regra (migration 0101).
   const patch: Record<string, unknown> = {

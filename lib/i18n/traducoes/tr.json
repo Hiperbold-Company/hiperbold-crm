@@ -12205,5 +12205,11 @@
   "Etapa de perda: {etapas}.": "Kayıp aşaması: {etapas}.",
   "Esta automação move o card para uma etapa de perda sem dizer o motivo. Abra a automação e escolha o “Motivo da perda”.": "Bu otomasyon kartı neden belirtmeden bir kayıp aşamasına taşıyor. Otomasyonu açın ve “Kayıp nedeni”ni seçin.",
   "A etapa de destino exige campos que o card ainda não tem. Preencha-os no card e a automação move na próxima passada.": "Hedef aşama, kartta henüz olmayan alanlar gerektiriyor. Bunları kartta doldurun; otomasyon bir sonraki geçişte taşır.",
-  "O funil escolhido no gatilho não existe nesta empresa. Escolha outro funil ou deixe em branco.": "Tetikleyicide seçilen huni bu şirkette yok. Başka bir huni seçin veya boş bırakın."
+  "O funil escolhido no gatilho não existe nesta empresa. Escolha outro funil ou deixe em branco.": "Tetikleyicide seçilen huni bu şirkette yok. Başka bir huni seçin veya boş bırakın.",
+  "Quando o cliente responder, mover o card para": "Müşteri yanıt verdiğinde kartı şuraya taşı",
+  "Não mover": "Taşıma",
+  "A etapa escolhida não é mais do funil desta etapa (ou foi arquivada). Escolha outra ou «Não mover».": "Seçilen aşama artık bu aşamanın hunisinde değil (veya arşivlendi). Başka birini ya da «Taşıma»yı seçin.",
+  "Move o negócio aberto do contato que está na etapa acima, com as mesmas regras do quadro (campos obrigatórios da etapa). Só a resposta do cliente move; mensagem da equipe não.": "Kişinin yukarıdaki aşamada bulunan açık fırsatını panodaki kurallarla (aşamanın zorunlu alanları) taşır. Yalnızca müşterinin yanıtı taşır; ekibin mesajı taşımaz.",
+  "O intervalo para não repetir precisa ser um número inteiro de horas entre 1 e 720.": "Tekrarlamama aralığı 1 ile 720 arasında tam sayı saat olmalıdır.",
+  "Escolha só uma opção: rodar no máximo uma vez por contato, ou não repetir por um número de horas.": "Yalnızca bir seçenek seçin: kişi başına en fazla bir kez çalıştır ya da belirli saat boyunca tekrarlama."
 }

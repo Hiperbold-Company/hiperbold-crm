@@ -14,7 +14,7 @@ import { conversaDoEnvio, janelaDaConversa } from "./conversa-de-whatsapp";
 import { fatosTemCamposPersonalizados, negocioDaExecucao, type FatosDaAutomacao, type NegocioDosFatos } from "./fatos";
 
 const COLUNAS_DO_NEGOCIO =
-  "id, title, pipeline_id, stage_id, status, value_cents, owner_user_id, source, tags, expected_close_date, custom_fields, updated_at";
+  "id, title, pipeline_id, stage_id, status, value_cents, owner_user_id, source, tags, expected_close_date, custom_fields, updated_at, lost_reason";
 
 function objeto(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -33,6 +33,7 @@ function negocioDe(row: Record<string, unknown>): NegocioDosFatos {
     tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
     expected_close_date: (row.expected_close_date as string | null) ?? null,
     custom_fields: objeto(row.custom_fields),
+    lost_reason: typeof row.lost_reason === "string" ? row.lost_reason : null,
   };
 }
 

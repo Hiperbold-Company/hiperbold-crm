@@ -182,3 +182,60 @@ describe("PATCH /api/v1/automation-rules/[id] — etapa de perda exige motivo (#
     expect(JSON.stringify(escrita?.patch)).toContain("price");
   });
 });
+
+/**
+ * Ajustes da auditoria: na porta, o motivo da perda precisa estar no vocabulário aceito, e o
+ * intervalo "não repetir por N horas" precisa ser inteiro 1..720 e não pode vir junto de "uma vez".
+ */
+describe("POST /api/v1/automation-rules — vocabulário do motivo e intervalo por contato", () => {
+  it("motivo fora do vocabulário → 422 lost_reason_invalid e nada gravado", async () => {
+    authOk();
+    const db = dbComEtapas();
+    const { POST } = await import("./route");
+    const res = await POST(reqPost(regra(ETAPA_PERDA, { lost_reason: "Motivo que ninguém cadastrou" })));
+    const corpo = (await res.json()) as { error: { code: string; details?: unknown } };
+    expect(res.status).toBe(422);
+    expect(corpo.error.code).toBe("lost_reason_invalid");
+    expect(corpo.error.details).toEqual({ campo: "Motivo da perda" });
+    expect(db.escritas).toEqual([]);
+  });
+
+  function comIntervalo(trigger_config: Record<string, unknown>) {
+    return {
+      name: "Boas-vindas",
+      trigger_event: "lead.created",
+      trigger_config,
+      actions: [{ type: "create_or_move_lead", config: { pipeline_id: PIPE, stage_id: ETAPA_COMUM } }],
+    };
+  }
+
+  it.each([[0], [721], [1.5], ["24"]])("repetir_apos_horas = %s → 422 e nada gravado", async (valor) => {
+    authOk();
+    const db = dbComEtapas();
+    const { POST } = await import("./route");
+    const res = await POST(reqPost(comIntervalo({ repetir_apos_horas: valor })));
+    const corpo = (await res.json()) as { error: { details?: unknown } };
+    expect(res.status).toBe(422);
+    expect(corpo.error.details).toEqual({ campo: "repetir_apos_horas" });
+    expect(db.escritas).toEqual([]);
+  });
+
+  it("as duas opções juntas → 422", async () => {
+    authOk();
+    const db = dbComEtapas();
+    const { POST } = await import("./route");
+    const res = await POST(reqPost(comIntervalo({ repetir_apos_horas: 24, uma_vez_por_contato: true })));
+    expect(res.status).toBe(422);
+    expect(db.escritas).toEqual([]);
+  });
+
+  it("intervalo válido (24) → cria; sem intervalo → cria como sempre", async () => {
+    authOk();
+    dbComEtapas();
+    const { POST } = await import("./route");
+    expect((await POST(reqPost(comIntervalo({ repetir_apos_horas: 24 })))).status).toBe(201);
+    authOk();
+    dbComEtapas();
+    expect((await POST(reqPost(comIntervalo({})))).status).toBe(201);
+  });
+});

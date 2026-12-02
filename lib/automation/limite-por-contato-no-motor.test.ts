@@ -726,3 +726,58 @@ describe("o intervalo mínimo por contato: 'não repetir por N horas' (#2974)", 
   );
 });
 
+
+/**
+ * Ajustes da auditoria do intervalo: (1) a mensagem ENFILEIRADA conta como execução; o adiamento da
+ * janela de envio não; (2) dois drenos do mesmo contato na mesma janela não executam os dois.
+ */
+describe("intervalo: mensagem na fila conta, adiamento de janela não, e a corrida tem reserva", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AGORA);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("⭐ execução `adiado` com mensagem na fila há 2 h barra a nova entrada", async () => {
+    const { cliente, tabelas } = mundo({ repetir_apos_horas: 24 }, true);
+    tabelas.automation_rule_runs!.push({
+      ...execucaoDeAntes(2, { status: "adiado" }),
+      actions_result: [
+        { type: "send_whatsapp", status: "postponed", detail: { message_id: "msg-1", reason: "aguardando_o_canal" } },
+      ],
+    });
+    const resultado = await runAutomationForEvent(cliente, leadCreated(LEAD_A));
+    expect(regrasQueRodaram).toEqual([]);
+    expect(resultado.detail).toBe("intervalo_por_contato");
+  });
+
+  it("⭐ `adiado` pela janela de envio (sem mensagem criada) NÃO barra — o próprio evento volta", async () => {
+    const { cliente, tabelas } = mundo({ repetir_apos_horas: 24 }, true);
+    tabelas.automation_rule_runs!.push({
+      ...execucaoDeAntes(2, { status: "adiado" }),
+      actions_result: [
+        { type: "send_whatsapp", status: "postponed", detail: { reason: "fora_da_janela_de_envio", retry_at: "x" } },
+      ],
+    });
+    await runAutomationForEvent(cliente, leadCreated(LEAD_A));
+    expect(regrasQueRodaram).toEqual([REGRA]);
+  });
+
+  it("⭐ dois drenos simultâneos do mesmo contato: só um executa, e a reserva da janela fica com ele", async () => {
+    const { cliente, tabelas } = mundo({ repetir_apos_horas: 24 }, true, "acao_da_corrida");
+    const barreira = barreiraDeDoisDrenos();
+    barreiraDaCorrida = barreira.entrarNaAcao;
+    const dreno = (leadId: string) =>
+      runAutomationForEvent(cliente, leadCreated(leadId)).then((r) => {
+        barreira.avisarQueODrenoTerminou();
+        return r;
+      });
+    const [um, dois] = await Promise.all([dreno(LEAD_A), dreno(LEAD_A)]);
+    expect(execucoesDaCorrida).toBe(1);
+    expect(tabelas.automation_rule_contact_window_claims!.length).toBe(1);
+    expect(tabelas.automation_rule_contact_claims ?? []).toEqual([]);
+    expect([um.detail, dois.detail].filter((d) => d === "intervalo_por_contato").length).toBe(1);
+  });
+});

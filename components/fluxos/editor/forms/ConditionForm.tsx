@@ -517,7 +517,7 @@ function ValorDeEtapa({
  * motivo» (`opcoesDeMotivoDePerda`, que nunca oferece o motivo de sistema da troca de funil). Valor
  * gravado que não está na lista aparece como AVISO: o motivo pode ter sido renomeado ou apagado.
  */
-function ValorDeMotivo({
+export function ValorDeMotivo({
   valor,
   opcoes,
   carregando,
