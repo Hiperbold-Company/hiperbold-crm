@@ -250,6 +250,8 @@ describe("(d) preparar não escreve, confirmar marca", () => {
     expect(preparo.operacao).toBe("marcar");
     expect(preparo.args).toEqual({ event_type_slug: "consulta-inicial", starts_at: INICIO });
     expect(preparo.resumo).toBe("Consulta inicial, segunda-feira, 7 de janeiro, às 14 horas.");
+    // Dia e hora estruturados: a ponte confere que a leitura os disse.
+    expect(preparo.horario).toEqual({ dia: 7, mes: 1, hora: 14, minuto: 0, diaDaSemana: 1 });
     // Preparar NÃO escreve.
     expect(chamadas.marcar).not.toHaveBeenCalled();
 
@@ -328,6 +330,20 @@ describe("(d) preparar não escreve, confirmar marca", () => {
   });
 });
 
+describe("rótulo de horário fora do formato", () => {
+  it("vira recusa: sem dia e hora estruturados a leitura não teria como ser conferida", async () => {
+    chamadas.horarios.mockResolvedValue({
+      horarios: [{ inicio: INICIO, quando: "amanhã às 14:00" }],
+      publicou_horarios: true,
+    });
+    const preparo = await agendaDa().preparar({ tipo: "consulta-inicial", hora: "14:00" });
+    expect("recusa" in preparo).toBe(true);
+    if (!("recusa" in preparo)) return;
+    expect(preparo.recusa).toMatch(/equipe confirma/i);
+    expect(chamadas.marcar).not.toHaveBeenCalled();
+  });
+});
+
 describe("(e) remarcar", () => {
   it("preparo de REMARCAR executa remarcar, nunca book", async () => {
     const agenda = agendaDa();
@@ -346,6 +362,8 @@ describe("(e) remarcar", () => {
       appointment_id: "3f0c1b7a-2d7e-4c1f-9a55-8f0f2f9e1d10",
       new_starts_at: "2030-01-08T12:00:00.000Z",
     });
+    // O horário NOVO, não o do compromisso que sai.
+    expect(preparo.horario).toEqual({ dia: 8, mes: 1, hora: 9, minuto: 0, diaDaSemana: 2 });
     // O mesmo compromisso: o handler de marcar não é chamado em ponto nenhum.
     expect(chamadas.marcar).not.toHaveBeenCalled();
 

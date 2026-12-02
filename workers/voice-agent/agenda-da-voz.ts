@@ -55,6 +55,8 @@ import {
   crmRescheduleAppointment,
 } from "@/lib/mcp/tools/agendamento";
 
+import { horarioDoQuando, type HorarioDoResumo } from "./resumo-foi-lido";
+
 /** Dias que a voz olha para a frente quando a pessoa não diz o dia. */
 const DIAS_A_FRENTE_PADRAO = 7;
 /**
@@ -116,6 +118,12 @@ export interface PreparoDaVoz {
   args: Record<string, unknown>;
   /** Frase pronta para ser LIDA EM VOZ ALTA: tipo, dia e hora. */
   resumo: string;
+  /**
+   * Dia, mês, hora e minuto do horário NOVO, no fuso da organização (os do
+   * rótulo `quando`). A ponte confere que a leitura os disse
+   * (`resumo-foi-lido.ts`) antes de armar a trava do "sim".
+   */
+  horario: HorarioDoResumo;
 }
 
 export interface RecusaDaVoz {
@@ -153,6 +161,11 @@ const FALA_DESLIGADA =
 /** Fala quando a ligação já marcou/remarcou o que podia (`MAX_ESCRITAS_POR_LIGACAO`). */
 const FALA_TETO =
   "Por esta ligação eu já fiz o que podia na agenda. Para outro horário, alguém da equipe confirma com você.";
+/**
+ * Fala quando o rótulo do horário não veio no formato esperado: sem dia e hora
+ * estruturados a leitura não tem como ser conferida, e nada se prepara.
+ */
+const FALA_HORARIO_ILEGIVEL = "Não consegui confirmar esse horário por aqui. Alguém da equipe confirma com você.";
 /** Fala quando não há compromisso FUTURO — a lista do handler pode ter passados. */
 const FALA_SEM_FUTUROS = "Não encontrei nenhum compromisso futuro marcado no seu nome.";
 /** Fala quando o tipo pedido não é um dos atendimentos cadastrados. */
@@ -527,9 +540,12 @@ export function montarAgendaDaVoz(entrada: ContextoDaAgendaNaVoz): AgendaDaVoz {
             ),
           };
         }
+        const horarioNovo = horarioDoQuando(escolhido.quando);
+        if (!horarioNovo) return { recusa: FALA_HORARIO_ILEGIVEL };
         const nome = atual.tipo?.nome || (await nomeDoTipo(tipoDoCompromisso)) || "seu compromisso";
         return {
           operacao: "remarcar",
+          horario: horarioNovo,
           // Só o que o handler precisa: a organização e o contato vêm da ligação.
           args: { appointment_id: atual.id, new_starts_at: escolhido.inicio },
           resumo: duasFrases(
@@ -556,9 +572,12 @@ export function montarAgendaDaVoz(entrada: ContextoDaAgendaNaVoz): AgendaDaVoz {
           ),
         };
       }
+      const horario = horarioDoQuando(escolhido.quando);
+      if (!horario) return { recusa: FALA_HORARIO_ILEGIVEL };
       const nome = (await nomeDoTipo(tipo)) || tipo;
       return {
         operacao: "marcar",
+        horario,
         args: { event_type_slug: tipo, starts_at: escolhido.inicio },
         resumo: duasFrases(`${nome}, ${falarQuando(escolhido.quando)}.`),
       };
