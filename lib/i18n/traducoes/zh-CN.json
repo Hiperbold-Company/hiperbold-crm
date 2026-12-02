@@ -7350,5 +7350,16 @@
   "Qualquer funil": "任意销售漏斗",
   "Só negócios com esta etiqueta (opcional)": "仅限带有此标签的商机（可选）",
   "Qualquer etiqueta": "任意标签",
-  "Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.": "留空则适用于任意销售漏斗和任意标签。标签不区分大小写。"
+  "Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.": "留空则适用于任意销售漏斗和任意标签。标签不区分大小写。",
+  "Não repetir para o mesmo contato por (horas)": "在以下时间内不对同一联系人重复（小时）",
+  "Desligue “rodar no máximo uma vez por contato” para usar um intervalo.": "要使用时间间隔，请关闭“每个联系人最多运行一次”。",
+  "Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.": "留空表示没有间隔。填写数字后，在经过这么多小时之前（1 到 720，即最多 30 天），自动化不会对同一联系人重复。计数按联系人和自动化分别计算，重启后仍然保留。",
+  "Esta automação não repete para o mesmo contato dentro do intervalo configurado, e este contato passou por ela há menos tempo que isso. Nada foi enviado agora; ela volta a valer quando a janela terminar.": "此自动化在设定的间隔内不会对同一联系人重复，而该联系人经过它的时间还没超过这个间隔。现在没有发送任何内容；间隔结束后会再次生效。",
+  "Escolha o motivo da perda": "选择流失原因",
+  "Esta etapa fecha o negócio como perdido: a automação precisa dizer por quê.": "此阶段会将商机关闭为流失：自动化需要说明原因。",
+  "Escolha o “Motivo da perda” nesta ação: a etapa de destino fecha o negócio como perdido, e um negócio não pode ser perdido sem motivo.": "请在此操作中选择“流失原因”：目标阶段会将商机关闭为流失，而商机不能没有原因就流失。",
+  "Etapa de perda: {etapas}.": "流失阶段：{etapas}。",
+  "Esta automação move o card para uma etapa de perda sem dizer o motivo. Abra a automação e escolha o “Motivo da perda”.": "此自动化将卡片移到流失阶段却没有说明原因。请打开自动化并选择“流失原因”。",
+  "A etapa de destino exige campos que o card ainda não tem. Preencha-os no card e a automação move na próxima passada.": "目标阶段要求卡片尚未填写的字段。请在卡片上填写，自动化会在下一轮移动它。",
+  "O funil escolhido no gatilho não existe nesta empresa. Escolha outro funil ou deixe em branco.": "触发器中选择的销售漏斗在本公司不存在。请选择其他销售漏斗或留空。"
 }

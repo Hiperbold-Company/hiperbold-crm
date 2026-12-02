@@ -385,7 +385,7 @@ export function createPgAdminClient(pool: pg.Pool): TurnBridgeAdminClient {
       if (rows.length === 0) return null;
       return flowGraphSchema.parse(rows[0]!.graph);
     },
-    async loadLeadFacts(orgId, contactId) {
+    async loadLeadFacts(orgId, contactId, _pipelineId, leadId) {
       const { rows: leads } = await pool.query<{
         stage_id: string | null;
         tags: string[];
@@ -405,7 +405,7 @@ export function createPgAdminClient(pool: pg.Pool): TurnBridgeAdminClient {
       return {
         lead_stage: lead?.stage_id ?? null,
         // Motivo da perda do MESMO card que a etapa, só com o negócio perdido (ver `engine.ts`).
-        lost_reason: motivoDoNegocioPerdido(lead),
+        lost_reason: await motivoDoNegocioDaExecucaoPg(pool, orgId, contactId, leadId, lead),
         tags: lead?.tags ?? [],
         contact_name: contacts[0]?.name ?? null,
         custom_fields: lead?.custom_fields ?? {},
@@ -537,4 +537,23 @@ export function createPgAdminClient(pool: pg.Pool): TurnBridgeAdminClient {
       await persistirRespostaFollowupPg((sql, params) => pool.query(sql, params), input);
     },
   };
+}
+
+/**
+ * O motivo da perda que a condição lê: o do negócio que disparou o fluxo (`vars._lead_id`), recortado
+ * por organização E contato; sem ele (ou se não for deste contato), o do card mais recente.
+ */
+export async function motivoDoNegocioDaExecucaoPg(
+  pool: Pick<pg.Pool, "query">,
+  orgId: string,
+  contactId: string,
+  leadId: string | null | undefined,
+  maisRecente: { status?: string | null; lost_reason?: string | null } | null | undefined,
+): Promise<string | null> {
+  if (!leadId) return motivoDoNegocioPerdido(maisRecente);
+  const { rows } = await pool.query<{ status: string | null; lost_reason: string | null }>(
+    `select status, lost_reason from crm_leads where organization_id = $1 and contact_id = $2 and id = $3`,
+    [orgId, contactId, leadId],
+  );
+  return rows[0] ? motivoDoNegocioPerdido(rows[0]) : motivoDoNegocioPerdido(maisRecente);
 }

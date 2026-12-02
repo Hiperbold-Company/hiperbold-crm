@@ -12194,5 +12194,16 @@
   "Qualquer funil": "Herhangi bir huni",
   "Só negócios com esta etiqueta (opcional)": "Yalnızca bu etikete sahip fırsatlar (isteğe bağlı)",
   "Qualquer etiqueta": "Herhangi bir etiket",
-  "Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.": "Boş bırakılırsa her huni ve her etiket için geçerlidir. Etiketteki büyük/küçük harf fark etmez."
+  "Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.": "Boş bırakılırsa her huni ve her etiket için geçerlidir. Etiketteki büyük/küçük harf fark etmez.",
+  "Não repetir para o mesmo contato por (horas)": "Aynı kişi için şu süre boyunca tekrarlama (saat)",
+  "Desligue “rodar no máximo uma vez por contato” para usar um intervalo.": "Bir aralık kullanmak için “kişi başına en fazla bir kez çalıştır” seçeneğini kapatın.",
+  "Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.": "Aralık olmaması için boş bırakın. Bir sayı girildiğinde otomasyon, bu kadar saat geçmeden aynı kişi için tekrarlanmaz (1 ile 720 arası, yani en fazla 30 gün). Sayım kişi ve otomasyon başınadır ve yeniden başlatmalardan etkilenmez.",
+  "Esta automação não repete para o mesmo contato dentro do intervalo configurado, e este contato passou por ela há menos tempo que isso. Nada foi enviado agora; ela volta a valer quando a janela terminar.": "Bu otomasyon, ayarlanan aralık içinde aynı kişi için tekrarlanmaz ve bu kişi otomasyondan bundan daha kısa süre önce geçti. Şu anda hiçbir şey gönderilmedi; aralık bitince yeniden geçerli olur.",
+  "Escolha o motivo da perda": "Kayıp nedenini seçin",
+  "Esta etapa fecha o negócio como perdido: a automação precisa dizer por quê.": "Bu aşama fırsatı kaybedildi olarak kapatır: otomasyonun nedenini belirtmesi gerekir.",
+  "Escolha o “Motivo da perda” nesta ação: a etapa de destino fecha o negócio como perdido, e um negócio não pode ser perdido sem motivo.": "Bu eylemde “Kayıp nedeni”ni seçin: hedef aşama fırsatı kaybedildi olarak kapatır ve bir fırsat nedensiz kaybedilemez.",
+  "Etapa de perda: {etapas}.": "Kayıp aşaması: {etapas}.",
+  "Esta automação move o card para uma etapa de perda sem dizer o motivo. Abra a automação e escolha o “Motivo da perda”.": "Bu otomasyon kartı neden belirtmeden bir kayıp aşamasına taşıyor. Otomasyonu açın ve “Kayıp nedeni”ni seçin.",
+  "A etapa de destino exige campos que o card ainda não tem. Preencha-os no card e a automação move na próxima passada.": "Hedef aşama, kartta henüz olmayan alanlar gerektiriyor. Bunları kartta doldurun; otomasyon bir sonraki geçişte taşır.",
+  "O funil escolhido no gatilho não existe nesta empresa. Escolha outro funil ou deixe em branco.": "Tetikleyicide seçilen huni bu şirkette yok. Başka bir huni seçin veya boş bırakın."
 }

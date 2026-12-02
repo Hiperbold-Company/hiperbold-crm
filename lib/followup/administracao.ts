@@ -248,6 +248,33 @@ export async function criarFluxo(
 const MENSAGEM_GATILHO_DE_AUTOMACAO =
   "Automação começa pelos gatilhos do bloco Início, não por gatilho de follow-up.";
 
+/** A frase da recusa do funil do gatilho «Negócio criado» que não é desta organização. */
+export const MENSAGEM_FUNIL_DO_GATILHO_FORA_DA_ORG =
+  "O funil escolhido no gatilho não existe nesta empresa. Escolha outro funil ou deixe em branco.";
+
+/**
+ * O filtro de funil do gatilho «Negócio criado» precisa ser um funil DESTA organização: um id de
+ * outra empresa (ou apagado) seria salvo e o fluxo nunca dispararia, sem aviso. Recusa com 422.
+ */
+async function conferirFunilDoGatilho(deps: DepsDeFollowup, triggerConfig: unknown): Promise<void> {
+  const cfg = triggerConfig as { kind?: unknown; params?: { pipeline_id?: unknown } } | null | undefined;
+  if (cfg?.kind !== "lead_created") return;
+  const pipelineId = cfg.params?.pipeline_id;
+  if (typeof pipelineId !== "string" || pipelineId.length === 0) return;
+  const { data, error } = await deps.supabase
+    .from("crm_pipelines")
+    .select("id")
+    .eq("id", pipelineId)
+    .eq("organization_id", deps.organizationId)
+    .maybeSingle();
+  if (error) throw falhaInterna(deps, error);
+  if (!data) {
+    throw recusa(deps, 422, "validation_failed", tr(deps)(MENSAGEM_FUNIL_DO_GATILHO_FORA_DA_ORG), {
+      campo: "trigger_config.params.pipeline_id",
+    });
+  }
+}
+
 export async function alterarFluxo(
   deps: DepsDeFollowup,
   id: string,
@@ -270,6 +297,7 @@ export async function alterarFluxo(
   ) {
     throw recusa(deps, 422, "validation_failed", tr(deps)(MENSAGEM_GATILHO_DE_AUTOMACAO));
   }
+  if (patch.trigger_config !== undefined) await conferirFunilDoGatilho(deps, patch.trigger_config);
 
   if (Object.keys(patch).length === 0) {
     const { data: unchanged, error: reloadErr } = await deps.supabase

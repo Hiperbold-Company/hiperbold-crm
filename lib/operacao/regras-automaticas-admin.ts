@@ -39,6 +39,12 @@ import type { DepsDaOperacao } from "@/lib/operacao/entradas-automaticas";
 import type { CreateAutomationRuleInput, UpdateAutomationRuleInput } from "@/lib/schemas";
 import { acoesQueFechamLaco, MENSAGEM_DO_LACO_DE_LEAD } from "@/lib/schemas/webhooks";
 import { encryptRuleActionSecrets } from "@/lib/webhooks/secrets";
+import {
+  CAMPO_DO_MOTIVO_DA_PERDA,
+  MENSAGEM_ETAPA_DE_PERDA_SEM_MOTIVO,
+  acoesDePerdaSemMotivo,
+  lerEtapasDasAcoes,
+} from "@/lib/automation/motivo-da-perda-na-acao";
 
 export interface DepsDeRegras extends DepsDaOperacao {
   /** Service role, só para cifrar o segredo da ação (RPC com grant de servidor). */
@@ -216,10 +222,34 @@ export async function listarRegrasCompletas(deps: DepsDeRegras): Promise<unknown
 }
 
 /** A regra nasce PAUSADA, qualquer que seja o corpo. */
+/**
+ * A ETAPA DE PERDA EXIGE MOTIVO — recusada no cadastro (portado do oficial, #4297). A ação "mover o
+ * card" que aponta para etapa de perda sem `lost_reason` era salva e falhava em TODA execução (o
+ * banco recusa perda sem motivo). Vale para a tela, o token e o MCP, como as outras conferências.
+ */
+async function conferirMotivoDaPerdaNasAcoes(deps: DepsDeRegras, acoes: unknown): Promise<void> {
+  const lista = (Array.isArray(acoes) ? acoes : []) as NonNullable<Parameters<typeof acoesDePerdaSemMotivo>[0]>;
+  const lidas = await lerEtapasDasAcoes(deps.supabase, deps.organizationId, lista);
+  if ("erro" in lidas) throw falhaInterna(deps, new Error(lidas.erro));
+  const semMotivo = acoesDePerdaSemMotivo(lista, lidas.etapas);
+  if (semMotivo.length === 0) return;
+  const nomes = semMotivo
+    .map((achado) => (achado.etapa.name ?? "").trim())
+    .filter((nome) => nome.length > 0)
+    .map((nome) => `“${nome}”`);
+  const t = tr(deps);
+  const frase = nomes.length
+    ? `${t(MENSAGEM_ETAPA_DE_PERDA_SEM_MOTIVO)} ${t("Etapa de perda: {etapas}.").replace("{etapas}", nomes.join(", "))}`
+    : t(MENSAGEM_ETAPA_DE_PERDA_SEM_MOTIVO);
+  // `details.campo`: a tela sabe QUAL campo destacar (o contrato do oficial).
+  throw new ApiError(422, "invalid_request", { campo: CAMPO_DO_MOTIVO_DA_PERDA }, deps.requestId, frase);
+}
+
 export async function criarRegra(deps: DepsDeRegras, input: CreateAutomationRuleInput) {
   // Conferências que valem para a tela, o token `dsk_` e o MCP: fonte da própria empresa e #2791.
   await conferirFonteDoWebhook(deps, input.trigger_config);
   await conferirCampoDoGatilhoDeData(deps, input.trigger_event, input.trigger_config);
+  await conferirMotivoDaPerdaNasAcoes(deps, input.actions);
 
   // Secrets de call_webhook nunca ficam em claro no jsonb (migration 0041).
   const safeActions = await encryptRuleActionSecrets(
@@ -292,6 +322,10 @@ export async function alterarRegra(deps: DepsDeRegras, id: string, entrada: Upda
       entrada.trigger_config ?? gravada.trigger_config,
     );
   }
+
+  // Só quando o PATCH TRAZ ações: regra antiga com etapa de perda sem motivo continua salvando nome e
+  // interruptor (ela falha em execução, com o código real na Atividade). Regravar as ações é o momento.
+  if (entrada.actions !== undefined) await conferirMotivoDaPerdaNasAcoes(deps, entrada.actions);
 
   // A autoria vai junto de TODA escrita: a tela precisa dizer quem ligou a regra (migration 0101).
   const patch: Record<string, unknown> = {

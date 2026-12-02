@@ -30262,6 +30262,17 @@ export const DICIONARIO: Traducoes = {
   "Só negócios com esta etiqueta (opcional)": { es: "Solo negocios con esta etiqueta (opcional)" },
   "Qualquer etiqueta": { es: "Cualquier etiqueta" },
   "Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.": { es: "En blanco vale para cualquier embudo y cualquier etiqueta. Mayúsculas y minúsculas en la etiqueta no hacen diferencia." },
+  "Não repetir para o mesmo contato por (horas)": { es: "No repetir para el mismo contacto durante (horas)" },
+  "Desligue “rodar no máximo uma vez por contato” para usar um intervalo.": { es: "Desactive «ejecutar como máximo una vez por contacto» para usar un intervalo." },
+  "Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.": { es: "Déjelo vacío para no tener intervalo. Con un número, la automatización no se repite para el mismo contacto antes de que pasen esas horas (1 a 720, o sea hasta 30 días). El contador es por contacto y por automatización, y sobrevive a un reinicio." },
+  "Esta automação não repete para o mesmo contato dentro do intervalo configurado, e este contato passou por ela há menos tempo que isso. Nada foi enviado agora; ela volta a valer quando a janela terminar.": { es: "Esta automatización no se repite para el mismo contacto dentro del intervalo configurado, y este contacto pasó por ella hace menos tiempo que eso. No se envió nada ahora; vuelve a aplicarse cuando termine la ventana." },
+  "Escolha o motivo da perda": { es: "Elige el motivo de pérdida" },
+  "Esta etapa fecha o negócio como perdido: a automação precisa dizer por quê.": { es: "Esta etapa cierra el negocio como perdido: la automatización debe decir por qué." },
+  "Escolha o “Motivo da perda” nesta ação: a etapa de destino fecha o negócio como perdido, e um negócio não pode ser perdido sem motivo.": { es: "Elige el “Motivo de pérdida” en esta acción: la etapa de destino cierra el negocio como perdido, y un negocio no puede perderse sin motivo." },
+  "Etapa de perda: {etapas}.": { es: "Etapa de pérdida: {etapas}." },
+  "Esta automação move o card para uma etapa de perda sem dizer o motivo. Abra a automação e escolha o “Motivo da perda”.": { es: "Esta automatización mueve la tarjeta a una etapa de pérdida sin decir el motivo. Abre la automatización y elige el “Motivo de pérdida”." },
+  "A etapa de destino exige campos que o card ainda não tem. Preencha-os no card e a automação move na próxima passada.": { es: "La etapa de destino exige campos que la tarjeta todavía no tiene. Complétalos en la tarjeta y la automatización moverá en la próxima pasada." },
+  "O funil escolhido no gatilho não existe nesta empresa. Escolha outro funil ou deixe em branco.": { es: "El embudo elegido en el disparador no existe en esta empresa. Elija otro embudo o déjelo en blanco." },
 };
 
 /**
