@@ -19,6 +19,16 @@ import { logger } from "@/lib/logger";
 
 export type ChavesRestritas = { ok: true; chaves: Set<string> } | { ok: false };
 
+/**
+ * `organizations.settings.<isto>.<chave>` = `true`: a chave de um campo EXCLUÍDO que a IA não lia
+ * (restrito ou desmarcado). Excluir tira só a definição e os valores ficam nos registros; sem esta
+ * marca, a chave saía do conjunto de corte e o agente voltava a ler valores que nunca leu. Quem grava
+ * é `removerDefinicao` (antes de apagar) e quem limpa é `criarDefinicao` (a definição nova da mesma
+ * chave passa a decidir). Um caminho por chave, gravado pelo banco: duas exclusões juntas não se
+ * apagam.
+ */
+export const SETTING_CHAVES_EXCLUIDAS_FORA_DA_IA = "campos_excluidos_fora_da_ia";
+
 type Erro = { code?: string; message: string };
 
 /** Junta as duas fontes já lidas. */
@@ -107,6 +117,8 @@ export async function chavesRestritasDaOrganizacaoPg(
  * vêm de graça do recorte de `lib/campos/recorte-por-papel.ts`. Falha de qualquer leitura volta
  * `ok: false`, como a das restritas.
  *
+ * Soma também as chaves de campos EXCLUÍDOS que a IA não lia (`SETTING_CHAVES_EXCLUIDAS_FORA_DA_IA`).
+ *
  * Só para quando QUEM LÊ É O MODELO. Automação, campanha, telas e token de pessoa continuam usando
  * `chavesRestritasDaOrganizacao`.
  */
@@ -118,15 +130,21 @@ export async function chavesForaDaIaDaOrganizacao(
   const restritas = await chavesRestritasDaOrganizacao(supabase, organizationId, requestId);
   if (!restritas.ok) return restritas;
   let desmarcadas: unknown[] | null = null;
+  let excluidas: unknown = null;
   let error: Erro | null = null;
   try {
-    const r = await supabase
-      .from("custom_field_definitions")
-      .select("key")
-      .eq("organization_id", organizationId)
-      .eq("ia_pode_ler", false);
+    const [r, o] = await Promise.all([
+      supabase.from("custom_field_definitions").select("key").eq("organization_id", organizationId).eq("ia_pode_ler", false),
+      supabase.from("organizations").select("settings").eq("id", organizationId).maybeSingle(),
+    ]);
     if (r.error) error = r.error;
+    else if (o.error) error = o.error;
     desmarcadas = r.data as unknown[] | null;
+    const settings = (o.data as { settings?: unknown } | null)?.settings;
+    excluidas =
+      settings && typeof settings === "object" && !Array.isArray(settings)
+        ? (settings as Record<string, unknown>)[SETTING_CHAVES_EXCLUIDAS_FORA_DA_IA]
+        : null;
   } catch (e) {
     error = { message: e instanceof Error ? e.message : String(e) };
   }
@@ -137,6 +155,11 @@ export async function chavesForaDaIaDaOrganizacao(
   const chaves = new Set(restritas.chaves);
   for (const linha of (desmarcadas ?? []) as Array<{ key?: unknown }>) {
     if (typeof linha?.key === "string") chaves.add(linha.key.toLowerCase());
+  }
+  if (excluidas && typeof excluidas === "object" && !Array.isArray(excluidas)) {
+    for (const [chave, marcada] of Object.entries(excluidas as Record<string, unknown>)) {
+      if (marcada === true) chaves.add(chave.toLowerCase());
+    }
   }
   return { ok: true, chaves };
 }

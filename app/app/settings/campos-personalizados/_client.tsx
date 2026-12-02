@@ -470,7 +470,7 @@ export function DialogoDoCampo({
               aoMudar={(v) => mudar({ ia_pode_ler: v })}
               ajuda={
                 r.publico
-                  ? t("Ligado, o agente de IA lê o valor deste campo no atendimento. Desligado, o valor fica só nas telas.")
+                  ? t("Desligado, o agente de IA não lê este campo. Automações, modelos de mensagem e integrações continuam lendo.")
                   : t("Campo visível só para administradores nunca chega à IA.")
               }
             />

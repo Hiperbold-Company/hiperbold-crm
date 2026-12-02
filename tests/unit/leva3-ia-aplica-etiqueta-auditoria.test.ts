@@ -30,6 +30,8 @@ vi.mock("@/app/api/v1/leads/_handler", () => ({
 }));
 vi.mock("@/lib/campos/chaves-restritas", () => ({
   chavesRestritasDaOrganizacao: vi.fn(async () => ({ ok: true, chaves: new Set<string>() })),
+  // 1053: o recorte do agente de IA lê as chaves fora da IA (restritas + desmarcadas).
+  chavesForaDaIaDaOrganizacao: vi.fn(async () => ({ ok: true, chaves: new Set<string>() })),
 }));
 
 import { crmManageTags } from "@/lib/mcp/tools/governance";

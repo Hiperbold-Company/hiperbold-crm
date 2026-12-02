@@ -15687,6 +15687,6 @@
   "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "Someone else changed the note while you were editing. Check the current text and save again.",
   "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "The contact record changed while the note was being saved. Try saving again.",
   "A IA pode ler este campo": "AI can read this field",
-  "Ligado, o agente de IA lê o valor deste campo no atendimento. Desligado, o valor fica só nas telas.": "On, the AI agent reads this field's value during service. Off, the value stays on screens only.",
+  "Desligado, o agente de IA não lê este campo. Automações, modelos de mensagem e integrações continuam lendo.": "Off, the AI agent does not read this field. Automations, message templates and integrations still read it.",
   "Campo visível só para administradores nunca chega à IA.": "A field visible only to administrators never reaches the AI."
 }

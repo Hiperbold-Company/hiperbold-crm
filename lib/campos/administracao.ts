@@ -14,7 +14,8 @@
  *    `trg_custom_field_definitions_guarda`): os valores já gravados seguem a forma antiga;
  *  - a chave é única na organização SEM diferenciar maiúsculas e sem separar contato de negócio;
  *  - excluir tira só a DEFINIÇÃO: os valores ficam nos registros (`custom_fields`), e a resposta diz
- *    quantos registros tinham valor;
+ *    quantos registros tinham valor; a chave do campo que a IA não lia continua fora dela
+ *    (`SETTING_CHAVES_EXCLUIDAS_FORA_DA_IA`);
  *  - a cota é `COTA_DE_CAMPOS_POR_ENTIDADE` por entidade.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -27,6 +28,9 @@ import { MENSAGEM_DE_FALHA_INTERNA } from "@/lib/api/wrappers";
 import { roleAtLeast, type Role } from "@/lib/auth/types";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
+
+import { SETTING_CHAVES_EXCLUIDAS_FORA_DA_IA } from "./chaves-restritas";
 
 import {
   COLUNAS_DA_DEFINICAO,
@@ -207,6 +211,22 @@ export async function criarDefinicao(deps: DepsDasDefinicoes, entrada: NovaDefin
   if (error) throw erroDoBanco(deps, error);
   const criada = data as unknown as DefinicaoDeCampo;
 
+  // A chave volta a ser decidida pela definição nova: tira a marca de "excluída fora da IA". Falhar
+  // aqui só deixa a chave fora da IA (a direção segura), então avisa e segue.
+  const limpou = await atualizarSettingDaOrganizacao(
+    createAdminClient(),
+    deps.organizationId,
+    [SETTING_CHAVES_EXCLUIDAS_FORA_DA_IA, criada.key.toLowerCase()],
+    null,
+  );
+  if (!limpou.ok) {
+    logger.warn("[campos] não tirei a marca de campo excluído fora da IA", {
+      organizationId: deps.organizationId,
+      requestId: deps.requestId,
+      motivo: limpou.motivo,
+    });
+  }
+
   await audit({
     action: "custom_field.created",
     ...colunasDeAtorNoAudit(deps.actor),
@@ -302,6 +322,18 @@ export async function removerDefinicao(
   id: string,
 ): Promise<{ id: string; key: string; registros_com_valor: number }> {
   const { definicao, estatisticas } = await estatisticasDaDefinicao(deps, id);
+  // Os valores ficam nos registros: o campo que a IA não lia (restrito ou desmarcado) continua fora
+  // dela depois de excluído. A marca vai ANTES do delete — sem janela em que o valor fique aberto —
+  // e, se não gravar, a exclusão não acontece.
+  if (!definicao.publico || definicao.ia_pode_ler === false) {
+    const marcou = await atualizarSettingDaOrganizacao(
+      createAdminClient(),
+      deps.organizationId,
+      [SETTING_CHAVES_EXCLUIDAS_FORA_DA_IA, definicao.key.toLowerCase()],
+      true,
+    );
+    if (!marcou.ok) throw erroDoBanco(deps, { message: marcou.detalhe ?? marcou.motivo });
+  }
   const { data, error } = await deps.supabase
     .from("custom_field_definitions")
     .delete()

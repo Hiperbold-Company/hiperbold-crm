@@ -7287,6 +7287,6 @@
   "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "您编辑期间，其他人修改了备注。请查看当前内容后再次保存。",
   "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "保存备注时联系人资料发生了变化。请再次保存。",
   "A IA pode ler este campo": "AI 可以读取此字段",
-  "Ligado, o agente de IA lê o valor deste campo no atendimento. Desligado, o valor fica só nas telas.": "开启后，AI 智能体在服务中读取此字段的值。关闭后，该值只显示在界面上。",
+  "Desligado, o agente de IA não lê este campo. Automações, modelos de mensagem e integrações continuam lendo.": "关闭后，AI 智能体不会读取此字段。自动化、消息模板和集成仍会读取。",
   "Campo visível só para administradores nunca chega à IA.": "仅管理员可见的字段永远不会提供给 AI。"
 }

@@ -52,6 +52,14 @@ export interface McpContext {
    * vale NENHUM funil, a direção segura de `pipelineIds` na ponte.
    */
   funisDoTurno?: readonly string[];
+  /**
+   * As ferramentas que a ORGANIZAÇÃO desligou em IA › Ações (Leva 4, migration 1050), com o mesmo
+   * status de `contatoDoTurno`: só o runtime injeta (o conjunto `desligadas` que a ponte já recebe),
+   * nunca vem dos argumentos. Serve à ferramenta que reaproveita o handler de outra
+   * (`crm_set_custom_field` grava o negócio por `crmUpdateLead.handler`): sem isto, desligar a de
+   * fora não alcançaria o caminho de dentro. Ausente = nenhuma desligada.
+   */
+  ferramentasDesligadas?: ReadonlySet<string>;
   organizationId: string;
   role: Role;
   actor: Actor;

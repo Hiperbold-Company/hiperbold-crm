@@ -53,7 +53,7 @@ const DEFINICOES: Linha[] = [
 ];
 
 /** Supabase em memória: aplica os `eq` de verdade em `custom_field_definitions`. */
-function banco(opcoes: { falhaNaMarca?: boolean } = {}): SupabaseClient {
+function banco(opcoes: { falhaNaMarca?: boolean; settingsDaOrganizacao?: Linha } = {}): SupabaseClient {
   const from = (tabela: string) => {
     const filtros: Array<[string, unknown]> = [];
     const executar = () => {
@@ -69,7 +69,10 @@ function banco(opcoes: { falhaNaMarca?: boolean } = {}): SupabaseClient {
     const q: Record<string, unknown> = {};
     for (const m of ["select", "in", "is", "neq", "order", "limit"]) q[m] = () => q;
     q.eq = (c: string, v: unknown) => (filtros.push([c, v]), q);
-    q.maybeSingle = async () => ({ data: null, error: null });
+    q.maybeSingle = async () =>
+      tabela === "organizations" && opcoes.settingsDaOrganizacao
+        ? { data: { settings: opcoes.settingsDaOrganizacao }, error: null }
+        : { data: null, error: null };
     q.single = q.maybeSingle;
     q.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(executar()).then(ok, ko);
     return q;
@@ -103,6 +106,18 @@ describe("o filtro central: chaves que a IA não lê", () => {
 
   it("as chaves restritas de sempre NÃO ganham a marca (automação, campanha e telas seguem iguais)", async () => {
     expect(await chavesRestritasDaOrganizacao(banco(), ORG)).toEqual({ ok: true, chaves: new Set(["segredo"]) });
+  });
+
+  it("a chave de um campo EXCLUÍDO que a IA não lia continua fora dela (marca na organização)", async () => {
+    const r = await chavesForaDaIaDaOrganizacao(
+      banco({ settingsDaOrganizacao: { campos_excluidos_fora_da_ia: { Antigo: true, religado: false } } }),
+      ORG,
+    );
+    expect(r).toEqual({ ok: true, chaves: new Set(["segredo", "desmarcado", "antigo"]) });
+    // A marca é só da IA: as restritas de pessoa não mudam.
+    expect(
+      await chavesRestritasDaOrganizacao(banco({ settingsDaOrganizacao: { campos_excluidos_fora_da_ia: { antigo: true } } }), ORG),
+    ).toEqual({ ok: true, chaves: new Set(["segredo"]) });
   });
 
   it("sem conseguir ler as desmarcadas, volta declarado (ok: false), como as restritas", async () => {
