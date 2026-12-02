@@ -5,7 +5,7 @@ import { useT } from "@/hooks/i18n/useT";
 
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,7 @@ import {
   type UnidadeDeLimiar,
 } from "@/lib/followup/gap-de-retorno";
 import { MAX_PAUSA_DE_REENTRADA_MINUTES } from "@/lib/followup/pausa-de-reentrada";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 /**
  * Controle de `trigger_config` do pointer (Task 8.5) — como o fluxo começa.
@@ -343,6 +344,17 @@ interface Props {
 
 export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
   const t = useT();
+  const redesign = useRedesign();
+  // Redesign (v49): as opções extras do gatilho viram um bloco próprio, separado do
+  // campo principal. Desligado, o HTML fica idêntico (sem caixa nova).
+  const opcaoExtra = (conteudo: ReactNode) =>
+    redesign ? (
+      <div data-rd-gatilho="opcao" className="space-y-2">
+        {conteudo}
+      </div>
+    ) : (
+      conteudo
+    );
   const update = useUpdateTriggerConfig(flowId);
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState<TriggerFormState>(() => parseTriggerConfig(triggerConfig));
@@ -439,6 +451,7 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
         className="w-80 max-h-(--radix-popover-content-available-height) overflow-y-auto"
         align="end"
         data-testid="trigger-config-panel"
+        data-rd-gatilho={redesign ? "painel" : undefined}
       >
         <div className="space-y-3">
           <div className="space-y-2">
@@ -511,6 +524,8 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
               </p>
               {/* Opção nova, nasce desligada. Só etapas do MESMO funil e nunca etapa de perda: perder
                   pede motivo, e esta opção não tem onde perguntá-lo. */}
+{opcaoExtra(
+                <>
               <Label htmlFor="trigger-move-on-reply">{t("Quando o cliente responder, mover o card para")}</Label>
               <Select
                 value={form.moveOnReplyStageId || NAO_MOVER}
@@ -539,6 +554,8 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
               <p className="text-xs text-muted-foreground">
                 {t("Move o negócio aberto do contato que está na etapa acima, com as mesmas regras do quadro (campos obrigatórios da etapa). Só a resposta do cliente move; mensagem da equipe não.")}
               </p>
+                </>,
+              )}
             </div>
           )}
 
@@ -581,6 +598,8 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
               </p>
               {/* Filtro opcional: só um fluxo fica vivo por contato, então o card do funil errado
                   inscrevia o contato no fluxo errado e travava o certo. */}
+{opcaoExtra(
+                <>
               <Label htmlFor="trigger-lead-pipeline">{t("Só negócios deste funil (opcional)")}</Label>
               <Select
                 value={form.leadPipelineId || QUALQUER_FUNIL}
@@ -611,6 +630,8 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
               <p className="text-xs text-muted-foreground">
                 {t("Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.")}
               </p>
+                </>,
+              )}
             </div>
           )}
 

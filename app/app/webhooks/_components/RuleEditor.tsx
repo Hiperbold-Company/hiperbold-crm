@@ -67,6 +67,7 @@ import { ActionConfigForm, defaultActionConfig, type ActionItem } from "./Action
 import { EtapaDeQualquerFunil } from "./EtapaDeQualquerFunil";
 import { ValorDaCondicaoDoContato } from "./CondicaoDoContato";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 interface Props {
   open: boolean;
@@ -293,6 +294,9 @@ const QUALQUER_FONTE = "__qualquer_fonte__";
 
 export function RuleEditor({ open, onOpenChange, rule }: Props) {
   const t = useT();
+  const redesign = useRedesign();
+  const limitePorContato = (conteudo: React.ReactNode) =>
+    redesign ? <div data-rd-regras="limite">{conteudo}</div> : conteudo;
   const isEdit = !!rule;
   const [name, setName] = React.useState("");
   const [triggerEvent, setTriggerEvent] = React.useState<TriggerEvent | "">("");
@@ -658,6 +662,10 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 {/* #2974 — o limite por contato. Fica no gatilho de contato novo,
                     que é o caso relatado (o lead volta pelo mesmo anúncio e
                     recebia a sequência inteira outra vez). */}
+                {/* Redesign: o limite por contato (uma vez / intervalo) vira um bloco
+                    próprio, separado da fonte. Desligado, o HTML fica idêntico. */}
+                {limitePorContato(
+                    <>
                 <label className="mt-3 flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={umaVezPorContato}
@@ -694,6 +702,8 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                       : t("Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.")}
                   </p>
                 </div>
+                    </>,
+                )}
               </div>
             ) : null}
 
