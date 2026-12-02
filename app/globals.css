@@ -7808,6 +7808,498 @@
 }
 /* redesign: editor — fim ─────────────────────── */
 
+/* ── Fase 9: editor de cadências no v49 (EditorAutomacao) ──
+   O construtor de cadências não usa o ReactFlow: é uma árvore de cartões em
+   HTML. Com a chave ligada, cada peça ganha `data-rd-cadencia` e estas regras
+   dão o mesmo desenho da automação: barra de 64px, nome em 17/700, estado em
+   etiqueta, cartões brancos com a faixa do papel em cima e o painel lateral de
+   360px. Desligada, nenhuma marca existe e nada aqui casa. */
+[data-redesign="ligado"] [data-rd-cadencia="editor"] {
+  border-radius: 12px;
+  border-color: var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-cadencia="barra"] {
+  min-height: 64px;
+  gap: 12px;
+  padding: 0 20px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="voltar"] {
+  flex: none;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencia="voltar"]:hover {
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-cadencia="separador"] {
+  flex: none;
+  width: 1px;
+  height: 24px;
+  overflow: hidden;
+  font-size: 0;
+  background: var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-cadencia="titulo"] {
+  flex: 0 1 auto;
+  field-sizing: content;
+  min-width: 160px;
+  max-width: 440px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-cadencia="titulo"]:hover:not(:disabled),
+[data-redesign="ligado"] [data-rd-cadencia="titulo"]:focus {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-cadencia="estado"] {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencia="estado"][data-rd-estado="ativa"] {
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="estado"][data-rd-estado="pausada"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+/* O estado empurra as ações para a direita, como o espaçador do protótipo. */
+[data-redesign="ligado"] [data-rd-cadencia="estado"] {
+  margin-right: auto;
+}
+
+/* Abas alinhadas à esquerda, com a mesma margem da barra. */
+[data-redesign="ligado"] [data-rd-cadencia="abas"] {
+  justify-content: flex-start;
+  gap: 24px;
+  padding: 0 20px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="abas"] > button {
+  height: 46px;
+  padding: 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-cadencia="aviso"] {
+  padding: 10px 20px;
+  font-size: 13px;
+  text-align: left;
+}
+
+/* Tela: fundo do app com os pontos suaves do editor de automação. */
+[data-redesign="ligado"] [data-rd-cadencia="tela"] {
+  background-color: var(--color-bg);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-border-strong) 50%, transparent) 1px,
+    transparent 1px
+  );
+}
+[data-redesign="ligado"] [data-rd-cadencia="zoom"] button {
+  border-radius: 8px;
+}
+
+/* ── Cartões: brancos, raio 12, borda forte, faixa de 3px na cor do papel ── */
+/* `:where()` deixa esta regra leve: o papel, a seleção e o erro, logo abaixo,
+   precisam vencê-la. */
+[data-redesign="ligado"]
+  :where(
+    [data-rd-cadencia="no-quando"],
+    [data-rd-cadencia="no-entao"],
+    [data-rd-cadencia="no-espera"],
+    [data-rd-cadencia="no-se"],
+    [data-rd-cadencia="no-fim"]
+  ) {
+  --rd-papel: var(--color-accent);
+  --rd-papel-suave: var(--color-accent-soft);
+  border-radius: 12px;
+  border: 1px solid var(--color-border-strong);
+  border-top-color: var(--rd-papel);
+  background: var(--color-surface);
+  box-shadow:
+    inset 0 2px 0 var(--rd-papel),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-se"] {
+  --rd-papel: var(--color-warning);
+  --rd-papel-suave: var(--color-warning-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-entao"] {
+  --rd-papel: var(--color-success);
+  --rd-papel-suave: var(--color-success-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-espera"] {
+  --rd-papel: var(--color-info);
+  --rd-papel-suave: var(--color-info-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-fim"] {
+  --rd-papel: var(--color-error);
+  --rd-papel-suave: var(--color-error-bg);
+}
+/* Selecionado: anel na cor de destaque. Com problema: a borda de erro de sempre.
+   `class~=` (a palavra inteira): o corpo e o gatilho têm `focus-visible:ring-accent-500`. */
+[data-redesign="ligado"] [data-rd-cadencia^="no-"][class~="ring-accent-500"] {
+  border-color: var(--color-accent);
+  box-shadow:
+    inset 0 2px 0 var(--color-accent),
+    0 0 0 4px var(--color-accent-soft);
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+[data-redesign="ligado"] [data-rd-cadencia^="no-"][class~="border-error"] {
+  border-color: var(--color-error);
+  border-top-color: var(--color-error);
+  box-shadow:
+    inset 0 2px 0 var(--color-error),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+}
+/* Selecionado e com problema: o halo fica na cor do erro, sem misturar com o destaque. */
+[data-redesign="ligado"] [data-rd-cadencia^="no-"][class~="border-error"][class~="ring-accent-500"] {
+  box-shadow:
+    inset 0 2px 0 var(--color-error),
+    0 0 0 4px var(--color-error-bg);
+}
+/* Foco por teclado: a sombra fixa do cartão anularia o anel do Tailwind (CSS sem
+   camada vence a utility), então o foco é desenhado aqui. */
+[data-redesign="ligado"] [data-rd-cadencia^="no-"]:is(button):focus-visible {
+  border-color: var(--color-accent);
+  box-shadow:
+    inset 0 2px 0 var(--color-accent),
+    0 0 0 3px var(--color-accent-soft);
+}
+
+/* Cabeçalho do cartão = o rótulo do tipo do v49: 11/700 em maiúsculas, na cor
+   do papel, com o ícone numa pastilha suave. Sem a faixa colorida antiga. */
+[data-redesign="ligado"] [data-rd-cadencia="no-cabecalho"] {
+  gap: 8px;
+  padding: 12px 14px 2px;
+  border-bottom: 0;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--rd-papel);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-cabecalho"] > svg {
+  box-sizing: content-box;
+  flex: none;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--rd-papel-suave);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-acoes"] {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-acoes"]:hover {
+  color: var(--color-text);
+}
+/* Corpo: o resumo vira o título do cartão (15/600), à esquerda. */
+[data-redesign="ligado"] [data-rd-cadencia="no-corpo"] {
+  padding: 6px 14px 14px;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-corpo"] > span + span {
+  font-size: 13px;
+  font-weight: 400;
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-corpo"]:hover {
+  background: transparent;
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-erro"] {
+  padding: 8px 14px;
+  font-size: 12px;
+}
+/* Gatilho: o mesmo cartão, com o papel "Quando". */
+[data-redesign="ligado"] [data-rd-cadencia="no-quando"] > div:last-child {
+  padding: 8px 14px 14px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-quando"] > div:last-child > div {
+  border-radius: 8px;
+}
+/* Fim: cartão baixo, com o ícone na cor do papel. */
+[data-redesign="ligado"] [data-rd-cadencia="no-fim"] {
+  padding: 12px 14px;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-fim"] > svg {
+  color: var(--rd-papel);
+}
+
+/* ── Painel lateral: 360px, cabeçalho do v49, campos de 38px ── */
+[data-redesign="ligado"] [data-rd-cadencia="painel"] {
+  max-width: 360px;
+  border-color: var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-cabecalho"] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 52px 18px 20px;
+  border-bottom: 1px solid var(--color-border);
+  --rd-papel: var(--color-success);
+  --rd-papel-suave: var(--color-success-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-cabecalho"][data-rd-papel="no-se"] {
+  --rd-papel: var(--color-warning);
+  --rd-papel-suave: var(--color-warning-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-cabecalho"][data-rd-papel="no-espera"] {
+  --rd-papel: var(--color-info);
+  --rd-papel-suave: var(--color-info-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-tipo"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--rd-papel);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-tipo"] > svg {
+  box-sizing: content-box;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--rd-papel-suave);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-titulo"] {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-ajuda"] {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-fechar"] {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-fechar"]:hover {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-corpo"] {
+  padding: 18px 20px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-corpo"] label {
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-corpo"] input:not([type="checkbox"]):not([type="radio"]),
+[data-redesign="ligado"] [data-rd-cadencia="painel-corpo"] textarea,
+[data-redesign="ligado"] [data-rd-cadencia="painel-corpo"] button[role="combobox"] {
+  min-height: 38px;
+  border-color: var(--color-border-strong);
+  border-radius: 8px;
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-rodape"] {
+  padding: 14px 20px;
+}
+/* Abas Configurações e Inscrições e atividade: cartões e campos do v49. */
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) {
+  background-color: var(--color-bg);
+}
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) .rounded-lg.border {
+  border-radius: 12px;
+  border-color: var(--color-border);
+  box-shadow: none;
+}
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) h2 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-cadencia="atividade"] h3 {
+  font-size: 14px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) label {
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) input:not([type="checkbox"]):not([type="radio"]),
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) select {
+  height: 38px;
+  min-height: 38px;
+  padding-block: 0;
+  border-color: var(--color-border-strong);
+  border-radius: 8px;
+  background-color: var(--color-surface);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="atividade"] select {
+  padding-inline: 12px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="atividade"] input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--color-accent);
+}
+/* Lista de cadências no v49 (FollowUps): título 24/700, faixa de ajuda suave
+   e grade de cartões em duas colunas. */
+[data-redesign="ligado"] [data-rd-cadencias="pagina"] {
+  max-width: 1036px;
+}
+[data-redesign="ligado"] [data-rd-cadencias="cabecalho"] h1 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+[data-redesign="ligado"] [data-rd-cadencias="cabecalho"] p {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencias="aviso"] {
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+[data-redesign="ligado"] [data-rd-cadencias="aviso"] > svg {
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-cadencias="grade"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 16px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-cadencias="grade"] > * {
+  border-top-width: 0;
+}
+[data-redesign="ligado"] [data-rd-cadencias="cartao"] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-cadencias="grade"] > [data-rd-cadencias="cartao"] {
+  border-top-width: 1px;
+}
+[data-redesign="ligado"] [data-rd-cadencias="cartao"]:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-cadencias="cartao-nome"] {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+[data-redesign="ligado"] [data-rd-cadencias="cartao-rodape"] {
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-cadencias="cartao-data"] {
+  margin-right: auto;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-cadencias="vazio"],
+[data-redesign="ligado"] [data-rd-cadencias="carregando"] {
+  border-radius: 12px;
+}
+/* Configurações › Organização: "Conta de e-mail" e "Domínio de envio" na
+   largura e no ritmo dos cartões vizinhos (título 14/500, respiro de 16px). */
+[data-redesign="ligado"] :is([data-conta-de-email], [data-dominio-de-envio]) {
+  max-width: none;
+}
+[data-redesign="ligado"] [data-conta-de-email] > [data-rd-ajustes="secao"] {
+  padding: 16px;
+}
+[data-redesign="ligado"] [data-conta-de-email] > [data-rd-ajustes="secao"] > h2,
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-title"] {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-header"] {
+  gap: 6px;
+  padding: 16px 16px 12px;
+}
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-description"] {
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-content"] {
+  padding: 0 16px 16px;
+}
+/* Configurações › Cadências de e-mail: título da página e linha do interruptor do v49. */
+[data-redesign="ligado"] [data-rd-cadencias="configuracao"] > h1 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+[data-redesign="ligado"] [data-rd-cadencias="configuracao"] > [data-slot="card"] {
+  padding: 20px;
+  border-color: var(--color-border);
+  border-radius: 12px;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-cadencias="configuracao"] > [data-slot="card"] > label > span {
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-cadencias="configuracao"] > [data-slot="card"] > p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* Sem domínio, a frase é aviso, não endereço: sai da fonte mono. */
+[data-redesign="ligado"] [data-rd-ajustes="sem-dominio"] {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+/* redesign: editor de cadências — fim ── */
+
 /* redesign: roteamento ───────────────────────────────
    Roteador (editor), resultados do roteamento, dossiê do follow-up e cabeçalho
    dos fluxos de atendimento no redesign Hiperbold, protótipos v49

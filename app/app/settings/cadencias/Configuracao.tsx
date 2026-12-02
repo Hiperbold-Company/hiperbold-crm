@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 export function Configuracao({ enabled: inicial }: { enabled: boolean }) {
   const t = useT();
+  const redesign = useRedesign();
   const router = useRouter();
   const [enabled, setEnabled] = useState(inicial);
   const [salvando, setSalvando] = useState(false);
@@ -23,7 +25,7 @@ export function Configuracao({ enabled: inicial }: { enabled: boolean }) {
     } catch { toast.error(t("Não foi possível salvar a configuração.")); }
     finally { setSalvando(false); }
   }
-  return <div className="mx-auto max-w-3xl space-y-6 p-6">
+  return <div className="mx-auto max-w-3xl space-y-6 p-6" data-rd-cadencias={redesign ? "configuracao" : undefined}>
     <h1 className="text-xl font-semibold">{t("Cadências de e-mail")}</h1>
     <Card className="space-y-4 p-6">
       <label className="flex items-center justify-between gap-4"><span>{t("Usar cadências nesta empresa")}</span><Switch checked={enabled} disabled={salvando} onCheckedChange={(novo) => void gravar(novo)} /></label>
