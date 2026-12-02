@@ -12595,5 +12595,8 @@
   "Seu horário foi remarcado na ligação.": "Randevu saatiniz görüşme sırasında yeniden planlandı.",
   "Se você não pediu essa mudança, responda esta mensagem.": "Bu değişikliği siz istemediyseniz, bu mesajı yanıtlayın.",
   "Aviso de remarcação não entregue": "Yeniden planlama bildirimi iletilemedi",
-  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "Randevu telefonla yeniden planlandı; kişi bildirimi almadı."
+  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "Randevu telefonla yeniden planlandı; kişi bildirimi almadı.",
+  "Como ele fala": "Nasıl konuşur",
+  "Vale a partir da próxima ligação.": "Bir sonraki aramadan itibaren geçerlidir.",
+  "1,0 é a velocidade padrão do modelo: abaixo disso fala mais devagar, acima fala mais rápido.": "1,0 modelin varsayılan hızıdır: altında daha yavaş, üstünde daha hızlı konuşur."
 }

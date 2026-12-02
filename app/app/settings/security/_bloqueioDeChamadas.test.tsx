@@ -66,4 +66,15 @@ describe("Bloquear chamadas recebidas — título de seção só no redesign", (
     );
     expect(screen.getByRole("heading", { name: "Chamadas no WhatsApp" })).toBeTruthy();
   });
+
+  it("ligado (v77): um cartão só, com o título e a chave dentro dele", () => {
+    render(
+      <ProvedorDoRedesign ligado>
+        <BloqueioDeChamadas ligado={false} />
+      </ProvedorDoRedesign>,
+    );
+    const secao = screen.getByRole("region", { name: "Chamadas no WhatsApp" });
+    expect(secao).toHaveAttribute("data-rd-voz", "chamadas-whatsapp");
+    expect(secao.contains(screen.getByRole("switch", { name: "Bloquear chamadas recebidas" }))).toBe(true);
+  });
 });

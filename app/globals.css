@@ -12168,4 +12168,46 @@
   outline-offset: 2px;
   border-radius: 3px;
 }
+
+/* Agente de IA › Voz (v77/v79): a agenda na ligação vive num painel próprio,
+   então perde o fio e o respiro de cima que a separavam do bloco da voz. */
+[data-redesign="ligado"] [data-rd-voz="painel-agenda"] [data-rd-voz="agenda"] {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* Conexões › Telefonia (v77): formulários de "Novo número" e "Novo agente de
+   voz" e as linhas dos números, como no Conexoes.dc.html. */
+[data-redesign="ligado"] [data-rd-voz="form"] {
+  gap: 12px;
+  padding: 16px;
+  border-color: var(--color-border-strong);
+  border-radius: 12px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-voz="form"] h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-voz="form"] h3 + p {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-voz="numero"] {
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+[data-redesign="ligado"] [data-rd-voz="numero-texto"] {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-voz="icone"] {
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-voz="icone"] > svg {
+  width: 18px;
+  height: 18px;
+}
 /* redesign: funções de 02/12 — fim ─────────────────── */

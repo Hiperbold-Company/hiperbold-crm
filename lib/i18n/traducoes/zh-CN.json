@@ -7766,5 +7766,8 @@
   "Se você não pediu essa mudança, responda esta mensagem.": "如果这不是您要求的更改，请回复此消息。",
   "Aviso de remarcação não entregue": "改期通知未送达",
   "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "预约已通过电话改期；联系人未收到通知。",
-  "Voz": "语音"
+  "Voz": "语音",
+  "Como ele fala": "说话方式",
+  "Vale a partir da próxima ligação.": "从下一通电话起生效。",
+  "1,0 é a velocidade padrão do modelo: abaixo disso fala mais devagar, acima fala mais rápido.": "1.0 是模型的默认语速：低于它说得更慢，高于它说得更快。"
 }

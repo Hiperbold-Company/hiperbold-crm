@@ -369,8 +369,14 @@ export function AgentEditor({ agentId, initialData, readOnly = false }: Props) {
         </TabsContent>
 
         {agent.channel === "voice" && (
-          <TabsContent value="voz">
-            <Card className="space-y-4 p-4">
+          <TabsContent value="voz" className={redesign ? "space-y-4" : undefined}>
+            <Card className="space-y-4 p-4" data-rd-voz={redesign ? "painel" : undefined}>
+              {redesign && (
+                <div>
+                  <h3 className="text-base font-bold">{t("Como ele fala")}</h3>
+                  <p className="mt-1 text-[13px] text-muted-foreground">{t("Vale a partir da próxima ligação.")}</p>
+                </div>
+              )}
               <SeletorDoModeloDeVoz
                 value={formState.config.voice_model}
                 onChange={(v) => patchConfig({ voice_model: v })}
@@ -395,18 +401,31 @@ export function AgentEditor({ agentId, initialData, readOnly = false }: Props) {
                     disabled={disabled}
                   />
                   <p className="text-xs text-muted-foreground">
-                    {t(
-                      "1,0 é a velocidade padrão do modelo — abaixo disso fala mais devagar, acima fala mais rápido. Vale a partir da próxima ligação.",
-                    )}
+                    {redesign
+                      ? t("1,0 é a velocidade padrão do modelo: abaixo disso fala mais devagar, acima fala mais rápido.")
+                      : t(
+                          "1,0 é a velocidade padrão do modelo — abaixo disso fala mais devagar, acima fala mais rápido. Vale a partir da próxima ligação.",
+                        )}
                   </p>
                 </div>
               </div>
-              <AgendaNaLigacao
-                checked={formState.config.agenda_na_ligacao}
-                onCheckedChange={(v) => patchConfig({ agenda_na_ligacao: v })}
-                disabled={disabled}
-              />
+              {!redesign && (
+                <AgendaNaLigacao
+                  checked={formState.config.agenda_na_ligacao}
+                  onCheckedChange={(v) => patchConfig({ agenda_na_ligacao: v })}
+                  disabled={disabled}
+                />
+              )}
             </Card>
+            {redesign && (
+              <Card className="p-4" data-rd-voz="painel-agenda">
+                <AgendaNaLigacao
+                  checked={formState.config.agenda_na_ligacao}
+                  onCheckedChange={(v) => patchConfig({ agenda_na_ligacao: v })}
+                  disabled={disabled}
+                />
+              </Card>
+            )}
           </TabsContent>
         )}
 

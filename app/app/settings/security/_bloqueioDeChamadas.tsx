@@ -47,7 +47,7 @@ export function BloqueioDeChamadas({ ligado }: { ligado: boolean }) {
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <Label htmlFor="block_incoming_calls">{t("Bloquear chamadas recebidas")}</Label>
-          <p className={redesign ? "max-w-2xl text-sm text-muted-foreground" : "max-w-2xl text-xs text-muted-foreground"}>
+          <p className="max-w-2xl text-xs text-muted-foreground">
             {t(
               "Quando alguém liga por voz para o WhatsApp dos seus números, a chamada é recusada sozinha. As mensagens continuam chegando normalmente. Vem desligado: a chamada toca como antes.",
             )}
@@ -64,10 +64,36 @@ export function BloqueioDeChamadas({ ligado }: { ligado: boolean }) {
   );
 
   if (!redesign) return cartao;
+  // v77: um cartão só, com o título dentro (como as outras seções do v49).
   return (
-    <section className="space-y-3" data-rd-voz="chamadas-whatsapp">
-      <h2 className="text-sm font-semibold">{t("Chamadas no WhatsApp")}</h2>
-      {cartao}
+    <section
+      aria-labelledby="t-chamadas-whatsapp"
+      className="rounded-xl border border-border bg-surface"
+      data-rd-voz="chamadas-whatsapp"
+    >
+      <div className="px-6 pt-5">
+        <h2 id="t-chamadas-whatsapp" className="text-[17px] font-semibold">
+          {t("Chamadas no WhatsApp")}
+        </h2>
+      </div>
+      <div className="flex items-start gap-4 px-6 pt-4 pb-5">
+        <div className="flex flex-1 flex-col gap-0.5">
+          <Label htmlFor="block_incoming_calls" className="text-sm font-medium">
+            {t("Bloquear chamadas recebidas")}
+          </Label>
+          <p className="max-w-[640px] text-[13px] leading-normal text-muted-foreground">
+            {t(
+              "Quando alguém liga por voz para o WhatsApp dos seus números, a chamada é recusada sozinha. As mensagens continuam chegando normalmente. Vem desligado: a chamada toca como antes.",
+            )}
+          </p>
+        </div>
+        <Switch
+          id="block_incoming_calls"
+          checked={valor}
+          disabled={isPending}
+          onCheckedChange={mudar}
+        />
+      </div>
     </section>
   );
 }

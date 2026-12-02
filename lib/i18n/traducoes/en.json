@@ -16059,5 +16059,8 @@
   "Seu horário foi remarcado na ligação.": "Your appointment time was rescheduled during the call.",
   "Se você não pediu essa mudança, responda esta mensagem.": "If you didn't ask for this change, reply to this message.",
   "Aviso de remarcação não entregue": "Rescheduling notice not delivered",
-  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "Appointment rescheduled by phone call; the contact did not receive the notice."
+  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "Appointment rescheduled by phone call; the contact did not receive the notice.",
+  "Como ele fala": "How it speaks",
+  "Vale a partir da próxima ligação.": "Applies from the next call.",
+  "1,0 é a velocidade padrão do modelo: abaixo disso fala mais devagar, acima fala mais rápido.": "1.0 is the model's default speed: below it speaks more slowly, above it speaks faster."
 }
