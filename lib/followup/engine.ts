@@ -1,5 +1,7 @@
 import type { VariaveisDoModelo } from "@/lib/channels/meta/variaveis-do-fluxo";
 import type { JobClaim } from "@/lib/agent-engine/queue/claim";
+import { negocioDaExecucao } from "@/lib/automacoes/fatos";
+import { motivoDoNegocioPerdido } from "@/lib/leads/motivo-da-perda";
 import { assertAgendaEffectSupabase } from "@/lib/agenda/efeito";
 import { AgendaPuladoError } from "@/lib/agenda/escolha-no-envio";
 import { escolhaDoFluxo } from "@/lib/agenda/escolha-no-envio-leitura";
@@ -194,9 +196,20 @@ export interface AdminClient {
    * Ausente/`null` = o comportamento de antes (o card de `updated_at` mais
    * recente, de qualquer funil), que é o que todo falso de teste exercita.
    */
-  loadLeadFacts(orgId: string, contactId: string, pipelineId?: string | null): Promise<{
+  /**
+   * `leadId`: o negócio DA EXECUÇÃO (`vars._lead_id`), quando a inscrição o conhece. Hoje só o motivo
+   * da perda o usa — a condição «Motivo da perda» pergunta pelo negócio que disparou o fluxo, e só
+   * cai no card mais recente quando não há (ou quando ele não é deste contato/organização).
+   */
+  loadLeadFacts(orgId: string, contactId: string, pipelineId?: string | null, leadId?: string | null): Promise<{
     lead_stage: string | null;
     tags: string[];
+    /**
+     * O motivo da perda do negócio, para a condição «Motivo da perda». `null` quando o negócio não
+     * está PERDIDO (aberto, ganho ou reaberto: a coluna pode ter sobrado de uma perda desfeita) ou não
+     * tem motivo. Opcional no adaptador de teste: ausente é ausência, e o motor responde `false`.
+     */
+    lost_reason?: string | null;
     contact_name?: string | null;
     custom_fields?: Record<string, unknown>;
   }>;
@@ -1270,6 +1283,7 @@ async function processarUmPasso(
     enrollment.organization_id,
     enrollment.contact_id,
     funilDoFluxo,
+    negocioDaExecucao(enrollment.vars ?? {}),
   );
   // O FUSO só é lido quando o grafo PERGUNTA por data: comparar dia de
   // calendário em UTC adiantaria o disparo em três horas num fuso a oeste, e
@@ -1299,6 +1313,8 @@ async function processarUmPasso(
   const lead: LeadFacts = {
     fuso: fusoDaOrg,
     lead_stage: leadRow.lead_stage,
+    // Só a LINHA do negócio, nunca o histórico: motivo é dado do card.
+    lost_reason: leadRow.lost_reason ?? null,
     tags: leadRow.tags,
     steps_taken: enrollment.steps_taken,
     // Preenchido LOGO ABAIXO, depois que os eventos forem lidos: o desfecho do
@@ -1893,12 +1909,29 @@ export function createSupabaseAdminClient(
       if (error) throw new Error(error.message);
       return (data ?? []).map((r: { pipeline_id: string | null }) => r.pipeline_id);
     },
-    async loadLeadFacts(orgId, contactId, pipelineId) {
+    async loadLeadFacts(orgId, contactId, pipelineId, leadId) {
+      // O negócio que disparou o fluxo vence o mais recente — só para o motivo da perda, recortado
+      // por organização E contato (um `_lead_id` de outro contato não vale).
+      const motivoDoNegocioDaExecucao = async (
+        id: string | null | undefined,
+        maisRecente: { status?: string | null; lost_reason?: string | null } | null | undefined,
+      ): Promise<string | null> => {
+        if (!id) return motivoDoNegocioPerdido(maisRecente);
+        const { data, error } = await admin
+          .from("crm_leads")
+          .select("status, lost_reason")
+          .eq("organization_id", orgId)
+          .eq("contact_id", contactId)
+          .eq("id", id)
+          .maybeSingle();
+        if (error) throw new Error(error.message);
+        return data ? motivoDoNegocioPerdido(data) : motivoDoNegocioPerdido(maisRecente);
+      };
       // O recorte por funil entra ANTES do `order`: com dois cards do mesmo
       // contato, quem decide não pode ser quem mudou por último.
       const doContato = admin
         .from("crm_leads")
-        .select("stage_id, tags, custom_fields")
+        .select("stage_id, tags, custom_fields, status, lost_reason")
         .eq("organization_id", orgId)
         .eq("contact_id", contactId);
       const [{ data: lead, error: leadErr }, { data: contact, error: contactErr }] = await Promise.all([
@@ -1916,6 +1949,9 @@ export function createSupabaseAdminClient(
           : {};
       return {
         lead_stage: lead?.stage_id ?? null,
+        // O motivo vem da MESMA linha que a etapa, e só vale com o negócio PERDIDO (reabrir não
+        // limpa a coluna): «motivo é X» nunca casa com negócio aberto.
+        lost_reason: await motivoDoNegocioDaExecucao(leadId, lead),
         tags: lead?.tags ?? [],
         contact_name: contact?.name ?? null,
         custom_fields: custom,

@@ -31,7 +31,7 @@ export async function carregarFatosDaAutomacaoPg(
   );
   const { rows: negocios } = await pool.query(
     `select id, title, pipeline_id, stage_id, status, value_cents, owner_user_id, source, tags,
-            expected_close_date::text as expected_close_date, custom_fields
+            expected_close_date::text as expected_close_date, custom_fields, lost_reason
        from crm_leads where organization_id = $1 and contact_id = $2
       order by updated_at desc limit 200`,
     [orgId, contactId],
@@ -48,6 +48,7 @@ export async function carregarFatosDaAutomacaoPg(
     tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
     expected_close_date: (r.expected_close_date as string | null) ?? null,
     custom_fields: objeto(r.custom_fields),
+    lost_reason: typeof r.lost_reason === "string" ? r.lost_reason : null,
   }));
   const id = negocioDaExecucao(vars);
   const c = (contatos as Array<Record<string, unknown>>)[0];

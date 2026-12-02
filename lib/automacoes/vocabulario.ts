@@ -7,6 +7,7 @@
  * português como o resto de `eventos-legiveis.ts`.
  */
 import type { NovaConditionCheck, QuestionValidation } from "@/lib/followup/graph-schema";
+import { rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
 
 import type { QuandoDaEspera } from "./plano-de-tempo";
 
@@ -136,6 +137,7 @@ export const REGRAS_NOVAS: Record<NovaConditionCheck["kind"], string> = {
   open_deal_in_pipeline: "Tem negócio aberto no funil",
   deal_exists: "Contato já tem negócio",
   deal_status: "Situação do negócio",
+  lost_reason: "Motivo da perda",
   business_hours: "Está no horário?",
   window_open: "Janela de 24h aberta?",
   carteira: "Carteira do contato",
@@ -187,6 +189,10 @@ export function fraseDaRegraNova(check: NovaConditionCheck, nomes: NomesDaAutoma
       return "O contato já tem algum negócio";
     case "deal_status":
       return `O negócio está ${check.status === "open" ? "em aberto" : check.status === "won" ? "ganho" : "perdido"}`;
+    case "lost_reason": {
+      const motivo = check.value.trim() ? `“${rotuloDoMotivoDePerda(check.value.trim())}”` : "(a preencher)";
+      return check.op === "eq" ? `O motivo da perda é ${motivo}` : `O motivo da perda não é ${motivo}`;
+    }
     case "window_open":
       return "A janela de 24h do WhatsApp está aberta (dá para mandar texto livre)";
     case "carteira":

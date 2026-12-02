@@ -54,3 +54,80 @@ describe("PATCH /api/v1/ai/followup-flows/[id]", () => {
     expect(deps.audit).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * Gatilho «Negócio criado» com filtro de funil: o funil precisa ser DESTA organização. Um id de
+ * outra empresa seria salvo e o fluxo nunca dispararia, sem aviso.
+ */
+describe("PATCH /api/v1/ai/followup-flows/[id] — funil do gatilho «Negócio criado»", () => {
+  const FUNIL = "22222222-2222-4222-8222-222222222222";
+
+  function clientComFunis(funisDaOrg: string[]) {
+    const registro = { atualizou: false, filtrosDoFunil: [] as Array<[string, unknown]> };
+    const from = (tabela: string) => {
+      const filtros: Array<[string, unknown]> = [];
+      const q = {
+        select: () => q,
+        eq: (coluna: string, valor: unknown) => {
+          filtros.push([coluna, valor]);
+          return q;
+        },
+        maybeSingle: async () => {
+          if (tabela === "crm_pipelines") {
+            registro.filtrosDoFunil = filtros;
+            const id = filtros.find(([c]) => c === "id")?.[1];
+            const org = filtros.find(([c]) => c === "organization_id")?.[1];
+            return { data: org === "org" && funisDaOrg.includes(String(id)) ? { id } : null, error: null };
+          }
+          return { data: { id: ID, surface: "followup" }, error: null };
+        },
+        update: () => {
+          registro.atualizou = true;
+          return q;
+        },
+        single: async () => ({ data: { id: ID }, error: null }),
+      };
+      return q;
+    };
+    return { client: { from }, registro };
+  }
+
+  function pedir(trigger_config: unknown) {
+    return PATCH(
+      new NextRequest(`http://localhost/api/v1/ai/followup-flows/${ID}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ trigger_config }),
+      }),
+      { params: Promise.resolve({ id: ID }) } as never,
+    );
+  }
+
+  it("funil que não é desta organização: 422, filtrado pela organização da sessão, e nada é gravado", async () => {
+    const { client, registro } = clientComFunis([]);
+    deps.client.mockResolvedValue(client);
+    const res = await pedir({ kind: "lead_created", params: { pipeline_id: FUNIL } });
+    expect(res.status).toBe(422);
+    const corpo = (await res.json()) as { error: { message: string } };
+    expect(corpo.error.message).toContain("não existe nesta empresa");
+    expect(registro.filtrosDoFunil).toContainEqual(["organization_id", "org"]);
+    expect(registro.atualizou).toBe(false);
+  });
+
+  it("funil da organização: grava normalmente", async () => {
+    const { client, registro } = clientComFunis([FUNIL]);
+    deps.client.mockResolvedValue(client);
+    const res = await pedir({ kind: "lead_created", params: { pipeline_id: FUNIL, tag: "vip" } });
+    expect(res.status).toBe(200);
+    expect(registro.atualizou).toBe(true);
+  });
+
+  it("sem filtro de funil (o de sempre): não consulta funil e grava", async () => {
+    const { client, registro } = clientComFunis([]);
+    deps.client.mockResolvedValue(client);
+    const res = await pedir({ kind: "lead_created" });
+    expect(res.status).toBe(200);
+    expect(registro.filtrosDoFunil).toEqual([]);
+    expect(registro.atualizou).toBe(true);
+  });
+});

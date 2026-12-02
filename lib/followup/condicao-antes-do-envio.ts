@@ -42,7 +42,9 @@ import { evaluateCondition, selectEdge, type LeadFacts } from "./node-handlers";
 const MAX_SUBIDA = 8;
 
 /** Campos que nem o fluxo nem o relógio mudam entre a condição e o envio. */
-const CAMPOS_REAVALIADOS: ReadonlySet<string> = new Set(["lead_stage", "tag"]);
+// `lost_reason`: o motivo pode ser gravado ou corrigido DEPOIS de o fluxo passar pela condição (a
+// Repescagem espera semanas). É fato do card, não do caminho: reavaliar não desvia envio legítimo.
+const CAMPOS_REAVALIADOS: ReadonlySet<string> = new Set(["lead_stage", "tag", "lost_reason"]);
 
 export interface CondicaoQueGoverna {
   condicao: Extract<FlowNode, { type: "condition" }>;

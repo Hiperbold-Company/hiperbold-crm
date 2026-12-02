@@ -1444,6 +1444,10 @@ function conferirRegras(
       ) {
         errors.push({ ...ancora, code: 'empty_check_value', message: `${regra} sem valor: preencha ou remova a regra.` });
       }
+      // «Motivo da perda» sem motivo escolhido nunca decide nada.
+      if (check.kind === 'lost_reason' && check.value.trim() === '') {
+        errors.push({ ...ancora, code: 'empty_check_value', message: `${regra} sem valor: preencha ou remova a regra.` });
+      }
       // "Está no horário?": um horário que não dá para obedecer responderia
       // "Não" para sempre, calado.
       if (check.kind === 'business_hours' && !horarioDaEsperaValido(check)) {

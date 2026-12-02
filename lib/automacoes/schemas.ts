@@ -316,6 +316,12 @@ export const regrasNovasDeCondicao = {
   deal_exists: { kind: z.literal("deal_exists") },
   deal_status: { kind: z.literal("deal_status"), status: z.enum(["open", "won", "lost"]) },
   /**
+   * «Motivo da perda» é / não é — o MESMO da condição do follow-up: comparado pela chave do motivo
+   * (`chaveDoMotivoDePerda`), e negócio não perdido ou sem motivo responde «não» nos dois. `value`
+   * vazio passa no rascunho; o publish recusa.
+   */
+  lost_reason: { kind: z.literal("lost_reason"), op: z.enum(["eq", "neq"]), value: z.string().max(500) },
+  /**
    * Lote 6: "Está no horário?" — agora está dentro dos dias e horas, no fuso da
    * organização? Mesma forma do horário da espera (`horarioDaEsperaSchema`) e
    * frouxa pelo mesmo motivo (o rascunho grava a cada clique); o publish exige
