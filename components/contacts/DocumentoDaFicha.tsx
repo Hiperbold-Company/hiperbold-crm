@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
-import { CABECALHO_DO_MOTIVO, MOTIVO_MAX, motivoValido } from "@/lib/contacts/motivo-da-leitura";
+import { ApiError } from "@/lib/api/types";
+import { MOTIVO_MAX, motivoValido } from "@/lib/contacts/motivo-da-leitura";
 import { formatarCpf } from "@/lib/contacts/formatar-cpf";
 import { tipoDeDocumento, tipoGravaComoCpf } from "@/lib/legal/tipos-de-documento";
 
@@ -16,7 +17,8 @@ import { tipoDeDocumento, tipoGravaComoCpf } from "@/lib/legal/tipos-de-document
  * tipo de documento do fork (migration 1020) e ao MOTIVO obrigatório.
  *
  * Não recebe o número: a ficha só sabe `cpf_available`. "Mostrar" pede um
- * motivo e refaz o GET da ficha com o cabeçalho `x-decrypt-purpose`; quem decide
+ * motivo e chama `POST /api/v1/contacts/:id/documento` com ele no CORPO (no
+ * cabeçalho, o navegador recusava aspas curvas, travessão e chinês); quem decide
  * é o servidor (organização, papel gerente+, acompanhamento só-leitura) e a
  * leitura vai à auditoria com o motivo na própria linha. O valor decifrado fica
  * só no estado deste componente, fora do cache do React Query.
@@ -27,8 +29,8 @@ import { tipoDeDocumento, tipoGravaComoCpf } from "@/lib/legal/tipos-de-document
  */
 type Estado = "oculto" | "pedindo_motivo" | "verificando" | "revelado" | "negado" | "indisponivel";
 
-interface RespostaDaFicha {
-  data?: { cpf_decrypted?: unknown; cpf_decrypt_denied?: unknown; document_type?: unknown };
+interface RespostaDoDocumento {
+  data?: { cpf_decrypted?: unknown; document_type?: unknown };
 }
 
 interface Props {
@@ -54,8 +56,8 @@ export function DocumentoDaFicha({ contatoId, temDocumento, rotulo, podeVer, pai
     if (!motivoValido(motivo)) return;
     setEstado("verificando");
     try {
-      const resposta = await apiClient.get<RespostaDaFicha>(`/api/v1/contacts/${contatoId}`, {
-        headers: { [CABECALHO_DO_MOTIVO]: motivo.trim() },
+      const resposta = await apiClient.post<RespostaDoDocumento>(`/api/v1/contacts/${contatoId}/documento`, {
+        purpose: motivo.trim(),
       });
       const decifrado = resposta.data?.cpf_decrypted;
       const tipo = typeof resposta.data?.document_type === "string" ? resposta.data.document_type : null;
@@ -68,9 +70,10 @@ export function DocumentoDaFicha({ contatoId, temDocumento, rotulo, podeVer, pai
         setEstado("revelado");
         return;
       }
-      setEstado(resposta.data?.cpf_decrypt_denied === true ? "negado" : "indisponivel");
-    } catch {
       setEstado("indisponivel");
+    } catch (err) {
+      // 403: papel abaixo de gerente ou acompanhamento só-leitura (o servidor decide).
+      setEstado(err instanceof ApiError && err.status === 403 ? "negado" : "indisponivel");
     }
   };
 
@@ -134,7 +137,11 @@ export function DocumentoDaFicha({ contatoId, temDocumento, rotulo, podeVer, pai
             autoFocus
             onChange={(e) => setMotivo(e.target.value)}
             placeholder={t("Ex.: emitir a nota fiscal do pedido")}
+            aria-describedby={`${idDoMotivo}-dica`}
           />
+          <p id={`${idDoMotivo}-dica`} className="text-xs text-muted-foreground">
+            {t("Não escreva dados pessoais no motivo.")}
+          </p>
           <span className="flex gap-2">
             <Button type="submit" size="sm" disabled={!motivoValido(motivo)}>
               {t("Ver documento")}

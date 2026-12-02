@@ -15697,5 +15697,9 @@
   "Não foi possível mostrar agora. Tente de novo.": "Couldn't show it right now. Try again.",
   "Só gerente ou administrador vê o número.": "Only a manager or administrator can see the number.",
   "Já há um documento cadastrado. Deixe vazio para manter; preencha para trocar.": "A document is already on file. Leave blank to keep it; fill in to replace it.",
-  "Opcional.": "Optional."
+  "Opcional.": "Optional.",
+  "Não escreva dados pessoais no motivo.": "Don't write personal data in the reason.",
+  "Este contato não tem documento cadastrado.": "This contact has no document on file.",
+  "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": "The view couldn't be recorded in the audit log, so the document wasn't shown. Try again.",
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "We couldn't check data deletion requests (LGPD) right now, so no contact was imported. Try again in a few minutes."
 }

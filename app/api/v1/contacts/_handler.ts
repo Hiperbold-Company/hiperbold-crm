@@ -16,9 +16,9 @@ import { ApiError } from "@/lib/api/types";
 import { MENSAGEM_DE_FALHA_INTERNA } from "@/lib/api/wrappers";
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import { aplicarAnotacao, lerAnotacao } from "@/lib/contacts/anotacao-do-cliente";
-import { leitorDoAtor, leitorVeCamposRestritos, preservarValoresRestritos } from "@/lib/campos/recorte-por-papel";
+import { leitorDoAtor, leitorVeCamposRestritos, papelDoAtorOuPiso, preservarValoresRestritos } from "@/lib/campos/recorte-por-papel";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
-import { audit } from "@/lib/audit";
+import { audit, auditConfirmado } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { traduzir } from "@/lib/i18n/dicionario";
 import type { Idioma } from "@/lib/i18n/idiomas";
@@ -149,23 +149,33 @@ export function semHashDeCpf<T extends { cpf_hash?: string | null; cpf_available
  * continuarem tudo-ou-nada como eram quando o CPF ia no mesmo INSERT/UPDATE (o índice único barrava o conjunto).
  * A corrida entre esta conferência e a gravação ainda cai no índice único, e o chamador desfaz.
  */
+/**
+ * O 409 de documento repetido aponta a outra ficha (`contact_id`) só para gerente ou acima — o mesmo papel que
+ * vê o número. Papel ausente (integração sem papel) ou de IA conta como abaixo. Telefone e e-mail não mudam.
+ */
+function revelaFichaDonaDoDocumento(actor: Actor): boolean {
+  return roleAtLeast(papelDoAtorOuPiso(actor, "agent"), "manager");
+}
+
 async function recusarCpfDeOutroContato(
   organizationId: string,
   hash: string,
   exceto: string | null,
   requestId: string,
   idioma: Idioma,
+  revelaOutraFicha: boolean,
 ): Promise<void> {
   const donos = await idsPorHashDeCpf(organizationId, hash);
   if (donos.error) throw new ApiError(500, "internal_error", undefined, requestId, donos.error.message);
   const outro = donos.ids.find((id) => id !== exceto);
   if (outro) {
     // #3084 (upstream): CPF repetido é 409 `contact_exists` com o id de quem já o tem — nunca o 500 de antes.
-    // O id vem da consulta filtrada pela organização da sessão, não do corpo.
+    // O id vem da consulta filtrada pela organização da sessão, não do corpo. Abaixo de gerente o id NÃO sai:
+    // apontar a ficha dona do documento confirmaria a quem não pode ver o número de quem ele é.
     throw new ApiError(
       409,
       "contact_exists",
-      { contact_id: outro },
+      revelaOutraFicha ? { contact_id: outro } : undefined,
       requestId,
       traduzir("Já existe um contato com este CPF.", idioma),
     );
@@ -422,24 +432,24 @@ async function withConversas(
 
 export interface GetContactInput {
   contactId: string;
-  decryptPurpose?: string | null;
 }
 
+/**
+ * A ficha NUNCA traz o número do documento: `cpf_decrypted` é sempre `null` e
+ * fica na resposta só por compatibilidade de contrato. Quem abre o número é
+ * `revelarDocumentoDoContato`, pela rota própria `POST /contacts/:id/documento`.
+ */
 export interface GetContactResult extends Omit<Contact, "cpf_hash"> {
   cpf_available: boolean;
   cpf_decrypted: string | null;
   cpf_decrypt_denied?: boolean;
 }
 
-export async function getContactHandler(
-  supabase: SB,
-  ctx: HandlerCtx,
-  input: GetContactInput,
-): Promise<GetContactResult> {
+async function lerContatoDaOrganizacao(supabase: SB, ctx: HandlerCtx, contactId: string) {
   const { data, error } = await supabase
     .from("contacts")
     .select(SELECT_COLS)
-    .eq("id", input.contactId)
+    .eq("id", contactId)
     .eq("organization_id", ctx.organization_id)
     .maybeSingle();
 
@@ -459,58 +469,15 @@ export async function getContactHandler(
   if (!contact) {
     throw new ApiError(500, "internal_error", undefined, ctx.requestId);
   }
+  return contact;
+}
 
-  let cpfDecrypted: string | null = null;
-  let cpfDecryptDenied = false;
-  // O tipo do documento sai junto com o número, para o mesmo papel (gerente+); `null` em Brasil e Portugal.
-  let documentType: string | null = null;
-
-  if (input.decryptPurpose && contact.cpf_available && ctx.actor.type === "user") {
-    const { data: membership } = await supabase
-      .from("user_organizations")
-      .select("role")
-      .eq("user_id", ctx.actor.id)
-      .eq("organization_id", contact.organization_id)
-      .is("revoked_at", null)
-      .maybeSingle();
-
-    const role = membership?.role as string | undefined;
-    if (!roleAtLeast(role, "manager")) {
-      cpfDecryptDenied = true;
-    } else {
-      // Decifra no servidor (`fn_decrypt_oauth`, só service_role). O papel mínimo (manager) já foi conferido acima e
-      // o audit logo abaixo registra a abertura, com `success` dizendo se saiu CPF.
-      cpfDecrypted = await decifrarCpfDoContato(contact.organization_id, input.contactId);
-      if (cpfDecrypted !== null) {
-        const tipos = await tiposDoDocumentoDosContatos(contact.organization_id, [input.contactId]);
-        documentType = tipos.get(input.contactId) ?? null;
-      }
-      if (cpfDecrypted === null) {
-        logger.warn("[contacts.get] não consegui decifrar o CPF do contato", {
-          organizationId: contact.organization_id,
-          contactId: input.contactId,
-        });
-      }
-      // A trilha da LEITURA é `contact.cpf_decrypted`, e o motivo vai NELA
-      // (upstream #4892): antes ia numa linha `contact.updated`, que anunciava
-      // uma alteração de ficha que não houve. O número nunca entra no audit.
-      const a = actorAuditPayload(ctx.actor);
-      await audit({
-        action: "contact.cpf_decrypted",
-        actorUserId: a.actorUserId,
-        actorApiTokenId: colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
-        organizationId: contact.organization_id,
-        resourceType: "contact",
-        resourceId: contact.id,
-        requestId: ctx.requestId,
-        metadata: {
-          ...a.metadataActor,
-          purpose: input.decryptPurpose,
-          success: !!cpfDecrypted,
-        },
-      });
-    }
-  }
+export async function getContactHandler(
+  supabase: SB,
+  ctx: HandlerCtx,
+  input: GetContactInput,
+): Promise<GetContactResult> {
+  const contact = await lerContatoDaOrganizacao(supabase, ctx, input.contactId);
 
   const { contacts: enriched, error: convErr } = await withConversas(supabase, ctx.organization_id, [
     contact,
@@ -523,10 +490,121 @@ export async function getContactHandler(
   return {
     ...semHashDeCpf(contactWithConversa),
     cpf_available: contact.cpf_available === true,
-    cpf_decrypted: cpfDecrypted,
-    cpf_decrypt_denied: cpfDecryptDenied || undefined,
-    ...(documentType ? { document_type: documentType } : {}),
+    cpf_decrypted: null,
   };
+}
+
+// ---------------------------------------------------------------------------
+// revelar o documento (POST /api/v1/contacts/:id/documento)
+// ---------------------------------------------------------------------------
+
+export interface RevelarDocumentoInput {
+  contactId: string;
+  /** O motivo escrito por quem pede, já validado por `motivoDaLeituraSchema`. */
+  purpose: string;
+}
+
+export interface DocumentoRevelado {
+  cpf_decrypted: string;
+  /** O tipo sai junto com o número, para o mesmo papel; `null` em Brasil e Portugal. */
+  document_type: string | null;
+}
+
+/** A negação também deixa trilha (sem o número): quem tentou, em qual ficha, por quê. */
+async function auditarNegacaoDoDocumento(
+  ctx: HandlerCtx,
+  contactId: string,
+  reason: "role_below_manager" | "support_readonly",
+): Promise<void> {
+  const a = actorAuditPayload(ctx.actor);
+  await audit({
+    action: "authz.denied",
+    actorUserId: a.actorUserId,
+    actorApiTokenId: colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
+    organizationId: ctx.organization_id,
+    resourceType: "contact",
+    resourceId: contactId,
+    requestId: ctx.requestId,
+    metadata: { ...a.metadataActor, reason, via: "contact.document_reveal" },
+  });
+}
+
+/** A rota chama isto quando a guarda de suporte só-leitura recusa o pedido. */
+export async function auditarDocumentoNegadoPeloSuporte(ctx: HandlerCtx, contactId: string): Promise<void> {
+  await auditarNegacaoDoDocumento(ctx, contactId, "support_readonly");
+}
+
+/**
+ * Abre o documento do contato para quem é gerente ou acima, com o motivo.
+ *
+ * Ordem: papel (negado → `authz.denied` + 403), decifragem no servidor, linha
+ * `contact.cpf_decrypted` com o motivo GRAVADA e confirmada — e só então o
+ * número sai. Sem a linha, 503 e nenhum número (a leitura sem trilha não
+ * acontece). O número nunca entra na auditoria.
+ */
+export async function revelarDocumentoDoContato(
+  supabase: SB,
+  ctx: HandlerCtx,
+  input: RevelarDocumentoInput,
+): Promise<DocumentoRevelado> {
+  const idioma = ctx.idioma ?? "pt-BR";
+  if (ctx.actor.type !== "user") {
+    throw new ApiError(403, "forbidden_role", undefined, ctx.requestId, traduzir("Você não tem permissão para ver este documento.", idioma));
+  }
+  const contact = await lerContatoDaOrganizacao(supabase, ctx, input.contactId);
+
+  const { data: membership } = await supabase
+    .from("user_organizations")
+    .select("role")
+    .eq("user_id", ctx.actor.id)
+    .eq("organization_id", ctx.organization_id)
+    .is("revoked_at", null)
+    .maybeSingle();
+  const role = membership?.role as string | undefined;
+  if (!roleAtLeast(role, "manager")) {
+    await auditarNegacaoDoDocumento(ctx, contact.id, "role_below_manager");
+    throw new ApiError(403, "forbidden_role", undefined, ctx.requestId, traduzir("Você não tem permissão para ver este documento.", idioma));
+  }
+
+  if (contact.cpf_available !== true) {
+    throw new ApiError(404, "not_found", undefined, ctx.requestId, traduzir("Este contato não tem documento cadastrado.", idioma));
+  }
+
+  // Decifra no servidor (`fn_decrypt_oauth`, só service_role).
+  const cpfDecrypted = await decifrarCpfDoContato(ctx.organization_id, contact.id);
+  if (cpfDecrypted === null) {
+    logger.warn("[contacts.documento] não consegui decifrar o CPF do contato", {
+      organizationId: ctx.organization_id,
+      contactId: contact.id,
+    });
+  }
+
+  // A trilha da LEITURA é `contact.cpf_decrypted`, e o motivo vai NELA
+  // (upstream #4892). Confirmada: sem a linha, o número não sai.
+  const a = actorAuditPayload(ctx.actor);
+  const gravou = await auditConfirmado({
+    action: "contact.cpf_decrypted",
+    actorUserId: a.actorUserId,
+    actorApiTokenId: colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
+    organizationId: ctx.organization_id,
+    resourceType: "contact",
+    resourceId: contact.id,
+    requestId: ctx.requestId,
+    metadata: {
+      ...a.metadataActor,
+      purpose: input.purpose,
+      success: !!cpfDecrypted,
+    },
+  });
+  if (!gravou) {
+    throw new ApiError(503, "audit_unavailable", undefined, ctx.requestId, traduzir("Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.", idioma));
+  }
+  if (cpfDecrypted === null) {
+    throw new ApiError(503, "cpf_indisponivel", undefined, ctx.requestId, traduzir("Não foi possível mostrar agora. Tente de novo.", idioma));
+  }
+
+  const tipos = await tiposDoDocumentoDosContatos(ctx.organization_id, [contact.id]);
+  return { cpf_decrypted: cpfDecrypted, document_type: tipos.get(contact.id) ?? null };
 }
 
 // ---------------------------------------------------------------------------
@@ -578,7 +656,7 @@ async function erroDeConflitoUnico(
         return new ApiError(
           409,
           "contact_exists",
-          { contact_id: existente.id },
+          revelaFichaDonaDoDocumento(ctx.actor) ? { contact_id: existente.id } : undefined,
           ctx.requestId,
           traduzir("Já existe um contato com este CPF.", idioma),
         );
@@ -699,7 +777,7 @@ export async function createContactHandler(
     const cifrado = await cifrarCpfDoContato(input.cpf, tipo);
     if (!cifrado) throw new ApiError(503, "cpf_indisponivel", undefined, ctx.requestId);
     // Confere o CPF repetido ANTES de inserir: o caminho normal não cria para depois apagar.
-    await recusarCpfDeOutroContato(ctx.organization_id, hash, null, ctx.requestId, ctx.idioma ?? "pt-BR");
+    await recusarCpfDeOutroContato(ctx.organization_id, hash, null, ctx.requestId, ctx.idioma ?? "pt-BR", revelaFichaDonaDoDocumento(ctx.actor));
     // Sem tipo (Brasil, Portugal) o objeto é o de sempre; o helper grava `document_type: null`.
     cpfParaGravar = tipo ? { hash, cifrado, tipo } : { hash, cifrado };
   }
@@ -1005,7 +1083,7 @@ export async function patchContactHandler(
     // Sem tipo (Brasil, Portugal) o objeto é o de sempre; o helper grava `document_type: null`.
     cpfParaGravar = tipo ? { hash, cifrado, tipo } : { hash, cifrado };
     // Recusa antes de tocar em qualquer campo (PATCH tudo-ou-nada).
-    await recusarCpfDeOutroContato(ctx.organization_id, hash, contactId, ctx.requestId, ctx.idioma ?? "pt-BR");
+    await recusarCpfDeOutroContato(ctx.organization_id, hash, contactId, ctx.requestId, ctx.idioma ?? "pt-BR", revelaFichaDonaDoDocumento(ctx.actor));
   }
 
   if (Object.keys(patch).length === 0 && !cpfParaGravar && !mesclarCampos) {

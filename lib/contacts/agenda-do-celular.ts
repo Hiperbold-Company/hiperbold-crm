@@ -112,6 +112,18 @@ export const TETO_DE_IMPORTACOES = 500;
  */
 const TELEFONES_POR_CONSULTA = 100;
 
+/**
+ * A pergunta LGPD (o titular foi apagado a pedido?) não foi respondida, então
+ * nada do lote foi criado. Classe própria para a rota responder 503
+ * `lgpd_check_unavailable`, e não a frase de "o WhatsApp não respondeu".
+ */
+export class ChecagemLgpdIndisponivelError extends Error {
+  constructor() {
+    super("titular_apagado: a pergunta não foi respondida");
+    this.name = "ChecagemLgpdIndisponivelError";
+  }
+}
+
 export interface ResumoDaAgenda {
   /** Contatos lidos na agenda do aparelho (todas as páginas). */
   lidos: number;
@@ -370,7 +382,7 @@ export async function sincronizarAgendaDoCelular(
       request_id: e.requestId,
       detail: apagados.erro.slice(0, 160),
     });
-    throw new Error("titular_apagado: a pergunta não foi respondida");
+    throw new ChecagemLgpdIndisponivelError();
   }
   let titularesPulados = 0;
   const criados: string[] = [];

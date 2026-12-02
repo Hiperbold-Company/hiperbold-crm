@@ -49,6 +49,20 @@ interface AuditEntry {
 }
 
 export async function audit(entry: AuditEntry): Promise<void> {
+  await gravarAuditoria(entry);
+}
+
+/**
+ * O mesmo `audit()`, mas devolve se a linha foi gravada. Para a leitura que só
+ * pode entregar o dado DEPOIS de deixar trilha (o documento decifrado do
+ * contato): quem chama decide o que fazer quando a resposta é `false`. A falha
+ * continua reportada como em `audit()`.
+ */
+export async function auditConfirmado(entry: AuditEntry): Promise<boolean> {
+  return gravarAuditoria(entry);
+}
+
+async function gravarAuditoria(entry: AuditEntry): Promise<boolean> {
   try {
     // Prefer service-role admin (bypasses RLS, works for unauthenticated audit
     // events like login_failed). Fall back to user-scoped client when service
@@ -104,9 +118,12 @@ export async function audit(entry: AuditEntry): Promise<void> {
     });
     if (error) {
       reportAuditFailure(error.message, entry);
+      return false;
     }
+    return true;
   } catch (err) {
     reportAuditFailure(err instanceof Error ? err.message : String(err), entry);
+    return false;
   }
 }
 

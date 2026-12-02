@@ -20,7 +20,7 @@ import { describe, expect, it } from "vitest";
 import type { ContatoDoAparelho } from "@/lib/channels";
 import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
 
-import { sincronizarAgendaDoCelular, type AgendaDeps } from "./agenda-do-celular";
+import { ChecagemLgpdIndisponivelError, sincronizarAgendaDoCelular, type AgendaDeps } from "./agenda-do-celular";
 
 const ORG = "22222222-2222-4222-8222-222222222222";
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -103,6 +103,8 @@ describe("agenda do celular e o titular apagado a pedido", () => {
     const { deps, upserts } = depsDaAgenda({ erroDaPergunta: "rpc indisponível" });
 
     await expect(sincronizar(deps)).rejects.toThrow(/titular_apagado/);
+    // Classe própria: a rota responde 503 lgpd_check_unavailable, não "o WhatsApp não respondeu" (I1).
+    await expect(sincronizar(deps)).rejects.toBeInstanceOf(ChecagemLgpdIndisponivelError);
     expect(upserts).toEqual([]);
   });
 

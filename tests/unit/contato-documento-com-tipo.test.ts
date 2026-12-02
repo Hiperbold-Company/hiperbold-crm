@@ -25,7 +25,12 @@ process.env.CPF_ENCRYPTION_KEY = "chave-de-teste-do-cpf";
 
 let orgDaSessao = ORG;
 let papelNaOrg = "agent";
-import { createContactHandler, getContactHandler, patchContactHandler } from "@/app/api/v1/contacts/_handler";
+import {
+  createContactHandler,
+  getContactHandler,
+  patchContactHandler,
+  revelarDocumentoDoContato,
+} from "@/app/api/v1/contacts/_handler";
 import { COLUNAS_DO_CONTATO_SEM_CPF } from "@/lib/contacts/colunas";
 import { POST as importar } from "@/app/api/v1/contacts/import/route";
 import { requireRole } from "@/lib/auth/require-role";
@@ -51,7 +56,7 @@ let sequencia = 0;
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => servidor }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => usuario }));
-vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined), auditConfirmado: vi.fn(async () => true) }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/atendimento/origem", () => ({ observeServiceOrigin: vi.fn(async () => null) }));
@@ -335,9 +340,12 @@ describe("o tipo tem a visibilidade do número (só gerente+)", () => {
 
   it("atendente que pede para abrir o documento é negado, e o tipo não é lido pelo servidor", async () => {
     montar([{ ...passaporte }]);
-    const ficha = await getContactHandler(usuario as never, ctx, { contactId: "p1", decryptPurpose: "atendimento" });
+    const erro = await revelarDocumentoDoContato(usuario as never, ctx, { contactId: "p1", purpose: "atendimento" }).catch(
+      (e: unknown) => e as { status: number },
+    );
+    expect(erro).toMatchObject({ status: 403 });
+    const ficha = await getContactHandler(usuario as never, ctx, { contactId: "p1" });
     expect(ficha.cpf_available).toBe(true);
-    expect(ficha.cpf_decrypt_denied).toBe(true);
     expect(ficha.cpf_decrypted).toBeNull();
     // O banco em memória devolve a linha inteira em qualquer `select`; o recorte real é a lista de
     // colunas da sessão (abaixo) — aqui se prova que o caminho do servidor não acrescentou o tipo.
@@ -355,9 +363,9 @@ describe("o tipo tem a visibilidade do número (só gerente+)", () => {
   it("gerente que abre o documento recebe o número E o tipo", async () => {
     papelNaOrg = "manager";
     montar([{ ...passaporte }]);
-    const ficha = await getContactHandler(usuario as never, ctx, { contactId: "p1", decryptPurpose: "atendimento" });
-    expect(ficha.cpf_decrypted).toBe("A12345678");
-    expect(ficha.document_type).toBe("us_passport");
+    const doc = await revelarDocumentoDoContato(usuario as never, ctx, { contactId: "p1", purpose: "atendimento" });
+    expect(doc.cpf_decrypted).toBe("A12345678");
+    expect(doc.document_type).toBe("us_passport");
   });
 
   it("o contexto das automações não leva o tipo", () => {

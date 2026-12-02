@@ -7300,5 +7300,9 @@
   "Opcional.": "可选。",
   "Tipo de documento": "证件类型",
   "Número do documento": "证件号码",
-  "Escolha o tipo": "选择类型"
+  "Escolha o tipo": "选择类型",
+  "Não escreva dados pessoais no motivo.": "请勿在原因中填写个人数据。",
+  "Este contato não tem documento cadastrado.": "该联系人没有登记证件。",
+  "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": "无法在审计日志中记录此次查看，因此未显示证件。请重试。",
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "目前无法核对数据删除请求（LGPD），因此未导入任何联系人。请几分钟后重试。"
 }

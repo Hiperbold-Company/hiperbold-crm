@@ -59,7 +59,7 @@ vi.mock("@/lib/contacts/cpf-do-contato", () => ({
     },
   ),
 }));
-vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined), auditConfirmado: vi.fn(async () => true) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: async () => ({ error: null }) }) }));
 vi.mock("@/lib/atendimento/origem", () => ({ observeServiceOrigin: vi.fn(async () => null) }));
 vi.mock("@/lib/automation/start-conversation", () => ({
@@ -72,6 +72,7 @@ import {
   getContactHandler,
   listContactsHandler,
   patchContactHandler,
+  revelarDocumentoDoContato,
 } from "@/app/api/v1/contacts/_handler";
 
 process.env.CPF_ENCRYPTION_KEY = "chave-de-teste-do-cpf";
@@ -346,84 +347,124 @@ describe("PATCH do CPF e contato anonimizado no meio do caminho", () => {
   });
 });
 
+/** Roda a revelação e devolve o resultado OU o erro, para os casos lerem os dois. */
+async function revelar(purpose = "atendimento"): Promise<{ r?: { cpf_decrypted: string }; erro?: ApiError }> {
+  try {
+    return { r: await revelarDocumentoDoContato(clienteDoUsuario(), ctx, { contactId: CONTATO, purpose }) };
+  } catch (e) {
+    return { erro: e as ApiError };
+  }
+}
+
 describe("abrir o CPF do contato (decrypt_cpf não existe: decifra o servidor)", () => {
+  it("a ficha (GET) nunca traz o número, nem para gerente", async () => {
+    usuario.linhas = [linha(CONTATO)];
+    servidor.comCpf.add(CONTATO);
+
+    const r = await getContactHandler(clienteDoUsuario(), ctx, { contactId: CONTATO });
+
+    expect(r.cpf_decrypted).toBeNull();
+    expect(servidor.decifrados).toHaveLength(0);
+  });
+
   it("manager com propósito informado recebe o CPF, decifrado pelo servidor", async () => {
     usuario.linhas = [linha(CONTATO)];
     servidor.comCpf.add(CONTATO);
 
-    const r = await getContactHandler(clienteDoUsuario(), ctx, { contactId: CONTATO, decryptPurpose: "atendimento" });
+    const { r } = await revelar();
 
-    expect(r.cpf_decrypted).toBe(CPF);
+    expect(r?.cpf_decrypted).toBe(CPF);
     expect(servidor.decifrados).toEqual([CONTATO]);
   });
 
-  it("agent (abaixo de manager) é negado e o servidor nem é chamado", async () => {
+  it("agent (abaixo de manager) é negado com 403 e o servidor nem é chamado", async () => {
     usuario.linhas = [linha(CONTATO)];
     servidor.comCpf.add(CONTATO);
     papelDoUsuario = "agent";
 
-    const r = await getContactHandler(clienteDoUsuario(), ctx, { contactId: CONTATO, decryptPurpose: "atendimento" });
+    const { r, erro } = await revelar();
 
-    expect(r.cpf_decrypted).toBeNull();
-    expect(r.cpf_decrypt_denied).toBe(true);
+    expect(r).toBeUndefined();
+    expect(erro?.status).toBe(403);
     expect(servidor.decifrados).toHaveLength(0);
   });
 
-  it("sem propósito informado, ou sem CPF no contato, o servidor não decifra", async () => {
+  it("contato sem CPF: 404 e o servidor não decifra", async () => {
     usuario.linhas = [linha(CONTATO)];
-    servidor.comCpf.add(CONTATO);
-    await getContactHandler(clienteDoUsuario(), ctx, { contactId: CONTATO });
-    servidor.comCpf.clear();
-    await getContactHandler(clienteDoUsuario(), ctx, { contactId: CONTATO, decryptPurpose: "x" });
+    const { erro } = await revelar();
+    expect(erro?.status).toBe(404);
     expect(servidor.decifrados).toHaveLength(0);
   });
 
-  it("se o banco não consegue decifrar, a resposta segue sem CPF (e registra aviso)", async () => {
+  it("se o banco não consegue decifrar, 503 sem número (e registra aviso)", async () => {
     usuario.linhas = [linha(CONTATO)];
     servidor.comCpf.add(CONTATO);
     servidor.cpfEmClaro = null;
 
-    const r = await getContactHandler(clienteDoUsuario(), ctx, { contactId: CONTATO, decryptPurpose: "atendimento" });
+    const { r, erro } = await revelar();
 
-    expect(r.cpf_decrypted).toBeNull();
+    expect(r).toBeUndefined();
+    expect(erro?.status).toBe(503);
     expect(logs.some((l) => l.nivel === "warn" && /decifrar o CPF/.test(l.mensagem))).toBe(true);
   });
 });
 
 describe("a leitura do documento sai na trilha certa, com o motivo nela (upstream #4892)", () => {
-  it("grava UMA linha contact.cpf_decrypted com o motivo, e nenhuma contact.updated", async () => {
-    const { audit } = await import("@/lib/audit");
-    const auditMock = vi.mocked(audit);
-    auditMock.mockClear();
+  it("grava UMA linha contact.cpf_decrypted confirmada com o motivo, e nenhuma contact.updated", async () => {
+    const { audit, auditConfirmado } = await import("@/lib/audit");
+    vi.mocked(audit).mockClear();
+    const confirmado = vi.mocked(auditConfirmado);
+    confirmado.mockClear();
     usuario.linhas = [linha(CONTATO)];
     servidor.comCpf.add(CONTATO);
 
-    await getContactHandler(clienteDoUsuario(), ctx, {
-      contactId: CONTATO,
-      decryptPurpose: "Emitir nota fiscal do pedido",
-    });
+    await revelar("Emitir nota fiscal do pedido");
 
-    const acoes = auditMock.mock.calls.map((c) => (c[0] as { action: string }).action);
+    expect(audit).not.toHaveBeenCalled();
+    const acoes = confirmado.mock.calls.map((c) => (c[0] as { action: string }).action);
     expect(acoes).toEqual(["contact.cpf_decrypted"]);
-    const entrada = auditMock.mock.calls[0]![0] as { metadata: Record<string, unknown>; resourceId: string };
+    const entrada = confirmado.mock.calls[0]![0] as { metadata: Record<string, unknown>; resourceId: string };
     expect(entrada.resourceId).toBe(CONTATO);
     expect(entrada.metadata.purpose).toBe("Emitir nota fiscal do pedido");
     expect(entrada.metadata.success).toBe(true);
     expect("decrypt_purpose" in entrada.metadata).toBe(false);
     // O número nunca entra na trilha.
-    expect(JSON.stringify(auditMock.mock.calls)).not.toContain(CPF);
+    expect(JSON.stringify(confirmado.mock.calls)).not.toContain(CPF);
   });
 
-  it("papel abaixo de gerente não decifra e não grava linha de leitura", async () => {
-    const { audit } = await import("@/lib/audit");
+  it("B1: a linha da leitura não foi gravada → 503 audit_unavailable e o número não sai", async () => {
+    const { auditConfirmado } = await import("@/lib/audit");
+    vi.mocked(auditConfirmado).mockResolvedValueOnce(false);
+    usuario.linhas = [linha(CONTATO)];
+    servidor.comCpf.add(CONTATO);
+
+    const { r, erro } = await revelar();
+
+    expect(r).toBeUndefined();
+    expect(erro?.status).toBe(503);
+    expect(erro?.code).toBe("audit_unavailable");
+    expect(JSON.stringify(erro)).not.toContain(CPF);
+  });
+
+  it("B2: papel abaixo de gerente não decifra, mas a tentativa negada fica na trilha (authz.denied, sem número)", async () => {
+    const { audit, auditConfirmado } = await import("@/lib/audit");
     const auditMock = vi.mocked(audit);
     auditMock.mockClear();
+    vi.mocked(auditConfirmado).mockClear();
     usuario.linhas = [linha(CONTATO)];
     servidor.comCpf.add(CONTATO);
     papelDoUsuario = "agent";
 
-    await getContactHandler(clienteDoUsuario(), ctx, { contactId: CONTATO, decryptPurpose: "Conferir cadastro" });
+    await revelar("Conferir cadastro");
 
-    expect(auditMock).not.toHaveBeenCalled();
+    expect(auditConfirmado).not.toHaveBeenCalled();
+    expect(auditMock).toHaveBeenCalledTimes(1);
+    expect(auditMock.mock.calls[0]![0]).toMatchObject({
+      action: "authz.denied",
+      resourceType: "contact",
+      resourceId: CONTATO,
+      metadata: expect.objectContaining({ reason: "role_below_manager" }),
+    });
+    expect(JSON.stringify(auditMock.mock.calls)).not.toContain(CPF);
   });
 });

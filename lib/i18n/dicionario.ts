@@ -30208,6 +30208,11 @@ export const DICIONARIO: Traducoes = {
   "Só gerente ou administrador vê o número.": { es: "Solo el gerente o el administrador ve el número." },
   "Já há um documento cadastrado. Deixe vazio para manter; preencha para trocar.": { es: "Ya hay un documento registrado. Déjelo vacío para mantenerlo; complételo para cambiarlo." },
   "Opcional.": { es: "Opcional." },
+  // Documento na ficha (auditoria de segurança/LGPD) e checagem LGPD da agenda do celular.
+  "Não escreva dados pessoais no motivo.": { es: "No escriba datos personales en el motivo." },
+  "Este contato não tem documento cadastrado.": { es: "Este contacto no tiene documento registrado." },
+  "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": { es: "No fue posible registrar la consulta en la auditoría, así que el documento no se mostró. Inténtelo de nuevo." },
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": { es: "No fue posible verificar ahora las solicitudes de eliminación de datos (LGPD), así que no se importó ningún contacto. Inténtelo de nuevo en unos minutos." },
 };
 
 /**

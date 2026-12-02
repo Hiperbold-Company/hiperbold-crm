@@ -17,7 +17,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getAdapter } from "@/lib/channels";
 import { requireRole } from "@/lib/auth/require-role";
-import { criarDepsDeAgenda, sincronizarAgendaDoCelular } from "@/lib/contacts/agenda-do-celular";
+import {
+  ChecagemLgpdIndisponivelError,
+  criarDepsDeAgenda,
+  sincronizarAgendaDoCelular,
+} from "@/lib/contacts/agenda-do-celular";
+import { logger } from "@/lib/logger";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { POST } from "./route";
@@ -244,5 +249,17 @@ describe("POST /api/v1/contacts/import/agenda", () => {
     const body = (await r.json()) as { error: { code: string; message: string } };
     expect(body.error.code).toBe("channel_unavailable");
     expect(body.error.message).not.toContain("503");
+  });
+
+  it("I1: checagem LGPD sem resposta é 503 lgpd_check_unavailable, sem culpar o WhatsApp", async () => {
+    vi.mocked(sincronizarAgendaDoCelular).mockRejectedValue(new ChecagemLgpdIndisponivelError());
+    const r = await POST(requisicao({ channel_session_id: CANAL }));
+    expect(r.status).toBe(503);
+    const body = (await r.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe("lgpd_check_unavailable");
+    expect(body.error.message).toContain("LGPD");
+    expect(body.error.message).not.toContain("WhatsApp");
+    // O log de transporte é de outro desfecho e não dispara aqui.
+    expect(logger.warn).not.toHaveBeenCalledWith("sync-agenda: o transporte do canal não respondeu", expect.anything());
   });
 });

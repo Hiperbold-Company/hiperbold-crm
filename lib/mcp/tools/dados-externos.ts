@@ -23,6 +23,8 @@
  */
 import { z } from "zod";
 
+import { audit } from "@/lib/audit";
+import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { decifrarCpfDoContato } from "@/lib/contacts/cpf-do-contato";
 import { abrirAcesso } from "@/lib/external-db/acesso";
 import {
@@ -160,6 +162,23 @@ async function identidadeDoContato(ctx: McpContext, contatoId: string): Promise<
 }
 
 /**
+ * A projeção sem a coluna do documento do cliente. Projeção vazia vira
+ * `SELECT *` na montagem, por isso ela é preenchida com as colunas liberadas
+ * menos a do documento; quem chama trata o vazio que sobrar.
+ */
+function projecaoSemColuna(projecao: string[], permitidas: ReadonlySet<string>, coluna: string): string[] {
+  const base = projecao.length > 0 ? projecao : [...permitidas];
+  return base.filter((c) => c !== coluna);
+}
+
+function tabelaSoComDocumento() {
+  return {
+    erro: "tabela_sem_colunas_legiveis",
+    mensagem: "essa tabela só tem a coluna que identifica o cliente, então não há o que ler nela na conversa.",
+  };
+}
+
+/**
  * Os valores que identificam o contato do turno numa tabela externa. Lidos do
  * CRM pela organização e pelo id que o runtime injetou — nunca do modelo.
  *
@@ -175,7 +194,28 @@ async function identificadoresDoContato(
   if (tipo === "document") {
     // CPF/CNPJ: cifrado no CRM, aberto só aqui no servidor. Vai só nos valores
     // parametrizados da consulta; nunca volta ao modelo nem ao audit.
-    const doc = (await decifrarCpfDoContato(ctx.organizationId, contatoId))?.replace(/\D/g, "") ?? "";
+    const decifrado = await decifrarCpfDoContato(ctx.organizationId, contatoId);
+    // Toda decifragem deixa trilha, como a da ficha: `contact.cpf_decrypted`
+    // com o motivo fixo `consulta_externa` e o ator do turno — sem o número.
+    // O ator de IA não vai em `actorUserId` (o id dele é do run, não de um
+    // usuário: a FK recusaria a linha); ele vai no metadata e na coluna do token.
+    const colunas = colunasDeAtorNoAudit(ctx.actor);
+    await audit({
+      action: "contact.cpf_decrypted",
+      actorUserId: colunas.actorUserId,
+      actorApiTokenId: colunas.actorApiTokenId,
+      organizationId: ctx.organizationId,
+      resourceType: "contact",
+      resourceId: contatoId,
+      requestId: ctx.requestId,
+      metadata: {
+        actor_type: ctx.actor.type,
+        ...(ctx.actor.type === "user" ? {} : { actor_id: ctx.actor.id }),
+        purpose: "consulta_externa",
+        success: decifrado !== null,
+      },
+    });
+    const doc = decifrado?.replace(/\D/g, "") ?? "";
     if (doc.length === 11) {
       return [doc, `${doc.slice(0, 3)}.${doc.slice(3, 6)}.${doc.slice(6, 9)}-${doc.slice(9)}`];
     }
@@ -596,8 +636,13 @@ export const crmQueryExternalData: McpToolDefinition<typeof consultarInputShape>
       filtroDoCliente = { coluna: regraDaTabela.coluna, operador: "in", valor: valores };
       filtrosDoModelo = filtros.filter((f) => f.coluna !== regraDaTabela.coluna);
       // A coluna do cliente pode estar escondida da IA: entra só no filtro do
-      // servidor, nunca na projeção nem na ordenação.
-      if (!permitidas.has(regraDaTabela.coluna)) {
+      // servidor, nunca na projeção nem na ordenação. Coluna de DOCUMENTO idem,
+      // mesmo visível: o número decifrado não volta ao modelo pela linha lida.
+      if (regraDaTabela.dado === "document" && permitidas.has(regraDaTabela.coluna)) {
+        projecao = projecaoSemColuna(projecao, permitidas, regraDaTabela.coluna);
+        if (projecao.length === 0) return tabelaSoComDocumento();
+        if (ordem && ordem.coluna === regraDaTabela.coluna) ordem = undefined;
+      } else if (!permitidas.has(regraDaTabela.coluna)) {
         projecao = projecao.filter((c) => c !== regraDaTabela.coluna);
         if (projecao.length === 0) projecao = [...permitidas];
         if (ordem && ordem.coluna === regraDaTabela.coluna) ordem = undefined;
@@ -608,6 +653,8 @@ export const crmQueryExternalData: McpToolDefinition<typeof consultarInputShape>
       const valores = await identificadoresDoContato(ctx, contatoId, chave.tipo);
       if (valores.length === 0) return clienteSemIdentificador(chave.tipo);
       filtroDoCliente = { coluna: chave.coluna, operador: "in", valor: valores };
+      // A chave da CONEXÃO só é telefone ou e-mail (o tipo não admite
+      // documento); documento só existe na regra por tabela, tratada acima.
     }
 
     if (filtroDoCliente && !usaveis.has(filtroDoCliente.coluna)) {

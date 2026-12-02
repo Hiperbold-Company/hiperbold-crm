@@ -12,8 +12,8 @@
  */
 import { z } from "zod";
 
-/** O cabeçalho que leva o motivo no `GET /api/v1/contacts/:id`. Nunca query string. */
-export const CABECALHO_DO_MOTIVO = "x-decrypt-purpose";
+// O motivo vai no CORPO de `POST /api/v1/contacts/:id/documento` (campo `purpose`), nunca em
+// cabeçalho (o navegador recusa caractere acima de U+00FF) nem em query string.
 
 export const MOTIVO_MIN = 3;
 export const MOTIVO_MAX = 200;
@@ -23,8 +23,10 @@ export const motivoDaLeituraSchema = z
   .trim()
   .min(MOTIVO_MIN)
   .max(MOTIVO_MAX)
-  // Caractere de controle (quebra de linha inclusive) não entra na trilha.
-  .refine((v) => !/[\u0000-\u001f\u007f]/.test(v));
+  // Controle (quebra de linha inclusive, C0 e C1), formatador invisível (bidi,
+  // largura zero) e separador de linha/parágrafo Unicode não entram na trilha.
+  // Aspas curvas, travessão, acentos e chinês passam.
+  .refine((v) => !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(v));
 
 export function motivoValido(texto: string): boolean {
   return motivoDaLeituraSchema.safeParse(texto).success;

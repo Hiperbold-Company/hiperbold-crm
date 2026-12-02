@@ -2,7 +2,7 @@
  * O DOCUMENTO NA FICHA DO CONTATO — cadastrado, visível só com motivo.
  *
  * Porte do upstream (#4865) adaptado: no fork o "Mostrar" pede um MOTIVO, que
- * vai no cabeçalho `x-decrypt-purpose` e fica na linha da leitura na auditoria;
+ * vai no CORPO de `POST /contacts/:id/documento` e fica na linha da leitura na auditoria;
  * e o rótulo depois de revelar segue o TIPO do documento (migration 1020).
  *
  * CPF fictício (gerado pelo dígito verificador), nunca de pessoa real.
@@ -11,11 +11,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/lib/api/types";
+
 import { DocumentoDaFicha } from "./DocumentoDaFicha";
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
-const { get } = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("@/lib/api/client", () => ({ apiClient: { get } }));
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock("@/lib/api/client", () => ({ apiClient: { get, post } }));
 
 const CONTATO = "33333333-3333-4333-8333-333333333333";
 const CPF = "52998224725";
@@ -37,6 +39,7 @@ async function pedirComMotivo(motivo: string) {
 
 beforeEach(() => {
   get.mockReset();
+  post.mockReset();
 });
 
 describe("sem documento", () => {
@@ -53,31 +56,50 @@ describe("com documento", () => {
     pintar();
     expect(screen.getByText("Cadastrado")).toBeInTheDocument();
     expect(get).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
   });
 
   it("Mostrar pede o motivo antes de qualquer pedido, e sem motivo válido não envia", async () => {
     pintar();
     const user = await pedirComMotivo("ab");
-    expect(get).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Ver documento" })).toBeDisabled();
     await user.type(screen.getByRole("textbox"), "c");
     expect(screen.getByRole("button", { name: "Ver documento" })).toBeEnabled();
   });
 
-  it("com motivo, pede a ficha com o cabeçalho do motivo e mostra o CPF com máscara", async () => {
-    get.mockResolvedValue({ data: { cpf_decrypted: CPF } });
+  it("com motivo, chama a rota do documento com o motivo no CORPO e mostra o CPF com máscara", async () => {
+    post.mockResolvedValue({ data: { cpf_decrypted: CPF } });
     pintar();
     const user = await pedirComMotivo("Emitir nota fiscal");
     await user.click(screen.getByRole("button", { name: "Ver documento" }));
 
     await waitFor(() => expect(screen.getByTestId("documento-revelado")).toHaveTextContent("529.982.247-25"));
-    expect(get).toHaveBeenCalledWith(`/api/v1/contacts/${CONTATO}`, {
-      headers: { "x-decrypt-purpose": "Emitir nota fiscal" },
-    });
+    expect(post).toHaveBeenCalledWith(`/api/v1/contacts/${CONTATO}/documento`, { purpose: "Emitir nota fiscal" });
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("F1: motivo com “aspas”, travessão e 中文 é aceito e enviado inteiro (no cabeçalho o navegador recusava)", async () => {
+    post.mockResolvedValue({ data: { cpf_decrypted: CPF } });
+    const motivo = "Emitir “nota fiscal” — 中文";
+    pintar();
+    const user = await pedirComMotivo(motivo);
+    expect(screen.getByRole("button", { name: "Ver documento" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Ver documento" }));
+
+    await screen.findByTestId("documento-revelado");
+    expect(post).toHaveBeenCalledWith(`/api/v1/contacts/${CONTATO}/documento`, { purpose: motivo });
+  });
+
+  it("B3: a tela avisa para não escrever dado pessoal no motivo", async () => {
+    pintar();
+    await pedirComMotivo("x");
+    const dica = screen.getByText("Não escreva dados pessoais no motivo.");
+    expect(screen.getByRole("textbox")).toHaveAttribute("aria-describedby", dica.id);
   });
 
   it("o rótulo depois de revelar é o do TIPO devolvido, e documento não-CPF sai sem máscara", async () => {
-    get.mockResolvedValue({ data: { cpf_decrypted: "A12345678", document_type: "us_passport" } });
+    post.mockResolvedValue({ data: { cpf_decrypted: "A12345678", document_type: "us_passport" } });
     pintar({ rotulo: "Documento", paisComCpf: false });
     const user = await pedirComMotivo("Check-in do cliente");
     await user.click(screen.getByRole("button", { name: "Ver documento" }));
@@ -87,7 +109,7 @@ describe("com documento", () => {
   });
 
   it("Ocultar tira o número da tela", async () => {
-    get.mockResolvedValue({ data: { cpf_decrypted: CPF } });
+    post.mockResolvedValue({ data: { cpf_decrypted: CPF } });
     pintar();
     const user = await pedirComMotivo("Emitir nota fiscal");
     await user.click(screen.getByRole("button", { name: "Ver documento" }));
@@ -97,8 +119,8 @@ describe("com documento", () => {
     expect(screen.queryByText("529.982.247-25")).not.toBeInTheDocument();
   });
 
-  it("recusa do servidor é dita como recusa", async () => {
-    get.mockResolvedValue({ data: { cpf_decrypted: null, cpf_decrypt_denied: true } });
+  it("recusa do servidor (403) é dita como recusa", async () => {
+    post.mockRejectedValue(new ApiError(403, "forbidden_role", undefined, "r"));
     pintar();
     const user = await pedirComMotivo("Emitir nota fiscal");
     await user.click(screen.getByRole("button", { name: "Ver documento" }));
@@ -106,7 +128,7 @@ describe("com documento", () => {
   });
 
   it("falha de rede não vira 'sem permissão'", async () => {
-    get.mockRejectedValue(new Error("rede"));
+    post.mockRejectedValue(new Error("rede"));
     pintar();
     const user = await pedirComMotivo("Emitir nota fiscal");
     await user.click(screen.getByRole("button", { name: "Ver documento" }));

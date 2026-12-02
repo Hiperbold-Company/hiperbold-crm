@@ -12144,5 +12144,9 @@
   "Opcional.": "İsteğe bağlı.",
   "Tipo de documento": "Belge türü",
   "Número do documento": "Belge numarası",
-  "Escolha o tipo": "Türü seçin"
+  "Escolha o tipo": "Türü seçin",
+  "Não escreva dados pessoais no motivo.": "Gerekçeye kişisel veri yazmayın.",
+  "Este contato não tem documento cadastrado.": "Bu kişinin kayıtlı belgesi yok.",
+  "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": "Görüntüleme denetim kaydına yazılamadı, bu yüzden belge gösterilmedi. Tekrar deneyin.",
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "Veri silme talepleri (LGPD) şu anda kontrol edilemedi, bu yüzden hiçbir kişi içe aktarılmadı. Birkaç dakika sonra tekrar deneyin."
 }
