@@ -130,6 +130,16 @@ export function useFusoDaOrganizacao(): string | null {
   return useContext(Ctx)?.activeOrg?.timezone ?? null;
 }
 
+/**
+ * Capacidades ligadas da organização ativa (lista vazia sem provider).
+ * Tolerante à falta de provider pelo mesmo motivo do fuso: o editor de regras
+ * também é desenhado em amostra e em teste, e uma opção a menos na lista não
+ * justifica derrubar a tela.
+ */
+export function useCapacidadesLigadas(): readonly string[] {
+  return useContext(Ctx)?.activeOrg?.capacidades_ligadas ?? [];
+}
+
 export function useActiveOrg(): ActiveOrg | null {
   return useAuth().activeOrg;
 }

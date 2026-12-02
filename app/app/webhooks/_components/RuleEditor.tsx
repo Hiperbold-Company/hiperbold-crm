@@ -63,7 +63,7 @@ import {
 } from "@/hooks/webhooks/useAutomationRules";
 import { usePipelines, usePipelineStages, useWebhookSources } from "@/hooks/webhooks/useWebhookSources";
 import { TRIGGER_LABELS, ACTION_LABELS, gatilhoOferecido, type TriggerEvent, type ActionType } from "./labels";
-import { useActiveOrg } from "@/hooks/auth/AuthProvider";
+import { useCapacidadesLigadas } from "@/hooks/auth/AuthProvider";
 import { ActionConfigForm, defaultActionConfig, type ActionItem } from "./ActionConfigForm";
 import { EtapaDeQualquerFunil } from "./EtapaDeQualquerFunil";
 import { ValorDaCondicaoDoContato } from "./CondicaoDoContato";
@@ -304,7 +304,7 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
   const redesign = useRedesign();
   const limitePorContato = (conteudo: React.ReactNode) =>
     redesign ? <div data-rd-regras="limite">{conteudo}</div> : conteudo;
-  const capacidadesLigadas = useActiveOrg()?.capacidades_ligadas ?? [];
+  const capacidadesLigadas = useCapacidadesLigadas();
   const isEdit = !!rule;
   const [name, setName] = React.useState("");
   const [triggerEvent, setTriggerEvent] = React.useState<TriggerEvent | "">("");

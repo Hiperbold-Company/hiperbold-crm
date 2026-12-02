@@ -152,7 +152,7 @@ function ConversaDaLinha({
       {preview && <span className="min-w-0 flex-1 truncate text-text-muted">{preview}</span>}
       {conversa.nao_lidas > 0 && (
         <span
-          className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground tabular-nums"
+          className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-2xs font-medium text-primary-foreground tabular-nums"
           aria-label={`${conversa.nao_lidas} ${t("sem ler")}`}
         >
           {conversa.nao_lidas}

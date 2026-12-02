@@ -49,7 +49,7 @@ import {
   type ActionType,
   type TriggerEvent,
 } from "@/app/app/webhooks/_components/labels";
-import { useActiveOrg } from "@/hooks/auth/AuthProvider";
+import { useCapacidadesLigadas } from "@/hooks/auth/AuthProvider";
 
 import { VISUAL_DAS_CONDICOES, VISUAL_DO_GATILHO, visualDaAcao, type VisualDaCaixa } from "./visual";
 
@@ -101,7 +101,7 @@ export function PainelDoGatilho({
   onTela: (tela: TelaDoGatilho) => void;
 }) {
   const t = useT();
-  const capacidadesLigadas = useActiveOrg()?.capacidades_ligadas ?? [];
+  const capacidadesLigadas = useCapacidadesLigadas();
   const { data: funisRes } = usePipelines();
   const { data: fontesRes } = useWebhookSources();
   const funis = funisRes?.data ?? [];
