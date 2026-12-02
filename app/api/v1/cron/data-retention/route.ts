@@ -61,6 +61,7 @@ import { logger } from "@/lib/logger";
 import {
   RETENCAO_ALARMES_DE_GATILHO_DIAS_PADRAO,
   RETENCAO_ALARMES_DE_GATILHO_DIAS_PISO,
+  RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO,
   RETENCAO_AUDITORIA_DIAS_PADRAO,
   RETENCAO_AUDITORIA_DIAS_PISO,
   RETENCAO_CANDIDATOS_GOLDEN_DIAS_PADRAO,
@@ -213,6 +214,15 @@ export interface ResultadoDaRetencao {
   alarmes_de_gatilho_tem_resto: boolean;
   retencao_alarmes_de_gatilho_dias: number;
   /**
+   * As reservas do intervalo «não repetir para o mesmo contato por N horas»
+   * (`automation_rule_contact_window_claims`, migration 1059/1060). O intervalo
+   * máximo é de 720 h (30 dias); a linha com mais de 31 dias já não barra nada.
+   */
+  reservas_do_intervalo_apagadas: number;
+  lotes_reservas_do_intervalo: number;
+  reservas_do_intervalo_tem_resto: boolean;
+  retencao_reservas_do_intervalo_dias: number;
+  /**
    * O traço do turno vencido (migration 9021, issue #3201) — uma linha por
    * execução do agente, e a poda de MAIOR volume da rodada depois da telemetria.
    *
@@ -269,7 +279,8 @@ export interface PodaDb {
       | "fn_expurgar_copias_enviadas_vencidas"
       | "fn_expurgar_checkpoints_superados"
       | "fn_expurgar_traco_do_turno_vencido"
-      | "fn_podar_alarmes_de_gatilho",
+      | "fn_podar_alarmes_de_gatilho"
+      | "fn_podar_reservas_do_intervalo",
     args: { p_retencao_dias: number; p_limite: number },
   ): Promise<{ data: number | null; error: { message: string } | null }>;
   /**
@@ -339,7 +350,8 @@ async function drenar(
     | "fn_expurgar_copias_enviadas_vencidas"
     | "fn_expurgar_checkpoints_superados"
     | "fn_expurgar_traco_do_turno_vencido"
-    | "fn_podar_alarmes_de_gatilho",
+    | "fn_podar_alarmes_de_gatilho"
+    | "fn_podar_reservas_do_intervalo",
   dias: number,
 ): Promise<{ apagadas: number; lotes: number; temResto: boolean }> {
   let apagadas = 0;
@@ -692,6 +704,9 @@ export async function podarHistorico(
   // Os alarmes de gatilho de plano (migration 1009, D-074): a tabela que só
   // crescia. Piso de 90 dias no CORPO da função, como nas irmãs.
   const alarmesDrenados = await executarDreno(falhas, "fn_podar_alarmes_de_gatilho", () => drenar(db, "fn_podar_alarmes_de_gatilho", alarmesDeGatilho.dias), zerado);
+  // As reservas do intervalo por contato (1059/1060): a tabela que só crescia. Prazo fixo de 31 dias
+  // (o intervalo máximo é 30), piso igual no CORPO da função.
+  const reservasDrenadas = await executarDreno(falhas, "fn_podar_reservas_do_intervalo", () => drenar(db, "fn_podar_reservas_do_intervalo", RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO), zerado);
 
   return {
     jobs_apagados: jobs.apagadas,
@@ -756,6 +771,10 @@ export async function podarHistorico(
     lotes_alarmes_de_gatilho: alarmesDrenados.lotes,
     alarmes_de_gatilho_tem_resto: alarmesDrenados.temResto,
     retencao_alarmes_de_gatilho_dias: alarmesDeGatilho.dias,
+    reservas_do_intervalo_apagadas: reservasDrenadas.apagadas,
+    lotes_reservas_do_intervalo: reservasDrenadas.lotes,
+    reservas_do_intervalo_tem_resto: reservasDrenadas.temResto,
+    retencao_reservas_do_intervalo_dias: RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO,
     retencao_fila_dias: fila.dias,
     retencao_auditoria_dias: auditoria.dias,
     retencao_espelho_dias: espelho.dias,
@@ -857,7 +876,9 @@ export function houveEfeito(resultado: ResultadoDaRetencao): boolean {
     resultado.tracos_apagados > 0 ||
     // Os alarmes de gatilho (1009), pela mesma razão: poda sem trilha é
     // encolhimento silencioso.
-    resultado.alarmes_de_gatilho_apagados > 0
+    resultado.alarmes_de_gatilho_apagados > 0 ||
+    // As reservas do intervalo por contato (1060): linha de controle, mas apagada em volume.
+    resultado.reservas_do_intervalo_apagadas > 0
   );
 }
 

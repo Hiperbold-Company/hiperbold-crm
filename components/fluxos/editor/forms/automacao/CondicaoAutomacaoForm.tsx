@@ -19,6 +19,7 @@ import {
   SITUACOES_DO_NEGOCIO,
 } from "@/lib/automacoes/vocabulario";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { Plus, Trash } from "@/lib/ui/icons";
 
 import type { ConfigOf } from "../shared";
@@ -415,6 +416,7 @@ function MotivoDaRegra({
   onChange: (r: NovaConditionCheck) => void;
 }) {
   const t = useT();
+  const redesign = useRedesign();
   const { funis, carregando, falhou } = useFunis();
   const opcoes = opcoesDeMotivoDePerda([
     ...new Set(funis.flatMap((f) => motivosDoFunil(f.etapas[0]?.settingsDoFunil ?? null))),
@@ -432,13 +434,27 @@ function MotivoDaRegra({
           onChange={(v) => onChange({ ...regra, op: v as typeof regra.op })}
         />
       </Campo>
-      <ValorDeMotivo
-        valor={regra.value.trim()}
-        opcoes={opcoes}
-        carregando={carregando}
-        falhou={falhou}
-        onEscolher={(motivo) => onChange({ ...regra, value: motivo })}
-      />
+      {redesign ? (
+        // Redesign: o seletor ganha rótulo como os outros campos da regra.
+        <Campo id={`${prefixo}-motivo`} rotulo={t("Motivo")}>
+          <ValorDeMotivo
+            id={`${prefixo}-motivo`}
+            valor={regra.value.trim()}
+            opcoes={opcoes}
+            carregando={carregando}
+            falhou={falhou}
+            onEscolher={(motivo) => onChange({ ...regra, value: motivo })}
+          />
+        </Campo>
+      ) : (
+        <ValorDeMotivo
+          valor={regra.value.trim()}
+          opcoes={opcoes}
+          carregando={carregando}
+          falhou={falhou}
+          onEscolher={(motivo) => onChange({ ...regra, value: motivo })}
+        />
+      )}
     </>
   );
 }

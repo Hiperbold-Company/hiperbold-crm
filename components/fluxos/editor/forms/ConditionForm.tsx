@@ -518,12 +518,15 @@ function ValorDeEtapa({
  * gravado que não está na lista aparece como AVISO: o motivo pode ter sido renomeado ou apagado.
  */
 export function ValorDeMotivo({
+  id,
   valor,
   opcoes,
   carregando,
   falhou,
   onEscolher,
 }: {
+  /** Liga o seletor a um rótulo externo (`Campo` das Automações no redesign). */
+  id?: string;
   valor: string;
   opcoes: OpcaoDeMotivo[];
   carregando: boolean;
@@ -538,7 +541,7 @@ export function ValorDeMotivo({
   return (
     <div className="grid gap-1">
       <Select value={prontas && conhecido ? valor : ""} onValueChange={onEscolher} disabled={!prontas}>
-        <SelectTrigger aria-label={t("Motivo da perda")} data-testid="regra-motivo-da-perda">
+        <SelectTrigger id={id} aria-label={t("Motivo da perda")} data-testid="regra-motivo-da-perda">
           <SelectValue placeholder={carregando ? t("Carregando motivos…") : t("Escolha o motivo")} />
         </SelectTrigger>
         <SelectContent>

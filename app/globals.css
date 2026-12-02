@@ -7790,6 +7790,32 @@
   fill: var(--color-border-strong);
   opacity: 0.5;
 }
+/* ── Fase 8: painel do gatilho do follow-up (v49: painel de 360px, rótulo 13/500) ──
+   As opções extras ("mover ao responder", filtro de funil e etiqueta) ficam num
+   bloco próprio, separado do campo principal por um fio — antes o rótulo colava
+   no texto de ajuda de cima e parecia continuação dele. */
+[data-redesign="ligado"] [data-rd-gatilho="painel"] {
+  width: 22.5rem;
+  max-width: calc(100vw - 32px);
+}
+[data-redesign="ligado"] [data-rd-gatilho="painel"] label {
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-gatilho="opcao"],
+[data-redesign="ligado"] [data-rd-regras="limite"] {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+/* Regras antigas: o limite por contato. A ajuda do checkbox alinha com o texto
+   dele (16px da caixa + 8px de espaço), e não com a borda. */
+[data-redesign="ligado"] [data-rd-regras="limite"] > label:first-child {
+  margin-top: 0;
+}
+[data-redesign="ligado"] [data-rd-regras="limite"] > label:first-child + p {
+  padding-left: 24px;
+}
 /* ── Onda 4: rótulo do papel em cima do título (Quando / Se / Então) ── */
 /* O rótulo fica acima da caixa, fora do fluxo: não soma altura (ver o cartão). */
 [data-redesign="ligado"] [data-rd-editor="papel"] {

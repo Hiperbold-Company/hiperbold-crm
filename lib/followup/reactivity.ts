@@ -56,6 +56,7 @@ import type { EventRow } from "@/lib/event-log/dispatcher";
 import type { HandlerCtx } from "@/lib/api/handlers/types";
 import { moveLeadHandler } from "@/app/api/v1/leads/_handler";
 import { atorDoProprioFluxo } from "./saida-da-etapa";
+import { recusaDoDestinoAoResponder, type EtapaDoDestino } from "./destino-ao-responder";
 import { inboundEhDestaPergunta } from "@/lib/followup/aplicar-inbound";
 import type { EnrollmentPatch } from "./engine";
 import { triggerConfigSchema } from "./api-schemas";
@@ -252,6 +253,15 @@ export type ResultadoDaMudancaDeEtapa =
 export const EVENTO_DE_MUDANCA_AO_RESPONDER = "move_to_stage_on_reply";
 /** A linha de trilha quando ele NÃO andou — recusa ou contato sem card na etapa. */
 export const EVENTO_DE_MUDANCA_FALHOU = "move_to_stage_on_reply_failed";
+
+/** O que a trilha grava quando o destino é recusado (estável: `etapa_destino_inexistente` e `etapa_de_outro_funil` já existiam). */
+const ERRO_DO_DESTINO = {
+  inexistente: "etapa_destino_inexistente",
+  arquivada: "etapa_destino_arquivada",
+  de_ganho: "etapa_destino_de_ganho",
+  de_perda: "etapa_destino_de_perda",
+  de_outro_funil: "etapa_de_outro_funil",
+} as const;
 
 /** A opção do gatilho de etapa, ou `null` quando desligada (o de sempre). */
 export function mudancaAoResponder(raw: unknown): { origem: string; destino: string } | null {
@@ -795,17 +805,17 @@ export function createSupabaseReactivityClient(admin: SupabaseClient): Reactivit
     async moverCardAoResponder(input) {
       const { data: etapas, error: etapasErr } = await admin
         .from("crm_stages")
-        .select("id, pipeline_id")
+        .select("id, pipeline_id, is_archived, is_won, is_lost")
         .eq("organization_id", input.organization_id)
         .in("id", [input.etapa_de_origem, input.etapa_de_destino]);
       if (etapasErr) throw new Error(etapasErr.message);
-      const lista = (etapas ?? []) as Array<{ id: string; pipeline_id: string }>;
+      const lista = (etapas ?? []) as EtapaDoDestino[];
       const origem = lista.find((x) => x.id === input.etapa_de_origem);
       const destino = lista.find((x) => x.id === input.etapa_de_destino);
-      if (!destino) return { ok: false, motivo: "recusado", erro: "etapa_destino_inexistente" };
-      if (!origem || origem.pipeline_id !== destino.pipeline_id) {
-        return { ok: false, motivo: "recusado", erro: "etapa_de_outro_funil" };
-      }
+      // A MESMA regra da publicação e da tela: destino arquivado, de ganho, de perda ou de outro funil
+      // é recusado SEM mover, e a recusa vai para a trilha (`move_to_stage_on_reply_failed`).
+      const recusa = recusaDoDestinoAoResponder(destino, origem?.pipeline_id);
+      if (recusa) return { ok: false, motivo: "recusado", erro: ERRO_DO_DESTINO[recusa] };
 
       const { data: lead, error } = await admin
         .from("crm_leads")

@@ -391,10 +391,10 @@ describe("podarHistorico — o laço de lotes", () => {
     };
     const r = await podarHistorico(db, {});
 
-    // 19 drenos: 17 pelo rpc (o 15º é o aviso de agendamento, 0753; o 16º é o
-    // traço do turno, 0778; o 17º são os alarmes de gatilho, 1009) + a mídia +
+    // 20 drenos: 18 pelo rpc (o 15º é o aviso de agendamento, 0753; o 16º é o
+    // traço do turno, 0778; o 17º são os alarmes de gatilho, 1009; o 18º, as reservas do intervalo, 1060) + a mídia +
     // a décima poda (o DELETE do admin).
-    expect(r.falhas).toHaveLength(19);
+    expect(r.falhas).toHaveLength(20);
     expect(r.falhas.some((f) => f.includes("conversation_drafts"))).toBe(true);
     expect(r.falhas.some((f) => f.includes("fn_enfileirar_midia_vencida"))).toBe(true);
     expect(r.jobs_apagados).toBe(0);
@@ -448,8 +448,8 @@ describe("podarHistorico — o laço de lotes", () => {
     };
     const r = await podarHistorico(db, {});
 
-    // Só os 17 drenos do rpc falham nesta rodada (mídia e rascunhos vão bem).
-    expect(r.falhas).toHaveLength(17);
+    // Só os 18 drenos do rpc falham nesta rodada (mídia e rascunhos vão bem).
+    expect(r.falhas).toHaveLength(18);
     for (const f of r.falhas) expect(f.length).toBeLessThanOrEqual(300);
   });
 
@@ -687,6 +687,10 @@ describe("houveEfeito — as duas direções", () => {
     lotes_alarmes_de_gatilho: 0,
     alarmes_de_gatilho_tem_resto: false,
     retencao_alarmes_de_gatilho_dias: 90,
+    reservas_do_intervalo_apagadas: 0,
+    lotes_reservas_do_intervalo: 0,
+    reservas_do_intervalo_tem_resto: false,
+    retencao_reservas_do_intervalo_dias: 31,
     avisos: [] as string[],
     falhas: [] as string[],
   };
@@ -727,6 +731,10 @@ describe("houveEfeito — as duas direções", () => {
     // MESMO commit. O traço é metadado do turno (não é texto de cliente), mas é
     // a trilha do que o agente FEZ — apagar sem registro é encolhimento.
     expect(houveEfeito({ ...base, tracos_apagados: 1 })).toBe(true);
+  });
+
+  it("...e apagou reserva do intervalo por contato vencida → TAMBÉM audita (1060)", () => {
+    expect(houveEfeito({ ...base, reservas_do_intervalo_apagadas: 1 })).toBe(true);
   });
 
   it("...e apagou candidato ao golden set vencido → TAMBÉM audita (0428)", () => {

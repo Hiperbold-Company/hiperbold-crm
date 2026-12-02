@@ -256,7 +256,7 @@ async function conferirMotivoDaPerdaNasAcoes(deps: DepsDeRegras, acoes: unknown)
  * ORGANIZAÇÃO ∪ legado do funil, o settings EFETIVO da 1021) — senão a regra seria salva e a perda
  * recusada pelo gatilho em toda execução.
  */
-async function conferirMotivoNoVocabulario(
+export async function conferirMotivoNoVocabulario(
   deps: DepsDeRegras,
   lista: ReadonlyArray<{ type?: unknown; config?: unknown }>,
 ): Promise<void> {
@@ -265,6 +265,18 @@ async function conferirMotivoNoVocabulario(
     const config = (acao.config ?? {}) as { pipeline_id?: unknown; lost_reason?: unknown };
     const motivo = typeof config.lost_reason === "string" ? config.lost_reason.trim() : "";
     if (!motivo || typeof config.pipeline_id !== "string") continue;
+    // O cliente de token/MCP é service role e bypassa a RLS: o funil é lido COM a organização, senão
+    // a recusa de vocabulário viraria oráculo dos motivos de perda de outra empresa.
+    const { data: funil, error: erroDoFunil } = await deps.supabase
+      .from("crm_pipelines")
+      .select("id")
+      .eq("id", config.pipeline_id)
+      .eq("organization_id", deps.organizationId)
+      .maybeSingle();
+    if (erroDoFunil) throw falhaInterna(deps, erroDoFunil);
+    if (!funil) {
+      throw new ApiError(422, "invalid_request", { campo: "pipeline_id" }, deps.requestId, tr(deps)(MENSAGEM_FUNIL_DE_OUTRA_EMPRESA));
+    }
     const recusa = recusaDeMotivoForaDoVocabulario({
       motivo,
       settingsDoFunil: await settingsDoFunil(deps.supabase, config.pipeline_id),
@@ -274,6 +286,9 @@ async function conferirMotivoNoVocabulario(
     }
   }
 }
+
+/** Frase da recusa do funil que não é desta empresa. */
+export const MENSAGEM_FUNIL_DE_OUTRA_EMPRESA = "O funil escolhido não pertence a esta empresa.";
 
 /** Frase da recusa do intervalo fora da régua. */
 export const MENSAGEM_INTERVALO_INVALIDO =

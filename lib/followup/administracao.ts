@@ -23,6 +23,11 @@ import {
   comentarioDoInstagramNoPlano,
   grafoUsaComentarioDoInstagram,
 } from "@/lib/automacoes/comentario-no-plano";
+import {
+  lerDestinoDoMoverAoResponder,
+  MENSAGENS_DO_DESTINO_AO_RESPONDER,
+  recusaDoDestinoAoResponder,
+} from "@/lib/followup/destino-ao-responder";
 import { grafoInicialDaAutomacao, referenciasDoGrafo } from "@/lib/automacoes/referencias";
 import { mensagemDaRecusaDoPlano } from "@/lib/billing/planos/limite-de-conexoes";
 import {
@@ -583,6 +588,7 @@ export async function publicarFluxo(
   const trigger = (pointer.trigger_config ?? { kind: "manual" }) as {
     kind?: string;
     params?: { stage_id?: string };
+    move_to_stage_on_reply?: unknown;
   };
   const triggerKind = trigger.kind ?? "manual";
   if (!KINDS_COM_MOTOR.has(triggerKind)) {
@@ -607,7 +613,7 @@ export async function publicarFluxo(
     }
     const { data: stage, error: stageErr } = await admin
       .from("crm_stages")
-      .select("id, name, is_archived")
+      .select("id, name, is_archived, pipeline_id")
       .eq("id", stageId)
       .eq("organization_id", orgId)
       .maybeSingle();
@@ -627,6 +633,23 @@ export async function publicarFluxo(
         "trigger_stage_archived",
         `A etapa «${stage.name}» está arquivada e nunca receberia um negócio — escolha uma etapa ativa.`,
       );
+    }
+
+    // «Mover ao responder»: a etapa de destino é conferida AQUI, e não só pela tela — a API, a importação
+    // e a portabilidade também gravam o campo. Arquivada, de ganho, de perda e de outro funil são recusadas.
+    const destinoId = trigger.move_to_stage_on_reply;
+    if (typeof destinoId === "string" && destinoId.length > 0) {
+      const destino = await lerDestinoDoMoverAoResponder(admin, orgId, destinoId);
+      if ("erro" in destino) throw falhaInterna(deps, destino.erro);
+      const motivo = recusaDoDestinoAoResponder(destino.etapa, stage.pipeline_id as string | null);
+      if (motivo) {
+        throw recusa(
+          deps,
+          422,
+          "move_to_stage_on_reply_invalid",
+          t(MENSAGENS_DO_DESTINO_AO_RESPONDER[motivo]),
+        );
+      }
     }
   }
 

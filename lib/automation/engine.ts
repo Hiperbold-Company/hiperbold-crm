@@ -581,7 +581,26 @@ async function reservarJanelaDoIntervalo(
     );
     return true;
   }
-  return data !== null;
+  if (data !== null) return true;
+  // Conflito. Se a linha reservada é DESTE MESMO evento (a execução reservou e o evento voltou por
+  // retry/erro), ele não é "outro dreno": barrá-lo faria a regra esperar a janela virar sem nunca ter
+  // saído nada. `event_id` é `on delete set null`: linha de evento apagado nunca casa, e barra.
+  const { data: dona, error: erroDaDona } = await admin
+    .from("automation_rule_contact_window_claims")
+    .select("event_id")
+    .eq("organization_id", row.organization_id)
+    .eq("rule_id", rule.id)
+    .eq("contact_id", contactId)
+    .eq("janela", janelaDoIntervalo(Date.now(), horas))
+    .maybeSingle();
+  if (erroDaDona) {
+    logger.warn(
+      "[automation.engine] não foi possível conferir de quem é a reserva da janela — a regra segue (fail-open)",
+      { rule_id: rule.id, organization_id: row.organization_id, error: erroDaDona.message },
+    );
+    return true;
+  }
+  return (dona as { event_id?: string | null } | null)?.event_id === row.id;
 }
 
 /**
