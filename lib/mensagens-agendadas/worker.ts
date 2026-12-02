@@ -72,6 +72,7 @@ import { idsDeOrgsParadas, OrgNaoOperanteError } from "@/lib/organizacao/operant
 import type { Message } from "@/lib/types/messaging";
 
 import { revalidarAutor } from "./autor";
+import { encerraASerie, proximaOcorrenciaDepois, regraDaLinha, type StatusDoEnvioDaSerie } from "./recorrencia";
 import { decidirEnvioAgendado, lerModelo, PRAZO_DA_RODADA_MS, PRESA_APOS_MS } from "./regras";
 import { modeloAprovadoDaConexao, type LinhaDaAgendada } from "./servidor";
 
@@ -130,6 +131,66 @@ type Desfecho =
   /** O lease não pôde ser renovado: outra rodada já concluiu a linha. Nada sai e nada se grava. */
   | { status: "perdida" };
 
+/**
+ * Os desfechos que ENCERRAM uma série (migration 1056): a próxima também não
+ * poderia sair. Falha de envio, de janela de 24h ou de modelo pula só a vez.
+ */
+export const MOTIVOS_QUE_ENCERRAM_A_SERIE: readonly string[] = [
+  MOTIVO_OPT_OUT,
+  MOTIVO_ANONIMIZADO,
+  MOTIVO_SEM_AUTOR,
+  MOTIVO_SEM_PERMISSAO,
+  MOTIVO_SEM_VISIBILIDADE,
+  MOTIVO_SEM_CONVERSA,
+];
+
+/**
+ * A ocorrência de uma SÉRIE terminou (migration 1056): a linha volta a
+ * `agendada` com a próxima ocorrência, e o desfecho desta vai para
+ * `scheduled_message_envios`. `null` = a série acabou (término, ou desfecho que
+ * a encerra) e a linha segue o caminho do envio único.
+ *
+ * A próxima é contada a partir do MAIOR entre agora e o horário previsto: sem
+ * rajada das ocorrências que passaram com o cron parado.
+ */
+function proximaDaSerie(linha: LinhaDaAgendada, desfecho: { status: StatusDoEnvioDaSerie; motivo: string | null }, agora: Date): string | null {
+  const regra = regraDaLinha(linha);
+  if (!regra) return null;
+  if (encerraASerie(desfecho, MOTIVOS_QUE_ENCERRAM_A_SERIE)) return null;
+  const prevista = new Date(linha.send_at);
+  const referencia = prevista.getTime() > agora.getTime() ? prevista : agora;
+  try {
+    return proximaOcorrenciaDepois(regra, referencia)?.toISOString() ?? null;
+  } catch {
+    // Fuso inválido na série: encerra em vez de derrubar a rodada.
+    return null;
+  }
+}
+
+/** Grava o desfecho da ocorrência no histórico da série. Uma linha por ocorrência (23505 = já gravada). */
+async function registrarOcorrencia(
+  admin: SupabaseClient,
+  linha: LinhaDaAgendada,
+  desfecho: { status: StatusDoEnvioDaSerie; motivo: string | null; messageId: string | null },
+): Promise<void> {
+  const { error } = await admin.from("scheduled_message_envios").insert({
+    organization_id: linha.organization_id,
+    scheduled_message_id: linha.id,
+    conversation_id: linha.conversation_id,
+    prevista_para: linha.send_at,
+    status: desfecho.status,
+    motivo: desfecho.motivo,
+    message_id: desfecho.messageId,
+  });
+  if (error && error.code !== "23505") {
+    logger.error("[mensagens-agendadas] histórico da série falhou", {
+      error: error.message,
+      scheduled_message_id: linha.id,
+      organization_id: linha.organization_id,
+    });
+  }
+}
+
 /** Conclui só a linha que ESTA rodada reservou (`status = 'enviando'`). */
 async function concluir(
   admin: SupabaseClient,
@@ -139,6 +200,55 @@ async function concluir(
 ): Promise<boolean> {
   if (desfecho.status === "perdida") return false;
   const agoraIso = agora.toISOString();
+
+  // A SÉRIE (1056): a ocorrência acabou, mas a linha continua — com a próxima.
+  if (desfecho.status !== "agendada" && linha.recorrencia && linha.recorrencia !== "nenhuma") {
+    const daOcorrencia = {
+      status: desfecho.status,
+      motivo: desfecho.status === "enviada" ? null : desfecho.motivo,
+      messageId:
+        desfecho.status === "enviada" ? desfecho.messageId : desfecho.status === "falhou" ? (desfecho.messageId ?? null) : null,
+    };
+    const proxima = proximaDaSerie(linha, daOcorrencia, agora);
+    const patch: Record<string, unknown> = proxima
+      ? {
+          status: "agendada",
+          send_at: proxima,
+          motivo: null,
+          message_id: null,
+          adiada_ate: null,
+          reservada_em: null,
+          concluida_em: null,
+          updated_at: agoraIso,
+        }
+      : {
+          status: daOcorrencia.status,
+          motivo: daOcorrencia.motivo,
+          message_id: daOcorrencia.messageId,
+          concluida_em: agoraIso,
+          updated_at: agoraIso,
+        };
+    const { data, error } = await admin
+      .from("scheduled_messages")
+      .update(patch)
+      .eq("id", linha.id)
+      .eq("organization_id", linha.organization_id)
+      .eq("status", "enviando")
+      .select("id");
+    if (error) {
+      logger.error("[mensagens-agendadas] conclusão da série falhou", {
+        error: error.message,
+        scheduled_message_id: linha.id,
+        organization_id: linha.organization_id,
+      });
+      return false;
+    }
+    const gravou = ((data ?? []) as unknown[]).length > 0;
+    // Só quem concluiu a linha escreve o histórico: a rodada que perdeu o lease não.
+    if (gravou) await registrarOcorrencia(admin, linha, daOcorrencia);
+    return gravou;
+  }
+
   const patch: Record<string, unknown> =
     desfecho.status === "agendada"
       ? { status: "agendada", adiada_ate: desfecho.adiadaAte, reservada_em: null, updated_at: agoraIso }
@@ -366,23 +476,38 @@ interface Falha {
   conversationId: string;
 }
 
-/** Linhas `enviando` velhas demais: o processo caiu no meio. Viram falha, sem reenvio. */
+/**
+ * Linhas `enviando` velhas demais: o processo caiu no meio. Viram falha, sem
+ * reenvio. Na SÉRIE (1056) a falha é só desta ocorrência: ela vai para o
+ * histórico e a série segue para a próxima, pelo mesmo caminho de `concluir`.
+ */
 async function recuperarPresas(admin: SupabaseClient, agora: Date): Promise<Falha[]> {
   const corte = new Date(agora.getTime() - PRESA_APOS_MS).toISOString();
   const { data, error } = await admin
     .from("scheduled_messages")
-    .select("id, organization_id, conversation_id")
+    .select("*")
     .eq("status", "enviando")
     .lt("reservada_em", corte)
     .order("reservada_em", { ascending: true })
     .limit(200);
   if (error) throw new Error(`presas: ${error.message}`);
-  const presas = (data ?? []) as Array<{ id: string; organization_id: string; conversation_id: string }>;
+  const todas = (data ?? []) as LinhaDaAgendada[];
+
+  const falhas: Falha[] = [];
+  const presas: LinhaDaAgendada[] = [];
+  for (const linha of todas) {
+    if (linha.recorrencia && linha.recorrencia !== "nenhuma") {
+      if (await concluir(admin, linha, { status: "falhou", motivo: MOTIVO_PRESA }, agora)) {
+        falhas.push({ organizationId: linha.organization_id, conversationId: linha.conversation_id });
+      }
+    } else {
+      presas.push(linha);
+    }
+  }
 
   const porOrg = new Map<string, typeof presas>();
   for (const p of presas) porOrg.set(p.organization_id, [...(porOrg.get(p.organization_id) ?? []), p]);
 
-  const falhas: Falha[] = [];
   const agoraIso = agora.toISOString();
   for (const [org, linhas] of porOrg) {
     const { data: marcadas, error: erro } = await admin

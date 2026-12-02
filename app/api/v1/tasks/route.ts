@@ -35,6 +35,8 @@ import { portaDaAplicacao } from "@/lib/db";
 import { createClient } from "@/lib/supabase/server";
 import { registraAtividadeDaTarefa } from "@/lib/tarefas/atividade";
 import { conferirDemanda } from "@/lib/tarefas/demanda";
+import { fusoDaOrganizacao } from "@/lib/automation/cron-de-data";
+import { normalizarRegra, proximaOcorrencia, regraDeRecorrenciaSchema, regraParaGravar } from "@/lib/tarefas/recorrencia";
 import { conferirResponsavel } from "@/lib/tarefas/responsavel";
 import {
   PRIORIDADES_DA_TAREFA,
@@ -47,7 +49,7 @@ export const dynamic = "force-dynamic";
 
 /** As colunas que a tela lê. Explícitas para o `select *` não vazar coluna nova. */
 const COLUNAS =
-  "id, organization_id, title, description, due_date, priority, status, lead_id, contact_id, demanda_id, assigned_to, created_by, created_at, updated_at, lead:crm_leads(id, title)";
+  "id, organization_id, title, description, due_date, priority, status, lead_id, contact_id, demanda_id, assigned_to, created_by, recurrence, recurrence_source_id, created_at, updated_at, lead:crm_leads(id, title)";
 
 /**
  * Com o filtro de funil o `lead` vira INNER JOIN: o PostgREST só filtra pela coluna de um
@@ -70,6 +72,9 @@ const criacaoSchema = z.object({
   // Opcional como os outros dois — a tarefa avulsa é caso real.
   demanda_id: z.string().uuid().nullable().optional(),
   assigned_to: z.string().uuid().nullable().optional(),
+  // A regra da SÉRIE (migration 1055). `recurrence_source_id` NUNCA entra aqui:
+  // só o servidor liga uma ocorrência à série.
+  recurrence: regraDeRecorrenciaSchema.nullable().optional(),
 });
 
 const listaSchema = z.object({
@@ -240,10 +245,40 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
   }
 
+  // ═══ A SÉRIE (migration 1055) ═══
+  //
+  // A regra vira o JSON normalizado que a varredura lê. Sem data escolhida, a
+  // PRIMEIRA ocorrência já nasce calculada no fuso da organização: deixar para o
+  // primeiro cron faria a tarefa aparecer sem prazo por até dez minutos.
+  const { recurrence: regraRecebida, ...campos } = parsed.data;
+  let recurrence: ReturnType<typeof regraParaGravar> | null = null;
+  let dueDate = campos.due_date ?? null;
+  if (regraRecebida) {
+    const regra = normalizarRegra(regraRecebida);
+    if (!regra) {
+      return fail("validation_failed", t("Escolha pelo menos um dia da semana e um horário."), 422, { requestId });
+    }
+    recurrence = regraParaGravar(regra);
+    if (!dueDate) {
+      try {
+        const organizacao = await portaDaAplicacao().queryOne<{ timezone: string | null }>(
+          "select timezone from organizations where id = $1 limit 1",
+          [authz.org.orgId],
+        );
+        const proxima = proximaOcorrencia(regra, new Date(), fusoDaOrganizacao(organizacao?.timezone));
+        dueDate = proxima ? proxima.toISOString() : null;
+      } catch {
+        return fail("internal_error", t("Erro ao salvar a tarefa."), 500, { requestId });
+      }
+    }
+  }
+
   const { data, error } = await supabase
     .from("crm_tasks")
     .insert({
-      ...parsed.data,
+      ...campos,
+      due_date: dueDate,
+      recurrence,
       organization_id: authz.org.orgId,
       created_by: authz.user.id,
     })
@@ -270,7 +305,11 @@ export async function POST(req: NextRequest): Promise<Response> {
     resourceType: "crm_tasks",
     resourceId: tarefa.id,
     requestId,
-    metadata: { due_date: tarefa.due_date, priority: tarefa.priority },
+    metadata: {
+      due_date: tarefa.due_date,
+      priority: tarefa.priority,
+      ...(recurrence ? { recurrence } : {}),
+    },
   });
 
   // O laço de retorno: tarefa presa a um negócio aparece na linha do tempo dele.

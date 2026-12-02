@@ -53,6 +53,13 @@ export const PRAZO_DA_RODADA_MS = 5 * 60 * 1000;
 export const MAX_PENDENTES_POR_CONVERSA = 20;
 export const MAX_PENDENTES_POR_USUARIO = 200;
 
+/**
+ * Séries ativas (`recorrencia` diferente de `nenhuma`, ainda pendentes) por
+ * conversa. Cada série é um envio que volta sozinho por meses: três por
+ * conversa já cobre lembrete, cobrança e acompanhamento sem virar disparo.
+ */
+export const MAX_SERIES_POR_CONVERSA = 3;
+
 /** O que a tela escolhe: o servidor confere contra o espelho e monta o resto. */
 export interface ModeloEscolhido {
   name: string;

@@ -609,6 +609,20 @@ const PARES: Array<{
     simbolo: "STATUS_DA_AGENDADA",
   },
   {
+    tabela: "scheduled_messages",
+    coluna: "recorrencia",
+    // Migration 1056 (fork Hiperbold): a repetição da mensagem agendada.
+    arquivo: "lib/mensagens-agendadas/recorrencia.ts",
+    simbolo: "RECORRENCIAS_DA_AGENDADA",
+  },
+  {
+    tabela: "scheduled_message_envios",
+    coluna: "status",
+    // Migration 1056 (fork Hiperbold): o desfecho de uma ocorrência da série.
+    arquivo: "lib/mensagens-agendadas/recorrencia.ts",
+    simbolo: "STATUS_DO_ENVIO_DA_SERIE",
+  },
+  {
     tabela: "contacts",
     coluna: "document_type",
     // O tipo do documento do contato (1020, país Estados Unidos): nasce com o par.

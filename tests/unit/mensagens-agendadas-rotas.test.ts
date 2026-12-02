@@ -244,3 +244,134 @@ describe("tetos de agendadas pendentes", () => {
     expect((await POST(req("POST", { body: "Oi", send_at: "2026-11-17T14:00:00Z" }), params(CONV_A))).status).toBe(201);
   });
 });
+
+describe("a repetição da agendada (migration 1056)", () => {
+  beforeEach(() => {
+    servico.tabelas.organizations = [{ id: ORG_A, timezone: "America/Manaus" }];
+  });
+
+  it("agendar com repetição grava a série ancorada no horário, em hora de parede no fuso da organização", async () => {
+    sessaoComo(ANA, "agent");
+    const res = await POST(
+      req("POST", {
+        body: "Lembrete semanal",
+        send_at: "2026-11-17T14:00:00Z",
+        repeticao: { recorrencia: "semanal", termino: "2026-12-31" },
+      }),
+      params(CONV_A),
+    );
+    expect(res.status).toBe(201);
+    expect(servico.tabelas.scheduled_messages!.at(-1)).toMatchObject({
+      organization_id: ORG_A,
+      recorrencia: "semanal",
+      intervalo_dias: null,
+      inicio_local: "2026-11-17T10:00",
+      termino_local: "2026-12-31T23:59",
+      tz: "America/Manaus",
+      send_at: "2026-11-17T14:00:00.000Z",
+    });
+  });
+
+  it("sem repetição continua envio único", async () => {
+    sessaoComo(ANA, "agent");
+    const res = await POST(req("POST", { body: "Oi", send_at: "2026-11-17T14:00:00Z" }), params(CONV_A));
+    expect(res.status).toBe(201);
+    expect(servico.tabelas.scheduled_messages!.at(-1)).toMatchObject({ recorrencia: "nenhuma", inicio_local: null });
+  });
+
+  it("término antes do início é 422 repeticao_invalida e nada é gravado", async () => {
+    sessaoComo(ANA, "agent");
+    const antes = servico.tabelas.scheduled_messages!.length;
+    const res = await POST(
+      req("POST", { body: "Oi", send_at: "2026-11-17T14:00:00Z", repeticao: { recorrencia: "diaria", termino: "2026-11-10" } }),
+      params(CONV_A),
+    );
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.code).toBe("repeticao_invalida");
+    expect(servico.tabelas.scheduled_messages!).toHaveLength(antes);
+  });
+
+  it("a cada N dias sem intervalo é recusado", async () => {
+    sessaoComo(ANA, "agent");
+    const res = await POST(
+      req("POST", { body: "Oi", send_at: "2026-11-17T14:00:00Z", repeticao: { recorrencia: "a_cada_n_dias" } }),
+      params(CONV_A),
+    );
+    expect(res.status).toBe(422);
+  });
+
+  it("trocar o horário de uma série em andamento move a âncora da série junto", async () => {
+    sessaoComo(ANA, "agent");
+    Object.assign(sm(SM_A), {
+      recorrencia: "mensal",
+      intervalo_dias: null,
+      inicio_local: "2026-10-17T11:00",
+      termino_local: null,
+      tz: "America/Manaus",
+    });
+    const res = await PATCH(
+      req("PATCH", { expected_updated_at: VISTO, send_at: "2026-11-17T16:00:00Z" }),
+      params(SM_A),
+    );
+    expect(res.status).toBe(200);
+    expect(sm(SM_A)).toMatchObject({ recorrencia: "mensal", inicio_local: "2026-11-17T12:00", tz: "America/Manaus" });
+  });
+
+  it("a quarta série ativa na mesma conversa é 422 limite_de_series; envio único continua cabendo", async () => {
+    sessaoComo(ANA, "agent");
+    for (const [i, status] of (["agendada", "agendada", "enviando"] as const).entries()) {
+      servico.tabelas.scheduled_messages!.push(
+        linhaAgendada(`aaaaaaaa-5555-4000-8000-00000000010${i}`, ORG_A, CONV_A, { recorrencia: "semanal", status }),
+      );
+    }
+    // Série encerrada não conta.
+    servico.tabelas.scheduled_messages!.push(
+      linhaAgendada("aaaaaaaa-5555-4000-8000-000000000109", ORG_A, CONV_A, { recorrencia: "diaria", status: "cancelada" }),
+    );
+    const antes = servico.tabelas.scheduled_messages!.length;
+    const serie = await POST(
+      req("POST", { body: "Mais uma", send_at: "2026-11-17T14:00:00Z", repeticao: { recorrencia: "diaria" } }),
+      params(CONV_A),
+    );
+    expect(serie.status).toBe(422);
+    expect((await serie.json()).error.code).toBe("limite_de_series");
+    expect(servico.tabelas.scheduled_messages!).toHaveLength(antes);
+
+    const unica = await POST(req("POST", { body: "Só uma vez", send_at: "2026-11-17T14:00:00Z" }), params(CONV_A));
+    expect(unica.status).toBe(201);
+  });
+
+  it("editar só o texto de uma série cujo próximo envio já saiu da janela de 24h não exige modelo", async () => {
+    sessaoComo(ANA, "agent");
+    // Canal oficial, última mensagem do cliente em 17/11 11:00Z; a série já
+    // avançou para 24/11, fora da janela, sem modelo.
+    Object.assign(sm(SM_A), {
+      send_at: "2026-11-24T14:00:00.000Z",
+      template: null,
+      recorrencia: "semanal",
+      intervalo_dias: null,
+      inicio_local: "2026-11-17T10:00",
+      termino_local: null,
+      tz: "America/Manaus",
+    });
+    const res = await PATCH(req("PATCH", { expected_updated_at: VISTO, body: "Texto novo" }), params(SM_A));
+    expect(res.status).toBe(200);
+    expect(sm(SM_A)).toMatchObject({ body: "Texto novo", send_at: "2026-11-24T14:00:00.000Z", recorrencia: "semanal" });
+  });
+
+  it("a mesma edição numa agendada de envio único fora da janela continua exigindo modelo", async () => {
+    sessaoComo(ANA, "agent");
+    Object.assign(sm(SM_A), { send_at: "2026-11-24T14:00:00.000Z", template: null, recorrencia: "nenhuma" });
+    const res = await PATCH(req("PATCH", { expected_updated_at: VISTO, body: "Texto novo" }), params(SM_A));
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.code).toBe("modelo_obrigatorio");
+  });
+
+  it("repetição `nenhuma` na edição transforma a série em envio único", async () => {
+    sessaoComo(ANA, "agent");
+    Object.assign(sm(SM_A), { recorrencia: "diaria", inicio_local: "2026-11-17T11:00", tz: "America/Manaus" });
+    const res = await PATCH(req("PATCH", { expected_updated_at: VISTO, repeticao: { recorrencia: "nenhuma" } }), params(SM_A));
+    expect(res.status).toBe(200);
+    expect(sm(SM_A)).toMatchObject({ recorrencia: "nenhuma", inicio_local: null, tz: null });
+  });
+});

@@ -60,8 +60,14 @@ export interface PassoDePlano {
   /** Dias entre a APLICAÇÃO e o prazo da tarefa — relativo, nunca data solta. */
   vence_em_dias: number;
   prioridade: PrioridadeDaTarefa;
-  atribuir_a: AtribuicaoDaTarefa;
+  atribuir_a: AtribuicaoDoPasso;
 }
+
+/**
+ * Quem fica com a tarefa de um passo do plano: o dono do negócio ou uma pessoa.
+ * `{ exato }` (o dono herdado da série, migration 1055) não é escolha de plano.
+ */
+export type AtribuicaoDoPasso = Exclude<AtribuicaoDaTarefa, { exato: string | null }>;
 
 export interface PlanoDeTarefas {
   id: string;
@@ -281,7 +287,19 @@ export async function aplicarPlanoDeTarefas(
       ...(requestId ? { requestId } : {}),
       ...(agora ? { agora } : {}),
     });
-    if (!resultado.ok) return { ok: false, codigo: resultado.codigo, erro: resultado.erro };
+    // `ja_existe` não é do domínio do plano: só nasce do índice único da
+    // recorrência (migration 1055), e nenhum passo de plano é ocorrência de
+    // série. Se chegar aqui, foi gravação recusada: `falha`, com o motivo à vista.
+    if (!resultado.ok) {
+      if (resultado.codigo === "ja_existe") {
+        return {
+          ok: false,
+          codigo: "falha",
+          erro: "ja_existe: o INSERT do passo foi recusado pelo índice de recorrência",
+        };
+      }
+      return { ok: false, codigo: resultado.codigo, erro: resultado.erro };
+    }
     tarefa_ids.push(resultado.tarefa_id);
   }
 

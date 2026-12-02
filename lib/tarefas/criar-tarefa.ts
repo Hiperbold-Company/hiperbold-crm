@@ -42,19 +42,47 @@ import { HREF_MINHAS_TAREFAS, PRIORIDADES_DA_TAREFA, type PrioridadeDaTarefa } f
  * `dono_do_lead` é a forma nominal — quem monta a regra não sabe (nem deve
  * saber) o uuid de quem vai atender amanhã; o dono muda, a regra não.
  */
-export type AtribuicaoDaTarefa = "dono_do_lead" | { usuario_id: string };
+export type AtribuicaoDaTarefa =
+  | "dono_do_lead"
+  | { usuario_id: string }
+  /**
+   * O dono EXATO, inclusive "ninguém" (`null`). É a forma da ocorrência de uma
+   * série (migration 1055): ela herda o responsável da série, e a série sem
+   * responsável continua gerando ocorrências sem responsável.
+   */
+  | { exato: string | null };
 
 export interface PedidoDeTarefa {
   organizationId: string;
   /** Título com placeholders `{{lead.title}}` e `{{contact.name}}`. */
   titulo: string;
-  /** De quantos dias o prazo cai a partir de agora. `0` = vence hoje. */
-  venceEmDias: number;
+  /**
+   * De quantos dias o prazo cai a partir de agora. `0` = vence hoje. Ignorado
+   * quando `venceEm` vem preenchido.
+   */
+  venceEmDias?: number;
+  /**
+   * O prazo já calculado, em instante ISO. É por aqui que a ocorrência de uma
+   * série recebe a data e hora que `proximaOcorrencia` calculou.
+   */
+  venceEm?: string;
   atribuirA: AtribuicaoDaTarefa;
   prioridade: PrioridadeDaTarefa;
   leadId?: string | null;
   contactId?: string | null;
+  /** A demanda do atendimento a que a tarefa fica presa (#2818). */
+  demandaId?: string | null;
   descricao?: string | null;
+  /** A série que gerou esta ocorrência (migration 1055). */
+  recurrenceSourceId?: string | null;
+  /**
+   * Tarefa SOLTA é permitida para a ocorrência de uma série solta. A recusa
+   * `sem_alvo` existe para as automações, que só fazem sentido presas a um
+   * negócio ou contato.
+   */
+  alvoOpcional?: boolean;
+  /** Quem criou. A ocorrência herda o autor da série. */
+  createdBy?: string | null;
   /** De onde veio: `automation:create_task`, `followup:internal_task`, … */
   origem: string;
   requestId?: string;
@@ -63,7 +91,15 @@ export interface PedidoDeTarefa {
 
 export type ResultadoDaTarefa =
   | { ok: true; tarefa_id: string; assigned_to: string | null }
-  | { ok: false; codigo: "sem_alvo" | "sem_dono" | "titulo_vazio" | "falha"; erro?: string };
+  | {
+      ok: false;
+      /**
+       * `ja_existe` NÃO é falha: é o índice único `(recurrence_source_id,
+       * due_date)` recusando a segunda ocorrência da mesma série na mesma data.
+       */
+      codigo: "sem_alvo" | "sem_dono" | "titulo_vazio" | "ja_existe" | "falha";
+      erro?: string;
+    };
 
 export type LeadDoPedido = {
   id: string;
@@ -117,14 +153,24 @@ export function interpolarTitulo(
  * `sem_alvo` NÃO é daqui: ele depende de não haver lead nem contato, que é uma
  * pergunta do pedido, não do passo.
  */
+export function donoDoPedido(
+  atribuirA: AtribuicaoDaTarefa,
+  lead: LeadDoPedido | null | undefined,
+): string | null {
+  if (atribuirA === "dono_do_lead") return lead?.owner_user_id ?? null;
+  if ("exato" in atribuirA) return atribuirA.exato;
+  return atribuirA.usuario_id;
+}
+
 export function recusaDeConfiguracao(
   atribuirA: AtribuicaoDaTarefa,
   titulo: string,
   valores: { lead?: LeadDoPedido | null; contact?: ContatoDoPedido | null },
 ): "sem_dono" | "titulo_vazio" | null {
-  const atribuido =
-    typeof atribuirA === "object" ? atribuirA.usuario_id : (valores.lead?.owner_user_id ?? null);
-  if (!atribuido) return "sem_dono";
+  // `exato: null` é uma ESCOLHA (a série não tem dono), não um dono que faltou.
+  const escolhaExplicita = typeof atribuirA === "object" && "exato" in atribuirA;
+  const atribuido = donoDoPedido(atribuirA, valores.lead);
+  if (!atribuido && !escolhaExplicita) return "sem_dono";
   if (!interpolarTitulo(titulo, valores)) return "titulo_vazio";
   return null;
 }
@@ -199,29 +245,39 @@ export async function criarTarefaInterna(
       )
     : null;
 
-  if (!lead && !contact) {
+  if (!lead && !contact && !pedido.alvoOpcional) {
     return { ok: false, codigo: "sem_alvo" };
   }
 
   const recusa = recusaDeConfiguracao(pedido.atribuirA, pedido.titulo, { lead, contact });
   if (recusa) return { ok: false, codigo: recusa };
 
-  const assignedTo =
-    typeof pedido.atribuirA === "object" ? pedido.atribuirA.usuario_id : (lead?.owner_user_id ?? null);
+  const assignedTo = donoDoPedido(pedido.atribuirA, lead);
   const titulo = interpolarTitulo(pedido.titulo, { lead, contact });
 
-  const dueDate = new Date(agora.getTime() + pedido.venceEmDias * 86_400_000).toISOString();
+  // `venceEm` (instante já calculado, a ocorrência da série) ganha de
+  // `venceEmDias` (o modo de sempre, `agora + N × 24h`).
+  const dueDate =
+    pedido.venceEm ?? new Date(agora.getTime() + (pedido.venceEmDias ?? 0) * 86_400_000).toISOString();
 
   // INSERT … RETURNING id: o `.insert().select("id").maybeSingle()` do
   // PostgREST devolvia a linha criada numa segunda ida (Prefer: return=
   // representation); aqui o id vem na MESMA ida.
   let tarefaId: string;
   try {
+    // O `on conflict` é a IDEMPOTÊNCIA DA RECORRÊNCIA (migration 1055): concluir
+    // a mesma tarefa duas vezes (ou concluir enquanto o cron roda) calcula a
+    // mesma data e chega duas vezes aqui. O índice único parcial
+    // `(recurrence_source_id, due_date)` recusa a segunda, e `do nothing` a
+    // transforma em "já existia". Para tarefa avulsa a cláusula é inerte.
     const criadas = await db.query<{ id: string }>(
       `insert into crm_tasks
          (organization_id, title, description, due_date, priority, status,
-          lead_id, contact_id, assigned_to, created_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          lead_id, contact_id, demanda_id, assigned_to, created_by, recurrence_source_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       on conflict (recurrence_source_id, due_date)
+         where recurrence_source_id is not null and due_date is not null
+       do nothing
        returning id`,
       [
         pedido.organizationId,
@@ -232,15 +288,19 @@ export async function criarTarefaInterna(
         "pending",
         lead?.id ?? null,
         contactId,
+        pedido.demandaId ?? null,
         assignedTo,
-        null,
+        pedido.createdBy ?? null,
+        pedido.recurrenceSourceId ?? null,
       ],
     );
 
-    // `RETURNING id` devolve exatamente a linha inserida; se o driver não
-    // devolveu nada, o INSERT não aconteceu — e isso é `falha`, nunca `ok`.
+    // `RETURNING id` vazio: ou o índice único barrou a ocorrência repetida
+    // (`ja_existe`), ou o INSERT não aconteceu (`falha`, nunca `ok`).
     const criada = criadas[0];
-    if (!criada) return { ok: false, codigo: "falha" };
+    if (!criada) {
+      return pedido.recurrenceSourceId ? { ok: false, codigo: "ja_existe" } : { ok: false, codigo: "falha" };
+    }
     tarefaId = criada.id;
   } catch (err) {
     return { ok: false, codigo: "falha", erro: mensagemDoErro(err) };
@@ -260,7 +320,8 @@ export async function criarTarefaInterna(
       contact_id: contactId,
       assigned_to: assignedTo,
       prioridade: pedido.prioridade,
-      vence_em_dias: pedido.venceEmDias,
+      vence_em_dias: pedido.venceEmDias ?? null,
+      ...(pedido.recurrenceSourceId ? { recurrence_source_id: pedido.recurrenceSourceId } : {}),
     },
     ...(pedido.requestId ? { requestId: pedido.requestId } : {}),
   });
