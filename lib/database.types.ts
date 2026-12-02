@@ -13996,6 +13996,48 @@ export type Database = {
           },
         ];
       };
+      organization_resend_accounts: {
+        Row: {
+          api_key_ciphertext: string;
+          api_key_iv: string;
+          api_key_last4: string;
+          api_key_tag: string;
+          created_at: string;
+          from_email: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          api_key_ciphertext: string;
+          api_key_iv: string;
+          api_key_last4: string;
+          api_key_tag: string;
+          created_at?: string;
+          from_email: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          api_key_ciphertext?: string;
+          api_key_iv?: string;
+          api_key_last4?: string;
+          api_key_tag?: string;
+          created_at?: string;
+          from_email?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "organization_resend_accounts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       organizations: {
         Row: {
           cnpj: string | null;
@@ -17946,6 +17988,46 @@ export type Database = {
           source_name: string;
         }[];
       };
+      fn_cadencia_criar_tarefa: {
+        Args: {
+          p_assigned_to: string;
+          p_due_date: string;
+          p_enrollment_id: string;
+          p_organization_id: string;
+          p_passo_id: string;
+          p_processamento_id: string;
+          p_titulo: string;
+        };
+        Returns: Json;
+      };
+      fn_cadencia_descadastrar: { Args: { p_destinatario_id: string }; Returns: Json };
+      fn_cadencia_hash_do_email: { Args: { p_email: string; p_organization_id: string }; Returns: string };
+      fn_cadencia_inscrever: {
+        Args: {
+          p_actor: string;
+          p_cadence_id: string;
+          p_lead_id: string;
+          p_organization_id: string;
+          p_rastreio_consentido: boolean;
+        };
+        Returns: Json;
+      };
+      fn_cadencia_registrar_abertura: {
+        Args: { p_enrollment_id: string; p_organization_id: string; p_passo_id: string };
+        Returns: boolean;
+      };
+      fn_cadencia_reservar_destinatario: {
+        Args: {
+          p_enrollment_id: string;
+          p_organization_id: string;
+          p_passo_id: string;
+          p_processamento_id: string;
+        };
+        Returns: Json;
+      };
+      fn_cadencias_configurar: { Args: { p_enabled: boolean; p_organization_id: string }; Returns: boolean };
+      fn_cadencias_provisionar: { Args: Record<PropertyKey, never>; Returns: undefined };
+      fn_cadencias_reivindicar: { Args: { p_agora: string }; Returns: Json };
       fn_calendar_service_assert_actor: {
         Args: { p_actor: Json; p_org: string; p_role: string };
         Returns: undefined;

@@ -85,6 +85,8 @@ CRONS="
 * * * * *|45|api/v1/cron/event-log-drain
 * * * * *|25|api/v1/cron/routing-worker
 */5 * * * *|25|api/v1/cron/recover-stuck-messages
+# Módulo opcional (cadências de e-mail): sem o módulo instalado, o piso ocioso sai sem tocar nas tabelas dele.
+* * * * *|55|api/v1/cron/cadencia-worker
 * * * * *|50|api/v1/cron/mensagens-agendadas
 * * * * *|25|api/v1/cron/proposta-travada
 * * * * *|45|api/v1/cron/webhook-replay

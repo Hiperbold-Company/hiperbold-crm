@@ -24,6 +24,7 @@ const CODIGOS_DAS_ACOES = new Set([
   "compromisso_na_agenda",
   "config_invalida",
   "consent_declined",
+  "conta_de_email_indisponivel",
   "contact_blocked",
   "continuacao_exige_outro_funil",
   "conversas_nao_passaram",

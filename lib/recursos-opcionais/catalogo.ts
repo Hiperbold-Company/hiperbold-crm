@@ -134,6 +134,10 @@ const TEXTO_DO_MODULO: Record<ModuloOpcional, { nome: string; oQueFaz: string }>
   // #1907 item 4 — a linha do catálogo de recursos opcionais (#1876): a
   // comanda, o caixa e as comissões. Módulo de tabela, então o `href` do mapa
   // (`MODULOS_OPCIONAIS_POR_FLAG`) já aponta para `/admin/modulos`.
+  cadencias: {
+    nome: "Cadências de e-mail",
+    oQueFaz: "Sequência de e-mails e tarefas para um negócio, com descadastro.",
+  },
   financeiro: {
     nome: "Comandas",
     oQueFaz: "A comanda do atendimento: itens, forma de pagamento, comissões e fidelidade.",
@@ -682,6 +686,23 @@ const DA_EMPRESA: RecursoOpcional[] = [
       f.settings === null || f.modulos === null
         ? "nao_lido"
         : capacidadesLigadas(f.settings, f.modulos).includes("propostas")
+          ? "ligado"
+          : "desligado",
+  },
+  {
+    id: "cadencias_da_empresa",
+    nome: "Cadências de e-mail da empresa",
+    oQueFaz: "Com o módulo instalado no servidor, a empresa liga as próprias sequências de e-mail, com descadastro.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    quemDecide: "admin",
+    href: "/app/settings/cadencias",
+    modulo: "cadencias",
+    capacidade: "cadencias",
+    ler: (f) =>
+      f.settings === null || f.modulos === null
+        ? "nao_lido"
+        : capacidadesLigadas(f.settings, f.modulos).includes("cadencias")
           ? "ligado"
           : "desligado",
   },

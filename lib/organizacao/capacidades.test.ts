@@ -134,3 +134,12 @@ describe("capacidadesDaOrganizacao — o tronco entra pela mesma leitura (#1290)
     await expect(capacidadesDaOrganizacao(db, "org-1")).resolves.toEqual([]);
   });
 });
+
+describe("capacidadesLigadas — cadências (módulo de tabela + chave da empresa)", () => {
+  it("só liga com o módulo ativo na instância E o booleano true da empresa", () => {
+    expect(capacidadesLigadas({ cadencias: { enabled: true } }, ["cadencias"])).toEqual(["cadencias"]);
+    expect(capacidadesLigadas({ cadencias: { enabled: true } }, [])).toEqual([]);
+    expect(capacidadesLigadas({ cadencias: { enabled: "true" } }, ["cadencias"])).toEqual([]);
+    expect(capacidadesLigadas({}, ["cadencias"])).toEqual([]);
+  });
+});

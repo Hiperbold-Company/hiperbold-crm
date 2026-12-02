@@ -567,6 +567,18 @@ const PROVA_PROPRIA: readonly Excecao[] = [
   // Deny-all como billing_emails_enviados: RLS ligada, ZERO policy, privilégio NENHUM para anon e
   // authenticated; service_role lê, insere e apaga (poda do data-retention), sem update.
   // organization_id é NULLABLE (null = e-mail da instalação, sem organização).
+  // ─── organization_resend_accounts (migration 1064, conta Resend da empresa) ───
+  {
+    tabela: "organization_resend_accounts",
+    razao:
+      "tests/invariants/conta-resend-da-organizacao-e-server-side.test.ts (fork Hiperbold, 1064, porte " +
+      "da 0795 do oficial): deny-all medido. RLS ligada, ZERO policies, privilégio NENHUM de " +
+      "anon/authenticated e permission denied sob set role para leitura (inclusive só o api_key_last4), " +
+      "escrita e para o membro da própria organização com JWT authenticated; service_role com só CRUD, " +
+      "nenhuma view expõe a tabela, e o segredo fica em bytea com o last4 de 4 caracteres. Guarda a chave " +
+      "Resend que escreve e-mail com o domínio da empresa; o isolamento entre empresas é a ausência de " +
+      "acesso pelo navegador mais a cifra presa à organização (aad).",
+  },
   {
     tabela: "email_send_log",
     razao:

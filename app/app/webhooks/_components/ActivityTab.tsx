@@ -314,6 +314,8 @@ const MOTIVO_DA_PARADA: Record<string, string> = {
     "O servidor recusou o endereço de quem envia. Confira o remetente em Admin › E-mail.",
   dominio_nao_verificado:
     "O domínio do remetente não está verificado na Resend. Verifique o domínio na conta Resend e tente de novo.",
+  conta_de_email_indisponivel:
+    "Não foi possível ler a conta de e-mail da empresa. Reconecte a conta em Configurações › Organização.",
 };
 
 /** Os moldes de `explicacaoDoDestino` (lib/automation/actions/assign-owner.ts), por destino. */

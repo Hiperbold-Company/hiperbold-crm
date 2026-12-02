@@ -3,11 +3,14 @@
  *
  * ═══ O que esta ação NÃO faz ═══
  *
- * Ela não escolhe transporte, não abre conexão e não conhece credencial: quem
- * entrega é `lib/email/roteador.ts` (SMTP configurado → SMTP; sem SMTP →
- * Resend), o MESMO caminho de um convite ou de um alarme de LGPD. Escrever um
- * segundo transporte aqui seria o defeito que o roteador existe para matar
- * (ver o cabeçalho dele: trocar oito `import` por um não é somar).
+ * Ela não abre conexão nem decifra credencial. Há UM desvio: se a empresa
+ * conectou a conta Resend dela (Configurações › Organização, migration 1064),
+ * quem entrega é `lib/email/resend-da-organizacao.ts`, e conta ilegível falha
+ * com motivo próprio, sem trocar o remetente. Sem conta conectada, quem entrega
+ * é `lib/email/roteador.ts` (SMTP configurado → SMTP; sem SMTP → Resend), o
+ * MESMO caminho de um convite ou de um alarme de LGPD. A conta só existe com o
+ * domínio do remetente VERIFICADO na Resend: a conexão recusa domínio não
+ * verificado, então "conectada" já é "conferida".
  *
  * ═══ O que ela faz ═══
  *
@@ -70,6 +73,11 @@ import {
   SEM_REMETENTE_DA_ORGANIZACAO,
   type RemetenteDaOrganizacao,
 } from "@/lib/email/remetente-da-organizacao";
+import { registrarEnvio, TIPO_DE_EMAIL } from "@/lib/email/log-de-envio";
+import {
+  carregarContaResend,
+  enviarPelaContaDaOrganizacao,
+} from "@/lib/email/resend-da-organizacao";
 import { sendEmail, type EmailDeliveryError } from "@/lib/email/roteador";
 import { logger } from "@/lib/logger";
 import { checkRateLimit, peekRateLimit } from "@/lib/ai/dispatcher/rate-limit";
@@ -386,7 +394,7 @@ async function execute(
   // Depois do teto, de propósito: recusa por limite não paga a leitura do
   // `settings` da organização. Quem não vai enviar não precisa saber o remetente.
   const remetente = await remetenteDaAutomacao(ctx);
-  const resultado = await sendEmail({
+  const pedido = {
     to: para.endereco,
     subject: assuntoPronto,
     html: corpoParaHtml(corpoHtml, formato),
@@ -404,7 +412,40 @@ async function execute(
     // Mesma tag da cobrança, com o valor que diz de ONDE veio: no painel da
     // Resend dá para separar o envio de automação do convite de equipe.
     tags: [{ name: "origem", value: "automacao" }],
-  });
+  };
+  // DE QUEM o e-mail sai: com a conta Resend da empresa conectada, por ela (o
+  // domínio no `From:` é o da empresa). Sem conta, o roteador de sempre. Erro de
+  // leitura ou cifra inválida NÃO autoriza trocar a identidade de quem envia.
+  let conta: Awaited<ReturnType<typeof carregarContaResend>>;
+  try {
+    conta = await carregarContaResend(ctx.admin, ctx.organizationId);
+  } catch {
+    return {
+      type: "send_email",
+      status: "failed",
+      error: "conta_de_email_indisponivel",
+      detail: { destinatario, via: "resend" },
+    };
+  }
+  let resultado: Awaited<ReturnType<typeof sendEmail>>;
+  if (conta) {
+    const daConta = await enviarPelaContaDaOrganizacao(conta, pedido);
+    resultado = { ...daConta, via: "resend" };
+    // O roteador registra no `email_send_log`; este caminho não passa por ele,
+    // então registra aqui, com a mesma regra (`not_configured` não é envio).
+    if (daConta.error !== "not_configured") {
+      void registrarEnvio({
+        to: pedido.to,
+        kind: TIPO_DE_EMAIL.automacao,
+        organizationId: ctx.organizationId,
+        ok: daConta.ok,
+        error: daConta.error,
+        via: "resend_da_empresa",
+      });
+    }
+  } else {
+    resultado = await sendEmail(pedido);
+  }
 
   const base = { destinatario, via: resultado.via ?? null };
   if (!resultado.ok) {

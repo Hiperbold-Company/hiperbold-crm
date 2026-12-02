@@ -209,6 +209,41 @@ const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao
       "lista org-scoped: vizinho vê zero movimentações. A leitura é medida aqui; a decisão de " +
       "NÃO redigir (razão `manter` do #1504) mora no redact-unificado, e é outra régua.",
   },
+  email_cadences: {
+    arquivo: "tests/invariants/cadencias-consentimento-isolamento.test.ts",
+    razao:
+      "JWT real com claims de dois tenants: a sequência tem linha semeada na organização A, " +
+      "a sessão de A lê exatamente essa linha e a de B lê zero. O teste exige contagem " +
+      "positiva antes da recusa, para não aceitar isolamento por ausência de fixture.",
+  },
+  email_cadence_enrollments: {
+    arquivo: "tests/invariants/cadencias-consentimento-isolamento.test.ts",
+    razao:
+      "Inscrição real da organização A: countAs com JWT de A confirma leitura positiva e " +
+      "JWT de B retorna zero; abertura com a organização errada também retorna false sem " +
+      "alterar a inscrição. A leitura segue a visibilidade do negócio (fn_can_view_lead).",
+  },
+  email_cadence_events: {
+    arquivo: "tests/invariants/cadencias-consentimento-isolamento.test.ts",
+    razao:
+      "Eventos reais gerados pela RPC de abertura consentida: contagem positiva pelo dono " +
+      "do tenant e zero por JWT da organização vizinha, incluindo a tabela de atividade que " +
+      "guarda metadata. Não é apenas conferência do nome da policy no catálogo.",
+  },
+  email_cadence_suppressions: {
+    arquivo: "tests/invariants/cadencias-descadastro-com-modulo-desligado.test.ts",
+    razao:
+      "Tabela só do servidor: o teste confere RLS ligada e nenhum privilégio de anon nem de " +
+      "authenticated, e prova pela função real que a supressão é gravada com o módulo " +
+      "desligado, sobrevive ao negócio apagado e recusa a reinscrição do mesmo endereço.",
+  },
+  email_cadence_recipients: {
+    arquivo: "tests/invariants/cadencias-descadastro-com-modulo-desligado.test.ts",
+    razao:
+      "Tabela só do servidor: o teste confere RLS ligada e nenhum privilégio de anon nem de " +
+      "authenticated, e prova que o link resolve pelo destinatário registrado e que um " +
+      "destinatário inexistente não afirma sucesso.",
+  },
 };
 
 /* ── probe 1: a varredura de RLS, copiada do irmão (rls-completude-varredura.test.ts) ── */
@@ -746,23 +781,28 @@ describe("D8 — as varreduras de RLS, security definer e cascata de LGPD com os
 
       // Nenhum módulo real cai no escopo SEM decisão — e é pela RÉGUA (FK × coluna de dado
       // pessoal), não por cegueira: a sonda do caso seguinte mostra que o escopo enxerga
-      // tabela de módulo. A única entrada real é `sales` (#1907): FK para `contacts` E
-      // `notes`, alcançada pela SEÇÃO declarada `financeiro/sales` (D8/0485) — a asserção
-      // seguinte cobra a cobertura de cada entrada; aqui se cobra que a comanda seja a ÚNICA
-      // e que a seção dela exista de fato no banco, para a exceção não virar esconderijo.
+      // tabela de módulo. Entradas reais: `sales` (#1907, seção `financeiro/sales`) e
+      // `email_cadence_enrollments` (cadências, migration 1063: FK para `contacts` e a coluna
+      // de erro livre, seção `cadencias/email_cadence_enrollments`). Uma terceira tabela no
+      // escopo continua reprovando, em vez de passar por inclusão.
       const escopoDeModulo = tabelasComDadoDePessoa().filter((t) => TABELAS_DE_MODULO.includes(t));
       expect(
         escopoDeModulo,
-        "tabela de módulo com dado de pessoa no escopo da cascata — a comanda (`sales`) é a " +
-          "única decisão escrita deste PR (#1907, seção declarada `financeiro/sales`); se outra " +
-          "entrou, a régua mudou e a decisão dela precisa ser reavaliada",
-      ).toEqual(["sales"]);
+        "o escopo de módulos deve conter somente sales e email_cadence_enrollments; " +
+          "qualquer outra tabela exige decisão explícita e prova de cobertura",
+      ).toEqual(["email_cadence_enrollments", "sales"]);
       expect(
         declarada("financeiro", "sales"),
         "`sales` está no escopo do irmão mas a seção `financeiro/sales` não está declarada em " +
           "`modulo_secoes_lgpd` — a D8 manda a cobertura ser SQL dinâmico declarado, não passo " +
           "nomeado no corpo da cascata",
       ).toBe(true);
+      for (const tabela of ["email_cadence_enrollments", "email_cadence_events"]) {
+        expect(
+          declarada("cadencias", tabela),
+          `a seção cadencias/${tabela} deve existir para a cascata dinâmica alcançar o módulo`,
+        ).toBe(true);
+      }
 
       const violacoes = PROVISIONAMENTOS.flatMap((p) => violacoesLgpd(p));
       expect(

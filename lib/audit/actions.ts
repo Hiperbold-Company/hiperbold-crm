@@ -1722,6 +1722,10 @@ export const AUDIT_ACTIONS = [
   // cala a cobrança da organização inteira, e "quem desligou, e quando" só tem
   // resposta na trilha — a coluna guarda só o valor de agora.
   "ai.lembrete_de_caso_configurado",
+  // Cadências de e-mail (módulo opcional de tabela, migration 1063): montagem pelo gerente,
+  // inscrição pelo atendente, chave da empresa e a rodada do cron que teve efeito.
+  "cadencia.created", "cadencia.updated", "cadencia.deleted", "cadencia.activated", "cadencia.paused",
+  "cadencia.lead_inscrito", "cadencia.lead_retirado", "cadencia.settings_updated", "cron.cadencia_worker",
   // Setores de atendimento (migration 0801): cadastro e vínculo atendente →
   // setor, feitos por manager+ na Equipe › Setores. O vínculo não guarda
   // histórico — "quem estava no setor que foi apagado" só a trilha responde.
@@ -1844,6 +1848,10 @@ export const AUDIT_ACTIONS = [
   // A leitura do documento do contato na ficha (gerente+), com o motivo na
   // própria linha (`metadata.purpose`). Leitura, não alteração.
   "contact.cpf_decrypted",
+  // A conta Resend da EMPRESA conectada/desconectada (migration 1064). Nem a
+  // chave nem o endereço entram no metadata: só o fato e os campos tocados.
+  "org.resend_account_connected",
+  "org.resend_account_disconnected",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

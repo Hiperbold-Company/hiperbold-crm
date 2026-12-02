@@ -22,6 +22,10 @@ import { camposDoNegocioDosFunis } from "@/lib/leads/compras-do-contato";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { marcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
 import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
+import { dominioDeEndereco } from "@/lib/email/dominio-de-envio";
+import { estadoDaContaResend } from "@/lib/email/resend-da-organizacao";
+import { ContaDeEmailDaEmpresaForm } from "./_conta-de-email";
+import { DominioDeEnvio } from "./_dominio-de-envio";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +94,19 @@ export default async function TenantSettingsPage() {
       await moduloLigado(createAdminClient(), "marca_por_organizacao").catch(() => false)
     : false;
 
+  // A conta Resend da empresa (migration 1064): o servidor lê com o service role
+  // SÓ o endereço e os 4 últimos da chave. Falha de leitura vira aviso na tela.
+  let contaResend: Awaited<ReturnType<typeof estadoDaContaResend>> = null;
+  let contaIndisponivel = false;
+  if (row) {
+    try {
+      contaResend = await estadoDaContaResend(createAdminClient(), activeOrg.orgId);
+    } catch {
+      contaIndisponivel = true;
+    }
+  }
+  const dominioDoRemetente = dominioDeEndereco(contaResend?.from_email);
+
   return (
     <div className="flex h-full flex-col gap-6 p-6">
       <header data-rd-configuracoes={rd("cabecalho")}>
@@ -149,6 +166,23 @@ export default async function TenantSettingsPage() {
         />
       )}
       {row && <InboxDaEmpresaForm initial={row.interface_settings} />}
+      {row && (
+        <ContaDeEmailDaEmpresaForm
+          conta={{
+            from_email: contaResend?.from_email ?? null,
+            last4: contaResend?.api_key_last4 ?? null,
+            indisponivel: contaIndisponivel,
+          }}
+        />
+      )}
+      {row && (
+        <DominioDeEnvio
+          key={dominioDoRemetente ?? "sem-conta"}
+          dominioInicial={dominioDoRemetente}
+          contaIndisponivel={contaIndisponivel}
+          idioma={idioma}
+        />
+      )}
       {row && <ZonaDePerigoDaOrganizacao displayName={row.display_name} />}
     </div>
   );
