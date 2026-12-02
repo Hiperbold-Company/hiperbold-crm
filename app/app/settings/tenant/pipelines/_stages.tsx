@@ -201,12 +201,17 @@ function CorPersonalizada({
   return (
     <label
       title={nome}
-      className="relative flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-full border border-dashed border-text-muted text-text-muted focus-within:ring-[3px] focus-within:ring-ring has-disabled:cursor-default"
+      className="relative flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-full border border-dashed border-text-muted text-text-muted hover:border-text hover:text-text has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-ring has-disabled:cursor-default"
       style={{
         backgroundColor: mostrada ?? undefined,
         borderStyle: mostrada ? "solid" : undefined,
-        borderColor: mostrada ?? undefined,
-        boxShadow: marcada && mostrada ? `0 0 0 2px var(--color-surface), 0 0 0 4px ${mostrada}` : undefined,
+        borderColor: mostrada ? "transparent" : undefined,
+        // Contorno interno: cor quase igual ao fundo (branco no claro, preto no escuro) não some.
+        boxShadow: mostrada
+          ? `inset 0 0 0 1px color-mix(in srgb, var(--color-text) 20%, transparent)${
+              marcada ? `, 0 0 0 2px var(--color-surface), 0 0 0 4px ${mostrada}` : ""
+            }`
+          : undefined,
       }}
     >
       {!mostrada && <Plus size={10} aria-hidden="true" />}
@@ -578,7 +583,7 @@ export function StagesSection({
               onClick={() => {
                 if (!marcada) aplicar(etapa.id, { color: tom.hex });
               }}
-              className="size-[18px] flex-none cursor-pointer rounded-full border-0 p-0 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-default"
+              className="size-[18px] flex-none cursor-pointer rounded-full border-0 p-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring disabled:cursor-default"
               style={{
                 backgroundColor: tom.hex,
                 boxShadow: marcada
