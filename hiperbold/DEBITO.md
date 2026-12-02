@@ -10,6 +10,7 @@ Toda pendência do fork da Hiperbold (técnica, conta, custo, terceiro) fica aqu
   - Agenda: série de tarefa ligada a negócio por `crm_lead_links` na anonimização e teto de séries no PATCH (em ajuste);
   - Rotas que regravam `organizations.settings` inteiro sem trava (`settings/art15`, `assinatura`, `prospeccao`, `task-plans`, `proposal-templates`, `proposals`) podem apagar, numa escrita simultânea, a marca `campos_excluidos_fora_da_ia` (campo excluído volta a chegar à IA). Janela estreita; corrigir passando essas rotas para `fn_atualizar_setting_da_organizacao` (achado N4 da reauditoria da Fase 5);
   - Consulta a banco externo pela IA audita a leitura do documento com `audit()` comum; padronizar com `auditConfirmado`;
+  - `emit_event` chamado direto pela REST por um atendente, em eventos de negócio (`lead.created`, `lead.stage_changed`, `lead.tag_added`), confere só o papel e não `fn_can_view_lead`: ele pode disparar regra/follow-up para negócio da própria empresa que não enxerga. Já existia; fica dentro da empresa. Corrigir exigindo a visibilidade do negócio quando há sessão (auditoria da Fase 8);
   - Migrations para aplicar na produção antes do deploy de cada fase (ver memória `migrations-pendentes-producao`).
 
 - [ ] **D-246 · Redesign onda 5 (Configurações, Plataforma e celular): funções novas que o v49 mostra e o CRM não tem (24/11/2026).** Mesma regra do D-243: resolver só depois da conferência de telas; nada disto bloqueia as ondas. A onda 5 é só visual.
