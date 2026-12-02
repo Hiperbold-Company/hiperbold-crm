@@ -179,6 +179,7 @@ describe("onda 7 — a chave desligada não ganha marca do redesign", () => {
     const { container } = montar({ ligado: false });
     await abrirTudoDesligado();
     expect(container.querySelector("[data-rd-etapas]")).toBeNull();
+    expect(container.querySelector("[data-rd-cor]")).toBeNull();
     expect(screen.queryByText("Seus funis")).toBeNull();
   });
 });
@@ -303,6 +304,26 @@ describe("onda 7 — Etapas do funil com a chave LIGADA (protótipo v49)", () =>
     expect(propria.value).toBe("#123abc");
     const daPaleta = within(screen.getByTestId("etapa-v1")).getByTestId("cor-v1-personalizada");
     expect(daPaleta.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("v74: as seis bolinhas e a 7ª levam a marca do redesign; a 7ª diz se está vazia ou cheia", async () => {
+    const original = ETAPAS_API[VENDAS]![1]!.color;
+    ETAPAS_API[VENDAS]![1]!.color = "#123abc";
+    onTestFinished(() => {
+      ETAPAS_API[VENDAS]![1]!.color = original;
+    });
+    montar({ ligado: true });
+    await esperarEtapas(VENDAS);
+    const cores = within(screen.getByTestId("etapa-v1")).getByRole("group", { name: "Cor da etapa «Novo contato»" });
+    expect(cores.querySelectorAll('[data-rd-cor="bolinha"]')).toHaveLength(6);
+    expect(within(screen.getByTestId("etapa-v1")).getByTestId("cor-v1-personalizada").closest("label")).toHaveAttribute(
+      "data-rd-cor",
+      "personalizada",
+    );
+    expect(within(screen.getByTestId("etapa-v2")).getByTestId("cor-v2-personalizada").closest("label")).toHaveAttribute(
+      "data-rd-cor",
+      "personalizada-cheia",
+    );
   });
 
   it("arrastar pela alça manda o mesmo depois_de das setas", async () => {

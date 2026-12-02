@@ -66,6 +66,7 @@ const ROUTING_LABELS: Record<RoutingMode, string> = {
  */
 export function TelefoniaClient({ podeCriarAgente }: { podeCriarAgente: boolean }) {
   const t = useT();
+  const redesign = useRedesign();
   const router = useRouter();
   const telefoneExemplo = useTelefoneExemplo();
   const { data: numbers, isLoading } = usePhoneNumbers();
@@ -158,7 +159,11 @@ export function TelefoniaClient({ podeCriarAgente }: { podeCriarAgente: boolean 
       </div>
 
       {dialogOpen && (
-        <Card className="space-y-3 bg-muted/40 p-4" data-testid="form-novo-numero">
+        <Card
+          className="space-y-3 bg-muted/40 p-4"
+          data-testid="form-novo-numero"
+          data-rd-voz={redesign ? "form" : undefined}
+        >
           <div className="space-y-1">
             <h3 className="text-sm font-semibold">{t("Novo número")}</h3>
             <p className="text-xs text-muted-foreground">
@@ -249,7 +254,11 @@ export function TelefoniaClient({ podeCriarAgente }: { podeCriarAgente: boolean 
       )}
 
       {dialogoDeAgenteAberto && (
-        <Card className="space-y-3 bg-muted/40 p-4" data-testid="form-novo-agente-de-voz">
+        <Card
+          className="space-y-3 bg-muted/40 p-4"
+          data-testid="form-novo-agente-de-voz"
+          data-rd-voz={redesign ? "form" : undefined}
+        >
           <div className="space-y-1">
             <h3 className="text-sm font-semibold">{t("Novo agente de voz")}</h3>
             <p className="text-xs text-muted-foreground">
@@ -351,7 +360,10 @@ function PhoneNumberCard({
   const rotuloDoAgente = t("Agente de voz");
 
   return (
-    <Card className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
+    <Card
+      className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between"
+      data-rd-voz={redesign ? "numero" : undefined}
+    >
       <div className="flex items-center gap-3">
         {redesign ? (
           <span
@@ -364,7 +376,9 @@ function PhoneNumberCard({
           <Phone size={20} className="text-muted-foreground" />
         )}
         <div>
-          <p className="font-medium">{row.number}</p>
+          <p className="font-medium" data-rd-voz={redesign ? "numero-texto" : undefined}>
+            {row.number}
+          </p>
           <p className="text-xs text-muted-foreground">{row.label ?? t("Sem rótulo")}</p>
         </div>
         {!row.is_active && <Badge variant="outline">{t("Inativo")}</Badge>}

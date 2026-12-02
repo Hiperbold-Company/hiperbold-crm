@@ -75,3 +75,18 @@ describe("aviso do modo de teste na tela da campanha", () => {
     expect(screen.queryByTestId("aviso-modo-de-teste")).toBeNull();
   });
 });
+
+describe("aviso do modo de teste — redesign (v76)", () => {
+  it("com a chave ligada leva a marca do protótipo; desligada, nenhuma", async () => {
+    const { ProvedorDoRedesign } = await import("@/lib/redesign/contexto");
+    const { unmount } = render(
+      <ProvedorDoRedesign ligado>
+        <AvisoDeModoDeTeste numero="Vendas SP" vaoFalhar={3} />
+      </ProvedorDoRedesign>,
+    );
+    expect(screen.getByTestId("aviso-modo-de-teste")).toHaveAttribute("data-rd-campanha", "aviso-teste");
+    unmount();
+    render(<AvisoDeModoDeTeste numero="Vendas SP" vaoFalhar={3} />);
+    expect(screen.getByTestId("aviso-modo-de-teste")).not.toHaveAttribute("data-rd-campanha");
+  });
+});

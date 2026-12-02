@@ -30449,6 +30449,9 @@ export const DICIONARIO: Traducoes = {
   "Ouvir a voz escolhida": { es: "Escuchar la voz elegida" },
   "Parar": { es: "Detener" },
   "A prévia usa a mesma voz, mas na ligação ela pode soar um pouco diferente.": { es: "La vista previa usa la misma voz, pero en la llamada puede sonar un poco diferente." },
+  "Como ele fala": { es: "Cómo habla" },
+  "Vale a partir da próxima ligação.": { es: "Vale a partir de la próxima llamada." },
+  "1,0 é a velocidade padrão do modelo: abaixo disso fala mais devagar, acima fala mais rápido.": { es: "1,0 es la velocidad predeterminada del modelo: por debajo habla más despacio, por encima habla más rápido." },
   "Não consegui gerar a prévia agora. Tente de novo.": { es: "No pude generar la vista previa ahora. Inténtalo de nuevo." },
   "Muitas prévias em sequência. Espere um minuto e tente de novo.": { es: "Demasiadas vistas previas seguidas. Espera un minuto e inténtalo de nuevo." },
 };
