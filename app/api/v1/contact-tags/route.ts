@@ -31,6 +31,8 @@ export async function GET(_req: NextRequest): Promise<Response> {
     role: "viewer",
     escrita: false,
     comDono: true,
+    // Soma as etiquetas de todos os contatos, negócios e conversas da empresa.
+    leituraCara: true,
   });
   if (!authz.ok) return authz.response;
   const orgId = authz.organizationId;

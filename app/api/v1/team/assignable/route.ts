@@ -29,7 +29,14 @@ interface AssignableMember {
 export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
   // Sessão OU token (`agent`+ e `mcp:read`). Membro da equipe não tem dono por atendente: sem `comDono`.
-  const authz = await autorizarAdministracao(req, { requestId, resource: "team", role: "agent", escrita: false });
+  const authz = await autorizarAdministracao(req, {
+    requestId,
+    resource: "team",
+    role: "agent",
+    escrita: false,
+    // Uma chamada ao serviço de autenticação por membro.
+    leituraCara: true,
+  });
   if (!authz.ok) return authz.response;
   const orgId = authz.organizationId; // fonte confiável (cookie validado ou linha do token)
 

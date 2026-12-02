@@ -115,6 +115,16 @@ export interface AuthDualOptions {
    * (`role:<papel>` + escopo) e não é uma pessoa com perfil na organização.
    */
   permissao?: ChaveDePermissao;
+  /**
+   * Teto de LEITURA por chave (`tetoDeLeituraDoToken`). Padrão: ligado quando o
+   * método é `GET` ou `HEAD`, só no caminho do token — rota nova que aceita
+   * chave em leitura já nasce contada. Passe `false` só quando a MESMA
+   * requisição já é contada por outro teto (o `autorizarAdministracao`, que
+   * conta depois de recusar o token de agente; o GET do avatar, que conta no
+   * teto de escrita), senão ela gasta a cota duas vezes. A dispensa é cobrada
+   * por `tests/unit/rotas-bearer-aplicam-teto-de-leitura.test.ts`.
+   */
+  tetoDeLeitura?: boolean;
 }
 
 /**
@@ -123,7 +133,7 @@ export interface AuthDualOptions {
  */
 export async function resolveAuthDual(
   req: NextRequest,
-  { requestId, resource, role, scope, tokenRole, comDono, permissao }: AuthDualOptions,
+  { requestId, resource, role, scope, tokenRole, comDono, permissao, tetoDeLeitura }: AuthDualOptions,
 ): Promise<AuthDual> {
   // `role` é o piso do TOKEN e era o da sessão; com `permissao`, o da sessão
   // passa a ser o piso da chave. Uma rota que declarasse `role` ACIMA desse piso
@@ -189,6 +199,17 @@ export async function resolveAuthDual(
         }
         throw err;
       }
+    }
+
+    // Por último: o 401/402/403 da AUTENTICAÇÃO não gasta cota, e só o token que
+    // passaria lê. (Recusa da própria rota, depois daqui, gasta a cota da empresa dona da chave.)
+    const contaLeitura = tetoDeLeitura ?? (req.method === "GET" || req.method === "HEAD");
+    if (contaLeitura) {
+      const teto = await tetoDeLeituraDoToken(
+        { apiTokenId: auth.apiTokenId, organizationId: auth.organizationId },
+        requestId,
+      );
+      if (teto) return { ok: false, response: teto };
     }
 
     // organization_id vem do TOKEN (fonte confiável), nunca do cliente.
@@ -261,4 +282,96 @@ export async function tetoDeEscritaDoToken(
     });
   }
   return null;
+}
+
+/**
+ * Teto de LEITURA por chave da API REST — maior que o do MCP, para proteger o
+ * servidor sem travar a integração que lê contatos em volume (n8n e afins).
+ * Decisão do dono do produto em 02/12/2026. Não dependem de `mcp_req_min`: o
+ * plano limita o MCP, não a leitura REST (o plano sem API já é recusado antes).
+ */
+export const TETO_DE_LEITURA_POR_CHAVE = 300;
+export const TETO_DE_LEITURA_POR_EMPRESA = 1500;
+/** Baldes próprios: a leitura REST não divide cota com o `/api/mcp` (`mcp:tok:`, `mcp:org:`). */
+export const BALDE_DE_LEITURA_POR_CHAVE = "api:leitura:tok:";
+export const BALDE_DE_LEITURA_POR_EMPRESA = "api:leitura:org:";
+/**
+ * Leitura CARA (varre a empresa inteira ou chama outro serviço por linha): teto
+ * próprio e menor, somado ao geral. O banco e o serviço de autenticação são
+ * divididos entre todas as empresas da instalação.
+ */
+export const TETO_DE_LEITURA_CARA_POR_CHAVE = 60;
+export const TETO_DE_LEITURA_CARA_POR_EMPRESA = 600;
+export const BALDE_DE_LEITURA_CARA_POR_CHAVE = "api:leitura:cara:tok:";
+export const BALDE_DE_LEITURA_CARA_POR_EMPRESA = "api:leitura:cara:org:";
+
+/**
+ * Teto de LEITURA por chave: mesmo motor do `/api/mcp` (`checkRateLimit`), em
+ * baldes próprios (`api:leitura:tok:`, `api:leitura:org:`) — ler pela API não
+ * gasta a cota do MCP, nem o contrário. Por chave (300/min) e por empresa
+ * (1500/min, que fecha o contorno de emitir mais chaves).
+ *
+ * Só para o caminho do TOKEN — quem chama já sabe que é token; a sessão por
+ * cookie nunca conta. Recusa: `429` com `Retry-After` e `X-RateLimit-*`.
+ *
+ * Quem chama: `resolveAuthDual` (GET/HEAD por padrão), `autorizarAdministracao`
+ * (leitura) e o GET inline de `app/api/v1/contacts/route.ts`.
+ */
+export async function tetoDeLeituraDoToken(
+  chave: { apiTokenId: string; organizationId: string },
+  requestId: string,
+  opcoes: { cara?: boolean } = {},
+): Promise<Response | null> {
+  if (opcoes.cara) {
+    const caraPorChave = await checkRateLimit(
+      `${BALDE_DE_LEITURA_CARA_POR_CHAVE}${chave.apiTokenId}`,
+      TETO_DE_LEITURA_CARA_POR_CHAVE,
+      JANELA_SEGUNDOS,
+    );
+    if (!caraPorChave.allowed) {
+      return recusaDeLeitura("Too many requests.", TETO_DE_LEITURA_CARA_POR_CHAVE, caraPorChave.count, requestId);
+    }
+    const caraPorEmpresa = await checkRateLimit(
+      `${BALDE_DE_LEITURA_CARA_POR_EMPRESA}${chave.organizationId}`,
+      TETO_DE_LEITURA_CARA_POR_EMPRESA,
+      JANELA_SEGUNDOS,
+    );
+    if (!caraPorEmpresa.allowed) {
+      return recusaDeLeitura(
+        "Too many requests for organization.",
+        TETO_DE_LEITURA_CARA_POR_EMPRESA,
+        caraPorEmpresa.count,
+        requestId,
+      );
+    }
+  }
+  // Sequencial de propósito: `checkRateLimit` INCREMENTA ao consultar, e a
+  // chamada já recusada pelo teto da chave não deve gastar a cota da empresa.
+  const porChave = await checkRateLimit(
+    `${BALDE_DE_LEITURA_POR_CHAVE}${chave.apiTokenId}`,
+    TETO_DE_LEITURA_POR_CHAVE,
+    JANELA_SEGUNDOS,
+  );
+  if (!porChave.allowed) return recusaDeLeitura("Too many requests.", TETO_DE_LEITURA_POR_CHAVE, porChave.count, requestId);
+
+  const porEmpresa = await checkRateLimit(
+    `${BALDE_DE_LEITURA_POR_EMPRESA}${chave.organizationId}`,
+    TETO_DE_LEITURA_POR_EMPRESA,
+    JANELA_SEGUNDOS,
+  );
+  if (!porEmpresa.allowed) {
+    return recusaDeLeitura("Too many requests for organization.", TETO_DE_LEITURA_POR_EMPRESA, porEmpresa.count, requestId);
+  }
+  return null;
+}
+
+function recusaDeLeitura(mensagem: string, limite: number, contagem: number | undefined, requestId: string): Response {
+  return fail("rate_limited", mensagem, 429, {
+    requestId,
+    headers: {
+      "Retry-After": String(JANELA_SEGUNDOS),
+      "X-RateLimit-Limit": String(limite),
+      "X-RateLimit-Remaining": String(Math.max(0, limite - (contagem ?? limite))),
+    },
+  });
 }
