@@ -77,3 +77,12 @@ describe("inscreverLeadSchema", () => {
     expect(inscreverLeadSchema.safeParse({ lead_id: "3fa85f64-5717-4562-b3fc-2c963f66afa6" }).success).toBe(true);
   });
 });
+
+describe("V1: assunto não aceita quebra de linha", () => {
+  it("recusa CR e LF e aceita o assunto comum", () => {
+    const passo = (assunto: string) => ({ id: "e1", tipo: "email", assunto, corpo: "b", mesmaConversa: false });
+    expect(passoSchema.safeParse(passo("Oi\r\nBcc: x@synthetic.test")).success).toBe(false);
+    expect(passoSchema.safeParse(passo("Oi\nlinha")).success).toBe(false);
+    expect(passoSchema.safeParse(passo("Proposta para {{nome}}")).success).toBe(true);
+  });
+});

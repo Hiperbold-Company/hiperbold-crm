@@ -81,7 +81,7 @@ interface InscricaoFalsa {
  * Um banco falso com DUAS inscrições, de duas empresas, na mesma fila — é a
  * forma de a rodada provar que pular uma não custa a outra.
  */
-function bancada(opcoes: { settingsDaDesligada?: unknown } = {}) {
+function bancada(opcoes: { settingsDaDesligada?: unknown; contatoBloqueado?: string } = {}) {
   const inscricoes: InscricaoFalsa[] = [ORG_LIGADA, ORG_DESLIGADA].map((org, i) => ({
     id: id(i + 1),
     organization_id: org,
@@ -160,7 +160,7 @@ function bancada(opcoes: { settingsDaDesligada?: unknown } = {}) {
             name: "Pessoa Sintética",
             display_name: "Pessoa Sintética",
             is_anonymized: false,
-            is_blocked: false,
+            is_blocked: contato === opcoes.contatoBloqueado,
             is_personal: false,
             consent: null,
           },
@@ -325,4 +325,20 @@ describe("cadencia-worker — o piso do módulo por empresa (#4871)", () => {
     expect(resultado.emailsEnviados).toBe(2);
     expect(b.eventos.filter((e) => e.tipo === "email_enviado")).toHaveLength(2);
   });
+
+  it("V3: contato restrito não gasta o teto do dia, e o balde da empresa não é consumido quando o da cadência recusou", async () => {
+    const b = bancada({ settingsDaDesligada: { cadencias: { enabled: true } }, contatoBloqueado: id(20) });
+    await processarCadencias(b.admin, agora, "request-sintetico");
+    const baldes = mocks.teto.mock.calls.map(([balde]) => String(balde));
+    expect(baldes.some((balde) => balde.includes(ORG_LIGADA))).toBe(false);
+    expect(mocks.enviar).toHaveBeenCalledTimes(1);
+
+    mocks.teto.mockReset().mockImplementation(async (balde: string) =>
+      balde.startsWith("cadencia-email:") ? { allowed: false, count: 999 } : { allowed: true, count: 1 },
+    );
+    const c = bancada({ settingsDaDesligada: { cadencias: { enabled: true } } });
+    await processarCadencias(c.admin, agora, "request-sintetico");
+    expect(mocks.teto.mock.calls.map(([balde]) => String(balde)).some((balde) => balde.startsWith("cadencia-email-diario:"))).toBe(false);
+  });
 });
+

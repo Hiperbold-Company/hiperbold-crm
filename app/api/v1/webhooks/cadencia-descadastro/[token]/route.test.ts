@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { signCadenciaLink } from "@/lib/cadencias/token";
 import { GET, HEAD, POST } from "./route";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), falha: vi.fn(), limitado: vi.fn(), audit: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), falha: vi.fn(), limitado: vi.fn(), audit: vi.fn(), teto: vi.fn() }));
+vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({ checkRateLimit: mocks.teto }));
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock("@/lib/auth/rate-limit", () => ({ tokenFailureLimited: mocks.limitado, registrarFalhaDeToken: mocks.falha }));
@@ -12,13 +13,7 @@ vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 
 const destinatario = { destinatario_id: "00000000-0000-4000-8000-000000000001" };
 const ORG = "00000000-0000-4000-8000-000000000002";
-const abertura = {
-  enrollment_id: "00000000-0000-4000-8000-000000000005",
-  organization_id: ORG,
-  cadence_id: "00000000-0000-4000-8000-000000000003",
-  lead_id: "00000000-0000-4000-8000-000000000004",
-  passo_id: "email-1",
-};
+const abertura = { destinatario_id: destinatario.destinatario_id };
 const gravado = (suprimido_agora: boolean, inscricoes_paradas: number) => ({ data: { organization_id: ORG, suprimido_agora, inscricoes_paradas }, error: null });
 const req = { headers: new Headers() } as NextRequest;
 const ctx = (token: string) => ({ params: Promise.resolve({ token }) });
@@ -29,6 +24,7 @@ beforeEach(() => {
   mocks.falha.mockReset();
   mocks.audit.mockReset().mockResolvedValue(undefined);
   mocks.limitado.mockReset().mockResolvedValue(false);
+  mocks.teto.mockReset().mockResolvedValue({ allowed: true });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -117,5 +113,40 @@ describe("descadastro: auditoria", () => {
     expect(r.status).toBe(200);
     expect(await r.text()).toContain("não vai mais receber");
     expect(mocks.audit).not.toHaveBeenCalled();
+  });
+});
+
+describe("descadastro não trava por inundação de terceiros (V2) e diz a que vale (V4)", () => {
+  const baldeEsgotado = (prefixo: string) => mocks.teto.mockImplementation(async (chave: string) => ({ allowed: !chave.startsWith(prefixo) }));
+  it("balde por IP esgotado (sem proxy, todos no mesmo) não barra token válido", async () => {
+    baldeEsgotado("cadencia-descadastro:");
+    const token = signCadenciaLink(destinatario, "descadastro");
+    expect((await GET(req, ctx(token))).status).toBe(200);
+    const r = await POST(req, ctx(token));
+    expect(r.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+  it("token inválido continua sob o teto por IP", async () => {
+    baldeEsgotado("cadencia-descadastro:");
+    expect((await POST(req, ctx("lixo.assinatura"))).status).toBe(429);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("token válido responde só ao teto do próprio destinatário", async () => {
+    baldeEsgotado(`cadencia-descadastro-destinatario:${destinatario.destinatario_id}`);
+    expect((await POST(req, ctx(signCadenciaLink(destinatario, "descadastro")))).status).toBe(429);
+    const outro = { destinatario_id: "00000000-0000-4000-8000-000000000077" };
+    expect((await POST(req, ctx(signCadenciaLink(outro, "descadastro")))).status).toBe(200);
+  });
+  it("a confirmação e a pergunta dizem que vale para as sequências desta empresa", async () => {
+    const token = signCadenciaLink(destinatario, "descadastro");
+    expect(await (await GET(req, ctx(token))).text()).toContain("sequências desta empresa");
+    expect(await (await POST(req, ctx(token))).text()).toContain("sequências desta empresa");
+  });
+  it("vale o segredo anterior na verificação, e só nela (B5)", async () => {
+    vi.stubEnv("CADENCIA_LINK_SECRET", "segredo-antigo-dos-links-cadencias");
+    const antigo = signCadenciaLink(destinatario, "descadastro");
+    vi.stubEnv("CADENCIA_LINK_SECRET", "segredo-novo-dos-links-cadencias");
+    vi.stubEnv("CADENCIA_LINK_SECRET_ANTERIOR", "segredo-antigo-dos-links-cadencias");
+    expect((await POST(req, ctx(antigo))).status).toBe(200);
   });
 });

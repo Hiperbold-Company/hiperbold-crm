@@ -15,7 +15,7 @@ import { cadenciasLigadas } from "@/lib/cadencias/modulo";
 
 import type { NextRequest } from "next/server";
 
-import { fail, ok } from "@/lib/api/wrappers";
+import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { validarPassos } from "@/lib/cadencias/arvore";
@@ -131,7 +131,7 @@ export async function PATCH(
       .eq("status", atual.status).eq("versao", atual.versao)
       .select(COLUNAS)
       .maybeSingle();
-    if (error) return fail("internal_error", error.message, 500, { requestId });
+    if (error) return falhaInterna("internal_error", error, { requestId });
     if (!data) {
       return fail("cadencia_estado_invalido", t("O estado da cadência mudou. Recarregue a tela."), 409, { requestId });
     }
@@ -187,7 +187,7 @@ export async function PATCH(
     .eq("id", id).eq("status", atual.status).eq("versao", atual.versao)
     .select(COLUNAS)
     .maybeSingle();
-  if (error) return fail("internal_error", error.message, 500, { requestId });
+  if (error) return falhaInterna("internal_error", error, { requestId });
   if (!data) return fail("cadencia_estado_invalido", t("O estado da cadência mudou. Recarregue a tela."), 409, { requestId });
 
   // Editar rascunho/pausada NÃO audita — nada saiu dela, mesmo critério de
@@ -227,7 +227,7 @@ export async function DELETE(
     .delete()
     .eq("organization_id", org.orgId)
     .eq("id", id).eq("status", atual.status).eq("versao", atual.versao).select("id").maybeSingle();
-  if (error) return fail("internal_error", error.message, 500, { requestId });
+  if (error) return falhaInterna("internal_error", error, { requestId });
   if (!excluida) return fail("cadencia_estado_invalido", t("O estado da cadência mudou. Recarregue a tela."), 409, { requestId });
 
   void audit({

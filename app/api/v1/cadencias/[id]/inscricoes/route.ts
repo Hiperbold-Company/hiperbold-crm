@@ -16,7 +16,7 @@ import { cadenciasLigadas } from "@/lib/cadencias/modulo";
 
 import type { NextRequest } from "next/server";
 
-import { fail, ok } from "@/lib/api/wrappers";
+import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { inscreverLeadSchema } from "@/lib/cadencias/schemas";
@@ -57,7 +57,7 @@ export async function GET(
     .limit(limit + 1);
   if (depois) query = query.or(`created_at.lt.${depois.instante},and(created_at.eq.${depois.instante},id.lt.${depois.id})`);
   const { data, error } = await query;
-  if (error) return fail("internal_error", error.message, 500, { requestId });
+  if (error) return falhaInterna("internal_error", error, { requestId });
 
   const linhas = data ?? [];
   const temMais = linhas.length > limit;
@@ -111,7 +111,7 @@ export async function POST(
     };
     const recusa = mensagens[error.message];
     if (recusa) return fail(error.message, t(recusa.texto), recusa.status, { requestId });
-    return fail("internal_error", t("Não foi possível inscrever o negócio."), 500, { requestId });
+    return falhaInterna("internal_error", error, { requestId });
   }
   if (!data || typeof data !== "object" || typeof data.id !== "string") return fail("internal_error", t("Não foi possível inscrever o negócio."), 500, { requestId });
   const inscricao = data as { id: string };

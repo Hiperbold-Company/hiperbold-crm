@@ -15,7 +15,8 @@ const DIAS_DA_SEMANA = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"] as cons
 const passoEmailSchema = z.object({
   id: z.string().min(1).max(200),
   tipo: z.literal("email"),
-  assunto: z.string().max(300),
+  // Quebra de linha no assunto vira cabeçalho injetado no e-mail: recusa na entrada.
+  assunto: z.string().max(300).refine((v) => !/[\r\n]/.test(v), { message: "assunto_sem_quebra_de_linha" }),
   corpo: z.string().max(20_000),
   mesmaConversa: z.boolean(),
 });

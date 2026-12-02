@@ -146,6 +146,10 @@ describe("efeitos do worker de cadências", () => {
     const html: string = mocks.enviar.mock.calls[0]![0].html;
     const pixel = html.match(/cadencia-pixel\/([^\"]+)/)?.[1]; const saida = html.match(/cadencia-descadastro\/([^\"]+)/)?.[1];
     expect(pixel).toBeTruthy(); expect(saida).toBeTruthy(); expect(pixel).not.toBe(saida);
+    // B2: o pixel leva só o id opaco do destinatário (e a validade), nenhum id interno.
+    expect(verifyCadenciaLink(pixel!, "abertura")).toEqual({ destinatario_id: DESTINATARIO });
+    const corpo = JSON.parse(Buffer.from(pixel!.split(".")[0]!, "base64url").toString("utf8")) as Record<string, unknown>;
+    expect(Object.keys(corpo).sort()).toEqual(["destinatario_id", "exp", "finalidade"]);
   });
   it("tarefa automática assina atividade como sistema mesmo sem usuário inscritor", async () => {
     const b = bancada({ passos: [{ id: "tarefa-1", tipo: "tarefa", titulo: "Ligar para {{primeiro_nome}}", prazoDias: 1 }, email] });

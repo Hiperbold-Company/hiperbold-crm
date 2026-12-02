@@ -47,14 +47,21 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const dynamic = "force-dynamic";
 
 /**
- * Teto por IP da rota pública (além do teto de token inválido de `lib/auth/rate-limit`):
- * 300 pedidos por minuto. Sem proxy à frente o IP não é conhecido e o balde é único —
- * o teto é alto para não barrar destinatário legítimo nesse caso.
+ * Tetos da rota pública. O token é conferido ANTES de qualquer teto compartilhado:
+ * token válido só responde ao teto do PRÓPRIO destinatário (30 por minuto), e
+ * nunca recebe 429 por causa de terceiros. O teto por IP (300 por minuto, além
+ * do teto de token inválido de `lib/auth/rate-limit`) vale só para token
+ * inválido — sem proxy à frente o IP não é conhecido e o balde é único, e uma
+ * inundação de lixo nesse balde não pode travar o descadastro de ninguém.
  */
 const PEDIDOS_POR_MINUTO_POR_IP = 300;
-async function acimaDoTetoPorIp(req: NextRequest, rota: string): Promise<boolean> {
+const PEDIDOS_POR_MINUTO_POR_DESTINATARIO = 30;
+async function acimaDoTetoPorIp(req: NextRequest): Promise<boolean> {
   const balde = ipDoCliente(req.headers) ?? "sem-proxy";
-  return !(await checkRateLimit(`cadencia-${rota}:${balde}`, PEDIDOS_POR_MINUTO_POR_IP, 60)).allowed;
+  return !(await checkRateLimit(`cadencia-descadastro:${balde}`, PEDIDOS_POR_MINUTO_POR_IP, 60)).allowed;
+}
+async function acimaDoTetoPorDestinatario(destinatarioId: string): Promise<boolean> {
+  return !(await checkRateLimit(`cadencia-descadastro-destinatario:${destinatarioId}`, PEDIDOS_POR_MINUTO_POR_DESTINATARIO, 60)).allowed;
 }
 
 const CABECALHOS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
@@ -80,7 +87,7 @@ function pagina(corpo: string, status = 200): Response {
 }
 
 // Sem `action`: o formulário volta à própria URL, e o token nunca é copiado para o HTML.
-const FORMULARIO = `<p>Quer parar de receber estes e-mails?</p>
+const FORMULARIO = `<p>Quer parar de receber os e-mails das sequências desta empresa?</p>
 <form method="post"><button type="submit">Confirmar descadastro</button></form>`;
 
 export async function GET(
@@ -88,12 +95,14 @@ export async function GET(
   ctx: { params: Promise<{ token: string }> },
 ): Promise<Response> {
   const { token } = await ctx.params;
-  if (await acimaDoTetoPorIp(req, "descadastro")) return pagina(`<p>${TENTE_DEPOIS}</p>`, 429);
-  if (await tokenFailureLimited(token)) return pagina(`<p>${TENTE_DEPOIS}</p>`);
-  if (!verifyCadenciaLink(token, "descadastro")) {
+  const payload = verifyCadenciaLink(token, "descadastro");
+  if (!payload) {
+    if (await acimaDoTetoPorIp(req)) return pagina(`<p>${TENTE_DEPOIS}</p>`, 429);
+    if (await tokenFailureLimited(token)) return pagina(`<p>${TENTE_DEPOIS}</p>`);
     await registrarFalhaDeToken(token);
     return pagina("<p>Link inválido ou expirado.</p>");
   }
+  if (await acimaDoTetoPorDestinatario(payload.destinatario_id)) return pagina(`<p>${TENTE_DEPOIS}</p>`, 429);
   return pagina(FORMULARIO);
 }
 
@@ -108,13 +117,14 @@ export async function POST(
   ctx: { params: Promise<{ token: string }> },
 ): Promise<Response> {
   const { token } = await ctx.params;
-  if (await acimaDoTetoPorIp(req, "descadastro")) return pagina(`<p>${TENTE_DEPOIS}</p>`, 429);
-  if (await tokenFailureLimited(token)) return pagina(`<p>${TENTE_DEPOIS}</p>`, 503);
   const payload = verifyCadenciaLink(token, "descadastro");
   if (!payload) {
+    if (await acimaDoTetoPorIp(req)) return pagina(`<p>${TENTE_DEPOIS}</p>`, 429);
+    if (await tokenFailureLimited(token)) return pagina(`<p>${TENTE_DEPOIS}</p>`, 503);
     await registrarFalhaDeToken(token);
     return pagina("<p>Link inválido ou expirado.</p>", 400);
   }
+  if (await acimaDoTetoPorDestinatario(payload.destinatario_id)) return pagina(`<p>${TENTE_DEPOIS}</p>`, 429);
 
   const admin = createAdminClient();
   try {
@@ -143,7 +153,7 @@ export async function POST(
       });
     }
 
-    return pagina("<p>Você não vai mais receber estes e-mails. Obrigado.</p>");
+    return pagina("<p>Pronto: você não vai mais receber os e-mails das sequências desta empresa. Obrigado.</p>");
   } catch {
     logger.error("[cadencia-descadastro] falhou", {
       codigo: "cadencia_public_handler_failed",

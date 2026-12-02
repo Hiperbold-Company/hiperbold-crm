@@ -44,7 +44,7 @@ import { dentroDaJanela } from "./janela";
 import { avancarDiasUteis } from "./dias-uteis";
 import { passoParaExecutar, primeiroDoLado, proximoIrmao } from "./proximo-passo";
 import { renderizarComLead } from "./renderizar";
-import { signCadenciaLink } from "./token";
+import { exigirSegredoDoLink, signCadenciaLink } from "./token";
 import type { Cadencia, Passo } from "./tipos";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -124,6 +124,11 @@ function corpoEmHtml(texto: string): string {
   return escapado.replace(/\n/g, "<br>\n");
 }
 
+/** Assunto pronto para cabeçalho: sem caractere de controle (\p{Cc}), espaços repetidos colapsados. */
+export function assuntoSemControle(assunto: string): string {
+  return assunto.replace(/\p{Cc}+/gu, " ").replace(/ {2,}/g, " ").trim();
+}
+
 async function executarPassoEmail(
   admin: Admin,
   passo: Extract<Passo, { tipo: "email" }>,
@@ -138,7 +143,7 @@ async function executarPassoEmail(
 ): Promise<{ ok: boolean; erro?: string }> {
   const { inscricao, cadencia, contato, nomeDoVendedor, emailDoVendedor } = ctx;
 
-  const assunto = passo.mesmaConversa
+  const assuntoRenderizado = passo.mesmaConversa
     ? renderizarComLead(assuntoDaResposta(cadencia.passos, inscricao.ultimo_email_passo_id), { nomeDoContato: contato.name, nomeDoVendedor, segmento: cadencia.configuracao.tagDoSegmento })
     : renderizarComLead(passo.assunto, {
         nomeDoContato: contato.name,
@@ -151,21 +156,18 @@ async function executarPassoEmail(
     segmento: cadencia.configuracao.tagDoSegmento,
   });
 
+  // O nome do contato (pushname do WhatsApp) entra no assunto sem passar pelo
+  // schema: caractere de controle (CR/LF inclusive) sai antes de virar cabeçalho.
+  const assunto = assuntoSemControle(assuntoRenderizado);
   if (/\{\{\s*[a-z_]+\s*\}\}/.test(`${assunto}\n${corpoRenderizado}`)) return { ok: false, erro: "cadencia_variable_missing" };
 
-  const linkPixel = signCadenciaLink({
-    enrollment_id: inscricao.id,
-    organization_id: inscricao.organization_id,
-    cadence_id: inscricao.cadence_id,
-    lead_id: inscricao.lead_id,
-    passo_id: passo.id,
-  }, "abertura");
+  // Sem segredo dos links, o envio para aqui, antes da reserva.
+  exigirSegredoDoLink();
 
   if (!(await cadenciasLigadas(admin, inscricao.organization_id))) return { ok: false, erro: "cadencia_desligada" };
   // Persistir ANTES do efeito: um timeout pode significar que o provedor aceitou.
   // Outra rodada nunca repete um envio cuja confirmação local ficou incerta.
-  // O pixel já foi assinado acima: sem segredo, o envio para antes da reserva,
-  // e a assinatura do descadastro, logo abaixo, usa o mesmo segredo.
+  // Os dois links, logo abaixo, levam só o id do destinatário reservado.
   const { data: reserva, error: erroReserva } = await admin.rpc("fn_cadencia_reservar_destinatario", {
     p_organization_id: inscricao.organization_id, p_enrollment_id: inscricao.id,
     p_processamento_id: inscricao.processamento_id, p_passo_id: passo.id,
@@ -177,6 +179,7 @@ async function executarPassoEmail(
   if (erroReserva || !destinatario.success) return { ok: false, erro: "cadencia_send_not_reserved" };
 
   const linkDescadastro = signCadenciaLink({ destinatario_id: destinatario.data.destinatario_id }, "descadastro");
+  const linkPixel = signCadenciaLink({ destinatario_id: destinatario.data.destinatario_id }, "abertura");
   const base = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
   const urlPixel = `${base}/api/v1/webhooks/cadencia-pixel/${linkPixel}`;
   const urlDescadastro = `${base}/api/v1/webhooks/cadencia-descadastro/${linkDescadastro}`;
@@ -296,30 +299,6 @@ async function processarInscricao(admin: Admin, inscricao: InscricaoRow, agora: 
       await liberarSemAvancar(admin, inscricao, agora, 1);
       return { desfecho: "adiada" as const };
     }
-    const tetoDaCadencia = await checkRateLimit(
-      `cadencia-email:${inscricao.organization_id}:${inscricao.cadence_id}`,
-      cadencia.configuracao.limiteDiarioPorCaixa,
-      JANELA_DO_TETO_DIARIO_SEG,
-    );
-    const teto = await checkRateLimit(
-      baldeDoTetoDaEmpresa(inscricao.organization_id),
-      env.CADENCIA_LIMITE_EMAILS_POR_DIA,
-      JANELA_DO_TETO_DIARIO_SEG,
-    );
-    if (!teto.allowed || !tetoDaCadencia.allowed) {
-      await admin.from("email_cadence_events").insert({
-        organization_id: inscricao.organization_id,
-        cadence_id: inscricao.cadence_id,
-        enrollment_id: inscricao.id,
-        lead_id: inscricao.lead_id,
-        tipo: "limite_diario_atingido",
-        passo_id: passo.id,
-        metadata: { escopo: !tetoDaCadencia.allowed ? "cadencia" : "organizacao", limite: !tetoDaCadencia.allowed ? cadencia.configuracao.limiteDiarioPorCaixa : env.CADENCIA_LIMITE_EMAILS_POR_DIA, contagem: !tetoDaCadencia.allowed ? tetoDaCadencia.count : teto.count },
-      });
-      await liberarSemAvancar(admin, inscricao, agora, MINUTOS_DE_ESPERA_POR_TETO);
-      return { desfecho: "adiada" as const };
-    }
-
     const { data: contatoRow } = await admin
       .from("contacts")
       .select("email, name, display_name, is_anonymized, is_blocked, is_personal, consent")
@@ -338,6 +317,35 @@ async function processarInscricao(admin: Admin, inscricao: InscricaoRow, agora: 
       await pararInscricao(admin, inscricao, "falha", "cadencia_contact_restricted");
       return { desfecho: "parada" as const };
     }
+    // Teto diário DEPOIS de conferir o contato (contato restrito não gasta envio
+    // do dia), e o balde da empresa só é consumido quando o da cadência aceitou.
+    // Sem Redis, o contador é em memória por processo (lib/ai/dispatcher/rate-limit).
+    const tetoDaCadencia = await checkRateLimit(
+      `cadencia-email:${inscricao.organization_id}:${inscricao.cadence_id}`,
+      cadencia.configuracao.limiteDiarioPorCaixa,
+      JANELA_DO_TETO_DIARIO_SEG,
+    );
+    const teto = tetoDaCadencia.allowed
+      ? await checkRateLimit(
+        baldeDoTetoDaEmpresa(inscricao.organization_id),
+        env.CADENCIA_LIMITE_EMAILS_POR_DIA,
+        JANELA_DO_TETO_DIARIO_SEG,
+      )
+      : null;
+    if (!tetoDaCadencia.allowed || !teto?.allowed) {
+      await admin.from("email_cadence_events").insert({
+        organization_id: inscricao.organization_id,
+        cadence_id: inscricao.cadence_id,
+        enrollment_id: inscricao.id,
+        lead_id: inscricao.lead_id,
+        tipo: "limite_diario_atingido",
+        passo_id: passo.id,
+        metadata: { escopo: !tetoDaCadencia.allowed ? "cadencia" : "organizacao", limite: !tetoDaCadencia.allowed ? cadencia.configuracao.limiteDiarioPorCaixa : env.CADENCIA_LIMITE_EMAILS_POR_DIA, contagem: !tetoDaCadencia.allowed ? tetoDaCadencia.count : teto?.count },
+      });
+      await liberarSemAvancar(admin, inscricao, agora, MINUTOS_DE_ESPERA_POR_TETO);
+      return { desfecho: "adiada" as const };
+    }
+
 
     let nomeDoVendedor: string | null = null;
     let emailDoVendedor: string | null = null;

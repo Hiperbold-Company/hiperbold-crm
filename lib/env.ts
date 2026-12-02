@@ -580,6 +580,14 @@ const schema = z.object({
    * janela de 24h (`lib/cadencias/worker.ts`). Default 60: `.env` antigo não quebra.
    */
   CADENCIA_LIMITE_EMAILS_POR_DIA: z.coerce.number().int().min(1).max(10_000).optional().default(60),
+  /**
+   * Cadências de e-mail: segredo próprio dos links de descadastro e do pixel
+   * (`lib/cadencias/token.ts`, lido direto de `process.env`). Vazio = cai para o
+   * INTERNAL_SECRET, então `.env` antigo não quebra. Na troca, o valor antigo vai
+   * para CADENCIA_LINK_SECRET_ANTERIOR, aceito só na verificação.
+   */
+  CADENCIA_LINK_SECRET: z.string().optional(),
+  CADENCIA_LINK_SECRET_ANTERIOR: z.string().optional(),
 
   /**
    * Modelos de IA liberados na chave da INSTALAÇÃO (a OpenRouter da Hiperbold, que debita os tokens do plano):

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assuntoDaResposta, avaliarRamo, type InscricaoRow } from "./worker";
+import { assuntoDaResposta, assuntoSemControle, avaliarRamo, type InscricaoRow } from "./worker";
 import type { Passo } from "./tipos";
 
 function inscricao(over: Partial<InscricaoRow> = {}): InscricaoRow {
@@ -89,5 +89,13 @@ describe("assuntoDaResposta", () => {
   it("passo anterior sem assunto (também é resposta): cai no genérico", () => {
     const passos: Passo[] = [{ id: "e1", tipo: "email", assunto: "", corpo: "x", mesmaConversa: true }];
     expect(assuntoDaResposta(passos, "e1")).toBe("Re:");
+  });
+});
+
+describe("V1: assunto renderizado não carrega caractere de controle", () => {
+  it("nome do contato com CR/LF não injeta cabeçalho", () => {
+    expect(assuntoSemControle("Oi Ana\r\nBcc: alvo@synthetic.test")).toBe("Oi Ana Bcc: alvo@synthetic.test");
+    expect(assuntoSemControle("Oi\tJoão\u0000\u007f!")).toBe("Oi João !");
+    expect(assuntoSemControle("Proposta para você")).toBe("Proposta para você");
   });
 });

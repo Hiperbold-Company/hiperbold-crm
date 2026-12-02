@@ -12,8 +12,10 @@
  * clientes e delata ao remetente que algo é dinâmico. O efeito (ou a ausência
  * dele) só é observável no banco, nunca na resposta HTTP.
  *
- * Contagem, não booleano: `fn_cadencia_registrar_abertura` (migration 9249)
- * soma `aberturas` numa instrução atômica — é essa coluna que alimenta a tela
+ * Contagem, não booleano: `fn_cadencia_registrar_abertura` (migration 1063)
+ * soma `aberturas` numa instrução atômica, só em inscrição ativa e no máximo
+ * uma vez por inscrição e passo a cada hora (pixel recarregado não infla);
+ * o token expira em 90 dias — é essa coluna que alimenta a tela
  * de leads quentes e a condição de ramo "abriu N vezes".
  */
 import type { NextRequest } from "next/server";
@@ -71,20 +73,25 @@ export async function GET(
 
   const admin = createAdminClient();
   try {
-    if (!(await cadenciasLigadas(admin, payload.organization_id))) return respostaDoPixel();
+    // O token leva só o id do destinatário do envio; empresa, inscrição e passo
+    // saem da linha que o servidor gravou na reserva, nunca da URL.
+    const { data: destino, error: destinoErro } = await admin.from("email_cadence_recipients")
+      .select("organization_id, enrollment_id, passo_id").eq("id", payload.destinatario_id).maybeSingle();
+    if (destinoErro || !destino?.enrollment_id || !destino.passo_id) return respostaDoPixel();
+    if (!(await cadenciasLigadas(admin, destino.organization_id))) return respostaDoPixel();
     const { data: inscricao, error: leituraErro } = await admin.from("email_cadence_enrollments")
-      .select("id, rastreio_consentido").eq("id", payload.enrollment_id)
-      .eq("organization_id", payload.organization_id).maybeSingle();
+      .select("id, rastreio_consentido").eq("id", destino.enrollment_id)
+      .eq("organization_id", destino.organization_id).maybeSingle();
     if (leituraErro || inscricao?.rastreio_consentido !== true) return respostaDoPixel();
     const { error: rpcErro } = await admin.rpc("fn_cadencia_registrar_abertura", {
-      p_enrollment_id: payload.enrollment_id,
-      p_organization_id: payload.organization_id,
-      p_passo_id: payload.passo_id,
+      p_enrollment_id: destino.enrollment_id,
+      p_organization_id: destino.organization_id,
+      p_passo_id: destino.passo_id,
     });
     if (rpcErro) {
       logger.error("[cadencia-pixel] incremento falhou", {
         codigo: "cadencia_open_write_failed",
-        enrollment_id: payload.enrollment_id,
+        enrollment_id: destino.enrollment_id,
       });
       return respostaDoPixel();
     }

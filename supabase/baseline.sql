@@ -109293,7 +109293,7 @@ comment on function public.fn_desempenho_grafias_da_tag(uuid, text) is
 -- ---- cadências de e-mail: funções do módulo opcional, tabelas só na provisionadora (migration 1063) ----
 -- Mesmo conteúdo da migration 20261201141000_1063_cadencias_de_email_modulo_opcional.sql (idempotente). Antes da VARREDURA anon.
 -- 1063, cadências de e-mail: schema e funções do módulo opcional (fork Hiperbold, Fase 9 / E1).
--- manifest: Cadências de e-mail como módulo opcional de tabela (porte do oficial, migrations 9249 e 9251 numa só, ADR-0002): fn_cadencias_provisionar cria email_cadences, email_cadence_enrollments, email_cadence_events, email_cadence_suppressions e email_cadence_recipients só quando o módulo é instalado; leitura de inscrições e eventos pela visibilidade do negócio (fn_can_view_lead); descadastro pelo hash do e-mail e pelo contato, que vale com o módulo desligado; funções de inscrição, reserva de envio (chave por empresa), abertura consentida, tarefa e redação LGPD; o apêndice do baseline leva só as funções.
+-- manifest: Cadências de e-mail como módulo opcional de tabela (porte do oficial, migrations 9249 e 9251 numa só, ADR-0002): fn_cadencias_provisionar cria email_cadences, email_cadence_enrollments, email_cadence_events, email_cadence_suppressions e email_cadence_recipients só quando o módulo é instalado; leitura de inscrições e eventos pela visibilidade do negócio (fn_can_view_lead); descadastro pelo hash do e-mail (HMAC com pimenta da instalação em private.app_secrets, semeada aqui) e pelo contato, que a anonimização desvincula, que vale com o módulo desligado; funções de inscrição, reserva de envio (chave por empresa), abertura consentida, tarefa e redação LGPD; o apêndice do baseline leva só as funções.
 --
 -- Porte adaptado das migrations 9249 e 9251 do oficial, já no ESTADO FINAL (a 9251 redefine a provisionadora
 -- inteira e substitui fn_cadencia_reservar_envio e fn_cadencia_descadastrar(uuid,uuid), que aqui nunca nascem).
@@ -109303,26 +109303,50 @@ comment on function public.fn_desempenho_grafias_da_tag(uuid, text) is
 -- Idempotente: create or replace, if not exists, on conflict, drop trigger if exists.
 
 -- Hash do e-mail NORMALIZADO (lower + btrim, a mesma forma de
--- contacts.email_normalized), por organização: bcrypt (custo 8) sobre o
--- SHA-256 do endereço, com sal derivado do id da organização. Determinístico,
--- porque a supressão é procurada por igualdade.
+-- contacts.email_normalized), por organização: HMAC-SHA256 do endereço com a
+-- chave (pimenta da instalação || id da organização), e bcrypt (custo 8) por
+-- fora, com sal derivado da mesma chave. Determinístico, porque a supressão é
+-- procurada por igualdade.
 --
--- Não usa segredo da instalação, e de propósito: quem confere (inscrever,
--- reservar o envio), quem faz o backfill e quem sobrevive à fusão rodam dentro
--- do Postgres, no install e no update.sh; um segredo fora do banco não chega
--- lá, e um segredo guardado no banco não protege nada de quem tem o banco.
--- O que protege é o custo: não há lista de endereços para ler, e testar um
--- palpite custa um bcrypt por palpite e por organização. Quem tem o banco
--- consegue CONFIRMAR um endereço que já conhece, não enumerar os suprimidos.
--- O SHA-256 antes do bcrypt evita o corte de 72 bytes do bcrypt.
+-- A pimenta é segredo da INSTALAÇÃO guardado no banco, no mesmo cofre das
+-- chaves de cifra (private.app_secrets, schema sem grant; só função security
+-- definer lê), e é semeada aqui mesmo, uma vez, com valor aleatório: quem
+-- calcula o hash roda dentro do Postgres (inscrever, reservar o envio, o
+-- backfill e o gatilho de troca de e-mail), e segredo de variável de ambiente
+-- não chega a gatilho. NUNCA regerar a linha: toda supressão deixaria de casar.
+--
+-- O que ela protege: quem conhece só o id da empresa (ou lê as tabelas pela
+-- REST com a service key, que não alcança o schema private) não recalcula o
+-- hash de um endereço. O que ela NÃO protege: um dump completo do banco leva a
+-- pimenta junto; aí sobra o custo do bcrypt, um por palpite e por organização
+-- (confirmar endereço conhecido, nunca enumerar os suprimidos). O SHA-256 do
+-- HMAC antes do bcrypt evita o corte de 72 bytes. Sem a pimenta, LANÇA: hash
+-- null faria a reserva não achar a supressão e enviar a quem saiu.
+create schema if not exists private;
+create table if not exists private.app_secrets (
+  name text primary key,
+  value text not null,
+  updated_at timestamptz not null default now()
+);
+revoke all on schema private from public;
+revoke all on all tables in schema private from public;
+insert into private.app_secrets (name, value)
+  values ('cadencia_email_pimenta', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))
+  on conflict (name) do nothing;
+
 create or replace function public.fn_cadencia_hash_do_email(p_organization_id uuid, p_email text)
-returns text language sql immutable strict set search_path = public, extensions, pg_temp as $hash$
-  select crypt(
-    encode(digest(lower(btrim(p_email)), 'sha256'), 'hex'),
-    '$2a$08$' || substr(translate(encode(digest('cadencias:' || p_organization_id::text, 'sha256'), 'base64'), '+', '.'), 1, 22)
-  )
-  where btrim(p_email) <> ''
-$hash$;
+returns text language plpgsql stable strict security definer set search_path = public, extensions, private, pg_temp as $hash$
+declare v_pimenta text; v_chave text;
+begin
+  if btrim(p_email) = '' then return null; end if;
+  select value into v_pimenta from private.app_secrets where name = 'cadencia_email_pimenta';
+  if v_pimenta is null or length(v_pimenta) < 32 then raise exception 'cadencia_pimenta_ausente'; end if;
+  v_chave := v_pimenta || ':' || p_organization_id::text;
+  return crypt(
+    encode(hmac(lower(btrim(p_email)), v_chave, 'sha256'), 'hex'),
+    '$2a$08$' || substr(translate(encode(hmac('cadencias:sal', v_chave, 'sha256'), 'base64'), '+', '.'), 1, 22)
+  );
+end $hash$;
 revoke execute on function public.fn_cadencia_hash_do_email(uuid,text) from public,anon,authenticated;
 grant execute on function public.fn_cadencia_hash_do_email(uuid,text) to service_role;
 
@@ -109475,8 +109499,10 @@ create table if not exists public.email_cadence_recipients (
   email_hash text not null,
   contact_id uuid references public.contacts(id) on delete set null,
   enrollment_id uuid references public.email_cadence_enrollments(id) on delete set null,
+  passo_id text,
   created_at timestamptz not null default now()
 );
+alter table public.email_cadence_recipients add column if not exists passo_id text;
 
 create index if not exists idx_email_cadence_recipients_contato
   on public.email_cadence_recipients (contact_id) where contact_id is not null;
@@ -109484,7 +109510,7 @@ create index if not exists idx_email_cadence_recipients_inscricao
   on public.email_cadence_recipients (enrollment_id) where enrollment_id is not null;
 
 comment on table public.email_cadence_recipients is
-  'Um registro por e-mail de cadência reservado para envio: organização, hash do endereço, contato e inscrição. É o que o token do link de descadastro identifica.';
+  'Um registro por e-mail de cadência reservado para envio: organização, hash do endereço, contato, inscrição e passo. É o que os tokens do link de descadastro e do pixel identificam (só o id desta linha). A anonimização do contato zera contact_id; o hash fica e mantém a supressão.';
 
 -- Backfill idempotente: descadastros gravados só na linha da inscrição viram
 -- supressão do contato com o hash do e-mail dele, e supressões sem hash ganham
@@ -109718,8 +109744,8 @@ begin
       and e.processamento_id=p_processamento_id and e.envio_pendente_passo_id is null
       and exists(select 1 from public.email_cadences c where c.organization_id=p_organization_id and c.id=e.cadence_id and c.status='ativa');
   if not found then raise exception 'cadencia_claim_lost'; end if;
-  insert into public.email_cadence_recipients(organization_id,email_hash,contact_id,enrollment_id)
-    values(p_organization_id,v_hash,v_contato.id,p_enrollment_id) returning id into v_destinatario;
+  insert into public.email_cadence_recipients(organization_id,email_hash,contact_id,enrollment_id,passo_id)
+    values(p_organization_id,v_hash,v_contato.id,p_enrollment_id,p_passo_id) returning id into v_destinatario;
   return jsonb_build_object('destinatario_id',v_destinatario,'email',v_contato.email);
 end $reservar$;
 revoke execute on function public.fn_cadencia_reservar_destinatario(uuid,uuid,uuid,text) from public,anon,authenticated;
@@ -109759,11 +109785,16 @@ begin
   if to_regclass('public.email_cadence_enrollments') is null then return false; end if;
   if not exists(select 1 from public.modulos_instalados where modulo='cadencias' and estado='ativo')
     or not exists(select 1 from public.organizations where id=p_organization_id and public.fn_org_operante(id) and settings->'cadencias'->'enabled'='true'::jsonb) then return false; end if;
+  -- Pixel recarregado não infla: trava a inscrição e conta no máximo uma
+  -- abertura por inscrição e passo a cada hora (duas cargas paralelas não somam duas).
+  perform 1 from public.email_cadence_enrollments where id=p_enrollment_id and organization_id=p_organization_id for update;
+  if exists(select 1 from public.email_cadence_events where organization_id=p_organization_id and enrollment_id=p_enrollment_id
+    and passo_id is not distinct from p_passo_id and tipo='aberto' and created_at > now() - interval '1 hour') then return false; end if;
   update public.email_cadence_enrollments e set aberturas=e.aberturas+1,
     aberturas_ultimo_email=e.aberturas_ultimo_email+case when e.ultimo_email_passo_id=p_passo_id then 1 else 0 end,
     primeira_abertura_em=coalesce(e.primeira_abertura_em,now()),ultima_abertura_em=now()
   where e.id=p_enrollment_id and e.organization_id=p_organization_id and e.rastreio_consentido
-    and e.motivo_parada is distinct from 'descadastro'
+    and e.status='ativa' and e.motivo_parada is distinct from 'descadastro'
     and exists(select 1 from public.contacts c where c.id=e.contact_id and c.organization_id=p_organization_id and not c.is_anonymized)
   returning * into v_inscricao;
   if not found then return false; end if;
@@ -109826,14 +109857,41 @@ end $descadastro$;
 revoke execute on function public.fn_cadencia_descadastrar(uuid) from public,anon,authenticated;
 grant execute on function public.fn_cadencia_descadastrar(uuid) to service_role;
 
--- A anonimização revoga rastreio e encerra filas antes do próximo envio.
+-- A anonimização revoga rastreio e encerra filas antes do próximo envio, sem
+-- apagar do histórico o motivo de quem já tinha parado (descadastro inclusive):
+-- status e motivo mudam só na inscrição ativa; rastreio e erro, em todas.
+-- E desfaz o vínculo contato <-> hash do e-mail antigo: destinatários e
+-- supressões perdem o contact_id. O hash sozinho mantém a supressão (a
+-- reinscrição do mesmo endereço em outro contato segue recusada) e o link
+-- antigo de descadastro funcionando. Supressão sem hash ganha o do e-mail que
+-- o contato tinha (old.email, ainda presente neste gatilho); sem e-mail
+-- nenhum, ela não suprime nada e sai.
 create or replace function public.fn_cadencias_redigir_titular()
 returns trigger language plpgsql security definer set search_path=public,pg_temp as $redacao$
+declare v_hash text;
 begin
   if new.is_anonymized and not old.is_anonymized and to_regclass('public.email_cadence_enrollments') is not null then
-    update public.email_cadence_enrollments set status='parada',motivo_parada='sem_email',
-      rastreio_consentido=false,ultimo_erro=null,processando_ate=null,processamento_id=null,parada_em=now()
+    update public.email_cadence_enrollments set status='parada',motivo_parada='sem_email',parada_em=now()
+    where organization_id=new.organization_id and contact_id=new.id and status='ativa';
+    update public.email_cadence_enrollments set rastreio_consentido=false,ultimo_erro=null,processando_ate=null,processamento_id=null
     where organization_id=new.organization_id and contact_id=new.id;
+    if to_regclass('public.email_cadence_suppressions') is not null then
+      if exists(select 1 from public.email_cadence_suppressions
+                 where organization_id=new.organization_id and contact_id=new.id and email_hash is null) then
+        v_hash := public.fn_cadencia_hash_do_email(new.organization_id, old.email);
+        if v_hash is not null then
+          update public.email_cadence_suppressions set email_hash=v_hash
+            where organization_id=new.organization_id and contact_id=new.id and email_hash is null;
+        else
+          delete from public.email_cadence_suppressions
+            where organization_id=new.organization_id and contact_id=new.id and email_hash is null;
+        end if;
+      end if;
+      update public.email_cadence_suppressions set contact_id=null
+        where organization_id=new.organization_id and contact_id=new.id;
+      update public.email_cadence_recipients set contact_id=null
+        where organization_id=new.organization_id and contact_id=new.id;
+    end if;
   end if;
   return new;
 end $redacao$;
