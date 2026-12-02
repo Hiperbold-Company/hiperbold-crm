@@ -1,0 +1,96 @@
+# Funções novas: decisões e plano por fases
+
+Fonte única das decisões do Filipe sobre as funções novas do Hiperbold CRM, em duas origens:
+1. **Design v2 (protótipo v49):** Fases 1 a 3 e Levas 1 a 4.
+2. **Repositório oficial (DeskcommCRM v1.101 a v1.130):** triagem em `~/temp/2026-12-01/upstream/triagem-1.101-1.130.md`.
+
+## Regras de entrega (valem para todas as fases)
+- Uma fase por vez, cada uma em branch própria a partir da `main`.
+- Cada fase vai para a prévia do homolog. O Filipe testa e valida, e só então ela vai para a produção.
+- Nada de função nova na `main` antes do teste do Filipe.
+- Do oficial se traz **adaptando** ao fork, nunca por merge cego (522 arquivos em conflito no ensaio de 30/11).
+- Melhorias por área (item 3 da triagem) entram **uma a uma**: compatibilidade, teste e validação antes de publicar.
+- Toda mudança de banco: migration versionada, apêndice no `baseline.sql` e aplicação na produção só com o OK do Filipe, antes do deploy.
+
+## Decisões do Filipe (02/12/2026)
+
+### Interesse especial
+
+**(a) Ligação automatizada.**
+- Trazer o update do oficial (v1.101 a v1.130) para o módulo de voz que já está no código, escondido em `lib/hiperbold/funcoes-ocultas.ts`. O módulo cobre:
+  - WaCalls (voz pelo WhatsApp);
+  - SIP com agente de voz;
+  - OpenAI Realtime;
+  - vozes ElevenLabs;
+  - agente de voz que mexe na agenda.
+- A evolução própria do módulo vem **depois** de trazer o update.
+- **Cold Call interessa**, principalmente se o usuário puder fazer ligações pelo WhatsApp de dentro do CRM.
+
+**(b) E-mail automatizado.**
+- Trazer o módulo **inteiro** do oficial:
+  - cadências de e-mail (1.105);
+  - conta Resend da empresa com DNS verificado (1.105);
+  - descadastro em um clique e por hash (1.105);
+  - base da campanha por e-mail (1.109);
+  - bloco condicional de campo no texto (1.111).
+- Depois, em outro momento: decupar em detalhes e evoluir para **Amazon SES**, com autenticação de domínio (SPF, DKIM e afins).
+
+### Item 3: melhorias por área
+O Filipe gostou dos itens listados em todas as áreas. Entram **um a um**, na ordem das fases abaixo.
+
+### Item 4: duplicidades
+- **Meta de vendas:** trazer a meta **por vendedor**. **Por funil não.** Ela soma à meta mensal da empresa, que o fork já tem desde a Leva 2.
+- **Mensagens agendadas:** trazer a **recorrência**. Já feito na fase "Agenda e tarefas".
+- **Campos que a IA lê:** trazer a opção de o agente de IA **ler o campo quando marcado**. A regra do fork continua valendo: campo restrito nunca chega à IA.
+- Nas outras duplicidades vale a versão do fork, e nada do oficial é trazido:
+  - coexistência do WhatsApp;
+  - motivos de perda (por empresa, decisão de 24/11);
+  - excluir contato com negócio aberto;
+  - setores.
+
+### Item 5: o que fica de fora
+Fica de fora, como proposto:
+- Prospecção;
+- conversões;
+- Google Ads e Meta Ads;
+- pagamentos do cliente final;
+- módulos de agência;
+- Amigo;
+- Ouvidoria;
+- Status do WhatsApp;
+- cobrança e planos do oficial;
+- módulos setoriais;
+- Telegram;
+- Chat no site;
+- TikTok;
+- correções só de teste ou renumeração.
+
+Agenda do Outlook também fica de fora (decisão de 01/12).
+
+### Outras decisões
+- **Débito prioritário:** migrar o banco de produção do Supabase na nuvem para o Supabase auto-hospedado, logo depois das funções novas (01/12).
+- **Campanha automatizada por e-mail e ligação automatizada** foram tratadas como projeto próprio em 01/12. Em 02/12 o Filipe pediu para trazer os dois módulos do oficial agora (fases 9 e 10). A evolução própria de cada um continua depois.
+
+## Plano por fases
+
+Situação em 02/12/2026. Origem: **v2** = design v2; **of.** = repositório oficial.
+
+| # | Fase | Origem | Conteúdo | Situação |
+|---|---|---|---|---|
+| 0 | Funções do design v2 | v2 | Fase 2 e Levas 1 a 4 (confirmação nas ferramentas da IA, ações, sugestões, etiquetas, plano exigido, marcador de IA) | Na prévia, aguardando teste do Filipe. Pendente: Ligar/Desligar, usos no mês e últimas execuções por ferramenta em IA › Ações (precisa de migration) |
+| 1 | Agenda e tarefas | of. 1.114, 1.120, 1.123, 1.126 | Tarefa que se repete; mensagem agendada que se repete | Pronta, auditada duas vezes, na integração. Vai para a prévia. Dois ajustes baixos da reauditoria a fazer |
+| 2 | Atendimento e IA | of. 1.111, 1.124 a 1.126 | IA não manda depois que uma pessoa assume; devolução automática não toma conversa assumida; mensagens seguidas viram uma resposta; anotações na lateral; anexo com nome original | Em desenvolvimento |
+| 3 | Funil | of. 1.118 a 1.125 | Cor da etapa na tela; critério da etapa para o assistente; reordenar etapas arrastando; levar vários negócios para outro funil | Em desenvolvimento |
+| 4 | Meta de vendas por vendedor | of. 1.119, 1.128 | Meta por vendedor, somada à meta mensal da empresa; sem meta por funil | A fazer |
+| 5 | Campos que a IA lê | of. | Marcar por campo o que o agente lê; campo restrito continua bloqueado | A fazer |
+| 6 | Contatos e LGPD | of. 1.104, 1.117 | CPF na ficha; contato apagado não volta pela agenda do WhatsApp; API diz só se há CPF (quebra compatibilidade, avaliar) | A fazer |
+| 7 | Relatórios | of. 1.124, 1.126 | Painel de vendas com filtros | A fazer |
+| 8 | Follow-up e automação | of. 1.130 e outros | Follow-up por motivo da perda; gatilhos novos (cuidado com as automações visuais do fork) | A fazer |
+| 9 | E-mail automatizado | of. 1.105, 1.109, 1.111 | Módulo inteiro (ver item b) | A fazer. SES, SPF e DKIM depois |
+| 10 | Voz e ligações | of. 1.101 a 1.123 | Update do módulo oculto (ver item a); Cold Call; ligar pelo WhatsApp de dentro do CRM | A fazer. Precisa de provedor SIP, chave OpenAI Realtime, WaCalls e WAHA |
+| 11 | IA, MCP e tokens | of. 1.117, 1.126, 1.130 | Ferramentas MCP novas; ChatGPT por OAuth; rotas abertas a token de integração (com plano de permissões) | A fazer |
+| 12 | Canais | of. 1.130 | Modo de teste do número na campanha (TikTok e Chat no site ficam de fora) | A fazer, depois do WAHA testado |
+| 13 | Infra | of. 1.125 | Backup e disco no update; update.sh sem rodar em paralelo | A fazer (comparar com o kit do fork antes) |
+| 14 | Migração do Supabase | — | Supabase na nuvem para auto-hospedado | Débito prioritário, logo depois das fases |
+
+As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi escrito. Cada uma vai para a prévia e para o teste do Filipe **separadamente**. Da fase 4 em diante, uma por vez.
