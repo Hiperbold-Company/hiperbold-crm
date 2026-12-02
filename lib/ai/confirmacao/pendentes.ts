@@ -20,7 +20,7 @@ import { canonicalHash } from "@/lib/agent-engine/agent/tool-breaker";
 import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 
-import { podePedirConfirmacao } from "./ferramentas";
+import { PRAZO_DA_PENDENTE_MS, TETO_DE_PENDENTES_POR_CONTATO, podePedirConfirmacao } from "./ferramentas";
 
 export function ehTabelaAusente(erro: { code?: string | null } | null | undefined): boolean {
   return erro?.code === "42P01" || erro?.code === "PGRST205";
@@ -59,7 +59,12 @@ export interface ContextoDaPendente {
 /** O que volta ao MODELO. Sem `ok: false`: o breaker contaria a espera como falha. */
 export type RespostaDaPendente =
   | { ok: true; status: "aguardando_aprovacao"; confirmacao_id: string; mensagem: string }
+  | { ok: true; status: "pedidos_aguardando"; mensagem: string }
   | { error: string; mensagem: string };
+
+const MENSAGEM_NO_TETO =
+  "Já há pedidos desta ação para este contato aguardando a aprovação da equipe. Esta chamada NÃO " +
+  "foi registrada nem executada: não peça de novo. Avise o cliente que a equipe vai confirmar e siga a conversa.";
 
 const MENSAGEM_AGUARDANDO =
   "Esta ação precisa da aprovação de uma pessoa da equipe e NÃO foi executada ainda: ela ficou " +
@@ -67,7 +72,8 @@ const MENSAGEM_AGUARDANDO =
   "confirmar e siga a conversa; não chame esta ferramenta de novo com os mesmos dados.";
 
 /**
- * Grava a chamada como pendente. Idempotente: a mesma ferramenta, com os mesmos argumentos, para
+ * Grava a chamada como pendente. Antes, marca as vencidas (7 dias) do mesmo contato e ferramenta
+ * e respeita o teto de pendentes (`TETO_DE_PENDENTES_POR_CONTATO`). Idempotente: a mesma ferramenta, com os mesmos argumentos, para
  * o mesmo contato, já pendente, devolve a pendente que existe (o índice único resolve a corrida).
  */
 export async function registrarConfirmacaoPendente(
@@ -77,6 +83,34 @@ export async function registrarConfirmacaoPendente(
   args: Record<string, unknown>,
 ): Promise<RespostaDaPendente> {
   const argsHash = canonicalHash(args);
+  // O contato do turno (ou "sem contato") como filtro: `.or` aceita os dois casos sem tipo genérico.
+  const filtroDoContato = ctx.contactId ? `contact_id.eq.${ctx.contactId}` : "contact_id.is.null";
+
+  // As vencidas deste contato e desta ferramenta saem da fila (não contam no teto e liberam a
+  // pendente igual): viram `failed` com o código `vencida`, sem executar nada.
+  const limite = new Date(Date.now() - PRAZO_DA_PENDENTE_MS).toISOString();
+  const { error: vencerErr } = await supabase
+    .from("ai_tool_confirmations")
+    .update({ status: "failed", decided_at: new Date().toISOString(), resultado_codigo: "vencida" })
+    .eq("organization_id", ctx.organizationId)
+    .eq("tool_name", toolName)
+    .eq("status", "pending")
+    .lt("proposed_at", limite)
+    .or(filtroDoContato);
+  if (vencerErr) logger.warn("pendentes vencidas não marcadas", { organization_id: ctx.organizationId, code: vencerErr.code ?? null });
+
+  // Teto: acima de N pendentes do mesmo contato e da mesma ferramenta, nada é gravado.
+  const { count, error: contarErr } = await supabase
+    .from("ai_tool_confirmations")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", ctx.organizationId)
+    .eq("tool_name", toolName)
+    .eq("status", "pending")
+    .or(filtroDoContato);
+  if (!contarErr && (count ?? 0) >= TETO_DE_PENDENTES_POR_CONTATO) {
+    return { ok: true, status: "pedidos_aguardando", mensagem: MENSAGEM_NO_TETO };
+  }
+
   const { data, error } = await supabase
     .from("ai_tool_confirmations")
     .insert({
@@ -92,15 +126,16 @@ export async function registrarConfirmacaoPendente(
     .single();
 
   if (error && error.code === "23505") {
-    let consulta = supabase
+    const { data: existente } = await supabase
       .from("ai_tool_confirmations")
       .select("id")
       .eq("organization_id", ctx.organizationId)
       .eq("tool_name", toolName)
       .eq("args_hash", argsHash)
-      .eq("status", "pending");
-    consulta = ctx.contactId ? consulta.eq("contact_id", ctx.contactId) : consulta.is("contact_id", null);
-    const { data: existente } = await consulta.limit(1).maybeSingle();
+      .eq("status", "pending")
+      .or(filtroDoContato)
+      .limit(1)
+      .maybeSingle();
     return {
       ok: true,
       status: "aguardando_aprovacao",

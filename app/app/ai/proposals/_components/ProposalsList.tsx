@@ -35,7 +35,7 @@ import { useRedesign } from "@/lib/redesign/contexto";
 /** Linha do padrão lista: uma sugestão ainda nova ou já decidida. */
 interface LinhaDeSugestao {
   id: string;
-  situacao: "nova" | "approve" | "dismiss" | "falhou";
+  situacao: "nova" | "approve" | "dismiss" | "falhou" | "vencida";
   titulo: string;
   negocio: string;
   quando: string;
@@ -48,20 +48,51 @@ interface LinhaDeSugestao {
   confirmacao?: ConfirmacaoDeFerramenta;
 }
 
-/** Os argumentos da ferramenta como a equipe deve lê-los antes de aprovar: chave e valor. */
-function ArgumentosDaFerramenta({ args }: { args: Record<string, unknown> }) {
-  const entradas = Object.entries(args);
+/**
+ * Os argumentos da ferramenta como a equipe deve lê-los antes de aprovar: chave e valor. Id que o
+ * servidor resolveu (negócio, etapa, responsável...) aparece pelo NOME; o id fica como detalhe.
+ */
+function ArgumentosDaFerramenta({
+  args,
+  rotulos,
+}: {
+  args: Record<string, unknown> | null | undefined;
+  rotulos?: Record<string, string> | null;
+}) {
+  const entradas = Object.entries(args ?? {});
   if (entradas.length === 0) return null;
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-[var(--color-border)] p-2.5 text-xs">
-      {entradas.map(([chave, valor]) => (
-        <div key={chave} className="contents">
-          <dt className="font-mono text-[var(--color-text-muted)]">{chave}</dt>
-          <dd className="break-words">{typeof valor === "string" ? valor : JSON.stringify(valor)}</dd>
-        </div>
-      ))}
+      {entradas.map(([chave, valor]) => {
+        const texto = typeof valor === "string" ? valor : JSON.stringify(valor);
+        const rotulo = rotulos?.[chave];
+        return (
+          <div key={chave} className="contents">
+            <dt className="font-mono text-[var(--color-text-muted)]">{chave}</dt>
+            <dd className="break-words">
+              {rotulo ? (
+                <>
+                  <span>{rotulo}</span>{" "}
+                  <span className="font-mono text-[10px] text-[var(--color-text-muted)]">{texto}</span>
+                </>
+              ) : (
+                texto
+              )}
+            </dd>
+          </div>
+        );
+      })}
     </dl>
   );
+}
+
+/** O que a tela diz quando a ação aprovada não foi feita. */
+function motivoDaFalha(codigo: string | null, t: (s: string) => string): string {
+  if (codigo === "vencida") return t("Vencida: pedida há mais de 7 dias, a ação não foi feita.");
+  if (codigo === "argumentos_mudaram") {
+    return t("Os dados mudaram desde o pedido (o negócio ou o escopo não são mais os mesmos), e a ação não foi feita.");
+  }
+  return t("Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}").replace("{codigo}", codigo ?? "—");
 }
 
 /** Aprovar ou recusar (com motivo opcional) uma ação de ferramenta pendente. */
@@ -175,7 +206,15 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
     const daConfirmacao = (c: ConfirmacaoDeFerramenta): LinhaDeSugestao => ({
       id: `f-${c.id}`,
       situacao:
-        c.status === "pending" ? "nova" : c.status === "approved" ? "approve" : c.status === "failed" ? "falhou" : "dismiss",
+        c.vencida || (c.status === "failed" && c.resultado_codigo === "vencida")
+          ? "vencida"
+          : c.status === "pending"
+            ? "nova"
+            : c.status === "approved"
+              ? "approve"
+              : c.status === "failed"
+                ? "falhou"
+                : "dismiss",
       titulo: c.rotulo,
       negocio: c.contato ? `${t("Contato")}: ${c.contato}` : t("Ação da IA que pede confirmação"),
       quando: c.status === "pending" ? c.proposed_at : (c.decided_at ?? c.proposed_at),
@@ -210,7 +249,15 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
     ];
     const n = (s: LinhaDeSugestao["situacao"]) => linhas.filter((l) => l.situacao === s).length;
     const rotuloDaSituacao = (s: LinhaDeSugestao["situacao"]) =>
-      s === "nova" ? t("Nova") : s === "approve" ? t("Aceita") : s === "falhou" ? t("Não executada") : t("Recusada");
+      s === "nova"
+        ? t("Nova")
+        : s === "approve"
+          ? t("Aceita")
+          : s === "falhou"
+            ? t("Não executada")
+            : s === "vencida"
+              ? t("Vencida")
+              : t("Recusada");
     const tomDaSituacao = (s: LinhaDeSugestao["situacao"]): TomDoSelo =>
       s === "nova" ? "atencao" : s === "approve" ? "ok" : s === "falhou" ? "erro" : "neutro";
     return (
@@ -221,7 +268,7 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
         descricao={t("Melhorias que a IA propõe para os seus agentes; você aceita ou recusa.")}
         resumo={[
           { rotulo: t("Esperando decisão"), valor: String(n("nova")) },
-          { rotulo: t("Já decididas"), valor: String(n("approve") + n("dismiss") + n("falhou")) },
+          { rotulo: t("Já decididas"), valor: String(n("approve") + n("dismiss") + n("falhou") + n("vencida")) },
           ...(typeof data?.approved_this_month === "number"
             ? [{ rotulo: t("Aceitas no mês"), valor: String(data.approved_this_month) }]
             : []),
@@ -308,16 +355,15 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
             {l.confirmacao ? (
               <div className="flex flex-col gap-3">
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  {l.confirmacao.status === "pending"
-                    ? t("A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:")
-                    : l.confirmacao.status === "failed"
-                      ? t("Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}").replace(
-                          "{codigo}",
-                          l.confirmacao.resultado_codigo ?? "—",
-                        )
-                      : t("Dados que a IA enviou:")}
+                  {l.confirmacao.status === "pending" && l.confirmacao.vencida
+                    ? t("Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:")
+                    : l.confirmacao.status === "pending"
+                      ? t("A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:")
+                      : l.confirmacao.status === "failed"
+                        ? motivoDaFalha(l.confirmacao.resultado_codigo, t)
+                        : t("Dados que a IA enviou:")}
                 </p>
-                <ArgumentosDaFerramenta args={l.confirmacao.args} />
+                <ArgumentosDaFerramenta args={l.confirmacao.args} rotulos={l.confirmacao.rotulos} />
                 {l.confirmacao.status === "pending" ? (
                   <DecisaoDaConfirmacao c={l.confirmacao} podeDecidir={podeDecidirConfirmacao} aoDecidir={fechar} />
                 ) : null}
@@ -387,7 +433,7 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                   {c.contato ? <span className="text-xs text-muted-foreground"> · {c.contato}</span> : null}
                   {c.agent_name ? <span className="text-xs text-muted-foreground"> · {c.agent_name}</span> : null}
                 </span>
-                <ArgumentosDaFerramenta args={c.args} />
+                <ArgumentosDaFerramenta args={c.args} rotulos={c.rotulos} />
                 <DecisaoDaConfirmacao c={c} podeDecidir={podeDecidirConfirmacao} aoDecidir={() => {}} />
               </li>
             ))}

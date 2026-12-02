@@ -14,6 +14,10 @@
  * corrida (colega decidiu antes) recebe 409 e nada executa duas vezes; a tela que mostrava outros
  * argumentos também recebe 409.
  *
+ * ⚠️ VENCIDA (7 dias, `pendenteVencida`) não executa: aprovar grava `failed` com `vencida`.
+ * ⚠️ OS ARGUMENTOS FINAIS precisam ser os aprovados: se a ponte os reescreve (negócio aberto
+ * mudou, escopo), a ferramenta não roda e o código é `argumentos_mudaram`.
+ *
  * ⚠️ APROVADA E NÃO EXECUTADA VIRA `failed`, terminal. Não volta a pendente como a sugestão de
  * etiqueta: uma escrita de ferramenta pode ter acontecido pela metade, e reaprovar repetiria.
  *
@@ -28,6 +32,7 @@ import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { executarFerramentaAprovada } from "@/lib/ai/confirmacao/executar";
+import { pendenteVencida } from "@/lib/ai/confirmacao/ferramentas";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
@@ -59,6 +64,7 @@ interface Linha {
   conversation_id: string | null;
   status: string;
   proposed_by_agent_id: string | null;
+  proposed_at: string;
 }
 
 export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
@@ -87,7 +93,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const supabase = await createClient();
   const { data: lida, error: lerErr } = await supabase
     .from("ai_tool_confirmations")
-    .select("id, organization_id, tool_name, args, args_hash, contact_id, conversation_id, status, proposed_by_agent_id")
+    .select("id, organization_id, tool_name, args, args_hash, contact_id, conversation_id, status, proposed_by_agent_id, proposed_at")
     .eq("id", id)
     .eq("organization_id", orgId)
     .maybeSingle();
@@ -120,14 +126,17 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
 
   const admin = createAdminClient();
   const agora = new Date().toISOString();
+  // Vencida (7 dias) não roda: aprovar registra `failed` com o código `vencida`.
+  const vencida = decision === "approve" && pendenteVencida(c.proposed_at);
   // A trava: só a pendente com a revisão que a tela viu vira decidida. Zero linhas = alguém decidiu antes.
   const { data: travada, error: travaErr } = await admin
     .from("ai_tool_confirmations")
     .update({
-      status: decision === "approve" ? "approved" : "dismissed",
+      status: vencida ? "failed" : decision === "approve" ? "approved" : "dismissed",
       decided_at: agora,
       decided_by_user_id: authz.user.id,
       motivo_recusa: decision === "dismiss" ? (motivo || null) : null,
+      ...(vencida ? { resultado_codigo: "vencida" } : {}),
     })
     .eq("id", id)
     .eq("organization_id", orgId)
@@ -159,11 +168,25 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     return ok({ id, status: "dismissed" }, { requestId });
   }
 
+  if (vencida) {
+    void audit({
+      action: "ai_tool_confirmation.failed",
+      actorUserId: authz.user.id,
+      organizationId: orgId,
+      resourceType: "ai_tool_confirmation",
+      resourceId: id,
+      requestId,
+      metadata: { ...metadata, resultado: "vencida" },
+    });
+    return ok({ id, status: "failed", resultado_codigo: "vencida" }, { requestId });
+  }
+
   const desfecho = await executarFerramentaAprovada(admin, {
     id: c.id,
     organization_id: orgId,
     tool_name: c.tool_name,
     args: c.args ?? {},
+    args_hash: c.args_hash,
     contact_id: c.contact_id,
     proposed_by_agent_id: c.proposed_by_agent_id,
   });

@@ -39,3 +39,19 @@ export function podePedirConfirmacao(nome: string): boolean {
 export function rotuloDaFerramenta(nome: string): string {
   return catalogEntry(nome)?.rotulo ?? nome;
 }
+
+/**
+ * A pendente VENCE em 7 dias: aprovada depois disso ela não roda (vira `failed` com o código
+ * `vencida`), porque o que a IA pediu já não reflete a conversa. A tela mostra "Vencida".
+ * A regra é de aplicação (sem coluna nova): o turno marca as vencidas do mesmo contato e da
+ * mesma ferramenta antes de gravar outra, e a rota de decisão recusa aprovar a vencida.
+ */
+export const PRAZO_DA_PENDENTE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function pendenteVencida(proposedAt: string, agora: Date = new Date()): boolean {
+  const t = Date.parse(proposedAt);
+  return Number.isFinite(t) && agora.getTime() - t > PRAZO_DA_PENDENTE_MS;
+}
+
+/** Teto de pendentes por contato + ferramenta: acima dele o turno não grava outra. */
+export const TETO_DE_PENDENTES_POR_CONTATO = 5;
