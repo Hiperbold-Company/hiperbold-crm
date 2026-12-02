@@ -22,7 +22,9 @@ vi.mock("@/lib/api/client", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
-vi.mock("@/hooks/inbox/useAssignableMembers", () => ({ useAssignableMembers: () => ({ data: [] }) }));
+vi.mock("@/hooks/inbox/useAssignableMembers", () => ({
+  useAssignableMembers: () => ({ data: [] }),
+}));
 vi.mock("@/hooks/followup/useFollowupFlows", () => ({ useFollowupFlows: () => ({ data: [] }) }));
 
 import { TriggerConfigControl } from "@/components/fluxos/editor/TriggerConfigControl";
@@ -57,9 +59,14 @@ async function painelDoGatilho(triggerConfig: Record<string, unknown>, ligado: b
 
 describe("Painel do gatilho — redesign ligado", () => {
   it("etapa do funil: «mover ao responder» fica num bloco próprio", async () => {
-    const painel = await painelDoGatilho({ kind: "stage_change", params: { stage_id: ETAPA } }, true);
+    const painel = await painelDoGatilho(
+      { kind: "stage_change", params: { stage_id: ETAPA } },
+      true,
+    );
     expect(painel.getAttribute("data-rd-gatilho")).toBe("painel");
-    const bloco = screen.getByTestId("trigger-move-on-reply-select").closest('[data-rd-gatilho="opcao"]');
+    const bloco = screen
+      .getByTestId("trigger-move-on-reply-select")
+      .closest('[data-rd-gatilho="opcao"]');
     expect(bloco).not.toBeNull();
     // O campo principal (a etapa) fica FORA do bloco das opções.
     expect(bloco?.contains(screen.getByTestId("trigger-stage-select"))).toBe(false);
@@ -67,7 +74,9 @@ describe("Painel do gatilho — redesign ligado", () => {
 
   it("negócio criado: funil e etiqueta no mesmo bloco de opção", async () => {
     await painelDoGatilho({ kind: "lead_created" }, true);
-    const bloco = screen.getByTestId("trigger-lead-pipeline-select").closest('[data-rd-gatilho="opcao"]');
+    const bloco = screen
+      .getByTestId("trigger-lead-pipeline-select")
+      .closest('[data-rd-gatilho="opcao"]');
     expect(bloco).not.toBeNull();
     expect(bloco?.contains(screen.getByTestId("trigger-lead-tag"))).toBe(true);
   });
@@ -75,7 +84,10 @@ describe("Painel do gatilho — redesign ligado", () => {
 
 describe("Painel do gatilho — visual de antes", () => {
   it("nenhuma marca nova", async () => {
-    const painel = await painelDoGatilho({ kind: "stage_change", params: { stage_id: ETAPA } }, false);
+    const painel = await painelDoGatilho(
+      { kind: "stage_change", params: { stage_id: ETAPA } },
+      false,
+    );
     expect(painel.getAttribute("data-rd-gatilho")).toBeNull();
     expect(painel.querySelector("[data-rd-gatilho]")).toBeNull();
   });
