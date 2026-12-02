@@ -29099,6 +29099,7 @@ export const DICIONARIO: Traducoes = {
   "Adicionar etapa": { es: "Agregar etapa" },
   "Arrastar para mudar a ordem": { es: "Arrastrar para cambiar el orden" },
   "Cor da etapa": { es: "Color de la etapa" },
+  "Cor personalizada": { es: "Color personalizado" },
   "Marrom": { es: "Marrón" },
   "Tipo de": { es: "Tipo de" },
   "Arquivar etapa": { es: "Archivar etapa" },

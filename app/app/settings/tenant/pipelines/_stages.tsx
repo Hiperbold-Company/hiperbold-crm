@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -145,6 +145,84 @@ export function vizinhoAoMover(
 ): string | null {
   if (direcao === "subir") return etapas[i - 2]?.id ?? null;
   return etapas[i + 1]?.id ?? null;
+}
+
+const COR_HEX_VALIDA = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * A 7ª opção do seletor de cor da etapa: o seletor de cor do navegador.
+ * Enquanto a pessoa arrasta só o mostrador muda (`input`); a cor é gravada uma
+ * vez, no evento nativo `change`, que dispara ao fechar o seletor. Cor gravada
+ * fora da paleta aparece preenchida e marcada aqui.
+ */
+function CorPersonalizada({
+  etapaId,
+  nomeDaEtapa,
+  corGravada,
+  desabilitado,
+  aoEscolher,
+}: {
+  etapaId: string;
+  nomeDaEtapa: string;
+  corGravada: string | null | undefined;
+  desabilitado: boolean;
+  aoEscolher: (hex: string) => void;
+}) {
+  const t = useT();
+  const entrada = useRef<HTMLInputElement>(null);
+  const [rascunho, setRascunho] = useState<string | null>(null);
+  const foraDaPaleta =
+    typeof corGravada === "string" &&
+    COR_HEX_VALIDA.test(corGravada) &&
+    !CORES_DA_ETAPA.some((tom) => mesmaCor(corGravada, tom.hex));
+  const marcada = foraDaPaleta;
+  const mostrada = rascunho ?? (foraDaPaleta ? corGravada!.toLowerCase() : null);
+  const aoEscolherRef = useRef(aoEscolher);
+  const gravadaRef = useRef(corGravada);
+  useEffect(() => {
+    aoEscolherRef.current = aoEscolher;
+    gravadaRef.current = corGravada;
+  });
+
+  useEffect(() => {
+    const el = entrada.current;
+    if (!el) return;
+    const aoFechar = () => {
+      const hex = el.value.toLowerCase();
+      setRascunho(null);
+      if (!COR_HEX_VALIDA.test(hex) || mesmaCor(gravadaRef.current, hex)) return;
+      aoEscolherRef.current(hex);
+    };
+    el.addEventListener("change", aoFechar);
+    return () => el.removeEventListener("change", aoFechar);
+  }, []);
+
+  const nome = t("Cor personalizada");
+  return (
+    <label
+      title={nome}
+      className="relative flex size-[18px] flex-none cursor-pointer items-center justify-center rounded-full border border-dashed border-text-muted text-text-muted focus-within:ring-[3px] focus-within:ring-ring has-disabled:cursor-default"
+      style={{
+        backgroundColor: mostrada ?? undefined,
+        borderStyle: mostrada ? "solid" : undefined,
+        borderColor: mostrada ?? undefined,
+        boxShadow: marcada && mostrada ? `0 0 0 2px var(--color-surface), 0 0 0 4px ${mostrada}` : undefined,
+      }}
+    >
+      {!mostrada && <Plus size={10} aria-hidden="true" />}
+      <input
+        ref={entrada}
+        type="color"
+        aria-label={`${nome} — «${nomeDaEtapa}»`}
+        aria-pressed={marcada}
+        disabled={desabilitado}
+        data-testid={`cor-${etapaId}-personalizada`}
+        value={mostrada ?? "#808080"}
+        onChange={(e) => setRascunho(e.target.value)}
+        className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+      />
+    </label>
+  );
 }
 
 /** Passo do assistente que cada etapa representa — `mapeamento` do avesso. */
@@ -510,6 +588,13 @@ export function StagesSection({
             />
           );
         })}
+        <CorPersonalizada
+          etapaId={etapa.id}
+          nomeDaEtapa={etapa.name}
+          corGravada={etapa.color}
+          desabilitado={ocupado}
+          aoEscolher={(hex) => aplicar(etapa.id, { color: hex })}
+        />
       </div>
     );
     const fraseDoPasso =
