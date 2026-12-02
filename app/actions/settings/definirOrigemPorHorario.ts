@@ -15,6 +15,7 @@ import { audit } from "@/lib/audit";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { supportWriteError } from "@/lib/impersonate/support";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type ResultadoOrigemPorHorario =
@@ -38,23 +39,15 @@ export async function definirOrigemPorHorario(ligar: boolean): Promise<Resultado
   if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
 
   const admin = createAdminClient();
-  const { data: atual, error: erroLeitura } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", org.orgId)
-    .maybeSingle();
-  if (erroLeitura) return { ok: false, error: "erro_ao_gravar" };
-
-  // `settings` é jsonb compartilhado: ler, mesclar e gravar preserva o que não é nosso.
-  const settings = (atual?.settings ?? {}) as Record<string, unknown>;
-  const conversions = (settings.conversions ?? {}) as Record<string, unknown>;
-  const novo = {
-    ...settings,
-    conversions: { ...conversions, site_origin_by_click_time: entrada.data },
-  };
-
-  const { error } = await admin.from("organizations").update({ settings: novo }).eq("id", org.orgId);
-  if (error) return { ok: false, error: "erro_ao_gravar" };
+  // `settings` é jsonb compartilhado: só a folha `conversions.site_origin_by_click_time` é
+  // gravada, pelo banco (D-132), e o que não é nosso nunca volta do Node.
+  const gravado = await atualizarSettingDaOrganizacao(
+    admin,
+    org.orgId,
+    ["conversions", "site_origin_by_click_time"],
+    entrada.data,
+  );
+  if (!gravado.ok) return { ok: false, error: "erro_ao_gravar" };
 
   await audit({
     action: "conversions.site_origin_by_click_time_updated",

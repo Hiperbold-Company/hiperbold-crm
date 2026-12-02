@@ -38,6 +38,7 @@ import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { supportWriteError } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
 import { crmSettingsSchema } from "@/lib/schemas/settings";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Os dois campos são independentes: desligar a regra não apaga a janela. */
@@ -95,14 +96,21 @@ export async function definirClientePelaVenda(
     },
   };
 
-  const { error } = await admin.from("organizations").update({ settings: novo }).eq("id", org.orgId);
-  if (error) {
-    logger.error("[cliente-pela-venda] a gravação da opção falhou", {
-      organization_id: org.orgId,
-      code: error.code,
-      error: error.message,
-    });
-    return { ok: false, error: "erro_ao_gravar" };
+  // `novo` só serve ao retrato abaixo: a gravação é folha a folha, pelo banco
+  // (D-132), e o `settings` inteiro nunca volta do Node.
+  for (const [folha, valor] of [
+    ["cliente_pela_venda", entrada.data.ligado],
+    ["pos_venda_dias", entrada.data.posVendaDias],
+  ] as const) {
+    const gravado = await atualizarSettingDaOrganizacao(admin, org.orgId, ["crm", folha], valor);
+    if (!gravado.ok) {
+      logger.error("[cliente-pela-venda] a gravação da opção falhou", {
+        organization_id: org.orgId,
+        code: gravado.motivo,
+        error: gravado.detalhe,
+      });
+      return { ok: false, error: "erro_ao_gravar" };
+    }
   }
 
   await audit({

@@ -78,12 +78,14 @@ describe("a opção tem tela e tem caminho de escrita", () => {
     expect(pagina).toContain("podeAdministrarEmpresa(user, activeOrg)");
   });
 
-  it("a action MESCLA o jsonb em vez de substituí-lo", () => {
+  it("a action grava só a própria folha do jsonb, pelo banco (D-132)", () => {
     // `settings` é compartilhado: substituir apagaria `cliente_pela_agenda`,
-    // `routing`, `visibility_mode`, `art15` e o que mais estivesse gravado.
+    // `routing`, `visibility_mode`, `art15` e o que mais estivesse gravado —
+    // e regravar o objeto mesclado ainda perderia a escrita simultânea do outro.
     const action = ler("app/actions/settings/definirTelefoneDeFichaVazia.ts");
-    expect(action).toContain("...settings,");
-    expect(action).toContain("...crm,");
+    expect(action).toContain("atualizarSettingDaOrganizacao(");
+    expect(action).toContain('["crm", "telefone_de_ficha_vazia"]');
+    expect(action).not.toContain("update({ settings");
     expect(action).toContain('"crm.telefone_de_ficha_vazia_alterado"');
   });
 

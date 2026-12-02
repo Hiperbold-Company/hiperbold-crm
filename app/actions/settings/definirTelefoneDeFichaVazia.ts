@@ -35,6 +35,7 @@ import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { supportWriteError } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type ResultadoTelefoneDeFichaVazia =
@@ -66,23 +67,19 @@ export async function definirTelefoneDeFichaVazia(
   if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
 
   const admin = createAdminClient();
-  const { data: atual, error: erroLeitura } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", org.orgId)
-    .maybeSingle();
-  if (erroLeitura) return { ok: false, error: "erro_ao_gravar" };
-
-  const settings = (atual?.settings ?? {}) as Record<string, unknown>;
-  const crm = (settings.crm ?? {}) as Record<string, unknown>;
-  const novo = { ...settings, crm: { ...crm, telefone_de_ficha_vazia: entrada.data } };
-
-  const { error } = await admin.from("organizations").update({ settings: novo }).eq("id", org.orgId);
-  if (error) {
+  // Só a folha `crm.telefone_de_ficha_vazia`, pelo banco (D-132): regravar o
+  // `settings` inteiro apagaria, numa escrita simultânea, o que outra tela salvou.
+  const gravado = await atualizarSettingDaOrganizacao(
+    admin,
+    org.orgId,
+    ["crm", "telefone_de_ficha_vazia"],
+    entrada.data,
+  );
+  if (!gravado.ok) {
     logger.error("[telefone-de-ficha-vazia] a gravação da opção falhou", {
       organization_id: org.orgId,
-      code: error.code,
-      error: error.message,
+      code: gravado.motivo,
+      error: gravado.detalhe,
     });
     return { ok: false, error: "erro_ao_gravar" };
   }

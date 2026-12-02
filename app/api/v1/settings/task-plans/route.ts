@@ -26,6 +26,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { portaDaAplicacao } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { contarNegociosRodando, lePlanosDoSettings, planosSchema } from "@/lib/tarefas/plano";
 
@@ -114,20 +115,10 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     }
   }
 
-  const { data: atual, error: erroLeitura } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", authz.org.orgId)
-    .maybeSingle();
-  if (erroLeitura) return falhaInterna("internal_error", erroLeitura, { requestId });
-
-  const settings = ((atual as { settings?: Record<string, unknown> } | null)?.settings ??
-    {}) as Record<string, unknown>;
-  const { error } = await admin
-    .from("organizations")
-    .update({ settings: { ...settings, task_plans: parsed.data } })
-    .eq("id", authz.org.orgId);
-  if (error) return falhaInterna("internal_error", error, { requestId });
+  // Só a chave `task_plans`, pelo banco (D-132): regravar o `settings` inteiro apagaria,
+  // numa escrita simultânea, a chave que outra tela acabou de salvar.
+  const gravado = await atualizarSettingDaOrganizacao(admin, authz.org.orgId, ["task_plans"], parsed.data);
+  if (!gravado.ok) return falhaInterna("internal_error", gravado.detalhe ?? gravado.motivo, { requestId });
 
   void audit({
     action: "task_plans.settings_updated",

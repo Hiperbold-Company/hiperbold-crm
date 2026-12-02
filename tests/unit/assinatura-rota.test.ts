@@ -13,6 +13,7 @@ import { audit } from "@/lib/audit";
 import { fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { ROLE_RANK, type AuthUser, type Role } from "@/lib/auth/types";
+import { aplicarSetting, type ChamadaDoSetting } from "@/tests/helpers/setting-da-organizacao";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
@@ -44,6 +45,12 @@ vi.mock("@/lib/supabase/admin", () => ({
         },
       }),
     }),
+    // D-132: a rota grava só a própria chave pela função do banco.
+    rpc: async (nome: string, args: ChamadaDoSetting) => {
+      estado.updates.push({ rpc: nome, ...args });
+      estado.settings = aplicarSetting(estado.settings, args.p_caminho, args.p_valor);
+      return { data: 1, error: null };
+    },
   }),
 }));
 
@@ -101,6 +108,23 @@ describe("/api/v1/settings/assinatura", () => {
     expect(vi.mocked(audit)).toHaveBeenCalledWith(
       expect.objectContaining({ action: "settings.message_signature_updated", organizationId: ORG }),
     );
+  });
+
+  it("PATCH grava SÓ a chave dela pela função do banco, sem mandar as outras (D-132)", async () => {
+    sessao("manager");
+    const res = await patch({ humanos: true, ia: false, nome_ia: "Bia" });
+    expect(res.status).toBe(200);
+    expect(estado.updates).toEqual([
+      {
+        rpc: "fn_atualizar_setting_da_organizacao",
+        p_org: ORG,
+        p_caminho: ["assinatura_mensagens"],
+        p_valor: { humanos: true, ia: false, nome_ia: "Bia", por_agente: false },
+      },
+    ]);
+    // Nenhuma outra chave do settings sai do Node: uma escrita simultânea delas não é desfeita.
+    expect(JSON.stringify(estado.updates)).not.toContain("round_robin");
+    expect(JSON.stringify(estado.updates)).not.toContain("campanhas");
   });
 
   it("PATCH grava o interruptor `por_agente` (#3310), e o GET o devolve", async () => {

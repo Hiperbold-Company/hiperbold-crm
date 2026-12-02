@@ -6,6 +6,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { moduloLigado } from "@/lib/instalacao/modulos";
+import { aplicarSetting, type ChamadaDoSetting } from "@/tests/helpers/setting-da-organizacao";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
@@ -25,8 +26,16 @@ function montarMundo(storedProposals: Record<string, unknown> = {}) {
   } as never);
 
   let gravado: Record<string, unknown> | null = null;
-  const settings = { proposals: storedProposals };
+  let settings: Record<string, unknown> = { proposals: storedProposals };
+  const rpcs: ChamadaDoSetting[] = [];
   const client = {
+    // D-132: cada campo vai à própria folha pela função do banco.
+    rpc: async (_nome: string, args: ChamadaDoSetting) => {
+      rpcs.push(args);
+      settings = aplicarSetting(settings, args.p_caminho, args.p_valor);
+      gravado = settings.proposals as Record<string, unknown>;
+      return { data: 1, error: null };
+    },
     from: (tabela: string) => {
       if (tabela !== "organizations") throw new Error(`tabela não mockada: ${tabela}`);
       return {
@@ -51,6 +60,7 @@ function montarMundo(storedProposals: Record<string, unknown> = {}) {
     get gravado() {
       return gravado;
     },
+    rpcs,
     async GET() {
       const { GET } = await import("./route");
       const res = await GET();
@@ -103,6 +113,25 @@ describe("PATCH /api/v1/settings/proposals", () => {
     const res = await mundo.PATCH({ enabled: true, default_valid_days: 20, default_conditions: null });
     expect(res.status).toBe(200);
     expect(mundo.gravado).toMatchObject({ default_valid_days: 20, followup_dias: 7 });
+  });
+
+  it("grava cada campo na própria folha e nunca manda modelos_ocultos nem outras chaves (D-132)", async () => {
+    const mundo = montarMundo({ followup_dias: 7, modelos_ocultos: ["padrao"] });
+    const res = await mundo.PATCH({ enabled: true, default_valid_days: 20, default_conditions: "Pix" });
+    expect(res.status).toBe(200);
+    expect(mundo.rpcs).toEqual([
+      { p_org: ORG_ID, p_caminho: ["proposals", "enabled"], p_valor: true },
+      { p_org: ORG_ID, p_caminho: ["proposals", "default_valid_days"], p_valor: 20 },
+      { p_org: ORG_ID, p_caminho: ["proposals", "default_conditions"], p_valor: "Pix" },
+    ]);
+    expect(JSON.stringify(mundo.rpcs)).not.toContain("modelos_ocultos");
+    expect(mundo.gravado).toEqual({
+      followup_dias: 7,
+      modelos_ocultos: ["padrao"],
+      enabled: true,
+      default_valid_days: 20,
+      default_conditions: "Pix",
+    });
   });
 
   it("followup_dias inválido (negativo): 422, nada gravado", async () => {

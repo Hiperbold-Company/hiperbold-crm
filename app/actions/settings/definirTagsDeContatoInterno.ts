@@ -35,6 +35,7 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { normalizarTags, TAMANHO_MAXIMO_DA_TAG } from "@/lib/contacts/tag-normalizada";
 import { supportWriteError } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Teto da lista. Etiquetas são vocabulário, não uma planilha; 50 é folgado. */
@@ -78,31 +79,14 @@ export async function definirTagsDeContatoInterno(
   const tags = normalizarTags(entrada.data.tags);
 
   const admin = createAdminClient();
-  const { data: atual, error: erroLeitura } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", org.orgId)
-    .maybeSingle();
-  if (erroLeitura) {
-    logger.error("[tags-internas] leitura da organização falhou", {
-      organization_id: org.orgId,
-      code: erroLeitura.code,
-      error: erroLeitura.message,
-    });
-    return { ok: false, error: "erro_ao_gravar" };
-  }
-
-  // `settings` é jsonb compartilhado: ler, mesclar e gravar preserva o que não é nosso.
-  const settings = (atual?.settings ?? {}) as Record<string, unknown>;
-  const crm = (settings.crm ?? {}) as Record<string, unknown>;
-  const novo = { ...settings, crm: { ...crm, internal_contact_tags: tags } };
-
-  const { error } = await admin.from("organizations").update({ settings: novo }).eq("id", org.orgId);
-  if (error) {
+  // `settings` é jsonb compartilhado: só a folha `crm.internal_contact_tags` é gravada,
+  // pelo banco (D-132), e o que não é nosso nunca volta do Node.
+  const gravado = await atualizarSettingDaOrganizacao(admin, org.orgId, ["crm", "internal_contact_tags"], tags);
+  if (!gravado.ok) {
     logger.error("[tags-internas] gravação falhou", {
       organization_id: org.orgId,
-      code: error.code,
-      error: error.message,
+      code: gravado.motivo,
+      error: gravado.detalhe,
     });
     return { ok: false, error: "erro_ao_gravar" };
   }

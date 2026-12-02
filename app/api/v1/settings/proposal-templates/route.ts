@@ -14,6 +14,7 @@ import { proximaVersao, secaoSchema, secoesParaGravar } from "@/lib/propostas/mo
 import { ROTULO_DO_MODELO } from "@/lib/propostas/modelos/rotulos";
 import { slugDaEmpresa, validarModelo } from "@/lib/propostas/modelos/validar-modelo";
 import { sePropostasDesligadas } from "@/lib/propostas/porta";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -90,10 +91,10 @@ export async function POST(req: NextRequest): Promise<Response> {
       parsed.data.acao === "ocultar"
         ? [...new Set([...ocultosAtual, slug])]
         : ocultosAtual.filter((s) => s !== slug);
-    const settingsMesclado = { ...settingsAtual, proposals: { ...proposalsAtual, modelos_ocultos: lista } };
-
-    const { error } = await admin.from("organizations").update({ settings: settingsMesclado }).eq("id", orgId);
-    if (error) return fail("internal_error", t("Falha ao salvar."), 500, { requestId });
+    // Só a folha `proposals.modelos_ocultos`, pelo banco (D-132): nem o `settings`
+    // nem o `proposals` inteiros voltam do Node.
+    const gravado = await atualizarSettingDaOrganizacao(admin, orgId, ["proposals", "modelos_ocultos"], lista);
+    if (!gravado.ok) return fail("internal_error", t("Falha ao salvar."), 500, { requestId });
 
     void audit({
       action: parsed.data.acao === "ocultar" ? "proposal_template.hidden" : "proposal_template.shown",

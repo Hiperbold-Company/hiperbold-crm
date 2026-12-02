@@ -17,6 +17,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { assinaturaEntradaSchema, configAssinatura } from "@/lib/messaging/assinatura";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -64,11 +65,14 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   const nova = { ...parsed.data, por_agente: parsed.data.por_agente ?? configAssinatura(lido.settings).porAgente };
 
   // Cliente admin: a RLS de `organizations` só deixa platform admin escrever.
-  const { error } = await createAdminClient()
-    .from("organizations")
-    .update({ settings: { ...lido.settings, assinatura_mensagens: nova } })
-    .eq("id", authz.org.orgId);
-  if (error) return falhaInterna("internal_error", error, { requestId });
+  // Só a chave `assinatura_mensagens`, pelo banco (D-132): o resto do `settings` não volta do Node.
+  const gravado = await atualizarSettingDaOrganizacao(
+    createAdminClient(),
+    authz.org.orgId,
+    ["assinatura_mensagens"],
+    nova,
+  );
+  if (!gravado.ok) return falhaInterna("internal_error", gravado.detalhe ?? gravado.motivo, { requestId });
 
   void audit({
     action: "settings.message_signature_updated",

@@ -21,6 +21,7 @@ import {
   conteudoNaTelaBloqueadaWriteSchema,
   type ConteudoNaTelaBloqueada,
 } from "@/lib/schemas/settings";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Códigos, e não frases: a tela traduz. */
@@ -62,10 +63,14 @@ export async function definirConteudoNaTelaBloqueada(valor: ConteudoNaTelaBloque
   const anterior = conteudoNaTelaBloqueada(settings);
   if (anterior === entrada.data) return { ok: true, valor: anterior, mudou: false };
 
-  const notificacoes = (settings.notificacoes ?? {}) as Record<string, unknown>;
-  const novo = { ...settings, notificacoes: { ...notificacoes, conteudo_na_tela_bloqueada: entrada.data } };
-  const { error } = await admin.from("organizations").update({ settings: novo }).eq("id", org.orgId);
-  if (error) return { ok: false, erro: "falha" };
+  // Só a folha `notificacoes.conteudo_na_tela_bloqueada`, pelo banco (D-132).
+  const gravado = await atualizarSettingDaOrganizacao(
+    admin,
+    org.orgId,
+    ["notificacoes", "conteudo_na_tela_bloqueada"],
+    entrada.data,
+  );
+  if (!gravado.ok) return { ok: false, erro: "falha" };
 
   await audit({
     action: "notificacoes.tela_bloqueada_alterada",
