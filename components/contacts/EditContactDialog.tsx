@@ -6,6 +6,7 @@ import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { roleAtLeast } from "@/lib/auth/types";
 import { PAIS_PADRAO, perfilDoPais, validaDocumentoDoContato } from "@/lib/legal/perfil-do-pais";
+import { useRedesign } from "@/lib/redesign/contexto";
 import {
   Dialog,
   DialogContent,
@@ -142,6 +143,7 @@ export function EditContactDialog({
       document_type: "",
     },
   });
+  const redesign = useRedesign();
   const tiposDeDocumento = perfil.tiposDeDocumento ?? [];
   const comSeletor = tiposDeDocumento.length > 0;
   const tipoEscolhido = useWatch({ control: form.control, name: "document_type" }) ?? "";
@@ -348,9 +350,15 @@ export function EditContactDialog({
                   </select>
                 </>
               )}
-              <Label htmlFor="ec-cpf">
-                {comSeletor ? t("Número do documento") : t(perfil.documento.rotulo)}
-              </Label>
+              <div className="flex items-center gap-2">
+                <Label htmlFor="ec-cpf">
+                  {comSeletor ? t("Número do documento") : t(perfil.documento.rotulo)}
+                </Label>
+                {/* Redesign (v49): o documento gravado vira etiqueta ao lado do rótulo. */}
+                {redesign && contact.cpf_available ? (
+                  <span data-rd-documento="etiqueta">{t("Cadastrado")}</span>
+                ) : null}
+              </div>
               <Input
                 id="ec-cpf"
                 autoComplete="off"

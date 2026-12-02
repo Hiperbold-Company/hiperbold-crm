@@ -3839,6 +3839,60 @@
   font-size: 14px;
 }
 
+/* ---- Documento do titular (ficha e edição): etiqueta, ação e motivo ---- */
+[data-redesign="ligado"] span[data-rd-documento="etiqueta"] {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] button[data-rd-documento="acao"] {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  color: var(--color-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] button[data-rd-documento="acao"]:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+[data-redesign="ligado"] form[data-rd-documento="motivo"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] form[data-rd-documento="motivo"] > * {
+  margin-top: 0;
+}
+[data-redesign="ligado"] form[data-rd-documento="motivo"] > label {
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-redesign="ligado"] form[data-rd-documento="motivo"] > input {
+  height: 38px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-background);
+  font-size: 14px;
+}
+[data-redesign="ligado"] form[data-rd-documento="motivo"] > span:last-child {
+  justify-content: flex-end;
+}
+
 /* ---- Campanhas: filtro sem caixa, lista de cartões (.linha) ----------- */
 @media (width >= 48rem) {
   [data-redesign="ligado"] :is([data-rd-contatos="campanhas"], [data-rd-contatos="importacoes"]) {
