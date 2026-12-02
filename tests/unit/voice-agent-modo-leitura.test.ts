@@ -98,7 +98,14 @@ function adminStub(opts: {
             }),
           }),
           update: () => ({
-            eq: async () => ({ data: null, error: null }),
+            // Serve às duas formas: `await update().eq()` e o claim atômico
+            // `update().eq().in("status", …).select("id")`.
+            eq: () =>
+              Object.assign(Promise.resolve({ data: null, error: null }), {
+                in: () => ({
+                  select: async () => ({ data: [{ id: "call-1" }], error: null }),
+                }),
+              }),
           }),
         };
       }

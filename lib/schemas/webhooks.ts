@@ -103,6 +103,14 @@ export const ENTIDADE_ESPERADA_POR_GATILHO = {
   // regras do mesmo gatilho com N diferentes disparariam juntas.
   "lead.silent_for": "crm_lead",
   "lead.stage_stale": "crm_lead",
+  // A LIGAÇÃO RECEBIDA QUE NINGUÉM ATENDEU. Nasce do worker de voz SIP
+  // (`workers/voice-agent`, via `lib/voip/evento-de-ligacao-perdida.ts`), que é
+  // quem encerra a linha `ringing` como `timeout`. A entidade é o CONTATO — é
+  // ele que a ação de WhatsApp precisa no contexto do motor; o telefone e o
+  // `call_id` viajam no payload. O par `(voice_call.missed, contact)` é
+  // conhecido por `fn_service_event_contact` desde a migration 1066, e o
+  // `emit_event` o reserva ao servidor.
+  "voice_call.missed": "contact",
 } as const;
 
 export type GatilhoDeAutomacao = keyof typeof ENTIDADE_ESPERADA_POR_GATILHO;

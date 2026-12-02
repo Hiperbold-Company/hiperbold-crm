@@ -3,6 +3,7 @@
  * de atividade (UI-T4) importa os mesmos mapas, nunca redeclara os textos.
  */
 import type { TRIGGER_EVENTS } from "@/lib/schemas/webhooks";
+import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
 
 export type TriggerEvent = (typeof TRIGGER_EVENTS)[number];
 export type ActionType =
@@ -67,6 +68,9 @@ export const TRIGGER_LABELS: Record<TriggerEvent, string> = {
   // funil) ficam embaixo, na configuração da regra.
   "lead.silent_for": "Quando ficar N dias sem mensagem",
   "lead.stage_stale": "Quando um lead ficar N dias na mesma etapa",
+  // A frase diz o DESFECHO para quem ligou ("não for atendida"). "Recebida"
+  // separa da ligação FEITA que ninguém atendeu — essa não dispara o gatilho.
+  "voice_call.missed": "Quando uma ligação recebida não for atendida",
 };
 
 export const ACTION_LABELS: Record<ActionType, string> = {
@@ -94,3 +98,23 @@ export const ACTION_LABELS: Record<ActionType, string> = {
   // lê a lista precisa saber que quem recebe é GENTE DA CASA, não o cliente.
   notify_team: "Mensagem para a equipe (resumo do negócio ganho)",
 };
+
+/**
+ * O gatilho que só dispara com uma capacidade da organização ligada. A ligação
+ * perdida nasce do worker de voz, e quem não usa telefonia (o padrão) veria uma
+ * opção que nunca dispara. A capacidade vem de `capacidades_ligadas`, decidida
+ * no servidor (`app/app/layout.tsx`). O gatilho JÁ gravado na regra (`atual`)
+ * continua na lista, porque o que está salvo não some da tela.
+ */
+const CAPACIDADE_DO_GATILHO: Partial<Record<TriggerEvent, CapacidadeDaOrganizacao>> = {
+  "voice_call.missed": "telefonia",
+};
+
+export function gatilhoOferecido(
+  ev: TriggerEvent,
+  capacidadesLigadas: readonly string[] | undefined,
+  atual?: string,
+): boolean {
+  const capacidade = CAPACIDADE_DO_GATILHO[ev];
+  return !capacidade || ev === atual || (capacidadesLigadas ?? []).includes(capacidade);
+}

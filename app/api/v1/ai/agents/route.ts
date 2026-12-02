@@ -4,7 +4,12 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  *                            Inclui kind, priority, published_version_id, paused_at, operation_mode, operation_revision, archived_at,
  *                            e o provider/model da VERSÃO PUBLICADA (ver abaixo).
  *                            Filtro `?include_archived=true` opcional.
- * POST /api/v1/ai/agents  — create agent (admin). UM caminho de escrita.
+ * POST /api/v1/ai/agents  — create agent (admin).
+ *                            Voz (`channel: "voice"`, aba Telefone): cria o
+ *                              cadastro DESATIVADO e sem versão — a telefonia lê
+ *                              o próprio cadastro (`criarAgenteDeVoz`). O teto de
+ *                              agentes do plano vale igual (trava no banco).
+ *                            Mensagens: UM caminho de escrita.
  *                            Mode A (corpo legado, Spec 05 / EPIC-06): body sem
  *                              `version` → o corpo é CONVERTIDO num `version`
  *                              (ver `corpoLegadoComoCorpoDeCriacao`) e segue o
@@ -28,7 +33,7 @@ import { respostaDeRecusa } from "@/lib/api/recusa";
 import { ok, fail } from "@/lib/api/wrappers";
 import { autorizarAdministracao, pessoaResponsavel, traducaoDe } from "@/lib/api/auth-dual-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { criarAgenteMcp, listarAgentes } from "@/lib/ai/agents/administracao";
+import { criarAgenteDeVoz, criarAgenteMcp, listarAgentes } from "@/lib/ai/agents/administracao";
 import { agentCreateSchema } from "@/lib/ai/guardrails-schema";
 import { corpoLegadoComoCorpoDeCriacao } from "@/lib/ai/agents/legado-para-versao";
 import { escolherModeloNoCatalogo } from "@/lib/ai/agents/escolher-modelo";
@@ -164,6 +169,20 @@ export async function POST(req: NextRequest): Promise<Response> {
     responsavel,
     requestId,
   };
+
+  if (typeof rawBody === "object" && rawBody !== null && (rawBody as { channel?: unknown }).channel === "voice") {
+    try {
+      return await criarComChaveOpcional(req, authz, {
+        requestId,
+        endpoint: "/api/v1/ai/agents",
+        corpo: rawBody,
+        t,
+        executar: () => criarAgenteDeVoz(deps, rawBody),
+      });
+    } catch (err) {
+      return respostaDeRecusa(err, requestId);
+    }
+  }
 
   if (wantsMcp) {
     // Agente `mcp_agent` + versão 1 em rascunho: o efeito vive em `lib/ai/agents/administracao.ts`

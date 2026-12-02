@@ -5,6 +5,7 @@
 import { z } from "zod";
 
 import { DEFAULT_SENTIMENT_THRESHOLD } from "@/lib/ai/prompts/sentiment";
+import { PADRAO_VOICE_ID } from "@/lib/ai/voz/voice-id";
 
 // ---------------------------------------------------------------------------
 // Models permitidos (Vercel AI Gateway)
@@ -145,6 +146,22 @@ export const agentConfigSchema = z.object({
   voice_speed: z.number().min(0.25).max(1.5).default(0.85),
   voice_model: agentVoiceModelSchema.default("gpt-realtime"),
   /**
+   * A voz do AGENTE para a resposta falada por TTS (#4228) — `voice_id` do
+   * ElevenLabs, DIFERENTE de `voice` acima, que é a da Realtime (OpenAI) do
+   * canal de ligação. `null`/ausente = herda a voz da organização
+   * (`organizations.settings.voz.voice_id`), o comportamento de antes.
+   *
+   * Sem `.default()` de propósito: um PATCH de outra chave não pode regravar a
+   * voz de todo agente que nunca escolheu (mesmo motivo de `sentiment_threshold`).
+   *
+   * O FORMATO (`PADRAO_VOICE_ID`) é cobrado na ESCRITA, em
+   * `agentConfigPatchSchema`. Aqui, que também é o schema de LEITURA (editor e
+   * agente de voz fazem `safeParse` do config inteiro), um valor antigo fora do
+   * padrão vira `null` — herda a voz da organização — em vez de reprovar o
+   * config inteiro e jogar o agente nos defaults.
+   */
+  voz_voice_id: z.string().trim().regex(PADRAO_VOICE_ID).nullable().optional().catch(null),
+  /**
    * Aceita os comandos de controle `#on`/`#off` enviados pelo CELULAR do
    * operador (C-076)? `false` (default do produto) = o ingest NÃO reconhece os
    * comandos; qualquer mensagem do celular continua pausando a IA normalmente.
@@ -162,6 +179,15 @@ export const agentConfigSchema = z.object({
    * Só quem é admin grava `config` (rota PATCH e RLS de `ai_agents`).
    */
   mcp_externo_no_atendimento: z.boolean().default(false),
+  /**
+   * O agente de VOZ consulta e marca a agenda durante a ligação?
+   * `false` (default) = a ligação não recebe ferramenta de agenda nenhuma, nem
+   * de consulta. A voz não tem versão nem `tool_ids` (ver `getActiveVoiceAgent`),
+   * então a chave mora aqui, como `mcp_externo_no_atendimento`: quem administra
+   * liga na aba Voz do agente. Marcar ainda exige o "sim" de quem ligou depois
+   * de ouvir dia e hora (`workers/voice-agent/audioSocketBridge.ts`).
+   */
+  agenda_na_ligacao: z.boolean().default(false),
 });
 export type AgentConfig = z.infer<typeof agentConfigSchema>;
 
@@ -177,6 +203,7 @@ export const AGENT_CONFIG_DEFAULTS: AgentConfig = {
   aceita_comandos_celular: false,
   mcp_externo_no_atendimento: false,
   sentiment_threshold: DEFAULT_SENTIMENT_THRESHOLD,
+  agenda_na_ligacao: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -202,9 +229,12 @@ export const agentConfigPatchSchema = agentConfigSchema
     voice_model: cfg.voice_model.removeDefault(),
     aceita_comandos_celular: cfg.aceita_comandos_celular.removeDefault(),
     mcp_externo_no_atendimento: cfg.mcp_externo_no_atendimento.removeDefault(),
+    agenda_na_ligacao: cfg.agenda_na_ligacao.removeDefault(),
     // Sem `.default()`, senão um PATCH de outra chave reescrevia o limiar de
     // todo agente que nunca o configurou — o mesmo defeito de #1631.
     sentiment_threshold: cfg.sentiment_threshold.removeDefault(),
+    // Na escrita o formato reprova (422) em vez de virar `null` em silêncio.
+    voz_voice_id: z.string().trim().regex(PADRAO_VOICE_ID).nullable(),
   })
   .partial();
 
@@ -238,6 +268,19 @@ export const agentCreateSchema = z
   })
   .strict();
 export type AgentCreate = z.infer<typeof agentCreateSchema>;
+
+/**
+ * Criação de agente de VOZ (aba Telefone). A telefonia lê o próprio cadastro
+ * (`ai_agents.system_prompt`, `is_active`) e não usa versão: por isso só nome,
+ * descrição e prompt. Nasce desativado; quem liga é o editor de voz.
+ */
+export const agenteDeVozCreateSchema = agentCreateSchema
+  .pick({ description: true, system_prompt: true })
+  .extend({
+    channel: z.literal("voice"),
+    name: z.string().trim().min(2).max(120),
+  })
+  .strict();
 
 // ---------------------------------------------------------------------------
 // Placeholders disponíveis no system prompt (helper UI)

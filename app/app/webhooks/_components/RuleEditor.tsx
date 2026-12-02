@@ -62,7 +62,8 @@ import {
   type AutomationRuleRow,
 } from "@/hooks/webhooks/useAutomationRules";
 import { usePipelines, usePipelineStages, useWebhookSources } from "@/hooks/webhooks/useWebhookSources";
-import { TRIGGER_LABELS, ACTION_LABELS, type TriggerEvent, type ActionType } from "./labels";
+import { TRIGGER_LABELS, ACTION_LABELS, gatilhoOferecido, type TriggerEvent, type ActionType } from "./labels";
+import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { ActionConfigForm, defaultActionConfig, type ActionItem } from "./ActionConfigForm";
 import { EtapaDeQualquerFunil } from "./EtapaDeQualquerFunil";
 import { ValorDaCondicaoDoContato } from "./CondicaoDoContato";
@@ -74,6 +75,9 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   rule: AutomationRuleRow | null;
 }
+
+/** O intervalo por contato com que nasce a regra NOVA do gatilho de ligação não atendida. */
+export const HORAS_PADRAO_DA_LIGACAO_PERDIDA = 24;
 
 export type Op = ConditionOp;
 
@@ -214,6 +218,9 @@ export const CURATED_FIELDS: Record<TriggerEvent, CuratedField[]> = {
   // funil (via etapa/tags) e tags do contato.
   "lead.silent_for": LEAD_FIELDS,
   "lead.stage_stale": [...LEAD_FIELDS, STAGE_FIELD],
+  // As condições são as do CONTATO: quem monta a regra quer filtrar QUEM ligou
+  // (tags, nome), e o fato em si (a ligação perdida) já é o gatilho.
+  "voice_call.missed": CONTACT_FIELDS,
 };
 
 export const OP_LABELS: Record<Op, string> = {
@@ -297,6 +304,7 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
   const redesign = useRedesign();
   const limitePorContato = (conteudo: React.ReactNode) =>
     redesign ? <div data-rd-regras="limite">{conteudo}</div> : conteudo;
+  const capacidadesLigadas = useActiveOrg()?.capacidades_ligadas ?? [];
   const isEdit = !!rule;
   const [name, setName] = React.useState("");
   const [triggerEvent, setTriggerEvent] = React.useState<TriggerEvent | "">("");
@@ -423,6 +431,9 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
     triggerEvent === GATILHO_SILENCIO || triggerEvent === GATILHO_ETAPA_PARADA;
   const ehGatilhoDeNovoContato = triggerEvent === "lead.created";
   const ehGatilhoDoAniversario = triggerEvent === "contact.birthday";
+  // Ligação recebida não atendida: quem liga várias vezes seguidas não pode receber uma mensagem
+  // por chamada. A regra NOVA com este gatilho nasce com 24 h de intervalo por contato.
+  const ehGatilhoDeLigacaoPerdida = triggerEvent === "voice_call.missed";
   const camposDeData = camposDeDataDoNegocio(
     (pipelinesRes?.data ?? []).find((p) => p.id === configDaData.pipeline_id)?.settings ?? null,
   );
@@ -542,6 +553,20 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 if (horas === null) delete config.repetir_apos_horas;
                 return config;
               })()
+            : ehGatilhoDeLigacaoPerdida
+              ? (() => {
+                  // Só o intervalo por contato, pela mesma régua do contato novo:
+                  // vazio APAGA a chave depois do merge (senão não daria para desligar).
+                  const horas = horasDoIntervaloDaTela(repetirAposHoras, umaVezPorContato);
+                  const config = configAoSalvarDaTela({
+                    gatilhoDaRegra: rule?.trigger_event,
+                    configDaRegra: rule?.trigger_config,
+                    gatilhoDaTela: triggerEvent,
+                    configDaTela: horas !== null ? { repetir_apos_horas: horas } : {},
+                  });
+                  if (horas === null) delete config.repetir_apos_horas;
+                  return config;
+                })()
             : ehGatilhoDoAniversario
               ? configAoSalvarDaTela({
                   gatilhoDaRegra: rule?.trigger_event,
@@ -625,13 +650,17 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 setModoDasCondicoes("todas");
                 setAdvancedRows({});
                 if (v !== "lead.created") setWebhookSourceId(QUALQUER_FONTE);
+                if (!rule && v === "voice_call.missed") {
+                  setUmaVezPorContato(false);
+                  setRepetirAposHoras(String(HORAS_PADRAO_DA_LIGACAO_PERDIDA));
+                }
               }}
             >
               <SelectTrigger>
                 <SelectValue placeholder={t("Escolha o gatilho")} />
               </SelectTrigger>
               <SelectContent>
-                {TRIGGER_EVENTS.map((ev) => (
+                {TRIGGER_EVENTS.filter((ev) => gatilhoOferecido(ev, capacidadesLigadas, triggerEvent)).map((ev) => (
                   <SelectItem key={ev} value={ev}>
                     {t(TRIGGER_LABELS[ev])}
                   </SelectItem>
@@ -704,6 +733,28 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 </div>
                     </>,
                 )}
+              </div>
+            ) : null}
+
+            {ehGatilhoDeLigacaoPerdida ? (
+              <div className="space-y-1 rounded-sm border border-border p-3">
+                <Label htmlFor="repetir-apos-horas-ligacao">
+                  {t("Não repetir para o mesmo contato por (horas)")}
+                </Label>
+                <Input
+                  id="repetir-apos-horas-ligacao"
+                  type="number"
+                  inputMode="numeric"
+                  className="w-40"
+                  value={repetirAposHoras}
+                  min={INTERVALO_POR_CONTATO_MIN_HORAS}
+                  max={INTERVALO_POR_CONTATO_MAX_HORAS}
+                  disabled={umaVezPorContato}
+                  onChange={(e) => setRepetirAposHoras(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t("Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.")}
+                </p>
               </div>
             ) : null}
 

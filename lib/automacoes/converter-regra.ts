@@ -81,6 +81,7 @@ export const GATILHOS_SEM_EQUIVALENTE: Record<string, string> = {
   "lead.silent_for":
     'O gatilho "negócio em silêncio" conta o tempo de outro jeito nas automações novas.',
   "lead.stage_stale": 'O gatilho "negócio parado na etapa" ainda não existe nas automações novas.',
+  "voice_call.missed": 'O gatilho "ligação recebida não atendida" ainda não existe nas automações novas.',
   // Prova (medida em 10/11/2026): o motor antigo dispara em TODO `message.received` (lib/automation/engine.ts não filtra
   // tipo nem idade; lib/automation/engine.handler.ts:25 só pula canal desativado), e o gatilho novo descarta reação e
   // tipo não suportado (gatilhos.ts:257), mensagem com mais de 10 min (gatilhos.handler.ts, mensagemPodeDisparar) e

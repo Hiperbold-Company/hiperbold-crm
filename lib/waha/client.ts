@@ -149,10 +149,18 @@ function aplicarAcervoNaConfig(config: Record<string, unknown>, guardar: boolean
 }
 
 /**
- * Eventos do webhook POR SESSÃO — os mesmos que o webhook global do compose
- * assina (`WHATSAPP_HOOK_EVENTS` em docker-compose.prod.yml), e os mesmos que a
- * ingestão trata (`lib/waha/ingest.ts`). `state.change` está marcado como
- * obsoleto na doc do WAHA, mas segue reconhecido e a ingestão ainda o trata.
+ * Eventos do webhook POR SESSÃO — os que a ingestão trata (`lib/waha/ingest.ts`)
+ * e que o webhook global do compose também assina (`WHATSAPP_HOOK_EVENTS` em
+ * docker-compose.prod.yml). `state.change` está marcado como obsoleto na doc do
+ * WAHA, mas segue reconhecido e a ingestão ainda o trata.
+ *
+ * `call.received` fica DE FORA de propósito, embora o global o assine. A
+ * conferência do webhook da sessão compara esta lista com a config gravada no
+ * WAHA; acrescentar um evento aqui faria toda sessão existente divergir e cada
+ * número por QR ser reiniciado uma vez na próxima reconexão — por uma função
+ * (bloquear chamadas recebidas) que ainda está escondida. Por isso o bloqueio
+ * de chamadas depende do webhook GLOBAL: só recusa nas instalações em que o
+ * global está configurado e entrega `call.received` ao CRM.
  */
 export const EVENTOS_DO_WEBHOOK_DA_SESSAO = [
   "message.any", "message.ack", "message.edited", "message.revoked",
@@ -1220,6 +1228,25 @@ export class WahaClient {
       },
       body: JSON.stringify({ session, chatId }),
     });
+    if (!res.ok) throw new Error(`waha_${res.status}`);
+  }
+
+  /**
+   * Recusa uma chamada de voz recebida (`POST /api/{session}/calls/reject`).
+   *
+   * `from` e `id` vêm do payload do evento `call.received`, sem tradução. Quem
+   * chama decide o que fazer com a falha: a ligação já está tocando, e o pior
+   * resultado de errar é ela tocar como tocava antes.
+   */
+  async rejectCall(session: string, from: string, callId: string): Promise<void> {
+    const res = await this.fetchComTeto(
+      `${this.baseUrl}/api/${encodeURIComponent(session)}/calls/reject`,
+      {
+        method: "POST",
+        headers: { "X-Api-Key": this.apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ from, id: callId }),
+      },
+    );
     if (!res.ok) throw new Error(`waha_${res.status}`);
   }
 

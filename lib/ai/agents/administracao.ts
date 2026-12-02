@@ -46,6 +46,7 @@ import {
   type VersionInput,
 } from "./validation";
 import { comConversasNoMes } from "./conversas-no-mes";
+import { agenteDeVozCreateSchema } from "@/lib/ai/guardrails-schema";
 
 export interface DepsDeAgentes {
   /** Leitura: o cliente da sessão (RLS) ou o de servidor do token — ambos com filtro de organização. */
@@ -205,6 +206,59 @@ export async function criarAgenteMcp(
     },
   });
   return { agent: agentRow as never, version: versionRow as never };
+}
+
+/**
+ * Cria um agente de VOZ (`channel = 'voice'`) a partir da aba Telefone. Diferente do `mcp_agent`, não
+ * nasce versão: o runtime da telefonia (`workers/voice-agent`) lê o próprio cadastro, e o editor de voz
+ * o altera direto. Nasce DESATIVADO e nunca padrão — o administrador configura e liga no editor.
+ *
+ * O teto de agentes do plano vale igual: a trava é do banco (`trg_billing_trava_ai_agents`, PT402) e
+ * pega este insert como pega qualquer outro em `ai_agents`.
+ */
+export async function criarAgenteDeVoz(deps: DepsDeAgentes, entrada: unknown): Promise<unknown> {
+  const parsed = agenteDeVozCreateSchema.safeParse(entrada);
+  if (!parsed.success) {
+    throw recusa(deps, 422, "validation_failed", "Campos inválidos.", parsed.error.flatten() as never);
+  }
+  if (!deps.responsavel) {
+    throw recusa(deps, 403, "forbidden", "Não foi possível identificar quem responde por esta chave.");
+  }
+  const { data: agentRow, error } = await deps.admin
+    .from("ai_agents")
+    .insert({
+      ...parsed.data,
+      organization_id: deps.organizationId,
+      created_by: deps.responsavel,
+      kind: "rag_bot",
+      is_active: false,
+      is_default: false,
+    })
+    .select(COLUNAS_DO_AGENTE)
+    .single();
+  if (error || !agentRow) {
+    const doPlano = recusaDoPlano(error);
+    if (doPlano) {
+      throw recusa(
+        deps,
+        STATUS_RECUSA_DO_PLANO,
+        CODIGO_RECUSA_DO_PLANO,
+        await mensagemDaRecusaDoPlano(doPlano, deps.admin, deps.organizationId),
+      );
+    }
+    throw recusa(deps, 500, "internal_error", "Erro ao criar agent.");
+  }
+  const agent = agentRow as unknown as { id: string; kind: string; channel: string };
+  void audit({
+    action: "ai_agent.created",
+    ...colunasDeAtorNoAudit(deps.actor),
+    organizationId: deps.organizationId,
+    resourceType: "ai_agent",
+    resourceId: agent.id,
+    requestId: deps.requestId,
+    metadata: { kind: agent.kind, channel: agent.channel },
+  });
+  return agentRow;
 }
 
 async function agenteDaOrg(deps: DepsDeAgentes, agentId: string): Promise<{ kind: string }> {

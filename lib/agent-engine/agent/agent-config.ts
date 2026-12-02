@@ -15,6 +15,7 @@
  */
 import type pg from 'pg';
 
+import { problemaNoVoiceId } from '@/lib/ai/voz/voice-id';
 import { lerJanelaDeAtendimento, type JanelaDeAtendimento } from './janela-de-atendimento';
 import { lerTextoDoAvisoForaDoHorario } from './aviso-fora-do-horario';
 import { lerFiltroDePalavraChave } from './palavra-chave-do-gatilho';
@@ -145,6 +146,13 @@ export interface PublishedAgentConfig {
   vozEnabled: boolean;
   /** `'nunca' | 'espelhar' | 'sempre'` — decidido em `voz-do-turno.ts`. */
   vozQuando: 'nunca' | 'espelhar' | 'sempre';
+  /**
+   * A voz PRÓPRIA deste agente (`ai_agents.config.voz_voice_id`, #4228), em
+   * `voice_id` do ElevenLabs. `null` = herda a voz da organização — mesma
+   * resolução de antes desta fatia. Opcional porque nasce depois das fixtures
+   * que montam este tipo à mão; quem consome lê com `?? null`.
+   */
+  vozVoiceId?: string | null;
 }
 
 interface Row {
@@ -222,6 +230,14 @@ const SELECT_AGENT_CONFIG_COLUMNS = `a.operation_mode,a.paused_at,a.operation_re
             v.created_by as version_created_by,
             a.created_by as agent_created_by`;
 
+/** `config.voz_voice_id` como o turno precisa: string não vazia, ou `null` (= herda). */
+function lerVozDoAgente(bruto: unknown): string | null {
+  if (typeof bruto !== 'string') return null;
+  // Valor antigo fora do formato (gravado antes da regra) herda a voz da
+  // organização em vez de chegar ao provedor e falhar a síntese.
+  return problemaNoVoiceId(bruto) === null ? bruto.trim() : null;
+}
+
 /** Mapeamento Row (snake_case do banco) → PublishedAgentConfig, compartilhado
  * pelas duas variantes de loader (por channel_session e por agent id). */
 function mapAgentConfigRow(r: Row): PublishedAgentConfig {
@@ -229,6 +245,7 @@ function mapAgentConfigRow(r: Row): PublishedAgentConfig {
     rag_top_k?: unknown;
     rag_similarity_threshold?: unknown;
     mcp_externo_no_atendimento?: unknown;
+    voz_voice_id?: unknown;
   };
   const ragTopK =
     typeof cfg.rag_top_k === 'number' &&
@@ -310,6 +327,9 @@ function mapAgentConfigRow(r: Row): PublishedAgentConfig {
     // cegamente num texto livre) cai no mesmo default seguro.
     vozQuando:
       r.voz_quando === 'nunca' || r.voz_quando === 'sempre' ? r.voz_quando : 'espelhar',
+    // Leitura defensiva: jsonb livre. Texto vazio/espaço, número ou objeto ⇒
+    // `null` (herda a voz da organização), nunca um id torto indo à ElevenLabs.
+    vozVoiceId: lerVozDoAgente(cfg.voz_voice_id),
   };
 }
 

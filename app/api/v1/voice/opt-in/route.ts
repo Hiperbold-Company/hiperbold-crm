@@ -40,6 +40,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { env } from "@/lib/env";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { funcaoVisivel } from "@/lib/hiperbold/acesso-antecipado";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
@@ -108,6 +109,12 @@ export async function PUT(req: NextRequest): Promise<Response> {
     });
   }
   const corpo = parsed.data;
+
+  // Função oculta (lib/hiperbold/funcoes-ocultas.ts): fora do acesso antecipado a
+  // empresa não LIGA a voz, nem chamando a rota direto. Desligar segue permitido.
+  if (corpo.enabled && !funcaoVisivel("voz-whatsapp", org.orgId)) {
+    return fail("not_found", t("Recurso não encontrado."), 404, { requestId });
+  }
 
   if (corpo.enabled && !corpo.riscoAceito) {
     return fail(
