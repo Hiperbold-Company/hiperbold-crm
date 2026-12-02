@@ -13,6 +13,9 @@
  *
  * Com rodízio, a conta é do número principal e o texto diz isso.
  *
+ * `naoConferido`: o servidor leu o limite de linhas sem achar ninguém fora da
+ * lista e a fila não acabou. O aviso aparece mesmo assim, sem número.
+ *
  * Não é diálogo nem bloqueio: o envio continua sendo decisão do operador.
  */
 import Link from "next/link";
@@ -23,6 +26,7 @@ export function AvisoDeModoDeTeste({
   numero,
   vaoFalhar,
   maisDe = false,
+  naoConferido = false,
   comRodizio = false,
 }: {
   /** O número pelo nome que a pessoa reconhece na Central de Conexões. */
@@ -30,13 +34,19 @@ export function AvisoDeModoDeTeste({
   vaoFalhar: number;
   /** A conta parou no teto do servidor: `vaoFalhar` é um piso e a frase diz "mais de". */
   maisDe?: boolean;
+  /** O servidor não conseguiu conferir a fila inteira: aviso genérico, sem contagem. */
+  naoConferido?: boolean;
   /** A campanha fala por mais de um número: a conta é do principal. */
   comRodizio?: boolean;
 }) {
   const t = useT();
-  if (vaoFalhar <= 0) return null;
+  if (vaoFalhar <= 0 && !naoConferido) return null;
 
-  const modelo = maisDe
+  const modelo = vaoFalhar <= 0
+    ? comRodizio
+      ? t("O número principal {numero} está em modo de teste: destinatários fora da lista de teste vão falhar se saírem por ele.")
+      : t("O número {numero} está em modo de teste: destinatários fora da lista de teste vão falhar.")
+    : maisDe
     ? comRodizio
       ? t("O número principal {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar se saírem por ele.")
       : t("O número {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar.")

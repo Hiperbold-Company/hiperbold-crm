@@ -7692,6 +7692,8 @@
   "por_etapa exige pipeline_id e não combina com stage_id.": "por_etapa 需要 pipeline_id，且不能与 stage_id 同时使用。",
   "O número {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar.": "号码 {numero} 处于测试模式：此营销活动中将有超过 {n} 位收件人发送失败。",
   "O número principal {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar se saírem por ele.": "主号码 {numero} 处于测试模式：此营销活动中将有超过 {n} 位收件人若经由该号码发送将会失败。",
+  "O número {numero} está em modo de teste: destinatários fora da lista de teste vão falhar.": "号码 {numero} 处于测试模式：不在测试名单中的收件人将发送失败。",
+  "O número principal {numero} está em modo de teste: destinatários fora da lista de teste vão falhar se saírem por ele.": "主号码 {numero} 处于测试模式：不在测试名单中的收件人如通过该号码发送将会失败。",
   "Ver se os números estão conectados": "查看号码是否已连接",
   "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "显示公司每个 WhatsApp 号码是否已连接、连接起始时间以及断开时的原因。不显示电话号码，也不显示任何密码或访问密钥。"
 }

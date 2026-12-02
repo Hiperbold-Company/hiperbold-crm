@@ -15993,6 +15993,8 @@
   "por_etapa exige pipeline_id e não combina com stage_id.": "The per-stage count requires pipeline_id and cannot be combined with stage_id.",
   "O número {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar.": "The {numero} number is in test mode: more than {n} recipients of this campaign will fail.",
   "O número principal {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar se saírem por ele.": "The main number {numero} is in test mode: more than {n} recipients of this campaign will fail if sent through it.",
+  "O número {numero} está em modo de teste: destinatários fora da lista de teste vão falhar.": "The {numero} number is in test mode: recipients outside the test list will fail.",
+  "O número principal {numero} está em modo de teste: destinatários fora da lista de teste vão falhar se saírem por ele.": "The main number {numero} is in test mode: recipients outside the test list will fail if sent through it.",
   "Ver se os números estão conectados": "Check whether the numbers are connected",
   "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "Shows, for each of the company's WhatsApp numbers, whether it is connected, since when, and the reason when it went down. It does not show the phone number or any password or access key."
 }

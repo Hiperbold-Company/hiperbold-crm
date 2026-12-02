@@ -101,6 +101,18 @@ describe("aviso do modo de teste antes do envio", () => {
     expect(db.paginas.length * 1000).toBe(LIMITE_DE_LINHAS_LIDAS);
   });
 
+  it("limite de linhas lido sem ninguém fora da lista e com fila sobrando: aviso sem número, nunca null", async () => {
+    // As primeiras 5.000 estão todas na lista de teste; quem falharia vem depois do limite.
+    const linhas: Linha[] = [
+      ...Array.from({ length: LIMITE_DE_LINHAS_LIDAS }, () => ({ contacts: { phone_number: "+5511999998888" } })),
+      ...Array.from({ length: 3000 }, (_, i) => ({ contacts: { phone_number: `+551197777${String(1000 + i)}` } })),
+    ];
+    const db = banco({ canal: { metadata: PRE_GO_LIVE }, linhas });
+    const r = await avisoDoModoDeTesteDoCanal(db, entrada);
+    expect(r).toEqual({ vao_falhar: 0, mais_de: false, nao_conferido: true });
+    expect(db.paginas.length * 1000).toBe(LIMITE_DE_LINHAS_LIDAS);
+  });
+
   it("sem o modo de teste no canal, não há aviso", async () => {
     const r = await avisoDoModoDeTesteDoCanal(banco({ canal: { metadata: { ai_gate: "open" } }, linhas: fila(5, 0) }), entrada);
     expect(r).toBeNull();

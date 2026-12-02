@@ -66,8 +66,9 @@ export interface CampanhaDetalhada extends CampanhaDaLista {
    * O modo de teste do número principal, ANTES de iniciar: quantos destinatários
    * ainda na fila a trava vai recusar. `null` = nada a avisar. Vem só em `ready`.
    * `mais_de: true` = a conta parou no teto e `vao_falhar` é um piso.
+   * `nao_conferido: true` = não deu para conferir a fila inteira (`vao_falhar` 0): aviso sem número.
    */
-  modo_de_teste?: { vao_falhar: number; mais_de?: boolean } | null;
+  modo_de_teste?: { vao_falhar: number; mais_de?: boolean; nao_conferido?: boolean } | null;
 }
 
 export interface Destinatario {

@@ -55,6 +55,21 @@ describe("aviso do modo de teste na tela da campanha", () => {
     );
   });
 
+  it("sem conferir a fila inteira, o aviso aparece sem número (com e sem rodízio)", () => {
+    const { unmount } = render(<AvisoDeModoDeTeste numero="Vendas SP" vaoFalhar={0} naoConferido />);
+    const aviso = screen.getByTestId("aviso-modo-de-teste");
+    expect(aviso).toHaveTextContent(
+      "O número Vendas SP está em modo de teste: destinatários fora da lista de teste vão falhar.",
+    );
+    expect(aviso).toHaveTextContent("Configurar acesso da IA");
+    expect(aviso).not.toHaveTextContent("{n}");
+    unmount();
+    render(<AvisoDeModoDeTeste numero="Vendas SP" vaoFalhar={0} naoConferido comRodizio />);
+    expect(screen.getByTestId("aviso-modo-de-teste")).toHaveTextContent(
+      "O número principal Vendas SP está em modo de teste: destinatários fora da lista de teste vão falhar se saírem por ele.",
+    );
+  });
+
   it("sem ninguém a perder, o aviso não existe", () => {
     render(<AvisoDeModoDeTeste numero="Vendas SP" vaoFalhar={0} />);
     expect(screen.queryByTestId("aviso-modo-de-teste")).toBeNull();

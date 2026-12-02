@@ -2,6 +2,11 @@
  * Doc 213 (A): setores de atendimento são módulo opcional da instalação,
  * desligado por padrão. Desligado, toda rota de setor responde 404 — antes de
  * autorizar e antes de tocar no banco — e a tela da Equipe não mostra a aba.
+ *
+ * Exceção: `GET`/`POST /attendants/sectors`. O GET aceita chave `dsk_…` e por
+ * isso é público para o proxy; ali a ordem é autorizar PRIMEIRO (anônimo leva
+ * 401 sem consulta ao banco) e só depois responder 404 pelo módulo. O POST
+ * segue a mesma ordem para os dois métodos do caminho dizerem a mesma coisa.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -36,8 +41,6 @@ beforeEach(() => {
 
 describe("módulo setores desligado: as rotas não existem", () => {
   const casos: Array<[string, () => Promise<Response>]> = [
-    ["GET /sectors", () => setores.GET(req("GET"))],
-    ["POST /sectors", () => setores.POST(req("POST", { name: "Suporte" }))],
     ["PATCH /sectors/[id]", () => setor.PATCH(req("PATCH", { name: "X" }), { params: Promise.resolve({ id: ID }) })],
     ["DELETE /sectors/[id]", () => setor.DELETE(req("DELETE"), { params: Promise.resolve({ id: ID }) })],
     ["PUT /sector/[user_id]", () => vinculo.PUT(req("PUT", { sector_ids: [ID] }), { params: Promise.resolve({ user_id: ID }) })],
@@ -60,6 +63,37 @@ describe("módulo setores desligado: as rotas não existem", () => {
       expect(moduloLigado).toHaveBeenCalledWith(expect.anything(), "setores");
       expect(requireRole).not.toHaveBeenCalled();
       expect(createClient).not.toHaveBeenCalled();
+    });
+  }
+});
+
+describe("GET/POST /attendants/sectors: autoriza antes de perguntar pelo módulo", () => {
+  const casos: Array<[string, () => Promise<Response>]> = [
+    ["GET /sectors", () => setores.GET(req("GET"))],
+    ["POST /sectors", () => setores.POST(req("POST", { name: "Suporte" }))],
+  ];
+
+  for (const [nome, chamar] of casos) {
+    it(`${nome} anônimo → 401, sem consultar o módulo nem o banco`, async () => {
+      vi.mocked(requireRole).mockResolvedValue({
+        ok: false,
+        response: new Response(JSON.stringify({ error: { code: "unauthenticated" } }), { status: 401 }),
+      } as never);
+      const res = await chamar();
+      expect(res.status).toBe(401);
+      expect(moduloLigado).not.toHaveBeenCalled();
+      expect(createClient).not.toHaveBeenCalled();
+    });
+
+    it(`${nome} autorizado com o módulo desligado → 404`, async () => {
+      vi.mocked(requireRole).mockResolvedValue({
+        ok: true,
+        user: { id: ID, idioma: "pt-BR" },
+        org: { orgId: ID, role: "admin" },
+      } as never);
+      const res = await chamar();
+      expect(res.status).toBe(404);
+      expect(moduloLigado).toHaveBeenCalledWith(expect.anything(), "setores");
     });
   }
 });

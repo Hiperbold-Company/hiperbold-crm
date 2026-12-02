@@ -172,6 +172,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
           numero={nomeDoNumero(null)}
           vaoFalhar={c.modo_de_teste.vao_falhar}
           maisDe={c.modo_de_teste.mais_de === true}
+          naoConferido={c.modo_de_teste.nao_conferido === true}
           comRodizio={comRodizio}
         />
       )}
@@ -214,6 +215,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
           numero={nomeDoNumero(null)}
           vaoFalhar={c.modo_de_teste?.vao_falhar ?? 0}
           maisDe={c.modo_de_teste?.mais_de === true}
+          naoConferido={c.modo_de_teste?.nao_conferido === true}
           comRodizio={comRodizio}
           onCancelar={() => setTestando(false)}
           onEnviar={(contactId) => {
@@ -360,6 +362,7 @@ function TesteDaCampanha({
   numero,
   vaoFalhar,
   maisDe,
+  naoConferido,
   comRodizio,
   onCancelar,
   onEnviar,
@@ -367,10 +370,12 @@ function TesteDaCampanha({
 }: {
   /** O nome do número principal, para o aviso do modo de teste. */
   numero: string;
-  /** Quantos destinatários da fila vão falhar; `0` = sem aviso. */
+  /** Quantos destinatários da fila vão falhar; `0` = sem aviso (salvo `naoConferido`). */
   vaoFalhar: number;
   /** A conta parou no teto: a frase diz "mais de". */
   maisDe: boolean;
+  /** O servidor não conferiu a fila inteira: aviso sem número. */
+  naoConferido: boolean;
   comRodizio: boolean;
   onCancelar: () => void;
   onEnviar: (contactId: string) => void;
@@ -392,7 +397,13 @@ function TesteDaCampanha({
       {/* "Enviar teste" também passa pela trava: o contato do teste precisa
           estar na lista de teste do número, e o aviso diz quantos da fila vão
           falhar quando a campanha começar. */}
-      <AvisoDeModoDeTeste numero={numero} vaoFalhar={vaoFalhar} maisDe={maisDe} comRodizio={comRodizio} />
+      <AvisoDeModoDeTeste
+        numero={numero}
+        vaoFalhar={vaoFalhar}
+        maisDe={maisDe}
+        naoConferido={naoConferido}
+        comRodizio={comRodizio}
+      />
       <Input
         value={busca}
         onChange={(e) => setBusca(e.target.value)}

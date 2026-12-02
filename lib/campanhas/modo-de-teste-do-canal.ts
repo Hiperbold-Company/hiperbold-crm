@@ -37,7 +37,10 @@
  * vem do banco). Contar uma fila de 200 mil para dizer "200 mil vão falhar" não
  * muda a decisão de ninguém: passando de `TETO_DA_CONTAGEM` falhas, a leitura
  * para e a frase diz "mais de N". `LIMITE_DE_LINHAS_LIDAS` segura o caso
- * improvável de uma fila quase toda dentro da lista de teste.
+ * improvável de uma fila quase toda dentro da lista de teste. Se esse limite
+ * chega sem ninguém fora da lista, a conta NÃO conclui "nada a avisar" (o resto
+ * da fila não foi lido): devolve `nao_conferido` e a tela mostra o aviso
+ * genérico do modo de teste, sem número.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -54,19 +57,25 @@ export const LIMITE_DE_LINHAS_LIDAS = 5 * PAGINA;
 
 export interface AvisoDoModoDeTeste {
   /**
-   * Destinatários ainda na fila que a trava vai recusar. Sempre maior que zero.
-   * Com `mais_de: true`, é um piso: vão falhar MAIS do que este número.
+   * Destinatários ainda na fila que a trava vai recusar. Maior que zero, salvo
+   * com `nao_conferido`. Com `mais_de: true`, é um piso: vão falhar MAIS do que este número.
    */
   vao_falhar: number;
   /** A conta parou no teto: a tela diz "mais de {vao_falhar}". */
   mais_de: boolean;
+  /**
+   * O limite de linhas lidas chegou sem ninguém fora da lista e a fila não
+   * acabou: não deu para conferir tudo. `vao_falhar` é 0 e a tela diz, sem
+   * número, que quem estiver fora da lista de teste vai falhar.
+   */
+  nao_conferido?: true;
 }
 
 type LinhaDaFila = { contacts: { phone_number: string | null } | null };
 
 /**
  * O aviso para a tela, ou `null` quando não há o que avisar: número fora do
- * modo de teste ou fila inteira dentro da lista de teste. Falha de leitura
+ * modo de teste ou fila inteira (lida) dentro da lista de teste. Falha de leitura
  * também devolve `null` — o aviso é informação; não pode derrubar a tela da
  * campanha.
  */
@@ -91,8 +100,11 @@ export async function avisoDoModoDeTesteDoCanal(
   let vaoFalhar = 0;
   for (let de = 0; ; de += PAGINA) {
     if (de >= LIMITE_DE_LINHAS_LIDAS) {
-      // Leu o limite sem esgotar a fila: há mais gente além do que foi contado.
-      return vaoFalhar > 0 ? { vao_falhar: vaoFalhar, mais_de: true } : null;
+      // Leu o limite sem esgotar a fila: há mais gente além do que foi contado. Sem nenhuma falha
+      // contada, "nada a avisar" seria afirmar o que não foi lido — o aviso fica, sem número.
+      return vaoFalhar > 0
+        ? { vao_falhar: vaoFalhar, mais_de: true }
+        : { vao_falhar: 0, mais_de: false, nao_conferido: true };
     }
     const { data, error } = await db
       .from("campaign_recipients")

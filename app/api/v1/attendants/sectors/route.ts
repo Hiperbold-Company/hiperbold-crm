@@ -35,9 +35,9 @@ const SELECT_COLS = "id, name, description, schedule, color, created_at, updated
 
 export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const desligado = await seSetoresDesligado(requestId);
-  if (desligado) return desligado;
   // Sessão OU token (`viewer`+ e `mcp:read`). Setor não tem dono por atendente: sem `comDono`.
+  // Autoriza ANTES de perguntar pelo módulo: esta rota é pública para o proxy (aceita chave), e
+  // anônimo leva 401 sem consulta ao banco, em vez de descobrir se o módulo está ligado.
   const authz = await autorizarAdministracao(req, {
     requestId,
     resource: "attendant_sectors",
@@ -45,6 +45,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     escrita: false,
   });
   if (!authz.ok) return authz.response;
+  const desligado = await seSetoresDesligado(requestId);
+  if (desligado) return desligado;
   const orgId = authz.organizationId;
 
   // O contador usa a MESMA régua do roster da aba Atendimento
@@ -98,10 +100,11 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (supportDenied) return supportDenied;
 
   const requestId = randomUUID();
-  const desligado = await seSetoresDesligado(requestId);
-  if (desligado) return desligado;
+  // Autoriza antes do módulo, como o GET: anônimo é 401 sem consulta ao banco.
   const authz = await requireRole("manager", { requestId, resource: "attendant_sectors" });
   if (!authz.ok) return authz.response;
+  const desligado = await seSetoresDesligado(requestId);
+  if (desligado) return desligado;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
 
   let input;

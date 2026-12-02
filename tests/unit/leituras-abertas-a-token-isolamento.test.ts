@@ -19,7 +19,11 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { isPublicPath } from "@/lib/auth/public-paths";
+import { limitesComCacheCurto } from "@/lib/billing/planos/limites-com-cache-curto";
+import { moduloLigado } from "@/lib/instalacao/modulos";
+import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/require-role";
 import type { Role } from "@/lib/auth/types";
 import { validateBearerToken } from "@/lib/mcp/auth";
@@ -76,8 +80,8 @@ function tabelas(): Record<string, Linha[]> {
       { organization_id: ORG_B, user_id: USER_B, role: "agent", revoked_at: null },
     ],
     catalog_products: [
-      { id: "produto-a", organization_id: ORG_A, nome: "Produto de A" },
-      { id: "produto-b", organization_id: ORG_B, nome: "Produto de B" },
+      { id: "produto-a", organization_id: ORG_A, nome: "Produto de A", custo_cents: 4242 },
+      { id: "produto-b", organization_id: ORG_B, nome: "Produto de B", custo_cents: 4343 },
     ],
     contacts: [
       { id: "contato-a", organization_id: ORG_A, tags: ["etiqueta-a"] },
@@ -93,23 +97,30 @@ function tabelas(): Record<string, Linha[]> {
 /** Banco falso que FILTRA de verdade e registra a organização de cada consulta. */
 function bancoFalso() {
   const dados = tabelas();
-  const consultas: Array<{ tabela: string; filtros: Record<string, unknown> }> = [];
+  const consultas: Array<{ tabela: string; filtros: Record<string, unknown>; colunas?: string }> = [];
   const rpcs: Array<{ nome: string; args: Record<string, unknown> }> = [];
   const from = (tabela: string) => {
     const filtros: Record<string, unknown> = {};
     const predicados: Array<(l: Linha) => boolean> = [];
     let limite: number | undefined;
     let contar = false;
+    let colunas: string | undefined;
+    // O catálogo PROJETA as colunas pedidas (as outras tabelas devolvem a linha inteira): a prova do
+    // custo é pelo dado, não só pela string do `select`.
+    const projetar = (l: Linha): Linha =>
+      tabela === "catalog_products" && colunas
+        ? Object.fromEntries(colunas.split(",").map((c) => c.trim()).filter((c) => c in l).map((c) => [c, l[c]]))
+        : { ...l };
     const executar = (uma = false) => {
-      consultas.push({ tabela, filtros: { ...filtros } });
-      let linhas = (dados[tabela] ?? []).filter((l) => predicados.every((p) => p(l)));
+      consultas.push({ tabela, filtros: { ...filtros }, colunas });
+      let linhas = (dados[tabela] ?? []).filter((l) => predicados.every((p) => p(l))).map(projetar);
       if (limite !== undefined) linhas = linhas.slice(0, limite);
       if (uma) return { data: linhas[0] ?? null, error: null };
-      return { data: linhas.map((l) => ({ ...l })), error: null, count: contar ? linhas.length : null };
+      return { data: linhas, error: null, count: contar ? linhas.length : null };
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const chain: any = {
-      select: (_c?: string, o?: { count?: string }) => ((contar = !!o?.count), chain),
+      select: (c?: string, o?: { count?: string }) => ((colunas = c), (contar = !!o?.count), chain),
       eq: (c: string, v: unknown) => ((filtros[c] = v), predicados.push((l) => l[c] === v), chain),
       is: (c: string, v: unknown) => (predicados.push((l) => (l[c] ?? null) === v), chain),
       neq: (c: string, v: unknown) => (
@@ -236,6 +247,9 @@ const ROTAS: Rota[] = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(checkRateLimit).mockImplementation(async () => ({ allowed: true }) as never);
+  vi.mocked(limitesComCacheCurto).mockImplementation(async () => ({ limites: {}, leituraFalhou: false }) as never);
+  vi.mocked(moduloLigado).mockImplementation(async () => true);
   // Sem Bearer a porta cai na sessão; aqui a sessão é "ninguém logado".
   vi.mocked(requireRole).mockResolvedValue({
     ok: false,
@@ -343,5 +357,155 @@ describe.each(ROTAS)("GET $caminho por token ($nome)", (rota) => {
     );
     expect(res.status).toBe(401);
     expect(validateBearerToken).not.toHaveBeenCalled();
+  });
+});
+
+/** Sessão de navegador logada com `papel` na organização A (o client da sessão é o banco falso). */
+function comoSessao(papel: Role, db: ReturnType<typeof bancoFalso>) {
+  vi.mocked(requireRole).mockResolvedValue({
+    ok: true,
+    user: { id: USER_A, idioma: "pt-BR" },
+    org: { orgId: ORG_A, role: papel },
+  } as never);
+  vi.mocked(createClient).mockResolvedValue(db as never);
+}
+
+describe("GET /api/v1/products: custo só para gerente ou acima", () => {
+  const consultaDoCatalogo = (db: ReturnType<typeof bancoFalso>) =>
+    db.consultas.find((c) => c.tabela === "catalog_products");
+
+  it.each(["viewer", "agent"] as Role[])("chave %s não recebe custo_cents (nem pede a coluna)", async (papel) => {
+    const db = bancoFalso();
+    vi.mocked(createAdminClient).mockReturnValue(db as never);
+    comoToken(ORG_A, papel);
+    const { GET } = await import("@/app/api/v1/products/route");
+
+    const res = await GET(comBearer("http://localhost/api/v1/products"));
+    expect(res.status).toBe(200);
+    const corpo = await res.text();
+    expect(corpo).toContain("Produto de A");
+    expect(corpo).not.toContain("custo_cents");
+    expect(corpo).not.toContain("4242");
+    expect(consultaDoCatalogo(db)?.colunas).not.toContain("custo_cents");
+  });
+
+  it.each(["viewer", "agent"] as Role[])("sessão %s não recebe custo_cents", async (papel) => {
+    const db = bancoFalso();
+    comoSessao(papel, db);
+    const { GET } = await import("@/app/api/v1/products/route");
+
+    const res = await GET(semNada("http://localhost/api/v1/products"));
+    expect(res.status).toBe(200);
+    const corpo = await res.text();
+    expect(corpo).toContain("Produto de A");
+    expect(corpo).not.toContain("custo_cents");
+  });
+
+  it("controle: chave e sessão de gerente recebem o custo", async () => {
+    const db = bancoFalso();
+    vi.mocked(createAdminClient).mockReturnValue(db as never);
+    comoToken(ORG_A, "manager");
+    const { GET } = await import("@/app/api/v1/products/route");
+    expect(await (await GET(comBearer("http://localhost/api/v1/products"))).text()).toContain('"custo_cents":4242');
+
+    const db2 = bancoFalso();
+    comoSessao("manager", db2);
+    expect(await (await GET(semNada("http://localhost/api/v1/products"))).text()).toContain('"custo_cents":4242');
+  });
+});
+
+describe("/api/v1/attendants/sectors: autoriza antes de perguntar pelo módulo", () => {
+  it("GET anônimo: 401 sem consultar o módulo nem o banco", async () => {
+    const db = bancoFalso();
+    vi.mocked(createAdminClient).mockReturnValue(db as never);
+    const { GET } = await import("@/app/api/v1/attendants/sectors/route");
+
+    expect((await GET(semNada("http://localhost/api/v1/attendants/sectors"))).status).toBe(401);
+    expect(moduloLigado).not.toHaveBeenCalled();
+    expect(db.consultas).toHaveLength(0);
+  });
+
+  it("POST anônimo: 401 sem consultar o módulo", async () => {
+    const { POST } = await import("@/app/api/v1/attendants/sectors/route");
+    const res = await POST(
+      new NextRequest("http://localhost/api/v1/attendants/sectors", { method: "POST", body: JSON.stringify({ name: "x" }) }),
+    );
+    expect(res.status).toBe(401);
+    expect(moduloLigado).not.toHaveBeenCalled();
+  });
+
+  it("chave válida com o módulo desligado: 404, e não lê setores", async () => {
+    const db = bancoFalso();
+    vi.mocked(createAdminClient).mockReturnValue(db as never);
+    vi.mocked(moduloLigado).mockImplementation(async () => false);
+    comoToken(ORG_A, "manager");
+    const { GET } = await import("@/app/api/v1/attendants/sectors/route");
+
+    expect((await GET(comBearer("http://localhost/api/v1/attendants/sectors"))).status).toBe(404);
+    expect(db.consultas.some((c) => c.tabela === "attendant_sectors")).toBe(false);
+  });
+});
+
+describe("leitura por chave tem o teto de chamadas do /api/mcp", () => {
+  it.each(ROTAS)("$caminho: teto da chave estourado → 429 com Retry-After e X-RateLimit-*, sem ler dado", async (rota) => {
+    const db = bancoFalso();
+    vi.mocked(createAdminClient).mockReturnValue(db as never);
+    comoToken(ORG_A, "manager");
+    vi.mocked(checkRateLimit).mockImplementation(
+      async (balde: string, limite: number) =>
+        ({ allowed: !balde.startsWith("mcp:tok:"), count: limite + 1, limit: limite, window_sec: 60 }) as never,
+    );
+    const { GET } = await rota.carregar();
+
+    const res = await GET(comBearer(`http://localhost${rota.caminho}`));
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("60");
+    expect(res.headers.get("X-RateLimit-Limit")).toBe("60");
+    expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
+    // A chamada recusada pelo teto da chave não gasta a cota da organização.
+    const baldes = vi.mocked(checkRateLimit).mock.calls.map(([b]) => b);
+    expect(baldes).toContain(`mcp:tok:${TOKEN_ID}`);
+    expect(baldes.some((b) => b.startsWith("mcp:org:"))).toBe(false);
+    expect(db.consultas.filter((c) => c.tabela !== "organizations")).toHaveLength(0);
+    expect(db.rpcs).toHaveLength(0);
+  });
+
+  it("teto da organização estourado → 429", async () => {
+    const db = bancoFalso();
+    vi.mocked(createAdminClient).mockReturnValue(db as never);
+    comoToken(ORG_A, "manager");
+    vi.mocked(checkRateLimit).mockImplementation(
+      async (balde: string, limite: number) =>
+        ({ allowed: !balde.startsWith("mcp:org:"), count: limite + 1, limit: limite, window_sec: 60 }) as never,
+    );
+    const { GET } = await import("@/app/api/v1/products/route");
+
+    const res = await GET(comBearer("http://localhost/api/v1/products"));
+    expect(res.status).toBe(429);
+    expect(res.headers.get("X-RateLimit-Limit")).toBe("600");
+  });
+
+  it("respeita o mcp_req_min do plano: o mesmo teto por chave e por organização", async () => {
+    const db = bancoFalso();
+    vi.mocked(createAdminClient).mockReturnValue(db as never);
+    vi.mocked(limitesComCacheCurto).mockImplementation(
+      async () => ({ limites: { mcp_req_min: 30, acesso_api: 1 }, leituraFalhou: false }) as never,
+    );
+    comoToken(ORG_A, "manager");
+    const { GET } = await import("@/app/api/v1/products/route");
+
+    expect((await GET(comBearer("http://localhost/api/v1/products"))).status).toBe(200);
+    const chamadas = vi.mocked(checkRateLimit).mock.calls.map(([b, l]) => [b, l]);
+    expect(chamadas).toContainEqual([`mcp:tok:${TOKEN_ID}`, 30]);
+    expect(chamadas).toContainEqual([`mcp:org:${ORG_A}`, 30]);
+  });
+
+  it("sessão por cookie não conta no teto", async () => {
+    const db = bancoFalso();
+    comoSessao("manager", db);
+    const { GET } = await import("@/app/api/v1/products/route");
+
+    expect((await GET(semNada("http://localhost/api/v1/products"))).status).toBe(200);
+    expect(checkRateLimit).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  *      servidor; `?pagina=N` (opcional) devolve 50 por página com `meta.total`.
  *      Sessão OU chave `dsk_…` com `mcp:read` (só leitura; org da linha do token,
  *      e toda consulta filtra `organization_id` porque o client do token é service role).
+ *      Abaixo de gerente (sessão ou chave), a resposta vem SEM `custo_cents`.
  * POST /api/v1/products — cadastra um produto.
  *
  * `fotos` (lista de URLs, até 5, na ordem da capa) é aceita no corpo: o
@@ -22,6 +23,7 @@ import { audit } from "@/lib/audit";
 import { autorizarAdministracao } from "@/lib/api/auth-dual-admin";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { roleAtLeast } from "@/lib/auth/types";
 import {
   FAIXA_ALEM_DO_FIM,
   filtroDaBuscaDoCatalogo,
@@ -32,7 +34,7 @@ import {
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { guardarFotosPorUrl } from "@/lib/catalogo/fotos-por-url";
 import { apagarDoBucket } from "@/lib/catalogo/fotos-no-bucket";
-import { COLUNAS_DO_PRODUTO, produtoCreateSchema } from "@/lib/schemas/produtos";
+import { COLUNAS_DO_PRODUTO, COLUNAS_DO_PRODUTO_SEM_CUSTO, produtoCreateSchema } from "@/lib/schemas/produtos";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -49,6 +51,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   });
   if (!authz.ok) return authz.response;
   const orgId = authz.organizationId;
+  // Custo é margem: só gerente+ o recebe, pela tela ou pela chave. Papel ausente conta como abaixo.
+  const papel = "role" in authz.actor ? authz.actor.role : undefined;
+  const colunas = roleAtLeast(papel, "manager") ? COLUNAS_DO_PRODUTO : COLUNAS_DO_PRODUTO_SEM_CUSTO;
 
   const params = req.nextUrl.searchParams;
   const filtro = filtroDaBuscaDoCatalogo(params.get("busca"));
@@ -74,7 +79,7 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   let q = supabase
     .from("catalog_products")
-    .select(COLUNAS_DO_PRODUTO, paginado ? { count: "exact" } : undefined)
+    .select(colunas, paginado ? { count: "exact" } : undefined)
     .eq("organization_id", orgId);
 
   // A régua do termo (vírgula, parêntese, `%`, termo só de pontuação) mora em

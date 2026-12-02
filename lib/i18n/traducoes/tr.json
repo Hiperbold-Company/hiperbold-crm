@@ -12529,6 +12529,8 @@
   "por_etapa exige pipeline_id e não combina com stage_id.": "por_etapa, pipeline_id gerektirir ve stage_id ile birlikte kullanılamaz.",
   "O número {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar.": "{numero} numarası test modunda: bu kampanyanın {n} alıcısından fazlasına gönderim başarısız olacak.",
   "O número principal {numero} está em modo de teste: mais de {n} destinatários desta campanha vão falhar se saírem por ele.": "Ana numara {numero} test modunda: bu kampanyanın {n} alıcısından fazlası bu numaradan gönderilirse başarısız olacak.",
+  "O número {numero} está em modo de teste: destinatários fora da lista de teste vão falhar.": "{numero} numarası test modunda: test listesinde olmayan alıcılara gönderim başarısız olacak.",
+  "O número principal {numero} está em modo de teste: destinatários fora da lista de teste vão falhar se saírem por ele.": "Ana numara {numero} test modunda: test listesinde olmayan alıcılara bu numaradan gönderim başarısız olacak.",
   "Ver se os números estão conectados": "Numaraların bağlı olup olmadığını gör",
   "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "Şirketin her WhatsApp numarası için bağlı olup olmadığını, ne zamandan beri bağlı olduğunu ve bağlantı koptuğunda nedenini gösterir. Telefon numarasını, şifreyi veya erişim anahtarını göstermez."
 }

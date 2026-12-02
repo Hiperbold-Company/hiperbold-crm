@@ -14,7 +14,7 @@ import {
 } from "@/lib/catalogo/busca-da-tela";
 import { BUCKET_DAS_FOTOS, fotoPertenceAoProduto } from "@/lib/catalogo/fotos";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { COLUNAS_DO_PRODUTO, type Produto } from "@/lib/schemas/produtos";
+import { COLUNAS_DO_PRODUTO, COLUNAS_DO_PRODUTO_SEM_CUSTO, type Produto } from "@/lib/schemas/produtos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -64,7 +64,7 @@ export default async function ProdutosPage({
   const consultaDoCatalogo = (soContar: boolean) => {
     const q = supabase
       .from("catalog_products")
-      .select(soContar ? "id" : COLUNAS_DO_PRODUTO, { count: "exact", head: soContar })
+      .select(soContar ? "id" : podeEditar ? COLUNAS_DO_PRODUTO : COLUNAS_DO_PRODUTO_SEM_CUSTO, { count: "exact", head: soContar })
       .eq("organization_id", activeOrg.orgId);
     return filtro ? q.or(filtro) : q;
   };
