@@ -64,13 +64,10 @@ import {
 import type { ChannelProvider, OutboundInteractive } from "@/lib/channels/types";
 import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { assertUrlDeMidiaSegura } from "@/lib/messaging/media/url-de-midia-externa";
-import {
-  CHAVE_DO_NOME_NA_METADATA,
-  nomeDeArquivoLimpo,
-  nomeDoAnexoParaEnviar,
-} from "@/lib/messaging/media/nome-de-arquivo";
+import { CHAVE_DO_NOME_NA_METADATA } from "@/lib/messaging/media/nome-de-arquivo";
 import {
   nomeDeArquivoSeguro,
+  nomeDoAnexoParaEnviar,
   nomeDoDocumentoParaEnvio,
 } from "@/lib/messaging/media/nome-para-envio";
 import {
@@ -1172,9 +1169,9 @@ export async function sendMessageHandler(
   // Por `media_url`, o nome DECLARADO passa pela guarda do envio — a mesma que
   // nomeia o documento no payload — e a linha guarda esse mesmo nome.
   // Requisição antiga, sem o campo, não ganha chave nova no JSONB.
-  const nomeOriginalDoAnexo = input.media_storage_path
-    ? nomeDeArquivoLimpo(input.media_filename)
-    : nomeDeArquivoSeguro(input.media_filename);
+  // Os DOIS caminhos (storage_path e media_url) usam a guarda do envio: o nome
+  // vem do corpo da requisição, e barra, contrabarra e `..` não viajam.
+  const nomeOriginalDoAnexo = nomeDeArquivoSeguro(input.media_filename);
   const botoesDoModeloEnviado =
     input.type === "template"
       ? await botoesDaDefinicao(supabase, {
@@ -1840,6 +1837,8 @@ export async function sendMessageHandler(
     delete conversationUpdate.last_outbound_at;
     delete conversationUpdate.awaiting_since;
   }
+  // Dono que respondeu e cuja conversa vai a `'infinity'` (ver abaixo).
+  let silencioDoDono: string | null = null;
   if (ctx.actor.type === "user" || ctx.onBehalfOf) {
     const remetenteUserId = ctx.actor.type === "user" ? ctx.actor.id : ctx.onBehalfOf?.userId;
     const ehResponsavel = Boolean(
@@ -1857,8 +1856,11 @@ export async function sendMessageHandler(
     // SILÊNCIO, não o dono: sem o `'infinity'`, esses caminhos viam a conversa
     // como livre cinco minutos depois da última fala do atendente.
     if (ehResponsavel) {
-      if (c.bot_silenced_until !== "infinity") {
-        conversationUpdate.bot_silenced_until = "infinity";
+      // O `'infinity'` NÃO entra no update geral: ele sai numa escrita própria,
+      // logo abaixo, condicionada a o remetente AINDA ser o dono. Envio que
+      // falhou não é resposta e não cala a IA para sempre.
+      if (c.bot_silenced_until !== "infinity" && message.status !== "failed" && remetenteUserId) {
+        silencioDoDono = remetenteUserId;
       }
     } else {
       // Quem não é o dono (colega comentando, conversa sem responsável): a janela
@@ -1869,7 +1871,25 @@ export async function sendMessageHandler(
     }
   }
 
-  await supabase.from("conversations").update(conversationUpdate).eq("id", c.id);
+  await supabase
+    .from("conversations")
+    .update(conversationUpdate)
+    .eq("id", c.id)
+    .eq("organization_id", ctx.organization_id);
+  // A DEVOLUÇÃO PODE TER CHEGADO ENTRE A LEITURA DE `c` E ESTA LINHA. O cron
+  // `handoff-devolucao` (ou "Devolver ao automático") solta o dono e limpa o
+  // silêncio; gravar `'infinity'` filtrando só pelo id calaria a IA para sempre
+  // numa conversa que já não tem dono. A condição de dono vai NA escrita — a
+  // linha só muda se o remetente ainda for o responsável humano.
+  if (silencioDoDono) {
+    await supabase
+      .from("conversations")
+      .update({ bot_silenced_until: "infinity" })
+      .eq("id", c.id)
+      .eq("organization_id", ctx.organization_id)
+      .eq("assigned_to_user_id", silencioDoDono)
+      .eq("assignee_kind", "user");
+  }
 
   // Envio pelo CRM não passa por `fn_mark_conversation_message` — carimba o
   // contato aqui para /app/contacts refletir a resposta (migration 0162).

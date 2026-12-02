@@ -17237,6 +17237,9 @@ export const DICIONARIO: Traducoes = {
     es: "Contacto anonimizado — edición bloqueada (LGPD).",
   },
   "Nenhum campo para atualizar.": { es: "Ningún campo para actualizar." },
+  "Envie a anotação ou os campos personalizados, não os dois.": { es: "Envía la nota o los campos personalizados, no los dos." },
+  "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": { es: "Otra persona cambió la nota mientras editabas. Revisa el texto actual y guarda de nuevo." },
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": { es: "La ficha del contacto cambió mientras se guardaba la nota. Intenta guardar de nuevo." },
   "Contato não encontrado após update.": {
     es: "Contacto no encontrado después de la actualización.",
   },

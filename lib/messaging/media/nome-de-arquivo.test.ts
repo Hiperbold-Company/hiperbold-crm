@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { nomeDoAnexoParaEnviar } from "./nome-de-arquivo";
+import { nomeDoAnexoParaEnviar } from "./nome-para-envio";
 
 const CAMINHO = "org/conv/out-3f9a2b1c-1111-4222-8333-444455556666.pdf";
 
@@ -38,3 +38,14 @@ describe("nomeDoAnexoParaEnviar (#4457)", () => {
     );
   });
 });
+
+describe("nomeDoAnexoParaEnviar — travessia não viaja (achado da auditoria)", () => {
+  // SABOTAGEM: voltar para `nomeDeArquivoLimpo` → a barra e o `..` chegam ao canal.
+  it("barra, contrabarra e `..` saem do nome declarado", () => {
+    const nome = nomeDoAnexoParaEnviar("../../etc/passwd.pdf", CAMINHO);
+    expect(nome).toBe("passwd.pdf");
+    expect(nomeDoAnexoParaEnviar("pasta\\..\\contrato.pdf", CAMINHO)).toBe("contrato.pdf");
+    expect(nomeDoAnexoParaEnviar("%2F..%2Fsegredo.pdf", CAMINHO)).toBe("segredo.pdf");
+  });
+});
+

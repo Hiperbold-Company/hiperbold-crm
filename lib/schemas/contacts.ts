@@ -9,6 +9,7 @@
  */
 import { z } from "zod";
 
+import { TETO_DA_ANOTACAO } from "@/lib/contacts/anotacao-do-cliente";
 import { chaveSensivelDeCampo } from "@/lib/contacts/campos-sensiveis";
 import { normalizarTag, normalizarTags } from "@/lib/contacts/tag-normalizada";
 import {
@@ -124,6 +125,21 @@ const CAMPO_FORA_DO_PATCH =
 
 export const contactPatchSchema = contactCreateSchema.partial().extend({
   source: z.string().min(1).optional(),
+  /**
+   * A ANOTAÇÃO DO CLIENTE (lateral do Inbox) gravada sozinha, no servidor.
+   * `custom_fields` SUBSTITUI o mapa inteiro, e duas pessoas editando a
+   * anotação perdiam a escrita uma da outra. Aqui o servidor troca só a chave
+   * da anotação sobre a ficha que ELE leu, e recusa com 409
+   * `conflito_de_edicao` quando a anotação já não é a que a tela abriu
+   * (`anterior`). Ver `lib/contacts/anotacao-do-cliente.ts`.
+   */
+  anotacao: z
+    .strictObject({
+      // Teto em code points mora em `aplicarAnotacao`; aqui é só o limite do corpo.
+      texto: z.string().max(TETO_DA_ANOTACAO * 2),
+      anterior: z.string().max(TETO_DA_ANOTACAO * 2),
+    })
+    .optional(),
   consent: z.never({ error: CAMPO_FORA_DO_PATCH }).optional(),
   source_metadata: z.never({ error: CAMPO_FORA_DO_PATCH }).optional(),
 });

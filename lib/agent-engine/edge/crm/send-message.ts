@@ -41,6 +41,7 @@ import type { Queryable } from '../../queue/queue';
 import { cancelJob, rescheduleJob, type JobRow } from '../../queue/queue';
 import { cancelPendingCronsForLead } from '../../cron/scheduler';
 import { CrmTransportError, type CrmEdgeConfig } from './mcp-client';
+import { iaVetadaNoEnvio, isLeadInHandoff } from '../../agent/human-handoff';
 import type { TipoDeMidiaComLegenda } from '@/lib/messaging/media/midia-com-legenda';
 import type { OutboundInteractive } from '@/lib/channels/types';
 
@@ -50,6 +51,54 @@ export class SendToolError extends Error {
     super(message);
     this.name = 'SendToolError';
   }
+}
+
+/**
+ * Uma pessoa assumiu a conversa entre a decisão do turno e a entrega. Não é
+ * falha de transporte (não re-tenta) nem veto de opt-out (não vira `blocked`):
+ * o adapter devolve `unavailable` com `MOTIVO_PESSOA_ASSUMIU_A_CONVERSA`.
+ */
+export class PessoaAssumiuNoEnvioError extends Error {
+  constructor() {
+    super('uma pessoa assumiu a conversa — envio da IA não sai');
+    this.name = 'PessoaAssumiuNoEnvioError';
+  }
+}
+
+/**
+ * Os kinds em que quem fala é o agente por conta própria. `approved_reply` (uma
+ * pessoa aprovou o texto), `transactional_delivery` (lembrete da agenda) e
+ * `operator_turn` ficam de fora: não são "a IA falando por cima de quem assumiu".
+ *
+ * `followup_turn` usa a régua DO FOLLOW-UP (`isLeadInHandoff`: trava do contato e
+ * silêncio), não a do turno: o dono humano posto pelo rodízio, sem silêncio, não
+ * cala o follow-up (`lib/followup/pessoa-no-comando-no-turno.ts`).
+ */
+const KINDS_DE_RESPOSTA_DA_IA: ReadonlySet<string> = new Set(['inbound_turn', 'case_reply_turn']);
+
+/**
+ * A guarda ÚNICA do instante da entrega (`iaVetadaNoEnvio`), para todo envio de
+ * turno da IA — texto, bolha, template, mídia, voz e o aviso de escalação, que
+ * chegam todos aqui pelo `ChannelAdapter`. O turno já confere antes de chamar o
+ * canal; esta segunda leitura fecha a janela que sobra depois dele (a síntese de
+ * voz leva segundos). `jobDoTurno` mantém a exceção da transferência feita pelo
+ * PRÓPRIO turno, para o aviso dela sair.
+ */
+async function vetarSeUmaPessoaAssumiu(
+  db: Queryable,
+  input: SendMessageInput,
+  kind: string | undefined,
+): Promise<void> {
+  if (kind === undefined || !input.leadId) return;
+  const vetado =
+    kind === 'followup_turn'
+      ? await isLeadInHandoff(db, input.tenantId, input.leadId)
+      : KINDS_DE_RESPOSTA_DA_IA.has(kind)
+        ? await iaVetadaNoEnvio(db, input.tenantId, input.leadId, input.conversationId, {
+            jobDoTurno: input.jobId,
+          })
+        : false;
+  if (vetado) throw new PessoaAssumiuNoEnvioError();
 }
 
 export interface SendMessageInput {
@@ -256,6 +305,8 @@ export async function sendTurnMessage(
   // byte a byte igual ao de antes desta Fase.
   let vozResolvida: { mediaStoragePath: string; mimeType: string } | undefined;
   if (input.voz) {
+    // Antes de pagar a síntese e de abrir a linha do ledger dela.
+    await vetarSeUmaPessoaAssumiu(db, input, sourceJobs[0]?.kind);
     try {
       const r = await resolverCaminhoDeVoz({
         store: pgSendLedger(db),
@@ -308,6 +359,10 @@ export async function sendTurnMessage(
       });
     }
   }
+
+  // Imediatamente antes do ledger e do canal: depois da síntese de voz, que é
+  // onde a pessoa podia assumir sem que ninguém conferisse de novo.
+  await vetarSeUmaPessoaAssumiu(db, input, sourceJobs[0]?.kind);
 
   return sendWithLedger(pgSendLedger(db), input, async (idempotencyKey, messageId) => {
     let message: Message;

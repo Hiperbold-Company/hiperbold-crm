@@ -8,9 +8,11 @@
  * CONTATO (não por conversa, como as notas internas da linha do tempo), gravada
  * em `custom_fields` pelo esquema central `lib/contacts/anotacao-do-cliente.ts`.
  *
- * Salvar RELÊ a ficha e troca só esta chave: o PATCH do contato substitui o
- * `custom_fields` inteiro, e o que outra pessoa gravou nesse meio-tempo nos
- * outros campos não pode sumir.
+ * Salvar manda só `anotacao: { texto, anterior }`: o SERVIDOR troca esta chave
+ * sobre a ficha que ele leu (os outros campos ficam como estão) e recusa com 409
+ * quando a anotação já não é a que esta tela abriu. No 409 a tela relê a ficha
+ * e mantém o texto digitado: o aviso já saiu, e salvar de novo é decisão de quem
+ * leu o texto novo.
  */
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,9 +25,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useContact } from "@/hooks/contacts/useContact";
 import { useUpdateContact } from "@/hooks/contacts/useUpdateContact";
 import { useT } from "@/hooks/i18n/useT";
-import { apiClient } from "@/lib/api/client";
-import { aplicarAnotacao, lerAnotacao, TETO_DA_ANOTACAO } from "@/lib/contacts/anotacao-do-cliente";
-import type { Contact } from "@/lib/types/contacts";
+import { lerAnotacao, TETO_DA_ANOTACAO } from "@/lib/contacts/anotacao-do-cliente";
+import { ApiError } from "@/lib/api/types";
 import { PencilSimple as Pencil, Plus } from "@/lib/ui/icons";
 
 interface Props {
@@ -36,34 +37,39 @@ interface Props {
 
 export function AnotacoesDoCliente({ contactId, podeEditar }: Props) {
   const t = useT();
-  const { data, isLoading } = useContact(contactId);
+  const { data, isLoading, refetch } = useContact(contactId);
   const atualizar = useUpdateContact(contactId);
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState("");
   const [salvando, setSalvando] = useState(false);
+  // A anotação que esta edição abriu — o servidor só grava se ela ainda for a vigente.
+  const [anterior, setAnterior] = useState("");
 
   const anotacao = lerAnotacao(data?.data?.custom_fields);
 
   function abrir() {
     setTexto(anotacao);
+    setAnterior(anotacao);
     setEditando(true);
   }
 
   async function salvar() {
     setSalvando(true);
     try {
-      let relido: Contact;
-      try {
-        relido = (await apiClient.get<{ data: Contact }>(`/api/v1/contacts/${contactId}`)).data;
-      } catch (err) {
-        showApiError(err);
-        return;
-      }
-      await atualizar.mutateAsync({ custom_fields: aplicarAnotacao(relido.custom_fields, texto) });
+      await atualizar.mutateAsync({ anotacao: { texto, anterior } });
       toast.success(t("Anotação salva."));
       setEditando(false);
-    } catch {
-      // `useUpdateContact` já mostrou o erro da API.
+    } catch (err) {
+      // `useUpdateContact` já mostrou o erro da API. No conflito, relê a ficha:
+      // a anotação nova aparece, e o próximo salvar parte dela.
+      if (err instanceof ApiError && err.status === 409) {
+        try {
+          const relido = await refetch();
+          setAnterior(lerAnotacao(relido.data?.data?.custom_fields));
+        } catch (erroDaReleitura) {
+          showApiError(erroDaReleitura);
+        }
+      }
     } finally {
       setSalvando(false);
     }

@@ -12072,5 +12072,8 @@
   "Anotação salva.": "Not kaydedildi.",
   "Adicionar anotação": "Not ekle",
   "Nenhuma anotação sobre este cliente.": "Bu müşteri hakkında not yok.",
-  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "Örn.: Recife'de ev tekstili firması, her ay toptan alır, öğleden sonra teslim edilmeli."
+  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "Örn.: Recife'de ev tekstili firması, her ay toptan alır, öğleden sonra teslim edilmeli.",
+  "Envie a anotação ou os campos personalizados, não os dois.": "Notu ya da özel alanları gönderin, ikisini birden değil.",
+  "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "Siz düzenlerken başka biri notu değiştirdi. Güncel metni kontrol edip yeniden kaydedin.",
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "Not kaydedilirken kişi kaydı değişti. Yeniden kaydetmeyi deneyin."
 }

@@ -108650,7 +108650,7 @@ create or replace function public.fn_conversation_release_if_idle(
   p_sem_sinal_humano_desde timestamptz
 ) returns boolean
 language plpgsql
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   perform 1

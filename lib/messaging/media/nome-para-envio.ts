@@ -220,3 +220,24 @@ export function nomeDoDocumentoParaEnvio(entrada: NomeDoDocumentoParaEnvio): str
 
   return nomeDeReserva(entrada.mime);
 }
+
+/**
+ * O nome que um anexo ENVIADO leva para o WhatsApp (#4457).
+ *
+ * O caminho no bucket é `out-<uuid>.<ext>` — nasce aleatório de propósito, para
+ * dois arquivos de mesmo nome não se sobrescreverem. Usar o basename dele como
+ * `filename` do documento é o que fazia o cliente ver `out-3f9a2b.pdf` no lugar
+ * do nome que a pessoa escolheu.
+ *
+ * O nome original vence sempre que existir; o basename fica só como último
+ * recurso de quem chama a API sem nome (upload por token, que só manda o
+ * `media_storage_path`). O nome vem do corpo da requisição (tela, token ou
+ * MCP), então passa por `nomeDeArquivoSeguro` — a guarda do envio, que tira
+ * barra, contrabarra e `..` —, e não só pela limpeza de invisíveis da ingestão.
+ */
+export function nomeDoAnexoParaEnviar(
+  original: unknown,
+  storagePath: string,
+): string | undefined {
+  return nomeDeArquivoSeguro(original) ?? (storagePath.split("/").pop() || undefined);
+}

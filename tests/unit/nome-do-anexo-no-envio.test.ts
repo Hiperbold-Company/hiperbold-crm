@@ -50,4 +50,13 @@ describe("o nome original do anexo chega ao envio (#4457)", () => {
 
     expect(doBasename).toEqual([]);
   });
+
+  it("o nome gravado na linha passa pela guarda do envio nos DOIS caminhos (storage_path e media_url)", () => {
+    // SABOTAGEM: voltar `nomeDeArquivoLimpo` para o caminho do storage_path, que
+    // deixa barra e `..` no `metadata.media_filename`.
+    expect(chamadas("nomeDeArquivoLimpo")).toEqual([]);
+    expect(chamadas("nomeDeArquivoSeguro").map((no) => no.getText(fonte))).toContain(
+      "nomeDeArquivoSeguro(input.media_filename)",
+    );
+  });
 });

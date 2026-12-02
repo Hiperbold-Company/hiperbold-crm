@@ -3,8 +3,10 @@
  *
  *  1. sem anotação: quem edita vê "Adicionar anotação"; quem só lê vê o aviso;
  *  2. com anotação: o texto aparece como nota, e o lápis abre a edição;
- *  3. salvar RELÊ a ficha e troca só `diag_observacoes` — os outros campos do
- *     contato, gravados por outro caminho, ficam como estão no servidor.
+ *  3. salvar manda só `anotacao: { texto, anterior }` — quem troca a chave sobre
+ *     a ficha é o SERVIDOR (`patchContactHandler`), nunca o `custom_fields` inteiro;
+ *  4. no 409 (outra pessoa salvou no meio) a tela relê e o próximo salvar parte
+ *     da anotação nova, mantendo o texto digitado.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,19 +15,23 @@ const estado = vi.hoisted(() => ({
   campos: {} as Record<string, unknown>,
   relido: {} as Record<string, unknown>,
   atualizar: vi.fn(),
+  refetch: vi.fn(),
 }));
 
 vi.mock("@/hooks/contacts/useContact", () => ({
-  useContact: () => ({ data: { data: { custom_fields: estado.campos } }, isLoading: false }),
+  useContact: () => ({
+    data: { data: { custom_fields: estado.campos } },
+    isLoading: false,
+    refetch: estado.refetch,
+  }),
 }));
 vi.mock("@/hooks/contacts/useUpdateContact", () => ({
   useUpdateContact: () => ({ mutateAsync: estado.atualizar, isPending: false }),
 }));
-vi.mock("@/lib/api/client", () => ({
-  apiClient: { get: vi.fn(async () => ({ data: { custom_fields: estado.relido } })) },
-}));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (texto: string) => texto }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+import { ApiError } from "@/lib/api/types";
 
 import { AnotacoesDoCliente } from "./AnotacoesDoCliente";
 
@@ -35,6 +41,9 @@ beforeEach(() => {
   estado.campos = {};
   estado.relido = {};
   estado.atualizar.mockReset().mockResolvedValue({});
+  estado.refetch
+    .mockReset()
+    .mockImplementation(async () => ({ data: { data: { custom_fields: estado.relido } } }));
 });
 
 describe("Anotações do cliente", () => {
@@ -57,9 +66,8 @@ describe("Anotações do cliente", () => {
     expect((screen.getByTestId("texto-da-anotacao") as HTMLTextAreaElement).value).toContain("Loja de enxoval");
   });
 
-  it("salvar relê a ficha e troca só a anotação", async () => {
-    // Na RELEITURA há um campo que outro caminho gravou depois que o bloco abriu.
-    estado.relido = { tamanho: "M", segmento: "Varejo infantil" };
+  it("salvar manda só a anotação e a versão que a edição abriu — nunca o mapa inteiro", async () => {
+    estado.campos = { tamanho: "M" };
     render(<AnotacoesDoCliente contactId={CONTATO} podeEditar />);
 
     fireEvent.click(screen.getByTestId("adicionar-anotacao"));
@@ -68,15 +76,39 @@ describe("Anotações do cliente", () => {
 
     await waitFor(() => expect(estado.atualizar).toHaveBeenCalled());
     expect(estado.atualizar).toHaveBeenCalledWith({
-      custom_fields: { tamanho: "M", segmento: "Varejo infantil", diag_observacoes: "Compra no atacado todo mês." },
+      anotacao: { texto: "Compra no atacado todo mês.", anterior: "" },
     });
   });
 });
 
-describe("Anotações do cliente — apagar o texto tira a chave da ficha", () => {
-  it("salvar vazio remove `diag_observacoes` e preserva o resto", async () => {
+describe("Anotações do cliente — conflito com outra pessoa", () => {
+  it("no 409 relê a ficha, mantém o texto digitado e o próximo salvar parte da anotação nova", async () => {
     estado.campos = { diag_observacoes: "Antiga." };
-    estado.relido = { diag_observacoes: "Antiga.", tamanho: "G" };
+    estado.relido = { diag_observacoes: "Escrita pela colega." };
+    estado.atualizar
+      .mockRejectedValueOnce(new ApiError(409, "conflito_de_edicao", undefined, "req", "Outra pessoa alterou."))
+      .mockResolvedValueOnce({});
+    render(<AnotacoesDoCliente contactId={CONTATO} podeEditar />);
+
+    fireEvent.click(screen.getByTestId("editar-anotacao"));
+    fireEvent.change(screen.getByTestId("texto-da-anotacao"), { target: { value: "Minha versão." } });
+    fireEvent.click(screen.getByTestId("salvar-anotacao"));
+
+    await waitFor(() => expect(estado.refetch).toHaveBeenCalled());
+    expect(estado.atualizar).toHaveBeenNthCalledWith(1, { anotacao: { texto: "Minha versão.", anterior: "Antiga." } });
+    expect((screen.getByTestId("texto-da-anotacao") as HTMLTextAreaElement).value).toBe("Minha versão.");
+
+    fireEvent.click(screen.getByTestId("salvar-anotacao"));
+    await waitFor(() => expect(estado.atualizar).toHaveBeenCalledTimes(2));
+    expect(estado.atualizar).toHaveBeenNthCalledWith(2, {
+      anotacao: { texto: "Minha versão.", anterior: "Escrita pela colega." },
+    });
+  });
+});
+
+describe("Anotações do cliente — apagar o texto", () => {
+  it("salvar vazio manda texto vazio (o servidor tira a chave)", async () => {
+    estado.campos = { diag_observacoes: "Antiga." };
     render(<AnotacoesDoCliente contactId={CONTATO} podeEditar />);
 
     fireEvent.click(screen.getByTestId("editar-anotacao"));
@@ -84,6 +116,6 @@ describe("Anotações do cliente — apagar o texto tira a chave da ficha", () =
     fireEvent.click(screen.getByTestId("salvar-anotacao"));
 
     await waitFor(() => expect(estado.atualizar).toHaveBeenCalled());
-    expect(estado.atualizar).toHaveBeenCalledWith({ custom_fields: { tamanho: "G" } });
+    expect(estado.atualizar).toHaveBeenCalledWith({ anotacao: { texto: "   ", anterior: "Antiga." } });
   });
 });

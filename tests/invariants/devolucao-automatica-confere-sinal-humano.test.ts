@@ -109,4 +109,15 @@ describe("fn_conversation_release_if_idle", () => {
       ),
     ).toBe("false,false,true");
   });
+  // `pg_temp` no fim do search_path: sem ele o schema temporário entra PRIMEIRO
+  // na resolução de nomes (achado da auditoria). Pergunta ao banco, que é o que o
+  // cliente terá — não ao arquivo.
+  it("search_path fixado com pg_temp por último", () => {
+    expect(
+      lastLine(
+        sql(`select array_to_string(proconfig, ';') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.proname = 'fn_conversation_release_if_idle';`),
+      ),
+    ).toBe("search_path=public, pg_temp");
+  });
 });

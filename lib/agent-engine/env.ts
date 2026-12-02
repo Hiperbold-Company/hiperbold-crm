@@ -216,7 +216,9 @@ const envSchema = z.object({
   // `RESPOSTA_OBSOLETA_TETO_MS` (120 s), o limite que o produto já usa para
   // tratar resposta como velha demais. Com o contato parando de escrever, o
   // turno sai no `INBOUND_DEBOUNCE_MS` de sempre (8 s).
-  INBOUND_BURST_MAX_MS: z.coerce.number().int().min(0).default(45_000),
+  // Teto de 10 minutos: o valor vai como `$3::int` (ms) para a SQL do debounce,
+  // e acima disso o contato que nunca para de escrever ficaria sem resposta.
+  INBOUND_BURST_MAX_MS: z.coerce.number().int().min(0).max(600_000).default(45_000),
   // Resposta obsoleta: o cliente escreveu de novo enquanto o turno pensava → a
   // resposta desatualizada não sai e o turno seguinte responde a tudo junto,
   // enquanto a mensagem mais antiga sem resposta tiver menos que isto. 0 = desliga.

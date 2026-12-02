@@ -56,6 +56,7 @@ import { emitAgentActivityForContact } from '@/lib/leads/agent-activity';
 import type { DesfechoDoAviso } from './aviso-de-escalacao';
 
 import type { Logger } from '../obs/logger';
+import type { Queryable } from '../queue/queue';
 import { cancelPendingCronsForLead } from '../cron/scheduler';
 import { findForbiddenKey, zodIssuesSummary } from './lead-state';
 import type { DeclaracaoDoTurno } from './declaracao';
@@ -331,7 +332,7 @@ export function detectAmbiguousOptOut(message: string): boolean {
  * e era por ali que o texto fixo continuava saindo para quem ganhou a etiqueta depois de
  * o card nascer.
  */
-export async function isLeadInHandoff(db: pg.Pool, tenantId: string, leadId: string): Promise<boolean> {
+export async function isLeadInHandoff(db: Queryable, tenantId: string, leadId: string): Promise<boolean> {
   const { rows } = await db.query<{ handoff: boolean }>(
     `select (
        c.force_human
@@ -379,7 +380,7 @@ export async function isLeadInHandoff(db: pg.Pool, tenantId: string, leadId: str
  * desconhecido (a fila re-tenta o job pela MESMA chave de idempotência).
  */
 export async function iaVetadaNoEnvio(
-  db: pg.Pool,
+  db: Queryable,
   tenantId: string,
   leadId: string,
   conversationId: string,
@@ -391,7 +392,7 @@ export async function iaVetadaNoEnvio(
 }
 
 async function travasDaConversaVetam(
-  db: pg.Pool,
+  db: Queryable,
   tenantId: string,
   leadId: string,
   conversationId: string,
@@ -418,14 +419,15 @@ async function travasDaConversaVetam(
  * Libera somente quando TUDO vale:
  *   - a ÚLTIMA atribuição da conversa veio deste job, e o dono atual é o que ela
  *     gravou (outro ator, ou o dono trocado depois, gera evento mais novo → veta);
- *   - nenhuma fala humana (Inbox ou aparelho) na conversa desde que o job nasceu;
+ *   - nenhuma fala humana (Inbox, aparelho ou integração EM NOME DE uma pessoa)
+ *     na conversa desde que o job nasceu;
  *   - nenhuma trava do CONTATO (`force_human`, sempre-humano, contato interno) —
  *     essas não são gravadas pela atribuição.
  * Vale só para o resto DESTE turno: o próximo turno passa pelo gate do começo,
  * que vê o dono humano e não fala.
  */
 async function soOProprioTurnoAtribuiu(
-  db: pg.Pool,
+  db: Queryable,
   tenantId: string,
   leadId: string,
   conversationId: string,
@@ -443,7 +445,13 @@ async function soOProprioTurnoAtribuiu(
          select 1 from messages m
           where m.organization_id = $1 and m.conversation_id = v.id
             and m.direction = 'outbound'
-            and m.sent_via in ('user', 'crm', 'external_device')
+            -- A resposta enviada por integração EM NOME DE uma pessoa
+            -- (escopo messages:on_behalf) nasce sent_via 'system' com o
+            -- sent_on_behalf_of_user_id preenchido (#3421): é decisão de
+            -- gente da equipe, e conta como fala humana. 'system' sozinho
+            -- (integração pura) não conta.
+            and (m.sent_via in ('user', 'crm', 'external_device')
+                 or m.sent_on_behalf_of_user_id is not null)
             and m.type not in ('reaction', 'system')
             and m.created_at >= j.created_at
        )

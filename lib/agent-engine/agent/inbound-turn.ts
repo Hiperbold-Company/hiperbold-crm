@@ -152,6 +152,7 @@ import {
   isLeadInHandoff,
   performHumanHandoff,
 } from './human-handoff';
+import { MOTIVO_PESSOA_ASSUMIU_A_CONVERSA } from './motivo-pessoa-assumiu';
 import {
   maybeCompact,
   renderCompactedSummary,
@@ -706,9 +707,11 @@ export const DEFAULT_MAX_SENDS_PER_TURN = 3;
  * assumiu a conversa no meio do turno (ver `pessoaAssumiuDuranteOTurno` em
  * `executarTurnoDoAgente`). Nomeado para que o tratamento do `unavailable` saiba
  * separar "canal fora" (erro do run, a fila re-tenta) de "a pessoa chegou"
- * (desfecho correto, nada a re-tentar).
+ * (desfecho correto, nada a re-tentar). O MESMO valor sai da borda
+ * (`sendTurnMessage`), que reconfere a guarda depois da síntese de voz e cobre o
+ * aviso de escalação: um só motivo, definido em `motivo-pessoa-assumiu.ts`.
  */
-export const MOTIVO_PESSOA_ASSUMIU_NO_TURNO = 'pessoa_assumiu_a_conversa';
+export const MOTIVO_PESSOA_ASSUMIU_NO_TURNO = MOTIVO_PESSOA_ASSUMIU_A_CONVERSA;
 
 export class JobSettledError extends Error {
   override readonly name = 'job_settled';

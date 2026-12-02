@@ -276,3 +276,20 @@ it('INBOUND_BURST_MAX_MS: 45s por default, e nunca abaixo da janela de debounce'
   // Teto menor que a janela não encurta a janela (ver `tetoDaRajada`).
   expect(tetoDaRajada(1_000, 8_000)).toBe(8_000);
 });
+
+/**
+ * Teto de 10 minutos (achado da auditoria): o valor vai como `$3::int` para a SQL
+ * do debounce, e sem `.max()` um `.env` com número enorme estourava o `int` ou
+ * deixava o contato que nunca para de escrever sem resposta.
+ */
+it('INBOUND_BURST_MAX_MS: aceita até 10 minutos e recusa acima disso', () => {
+  const base: NodeJS.ProcessEnv = {
+    NODE_ENV: 'test',
+    SUPABASE_DB_URL: 'postgres://user:pass@127.0.0.1:5432/db',
+    NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321',
+    SUPABASE_SERVICE_ROLE_KEY: 'chave-de-teste',
+  };
+  expect(loadEnv({ ...base, INBOUND_BURST_MAX_MS: '600000' }).INBOUND_BURST_MAX_MS).toBe(600_000);
+  expect(() => loadEnv({ ...base, INBOUND_BURST_MAX_MS: '600001' })).toThrow(/INBOUND_BURST_MAX_MS/);
+  expect(() => loadEnv({ ...base, INBOUND_BURST_MAX_MS: '99999999999' })).toThrow(/INBOUND_BURST_MAX_MS/);
+});

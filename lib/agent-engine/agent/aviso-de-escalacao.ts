@@ -53,6 +53,7 @@ import type { ChannelAdapter } from '../channel-adapter';
 import { runBeforeSend, type TipoDeEnvio } from '../guardrails/before-send';
 import type { LgpdInput } from '../guardrails/lgpd/legal-basis';
 import type { Logger } from '../obs/logger';
+import { MOTIVO_PESSOA_ASSUMIU_A_CONVERSA } from './motivo-pessoa-assumiu';
 
 /**
  * `seq` do aviso no ledger de envio. Ver o cabeçalho: o turno usa 1..n.
@@ -246,6 +247,11 @@ export async function avisarLeadDaEscalacao(
       case 'failed':
         return { avisado: false, porque: 'canal_falhou', motivoCodigo: 'falhou_no_envio' };
       case 'unavailable':
+        // Uma pessoa assumiu antes de o aviso sair (`sendTurnMessage`): quem
+        // atende já está na conversa — não é falha do canal.
+        if (outcome.reason === MOTIVO_PESSOA_ASSUMIU_A_CONVERSA) {
+          return { avisado: false, porque: MOTIVO_PESSOA_ASSUMIU_A_CONVERSA };
+        }
         return { avisado: false, porque: 'canal_indisponivel', motivoCodigo: 'falhou_no_envio' };
     }
   } catch (err) {

@@ -363,4 +363,45 @@ describe("o próprio turno transfere a conversa e avisa o cliente", () => {
     expect(erro).toBeNull();
     expect(chamadasAoCanal, "a IA falou por cima da atendente").toHaveLength(0);
   });
+  // A resposta enviada por integração EM NOME DE uma pessoa (escopo
+  // `messages:on_behalf`) nasce `sent_via 'system'` com o
+  // `sent_on_behalf_of_user_id` preenchido. SABOTAGEM: tirar o `or
+  // m.sent_on_behalf_of_user_id is not null` de `soOProprioTurnoAtribuiu`.
+  it("o agente atribui e a atendente respondeu EM NOME DE por integração: nada sai", async () => {
+    const erro = await rodaTurno(
+      montaHandler(
+        modeloQueResponde("transfere-e-em-nome-de", async () => {
+          await oTurnoTransfere();
+          await pool.query(
+            `insert into messages (organization_id, conversation_id, channel_session_id, contact_id,
+               type, direction, status, body, sent_via, sent_on_behalf_of_user_id, sent_at)
+             values ($1,$2,$3,$4,'text','outbound','sent','Oi, aqui é a atendente pelo ERP','system',$5, now())`,
+            [ORG, CONV, SESSION, CONTACT, PESSOA],
+          );
+        }),
+      ),
+    );
+
+    expect(erro).toBeNull();
+    expect(chamadasAoCanal, "a IA falou por cima da resposta em nome da atendente").toHaveLength(0);
+  });
+
+  it("controle: mensagem de integração PURA (sem em-nome-de) não conta como fala humana", async () => {
+    const erro = await rodaTurno(
+      montaHandler(
+        modeloQueResponde("transfere-e-integracao", async () => {
+          await oTurnoTransfere();
+          await pool.query(
+            `insert into messages (organization_id, conversation_id, channel_session_id, contact_id,
+               type, direction, status, body, sent_via, sent_at)
+             values ($1,$2,$3,$4,'text','outbound','sent','Pedido 123 confirmado','system', now())`,
+            [ORG, CONV, SESSION, CONTACT],
+          );
+        }),
+      ),
+    );
+
+    expect(erro).toBeNull();
+    expect(chamadasAoCanal, "o aviso do próprio turno foi barrado por uma integração").toHaveLength(1);
+  });
 });

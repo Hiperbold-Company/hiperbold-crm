@@ -7218,5 +7218,8 @@
   "Anotação salva.": "备注已保存。",
   "Adicionar anotação": "添加备注",
   "Nenhuma anotação sobre este cliente.": "暂无关于此客户的备注。",
-  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "例如：累西腓的床品公司，每月批发采购，下午送货。"
+  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "例如：累西腓的床品公司，每月批发采购，下午送货。",
+  "Envie a anotação ou os campos personalizados, não os dois.": "请发送备注或自定义字段，不要同时发送两者。",
+  "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "您编辑期间，其他人修改了备注。请查看当前内容后再次保存。",
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "保存备注时联系人资料发生了变化。请再次保存。"
 }

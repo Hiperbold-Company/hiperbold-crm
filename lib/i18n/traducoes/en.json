@@ -15629,5 +15629,8 @@
   "Anotação salva.": "Note saved.",
   "Adicionar anotação": "Add note",
   "Nenhuma anotação sobre este cliente.": "No notes about this customer.",
-  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "E.g.: linen company in Recife, buys wholesale every month, deliver in the afternoon."
+  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "E.g.: linen company in Recife, buys wholesale every month, deliver in the afternoon.",
+  "Envie a anotação ou os campos personalizados, não os dois.": "Send either the note or the custom fields, not both.",
+  "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "Someone else changed the note while you were editing. Check the current text and save again.",
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "The contact record changed while the note was being saved. Try saving again."
 }
