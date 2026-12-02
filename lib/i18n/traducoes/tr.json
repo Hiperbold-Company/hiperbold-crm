@@ -12109,5 +12109,7 @@
   "Cancelar repetição": "Tekrarı iptal et",
   "Nenhum envio desta repetição ainda.": "Bu tekrardan henüz gönderim yok.",
   "não enviada": "gönderilmedi",
-  "Mensagem agendada não encontrada.": "Zamanlanmış mesaj bulunamadı."
+  "Mensagem agendada não encontrada.": "Zamanlanmış mesaj bulunamadı.",
+  "Dias da semana": "Haftanın günleri",
+  "até {data}": "{data} tarihine kadar"
 }

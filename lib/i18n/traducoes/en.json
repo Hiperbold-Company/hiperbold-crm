@@ -15665,5 +15665,7 @@
   "Ver envios": "See sends",
   "Cancelar repetição": "Cancel repetition",
   "Nenhum envio desta repetição ainda.": "No sends from this repetition yet.",
-  "não enviada": "not sent"
+  "não enviada": "not sent",
+  "Dias da semana": "Days of the week",
+  "até {data}": "until {data}"
 }
