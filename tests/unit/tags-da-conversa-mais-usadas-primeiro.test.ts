@@ -92,6 +92,7 @@ beforeEach(() => {
   logWarn.mockReset();
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
+    user: { id: "u1" },
     org: { orgId: ORG, name: "Org", role: "agent" },
   } as never);
 });

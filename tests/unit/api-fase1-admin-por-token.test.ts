@@ -659,7 +659,11 @@ describe("public-paths: só o caminho exato passa pelo proxy", () => {
 
   it("não libera irmãos literais, sub-paths nem prefixos de carona", () => {
     for (const p of [
-      "/api/v1/team/assignable",
+      // `/team/assignable` virou porta de LEITURA por token (Fase 11.9, 02/12/2026, prova em
+      // `tests/unit/leituras-abertas-a-token-isolamento.test.ts`); o que segue fechado é o que vem depois dela.
+      "/api/v1/team/assignable/x",
+      // Sentinela: segmento literal qualquer depois de `/team` (só UUID e os nomes enumerados abrem).
+      "/api/v1/team/qualquer",
       `/api/v1/team/${U}/interface`,
       "/api/v1/team/invites/x/resend",
       "/api/v1/pipelines/default",

@@ -138,6 +138,16 @@ export const TOOLS_ATENDIMENTO = declararTools([
     pacotes: ["atender", "escalar"],
   },
   {
+    name: "crm_count_conversations",
+    category: "read",
+    rotulo: "Contar conversas",
+    explicacao:
+      "Conta quantas conversas existem, no total e por situação (abertas, pendentes, com a IA, encerradas), sem abrir nenhuma delas: devolve só números.",
+    oQueToca: "Atendimento",
+    risco: "seguro",
+    pacotes: ["escalar"],
+  },
+  {
     name: "crm_get_conversation",
     category: "read",
     rotulo: "Ver uma conversa",

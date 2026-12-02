@@ -62,6 +62,13 @@ export interface CampanhaDetalhada extends CampanhaDaLista {
   velocidade?: "gradual" | "rapida";
   /** Migration 0765: texto sai em balões, um por parágrafo. */
   split_messages?: boolean;
+  /**
+   * O modo de teste do número principal, ANTES de iniciar: quantos destinatários
+   * ainda na fila a trava vai recusar. `null` = nada a avisar. Vem só em `ready`.
+   * `mais_de: true` = a conta parou no teto e `vao_falhar` é um piso.
+   * `nao_conferido: true` = não deu para conferir a fila inteira (`vao_falhar` 0): aviso sem número.
+   */
+  modo_de_teste?: { vao_falhar: number; mais_de?: boolean; nao_conferido?: boolean } | null;
 }
 
 export interface Destinatario {
@@ -75,6 +82,12 @@ export interface Destinatario {
   legenda_da_exclusao: string | null;
   /** A frase da falha (em português; a tela traduz), quando a plataforma disse por quê. */
   motivo_da_falha?: string | null;
+  /**
+   * O código da falha ao lado da frase: a tela decide o que oferecer sem
+   * reinterpretar o texto. `pre_go_live` / `pre_go_live_indisponivel` são o modo
+   * de teste do número; o resto segue mostrando `motivo_da_falha`.
+   */
+  codigo_da_falha?: string | null;
   sent_at: string | null;
   delivered_at: string | null;
   read_at: string | null;

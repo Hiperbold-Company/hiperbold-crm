@@ -247,3 +247,13 @@ export interface Produto {
 export const COLUNAS_DO_PRODUTO =
   "id, codigo, nome, descricao, marca, categoria, preco_cents, tipo_de_preco, moeda, custo_cents, " +
   "controla_estoque, quantidade, ativo, origem, imagem_url, fotos, updated_at";
+
+/**
+ * As mesmas colunas SEM `custo_cents`, para quem está abaixo de gerente: custo
+ * é margem, e só quem edita o catálogo (gerente+) o vê. Derivada da lista acima
+ * para as duas não divergirem.
+ */
+export const COLUNAS_DO_PRODUTO_SEM_CUSTO = COLUNAS_DO_PRODUTO.split(",")
+  .map((c) => c.trim())
+  .filter((c) => c !== "custo_cents")
+  .join(", ");

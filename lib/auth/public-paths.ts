@@ -307,6 +307,15 @@ export const PUBLIC_PATHS: RegExp[] = [
   /^\/api\/v1\/ai\/knowledge\/sources$/,
   /^\/api\/v1\/ai\/knowledge\/sources\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
   /^\/api\/v1\/automation-rules\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  // LEITURAS por token (02/12/2026): só o GET de cada rota aceita a chave (`autorizarAdministracao`
+  // com `escrita: false`, org da linha do token); o POST de setores e de produtos segue só de sessão
+  // (`requireRole` dentro da rota, 401 para quem chega sem cookie). Ancoradas: nenhum sub-path
+  // (`/attendants/sectors/<id>`, `/products/<id>`, `/products/import`) entra de carona.
+  /^\/api\/v1\/attendants\/sectors$/,
+  /^\/api\/v1\/team\/assignable$/,
+  /^\/api\/v1\/products$/,
+  /^\/api\/v1\/contact-tags$/,
+  /^\/api\/v1\/conversation-tags$/,
   /^\/_next\//,
   /^\/favicon\.ico$/,
   // O ícone da aba (`app/icon.tsx`), que o `<head>` de TODA página pede —

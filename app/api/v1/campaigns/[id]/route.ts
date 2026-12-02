@@ -18,6 +18,7 @@ import { ehEditavel, ehTerminal } from "@/lib/campanhas/maquina-de-estados";
 import { gravarPool, lerPoolExtra } from "@/lib/campanhas/pool-de-numeros";
 import { decidirConteudo, decidirVelocidade, lerModoDoCanal } from "@/lib/campanhas/conteudo-do-canal";
 import { variaveisDaCampanhaSchema } from "@/lib/campanhas/modelo";
+import { avisoDoModoDeTesteDoCanal } from "@/lib/campanhas/modo-de-teste-do-canal";
 import { editarCampanhaSchema } from "@/lib/campanhas/schemas";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
@@ -55,8 +56,20 @@ export async function GET(
 
   // O pool vem junto: a tela precisa dele para mostrar por quantos números a
   // campanha fala, e uma segunda chamada para isso seria round-trip à toa.
-  const extras = await lerPoolExtra(createAdminClient(), authz.org.orgId, id);
-  return ok({ ...(data as object), channel_session_ids: extras }, { requestId });
+  const admin = createAdminClient();
+  const extras = await lerPoolExtra(admin, authz.org.orgId, id);
+  // O aviso ANTES de "Iniciar envio": com o número em modo de teste, quem não
+  // está na lista de teste falha. Só em `ready`, onde "Iniciar envio" e "Enviar
+  // teste" existem — a contagem lê a fila, e não vale pagá-la em outro estado.
+  const modoDeTeste =
+    (data as { status?: string }).status === "ready"
+      ? await avisoDoModoDeTesteDoCanal(admin, {
+          organizationId: authz.org.orgId,
+          channelSessionId: (data as { channel_session_id?: string | null }).channel_session_id ?? null,
+          campaignId: id,
+        })
+      : null;
+  return ok({ ...(data as object), channel_session_ids: extras, modo_de_teste: modoDeTeste }, { requestId });
 }
 
 export async function PATCH(

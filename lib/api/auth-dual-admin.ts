@@ -29,6 +29,14 @@
  * criador. Por isso `role:admin` + `mcp:write` é uma credencial de administrador
  * e deve ser tratada como tal (expiração curta, uma por integração).
  *
+ * ## Teto de chamadas da chave
+ *
+ * Escrita conta no teto de escrita (`tetoDeEscritaDoToken`). LEITURA por chave
+ * conta no MESMO limitador do `/api/mcp` (`medirTetoMcp`, `lib/mcp/rate-limit.ts`):
+ * por chave e por organização, com o `mcp_req_min` do plano quando existe, e
+ * com os mesmos baldes — a chave tem uma cota só, pelo MCP ou pela API. Recusa
+ * é `429` com `Retry-After` e `X-RateLimit-*`. A sessão por cookie não conta.
+ *
  * ⚠️ Não basta chamar isto na rota: o `proxy.ts` só reconhece cookie. Cada caminho
  * precisa de uma entrada ANCORADA em `lib/auth/public-paths.ts`.
  */
@@ -40,6 +48,10 @@ import type { ChaveDePermissao } from "@/lib/permissoes/catalogo";
 import { loadAuthUser } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { limitesComCacheCurto } from "@/lib/billing/planos/limites-com-cache-curto";
+import { CHAVE_DO_RECURSO, limiteDaChave } from "@/lib/billing/planos/limites";
+import { logger } from "@/lib/logger";
+import { JANELA_SEGUNDOS, medirTetoMcp } from "@/lib/mcp/rate-limit";
 
 import { checkRateLimit, devolverRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { resolveAuthDual, tetoDeEscritaDoToken, type AuthDual } from "./auth-dual";
@@ -112,8 +124,44 @@ export async function autorizarAdministracao(
   if (escrita) {
     const teto = await tetoDeEscritaDoToken(authz, balde ?? resource, requestId);
     if (teto) return { ok: false, response: teto };
+  } else if (authz.via === "token") {
+    const teto = await tetoDeLeituraDoToken(authz, requestId);
+    if (teto) return { ok: false, response: teto };
   }
   return authz;
+}
+
+/**
+ * Leitura por chave: o limitador do `/api/mcp`, com o teto do plano (D-227).
+ * `mcp_req_min` ausente ou `0` (plano com API e sem MCP) = os tetos fixos; o
+ * plano sem API já foi recusado em `resolveAuthDual`, e a leitura dos limites
+ * tem cache curto (é a mesma que aquela recusa acabou de fazer).
+ */
+async function tetoDeLeituraDoToken(authz: AuthAdminOk, requestId: string): Promise<Response | null> {
+  const { limites } = await limitesComCacheCurto(createAdminClient(), authz.organizationId, logger);
+  const doPlano = limiteDaChave(limites, CHAVE_DO_RECURSO.mcp);
+  const medida = await medirTetoMcp(
+    {
+      apiTokenId: authz.apiTokenId ?? authz.actor.id,
+      organizationId: authz.organizationId,
+      mcpReqMinDoPlano: doPlano !== null && doPlano > 0 ? doPlano : undefined,
+    },
+    "read",
+  );
+  if (medida.allowed) return null;
+  return fail(
+    "rate_limited",
+    medida.qual === "token" ? "Too many requests." : "Too many requests for organization.",
+    429,
+    {
+      requestId,
+      headers: {
+        "Retry-After": String(JANELA_SEGUNDOS),
+        "X-RateLimit-Limit": String(medida.limite),
+        "X-RateLimit-Remaining": String(Math.max(0, medida.limite - (medida.contagem ?? medida.limite))),
+      },
+    },
+  );
 }
 
 /** Quem assina o `api_audit_log`: a pessoa (sessão) OU o token — nunca os dois. */

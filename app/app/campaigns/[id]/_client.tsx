@@ -42,6 +42,7 @@ import { ArrowBendUpLeft } from "@/lib/ui/icons";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { TEXTO_DA_EXCLUSAO } from "@/lib/campanhas/tipos";
 
+import { AvisoDeModoDeTeste } from "../_components/AvisoDeModoDeTeste";
 import { ModeloDaCampanhaNoDetalhe } from "../_components/ModeloDaCampanhaNoDetalhe";
 import { VelocidadeDaCampanha, minutosParaEnviar, type Velocidade } from "../_components/VelocidadeDaCampanha";
 
@@ -54,6 +55,10 @@ export function DetalheDaCampanha({ id }: { id: string }) {
   const acao = useAcaoDeCampanha(id);
   const [confirmando, setConfirmando] = useState<AcaoDeCampanha | null>(null);
   const [testando, setTestando] = useState(false);
+  // Os nomes dos números, para a frase do modo de teste apontar para AQUELE
+  // número. Hook ANTES dos retornos de carregamento: chamado depois deles, a
+  // ordem dos hooks muda entre a primeira pintura e a campanha carregada.
+  const canais = useChannelSessions();
 
   if (campanha.isLoading) {
     return (
@@ -79,6 +84,12 @@ export function DetalheDaCampanha({ id }: { id: string }) {
   const c = campanha.data;
   const m = metricas.data;
   const linhas = destinatarios.data?.pages.flatMap((p) => p.data) ?? [];
+  const nomeDoNumero = (sessaoId: string | null) => {
+    const id = sessaoId ?? c.channel_session_id;
+    const canal = (canais.data ?? []).find((x) => x.id === id);
+    return canal ? channelLabel(canal, t) : id.slice(0, 8);
+  };
+  const comRodizio = (c.channel_session_ids ?? []).length > 0;
 
   // As ações que cabem NO ESTADO — a mesma tabela da máquina de estados do
   // servidor, que é quem recusa de verdade. Aqui é só para não oferecer o
@@ -154,6 +165,18 @@ export function DetalheDaCampanha({ id }: { id: string }) {
         </div>
       </header>
 
+      {/* O aviso do modo de teste fica ao lado dos botões, não depois do clique:
+          quem vai apertar "Iniciar envio" precisa saber ANTES quantos vão falhar. */}
+      {c.modo_de_teste && (
+        <AvisoDeModoDeTeste
+          numero={nomeDoNumero(null)}
+          vaoFalhar={c.modo_de_teste.vao_falhar}
+          maisDe={c.modo_de_teste.mais_de === true}
+          naoConferido={c.modo_de_teste.nao_conferido === true}
+          comRodizio={comRodizio}
+        />
+      )}
+
       {confirmando && (
         <Card className="space-y-3 border-warning-fg p-4">
           <p className="text-sm">
@@ -189,6 +212,11 @@ export function DetalheDaCampanha({ id }: { id: string }) {
 
       {testando && (
         <TesteDaCampanha
+          numero={nomeDoNumero(null)}
+          vaoFalhar={c.modo_de_teste?.vao_falhar ?? 0}
+          maisDe={c.modo_de_teste?.mais_de === true}
+          naoConferido={c.modo_de_teste?.nao_conferido === true}
+          comRodizio={comRodizio}
           onCancelar={() => setTestando(false)}
           onEnviar={(contactId) => {
             acao.mutate({ acao: "testar", corpo: { contact_id: contactId } });
@@ -272,13 +300,33 @@ export function DetalheDaCampanha({ id }: { id: string }) {
                   {d.eligibility_status === "excluded"
                     ? t(d.legenda_da_exclusao ?? rotuloDoMotivo(d.exclusion_reason))
                     : t(ROTULO_DO_DESTINATARIO[d.status] ?? d.status)}
-                  {d.motivo_da_falha && (
+                  {d.codigo_da_falha === "pre_go_live" || d.codigo_da_falha === "pre_go_live_indisponivel" ? (
+                    // A falha do MODO DE TESTE DO NÚMERO não se explica sozinha: o
+                    // texto cru não diz de quem é o modo nem onde liberar. A frase
+                    // nomeia o número por onde a pessoa saiu (com rodízio, cada
+                    // linha tem o seu), a regra e o caminho.
                     <span
                       className="block max-w-xs text-xs whitespace-normal text-warning-fg"
                       data-testid="motivo-da-falha"
                     >
-                      {t(d.motivo_da_falha)}
+                      {t(
+                        d.codigo_da_falha === "pre_go_live"
+                          ? "O número {numero} está em modo de teste: só os números da lista de teste recebem envio automático, inclusive campanha. Para liberar: Conexões › esse número › “Configurar acesso da IA”."
+                          : "Não foi possível conferir o modo de teste do número {numero}: nenhuma mensagem foi enviada. Confira em Conexões › esse número › “Configurar acesso da IA”.",
+                      ).replace("{numero}", nomeDoNumero(d.channel_session_id))}{" "}
+                      <Link href="/app/connections" className="underline">
+                        {t("Abrir Conexões")}
+                      </Link>
                     </span>
+                  ) : (
+                    d.motivo_da_falha && (
+                      <span
+                        className="block max-w-xs text-xs whitespace-normal text-warning-fg"
+                        data-testid="motivo-da-falha"
+                      >
+                        {t(d.motivo_da_falha)}
+                      </span>
+                    )
                   )}
                 </span>
               </div>
@@ -311,10 +359,24 @@ export function DetalheDaCampanha({ id }: { id: string }) {
  * contato do CRM. Número digitado à mão criaria cadastro fantasma a cada teste.
  */
 function TesteDaCampanha({
+  numero,
+  vaoFalhar,
+  maisDe,
+  naoConferido,
+  comRodizio,
   onCancelar,
   onEnviar,
   enviando,
 }: {
+  /** O nome do número principal, para o aviso do modo de teste. */
+  numero: string;
+  /** Quantos destinatários da fila vão falhar; `0` = sem aviso (salvo `naoConferido`). */
+  vaoFalhar: number;
+  /** A conta parou no teto: a frase diz "mais de". */
+  maisDe: boolean;
+  /** O servidor não conferiu a fila inteira: aviso sem número. */
+  naoConferido: boolean;
+  comRodizio: boolean;
   onCancelar: () => void;
   onEnviar: (contactId: string) => void;
   enviando: boolean;
@@ -332,6 +394,16 @@ function TesteDaCampanha({
           "Sai pelo mesmo número e com o mesmo texto do envio real — inclusive o horário da saudação. Não entra nos números da campanha.",
         )}
       </p>
+      {/* "Enviar teste" também passa pela trava: o contato do teste precisa
+          estar na lista de teste do número, e o aviso diz quantos da fila vão
+          falhar quando a campanha começar. */}
+      <AvisoDeModoDeTeste
+        numero={numero}
+        vaoFalhar={vaoFalhar}
+        maisDe={maisDe}
+        naoConferido={naoConferido}
+        comRodizio={comRodizio}
+      />
       <Input
         value={busca}
         onChange={(e) => setBusca(e.target.value)}

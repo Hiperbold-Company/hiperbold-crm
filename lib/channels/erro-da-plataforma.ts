@@ -192,6 +192,51 @@ export const FRASES_DA_PLATAFORMA: Record<string, string> = {
   "4": "A conexão com o WhatsApp Oficial atingiu o limite de pedidos por agora. Tente de novo mais tarde.",
 };
 
+/**
+ * Os textos que o ENVIO grava em `messages.error_message` quando a trava do
+ * modo de teste do número barra a mensagem (`app/api/v1/messages/_handler.ts`).
+ *
+ * São lidos aqui porque o texto é o que sobrevive na linha do destinatário como
+ * `last_error_detail`: a rodada passa o código por `codigoDaPlataforma`, que não
+ * conhece `pre_go_live`, e grava `send_failed`. Mudar a frase lá é mudança de
+ * contrato — `tests/unit/campanha-codigo-da-falha-do-modo-de-teste.test.ts`
+ * prende as duas pontas.
+ */
+export const TEXTO_DO_MODO_DE_TESTE = "Envio automático bloqueado pelo modo de teste do canal.";
+export const TEXTO_DO_ACESSO_NAO_VERIFICADO = "Não foi possível verificar o acesso da IA. Nenhuma mensagem foi enviada.";
+
+/** Os códigos simbólicos que a linha do destinatário pode carregar crus. */
+const CODIGOS_DO_MODO_DE_TESTE = new Set(["pre_go_live", "pre_go_live_indisponivel"]);
+
+/**
+ * O CÓDIGO da falha de um destinatário, separado da frase.
+ *
+ * A tela da campanha decide o que oferecer (o caminho para liberar o número,
+ * no modo de teste) sem reinterpretar o texto: o código viaja ao lado de
+ * `motivo_da_falha`, que continua com a mesma frase de antes.
+ *
+ * A ordem importa: o código da plataforma (131050, INVALID_TEMPLATE_PARAMS…)
+ * ganha, porque é o que explica a recusa; sem ele, os simbólicos do modo de
+ * teste passam como estão; e o genérico da rodada (`send_failed`) só vira
+ * `pre_go_live`/`pre_go_live_indisponivel` quando o detalhe é EXATAMENTE o
+ * texto da trava.
+ */
+export function codigoDaFalhaDoDestinatario(
+  codigoGravado: string | null | undefined,
+  detalhe: string | null | undefined,
+): string | null {
+  const gravado = (codigoGravado ?? "").trim();
+  const daPlataforma = codigoDaPlataforma(gravado, detalhe);
+  if (daPlataforma) return daPlataforma;
+  if (CODIGOS_DO_MODO_DE_TESTE.has(gravado)) return gravado;
+  if (gravado === "send_failed") {
+    const texto = (detalhe ?? "").trim();
+    if (texto === TEXTO_DO_MODO_DE_TESTE) return "pre_go_live";
+    if (texto === TEXTO_DO_ACESSO_NAO_VERIFICADO) return "pre_go_live_indisponivel";
+  }
+  return gravado === "" ? null : gravado;
+}
+
 export function fraseDaFalha(codigo: string | null, textoCru: string | null | undefined): string | null {
   if (codigo !== null && Object.hasOwn(FRASES_DA_PLATAFORMA, codigo)) return FRASES_DA_PLATAFORMA[codigo]!;
   const cru = (textoCru ?? "").trim();

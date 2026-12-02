@@ -15,12 +15,14 @@ import { crmSearchContacts, crmGetContact, crmProposeContactField } from "./cont
 import { crmSetCustomField } from "./campo-personalizado";
 import {
   crmListConversations,
+  crmCountConversations,
   crmGetConversation,
   crmGetConversationHistory,
   crmCreateConversationDraft,
 } from "./conversations";
 import {
   crmListLeads,
+  crmCountLeads,
   crmGetLead,
   crmCreateLead,
   crmUpdateLead,
@@ -94,7 +96,7 @@ import {
   crmRevokeTeamMember,
   crmUpdatePipeline,
 } from "./administracao-equipe-e-funis";
-import { crmListAiCredentials, crmListChannelSessions } from "./administracao-leituras";
+import { crmGetChannelStatus, crmListAiCredentials, crmListChannelSessions } from "./administracao-leituras";
 import { crmGetPipelineForecast, crmListPipelines } from "./pipelines";
 import { crmSendWhatsappMessage } from "./messages";
 import { crmStartConversationAndSend } from "./start-conversation";
@@ -179,10 +181,12 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmProposeContactField,
   crmSetCustomField,
   crmListConversations,
+  crmCountConversations,
   crmGetConversation,
   crmGetConversationHistory,
   crmGetQueueStatus,
   crmListLeads,
+  crmCountLeads,
   crmGetLead,
   crmListPipelines,
   crmGetPipelineForecast,
@@ -218,6 +222,7 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmGetAttendanceRouting,
   crmGetKnowledgeSource,
   crmListChannelSessions,
+  crmGetChannelStatus,
   crmListAiCredentials,
   crmGetPipelineConfig,
   crmListPipelineFields,

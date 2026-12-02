@@ -40,6 +40,9 @@ export const FERRAMENTAS_COM_DONO: ReadonlySet<string> = new Set([
   "crm_get_queue_status",
   "crm_request_human_handoff",
   "crm_list_leads",
+  // Contagens: agregam negócio e conversa, que têm dono — mesma régua da listagem.
+  "crm_count_leads",
+  "crm_count_conversations",
   "crm_get_lead",
   "crm_create_lead",
   "crm_update_lead",
@@ -127,6 +130,7 @@ export const FERRAMENTAS_SEM_DONO: ReadonlySet<string> = new Set([
   "crm_get_attendance_routing",
   "crm_get_knowledge_source",
   "crm_list_channel_sessions",
+  "crm_get_channel_status",
   "crm_list_ai_credentials",
   "crm_list_pipeline_fields",
   "crm_list_ai_agents",
