@@ -16,7 +16,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
+import { z } from "zod";
+
 import { ApiError } from "@/lib/api/types";
+import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
@@ -196,5 +199,72 @@ describe("#4836 — a regra do teto é UMA só", () => {
     expect(normalizarDescricaoDeEtapa("   ")).toBeNull();
     expect(normalizarDescricaoDeEtapa("  texto  ")).toBe("texto");
     expect(normalizarDescricaoDeEtapa(null)).toBeNull();
+  });
+});
+
+describe("auditoria — o critério tem teto no corpo CRU e entra normalizado no registro", () => {
+  it("acima de 2000 caracteres crus a rota recusa no Zod (422), sem tocar no banco", async () => {
+    authOk();
+    const db = makeDb({ stages: funil() });
+
+    const { PATCH } = await import("@/app/api/v1/pipelines/[id]/stages/[stageId]/route");
+    const res = await PATCH(reqPatch({ description: " ".repeat(1990) + "abcdefghijk" }), ctx());
+
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("unprocessable_entity");
+    expect(db.escritas).toEqual([]);
+  });
+
+  it("o teto cru não recusa o que, aparado, cabe nos 500: 2000 caracteres com espaço sobrando passam", async () => {
+    authOk();
+    const db = makeDb({ stages: funil() });
+
+    const { PATCH } = await import("@/app/api/v1/pipelines/[id]/stages/[stageId]/route");
+    const texto = "Entra quando o cliente aprova.";
+    const res = await PATCH(reqPatch({ description: texto.padStart(2000, " ") }), ctx());
+
+    expect(res.status).toBe(200);
+    expect(db.tabelas.crm_stages.find((l) => l.id === STAGE)?.description).toBe(texto);
+  });
+
+  it("`crm_update_stage` tem a MESMA guarda crua de 2000 no schema da ferramenta", () => {
+    const schema = z.object(crmUpdateStage.inputSchema);
+    // O schema da ferramenta exige UUID nos ids; o dublê do banco usa ids curtos.
+    const base = {
+      pipeline_id: "44444444-4444-4444-8444-444444444444",
+      stage_id: "55555555-5555-4555-8555-555555555555",
+    };
+    expect(schema.safeParse({ ...base, description: "a".repeat(2001) }).success).toBe(false);
+    expect(schema.safeParse({ ...base, description: "a".repeat(2000) }).success).toBe(true);
+  });
+
+  it("a auditoria grava o critério APARADO (o valor da coluna), nunca o texto cru do corpo", async () => {
+    authOk();
+    makeDb({ stages: funil() });
+
+    const { PATCH } = await import("@/app/api/v1/pipelines/[id]/stages/[stageId]/route");
+    const res = await PATCH(reqPatch({ description: "   Entra quando pede o link.   " }), ctx());
+    expect(res.status).toBe(200);
+
+    const chamada = vi
+      .mocked(audit)
+      .mock.calls.map(([e]) => e as { action: string; metadata: { pedido: { description?: unknown } } })
+      .find((e) => e.action === "pipeline.stage_updated");
+    expect(chamada?.metadata.pedido.description).toBe("Entra quando pede o link.");
+  });
+
+  it("só espaço vai para a auditoria como `null`, o mesmo que a coluna recebe", async () => {
+    authOk();
+    makeDb({ stages: funil().map((e) => (e.id === STAGE ? { ...e, description: "Antigo" } : e)) });
+
+    const { PATCH } = await import("@/app/api/v1/pipelines/[id]/stages/[stageId]/route");
+    const res = await PATCH(reqPatch({ description: "     " }), ctx());
+    expect(res.status).toBe(200);
+
+    const chamada = vi
+      .mocked(audit)
+      .mock.calls.map(([e]) => e as { action: string; metadata: { pedido: { description?: unknown } } })
+      .find((e) => e.action === "pipeline.stage_updated");
+    expect(chamada?.metadata.pedido.description).toBeNull();
   });
 });

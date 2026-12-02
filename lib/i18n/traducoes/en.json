@@ -11760,6 +11760,7 @@
   "Só um gerente ou administrador pode mudar essa regra.": "Only a manager or administrator can change this rule.",
   "Só um modelo aprovado sai daqui — texto livre é recusado pela plataforma.": "Only an approved template can go out from here — free text is rejected by the platform.",
   "Só um negócio aberto pode ser levado para outro funil.": "Only an open deal can be moved to another pipeline.",
+  "Este negócio já foi levado para este funil. Abra o negócio que está lá.": "This deal has already been moved to this pipeline. Open the deal that is there.",
   "Só uma conversa encerrada pode ensinar o agente. Encerre a conversa e marque de novo.": "Only a closed conversation can teach the agent. Close the conversation and mark it again.",
   "Só uma empresa ativa pode servir de molde. Recarregue a página e escolha outra.": "Only an active business can serve as a template. Reload the page and choose another.",
   "Só uma etapa pode ser a de fechamento. Marcar esta desmarca": "Only one stage can be the closing one. Marking this one unmarks",

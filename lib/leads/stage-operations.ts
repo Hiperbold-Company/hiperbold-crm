@@ -557,7 +557,17 @@ export async function atualizarEtapa(
       resourceType: "crm_stage",
       resourceId: stageId,
       requestId: deps.requestId,
-      metadata: { ...autor.metadata, pipeline_id: pipelineId, pedido, updates },
+      // O critério entra NORMALIZADO (aparado, vazio = null), o mesmo valor que
+      // foi para a coluna — nunca o texto cru do corpo.
+      metadata: {
+        ...autor.metadata,
+        pipeline_id: pipelineId,
+        pedido:
+          pedido.description !== undefined
+            ? { ...pedido, description: normalizarDescricaoDeEtapa(pedido.description) }
+            : pedido,
+        updates,
+      },
     });
   }
 

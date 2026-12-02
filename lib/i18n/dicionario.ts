@@ -17329,6 +17329,9 @@ export const DICIONARIO: Traducoes = {
   "Só um negócio aberto pode ser levado para outro funil.": {
     es: "Solo un negocio abierto puede moverse a otro embudo.",
   },
+  "Este negócio já foi levado para este funil. Abra o negócio que está lá.": {
+    es: "Este negocio ya fue llevado a este embudo. Abre el negocio que está allí.",
+  },
   "A etapa não pertence ao funil de destino.": {
     es: "La etapa no pertenece al embudo de destino.",
   },

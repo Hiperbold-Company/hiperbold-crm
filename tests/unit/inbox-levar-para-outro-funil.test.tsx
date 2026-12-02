@@ -26,10 +26,14 @@ import { ApiError } from "@/lib/api/types";
  *     fica aberto para o operador corrigir.
  */
 
-// O portão do Kanban para "Levar para outro funil" é `pipeline.move_card`
-// (agent+). O dublê devolve o PAPEL da organização ativa, que é o que a régua
-// resolve; `viewer` cai para fora do piso de `agent`.
-const estado = vi.hoisted(() => ({ papel: "agent" as "agent" | "viewer" }));
+// O portão do Kanban para "Levar para outro funil" é `negocios.mover` (a chave
+// que `POST /clone` confere). O dublê devolve o PAPEL da organização ativa e o
+// mapa de permissões dela, que é o que a régua resolve; `viewer` nunca tem a
+// chave, e a organização pode tirá-la do atendente.
+const estado = vi.hoisted(() => ({
+  papel: "agent" as "agent" | "viewer",
+  permissoes: undefined as Record<string, string[]> | undefined,
+}));
 const get = vi.hoisted(() => vi.fn());
 const post = vi.hoisted(() => vi.fn());
 
@@ -56,12 +60,17 @@ vi.mock("@/hooks/contacts/useUpdateContact", () => ({
 }));
 // Permissões por perfil (Hiperbold): `usePermission` resolve pelo catálogo real, com o papel do dublê.
 vi.mock("@/hooks/auth/AuthProvider", async () => {
-  const { papelPode } = await import("@/lib/permissoes/resolver");
+  const { papelPode, resolverPermissoes } = await import("@/lib/permissoes/resolver");
   return {
     usePermission: (chave: Parameters<typeof papelPode>[1]) => papelPode(estado.papel, chave),
     useAuth: () => ({
       user: { support: null, is_platform_admin: false },
-      activeOrg: { orgId: "org-1", name: "Org", role: estado.papel },
+      activeOrg: {
+        orgId: "org-1",
+        name: "Org",
+        role: estado.papel,
+        permissoes: estado.permissoes ? resolverPermissoes(estado.permissoes) : undefined,
+      },
     }),
   };
 });
@@ -162,6 +171,7 @@ const INICIAL = [
 
 beforeEach(() => {
   estado.papel = "agent";
+  estado.permissoes = undefined;
   get.mockReset();
   post.mockReset();
 });
@@ -240,6 +250,15 @@ describe("painel do inbox — Levar para outro funil", () => {
     renderPainel();
 
     // Controle de vacuidade: o bloco do negócio desenhou — a AÇÃO é que não.
+    await screen.findByTestId("inbox-lead-l-1");
+    expect(screen.queryByTestId("inbox-levar-para-outro-funil")).toBeNull();
+  });
+
+  it("4b. atendente sem `negocios.mover` (a organização tirou): a ação não aparece", async () => {
+    estado.permissoes = { "negocios.mover": ["manager"] };
+    get.mockResolvedValue(resumo(INICIAL));
+    renderPainel();
+
     await screen.findByTestId("inbox-lead-l-1");
     expect(screen.queryByTestId("inbox-levar-para-outro-funil")).toBeNull();
   });

@@ -213,7 +213,8 @@ beforeEach(() => {
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
     user: { id: USER, idioma: "pt-BR" },
-    org: { orgId: ORG },
+    // O papel entra porque a rota confere `negocios.mover` (o padrão libera o atendente).
+    org: { orgId: ORG, role: "agent" },
   } as never);
   vi.mocked(createLeadHandler).mockImplementation((async (
     _supabase: unknown,

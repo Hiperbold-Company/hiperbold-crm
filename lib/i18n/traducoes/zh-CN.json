@@ -7235,5 +7235,6 @@
   "levados para": "已移到",
   "levado para": "已移到",
   "Não foi possível levar este negócio.": "无法移动此商机。",
-  "ficaram de fora pelo limite de 50 por vez. Selecione-os de novo para levar.": "个因每次 50 个的上限未处理。请重新选择后再移动。"
+  "ficaram de fora pelo limite de 50 por vez. Selecione-os de novo para levar.": "个因每次 50 个的上限未处理。请重新选择后再移动。",
+  "Este negócio já foi levado para este funil. Abra o negócio que está lá.": "此商机已被移至该销售漏斗。请打开那里的商机。"
 }

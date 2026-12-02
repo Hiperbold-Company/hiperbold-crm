@@ -70,11 +70,14 @@ const bodySchema = z
      * O CRITÉRIO da etapa (`crm_stages.description`) — quando um negócio entra
      * nela, em texto livre. `null` limpa.
      *
-     * ⚠️ SEM `.max()` de propósito: o teto e o `trim` vivem em
+     * ⚠️ O teto que vale (500) e o `trim` vivem em
      * `validarDescricaoDeEtapa`/`normalizarDescricaoDeEtapa`, a MESMA régua da
-     * tela e do MCP. Um `.max(500)` aqui contaria ANTES do `trim`.
+     * tela e do MCP — um `.max(500)` aqui contaria ANTES do `trim`. O `.max(2000)`
+     * é só a guarda do corpo CRU: sem ele, um texto de megabytes passava inteiro
+     * para o `trim` e a validação. Folgado o bastante para nunca recusar o que,
+     * aparado, caberia nos 500.
      */
-    description: z.string().nullable().optional(),
+    description: z.string().max(2000).nullable().optional(),
   })
   .strict()
   .refine((b) => Object.keys(b).length > 0, { message: "Nada para alterar." });

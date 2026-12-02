@@ -12,9 +12,10 @@
  *
  * ─── Um de cada vez, e o resultado é por negócio ───────────────────────────
  *
- *  - SEQUENCIAL: N pedidos simultâneos estourariam o limite de escrita da
- *    organização no meio do lote, e quem leva 40 cards não precisa de 40
- *    conexões abertas;
+ *  - SEQUENCIAL: cada troca são várias escritas sem transação (cópia,
+ *    encerramento, ponteiro), e N delas em paralelo multiplicariam a carga no
+ *    banco sem ganho para quem leva 40 cards, que não precisa de 40 conexões
+ *    abertas;
  *  - a recusa de UM não para os outros: o negócio sem o campo exigido pelo
  *    funil de destino volta com o motivo, e os demais seguem;
  *  - o teto é o MESMO da ação em lote (`MAX_BULK` da `leads/bulk`): 50.

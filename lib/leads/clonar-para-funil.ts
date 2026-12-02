@@ -128,6 +128,41 @@ export function recusaTrocaDeFunil(
   return null;
 }
 
+/** Recusa da rota quando a origem encerrada já foi levada para o MESMO funil. */
+export const ORIGEM_JA_LEVADA_PARA_ESTE_FUNIL =
+  "Este negócio já foi levado para este funil. Abra o negócio que está lá.";
+
+/**
+ * A REPETIÇÃO da troca: a origem já levada para o funil pedido não é levada de
+ * novo. É o segundo clique (ou a retentativa) depois de uma troca que deu certo
+ * — sem esta pergunta, num funil `novo_negocio` (onde o encerrado PODE ser
+ * clonado) cada repetição criava mais uma cópia no destino.
+ *
+ * Só a origem ENCERRADA é recusada. A aberta com `movido_para` é uma origem que
+ * alguém reabriu depois da troca (a troca sempre a encerra), e levá-la de novo
+ * é decisão nova, não repetição. Levar para OUTRO funil segue livre: o ponteiro
+ * aponta para um funil só, e a recusa é só para ele.
+ *
+ * Devolve o id da cópia que já existe em `cloneId`, para a tela mostrar o link.
+ */
+export function recusaRepeticaoDaTroca(
+  origem: { status: string; source_metadata?: Record<string, unknown> | null },
+  pipelineDestinoId: string,
+): (Recusa & { cloneId: string | null }) | null {
+  if (origem.status === "open") return null;
+  const movidoPara = (origem.source_metadata ?? {}).movido_para as
+    | { pipeline_id?: unknown; lead_id?: unknown }
+    | null
+    | undefined;
+  if (!movidoPara || movidoPara.pipeline_id !== pipelineDestinoId) return null;
+  return {
+    status: 409,
+    code: "lead_already_moved_to_pipeline",
+    texto: ORIGEM_JA_LEVADA_PARA_ESTE_FUNIL,
+    cloneId: typeof movidoPara.lead_id === "string" ? movidoPara.lead_id : null,
+  };
+}
+
 /**
  * Qual etapa recebe o clone.
  *

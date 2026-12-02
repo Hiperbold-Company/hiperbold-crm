@@ -1,6 +1,7 @@
 /**
- * Controles de tela que MOVEM negócio de etapa (ou marcam ganho/perda) seguem
- * `negocios.mover`, e SÓ ela: atribuir/excluir/clonar continuam em
+ * Controles de tela que MOVEM negócio de etapa (ou marcam ganho/perda, ou o
+ * levam para outro funil, que encerra a origem como perdida) seguem
+ * `negocios.mover`, e SÓ ela: atribuir/excluir continuam em
  * `pipeline.move_card` (papel). A rota é quem barra; aqui a tela só esconde.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -111,21 +112,22 @@ describe("menu do card — ganhar/perder é negocios.mover; atribuir/excluir é 
     await user.click(screen.getByRole("button", { name: "Ações do negócio" }));
   }
 
-  it("sem negocios.mover: some ganho/perdido; Responsável e Excluir ficam", async () => {
+  it("sem negocios.mover: some ganho/perdido e Levar para outro funil; Responsável e Excluir ficam", async () => {
     concedidas.chaves = new Set(["pipeline.move_card"]);
     await abrir();
     expect(screen.queryByText("Marcar como ganho")).toBeNull();
     expect(screen.queryByText("Marcar como perdido")).toBeNull();
     expect(screen.getByText("Responsável")).toBeTruthy();
     expect(screen.getByText("Excluir")).toBeTruthy();
-    expect(screen.getByText("Levar para outro funil")).toBeTruthy();
+    expect(screen.queryByText("Levar para outro funil")).toBeNull();
   });
 
-  it("com negocios.mover e sem pipeline.move_card: ganho/perdido aparecem, atribuir/excluir não", async () => {
+  it("com negocios.mover e sem pipeline.move_card: ganho/perdido e Levar aparecem, atribuir/excluir não", async () => {
     concedidas.chaves = new Set(["negocios.mover"]);
     await abrir();
     expect(screen.getByText("Marcar como ganho")).toBeTruthy();
     expect(screen.getByText("Marcar como perdido")).toBeTruthy();
+    expect(screen.getByText("Levar para outro funil")).toBeTruthy();
     expect(screen.queryByText("Responsável")).toBeNull();
     expect(screen.queryByText("Excluir")).toBeNull();
   });

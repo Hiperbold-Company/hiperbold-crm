@@ -184,6 +184,18 @@ const CASOS: Caso[] = [
       ),
   },
   {
+    // Levar para outro funil encerra a origem como perdida: o efeito do /lose.
+    nome: "POST /leads/[id]/clone",
+    chave: "negocios.mover",
+    papel: "agent",
+    piso: "agent",
+    chamar: async () =>
+      (await import("@/app/api/v1/leads/[id]/clone/route")).POST(
+        req("POST", `/api/v1/leads/${ID}/clone`, { pipeline_id: ID2 }),
+        ctx({ id: ID }),
+      ),
+  },
+  {
     nome: "POST /leads/[id]/activities",
     chave: "negocios.registrar",
     papel: "agent",

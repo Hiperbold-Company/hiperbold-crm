@@ -154,9 +154,11 @@ const updateStageShape = {
   /**
    * O CRITÉRIO da etapa (`crm_stages.description`) — quando um negócio entra
    * nela, em texto livre (até 500 caracteres; `null` ou vazio limpa). É este
-   * texto que `crm_list_stages` devolve como o critério da etapa.
+   * texto que `crm_list_stages` devolve como o critério da etapa. O `.max(2000)`
+   * é só a guarda do texto CRU, antes do `trim`; o teto de 500 é o do validador
+   * compartilhado com a rota.
    */
-  description: z.string().nullable().optional(),
+  description: z.string().max(2000).nullable().optional(),
 };
 
 export const crmUpdateStage: McpToolDefinition<typeof updateStageShape> = {
