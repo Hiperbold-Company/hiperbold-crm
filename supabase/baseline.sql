@@ -118637,6 +118637,15 @@ comment on table public.crm_metas is
   'Meta mensal da organização por indicador. `pipeline_id` e `vendedor_id` nulos = meta da EMPRESA; `vendedor_id` preenchido = meta do vendedor; `pipeline_id` preenchido = meta do funil. Leitura: empresa/funil para todo membro, vendedor para ele e para quem tem visão total; escrita manager+ (Server Action definirMetaMensal, com auditoria).';
 
 
+-- ---- o custo do produto só para gerente: a chamada (migration 1068) ----
+-- Chamada da função criada antes da VARREDURA anon. Fica no fim do arquivo de propósito, logo ANTES da varredura da 1008 (que tem de ser o último bloco): depois de
+-- toda `alter table catalog_products add column` (a `fotos`, da 0390, vem depois da varredura) e
+-- depois do grant do bloco da 0204 (desde a 1070 só `delete` de tabela no baseline; na cadeia, o
+-- grant de tabela antigo, que esta chamada desfaz). Não cria função nem concede nada a anon.
+select public.fn_catalogo_custo_so_para_gerente();
+
+notify pgrst, 'reload schema';
+
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
 -- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando
@@ -118711,12 +118720,3 @@ begin
  raise notice '1008: % função(ões) security definer ganharam pg_temp no search_path', v_curadas;
 end
 $hb_1008_definer_pg_temp$;
-
--- ---- o custo do produto só para gerente: a chamada (migration 1068) ----
--- Chamada da função criada antes da VARREDURA anon. Fica no FIM do arquivo de propósito: depois de
--- toda `alter table catalog_products add column` (a `fotos`, da 0390, vem depois da varredura) e
--- depois do grant do bloco da 0204 (desde a 1070 só `delete` de tabela no baseline; na cadeia, o
--- grant de tabela antigo, que esta chamada desfaz). Não cria função nem concede nada a anon.
-select public.fn_catalogo_custo_so_para_gerente();
-
-notify pgrst, 'reload schema';
