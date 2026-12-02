@@ -7810,6 +7810,13 @@
 }
 /* Regras antigas: o limite por contato. A ajuda do checkbox alinha com o texto
    dele (16px da caixa + 8px de espaço), e não com a borda. */
+[data-redesign="ligado"] [data-rd-regras="limite"]:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  display: grid;
+  gap: 4px;
+}
 [data-redesign="ligado"] [data-rd-regras="limite"] > label:first-child {
   margin-top: 0;
 }

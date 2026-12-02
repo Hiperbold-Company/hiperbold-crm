@@ -140,13 +140,14 @@ export function TelefoniaClient({ podeCriarAgente }: { podeCriarAgente: boolean 
         </p>
         <div className="flex flex-wrap gap-2">
           {podeCriarAgente && (
-            <Button variant="outline" onClick={abrirCriacaoDeAgente}>
+            <Button variant="outline" onClick={abrirCriacaoDeAgente} disabled={criandoOuAbrindoEditor}>
               {t("Novo agente de voz")}
             </Button>
           )}
           <Button
+            disabled={criandoOuAbrindoEditor}
             onClick={() => {
-              if (!criandoOuAbrindoEditor) setDialogoDeAgenteAberto(false);
+              aoMudarDialogoDeAgente(false);
               setDialogOpen(true);
             }}
           >
@@ -172,6 +173,7 @@ export function TelefoniaClient({ podeCriarAgente }: { podeCriarAgente: boolean 
               <Label htmlFor="novo-numero-did">{t("Número (E.164)")}</Label>
               <Input
                 id="novo-numero-did"
+                autoFocus
                 placeholder={telefoneExemplo}
                 value={form.number}
                 onChange={(e) => setForm((f) => ({ ...f, number: e.target.value }))}
@@ -259,6 +261,7 @@ export function TelefoniaClient({ podeCriarAgente }: { podeCriarAgente: boolean 
               <Label htmlFor="nome-agente-voz">{t("Nome")}</Label>
               <Input
                 id="nome-agente-voz"
+                autoFocus
                 required
                 minLength={2}
                 maxLength={120}

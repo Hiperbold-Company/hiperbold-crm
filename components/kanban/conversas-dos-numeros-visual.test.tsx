@@ -1,16 +1,17 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
+const carregarMais = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/leads/useConversasDosNumeros", () => ({
   useConversasDosNumeros: () => ({
     isLoading: false,
     isError: false,
     temMais: true,
-    carregarMais: vi.fn(),
+    carregarMais,
     carregandoMais: false,
     data: {
       data: {
@@ -57,6 +58,13 @@ describe("Conversas dos números — visual", () => {
     const botao = screen.getByTestId("numeros-carregar-mais");
     expect(botao.className).toContain("w-full");
     expect(botao.className).toContain("border-border");
+  });
+
+  it("clicar em Carregar mais pede a próxima página", () => {
+    carregarMais.mockClear();
+    montar(false);
+    fireEvent.click(screen.getByTestId("numeros-carregar-mais"));
+    expect(carregarMais).toHaveBeenCalledTimes(1);
   });
 
   it("desligado: a marcação antiga (sem data-rd-voz, ligação numa linha só)", () => {

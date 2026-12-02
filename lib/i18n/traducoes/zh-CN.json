@@ -7732,5 +7732,7 @@
   "Vale só para quem já estava no cadastro antes de ligar (contato criado por uma ligação não conta), e em cada ligação ele marca ou remarca no máximo 2 vezes. Desligado, o agente não mexe na agenda.": "仅对来电前已在联系人中的客户有效（由通话创建的联系人不算），每通电话最多预约或改约 2 次。关闭后，助手不会改动日程。",
   "Limites:": "限制：",
   "Chamadas no WhatsApp": "WhatsApp 通话",
-  "Número {numero} ativo": "号码 {numero} 已启用"
+  "Número {numero} ativo": "号码 {numero} 已启用",
+  "Agente de voz": "语音助手",
+  "Novo número": "新增号码"
 }
