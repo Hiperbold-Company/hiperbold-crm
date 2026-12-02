@@ -339,6 +339,41 @@ describe("POST /api/v1/leads/[id]/clone", () => {
     expect((origem.source_metadata as Row).canal).toBe("whatsapp");
   });
 
+  it("falha DEPOIS de a cópia nascer: 500 com o id da cópia em details.cloned_lead_id (lote do quadro)", async () => {
+    // O ponteiro `movido_para` na origem é o último passo: se ele falha, a cópia
+    // já existe no destino, e quem chamou precisa saber qual é para não criar outra.
+    const de = (db.client as unknown as { from: (t: string) => Record<string, unknown> }).from;
+    const comFalha = {
+      from: (table: string) => {
+        const b = de(table) as { update: (v: Row) => unknown };
+        if (table === "crm_leads") {
+          const update = b.update;
+          b.update = (v: Row) => {
+            if ((v.source_metadata as Row | undefined)?.movido_para) throw new Error("falha simulada");
+            return update(v);
+          };
+        }
+        return b;
+      },
+    };
+    vi.mocked(createClient).mockResolvedValue(comFalha as never);
+    const { POST } = await import("./route");
+    const response = await POST(cloneRequest({ pipeline_id: P2 }), params);
+    const body = await response.json();
+    expect(response.status).toBe(500);
+    const copia = (db.tables.crm_leads ?? []).find((l) => l.pipeline_id === P2);
+    expect(copia).toBeDefined();
+    expect(body.error.details).toEqual({ cloned_lead_id: copia!.id });
+  });
+
+  it("recusa ANTES de a cópia nascer: nenhum cloned_lead_id na resposta", async () => {
+    const { POST } = await import("./route");
+    const response = await POST(cloneRequest({ pipeline_id: P1 }), params);
+    const body = await response.json();
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(body.error.details?.cloned_lead_id).toBeUndefined();
+  });
+
   it("cada lado conta a troca na LINHA DO TEMPO — e a origem não diz 'Perdido — other'", async () => {
     // `source_metadata` guarda os ponteiros, mas nenhuma tela o lê: a linha do
     // tempo do dossiê vem de `crm_lead_activities`. Sem estas duas linhas, o

@@ -98,6 +98,12 @@ type EtapaComAutoria = EtapaDoMapa & {
   expected_duration_hours?: number | null;
   /** A cor da coluna (`crm_stages.color`, `#RRGGBB`); `null` = sem cor escolhida. */
   color?: string | null;
+  /**
+   * O CRITÉRIO da etapa (`crm_stages.description`). Viaja nesta leitura porque é
+   * ELA que a tela de etapas faz: sem o campo, o texto gravado não voltaria ao
+   * formulário e a próxima edição o apagaria sem ninguém perceber.
+   */
+  description?: string | null;
   last_change_actor_kind: string | null;
   last_change_at: string | null;
 };
@@ -122,7 +128,7 @@ async function lerFunil(
     // consulta só para ela seria um round-trip por render numa tela de
     // configuração — e um caminho a mais para a lista e a autoria divergirem.
     .select(
-      "id, name, is_won, is_lost, color, win_probability, agent_stage_hint, avisar_na_central, expected_duration_hours, last_change_actor_kind, last_change_at",
+      "id, name, is_won, is_lost, color, win_probability, agent_stage_hint, avisar_na_central, expected_duration_hours, description, last_change_actor_kind, last_change_at",
     )
     .eq("organization_id", orgId)
     .eq("pipeline_id", pipelineId)
@@ -171,6 +177,7 @@ function corpo(etapas: EtapaComAutoria[], fluxos: FluxosPorEtapa | null) {
       // A cor viaja na mesma leitura: a tela de etapas (redesign) mostra e grava
       // a bolinha da coluna, e sem ela aqui nenhuma apareceria marcada.
       color: e.color ?? null,
+      description: e.description ?? null,
       last_change_actor_kind: e.last_change_actor_kind ?? null,
       last_change_at: e.last_change_at ?? null,
     })),

@@ -197,6 +197,11 @@ export async function POST(
     idioma: authz.user.idioma,
   };
 
+  // O id da cópia criada no destino, assim que ela existe. Se um passo DEPOIS
+  // dela falhar (encerrar a origem, gravar o ponteiro), a resposta de erro leva
+  // este id em `details.cloned_lead_id`: o lote do quadro mostra o link e tira o
+  // negócio da seleção, para um segundo "Levar" não criar outra cópia.
+  let clonadoId: string | null = null;
   try {
     const input = await validateRequest(cloneLeadSchema, req);
 
@@ -417,6 +422,7 @@ export async function POST(
     );
 
     const destination = registroDoDestino(clone);
+    clonadoId = String(destination.lead_id);
     const nomeDoFunilDeOrigem = (pipelineOrigem as { name?: string | null } | null)?.name ?? null;
     const nomeDoFunilDeDestino = (pipelineDestino as { name?: string | null }).name ?? null;
 
@@ -538,12 +544,16 @@ export async function POST(
     if (!origemRecortada.ok) return origemRecortada.resposta;
     return ok({ lead: leadRecortado.linha, origem: origemRecortada.linha }, { requestId, status: 201 });
   } catch (err) {
+    const daCopia = clonadoId ? { cloned_lead_id: clonadoId } : {};
     if (err instanceof ApiError) {
+      const details = { ...((err.details as Record<string, unknown> | undefined) ?? {}), ...daCopia };
       return fail(err.code, err.message, err.status, {
-        details: err.details as Record<string, unknown> | undefined,
+        details: Object.keys(details).length > 0 ? details : undefined,
         requestId,
       });
     }
+    // Falha depois de a cópia nascer: meia-execução visível, nunca escondida.
+    if (clonadoId) return falhaInterna("internal_error", err as Error, { requestId, details: daCopia });
     throw err;
   }
 }

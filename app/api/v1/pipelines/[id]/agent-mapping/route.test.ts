@@ -289,6 +289,9 @@ describe("GET /api/v1/pipelines/[id]/agent-mapping", () => {
       // Onda 7 do redesign: a cor da coluna viaja na mesma leitura — a tela de
       // etapas marca a bolinha da cor gravada. Ausente na fixture = sem cor = null.
       color: null,
+      // O critério da etapa (`crm_stages.description`) viaja na MESMA leitura:
+      // a tela o edita daqui. Fixture sem a coluna = sem critério = null.
+      description: null,
       last_change_actor_kind: null,
       last_change_at: null,
       // #3603: a lista de fluxos armados por etapa viaja na MESMA leitura — a

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -28,6 +29,7 @@ import { LEAD_STAGES, type LeadStage } from "@/lib/agent-engine/agent/lead-state
 import { ApiError } from "@/lib/api/types";
 import type { BloqueioDoBotao } from "@/lib/billing/planos/estado-do-bloqueio";
 import { ROTULO_DO_PASSO } from "@/lib/leads/agent-mapping";
+import { TETO_DA_DESCRICAO_DA_ETAPA } from "@/lib/leads/stage-editing";
 import { Archive, CaretDown, CaretUp, DragHandle, Plus, Trash, Warning } from "@/lib/ui/icons";
 import { SeloDeAutoria } from "@/components/operacao/SeloDeAutoria";
 import { useT } from "@/hooks/i18n/useT";
@@ -201,6 +203,8 @@ type Arquivamento = {
 // E o prefixo é o certo de qualquer jeito — no celular a linha empilha e largura
 // fixa espremeria os controles.
 const LARGURA = {
+  // A alça do arrasto e o número da coluna, juntos também no celular.
+  posicao: "w-12",
   chance: "sm:w-[124px]",
   ordem: "sm:w-[76px]",
   papel: "sm:w-56",
@@ -219,7 +223,17 @@ export const ROTULO = {
   chance: "Chance de fechamento (0 a 100)",
   ordem: "Ordem",
   papel: "O que acontece nesta coluna",
+  /**
+   * O texto que o assistente lê (`crm_list_stages` devolve `description`). A
+   * frase diz QUEM lê o texto, porque "critério" sozinho parece nota interna.
+   */
+  criterio: "Critério da etapa (quando um negócio entra aqui)",
+  cor: "Cor da coluna no quadro",
 } as const;
+
+/** A ajuda curta abaixo do campo — o que o assistente faz com o texto. */
+export const AJUDA_DO_CRITERIO =
+  "O assistente lê este texto para decidir quando mover o negócio para esta etapa.";
 
 /**
  * A frase READ-ONLY dos fluxos armados nesta etapa (issue #3603).
@@ -452,6 +466,52 @@ export function StagesSection({
         {t("Avisar a equipe na Central quando um negócio entrar aqui")}
       </label>
     );
+    /* O CRITÉRIO DA ETAPA: o assistente lê este texto por `crm_list_stages`
+          para decidir quando mover o card para cá. Mora com as outras
+          configurações da etapa, não no cabeçalho da linha. */
+    const criterio = (
+      <DescricaoDaEtapa
+        key={`criterio-${etapa.id}-${etapa.description ?? "sem"}`}
+        etapa={etapa}
+        desabilitado={ocupado}
+        aoConfirmar={(valor) => aplicar(etapa.id, { description: valor })}
+      />
+    );
+    /* A cor é dado da coluna (`crm_stages.color`): o Kanban pinta com ela.
+          Cor gravada fora da paleta não marca bolinha e não é trocada. A
+          mesma paleta e o mesmo pedido nas duas telas. */
+    const cor = (
+      <div
+        role="group"
+        aria-label={`${t("Cor da etapa")} «${etapa.name}»`}
+        className="flex flex-none items-center gap-2 px-1.5"
+      >
+        {CORES_DA_ETAPA.map((tom) => {
+          const marcada = mesmaCor(etapa.color, tom.hex);
+          return (
+            <button
+              key={tom.hex}
+              type="button"
+              aria-pressed={marcada}
+              aria-label={`${t(tom.nome)} — «${etapa.name}»`}
+              title={t(tom.nome)}
+              disabled={ocupado}
+              data-testid={`cor-${etapa.id}-${tom.hex.slice(1)}`}
+              onClick={() => {
+                if (!marcada) aplicar(etapa.id, { color: tom.hex });
+              }}
+              className="size-[18px] flex-none cursor-pointer rounded-full border-0 p-0 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-default"
+              style={{
+                backgroundColor: tom.hex,
+                boxShadow: marcada
+                  ? `0 0 0 2px var(--color-surface), 0 0 0 4px ${tom.hex}`
+                  : undefined,
+              }}
+            />
+          );
+        })}
+      </div>
+    );
     const fraseDoPasso =
       passo && (
         <p className="text-xs text-text-muted" data-testid={`passo-de-${etapa.id}`}>
@@ -619,7 +679,7 @@ export function StagesSection({
         )}
       </>
     );
-    return { passo, chance, janela, autoria, fluxos, avisar, fraseDoPasso, paineis };
+    return { passo, chance, janela, autoria, fluxos, avisar, fraseDoPasso, paineis, criterio, cor };
   }
 
   const formDaNova =
@@ -783,38 +843,7 @@ export function StagesSection({
                       aoConfirmar={(nome) => aplicar(etapa.id, { name: nome })}
                     />
                   </div>
-                  {/* A cor é dado da coluna (`crm_stages.color`): o Kanban pinta com ela.
-                      Cor gravada fora da paleta não marca bolinha e não é trocada. */}
-                  <div
-                    role="group"
-                    aria-label={`${t("Cor da etapa")} «${etapa.name}»`}
-                    className="flex flex-none items-center gap-2 px-1.5"
-                  >
-                    {CORES_DA_ETAPA.map((cor) => {
-                      const marcada = mesmaCor(etapa.color, cor.hex);
-                      return (
-                        <button
-                          key={cor.hex}
-                          type="button"
-                          aria-pressed={marcada}
-                          aria-label={`${t(cor.nome)} — «${etapa.name}»`}
-                          title={t(cor.nome)}
-                          disabled={ocupado}
-                          data-testid={`cor-${etapa.id}-${cor.hex.slice(1)}`}
-                          onClick={() => {
-                            if (!marcada) aplicar(etapa.id, { color: cor.hex });
-                          }}
-                          className="size-[18px] flex-none cursor-pointer rounded-full border-0 p-0 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-default"
-                          style={{
-                            backgroundColor: cor.hex,
-                            boxShadow: marcada
-                              ? `0 0 0 2px var(--color-surface), 0 0 0 4px ${cor.hex}`
-                              : undefined,
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
+                  {partes.cor}
                   <div className="w-[140px] flex-none">
                     <Select
                       value={papelDaEtapa(etapa)}
@@ -894,6 +923,7 @@ export function StagesSection({
                       <span className="w-[124px]">{partes.chance}</span>
                     </div>
                     {partes.janela}
+                    {partes.criterio}
                     {partes.fluxos}
                     {partes.avisar}
                     {partes.fraseDoPasso}
@@ -915,7 +945,8 @@ export function StagesSection({
         <p className="max-w-3xl text-sm leading-relaxed text-text-muted">
           {t(
             "Estas são as colunas do seu quadro, na ordem em que o cliente avança. Você pode renomear, criar, reordenar e arquivar.",
-          )}
+          )}{" "}
+          {t("Para mudar a ordem, arraste a coluna pela alça ou use as setas.")}
         </p>
         <p className="max-w-3xl text-sm leading-relaxed text-text-muted">
           {t("Duas colunas têm papel especial: a")} <strong>{t("de fechamento")}</strong>{" "}
@@ -940,7 +971,7 @@ export function StagesSection({
         className="hidden gap-3 border border-transparent px-4 text-xs font-medium text-text-muted sm:flex"
         data-testid="etapas-cabecalho"
       >
-        <span className="w-6 shrink-0" />
+        <span className={`${LARGURA.posicao} shrink-0`} />
         <span className="min-w-0 flex-1">{t(ROTULO.nome)}</span>
         <span className={`${LARGURA.chance} shrink-0`}>{t(ROTULO.chance)}</span>
         <span className={`${LARGURA.ordem} shrink-0 text-center`}>{t(ROTULO.ordem)}</span>
@@ -955,11 +986,46 @@ export function StagesSection({
           return (
             <li
               key={`${etapa.id}:${etapa.name}`}
-              className="flex flex-col gap-3 p-4"
+              className={`flex flex-col gap-3 p-4${arrastando === etapa.id ? " opacity-45" : ""}`}
               data-testid={`etapa-${etapa.id}`}
+              // O arrasto é o MESMO da tela do redesign: a alça nativa e
+              // `depoisDeAoArrastar`, que manda o mesmo PATCH das setas.
+              onDragOver={(e) => {
+                if (arrastando) e.preventDefault();
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const de = arrastando;
+                setArrastando(null);
+                if (!de || ocupado) return;
+                const depois = depoisDeAoArrastar(etapas, de, etapa.id);
+                if (depois !== undefined) aplicar(de, { depois_de: depois });
+              }}
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <span className="w-6 shrink-0 text-xs tabular-nums text-text-muted">
+                <span
+                  className={`flex ${LARGURA.posicao} shrink-0 items-center gap-1 text-xs tabular-nums text-text-muted`}
+                >
+                  {/* A alça é atalho de mouse: quem usa teclado tem as setas. */}
+                  <span
+                    aria-hidden
+                    draggable={!ocupado}
+                    title={t("Arrastar para mudar a ordem")}
+                    data-testid={`alca-${etapa.id}`}
+                    onDragStart={(e) => {
+                      setArrastando(etapa.id);
+                      try {
+                        e.dataTransfer.setData("text/plain", etapa.id);
+                        e.dataTransfer.effectAllowed = "move";
+                      } catch {
+                        // jsdom e navegadores antigos sem dataTransfer: o estado basta.
+                      }
+                    }}
+                    onDragEnd={() => setArrastando(null)}
+                    className={ocupado ? "cursor-not-allowed opacity-50" : "cursor-grab"}
+                  >
+                    <DragHandle size={16} />
+                  </span>
                   {i + 1}.
                 </span>
 
@@ -1067,6 +1133,13 @@ export function StagesSection({
 
               {partes.janela}
 
+              <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                <span className="font-medium">{t(ROTULO.cor)}</span>
+                {partes.cor}
+              </div>
+
+              {partes.criterio}
+
               {partes.autoria}
 
               {partes.fluxos}
@@ -1105,6 +1178,98 @@ export function StagesSection({
       )}
 
       {erroGeral}
+    </div>
+  );
+}
+
+/**
+ * O CRITÉRIO da etapa — quando um negócio entra aqui.
+ *
+ * ⚠️ ESTE CAMPO É A PONTE ENTRE A TELA E O ASSISTENTE: ele lê
+ * `crm_stages.description` por `crm_list_stages` para decidir quando mover o
+ * card. Mesmo contrato do nome e da janela: salva ao SAIR do campo, nunca a cada
+ * tecla; Escape descarta. Vazio grava `null`.
+ *
+ * O teto é o MESMO da API (`TETO_DA_DESCRICAO_DA_ETAPA`, depois do `trim`). Sem
+ * `maxLength` de propósito: o navegador truncaria a colagem em silêncio. Aqui a
+ * recusa é visível — o contador muda de cor e o blur devolve o valor gravado.
+ */
+function DescricaoDaEtapa({
+  etapa,
+  desabilitado,
+  aoConfirmar,
+}: {
+  etapa: EtapaDoFunil;
+  desabilitado: boolean;
+  aoConfirmar: (valor: string | null) => void;
+}) {
+  const t = useT();
+  const gravada = etapa.description ?? "";
+  const [rascunho, setRascunho] = useState(gravada);
+  // Escape chama `blur()`, e o blur confirma — com o rascunho DESTA renderização.
+  const descartando = useRef(false);
+  const usados = rascunho.trim().length;
+  const excedeu = usados > TETO_DA_DESCRICAO_DA_ETAPA;
+
+  function confirmar() {
+    if (descartando.current) {
+      descartando.current = false;
+      return;
+    }
+    const texto = rascunho.trim();
+    if (texto.length > TETO_DA_DESCRICAO_DA_ETAPA) {
+      setRascunho(gravada);
+      toast.error(
+        t("O critério da etapa vai até {teto} caracteres.").replace(
+          "{teto}",
+          String(TETO_DA_DESCRICAO_DA_ETAPA),
+        ),
+      );
+      return;
+    }
+    if (texto === gravada) return;
+    aoConfirmar(texto === "" ? null : texto);
+  }
+
+  return (
+    <div className="space-y-1">
+      <label
+        className="block text-xs font-medium text-text-muted"
+        htmlFor={`criterio-${etapa.id}`}
+      >
+        {t(ROTULO.criterio)}
+      </label>
+      <Textarea
+        id={`criterio-${etapa.id}`}
+        value={rascunho}
+        rows={2}
+        disabled={desabilitado}
+        aria-describedby={`criterio-ajuda-${etapa.id}`}
+        data-testid={`criterio-${etapa.id}`}
+        onChange={(e) => setRascunho(e.target.value)}
+        onBlur={confirmar}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            descartando.current = true;
+            setRascunho(gravada);
+            e.currentTarget.blur();
+          }
+        }}
+        className="min-h-0 w-full resize-y text-sm"
+        placeholder={t("Ex.: entra aqui quando o cliente aprova o orçamento e pede o link de pagamento.")}
+      />
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p id={`criterio-ajuda-${etapa.id}`} className="text-xs leading-snug text-text-muted">
+          {t(AJUDA_DO_CRITERIO)}
+        </p>
+        <span
+          className={`text-xs tabular-nums ${excedeu ? "font-medium text-warning-fg" : "text-text-muted"}`}
+          data-testid={`criterio-contagem-${etapa.id}`}
+          aria-live="polite"
+        >
+          {usados}/{TETO_DA_DESCRICAO_DA_ETAPA}
+        </span>
+      </div>
     </div>
   );
 }

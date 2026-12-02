@@ -13,6 +13,7 @@ import { intervaloDaColuna } from "@/lib/kanban/selecao";
 import { formatSomaPorMoeda, formatValorDoNegocio, MOEDA_PADRAO, somaPorMoeda } from "@/lib/money";
 import type { CampoDoCartao } from "@/lib/kanban/linhas-do-cartao";
 import { KanbanCard, type GestoDeSelecao } from "./KanbanCard";
+import { bordaDaColuna, fundoDaColuna } from "@/lib/kanban/cor-da-coluna";
 
 interface StageColumnProps {
   stage: Stage;
@@ -54,6 +55,11 @@ interface StageColumnProps {
   somenteLeitura?: boolean;
   /** As linhas do cartão do funil ("Editar cartão") — atravessa como `denso`. */
   linhas?: readonly CampoDoCartao[];
+  /**
+   * A cor da etapa pinta a COLUNA em tom pastel (preferência de quem olha, no
+   * navegador). Desligado, a cor fica só na bolinha do cabeçalho, como sempre foi.
+   */
+  corNaColuna?: boolean;
 }
 
 export function StageColumn({
@@ -75,6 +81,7 @@ export function StageColumn({
   denso = false,
   somenteLeitura = false,
   linhas,
+  corNaColuna = false,
 }: StageColumnProps) {
   const t = useT();
   const rd = useMarcaDoPipeline();
@@ -175,6 +182,8 @@ export function StageColumn({
         sempre, onde a graça é justamente ver várias etapas ao mesmo tempo.
       */
       className="bg-surface-elevated/40 flex min-h-full w-[85vw] max-w-80 shrink-0 snap-center flex-col rounded-lg border border-border md:w-80"
+      // Com `corNaColuna`, a cor da etapa pinta a coluna em tom pastel (a bolinha continua).
+      style={corNaColuna ? { ...fundoDaColuna(stage.color), ...bordaDaColuna(stage.color) } : undefined}
       data-etapa-do-quadro={stage.id}
       data-rd-pipeline={rd("coluna")}
     >
@@ -191,10 +200,14 @@ export function StageColumn({
           junto com o cabeçalho preso. */}
       <div
         className="sticky top-0 z-10 -mx-px -mt-px rounded-t-lg border-x border-t border-border bg-background"
+        style={corNaColuna ? bordaDaColuna(stage.color) : undefined}
         data-cabecalho-da-etapa
         data-rd-pipeline={rd("coluna-topo")}
       >
-        <div className="bg-surface-elevated/40 rounded-t-lg">
+        <div
+          className="bg-surface-elevated/40 rounded-t-lg"
+          style={corNaColuna ? fundoDaColuna(stage.color) : undefined}
+        >
           <div className="group/etapa flex items-center gap-2 border-b border-border px-3 py-2.5">
             {/* "Selecionar a etapa inteira" é o gesto que faz a ação em lote valer a
             pena: sem ele, mover trinta cards deixa de ser trinta arrastes e vira
@@ -255,7 +268,10 @@ export function StageColumn({
             // Protótipo: só o total, sem centavos (a régua do cartão). O
             // ponderado não some: vai para o `title` da mesma linha.
             <div
-              className="border-b border-border px-3 py-1.5 text-2xs text-text-muted tabular-nums"
+              className={cn(
+                "border-b border-border px-3 py-1.5 text-2xs tabular-nums",
+                corNaColuna && stage.color ? "text-text" : "text-text-muted",
+              )}
               data-rd-pipeline={rd("coluna-total")}
               title={
                 ponderados !== null
@@ -270,7 +286,14 @@ export function StageColumn({
               )}
             </div>
           ) : temTotal && (
-            <div className="border-b border-border px-3 py-1.5 text-2xs text-text-muted tabular-nums">
+            <div
+              className={cn(
+                "border-b border-border px-3 py-1.5 text-2xs tabular-nums",
+                // Sobre o fundo colorido, o cinza de apoio cai abaixo de 4,5:1 no
+                // tema escuro: o total usa a cor de texto principal, como o nome.
+                corNaColuna && stage.color ? "text-text" : "text-text-muted",
+              )}
+            >
               {formatSomaPorMoeda(totais, formatValorDoNegocio, { primeira })}
               {ponderados !== null && (
                 <span className="ml-2">
