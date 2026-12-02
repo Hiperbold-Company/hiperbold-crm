@@ -29,7 +29,6 @@ import {
 import { ROTULO_DO_PAPEL } from "@/lib/auth/types";
 import type { PapelMinimoDeMfa } from "@/lib/auth/politica-mfa";
 import { PainelDeChamadaDeVoz } from "@/components/voice/PainelDeChamadaDeVoz";
-import { funcaoOculta } from "@/lib/hiperbold/funcoes-ocultas";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
 
@@ -41,6 +40,7 @@ export function SecurityClient({
   diasDeCarencia,
   dispositivos,
   semCodigos = false,
+  chamadaDeVozVisivel = false,
 }: {
   mfaEnrolled: boolean;
   /** A política obriga esta pessoa a ter a verificação? */
@@ -55,6 +55,11 @@ export function SecurityClient({
   dispositivos: DispositivoConfiavel[];
   /** Verificação ligada e nenhum código de recuperação por usar. */
   semCodigos?: boolean;
+  /**
+   * Bloco "Chamada de voz pelo WhatsApp": decidido no servidor por `funcaoVisivel`
+   * (função liberada ou organização em acesso antecipado). Ausente = oculto.
+   */
+  chamadaDeVozVisivel?: boolean;
 }) {
   const rd = useMarcaDosAjustes();
   const t = useT();
@@ -272,8 +277,9 @@ export function SecurityClient({
       {/* Chamada de voz: a outra decisão de RISCO da organização que vive
           nesta tela. Ele mesmo decide se aparece — some quando a instalação
           não tem a feature ou quem lê não pode enxergá-la. */}
-      {/* Hiperbold (16/10/2026): oculto até validar (hiperbold/FUNCOES.md). */}
-      {!funcaoOculta("voz-whatsapp") && <PainelDeChamadaDeVoz />}
+      {/* Hiperbold (16/10/2026): oculto até validar (hiperbold/FUNCOES.md); a
+          organização em acesso antecipado vê (decisão do servidor). */}
+      {chamadaDeVozVisivel && <PainelDeChamadaDeVoz />}
 
       {mfaEnrolled ? (
         <Card data-rd-ajustes={rd("secao")} className="space-y-3 p-6">

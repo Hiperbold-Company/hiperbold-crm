@@ -84,11 +84,24 @@ const ACESSO_ANTECIPADO: Partial<Record<FuncaoId, readonly string[]>> = {
     "d500642e-ccde-46e6-90bd-94868f35c11a",
     "06718d56-c02b-40d9-bbdc-1811aad652a2",
   ],
+  // Chamada de voz pelo WhatsApp (opt-in em Segurança e pareamento por QR em
+  // Conexões). Vazia: nenhuma empresa vê. Para testar numa empresa, ponha o id
+  // dela aqui. As rotas de voz seguem exigindo papel e o opt-in da empresa.
+  "voz-whatsapp": [],
 };
 
 /** A organização vê a função oculta antes dos outros. */
 export function acessoAntecipado(id: FuncaoId, organizationId: string | null | undefined): boolean {
   return Boolean(organizationId && ACESSO_ANTECIPADO[id]?.includes(organizationId));
+}
+
+/**
+ * A organização vê o bloco desta função: liberada para todos ou em acesso antecipado.
+ * Só para blocos dentro de telas visíveis; rota oculta segue redirecionada no `next.config.ts`.
+ * Chamada no SERVIDOR, que passa o resultado à tela.
+ */
+export function funcaoVisivel(id: FuncaoId, organizationId: string | null | undefined): boolean {
+  return !funcaoOculta(id) || acessoAntecipado(id, organizationId);
 }
 
 /** Caminhos de tela das funções ocultas. */

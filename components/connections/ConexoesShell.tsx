@@ -90,6 +90,7 @@ export function ConexoesShell({
   podeEditarProtecao,
   pareamentoQr = false,
   redesSociaisLiberadas = false,
+  vozLiberada = false,
   cabecalho,
 }: {
   /** Só com a chave ligada: título e subtítulo da tela, que entram na faixa branca junto da busca. */
@@ -116,6 +117,11 @@ export function ConexoesShell({
    * para o administrador da plataforma e para as organizações com acesso antecipado.
    */
   redesSociaisLiberadas?: boolean;
+  /**
+   * Chamada de voz pelo WhatsApp no Criar (calculado no servidor por `funcaoVisivel`):
+   * `true` para a organização em acesso antecipado. Ausente = segue `funcaoOculta`.
+   */
+  vozLiberada?: boolean;
 }) {
   const t = useT();
   const router = useRouter();
@@ -128,7 +134,7 @@ export function ConexoesShell({
     parceiro: !funcaoOculta("conexao-provedor-parceiro"),
     telefonia: !funcaoOculta("conexao-telefone"),
     sociais: !funcaoOculta("conexao-redes-sociais") || redesSociaisLiberadas,
-    voz: !funcaoOculta("voz-whatsapp"),
+    voz: !funcaoOculta("voz-whatsapp") || vozLiberada,
     qrPorSessao: wahaConfigured,
   };
 

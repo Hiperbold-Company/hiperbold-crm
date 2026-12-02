@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { empresaExigeMfa, politicaDaEmpresa, type PapelMinimoDeMfa } from "@/lib/auth/politica-mfa";
 import { listarDispositivosConfiaveis } from "@/lib/auth/dispositivo-confiavel";
 import { SecurityClient } from "./_client";
+import { funcaoVisivel } from "@/lib/hiperbold/funcoes-ocultas";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
@@ -96,6 +97,8 @@ export default async function SecurityPage() {
         diasDeCarencia={diasDeCarencia}
         dispositivos={dispositivos}
         semCodigos={semCodigos}
+        // Hiperbold: bloco de voz oculto, salvo para a organização em acesso antecipado.
+        chamadaDeVozVisivel={funcaoVisivel("voz-whatsapp", org?.orgId)}
       />
     </div>
   );

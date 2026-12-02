@@ -36,7 +36,9 @@ vi.mock("@/lib/auth/ir-ao-desafio-de-mfa", () => ({ irAoDesafioDeMfa: vi.fn() })
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/auth/RecoveryCodesPanel", () => ({ RecoveryCodesPanel: () => null }));
 vi.mock("@/components/auth/MfaEnrollModal", () => ({ MfaEnrollModal: () => null }));
-vi.mock("@/components/voice/PainelDeChamadaDeVoz", () => ({ PainelDeChamadaDeVoz: () => null }));
+vi.mock("@/components/voice/PainelDeChamadaDeVoz", () => ({
+  PainelDeChamadaDeVoz: () => <div data-testid="painel-chamada-de-voz" />,
+}));
 
 const semReload = vi.fn();
 
@@ -164,5 +166,17 @@ describe("Configurações › Segurança — sem códigos de recuperação váli
     unmount();
     renderTela({ mfaEnrolled: false, semCodigos: true });
     expect(screen.queryByText(AVISO)).toBeNull();
+  });
+});
+
+describe("Configurações › Segurança — bloco de chamada de voz (função oculta)", () => {
+  it("sem a decisão do servidor o bloco não aparece", () => {
+    renderTela();
+    expect(screen.queryByTestId("painel-chamada-de-voz")).toBeNull();
+  });
+
+  it("organização em acesso antecipado (servidor mandou true) vê o opt-in de voz", () => {
+    renderTela({ chamadaDeVozVisivel: true });
+    expect(screen.getByTestId("painel-chamada-de-voz")).toBeInTheDocument();
   });
 });

@@ -11,7 +11,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
-import { acessoAntecipado } from "@/lib/hiperbold/funcoes-ocultas";
+import { acessoAntecipado, funcaoVisivel } from "@/lib/hiperbold/funcoes-ocultas";
 import { marcaDasConexoes } from "@/lib/redesign/conexoes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
@@ -72,6 +72,8 @@ export default async function ConnectionsPage() {
         // Instagram e Messenger seguem ocultos no Criar para o cliente até a Meta aprovar o app;
         // o administrador da plataforma os vê para testar com a conta real.
         redesSociaisLiberadas={user.is_platform_admin || acessoAntecipado("conexao-redes-sociais", activeOrg.orgId)}
+        // Chamada de voz pelo WhatsApp: oculta, salvo para a organização em acesso antecipado.
+        vozLiberada={funcaoVisivel("voz-whatsapp", activeOrg.orgId)}
       />
     </div>
   );
