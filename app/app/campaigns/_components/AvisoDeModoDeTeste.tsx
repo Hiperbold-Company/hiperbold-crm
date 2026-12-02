@@ -21,6 +21,7 @@
 import Link from "next/link";
 
 import { useT } from "@/hooks/i18n/useT";
+import { Warning } from "@/lib/ui/icons";
 
 export function AvisoDeModoDeTeste({
   numero,
@@ -60,18 +61,26 @@ export function AvisoDeModoDeTeste({
   const frase = modelo.replace("{numero}", numero).replace("{n}", String(vaoFalhar));
 
   return (
-    <p
+    <div
       role="status"
       data-testid="aviso-modo-de-teste"
-      className="rounded-md border border-warning-fg p-3 text-sm text-warning-fg"
+      className="flex items-start gap-2.5 rounded-lg border border-warning/30 bg-warning-bg px-3.5 py-3 text-sm leading-relaxed text-foreground"
     >
-      {frase}{" "}
-      {t(
-        "O modo de teste vale para todo envio automático, inclusive campanha: só os números da lista de teste recebem. Para liberar: Conexões › esse número › “Configurar acesso da IA”.",
-      )}{" "}
-      <Link href="/app/connections" className="underline">
-        {t("Abrir Conexões")}
-      </Link>
-    </p>
+      <Warning aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+      <div className="flex flex-col gap-1">
+        <span className="font-semibold">{frase}</span>
+        <span className="text-muted-foreground">
+          {t(
+            "O modo de teste vale para todo envio automático, inclusive campanha: só os números da lista de teste recebem. Para liberar: Conexões › esse número › “Configurar acesso da IA”.",
+          )}
+        </span>
+        <Link
+          href="/app/connections"
+          className="self-start rounded-sm font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          {t("Abrir Conexões")}
+        </Link>
+      </div>
+    </div>
   );
 }
