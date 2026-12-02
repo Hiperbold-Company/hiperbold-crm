@@ -15,6 +15,7 @@
  */
 import type pg from 'pg';
 
+import { problemaNoVoiceId } from '@/lib/ai/voz/voice-id';
 import { lerJanelaDeAtendimento, type JanelaDeAtendimento } from './janela-de-atendimento';
 import { lerTextoDoAvisoForaDoHorario } from './aviso-fora-do-horario';
 import { lerFiltroDePalavraChave } from './palavra-chave-do-gatilho';
@@ -232,8 +233,9 @@ const SELECT_AGENT_CONFIG_COLUMNS = `a.operation_mode,a.paused_at,a.operation_re
 /** `config.voz_voice_id` como o turno precisa: string não vazia, ou `null` (= herda). */
 function lerVozDoAgente(bruto: unknown): string | null {
   if (typeof bruto !== 'string') return null;
-  const limpo = bruto.trim();
-  return limpo === '' ? null : limpo;
+  // Valor antigo fora do formato (gravado antes da regra) herda a voz da
+  // organização em vez de chegar ao provedor e falhar a síntese.
+  return problemaNoVoiceId(bruto) === null ? bruto.trim() : null;
 }
 
 /** Mapeamento Row (snake_case do banco) → PublishedAgentConfig, compartilhado

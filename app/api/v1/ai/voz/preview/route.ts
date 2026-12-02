@@ -30,6 +30,7 @@ import { registrarCustoDeVoz } from "@/lib/agent-engine/edge/crm/send-voice";
 import { chaveDeOrcamentoDaInstalacao } from "@/lib/instalacao/comportamento";
 import { sintetizarVoz } from "@/lib/ai/voz/sintetizar";
 import { ErroDoProvedorDeVoz } from "@/lib/ai/voz/erro-do-provedor";
+import { PADRAO_VOICE_ID } from "@/lib/ai/voz/voice-id";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +47,7 @@ const TETO_POR_ORGANIZACAO = 10;
 const JANELA_SEGUNDOS = 60;
 
 const corpo = z.object({
-  voice_id: z.string().trim().min(1).max(200),
+  voice_id: z.string().trim().regex(PADRAO_VOICE_ID),
   model_id: z.string().trim().min(1).max(200).optional(),
   texto: z.string().trim().min(1).max(280).optional(),
 });

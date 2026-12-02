@@ -33,8 +33,11 @@ interface AuditMcpToolCallInput {
    * parar de dizer "nenhuma falha". Estes dois campos são o que separa
    * "a busca não achou" de "a busca quebrou" no dado gravado; separar os dois na
    * TELA pede um contador novo naquela função — migration, trabalho do mantenedor.
+   *
+   * `recusa`: a escrita foi RECUSADA pela regra de negócio da tool (ex.: a
+   * agenda pela ligação de voz, `{ marcado: false, motivo }`), nem vazio nem erro.
    */
-  desfecho?: "sem_resultado";
+  desfecho?: "sem_resultado" | "recusa";
   motivo?: string;
   /**
    * O TERMO desta chamada, quando a tool declara um (`termoBuscado`). É o que
@@ -47,6 +50,12 @@ interface AuditMcpToolCallInput {
    * a uma tool que redija os próprios args (`redigirParaAuditoria`).
    */
   termo?: string;
+  /**
+   * A ligação de onde a chamada veio, quando quem chama é o agente de VOZ
+   * (`workers/voice-agent/agenda-da-voz.ts`). Vai em `metadata.voice_call_id`:
+   * é o que separa, na trilha, a marcação feita por telefone da feita por texto.
+   */
+  chamadaDeVoz?: string;
 }
 
 const ARGS_REDACT_KEYS = new Set([
@@ -72,7 +81,7 @@ function redactArgs(args: Record<string, unknown>): Record<string, unknown> {
 }
 
 export async function auditMcpToolCall(input: AuditMcpToolCallInput): Promise<void> {
-  const { ctx, toolName, args, durationMs, success, errorMessage, resultSummary, resultBytes, desfecho, motivo, termo } =
+  const { ctx, toolName, args, durationMs, success, errorMessage, resultSummary, resultBytes, desfecho, motivo, termo, chamadaDeVoz } =
     input;
 
   const metadata: Record<string, unknown> = {
@@ -94,6 +103,7 @@ export async function auditMcpToolCall(input: AuditMcpToolCallInput): Promise<vo
   // O termo, para a contagem "não achei POR TERMO" (`fn_agent_tool_usage_por_termo`).
   // Mesmo corte do motivo: é texto do cliente e o audit não guarda romance.
   if (termo) metadata.termo = termo.slice(0, 200);
+  if (chamadaDeVoz) metadata.voice_call_id = chamadaDeVoz;
   // O contato da conversa, quando o turno o injetou no ctx (hoje: ferramenta
   // de servidor MCP externo em turno de atendimento, #2147).
   if (ctx.contatoDoTurno) metadata.contact_id = ctx.contatoDoTurno;
@@ -108,7 +118,9 @@ export async function auditMcpToolCall(input: AuditMcpToolCallInput): Promise<vo
     // como actorUserId estourava a FK api_audit_log_actor_user_id_fkey. O ator
     // já fica registrado em actorApiTokenId e em metadata.actor_id.
     actorUserId: null,
-    actorApiTokenId: ctx.apiTokenId,
+    // `||`, não `??`: a ligação de voz não tem token e passa `""`, que a coluna
+    // uuid recusaria — e o insert do audit morreria calado.
+    actorApiTokenId: ctx.apiTokenId || null,
     organizationId: ctx.organizationId,
     resourceType: "mcp_tool",
     // `resource_id` é uuid no banco; o nome da tool ia aqui como texto e o

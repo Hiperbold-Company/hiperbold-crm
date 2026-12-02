@@ -15795,5 +15795,7 @@
   "Novo agente de voz": "New voice agent",
   "Criar agente de voz": "Create voice agent",
   "Ative um agente de voz para selecioná-lo aqui.": "Activate a voice agent to select it here.",
-  "Depois de criar, configure e ative o agente no editor de voz.": "After creating the agent, configure and activate it in the voice editor."
+  "Depois de criar, configure e ative o agente no editor de voz.": "After creating the agent, configure and activate it in the voice editor.",
+  "Marcar e remarcar horários na ligação": "Book and reschedule appointments during the call",
+  "Ligado, o agente consulta a agenda e marca ou remarca horários enquanto fala com o cliente. Antes de gravar, ele lê o dia e a hora e só marca depois que a pessoa disser sim. Vale só quando o número de quem ligou está no cadastro. Desligado, o agente não mexe na agenda.": "When on, the agent checks the calendar and books or reschedules appointments while talking to the customer. Before saving, it reads out the day and time and only books after the person says yes. It only works when the caller's number is in your contacts. When off, the agent does not touch the calendar."
 }

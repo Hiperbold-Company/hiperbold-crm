@@ -20,6 +20,8 @@ import {
   STUCK_CALL_AFTER_MS,
   recoverStuckCalls,
   NAO_ATENDIDA_POR_NINGUEM,
+  RECEBIDA_COM_DONO_PRESA_APOS_MS,
+  filtroDeLigacaoPresa,
 } from "@/app/api/v1/cron/recover-stuck-calls/route";
 
 interface Chamada {
@@ -134,7 +136,49 @@ describe("recover-stuck-calls", () => {
     await recoverStuckCalls(client, AGORA, "req");
     const busca = chamadas.find((c) => c.op === "select");
     const update = chamadas.find((c) => c.op === "update");
-    expect(busca!.filtros["or"]).toBe(NAO_ATENDIDA_POR_NINGUEM);
-    expect(update!.filtros["or"]).toBe(NAO_ATENDIDA_POR_NINGUEM);
+    expect(busca!.filtros["or"]).toBe(filtroDeLigacaoPresa(AGORA));
+    expect(update!.filtros["or"]).toBe(filtroDeLigacaoPresa(AGORA));
+  });
+
+  it("recebida com dono presa em toque é encerrada só depois de 4 h; sem dono e feita seguem em 5 min", () => {
+    const min = 60 * 1000;
+    const casos: Array<[string, Linha, boolean]> = [
+      ["recebida sem dono, 6 min", { owner_user_id: null, direction: "inbound", idadeMs: 6 * min }, true],
+      ["recebida sem dono, 4 min", { owner_user_id: null, direction: "inbound", idadeMs: 4 * min }, false],
+      ["feita com dono, 6 min", { owner_user_id: "u1", direction: "outbound", idadeMs: 6 * min }, true],
+      ["recebida com dono, 6 min", { owner_user_id: "u1", direction: "inbound", idadeMs: 6 * min }, false],
+      ["recebida com dono, 3 h 59", { owner_user_id: "u1", direction: "inbound", idadeMs: 239 * min }, false],
+      ["recebida com dono, 4 h 01", { owner_user_id: "u1", direction: "inbound", idadeMs: 241 * min }, true],
+    ];
+    expect(RECEBIDA_COM_DONO_PRESA_APOS_MS).toBe(240 * min);
+    for (const [nome, linha, esperado] of casos) {
+      expect(seriaEncerrada(linha), nome).toBe(esperado);
+    }
   });
 });
+
+interface Linha {
+  owner_user_id: string | null;
+  direction: "inbound" | "outbound";
+  idadeMs: number;
+}
+
+/**
+ * Avalia o filtro que a rota manda ao PostgREST (`lt created_at` de 5 min E o
+ * `.or()`) contra uma linha — o subconjunto da sintaxe que a rota usa.
+ */
+function seriaEncerrada(l: Linha): boolean {
+  const criada = new Date(AGORA.getTime() - l.idadeMs).toISOString();
+  if (!(criada < new Date(AGORA.getTime() - STUCK_CALL_AFTER_MS).toISOString())) return false;
+  const termos = filtroDeLigacaoPresa(AGORA).match(/[a-z_]+\.[a-z]+\.(?:"[^"]*"|[^,]+)/g) ?? [];
+  expect(termos).toHaveLength(3);
+  return termos.some((termo) => {
+    const [col, op, ...resto] = termo.split(".");
+    const valor = resto.join(".").replace(/^"|"$/g, "");
+    const atual = col === "created_at" ? criada : (l as unknown as Record<string, unknown>)[col!];
+    if (op === "is" && valor === "null") return atual === null;
+    if (op === "eq") return atual === valor;
+    if (op === "lt") return String(atual) < valor;
+    throw new Error(`operador inesperado: ${termo}`);
+  });
+}

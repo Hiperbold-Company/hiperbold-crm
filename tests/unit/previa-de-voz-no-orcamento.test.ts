@@ -47,7 +47,7 @@ import { LlmNotConfiguredError } from "@/lib/agent-engine/edge/llm/credentials";
 const ORG_DA_SESSAO = "11111111-1111-4111-8111-111111111111";
 const ORG_DO_CORPO = "99999999-9999-4999-8999-999999999999";
 
-function req(corpo: Record<string, unknown> = { voice_id: "v1" }) {
+function req(corpo: Record<string, unknown> = { voice_id: "vozDaOrg01" }) {
   return new NextRequest("http://localhost/api/v1/ai/voz/preview", {
     method: "POST",
     body: JSON.stringify(corpo),
@@ -88,7 +88,7 @@ describe("POST /api/v1/ai/voz/preview — orçamento de IA", () => {
   });
 
   it("orçamento ok: passa pelo gate da voz, sintetiza e registra o custo na organização da sessão", async () => {
-    const res = await POST(req({ voice_id: "v1", organization_id: ORG_DO_CORPO }));
+    const res = await POST(req({ voice_id: "vozDaOrg01", organization_id: ORG_DO_CORPO }));
 
     expect(res.status).toBe(200);
     expect(deps.resolveOrgLlmConfig).toHaveBeenCalledWith(deps.pool, expect.anything(), ORG_DA_SESSAO, {
@@ -106,7 +106,7 @@ describe("POST /api/v1/ai/voz/preview — orçamento de IA", () => {
     expect(deps.aplicarOrcamento.mock.invocationCallOrder[0]).toBeLessThan(
       deps.sintetizarVoz.mock.invocationCallOrder[0]!,
     );
-    expect(deps.sintetizarVoz).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "chave-da-org", voiceId: "v1" }));
+    expect(deps.sintetizarVoz).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "chave-da-org", voiceId: "vozDaOrg01" }));
     expect(deps.registrarCustoDeVoz).toHaveBeenCalledWith({
       supabase: deps.admin,
       organizationId: ORG_DA_SESSAO,
@@ -132,6 +132,16 @@ describe("POST /api/v1/ai/voz/preview — orçamento de IA", () => {
 
     expect(res.status).toBe(422);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("credential_required");
+    expect(deps.aplicarOrcamento).not.toHaveBeenCalled();
+    expect(deps.sintetizarVoz).not.toHaveBeenCalled();
+  });
+
+  it("voice_id fora do formato: 422 invalid_body, sem gate nem síntese", async () => {
+    for (const ruim of ["minha voz", "v1", "id1 id2"]) {
+      const res = await POST(req({ voice_id: ruim }));
+      expect(res.status, ruim).toBe(422);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
+    }
     expect(deps.aplicarOrcamento).not.toHaveBeenCalled();
     expect(deps.sintetizarVoz).not.toHaveBeenCalled();
   });

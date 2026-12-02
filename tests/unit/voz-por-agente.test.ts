@@ -197,6 +197,14 @@ describe("voz por agente — leitura da config publicada", () => {
     const cfg = await loadPublishedAgentConfigById(db, "org-a", "agente-a");
     expect(cfg?.vozVoiceId).toBeNull();
   });
+
+  it("valor antigo fora do formato (gravado antes da regra) herda a voz da organização", async () => {
+    const db = {
+      query: vi.fn(async () => ({ rows: [linhaDoBanco({ config: { voz_voice_id: "minha voz preferida" } })] })),
+    } as never;
+    const cfg = await loadPublishedAgentConfigById(db, "org-a", "agente-a");
+    expect(cfg?.vozVoiceId).toBeNull();
+  });
 });
 
 /** Uma linha de `ai_agent_versions` + `ai_agents` como o SELECT do loader devolve. */

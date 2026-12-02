@@ -30311,6 +30311,10 @@ export const DICIONARIO: Traducoes = {
   "Criar agente de voz": { es: "Crear agente de voz" },
   "Ative um agente de voz para selecioná-lo aqui.": { es: "Activa un agente de voz para seleccionarlo aquí." },
   "Depois de criar, configure e ative o agente no editor de voz.": { es: "Después de crearlo, configura y activa el agente en el editor de voz." },
+  "Marcar e remarcar horários na ligação": { es: "Agendar y reprogramar citas durante la llamada" },
+  "Ligado, o agente consulta a agenda e marca ou remarca horários enquanto fala com o cliente. Antes de gravar, ele lê o dia e a hora e só marca depois que a pessoa disser sim. Vale só quando o número de quem ligou está no cadastro. Desligado, o agente não mexe na agenda.": {
+    es: "Activado, el agente consulta la agenda y agenda o reprograma citas mientras habla con el cliente. Antes de guardar, lee el día y la hora y solo agenda después de que la persona diga que sí. Solo funciona cuando el número de quien llama está registrado. Desactivado, el agente no toca la agenda.",
+  },
 };
 
 /**

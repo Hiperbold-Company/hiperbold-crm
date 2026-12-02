@@ -19,6 +19,8 @@
  *     SIP e WhatsApp desistem em cerca de um minuto. `timeout` é o mesmo motivo
  *     que o worker SIP grava quando o canal cai tocando, e o que
  *     `lib/cold-call/regras.ts` lê como "sem resposta";
+ *   - a recebida que alguém já atendeu (dono gravado, `status` ainda em toque
+ *     porque o `connected` se perdeu) só é encerrada depois de 4 h;
  *   - **não toca em `connected`.** Ligação em andamento pode durar uma hora, e
  *     não há prazo que separe a longa da presa sem olhar o canal;
  *   - não abre aviso na Central. O aviso de ligação perdida
@@ -68,6 +70,24 @@ export interface RecoverCallsResult {
 export const NAO_ATENDIDA_POR_NINGUEM = "owner_user_id.is.null,direction.eq.outbound";
 
 /**
+ * Mas "com dono" não pode ser "nunca": se o `connected` se perdeu E o fim
+ * também, a recebida com dono ficava `ringing` para sempre e o banner preso.
+ * Nenhuma ligação real fica 4 h em toque; passada essa idade ela é encerrada
+ * mesmo com dono.
+ */
+export const RECEBIDA_COM_DONO_PRESA_APOS_MS = 4 * 60 * 60 * 1000;
+
+/**
+ * O filtro `.or()` da busca e do UPDATE: sem dono, feita, ou recebida com dono
+ * criada antes do corte de 4 h. Combinado com o `lt created_at` de 5 min, a
+ * sem dono e a feita seguem no corte de 5 min.
+ */
+export function filtroDeLigacaoPresa(now: Date): string {
+  const corteComDono = new Date(now.getTime() - RECEBIDA_COM_DONO_PRESA_APOS_MS).toISOString();
+  return `${NAO_ATENDIDA_POR_NINGUEM},created_at.lt."${corteComDono}"`;
+}
+
+/**
  * Separado do handler HTTP para o teste exercitar a REGRA sem montar
  * request/auth.
  */
@@ -77,6 +97,7 @@ export async function recoverStuckCalls(
   requestId: string,
 ): Promise<RecoverCallsResult> {
   const cutoff = new Date(now.getTime() - STUCK_CALL_AFTER_MS).toISOString();
+  const presa = filtroDeLigacaoPresa(now);
 
   // Corte por `created_at`, que ninguém reescreve. `started_at` da ponte do
   // WaCalls vem do relógio do upstream; medir pela coluna que outro código
@@ -85,7 +106,7 @@ export async function recoverStuckCalls(
     .from("voice_calls")
     .select("id, organization_id")
     .in("status", [...STATUS_DE_TOQUE])
-    .or(NAO_ATENDIDA_POR_NINGUEM)
+    .or(presa)
     .lt("created_at", cutoff)
     .limit(SCAN_LIMIT);
 
@@ -110,7 +131,7 @@ export async function recoverStuckCalls(
       .in("id", ids)
       .eq("organization_id", orgId)
       .in("status", [...STATUS_DE_TOQUE])
-      .or(NAO_ATENDIDA_POR_NINGUEM)
+      .or(presa)
       .select("id");
 
     if (updErr) {

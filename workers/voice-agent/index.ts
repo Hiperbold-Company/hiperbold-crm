@@ -51,6 +51,8 @@ import {
   type AriEvent,
 } from "@/lib/voip/ariClient";
 import { AudioSocketCallBridge } from "./audioSocketBridge";
+import { montarAgendaDaVoz } from "./agenda-da-voz";
+import { lerFerramentasDesligadas } from "@/lib/ai/ferramentas/desligadas";
 import { idsDaLinhaDoCanal, uuidDoAudioSocketDeEntrada } from "./canal-de-entrada";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getActiveVoiceAgent } from "@/lib/ai/agents";
@@ -467,6 +469,37 @@ export async function handleAudioSocketConnection(socket: net.Socket, uuid: stri
     return;
   }
 
+  // Quem está sendo atendido nesta linha (resolvido pelo NÚMERO em
+  // `lib/voip/resolve-caller.ts`, nunca por um nome dito). É daqui — e só
+  // daqui — que saem o contato das tools de agenda e o `contact_id` de
+  // qualquer marcação.
+  const contactIdDaChamada = (callRow.contact_id as string | null | undefined) ?? null;
+
+  // A AGENDA desta ligação. Duas condições, e as duas fecham: a opção "Marcar
+  // e remarcar horários na ligação" da aba Voz (`config.agenda_na_ligacao`,
+  // desligada de fábrica) e um contato identificado — sem ele não há para quem
+  // marcar. As ferramentas desligadas em IA › Ações valem como no texto; se a
+  // leitura falhar, a agenda não é oferecida (nunca roda o que foi desligado).
+  let agenda: ReturnType<typeof montarAgendaDaVoz> | undefined;
+  if (agent.agendaNaLigacao && contactIdDaChamada) {
+    try {
+      const ferramentasDesligadas = await lerFerramentasDesligadas(supabaseAdmin, callRow.organization_id);
+      agenda = montarAgendaDaVoz({
+        supabase: supabaseAdmin,
+        organizationId: callRow.organization_id,
+        callId: callRow.id,
+        agentId: agent.id,
+        contactId: contactIdDaChamada,
+        ferramentasDesligadas,
+      });
+    } catch (err) {
+      console.error(
+        `[audiosocket] agenda não oferecida na chamada ${callRow.id}: falha ao ler ferramentas desligadas`,
+        err instanceof Error ? err.message : err,
+      );
+    }
+  }
+
   const bridge = new AudioSocketCallBridge(socket, {
     callId: callRow.id,
     organizationId: callRow.organization_id,
@@ -493,6 +526,10 @@ export async function handleAudioSocketConnection(socket: net.Socket, uuid: stri
       });
       return { trechos: resultado.trechos };
     },
+    // O bridge não conhece Supabase nem tabela: recebe as operações prontas,
+    // ligadas ao handler de verdade da tool de texto (lib/mcp/tools/agendamento.ts).
+    // Ausente = ferramenta que não existe não é declarada ao modelo.
+    ...(agenda ? { agenda } : {}),
   });
 
   activeAudioSocketCalls.set(uuid, {
@@ -503,7 +540,7 @@ export async function handleAudioSocketConnection(socket: net.Socket, uuid: stri
     voiceModel: agent.voiceModel,
     origemDaChave,
     agentId: agent.id,
-    contactId: (callRow.contact_id as string | null | undefined) ?? null,
+    contactId: contactIdDaChamada,
     transcript: [],
   });
 

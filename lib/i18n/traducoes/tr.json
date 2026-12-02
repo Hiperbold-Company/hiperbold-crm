@@ -12243,5 +12243,7 @@
   "Novo agente de voz": "Yeni sesli asistan",
   "Criar agente de voz": "Sesli asistan oluştur",
   "Ative um agente de voz para selecioná-lo aqui.": "Burada seçmek için bir sesli asistanı etkinleştirin.",
-  "Depois de criar, configure e ative o agente no editor de voz.": "Oluşturduktan sonra asistanı ses düzenleyicide yapılandırıp etkinleştirin."
+  "Depois de criar, configure e ative o agente no editor de voz.": "Oluşturduktan sonra asistanı ses düzenleyicide yapılandırıp etkinleştirin.",
+  "Marcar e remarcar horários na ligação": "Görüşme sırasında randevu oluştur ve yeniden planla",
+  "Ligado, o agente consulta a agenda e marca ou remarca horários enquanto fala com o cliente. Antes de gravar, ele lê o dia e a hora e só marca depois que a pessoa disser sim. Vale só quando o número de quem ligou está no cadastro. Desligado, o agente não mexe na agenda.": "Açıkken asistan, müşteriyle konuşurken takvime bakar ve randevu oluşturur ya da yeniden planlar. Kaydetmeden önce günü ve saati okur ve yalnızca kişi evet dedikten sonra randevu oluşturur. Yalnızca arayanın numarası kayıtlıysa çalışır. Kapalıyken asistan takvime dokunmaz."
 }
