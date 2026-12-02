@@ -117,6 +117,10 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 - **Voz, gatilho "ligação não atendida" (02/12):** hoje ele existe nas Regras (com o campo de horas para não repetir) e aparece na lista das Automações novas sem o campo de horas. Decidir: o gatilho entra completo nas Automações novas (com horas), ou fica só nas Regras por enquanto.
 - **Voz, prévia da voz no agente (02/12):** a prévia de voz só existe na tela de provedores; decidir se a aba Voz do agente também deve ter o botão de ouvir a voz escolhida, e se os nomes de modelo/voz devem aparecer com rótulo amigável em vez do código (ex.: "marin").
 
+## Atenção na publicação
+
+- **Migration 1068 (custo do produto só para gerente): ordem invertida.** Publicar o código primeiro, conferir o deploy, e só então aplicar a 1068 no banco de produção. As demais migrations seguem a regra de sempre (banco antes do deploy).
+
 ## Ajustes pedidos durante os testes do Filipe
 
 - **Cor personalizada na etapa do funil (02/12):** 7ª opção no seletor de cor das etapas (Configurações › Funis › etapas), abrindo o seletor de cor livre e salvando. Motivo do Filipe: há funis com mais de 10 etapas e 6 cores não bastam. Mapa: banco, rota e MCP já aceitam qualquer `#RRGGBB`; só a tela (`app/app/settings/tenant/pipelines/_stages.tsx`) limita à paleta. Status: pronta na integração (e73ee1c03a), sobe no próximo envio da prévia.
