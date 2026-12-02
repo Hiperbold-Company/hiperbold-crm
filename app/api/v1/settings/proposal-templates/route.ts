@@ -14,6 +14,7 @@ import { proximaVersao, secaoSchema, secoesParaGravar } from "@/lib/propostas/mo
 import { ROTULO_DO_MODELO } from "@/lib/propostas/modelos/rotulos";
 import { slugDaEmpresa, validarModelo } from "@/lib/propostas/modelos/validar-modelo";
 import { sePropostasDesligadas } from "@/lib/propostas/porta";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -68,15 +69,22 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   // Desligar um modelo da plataforma: some do seletor e da lista da IA, mas
   // continua resolvendo para propostas que já o usam. Guardado em
-  // `settings.proposals.modelos_ocultos`, por MERGE — nunca sobrescrever
-  // `settings` nem `settings.proposals` (o mesmo cuidado do PATCH de
-  // `settings/proposals`, que manda só os campos dele).
+  // `settings.proposals.modelos_ocultos`, só essa folha, pelo banco (D-132) —
+  // nunca sobrescrever `settings` nem `settings.proposals` (o mesmo cuidado do
+  // PATCH de `settings/proposals`, que manda só os campos dele).
   if (parsed.data.acao === "ocultar" || parsed.data.acao === "mostrar") {
     const slug = parsed.data.slug;
     if (!Object.hasOwn(ROTULO_DO_MODELO, slug)) {
       return fail("validation_failed", t("Modelo desconhecido."), 422, { requestId });
     }
-    const { data: atual } = await admin.from("organizations").select("settings").eq("id", orgId).maybeSingle();
+    const { data: atual, error: erroLeitura } = await admin
+      .from("organizations")
+      .select("settings")
+      .eq("id", orgId)
+      .maybeSingle();
+    // Sem a leitura, a lista seria montada do zero e reexibiria todos os
+    // modelos ocultos: falha sem gravar.
+    if (erroLeitura) return fail("internal_error", t("Falha ao salvar."), 500, { requestId });
     const bruto = (atual as { settings?: unknown } | null)?.settings;
     const settingsAtual = bruto && typeof bruto === "object" && !Array.isArray(bruto) ? (bruto as Record<string, unknown>) : {};
     const brutoPropostas = settingsAtual.proposals;
@@ -90,10 +98,10 @@ export async function POST(req: NextRequest): Promise<Response> {
       parsed.data.acao === "ocultar"
         ? [...new Set([...ocultosAtual, slug])]
         : ocultosAtual.filter((s) => s !== slug);
-    const settingsMesclado = { ...settingsAtual, proposals: { ...proposalsAtual, modelos_ocultos: lista } };
-
-    const { error } = await admin.from("organizations").update({ settings: settingsMesclado }).eq("id", orgId);
-    if (error) return fail("internal_error", t("Falha ao salvar."), 500, { requestId });
+    // Só a folha `proposals.modelos_ocultos`, pelo banco (D-132): nem o `settings`
+    // nem o `proposals` inteiros voltam do Node.
+    const gravado = await atualizarSettingDaOrganizacao(admin, orgId, ["proposals", "modelos_ocultos"], lista);
+    if (!gravado.ok) return fail("internal_error", t("Falha ao salvar."), 500, { requestId });
 
     void audit({
       action: parsed.data.acao === "ocultar" ? "proposal_template.hidden" : "proposal_template.shown",

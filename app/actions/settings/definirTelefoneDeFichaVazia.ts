@@ -16,12 +16,12 @@
  * `organizations` casa ZERO linhas e devolve sucesso — o defeito clássico que a
  * action da 0262 documenta. O id vem de `resolveActiveOrg`, nunca de argumento.
  *
- * ⚠️ NÃO EXISTE RPC para esta chave, e é por isso que a gravação é
- * ler-mesclar-gravar no jsonb: nenhuma migration acompanha a entrega (o próprio
- * mantenedor apontou que `settings` é jsonb e não precisa de uma). A
- * consequência está tratada: `settings` é COMPARTILHADO, então a mescla
- * preserva as outras chaves — `crm.cliente_pela_agenda`, `routing`,
- * `visibility_mode`, `art15` e o que mais estiver lá.
+ * Nenhuma migration acompanha a entrega (o próprio mantenedor apontou que
+ * `settings` é jsonb e não precisa de uma). `settings` é COMPARTILHADO: só a
+ * folha `crm.telefone_de_ficha_vazia` é gravada, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132), e as outras chaves —
+ * `crm.cliente_pela_agenda`, `routing`, `visibility_mode`, `art15` e o que mais
+ * estiver lá — nunca voltam do Node.
  *
  * O gate é `admin`, o mesmo de `settings/marca` e de Conversões: a decisão
  * muda o que o SISTEMA grava na ficha de um cliente sem ninguém conferir.
@@ -35,6 +35,7 @@ import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { supportWriteError } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type ResultadoTelefoneDeFichaVazia =
@@ -66,23 +67,19 @@ export async function definirTelefoneDeFichaVazia(
   if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
 
   const admin = createAdminClient();
-  const { data: atual, error: erroLeitura } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", org.orgId)
-    .maybeSingle();
-  if (erroLeitura) return { ok: false, error: "erro_ao_gravar" };
-
-  const settings = (atual?.settings ?? {}) as Record<string, unknown>;
-  const crm = (settings.crm ?? {}) as Record<string, unknown>;
-  const novo = { ...settings, crm: { ...crm, telefone_de_ficha_vazia: entrada.data } };
-
-  const { error } = await admin.from("organizations").update({ settings: novo }).eq("id", org.orgId);
-  if (error) {
+  // Só a folha `crm.telefone_de_ficha_vazia`, pelo banco (D-132): regravar o
+  // `settings` inteiro apagaria, numa escrita simultânea, o que outra tela salvou.
+  const gravado = await atualizarSettingDaOrganizacao(
+    admin,
+    org.orgId,
+    ["crm", "telefone_de_ficha_vazia"],
+    entrada.data,
+  );
+  if (!gravado.ok) {
     logger.error("[telefone-de-ficha-vazia] a gravação da opção falhou", {
       organization_id: org.orgId,
-      code: error.code,
-      error: error.message,
+      code: gravado.motivo,
+      error: gravado.detalhe,
     });
     return { ok: false, error: "erro_ao_gravar" };
   }

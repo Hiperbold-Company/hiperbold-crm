@@ -1,5 +1,6 @@
 // app/api/v1/settings/proposal-templates/route.test.ts
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { aplicarSetting, type ChamadaDoSetting } from "@/tests/helpers/setting-da-organizacao";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mocks: Record<string, any> = vi.hoisted(() => ({
@@ -32,6 +33,8 @@ interface MundoOpts {
   maiorVersao?: number | null;
   /** settings devolvidos à leitura de organizations (merge de modelos_ocultos) */
   settings?: unknown;
+  /** a leitura de organizations falha (erro do banco) */
+  erroNaLeitura?: boolean;
 }
 
 function montarMundo(opts: MundoOpts = {}) {
@@ -59,6 +62,7 @@ function montarMundo(opts: MundoOpts = {}) {
   cadeia.limit = () => cadeia;
   cadeia.maybeSingle = async () => {
     if (tabela === "organizations") {
+      if (opts.erroNaLeitura) return { data: null, error: { message: "falha simulada" } };
       return { data: opts.settings === undefined ? null : { settings: opts.settings }, error: null };
     }
     if (cadeia.ordenou) {
@@ -78,13 +82,24 @@ function montarMundo(opts: MundoOpts = {}) {
   cadeia.then = (resolve: (r: unknown) => unknown) =>
     Promise.resolve({ data: opts.ativas ?? [], error: null }).then(resolve);
 
-  const admin = { from: vi.fn((nome: string) => {
-    tabela = nome;
-    return cadeia;
-  }) };
+  const rpcs: ChamadaDoSetting[] = [];
+  const admin = {
+    from: vi.fn((nome: string) => {
+      tabela = nome;
+      return cadeia;
+    }),
+    // D-132: a folha `proposals.modelos_ocultos` vai pela função do banco; o
+    // `atualizado` guarda o settings como o banco o deixaria.
+    rpc: async (_nome: string, args: ChamadaDoSetting) => {
+      rpcs.push(args);
+      const base = (opts.settings ?? {}) as Record<string, unknown>;
+      atualizado = { settings: aplicarSetting(base, args.p_caminho, args.p_valor) };
+      return { data: 1, error: null };
+    },
+  };
   mocks.createAdminClient.mockReturnValue(admin);
 
-  return { capturado: () => inserido, atualizado: () => atualizado };
+  return { capturado: () => inserido, atualizado: () => atualizado, rpcs };
 }
 
 const corpo = (res: Response) => res.json() as Promise<{ data?: unknown; error?: { code?: string; message?: string } }>;
@@ -183,6 +198,10 @@ describe("POST /api/v1/settings/proposal-templates", () => {
     });
     const res = await POST(post({ acao: "ocultar", slug: "site_institucional" }) as never);
     expect(res.status).toBe(200);
+    // Só a folha sai do Node (D-132): nem `outra_chave` nem `enabled` são reenviados.
+    expect(mundo.rpcs).toEqual([
+      { p_org: ORG_ID, p_caminho: ["proposals", "modelos_ocultos"], p_valor: ["ecommerce", "site_institucional"] },
+    ]);
     expect(mundo.atualizado()).toEqual({
       settings: {
         outra_chave: 1,
@@ -204,6 +223,18 @@ describe("POST /api/v1/settings/proposal-templates", () => {
       "ecommerce",
     ]);
   });
+
+  it.each(["ocultar", "mostrar"] as const)(
+    "%s com a leitura do settings falhando → 500 e nada gravado (não reexibe os ocultos)",
+    async (acao) => {
+      const mundo = montarMundo({ erroNaLeitura: true, settings: { proposals: { modelos_ocultos: ["ecommerce"] } } });
+      const res = await POST(post({ acao, slug: "automacao" }) as never);
+      expect(res.status).toBe(500);
+      expect(mundo.rpcs).toEqual([]);
+      expect(mundo.atualizado()).toBeUndefined();
+      expect(mocks.audit).not.toHaveBeenCalled();
+    },
+  );
 
   it("mostrar tira o slug e mantém os outros, auditando proposal_template.shown", async () => {
     const mundo = montarMundo({ settings: { proposals: { enabled: true, modelos_ocultos: ["ecommerce", "automacao"] } } });

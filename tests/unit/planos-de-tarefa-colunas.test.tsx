@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { aplicarSetting, type ChamadaDoSetting } from "@/tests/helpers/setting-da-organizacao";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
@@ -91,6 +92,12 @@ const escritas: Array<Record<string, unknown>> = [];
 
 function adminCom(settings: unknown, funisDoTenant: string[] = []) {
   return {
+    // D-132: a rota grava só a chave `task_plans` pela função do banco; o
+    // registro guarda o settings como o banco o deixaria.
+    rpc: async (_nome: string, args: ChamadaDoSetting) => {
+      escritas.push({ settings: aplicarSetting((settings ?? {}) as Record<string, unknown>, args.p_caminho, args.p_valor) });
+      return { data: 1, error: null };
+    },
     from(tabela: string) {
       if (tabela === "crm_pipelines") {
         return {

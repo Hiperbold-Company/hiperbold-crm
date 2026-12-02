@@ -25,8 +25,8 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * quando a troca acontece; pedir o provedor que já está valendo não é mutação.
  *
  * `organizations` só aceita escrita de platform admin pela RLS, então a escrita
- * é pelo admin client com `.eq("id", orgId)` da sessão, e em MERGE: `settings`
- * é jsonb compartilhado (precedente: `lib/ai/pontos/padrao-da-organizacao.ts`).
+ * é pelo admin client com o `orgId` da sessão, e só a própria folha, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132): `settings` é jsonb compartilhado.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -45,6 +45,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -114,33 +115,14 @@ export async function PUT(req: NextRequest): Promise<Response> {
   }
 
   const admin = createAdminClient();
-  const { data: orgAtual } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", org.orgId)
-    .maybeSingle();
-  const settingsAtuais = ((orgAtual as { settings?: Record<string, unknown> } | null)?.settings ??
-    {}) as Record<string, unknown>;
-  const baseAtual = (settingsAtuais.base_de_conhecimento ?? {}) as Record<string, unknown>;
-  const { data: gravado, error: escritaErr } = orgAtual
-    ? await admin
-        .from("organizations")
-        .update({
-          settings: {
-            ...settingsAtuais,
-            base_de_conhecimento: { ...baseAtual, familia: provedor },
-          },
-        })
-        .eq("id", org.orgId)
-        .select("id")
-        .maybeSingle()
-    : { data: null, error: null };
-  // Leitura vazia não pode virar `settings` novo em branco (apagaria marca, MFA
-  // e o resto), e zero linhas na escrita volta como SUCESSO no PostgREST: sem
-  // esta conferência, a tela diria "trocado" sem nada gravado.
-  if (escritaErr || !gravado) {
+  // Só a folha `base_de_conhecimento.familia`, pelo banco (D-132): o resto do
+  // `settings` (marca, MFA, campos fora da IA) nunca volta do Node. Organização
+  // ausente volta como `organizacao_nao_encontrada`, não como sucesso: sem esta
+  // conferência, a tela diria "trocado" sem nada gravado.
+  const gravado = await atualizarSettingDaOrganizacao(admin, org.orgId, ["base_de_conhecimento", "familia"], provedor);
+  if (!gravado.ok) {
     logger.error("[ai-knowledge-provedor] falha ao gravar a escolha", {
-      error: escritaErr?.message ?? "nenhuma_linha",
+      error: gravado.detalhe ?? (gravado.motivo === "organizacao_nao_encontrada" ? "nenhuma_linha" : gravado.motivo),
       requestId,
     });
     return fail("internal_error", t("Não foi possível trocar o provedor."), 500, { requestId });

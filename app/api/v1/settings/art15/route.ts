@@ -8,10 +8,9 @@
  * SQL preenchia os campos — na prática, toda organização de Portugal imprimia
  * "não informado pelo controlador" nas três alíneas.
  *
- * Mesma forma de `settings/assinatura`: merge NÃO destrutivo do jsonb (preserva
- * as demais chaves de `settings`), leitura que falhou PARA a gravação — tratá-la
- * como `{}` regravaria o settings inteiro só com esta chave —, e o PRÓPRIO
- * `art15SettingsSchema` como validação. Os limites (2000, 2000 e 500) moram num
+ * Mesma forma de `settings/assinatura`: só a chave `art15` é gravada, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132), sem que as demais chaves de
+ * `settings` voltem do Node, e o PRÓPRIO `art15SettingsSchema` como validação. Os limites (2000, 2000 e 500) moram num
  * lugar só, ao lado de quem os lê no PDF: a tela repete o limite na
  * `maxLength`, mas quem RECUSA é o schema.
  *
@@ -33,6 +32,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { art15DoControlador, art15SettingsSchema, type Art15Settings } from "@/lib/legal/art15";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -63,20 +63,10 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     prazo_conservacao: parsed.data.prazo_conservacao || null,
   };
 
-  const supabase = createAdminClient();
-  const { data: orgRow, error: readErr } = await supabase
-    .from("organizations")
-    .select("settings")
-    .eq("id", authz.org.orgId)
-    .maybeSingle();
-  if (readErr) return falhaInterna("internal_error", readErr, { requestId });
-
-  const currentSettings = (orgRow?.settings as Record<string, unknown> | null) ?? {};
-  const { error: updErr } = await supabase
-    .from("organizations")
-    .update({ settings: { ...currentSettings, art15: alineas } })
-    .eq("id", authz.org.orgId);
-  if (updErr) return falhaInterna("internal_error", updErr, { requestId });
+  // Só a chave `art15`, pelo banco (D-132): regravar o `settings` inteiro apagaria,
+  // numa escrita simultânea, a chave que outra tela acabou de salvar.
+  const gravado = await atualizarSettingDaOrganizacao(createAdminClient(), authz.org.orgId, ["art15"], alineas);
+  if (!gravado.ok) return falhaInterna("internal_error", gravado.detalhe ?? gravado.motivo, { requestId });
 
   void audit({
     action: "org.art15_updated",

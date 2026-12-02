@@ -19,11 +19,12 @@
  * admin de tenant, o UPDATE em `organizations` casa ZERO linhas e devolve
  * sucesso. O id vem de `resolveActiveOrg`, nunca de argumento.
  *
- * ⚠️ NÃO EXISTE RPC para estas chaves, e é por isso que a gravação é
- * ler-mesclar-gravar no jsonb: nenhuma migration acompanha a entrega (`settings`
- * é jsonb e a linha já existe para toda organização). `settings` é
- * COMPARTILHADO, então a mescla preserva as outras chaves — `crm.cliente_pela_agenda`,
- * `crm.internal_contact_tags`, `routing`, `visibility_mode`, `art15` e o resto.
+ * As duas folhas (`crm.cliente_pela_venda` e `crm.pos_venda_dias`) vão ao banco
+ * numa gravação só (`atualizarSettingsDaOrganizacaoEmLote`, D-132): entram
+ * juntas ou nenhuma, com a linha travada. `settings` é COMPARTILHADO, e o
+ * objeto inteiro nunca volta do Node — `crm.cliente_pela_agenda`,
+ * `crm.internal_contact_tags`, `routing`, `visibility_mode`, `art15` e o resto
+ * ficam como estão.
  *
  * O gate é `admin`, o mesmo da chave da agenda: a decisão muda em que funil
  * nasce o negócio de quem já é cliente.
@@ -38,6 +39,7 @@ import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { supportWriteError } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
 import { crmSettingsSchema } from "@/lib/schemas/settings";
+import { atualizarSettingsDaOrganizacaoEmLote } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Os dois campos são independentes: desligar a regra não apaga a janela. */
@@ -95,12 +97,17 @@ export async function definirClientePelaVenda(
     },
   };
 
-  const { error } = await admin.from("organizations").update({ settings: novo }).eq("id", org.orgId);
-  if (error) {
+  // `novo` só serve ao retrato abaixo: as duas folhas vão ao banco numa
+  // gravação só (D-132), e o `settings` inteiro nunca volta do Node.
+  const resultado = await atualizarSettingsDaOrganizacaoEmLote(admin, org.orgId, [
+    { caminho: ["crm", "cliente_pela_venda"], valor: entrada.data.ligado },
+    { caminho: ["crm", "pos_venda_dias"], valor: entrada.data.posVendaDias },
+  ]);
+  if (!resultado.ok) {
     logger.error("[cliente-pela-venda] a gravação da opção falhou", {
       organization_id: org.orgId,
-      code: error.code,
-      error: error.message,
+      code: resultado.motivo,
+      error: resultado.detalhe,
     });
     return { ok: false, error: "erro_ao_gravar" };
   }

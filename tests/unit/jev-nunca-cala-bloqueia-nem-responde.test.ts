@@ -191,13 +191,18 @@ function modulosImportados(texto: string): string[] {
 
 /**
  * As funções do banco que a cerca CONHECE e sabe que não tocam na conversa. Entra
- * só quem tem o corpo conferido abaixo (`fn_atualizar_setting_da_organizacao` só
- * escreve em `organizations.settings`: é como o interruptor do Jev se grava sem
- * apagar a chave de outro escritor, D-132; `fn_jev_uso_no_mes` é só um `select` agrupado de
+ * só quem tem o corpo conferido abaixo (`fn_atualizar_setting_da_organizacao` e a
+ * variante em lote `fn_atualizar_settings_da_organizacao_em_lote`, 1072, mesmo
+ * arquivo do helper, só escrevem em `organizations.settings`: é como o
+ * interruptor do Jev se grava sem apagar a chave de outro escritor, D-132; `fn_jev_uso_no_mes` é só um `select` agrupado de
  * `jev_observacoes`, security invoker: a contagem do "Uso por tipo", migration 1037). Qualquer outra `.rpc()`, ou uma com
  * o nome que não é texto fixo, continua reprovando.
  */
-const RPCS_QUE_NAO_ESCREVEM_NA_CONVERSA: ReadonlySet<string> = new Set(["fn_atualizar_setting_da_organizacao", "fn_jev_uso_no_mes"]);
+const RPCS_QUE_NAO_ESCREVEM_NA_CONVERSA: ReadonlySet<string> = new Set([
+  "fn_atualizar_setting_da_organizacao",
+  "fn_atualizar_settings_da_organizacao_em_lote",
+  "fn_jev_uso_no_mes",
+]);
 
 /** A tabela da cadeia não é um texto fixo: pode ser qualquer uma, a da conversa inclusive. */
 const TABELA_DESCONHECIDA = "<tabela que não é texto fixo>";

@@ -2,8 +2,8 @@
  * GET   /api/v1/settings/prospeccao — personalização da prospecção (voz e vocabulário).
  * PATCH /api/v1/settings/prospeccao — grava (manager+).
  *
- * Fatia `prospeccao` de `organizations.settings`: merge NÃO destrutivo,
- * preservando as demais chaves. Sem segredo aqui (só nome, apresentação e
+ * Fatia `prospeccao` de `organizations.settings`: só ela é gravada, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132), e as demais chaves ficam intactas. Sem segredo aqui (só nome, apresentação e
  * vocabulário) — o que volta no GET é exibível.
  */
 import { randomUUID } from "node:crypto";
@@ -19,6 +19,7 @@ import {
   lerPersonalizacao,
   personalizacaoProspeccaoSchema,
 } from "@/lib/prospecting/personalizar";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -60,20 +61,10 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   }
 
   const admin = createAdminClient();
-  const { data: atual, error: erroLeitura } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", authz.org.orgId)
-    .maybeSingle();
-  if (erroLeitura) return falhaInterna("internal_error", erroLeitura, { requestId });
-
-  const settings = ((atual as { settings?: Record<string, unknown> } | null)?.settings ??
-    {}) as Record<string, unknown>;
-  const { error } = await admin
-    .from("organizations")
-    .update({ settings: { ...settings, prospeccao: parsed.data } })
-    .eq("id", authz.org.orgId);
-  if (error) return falhaInterna("internal_error", error, { requestId });
+  // Só a chave `prospeccao`, pelo banco (D-132): regravar o `settings` inteiro apagaria,
+  // numa escrita simultânea, a chave que outra tela acabou de salvar.
+  const gravado = await atualizarSettingDaOrganizacao(admin, authz.org.orgId, ["prospeccao"], parsed.data);
+  if (!gravado.ok) return falhaInterna("internal_error", gravado.detalhe ?? gravado.motivo, { requestId });
 
   void audit({
     action: "prospecting.settings_updated",

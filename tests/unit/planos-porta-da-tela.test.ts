@@ -21,6 +21,7 @@ import { NextRequest } from "next/server";
 import { hubSections, searchable } from "@/lib/navigation/registry";
 import { LIMITES_DO_PLANO } from "@/lib/tarefas/limites-do-plano";
 import { explicarRecusaDoPlano } from "@/lib/tarefas/recusa-do-plano";
+import { aplicarSetting, type ChamadaDoSetting } from "@/tests/helpers/setting-da-organizacao";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
@@ -51,6 +52,13 @@ const escritas: Array<{
 
 function adminCom(settings: unknown) {
   return {
+    // D-132: a rota grava só a chave `task_plans` pela função do banco; o
+    // registro guarda o settings como o banco o deixaria.
+    rpc: async (_nome: string, args: ChamadaDoSetting) => {
+      const novo = aplicarSetting((settings ?? {}) as Record<string, unknown>, args.p_caminho, args.p_valor);
+      escritas.push({ tabela: "organizations", payload: { settings: novo }, filtro: ["id", args.p_org] });
+      return { data: 1, error: null };
+    },
     from(tabela: string) {
       return {
         select: () => ({

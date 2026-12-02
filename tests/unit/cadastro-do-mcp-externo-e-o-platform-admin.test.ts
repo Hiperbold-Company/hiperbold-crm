@@ -35,7 +35,11 @@ const estado = vi.hoisted(() => {
     } | null,
     plataformaErro: null as { message: string } | null,
     linha: null as Record<string, unknown> | null,
+    /** O que a função do banco gravaria: o settings resultante e as colunas da chave. */
     updates: [] as Array<Record<string, unknown>>,
+    rpcs: [] as Array<{ nome: string; args: Record<string, unknown> }>,
+    /** `.from("organizations").update(...)` direto: tem de ficar vazio (D-132). */
+    updatesDiretos: [] as Array<Record<string, unknown>>,
     eqs: [] as Array<[string, unknown]>,
     selects: [] as string[],
     audits: [] as Array<Record<string, unknown>>,
@@ -66,7 +70,7 @@ function cadeia() {
       return c;
     },
     update: (payload: Record<string, unknown>) => {
-      estado.updates.push(payload);
+      estado.updatesDiretos.push(payload);
       return c;
     },
     eq: (coluna: string, valor: unknown) => {
@@ -80,7 +84,27 @@ function cadeia() {
   return c;
 }
 
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: () => cadeia() }) }));
+/**
+ * Dublê de `fn_definir_servidor_mcp_externo` (1072): bolso fixo `mcp_externo`
+ * vira `{ endpoint }` (ou some, com endpoint nulo) e as colunas recebem o que
+ * veio, no mesmo registro — o resto do settings fica como estava.
+ */
+function rpc(nome: string, args: Record<string, unknown>) {
+  estado.rpcs.push({ nome, args });
+  const settings = structuredClone((estado.linha?.settings ?? {}) as Record<string, unknown>);
+  if (args.p_endpoint) settings.mcp_externo = { endpoint: args.p_endpoint };
+  else delete settings.mcp_externo;
+  estado.updates.push({
+    settings,
+    mcp_externo_chave_encrypted: args.p_chave_encrypted,
+    mcp_externo_chave_iv: args.p_chave_iv,
+    mcp_externo_chave_tag: args.p_chave_tag,
+    mcp_externo_chave_last4: args.p_chave_last4,
+  });
+  return Promise.resolve({ data: 1, error: null });
+}
+
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: () => cadeia(), rpc }) }));
 vi.mock("@/lib/supabase/server", async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
   return {
@@ -125,6 +149,8 @@ beforeEach(() => {
   estado.plataformaErro = null;
   estado.linha = { settings: { conversions: { meta_page_id: "111" } } };
   estado.updates = [];
+  estado.rpcs = [];
+  estado.updatesDiretos = [];
   estado.eqs = [];
   estado.selects = [];
   estado.audits = [];
@@ -205,14 +231,26 @@ describe("o registro é da ORGANIZAÇÃO da sessão, nunca do corpo do pedido (i
       organization_id: "0be7a70c-0000-4000-8000-000000000099",
     } as never);
 
-    // SELECT e UPDATE têm o MESMO filtro de linha — os dois pela organização
-    // ativa, e nenhum pelo id que veio no corpo.
-    const gravacoes = estado.eqs.filter(([coluna]) => coluna === "id");
-    expect(gravacoes.length).toBeGreaterThanOrEqual(2);
-    expect(gravacoes.every(([, valor]) => valor === ORG)).toBe(true);
-    expect(JSON.stringify(estado.updates[0])).not.toContain("000000000099");
-    // A leitura também é da mesma linha: um registro nunca é lido por outro id.
-    expect(estado.selects[0]).toContain("settings");
+    // A gravação é da organização ativa, e nada carrega o id que veio no corpo.
+    expect(estado.rpcs).toHaveLength(1);
+    expect(estado.rpcs[0]).toMatchObject({ nome: "fn_definir_servidor_mcp_externo", args: { p_org: ORG } });
+    expect(JSON.stringify(estado.rpcs)).not.toContain("000000000099");
+  });
+
+  it("não lê nem regrava o settings pelo Node: uma chamada à função do banco (D-132)", async () => {
+    await definirServidorMcpExterno({ endpoint: "https://erp.loja/mcp", chave: CHAVE });
+    expect(estado.updatesDiretos).toEqual([]);
+    expect(estado.selects).toEqual([]);
+    // Só o bolso e as colunas vão ao banco; nenhum outro pedaço do settings.
+    expect(Object.keys(estado.rpcs[0]!.args).sort()).toEqual([
+      "p_chave_encrypted",
+      "p_chave_iv",
+      "p_chave_last4",
+      "p_chave_tag",
+      "p_endpoint",
+      "p_org",
+    ]);
+    expect(estado.rpcs[0]!.args.p_endpoint).toBe("https://erp.loja/mcp");
   });
 });
 
@@ -234,6 +272,8 @@ describe("a chave sai do jsonb e vai cifrada (item 3)", () => {
 
     // A prova de que NADA em claro foi gravado no que a RLS entrega a todo mundo.
     expect(JSON.stringify(payload.settings)).not.toContain(CHAVE);
+    // E a função do banco recebe só o cifrado: a chave em claro não sai do servidor da aplicação.
+    expect(JSON.stringify(estado.rpcs)).not.toContain(CHAVE);
 
     // E o ciphertext ABRE com a chave de instalação — cifrar sem conseguir abrir
     // seria um apagão de credencial disfarçado de segurança.

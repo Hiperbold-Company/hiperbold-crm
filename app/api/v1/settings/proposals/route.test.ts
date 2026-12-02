@@ -6,6 +6,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { moduloLigado } from "@/lib/instalacao/modulos";
+import { aplicarLote, type ChamadaDoLote } from "@/tests/helpers/setting-da-organizacao";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
@@ -25,8 +26,17 @@ function montarMundo(storedProposals: Record<string, unknown> = {}) {
   } as never);
 
   let gravado: Record<string, unknown> | null = null;
-  const settings = { proposals: storedProposals };
+  let settings: Record<string, unknown> = { proposals: storedProposals };
+  const rpcs: Array<{ nome: string; args: ChamadaDoLote }> = [];
   const client = {
+    // D-132: os campos vão às próprias folhas numa chamada só da função em lote.
+    rpc: async (nome: string, args: ChamadaDoLote) => {
+      rpcs.push({ nome, args });
+      if (nome !== "fn_atualizar_settings_da_organizacao_em_lote") throw new Error(`rpc inesperada: ${nome}`);
+      settings = aplicarLote(settings, args.p_pares);
+      gravado = settings.proposals as Record<string, unknown>;
+      return { data: 1, error: null };
+    },
     from: (tabela: string) => {
       if (tabela !== "organizations") throw new Error(`tabela não mockada: ${tabela}`);
       return {
@@ -51,6 +61,7 @@ function montarMundo(storedProposals: Record<string, unknown> = {}) {
     get gravado() {
       return gravado;
     },
+    rpcs,
     async GET() {
       const { GET } = await import("./route");
       const res = await GET();
@@ -103,6 +114,34 @@ describe("PATCH /api/v1/settings/proposals", () => {
     const res = await mundo.PATCH({ enabled: true, default_valid_days: 20, default_conditions: null });
     expect(res.status).toBe(200);
     expect(mundo.gravado).toMatchObject({ default_valid_days: 20, followup_dias: 7 });
+  });
+
+  it("grava cada campo na própria folha, numa chamada só, e nunca manda modelos_ocultos nem outras chaves (D-132)", async () => {
+    const mundo = montarMundo({ followup_dias: 7, modelos_ocultos: ["padrao"] });
+    const res = await mundo.PATCH({ enabled: true, default_valid_days: 20, default_conditions: "Pix" });
+    expect(res.status).toBe(200);
+    // UMA chamada com todos os pares: falha no meio não deixa metade gravada.
+    expect(mundo.rpcs).toEqual([
+      {
+        nome: "fn_atualizar_settings_da_organizacao_em_lote",
+        args: {
+          p_org: ORG_ID,
+          p_pares: [
+            { caminho: ["proposals", "enabled"], valor: true },
+            { caminho: ["proposals", "default_valid_days"], valor: 20 },
+            { caminho: ["proposals", "default_conditions"], valor: "Pix" },
+          ],
+        },
+      },
+    ]);
+    expect(JSON.stringify(mundo.rpcs)).not.toContain("modelos_ocultos");
+    expect(mundo.gravado).toEqual({
+      followup_dias: 7,
+      modelos_ocultos: ["padrao"],
+      enabled: true,
+      default_valid_days: 20,
+      default_conditions: "Pix",
+    });
   });
 
   it("followup_dias inválido (negativo): 422, nada gravado", async () => {

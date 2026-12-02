@@ -39,8 +39,17 @@ const SETTINGS_ATUAL = {
 };
 
 function adminQueGrava() {
-  const gravado = { updates: [] as Array<{ payload: unknown; id: unknown }>, leituras: [] as unknown[] };
+  const gravado = {
+    updates: [] as Array<{ payload: unknown; id: unknown }>,
+    leituras: [] as unknown[],
+    rpcs: [] as Array<{ nome: string; args: Record<string, unknown> }>,
+  };
   const admin = {
+    // D-132: a gravação de UMA chave vai pela função do banco.
+    rpc: async (nome: string, args: Record<string, unknown>) => {
+      gravado.rpcs.push({ nome, args });
+      return { data: 1, error: null };
+    },
     from(table: string) {
       expect(table).toBe("organizations");
       let payload: unknown = null;
@@ -111,24 +120,24 @@ describe("definirConteudoNaTelaBloqueada", () => {
   it("mesmo valor do vigente (o padrão 'nome'): sem escrita e sem audit", async () => {
     expect(await definirConteudoNaTelaBloqueada("nome")).toEqual({ ok: true, valor: "nome", mudou: false });
     expect(fake.gravado.updates).toEqual([]);
+    expect(fake.gravado.rpcs).toEqual([]);
     expect(mocks.audit).not.toHaveBeenCalled();
   });
 
-  it("valor novo: grava no org da sessão preservando o resto, audita e revalida", async () => {
+  it("valor novo: grava no org da sessão só a própria folha, audita e revalida", async () => {
     expect(await definirConteudoNaTelaBloqueada("oculto")).toEqual({ ok: true, valor: "oculto", mudou: true });
     expect(fake.gravado.leituras).toEqual([ORG]);
-    expect(fake.gravado.updates).toEqual([
+    // D-132: nada de `settings` inteiro — a política de MFA e o roteamento não
+    // saem do Node, e uma escrita simultânea deles não é desfeita.
+    expect(fake.gravado.updates).toEqual([]);
+    expect(fake.gravado.rpcs).toEqual([
       {
-        id: ORG,
-        payload: {
-          settings: {
-            security: { mfa_required: true },
-            routing: { mode: "round_robin" },
-            notificacoes: { outra: 1, conteudo_na_tela_bloqueada: "oculto" },
-          },
-        },
+        nome: "fn_atualizar_setting_da_organizacao",
+        args: { p_org: ORG, p_caminho: ["notificacoes", "conteudo_na_tela_bloqueada"], p_valor: "oculto" },
       },
     ]);
+    expect(JSON.stringify(fake.gravado.rpcs)).not.toContain("mfa_required");
+    expect(JSON.stringify(fake.gravado.rpcs)).not.toContain("round_robin");
     expect(mocks.audit).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "notificacoes.tela_bloqueada_alterada",
