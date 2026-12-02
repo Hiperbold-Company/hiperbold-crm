@@ -7734,5 +7734,8 @@
   "Chamadas no WhatsApp": "WhatsApp 通话",
   "Número {numero} ativo": "号码 {numero} 已启用",
   "Agente de voz": "语音助手",
-  "Novo número": "新增号码"
+  "Novo número": "新增号码",
+  "Ligação recebida não atendida": "未接听的来电",
+  "As horas sem repetir precisam ser um número inteiro de 1 a 720.": "不重复的小时数必须是 1 到 720 之间的整数。",
+  "começou: ligação recebida não atendida": "开始：未接听的来电"
 }

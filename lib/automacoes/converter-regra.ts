@@ -13,7 +13,7 @@
  *     QUANDO a regra fixa a etapa numa condição `lead.stage_id = X`,
  *     `lead.tag_added`/`contact.tag_added` QUANDO a regra fixa a tag numa
  *     condição `event.added_tags contém X`, os seis de agenda, `contact.birthday`
- *     no próprio dia. `message.received` NÃO converte: os dois motores não tratam a mesma
+ *     no próprio dia, `voice_call.missed` (com o intervalo por contato). `message.received` NÃO converte: os dois motores não tratam a mesma
  *     mensagem do mesmo jeito (ver `GATILHOS_SEM_EQUIVALENTE`).
  *   • Condições: campos padrão e personalizados do negócio e do contato, a
  *     etapa e as tags, com os operadores que o motor novo compara igual.
@@ -33,6 +33,7 @@ import {
   CAMPOS_DO_NEGOCIO,
   type AutomacaoTrigger,
 } from "@/lib/automacoes/schemas";
+import { horasDoIntervaloNaConfig } from "@/lib/automation/limite-por-contato";
 import type {
   FlowEdge,
   FlowGraph,
@@ -81,7 +82,6 @@ export const GATILHOS_SEM_EQUIVALENTE: Record<string, string> = {
   "lead.silent_for":
     'O gatilho "negócio em silêncio" conta o tempo de outro jeito nas automações novas.',
   "lead.stage_stale": 'O gatilho "negócio parado na etapa" ainda não existe nas automações novas.',
-  "voice_call.missed": 'O gatilho "ligação recebida não atendida" ainda não existe nas automações novas.',
   // Prova (medida em 10/11/2026): o motor antigo dispara em TODO `message.received` (lib/automation/engine.ts não filtra
   // tipo nem idade; lib/automation/engine.handler.ts:25 só pula canal desativado), e o gatilho novo descarta reação e
   // tipo não suportado (gatilhos.ts:257), mensagem com mais de 10 min (gatilhos.handler.ts, mensagemPodeDisparar) e
@@ -369,6 +369,15 @@ function converterGatilho(
     if (dias !== undefined && dias !== 0)
       return "A regra avisa dias antes do aniversário; a automação nova dispara no dia.";
     return { gatilho: { kind: "birthday" }, consumidas };
+  }
+  if (ev === "voice_call.missed") {
+    // As horas pela MESMA régua do motor das Regras: valor fora de 1..720 é
+    // "sem intervalo" lá (fail-open), e continua sendo aqui.
+    const horas = horasDoIntervaloNaConfig(cfg);
+    return {
+      gatilho: { kind: "missed_call", ...(horas !== null ? { repeat_after_hours: horas } : {}) },
+      consumidas,
+    };
   }
   return GATILHOS_SEM_EQUIVALENTE[ev] ?? `O gatilho «${ev}» ainda não existe nas automações novas.`;
 }

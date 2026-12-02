@@ -102,6 +102,7 @@ export const GATILHOS_DA_AUTOMACAO: Record<AutomacaoTriggerKind, string> = {
   date_field: "Data de um campo do negócio",
   no_reply: "Contato sem resposta",
   case_opened: "Caso aberto na Central",
+  missed_call: "Ligação recebida não atendida",
   started_by_automation: "Iniciada por outra automação",
   instagram_comment: "Comentário no Instagram",
 };

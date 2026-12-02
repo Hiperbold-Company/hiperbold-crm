@@ -37,6 +37,10 @@ import {
   MODOS_DO_COMENTARIO_ROTULOS,
 } from "@/lib/automacoes/vocabulario";
 import { X } from "@/lib/ui/icons";
+import {
+  INTERVALO_POR_CONTATO_MAX_HORAS,
+  INTERVALO_POR_CONTATO_MIN_HORAS,
+} from "@/lib/automation/limite-por-contato";
 
 import { EscolhaDePosts } from "./EscolhaDePosts";
 
@@ -199,6 +203,8 @@ export function CamposDoGatilho({
       return <CamposDoSemResposta prefixo={prefixo} g={gatilho} onChange={onChange} />;
     case "case_opened":
       return <TextoDoCaso />;
+    case "missed_call":
+      return <CamposDaLigacaoPerdida prefixo={prefixo} g={gatilho} onChange={onChange} />;
     case "instagram_comment":
       return <CamposDoComentario prefixo={prefixo} g={gatilho} onChange={onChange} />;
     case "started_by_automation":
@@ -658,6 +664,53 @@ function CamposDoSemResposta({
           // `0` (número inválido) o schema recusa — o aviso diz o mínimo e o máximo.
           onChange({ ...g, after_minutes: ms === null ? 0 : Math.round(ms / 60_000) })
         }
+      />
+    </Campo>
+  );
+}
+
+/**
+ * Ligação recebida não atendida: o intervalo por contato, com o mesmo rótulo,
+ * ajuda e régua (1..720 h) das Regras. O texto fica no estado local para o
+ * campo vazio ("sem intervalo") não virar `0`.
+ */
+function CamposDaLigacaoPerdida({
+  prefixo,
+  g,
+  onChange,
+}: {
+  prefixo: string;
+  g: Gatilho<"missed_call">;
+  onChange: (g: AutomacaoTrigger) => void;
+}) {
+  const t = useT();
+  const [texto, setTexto] = useState(g.repeat_after_hours === undefined ? "" : String(g.repeat_after_hours));
+  return (
+    <Campo
+      id={`${prefixo}-repetir-apos-horas`}
+      rotulo={t("Não repetir para o mesmo contato por (horas)")}
+      ajuda={t(
+        "Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.",
+      )}
+    >
+      <Input
+        id={`${prefixo}-repetir-apos-horas`}
+        type="number"
+        inputMode="numeric"
+        className="w-40"
+        min={INTERVALO_POR_CONTATO_MIN_HORAS}
+        max={INTERVALO_POR_CONTATO_MAX_HORAS}
+        value={texto}
+        onChange={(e) => {
+          const valor = e.target.value;
+          setTexto(valor);
+          // Vazio = sem intervalo (a chave sai). Fora da régua, o schema recusa e o aviso diz os limites.
+          onChange(
+            valor.trim() === ""
+              ? { kind: "missed_call" }
+              : { kind: "missed_call", repeat_after_hours: Number(valor) },
+          );
+        }}
       />
     </Campo>
   );

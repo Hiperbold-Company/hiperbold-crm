@@ -65,6 +65,7 @@ import {
   type ProblemaDoDesenho,
   type RegraGravada,
 } from "@/lib/automation/desenho-da-regra";
+import { HORAS_PADRAO_DA_LIGACAO_PERDIDA } from "@/lib/automation/limite-por-contato";
 import { defaultActionConfig } from "@/app/app/webhooks/_components/ActionConfigForm";
 import { ACTION_LABELS, type ActionType } from "@/app/app/webhooks/_components/labels";
 
@@ -378,7 +379,16 @@ export function CanvasDaAutomacao({ regra }: Props) {
           setNos((atuais) =>
             atuais.map((n) => {
               if (n.id === selecionado.id && n.data.kind === "gatilho") {
-                return { ...n, data: { ...n.data, evento: novo, tela: { ...n.data.tela, fonte: novo === "lead.created" ? n.data.tela.fonte : null } } };
+                const tela = { ...n.data.tela, fonte: novo === "lead.created" ? n.data.tela.fonte : null };
+                // Regra NOVA de ligação perdida nasce com o intervalo padrão por contato, como no editor em lista.
+                if (!regra && novo === "voice_call.missed") {
+                  tela.umaVezPorContato = false;
+                  tela.repetirAposHoras = String(HORAS_PADRAO_DA_LIGACAO_PERDIDA);
+                } else if (!regra && n.data.evento === "voice_call.missed") {
+                  // Saindo da ligação perdida: o padrão posto acima não pode ir gravado escondido noutro gatilho.
+                  tela.repetirAposHoras = "";
+                }
+                return { ...n, data: { ...n.data, evento: novo, tela } };
               }
               if (n.data.kind === "condicoes") return { ...n, data: { ...n.data, linhas: [] } };
               return n;

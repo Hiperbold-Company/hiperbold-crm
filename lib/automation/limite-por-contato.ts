@@ -30,6 +30,13 @@ export const INTERVALO_POR_CONTATO_MAX_HORAS = 720;
 export const INTERVALO_POR_CONTATO_MIN_HORAS = 1;
 
 /**
+ * O intervalo por contato com que nasce o gatilho NOVO de ligação recebida não
+ * atendida — nas Regras, no desenho visual e nas automações novas. Quem liga
+ * várias vezes seguidas não pode receber uma mensagem por chamada.
+ */
+export const HORAS_PADRAO_DA_LIGACAO_PERDIDA = 24;
+
+/**
  * O intervalo, em horas, a partir do valor CRU da chave.
  *
  * `null` = não há intervalo configurado — ausente, `null`, ou valor que não

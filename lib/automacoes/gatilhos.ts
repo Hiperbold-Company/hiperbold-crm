@@ -26,6 +26,7 @@ import { inboundContaComoResposta } from "./conversa";
 import type { CanalSocial } from "./conversa-do-direct";
 import { flowGraphSchema } from "@/lib/followup/graph-schema";
 import { ENTIDADE_DO_EVENTO_COMENTARIO, EVENTO_COMENTARIO_RECEBIDO } from "./canal-de-comentarios";
+import { EVENTO_LIGACAO_PERDIDA } from "@/lib/voip/evento-de-ligacao-perdida";
 
 /** `rule_id` que o cron `contact-birthdays` carimba no evento das automações visuais. */
 const REGRA_DO_ANIVERSARIO_DAS_AUTOMACOES = "automacao";
@@ -90,6 +91,13 @@ export interface FatoDeAniversario extends ComumDoFato {
   data: string | null;
 }
 
+/** Ligação recebida não atendida (`voice_call.missed`). Só existe com contato conhecido. */
+export interface FatoDeLigacaoPerdida extends ComumDoFato {
+  tipo: "missed_call";
+  contact_id: string;
+  call_id: string | null;
+}
+
 export interface FatoDeCaso extends ComumDoFato {
   tipo: "case_opened";
   case_id: string;
@@ -122,6 +130,7 @@ export type FatoDeGatilho =
   | FatoDeTag
   | FatoDeAgendamento
   | FatoDeAniversario
+  | FatoDeLigacaoPerdida
   | FatoDeCaso;
 
 function texto(v: unknown): string | null {
@@ -252,6 +261,14 @@ export function fatosDoEvento(row: EventRow): FatoDeGatilho[] {
       const regra = row.payload.rule_id;
       if (regra !== undefined && regra !== null && regra !== REGRA_DO_ANIVERSARIO_DAS_AUTOMACOES) return [];
       return [{ tipo: "birthday", contact_id: entidade, data: texto(row.payload.local_date), causado_pela_automacao: causado }];
+    }
+    if (row.event_type === EVENTO_LIGACAO_PERDIDA) {
+      // `entity_id` é o contato resolvido pelo número de quem ligou (o worker
+      // de voz publica `null` para número desconhecido — e aí não chega aqui).
+      if (!UUID.test(entidade)) return [];
+      return [
+        { tipo: "missed_call", contact_id: entidade, call_id: uuidOuNulo(row.payload.call_id), causado_pela_automacao: causado },
+      ];
     }
     return [];
   }
@@ -429,6 +446,8 @@ export function casaGatilho(gatilho: AutomacaoTrigger, fato: FatoDeGatilho, font
       return fato.tipo === "birthday";
     case "case_opened":
       return fato.tipo === "case_opened";
+    case "missed_call":
+      return fato.tipo === "missed_call";
     case "instagram_comment": {
       if (fato.tipo !== "instagram_comment") return false;
       if (gatilho.channel_session_ids?.length && !gatilho.channel_session_ids.includes(fato.channel_session_id)) {
@@ -525,6 +544,8 @@ export function varsDoGatilho(fato: FatoDeGatilho, eventId: string): Record<stri
       });
     case "birthday":
       return comLead(null, { tipo: "birthday", data: fato.data });
+    case "missed_call":
+      return comLead(null, { tipo: "missed_call", ...(fato.call_id ? { call_id: fato.call_id } : {}) });
     case "instagram_comment":
       return comLead(null, {
         tipo: "instagram_comment",

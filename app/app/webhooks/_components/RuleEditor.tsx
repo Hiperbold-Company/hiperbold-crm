@@ -44,6 +44,7 @@ import { configAoSalvarDaTela } from "@/lib/automation/config-ao-salvar";
 import {
   INTERVALO_POR_CONTATO_MAX_HORAS,
   INTERVALO_POR_CONTATO_MIN_HORAS,
+  HORAS_PADRAO_DA_LIGACAO_PERDIDA,
   horasDoIntervaloDaTela,
   horasDoIntervaloNaConfig,
 } from "@/lib/automation/limite-por-contato";
@@ -77,7 +78,7 @@ interface Props {
 }
 
 /** O intervalo por contato com que nasce a regra NOVA do gatilho de ligação não atendida. */
-export const HORAS_PADRAO_DA_LIGACAO_PERDIDA = 24;
+export { HORAS_PADRAO_DA_LIGACAO_PERDIDA };
 
 export type Op = ConditionOp;
 

@@ -36,6 +36,10 @@ import {
   type TelaDoGatilho,
 } from "@/lib/automation/desenho-da-regra";
 import { camposDeDataDoNegocio } from "@/lib/leads/campos-do-funil";
+import {
+  INTERVALO_POR_CONTATO_MAX_HORAS,
+  INTERVALO_POR_CONTATO_MIN_HORAS,
+} from "@/lib/automation/limite-por-contato";
 import { ActionConfigForm, type ActionItem } from "@/app/app/webhooks/_components/ActionConfigForm";
 import {
   ValorDaCondicaoDoContato,
@@ -284,6 +288,30 @@ export function PainelDoGatilho({
             />
             {t("Não gerar lembrete quando o cliente tiver compromisso marcado")}
           </label>
+        </div>
+      ) : null}
+
+      {evento === "voice_call.missed" ? (
+        <div className="w-full space-y-1">
+          <Label htmlFor="designer-repetir-apos-horas-ligacao">
+            {t("Não repetir para o mesmo contato por (horas)")}
+          </Label>
+          <Input
+            id="designer-repetir-apos-horas-ligacao"
+            type="number"
+            inputMode="numeric"
+            className="w-40"
+            min={INTERVALO_POR_CONTATO_MIN_HORAS}
+            max={INTERVALO_POR_CONTATO_MAX_HORAS}
+            value={tela.repetirAposHoras}
+            disabled={tela.umaVezPorContato}
+            onChange={(e) => onTela({ ...tela, repetirAposHoras: e.target.value })}
+          />
+          <p className="text-xs text-text-muted">
+            {t(
+              "Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.",
+            )}
+          </p>
         </div>
       ) : null}
 

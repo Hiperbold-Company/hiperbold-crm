@@ -12,6 +12,11 @@
 import { z } from "zod";
 
 import { CHAVES_DO_ANUNCIO } from "./anuncio-do-contato";
+import {
+  HORAS_PADRAO_DA_LIGACAO_PERDIDA,
+  INTERVALO_POR_CONTATO_MAX_HORAS,
+  INTERVALO_POR_CONTATO_MIN_HORAS,
+} from "@/lib/automation/limite-por-contato";
 
 /** Texto com variáveis `{{...}}`. */
 export const tpl = (max = 4000) => z.string().max(max);
@@ -482,6 +487,23 @@ export const automacaoTriggerSchema = z.discriminatedUnion("kind", [
   /** Caso aberto na Central (`ai.case_opened`). */
   z.strictObject({ kind: z.literal("case_opened") }),
   /**
+   * Ligação recebida não atendida (`voice_call.missed`, publicado pelo worker
+   * de voz). Só oferecido a quem tem a capacidade `telefonia`. Ligação de
+   * número sem contato no CRM não inicia: a execução nasce de um contato.
+   * `repeat_after_hours` é a MESMA régua das Regras (`repetir_apos_horas`,
+   * `lib/automation/limite-por-contato.ts`): não iniciar de novo para o mesmo
+   * contato antes de N horas (1..720). Ausente = sem intervalo.
+   */
+  z.strictObject({
+    kind: z.literal("missed_call"),
+    repeat_after_hours: z
+      .number()
+      .int()
+      .min(INTERVALO_POR_CONTATO_MIN_HORAS)
+      .max(INTERVALO_POR_CONTATO_MAX_HORAS)
+      .optional(),
+  }),
+  /**
    * Iniciada por outra automação (ação "Iniciar automação"), ou pelo "Testar".
    * Nenhum evento do log a casa. `from_pointer_ids` vazio ou ausente = qualquer
    * automação da organização; com lista, só as listadas (`aceitaIniciador`).
@@ -541,6 +563,7 @@ export const GATILHO_TRAZ_CONTATO: Record<AutomacaoTriggerKind, boolean> = {
   date_field: true,
   no_reply: true,
   case_opened: true,
+  missed_call: true,
   started_by_automation: true,
   instagram_comment: true,
 };
@@ -561,6 +584,7 @@ export const GATILHO_EM_BRANCO: { [K in AutomacaoTriggerKind]: Extract<Automacao
   date_field: { kind: "date_field", field: { scope: "lead", key: "expected_close_date" }, offset_days: 0, time: "09:00" },
   no_reply: { kind: "no_reply", after_minutes: 1440, only_if_last_was_outbound: true },
   case_opened: { kind: "case_opened" },
+  missed_call: { kind: "missed_call", repeat_after_hours: HORAS_PADRAO_DA_LIGACAO_PERDIDA },
   started_by_automation: { kind: "started_by_automation" },
   instagram_comment: { kind: "instagram_comment", match: "any", keywords: [] },
 };

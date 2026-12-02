@@ -46,6 +46,22 @@ const checksDe = (g: { nodes: { type: string; config: unknown }[] }) =>
   g.nodes.find((n) => n.type === "condition")?.config as
     { checks: unknown[]; combinator: string } | undefined;
 
+describe("converterRegra — ligação recebida não atendida", () => {
+  it("converte para missed_call levando as horas, e o grafo publica", () => {
+    const g = publicavel(regra({ trigger_event: "voice_call.missed", trigger_config: { repetir_apos_horas: 24 } }));
+    expect(gatilhoDe(g)).toEqual({ kind: "missed_call", repeat_after_hours: 24 });
+  });
+  it("sem horas (ou fora de 1..720, que o motor das Regras ignora) converte sem intervalo", () => {
+    for (const cfg of [{}, { repetir_apos_horas: 0 }, { repetir_apos_horas: 721 }]) {
+      const g = publicavel(regra({ trigger_event: "voice_call.missed", trigger_config: cfg }));
+      expect(gatilhoDe(g)).toEqual({ kind: "missed_call" });
+    }
+  });
+  it("não está mais na lista de gatilhos sem equivalente", () => {
+    expect(GATILHOS_SEM_EQUIVALENTE).not.toHaveProperty("voice_call.missed");
+  });
+});
+
 describe("converterRegra — gatilhos com equivalente", () => {
   it("lead.created → lead_created; com fonte, a fonte vai junto", () => {
     expect(gatilhoDe(publicavel(regra({})))).toEqual({ kind: "lead_created" });
