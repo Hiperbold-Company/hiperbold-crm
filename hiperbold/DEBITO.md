@@ -8,6 +8,8 @@ Toda pendência do fork da Hiperbold (técnica, conta, custo, terceiro) fica aqu
 - [ ] **D-247 · Funções novas do design v2 e do repositório oficial (DeskcommCRM v1.101 a v1.130), em fases (02/12/2026).** Decisões e status de cada fase em [`funcoes-novas.md`](funcoes-novas.md); este item só sai quando a última fase estiver na produção. Pendências miúdas conhecidas:
   - IA › Ações: Ligar/Desligar, usos no mês e últimas execuções por ferramenta (precisa de migration; fonte dos usos = `agent_turn_traces`);
   - Agenda: série de tarefa ligada a negócio por `crm_lead_links` na anonimização e teto de séries no PATCH (em ajuste);
+  - Rotas que regravam `organizations.settings` inteiro sem trava (`settings/art15`, `assinatura`, `prospeccao`, `task-plans`, `proposal-templates`, `proposals`) podem apagar, numa escrita simultânea, a marca `campos_excluidos_fora_da_ia` (campo excluído volta a chegar à IA). Janela estreita; corrigir passando essas rotas para `fn_atualizar_setting_da_organizacao` (achado N4 da reauditoria da Fase 5);
+  - Consulta a banco externo pela IA audita a leitura do documento com `audit()` comum; padronizar com `auditConfirmado`;
   - Migrations para aplicar na produção antes do deploy de cada fase (ver memória `migrations-pendentes-producao`).
 
 - [ ] **D-246 · Redesign onda 5 (Configurações, Plataforma e celular): funções novas que o v49 mostra e o CRM não tem (24/11/2026).** Mesma regra do D-243: resolver só depois da conferência de telas; nada disto bloqueia as ondas. A onda 5 é só visual.
