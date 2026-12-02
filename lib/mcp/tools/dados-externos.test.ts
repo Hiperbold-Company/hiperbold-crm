@@ -4,9 +4,9 @@ vi.mock("@/lib/external-db/acesso", () => ({ abrirAcesso: vi.fn() }));
 // O CPF mora cifrado no CRM e abre por RPC do banco: o limite do teste é esse.
 vi.mock("@/lib/contacts/cpf-do-contato", () => ({ decifrarCpfDoContato: vi.fn() }));
 // A trilha da decifragem (B4): o limite é a gravação da linha de auditoria.
-vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
+vi.mock("@/lib/audit", () => ({ auditConfirmado: vi.fn(async () => true) }));
 
-import { audit } from "@/lib/audit";
+import { auditConfirmado as audit } from "@/lib/audit";
 import { decifrarCpfDoContato } from "@/lib/contacts/cpf-do-contato";
 import { abrirAcesso } from "@/lib/external-db/acesso";
 import type { Dialeto } from "@/lib/external-db/dialeto";
@@ -831,6 +831,17 @@ describe("D-146: o que a IA pode consultar na conversa (regra por tabela)", () =
     vi.mocked(decifrarCpfDoContato).mockResolvedValue(null);
     await crmQueryExternalData.handler({ schema: "public", tabela: "pedidos_por_cpf", limite: 20 }, ctxConversa(ANA));
     expect(vi.mocked(audit).mock.calls[0]![0].metadata).toMatchObject({ success: false });
+  });
+
+  it("B4: sem a linha de trilha gravada, o documento decifrado NÃO entra na consulta", async () => {
+    vi.mocked(audit).mockClear();
+    vi.mocked(lerTabela).mockClear();
+    vi.mocked(audit).mockResolvedValueOnce(false);
+    vi.mocked(decifrarCpfDoContato).mockResolvedValue("12345678901");
+    await crmQueryExternalData.handler({ schema: "public", tabela: "pedidos_por_cpf", limite: 20 }, ctxConversa(ANA));
+
+    expect(audit).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(lerTabela).mock.calls)).not.toContain("12345678901");
   });
 
   it("B4: telefone e e-mail não decifram nada e não gravam linha de documento", async () => {

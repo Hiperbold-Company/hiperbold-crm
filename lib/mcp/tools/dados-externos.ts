@@ -23,7 +23,7 @@
  */
 import { z } from "zod";
 
-import { audit } from "@/lib/audit";
+import { auditConfirmado } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { decifrarCpfDoContato } from "@/lib/contacts/cpf-do-contato";
 import { abrirAcesso } from "@/lib/external-db/acesso";
@@ -203,7 +203,9 @@ async function identificadoresDoContato(
     // O ator de IA não vai em `actorUserId` (o id dele é do run, não de um
     // usuário: a FK recusaria a linha); ele vai no metadata e na coluna do token.
     const colunas = colunasDeAtorNoAudit(ctx.actor);
-    await audit({
+    // `auditConfirmado`, como a leitura do CPF pela ficha: sem a linha de trilha
+    // gravada, o documento decifrado NÃO é usado na consulta.
+    const trilhaGravada = await auditConfirmado({
       action: "contact.cpf_decrypted",
       actorUserId: colunas.actorUserId,
       actorApiTokenId: colunas.actorApiTokenId,
@@ -218,6 +220,7 @@ async function identificadoresDoContato(
         success: decifrado !== null,
       },
     });
+    if (!trilhaGravada) return [];
     const doc = decifrado?.replace(/\D/g, "") ?? "";
     if (doc.length === 11) {
       return [doc, `${doc.slice(0, 3)}.${doc.slice(3, 6)}.${doc.slice(6, 9)}-${doc.slice(9)}`];
