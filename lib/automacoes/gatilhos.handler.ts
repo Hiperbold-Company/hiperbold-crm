@@ -38,6 +38,8 @@ import { createContactHandler } from "@/app/api/v1/contacts/_handler";
 import { logger } from "@/lib/logger";
 import { comentarioDoInstagramNoPlano } from "./comentario-no-plano";
 import { iniciarAutomacao, type InicioDaAutomacao } from "./iniciar";
+import { horasDoIntervalo } from "@/lib/automation/limite-por-contato";
+import { EVENTO_LIGACAO_PERDIDA } from "@/lib/voip/evento-de-ligacao-perdida";
 import { canalSocialDaConexao, type CanalSocial } from "./conversa-do-direct";
 import type { AutomacaoTrigger, AutomacaoTriggerConfig } from "./schemas";
 import { IDADE_MAXIMA_DA_MENSAGEM_MS, automacaoEsperaRespostaNaConversaSupabase } from "./uma-voz";
@@ -51,6 +53,7 @@ export const EVENTOS_DOS_GATILHOS = [
   "contact.birthday",
   "message.received",
   "ai.case_opened",
+  EVENTO_LIGACAO_PERDIDA,
   EVENTO_COMENTARIO_RECEBIDO,
   ...Object.keys(EVENTOS_DE_AGENDAMENTO_NO_LOG),
 ] as const;
@@ -110,6 +113,16 @@ export interface GatilhosDb {
    * (`comentario-no-plano.ts`): recurso pago não fica ligado por acidente.
    */
   comentarioDoInstagramNoPlano(orgId: string): Promise<boolean>;
+  /**
+   * Esta automação começou alguma execução para este contato desde `desde`?
+   * É o intervalo por contato do gatilho de ligação perdida
+   * (`repeat_after_hours`), a mesma pergunta que as Regras fazem a
+   * `automation_rule_runs` (`regraRodouNasUltimasHoras`), aqui feita às
+   * execuções (`followup_enrollments`). Leitura que falha responde `false`
+   * (FAIL-OPEN, como nas Regras). Opcional: o falso de teste que não o
+   * implementa lê-se como "não começou".
+   */
+  execucaoDesde?(orgId: string, pointerId: string, contactId: string, desde: string): Promise<boolean>;
 }
 
 export interface ResumoDosGatilhos {
@@ -139,6 +152,7 @@ async function contatoDoFato(db: GatilhosDb, orgId: string, fato: FatoDeGatilho)
     // mensagem; o `fn_automacao_iniciar` recusa contato de outra organização.
     case "birthday":
     case "message_received":
+    case "missed_call":
       return fato.contact_id;
     // Resolvido à parte (pela identidade social, com criação opcional).
     case "instagram_comment":
@@ -292,6 +306,22 @@ export async function aplicarGatilhosDeAutomacao(
     if (!contato) {
       resumo.ignoradas++;
       continue;
+    }
+    if (fato.tipo === "missed_call") {
+      // Intervalo por contato (a régua das Regras, `limite-por-contato.ts`):
+      // quem liga várias vezes não recebe uma execução por chamada. Vale o
+      // MAIOR intervalo entre os gatilhos de ligação perdida da automação.
+      const horas = Math.max(
+        0,
+        ...cfg.triggers.map((g) => (g.kind === "missed_call" ? (horasDoIntervalo(g.repeat_after_hours) ?? 0) : 0)),
+      );
+      if (horas > 0 && db.execucaoDesde) {
+        const desde = new Date(agora.getTime() - horas * 60 * 60 * 1000).toISOString();
+        if (await db.execucaoDesde(row.organization_id, a.id, contato, desde)) {
+          resumo.ignoradas++;
+          continue;
+        }
+      }
     }
     const r = await db.iniciar({
       organizationId: row.organization_id,
@@ -513,6 +543,28 @@ export function createSupabaseGatilhosDb(admin: SupabaseClient): GatilhosDb {
     iniciar: (input) => iniciarAutomacao(admin, input),
     modoLeitura: (orgId) => contaBloqueadaParaProduzir(admin, orgId),
     comentarioDoInstagramNoPlano: (orgId) => comentarioDoInstagramNoPlano(admin, orgId, logger),
+    async execucaoDesde(orgId, pointerId, contactId, desde) {
+      // `limit(1)` + lista, nunca `maybeSingle()`: o contato pode ter várias
+      // execuções desta automação, e o `maybeSingle` responde ERRO com mais de
+      // uma — erro que, no fail-open, deixaria passar o que devia barrar.
+      const { data, error } = await admin
+        .from("followup_enrollments")
+        .select("id")
+        .eq("organization_id", orgId)
+        .eq("pointer_id", pointerId)
+        .eq("contact_id", contactId)
+        .gte("started_at", desde)
+        .limit(1);
+      if (error) {
+        logger.warn("automacao: não consegui conferir o intervalo por contato; segue (fail-open)", {
+          organization_id: orgId,
+          pointer_id: pointerId,
+          error: error.message,
+        });
+        return false;
+      }
+      return (data ?? []).length > 0;
+    },
   };
 }
 

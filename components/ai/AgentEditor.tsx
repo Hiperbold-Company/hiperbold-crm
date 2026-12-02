@@ -21,13 +21,12 @@ import { GuardrailsEditor } from "@/components/ai/GuardrailsEditor";
 import { SystemPromptEditor } from "@/components/ai/SystemPromptEditor";
 import { useAgent, useUpdateAgent, type AgentRow } from "@/hooks/ai/useAgent";
 import { AgendaNaLigacao } from "./AgendaNaLigacao";
+import { SeletorDaVozDaLigacao, SeletorDoModeloDeVoz } from "./EscolhaDaVozDaLigacao";
 import { useT } from "@/hooks/i18n/useT";
 import { useRedesign } from "@/lib/redesign/contexto";
 import {
   AGENT_CONFIG_DEFAULTS,
   AGENT_MODELS,
-  AGENT_VOICE_MODEL_OPTIONS,
-  AGENT_VOICE_OPTIONS,
   agentConfigSchema,
   agentPatchSchema,
   guardrailsSchema,
@@ -372,45 +371,17 @@ export function AgentEditor({ agentId, initialData, readOnly = false }: Props) {
         {agent.channel === "voice" && (
           <TabsContent value="voz">
             <Card className="space-y-4 p-4">
-              <div className="space-y-1">
-                <Label>{t("Modelo de voz")}</Label>
-                <Select
-                  value={formState.config.voice_model}
-                  onValueChange={(v) => patchConfig({ voice_model: v as AgentConfig["voice_model"] })}
-                  disabled={disabled}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {AGENT_VOICE_MODEL_OPTIONS.map((m) => (
-                      <SelectItem key={m} value={m}>
-                        {m}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <SeletorDoModeloDeVoz
+                value={formState.config.voice_model}
+                onChange={(v) => patchConfig({ voice_model: v })}
+                disabled={disabled}
+              />
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div className="space-y-1">
-                  <Label>{t("Voz do modelo")}</Label>
-                  <Select
-                    value={formState.config.voice}
-                    onValueChange={(v) => patchConfig({ voice: v as AgentConfig["voice"] })}
-                    disabled={disabled}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {AGENT_VOICE_OPTIONS.map((v) => (
-                        <SelectItem key={v} value={v}>
-                          {v}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <SeletorDaVozDaLigacao
+                  value={formState.config.voice}
+                  onChange={(v) => patchConfig({ voice: v })}
+                  disabled={disabled}
+                />
                 <div className="space-y-1">
                   <Label>{t("Velocidade da fala (0,25–1,5)")}</Label>
                   <Input

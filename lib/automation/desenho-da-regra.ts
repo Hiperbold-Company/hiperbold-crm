@@ -339,6 +339,18 @@ export function triggerConfigDaTela(
     if (horas === null) delete config.repetir_apos_horas;
     return config;
   }
+  if (evento === "voice_call.missed") {
+    // Ligação recebida não atendida: só o intervalo por contato, a MESMA
+    // montagem do `RuleEditor` — vazio APAGA a chave depois do merge (senão não
+    // daria para desligar o intervalo pela tela).
+    const horas = horasDoIntervaloDaTela(tela.repetirAposHoras, tela.umaVezPorContato);
+    const config = configAoSalvarDaTela({
+      ...base,
+      configDaTela: horas !== null ? { repetir_apos_horas: horas } : {},
+    });
+    if (horas === null) delete config.repetir_apos_horas;
+    return config;
+  }
   // Gatilho sem configuração própria: nada é inventado aqui, mas o que a tela
   // NÃO desenha não pode sumir no salvar — `configAoSalvarDaTela` com
   // `configDaTela` vazio devolve a configuração guardada quando o gatilho é o

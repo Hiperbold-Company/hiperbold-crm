@@ -12580,5 +12580,17 @@
   "não há conexão de WhatsApp ativa para enviar": "göndermek için etkin bir WhatsApp bağlantısı yok",
   "o número escolhido no tipo de atendimento não está disponível": "hizmet türünde seçilen numara kullanılamıyor",
   "o envio falhou": "gönderim başarısız oldu",
-  "o envio começou e não foi confirmado": "gönderim başladı ve onaylanmadı"
+  "o envio começou e não foi confirmado": "gönderim başladı ve onaylanmadı",
+  "Ligação recebida não atendida": "Cevapsız gelen arama",
+  "As horas sem repetir precisam ser um número inteiro de 1 a 720.": "Tekrarlamama süresi 1 ile 720 arasında bir tam sayı olmalıdır.",
+  "começou: ligação recebida não atendida": "başladı: cevapsız gelen arama",
+  "Olá! Esta é uma prévia de como o seu agente vai soar na ligação.": "Merhaba! Bu, temsilcinizin aramada nasıl duyulacağının bir önizlemesidir.",
+  "Cadastre e valide uma chave da OpenAI em Agente de IA → Credenciais antes de ouvir a voz.": "Sesi dinlemeden önce Yapay Zekâ Temsilcisi → Kimlik Bilgileri bölümünde bir OpenAI anahtarı ekleyip doğrulayın.",
+  "Falha ao ler a credencial da OpenAI.": "OpenAI kimlik bilgisi okunamadı.",
+  "Parar a prévia da voz": "Ses önizlemesini durdur",
+  "Ouvir a voz escolhida": "Seçilen sesi dinle",
+  "Parar": "Durdur",
+  "A prévia usa a mesma voz, mas na ligação ela pode soar um pouco diferente.": "Önizleme aynı sesi kullanır, ancak aramada biraz farklı duyulabilir.",
+  "Não consegui gerar a prévia agora. Tente de novo.": "Önizleme şu anda oluşturulamadı. Tekrar deneyin.",
+  "Muitas prévias em sequência. Espere um minuto e tente de novo.": "Arka arkaya çok fazla önizleme. Bir dakika bekleyip tekrar deneyin."
 }

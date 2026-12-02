@@ -436,6 +436,21 @@ export function custoDeVozCents(caracteres: number): number {
 }
 
 /**
+ * Síntese de voz pela OpenAI (`/v1/audio/speech`, `gpt-4o-mini-tts`) — usada só
+ * pela prévia das vozes da ligação. ⚠️ ESTIMATIVA: esse modelo é cobrado por
+ * token (US$ 0,60/1M de texto e US$ 12/1M de áudio, página de preços da
+ * OpenAI), e a resposta em arquivo não traz `usage`. Em vez de gravar 0 (que o
+ * orçamento leria como "de graça"), cobra por caractere na maior tarifa por
+ * caractere de síntese da mesma página: `tts-1-hd`, US$ 30 por 1M de
+ * caracteres. Fonte: https://developers.openai.com/api/docs/pricing
+ */
+const USD_POR_CARACTERE_DE_SINTESE_OPENAI_ESTIMADO = 30 / 1_000_000;
+
+export function custoDeSinteseOpenAiCentsEstimado(caracteres: number): number {
+  return Math.max(0, caracteres) * USD_POR_CARACTERE_DE_SINTESE_OPENAI_ESTIMADO * 100;
+}
+
+/**
  * Transcrição de áudio pela API da OpenAI é cobrada por MINUTO de áudio, não
  * por token — mesma razão da voz acima para ter função própria. Só o
  * `whisper-1` entra: é o único modelo de transcrição da OpenAI cobrado só por
