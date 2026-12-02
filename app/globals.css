@@ -8239,20 +8239,20 @@
   padding: 16px;
 }
 [data-redesign="ligado"] [data-conta-de-email] > [data-rd-ajustes="secao"] > h2,
-[data-redesign="ligado"] [data-dominio-de-envio] [data-slot="card-title"] {
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-title"] {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
   letter-spacing: 0;
 }
-[data-redesign="ligado"] [data-dominio-de-envio] [data-slot="card-header"] {
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-header"] {
   gap: 6px;
   padding: 16px 16px 12px;
 }
-[data-redesign="ligado"] [data-dominio-de-envio] [data-slot="card-description"] {
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-description"] {
   font-size: 12px;
 }
-[data-redesign="ligado"] [data-dominio-de-envio] [data-slot="card-content"] {
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-content"] {
   padding: 0 16px 16px;
 }
 /* Configurações › Cadências de e-mail: título da página e linha do interruptor do v49. */
@@ -8274,6 +8274,12 @@
 [data-redesign="ligado"] [data-rd-cadencias="configuracao"] > [data-slot="card"] > p {
   font-size: 13px;
   line-height: 1.5;
+}
+/* Sem domínio, a frase é aviso, não endereço: sai da fonte mono. */
+[data-redesign="ligado"] [data-rd-ajustes="sem-dominio"] {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--color-text-muted);
 }
 /* redesign: editor de cadências — fim ── */
 

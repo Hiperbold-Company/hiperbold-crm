@@ -153,7 +153,10 @@ export function DominioDeEnvio({
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form className="flex flex-wrap items-end gap-2" onSubmit={conferir}>
-          <p className="min-w-64 flex-1 font-mono text-sm">
+          <p
+            className="min-w-64 flex-1 font-mono text-sm"
+            data-rd-ajustes={dominioInicial ? undefined : rd("sem-dominio")}
+          >
             {dominioInicial ??
               (contaIndisponivel
                 ? t(
