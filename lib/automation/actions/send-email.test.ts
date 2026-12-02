@@ -20,12 +20,39 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+// A cifragem da conta Resend precisa da chave ANTES de `lib/env` carregar.
+vi.hoisted(() => {
+  process.env.AI_CRED_AES_KEY = "iBc1Z2gYaAH4rEHs1dHQ2dvNQ6t4OfrdE1/Y6OSvtZY=";
+});
+
 vi.mock("@/lib/email/roteador", () => ({ sendEmail: vi.fn() }));
+
+// A SDK da Resend, para o CAMINHO DA CONTA DA EMPRESA (migration 1064): quando a
+// ação escolhe a conta dela, quem recebe o `send` é este dublê. O roteador da
+// plataforma continua mockado acima — os dois caminhos são distintos.
+const { orgSendMock, registrarMock } = vi.hoisted(() => ({
+  orgSendMock: vi.fn(),
+  registrarMock: vi.fn(async () => {}),
+}));
+vi.mock("resend", () => ({
+  Resend: vi.fn(function () {
+    return { emails: { send: orgSendMock }, domains: { list: vi.fn() } };
+  }),
+}));
+vi.mock("@/lib/email/log-de-envio", () => ({
+  registrarEnvio: registrarMock,
+  TIPO_DE_EMAIL: { outro: "outro", automacao: "automacao", convite: "convite", lgpd: "lgpd" },
+}));
 
 import { sendEmail } from "@/lib/email/roteador";
 import { getAction } from "@/lib/automation/actions";
 import type { ActionCtx } from "@/lib/automation/types";
 import { actionSchema } from "@/lib/schemas/webhooks";
+import { bufToBytea, encryptKey } from "@/lib/crypto/aes_gcm";
+import { aadDaContaResend } from "@/lib/email/resend-da-organizacao";
+
+/** A linha de `organization_resend_accounts` servida pelo dublê; `null` = sem conta. */
+let contaResend: Record<string, unknown> | null = null;
 
 import {
   JANELA_DO_LIMITE_SEG,
@@ -210,6 +237,10 @@ function ctx(
         // só com `{{resumo}}` — pelo carregador do resumo. O dublê separa as
         // duas pela forma da consulta; ver `tabelaDaOrganizacao`.
         if (tabela === "organizations") return tabelaDaOrganizacao(marcaDaOrganizacao, resumo);
+        // A conta Resend da empresa (migration 1064). Sem linha = "como hoje".
+        if (tabela === "organization_resend_accounts") {
+          return tabelaGenerica(contaResend === null ? [] : [contaResend as Linha]);
+        }
         // Sem `resumo`, ler qualquer outra tabela é defeito: o dublê estoura e
         // o teste de `{{resumo}}` que não é usado vira vermelho se a ação
         // passar a carregar o resumo sempre.
@@ -240,6 +271,10 @@ function ctx(
 const acao = () => getAction("send_email");
 
 beforeEach(() => {
+  contaResend = null;
+  orgSendMock.mockReset();
+  orgSendMock.mockResolvedValue({ data: { id: "e-mail-da-conta" }, error: null });
+  registrarMock.mockClear();
   enviar.mockReset();
   // Sucesso por PADRÃO no dublê: um teste de recusa não pode passar só porque o
   // transporte estourou com `undefined` — se a ação chamar o envio quando não
@@ -815,5 +850,71 @@ describe("send_email — o remetente da organização (#3287, fatia 1)", () => {
 
     expect(r.status).toBe("success");
     expect("fromName" in enviar.mock.calls[0]![0]).toBe(false);
+  });
+});
+
+describe("a conta Resend da empresa na automação (migration 1064)", () => {
+  const CHAVE_ORG = "re_org_key_1234567890";
+
+  /** Uma linha CIFRADA de verdade da conta da empresa (aad preso a `org`). */
+  function linhaContaResend(org = "org-1", fromEmail = "contato@lojadaana.com") {
+    const env = encryptKey(CHAVE_ORG, { aad: aadDaContaResend(org) });
+    return {
+      organization_id: "org-1",
+      api_key_ciphertext: bufToBytea(env.ciphertext),
+      api_key_iv: bufToBytea(env.iv),
+      api_key_tag: bufToBytea(env.tag),
+      api_key_last4: env.last4,
+      from_email: fromEmail,
+    };
+  }
+
+  it("sem conta conectada, é o roteador de sempre e a SDK não é tocada", async () => {
+    const r = await acao()!.execute(ctx(), CONFIG);
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(orgSendMock).not.toHaveBeenCalled();
+    expect(registrarMock).not.toHaveBeenCalled();
+    expect(r.status).toBe("success");
+  });
+
+  it("com conta conectada (domínio verificado na conexão), sai pela conta da empresa e registra no log", async () => {
+    contaResend = linhaContaResend();
+    const r = await acao()!.execute(ctx(), CONFIG);
+    expect(orgSendMock).toHaveBeenCalledTimes(1);
+    expect(orgSendMock.mock.calls[0]![0].from).toContain("@lojadaana.com");
+    expect(enviar).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ status: "success", detail: { via: "resend", email_id: "e-mail-da-conta" } });
+    expect(registrarMock).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "automacao", organizationId: "org-1", ok: true, via: "resend_da_empresa" }),
+    );
+  });
+
+  it("o nome de exibição da empresa continua valendo no envio pela conta", async () => {
+    contaResend = linhaContaResend();
+    await acao()!.execute(
+      ctx({}, EQUIPE_ATIVA, null, null, undefined, { email_from_name: "Loja da Ana" }),
+      CONFIG,
+    );
+    expect(orgSendMock.mock.calls[0]![0].from).toBe("Loja da Ana <contato@lojadaana.com>");
+  });
+
+  it("cifra ilegível (ou de OUTRA empresa) falha sem cair no remetente da plataforma", async () => {
+    contaResend = linhaContaResend("org-de-outra-empresa");
+    const r = await acao()!.execute(ctx(), CONFIG);
+    expect(r).toMatchObject({ status: "failed", error: "conta_de_email_indisponivel" });
+    expect(enviar).not.toHaveBeenCalled();
+    expect(orgSendMock).not.toHaveBeenCalled();
+  });
+
+  it("domínio que caiu depois vira `dominio_nao_verificado`, e a chave não vai para o detalhe", async () => {
+    contaResend = linhaContaResend();
+    orgSendMock.mockResolvedValue({
+      data: null,
+      error: { name: "validation_error", message: `The domain is not verified (key ${CHAVE_ORG})` },
+    });
+    const r = await acao()!.execute(ctx(), CONFIG);
+    expect(r).toMatchObject({ status: "failed", error: "dominio_nao_verificado" });
+    expect(JSON.stringify(r)).not.toContain(CHAVE_ORG);
+    expect(JSON.stringify(registrarMock.mock.calls)).not.toContain(CHAVE_ORG);
   });
 });
