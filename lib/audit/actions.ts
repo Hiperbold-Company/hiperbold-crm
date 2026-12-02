@@ -1825,6 +1825,13 @@ export const AUDIT_ACTIONS = [
   "ai.tool_confirmation_enabled",
   "ai.tool_confirmation_disabled",
   /**
+   * Chave liga/desliga das ferramentas da IA (migration 1050): a organização tirou
+   * (`disabled`) ou devolveu (`enabled`) uma ferramenta de todos os agentes, sem
+   * mexer nos tool_ids. metadata: o nome da ferramenta.
+   */
+  "ai.tool_enabled",
+  "ai.tool_disabled",
+  /**
    * A chamada de uma ferramenta marcada virou pendente (`created`), a equipe
    * aprovou e ela rodou (`approved`), aprovou e ela não rodou (`failed`, com o
    * código do desfecho) ou recusou (`dismissed`). metadata: nome da ferramenta,

@@ -31,6 +31,7 @@ import { modulosLigados } from '@/lib/instalacao/modulos';
 import { capacidadesDaOrganizacao } from '@/lib/organizacao/capacidades';
 import { filtrarToolsComCallbackDesabilitado } from '@/lib/followup/callback-policy';
 import { lerFerramentasComConfirmacao, registrarConfirmacaoPendente } from '@/lib/ai/confirmacao/pendentes';
+import { lerFerramentasDesligadas } from '@/lib/ai/ferramentas/desligadas';
 
 import type { Logger } from '../../obs/logger';
 import type { CrmEdgeConfig } from './mcp-client';
@@ -117,6 +118,10 @@ export async function buildMcpTurnTools(
   const marcadas = options?.readOnly
     ? new Set<string>()
     : await lerFerramentasComConfirmacao(cfg.supabase, ids.organizationId);
+  // Ferramentas que a organização DESLIGOU (migration 1050): saem de todo turno, inclusive da
+  // prévia e do Testar (`readOnly`), para o teste mostrar o que o agente de fato tem. Mesma
+  // direção de falha: tabela ausente = nenhuma; outro erro sobe antes do token.
+  const desligadas = await lerFerramentasDesligadas(cfg.supabase, ids.organizationId);
 
   const ephemeral = await mintEphemeralToken({
     organizationId: ids.organizationId,
@@ -242,6 +247,7 @@ export async function buildMcpTurnTools(
     ...(servidoresDoAgente.length > 0 ? { servidoresDoAgente } : {}),
     ...(options?.efeitos ? { efeitos: options.efeitos } : {}),
     ...(confirmacao ? { confirmacao } : {}),
+    ...(desligadas.size > 0 ? { desligadas } : {}),
   });
 
   return {

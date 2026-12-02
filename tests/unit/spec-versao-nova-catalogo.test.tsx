@@ -64,6 +64,11 @@ vi.mock("@/hooks/ai/useConfirmacoesDeFerramenta", () => ({
   useConfirmacoesDeFerramenta: () => ({ data: undefined }),
   useDecidirConfirmacao: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+// A chave das ferramentas (Leva 4, 1050) vive em outro hook; esta tela só mede o aviso de versão.
+vi.mock("@/hooks/ai/useFerramentasDaIa", () => ({
+  useLigarFerramenta: () => ({ mutate: vi.fn(), isPending: false }),
+  useUltimasExecucoes: () => ({ data: undefined, isLoading: true, isError: false }),
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/feedback/ApiErrorToast", () => ({ showApiError: vi.fn() }));
 

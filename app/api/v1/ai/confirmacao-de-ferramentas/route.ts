@@ -18,6 +18,6 @@ export async function GET(): Promise<Response> {
   const requestId = randomUUID();
   const authz = await requireRole("manager", { requestId, resource: "ai_tools_confirmacao" });
   if (!authz.ok) return authz.response;
-  const ferramentas = await lerFerramentasDaTela(createAdminClient(), authz.org.orgId);
+  const ferramentas = await lerFerramentasDaTela(createAdminClient(), authz.org.orgId, authz.org.timezone);
   return ok({ ferramentas }, { requestId });
 }

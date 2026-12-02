@@ -173,6 +173,7 @@ function ArgumentosLegiveis({
 /** O que a tela diz quando a ação aprovada não foi feita. */
 function motivoDaFalha(codigo: string | null, t: (s: string) => string): string {
   if (codigo === "vencida") return t("Vencida: pedida há mais de 7 dias, a ação não foi feita.");
+  if (codigo === "ferramenta_desligada") return t("A ação não foi feita: esta ferramenta foi desligada em IA › Ações.");
   if (codigo === "argumentos_mudaram") {
     return t("Os dados mudaram desde o pedido (o negócio ou o escopo não são mais os mesmos), e a ação não foi feita.");
   }

@@ -16,7 +16,9 @@
  * Pré-condições conferidas antes de montar:
  * - a ferramenta ainda pode pedir confirmação (`podePedirConfirmacao`);
  * - o agente ainda existe, não está arquivado e tem versão publicada;
- * - a versão publicada ainda tem a ferramenta (`tool_ids` do Conversador ou `operator_tool_ids`).
+ * - a versão publicada ainda tem a ferramenta (`tool_ids` do Conversador ou `operator_tool_ids`);
+ * - a organização não desligou a ferramenta (`ai_tools_desligadas`, migration 1050): desligada,
+ *   a pendente aprovada vira `failed` com o código `ferramenta_desligada`.
  *
  * Nunca lança: o desfecho volta em código curto, que é o que se grava em `resultado_codigo`.
  */
@@ -30,6 +32,7 @@ import type { McpContext } from "@/lib/mcp/types";
 import { modulosLigados } from "@/lib/instalacao/modulos";
 import { capacidadesDaOrganizacao } from "@/lib/organizacao/capacidades";
 import { logger } from "@/lib/logger";
+import { lerFerramentasDesligadas } from "@/lib/ai/ferramentas/desligadas";
 
 import { podePedirConfirmacao } from "./ferramentas";
 
@@ -48,6 +51,8 @@ export type DesfechoDaExecucao = { ok: true } | { ok: false; codigo: string };
 
 export interface DependenciasDaExecucao {
   montar: (entrada: PickToolsInput) => Record<string, Tool>;
+  /** As ferramentas que a organização desligou (migration 1050). Ausente = a leitura real. */
+  desligadas?: typeof lerFerramentasDesligadas;
   mint: typeof mintEphemeralToken;
   revogar: typeof revokeEphemeralToken;
   modulos: typeof modulosLigados;
@@ -124,6 +129,16 @@ export async function executarFerramentaAprovada(
   const doOperador = (v.operator_tool_ids ?? []).includes(c.tool_name);
   if (!doConversador && !doOperador) return { ok: false, codigo: "ferramenta_fora_do_agente" };
 
+  // A organização DESLIGOU a ferramenta depois do pedido (migration 1050): a pendente antiga não
+  // a ressuscita. Erro de leitura não executa (a direção segura é não agir).
+  let desligadas: Set<string>;
+  try {
+    desligadas = await (deps.desligadas ?? lerFerramentasDesligadas)(admin, c.organization_id);
+  } catch {
+    return { ok: false, codigo: "leitura_falhou" };
+  }
+  if (desligadas.has(c.tool_name)) return { ok: false, codigo: "ferramenta_desligada" };
+
   let tokenId: string | null = null;
   try {
     const token = await deps.mint({
@@ -165,6 +180,8 @@ export async function executarFerramentaAprovada(
       capacidadesLigadas: await deps.capacidades(admin, c.organization_id),
       ...(c.contact_id ? { contatoDoTurno: c.contact_id } : {}),
       aprovacaoDeConfirmacao: { argsHash: c.args_hash },
+      // Defesa em profundidade: a mesma passada final do turno também tira a desligada.
+      ...(desligadas.size > 0 ? { desligadas } : {}),
       // Só do Operador: a mesma régua de escopo que ele teria no turno dele.
       ...(doOperador && !doConversador ? { papelDoTurno: "operador" as const } : {}),
     });

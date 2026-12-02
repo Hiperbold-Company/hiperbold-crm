@@ -50,10 +50,15 @@ export interface FerramentaDaTela {
   explicacao: string;
   agentes: Array<{ id: string; name: string }> | null;
   pede_confirmacao: boolean | null;
+  /** Chave Ligar/Desligar da organização (migration 1050); `null` = não lida. */
+  ligada: boolean | null;
+  /** Chamadas dos agentes no mês; `null` = não contado. */
+  usos_no_mes: number | null;
 }
 
 const CHAVE_CONFIRMACOES = ["ai-tool-confirmations"] as const;
-const CHAVE_FERRAMENTAS = ["ai-confirmacao-de-ferramentas"] as const;
+/** As linhas de ferramenta de IA › Ações. A chave Ligar/Desligar (`useFerramentasDaIa`) também relê. */
+export const CHAVE_FERRAMENTAS = ["ai-confirmacao-de-ferramentas"] as const;
 
 export function useConfirmacoesDeFerramenta() {
   return useQuery({
@@ -87,7 +92,9 @@ export function useDecidirConfirmacao() {
           ? t("Vencida: pedida há mais de 7 dias, a ação não foi feita.")
           : codigo === "argumentos_mudaram"
             ? t("Os dados mudaram desde o pedido (o negócio ou o escopo não são mais os mesmos), e a ação não foi feita.")
-            : t("Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}").replace("{codigo}", codigo ?? "—"),
+            : codigo === "ferramenta_desligada"
+              ? t("A ação não foi feita: esta ferramenta foi desligada em IA › Ações.")
+              : t("Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}").replace("{codigo}", codigo ?? "—"),
       );
     },
     onError: (err) => {
