@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { chaveDoQuadro } from "@/hooks/kanban/useBoard";
 import { etapasAbertasDoDestino, useDestinosDeFunil } from "@/hooks/kanban/useDestinosDeFunil";
 import { apiClient } from "@/lib/api/client";
@@ -63,6 +64,7 @@ export function LevarLoteParaOutroFunilDialog({
   onConcluido,
 }: Props) {
   const t = useT();
+  const redesign = useRedesign();
   const qc = useQueryClient();
   const [destinoId, setDestinoId] = useState("");
   const [etapaId, setEtapaId] = useState("");
@@ -206,24 +208,31 @@ export function LevarLoteParaOutroFunilDialog({
                 {t("Este é o único funil. Crie outro funil para poder levar o negócio até ele.")}
               </p>
             ) : (
-              <Select
-                value={destinoId}
-                onValueChange={(next) => {
-                  setDestinoId(next);
-                  setEtapaId(""); // a etapa é do funil: a anterior seria recusada (422)
-                }}
-              >
-                <SelectTrigger aria-label={t("Funil de destino")}>
-                  <SelectValue placeholder={t("Escolha o funil de destino")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {(destinos.data ?? []).map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="space-y-1.5">
+                {redesign && (
+                  <label htmlFor="lote-funil-de-destino" className="block text-sm font-semibold">
+                    {t("Funil de destino")}
+                  </label>
+                )}
+                <Select
+                  value={destinoId}
+                  onValueChange={(next) => {
+                    setDestinoId(next);
+                    setEtapaId(""); // a etapa é do funil: a anterior seria recusada (422)
+                  }}
+                >
+                  <SelectTrigger id="lote-funil-de-destino" aria-label={t("Funil de destino")}>
+                    <SelectValue placeholder={t("Escolha o funil de destino")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(destinos.data ?? []).map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             )}
             {funilSemEtapaAberta ? (
               <p className="text-sm text-destructive" role="alert">
@@ -231,8 +240,13 @@ export function LevarLoteParaOutroFunilDialog({
               </p>
             ) : destino ? (
               <div className="space-y-1">
+                {redesign && (
+                  <label htmlFor="lote-etapa-de-entrada" className="block text-sm font-semibold">
+                    {t("Etapa de entrada")}
+                  </label>
+                )}
                 <Select value={etapaId} onValueChange={setEtapaId}>
-                  <SelectTrigger aria-label={t("Etapa de entrada")}>
+                  <SelectTrigger id="lote-etapa-de-entrada" aria-label={t("Etapa de entrada")}>
                     <SelectValue placeholder={t("Primeira etapa aberta (padrão)")} />
                   </SelectTrigger>
                   <SelectContent>
