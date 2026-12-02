@@ -18157,6 +18157,21 @@ export const DICIONARIO: Traducoes = {
   "Oi,": { es: "¡Hola," },
   "Oi!": { es: "¡Hola!" },
   "Passando pra lembrar do seu compromisso:": { es: "Te recuerdo tu cita:" },
+  // lib/agenda/aviso-de-remarcacao-por-voz.ts (aviso ao contato quando a ligação remarca)
+  "Seu compromisso foi remarcado por ligação.": { es: "Tu cita fue reprogramada por llamada." },
+  "Atendimento:": { es: "Atención:" },
+  "Antes:": { es: "Antes:" },
+  "Se não foi você, fale com a gente por aqui.": { es: "Si no fuiste tú, escríbenos por aquí." },
+  // lib/agenda/aviso-de-remarcacao-por-voz.ts (item na Central quando o aviso não sai) e inbox-destino
+  "Compromisso remarcado por ligação e o aviso ao contato não foi entregue": { es: "Cita reprogramada por llamada y el aviso al contacto no fue entregado" },
+  "Abra o compromisso e avise o contato do horário novo por outro caminho. Se ele não pediu a mudança, volte o horário.": { es: "Abre la cita y avisa al contacto del nuevo horario por otro medio. Si no pidió el cambio, vuelve al horario anterior." },
+  "Motivo: {motivo}": { es: "Motivo: {motivo}" },
+  "o WhatsApp do contato está fora da janela de 24 horas": { es: "el WhatsApp del contacto está fuera de la ventana de 24 horas" },
+  "há mais de um número que poderia enviar e nenhum foi escolhido no tipo de atendimento": { es: "hay más de un número que podría enviar y ninguno fue elegido en el tipo de atención" },
+  "não há conexão de WhatsApp ativa para enviar": { es: "no hay conexión de WhatsApp activa para enviar" },
+  "o número escolhido no tipo de atendimento não está disponível": { es: "el número elegido en el tipo de atención no está disponible" },
+  "o envio falhou": { es: "el envío falló" },
+  "o envio começou e não foi confirmado": { es: "el envío empezó y no fue confirmado" },
   Endereço: { es: "Dirección" },
 
   // ─── lib/ai/pontos/resolver.ts (avisos do painel de Provedores de IA) ───

@@ -7734,5 +7734,19 @@
   "Chamadas no WhatsApp": "WhatsApp 通话",
   "Número {numero} ativo": "号码 {numero} 已启用",
   "Agente de voz": "语音助手",
-  "Novo número": "新增号码"
+  "Novo número": "新增号码",
+  "Seu compromisso foi remarcado por ligação.": "您的预约已通过电话改期。",
+  "Atendimento:": "服务：",
+  "Antes:": "之前：",
+  "Se não foi você, fale com a gente por aqui.": "如果不是您本人操作，请在这里联系我们。",
+  "Agora:": "现在：",
+  "Compromisso remarcado por ligação e o aviso ao contato não foi entregue": "预约已通过电话改期，但给联系人的通知未送达",
+  "Abra o compromisso e avise o contato do horário novo por outro caminho. Se ele não pediu a mudança, volte o horário.": "打开预约，并通过其他方式告知联系人新的时间。如果对方没有要求改期，请改回原时间。",
+  "Motivo: {motivo}": "原因：{motivo}",
+  "o WhatsApp do contato está fora da janela de 24 horas": "联系人的 WhatsApp 不在 24 小时窗口内",
+  "há mais de um número que poderia enviar e nenhum foi escolhido no tipo de atendimento": "有多个号码可以发送，但服务类型中未选择任何号码",
+  "não há conexão de WhatsApp ativa para enviar": "没有可用于发送的 WhatsApp 连接",
+  "o número escolhido no tipo de atendimento não está disponível": "服务类型中选择的号码不可用",
+  "o envio falhou": "发送失败",
+  "o envio começou e não foi confirmado": "发送已开始但未确认"
 }

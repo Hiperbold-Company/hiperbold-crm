@@ -785,6 +785,11 @@ export const AUDIT_ACTIONS = [
   // telefone de um cliente é efeito, e efeito audita — mas só a rodada que
   // enviou: a que varreu e não achou ninguém a avisar não é mutação.
   "agenda.lembrete_enviado",
+  // O aviso ao CONTATO quando a ligação remarcou o compromisso dele
+  // (lib/agenda/aviso-de-remarcacao-por-voz.ts): saiu, ou por que não saiu.
+  // Sem o texto e sem o telefone — só ids, canal e o motivo.
+  "agenda.aviso_de_remarcacao_por_voz_enviado",
+  "agenda.aviso_de_remarcacao_por_voz_nao_enviado",
   // Fechar ou abrir um dia muda quem consegue marcar, e a pergunta que aparece
   // depois é sempre "quem fechou esse dia?". O bloqueio em si pode ser apagado
   // (é regra vigente, não fato histórico); estas linhas é que guardam a autoria.

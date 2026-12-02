@@ -129,6 +129,9 @@ export const KIND_LABEL = {
   // "parou de responder" é o que faz quem lê a Central agir — e a ação é uma
   // só, reconectar em Credenciais.
   assinatura_desconectada: "A conta do ChatGPT desconectou — a IA parou de responder",
+  // Diz o que o CONTATO não soube: o horário dele mudou pela ligação e o aviso
+  // não chegou — a remarcação por voz confia no número, e o aviso é a contramedida.
+  aviso_de_remarcacao_nao_entregue: "Compromisso remarcado por ligação e o aviso ao contato não foi entregue",
   other: "Aviso do assistente",
 } as const satisfies Record<InboxKind, string>;
 

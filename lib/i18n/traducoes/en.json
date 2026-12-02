@@ -16031,5 +16031,18 @@
   "Vale só para quem já estava no cadastro antes de ligar (contato criado por uma ligação não conta), e em cada ligação ele marca ou remarca no máximo 2 vezes. Desligado, o agente não mexe na agenda.": "It only works for callers who were already in your contacts before calling (a contact created by a call does not count), and it books or reschedules at most 2 times per call. When off, the agent does not touch the calendar.",
   "Limites:": "Limits:",
   "Chamadas no WhatsApp": "WhatsApp calls",
-  "Número {numero} ativo": "Number {numero} active"
+  "Número {numero} ativo": "Number {numero} active",
+  "Seu compromisso foi remarcado por ligação.": "Your appointment was rescheduled by phone call.",
+  "Atendimento:": "Service:",
+  "Antes:": "Before:",
+  "Se não foi você, fale com a gente por aqui.": "If this wasn't you, message us here.",
+  "Compromisso remarcado por ligação e o aviso ao contato não foi entregue": "Appointment rescheduled by phone call and the notice to the contact was not delivered",
+  "Abra o compromisso e avise o contato do horário novo por outro caminho. Se ele não pediu a mudança, volte o horário.": "Open the appointment and tell the contact about the new time another way. If they did not ask for the change, revert the time.",
+  "Motivo: {motivo}": "Reason: {motivo}",
+  "o WhatsApp do contato está fora da janela de 24 horas": "the contact's WhatsApp is outside the 24-hour window",
+  "há mais de um número que poderia enviar e nenhum foi escolhido no tipo de atendimento": "more than one number could send it and none was chosen in the service type",
+  "não há conexão de WhatsApp ativa para enviar": "there is no active WhatsApp connection to send it",
+  "o número escolhido no tipo de atendimento não está disponível": "the number chosen in the service type is not available",
+  "o envio falhou": "sending failed",
+  "o envio começou e não foi confirmado": "sending started and was not confirmed"
 }
