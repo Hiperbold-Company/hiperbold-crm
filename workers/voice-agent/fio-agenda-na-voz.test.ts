@@ -19,7 +19,11 @@
  *     ferramenta de agenda nenhuma — e na RECEBIDA, só contato que já existia
  *     antes da ligação ganha agenda;
  * (i) a trava do "sim" só arma no `response.done` da resposta que LEU o resumo;
- * (j) um só preparo por ligação: o novo apaga o anterior.
+ * (j) um só preparo por ligação: o novo apaga o anterior;
+ * (k) PEDIR um preparo novo já desarma o anterior — recusado ou ainda pendente;
+ * (l) a trava só arma quando o áudio da leitura terminou de TOCAR (fila de
+ *     saída vazia no pacer), não quando a OpenAI terminou de gerá-lo;
+ * (m) o fio: só `direction === "outbound"` libera sem a marca de contato antigo.
  *
  * SABOTAGEM:
  * - fazer `confirmar_agendamento` executar mesmo com código desconhecido
@@ -28,7 +32,10 @@
  * - tirar a conferência `falasDoCliente <= falasNaLeitura` derruba (g);
  * - armar a trava no preparo (e não no `response.done` da leitura) derruba (i);
  * - voltar a guardar vários preparos derruba (j);
- * - tirar `contatoJaExistia` da condição da agenda derruba (h).
+ * - tirar `contatoJaExistia` da condição da agenda derruba (h);
+ * - zerar o preparo só depois do `await agenda.preparar` derruba (k);
+ * - armar a trava no `response.done` com a fila ainda cheia derruba (l);
+ * - voltar a "tudo que não é inbound libera" derruba (m).
  */
 import { EventEmitter } from "node:events";
 
@@ -43,6 +50,7 @@ const fakes = vi.hoisted(() => ({
   desligadasFalha: false,
   agendaMontada: [] as unknown[],
   contato: { id: "contato-1", is_blocked: false, is_personal: false, existia_antes: true } as Record<string, unknown>,
+  direcao: "inbound" as string,
 }));
 
 // Só para o fio (h): `handleAudioSocketConnection` lê a linha de voice_calls e
@@ -57,7 +65,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         in: () => consulta,
         insert: () => consulta,
         single: async () => ({
-          data: { id: "chamada-1", organization_id: "org-1", contact_id: "contato-1", direction: "inbound" },
+          data: { id: "chamada-1", organization_id: "org-1", contact_id: "contato-1", direction: fakes.direcao },
           error: null,
         }),
         maybeSingle: async () => ({ data: { status: "active" }, error: null }),
@@ -144,7 +152,7 @@ vi.mock("ws", async () => {
   return { default: FakeWs };
 });
 
-import type { AgendaDaVoz, PreparoDaVoz } from "./agenda-da-voz";
+import type { AgendaDaVoz, PreparoDaVoz, RecusaDaVoz } from "./agenda-da-voz";
 import { AudioSocketCallBridge } from "./audioSocketBridge";
 import { handleAudioSocketConnection, handleStasisStart, marcarContatoQueJaExistia } from "./index";
 
@@ -169,7 +177,7 @@ function agendaFalsa() {
     ),
     listarCompromissos: vi.fn(async () => "Você tem Consulta inicial em segunda-feira, 10 de novembro, às 14 horas."),
     preparar: vi.fn(
-      async (_args?: unknown): Promise<PreparoDaVoz> => ({
+      async (_args?: unknown): Promise<PreparoDaVoz | RecusaDaVoz> => ({
         operacao: "marcar",
         args: { event_type_slug: "consulta-inicial", starts_at: "2026-11-10T17:00:00.000Z" },
         resumo: "Consulta inicial, segunda-feira, 10 de novembro, às 14 horas.",
@@ -275,9 +283,11 @@ async function abrirSessao() {
 }
 
 let ponte: AudioSocketCallBridge | null = null;
+let socketDaPonte: ReturnType<typeof socketDeBrinquedo> | null = null;
 
 function abrirPonte(agenda?: AgendaDaVoz) {
-  ponte = new AudioSocketCallBridge(socketDeBrinquedo() as never, {
+  socketDaPonte = socketDeBrinquedo();
+  ponte = new AudioSocketCallBridge(socketDaPonte as never, {
     callId: "call1",
     organizationId: "org-da-ligacao",
     agentInstructions: "Você é a Ana.",
@@ -295,6 +305,7 @@ function abrirPonte(agenda?: AgendaDaVoz) {
 beforeEach(() => {
   fakes.ultimoWs = null;
   fakes.agendaNaLigacao = false;
+  fakes.direcao = "inbound";
 });
 
 afterEach(() => {
@@ -705,5 +716,124 @@ describe("(j) um só preparo por ligação", () => {
       event_type_slug: "retorno",
       starts_at: "2026-11-11T12:00:00.000Z",
     });
+  });
+});
+
+describe("(k) pedir um preparo novo já desarma o anterior", () => {
+  async function prepararALidoERespondido() {
+    const agenda = agendaFalsa();
+    abrirPonte(agenda);
+    await abrirSessao();
+    chamarTool("preparar_agendamento", "call-a", { tipo: "consulta-inicial", hora: "14:00" });
+    const codigoA = /prep-\d+/.exec(await outputDe("call-a"))?.[0];
+    leituraDoResumo();
+    falaDoCliente(); // a pessoa respondeu ao resumo de A
+    return { agenda, codigoA };
+  }
+
+  it("preparo B recusado: o código de A não confirma mais e nada é gravado", async () => {
+    const { agenda, codigoA } = await prepararALidoERespondido();
+
+    agenda.preparar.mockResolvedValueOnce({ recusa: "Esse horário não está livre." });
+    chamarTool("preparar_agendamento", "call-b", { tipo: "retorno", hora: "09:00" });
+    expect(await outputDe("call-b")).toContain("Esse horário não está livre.");
+
+    chamarTool("confirmar_agendamento", "call-q", { id: codigoA });
+    expect(await outputDe("call-q")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+  });
+
+  it("enquanto o preparo B espera a agenda, o código de A é recusado", async () => {
+    const { agenda, codigoA } = await prepararALidoERespondido();
+
+    let soltarB: (v: PreparoDaVoz | RecusaDaVoz) => void = () => {};
+    agenda.preparar.mockImplementationOnce(
+      () => new Promise<PreparoDaVoz | RecusaDaVoz>((resolve) => (soltarB = resolve)),
+    );
+    chamarTool("preparar_agendamento", "call-b", { tipo: "retorno", hora: "09:00" });
+    await vi.waitFor(() => expect(agenda.preparar).toHaveBeenCalledTimes(2));
+
+    chamarTool("confirmar_agendamento", "call-q", { id: codigoA });
+    expect(await outputDe("call-q")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+
+    soltarB({ recusa: "Esse horário não está livre." });
+    await outputDe("call-b");
+    expect(agenda.executar).not.toHaveBeenCalled();
+  });
+});
+
+describe("(l) a trava arma quando o resumo terminou de TOCAR, não de ser gerado", () => {
+  it("response.done com a fila cheia não arma; fala depois que a fila esvaziou confirma", async () => {
+    const agenda = agendaFalsa();
+    abrirPonte(agenda);
+    await abrirSessao();
+    chamarTool("preparar_agendamento", "call-p", { tipo: "consulta-inicial", hora: "14:00" });
+    const codigo = /prep-\d+/.exec(await outputDe("call-p"))?.[0];
+
+    // A leitura: 100 quadros de 20 ms (2 s de áudio) gerados de uma vez.
+    const QUADROS = 100;
+    const escritasAntes = (socketDaPonte!.write as ReturnType<typeof vi.fn>).mock.calls.length;
+    fakes.ultimoWs!.emit("message", JSON.stringify({ type: "response.created", response: { id: "resp-leitura" } }));
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({
+        type: "response.output_audio.delta",
+        delta: Buffer.alloc(QUADROS * 160, 0xff).toString("base64"),
+      }),
+    );
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({ type: "response.done", response: { id: "resp-leitura", status: "completed", output: [{ type: "message" }] } }),
+    );
+
+    // O resumo ainda está tocando: a fala por cima não conta.
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-q", { id: codigo });
+    expect(await outputDe("call-q")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+
+    // O pacer tocou tudo — e mais um tique, em que a fila vazia arma a trava.
+    await vi.waitFor(
+      () =>
+        expect((socketDaPonte!.write as ReturnType<typeof vi.fn>).mock.calls.length - escritasAntes).toBeGreaterThanOrEqual(QUADROS),
+      { timeout: 15_000, interval: 50 },
+    );
+    await new Promise((r) => setTimeout(r, 100));
+
+    // A fala que atravessou o áudio continua sem valer.
+    chamarTool("confirmar_agendamento", "call-r", { id: codigo });
+    expect(await outputDe("call-r")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+
+    falaDoCliente(); // o sim, depois do resumo tocado
+    chamarTool("confirmar_agendamento", "call-s", { id: codigo });
+    await outputDe("call-s");
+    expect(agenda.executar).toHaveBeenCalledTimes(1);
+  }, 30_000);
+});
+
+describe("(m) o fio: só a ligação FEITA libera sem a marca de contato antigo", () => {
+  async function toolsDaLigacao(): Promise<string[]> {
+    const socket = socketDeBrinquedo();
+    await handleAudioSocketConnection(socket as never, "uuid-1", Buffer.alloc(0));
+    await abrirSessao();
+    return nomesDasTools();
+  }
+
+  it("outbound: a agenda é oferecida sem marca", async () => {
+    fakes.agendaNaLigacao = true;
+    fakes.desligadasFalha = false;
+    fakes.direcao = "outbound";
+    expect(await toolsDaLigacao()).toContain("preparar_agendamento");
+  });
+
+  it("direção desconhecida, sem marca: nenhuma ferramenta de agenda", async () => {
+    fakes.agendaNaLigacao = true;
+    fakes.desligadasFalha = false;
+    fakes.direcao = "desconhecida";
+    const nomes = await toolsDaLigacao();
+    expect(nomes).toContain("encerrar_chamada");
+    expect(nomes).not.toContain("preparar_agendamento");
   });
 });

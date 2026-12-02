@@ -228,14 +228,17 @@ export async function encontrarContatoPorTelefoneComBloqueio(
   is_personal: boolean | null;
   /** Verdadeiro quando a ficha foi achada pelo EXTRA (o número não é o principal dela). */
   achado_pelo_extra?: boolean;
+  /** Por onde a ficha nasceu (`contacts.source`): a agenda na ligação não conta `voip` como contato antigo. */
+  source?: string | null;
 } | null> {
-  const linha = await buscarPorVariantes(admin, orgId, rawPhone, "id, phone_number, is_blocked, is_personal");
+  const linha = await buscarPorVariantes(admin, orgId, rawPhone, "id, phone_number, is_blocked, is_personal, source");
   return (
     (linha as {
       id: string;
       phone_number: string | null;
       is_blocked: boolean | null;
       is_personal: boolean | null;
+      source?: string | null;
     } | null) ?? null
   );
 }

@@ -512,9 +512,12 @@ export async function handleAudioSocketConnection(socket: net.Socket, uuid: stri
   // qualquer marcação.
   const contactIdDaChamada = (callRow.contact_id as string | null | undefined) ?? null;
   // RECEBIDA: o contato precisa ter existido ANTES da ligação (marcado em
-  // `handleStasisStart`). FEITA daqui: o contato foi escolhido pela equipe.
+  // `handleStasisStart`). FEITA daqui (`outbound`, dito explicitamente): o
+  // contato foi escolhido pela equipe. Qualquer outro valor não libera.
   const contatoJaExistia =
-    callRow.direction === "inbound" ? recebidasComContatoAntigo.has(callRow.id as string) : true;
+    callRow.direction === "outbound"
+      ? true
+      : callRow.direction === "inbound" && recebidasComContatoAntigo.has(callRow.id as string);
   recebidasComContatoAntigo.delete(callRow.id as string);
 
   // A AGENDA desta ligação. Três condições, e as três fecham: a opção "Marcar
