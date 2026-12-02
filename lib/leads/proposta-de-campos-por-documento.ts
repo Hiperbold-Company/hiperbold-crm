@@ -318,6 +318,12 @@ export interface DadosDaPropostaDeCampos {
   conversationId?: string | null;
   /** Dias até vencer. Mesma razão da irmã: proposta sem prazo vira badge eterna. */
   diasDePrazo?: number;
+  /**
+   * Chaves que quem chama não pode saber que existem (campo restrito para o agente de IA). A régua
+   * as trata como SEM DEFINIÇÃO: mesma posição na lista de recusas, mesma deduplicação e mesmo
+   * motivo (`campo_fora_do_funil`) de uma chave desconhecida — a existência não vaza pela ordem.
+   */
+  chaveOculta?: (chave: string) => boolean;
 }
 
 export interface ResultadoDoLoteDeCampos {
@@ -373,6 +379,11 @@ export async function proporCamposDoNegocio(
     return r;
   }
   const definicoes = definicoesDoFunil(settings);
+  if (dados.chaveOculta) {
+    const oculta = dados.chaveOculta;
+    definicoes.todos = definicoes.todos.filter((c) => !oculta(c.key));
+    definicoes.doNegocio = definicoes.doNegocio.filter((c) => !oculta(c.key));
+  }
   const gravados = camposGravados((lead as { custom_fields?: unknown }).custom_fields);
 
   // A mesma chave duas vezes no MESMO lote: a primeira vence. Sem isto, o

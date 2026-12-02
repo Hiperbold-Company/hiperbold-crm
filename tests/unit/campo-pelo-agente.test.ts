@@ -159,7 +159,7 @@ function bancoFalso() {
   return { from, rpc };
 }
 
-function montar(toolIds: string[], contatoDoTurno?: string, pipelineIds: string[] = [FUNIL], desligadas?: Set<string>) {
+function montar(toolIds: string[], contatoDoTurno?: string, pipelineIds: string[] = [FUNIL], desligadas?: Set<string>, marcadas?: Set<string>, pendencias: string[] = []) {
   const supabase = bancoFalso();
   const ator = { type: "ai_agent", id: "run-1", agent_id: "ag-1", role: "ai_operator" };
   return pickToolsFromMcp({
@@ -174,6 +174,17 @@ function montar(toolIds: string[], contatoDoTurno?: string, pipelineIds: string[
     pipelineIds,
     ...(contatoDoTurno ? { contatoDoTurno } : {}),
     ...(desligadas ? { desligadas } : {}),
+    ...(marcadas
+      ? {
+          confirmacao: {
+            marcadas,
+            registrar: async (ferramenta: string) => {
+              pendencias.push(ferramenta);
+              return { pendente: true };
+            },
+          },
+        }
+      : {}),
   } as never);
 }
 
@@ -459,5 +470,34 @@ describe("crm_set_custom_field — campo que a IA não lê (1053) e ferramenta d
     expect(r.campos).toEqual({ interesse: "moradia" });
     expect((r.campos_nao_gravados as Linha[])[0]).toMatchObject({ campo: "orcamento", motivo: "ferramenta_desligada" });
     expect(tabelas.crm_leads!.find((l) => l.id === NEGOCIO)!.custom_fields).toEqual({ origem: "site" });
+  });
+
+  it("com crm_update_lead marcada para confirmar, recusa o campo do NEGÓCIO (sem criar pendência) e grava o do contato", async () => {
+    const chamadas = espiarEscritaDoNegocio();
+    const pendencias: string[] = [];
+    const ferramentas = montar([NOME], CONTATO, [FUNIL], undefined, new Set(["crm_update_lead"]), pendencias);
+    const r = (await ferramentas[NOME]!.execute!(
+      { campos: { orcamento: "250000", interesse: "Moradia" } },
+      { toolCallId: "c1", messages: [] } as never,
+    )) as Linha;
+    expect(chamadas).toHaveLength(0);
+    expect(pendencias).toEqual([]);
+    expect(r.gravado).toBe(true);
+    expect(r.campos).toEqual({ interesse: "moradia" });
+    const recusa = (r.campos_nao_gravados as Linha[])[0]!;
+    expect(recusa).toMatchObject({ campo: "orcamento", motivo: "ferramenta_pede_confirmacao" });
+    expect(String(recusa.mensagem)).toContain("atualizar o negócio");
+    expect(tabelas.crm_leads!.find((l) => l.id === NEGOCIO)!.custom_fields).toEqual({ origem: "site" });
+  });
+
+  it("marcar OUTRA ferramenta para confirmar não impede o campo do negócio", async () => {
+    const chamadas = espiarEscritaDoNegocio();
+    const ferramentas = montar([NOME], CONTATO, [FUNIL], undefined, new Set(["crm_move_lead"]));
+    const r = (await ferramentas[NOME]!.execute!(
+      { campos: { orcamento: "250000" } },
+      { toolCallId: "c1", messages: [] } as never,
+    )) as Linha;
+    expect(chamadas).toHaveLength(1);
+    expect(r.gravado).toBe(true);
   });
 });

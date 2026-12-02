@@ -60,6 +60,13 @@ export interface McpContext {
    * fora não alcançaria o caminho de dentro. Ausente = nenhuma desligada.
    */
   ferramentasDesligadas?: ReadonlySet<string>;
+  /**
+   * As ferramentas de escrita que a organização marcou para PEDIR CONFIRMAÇÃO (Leva 4), injetadas
+   * só pelo runtime, como `ferramentasDesligadas`. Serve à ferramenta que reaproveita o handler de
+   * outra (`crm_set_custom_field` grava o negócio por `crmUpdateLead.handler`): marcar a de fora
+   * sem este conjunto deixaria o caminho de dentro gravar sem pedir a ninguém. Ausente = nenhuma.
+   */
+  ferramentasComConfirmacao?: ReadonlySet<string>;
   organizationId: string;
   role: Role;
   actor: Actor;

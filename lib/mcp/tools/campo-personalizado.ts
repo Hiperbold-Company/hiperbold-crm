@@ -217,6 +217,19 @@ async function gravarNoNegocio(
         "não diga que ficou anotado e siga a conversa.",
     };
   }
+  // A organização marcou "Atualizar uma oportunidade" para pedir confirmação: gravar o campo do
+  // NEGÓCIO por aqui passaria por cima do pedido. Recusa a parte do negócio (a do contato segue) e
+  // manda o modelo pela ferramenta que abre a confirmação. Esta ferramenta NÃO cria pendência.
+  if (ctx.ferramentasComConfirmacao?.has(crmUpdateLead.name)) {
+    return {
+      gravado: false,
+      motivo: "ferramenta_pede_confirmacao",
+      mensagem:
+        "a empresa exige confirmação da equipe para atualizar o NEGÓCIO: este campo não grava por aqui. " +
+        "Use a ferramenta de atualizar o negócio com este campo, que abre o pedido de confirmação; " +
+        "não diga que ficou anotado.",
+    };
+  }
   const { data, error } = await ctx.supabase
     .from("crm_leads")
     .select("id, pipeline_id, status, custom_fields")

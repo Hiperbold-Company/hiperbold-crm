@@ -768,15 +768,13 @@ export const crmProposeLeadFieldsFromDocument: McpToolDefinition<typeof camposDo
       ehRestrita = chaveEhRestrita(restritas.chaves);
       ehForaDaIa = chaveEhRestrita(foraDaIa.chaves);
     }
-    const recusadasAntes = input.campos
-      .filter((c) => ehRestrita(c.campo.trim()))
-      .map((c) => ({ campo: c.campo.trim(), motivo: "campo_fora_do_funil" as const }));
-    const camposDaFila = input.campos.filter((c) => !ehRestrita(c.campo.trim()));
-
     const r = await proporCamposDoNegocio(ctx.supabase, {
       organizationId: ctx.organizationId,
       leadId: input.lead_id,
-      campos: camposDaFila.map((c) => ({ campo: c.campo, valor: c.valor, trecho: c.trecho ?? null })),
+      // A lista INTEIRA, na ordem do modelo: a restrita é tratada como chave desconhecida pela régua
+      // (`chaveOculta`), então nem a posição nem a repetição dela denunciam que o campo existe.
+      campos: input.campos.map((c) => ({ campo: c.campo, valor: c.valor, trecho: c.trecho ?? null })),
+      ...(daIa ? { chaveOculta: ehRestrita } : {}),
       attachmentId: input.attachment_id ?? null,
       // ⚠️ `agent_id`, NUNCA `actor.id` — a coluna tem FK para `ai_agents`, e o
       // id do run/token quebraria o INSERT (a mesma decisão da proposta de
@@ -810,13 +808,24 @@ export const crmProposeLeadFieldsFromDocument: McpToolDefinition<typeof camposDo
     // revelaria a diferença; um desfecho único não revela nada. A linha da proposta (com o valor
     // anterior) continua na fila para a tela.
     const neutros = new Set(["valor_igual_ao_atual", "ja_existe_proposta"]);
-    const recebidas = [
-      ...r.criadas.filter((c) => ehForaDaIa(c.campo)).map((c) => ({ campo: c.campo })),
-      ...r.recusadas.filter((x) => ehForaDaIa(x.campo) && neutros.has(x.motivo)).map((x) => ({ campo: x.campo })),
-    ];
+    // O RESTRITO não entra: ele responde como chave desconhecida (fora do funil, e "já existe" na
+    // repetição), nunca como "recebida para conferência".
+    const neutroDaIa = (x: { campo: string; motivo: string }) =>
+      ehForaDaIa(x.campo) && !ehRestrita(x.campo) && neutros.has(x.motivo);
+    // Na ORDEM em que o modelo mandou: juntar criadas e depois recusas deixaria a posição dizer qual
+    // palpite era igual ao valor gravado. Cada chave aparece uma vez (a régua já deduplica).
+    const recebidasPorCampo = new Set([
+      ...r.criadas.filter((c) => ehForaDaIa(c.campo)).map((c) => c.campo),
+      ...r.recusadas.filter((x) => neutroDaIa(x)).map((x) => x.campo),
+    ]);
+    const recebidas: Array<{ campo: string }> = [];
+    for (const c of input.campos) {
+      const chave = c.campo.trim();
+      if (recebidasPorCampo.has(chave) && !recebidas.some((x) => x.campo === chave)) recebidas.push({ campo: chave });
+    }
     return {
       propostas_criadas: r.criadas.filter((c) => !ehForaDaIa(c.campo)),
-      recusadas: [...recusadasAntes, ...r.recusadas.filter((x) => !(ehForaDaIa(x.campo) && neutros.has(x.motivo)))],
+      recusadas: r.recusadas.filter((x) => !neutroDaIa(x)),
       ...(recebidas.length > 0 ? { recebidas_para_conferencia: recebidas } : {}),
       mensagem:
         "As propostas entraram na FILA de revisão do negócio; ninguém gravou o card ainda. Diga ao cliente que os " +

@@ -580,6 +580,9 @@ function wrapMcpTool(
                     contatoDoTurno: input.contatoDoTurno,
                     funisDoTurno: input.pipelineIds ?? [],
                     ...(input.desligadas && input.desligadas.size > 0 ? { ferramentasDesligadas: input.desligadas } : {}),
+                    ...(input.confirmacao && input.confirmacao.marcadas.size > 0
+                      ? { ferramentasComConfirmacao: input.confirmacao.marcadas }
+                      : {}),
                   }
                 : input.ctx,
             );
