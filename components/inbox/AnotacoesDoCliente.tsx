@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import { useContact } from "@/hooks/contacts/useContact";
 import { useUpdateContact } from "@/hooks/contacts/useUpdateContact";
 import { useT } from "@/hooks/i18n/useT";
@@ -36,6 +37,7 @@ interface Props {
 
 export function AnotacoesDoCliente({ contactId, podeEditar }: Props) {
   const t = useT();
+  const rd = useMarcaDoChat();
   const { data, isLoading } = useContact(contactId);
   const atualizar = useUpdateContact(contactId);
   const [editando, setEditando] = useState(false);
@@ -72,7 +74,7 @@ export function AnotacoesDoCliente({ contactId, podeEditar }: Props) {
   return (
     <>
       <section data-testid="inbox-anotacoes" className="min-w-0">
-        <div className="flex items-center justify-between gap-2">
+        <div data-rd-chat={rd("secao-topo")} className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-text">{t("Anotações do cliente")}</h3>
           {podeEditar && !editando && anotacao && (
             <button
@@ -101,6 +103,7 @@ export function AnotacoesDoCliente({ contactId, podeEditar }: Props) {
               placeholder={t("Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.")}
               aria-label={t("Anotações do cliente")}
               data-testid="texto-da-anotacao"
+              data-rd-chat={rd("anotacao-campo")}
               className="text-xs"
             />
             <div className="flex items-center justify-between gap-2">
@@ -119,22 +122,37 @@ export function AnotacoesDoCliente({ contactId, podeEditar }: Props) {
           </div>
         ) : anotacao ? (
           <p
+            data-rd-chat={rd("anotacao-texto")}
             className="mt-2 rounded-md border border-warning/40 bg-warning-bg p-2 text-xs whitespace-pre-wrap wrap-anywhere text-warning-fg"
             data-testid="anotacao-do-cliente"
           >
             {anotacao}
           </p>
         ) : podeEditar ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="mt-2 w-full text-xs"
-            onClick={abrir}
-            data-testid="adicionar-anotacao"
-          >
-            <Plus className="mr-1 size-3.5" aria-hidden />
-            {t("Adicionar anotação")}
-          </Button>
+          rd("anotacao-nova") ? (
+            // Redesign (v49): o mesmo tracejado do "+ Tag" da ficha.
+            <button
+              type="button"
+              onClick={abrir}
+              data-testid="adicionar-anotacao"
+              data-rd-chat={rd("anotacao-nova")}
+              className="mt-2 inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-border-strong px-3 text-xs font-semibold text-muted-foreground hover:text-text"
+            >
+              <Plus className="size-3.5" aria-hidden />
+              {t("Adicionar anotação")}
+            </button>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-2 w-full text-xs"
+              onClick={abrir}
+              data-testid="adicionar-anotacao"
+            >
+              <Plus className="mr-1 size-3.5" aria-hidden />
+              {t("Adicionar anotação")}
+            </Button>
+          )
         ) : (
           <p className="mt-2 text-xs text-text-muted">{t("Nenhuma anotação sobre este cliente.")}</p>
         )}
