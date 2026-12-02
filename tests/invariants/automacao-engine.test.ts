@@ -180,17 +180,20 @@ describe("motor na raia automacao", () => {
     });
     const id = await iniciar(s.pointer, s.contato);
     await pool.query(`update followup_enrollments set current_node_id = 'a', steps_taken = 3 where id = $1`, [id]);
+    // `_lead_id` é id de negócio (uuid): o passo seguinte o usa para ler o motivo da perda
+    // (`loadLeadFacts`), e um valor que não é uuid derrubaria o passo por erro de tipo.
+    const NEGOCIO = "0986cccc-0000-4000-8000-0000000000aa";
     await pool.query(
       `insert into followup_enrollment_events (organization_id, enrollment_id, node_id, event_type, payload, idempotency_key)
-       values ($1, $2, 'a', 'effect_done', '{"desfecho":{"ok":true},"vars":{"_lead_id":"x"}}', 'a:3:efeito_fim')`,
-      [ORG, id],
+       values ($1, $2, 'a', 'effect_done', $3::jsonb, 'a:3:efeito_fim')`,
+      [ORG, id, JSON.stringify({ desfecho: { ok: true }, vars: { _lead_id: NEGOCIO } })],
     );
     const exec = executorContando();
     await runFollowupTick(deps(exec));
     const e = await inscricao(id);
     expect(exec.chamadas).toHaveLength(0);
     expect(e.status).toBe("completed");
-    expect(e.vars._lead_id).toBe("x");
+    expect(e.vars._lead_id).toBe(NEGOCIO);
   });
 
   it("interrompido no meio (só effect_started): sai por Erro e não repete o efeito", async () => {
