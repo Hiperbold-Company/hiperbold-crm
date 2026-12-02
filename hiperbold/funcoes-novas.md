@@ -84,7 +84,7 @@ Situação em 02/12/2026. Origem: **v2** = design v2; **of.** = repositório ofi
 | 4 | Meta de vendas por vendedor | of. 1.119, 1.128 | Meta por vendedor, somada à meta mensal da empresa; sem meta por funil | Auditada e corrigida na branch `feat/oficial-meta-por-vendedor` (ca184c960b, migration 1052); visual v2 em andamento |
 | 5 | Campos que a IA lê | of. | Marcar por campo o que o agente lê; campo restrito continua bloqueado; campos existentes nascem marcados | Entregue na branch `feat/oficial-campos-que-a-ia-le` (9f52ffd259, migration 1053); em auditoria |
 | 6 | Contatos e LGPD | of. 1.104, 1.117 | CPF na ficha; contato apagado não volta pela agenda do WhatsApp; API diz só se há CPF (quebra compatibilidade, avaliar) | Entregue na branch `feat/oficial-contatos-lgpd` (eb50b86cc6, migration 1054); em auditoria |
-| 7 | Relatórios | of. 1.124, 1.126 | Painel de vendas com filtros | Em levantamento (o painel do oficial depende de "registrar venda em qualquer negócio"; opções vão ao Filipe) |
+| 7 | Relatórios | of. 1.124, 1.126 | Filtro por tag do negócio e período num campo só no Desempenho que o fork já tem (opção C do levantamento) | A fazer (na fila). Painel "Vendas" separado e "registrar venda em qualquer negócio" ficam para decisão do Filipe (ver Decisões em aberto) |
 | 8 | Follow-up e automação | of. 1.130 e outros | Follow-up por motivo da perda; gatilhos novos (cuidado com as automações visuais do fork) | A fazer |
 | 9 | E-mail automatizado | of. 1.105, 1.109, 1.111 | Módulo inteiro (ver item b) | A fazer. SES, SPF e DKIM depois |
 | 10 | Voz e ligações | of. 1.101 a 1.123 | Update do módulo oculto (ver item a); Cold Call; ligar pelo WhatsApp de dentro do CRM | A fazer. Precisa de provedor SIP, chave OpenAI Realtime, WaCalls e WAHA |
@@ -94,3 +94,12 @@ Situação em 02/12/2026. Origem: **v2** = design v2; **of.** = repositório ofi
 | 14 | Migração do Supabase | — | Supabase na nuvem para auto-hospedado | Débito prioritário, logo depois das fases |
 
 As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi escrito. Cada uma vai para a prévia e para o teste do Filipe **separadamente**. Da fase 4 em diante, uma por vez.
+
+## Decisões em aberto (para o Filipe)
+
+- **Registrar venda em qualquer negócio (oficial 1.124):** venda como registro próprio, com recompra no mesmo negócio, e o Valor passando a ser a soma das vendas. No fork conflita com os produtos do negócio (migration 0972, Valor = soma dos itens), com a carteira fechada e com a meta de receita, que só enxergam o negócio ganho. Trazer ou não? Se sim: quem manda no Valor, e venda fora do ganho conta na meta?
+- **Projeção da meta no começo do mês:** dividir pelos dias corridos exagera nos primeiros dias. Pôr um piso de dias antes de mostrar a projeção?
+- **Quem troca o documento do contato:** hoje atendente troca sem ver, e o valor anterior se perde. Limitar a gerente para cima?
+- **Contato excluído pela equipe (sem pedido LGPD) volta pela agenda do celular:** impedir exige guardar uma marca de exclusão.
+- **IA calada quando o responsável responde pela tela:** veio do oficial como "até devolver ao automático" (antes voltava em 5 minutos). Manter?
+- **Chave Ligar/Desligar das ações da IA:** vale para as ações que mudam dados. Estender às de leitura e de agenda?
