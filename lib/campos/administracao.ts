@@ -193,6 +193,9 @@ export async function criarDefinicao(deps: DepsDasDefinicoes, entrada: NovaDefin
       publico: entrada.publico ?? true,
       sempre_visivel: entrada.sempre_visivel ?? false,
       exibir_no_perfil: entrada.exibir_no_perfil ?? false,
+      // 1053: campo NOVO nasce desmarcado — explícito aqui, porque o default da coluna é `true`
+      // (o que já existia e o que a adoção do legado copia continuam lidos pela IA, como antes).
+      ia_pode_ler: entrada.ia_pode_ler ?? false,
       dica_de_ajuda: entrada.dica_de_ajuda || null,
       config: configLimpo(entrada.config),
       position: ultima + 1000,
@@ -247,6 +250,7 @@ export async function alterarDefinicao(
   if (alteracao.publico !== undefined) mudanca.publico = alteracao.publico;
   if (alteracao.sempre_visivel !== undefined) mudanca.sempre_visivel = alteracao.sempre_visivel;
   if (alteracao.exibir_no_perfil !== undefined) mudanca.exibir_no_perfil = alteracao.exibir_no_perfil;
+  if (alteracao.ia_pode_ler !== undefined) mudanca.ia_pode_ler = alteracao.ia_pode_ler;
   if (alteracao.dica_de_ajuda !== undefined) mudanca.dica_de_ajuda = alteracao.dica_de_ajuda || null;
   if (config !== undefined) mudanca.config = config;
 

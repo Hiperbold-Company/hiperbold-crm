@@ -12129,5 +12129,8 @@
   "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "Örn.: Recife'de ev tekstili firması, her ay toptan alır, öğleden sonra teslim edilmeli.",
   "Envie a anotação ou os campos personalizados, não os dois.": "Notu ya da özel alanları gönderin, ikisini birden değil.",
   "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "Siz düzenlerken başka biri notu değiştirdi. Güncel metni kontrol edip yeniden kaydedin.",
-  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "Not kaydedilirken kişi kaydı değişti. Yeniden kaydetmeyi deneyin."
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "Not kaydedilirken kişi kaydı değişti. Yeniden kaydetmeyi deneyin.",
+  "A IA pode ler este campo": "Yapay zekâ bu alanı okuyabilir",
+  "Ligado, o agente de IA lê o valor deste campo no atendimento. Desligado, o valor fica só nas telas.": "Açıkken yapay zekâ temsilcisi görüşmede bu alanın değerini okur. Kapalıyken değer yalnızca ekranlarda kalır.",
+  "Campo visível só para administradores nunca chega à IA.": "Yalnızca yöneticilerin görebildiği alan asla yapay zekâya ulaşmaz."
 }

@@ -30,7 +30,7 @@ import { avisosDaRegua, separarListaDaIa, sugerirEtiquetasDaIa } from "@/lib/tag
 import { resolveUserNames } from "./_users";
 import type { McpContext, McpToolDefinition } from "../types";
 import { ApiError } from "@/lib/api/types";
-import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
+import { chavesForaDaIaDaOrganizacao, chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import { leitorVeCamposRestritos, recortarLinha, type LeitorDosCampos } from "@/lib/campos/recorte-por-papel";
 
 /**
@@ -143,7 +143,13 @@ const RECORRENCIA = {
 async function recortarLeadsDoMcp<T>(ctx: McpContext, leads: T[]): Promise<T[]> {
   const leitor: LeitorDosCampos = ctx.actor.type === "ai_agent" ? "ia" : ctx.role;
   if (leads.length === 0 || leitorVeCamposRestritos(leitor)) return leads;
-  const lidas = await chavesRestritasDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId);
+  // 1053 ("A IA pode ler este campo"): para o agente de IA o corte soma, às restritas, os campos que
+  // a organização deixou desmarcados — em TODA resposta de negócio do turno (lista, leitura e as
+  // escritas, que devolvem a linha inteira). Token de pessoa segue só com o corte por papel.
+  const lidas =
+    leitor === "ia"
+      ? await chavesForaDaIaDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId)
+      : await chavesRestritasDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId);
   return leads.map((lead) => {
     if (lidas.ok) return recortarLinha(lead, lidas.chaves, leitor);
     if (!lead || typeof lead !== "object" || !("custom_fields" in lead)) return lead;

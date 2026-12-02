@@ -196,3 +196,32 @@ describe("quem vê o campo (`publico`) e a falha do banco", () => {
     expect(logados).toEqual([expect.objectContaining({ request_id: "req", causa: expect.stringContaining("segredo") })]);
   });
 });
+
+describe("A IA pode ler este campo (1053)", () => {
+  it("campo NOVO sem a marca nasce desmarcado: o insert grava ia_pode_ler false explícito", async () => {
+    const d = await criarDefinicao(deps(ORG_A), { entidade: "negocio", key: "bairro", label: "Bairro", type: "text" });
+    expect(linhas.find((l) => l.id === d.id)?.ia_pode_ler).toBe(false);
+  });
+
+  it("criar já marcado grava true; contato também tem a marca", async () => {
+    const d = await criarDefinicao(deps(ORG_A), {
+      entidade: "contato",
+      key: "profissao",
+      label: "Profissão",
+      type: "text",
+      ia_pode_ler: true,
+    });
+    expect(linhas.find((l) => l.id === d.id)?.ia_pode_ler).toBe(true);
+  });
+
+  it("alterar a marca grava e audita com o nome do que mudou", async () => {
+    const d = await criarDefinicao(deps(ORG_A), { entidade: "negocio", key: "obs", label: "Obs", type: "text", ia_pode_ler: true });
+    await alterarDefinicao(deps(ORG_A), d.id, { ia_pode_ler: false });
+    expect(linhas.find((l) => l.id === d.id)?.ia_pode_ler).toBe(false);
+    expect(auditados.at(-1)).toMatchObject({
+      action: "custom_field.updated",
+      organizationId: ORG_A,
+      metadata: expect.objectContaining({ campos_alterados: ["ia_pode_ler"] }),
+    });
+  });
+});

@@ -95,3 +95,48 @@ export async function chavesRestritasDaOrganizacaoPg(
     return { ok: false };
   }
 }
+
+/**
+ * AS CHAVES QUE O AGENTE DE IA NÃO LÊ ("A IA pode ler este campo", trazido do repositório oficial e
+ * adaptado ao campo da organização — migration 1053). São as restritas de sempre
+ * (`chavesRestritasDaOrganizacao`, que esta função CHAMA, sem copiar a regra) MAIS as definições com
+ * `ia_pode_ler = false`. Campo restrito fica de fora marcado ou não: a marca não o libera.
+ *
+ * É um conjunto de CORTE, não uma lista do que pode: chave que nenhuma definição declara segue lida
+ * como antes (organização no legado inclusive), e o casamento tolerante de chave e a falha fechada
+ * vêm de graça do recorte de `lib/campos/recorte-por-papel.ts`. Falha de qualquer leitura volta
+ * `ok: false`, como a das restritas.
+ *
+ * Só para quando QUEM LÊ É O MODELO. Automação, campanha, telas e token de pessoa continuam usando
+ * `chavesRestritasDaOrganizacao`.
+ */
+export async function chavesForaDaIaDaOrganizacao(
+  supabase: SupabaseClient,
+  organizationId: string,
+  requestId?: string,
+): Promise<ChavesRestritas> {
+  const restritas = await chavesRestritasDaOrganizacao(supabase, organizationId, requestId);
+  if (!restritas.ok) return restritas;
+  let desmarcadas: unknown[] | null = null;
+  let error: Erro | null = null;
+  try {
+    const r = await supabase
+      .from("custom_field_definitions")
+      .select("key")
+      .eq("organization_id", organizationId)
+      .eq("ia_pode_ler", false);
+    if (r.error) error = r.error;
+    desmarcadas = r.data as unknown[] | null;
+  } catch (e) {
+    error = { message: e instanceof Error ? e.message : String(e) };
+  }
+  if (error) {
+    avisar(organizationId, requestId, error);
+    return { ok: false };
+  }
+  const chaves = new Set(restritas.chaves);
+  for (const linha of (desmarcadas ?? []) as Array<{ key?: unknown }>) {
+    if (typeof linha?.key === "string") chaves.add(linha.key.toLowerCase());
+  }
+  return { ok: true, chaves };
+}

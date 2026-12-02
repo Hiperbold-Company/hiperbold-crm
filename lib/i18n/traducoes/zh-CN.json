@@ -7285,5 +7285,8 @@
   "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "例如：累西腓的床品公司，每月批发采购，下午送货。",
   "Envie a anotação ou os campos personalizados, não os dois.": "请发送备注或自定义字段，不要同时发送两者。",
   "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "您编辑期间，其他人修改了备注。请查看当前内容后再次保存。",
-  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "保存备注时联系人资料发生了变化。请再次保存。"
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "保存备注时联系人资料发生了变化。请再次保存。",
+  "A IA pode ler este campo": "AI 可以读取此字段",
+  "Ligado, o agente de IA lê o valor deste campo no atendimento. Desligado, o valor fica só nas telas.": "开启后，AI 智能体在服务中读取此字段的值。关闭后，该值只显示在界面上。",
+  "Campo visível só para administradores nunca chega à IA.": "仅管理员可见的字段永远不会提供给 AI。"
 }

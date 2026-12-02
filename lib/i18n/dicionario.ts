@@ -30195,6 +30195,10 @@ export const DICIONARIO: Traducoes = {
   "Adicionar anotação": { es: "Agregar nota" },
   "Nenhuma anotação sobre este cliente.": { es: "Ninguna nota sobre este cliente." },
   "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": { es: "Ej.: empresa de ajuares en Recife, compra al por mayor cada mes, entregar por la tarde." },
+  // Campos personalizados: "A IA pode ler este campo" (1053).
+  "A IA pode ler este campo": { es: "La IA puede leer este campo" },
+  "Ligado, o agente de IA lê o valor deste campo no atendimento. Desligado, o valor fica só nas telas.": { es: "Activado, el agente de IA lee el valor de este campo en la atención. Desactivado, el valor queda solo en las pantallas." },
+  "Campo visível só para administradores nunca chega à IA.": { es: "Un campo visible solo para administradores nunca llega a la IA." },
 };
 
 /**

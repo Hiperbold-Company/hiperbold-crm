@@ -15685,5 +15685,8 @@
   "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "E.g.: linen company in Recife, buys wholesale every month, deliver in the afternoon.",
   "Envie a anotação ou os campos personalizados, não os dois.": "Send either the note or the custom fields, not both.",
   "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "Someone else changed the note while you were editing. Check the current text and save again.",
-  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "The contact record changed while the note was being saved. Try saving again."
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "The contact record changed while the note was being saved. Try saving again.",
+  "A IA pode ler este campo": "AI can read this field",
+  "Ligado, o agente de IA lê o valor deste campo no atendimento. Desligado, o valor fica só nas telas.": "On, the AI agent reads this field's value during service. Off, the value stays on screens only.",
+  "Campo visível só para administradores nunca chega à IA.": "A field visible only to administrators never reaches the AI."
 }
