@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { useT } from "@/hooks/i18n/useT";
 import type { ConfiguracaoDaCadencia, DiaDaSemana } from "@/lib/cadencias/tipos";
 import { EnvelopeSimple, Lightning, StopCircle, Clock } from "@/lib/ui/icons";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -19,10 +20,11 @@ const DIAS: DiaDaSemana[] = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"];
 
 export function AbaConfiguracoes({ configuracao: c, somenteLeitura, onMudar }: Props) {
   const t = useT();
+  const redesign = useRedesign();
   const rotulos = { seg: t("Seg"), ter: t("Ter"), qua: t("Qua"), qui: t("Qui"), sex: t("Sex"), sab: t("Sáb"), dom: t("Dom") };
 
   return (
-    <div className="h-full overflow-y-auto bg-bg">
+    <div className="h-full overflow-y-auto bg-bg" data-rd-cadencia={redesign ? "configuracoes" : undefined}>
       <fieldset disabled={somenteLeitura} className="mx-auto max-w-3xl space-y-6 p-6">
         <Secao icone={<Lightning size={16} aria-hidden />} titulo={t("Inscrição")}>
           <p className="text-sm text-text-muted">{t("Inscreva cada negócio na aba Inscrições e atividade. Tags não inscrevem automaticamente; não há integração com validador de e-mail.")}</p>

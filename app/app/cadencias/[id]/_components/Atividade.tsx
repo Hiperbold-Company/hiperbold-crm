@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 type Negocio = { id: string; title: string; status: string };
 type Inscricao = { id: string; status: string; motivo_parada: string | null; emails_enviados: number; aberturas: number; rastreio_consentido: boolean; ultimo_erro: string | null; created_at: string; proximo_em: string; crm_leads: { title: string } | null };
 type Evento = { id: string; enrollment_id: string; tipo: string; passo_id: string | null; created_at: string };
@@ -14,6 +15,7 @@ type Pagina<T> = { data: T[]; meta: { cursor: string | null } };
 const ROTULOS_EVENTO: Record<string, string> = { inscrito: "Inscrição criada.", email_enviado: "E-mail enviado", aberto: "Abertura registrada", tarefa_criada: "Tarefa criada", parada: "Inscrição parada", concluida: "Inscrição concluída", descadastrou: "Destinatário se descadastrou", limite_diario_atingido: "Limite diário atingido", email_falhou: "Falha no passo", reinscrito: "Nova inscrição", clicado: "Clique registrado", ramo_sim: "Ramo: sim", ramo_nao: "Ramo: não" };
 export function Atividade({ id, ativa }: { id: string; ativa: boolean }) {
   const t = useT();
+  const redesign = useRedesign();
   const idioma = useTagDeIdioma();
   const instante = (valor: string) => new Date(valor).toLocaleString(idioma);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -104,7 +106,7 @@ export function Atividade({ id, ativa }: { id: string; ativa: boolean }) {
     } catch { toast.error(t("Não foi possível retirar a inscrição.")); }
     finally { setOcupado(false); }
   }
-  return <div className="w-full space-y-5 overflow-y-auto p-6">
+  return <div className="w-full space-y-5 overflow-y-auto p-6" data-rd-cadencia={redesign ? "atividade" : undefined}>
     <Card className="space-y-4 p-5">
       <h2 className="font-semibold">{t("Inscrever negócio")}</h2>
       {!ativa && <p className="text-sm text-text-muted">{t("Ative a cadência para aceitar novas inscrições.")}</p>}

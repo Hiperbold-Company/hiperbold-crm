@@ -29,6 +29,7 @@ import {
   variaveisDesconhecidas,
 } from "@/lib/cadencias/variaveis";
 import { Info, Trash, Warning, X } from "@/lib/ui/icons";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { cn } from "@/lib/utils";
 import { VISUAL_DO_PASSO } from "../../_components/visuais";
 
@@ -48,12 +49,36 @@ export function PainelDoPasso(props: Props) {
   const { passo, numero, erros, onFechar, onExcluir, somenteLeitura } = props;
   const v = VISUAL_DO_PASSO[passo.tipo];
   const Icon = v.icon;
+  const redesign = useRedesign();
+  const rd = (peca: string) => (redesign ? peca : undefined);
+  // v49 (EditorAutomacao): o painel abre com o tipo (Então / Se), o título e
+  // uma linha de ajuda. A espera não tem rótulo de tipo no protótipo.
+  const papel = passo.tipo === "espera" ? "no-espera" : passo.tipo === "ramo" ? "no-se" : "no-entao";
+  const rotuloDoTipo = papel === "no-se" ? t("Se") : papel === "no-entao" ? t("Então") : null;
 
   return (
     <aside
       className="flex w-full max-w-[440px] shrink-0 flex-col border-l border-border bg-surface"
       data-testid="painel-do-passo"
+      data-rd-cadencia={rd("painel")}
     >
+      {redesign ? (
+        <header data-rd-cadencia="painel-cabecalho" data-rd-papel={papel}>
+          {rotuloDoTipo && (
+            <span data-rd-cadencia="painel-tipo">
+              <Icon size={14} aria-hidden />
+              {rotuloDoTipo}
+            </span>
+          )}
+          <h2 data-rd-cadencia="painel-titulo">
+            {numero}. {t(v.rotulo)}
+          </h2>
+          <p data-rd-cadencia="painel-ajuda">{t(v.descricao)}</p>
+          <button type="button" onClick={onFechar} aria-label={t("Fechar")} data-rd-cadencia="painel-fechar">
+            <X size={16} aria-hidden />
+          </button>
+        </header>
+      ) : (
       <header className={cn("flex items-center gap-2 border-b px-4 py-3", v.cabecalho)}>
         <Icon size={18} aria-hidden />
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
@@ -68,8 +93,9 @@ export function PainelDoPasso(props: Props) {
           <X size={16} aria-hidden />
         </button>
       </header>
+      )}
 
-      <div className="flex-1 space-y-5 overflow-y-auto p-4">
+      <div className="flex-1 space-y-5 overflow-y-auto p-4" data-rd-cadencia={rd("painel-corpo")}>
         {erros.length > 0 && (
           <div className="flex gap-2 rounded-md border border-error/30 bg-error-bg p-3 text-sm text-error-fg">
             <Warning size={16} aria-hidden className="mt-0.5 shrink-0" />
@@ -136,7 +162,7 @@ export function PainelDoPasso(props: Props) {
       </div>
 
       {!somenteLeitura && (
-        <footer className="flex justify-between border-t border-border px-4 py-3">
+        <footer className="flex justify-between border-t border-border px-4 py-3" data-rd-cadencia={rd("painel-rodape")}>
           <Button variant="ghost" className="text-error-fg" onClick={onExcluir}>
             <Trash size={14} aria-hidden className="mr-2" /> {t("Excluir passo")}
           </Button>

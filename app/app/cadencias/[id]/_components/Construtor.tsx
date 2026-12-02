@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCadencia } from "@/hooks/cadencias/useCadencias";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { useT } from "@/hooks/i18n/useT";
 import {
   atualizarPasso,
@@ -33,6 +34,9 @@ type Aba = "fluxo" | "configuracoes" | "atividade";
 
 export function Construtor({ id }: { id: string }) {
   const t = useT();
+  const redesign = useRedesign();
+  // Redesign (v49): marcas só com a chave ligada; desligada, o HTML é o de sempre.
+  const rd = (peca: string) => (redesign ? peca : undefined);
   const { cadencia, salvar, carregando, mudandoStatus } = useCadencia(id);
   const [aba, setAba] = useState<Aba>("fluxo");
   const [selecionado, setSelecionado] = useState<string | null>(null);
@@ -90,15 +94,20 @@ export function Construtor({ id }: { id: string }) {
     <div
       className="flex h-[calc(100dvh-8rem)] min-h-[560px] flex-col overflow-hidden rounded-md border border-border"
       data-testid="construtor-cadencia"
+      data-rd-cadencia={rd("editor")}
     >
-      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-2.5 text-text">
+      <header
+        className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-2.5 text-text"
+        data-rd-cadencia={rd("barra")}
+      >
         <Link
           href="/app/cadencias"
           className="flex items-center gap-1.5 text-sm font-medium text-text-muted hover:text-text"
+          data-rd-cadencia={rd("voltar")}
         >
           <ArrowLeft size={16} aria-hidden /> {t("Cadências")}
         </Link>
-        <span className="text-border" aria-hidden>
+        <span className="text-border" aria-hidden data-rd-cadencia={rd("separador")}>
           /
         </span>
         <input
@@ -108,13 +117,21 @@ export function Construtor({ id }: { id: string }) {
           onChange={(e) => mudar({ nome: e.target.value })}
           className="min-w-40 flex-1 rounded-sm bg-transparent px-1.5 py-1 text-sm font-semibold outline-hidden hover:bg-surface-elevated focus:bg-surface-elevated"
           data-testid="nome-cadencia"
+          data-rd-cadencia={rd("titulo")}
         />
-        <span className="text-xs text-text-muted">
-          {t("A cadência está")}{" "}
-          <strong className={cn(ativa ? "text-success" : "text-text")}>
-            {ativa ? t("ATIVA") : cadencia.status === "pausada" ? t("PAUSADA") : t("DESATIVADA")}
-          </strong>
-        </span>
+        {redesign ? (
+          // v49: o estado vira etiqueta ao lado do nome, como na automação.
+          <span data-rd-cadencia="estado" data-rd-estado={cadencia.status}>
+            {ativa ? t("Ativa") : cadencia.status === "pausada" ? t("Pausada") : t("Rascunho")}
+          </span>
+        ) : (
+          <span className="text-xs text-text-muted">
+            {t("A cadência está")}{" "}
+            <strong className={cn(ativa ? "text-success" : "text-text")}>
+              {ativa ? t("ATIVA") : cadencia.status === "pausada" ? t("PAUSADA") : t("DESATIVADA")}
+            </strong>
+          </span>
+        )}
         {ativa ? (
           <Button
             size="sm"
@@ -134,7 +151,11 @@ export function Construtor({ id }: { id: string }) {
         )}
       </header>
 
-      <nav className="flex items-center justify-center gap-1 border-b border-border bg-surface" role="tablist">
+      <nav
+        className="flex items-center justify-center gap-1 border-b border-border bg-surface"
+        role="tablist"
+        data-rd-cadencia={rd("abas")}
+      >
         {abas.map((a) => (
           <button
             key={a.id}
@@ -155,7 +176,10 @@ export function Construtor({ id }: { id: string }) {
       </nav>
 
       {ativa && aba !== "atividade" && (
-        <div className="border-b border-warning/30 bg-warning-bg px-4 py-2 text-center text-xs text-warning-fg">
+        <div
+          className="border-b border-warning/30 bg-warning-bg px-4 py-2 text-center text-xs text-warning-fg"
+          data-rd-cadencia={rd("aviso")}
+        >
           {t("A cadência está no ar. Para editar os passos ou as configurações, pause primeiro.")}
         </div>
       )}

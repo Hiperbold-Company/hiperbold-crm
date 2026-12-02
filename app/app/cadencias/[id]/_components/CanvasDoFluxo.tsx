@@ -26,6 +26,7 @@ import {
   StopCircle,
   Trash,
 } from "@/lib/ui/icons";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { cn } from "@/lib/utils";
 import { ORDEM_DOS_TIPOS, VISUAL_DO_PASSO, resumirPasso } from "../../_components/visuais";
 
@@ -50,14 +51,26 @@ const ZOOMS = [0.5, 0.75, 0.9, 1, 1.1, 1.25];
  * duas colunas. É HTML e CSS puros — não precisa de canvas livre com setas,
  * porque numa árvore a posição de cada card já é decidida pela ordem.
  */
+/** Redesign (v49): marca só com a chave ligada; desligada, `undefined` não vai ao HTML. */
+function useRd() {
+  const redesign = useRedesign();
+  return (peca: string) => (redesign ? peca : undefined);
+}
+
+/** O papel do passo no v49: a ação é "então", a espera é "espera", o ramo é "se". */
+function papelDoPasso(tipo: TipoDePasso): string {
+  return tipo === "espera" ? "no-espera" : tipo === "ramo" ? "no-se" : "no-entao";
+}
+
 export function CanvasDoFluxo({ passos, ...props }: Props & { passos: Passo[] }) {
   const t = useT();
+  const rd = useRd();
   const [zoomIdx, setZoomIdx] = useState(3);
   const zoom = ZOOMS[zoomIdx] ?? 1;
 
   return (
     <div className="relative flex-1 overflow-hidden">
-      <div className="absolute left-4 top-4 z-10 flex flex-col items-center gap-1">
+      <div className="absolute left-4 top-4 z-10 flex flex-col items-center gap-1" data-rd-cadencia={rd("zoom")}>
         <Button
           size="icon"
           variant="secondary"
@@ -92,6 +105,7 @@ export function CanvasDoFluxo({ passos, ...props }: Props & { passos: Passo[] })
       <div
         className="h-full overflow-auto bg-bg bg-[radial-gradient(circle,var(--color-border)_1px,transparent_1px)] bg-[length:20px_20px]"
         data-testid="canvas-cadencia"
+        data-rd-cadencia={rd("tela")}
       >
         <div
           className="mx-auto flex w-max min-w-full flex-col items-center px-16 pb-24 pt-8"
@@ -248,6 +262,7 @@ function CartaoDoPasso({
   onExcluir,
 }: Props & { passo: Passo }) {
   const t = useT();
+  const rd = useRd();
   const v = VISUAL_DO_PASSO[passo.tipo];
   const Icon = v.icon;
   const problemas = erros.get(passo.id) ?? [];
@@ -261,8 +276,12 @@ function CartaoDoPasso({
         problemas.length > 0 && "border-error",
       )}
       data-testid={`passo-${passo.id}`}
+      data-rd-cadencia={rd(papelDoPasso(passo.tipo))}
     >
-      <div className={cn("flex items-center gap-2 border-b px-3 py-1.5 text-xs font-semibold", v.cabecalho)}>
+      <div
+        className={cn("flex items-center gap-2 border-b px-3 py-1.5 text-xs font-semibold", v.cabecalho)}
+        data-rd-cadencia={rd("no-cabecalho")}
+      >
         <Icon size={14} aria-hidden />
         <span className="min-w-0 flex-1 truncate">
           {n}. {t(v.rotulo)}
@@ -274,6 +293,7 @@ function CartaoDoPasso({
                 type="button"
                 className="flex items-center gap-0.5 rounded-sm px-1 underline-offset-2 hover:underline"
                 data-testid={`acoes-${passo.id}`}
+                data-rd-cadencia={rd("no-acoes")}
               >
                 {t("Ações")} <CaretDown size={10} aria-hidden />
               </button>
@@ -300,6 +320,7 @@ function CartaoDoPasso({
         type="button"
         onClick={() => onSelecionar(passo.id)}
         className="block w-full px-3 py-3 text-center text-sm text-text hover:bg-surface-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500"
+        data-rd-cadencia={rd("no-corpo")}
       >
         <span className="line-clamp-3 break-words">{comVariaveis(resumirPasso(passo, t))}</span>
         {passo.tipo === "email" && passo.corpo.trim() && (
@@ -309,7 +330,10 @@ function CartaoDoPasso({
         )}
       </button>
       {problemas.length > 0 && (
-        <p className="border-t border-error/30 bg-error-bg px-3 py-1.5 text-xs text-error-fg">
+        <p
+          className="border-t border-error/30 bg-error-bg px-3 py-1.5 text-xs text-error-fg"
+          data-rd-cadencia={rd("no-erro")}
+        >
           {t(problemas[0] ?? "")}
         </p>
       )}
@@ -338,6 +362,7 @@ function CartaoDoGatilho({
   onClick: () => void;
 }) {
   const t = useT();
+  const rd = useRd();
   const tag = configuracao.tagDoSegmento.trim();
   return (
     <button
@@ -345,8 +370,12 @@ function CartaoDoGatilho({
       onClick={onClick}
       className="w-80 overflow-hidden rounded-md border border-border bg-surface text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent-500"
       data-testid="gatilho-cadencia"
+      data-rd-cadencia={rd("no-quando")}
     >
-      <div className="flex items-center gap-2 border-b border-border bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text">
+      <div
+        className="flex items-center gap-2 border-b border-border bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text"
+        data-rd-cadencia={rd("no-cabecalho")}
+      >
         <Lightning size={14} weight="fill" aria-hidden className="text-accent" />
         {t("Gatilho de inscrição")}
       </div>
@@ -371,6 +400,7 @@ function CartaoDoFim({
   onClick: () => void;
 }) {
   const t = useT();
+  const rd = useRd();
   const p = configuracao.paradas;
   const motivos = [
     p.respondeu && t("responder"),
@@ -384,6 +414,7 @@ function CartaoDoFim({
       onClick={onClick}
       className="flex w-80 items-start gap-2 rounded-md border border-border bg-surface px-3 py-2 text-left text-xs text-text-muted shadow-xs hover:shadow-sm"
       data-testid="fim-cadencia"
+      data-rd-cadencia={rd("no-fim")}
     >
       <StopCircle size={16} aria-hidden className="mt-0.5 shrink-0 text-text-subtle" />
       <span>
