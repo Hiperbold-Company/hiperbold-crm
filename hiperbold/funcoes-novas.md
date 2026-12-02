@@ -112,6 +112,8 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 - **Fase 11, itens parados:** tarefas pela IA e por chave de integração; IA pausando/retomando o atendimento, fechando conversa e editando a ficha; ChatGPT por OAuth (o CRM como conector, com teto de papel e MFA); rotas de escrita por chave de integração.
 - **Procedência da imagem do WaCalls:** vem do repositório do projeto oficial, com digest fixado; conferir a atestação antes de ligar a voz em produção.
 
+- **Agenda pela voz, identidade de quem liga (02/12):** na ligação a pessoa é identificada só pelo número, que pode ser forjado. Já ficou decidido tecnicamente: a IA de voz não fala o título do compromisso nem os passados, só atende contato que já existia e tem teto de marcações por ligação. Falta o dono decidir: para REMARCAR por voz, exigir um código enviado ao WhatsApp do contato, ou só avisar o contato pelo WhatsApp a cada remarcação, ou deixar como está.
+
 ## Ajustes pedidos durante os testes do Filipe
 
-- **Cor personalizada na etapa do funil (02/12):** 7ª opção no seletor de cor das etapas (Configurações › Funis › etapas), abrindo o seletor de cor livre e salvando. Motivo do Filipe: há funis com mais de 10 etapas e 6 cores não bastam. Mapa: banco, rota e MCP já aceitam qualquer `#RRGGBB`; só a tela (`app/app/settings/tenant/pipelines/_stages.tsx`) limita à paleta. Status: na fila, aguardando executor livre.
+- **Cor personalizada na etapa do funil (02/12):** 7ª opção no seletor de cor das etapas (Configurações › Funis › etapas), abrindo o seletor de cor livre e salvando. Motivo do Filipe: há funis com mais de 10 etapas e 6 cores não bastam. Mapa: banco, rota e MCP já aceitam qualquer `#RRGGBB`; só a tela (`app/app/settings/tenant/pipelines/_stages.tsx`) limita à paleta. Status: pronta na integração (e73ee1c03a), sobe no próximo envio da prévia.
