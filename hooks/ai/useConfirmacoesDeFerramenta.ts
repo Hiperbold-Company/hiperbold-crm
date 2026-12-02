@@ -40,6 +40,8 @@ export interface ConfirmacoesDeFerramenta {
   pending: ConfirmacaoDeFerramenta[];
   history: ConfirmacaoDeFerramenta[];
   pode_decidir: boolean;
+  /** Aprovadas no mês (contagem exata do servidor); `null` = a contagem falhou. */
+  aprovadas_no_mes?: number | null;
 }
 
 export interface FerramentaDaTela {

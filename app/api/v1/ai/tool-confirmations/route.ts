@@ -16,6 +16,10 @@
  *
  * Os ids dos argumentos (negócio, etapa, funil, responsável, agente) saem com o rótulo resolvido
  * na organização (`rotulos`); a pendente vencida (7 dias) sai com `vencida: true`.
+ *
+ * `aprovadas_no_mes`: contagem exata no banco das aprovadas no mês do fuso da organização (o
+ * histórico tem teto de 50), somada na tela ao "Aceitas no mês" das próximas ações. Falha de
+ * contagem = `null` (a tela omite o KPI em vez de mentir); clone sem a 1049 = 0.
  */
 import { randomUUID } from "node:crypto";
 
@@ -31,6 +35,7 @@ import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { inicioDoMesNoFuso } from "@/lib/tempo/inicio-do-periodo";
 
 export const dynamic = "force-dynamic";
 
@@ -84,7 +89,7 @@ export async function GET(): Promise<Response> {
   const podeDecidir = ROLE_RANK[authz.org.role] >= ROLE_RANK.manager;
   const supabase = await createClient();
 
-  const [pendentesRes, historicoRes] = await Promise.all([
+  const [pendentesRes, historicoRes, aprovadasRes] = await Promise.all([
     supabase
       .from("ai_tool_confirmations")
       .select(COLUNAS)
@@ -99,9 +104,15 @@ export async function GET(): Promise<Response> {
       .neq("status", "pending")
       .order("decided_at", { ascending: false })
       .limit(LIMITE_HISTORICO),
+    supabase
+      .from("ai_tool_confirmations")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", orgId)
+      .eq("status", "approved")
+      .gte("decided_at", inicioDoMesNoFuso(new Date(), authz.org.timezone).toISOString()),
   ]);
   if (ehTabelaAusente(pendentesRes.error) || ehTabelaAusente(historicoRes.error)) {
-    return ok({ pending: [], history: [], pode_decidir: podeDecidir }, { requestId });
+    return ok({ pending: [], history: [], pode_decidir: podeDecidir, aprovadas_no_mes: 0 }, { requestId });
   }
   if (pendentesRes.error) return falhaInterna("internal", pendentesRes.error, { requestId });
   if (historicoRes.error) return falhaInterna("internal", historicoRes.error, { requestId });
@@ -173,7 +184,12 @@ export async function GET(): Promise<Response> {
   });
 
   return ok(
-    { pending: pendentes.map(mapear), history: historico.map(mapear), pode_decidir: podeDecidir },
+    {
+      pending: pendentes.map(mapear),
+      history: historico.map(mapear),
+      pode_decidir: podeDecidir,
+      aprovadas_no_mes: aprovadasRes.error ? null : (aprovadasRes.count ?? 0),
+    },
     { requestId },
   );
 }

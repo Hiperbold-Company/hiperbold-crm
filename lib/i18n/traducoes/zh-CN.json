@@ -7209,6 +7209,7 @@
   "Confirmar recusa": "确认拒绝",
   "Ação da IA que pede confirmação": "需要确认的 AI 操作",
   "Não executada": "未执行",
+  "Vencida": "已过期",
   "A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:": "AI 想执行此操作，需要确认。批准后将立即使用以下数据执行：",
   "Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}": "已批准，但无法执行该操作。技术原因：{codigo}",
   "Dados que a IA enviou:": "AI 发送的数据：",

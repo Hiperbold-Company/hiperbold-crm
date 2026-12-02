@@ -83,6 +83,7 @@ function banco(
       is: (k: string, v: unknown) => (c.filtros.push([k, v]), q),
       in: (k: string, v: unknown) => (c.filtros.push([k, v]), q),
       lt: (k: string, v: unknown) => (c.filtros.push([`<${k}`, v]), q),
+      gte: (k: string, v: unknown) => (c.filtros.push([`>=${k}`, v]), q),
       not: () => q,
       or: (f: string) => (c.filtros.push(["or", f]), q),
       order: () => q,
@@ -604,6 +605,35 @@ describe("GET /api/v1/ai/tool-confirmations", () => {
     // Os rótulos são lidos NA organização da sessão.
     for (const c of chamadas.filter((x) => x.tabela === "crm_leads" || x.tabela === "crm_stages"))
       expect(c.filtros).toContainEqual(["organization_id", ORG]);
+  });
+
+  it("aprovadas_no_mes: contagem exata das aprovadas da organização desde o início do mês; falha vira null", async () => {
+    h.role.mockResolvedValue({ ok: true, user: { id: USER, idioma: "pt-BR" }, org: { orgId: ORG, role: "manager", timezone: "America/Sao_Paulo" } });
+    const { GET } = await import("@/app/api/v1/ai/tool-confirmations/route");
+
+    const ok = banco((c) =>
+      c.tabela === "ai_tool_confirmations" && c.filtros.some(([k]) => k === ">=decided_at")
+        ? { data: null, error: null, count: 7 }
+        : { data: [], error: null },
+    );
+    h.client.mockResolvedValue(ok.cliente);
+    const corpo = (await (await GET()).json()) as { data: { aprovadas_no_mes: number | null } };
+    expect(corpo.data.aprovadas_no_mes).toBe(7);
+    const contagem = ok.chamadas.find((c) => c.filtros.some(([k]) => k === ">=decided_at"))!;
+    expect(contagem.filtros).toContainEqual(["organization_id", ORG]);
+    expect(contagem.filtros).toContainEqual(["status", "approved"]);
+    const desde = new Date(String(contagem.filtros.find(([k]) => k === ">=decided_at")![1]));
+    expect(desde.getTime()).toBeLessThanOrEqual(Date.now());
+    expect(Date.now() - desde.getTime()).toBeLessThan(32 * 24 * 3600 * 1000);
+
+    const falha = banco((c) =>
+      c.tabela === "ai_tool_confirmations" && c.filtros.some(([k]) => k === ">=decided_at")
+        ? { data: null, error: { code: "XX000", message: "boom" } }
+        : { data: [], error: null },
+    );
+    h.client.mockResolvedValue(falha.cliente);
+    const corpo2 = (await (await GET()).json()) as { data: { aprovadas_no_mes: number | null } };
+    expect(corpo2.data.aprovadas_no_mes).toBeNull();
   });
 
   it("idsPorTipo/rotulosDaLinha: só nomes conhecidos com forma de UUID", () => {

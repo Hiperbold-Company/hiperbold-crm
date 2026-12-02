@@ -366,8 +366,15 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
         resumo={[
           { rotulo: t("Esperando decisão"), valor: String(n("nova")) },
           { rotulo: t("Já decididas"), valor: String(n("approve") + n("dismiss") + n("falhou") + n("vencida")) },
-          ...(typeof data?.approved_this_month === "number"
-            ? [{ rotulo: t("Aceitas no mês"), valor: String(data.approved_this_month) }]
+          // As aceitas das ações de ferramenta (terceira fonte) entram na soma; contagem delas que falhou
+          // (`null`) tira o KPI em vez de mostrar um total menor que o real.
+          ...(typeof data?.approved_this_month === "number" && confirmacoes?.aprovadas_no_mes !== null
+            ? [
+                {
+                  rotulo: t("Aceitas no mês"),
+                  valor: String(data.approved_this_month + (confirmacoes?.aprovadas_no_mes ?? 0)),
+                },
+              ]
             : []),
         ]}
         contador={(v, total) =>
@@ -379,6 +386,8 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
           { id: "nova", rotulo: t("Nova"), contagem: n("nova") },
           { id: "approve", rotulo: t("Aceita"), contagem: n("approve") },
           { id: "dismiss", rotulo: t("Recusada"), contagem: n("dismiss") },
+          { id: "vencida", rotulo: t("Vencida"), contagem: n("vencida") },
+          { id: "falhou", rotulo: t("Não executada"), contagem: n("falhou") },
         ]}
         colunas={[
           {
