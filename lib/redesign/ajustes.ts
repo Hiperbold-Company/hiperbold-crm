@@ -40,7 +40,9 @@ export type PecaDosAjustes =
   | "passos-cfg"
   | "lista-cfg"
   | "pilula"
-  | "linha-pedido";
+  | "linha-pedido"
+  // Fase 9 (Organização › Domínio de envio: o aviso sem domínio sai da fonte mono)
+  | "sem-dominio";
 
 export type MarcaDosAjustes = (peca: PecaDosAjustes) => PecaDosAjustes | undefined;
 

@@ -25,7 +25,12 @@ vi.hoisted(() => {
   process.env.AI_CRED_AES_KEY = "iBc1Z2gYaAH4rEHs1dHQ2dvNQ6t4OfrdE1/Y6OSvtZY=";
 });
 
-vi.mock("@/lib/email/roteador", () => ({ sendEmail: vi.fn() }));
+// O roteador também reexporta `fromAddress` e `classificarErroResend`, que a conta da
+// empresa usa de verdade: só `sendEmail` é dublê.
+vi.mock("@/lib/email/roteador", async (original) => ({
+  ...(await original<typeof import("@/lib/email/roteador")>()),
+  sendEmail: vi.fn(),
+}));
 
 // A SDK da Resend, para o CAMINHO DA CONTA DA EMPRESA (migration 1064): quando a
 // ação escolhe a conta dela, quem recebe o `send` é este dublê. O roteador da
