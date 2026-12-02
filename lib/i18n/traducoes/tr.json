@@ -12411,7 +12411,7 @@
   "Espera alguns dias úteis antes do próximo passo.": "Sonraki adımdan önce birkaç iş günü bekler.",
   "Esperar a resposta por até (dias úteis)": "Yanıtı en fazla bekle (iş günü)",
   "Ex.: {{primeiro_nome}}, uma ideia para a {{empresa}}": "Örn.: {{primeiro_nome}}, {{empresa}} için bir fikir",
-  "Horário de Brasília": "Brasília saati",
+  "Horário de Brasília": "Brasilia saati",
   "Lead recebe a tag": "Aday etiketi alır",
   "Limite de envios por caixa, por dia": "Posta kutusu başına günlük gönderim sınırı",
   "Mensagem automática no WhatsApp, se o lead tiver telefone.": "Adayın telefonu varsa WhatsApp'ta otomatik mesaj.",
@@ -12513,5 +12513,6 @@
   "Só um administrador da organização pode conferir o domínio.": "Alan adını yalnızca organizasyon yöneticisi kontrol edebilir.",
   "Use uma chave Full Access para conferir o domínio da conta. A chave é cifrada e não volta à tela.": "Hesabın alan adının kontrol edilebilmesi için Full Access anahtarı kullanın. Anahtar şifrelenir ve ekrana geri gelmez.",
   "Verificação precisa de atenção na Resend": "Doğrulama Resend'de ilgi gerektiriyor",
-  "Cole a chave da sua conta Resend.": "Resend hesabınızın anahtarını yapıştırın."
+  "Cole a chave da sua conta Resend.": "Resend hesabınızın anahtarını yapıştırın.",
+  "Para a linha sumir quando o campo estiver vazio, envolva-a: {{#campo}}rótulo {{campo}}{{/campo}}.": "Alan boşken satırın kaybolması için onu sarın: {{#campo}}etiket {{campo}}{{/campo}}."
 }

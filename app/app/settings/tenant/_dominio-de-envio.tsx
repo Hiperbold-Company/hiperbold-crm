@@ -69,11 +69,11 @@ const ROTULO_DO_ESTADO: Record<EstadoDoRegistro, string> = {
 
 /** A cor do selo por estado — `ausente` e `conflitante` são a mesma parede. */
 const CLASSE_DO_ESTADO: Record<EstadoDoRegistro, string> = {
-  ok: "border-emerald-600/40 text-emerald-700 dark:text-emerald-400",
-  atencao: "border-amber-600/40 text-amber-700 dark:text-amber-400",
+  ok: "border-success-fg/40 text-success-fg",
+  atencao: "border-warning-fg/40 text-warning-fg",
   ausente: "border-destructive/40 text-destructive",
   conflitante: "border-destructive/40 text-destructive",
-  indisponivel: "border-amber-600/40 text-amber-700 dark:text-amber-400",
+  indisponivel: "border-warning-fg/40 text-warning-fg",
 };
 
 export function DominioDeEnvio({

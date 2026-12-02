@@ -43,7 +43,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { byteaToBuffer, decryptKey } from "@/lib/crypto/aes_gcm";
 import { logger } from "@/lib/logger";
 import { PRAZO_DO_ENVIO_RESEND_MS } from "@/lib/email/prazo";
-import { classificarErroResend, fromAddress } from "@/lib/email/resend";
+import { classificarErroResend, fromAddress } from "@/lib/email/roteador";
 
 /**
  * Dado adicional da cifra: prende a chave cifrada à organização dona. A cifra de

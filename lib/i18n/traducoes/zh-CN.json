@@ -7676,5 +7676,6 @@
   "Use uma chave Full Access para conferir o domínio da conta. A chave é cifrada e não volta à tela.": "请使用 Full Access 密钥以便检查账户域名。密钥会被加密，不会再显示。",
   "Verificação precisa de atenção na Resend": "验证需要在 Resend 中处理",
   "Use um endereço de e-mail como contato@suaempresa.com": "请使用类似 contato@suaempresa.com 的邮箱地址",
-  "Cole a chave da sua conta Resend.": "请粘贴你的 Resend 账户密钥。"
+  "Cole a chave da sua conta Resend.": "请粘贴你的 Resend 账户密钥。",
+  "Para a linha sumir quando o campo estiver vazio, envolva-a: {{#campo}}rótulo {{campo}}{{/campo}}.": "要在字段为空时让该行消失，请这样包裹：{{#campo}}标签 {{campo}}{{/campo}}。"
 }

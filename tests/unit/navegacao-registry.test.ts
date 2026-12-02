@@ -299,6 +299,7 @@ describe("hubSections", () => {
       // Cold Call (upstream #3933): módulo da instalação, desligado por padrão;
       // sem a lista de módulos (`undefined`) o hub não filtra por módulo.
       "/app/cold-call",
+      "/app/cadencias",
       "/app/automacoes",
       "/app/products",
       "/app/imports",

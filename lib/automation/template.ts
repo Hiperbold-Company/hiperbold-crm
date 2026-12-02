@@ -2,6 +2,7 @@ import { resolveField } from "@/lib/automation/conditions";
 import { CAMPOS_RESTRITOS_NO_CONTEXTO, campoRestritoNoContexto, valorComRotulo } from "@/lib/automation/campos-do-render";
 import { nomeDoContato, type ContatoNomeavel } from "@/lib/contacts/rotulo-do-contato";
 import { RESERVA_DA_VARIAVEL } from "@/lib/texto/reserva-da-variavel";
+import { resolverBlocos, semLinhasDeBlocoRemovido, temBlocoCondicional } from "@/lib/variaveis/bloco-condicional";
 
 /**
  * A marcação `{{caminho}}` ou `{{caminho|"reserva"}}`. Grupo 1 = caminho,
@@ -107,6 +108,24 @@ export function renderTemplate(
   template: string,
   context: Record<string, unknown>,
   formatarValor: (valor: string) => string = (valor) => valor,
+): string {
+  // Texto sem `{{#` não passa pelo bloco condicional: sai byte a byte como sempre.
+  if (!temBlocoCondicional(template)) return substituirMarcacoes(template, context, formatarValor);
+  // Bloco condicional `{{#campo}}...{{/campo}}`: decidido ANTES das marcações e
+  // sobre o texto do operador (valor do contato nunca vira bloco). O bloco fica
+  // quando a variável produz texto — campo restrito, CPF e campo só da equipe
+  // saem vazios, então a linha deles some também.
+  const corpo = resolverBlocos(
+    template,
+    (nome) => substituirMarcacoes(`{{${nome}}}`, context, (valor) => valor).trim() !== "",
+  );
+  return semLinhasDeBlocoRemovido(substituirMarcacoes(corpo, context, formatarValor));
+}
+
+function substituirMarcacoes(
+  template: string,
+  context: Record<string, unknown>,
+  formatarValor: (valor: string) => string,
 ): string {
   return template.replace(MARCACAO, (_m, path: string, reserva: string | undefined) => {
     if (SO_DA_EQUIPE.has(path)) return "";
