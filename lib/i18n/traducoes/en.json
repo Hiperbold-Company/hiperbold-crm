@@ -15665,5 +15665,14 @@
   "Ver envios": "See sends",
   "Cancelar repetição": "Cancel repetition",
   "Nenhum envio desta repetição ainda.": "No sends from this repetition yet.",
-  "não enviada": "not sent"
+  "não enviada": "not sent",
+  "Vendedor sem nome": "Unnamed salesperson",
+  "Projeção para o fim do mês": "Projection for the end of the month",
+  "Essa pessoa não faz mais parte da equipe. Escolha outra pessoa ou a empresa.": "This person is no longer part of the team. Choose another person or the company.",
+  "De quem é a meta": "Whose goal is it",
+  "Empresa (todos)": "Company (everyone)",
+  "Pessoa sem nome": "Unnamed person",
+  "A meta do vendedor soma só os negócios que ele fechou como ganho; a da empresa soma os da empresa inteira. As duas valem juntas.": "The salesperson's goal adds up only the deals they closed as won; the company's goal adds up those of the whole company. Both apply together.",
+  "Quanto a empresa — ou um vendedor — quer vender neste mês. O Desempenho passa a mostrar o quanto já foi feito contra esse número: o realizado, o percentual, o quanto falta e a projeção até o fim do mês.": "How much the company — or a salesperson — wants to sell this month. Performance then shows how much has been done against that number: the result, the percentage, how much is left and the projection to the end of the month.",
+  "A meta pode ser da EMPRESA inteira ou de um vendedor: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês; na meta do vendedor, só os negócios em que ele é o responsável. A meta de quem sai da equipe para de contar.": "The goal can be for the WHOLE company or for a salesperson: the number of won sales and, if you want, the revenue from deals won in the month. What counts is the deal closed as won within the month; in a salesperson's goal, only the deals they are responsible for. The goal of someone who leaves the team stops counting."
 }

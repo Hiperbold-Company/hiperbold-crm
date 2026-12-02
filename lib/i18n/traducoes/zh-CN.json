@@ -7265,5 +7265,14 @@
   "Nenhum envio desta repetição ainda.": "此重复尚无发送记录。",
   "enviada": "已发送",
   "não enviada": "未发送",
-  "Mensagem agendada não encontrada.": "未找到定时消息。"
+  "Mensagem agendada não encontrada.": "未找到定时消息。",
+  "Vendedor sem nome": "未命名的销售人员",
+  "Projeção para o fim do mês": "月底预测",
+  "Essa pessoa não faz mais parte da equipe. Escolha outra pessoa ou a empresa.": "此人已不在团队中。请选择其他人或公司。",
+  "De quem é a meta": "目标属于谁",
+  "Empresa (todos)": "公司（所有人）",
+  "Pessoa sem nome": "未命名人员",
+  "A meta do vendedor soma só os negócios que ele fechou como ganho; a da empresa soma os da empresa inteira. As duas valem juntas.": "销售人员的目标只统计其本人标记为赢单的交易；公司的目标统计整个公司的交易。两者同时有效。",
+  "Quanto a empresa — ou um vendedor — quer vender neste mês. O Desempenho passa a mostrar o quanto já foi feito contra esse número: o realizado, o percentual, o quanto falta e a projeção até o fim do mês.": "公司（或某位销售人员）本月想卖多少。业绩页会显示相对于这个数字已完成多少：实际完成、百分比、还差多少以及到月底的预测。",
+  "A meta pode ser da EMPRESA inteira ou de um vendedor: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês; na meta do vendedor, só os negócios em que ele é o responsável. A meta de quem sai da equipe para de contar.": "目标可以属于整个公司，也可以属于某位销售人员：赢单数量，以及（可选）当月赢单交易的金额收入。计入的是当月内标记为赢单的交易；销售人员的目标只计入其负责的交易。离开团队的人的目标将停止计算。"
 }

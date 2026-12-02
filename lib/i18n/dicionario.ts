@@ -30174,6 +30174,15 @@ export const DICIONARIO: Traducoes = {
   "Agentes que podem usar": { es: "Agentes que pueden usarla" },
   "Pede confirmação de uma pessoa": { es: "Pide confirmación de una persona" },
   "Ações da IA esperando confirmação": { es: "Acciones de la IA esperando confirmación" },
+  "Vendedor sem nome": { es: "Vendedor sin nombre" },
+  "Projeção para o fim do mês": { es: "Proyección para el fin de mes" },
+  "Essa pessoa não faz mais parte da equipe. Escolha outra pessoa ou a empresa.": { es: "Esa persona ya no forma parte del equipo. Elige otra persona o la empresa." },
+  "De quem é a meta": { es: "De quién es la meta" },
+  "Empresa (todos)": { es: "Empresa (todos)" },
+  "Pessoa sem nome": { es: "Persona sin nombre" },
+  "A meta do vendedor soma só os negócios que ele fechou como ganho; a da empresa soma os da empresa inteira. As duas valem juntas.": { es: "La meta del vendedor suma solo los negocios que él cerró como ganados; la de la empresa suma los de toda la empresa. Las dos valen juntas." },
+  "Quanto a empresa — ou um vendedor — quer vender neste mês. O Desempenho passa a mostrar o quanto já foi feito contra esse número: o realizado, o percentual, o quanto falta e a projeção até o fim do mês.": { es: "Cuánto quiere vender la empresa — o un vendedor — este mes. El Desempeño pasa a mostrar cuánto ya se hizo frente a ese número: lo realizado, el porcentaje, cuánto falta y la proyección hasta el fin de mes." },
+  "A meta pode ser da EMPRESA inteira ou de um vendedor: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês; na meta do vendedor, só os negócios em que ele é o responsável. A meta de quem sai da equipe para de contar.": { es: "La meta puede ser de TODA la empresa o de un vendedor: la cantidad de ventas ganadas y, si quieres, los ingresos en dinero de los negocios ganados en el mes. Lo que cuenta es el negocio cerrado como ganado dentro del mes; en la meta del vendedor, solo los negocios de los que él es responsable. La meta de quien sale del equipo deja de contar." },
 };
 
 /**

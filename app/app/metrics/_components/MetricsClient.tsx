@@ -141,6 +141,7 @@ export function MetricsClient({
                 podeConfigurar={canCompare}
                 valores={metasDoMes.data?.data.valores_do_periodo ?? null}
                 metaReceita={metasDoMes.data?.data.meta_receita ?? null}
+                metasReceitaVendedores={metasDoMes.data?.data.metas_receita_vendedores ?? []}
               />
               <AbaNegocios
               query={query}

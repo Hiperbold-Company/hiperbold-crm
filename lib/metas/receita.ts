@@ -20,6 +20,15 @@ export interface ProgressoDaReceita {
   parcial: boolean;
 }
 
+/** A meta de receita de um vendedor no Desempenho (migration 1052). */
+export interface ProgressoDaReceitaDoVendedor extends ProgressoDaReceita {
+  id: string;
+  vendedor_id: string;
+  vendedor_nome: string | null;
+  /** Projeção da receita até o fim da janela; `null` fora dela. */
+  projecao_cents: number | null;
+}
+
 /** `null` quando não há meta válida — sem meta não há barra (e não é 0%). */
 export function progressoDaReceita(entrada: {
   alvoCents: number | null | undefined;
