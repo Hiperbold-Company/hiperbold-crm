@@ -446,26 +446,26 @@ describe("/api/v1/attendants/sectors: autoriza antes de perguntar pelo módulo",
   });
 });
 
-describe("leitura por chave tem o teto de chamadas do /api/mcp", () => {
+describe("leitura por chave tem teto próprio de chamadas, separado do /api/mcp", () => {
   it.each(ROTAS)("$caminho: teto da chave estourado → 429 com Retry-After e X-RateLimit-*, sem ler dado", async (rota) => {
     const db = bancoFalso();
     vi.mocked(createAdminClient).mockReturnValue(db as never);
     comoToken(ORG_A, "manager");
     vi.mocked(checkRateLimit).mockImplementation(
       async (balde: string, limite: number) =>
-        ({ allowed: !balde.startsWith("mcp:tok:"), count: limite + 1, limit: limite, window_sec: 60 }) as never,
+        ({ allowed: !balde.startsWith("api:leitura:tok:"), count: limite + 1, limit: limite, window_sec: 60 }) as never,
     );
     const { GET } = await rota.carregar();
 
     const res = await GET(comBearer(`http://localhost${rota.caminho}`));
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("60");
-    expect(res.headers.get("X-RateLimit-Limit")).toBe("60");
+    expect(res.headers.get("X-RateLimit-Limit")).toBe("300");
     expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
     // A chamada recusada pelo teto da chave não gasta a cota da organização.
     const baldes = vi.mocked(checkRateLimit).mock.calls.map(([b]) => b);
-    expect(baldes).toContain(`mcp:tok:${TOKEN_ID}`);
-    expect(baldes.some((b) => b.startsWith("mcp:org:"))).toBe(false);
+    expect(baldes).toContain(`api:leitura:tok:${TOKEN_ID}`);
+    expect(baldes.some((b) => b.startsWith("api:leitura:org:"))).toBe(false);
     expect(db.consultas.filter((c) => c.tabela !== "organizations")).toHaveLength(0);
     expect(db.rpcs).toHaveLength(0);
   });
@@ -476,16 +476,16 @@ describe("leitura por chave tem o teto de chamadas do /api/mcp", () => {
     comoToken(ORG_A, "manager");
     vi.mocked(checkRateLimit).mockImplementation(
       async (balde: string, limite: number) =>
-        ({ allowed: !balde.startsWith("mcp:org:"), count: limite + 1, limit: limite, window_sec: 60 }) as never,
+        ({ allowed: !balde.startsWith("api:leitura:org:"), count: limite + 1, limit: limite, window_sec: 60 }) as never,
     );
     const { GET } = await import("@/app/api/v1/products/route");
 
     const res = await GET(comBearer("http://localhost/api/v1/products"));
     expect(res.status).toBe(429);
-    expect(res.headers.get("X-RateLimit-Limit")).toBe("600");
+    expect(res.headers.get("X-RateLimit-Limit")).toBe("1500");
   });
 
-  it("respeita o mcp_req_min do plano: o mesmo teto por chave e por organização", async () => {
+  it("o mcp_req_min do plano não aperta a leitura REST: segue 300 por chave e 1500 por empresa", async () => {
     const db = bancoFalso();
     vi.mocked(createAdminClient).mockReturnValue(db as never);
     vi.mocked(limitesComCacheCurto).mockImplementation(
@@ -496,8 +496,9 @@ describe("leitura por chave tem o teto de chamadas do /api/mcp", () => {
 
     expect((await GET(comBearer("http://localhost/api/v1/products"))).status).toBe(200);
     const chamadas = vi.mocked(checkRateLimit).mock.calls.map(([b, l]) => [b, l]);
-    expect(chamadas).toContainEqual([`mcp:tok:${TOKEN_ID}`, 30]);
-    expect(chamadas).toContainEqual([`mcp:org:${ORG_A}`, 30]);
+    expect(chamadas).toContainEqual([`api:leitura:tok:${TOKEN_ID}`, 300]);
+    expect(chamadas).toContainEqual([`api:leitura:org:${ORG_A}`, 1500]);
+    expect(chamadas.some(([balde]) => String(balde).startsWith("mcp:"))).toBe(false);
   });
 
   it("sessão por cookie não conta no teto", async () => {

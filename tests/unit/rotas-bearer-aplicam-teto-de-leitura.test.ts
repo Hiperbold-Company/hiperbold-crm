@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 
 /**
  * TETO DE LEITURA: toda leitura por chave (`Authorization: Bearer dsk_…`) em
- * `app/api/v1` conta no MESMO limitador do `/api/mcp` (`tetoDeLeituraDoToken`,
- * `lib/api/auth-dual.ts`) — uma cota só para API e MCP.
+ * `app/api/v1` conta no teto de leitura (`tetoDeLeituraDoToken`,
+ * `lib/api/auth-dual.ts`) — baldes próprios, separados da cota do `/api/mcp`.
  *
  * Irmã de `rotas-bearer-aplicam-teto-de-escrita.test.ts`. Lá o teto é chamado
  * rota a rota; aqui ele mora no CENTRO, e por isso a cerca cobra o centro e as

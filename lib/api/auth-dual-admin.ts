@@ -32,9 +32,8 @@
  * ## Teto de chamadas da chave
  *
  * Escrita conta no teto de escrita (`tetoDeEscritaDoToken`). LEITURA por chave
- * conta no MESMO limitador do `/api/mcp` (`medirTetoMcp`, `lib/mcp/rate-limit.ts`):
- * por chave e por organização, com o `mcp_req_min` do plano quando existe, e
- * com os mesmos baldes — a chave tem uma cota só, pelo MCP ou pela API. Recusa
+ * conta no teto de leitura (`tetoDeLeituraDoToken`): 300/min por chave e
+ * 1500/min por empresa, em baldes próprios, separados do `/api/mcp`. Recusa
  * é `429` com `Retry-After` e `X-RateLimit-*`. A sessão por cookie não conta.
  *
  * ⚠️ Não basta chamar isto na rota: o `proxy.ts` só reconhece cookie. Cada caminho

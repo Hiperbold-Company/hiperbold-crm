@@ -46,10 +46,7 @@ import {
 import { exigirVisibilidadeDoToken } from "@/lib/mcp/visibilidade-do-token";
 import { pisoDaPermissao, type ChaveDePermissao } from "@/lib/permissoes/catalogo";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
-import { JANELA_SEGUNDOS, TETO_DE_ESCRITA, TETO_POR_ORGANIZACAO, medirTetoMcp } from "@/lib/mcp/rate-limit";
-import { limitesComCacheCurto } from "@/lib/billing/planos/limites-com-cache-curto";
-import { CHAVE_DO_RECURSO, limiteDaChave } from "@/lib/billing/planos/limites";
-import { logger } from "@/lib/logger";
+import { JANELA_SEGUNDOS, TETO_DE_ESCRITA, TETO_POR_ORGANIZACAO } from "@/lib/mcp/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -287,12 +284,22 @@ export async function tetoDeEscritaDoToken(
 }
 
 /**
- * Teto de LEITURA por chave: o MESMO limitador do `/api/mcp` (`medirTetoMcp`,
- * `lib/mcp/rate-limit.ts`), com os mesmos baldes (`mcp:tok:`, `mcp:org:`) — a
- * chave tem uma cota só, pelo MCP ou pela API. Com `mcp_req_min` no plano
- * (D-227), o teto por organização é o do plano; ausente ou `0` (plano com API e
- * sem MCP), valem os tetos fixos. O plano sem API já foi recusado antes, e a
- * leitura dos limites tem cache curto (é a mesma que aquela recusa fez).
+ * Teto de LEITURA por chave da API REST — maior que o do MCP, para proteger o
+ * servidor sem travar a integração que lê contatos em volume (n8n e afins).
+ * Decisão do dono do produto em 02/12/2026. Não dependem de `mcp_req_min`: o
+ * plano limita o MCP, não a leitura REST (o plano sem API já é recusado antes).
+ */
+export const TETO_DE_LEITURA_POR_CHAVE = 300;
+export const TETO_DE_LEITURA_POR_EMPRESA = 1500;
+/** Baldes próprios: a leitura REST não divide cota com o `/api/mcp` (`mcp:tok:`, `mcp:org:`). */
+export const BALDE_DE_LEITURA_POR_CHAVE = "api:leitura:tok:";
+export const BALDE_DE_LEITURA_POR_EMPRESA = "api:leitura:org:";
+
+/**
+ * Teto de LEITURA por chave: mesmo motor do `/api/mcp` (`checkRateLimit`), em
+ * baldes próprios (`api:leitura:tok:`, `api:leitura:org:`) — ler pela API não
+ * gasta a cota do MCP, nem o contrário. Por chave (300/min) e por empresa
+ * (1500/min, que fecha o contorno de emitir mais chaves).
  *
  * Só para o caminho do TOKEN — quem chama já sabe que é token; a sessão por
  * cookie nunca conta. Recusa: `429` com `Retry-After` e `X-RateLimit-*`.
@@ -304,28 +311,33 @@ export async function tetoDeLeituraDoToken(
   chave: { apiTokenId: string; organizationId: string },
   requestId: string,
 ): Promise<Response | null> {
-  const { limites } = await limitesComCacheCurto(createAdminClient(), chave.organizationId, logger);
-  const doPlano = limiteDaChave(limites, CHAVE_DO_RECURSO.mcp);
-  const medida = await medirTetoMcp(
-    {
-      apiTokenId: chave.apiTokenId,
-      organizationId: chave.organizationId,
-      mcpReqMinDoPlano: doPlano !== null && doPlano > 0 ? doPlano : undefined,
-    },
-    "read",
+  // Sequencial de propósito: `checkRateLimit` INCREMENTA ao consultar, e a
+  // chamada já recusada pelo teto da chave não deve gastar a cota da empresa.
+  const porChave = await checkRateLimit(
+    `${BALDE_DE_LEITURA_POR_CHAVE}${chave.apiTokenId}`,
+    TETO_DE_LEITURA_POR_CHAVE,
+    JANELA_SEGUNDOS,
   );
-  if (medida.allowed) return null;
-  return fail(
-    "rate_limited",
-    medida.qual === "token" ? "Too many requests." : "Too many requests for organization.",
-    429,
-    {
-      requestId,
-      headers: {
-        "Retry-After": String(JANELA_SEGUNDOS),
-        "X-RateLimit-Limit": String(medida.limite),
-        "X-RateLimit-Remaining": String(Math.max(0, medida.limite - (medida.contagem ?? medida.limite))),
-      },
-    },
+  if (!porChave.allowed) return recusaDeLeitura("Too many requests.", TETO_DE_LEITURA_POR_CHAVE, porChave.count, requestId);
+
+  const porEmpresa = await checkRateLimit(
+    `${BALDE_DE_LEITURA_POR_EMPRESA}${chave.organizationId}`,
+    TETO_DE_LEITURA_POR_EMPRESA,
+    JANELA_SEGUNDOS,
   );
+  if (!porEmpresa.allowed) {
+    return recusaDeLeitura("Too many requests for organization.", TETO_DE_LEITURA_POR_EMPRESA, porEmpresa.count, requestId);
+  }
+  return null;
+}
+
+function recusaDeLeitura(mensagem: string, limite: number, contagem: number | undefined, requestId: string): Response {
+  return fail("rate_limited", mensagem, 429, {
+    requestId,
+    headers: {
+      "Retry-After": String(JANELA_SEGUNDOS),
+      "X-RateLimit-Limit": String(limite),
+      "X-RateLimit-Remaining": String(Math.max(0, limite - (contagem ?? limite))),
+    },
+  });
 }

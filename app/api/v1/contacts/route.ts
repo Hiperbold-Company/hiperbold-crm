@@ -118,7 +118,7 @@ async function resolveContactsAuth(req: NextRequest, requestId: string): Promise
     const semApi = await recusaDoPlanoSemApi(auth.organizationId, requestId);
     if (semApi) return { ok: false, response: semApi };
 
-    // Teto de leitura por chave, a MESMA cota do `/api/mcp` (`resolveAuthDual`
+    // Teto de leitura por chave, separado da cota do `/api/mcp` (`resolveAuthDual`
     // conta sozinho; este ramo é inline e conta aqui). Depois de escopo, papel e plano.
     const teto = await tetoDeLeituraDoToken(
       { apiTokenId: auth.apiTokenId, organizationId: auth.organizationId },

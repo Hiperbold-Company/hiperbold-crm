@@ -3,8 +3,9 @@
  * GET inline de `/api/v1/contacts`). Antes, só as leituras de administração
  * (`autorizarAdministracao`) contavam; estas liam sem teto.
  *
- * A porta é a REAL (`resolveAuthDual` / `resolveContactsAuth` → `tetoDeLeituraDoToken`
- * → `medirTetoMcp`); falsos são só a borda: o autenticador do token, a sessão, o
+ * A porta é a REAL (`resolveAuthDual` / `resolveContactsAuth` → `tetoDeLeituraDoToken`,
+ * baldes próprios `api:leitura:*`, 300/min por chave e 1500/min por empresa,
+ * separados da cota do `/api/mcp`); falsos são só a borda: o autenticador do token, a sessão, o
  * contador (`checkRateLimit`) e a camada que lê dado — para provar que o 429 sai
  * ANTES de ler.
  *
@@ -22,6 +23,8 @@ import { resolveAuthDual } from "@/lib/api/auth-dual";
 import { requireRole } from "@/lib/auth/require-role";
 import type { Role } from "@/lib/auth/types";
 import { validateBearerToken } from "@/lib/mcp/auth";
+import { verificarTetoMcp } from "@/lib/mcp/rate-limit";
+import { limitesComCacheCurto } from "@/lib/billing/planos/limites-com-cache-curto";
 import { listContactsHandler } from "@/app/api/v1/contacts/_handler";
 import { listaTiposDeAtendimento } from "@/lib/agenda/consulta";
 import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
@@ -90,7 +93,7 @@ function comoSessao() {
 }
 
 /** Contador falso: `estoura` diz qual balde recusa. */
-function contador(estoura?: "mcp:tok:" | "mcp:org:") {
+function contador(estoura?: "api:leitura:tok:" | "api:leitura:org:") {
   vi.mocked(checkRateLimit).mockImplementation(
     async (balde: string, limite: number) =>
       ({
@@ -138,41 +141,41 @@ beforeEach(() => {
   contador();
 });
 
-describe("GET por chave nas rotas de resolveAuthDual conta no teto do /api/mcp", () => {
+describe("GET por chave nas rotas de resolveAuthDual conta no teto de leitura da API", () => {
   it.each(ROTAS)("$caminho: chave estourada → 429 com Retry-After e X-RateLimit-*, sem ler dado", async (rota) => {
     comoToken();
-    contador("mcp:tok:");
+    contador("api:leitura:tok:");
     const { GET } = await rota.carregar();
 
     const res = await GET(comBearer(`http://localhost${rota.caminho}`));
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("60");
-    expect(res.headers.get("X-RateLimit-Limit")).toBe("60");
+    expect(res.headers.get("X-RateLimit-Limit")).toBe("300");
     expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
     expect(rota.leu()).toBe(false);
     // Recusada pelo teto da chave, não gasta a cota da organização.
-    expect(baldes()).toEqual([`mcp:tok:${TOKEN_ID}`]);
+    expect(baldes()).toEqual([`api:leitura:tok:${TOKEN_ID}`]);
   });
 
   it.each(ROTAS)("$caminho: organização estourada → 429 com o teto da organização", async (rota) => {
     comoToken();
-    contador("mcp:org:");
+    contador("api:leitura:org:");
     const { GET } = await rota.carregar();
 
     const res = await GET(comBearer(`http://localhost${rota.caminho}`));
     expect(res.status).toBe(429);
-    expect(res.headers.get("X-RateLimit-Limit")).toBe("600");
+    expect(res.headers.get("X-RateLimit-Limit")).toBe("1500");
     expect(rota.leu()).toBe(false);
   });
 
-  it.each(ROTAS)("$caminho: chave dentro do limite lê normal, contada UMA vez nos baldes do MCP", async (rota) => {
+  it.each(ROTAS)("$caminho: chave dentro do limite lê normal, contada UMA vez nos baldes de leitura", async (rota) => {
     comoToken();
     const { GET } = await rota.carregar();
 
     const res = await GET(comBearer(`http://localhost${rota.caminho}`));
     expect(res.status).toBe(200);
     expect(rota.leu()).toBe(true);
-    expect(baldes()).toEqual([`mcp:tok:${TOKEN_ID}`, `mcp:org:${ORG}`]);
+    expect(baldes()).toEqual([`api:leitura:tok:${TOKEN_ID}`, `api:leitura:org:${ORG}`]);
   });
 
   it.each(ROTAS)("$caminho: sessão por cookie não chama o limitador", async (rota) => {
@@ -212,7 +215,7 @@ describe("a mesma requisição nunca conta duas vezes", () => {
       escrita: false,
     });
     expect(authz.ok).toBe(true);
-    expect(baldes()).toEqual([`mcp:tok:${TOKEN_ID}`, `mcp:org:${ORG}`]);
+    expect(baldes()).toEqual([`api:leitura:tok:${TOKEN_ID}`, `api:leitura:org:${ORG}`]);
   });
 
   it("token de agente recusado na administração não gasta cota", async () => {
@@ -234,7 +237,59 @@ describe("a mesma requisição nunca conta duas vezes", () => {
     await GET(comBearer("http://localhost/api/v1/contacts/dddddddd-dddd-4ddd-8ddd-dddddddddddd/avatar"), {
       params: Promise.resolve({ id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }),
     }).catch(() => undefined);
-    expect(baldes().some((b) => b.startsWith("mcp:"))).toBe(false);
+    expect(baldes().some((b) => b.startsWith("mcp:") || b.startsWith("api:leitura:"))).toBe(false);
     expect(baldes()).toContain(`contacts:tok:${TOKEN_ID}`);
+  });
+});
+
+describe("a leitura REST e o /api/mcp não dividem cota", () => {
+  const opcoes = { requestId: "r", resource: "x", role: "viewer" as Role, scope: "mcp:read" };
+
+  /** Contador falso COM estado: janela fixa por balde, como o `checkRateLimit` real. */
+  function contadorComEstado() {
+    const contagem = new Map<string, number>();
+    vi.mocked(checkRateLimit).mockImplementation(async (balde: string, limite: number) => {
+      const n = (contagem.get(balde) ?? 0) + 1;
+      contagem.set(balde, n);
+      return { allowed: n <= limite, count: n, limit: limite, window_sec: 60 } as never;
+    });
+  }
+
+  const lerPelaApi = () => resolveAuthDual(comBearer("http://localhost/api/v1/x"), opcoes);
+  const lerPeloMcp = () =>
+    verificarTetoMcp({ apiTokenId: TOKEN_ID, organizationId: ORG, mcpReqMinDoPlano: undefined } as never, "read");
+
+  it("a chave lê 300 vezes pela API, a 301ª leva 429 — e o MCP da mesma chave segue liberado", async () => {
+    comoToken();
+    contadorComEstado();
+    for (let i = 0; i < 300; i++) expect((await lerPelaApi()).ok).toBe(true);
+
+    const recusada = await lerPelaApi();
+    expect(recusada.ok).toBe(false);
+    if (!recusada.ok) {
+      expect(recusada.response.status).toBe(429);
+      expect(recusada.response.headers.get("X-RateLimit-Limit")).toBe("300");
+    }
+    expect(baldes().some((b) => b.startsWith("mcp:"))).toBe(false);
+
+    await expect(lerPeloMcp()).resolves.toBeUndefined();
+  });
+
+  it("o MCP no teto (60) não tira nenhuma leitura da API", async () => {
+    comoToken();
+    contadorComEstado();
+    for (let i = 0; i < 60; i++) await lerPeloMcp();
+    await expect(lerPeloMcp()).rejects.toThrow(/Teto de chamadas do MCP/);
+    expect(baldes().some((b) => b.startsWith("api:leitura:"))).toBe(false);
+
+    expect((await lerPelaApi()).ok).toBe(true);
+  });
+
+  it("empresa com mcp_req_min 30 no plano ainda lê 300 por minuto pela API", async () => {
+    vi.mocked(limitesComCacheCurto).mockResolvedValue({ limites: { mcp_req_min: 30, acesso_api: 1 }, leituraFalhou: false } as never);
+    comoToken();
+    contadorComEstado();
+    for (let i = 0; i < 300; i++) expect((await lerPelaApi()).ok).toBe(true);
+    expect((await lerPelaApi()).ok).toBe(false);
   });
 });
