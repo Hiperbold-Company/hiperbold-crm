@@ -225,7 +225,14 @@ export async function modeloAprovadoDaConexao(
  */
 export async function conferirTetoDePendentes(
   servico: SupabaseClient,
-  entrada: { organizationId: string; conversationId: string; userId: string; serie?: boolean },
+  entrada: {
+    organizationId: string;
+    conversationId: string;
+    userId: string;
+    serie?: boolean;
+    /** Edição que vira série: só o teto de séries vale, e a própria linha não entra na conta. */
+    editandoId?: string;
+  },
 ): Promise<Leitura<RecusaDoAgendamento | null>> {
   const contar = async (coluna: "conversation_id" | "created_by", valor: string) => {
     const { count, error } = await servico
@@ -238,20 +245,24 @@ export async function conferirTetoDePendentes(
     return count ?? 0;
   };
   try {
-    if ((await contar("conversation_id", entrada.conversationId)) >= MAX_PENDENTES_POR_CONVERSA) {
-      return { ok: true, valor: { codigo: "limite_da_conversa", mensagem: MENSAGEM_LIMITE_DA_CONVERSA } };
-    }
-    if ((await contar("created_by", entrada.userId)) >= MAX_PENDENTES_POR_USUARIO) {
-      return { ok: true, valor: { codigo: "limite_do_usuario", mensagem: MENSAGEM_LIMITE_DO_USUARIO } };
+    if (!entrada.editandoId) {
+      if ((await contar("conversation_id", entrada.conversationId)) >= MAX_PENDENTES_POR_CONVERSA) {
+        return { ok: true, valor: { codigo: "limite_da_conversa", mensagem: MENSAGEM_LIMITE_DA_CONVERSA } };
+      }
+      if ((await contar("created_by", entrada.userId)) >= MAX_PENDENTES_POR_USUARIO) {
+        return { ok: true, valor: { codigo: "limite_do_usuario", mensagem: MENSAGEM_LIMITE_DO_USUARIO } };
+      }
     }
     if (entrada.serie) {
-      const { count, error } = await servico
+      let consulta = servico
         .from("scheduled_messages")
         .select("id", { count: "exact", head: true })
         .eq("organization_id", entrada.organizationId)
         .eq("conversation_id", entrada.conversationId)
         .neq("recorrencia", "nenhuma")
         .in("status", ["agendada", "enviando"]);
+      if (entrada.editandoId) consulta = consulta.neq("id", entrada.editandoId);
+      const { count, error } = await consulta;
       if (error) throw error;
       if ((count ?? 0) >= MAX_SERIES_POR_CONVERSA) {
         return { ok: true, valor: { codigo: "limite_de_series", mensagem: MENSAGEM_LIMITE_DE_SERIES } };

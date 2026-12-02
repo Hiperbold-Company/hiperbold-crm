@@ -152,6 +152,12 @@ begin
           where l.contact_id = new.id
             and l.organization_id = new.organization_id
        )
+       or t.lead_id in (
+         select ll.lead_id from public.crm_lead_links ll
+          where ll.target_kind = 'contact'
+            and ll.target_id = new.id
+            and ll.organization_id = new.organization_id
+       )
      );
   return null;
 end;
