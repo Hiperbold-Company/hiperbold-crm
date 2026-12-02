@@ -33,6 +33,10 @@ export interface DesempenhoNegocios {
   moeda: string;
   fuso: string;
   fora_da_moeda: number;
+  /** A tag aplicada, normalizada (`null` = sem filtro). Migration 1057. */
+  tag?: string | null;
+  /** Tags em uso nos negócios do recorte de funil e atendente (sem o filtro de tag). */
+  tags?: Array<{ chave: string; rotulo: string; quantidade: number }>;
   cartoes: Record<"criados" | "ganhos" | "perdidos" | "em_aberto" | "carteira", CartaoDeNegocios>;
   diario: DiaDeNegocios[];
   etapas: Array<{ stage_id: string; nome: string; posicao: number; quantidade: number; valor_cents: number }>;

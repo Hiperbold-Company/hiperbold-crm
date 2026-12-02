@@ -7309,5 +7309,11 @@
   "levado para": "已移到",
   "Não foi possível levar este negócio.": "无法移动此商机。",
   "ficaram de fora pelo limite de 50 por vez. Selecione-os de novo para levar.": "个因每次 50 个的上限未处理。请重新选择后再移动。",
-  "Este negócio já foi levado para este funil. Abra o negócio que está lá.": "此商机已被移至该销售漏斗。请打开那里的商机。"
+  "Este negócio já foi levado para este funil. Abra o negócio que está lá.": "此商机已被移至该销售漏斗。请打开那里的商机。",
+  "Escolher o período": "选择时间段",
+  "Clique no dia inicial e depois no final.": "先点击开始日期，再点击结束日期。",
+  "Agora clique no dia final.": "现在点击结束日期。",
+  "Tag do negócio": "商机标签",
+  "A tag vale só para a aba Negócios.": "标签仅适用于“商机”选项卡。",
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": "商机标签不适用于“流失”和“预测”。"
 }

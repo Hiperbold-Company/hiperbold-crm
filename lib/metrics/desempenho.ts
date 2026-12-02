@@ -24,12 +24,37 @@ export type Aba = (typeof ABAS)[number];
 export const ATALHOS = ["hoje", "7d", "30d", "90d", "mes", "mes_anterior", "personalizado"] as const;
 export type Atalho = (typeof ATALHOS)[number];
 
+/**
+ * O teto de uma tag no filtro. Maior que os 60 que a automação e o agente aceitam
+ * gravar (`lib/automacoes/schemas.ts`): um teto menor que o do que existe no
+ * banco faria uma tag real ser recusada como filtro. 100 cobre com folga.
+ */
+export const TAG_MAXIMA = 100;
+
+/**
+ * A régua da tag do NEGÓCIO (`crm_leads.tags`): `lower(btrim(...))`, a mesma de
+ * `fn_desempenho_negocios` e `fn_desempenho_grafias_da_tag` (migration 1057).
+ * Vazia ou só espaço = sem filtro (`null`). Duas réguas seriam um filtro que não
+ * acha a própria tag.
+ */
+export function normalizarTagDoFiltro(bruta: string | null | undefined): string | null {
+  if (typeof bruta !== "string") return null;
+  const limpa = bruta.trim().toLowerCase();
+  return limpa === "" ? null : limpa;
+}
+
 /** O que a rota aceita na query. Organização NUNCA vem daqui: vem da sessão. */
 export const filtroDaQuery = z.object({
   from: z.string().datetime({ offset: true }).optional(),
   to: z.string().datetime({ offset: true }).optional(),
   pipeline_id: z.string().uuid().optional(),
   owner_user_id: z.string().uuid().optional(),
+  // Tag do negócio. Normalizada aqui; acima do teto é 422, não corte silencioso.
+  tag: z
+    .string()
+    .transform((v) => normalizarTagDoFiltro(v))
+    .refine((v) => v === null || v.length <= TAG_MAXIMA, { message: "Tag longa demais." })
+    .optional(),
 });
 export type FiltroDaQuery = z.infer<typeof filtroDaQuery>;
 
@@ -102,6 +127,8 @@ export interface FiltrosDaTela {
   ate: string | null;
   funil: string | null;
   atendente: string | null;
+  /** Tag do negócio, já normalizada. Só a aba Negócios a aplica. Ausente = sem filtro. */
+  tag?: string | null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -117,6 +144,8 @@ export function lerFiltrosDaUrl(sp: { get(nome: string): string | null }): Filtr
   if (atalho === "personalizado" && (!de || !ate || de > ate)) atalho = "30d";
   const funil = UUID.test(sp.get("funil") ?? "") ? sp.get("funil") : null;
   const atendente = UUID.test(sp.get("atendente") ?? "") ? sp.get("atendente") : null;
+  const tagLida = normalizarTagDoFiltro(sp.get("tag"));
+  const tag = tagLida !== null && tagLida.length <= TAG_MAXIMA ? tagLida : null;
   return {
     aba,
     atalho,
@@ -124,6 +153,7 @@ export function lerFiltrosDaUrl(sp: { get(nome: string): string | null }): Filtr
     ate: atalho === "personalizado" ? ate : null,
     funil,
     atendente,
+    ...(tag ? { tag } : {}),
   };
 }
 
@@ -138,6 +168,7 @@ export function filtrosParaUrl(f: FiltrosDaTela): string {
   }
   if (f.funil) p.set("funil", f.funil);
   if (f.atendente) p.set("atendente", f.atendente);
+  if (f.tag) p.set("tag", f.tag);
   const s = p.toString();
   return s ? `?${s}` : "";
 }
@@ -163,6 +194,7 @@ export function queryDaApi(f: FiltrosDaTela, agora: Date = new Date()): string {
   const p = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
   if (f.funil) p.set("pipeline_id", f.funil);
   if (f.atendente) p.set("owner_user_id", f.atendente);
+  if (f.tag) p.set("tag", f.tag);
   return p.toString();
 }
 
@@ -199,4 +231,15 @@ export function progressoNaEtapa(stageId: string, etapasDoFunil: string[]): numb
 /** Dias inteiros entre dois instantes (nunca negativo). */
 export function diasEntre(inicio: Date, fim: Date): number {
   return Math.max(0, Math.floor((fim.getTime() - inicio.getTime()) / DIA_MS));
+}
+
+/**
+ * Um `text[]` do Postgres escrito à mão, cada item entre aspas, para o filtro
+ * `ov` da lista de negócios. O `.overlaps()` do cliente junta os itens com
+ * vírgula SEM aspas: uma tag com vírgula viraria duas, e o Postgres tiraria os
+ * espaços das pontas de " VIP " — justamente a grafia que a régua tem de achar.
+ */
+export function literalDeArrayDoPostgres(itens: readonly string[]): string {
+  const aspas = itens.map((i) => `"${i.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`);
+  return `{${aspas.join(",")}}`;
 }

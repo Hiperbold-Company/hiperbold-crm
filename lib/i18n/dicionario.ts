@@ -30222,6 +30222,12 @@ export const DICIONARIO: Traducoes = {
   "levado para": { es: "llevado a" },
   "Não foi possível levar este negócio.": { es: "No fue posible llevar este negocio." },
   "ficaram de fora pelo limite de 50 por vez. Selecione-os de novo para levar.": { es: "quedaron fuera por el límite de 50 por vez. Selecciónelos de nuevo para llevarlos." },
+  "Escolher o período": { es: "Elegir el período" },
+  "Clique no dia inicial e depois no final.": { es: "Haga clic en el día inicial y luego en el final." },
+  "Agora clique no dia final.": { es: "Ahora haga clic en el día final." },
+  "Tag do negócio": { es: "Etiqueta del negocio" },
+  "A tag vale só para a aba Negócios.": { es: "La etiqueta solo vale para la pestaña Negocios." },
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": { es: "La etiqueta del negocio no se aplica a Pérdidas ni a la Previsión." },
 };
 
 /**

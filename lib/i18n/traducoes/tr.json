@@ -12153,5 +12153,11 @@
   "levados para": "taşındı:",
   "levado para": "taşındı:",
   "Não foi possível levar este negócio.": "Bu fırsat taşınamadı.",
-  "ficaram de fora pelo limite de 50 por vez. Selecione-os de novo para levar.": "seferde 50 sınırı nedeniyle dışarıda kaldı. Taşımak için yeniden seçin."
+  "ficaram de fora pelo limite de 50 por vez. Selecione-os de novo para levar.": "seferde 50 sınırı nedeniyle dışarıda kaldı. Taşımak için yeniden seçin.",
+  "Escolher o período": "Dönemi seçin",
+  "Clique no dia inicial e depois no final.": "Önce başlangıç gününe, sonra bitiş gününe tıklayın.",
+  "Agora clique no dia final.": "Şimdi bitiş gününe tıklayın.",
+  "Tag do negócio": "Fırsat etiketi",
+  "A tag vale só para a aba Negócios.": "Etiket yalnızca Fırsatlar sekmesinde geçerlidir.",
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": "Fırsat etiketi Kayıplar ve Tahmin bölümlerine uygulanmaz."
 }

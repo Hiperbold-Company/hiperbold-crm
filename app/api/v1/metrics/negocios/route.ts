@@ -4,7 +4,8 @@
  * A conta é `fn_desempenho_negocios` (migration 0981), SECURITY INVOKER chamada com o client
  * da sessão: a RLS escopa o atendente ao que ele já vê. Filtro e papel em
  * `lib/metrics/rota-desempenho.ts`. O nome de cada pessoa do ranking vem de
- * `lib/metrics/nomes.ts` (só `full_name`). Read-only ⇒ sem audit.
+ * `lib/metrics/nomes.ts` (só `full_name`). A tag do negócio (`tag`, migration 1057)
+ * entra no SQL, para cartões, série e ranking usarem a mesma régua. Read-only ⇒ sem audit.
  */
 import { type NextRequest } from "next/server";
 
@@ -26,6 +27,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     p_to: pedido.to.toISOString(),
     p_pipeline: pedido.pipelineId ?? undefined,
     p_owner: pedido.ownerUserId ?? undefined,
+    p_tag: pedido.tag ?? undefined,
   });
   if (error) return falhaInterna("internal_error", error, { requestId: pedido.requestId });
 

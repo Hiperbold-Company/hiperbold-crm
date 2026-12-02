@@ -4,7 +4,8 @@
  * Desempenho — a área de inteligência de dados do CRM.
  *
  * Um filtro global (período, funil, atendente) na URL vale para as abas
- * Negócios, Origens e Atendimento. Atrito fica numa aba própria e NÃO segue o
+ * Negócios, Origens e Atendimento. A tag do negócio, também na URL, vale só para
+ * Negócios (a query das outras abas sai sem ela). Atrito fica numa aba própria e NÃO segue o
  * filtro: é o número do sistema inteiro, e quebrá-lo por pessoa convida a
  * otimização local que degrada o todo (doutrina §3.6).
  *
@@ -32,7 +33,8 @@ import { AbaNegocios } from "./AbaNegocios";
 import { AbaOrigens } from "./AbaOrigens";
 import { AgentesDeIaPanel } from "./AgentesDeIaPanel";
 import { AtritoPanel } from "./AtritoPanel";
-import { FiltrosDeDesempenho, type FunilDoFiltro } from "./FiltrosDeDesempenho";
+import { FiltrosDeDesempenho, type FunilDoFiltro, type TagDoFiltro } from "./FiltrosDeDesempenho";
+import { useDesempenhoNegocios } from "@/hooks/metrics/useDesempenho";
 import { CanaisPanel } from "./CanaisPanel";
 import { MetaDoMesPanel, type EstadoDaMeta } from "./MetaDoMesPanel";
 import { SeriePanel } from "./SeriePanel";
@@ -76,11 +78,20 @@ export function MetricsClient({
   // A janela é recalculada quando o filtro muda, não a cada render: a query
   // precisa ser estável para o cache não buscar de novo a todo instante.
   const chaveDosFiltros = filtrosParaUrl({ ...efetivos, aba: "negocios" });
-  const { query, janela } = useMemo(() => {
+  const { query, queryNegocios, janela } = useMemo(() => {
     const { from, to } = janelaDosFiltros(efetivos);
-    return { query: queryDaApi(efetivos), janela: { from: from.toISOString(), to: to.toISOString() } };
+    return {
+      query: queryDaApi({ ...efetivos, tag: null }),
+      queryNegocios: queryDaApi(efetivos),
+      janela: { from: from.toISOString(), to: to.toISOString() },
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chaveDosFiltros]);
+  // As opções do seletor de tag vêm da mesma leitura da aba Negócios (mesma
+  // chave de cache: não sai outra requisição).
+  const negocios = useDesempenhoNegocios(queryNegocios, filtros.aba === "negocios");
+  // Fora da aba a leitura não sai, mas o cache da mesma chave segue valendo.
+  const tagsDoFiltro: TagDoFiltro[] = negocios.data?.data.tags ?? [];
 
   // A meta é MENSAL e a janela é o mês corrente de quem está olhando a tela
   // (o mês é o dele, não um instante UTC — ver `lib/metas/periodo.ts`). Fixada
@@ -118,6 +129,8 @@ export function MetricsClient({
         funis={funis}
         podeEscolherAtendente={canCompare}
         currentUserId={currentUserId}
+        tags={tagsDoFiltro}
+        tagAplicavel={filtros.aba === "negocios"}
       />
 
       <Tabs value={filtros.aba} onValueChange={(v) => mudar({ ...filtros, aba: v as Aba })}>
@@ -143,7 +156,8 @@ export function MetricsClient({
                 metaReceita={metasDoMes.data?.data.meta_receita ?? null}
               />
               <AbaNegocios
-              query={query}
+              query={queryNegocios}
+              tagAtiva={!!efetivos.tag}
               janela={janela}
               funilEscolhido={!!efetivos.funil}
               podeVerPerdas={podeVerPerdas}

@@ -15709,5 +15709,11 @@
   "levados para": "moved to",
   "levado para": "moved to",
   "Não foi possível levar este negócio.": "Could not move this deal.",
-  "ficaram de fora pelo limite de 50 por vez. Selecione-os de novo para levar.": "were left out by the limit of 50 at a time. Select them again to move them."
+  "ficaram de fora pelo limite de 50 por vez. Selecione-os de novo para levar.": "were left out by the limit of 50 at a time. Select them again to move them.",
+  "Escolher o período": "Choose the period",
+  "Clique no dia inicial e depois no final.": "Click the start day and then the end day.",
+  "Agora clique no dia final.": "Now click the end day.",
+  "Tag do negócio": "Deal tag",
+  "A tag vale só para a aba Negócios.": "The tag only applies to the Deals tab.",
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": "The deal tag does not apply to Losses or the Forecast."
 }
