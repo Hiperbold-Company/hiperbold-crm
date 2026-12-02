@@ -15791,5 +15791,9 @@
   "Nenhuma conversa ou ligação nos outros números ainda.": "No conversations or calls on the other numbers yet.",
   "Recebida": "Received",
   "Atendida": "Answered",
-  "Cursor de paginação inválido.": "Invalid pagination cursor."
+  "Cursor de paginação inválido.": "Invalid pagination cursor.",
+  "Novo agente de voz": "New voice agent",
+  "Criar agente de voz": "Create voice agent",
+  "Ative um agente de voz para selecioná-lo aqui.": "Activate a voice agent to select it here.",
+  "Depois de criar, configure e ative o agente no editor de voz.": "After creating the agent, configure and activate it in the voice editor."
 }

@@ -149,14 +149,22 @@ function aplicarAcervoNaConfig(config: Record<string, unknown>, guardar: boolean
 }
 
 /**
- * Eventos do webhook POR SESSÃO — os mesmos que o webhook global do compose
- * assina (`WHATSAPP_HOOK_EVENTS` em docker-compose.prod.yml), e os mesmos que a
- * ingestão trata (`lib/waha/ingest.ts`). `state.change` está marcado como
- * obsoleto na doc do WAHA, mas segue reconhecido e a ingestão ainda o trata.
+ * Eventos do webhook POR SESSÃO — os que a ingestão trata (`lib/waha/ingest.ts`)
+ * e que o webhook global do compose também assina (`WHATSAPP_HOOK_EVENTS` em
+ * docker-compose.prod.yml). `state.change` está marcado como obsoleto na doc do
+ * WAHA, mas segue reconhecido e a ingestão ainda o trata.
+ *
+ * `call.received` fica DE FORA de propósito, embora o global o assine. A
+ * conferência do webhook da sessão compara esta lista com a config gravada no
+ * WAHA; acrescentar um evento aqui faria toda sessão existente divergir e cada
+ * número por QR ser reiniciado uma vez na próxima reconexão — por uma função
+ * (bloquear chamadas recebidas) que ainda está escondida. Por isso o bloqueio
+ * de chamadas depende do webhook GLOBAL: só recusa nas instalações em que o
+ * global está configurado e entrega `call.received` ao CRM.
  */
 export const EVENTOS_DO_WEBHOOK_DA_SESSAO = [
   "message.any", "message.ack", "message.edited", "message.revoked",
-  "message.reaction", "poll.vote", "session.status", "state.change", "call.received",
+  "message.reaction", "poll.vote", "session.status", "state.change",
 ] as const;
 
 /**

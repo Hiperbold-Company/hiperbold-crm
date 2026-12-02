@@ -249,6 +249,19 @@ export const agentCreateSchema = z
   .strict();
 export type AgentCreate = z.infer<typeof agentCreateSchema>;
 
+/**
+ * Criação de agente de VOZ (aba Telefone). A telefonia lê o próprio cadastro
+ * (`ai_agents.system_prompt`, `is_active`) e não usa versão: por isso só nome,
+ * descrição e prompt. Nasce desativado; quem liga é o editor de voz.
+ */
+export const agenteDeVozCreateSchema = agentCreateSchema
+  .pick({ description: true, system_prompt: true })
+  .extend({
+    channel: z.literal("voice"),
+    name: z.string().trim().min(2).max(120),
+  })
+  .strict();
+
 // ---------------------------------------------------------------------------
 // Placeholders disponíveis no system prompt (helper UI)
 // ---------------------------------------------------------------------------

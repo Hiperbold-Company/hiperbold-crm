@@ -37,28 +37,21 @@ import { definirBloqueioDeChamadas } from "./definirBloqueioDeChamadas";
 const USER = { id: "00000000-0000-4000-8000-000000000001", support: null, is_platform_admin: false };
 const ORG = "11111111-1111-4111-8111-111111111111";
 
-function adminQueGrava() {
-  const gravado = { updates: [] as Array<{ payload: unknown; id: unknown }>, leituras: 0 };
+/**
+ * O banco só pela RPC atômica (`fn_atualizar_setting_da_organizacao`): a action não lê nem regrava
+ * `settings` inteiro. `linhas` = o que a função devolve (0 = organização não encontrada).
+ */
+function adminQueGrava(opts: { linhas?: number; erro?: string } = {}) {
+  const gravado = { updates: [] as Array<Record<string, unknown>>, leituras: 0 };
   const admin = {
-    from(table: string) {
-      expect(table).toBe("organizations");
-      let payload: unknown = null;
-      const b: Record<string, unknown> = {};
-      b.select = () => b;
-      b.update = (p: unknown) => {
-        payload = p;
-        return b;
-      };
-      b.eq = (_col: string, id: unknown) => {
-        if (payload !== null) {
-          gravado.updates.push({ payload, id });
-          return Promise.resolve({ error: null });
-        }
-        gravado.leituras += 1;
-        return b;
-      };
-      b.maybeSingle = async () => ({ data: { settings: { plan: "pro", calls: { outra: 1 } } }, error: null });
-      return b;
+    from() {
+      gravado.leituras += 1;
+      throw new Error("a action não pode ler/regravar organizations direto");
+    },
+    rpc: async (nome: string, args: Record<string, unknown>) => {
+      expect(nome).toBe("fn_atualizar_setting_da_organizacao");
+      gravado.updates.push(args);
+      return opts.erro ? { data: null, error: { message: opts.erro } } : { data: opts.linhas ?? 1, error: null };
     },
   };
   return { admin, gravado };
@@ -111,9 +104,9 @@ describe("definirBloqueioDeChamadas", () => {
     const { admin, gravado } = adminQueGrava();
     mocks.createAdminClient.mockReturnValue(admin);
     expect(await definirBloqueioDeChamadas(true)).toEqual({ ok: true });
-    expect(gravado.updates).toEqual([
-      { payload: { settings: { plan: "pro", calls: { outra: 1, block_incoming: true } } }, id: ORG },
-    ]);
+    // Só a chave `calls.block_incoming`, na organização da sessão: o resto de `settings` nem passa pelo Node.
+    expect(gravado.updates).toEqual([{ p_org: ORG, p_caminho: ["calls", "block_incoming"], p_valor: true }]);
+    expect(gravado.leituras).toBe(0);
     expect(mocks.audit).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "calls.block_incoming_updated",
@@ -121,5 +114,15 @@ describe("definirBloqueioDeChamadas", () => {
         metadata: { ligado: true },
       }),
     );
+  });
+
+  it("falha do banco não audita e devolve erro_ao_gravar", async () => {
+    for (const opts of [{ erro: "fora do ar" }, { linhas: 0 }]) {
+      vi.clearAllMocks();
+      const { admin } = adminQueGrava(opts);
+      mocks.createAdminClient.mockReturnValue(admin);
+      expect(await definirBloqueioDeChamadas(false)).toEqual({ ok: false, error: "erro_ao_gravar" });
+      expect(mocks.audit).not.toHaveBeenCalled();
+    }
   });
 });

@@ -7397,5 +7397,9 @@
   "Recebida": "已接收",
   "Atendida": "已接听",
   "Cursor de paginação inválido.": "分页游标无效。",
-  "Não atendida": "未接听"
+  "Não atendida": "未接听",
+  "Novo agente de voz": "新建语音助手",
+  "Criar agente de voz": "创建语音助手",
+  "Ative um agente de voz para selecioná-lo aqui.": "请先启用一个语音助手，才能在这里选择。",
+  "Depois de criar, configure e ative o agente no editor de voz.": "创建后，请在语音编辑器中配置并启用该助手。"
 }

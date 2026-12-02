@@ -120,13 +120,17 @@ describe("os três composes assinam os mesmos eventos do canal por QR", () => {
 });
 
 /**
- * O webhook POR SESSÃO (`EVENTOS_DO_WEBHOOK_DA_SESSAO`) conta a mesma história
- * que o global do compose: sem `call.received` nele, a sessão que recebe pelo
- * webhook próprio nunca avisa da ligação e o bloqueio não recusa nada.
+ * O webhook POR SESSÃO (`EVENTOS_DO_WEBHOOK_DA_SESSAO`) NÃO assina
+ * `call.received`, de propósito. A conferência do webhook da sessão compara a
+ * lista com a config gravada no WAHA: um evento novo ali faria toda sessão
+ * existente divergir e cada número por QR ser reiniciado uma vez na próxima
+ * reconexão, por uma função (bloquear chamadas recebidas) que está escondida.
+ * O bloqueio depende do webhook GLOBAL do compose, vigiado acima. Quem quiser
+ * pôr o evento na sessão precisa antes resolver esse reinício em massa.
  */
-describe("o webhook da sessão assina a ligação recebida", () => {
-  it("EVENTOS_DO_WEBHOOK_DA_SESSAO inclui call.received", async () => {
+describe("o webhook da sessão não assina a ligação recebida", () => {
+  it("EVENTOS_DO_WEBHOOK_DA_SESSAO não inclui call.received", async () => {
     const { EVENTOS_DO_WEBHOOK_DA_SESSAO } = await import("@/lib/waha/client");
-    expect(EVENTOS_DO_WEBHOOK_DA_SESSAO).toContain("call.received");
+    expect(EVENTOS_DO_WEBHOOK_DA_SESSAO).not.toContain("call.received");
   });
 });

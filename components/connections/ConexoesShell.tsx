@@ -91,6 +91,7 @@ export function ConexoesShell({
   pareamentoQr = false,
   redesSociaisLiberadas = false,
   vozLiberada = false,
+  podeCriarAgenteDeVoz = false,
   cabecalho,
 }: {
   /** Só com a chave ligada: título e subtítulo da tela, que entram na faixa branca junto da busca. */
@@ -122,6 +123,8 @@ export function ConexoesShell({
    * `true` para a organização em acesso antecipado. Ausente = segue `funcaoOculta`.
    */
   vozLiberada?: boolean;
+  /** Papel admin, fora de acompanhamento só de leitura (calculado no servidor): a aba Telefone oferece criar agente de voz. */
+  podeCriarAgenteDeVoz?: boolean;
 }) {
   const t = useT();
   const router = useRouter();
@@ -402,6 +405,7 @@ export function ConexoesShell({
           bloqueio={bloqueio}
           graphParceiro={graphParceiro}
           wacallsConfigured={wacallsConfigured}
+          podeCriarAgenteDeVoz={podeCriarAgenteDeVoz}
           pareamentoQr={pareamentoQr}
           temConexaoOficial={lista.some((c) => c.tipo === "whatsapp_oficial" && c.via === "meta")}
           aoMudar={() => void atualizarGrade()}

@@ -21,8 +21,8 @@ import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { funcaoVisivel } from "@/lib/hiperbold/acesso-antecipado";
 import { supportWriteError } from "@/lib/impersonate/support";
-import { comBloqueioDeChamadas } from "@/lib/organizacao/bloqueio-de-chamadas";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 
 export type ResultadoBloqueioDeChamadas =
   | { ok: true }
@@ -49,18 +49,15 @@ export async function definirBloqueioDeChamadas(ligar: boolean): Promise<Resulta
   if (!funcaoVisivel("voz-whatsapp", org.orgId)) return { ok: false, error: "forbidden_role" };
   if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
 
-  const admin = createAdminClient();
-  const { data: atual, error: erroLeitura } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", org.orgId)
-    .maybeSingle();
-  if (erroLeitura) return { ok: false, error: "erro_ao_gravar" };
-
-  // `settings` é jsonb compartilhado: ler, mesclar e gravar preserva o que não é nosso.
-  const novo = comBloqueioDeChamadas(atual?.settings, entrada.data.ligar);
-  const { error } = await admin.from("organizations").update({ settings: novo }).eq("id", org.orgId);
-  if (error) return { ok: false, error: "erro_ao_gravar" };
+  // Gravação ATÔMICA de só `settings.calls.block_incoming` pela função do banco, que trava a
+  // linha: outro escritor de `settings` ao mesmo tempo não perde a chave dele, nem esta a nossa.
+  const gravou = await atualizarSettingDaOrganizacao(
+    createAdminClient(),
+    org.orgId,
+    ["calls", "block_incoming"],
+    entrada.data.ligar,
+  );
+  if (!gravou.ok) return { ok: false, error: "erro_ao_gravar" };
 
   await audit({
     action: "calls.block_incoming_updated",

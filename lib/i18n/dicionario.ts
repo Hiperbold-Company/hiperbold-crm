@@ -30307,6 +30307,10 @@ export const DICIONARIO: Traducoes = {
   "Recebida": { es: "Recibida" },
   "Atendida": { es: "Atendida" },
   "Cursor de paginação inválido.": { es: "Cursor de paginación inválido." },
+  "Novo agente de voz": { es: "Nuevo agente de voz" },
+  "Criar agente de voz": { es: "Crear agente de voz" },
+  "Ative um agente de voz para selecioná-lo aqui.": { es: "Activa un agente de voz para seleccionarlo aquí." },
+  "Depois de criar, configure e ative o agente no editor de voz.": { es: "Después de crearlo, configura y activa el agente en el editor de voz." },
 };
 
 /**

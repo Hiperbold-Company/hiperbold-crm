@@ -12239,5 +12239,9 @@
   "Nenhuma conversa ou ligação nos outros números ainda.": "Diğer numaralarda henüz konuşma ya da arama yok.",
   "Recebida": "Gelen",
   "Atendida": "Cevaplandı",
-  "Cursor de paginação inválido.": "Geçersiz sayfalama imleci."
+  "Cursor de paginação inválido.": "Geçersiz sayfalama imleci.",
+  "Novo agente de voz": "Yeni sesli asistan",
+  "Criar agente de voz": "Sesli asistan oluştur",
+  "Ative um agente de voz para selecioná-lo aqui.": "Burada seçmek için bir sesli asistanı etkinleştirin.",
+  "Depois de criar, configure e ative o agente no editor de voz.": "Oluşturduktan sonra asistanı ses düzenleyicide yapılandırıp etkinleştirin."
 }

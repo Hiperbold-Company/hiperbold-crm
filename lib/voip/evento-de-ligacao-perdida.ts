@@ -56,11 +56,64 @@ export interface ChamadaPerdida {
   endReason: string;
 }
 
-/** Publica `voice_call.missed`. Devolve `true` quando a linha foi gravada. */
+/**
+ * Janela de deduplicação: no máximo UM `voice_call.missed` por (organização,
+ * contato — ou número, quando o contato é desconhecido) a cada 30 minutos.
+ *
+ * Sem ela, quem liga repetidamente e deixa cair gera um evento e uma mensagem
+ * por chamada: esgota a cota diária do canal e, com identificador de chamada
+ * forjado, faria o WhatsApp sair em série para um terceiro. Quem ligou três
+ * vezes seguidas precisa de UMA resposta, não de três.
+ */
+export const JANELA_DE_DEDUPLICACAO_MS = 30 * 60 * 1000;
+
+/**
+ * Já houve aviso deste contato/número na janela? A consulta usa o índice
+ * `event_log_org_type_idx` (organização, tipo, data). Falha de leitura NÃO
+ * cala o aviso (devolve `false` com log): é rara, e perder a resposta a quem
+ * ligou é o defeito que o gatilho existe para consertar.
+ */
+async function avisoRecenteDaMesmaOrigem(admin: SupabaseClient, chamada: ChamadaPerdida): Promise<boolean> {
+  try {
+    const desde = new Date(Date.now() - JANELA_DE_DEDUPLICACAO_MS).toISOString();
+    let consulta = admin
+      .from("event_log")
+      .select("id")
+      .eq("organization_id", chamada.organizationId)
+      .eq("event_type", EVENTO_LIGACAO_PERDIDA)
+      .gte("created_at", desde);
+    if (chamada.contactId) consulta = consulta.eq("entity_id", chamada.contactId);
+    else if (chamada.peerPhone) consulta = consulta.eq("payload->>peer_phone", chamada.peerPhone);
+    // Sem contato e sem número, a origem é a própria organização: um aviso por janela.
+    const { data, error } = await consulta.limit(1);
+    if (error) throw new Error(error.message);
+    return (data ?? []).length > 0;
+  } catch (err) {
+    logger.warn("[voip.ligacao-perdida] não consegui conferir avisos recentes; publicando mesmo assim", {
+      organization_id: chamada.organizationId,
+      call_id: chamada.callId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return false;
+  }
+}
+
+/**
+ * Publica `voice_call.missed`. Devolve `true` quando a linha foi gravada e
+ * `false` quando não publicou — por falha ou porque o mesmo contato/número já
+ * teve aviso na janela de deduplicação.
+ */
 export async function publicarLigacaoPerdida(
   admin: SupabaseClient,
   chamada: ChamadaPerdida,
 ): Promise<boolean> {
+  if (await avisoRecenteDaMesmaOrigem(admin, chamada)) {
+    logger.info("[voip.ligacao-perdida] aviso já publicado para esta origem na janela; ignorado", {
+      organization_id: chamada.organizationId,
+      call_id: chamada.callId,
+    });
+    return false;
+  }
   try {
     const { error } = await admin.rpc("emit_event" as never, {
       p_event_type: EVENTO_LIGACAO_PERDIDA,

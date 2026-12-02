@@ -15,6 +15,7 @@ import { acessoAntecipado, funcaoVisivel } from "@/lib/hiperbold/acesso-antecipa
 import { marcaDasConexoes } from "@/lib/redesign/conexoes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
+import { supportWriteError } from "@/lib/impersonate/support";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Conexões" };
@@ -74,6 +75,11 @@ export default async function ConnectionsPage() {
         redesSociaisLiberadas={user.is_platform_admin || acessoAntecipado("conexao-redes-sociais", activeOrg.orgId)}
         // Chamada de voz pelo WhatsApp: oculta, salvo para a organização em acesso antecipado.
         vozLiberada={funcaoVisivel("voz-whatsapp", activeOrg.orgId)}
+        // Criar agente de voz pela aba Telefone (que segue oculta por `conexao-telefone`): o mesmo
+        // piso do POST /api/v1/ai/agents (admin) e nunca num acompanhamento só de leitura.
+        podeCriarAgenteDeVoz={
+          ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin && !supportWriteError(user.support, activeOrg.orgId)
+        }
       />
     </div>
   );
