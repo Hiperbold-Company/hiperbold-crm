@@ -28,6 +28,8 @@ import {
   type Combinador,
   type OperadorDaCondicao,
 } from "@/lib/followup/vocabulario";
+import { motivosDoFunil, opcoesDeMotivoDePerda, type OpcaoDeMotivo } from "@/lib/leads/motivos-de-perda-do-funil";
+import { rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
 import { Plus, Trash } from "@/lib/ui/icons";
 import { etapasPorFunil, nomeDaEtapa } from "@/hooks/followup/useEtapasDeGatilho";
 import { useT } from "@/hooks/i18n/useT";
@@ -85,6 +87,11 @@ export function ConditionForm({
   const t = useT();
   const { etapas, carregando: etapasCarregando, falhou: etapasFalharam, nomes } = useEtapasDoFluxo();
   const funis = etapasPorFunil(etapas);
+  // Os motivos de perda EFETIVOS: o `settings` de cada funil já chega com a lista da ORGANIZAÇÃO
+  // (1021). Organização ainda no legado tem uma lista por funil — a união não perde nenhuma.
+  const opcoesDeMotivo = opcoesDeMotivoDePerda([
+    ...new Set(funis.flatMap((f) => motivosDoFunil(f.etapas[0]?.settingsDoFunil ?? null))),
+  ]);
   const [combinator, setCombinator] = useState(config.combinator);
   const [branching, setBranching] = useState<Branching>(config.branching ?? "combined");
   const [checks, setChecks] = useState(config.checks as Check[]);
@@ -330,6 +337,16 @@ export function ConditionForm({
                 falhou={etapasFalharam}
                 onEscolher={(stageId) => trocarValor(idx, stageId)}
               />
+            ) : CAMPOS_DA_CONDICAO[check.field].tipoDeValor === "motivo" ? (
+              // O motivo é ESCOLHIDO da lista da organização, nunca digitado: o
+              // motor compara pela chave do motivo, e a lista é a mesma do card.
+              <ValorDeMotivo
+                valor={String(check.value).trim()}
+                opcoes={opcoesDeMotivo}
+                carregando={etapasCarregando}
+                falhou={etapasFalharam}
+                onEscolher={(motivo) => trocarValor(idx, motivo)}
+              />
             ) : CAMPOS_DA_CONDICAO[check.field].tipoDeValor === "dias" ? (
               // DUAS entradas, porque a regra de data tem duas partes: QUAL
               // campo do negócio guarda a data, e QUANTOS dias de prazo. Sem a
@@ -492,5 +509,57 @@ function ValorDeEtapa({
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * O seletor de motivo da perda da regra. As opções são a lista da organização mais «Outro
+ * motivo» (`opcoesDeMotivoDePerda`, que nunca oferece o motivo de sistema da troca de funil). Valor
+ * gravado que não está na lista aparece como AVISO: o motivo pode ter sido renomeado ou apagado.
+ */
+function ValorDeMotivo({
+  valor,
+  opcoes,
+  carregando,
+  falhou,
+  onEscolher,
+}: {
+  valor: string;
+  opcoes: OpcaoDeMotivo[];
+  carregando: boolean;
+  falhou: boolean;
+  onEscolher: (motivo: string) => void;
+}) {
+  const t = useT();
+  const rotulo = (o: OpcaoDeMotivo) => (o.doFunil ? o.valor : t(rotuloDoMotivoDePerda(o.valor)));
+  // Enquanto a lista não chegou, as opções seriam os motivos de fábrica — não a lista da empresa.
+  const prontas = !carregando && !falhou;
+  const conhecido = opcoes.some((o) => o.valor === valor);
+  return (
+    <div className="grid gap-1">
+      <Select value={prontas && conhecido ? valor : ""} onValueChange={onEscolher} disabled={!prontas}>
+        <SelectTrigger aria-label={t("Motivo da perda")} data-testid="regra-motivo-da-perda">
+          <SelectValue placeholder={carregando ? t("Carregando motivos…") : t("Escolha o motivo")} />
+        </SelectTrigger>
+        <SelectContent>
+          {prontas &&
+            opcoes.map((o) => (
+              <SelectItem key={o.valor} value={o.valor}>
+                {rotulo(o)}
+              </SelectItem>
+            ))}
+        </SelectContent>
+      </Select>
+      {falhou && (
+        <p className="text-xs text-warning-fg" data-testid="regra-motivos-indisponiveis">
+          {t("Não consegui carregar os motivos de perda agora. O que estava escolhido continua salvo — recarregue a página para escolher outro.")}
+        </p>
+      )}
+      {prontas && valor !== "" && !conhecido && (
+        <p className="text-xs text-warning-fg" data-testid="regra-motivo-solto">
+          {`“${rotuloDoMotivoDePerda(valor)}” ${t("não está mais na lista de motivos de perda da empresa. Escolha outro — do jeito que está, esta regra só vale para negócios perdidos com esse texto.")}`}
+        </p>
+      )}
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 import type {JobClaim} from "@/lib/agent-engine/queue/claim";
 import { carregarFatosDaAutomacaoPg } from "@/lib/automacoes/carregar-fatos-pg";
+import { motivoDoNegocioPerdido } from "@/lib/leads/motivo-da-perda";
 import { assertAgendaEffectPg } from "@/lib/agenda/efeito";
 import { isFollowupCasRecusado, parseServiceBoundary, StaleServiceBoundaryError } from "@/lib/atendimento/fronteira";
 import { requireCurrentServiceBoundary } from "@/lib/atendimento/fronteira-server";
@@ -389,8 +390,10 @@ export function createPgAdminClient(pool: pg.Pool): TurnBridgeAdminClient {
         stage_id: string | null;
         tags: string[];
         custom_fields: Record<string, unknown> | null;
+        status: string | null;
+        lost_reason: string | null;
       }>(
-        `select stage_id, tags, custom_fields from crm_leads where organization_id = $1 and contact_id = $2
+        `select stage_id, tags, custom_fields, status, lost_reason from crm_leads where organization_id = $1 and contact_id = $2
          order by updated_at desc limit 1`,
         [orgId, contactId],
       );
@@ -401,6 +404,8 @@ export function createPgAdminClient(pool: pg.Pool): TurnBridgeAdminClient {
       const lead = leads[0];
       return {
         lead_stage: lead?.stage_id ?? null,
+        // Motivo da perda do MESMO card que a etapa, só com o negócio perdido (ver `engine.ts`).
+        lost_reason: motivoDoNegocioPerdido(lead),
         tags: lead?.tags ?? [],
         contact_name: contacts[0]?.name ?? null,
         custom_fields: lead?.custom_fields ?? {},

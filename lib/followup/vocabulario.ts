@@ -38,6 +38,7 @@
  * próprio schema (Zod) e dos tipos de `node-handlers.ts` — nenhuma cópia à mão.
  */
 import type { z } from "zod";
+import { rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
 import type { PrioridadeDaTarefa } from "@/lib/tarefas/tipos";
 
 import type { TriggerConfig } from "./api-schemas";
@@ -91,7 +92,7 @@ export function opcoes<K extends string>(mapa: Record<K, string>): ReadonlyArray
  * `stage_id` (um UUID, veja `engine.ts` → `loadLeadFacts`), então um campo de
  * texto livre pede ao dono da clínica que digite um identificador interno.
  */
-export type TipoDeValor = "etapa" | "etiqueta" | "numero" | "texto" | "dias";
+export type TipoDeValor = "etapa" | "etiqueta" | "numero" | "texto" | "dias" | "motivo";
 
 export interface CampoDeCondicao {
   rotulo: string;
@@ -107,6 +108,9 @@ export const CAMPOS_DA_CONDICAO: Record<CampoDaCondicao, CampoDeCondicao> = {
   // do negócio (`key`), e o que a tela pede é "quantos dias". Ver
   // `condicao-por-data.ts`.
   lead_date: { rotulo: "Data de um campo do negócio", tipoDeValor: "dias" },
+  // O motivo da perda: escolhido da lista da ORGANIZAÇÃO (1021) + «Outro motivo», comparado pela
+  // chave do motivo (`chaveDoMotivoDePerda`).
+  lost_reason: { rotulo: "Motivo da perda", tipoDeValor: "motivo" },
 };
 
 // ─── condição: o par (campo, operador) ───────────────────────────────────
@@ -178,6 +182,10 @@ function diasEmPalavras(valor: string | number): string {
 
 const AVISO_SO_DATA =
   "«já passou há» e «falta» existem só para a regra de data de um campo do negócio.";
+
+/** O motivo é comparado pelo nome INTEIRO: «contém» prometeria busca de pedaço, que o motor não faz. */
+const AVISO_SO_MOTIVO =
+  "O motivo da perda é comparado pelo nome inteiro: use «é» ou «não é», como no card do negócio.";
 
 const COMPARADORES: Record<CampoDaCondicao, Record<OperadorDaCondicao, Comparador>> = {
   // "O negócio", nunca "o lead": `lead` é valor de wire do grafo (alvo das
@@ -399,6 +407,45 @@ const COMPARADORES: Record<CampoDaCondicao, Record<OperadorDaCondicao, Comparado
       aviso: AVISO_DATA_PEDE_PRAZO,
     },
   },
+  /**
+   * O MOTIVO DA PERDA. «não é» é o par da Repescagem («fale com todo mundo, menos com quem comprou
+   * com a concorrência»), com uma consequência declarada: negócio SEM motivo gravado (ou não
+   * perdido) não passa por ele — ausência não prova a negativa (`node-handlers.ts` → `evaluateCheck`).
+   */
+  lost_reason: {
+    eq: { rotulo: "é", frase: (v) => `O motivo da perda é ${aspas(v)}`, oferecido: true },
+    neq: { rotulo: "não é", frase: (v) => `O motivo da perda não é ${aspas(v)}`, oferecido: true },
+    contains: {
+      rotulo: "contém",
+      frase: (v) => `O motivo da perda contém ${aspas(v)}`,
+      oferecido: false,
+      aviso: AVISO_SO_MOTIVO,
+    },
+    gte: {
+      rotulo: "é pelo menos",
+      frase: (v) => `O motivo da perda é pelo menos ${aspas(v)}`,
+      oferecido: false,
+      aviso: AVISO_SO_NUMERO,
+    },
+    lte: {
+      rotulo: "é no máximo",
+      frase: (v) => `O motivo da perda é no máximo ${aspas(v)}`,
+      oferecido: false,
+      aviso: AVISO_SO_NUMERO,
+    },
+    passou_ha: {
+      rotulo: "já passou há",
+      frase: (v) => `O motivo da perda já passou há ${diasEmPalavras(v)}`,
+      oferecido: false,
+      aviso: AVISO_SO_DATA,
+    },
+    falta_para: {
+      rotulo: "falta",
+      frase: (v) => `Falta ${diasEmPalavras(v)} para o motivo da perda`,
+      oferecido: false,
+      aviso: AVISO_SO_DATA,
+    },
+  },
 };
 
 /** Como se lê o par (campo, operador). Total: todo par salvo tem descrição, mesmo o que não se oferece mais. */
@@ -436,6 +483,8 @@ export function fraseDaCondicao(
 }
 
 function valorExibido(campo: CampoDaCondicao, valor: string | number, nomes: NomesDeValor): string | number {
+  // O motivo canônico é gravado pela chave (`price`): a frase mostra o rótulo («Preço»).
+  if (campo === "lost_reason" && !semValor(valor)) return rotuloDoMotivoDePerda(String(valor).trim());
   if (campo !== "lead_stage" || semValor(valor)) return valor;
   const texto = String(valor).trim();
   const nome = nomes.etapa?.(texto);

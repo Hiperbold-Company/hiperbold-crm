@@ -7341,5 +7341,14 @@
   "Não escreva dados pessoais no motivo.": "请勿在原因中填写个人数据。",
   "Este contato não tem documento cadastrado.": "该联系人没有登记证件。",
   "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": "无法在审计日志中记录此次查看，因此未显示证件。请重试。",
-  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "目前无法核对数据删除请求（LGPD），因此未导入任何联系人。请几分钟后重试。"
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "目前无法核对数据删除请求（LGPD），因此未导入任何联系人。请几分钟后重试。",
+  "Carregando motivos…": "正在加载原因…",
+  "O motivo da perda é comparado pelo nome inteiro: use «é» ou «não é», como no card do negócio.": "流失原因按完整名称比较：请像在商机卡片上一样使用«是»或«不是»。",
+  "Não consegui carregar os motivos de perda agora. O que estava escolhido continua salvo — recarregue a página para escolher outro.": "暂时无法加载流失原因。已选内容仍会保存——请刷新页面以选择其他原因。",
+  "não está mais na lista de motivos de perda da empresa. Escolha outro — do jeito que está, esta regra só vale para negócios perdidos com esse texto.": "已不在公司的流失原因列表中。请选择其他原因——按当前设置，此规则只适用于以该文本流失的商机。",
+  "Só negócios deste funil (opcional)": "仅限此销售漏斗中的商机（可选）",
+  "Qualquer funil": "任意销售漏斗",
+  "Só negócios com esta etiqueta (opcional)": "仅限带有此标签的商机（可选）",
+  "Qualquer etiqueta": "任意标签",
+  "Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.": "留空则适用于任意销售漏斗和任意标签。标签不区分大小写。"
 }

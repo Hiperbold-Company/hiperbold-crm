@@ -1,5 +1,6 @@
 import type { VariaveisDoModelo } from "@/lib/channels/meta/variaveis-do-fluxo";
 import type { JobClaim } from "@/lib/agent-engine/queue/claim";
+import { motivoDoNegocioPerdido } from "@/lib/leads/motivo-da-perda";
 import { assertAgendaEffectSupabase } from "@/lib/agenda/efeito";
 import { AgendaPuladoError } from "@/lib/agenda/escolha-no-envio";
 import { escolhaDoFluxo } from "@/lib/agenda/escolha-no-envio-leitura";
@@ -197,6 +198,12 @@ export interface AdminClient {
   loadLeadFacts(orgId: string, contactId: string, pipelineId?: string | null): Promise<{
     lead_stage: string | null;
     tags: string[];
+    /**
+     * O motivo da perda do negócio, para a condição «Motivo da perda». `null` quando o negócio não
+     * está PERDIDO (aberto, ganho ou reaberto: a coluna pode ter sobrado de uma perda desfeita) ou não
+     * tem motivo. Opcional no adaptador de teste: ausente é ausência, e o motor responde `false`.
+     */
+    lost_reason?: string | null;
     contact_name?: string | null;
     custom_fields?: Record<string, unknown>;
   }>;
@@ -1299,6 +1306,8 @@ async function processarUmPasso(
   const lead: LeadFacts = {
     fuso: fusoDaOrg,
     lead_stage: leadRow.lead_stage,
+    // Só a LINHA do negócio, nunca o histórico: motivo é dado do card.
+    lost_reason: leadRow.lost_reason ?? null,
     tags: leadRow.tags,
     steps_taken: enrollment.steps_taken,
     // Preenchido LOGO ABAIXO, depois que os eventos forem lidos: o desfecho do
@@ -1898,7 +1907,7 @@ export function createSupabaseAdminClient(
       // contato, quem decide não pode ser quem mudou por último.
       const doContato = admin
         .from("crm_leads")
-        .select("stage_id, tags, custom_fields")
+        .select("stage_id, tags, custom_fields, status, lost_reason")
         .eq("organization_id", orgId)
         .eq("contact_id", contactId);
       const [{ data: lead, error: leadErr }, { data: contact, error: contactErr }] = await Promise.all([
@@ -1916,6 +1925,9 @@ export function createSupabaseAdminClient(
           : {};
       return {
         lead_stage: lead?.stage_id ?? null,
+        // O motivo vem da MESMA linha que a etapa, e só vale com o negócio PERDIDO (reabrir não
+        // limpa a coluna): «motivo é X» nunca casa com negócio aberto.
+        lost_reason: motivoDoNegocioPerdido(lead),
         tags: lead?.tags ?? [],
         contact_name: contact?.name ?? null,
         custom_fields: custom,

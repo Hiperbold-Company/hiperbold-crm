@@ -12185,5 +12185,14 @@
   "Não escreva dados pessoais no motivo.": "Gerekçeye kişisel veri yazmayın.",
   "Este contato não tem documento cadastrado.": "Bu kişinin kayıtlı belgesi yok.",
   "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": "Görüntüleme denetim kaydına yazılamadı, bu yüzden belge gösterilmedi. Tekrar deneyin.",
-  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "Veri silme talepleri (LGPD) şu anda kontrol edilemedi, bu yüzden hiçbir kişi içe aktarılmadı. Birkaç dakika sonra tekrar deneyin."
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "Veri silme talepleri (LGPD) şu anda kontrol edilemedi, bu yüzden hiçbir kişi içe aktarılmadı. Birkaç dakika sonra tekrar deneyin.",
+  "Carregando motivos…": "Nedenler yükleniyor…",
+  "O motivo da perda é comparado pelo nome inteiro: use «é» ou «não é», como no card do negócio.": "Kayıp nedeni tam adıyla karşılaştırılır: fırsat kartındaki gibi «eşittir» veya «eşit değildir» kullanın.",
+  "Não consegui carregar os motivos de perda agora. O que estava escolhido continua salvo — recarregue a página para escolher outro.": "Kayıp nedenleri şu anda yüklenemedi. Seçili olan kayıtlı kalır — başka birini seçmek için sayfayı yenileyin.",
+  "não está mais na lista de motivos de perda da empresa. Escolha outro — do jeito que está, esta regra só vale para negócios perdidos com esse texto.": "artık şirketin kayıp nedenleri listesinde değil. Başka birini seçin — bu haliyle kural yalnızca bu metinle kaybedilen fırsatlar için geçerlidir.",
+  "Só negócios deste funil (opcional)": "Yalnızca bu hunideki fırsatlar (isteğe bağlı)",
+  "Qualquer funil": "Herhangi bir huni",
+  "Só negócios com esta etiqueta (opcional)": "Yalnızca bu etikete sahip fırsatlar (isteğe bağlı)",
+  "Qualquer etiqueta": "Herhangi bir etiket",
+  "Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.": "Boş bırakılırsa her huni ve her etiket için geçerlidir. Etiketteki büyük/küçük harf fark etmez."
 }

@@ -582,6 +582,9 @@ export const legacyConditionCheckSchema = z
       // `condicao-por-data.ts`. É o que permite perguntar "o período de teste
       // terminou?", que nenhum dos quatro campos acima alcança.
       'lead_date',
+      // O motivo da PERDA do negócio — ver `node-handlers.ts` → `evaluateCheck`. Comparado pela
+      // chave do motivo (`chaveDoMotivoDePerda`), nunca pelo texto digitado.
+      'lost_reason',
     ]),
     op: z.enum(['eq', 'neq', 'gte', 'lte', 'contains', ...OPS_DE_DATA]),
     value: z.union([z.string(), z.number()]),

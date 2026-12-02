@@ -1,6 +1,7 @@
 import { IDIOMA_PADRAO, type Idioma } from "@/lib/i18n/idiomas";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { CANONICAL_LOST_REASONS } from "@/lib/schemas/leads";
+import { motivoNormalizado } from "@/lib/leads/motivos-da-organizacao-regua";
+import { CANONICAL_LOST_REASONS, rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
 
 /**
  * O MOTIVO DA PERDA — o ponto de decisão único de quem escreve ETAPA (issue #917).
@@ -153,6 +154,38 @@ export function detalheDoMotivoOutro(
   if ((motivo ?? "").trim() !== "other") return null;
   const limpo = (detalhe ?? "").trim();
   return limpo.length > 0 ? limpo.slice(0, DETALHE_DO_MOTIVO_MAX) : null;
+}
+
+/**
+ * O MOTIVO COMPARADO PELA CHAVE, NUNCA PELO TEXTO COMO VEIO (condição «Motivo da perda» do
+ * follow-up, portada do oficial e adaptada à 1021).
+ *
+ * `crm_leads.lost_reason` guarda a chave canônica (`price`, `other`) ou o rótulo da lista da
+ * ORGANIZAÇÃO (`Comprou com outro corretor`). A lista da organização não tem id: o identificador
+ * estável é a chave canônica ou o rótulo normalizado com a MESMA régua da fusão da 1021
+ * (`motivoNormalizado`: maiúsculas e espaços não contam). O canônico vira o rótulo pt-BR antes, então
+ * «Preço» e `price` são o mesmo motivo. «Outro motivo» compara como `other`; o detalhe livre nunca
+ * entra aqui (ele vai à timeline, não à coluna).
+ *
+ * `null`/vazio devolve `null`: motivo AUSENTE não é motivo nenhum, e quem compara trata `null` como
+ * «não sei» — nunca como «não é X».
+ */
+export function chaveDoMotivoDePerda(valor: string | null | undefined): string | null {
+  const limpo = valor?.trim();
+  if (!limpo) return null;
+  return motivoNormalizado(rotuloDoMotivoDePerda(limpo));
+}
+
+/**
+ * O motivo da perda que uma condição pode ler: só o do negócio PERDIDO. Reabrir não limpa a coluna,
+ * então o negócio aberto, ganho ou reaberto devolve `null` (= «não sei»), nunca o motivo velho.
+ */
+export function motivoDoNegocioPerdido(
+  lead: { status?: string | null; lost_reason?: string | null } | null | undefined,
+): string | null {
+  if (lead?.status !== "lost") return null;
+  const motivo = lead.lost_reason?.trim();
+  return motivo ? motivo : null;
 }
 
 /** Esta etapa fecha o negócio como PERDA? (Coluna do banco, nunca o nome da etapa.) */

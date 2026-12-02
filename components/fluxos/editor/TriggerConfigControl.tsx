@@ -92,6 +92,10 @@ interface TriggerFormState {
   /** A pausa conta do último ENVIO deste fluxo (e não da última mensagem do cliente). */
   pauseFromLastSend: boolean;
   stageId: string;
+  /** Filtro do gatilho "negócio criado": funil do card (vazio = qualquer funil). */
+  leadPipelineId: string;
+  /** Filtro do gatilho "negócio criado": etiqueta do card (vazio = qualquer etiqueta). */
+  leadTag: string;
   cancelOnReply: boolean;
   eventTypeIds: string[];
 }
@@ -153,6 +157,8 @@ function parseTriggerConfig(raw: Record<string, unknown>): TriggerFormState {
       reentry_pause_basis?: string;
       max_enrollments_por_contato?: number;
       exige_resposta_da_equipe?: boolean;
+      pipeline_id?: string;
+      tag?: string;
     } | undefined) ?? {};
   const minutosRetorno =
     kind === "inbound_after_silence" && typeof params.threshold_minutes === "number"
@@ -183,9 +189,14 @@ function parseTriggerConfig(raw: Record<string, unknown>): TriggerFormState {
         : 0,
     exigeResposta: kind === "silence" && params.exige_resposta_da_equipe === true,
     stageId: kind === "stage_change" && typeof params.stage_id === "string" ? params.stage_id : "",
+    leadPipelineId: kind === "lead_created" && typeof params.pipeline_id === "string" ? params.pipeline_id : "",
+    leadTag: kind === "lead_created" && typeof params.tag === "string" ? params.tag : "",
     cancelOnReply: raw.cancel_on_reply === true,
   };
 }
+
+/** Valor do item «Qualquer funil» no seletor: o Select não aceita valor vazio. */
+const QUALQUER_FUNIL = "__qualquer__";
 
 function toTriggerConfig(form: TriggerFormState): Record<string, unknown> {
   const cancelOnReply = form.cancelOnReply ? { cancel_on_reply: true } : {};
@@ -209,7 +220,15 @@ function toTriggerConfig(form: TriggerFormState): Record<string, unknown> {
   // todo fluxo armado assim.
   if (form.kind === "case_opened") return { kind: "case_opened", ...cancelOnReply };
   if (form.kind === "webhook") return { kind: "webhook", ...cancelOnReply };
-  if (form.kind === "lead_created") return { kind: "lead_created", ...cancelOnReply };
+  if (form.kind === "lead_created") {
+    // Filtro vazio NÃO grava `params`: o fluxo sem filtro continua com o fio de sempre.
+    const tag = form.leadTag.trim();
+    const params = {
+      ...(form.leadPipelineId ? { pipeline_id: form.leadPipelineId } : {}),
+      ...(tag ? { tag } : {}),
+    };
+    return { kind: "lead_created", ...(Object.keys(params).length > 0 ? { params } : {}), ...cancelOnReply };
+  }
 
   const segments = form.segments
     .split(",")
@@ -369,7 +388,9 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
       (form.thresholdValor !== saved.thresholdValor ||
         form.thresholdUnidade !== saved.thresholdUnidade ||
         form.segments !== saved.segments)) ||
-    (form.kind === "stage_change" && form.stageId !== saved.stageId);
+    (form.kind === "stage_change" && form.stageId !== saved.stageId) ||
+    (form.kind === "lead_created" &&
+      (form.leadPipelineId !== saved.leadPipelineId || form.leadTag.trim() !== saved.leadTag.trim()));
 
   const onSave = () => {
     if (thresholdInvalid || stageInvalid) return;
@@ -508,6 +529,38 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
                 {t(
                   "Quem escreveu pode receber a resposta do agente no mesmo instante — sem espera, saem duas mensagens juntas.",
                 )}
+              </p>
+              {/* Filtro opcional: só um fluxo fica vivo por contato, então o card do funil errado
+                  inscrevia o contato no fluxo errado e travava o certo. */}
+              <Label htmlFor="trigger-lead-pipeline">{t("Só negócios deste funil (opcional)")}</Label>
+              <Select
+                value={form.leadPipelineId || QUALQUER_FUNIL}
+                onValueChange={(v) => setForm((f) => ({ ...f, leadPipelineId: v === QUALQUER_FUNIL ? "" : v }))}
+                disabled={etapasCarregando}
+              >
+                <SelectTrigger id="trigger-lead-pipeline" data-testid="trigger-lead-pipeline-select">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={QUALQUER_FUNIL}>{t("Qualquer funil")}</SelectItem>
+                  {funis.map((funil) => (
+                    <SelectItem key={funil.id} value={funil.id}>
+                      {funil.nome}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Label htmlFor="trigger-lead-tag">{t("Só negócios com esta etiqueta (opcional)")}</Label>
+              <Input
+                id="trigger-lead-tag"
+                data-testid="trigger-lead-tag"
+                maxLength={40}
+                placeholder={t("Qualquer etiqueta")}
+                value={form.leadTag}
+                onChange={(e) => setForm((f) => ({ ...f, leadTag: e.target.value }))}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t("Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.")}
               </p>
             </div>
           )}

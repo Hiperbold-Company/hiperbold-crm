@@ -15738,5 +15738,13 @@
   "Não escreva dados pessoais no motivo.": "Don't write personal data in the reason.",
   "Este contato não tem documento cadastrado.": "This contact has no document on file.",
   "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": "The view couldn't be recorded in the audit log, so the document wasn't shown. Try again.",
-  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "We couldn't check data deletion requests (LGPD) right now, so no contact was imported. Try again in a few minutes."
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "We couldn't check data deletion requests (LGPD) right now, so no contact was imported. Try again in a few minutes.",
+  "Carregando motivos…": "Loading reasons…",
+  "O motivo da perda é comparado pelo nome inteiro: use «é» ou «não é», como no card do negócio.": "The loss reason is compared by its full name: use «is» or «is not», as on the deal card.",
+  "Não consegui carregar os motivos de perda agora. O que estava escolhido continua salvo — recarregue a página para escolher outro.": "I couldn't load the loss reasons right now. What was chosen is still saved — reload the page to choose another.",
+  "não está mais na lista de motivos de perda da empresa. Escolha outro — do jeito que está, esta regra só vale para negócios perdidos com esse texto.": "is no longer in the company's list of loss reasons. Choose another — as it is, this rule only applies to deals lost with that text.",
+  "Só negócios deste funil (opcional)": "Only deals in this pipeline (optional)",
+  "Só negócios com esta etiqueta (opcional)": "Only deals with this tag (optional)",
+  "Qualquer etiqueta": "Any tag",
+  "Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.": "Leave blank to apply to any pipeline and any tag. Uppercase and lowercase in the tag make no difference."
 }

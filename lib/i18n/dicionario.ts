@@ -30254,6 +30254,14 @@ export const DICIONARIO: Traducoes = {
   "Este contato não tem documento cadastrado.": { es: "Este contacto no tiene documento registrado." },
   "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": { es: "No fue posible registrar la consulta en la auditoría, así que el documento no se mostró. Inténtelo de nuevo." },
   "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": { es: "No fue posible verificar ahora las solicitudes de eliminación de datos (LGPD), así que no se importó ningún contacto. Inténtelo de nuevo en unos minutos." },
+  "Carregando motivos…": { es: "Cargando motivos…" },
+  "O motivo da perda é comparado pelo nome inteiro: use «é» ou «não é», como no card do negócio.": { es: "El motivo de pérdida se compara por el nombre completo: use «es» o «no es», como en la tarjeta del negocio." },
+  "Não consegui carregar os motivos de perda agora. O que estava escolhido continua salvo — recarregue a página para escolher outro.": { es: "No pude cargar los motivos de pérdida ahora. Lo que estaba elegido sigue guardado: recargue la página para elegir otro." },
+  "não está mais na lista de motivos de perda da empresa. Escolha outro — do jeito que está, esta regra só vale para negócios perdidos com esse texto.": { es: "ya no está en la lista de motivos de pérdida de la empresa. Elija otro: tal como está, esta regla solo vale para negocios perdidos con ese texto." },
+  "Só negócios deste funil (opcional)": { es: "Solo negocios de este embudo (opcional)" },
+  "Só negócios com esta etiqueta (opcional)": { es: "Solo negocios con esta etiqueta (opcional)" },
+  "Qualquer etiqueta": { es: "Cualquier etiqueta" },
+  "Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.": { es: "En blanco vale para cualquier embudo y cualquier etiqueta. Mayúsculas y minúsculas en la etiqueta no hacen diferencia." },
 };
 
 /**
