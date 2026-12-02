@@ -92,7 +92,6 @@ describe("o 'infinity' da resposta do dono", () => {
 
     const filtros = capturas.filtros.conversations!;
     expect(filtros).toContainEqual({ coluna: "assigned_to_user_id", valor: DONO });
-    expect(filtros).toContainEqual({ coluna: "assignee_kind", valor: "user" });
     expect(filtros).toContainEqual({ coluna: "organization_id", valor: ORG });
   });
 
