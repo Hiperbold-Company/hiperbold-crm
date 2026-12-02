@@ -117,6 +117,8 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 - **Voz, gatilho "ligação não atendida" (02/12):** hoje ele existe nas Regras (com o campo de horas para não repetir) e aparece na lista das Automações novas sem o campo de horas. Decidir: o gatilho entra completo nas Automações novas (com horas), ou fica só nas Regras por enquanto.
 - **Voz, prévia da voz no agente (02/12):** a prévia de voz só existe na tela de provedores; decidir se a aba Voz do agente também deve ter o botão de ouvir a voz escolhida, e se os nomes de modelo/voz devem aparecer com rótulo amigável em vez do código (ex.: "marin").
 
+- **Limite por minuto nas leituras por chave que já existiam (02/12):** pronto na branch `fix/teto-de-leitura-por-chave` (ef. commit do dia), NÃO juntado. Com ele, a lista de contatos, os tipos de atendimento e a prospecção lidos por chave de API passam a ter limite (60 por minuto por chave, ou o do plano), dividido com o MCP. Risco: integração de cliente que lê contatos em volume (n8n da CBEXS e outros) passa a receber 429 e precisa esperar. Decidir: juntar como está, juntar com limite maior para leitura, ou deixar fora.
+
 ## Atenção na publicação
 
 - **Migration 1068 (custo do produto só para gerente): ordem invertida.** Publicar o código primeiro, conferir o deploy, e só então aplicar a 1068 no banco de produção. As demais migrations seguem a regra de sempre (banco antes do deploy).
