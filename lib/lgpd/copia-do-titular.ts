@@ -97,6 +97,8 @@ export const O_QUE_FICA = {
   honorarios_parcelas: "as parcelas que ele paga",
   cadencias_inscricoes: "as sequências de e-mail nas quais foi inscrito, autorização de abertura e descadastro",
   cadencias_eventos: "os envios, aberturas e paradas registrados sobre ele, sem metadados internos do provedor",
+  cadencias_destinatarios: "cada e-mail de sequência enviado a ele, com a data e o passo",
+  cadencias_descadastros: "o pedido para não receber mais e-mails de sequência, com a data e a origem",
   lead_field_proposals:
     "os campos que a IA leu num documento do negocio dele e propos para o card (o documento e os valores ficam no anexo)",
   orders: "os pedidos dele na loja",

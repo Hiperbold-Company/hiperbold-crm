@@ -45,6 +45,7 @@
  */
 
 import { RESERVA_DA_VARIAVEL } from "@/lib/texto/reserva-da-variavel";
+import { resolverBlocos } from "@/lib/variaveis/bloco-condicional";
 
 import { horaNoFuso } from "./relogio";
 
@@ -108,7 +109,12 @@ export function renderizar(
   const faltando = new Set<string>();
   const desconhecidas = new Set<string>();
 
-  const texto = template.replace(TOKEN, (literal, bruto: string, reserva: string | undefined) => {
+  // Bloco condicional `{{#campo}}...{{/campo}}`: na campanha o bloco SEMPRE fica
+  // (só as tags saem). A variável sem valor continua visível na prévia e a
+  // pessoa continua marcada como falta — esconder a linha esconderia do
+  // operador o que ele precisa ver. Texto sem `{{#` passa intacto.
+  const corpo = resolverBlocos(template, () => true);
+  const texto = corpo.replace(TOKEN, (literal, bruto: string, reserva: string | undefined) => {
     const chave = bruto.toLowerCase();
     // Sem o dado: a reserva, se quem escreveu deu uma; senão FALTA, como sempre.
     // Só nas variáveis conhecidas — a desconhecida não ganha reserva (fica literal).

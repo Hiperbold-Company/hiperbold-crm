@@ -26,6 +26,7 @@ import { chavesRestritasDaOrganizacaoPg } from "@/lib/campos/chaves-restritas";
 import { recortarCampos } from "@/lib/campos/recorte-por-papel";
 import { camposDoFunil } from "@/lib/leads/campos-do-funil";
 import { MARCACAO, renderTemplate } from "./template";
+import { resolverBlocos, semLinhasDeBlocoRemovido } from "@/lib/variaveis/bloco-condicional";
 
 /**
  * O corpo da mensagem com as marcações de CRM resolvidas.
@@ -35,7 +36,10 @@ import { MARCACAO, renderTemplate } from "./template";
  * `{{contact.phone_number}}`, `{{lead.title}}` e o atalho de campo personalizado
  * (`{{servico}}` → `lead.custom_fields.servico`) resolvem igualzinho lá.
  */
-export function renderizarTextoDeFollowup(texto: string, contexto: Record<string, unknown>): string {
+export function renderizarTextoDeFollowup(entrada: string, contexto: Record<string, unknown>): string {
+  // Bloco condicional `{{#campo}}...{{/campo}}`: no follow-up o bloco do campo
+  // vazio SAI (com a linha, quando era o conteúdo dela). Texto sem `{{#` passa intacto.
+  const texto = resolverBlocos(entrada, (nome) => renderTemplate(`{{${nome}}}`, contexto).trim() !== "");
   let saida = "";
   let cursor = 0;
   let algumaFicouVazia = false;
@@ -55,7 +59,7 @@ export function renderizarTextoDeFollowup(texto: string, contexto: Record<string
   saida += texto.slice(cursor);
   // Sem valor no INÍCIO da frase ("{{nome}} chegou"), o espaço do segundo
   // pedaço também não pode sobrar — " chegou" não é frase.
-  return algumaFicouVazia ? saida.replace(/^\s+/, "") : saida;
+  return semLinhasDeBlocoRemovido(algumaFicouVazia ? saida.replace(/^\s+/, "") : saida);
 }
 
 /**

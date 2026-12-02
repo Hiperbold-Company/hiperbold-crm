@@ -15946,5 +15946,6 @@
   "Só um administrador da organização pode conferir o domínio.": "Only an organization admin can check the domain.",
   "Use uma chave Full Access para conferir o domínio da conta. A chave é cifrada e não volta à tela.": "Use a Full Access key so the account's domain can be checked. The key is encrypted and never shown again.",
   "Verificação precisa de atenção na Resend": "Verification needs attention in Resend",
-  "Cole a chave da sua conta Resend.": "Paste your Resend account key."
+  "Cole a chave da sua conta Resend.": "Paste your Resend account key.",
+  "Para a linha sumir quando o campo estiver vazio, envolva-a: {{#campo}}rótulo {{campo}}{{/campo}}.": "To make the line disappear when the field is empty, wrap it: {{#campo}}label {{campo}}{{/campo}}."
 }

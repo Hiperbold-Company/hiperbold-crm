@@ -755,6 +755,8 @@ export interface ExportPayload {
   /** Módulo opcional de cadências (migration 1063): presentes só quando o módulo está registrado. Payloads antigos não as contêm. */
   cadencias_inscricoes?: { id: string; cadence_id: string; lead_id: string; status: string; motivo_parada: string | null; rastreio_consentido: boolean; consentimento_em: string | null; emails_enviados: number; aberturas: number; created_at: string; concluida_em: string | null; parada_em: string | null }[];
   cadencias_eventos?: { id: string; enrollment_id: string; tipo: string; created_at: string }[];
+  cadencias_destinatarios?: { id: string; enrollment_id: string | null; passo_id: string | null; created_at: string }[];
+  cadencias_descadastros?: { id: string; origem: string; created_at: string }[];
   lead_field_proposals: LeadFieldProposalRow[];
   orders: OrderRow[];
   activities: ActivityRow[];
@@ -1631,6 +1633,8 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
   let cadenciasInstaladas = false;
   let cadencias_inscricoes: NonNullable<ExportPayload["cadencias_inscricoes"]> = [];
   let cadencias_eventos: NonNullable<ExportPayload["cadencias_eventos"]> = [];
+  let cadencias_destinatarios: NonNullable<ExportPayload["cadencias_destinatarios"]> = [];
+  let cadencias_descadastros: NonNullable<ExportPayload["cadencias_descadastros"]> = [];
   if (contactId) {
     // O registro, não o cache de schema do PostgREST, diz se o módulo existe.
     // Suspenso também exporta: privacidade nunca depende do recurso ligado.
@@ -1653,6 +1657,18 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
           if (eventos) { conferirTeto("cadencias_eventos", eventos, 500); cadencias_eventos = eventos; }
         }
       }
+      // O que se entrega é o que existe sobre o titular: os envios e o descadastro,
+      // com datas — nunca o hash do e-mail (identificador interno, com segredo do servidor).
+      const { data: destinatarios, error: erroDestinatarios } = await admin.from("email_cadence_recipients")
+        .select("id, enrollment_id, passo_id, created_at")
+        .eq("organization_id", organizationId).eq("contact_id", contactId).order("created_at", { ascending: false }).limit(500);
+      if (erroDestinatarios) throw new Error("cadencias_recipients_export_load_failed");
+      if (destinatarios) { conferirTeto("cadencias_destinatarios", destinatarios, 500); cadencias_destinatarios = destinatarios; }
+      const { data: descadastros, error: erroDescadastros } = await admin.from("email_cadence_suppressions")
+        .select("id, origem, created_at")
+        .eq("organization_id", organizationId).eq("contact_id", contactId).order("created_at", { ascending: false }).limit(500);
+      if (erroDescadastros) throw new Error("cadencias_suppressions_export_load_failed");
+      if (descadastros) { conferirTeto("cadencias_descadastros", descadastros, 500); cadencias_descadastros = descadastros; }
     }
   }
 
@@ -2812,7 +2828,7 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     honorarios_parcelas,
     // O módulo ausente não altera o contrato do arquivo legado. Instalado
     // (inclusive desligado ou suspenso), entrega suas seções, mesmo sem linhas do titular.
-    ...(cadenciasInstaladas ? { cadencias_inscricoes, cadencias_eventos } : {}),
+    ...(cadenciasInstaladas ? { cadencias_inscricoes, cadencias_eventos, cadencias_destinatarios, cadencias_descadastros } : {}),
     orders,
     activities,
     checkpoints,

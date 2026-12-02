@@ -143,3 +143,10 @@ export async function sendEmail(args: SendArgs): Promise<EmailSendResult> {
   }
   return { ...resultado, via };
 }
+
+/**
+ * Ajudantes da Resend que a conta Resend da EMPRESA (`resend-da-organizacao.ts`)
+ * reaproveita. Saem por aqui porque só o roteador importa o módulo da Resend
+ * (cerca `tests/unit/email-so-pelo-roteador.test.ts`).
+ */
+export { classificarErroResend, fromAddress } from "@/lib/email/resend";

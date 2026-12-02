@@ -358,6 +358,9 @@ export function ActionForm({
           <p className="text-xs text-text-muted">
             {t('Para não depender do dado, ponha um texto de reserva: {{primeiro_nome|"aluno"}}.')}
           </p>
+          <p className="text-xs text-text-muted">
+            {t("Para a linha sumir quando o campo estiver vazio, envolva-a: {{#campo}}rótulo {{campo}}{{/campo}}.")}
+          </p>
           <div className="space-y-2">
             <Label htmlFor="action-media-url">{t("Imagem, vídeo, áudio ou documento (opcional)")}</Label>
             <Input
