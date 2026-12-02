@@ -38,6 +38,12 @@ const LEAD_A = "dddddddd-6666-4000-8000-000000001071";
 const LEAD_B = "dddddddd-6666-4000-8000-000000002071";
 const LEAD_D = "dddddddd-6666-4000-8000-000000003071";
 const LEAD_OUTRA = "dddddddd-6666-4000-8000-000000004071";
+/** UUID válido que não é negócio em organização nenhuma. */
+const LEAD_INEXISTENTE = "dddddddd-6666-4000-8000-000000009071";
+
+const APPT_A = "dddddddd-7777-4000-8000-000000001071";
+const APPT_B = "dddddddd-7777-4000-8000-000000002071";
+const APPT_OUTRA = "dddddddd-7777-4000-8000-000000003071";
 
 function seedOrg(org: string, slug: string, modo: string, membros: ReadonlyArray<readonly [string, string]>): string {
   const pipeline = org.replace("-0000-", "-5555-");
@@ -88,8 +94,23 @@ beforeAll(() => {
     ${seedLead(LEAD_B, ORG_OWN, AGENT_B)}
     ${seedLead(LEAD_D, ORG_ALL, AGENT_D)}
     ${seedLead(LEAD_OUTRA, ORG_OUTRA, ESTRANHO)}
+    -- Agenda dos colegas DESLIGADA na empresa own: a régua de compromisso é só o dono.
+    update public.organizations
+       set settings = settings || '{"colegas_podem_mexer_na_agenda": false}'::jsonb
+     where id = '${ORG_OWN}';
+    ${seedAppt(APPT_A, ORG_OWN, AGENT_A)}
+    ${seedAppt(APPT_B, ORG_OWN, AGENT_B)}
+    ${seedAppt(APPT_OUTRA, ORG_OUTRA, ESTRANHO)}
   `);
 });
+
+function seedAppt(appt: string, org: string, dono: string): string {
+  return `insert into public.calendar_appointments
+      (id, organization_id, title, starts_at, ends_at, owner_user_id, status)
+    values ('${appt}', '${org}', 'Compromisso 1071', now() + interval '2 days',
+            now() + interval '2 days 30 minutes', '${dono}', 'confirmed')
+    on conflict (id) do nothing;`;
+}
 
 function comoLogin(usuario: string, chamada: string): string {
   return sql(`
@@ -107,6 +128,32 @@ function erroDe(fn: () => unknown): string | null {
   } catch (err) {
     return motivoDoErro(err);
   }
+}
+
+/**
+ * As linhas `ERROR:`/`HINT:` do psql, sem o prefixo de posição: o que quem chama
+ * recebe de volta. Dois pedidos que só diferem no id têm de devolver o MESMO.
+ */
+function respostaDoBanco(erro: string | null): string {
+  return (erro ?? "")
+    .split("\n")
+    .map((l) => l.replace(/^.*?(ERROR|HINT|DETAIL):/u, "$1:"))
+    .filter((l) => /^(ERROR|HINT|DETAIL):/u.test(l))
+    .join("\n");
+}
+
+function lote(evento: string, ids: string[], org = ORG_OWN): string {
+  return `select 'EMITIU:' || public.emit_event('${evento}', 'crm_lead', null,
+     '{"action":"x","lead_ids":${JSON.stringify(ids)}}'::jsonb, '{}'::jsonb, '${org}'::uuid);`;
+}
+
+function idsInexistentes(n: number): string[] {
+  return Array.from({ length: n }, (_, i) => `dddddddd-8888-4000-8000-${String(i).padStart(12, "0")}`);
+}
+
+function compromisso(evento: string, kind: string, appt: string | null, payload = "{}"): string {
+  return `select 'EMITIU:' || public.emit_event('${evento}', '${kind}', ${appt ? `'${appt}'::uuid` : "null"},
+     '${payload}'::jsonb, '{}'::jsonb, '${ORG_OWN}'::uuid);`;
 }
 
 function mudouEtapa(lead: string, org: string): string {
@@ -217,5 +264,160 @@ describe("1071 — empresa em modo own: o agent só emite para negócio que enxe
 describe("1071 — empresa de visão ampla: o agent emite como antes", () => {
   it("agent C emite lead.stage_changed para o negócio de D", () => {
     expect(comoLogin(AGENT_C, mudouEtapa(LEAD_D, ORG_ALL))).toContain("EMITIU:");
+  });
+});
+
+describe("1071 — o kind não tira o entity_id da conferência", () => {
+  it("lead.stage_changed com kind 'deal' e o negócio de B no entity_id (lead_ids vazio) — 42501", () => {
+    const erro = erroDe(() =>
+      comoLogin(
+        AGENT_A,
+        `select public.emit_event('lead.stage_changed', 'deal', '${LEAD_B}'::uuid,
+           '{"lead_ids":[]}'::jsonb, '{}'::jsonb, '${ORG_OWN}'::uuid);`,
+      ),
+    );
+    expect(erro, "trocar o kind fez o entity_id escapar da conferência").not.toBeNull();
+    expect(erro).toContain("lead_event_not_visible");
+  });
+
+  it("lead.* com entity_id que não é negócio (kind qualquer) — 42501", () => {
+    const erro = erroDe(() =>
+      comoLogin(
+        AGENT_A,
+        `select public.emit_event('lead.updated', 'organization', '${ORG_OWN}'::uuid,
+           '{}'::jsonb, '{}'::jsonb, '${ORG_OWN}'::uuid);`,
+      ),
+    );
+    expect(erro).toContain("lead_event_not_visible");
+  });
+
+  it("lead_ids vazio não identifica negócio — 42501", () => {
+    const erro = erroDe(() => comoLogin(AGENT_A, lote("lead.bulk_moved", [])));
+    expect(erro, "lote vazio passou como negócio identificado").not.toBeNull();
+    expect(erro).toContain("lead_event_not_visible");
+  });
+});
+
+describe("1071 — lead_ids não responde se um UUID existe noutra empresa", () => {
+  it("id inexistente e id de outra empresa recusam com a MESMA resposta (lote e entity_id)", () => {
+    const inexistente = erroDe(() => comoLogin(GERENTE, lote("lead.bulk_moved", [LEAD_A, LEAD_INEXISTENTE])));
+    const deOutra = erroDe(() => comoLogin(GERENTE, lote("lead.bulk_moved", [LEAD_A, LEAD_OUTRA])));
+    expect(inexistente, "id inexistente passou no lote").not.toBeNull();
+    expect(deOutra).not.toBeNull();
+    expect(respostaDoBanco(inexistente)).toContain("lead_event_not_visible");
+    expect(respostaDoBanco(inexistente)).toBe(respostaDoBanco(deOutra));
+
+    const porEntidade = (lead: string) =>
+      respostaDoBanco(erroDe(() => comoLogin(GERENTE, mudouEtapa(lead, ORG_OWN))));
+    expect(porEntidade(LEAD_INEXISTENTE)).toContain("lead_event_not_visible");
+    expect(porEntidade(LEAD_INEXISTENTE)).toBe(porEntidade(LEAD_OUTRA));
+  });
+
+  it("CONTROLE: lead.bulk_deleted ignora id inexistente e de outra empresa (o lote já apagou)", () => {
+    expect(
+      comoLogin(AGENT_A, lote("lead.bulk_deleted", [LEAD_A, LEAD_INEXISTENTE, LEAD_OUTRA])),
+    ).toContain("EMITIU:");
+  });
+
+  it("lead.bulk_deleted com negócio desta empresa que a pessoa não vê — 42501", () => {
+    const erro = erroDe(() => comoLogin(AGENT_A, lote("lead.bulk_deleted", [LEAD_INEXISTENTE, LEAD_B])));
+    expect(erro).toContain("lead_event_not_visible");
+  });
+});
+
+describe("1071 — lead_ids tem o teto do lote do app (50)", () => {
+  it("CONTROLE: 50 ids passam; 51 recusam", () => {
+    expect(comoLogin(AGENT_A, lote("lead.bulk_deleted", idsInexistentes(50)))).toContain("EMITIU:");
+    const erro = erroDe(() => comoLogin(AGENT_A, lote("lead.bulk_deleted", idsInexistentes(51))));
+    expect(erro, "lote acima do teto passou").not.toBeNull();
+    expect(erro).toContain("lead_event_batch_too_large");
+  });
+
+  it("CONTROLE: o gerente emite o lote com negócios de colegas", () => {
+    expect(comoLogin(GERENTE, lote("lead.bulk_moved", [LEAD_A, LEAD_B]))).toContain("EMITIU:");
+  });
+});
+
+describe("1071 — compromisso: a régua da calendar_appointments_select", () => {
+  it("agenda dos colegas desligada: A emite appointment.created para o compromisso de B — 42501", () => {
+    const erro = erroDe(() =>
+      comoLogin(AGENT_A, compromisso("appointment.created", "calendar_appointment", APPT_B)),
+    );
+    expect(erro, "emitiu evento para compromisso que não enxerga").not.toBeNull();
+    expect(erro).toContain("appointment_event_not_visible");
+  });
+
+  it("CONTROLE: A emite para o próprio compromisso (o que a Agenda faz depois de gravar)", () => {
+    expect(
+      comoLogin(AGENT_A, compromisso("appointment.created", "calendar_appointment", APPT_A)),
+    ).toContain("EMITIU:");
+  });
+
+  it("kind trocado, payload.appointment_id de B, compromisso de outra empresa e sem compromisso — 42501", () => {
+    for (const chamada of [
+      compromisso("appointment.cancelled", "outra_coisa", APPT_B),
+      compromisso("appointment.rescheduled", "calendar_appointment", APPT_A, `{"appointment_id":"${APPT_B}"}`),
+      compromisso("appointment.confirmed", "calendar_appointment", APPT_OUTRA),
+      compromisso("appointment.created", "calendar_appointment", null),
+    ]) {
+      const erro = erroDe(() => comoLogin(AGENT_A, chamada));
+      expect(erro, chamada).not.toBeNull();
+      expect(erro).toContain("appointment_event_not_visible");
+    }
+  });
+
+  it("CONTROLE: com a agenda dos colegas LIGADA, A emite para o compromisso de B", () => {
+    const saida = sql(`
+      begin;
+      update public.organizations
+         set settings = settings || '{"colegas_podem_mexer_na_agenda": true}'::jsonb
+       where id = '${ORG_OWN}';
+      set local role authenticated;
+      select set_config('request.jwt.claims', '{"sub":"${AGENT_A}"}', true) is not null;
+      ${compromisso("appointment.created", "calendar_appointment", APPT_B)}
+      rollback;`);
+    expect(saida).toContain("EMITIU:");
+  });
+
+  it("CONTROLE: o gerente e o service_role emitem para o compromisso de B", () => {
+    expect(
+      comoLogin(GERENTE, compromisso("appointment.created", "calendar_appointment", APPT_B)),
+    ).toContain("EMITIU:");
+    const saida = sql(`
+      begin;
+      set local role service_role;
+      ${compromisso("appointment.created", "calendar_appointment", APPT_B)}
+      rollback;`);
+    expect(saida).toContain("EMITIU:");
+  });
+});
+
+describe("1071 — conversão de anúncio é reservada ao servidor", () => {
+  it("ad_conversion.retry_requested por login (negócio de B ou próprio) — recusado", () => {
+    for (const [evento, lead] of [
+      ["ad_conversion.retry_requested", LEAD_B],
+      ["ad_conversion.retry_requested", LEAD_A],
+      ["ad_conversion.click_retry_requested", LEAD_B],
+    ] as const) {
+      const erro = erroDe(() =>
+        comoLogin(
+          AGENT_A,
+          `select public.emit_event('${evento}', 'crm_lead', '${lead}'::uuid,
+             '{}'::jsonb, '{}'::jsonb, '${ORG_OWN}'::uuid);`,
+        ),
+      );
+      expect(erro, `${evento} por login para ${lead}`).not.toBeNull();
+      expect(erro).toContain("reserved_message_received");
+    }
+  });
+
+  it("CONTROLE: o service_role pede o reenvio", () => {
+    const saida = sql(`
+      begin;
+      set local role service_role;
+      select 'EMITIU:' || public.emit_event('ad_conversion.retry_requested', 'crm_lead', '${LEAD_B}'::uuid,
+        '{}'::jsonb, '{}'::jsonb, '${ORG_OWN}'::uuid);
+      rollback;`);
+    expect(saida).toContain("EMITIU:");
   });
 });

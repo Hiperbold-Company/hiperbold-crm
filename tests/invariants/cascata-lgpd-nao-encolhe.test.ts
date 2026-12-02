@@ -143,14 +143,19 @@ const TABELAS_NA_CASCATA = [
  * Um tipo que sai da reserva volta a ser forjável por quem tem `auth.uid()`.
  */
 const TIPOS_RESERVADOS = [
+  "ad_conversion.click_retry_requested", //1071 — só o reenvio pelo servidor
+  "ad_conversion.retry_requested", //1071 — só o reenvio pelo servidor
   "ai.case_closed", //               0279
   "ai.case_opened", //               0279
   "appointment.outcome_confirmed", //herdado
+  "appointment.voice_reschedule_notice_requested", //1069
   "contact.birthday", //             0551
   "contact.phone_added", //          0670
   "conversation.autonomous_turn_revoked", //0594 — revogação nativa, sessão não pode forjar
   "lead.date_field_due", //          0743
+  "lead.stage_stale", //             1058
   "message.received", //             herdado
+  "voice_call.missed", //            1066
 ] as const;
 
 /** Uma coluna de texto do psql (`-tA`) virada lista, sem linha vazia. */

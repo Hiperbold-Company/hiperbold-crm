@@ -112100,7 +112100,8 @@ $sobras_1070$;
 
 -- ---- evento de negócio pedido por login exige enxergar o negócio (migration 1071) ----
 -- Daqui para baixo, o `emit_event` é o MESMO da migration 1071 (a 1069 mais a conferência de
--- visibilidade do negócio pelo `fn_can_view_lead`).
+-- visibilidade do negócio pelo `fn_can_view_lead` e do compromisso pela régua da
+-- `calendar_appointments_select`, e os dois `ad_conversion.*` reservados ao servidor).
 CREATE OR REPLACE FUNCTION public.emit_event(p_event_type text, p_entity_kind text, p_entity_id uuid, p_payload jsonb DEFAULT '{}'::jsonb, p_metadata jsonb DEFAULT '{}'::jsonb, p_organization_id uuid DEFAULT NULL::uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -112113,9 +112114,12 @@ declare
   v_contact uuid;
   v_origin jsonb;
   v_leads uuid[] := '{}'::uuid[];
-  v_lead uuid;
-  v_dono uuid;
-  v_achou boolean;
+  v_lote uuid[] := '{}'::uuid[];
+  v_tolerados uuid[] := '{}'::uuid[];
+  v_compromissos uuid[] := '{}'::uuid[];
+  v_ve_tudo boolean;
+  v_vistos bigint;
+  v_ocultos bigint;
   v_uuid constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
 begin
   -- message.received nasce somente do INSERT inbound interno. Um chamador
@@ -112143,11 +112147,16 @@ begin
   -- serviço, sem sessão) o emite, depois de a ligação remarcar, e o consumidor manda WhatsApp ao
   -- contato — forjado por login, seria envio em nome de uma remarcação que ninguém fez.
   -- Revogação do turno é fato da tomada nativa, nunca um pedido do login.
+  -- `ad_conversion.retry_requested` e `ad_conversion.click_retry_requested` entram pela 1071: só
+  -- `fn_solicitar_reenvio_conversao`/`fn_solicitar_reenvio_meta_ctwa_click` os emitem, executáveis
+  -- só pelo `service_role` (as rotas de reenvio chamam com a chave de serviço). Pedidos por login,
+  -- reenviavam à Meta a conversão de um negócio que a pessoa pode nem enxergar.
   if auth.uid() is not null and p_event_type in (
     'message.received','appointment.outcome_confirmed',
     'ai.case_opened','ai.case_closed','contact.birthday','contact.phone_added',
     'lead.date_field_due','lead.stage_stale','voice_call.missed',
-    'appointment.voice_reschedule_notice_requested','conversation.autonomous_turn_revoked'
+    'appointment.voice_reschedule_notice_requested','conversation.autonomous_turn_revoked',
+    'ad_conversion.retry_requested','ad_conversion.click_retry_requested'
   ) then
     raise exception 'reserved_message_received' using errcode='42501';
   end if;
@@ -112197,14 +112206,25 @@ begin
   -- emitia `lead.stage_changed` (ou outro `lead.*`) para o negócio de um colega e
   -- disparava regra, follow-up e mensagem para ele. A régua é `fn_can_view_lead`, a
   -- mesma das policies de `crm_leads`.
-  --   * Negócio identificado por `entity_id` (kind `crm_lead`/`lead`), por
-  --     `payload.lead_id` e por `payload.lead_ids` (o evento agregado do lote, que
-  --     chega sem `entity_id`): todos são conferidos. Negócio de outra organização,
-  --     inexistente (ids avulsos) ou fora da visão: 42501.
-  --   * Nos `lead_ids` do lote, id que não existe em organização nenhuma é ignorado
-  --     (o lote de exclusão emite depois de apagar); id malformado recusa.
+  --   * `entity_id` não nulo é SEMPRE conferido como negócio, QUALQUER que seja o
+  --     `entity_kind`: os consumidores de `lead.*` leem o `entity_id` sem olhar o
+  --     kind, então trocar o kind não pode tirar o id da conferência.
+  --   * `payload.lead_id` e cada id de `payload.lead_ids` (o evento agregado do
+  --     lote, que chega sem `entity_id`) também. `lead_ids` tem de ser lista de
+  --     UUIDs, com no máximo 50 (o `MAX_BULK` de `/api/v1/leads/bulk`), e lista
+  --     vazia não identifica negócio nenhum.
+  --   * Id que não é negócio visível DESTA organização — inexistente, de outra
+  --     empresa ou fora da visão — recusa com a MESMA mensagem e o MESMO hint: a
+  --     resposta não diz se um UUID existe noutra empresa.
+  --   * Exceção única: `lead.bulk_deleted` emite DEPOIS de apagar, então os ids do
+  --     lote já não existem. Nele, id de `lead_ids` que não é negócio desta
+  --     organização é ignorado (inexistente e de outra empresa, igual); o que ainda
+  --     é desta organização tem de ser visível.
   --   * `lead.*` sem negócio identificável vindo do login: 42501 (nenhum emissor do
   --     app faz isso).
+  -- A conferência é UMA consulta para o conjunto (não uma por id); quem vê a
+  -- organização inteira (`fn_can_view_lead` com um dono que não é ele = visão total)
+  -- não paga a régua por linha.
   -- Não muda: chamada sem sessão (`service_role`, workers, crons) e a emissão que
   -- nasce de um GATILHO (`pg_trigger_depth() > 0`), que roda na sessão de quem
   -- escreveu a linha: a escrita já passou pela RLS, e recusar aqui desfaria a própria
@@ -112212,12 +112232,13 @@ begin
   if auth.uid() is not null
      and pg_trigger_depth() = 0
      and p_event_type like 'lead.%' then
-    if p_entity_id is not null and p_entity_kind in ('crm_lead','lead') then
+    if p_entity_id is not null then
       v_leads := v_leads || p_entity_id;
     end if;
-    if jsonb_typeof(coalesce(p_payload,'{}'::jsonb)->'lead_id') is distinct from 'null'
-       and coalesce(p_payload,'{}'::jsonb) ? 'lead_id' then
-      if coalesce(p_payload->>'lead_id','') !~ v_uuid then
+    if coalesce(p_payload,'{}'::jsonb) ? 'lead_id'
+       and jsonb_typeof(p_payload->'lead_id') <> 'null' then
+      if jsonb_typeof(p_payload->'lead_id') <> 'string'
+         or (p_payload->>'lead_id') !~ v_uuid then
         raise exception 'lead_event_not_visible'
           using errcode='42501',
                 hint = 'emit_event: payload.lead_id não é um negócio válido';
@@ -112225,48 +112246,101 @@ begin
       v_leads := v_leads || (p_payload->>'lead_id')::uuid;
     end if;
 
-    if cardinality(v_leads) = 0
-       and jsonb_typeof(coalesce(p_payload,'{}'::jsonb)->'lead_ids') is distinct from 'array' then
+    if coalesce(p_payload,'{}'::jsonb) ? 'lead_ids'
+       and jsonb_typeof(p_payload->'lead_ids') <> 'null' then
+      if jsonb_typeof(p_payload->'lead_ids') <> 'array'
+         or exists (
+           select 1 from jsonb_array_elements(p_payload->'lead_ids') e(v)
+            where jsonb_typeof(e.v) <> 'string' or (e.v #>> '{}') !~ v_uuid
+         ) then
+        raise exception 'lead_event_not_visible'
+          using errcode='42501',
+                hint = 'emit_event: payload.lead_ids traz um negócio inválido';
+      end if;
+      if jsonb_array_length(p_payload->'lead_ids') > 50 then
+        raise exception 'lead_event_batch_too_large'
+          using errcode='22023',
+                hint = 'emit_event: payload.lead_ids aceita no máximo 50 negócios (o teto do lote)';
+      end if;
+      select coalesce(array_agg(distinct t.id::uuid), '{}'::uuid[]) into v_lote
+        from jsonb_array_elements_text(p_payload->'lead_ids') t(id);
+    end if;
+
+    if p_event_type = 'lead.bulk_deleted' then
+      v_tolerados := v_lote;
+    else
+      v_leads := v_leads || v_lote;
+    end if;
+    select coalesce(array_agg(distinct x), '{}'::uuid[]) into v_leads from unnest(v_leads) x;
+
+    if cardinality(v_leads) = 0 and cardinality(v_tolerados) = 0 then
       raise exception 'lead_event_not_visible'
         using errcode='42501',
               hint = 'emit_event: evento de negócio pedido por login precisa identificar o negócio';
     end if;
 
-    foreach v_lead in array v_leads loop
-      v_achou := false;
-      select l.owner_user_id, true into v_dono, v_achou
-        from public.crm_leads l
-       where l.organization_id = v_org_id and l.id = v_lead;
-      if not coalesce(v_achou, false)
-         or not public.fn_can_view_lead(v_org_id, v_dono) then
-        raise exception 'lead_event_not_visible'
-          using errcode='42501',
-                hint = 'emit_event: quem tem login só emite evento de negócio para negócio que enxerga na organização';
-      end if;
-    end loop;
+    -- Visão total na organização: `fn_can_view_lead` para um dono que não é quem chama
+    -- só é verdade para quem vê tudo (plataforma, viewer+/manager/admin ou modo `all`).
+    v_ve_tudo := public.fn_can_view_lead(v_org_id, '00000000-0000-0000-0000-000000000000'::uuid);
+    select count(*) filter (where l.id = any(v_leads) and l.visivel),
+           count(*) filter (where l.id = any(v_tolerados) and not l.visivel)
+      into v_vistos, v_ocultos
+      from (
+        select x.id,
+               case when v_ve_tudo then true
+                    else public.fn_can_view_lead(v_org_id, x.owner_user_id) end as visivel
+          from public.crm_leads x
+         where x.organization_id = v_org_id
+           and x.id = any(v_leads || v_tolerados)
+      ) l;
+    if v_vistos <> cardinality(v_leads) or v_ocultos > 0 then
+      raise exception 'lead_event_not_visible'
+        using errcode='42501',
+              hint = 'emit_event: quem tem login só emite evento de negócio para negócio que enxerga na organização';
+    end if;
+  end if;
 
-    if jsonb_typeof(coalesce(p_payload,'{}'::jsonb)->'lead_ids') = 'array' then
-      if exists (
-        select 1 from jsonb_array_elements(p_payload->'lead_ids') e(v)
-         where jsonb_typeof(e.v) is distinct from 'string'
-            or (e.v #>> '{}') !~ v_uuid
-      ) then
-        raise exception 'lead_event_not_visible'
+  -- Evento de COMPROMISSO pedido pelo login exige ENXERGAR o compromisso (1071),
+  -- pela régua da policy `calendar_appointments_select`: `fn_can_view_appointment`
+  -- ou a opção "agenda dos colegas" ligada. Quem emite `appointment.*` por sessão é
+  -- a Agenda (`app/api/v1/agenda/agendamentos/_handler.ts`), DEPOIS de gravar o
+  -- compromisso pela própria regra dela, então o emissor legítimo enxerga o que
+  -- emite. `entity_id` não nulo (qualquer kind) e `payload.appointment_id` são
+  -- conferidos; inexistente, de outra empresa ou fora da visão recusa igual; sem
+  -- compromisso identificável recusa. Sem sessão e gatilho não mudam.
+  if auth.uid() is not null
+     and pg_trigger_depth() = 0
+     and p_event_type like 'appointment.%' then
+    if p_entity_id is not null then
+      v_compromissos := v_compromissos || p_entity_id;
+    end if;
+    if coalesce(p_payload,'{}'::jsonb) ? 'appointment_id'
+       and jsonb_typeof(p_payload->'appointment_id') <> 'null' then
+      if jsonb_typeof(p_payload->'appointment_id') <> 'string'
+         or (p_payload->>'appointment_id') !~ v_uuid then
+        raise exception 'appointment_event_not_visible'
           using errcode='42501',
-                hint = 'emit_event: payload.lead_ids traz um negócio inválido';
+                hint = 'emit_event: payload.appointment_id não é um compromisso válido';
       end if;
-      if exists (
-        select 1
-          from jsonb_array_elements_text(p_payload->'lead_ids') t(id)
-          join public.crm_leads l
-            on l.id = case when t.id ~ v_uuid then t.id::uuid end
-         where l.organization_id <> v_org_id
-            or not public.fn_can_view_lead(v_org_id, l.owner_user_id)
-      ) then
-        raise exception 'lead_event_not_visible'
-          using errcode='42501',
-                hint = 'emit_event: quem tem login só emite evento de negócio para negócio que enxerga na organização';
-      end if;
+      v_compromissos := v_compromissos || (p_payload->>'appointment_id')::uuid;
+    end if;
+    select coalesce(array_agg(distinct x), '{}'::uuid[]) into v_compromissos from unnest(v_compromissos) x;
+    if cardinality(v_compromissos) = 0 then
+      raise exception 'appointment_event_not_visible'
+        using errcode='42501',
+              hint = 'emit_event: evento de compromisso pedido por login precisa identificar o compromisso';
+    end if;
+    select count(*) into v_vistos
+      from public.calendar_appointments a
+     where a.organization_id = v_org_id
+       and a.id = any(v_compromissos)
+       and (public.fn_can_view_appointment(a.organization_id, a.owner_user_id)
+            or (a.organization_id in (select public.fn_user_org_ids())
+                and public.fn_colegas_podem_mexer_na_agenda(a.organization_id)));
+    if v_vistos <> cardinality(v_compromissos) then
+      raise exception 'appointment_event_not_visible'
+        using errcode='42501',
+              hint = 'emit_event: quem tem login só emite evento de compromisso para compromisso que enxerga na organização';
     end if;
   end if;
 
