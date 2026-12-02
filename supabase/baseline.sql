@@ -112038,11 +112038,13 @@ begin
     if not (select k.relrowsecurity from pg_class k where k.oid = format('public.%I', v_tabela)::regclass) then
       execute format('alter table public.%I enable row level security', v_tabela);
       execute format('revoke all on public.%I from anon', v_tabela);
-      execute format('drop policy if exists tenant_isolation_%s_all on public.%I', v_tabela, v_tabela);
+      -- O nome da policy também vai por %I: o slug do objeto aceita hífen, e sem aspas
+      -- o `create policy` dava erro de sintaxe e desfazia a instalação inteira.
+      execute format('drop policy if exists %I on public.%I', 'tenant_isolation_' || v_tabela || '_all', v_tabela);
       execute format(
-        'create policy tenant_isolation_%s_all on public.%I for select
+        'create policy %I on public.%I for select
            using (organization_id in (select * from public.fn_user_org_ids()))',
-        v_tabela, v_tabela);
+        'tenant_isolation_' || v_tabela || '_all', v_tabela);
     end if;
     if exists (select 1 from pg_policy p
                 where p.polrelid = format('public.%I', v_tabela)::regclass

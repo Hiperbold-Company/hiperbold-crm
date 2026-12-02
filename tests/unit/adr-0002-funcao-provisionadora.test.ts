@@ -171,7 +171,9 @@ describe("D5 — a provisionadora termina na rotina de proteção", () => {
     expect(cadencias).toContain("enable row level security");
     const compilar = ultimaDefinicao("fn_modulo_dados_compilar");
     expect(compilar).not.toContain("perform public.fn_proteger_modulo_provisionado();");
-    expect(compilar).toContain("tenant_isolation_%s_all");
+    // O nome da policy vai por %I (o slug do objeto aceita hífen).
+    expect(compilar).toContain("'tenant_isolation_' || v_tabela || '_all'");
+    expect(compilar).not.toContain("tenant_isolation_%s_all");
   });
 });
 
