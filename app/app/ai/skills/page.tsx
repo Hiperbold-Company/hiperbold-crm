@@ -102,7 +102,7 @@ export default async function SkillsPage() {
   // Com o redesign, o cabeçalho é da própria lista (ListaPadrao), que traz também as ferramentas
   // com efeito e a confirmação de cada uma (Leva 4) — mesmo montador do GET da rota.
   if (await redesignNaRequisicao()) {
-    const ferramentas = await lerFerramentasDaTela(admin, activeOrg.orgId);
+    const ferramentas = await lerFerramentasDaTela(admin, activeOrg.orgId, activeOrg.timezone);
     return (
       <div className="flex h-full min-h-0 flex-col">
         <SkillsClient initialState={initialState} ferramentasIniciais={ferramentas} />

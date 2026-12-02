@@ -68,6 +68,7 @@ import { mintEphemeralToken, revokeEphemeralToken } from "./mcp_token";
 import { carregarServidorMcpExternoDoTurno } from "@/lib/mcp/servidor-externo/carregar";
 import { carregarServidoresDoAgenteNoTurno } from "@/lib/mcp/servidor-externo/do-agente/carregar";
 import { pickToolsFromMcp, type RuntimeHandoffSignal } from "./tools";
+import { lerFerramentasDesligadas } from "@/lib/ai/ferramentas/desligadas";
 import { modulosLigados } from "@/lib/instalacao/modulos";
 import { capacidadesDaOrganizacao } from "@/lib/organizacao/capacidades";
 import { serializeSteps } from "./serialize";
@@ -789,6 +790,8 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
         ...(agent?.config?.mcp_externo_no_atendimento === true ? { noAtendimento: true } : {}),
       },
     );
+    // Ferramentas que a organização desligou (migration 1050) também saem deste caminho.
+    const desligadas = await lerFerramentasDesligadas(admin, run.organization_id);
     const tools = pickToolsFromMcp({
       supabase: admin,
       ctx,
@@ -804,6 +807,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       ...(servidorExterno ? { servidorMcpExterno: servidorExterno } : {}),
       ...(servidoresDoAgente.length > 0 ? { servidoresDoAgente } : {}),
       ...(contatoDoTurno ? { contatoDoTurno } : {}),
+      ...(desligadas.size > 0 ? { desligadas } : {}),
     });
 
     // 8) Load history with budget.

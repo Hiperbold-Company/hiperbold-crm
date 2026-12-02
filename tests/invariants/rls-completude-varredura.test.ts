@@ -553,6 +553,14 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "o membro de cada org lê só as da própria por JWT simulado; anon sem select; authenticated só lê (sem " +
       "insert/update/delete); escrita só pelo service_role.",
   },
+  // ─── ai_tools_desligadas (migration 1050, fork Hiperbold, Leva 4) ───
+  {
+    tabela: "ai_tools_desligadas",
+    razao:
+      "tests/invariants/leva4-chave-por-ferramenta.test.ts (fork Hiperbold, 1050): o membro de cada org lê só " +
+      "as ferramentas desligadas da própria por JWT simulado; authenticated não insere nem apaga; anon sem " +
+      "acesso; escrita só pelo service_role.",
+  },
   // ─── email_send_log (migration 1033, fork Hiperbold, log geral de e-mails) ───
   //
   // Deny-all como billing_emails_enviados: RLS ligada, ZERO policy, privilégio NENHUM para anon e

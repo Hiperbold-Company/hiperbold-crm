@@ -15665,5 +15665,14 @@
   "Ver envios": "See sends",
   "Cancelar repetição": "Cancel repetition",
   "Nenhum envio desta repetição ainda.": "No sends from this repetition yet.",
-  "não enviada": "not sent"
+  "não enviada": "not sent",
+  "Feita": "Done",
+  "Bloqueada": "Blocked",
+  "Últimas execuções": "Latest runs",
+  "Não foi possível carregar as últimas execuções.": "Could not load the latest runs.",
+  "Nenhuma execução nos últimos {n} dias.": "No runs in the last {n} days.",
+  "Desligada: nenhum agente usa esta ferramenta até ela ser ligada de novo. O que cada agente tem marcado continua guardado.": "Off: no agent uses this tool until it is turned on again. What each agent has selected stays saved.",
+  "A ação não foi feita: esta ferramenta foi desligada em IA › Ações.": "The action was not done: this tool was turned off in AI › Actions.",
+  "Esta instalação ainda não tem a chave das ferramentas. Atualize o sistema para usar.": "This installation does not have the tool switch yet. Update the system to use it.",
+  "Erro ao ligar ou desligar a ferramenta.": "Error turning the tool on or off."
 }

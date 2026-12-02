@@ -157,6 +157,16 @@ export interface PickToolsInput {
    * ferramenta NÃO roda: a equipe aprovou outra coisa. Recusa com motivo `argumentos_mudaram`.
    */
   aprovacaoDeConfirmacao?: { argsHash: string };
+  /**
+   * FERRAMENTAS DESLIGADAS PELA ORGANIZAÇÃO (Leva 4, migration 1050): nome presente = a
+   * ferramenta não é montada, para nenhum agente, mesmo marcada nos `tool_ids` da versão. Quem
+   * lê é `lerFerramentasDesligadas` (`lib/ai/ferramentas/desligadas.ts`).
+   *
+   * Ausente = nenhuma desligada (chamador que não conhece o campo, clone sem a 1050). Aplicado
+   * numa passada FINAL sobre tudo o que foi montado — os acréscimos automáticos (passagem,
+   * rascunho de proposta) vêm depois do laço e escapariam de um filtro só dentro dele.
+   */
+  desligadas?: ReadonlySet<string>;
 }
 
 /**
@@ -886,6 +896,10 @@ export function pickToolsFromMcp(entrada: PickToolsInput): Record<string, Tool> 
       result[acesso.name] = wrapMcpTool(acesso, entradaDaRemota, executarEscrita);
     }
   }
+
+  // Ferramenta que a ORGANIZAÇÃO desligou (migration 1050) sai do turno de todo agente. Não montar
+  // é o que faz a chave valer: o modelo não a vê e não gasta chamada para ser recusado.
+  for (const nome of input.desligadas ?? []) delete result[nome];
 
   return result;
 }

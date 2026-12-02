@@ -30174,6 +30174,15 @@ export const DICIONARIO: Traducoes = {
   "Agentes que podem usar": { es: "Agentes que pueden usarla" },
   "Pede confirmação de uma pessoa": { es: "Pide confirmación de una persona" },
   "Ações da IA esperando confirmação": { es: "Acciones de la IA esperando confirmación" },
+  "Feita": { es: "Hecha" },
+  "Bloqueada": { es: "Bloqueada" },
+  "Últimas execuções": { es: "Últimas ejecuciones" },
+  "Não foi possível carregar as últimas execuções.": { es: "No fue posible cargar las últimas ejecuciones." },
+  "Nenhuma execução nos últimos {n} dias.": { es: "Ninguna ejecución en los últimos {n} días." },
+  "Desligada: nenhum agente usa esta ferramenta até ela ser ligada de novo. O que cada agente tem marcado continua guardado.": { es: "Desactivada: ningún agente usa esta herramienta hasta que se vuelva a activar. Lo que cada agente tiene marcado sigue guardado." },
+  "A ação não foi feita: esta ferramenta foi desligada em IA › Ações.": { es: "La acción no se realizó: esta herramienta fue desactivada en IA › Acciones." },
+  "Esta instalação ainda não tem a chave das ferramentas. Atualize o sistema para usar.": { es: "Esta instalación aún no tiene el interruptor de las herramientas. Actualice el sistema para usarlo." },
+  "Erro ao ligar ou desligar a ferramenta.": { es: "Error al activar o desactivar la herramienta." },
 };
 
 /**

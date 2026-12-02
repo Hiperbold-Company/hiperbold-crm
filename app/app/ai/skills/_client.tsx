@@ -36,6 +36,8 @@ import {
   useMarcarConfirmacao,
   type FerramentaDaTela,
 } from "@/hooks/ai/useConfirmacoesDeFerramenta";
+import { useLigarFerramenta, useUltimasExecucoes, type ExecucaoDaFerramenta } from "@/hooks/ai/useFerramentasDaIa";
+import type { TomDoSelo } from "@/components/redesign/SeloDeStatus";
 import { useT } from "@/hooks/i18n/useT";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
 import { CamposDoPainel } from "@/components/redesign/CamposDoPainel";
@@ -86,6 +88,65 @@ function formatDate(iso: string, idioma: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+const ESTADO_DA_EXECUCAO: Record<NonNullable<ExecucaoDaFerramenta["estado"]>, { rotulo: string; tom: TomDoSelo }> = {
+  ok: { rotulo: "Feita", tom: "ok" },
+  falhou: { rotulo: "Falhou", tom: "erro" },
+  bloqueada: { rotulo: "Bloqueada", tom: "atencao" },
+};
+
+/**
+ * As últimas execuções de uma ferramenta (Leva 4, migration 1050): quando, qual agente e como
+ * terminou. Lidas só com o painel da ferramenta aberto.
+ */
+function UltimasExecucoesDaFerramenta({ nome }: { nome: string }) {
+  const t = useT();
+  const tagDoIdioma = useTagDeIdioma();
+  const { data, isLoading, isError } = useUltimasExecucoes(nome);
+  let conteudo: React.ReactNode;
+  if (isLoading) {
+    conteudo = <p className="m-0 text-xs text-[var(--color-text-muted)]">{t("Carregando…")}</p>;
+  } else if (isError || !data) {
+    conteudo = (
+      <p className="m-0 text-xs text-[var(--color-text-muted)]">{t("Não foi possível carregar as últimas execuções.")}</p>
+    );
+  } else if (data.execucoes.length === 0) {
+    conteudo = (
+      <p className="m-0 text-xs text-[var(--color-text-muted)]">
+        {t("Nenhuma execução nos últimos {n} dias.").replace("{n}", String(data.janela_dias))}
+      </p>
+    );
+  } else {
+    conteudo = (
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+        {data.execucoes.map((e, i) => {
+          const estado = e.estado ? ESTADO_DA_EXECUCAO[e.estado] : null;
+          return (
+            <li
+              key={`${e.executada_em}-${i}`}
+              data-execucao
+              className="flex items-center justify-between gap-3 text-xs"
+            >
+              <span className="flex min-w-0 flex-col">
+                <span className="tabular-nums">{formatDate(e.executada_em, tagDoIdioma)}</span>
+                <span className="truncate text-[var(--color-text-muted)]">
+                  {e.agente ? (e.agente.name ?? t("Agente removido")) : "—"}
+                </span>
+              </span>
+              {estado ? <SeloDeStatus tom={estado.tom}>{t(estado.rotulo)}</SeloDeStatus> : <span>—</span>}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+  return (
+    <section className="flex flex-col gap-2" aria-label={t("Últimas execuções")}>
+      <h3 className="m-0 text-sm font-semibold">{t("Últimas execuções")}</h3>
+      {conteudo}
+    </section>
+  );
 }
 
 function AvisoDaVersaoNova({ skill }: { skill: InstalledSkill }) {
@@ -162,6 +223,7 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
   const uninstall = useUninstallSkill();
   const importSkill = useImportSkill();
   const ligar = useLigarSkill();
+  const ligarFerramenta = useLigarFerramenta();
   const marcar = useMarcarConfirmacao();
   const { data: ferramentasLidas } = useFerramentasDeConfirmacao(ferramentasIniciais);
   const ferramentas = ferramentasLidas ?? [];
@@ -248,6 +310,27 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
     );
   }
 
+  function handleLigarFerramenta(name: string, rotulo: string, ligada: boolean) {
+    setPendingName(name);
+    ligarFerramenta.mutate(
+      { name, ligada },
+      {
+        onSuccess: () => {
+          toast.success(
+            ligada
+              ? `"${rotulo}" ${t("ligada — volta a valer para os agentes desta organização.")}`
+              : `"${rotulo}" ${t("desligada — nenhum agente desta organização usa mais esta ação.")}`,
+          );
+          setPendingName(null);
+        },
+        onError: (err) => {
+          showApiError(err);
+          setPendingName(null);
+        },
+      },
+    );
+  }
+
   function handleConfirmacao(name: string, pedeConfirmacao: boolean) {
     setPendingName(name);
     marcar.mutate(
@@ -299,12 +382,8 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
       descricao: f.explicacao,
       instalada: true,
       ferramenta: f,
-      extras: {
-        agentes: f.agentes,
-        usos_no_mes: null,
-        // Ligada = algum agente publicado a usa. Quem liga e desliga ferramenta é o agente.
-        ligada: f.agentes === null ? null : f.agentes.length > 0,
-      },
+      // Ligada = a organização não a desligou (migration 1050); desligada, nenhum agente a usa.
+      extras: { agentes: f.agentes, usos_no_mes: f.usos_no_mes, ligada: f.ligada },
     }));
     const linhas = [...linhasDeFerramenta, ...linhasDeSkill];
     // UM estado por linha, o mesmo no selo, no contador, nos chips e no filtro: ligada ou desligada.
@@ -312,12 +391,15 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
     const ligadas = linhas.filter(estaLigada).length;
     const desligadas = linhas.length - ligadas;
     const pedemConfirmacao = linhasDeFerramenta.filter((l) => l.ferramenta?.pede_confirmacao === true).length;
-    // Total do mês: só das skills e só quando TODA skill foi contada (uma falha vira "—").
-    const usosNoMes = linhasDeSkill.every((l) => typeof l.extras.usos_no_mes === "number")
-      ? linhasDeSkill.reduce((soma, l) => soma + (l.extras.usos_no_mes ?? 0), 0).toLocaleString(tagDoIdioma)
+    // Total do mês: skills e ferramentas, e só quando TODA linha foi contada (uma falha vira "—").
+    const usosNoMes = linhas.every((l) => typeof l.extras.usos_no_mes === "number")
+      ? linhas.reduce((soma, l) => soma + (l.extras.usos_no_mes ?? 0), 0).toLocaleString(tagDoIdioma)
       : "—";
     const chaveDaAcao = (l: LinhaDeAcao) => {
       const estado = l.extras.ligada;
+      const ehFerramenta = l.tipo === "ferramenta";
+      const ocupada = ehFerramenta ? ligarFerramenta.isPending : ligar.isPending;
+      const nomeVisivel = ehFerramenta ? l.titulo : l.nome;
       return (
         <span
           className="inline-flex items-center gap-2"
@@ -326,12 +408,12 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
         >
           <Switch
             checked={estado !== false}
-            disabled={!canManage || estado == null || (ligar.isPending && pendingName === l.nome)}
-            onCheckedChange={(v) => handleLigar(l.nome, v)}
+            disabled={!canManage || estado == null || (ocupada && pendingName === l.nome)}
+            onCheckedChange={(v) => (ehFerramenta ? handleLigarFerramenta(l.nome, l.titulo, v) : handleLigar(l.nome, v))}
             aria-label={
               estado === false
-                ? t("Ligar a ação {nome}").replace("{nome}", l.nome)
-                : t("Desligar a ação {nome}").replace("{nome}", l.nome)
+                ? t("Ligar a ação {nome}").replace("{nome}", nomeVisivel)
+                : t("Desligar a ação {nome}").replace("{nome}", nomeVisivel)
             }
           />
           <span className="text-xs text-[var(--color-text-muted)]">
@@ -493,12 +575,17 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
                     { rotulo: t("Agentes que podem usar"), valor: rotuloDosAgentes(l.extras, t("Nenhum")) },
                     { rotulo: t("Pede confirmação de uma pessoa"), valor: chaveDaConfirmacao(l.ferramenta) },
                     { rotulo: t("Usos no mês"), valor: <span className="tabular-nums">{rotuloDosUsos(l.extras, tagDoIdioma)}</span> },
-                    {
-                      rotulo: t("Status"),
-                      valor: l.extras.ligada == null ? "—" : l.extras.ligada ? t("Ligada") : t("Desligada"),
-                    },
+                    { rotulo: t("Status"), valor: chaveDaAcao(l) },
                   ]}
                 />
+                {l.extras.ligada === false ? (
+                  <p className="m-0 text-xs text-[var(--color-text-muted)]">
+                    {t(
+                      "Desligada: nenhum agente usa esta ferramenta até ela ser ligada de novo. O que cada agente tem marcado continua guardado.",
+                    )}
+                  </p>
+                ) : null}
+                <UltimasExecucoesDaFerramenta nome={l.nome} />
                 <p className="m-0 text-xs text-[var(--color-text-muted)]">
                   {t(
                     "Com a confirmação ligada, quando o agente for usar esta ação ela não acontece na hora: vira uma sugestão em IA › Sugestões e só é feita quando alguém da equipe aprovar.",

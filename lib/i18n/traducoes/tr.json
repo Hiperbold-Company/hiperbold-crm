@@ -12109,5 +12109,14 @@
   "Cancelar repetição": "Tekrarı iptal et",
   "Nenhum envio desta repetição ainda.": "Bu tekrardan henüz gönderim yok.",
   "não enviada": "gönderilmedi",
-  "Mensagem agendada não encontrada.": "Zamanlanmış mesaj bulunamadı."
+  "Mensagem agendada não encontrada.": "Zamanlanmış mesaj bulunamadı.",
+  "Feita": "Yapıldı",
+  "Bloqueada": "Engellendi",
+  "Últimas execuções": "Son çalıştırmalar",
+  "Não foi possível carregar as últimas execuções.": "Son çalıştırmalar yüklenemedi.",
+  "Nenhuma execução nos últimos {n} dias.": "Son {n} günde çalıştırma yok.",
+  "Desligada: nenhum agente usa esta ferramenta até ela ser ligada de novo. O que cada agente tem marcado continua guardado.": "Kapalı: bu araç yeniden açılana kadar hiçbir ajan onu kullanmaz. Her ajanın seçtikleri kayıtlı kalır.",
+  "A ação não foi feita: esta ferramenta foi desligada em IA › Ações.": "İşlem yapılmadı: bu araç Yapay Zeka › Eylemler bölümünde kapatıldı.",
+  "Esta instalação ainda não tem a chave das ferramentas. Atualize o sistema para usar.": "Bu kurulumda henüz araç anahtarı yok. Kullanmak için sistemi güncelleyin.",
+  "Erro ao ligar ou desligar a ferramenta.": "Araç açılırken veya kapatılırken hata oluştu."
 }

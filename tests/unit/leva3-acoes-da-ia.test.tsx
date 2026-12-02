@@ -40,6 +40,10 @@ vi.mock("@/hooks/ai/useConfirmacoesDeFerramenta", () => ({
   useConfirmacoesDeFerramenta: () => ({ data: undefined }),
   useDecidirConfirmacao: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock("@/hooks/ai/useFerramentasDaIa", () => ({
+  useLigarFerramenta: () => ({ mutate: vi.fn(), isPending: false }),
+  useUltimasExecucoes: () => ({ data: { name: "x", execucoes: [], janela_dias: 90 }, isLoading: false, isError: false }),
+}));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({ usePermission: () => true }));
@@ -394,6 +398,8 @@ describe("tela Ações da IA — confirmação nas ferramentas (Leva 4)", () => 
       explicacao: "Avança o negócio no funil.",
       agentes: [{ id: "a1", name: "Sofia" }],
       pede_confirmacao: true,
+      ligada: true,
+      usos_no_mes: 3,
     },
     {
       name: "crm_add_case_note",
@@ -401,6 +407,9 @@ describe("tela Ações da IA — confirmação nas ferramentas (Leva 4)", () => 
       explicacao: "Deixa escrito no chamado.",
       agentes: [],
       pede_confirmacao: false,
+      // Desligada pela organização (1050): o status vem da chave, não de ter agente.
+      ligada: false,
+      usos_no_mes: 0,
     },
   ];
 
@@ -437,6 +446,8 @@ describe("tela Ações da IA — painel no padrão v49 (conferência da Leva 4)"
       explicacao: "Fecha a oportunidade.",
       agentes: [{ id: "a1", name: "Pós-venda" }],
       pede_confirmacao: true,
+      ligada: true,
+      usos_no_mes: 0,
     },
   ];
   const cabecalhos = () => screen.getAllByRole("columnheader").map((c) => c.textContent);
