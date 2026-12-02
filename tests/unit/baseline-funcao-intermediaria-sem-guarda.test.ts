@@ -148,6 +148,12 @@ const SEM_GUARDA_DECLARADAS = new Map<string, string>([
   ["fn_appointment_change_core #1", "sem `fn_session_mfa_proven`; a guarda nasceu depois (linha 21931)"],
   ["fn_google_selection #1", "sem `fn_session_mfa_proven`; a guarda nasceu depois (linha 21931)"],
   ["fn_google_resolve #1", "sem `fn_session_mfa_proven`; a guarda nasceu depois (linha 21931)"],
+  // 1067: as intermediárias não enfraquecem nada — chegavam às mesmas travas `support_write_*` por
+  // `fn_proteger_modulo_provisionado()` → `fn_aplicar_travas_de_suporte()`; a final as cria no corpo,
+  // só nas tabelas do módulo, para não travar o núcleo na instalação.
+  ["fn_financeiro_provisionar #1", "travas de suporte vinham da varredura global (1067 as trouxe ao corpo)"],
+  ["fn_financeiro_provisionar #2", "travas de suporte vinham da varredura global (1067 as trouxe ao corpo)"],
+  ["fn_honorarios_provisionar #1", "travas de suporte vinham da varredura global (1067 as trouxe ao corpo)"],
 ]);
 
 const SINTETICO = `
