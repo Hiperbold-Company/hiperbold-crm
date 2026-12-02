@@ -45,6 +45,8 @@ vi.mock("@/lib/mcp/tools/agendamento", async () => {
       inputSchema: {
         contact_id: z.string().optional(),
         dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        de: z.string().datetime({ offset: true }).optional(),
+        ate: z.string().datetime({ offset: true }).optional(),
         limite: z.number().int().min(1).max(50).optional(),
       },
       handler: chamadas.lista,
@@ -68,6 +70,7 @@ vi.mock("@/lib/mcp/tools/agendamento", async () => {
 
 import {
   falarQuando,
+  MAX_ESCRITAS_POR_LIGACAO,
   montarAgendaDaVoz,
   normalizarHora,
   type AgendaDaVoz,
@@ -118,9 +121,19 @@ beforeEach(() => {
   });
   chamadas.lista.mockResolvedValue({
     compromissos: [
+      // PASSADO: não é falado nem conta como compromisso a remarcar.
+      {
+        id: "0b0b0b0b-1111-4c1f-9a55-8f0f2f9e1d00",
+        titulo: "Resultado de biópsia",
+        inicio: "2020-03-02T13:00:00.000Z",
+        quando: "segunda-feira 02/03 às 10:00",
+        situacao: "confirmed",
+        tipo: { slug: "retorno", nome: "Retorno" },
+      },
       {
         id: "3f0c1b7a-2d7e-4c1f-9a55-8f0f2f9e1d10",
-        titulo: "Consulta inicial",
+        // Título livre, diferente do tipo: a voz NUNCA o fala.
+        titulo: "Exame de HIV da Maria",
         inicio: "2030-01-07T17:00:00.000Z",
         quando: "segunda-feira 07/01 às 14:00",
         situacao: "confirmed",
@@ -182,11 +195,47 @@ describe("leitura", () => {
     const fala = await agendaDa().listarCompromissos({});
 
     // O contato vai explícito: sem ele a tool de texto listaria a agenda da organização inteira.
-    expect(entradaDe(chamadas.lista)).toEqual({ limite: 20, contact_id: "contato-1" });
+    // E a janela começa AGORA: a tool corta do mais antigo, e passados não podem esconder o próximo.
+    const pedido = entradaDe(chamadas.lista);
+    expect(pedido).toMatchObject({ limite: 20, contact_id: "contato-1" });
+    const de = new Date(pedido.de as string).getTime();
+    const ate = new Date(pedido.ate as string).getTime();
+    expect(Math.abs(de - Date.now())).toBeLessThan(60_000);
+    expect(ate - de).toBe(60 * 24 * 60 * 60 * 1000);
     expect(contextoDa(chamadas.lista).contatoDoTurno).toBe("contato-1");
     expect(fala).toContain("segunda-feira, 7 de janeiro, às 14 horas");
     // O id do compromisso morre dentro da ponte: fala não leva UUID.
     expect(fala).not.toMatch(/3f0c1b7a/);
+  });
+
+  it("fala só o TIPO e a data/hora dos FUTUROS — nunca o título, nunca um passado", async () => {
+    const fala = await agendaDa().listarCompromissos({});
+
+    expect(fala).toBe("Você tem Consulta inicial em segunda-feira, 7 de janeiro, às 14 horas.");
+    expect(fala).not.toMatch(/HIV|Maria|biópsia/i);
+    expect(fala).not.toContain("março");
+    // "e mais N" contaria o passado: com um só futuro, não aparece.
+    expect(fala).not.toContain("e mais");
+  });
+
+  it("só passados: diz que não há compromisso futuro, sem falar o que passou", async () => {
+    chamadas.lista.mockResolvedValueOnce({
+      compromissos: [
+        {
+          id: "0b0b0b0b-1111-4c1f-9a55-8f0f2f9e1d00",
+          titulo: "Resultado de biópsia",
+          inicio: "2020-03-02T13:00:00.000Z",
+          quando: "segunda-feira 02/03 às 10:00",
+          situacao: "confirmed",
+          tipo: { slug: "retorno", nome: "Retorno" },
+        },
+      ],
+      mensagem: "Retorno, Resultado de biópsia, 02/03",
+    });
+
+    const fala = await agendaDa().listarCompromissos({});
+
+    expect(fala).toBe("Não encontrei nenhum compromisso futuro marcado no seu nome.");
   });
 });
 
@@ -374,9 +423,33 @@ describe("(h) a escrita deixa rastro do agente de voz e da ligação", () => {
     expect(rastro()).toMatchObject({ success: false, desfecho: "recusa", motivo: "agenda_horario_indisponivel" });
   });
 
-  it("leitura não grava rastro de escrita", async () => {
+  it("horário livre não grava rastro (não toca dado do contato)", async () => {
     await agendaDa().horariosLivres({ tipo: "consulta-inicial" });
     expect(chamadas.auditoria).not.toHaveBeenCalled();
+  });
+
+  it("ler a agenda do contato grava mcp.tool_called com a ligação, sem conteúdo", async () => {
+    await agendaDa().listarCompromissos({ dia: "2030-01-07" });
+
+    expect(chamadas.auditoria).toHaveBeenCalledTimes(1);
+    const r = rastro() as Rastro & { args: Record<string, unknown>; resultSummary?: string };
+    expect(r).toMatchObject({
+      toolName: "crm_list_appointments",
+      chamadaDeVoz: "chamada-1",
+      success: true,
+      ctx: { requestId: "chamada-1", actor: { type: "ai_agent", id: "agente-1" } },
+    });
+    // Só o dia pedido: nada do resultado (título, horário) vai para a trilha.
+    expect(r.args).toEqual({ dia: "2030-01-07" });
+    expect(r.resultSummary).toBeUndefined();
+    expect(JSON.stringify(r.args)).not.toMatch(/HIV|Maria/);
+  });
+
+  it("a leitura interna do remarcar também deixa rastro", async () => {
+    await agendaDa().preparar({ tipo: "consulta-inicial", hora: "09:00", remarcar: true });
+
+    const nomes = (chamadas.auditoria.mock.calls as unknown as Rastro[][]).map((c) => c[0]!.toolName);
+    expect(nomes).toEqual(["crm_list_appointments"]);
   });
 });
 
@@ -433,6 +506,52 @@ describe("ferramenta desligada e confirmação humana", () => {
       expect(podePedirConfirmacao(nome), nome).toBe(false);
       expect(podeSerDesligada(nome), nome).toBe(false);
     }
+  });
+});
+
+describe("(j) teto de escritas por ligação", () => {
+  it(`depois de ${MAX_ESCRITAS_POR_LIGACAO} escritas gravadas, nem prepara nem grava mais`, async () => {
+    expect(MAX_ESCRITAS_POR_LIGACAO).toBe(2);
+    const agenda = agendaDa();
+
+    for (let i = 0; i < MAX_ESCRITAS_POR_LIGACAO; i++) {
+      await agenda.executar("marcar", { event_type_slug: "consulta-inicial", starts_at: INICIO });
+    }
+    expect(chamadas.marcar).toHaveBeenCalledTimes(MAX_ESCRITAS_POR_LIGACAO);
+
+    const preparo = await agenda.preparar({ tipo: "consulta-inicial", hora: "14:00" });
+    expect("recusa" in preparo).toBe(true);
+    if (!("recusa" in preparo)) return;
+    expect(preparo.recusa).toContain("já fiz o que podia");
+
+    const fala = await agenda.executar("remarcar", {
+      appointment_id: "3f0c1b7a-2d7e-4c1f-9a55-8f0f2f9e1d10",
+      new_starts_at: INICIO,
+    });
+    expect(fala).toContain("já fiz o que podia");
+    expect(chamadas.marcar).toHaveBeenCalledTimes(MAX_ESCRITAS_POR_LIGACAO);
+    expect(chamadas.remarcar).not.toHaveBeenCalled();
+  });
+
+  it("escrita recusada pelo handler não gasta o teto", async () => {
+    chamadas.marcar.mockResolvedValueOnce({ marcado: false, motivo: "agenda_horario_indisponivel", mensagem: "x" });
+    chamadas.marcar.mockResolvedValueOnce({ marcado: false, motivo: "agenda_horario_indisponivel", mensagem: "x" });
+    const agenda = agendaDa();
+
+    await agenda.executar("marcar", { event_type_slug: "consulta-inicial", starts_at: INICIO });
+    await agenda.executar("marcar", { event_type_slug: "consulta-inicial", starts_at: INICIO });
+    const fala = await agenda.executar("marcar", { event_type_slug: "consulta-inicial", starts_at: INICIO });
+
+    expect(fala).toContain("Pronto: marquei");
+  });
+
+  it("um contador por ligação: a ligação seguinte começa do zero", async () => {
+    const primeira = agendaDa();
+    for (let i = 0; i < MAX_ESCRITAS_POR_LIGACAO; i++) {
+      await primeira.executar("marcar", { event_type_slug: "consulta-inicial", starts_at: INICIO });
+    }
+    const fala = await agendaDa().executar("marcar", { event_type_slug: "consulta-inicial", starts_at: INICIO });
+    expect(fala).toContain("Pronto: marquei");
   });
 });
 

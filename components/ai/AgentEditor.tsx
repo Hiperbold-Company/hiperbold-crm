@@ -438,7 +438,7 @@ export function AgentEditor({ agentId, initialData, readOnly = false }: Props) {
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {t(
-                    "Ligado, o agente consulta a agenda e marca ou remarca horários enquanto fala com o cliente. Antes de gravar, ele lê o dia e a hora e só marca depois que a pessoa disser sim. Vale só quando o número de quem ligou está no cadastro. Desligado, o agente não mexe na agenda.",
+                    "Ligado, o agente consulta a agenda e marca ou remarca horários enquanto fala com o cliente. Antes de gravar, ele lê o dia e a hora e só marca depois que a pessoa disser sim. Vale só para quem já estava no cadastro antes de ligar, e em cada ligação ele marca ou remarca no máximo 2 vezes. Desligado, o agente não mexe na agenda.",
                   )}
                 </p>
               </div>

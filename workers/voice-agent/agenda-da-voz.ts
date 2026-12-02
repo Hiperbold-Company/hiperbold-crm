@@ -56,8 +56,21 @@ import {
 
 /** Dias que a voz olha para a frente quando a pessoa não diz o dia. */
 const DIAS_A_FRENTE_PADRAO = 7;
+/**
+ * Janela dos compromissos FUTUROS que a voz olha, a partir de agora. A tool
+ * lista do mais antigo para o mais novo e corta em `limite`: sem a janela, um
+ * cliente com 20 consultas passadas não ouviria a próxima. Abaixo do teto de
+ * `MAXIMO_DE_DIAS` (62) da consulta.
+ */
+const DIAS_DE_FUTUROS = 60;
 /** Teto de opções FALADAS por resposta — mais que isso vira lista de telefone. */
 const OPCOES_FALADAS = 3;
+/**
+ * Teto de marcações e remarcações GRAVADAS por ligação. A identidade na voz é
+ * só o número de quem liga; uma ligação não pode virar fábrica de horários
+ * presos na agenda. Passou disso, a equipe continua pelo atendimento.
+ */
+export const MAX_ESCRITAS_POR_LIGACAO = 2;
 
 const MESES = [
   "janeiro",
@@ -136,6 +149,11 @@ export interface ContextoDaAgendaNaVoz {
 /** Fala quando a ferramenta está desligada nesta organização. */
 const FALA_DESLIGADA =
   "Por esta ligação eu não consigo mexer na agenda. Alguém da equipe confirma com você.";
+/** Fala quando a ligação já marcou/remarcou o que podia (`MAX_ESCRITAS_POR_LIGACAO`). */
+const FALA_TETO =
+  "Por esta ligação eu já fiz o que podia na agenda. Para outro horário, alguém da equipe confirma com você.";
+/** Fala quando não há compromisso FUTURO — a lista do handler pode ter passados. */
+const FALA_SEM_FUTUROS = "Não encontrei nenhum compromisso futuro marcado no seu nome.";
 /** Fala quando o tipo pedido não é um dos atendimentos cadastrados. */
 const FALA_TIPO_DESCONHECIDO =
   "Não encontrei esse atendimento. Posso dizer quais atendimentos a empresa agenda.";
@@ -208,9 +226,13 @@ interface HorarioFalado {
   quando: string;
 }
 
+/**
+ * O que a voz usa de um compromisso. O `titulo` que a tool devolve NÃO entra:
+ * é texto livre (pode ser dado de saúde) e a identidade na voz é só o número
+ * de quem liga. Fala-se o TIPO e a data/hora, e só dos futuros.
+ */
 interface CompromissoFalado {
   id: string;
-  titulo?: string;
   inicio: string;
   quando: string;
   situacao?: string;
@@ -314,19 +336,73 @@ export function montarAgendaDaVoz(entrada: ContextoDaAgendaNaVoz): AgendaDaVoz {
     return ` Tenho ${juntarFalado(opcoes)}.`;
   }
 
-  async function compromissosFuturos(): Promise<CompromissoFalado[]> {
-    const r = (await crmListAppointments.handler(
-      { limite: 20, contact_id: entrada.contactId },
-      contextoDaTool(),
-    )) as { compromissos?: CompromissoFalado[]; mensagem?: string };
+  /** Escritas que a ligação já GRAVOU — contra `MAX_ESCRITAS_POR_LIGACAO`. */
+  let escritasFeitas = 0;
+
+  function noTeto(): boolean {
+    return escritasFeitas >= MAX_ESCRITAS_POR_LIGACAO;
+  }
+
+  /**
+   * A LEITURA da agenda do contato, auditada: toda chamada a
+   * `crm_list_appointments` feita pela voz passa por aqui (a consulta falada e
+   * as internas do remarcar), e deixa `mcp.tool_called` com o agente e a
+   * ligação (`voice_call_id`). Sem conteúdo: nem resumo do resultado, nem
+   * título — só a tool, o dia pedido e se deu certo.
+   */
+  async function lerCompromissos(
+    input: z.infer<z.ZodObject<typeof crmListAppointments.inputSchema>>,
+  ): Promise<{ compromissos?: CompromissoFalado[]; mensagem?: string }> {
+    const ctx = contextoDaTool();
+    const inicio = Date.now();
+    const rastro = {
+      ctx,
+      toolName: crmListAppointments.name,
+      args: (input.dia ? { dia: input.dia } : {}) as Record<string, unknown>,
+      chamadaDeVoz: entrada.callId,
+    };
+    try {
+      const r = (await crmListAppointments.handler(input, ctx)) as {
+        compromissos?: CompromissoFalado[];
+        mensagem?: string;
+      };
+      void auditMcpToolCall({ ...rastro, durationMs: Date.now() - inicio, success: true });
+      return r;
+    } catch (err) {
+      void auditMcpToolCall({
+        ...rastro,
+        durationMs: Date.now() - inicio,
+        success: false,
+        errorMessage: err instanceof Error ? err.message : "unknown_error",
+      });
+      throw err;
+    }
+  }
+
+  /** Só os que ainda vão acontecer e não foram cancelados, do mais próximo ao mais longe. */
+  function soFuturos(lista: CompromissoFalado[]): CompromissoFalado[] {
     const agora = Date.now();
-    return listaDe<CompromissoFalado>(r.compromissos)
+    return lista
       .filter((c) => {
         if (c.situacao !== "confirmed" && c.situacao !== "pending") return false;
         const inicio = new Date(c.inicio).getTime();
         return Number.isFinite(inicio) && inicio > agora;
       })
       .sort((a, b) => new Date(a.inicio).getTime() - new Date(b.inicio).getTime());
+  }
+
+  /** `de`/`ate` de agora até `DIAS_DE_FUTUROS` dias — o par que a tool aceita. */
+  function janelaDeFuturos(): { de: string; ate: string } {
+    const agora = Date.now();
+    return {
+      de: new Date(agora).toISOString(),
+      ate: new Date(agora + DIAS_DE_FUTUROS * 24 * 60 * 60 * 1000).toISOString(),
+    };
+  }
+
+  async function compromissosFuturos(): Promise<CompromissoFalado[]> {
+    const r = await lerCompromissos({ limite: 20, contact_id: entrada.contactId, ...janelaDeFuturos() });
+    return soFuturos(listaDe<CompromissoFalado>(r.compromissos));
   }
 
   return {
@@ -378,20 +454,19 @@ export function montarAgendaDaVoz(entrada: ContextoDaAgendaNaVoz): AgendaDaVoz {
       const lido = z.object(crmListAppointments.inputSchema).safeParse({
         limite: 20,
         contact_id: entrada.contactId,
-        ...(args.dia ? { dia: args.dia } : {}),
+        ...(args.dia ? { dia: args.dia } : janelaDeFuturos()),
       });
       if (!lido.success) return "Não entendi o dia. Pode dizer de novo qual dia você quer olhar?";
-      const r = (await crmListAppointments.handler(lido.data, contextoDaTool())) as { compromissos?: CompromissoFalado[]; mensagem?: string };
-      const lista = listaDe<CompromissoFalado>(r.compromissos).filter(
-        (c) => c.situacao !== "cancelled",
-      );
-      if (lista.length === 0) {
-        return duasFrases(
-          textoDe(r.mensagem) || "Não encontrei nenhum compromisso marcado no seu nome.",
-        );
+      const r = await lerCompromissos(lido.data);
+      const todos = listaDe<CompromissoFalado>(r.compromissos);
+      if (todos.length === 0) {
+        return duasFrases(textoDe(r.mensagem) || FALA_SEM_FUTUROS);
       }
+      // Passados e cancelados não são falados; o título nunca é (ver CompromissoFalado).
+      const lista = soFuturos(todos);
+      if (lista.length === 0) return FALA_SEM_FUTUROS;
       const primeiro = lista[0]!;
-      const nome = primeiro.titulo || primeiro.tipo?.nome || "um compromisso";
+      const nome = primeiro.tipo?.nome || "um compromisso";
       if (lista.length === 1) {
         return duasFrases(`Você tem ${nome} em ${falarQuando(primeiro.quando)}.`);
       }
@@ -411,6 +486,7 @@ export function montarAgendaDaVoz(entrada: ContextoDaAgendaNaVoz): AgendaDaVoz {
       if (desligada(args.remarcar === true ? crmRescheduleAppointment.name : crmBookAppointment.name)) {
         return { recusa: FALA_DESLIGADA };
       }
+      if (noTeto()) return { recusa: FALA_TETO };
       const hora = normalizarHora(textoDe(args.hora));
       if (hora === null) {
         return { recusa: "Não entendi a hora — pode repetir que horas você prefere?" };
@@ -491,6 +567,7 @@ export function montarAgendaDaVoz(entrada: ContextoDaAgendaNaVoz): AgendaDaVoz {
       if (desligada(operacao === "marcar" ? crmBookAppointment.name : crmRescheduleAppointment.name)) {
         return FALA_DESLIGADA;
       }
+      if (noTeto()) return FALA_TETO;
       if (operacao === "marcar") {
         if (!entrada.contactId) {
           return "Não consigo marcar por esta ligação. Alguém da equipe confirma com você.";
@@ -557,6 +634,7 @@ export function montarAgendaDaVoz(entrada: ContextoDaAgendaNaVoz): AgendaDaVoz {
     const rastro = { ctx, toolName: def.name, args: input as Record<string, unknown>, chamadaDeVoz: entrada.callId };
     try {
       const r = (await def.handler(input, ctx)) as Record<string, unknown>;
+      if (r[chaveDoEfeito] !== false) escritasFeitas += 1;
       const motivo = textoDe(r[chaveDoEfeito] === false ? r.motivo : undefined);
       void auditMcpToolCall({
         ...rastro,

@@ -16,15 +16,19 @@
  * (g) confirmar SEM a pessoa ter falado depois do resumo não grava — e a
  *     ligação que termina sem resposta não grava nada;
  * (h) o fio (`index.ts`): sem `config.agenda_na_ligacao`, a ligação não recebe
- *     ferramenta de agenda nenhuma.
+ *     ferramenta de agenda nenhuma — e na RECEBIDA, só contato que já existia
+ *     antes da ligação ganha agenda;
+ * (i) a trava do "sim" só arma no `response.done` da resposta que LEU o resumo;
+ * (j) um só preparo por ligação: o novo apaga o anterior.
  *
  * SABOTAGEM:
  * - fazer `confirmar_agendamento` executar mesmo com código desconhecido
  *   (ex.: cair num preparo padrão) derruba (c);
  * - espalhar `args` cru para a agenda (`...args`) derruba (f);
- * - tirar a conferência `falasDoCliente <= falasNoPreparo` derruba (g);
- * - trocar `agent.agendaNaLigacao && contactIdDaChamada` por só o contato
- *   derruba (h).
+ * - tirar a conferência `falasDoCliente <= falasNaLeitura` derruba (g);
+ * - armar a trava no preparo (e não no `response.done` da leitura) derruba (i);
+ * - voltar a guardar vários preparos derruba (j);
+ * - tirar `contatoJaExistia` da condição da agenda derruba (h).
  */
 import { EventEmitter } from "node:events";
 
@@ -38,6 +42,7 @@ const fakes = vi.hoisted(() => ({
   agendaNaLigacao: false,
   desligadasFalha: false,
   agendaMontada: [] as unknown[],
+  contato: { id: "contato-1", is_blocked: false, is_personal: false, existia_antes: true } as Record<string, unknown>,
 }));
 
 // Só para o fio (h): `handleAudioSocketConnection` lê a linha de voice_calls e
@@ -50,6 +55,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         update: () => consulta,
         eq: () => consulta,
         in: () => consulta,
+        insert: () => consulta,
         single: async () => ({
           data: { id: "chamada-1", organization_id: "org-1", contact_id: "contato-1", direction: "inbound" },
           error: null,
@@ -60,7 +66,19 @@ vi.mock("@/lib/supabase/admin", () => ({
       };
       return consulta;
     },
+    rpc: () => ({
+      single: async () => ({
+        data: { organization_id: "org-1", routing_mode: "ai", default_ai_agent_id: null, fallback_user_id: null },
+        error: null,
+      }),
+    }),
   }),
+}));
+vi.mock("@/lib/voip/resolve-caller", () => ({
+  resolveOrCreateCallerContact: async () => fakes.contato,
+}));
+vi.mock("@/lib/leads/nascimento-do-lead", () => ({
+  garantirLeadDaConversa: async () => ({ criado: false, motivo: "ja_existe" }),
 }));
 vi.mock("@/lib/voip/ariClient", () => ({
   connectAriEvents: () => undefined,
@@ -128,7 +146,7 @@ vi.mock("ws", async () => {
 
 import type { AgendaDaVoz, PreparoDaVoz } from "./agenda-da-voz";
 import { AudioSocketCallBridge } from "./audioSocketBridge";
-import { handleAudioSocketConnection } from "./index";
+import { handleAudioSocketConnection, handleStasisStart, marcarContatoQueJaExistia } from "./index";
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
@@ -222,6 +240,28 @@ function chamarTool(nome: string, callId: string, args: unknown) {
     }),
   );
 }
+
+/**
+ * O modelo terminou de LER o resumo: a resposta criada depois do preparo
+ * começa e termina falando. `status`/`output` como a Realtime API manda.
+ */
+let seqDaResposta = 0;
+function respostaDoModelo(opcoes: { status?: string; falou?: boolean } = {}) {
+  const id = `resp-${++seqDaResposta}`;
+  fakes.ultimoWs!.emit("message", JSON.stringify({ type: "response.created", response: { id } }));
+  fakes.ultimoWs!.emit(
+    "message",
+    JSON.stringify({
+      type: "response.done",
+      response: {
+        id,
+        status: opcoes.status ?? "completed",
+        output: opcoes.falou === false ? [] : [{ type: "message" }],
+      },
+    }),
+  );
+}
+const leituraDoResumo = () => respostaDoModelo();
 
 /** A pessoa terminou de falar (o VAD fechou o turno dela). */
 function falaDoCliente() {
@@ -339,6 +379,7 @@ describe("(d) preparar e confirmar", () => {
     const codigo = /prep-\d+/.exec(preparo)?.[0];
     expect(codigo).toBeTruthy();
 
+    leituraDoResumo();
     falaDoCliente(); // "pode, sim"
     chamarTool("confirmar_agendamento", "call-q", { id: codigo });
     const confirmacao = await outputDe("call-q");
@@ -361,6 +402,7 @@ describe("(d) preparar e confirmar", () => {
     chamarTool("preparar_agendamento", "call-p", { tipo: "consulta-inicial", hora: "14:00" });
     const codigo = /prep-\d+/.exec(await outputDe("call-p"))?.[0];
 
+    leituraDoResumo();
     falaDoCliente();
     chamarTool("confirmar_agendamento", "call-q", { id: codigo });
     await outputDe("call-q");
@@ -394,6 +436,7 @@ describe("(e) remarcar", () => {
     expect(preparo).not.toMatch(UUID);
 
     const codigo = /prep-\d+/.exec(preparo)?.[0];
+    leituraDoResumo();
     falaDoCliente();
     chamarTool("confirmar_agendamento", "call-q", { id: codigo });
     await outputDe("call-q");
@@ -452,6 +495,7 @@ describe("(g) sem o sim da pessoa, nada é gravado", () => {
     expect(semResposta).toMatch(/nada foi marcado/i);
     expect(agenda.executar).not.toHaveBeenCalled();
 
+    leituraDoResumo();
     falaDoCliente(); // "pode, sim"
     chamarTool("confirmar_agendamento", "call-r", { id: codigo });
     await outputDe("call-r");
@@ -498,6 +542,7 @@ describe("(h) o fio: a opção da aba Voz decide", () => {
     fakes.agendaNaLigacao = true;
     fakes.desligadasFalha = false;
     fakes.agendaMontada.length = 0;
+    marcarContatoQueJaExistia("chamada-1"); // o contato já estava no cadastro antes de ligar
     expect(await toolsDaLigacao()).toEqual(
       expect.arrayContaining(["achar_horario_livre", "preparar_agendamento", "confirmar_agendamento"]),
     );
@@ -515,14 +560,150 @@ describe("(h) o fio: a opção da aba Voz decide", () => {
     expect(entrada.ferramentasDesligadas.has("crm_book_appointment")).toBe(true);
   });
 
+  it("ligada, mas o contato da RECEBIDA não foi marcado como antigo: nenhuma ferramenta de agenda", async () => {
+    fakes.agendaNaLigacao = true;
+    fakes.desligadasFalha = false;
+    fakes.agendaMontada.length = 0;
+    const nomes = await toolsDaLigacao();
+
+    expect(nomes).toContain("encerrar_chamada");
+    expect(nomes).not.toContain("preparar_agendamento");
+    expect(nomes).not.toContain("listar_compromissos");
+    expect(fakes.agendaMontada).toHaveLength(0);
+  });
+
+  it("de ponta a ponta: número que JÁ estava no cadastro ganha agenda; número que virou contato agora, não", async () => {
+    fakes.agendaNaLigacao = true;
+    fakes.desligadasFalha = false;
+    const entrada = {
+      type: "StasisStart",
+      channel: { id: "canal-1", dialplan: { exten: "5511999999999" }, caller: { number: "+5532984793302" } },
+    };
+
+    fakes.contato = { id: "contato-1", is_blocked: false, is_personal: false, existia_antes: true };
+    await handleStasisStart(entrada as never);
+    expect(await toolsDaLigacao()).toContain("preparar_agendamento");
+
+    fakes.contato = { id: "contato-1", is_blocked: false, is_personal: false, existia_antes: false };
+    await handleStasisStart(entrada as never);
+    const nomes = await toolsDaLigacao();
+    expect(nomes).toContain("encerrar_chamada");
+    expect(nomes).not.toContain("preparar_agendamento");
+    expect(nomes).not.toContain("listar_compromissos");
+  });
+
   it("ligada, mas a leitura das ferramentas desligadas falha: a agenda não é oferecida", async () => {
     fakes.agendaNaLigacao = true;
     fakes.desligadasFalha = true;
+    marcarContatoQueJaExistia("chamada-1");
     const nomes = await toolsDaLigacao();
     fakes.desligadasFalha = false;
 
     expect(nomes).toContain("encerrar_chamada");
     expect(nomes).not.toContain("preparar_agendamento");
     expect(nomes).not.toContain("achar_horario_livre");
+  });
+});
+
+describe("(i) a trava do sim só arma depois de o resumo terminar de ser dito", () => {
+  async function prepararNaPonte() {
+    const agenda = agendaFalsa();
+    abrirPonte(agenda);
+    await abrirSessao();
+    // A resposta que CHAMOU o preparo começou antes dele…
+    fakes.ultimoWs!.emit("message", JSON.stringify({ type: "response.created", response: { id: "resp-da-tool" } }));
+    chamarTool("preparar_agendamento", "call-p", { tipo: "consulta-inicial", hora: "14:00" });
+    const codigo = /prep-\d+/.exec(await outputDe("call-p"))?.[0];
+    return { agenda, codigo };
+  }
+
+  it("o fim da resposta que chamou a ferramenta não arma, e fala durante a leitura não conta", async () => {
+    const { agenda, codigo } = await prepararNaPonte();
+    // …e termina DEPOIS do preparo guardado: não é a leitura.
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({ type: "response.done", response: { id: "resp-da-tool", status: "completed", output: [{ type: "message" }] } }),
+    );
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-q", { id: codigo });
+    expect(await outputDe("call-q")).toMatch(/nada foi marcado/i);
+
+    // A leitura começa; a pessoa fala POR CIMA (antes do done) — não conta.
+    fakes.ultimoWs!.emit("message", JSON.stringify({ type: "response.created", response: { id: "resp-leitura" } }));
+    falaDoCliente();
+    fakes.ultimoWs!.emit(
+      "message",
+      JSON.stringify({ type: "response.done", response: { id: "resp-leitura", status: "completed", output: [{ type: "message" }] } }),
+    );
+    chamarTool("confirmar_agendamento", "call-r", { id: codigo });
+    expect(await outputDe("call-r")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+
+    falaDoCliente(); // o sim, depois do resumo inteiro
+    chamarTool("confirmar_agendamento", "call-s", { id: codigo });
+    await outputDe("call-s");
+    expect(agenda.executar).toHaveBeenCalledTimes(1);
+  });
+
+  it("leitura interrompida não arma; a releitura completa arma", async () => {
+    const { agenda, codigo } = await prepararNaPonte();
+    respostaDoModelo({ status: "cancelled" });
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-q", { id: codigo });
+    expect(await outputDe("call-q")).toMatch(/nada foi marcado/i);
+
+    respostaDoModelo({ falou: false }); // resposta sem fala também não arma
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-r", { id: codigo });
+    expect(await outputDe("call-r")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+
+    leituraDoResumo();
+    falaDoCliente();
+    chamarTool("confirmar_agendamento", "call-s", { id: codigo });
+    await outputDe("call-s");
+    expect(agenda.executar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("(j) um só preparo por ligação", () => {
+  it("preparo novo apaga o anterior: o código velho não confirma mais", async () => {
+    const agenda = agendaFalsa();
+    abrirPonte(agenda);
+    await abrirSessao();
+
+    chamarTool("preparar_agendamento", "call-p1", { tipo: "consulta-inicial", hora: "14:00" });
+    const velho = /prep-\d+/.exec(await outputDe("call-p1"))?.[0];
+    leituraDoResumo();
+    falaDoCliente();
+
+    agenda.preparar.mockResolvedValueOnce({
+      operacao: "marcar",
+      args: { event_type_slug: "retorno", starts_at: "2026-11-11T12:00:00.000Z" },
+      resumo: "Retorno, terça-feira, 11 de novembro, às 9 horas.",
+    });
+    chamarTool("preparar_agendamento", "call-p2", { tipo: "retorno", hora: "09:00" });
+    const novo = /prep-\d+/.exec(await outputDe("call-p2"))?.[0];
+    expect(novo).not.toBe(velho);
+
+    // O novo preparo começou desarmado: a fala de antes dele não vale.
+    chamarTool("confirmar_agendamento", "call-r", { id: novo });
+    expect(await outputDe("call-r")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+
+    leituraDoResumo();
+    falaDoCliente();
+    // Com o novo lido e respondido, o código VELHO segue sem valer.
+    chamarTool("confirmar_agendamento", "call-q", { id: velho });
+    expect(await outputDe("call-q")).toMatch(/nada foi marcado/i);
+    expect(agenda.executar).not.toHaveBeenCalled();
+
+    chamarTool("confirmar_agendamento", "call-s", { id: novo });
+    await outputDe("call-s");
+    expect(agenda.executar).toHaveBeenCalledTimes(1);
+    expect(agenda.executar).toHaveBeenCalledWith("marcar", {
+      event_type_slug: "retorno",
+      starts_at: "2026-11-11T12:00:00.000Z",
+    });
   });
 });

@@ -7403,5 +7403,5 @@
   "Ative um agente de voz para selecioná-lo aqui.": "请先启用一个语音助手，才能在这里选择。",
   "Depois de criar, configure e ative o agente no editor de voz.": "创建后，请在语音编辑器中配置并启用该助手。",
   "Marcar e remarcar horários na ligação": "通话中预约和改约",
-  "Ligado, o agente consulta a agenda e marca ou remarca horários enquanto fala com o cliente. Antes de gravar, ele lê o dia e a hora e só marca depois que a pessoa disser sim. Vale só quando o número de quem ligou está no cadastro. Desligado, o agente não mexe na agenda.": "开启后，助手会在与客户通话时查看日程并预约或改约。保存前，它会读出日期和时间，只有在对方说“是”之后才会预约。仅在来电号码已在联系人中时有效。关闭后，助手不会改动日程。"
+  "Ligado, o agente consulta a agenda e marca ou remarca horários enquanto fala com o cliente. Antes de gravar, ele lê o dia e a hora e só marca depois que a pessoa disser sim. Vale só para quem já estava no cadastro antes de ligar, e em cada ligação ele marca ou remarca no máximo 2 vezes. Desligado, o agente não mexe na agenda.": "开启后，助手会在与客户通话时查看日程并预约或改约。保存前，它会读出日期和时间，只有在对方说“是”之后才会预约。仅对来电前已在联系人中的客户有效，每通电话最多预约或改约 2 次。关闭后，助手不会改动日程。"
 }

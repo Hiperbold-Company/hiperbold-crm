@@ -177,7 +177,7 @@ const AGENDA_TOOLS = [
     type: "function" as const,
     name: LISTAR_COMPROMISSOS_TOOL_NAME,
     description:
-      "Lista os compromissos que esta pessoa já tem marcados. Use antes de marcar de novo ou quando ela falar de um compromisso existente.",
+      "Diz o tipo e o dia e a hora dos PRÓXIMOS compromissos desta pessoa (nunca o título nem os que já passaram). Use antes de marcar de novo ou quando ela falar de um compromisso existente.",
     parameters: {
       type: "object",
       properties: {
@@ -319,30 +319,38 @@ export class AudioSocketCallBridge {
   private pendingFunctionCalls = new Map<string, string>();
 
   /**
-   * O QUE FOI PREPARADO NESTA LIGAÇÃO (#4221), por código opaco.
+   * O QUE ESTÁ PREPARADO NESTA LIGAÇÃO (#4221) — UM SÓ, por código opaco.
    *
    * `preparar_agendamento` NÃO escreve: valida, lê a agenda e guarda aqui os
    * argumentos já resolvidos (o `starts_at` que veio da consulta, o
-   * compromisso a mover). `confirmar_agendamento` só aceita um código que
+   * compromisso a mover). `confirmar_agendamento` só aceita o código que
    * esteja AQUI — código desconhecido não tem o que executar, então a escrita
-   * nem é tentada (é o caso (c) dos testes). O mapa morre com a ligação: o
-   * preparo de uma chamada nunca confirma em outra.
+   * nem é tentada (é o caso (c) dos testes). Preparo novo SUBSTITUI o anterior:
+   * o "sim" da pessoa vale para o último resumo que ela ouviu, nunca para um
+   * preparo velho que continuasse vivo. Morre com a ligação.
    */
-  private agendaPendente = new Map<
-    string,
-    {
-      operacao: PreparoDaVoz["operacao"];
-      args: Record<string, unknown>;
-      /** `falasDoCliente` quando o resumo foi entregue ao modelo. */
-      falasNoPreparo: number;
-    }
-  >();
+  private agendaPendente: {
+    id: string;
+    operacao: PreparoDaVoz["operacao"];
+    args: Record<string, unknown>;
+    /**
+     * A resposta do modelo que vai LER o resumo: a primeira `response.created`
+     * depois de o preparo ser entregue. `null` enquanto ela não começou (ou
+     * quando a anterior foi interrompida sem terminar de falar).
+     */
+    respostaDaLeitura: string | null;
+    /**
+     * `falasDoCliente` no `response.done` dessa resposta — a TRAVA. `null` =
+     * ainda não armada: o resumo não terminou de ser dito, e nenhum "sim" vale.
+     */
+    falasNaLeitura: number | null;
+  } | null = null;
   /**
    * Turnos de fala do CLIENTE (`input_audio_buffer.committed`). A confirmação
-   * só grava se a pessoa falou DEPOIS do resumo: sem isso, o "sim" seria só o
-   * modelo obedecendo a instrução, e um modelo que chama preparar e confirmar
-   * em sequência marcaria sem ninguém ter ouvido dia e hora. Não lê o conteúdo
-   * — quem decide se a resposta foi "sim" continua sendo o modelo.
+   * só grava se a pessoa falou DEPOIS de o resumo terminar de ser dito
+   * (`response.done` da resposta que o leu): sem isso, o "sim" seria só o
+   * modelo obedecendo a instrução — ou uma fala que atravessou a leitura. Não
+   * lê o conteúdo — quem decide se a resposta foi "sim" continua sendo o modelo.
    */
   private falasDoCliente = 0;
   /** Só o contador: o código é `prep-1`, `prep-2` — opaco, curto e nunca um UUID. */
@@ -587,9 +595,16 @@ export class AudioSocketCallBridge {
       }
 
       switch (event.type) {
-        case "response.created":
+        case "response.created": {
           this.isTalkspurtStart = true;
+          // A primeira resposta criada DEPOIS do preparo é a que lê o resumo.
+          const pendente = this.agendaPendente;
+          const idDaResposta = (event.response as { id?: string } | undefined)?.id;
+          if (pendente && pendente.falasNaLeitura === null && pendente.respostaDaLeitura === null && idDaResposta) {
+            pendente.respostaDaLeitura = idDaResposta;
+          }
           break;
+        }
         case "response.output_audio.delta":
           this.sendAudioToAsterisk(Buffer.from(event.delta, "base64"));
           break;
@@ -649,6 +664,7 @@ export class AudioSocketCallBridge {
         }
         case "response.done": {
           this.uso = somarUsoDaResposta(this.uso, event.response?.usage);
+          this.armarTravaDaLeitura(event.response);
           const output = (event.response?.output ?? []) as Array<{ type?: string; name?: string }>;
           const pediuEncerrar = output.some(
             (item) => item.type === "function_call" && item.name === ENCERRAR_CHAMADA_TOOL_NAME,
@@ -785,6 +801,25 @@ export class AudioSocketCallBridge {
     this.responderFunctionCall(callId, output);
   }
 
+  /**
+   * Arma a trava do "sim" no fim da resposta que LEU o resumo: só se ela
+   * terminou (`completed`) e falou (item `message`). Interrompida ou sem fala,
+   * a trava não arma — e a próxima resposta passa a ser a candidata, para a
+   * releitura não ficar sem saída.
+   */
+  private armarTravaDaLeitura(resposta: unknown) {
+    const pendente = this.agendaPendente;
+    if (!pendente || pendente.falasNaLeitura !== null || pendente.respostaDaLeitura === null) return;
+    const r = (resposta ?? {}) as { id?: string; status?: string; output?: Array<{ type?: string }> };
+    if (r.id !== pendente.respostaDaLeitura) return;
+    const falou = (r.output ?? []).some((item) => item.type === "message");
+    if (r.status === "completed" && falou) {
+      pendente.falasNaLeitura = this.falasDoCliente;
+    } else {
+      pendente.respostaDaLeitura = null;
+    }
+  }
+
   /** Despacho de UMA tool de agenda → o texto que o modelo fala em seguida. */
   private async executarAgenda(
     agenda: AgendaDaVoz,
@@ -820,11 +855,14 @@ export class AudioSocketCallBridge {
         if ("recusa" in preparo) return preparo.recusa;
 
         const id = `prep-${++this.agendaSeq}`;
-        this.agendaPendente.set(id, {
+        // Um só preparo por ligação: o novo apaga o anterior e desarma a trava.
+        this.agendaPendente = {
+          id,
           operacao: preparo.operacao,
           args: preparo.args,
-          falasNoPreparo: this.falasDoCliente,
-        });
+          respostaDaLeitura: null,
+          falasNaLeitura: null,
+        };
         return (
           `${preparo.resumo} ` +
           `Leia isso à pessoa e pergunte se pode confirmar; se ela disser sim, chame "${CONFIRMAR_AGENDAMENTO_TOOL_NAME}" ` +
@@ -834,22 +872,22 @@ export class AudioSocketCallBridge {
 
       case CONFIRMAR_AGENDAMENTO_TOOL_NAME: {
         const id = lerTexto(args.id);
-        const pendente = this.agendaPendente.get(id);
-        if (!pendente) {
+        const pendente = this.agendaPendente;
+        if (!pendente || pendente.id !== id) {
           // Código desconhecido (inventado, de outra ligação ou já usado):
           // NADA é escrito. Uma preparação = uma confirmação: o código sai do
           // mapa ANTES da escrita, então repetir a chamada não marca duas vezes.
           return "Não tenho nada preparado com esse código, e nada foi marcado. Posso olhar os horários de novo.";
         }
-        if (this.falasDoCliente <= pendente.falasNoPreparo) {
-          // A pessoa ainda não respondeu ao resumo. O preparo FICA: depois do
-          // sim dela, o mesmo código confirma.
+        if (pendente.falasNaLeitura === null || this.falasDoCliente <= pendente.falasNaLeitura) {
+          // O resumo ainda não terminou de ser dito, ou a pessoa não falou
+          // depois dele. O preparo FICA: depois do sim dela, o mesmo código confirma.
           return (
             "Nada foi marcado: a pessoa ainda não respondeu. Leia o resumo, pergunte se pode confirmar " +
             `e só chame "${CONFIRMAR_AGENDAMENTO_TOOL_NAME}" depois que ela disser sim.`
           );
         }
-        this.agendaPendente.delete(id);
+        this.agendaPendente = null;
         return agenda.executar(pendente.operacao, pendente.args);
       }
 
@@ -873,7 +911,7 @@ export class AudioSocketCallBridge {
     if (this.pacerTimer) clearInterval(this.pacerTimer);
     if (this.durationTimer) clearTimeout(this.durationTimer);
     // O preparo morre com a ligação: código de uma chamada nunca confirma em outra.
-    this.agendaPendente.clear();
+    this.agendaPendente = null;
     this.realtimeWs.close();
     if (!this.socket.destroyed) this.socket.end();
   }

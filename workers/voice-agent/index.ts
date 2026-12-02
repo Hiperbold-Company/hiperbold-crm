@@ -77,6 +77,37 @@ const supabaseAdmin = createAdminClient();
 
 const AUDIOSOCKET_PORT = parseInt(process.env.AUDIOSOCKET_PORT ?? "9092", 10);
 
+/**
+ * RECEBIDAS CUJO CONTATO JÁ EXISTIA ANTES DA LIGAÇÃO, por `voice_calls.id`.
+ *
+ * A agenda na ligação só é oferecida a quem já estava no cadastro: número
+ * desconhecido vira contato novo em `resolveOrCreateCallerContact`, e sem esta
+ * guarda qualquer número que ligasse ganharia agenda própria. O fato nasce em
+ * `handleStasisStart` (onde o lookup roda) e é lido em
+ * `handleAudioSocketConnection` — o mesmo processo, segundos depois. Sem
+ * coluna no banco de propósito: é fato só desta ligação.
+ *
+ * FAIL-CLOSED: ausência = "não existia". Se o processo reiniciar entre os dois
+ * passos, a ligação segue sem agenda — nunca o contrário. A entrada sai ao ser
+ * lida, ou quando a recebida morre tocando (`handleChannelDestroyed`).
+ */
+const recebidasComContatoAntigo = new Map<string, number>();
+/**
+ * Entrada que ninguém leu (a recebida acabou antes da IA atender, por um
+ * caminho que não passa pelo `handleChannelDestroyed`) sai depois disto. Maior
+ * que as 4 h em que uma recebida com dono pode ficar tocando.
+ */
+const VALIDADE_DA_MARCA_MS = 6 * 60 * 60 * 1000;
+
+/** Exportada para o teste do fio semear a recebida que chega pelo AudioSocket. */
+export function marcarContatoQueJaExistia(callId: string): void {
+  const agora = Date.now();
+  for (const [id, quando] of recebidasComContatoAntigo) {
+    if (agora - quando > VALIDADE_DA_MARCA_MS) recebidasComContatoAntigo.delete(id);
+  }
+  recebidasComContatoAntigo.set(callId, agora);
+}
+
 // ---------- Stasis (só ENTRADA, só de passagem) ----------
 
 /**
@@ -210,6 +241,12 @@ export async function handleStasisStart(event: AriEvent) {
     console.error(`[voice-agent] falha ao criar voice_calls pra chamada de entrada:`, error?.message);
     await hangupChannel(channel.id, "normal");
     return;
+  }
+
+  // Só aqui se sabe se o contato já existia antes desta ligação (ver
+  // `recebidasComContatoAntigo`). `existia_antes` ausente conta como não.
+  if (callerContactId && contatoDeQuemLiga?.existia_antes === true) {
+    marcarContatoQueJaExistia(callRow.id as string);
   }
 
   // A ligação é uma demanda nova, igual a uma mensagem de WhatsApp: sem isto,
@@ -474,14 +511,20 @@ export async function handleAudioSocketConnection(socket: net.Socket, uuid: stri
   // daqui — que saem o contato das tools de agenda e o `contact_id` de
   // qualquer marcação.
   const contactIdDaChamada = (callRow.contact_id as string | null | undefined) ?? null;
+  // RECEBIDA: o contato precisa ter existido ANTES da ligação (marcado em
+  // `handleStasisStart`). FEITA daqui: o contato foi escolhido pela equipe.
+  const contatoJaExistia =
+    callRow.direction === "inbound" ? recebidasComContatoAntigo.has(callRow.id as string) : true;
+  recebidasComContatoAntigo.delete(callRow.id as string);
 
-  // A AGENDA desta ligação. Duas condições, e as duas fecham: a opção "Marcar
+  // A AGENDA desta ligação. Três condições, e as três fecham: a opção "Marcar
   // e remarcar horários na ligação" da aba Voz (`config.agenda_na_ligacao`,
-  // desligada de fábrica) e um contato identificado — sem ele não há para quem
-  // marcar. As ferramentas desligadas em IA › Ações valem como no texto; se a
+  // desligada de fábrica), um contato identificado — sem ele não há para quem
+  // marcar — e, na recebida, que esse contato já existisse antes de ligar
+  // (número desconhecido vira contato novo e não ganha agenda). As ferramentas desligadas em IA › Ações valem como no texto; se a
   // leitura falhar, a agenda não é oferecida (nunca roda o que foi desligado).
   let agenda: ReturnType<typeof montarAgendaDaVoz> | undefined;
-  if (agent.agendaNaLigacao && contactIdDaChamada) {
+  if (agent.agendaNaLigacao && contactIdDaChamada && contatoJaExistia) {
     try {
       const ferramentasDesligadas = await lerFerramentasDesligadas(supabaseAdmin, callRow.organization_id);
       agenda = montarAgendaDaVoz({
@@ -633,6 +676,7 @@ export async function handleChannelDestroyed(event: AriEvent) {
     return;
   }
   if (!data) return;
+  recebidasComContatoAntigo.delete(data.id as string);
 
   console.info(
     `[voice-agent] chamada ${data.id} marcada sem resposta (${event.cause_txt ?? "motivo desconhecido"})`,
