@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api/types";
 import { MOTIVO_MAX, motivoValido } from "@/lib/contacts/motivo-da-leitura";
 import { formatarCpf } from "@/lib/contacts/formatar-cpf";
 import { tipoDeDocumento, tipoGravaComoCpf } from "@/lib/legal/tipos-de-documento";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 /**
  * A linha do DOCUMENTO do titular na ficha do contato (CPF no Brasil, NIF em
@@ -47,6 +48,9 @@ interface Props {
 
 export function DocumentoDaFicha({ contatoId, temDocumento, rotulo, podeVer, paisComCpf }: Props) {
   const t = useT();
+  // Redesign (v49): marcas só com a chave ligada; o visual de antes não muda.
+  const redesign = useRedesign();
+  const rd = (peca: "etiqueta" | "acao" | "motivo") => (redesign ? peca : undefined);
   const [estado, setEstado] = useState<Estado>("oculto");
   const [motivo, setMotivo] = useState("");
   const [valor, setValor] = useState<string | null>(null);
@@ -84,6 +88,19 @@ export function DocumentoDaFicha({ contatoId, temDocumento, rotulo, podeVer, pai
   };
 
   const idDoMotivo = `motivo-documento-${contatoId}`;
+  const cancelar = (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      onClick={() => {
+        setMotivo("");
+        setEstado("oculto");
+      }}
+    >
+      {t("Cancelar")}
+    </Button>
+  );
 
   return (
     <div>
@@ -98,19 +115,27 @@ export function DocumentoDaFicha({ contatoId, temDocumento, rotulo, podeVer, pai
             <span data-testid="documento-revelado" className="tabular-nums">
               {valor}
             </span>
-            <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={ocultar}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-6 px-2 text-xs"
+              data-rd-documento={rd("acao")}
+              onClick={ocultar}
+            >
               {t("Ocultar")}
             </Button>
           </span>
         ) : (
           <span className="flex flex-wrap items-center gap-2">
-            <span>{t("Cadastrado")}</span>
+            <span data-rd-documento={rd("etiqueta")}>{t("Cadastrado")}</span>
             {podeVer && (estado === "oculto" || estado === "negado" || estado === "indisponivel") && (
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
                 className="h-6 px-2 text-xs"
+                data-rd-documento={rd("acao")}
                 onClick={() => setEstado("pedindo_motivo")}
               >
                 {t("Mostrar")}
@@ -122,6 +147,7 @@ export function DocumentoDaFicha({ contatoId, temDocumento, rotulo, podeVer, pai
       {temDocumento && podeVer && estado === "pedindo_motivo" && (
         <form
           className="mt-2 space-y-2"
+          data-rd-documento={rd("motivo")}
           onSubmit={(e) => {
             e.preventDefault();
             void mostrar();
@@ -143,20 +169,12 @@ export function DocumentoDaFicha({ contatoId, temDocumento, rotulo, podeVer, pai
             {t("Não escreva dados pessoais no motivo.")}
           </p>
           <span className="flex gap-2">
+            {/* No v49 o "Cancelar" vem antes e as ações ficam à direita. */}
+            {redesign ? cancelar : null}
             <Button type="submit" size="sm" disabled={!motivoValido(motivo)}>
               {t("Ver documento")}
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setMotivo("");
-                setEstado("oculto");
-              }}
-            >
-              {t("Cancelar")}
-            </Button>
+            {redesign ? null : cancelar}
           </span>
         </form>
       )}
