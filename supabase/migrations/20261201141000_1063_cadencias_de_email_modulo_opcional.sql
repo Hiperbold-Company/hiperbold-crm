@@ -350,6 +350,10 @@ grant execute on function public.fn_cadencia_inscrever(uuid,uuid,uuid,uuid,boole
 -- Claim do lote com snapshot DEVOLVIDO PELO UPDATE, não o SELECT anterior do
 -- chamador. SKIP LOCKED e ordem estável seguem as filas canônicas do produto.
 -- Empresas/cadências desligadas saem ANTES do LIMIT: não tomam o lugar das ativas.
+-- Divisão justa (fork Hiperbold, difere do oficial): no máximo 10 inscrições por
+-- organização por rodada, e o lote de 50 é preenchido em rodízio (a 1ª de cada
+-- empresa, depois a 2ª…). Uma empresa com fila grande não monopoliza a rodada.
+-- O teto diário por empresa é do motor (CADENCIA_LIMITE_EMAILS_POR_DIA).
 create or replace function public.fn_cadencias_reivindicar(p_agora timestamptz)
 returns jsonb language plpgsql set search_path=public,pg_temp as $reivindicar$
 declare v_lote jsonb;
@@ -357,15 +361,25 @@ begin
   if p_agora is null then raise exception 'cadencia_invalid_clock'; end if;
   if to_regclass('public.email_cadence_enrollments') is null
     or not exists(select 1 from public.modulos_instalados where modulo='cadencias' and estado='ativo') then return '[]'::jsonb; end if;
-  with prontas as materialized (
-    select e.id from public.email_cadence_enrollments e
+  with ranqueadas as (
+    select e.id, e.proximo_em,
+           row_number() over (partition by e.organization_id order by e.proximo_em, e.id) as posicao
+      from public.email_cadence_enrollments e
       join public.email_cadences c on c.id=e.cadence_id and c.organization_id=e.organization_id
       join public.organizations o on o.id=e.organization_id
       where e.status='ativa' and e.proximo_em<=p_agora
         and (e.processando_ate is null or e.processando_ate<p_agora)
         and c.status='ativa' and public.fn_org_operante(o.id)
         and o.settings->'cadencias'->'enabled'='true'::jsonb
-      order by e.proximo_em,e.id limit 50 for update of e skip locked
+  ), escolhidas as (
+    select id from ranqueadas where posicao<=10
+      order by posicao, proximo_em, id limit 50
+  ), prontas as materialized (
+    -- A trava revalida o estado: entre a escolha e a trava outro worker pode ter tomado a linha.
+    select e.id from public.email_cadence_enrollments e join escolhidas s on s.id=e.id
+      where e.status='ativa' and e.proximo_em<=p_agora
+        and (e.processando_ate is null or e.processando_ate<p_agora)
+      for update of e skip locked
   ), tomadas as (
     update public.email_cadence_enrollments e set processando_ate=p_agora+interval '3 minutes',processamento_id=gen_random_uuid()
       from prontas p where e.id=p.id returning e.*

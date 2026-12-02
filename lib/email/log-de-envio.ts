@@ -14,6 +14,7 @@ export const TIPO_DE_EMAIL = {
   automacao: "automacao",
   convite: "convite",
   lgpd: "lgpd",
+  cadencia: "cadencia",
 } as const;
 
 export const RETENCAO_DO_LOG_DE_EMAIL_DIAS = 90;

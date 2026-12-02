@@ -575,6 +575,11 @@ const schema = z.object({
    * Editável pela tela de credenciais; lida por `valorDaInstalacao("EMAIL_DO_FINANCEIRO")`.
    */
   EMAIL_DO_FINANCEIRO: z.string().optional().default(""),
+  /**
+   * Cadências de e-mail (migration 1063): teto diário de e-mails de cadência POR EMPRESA,
+   * janela de 24h (`lib/cadencias/worker.ts`). Default 60: `.env` antigo não quebra.
+   */
+  CADENCIA_LIMITE_EMAILS_POR_DIA: z.coerce.number().int().min(1).max(10_000).optional().default(60),
 
   /**
    * Modelos de IA liberados na chave da INSTALAÇÃO (a OpenRouter da Hiperbold, que debita os tokens do plano):
