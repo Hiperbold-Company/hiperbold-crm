@@ -74,6 +74,13 @@ describe("a assinatura de eventos do canal por QR", () => {
         expect(linha, `sumiu ${e}`).toContain(e);
       }
     });
+
+    it(`${arquivo}: assina \`call.received\``, () => {
+      // Sem o evento o WAHA nunca avisa da ligação, e "Bloquear chamadas
+      // recebidas" (lib/organizacao/bloqueio-de-chamadas.ts) liga e não recusa nada.
+      const eventos = (linha.split('"')[1] ?? "").split(",").map((e) => e.trim());
+      expect(eventos).toContain("call.received");
+    });
   }
 });
 
@@ -109,5 +116,17 @@ describe("os três composes assinam os mesmos eventos do canal por QR", () => {
         `${arquivo} divergiu do ${COMPOSES[0]} — a instalação que sobe este compose não vê os mesmos eventos`,
       ).toEqual(referencia);
     }
+  });
+});
+
+/**
+ * O webhook POR SESSÃO (`EVENTOS_DO_WEBHOOK_DA_SESSAO`) conta a mesma história
+ * que o global do compose: sem `call.received` nele, a sessão que recebe pelo
+ * webhook próprio nunca avisa da ligação e o bloqueio não recusa nada.
+ */
+describe("o webhook da sessão assina a ligação recebida", () => {
+  it("EVENTOS_DO_WEBHOOK_DA_SESSAO inclui call.received", async () => {
+    const { EVENTOS_DO_WEBHOOK_DA_SESSAO } = await import("@/lib/waha/client");
+    expect(EVENTOS_DO_WEBHOOK_DA_SESSAO).toContain("call.received");
   });
 });

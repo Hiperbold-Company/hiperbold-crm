@@ -156,7 +156,7 @@ function aplicarAcervoNaConfig(config: Record<string, unknown>, guardar: boolean
  */
 export const EVENTOS_DO_WEBHOOK_DA_SESSAO = [
   "message.any", "message.ack", "message.edited", "message.revoked",
-  "message.reaction", "poll.vote", "session.status", "state.change",
+  "message.reaction", "poll.vote", "session.status", "state.change", "call.received",
 ] as const;
 
 /**
@@ -1220,6 +1220,25 @@ export class WahaClient {
       },
       body: JSON.stringify({ session, chatId }),
     });
+    if (!res.ok) throw new Error(`waha_${res.status}`);
+  }
+
+  /**
+   * Recusa uma chamada de voz recebida (`POST /api/{session}/calls/reject`).
+   *
+   * `from` e `id` vêm do payload do evento `call.received`, sem tradução. Quem
+   * chama decide o que fazer com a falha: a ligação já está tocando, e o pior
+   * resultado de errar é ela tocar como tocava antes.
+   */
+  async rejectCall(session: string, from: string, callId: string): Promise<void> {
+    const res = await this.fetchComTeto(
+      `${this.baseUrl}/api/${encodeURIComponent(session)}/calls/reject`,
+      {
+        method: "POST",
+        headers: { "X-Api-Key": this.apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ from, id: callId }),
+      },
+    );
     if (!res.ok) throw new Error(`waha_${res.status}`);
   }
 

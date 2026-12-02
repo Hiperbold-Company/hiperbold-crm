@@ -9,11 +9,13 @@ import { useActiveOrg, useFusoDaOrganizacao, usePermission, useUser } from "@/ho
 import { ROLE_RANK } from "@/lib/auth/types";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useLeadTimeline } from "@/hooks/leads/useLeadTimeline";
+import { useContatosRelacionados } from "@/hooks/leads/useContatosRelacionados";
 import type { Lead } from "@/lib/types/leads";
 import type { Stage } from "@/lib/kanban/types";
 import { ContatoDoNegocio } from "./ContatoDoNegocio";
 import { AtalhosDoNegocio } from "./AtalhosDoCard";
 import { ConversaNoDossie } from "./ConversaNoDossie";
+import { ConversasDosNumeros } from "./ConversasDosNumeros";
 import { LeadFieldsForm, type ControleDosCamposDoNegocio } from "./LeadFieldsForm";
 import { RevisaoDoDocumento } from "./RevisaoDoDocumento";
 import { ScoreSlot } from "./ScoreSlot";
@@ -126,6 +128,11 @@ export function LeadDossier({
   const campos = useRef<HTMLDivElement | null>(null);
   const formulario = useRef<ControleDosCamposDoNegocio | null>(null);
   const timeline = useLeadTimeline(open ? lead.id : null, lead.contact_id);
+  // As pessoas relacionadas decidem se a seção dos números existe. O hook é o
+  // MESMO que `ContatoDoNegocio` usa (mesma chave de cache): não é consulta a
+  // mais. Negócio sem relação não monta a seção — a tela fica como antes.
+  const relacionadas = useContatosRelacionados(open ? lead.id : null);
+  const temPessoaRelacionada = (relacionadas.data?.data.length ?? 0) > 0;
   const { fechadas, alternar, abrir } = useSecoesRecolhidas();
   const timelineRecolhida = fechadas.has("linha-do-tempo");
   // As três MAIS RECENTES: a rota devolve `performed_at` decrescente, então o
@@ -321,6 +328,20 @@ export function LeadDossier({
             camposDoNegocio={lead.custom_fields}
           />
         </SecaoDoDossie>
+
+        {/* Os OUTROS NÚMEROS DO CLIENTE: as conversas (e, com telefonia em uso,
+            as ligações) das "Pessoas relacionadas". Só existe quando há
+            relacionado — negócio de um número só fica idêntico ao de antes. */}
+        {temPessoaRelacionada && (
+          <SecaoDoDossie
+            id="numeros-do-negocio"
+            titulo={t("Conversas e ligações dos números")}
+            recolhida={fechadas.has("numeros-do-negocio")}
+            aoAlternar={alternar}
+          >
+            <ConversasDosNumeros leadId={open ? lead.id : null} />
+          </SecaoDoDossie>
+        )}
 
         {/* ② Linha do tempo — logo depois do Contato, ANTES de "Dados do
             negócio" (pedido do Filipe, 09/11/2026: quem abre o card quer ver o

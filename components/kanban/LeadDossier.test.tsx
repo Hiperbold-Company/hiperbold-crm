@@ -60,6 +60,14 @@ vi.mock("@/hooks/leads/useLeadTimeline", () => ({
   }),
 }));
 
+// A seção "Conversas e ligações dos números" só existe com pessoa relacionada;
+// com a lista vazia ela não entra e a ordem medida aqui continua a de sempre.
+// A seção com relacionado tem teste próprio (`dossie-dos-numeros.test.tsx`).
+vi.mock("@/hooks/leads/useContatosRelacionados", () => ({
+  chaveDosContatosRelacionados: (leadId: string | null) => ["contatos-relacionados", leadId],
+  useContatosRelacionados: () => ({ data: { data: [] }, isLoading: false, isError: false }),
+}));
+
 vi.mock("./ContatoDoNegocio", () => ({ ContatoDoNegocio: () => <div data-peca="contato" /> }));
 vi.mock("./LeadFieldsForm", () => ({ LeadFieldsForm: () => <div data-peca="campos" /> }));
 vi.mock("./TarefasDoNegocio", () => ({ TarefasDoNegocio: () => <div data-peca="tarefas" /> }));
