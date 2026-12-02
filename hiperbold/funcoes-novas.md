@@ -78,10 +78,10 @@ Situação em 02/12/2026. Origem: **v2** = design v2; **of.** = repositório ofi
 | # | Fase | Origem | Conteúdo | Situação |
 |---|---|---|---|---|
 | 0 | Funções do design v2 | v2 | Fase 2 e Levas 1 a 4 (confirmação nas ferramentas da IA, ações, sugestões, etiquetas, plano exigido, marcador de IA) | Na prévia, aguardando teste do Filipe. Pendente: Ligar/Desligar, usos no mês e últimas execuções por ferramenta em IA › Ações (precisa de migration) |
-| 1 | Agenda e tarefas | of. 1.114, 1.120, 1.123, 1.126 | Tarefa que se repete; mensagem agendada que se repete | Pronta, auditada duas vezes, na integração. Vai para a prévia. Dois ajustes baixos da reauditoria a fazer |
-| 2 | Atendimento e IA | of. 1.111, 1.124 a 1.126 | IA não manda depois que uma pessoa assume; devolução automática não toma conversa assumida; mensagens seguidas viram uma resposta; anotações na lateral; anexo com nome original | Em desenvolvimento |
-| 3 | Funil | of. 1.118 a 1.125 | Cor da etapa na tela; critério da etapa para o assistente; reordenar etapas arrastando; levar vários negócios para outro funil | Em desenvolvimento |
-| 4 | Meta de vendas por vendedor | of. 1.119, 1.128 | Meta por vendedor, somada à meta mensal da empresa; sem meta por funil | A fazer |
+| 1 | Agenda e tarefas | of. 1.114, 1.120, 1.123, 1.126 | Tarefa que se repete; mensagem agendada que se repete | Na prévia desde 02/12 (envio 850b3eb489), auditada duas vezes, aguardando teste do Filipe. Os dois ajustes da reauditoria já estão na integração e sobem na próxima prévia |
+| 2 | Atendimento e IA | of. 1.111, 1.124 a 1.126 | IA não manda depois que uma pessoa assume; devolução automática não toma conversa assumida; mensagens seguidas viram uma resposta; anotações na lateral; anexo com nome original | Entregue na branch `feat/oficial-atendimento-ia` (6478ecd29c, migration 1051); em auditoria |
+| 3 | Funil | of. 1.118 a 1.125 | Cor da etapa na tela; critério da etapa para o assistente; reordenar etapas arrastando; levar vários negócios para outro funil | Entregue na branch `feat/oficial-funil` (3a50b68bdd, sem migration); em auditoria |
+| 4 | Meta de vendas por vendedor | of. 1.119, 1.128 | Meta por vendedor, somada à meta mensal da empresa; sem meta por funil | Em desenvolvimento (branch `feat/oficial-meta-por-vendedor`) |
 | 5 | Campos que a IA lê | of. | Marcar por campo o que o agente lê; campo restrito continua bloqueado | A fazer |
 | 6 | Contatos e LGPD | of. 1.104, 1.117 | CPF na ficha; contato apagado não volta pela agenda do WhatsApp; API diz só se há CPF (quebra compatibilidade, avaliar) | A fazer |
 | 7 | Relatórios | of. 1.124, 1.126 | Painel de vendas com filtros | A fazer |
