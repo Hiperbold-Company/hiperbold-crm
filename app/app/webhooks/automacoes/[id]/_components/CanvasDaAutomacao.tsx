@@ -380,10 +380,12 @@ export function CanvasDaAutomacao({ regra }: Props) {
             atuais.map((n) => {
               if (n.id === selecionado.id && n.data.kind === "gatilho") {
                 const tela = { ...n.data.tela, fonte: novo === "lead.created" ? n.data.tela.fonte : null };
-                // Regra NOVA de ligação perdida nasce com o intervalo padrão por contato, como no editor em lista.
-                if (!regra && novo === "voice_call.missed") {
+                // Ligação perdida nasce com o intervalo padrão por contato, como no editor em lista.
+                if (novo === "voice_call.missed") {
+                  // Também em regra EXISTENTE: sem a caixa "uma vez por contato" na tela, o valor
+                  // herdado deixaria o campo de horas travado e a regra gravada sem intervalo.
                   tela.umaVezPorContato = false;
-                  tela.repetirAposHoras = String(HORAS_PADRAO_DA_LIGACAO_PERDIDA);
+                  if (!regra || !tela.repetirAposHoras) tela.repetirAposHoras = String(HORAS_PADRAO_DA_LIGACAO_PERDIDA);
                 } else if (!regra && n.data.evento === "voice_call.missed") {
                   // Saindo da ligação perdida: o padrão posto acima não pode ir gravado escondido noutro gatilho.
                   tela.repetirAposHoras = "";

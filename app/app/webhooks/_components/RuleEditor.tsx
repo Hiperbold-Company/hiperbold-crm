@@ -651,9 +651,11 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 setModoDasCondicoes("todas");
                 setAdvancedRows({});
                 if (v !== "lead.created") setWebhookSourceId(QUALQUER_FONTE);
-                if (!rule && v === "voice_call.missed") {
+                if (v === "voice_call.missed") {
+                  // Vale também para regra EXISTENTE: a ligação perdida não mostra a caixa
+                  // "uma vez por contato", e com ela marcada o campo de horas ficaria travado.
                   setUmaVezPorContato(false);
-                  setRepetirAposHoras(String(HORAS_PADRAO_DA_LIGACAO_PERDIDA));
+                  if (!rule || !repetirAposHoras) setRepetirAposHoras(String(HORAS_PADRAO_DA_LIGACAO_PERDIDA));
                 }
               }}
             >
