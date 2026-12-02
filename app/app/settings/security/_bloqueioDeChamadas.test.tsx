@@ -14,6 +14,8 @@ vi.mock("@/app/actions/settings/definirBloqueioDeChamadas", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: deps.refresh }) }));
 vi.mock("sonner", () => ({ toast: { success: deps.success, error: deps.error } }));
 
+import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
+
 import { BloqueioDeChamadas } from "./_bloqueioDeChamadas";
 
 const CHAVE = "Bloquear chamadas recebidas";
@@ -47,5 +49,21 @@ describe("Bloquear chamadas recebidas — a tela", () => {
     fireEvent.click(chave);
     await waitFor(() => expect(deps.error).toHaveBeenCalledOnce());
     expect(chave.getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("Bloquear chamadas recebidas — título de seção só no redesign", () => {
+  it("desligado: sem título de seção", () => {
+    render(<BloqueioDeChamadas ligado={false} />);
+    expect(screen.queryByRole("heading", { name: "Chamadas no WhatsApp" })).toBeNull();
+  });
+
+  it("ligado: a seção ganha o título", () => {
+    render(
+      <ProvedorDoRedesign ligado>
+        <BloqueioDeChamadas ligado={false} />
+      </ProvedorDoRedesign>,
+    );
+    expect(screen.getByRole("heading", { name: "Chamadas no WhatsApp" })).toBeTruthy();
   });
 });

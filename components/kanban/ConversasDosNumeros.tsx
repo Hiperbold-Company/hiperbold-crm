@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
@@ -11,6 +12,8 @@ import type {
   LigacaoDoNumero,
   NumeroDoNegocio,
 } from "@/app/api/v1/leads/[id]/conversas-e-ligacoes/route";
+import { Button } from "@/components/ui/button";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { ChatCircle, Phone } from "@/lib/ui/icons";
 
 /**
@@ -49,6 +52,7 @@ import { ChatCircle, Phone } from "@/lib/ui/icons";
 export function ConversasDosNumeros({ leadId }: { leadId: string | null }) {
   const t = useT();
   const tag = useTagDeIdioma();
+  const redesign = useRedesign();
   const { data, isLoading, isError, temMais, carregarMais, carregandoMais } =
     useConversasDosNumeros(leadId);
 
@@ -85,20 +89,28 @@ export function ConversasDosNumeros({ leadId }: { leadId: string | null }) {
     <div className="space-y-3" data-testid="conversas-dos-numeros">
       <ul className="space-y-1">
         {itens.map((item) => (
-          <ItemDaLinha key={item.id} item={item} pessoa={porId.get(item.contact_id)} tag={tag} />
+          <ItemDaLinha
+            key={item.id}
+            item={item}
+            pessoa={porId.get(item.contact_id)}
+            tag={tag}
+            redesign={redesign}
+          />
         ))}
       </ul>
 
       {temMais && (
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
+          className="w-full"
           onClick={carregarMais}
           disabled={carregandoMais}
-          className="w-full rounded-md border border-border px-2 py-1 text-xs text-text-muted transition-colors hover:border-primary/40 hover:text-text disabled:opacity-60"
           data-testid="numeros-carregar-mais"
         >
           {t("Carregar mais")}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -108,10 +120,12 @@ function ItemDaLinha({
   item,
   pessoa,
   tag,
+  redesign,
 }: {
   item: ItemDaLinhaDoTempo;
   pessoa: NumeroDoNegocio | undefined;
   tag: string;
+  redesign: boolean;
 }) {
   if (item.tipo === "conversa" && item.conversa) {
     return (
@@ -120,44 +134,86 @@ function ItemDaLinha({
           conversa={item.conversa}
           pessoa={pessoa}
           quando={quando(item.em, tag)}
+          redesign={redesign}
         />
       </li>
     );
   }
   if (item.tipo === "ligacao" && item.ligacao) {
-    return <LigacaoDaLinha ligacao={item.ligacao} pessoa={pessoa} tag={tag} />;
+    return <LigacaoDaLinha ligacao={item.ligacao} pessoa={pessoa} tag={tag} redesign={redesign} />;
   }
   return null;
+}
+
+/** Foco visível do link da conversa (defeito: sem ele, quem navega por teclado se perde). */
+const FOCO_DO_LINK =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/** Redesign: o ícone vai num quadrado, e o texto em duas linhas. */
+function IconeEmQuadrado({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted">
+      {children}
+    </span>
+  );
 }
 
 function ConversaDaLinha({
   conversa,
   pessoa,
   quando: data,
+  redesign,
 }: {
   conversa: ConversaDoNumero;
   pessoa: NumeroDoNegocio | undefined;
   quando: string | null;
+  redesign: boolean;
 }) {
   const t = useT();
   const preview = conversa.previa?.trim();
+  const naoLidas =
+    conversa.nao_lidas > 0 ? (
+      <span
+        className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-2xs font-medium text-primary-foreground tabular-nums"
+        aria-label={`${conversa.nao_lidas} ${t("sem ler")}`}
+      >
+        {conversa.nao_lidas}
+      </span>
+    ) : null;
+
+  if (redesign) {
+    return (
+      <Link
+        href={`/app/inbox?id=${conversa.id}`}
+        data-rd-voz="linha"
+        className={`group flex items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs transition-colors hover:border-primary/40 hover:bg-muted ${FOCO_DO_LINK}`}
+      >
+        <IconeEmQuadrado>
+          <ChatCircle size={13} weight="regular" className="text-text-muted" aria-hidden />
+        </IconeEmQuadrado>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-baseline gap-x-2">
+            <span className="min-w-0 truncate font-medium text-text">{pessoa?.nome ?? "—"}</span>
+            {pessoa?.telefone && <span className="text-text-muted tabular-nums">{pessoa.telefone}</span>}
+          </span>
+          {preview && <span className="truncate text-xs text-text-muted">{preview}</span>}
+        </span>
+        {naoLidas}
+        {data && <span className="shrink-0 text-text-muted tabular-nums">{data}</span>}
+      </Link>
+    );
+  }
+
   return (
     <Link
       href={`/app/inbox?id=${conversa.id}`}
-      className="group flex flex-wrap items-baseline gap-x-2 rounded-md border border-border bg-muted/30 px-2 py-1.5 text-xs transition-colors hover:border-primary/40 hover:bg-muted"
+      className={`group flex flex-wrap items-baseline gap-x-2 rounded-md border border-border bg-muted/30 px-2 py-1.5 text-xs transition-colors hover:border-primary/40 hover:bg-muted ${FOCO_DO_LINK}`}
     >
       <ChatCircle size={13} weight="regular" className="shrink-0 text-text-muted" aria-hidden />
       <span className="min-w-0 truncate font-medium text-text">{pessoa?.nome ?? "—"}</span>
       {pessoa?.telefone && <span className="text-text-muted tabular-nums">{pessoa.telefone}</span>}
       {preview && <span className="min-w-0 flex-1 truncate text-text-muted">{preview}</span>}
-      {conversa.nao_lidas > 0 && (
-        <span
-          className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-2xs font-medium text-primary-foreground tabular-nums"
-          aria-label={`${conversa.nao_lidas} ${t("sem ler")}`}
-        >
-          {conversa.nao_lidas}
-        </span>
-      )}
+      {naoLidas}
       {data && <span className="ml-auto shrink-0 text-text-muted tabular-nums">{data}</span>}
     </Link>
   );
@@ -167,12 +223,57 @@ function LigacaoDaLinha({
   ligacao,
   pessoa,
   tag,
+  redesign,
 }: {
   ligacao: LigacaoDoNumero;
   pessoa: NumeroDoNegocio | undefined;
   tag: string;
+  redesign: boolean;
 }) {
   const t = useT();
+  const situacao = ligacao.em_andamento
+    ? t("Em andamento")
+    : ligacao.atendida
+      ? t("Atendida")
+      : t("Não atendida");
+
+  if (redesign) {
+    const naoAtendida = !ligacao.atendida && !ligacao.em_andamento;
+    const sentido = ligacao.direcao === "inbound" ? t("Recebida") : t("Feita");
+    return (
+      <li
+        data-ligacao={ligacao.id}
+        data-rd-voz="linha"
+        className="flex items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs"
+      >
+        <IconeEmQuadrado>
+          <Phone size={13} weight="regular" className="text-text-muted" aria-hidden />
+        </IconeEmQuadrado>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-baseline gap-x-2">
+            <span className="min-w-0 truncate font-medium text-text">{pessoa?.nome ?? "—"}</span>
+            {pessoa?.telefone && <span className="text-text-muted tabular-nums">{pessoa.telefone}</span>}
+          </span>
+          <span className="text-xs text-text-muted">
+            {naoAtendida ? (
+              <>
+                {sentido} · <span className="font-medium text-destructive">{situacao}</span>
+              </>
+            ) : (
+              <>
+                {sentido} · {situacao}
+                {ligacao.duracao_ms !== null && ligacao.atendida && (
+                  <span className="tabular-nums"> · {duracao(ligacao.duracao_ms)}</span>
+                )}
+              </>
+            )}
+          </span>
+        </span>
+        <span className="shrink-0 text-text-muted tabular-nums">{quando(ligacao.comecou_em, tag)}</span>
+      </li>
+    );
+  }
+
   return (
     <li
       data-ligacao={ligacao.id}
@@ -182,9 +283,7 @@ function LigacaoDaLinha({
       <span className="min-w-0 truncate font-medium text-text">{pessoa?.nome ?? "—"}</span>
       {pessoa?.telefone && <span className="text-text-muted tabular-nums">{pessoa.telefone}</span>}
       <span className="text-text-muted">{ligacao.direcao === "inbound" ? t("Recebida") : t("Feita")}</span>
-      <span className={ligacao.atendida ? "text-text-muted" : "text-destructive"}>
-        {ligacao.em_andamento ? t("Em andamento") : ligacao.atendida ? t("Atendida") : t("Não atendida")}
-      </span>
+      <span className={ligacao.atendida ? "text-text-muted" : "text-destructive"}>{situacao}</span>
       {ligacao.duracao_ms !== null && ligacao.atendida && (
         <span className="text-text-muted tabular-nums">{duracao(ligacao.duracao_ms)}</span>
       )}

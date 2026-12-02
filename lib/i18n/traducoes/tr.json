@@ -12562,5 +12562,10 @@
   "O número {numero} está em modo de teste: destinatários fora da lista de teste vão falhar.": "{numero} numarası test modunda: test listesinde olmayan alıcılara gönderim başarısız olacak.",
   "O número principal {numero} está em modo de teste: destinatários fora da lista de teste vão falhar se saírem por ele.": "Ana numara {numero} test modunda: test listesinde olmayan alıcılara bu numaradan gönderim başarısız olacak.",
   "Ver se os números estão conectados": "Numaraların bağlı olup olmadığını gör",
-  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "Şirketin her WhatsApp numarası için bağlı olup olmadığını, ne zamandan beri bağlı olduğunu ve bağlantı koptuğunda nedenini gösterir. Telefon numarasını, şifreyi veya erişim anahtarını göstermez."
+  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "Şirketin her WhatsApp numarası için bağlı olup olmadığını, ne zamandan beri bağlı olduğunu ve bağlantı koptuğunda nedenini gösterir. Telefon numarasını, şifreyi veya erişim anahtarını göstermez.",
+  "Ligado, o agente consulta a agenda e marca ou remarca horários enquanto fala com o cliente. Antes de gravar, ele lê o dia e a hora e só marca depois que a pessoa disser sim.": "Açıkken asistan, müşteriyle konuşurken takvime bakar ve randevu oluşturur ya da yeniden planlar. Kaydetmeden önce günü ve saati okur ve yalnızca kişi evet dedikten sonra randevu oluşturur.",
+  "Vale só para quem já estava no cadastro antes de ligar (contato criado por uma ligação não conta), e em cada ligação ele marca ou remarca no máximo 2 vezes. Desligado, o agente não mexe na agenda.": "Yalnızca aramadan önce kayıtlı olan kişiler için çalışır (bir aramayla oluşturulan kişi sayılmaz) ve her aramada en fazla 2 kez randevu oluşturur ya da yeniden planlar. Kapalıyken asistan takvime dokunmaz.",
+  "Limites:": "Sınırlar:",
+  "Chamadas no WhatsApp": "WhatsApp aramaları",
+  "Número {numero} ativo": "{numero} numarası etkin"
 }

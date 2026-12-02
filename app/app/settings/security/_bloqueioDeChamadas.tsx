@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 const ERRO: Record<string, string> = {
   unauthenticated: "Sua sessão expirou. Entre de novo.",
@@ -22,6 +23,7 @@ const ERRO: Record<string, string> = {
 
 export function BloqueioDeChamadas({ ligado }: { ligado: boolean }) {
   const t = useT();
+  const redesign = useRedesign();
   const router = useRouter();
   const [valor, setValor] = useState(ligado);
   const [isPending, startTransition] = useTransition();
@@ -40,12 +42,12 @@ export function BloqueioDeChamadas({ ligado }: { ligado: boolean }) {
     });
   }
 
-  return (
+  const cartao = (
     <Card className="p-6">
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <Label htmlFor="block_incoming_calls">{t("Bloquear chamadas recebidas")}</Label>
-          <p className="max-w-2xl text-xs text-muted-foreground">
+          <p className={redesign ? "max-w-2xl text-sm text-muted-foreground" : "max-w-2xl text-xs text-muted-foreground"}>
             {t(
               "Quando alguém liga por voz para o WhatsApp dos seus números, a chamada é recusada sozinha. As mensagens continuam chegando normalmente. Vem desligado: a chamada toca como antes.",
             )}
@@ -59,5 +61,13 @@ export function BloqueioDeChamadas({ ligado }: { ligado: boolean }) {
         />
       </div>
     </Card>
+  );
+
+  if (!redesign) return cartao;
+  return (
+    <section className="space-y-3" data-rd-voz="chamadas-whatsapp">
+      <h2 className="text-sm font-semibold">{t("Chamadas no WhatsApp")}</h2>
+      {cartao}
+    </section>
   );
 }

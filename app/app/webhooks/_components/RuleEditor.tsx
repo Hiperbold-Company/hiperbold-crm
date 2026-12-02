@@ -738,6 +738,8 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
 
             {ehGatilhoDeLigacaoPerdida ? (
               <div className="space-y-1 rounded-sm border border-border p-3">
+                {limitePorContato(
+                  <>
                 <Label htmlFor="repetir-apos-horas-ligacao">
                   {t("Não repetir para o mesmo contato por (horas)")}
                 </Label>
@@ -755,6 +757,8 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 <p className="text-xs text-muted-foreground">
                   {t("Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.")}
                 </p>
+                  </>,
+                )}
               </div>
             ) : null}
 
