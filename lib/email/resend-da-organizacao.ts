@@ -286,10 +286,15 @@ export function contaResendDaLinha(
     ) {
       return null;
     }
+    const iv = byteaToBuffer(r.api_key_iv);
+    // Só a forma com contexto (IV de 13 bytes) decifra aqui: a forma antiga, de
+    // 12 bytes, ignora o `aad` e aceitaria uma cifra copiada de outra tabela ou
+    // de outra empresa. Esta tabela nunca gravou a forma antiga.
+    if (iv.length !== 13) return null;
     const apiKey = decryptKey(
       {
         ciphertext: byteaToBuffer(r.api_key_ciphertext),
-        iv: byteaToBuffer(r.api_key_iv),
+        iv,
         tag: byteaToBuffer(r.api_key_tag),
       },
       { aad: aadDaContaResend(organizationId) },
