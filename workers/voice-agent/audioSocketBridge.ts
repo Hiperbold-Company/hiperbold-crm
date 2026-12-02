@@ -344,6 +344,14 @@ export class AudioSocketCallBridge {
      * ainda não armada: o resumo não terminou de ser dito, e nenhum "sim" vale.
      */
     falasNaLeitura: number | null;
+    /**
+     * A resposta da leitura terminou de ser GERADA (`response.done`), mas o
+     * áudio dela ainda está na fila de saída: a OpenAI gera mais rápido que o
+     * tempo real, e o pacer toca 20 ms por quadro. A trava só arma quando a
+     * fila esvazia (`pumpOutboundQueue`) — senão um "sim" dito enquanto o
+     * resumo ainda tocava contaria.
+     */
+    aguardandoFimDoAudio: boolean;
   } | null = null;
   /**
    * Turnos de fala do CLIENTE (`input_audio_buffer.committed`). A confirmação
@@ -355,6 +363,8 @@ export class AudioSocketCallBridge {
   private falasDoCliente = 0;
   /** Só o contador: o código é `prep-1`, `prep-2` — opaco, curto e nunca um UUID. */
   private agendaSeq = 0;
+  /** Preparos PEDIDOS: o que volta da agenda depois de um pedido mais novo não arma nada. */
+  private preparosPedidos = 0;
 
   /**
    * false até o session.update ser enviado com sucesso (ver setupRealtime,
@@ -433,6 +443,14 @@ export class AudioSocketCallBridge {
       this.socket.write(buildFrame(FRAME_TYPE.AUDIO, frame));
       this.isTalkspurtStart = false;
       return;
+    }
+
+    // Sem quadro cheio na fila: o resumo já foi tocado inteiro (o resto menor
+    // que um quadro nunca sai antes do próximo áudio). Só agora a trava arma.
+    const pendente = this.agendaPendente;
+    if (pendente?.aguardandoFimDoAudio) {
+      pendente.aguardandoFimDoAudio = false;
+      pendente.falasNaLeitura = this.falasDoCliente;
     }
 
     // Sem áudio cheio de 320 bytes pendente: só encerra se o modelo já
@@ -809,12 +827,20 @@ export class AudioSocketCallBridge {
    */
   private armarTravaDaLeitura(resposta: unknown) {
     const pendente = this.agendaPendente;
-    if (!pendente || pendente.falasNaLeitura !== null || pendente.respostaDaLeitura === null) return;
+    if (
+      !pendente ||
+      pendente.falasNaLeitura !== null ||
+      pendente.aguardandoFimDoAudio ||
+      pendente.respostaDaLeitura === null
+    )
+      return;
     const r = (resposta ?? {}) as { id?: string; status?: string; output?: Array<{ type?: string }> };
     if (r.id !== pendente.respostaDaLeitura) return;
     const falou = (r.output ?? []).some((item) => item.type === "message");
     if (r.status === "completed" && falou) {
-      pendente.falasNaLeitura = this.falasDoCliente;
+      // Fila já drenada: arma agora. Com áudio por tocar, quem arma é o pacer.
+      if (this.outboundQueue.length < FRAME_BYTES) pendente.falasNaLeitura = this.falasDoCliente;
+      else pendente.aguardandoFimDoAudio = true;
     } else {
       pendente.respostaDaLeitura = null;
     }
@@ -845,6 +871,11 @@ export class AudioSocketCallBridge {
         return agenda.listarCompromissos({ ...(dia !== "" ? { dia } : {}) });
 
       case PREPARAR_AGENDAMENTO_TOOL_NAME: {
+        // Pedir um preparo novo já invalida o anterior — mesmo que este seja
+        // recusado ou ainda esteja esperando a agenda: o "sim" que vier depois
+        // não pode valer para um resumo que a pessoa ouviu antes.
+        this.agendaPendente = null;
+        const pedido = ++this.preparosPedidos;
         const preparo = await agenda.preparar({
           tipo,
           hora: lerTexto(args.hora),
@@ -853,6 +884,9 @@ export class AudioSocketCallBridge {
           ...(args.remarcar === true ? { remarcar: true } : {}),
         });
         if ("recusa" in preparo) return preparo.recusa;
+        if (pedido !== this.preparosPedidos) {
+          return "Esse pedido foi substituído por outro mais novo, e nada foi preparado com ele.";
+        }
 
         const id = `prep-${++this.agendaSeq}`;
         // Um só preparo por ligação: o novo apaga o anterior e desarma a trava.
@@ -862,6 +896,7 @@ export class AudioSocketCallBridge {
           args: preparo.args,
           respostaDaLeitura: null,
           falasNaLeitura: null,
+          aguardandoFimDoAudio: false,
         };
         return (
           `${preparo.resumo} ` +
