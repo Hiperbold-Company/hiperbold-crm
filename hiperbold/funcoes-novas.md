@@ -119,6 +119,13 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 
 - **Limite por minuto nas leituras por chave que já existiam (02/12):** pronto na branch `fix/teto-de-leitura-por-chave` (ef. commit do dia), NÃO juntado. Com ele, a lista de contatos, os tipos de atendimento e a prospecção lidos por chave de API passam a ter limite (60 por minuto por chave, ou o do plano), dividido com o MCP. Risco: integração de cliente que lê contatos em volume (n8n da CBEXS e outros) passa a receber 429 e precisa esperar. Decidir: juntar como está, juntar com limite maior para leitura, ou deixar fora.
 
+## Decisões do Filipe em 02/12 (tarde)
+
+- **Limite nas leituras por chave que já existiam:** juntar com limite MAIOR para leitura (não os 60 por minuto do MCP), para proteger o servidor sem travar integração de cliente.
+- **Remarcar por voz:** a remarcação acontece na ligação e o contato recebe um aviso no WhatsApp a cada remarcação feita por voz (sem código).
+- **Gatilho "ligação recebida não atendida":** entra completo nas Automações novas (editor visual), com o campo de horas, igual às Regras.
+- **Aba Voz do agente:** botão de ouvir a voz escolhida na própria aba e nomes amigáveis no lugar dos códigos do provedor.
+
 ## Atenção na publicação
 
 - **Migration 1068 (custo do produto só para gerente): ordem invertida.** Publicar o código primeiro, conferir o deploy, e só então aplicar a 1068 no banco de produção. As demais migrations seguem a regra de sempre (banco antes do deploy).
