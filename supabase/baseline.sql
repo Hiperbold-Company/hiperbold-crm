@@ -112336,7 +112336,12 @@ begin
        and a.id = any(v_compromissos)
        and (public.fn_can_view_appointment(a.organization_id, a.owner_user_id)
             or (a.organization_id in (select public.fn_user_org_ids())
-                and public.fn_colegas_podem_mexer_na_agenda(a.organization_id)));
+                and public.fn_colegas_podem_mexer_na_agenda(a.organization_id))
+            -- Serviço coletivo sem profissional é agenda da EQUIPE: o app deixa qualquer
+            -- membro mexer (`exigeDonoDoCompromisso`), e o evento dessa mudança tem de sair.
+            or (a.organization_id in (select public.fn_user_org_ids())
+                and a.service_occurrence_id is not null
+                and a.owner_user_id is null));
     if v_vistos <> cardinality(v_compromissos) then
       raise exception 'appointment_event_not_visible'
         using errcode='42501',

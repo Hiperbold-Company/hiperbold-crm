@@ -44,6 +44,10 @@ const LEAD_INEXISTENTE = "dddddddd-6666-4000-8000-000000009071";
 const APPT_A = "dddddddd-7777-4000-8000-000000001071";
 const APPT_B = "dddddddd-7777-4000-8000-000000002071";
 const APPT_OUTRA = "dddddddd-7777-4000-8000-000000003071";
+/** Serviço coletivo sem profissional: compromisso sem dono, preso a uma ocorrência de serviço. */
+const APPT_COLETIVO = "dddddddd-7777-4000-8000-000000004071";
+const TIPO_COLETIVO = "dddddddd-7778-4000-8000-000000001071";
+const OCORRENCIA_COLETIVA = "dddddddd-7779-4000-8000-000000001071";
 
 function seedOrg(org: string, slug: string, modo: string, membros: ReadonlyArray<readonly [string, string]>): string {
   const pipeline = org.replace("-0000-", "-5555-");
@@ -101,6 +105,27 @@ beforeAll(() => {
     ${seedAppt(APPT_A, ORG_OWN, AGENT_A)}
     ${seedAppt(APPT_B, ORG_OWN, AGENT_B)}
     ${seedAppt(APPT_OUTRA, ORG_OUTRA, ESTRANHO)}
+    insert into public.calendar_event_types (id, organization_id, name, slug, category, duration_minutes)
+      values ('${TIPO_COLETIVO}', '${ORG_OWN}', 'Aula coletiva 1071', 'aula-coletiva-1071', 'consulta', 30)
+      on conflict do nothing;
+    insert into public.calendar_service_occurrences
+      (id, organization_id, event_type_id, starts_at, ends_at, booking_mode)
+      values ('${OCORRENCIA_COLETIVA}', '${ORG_OWN}', '${TIPO_COLETIVO}',
+              date_trunc('hour', now()) + interval '3 days', date_trunc('hour', now()) + interval '3 days 30 minutes',
+              'collective_limited')
+      on conflict do nothing;
+    -- O compromisso de serviço só nasce pelo escritor de serviço (contato, chave de operação,
+    -- capacidade): o gatilho de guarda é desligado SÓ para semear o ESTADO que importa aqui —
+    -- linha sem dono presa a uma ocorrência. A ocorrência existe, então a FK seria satisfeita.
+    begin;
+    set local session_replication_role = replica;
+    insert into public.calendar_appointments
+      (id, organization_id, title, starts_at, ends_at, owner_user_id, status, event_type_id, service_occurrence_id)
+      values ('${APPT_COLETIVO}', '${ORG_OWN}', 'Aula coletiva 1071',
+              date_trunc('hour', now()) + interval '3 days', date_trunc('hour', now()) + interval '3 days 30 minutes',
+              null, 'confirmed', '${TIPO_COLETIVO}', '${OCORRENCIA_COLETIVA}')
+      on conflict (id) do nothing;
+    commit;
   `);
 });
 
@@ -364,6 +389,22 @@ describe("1071 — compromisso: a régua da calendar_appointments_select", () =>
       expect(erro, chamada).not.toBeNull();
       expect(erro).toContain("appointment_event_not_visible");
     }
+  });
+
+  it("CONTROLE: serviço coletivo sem profissional, agenda dos colegas desligada: A emite appointment.rescheduled", () => {
+    // A Agenda libera qualquer membro a mexer nele (`exigeDonoDoCompromisso`) e emite pela
+    // sessão depois de gravar: recusar aqui perdia o evento de uma mudança legítima.
+    expect(
+      comoLogin(AGENT_A, compromisso("appointment.rescheduled", "calendar_appointment", APPT_COLETIVO)),
+    ).toContain("EMITIU:");
+  });
+
+  it("CONTROLE: na mesma empresa, o compromisso de B com profissional continua recusado", () => {
+    const erro = erroDe(() =>
+      comoLogin(AGENT_A, compromisso("appointment.rescheduled", "calendar_appointment", APPT_B)),
+    );
+    expect(erro, "o ramo do serviço coletivo abriu o compromisso de um colega").not.toBeNull();
+    expect(erro).toContain("appointment_event_not_visible");
   });
 
   it("CONTROLE: com a agenda dos colegas LIGADA, A emite para o compromisso de B", () => {
