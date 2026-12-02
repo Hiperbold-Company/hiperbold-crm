@@ -95,6 +95,31 @@ describe("fase 9 — painel do passo", () => {
     expect(screen.getByRole("button", { name: "Fechar" })).toBeInTheDocument();
   });
 
+  it("ligado: o ramo mostra o tipo «Se» e leva o papel do v49", () => {
+    const ramo = {
+      id: "p-ramo",
+      tipo: "ramo",
+      condicao: { tipo: "abriu", vezes: 1, dentroDeDias: 3 },
+      sim: [],
+      nao: [],
+    } as unknown as Passo;
+    montar(
+      createElement(PainelDoPasso, {
+        passo: ramo,
+        numero: 3,
+        erros: [],
+        podeResponderNaMesmaConversa: false,
+        somenteLeitura: false,
+        onMudar: vi.fn(),
+        onExcluir: vi.fn(),
+        onFechar: vi.fn(),
+      }),
+      true,
+    );
+    expect(screen.getByText("Se")).toHaveAttribute("data-rd-cadencia", "painel-tipo");
+    expect(screen.getByText("Se").closest("header")).toHaveAttribute("data-rd-papel", "no-se");
+  });
+
   it("desligado: cabeçalho antigo, sem a ajuda nem marcas", () => {
     const { container } = montar(painel(), false);
     expect(screen.getByRole("heading", { name: "2. Aguardar" })).toBeInTheDocument();

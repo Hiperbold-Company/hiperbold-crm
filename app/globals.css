@@ -7964,6 +7964,23 @@
 [data-redesign="ligado"] [data-rd-cadencia^="no-"][class~="border-error"] {
   border-color: var(--color-error);
   border-top-color: var(--color-error);
+  box-shadow:
+    inset 0 2px 0 var(--color-error),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+}
+/* Selecionado e com problema: o halo fica na cor do erro, sem misturar com o destaque. */
+[data-redesign="ligado"] [data-rd-cadencia^="no-"][class~="border-error"][class~="ring-accent-500"] {
+  box-shadow:
+    inset 0 2px 0 var(--color-error),
+    0 0 0 4px var(--color-error-bg);
+}
+/* Foco por teclado: a sombra fixa do cartão anularia o anel do Tailwind (CSS sem
+   camada vence a utility), então o foco é desenhado aqui. */
+[data-redesign="ligado"] [data-rd-cadencia^="no-"]:is(button):focus-visible {
+  border-color: var(--color-accent);
+  box-shadow:
+    inset 0 2px 0 var(--color-accent),
+    0 0 0 3px var(--color-accent-soft);
 }
 
 /* Cabeçalho do cartão = o rótulo do tipo do v49: 11/700 em maiúsculas, na cor
