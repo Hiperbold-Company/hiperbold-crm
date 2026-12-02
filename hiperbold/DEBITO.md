@@ -4,6 +4,12 @@ Toda pendência do fork da Hiperbold (técnica, conta, custo, terceiro) fica aqu
 
 ## Abertas
 
+- [ ] **D-248 · Migrar o banco de produção do Supabase na nuvem para Supabase auto-hospedado (01/12/2026). PRIORITÁRIO, mas só depois de esgotar o D-247.** Exige plano (onde hospedar é decisão do Filipe, backup, janela, migrations pendentes) e OK do Filipe antes de qualquer ação na produção; servidor é da `vps-hiperbold`.
+- [ ] **D-247 · Funções novas do design v2 e do repositório oficial (DeskcommCRM v1.101 a v1.130), em fases (02/12/2026).** Decisões e status de cada fase em [`funcoes-novas.md`](funcoes-novas.md); este item só sai quando a última fase estiver na produção. Pendências miúdas conhecidas:
+  - IA › Ações: Ligar/Desligar, usos no mês e últimas execuções por ferramenta (precisa de migration; fonte dos usos = `agent_turn_traces`);
+  - Agenda: série de tarefa ligada a negócio por `crm_lead_links` na anonimização e teto de séries no PATCH (em ajuste);
+  - Migrations para aplicar na produção antes do deploy de cada fase (ver memória `migrations-pendentes-producao`).
+
 - [ ] **D-246 · Redesign onda 5 (Configurações, Plataforma e celular): funções novas que o v49 mostra e o CRM não tem (24/11/2026).** Mesma regra do D-243: resolver só depois da conferência de telas; nada disto bloqueia as ondas. A onda 5 é só visual.
   - **Configurações:**
     - "Aparência" no grupo Você (não há destino no catálogo);
