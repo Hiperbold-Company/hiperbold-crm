@@ -125,6 +125,14 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 - **Gatilho "ligação recebida não atendida":** entra completo nas Automações novas (editor visual), com o campo de horas, igual às Regras.
 - **Aba Voz do agente:** botão de ouvir a voz escolhida na própria aba e nomes amigáveis no lugar dos códigos do provedor.
 
+## Decisões do Filipe em 02/12 (noite)
+
+- **Acelerar:** mais sub-agentes em paralelo, cada um na própria branch, com junção pelo chat principal; o chat de design também implementa.
+- **Tarefas pela IA:** o agente cria, lista e conclui tarefas do contato que está atendendo; não exclui. Chave de API continua sem acesso a tarefas.
+- **IA na conversa:** o agente fecha a conversa resolvida e edita a ficha do contato (campos liberados). Pausar/retomar a IA e reabrir conversa continuam só com pessoas.
+- **ChatGPT por login (OAuth):** fica para depois.
+- **Escrita por chave de API:** liberar etiquetas de contato e de conversa, produtos (criar e alterar, chave de gerente) e agenda (marcar e remarcar).
+
 ## Atenção na publicação
 
 - **Migration 1068 (custo do produto só para gerente): ordem invertida.** Publicar o código primeiro, conferir o deploy, e só então aplicar a 1068 no banco de produção. As demais migrations seguem a regra de sempre (banco antes do deploy).
