@@ -108478,7 +108478,7 @@ create or replace function public.fn_apaga_sugestoes_de_etiqueta_de_contato_anon
   returns trigger
   language plpgsql
   security definer
-  set search_path to ''
+  set search_path to pg_temp
 as $$
 begin
   delete from public.ai_tag_suggestions s
@@ -108602,7 +108602,7 @@ create or replace function public.fn_apaga_confirmacoes_de_ferramenta_de_contato
   returns trigger
   language plpgsql
   security definer
-  set search_path to ''
+  set search_path to pg_temp
 as $$
 begin
   delete from public.ai_tool_confirmations s
