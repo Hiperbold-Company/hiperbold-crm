@@ -575,7 +575,12 @@ function wrapMcpTool(
             return def.handler(
               argsRecord as never,
               input.contatoDoTurno
-                ? { ...input.ctx, contatoDoTurno: input.contatoDoTurno, funisDoTurno: input.pipelineIds ?? [] }
+                ? {
+                    ...input.ctx,
+                    contatoDoTurno: input.contatoDoTurno,
+                    funisDoTurno: input.pipelineIds ?? [],
+                    ...(input.desligadas && input.desligadas.size > 0 ? { ferramentasDesligadas: input.desligadas } : {}),
+                  }
                 : input.ctx,
             );
           },

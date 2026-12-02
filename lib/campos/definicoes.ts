@@ -77,6 +77,12 @@ const propriedadesEditaveis = {
   publico: z.boolean().optional(),
   sempre_visivel: z.boolean().optional(),
   exibir_no_perfil: z.boolean().optional(),
+  /**
+   * "A IA pode ler este campo" (1053, trazido do repositório oficial): marcado, o valor chega ao
+   * agente de IA; desmarcado, fica só nas telas. Campo novo nasce DESMARCADO (`criarDefinicao`);
+   * o que já existia antes da 1053 nasceu marcado. Campo restrito nunca chega à IA, marcado ou não.
+   */
+  ia_pode_ler: z.boolean().optional(),
   dica_de_ajuda: textoOpcional(300),
   config: configDoCampoSchema.optional(),
 };
@@ -118,6 +124,7 @@ export interface DefinicaoDeCampo {
   publico: boolean;
   sempre_visivel: boolean;
   exibir_no_perfil: boolean;
+  ia_pode_ler: boolean;
   dica_de_ajuda: string | null;
   config: Record<string, unknown>;
   position: number | string;
@@ -128,7 +135,7 @@ export interface DefinicaoDeCampo {
 }
 
 export const COLUNAS_DA_DEFINICAO =
-  "id, organization_id, entidade, key, label, type, descricao, grupo, obrigatorio, publico, sempre_visivel, exibir_no_perfil, dica_de_ajuda, config, position, created_at, updated_at, created_by, updated_by";
+  "id, organization_id, entidade, key, label, type, descricao, grupo, obrigatorio, publico, sempre_visivel, exibir_no_perfil, ia_pode_ler, dica_de_ajuda, config, position, created_at, updated_at, created_by, updated_by";
 
 /**
  * Coerência de tipo × configuração. Devolve a razão da recusa (em português, chave do dicionário),

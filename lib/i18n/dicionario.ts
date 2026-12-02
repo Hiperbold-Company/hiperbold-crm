@@ -30232,6 +30232,10 @@ export const DICIONARIO: Traducoes = {
   "A meta do vendedor soma só os negócios que ele fechou como ganho; a da empresa soma os da empresa inteira. As duas valem juntas.": { es: "La meta del vendedor suma solo los negocios que él cerró como ganados; la de la empresa suma los de toda la empresa. Las dos valen juntas." },
   "Quanto a empresa — ou um vendedor — quer vender neste mês. O Desempenho passa a mostrar o quanto já foi feito contra esse número: o realizado, o percentual, o quanto falta e a projeção até o fim do mês.": { es: "Cuánto quiere vender la empresa — o un vendedor — este mes. El Desempeño pasa a mostrar cuánto ya se hizo frente a ese número: lo realizado, el porcentaje, cuánto falta y la proyección hasta el fin de mes." },
   "A meta pode ser da EMPRESA inteira ou de um vendedor: a quantidade de vendas ganhas e, se quiser, a receita em dinheiro dos negócios ganhos no mês. O que conta é o negócio fechado como ganho dentro do mês; na meta do vendedor, só os negócios em que ele é o responsável. A meta de quem sai da equipe para de contar.": { es: "La meta puede ser de TODA la empresa o de un vendedor: la cantidad de ventas ganadas y, si quieres, los ingresos en dinero de los negocios ganados en el mes. Lo que cuenta es el negocio cerrado como ganado dentro del mes; en la meta del vendedor, solo los negocios de los que él es responsable. La meta de quien sale del equipo deja de contar." },
+  // Campos personalizados: "A IA pode ler este campo" (1053).
+  "A IA pode ler este campo": { es: "La IA puede leer este campo" },
+  "Desligado, o agente de IA não lê este campo. Automações, modelos de mensagem e integrações continuam lendo.": { es: "Desactivado, el agente de IA no lee este campo. Las automatizaciones, las plantillas de mensaje y las integraciones siguen leyéndolo." },
+  "Campo visível só para administradores nunca chega à IA.": { es: "Un campo visible solo para administradores nunca llega a la IA." },
 };
 
 /**

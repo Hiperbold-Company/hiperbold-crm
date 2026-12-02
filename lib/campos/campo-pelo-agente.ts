@@ -55,11 +55,13 @@ export interface CampoPersonalizado {
   type: TipoDoCampo;
   entidade: EntidadeDoCampo;
   publico: boolean;
+  /** "A IA pode ler este campo" (1053). Ausente na linha (dublê, leitura antiga) vale `true`. */
+  ia_pode_ler?: boolean;
   descricao: string | null;
   config: Record<string, unknown>;
 }
 
-const COLUNAS = "key, label, type, entidade, publico, descricao, config, position";
+const COLUNAS = "key, label, type, entidade, publico, ia_pode_ler, descricao, config, position";
 
 /**
  * As definições da organização, das DUAS entidades, na ordem da tela.
@@ -83,6 +85,7 @@ export async function lerCamposDaOrganizacao(
       type: d.type,
       entidade: d.entidade,
       publico: d.publico !== false,
+      ia_pode_ler: (d as { ia_pode_ler?: unknown }).ia_pode_ler !== false,
       descricao: d.descricao ?? null,
       config: d.config && typeof d.config === "object" && !Array.isArray(d.config) ? (d.config as Record<string, unknown>) : {},
     }));

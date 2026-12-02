@@ -30,8 +30,8 @@ import { avisosDaRegua, separarListaDaIa, sugerirEtiquetasDaIa } from "@/lib/tag
 import { resolveUserNames } from "./_users";
 import type { McpContext, McpToolDefinition } from "../types";
 import { ApiError } from "@/lib/api/types";
-import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
-import { leitorVeCamposRestritos, recortarLinha, type LeitorDosCampos } from "@/lib/campos/recorte-por-papel";
+import { chavesForaDaIaDaOrganizacao, chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
+import { chaveEhRestrita, leitorVeCamposRestritos, recortarLinha, type LeitorDosCampos } from "@/lib/campos/recorte-por-papel";
 
 /**
  * A recusa ÚNICA das leituras de negócio durante um turno: negócio de outro
@@ -143,7 +143,13 @@ const RECORRENCIA = {
 async function recortarLeadsDoMcp<T>(ctx: McpContext, leads: T[]): Promise<T[]> {
   const leitor: LeitorDosCampos = ctx.actor.type === "ai_agent" ? "ia" : ctx.role;
   if (leads.length === 0 || leitorVeCamposRestritos(leitor)) return leads;
-  const lidas = await chavesRestritasDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId);
+  // 1053 ("A IA pode ler este campo"): para o agente de IA o corte soma, às restritas, os campos que
+  // a organização deixou desmarcados — em TODA resposta de negócio do turno (lista, leitura e as
+  // escritas, que devolvem a linha inteira). Token de pessoa segue só com o corte por papel.
+  const lidas =
+    leitor === "ia"
+      ? await chavesForaDaIaDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId)
+      : await chavesRestritasDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId);
   return leads.map((lead) => {
     if (lidas.ok) return recortarLinha(lead, lidas.chaves, leitor);
     if (!lead || typeof lead !== "object" || !("custom_fields" in lead)) return lead;
@@ -740,10 +746,37 @@ export const crmProposeLeadFieldsFromDocument: McpToolDefinition<typeof camposDo
     const pessoal = await recusaSeLeadDePessoal(ctx, input.lead_id);
     if (pessoal) return pessoal;
 
+    // 1053 ("A IA pode ler este campo"): para o agente de IA, o campo RESTRITO responde como campo
+    // que não existe no funil (o mesmo motivo de uma chave desconhecida), e o DESMARCADO nunca devolve
+    // o valor atual nem um desfecho que revele se o valor lido é igual ao do card.
+    const daIa = ctx.actor.type === "ai_agent";
+    let ehRestrita: (chave: string) => boolean = () => false;
+    let ehForaDaIa: (chave: string) => boolean = () => false;
+    if (daIa) {
+      const [restritas, foraDaIa] = await Promise.all([
+        chavesRestritasDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId),
+        chavesForaDaIaDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId),
+      ]);
+      if (!restritas.ok || !foraDaIa.ok) {
+        // Sem saber quais campos são de fora, nada nasce: falha fechada, com o motivo de leitura.
+        return {
+          propostas_criadas: [],
+          recusadas: input.campos.map((c) => ({ campo: c.campo.trim(), motivo: "funil_sem_campos" as const })),
+          mensagem: "Não consegui ler os campos do negócio agora; nada foi separado. Siga a conversa.",
+        };
+      }
+      ehRestrita = chaveEhRestrita(restritas.chaves);
+      ehForaDaIa = chaveEhRestrita(foraDaIa.chaves);
+    }
+    const recusadasAntes = input.campos
+      .filter((c) => ehRestrita(c.campo.trim()))
+      .map((c) => ({ campo: c.campo.trim(), motivo: "campo_fora_do_funil" as const }));
+    const camposDaFila = input.campos.filter((c) => !ehRestrita(c.campo.trim()));
+
     const r = await proporCamposDoNegocio(ctx.supabase, {
       organizationId: ctx.organizationId,
       leadId: input.lead_id,
-      campos: input.campos.map((c) => ({ campo: c.campo, valor: c.valor, trecho: c.trecho ?? null })),
+      campos: camposDaFila.map((c) => ({ campo: c.campo, valor: c.valor, trecho: c.trecho ?? null })),
       attachmentId: input.attachment_id ?? null,
       // ⚠️ `agent_id`, NUNCA `actor.id` — a coluna tem FK para `ai_agents`, e o
       // id do run/token quebraria o INSERT (a mesma decisão da proposta de
@@ -772,9 +805,19 @@ export const crmProposeLeadFieldsFromDocument: McpToolDefinition<typeof camposDo
       });
     }
 
+    // O campo desmarcado: "criada", "igual ao atual" e "já existe proposta" viram UM desfecho só,
+    // sem id e sem valor anterior. Uma "criada" para o igual viraria "já existe" na repetição e
+    // revelaria a diferença; um desfecho único não revela nada. A linha da proposta (com o valor
+    // anterior) continua na fila para a tela.
+    const neutros = new Set(["valor_igual_ao_atual", "ja_existe_proposta"]);
+    const recebidas = [
+      ...r.criadas.filter((c) => ehForaDaIa(c.campo)).map((c) => ({ campo: c.campo })),
+      ...r.recusadas.filter((x) => ehForaDaIa(x.campo) && neutros.has(x.motivo)).map((x) => ({ campo: x.campo })),
+    ];
     return {
-      propostas_criadas: r.criadas,
-      recusadas: r.recusadas,
+      propostas_criadas: r.criadas.filter((c) => !ehForaDaIa(c.campo)),
+      recusadas: [...recusadasAntes, ...r.recusadas.filter((x) => !(ehForaDaIa(x.campo) && neutros.has(x.motivo)))],
+      ...(recebidas.length > 0 ? { recebidas_para_conferencia: recebidas } : {}),
       mensagem:
         "As propostas entraram na FILA de revisão do negócio; ninguém gravou o card ainda. Diga ao cliente que os " +
         "dados do documento foram separados para a equipe conferir — não diga que o cadastro foi atualizado.",

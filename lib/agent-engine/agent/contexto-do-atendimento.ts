@@ -1,5 +1,5 @@
 /** Fontes canônicas do atendimento. Texto armazenado é dado, nunca autoridade por si. */
-import { chavesRestritasDosCampos, recortarCampos, recortarValores } from '@/lib/campos/recorte-por-papel';
+import { chavesRestritasDosCampos, recortarCampos, recortarValores, unirChavesRestritas } from '@/lib/campos/recorte-por-papel';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Queryable } from '../queue/queue';
@@ -141,8 +141,10 @@ export function normalizarFontesDoAtendimento(f: FontesDoAtendimento, tenantId: 
     const sujeito = alias.get(string(n.id))!;
     adicionar('perfil', n, 'negocio', sujeito, 'recorded', { titulo: n.title, descricao: n.description, situacao: n.status, origem_cadastro: n.source, negocio_ativo: n.id === ativo });
     // 1015: campo não público NUNCA vai ao agente (o que ele lê pode sair ao cliente pelo WhatsApp).
+    // 1053: campo desmarcado em "A IA pode ler este campo" também fica de fora (restrito, sempre).
     const todasAsDefs = array(n.field_definitions);
-    const campos = recortarValores(object(n.custom_fields), chavesRestritasDosCampos(todasAsDefs), 'ia');
+    const desmarcadas = new Set((Array.isArray(n.chaves_fora_da_ia) ? n.chaves_fora_da_ia : []).filter((k): k is string => typeof k === 'string'));
+    const campos = recortarValores(object(n.custom_fields), unirChavesRestritas(chavesRestritasDosCampos(todasAsDefs), desmarcadas), 'ia');
     const defs = recortarCampos(todasAsDefs, 'ia');
     for (const [campo, valor] of Object.entries(campos)) {
       // IDs/credenciais e objetos opacos não são fatos de perfil. Só valores de campos cadastrados.
@@ -209,7 +211,7 @@ export async function carregarContextoDoAtendimento(db: Queryable, ids: { tenant
     where c.organization_id=$1 and c.contact_id=$2 and c.id=$3 and not c.is_group and not ct.is_anonymized
   ) select
     (select jsonb_build_object('id',id,'organization_id',organization_id,'birthdate',birthdate,'tags',tags,'updated_at',updated_at) from contacts where organization_id=$1 and id=$2) as contato,
-    (select coalesce(jsonb_agg(x),'[]') from (select l.id,l.organization_id,l.contact_id,l.pipeline_id,l.title,l.description,l.status,l.source,l.custom_fields,l.created_at,l.updated_at,l.last_activity_at,p.settings->'fields' as field_definitions from crm_leads l join crm_pipelines p on p.id=l.pipeline_id and p.organization_id=l.organization_id where l.organization_id=$1 and l.contact_id=$2 order by l.updated_at desc,l.id limit 9) x) as negocios,
+    (select coalesce(jsonb_agg(x),'[]') from (select l.id,l.organization_id,l.contact_id,l.pipeline_id,l.title,l.description,l.status,l.source,l.custom_fields,l.created_at,l.updated_at,l.last_activity_at,p.settings->'fields' as field_definitions,(select coalesce(jsonb_agg(d.key),'[]') from custom_field_definitions d where d.organization_id=l.organization_id and d.ia_pode_ler=false) as chaves_fora_da_ia from crm_leads l join crm_pipelines p on p.id=l.pipeline_id and p.organization_id=l.organization_id where l.organization_id=$1 and l.contact_id=$2 order by l.updated_at desc,l.id limit 9) x) as negocios,
     (select coalesce(jsonb_agg(x),'[]') from (select id,organization_id,contact_id,headline,body,created_at,updated_at from lead_notes where organization_id=$1 and contact_id=$2 order by created_at desc,id limit 9) x) as notas,
     (select coalesce(jsonb_agg(x),'[]') from (select a.id,a.organization_id,a.contact_id,a.lead_id,a.type,a.payload,a.reason,a.actor_kind,a.performed_by_user_id,a.performed_at,s.next_action_seq as current_action_seq from crm_lead_activities a join crm_leads l on l.id=a.lead_id and l.organization_id=a.organization_id and l.contact_id=a.contact_id left join lead_state s on s.organization_id=a.organization_id and s.contact_id=a.contact_id where a.organization_id=$1 and a.contact_id=$2 and a.type in ('next_action_approved','next_action_dismissed','note_added') order by a.performed_at desc,a.id limit 9) x) as atividades,
     (select coalesce(jsonb_agg(x),'[]') from (select id,organization_id,contact_id,lead_id,titulo,status,decided_at,decision_reason,created_at,updated_at from crm_proposals where organization_id=$1 and contact_id=$2 and (conversation_id=$3 or conversation_id is null) and status<>'rascunho' order by updated_at desc,id limit 9) x) as propostas,
