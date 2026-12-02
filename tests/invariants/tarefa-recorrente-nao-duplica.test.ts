@@ -3,7 +3,12 @@ import { Pool } from "pg";
 
 import { audit } from "@/lib/audit";
 import { criarPorta } from "@/lib/db";
-import { criarProximaDaSerie, gerarOcorrencias, TAMANHO_DO_LOTE } from "@/lib/tarefas/recorrencia";
+import {
+  COTA_POR_ORGANIZACAO,
+  criarProximaDaSerie,
+  gerarOcorrencias,
+  TAMANHO_DO_LOTE,
+} from "@/lib/tarefas/recorrencia";
 import type { RegraDeRecorrencia } from "@/lib/tarefas/tipos";
 
 /**
@@ -592,5 +597,120 @@ describe("apagar a série (diferença deliberada do oficial: set null, não casc
     );
     expect(rows).toHaveLength(1);
     expect(rows[0]!.recurrence_source_id).toBeNull();
+  });
+});
+
+describe("a varredura do agendador é justa entre organizações (auditoria da 1055)", () => {
+  const SEGUNDA_PASSADA = new Date("2026-11-09T12:00:00.000Z");
+  const ORG_CHEIA = "e4595000-0000-4000-8000-00000000000d";
+
+  it("cota por organização e recuo: série tentada há pouco vai para o fim, série nova de outra organização entra", async () => {
+    await pool.query(
+      `insert into organizations (id, slug, legal_name, display_name, settings, timezone)
+       values ($1, 'recorrencia-4595-cheia', 'Org cheia', 'Org cheia', '{}'::jsonb, 'America/Sao_Paulo')`,
+      [ORG_CHEIA],
+    );
+    // Lote inteiro de séries com created_at forjado em 1970: antes da cota elas
+    // ocupavam toda rodada. As 20 mais antigas já foram tentadas há pouco.
+    await pool.query(
+      `insert into crm_tasks (organization_id, title, due_date, created_at, status, recurrence, recurrence_tentada_em)
+       select $1, 'Cheia ' || n, $2::timestamptz,
+              timestamptz '1970-01-01' + make_interval(days => n), 'done', $3::jsonb,
+              case when n <= 20 then $4::timestamptz end
+         from generate_series(1, $5::integer) as n`,
+      [ORG_CHEIA, SEGUNDA_PASSADA.toISOString(), regraJson(REGRA_SEGUNDA_9H),
+       new Date(SEGUNDA_8H.getTime() - 3_600_000).toISOString(), TAMANHO_DO_LOTE],
+    );
+    const outra = await criarSerie({ title: "Agendador: outra organização", dueDate: SEGUNDA_PASSADA });
+
+    await gerarOcorrencias(db, SEGUNDA_8H);
+
+    expect(await ocorrenciasDe(outra)).toHaveLength(1);
+    const { rows } = await pool.query<{ title: string; tentada: boolean }>(
+      `select s.title, s.recurrence_tentada_em = $2::timestamptz as tentada
+         from crm_tasks o join crm_tasks s on s.id = o.recurrence_source_id
+        where o.organization_id = $1`,
+      [ORG_CHEIA, SEGUNDA_8H.toISOString()],
+    );
+    expect(rows.length).toBeLessThanOrEqual(COTA_POR_ORGANIZACAO);
+    expect(rows.length).toBe(COTA_POR_ORGANIZACAO);
+    // As nunca tentadas (21 em diante) vieram antes das tentadas há pouco.
+    expect(rows.map((r) => r.title)).not.toContain("Cheia 1");
+    expect(rows.map((r) => r.title)).toContain("Cheia 21");
+    expect(rows.every((r) => r.tentada)).toBe(true);
+  });
+
+  it("série cuja regra o leitor rejeita é desligada e sai da varredura", async () => {
+    const [linha] = await db.query<{ id: string }>(
+      `insert into crm_tasks (organization_id, title, due_date, status, recurrence)
+       values ($1, 'Regra torta', $2, 'done', '{"tipo":"anual","hora":99}'::jsonb) returning id`,
+      [ORG_SP, SEGUNDA_PASSADA.toISOString()],
+    );
+
+    await gerarOcorrencias(db, SEGUNDA_8H);
+
+    const { rows } = await pool.query<{ ativa: unknown; tentada: Date | null }>(
+      "select recurrence->'ativa' as ativa, recurrence_tentada_em as tentada from crm_tasks where id = $1",
+      [linha!.id],
+    );
+    expect(rows[0]!.ativa).toBe(false);
+    expect(rows[0]!.tentada).not.toBeNull();
+    expect(await ocorrenciasDe(linha!.id)).toHaveLength(0);
+  });
+});
+
+describe("recurrence_source_id só aponta para série da mesma organização (gatilho da 0938)", () => {
+  it("ocorrência apontando para série de outra organização é recusada", async () => {
+    const serieSp = await criarSerie({ title: "Série de SP", withLead: false });
+    await expect(
+      pool.query(
+        `insert into crm_tasks (organization_id, title, status, due_date, recurrence_source_id)
+         values ($1, 'Intrusa', 'pending', now(), $2)`,
+        [ORG_MA, serieSp],
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
+  });
+
+  it("ocorrência apontando para tarefa avulsa (não série) é recusada", async () => {
+    const [avulsa] = await db.query<{ id: string }>(
+      `insert into crm_tasks (organization_id, title, status) values ($1, 'Avulsa', 'pending') returning id`,
+      [ORG_SP],
+    );
+    await expect(
+      pool.query(
+        `insert into crm_tasks (organization_id, title, status, due_date, recurrence_source_id)
+         values ($1, 'Falsa ocorrência', 'pending', now(), $2)`,
+        [ORG_SP, avulsa!.id],
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
+  });
+});
+
+describe("contato anonimizado desliga as séries dele", () => {
+  it("a série ligada ao contato fica com ativa=false e para de gerar", async () => {
+    const contato = "e4595000-0000-4000-8000-000000000402";
+    await pool.query(
+      `insert into contacts (id, organization_id, name, display_name) values ($1, $2, 'Bruno Lima', null)`,
+      [contato, ORG_SP],
+    );
+    const [serie] = await db.query<{ id: string }>(
+      `insert into crm_tasks (organization_id, title, due_date, status, contact_id, recurrence)
+       values ($1, 'Ligar para o Bruno', $2, 'done', $3, $4::jsonb) returning id`,
+      [ORG_SP, SEGUNDA_8H.toISOString(), contato, regraJson(REGRA_SEGUNDA_9H)],
+    );
+
+    await pool.query("update contacts set is_anonymized = true, anonymized_at = now() where id = $1", [contato]);
+
+    const { rows } = await pool.query<{ ativa: unknown }>(
+      "select recurrence->'ativa' as ativa from crm_tasks where id = $1",
+      [serie!.id],
+    );
+    expect(rows[0]!.ativa).toBe(false);
+    const resultado = await criarProximaDaSerie(
+      db,
+      { id: serie!.id, organization_id: ORG_SP, recurrence_source_id: null, due_date: SEGUNDA_8H },
+      SEGUNDA_8H,
+    );
+    expect(resultado).toMatchObject({ criada: false, motivo: "desligada" });
   });
 });

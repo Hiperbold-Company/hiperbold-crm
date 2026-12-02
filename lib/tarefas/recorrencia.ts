@@ -291,7 +291,7 @@ export type ResultadoDaProxima =
   | { criada: true; tarefa_id: string; quando: string }
   | {
       criada: false;
-      motivo: "sem_serie" | "desligada" | "ja_existe" | "sem_data" | "sem_dono" | "falha";
+      motivo: "sem_serie" | "desligada" | "regra_invalida" | "ja_existe" | "sem_data" | "sem_dono" | "falha";
       erro?: string;
     };
 
@@ -360,7 +360,11 @@ export async function criarProximaDaSerie(
   if (!serie) return { criada: false, motivo: "sem_serie" };
 
   const regra = normalizarRegra(serie.recurrence);
-  if (!regra || !regra.ativa) return { criada: false, motivo: "desligada" };
+  // Regra que o leitor não aceita (gravada direto pela REST, por exemplo) é
+  // diferente de série desligada: o agendador a tira da varredura.
+  // Tarefa sem regra nenhuma (avulsa) continua "desligada".
+  if (!regra) return { criada: false, motivo: serie.recurrence == null ? "desligada" : "regra_invalida" };
+  if (!regra.ativa) return { criada: false, motivo: "desligada" };
 
   const prazoDaConcluida = concluida.due_date ? new Date(concluida.due_date) : null;
   const referencia =
@@ -449,6 +453,12 @@ export async function criarProximaSemDerrubar(
 export const TAMANHO_DO_LOTE = 200;
 
 /**
+ * Quantas séries de UMA organização cabem num lote. Sem a cota, as 200 séries
+ * mais antigas de uma organização ocupavam toda rodada e as outras esperavam.
+ */
+export const COTA_POR_ORGANIZACAO = 20;
+
+/**
  * As séries que o agendador precisa olhar: com regra, sem vínculo de ocorrência
  * e SEM ocorrência futura (nem a própria, nem uma já gerada).
  *
@@ -459,7 +469,13 @@ async function lerSeriesSemProxima(
   agora: Date,
 ): Promise<Array<{ id: string; organization_id: string }>> {
   return porta.query<{ id: string; organization_id: string }>(
-    `select t.id, t.organization_id
+    `select id, organization_id
+       from (
+     select t.id, t.organization_id, t.recurrence_tentada_em, t.created_at,
+            row_number() over (
+              partition by t.organization_id
+              order by t.recurrence_tentada_em asc nulls first, t.created_at, t.id
+            ) as posicao_na_organizacao
        from public.crm_tasks t
       where t.recurrence is not null
         and t.recurrence_source_id is null
@@ -472,11 +488,17 @@ async function lerSeriesSemProxima(
           select 1
             from public.crm_tasks ocorrencia
            where (ocorrencia.id = t.id or ocorrencia.recurrence_source_id = t.id)
+             and ocorrencia.organization_id = t.organization_id
              and ocorrencia.due_date > $1::timestamptz
         )
-      order by t.created_at
+       ) elegiveis
+      where posicao_na_organizacao <= $3
+      -- Recuo: a série tentada há pouco (inclusive a que falha sempre, como a
+      -- de título que interpola vazio) vai para o fim da fila. A que nunca foi
+      -- tentada vem primeiro; created_at só desempata.
+      order by recurrence_tentada_em asc nulls first, created_at, id
       limit $2`,
-    [agora.toISOString(), TAMANHO_DO_LOTE],
+    [agora.toISOString(), TAMANHO_DO_LOTE, COTA_POR_ORGANIZACAO],
   );
 }
 
@@ -515,6 +537,7 @@ export async function gerarOcorrencias(
       { id: serie.id, organization_id: serie.organization_id, recurrence_source_id: null, due_date: null },
       agora,
     );
+    await marcarTentativa(porta, serie, agora, resultado.criada ? null : resultado.motivo);
     if (resultado.criada) criadas += 1;
     else if (resultado.motivo === "ja_existe") jaExistiam += 1;
     else if (resultado.motivo === "falha") {
@@ -527,6 +550,38 @@ export async function gerarOcorrencias(
   }
 
   return { series: series.length, criadas, ja_existiam: jaExistiam, falhas };
+}
+
+/**
+ * Grava a tentativa na série (o critério de ordem da varredura). A série cuja
+ * regra o leitor rejeita é desligada (`ativa: false`) e sai da varredura: ela
+ * nunca vai gerar, e voltar a cada rodada só ocuparia lugar. Falha aqui não
+ * derruba a rodada — no pior caso a série é tentada de novo antes da vez.
+ */
+async function marcarTentativa(
+  porta: Db,
+  serie: { id: string; organization_id: string },
+  agora: Date,
+  motivo: string | null,
+): Promise<void> {
+  try {
+    await porta.query(
+      `update public.crm_tasks
+          set recurrence_tentada_em = $3::timestamptz,
+              recurrence = case when $4::boolean
+                                then recurrence || '{"ativa": false}'::jsonb
+                                else recurrence end
+        where id = $1
+          and organization_id = $2
+          and recurrence_source_id is null`,
+      [serie.id, serie.organization_id, agora.toISOString(), motivo === "regra_invalida"],
+    );
+  } catch (err) {
+    logger.error("[task-recurrence] falha ao marcar a tentativa da série", {
+      serie_id: serie.id,
+      error: mensagemDoErro(err),
+    });
+  }
 }
 
 function mensagemDoErro(err: unknown): string {

@@ -317,6 +317,30 @@ describe("a repetição da agendada (migration 1056)", () => {
     expect(sm(SM_A)).toMatchObject({ recorrencia: "mensal", inicio_local: "2026-11-17T12:00", tz: "America/Manaus" });
   });
 
+  it("a quarta série ativa na mesma conversa é 422 limite_de_series; envio único continua cabendo", async () => {
+    sessaoComo(ANA, "agent");
+    for (const [i, status] of (["agendada", "agendada", "enviando"] as const).entries()) {
+      servico.tabelas.scheduled_messages!.push(
+        linhaAgendada(`aaaaaaaa-5555-4000-8000-00000000010${i}`, ORG_A, CONV_A, { recorrencia: "semanal", status }),
+      );
+    }
+    // Série encerrada não conta.
+    servico.tabelas.scheduled_messages!.push(
+      linhaAgendada("aaaaaaaa-5555-4000-8000-000000000109", ORG_A, CONV_A, { recorrencia: "diaria", status: "cancelada" }),
+    );
+    const antes = servico.tabelas.scheduled_messages!.length;
+    const serie = await POST(
+      req("POST", { body: "Mais uma", send_at: "2026-11-17T14:00:00Z", repeticao: { recorrencia: "diaria" } }),
+      params(CONV_A),
+    );
+    expect(serie.status).toBe(422);
+    expect((await serie.json()).error.code).toBe("limite_de_series");
+    expect(servico.tabelas.scheduled_messages!).toHaveLength(antes);
+
+    const unica = await POST(req("POST", { body: "Só uma vez", send_at: "2026-11-17T14:00:00Z" }), params(CONV_A));
+    expect(unica.status).toBe(201);
+  });
+
   it("editar só o texto de uma série cujo próximo envio já saiu da janela de 24h não exige modelo", async () => {
     sessaoComo(ANA, "agent");
     // Canal oficial, última mensagem do cliente em 17/11 11:00Z; a série já

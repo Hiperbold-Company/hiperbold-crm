@@ -41,6 +41,7 @@ type Traducoes = Record<string, Partial<Record<Exclude<Idioma, "pt-BR">, string>
 
 export const DICIONARIO: Traducoes = {
   // Tarefa e mensagem agendada que se repetem (migrations 1055 e 1056).
+  "Esta conversa já tem 3 mensagens que se repetem. Cancele a repetição de uma antes de criar outra.": { es: "Esta conversación ya tiene 3 mensajes que se repiten. Cancela la repetición de uno antes de crear otro." },
   "Escolha pelo menos um dia da semana e um horário.": { es: "Elige al menos un día de la semana y un horario." },
   "Escolha ao menos um dia da semana para a tarefa se repetir.": { es: "Elige al menos un día de la semana para que la tarea se repita." },
   "Escolha um dia do mês entre 1 e 31.": { es: "Elige un día del mes entre 1 y 31." },

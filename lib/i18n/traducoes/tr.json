@@ -12067,6 +12067,7 @@
   "Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}": "Onaylandı, ancak eylem yapılamadı. Teknik neden: {codigo}",
   "Dados que a IA enviou:": "YZ'nin gönderdiği veriler:",
   "Ações da IA esperando confirmação": "Onay bekleyen YZ eylemleri",
+  "Esta conversa já tem 3 mensagens que se repetem. Cancele a repetição de uma antes de criar outra.": "Bu sohbette zaten tekrarlanan 3 mesaj var. Yenisini oluşturmadan önce birinin tekrarını iptal edin.",
   "Escolha pelo menos um dia da semana e um horário.": "En az bir hafta günü ve bir saat seçin.",
   "Escolha ao menos um dia da semana para a tarefa se repetir.": "Görevin tekrarlanması için en az bir hafta günü seçin.",
   "Escolha um dia do mês entre 1 e 31.": "1 ile 31 arasında ayın bir gününü seçin.",

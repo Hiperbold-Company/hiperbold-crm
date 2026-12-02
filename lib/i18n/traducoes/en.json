@@ -15624,6 +15624,7 @@
   "Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}": "Approved, but the action could not be carried out. Technical reason: {codigo}",
   "Dados que a IA enviou:": "Data the AI sent:",
   "Ações da IA esperando confirmação": "AI actions waiting for confirmation",
+  "Esta conversa já tem 3 mensagens que se repetem. Cancele a repetição de uma antes de criar outra.": "This conversation already has 3 repeating messages. Cancel the repetition of one before creating another.",
   "Escolha pelo menos um dia da semana e um horário.": "Choose at least one weekday and a time.",
   "Escolha ao menos um dia da semana para a tarefa se repetir.": "Choose at least one weekday for the task to repeat.",
   "Escolha um dia do mês entre 1 e 31.": "Choose a day of the month between 1 and 31.",

@@ -128,7 +128,12 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
     serie = montada.serie;
   }
 
-  const teto = await conferirTetoDePendentes(servico, { organizationId: org.orgId, conversationId: id, userId: user.id });
+  const teto = await conferirTetoDePendentes(servico, {
+    organizationId: org.orgId,
+    conversationId: id,
+    userId: user.id,
+    serie: serie !== null,
+  });
   if (!teto.ok) return falhaInterna("internal_error", teto.erro, { requestId });
   if (teto.valor) return fail(teto.valor.codigo, t(teto.valor.mensagem), 422, { requestId });
 

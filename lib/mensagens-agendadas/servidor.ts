@@ -28,6 +28,7 @@ import {
   exigenciaAoAgendar,
   horarioValido,
   MAX_PENDENTES_POR_CONVERSA,
+  MAX_SERIES_POR_CONVERSA,
   MAX_PENDENTES_POR_USUARIO,
   type ExigenciaAoAgendar,
   type ModeloDaAgendada,
@@ -140,7 +141,8 @@ export interface RecusaDoAgendamento {
     | "modelo_sem_canal"
     | "modelo_nao_aprovado"
     | "limite_da_conversa"
-    | "limite_do_usuario";
+    | "limite_do_usuario"
+    | "limite_de_series";
   /** Chave do dicionário (pt-BR). A rota traduz. */
   mensagem: string;
 }
@@ -153,6 +155,8 @@ export const MENSAGEM_MODELO_NAO_APROVADO =
   "Este modelo não está aprovado na conexão desta conversa. Escolha um modelo aprovado.";
 export const MENSAGEM_LIMITE_DA_CONVERSA =
   "Esta conversa já tem 20 mensagens agendadas para sair. Cancele uma antes de agendar outra.";
+export const MENSAGEM_LIMITE_DE_SERIES =
+  "Esta conversa já tem 3 mensagens que se repetem. Cancele a repetição de uma antes de criar outra.";
 export const MENSAGEM_LIMITE_DO_USUARIO =
   "Você já tem 200 mensagens agendadas para sair. Cancele alguma antes de agendar outra.";
 
@@ -221,7 +225,7 @@ export async function modeloAprovadoDaConexao(
  */
 export async function conferirTetoDePendentes(
   servico: SupabaseClient,
-  entrada: { organizationId: string; conversationId: string; userId: string },
+  entrada: { organizationId: string; conversationId: string; userId: string; serie?: boolean },
 ): Promise<Leitura<RecusaDoAgendamento | null>> {
   const contar = async (coluna: "conversation_id" | "created_by", valor: string) => {
     const { count, error } = await servico
@@ -239,6 +243,19 @@ export async function conferirTetoDePendentes(
     }
     if ((await contar("created_by", entrada.userId)) >= MAX_PENDENTES_POR_USUARIO) {
       return { ok: true, valor: { codigo: "limite_do_usuario", mensagem: MENSAGEM_LIMITE_DO_USUARIO } };
+    }
+    if (entrada.serie) {
+      const { count, error } = await servico
+        .from("scheduled_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", entrada.organizationId)
+        .eq("conversation_id", entrada.conversationId)
+        .neq("recorrencia", "nenhuma")
+        .in("status", ["agendada", "enviando"]);
+      if (error) throw error;
+      if ((count ?? 0) >= MAX_SERIES_POR_CONVERSA) {
+        return { ok: true, valor: { codigo: "limite_de_series", mensagem: MENSAGEM_LIMITE_DE_SERIES } };
+      }
     }
     return { ok: true, valor: null };
   } catch (erro) {
