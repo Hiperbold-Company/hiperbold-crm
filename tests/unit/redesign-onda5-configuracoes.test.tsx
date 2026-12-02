@@ -292,6 +292,18 @@ describe("gruposDasConfiguracoes — Você / Empresa / Integrações", () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
+  it("Configurar cadências fica em Empresa, como o catálogo diz (Sua empresa), e não no resto de Integrações", () => {
+    const destino = DA_CONFIGURACAO.find((d) => d.href === "/app/settings/cadencias");
+    expect(destino?.section).toBe("Sua empresa");
+    const grupo = gruposDasConfiguracoes(DA_CONFIGURACAO).find((g) =>
+      g.itens.some((i) => i.href === "/app/settings/cadencias"),
+    );
+    expect(grupo?.rotulo).toBe("Empresa");
+    expect(
+      colunaDasConfiguracoes("/app/settings/cadencias", DA_CONFIGURACAO, null, destino).grupoDaTela,
+    ).toBe("Empresa");
+  });
+
   it("destino que é aba de uma área (Tipos e Aviso de agendamento) fica na área, não na coluna", () => {
     const hrefs = gruposDasConfiguracoes(DA_CONFIGURACAO).flatMap((g) => g.itens.map((i) => i.href));
     expect(hrefs).not.toContain("/app/settings/tenant/agenda");

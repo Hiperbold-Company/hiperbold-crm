@@ -109824,8 +109824,12 @@ grant all on public.email_cadence_events to service_role;
 grant all on public.email_cadence_suppressions to service_role;
 grant all on public.email_cadence_recipients to service_role;
 
-  -- Reaplicar restaura todas as proteções na mesma transação da instalação.
-  perform public.fn_proteger_modulo_provisionado();
+  -- Sem fn_proteger_modulo_provisionado(): ela refaz as policies de suporte de TODA tabela de
+  -- organização (drop/create policy = AccessExclusiveLock em ~80 tabelas do núcleo) e a instalação
+  -- pela tela esperava cada leitura em curso até estourar o statement_timeout de 8 s (57014). As
+  -- cinco tabelas já nascem protegidas acima, na mesma transação: RLS ligada, policies próprias,
+  -- nada para anon e só leitura para authenticated (sem escrita, a trava de suporte não se aplica).
+  -- Prova: tests/invariants/cadencias-instalacao-sem-trava-no-nucleo.test.ts.
 
 end;
 $f$;

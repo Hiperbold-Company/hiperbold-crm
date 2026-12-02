@@ -54,6 +54,17 @@ function dbFailure(error: { code?: string; message?: string } | null): void {
   if (known && error.message) {
     throw new ExtensionServiceError(error.message, known.message, known.status);
   }
+  // Prazo do banco estourado (57014 statement_timeout, 55P03 lock_timeout): o Postgres cancelou o
+  // comando e a transação inteira foi desfeita. Aqui o resultado É conhecido — nada mudou —, e dizer
+  // "não foi possível confirmar" mandava a pessoa ao histórico atrás de algo que não aconteceu.
+  if (error.code === "57014" || error.code === "55P03") {
+    logger.warn("[modulos] prazo do banco estourado; operação desfeita", { db_code: error.code });
+    throw new ExtensionServiceError(
+      "upstream_unavailable",
+      "O banco estava ocupado e a operação foi desfeita: nada mudou. Tente de novo em instantes.",
+      503,
+    );
+  }
   logger.warn("[modulos] falha do banco sem código conhecido", {
     db_code: error.code ?? null,
     detail: (error.message ?? "").slice(0, 200),

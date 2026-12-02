@@ -18827,6 +18827,9 @@ export const DICIONARIO: Traducoes = {
   "Não foi possível confirmar o resultado. Consulte o histórico antes de repetir o pedido.": {
     es: "No se pudo confirmar el resultado. Consulta el historial antes de repetir la solicitud.",
   },
+  "O banco estava ocupado e a operação foi desfeita: nada mudou. Tente de novo em instantes.": {
+    es: "La base de datos estaba ocupada y la operación se deshizo: no cambió nada. Inténtalo de nuevo en unos instantes.",
+  },
   "Envie o documento sem compressão.": { es: "Envía el documento sin compresión." },
   "Extensão não encontrada.": { es: "Extensión no encontrada." },
   "Falta a identificação do pedido. Recarregue a página e tente novamente.": {

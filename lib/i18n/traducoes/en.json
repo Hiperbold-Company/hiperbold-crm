@@ -7910,6 +7910,7 @@
   "Não foi possível confirmar o link": "Couldn't confirm the link",
   "Não foi possível confirmar o resultado da verificação. Consulte o recibo antes de repetir a ação.": "We couldn't confirm the verification result. Check the receipt before repeating the action.",
   "Não foi possível confirmar o resultado. Consulte o histórico antes de repetir o pedido.": "We couldn't confirm the result. Check the history before repeating the request.",
+  "O banco estava ocupado e a operação foi desfeita: nada mudou. Tente de novo em instantes.": "The database was busy and the operation was rolled back: nothing changed. Try again in a moment.",
   "Não foi possível confirmar o salvamento. Reabra este painel para conferir a configuração.": "Couldn't confirm the save. Reopen this panel to check the setting.",
   "Não foi possível consultar esta conexão. Tente novamente.": "Couldn't check this connection. Try again.",
   "Não foi possível consultar esta tabela agora.": "Couldn't query this table right now.",
