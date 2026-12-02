@@ -15,6 +15,7 @@ import { observeServiceOrigin } from "@/lib/atendimento/origem";
 import { ApiError } from "@/lib/api/types";
 import { MENSAGEM_DE_FALHA_INTERNA } from "@/lib/api/wrappers";
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
+import { aplicarAnotacao, lerAnotacao } from "@/lib/contacts/anotacao-do-cliente";
 import { leitorDoAtor, leitorVeCamposRestritos, preservarValoresRestritos } from "@/lib/campos/recorte-por-papel";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
@@ -827,7 +828,7 @@ export async function patchContactHandler(
     // patch dele passou a ser MERGE (ver abaixo), e merge precisa do estado
     // anterior.
     .select(
-      "id, organization_id, is_anonymized, tags, email, phone_number, name, display_name, consent, custom_fields",
+      "id, organization_id, is_anonymized, tags, email, phone_number, name, display_name, consent, custom_fields, updated_at",
     )
     .eq("organization_id", ctx.organization_id)
     .eq("id", contactId)
@@ -853,6 +854,40 @@ export async function patchContactHandler(
       ctx.requestId,
       traduzir("Contato anonimizado — edição bloqueada (LGPD).", ctx.idioma ?? "pt-BR"),
     );
+  }
+
+  // ── A ANOTAÇÃO DO CLIENTE, gravada sozinha ──────────────────────────────
+  //
+  // A tela manda só `anotacao: { texto, anterior }`; o servidor monta o
+  // `custom_fields` a partir da ficha que ELE acabou de ler, trocando só a chave
+  // da anotação. Duas travas, ambas 409 `conflito_de_edicao` (nada é gravado e
+  // a tela relê): (1) a anotação já não é a que a tela abriu — outra pessoa
+  // salvou no meio —; (2) a linha mudou entre esta leitura e a escrita
+  // (`updated_at` na condição do UPDATE, abaixo), o que fecha também a corrida
+  // com quem grava OUTROS campos ao mesmo tempo.
+  let versaoLidaDaFicha: string | null = null;
+  if (input.anotacao !== undefined) {
+    if (input.custom_fields !== undefined) {
+      throw new ApiError(
+        400,
+        "invalid_request",
+        undefined,
+        ctx.requestId,
+        traduzir("Envie a anotação ou os campos personalizados, não os dois.", ctx.idioma ?? "pt-BR"),
+      );
+    }
+    const atual = existing as { custom_fields?: unknown; updated_at?: string | null };
+    if (lerAnotacao(atual.custom_fields) !== input.anotacao.anterior) {
+      throw new ApiError(
+        409,
+        "conflito_de_edicao",
+        undefined,
+        ctx.requestId,
+        traduzir("Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.", ctx.idioma ?? "pt-BR"),
+      );
+    }
+    input = { ...input, custom_fields: aplicarAnotacao(atual.custom_fields, input.anotacao.texto) };
+    versaoLidaDaFicha = atual.updated_at ?? null;
   }
 
   // ── O PADRÃO (#2730) — DEPOIS do select, e só sobre o que MUDOU ──────────
@@ -985,13 +1020,13 @@ export async function patchContactHandler(
     : null;
   patch.updated_at = new Date().toISOString();
 
-  const { data: updated, error: updErr } = await supabase
+  let escrita = supabase
     .from("contacts")
     .update(patch)
     .eq("organization_id", ctx.organization_id)
-    .eq("id", contactId)
-    .select(SELECT_COLS)
-    .maybeSingle();
+    .eq("id", contactId);
+  if (versaoLidaDaFicha !== null) escrita = escrita.eq("updated_at", versaoLidaDaFicha);
+  const { data: updated, error: updErr } = await escrita.select(SELECT_COLS).maybeSingle();
 
   if (updErr) {
     // #3084: o PATCH grava pela MESMA tabela e cai nas MESMAS travas únicas —
@@ -1003,6 +1038,17 @@ export async function patchContactHandler(
     throw new ApiError(500, "internal_error", undefined, ctx.requestId, updErr.message);
   }
   if (!updated) {
+    // Gravação da anotação: a linha existia (o select acima provou) e mudou
+    // entre a leitura e a escrita — conflito, não "não encontrado".
+    if (versaoLidaDaFicha !== null) {
+      throw new ApiError(
+        409,
+        "conflito_de_edicao",
+        undefined,
+        ctx.requestId,
+        traduzir("A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.", ctx.idioma ?? "pt-BR"),
+      );
+    }
     throw new ApiError(
       404,
       "not_found",

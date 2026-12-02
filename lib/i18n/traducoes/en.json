@@ -15676,5 +15676,14 @@
   "Desligada: nenhum agente usa esta ferramenta até ela ser ligada de novo. O que cada agente tem marcado continua guardado.": "Off: no agent uses this tool until it is turned on again. What each agent has selected stays saved.",
   "A ação não foi feita: esta ferramenta foi desligada em IA › Ações.": "The action was not done: this tool was turned off in AI › Actions.",
   "Esta instalação ainda não tem a chave das ferramentas. Atualize o sistema para usar.": "This installation does not have the tool switch yet. Update the system to use it.",
-  "Erro ao ligar ou desligar a ferramenta.": "Error turning the tool on or off."
+  "Erro ao ligar ou desligar a ferramenta.": "Error turning the tool on or off.",
+  "Anotações do cliente": "Customer notes",
+  "Editar anotação": "Edit note",
+  "Anotação salva.": "Note saved.",
+  "Adicionar anotação": "Add note",
+  "Nenhuma anotação sobre este cliente.": "No notes about this customer.",
+  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "E.g.: linen company in Recife, buys wholesale every month, deliver in the afternoon.",
+  "Envie a anotação ou os campos personalizados, não os dois.": "Send either the note or the custom fields, not both.",
+  "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "Someone else changed the note while you were editing. Check the current text and save again.",
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "The contact record changed while the note was being saved. Try saving again."
 }

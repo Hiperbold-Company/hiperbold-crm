@@ -12120,5 +12120,14 @@
   "Desligada: nenhum agente usa esta ferramenta até ela ser ligada de novo. O que cada agente tem marcado continua guardado.": "Kapalı: bu araç yeniden açılana kadar hiçbir ajan onu kullanmaz. Her ajanın seçtikleri kayıtlı kalır.",
   "A ação não foi feita: esta ferramenta foi desligada em IA › Ações.": "İşlem yapılmadı: bu araç Yapay Zeka › Eylemler bölümünde kapatıldı.",
   "Esta instalação ainda não tem a chave das ferramentas. Atualize o sistema para usar.": "Bu kurulumda henüz araç anahtarı yok. Kullanmak için sistemi güncelleyin.",
-  "Erro ao ligar ou desligar a ferramenta.": "Araç açılırken veya kapatılırken hata oluştu."
+  "Erro ao ligar ou desligar a ferramenta.": "Araç açılırken veya kapatılırken hata oluştu.",
+  "Anotações do cliente": "Müşteri notları",
+  "Editar anotação": "Notu düzenle",
+  "Anotação salva.": "Not kaydedildi.",
+  "Adicionar anotação": "Not ekle",
+  "Nenhuma anotação sobre este cliente.": "Bu müşteri hakkında not yok.",
+  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": "Örn.: Recife'de ev tekstili firması, her ay toptan alır, öğleden sonra teslim edilmeli.",
+  "Envie a anotação ou os campos personalizados, não os dois.": "Notu ya da özel alanları gönderin, ikisini birden değil.",
+  "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": "Siz düzenlerken başka biri notu değiştirdi. Güncel metni kontrol edip yeniden kaydedin.",
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": "Not kaydedilirken kişi kaydı değişti. Yeniden kaydetmeyi deneyin."
 }

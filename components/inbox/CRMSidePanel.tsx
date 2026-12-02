@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
+import { AnotacoesDoCliente } from "@/components/inbox/AnotacoesDoCliente";
 import { Tag, Receipt, Users, ArrowRight, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight } from "@/lib/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import type { Contact } from "@/lib/types/contacts";
@@ -1333,6 +1334,17 @@ export function CRMSidePanel({
       ) : null}
       </>
     ),
+
+    /* O bloco de notas da equipe sobre o CLIENTE (uma anotação por contato,
+       `lib/contacts/anotacao-do-cliente.ts`) — não as notas da conversa. */
+    anotacoes: contactId && !contact?.is_anonymized ? (
+      // O separador mora dentro do bloco: ele traz a própria linha.
+      <AnotacoesDoCliente
+        key={contactId}
+        contactId={contactId}
+        podeEditar={!readonly && ((user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "agent"))}
+      />
+    ) : null,
 
     /*
       TAGS DO CONTATO (#3008): bloco próprio, e não mais dentro do cartão do

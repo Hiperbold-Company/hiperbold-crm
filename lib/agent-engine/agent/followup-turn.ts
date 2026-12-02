@@ -68,6 +68,7 @@ import {
   type LeadCheckpointRow,
 } from './inbound-turn';
 import { isLeadInHandoff } from './human-handoff';
+import { MOTIVO_PESSOA_ASSUMIU_A_CONVERSA } from './motivo-pessoa-assumiu';
 import { AgendaPuladoError, MOTIVO_DO_PULO, decidirNoEnvio } from '@/lib/agenda/escolha-no-envio';
 import { escolhaDoFluxoPg } from '@/lib/agenda/escolha-no-envio-leitura';
 import { protecaoAgendaPg } from '@/lib/agenda/protecao-followup';
@@ -1405,6 +1406,11 @@ async function sendFixedOutbound(
     // permanente "sempre atendimento humano" (`ai_opt_out`) e a etiqueta de
     // contato interno. O texto nomeia as três — dizer só "opt-out" atribuía a
     // parada a um motivo que pode não ser o do contato.
+    //
+    // ⚠️ NÃO é `iaVetadaNoEnvio`, de propósito: o dono humano posto pelo
+    // RODÍZIO, sem silêncio, não cala o follow-up (decisão do fork, ver
+    // `lib/followup/pessoa-no-comando-no-turno.ts`). Trocar pela guarda do
+    // turno pararia o follow-up de toda empresa que usa rodízio.
     runLog.info(
       'envio fixo pulado — contato silenciado para o envio automático (handoff humano, opt-out de IA ou etiqueta de contato interno)',
       { kind: job.kind },
@@ -1531,6 +1537,12 @@ async function sendFixedOutbound(
     case 'failed':
       throw new Error('envio fixo: CRM marcou o envio como failed — run re-tentado pela fila');
     case 'unavailable':
+      // A pessoa assumiu entre a leitura acima e a entrega (guarda de
+      // `sendTurnMessage`): mesmo desfecho do veto de cima, sem gastar retry.
+      if (outcome.reason === MOTIVO_PESSOA_ASSUMIU_A_CONVERSA) {
+        runLog.info('envio fixo pulado — uma pessoa assumiu a conversa no instante do envio', { kind: job.kind });
+        return { kind: "skipped" };
+      }
       throw new Error(`envio fixo: canal indisponível (${outcome.reason}) — run re-tentado pela fila`);
   }
 }

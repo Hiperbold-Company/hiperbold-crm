@@ -33,6 +33,10 @@ const h = vi.hoisted(() => ({
   contatoFalha: false,
 }));
 
+// O bloco "Anotações do cliente" lê a ficha por conta própria nos DOIS modos (é
+// função nova, não peça do redesign); aqui o assunto é o que a chave do redesign
+// muda, e ele tem teste próprio (`components/inbox/AnotacoesDoCliente.test.tsx`).
+vi.mock("@/components/inbox/AnotacoesDoCliente", () => ({ AnotacoesDoCliente: () => null }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useAuth: () => ({

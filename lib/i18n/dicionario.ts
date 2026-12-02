@@ -17268,6 +17268,9 @@ export const DICIONARIO: Traducoes = {
     es: "Contacto anonimizado — edición bloqueada (LGPD).",
   },
   "Nenhum campo para atualizar.": { es: "Ningún campo para actualizar." },
+  "Envie a anotação ou os campos personalizados, não os dois.": { es: "Envía la nota o los campos personalizados, no los dos." },
+  "Outra pessoa alterou a anotação enquanto você editava. Confira o texto atual e salve de novo.": { es: "Otra persona cambió la nota mientras editabas. Revisa el texto actual y guarda de nuevo." },
+  "A ficha do contato mudou enquanto a anotação era salva. Tente salvar de novo.": { es: "La ficha del contacto cambió mientras se guardaba la nota. Intenta guardar de nuevo." },
   "Contato não encontrado após update.": {
     es: "Contacto no encontrado después de la actualización.",
   },
@@ -30185,6 +30188,13 @@ export const DICIONARIO: Traducoes = {
   "A ação não foi feita: esta ferramenta foi desligada em IA › Ações.": { es: "La acción no se realizó: esta herramienta fue desactivada en IA › Acciones." },
   "Esta instalação ainda não tem a chave das ferramentas. Atualize o sistema para usar.": { es: "Esta instalación aún no tiene el interruptor de las herramientas. Actualice el sistema para usarlo." },
   "Erro ao ligar ou desligar a ferramenta.": { es: "Error al activar o desactivar la herramienta." },
+  // Anotações do cliente (lateral do Inbox).
+  "Anotações do cliente": { es: "Notas del cliente" },
+  "Editar anotação": { es: "Editar nota" },
+  "Anotação salva.": { es: "Nota guardada." },
+  "Adicionar anotação": { es: "Agregar nota" },
+  "Nenhuma anotação sobre este cliente.": { es: "Ninguna nota sobre este cliente." },
+  "Ex.: empresa de enxoval em Recife, compra no atacado todo mês, entregar à tarde.": { es: "Ej.: empresa de ajuares en Recife, compra al por mayor cada mes, entregar por la tarde." },
 };
 
 /**

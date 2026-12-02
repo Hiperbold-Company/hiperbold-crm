@@ -24,7 +24,8 @@ import type {
 import { sinalizarDigitando } from '@/lib/messaging/presenca';
 
 import { CrmTransportError, type CrmEdgeConfig } from '../crm/mcp-client';
-import { sendTurnMessage, SendToolError } from '../crm/send-message';
+import { PessoaAssumiuNoEnvioError, sendTurnMessage, SendToolError } from '../crm/send-message';
+import { MOTIVO_PESSOA_ASSUMIU_A_CONVERSA } from '../../agent/motivo-pessoa-assumiu';
 import { SESSION_HEALTHY_STATUS } from '../crm/session-watchdog';
 
 /** id do canal da v1 — o único adapter (WAHA através do sink do CRM). */
@@ -58,6 +59,11 @@ export class WahaChannelAdapter implements ChannelAdapter {
           return { kind: 'failed', idempotencyKey: outcome.idempotencyKey, messageId: outcome.crmMessageId };
       }
     } catch (err) {
+      // Uma pessoa assumiu no instante da entrega: desfecho, não falha. Nem
+      // `blocked` (opt-out, cancela follow-ups) nem transiente (re-tentaria).
+      if (err instanceof PessoaAssumiuNoEnvioError) {
+        return { kind: 'unavailable', reason: MOTIVO_PESSOA_ASSUMIU_A_CONVERSA };
+      }
       // Transporte/tool do CRM é transiente por contrato do sink (o ledger fica
       // 'requested' e o replay com a MESMA key dedupa — F2-06) → vira
       // 'unavailable', nunca exceção pro runtime. O reason não carrega PII (é só
