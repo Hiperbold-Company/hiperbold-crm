@@ -18157,6 +18157,11 @@ export const DICIONARIO: Traducoes = {
   "Oi,": { es: "¡Hola," },
   "Oi!": { es: "¡Hola!" },
   "Passando pra lembrar do seu compromisso:": { es: "Te recuerdo tu cita:" },
+  // lib/agenda/aviso-de-remarcacao-por-voz.ts (aviso ao contato quando a ligação remarca)
+  "Seu compromisso foi remarcado por ligação.": { es: "Tu cita fue reprogramada por llamada." },
+  "Atendimento:": { es: "Atención:" },
+  "Antes:": { es: "Antes:" },
+  "Se não foi você, fale com a gente por aqui.": { es: "Si no fuiste tú, escríbenos por aquí." },
   Endereço: { es: "Dirección" },
 
   // ─── lib/ai/pontos/resolver.ts (avisos do painel de Provedores de IA) ───

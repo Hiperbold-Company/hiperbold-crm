@@ -7727,5 +7727,10 @@
   "O número {numero} está em modo de teste: destinatários fora da lista de teste vão falhar.": "号码 {numero} 处于测试模式：不在测试名单中的收件人将发送失败。",
   "O número principal {numero} está em modo de teste: destinatários fora da lista de teste vão falhar se saírem por ele.": "主号码 {numero} 处于测试模式：不在测试名单中的收件人如通过该号码发送将会失败。",
   "Ver se os números estão conectados": "查看号码是否已连接",
-  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "显示公司每个 WhatsApp 号码是否已连接、连接起始时间以及断开时的原因。不显示电话号码，也不显示任何密码或访问密钥。"
+  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "显示公司每个 WhatsApp 号码是否已连接、连接起始时间以及断开时的原因。不显示电话号码，也不显示任何密码或访问密钥。",
+  "Seu compromisso foi remarcado por ligação.": "您的预约已通过电话改期。",
+  "Atendimento:": "服务：",
+  "Antes:": "之前：",
+  "Se não foi você, fale com a gente por aqui.": "如果不是您本人操作，请在这里联系我们。",
+  "Agora:": "现在："
 }

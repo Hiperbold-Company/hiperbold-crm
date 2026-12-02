@@ -16026,5 +16026,9 @@
   "O número {numero} está em modo de teste: destinatários fora da lista de teste vão falhar.": "The {numero} number is in test mode: recipients outside the test list will fail.",
   "O número principal {numero} está em modo de teste: destinatários fora da lista de teste vão falhar se saírem por ele.": "The main number {numero} is in test mode: recipients outside the test list will fail if sent through it.",
   "Ver se os números estão conectados": "Check whether the numbers are connected",
-  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "Shows, for each of the company's WhatsApp numbers, whether it is connected, since when, and the reason when it went down. It does not show the phone number or any password or access key."
+  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "Shows, for each of the company's WhatsApp numbers, whether it is connected, since when, and the reason when it went down. It does not show the phone number or any password or access key.",
+  "Seu compromisso foi remarcado por ligação.": "Your appointment was rescheduled by phone call.",
+  "Atendimento:": "Service:",
+  "Antes:": "Before:",
+  "Se não foi você, fale com a gente por aqui.": "If this wasn't you, message us here."
 }

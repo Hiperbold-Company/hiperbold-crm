@@ -577,3 +577,97 @@ describe("(f) organização dos argumentos", () => {
     expect(contextoDa(chamadas.marcar).organizationId).toBe("org-da-ligacao");
   });
 });
+
+describe("aviso ao contato depois da remarcação por voz", () => {
+  const COMPROMISSO = "33333333-3333-4333-8333-333333333333";
+  const NOVO = "2030-01-08T12:00:00.000Z";
+
+  /** Banco mínimo: o `starts_at` de antes e o `event_log`, com os filtros aplicados. */
+  function bancoDaLigacao(opcoes: { falhaNoInsert?: boolean } = {}) {
+    const eventos: Array<Record<string, unknown>> = [];
+    const filtrosLidos: Array<Array<[string, unknown]>> = [];
+    const supabase = {
+      from(tabela: string) {
+        const filtros: Array<[string, unknown]> = [];
+        const q = {
+          select: () => q,
+          eq: (c: string, v: unknown) => (filtros.push([c, v]), q),
+          limit: () => q,
+          maybeSingle: async () => {
+            filtrosLidos.push(filtros);
+            return { data: tabela === "calendar_appointments" ? { starts_at: INICIO } : null, error: null };
+          },
+          insert: async (linha: Record<string, unknown>) => {
+            if (opcoes.falhaNoInsert) return { error: { message: "falhou" } };
+            eventos.push(linha);
+            return { error: null };
+          },
+          then: (ok: (r: unknown) => unknown) =>
+            Promise.resolve({
+              data: tabela === "event_log" ? eventos.filter((e) => filtros.every(([c, v]) => e[c] === v)) : [],
+              error: null,
+            }).then(ok),
+        };
+        return q;
+      },
+    };
+    return { supabase, eventos, filtrosLidos };
+  }
+
+  function agendaCom(supabase: unknown): AgendaDaVoz {
+    return montarAgendaDaVoz({
+      supabase: supabase as never,
+      organizationId: "org-da-ligacao",
+      callId: "chamada-1",
+      agentId: "agente-1",
+      contactId: "contato-1",
+    });
+  }
+
+  it("remarcação gravada: publica UM pedido de aviso com o horário de antes e o novo", async () => {
+    const banco = bancoDaLigacao();
+    const fala = await agendaCom(banco.supabase).executar("remarcar", { appointment_id: COMPROMISSO, new_starts_at: NOVO });
+
+    expect(fala).toContain("remarquei");
+    expect(banco.eventos).toHaveLength(1);
+    expect(banco.eventos[0]).toMatchObject({
+      organization_id: "org-da-ligacao",
+      event_type: "appointment.voice_reschedule_notice_requested",
+      entity_id: COMPROMISSO,
+      payload: {
+        appointment_id: COMPROMISSO,
+        contact_id: "contato-1",
+        voice_call_id: "chamada-1",
+        starts_at_antigo: INICIO,
+        starts_at_novo: NOVO,
+      },
+    });
+    // O horário de antes foi lido recortado à organização e ao contato da ligação.
+    expect(banco.filtrosLidos[0]).toEqual(
+      expect.arrayContaining([
+        ["organization_id", "org-da-ligacao"],
+        ["contact_id", "contato-1"],
+      ]),
+    );
+  });
+
+  it("remarcação recusada pela agenda não publica aviso", async () => {
+    const banco = bancoDaLigacao();
+    chamadas.remarcar.mockResolvedValueOnce({ remarcado: false, motivo: "outro", mensagem: "Não deu." });
+    await agendaCom(banco.supabase).executar("remarcar", { appointment_id: COMPROMISSO, new_starts_at: NOVO });
+    expect(banco.eventos).toHaveLength(0);
+  });
+
+  it("falha ao publicar o aviso não muda a fala nem desfaz a remarcação", async () => {
+    const banco = bancoDaLigacao({ falhaNoInsert: true });
+    const fala = await agendaCom(banco.supabase).executar("remarcar", { appointment_id: COMPROMISSO, new_starts_at: NOVO });
+    expect(fala).toContain("remarquei");
+    expect(chamadas.remarcar).toHaveBeenCalledTimes(1);
+  });
+
+  it("marcação nova pela voz não publica este aviso", async () => {
+    const banco = bancoDaLigacao();
+    await agendaCom(banco.supabase).executar("marcar", { event_type_slug: "consulta-inicial", starts_at: INICIO });
+    expect(banco.eventos).toHaveLength(0);
+  });
+});

@@ -44,6 +44,7 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { publicarAvisoDeRemarcacaoPorVoz } from "@/lib/agenda/aviso-de-remarcacao-por-voz";
 import { auditMcpToolCall } from "@/lib/mcp/audit";
 import type { McpContext } from "@/lib/mcp/types";
 import {
@@ -604,6 +605,10 @@ export function montarAgendaDaVoz(entrada: ContextoDaAgendaNaVoz): AgendaDaVoz {
       if (!lido.success) {
         return "Não consegui concluir a remarcação. Alguém da equipe confirma com você.";
       }
+      // O horário de ANTES, lido do banco (organização e contato da ligação),
+      // para o aviso ao contato dizer "de … para …". Falha aqui não muda nada
+      // na remarcação: o aviso sai só com o horário novo.
+      const startsAtAntigo = await inicioAtualDoCompromisso(lido.data.appointment_id);
       const r = (await escritaAuditada(crmRescheduleAppointment, lido.data, "remarcado")) as {
         remarcado?: boolean;
         compromisso?: { quando?: string };
@@ -614,9 +619,37 @@ export function montarAgendaDaVoz(entrada: ContextoDaAgendaNaVoz): AgendaDaVoz {
       if (r.remarcado === false || quando === "") {
         return await recusaDeEscrita(r, args, operacao);
       }
+      // Decisão do dono do produto (02/12): toda remarcação feita PELA VOZ avisa
+      // o contato no WhatsApp — o número de quem liga pode ser forjado. Nunca
+      // lança e nunca muda a fala: a remarcação já está gravada.
+      await publicarAvisoDeRemarcacaoPorVoz(entrada.supabase, {
+        organizationId: entrada.organizationId,
+        appointmentId: lido.data.appointment_id,
+        contactId: entrada.contactId,
+        callId: entrada.callId,
+        startsAtAntigo,
+        startsAtNovo: lido.data.new_starts_at,
+      });
       return duasFrases(`Pronto: remarquei para ${falarQuando(quando)}.`);
     },
   };
+
+  /** `starts_at` atual do compromisso, recortado à organização e ao contato da ligação. Nunca lança. */
+  async function inicioAtualDoCompromisso(appointmentId: string): Promise<string | null> {
+    try {
+      const { data } = await entrada.supabase
+        .from("calendar_appointments")
+        .select("starts_at")
+        .eq("organization_id", entrada.organizationId)
+        .eq("contact_id", entrada.contactId)
+        .eq("id", appointmentId)
+        .maybeSingle();
+      const inicio = (data as { starts_at?: unknown } | null)?.starts_at;
+      return typeof inicio === "string" && inicio !== "" ? inicio : null;
+    } catch {
+      return null;
+    }
+  }
 
   /**
    * A escrita, com o MESMO rastro que o turno de texto deixa (`mcp.tool_called`

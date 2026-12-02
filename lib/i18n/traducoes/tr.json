@@ -12562,5 +12562,9 @@
   "O número {numero} está em modo de teste: destinatários fora da lista de teste vão falhar.": "{numero} numarası test modunda: test listesinde olmayan alıcılara gönderim başarısız olacak.",
   "O número principal {numero} está em modo de teste: destinatários fora da lista de teste vão falhar se saírem por ele.": "Ana numara {numero} test modunda: test listesinde olmayan alıcılara bu numaradan gönderim başarısız olacak.",
   "Ver se os números estão conectados": "Numaraların bağlı olup olmadığını gör",
-  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "Şirketin her WhatsApp numarası için bağlı olup olmadığını, ne zamandan beri bağlı olduğunu ve bağlantı koptuğunda nedenini gösterir. Telefon numarasını, şifreyi veya erişim anahtarını göstermez."
+  "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": "Şirketin her WhatsApp numarası için bağlı olup olmadığını, ne zamandan beri bağlı olduğunu ve bağlantı koptuğunda nedenini gösterir. Telefon numarasını, şifreyi veya erişim anahtarını göstermez.",
+  "Seu compromisso foi remarcado por ligação.": "Randevunuz telefon görüşmesiyle yeniden planlandı.",
+  "Atendimento:": "Hizmet:",
+  "Antes:": "Önce:",
+  "Se não foi você, fale com a gente por aqui.": "Bu siz değilseniz, bize buradan yazın."
 }
