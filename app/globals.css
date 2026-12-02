@@ -6523,6 +6523,53 @@
   box-shadow: none;
 }
 
+/* ---- Período personalizado: campo do v49 e faixa no calendário --------- */
+[data-redesign="ligado"] button[data-rd-periodo="campo"] {
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-background);
+  font-size: 14px;
+}
+[data-redesign="ligado"] button[data-rd-periodo="campo"]:hover {
+  background: var(--color-background);
+  border-color: var(--color-accent);
+}
+[data-redesign="ligado"] button[data-rd-periodo="campo"]:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-periodo="calendario"] {
+  border-radius: 12px;
+}
+/* Sem vão entre as colunas: a faixa vira uma barra contínua. */
+[data-redesign="ligado"] [data-rd-periodo="calendario"] div:has(> button[data-dia]) {
+  column-gap: 0;
+}
+[data-redesign="ligado"] [data-rd-periodo="calendario"] button[data-faixa] {
+  border-radius: 0;
+}
+[data-redesign="ligado"] [data-rd-periodo="calendario"] button[data-faixa="meio"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-periodo="calendario"] button[data-faixa="inicio"] {
+  border-radius: 8px 0 0 8px;
+  background: var(--color-accent);
+  color: #ffffff;
+}
+[data-redesign="ligado"] [data-rd-periodo="calendario"] button[data-faixa="fim"] {
+  border-radius: 0 8px 8px 0;
+  background: var(--color-accent);
+  color: #ffffff;
+}
+/* Um dia só (ou o primeiro clique): a ponta é redonda dos dois lados. */
+[data-redesign="ligado"] [data-rd-periodo="calendario"] button[data-faixa="inicio"]:not(:has(~ button[data-faixa])) {
+  border-radius: 8px;
+}
+
 /* ---- Cartões de indicador: número grande + rótulo ---------------------- */
 [data-redesign="ligado"] [data-rd-metricas="kpi"] {
   gap: 4px;

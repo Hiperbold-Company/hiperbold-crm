@@ -285,9 +285,11 @@ export function FiltrosDeDesempenho({
           aplicavel={tagAplicavel}
           rotulo={rotulo}
           textoDoRotulo={textoDoRotulo}
+          solto={solto}
         />
       ) : null}
-      {solto ? (
+      {/* Com o campo do período personalizado na barra, o texto repetiria o mesmo intervalo. */}
+      {solto && filtros.atalho !== "personalizado" ? (
         <span className="rd-fs-13 text-muted-foreground" data-rd-metricas="periodo-texto">
           {periodoEmTexto}
         </span>
@@ -308,6 +310,7 @@ function SeletorDeTag({
   aplicavel,
   rotulo,
   textoDoRotulo,
+  solto = false,
 }: {
   filtros: FiltrosDaTela;
   onChange: (f: FiltrosDaTela) => void;
@@ -315,6 +318,8 @@ function SeletorDeTag({
   aplicavel: boolean;
   rotulo: string;
   textoDoRotulo: (texto: string) => ReactNode;
+  /** Redesign (v49): barra solta numa linha; o aviso vai ao lado do seletor e o porquê no `title`. */
+  solto?: boolean;
 }) {
   const t = useT();
   const atual = filtros.tag ?? null;
@@ -322,9 +327,10 @@ function SeletorDeTag({
     atual && !tags.some((o) => o.chave === atual)
       ? [{ chave: atual, rotulo: atual, quantidade: 0 }, ...tags]
       : tags;
+  const aviso = t("A tag vale só para a aba Negócios.");
   return (
-    <div className="flex flex-col gap-1">
-      <label className={rotulo}>
+    <div className={solto ? "flex items-center gap-2" : "flex flex-col gap-1"}>
+      <label className={rotulo} title={solto && !aplicavel ? aviso : undefined}>
         {textoDoRotulo(t("Tag do negócio"))}
         <Select
           value={atual ?? TODOS}
@@ -345,8 +351,12 @@ function SeletorDeTag({
         </Select>
       </label>
       {!aplicavel && atual ? (
-        <span className="text-xs text-muted-foreground" data-testid="tag-nao-se-aplica">
-          {t("A tag vale só para a aba Negócios.")}
+        <span
+          className="text-xs text-muted-foreground"
+          data-testid="tag-nao-se-aplica"
+          data-rd-metricas={solto ? "tag-aviso" : undefined}
+        >
+          {aviso}
         </span>
       ) : null}
     </div>

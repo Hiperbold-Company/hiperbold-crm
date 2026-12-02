@@ -20,6 +20,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { CalendarBlank, CaretLeft, CaretRight } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -72,6 +73,8 @@ export function CampoDePeriodo({
 }) {
   const t = useT();
   const idioma = useTagDeIdioma();
+  // Redesign (v49): marcas só com a chave ligada; o visual de antes não muda.
+  const redesign = useRedesign();
   const [aberto, setAberto] = useState(false);
   const [mes, setMes] = useState(periodo.ate.slice(0, 7));
   // O início escolhido no calendário, esperando o segundo clique.
@@ -139,6 +142,12 @@ export function CampoDePeriodo({
 
   const marcado = (dia: string) =>
     inicio !== null ? dia === inicio : dia >= periodo.de && dia <= periodo.ate;
+  // Redesign: a faixa se lê — pontas (início/fim) e os dias do meio.
+  const faixa = (dia: string): "inicio" | "meio" | "fim" | undefined => {
+    if (!redesign || !marcado(dia)) return undefined;
+    if (inicio !== null || dia === periodo.de) return "inicio";
+    return dia === periodo.ate ? "fim" : "meio";
+  };
   const focoNoMes = foco.slice(0, 7) === mes ? foco : `${mes}-01`;
 
   return (
@@ -148,6 +157,7 @@ export function CampoDePeriodo({
           type="button"
           data-testid="campo-do-periodo"
           aria-label={t("Escolher o período")}
+          data-rd-periodo={redesign ? "campo" : undefined}
           className="flex h-9 w-full min-w-56 items-center justify-between gap-3 rounded-md border bg-background px-3 text-sm tabular-nums hover:bg-muted sm:w-auto"
         >
           <span>
@@ -156,7 +166,11 @@ export function CampoDePeriodo({
           <CalendarBlank className="size-4 text-muted-foreground" aria-hidden />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-3">
+      <PopoverContent
+        align="start"
+        className="w-auto p-3"
+        data-rd-periodo={redesign ? "calendario" : undefined}
+      >
         <div className="flex flex-col gap-2" data-testid="calendario-do-periodo">
           <div className="flex items-center justify-between">
             <button
@@ -195,6 +209,7 @@ export function CampoDePeriodo({
                   data-dia={dia}
                   aria-label={nomeDoDia.format(new Date(`${dia}T00:00:00Z`))}
                   aria-pressed={marcado(dia)}
+                  data-faixa={faixa(dia)}
                   tabIndex={dia === focoNoMes ? 0 : -1}
                   onClick={() => clicarNoDia(dia)}
                   onKeyDown={(e) => andar(e, dia)}
