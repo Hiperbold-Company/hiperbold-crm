@@ -15623,5 +15623,8 @@
   "A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:": "The AI wanted to do this action and it asks for confirmation. If you approve, it runs now with this data:",
   "Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}": "Approved, but the action could not be carried out. Technical reason: {codigo}",
   "Dados que a IA enviou:": "Data the AI sent:",
-  "Ações da IA esperando confirmação": "AI actions waiting for confirmation"
+  "Ações da IA esperando confirmação": "AI actions waiting for confirmation",
+  "Vencida: pedida há mais de 7 dias, a ação não foi feita.": "Expired: requested more than 7 days ago, the action was not carried out.",
+  "Os dados mudaram desde o pedido (o negócio ou o escopo não são mais os mesmos), e a ação não foi feita.": "The data changed since the request (the deal or the scope is no longer the same), and the action was not carried out.",
+  "Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:": "Requested more than 7 days ago: approving no longer carries out the action. Data the AI sent:"
 }

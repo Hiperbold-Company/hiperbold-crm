@@ -7212,5 +7212,8 @@
   "A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:": "AI 想执行此操作，需要确认。批准后将立即使用以下数据执行：",
   "Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}": "已批准，但无法执行该操作。技术原因：{codigo}",
   "Dados que a IA enviou:": "AI 发送的数据：",
-  "Ações da IA esperando confirmação": "等待确认的 AI 操作"
+  "Ações da IA esperando confirmação": "等待确认的 AI 操作",
+  "Vencida: pedida há mais de 7 dias, a ação não foi feita.": "已过期：请求已超过 7 天，操作未执行。",
+  "Os dados mudaram desde o pedido (o negócio ou o escopo não são mais os mesmos), e a ação não foi feita.": "自请求以来数据已更改（商机或范围已不同），操作未执行。",
+  "Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:": "请求已超过 7 天：批准将不再执行该操作。AI 发送的数据："
 }

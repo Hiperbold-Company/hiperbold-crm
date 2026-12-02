@@ -73,7 +73,7 @@ function ArgumentosDaFerramenta({
               {rotulo ? (
                 <>
                   <span>{rotulo}</span>{" "}
-                  <span className="font-mono text-[10px] text-[var(--color-text-muted)]">{texto}</span>
+                  <span className="font-mono text-xs text-[var(--color-text-muted)]">{texto}</span>
                 </>
               ) : (
                 texto

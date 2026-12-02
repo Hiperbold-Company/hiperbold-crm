@@ -12066,5 +12066,8 @@
   "A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:": "YZ bu eylemi yapmak istedi ve onay gerekiyor. Onaylarsanız şimdi şu verilerle yapılır:",
   "Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}": "Onaylandı, ancak eylem yapılamadı. Teknik neden: {codigo}",
   "Dados que a IA enviou:": "YZ'nin gönderdiği veriler:",
-  "Ações da IA esperando confirmação": "Onay bekleyen YZ eylemleri"
+  "Ações da IA esperando confirmação": "Onay bekleyen YZ eylemleri",
+  "Vencida: pedida há mais de 7 dias, a ação não foi feita.": "Süresi doldu: 7 günden uzun süre önce istendi, işlem yapılmadı.",
+  "Os dados mudaram desde o pedido (o negócio ou o escopo não são mais os mesmos), e a ação não foi feita.": "Talepten bu yana veriler değişti (fırsat veya kapsam artık aynı değil) ve işlem yapılmadı.",
+  "Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:": "7 günden uzun süre önce istendi: onaylamak artık işlemi yapmaz. Yapay zekânın gönderdiği veriler:"
 }
