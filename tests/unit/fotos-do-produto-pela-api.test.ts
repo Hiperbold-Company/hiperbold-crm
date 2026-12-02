@@ -33,10 +33,12 @@ import { POST } from "@/app/api/v1/products/route";
 import { requireRole } from "@/lib/auth/require-role";
 import { apagarDoBucket } from "@/lib/catalogo/fotos-no-bucket";
 import { guardarFotosPorUrl } from "@/lib/catalogo/fotos-por-url";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/catalogo/moeda-da-org", () => ({ moedaDaOrganizacao: vi.fn(async () => "BRL") }));
@@ -119,6 +121,9 @@ function montarMundo() {
   });
 
   vi.mocked(createClient).mockResolvedValue({ from } as never);
+  // POST e PATCH gravam pelo client de serviço (migration 1068: `custo_cents` não grava
+  // pela sessão) — o mesmo banco de mentira.
+  vi.mocked(createAdminClient).mockReturnValue({ from } as never);
 }
 
 function corpo(json: unknown): NextRequest {

@@ -41,6 +41,9 @@ let atualizacoes: Array<{ valores: Record<string, unknown>; filtros: Array<[stri
  * O `id` e as `fotos` que o catálogo já tem. Determinístico por código, porque
  * é ele que nomeia a pasta da foto no bucket (`<org>/<id>/…`).
  */
+/** Por qual client cada gravação de produto saiu (migration 1068: só pelo de serviço). */
+let origens: Array<"sessao" | "admin"> = [];
+
 const idsFixos = new Map<string, string>();
 
 function idDe(codigo: string): string {
@@ -58,7 +61,11 @@ function supabaseCom(
     falhaNaLeitura = false,
     fotosPorCodigo = {},
   }: { falhaNaLeitura?: boolean; fotosPorCodigo?: Record<string, string[]> } = {},
+  origem: "sessao" | "admin" = "sessao",
 ) {
+  // O client de serviço (mock de `@/lib/supabase/admin`) enxerga o MESMO catálogo de
+  // mentira da sessão; o que muda é a origem registrada em cada gravação.
+  sonda.clienteDeServico = () => supabaseCom(moedaDaOrg, codigosExistentes, { falhaNaLeitura, fotosPorCodigo }, "admin");
   return {
     from: (tabela: string) => {
       if (tabela === "organizations") {
@@ -91,6 +98,7 @@ function supabaseCom(
           }),
         }),
         upsert: (linhas: Array<Record<string, unknown>>) => {
+          origens.push(origem);
           upserts.push(linhas);
           return Promise.resolve({ error: null });
         },
@@ -98,6 +106,7 @@ function supabaseCom(
         // pode ser reescrito por um `DO UPDATE`): o fake registra os dois verbos
         // na MESMA lista de linhas enviadas, e `insercoes` diz qual foi qual.
         insert: (linhas: Array<Record<string, unknown>>) => {
+          origens.push(origem);
           insercoes.push(linhas);
           upserts.push(linhas);
           return Promise.resolve({ error: null });
@@ -137,6 +146,7 @@ beforeEach(() => {
   upserts = [];
   insercoes = [];
   atualizacoes = [];
+  origens = [];
   idsFixos.clear();
   sonda.uploads.length = 0;
   sonda.removidos.length = 0;
@@ -146,6 +156,33 @@ beforeEach(() => {
     user: { id: USER_ID },
     org: { orgId: ORG_ID },
   } as never);
+});
+
+describe("POST /api/v1/products/import — o custo grava pelo client de serviço (migration 1068)", () => {
+  /**
+   * O banco não deixa `authenticated` gravar `custo_cents`: o upsert da planilha,
+   * que leva a coluna em toda linha, sai pelo client de serviço depois do
+   * `requireRole("manager")`. Sem RLS nesse client, o escopo é o `organization_id`
+   * da SESSÃO em cada linha — nunca da planilha.
+   */
+  it("toda gravação sai pelo client de serviço, com o custo e a organização da sessão", async () => {
+    vi.mocked(createClient).mockResolvedValue(supabaseCom("BRL", ["AND-01"]) as never);
+    const { POST } = await import("./route");
+
+    const arquivo = new File(
+      ["codigo,nome,preco,custo\nAND-01,Andaime,100,60\nNOVO-1,Novo,50,20\n"],
+      "catalogo.csv",
+      { type: "text/csv" },
+    );
+    const resposta = await POST(pedido(arquivo));
+
+    expect(resposta.status).toBe(200);
+    expect(origens.length).toBeGreaterThan(0);
+    expect(origens.every((o) => o === "admin")).toBe(true);
+    const linhas = upserts.flat();
+    expect(linhas.map((l) => l.custo_cents)).toEqual([6000, 2000]);
+    expect(linhas.every((l) => l.organization_id === ORG_ID)).toBe(true);
+  });
 });
 
 describe("POST /api/v1/products/import — reimportar não pisa a moeda de quem já existia", () => {
@@ -298,10 +335,15 @@ const sonda = vi.hoisted(() => ({
   uploads: [] as Array<{ caminho: string; bytes: Uint8Array; opcoes: Record<string, unknown> }>,
   removidos: [] as string[][],
   guardadas: [] as string[],
+  clienteDeServico: null as null | (() => { from: (tabela: string) => unknown }),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
+    from: (tabela: string) => {
+      if (!sonda.clienteDeServico) throw new Error("client de serviço sem catálogo de mentira");
+      return sonda.clienteDeServico().from(tabela);
+    },
     storage: {
       from: () => ({
         upload: async (caminho: string, bytes: Uint8Array, opcoes: Record<string, unknown>) => {

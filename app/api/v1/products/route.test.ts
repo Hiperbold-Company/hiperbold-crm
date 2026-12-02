@@ -2,10 +2,12 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { requireRole } from "@/lib/auth/require-role";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -15,12 +17,16 @@ const ORG_ID = "22222222-2222-4222-8222-222222222222";
 let inserido: Record<string, unknown> | null = null;
 /** O org id que o `.eq()` de `organizations` recebeu — o alvo do hallazgo 4. */
 let orgIdLido: string | null = null;
+/** Por qual client o insert saiu: `custo_cents` só grava pelo de serviço (migration 1068). */
+let origemDoInsert: "sessao" | "admin" | null = null;
 
 /**
  * Supabase de mentira com as DUAS tabelas que a rota toca: lê a moeda em
  * `organizations` e grava em `catalog_products`.
  */
-function supabaseCom(moedaDaOrg: string | null) {
+function supabaseCom(moedaDaOrg: string | null, origem: "sessao" | "admin" = "sessao") {
+  // O client de serviço enxerga o mesmo banco de mentira; muda a origem registrada.
+  if (origem === "sessao") vi.mocked(createAdminClient).mockReturnValue(supabaseCom(moedaDaOrg, "admin") as never);
   return {
     from: (tabela: string) => {
       if (tabela === "organizations") {
@@ -41,6 +47,7 @@ function supabaseCom(moedaDaOrg: string | null) {
       return {
         insert: (linha: Record<string, unknown>) => {
           inserido = linha;
+          origemDoInsert = origem;
           return {
             select: () => ({
               single: async () => ({ data: { id: "p1", ...linha }, error: null }),
@@ -66,6 +73,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   inserido = null;
   orgIdLido = null;
+  origemDoInsert = null;
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
     user: { id: USER_ID },
@@ -88,7 +96,10 @@ describe("POST /api/v1/products — a moeda vem da organização", () => {
     const resposta = await POST(pedido({ ...PRODUTO, moeda: "USD" }));
 
     expect(resposta.status).toBe(201);
-    expect(inserido).toMatchObject({ moeda: "BRL" });
+    expect(inserido).toMatchObject({ moeda: "BRL", organization_id: ORG_ID });
+    // `custo_cents` não grava pela sessão (migration 1068): o insert sai pelo client
+    // de serviço, depois do `requireRole("manager")`.
+    expect(origemDoInsert).toBe("admin");
     // O scope também vem de fonte confiável, nunca do body — o mock não pode
     // só provar "moeda ignorada" enquanto deixa passar um `organization_id`
     // vazado, que é a MESMA classe de bug (CLAUDE.md, multi-tenancy).
@@ -297,5 +308,72 @@ describe("GET /api/v1/products — página além da última", () => {
     expect(res.status).toBe(200);
     expect(corpo.data).toEqual([]);
     expect(corpo.meta).toMatchObject({ total: 529, pagina: 99, has_more: false });
+  });
+});
+
+// ─── GET: o custo só para gerente (migration 1068) ─────────────────────────
+
+describe("GET /api/v1/products — o custo é de gerente, e o banco não o entrega à sessão", () => {
+  /** Grava colunas pedidas e filtros, para cada client separado. */
+  function clienteGravador() {
+    const registro = { colunas: "" as string, filtros: [] as Array<[string, unknown]> };
+    const construtor = {
+      eq: (coluna: string, valor: unknown) => {
+        registro.filtros.push([coluna, valor]);
+        return construtor;
+      },
+      or: () => construtor,
+      order: () => construtor,
+      limit: async () => ({ data: [{ id: "p1" }], error: null, count: 1 }),
+      range: async () => ({ data: [{ id: "p1" }], error: null, count: 1 }),
+    };
+    const cliente = {
+      from: () => ({
+        select: (colunas: string) => {
+          registro.colunas = colunas;
+          return construtor;
+        },
+      }),
+    };
+    return { cliente, registro };
+  }
+
+  function comPapel(role: string) {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: true,
+      user: { id: USER_ID },
+      org: { orgId: ORG_ID, role },
+    } as never);
+  }
+
+  it("gerente: lê pelo client de serviço, com custo e com o organization_id da sessão", async () => {
+    comPapel("manager");
+    const sessao = clienteGravador();
+    const servico = clienteGravador();
+    vi.mocked(createClient).mockResolvedValue(sessao.cliente as never);
+    vi.mocked(createAdminClient).mockReturnValue(servico.cliente as never);
+    const { GET } = await import("./route");
+
+    const res = await GET(listar(""));
+
+    expect(res.status).toBe(200);
+    expect(servico.registro.colunas).toContain("custo_cents");
+    expect(servico.registro.filtros).toContainEqual(["organization_id", ORG_ID]);
+    expect(sessao.registro.colunas).toBe("");
+  });
+
+  it.each(["agent", "viewer"])("%s: lê pela sessão, sem custo, e nunca toca o client de serviço", async (role) => {
+    comPapel(role);
+    const sessao = clienteGravador();
+    vi.mocked(createClient).mockResolvedValue(sessao.cliente as never);
+    const { GET } = await import("./route");
+
+    const res = await GET(listar(""));
+
+    expect(res.status).toBe(200);
+    expect(sessao.registro.colunas).not.toContain("custo_cents");
+    expect(sessao.registro.colunas).toContain("preco_cents");
+    expect(sessao.registro.filtros).toContainEqual(["organization_id", ORG_ID]);
+    expect(createAdminClient).not.toHaveBeenCalled();
   });
 });

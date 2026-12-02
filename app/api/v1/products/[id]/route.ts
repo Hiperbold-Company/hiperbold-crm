@@ -16,6 +16,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { apagarDoBucket } from "@/lib/catalogo/fotos-no-bucket";
 import { guardarFotosPorUrl } from "@/lib/catalogo/fotos-por-url";
 import { COLUNAS_DO_PRODUTO, produtoPatchSchema } from "@/lib/schemas/produtos";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -90,7 +91,10 @@ export async function PATCH(
     caminhos = guardadas.caminhos;
   }
 
-  const { data, error } = await supabase
+  // A gravação vai pelo client de serviço: `authenticated` não grava nem lê `custo_cents`
+  // (migration 1068), e o papel `manager` já foi cobrado acima. O filtro de
+  // `organization_id` da sessão é o que segura o escopo — sem RLS neste client.
+  const { data, error } = await createAdminClient()
     .from("catalog_products")
     .update({ ...campos, ...(caminhos ? { fotos: caminhos } : {}) })
     .eq("organization_id", authz.org.orgId)

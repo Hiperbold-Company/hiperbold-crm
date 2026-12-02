@@ -35,6 +35,7 @@ import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { guardarFotosPorUrl } from "@/lib/catalogo/fotos-por-url";
 import { apagarDoBucket } from "@/lib/catalogo/fotos-no-bucket";
 import { COLUNAS_DO_PRODUTO, COLUNAS_DO_PRODUTO_SEM_CUSTO, produtoCreateSchema } from "@/lib/schemas/produtos";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -53,7 +54,8 @@ export async function GET(req: NextRequest): Promise<Response> {
   const orgId = authz.organizationId;
   // Custo é margem: só gerente+ o recebe, pela tela ou pela chave. Papel ausente conta como abaixo.
   const papel = "role" in authz.actor ? authz.actor.role : undefined;
-  const colunas = roleAtLeast(papel, "manager") ? COLUNAS_DO_PRODUTO : COLUNAS_DO_PRODUTO_SEM_CUSTO;
+  const veCusto = roleAtLeast(papel, "manager");
+  const colunas = veCusto ? COLUNAS_DO_PRODUTO : COLUNAS_DO_PRODUTO_SEM_CUSTO;
 
   const params = req.nextUrl.searchParams;
   const filtro = filtroDaBuscaDoCatalogo(params.get("busca"));
@@ -75,7 +77,11 @@ export async function GET(req: NextRequest): Promise<Response> {
     return ok([], { requestId, meta: { total: 0, pagina, por_pagina: PRODUTOS_POR_PAGINA, has_more: false } });
   }
 
-  const supabase = authz.supabase;
+  // O banco não entrega `custo_cents` a `authenticated` (migration 1068): o gerente o
+  // recebe pelo client de serviço, depois da checagem de papel acima, e toda consulta
+  // abaixo filtra `organization_id` da fonte confiável. Abaixo de gerente fica o client
+  // da sessão, com a RLS no caminho. (Pela chave `dsk_…` o client já é de serviço.)
+  const supabase = veCusto ? createAdminClient() : authz.supabase;
 
   let q = supabase
     .from("catalog_products")
@@ -135,6 +141,10 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const supabase = await createClient();
+  // A gravação vai pelo client de serviço: `authenticated` não grava nem lê `custo_cents`
+  // (migration 1068), e o papel `manager` já foi cobrado acima. `organization_id` vem da
+  // sessão e o schema não aceita `id`/`organization_id` do corpo.
+  const admin = createAdminClient();
   // A moeda vem da organização, nunca do corpo — ver `moedaDaOrganizacao()`.
   const moeda = await moedaDaOrganizacao(supabase, authz.org.orgId);
 
@@ -173,7 +183,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     caminhos = guardadas.caminhos;
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await admin
     .from("catalog_products")
     .insert({
       ...campos,

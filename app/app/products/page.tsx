@@ -60,7 +60,11 @@ export default async function ProdutosPage({
   const pagina = paginaDaUrl(parametros.pagina);
   const filtro = filtroDaBuscaDoCatalogo(busca);
 
-  const supabase = await createClient();
+  // O banco não entrega `custo_cents` a `authenticated` (migration 1068). Quem pode
+  // editar (gerente+, ou o super-admin fora do suporte) vê o custo pelo client de
+  // serviço, depois da checagem de papel acima e sempre com o `organization_id` da
+  // sessão; abaixo disso fica o client da sessão, com a RLS no caminho.
+  const supabase = podeEditar ? createAdminClient() : await createClient();
   const consultaDoCatalogo = (soContar: boolean) => {
     const q = supabase
       .from("catalog_products")
