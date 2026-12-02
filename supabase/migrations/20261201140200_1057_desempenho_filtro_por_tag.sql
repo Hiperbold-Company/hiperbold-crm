@@ -236,12 +236,18 @@ language sql stable
 security invoker
 set search_path = public
 as $$
-  select coalesce(array_agg(distinct t order by t), '{}'::text[])
-  from public.crm_leads l
-  cross join lateral unnest(l.tags) t
-  where l.organization_id = p_org
-    and nullif(lower(btrim(coalesce(p_tag, ''))), '') is not null
-    and lower(btrim(t)) = lower(btrim(p_tag));
+  -- Teto de 200 grafias (ordem estável): o array vai na URL do PostgREST.
+  select coalesce(array_agg(g.t order by g.t), '{}'::text[])
+  from (
+    select distinct t
+    from public.crm_leads l
+    cross join lateral unnest(l.tags) t
+    where l.organization_id = p_org
+      and nullif(lower(btrim(coalesce(p_tag, ''))), '') is not null
+      and lower(btrim(t)) = lower(btrim(p_tag))
+    order by t
+    limit 200
+  ) g;
 $$;
 
 revoke execute on function public.fn_desempenho_grafias_da_tag(uuid, text) from public, anon;

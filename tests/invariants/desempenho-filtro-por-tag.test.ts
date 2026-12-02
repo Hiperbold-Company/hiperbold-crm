@@ -234,6 +234,26 @@ describe("fn_desempenho_grafias_da_tag", () => {
     expect(Number(total)).toBe((cartao(negocios(M, { tag: "vip" }), "criados") as { quantidade: number }).quantidade);
   });
 
+  it("com centenas de grafias da mesma tag devolve no máximo 200, em ordem estável", () => {
+    const LM = "d9811057-7777-4000-8000-0000000000aa";
+    try {
+      sql(`
+        set session_replication_role = replica;
+        insert into public.crm_leads (id, organization_id, pipeline_id, stage_id, contact_id, title, status, owner_user_id, created_at, tags)
+        values ('${LM}', '${ORG}', '${P1}', '${S1}', '${C1}', 'LM', 'open', '${A}', '2026-01-01T15:00:00Z',
+                (select array_agg(repeat(' ', n) || 'massa') from generate_series(1, 250) n));
+        set session_replication_role = origin;
+      `);
+      const a = grafias(M, "massa");
+      const b = grafias(M, "massa");
+      expect(a).toHaveLength(200);
+      expect(b).toEqual(a);
+      expect([...a].sort()).toEqual(a);
+    } finally {
+      sql(`delete from public.crm_leads where id = '${LM}';`);
+    }
+  });
+
   it("nenhuma das duas é executável por anon", () => {
     const out = sql(`
       select 'G:' || has_function_privilege('anon', 'public.fn_desempenho_negocios(uuid, timestamptz, timestamptz, uuid, uuid, text)', 'execute')::text

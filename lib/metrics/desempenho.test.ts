@@ -8,6 +8,7 @@ import {
   janelaDoAtalho,
   janelaDosFiltros,
   lerFiltrosDaUrl,
+  normalizarTagDoFiltro,
   progressoNaEtapa,
   queryDaApi,
   resolverJanela,
@@ -16,6 +17,21 @@ import {
 
 const UUID = "d9810981-5555-4000-8000-000000000001";
 const sp = (s: string) => new URLSearchParams(s);
+
+describe("normalizarTagDoFiltro (a régua do btrim do banco)", () => {
+  it("tira só o espaço comum das pontas e baixa a caixa", () => {
+    expect(normalizarTagDoFiltro("  VIP ")).toBe("vip");
+    expect(normalizarTagDoFiltro("   ")).toBeNull();
+    expect(normalizarTagDoFiltro(null)).toBeNull();
+  });
+
+  it("não tira tab, NBSP nem quebra de linha: o btrim do Postgres também não tira", () => {
+    expect(normalizarTagDoFiltro("\u00a0vip")).toBe("\u00a0vip");
+    expect(normalizarTagDoFiltro("vip\t")).toBe("vip\t");
+    expect(normalizarTagDoFiltro("\nvip\n")).toBe("\nvip\n");
+    expect(normalizarTagDoFiltro(" \u00a0 ")).toBe("\u00a0");
+  });
+});
 
 describe("resolverJanela", () => {
   const agora = new Date("2026-07-31T12:00:00Z");

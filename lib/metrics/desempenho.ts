@@ -39,7 +39,9 @@ export const TAG_MAXIMA = 100;
  */
 export function normalizarTagDoFiltro(bruta: string | null | undefined): string | null {
   if (typeof bruta !== "string") return null;
-  const limpa = bruta.trim().toLowerCase();
+  // btrim do Postgres tira só o espaço comum (U+0020); trim() do JS tiraria tab,
+  // NBSP etc. e a tag do link deixaria de casar com a do banco.
+  const limpa = bruta.replace(/^ +| +$/g, "").toLowerCase();
   return limpa === "" ? null : limpa;
 }
 
