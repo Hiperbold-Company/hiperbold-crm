@@ -350,15 +350,20 @@ export function EditContactDialog({
                   </select>
                 </>
               )}
-              <div className="flex items-center gap-2">
+              {/* Redesign (v49): o documento gravado vira etiqueta ao lado do rótulo.
+                  Sem a chave, o rótulo fica exatamente como era. */}
+              {redesign && contact.cpf_available ? (
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="ec-cpf">
+                    {comSeletor ? t("Número do documento") : t(perfil.documento.rotulo)}
+                  </Label>
+                  <span data-rd-documento="etiqueta">{t("Cadastrado")}</span>
+                </div>
+              ) : (
                 <Label htmlFor="ec-cpf">
                   {comSeletor ? t("Número do documento") : t(perfil.documento.rotulo)}
                 </Label>
-                {/* Redesign (v49): o documento gravado vira etiqueta ao lado do rótulo. */}
-                {redesign && contact.cpf_available ? (
-                  <span data-rd-documento="etiqueta">{t("Cadastrado")}</span>
-                ) : null}
-              </div>
+              )}
               <Input
                 id="ec-cpf"
                 autoComplete="off"
