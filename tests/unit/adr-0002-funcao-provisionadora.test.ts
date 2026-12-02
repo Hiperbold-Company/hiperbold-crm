@@ -77,7 +77,14 @@ describe("D2 — a função provisionadora é a casa do schema do módulo", () =
     expect(corpo).toContain("create table if not exists public.honorarios_parcelas");
     // Fora do corpo (no corpo do dump do baseline) elas não podem aparecer: é a condição 2
     // do dono — quem não instala o módulo não carrega as tabelas dele.
-    const foraDoCorpo = BASELINE.replace(corpo, "");
+    // TODAS as definições saem, não só a primeira: o apêndice redefine a função (1067), e o
+    // corpo de cada redefinição também cria as tabelas — dentro da função, como deve.
+    let foraDoCorpo = BASELINE;
+    let bloco = blocoDaFuncao(foraDoCorpo, "fn_honorarios_provisionar");
+    while (bloco !== "") {
+      foraDoCorpo = foraDoCorpo.replace(bloco, "");
+      bloco = blocoDaFuncao(foraDoCorpo, "fn_honorarios_provisionar");
+    }
     expect(foraDoCorpo).not.toContain("create table if not exists public.honorarios_contratos");
     expect(foraDoCorpo).not.toContain("create table if not exists public.honorarios_parcelas");
   });
