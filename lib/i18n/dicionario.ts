@@ -30295,7 +30295,7 @@ export const DICIONARIO: Traducoes = {
   "Mover ao responder não leva o negócio para uma etapa de ganho — escolha uma etapa em andamento.": { es: "Mover al responder no lleva el negocio a una etapa de ganado: elige una etapa en curso." },
   "Mover ao responder não leva o negócio para uma etapa de perda — escolha uma etapa em andamento.": { es: "Mover al responder no lleva el negocio a una etapa de pérdida: elige una etapa en curso." },
   "A etapa para mover ao responder precisa ser do mesmo funil da etapa do gatilho.": { es: "La etapa para mover al responder debe ser del mismo embudo que la etapa del disparador." },
-  "A tag do negócio não se aplica a Perdas nem à Previsão.": { es: "La etiqueta del negocio no se aplica a Pérdidas ni a la Previsión." },  "Cadências de e-mail": { es: "Cadencias de correo electrónico" },
+  "Cadências de e-mail": { es: "Cadencias de correo electrónico" },
   "Sequência de e-mails e tarefas para um negócio, com descadastro.": { es: "Secuencia de correos electrónicos y tareas para un negocio, con baja de suscripción." },
   "Cadências de e-mail da empresa": { es: "Cadencias de correo electrónico de la empresa" },
   "A Resend não aceitou esta chave. Confira se você copiou a chave da API dela.": { es: "Resend no aceptó esta clave. Verifica que copiaste su clave de API." },
