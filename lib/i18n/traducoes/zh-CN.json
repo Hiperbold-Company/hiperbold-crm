@@ -7341,5 +7341,11 @@
   "Não escreva dados pessoais no motivo.": "请勿在原因中填写个人数据。",
   "Este contato não tem documento cadastrado.": "该联系人没有登记证件。",
   "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": "无法在审计日志中记录此次查看，因此未显示证件。请重试。",
-  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "目前无法核对数据删除请求（LGPD），因此未导入任何联系人。请几分钟后重试。"
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "目前无法核对数据删除请求（LGPD），因此未导入任何联系人。请几分钟后重试。",
+  "Escolher o período": "选择时间段",
+  "Clique no dia inicial e depois no final.": "先点击开始日期，再点击结束日期。",
+  "Agora clique no dia final.": "现在点击结束日期。",
+  "Tag do negócio": "商机标签",
+  "A tag vale só para a aba Negócios.": "标签仅适用于“商机”选项卡。",
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": "商机标签不适用于“流失”和“预测”。"
 }

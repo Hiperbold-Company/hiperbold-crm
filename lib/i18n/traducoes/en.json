@@ -15738,5 +15738,11 @@
   "Não escreva dados pessoais no motivo.": "Don't write personal data in the reason.",
   "Este contato não tem documento cadastrado.": "This contact has no document on file.",
   "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": "The view couldn't be recorded in the audit log, so the document wasn't shown. Try again.",
-  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "We couldn't check data deletion requests (LGPD) right now, so no contact was imported. Try again in a few minutes."
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "We couldn't check data deletion requests (LGPD) right now, so no contact was imported. Try again in a few minutes.",
+  "Escolher o período": "Choose the period",
+  "Clique no dia inicial e depois no final.": "Click the start day and then the end day.",
+  "Agora clique no dia final.": "Now click the end day.",
+  "Tag do negócio": "Deal tag",
+  "A tag vale só para a aba Negócios.": "The tag only applies to the Deals tab.",
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": "The deal tag does not apply to Losses or the Forecast."
 }

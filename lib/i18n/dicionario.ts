@@ -30254,6 +30254,12 @@ export const DICIONARIO: Traducoes = {
   "Este contato não tem documento cadastrado.": { es: "Este contacto no tiene documento registrado." },
   "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": { es: "No fue posible registrar la consulta en la auditoría, así que el documento no se mostró. Inténtelo de nuevo." },
   "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": { es: "No fue posible verificar ahora las solicitudes de eliminación de datos (LGPD), así que no se importó ningún contacto. Inténtelo de nuevo en unos minutos." },
+  "Escolher o período": { es: "Elegir el período" },
+  "Clique no dia inicial e depois no final.": { es: "Haga clic en el día inicial y luego en el final." },
+  "Agora clique no dia final.": { es: "Ahora haga clic en el día final." },
+  "Tag do negócio": { es: "Etiqueta del negocio" },
+  "A tag vale só para a aba Negócios.": { es: "La etiqueta solo vale para la pestaña Negocios." },
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": { es: "La etiqueta del negocio no se aplica a Pérdidas ni a la Previsión." },
 };
 
 /**

@@ -18441,12 +18441,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      fn_desempenho_grafias_da_tag: {
+        Args: { p_org: string; p_tag: string };
+        Returns: string[];
+      };
       fn_desempenho_negocios: {
         Args: {
           p_from: string;
           p_org: string;
           p_owner?: string;
           p_pipeline?: string;
+          p_tag?: string;
           p_to: string;
         };
         Returns: Json;

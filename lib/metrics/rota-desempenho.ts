@@ -29,6 +29,8 @@ export type PedidoDeDesempenho =
       to: Date;
       pipelineId: string | null;
       ownerUserId: string | null;
+      /** Tag do negócio já normalizada (`lower(btrim)`); só as rotas de Negócios a aplicam. */
+      tag: string | null;
       url: URL;
       t: (texto: string) => string;
     };
@@ -45,6 +47,7 @@ export async function abrirPedidoDeDesempenho(req: NextRequest): Promise<PedidoD
     to: url.searchParams.get("to") ?? undefined,
     pipeline_id: url.searchParams.get("pipeline_id") ?? undefined,
     owner_user_id: url.searchParams.get("owner_user_id") ?? undefined,
+    tag: url.searchParams.get("tag") ?? undefined,
   });
   if (!parsed.success) {
     return {
@@ -72,6 +75,7 @@ export async function abrirPedidoDeDesempenho(req: NextRequest): Promise<PedidoD
     to: janela.to,
     pipelineId: parsed.data.pipeline_id ?? null,
     ownerUserId: parsed.data.owner_user_id ?? null,
+    tag: parsed.data.tag ?? null,
     url,
     t,
   };

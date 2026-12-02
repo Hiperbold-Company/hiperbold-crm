@@ -49,6 +49,7 @@ export function AbaNegocios({
   podeVerPerdas,
   perdasDaEmpresaToda,
   currentUserId,
+  tagAtiva = false,
 }: {
   query: string;
   janela: { from: string; to: string };
@@ -56,6 +57,8 @@ export function AbaNegocios({
   podeVerPerdas: boolean;
   perdasDaEmpresaToda: boolean;
   currentUserId: string;
+  /** Há tag do negócio no filtro: Perdas e Previsão não a aplicam, e a tela diz. */
+  tagAtiva?: boolean;
 }) {
   const t = useT();
   const [tipo, setTipo] = useState<TipoDaLista>("criados");
@@ -161,6 +164,11 @@ export function AbaNegocios({
 
       <TabelaDeNegocios query={query} tipo={tipo} titulo={cartoes.find((c) => c.tipo === tipo)?.titulo ?? ""} />
 
+      {tagAtiva ? (
+        <p className="text-xs text-muted-foreground" data-testid="tag-fora-de-perdas">
+          {t("A tag do negócio não se aplica a Perdas nem à Previsão.")}
+        </p>
+      ) : null}
       {podeVerPerdas ? (
         <div className="flex flex-col gap-1">
           <p className="text-xs text-muted-foreground">

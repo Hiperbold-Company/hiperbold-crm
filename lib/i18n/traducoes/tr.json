@@ -12185,5 +12185,11 @@
   "Não escreva dados pessoais no motivo.": "Gerekçeye kişisel veri yazmayın.",
   "Este contato não tem documento cadastrado.": "Bu kişinin kayıtlı belgesi yok.",
   "Não foi possível registrar a leitura na auditoria, então o documento não foi mostrado. Tente de novo.": "Görüntüleme denetim kaydına yazılamadı, bu yüzden belge gösterilmedi. Tekrar deneyin.",
-  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "Veri silme talepleri (LGPD) şu anda kontrol edilemedi, bu yüzden hiçbir kişi içe aktarılmadı. Birkaç dakika sonra tekrar deneyin."
+  "Não foi possível conferir agora os pedidos de exclusão de dados (LGPD), então nenhum contato foi importado. Tente de novo em alguns minutos.": "Veri silme talepleri (LGPD) şu anda kontrol edilemedi, bu yüzden hiçbir kişi içe aktarılmadı. Birkaç dakika sonra tekrar deneyin.",
+  "Escolher o período": "Dönemi seçin",
+  "Clique no dia inicial e depois no final.": "Önce başlangıç gününe, sonra bitiş gününe tıklayın.",
+  "Agora clique no dia final.": "Şimdi bitiş gününe tıklayın.",
+  "Tag do negócio": "Fırsat etiketi",
+  "A tag vale só para a aba Negócios.": "Etiket yalnızca Fırsatlar sekmesinde geçerlidir.",
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": "Fırsat etiketi Kayıplar ve Tahmin bölümlerine uygulanmaz."
 }

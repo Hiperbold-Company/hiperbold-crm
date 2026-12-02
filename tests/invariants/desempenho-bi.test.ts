@@ -339,7 +339,7 @@ describe("EXECUTE das funções novas", () => {
       select string_agg(f || ':' || has_function_privilege('anon', f, 'execute')::text || ':' ||
              has_function_privilege('authenticated', f, 'execute')::text, ';' order by f)
       from unnest(array[
-        'public.fn_desempenho_negocios(uuid,timestamptz,timestamptz,uuid,uuid)',
+        'public.fn_desempenho_negocios(uuid,timestamptz,timestamptz,uuid,uuid,text)',
         'public.fn_desempenho_origens(uuid,timestamptz,timestamptz,uuid,uuid)',
         'public.fn_desempenho_atendimento(uuid,timestamptz,timestamptz,uuid,uuid)'
       ]) f;
