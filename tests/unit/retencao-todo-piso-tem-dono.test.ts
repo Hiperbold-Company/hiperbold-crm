@@ -76,6 +76,8 @@ const DONO_NO_SQL: Record<string, string> = {
   CHECKPOINTS: "fn_expurgar_checkpoints_superados",
   // 1009 (D-074): os alarmes de gatilho de plano.
   ALARMES_DE_GATILHO: "fn_podar_alarmes_de_gatilho",
+  // 1060: as reservas do intervalo por contato das regras automáticas.
+  RESERVAS_DO_INTERVALO: "fn_podar_reservas_do_intervalo",
 };
 
 /**

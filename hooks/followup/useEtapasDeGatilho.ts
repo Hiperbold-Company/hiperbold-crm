@@ -30,6 +30,8 @@ export interface EtapaDeGatilho {
   pipelineName: string;
   /** `is_lost` do agent-mapping: a etapa fecha o negócio como perda e exige motivo. */
   isPerda: boolean;
+  /** `is_won` do agent-mapping: a etapa fecha o negócio como ganho (opcional: leituras e fixtures antigas não o trazem). */
+  isGanho?: boolean;
   /** `settings` do funil na lista de funis — o vocabulário de motivos extras. */
   settingsDoFunil: unknown;
 }
@@ -117,6 +119,7 @@ export function useEtapasDeGatilho(habilitado = true): EtapasDeGatilho {
         pipelineId: funil.id,
         pipelineName: funil.name,
         isPerda: etapa.is_lost === true,
+        isGanho: etapa.is_won === true,
         settingsDoFunil: (funil as { settings?: unknown }).settings ?? null,
       });
     }

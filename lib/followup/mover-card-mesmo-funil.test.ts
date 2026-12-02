@@ -8,7 +8,7 @@ import { createSupabaseReactivityClient } from "./reactivity";
  * funil seria transferência, que a opção não promete. Dublê só do PostgREST (`from`), que devolve as
  * etapas pedidas e registra quais tabelas foram consultadas.
  */
-function adminCom(etapas: Array<{ id: string; pipeline_id: string }>) {
+function adminCom(etapas: Array<{ id: string; pipeline_id: string; is_archived?: boolean; is_won?: boolean; is_lost?: boolean }>) {
   const tabelas: string[] = [];
   const admin = {
     from(tabela: string) {
@@ -62,5 +62,19 @@ describe("moverCardAoResponder — o adaptador", () => {
     const r = await createSupabaseReactivityClient(admin).moverCardAoResponder!(ENTRADA);
     expect(r).toEqual({ ok: false, motivo: "sem_negocio_na_etapa" });
     expect(tabelas).toContain("crm_leads");
+  });
+
+  it.each([
+    ["arquivada", { is_archived: true }, "etapa_destino_arquivada"],
+    ["de ganho", { is_won: true }, "etapa_destino_de_ganho"],
+    ["de perda", { is_lost: true }, "etapa_destino_de_perda"],
+  ])("destino %s é recusado SEM procurar o card (a trilha grava o motivo)", async (_nome, marca, erro) => {
+    const { admin, tabelas } = adminCom([
+      { id: "origem", pipeline_id: "f1" },
+      { id: "destino", pipeline_id: "f1", ...marca },
+    ]);
+    const r = await createSupabaseReactivityClient(admin).moverCardAoResponder!(ENTRADA);
+    expect(r).toEqual({ ok: false, motivo: "recusado", erro });
+    expect(tabelas).not.toContain("crm_leads");
   });
 });

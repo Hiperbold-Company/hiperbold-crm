@@ -368,6 +368,17 @@ export const RETENCAO_ALARMES_DE_GATILHO_DIAS_PADRAO = 90;
 export const RETENCAO_ALARMES_DE_GATILHO_DIAS_PISO = 90;
 
 /**
+ * 31 dias para as RESERVAS DO INTERVALO por contato
+ * (`automation_rule_contact_window_claims`, migration 1059; poda na 1060). Sem
+ * knob: o intervalo máximo da regra é de 720 horas (30 dias), então a reserva com
+ * mais de 31 dias já não barra ninguém; o padrão É o piso. Quem aplica é
+ * `fn_podar_reservas_do_intervalo`, com o piso no CORPO, só por idade.
+ */
+export const RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO = 31;
+/** Piso de 31 dias: o intervalo máximo da regra é de 30 dias. */
+export const RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PISO = 31;
+
+/**
  * Teto de 36500 dias (100 anos) para todo knob que passa por
  * `interpretarRetencao`. Os dois do arquivo de webhooks
  * (`WEBHOOK_LOG_*_RETENTION_DAYS`) NÃO passam por essa função, mas importam

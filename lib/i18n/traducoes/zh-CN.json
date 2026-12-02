@@ -7367,5 +7367,11 @@
   "A etapa escolhida não é mais do funil desta etapa (ou foi arquivada). Escolha outra ou «Não mover».": "所选阶段已不在此阶段的销售漏斗中（或已归档）。请选择其他阶段或«不移动»。",
   "Move o negócio aberto do contato que está na etapa acima, com as mesmas regras do quadro (campos obrigatórios da etapa). Só a resposta do cliente move; mensagem da equipe não.": "按看板相同的规则（该阶段的必填字段）移动联系人在上述阶段中的未结商机。只有客户的回复会触发移动；团队消息不会。",
   "O intervalo para não repetir precisa ser um número inteiro de horas entre 1 e 720.": "不重复的间隔必须是 1 到 720 之间的整数小时。",
-  "Escolha só uma opção: rodar no máximo uma vez por contato, ou não repetir por um número de horas.": "只能选择一个选项：每个联系人最多运行一次，或在若干小时内不重复。"
+  "Escolha só uma opção: rodar no máximo uma vez por contato, ou não repetir por um número de horas.": "只能选择一个选项：每个联系人最多运行一次，或在若干小时内不重复。",
+  "O funil escolhido não pertence a esta empresa.": "所选漏斗不属于这家公司。",
+  "A etapa escolhida para mover ao responder não existe mais — escolha outra.": "回复时移动所选的阶段已不存在——请另选一个。",
+  "A etapa escolhida para mover ao responder está arquivada — escolha uma etapa ativa.": "回复时移动所选的阶段已归档——请选择启用的阶段。",
+  "Mover ao responder não leva o negócio para uma etapa de ganho — escolha uma etapa em andamento.": "回复时移动不会把商机移到赢单阶段——请选择进行中的阶段。",
+  "Mover ao responder não leva o negócio para uma etapa de perda — escolha uma etapa em andamento.": "回复时移动不会把商机移到输单阶段——请选择进行中的阶段。",
+  "A etapa para mover ao responder precisa ser do mesmo funil da etapa do gatilho.": "回复时移动的阶段必须与触发阶段在同一漏斗中。"
 }

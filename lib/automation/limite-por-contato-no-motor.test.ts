@@ -780,4 +780,26 @@ describe("intervalo: mensagem na fila conta, adiamento de janela não, e a corri
     expect(tabelas.automation_rule_contact_claims ?? []).toEqual([]);
     expect([um.detail, dois.detail].filter((d) => d === "intervalo_por_contato").length).toBe(1);
   });
+
+  it("⭐ o MESMO evento volta (retry) depois de reservar: a reserva é dele e não o barra", async () => {
+    const { cliente, tabelas } = mundo({ repetir_apos_horas: 24 }, true);
+    const evento = leadCreated(LEAD_A);
+    await runAutomationForEvent(cliente, evento);
+    expect(regrasQueRodaram).toEqual([REGRA]);
+    expect(tabelas.automation_rule_contact_window_claims!.length).toBe(1);
+    // A execução não deixou rastro (caiu antes de gravar): só a reserva ficou, com o id do evento.
+    tabelas.automation_rule_runs!.length = 0;
+    const segunda = await runAutomationForEvent(cliente, evento);
+    expect(segunda.detail).not.toBe("intervalo_por_contato");
+    expect(regrasQueRodaram).toEqual([REGRA, REGRA]);
+  });
+
+  it("⭐ OUTRO evento do mesmo contato na mesma janela continua barrado pela reserva", async () => {
+    const { cliente, tabelas } = mundo({ repetir_apos_horas: 24 }, true);
+    await runAutomationForEvent(cliente, leadCreated(LEAD_A));
+    tabelas.automation_rule_runs!.length = 0;
+    const outro = await runAutomationForEvent(cliente, leadCreated(LEAD_A));
+    expect(outro.detail).toBe("intervalo_por_contato");
+    expect(regrasQueRodaram).toEqual([REGRA]);
+  });
 });

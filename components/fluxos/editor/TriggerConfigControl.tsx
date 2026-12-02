@@ -419,10 +419,12 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
   // Duas etapas homônimas em funis diferentes precisam do cabeçalho do grupo
   // para serem distinguíveis.
   const funis = etapasPorFunil(etapas);
-  // Destinos de "mover ao responder": o mesmo funil da etapa do gatilho, sem ela mesma e sem perda.
+  // Destinos de "mover ao responder": o mesmo funil da etapa do gatilho, sem ela mesma, sem perda e sem
+  // ganho (encerrar o negócio não é o que a opção promete). Etapa arquivada já não vem na lista: o
+  // hook só traz as etapas ativas. A publicação e a execução conferem a mesma regra.
   const funilDoGatilho = etapas.find((e) => e.stageId === form.stageId)?.pipelineId ?? null;
   const destinosAoResponder = etapas.filter(
-    (e) => e.pipelineId === funilDoGatilho && e.stageId !== form.stageId && !e.isPerda,
+    (e) => e.pipelineId === funilDoGatilho && e.stageId !== form.stageId && !e.isPerda && !e.isGanho,
   );
 
   return (

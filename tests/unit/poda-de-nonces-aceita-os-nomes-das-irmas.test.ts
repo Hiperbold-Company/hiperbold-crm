@@ -72,6 +72,8 @@ const PODAS = [
   "fn_expurgar_traco_do_turno_vencido",
   // 1009 (D-074): os alarmes de gatilho de plano.
   "fn_podar_alarmes_de_gatilho",
+  // 1060: as reservas do intervalo por contato.
+  "fn_podar_reservas_do_intervalo",
 ];
 
 const ALVO = "fn_expurgar_nonces_de_oauth";

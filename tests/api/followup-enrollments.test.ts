@@ -71,6 +71,9 @@ function makeDb(
     followup_enrollments: enrollments,
     ai_agents: agents,
     ai_agent_versions: agentVersions,
+    // O adaptador do gate também lê os roteadores ativos (números em que o agente atende); sem roteador, vazio.
+    ai_routers: [],
+    ai_router_members: [],
   };
 
   function builder(table: string) {
