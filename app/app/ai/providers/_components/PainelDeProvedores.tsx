@@ -25,12 +25,13 @@
  * configuração a algo que a pessoa já viu acontecer no negócio dela.
  */
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { usePreviaDeVoz } from "@/hooks/ai/usePreviaDeVoz";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -449,8 +450,7 @@ function CartaoDeVoz({ podeEditar }: { podeEditar: boolean }) {
   const [erroDeFormato, setErroDeFormato] = useState<string | null>(null);
   const [erroDoProvedor, setErroDoProvedor] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
-  const [ouvindo, setOuvindo] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const { audioRef, eventosDoAudio, gerando: ouvindo, ouvir } = usePreviaDeVoz();
 
   const carregar = useCallback(async () => {
     try {
@@ -522,16 +522,8 @@ function CartaoDeVoz({ podeEditar }: { podeEditar: boolean }) {
     const id = idParaUsar();
     if (id === null) return;
     setErroDoProvedor(null);
-    setOuvindo(true);
     try {
-      const res = await apiClient.post<{ data: { audioBase64: string; mimeType: string } }>(
-        "/api/v1/ai/voz/preview",
-        { voice_id: id },
-      );
-      if (audioRef.current) {
-        audioRef.current.src = `data:${res.data.mimeType};base64,${res.data.audioBase64}`;
-        await audioRef.current.play();
-      }
+      await ouvir("/api/v1/ai/voz/preview", { voice_id: id });
     } catch (err) {
       // A recusa do provedor sobre a voz aparece AQUI, com o texto dele: é o
       // que diferencia "id errado" de "ElevenLabs fora do ar" para quem colou
@@ -540,8 +532,6 @@ function CartaoDeVoz({ podeEditar }: { podeEditar: boolean }) {
       const doProvedor = detalhes?.erroDoProvedor;
       if (typeof doProvedor === "string" && doProvedor.trim() !== "") setErroDoProvedor(doProvedor);
       showApiError(err);
-    } finally {
-      setOuvindo(false);
     }
   }
 
@@ -661,7 +651,7 @@ function CartaoDeVoz({ podeEditar }: { podeEditar: boolean }) {
         </p>
       )}
 
-      <audio ref={audioRef} data-testid="voz-audio-previa" />
+      <audio ref={audioRef} {...eventosDoAudio} data-testid="voz-audio-previa" />
     </Card>
   );
 }

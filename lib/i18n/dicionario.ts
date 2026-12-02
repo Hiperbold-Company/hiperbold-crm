@@ -30424,6 +30424,15 @@ export const DICIONARIO: Traducoes = {
   "O número principal {numero} está em modo de teste: destinatários fora da lista de teste vão falhar se saírem por ele.": { es: "El número principal {numero} está en modo de prueba: los destinatarios fuera de la lista de prueba van a fallar si salen por él." },
   "Ver se os números estão conectados": { es: "Ver si los números están conectados" },
   "Mostra, para cada número de WhatsApp da empresa, se está conectado, desde quando e o motivo quando caiu. Não mostra o telefone nem nenhuma senha ou chave de acesso.": { es: "Muestra, para cada número de WhatsApp de la empresa, si está conectado, desde cuándo y el motivo cuando se cayó. No muestra el teléfono ni ninguna contraseña o clave de acceso." },
+  "Olá! Esta é uma prévia de como o seu agente vai soar na ligação.": { es: "¡Hola! Esta es una vista previa de cómo va a sonar tu agente en la llamada." },
+  "Cadastre e valide uma chave da OpenAI em Agente de IA → Credenciais antes de ouvir a voz.": { es: "Registra y valida una clave de OpenAI en Agente de IA → Credenciales antes de escuchar la voz." },
+  "Falha ao ler a credencial da OpenAI.": { es: "No se pudo leer la credencial de OpenAI." },
+  "Parar a prévia da voz": { es: "Detener la vista previa de la voz" },
+  "Ouvir a voz escolhida": { es: "Escuchar la voz elegida" },
+  "Parar": { es: "Detener" },
+  "A prévia usa a mesma voz, mas na ligação ela pode soar um pouco diferente.": { es: "La vista previa usa la misma voz, pero en la llamada puede sonar un poco diferente." },
+  "Não consegui gerar a prévia agora. Tente de novo.": { es: "No pude generar la vista previa ahora. Inténtalo de nuevo." },
+  "Muitas prévias em sequência. Espere um minuto e tente de novo.": { es: "Demasiadas vistas previas seguidas. Espera un minuto e inténtalo de nuevo." },
 };
 
 /**

@@ -16034,5 +16034,14 @@
   "Número {numero} ativo": "Number {numero} active",
   "Ligação recebida não atendida": "Incoming call not answered",
   "As horas sem repetir precisam ser um número inteiro de 1 a 720.": "The hours without repeating must be a whole number from 1 to 720.",
-  "começou: ligação recebida não atendida": "started: incoming call not answered"
+  "começou: ligação recebida não atendida": "started: incoming call not answered",
+  "Olá! Esta é uma prévia de como o seu agente vai soar na ligação.": "Hi! This is a preview of how your agent will sound on the call.",
+  "Cadastre e valide uma chave da OpenAI em Agente de IA → Credenciais antes de ouvir a voz.": "Add and validate an OpenAI key in AI Agent → Credentials before listening to the voice.",
+  "Falha ao ler a credencial da OpenAI.": "Could not read the OpenAI credential.",
+  "Parar a prévia da voz": "Stop the voice preview",
+  "Ouvir a voz escolhida": "Listen to the chosen voice",
+  "Parar": "Stop",
+  "A prévia usa a mesma voz, mas na ligação ela pode soar um pouco diferente.": "The preview uses the same voice, but it may sound a little different on the call.",
+  "Não consegui gerar a prévia agora. Tente de novo.": "I couldn't generate the preview right now. Try again.",
+  "Muitas prévias em sequência. Espere um minuto e tente de novo.": "Too many previews in a row. Wait a minute and try again."
 }

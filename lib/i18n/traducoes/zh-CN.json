@@ -7737,5 +7737,15 @@
   "Novo número": "新增号码",
   "Ligação recebida não atendida": "未接听的来电",
   "As horas sem repetir precisam ser um número inteiro de 1 a 720.": "不重复的小时数必须是 1 到 720 之间的整数。",
-  "começou: ligação recebida não atendida": "开始：未接听的来电"
+  "começou: ligação recebida não atendida": "开始：未接听的来电",
+  "Olá! Esta é uma prévia de como o seu agente vai soar na ligação.": "你好！这是你的代理在通话中听起来的效果预览。",
+  "Cadastre e valide uma chave da OpenAI em Agente de IA → Credenciais antes de ouvir a voz.": "试听语音前，请在 AI 代理 → 凭据 中添加并验证 OpenAI 密钥。",
+  "Falha ao ler a credencial da OpenAI.": "无法读取 OpenAI 凭据。",
+  "Parar a prévia da voz": "停止语音预览",
+  "Ouvir a voz escolhida": "试听所选语音",
+  "Parar": "停止",
+  "Ouvir": "试听",
+  "A prévia usa a mesma voz, mas na ligação ela pode soar um pouco diferente.": "预览使用的是同一个语音，但在通话中听起来可能略有不同。",
+  "Não consegui gerar a prévia agora. Tente de novo.": "暂时无法生成预览，请重试。",
+  "Muitas prévias em sequência. Espere um minuto e tente de novo.": "连续预览次数过多，请等待一分钟后重试。"
 }
