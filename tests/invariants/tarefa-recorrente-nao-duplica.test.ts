@@ -713,4 +713,37 @@ describe("contato anonimizado desliga as séries dele", () => {
     );
     expect(resultado).toMatchObject({ criada: false, motivo: "desligada" });
   });
+
+  it("a série presa a um negócio ligado ao contato só por crm_lead_links também é desligada", async () => {
+    const contato = "e4595000-0000-4000-8000-000000000403";
+    const negocio = "e4595000-0000-4000-8000-000000000404";
+    await pool.query(
+      `insert into contacts (id, organization_id, name, display_name) values ($1, $2, 'Carla Dias', null)`,
+      [contato, ORG_SP],
+    );
+    // O negócio pertence a OUTRO contato (CONTATO); o vínculo com a Carla é só pela tabela de links.
+    await pool.query(
+      `insert into crm_leads (id, organization_id, pipeline_id, stage_id, contact_id, title, owner_user_id)
+       values ($1, $2, $3, $4, $5, 'Negócio com participante', $6)`,
+      [negocio, ORG_SP, FUNIL, ETAPA, CONTATO, DONO],
+    );
+    await pool.query(
+      `insert into crm_lead_links (organization_id, lead_id, target_kind, target_id, link_kind)
+       values ($1, $2, 'contact', $3, 'primary')`,
+      [ORG_SP, negocio, contato],
+    );
+    const [serie] = await db.query<{ id: string }>(
+      `insert into crm_tasks (organization_id, title, due_date, status, lead_id, recurrence)
+       values ($1, 'Acompanhar o negócio', $2, 'done', $3, $4::jsonb) returning id`,
+      [ORG_SP, SEGUNDA_8H.toISOString(), negocio, regraJson(REGRA_SEGUNDA_9H)],
+    );
+
+    await pool.query("update contacts set is_anonymized = true, anonymized_at = now() where id = $1", [contato]);
+
+    const { rows } = await pool.query<{ ativa: unknown }>(
+      "select recurrence->'ativa' as ativa from crm_tasks where id = $1",
+      [serie!.id],
+    );
+    expect(rows[0]!.ativa).toBe(false);
+  });
 });

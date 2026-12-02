@@ -341,6 +341,41 @@ describe("a repetição da agendada (migration 1056)", () => {
     expect(unica.status).toBe(201);
   });
 
+  it("transformar o envio único numa quarta série é 422 limite_de_series e nada muda; a própria série editada não conta", async () => {
+    sessaoComo(ANA, "agent");
+    for (const i of [0, 1, 2]) {
+      servico.tabelas.scheduled_messages!.push(
+        linhaAgendada(`aaaaaaaa-5555-4000-8000-00000000011${i}`, ORG_A, CONV_A, { recorrencia: "semanal" }),
+      );
+    }
+    const recusa = await PATCH(
+      req("PATCH", { expected_updated_at: VISTO, repeticao: { recorrencia: "diaria" } }),
+      params(SM_A),
+    );
+    expect(recusa.status).toBe(422);
+    expect((await recusa.json()).error.code).toBe("limite_de_series");
+    expect(sm(SM_A).recorrencia ?? "nenhuma").toBe("nenhuma");
+
+    // Com uma vaga (só duas séries), a mesma edição passa.
+    servico.tabelas.scheduled_messages!.pop();
+    const aceita = await PATCH(
+      req("PATCH", { expected_updated_at: VISTO, repeticao: { recorrencia: "diaria" } }),
+      params(SM_A),
+    );
+    expect(aceita.status).toBe(200);
+    expect(sm(SM_A).recorrencia).toBe("diaria");
+
+    // Já é série: editar de novo não é série nova, mesmo com o teto cheio.
+    servico.tabelas.scheduled_messages!.push(
+      linhaAgendada("aaaaaaaa-5555-4000-8000-000000000119", ORG_A, CONV_A, { recorrencia: "semanal" }),
+    );
+    const outra = await PATCH(
+      req("PATCH", { expected_updated_at: sm(SM_A).updated_at, repeticao: { recorrencia: "semanal" } }),
+      params(SM_A),
+    );
+    expect(outra.status).toBe(200);
+  });
+
   it("editar só o texto de uma série cujo próximo envio já saiu da janela de 24h não exige modelo", async () => {
     sessaoComo(ANA, "agent");
     // Canal oficial, última mensagem do cliente em 17/11 11:00Z; a série já
