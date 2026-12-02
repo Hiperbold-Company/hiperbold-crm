@@ -30259,7 +30259,10 @@ export const DICIONARIO: Traducoes = {
   "Agora clique no dia final.": { es: "Ahora haga clic en el día final." },
   "Tag do negócio": { es: "Etiqueta del negocio" },
   "A tag vale só para a aba Negócios.": { es: "La etiqueta solo vale para la pestaña Negocios." },
-  "A tag do negócio não se aplica a Perdas nem à Previsão.": { es: "La etiqueta del negocio no se aplica a Pérdidas ni a la Previsión." },
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": { es: "La etiqueta del negocio no se aplica a Pérdidas ni a la Previsión." },  "Cadências de e-mail": { es: "Cadencias de correo electrónico" },
+  "Sequência de e-mails e tarefas para um negócio, com descadastro.": { es: "Secuencia de correos electrónicos y tareas para un negocio, con baja de suscripción." },
+  "Cadências de e-mail da empresa": { es: "Cadencias de correo electrónico de la empresa" },
+  "Com o módulo instalado no servidor, a empresa liga as próprias sequências de e-mail, com descadastro.": { es: "Con el módulo instalado en el servidor, la empresa activa sus propias secuencias de correo electrónico, con baja de suscripción." },
 };
 
 /**

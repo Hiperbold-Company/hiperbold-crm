@@ -35,6 +35,13 @@ export const CATALOGO_DE_MODULOS: readonly ModuloCatalogo[] = [
       "continua no sistema mesmo sem este módulo. Toda instalação anterior a esta versão " +
       "continua com Comandas ligada.",
   },
+  {
+    // Fase 9 (E1): as cinco tabelas das cadências nascem só onde o módulo é instalado
+    // (`fn_cadencias_provisionar`, migration 1063). Instalado, cada empresa liga o seu.
+    slug: "cadencias",
+    nome: "Cadências de e-mail",
+    descricao: "Sequência de e-mails e tarefas para um negócio, com descadastro.",
+  },
 ];
 
 export function moduloDoCatalogo(slug: string): ModuloCatalogo | undefined {

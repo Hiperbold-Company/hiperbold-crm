@@ -91,6 +91,7 @@ export const RECURSOS_DO_CRON = [
   "confirmacao_de_presenca",
   "fila_meta_social",
   "roteamento",
+  "cadencias",
 ] as const;
 export type RecursoDoCron = (typeof RECURSOS_DO_CRON)[number];
 
@@ -343,7 +344,11 @@ select
     select 1 from event_log
      where event_type = 'conversation.routing_requested'
        and status in ('pending', 'processing')
-  ) as roteamento
+  ) as roteamento,
+  exists (
+    select 1 from modulos_instalados
+     where modulo = 'cadencias' and estado = 'ativo'
+  ) as cadencias
 `;
 
 /**

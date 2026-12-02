@@ -3,6 +3,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 import { env } from "@/lib/env";
 import { getSmtpConfig, type SmtpConfig } from "@/lib/email/config";
 import { PRAZO_DE_CONEXAO_SMTP_MS, PRAZO_DE_SILENCIO_SMTP_MS } from "@/lib/email/prazo";
+import { validarCabecalhos, type CabecalhosDoEnvio } from "@/lib/email/cabecalhos";
 import { remetenteComNome } from "@/lib/email/remetente";
 
 interface SendArgs {
@@ -13,6 +14,8 @@ interface SendArgs {
   replyTo?: string;
   fromName?: string;
   tags?: { name: string; value: string }[];
+  /** Cabeçalhos extras (List-Unsubscribe…), validados por `validarCabecalhos`. */
+  headers?: CabecalhosDoEnvio;
 }
 export type EmailDeliveryError =
   "not_configured" | "send_failed" | "rate_limited" | "sender_rejected";
@@ -82,6 +85,8 @@ export async function sendEmail(args: SendArgs): Promise<SendResult> {
   const config = await getSmtpConfig();
   const from = formatFromAddress(config, args.fromName);
   if (!isSmtpConfigured(config) || !from) return { ok: false, error: "not_configured" };
+  const cabecalhos = validarCabecalhos(args.headers);
+  if (!cabecalhos.ok) return { ok: false, error: "send_failed", details: cabecalhos.motivo };
   try {
     const result = await getTransport(config).sendMail({
       from,
@@ -90,6 +95,7 @@ export async function sendEmail(args: SendArgs): Promise<SendResult> {
       html: args.html,
       text: args.text,
       replyTo: args.replyTo,
+      ...(cabecalhos.headers ? { headers: cabecalhos.headers } : {}),
     });
     return { ok: true, id: result.messageId };
   } catch (error) {

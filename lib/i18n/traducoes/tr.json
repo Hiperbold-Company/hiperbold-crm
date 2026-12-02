@@ -12191,5 +12191,9 @@
   "Agora clique no dia final.": "Şimdi bitiş gününe tıklayın.",
   "Tag do negócio": "Fırsat etiketi",
   "A tag vale só para a aba Negócios.": "Etiket yalnızca Fırsatlar sekmesinde geçerlidir.",
-  "A tag do negócio não se aplica a Perdas nem à Previsão.": "Fırsat etiketi Kayıplar ve Tahmin bölümlerine uygulanmaz."
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": "Fırsat etiketi Kayıplar ve Tahmin bölümlerine uygulanmaz.",
+  "Cadências de e-mail": "E-posta kadansları",
+  "Sequência de e-mails e tarefas para um negócio, com descadastro.": "Bir fırsat için abonelikten çıkma seçeneğiyle e-posta ve görev dizisi.",
+  "Cadências de e-mail da empresa": "Şirketin e-posta kadansları",
+  "Com o módulo instalado no servidor, a empresa liga as próprias sequências de e-mail, com descadastro.": "Modül sunucuya kurulduğunda şirket, abonelikten çıkma seçeneğiyle kendi e-posta dizilerini açar."
 }

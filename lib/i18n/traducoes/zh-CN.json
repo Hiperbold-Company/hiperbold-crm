@@ -7347,5 +7347,9 @@
   "Agora clique no dia final.": "现在点击结束日期。",
   "Tag do negócio": "商机标签",
   "A tag vale só para a aba Negócios.": "标签仅适用于“商机”选项卡。",
-  "A tag do negócio não se aplica a Perdas nem à Previsão.": "商机标签不适用于“流失”和“预测”。"
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": "商机标签不适用于“流失”和“预测”。",
+  "Cadências de e-mail": "邮件序列",
+  "Sequência de e-mails e tarefas para um negócio, com descadastro.": "为一个商机安排的邮件和任务序列，支持退订。",
+  "Cadências de e-mail da empresa": "公司的邮件序列",
+  "Com o módulo instalado no servidor, a empresa liga as próprias sequências de e-mail, com descadastro.": "服务器安装该模块后，公司可开启自己的邮件序列，支持退订。"
 }

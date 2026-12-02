@@ -127,9 +127,13 @@ describe("D8 — a anonimização alcança as seções de módulo declaradas", (
              where c.relname = 'contacts' and t.tgname = 'trg_lgpd_secoes_de_modulo'
                and not t.tgisinternal;`),
     ).toBe("1");
-    // O registro nasce vazio de propósito — e é a prova de que a migration não inventou
-    // dado de LGPD para um módulo que não pediu (honorários, 0480).
-    expect(sql(`select count(*) from public.modulo_secoes_lgpd;`)).toBe("0");
+    // O catálogo é exato: novas declarações não passam sem revisão. Honorários mantém a
+    // ausência de seções que a migration 0480 decidiu; cadências (migration 1063) declara as
+    // duas seções antes de provisionar tabelas, para o mesmo baseline servir módulo ausente e
+    // instalado.
+    expect(sql(`select coalesce(string_agg(modulo || '/' || tabela, '|' order by modulo, tabela), '')
+      from public.modulo_secoes_lgpd;`)).toBe("cadencias/email_cadence_enrollments|cadencias/email_cadence_events");
+    expect(sql(`select count(*) from public.modulo_secoes_lgpd where modulo = 'honorarios';`)).toBe("0");
     // E o guard é o da D8, lido do catálogo (não do arquivo): o corpo tem de resolver a
     // tabela com to_regclass antes de qualquer comando.
     expect(sql(`

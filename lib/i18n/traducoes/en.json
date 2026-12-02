@@ -15744,5 +15744,9 @@
   "Agora clique no dia final.": "Now click the end day.",
   "Tag do negócio": "Deal tag",
   "A tag vale só para a aba Negócios.": "The tag only applies to the Deals tab.",
-  "A tag do negócio não se aplica a Perdas nem à Previsão.": "The deal tag does not apply to Losses or the Forecast."
+  "A tag do negócio não se aplica a Perdas nem à Previsão.": "The deal tag does not apply to Losses or the Forecast.",
+  "Cadências de e-mail": "Email cadences",
+  "Sequência de e-mails e tarefas para um negócio, com descadastro.": "A sequence of emails and tasks for a deal, with unsubscribe.",
+  "Cadências de e-mail da empresa": "Company email cadences",
+  "Com o módulo instalado no servidor, a empresa liga as próprias sequências de e-mail, com descadastro.": "With the module installed on the server, the company turns on its own email sequences, with unsubscribe."
 }

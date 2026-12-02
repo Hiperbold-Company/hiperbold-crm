@@ -74,6 +74,12 @@ interface SendArgs {
   replyTo?: string;
   fromName?: string;
   tags?: { name: string; value: string }[];
+  /**
+   * Cabeçalhos extras (List-Unsubscribe, List-Unsubscribe-Post, X-…). Cada transporte os
+   * valida com `validarCabecalhos` (lib/email/cabecalhos.ts) e recusa o envio se houver
+   * quebra de linha ou nome fora da lista. Ausente, nada muda.
+   */
+  headers?: Record<string, string>;
   /** Só para o log de envios (`email_send_log`): tipo do e-mail e empresa. Sem `kind`, vale a tag "tipo" ou "outro". */
   kind?: string;
   organizationId?: string | null;
