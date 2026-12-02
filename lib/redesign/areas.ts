@@ -240,6 +240,7 @@ export const GRUPOS_DAS_CONFIGURACOES: readonly GrupoDaColuna[] = [
       "/app/settings/campos-personalizados",
       "/app/settings/motivos-de-perda",
       "/app/settings/automacoes",
+      "/app/settings/cadencias",
     ],
   },
   {
