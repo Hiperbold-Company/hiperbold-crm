@@ -20,8 +20,9 @@
  * ── Por que não há migration ────────────────────────────────────────────────
  *
  * `settings` é jsonb e a linha já existe: a lista mora em
- * `organizations.settings.crm.team_contact_tags`, ao lado da interna, e o
- * UPDATE mescla o resto do jsonb intacto.
+ * `organizations.settings.crm.team_contact_tags`, ao lado da interna, e só
+ * essa folha é gravada, pelo banco (`atualizarSettingDaOrganizacao`, D-132):
+ * o resto do jsonb fica intacto.
  */
 import { revalidatePath } from "next/cache";
 import { z } from "zod";

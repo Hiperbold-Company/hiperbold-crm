@@ -11,12 +11,21 @@
  *
  * A cerca varre `app/`, `lib/`, `workers/`, `hooks/` e `components/` (não
  * uma lista fixa) atrás de `.from("organizations")` seguido de `.update(` ou
- * `.upsert(` no mesmo comando, e reprova:
- *   - argumento literal com a chave `settings` (`{ settings: x }`,
- *     `{ settings, ...colunas }`); `interface_settings` e `...settings` não contam;
- *   - argumento opaco (uma variável): o regex não enxerga o conteúdo, então só
- *     passa com motivo escrito na allowlist.
- * A allowlist só encolhe: entrada que não acha mais o que justifica reprova.
+ * `.upsert(` no mesmo comando, e olha só o NÍVEL DE CIMA do argumento:
+ *   - `settings`: chave `settings` no literal (`{ settings: x }`,
+ *     `{ settings, ...colunas }`, `{ "settings": x }`); reprova sempre — não há
+ *     allowlist para este tipo;
+ *   - `settings-cas`: a mesma chave, mas o MESMO comando tem `.eq("settings"` ou
+ *     `.filter("settings"` (compare-and-set do documento inteiro: escrita
+ *     concorrente vira erro, nunca perda). Só passa pela allowlist;
+ *   - `opaco`: argumento que não é literal (variável, chamada, `as never`), ou
+ *     literal com espalhamento (`{ ...patch }`) ou chave calculada (`[k]: v`) no
+ *     nível de cima — o regex não enxerga o que vai junto, então falha fechado e
+ *     só passa com motivo na allowlist. `interface_settings` e
+ *     `{ onboarding_state: { ...settings } }` (aninhado) não contam.
+ * A allowlist conta OCORRÊNCIAS por arquivo e tipo: um segundo escritor no
+ * mesmo arquivo reprova, e entrada com contagem maior que a achada também (a
+ * allowlist só encolhe).
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -26,34 +35,49 @@ import { describe, expect, it } from "vitest";
 const RAIZ = path.resolve(__dirname, "../..");
 const PASTAS = ["app", "lib", "workers", "hooks", "components"];
 
-type Tipo = "settings" | "opaco";
+type Tipo = "settings" | "settings-cas" | "opaco";
 interface Achado {
   arquivo: string;
   linha: number;
   tipo: Tipo;
 }
 
-/** Exceções legítimas, com o motivo. Chave: `<arquivo>#<tipo>`. */
-const ALLOWLIST: Record<string, string> = {
+/**
+ * Exceções legítimas, com o motivo e QUANTAS ocorrências do tipo o arquivo
+ * tem. Chave: `<arquivo>#<tipo>`; `#settings` nunca entra (ver o teste).
+ */
+const ALLOWLIST: Record<string, { n: number; motivo: string }> = {
   // --- regrava `settings`, mas com compare-and-set do documento inteiro ---
-  "app/api/v1/settings/agenda-apresentacao/route.ts#settings":
-    "CAS: o UPDATE só casa se o settings ainda for o que foi lido (`.filter('settings','eq', ...)`); escrita concorrente vira 409, nunca perda",
-  "app/actions/settings/definirTranscreverAudios.ts#settings":
-    "CAS: `.eq('settings', JSON.stringify(atual))`; escrita concorrente vira erro de 'a configuração mudou', nunca perda",
-  "app/actions/settings/definirAvisoDeTransferencia.ts#settings":
-    "CAS: `.eq('settings', JSON.stringify(atual))`; escrita concorrente vira erro de 'a configuração mudou', nunca perda",
-  "app/actions/settings/definirNomeInformado.ts#settings":
-    "CAS: `.eq('settings', JSON.stringify(atual))`; escrita concorrente vira erro de 'a configuração mudou', nunca perda",
-  // --- pendente: precisa de função de banco própria ---
-  "app/actions/settings/definirServidorMcpExterno.ts#settings":
-    "grava o bolso do MCP externo no settings e a chave CIFRADA em colunas no MESMO UPDATE; separar deixaria um meio-estado com endpoint e chave desencontrados (chave de um ERP enviada a outro endereço). Só platform admin chega aqui. Converter pede uma função que grave as duas coisas juntas (débito)",
+  "app/api/v1/settings/agenda-apresentacao/route.ts#settings-cas": {
+    n: 1,
+    motivo:
+      "CAS: o UPDATE só casa se o settings ainda for o que foi lido (`.filter('settings','eq', ...)`); escrita concorrente vira 409, nunca perda",
+  },
+  "app/actions/settings/definirTranscreverAudios.ts#settings-cas": {
+    n: 1,
+    motivo: "CAS: `.eq('settings', JSON.stringify(atual))`; escrita concorrente vira erro de 'a configuração mudou', nunca perda",
+  },
+  "app/actions/settings/definirAvisoDeTransferencia.ts#settings-cas": {
+    n: 1,
+    motivo: "CAS: `.eq('settings', JSON.stringify(atual))`; escrita concorrente vira erro de 'a configuração mudou', nunca perda",
+  },
+  "app/actions/settings/definirNomeInformado.ts#settings-cas": {
+    n: 1,
+    motivo: "CAS: `.eq('settings', JSON.stringify(atual))`; escrita concorrente vira erro de 'a configuração mudou', nunca perda",
+  },
   // --- argumento opaco que NÃO leva `settings` ---
-  "app/actions/settings/atualizarLembreteDeCasoParado.ts#opaco":
-    "`novo` só tem as colunas lembrete_caso_ligado/intervalo_horas/teto",
-  "app/actions/onboarding/_shared.ts#opaco":
-    "`update` só tem onboarding_state, display_name e timezone",
-  "lib/organizacao/configuracao.ts#opaco":
-    "`patch` só recebe colunas de COLUNAS_DA_EMPRESA (display_name, cnpj, timezone…), nunca settings",
+  "app/actions/settings/atualizarLembreteDeCasoParado.ts#opaco": {
+    n: 1,
+    motivo: "`novo` só tem as colunas lembrete_caso_ligado/intervalo_horas/teto",
+  },
+  "app/actions/onboarding/_shared.ts#opaco": {
+    n: 2,
+    motivo: "as duas gravações (com e sem `.is('onboarded_at', null)`) usam o mesmo `update`, que só tem onboarding_state, display_name e timezone",
+  },
+  "lib/organizacao/configuracao.ts#opaco": {
+    n: 1,
+    motivo: "`patch` só recebe colunas de COLUNAS_DA_EMPRESA (display_name, cnpj, timezone…), nunca settings",
+  },
 };
 
 function listarFontes(pasta: string): string[] {
@@ -90,7 +114,83 @@ function argumento(texto: string, inicio: number): string {
 }
 
 const DE_ORGANIZACOES = /\.from\(\s*["'`]organizations["'`]\s*\)/g;
-const CHAVE_SETTINGS = /(?<![\w$.])settings\s*(?:[:,}]|$)/;
+/** `settings` (nua ou entre aspas) como chave ou atalho no nível de cima. */
+const CHAVE_SETTINGS = /^(?:settings|(["'`])settings\1)\s*(?::|$)/;
+/** Compare-and-set do documento inteiro no mesmo comando. */
+const CAS_DE_SETTINGS = /\.(?:eq|filter)\(\s*["'`]settings["'`]/;
+
+/**
+ * Pedaços do NÍVEL DE CIMA de um literal de objeto (o texto entre as chaves),
+ * separados por vírgula; o que está dentro de (), [], {} aninhados ou de
+ * strings não conta.
+ */
+function membrosDoTopo(corpo: string): string[] {
+  const membros: string[] = [];
+  let nivel = 0;
+  let atual = "";
+  for (let i = 0; i < corpo.length; i++) {
+    const c = corpo[i]!;
+    if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < corpo.length && corpo[j] !== c) j += corpo[j] === "\\" ? 2 : 1;
+      atual += corpo.slice(i, j + 1);
+      i = j;
+      continue;
+    }
+    // Comentário fora de string não é membro: `display_name: n, // nome`.
+    if (c === "/" && corpo[i + 1] === "/") {
+      const nl = corpo.indexOf("\n", i);
+      i = nl < 0 ? corpo.length : nl;
+      continue;
+    }
+    if (c === "/" && corpo[i + 1] === "*") {
+      const fimDoBloco = corpo.indexOf("*/", i + 2);
+      i = fimDoBloco < 0 ? corpo.length : fimDoBloco + 1;
+      continue;
+    }
+    if ("([{".includes(c)) nivel++;
+    else if (")]}".includes(c)) nivel--;
+    if (c === "," && nivel === 0) {
+      membros.push(atual.trim());
+      atual = "";
+      continue;
+    }
+    atual += c;
+  }
+  if (atual.trim()) membros.push(atual.trim());
+  return membros;
+}
+
+/**
+ * O comando pode continuar no statement SEGUINTE quando o construtor vai para
+ * uma variável (`let q = db.from("organizations").update(...)...;` e depois
+ * `q = q.filter("settings", ...)`): devolve esse statement só se ele reatribui
+ * ou continua a MESMA variável. Fora disso, nada.
+ */
+function continuacaoDoConstrutor(texto: string, inicio: number, fim: number): string {
+  if (fim < 0) return "";
+  const nome = /(?:let|const|var)\s+([\w$]+)\s*=\s*(?:await\s+)?[\w$.]*\s*$/.exec(texto.slice(Math.max(0, inicio - 200), inicio))?.[1];
+  if (!nome) return "";
+  const proximoFim = texto.indexOf(";", fim + 1);
+  const proximo = texto.slice(fim + 1, proximoFim < 0 ? undefined : proximoFim).trim();
+  return proximo.startsWith(`${nome} =`) || proximo.startsWith(`${nome}.`) ? proximo : "";
+}
+
+/** Classifica o argumento do `.update(`/`.upsert(`; `null` = não leva settings. */
+function classificar(argumentos: string, comando: string): Tipo | null {
+  // Só o PRIMEIRO argumento é a linha gravada (`upsert(linha, { onConflict })`).
+  const arg = membrosDoTopo(argumentos)[0] ?? "";
+  if (!arg.startsWith("{") || !arg.endsWith("}")) return "opaco";
+  const membros = membrosDoTopo(arg.slice(1, -1));
+  if (membros.some((m) => CHAVE_SETTINGS.test(m))) {
+    return CAS_DE_SETTINGS.test(comando) ? "settings-cas" : "settings";
+  }
+  // Espalhamento, chave calculada ou qualquer membro que não seja `chave`,
+  // `chave: valor` ou `"chave": valor`: o que vai junto não é visível daqui.
+  const MEMBRO_SIMPLES = /^(?:[\w$]+|(["'`])[\w$]+\1)\s*(?::[\s\S]*)?$/;
+  if (membros.some((m) => !MEMBRO_SIMPLES.test(m))) return "opaco";
+  return null;
+}
 
 /** Achados de um arquivo; usada também pelo caso de controle. */
 function semComentarios(texto: string): string {
@@ -111,12 +211,9 @@ function varrer(arquivo: string, bruto: string): Achado[] {
     if (!escrita) continue;
     const arg = argumento(comando, escrita.index + escrita[0].length - 1).trim();
     const linha = texto.slice(0, m.index).split("\n").length;
-    if (arg.startsWith("{")) {
-      if (CHAVE_SETTINGS.test(arg)) achados.push({ arquivo, linha, tipo: "settings" });
-    } else {
-      // Falha fechada: variável, `x as never`, chamada — tudo que não é literal é opaco.
-      achados.push({ arquivo, linha, tipo: "opaco" });
-    }
+    // Falha fechada: variável, `x as never`, chamada, espalhamento — opaco.
+    const tipo = classificar(arg, comando + continuacaoDoConstrutor(texto, m.index, fim));
+    if (tipo) achados.push({ arquivo, linha, tipo });
   }
   return achados;
 }
@@ -163,22 +260,100 @@ describe("organizations.settings não é regravado inteiro (D-132)", () => {
     expect(tipos(`await admin.from("organizations").select("settings").eq("id", id);`)).toEqual([]);
     expect(tipos(`await admin.from("organizations").update(montar(x) as never).eq("id", id);`)).toEqual(["opaco"]);
     expect(tipos(`/**\n * Nunca \`.from("organizations").update(...)\` aqui.\n */`)).toEqual([]);
+    // Formas novas (achado do auditor):
+    // espalhamento no nível de cima é opaco, mesmo com outras chaves literais;
+    expect(tipos(`await admin.from("organizations").update({ ...patch }).eq("id", id);`)).toEqual(["opaco"]);
+    expect(tipos(`await admin.from("organizations").update({ display_name: n, ...resto }).eq("id", id);`)).toEqual([
+      "opaco",
+    ]);
+    // chave entre aspas e chave calculada;
+    expect(tipos(`await admin.from("organizations").update({ "settings": novo }).eq("id", id);`)).toEqual(["settings"]);
+    expect(tipos(`await admin.from("organizations").update({ 'settings': novo }).eq("id", id);`)).toEqual(["settings"]);
+    expect(tipos(`await admin.from("organizations").update({ [coluna]: novo }).eq("id", id);`)).toEqual(["opaco"]);
+    // compare-and-set só conta no MESMO comando;
+    expect(
+      tipos(`await admin.from("organizations").update({ settings: novo }).eq("id", id).eq("settings", JSON.stringify(atual));`),
+    ).toEqual(["settings-cas"]);
+    expect(
+      tipos(`await admin.from("organizations").update({ settings: novo }).eq("id", id).filter("settings", "eq", txt);`),
+    ).toEqual(["settings-cas"]);
+    expect(
+      tipos(
+        `const a = await admin.from("organizations").select("settings").eq("settings", x);\n` +
+          `await admin.from("organizations").update({ settings: novo }).eq("id", id);`,
+      ),
+    ).toEqual(["settings"]);
+    // comentário de fim de linha antes da chave não a esconde;
+    expect(
+      tipos(`await admin.from("organizations").update({\n  display_name: n, // nome\n  settings: novo,\n}).eq("id", id);`),
+    ).toEqual(["settings"]);
+    expect(
+      tipos(`await admin.from("organizations").update({ display_name: n, /* x */ settings: novo }).eq("id", id);`),
+    ).toEqual(["settings"]);
+    // dois escritores no mesmo arquivo: cada um classificado pelo PRÓPRIO comando;
+    expect(
+      tipos(
+        `await admin.from("organizations").update({ settings: a }).eq("id", id).eq("settings", x);\n` +
+          `await admin.from("organizations").update({ settings: b }).eq("id", id);`,
+      ),
+    ).toEqual(["settings-cas", "settings"]);
+    // o construtor numa variável e o CAS no statement seguinte, na MESMA variável;
+    expect(
+      tipos(
+        `let q = db.from("organizations").update({ settings: novo }).eq("id", id);\n` +
+          `q = q.filter("settings", "eq", JSON.stringify(atual));`,
+      ),
+    ).toEqual(["settings-cas"]);
+    expect(
+      tipos(
+        `let q = db.from("organizations").update({ settings: novo }).eq("id", id);\n` +
+          `outra = outra.filter("settings", "eq", JSON.stringify(atual));`,
+      ),
+    ).toEqual(["settings"]);
+    // literal só com colunas comuns, e string com vírgula ou chave dentro, não contam.
+    expect(tipos(`await admin.from("organizations").update({ display_name: "a, settings: b" }).eq("id", id);`)).toEqual([]);
+    expect(tipos(`await admin.from("organizations").update({ timezone: tz, cnpj }).eq("id", id);`)).toEqual([]);
+    expect(tipos(`await admin.from("organizations").upsert({ id, timezone: tz }, { onConflict: "id" });`)).toEqual([]);
+    expect(tipos(`await admin.from("organizations").upsert({ id, settings }, { onConflict: "id" });`)).toEqual(["settings"]);
   });
 
-  it("nenhum arquivo regrava settings fora da allowlist", () => {
-    const fora = achados
-      .filter((a) => !(`${a.arquivo}#${a.tipo}` in ALLOWLIST))
-      .map((a) => `${a.arquivo}:${a.linha} (${a.tipo})`);
+  it("controle: a contagem por ocorrência pega o segundo escritor no mesmo arquivo", () => {
+    const src =
+      `await admin.from("organizations").update(patch).eq("id", id);\n` +
+      `await admin.from("organizations").update(outro).eq("id", id);`;
+    expect(varrer("x.ts", src).filter((a) => a.tipo === "opaco")).toHaveLength(2);
+  });
+
+  const contagem = new Map<string, Achado[]>();
+  for (const a of achados) {
+    const chave = `${a.arquivo}#${a.tipo}`;
+    contagem.set(chave, [...(contagem.get(chave) ?? []), a]);
+  }
+
+  it("regravar settings sem compare-and-set não tem allowlist", () => {
+    expect(Object.keys(ALLOWLIST).filter((k) => k.endsWith("#settings"))).toEqual([]);
+  });
+
+  it("nenhum arquivo regrava settings além do que a allowlist conta", () => {
+    const fora: string[] = [];
+    for (const [chave, lista] of contagem) {
+      const permitido = ALLOWLIST[chave]?.n ?? 0;
+      if (lista.length > permitido) {
+        fora.push(`${chave}: ${lista.length} ocorrência(s), allowlist ${permitido} — linhas ${lista.map((a) => a.linha).join(", ")}`);
+      }
+    }
     expect(
       fora,
-      "Grave a chave com atualizarSettingDaOrganizacao (lib/organizations/atualizar-setting.ts). " +
-        "Argumento opaco que não leva settings: allowlist com motivo.",
+      "Grave a chave com atualizarSettingDaOrganizacao ou, para várias de uma vez, " +
+        "atualizarSettingsDaOrganizacaoEmLote (lib/organizations/atualizar-setting.ts). " +
+        "Argumento opaco que não leva settings: allowlist com motivo e contagem.",
     ).toEqual([]);
   });
 
-  it("a allowlist só encolhe: toda entrada ainda justifica um achado", () => {
-    const vistos = new Set(achados.map((a) => `${a.arquivo}#${a.tipo}`));
-    const mortas = Object.keys(ALLOWLIST).filter((k) => !vistos.has(k));
-    expect(mortas).toEqual([]);
+  it("a allowlist só encolhe: toda entrada conta exatamente o que existe", () => {
+    const sobrando = Object.entries(ALLOWLIST)
+      .filter(([chave, { n }]) => (contagem.get(chave)?.length ?? 0) !== n)
+      .map(([chave, { n }]) => `${chave}: allowlist ${n}, achadas ${contagem.get(chave)?.length ?? 0}`);
+    expect(sobrando).toEqual([]);
   });
 });

@@ -27,7 +27,7 @@ import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { supportWriteError } from "@/lib/impersonate/support";
 import { FORMA_DO_ID_META } from "@/lib/plataformas-de-anuncio/meta/identidade";
-import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
+import { atualizarSettingsDaOrganizacaoEmLote } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type ResultadoIdentidadeDaConversao =
@@ -79,16 +79,15 @@ export async function definirIdentidadeDaConversao(
   const admin = createAdminClient();
   const pageId = entrada.data.page_id || null;
   const wabaId = entrada.data.whatsapp_business_account_id || null;
-  // `settings` é jsonb compartilhado: cada folha de `conversions` é gravada pelo
-  // banco (D-132), e o que não é nosso nunca volta do Node. Vazio (`null`) remove
-  // a folha; quem lê (`idValido`) trata ausente como não preenchido.
-  for (const [folha, valor] of [
-    ["meta_page_id", pageId],
-    ["meta_whatsapp_business_account_id", wabaId],
-  ] as const) {
-    const gravado = await atualizarSettingDaOrganizacao(admin, org.orgId, ["conversions", folha], valor);
-    if (!gravado.ok) return { ok: false, error: "erro_ao_gravar" };
-  }
+  // `settings` é jsonb compartilhado: as duas folhas de `conversions` vão ao
+  // banco numa gravação só (D-132, 1072) — Página e WABA entram juntas ou
+  // nenhuma, e o que não é nosso nunca volta do Node. Vazio (`null`) remove a
+  // folha; quem lê (`idValido`) trata ausente como não preenchido.
+  const gravado = await atualizarSettingsDaOrganizacaoEmLote(admin, org.orgId, [
+    { caminho: ["conversions", "meta_page_id"], valor: pageId },
+    { caminho: ["conversions", "meta_whatsapp_business_account_id"], valor: wabaId },
+  ]);
+  if (!gravado.ok) return { ok: false, error: "erro_ao_gravar" };
 
   await audit({
     action: "conversions.meta_identity_updated",

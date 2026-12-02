@@ -2,8 +2,8 @@
  * GET   /api/v1/settings/prospeccao — personalização da prospecção (voz e vocabulário).
  * PATCH /api/v1/settings/prospeccao — grava (manager+).
  *
- * Fatia `prospeccao` de `organizations.settings`: merge NÃO destrutivo,
- * preservando as demais chaves. Sem segredo aqui (só nome, apresentação e
+ * Fatia `prospeccao` de `organizations.settings`: só ela é gravada, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132), e as demais chaves ficam intactas. Sem segredo aqui (só nome, apresentação e
  * vocabulário) — o que volta no GET é exibível.
  */
 import { randomUUID } from "node:crypto";

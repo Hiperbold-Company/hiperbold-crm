@@ -11,9 +11,10 @@
  * tenant em `organizations` casa ZERO linhas e devolve sucesso. O id vem de
  * `resolveActiveOrg`, nunca de argumento.
  *
- * `settings` é jsonb compartilhado: ler, mesclar nos DOIS níveis e gravar
- * preserva o que não é nosso — um `update({ settings: { automacoes } })`
- * ingênuo apagaria `branding`, `conversions` e o resto em silêncio.
+ * `settings` é jsonb compartilhado: só a própria folha é gravada, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132), e o objeto inteiro nunca volta do
+ * Node — um `update({ settings: { automacoes } })` ingênuo apagaria
+ * `branding`, `conversions` e o resto em silêncio.
  */
 import { revalidatePath } from "next/cache";
 import { z } from "zod";

@@ -33,6 +33,8 @@ interface MundoOpts {
   maiorVersao?: number | null;
   /** settings devolvidos à leitura de organizations (merge de modelos_ocultos) */
   settings?: unknown;
+  /** a leitura de organizations falha (erro do banco) */
+  erroNaLeitura?: boolean;
 }
 
 function montarMundo(opts: MundoOpts = {}) {
@@ -60,6 +62,7 @@ function montarMundo(opts: MundoOpts = {}) {
   cadeia.limit = () => cadeia;
   cadeia.maybeSingle = async () => {
     if (tabela === "organizations") {
+      if (opts.erroNaLeitura) return { data: null, error: { message: "falha simulada" } };
       return { data: opts.settings === undefined ? null : { settings: opts.settings }, error: null };
     }
     if (cadeia.ordenou) {
@@ -220,6 +223,18 @@ describe("POST /api/v1/settings/proposal-templates", () => {
       "ecommerce",
     ]);
   });
+
+  it.each(["ocultar", "mostrar"] as const)(
+    "%s com a leitura do settings falhando → 500 e nada gravado (não reexibe os ocultos)",
+    async (acao) => {
+      const mundo = montarMundo({ erroNaLeitura: true, settings: { proposals: { modelos_ocultos: ["ecommerce"] } } });
+      const res = await POST(post({ acao, slug: "automacao" }) as never);
+      expect(res.status).toBe(500);
+      expect(mundo.rpcs).toEqual([]);
+      expect(mundo.atualizado()).toBeUndefined();
+      expect(mocks.audit).not.toHaveBeenCalled();
+    },
+  );
 
   it("mostrar tira o slug e mantém os outros, auditando proposal_template.shown", async () => {
     const mundo = montarMundo({ settings: { proposals: { enabled: true, modelos_ocultos: ["ecommerce", "automacao"] } } });

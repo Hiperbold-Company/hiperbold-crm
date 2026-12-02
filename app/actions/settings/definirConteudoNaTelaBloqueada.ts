@@ -8,8 +8,9 @@
  * Mesmo desenho de `definirExigenciaDeMfa` (`app/actions/auth/politicaDeMfa.ts`):
  * só admin, prova do segundo fator quando existe, admin client com o
  * `organization_id` de `resolveActiveOrg` (pela sessão, o UPDATE de um admin de
- * tenant em `organizations` casa zero linhas e devolve sucesso), ler-mesclar-
- * gravar para preservar o resto do jsonb, e auditoria só quando muda.
+ * tenant em `organizations` casa zero linhas e devolve sucesso), só a própria
+ * chave gravada pelo banco (`atualizarSettingDaOrganizacao`, D-132) para
+ * preservar o resto do jsonb, e auditoria só quando muda.
  */
 import { revalidatePath } from "next/cache";
 

@@ -40,3 +40,32 @@ export function aplicarSetting(
   else atual[folha] = structuredClone(valor);
   return raiz;
 }
+
+/** Argumentos de `fn_atualizar_settings_da_organizacao_em_lote` (1072). */
+export interface ChamadaDoLote {
+  p_org: string;
+  p_pares: Array<{ caminho: string[]; valor: unknown }>;
+}
+
+/**
+ * Dublê da função em lote: aplica os pares em ordem sobre uma cópia e só
+ * devolve o resultado se TODOS passarem — um par inválido lança e o objeto de
+ * quem chamou fica intacto, como o UPDATE único do banco. Par sem a chave
+ * `valor` é recusado, como na função.
+ */
+export function aplicarLote(
+  settings: Record<string, unknown>,
+  pares: ChamadaDoLote["p_pares"],
+): Record<string, unknown> {
+  if (!Array.isArray(pares) || pares.length < 1 || pares.length > 32) {
+    throw new Error("setting_da_organizacao_pares_invalidos");
+  }
+  let atual = structuredClone(settings ?? {}) as Record<string, unknown>;
+  for (const par of pares) {
+    if (!par || !Object.hasOwn(par, "valor") || !Array.isArray(par.caminho)) {
+      throw new Error("setting_da_organizacao_pares_invalidos");
+    }
+    atual = aplicarSetting(atual, par.caminho, par.valor);
+  }
+  return atual;
+}

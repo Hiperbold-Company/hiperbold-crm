@@ -25,8 +25,8 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * quando a troca acontece; pedir o provedor que já está valendo não é mutação.
  *
  * `organizations` só aceita escrita de platform admin pela RLS, então a escrita
- * é pelo admin client com `.eq("id", orgId)` da sessão, e em MERGE: `settings`
- * é jsonb compartilhado (precedente: `lib/ai/pontos/padrao-da-organizacao.ts`).
+ * é pelo admin client com o `orgId` da sessão, e só a própria folha, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132): `settings` é jsonb compartilhado.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";

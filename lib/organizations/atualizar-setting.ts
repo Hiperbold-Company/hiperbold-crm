@@ -34,3 +34,32 @@ export async function atualizarSettingDaOrganizacao(
   if (Number(data ?? 0) < 1) return { ok: false, motivo: "organizacao_nao_encontrada" };
   return { ok: true };
 }
+
+/** Um par do lote: o caminho da chave e o valor (nulo remove a chave). */
+export interface ParDoSetting {
+  caminho: string[];
+  valor: unknown;
+}
+
+/**
+ * Grava VÁRIAS chaves de `organizations.settings` numa gravação só
+ * (`fn_atualizar_settings_da_organizacao_em_lote`, 1072): os pares entram
+ * todos ou nenhum, com a linha travada. Use quando o formulário salva mais de
+ * uma folha de uma vez — chamar `atualizarSettingDaOrganizacao` em laço deixaria
+ * metade gravada se uma chamada do meio falhasse.
+ */
+export async function atualizarSettingsDaOrganizacaoEmLote(
+  admin: SupabaseClient,
+  organizationId: string,
+  pares: ParDoSetting[],
+): Promise<ResultadoDoSetting> {
+  const { data, error } = await admin.rpc("fn_atualizar_settings_da_organizacao_em_lote", {
+    p_org: organizationId,
+    // `valor ?? null`: o JSON.stringify do cliente descartaria `undefined`, e a
+    // função recusa par sem a chave `valor`.
+    p_pares: pares.map((p) => ({ caminho: p.caminho, valor: p.valor ?? null })),
+  });
+  if (error) return { ok: false, motivo: "banco", detalhe: error.message };
+  if (Number(data ?? 0) < 1) return { ok: false, motivo: "organizacao_nao_encontrada" };
+  return { ok: true };
+}

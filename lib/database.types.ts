@@ -17456,6 +17456,10 @@ export type Database = {
         Args: { p_caminho: string[]; p_org: string; p_valor: Json };
         Returns: number;
       };
+      fn_atualizar_settings_da_organizacao_em_lote: {
+        Args: { p_org: string; p_pares: Json };
+        Returns: number;
+      };
       fn_authorize_ai_form_capture: {
         Args: {
           p_contact_id: string;
@@ -18472,6 +18476,17 @@ export type Database = {
           p_desativado: boolean;
           p_org: string;
           p_origem: string;
+        };
+        Returns: number;
+      };
+      fn_definir_servidor_mcp_externo: {
+        Args: {
+          p_chave_encrypted: string | null;
+          p_chave_iv: string | null;
+          p_chave_last4: string | null;
+          p_chave_tag: string | null;
+          p_endpoint: string | null;
+          p_org: string;
         };
         Returns: number;
       };

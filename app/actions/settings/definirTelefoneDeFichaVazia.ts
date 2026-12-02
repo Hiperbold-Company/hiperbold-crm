@@ -16,12 +16,12 @@
  * `organizations` casa ZERO linhas e devolve sucesso — o defeito clássico que a
  * action da 0262 documenta. O id vem de `resolveActiveOrg`, nunca de argumento.
  *
- * ⚠️ NÃO EXISTE RPC para esta chave, e é por isso que a gravação é
- * ler-mesclar-gravar no jsonb: nenhuma migration acompanha a entrega (o próprio
- * mantenedor apontou que `settings` é jsonb e não precisa de uma). A
- * consequência está tratada: `settings` é COMPARTILHADO, então a mescla
- * preserva as outras chaves — `crm.cliente_pela_agenda`, `routing`,
- * `visibility_mode`, `art15` e o que mais estiver lá.
+ * Nenhuma migration acompanha a entrega (o próprio mantenedor apontou que
+ * `settings` é jsonb e não precisa de uma). `settings` é COMPARTILHADO: só a
+ * folha `crm.telefone_de_ficha_vazia` é gravada, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132), e as outras chaves —
+ * `crm.cliente_pela_agenda`, `routing`, `visibility_mode`, `art15` e o que mais
+ * estiver lá — nunca voltam do Node.
  *
  * O gate é `admin`, o mesmo de `settings/marca` e de Conversões: a decisão
  * muda o que o SISTEMA grava na ficha de um cliente sem ninguém conferir.

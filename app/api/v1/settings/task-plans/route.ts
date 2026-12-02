@@ -2,8 +2,8 @@
  * GET   /api/v1/settings/task-plans — os planos de tarefa da organização.
  * PATCH /api/v1/settings/task-plans — grava (manager+).
  *
- * Mesma forma da rota de campanhas (`settings/campanhas`): merge NÃO destrutivo
- * do jsonb `organizations.settings`, preservando as demais chaves. Sobrescrever
+ * Só a chave `task_plans` de `organizations.settings` é gravada, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132), preservando as demais. Sobrescrever
  * o objeto inteiro apagaria `campanhas`, `routing` e o resto — e o estrago só
  * apareceria na próxima vez que alguém precisasse deles.
  *

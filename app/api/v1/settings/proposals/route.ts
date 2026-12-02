@@ -8,7 +8,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
+import { atualizarSettingsDaOrganizacaoEmLote } from "@/lib/organizations/atualizar-setting";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 
@@ -76,17 +76,18 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   const supabase = createAdminClient();
   // N2 — merge raso sobre o `proposals` já gravado (não substituição cega):
   // a tela antiga manda só os 3 campos de sempre; sem isto, cada salvar dela
-  // apagaria o `followup_dias` de volta para o default. Cada campo enviado é
-  // gravado na própria folha `proposals.<campo>` pelo banco (D-132): nem o
-  // `settings` nem o `proposals` inteiros voltam do Node, e o
-  // `modelos_ocultos` que a tela de modelos grava ao lado nunca é sobrescrito.
-  // `default_conditions: null` remove a folha (a função do banco não guarda
-  // null); quem lê já trata ausente como "sem condições".
-  for (const [campo, valor] of Object.entries(parsed.data)) {
-    if (valor === undefined) continue;
-    const gravado = await atualizarSettingDaOrganizacao(supabase, authz.org.orgId, ["proposals", campo], valor);
-    if (!gravado.ok) return fail("internal_error", t("Falha ao salvar."), 500, { requestId });
-  }
+  // apagaria o `followup_dias` de volta para o default. Cada campo enviado vai
+  // para a própria folha `proposals.<campo>`, todas numa gravação só pelo banco
+  // (D-132, 1072): entram juntas ou nenhuma, nem o `settings` nem o `proposals`
+  // inteiros voltam do Node, e o `modelos_ocultos` que a tela de modelos grava
+  // ao lado nunca é sobrescrito. `default_conditions: null` remove a folha (a
+  // função do banco não guarda null); quem lê já trata ausente como "sem
+  // condições".
+  const pares = Object.entries(parsed.data)
+    .filter(([, valor]) => valor !== undefined)
+    .map(([campo, valor]) => ({ caminho: ["proposals", campo], valor }));
+  const gravado = await atualizarSettingsDaOrganizacaoEmLote(supabase, authz.org.orgId, pares);
+  if (!gravado.ok) return fail("internal_error", t("Falha ao salvar."), 500, { requestId });
 
   void audit({
     action: "proposals.config_changed", actorUserId: authz.user.id, organizationId: authz.org.orgId,

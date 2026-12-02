@@ -3,9 +3,9 @@
  * PATCH /api/v1/settings/assinatura — grava (manager+).
  *
  * A porta que faltava: sem ela, `organizations.settings.assinatura_mensagens`
- * só ligava por SQL. Mesma forma de `settings/campanhas`: merge NÃO destrutivo
- * do jsonb, preservando as demais chaves, e leitura que falhou PARA a gravação
- * (tratá-la como `{}` regravaria o settings inteiro só com esta chave).
+ * só ligava por SQL. Só a própria chave é gravada, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132): as demais chaves do jsonb nunca
+ * voltam do Node.
  */
 import { randomUUID } from "node:crypto";
 

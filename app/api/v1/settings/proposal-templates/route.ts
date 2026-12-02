@@ -69,15 +69,22 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   // Desligar um modelo da plataforma: some do seletor e da lista da IA, mas
   // continua resolvendo para propostas que já o usam. Guardado em
-  // `settings.proposals.modelos_ocultos`, por MERGE — nunca sobrescrever
-  // `settings` nem `settings.proposals` (o mesmo cuidado do PATCH de
-  // `settings/proposals`, que manda só os campos dele).
+  // `settings.proposals.modelos_ocultos`, só essa folha, pelo banco (D-132) —
+  // nunca sobrescrever `settings` nem `settings.proposals` (o mesmo cuidado do
+  // PATCH de `settings/proposals`, que manda só os campos dele).
   if (parsed.data.acao === "ocultar" || parsed.data.acao === "mostrar") {
     const slug = parsed.data.slug;
     if (!Object.hasOwn(ROTULO_DO_MODELO, slug)) {
       return fail("validation_failed", t("Modelo desconhecido."), 422, { requestId });
     }
-    const { data: atual } = await admin.from("organizations").select("settings").eq("id", orgId).maybeSingle();
+    const { data: atual, error: erroLeitura } = await admin
+      .from("organizations")
+      .select("settings")
+      .eq("id", orgId)
+      .maybeSingle();
+    // Sem a leitura, a lista seria montada do zero e reexibiria todos os
+    // modelos ocultos: falha sem gravar.
+    if (erroLeitura) return fail("internal_error", t("Falha ao salvar."), 500, { requestId });
     const bruto = (atual as { settings?: unknown } | null)?.settings;
     const settingsAtual = bruto && typeof bruto === "object" && !Array.isArray(bruto) ? (bruto as Record<string, unknown>) : {};
     const brutoPropostas = settingsAtual.proposals;

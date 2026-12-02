@@ -8,10 +8,9 @@
  * SQL preenchia os campos — na prática, toda organização de Portugal imprimia
  * "não informado pelo controlador" nas três alíneas.
  *
- * Mesma forma de `settings/assinatura`: merge NÃO destrutivo do jsonb (preserva
- * as demais chaves de `settings`), leitura que falhou PARA a gravação — tratá-la
- * como `{}` regravaria o settings inteiro só com esta chave —, e o PRÓPRIO
- * `art15SettingsSchema` como validação. Os limites (2000, 2000 e 500) moram num
+ * Mesma forma de `settings/assinatura`: só a chave `art15` é gravada, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132), sem que as demais chaves de
+ * `settings` voltem do Node, e o PRÓPRIO `art15SettingsSchema` como validação. Os limites (2000, 2000 e 500) moram num
  * lugar só, ao lado de quem os lê no PDF: a tela repete o limite na
  * `maxLength`, mas quem RECUSA é o schema.
  *
