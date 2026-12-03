@@ -176,6 +176,6 @@ export function legendaDaCampanhaQuePrende(
   return t(
     "Já está na campanha “{campanha}” ({estado}) — conclua ou cancele essa campanha para liberar o contato",
   )
-    .replace("{campanha}", prende.nome)
-    .replace("{estado}", rotuloDoEstadoNaLegenda(prende.status, t).toLowerCase());
+    .replace("{campanha}", () => prende.nome)
+    .replace("{estado}", () => rotuloDoEstadoNaLegenda(prende.status, t).toLowerCase());
 }
