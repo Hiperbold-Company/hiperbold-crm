@@ -22,6 +22,9 @@ import { motivoDoErro, sql } from "./psql-transporte";
  *   6. reaplicar a migration não quebra, e a limpeza do arquivo do webhook WAHA tira o token, troca a
  *      assinatura pelo hash e tira os cabeçalhos — sem tocar nas outras fontes e sem hash duplo.
  *
+ * As migrations 1081 e 1082 estendem o mesmo gatilho (demais chaves de roteamento; desarquivar) — ver
+ * os blocos próprios no fim do arquivo.
+ *
  * Roda via `pnpm test:db tests/invariants/roteamento-do-webhook-so-pelo-servidor.test.ts`.
  */
 
@@ -35,6 +38,10 @@ const LOG_GENERICO = U(21);
 const SESSAO = "org_1080a000_sonda";
 const MENSAGEM = "o roteamento do webhook da conexão só pode ser gravado pelo servidor";
 
+const migration1082 = readFileSync(
+  join(process.cwd(), "supabase/migrations/20261203170000_1082_desarquivar_conexao_so_pelo_servidor.sql"),
+  "utf8",
+);
 const migration1081 = readFileSync(
   join(process.cwd(), "supabase/migrations/20261203150000_1081_demais_chaves_de_roteamento_so_pelo_servidor.sql"),
   "utf8",
@@ -337,7 +344,7 @@ const ESTADO_1081 = `select '${MARCA}' || coalesce(meta_social_account_id, 'nulo
 describe("1081: o gatilho cobre as demais chaves", () => {
   it("a lista de colunas do gatilho traz as cinco chaves novas depois das quatro da 1080", () => {
     const linhas = servidor(`
-      select '${MARCA}' || (pg_get_triggerdef(t.oid) like '%UPDATE OF provider, waha_session_name, webhook_path_token, webhook_secret_encrypted, meta_social_account_id, meta_social_platform, datafy_phone_number_id, wacalls_session_id, uazapi_instance_id ON%')::text
+      select '${MARCA}' || (pg_get_triggerdef(t.oid) like '%UPDATE OF provider, waha_session_name, webhook_path_token, webhook_secret_encrypted, meta_social_account_id, meta_social_platform, datafy_phone_number_id, wacalls_session_id, uazapi_instance_id%')::text
         from pg_trigger t
        where t.tgrelid = 'public.channel_sessions'::regclass
          and t.tgname = 'trg_channel_sessions_trava_roteamento_do_webhook';
@@ -483,5 +490,168 @@ describe("1081: o servidor grava as demais chaves", () => {
       rollback;
     `);
     expect(linhas).toEqual(["inseriu|1"]);
+  });
+});
+
+/**
+ * Migration 1082 (D-249 item 1b): a sessão não DESARQUIVA a conexão. Sem mudar chave nenhuma, pôr
+ * `archived_at = null` na linha antiga de uma conta que já foi para outra organização (e lá também foi
+ * arquivada) fazia o webhook voltar a achar a linha da organização antiga. Arquivar segue permitido: a
+ * exclusão de conexão WAHA arquiva pelo cliente do usuário.
+ */
+const MENSAGEM_1082 = "a conexão arquivada só pode ser reativada pelo servidor";
+const ARQUIVAR_PELO_SERVIDOR = `update public.channel_sessions set archived_at = '2026-01-01T00:00:00Z' where id = '${LINHA}';`;
+const ESTADO_1082 = `select '${MARCA}' || coalesce(to_char(archived_at at time zone 'UTC', 'YYYY-MM-DD'), 'nulo') || '|' || coalesce(display_name, 'nulo')
+  from public.channel_sessions where id = '${LINHA}';`;
+
+describe("1082: o gatilho cobre archived_at", () => {
+  it("a lista de colunas do gatilho termina em archived_at, depois das nove da 1080/1081", () => {
+    const linhas = servidor(`
+      select '${MARCA}' || (pg_get_triggerdef(t.oid) like '%UPDATE OF provider, waha_session_name, webhook_path_token, webhook_secret_encrypted, meta_social_account_id, meta_social_platform, datafy_phone_number_id, wacalls_session_id, uazapi_instance_id, archived_at ON%')::text
+        from pg_trigger t
+       where t.tgrelid = 'public.channel_sessions'::regclass
+         and t.tgname = 'trg_channel_sessions_trava_roteamento_do_webhook';
+    `);
+    expect(linhas).toEqual(["true"]);
+  });
+
+  it("a migration 1082 reaplica sem erro, deixa um gatilho só e a função fechada", () => {
+    const linhas = servidor(`
+      begin;
+      ${migration1082}
+      ${migration1082}
+      select '${MARCA}gatilhos|' || count(*) from pg_trigger
+       where tgrelid = 'public.channel_sessions'::regclass and tgname = 'trg_channel_sessions_trava_roteamento_do_webhook';
+      select '${MARCA}anon|' || has_function_privilege('anon', 'public.fn_channel_sessions_trava_roteamento_do_webhook()', 'execute')::text;
+      select '${MARCA}authenticated|' || has_function_privilege('authenticated', 'public.fn_channel_sessions_trava_roteamento_do_webhook()', 'execute')::text;
+      select '${MARCA}invoker|' || (not prosecdef)::text from pg_proc where oid = 'public.fn_channel_sessions_trava_roteamento_do_webhook()'::regprocedure;
+      rollback;
+    `);
+    expect(linhas).toEqual(["gatilhos|1", "anon|false", "authenticated|false", "invoker|true"]);
+  });
+});
+
+describe("1082: o admin da organização NÃO desarquiva", () => {
+  it("UPDATE de archived_at para nulo numa linha arquivada é recusado com 42501", () => {
+    const erro = erroDe(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      ${ARQUIVAR_PELO_SERVIDOR}
+      ${comoAdmin}
+      update public.channel_sessions set archived_at = null where id = '${LINHA}';
+      rollback;
+    `);
+    expect(erro, "o admin desarquivou a conexão").not.toBeNull();
+    expect(erro).toContain(MENSAGEM_1082);
+  });
+
+  it("desarquivar junto com outra coluna também é recusado", () => {
+    const erro = erroDe(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      ${ARQUIVAR_PELO_SERVIDOR}
+      ${comoAdmin}
+      update public.channel_sessions set archived_at = null, display_name = 'Voltei', status = 'WORKING' where id = '${LINHA}';
+      rollback;
+    `);
+    expect(erro).toContain(MENSAGEM_1082);
+  });
+
+  it("controle: na MESMA sessão o admin arquiva e edita a linha arquivada, mas não a desarquiva", () => {
+    const linhas = servidor(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      ${comoAdmin}
+      with u as (update public.channel_sessions set archived_at = '2026-02-02T00:00:00Z' where id = '${LINHA}' returning 1)
+      select '${MARCA}arquivou|' || count(*) from u;
+      with u as (update public.channel_sessions set display_name = 'Arquivada 1082' where id = '${LINHA}' returning 1)
+      select '${MARCA}editou|' || count(*) from u;
+      with u as (update public.channel_sessions set archived_at = '2026-03-03T00:00:00Z' where id = '${LINHA}' returning 1)
+      select '${MARCA}trocou_data|' || count(*) from u;
+      do $$
+      begin
+        begin
+          update public.channel_sessions set archived_at = null where id = '${LINHA}';
+        exception when insufficient_privilege then
+          null;
+        end;
+      end
+      $$;
+      reset role;
+      ${ESTADO_1082}
+      rollback;
+    `);
+    expect(linhas).toEqual(["arquivou|1", "editou|1", "trocou_data|1", "2026-03-03|Arquivada 1082"]);
+  });
+
+  it("controle: numa linha ativa, regravar archived_at = null (nulo para nulo) passa", () => {
+    const linhas = servidor(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      ${comoAdmin}
+      with u as (update public.channel_sessions set archived_at = null, display_name = 'Ativa 1082' where id = '${LINHA}' returning 1)
+      select '${MARCA}regravou|' || count(*) from u;
+      reset role;
+      ${ESTADO_1082}
+      rollback;
+    `);
+    expect(linhas).toEqual(["regravou|1", "nulo|Ativa 1082"]);
+  });
+
+  it("anon não desarquiva", () => {
+    const linhas = servidor(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      ${ARQUIVAR_PELO_SERVIDOR}
+      ${comoAnon}
+      do $$
+      begin
+        begin
+          update public.channel_sessions set archived_at = null where id = '${LINHA}';
+        exception when insufficient_privilege then
+          null;
+        end;
+      end
+      $$;
+      reset role;
+      ${ESTADO_1082}
+      rollback;
+    `);
+    expect(linhas).toEqual(["2026-01-01|Sonda 1080"]);
+  });
+});
+
+describe("1082: o servidor desarquiva", () => {
+  it("service_role desarquiva", () => {
+    const linhas = servidor(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      ${ARQUIVAR_PELO_SERVIDOR}
+      ${comoServico}
+      update public.channel_sessions set archived_at = null where id = '${LINHA}';
+      reset role;
+      ${ESTADO_1082}
+      rollback;
+    `);
+    expect(linhas).toEqual(["nulo|Sonda 1080"]);
+  });
+
+  it("a conexão direta (sem SET ROLE) também desarquiva", () => {
+    const linhas = servidor(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      ${ARQUIVAR_PELO_SERVIDOR}
+      update public.channel_sessions set archived_at = null where id = '${LINHA}';
+      ${ESTADO_1082}
+      rollback;
+    `);
+    expect(linhas).toEqual(["nulo|Sonda 1080"]);
   });
 });
