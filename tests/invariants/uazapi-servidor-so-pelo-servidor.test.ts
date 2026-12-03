@@ -124,9 +124,12 @@ describe("channel_sessions.uazapi_base_url: authenticated admin não grava", () 
   });
 
   it("INSERT de conexão já com uazapi_base_url é recusado", () => {
+    // Desde a 1081 (D-249) o gatilho da 1080/1081 recusa antes (dispara em ordem alfabética, e a linha
+    // traz `uazapi_instance_id`). Ele é desligado SÓ nesta transação (rollback), para medir a 0914.
     const erro = erroDe(`
       begin;
       ${fixture()}
+      alter table public.channel_sessions disable trigger trg_channel_sessions_trava_roteamento_do_webhook;
       ${comoAdminAuthenticated()}
       insert into public.channel_sessions
         (organization_id, provider, uazapi_instance_id, uazapi_base_url, webhook_secret_encrypted)
@@ -145,7 +148,12 @@ describe("channel_sessions.uazapi_base_url: authenticated admin não grava", () 
       update public.channel_sessions set display_name = 'Renomeada' where id = '${SESSAO_UAZAPI}';
       -- Mesmo valor na coluna vigiada: não é mudança, passa.
       update public.channel_sessions set uazapi_base_url = uazapi_base_url where id = '${SESSAO_UAZAPI}';
-      -- 'wacalls': desde a 1080 a sessão não cria linha WAHA.
+      -- 'wacalls': desde a 1080 a sessão não cria linha WAHA. E desde a 1081 (D-249) não insere linha
+      -- com chave de roteamento nenhuma (o CHECK de provedor exige uma): o gatilho da 1080/1081 é
+      -- desligado SÓ nesta transação (rollback), para o controle medir a trava da 0914.
+      reset role;
+      alter table public.channel_sessions disable trigger trg_channel_sessions_trava_roteamento_do_webhook;
+      ${comoAdminAuthenticated()}
       insert into public.channel_sessions (id, organization_id, provider, wacalls_session_id, webhook_secret_encrypted)
         values ('${SESSAO_OUTRA}', '${ORG}', 'wacalls', 'inv-uazapi-outra', '\\x00'::bytea);
       reset role;

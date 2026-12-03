@@ -29,7 +29,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { despareaVoz } from "@/lib/voice/desparear";
 import { getWacallsClient, wacallsFriendlyError } from "@/lib/wacalls/client";
 
@@ -65,9 +65,12 @@ export async function DELETE(): Promise<Response> {
     );
   }
 
-  const supabase = await createClient();
+  // Pelo cliente de serviço: desparear zera `wacalls_session_id`, que a sessão do usuário não grava
+  // (migration 1081, D-249). Depois de `requireSupportWrite` e `requireRole("admin")`, e
+  // `despareaVoz` filtra pela organização ativa.
+  const admin = createAdminClient();
   try {
-    const resultado = await despareaVoz(supabase, wacalls, org.orgId);
+    const resultado = await despareaVoz(admin, wacalls, org.orgId);
 
     if (resultado.desapareado) {
       void audit({

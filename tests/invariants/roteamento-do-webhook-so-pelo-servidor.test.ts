@@ -35,6 +35,10 @@ const LOG_GENERICO = U(21);
 const SESSAO = "org_1080a000_sonda";
 const MENSAGEM = "o roteamento do webhook da conexão só pode ser gravado pelo servidor";
 
+const migration1081 = readFileSync(
+  join(process.cwd(), "supabase/migrations/20261203150000_1081_demais_chaves_de_roteamento_so_pelo_servidor.sql"),
+  "utf8",
+);
 const migration = readFileSync(
   join(process.cwd(), "supabase/migrations/20261203120000_1080_roteamento_do_webhook_so_pelo_servidor.sql"),
   "utf8",
@@ -175,18 +179,19 @@ describe("1080: o admin da organização NÃO muda o roteamento", () => {
     expect(erro).toContain(MENSAGEM);
   });
 
-  it("controle: a linha de voz que a rota de pareamento insere pela sessão continua passando", () => {
-    const linhas = servidor(`
+  // Até a 1081 este caso era o controle "a linha de voz que a rota de pareamento insere pela sessão
+  // continua passando". Desde a 1081 (D-249) `wacalls_session_id` também é chave de roteamento: a rota
+  // de pareamento grava pelo cliente de serviço, e a sessão é recusada.
+  it("1081: a linha de voz com wacalls_session_id inserida pela sessão é recusada", () => {
+    const erro = erroDe(`
       begin;
       ${fixture}
       ${comoAdmin}
-      with i as (
-        insert into public.channel_sessions (organization_id, provider, wacalls_session_id, status, webhook_secret_encrypted)
-          values ('${ORG}', 'wacalls', 'wc-1080-ok', 'STARTING', '\\x00'::bytea) returning 1)
-      select '${MARCA}inseriu|' || count(*) from i;
+      insert into public.channel_sessions (organization_id, provider, wacalls_session_id, status, webhook_secret_encrypted)
+        values ('${ORG}', 'wacalls', 'wc-1080-ok', 'STARTING', '\\x00'::bytea);
       rollback;
     `);
-    expect(linhas).toEqual(["inseriu|1"]);
+    expect(erro).toContain(MENSAGEM);
   });
 });
 
@@ -294,5 +299,189 @@ describe("1080: reaplicar e limpar o arquivo do webhook WAHA", () => {
       `waha|nulo|${hash}|{"content-type": "application/json"}`,
       "gatilhos|1",
     ]);
+  });
+});
+
+/**
+ * Migration 1081 (D-249 item 1): o mesmo ataque pelas demais chaves de roteamento. O admin não grava,
+ * na própria linha, a conta do Instagram/Messenger (`meta_social_account_id` + `meta_social_platform`,
+ * pelas quais o webhook único acha a conexão), a sessão de voz (`wacalls_session_id`, pela qual a ponte
+ * de eventos acha a organização), o número do canal parceiro (`datafy_phone_number_id`) nem a instância
+ * UAZAPI (`uazapi_instance_id`) de outra organização. `zernio_account_id`/`meta_phone_number_id` são
+ * da 9093/9104 (`canal-ligacao-ao-provedor-e-do-servidor`) e `uazapi_base_url` da 0914.
+ */
+const chaves1081: Array<[string, string]> = [
+  ["meta_social_account_id", `meta_social_account_id = 'IG-DE-OUTRA-ORG'`],
+  ["meta_social_platform", `meta_social_platform = 'instagram'`],
+  ["datafy_phone_number_id", `datafy_phone_number_id = 'pn-de-outra-org'`],
+  ["wacalls_session_id", `wacalls_session_id = 'wc-de-outra-org'`],
+  ["uazapi_instance_id", `uazapi_instance_id = 'inst-de-outra-org'`],
+];
+
+/**
+ * INSERT pela sessão com UMA chave preenchida. O gatilho é BEFORE e roda antes do CHECK de provedor:
+ * se ele não recusasse, o erro seria o do CHECK (23514), e a asserção pela mensagem reprovaria.
+ */
+const insercoes1081: Array<[string, string, string, string]> = [
+  ["meta_social_account_id", "meta_social", "meta_social_account_id", "'IG-DE-OUTRA-ORG'"],
+  ["meta_social_platform", "meta_social", "meta_social_platform", "'messenger'"],
+  ["datafy_phone_number_id", "datafy", "datafy_phone_number_id", "'pn-de-outra-org'"],
+  ["wacalls_session_id", "wacalls", "wacalls_session_id", "'wc-de-outra-org'"],
+  ["uazapi_instance_id", "uazapi", "uazapi_instance_id", "'inst-de-outra-org'"],
+];
+
+const ESTADO_1081 = `select '${MARCA}' || coalesce(meta_social_account_id, 'nulo') || '|' || coalesce(meta_social_platform, 'nulo')
+    || '|' || coalesce(datafy_phone_number_id, 'nulo') || '|' || coalesce(wacalls_session_id, 'nulo') || '|' || coalesce(uazapi_instance_id, 'nulo')
+  from public.channel_sessions where id = '${LINHA}';`;
+
+describe("1081: o gatilho cobre as demais chaves", () => {
+  it("a lista de colunas do gatilho traz as cinco chaves novas depois das quatro da 1080", () => {
+    const linhas = servidor(`
+      select '${MARCA}' || (pg_get_triggerdef(t.oid) like '%UPDATE OF provider, waha_session_name, webhook_path_token, webhook_secret_encrypted, meta_social_account_id, meta_social_platform, datafy_phone_number_id, wacalls_session_id, uazapi_instance_id ON%')::text
+        from pg_trigger t
+       where t.tgrelid = 'public.channel_sessions'::regclass
+         and t.tgname = 'trg_channel_sessions_trava_roteamento_do_webhook';
+    `);
+    expect(linhas).toEqual(["true"]);
+  });
+
+  it("a migration 1081 reaplica sem erro e deixa um gatilho só", () => {
+    const linhas = servidor(`
+      begin;
+      ${migration1081}
+      ${migration1081}
+      select '${MARCA}gatilhos|' || count(*) from pg_trigger
+       where tgrelid = 'public.channel_sessions'::regclass and tgname = 'trg_channel_sessions_trava_roteamento_do_webhook';
+      select '${MARCA}anon|' || has_function_privilege('anon', 'public.fn_channel_sessions_trava_roteamento_do_webhook()', 'execute')::text;
+      rollback;
+    `);
+    expect(linhas).toEqual(["gatilhos|1", "anon|false"]);
+  });
+});
+
+describe("1081: o admin da organização NÃO muda as demais chaves de roteamento", () => {
+  it.each(chaves1081)("UPDATE de %s é recusado com 42501", (_nome, atribuicao) => {
+    const erro = erroDe(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      ${comoAdmin}
+      update public.channel_sessions set ${atribuicao} where id = '${LINHA}';
+      rollback;
+    `);
+    expect(erro, `o admin conseguiu gravar ${atribuicao}`).not.toBeNull();
+    expect(erro).toContain(MENSAGEM);
+  });
+
+  it("UPDATE que zera wacalls_session_id também é recusado (o desparear grava pelo serviço)", () => {
+    const erro = erroDe(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      update public.channel_sessions set wacalls_session_id = 'wc-propria' where id = '${LINHA}';
+      ${comoAdmin}
+      update public.channel_sessions set wacalls_session_id = null where id = '${LINHA}';
+      rollback;
+    `);
+    expect(erro).toContain(MENSAGEM);
+  });
+
+  it.each(insercoes1081)("INSERT com %s pela sessão é recusado", (_nome, provider, colunas, valores) => {
+    const erro = erroDe(`
+      begin;
+      ${fixture}
+      ${comoAdmin}
+      insert into public.channel_sessions (organization_id, provider, ${colunas}, webhook_secret_encrypted)
+        values ('${ORG}', '${provider}', ${valores}, '\\x00'::bytea);
+      rollback;
+    `);
+    expect(erro, `o admin inseriu linha com ${colunas}`).not.toBeNull();
+    expect(erro).toContain(MENSAGEM);
+  });
+
+  it("controle: na MESMA sessão o admin edita outra coluna e reescreve as chaves com o MESMO valor", () => {
+    const linhas = servidor(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      update public.channel_sessions set wacalls_session_id = 'wc-propria', datafy_phone_number_id = 'pn-proprio' where id = '${LINHA}';
+      ${comoAdmin}
+      with u as (update public.channel_sessions set display_name = 'Renomeada 1081' where id = '${LINHA}' returning 1)
+      select '${MARCA}editou|' || count(*) from u;
+      with u as (
+        update public.channel_sessions
+           set meta_social_account_id = meta_social_account_id, meta_social_platform = meta_social_platform,
+               datafy_phone_number_id = datafy_phone_number_id, wacalls_session_id = wacalls_session_id,
+               uazapi_instance_id = uazapi_instance_id
+         where id = '${LINHA}' returning 1)
+      select '${MARCA}mesmo_valor|' || count(*) from u;
+      reset role;
+      ${ESTADO_1081}
+      rollback;
+    `);
+    expect(linhas).toEqual(["editou|1", "mesmo_valor|1", "nulo|nulo|pn-proprio|wc-propria|nulo"]);
+  });
+
+  it.each(chaves1081)("anon: UPDATE de %s deixa a linha intacta", (_nome, atribuicao) => {
+    const linhas = servidor(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      ${comoAnon}
+      do $$
+      begin
+        begin
+          update public.channel_sessions set ${atribuicao} where id = '${LINHA}';
+        exception when insufficient_privilege then
+          null;
+        end;
+      end
+      $$;
+      reset role;
+      ${ESTADO_1081}
+      rollback;
+    `);
+    expect(linhas).toEqual(["nulo|nulo|nulo|nulo|nulo"]);
+  });
+});
+
+describe("1081: o servidor grava as demais chaves", () => {
+  it("service_role muda as cinco chaves", () => {
+    const linhas = servidor(`
+      begin;
+      ${fixture}
+      ${linhaWaha}
+      ${comoServico}
+      update public.channel_sessions
+         set meta_social_account_id = 'IG-1081', meta_social_platform = 'instagram', datafy_phone_number_id = 'pn-1081',
+             wacalls_session_id = 'wc-1081', uazapi_instance_id = 'inst-1081'
+       where id = '${LINHA}';
+      reset role;
+      ${ESTADO_1081}
+      rollback;
+    `);
+    expect(linhas).toEqual(["IG-1081|instagram|pn-1081|wc-1081|inst-1081"]);
+  });
+
+  it.each(insercoes1081)("service_role insere linha com %s", (_nome, provider) => {
+    // Para o CHECK de provedor passar, cada linha leva a referência completa do provedor.
+    const completa: Record<string, [string, string]> = {
+      meta_social: ["meta_social_account_id, meta_social_platform", "'IG-1081-i', 'instagram'"],
+      datafy: ["datafy_phone_number_id", "'pn-1081-i'"],
+      wacalls: ["wacalls_session_id", "'wc-1081-i'"],
+      uazapi: ["uazapi_instance_id, uazapi_base_url", "'inst-1081-i', 'https://x.exemplo.com'"],
+    };
+    const [colunas, valores] = completa[provider]!;
+    const linhas = servidor(`
+      begin;
+      ${fixture}
+      ${comoServico}
+      with i as (
+        insert into public.channel_sessions (organization_id, provider, ${colunas}, webhook_secret_encrypted, archived_at)
+          values ('${ORG}', '${provider}', ${valores}, '\\x00'::bytea, now()) returning 1)
+      select '${MARCA}inseriu|' || count(*) from i;
+      rollback;
+    `);
+    expect(linhas).toEqual(["inseriu|1"]);
   });
 });

@@ -50,6 +50,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { exigirVozLigada } from "@/lib/voice/guarda";
 import {
@@ -132,6 +133,12 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const supabase = await createClient();
+  // A sessão do usuário NÃO grava `wacalls_session_id` (migration 1081, D-249): a chave diz de qual
+  // organização são os eventos e as chamadas da sessão de voz, e o admin que a escolhesse ganharia as
+  // de outra organização. As escritas abaixo vão pelo cliente de serviço, DEPOIS de
+  // `requireSupportWrite` e `requireRole("admin")` (que cobra o MFA), sempre com `organization_id`
+  // da organização ativa, nunca do corpo.
+  const admin = createAdminClient();
 
   // ⚠️ O CONSENTIMENTO É EXIGIDO AQUI, e este é o lugar certo: parear é o ato
   // que CRIA a exposição — a partir dele existe um segundo aparelho vinculado
@@ -205,12 +212,12 @@ export async function POST(request: Request): Promise<Response> {
         last_status_change_at: agora,
       };
       const { error: recErr } = channelSessionId
-        ? await supabase
+        ? await admin
             .from("channel_sessions")
             .update(vinculo)
             .eq("id", channelSessionId)
             .eq("organization_id", activeOrg.orgId)
-        : await supabase.from("channel_sessions").insert({
+        : await admin.from("channel_sessions").insert({
             organization_id: activeOrg.orgId,
             provider: "wacalls",
             webhook_secret_encrypted: Buffer.from([0]),
@@ -237,7 +244,7 @@ export async function POST(request: Request): Promise<Response> {
     criadaSemRegistro = wacallsSessionId;
 
     if (channelSessionId) {
-      const { error: updErr } = await supabase
+      const { error: updErr } = await admin
         .from("channel_sessions")
         .update({ wacalls_session_id: wacallsSessionId, status: "STARTING" })
         .eq("id", channelSessionId)
@@ -255,7 +262,7 @@ export async function POST(request: Request): Promise<Response> {
       // 'NOWEB' da coluna, que não significa nada pra este provider mas
       // satisfaz o CHECK. Mesmo padrão do canal oficial/parceiro, que
       // também não grava `engine`.
-      const { data: inserted, error: insertErr } = await supabase
+      const { data: inserted, error: insertErr } = await admin
         .from("channel_sessions")
         .insert({
           organization_id: activeOrg.orgId,
