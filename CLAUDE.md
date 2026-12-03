@@ -141,7 +141,7 @@ DeskcommCRM é um sistema operacional de vendas open source com agentes de IA na
 - Action audit obrigatória: `lgpd.data_request_received`, `lgpd.export_generated`, `lgpd.redact_executed`, `lgpd.consent_changed`
 
 ### WAHA
-- Imagem NOWEB pinada por arquitetura: `latest-2026.7.2` em x86 e `noweb-arm-2026.7.2` em ARM64. A prova local criou duas sessões CORE simultâneas até `SCAN_QR_CODE`; não prova pairing, duas contas `WORKING` nem envio. Não bloquear segunda sessão por tier: conferir resposta estruturada e pós-condição da operação.
+- Imagem NOWEB pinada por arquitetura: `latest-2026.10.1` em x86 e `noweb-arm-2026.10.1` em ARM64, com `WAHA_NOWEB_WA_VERSION=auto-web` no compose de produção (o WAHA busca a versão atual do WhatsApp Web ao ligar: a embutida na tag é recusada pelo WhatsApp quando envelhece, e a do 2026.7.2 foi em 30/11/2026; o kit troca na atualização o pin antigo que ele mesmo gravou). A prova local criou duas sessões CORE simultâneas até `SCAN_QR_CODE`; não prova pairing, duas contas `WORKING` nem envio. Não bloquear segunda sessão por tier: conferir resposta estruturada e pós-condição da operação.
 - Engine NOWEB default; WEBJS apenas se precisar stickers animados / botões
 - Auth: env do WAHA recebe **hash SHA512 hex** da api key; cliente envia plaintext em `X-Api-Key`
 - Webhooks: HMAC SHA512 com `crypto.timingSafeEqual`

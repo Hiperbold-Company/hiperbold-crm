@@ -67,6 +67,10 @@ type Check = {
   latency_ms: number;
   error?: string;
   reason?: MotivoDeFalha;
+  /** Só no 402 do Supabase: a causa nomeada (cota do plano), que `reason` não separa. */
+  causa?: "cota_do_plano_estourada";
+  /** Caminho (relativo à raiz do repositório) do documento que diz o que fazer. */
+  runbook?: string;
   /** Protocolo + host + porta que tentamos. Só com `?verbose=1` autenticado. */
   target?: string;
 };
@@ -211,6 +215,21 @@ async function checkSupabase(): Promise<Check> {
     // resposta, e ela cai no ramo `http_${status}`, como antes de o corpo ser lido.
     const leitura = withTimeout(res.text());
     const corpo = (res.status === 200 ? await leitura : await leitura.catch(() => "")).trim();
+    // 402 do Supabase é COTA do plano estourada (egress, storage, banco): o
+    // projeto inteiro é recusado e está no ar, então reiniciar não resolve.
+    // Decidido só pelo status — a cota não manda corpo que a denuncie. `reason`
+    // segue `resposta_inesperada`, que é o contrato de quem já monitora.
+    if (res.status === 402) {
+      return {
+        status: "down",
+        latency_ms: Date.now() - t0,
+        error: `cota_do_plano_estourada (HTTP 402): o Supabase está recusando o projeto INTEIRO por cota do plano, não por queda — login, rotas e agente param juntos até a virada do ciclo. Abra Settings → Usage no painel do Supabase e veja QUAL cota estourou: Egress (5 GB/mês no grátis) é a mais comum, Storage (1 GB) derruba o projeto igual, e Database (500 MB) aparece como somente leitura. Não reinicie o projeto: ele está no ar, o problema é cota.`,
+        reason: "resposta_inesperada",
+        causa: "cota_do_plano_estourada",
+        runbook: "docs/runbooks/custo-e-cota-do-supabase.md",
+        target: alvoDe(url),
+      };
+    }
     const projetoIndisponivel =
       res.status === 522 ||
       /PGRST002/i.test(corpo) ||

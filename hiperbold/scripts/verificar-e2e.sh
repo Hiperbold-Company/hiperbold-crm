@@ -157,7 +157,7 @@ PISTAS="${VERIFICAR_E2E_PISTAS:-3}"
 [[ "$PISTAS" =~ ^[1-8]$ ]] || { echo "VERIFICAR_E2E_PISTAS de 1 a 8" >&2; exit 2; }
 SB_VERSAO=2.117.0
 PREFIXO=hiperbold-verificacao   # projeto, rede e contêineres: só o que começa assim é nosso
-WAHA_IMAGE=devlikeapro/waha:latest-2026.7.2
+WAHA_IMAGE=devlikeapro/waha:latest-2026.10.1
 REDIS_IMAGE=redis:7-alpine
 SRH_IMAGE=hiett/serverless-redis-http@sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150
 
