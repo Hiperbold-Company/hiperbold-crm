@@ -59,6 +59,19 @@ export function isLeadAttachmentPathOwnedBy(path: string, orgId: string, leadId:
   return isMediaPathOwnedBy(path, orgId, `leads/${leadId}`);
 }
 
+/**
+ * A mesma régua para a imagem da campanha (migration 1091): o objeto mora sob
+ * `{org}/campanhas/{campanha}/…` no `whatsapp-media`. O banco também prende o
+ * caminho (`campaigns_media_storage_path_check`); as duas camadas não se
+ * substituem.
+ */
+export function isCampaignMediaPathOwnedBy(path: string, orgId: string, campaignId: string): boolean {
+  if (!isMediaPathOwnedBy(path, orgId, `campanhas/${campaignId}`)) return false;
+  // Um segmento só depois do prefixo, como o CHECK do banco: o servidor nunca
+  // grava subpasta ali.
+  return !path.slice(`${orgId}/campanhas/${campaignId}/`.length).includes("/");
+}
+
 /** Mesma conferência só pela organização, para quem não conhece a conversa. */
 export function isMediaPathOfOrg(path: string, orgId: string): boolean {
   if (!caminhoNormalizado(path) || !caminhoNormalizado(orgId)) return false;

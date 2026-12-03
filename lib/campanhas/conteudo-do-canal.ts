@@ -67,6 +67,12 @@ export async function decidirConteudo(
     extras: readonly string[];
     modoDoCanal: ModoDaMensagem | null;
     pedido: PedidoDeConteudo;
+    /**
+     * Migration 1091: a campanha terá imagem — ela é o cabeçalho de imagem do
+     * modelo, que então não precisa de origem no mapa. Quem confere que o
+     * modelo TEM cabeçalho de imagem é a rota (`temCabecalhoDeImagem`).
+     */
+    imagemDaCampanha?: boolean;
   },
 ): Promise<DecisaoDoConteudo> {
   const modo = entrada.modoDoCanal;
@@ -129,6 +135,7 @@ export async function decidirConteudo(
       db,
       { organizationId: entrada.organizationId, channelSessionId: entrada.channelSessionId, name, language },
       variaveis,
+      { cabecalhoPelaImagemDaCampanha: entrada.imagemDaCampanha === true },
     );
     if (!conferencia.ok) {
       return { ok: false, codigo: conferencia.codigo, mensagem: conferencia.mensagem, status: 422 };

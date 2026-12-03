@@ -36,6 +36,7 @@ import {
   textoDoModeloParaAConversa,
   variaveisDaCampanhaSchema,
 } from "./modelo";
+import { conteudoComCabecalhoDeImagem, imagemDaCampanha, pedidoDoBalao } from "./imagem-no-envio";
 import { conferirModeloDaCampanha } from "./modelo-da-conexao";
 import type { ModeloPreparado } from "./preparacao";
 import { renderizar } from "./renderizador";
@@ -69,6 +70,13 @@ export interface CampanhaCarregada {
   velocidade: VelocidadeDaCampanha;
   /** Migration 0765: texto sai em balões, um por parágrafo. */
   split_messages: boolean;
+  /** Migration 1091: a faixa sorteada do intervalo (0 = fixo). */
+  intervalo_variacao_segundos: number;
+  /** Migration 1091: a imagem da campanha (as quatro juntas ou nenhuma). */
+  media_storage_path: string | null;
+  media_mime: string | null;
+  media_filename: string | null;
+  media_size_bytes: number | null;
 }
 
 export type Recusa = { ok: false; codigo: ApiErrorCode; mensagem: string; status: number };
@@ -78,7 +86,8 @@ const COLUNAS =
   "id, organization_id, name, status, channel_session_id, message_body, base_legal, lia_ref, " +
   "audience_filter, audience_version, content_version, scheduled_at, description, " +
   "intervalo_segundos, janela_inicio_hora, janela_fim_hora, teto_diario, teto_horario, " +
-  "message_mode, provider_template_name, provider_template_language, provider_template_variables, velocidade, split_messages";
+  "message_mode, provider_template_name, provider_template_language, provider_template_variables, velocidade, split_messages, " +
+  "intervalo_variacao_segundos, media_storage_path, media_mime, media_filename, media_size_bytes";
 
 export async function carregarCampanha(
   admin: SupabaseClient,
@@ -177,13 +186,19 @@ export async function modeloDaCampanha(
       language: c.provider_template_language ?? "",
     },
     variaveis.data,
+    { cabecalhoPelaImagemDaCampanha: imagemDaCampanha(c) !== null },
   );
   if (!conferencia.ok) {
     return { ok: false, codigo: conferencia.codigo, mensagem: conferencia.mensagem, status: 422 };
   }
   return {
     ok: true,
-    modelo: { definicao: conferencia.definicao, contrato: conferencia.contrato, variaveis: variaveis.data },
+    modelo: {
+      definicao: conferencia.definicao,
+      contrato: conferencia.contrato,
+      variaveis: variaveis.data,
+      cabecalhoPelaImagemDaCampanha: imagemDaCampanha(c) !== null,
+    },
   };
 }
 
@@ -440,6 +455,10 @@ export async function duplicarAcao(
       teto_horario: c.teto_horario,
       velocidade: c.velocidade,
       split_messages: c.split_messages,
+      intervalo_variacao_segundos: c.intervalo_variacao_segundos ?? 0,
+      // A IMAGEM não vem junto (1091): o CHECK prende o caminho à pasta da
+      // campanha dona, e apontar a cópia para o arquivo da original faria a
+      // poda de uma apagar a imagem da outra. Quem quer a imagem sobe de novo.
       created_by: autorId,
       // Nada de destinatário, resultado, agenda ou carimbo de execução: a cópia
       // é uma INTENÇÃO nova, e herdar números faria a tela mostrar entrega de
@@ -564,10 +583,15 @@ export async function testarAcao(
   let conteudo: ConteudoDoEnvio;
   if (modelo) {
     // O MESMO resolvedor da preparação: o teste manda o que o despacho mandaria.
-    const r = resolverValoresDaCampanha(modelo.contrato, modelo.variaveis, {
-      nomeDoContato: nomeDoContato(linha),
-      camposDoNegocio: (campos.lead ?? {}) as Record<string, unknown>,
-    });
+    const r = resolverValoresDaCampanha(
+      modelo.contrato,
+      modelo.variaveis,
+      {
+        nomeDoContato: nomeDoContato(linha),
+        camposDoNegocio: (campos.lead ?? {}) as Record<string, unknown>,
+      },
+      { cabecalhoPelaImagemDaCampanha: modelo.cabecalhoPelaImagemDaCampanha === true },
+    );
     if (!r.ok) {
       return {
         ok: false,
@@ -600,12 +624,16 @@ export async function testarAcao(
     conteudo = { type: "text", body: render.texto };
   }
 
+  // A imagem sai no teste como sai na rodada (`imagem-no-envio.ts`): legenda no
+  // QR, cabeçalho por link assinado na hora no oficial.
+  const imagem = imagemDaCampanha(c);
+  conteudo = await conteudoComCabecalhoDeImagem(admin, conteudo, imagem);
   const boundary = await beginServiceAtOrigin(admin, c.organization_id, linha.id, c.channel_session_id);
   // O teste divide como a rodada divide (`baloes.ts`): quem testa precisa ver
   // no aparelho os mesmos balões que o destinatário vai receber.
   const baloes = conteudo.type === "text" ? baloesDaCampanha(conteudo.body, c.split_messages === true) : [conteudo.body];
   const { desfecho: mensagem } = await enviarEmBaloes(baloes, {
-    enviar: (texto) =>
+    enviar: (texto, i) =>
       sendMessageHandler(
         admin,
         {
@@ -614,11 +642,11 @@ export async function testarAcao(
           proactiveContext: { organizationId: c.organization_id, contactId: linha.id },
           actor: { type: "webhook_source", id: `campaign-test:${c.id}` },
           requestId: `campaign-test:${c.id}:${randomUUID()}`,
+          ...(imagem ? { midiaDaCampanha: { campaignId: c.id } } : {}),
         } as Parameters<typeof sendMessageHandler>[1],
         {
           conversation_id: boundary.conversation_id,
-          ...conteudo,
-          ...(conteudo.type === "text" ? { body: texto } : {}),
+          ...pedidoDoBalao(conteudo, texto, i, imagem),
           metadata: { source: "campaign_test", campaign_id: c.id },
         } as Parameters<typeof sendMessageHandler>[2],
       ),

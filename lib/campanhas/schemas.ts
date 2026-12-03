@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import { filtroDeAudienciaSchema } from "./audiencia";
+import { MIMES_DA_IMAGEM_DA_CAMPANHA, TETO_DA_IMAGEM_BYTES } from "./imagem";
 import { variaveisDaCampanhaSchema } from "./modelo";
 import { MODOS_DA_MENSAGEM, VELOCIDADES_DA_CAMPANHA } from "./tipos";
 
@@ -109,8 +110,42 @@ export const editarCampanhaSchema = z
     pipeline_id: baseDaCampanha.pipeline_id,
     stage_id: baseDaCampanha.stage_id,
     agent_id: baseDaCampanha.agent_id,
+    /**
+     * Migration 1091: a imagem que a rota de upload devolveu, ligada ao salvar.
+     * `null` tira a imagem. O tipo e o tamanho GRAVADOS são os do objeto no
+     * Storage, conferidos pela rota — os do corpo não são confiados.
+     */
+    media_storage_path: z.string().min(1).max(500).nullable().optional(),
+    media_mime: z.enum(MIMES_DA_IMAGEM_DA_CAMPANHA).nullable().optional(),
+    media_filename: z.string().trim().min(1).max(200).nullable().optional(),
+    media_size_bytes: z.number().int().min(1).max(TETO_DA_IMAGEM_BYTES).nullable().optional(),
+    /**
+     * Migration 1091: a faixa do intervalo (0 = fixo). Só no texto livre e com
+     * intervalo de pelo menos 60 s — a rota confere contra o estado final.
+     * Fica só na edição: a campanha nasce como rascunho e é editada em seguida.
+     */
+    intervalo_variacao_segundos: z.number().int().min(0).max(86_400).optional(),
   })
-  .merge(ritmoSchema);
+  .merge(ritmoSchema)
+  .superRefine((c, ctx) => {
+    // Os campos da imagem andam juntos: sem o caminho, nenhum dos outros; com
+    // `null` no caminho, os outros também nulos (ou ausentes).
+    const outros = [c.media_mime, c.media_filename, c.media_size_bytes];
+    if (c.media_storage_path === undefined && outros.some((v) => v !== undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Os dados da imagem vão junto com o caminho dela.",
+        path: ["media_storage_path"],
+      });
+    }
+    if (c.media_storage_path === null && outros.some((v) => v !== undefined && v !== null)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Sem imagem, os dados da imagem também saem.",
+        path: ["media_storage_path"],
+      });
+    }
+  });
 
 export const previaSchema = z.object({
   audience_filter: filtroDeAudienciaSchema,

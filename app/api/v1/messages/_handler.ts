@@ -62,7 +62,7 @@ import {
   type OpcoesGravadas,
 } from "@/lib/channels/opcoes-numeradas";
 import type { ChannelProvider, OutboundInteractive } from "@/lib/channels/types";
-import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
+import { isCampaignMediaPathOwnedBy, isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { assertUrlDeMidiaSegura } from "@/lib/messaging/media/url-de-midia-externa";
 import { CHAVE_DO_NOME_NA_METADATA } from "@/lib/messaging/media/nome-de-arquivo";
 import {
@@ -901,9 +901,16 @@ export async function sendMessageHandler(
     else corpoDeSaida = textoComOpcoesNumeradas(input.body, lidas.data);
   }
 
+  // A imagem da campanha (1091) mora fora da pasta da conversa: só passa com o
+  // `ctx.midiaDaCampanha` que o SERVIDOR montou, e só o caminho daquela
+  // campanha nesta organização. Nunca do corpo (ver `HandlerCtx`).
   if (
     input.media_storage_path &&
-    !isMediaPathOwnedBy(input.media_storage_path, c.organization_id, c.id)
+    !isMediaPathOwnedBy(input.media_storage_path, c.organization_id, c.id) &&
+    !(
+      ctx.midiaDaCampanha &&
+      isCampaignMediaPathOwnedBy(input.media_storage_path, c.organization_id, ctx.midiaDaCampanha.campaignId)
+    )
   ) {
     throw new ApiError(
       422,

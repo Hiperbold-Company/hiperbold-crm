@@ -57,6 +57,18 @@ export async function POST(req: NextRequest): Promise<Response> {
     let modelo: ModeloPreparado | undefined;
     if (parsed.data.modelo) {
       const m = parsed.data.modelo;
+      // Migration 1091: a imagem SALVA da campanha é o cabeçalho de imagem do
+      // modelo, e o mapa não precisa de origem para ele.
+      let cabecalhoPelaImagemDaCampanha = false;
+      if (parsed.data.campaign_id) {
+        const { data: daCampanha } = await admin
+          .from("campaigns")
+          .select("media_storage_path")
+          .eq("organization_id", authz.org.orgId)
+          .eq("id", parsed.data.campaign_id)
+          .maybeSingle();
+        cabecalhoPelaImagemDaCampanha = Boolean((daCampanha as { media_storage_path?: string | null } | null)?.media_storage_path);
+      }
       const conferencia = await conferirModeloDaCampanha(
         admin,
         {
@@ -66,9 +78,15 @@ export async function POST(req: NextRequest): Promise<Response> {
           language: m.language,
         },
         m.variables,
+        { cabecalhoPelaImagemDaCampanha },
       );
       if (conferencia.ok) {
-        modelo = { definicao: conferencia.definicao, contrato: conferencia.contrato, variaveis: m.variables };
+        modelo = {
+          definicao: conferencia.definicao,
+          contrato: conferencia.contrato,
+          variaveis: m.variables,
+          cabecalhoPelaImagemDaCampanha,
+        };
       }
     }
     const resumo = await preverAudiencia(admin, {
