@@ -153,6 +153,7 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 
 ## Atenção na publicação
 - **1090 (D-172, coexistência e histórico):** aplicar no banco ANTES do deploy (o código grava `channel_sessions.meta_coexistencia` e lê `meta_historico_lotes`); o cron `meta-history-import` (1 min) já vem na imagem do scheduler (`docker/scheduler/entrypoint.sh`); na publicação, conferir com a vps-hiperbold se a produção roda esse scheduler; se os crons forem disparados por outro caminho, acrescentar `POST /api/v1/cron/meta-history-import` a cada minuto.
+- **1091 (campanha com imagem):** aplicar ANTES do deploy, depois da 1090 (redefine `fn_messages_media_path_da_conversa`; sem ela todo envio com imagem por QR falha).
 - **1087 e 1096 (tarefa do fluxo):** aplicar ANTES do deploy: `criar-tarefa.ts` passa a nomear as colunas novas em todo insert de tarefa; sem elas, nenhuma tarefa é criada.
 
 - **Migration 1083 (arquivo de webhook sem segredo):** o código novo da captação filtra por `webhook_source_id`; sem a 1083 aplicada as telas de histórico da captação dão 500. Aplicar antes do deploy e reaplicar os UPDATEs dela depois (idempotentes) para limpar o que o código antigo gravar na janela.
