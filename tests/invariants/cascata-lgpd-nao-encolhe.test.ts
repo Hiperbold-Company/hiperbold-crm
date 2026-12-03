@@ -147,6 +147,8 @@ const TIPOS_RESERVADOS = [
   "ad_conversion.retry_requested", //1071 — só o reenvio pelo servidor
   "ai.case_closed", //               0279
   "ai.case_opened", //               0279
+  "ai.handoff_triggered", //         1076 — só o motor (chave de serviço)
+  "ai_agent.dispatch_requested", //  1076 — só a ingestão e o motor acordam a IA
   "appointment.outcome_confirmed", //herdado
   "appointment.voice_reschedule_notice_requested", //1069
   "contact.birthday", //             0551
@@ -154,6 +156,8 @@ const TIPOS_RESERVADOS = [
   "conversation.autonomous_turn_revoked", //0594 — revogação nativa, sessão não pode forjar
   "lead.date_field_due", //          0743
   "lead.stage_stale", //             1058
+  "media.derive_requested", //       1076 — só os workers de mídia
+  "media.persist_requested", //      1076 — só a ingestão
   "message.received", //             herdado
   "voice_call.missed", //            1066
 ] as const;

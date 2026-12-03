@@ -124,9 +124,9 @@ describe("0149 — definer confere a organização de quem chamou", () => {
   it("CONTROLE POSITIVO: agent EMITE evento na PRÓPRIA organização (D-129: o viewer não emite mais)", () => {
     const r = callAs(
       GOV_AGENT_A,
-      // 1071: `lead.*` pedido por login exige negócio identificado e visível; a pertença se
-      // prova com um evento que não é de negócio.
-      `select public.emit_event('contact.updated', 'contact', null, '{}'::jsonb, '{}'::jsonb, '${GOV_ORG}');`,
+      // 1071: `lead.*` pedido por login exige negócio identificado e visível; 1076: `contact.*`,
+      // contato da organização. A pertença se prova com um evento que não tem alvo conferido.
+      `select public.emit_event('org.updated', 'organization', '${GOV_ORG}', '{}'::jsonb, '{}'::jsonb, '${GOV_ORG}');`,
     );
     expect(r.ok).toBe(true);
   });

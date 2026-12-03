@@ -109,14 +109,16 @@ describe("os eventos que acordam os workers de LGPD nascem só do servidor", () 
   }
 
   it("tipo comum segue livre para a sessão (o gatilho não alcança outros eventos)", () => {
-    const antes = eventos("contact.updated", ENTIDADE_COMUM);
+    // `org.updated`, e não `contact.*`: desde a 1076 o evento de contato pedido por login exige
+    // contato da organização, e esta sonda mede só que o gatilho não alcança tipo comum.
+    const antes = eventos("org.updated", ENTIDADE_COMUM);
     sql(
       comoUsuario(
         GOV_ADMIN,
-        `select public.emit_event('contact.updated', 'contact', '${ENTIDADE_COMUM}', '{}'::jsonb, '{}'::jsonb, '${GOV_ORG}')`,
+        `select public.emit_event('org.updated', 'organization', '${ENTIDADE_COMUM}', '{}'::jsonb, '{}'::jsonb, '${GOV_ORG}')`,
       ),
     );
-    expect(eventos("contact.updated", ENTIDADE_COMUM)).toBe(antes + 1);
+    expect(eventos("org.updated", ENTIDADE_COMUM)).toBe(antes + 1);
   });
 });
 
