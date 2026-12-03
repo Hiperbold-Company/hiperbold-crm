@@ -11,6 +11,8 @@ const state = vi.hoisted(() => ({
   provider: "canal-teste" as string,
   /** Endereço da última mensagem recebida, que o módulo de canal devolve no caso de telefone extra. */
   chat: null as string | null,
+  /** Canal cujo adaptador não sabe alterar mensagem (sem editMessage/revokeMessage). */
+  semAlterar: false,
 }));
 
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: async () => null }));
@@ -29,8 +31,7 @@ vi.mock("@/lib/channels", async (importOriginal) => ({
     isConfigured: () => true,
     // Devolve o endereço da última recebida quando a rota a passa; senão o de sempre.
     resolveRecipient: (entrada: { ultimoRecebidoChatId?: string | null }) => entrada.ultimoRecebidoChatId ?? "chat-1",
-    editMessage: state.edit,
-    revokeMessage: state.remove,
+    ...(state.semAlterar ? {} : { editMessage: state.edit, revokeMessage: state.remove }),
   }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
@@ -70,6 +71,7 @@ beforeEach(() => {
   state.audit.mockClear();
   state.provider = "canal-teste";
   state.chat = null;
+  state.semAlterar = false;
   state.message = {
     id, organization_id: "org-1", conversation_id: "conversa-1", channel_session_id: "sessao-1",
     external_id: "ABC", direction: "outbound", type: "text", status: "sent",
@@ -79,6 +81,21 @@ beforeEach(() => {
 });
 
 describe("alterar mensagem enviada", () => {
+  it("canal que não sabe alterar mensagem: 409 unsupported_channel, sem chamar o canal nem gravar", async () => {
+    state.semAlterar = true;
+    for (const res of [
+      await PATCH(new NextRequest(url, { method: "PATCH", body: JSON.stringify({ text: "depois" }) }), ctx),
+      await DELETE(new NextRequest(url, { method: "DELETE" }), ctx),
+    ]) {
+      expect(res.status).toBe(409);
+      expect((await res.json()).error.code).toBe("unsupported_channel");
+    }
+    expect(state.edit).not.toHaveBeenCalled();
+    expect(state.remove).not.toHaveBeenCalled();
+    expect(state.calls.some((c) => c.table === "messages" && c.update)).toBe(false);
+    expect(state.audit).not.toHaveBeenCalled();
+  });
+
   it("rejeita mensagem recebida antes de chamar o canal", async () => {
     state.message = { ...state.message, direction: "inbound" };
     const res = await DELETE(new NextRequest(url, { method: "DELETE" }), ctx);
