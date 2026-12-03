@@ -139,7 +139,7 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 ## Estado em 03/12, madrugada
 
 - **Prévia:** envio `e1d76cf481` (typecheck nas duas metades, `pnpm test:unit` inteiro e `pnpm test:db` inteiro verdes). Leva as migrations até a 1079 e tudo o que estava na integração: visual v2 de 02/12, IA (tarefas, fechar conversa, editar ficha), escrita por chave de API, eventos e passagem, módulos sem colisão de nome, "devolver ao automático" em empresa "só os meus".
-- **Na integração, depois do envio:** débitos de segurança do WAHA (D-239 e D-240, migration 1080), auditado e corrigido; sobe na próxima prévia.
+- **Na integração, depois do envio:** débitos de segurança do WAHA (D-239 e D-240, migration 1080) e demais chaves de roteamento das conexões (D-249, migration 1081), auditados e corrigidos; sobem na próxima prévia.
 - **Todas as fases das funções novas (0 a 12) estão na prévia aguardando o teste do Filipe.** O que sobra são as decisões em aberto abaixo.
 
 ## Estado em 02/12, fim do dia
@@ -152,6 +152,7 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 
 ## Atenção na publicação
 
+- **Migration 1081 (chaves de roteamento):** aplicada antes do deploy, o pareamento de voz do código antigo (que gravava pela sessão) falha até o deploy terminar. Voz é função oculta; se houver empresa usando voz na produção, publicar o código antes da 1081.
 - **Migration 1080 (webhook WAHA):** a limpeza do arquivo de webhook roda na migration, mas as entregas que o código antigo gravar entre aplicar a 1080 e o deploy ficam com assinatura e token em claro. Depois do deploy, reaplicar só o bloco de UPDATE de `webhook_events_log` da 1080 (é idempotente).
 - **Migration 1068 (custo do produto só para gerente): ordem invertida.** Publicar o código primeiro, conferir o deploy, e só então aplicar a 1068 no banco de produção. As demais migrations seguem a regra de sempre (banco antes do deploy).
 - **Migration 1072 (configurações da empresa em lote):** antes de aplicar na produção, conferir o dono das funções (`select proname, proowner::regrole from pg_proc where proname in ('fn_atualizar_setting_da_organizacao','fn_settings_da_organizacao_aplicar','fn_settings_da_organizacao_exigir_permissao')`): os três têm de ter o mesmo dono, senão cerca de 20 telas de configuração passam a falhar ao salvar.
