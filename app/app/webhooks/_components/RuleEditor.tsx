@@ -38,8 +38,10 @@ import {
   type DirecaoDoSilencio,
 } from "@/lib/automation/gatilhos-de-tempo";
 import {
+  MENSAGEM_DA_FAIXA_DE_HORAS,
   janelaDaTela,
   prazoAoTrocarDirecao,
+  prazoEmHorasInvalido,
   unidadeEfetiva,
   type UnidadeDoPrazo,
 } from "@/lib/automation/prazo-do-silencio";
@@ -499,6 +501,15 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
   };
 
   const onSubmit = async () => {
+    // Horas fora de 12 a 72 (ou vazio em Horas) param aqui, com a mensagem da
+    // faixa — o servidor recusaria com uma mensagem genérica.
+    if (
+      ehGatilhoDeTempo &&
+      prazoEmHorasInvalido(triggerEvent, configDoTempo.direcao, configDoTempo.unidade, configDoTempo.dias)
+    ) {
+      toast.error(t(MENSAGEM_DA_FAIXA_DE_HORAS));
+      return;
+    }
     const payload = {
       name,
       trigger_event: triggerEvent,

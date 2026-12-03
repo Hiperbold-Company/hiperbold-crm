@@ -55,11 +55,14 @@ export function opcoesDeEtiqueta(existentes: readonly string[]): string[] {
 export function TagDeContatoNovoForm({
   tag,
   etiquetas,
+  etiquetasFalharam = false,
   idioma,
 }: {
   tag: string | null;
   /** As etiquetas da organização (as mesmas linhas que o painel da tela lê). */
   etiquetas: readonly string[];
+  /** A leitura das etiquetas falhou: o seletor diz isso, em vez de "crie uma etiqueta". */
+  etiquetasFalharam?: boolean;
   idioma: Idioma;
 }) {
   const rd = useMarcaDosAjustes();
@@ -118,7 +121,11 @@ export function TagDeContatoNovoForm({
         </div>
 
         {ligado ? (
-          semEtiquetas ? (
+          etiquetasFalharam && semEtiquetas ? (
+            <p className="text-sm text-destructive" role="alert">
+              {t("Não foi possível carregar as etiquetas agora. Recarregue a página.")}
+            </p>
+          ) : semEtiquetas ? (
             <p className="text-sm text-muted-foreground" role="status">
               {t("Crie uma etiqueta primeiro, no botão Nova etiqueta.")}
             </p>

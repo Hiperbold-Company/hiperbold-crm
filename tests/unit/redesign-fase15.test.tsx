@@ -74,6 +74,13 @@ describe("fase 15 — etiqueta para contato novo", () => {
     expect(screen.queryByLabelText("Etiqueta")).not.toBeInTheDocument();
   });
 
+  it("leitura das etiquetas falhou: o seletor diz que não carregou, não manda criar", () => {
+    comChave(false, <TagDeContatoNovoForm tag={null} etiquetas={[]} etiquetasFalharam idioma="pt-BR" />);
+    fireEvent.click(screen.getByRole("switch"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar as etiquetas agora.");
+    expect(screen.queryByText("Crie uma etiqueta primeiro, no botão Nova etiqueta.")).not.toBeInTheDocument();
+  });
+
   it("ligado o redesign, o cartão herda a seção dos ajustes", () => {
     const { container } = comChave(true, <TagDeContatoNovoForm tag={null} etiquetas={[]} idioma="pt-BR" />);
     expect(container.querySelector('[data-rd-ajustes="secao"]')).not.toBeNull();
@@ -103,11 +110,20 @@ describe("fase 15 — prazo dos gatilhos de tempo", () => {
     expect(container.querySelector("[data-rd-regras]")).toBeNull();
   });
 
-  it("trocar a unidade avisa o dono com o mesmo número", () => {
+  it("trocar a unidade converte o número: 24 horas → 1 dia, com o aviso", () => {
     const onChange = vi.fn();
-    comChave(false, prazo({ onChange }));
+    const { rerender } = comChave(false, prazo({ onChange }));
     fireEvent.click(screen.getByRole("button", { name: "Dias" }));
-    expect(onChange).toHaveBeenCalledWith({ valor: "24", unidade: "dias" });
+    expect(onChange).toHaveBeenCalledWith({ valor: "1", unidade: "dias" });
+    rerender(<ProvedorDoRedesign ligado={false}>{prazo({ onChange, valor: "1", unidade: "dias" })}</ProvedorDoRedesign>);
+    expect(screen.getByRole("status")).toHaveTextContent("Convertido para dias, arredondando para cima.");
+  });
+
+  it("dias → horas multiplica por 24", () => {
+    const onChange = vi.fn();
+    comChave(false, prazo({ onChange, valor: "2", unidade: "dias" }));
+    fireEvent.click(screen.getByRole("button", { name: "Horas" }));
+    expect(onChange).toHaveBeenCalledWith({ valor: "48", unidade: "horas" });
   });
 
   it("equipe e etapa parada: sem seletor, sufixo fixo dias", () => {

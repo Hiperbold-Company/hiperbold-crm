@@ -33,7 +33,13 @@ import {
   janelaNumaUnidadeSo,
   type DirecaoDoSilencio,
 } from "@/lib/automation/gatilhos-de-tempo";
-import { janelaDaTela, unidadeEfetiva, type UnidadeDoPrazo } from "@/lib/automation/prazo-do-silencio";
+import {
+  MENSAGEM_DA_FAIXA_DE_HORAS,
+  janelaDaTela,
+  prazoEmHorasInvalido,
+  unidadeEfetiva,
+  type UnidadeDoPrazo,
+} from "@/lib/automation/prazo-do-silencio";
 import {
   MENSAGEM_DO_LACO_DE_LEAD,
   MENSAGEM_DO_RODIZIO_FORA_DO_LUGAR,
@@ -622,6 +628,21 @@ export function validarDesenho(entrada: {
   const corpo = corpoDoDesenho(entrada, percurso);
   const problemas = [...percurso.problemas];
   const evento = corpo.trigger_event;
+  // Horas fora de 12 a 72 (ou vazio em Horas): a mensagem da faixa, na caixa do
+  // gatilho, em vez da recusa genérica do schema.
+  const telaDoGatilhoAtual = percurso.gatilho?.data.kind === "gatilho" ? percurso.gatilho.data : null;
+  if (
+    telaDoGatilhoAtual &&
+    percurso.gatilho &&
+    prazoEmHorasInvalido(
+      telaDoGatilhoAtual.evento,
+      telaDoGatilhoAtual.tela.tempo.direcao,
+      telaDoGatilhoAtual.tela.tempo.unidade,
+      telaDoGatilhoAtual.tela.tempo.dias,
+    )
+  ) {
+    problemas.push({ caixa: percurso.gatilho.id, mensagem: MENSAGEM_DA_FAIXA_DE_HORAS });
+  }
   const laco = new Set(acoesQueFechamLaco(evento, corpo.actions));
   if (laco.size > 0) {
     for (const caixa of percurso.acoes) {

@@ -44,6 +44,7 @@ import { NovaEtiqueta } from "./_nova-etiqueta";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 import { TagDeContatoNovoForm } from "./_tag-de-contato-novo-form";
 import { TagsInternasForm } from "./_tags-internas-form";
+import { logger } from "@/lib/logger";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { marcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
 import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
@@ -107,15 +108,37 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
     (linhaDaOrganizacao as { settings?: unknown } | null)?.settings,
   );
   // Fase 15: o seletor da etiqueta de contato novo escolhe entre as etiquetas que
-  // existem — a primeira página do vocabulário SEM busca (até 200, o teto da
-  // função), pela mesma sessão. A lista paginada acima pode estar filtrada pela
-  // busca, e o seletor não pode encolher junto. Falha de leitura vira lista vazia:
-  // a etiqueta gravada continua aparecendo como "(fora da lista)".
-  const { data: vocabularioInteiro } = await supabase.rpc("fn_vocabulario_de_tags_pagina", {
-    p_org: activeOrg.orgId, p_busca: "", p_offset: 0, p_limit: 200,
-  });
-  const vocabularioLido = tagsPageResultSchema.safeParse(vocabularioInteiro);
-  const etiquetasExistentes = vocabularioLido.success ? vocabularioLido.data.items.map((i) => i.tag) : [];
+  // existem. Não há leitura leve só de nomes: `fn_vocabulario_de_tags` (a do
+  // `/api/v1/tags/para-escolher`) também conta o uso, e `settings.tags` sozinho
+  // deixaria de fora as etiquetas em uso que ninguém cadastrou — que a lista desta
+  // mesma tela mostra. Então: quando a página acima já é o vocabulário INTEIRO (sem
+  // busca, página 1, tudo dentro dela), o seletor reusa essa leitura e não há
+  // chamada a mais — o caso comum. Senão, uma leitura sem busca até 200 (o teto da
+  // função); acima disso a gravada fora das 200 aparece como "(fora da lista)".
+  const paginaEhOVocabularioInteiro =
+    query.success && query.data.busca === "" && query.data.page === 1 && result.success &&
+    result.data.total <= result.data.items.length;
+  let etiquetasExistentes: string[] = [];
+  let etiquetasFalharam = false;
+  if (paginaEhOVocabularioInteiro && result.success) {
+    etiquetasExistentes = result.data.items.map((i) => i.tag);
+  } else {
+    const { data: vocabularioInteiro, error: erroDoVocabulario } = await supabase.rpc(
+      "fn_vocabulario_de_tags_pagina",
+      { p_org: activeOrg.orgId, p_busca: "", p_offset: 0, p_limit: 200 },
+    );
+    const vocabularioLido = tagsPageResultSchema.safeParse(vocabularioInteiro);
+    if (erroDoVocabulario || !vocabularioLido.success) {
+      // Falha não vira "crie uma etiqueta": o seletor diz que não carregou.
+      etiquetasFalharam = true;
+      logger.error("settings/tags: leitura das etiquetas do seletor de contato novo falhou", {
+        orgId: activeOrg.orgId,
+        cause: erroDoVocabulario?.message ?? "resposta fora do formato",
+      });
+    } else {
+      etiquetasExistentes = vocabularioLido.data.items.map((i) => i.tag);
+    }
+  }
   // C20 (1046): as etiquetas marcadas "IA aplica sozinha", da mesma leitura de `settings`.
   const iaAplica = [...etiquetasQueAIaAplica((linhaDaOrganizacao as { settings?: unknown } | null)?.settings)];
 
@@ -215,7 +238,7 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
           aqui continua sendo atendido; o que ele não tem é repasse por clima. */}
       <TagsInternasForm tags={tagsDaEquipe} idioma={idioma} variante="equipe" />
       {/* Porte da 1.132.0: a etiqueta que a ficha NOVA recebe ao nascer. Desligada de fábrica. */}
-      <TagDeContatoNovoForm tag={tagDeContatoNovo} etiquetas={etiquetasExistentes} idioma={idioma} />
+      <TagDeContatoNovoForm tag={tagDeContatoNovo} etiquetas={etiquetasExistentes} etiquetasFalharam={etiquetasFalharam} idioma={idioma} />
     </div>
   );
 }

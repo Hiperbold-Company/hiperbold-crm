@@ -208,6 +208,22 @@ describe("ida e volta: abrir no designer e salvar sem mexer não muda a regra", 
     expect(resultado.ok).toBe(false);
   });
 
+  it("regra em horas fora de 12 a 72: o problema é a mensagem da faixa, na caixa do gatilho", () => {
+    const regra: RegraGravada = {
+      trigger_event: "lead.silent_for",
+      trigger_config: { horas: 12, direcao: "do_cliente", proteger_pela_agenda: false },
+      conditions: [],
+      actions: [ACOES_FIXAS[6]!],
+    };
+    const desenho = desenhoDaRegra(regra);
+    const gatilho = desenho.caixas[0]!;
+    if (gatilho.data.kind !== "gatilho") throw new Error("a primeira caixa é o gatilho");
+    gatilho.data.tela.tempo.dias = "96";
+    const resultado = validarDesenho({ nome: "x", desenho, regraGravada: regra });
+    expect(resultado.ok).toBe(false);
+    expect(resultado.problemas).toContainEqual({ caixa: gatilho.id, mensagem: "Use um número inteiro de 12 a 72." });
+  });
+
   it("trocar o gatilho não arrasta a configuração do gatilho antigo", () => {
     const regra = REGRAS[3]![1];
     const desenho = desenhoDaRegra(regra);

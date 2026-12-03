@@ -16144,5 +16144,6 @@
   "Marcar toda ficha nova com uma etiqueta": "Tag every new record",
   "Crie uma etiqueta primeiro, no botão Nova etiqueta.": "Create a tag first, with the New tag button.",
   "Escolha uma etiqueta": "Choose a tag",
-  "(fora da lista)": "(not on the list)"
+  "(fora da lista)": "(not on the list)",
+  "Convertido para dias, arredondando para cima.": "Converted to days, rounding up."
 }

@@ -344,9 +344,10 @@ describe("salvar a regra de silêncio em horas", () => {
     expect(payload.trigger_config).not.toHaveProperty("dias");
   });
 
-  it("trocar para Dias grava dias e larga as horas", async () => {
+  it("trocar para Dias converte (12 h → 1 dia), grava dias e larga as horas", async () => {
     montar(REGRA_EM_HORAS);
     fireEvent.click(screen.getByRole("button", { name: "Dias" }));
+    expect(screen.getByLabelText("Depois de")).toHaveValue(1);
     fireEvent.change(screen.getByLabelText("Depois de"), { target: { value: "2" } });
 
     const payload = await salvar();
@@ -361,5 +362,15 @@ describe("salvar a regra de silêncio em horas", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("Use um número inteiro de 12 a 72.");
     expect(screen.getByLabelText("Depois de")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("horas fora da faixa travam o Salvar no cliente, com a mensagem da faixa", async () => {
+    const { toast } = await import("sonner");
+    montar(REGRA_EM_HORAS);
+    fireEvent.change(screen.getByLabelText("Depois de"), { target: { value: "80" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Salvar alterações" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Use um número inteiro de 12 a 72."));
+    expect(h.atualizar).not.toHaveBeenCalled();
   });
 });

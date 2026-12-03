@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,7 +9,9 @@ import { useT } from "@/hooks/i18n/useT";
 import { useRedesign } from "@/lib/redesign/contexto";
 import { DIAS_MAX, DIAS_MIN, HORAS_MAX, HORAS_MIN, type DirecaoDoSilencio } from "@/lib/automation/gatilhos-de-tempo";
 import {
+  MENSAGEM_DA_FAIXA_DE_HORAS,
   horasForaDaFaixa,
+  prazoAoTrocarUnidade,
   unidadeEfetiva,
   unidadeEscolhivel,
   type UnidadeDoPrazo,
@@ -39,6 +43,14 @@ export function PrazoDoGatilhoDeTempo(props: {
   const foraDaFaixa = horas && horasForaDaFaixa(props.valor);
   const ajudaId = `${props.id}-ajuda`;
   const erroId = `${props.id}-erro`;
+  /** Horas → Dias pelo seletor converteu o número: mostra o aviso até a próxima edição. */
+  const [convertidoPelaUnidade, setConvertidoPelaUnidade] = useState(false);
+
+  function trocarUnidade(para: UnidadeDoPrazo) {
+    const prazo = prazoAoTrocarUnidade(props.valor, unidade, para);
+    setConvertidoPelaUnidade(prazo.convertido);
+    props.onChange({ valor: prazo.valor, unidade: prazo.unidade });
+  }
 
   return (
     <div className="space-y-1">
@@ -54,7 +66,10 @@ export function PrazoDoGatilhoDeTempo(props: {
           max={horas ? HORAS_MAX : DIAS_MAX}
           aria-invalid={foraDaFaixa || undefined}
           aria-describedby={horas ? (foraDaFaixa ? `${ajudaId} ${erroId}` : ajudaId) : undefined}
-          onChange={(e) => props.onChange({ valor: e.target.value, unidade })}
+          onChange={(e) => {
+            setConvertidoPelaUnidade(false);
+            props.onChange({ valor: e.target.value, unidade });
+          }}
         />
         {escolhivel ? (
           <div
@@ -68,7 +83,7 @@ export function PrazoDoGatilhoDeTempo(props: {
               size="sm"
               variant={horas ? "secondary" : "ghost"}
               aria-pressed={horas}
-              onClick={() => props.onChange({ valor: props.valor, unidade: "horas" })}
+              onClick={() => trocarUnidade("horas")}
             >
               {t("Horas")}
             </Button>
@@ -77,7 +92,7 @@ export function PrazoDoGatilhoDeTempo(props: {
               size="sm"
               variant={horas ? "ghost" : "secondary"}
               aria-pressed={!horas}
-              onClick={() => props.onChange({ valor: props.valor, unidade: "dias" })}
+              onClick={() => trocarUnidade("dias")}
             >
               {t("Dias")}
             </Button>
@@ -93,10 +108,15 @@ export function PrazoDoGatilhoDeTempo(props: {
       ) : null}
       {foraDaFaixa ? (
         <p id={erroId} role="alert" className="text-xs text-destructive">
-          {t("Use um número inteiro de 12 a 72.")}
+          {t(MENSAGEM_DA_FAIXA_DE_HORAS)}
         </p>
       ) : null}
-      {props.convertido && !horas ? (
+      {convertidoPelaUnidade && !horas ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t("Convertido para dias, arredondando para cima.")}
+        </p>
+      ) : null}
+      {props.convertido && !convertidoPelaUnidade && !horas ? (
         <p role="status" className="text-xs text-muted-foreground">
           {t("Nessa direção, o prazo só conta em dias.")}
         </p>

@@ -12666,5 +12666,6 @@
   "Marcar toda ficha nova com uma etiqueta": "Her yeni kaydı bir etiketle işaretle",
   "Crie uma etiqueta primeiro, no botão Nova etiqueta.": "Önce Yeni etiket düğmesiyle bir etiket oluşturun.",
   "Escolha uma etiqueta": "Bir etiket seçin",
-  "(fora da lista)": "(listede yok)"
+  "(fora da lista)": "(listede yok)",
+  "Convertido para dias, arredondando para cima.": "Yukarı yuvarlanarak güne çevrildi."
 }

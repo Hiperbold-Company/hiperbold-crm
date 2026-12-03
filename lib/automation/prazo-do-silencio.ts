@@ -62,6 +62,37 @@ export function prazoAoTrocarDirecao(
 }
 
 /**
+ * Trocar a unidade no seletor Horas | Dias CONVERTE o número, para o prazo não
+ * mudar de tamanho escondido (24 horas viravam 24 dias): horas → dias arredonda
+ * para cima (`convertido` liga o aviso); dias → horas multiplica por 24, e o que
+ * passar de 72 fica na tela com o erro da faixa — o Salvar trava, nada é cortado.
+ */
+export function prazoAoTrocarUnidade(
+  valor: string,
+  de: UnidadeDoPrazo,
+  para: UnidadeDoPrazo,
+): { valor: string; unidade: UnidadeDoPrazo; convertido: boolean } {
+  const texto = valor.trim();
+  if (de === para || !/^\d+$/.test(texto)) return { valor, unidade: para, convertido: false };
+  const n = Number(texto);
+  if (para === "dias") return { valor: String(Math.max(1, Math.ceil(n / 24))), unidade: "dias", convertido: true };
+  return { valor: String(n * 24), unidade: "horas", convertido: false };
+}
+
+/** A mensagem da faixa, a mesma no campo e no Salvar recusado. */
+export const MENSAGEM_DA_FAIXA_DE_HORAS = "Use um número inteiro de 12 a 72.";
+
+/** O prazo em vigor é em horas e não passa na régua: o Salvar trava no cliente. */
+export function prazoEmHorasInvalido(
+  evento: string,
+  direcao: DirecaoDoSilencio,
+  unidade: UnidadeDoPrazo | undefined,
+  valor: string,
+): boolean {
+  return unidadeEfetiva(evento, direcao, unidade) === "horas" && horasForaDaFaixa(valor);
+}
+
+/**
  * A janela que a tela entrega ao salvar, antes do `janelaNumaUnidadeSo`: em horas
  * vai `horas` com `dias: NaN` (o NaN faz o `janelaNumaUnidadeSo` ficar com as
  * horas e descartar um `dias` guardado); em dias, só `dias` (o mesmo descarta um

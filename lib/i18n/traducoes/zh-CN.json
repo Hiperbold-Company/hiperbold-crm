@@ -7819,5 +7819,6 @@
   "Marcar toda ficha nova com uma etiqueta": "为每条新记录添加标签",
   "Crie uma etiqueta primeiro, no botão Nova etiqueta.": "请先使用“新建标签”按钮创建一个标签。",
   "Escolha uma etiqueta": "选择一个标签",
-  "(fora da lista)": "（不在列表中）"
+  "(fora da lista)": "（不在列表中）",
+  "Convertido para dias, arredondando para cima.": "已转换为天数，向上取整。"
 }

@@ -29563,6 +29563,7 @@ export const DICIONARIO: Traducoes = {
   "Horas": { es: "Horas" },
   "De 12 a 72 horas, contadas da última mensagem do cliente.": { es: "De 12 a 72 horas, contadas desde el último mensaje del cliente." },
   "Use um número inteiro de 12 a 72.": { es: "Usa un número entero de 12 a 72." },
+  "Convertido para dias, arredondando para cima.": { es: "Convertido a días, redondeando hacia arriba." },
   "Nessa direção, o prazo só conta em dias.": { es: "En esa dirección, el plazo solo cuenta en días." },
   "O lembrete sai quando o silêncio passar do prazo, na direção escolhida. Chegando mensagem nova, o relógio zera — e um novo silêncio gera outro lembrete. Nada é enviado ao cliente.": { es: "El recordatorio sale cuando el silencio supera el plazo, en la dirección elegida. Si llega un mensaje nuevo, el reloj vuelve a cero, y un nuevo silencio genera otro recordatorio. No se envía nada al cliente." },
   "A etiqueta passou do tamanho máximo.": { es: "La etiqueta superó el tamaño máximo." },

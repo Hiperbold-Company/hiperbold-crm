@@ -5,6 +5,8 @@ import {
   horasForaDaFaixa,
   janelaDaTela,
   prazoAoTrocarDirecao,
+  prazoAoTrocarUnidade,
+  prazoEmHorasInvalido,
   unidadeEfetiva,
   unidadeEscolhivel,
 } from "@/lib/automation/prazo-do-silencio";
@@ -63,6 +65,24 @@ describe("prazo dos gatilhos de tempo na tela (fase 15)", () => {
       unidade: "dias",
       convertido: false,
     });
+  });
+
+  it("trocar a unidade converte o número: horas → dias para cima, dias → horas × 24", () => {
+    expect(prazoAoTrocarUnidade("24", "horas", "dias")).toEqual({ valor: "1", unidade: "dias", convertido: true });
+    expect(prazoAoTrocarUnidade("30", "horas", "dias")).toEqual({ valor: "2", unidade: "dias", convertido: true });
+    expect(prazoAoTrocarUnidade("2", "dias", "horas")).toEqual({ valor: "48", unidade: "horas", convertido: false });
+    // Acima de 72 fica na tela (o erro da faixa trava o Salvar), não é cortado.
+    expect(prazoAoTrocarUnidade("4", "dias", "horas")).toEqual({ valor: "96", unidade: "horas", convertido: false });
+    expect(prazoAoTrocarUnidade("", "dias", "horas")).toEqual({ valor: "", unidade: "horas", convertido: false });
+    expect(prazoAoTrocarUnidade("3", "dias", "dias")).toEqual({ valor: "3", unidade: "dias", convertido: false });
+  });
+
+  it("o Salvar trava só com o prazo EM VIGOR em horas fora da faixa", () => {
+    expect(prazoEmHorasInvalido(GATILHO_SILENCIO, "do_cliente", "horas", "96")).toBe(true);
+    expect(prazoEmHorasInvalido(GATILHO_SILENCIO, "do_cliente", "horas", "")).toBe(true);
+    expect(prazoEmHorasInvalido(GATILHO_SILENCIO, "do_cliente", "horas", "24")).toBe(false);
+    expect(prazoEmHorasInvalido(GATILHO_SILENCIO, "do_cliente", "dias", "96")).toBe(false);
+    expect(prazoEmHorasInvalido(GATILHO_SILENCIO, "da_equipe", "horas", "96")).toBe(false);
   });
 
   it("a janela da tela sai em horas ou em dias, e vazio vira NaN", () => {
