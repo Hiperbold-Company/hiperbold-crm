@@ -138,8 +138,7 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 
 ## Estado em 03/12, madrugada
 
-- **Prévia:** envio `e1d76cf481` (typecheck nas duas metades, `pnpm test:unit` inteiro e `pnpm test:db` inteiro verdes). Leva as migrations até a 1079 e tudo o que estava na integração: visual v2 de 02/12, IA (tarefas, fechar conversa, editar ficha), escrita por chave de API, eventos e passagem, módulos sem colisão de nome, "devolver ao automático" em empresa "só os meus".
-- **Na integração, depois do envio:** débitos de segurança do WAHA (D-239 e D-240, migration 1080) e demais chaves de roteamento das conexões (D-249, migrations 1081 e 1082), auditados e corrigidos; sobem na próxima prévia.
+- **Prévia:** envio `b42aa0d92e` (typecheck nas duas metades, `pnpm test:unit` inteiro e `pnpm test:db` inteiro verdes), com os débitos de segurança do WAHA e das conexões (1080 a 1082). Antes dele, `e1d76cf481` levou as migrations até a 1079 e tudo o que estava na integração: visual v2 de 02/12, IA (tarefas, fechar conversa, editar ficha), escrita por chave de API, eventos e passagem, módulos sem colisão de nome, "devolver ao automático" em empresa "só os meus".
 - **Todas as fases das funções novas (0 a 12) estão na prévia aguardando o teste do Filipe.** O que sobra são as decisões em aberto abaixo.
 
 ## Estado em 02/12, fim do dia
