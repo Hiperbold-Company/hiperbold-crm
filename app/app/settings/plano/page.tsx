@@ -73,6 +73,7 @@ import {
 import { estadoDoBloqueio, type EstadoDoBloqueio } from "@/lib/billing/planos/estado-do-bloqueio";
 import {
   linhasDaTelaDePlano,
+  planoTemAlgumTeto,
   linhasDosRecursosDoPlano,
   type ChaveDaTelaDePlano,
   type ChaveDosRecursosDoPlano,
@@ -387,7 +388,12 @@ export default async function PlanoEUsoPage() {
         />
       )}
 
-      <BannerDoBloqueio bloqueio={bloqueio} t={t} tagDoIdioma={tagDoIdioma} />
+      <BannerDoBloqueio
+        bloqueio={bloqueio}
+        planoTemTeto={planoTemAlgumTeto(linhas) || leituraFalhou}
+        t={t}
+        tagDoIdioma={tagDoIdioma}
+      />
 
       {leituraFalhou && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
@@ -726,13 +732,18 @@ function SecaoDeReembolso({ reembolso, t }: { reembolso: EstadoDoReembolso; t: (
  */
 function BannerDoBloqueio({
   bloqueio,
+  planoTemTeto,
   t,
   tagDoIdioma,
 }: {
   bloqueio: EstadoDoBloqueio;
+  /** Falso só com leitura OK e nenhum item com teto (plano Ilimitado): sem banner. */
+  planoTemTeto: boolean;
   t: (texto: string) => string;
   tagDoIdioma: string;
 }) {
+  if (!planoTemTeto) return null;
+
   if (bloqueio.vale) {
     return (
       <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">

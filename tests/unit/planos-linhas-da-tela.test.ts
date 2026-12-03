@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { linhasDaTelaDePlano } from "@/lib/billing/planos/linhas-da-tela-de-plano";
+import { linhasDaTelaDePlano, planoTemAlgumTeto } from "@/lib/billing/planos/linhas-da-tela-de-plano";
 import type { ChaveDaTelaDePlano } from "@/lib/billing/planos/linhas-da-tela-de-plano";
 import type { Limites } from "@/lib/billing/planos/limites";
 import type { Uso } from "@/lib/billing/planos/uso-da-organizacao";
@@ -111,5 +111,21 @@ describe("linhasDaTelaDePlano", () => {
     const comEstouro: Uso = { ...USO, funis: 999 };
     const linhas = linhasDaTelaDePlano(comEstouro, LIMITES_PRO, true);
     expect(linhas.every((l) => l.atual === null)).toBe(true);
+  });
+});
+
+describe("planoTemAlgumTeto", () => {
+  const SEM_TETO = Object.fromEntries(Object.keys(LIMITES_PRO).map((k) => [k, null])) as Limites;
+
+  it("plano com todas as linhas sem limite: falso", () => {
+    expect(planoTemAlgumTeto(linhasDaTelaDePlano(USO, SEM_TETO, false))).toBe(false);
+  });
+
+  it("uma linha com teto: verdadeiro", () => {
+    expect(planoTemAlgumTeto(linhasDaTelaDePlano(USO, { ...SEM_TETO, conexoes: 2 }, false))).toBe(true);
+  });
+
+  it("lista vazia: falso", () => {
+    expect(planoTemAlgumTeto([])).toBe(false);
   });
 });

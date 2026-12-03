@@ -79,6 +79,16 @@ export function linhasDaTelaDePlano(
   });
 }
 
+/**
+ * Verdadeiro se alguma linha tem teto finito. Plano "Ilimitado" (todas as
+ * linhas `semLimite`) e lista vazia dão falso: nada ali pode ser bloqueado, e
+ * a tela não deve avisar de carência ou bloqueio. Com leitura falhada as
+ * linhas vêm sem dado (`teto: null`); quem chama decide por `leituraFalhou`.
+ */
+export function planoTemAlgumTeto(linhas: readonly LinhaDaTelaDePlano[]): boolean {
+  return linhas.some((l) => l.teto !== null);
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 // O que o plano inclui (D-227): as seis chaves novas
 // ─────────────────────────────────────────────────────────────────────────
