@@ -30554,6 +30554,7 @@ export const DICIONARIO: Traducoes = {
   "não foi concluída": { es: "no se completó" },
   "Escolha: foi concluída ou não": { es: "Elige: se completó o no" },
   "Tarefa do fluxo": { es: "Tarea del flujo" },
+  "Sim: já concluída. Não: ainda aberta ou cancelada. Se a tarefa for apagada, a condição dá falso.": { es: "Sí: ya concluida. No: todavía abierta o cancelada. Si la tarea se elimina, la condición da falso." },
   "Escolha a tarefa": { es: "Elige la tarea" },
   "(tarefa removida)": { es: "(tarea eliminada)" },
   "Tarefa sem título": { es: "Tarea sin título" },

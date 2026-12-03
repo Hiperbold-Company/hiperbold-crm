@@ -12669,5 +12669,6 @@
   "(fora da lista)": "(listede yok)",
   "Convertido para dias, arredondando para cima.": "Yukarı yuvarlanarak güne çevrildi.",
   "Com a autorização dada no celular, os contatos e as conversas individuais dos últimos 6 meses do WhatsApp Business deste número entram no CRM aos poucos, já encerradas e sem acionar o agente. Grupos não entram, arquivos só dos últimos 14 dias, e manter o app aberto no celular ajuda.": "Telefonda verilen izinle, bu numaranın WhatsApp Business uygulamasındaki son 6 aya ait kişiler ve bireysel sohbetler CRM'e kademeli olarak, kapatılmış hâlde ve ajanı tetiklemeden gelir. Gruplar gelmez, dosyalar yalnızca son 14 güne aittir; uygulamayı telefonda açık tutmak yardımcı olur.",
-  "Este número está ligado ao app WhatsApp Business e já está pronto para enviar. Não é preciso registrá-lo: registrar o tiraria do app.": "Bu numara WhatsApp Business uygulamasına bağlı ve göndermeye hazır. Kaydetmeye gerek yok: kaydetmek onu uygulamadan çıkarır."
+  "Este número está ligado ao app WhatsApp Business e já está pronto para enviar. Não é preciso registrá-lo: registrar o tiraria do app.": "Bu numara WhatsApp Business uygulamasına bağlı ve göndermeye hazır. Kaydetmeye gerek yok: kaydetmek onu uygulamadan çıkarır.",
+  "Sim: já concluída. Não: ainda aberta ou cancelada. Se a tarefa for apagada, a condição dá falso.": "Evet: tamamlandı. Hayır: hâlâ açık veya iptal edildi. Görev silinirse koşul yanlış olur."
 }

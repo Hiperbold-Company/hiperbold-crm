@@ -12042,6 +12042,59 @@
 }
 /* redesign: fase 15 — fim ─────────────────────── */
 
+/* redesign: fase 16 ───────────────────────────────
+   A regra «Tarefa criada neste fluxo» no formulário da condição do follow-up
+   (components/fluxos/editor/forms/ConditionForm.tsx, `ValorDeTarefa`): o
+   seletor da tarefa no padrão de 36px/raio 10 da fase 15, a linha «Passo N»
+   embaixo de cada item da lista, o estado vazio como caixa tracejada de aviso,
+   a tarefa solta em vermelho e as duas ajudas. Peças em `lib/redesign/editor.ts`.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-editor="tarefa"] {
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa"] [data-slot="select-trigger"] {
+  width: 100%;
+  min-height: 36px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa"] [data-slot="select-trigger"][aria-invalid="true"] {
+  border-color: var(--color-error);
+  box-shadow: 0 0 0 1px var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa-item-apoio"] {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa-vazia"] {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--color-warning);
+  border-radius: 10px;
+  background: var(--color-warning-bg);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa-solta"] {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa-ajuda"] {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-editor="tarefa"] [data-slot="select-trigger"] { min-height: 40px; }
+}
+/* redesign: fase 16 — fim ─────────────────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela
