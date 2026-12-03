@@ -44,7 +44,13 @@ import {
   tipoDoProvider,
   type TipoDeCampanha,
 } from "../_components/TipoDaCampanha";
+import { IntervaloDaCampanha, type ValoresDoIntervalo } from "../_components/IntervaloDaCampanha";
 import { VelocidadeDaCampanha, type Velocidade } from "../_components/VelocidadeDaCampanha";
+
+const INTERVALO_VAZIO: { valores: ValoresDoIntervalo; valido: boolean } = {
+  valores: { intervalo_segundos: null, intervalo_variacao_segundos: 0 },
+  valido: true,
+};
 
 export function NovaCampanha() {
   const t = useT();
@@ -62,7 +68,8 @@ export function NovaCampanha() {
   const [semInteracao, setSemInteracao] = useState("");
   const [limite, setLimite] = useState("100");
   const [texto, setTexto] = useState("");
-  const [intervalo, setIntervalo] = useState("");
+  // Intervalo em minutos (componente), guardado em segundos. Vazio = ritmo do número.
+  const [intervalo, setIntervalo] = useState<{ valores: ValoresDoIntervalo; valido: boolean }>(INTERVALO_VAZIO);
   const [janelaInicio, setJanelaInicio] = useState("");
   const [janelaFim, setJanelaFim] = useState("");
   const [tetoDiario, setTetoDiario] = useState("");
@@ -95,6 +102,8 @@ export function NovaCampanha() {
   function trocarTipo(novo: TipoDeCampanha) {
     const doNovo = todosOsCanais.filter((c) => tipoDoProvider(c.provider) === novo);
     setTipoEscolhido(novo);
+    // O intervalo é só do não oficial: trocar de tipo recomeça em branco.
+    setIntervalo(INTERVALO_VAZIO);
     // O número e o modelo do outro tipo não valem aqui; um número só já fica escolhido.
     setCanal(doNovo.length === 1 ? doNovo[0]!.id : "");
     setModelo(null);
@@ -148,7 +157,9 @@ export function NovaCampanha() {
     canal !== "" &&
     (ehOficial ? modeloPronto : texto.trim() !== "") &&
     temCriterio &&
-    (baseLegal !== "legitimate_interest" || liaRef.trim() !== "");
+    (baseLegal !== "legitimate_interest" || liaRef.trim() !== "") &&
+    // No oficial não há intervalo; no não oficial o Salvar trava com intervalo inválido.
+    (ehOficial || intervalo.valido);
 
   async function salvar() {
     const criada = await criar.mutateAsync({
@@ -165,8 +176,13 @@ export function NovaCampanha() {
       base_legal: baseLegal,
       lia_ref: liaRef.trim() || null,
       audience_filter: filtro,
-      // Na rápida o intervalo não vale (a rajada tem o próprio espaçamento).
-      intervalo_segundos: intervalo && !rapida ? Number(intervalo) : null,
+      // Intervalo só no número não oficial (o oficial segue o ritmo do número).
+      ...(ehOficial
+        ? { intervalo_segundos: null }
+        : {
+            intervalo_segundos: intervalo.valores.intervalo_segundos,
+            intervalo_variacao_segundos: intervalo.valores.intervalo_variacao_segundos,
+          }),
       velocidade: rapida ? "rapida" : "gradual",
       janela_inicio_hora: janelaInicio ? Number(janelaInicio) : null,
       janela_fim_hora: janelaFim ? Number(janelaFim) : null,
@@ -570,15 +586,12 @@ export function NovaCampanha() {
           )}
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          {!rapida && (
-            <div className="space-y-2">
-              <Label htmlFor="intervalo">{t("Intervalo mínimo entre mensagens (segundos)")}</Label>
-              <Input
-                id="intervalo"
-                type="number"
-                min={1}
-                value={intervalo}
-                onChange={(e) => setIntervalo(e.target.value)}
+          {!ehOficial && (
+            <div className="sm:col-span-2">
+              <IntervaloDaCampanha
+                intervaloSegundos={intervalo.valores.intervalo_segundos}
+                variacaoSegundos={intervalo.valores.intervalo_variacao_segundos}
+                onChange={(valores, valido) => setIntervalo({ valores, valido })}
               />
             </div>
           )}

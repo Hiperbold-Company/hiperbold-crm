@@ -187,7 +187,7 @@ describe("1091: a mensagem da campanha aponta para a imagem dela (gatilho D-149)
     return `insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id,
         type, direction, status, sent_via, media_storage_path)
       select '${MSG}', '${org}', c.id, c.channel_session_id, c.contact_id, 'image', 'outbound', 'sending',
-        'api', '${caminho}'
+        'automation', '${caminho}'
         from public.conversations c where c.id = '${GOV_CONV_UNASSIGNED}';`;
   }
 

@@ -33,6 +33,15 @@ const h = vi.hoisted(() => ({
   audit: vi.fn(),
   papelOk: true,
   suporteNega: false,
+  rateLimitBarra: false,
+  rateLimitBuckets: [] as string[],
+}));
+
+vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({
+  checkRateLimit: async (bucket: string, limit: number, windowSec: number) => {
+    h.rateLimitBuckets.push(bucket);
+    return { allowed: !h.rateLimitBarra, count: h.rateLimitBarra ? limit + 1 : 1, limit, window_sec: windowSec };
+  },
 }));
 
 vi.mock("@/lib/impersonate/support", () => ({
@@ -94,16 +103,26 @@ function arquivo(cabeca: number[], tamanho: number, tipo: string, nome: string):
   return new File([bytes], nome, { type: tipo });
 }
 
-function post(id: string, file: File | null) {
+/**
+ * O multipart serializado de verdade, com o `content-length` que o navegador manda (um
+ * `NextRequest` com `FormData` no corpo não traz o cabeçalho, e a rota o exige).
+ * `tamanho` devolve o valor declarado; `null` = sem o cabeçalho.
+ */
+async function post(id: string, file: File | null, tamanho: (n: number) => string | null = (n) => String(n)) {
   const form = new FormData();
   if (file) form.set("file", file);
-  return new NextRequest(`http://localhost/api/v1/campaigns/${id}/media`, { method: "POST", body: form });
+  const serializado = new Response(form);
+  const corpo = new Uint8Array(await serializado.arrayBuffer());
+  const headers = new Headers({ "content-type": serializado.headers.get("content-type") ?? "" });
+  const declarado = tamanho(corpo.byteLength);
+  if (declarado !== null) headers.set("content-length", declarado);
+  return new NextRequest(`http://localhost/api/v1/campaigns/${id}/media`, { method: "POST", body: corpo, headers });
 }
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
-async function chamar(id: string, file: File | null) {
+async function chamar(id: string, file: File | null, tamanho?: (n: number) => string | null) {
   const { POST } = await import("@/app/api/v1/campaigns/[id]/media/route");
-  return POST(post(id, file), ctx(id) as never);
+  return POST(await post(id, file, tamanho), ctx(id) as never);
 }
 
 beforeEach(() => {
@@ -116,6 +135,8 @@ beforeEach(() => {
   h.audit.mockReset();
   h.papelOk = true;
   h.suporteNega = false;
+  h.rateLimitBarra = false;
+  h.rateLimitBuckets = [];
 });
 
 describe("POST /api/v1/campaigns/[id]/media", () => {
@@ -197,5 +218,40 @@ describe("POST /api/v1/campaigns/[id]/media", () => {
     const res = await chamar(CAMPANHA, null);
     expect([400, 422]).toContain(res.status);
     expect(h.uploads).toHaveLength(0);
+  });
+
+  it("⭐ sem Content-Length ou com lixo nele: 411 antes de ler o corpo, sem subir", async () => {
+    for (const declarado of [null, "abc", "-1", "1e9", ""]) {
+      const res = await chamar(CAMPANHA, arquivo(JPEG, 1024, "image/jpeg", "foto.jpg"), () => declarado);
+      expect(res.status, String(declarado)).toBe(411);
+      expect((await res.json()).error.code).toBe("length_required");
+    }
+    expect(h.uploads).toHaveLength(0);
+  });
+
+  it("Content-Length declarado acima do teto: 413 sem ler o corpo", async () => {
+    const res = await chamar(CAMPANHA, arquivo(JPEG, 1024, "image/jpeg", "foto.jpg"), () => String(7 * 1024 * 1024));
+    expect(res.status).toBe(413);
+    expect(h.uploads).toHaveLength(0);
+  });
+
+  it("⭐ limite de frequência: 429 com Retry-After e X-RateLimit-*, sem subir", async () => {
+    h.rateLimitBarra = true;
+    const res = await chamar(CAMPANHA, arquivo(JPEG, 1024, "image/jpeg", "foto.jpg"));
+    expect(res.status).toBe(429);
+    expect((await res.json()).error.code).toBe("rate_limited");
+    expect(res.headers.get("Retry-After")).toBeTruthy();
+    expect(res.headers.get("X-RateLimit-Limit")).toBeTruthy();
+    expect(res.headers.get("X-RateLimit-Remaining")).toBe("0");
+    expect(h.rateLimitBuckets[0]).toContain("u1");
+    expect(h.uploads).toHaveLength(0);
+  });
+
+  it("o limite conta por usuário e por organização", async () => {
+    const res = await chamar(CAMPANHA, arquivo(JPEG, 1024, "image/jpeg", "foto.jpg"));
+    expect(res.status).toBe(201);
+    expect(h.rateLimitBuckets).toHaveLength(2);
+    expect(h.rateLimitBuckets[0]).toContain("u1");
+    expect(h.rateLimitBuckets[1]).toContain(ORG);
   });
 });

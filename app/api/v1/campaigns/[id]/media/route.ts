@@ -18,6 +18,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
+import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
@@ -40,6 +41,11 @@ export const dynamic = "force-dynamic";
 /** Folga do multipart (fronteiras e cabeçalhos) sobre o teto do arquivo. */
 const FOLGA_DO_MULTIPART = 1_048_576;
 
+/** Teto de uploads por janela: troca de imagem é gesto de tela, não rajada. */
+const TETO_DE_UPLOADS_POR_USUARIO = 20;
+const TETO_DE_UPLOADS_POR_ORGANIZACAO = 60;
+const JANELA_DE_UPLOADS_S = 60;
+
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -53,6 +59,26 @@ export async function POST(
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const orgId = authz.org.orgId;
   const { id } = await params;
+
+  // Limite de frequência por usuário e por organização, antes de ler o corpo.
+  const porUsuario = await checkRateLimit(
+    `campanha-imagem:${authz.user.id}`,
+    TETO_DE_UPLOADS_POR_USUARIO,
+    JANELA_DE_UPLOADS_S,
+  );
+  const barrou = porUsuario.allowed
+    ? await checkRateLimit(`campanha-imagem-org:${orgId}`, TETO_DE_UPLOADS_POR_ORGANIZACAO, JANELA_DE_UPLOADS_S)
+    : porUsuario;
+  if (!barrou.allowed) {
+    return fail("rate_limited", t("Muitos envios de imagem seguidos. Tente em um minuto."), 429, {
+      requestId,
+      headers: {
+        "Retry-After": String(JANELA_DE_UPLOADS_S),
+        "X-RateLimit-Limit": String(barrou.limit),
+        "X-RateLimit-Remaining": String(Math.max(0, barrou.limit - barrou.count)),
+      },
+    });
+  }
 
   // A organização é a da SESSÃO: campanha de outra organização é 404, igual a
   // inexistente. Cliente admin porque a escrita no Storage é por service role.
@@ -75,9 +101,14 @@ export async function POST(
     );
   }
 
-  // Recusa pelo Content-Length declarado ANTES de bufferizar o corpo; o teto
+  // O tamanho declarado é exigido ANTES de bufferizar: sem ele (corpo fatiado) ou
+  // com lixo, o `formData()` leria um corpo de qualquer tamanho. O teto
   // autoritativo é o dos bytes lidos, abaixo.
-  const declarado = Number(req.headers.get("content-length") ?? 0);
+  const bruto = req.headers.get("content-length");
+  const declarado = bruto !== null && /^\d+$/.test(bruto.trim()) ? Number(bruto) : null;
+  if (declarado === null) {
+    return fail("length_required", t("Dados inválidos."), 411, { requestId });
+  }
   if (declarado > TETO_DA_IMAGEM_BYTES + FOLGA_DO_MULTIPART) {
     return fail("payload_too_large", t("A imagem precisa ter até 5 MB."), 413, {
       requestId,
@@ -114,7 +145,9 @@ export async function POST(
     return fail("validation_failed", t("Arquivo vazio."), 422, { requestId });
   }
 
-  const caminho = `${orgId}/campanhas/${id}/${randomUUID()}.${extensaoDaImagem(mime)}`;
+  // O id que monta o caminho é o LIDO DO BANCO, nunca o cru da URL.
+  const campanhaId = (campanha as { id: string }).id;
+  const caminho = `${orgId}/campanhas/${campanhaId}/${randomUUID()}.${extensaoDaImagem(mime)}`;
   const { error: erroUp } = await admin.storage
     .from(BUCKET_DA_IMAGEM_DA_CAMPANHA)
     .upload(caminho, bytes, { contentType: mime, upsert: false });
@@ -128,7 +161,7 @@ export async function POST(
     actorUserId: authz.user.id,
     action: "campaign.media_uploaded",
     resourceType: "campaigns",
-    resourceId: id,
+    resourceId: campanhaId,
     requestId,
     metadata: { storage_path: caminho, mime, size_bytes: bytes.byteLength },
   });
@@ -180,7 +213,7 @@ export async function GET(
   const pedido = new URL(req.url).searchParams.get("path");
   let caminho: string | null;
   if (pedido) {
-    if (!isCampaignMediaPathOwnedBy(pedido, orgId, id)) {
+    if (!isCampaignMediaPathOwnedBy(pedido, orgId, (campanha as { id: string }).id)) {
       return fail("validation_failed", t("Essa imagem não é desta campanha."), 400, { requestId });
     }
     caminho = pedido;

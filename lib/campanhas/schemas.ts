@@ -69,7 +69,15 @@ const baseDaCampanha = {
 };
 
 export const criarCampanhaSchema = z
-  .object({ ...baseDaCampanha })
+  .object({
+    ...baseDaCampanha,
+    /**
+     * Migration 1091: a faixa do intervalo (0 = fixo). Mesma regra do PATCH: maior
+     * que 0 só com intervalo de pelo menos 60 s e no texto livre — o modo é o do
+     * número, por isso a rota confere contra o modo decidido.
+     */
+    intervalo_variacao_segundos: z.number().int().min(0).max(86_400).optional(),
+  })
   .merge(ritmoSchema)
   .refine(
     (c) => c.base_legal !== "legitimate_interest" || (c.lia_ref ?? "").trim() !== "",
@@ -122,7 +130,6 @@ export const editarCampanhaSchema = z
     /**
      * Migration 1091: a faixa do intervalo (0 = fixo). Só no texto livre e com
      * intervalo de pelo menos 60 s — a rota confere contra o estado final.
-     * Fica só na edição: a campanha nasce como rascunho e é editada em seguida.
      */
     intervalo_variacao_segundos: z.number().int().min(0).max(86_400).optional(),
   })

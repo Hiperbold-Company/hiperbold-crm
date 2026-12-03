@@ -7,7 +7,7 @@
  * para o operador. Sem este teste o campo viaja do banco até aqui sem ninguém
  * conferir a última ponta — e a prévia volta a cortar calada.
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NovaCampanha } from "./_client";
@@ -26,16 +26,21 @@ const previa = vi.hoisted(() => ({
   },
 }));
 
+const canais = vi.hoisted(() => ({
+  data: [] as Array<{ id: string; provider: string; display_name: string }>,
+  criar: vi.fn(async () => ({ id: "nova" })),
+}));
+
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/campanhas/useCampanhas", () => ({
-  useCriarCampanha: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCriarCampanha: () => ({ mutateAsync: canais.criar, isPending: false }),
   usePreviaDaAudiencia: () => previa,
   // Número por QR: o formulário mostra o campo de texto, que é o caso deste teste.
   useModelosDaCampanha: () => ({ data: { modo: "text", modelos: [] }, isLoading: false }),
 }));
 vi.mock("@/hooks/channels/useChannelSessions", () => ({
-  useChannelSessions: () => ({ data: [], isLoading: false }),
+  useChannelSessions: () => ({ data: canais.data, isLoading: false }),
   channelLabel: (c: { display_name?: string | null }) => c.display_name ?? "Número sem nome",
 }));
 vi.mock("@/hooks/campanhas/useDestinoDaCampanha", () => ({
@@ -61,5 +66,56 @@ describe("prévia da nova campanha: o aviso do teto de 20.000", () => {
   it("recorte inteiro: nenhum aviso — o campo não vira ruído", () => {
     render(<NovaCampanha />);
     expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
+  });
+});
+
+describe("nova campanha: o intervalo em minutos no número não oficial", () => {
+  const CANAL = "55555555-5555-4555-8555-555555555555";
+
+  beforeEach(() => {
+    canais.data = [{ id: CANAL, provider: "uazapi", display_name: "Número QR" }];
+    canais.criar.mockClear();
+  });
+
+  function preencherOBasico() {
+    render(<NovaCampanha />);
+    fireEvent.change(screen.getByLabelText("Nome da campanha"), { target: { value: "Promo" } });
+    fireEvent.change(screen.getByLabelText("Enviar pelo número"), { target: { value: CANAL } });
+    fireEvent.change(screen.getByLabelText("Texto da mensagem"), { target: { value: "Oi" } });
+    fireEvent.change(screen.getByLabelText("Com alguma destas etiquetas"), { target: { value: "vip" } });
+  }
+  const salvar = () => screen.getByRole("button", { name: "Salvar rascunho" });
+
+  it("o campo antigo em segundos saiu; o de minutos está no lugar", () => {
+    preencherOBasico();
+    expect(screen.queryByText("Intervalo mínimo entre mensagens (segundos)")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Intervalo mínimo, em minutos")).toBeInTheDocument();
+    expect(screen.getByLabelText("Intervalo máximo, em minutos")).toBeInTheDocument();
+  });
+
+  it("⭐ intervalo inválido trava o Salvar; válido manda os segundos e a variação", async () => {
+    preencherOBasico();
+    expect(salvar()).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText("Intervalo mínimo, em minutos"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Intervalo máximo, em minutos"), { target: { value: "2" } });
+    expect(salvar()).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Intervalo máximo, em minutos"), { target: { value: "8" } });
+    expect(salvar()).toBeEnabled();
+    fireEvent.click(salvar());
+    await vi.waitFor(() => expect(canais.criar).toHaveBeenCalledTimes(1));
+    expect(canais.criar).toHaveBeenCalledWith(
+      expect.objectContaining({ intervalo_segundos: 300, intervalo_variacao_segundos: 180 }),
+    );
+  });
+
+  it("em branco: herda o ritmo do número (intervalo nulo, variação 0)", async () => {
+    preencherOBasico();
+    fireEvent.click(salvar());
+    await vi.waitFor(() => expect(canais.criar).toHaveBeenCalledTimes(1));
+    expect(canais.criar).toHaveBeenCalledWith(
+      expect.objectContaining({ intervalo_segundos: null, intervalo_variacao_segundos: 0 }),
+    );
   });
 });

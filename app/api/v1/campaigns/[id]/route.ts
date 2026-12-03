@@ -224,7 +224,7 @@ export async function PATCH(
     const caminho = entrada.media_storage_path;
     // O caminho é da pasta DESTA campanha nesta organização (o banco também
     // prende); nunca de outra campanha nem de outra organização.
-    if (!isCampaignMediaPathOwnedBy(caminho, authz.org.orgId, id)) {
+    if (!isCampaignMediaPathOwnedBy(caminho, authz.org.orgId, campanha.id)) {
       return fail("campanha_conteudo_invalido", t("Essa imagem não é desta campanha. Envie a imagem de novo."), 422, {
         requestId,
         details: { motivo: "imagem_fora_da_campanha" },
@@ -376,15 +376,28 @@ export async function PATCH(
   // O compare-and-set prende o estado que foi CONFERIDO acima — não o literal
   // `draft`: ajuste de ritmo numa campanha `running` tem de passar, e continua
   // recusando se o estado mudou entre a conferência e a escrita.
-  const { data, error } = await supabase
+  // Quando mexe na imagem, prende também a imagem lida: dois PATCH em corrida não
+  // apagam a imagem que o outro acabou de ligar.
+  const mexeNaImagem = entrada.media_storage_path !== undefined;
+  let escrita = supabase
     .from("campaigns")
     .update(mudanca)
     .eq("organization_id", authz.org.orgId)
     .eq("id", id)
-    .eq("status", campanha.status)
-    .select(COLUNAS)
-    .maybeSingle();
+    .eq("status", campanha.status);
+  if (mexeNaImagem) {
+    escrita = imagemAtual === null ? escrita.is("media_storage_path", null) : escrita.eq("media_storage_path", imagemAtual);
+  }
+  const { data, error } = await escrita.select(COLUNAS).maybeSingle();
   if (error) return falhaInterna("internal_error", error, { requestId });
+  if (!data && mexeNaImagem) {
+    return fail(
+      "conflito_de_edicao",
+      t("A campanha mudou enquanto esta edição era salva. Recarregue a tela."),
+      409,
+      { requestId },
+    );
+  }
   if (!data) {
     return fail(
       "campanha_nao_editavel",
@@ -413,7 +426,7 @@ export async function PATCH(
 
   // A imagem que saiu (trocada ou removida) deixa o Storage DEPOIS de salvar:
   // cancelar ou sair sem salvar não perde o arquivo. Falha só registra.
-  if (trocaImagem && imagemAtual && isCampaignMediaPathOwnedBy(imagemAtual, authz.org.orgId, id)) {
+  if (trocaImagem && imagemAtual && isCampaignMediaPathOwnedBy(imagemAtual, authz.org.orgId, campanha.id)) {
     await apagarImagemQueSaiu(supabase, imagemAtual, requestId);
   }
 

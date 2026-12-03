@@ -25,6 +25,8 @@ const h = vi.hoisted(() => ({
   objetos: new Map<string, Uint8Array>(),
   removidos: [] as string[],
   modeloTemCabecalho: true,
+  /** Roda entre a leitura da campanha e o `update` (na conferência do objeto): simula o PATCH concorrente. */
+  aoConferir: null as null | (() => void),
 }));
 
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: async () => null }));
@@ -67,6 +69,8 @@ vi.mock("@/lib/supabase/admin", () => ({
                 return (p: Linha) => ((patch = p), b);
               case "eq":
                 return (c: string, v: unknown) => (filtros.push((l) => l[c] === v), b);
+              case "is":
+                return (c: string, v: unknown) => (filtros.push((l) => (l[c] ?? null) === v), b);
               default:
                 return () => b;
             }
@@ -85,6 +89,7 @@ vi.mock("@/lib/supabase/admin", () => ({
             return { data: o ? [{ name: op.search, metadata: { size: o.byteLength } }] : [], error: null };
           },
           download: async (caminho: string) => {
+            h.aoConferir?.();
             const o = h.objetos.get(caminho);
             return o ? { data: new Blob([o.slice().buffer as ArrayBuffer]), error: null } : { data: null, error: { message: "not found" } };
           },
@@ -149,6 +154,7 @@ beforeEach(() => {
   h.objetos = new Map([[daCampanha("nova.jpg"), JPEG]]);
   h.removidos = [];
   h.modeloTemCabecalho = true;
+  h.aoConferir = null;
 });
 
 describe("PATCH da campanha × imagem", () => {
@@ -233,6 +239,32 @@ describe("PATCH da campanha × imagem", () => {
     ).toBe(200);
     expect(h.removidos).toEqual([daCampanha("velha.jpg"), daCampanha("nova.jpg")]);
     expect(linha().media_storage_path).toBeNull();
+  });
+
+  it("⭐ corrida: outro PATCH ligou uma imagem entre a leitura e a escrita (atual era nenhuma) → 409, nada apagado", async () => {
+    h.objetos.set(daCampanha("do-outro.jpg"), JPEG);
+    h.aoConferir = () => {
+      Object.assign(linha(), { media_storage_path: daCampanha("do-outro.jpg"), media_mime: "image/jpeg", media_filename: "o.jpg", media_size_bytes: 8 });
+    };
+    const res = await patch({ media_storage_path: daCampanha("nova.jpg"), media_filename: "n.jpg" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe("conflito_de_edicao");
+    expect(linha().media_storage_path).toBe(daCampanha("do-outro.jpg"));
+    expect(h.removidos).toEqual([]);
+  });
+
+  it("⭐ corrida: outro PATCH trocou a imagem entre a leitura e a escrita (atual era a velha) → 409, nada apagado", async () => {
+    h.tabelas.campaigns = [
+      campanha({ media_storage_path: daCampanha("velha.jpg"), media_mime: "image/jpeg", media_filename: "v.jpg", media_size_bytes: 10 }),
+    ];
+    h.aoConferir = () => {
+      Object.assign(linha(), { media_storage_path: daCampanha("do-outro.jpg") });
+    };
+    const res = await patch({ media_storage_path: daCampanha("nova.jpg"), media_filename: "n.jpg" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe("conflito_de_edicao");
+    expect(linha().media_storage_path).toBe(daCampanha("do-outro.jpg"));
+    expect(h.removidos).toEqual([]);
   });
 
   it("dados da imagem sem o caminho são recusados pelo schema", async () => {

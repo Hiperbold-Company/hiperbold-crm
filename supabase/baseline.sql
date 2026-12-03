@@ -116066,6 +116066,62 @@ grant execute on function public.fn_enfileirar_imagens_de_campanha_orfas(integer
 comment on function public.fn_enfileirar_imagens_de_campanha_orfas(integer) is
   '1091: enfileira na storage_redaction_queue a imagem de campanha ({org}/campanhas/…) que nenhuma campanha usa e nenhuma mensagem aponta, com um dia de carência. Chamada pelo cron media-retention. Só service_role executa.';
 
+-- ─── 4. A mensagem da campanha aponta para a imagem dela (gatilho D-149) ─────────────────
+--
+-- `fn_messages_media_path_da_conversa` (gatilhos `trg_messages_media_path_insert/update`) só
+-- aceitava `{org}/{conversa}/…`, e a mensagem da campanha por QR grava em `media_storage_path` a
+-- imagem da campanha (`{org}/campanhas/{campanha}/{arquivo}`): o INSERT falhava com 23514 e todo
+-- destinatário virava `send_exception`. A função continua aceitando o prefixo da conversa
+-- exatamente como antes e passa a aceitar TAMBÉM o caminho que é a imagem ATUAL de uma campanha
+-- da MESMA organização da mensagem — um segmento só depois da pasta, com a mesma normalização.
+-- Nunca "qualquer coisa sob {org}/": o membro grava `messages` pelo PostgREST.
+--
+-- Fica `security invoker`, como era: a consulta a `campaigns` passa pela permissão de quem
+-- insere. O service role (a rodada da campanha) ignora a RLS e tem SELECT; o membro só enxerga
+-- campanhas das próprias organizações (`campaigns_select`), e a mensagem já é presa à organização
+-- dele pela RLS de `messages` e pelo prefixo `{new.organization_id}/`. Sem SELECT, a consulta
+-- erra (42501) e a gravação é recusada do mesmo jeito. Definer não acrescentaria nada além de
+-- superfície. A ordem importa: o caminho comum (conversa) nunca toca `campaigns`, e o uuid é
+-- conferido pelo formato ANTES do cast (lixo vira 23514, não 22P02).
+
+create or replace function public.fn_messages_media_path_da_conversa()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+ v_prefixo text := new.organization_id::text || '/' || new.conversation_id::text || '/';
+ v_prefixo_campanhas text := new.organization_id::text || '/campanhas/';
+ v_resto text;
+begin
+ if strpos(new.media_storage_path, chr(92)) = 0
+    and strpos(new.media_storage_path, '%') = 0
+    and new.media_storage_path !~ '[[:cntrl:]]'
+    and new.media_storage_path !~ '//'
+    and new.media_storage_path !~ '(^|/)\.\.?(/|$)'
+ then
+  if left(new.media_storage_path, length(v_prefixo)) = v_prefixo then
+   return new;
+  end if;
+  if left(new.media_storage_path, length(v_prefixo_campanhas)) = v_prefixo_campanhas then
+   v_resto := substr(new.media_storage_path, length(v_prefixo_campanhas) + 1);
+   if v_resto ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[A-Za-z0-9_-][A-Za-z0-9._-]*$'
+      and exists (
+        select 1 from public.campaigns c
+         where c.id = split_part(v_resto, '/', 1)::uuid
+           and c.organization_id = new.organization_id
+           and c.media_storage_path = new.media_storage_path
+      )
+   then
+    return new;
+   end if;
+  end if;
+ end if;
+ raise exception 'media_storage_path fora do prefixo organization_id/conversation_id' using errcode = '23514';
+end
+$$;
+revoke all on function public.fn_messages_media_path_da_conversa() from public, anon, authenticated;
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria
