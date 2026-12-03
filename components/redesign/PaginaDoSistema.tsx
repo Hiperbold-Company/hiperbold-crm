@@ -40,6 +40,7 @@ function Acao({ acao, className }: { acao: AcaoDoSistema; className: string }) {
 
 export function PaginaDoSistema({
   codigo,
+  rotulo,
   tom,
   icone = tom,
   titulo,
@@ -51,6 +52,11 @@ export function PaginaDoSistema({
   children,
 }: {
   codigo?: string;
+  /**
+   * O rótulo acima do título, quando ele deve nomear o erro além do código
+   * ("404 — Página não encontrada"). Sem ele, o rótulo é "Erro NNN".
+   */
+  rotulo?: string;
   tom: TomDoSistema;
   /** O desenho do ícone, quando difere do tom (503 é aviso com pausa). */
   icone?: TomDoSistema;
@@ -72,7 +78,9 @@ export function PaginaDoSistema({
         <span className="mx-auto flex items-center justify-center" data-rd-sistema="icone" data-tom={tom} aria-hidden="true">
           <Icone weight="bold" />
         </span>
-        {codigo ? (
+        {rotulo ? (
+          <p data-rd-sistema="rotulo">{rotulo}</p>
+        ) : codigo ? (
           <p data-rd-sistema="rotulo">
             {traduzir("Erro", idioma)} {codigo}
           </p>

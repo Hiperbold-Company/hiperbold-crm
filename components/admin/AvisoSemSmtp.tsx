@@ -51,7 +51,9 @@ export function AvisoSemSmtp() {
         <span>
           {t("Convites, recuperação de senha e avisos por e-mail não saem por SMTP até configurá-lo aqui.")}
         </span>
-        <Link href="/admin/email" className="font-medium underline underline-offset-2">
+        {/* `min-h-7`: alvo de toque de 28px, a altura do `py-1` da tarja antiga. Só o
+            texto (13px) deixava o link com ~20px de altura no celular. */}
+        <Link href="/admin/email" className="inline-flex min-h-7 items-center font-medium underline underline-offset-2">
           {t("Configurar em /admin/email")}
         </Link>
       </div>

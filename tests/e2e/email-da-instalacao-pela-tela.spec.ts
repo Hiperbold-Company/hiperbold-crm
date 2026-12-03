@@ -144,7 +144,10 @@ test.describe("o servidor de e-mail da instalação, pela tela", () => {
     await porta.click();
     await page.waitForURL(/\/admin\/email/);
 
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Servidor de e-mail");
+    // /admin fica sempre no novo visual, onde o título é só "E-mail"; o que diz
+    // que é a tela do servidor de envio é a linha logo abaixo dele.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("E-mail");
+    await expect(page.getByText(/o e-mail passa a sair pelo seu próprio servidor/i)).toBeVisible();
     // O estado honesto: numa instalação sem e-mail nenhum, a tela diz o que
     // acontece na prática com os convites, em vez de só "não configurado".
     await expect(page.getByTestId("smtp-estado")).toContainText(/link para copiar/i);

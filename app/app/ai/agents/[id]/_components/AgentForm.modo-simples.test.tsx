@@ -144,6 +144,28 @@ describe("modo em que o editor abre (doc 434, opção C)", () => {
     expect(screen.getByTestId("de-onde-tira-as-respostas")).toBeInTheDocument();
   });
 
+  it("no simples, com número conectado e nenhum escolhido, a tela diz onde conseguir ou trocar o número", () => {
+    // O avançado sempre teve este link; o simples (que é onde o agente novo
+    // abre) só o mostrava com ZERO números, e Conexões não está no menu lateral.
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <AgentForm
+          mode="create"
+          credentials={[]}
+          channelSessions={[
+            { id: "55555555-5555-4555-8555-555555555555", display_name: "Recepção", phone_number: null, status: "WORKING" } as never,
+          ]}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Configuração simples")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Gerenciar números em Conexões" })).toHaveAttribute(
+      "href",
+      "/app/connections",
+    );
+  });
+
   it("agente sem ajuste avançado abre no simples e mantém os controles avançados fora da tela", () => {
     editar(versaoSimples());
     expect(screen.getByText("Configuração simples")).toBeInTheDocument();

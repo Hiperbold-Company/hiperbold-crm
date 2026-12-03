@@ -217,7 +217,10 @@ test("suspender cala B pela tela; o hub atende quem ficou; reativar não solta r
     pAdminB.setDefaultTimeout(20_000);
     await entrar(pAdminB, adminB.email);
     await pAdminB.waitForURL("**/account-suspended");
-    await expect(pAdminB.getByRole("heading", { name: "Conta suspensa" })).toBeVisible();
+    // Fora do /app a tela fica sempre no novo visual: o título diz "A conta está
+    // pausada", e o texto continua dizendo que ela está suspensa.
+    await expect(pAdminB.getByRole("heading", { level: 1, name: "A conta está pausada" })).toBeVisible();
+    await expect(pAdminB.getByText(/sua conta está suspensa/i)).toBeVisible();
     await expect(pAdminB.getByRole("heading", { name: "Solicitações LGPD" })).toBeVisible();
     await expect(pAdminB.getByTestId("sair-do-onboarding")).toContainText(`Ativa C ${sufixo}`);
     // Medida, não olho: o hub cabe na largura, sem rolagem horizontal.

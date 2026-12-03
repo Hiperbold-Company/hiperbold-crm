@@ -41,6 +41,9 @@ export default async function InternalErrorPage() {
       <IdiomaProvider locale={idioma}>
         <PaginaDoSistema
           codigo="500"
+          // O nome do erro em palavras, além do código: "erro interno" tem de
+          // estar escrito na tela, não só sugerido pelo título.
+          rotulo={t("500 — Erro interno")}
           tom="erro"
           titulo={t("Algo deu errado do nosso lado")}
           linhas={[

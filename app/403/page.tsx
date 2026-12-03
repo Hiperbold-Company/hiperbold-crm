@@ -42,6 +42,9 @@ export default async function ForbiddenPage({
       <IdiomaProvider locale={idioma}>
         <PaginaDoSistema
           codigo="403"
+          // O nome do erro em palavras, além do código: "sem permissão" tem de
+          // estar escrito na tela, não só sugerido pelo título.
+          rotulo={t("403 — Sem permissão")}
           tom="aviso"
           titulo={t("Você não tem acesso a esta tela")}
           linhas={[

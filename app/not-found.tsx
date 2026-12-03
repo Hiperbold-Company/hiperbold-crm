@@ -29,6 +29,9 @@ export default async function NotFound() {
       <IdiomaProvider locale={idioma}>
         <PaginaDoSistema
           codigo="404"
+          // O nome do erro em palavras, além do código: "página não encontrada" tem de
+          // estar escrito na tela, não só sugerido pelo título.
+          rotulo={t("404 — Página não encontrada")}
           tom="info"
           titulo={t("Não achamos esta página")}
           linhas={[

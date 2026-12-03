@@ -93,6 +93,11 @@ test.describe("Lote 12 — #942 a capacidade na tela do agente", () => {
     await page.goto(`/app/ai/agents/${agenteId}`);
     await page.waitForLoadState("networkidle").catch(() => {});
 
+    // O agente sem ajuste avançado abre no modo SIMPLES (oficial 1.132), e as
+    // capacidades moram no avançado: um leigo abre pelo botão do cabeçalho.
+    await page.getByRole("button", { name: "Abrir configurações avançadas" }).first().click({ timeout: 60_000 });
+    await expect(page.getByText("Configuração avançada", { exact: true })).toBeVisible();
+
     const secao = page.getByText("O que o agente pode fazer");
     await expect(secao).toBeVisible({ timeout: 60_000 });
 
