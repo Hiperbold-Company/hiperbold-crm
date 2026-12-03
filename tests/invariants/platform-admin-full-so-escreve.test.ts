@@ -278,10 +278,33 @@ describe("0529 — support_readonly não escreve na fatia 1 do #2115", () => {
   });
 
   it("channel_sessions: INSERT 0 como support_readonly; 1 como full", () => {
+    // Desde a 1080/1081 a sessão não insere conexão de provedor nenhum (as chaves de
+    // roteamento são do servidor), então o gatilho de roteamento é desligado SÓ nesta
+    // transação, que termina em rollback: o alvo aqui é a policy de INSERT.
     const linha = (id: string, nome: string) =>
       `insert into public.channel_sessions (id, organization_id, waha_session_name, webhook_secret_encrypted) values ('${id}', '${ORG_0529}', '${nome}', '\\x00'::bytea)`;
-    expect(writeCountAs(READONLY_0529, linha("cccccccc-2115-4000-8000-0000000000f1", "sonda-readonly-2115"))).toBe(0);
-    expect(writeCountAs(FULL_0529, linha("cccccccc-2115-4000-8000-0000000000f2", "sonda-full-2115"))).toBe(1);
+    const inserirSoPelaPolicy = (userId: string, dml: string): number => {
+      try {
+        const out = sql(`
+          begin;
+          alter table public.channel_sessions disable trigger trg_channel_sessions_trava_roteamento_do_webhook;
+          set local role authenticated;
+          select set_config('request.jwt.claims', '{"sub":"${userId}"}', true);
+          with w as (${dml} returning 1) select count(*) from w;
+          rollback;
+        `);
+        const numeros = out.split("\n").filter((l) => /^\d+$/.test(l));
+        const ultimo = numeros[numeros.length - 1];
+        if (ultimo === undefined) throw new Error(`unexpected psql output: ${out}`);
+        return Number(ultimo);
+      } catch (err) {
+        const stderr = (err as { stderr?: string }).stderr ?? "";
+        if (stderr.includes("row-level security")) return 0;
+        throw err;
+      }
+    };
+    expect(inserirSoPelaPolicy(READONLY_0529, linha("cccccccc-2115-4000-8000-0000000000f1", "sonda-readonly-2115"))).toBe(0);
+    expect(inserirSoPelaPolicy(FULL_0529, linha("cccccccc-2115-4000-8000-0000000000f2", "sonda-full-2115"))).toBe(1);
   });
 });
 
