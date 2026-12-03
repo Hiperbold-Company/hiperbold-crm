@@ -40,7 +40,7 @@ export function horasForaDaFaixa(valor: string): boolean {
 }
 
 /**
- * Trocar de direção com o prazo em horas: a direção nova só conta em dias, então
+ * Trocar de direção (ou de gatilho) com o prazo em horas: onde só se conta em dias, o
  * o número vira dias arredondando para CIMA (12h → 1 dia, 30h → 2 dias) — o
  * lembrete nunca sai antes do que a regra pedia. `convertido` liga o aviso.
  */
@@ -67,7 +67,9 @@ export function prazoAoTrocarDirecao(
  * horas e descartar um `dias` guardado); em dias, só `dias` (o mesmo descarta um
  * `horas` guardado). Campo vazio vira NaN e o schema recusa com a mensagem certa.
  */
-export function janelaDaTela(valor: string, unidade: UnidadeDoPrazo): { dias: number; horas?: number } {
+export function janelaDaTela(valor: string, unidade: UnidadeDoPrazo): { dias: number; horas: number | null } {
   const n = valor.trim() === "" ? Number.NaN : Number(valor);
-  return unidade === "horas" ? { dias: Number.NaN, horas: n } : { dias: n };
+  // Em dias, `horas: null` apaga as horas guardadas no merge: sem ele, Dias + campo
+  // vazio numa regra gravada em horas salvava as horas antigas em silêncio.
+  return unidade === "horas" ? { dias: Number.NaN, horas: n } : { dias: n, horas: null };
 }

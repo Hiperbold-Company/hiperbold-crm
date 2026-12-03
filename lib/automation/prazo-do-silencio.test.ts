@@ -67,7 +67,7 @@ describe("prazo dos gatilhos de tempo na tela (fase 15)", () => {
 
   it("a janela da tela sai em horas ou em dias, e vazio vira NaN", () => {
     expect(janelaDaTela("24", "horas")).toEqual({ dias: Number.NaN, horas: 24 });
-    expect(janelaDaTela("3", "dias")).toEqual({ dias: 3 });
+    expect(janelaDaTela("3", "dias")).toEqual({ dias: 3, horas: null });
     expect(janelaDaTela("", "dias").dias).toBeNaN();
   });
 });

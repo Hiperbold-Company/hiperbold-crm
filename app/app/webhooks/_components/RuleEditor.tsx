@@ -676,6 +676,14 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
               value={triggerEvent}
               onValueChange={(v) => {
                 setTriggerEvent(v as TriggerEvent);
+                // Prazo em horas só existe no silêncio do cliente: noutro gatilho vira dias.
+                const prazo = prazoAoTrocarDirecao(
+                  { valor: configDoTempo.dias, unidade: configDoTempo.unidade },
+                  v,
+                  configDoTempo.direcao,
+                );
+                setPrazoConvertido(false);
+                setConfigDoTempo((prev) => ({ ...prev, dias: prazo.valor, unidade: prazo.unidade }));
                 setConditions([]);
                 setModoDasCondicoes("todas");
                 setAdvancedRows({});

@@ -1,5 +1,6 @@
 "use client";
 
+import { prazoAoTrocarDirecao } from "@/lib/automation/prazo-do-silencio";
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -380,6 +381,13 @@ export function CanvasDaAutomacao({ regra }: Props) {
             atuais.map((n) => {
               if (n.id === selecionado.id && n.data.kind === "gatilho") {
                 const tela = { ...n.data.tela, fonte: novo === "lead.created" ? n.data.tela.fonte : null };
+                // Prazo em horas só existe no silêncio do cliente: noutro gatilho vira dias.
+                const prazo = prazoAoTrocarDirecao(
+                  { valor: tela.tempo.dias, unidade: tela.tempo.unidade ?? "dias" },
+                  novo,
+                  tela.tempo.direcao,
+                );
+                tela.tempo = { ...tela.tempo, dias: prazo.valor, unidade: prazo.unidade };
                 // Ligação perdida nasce com o intervalo padrão por contato, como no editor em lista.
                 if (novo === "voice_call.missed") {
                   // Também em regra EXISTENTE: sem a caixa "uma vez por contato" na tela, o valor

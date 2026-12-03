@@ -192,6 +192,22 @@ describe("ida e volta: abrir no designer e salvar sem mexer não muda a regra", 
     expect(resultado.corpo.trigger_config).toEqual({ dias: 2, direcao: "do_cliente", proteger_pela_agenda: false });
   });
 
+  it("regra em horas: Dias com o campo vazio é recusado, não salva as horas antigas em silêncio", () => {
+    const regra: RegraGravada = {
+      trigger_event: "lead.silent_for",
+      trigger_config: { horas: 12, direcao: "do_cliente", proteger_pela_agenda: false },
+      conditions: [],
+      actions: [ACOES_FIXAS[6]!],
+    };
+    const desenho = desenhoDaRegra(regra);
+    const gatilho = desenho.caixas[0]!;
+    if (gatilho.data.kind !== "gatilho") throw new Error("a primeira caixa é o gatilho");
+    gatilho.data.tela.tempo.unidade = "dias";
+    gatilho.data.tela.tempo.dias = "";
+    const resultado = validarDesenho({ nome: "x", desenho, regraGravada: regra });
+    expect(resultado.ok).toBe(false);
+  });
+
   it("trocar o gatilho não arrasta a configuração do gatilho antigo", () => {
     const regra = REGRAS[3]![1];
     const desenho = desenhoDaRegra(regra);
