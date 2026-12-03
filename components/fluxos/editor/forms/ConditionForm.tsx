@@ -35,6 +35,7 @@ import type { TarefaAnterior } from "@/lib/followup/tarefas-anteriores";
 import { Plus, Trash } from "@/lib/ui/icons";
 import { etapasPorFunil, nomeDaEtapa } from "@/hooks/followup/useEtapasDeGatilho";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDoEditor } from "@/lib/redesign/editor";
 
 import { useEtapasDoFluxo } from "../EtapasDoFluxo";
 import { regraEmBranco } from "../nodes/nodeVisuals";
@@ -640,13 +641,14 @@ function ValorDeTarefa({
   onEscolher: (no: string) => void;
 }) {
   const t = useT();
+  const rd = useMarcaDoEditor();
   const conhecida = tarefas.some((tarefa) => tarefa.id === no);
   const solta = no !== "" && !conhecida;
 
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2" data-rd-editor={rd("tarefa")}>
       {tarefas.length === 0 && !solta ? (
-        <p className="text-xs text-warning-fg" data-testid="regra-sem-tarefa-no-fluxo">
+        <p className="text-xs text-warning-fg" data-testid="regra-sem-tarefa-no-fluxo" data-rd-editor={rd("tarefa-vazia")}>
           {t("Nenhum passo Criar tarefa antes desta condição. Ponha um antes para escolher qual tarefa olhar.")}
         </p>
       ) : (
@@ -658,17 +660,31 @@ function ValorDeTarefa({
             {tarefas.map((tarefa) => (
               <SelectItem key={tarefa.id} value={tarefa.id}>
                 <span className="block max-w-full truncate">{nomeDaTarefa(tarefa, t)}</span>
+                {/* «Passo N» só na lista: no campo fechado fica só o título. Sem título, o passo já vai no nome.
+                    aria-hidden: o nome da opção continua sendo o título (é a ordem da lista que já diz o passo). */}
+                {tarefa.titulo !== "" ? (
+                  <span
+                    aria-hidden
+                    className="block text-xs text-text-muted in-data-[slot=select-trigger]:hidden"
+                    data-rd-editor={rd("tarefa-item-apoio")}
+                  >
+                    {t("Passo")} {tarefa.passo}
+                  </span>
+                ) : null}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       )}
       {solta && (
-        <p className="text-xs text-warning-fg" data-testid="regra-tarefa-solta">
+        <p className="text-xs text-warning-fg" data-testid="regra-tarefa-solta" data-rd-editor={rd("tarefa-solta")}>
           {t("A tarefa escolhida saiu do fluxo ou foi movida para depois desta condição. Escolha outra.")}
         </p>
       )}
-      <p className="text-xs text-text-muted">
+      <p className="text-xs text-text-muted" data-rd-editor={rd("tarefa-ajuda")}>
+        {t("Sim: já concluída. Não: ainda aberta ou cancelada. Se a tarefa for apagada, a condição dá falso.")}
+      </p>
+      <p className="text-xs text-text-muted" data-rd-editor={rd("tarefa-ajuda")}>
         {t("A condição olha a tarefa no momento em que o fluxo passa por aqui. Para dar prazo à equipe, ponha uma Espera antes.")}
       </p>
     </div>
