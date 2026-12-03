@@ -11990,7 +11990,8 @@
   display: inline-flex; padding: 3px; gap: 2px; border: 0; border-radius: 9px;
   background: var(--color-surface-elevated);
 }
-[data-redesign="ligado"] [data-rd-regras="unidade"] > button {
+[data-redesign="ligado"] [data-rd-regras="unidade"] > button,
+[data-redesign="ligado"] [data-rd-regras="unidade"] > [data-slot="button"] {
   min-height: 30px; height: auto; padding: 0 14px; border: 0; border-radius: 7px;
   font-size: 13px; font-weight: 500;
   background: transparent; color: var(--color-text-muted); box-shadow: none;
@@ -12002,8 +12003,8 @@
 [data-redesign="ligado"] [data-rd-regras="unidade"] > button:focus-visible {
   outline: none; box-shadow: 0 0 0 3px var(--redesign-foco);
 }
-@media (pointer: coarse) {
-  [data-redesign="ligado"] [data-rd-regras="unidade"] > button { min-height: 40px; }
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-regras="unidade"] > :is(button, [data-slot="button"]) { min-height: 40px; }
 }
 
 /* redesign: fase 15 — topo do Inbox no celular */
@@ -12014,7 +12015,8 @@
   }
   /* Aba de situação ativa (Fechadas/Arquivadas): o rótulo dela no lugar do ⋯. */
   [data-redesign="ligado"] [data-rd-chat="aba-menu"][aria-label*="·"] { color: var(--color-accent); font-weight: 600; }
-  [data-redesign="ligado"] [data-rd-chat="abrir-filtros"] {
+  [data-redesign="ligado"] [data-rd-chat="abrir-filtros"],
+  [data-redesign="ligado"] [data-slot="button"][data-rd-chat="abrir-filtros"] {
     height: 36px; padding: 0 12px; gap: 6px; border-radius: 10px; border-color: var(--color-border-strong);
     background: var(--color-surface); color: var(--color-text); font-size: 13px; font-weight: 500;
   }
