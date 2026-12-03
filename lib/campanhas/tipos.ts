@@ -113,7 +113,69 @@ export const TEXTO_DA_EXCLUSAO: Record<MotivoDeExclusao, string> = {
   excluido_manualmente: "Excluído à mão desta campanha",
   duplicado: "Mesmo telefone de outro contato da lista",
   variavel_ausente: "Falta um dado que a mensagem usa",
-  ja_em_campanha: "Já está em outra campanha ainda não concluída",
+  // "Pausada também conta": o operador que duplica a campanha precisa saber POR
+  // QUE o contato não entra (oficial #5421, 8 contatos presos numa campanha pausada).
+  ja_em_campanha: "Já está em outra campanha ainda não concluída (pausada também conta)",
   suprimido: "Está na lista de exclusão de campanhas",
   contato_pessoal: "Contato marcado como pessoal",
 };
+
+/** A campanha viva que prende um contato — o que a legenda precisa nomear. */
+export interface CampanhaQuePrende {
+  id: string;
+  nome: string;
+  status: StatusDaCampanha;
+}
+
+/**
+ * O estado da campanha como entra na legenda, já no idioma de quem lê.
+ *
+ * Cada ramo escreve o LITERAL: `t(estado)` sobre a variável monta uma chave que
+ * não está em dicionário nenhum, e `traduzir()` devolveria português.
+ */
+function rotuloDoEstadoNaLegenda(
+  status: StatusDaCampanha,
+  t: (texto: string) => string,
+): string {
+  switch (status) {
+    case "draft":
+      return t("Rascunho");
+    case "preparing":
+      return t("Preparando");
+    case "ready":
+      return t("Pronta");
+    case "scheduled":
+      return t("Agendada");
+    case "running":
+      return t("Enviando");
+    case "paused":
+      return t("Pausada");
+    case "completed":
+      return t("Concluída");
+    case "cancelled":
+      return t("Cancelada");
+    case "failed":
+      return t("Falhou");
+  }
+}
+
+/**
+ * A legenda de `ja_em_campanha` COM o nome de quem prende (porte do oficial 1.132, #5421).
+ *
+ * "Já está em outra campanha" mandava o operador procurar à mão em qual campanha
+ * o contato ficou. A frase é UMA chave com marcadores: o nome da campanha (dado de
+ * quem opera) e o estado entram por `replace`, nunca como parte da chave.
+ *
+ * Quem chama garante que a campanha é da MESMA organização da tela
+ * (`campanhasQuePrendem` filtra por `organization_id`).
+ */
+export function legendaDaCampanhaQuePrende(
+  prende: CampanhaQuePrende,
+  t: (texto: string) => string = (texto) => texto,
+): string {
+  return t(
+    "Já está na campanha “{campanha}” ({estado}) — conclua ou cancele essa campanha para liberar o contato",
+  )
+    .replace("{campanha}", prende.nome)
+    .replace("{estado}", rotuloDoEstadoNaLegenda(prende.status, t).toLowerCase());
+}

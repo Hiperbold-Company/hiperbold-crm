@@ -224,6 +224,12 @@ import {
   type GateContext,
   VETOS_IRREVOGAVEIS,
 } from '../guardrails/before-send';
+// Porte do oficial 1.132 (#4590 item 2) — reconhecer o outro lado como atendimento automático.
+import {
+  CODIGO_DO_INTERLOCUTOR_AUTOMATICO,
+  silenciarConversaPorInterlocutorAutomatico,
+  type FamiliaDePista,
+} from './interlocutor-automatico';
 // #3333 — o predicado único do efeito, do lado de quem PERGUNTA. Do lado de quem RESPONDE é
 // a ponte das tools MCP (`lib/ai/runtime/tools.ts`), que recebe este mesmo coletor.
 import { criarEfeitoDasEscrituras } from '@/lib/ai/runtime/efeito-das-escritas';
@@ -4780,6 +4786,12 @@ async function executarTurnoDoAgente(
             // janela de RESPOSTA (0495). `followup_turn` retoma conversa parada e
             // continua na janela de DISPARO.
             resposta: eTurnoDeResposta(liveJob()),
+            // Interlocutor automático (porte do oficial 1.132, #4590 item 2): arma só onde
+            // há mensagem recebida agora — resposta a quem escreveu, em produção. Prévia
+            // não arma (o Testar não tem interlocutor real) e follow-up também não.
+            ...(!preview && eTurnoDeResposta(liveJob()) && input.conversationId
+              ? { interlocutorAutomatico: { conversationId: input.conversationId } }
+              : {}),
             // ponytail: channel_sessions.daily_message_limit do CRM ainda não é lido
             // no runtime — null cai nos degraus de warm-up (conservadores). Injetar
             // aqui quando o drain expuser o limite da sessão.
@@ -5137,6 +5149,24 @@ async function executarTurnoDoAgente(
               chain.nextAllowedAt !== undefined
             ) {
               pacingCapVeto = { code: chain.code, nextAllowedAt: chain.nextAllowedAt };
+            }
+            // Porte do oficial 1.132 (#4590 item 2): do outro lado parece atendimento
+            // automático. Aviso na Central e, SÓ depois dele, o silêncio da conversa. A
+            // função nunca lança e não silencia quando o aviso não gravou.
+            if (chain.code === CODIGO_DO_INTERLOCUTOR_AUTOMATICO && !preview) {
+              const detalhe = chain.trace.find(
+                (t) => t.code === CODIGO_DO_INTERLOCUTOR_AUTOMATICO,
+              )?.detail;
+              await silenciarConversaPorInterlocutorAutomatico(pool, {
+                organizationId: tenantId,
+                conversationId: input.conversationId,
+                pistas: Number(detalhe?.pistas ?? 0),
+                familias:
+                  typeof detalhe?.familias === 'string' && detalhe.familias.length > 0
+                    ? (detalhe.familias.split(',') as FamiliaDePista[])
+                    : [],
+                log: runLog,
+              });
             }
             if (VETOS_IRREVOGAVEIS.has(chain.code)) vetoIrrevogavel = true;
             // Erro de ENSINO pt-br (mesmo shape de get_lead_context/breaker): o

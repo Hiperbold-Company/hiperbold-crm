@@ -376,7 +376,11 @@ const FATIA_2: ReadonlyArray<readonly [string, string]> = [
   ["honorarios_parcelas", "honorarios_parcelas_update"],
   ["org_guardrail_layers", "org_guardrail_layers_admin_write"],
   ["org_voice_calls", "org_voice_calls_admin_write"],
-  ["recurring_entries", "tenant_isolation_recurring_entries_write"],
+  // 1085: o `_write` (`for all`) de recurring_entries virou insert/update/delete de manager — o
+  // DELETE do `for all` só avaliava o USING de membro. As três herdam a régua _full do `_write`.
+  ["recurring_entries", "tenant_isolation_recurring_entries_insert"],
+  ["recurring_entries", "tenant_isolation_recurring_entries_update"],
+  ["recurring_entries", "tenant_isolation_recurring_entries_delete"],
   ["webhook_sources", "webhook_sources_manager_write"],
 ];
 
