@@ -576,3 +576,23 @@ describe("opcoes()", () => {
     ]);
   });
 });
+
+describe("a frase da tarefa do fluxo diz o título da tarefa escolhida", () => {
+  const nomes = { tarefa: (id: string) => (id === "t1" ? "Ligar para o cliente" : null) };
+
+  it("com título conhecido, troca «criada neste fluxo» pelo título", () => {
+    expect(fraseDaCondicao("task_status", "eq", "sim", nomes, "t1")).toBe("A tarefa “Ligar para o cliente” foi concluída");
+  });
+
+  it("com valor «nao», diz que não foi concluída", () => {
+    expect(fraseDaCondicao("task_status", "eq", "nao", nomes, "t1")).toBe("A tarefa “Ligar para o cliente” não foi concluída");
+  });
+
+  it("sem resolvedor, sem chave ou com resolvedor que devolve null, mantém o texto de sempre", () => {
+    const antiga = "A tarefa criada neste fluxo foi concluída";
+    expect(fraseDaCondicao("task_status", "eq", "sim", {}, "t1")).toBe(antiga);
+    expect(fraseDaCondicao("task_status", "eq", "sim", nomes)).toBe(antiga);
+    expect(fraseDaCondicao("task_status", "eq", "sim", nomes, "")).toBe(antiga);
+    expect(fraseDaCondicao("task_status", "eq", "sim", nomes, "outro")).toBe(antiga);
+  });
+});

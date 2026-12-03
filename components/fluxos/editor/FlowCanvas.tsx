@@ -75,7 +75,7 @@ import { ConversaNode } from "./nodes/ConversaNode";
 import { SuperficieDoFluxoProvider } from "./SuperficieDoFluxo";
 import { respostasAntesDe } from "./forms/automacao/respostas";
 import { regraDeAutomacaoEmBranco } from "./forms/automacao/CondicaoAutomacaoForm";
-import { tarefasAnteriores } from "@/lib/followup/tarefas-anteriores";
+import { nomeDaTarefaNoGrafo, tarefasAnteriores } from "@/lib/followup/tarefas-anteriores";
 
 const EMPTY_GRAPH: FlowGraph = { nodes: [], edges: [] };
 const DND_MIME = "application/x-followup-node-type";
@@ -215,6 +215,10 @@ function FlowCanvasInner({ flowId, initialData }: Props) {
   // Num nó que ramifica o texto vem do RAMO (o rótulo que o usuário leu na
   // bolinha de onde arrastou), não da condição crua: `conditionLabel` sozinho
   // mostraria o id do ramo, que não é palavra nenhuma para quem não programa.
+  const nomesComTarefa = useMemo(
+    () => ({ ...nomes, tarefa: nomeDaTarefaNoGrafo({ nodes: nodes.map(toFlowNode) }) }),
+    [nomes, nodes],
+  );
   const edgesForRender = useMemo(
     () =>
       edges.map((e) => {
@@ -228,11 +232,11 @@ function FlowCanvasInner({ flowId, initialData }: Props) {
         return {
           ...e,
           type: "smoothstep" as const,
-          label: branch ? t(rotuloDoRamo(branch, nomes)) : t(conditionLabel(condition)),
+          label: branch ? t(rotuloDoRamo(branch, nomesComTarefa)) : t(conditionLabel(condition)),
           selected: e.id === selectedEdgeId,
         };
       }),
-    [edges, nodes, selectedEdgeId, t, nomes],
+    [edges, nodes, selectedEdgeId, t, nomesComTarefa],
   );
 
   // Quais saídas do nó selecionado já têm aresta. Quem sabe isso é o canvas —

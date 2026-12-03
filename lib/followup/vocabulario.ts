@@ -540,6 +540,8 @@ export function comparadoresDoCampo(
 export interface NomesDeValor {
   /** «Etapa · Funil» da etapa com este id, ou `null` quando nenhuma etapa tem esse id. */
   etapa?: (id: string) => string | null;
+  /** Título do passo «criar tarefa» com este id de nó, ou `null` quando não se sabe. */
+  tarefa?: (nodeId: string) => string | null;
 }
 
 /** A checagem inteira em uma frase — para resumo do nó, `aria-label` e revisão antes de publicar. */
@@ -548,8 +550,13 @@ export function fraseDaCondicao(
   op: OperadorDaCondicao,
   valor: string | number,
   nomes: NomesDeValor = {},
+  chave?: string | null,
 ): string {
-  return comparador(campo, op).frase(valorExibido(campo, valor, nomes));
+  const frase = comparador(campo, op).frase(valorExibido(campo, valor, nomes));
+  if (campo !== "task_status" || !chave) return frase;
+  const titulo = nomes.tarefa?.(chave)?.trim();
+  if (!titulo) return frase;
+  return frase.replace("A tarefa criada neste fluxo", `A tarefa “${titulo}”`);
 }
 
 function valorExibido(campo: CampoDaCondicao, valor: string | number, nomes: NomesDeValor): string | number {

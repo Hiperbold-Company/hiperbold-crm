@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -95,6 +95,10 @@ export function ConditionForm({
 }) {
   const t = useT();
   const { etapas, carregando: etapasCarregando, falhou: etapasFalharam, nomes } = useEtapasDoFluxo();
+  const nomesComTarefa = useMemo(() => {
+    const titulos = new Map(tarefasAnteriores.map((tarefa) => [tarefa.id, tarefa.titulo]));
+    return { ...nomes, tarefa: (id: string) => titulos.get(id) || null };
+  }, [nomes, tarefasAnteriores]);
   const funis = etapasPorFunil(etapas);
   // Os motivos de perda EFETIVOS: o `settings` de cada funil já chega com a lista da ORGANIZAÇÃO
   // (1021). Organização ainda no legado tem uma lista por funil — a união não perde nenhuma.
@@ -458,7 +462,7 @@ export function ConditionForm({
             )}
             {/* A frase inteira, para quem não tem certeza do que os três campos
                 acima somam — e o aviso quando o motor nunca satisfaz o par. */}
-            <p className="text-xs text-text-muted">{fraseDaCondicao(check.field, check.op, check.value, nomes)}</p>
+            <p className="text-xs text-text-muted">{fraseDaCondicao(check.field, check.op, check.value, nomesComTarefa, check.key)}</p>
             {comparador(check.field, check.op).aviso && (
               <p className="text-xs text-warning-fg">{t(comparador(check.field, check.op).aviso!)}</p>
             )}

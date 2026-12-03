@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { tarefasAnteriores } from "./tarefas-anteriores";
+import { nomeDaTarefaNoGrafo, tarefasAnteriores } from "./tarefas-anteriores";
 
 /**
  * O helper que a tela (seletor da regra «Tarefa criada neste fluxo») e o
@@ -50,5 +50,17 @@ describe("tarefasAnteriores(grafo, nodeId)", () => {
       edges: [aresta("ini", "t"), aresta("t", "c")],
     };
     expect(tarefasAnteriores(grafo, "c")).toEqual([{ id: "t", titulo: "", passo: 1 }]);
+  });
+});
+
+describe("nomeDaTarefaNoGrafo(grafo)", () => {
+  it("devolve o título do passo «criar tarefa» pelo id, e null para o resto", () => {
+    const nome = nomeDaTarefaNoGrafo({
+      nodes: [no("ini", "trigger"), tarefa("t1", "  Ligar  "), tarefa("t2", ""), no("c", "condition")],
+    });
+    expect(nome("t1")).toBe("Ligar");
+    expect(nome("t2")).toBeNull(); // sem título
+    expect(nome("c")).toBeNull(); // não é internal_task
+    expect(nome("nao-existe")).toBeNull();
   });
 });

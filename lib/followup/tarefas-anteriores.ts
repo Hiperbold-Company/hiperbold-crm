@@ -124,3 +124,17 @@ export function tarefasAnteriores(
     .map((n) => ({ id: n.id, titulo: tituloDoNo(n.config), passo: posicao.get(n.id) ?? 0 }))
     .sort((a, b) => a.passo - b.passo || a.id.localeCompare(b.id));
 }
+
+/** `(nodeId) => título` do passo «criar tarefa» com esse id no grafo, ou `null` (não existe ou sem título). */
+export function nomeDaTarefaNoGrafo(grafo: {
+  nodes: readonly NoDoGrafoParaTarefas[];
+}): (nodeId: string) => string | null {
+  const titulos = new Map<string, string>();
+  for (const n of grafo.nodes) {
+    if (n.type === "internal_task") titulos.set(n.id, tituloDoNo(n.config));
+  }
+  return (nodeId) => {
+    const titulo = titulos.get(nodeId);
+    return titulo ? titulo : null;
+  };
+}
