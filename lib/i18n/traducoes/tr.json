@@ -12595,5 +12595,9 @@
   "Seu horário foi remarcado na ligação.": "Randevu saatiniz görüşme sırasında yeniden planlandı.",
   "Se você não pediu essa mudança, responda esta mensagem.": "Bu değişikliği siz istemediyseniz, bu mesajı yanıtlayın.",
   "Aviso de remarcação não entregue": "Yeniden planlama bildirimi iletilemedi",
-  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "Randevu telefonla yeniden planlandı; kişi bildirimi almadı."
+  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "Randevu telefonla yeniden planlandı; kişi bildirimi almadı.",
+  "Corrigir os dados do cliente": "Müşteri bilgilerini düzelt",
+  "Encerrar a conversa resolvida": "Çözülen konuşmayı kapat",
+  "Corrige a ficha do cliente desta conversa com o que ele mesmo informou: nome, e-mail e os campos personalizados do contato que a IA pode ler. Telefone, documento, bloqueio, etiquetas, responsável e consentimento nunca mudam por aqui.": "Bu konuşmadaki müşterinin kaydını, müşterinin kendisi hakkında verdiği bilgilerle düzeltir: ad, e-posta ve yapay zekânın okuyabildiği kişi özel alanları. Telefon, belge, engelleme, etiketler, sorumlu ve onay buradan asla değişmez.",
+  "Encerra a conversa quando o assunto do cliente foi resolvido, igual ao botão Encerrar da tela. Não encerra conversa que uma pessoa da equipe está cuidando nem a que tem caso aberto. Se o cliente voltar a escrever, a conversa reabre sozinha.": "Müşterinin konusu çözüldüğünde konuşmayı ekrandaki Kapat düğmesi gibi kapatır. Ekipten birinin ilgilendiği veya açık vakası olan konuşmayı kapatmaz. Müşteri yeniden yazarsa konuşma kendiliğinden yeniden açılır."
 }

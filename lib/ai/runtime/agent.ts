@@ -807,6 +807,7 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       ...(servidorExterno ? { servidorMcpExterno: servidorExterno } : {}),
       ...(servidoresDoAgente.length > 0 ? { servidoresDoAgente } : {}),
       ...(contatoDoTurno ? { contatoDoTurno } : {}),
+      ...(contatoDoTurno && run.conversation_id ? { conversaDoTurno: run.conversation_id } : {}),
       ...(desligadas.size > 0 ? { desligadas } : {}),
     });
 

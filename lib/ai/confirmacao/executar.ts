@@ -44,6 +44,8 @@ export interface ConfirmacaoParaExecutar {
   /** A revisão que a equipe aprovou: os argumentos finais da ponte precisam ter este hash. */
   args_hash: string;
   contact_id: string | null;
+  /** A conversa do turno que pediu (`ai_tool_confirmations.conversation_id`); ausente = nenhuma. */
+  conversation_id?: string | null;
   proposed_by_agent_id: string | null;
 }
 
@@ -179,6 +181,7 @@ export async function executarFerramentaAprovada(
       modulosLigados: await deps.modulos(admin),
       capacidadesLigadas: await deps.capacidades(admin, c.organization_id),
       ...(c.contact_id ? { contatoDoTurno: c.contact_id } : {}),
+      ...(c.contact_id && c.conversation_id ? { conversaDoTurno: c.conversation_id } : {}),
       aprovacaoDeConfirmacao: { argsHash: c.args_hash },
       // Defesa em profundidade: a mesma passada final do turno também tira a desligada.
       ...(desligadas.size > 0 ? { desligadas } : {}),

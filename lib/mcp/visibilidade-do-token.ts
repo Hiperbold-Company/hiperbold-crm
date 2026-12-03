@@ -57,6 +57,8 @@ export const FERRAMENTAS_COM_DONO: ReadonlySet<string> = new Set([
   "crm_add_case_note",
   "crm_close_human_case",
   "crm_resume_ai_attendance",
+  // Conversa tem dono. Na prática a ferramenta só roda no turno do agente (recusa sem conversa do turno).
+  "crm_close_conversation",
   "crm_close_demand",
   "crm_schedule_followup",
   "crm_cancel_followup",
@@ -88,6 +90,8 @@ export const FERRAMENTAS_SEM_DONO: ReadonlySet<string> = new Set([
   "crm_get_contact",
   "crm_propose_contact_field",
   "crm_set_custom_field",
+  // Ficha do contato, como `crm_set_custom_field`; só no turno do agente.
+  "crm_update_contact",
   "crm_describe_external_data",
   "crm_query_external_data",
   "crm_list_available_attendants",

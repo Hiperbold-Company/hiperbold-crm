@@ -49,7 +49,7 @@ import { crmUpdateLead } from "./leads";
 /** Quantos campos numa chamada só: uma rodada de qualificação, não uma importação. */
 const MAX_CAMPOS_POR_CHAMADA = 10;
 
-const valorDoCampoShape = z.union([
+export const valorDoCampoShape = z.union([
   z.string().max(TETO_DO_TEXTO_DO_CAMPO * 2),
   z.number().finite(),
   z.boolean(),
@@ -97,13 +97,13 @@ function comoMapa(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }
 
-interface RecusaDeCampo {
+export interface RecusaDeCampo {
   campo: string;
   motivo: string;
   mensagem: string;
 }
 
-type Desfecho =
+export type Desfecho =
   | { gravado: true; campos: Record<string, unknown>; sem_mudanca?: true }
   | { gravado: false; motivo: string; mensagem: string };
 
@@ -113,7 +113,7 @@ type Desfecho =
  * Jev, "o cliente disse isto?"). O que ela recusa volta como ensino e não é
  * gravado.
  */
-async function gravarNoContato(
+export async function gravarNoContato(
   ctx: McpContext,
   contato: string,
   pedidos: Record<string, unknown>,

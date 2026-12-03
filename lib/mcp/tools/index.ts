@@ -13,6 +13,8 @@ import type { McpToolDefinition } from "../types";
 import { TOOL_CATALOG, VALID_TOOL_IDS } from "./catalog";
 import { crmSearchContacts, crmGetContact, crmProposeContactField } from "./contacts";
 import { crmSetCustomField } from "./campo-personalizado";
+import { crmUpdateContact } from "./editar-contato";
+import { crmCloseConversation } from "./fechar-conversa";
 import {
   crmListConversations,
   crmCountConversations,
@@ -180,6 +182,8 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmGetContact,
   crmProposeContactField,
   crmSetCustomField,
+  crmUpdateContact,
+  crmCloseConversation,
   crmListConversations,
   crmCountConversations,
   crmGetConversation,

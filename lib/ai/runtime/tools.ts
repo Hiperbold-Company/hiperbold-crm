@@ -102,6 +102,11 @@ export interface PickToolsInput {
    */
   contatoDoTurno?: string;
   /**
+   * A CONVERSA que este turno atende, quando há uma. Só tem efeito com `contatoDoTurno`, e vai
+   * ao handler como `ctx.conversaDoTurno` (ver `McpContext`); nunca vem do modelo.
+   */
+  conversaDoTurno?: string;
+  /**
    * Quem monta: o Conversador (que fala com o cliente) ou o Operador. Ausente
    * vale `conversador`, o mais restrito: a busca ampla só existe para o
    * Operador. Só tem efeito com `contatoDoTurno` (ver `escopo-do-turno.ts`).
@@ -578,6 +583,7 @@ function wrapMcpTool(
                 ? {
                     ...input.ctx,
                     contatoDoTurno: input.contatoDoTurno,
+                    ...(input.conversaDoTurno ? { conversaDoTurno: input.conversaDoTurno } : {}),
                     funisDoTurno: input.pipelineIds ?? [],
                     ...(input.desligadas && input.desligadas.size > 0 ? { ferramentasDesligadas: input.desligadas } : {}),
                     ...(input.confirmacao && input.confirmacao.marcadas.size > 0

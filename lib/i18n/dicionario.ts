@@ -30451,6 +30451,10 @@ export const DICIONARIO: Traducoes = {
   "A prévia usa a mesma voz, mas na ligação ela pode soar um pouco diferente.": { es: "La vista previa usa la misma voz, pero en la llamada puede sonar un poco diferente." },
   "Não consegui gerar a prévia agora. Tente de novo.": { es: "No pude generar la vista previa ahora. Inténtalo de nuevo." },
   "Muitas prévias em sequência. Espere um minuto e tente de novo.": { es: "Demasiadas vistas previas seguidas. Espera un minuto e inténtalo de nuevo." },
+  "Corrigir os dados do cliente": { es: "Corregir los datos del cliente" },
+  "Encerrar a conversa resolvida": { es: "Cerrar la conversación resuelta" },
+  "Corrige a ficha do cliente desta conversa com o que ele mesmo informou: nome, e-mail e os campos personalizados do contato que a IA pode ler. Telefone, documento, bloqueio, etiquetas, responsável e consentimento nunca mudam por aqui.": { es: "Corrige la ficha del cliente de esta conversación con lo que él mismo informó: nombre, correo electrónico y los campos personalizados del contacto que la IA puede leer. Teléfono, documento, bloqueo, etiquetas, responsable y consentimiento nunca cambian por aquí." },
+  "Encerra a conversa quando o assunto do cliente foi resolvido, igual ao botão Encerrar da tela. Não encerra conversa que uma pessoa da equipe está cuidando nem a que tem caso aberto. Se o cliente voltar a escrever, a conversa reabre sozinha.": { es: "Cierra la conversación cuando el asunto del cliente se resolvió, igual que el botón Cerrar de la pantalla. No cierra una conversación que una persona del equipo está atendiendo ni la que tiene un caso abierto. Si el cliente vuelve a escribir, la conversación se reabre sola." },
 };
 
 /**

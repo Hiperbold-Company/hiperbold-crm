@@ -41,6 +41,14 @@ export interface McpContext {
    */
   contatoDoTurno?: string;
   /**
+   * A CONVERSA que este turno atende, com o mesmo status de `contatoDoTurno`: só o runtime
+   * injeta, junto dele, e nunca vem dos argumentos. Serve à escrita cujo alvo é a própria
+   * conversa do turno e que não recebe id do modelo (`crm_close_conversation`): sem isto o
+   * agente poderia apontar para outra conversa do mesmo cliente. Ausente = fora de um turno
+   * de conversa (rota HTTP, MCP externo), e a ferramenta recusa.
+   */
+  conversaDoTurno?: string;
+  /**
    * Os funis em que o AGENTE deste turno pode escrever
    * (`ai_agent_versions.pipeline_ids`), com o mesmo status de `contatoDoTurno`:
    * só o runtime injeta, junto dele, e nunca vem dos argumentos.

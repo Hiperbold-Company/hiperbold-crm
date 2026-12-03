@@ -7766,5 +7766,9 @@
   "Se você não pediu essa mudança, responda esta mensagem.": "如果这不是您要求的更改，请回复此消息。",
   "Aviso de remarcação não entregue": "改期通知未送达",
   "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "预约已通过电话改期；联系人未收到通知。",
-  "Voz": "语音"
+  "Voz": "语音",
+  "Corrigir os dados do cliente": "更正客户资料",
+  "Encerrar a conversa resolvida": "关闭已解决的对话",
+  "Corrige a ficha do cliente desta conversa com o que ele mesmo informou: nome, e-mail e os campos personalizados do contato que a IA pode ler. Telefone, documento, bloqueio, etiquetas, responsável e consentimento nunca mudam por aqui.": "用客户本人提供的信息更正本对话客户的资料：姓名、电子邮件以及 AI 可读取的联系人自定义字段。电话、证件、屏蔽、标签、负责人和同意设置绝不会在此更改。",
+  "Encerra a conversa quando o assunto do cliente foi resolvido, igual ao botão Encerrar da tela. Não encerra conversa que uma pessoa da equipe está cuidando nem a que tem caso aberto. Se o cliente voltar a escrever, a conversa reabre sozinha.": "客户的问题解决后关闭对话，与界面上的“关闭”按钮相同。不会关闭团队成员正在处理或有未结案例的对话。客户再次发消息时，对话会自动重新打开。"
 }
