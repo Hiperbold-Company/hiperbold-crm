@@ -56,8 +56,8 @@ export const runtime = "nodejs";
 
 /**
  * Uma entrega comum da Meta é de poucos KB, mas um lote do HISTÓRICO do app (campo `history`,
- * coexistência, D-172) pode trazer milhares de mensagens num corpo só. 5 MB, o mesmo teto de
- * `channel/[token]` e `waha/[token]`: um lote recusado por tamanho não volta.
+ * coexistência, D-172) pode trazer milhares de mensagens num corpo só. 5 MB, o mesmo teto das
+ * outras rotas de webhook de canal: um lote recusado por tamanho não volta.
  */
 const TETO_CORPO_BYTES = 5 * 1024 * 1024;
 
