@@ -63,8 +63,27 @@ import { autorizarContatoParaIA } from "@/lib/ai/elegibilidade/autorizacao";
 import { lerContinuidadeHumana, type ContinuidadeHumana } from "./continuidade";
 
 export interface RetomadaDeps {
-  /** Admin client (service role) OU client do request — os dois filtram org aqui. */
+  /**
+   * Admin client (service role) OU client do request — os dois filtram org aqui.
+   * Com o client do request, a leitura da conversa e o release passam pela RLS:
+   * são eles que AUTORIZAM a devolução.
+   */
   supabase: SupabaseClient;
+  /**
+   * Só para os chamadores de SESSÃO (rotas `reactivate-bot` e `close`): fábrica do
+   * client de serviço usado nos passos que vêm DEPOIS de a sessão soltar o dono
+   * com recibo — o UPDATE que devolve à IA, a autorização do contato,
+   * `fn_passagem_devolvida`, `emit_event ai.handoff_resolved`, checkpoint e
+   * atividade. Numa empresa "só os meus" (`visibility_mode = 'own'`) a conversa
+   * sem dono sai da visão do atendente no instante do release, e esses passos
+   * pela sessão voltavam 0 linhas (UPDATE) ou 42501 (1076/1078): o botão
+   * "Devolver ao automático" respondia 409 e deixava a conversa sem dono e
+   * invisível. A autorização já aconteceu (leitura + release pela sessão, com
+   * recibo); daqui em diante o filtro é `organization_id` explícito e o id da
+   * conversa autorizada. Sem release (conversa já sem dono) nada muda: tudo
+   * segue pela sessão. Ausente = chamadores de servidor, que já usam serviço.
+   */
+  servico?: () => SupabaseClient;
   organizationId: string;
   actor: Actor;
   requestId: string;
@@ -220,6 +239,8 @@ export async function devolverAtendimentoAoAgente(
   // desse recibo também recusa antes dos efeitos de retomada. Cron/tool sem
   // precondição explícita conservam o contrato de liberação anterior.
   const corte = input.semSinalHumanoDesde;
+  /** Quem escreve depois do release: a sessão, salvo release com recibo e `deps.servico`. */
+  let escritor: SupabaseClient = supabase;
   if (conv.assigned_to_user_id !== null && corte !== undefined) {
     // Dono E relógio conferidos sob o lock da linha, e o release na mesma
     // transação (migration 1051). `false` = a conversa mudou depois da varredura.
@@ -249,6 +270,9 @@ export async function devolverAtendimentoAoAgente(
       await restaurarTrava(deps, conv.contact_id, travaEstavaLigada);
       return { ok: false, erro: "assignment_conflict", ...(releaseErr ? { detalhe: releaseErr.message } : {}) };
     }
+    // O release pela sessão voltou com recibo: a pessoa controlava a conversa.
+    // Daqui em diante, o client de serviço (ver `RetomadaDeps.servico`).
+    if (recibo && deps.servico) escritor = deps.servico();
   }
 
   // (2) Devolve o comando. `assignee_kind='ai'` exige `assigned_to_user_id is
@@ -260,7 +284,7 @@ export async function devolverAtendimentoAoAgente(
   const proximoStatus = STATUS_REATIVAVEIS.has(conv.status ?? "")
     ? "ai_handling"
     : (conv.status ?? "open");
-  let devolucao = supabase
+  let devolucao = escritor
     .from("conversations")
     .update({
       bot_silenced_until: null,
@@ -291,7 +315,7 @@ export async function devolverAtendimentoAoAgente(
   // o botão "devolver ao automático" apagaria as três travas de handoff e a IA
   // continuaria muda, porque `contacts.ai_authorized_at` seguiria nulo/expirado.
   if (conv.contact_id !== null) {
-    await autorizarContatoParaIA(supabase, {
+    await autorizarContatoParaIA(escritor, {
       organizationId,
       contactId: conv.contact_id,
       // A automática entra como regra de automação — é o que ela é — e não
@@ -312,7 +336,7 @@ export async function devolverAtendimentoAoAgente(
   // select` apenas, então o client de sessão não tem `update` — de propósito,
   // para que ninguém reescreva um fato. Falha aqui NÃO derruba a devolução: o
   // comando já voltou para a IA, e um aviso que sobra é recuperável pela tela.
-  const { error: passagemErr } = await supabase.rpc("fn_passagem_devolvida", {
+  const { error: passagemErr } = await escritor.rpc("fn_passagem_devolvida", {
     p_organization_id: organizationId,
     p_conversation_id: input.conversationId,
   });
@@ -327,7 +351,7 @@ export async function devolverAtendimentoAoAgente(
   // mesma razão que a rota original documentava: é o ÚNICO produtor do sinal que
   // retoma um follow-up pausado por passagem a humano (lib/followup/reactivity.ts).
   // Perder aqui órfã o enrollment para sempre.
-  const { error: emitErr } = await supabase.rpc("emit_event", {
+  const { error: emitErr } = await escritor.rpc("emit_event", {
     p_event_type: "ai.handoff_resolved",
     p_entity_kind: "conversation",
     p_entity_id: input.conversationId,
@@ -345,7 +369,7 @@ export async function devolverAtendimentoAoAgente(
 
   // (5) O input estruturado que a IA lê para retomar (invariante 2 da doutrina).
   if (conv.contact_id !== null && continuidade.houveAtendimentoHumano) {
-    await gravarCheckpointDeRetomada(supabase, organizationId, conv.contact_id, continuidade);
+    await gravarCheckpointDeRetomada(escritor, organizationId, conv.contact_id, continuidade);
   }
 
   // (6) Passagem de atendimento é evento de vida do negócio — a ida já emitia
@@ -353,7 +377,7 @@ export async function devolverAtendimentoAoAgente(
   // o cliente saindo para uma pessoa e nunca voltando.
   if (conv.contact_id !== null) {
     await emitirAtividadeDeRetomada(
-      deps,
+      { ...deps, supabase: escritor },
       conv.contact_id,
       input.conversationId,
       continuidade,
