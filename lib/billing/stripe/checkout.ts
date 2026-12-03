@@ -1,0 +1,186 @@
+/**
+ * O Checkout da Stripe dos planos (empresas dos EUA, D-253): Checkout Session
+ * hospedada, `mode=subscription`, em USD, com e-mail e endereço coletados pela
+ * própria Stripe. Nada de CPF/CNPJ nem campo brasileiro.
+ *
+ * A organização sai SEMPRE da sessão de quem chamou (a rota passa
+ * `organizationId`), nunca do corpo. Ela vai no metadata da sessão e da
+ * assinatura, que só o servidor escreve; o webhook confere esse metadata
+ * contra o customer gravado em `billing_stripe_clientes` ANTES da sessão.
+ */
+import { randomUUID } from "node:crypto";
+
+import type { ModoDaChaveStripe } from "@/lib/stripe/comum";
+
+import { ErroDaStripePlanos, type ClienteStripePlanos } from "./cliente";
+
+export const CICLOS_STRIPE = ["monthly", "semiannual", "yearly"] as const;
+export type CicloStripe = (typeof CICLOS_STRIPE)[number];
+
+export interface PrecosEmDolar {
+  monthly: number | null;
+  semiannual: number | null;
+  yearly: number | null;
+}
+
+export interface PlanoEmDolar {
+  id: string;
+  code: string;
+  name: string;
+  usd: PrecosEmDolar;
+}
+
+export function precoDoCiclo(plano: Pick<PlanoEmDolar, "usd">, ciclo: CicloStripe): number | null {
+  const v = plano.usd[ciclo];
+  return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null;
+}
+
+export function temPrecoEmDolar(plano: Pick<PlanoEmDolar, "usd">): boolean {
+  return CICLOS_STRIPE.some((c) => precoDoCiclo(plano, c) !== null);
+}
+
+const RECORRENCIA: Record<CicloStripe, { interval: "month" | "year"; interval_count: number }> = {
+  monthly: { interval: "month", interval_count: 1 },
+  semiannual: { interval: "month", interval_count: 6 },
+  yearly: { interval: "year", interval_count: 1 },
+};
+
+export interface EntradaDaSessao {
+  customer: string;
+  organizationId: string;
+  plano: PlanoEmDolar;
+  ciclo: CicloStripe;
+  precoCents: number;
+  urlDeSucesso: string;
+  urlDeCancelamento: string;
+  termosVersao: string;
+}
+
+/** O corpo do POST /checkout/sessions. Função pura, testada direto. */
+export function corpoDaSessaoDeCheckout(e: EntradaDaSessao): Record<string, unknown> {
+  const metadata = {
+    organization_id: e.organizationId,
+    plan_id: e.plano.id,
+    plan_code: e.plano.code,
+    ciclo: e.ciclo,
+    termos_versao: e.termosVersao,
+  };
+  return {
+    mode: "subscription",
+    customer: e.customer,
+    client_reference_id: e.organizationId,
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: e.precoCents,
+          recurring: RECORRENCIA[e.ciclo],
+          product_data: { name: e.plano.name },
+        },
+      },
+    ],
+    billing_address_collection: "required",
+    customer_update: { address: "auto", name: "auto" },
+    locale: "en",
+    success_url: e.urlDeSucesso,
+    cancel_url: e.urlDeCancelamento,
+    metadata,
+    subscription_data: { metadata },
+  };
+}
+
+/** As URLs de volta passam pela ponte `/voltar-do-pagamento` (o cookie `Strict` não viaja da Stripe). */
+export function urlsDeVoltaDaStripe(urlDoApp: string): { sucesso: string; cancelado: string; portal: string } | null {
+  if (!URL.canParse(urlDoApp)) return null;
+  const base = new URL(urlDoApp);
+  if (base.protocol !== "https:" && base.protocol !== "http:") return null;
+  const ponte = `${base.origin}/voltar-do-pagamento?para=`;
+  return { sucesso: `${ponte}stripe-sucesso`, cancelado: `${ponte}stripe-cancelado`, portal: `${ponte}plano` };
+}
+
+export interface ContratoParaStripe {
+  stripeSubscriptionId: string | null;
+  stripeEncerradaEm: string | null;
+  asaasSubscriptionId: string | null;
+  asaasEncerradaEm: string | null;
+}
+
+export interface DbDaStripePlanos {
+  lerPlanoAVenda(code: string): Promise<PlanoEmDolar | null>;
+  lerContrato(organizationId: string): Promise<ContratoParaStripe | null>;
+  lerCliente(organizationId: string, modo: ModoDaChaveStripe): Promise<string | null>;
+  vincularCliente(organizationId: string, modo: ModoDaChaveStripe, customer: string, actorId: string): Promise<string>;
+  nomeDaOrganizacao(organizationId: string): Promise<string>;
+}
+
+export interface DependenciasDoCheckout {
+  db: DbDaStripePlanos;
+  cliente: ClienteStripePlanos;
+  modo: ModoDaChaveStripe;
+  urlDoApp: string;
+}
+
+export type CodigoDaRecusa =
+  | "plano_indisponivel"
+  | "sem_preco_em_usd"
+  | "assinatura_ativa"
+  | "provedor_indisponivel"
+  | "erro_interno";
+
+export type ResultadoDoCheckout =
+  | { ok: true; url: string; sessaoId: string }
+  | { ok: false; codigo: CodigoDaRecusa };
+
+export function assinaturaViva(c: ContratoParaStripe | null): boolean {
+  if (!c) return false;
+  return (c.stripeSubscriptionId !== null && c.stripeEncerradaEm === null) || (c.asaasSubscriptionId !== null && c.asaasEncerradaEm === null);
+}
+
+export async function iniciarCheckoutStripe(
+  deps: DependenciasDoCheckout,
+  entrada: { organizationId: string; actorId: string; planCode: string; ciclo: CicloStripe; termosVersao: string; chave?: string },
+): Promise<ResultadoDoCheckout> {
+  const urls = urlsDeVoltaDaStripe(deps.urlDoApp);
+  if (!urls) return { ok: false, codigo: "erro_interno" };
+
+  const plano = await deps.db.lerPlanoAVenda(entrada.planCode);
+  if (!plano) return { ok: false, codigo: "plano_indisponivel" };
+  const precoCents = precoDoCiclo(plano, entrada.ciclo);
+  if (precoCents === null) return { ok: false, codigo: "sem_preco_em_usd" };
+
+  // Quem já tem assinatura viva (Stripe ou Asaas) troca cartão ou cancela no portal, não assina de novo.
+  if (assinaturaViva(await deps.db.lerContrato(entrada.organizationId))) {
+    return { ok: false, codigo: "assinatura_ativa" };
+  }
+
+  try {
+    let customer = await deps.db.lerCliente(entrada.organizationId, deps.modo);
+    if (!customer) {
+      const criado = await deps.cliente.criarCliente(
+        { organizationId: entrada.organizationId, nome: await deps.db.nomeDaOrganizacao(entrada.organizationId) },
+        // Determinística: dois cliques simultâneos não criam dois customers na Stripe.
+        `hc-planos-cliente-${deps.modo}-${entrada.organizationId}`,
+      );
+      customer = await deps.db.vincularCliente(entrada.organizationId, deps.modo, criado, entrada.actorId);
+    }
+
+    const sessao = await deps.cliente.criarSessaoDeCheckout(
+      corpoDaSessaoDeCheckout({
+        customer,
+        organizationId: entrada.organizationId,
+        plano,
+        ciclo: entrada.ciclo,
+        precoCents,
+        urlDeSucesso: urls.sucesso,
+        urlDeCancelamento: urls.cancelado,
+        termosVersao: entrada.termosVersao,
+      }),
+      `hc-planos-checkout-${entrada.chave ?? randomUUID()}`,
+    );
+    return { ok: true, url: sessao.url, sessaoId: sessao.id };
+  } catch (e) {
+    if (e instanceof ErroDaStripePlanos) return { ok: false, codigo: "provedor_indisponivel" };
+    throw e;
+  }
+}
