@@ -1,6 +1,5 @@
 // app/api/v1/settings/proposal-templates/route.test.ts
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { aplicarSetting, type ChamadaDoSetting } from "@/tests/helpers/setting-da-organizacao";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mocks: Record<string, any> = vi.hoisted(() => ({
@@ -31,10 +30,8 @@ interface MundoOpts {
   copiaAtiva?: Record<string, unknown> | null;
   /** maior versão devolvida ao `.maybeSingle()` com `order` */
   maiorVersao?: number | null;
-  /** settings devolvidos à leitura de organizations (merge de modelos_ocultos) */
-  settings?: unknown;
-  /** a leitura de organizations falha (erro do banco) */
-  erroNaLeitura?: boolean;
+  /** resposta da função do banco que oculta/mostra o modelo */
+  rpc?: { data: unknown; error: unknown };
 }
 
 function montarMundo(opts: MundoOpts = {}) {
@@ -50,7 +47,6 @@ function montarMundo(opts: MundoOpts = {}) {
 
   let inserido: Record<string, unknown> | undefined;
   let atualizado: Record<string, unknown> | undefined;
-  let tabela = "";
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const cadeia: any = {};
   cadeia.select = () => cadeia;
@@ -61,10 +57,6 @@ function montarMundo(opts: MundoOpts = {}) {
   };
   cadeia.limit = () => cadeia;
   cadeia.maybeSingle = async () => {
-    if (tabela === "organizations") {
-      if (opts.erroNaLeitura) return { data: null, error: { message: "falha simulada" } };
-      return { data: opts.settings === undefined ? null : { settings: opts.settings }, error: null };
-    }
     if (cadeia.ordenou) {
       cadeia.ordenou = false;
       return { data: opts.maiorVersao == null ? null : { version: opts.maiorVersao }, error: null };
@@ -82,24 +74,22 @@ function montarMundo(opts: MundoOpts = {}) {
   cadeia.then = (resolve: (r: unknown) => unknown) =>
     Promise.resolve({ data: opts.ativas ?? [], error: null }).then(resolve);
 
-  const rpcs: ChamadaDoSetting[] = [];
+  const rpcs: Array<{ nome: string; args: Record<string, unknown> }> = [];
+  const tabelasLidas: string[] = [];
   const admin = {
     from: vi.fn((nome: string) => {
-      tabela = nome;
+      tabelasLidas.push(nome);
       return cadeia;
     }),
-    // D-132: a folha `proposals.modelos_ocultos` vai pela função do banco; o
-    // `atualizado` guarda o settings como o banco o deixaria.
-    rpc: async (_nome: string, args: ChamadaDoSetting) => {
-      rpcs.push(args);
-      const base = (opts.settings ?? {}) as Record<string, unknown>;
-      atualizado = { settings: aplicarSetting(base, args.p_caminho, args.p_valor) };
-      return { data: 1, error: null };
+    // 1075: ocultar/mostrar vai inteiro para a função do banco, que trava a linha.
+    rpc: async (nome: string, args: Record<string, unknown>) => {
+      rpcs.push({ nome, args });
+      return opts.rpc ?? { data: 1, error: null };
     },
   };
   mocks.createAdminClient.mockReturnValue(admin);
 
-  return { capturado: () => inserido, atualizado: () => atualizado, rpcs };
+  return { capturado: () => inserido, atualizado: () => atualizado, rpcs, tabelasLidas };
 }
 
 const corpo = (res: Response) => res.json() as Promise<{ data?: unknown; error?: { code?: string; message?: string } }>;
@@ -175,74 +165,46 @@ describe("POST /api/v1/settings/proposal-templates", () => {
     expect(mundo.capturado()).toBeUndefined();
   });
 
-  it("ocultar como agent → 403 e nenhum update", async () => {
+  it("ocultar como agent → 403 e nada gravado", async () => {
     const mundo = montarMundo({ papel: "agent" });
     const res = await POST(post({ acao: "ocultar", slug: "ecommerce" }) as never);
     expect(res.status).toBe(403);
-    expect(mundo.atualizado()).toBeUndefined();
+    expect(mundo.rpcs).toEqual([]);
   });
 
-  it("ocultar slug fora do catálogo → 422 e nenhum update", async () => {
+  it("ocultar slug fora do catálogo → 422 e nada gravado", async () => {
     const mundo = montarMundo();
     const res = await POST(post({ acao: "ocultar", slug: "empresa_locacao" }) as never);
     expect(res.status).toBe(422);
-    expect(mundo.atualizado()).toBeUndefined();
+    expect(mundo.rpcs).toEqual([]);
   });
 
-  it("ocultar faz merge: não apaga enabled nem outras chaves de settings", async () => {
-    const mundo = montarMundo({
-      settings: {
-        outra_chave: 1,
-        proposals: { enabled: true, default_valid_days: 15, modelos_ocultos: ["ecommerce"] },
-      },
-    });
-    const res = await POST(post({ acao: "ocultar", slug: "site_institucional" }) as never);
+  it.each([
+    ["ocultar", true, "proposal_template.hidden"],
+    ["mostrar", false, "proposal_template.shown"],
+  ] as const)("%s chama a função do banco com o slug, sem ler o settings no Node, e audita", async (acao, ocultar, acaoDoAudit) => {
+    const mundo = montarMundo();
+    const res = await POST(post({ acao, slug: "site_institucional" }) as never);
     expect(res.status).toBe(200);
-    // Só a folha sai do Node (D-132): nem `outra_chave` nem `enabled` são reenviados.
+    expect(await corpo(res)).toMatchObject({ data: { slug: "site_institucional", oculto: ocultar } });
     expect(mundo.rpcs).toEqual([
-      { p_org: ORG_ID, p_caminho: ["proposals", "modelos_ocultos"], p_valor: ["ecommerce", "site_institucional"] },
+      { nome: "fn_modelo_de_proposta_ocultar", args: { p_org: ORG_ID, p_slug: "site_institucional", p_ocultar: ocultar } },
     ]);
-    expect(mundo.atualizado()).toEqual({
-      settings: {
-        outra_chave: 1,
-        proposals: {
-          enabled: true,
-          default_valid_days: 15,
-          modelos_ocultos: ["ecommerce", "site_institucional"],
-        },
-      },
-    });
-    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "proposal_template.hidden" }));
+    // A lista não é lida nem regravada daqui: nenhum acesso a organizations.
+    expect(mundo.tabelasLidas).not.toContain("organizations");
+    expect(mundo.atualizado()).toBeUndefined();
+    expect(mocks.audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: acaoDoAudit, organizationId: ORG_ID, metadata: { slug: "site_institucional" } }),
+    );
   });
 
-  it("ocultar slug já oculto não duplica", async () => {
-    const mundo = montarMundo({ settings: { proposals: { modelos_ocultos: ["ecommerce"] } } });
-    const res = await POST(post({ acao: "ocultar", slug: "ecommerce" }) as never);
-    expect(res.status).toBe(200);
-    expect((mundo.atualizado()?.settings as { proposals: { modelos_ocultos: string[] } }).proposals.modelos_ocultos).toEqual([
-      "ecommerce",
-    ]);
-  });
-
-  it.each(["ocultar", "mostrar"] as const)(
-    "%s com a leitura do settings falhando → 500 e nada gravado (não reexibe os ocultos)",
-    async (acao) => {
-      const mundo = montarMundo({ erroNaLeitura: true, settings: { proposals: { modelos_ocultos: ["ecommerce"] } } });
-      const res = await POST(post({ acao, slug: "automacao" }) as never);
-      expect(res.status).toBe(500);
-      expect(mundo.rpcs).toEqual([]);
-      expect(mundo.atualizado()).toBeUndefined();
-      expect(mocks.audit).not.toHaveBeenCalled();
-    },
-  );
-
-  it("mostrar tira o slug e mantém os outros, auditando proposal_template.shown", async () => {
-    const mundo = montarMundo({ settings: { proposals: { enabled: true, modelos_ocultos: ["ecommerce", "automacao"] } } });
-    const res = await POST(post({ acao: "mostrar", slug: "ecommerce" }) as never);
-    expect(res.status).toBe(200);
-    expect((mundo.atualizado()?.settings as { proposals: { modelos_ocultos: string[] } }).proposals.modelos_ocultos).toEqual([
-      "automacao",
-    ]);
-    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "proposal_template.shown" }));
+  it.each([
+    ["erro do banco", { data: null, error: { message: "falha simulada" } }],
+    ["organização não encontrada (0 linhas)", { data: 0, error: null }],
+  ])("ocultar com %s → 500 e sem audit", async (_nome, rpc) => {
+    montarMundo({ rpc });
+    const res = await POST(post({ acao: "ocultar", slug: "automacao" }) as never);
+    expect(res.status).toBe(500);
+    expect(mocks.audit).not.toHaveBeenCalled();
   });
 });

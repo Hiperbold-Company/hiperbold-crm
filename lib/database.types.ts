@@ -19016,6 +19016,10 @@ export type Database = {
           link_id: string;
         }[];
       };
+      fn_modelo_de_proposta_ocultar: {
+        Args: { p_ocultar: boolean; p_org: string; p_slug: string };
+        Returns: number;
+      };
       fn_modulo_dados_compilar: { Args: { p_artifact_id: string }; Returns: Json };
       fn_modulo_definir_estado: {
         Args: {
