@@ -13,6 +13,7 @@ import {
 } from "@/hooks/channels/useOfficialChannel";
 import { useT } from "@/hooks/i18n/useT";
 import { copyToClipboard } from "@/lib/clipboard";
+import { useMarcaDosDialogos } from "@/lib/redesign/dialogos";
 import { DeviceMobile } from "@/lib/ui/icons";
 
 /**
@@ -35,6 +36,7 @@ export function NumeroOficialCard({
   channelSessionId?: string;
 } = {}) {
   const t = useT();
+  const rd = useMarcaDosDialogos();
   const estado = useEstadoDoNumeroOficial(true, channelSessionId);
   const registrar = useRegistrarNumeroOficial(channelSessionId);
   const [pinInformado, setPinInformado] = useState("");
@@ -59,9 +61,9 @@ export function NumeroOficialCard({
   }
 
   return (
-    <Card className="flex flex-col gap-3 p-4" data-testid="numero-oficial">
+    <Card className="flex flex-col gap-3 p-4" data-testid="numero-oficial" data-rd-dialogos={rd("secao")}>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-medium">{t("Número na Meta")}</h2>
+        <h2 className="font-medium" data-rd-dialogos={rd("secao-titulo")}>{t("Número na Meta")}</h2>
         {dado.disponivel ? (
           <>
             <Badge variant={dado.status === "CONNECTED" ? "default" : "outline"}>{dado.status ?? "?"}</Badge>
@@ -81,7 +83,7 @@ export function NumeroOficialCard({
       ) : null}
 
       {dado.disponivel && dado.coexistencia === true ? (
-        <p className="flex items-start gap-2 text-sm text-muted-foreground" data-testid="numero-em-coexistencia">
+        <p className="flex items-start gap-2 text-sm text-muted-foreground" data-testid="numero-em-coexistencia" data-rd-dialogos={rd("nota")}>
           <DeviceMobile aria-hidden className="mt-0.5 size-4 shrink-0" />
           <span>
             {t(
