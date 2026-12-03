@@ -75,6 +75,7 @@ interface Excecao {
  * linhas da OUTRA organização, não uma leitura como superusuário.
  */
 const PROVA_PROPRIA: readonly Excecao[] = [
+  { tabela: "meta_historico_lotes", razao: "tests/invariants/coexistencia-e-historico-do-app.test.ts — admin real por JWT (authenticated): não lê os lotes nem os da própria organização e não escreve; anon não lê; controle com o service_role gravando e lendo e a RLS ligada (tabela só do servidor, sem policy, migration 1090)." },
   { tabela: "bug_reports", razao: "tests/invariants/relatos-de-problema-rls.test.ts — membro real por JWT (viewer): authenticated não insere (nem na própria organização), não lê, não altera e não apaga; anon sem privilégio nenhum; só o service_role grava (pela rota, com organização e usuário da sessão)." },
   { tabela: "meta_social_comentarios", razao: "tests/invariants/instagram-comentarios.test.ts — dois tenants reais por JWT (agent): leitura positiva local e ZERO do vizinho nos dois sentidos, a tabela inteira sem filtro igual à própria, anon sem privilégio, e update/delete de authenticated recusados (só o servidor grava)." },
   { tabela: "meta_social_fila_de_envio", razao: "tests/invariants/instagram-comentarios.test.ts — mesmo laço da linha acima, nas duas tabelas da 0991." },

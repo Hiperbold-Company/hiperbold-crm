@@ -77,7 +77,10 @@ describe("0087 · o canal da sessão chega ao clone", () => {
     // As seis `meta_social_*` (migration 0984) também são de propósito: são do
     // provider `meta_social` (Instagram e Messenger oficiais), não do meta_cloud.
     // `meta_social_page_id` (migration 0990) idem: a Página do Instagram conectado por ela.
+    // `meta_coexistencia` (migration 1090, D-172) é de propósito: marca o número que segue
+    // no app WhatsApp Business, para o CRM nunca o registrar.
     expect(cols).toEqual([
+      "meta_coexistencia",
       "meta_phone_number_id",
       "meta_social_account_id",
       "meta_social_page_id",
