@@ -35,6 +35,12 @@ export type PecaDoChat =
   | "aba"
   | "aba-n"
   | "aba-menu"
+  // fase 15 (oficial 1.132): o topo do Inbox no celular
+  | "abrir-filtros"
+  | "abrir-filtros-n"
+  | "gaveta"
+  | "gaveta-chip"
+  | "gaveta-seletores"
   | "linha"
   | "caixa-linha"
   | "selecionar-todas"

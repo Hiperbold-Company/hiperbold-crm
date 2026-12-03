@@ -33,6 +33,7 @@ vi.mock("@/app/app/ai/agents/[id]/_actions", () => ({
 }));
 
 import { AgentForm, temConfiguracaoAvancada } from "@/app/app/ai/agents/[id]/_components/AgentForm";
+import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 
 const AGENTE_ROW = {
   id: AGENTE,
@@ -378,5 +379,70 @@ describe("ciclo: criar pelo simples, salvar e reabrir", () => {
       ],
     });
     expect(screen.getByText("Configuração avançada")).toBeInTheDocument();
+  });
+});
+
+/**
+ * FASE 15 DO DESIGN — o modo simples com a chave do redesign LIGADA: a barra de
+ * modo vira o seletor segmentado Simples | Avançado (mesma ação) e as peças do
+ * simples ganham `data-rd-agente`. Desligada, nenhuma marca e a barra do
+ * oficial. jsdom não pinta: isto prova a marcação e a ação, não a aparência.
+ */
+describe("fase 15 — modo simples no redesign", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.removeItem(PREFERENCIA);
+  });
+
+  function editarNoRedesign(v: Record<string, unknown>) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <ProvedorDoRedesign ligado>
+          <AgentForm
+            mode="edit"
+            agent={AGENTE_ROW as never}
+            credentials={[]}
+            channelSessions={[]}
+            draft={v as never}
+            published={null}
+            base={v as never}
+            draftObsoleto={null}
+            provedoresDaInstalacao={["openrouter"]}
+          />
+        </ProvedorDoRedesign>
+      </QueryClientProvider>,
+    );
+  }
+
+  it("ligado: seletor Simples | Avançado troca o modo e as peças do simples levam a marca", () => {
+    const { container } = editarNoRedesign(versaoSimples());
+    const seletor = screen.getByRole("group", { name: "Modo do editor" });
+    expect(seletor).toHaveAttribute("data-rd-agente", "seg");
+    expect(within(seletor).getByRole("button", { name: "Simples" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("Configuração simples")).not.toBeInTheDocument();
+    expect(container.querySelector('[data-rd-agente="simples"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-rd-agente="cartao"]')).toHaveLength(3);
+    expect(screen.getByTestId("de-onde-tira-as-respostas")).toHaveAttribute("data-rd-agente", "grupo");
+
+    fireEvent.click(within(seletor).getByRole("button", { name: "Avançado" }));
+    expect(within(seletor).getByRole("button", { name: "Avançado" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Freios de segurança")).toBeInTheDocument();
+    expect(container.querySelector('[data-rd-agente="simples"]')).toBeNull();
+  });
+
+  it("ligado: o aviso de ajustes avançados fala do modo Avançado", () => {
+    editarNoRedesign(versaoSimples({ max_steps: 17 }));
+    fireEvent.click(screen.getByRole("button", { name: "Simples" }));
+    expect(
+      screen.getByText("Este agente tem ajustes avançados. Abra o modo Avançado para conferir."),
+    ).toHaveAttribute("data-rd-agente", "aviso");
+  });
+
+  it("desligado: a barra do oficial e nenhuma marca do agente", () => {
+    editar(versaoSimples());
+    expect(screen.getByText("Configuração simples")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Modo do editor" })).not.toBeInTheDocument();
+    expect(document.querySelector("[data-rd-agente]")).toBeNull();
   });
 });

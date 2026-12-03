@@ -5,6 +5,7 @@
 import * as React from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDoAgente } from "@/lib/redesign/agente";
 import { useMarcaDaIa } from "@/lib/redesign/ia";
 import { AgentForm, type ChannelSessionLite } from "./AgentForm";
 import type { CoberturaPorFunil } from "./FunisDoAgente";
@@ -54,6 +55,7 @@ interface Props {
 export function AgentTabs(props: Props) {
   const t = useT();
   const rd = useMarcaDaIa();
+  const rda = useMarcaDoAgente();
   const [tab, setTab] = React.useState<
     "configuration" | "test" | "capacidades" | "desempenho"
   >("configuration");
@@ -116,20 +118,20 @@ export function AgentTabs(props: Props) {
       </TabsContent>
 
       <TabsContent value="desempenho" className="m-0 space-y-4">
-        <section className="space-y-2" aria-label={t("Execuções")}>
-          <h3 className="text-sm font-semibold">{t("Execuções")}</h3>
+        <section data-rd-agente={rda("grupo")} className="space-y-2" aria-label={t("Execuções")}>
+          <h3 data-rd-agente={rda("titulo")} className="text-sm font-semibold">{t("Execuções")}</h3>
           <RunsTable agentId={props.agent.id} active={tab === "desempenho"} />
         </section>
-        <section className="space-y-2" aria-label={t("Histórico de versões")}>
-          <h3 className="text-sm font-semibold">{t("Histórico de versões")}</h3>
+        <section data-rd-agente={rda("grupo")} className="space-y-2" aria-label={t("Histórico de versões")}>
+          <h3 data-rd-agente={rda("titulo")} className="text-sm font-semibold">{t("Histórico de versões")}</h3>
           <VersionHistory
             agentId={props.agent.id}
             versions={props.versions}
             readOnly={props.readOnly}
           />
         </section>
-        <section className="space-y-2" aria-label={t("Propostas")}>
-          <h3 className="text-sm font-semibold">{t("Propostas")}</h3>
+        <section data-rd-agente={rda("grupo")} className="space-y-2" aria-label={t("Propostas")}>
+          <h3 data-rd-agente={rda("titulo")} className="text-sm font-semibold">{t("Propostas")}</h3>
           <ProposalsPanel
             agentId={props.agent.id}
             active={tab === "desempenho"}

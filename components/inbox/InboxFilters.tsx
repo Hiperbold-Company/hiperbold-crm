@@ -516,6 +516,7 @@ export function InboxFilters({ value, onChange }: Props) {
             statusMarcados > 0 ? "border-accent bg-accent-soft text-accent" : "text-text-muted",
           )}
           data-filtro-status={statusMarcados > 0 ? "ligado" : "desligado"}
+          data-rd-chat={celular ? rd("gaveta-chip") : undefined}
         >
           {t("Status")}
           {statusMarcados > 0 && <span className="tabular-nums"> · {statusMarcados}</span>}
@@ -543,7 +544,7 @@ export function InboxFilters({ value, onChange }: Props) {
     <>
       {(statusNaFaixa || showChannelSwitch || mostrarSeletorDeTag || mostrarSeletorDeAtendente) && (
         <div
-          data-rd-chat={celular ? undefined : rd("seletores")}
+          data-rd-chat={celular ? rd("gaveta-seletores") : rd("seletores")}
           className={celular ? "flex flex-col gap-3" : "flex gap-2"}
         >
           {statusNaFaixa && botoesAuxiliares}
@@ -756,7 +757,18 @@ export function InboxFilters({ value, onChange }: Props) {
             />
           </div>
           {celular ? (
-            <FiltrosNoCelular ativos={filtrosAtivosNoCelular}>
+            <FiltrosNoCelular
+              ativos={filtrosAtivosNoCelular}
+              marcas={
+                rd("gaveta")
+                  ? {
+                      botao: { "data-rd-chat": rd("abrir-filtros") },
+                      contador: { "data-rd-chat": rd("abrir-filtros-n") },
+                      gaveta: { "data-rd-chat": rd("gaveta") },
+                    }
+                  : undefined
+              }
+            >
               <div className="flex gap-2">{botoesAuxiliares}</div>
               {seletoresAuxiliares}
             </FiltrosNoCelular>

@@ -12129,6 +12129,116 @@
 }
 /* redesign: onda5 plataforma — fim ─────────────────────── */
 
+/* redesign: fase 15 ───────────────────────────────
+   As funções do oficial 1.131/1.132 pintadas no visual v2 (protótipo v2,
+   AgentesIA, EditorAutomacao, Tags e ConversasCelular). Tudo sob
+   `[data-redesign="ligado"]`; com a chave desligada nada aqui casa. */
+
+/* redesign: fase 15 — agente */
+/* O seletor segmentado do v2: trilho cinza, opção ativa em pílula branca. */
+[data-redesign="ligado"] [data-rd-agente="modo"] {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+}
+[data-redesign="ligado"] [data-rd-agente="seg"] {
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-agente="seg"] > button {
+  min-height: 30px; padding: 0 14px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--color-text-muted);
+  font-size: 13px; font-weight: 500; cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-agente="seg"] > button[aria-pressed="true"] {
+  background: var(--color-surface); color: var(--color-text); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+[data-redesign="ligado"] [data-rd-agente="seg"] > button:focus-visible {
+  outline: none; box-shadow: 0 0 0 3px var(--redesign-foco);
+}
+[data-redesign="ligado"] [data-rd-agente="modo-ajuda"] { font-size: 13px; color: var(--color-text-muted); }
+/* Uma coluna, na ordem do DOM: Quem é, Instruções, De onde tira as respostas, Passar para uma pessoa. */
+[data-redesign="ligado"] [data-rd-agente="simples"] {
+  grid-template-columns: minmax(0, 1fr); max-width: 780px; gap: 16px;
+}
+[data-redesign="ligado"] [data-rd-agente="cartao"] {
+  display: flex; flex-direction: column; gap: 14px; padding: 20px;
+  border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface);
+}
+/* O espaçamento passa a ser o `gap`: o `space-y-*` dos filhos somaria margem a ele. */
+[data-redesign="ligado"] [data-rd-agente="cartao"] > *,
+[data-redesign="ligado"] [data-rd-agente="grupo"] > * { margin-block: 0; }
+/* Grupo = título + espaçamento, sem caixa: dentro dele já há cartões (bases, MCP)
+   ou as caixas de Execuções, Histórico de versões e Propostas. */
+[data-redesign="ligado"] [data-rd-agente="grupo"] { display: flex; flex-direction: column; gap: 10px; }
+[data-redesign="ligado"] [data-rd-agente="grupo"] + [data-rd-agente="grupo"] { margin-top: 12px; }
+[data-redesign="ligado"] [data-rd-agente="titulo"] { margin: 0; font-size: 16px; font-weight: 700; }
+[data-redesign="ligado"] [data-rd-agente="aviso"] {
+  padding: 12px 16px; border: 0; border-radius: 10px; background: var(--color-warning-bg);
+  color: var(--color-warning-fg); font-size: 14px; font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-agente="erro"] { border-radius: 10px; padding: 12px 16px; }
+[data-redesign="ligado"] [data-rd-agente="interruptor"] { gap: 12px; font-size: 14px; }
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-agente="seg"] { flex: 1; }
+  [data-redesign="ligado"] [data-rd-agente="seg"] > button { flex: 1; min-height: 40px; }
+  [data-redesign="ligado"] [data-rd-agente="modo-ajuda"] { flex-basis: 100%; }
+  [data-redesign="ligado"] [data-rd-agente="cartao"] { padding: 16px; }
+}
+
+/* redesign: fase 15 — unidade do prazo (Horas | Dias, nos dois editores de regra) */
+[data-redesign="ligado"] [data-rd-regras="unidade"] {
+  display: inline-flex; padding: 3px; gap: 2px; border: 0; border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-regras="unidade"] > button {
+  min-height: 30px; height: auto; padding: 0 14px; border: 0; border-radius: 7px;
+  font-size: 13px; font-weight: 500;
+  background: transparent; color: var(--color-text-muted); box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-regras="unidade"] > button[aria-pressed="true"] {
+  background: var(--color-surface); color: var(--color-text); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+[data-redesign="ligado"] [data-rd-regras="unidade"] > button:focus-visible {
+  outline: none; box-shadow: 0 0 0 3px var(--redesign-foco);
+}
+@media (pointer: coarse) {
+  [data-redesign="ligado"] [data-rd-regras="unidade"] > button { min-height: 40px; }
+}
+
+/* redesign: fase 15 — topo do Inbox no celular */
+@media (max-width: 767px) {
+  /* Abas: sem sobrescrita. Valem os 13px e o vão de 10px da leva3. */
+  [data-redesign="ligado"] [data-rd-chat="aba-menu"] {
+    height: 36px; min-width: 36px; border-radius: 10px; color: var(--color-text-muted);
+  }
+  /* Aba de situação ativa (Fechadas/Arquivadas): o rótulo dela no lugar do ⋯. */
+  [data-redesign="ligado"] [data-rd-chat="aba-menu"][aria-label*="·"] { color: var(--color-accent); font-weight: 600; }
+  [data-redesign="ligado"] [data-rd-chat="abrir-filtros"] {
+    height: 36px; padding: 0 12px; gap: 6px; border-radius: 10px; border-color: var(--color-border-strong);
+    background: var(--color-surface); color: var(--color-text); font-size: 13px; font-weight: 500;
+  }
+  [data-redesign="ligado"] [data-rd-chat="abrir-filtros-n"] {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+    background: var(--color-accent); color: var(--color-accent-fg); font-size: 11px; font-weight: 600;
+  }
+  [data-redesign="ligado"] [data-rd-chat="gaveta"] {
+    border-radius: 16px 16px 0 0; padding: 8px 16px calc(env(safe-area-inset-bottom) + 16px);
+    background: var(--color-surface); gap: 12px;
+  }
+  [data-redesign="ligado"] [data-rd-chat="gaveta"]::before {
+    content: ""; display: block; flex-shrink: 0; width: 36px; height: 4px; margin: 0 auto 4px;
+    border-radius: 999px; background: var(--color-border-strong);
+  }
+  [data-redesign="ligado"] [data-rd-chat="gaveta"] [data-slot="sheet-title"] { font-size: 17px; font-weight: 700; }
+  [data-redesign="ligado"] [data-rd-chat="gaveta-seletores"] { gap: 10px; }
+  [data-redesign="ligado"] [data-rd-chat="gaveta-seletores"] > * { width: 100%; height: 44px; border-radius: 10px; }
+  [data-redesign="ligado"] [data-rd-chat="gaveta-chip"] {
+    flex: 1; height: 44px; padding: 0 16px; border-radius: 10px; font-size: 14px;
+  }
+}
+/* redesign: fase 15 — fim ─────────────────────── */
+
 /* redesign: onda5 celular ───────────────────────────────
    A passada no celular (390px) do protótipo v49. Só o corte do celular
    (`max-width: 767px`, o mesmo do `md:hidden` da barra de abas): nada aqui

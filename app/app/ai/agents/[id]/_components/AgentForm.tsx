@@ -34,6 +34,7 @@ import {
 import { TokenCounter } from "@/lib/ui/TokenCounter";
 import { Info } from "@/lib/ui/icons";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDoAgente } from "@/lib/redesign/agente";
 import Link from "next/link";
 
 import { ehToolIdRemoto } from "@/lib/mcp/servidor-externo/ids";
@@ -563,6 +564,8 @@ const PREFERENCIA_DO_MODO = "agente-configuracao-avancada";
 
 export function AgentForm(props: Props) {
   const t = useT();
+  // Fase 15: as peças do modo simples que o redesign pinta (`undefined` com a chave desligada).
+  const rda = useMarcaDoAgente();
   const funis = props.funis ?? [];
   const materiais = props.materiais ?? [];
   const router = useRouter();
@@ -754,11 +757,11 @@ export function AgentForm(props: Props) {
    * de `maxLength` são o mesmo conserto (#3951) — uma cópia no modo simples
    * voltaria a cortar a colagem em 20.000.
    */
-  function cartaoDoPrompt(titulo: string, rotulo?: string) {
+  function cartaoDoPrompt(titulo: string, rotulo?: string, simples = false) {
     return (
-      <Card className="space-y-2 p-4">
+      <Card data-rd-agente={simples ? rda("cartao") : undefined} className="space-y-2 p-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium">{titulo}</h3>
+          <h3 data-rd-agente={simples ? rda("titulo") : undefined} className="text-sm font-medium">{titulo}</h3>
           <div className="flex items-center gap-2">
             {/* O contador é o aviso que chega ANTES do erro: quem cola um
                 texto grande vê na hora que ele não vai caber, em vez de
@@ -1225,33 +1228,61 @@ export function AgentForm(props: Props) {
 
       {papel === "conversa" ? (
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between rounded-md border p-3">
-            <span className="text-sm font-medium">
-              {modoAvancado ? t("Configuração avançada") : t("Configuração simples")}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => alterarModoAvancado(!modoAvancado)}
-            >
-              {modoAvancado ? t("Usar modo simples") : t("Abrir configurações avançadas")}
-            </Button>
-          </div>
+          {rda("modo") ? (
+            // Redesign (fase 15): o seletor segmentado do v2, com a MESMA ação da barra do oficial.
+            <div data-rd-agente={rda("modo")}>
+              <div data-rd-agente={rda("seg")} role="group" aria-label={t("Modo do editor")}>
+                <button type="button" aria-pressed={!modoAvancado} onClick={() => alterarModoAvancado(false)}>
+                  {t("Simples")}
+                </button>
+                <button type="button" aria-pressed={modoAvancado} onClick={() => alterarModoAvancado(true)}>
+                  {t("Avançado")}
+                </button>
+              </div>
+              <span data-rd-agente={rda("modo-ajuda")}>
+                {modoAvancado
+                  ? t("Todos os ajustes do agente.")
+                  : t("O essencial para o agente começar a atender.")}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between rounded-md border p-3">
+              <span className="text-sm font-medium">
+                {modoAvancado ? t("Configuração avançada") : t("Configuração simples")}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => alterarModoAvancado(!modoAvancado)}
+              >
+                {modoAvancado ? t("Usar modo simples") : t("Abrir configurações avançadas")}
+              </Button>
+            </div>
+          )}
           {!modoAvancado ? (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div data-rd-agente={rda("simples")} className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {temAjusteAvancado ? (
                 <div
+                  data-rd-agente={rda("aviso")}
                   className="col-span-full rounded-md border border-warning/40 p-3 text-sm"
                   role="status"
                 >
-                  {t("Este agente tem ajustes avançados.")}{" "}
-                  {t("Abra as configurações avançadas para conferir.")}
+                  {rda("aviso") ? (
+                    // No v2 não há "configurações avançadas": o seletor diz "Avançado".
+                    t("Este agente tem ajustes avançados. Abra o modo Avançado para conferir.")
+                  ) : (
+                    <>
+                      {t("Este agente tem ajustes avançados.")}{" "}
+                      {t("Abra as configurações avançadas para conferir.")}
+                    </>
+                  )}
                 </div>
               ) : null}
               {/* Erro num campo que o modo simples não mostra desliga o "Salvar"
                   sem motivo visível — então o motivo aparece aqui, com a porta. */}
               {erroEmCampoAvancado ? (
                 <div
+                  data-rd-agente={rda("erro")}
                   className="col-span-full flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
                   role="alert"
                   data-testid="erro-em-campo-avancado"
@@ -1270,8 +1301,8 @@ export function AgentForm(props: Props) {
                 </div>
               ) : null}
 
-              <Card className="space-y-3 p-4">
-                <h3 className="text-sm font-medium">{t("Quem é")}</h3>
+              <Card data-rd-agente={rda("cartao")} className="space-y-3 p-4">
+                <h3 data-rd-agente={rda("titulo")} className="text-sm font-medium">{t("Quem é")}</h3>
                 <div className="space-y-1">
                   <Label htmlFor="simple-agent-name">{t("Nome")}</Label>
                   <Input
@@ -1343,9 +1374,9 @@ export function AgentForm(props: Props) {
                   </div>
                 ) : null}
               </Card>
-              {cartaoDoPrompt(t("Instruções"), t("Instruções do agente"))}
-              <div className="space-y-4" data-testid="de-onde-tira-as-respostas">
-                <h3 className="text-sm font-medium">{t("De onde tira as respostas")}</h3>
+              {cartaoDoPrompt(t("Instruções"), t("Instruções do agente"), true)}
+              <div data-rd-agente={rda("grupo")} className="space-y-4" data-testid="de-onde-tira-as-respostas">
+                <h3 data-rd-agente={rda("titulo")} className="text-sm font-medium">{t("De onde tira as respostas")}</h3>
                 <BasesDoAgente
                   materiais={materiais}
                   value={form.knowledge_source_ids}
@@ -1380,9 +1411,9 @@ export function AgentForm(props: Props) {
                 ) : null}
               </div>
 
-              <Card className="space-y-3 p-4">
-                <h3 className="text-sm font-medium">{t("Passar para uma pessoa")}</h3>
-                <div className="flex items-center gap-2">
+              <Card data-rd-agente={rda("cartao")} className="space-y-3 p-4">
+                <h3 data-rd-agente={rda("titulo")} className="text-sm font-medium">{t("Passar para uma pessoa")}</h3>
+                <div data-rd-agente={rda("interruptor")} className="flex items-center gap-2">
                   <Switch
                     id="simple-handoff-enabled"
                     checked={form.handoff_tool_enabled}
