@@ -376,8 +376,11 @@ export async function devolverAtendimentoAoAgente(
   // `handoff_triggered` e a volta não emitia nada, então a linha do tempo mostrava
   // o cliente saindo para uma pessoa e nunca voltando.
   if (conv.contact_id !== null) {
+    // Lê os negócios pela SESSÃO (o lead do colega, invisível em "só os meus",
+    // não recebe a atividade) e só grava pelo escritor.
     await emitirAtividadeDeRetomada(
       { ...deps, supabase: escritor },
+      deps.supabase,
       conv.contact_id,
       input.conversationId,
       continuidade,
@@ -499,17 +502,18 @@ async function gravarCheckpointDeRetomada(
 /** A volta na linha do tempo do negócio. Fire-and-forget: timeline não derruba operação. */
 async function emitirAtividadeDeRetomada(
   deps: RetomadaDeps,
+  leitor: RetomadaDeps["supabase"],
   contactId: string,
   conversationId: string,
   continuidade: ContinuidadeHumana,
   origem?: OrigemDaRetomada,
 ): Promise<void> {
-  const { data: leadsData } = await deps.supabase
+  const { data: leadsData } = await leitor
     .from("crm_leads")
     .select("id, organization_id, pipeline_id, status, last_activity_at, created_at")
     .eq("organization_id", deps.organizationId)
     .eq("contact_id", contactId);
-  const { data: defaultPipeline } = await deps.supabase
+  const { data: defaultPipeline } = await leitor
     .from("crm_pipelines")
     .select("id")
     .eq("organization_id", deps.organizationId)
