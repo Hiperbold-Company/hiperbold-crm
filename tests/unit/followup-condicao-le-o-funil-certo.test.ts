@@ -187,8 +187,8 @@ describe("o motor recorta a oportunidade pelo funil do fluxo", () => {
   it("o negócio que disparou o fluxo (vars._lead_id) segue como 4º argumento, sem desfazer o recorte por funil", async () => {
     const { db, loadLeadFacts } = bancoFalso({ funis: [FUNIL_VENDAS] });
 
-    await avancarEnrollmentAtivo(deps(db), { ...enrollment(), vars: { _lead_id: "lead-9" } } as EnrollmentRow);
+    await avancarEnrollmentAtivo(deps(db), { ...enrollment(), vars: { _lead_id: "99999999-9999-4999-8999-999999999999" } } as EnrollmentRow);
 
-    expect(loadLeadFacts).toHaveBeenCalledWith("org-1", "contato-1", FUNIL_VENDAS, "lead-9");
+    expect(loadLeadFacts).toHaveBeenCalledWith("org-1", "contato-1", FUNIL_VENDAS, "99999999-9999-4999-8999-999999999999");
   });
 });

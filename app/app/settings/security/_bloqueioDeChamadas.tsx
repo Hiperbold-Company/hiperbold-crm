@@ -72,7 +72,7 @@ export function BloqueioDeChamadas({ ligado }: { ligado: boolean }) {
       data-rd-voz="chamadas-whatsapp"
     >
       <div className="px-6 pt-5">
-        <h2 id="t-chamadas-whatsapp" className="text-[17px] font-semibold">
+        <h2 id="t-chamadas-whatsapp" className="text-lg font-semibold">
           {t("Chamadas no WhatsApp")}
         </h2>
       </div>
@@ -81,7 +81,7 @@ export function BloqueioDeChamadas({ ligado }: { ligado: boolean }) {
           <Label htmlFor="block_incoming_calls" className="text-sm font-medium">
             {t("Bloquear chamadas recebidas")}
           </Label>
-          <p className="max-w-[640px] text-[13px] leading-normal text-muted-foreground">
+          <p className="max-w-[640px] text-sm leading-normal text-muted-foreground">
             {t(
               "Quando alguém liga por voz para o WhatsApp dos seus números, a chamada é recusada sozinha. As mensagens continuam chegando normalmente. Vem desligado: a chamada toca como antes.",
             )}

@@ -374,7 +374,7 @@ export function AgentEditor({ agentId, initialData, readOnly = false }: Props) {
               {redesign && (
                 <div>
                   <h3 className="text-base font-bold">{t("Como ele fala")}</h3>
-                  <p className="mt-1 text-[13px] text-muted-foreground">{t("Vale a partir da próxima ligação.")}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{t("Vale a partir da próxima ligação.")}</p>
                 </div>
               )}
               <SeletorDoModeloDeVoz
