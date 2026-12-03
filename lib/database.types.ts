@@ -16381,6 +16381,7 @@ export type Database = {
           status: string;
           valid_signature: boolean | null;
           webhook_path_token: string | null;
+          webhook_source_id: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -16403,6 +16404,7 @@ export type Database = {
           status?: string;
           valid_signature?: boolean | null;
           webhook_path_token?: string | null;
+          webhook_source_id?: string | null;
         };
         Update: {
           archived_at?: string | null;
@@ -16424,6 +16426,7 @@ export type Database = {
           status?: string;
           valid_signature?: boolean | null;
           webhook_path_token?: string | null;
+          webhook_source_id?: string | null;
         };
         Relationships: [
           {
@@ -16431,6 +16434,13 @@ export type Database = {
             columns: ["channel_session_id"];
             isOneToOne: false;
             referencedRelation: "channel_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "webhook_events_log_webhook_source_id_fkey";
+            columns: ["webhook_source_id"];
+            isOneToOne: false;
+            referencedRelation: "webhook_sources";
             referencedColumns: ["id"];
           },
         ];

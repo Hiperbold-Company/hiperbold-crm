@@ -144,7 +144,11 @@ export async function connectWahaChannel(authDb: SupabaseClient, serviceDb: Supa
         : undefined,
       { organizationId: input.organizationId, channelSessionId: channel.id, sessionRef: channel.waha_session_name },
     );
-    void audit({ action: channel.archived_at ? "channel.reactivated" : "channel.connected", actorUserId: input.userId,
+    // Reativação é FATO do finish, não retrato da reserva: quem desarquiva é `fn_finish_channel_connection`
+    // (service_role, 1082). A reserva devolve a linha ainda arquivada; só conta como reativada quando o
+    // finish a devolveu desarquivada.
+    const reativada = Boolean(channel.archived_at) && !persisted.archived_at;
+    void audit({ action: reativada ? "channel.reactivated" : "channel.connected", actorUserId: input.userId,
       organizationId: input.organizationId, resourceType: "channel_session", resourceId: channel.id,
       requestId: input.requestId, metadata: { provider: "waha", origin: input.onboarding ? "onboarding" : "connections" } });
     return { channel: persisted, replay: false };

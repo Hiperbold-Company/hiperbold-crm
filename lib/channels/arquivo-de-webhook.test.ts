@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 
@@ -34,7 +35,8 @@ describe("o arquivo do webhook nunca guarda credencial no cabeçalho", () => {
     const guardados = linhas[0]?.headers as Record<string, string>;
     expect(guardados).not.toHaveProperty("asaas-access-token");
     expect(guardados).not.toHaveProperty("authorization");
-    // Controle: a assinatura fica — é o que permite reconferir depois.
-    expect(guardados["x-hub-signature-256"]).toBe("sha256=abc");
+    // A assinatura fica em hash (D-249 item 5): dá para reconferir, não para reenviar com o corpo ao lado.
+    expect(guardados["x-hub-signature-256"]).toBe(`sha256:${createHash("sha256").update("sha256=abc").digest("hex")}`);
+    expect(JSON.stringify(linhas[0])).not.toContain("sha256=abc");
   });
 });

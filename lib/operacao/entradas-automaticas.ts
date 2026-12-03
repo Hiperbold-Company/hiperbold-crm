@@ -557,10 +557,13 @@ export async function recebimentosDaEntrada(
 ): Promise<RecebimentoDaEntrada[]> {
   const fonte = await fonteDaOrg(deps, input.id);
 
+  // Pela fonte (`webhook_source_id`, 1083), não pelo token: o arquivo não guarda mais o token do caminho.
+  // A organização vai junto porque o agente de IA chega aqui com o cliente admin.
   const { data, error } = await deps.supabase
     .from("webhook_events_log")
     .select("id, received_at, valid_signature, payload_parsed, status")
-    .eq("webhook_path_token", fonte.path_token)
+    .eq("organization_id", deps.organizationId)
+    .eq("webhook_source_id", fonte.id)
     .order("received_at", { ascending: false })
     .limit(input.limite);
   if (error) throw new ApiError(500, "internal_error", undefined, deps.requestId, error.message);

@@ -339,3 +339,37 @@ describe("webhook por sessão (WAHA_WEBHOOK_BASE_URL)", () => {
     expect(f.gravados).toEqual([]);
   });
 });
+
+/**
+ * D-249 (defeito antigo): `channel.reactivated` decidido pelo retrato da RESERVA, que devolve a linha ainda
+ * arquivada. Quem desarquiva é `fn_finish_channel_connection`; a auditoria agora lê o que o finish devolveu.
+ */
+describe("auditoria da reativação pelo fato do finish", () => {
+  const ARQUIVADA_EM = "2026-11-01T00:00:00.000Z";
+  async function conectar(arquivadaNaReserva: string | null, arquivadaDepoisDoFinish: string | null) {
+    const { audit } = await import("@/lib/audit");
+    vi.mocked(audit).mockClear();
+    const f = fixture();
+    const reservado = { ...channel, phone_number: null, archived_at: arquivadaNaReserva };
+    (f.db.rpc as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === "fn_reserve_channel_connection") {
+        return { data: { channel: reservado, receipt_id: key, lease_token: key, replay: false }, error: null };
+      }
+      return { data: { ...reservado, status: args.p_status, archived_at: arquivadaDepoisDoFinish }, error: null };
+    });
+    await connectWahaChannel(f.db, f.db, f.transport, { ...f.input, onboarding: true });
+    return vi.mocked(audit).mock.calls.map(([e]) => (e as { action: string }).action);
+  }
+
+  it("linha arquivada que o finish desarquivou: channel.reactivated", async () => {
+    expect(await conectar(ARQUIVADA_EM, null)).toEqual(["channel.reactivated"]);
+  });
+
+  it("linha arquivada que o finish NÃO desarquivou: não registra reativação", async () => {
+    expect(await conectar(ARQUIVADA_EM, ARQUIVADA_EM)).toEqual(["channel.connected"]);
+  });
+
+  it("CONTROLE: linha viva segue channel.connected", async () => {
+    expect(await conectar(null, null)).toEqual(["channel.connected"]);
+  });
+});

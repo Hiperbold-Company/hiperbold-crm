@@ -429,11 +429,17 @@ describe("POST /api/v1/webhooks/in/[token] (Task 6)", () => {
     );
     expect(eventRows.length).toBe(1);
 
+    // D-249 item 5 (1083): o arquivo aponta a fonte pelo id e não guarda o token do caminho.
     const logRows = rows(
-      `select * from public.webhook_events_log where webhook_path_token = '${TOKEN_JSON}' order by received_at desc limit 1`,
+      `select * from public.webhook_events_log where webhook_source_id = '${WHIN_SOURCE_JSON}' order by received_at desc limit 1`,
     );
     expect(logRows.length).toBe(1);
     expect(logRows[0]!.provider).toBe("generic");
+    expect(logRows[0]!.webhook_path_token).toBeNull();
+    expect(
+      rows(`select id from public.webhook_events_log where webhook_path_token = '${TOKEN_JSON}'`).length,
+      "o token do caminho voltou ao arquivo",
+    ).toBe(0);
 
     const sourceRows = rows(`select last_received_at from public.webhook_sources where id = '${WHIN_SOURCE_JSON}'`);
     expect(sourceRows[0]!.last_received_at).not.toBeNull();

@@ -20,6 +20,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { lerCorpoDaRequisicao } from "@/lib/http/corpo-com-limite";
 import { slugToEvent } from "@/lib/nuvemshop/config";
 import { verifyHmac } from "@/lib/nuvemshop/oauth";
+import { cabecalhosSemSegredo, hashDaAssinatura } from "@/lib/webhooks/arquivo-sem-segredo";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -127,13 +128,8 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     return ok({ accepted: true, idempotent: true });
   }
 
-  const headersJson: Record<string, string> = {};
-  req.headers.forEach((value, key) => {
-    // Strip auth-sensitive headers from the log.
-    if (key.toLowerCase().startsWith("authorization")) return;
-    if (key.toLowerCase() === "cookie") return;
-    headersJson[key] = value;
-  });
+  // Sem credencial e com a assinatura em hash: o arquivo não serve de reenvio (D-249 item 5).
+  const headersJson = cabecalhosSemSegredo(req.headers);
 
   const { error: insertErr } = await admin.from("webhook_events_log").insert({
     organization_id: integration.organization_id,
@@ -142,7 +138,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     headers: headersJson,
     raw_body: rawBody,
     payload_parsed: body,
-    signature_header: sigHeader ?? null,
+    signature_header: hashDaAssinatura(sigHeader),
     valid_signature: true,
     event_type: event,
     external_id: externalId,

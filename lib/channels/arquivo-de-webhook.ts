@@ -32,13 +32,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { logger } from "@/lib/logger";
-
-/** Cabeçalhos que NUNCA entram no arquivo, por menor que seja a chance. */
-// `asaas-access-token` (spec da cobrança do revendedor §2.4): o Asaas autentica
-// o webhook com um token ESTÁTICO no cabeçalho — é a credencial inteira, não uma
-// assinatura. A rota de cobrança nem grava cabeçalho; isto é o cinto para quando
-// alguém apontar o aviso do Asaas para uma rota de canal.
-const PROIBIDOS = ["authorization", "cookie", "x-api-key", "asaas-access-token"];
+import { cabecalhosSemSegredo } from "@/lib/webhooks/arquivo-sem-segredo";
 
 /**
  * ACHADO 1: chaves de CORPO que nunca podem ficar em claro no arquivo.
@@ -97,19 +91,21 @@ function redigirTextoCru(raw: string): string {
 }
 
 /**
- * Cabeçalhos sanitizados.
+ * Cabeçalhos sanitizados (`cabecalhosSemSegredo`).
  *
- * A assinatura FICA: ela é o que permite reconferir depois se um payload
- * recusado tinha mesmo assinatura errada, ou se o segredo é que estava errado —
- * e é assinatura, não credencial: não abre nada sozinha.
+ * Credencial nunca entra (inclusive `asaas-access-token`: o Asaas autentica com
+ * um token ESTÁTICO no cabeçalho, e isto é o cinto para quando alguém apontar o
+ * aviso do Asaas para uma rota de canal). A assinatura fica em HASH
+ * (`sha256:<hex>`, D-249 item 5): ainda dá para saber que havia assinatura e
+ * reconferir (hash do HMAC esperado contra o guardado), e não dá para reenviar
+ * a entrega com o corpo que está ao lado — a Meta assina só o corpo, sem
+ * carimbo de tempo.
  */
-function cabecalhosSeguros(headers: Headers): Record<string, string> {
-  const out: Record<string, string> = {};
-  headers.forEach((valor, chave) => {
-    if (PROIBIDOS.includes(chave.toLowerCase())) return;
-    out[chave] = valor;
-  });
-  return out;
+function cabecalhosSeguros(
+  headers: Headers,
+  segredos?: ReadonlyArray<string | null | undefined>,
+): Record<string, string> {
+  return cabecalhosSemSegredo(headers, { segredos });
 }
 
 /**
@@ -125,6 +121,8 @@ export async function abrirArquivoDoWebhook(
     provider: string;
     rawBody: string;
     headers: Headers;
+    /** Valores que nenhum cabeçalho arquivado pode conter (ex.: o token do caminho). */
+    segredos?: ReadonlyArray<string | null | undefined>;
     /**
      * Corpo NÃO arquivado (assinatura recusada: quem o mandou não provou nada). A linha
      * guarda só o fato — o motivo e o tamanho — no lugar do conteúdo.
@@ -163,7 +161,7 @@ export async function abrirArquivoDoWebhook(
         // o `lint:channels` reprova quem tenta.
         provider: entrada.provider,
         http_method: "POST",
-        headers: cabecalhosSeguros(entrada.headers),
+        headers: cabecalhosSeguros(entrada.headers, entrada.segredos),
         raw_body: rawBodyRedigido,
         payload_parsed: parsedRedigido,
         status: "received",
