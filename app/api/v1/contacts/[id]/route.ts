@@ -18,6 +18,9 @@ import { ok, fail, falhaInterna, noContent } from "@/lib/api/wrappers";
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import { leitorDoAtor, leitorVeCamposRestritos, recortarLinha } from "@/lib/campos/recorte-por-papel";
 import { autorizarAdministracao } from "@/lib/api/auth-dual-admin";
+import type { Role } from "@/lib/auth/types";
+import { McpAuthError } from "@/lib/mcp/auth";
+import { exigirVisibilidadeDoToken } from "@/lib/mcp/visibilidade-do-token";
 import { orgAtivaDaApi } from "@/lib/auth/require-role";
 import { loadAuthUser } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -173,6 +176,20 @@ export async function PATCH(
       });
     }
     throw err;
+  }
+
+  // ETIQUETAS POR CHAVE (02/12/2026): a ferramenta MCP que etiqueta contato (`crm_manage_tags`) é
+  // classificada "com dono", e a rota segue a MESMA régua — numa empresa em "só os meus", a chave
+  // abaixo de gerente não etiqueta (o client do token não passa pela RLS do "só os meus"). Só quando
+  // o corpo mexe em `tags`: o resto do PATCH por chave segue como era.
+  if (authz.via === "token" && input.tags !== undefined) {
+    const papel = ("role" in authz.actor ? authz.actor.role : undefined) as Role | undefined;
+    try {
+      await exigirVisibilidadeDoToken(supabase, activeOrg.orgId, papel ?? "viewer");
+    } catch (err) {
+      if (err instanceof McpAuthError) return fail("forbidden_role", err.message, err.httpStatus, { requestId });
+      throw err;
+    }
   }
 
   try {

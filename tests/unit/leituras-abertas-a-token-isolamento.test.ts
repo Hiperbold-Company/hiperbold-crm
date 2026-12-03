@@ -191,6 +191,11 @@ interface Rota {
   papel: Role;
   /** Sub-caminhos que NÃO podem ficar públicos de carona. */
   subCaminhos: string[];
+  /**
+   * O POST virou ESCRITA por chave depois desta fase (02/12/2026, produtos): a prova dele mora em
+   * `tests/unit/api-escrita-por-chave.test.ts`, e (d) não o cobra mais como fechado.
+   */
+  postAbertoAChave?: true;
   /** Textos que só existem na organização A. */
   deA: string[];
 }
@@ -222,7 +227,9 @@ const ROTAS: Rota[] = [
     carregar: () => import("@/app/api/v1/products/route"),
     comDono: false,
     papel: "viewer",
-    subCaminhos: [`/api/v1/products/${UUID}`, "/api/v1/products/import"],
+    // `/products/<id>` virou porta de PATCH por chave (02/12/2026); o que segue fechado é o que vem depois.
+    subCaminhos: [`/api/v1/products/${UUID}/fotos`, "/api/v1/products/import"],
+    postAbertoAChave: true,
     deA: ["Produto de A", "produto-a"],
   },
   {
@@ -350,7 +357,7 @@ describe.each(ROTAS)("GET $caminho por token ($nome)", (rota) => {
     const modulo = await rota.carregar();
     const exportados = Object.keys(modulo);
     for (const metodo of ["PUT", "PATCH", "DELETE"]) expect(exportados, metodo).not.toContain(metodo);
-    if (!modulo.POST) return;
+    if (!modulo.POST || rota.postAbertoAChave) return;
 
     const res = await modulo.POST(
       comBearer(`http://localhost${rota.caminho}`, { method: "POST", body: JSON.stringify({ name: "x", nome: "x" }) }),

@@ -308,14 +308,26 @@ export const PUBLIC_PATHS: RegExp[] = [
   /^\/api\/v1\/ai\/knowledge\/sources\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
   /^\/api\/v1\/automation-rules\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
   // LEITURAS por token (02/12/2026): só o GET de cada rota aceita a chave (`autorizarAdministracao`
-  // com `escrita: false`, org da linha do token); o POST de setores e de produtos segue só de sessão
-  // (`requireRole` dentro da rota, 401 para quem chega sem cookie). Ancoradas: nenhum sub-path
-  // (`/attendants/sectors/<id>`, `/products/<id>`, `/products/import`) entra de carona.
+  // com `escrita: false`, org da linha do token); o POST de setores segue só de sessão
+  // (`requireRole` dentro da rota, 401 para quem chega sem cookie). O POST de produtos virou
+  // escrita por chave (ver o bloco "ESCRITA por chave" logo abaixo). Ancoradas: nenhum sub-path
+  // (`/attendants/sectors/<id>`, `/products/import`, `/products/<id>/fotos`) entra de carona.
   /^\/api\/v1\/attendants\/sectors$/,
   /^\/api\/v1\/team\/assignable$/,
   /^\/api\/v1\/products$/,
   /^\/api\/v1\/contact-tags$/,
   /^\/api\/v1\/conversation-tags$/,
+  // ESCRITA por chave (decisão do dono do produto em 02/12/2026): etiquetas de conversa e produtos.
+  // `autorizarAdministracao` com `escrita: true` DENTRO de cada handler; o proxy não distingue método,
+  // então cada método do mesmo arquivo autentica sozinho:
+  //  - `/conversations/<id>`: só o PATCH aceita chave (`role:agent`+, `comDono`), e por chave só
+  //    `tags` — `status` leva 403. O GET segue só-sessão (`requireRole`, 401 sem cookie).
+  //  - `/products/<id>`: só o PATCH aceita chave (`role:manager`+). DELETE segue só-sessão.
+  //  - `POST /products` usa a entrada `/products$` de cima.
+  // Segmento em FORMA DE UUID e `$`: `/conversations/counts`, `/conversations/bulk`,
+  // `/conversations/<id>/close` e `/products/<id>/fotos` NÃO entram de carona.
+  /^\/api\/v1\/conversations\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  /^\/api\/v1\/products\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
   /^\/_next\//,
   /^\/favicon\.ico$/,
   // O ícone da aba (`app/icon.tsx`), que o `<head>` de TODA página pede —

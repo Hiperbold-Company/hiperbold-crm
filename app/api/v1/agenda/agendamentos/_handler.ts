@@ -57,6 +57,7 @@ import { ApiError } from "@/lib/api/types";
 import { comIdempotencia, hashDoCorpo, identidadeDoAtor } from "@/lib/api/idempotency";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
+import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { roleAtLeast } from "@/lib/auth/types";
 import { resolveActiveLeadForContact, type LeadCandidate } from "@/lib/leads/active-lead";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
@@ -424,6 +425,7 @@ async function executarCriacaoDeAgendamento(
         atividade: atividadeDaTransicao(null, transicao), gatilho: gatilhoDaTransicao(null, transicao), transicao,
         fusoDoCompromisso: String(row.time_zone), nomeDoTipo: tipo.name });
       void audit({ action: "agenda.appointment_created", actorUserId: ctx.actor.type === "user" ? ctx.actor.id : null,
+        actorApiTokenId: colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
         organizationId: ctx.organization_id, resourceType: "calendar_appointment", resourceId: row.id, requestId: ctx.requestId,
         metadata: { event_type_id: tipo.id, service: true, participant_count: rows.length } });
     }
@@ -574,6 +576,8 @@ async function executarCriacaoDeAgendamento(
   void audit({
     action: "agenda.appointment_created",
     actorUserId: ctx.actor.type === "user" ? ctx.actor.id : null,
+    // Por chave de API (`POST` com `dsk_…`) o ator do audit é o token.
+    actorApiTokenId: colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
     organizationId: ctx.organization_id,
     resourceType: "calendar_appointment",
     resourceId: criado.id,
@@ -787,12 +791,14 @@ export async function alterarAgendamentoHandler(
 
     void audit({action: transicao === "rescheduled" ? "agenda.appointment_rescheduled" : transicao === "completed" || transicao === "no_show" ? "agenda.appointment_outcome_recorded" : "agenda.appointment_updated",
       actorUserId:ctx.actor.type === "user" ? ctx.actor.id : null,organizationId:ctx.organization_id,
+      actorApiTokenId:colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
       resourceType:"calendar_appointment",resourceId:input.id,requestId:ctx.requestId,
       metadata:{status:salvo.status,revision:salvo.revision,outcome_source_kind:salvo.outcome_source_kind,outcome_message_id:salvo.outcome_message_id}});
 
   }
 
   if (!transicao) void audit({action:"agenda.appointment_updated",actorUserId:ctx.actor.type==="user"?ctx.actor.id:null,
+    actorApiTokenId:colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
     organizationId:ctx.organization_id,resourceType:"calendar_appointment",resourceId:input.id,requestId:ctx.requestId,
     metadata:{revision:salvo.revision,confirmation_next_at:salvo.confirmation_next_at}});
   return salvo as Record<string, unknown>;
@@ -852,6 +858,7 @@ export async function cancelarAgendamentoHandler(
   void audit({
     action: "agenda.appointment_cancelled",
     actorUserId: ctx.actor.type === "user" ? ctx.actor.id : null,
+    actorApiTokenId: colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
     organizationId: ctx.organization_id,
     resourceType: "calendar_appointment",
     resourceId: atual.id as string,
