@@ -70,7 +70,8 @@ update public.webhook_events_log
    and signature_header is not null
    and signature_header not like 'sha256:%';
 
--- Cabeçalhos: credencial sai, assinatura (nome com `signature` ou `hmac`) fica em hash. Mesma regra de
+-- Cabeçalhos (TODAS as linhas, inclusive provider 'waha'): credencial e cabeçalho que carrega o caminho da
+-- requisição (`x-pathname` traz o token do webhook) saem, assinatura (nome com `signature` ou `hmac`) fica em hash. Mesma regra de
 -- `lib/webhooks/arquivo-sem-segredo.ts`.
 update public.webhook_events_log w
    set headers = (
@@ -85,14 +86,20 @@ update public.webhook_events_log w
               end), '{}'::jsonb)
        from jsonb_each(w.headers) e
       where not (lower(e.key) like 'authorization%'
-                 or lower(e.key) in ('cookie', 'x-api-key', 'asaas-access-token', 'x-turnstile-token'))
+                 or lower(e.key) in ('cookie', 'x-api-key', 'asaas-access-token', 'x-turnstile-token',
+                              'x-pathname', 'x-forwarded-uri', 'x-original-uri', 'x-original-url',
+                              'x-rewrite-url', 'x-invoke-path', 'x-matched-path', 'proxy-authorization',
+                              'x-webhook-token', 'x-auth-token', 'apikey', 'x-access-token'))
    )
  where w.headers is not null
    -- CASE e não AND: o Postgres não garante a ordem do AND, e jsonb_each recusa o que não é objeto.
    and case when jsonb_typeof(w.headers) = 'object' then exists (
      select 1 from jsonb_each(w.headers) e
       where lower(e.key) like 'authorization%'
-         or lower(e.key) in ('cookie', 'x-api-key', 'asaas-access-token', 'x-turnstile-token')
+         or lower(e.key) in ('cookie', 'x-api-key', 'asaas-access-token', 'x-turnstile-token',
+                              'x-pathname', 'x-forwarded-uri', 'x-original-uri', 'x-original-url',
+                              'x-rewrite-url', 'x-invoke-path', 'x-matched-path', 'proxy-authorization',
+                              'x-webhook-token', 'x-auth-token', 'apikey', 'x-access-token')
          or ((lower(e.key) like '%signature%' or lower(e.key) like '%hmac%')
              and jsonb_typeof(e.value) = 'string'
              and (e.value #>> '{}') not like 'sha256:%')

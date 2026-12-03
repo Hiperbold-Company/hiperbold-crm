@@ -101,8 +101,11 @@ function redigirTextoCru(raw: string): string {
  * a entrega com o corpo que está ao lado — a Meta assina só o corpo, sem
  * carimbo de tempo.
  */
-function cabecalhosSeguros(headers: Headers): Record<string, string> {
-  return cabecalhosSemSegredo(headers);
+function cabecalhosSeguros(
+  headers: Headers,
+  segredos?: ReadonlyArray<string | null | undefined>,
+): Record<string, string> {
+  return cabecalhosSemSegredo(headers, { segredos });
 }
 
 /**
@@ -118,6 +121,8 @@ export async function abrirArquivoDoWebhook(
     provider: string;
     rawBody: string;
     headers: Headers;
+    /** Valores que nenhum cabeçalho arquivado pode conter (ex.: o token do caminho). */
+    segredos?: ReadonlyArray<string | null | undefined>;
     /**
      * Corpo NÃO arquivado (assinatura recusada: quem o mandou não provou nada). A linha
      * guarda só o fato — o motivo e o tamanho — no lugar do conteúdo.
@@ -156,7 +161,7 @@ export async function abrirArquivoDoWebhook(
         // o `lint:channels` reprova quem tenta.
         provider: entrada.provider,
         http_method: "POST",
-        headers: cabecalhosSeguros(entrada.headers),
+        headers: cabecalhosSeguros(entrada.headers, entrada.segredos),
         raw_body: rawBodyRedigido,
         payload_parsed: parsedRedigido,
         status: "received",

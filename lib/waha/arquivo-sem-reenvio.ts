@@ -13,23 +13,20 @@
  * O corpo fica: o reprocessamento lê `payload_parsed`, e o corpo do WAHA não traz segredo. A
  * migration 1080 aplica a mesma limpeza às linhas antigas, no MESMO formato do hash.
  */
-import { createHash } from "node:crypto";
+import { cabecalhosSemSegredo, hashDaAssinatura } from "@/lib/webhooks/arquivo-sem-segredo";
 
-/** Cabeçalhos que não entram no arquivo (comparação em minúsculas). */
-const CABECALHOS_FORA = new Set(["cookie", "x-api-key", "x-webhook-hmac"]);
+export { hashDaAssinatura };
 
-export function cabecalhosDoArquivo(headers: Headers): Record<string, string> {
-  const out: Record<string, string> = {};
-  headers.forEach((valor, chave) => {
-    const c = chave.toLowerCase();
-    if (c.startsWith("authorization") || CABECALHOS_FORA.has(c)) return;
-    out[c] = valor;
-  });
+/**
+ * Cabeçalhos do arquivo do WAHA: a lista comum de `cabecalhosSemSegredo` (credencial, caminho da requisição,
+ * valor que contém o token do caminho) e, só aqui, `x-webhook-hmac` inteiro (a assinatura vai em
+ * `signature_header`, em hash).
+ */
+export function cabecalhosDoArquivo(
+  headers: Headers,
+  opcoes: { segredos?: ReadonlyArray<string | null | undefined> } = {},
+): Record<string, string> {
+  const out = cabecalhosSemSegredo(headers, opcoes);
+  delete out["x-webhook-hmac"];
   return out;
-}
-
-/** `sha256:<hex>` da assinatura recebida, ou `null` sem assinatura. */
-export function hashDaAssinatura(assinatura: string | null | undefined): string | null {
-  if (!assinatura) return null;
-  return `sha256:${createHash("sha256").update(assinatura, "utf8").digest("hex")}`;
 }

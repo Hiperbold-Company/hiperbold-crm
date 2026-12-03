@@ -151,5 +151,6 @@ export async function POST(
     headers: req.headers,
     secret,
     requestId,
+    tokenDoCaminho: token,
   });
 }

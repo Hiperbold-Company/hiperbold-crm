@@ -14,11 +14,43 @@
  *
  * A migration 1083 aplica a mesma regra às linhas antigas, no mesmo formato.
  */
-import { hashDaAssinatura } from "@/lib/waha/arquivo-sem-reenvio";
+import { createHash } from "node:crypto";
 
-export { hashDaAssinatura };
+/** `sha256:<hex>` da assinatura recebida, ou `null` sem assinatura. */
+export function hashDaAssinatura(assinatura: string | null | undefined): string | null {
+  if (!assinatura) return null;
+  return `sha256:${createHash("sha256").update(assinatura, "utf8").digest("hex")}`;
+}
 
-const CREDENCIAIS = new Set(["cookie", "x-api-key", "asaas-access-token", "x-turnstile-token"]);
+/**
+ * Cabeçalhos que saem inteiros do arquivo. Além das credenciais, os que o proxy ou a borda acrescentam com o
+ * CAMINHO da requisição (`x-pathname`, gravado em `proxy.ts` em toda requisição): o caminho de um webhook por
+ * token carrega o token (`/api/v1/webhooks/waha/<token>`), e o arquivo é legível por gerente+.
+ * A migration 1083 aplica a mesma lista às linhas antigas (`MESMA LISTA`: manter as duas iguais).
+ */
+export const CABECALHOS_FORA_DO_ARQUIVO: readonly string[] = [
+  "cookie",
+  "x-api-key",
+  "asaas-access-token",
+  "x-turnstile-token",
+  "x-pathname",
+  "x-forwarded-uri",
+  "x-original-uri",
+  "x-original-url",
+  "x-rewrite-url",
+  "x-invoke-path",
+  "x-matched-path",
+  "proxy-authorization",
+  "x-webhook-token",
+  "x-auth-token",
+  "apikey",
+  "x-access-token",
+];
+
+const CREDENCIAIS = new Set(CABECALHOS_FORA_DO_ARQUIVO);
+
+/** Menor segredo que vale procurar no VALOR de um cabeçalho (abaixo disso o falso positivo pesa mais). */
+const TAMANHO_MINIMO_DO_SEGREDO = 8;
 
 /** Nome de cabeçalho de assinatura (comparação em minúsculas). */
 export function ehCabecalhoDeAssinatura(nome: string): boolean {
@@ -26,13 +58,26 @@ export function ehCabecalhoDeAssinatura(nome: string): boolean {
   return c.includes("signature") || c.includes("hmac");
 }
 
-export function cabecalhosSemSegredo(headers: Headers): Record<string, string> {
+/**
+ * `segredos`: valores que não podem aparecer em cabeçalho nenhum (ex.: o token do caminho). Cabeçalho cujo
+ * valor CONTÉM um deles (não vazio, com ao menos 8 caracteres) sai. A assinatura recebe sempre o hash, mesmo
+ * quando o valor do remetente já começa com `sha256:` (o atalho só cabe na migration, que relê o que o
+ * próprio arquivo gravou).
+ */
+export function cabecalhosSemSegredo(
+  headers: Headers,
+  opcoes: { segredos?: ReadonlyArray<string | null | undefined> } = {},
+): Record<string, string> {
+  const segredos = (opcoes.segredos ?? []).filter(
+    (x): x is string => typeof x === "string" && x.length >= TAMANHO_MINIMO_DO_SEGREDO,
+  );
   const out: Record<string, string> = {};
   headers.forEach((valor, chave) => {
     const c = chave.toLowerCase();
     if (c.startsWith("authorization") || CREDENCIAIS.has(c)) return;
+    if (segredos.some((x) => valor.includes(x))) return;
     if (ehCabecalhoDeAssinatura(c)) {
-      out[c] = valor.startsWith("sha256:") ? valor : (hashDaAssinatura(valor) ?? "");
+      out[c] = hashDaAssinatura(valor) ?? "";
       return;
     }
     out[c] = valor;

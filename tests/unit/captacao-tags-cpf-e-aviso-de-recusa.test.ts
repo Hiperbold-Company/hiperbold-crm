@@ -651,7 +651,9 @@ describe("credenciais do envio não vão para o log forense", () => {
     const guardado = JSON.stringify(log);
     expect(guardado).not.toContain("TOKEN-TURNSTILE");
     expect(guardado).not.toContain("TOKEN-HEADER");
-    expect(Object.keys(log.headers as object).map((k) => k.toLowerCase())).not.toContain("x-hipercrm-signature");
+    // a assinatura não vai em claro: o cabeçalho, se arquivado, leva só o hash
+    const assinaturaGuardada = (log.headers as Record<string, string>)["x-hipercrm-signature"];
+    expect(assinaturaGuardada === undefined || assinaturaGuardada.startsWith("sha256:")).toBe(true);
     expect(log.signature_header).toBeNull();
     expect(log.valid_signature).toBe(true);
   });
@@ -663,6 +665,18 @@ describe("credenciais do envio não vão para o log forense", () => {
     expect(log).not.toHaveProperty("webhook_path_token");
     expect(JSON.stringify(log)).not.toContain(TOKEN);
     expect(log.webhook_source_id).toBe(tabela("webhook_sources")[0]!.id);
+  });
+
+  it("x-pathname (o caminho inteiro, com o token) e cabeçalho que contém o token não vão para o arquivo", async () => {
+    montar();
+    await chamar(JSON.stringify({ nome: "Maria", telefone: "11999990000" }), "json", {
+      "x-pathname": `/api/v1/webhooks/in/${TOKEN}`,
+      referer: `https://x.test/?t=${TOKEN}`,
+    });
+    const log = tabela("webhook_events_log")[0]!;
+    expect(Object.keys(log.headers as object)).not.toContain("x-pathname");
+    expect(JSON.stringify(log.headers)).not.toContain(TOKEN);
+    expect(JSON.stringify(log)).not.toContain(TOKEN);
   });
 
   it("formulário: o campo do Turnstile também sai do corpo cru", async () => {

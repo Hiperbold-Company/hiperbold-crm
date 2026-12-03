@@ -29,6 +29,7 @@ const TOKEN = `tok${randomUUID().replace(/-/g, "")}`;
 const L_CAPT = randomUUID();
 const L_NUVEM = randomUUID();
 const L_CANAL = randomUUID();
+const L_WAHA = randomUUID();
 
 function linha(id: string): Record<string, unknown> {
   const out = sql(`select row_to_json(w)::text from public.webhook_events_log w where id = '${id}';`).trim();
@@ -49,6 +50,12 @@ beforeAll(() => {
     insert into public.webhook_events_log(id, organization_id, provider, headers, raw_body)
       values ('${L_CANAL}', '${ORG}', 'generic',
         '{"x-hub-signature-256":"sha256=abc","authorization":"Bearer x","asaas-access-token":"t","user-agent":"Meta"}'::jsonb, '{}');
+    insert into public.webhook_events_log(id, organization_id, provider, headers, raw_body)
+      values ('${L_WAHA}', '${ORG}', 'waha',
+        '{"x-pathname":"/api/v1/webhooks/waha/${TOKEN}","x-forwarded-uri":"/x","x-matched-path":"/x","apikey":"k","x-access-token":"t","content-type":"application/json"}'::jsonb, '{}');
+    -- jsonb que não é objeto não pode derrubar a migration
+    insert into public.webhook_events_log(id, organization_id, provider, headers, raw_body)
+      values ('${randomUUID()}', '${ORG}', 'generic', '"texto"'::jsonb, '{}');
   `);
   sql(MIGRATION);
 });
@@ -71,10 +78,16 @@ describe("1083: o arquivo de webhook sem segredo nas demais fontes", () => {
     expect(linha(L_CANAL).headers).toEqual({ "x-hub-signature-256": sha("sha256=abc"), "user-agent": "Meta" });
   });
 
+  it("x-pathname e irmãos saem de TODAS as linhas, inclusive do WAHA (o caminho traz o token)", () => {
+    const l = linha(L_WAHA);
+    expect(l.headers).toEqual({ "content-type": "application/json" });
+    expect(JSON.stringify(l)).not.toContain(TOKEN);
+  });
+
   it("idempotente: a segunda passada não muda nenhuma linha", () => {
-    const antes = [L_CAPT, L_NUVEM, L_CANAL].map(linha);
+    const antes = [L_CAPT, L_NUVEM, L_CANAL, L_WAHA].map(linha);
     sql(MIGRATION);
-    expect([L_CAPT, L_NUVEM, L_CANAL].map(linha)).toEqual(antes);
+    expect([L_CAPT, L_NUVEM, L_CANAL, L_WAHA].map(linha)).toEqual(antes);
   });
 
   it("a fonte apagada solta o vínculo (on delete set null) sem apagar a linha", () => {

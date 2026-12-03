@@ -38,6 +38,7 @@ import {
   type FieldMap,
 } from "@/lib/webhooks/inbound";
 import { HEADER_ASSINATURA_DE_ENTRADA } from "@/lib/webhooks/assinatura";
+import { cabecalhosSemSegredo } from "@/lib/webhooks/arquivo-sem-segredo";
 import { gravarCpfDoContato } from "@/lib/webhooks/cpf-da-captacao";
 import { encontrarContatoPorTelefoneComNome } from "@/lib/channels/contato-por-telefone";
 import {
@@ -561,16 +562,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     }
   }
 
-  const headersJson: Record<string, string> = {};
-  req.headers.forEach((value, key) => {
-    const k = key.toLowerCase();
-    if (k.startsWith("authorization") || k === "cookie") return;
-    // Credenciais do envio: a assinatura HMAC (o corpo também está no log, então
-    // guardá-la entregaria a um leitor do log o par para reenviar o mesmo envio) e
-    // o token do Turnstile.
-    if (k === "x-turnstile-token" || k.endsWith("-signature")) return;
-    headersJson[key] = value;
-  });
+  // Credencial do envio (assinatura HMAC em hash, token do Turnstile fora), caminho da requisição e qualquer
+  // valor que contenha o token do caminho saem do arquivo (D-249 item 5): ele é legível por gerente+.
+  const headersJson = cabecalhosSemSegredo(req.headers, { segredos: [token] });
   await admin.from("webhook_events_log").insert({
     organization_id: source.organization_id,
     provider: "generic",

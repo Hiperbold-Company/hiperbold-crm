@@ -251,7 +251,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
 
   // Sem assinatura, chave nem credencial em claro: o arquivo é legível por
   // gerente+ e não pode servir de reenvio (D-240, lib/waha/arquivo-sem-reenvio.ts).
-  const headersJson = cabecalhosDoArquivo(req.headers);
+  const headersJson = cabecalhosDoArquivo(req.headers, { segredos: [token] });
   // Estágio 2: o resto do contrato. Conferido ANTES do INSERT para a linha já
   // nascer com o desfecho — o corpo cru é arquivado nos dois casos. Gravar
   // `received` e corrigir depois abriria uma janela (e um segundo write que pode

@@ -28,9 +28,11 @@ export async function processarEntradaDoCanal(
     headers: Headers;
     secret: string | null;
     requestId: string;
+    /** Token do caminho (rota por sessão): nenhum cabeçalho arquivado pode conter o valor (D-249 item 5). */
+    tokenDoCaminho?: string | null;
   },
 ): Promise<Response> {
-  const { sessao, rawBody, secret, requestId } = entrada;
+  const { sessao, rawBody, secret, requestId, tokenDoCaminho } = entrada;
   const req = { headers: entrada.headers };
   // ─── A assinatura é conferida ANTES de o corpo ir para o arquivo ───────────
   //
@@ -56,6 +58,7 @@ export async function processarEntradaDoCanal(
       rawBody: "",
       corpoOmitido: { motivo: "assinatura recusada", bytes: Buffer.byteLength(rawBody, "utf8") },
       headers: req.headers,
+      segredos: [tokenDoCaminho],
     });
     await fecharArquivoDoWebhook(admin, arquivoDaRecusa, {
       status: "error",
@@ -84,6 +87,7 @@ export async function processarEntradaDoCanal(
     provider: sessao.provider,
     rawBody,
     headers: req.headers,
+    segredos: [tokenDoCaminho],
   });
 
   if (

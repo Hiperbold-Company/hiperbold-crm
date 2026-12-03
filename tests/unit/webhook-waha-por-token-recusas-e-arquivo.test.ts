@@ -76,6 +76,9 @@ function entregar(token: string, corpo: string, opcoes: { ip: string; assinatura
     "x-forwarded-for": opcoes.ip,
     "content-type": "application/json",
     "x-api-key": "chave-que-nao-pode-ir-ao-arquivo",
+    // o proxy grava o caminho inteiro (com o token) em toda requisição
+    "x-pathname": `/api/v1/webhooks/waha/${token}`,
+    "x-forwarded-uri": `/api/v1/webhooks/waha/${token}?a=1`,
     ...(opcoes.assinatura ? { "x-webhook-hmac": opcoes.assinatura, "x-webhook-hmac-algorithm": "sha512" } : {}),
   });
   const marca = opcoes.corpoLido;
@@ -113,6 +116,9 @@ describe("arquivo do webhook sem material de reenvio (D-240.2)", () => {
     const headers = linha.headers as Record<string, string>;
     expect(headers["x-webhook-hmac"]).toBeUndefined();
     expect(headers["x-api-key"]).toBeUndefined();
+    expect(headers["x-pathname"]).toBeUndefined();
+    expect(headers["x-forwarded-uri"]).toBeUndefined();
+    expect(JSON.stringify(linha.headers)).not.toContain(TOKEN);
     expect(headers["content-type"]).toBe("application/json");
     // o corpo continua no arquivo (o reprocessamento lê `payload_parsed`)
     expect(linha.raw_body).toBe(evento);

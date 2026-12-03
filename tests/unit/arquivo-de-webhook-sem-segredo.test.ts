@@ -38,9 +38,45 @@ describe("cabecalhosSemSegredo", () => {
     expect(out["user-agent"]).toBe("Nuvemshop");
   });
 
-  it("CONTROLE: valor já em hash não é refeito (a limpeza é idempotente)", () => {
-    const ja = sha("deadbeef");
-    expect(cabecalhosSemSegredo(new Headers({ "x-webhook-hmac": ja }))["x-webhook-hmac"]).toBe(ja);
+  it("assinatura que já chega com cara de hash recebe o hash do mesmo jeito (o remetente não escolhe o formato)", () => {
+    const fingido = "sha256:" + "a".repeat(64);
+    expect(cabecalhosSemSegredo(new Headers({ "x-webhook-hmac": fingido }))["x-webhook-hmac"]).toBe(sha(fingido));
+  });
+
+  it("x-pathname e os irmãos que carregam o caminho (com o token) saem", () => {
+    const caminho = "/api/v1/webhooks/waha/tok-0123456789abcdef";
+    const h = new Headers({
+      "x-pathname": caminho,
+      "x-forwarded-uri": caminho,
+      "x-original-uri": caminho,
+      "x-original-url": caminho,
+      "x-rewrite-url": caminho,
+      "x-invoke-path": caminho,
+      "x-matched-path": caminho,
+      "proxy-authorization": "Basic abc",
+      "x-webhook-token": "t",
+      "x-auth-token": "t",
+      apikey: "k",
+      "x-access-token": "t",
+      "content-type": "application/json",
+    });
+    expect(cabecalhosSemSegredo(h)).toEqual({ "content-type": "application/json" });
+  });
+
+  it("segredos: cabeçalho cujo valor contém o segredo sai; segredo curto ou vazio não conta", () => {
+    const token = "tok-0123456789abcdef";
+    const h = new Headers({
+      referer: `https://x.test/api/v1/webhooks/in/${token}`,
+      "x-qualquer": `a-${token}-b`,
+      "user-agent": "abc",
+    });
+    expect(cabecalhosSemSegredo(h, { segredos: [token] })).toEqual({ "user-agent": "abc" });
+    // segredo de 3 letras, vazio ou nulo não filtra nada
+    expect(Object.keys(cabecalhosSemSegredo(h, { segredos: ["abc", "", null, undefined] })).sort()).toEqual([
+      "referer",
+      "user-agent",
+      "x-qualquer",
+    ]);
   });
 });
 
