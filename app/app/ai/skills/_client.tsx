@@ -144,7 +144,7 @@ function UltimasExecucoesDaFerramenta({ nome, usosNoMes }: { nome: string; usosN
               className="flex items-center justify-between gap-3 border-t border-[var(--color-border)] py-2.5 text-xs first:border-t-0 first:pt-0"
             >
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px]">
+                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
                   <time dateTime={e.executada_em} title={absoluta} className="font-semibold">
                     {tempoRelativo(e.executada_em, tagDoIdioma)}
                   </time>
@@ -179,7 +179,7 @@ function UltimasExecucoesDaFerramenta({ nome, usosNoMes }: { nome: string; usosN
         {t("Últimas execuções")}
       </h3>
       {fraseDoMes ? (
-        <p className="m-0 text-[13px] font-semibold" data-usos-no-mes>
+        <p className="m-0 text-sm font-semibold" data-usos-no-mes>
           {fraseDoMes}
         </p>
       ) : null}
