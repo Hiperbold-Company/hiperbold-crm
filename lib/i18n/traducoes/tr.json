@@ -12601,5 +12601,14 @@
   "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "Randevu telefonla yeniden planlandı; kişi bildirimi almadı.",
   "Como ele fala": "Nasıl konuşur",
   "Vale a partir da próxima ligação.": "Bir sonraki aramadan itibaren geçerlidir.",
-  "1,0 é a velocidade padrão do modelo: abaixo disso fala mais devagar, acima fala mais rápido.": "1,0 modelin varsayılan hızıdır: altında daha yavaş, üstünde daha hızlı konuşur."
+  "1,0 é a velocidade padrão do modelo: abaixo disso fala mais devagar, acima fala mais rápido.": "1,0 modelin varsayılan hızıdır: altında daha yavaş, üstünde daha hızlı konuşur.",
+  "Criar tarefa para a equipe": "Ekip için görev oluştur",
+  "Cria uma tarefa interna sobre o cliente desta conversa, como retornar uma ligação ou enviar um orçamento, com prazo. A tarefa não é enviada ao cliente e fica com quem atende a conversa (ou com o dono do negócio).": "Bu konuşmadaki müşteri hakkında, bir aramaya geri dönmek veya teklif göndermek gibi, son tarihi olan dahili bir görev oluşturur. Görev müşteriye gönderilmez ve konuşmayla ilgilenen kişiye (ya da fırsatın sahibine) atanır.",
+  "Ver tarefas que a IA criou": "Yapay zekânın oluşturduğu görevleri görüntüle",
+  "Consulta as tarefas que o próprio agente criou para o cliente desta conversa, com prazo e situação, para saber o que já está combinado. Não mostra as tarefas da equipe nem as de outros clientes.": "Neyin kararlaştırıldığını bilmek için ajanın bu konuşmadaki müşteri için kendi oluşturduğu görevleri son tarih ve durumuyla gösterir. Ekibin görevlerini veya diğer müşterilerinkini göstermez.",
+  "Concluir tarefa que a IA criou": "Yapay zekânın oluşturduğu görevi tamamla",
+  "Marca como concluída uma tarefa que o próprio agente criou para o cliente desta conversa, quando o combinado já foi cumprido. Não conclui tarefas da equipe nem de outros clientes e não apaga nada.": "Kararlaştırılan iş yapıldığında ajanın bu konuşmadaki müşteri için kendi oluşturduğu bir görevi tamamlandı olarak işaretler. Ekibin veya diğer müşterilerin görevlerini tamamlamaz ve hiçbir şey silmez.",
+  "Tarefas da equipe": "Ekip görevleri",
+  "Criou uma tarefa para a equipe": "Ekip için bir görev oluşturdu",
+  "Concluiu uma tarefa": "Bir görevi tamamladı"
 }

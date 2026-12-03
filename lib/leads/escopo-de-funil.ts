@@ -97,6 +97,9 @@ export const ALVO_DE_FUNIL: Record<string, AlvoDeFunil> = {
   // liberaria sempre, com aparência de escopado. É o teatro que o comentário
   // das ferramentas de agenda, logo abaixo, descreve.
   crm_enroll_followup_flow: "funil_vem_do_contato",
+  // Tarefa da equipe pelo agente: criar recebe `lead_id` opcional, e com ele o
+  // funil sai do negócio (o handler confere de novo, com `funisDoTurno`).
+  crm_create_task: "funil_vem_do_lead",
 
   // ---- agenda: DECLARADAS `sem_funil`, e a declaração é o ponto ----
   //
@@ -152,6 +155,12 @@ export const ALVO_DE_FUNIL: Record<string, AlvoDeFunil> = {
   // `ctx.funisDoTurno`, em `lib/mcp/tools/campo-personalizado.ts`); campo do
   // contato não toca funil.
   crm_set_custom_field: "sem_funil",
+  // Concluir recebe só `task_id`: nenhum `lead_id` chega à ponte, e
+  // `funil_vem_do_lead` liberaria sempre, com aparência de escopado. Quem julga
+  // o funil do negócio GRAVADO na tarefa é o handler (`podeOperarNoFunil` sobre
+  // `ctx.funisDoTurno`, em `lib/mcp/tools/tarefas.ts`), como no campo acima.
+  // O oficial tem `funil_vem_da_tarefa` na ponte; aqui o handler cumpre o papel.
+  crm_complete_task: "sem_funil",
   // Rascunho sugerido por integração (#1611): opera por `conversation_id`,
   // nunca `lead_id`, e não mexe em estado de funil nenhum. A barreira é OUTRA,
   // e é dela que a segurança depende: o RBAC da rota (agent+), o escopo

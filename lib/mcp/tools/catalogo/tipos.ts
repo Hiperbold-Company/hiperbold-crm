@@ -44,6 +44,16 @@ export interface McpToolCatalogEntry {
    */
   apenasHumano?: boolean;
   /**
+   * Capacidade que só existe no TURNO de atendimento do agente de IA, sobre o
+   * cliente da conversa (o contexto `contatoDoTurno`). O oposto de
+   * `apenasHumano`: a porta MCP externa (`lib/mcp/server.ts`) nem a registra,
+   * então a chave de API (integração) não a vê nem a chama. O handler recusa
+   * por conta própria quando falta o contato do turno — a segunda barreira.
+   * Origem: tarefas pela IA (decisão do dono, 02/12/2026), num fork que fechou
+   * as tarefas a token de propósito.
+   */
+  apenasNoTurno?: boolean;
+  /**
    * Capacidade de um MODULO OPCIONAL da instalacao (`lib/instalacao/modulos.ts`).
    * Com o modulo desligado ela nao e oferecida a ninguem — nem ao agente, nem
    * ao cliente MCP externo, nem a tela que escolhe capacidades. Ver

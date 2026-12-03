@@ -24409,6 +24409,15 @@ export const DICIONARIO: Traducoes = {
   "Remover etiqueta": { es: "Quitar etiqueta" },
   "Mudar responsável": { es: "Cambiar responsable" },
   "Preencher campo personalizado": { es: "Rellenar campo personalizado" },
+  "Criar tarefa para a equipe": { es: "Crear tarea para el equipo" },
+  "Cria uma tarefa interna sobre o cliente desta conversa, como retornar uma ligação ou enviar um orçamento, com prazo. A tarefa não é enviada ao cliente e fica com quem atende a conversa (ou com o dono do negócio).": { es: "Crea una tarea interna sobre el cliente de esta conversación, como devolver una llamada o enviar un presupuesto, con plazo. La tarea no se envía al cliente y queda con quien atiende la conversación (o con el responsable del negocio)." },
+  "Ver tarefas que a IA criou": { es: "Ver tareas que creó la IA" },
+  "Consulta as tarefas que o próprio agente criou para o cliente desta conversa, com prazo e situação, para saber o que já está combinado. Não mostra as tarefas da equipe nem as de outros clientes.": { es: "Consulta las tareas que el propio agente creó para el cliente de esta conversación, con plazo y estado, para saber lo que ya está acordado. No muestra las tareas del equipo ni las de otros clientes." },
+  "Concluir tarefa que a IA criou": { es: "Completar tarea que creó la IA" },
+  "Marca como concluída uma tarefa que o próprio agente criou para o cliente desta conversa, quando o combinado já foi cumprido. Não conclui tarefas da equipe nem de outros clientes e não apaga nada.": { es: "Marca como completada una tarea que el propio agente creó para el cliente de esta conversación, cuando lo acordado ya se cumplió. No completa tareas del equipo ni de otros clientes y no borra nada." },
+  "Tarefas da equipe": { es: "Tareas del equipo" },
+  "Criou uma tarefa para a equipe": { es: "Creó una tarea para el equipo" },
+  "Concluiu uma tarefa": { es: "Completó una tarea" },
   "A etiqueta entra nos contatos selecionados pelo mesmo caminho da edição individual, com auditoria por contato.":
     {
       es: "La etiqueta entra en los contactos seleccionados por el mismo camino de la edición individual, con auditoría por contacto.",

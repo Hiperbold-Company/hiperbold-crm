@@ -132,6 +132,12 @@ const ESCRITA_QUE_E_TRABALHO_DE_ATENDENTE: ReadonlyArray<string> = [
   // grava uma linha que uma PESSOA precisa revisar e enviar (`consumed_at` só
   // depois do clique); ela não envia nada ao cliente, então não muda a casa.
   "crm_create_conversation_draft",
+  // `app/api/v1/tasks/` (POST) e `app/api/v1/tasks/[id]/` (PATCH) exigem `agent`:
+  // criar e concluir tarefa é o gesto de quem atende, todo dia. As duas tools só
+  // alcançam o cliente da conversa (`apenasNoTurno`, contato do turno no handler)
+  // e não excluem nada (decisão do dono, 02/12/2026).
+  "crm_create_task",
+  "crm_complete_task",
 ];
 
 function alcancavelPeloAgente(requiresRole: Role): boolean {
