@@ -16092,5 +16092,11 @@
   "Trocar a data de nascimento": "Change the date of birth",
   "Troca de e-mail proposta pela IA": "Email change proposed by the AI",
   "A IA ouviu do cliente um e-mail diferente do que está na ficha. Nada foi trocado: abra o contato, confira o que ele escreveu e decida.": "The AI heard an email from the client that differs from the one on file. Nothing was changed: open the contact, check what they wrote and decide.",
-  "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail.": "Open the contact, check what the client wrote and decide whether to change the email."
+  "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail.": "Open the contact, check what the client wrote and decide whether to change the email.",
+  "Tag para contato novo": "Tag for new contacts",
+  "Toda ficha nova recebe esta tag ao nascer: de uma conversa nova no WhatsApp, Instagram ou Messenger, e da importação da agenda do celular ou do histórico de conversas. Contatos que já existem não são tocados.": "Every new contact gets this tag when it is created: from a new conversation on WhatsApp, Instagram or Messenger, and from importing the phone's address book or the conversation history. Existing contacts are not changed.",
+  "Deixe em branco para desligar — o comportamento de antes.": "Leave blank to turn it off — the previous behavior.",
+  "Tag de contato novo salva.": "New contact tag saved.",
+  "Tag de contato novo desligada.": "New contact tag turned off.",
+  "A tag passou do tamanho máximo.": "The tag is longer than the maximum size."
 }

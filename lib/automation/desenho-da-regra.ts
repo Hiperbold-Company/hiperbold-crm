@@ -30,6 +30,7 @@ import {
   GATILHO_SILENCIO,
   configDaEtapaParada,
   configDoSilencio,
+  janelaNumaUnidadeSo,
   type DirecaoDoSilencio,
 } from "@/lib/automation/gatilhos-de-tempo";
 import {
@@ -267,7 +268,10 @@ export function telaDoGatilho(config: unknown): TelaDoGatilho {
       ? { pipeline_id: data.pipeline_id, campo: data.campo, dias: String(data.dias) }
       : { pipeline_id: "", campo: "", dias: DIAS_PADRAO },
     tempo: {
-      dias: tempo ? String(tempo.dias) : DIAS_PADRAO,
+      // Janela em HORAS (#5356) não tem `dias`: o campo abre vazio, como o
+      // `repetirAposHoras` fora da régua — a tela não inventa um N que o motor
+      // não vai respeitar, e o editor não converte 12h em 1 dia ao salvar.
+      dias: tempo ? (tempo.dias === null ? "" : String(tempo.dias)) : DIAS_PADRAO,
       direcao: silencio ? silencio.direcao : "da_equipe",
       proteger_pela_agenda: tempo ? tempo.proteger_pela_agenda : false,
     },
@@ -299,14 +303,19 @@ export function triggerConfigDaTela(
     });
   }
   if (evento === GATILHO_SILENCIO || evento === GATILHO_ETAPA_PARADA) {
-    return configAoSalvarDaTela({
-      ...base,
-      configDaTela: {
-        dias: dias(tela.tempo.dias),
-        ...(evento === GATILHO_SILENCIO ? { direcao: tela.tempo.direcao } : {}),
-        proteger_pela_agenda: tela.tempo.proteger_pela_agenda,
-      },
-    });
+    // A mesma saída numa unidade só do `RuleEditor` (#5356): campo de dias
+    // vazio numa regra gravada em horas mantém as horas em vez de mandar
+    // `dias: NaN` junto com o `horas` guardado (que o schema recusa).
+    return janelaNumaUnidadeSo(
+      configAoSalvarDaTela({
+        ...base,
+        configDaTela: {
+          dias: dias(tela.tempo.dias),
+          ...(evento === GATILHO_SILENCIO ? { direcao: tela.tempo.direcao } : {}),
+          proteger_pela_agenda: tela.tempo.proteger_pela_agenda,
+        },
+      }),
+    );
   }
   if (evento === "lead.created") {
     // O intervalo mínimo por contato (#2974, fatia 2). Três cuidados:

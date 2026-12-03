@@ -34,7 +34,7 @@ import { redirect } from "next/navigation";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { tagsDaEquipeDaOrg, tagsInternasDaOrg } from "@/lib/schemas/settings";
+import { tagDeContatoNovoDaOrg, tagsDaEquipeDaOrg, tagsInternasDaOrg } from "@/lib/schemas/settings";
 import { etiquetasQueAIaAplica } from "@/lib/tags/ia-aplica";
 import type { LinhaDeVocabulario } from "@/lib/schemas/tags";
 import { createClient } from "@/lib/supabase/server";
@@ -42,6 +42,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PainelDeTags } from "./_painel";
 import { NovaEtiqueta } from "./_nova-etiqueta";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
+import { TagDeContatoNovoForm } from "./_tag-de-contato-novo-form";
 import { TagsInternasForm } from "./_tags-internas-form";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { marcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
@@ -99,6 +100,10 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
   // #3534: a lista da equipe sai da MESMA leitura de `settings`, com a mesma
   // régua de normalização — só muda a chave lida.
   const tagsDaEquipe = tagsDaEquipeDaOrg(
+    (linhaDaOrganizacao as { settings?: unknown } | null)?.settings,
+  );
+  // Porte da 1.132.0: a tag da ficha nova sai da MESMA leitura de `settings`.
+  const tagDeContatoNovo = tagDeContatoNovoDaOrg(
     (linhaDaOrganizacao as { settings?: unknown } | null)?.settings,
   );
   // C20 (1046): as etiquetas marcadas "IA aplica sozinha", da mesma leitura de `settings`.
@@ -199,6 +204,8 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
       {/* #3534: a lista da EQUIPE, ao lado e não no lugar da interna. Contato
           aqui continua sendo atendido; o que ele não tem é repasse por clima. */}
       <TagsInternasForm tags={tagsDaEquipe} idioma={idioma} variante="equipe" />
+      {/* Porte da 1.132.0: a tag que a ficha NOVA recebe ao nascer. Desligada de fábrica. */}
+      <TagDeContatoNovoForm tag={tagDeContatoNovo} idioma={idioma} />
     </div>
   );
 }

@@ -29,6 +29,7 @@ import { corpoDaLocalizacao } from "@/lib/messaging/localizacao";
 import { encontrarContatoPorTelefone } from "@/lib/channels/contato-por-telefone";
 import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
 import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
+import { lerTagDeContatoNovo } from "@/lib/contacts/tag-de-contato-novo";
 import { emitirTelefoneGanho } from "@/lib/contacts/telefone-ganho";
 
 import { extrairAtribuicaoMeta } from "@/lib/channels/atribuicao-de-anuncio-oficial";
@@ -823,6 +824,10 @@ async function upsertSocialContact(
     .maybeSingle();
   if (readError) throw new Error("social_contact_lookup_failed");
   if (existing) return existing.id as string;
+  // A tag de contato novo da organização (porte da 1.132.0, migration 1086): o
+  // Instagram e o Messenger nascem aqui, fora de `fn_upsert_wa_contact`, então a
+  // mesma leitura é feita em TypeScript. Só a ficha que NASCE a recebe.
+  const tagDeContatoNovo = await lerTagDeContatoNovo(admin, org);
   const { data, error } = await admin
     .from("contacts")
     .insert({
@@ -831,6 +836,7 @@ async function upsertSocialContact(
       name,
       display_name: name,
       source: "social",
+      ...(tagDeContatoNovo ? { tags: [tagDeContatoNovo] } : {}),
     })
     .select("id")
     .single();
