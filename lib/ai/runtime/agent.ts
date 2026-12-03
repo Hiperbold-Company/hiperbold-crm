@@ -807,6 +807,9 @@ export async function runAgent(input: RunAgentInput): Promise<RunAgentResult> {
       ...(servidorExterno ? { servidorMcpExterno: servidorExterno } : {}),
       ...(servidoresDoAgente.length > 0 ? { servidoresDoAgente } : {}),
       ...(contatoDoTurno ? { contatoDoTurno } : {}),
+      // No ensaio (`is_dry_run`) a conversa do turno não vai: `crm_close_conversation` recusa sem ela,
+      // e o ensaio nunca encerra atendimento de verdade.
+      ...(contatoDoTurno && run.conversation_id && !run.is_dry_run ? { conversaDoTurno: run.conversation_id } : {}),
       ...(desligadas.size > 0 ? { desligadas } : {}),
     });
 

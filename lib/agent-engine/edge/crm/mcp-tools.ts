@@ -241,6 +241,7 @@ export async function buildMcpTurnTools(
     modulosLigados: await modulosLigados(cfg.supabase),
     capacidadesLigadas: await capacidadesDaOrganizacao(cfg.supabase, ids.organizationId),
     ...(ids.contactId ? { contatoDoTurno: ids.contactId } : {}),
+    ...(ids.contactId && ids.conversationId ? { conversaDoTurno: ids.conversationId } : {}),
     // Ausente = Conversador, o mais restrito (ver `PickToolsInput.papelDoTurno`).
     ...(ids.papel ? { papelDoTurno: ids.papel } : {}),
     ...(servidorExterno ? { servidorMcpExterno: servidorExterno } : {}),

@@ -188,6 +188,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     args: c.args ?? {},
     args_hash: c.args_hash,
     contact_id: c.contact_id,
+    conversation_id: c.conversation_id,
     proposed_by_agent_id: c.proposed_by_agent_id,
   });
   const codigo = desfecho.ok ? "ok" : desfecho.codigo;
