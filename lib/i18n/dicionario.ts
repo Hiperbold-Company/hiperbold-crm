@@ -30455,6 +30455,9 @@ export const DICIONARIO: Traducoes = {
   "Encerrar a conversa resolvida": { es: "Cerrar la conversación resuelta" },
   "Corrige a ficha do cliente desta conversa com o que ele mesmo informou: nome, e-mail e os campos personalizados do contato que a IA pode ler. Telefone, documento, bloqueio, etiquetas, responsável e consentimento nunca mudam por aqui.": { es: "Corrige la ficha del cliente de esta conversación con lo que él mismo informó: nombre, correo electrónico y los campos personalizados del contacto que la IA puede leer. Teléfono, documento, bloqueo, etiquetas, responsable y consentimiento nunca cambian por aquí." },
   "Encerra a conversa quando o assunto do cliente foi resolvido, igual ao botão Encerrar da tela. Não encerra conversa que uma pessoa da equipe está cuidando nem a que tem caso aberto. Se o cliente voltar a escrever, a conversa reabre sozinha.": { es: "Cierra la conversación cuando el asunto del cliente se resolvió, igual que el botón Cerrar de la pantalla. No cierra una conversación que una persona del equipo está atendiendo ni la que tiene un caso abierto. Si el cliente vuelve a escribir, la conversación se reabre sola." },
+  "Assunto resolvido": { es: "Asunto resuelto" },
+  "Cliente agradeceu e encerrou": { es: "El cliente agradeció y se despidió" },
+  "Cliente parou de responder": { es: "El cliente dejó de responder" },
 };
 
 /**

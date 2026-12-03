@@ -16063,5 +16063,8 @@
   "Corrigir os dados do cliente": "Correct the client's details",
   "Encerrar a conversa resolvida": "Close the resolved conversation",
   "Corrige a ficha do cliente desta conversa com o que ele mesmo informou: nome, e-mail e os campos personalizados do contato que a IA pode ler. Telefone, documento, bloqueio, etiquetas, responsável e consentimento nunca mudam por aqui.": "Corrects the client record for this conversation with what the client said about themselves: name, email and the contact's custom fields the AI can read. Phone, document, blocking, tags, owner and consent never change here.",
-  "Encerra a conversa quando o assunto do cliente foi resolvido, igual ao botão Encerrar da tela. Não encerra conversa que uma pessoa da equipe está cuidando nem a que tem caso aberto. Se o cliente voltar a escrever, a conversa reabre sozinha.": "Closes the conversation once the client's matter is resolved, just like the Close button on the screen. It does not close a conversation a team member is handling or one with an open case. If the client writes again, the conversation reopens on its own."
+  "Encerra a conversa quando o assunto do cliente foi resolvido, igual ao botão Encerrar da tela. Não encerra conversa que uma pessoa da equipe está cuidando nem a que tem caso aberto. Se o cliente voltar a escrever, a conversa reabre sozinha.": "Closes the conversation once the client's matter is resolved, just like the Close button on the screen. It does not close a conversation a team member is handling or one with an open case. If the client writes again, the conversation reopens on its own.",
+  "Assunto resolvido": "Matter resolved",
+  "Cliente agradeceu e encerrou": "Client said thanks and wrapped up",
+  "Cliente parou de responder": "Client stopped replying"
 }

@@ -45,6 +45,7 @@ const { catalogEntry } = await import("@/lib/mcp/tools/catalog");
 const { podePedirConfirmacao } = await import("@/lib/ai/confirmacao/ferramentas");
 const { podeSerDesligada } = await import("@/lib/ai/ferramentas/desligadas");
 const { FERRAMENTAS_COM_DONO, FERRAMENTAS_SEM_DONO } = await import("@/lib/mcp/visibilidade-do-token");
+const { codigoDaRecusa } = await import("@/lib/ai/confirmacao/executar");
 const { MODULOS_OPCIONAIS } = await import("@/lib/instalacao/modulos");
 const { CAPACIDADES_DA_ORGANIZACAO } = await import("@/lib/organizacao/capacidades");
 
@@ -63,6 +64,8 @@ let tabelas: Record<string, Linha[]>;
 let updates: Array<{ tabela: string; patch: Linha; filtros: Linha }>;
 let rpcs: Array<{ nome: string; args: Linha }>;
 let erroNoUpdate: { code: string; message: string; constraint?: string } | null;
+/** Gatilho opcional ao LER uma tabela: simula alguém mexendo entre duas leituras. */
+let aoLer: Record<string, () => void>;
 
 const definicao = (key: string, extra: Linha = {}): Linha => ({
   organization_id: ORG,
@@ -85,7 +88,9 @@ beforeEach(() => {
   updates = [];
   rpcs = [];
   erroNoUpdate = null;
+  aoLer = {};
   tabelas = {
+    contact_field_proposals: [],
     custom_field_definitions: [
       definicao("profissao"),
       definicao("renda_secreta", { publico: false }),
@@ -124,6 +129,7 @@ beforeEach(() => {
 
 function bancoFalso() {
   const from = (tabela: string) => {
+    aoLer[tabela]?.();
     let linhas = [...(tabelas[tabela] ?? [])];
     let patch: Linha | null = null;
     const filtros: Linha = {};
@@ -149,6 +155,13 @@ function bancoFalso() {
         patch = p;
         return cadeia;
       },
+      insert: (nova: Linha) => {
+        const linha = { id: `prop-${(tabelas[tabela] ??= []).length + 1}`, ...nova };
+        tabelas[tabela]!.push(linha);
+        linhas = [linha];
+        return cadeia;
+      },
+      single: () => Promise.resolve({ data: linhas[0] ?? null, error: null }),
       maybeSingle: () => {
         const r = resolver();
         return Promise.resolve({ data: (r.data as Linha[] | null)?.[0] ?? null, error: r.error });
@@ -205,7 +218,7 @@ const ficha = (id: string, org = ORG) => tabelas.contacts!.find((c) => c.id === 
 
 describe("crm_close_conversation", () => {
   it("fecha a conversa do turno pela transição da tela e audita quem fechou e o motivo", async () => {
-    const r = await chamar(FECHAR, { motivo: "dúvida respondida" });
+    const r = await chamar(FECHAR, { motivo: "resolvido" });
     expect(r).toMatchObject({ encerrada: true });
     expect(conversa(CONVERSA).status).toBe("closed");
     expect(rpcs.find((x) => x.nome === "fn_service_status")!.args).toEqual({
@@ -216,7 +229,8 @@ describe("crm_close_conversation", () => {
     });
     const linha = auditados.find((a) => a.action === "conversation.closed")!;
     expect(linha).toMatchObject({ actorUserId: null, actorApiTokenId: "tok-1", resourceId: CONVERSA, organizationId: ORG });
-    expect(linha.metadata).toMatchObject({ actor_type: "ai_agent", agent_id: "ag-1", motivo: "dúvida respondida" });
+    expect(linha.metadata).toMatchObject({ actor_type: "ai_agent", agent_id: "ag-1", motivo: "resolvido" });
+    expect(chamadasMcp.find((c) => c.toolName === FECHAR)!.args).toEqual({ motivo: "resolvido" });
   });
 
   it("não recebe conversa do modelo: um id no argumento é ignorado e a conversa do turno é a fechada", async () => {
@@ -272,6 +286,31 @@ describe("crm_close_conversation", () => {
     expect(r).toMatchObject({ encerrada: true, ja_estava_encerrada: true });
     expect(rpcs.some((x) => x.nome === "fn_service_status")).toBe(false);
     expect(auditados.some((a) => a.action === "conversation.closed")).toBe(false);
+  });
+});
+
+describe("crm_close_conversation — correções da auditoria", () => {
+  it("B4: motivo em texto livre é recusado e não chega a nenhuma auditoria", async () => {
+    const r = await chamar(FECHAR, { motivo: "cliente disse que a mãe está internada" });
+    expect(r).toMatchObject({ permitido: false, encerrada: false, motivo: "motivo_invalido" });
+    expect(conversa(CONVERSA).status).toBe("ai_handling");
+    expect(JSON.stringify([auditados, chamadasMcp])).not.toContain("internada");
+  });
+
+  it("B3: uma pessoa que assume entre as conferências e o fechamento impede o fechamento", async () => {
+    // "Assumir" não sobe a revisão: o CAS não pega. Quem pega é a reconferência antes do RPC.
+    aoLer.agent_cases = () => Object.assign(conversa(CONVERSA), { assignee_kind: "user", assigned_to_user_id: "99999999-9999-4999-8999-999999999999" });
+    const r = await chamar(FECHAR, { motivo: "resolvido" });
+    expect(r).toMatchObject({ encerrada: false, motivo: "pessoa_cuidando" });
+    expect(rpcs.some((x) => x.nome === "fn_service_status")).toBe(false);
+    expect(conversa(CONVERSA).status).toBe("ai_handling");
+  });
+
+  it("B2: a aprovação de um fechamento recusado (pessoa responsável) fica registrada como recusa, não ok", async () => {
+    Object.assign(conversa(CONVERSA), { assignee_kind: "user", assigned_to_user_id: "99999999-9999-4999-8999-999999999999" });
+    const r = await chamar(FECHAR, { motivo: "resolvido" });
+    expect(codigoDaRecusa(r)).toBe("recusada:pessoa_cuidando");
+    expect(codigoDaRecusa(await chamar(FECHAR, { motivo: "resolvido" }, {}))).toBe("recusada:sem_conversa");
   });
 });
 
@@ -341,14 +380,46 @@ describe("crm_update_contact", () => {
     expect(r).toMatchObject({ atualizado: false, motivo: "contato_anonimizado" });
     expect(updates).toHaveLength(0);
   });
+});
 
-  it("e-mail que já é de outro contato: recusa sem revelar a outra ficha e sem mesclar", async () => {
+describe("crm_update_contact — e-mail sem pessoa no meio (M1, B1, B2)", () => {
+  it("M1: troca de e-mail de ficha que já tem e-mail NÃO grava: vira proposta para a equipe", async () => {
+    ficha(CONTATO).email = "maria@antigo.com";
+    const r = await chamar(EDITAR, { campos: { email: "vitima@x.com", name: "Maria Lima" } });
+    expect(ficha(CONTATO).email).toBe("maria@antigo.com");
+    expect(ficha(CONTATO).name).toBe("Maria Lima");
+    expect(r).toMatchObject({ atualizado: true, campos_gravados: ["name"], campos_em_conferencia: ["email"] });
+    expect(tabelas.contact_field_proposals).toHaveLength(1);
+    expect(tabelas.contact_field_proposals![0]).toMatchObject({ organization_id: ORG, contact_id: CONTATO, campo: "email", valor_proposto: "vitima@x.com" });
+    expect(auditados.some((a) => a.action === "contact.field_proposed")).toBe(true);
+  });
+
+  it("M1: ficha SEM e-mail grava direto", async () => {
+    const r = await chamar(EDITAR, { campos: { email: "maria@exemplo.com" } });
+    expect(r).toMatchObject({ atualizado: true, campos_gravados: ["email"] });
+    expect(tabelas.contact_field_proposals).toHaveLength(0);
+  });
+
+  it("B1: e-mail que já é de outra ficha devolve o MESMO desfecho neutro da troca e abre proposta", async () => {
     erroNoUpdate = { code: "23505", message: "duplicate key value violates unique constraint \"uniq_contacts_org_email\"", constraint: "uniq_contacts_org_email" };
-    const r = await chamar(EDITAR, { campos: { email: "joao@exemplo.com" } });
-    expect(r).toMatchObject({ atualizado: false });
-    expect((r.campos_nao_gravados as Array<{ motivo: string }>)[0]!.motivo).toBe("email_em_outra_ficha");
-    expect(JSON.stringify(r)).not.toContain(OUTRO_CONTATO);
-    expect(ficha(OUTRO_CONTATO).email).toBe("joao@exemplo.com");
+    const conflito = await chamar(EDITAR, { campos: { email: "joao@exemplo.com" } });
+    erroNoUpdate = null;
+    ficha(CONTATO).email = "maria@antigo.com";
+    const troca = await chamar(EDITAR, { campos: { email: "outro@exemplo.com" } });
+    const forma = (r: Linha) => ({ ...r, campos_em_conferencia: r.campos_em_conferencia });
+    expect(forma(conflito)).toEqual(forma(troca));
+    expect(JSON.stringify(conflito)).not.toContain(OUTRO_CONTATO);
+    expect(JSON.stringify(conflito)).not.toContain("outra_ficha");
+    expect(tabelas.contact_field_proposals!.map((p) => p.valor_proposto)).toEqual(["joao@exemplo.com", "outro@exemplo.com"]);
+    // Em conferência não é recusa: a aprovação de uma confirmação registra "ok".
+    expect(codigoDaRecusa(conflito)).toBeNull();
+  });
+
+  it("B2: recusa total da edição é reconhecida como recusa pela execução da confirmação", async () => {
+    const r = await chamar(EDITAR, { campos: { phone_number: "+5511000000000" } });
+    expect(codigoDaRecusa(r)).toBe("recusada:nada_gravado");
+    ficha(CONTATO).is_anonymized = true;
+    expect(codigoDaRecusa(await chamar(EDITAR, { campos: { name: "X Y" } }))).toBe("recusada:contato_anonimizado");
   });
 });
 

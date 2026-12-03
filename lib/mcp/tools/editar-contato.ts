@@ -39,6 +39,7 @@ import { contactCreateSchema } from "@/lib/schemas/contacts";
 
 import type { McpContext, McpToolDefinition } from "../types";
 import { gravarNoContato, valorDoCampoShape, type RecusaDeCampo } from "./campo-personalizado";
+import { crmProposeContactField } from "./contacts";
 
 /** Quantos campos numa chamada só. */
 const MAX_CAMPOS_POR_CHAMADA = 10;
@@ -115,39 +116,52 @@ function chavesEditaveis(campos: readonly CampoPersonalizado[], foraDaIa: Readon
   );
 }
 
-/** Grava `name`/`email` pela escrita da ficha da tela. Devolve as recusas, se houver. */
-async function gravarNativos(
-  ctx: McpContext,
-  contato: string,
-  nativos: Partial<Record<CampoNativo, string>>,
-): Promise<RecusaDeCampo[]> {
-  const campos = Object.keys(nativos);
-  if (campos.length === 0) return [];
+/** O desfecho de um campo nativo gravado pela escrita da ficha da tela. */
+type DesfechoNativo = { ok: true } | { ok: false; conflito: true } | { ok: false; conflito: false; recusa: RecusaDeCampo };
+
+/** Grava UM campo nativo (`name` ou `email`) pelo `patchContactHandler` da tela. */
+async function gravarNativo(ctx: McpContext, contato: string, campo: CampoNativo, valor: string): Promise<DesfechoNativo> {
   try {
     await patchContactHandler(
       ctx.supabase,
       { organization_id: ctx.organizationId, actor: ctx.actor, requestId: ctx.requestId },
       contato,
-      nativos,
+      { [campo]: valor },
     );
-    return [];
+    return { ok: true };
   } catch (err) {
     if (!(err instanceof ApiError)) throw err;
-    // 409 de e-mail repetido: a tela recebe o id do outro contato; o modelo NÃO.
-    // Dizer ao cliente que o e-mail já existe em outra ficha seria um oráculo.
+    // 409 de valor repetido (e-mail de outra ficha): quem chama transforma em proposta, com o
+    // MESMO desfecho neutro da troca — a tela recebe o id da outra ficha; o modelo nada.
+    if (err.status === 409) return { ok: false, conflito: true };
     const [motivo, mensagem] =
-      err.status === 409
-        ? [
-            "email_em_outra_ficha",
-            "este dado já está na ficha de outro contato; não foi gravado. Não conte isso ao cliente: diga que a equipe vai conferir o cadastro.",
-          ]
-        : err.status === 403
-          ? ["contato_anonimizado", "esse contato exerceu o direito de exclusão de dados; a ficha não pode ser editada."]
-          : err.status === 422 || err.status === 400
-            ? ["valor_invalido", "o valor não passou na validação do cadastro; confirme com o cliente."]
-            : ["indisponivel", "não consegui gravar agora; a ficha ficou como estava."];
-    return campos.map((c) => recusaDeCampo(c, motivo, mensagem));
+      err.status === 403
+        ? ["contato_anonimizado", "esse contato exerceu o direito de exclusão de dados; a ficha não pode ser editada."]
+        : err.status === 422 || err.status === 400
+          ? ["valor_invalido", "o valor não passou na validação do cadastro; confirme com o cliente."]
+          : ["indisponivel", "não consegui gravar agora; a ficha ficou como estava."];
+    return { ok: false, conflito: false, recusa: recusaDeCampo(campo, motivo, mensagem) };
   }
+}
+
+/** O desfecho NEUTRO de e-mail que foi para conferência: igual na troca e no e-mail repetido. */
+const MENSAGEM_EM_CONFERENCIA =
+  "o e-mail foi registrado para a equipe conferir antes de valer; diga ao cliente apenas que a equipe vai conferir o cadastro.";
+
+/**
+ * O e-mail que NÃO se grava direto vira PROPOSTA para a equipe, pelo mecanismo que já existe
+ * (`crm_propose_contact_field`: `contact_field_proposals` + audit `contact.field_proposed`).
+ * Troca de e-mail sem pessoa no meio deixaria quem escreve "meu e-mail é x" ocupar o e-mail de
+ * outra pessoa, e a captação, as automações de e-mail e o convite da agenda passariam a mirar a
+ * ficha errada.
+ */
+async function proporEmail(ctx: McpContext, contato: string, valor: string): Promise<RecusaDeCampo | null> {
+  const r = (await crmProposeContactField.handler({ contact_id: contato, campo: "email", valor }, ctx)) as {
+    proposta_criada?: boolean;
+    motivo?: string;
+  };
+  if (r.proposta_criada === true || r.motivo === "ja_existe_proposta" || r.motivo === "valor_igual_ao_atual") return null;
+  return recusaDeCampo("email", "indisponivel", "não consegui registrar o e-mail agora; não diga que ficou anotado.");
 }
 
 export const crmUpdateContact: McpToolDefinition<typeof editarShape> = {
@@ -157,7 +171,8 @@ export const crmUpdateContact: McpToolDefinition<typeof editarShape> = {
     "personalizados do contato liberados para a IA. Só grave o que o cliente disse sobre ele mesmo, nunca " +
     "dados de outra pessoa nem um palpite. Telefone, documento, bloqueio, etiquetas, responsável e " +
     "consentimento não mudam por aqui. Pedido de apagar os dados não é edição: não use esta ferramenta para " +
-    "isso. O valor substitui o anterior. Só os campos em `campos_gravados` foram gravados; os de " +
+    "isso. Trocar um e-mail que já está na ficha vai para a equipe conferir (`campos_em_conferencia`). " +
+    "O valor substitui o anterior. Só os campos em `campos_gravados` foram gravados; os de " +
     "`campos_nao_gravados` voltam com o motivo.",
   inputSchema: editarShape,
   category: "write",
@@ -170,7 +185,20 @@ export const crmUpdateContact: McpToolDefinition<typeof editarShape> = {
     if (!campos || typeof campos !== "object" || Array.isArray(campos)) return { campos: "[redigido]" };
     return { campos: Object.fromEntries(Object.keys(campos).map((k) => [k, "[redigido]"])) };
   },
-  handler: async (input, ctx) => {
+  handler: async (input, ctx) => comoRecusaReconhecida(await editar(input, ctx)),
+};
+
+/**
+ * Nada gravado e nada em conferência é RECUSA: leva `permitido: false` (mantendo os campos), o
+ * formato que `codigoDaRecusa` reconhece — senão uma confirmação aprovada que a ferramenta recusou
+ * ficaria registrada como "ok".
+ */
+function comoRecusaReconhecida(r: Record<string, unknown>): Record<string, unknown> {
+  return r.atualizado === false && r.motivo !== "em_conferencia" ? { permitido: false, ...r } : r;
+}
+
+async function editar(input: { campos: Record<string, unknown> }, ctx: McpContext): Promise<Record<string, unknown>> {
+  {
     const contato = ctx.contatoDoTurno;
     if (!contato) {
       return {
@@ -277,11 +305,37 @@ export const crmUpdateContact: McpToolDefinition<typeof editarShape> = {
     }
 
     // Valor igual ao gravado não escreve (sem audit nem evento à toa).
-    const nativosQueMudam = Object.fromEntries(
-      Object.entries(nativos).filter(([k, v]) => (ficha as Record<string, unknown>)[k] !== v),
-    ) as Partial<Record<CampoNativo, string>>;
-    const recusasNativas = await gravarNativos(ctx, contato, nativosQueMudam);
-    recusados.push(...recusasNativas);
+    const gravadosNativos: string[] = [];
+    const emConferencia: string[] = [];
+    if (nativos.name !== undefined) {
+      if (ficha.name === nativos.name) gravadosNativos.push("name");
+      else {
+        const d = await gravarNativo(ctx, contato, "name", nativos.name);
+        if (d.ok) gravadosNativos.push("name");
+        else recusados.push(d.conflito ? recusaDeCampo("name", "indisponivel", "não consegui gravar agora.") : d.recusa);
+      }
+    }
+    if (nativos.email !== undefined) {
+      const atual = (ficha.email ?? "").trim();
+      if (atual.toLowerCase() === nativos.email.toLowerCase()) {
+        gravadosNativos.push("email");
+      } else if (atual) {
+        // TROCA de e-mail: nunca direto. Proposta para a equipe.
+        const falha = await proporEmail(ctx, contato, nativos.email);
+        if (falha) recusados.push(falha);
+        else emConferencia.push("email");
+      } else {
+        // Ficha SEM e-mail: grava direto; se o e-mail já é de outra ficha (409), proposta —
+        // com o MESMO desfecho da troca, para a resposta não dizer se o e-mail existe.
+        const d = await gravarNativo(ctx, contato, "email", nativos.email);
+        if (d.ok) gravadosNativos.push("email");
+        else if (d.conflito) {
+          const falha = await proporEmail(ctx, contato, nativos.email);
+          if (falha) recusados.push(falha);
+          else emConferencia.push("email");
+        } else recusados.push(d.recusa);
+      }
+    }
 
     let gravadosPersonalizados: string[] = [];
     if (Object.keys(personalizados).length > 0) {
@@ -296,16 +350,18 @@ export const crmUpdateContact: McpToolDefinition<typeof editarShape> = {
       }
     }
 
-    const recusadosNativos = new Set(recusasNativas.map((r) => r.campo));
-    const gravados = [...Object.keys(nativos).filter((k) => !recusadosNativos.has(k)), ...gravadosPersonalizados];
+    const gravados = [...gravadosNativos, ...gravadosPersonalizados];
+    const conferencia = emConferencia.length > 0
+      ? { campos_em_conferencia: emConferencia, mensagem_conferencia: MENSAGEM_EM_CONFERENCIA }
+      : {};
     return comRecusas(
       gravados.length > 0
-        ? { atualizado: true, campos_gravados: gravados }
-        : { atualizado: false, motivo: "nada_gravado", campos_gravados: [] },
+        ? { atualizado: true, campos_gravados: gravados, ...conferencia }
+        : { atualizado: false, motivo: emConferencia.length > 0 ? "em_conferencia" : "nada_gravado", campos_gravados: [], ...conferencia },
       recusados,
     );
-  },
-};
+  }
+}
 
 function comRecusas(r: Record<string, unknown>, recusados: RecusaDeCampo[]): Record<string, unknown> {
   return recusados.length > 0

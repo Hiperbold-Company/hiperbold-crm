@@ -39,18 +39,48 @@ import type { McpToolDefinition } from "../types";
 const ENCERRADAS: ReadonlySet<string> = new Set(["closed", "resolved", "archived"]);
 const CASO_ABERTO = ["awaiting_human", "awaiting_lead"] as const;
 
-const fecharShape = {
-  motivo: z
-    .string()
-    .trim()
-    .min(3)
-    .max(200)
-    .describe("Em poucas palavras, por que a conversa está resolvida (ex.: \"dúvida respondida\", \"pedido confirmado\")."),
+/**
+ * O motivo é uma LISTA FECHADA de códigos: vai para a auditoria, e texto livre do modelo ali
+ * seria conteúdo da conversa (dado do cliente) num registro que a anonimização não alcança.
+ */
+export const MOTIVOS_DE_FECHAMENTO = ["resolvido", "cliente_agradeceu", "sem_resposta", "outro"] as const;
+export type MotivoDeFechamento = (typeof MOTIVOS_DE_FECHAMENTO)[number];
+
+/** Rótulo para a tela (chave pt-BR do dicionário; traduzido nas 5 línguas). */
+export const ROTULO_DO_MOTIVO_DE_FECHAMENTO: Readonly<Record<MotivoDeFechamento, string>> = {
+  resolvido: "Assunto resolvido",
+  cliente_agradeceu: "Cliente agradeceu e encerrou",
+  sem_resposta: "Cliente parou de responder",
+  outro: "Outro motivo",
 };
 
+const fecharShape = {
+  motivo: z
+    .enum(MOTIVOS_DE_FECHAMENTO)
+    .describe(
+      "Por que a conversa está encerrada: resolvido (o assunto foi resolvido), cliente_agradeceu (o cliente " +
+        "agradeceu e se despediu), sem_resposta (o cliente parou de responder) ou outro.",
+    ),
+};
+
+/**
+ * A recusa no formato que a execução de uma confirmação aprovada reconhece
+ * (`codigoDaRecusa`, `permitido: false`), mantendo `encerrada`/`motivo`/`mensagem`.
+ */
 function recusa(motivo: string, mensagem: string) {
-  return { encerrada: false, motivo, mensagem };
+  return { permitido: false as const, encerrada: false, motivo, mensagem };
 }
+
+type LinhaDaConversa = {
+  id: string;
+  contact_id: string | null;
+  status: string;
+  service_revision: number;
+  assignee_kind: string | null;
+  assigned_to_user_id: string | null;
+};
+
+const COLUNAS_DA_CONVERSA = "id, organization_id, contact_id, status, service_revision, assignee_kind, assigned_to_user_id";
 
 export const crmCloseConversation: McpToolDefinition<typeof fecharShape> = {
   name: "crm_close_conversation",
@@ -64,28 +94,39 @@ export const crmCloseConversation: McpToolDefinition<typeof fecharShape> = {
   category: "write",
   requiresRole: "agent",
   requiresScope: "mcp:write",
+  // Só o código da lista fechada chega à auditoria; qualquer outra coisa vira marcador.
+  redigirParaAuditoria: (args) => ({
+    motivo: (MOTIVOS_DE_FECHAMENTO as readonly unknown[]).includes(args.motivo) ? args.motivo : "[redigido]",
+  }),
   handler: async (input, ctx) => {
     const contato = ctx.contatoDoTurno;
     const conversa = ctx.conversaDoTurno;
+    // O schema já fecha a lista; a conferência aqui é para o caminho que não passa pelo schema
+    // (confirmação aprovada, chamada direta): texto livre nunca chega à auditoria.
+    if (!(MOTIVOS_DE_FECHAMENTO as readonly string[]).includes(input.motivo)) {
+      return recusa("motivo_invalido", `use um destes motivos: ${MOTIVOS_DE_FECHAMENTO.join(", ")}.`);
+    }
     if (!contato || !conversa) {
       return recusa("sem_conversa", "esta ferramenta só encerra a conversa em atendimento, durante a conversa com o cliente.");
     }
 
-    const { data, error } = await ctx.supabase
-      .from("conversations")
-      .select("id, organization_id, contact_id, status, service_revision, assignee_kind, assigned_to_user_id")
-      .eq("organization_id", ctx.organizationId)
-      .eq("id", conversa)
-      .maybeSingle();
-    if (error) return recusa("indisponivel", "não consegui ler a conversa agora; não diga que encerrou.");
-    const linha = data as {
-      id: string;
-      contact_id: string | null;
-      status: string;
-      service_revision: number;
-      assignee_kind: string | null;
-      assigned_to_user_id: string | null;
-    } | null;
+    const lerConversa = async (): Promise<LinhaDaConversa | null | "erro"> => {
+      const { data, error } = await ctx.supabase
+        .from("conversations")
+        .select(COLUNAS_DA_CONVERSA)
+        .eq("organization_id", ctx.organizationId)
+        .eq("id", conversa)
+        .maybeSingle();
+      return error ? "erro" : ((data as LinhaDaConversa | null) ?? null);
+    };
+    const pessoaCuida = async (l: LinhaDaConversa): Promise<boolean> =>
+      l.assignee_kind === "user" ||
+      l.assigned_to_user_id !== null ||
+      (await iaVetadaNoEnvio(getRequestPool(), ctx.organizationId, contato, conversa));
+
+    const lida = await lerConversa();
+    if (lida === "erro") return recusa("indisponivel", "não consegui ler a conversa agora; não diga que encerrou.");
+    const linha = lida;
     if (!linha || linha.contact_id?.toLowerCase() !== contato.toLowerCase()) {
       return recusa("fora_da_conversa", "esta conversa não é a do cliente com quem você está falando; nada foi encerrado.");
     }
@@ -95,10 +136,7 @@ export const crmCloseConversation: McpToolDefinition<typeof fecharShape> = {
 
     let vetada: boolean;
     try {
-      vetada =
-        linha.assignee_kind === "user" ||
-        linha.assigned_to_user_id !== null ||
-        (await iaVetadaNoEnvio(getRequestPool(), ctx.organizationId, contato, conversa));
+      vetada = await pessoaCuida(linha);
     } catch {
       return recusa("indisponivel", "não consegui conferir quem cuida da conversa agora; não diga que encerrou.");
     }
@@ -124,11 +162,40 @@ export const crmCloseConversation: McpToolDefinition<typeof fecharShape> = {
       );
     }
 
+    // ── A RECONFERÊNCIA, logo antes de fechar ──────────────────────────────
+    // "Assumir" não sobe `service_revision`, então o CAS do fechamento não pega
+    // uma pessoa que assumiu entre as conferências acima e o RPC (e fechar não
+    // se desfaz). Relê a conversa e as travas AGORA, e a revisão esperada sai
+    // desta mesma leitura. Fica uma janela mínima (esta leitura → o RPC) que só
+    // uma migration fecha de verdade (o RPC aceitar o dono esperado); débito.
+    const agora = await lerConversa();
+    if (agora === "erro" || agora === null) {
+      return recusa("indisponivel", "não consegui reconferir a conversa agora; não diga que encerrou.");
+    }
+    if (agora.contact_id?.toLowerCase() !== contato.toLowerCase()) {
+      return recusa("fora_da_conversa", "esta conversa não é a do cliente com quem você está falando; nada foi encerrado.");
+    }
+    if (ENCERRADAS.has(agora.status)) {
+      return { encerrada: true, ja_estava_encerrada: true, mensagem: "a conversa já estava encerrada." };
+    }
+    let vetadaAgora: boolean;
+    try {
+      vetadaAgora = await pessoaCuida(agora);
+    } catch {
+      return recusa("indisponivel", "não consegui conferir quem cuida da conversa agora; não diga que encerrou.");
+    }
+    if (vetadaAgora) {
+      return recusa(
+        "pessoa_cuidando",
+        "uma pessoa da equipe acabou de assumir esta conversa: quem encerra é ela. Não encerre e não diga que encerrou.",
+      );
+    }
+
     const agenteId = ctx.actor.type === "ai_agent" ? (ctx.actor.agent_id ?? ctx.actor.id) : null;
     const fechamento = await fecharAtendimentoDaConversa(ctx.supabase, {
       organizationId: ctx.organizationId,
       conversationId: conversa,
-      expectedRevision: linha.service_revision,
+      expectedRevision: agora.service_revision,
       requestId: ctx.requestId,
       autoria: {
         actorUserId: null,
