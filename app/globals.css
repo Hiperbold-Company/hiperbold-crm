@@ -11810,6 +11810,126 @@
 }
 /* Onda 7 E listas2 — fim ─────────────────────────────── */
 
+/* redesign: funções de 02/12 — início ───────────────── */
+/* Etapas do funil (v74): a 7ª bolinha, "Cor personalizada". Tracejado de 1,5px
+   quando vazia e o anel de foco do redesign nas sete. As bolinhas cheias e a
+   marcada pintam por `style`, e o foco vai em `outline` para não brigar com ele. */
+[data-redesign="ligado"] [data-rd-cor="personalizada"] {
+  border-width: 1.5px;
+}
+[data-redesign="ligado"] [data-rd-cor="bolinha"]:focus-visible,
+[data-redesign="ligado"] :is([data-rd-cor="personalizada"], [data-rd-cor="personalizada-cheia"]):has(input:focus-visible) {
+  outline: 3px solid var(--redesign-foco);
+  outline-offset: 4px;
+}
+
+/* Campanhas (v76): aviso de número em modo de teste. */
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] {
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] > svg {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] span.font-semibold {
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] a {
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] a:focus-visible {
+  outline: 2px solid var(--redesign-foco);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Agente de IA › Voz (v77/v79): a agenda na ligação vive num painel próprio,
+   então perde o fio e o respiro de cima que a separavam do bloco da voz. */
+[data-redesign="ligado"] [data-rd-voz="painel-agenda"] [data-rd-voz="agenda"] {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* Conexões › Telefonia (v77): formulários de "Novo número" e "Novo agente de
+   voz" e as linhas dos números, como no Conexoes.dc.html. */
+[data-redesign="ligado"] [data-rd-voz="form"] {
+  gap: 12px;
+  padding: 16px;
+  border-color: var(--color-border-strong);
+  border-radius: 12px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-voz="form"] h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-voz="form"] h3 + p {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-voz="numero"] {
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+[data-redesign="ligado"] [data-rd-voz="numero-texto"] {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-voz="icone"] {
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-voz="icone"] > svg {
+  width: 18px;
+  height: 18px;
+}
+/* redesign: funções de 02/12 — fim ─────────────────── */
+
+/* redesign: funções de 02/12 (noite) — início ───────── */
+/* Ficha do contato › "O assistente ouviu isto na conversa" (v81, Contatos):
+   inclusive a troca de e-mail que a IA não grava sozinha. */
+[data-redesign="ligado"] [data-rd-proposta="cartao"] {
+  gap: 10px;
+  padding: 16px 20px;
+  border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
+  border-radius: 12px;
+  background: var(--color-warning-bg);
+}
+[data-redesign="ligado"] [data-rd-proposta="cabecalho"] h2 {
+  font-size: 15px;
+}
+[data-redesign="ligado"] [data-rd-proposta="ajuda"] {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-proposta="item"] {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-proposta="campo"] {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+[data-redesign="ligado"] [data-rd-proposta="novo"] {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+[data-redesign="ligado"] [data-rd-proposta="antes"] {
+  overflow-wrap: anywhere;
+}
+[data-redesign="ligado"] [data-rd-proposta="trecho"] {
+  border-left-color: var(--color-border-strong);
+  font-size: 13px;
+}
+/* redesign: funções de 02/12 (noite) — fim ─────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela
@@ -12008,126 +12128,6 @@
   }
 }
 /* redesign: onda5 plataforma — fim ─────────────────────── */
-
-/* redesign: funções de 02/12 — início ───────────────── */
-/* Etapas do funil (v74): a 7ª bolinha, "Cor personalizada". Tracejado de 1,5px
-   quando vazia e o anel de foco do redesign nas sete. As bolinhas cheias e a
-   marcada pintam por `style`, e o foco vai em `outline` para não brigar com ele. */
-[data-redesign="ligado"] [data-rd-cor="personalizada"] {
-  border-width: 1.5px;
-}
-[data-redesign="ligado"] [data-rd-cor="bolinha"]:focus-visible,
-[data-redesign="ligado"] :is([data-rd-cor="personalizada"], [data-rd-cor="personalizada-cheia"]):has(input:focus-visible) {
-  outline: 3px solid var(--redesign-foco);
-  outline-offset: 4px;
-}
-
-/* Campanhas (v76): aviso de número em modo de teste. */
-[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] {
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
-  font-size: 13px;
-  line-height: 1.5;
-}
-[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] > svg {
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-}
-[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] span.font-semibold {
-  font-weight: 700;
-}
-[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] a {
-  font-weight: 600;
-}
-[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] a:focus-visible {
-  outline: 2px solid var(--redesign-foco);
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
-/* Agente de IA › Voz (v77/v79): a agenda na ligação vive num painel próprio,
-   então perde o fio e o respiro de cima que a separavam do bloco da voz. */
-[data-redesign="ligado"] [data-rd-voz="painel-agenda"] [data-rd-voz="agenda"] {
-  border-top: 0;
-  padding-top: 0;
-}
-
-/* Conexões › Telefonia (v77): formulários de "Novo número" e "Novo agente de
-   voz" e as linhas dos números, como no Conexoes.dc.html. */
-[data-redesign="ligado"] [data-rd-voz="form"] {
-  gap: 12px;
-  padding: 16px;
-  border-color: var(--color-border-strong);
-  border-radius: 12px;
-  background: var(--color-surface-elevated);
-}
-[data-redesign="ligado"] [data-rd-voz="form"] h3 {
-  font-size: 15px;
-  font-weight: 700;
-}
-[data-redesign="ligado"] [data-rd-voz="form"] h3 + p {
-  font-size: 13px;
-}
-[data-redesign="ligado"] [data-rd-voz="numero"] {
-  gap: 14px;
-  padding: 14px 16px;
-  border-radius: 12px;
-}
-[data-redesign="ligado"] [data-rd-voz="numero-texto"] {
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-[data-redesign="ligado"] [data-rd-voz="icone"] {
-  border-radius: 10px;
-  background: var(--color-surface-elevated);
-}
-[data-redesign="ligado"] [data-rd-voz="icone"] > svg {
-  width: 18px;
-  height: 18px;
-}
-/* redesign: funções de 02/12 — fim ─────────────────── */
-
-/* redesign: funções de 02/12 (noite) — início ───────── */
-/* Ficha do contato › "O assistente ouviu isto na conversa" (v81, Contatos):
-   inclusive a troca de e-mail que a IA não grava sozinha. */
-[data-redesign="ligado"] [data-rd-proposta="cartao"] {
-  gap: 10px;
-  padding: 16px 20px;
-  border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
-  border-radius: 12px;
-  background: var(--color-warning-bg);
-}
-[data-redesign="ligado"] [data-rd-proposta="cabecalho"] h2 {
-  font-size: 15px;
-}
-[data-redesign="ligado"] [data-rd-proposta="ajuda"] {
-  font-size: 13px;
-}
-[data-redesign="ligado"] [data-rd-proposta="item"] {
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: var(--color-surface);
-}
-[data-redesign="ligado"] [data-rd-proposta="campo"] {
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-[data-redesign="ligado"] [data-rd-proposta="novo"] {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-[data-redesign="ligado"] [data-rd-proposta="antes"] {
-  overflow-wrap: anywhere;
-}
-[data-redesign="ligado"] [data-rd-proposta="trecho"] {
-  border-left-color: var(--color-border-strong);
-  font-size: 13px;
-}
-/* redesign: funções de 02/12 (noite) — fim ─────────── */
 
 /* redesign: onda5 celular ───────────────────────────────
    A passada no celular (390px) do protótipo v49. Só o corte do celular
