@@ -180,6 +180,10 @@ Ordem do que ela faz hoje, e a razão de cada passo:
    `modulo_acao_ao_apagar_nao_suportada`).
 2. **Construir o nome**: `m_<publicador>_<modulo>_<objeto>`, com `-` virando `_` **no publicador e no módulo**; o slug do **objeto** entra como está (pode ter `-`, que o validador aceita: `^[a-z0-9]+(?:-[a-z0-9]+)*$`). Todo identificador
    passa por `format(%I)`; nada do JSON entra como texto cru.
+   Acima de 63 bytes recusa (`modulo_nome_de_tabela_longo_demais`, 1075). Como `_` é também o
+   separador, `acme` + `crm-vendas` e `acme-crm` + `vendas` geram o mesmo nome: o dono da tabela é o
+   **módulo** (publicador + módulo) que primeiro tem artefato em `extension_artifacts` declarando
+   aquele nome, e outro módulo recusa com `modulo_nome_de_tabela_em_uso` (1079), sob trava por nome.
 3. **Criar a tabela** (`create table if not exists`) com `id`, `organization_id` com FK para
    `organizations`, as colunas declaradas, as FKs **compostas por organização** — a checagem de FK
    ignora RLS, então uma FK simples aceitaria id de outra organização — e `created_at`/`updated_at`.
