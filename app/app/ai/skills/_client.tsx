@@ -132,7 +132,7 @@ function UltimasExecucoesDaFerramenta({ nome, usosNoMes }: { nome: string; usosN
     );
   } else {
     conteudo = (
-      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+      <ul className="m-0 flex list-none flex-col p-0" data-rd-acoes="execucoes-lista">
         {data.execucoes.map((e, i) => {
           const estado = e.estado ? ESTADO_DA_EXECUCAO[e.estado] : null;
           const absoluta = formatDate(e.executada_em, tagDoIdioma);
@@ -141,25 +141,25 @@ function UltimasExecucoesDaFerramenta({ nome, usosNoMes }: { nome: string; usosN
             <li
               key={`${e.executada_em}-${i}`}
               data-execucao
-              className="flex items-center justify-between gap-3 text-xs"
+              className="flex items-center justify-between gap-3 border-t border-[var(--color-border)] py-2.5 text-xs first:border-t-0 first:pt-0"
             >
-              <span className="flex min-w-0 flex-col">
-                <span className="flex flex-wrap items-baseline gap-x-1.5">
-                  <time dateTime={e.executada_em} title={absoluta} className="font-medium">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px]">
+                  <time dateTime={e.executada_em} title={absoluta} className="font-semibold">
                     {tempoRelativo(e.executada_em, tagDoIdioma)}
                   </time>
-                  <span className="tabular-nums text-[var(--color-text-muted)]">{absoluta}</span>
+                  <span className="text-xs tabular-nums text-[var(--color-text-muted)]">{absoluta}</span>
                 </span>
                 <span className="truncate text-[var(--color-text-muted)]">
                   {e.conversa?.contato ? `${agente} · ${e.conversa.contato}` : agente}
                 </span>
               </span>
-              <span className="flex shrink-0 items-center gap-2">
+              <span className="flex shrink-0 items-center gap-2.5">
                 {estado ? <SeloDeStatus tom={estado.tom}>{t(estado.rotulo)}</SeloDeStatus> : <span>—</span>}
                 {e.conversa ? (
                   <Link
                     href={`/app/inbox?id=${encodeURIComponent(e.conversa.id)}`}
-                    className="inline-flex items-center gap-1 text-accent hover:underline"
+                    className="inline-flex items-center gap-1 rounded-sm font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--redesign-foco)]"
                     data-abrir-conversa
                   >
                     <ChatCircle aria-hidden />
@@ -174,10 +174,12 @@ function UltimasExecucoesDaFerramenta({ nome, usosNoMes }: { nome: string; usosN
     );
   }
   return (
-    <section className="flex flex-col gap-2" aria-label={t("Últimas execuções")}>
-      <h3 className="m-0 text-sm font-semibold">{t("Últimas execuções")}</h3>
+    <section className="flex flex-col gap-2" aria-label={t("Últimas execuções")} data-rd-acoes="execucoes">
+      <h3 className="m-0 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+        {t("Últimas execuções")}
+      </h3>
       {fraseDoMes ? (
-        <p className="m-0 text-xs" data-usos-no-mes>
+        <p className="m-0 text-[13px] font-semibold" data-usos-no-mes>
           {fraseDoMes}
         </p>
       ) : null}
