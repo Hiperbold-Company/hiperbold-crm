@@ -119003,12 +119003,21 @@ do $$
 declare
   r record;
 begin
+  -- Como a varredura da 1008: trava curta e uma subtransação por objeto. O que o papel atual não
+  -- pode alterar, ou está travado, fica com aviso e não derruba os outros. Objeto de extensão fica fora.
+  -- No `update.sh` este bloco trabalha de verdade a cada rodada: os `GRANT ALL` do corpo do dump
+  -- devolvem os três privilégios e ele os tira de novo.
+  perform set_config('lock_timeout', '3s', true);
   for r in
     select c.oid::regclass as tabela
       from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
      where n.nspname = 'public'
        and c.relkind in ('r', 'p', 'v', 'm', 'f')
+       and not exists (
+         select 1 from pg_depend d
+          where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e'
+       )
        and exists (
          select 1
            from aclexplode(c.relacl) a
@@ -119016,7 +119025,11 @@ begin
             and a.privilege_type in ('REFERENCES', 'TRIGGER', 'TRUNCATE')
        )
   loop
-    execute format('revoke references, trigger, truncate on table %s from anon, authenticated', r.tabela);
+    begin
+      execute format('revoke references, trigger, truncate on table %s from anon, authenticated', r.tabela);
+    exception when insufficient_privilege or lock_not_available then
+      raise warning '1075: % ficou com references/trigger/truncate para anon ou authenticated (%)', r.tabela, sqlerrm;
+    end;
   end loop;
 end
 $$;
