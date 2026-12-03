@@ -120,7 +120,10 @@ export function AvisoDeConexao({
                     disabled={continuar.isPending}
                     onClick={() => continuarPor(continua.channel_session_id)}
                   >
-                    {t("Abrir a conversa no meu número")}
+                    {/* Sem dono (a IA atende): o clique assume e cala a IA, como o Assumir. */}
+                    {continua.nome === null
+                      ? t("Assumir e abrir no meu número")
+                      : t("Abrir a conversa no meu número")}
                   </Button>
                 )}
               </>

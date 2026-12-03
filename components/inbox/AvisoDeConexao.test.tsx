@@ -157,6 +157,31 @@ describe("AvisoDeConexao", () => {
       expect(onAbrir).toHaveBeenCalledWith("conv-a");
     });
 
+    it("⭐ conversa que continua SEM dono (a IA atende): o botão diz que assume", () => {
+      minhas.valor = deRosana(true);
+      onde.valor = {
+        continua: { id: "conv-a", nome: null, propria: true, channel_session_id: "sess-rosana" },
+        meu_numero: null,
+      };
+      renderizar();
+      const botao = screen.getByTestId("btn-abrir-conversa-que-continua");
+      expect(botao.textContent).toBe("Assumir e abrir no meu número");
+      fireEvent.click(botao);
+      expect(continuar.mutate.mock.calls[0]![0]).toEqual({ contact_id: "contato-1", channel_session_id: "sess-rosana" });
+    });
+
+    it("conversa que continua já minha: o botão só abre", () => {
+      minhas.valor = deRosana(true);
+      onde.valor = {
+        continua: { id: "conv-a", nome: "Rosana", propria: true, channel_session_id: "sess-rosana" },
+        meu_numero: null,
+      };
+      renderizar();
+      expect(screen.getByTestId("btn-abrir-conversa-que-continua").textContent).toBe(
+        "Abrir a conversa no meu número",
+      );
+    });
+
     it("⭐ conversa que continua com outro atendente: nomeia quem, sem botão de tomar", () => {
       minhas.valor = deRosana(true);
       onde.valor = {
