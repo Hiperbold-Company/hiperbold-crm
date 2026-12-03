@@ -147,18 +147,24 @@ const TIPOS_RESERVADOS = [
   "ad_conversion.retry_requested", //1071 — só o reenvio pelo servidor
   "ai.case_closed", //               0279
   "ai.case_opened", //               0279
+  "ai.handoff_aviso_solicitado", //  1078 — só o motor da passagem
   "ai.handoff_triggered", //         1076 — só o motor (chave de serviço)
   "ai_agent.dispatch_requested", //  1076 — só a ingestão e o motor acordam a IA
   "appointment.outcome_confirmed", //herdado
   "appointment.voice_reschedule_notice_requested", //1069
+  "automacao.aviso", //              1078 — só o efeito notify das automações
+  "cobranca.sinal", //               1078 — só o webhook de cobrança
   "contact.birthday", //             0551
   "contact.phone_added", //          0670
   "conversation.autonomous_turn_revoked", //0594 — revogação nativa, sessão não pode forjar
+  "instagram.comentario_recebido", //1078 — só a gravação do comentário (chave de serviço)
   "lead.date_field_due", //          0743
   "lead.stage_stale", //             1058
   "media.derive_requested", //       1076 — só os workers de mídia
   "media.persist_requested", //      1076 — só a ingestão
   "message.received", //             herdado
+  "proposal.ready_for_review", //    1078 — só a ferramenta MCP de propostas (chave de serviço)
+  "user.mentioned", //               1078 — só a rota de notas (client de serviço)
   "voice_call.missed", //            1066
 ] as const;
 
