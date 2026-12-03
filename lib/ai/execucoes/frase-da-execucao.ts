@@ -99,6 +99,8 @@ const REGRAS: Readonly<Record<string, Regra>> = {
   crm_update_lead: { prioridade: 55, frase: (_a, c) => c.t("Atualizou o negócio") },
   crm_assign_conversation: { prioridade: 50, frase: (_a, c) => c.t("Atribuiu a conversa a um atendente") },
   crm_schedule_followup: { prioridade: 45, frase: (_a, c) => c.t("Programou um acompanhamento") },
+  crm_create_task: { prioridade: 44, frase: (_a, c) => c.t("Criou uma tarefa para a equipe") },
+  crm_complete_task: { prioridade: 43, frase: (_a, c) => c.t("Concluiu uma tarefa") },
   crm_send_whatsapp_message: { prioridade: 40, frase: (_a, c) => c.t("Respondeu o cliente") },
 };
 

@@ -24409,6 +24409,15 @@ export const DICIONARIO: Traducoes = {
   "Remover etiqueta": { es: "Quitar etiqueta" },
   "Mudar responsável": { es: "Cambiar responsable" },
   "Preencher campo personalizado": { es: "Rellenar campo personalizado" },
+  "Criar tarefa para a equipe": { es: "Crear tarea para el equipo" },
+  "Cria uma tarefa interna sobre o cliente desta conversa, como retornar uma ligação ou enviar um orçamento, com prazo e responsável. A tarefa não é enviada ao cliente; por padrão fica com quem atende a conversa.": { es: "Crea una tarea interna sobre el cliente de esta conversación, como devolver una llamada o enviar un presupuesto, con plazo y responsable. La tarea no se envía al cliente; por defecto queda con quien atiende la conversación." },
+  "Ver tarefas do cliente": { es: "Ver tareas del cliente" },
+  "Consulta as tarefas internas da equipe sobre o cliente desta conversa, com prazo e situação, para saber o que já está combinado. Nunca mostra tarefas de outros clientes.": { es: "Consulta las tareas internas del equipo sobre el cliente de esta conversación, con plazo y estado, para saber lo que ya está acordado. Nunca muestra tareas de otros clientes." },
+  "Concluir tarefa do cliente": { es: "Completar tarea del cliente" },
+  "Marca como concluída uma tarefa interna do cliente desta conversa quando o combinado já foi cumprido. Não apaga a tarefa e não alcança tarefas de outros clientes.": { es: "Marca como completada una tarea interna del cliente de esta conversación cuando lo acordado ya se cumplió. No borra la tarea y no alcanza tareas de otros clientes." },
+  "Tarefas da equipe": { es: "Tareas del equipo" },
+  "Criou uma tarefa para a equipe": { es: "Creó una tarea para el equipo" },
+  "Concluiu uma tarefa": { es: "Completó una tarea" },
   "A etiqueta entra nos contatos selecionados pelo mesmo caminho da edição individual, com auditoria por contato.":
     {
       es: "La etiqueta entra en los contactos seleccionados por el mismo camino de la edición individual, con auditoría por contacto.",

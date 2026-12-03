@@ -30,7 +30,7 @@
  * seguinte nasceria fora do gate, que é como esta família de defeito volta.
  */
 
-export type TipoDeRecurso = "contato" | "conversa" | "negocio" | "compromisso" | "caso" | "retorno";
+export type TipoDeRecurso = "contato" | "conversa" | "negocio" | "compromisso" | "caso" | "retorno" | "tarefa";
 
 export interface RecursoDeEscopo {
   /** Nome do argumento da ferramenta que carrega o id. */
@@ -130,6 +130,14 @@ export const ESCOPO_DO_TURNO: Readonly<Record<string, RegraDoTurno>> = {
   crm_add_case_note: { modo: "recursos", recursos: [{ campo: "case_id", tipo: "caso" }] },
   crm_close_human_case: { modo: "recursos", recursos: [{ campo: "case_id", tipo: "caso" }] },
 
+  // ---- tarefas da equipe (só no turno: `apenasNoTurno` no catálogo) ----
+  // Criar não recebe contato (é o do turno, no handler); o negócio, se vier, é
+  // deste cliente. Concluir aponta a TAREFA, cujo dono é o contato dela ou o do
+  // negócio a que está presa (`lib/tarefas/do-contato.ts`). Listar não recebe
+  // alvo: o handler filtra pelo contato do turno.
+  crm_create_task: { modo: "recursos", recursos: [negocio()] },
+  crm_complete_task: { modo: "recursos", recursos: [{ campo: "task_id", tipo: "tarefa" }] },
+
   // ---- conexões ----
   // O estado dos números é da empresa, não do cliente do turno: o Conversador nem a monta.
   crm_get_channel_status: { modo: "ampla" },
@@ -148,6 +156,7 @@ export const CAMPOS_DE_ALVO_DE_PESSOA: readonly string[] = [
   "case_id",
   "followup_id",
   "target_id",
+  "task_id",
 ];
 
 export type PapelDoTurno = "conversador" | "operador";

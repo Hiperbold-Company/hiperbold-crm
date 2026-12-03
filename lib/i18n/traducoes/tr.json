@@ -12595,5 +12595,14 @@
   "Seu horário foi remarcado na ligação.": "Randevu saatiniz görüşme sırasında yeniden planlandı.",
   "Se você não pediu essa mudança, responda esta mensagem.": "Bu değişikliği siz istemediyseniz, bu mesajı yanıtlayın.",
   "Aviso de remarcação não entregue": "Yeniden planlama bildirimi iletilemedi",
-  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "Randevu telefonla yeniden planlandı; kişi bildirimi almadı."
+  "Compromisso remarcado por ligação; o contato não recebeu o aviso.": "Randevu telefonla yeniden planlandı; kişi bildirimi almadı.",
+  "Criar tarefa para a equipe": "Ekip için görev oluştur",
+  "Cria uma tarefa interna sobre o cliente desta conversa, como retornar uma ligação ou enviar um orçamento, com prazo e responsável. A tarefa não é enviada ao cliente; por padrão fica com quem atende a conversa.": "Bu konuşmadaki müşteri hakkında, bir aramaya geri dönmek veya teklif göndermek gibi, son tarihi ve sorumlusu olan dahili bir görev oluşturur. Görev müşteriye gönderilmez; varsayılan olarak konuşmayla ilgilenen kişiye atanır.",
+  "Ver tarefas do cliente": "Müşteri görevlerini görüntüle",
+  "Consulta as tarefas internas da equipe sobre o cliente desta conversa, com prazo e situação, para saber o que já está combinado. Nunca mostra tarefas de outros clientes.": "Neyin kararlaştırıldığını bilmek için bu konuşmadaki müşteriyle ilgili ekibin dahili görevlerini son tarih ve durumuyla birlikte gösterir. Diğer müşterilerin görevlerini asla göstermez.",
+  "Concluir tarefa do cliente": "Müşteri görevini tamamla",
+  "Marca como concluída uma tarefa interna do cliente desta conversa quando o combinado já foi cumprido. Não apaga a tarefa e não alcança tarefas de outros clientes.": "Kararlaştırılan iş yapıldığında bu konuşmadaki müşterinin dahili bir görevini tamamlandı olarak işaretler. Görevi silmez ve diğer müşterilerin görevlerine erişmez.",
+  "Tarefas da equipe": "Ekip görevleri",
+  "Criou uma tarefa para a equipe": "Ekip için bir görev oluşturdu",
+  "Concluiu uma tarefa": "Bir görevi tamamladı"
 }

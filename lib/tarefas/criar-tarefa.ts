@@ -27,6 +27,7 @@
  * A organização é filtro de SQL em toda leitura: o pool não passa por RLS.
  */
 import type { Db } from "@/lib/db";
+import type { Actor } from "@/lib/api/handlers/types";
 
 import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
@@ -35,6 +36,7 @@ import { truncar } from "@/lib/notifications/push_payload";
 import { enviarPushAoUsuario } from "@/lib/notifications/web_push";
 import { registraAtividadeDaTarefa } from "@/lib/tarefas/atividade";
 import { HREF_MINHAS_TAREFAS, PRIORIDADES_DA_TAREFA, type PrioridadeDaTarefa } from "@/lib/tarefas/tipos";
+import type { TaskSourceKind } from "@/lib/tarefas/vocabulario-de-origem";
 
 /**
  * Quem fica com a tarefa: o dono do negócio, ou uma pessoa escolhida na regra.
@@ -66,6 +68,11 @@ export interface PedidoDeTarefa {
    * série recebe a data e hora que `proximaOcorrencia` calculou.
    */
   venceEm?: string;
+  /**
+   * Tarefa SEM prazo (`due_date` nulo), como a tela permite. Só o agente de IA
+   * usa: a automação e o follow-up sempre calculam um prazo.
+   */
+  semPrazo?: boolean;
   atribuirA: AtribuicaoDaTarefa;
   prioridade: PrioridadeDaTarefa;
   leadId?: string | null;
@@ -85,6 +92,15 @@ export interface PedidoDeTarefa {
   createdBy?: string | null;
   /** De onde veio: `automation:create_task`, `followup:internal_task`, … */
   origem: string;
+  /**
+   * Quem assina a linha da linha do tempo do negócio. Ausente = `webhook_source`
+   * com a `origem` (a regra agiu, não uma pessoa), que é o que as automações e o
+   * follow-up sempre gravaram. O agente de IA (`crm_create_task`) passa o PRÓPRIO
+   * ator, para a linha sair como "IA" e não como sistema.
+   */
+  ator?: Actor;
+  /** `crm_tasks.source_kind` (vocabulário aberto, `vocabulario-de-origem.ts`). Ausente = `null`. */
+  tipoDeOrigem?: TaskSourceKind;
   requestId?: string;
   agora?: Date;
 }
@@ -257,8 +273,9 @@ export async function criarTarefaInterna(
 
   // `venceEm` (instante já calculado, a ocorrência da série) ganha de
   // `venceEmDias` (o modo de sempre, `agora + N × 24h`).
-  const dueDate =
-    pedido.venceEm ?? new Date(agora.getTime() + (pedido.venceEmDias ?? 0) * 86_400_000).toISOString();
+  const dueDate = pedido.semPrazo
+    ? null
+    : (pedido.venceEm ?? new Date(agora.getTime() + (pedido.venceEmDias ?? 0) * 86_400_000).toISOString());
 
   // INSERT … RETURNING id: o `.insert().select("id").maybeSingle()` do
   // PostgREST devolvia a linha criada numa segunda ida (Prefer: return=
@@ -273,8 +290,9 @@ export async function criarTarefaInterna(
     const criadas = await db.query<{ id: string }>(
       `insert into crm_tasks
          (organization_id, title, description, due_date, priority, status,
-          lead_id, contact_id, demanda_id, assigned_to, created_by, recurrence_source_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          lead_id, contact_id, demanda_id, assigned_to, created_by, recurrence_source_id,
+          source_kind)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        on conflict (recurrence_source_id, due_date)
          where recurrence_source_id is not null and due_date is not null
        do nothing
@@ -292,6 +310,7 @@ export async function criarTarefaInterna(
         assignedTo,
         pedido.createdBy ?? null,
         pedido.recurrenceSourceId ?? null,
+        pedido.tipoDeOrigem ?? null,
       ],
     );
 
@@ -344,7 +363,7 @@ export async function criarTarefaInterna(
       contact_id: contactId,
     },
     tipo: "task_created",
-    actor: { type: "webhook_source", id: pedido.origem },
+    actor: pedido.ator ?? { type: "webhook_source", id: pedido.origem },
   });
 
   if (assignedTo) {

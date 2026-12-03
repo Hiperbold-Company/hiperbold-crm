@@ -38,6 +38,7 @@ export const TIPO_DO_ARGUMENTO: Readonly<Record<string, TipoDoId>> = {
   to_user_id: "pessoa",
   target_user_id: "pessoa",
   assigned_to_user_id: "pessoa",
+  assigned_to: "pessoa",
   agent_id: "agente",
   owner_agent_id: "agente",
   fallback_agent_id: "agente",

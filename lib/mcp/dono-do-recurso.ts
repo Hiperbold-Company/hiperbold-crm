@@ -23,6 +23,23 @@ export async function donoDoRecurso(
   tipo: Exclude<TipoDeRecurso, "contato">,
   id: string,
 ): Promise<string | null> {
+  if (tipo === "tarefa") {
+    // A tarefa pode estar presa só ao negócio (`contact_id` nulo): aí o dono é
+    // o contato do negócio. Mesma regra de `lib/tarefas/do-contato.ts`.
+    const { data, error } = await supabase
+      .from("crm_tasks")
+      .select("contact_id, lead_id")
+      .eq("organization_id", organizationId)
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    const linha = data as { contact_id: string | null; lead_id: string | null } | null;
+    if (!linha) return null;
+    if (linha.contact_id) return linha.contact_id;
+    if (!linha.lead_id) return null;
+    return donoDoRecurso(supabase, organizationId, "negocio", linha.lead_id);
+  }
+
   if (tipo === "caso") {
     // O caso não guarda o contato: ele é da conversa que o abriu.
     const { data, error } = await supabase

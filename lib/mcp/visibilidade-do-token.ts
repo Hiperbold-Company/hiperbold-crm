@@ -69,6 +69,12 @@ export const FERRAMENTAS_COM_DONO: ReadonlySet<string> = new Set([
   "crm_preparar_proposta",
   "crm_draft_proposal",
   "crm_propose_lead_fields_from_document",
+  // Tarefas da equipe: presas a cliente e negócio. Só do turno do agente
+  // (`apenasNoTurno`): a porta da chave nem as registra; ficam aqui pela régua
+  // mais conservadora, se um dia a porta mudar.
+  "crm_list_tasks",
+  "crm_create_task",
+  "crm_complete_task",
 ]);
 
 /** Capacidades sem dono por atendente: catálogo, agenda, conhecimento, configuração. */

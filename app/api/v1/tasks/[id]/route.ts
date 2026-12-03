@@ -22,9 +22,9 @@ import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { portaDaAplicacao } from "@/lib/db";
 import { createClient } from "@/lib/supabase/server";
-import { registraAtividadeDaTarefa } from "@/lib/tarefas/atividade";
+import { efeitosDaConclusao } from "@/lib/tarefas/conclusao";
 import { conferirDemanda } from "@/lib/tarefas/demanda";
-import { criarProximaSemDerrubar, normalizarRegra, regraDeRecorrenciaSchema, regraParaGravar } from "@/lib/tarefas/recorrencia";
+import { normalizarRegra, regraDeRecorrenciaSchema, regraParaGravar } from "@/lib/tarefas/recorrencia";
 import { conferirResponsavel } from "@/lib/tarefas/responsavel";
 import { PRIORIDADES_DA_TAREFA, SITUACOES_DA_TAREFA, type Tarefa } from "@/lib/tarefas/tipos";
 
@@ -181,29 +181,17 @@ export async function PATCH(req: NextRequest, ctx: Contexto): Promise<Response> 
     metadata: { campos: Object.keys(parsed.data) },
   });
 
-  const fechouAgora =
-    tarefa.status === "done" && (antes as { status?: string } | null)?.status !== "done";
-  if (fechouAgora) {
-    await registraAtividadeDaTarefa(portaDaAplicacao(), {
-      organizationId: authz.org.orgId,
-      tarefa,
-      tipo: "task_completed",
-      actor: { type: "user", id: authz.user.id },
-    });
-
-    // ═══ A PRÓXIMA OCORRÊNCIA (migration 1055) ═══
-    // Um dos dois gatilhos; o outro é o cron `task-recurrence`, e os dois caem
-    // no mesmo índice único. Só quando a tarefa FECHOU AGORA: concluir de novo
-    // não gera uma segunda. A falha não derruba a resposta — a conclusão já
-    // está gravada, e o cron cria a próxima na rodada seguinte.
-    const anterior = antes as { recurrence_source_id?: string | null; due_date?: string | null } | null;
-    await criarProximaSemDerrubar(portaDaAplicacao(), {
-      id: tarefa.id,
-      organization_id: authz.org.orgId,
-      recurrence_source_id: tarefa.recurrence_source_id ?? anterior?.recurrence_source_id ?? null,
-      due_date: tarefa.due_date ?? anterior?.due_date ?? null,
-    });
-  }
+  // A linha do tempo e a próxima ocorrência da série (migration 1055) moram
+  // numa regra só, que o agente de IA (`crm_complete_task`) também usa. Só
+  // quando a tarefa FECHOU AGORA: concluir de novo não gera uma segunda. A
+  // falha não derruba a resposta — a conclusão já está gravada, e o cron cria a
+  // próxima na rodada seguinte.
+  await efeitosDaConclusao(portaDaAplicacao(), {
+    organizationId: authz.org.orgId,
+    tarefa,
+    antes: antes as { status?: string | null; recurrence_source_id?: string | null; due_date?: string | null } | null,
+    actor: { type: "user", id: authz.user.id },
+  });
 
   return ok({ task: tarefa }, { requestId });
 }

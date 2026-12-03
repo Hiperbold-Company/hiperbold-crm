@@ -29,6 +29,7 @@ import { TOOLS_HONORARIOS } from "./honorarios";
 import { TOOLS_OPERACAO } from "./operacao";
 import { TOOLS_RECEITAS_EXTERNAS } from "./receitas-externas";
 import { TOOLS_RETENCAO } from "./retencao";
+import { TOOLS_TAREFAS } from "./tarefas";
 import type { McpToolCatalogEntry } from "./tipos";
 
 export type { McpToolCatalogEntry } from "./tipos";
@@ -49,6 +50,7 @@ export const TOOL_CATALOG: ReadonlyArray<McpToolCatalogEntry> = [
   ...TOOLS_HONORARIOS,
   ...TOOLS_OPERACAO,
   ...TOOLS_RETENCAO,
+  ...TOOLS_TAREFAS,
 ];
 
 /**
@@ -85,6 +87,15 @@ const NOMES_DE_ADMINISTRACAO: ReadonlySet<string> = new Set(
 
 export function eToolDeAdministracao(name: string): boolean {
   return NOMES_DE_ADMINISTRACAO.has(name);
+}
+
+/**
+ * A capacidade só existe no turno de atendimento do agente (`apenasNoTurno`)?
+ * Então a porta MCP externa (`createMcpServer`) não a registra: a chave de API
+ * não a vê nem a chama. Ver `apenasNoTurno` em `./tipos.ts`.
+ */
+export function eSoDoTurnoDoAgente(name: string): boolean {
+  return TOOL_CATALOG.find((t) => t.name === name)?.apenasNoTurno === true;
 }
 
 export function catalogEntry(name: string): McpToolCatalogEntry | undefined {
