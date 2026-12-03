@@ -112713,8 +112713,11 @@ as $fn$
          t.agent_id,
          a.name as agent_name,
          f.item ->> 'estado' as estado,
-         c.id as conversation_id,
-         coalesce(nullif(btrim(ct.display_name), ''), nullif(btrim(ct.name), '')) as contact_name
+         -- Contato pessoal: a caixa de entrada esconde a conversa até do gerente (404);
+         -- aqui ela também não aparece, nem o nome, nem o link.
+         case when coalesce(ct.is_personal, false) then null else c.id end as conversation_id,
+         case when coalesce(ct.is_personal, false) then null
+              else coalesce(nullif(btrim(ct.display_name), ''), nullif(btrim(ct.name), '')) end as contact_name
     from public.agent_turn_traces t
    cross join lateral jsonb_array_elements(
            case when jsonb_typeof(t.ferramentas) = 'array' then t.ferramentas else '[]'::jsonb end

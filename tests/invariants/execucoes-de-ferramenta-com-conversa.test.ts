@@ -125,6 +125,19 @@ describe("1073: fn_execucoes_recentes_de_ferramenta", () => {
     expect(await execucoes(orgA, 5, "crm_ferramenta_que_nao_existe")).toHaveLength(0);
   });
 
+  it("contato pessoal: a execução aparece, mas sem a conversa e sem o nome", async () => {
+    await pool.query("update contacts set is_personal = true where organization_id = $1", [orgA]);
+    try {
+      const linhas = await execucoes(orgA);
+      expect(linhas[0]!.estado).toBe("ok");
+      expect(linhas[0]!.conversation_id).toBeNull();
+      expect(linhas[0]!.contact_name).toBeNull();
+      expect(JSON.stringify(linhas)).not.toContain("Maria 1073");
+    } finally {
+      await pool.query("update contacts set is_personal = false where organization_id = $1", [orgA]);
+    }
+  });
+
   it("é invoker e só o service_role executa", async () => {
     const { rows } = await pool.query(`select p.prosecdef,
         has_function_privilege('anon', p.oid, 'execute') as anon,
