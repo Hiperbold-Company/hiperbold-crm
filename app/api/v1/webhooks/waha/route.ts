@@ -32,6 +32,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { conferirContratoWaha, lerRoteamentoWaha } from "@/lib/waha/envelope";
 import { processarEventoWaha, REENTREGA_EM_SEGUNDOS } from "@/lib/waha/desfecho-do-webhook";
 import { esquecerSessaoDoWebhook, sessaoDoWebhook } from "@/lib/waha/sessao-do-webhook";
+import { cabecalhosDoArquivo, hashDaAssinatura } from "@/lib/waha/arquivo-sem-reenvio";
 import { authenticateWahaWebhook } from "@/lib/waha/webhook-auth";
 
 export const dynamic = "force-dynamic";
@@ -196,12 +197,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const eventType = roteado.event ?? "unknown";
   const externalId = roteado.payload?.id ?? null;
 
-  const headersJson: Record<string, string> = {};
-  req.headers.forEach((value, key) => {
-    if (key.toLowerCase().startsWith("authorization")) return;
-    if (key.toLowerCase() === "cookie") return;
-    headersJson[key] = value;
-  });
+  // Sem assinatura, chave nem credencial em claro: o arquivo é legível por
+  // gerente+ e não pode servir de reenvio (D-240, lib/waha/arquivo-sem-reenvio.ts).
+  const headersJson = cabecalhosDoArquivo(req.headers);
   // Estágio 2: o resto do contrato. Conferido ANTES do INSERT para a linha já
   // nascer com o desfecho — o corpo cru é arquivado nos dois casos. Gravar
   // `received` e corrigir depois abriria uma janela (e um segundo write que pode
@@ -217,7 +215,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     headers: headersJson,
     raw_body: rawBody,
     payload_parsed: roteado as unknown as Record<string, unknown>,
-    signature_header: sigHeader ?? null,
+    signature_header: hashDaAssinatura(sigHeader),
     valid_signature: validSignature,
     event_type: eventType,
     external_id: externalId,

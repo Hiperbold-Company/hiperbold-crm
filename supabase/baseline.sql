@@ -114455,6 +114455,64 @@ revoke execute on function public.fn_modulo_dados_compilar(uuid) from public, an
 revoke execute on function public.fn_modulo_dados_compilar(uuid) from authenticated;
 grant execute on function public.fn_modulo_dados_compilar(uuid) to service_role;
 
+-- ---- o roteamento do webhook da conexão só pelo servidor (migration 1080, fork Hiperbold, D-240) ----
+-- Espelho da migration 20261203120000_1080_roteamento_do_webhook_so_pelo_servidor.sql. Antes da VARREDURA anon:
+-- cria função. Gatilho INVOKER (current_user anon/authenticated recusado) nas colunas provider, waha_session_name,
+-- webhook_path_token e webhook_secret_encrypted de channel_sessions; limpeza idempotente do arquivo do webhook WAHA.
+create or replace function public.fn_channel_sessions_trava_roteamento_do_webhook()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if new.provider = 'waha' or new.waha_session_name is not null then
+      raise exception 'o roteamento do webhook da conexão só pode ser gravado pelo servidor' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if new.provider is distinct from old.provider
+     or new.waha_session_name is distinct from old.waha_session_name
+     or new.webhook_path_token is distinct from old.webhook_path_token
+     or new.webhook_secret_encrypted is distinct from old.webhook_secret_encrypted then
+    raise exception 'o roteamento do webhook da conexão só pode ser gravado pelo servidor' using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
+comment on function public.fn_channel_sessions_trava_roteamento_do_webhook() is
+  '1080 (D-240): recusa à sessão do PostgREST (current_user anon/authenticated) mudar provider, waha_session_name, webhook_path_token ou webhook_secret_encrypted em channel_sessions, e inserir linha com provider = waha ou waha_session_name preenchido. SECURITY INVOKER de propósito: service_role, a conexão direta e as funções security definer (fn_reserve_channel_connection) passam. errcode 42501, mensagem fixa.';
+
+revoke execute on function public.fn_channel_sessions_trava_roteamento_do_webhook() from public, anon, authenticated;
+
+drop trigger if exists trg_channel_sessions_trava_roteamento_do_webhook on public.channel_sessions;
+create trigger trg_channel_sessions_trava_roteamento_do_webhook
+  before insert or update of provider, waha_session_name, webhook_path_token, webhook_secret_encrypted
+  on public.channel_sessions
+  for each row
+  execute function public.fn_channel_sessions_trava_roteamento_do_webhook();
+
+update public.webhook_events_log
+   set webhook_path_token = null,
+       signature_header = case
+         when signature_header is null or signature_header like 'sha256:%' then signature_header
+         else 'sha256:' || encode(sha256(convert_to(signature_header, 'UTF8')), 'hex')
+       end,
+       headers = case when headers is null then null else headers - 'x-webhook-hmac' - 'x-api-key' end
+ where provider = 'waha'
+   and (
+     webhook_path_token is not null
+     or (signature_header is not null and signature_header not like 'sha256:%')
+     or (headers is not null and (headers ? 'x-webhook-hmac' or headers ? 'x-api-key'))
+   );
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria

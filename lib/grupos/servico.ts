@@ -102,7 +102,13 @@ export interface DepsDeGrupos {
    * (`alternarGrupo`) trata a exceção exatamente como `false`: nada fica ligado
    * sem estar confirmado.
    */
-  setGroupIntake(provider: ChannelProvider, sessionRef: string, receive: boolean): Promise<boolean>;
+  setGroupIntake(
+    provider: ChannelProvider,
+    sessionRef: string,
+    receive: boolean,
+    /** A linha da conexão: o transporte reaplica dela o webhook ao reescrever a sessão (D-240). */
+    alvo?: { organizationId: string; channelSessionId: string },
+  ): Promise<boolean>;
   audit(entry: {
     action: string;
     organizationId: string;
@@ -216,7 +222,10 @@ async function ligarGrupo(deps: DepsDeGrupos, s: SessaoComGrupos, e: AlternarInp
   // as duas coisas significam a mesma coisa aqui: sem confirmação, nada liga.
   let confirmou: boolean;
   try {
-    confirmou = await deps.setGroupIntake(s.provider, s.sessionRef, true);
+    confirmou = await deps.setGroupIntake(s.provider, s.sessionRef, true, {
+      organizationId: e.organizationId,
+      channelSessionId: e.channelSessionId,
+    });
   } catch {
     confirmou = false;
   }
@@ -275,7 +284,10 @@ async function desligarGrupo(deps: DepsDeGrupos, s: SessaoComGrupos, e: Alternar
   let motivoFalhaDoFiltro: string | null = null;
   if (precisaDesligarFiltro) {
     try {
-      filtroDesligado = await deps.setGroupIntake(s.provider, s.sessionRef, false);
+      filtroDesligado = await deps.setGroupIntake(s.provider, s.sessionRef, false, {
+        organizationId: e.organizationId,
+        channelSessionId: e.channelSessionId,
+      });
       if (!filtroDesligado) motivoFalhaDoFiltro = "recusado_pelo_whatsapp";
     } catch (err) {
       filtroDesligado = false;
@@ -423,9 +435,9 @@ export function criarDepsDeGrupos(admin: SupabaseClient): DepsDeGrupos {
       if (!adapter.listGroups) throw new GrupoError("canal_sem_grupos");
       return adapter.listGroups({ sessionRef });
     },
-    async setGroupIntake(provider, sessionRef, receive) {
+    async setGroupIntake(provider, sessionRef, receive, alvo) {
       const adapter = getAdapter(provider);
-      return adapter.setGroupIntake ? adapter.setGroupIntake({ sessionRef, receive }) : false;
+      return adapter.setGroupIntake ? adapter.setGroupIntake({ sessionRef, receive, ...(alvo ?? {}) }) : false;
     },
     async audit(entry) {
       await auditReal({

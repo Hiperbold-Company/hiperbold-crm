@@ -155,7 +155,8 @@ describe("item 1 — a rota por token não recusa, antes de arquivar, o que ela 
     expect(arquivados, "o estágio 1 recusou a sessão e o corpo cru não foi arquivado").toHaveLength(1);
     expect(arquivados[0]).toMatchObject({
       raw_body: JSON.stringify(corpo),
-      webhook_path_token: TOKEN,
+      // D-240: o token do caminho não vai mais ao arquivo (com corpo e assinatura, servia de reenvio).
+      webhook_path_token: null,
       event_type: "message",
       external_id: "wamid.SESS",
     });
