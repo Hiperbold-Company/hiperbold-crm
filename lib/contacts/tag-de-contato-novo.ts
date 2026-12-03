@@ -5,7 +5,7 @@
  * Quase toda ficha nasce em `fn_upsert_wa_contact`, que lê
  * `organizations.settings.crm.tag_de_contato_novo` no próprio INSERT (migration
  * 1086). O Instagram e o Messenger do fork não passam por ela: a ficha nasce em
- * `upsertSocialContact` (lib/channels/zernio/ingest.ts), por INSERT direto. Este
+ * `upsertSocialContact` (a ingestão das redes sociais), por INSERT direto. Este
  * leitor dá a esse caminho a MESMA resposta do banco (`tagDeContatoNovoDaOrg`,
  * a régua de `normalizarTag`).
  *

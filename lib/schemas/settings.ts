@@ -806,7 +806,7 @@ export const crmSettingsSchema = z
      * importação. Quem a aplica é o banco, no ramo de INSERT de
      * `fn_upsert_wa_contact` (migration 1086), com a mesma régua de
      * `normalizarTag`; o Instagram e o Messenger do fork, em
-     * `upsertSocialContact` (lib/channels/zernio/ingest.ts), por
+     * `upsertSocialContact` (a ingestão das redes sociais), por
      * `tagDeContatoNovoDaOrg`.
      *
      * NASCE DESLIGADA: ausente, vazia ou que não é texto = nenhuma tag, o

@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import type { CanalDoLembrete } from "@/lib/agenda/remetente-do-lembrete";
+import { PROVIDERS_DE_TELEFONE } from "@/lib/channels/capabilities";
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { OrgNaoOperanteError } from "@/lib/organizacao/operante";
 
@@ -106,7 +107,7 @@ const NOVO = "2030-01-08T12:00:00.000Z";
 
 const CANAL: CanalDoLembrete = {
   id: "canal-1",
-  provider: "uazapi",
+  provider: PROVIDERS_DE_TELEFONE[0] as string,
   status: "WORKING",
   archived_at: null,
   metadata: null,
