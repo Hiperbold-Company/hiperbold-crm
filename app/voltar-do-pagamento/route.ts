@@ -7,7 +7,10 @@ import { marcaDaSaida } from "@/lib/branding/saida";
 // autenticada: a mesma ponte de `app/auth/social-return`, já provada em produção para o mesmo problema.
 // O destino sai de uma lista fixa (`destinoDoRetornoDoCartao`): o valor de `para` nunca é refletido.
 export async function GET(request: Request) {
-  const destino = destinoDoRetornoDoCartao(new URL(request.url).searchParams.get("para"));
+  const para = new URL(request.url).searchParams.get("para");
+  const destino = destinoDoRetornoDoCartao(para);
   const marca = await marcaDaSaida(null);
-  return respostaDePonte(destino, marca.nome, "Pagamento recebido, voltando para o CRM…");
+  // Quem desistiu no Checkout da Stripe não pagou: a ponte não diz "pagamento recebido".
+  const recado = para === "stripe-cancelado" ? "Voltando para o CRM…" : "Pagamento recebido, voltando para o CRM…";
+  return respostaDePonte(destino, marca.nome, recado);
 }

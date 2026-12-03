@@ -26,6 +26,7 @@ import {
   BotaoDeReprocessarEvento,
   FormularioDeCancelarPedido,
 } from "./_client";
+import { PrecoEmDolar } from "./_preco-em-dolar";
 
 export const metadata = { title: "Cobrança (Asaas)" };
 export const dynamic = "force-dynamic";
@@ -123,6 +124,22 @@ export default async function CobrancaPage({ searchParams }: CobrancaPageProps) 
     eventosAsaas(admin, { resultado: resultado || undefined }),
     contadoresDeAlarmeAsaas(admin),
   ]);
+
+  // D-253 (1130): preço em USD por plano, cobrado pela Stripe das empresas dos EUA. Vazio até o dono decidir.
+  const { data: linhasUsd } = await admin
+    .from("billing_plans")
+    .select("code, price_monthly_usd_cents, price_semiannual_usd_cents, price_yearly_usd_cents")
+    .eq("active", true);
+  const precosUsd = new Map(
+    ((linhasUsd ?? []) as Array<{
+      code: string;
+      price_monthly_usd_cents: number | null;
+      price_semiannual_usd_cents: number | null;
+      price_yearly_usd_cents: number | null;
+    }>).map((l) => [l.code, l]),
+  );
+  const dolares = (c: number | null | undefined) =>
+    c == null ? t("não definido") : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(c / 100);
 
   const formatarData = (iso: string | null) =>
     iso ? new Date(iso).toLocaleString(tagDoIdioma, { timeZone: FUSO_SP }) : "-";
@@ -249,6 +266,7 @@ export default async function CobrancaPage({ searchParams }: CobrancaPageProps) 
                   <TableHead>{t("Preço mensal")}</TableHead>
                   <TableHead>{t("Preço semestral")}</TableHead>
                   <TableHead>{t("Preço anual")}</TableHead>
+                  <TableHead>{t("Preço em USD (Stripe, EUA)")}</TableHead>
                   {podeEscrever && <TableHead />}
                 </TableRow>
               </TableHeader>
@@ -267,6 +285,20 @@ export default async function CobrancaPage({ searchParams }: CobrancaPageProps) 
                     </TableCell>
                     <TableCell>
                       {p.priceYearlyCents === null ? t("não definido") : formatCentsBRL(p.priceYearlyCents)}
+                    </TableCell>
+                    <TableCell className="space-y-1">
+                      <p className="text-xs text-muted-foreground">
+                        {dolares(precosUsd.get(p.code)?.price_monthly_usd_cents)} / {dolares(precosUsd.get(p.code)?.price_semiannual_usd_cents)} /{" "}
+                        {dolares(precosUsd.get(p.code)?.price_yearly_usd_cents)}
+                      </p>
+                      {podeEscrever && (
+                        <PrecoEmDolar
+                          planCode={p.code}
+                          mensal={precosUsd.get(p.code)?.price_monthly_usd_cents ?? null}
+                          semestral={precosUsd.get(p.code)?.price_semiannual_usd_cents ?? null}
+                          anual={precosUsd.get(p.code)?.price_yearly_usd_cents ?? null}
+                        />
+                      )}
                     </TableCell>
                     {podeEscrever && (
                       <TableCell>

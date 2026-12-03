@@ -1878,6 +1878,11 @@ export const AUDIT_ACTIONS = [
   // "no chat, a etiqueta vai para o contato"). Uma linha por instalação, com
   // as contagens; é também a marca que impede a cópia de rodar de novo.
   "contact.etiquetas_da_conversa_levadas_ao_contato",
+  // 1130 (D-253): planos pela Stripe para empresas dos EUA.
+  "billing.stripe_checkout_created",
+  "billing.stripe_portal_opened",
+  "billing.stripe_event_applied",
+  "billing.plan_usd_price_set",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

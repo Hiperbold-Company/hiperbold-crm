@@ -35,8 +35,12 @@ import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
+import { provedorDosPlanos } from "@/lib/billing/stripe/provedor";
+
 import { dadosDaCompraDePlano } from "./_dados";
+import { dadosDaAssinaturaPelaStripe } from "./_dados-stripe";
 import { AssinarOuComprarClient } from "./_client";
+import { AssinarPelaStripeClient } from "./_stripe-client";
 
 export const metadata = { title: "Assinar" };
 export const dynamic = "force-dynamic";
@@ -61,6 +65,13 @@ export default async function AssinarPage() {
   }
 
   const admin = createAdminClient();
+
+  // D-253: empresa dos EUA assina pela Stripe (USD, sem CPF/CNPJ); o resto segue no Asaas abaixo.
+  const { data: org } = await admin.from("organizations").select("country").eq("id", activeOrg.orgId).maybeSingle();
+  if (provedorDosPlanos((org as { country?: string | null } | null)?.country) === "stripe") {
+    const dadosStripe = await dadosDaAssinaturaPelaStripe(admin, activeOrg.orgId, logger);
+    return <AssinarPelaStripeClient {...dadosStripe} />;
+  }
 
   let habilitado = false;
   let erroConfiguracao = false;

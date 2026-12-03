@@ -337,7 +337,9 @@ describe("verificarWebhook", () => {
   });
 
   it("a comparação é em tempo constante (timingSafeEqual), nunca === entre strings", () => {
-    const fonte = readFileSync(join(__dirname, "stripe.ts"), "utf8");
+    // A conferência do HMAC mudou para o genérico (`lib/stripe/comum.ts`), que serve também aos planos.
+    const fonte = readFileSync(join(__dirname, "../../stripe/comum.ts"), "utf8");
+    expect(readFileSync(join(__dirname, "stripe.ts"), "utf8")).toContain("assinaturaStripeValida(");
     expect(fonte).toContain("timingSafeEqual(");
     expect(fonte).not.toMatch(/===\s*esperada|esperada\s*===/);
   });
