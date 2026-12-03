@@ -1,4 +1,5 @@
 import type { VariaveisDoModelo } from "@/lib/channels/meta/variaveis-do-fluxo";
+import { instanteDoBanco } from "@/lib/tempo/agora";
 import type { JobClaim } from "@/lib/agent-engine/queue/claim";
 import { negocioDaExecucao } from "@/lib/automacoes/fatos";
 import { motivoDoNegocioPerdido } from "@/lib/leads/motivo-da-perda";
@@ -2080,7 +2081,7 @@ export function createSupabaseAdminClient(
           row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
             ? (row.payload as Record<string, unknown>)
             : null,
-        created_at: typeof row.created_at === "string" ? row.created_at : null,
+        created_at: instanteDoBanco(row.created_at),
       }));
     },
     async insertEnrollmentEvent(event) {

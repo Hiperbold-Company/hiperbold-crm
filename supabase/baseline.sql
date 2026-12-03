@@ -5029,7 +5029,6 @@ grant execute on function public.fn_mark_conversation_message(uuid, text, text, 
 
 drop policy if exists "tenant_isolation_crm_pipelines_all" on public.crm_pipelines;
 drop policy if exists "crm_pipelines_select" on public.crm_pipelines;
-drop policy if exists "crm_pipelines_manager_write" on public.crm_pipelines;
 
 create policy "crm_pipelines_select" on public.crm_pipelines
   for select using (
@@ -5037,21 +5036,10 @@ create policy "crm_pipelines_select" on public.crm_pipelines
     or public.fn_is_platform_admin()
   );
 
-create policy "crm_pipelines_manager_write" on public.crm_pipelines
-  using (
-    public.fn_is_platform_admin_full()
-    or ((organization_id in (select public.fn_user_org_ids()))
-        and public.fn_role_at_least(organization_id, 'manager'))
-  )
-  with check (
-    public.fn_is_platform_admin_full()
-    or ((organization_id in (select public.fn_user_org_ids()))
-        and public.fn_role_at_least(organization_id, 'manager'))
-  );
+-- `crm_pipelines_manager_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1097 do apêndice.
 
 drop policy if exists "tenant_isolation_crm_stages_all" on public.crm_stages;
 drop policy if exists "crm_stages_select" on public.crm_stages;
-drop policy if exists "crm_stages_manager_write" on public.crm_stages;
 
 create policy "crm_stages_select" on public.crm_stages
   for select using (
@@ -5059,17 +5047,7 @@ create policy "crm_stages_select" on public.crm_stages
     or public.fn_is_platform_admin()
   );
 
-create policy "crm_stages_manager_write" on public.crm_stages
-  using (
-    public.fn_is_platform_admin_full()
-    or ((organization_id in (select public.fn_user_org_ids()))
-        and public.fn_role_at_least(organization_id, 'manager'))
-  )
-  with check (
-    public.fn_is_platform_admin_full()
-    or ((organization_id in (select public.fn_user_org_ids()))
-        and public.fn_role_at_least(organization_id, 'manager'))
-  );
+-- `crm_stages_manager_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1097 do apêndice.
 
 drop policy if exists "conversations_tenant_isolation_all" on public.conversations;
 drop policy if exists "conversations_agent_write" on public.conversations;
@@ -15934,7 +15912,7 @@ alter table public.calendar_appointments enable row level security;
 drop policy if exists tenant_isolation_calendar_appointments_all on public.calendar_appointments;
 drop policy if exists calendar_appointments_select on public.calendar_appointments;
 -- as policies desta tabela nascem no apendice (migration 0680), que as recria desde a origem.
-drop policy if exists calendar_appointments_write on public.calendar_appointments;
+-- `calendar_appointments_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1098 do apêndice.
 revoke all on public.calendar_appointments from anon;
 
 -- ─── as exceções: a agenda é de quem a vive ───────────────────────────────
@@ -18250,7 +18228,7 @@ alter table public.crm_tasks enable row level security;
 
 -- as policies desta tabela nascem no apendice (migration 0680), que as recria desde a origem.
 drop policy if exists crm_tasks_select on public.crm_tasks;
-drop policy if exists crm_tasks_write on public.crm_tasks;
+-- `crm_tasks_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1097 do apêndice.
 -- `ALTER DEFAULT PRIVILEGES ... GRANT ALL ON TABLES TO anon` do baseline alcança
 -- TODA tabela criada depois dele — inclusive esta. Sem o revoke, as tarefas da
 -- organização ficam legíveis pela anon key, que vai para o browser.
@@ -40329,21 +40307,7 @@ create policy crm_proposal_items_select on public.crm_proposal_items
 -- Item só se escreve em RASCUNHO (POST/PATCH/assistente, todos `agent`): o
 -- item de uma proposta enviada é o que o cliente recebeu, e a v2 é clonada
 -- pelo servidor. O `delete` do rascunho leva os itens pela FK, sem RLS.
-drop policy if exists crm_proposal_items_write on public.crm_proposal_items;
-create policy crm_proposal_items_write on public.crm_proposal_items
-  for all
-  using (organization_id in (select public.fn_user_org_ids())
-         and public.fn_role_at_least(organization_id, 'agent')
-         and exists (select 1 from public.crm_proposals p
-                      where p.id = crm_proposal_items.proposal_id
-                        and p.organization_id = crm_proposal_items.organization_id
-                        and p.status = 'rascunho'))
-  with check (organization_id in (select public.fn_user_org_ids())
-              and public.fn_role_at_least(organization_id, 'agent')
-              and exists (select 1 from public.crm_proposals p
-                           where p.id = crm_proposal_items.proposal_id
-                             and p.organization_id = crm_proposal_items.organization_id
-                             and p.status = 'rascunho'));
+-- `crm_proposal_items_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1097 do apêndice.
 
 revoke all on public.crm_proposals from anon;
 revoke all on public.crm_proposal_items from anon;
@@ -55069,24 +55033,7 @@ create policy calendar_appointments_select on public.calendar_appointments
         and public.fn_colegas_podem_mexer_na_agenda(organization_id))
   );
 
-drop policy if exists calendar_appointments_write on public.calendar_appointments;
-create policy calendar_appointments_write on public.calendar_appointments
-  using (
-    public.fn_is_platform_admin_full()
-    or ((organization_id in (select public.fn_user_org_ids()))
-        and public.fn_role_at_least(organization_id, 'agent')
-        and (public.fn_role_at_least(organization_id, 'manager')
-             or public.fn_can_view_appointment(organization_id, owner_user_id)
-             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
-  )
-  with check (
-    public.fn_is_platform_admin_full()
-    or ((organization_id in (select public.fn_user_org_ids()))
-        and public.fn_role_at_least(organization_id, 'agent')
-        and (public.fn_role_at_least(organization_id, 'manager')
-             or public.fn_can_view_appointment(organization_id, owner_user_id)
-             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
-  );
+-- `calendar_appointments_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1098 do apêndice.
 
 -- ─── crm_tasks: leitura e escrita pelo responsável (e por quem criou) ───────
 
@@ -55100,24 +55047,7 @@ create policy crm_tasks_select on public.crm_tasks
         and public.fn_colegas_podem_mexer_na_agenda(organization_id))
   );
 
-drop policy if exists crm_tasks_write on public.crm_tasks;
-create policy crm_tasks_write on public.crm_tasks
-  using (
-    public.fn_is_platform_admin_full()
-    or ((organization_id in (select public.fn_user_org_ids()))
-        and public.fn_role_at_least(organization_id, 'agent')
-        and (public.fn_role_at_least(organization_id, 'manager')
-             or public.fn_can_view_task(organization_id, assigned_to, created_by)
-             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
-  )
-  with check (
-    public.fn_is_platform_admin_full()
-    or ((organization_id in (select public.fn_user_org_ids()))
-        and public.fn_role_at_least(organization_id, 'agent')
-        and (public.fn_role_at_least(organization_id, 'manager')
-             or public.fn_can_view_task(organization_id, assigned_to, created_by)
-             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
-  );
+-- `crm_tasks_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1097 do apêndice.
 
 -- ---- o add_tag junta no UPDATE, sob a trava da linha (migration 0682, #2888) ----
 -- DUAS execuções ao mesmo tempo sobre o mesmo negócio ou contato não se apagam.
@@ -60600,27 +60530,7 @@ create policy tenant_isolation_crm_lead_attachments_select on public.crm_lead_at
       )
   );
 
-drop policy if exists tenant_isolation_crm_lead_attachments_write on public.crm_lead_attachments;
-create policy tenant_isolation_crm_lead_attachments_write on public.crm_lead_attachments
-  for all to authenticated
-  using (
-    organization_id in (select public.fn_user_org_ids())
-      and public.fn_role_at_least(organization_id, 'agent')
-      and exists (
-        select 1 from public.crm_leads l
-         where l.id = crm_lead_attachments.lead_id
-           and l.organization_id = crm_lead_attachments.organization_id
-      )
-  )
-  with check (
-    organization_id in (select public.fn_user_org_ids())
-      and public.fn_role_at_least(organization_id, 'agent')
-      and exists (
-        select 1 from public.crm_leads l
-         where l.id = crm_lead_attachments.lead_id
-           and l.organization_id = crm_lead_attachments.organization_id
-      )
-  );
+-- `tenant_isolation_crm_lead_attachments_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1097 do apêndice.
 
 -- O `alter default privileges` do baseline dá ALL a `anon` em tabela nova.
 revoke all on public.crm_lead_attachments from anon;
@@ -115571,6 +115481,140 @@ comment on column public.channel_sessions.meta_coexistencia is
   'true = o número desta conexão oficial continua no app WhatsApp Business (coexistência): o CRM nunca o registra (POST /register o tiraria do app). Gravada pelo servidor no Cadastro Incorporado; a sessão do PostgREST não a muda. Migration 1090 (D-172).';
 
 create or replace function public.fn_channel_sessions_trava_coexistencia()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if new.meta_coexistencia then
+      raise exception 'a coexistência do número só pode ser gravada pelo servidor' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if new.meta_coexistencia is distinct from old.meta_coexistencia then
+    raise exception 'a coexistência do número só pode ser gravada pelo servidor' using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
+comment on function public.fn_channel_sessions_trava_coexistencia() is
+  '1090 (D-172): recusa à sessão do PostgREST (current_user anon/authenticated) inserir channel_sessions com meta_coexistencia = true ou mudar meta_coexistencia. SECURITY INVOKER de propósito: service_role, a conexão direta e as funções security definer passam. errcode 42501, mensagem fixa.';
+
+revoke execute on function public.fn_channel_sessions_trava_coexistencia() from public, anon, authenticated;
+
+drop trigger if exists trg_channel_sessions_trava_coexistencia on public.channel_sessions;
+create trigger trg_channel_sessions_trava_coexistencia
+  before insert or update of meta_coexistencia
+  on public.channel_sessions
+  for each row
+  execute function public.fn_channel_sessions_trava_coexistencia();
+
+-- ─── 2. A captura durável do histórico do app ─────────────────────────────────
+--
+-- A Meta entrega o histórico (até 180 dias de conversas 1:1) no webhook `history`, em lotes que
+-- podem ter milhares de mensagens, e manda capturar primeiro e processar depois. A sincronização só
+-- pode ser pedida UMA vez, em até 24 h: lote perdido não volta. Por isso a rota do webhook só INSERE
+-- o lote aqui (falha = 5xx, a Meta reentrega) e o cron `meta-history-import` processa em rodadas.
+--
+-- `payload` é o `value` cru do change e carrega conversa de cliente. Ele vive só enquanto o lote
+-- espera: a rodada o esvazia quando o lote termina E quando desiste dele (sobram as contagens em
+-- `resultado`, o erro e o hash). E nenhum lote passa de 30 dias: `fn_podar_lotes_do_historico`,
+-- chamada pelo cron `data-retention`, apaga a linha 30 dias depois de `recebido_em`, processada ou
+-- não — inclusive o lote de empresa parada, que o cron de importação não toca. Por isso a tabela
+-- fica fora da cascata de LGPD e do export: o que é do titular vai para `messages`/`contacts` (que
+-- estão na cascata), e a cópia crua não sobrevive à importação nem ao prazo.
+--
+-- `payload_sha256` (hash do `value`, calculado na captura) com único por organização: a Meta
+-- reentrega o mesmo lote, e o segundo insert vira 23505 = "já capturado" (2xx, sem linha nova).
+-- O hash fica depois que o payload é esvaziado.
+--
+-- Tabela só do servidor: RLS ligada, sem policy e sem grant para anon/authenticated — nenhum membro
+-- lê o lote cru.
+--
+-- `organization_id` e `channel_session_id` vêm do TOKEN do caminho do webhook, nunca do corpo; a FK
+-- composta prende a sessão à mesma organização. `trava_ate` é a reivindicação da rodada (update
+-- condicional): duas rodadas simultâneas não processam o mesmo lote.
+
+create table if not exists public.meta_historico_lotes (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  channel_session_id uuid not null,
+  phone_number_id text,
+  payload jsonb not null,
+  payload_sha256 text,
+  recebido_em timestamptz not null default now(),
+  processado_em timestamptz,
+  tentativas int not null default 0,
+  erro text,
+  trava_ate timestamptz,
+  resultado jsonb,
+  constraint meta_historico_lotes_sessao_fk
+    foreign key (organization_id, channel_session_id)
+    references public.channel_sessions (organization_id, id) on delete cascade
+);
+
+comment on table public.meta_historico_lotes is
+  'Lotes do webhook history (histórico do app WhatsApp Business, coexistência) capturados para o cron meta-history-import processar. Só do servidor. Migration 1090 (D-172).';
+
+create index if not exists meta_historico_lotes_pendentes_idx
+  on public.meta_historico_lotes (recebido_em)
+  where processado_em is null;
+create index if not exists meta_historico_lotes_org_idx
+  on public.meta_historico_lotes (organization_id, recebido_em desc);
+alter table public.meta_historico_lotes add column if not exists payload_sha256 text;
+create unique index if not exists meta_historico_lotes_hash_unique
+  on public.meta_historico_lotes (organization_id, payload_sha256);
+
+alter table public.meta_historico_lotes enable row level security;
+revoke all on public.meta_historico_lotes from public, anon, authenticated;
+grant all on public.meta_historico_lotes to service_role;
+
+-- ─── 3. A poda por idade ─────────────────────────────────────────────────────
+--
+-- 30 dias depois de `recebido_em`, processado ou não (RETENCAO_LOTES_DO_HISTORICO_DIAS em
+-- `lib/retencao/politica.ts`; padrão e piso). Mesmo molde das irmãs (1060): corte no `where`
+-- antes do `limit`, em lote, piso no CORPO. Sem seletor de linha além da idade.
+create or replace function public.fn_podar_lotes_do_historico(
+  p_retencao_dias int default null,
+  p_limite int default 1000
+) returns int
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  -- 30 = padrão e piso (RETENCAO_LOTES_DO_HISTORICO_DIAS).
+  v_dias int := greatest(coalesce(p_retencao_dias, 30), 30);
+  v_limite int := least(greatest(coalesce(p_limite, 1000), 1), 10000);
+  v_corte timestamptz := now() - make_interval(days => v_dias);
+  v_apagadas int;
+begin
+  with vencidos as (
+    select l.id from public.meta_historico_lotes l
+     where l.recebido_em < v_corte
+     order by l.recebido_em limit v_limite
+  )
+  delete from public.meta_historico_lotes l using vencidos v where l.id = v.id;
+  get diagnostics v_apagadas = row_count;
+  return v_apagadas;
+end;
+$$;
+revoke execute on function public.fn_podar_lotes_do_historico(int,int) from public, anon, authenticated;
+grant  execute on function public.fn_podar_lotes_do_historico(int,int) to service_role;
+
+comment on function public.fn_podar_lotes_do_historico(int,int) is
+  '1090 (D-172): poda de meta_historico_lotes por idade (recebido_em), processado ou não, em lote, piso de 30 dias no corpo. Só service_role executa.';
+
+notify pgrst, 'reload schema';
+
 -- ---- vínculo da tarefa do fluxo (migration 1087) ----
 -- Espelho de supabase/migrations/20261203230000_1087_vinculo_da_tarefa_do_fluxo.sql
 -- (porte da 9618 do oficial, #5345). A tarefa criada pelo nó `internal_task`
@@ -115696,16 +115740,12 @@ begin
   end if;
 
   if tg_op = 'INSERT' then
-    if new.meta_coexistencia then
-      raise exception 'a coexistência do número só pode ser gravada pelo servidor' using errcode = '42501';
     if new.followup_enrollment_id is not null or new.followup_node_id is not null then
       raise exception 'o vínculo da tarefa com o fluxo só pode ser gravado pelo servidor' using errcode = '42501';
     end if;
     return new;
   end if;
 
-  if new.meta_coexistencia is distinct from old.meta_coexistencia then
-    raise exception 'a coexistência do número só pode ser gravada pelo servidor' using errcode = '42501';
   if new.followup_enrollment_id is distinct from old.followup_enrollment_id
      or new.followup_node_id is distinct from old.followup_node_id then
     raise exception 'o vínculo da tarefa com o fluxo só pode ser gravado pelo servidor' using errcode = '42501';
@@ -115715,115 +115755,6 @@ begin
 end;
 $$;
 
-comment on function public.fn_channel_sessions_trava_coexistencia() is
-  '1090 (D-172): recusa à sessão do PostgREST (current_user anon/authenticated) inserir channel_sessions com meta_coexistencia = true ou mudar meta_coexistencia. SECURITY INVOKER de propósito: service_role, a conexão direta e as funções security definer passam. errcode 42501, mensagem fixa.';
-
-revoke execute on function public.fn_channel_sessions_trava_coexistencia() from public, anon, authenticated;
-
-drop trigger if exists trg_channel_sessions_trava_coexistencia on public.channel_sessions;
-create trigger trg_channel_sessions_trava_coexistencia
-  before insert or update of meta_coexistencia
-  on public.channel_sessions
-  for each row
-  execute function public.fn_channel_sessions_trava_coexistencia();
-
--- ─── 2. A captura durável do histórico do app ─────────────────────────────────
---
--- A Meta entrega o histórico (até 180 dias de conversas 1:1) no webhook `history`, em lotes que
--- podem ter milhares de mensagens, e manda capturar primeiro e processar depois. A sincronização só
--- pode ser pedida UMA vez, em até 24 h: lote perdido não volta. Por isso a rota do webhook só INSERE
--- o lote aqui (falha = 5xx, a Meta reentrega) e o cron `meta-history-import` processa em rodadas.
---
--- `payload` é o `value` cru do change e carrega conversa de cliente. Ele vive só enquanto o lote
--- espera: a rodada o esvazia quando o lote termina E quando desiste dele (sobram as contagens em
--- `resultado`, o erro e o hash). E nenhum lote passa de 30 dias: `fn_podar_lotes_do_historico`,
--- chamada pelo cron `data-retention`, apaga a linha 30 dias depois de `recebido_em`, processada ou
--- não — inclusive o lote de empresa parada, que o cron de importação não toca. Por isso a tabela
--- fica fora da cascata de LGPD e do export: o que é do titular vai para `messages`/`contacts` (que
--- estão na cascata), e a cópia crua não sobrevive à importação nem ao prazo.
---
--- `payload_sha256` (hash do `value`, calculado na captura) com único por organização: a Meta
--- reentrega o mesmo lote, e o segundo insert vira 23505 = "já capturado" (2xx, sem linha nova).
--- O hash fica depois que o payload é esvaziado.
---
--- Tabela só do servidor: RLS ligada, sem policy e sem grant para anon/authenticated — nenhum membro
--- lê o lote cru.
---
--- `organization_id` e `channel_session_id` vêm do TOKEN do caminho do webhook, nunca do corpo; a FK
--- composta prende a sessão à mesma organização. `trava_ate` é a reivindicação da rodada (update
--- condicional): duas rodadas simultâneas não processam o mesmo lote.
-
-create table if not exists public.meta_historico_lotes (
-  id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references public.organizations(id) on delete cascade,
-  channel_session_id uuid not null,
-  phone_number_id text,
-  payload jsonb not null,
-  payload_sha256 text,
-  recebido_em timestamptz not null default now(),
-  processado_em timestamptz,
-  tentativas int not null default 0,
-  erro text,
-  trava_ate timestamptz,
-  resultado jsonb,
-  constraint meta_historico_lotes_sessao_fk
-    foreign key (organization_id, channel_session_id)
-    references public.channel_sessions (organization_id, id) on delete cascade
-);
-
-comment on table public.meta_historico_lotes is
-  'Lotes do webhook history (histórico do app WhatsApp Business, coexistência) capturados para o cron meta-history-import processar. Só do servidor. Migration 1090 (D-172).';
-
-create index if not exists meta_historico_lotes_pendentes_idx
-  on public.meta_historico_lotes (recebido_em)
-  where processado_em is null;
-create index if not exists meta_historico_lotes_org_idx
-  on public.meta_historico_lotes (organization_id, recebido_em desc);
-alter table public.meta_historico_lotes add column if not exists payload_sha256 text;
-create unique index if not exists meta_historico_lotes_hash_unique
-  on public.meta_historico_lotes (organization_id, payload_sha256);
-
-alter table public.meta_historico_lotes enable row level security;
-revoke all on public.meta_historico_lotes from public, anon, authenticated;
-grant all on public.meta_historico_lotes to service_role;
-
--- ─── 3. A poda por idade ─────────────────────────────────────────────────────
---
--- 30 dias depois de `recebido_em`, processado ou não (RETENCAO_LOTES_DO_HISTORICO_DIAS em
--- `lib/retencao/politica.ts`; padrão e piso). Mesmo molde das irmãs (1060): corte no `where`
--- antes do `limit`, em lote, piso no CORPO. Sem seletor de linha além da idade.
-create or replace function public.fn_podar_lotes_do_historico(
-  p_retencao_dias int default null,
-  p_limite int default 1000
-) returns int
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  -- 30 = padrão e piso (RETENCAO_LOTES_DO_HISTORICO_DIAS).
-  v_dias int := greatest(coalesce(p_retencao_dias, 30), 30);
-  v_limite int := least(greatest(coalesce(p_limite, 1000), 1), 10000);
-  v_corte timestamptz := now() - make_interval(days => v_dias);
-  v_apagadas int;
-begin
-  with vencidos as (
-    select l.id from public.meta_historico_lotes l
-     where l.recebido_em < v_corte
-     order by l.recebido_em limit v_limite
-  )
-  delete from public.meta_historico_lotes l using vencidos v where l.id = v.id;
-  get diagnostics v_apagadas = row_count;
-  return v_apagadas;
-end;
-$$;
-revoke execute on function public.fn_podar_lotes_do_historico(int,int) from public, anon, authenticated;
-grant  execute on function public.fn_podar_lotes_do_historico(int,int) to service_role;
-
-comment on function public.fn_podar_lotes_do_historico(int,int) is
-  '1090 (D-172): poda de meta_historico_lotes por idade (recebido_em), processado ou não, em lote, piso de 30 dias no corpo. Só service_role executa.';
-
-notify pgrst, 'reload schema';
 comment on function public.fn_crm_tasks_vinculo_do_fluxo_so_pelo_servidor() is
   '1096: recusa à sessão do PostgREST (current_user anon/authenticated) inserir crm_tasks com followup_enrollment_id ou followup_node_id preenchido, e mudar qualquer um dos dois. SECURITY INVOKER de propósito: service_role e a conexão direta passam. errcode 42501, mensagem fixa.';
 
@@ -115841,6 +115772,240 @@ create trigger trg_crm_tasks_vinculo_do_fluxo_so_pelo_servidor
 create index if not exists crm_tasks_followup_enrollment_id_idx
   on public.crm_tasks (followup_enrollment_id)
   where followup_enrollment_id is not null;
+
+-- ---- #5422: a leitura do bloco do CRM deixa de pagar a regra de escrita (migration 1097, fork Hiperbold, porte da 9620 do oficial) ----
+-- `for all` também vale para SELECT. A escrita vira insert/update/delete com a MESMA expressão; `_write`
+-- fica com o UPDATE. Num bloco só: o update.sh reaplica sem ON_ERROR_STOP e em autocommit, e um `create`
+-- que falhasse depois do `drop` deixaria a tabela sem regra de escrita. A `for all` antiga não nasce mais
+-- no corpo (não se constrói o que se derruba). Tabelas: crm_pipelines, crm_stages, crm_tasks,
+-- crm_proposal_items, crm_lead_attachments.
+do $p1097$ begin
+drop policy if exists crm_pipelines_manager_write on public.crm_pipelines;
+create policy crm_pipelines_manager_write on public.crm_pipelines
+  for update using (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'manager'))
+  ) with check (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'manager'))
+  );
+
+drop policy if exists crm_pipelines_manager_insert on public.crm_pipelines;
+create policy crm_pipelines_manager_insert on public.crm_pipelines
+  for insert with check (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'manager'))
+  );
+
+drop policy if exists crm_pipelines_manager_delete on public.crm_pipelines;
+create policy crm_pipelines_manager_delete on public.crm_pipelines
+  for delete using (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'manager'))
+  );
+
+drop policy if exists crm_stages_manager_write on public.crm_stages;
+create policy crm_stages_manager_write on public.crm_stages
+  for update using (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'manager'))
+  ) with check (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'manager'))
+  );
+
+drop policy if exists crm_stages_manager_insert on public.crm_stages;
+create policy crm_stages_manager_insert on public.crm_stages
+  for insert with check (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'manager'))
+  );
+
+drop policy if exists crm_stages_manager_delete on public.crm_stages;
+create policy crm_stages_manager_delete on public.crm_stages
+  for delete using (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'manager'))
+  );
+
+drop policy if exists crm_tasks_write on public.crm_tasks;
+create policy crm_tasks_write on public.crm_tasks
+  for update using (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'agent')
+        and (public.fn_role_at_least(organization_id, 'manager')
+             or public.fn_can_view_task(organization_id, assigned_to, created_by)
+             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
+  ) with check (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'agent')
+        and (public.fn_role_at_least(organization_id, 'manager')
+             or public.fn_can_view_task(organization_id, assigned_to, created_by)
+             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
+  );
+
+drop policy if exists crm_tasks_insert on public.crm_tasks;
+create policy crm_tasks_insert on public.crm_tasks
+  for insert with check (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'agent')
+        and (public.fn_role_at_least(organization_id, 'manager')
+             or public.fn_can_view_task(organization_id, assigned_to, created_by)
+             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
+  );
+
+drop policy if exists crm_tasks_delete on public.crm_tasks;
+create policy crm_tasks_delete on public.crm_tasks
+  for delete using (
+    public.fn_is_platform_admin_full()
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'agent')
+        and (public.fn_role_at_least(organization_id, 'manager')
+             or public.fn_can_view_task(organization_id, assigned_to, created_by)
+             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
+  );
+
+drop policy if exists crm_proposal_items_write on public.crm_proposal_items;
+create policy crm_proposal_items_write on public.crm_proposal_items
+  for update using (
+    organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'agent')
+      and exists (select 1 from public.crm_proposals p
+                   where p.id = crm_proposal_items.proposal_id
+                     and p.organization_id = crm_proposal_items.organization_id
+                     and p.status = 'rascunho')
+  ) with check (
+    organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'agent')
+      and exists (select 1 from public.crm_proposals p
+                   where p.id = crm_proposal_items.proposal_id
+                     and p.organization_id = crm_proposal_items.organization_id
+                     and p.status = 'rascunho')
+  );
+
+drop policy if exists crm_proposal_items_insert on public.crm_proposal_items;
+create policy crm_proposal_items_insert on public.crm_proposal_items
+  for insert with check (
+    organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'agent')
+      and exists (select 1 from public.crm_proposals p
+                   where p.id = crm_proposal_items.proposal_id
+                     and p.organization_id = crm_proposal_items.organization_id
+                     and p.status = 'rascunho')
+  );
+
+drop policy if exists crm_proposal_items_delete on public.crm_proposal_items;
+create policy crm_proposal_items_delete on public.crm_proposal_items
+  for delete using (
+    organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'agent')
+      and exists (select 1 from public.crm_proposals p
+                   where p.id = crm_proposal_items.proposal_id
+                     and p.organization_id = crm_proposal_items.organization_id
+                     and p.status = 'rascunho')
+  );
+
+drop policy if exists tenant_isolation_crm_lead_attachments_write on public.crm_lead_attachments;
+create policy tenant_isolation_crm_lead_attachments_write on public.crm_lead_attachments
+  for update to authenticated using (
+    organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'agent')
+      and exists (
+        select 1 from public.crm_leads l
+         where l.id = crm_lead_attachments.lead_id
+           and l.organization_id = crm_lead_attachments.organization_id
+      )
+  ) with check (
+    organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'agent')
+      and exists (
+        select 1 from public.crm_leads l
+         where l.id = crm_lead_attachments.lead_id
+           and l.organization_id = crm_lead_attachments.organization_id
+      )
+  );
+
+drop policy if exists tenant_isolation_crm_lead_attachments_insert on public.crm_lead_attachments;
+create policy tenant_isolation_crm_lead_attachments_insert on public.crm_lead_attachments
+  for insert to authenticated with check (
+    organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'agent')
+      and exists (
+        select 1 from public.crm_leads l
+         where l.id = crm_lead_attachments.lead_id
+           and l.organization_id = crm_lead_attachments.organization_id
+      )
+  );
+
+drop policy if exists tenant_isolation_crm_lead_attachments_delete on public.crm_lead_attachments;
+create policy tenant_isolation_crm_lead_attachments_delete on public.crm_lead_attachments
+  for delete to authenticated using (
+    organization_id in (select public.fn_user_org_ids())
+      and public.fn_role_at_least(organization_id, 'agent')
+      and exists (
+        select 1 from public.crm_leads l
+         where l.id = crm_lead_attachments.lead_id
+           and l.organization_id = crm_lead_attachments.organization_id
+      )
+  );
+end $p1097$;
+
+-- ---- #5422: a leitura dos agendamentos deixa de pagar a regra de escrita (migration 1098, fork Hiperbold, porte da 9613 do oficial) ----
+-- A parte de calendar_appointments que ficou fora da 1094. Mesmo molde: a MESMA expressão vira
+-- insert/update/delete, `_write` fica com o UPDATE, num bloco só. A `for all` antiga não nasce mais no
+-- corpo nem no bloco da 0680. As restritivas `service_appointments_native_*` não mudam.
+do $p1098$ begin
+drop policy if exists calendar_appointments_write on public.calendar_appointments;
+create policy calendar_appointments_write on public.calendar_appointments
+  for update using (
+    (select public.fn_is_platform_admin_full())
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'agent')
+        and (public.fn_role_at_least(organization_id, 'manager')
+             or public.fn_can_view_appointment(organization_id, owner_user_id)
+             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
+  ) with check (
+    (select public.fn_is_platform_admin_full())
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'agent')
+        and (public.fn_role_at_least(organization_id, 'manager')
+             or public.fn_can_view_appointment(organization_id, owner_user_id)
+             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
+  );
+
+drop policy if exists calendar_appointments_insert on public.calendar_appointments;
+create policy calendar_appointments_insert on public.calendar_appointments
+  for insert with check (
+    (select public.fn_is_platform_admin_full())
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'agent')
+        and (public.fn_role_at_least(organization_id, 'manager')
+             or public.fn_can_view_appointment(organization_id, owner_user_id)
+             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
+  );
+
+drop policy if exists calendar_appointments_delete on public.calendar_appointments;
+create policy calendar_appointments_delete on public.calendar_appointments
+  for delete using (
+    (select public.fn_is_platform_admin_full())
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'agent')
+        and (public.fn_role_at_least(organization_id, 'manager')
+             or public.fn_can_view_appointment(organization_id, owner_user_id)
+             or public.fn_colegas_podem_mexer_na_agenda(organization_id)))
+  );
+end $p1098$;
 
 -- ---- campanha com imagem: a poda (migration 1091, parte da função) ----
 -- Espelho da função de supabase/migrations/20261204130000_1091_campanha_com_imagem.sql. ACIMA da
