@@ -45,6 +45,7 @@ import {
   lerTelefoneDeFichaVazia,
   registrarTelefoneAplicadoNaTimeline,
 } from "@/lib/contacts/telefone-aplicado";
+import { resolverAvisoDeTrocaDeEmail } from "@/lib/contacts/aviso-de-troca-de-email";
 import { logger } from "@/lib/logger";
 import { PHONE_REGEX } from "@/lib/schemas/contacts";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -460,6 +461,11 @@ export async function vencePropostasDeDado(
       .eq("status", "pending");
     if (upErr) continue;
     r.vencidas += 1;
+    // Vencer também fecha o aviso da troca de e-mail (migration 1077): aberto, ele calaria a
+    // próxima troca do mesmo contato. Nunca lança.
+    if (p.campo === "email") {
+      await resolverAvisoDeTrocaDeEmail(db, { organizationId, contactId: p.contact_id });
+    }
   }
 
   if (r.vencidas > 0) {

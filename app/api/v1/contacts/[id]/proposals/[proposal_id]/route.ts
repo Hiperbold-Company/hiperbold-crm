@@ -21,6 +21,20 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * (`lgpd_anonymization_irreversible`), já faz o merge de consentimento por
  * finalidade e já emite o audit com `old_`/`new_`. Escrever direto aqui
  * duplicaria as três regras — e a cópia é que fica para trás.
+ *
+ * ⚠️ SÓ METADADO em `contact.field_confirmed` / `contact.field_rejected`.
+ *
+ * O `from/to` da L-06 ("quando a mutação commita") é a linha `contact.updated`
+ * que o `patchContactHandler` grava no aceite. Recusa não é mutação. Copiar o
+ * valor para estas duas ações criava uma segunda cópia permanente do dado
+ * pessoal num log que a anonimização não alcança — a mesma regra da família
+ * `lead.field_*` (#3415, `lib/audit/actions.ts`). O valor continua na linha da
+ * proposta, que a cascata da LGPD apaga.
+ *
+ * ⚠️ DECIDIR FECHA O AVISO DA CENTRAL (`troca_de_email_proposta`, migration
+ * 1077), logo depois do UPDATE e antes de qualquer ramo: o índice único parcial
+ * permite um item não resolvido por contato, e item que ficasse aberto calaria
+ * o aviso da próxima troca.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -30,7 +44,9 @@ import { patchContactHandler } from "@/app/api/v1/contacts/_handler";
 import { ApiError } from "@/lib/api/types";
 import { fail, ok, falhaInterna } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { resolverAvisoDeTrocaDeEmail } from "@/lib/contacts/aviso-de-troca-de-email";
 import { requireRole } from "@/lib/auth/require-role";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -117,6 +133,13 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
 
   const p = decidida as PropostaDecidida;
 
+  // A proposta está decidida a partir daqui, mesmo que a escrita do aceite seja
+  // barrada abaixo (403 de anonimizado): o aviso fecha agora. Cliente de serviço
+  // com `organization_id` explícito, como a própria Central; nunca lança.
+  if (p.campo === "email") {
+    await resolverAvisoDeTrocaDeEmail(createAdminClient(), { organizationId: orgId, contactId });
+  }
+
   if (decision === "dismiss") {
     await audit({
       action: "contact.field_rejected",
@@ -128,11 +151,10 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       metadata: {
         proposal_id: p.id,
         campo: p.campo,
-        // O valor recusado entra no audit porque é o que permite entender o
-        // padrão de erro da IA depois — e ele já estava no banco de qualquer
-        // forma, na linha da proposta.
-        valor_recusado: p.valor_proposto,
-        motivo: motivo ?? null,
+        tinha_valor_anterior: p.valor_anterior !== null,
+        // O valor recusado e o motivo (texto livre) ficam na linha da proposta
+        // (`valor_proposto`, `motivo_recusa`), que a LGPD alcança; aqui só o sinal.
+        tem_motivo: Boolean(motivo?.trim()),
       },
     });
     return ok({ decision: "dismissed", campo: p.campo }, { requestId });
@@ -185,11 +207,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     metadata: {
       proposal_id: p.id,
       campo: p.campo,
-      // O par que a L-06 exige, tirado da PROPOSTA: `valor_anterior` foi
-      // capturado quando ela nasceu, então existe mesmo que o campo tenha
-      // mudado no meio do caminho.
-      old_value: p.valor_anterior,
-      new_value: p.valor_proposto,
+      // Sem o par: o `from/to` da L-06 é o `contact.updated` que o handler acabou
+      // de gravar. O par da proposta segue em `contact_field_proposals`.
+      tinha_valor_anterior: p.valor_anterior !== null,
       legal_basis: "L-05 transactional (dado informado pelo titular em atendimento iniciado por ele)",
     },
   });

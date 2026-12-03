@@ -17,6 +17,10 @@
  *    contato (`uq_contact_field_proposals_uma_viva`), é um item por proposta enquanto ela espera.
  *    O 23505 é "já existe".
  *  - NUNCA lança: o aviso não muda o desfecho da ferramenta; falha vai ao log.
+ *  - FECHA quando a proposta de e-mail sai de `pending` (`resolverAvisoDeTrocaDeEmail`): confirmada
+ *    ou recusada (`app/api/v1/contacts/[id]/proposals/[proposal_id]/route.ts`) ou vencida
+ *    (`vencePropostasDeDado`). Sem isso o item ficava aberto para sempre e, pelo índice único, a
+ *    próxima troca do mesmo contato não abria aviso nenhum (o 23505 era lido como "já existe").
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -54,6 +58,34 @@ export async function abrirAvisoDeTrocaDeEmail(
     if (error && (error as { code?: string }).code !== "23505") throw new Error(error.message);
   } catch (err) {
     logger.error("[contato.troca-de-email] item na Central não foi aberto", {
+      organization_id: alvo.organizationId,
+      contact_id: alvo.contactId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * Resolve o item `troca_de_email_proposta` não resolvido do contato (`open` ou `ack`: o índice cobre
+ * os dois). Quem decidiu fica no audit da decisão; aqui, `status` + `resolved_at`, como os demais
+ * avisos de servidor. `organization_id` explícito: quem chama passa o cliente de serviço. Nunca lança.
+ */
+export async function resolverAvisoDeTrocaDeEmail(
+  db: SupabaseClient,
+  alvo: { organizationId: string; contactId: string },
+): Promise<void> {
+  try {
+    const { error } = await db
+      .from("agent_inbox_items")
+      .update({ status: "resolved", resolved_at: new Date().toISOString() })
+      .eq("organization_id", alvo.organizationId)
+      .eq("kind", KIND_TROCA_DE_EMAIL_PROPOSTA)
+      .eq("ref_kind", "contact")
+      .eq("ref_id", alvo.contactId)
+      .neq("status", "resolved");
+    if (error) throw new Error(error.message);
+  } catch (err) {
+    logger.error("[contato.troca-de-email] item na Central não foi resolvido", {
       organization_id: alvo.organizationId,
       contact_id: alvo.contactId,
       error: err instanceof Error ? err.message : String(err),
