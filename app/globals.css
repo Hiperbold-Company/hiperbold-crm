@@ -12095,6 +12095,27 @@
 }
 /* redesign: fase 16 — fim ─────────────────────── */
 
+/* redesign: d172 coexistência ───────────────────────────────
+   Número oficial em coexistência com o app WhatsApp Business (D-172): no lugar
+   do botão "Registrar", um aviso informativo. Reaproveita a `nota` dos diálogos
+   (fundo accent-soft, 13px); aqui só o ícone do celular ganha a cor e o
+   alinhamento com a primeira linha. Desligado, nada casa.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-dialogos="nota"]:has(> svg) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+}
+[data-redesign="ligado"] [data-rd-dialogos="nota"]:has(> svg) > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--color-accent);
+}
+/* redesign: d172 coexistência — fim ─────────────────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela
