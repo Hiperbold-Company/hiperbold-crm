@@ -149,7 +149,7 @@ describe("salvar a regra de etapa parada não perde o filtro", () => {
     // Sem este caso, um payload que ignorasse o formulário e devolvesse a
     // configuração guardada inteira passaria no caso acima.
     montar(REGRA_DA_ETAPA);
-    fireEvent.change(screen.getByLabelText("Depois de N dias"), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText("Depois de"), { target: { value: "30" } });
 
     const payload = await salvar();
 
@@ -319,11 +319,12 @@ describe("a gaveta do contato novo grava o limite de uma vez por contato", () =>
 });
 
 /**
- * #5356 (parte 2) — a regra de silêncio em HORAS, gravada pela API. A tela não
- * tem seletor de unidade: o campo "N dias" abre vazio. Salvar sem mexer tem de
- * manter as horas; digitar dias troca a unidade. Sem isto, o merge mandava
- * `horas` + `dias: NaN` e o schema recusava as duas formas: a regra não era
- * mais salvável pela tela.
+ * #5356 (parte 2) + fase 15 — a regra de silêncio em HORAS. A tela abre a regra
+ * em horas com o número e a unidade que o motor usa (seletor Horas | Dias, só no
+ * silêncio do cliente). Salvar sem mexer mantém as horas; trocar para Dias grava
+ * dias e larga as horas; trocar a direção para a equipe converte para dias,
+ * arredondando para cima. Antes do seletor, o merge mandava `horas` + `dias: NaN`
+ * e o schema recusava as duas formas: a regra não era mais salvável pela tela.
  */
 describe("salvar a regra de silêncio em horas", () => {
   const REGRA_EM_HORAS: AutomationRuleRow = {
@@ -334,7 +335,8 @@ describe("salvar a regra de silêncio em horas", () => {
 
   it("⭐ abrir e salvar sem mexer mantém as 12 horas e não inventa dias", async () => {
     montar(REGRA_EM_HORAS);
-    expect(screen.getByLabelText("Depois de N dias")).toHaveValue(null);
+    expect(screen.getByLabelText("Depois de")).toHaveValue(12);
+    expect(screen.getByRole("button", { name: "Horas" })).toHaveAttribute("aria-pressed", "true");
 
     const payload = await salvar();
 
@@ -342,13 +344,22 @@ describe("salvar a regra de silêncio em horas", () => {
     expect(payload.trigger_config).not.toHaveProperty("dias");
   });
 
-  it("digitar dias troca a unidade: grava dias e larga as horas", async () => {
+  it("trocar para Dias grava dias e larga as horas", async () => {
     montar(REGRA_EM_HORAS);
-    fireEvent.change(screen.getByLabelText("Depois de N dias"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Dias" }));
+    fireEvent.change(screen.getByLabelText("Depois de"), { target: { value: "2" } });
 
     const payload = await salvar();
 
     expect(payload.trigger_config.dias).toBe(2);
     expect(payload.trigger_config).not.toHaveProperty("horas");
+  });
+
+  it("horas digitadas fora de 12 a 72 mostram o erro no campo", () => {
+    montar(REGRA_EM_HORAS);
+    fireEvent.change(screen.getByLabelText("Depois de"), { target: { value: "8" } });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Use um número inteiro de 12 a 72.");
+    expect(screen.getByLabelText("Depois de")).toHaveAttribute("aria-invalid", "true");
   });
 });

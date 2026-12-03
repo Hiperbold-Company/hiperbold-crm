@@ -1,28 +1,40 @@
 "use client";
 
 /**
- * A TAG DE CONTATO NOVO NA TELA DE TAGS (porte da 1.132.0 do oficial, #5558;
- * ideia do #5441). Visual atual; o v2 vem do chat de design.
+ * A ETIQUETA DE CONTATO NOVO NA TELA DE TAGS (porte da 1.132.0 do oficial, #5558;
+ * ideia do #5441), com o controle da fase 15 do design.
  *
- * Um campo só: o nome da tag. Vazio = desligado, que é como toda organização
- * nasce. Quem aplica a tag é o banco, ao criar a ficha (migration 1086); o
- * texto de ajuda diz de onde vêm as fichas novas e que as antigas ficam como
- * estão, porque "liguei e meus contatos não mudaram" é a primeira dúvida.
+ * O oficial é um campo de texto livre (vazio = desligado). Aqui é um interruptor
+ * mais um seletor das etiquetas que a organização já tem: quem liga não precisa
+ * saber a grafia exata, e a etiqueta escolhida é uma que já aparece nas listas e
+ * nos filtros. O que se grava é a MESMA string do oficial (a ação normaliza:
+ * aparada, minúscula, até 40), e desligar grava vazio.
+ *
+ * Etiqueta gravada que não está na lista (gravada pela API, ou apagada do
+ * vocabulário depois) aparece no seletor como "(fora da lista)", para não sumir
+ * da tela. A comparação usa a forma normalizada dos dois lados.
+ *
+ * Quem aplica a etiqueta é o banco, ao criar a ficha (migration 1086); o texto de
+ * ajuda diz de onde vêm as fichas novas e que as antigas ficam como estão,
+ * porque "liguei e meus contatos não mudaram" é a primeira dúvida.
  */
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { definirTagDeContatoNovo } from "@/app/actions/settings/definirTagDeContatoNovo";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { TAMANHO_MAXIMO_DA_TAG } from "@/lib/contacts/tag-normalizada";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { normalizarTag } from "@/lib/contacts/tag-normalizada";
 import { traduzir } from "@/lib/i18n/dicionario";
 import type { Idioma } from "@/lib/i18n/idiomas";
+import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
 
 const ERRO: Record<string, string> = {
-  validation_failed: "A tag passou do tamanho máximo.",
+  validation_failed: "A etiqueta passou do tamanho máximo.",
   unauthenticated: "Sua sessão expirou. Entre de novo.",
   forbidden_tenant: "Você não está em nenhuma organização ativa.",
   forbidden_role: "Só um gerente ou administrador pode mudar esta opção.",
@@ -30,20 +42,50 @@ const ERRO: Record<string, string> = {
   erro_ao_gravar: "Não consegui gravar agora. Tente de novo em instantes.",
 };
 
-export function TagDeContatoNovoForm({ tag, idioma }: { tag: string | null; idioma: Idioma }) {
+/** As opções do seletor: as etiquetas existentes, normalizadas, sem repetição, em ordem alfabética. */
+export function opcoesDeEtiqueta(existentes: readonly string[]): string[] {
+  const unicas = new Set<string>();
+  for (const crua of existentes) {
+    const tag = normalizarTag(crua);
+    if (tag) unicas.add(tag);
+  }
+  return [...unicas].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+export function TagDeContatoNovoForm({
+  tag,
+  etiquetas,
+  idioma,
+}: {
+  tag: string | null;
+  /** As etiquetas da organização (as mesmas linhas que o painel da tela lê). */
+  etiquetas: readonly string[];
+  idioma: Idioma;
+}) {
+  const rd = useMarcaDosAjustes();
   const t = (texto: string) => traduzir(texto, idioma);
   const router = useRouter();
-  const [texto, setTexto] = useState(tag ?? "");
+  const gravada = tag ? normalizarTag(tag) : "";
+  const [ligado, setLigado] = useState(gravada !== "");
+  const [escolhida, setEscolhida] = useState(gravada);
   const [isPending, startTransition] = useTransition();
+
+  const opcoes = useMemo(() => opcoesDeEtiqueta(etiquetas), [etiquetas]);
+  const foraDaLista = escolhida !== "" && !opcoes.includes(escolhida);
+  const semEtiquetas = opcoes.length === 0 && !foraDaLista;
+  const faltaEscolher = ligado && escolhida === "";
 
   function salvar(evento: React.FormEvent) {
     evento.preventDefault();
+    if (faltaEscolher) return;
     startTransition(async () => {
-      const r = await definirTagDeContatoNovo({ tag: texto });
+      const r = await definirTagDeContatoNovo({ tag: ligado ? escolhida : "" });
       if (r.ok) {
         // Espelha o que o servidor normalizou (aparada, minúscula).
-        setTexto(r.tag ?? "");
-        toast.success(r.tag ? t("Tag de contato novo salva.") : t("Tag de contato novo desligada."));
+        const salva = r.tag ?? "";
+        setEscolhida(salva);
+        setLigado(salva !== "");
+        toast.success(salva ? t("Etiqueta de contato novo salva.") : t("Etiqueta de contato novo desligada."));
         router.refresh();
         return;
       }
@@ -52,32 +94,60 @@ export function TagDeContatoNovoForm({ tag, idioma }: { tag: string | null; idio
   }
 
   return (
-    <Card className="p-6">
+    <Card data-rd-ajustes={rd("secao")} className="p-6">
       <form onSubmit={salvar} className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <h3 className="text-sm font-semibold">{t("Tag para contato novo")}</h3>
+          <h3 className="text-sm font-semibold">{t("Etiqueta para contato novo")}</h3>
           <p className="max-w-2xl text-xs text-muted-foreground">
             {t(
-              "Toda ficha nova recebe esta tag ao nascer: de uma conversa nova no WhatsApp, Instagram ou Messenger, e da importação da agenda do celular ou do histórico de conversas. Contatos que já existem não são tocados.",
+              "Toda ficha nova recebe esta etiqueta ao nascer: de uma conversa nova no WhatsApp, Instagram ou Messenger, e da importação da agenda do celular ou do histórico de conversas. Contatos que já existem não são tocados.",
             )}
           </p>
         </div>
 
-        <div className="flex max-w-sm flex-col gap-2">
-          <Input
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            maxLength={TAMANHO_MAXIMO_DA_TAG}
-            placeholder="novocontato"
-            aria-label={t("Tag para contato novo")}
+        <div className="flex items-center gap-3">
+          <Switch
+            id="etiqueta-de-contato-novo-ligada"
+            checked={ligado}
+            onCheckedChange={setLigado}
+            disabled={isPending}
           />
-          <p className="text-xs text-muted-foreground">
-            {t("Deixe em branco para desligar — o comportamento de antes.")}
-          </p>
+          <Label htmlFor="etiqueta-de-contato-novo-ligada">
+            {t("Marcar toda ficha nova com uma etiqueta")}
+          </Label>
         </div>
 
+        {ligado ? (
+          semEtiquetas ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              {t("Crie uma etiqueta primeiro, no botão Nova etiqueta.")}
+            </p>
+          ) : (
+            <div className="flex max-w-sm flex-col gap-2">
+              <Label htmlFor="etiqueta-de-contato-novo">{t("Etiqueta")}</Label>
+              <Select value={escolhida || undefined} onValueChange={setEscolhida} disabled={isPending}>
+                <SelectTrigger id="etiqueta-de-contato-novo">
+                  <SelectValue placeholder={t("Escolha uma etiqueta")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {foraDaLista ? (
+                    <SelectItem value={escolhida}>
+                      {escolhida} {t("(fora da lista)")}
+                    </SelectItem>
+                  ) : null}
+                  {opcoes.map((opcao) => (
+                    <SelectItem key={opcao} value={opcao}>
+                      {opcao}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )
+        ) : null}
+
         <div>
-          <Button type="submit" disabled={isPending}>
+          <Button type="submit" disabled={isPending || faltaEscolher}>
             {isPending ? t("Salvando…") : t("Salvar")}
           </Button>
         </div>

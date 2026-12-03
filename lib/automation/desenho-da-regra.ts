@@ -33,6 +33,7 @@ import {
   janelaNumaUnidadeSo,
   type DirecaoDoSilencio,
 } from "@/lib/automation/gatilhos-de-tempo";
+import { janelaDaTela, unidadeEfetiva, type UnidadeDoPrazo } from "@/lib/automation/prazo-do-silencio";
 import {
   MENSAGEM_DO_LACO_DE_LEAD,
   MENSAGEM_DO_RODIZIO_FORA_DO_LUGAR,
@@ -129,7 +130,11 @@ export type TelaDoGatilho = {
    */
   repetirAposHoras: string;
   data: { pipeline_id: string; campo: string; dias: string };
-  tempo: { dias: string; direcao: DirecaoDoSilencio; proteger_pela_agenda: boolean };
+  /**
+   * `dias` é o número do prazo como texto; `unidade` diz se são dias ou horas
+   * (horas só no silêncio do cliente, fase 15). Ausente = dias.
+   */
+  tempo: { dias: string; unidade?: UnidadeDoPrazo; direcao: DirecaoDoSilencio; proteger_pela_agenda: boolean };
 };
 
 export type AcaoDaRegra = { type: string; config: Record<string, unknown> };
@@ -268,10 +273,16 @@ export function telaDoGatilho(config: unknown): TelaDoGatilho {
       ? { pipeline_id: data.pipeline_id, campo: data.campo, dias: String(data.dias) }
       : { pipeline_id: "", campo: "", dias: DIAS_PADRAO },
     tempo: {
-      // Janela em HORAS (#5356) não tem `dias`: o campo abre vazio, como o
-      // `repetirAposHoras` fora da régua — a tela não inventa um N que o motor
-      // não vai respeitar, e o editor não converte 12h em 1 dia ao salvar.
-      dias: tempo ? (tempo.dias === null ? "" : String(tempo.dias)) : DIAS_PADRAO,
+      // Janela em HORAS (#5356) abre em horas (fase 15): o número e a unidade que
+      // o motor usa — a tela não converte 12h em 1 dia ao salvar.
+      dias: tempo
+        ? silencio && silencio.horas !== null
+          ? String(silencio.horas)
+          : tempo.dias === null
+            ? ""
+            : String(tempo.dias)
+        : DIAS_PADRAO,
+      unidade: silencio && silencio.horas !== null ? "horas" : "dias",
       direcao: silencio ? silencio.direcao : "da_equipe",
       proteger_pela_agenda: tempo ? tempo.proteger_pela_agenda : false,
     },
@@ -310,7 +321,7 @@ export function triggerConfigDaTela(
       configAoSalvarDaTela({
         ...base,
         configDaTela: {
-          dias: dias(tela.tempo.dias),
+          ...janelaDaTela(tela.tempo.dias, unidadeEfetiva(evento, tela.tempo.direcao, tela.tempo.unidade)),
           ...(evento === GATILHO_SILENCIO ? { direcao: tela.tempo.direcao } : {}),
           proteger_pela_agenda: tela.tempo.proteger_pela_agenda,
         },

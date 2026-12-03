@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
 
@@ -25,6 +26,8 @@ import {
   GATILHO_SILENCIO,
   type DirecaoDoSilencio,
 } from "@/lib/automation/gatilhos-de-tempo";
+import { prazoAoTrocarDirecao } from "@/lib/automation/prazo-do-silencio";
+import { PrazoDoGatilhoDeTempo } from "@/app/app/webhooks/_components/PrazoDoGatilhoDeTempo";
 import {
   MAXIMO_DE_CONDICOES,
   type AcaoDaRegra,
@@ -107,6 +110,8 @@ export function PainelDoGatilho({
 }) {
   const t = useT();
   const capacidadesLigadas = useCapacidadesLigadas();
+  /** A direção trocou com o prazo em horas e a tela converteu para dias: mostra o aviso. */
+  const [prazoConvertido, setPrazoConvertido] = useState(false);
   const { data: funisRes } = usePipelines();
   const { data: fontesRes } = useWebhookSources();
   const funis = funisRes?.data ?? [];
@@ -241,30 +246,28 @@ export function PainelDoGatilho({
           <p className="text-sm text-text-muted">
             {evento === GATILHO_SILENCIO
               ? t(
-                  "O lembrete sai quando se passarem N dias sem mensagem na direção escolhida. Chegando mensagem nova, o relógio zera — e um novo silêncio de N dias gera outro lembrete. Nada é enviado ao cliente.",
+                  "O lembrete sai quando o silêncio passar do prazo, na direção escolhida. Chegando mensagem nova, o relógio zera — e um novo silêncio gera outro lembrete. Nada é enviado ao cliente.",
                 )
               : t(
                   "O lembrete sai quando se passarem N dias com o card na mesma etapa. Mudando a etapa, o relógio zera. Nada é enviado ao cliente.",
                 )}
           </p>
-          <div className="w-40 space-y-1">
-            <Label htmlFor="designer-dias-do-tempo">{t("Depois de N dias")}</Label>
-            <Input
-              id="designer-dias-do-tempo"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={3650}
-              value={tela.tempo.dias}
-              onChange={(e) => onTela({ ...tela, tempo: { ...tela.tempo, dias: e.target.value } })}
-            />
-          </div>
+          {/* "Silêncio de" vem ANTES do prazo: é a direção que decide a unidade (fase 15). */}
           {evento === GATILHO_SILENCIO ? (
             <div className="space-y-1">
               <Label>{t("Silêncio de")}</Label>
               <Select
                 value={tela.tempo.direcao}
-                onValueChange={(v) => onTela({ ...tela, tempo: { ...tela.tempo, direcao: v as DirecaoDoSilencio } })}
+                onValueChange={(v) => {
+                  const direcao = v as DirecaoDoSilencio;
+                  const prazo = prazoAoTrocarDirecao(
+                    { valor: tela.tempo.dias, unidade: tela.tempo.unidade ?? "dias" },
+                    evento,
+                    direcao,
+                  );
+                  setPrazoConvertido(prazo.convertido);
+                  onTela({ ...tela, tempo: { ...tela.tempo, direcao, dias: prazo.valor, unidade: prazo.unidade } });
+                }}
               >
                 <SelectTrigger aria-label={t("Silêncio de")}>
                   <SelectValue placeholder={t("De quem é o silêncio")} />
@@ -285,6 +288,18 @@ export function PainelDoGatilho({
               </Select>
             </div>
           ) : null}
+          <PrazoDoGatilhoDeTempo
+            id="designer-dias-do-tempo"
+            evento={evento}
+            direcao={tela.tempo.direcao}
+            valor={tela.tempo.dias}
+            unidade={tela.tempo.unidade}
+            convertido={prazoConvertido}
+            onChange={(prazo) => {
+              setPrazoConvertido(false);
+              onTela({ ...tela, tempo: { ...tela.tempo, dias: prazo.valor, unidade: prazo.unidade } });
+            }}
+          />
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
               checked={tela.tempo.proteger_pela_agenda}

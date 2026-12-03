@@ -106,6 +106,16 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
   const tagDeContatoNovo = tagDeContatoNovoDaOrg(
     (linhaDaOrganizacao as { settings?: unknown } | null)?.settings,
   );
+  // Fase 15: o seletor da etiqueta de contato novo escolhe entre as etiquetas que
+  // existem — a primeira página do vocabulário SEM busca (até 200, o teto da
+  // função), pela mesma sessão. A lista paginada acima pode estar filtrada pela
+  // busca, e o seletor não pode encolher junto. Falha de leitura vira lista vazia:
+  // a etiqueta gravada continua aparecendo como "(fora da lista)".
+  const { data: vocabularioInteiro } = await supabase.rpc("fn_vocabulario_de_tags_pagina", {
+    p_org: activeOrg.orgId, p_busca: "", p_offset: 0, p_limit: 200,
+  });
+  const vocabularioLido = tagsPageResultSchema.safeParse(vocabularioInteiro);
+  const etiquetasExistentes = vocabularioLido.success ? vocabularioLido.data.items.map((i) => i.tag) : [];
   // C20 (1046): as etiquetas marcadas "IA aplica sozinha", da mesma leitura de `settings`.
   const iaAplica = [...etiquetasQueAIaAplica((linhaDaOrganizacao as { settings?: unknown } | null)?.settings)];
 
@@ -204,8 +214,8 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
       {/* #3534: a lista da EQUIPE, ao lado e não no lugar da interna. Contato
           aqui continua sendo atendido; o que ele não tem é repasse por clima. */}
       <TagsInternasForm tags={tagsDaEquipe} idioma={idioma} variante="equipe" />
-      {/* Porte da 1.132.0: a tag que a ficha NOVA recebe ao nascer. Desligada de fábrica. */}
-      <TagDeContatoNovoForm tag={tagDeContatoNovo} idioma={idioma} />
+      {/* Porte da 1.132.0: a etiqueta que a ficha NOVA recebe ao nascer. Desligada de fábrica. */}
+      <TagDeContatoNovoForm tag={tagDeContatoNovo} etiquetas={etiquetasExistentes} idioma={idioma} />
     </div>
   );
 }

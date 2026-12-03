@@ -38,6 +38,13 @@ import {
   type DirecaoDoSilencio,
 } from "@/lib/automation/gatilhos-de-tempo";
 import {
+  janelaDaTela,
+  prazoAoTrocarDirecao,
+  unidadeEfetiva,
+  type UnidadeDoPrazo,
+} from "@/lib/automation/prazo-do-silencio";
+import { PrazoDoGatilhoDeTempo } from "./PrazoDoGatilhoDeTempo";
+import {
   DIAS_DE_ANTECEDENCIA_MAX,
   configDoAniversario,
 } from "@/lib/automation/aniversario-do-contato";
@@ -287,7 +294,10 @@ const QUALQUER_ETAPA = "__qualquer_etapa__";
  * se ele não reconhecer o que está guardado a tela não inventa nada.
  */
 interface ConfigDoTempo {
+  /** O número do prazo, como texto; a unidade diz se são dias ou horas. */
   dias: string;
+  /** Horas só no silêncio do cliente (fase 15); o resto conta em dias. */
+  unidade: UnidadeDoPrazo;
   direcao: DirecaoDoSilencio;
   proteger_pela_agenda: boolean;
   /**
@@ -321,11 +331,14 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
   });
   const [configDoTempo, setConfigDoTempo] = React.useState<ConfigDoTempo>({
     dias: DIAS_PADRAO,
+    unidade: "dias",
     direcao: "da_equipe",
     proteger_pela_agenda: false,
     pipeline_id: "",
     stage_id: "",
   });
+  /** A direção trocou com o prazo em horas e a tela converteu para dias: mostra o aviso. */
+  const [prazoConvertido, setPrazoConvertido] = React.useState(false);
   const [webhookSourceId, setWebhookSourceId] = React.useState(QUALQUER_FONTE);
   /**
    * "Dias de antecedência" do aniversário (#3726), como TEXTO.
@@ -413,12 +426,17 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
     const silencioGuardado = configDoSilencio(rule?.trigger_config);
     const etapaGuardada = configDaEtapaParada(rule?.trigger_config);
     const tempoGuardado = silencioGuardado ?? etapaGuardada;
+    setPrazoConvertido(false);
     setConfigDoTempo({
+      // Regra em horas (#5356) abre em horas: o número e a unidade que o motor usa.
       dias: tempoGuardado
-        ? tempoGuardado.dias === null
-          ? ""
-          : String(tempoGuardado.dias)
+        ? silencioGuardado && silencioGuardado.horas !== null
+          ? String(silencioGuardado.horas)
+          : tempoGuardado.dias === null
+            ? ""
+            : String(tempoGuardado.dias)
         : DIAS_PADRAO,
+      unidade: silencioGuardado && silencioGuardado.horas !== null ? "horas" : "dias",
       direcao: silencioGuardado ? silencioGuardado.direcao : "da_equipe",
       proteger_pela_agenda: tempoGuardado ? tempoGuardado.proteger_pela_agenda : false,
       // A tela agora MOSTRA o recorte gravado (#2483): `""` quando não há, que
@@ -526,7 +544,11 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
               configDaTela: {
                 // O mesmo cuidado do gatilho de data: campo vazio vira NaN e o
                 // schema recusa com a mensagem certa, em vez de gravar N=0.
-                dias: configDoTempo.dias.trim() === "" ? Number.NaN : Number(configDoTempo.dias),
+                // Em horas vai `horas` (+ `dias: NaN`, que o `janelaNumaUnidadeSo` descarta).
+                ...janelaDaTela(
+                  configDoTempo.dias,
+                  unidadeEfetiva(triggerEvent, configDoTempo.direcao, configDoTempo.unidade),
+                ),
                 ...(triggerEvent === GATILHO_SILENCIO ? { direcao: configDoTempo.direcao } : {}),
                 proteger_pela_agenda: configDoTempo.proteger_pela_agenda,
                 // O recorte da varredura (#2483): a tela DESENHA e GRAVA o funil
@@ -897,39 +919,34 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 <p className="text-sm text-muted-foreground">
                   {triggerEvent === GATILHO_SILENCIO
                     ? t(
-                        "O lembrete sai quando se passarem N dias sem mensagem na direção escolhida. Chegando mensagem nova, o relógio zera — e um novo silêncio de N dias gera outro lembrete. Nada é enviado ao cliente.",
+                        "O lembrete sai quando o silêncio passar do prazo, na direção escolhida. Chegando mensagem nova, o relógio zera — e um novo silêncio gera outro lembrete. Nada é enviado ao cliente.",
                       )
                     : t(
                         "O lembrete sai quando se passarem N dias com o card na mesma etapa. Mudando a etapa, o relógio zera. Nada é enviado ao cliente.",
                       )}
                 </p>
-                <div className="flex flex-wrap items-end gap-3">
-                  <div className="w-40 space-y-1">
-                    <Label htmlFor="dias-do-tempo">{t("Depois de N dias")}</Label>
-                    <Input
-                      id="dias-do-tempo"
-                      type="number"
-                      inputMode="numeric"
-                      value={configDoTempo.dias}
-                      min={1}
-                      max={3650}
-                      onChange={(e) =>
-                        setConfigDoTempo((prev) => ({ ...prev, dias: e.target.value }))
-                      }
-                    />
-                  </div>
-
+                <div className="flex flex-wrap items-start gap-3">
+                  {/* "Silêncio de" vem ANTES do prazo: é a direção que decide a unidade. */}
                   {triggerEvent === GATILHO_SILENCIO ? (
                     <div className="flex-1 basis-52 space-y-1">
                       <Label>{t("Silêncio de")}</Label>
                       <Select
                         value={configDoTempo.direcao}
-                        onValueChange={(v) =>
+                        onValueChange={(v) => {
+                          const direcao = v as DirecaoDoSilencio;
+                          const prazo = prazoAoTrocarDirecao(
+                            { valor: configDoTempo.dias, unidade: configDoTempo.unidade },
+                            triggerEvent,
+                            direcao,
+                          );
+                          setPrazoConvertido(prazo.convertido);
                           setConfigDoTempo((prev) => ({
                             ...prev,
-                            direcao: v as DirecaoDoSilencio,
-                          }))
-                        }
+                            direcao,
+                            dias: prazo.valor,
+                            unidade: prazo.unidade,
+                          }));
+                        }}
                       >
                         <SelectTrigger>
                           <SelectValue placeholder={t("De quem é o silêncio")} />
@@ -950,6 +967,19 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                       </Select>
                     </div>
                   ) : null}
+
+                  <PrazoDoGatilhoDeTempo
+                    id="dias-do-tempo"
+                    evento={triggerEvent}
+                    direcao={configDoTempo.direcao}
+                    valor={configDoTempo.dias}
+                    unidade={configDoTempo.unidade}
+                    convertido={prazoConvertido}
+                    onChange={(prazo) => {
+                      setPrazoConvertido(false);
+                      setConfigDoTempo((prev) => ({ ...prev, dias: prazo.valor, unidade: prazo.unidade }));
+                    }}
+                  />
                 </div>
 
                 {/* #2483 — o recorte da varredura, agora DESENHADO. Antes
