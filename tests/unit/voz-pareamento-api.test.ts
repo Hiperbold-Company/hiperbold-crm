@@ -168,6 +168,20 @@ describe("o pareamento cria a sessão uma vez e nunca re-pareia", () => {
     );
   });
 
+  it("id gravado que aponta para sessão de OUTRA organização não é herdado nem apagado (D-249)", async () => {
+    // Antes da 1081 a sessão do usuário podia trocar `wacalls_session_id` para o de outra
+    // organização. Casar só pelo id herdaria o número dela (pareada) ou apagaria a sessão dela.
+    mocks.canal = { id: "canal", wacalls_session_id: "alheia", wacalls_paired_at: null };
+    mocks.listSessions.mockResolvedValue([
+      noWacalls("alheia", { name: "org_22222222-2222-4222-8222-222222222222", jid: "5511:9@s.whatsapp.net", paired: true }),
+    ]);
+    const res = await parear({});
+    expect(res.status).toBe(200);
+    expect(mocks.deleteSession).not.toHaveBeenCalled();
+    expect(mocks.createSession).toHaveBeenCalledTimes(1);
+    expect(mocks.atualizadas).toEqual([{ wacalls_session_id: "sessao-voz", status: "STARTING" }]);
+  });
+
   it("sessão que o WaCalls já descartou ao subir (404) não impede o pareamento", async () => {
     // `Manager.Restore` apaga toda sessão sem JID no boot: depois de um restart
     // o id do banco aponta para o nada, e isso é o caso NORMAL, não erro.

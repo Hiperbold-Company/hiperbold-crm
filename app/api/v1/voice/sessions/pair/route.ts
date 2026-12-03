@@ -182,6 +182,14 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const nome = nomeDaSessaoDeVoz(activeOrg.orgId);
+  // Uma sessão do WaCalls é desta organização pelo NOME, que deriva dela. O id
+  // gravado na linha só vale junto com o nome legado (`org_` + 8 primeiros
+  // caracteres desta organização): antes da 1081 a sessão do usuário podia
+  // trocar o id para o de outra organização, e casar só pelo id herdaria o
+  // número dela (pareada) ou apagaria a sessão dela (não pareada).
+  const nomeLegado = `org_${activeOrg.orgId.slice(0, 8)}`;
+  const eDestaOrganizacao = (s: { id: string; name?: string | null }) =>
+    s.name === nome || (s.id === existing?.wacalls_session_id && s.name === nomeLegado);
   // A sessão criada NESTA requisição, enquanto o banco ainda não a conhece.
   // Se o registro falhar, ela é desfeita no `catch` — sem isto ficava no
   // WaCalls uma sessão com o nome desta organização em laço de QR, que o relay
@@ -197,8 +205,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const pareada = noWacalls.find(
       (s) =>
-        pareadaNoWacalls(s) &&
-        (s.id === existing?.wacalls_session_id || s.name === nome),
+        pareadaNoWacalls(s) && eDestaOrganizacao(s),
     );
     if (pareada) {
       // O banco estava atrasado. Grava o que o WaCalls já sabe e devolve 409 —
@@ -233,7 +240,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const descartadas: string[] = [];
     for (const s of noWacalls) {
-      const minha = s.id === existing?.wacalls_session_id || s.name === nome;
+      const minha = eDestaOrganizacao(s);
       if (!minha) continue;
       await descartarSessaoNaoPareada(wacalls, s.id);
       descartadas.push(s.id);
