@@ -16,6 +16,8 @@ export interface ExecucaoDaFerramenta {
   executada_em: string;
   agente: { id: string; name: string | null } | null;
   estado: "ok" | "falhou" | "bloqueada" | null;
+  /** A conversa do turno (1073); `null` = sem conversa a abrir. */
+  conversa: { id: string; contato: string | null } | null;
 }
 
 export interface UltimasExecucoes {

@@ -1,7 +1,8 @@
 /**
  * GET /api/v1/ai/ferramentas/[name]/execucoes — as últimas execuções de uma ferramenta da IA
- * (Leva 4, migration 1050) para o painel da tela IA › Ações: quando, qual agente e o estado
- * (ok, falhou, bloqueada). Nunca o texto do erro.
+ * (Leva 4, migration 1050; conversa pela 1073) para o painel da tela IA › Ações: quando, qual
+ * agente, o estado (ok, falhou, bloqueada) e a conversa com o nome de exibição do contato (só da
+ * mesma organização). Nunca o texto do erro nem os argumentos da ferramenta.
  *
  * Mesmo papel da tela (manager). Só nome que a tela lista (`podeSerDesligada`); outro é 404.
  * organization_id vem SEMPRE de requireRole.

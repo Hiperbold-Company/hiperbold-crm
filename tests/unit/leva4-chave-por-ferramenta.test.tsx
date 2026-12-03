@@ -456,11 +456,43 @@ describe("usos e últimas execuções", () => {
     }));
     const { cliente, rpcs } = banco(() => ({ data: linhas, error: null }));
     const r = await lerUltimasExecucoes(cliente as never, ORG, "crm_add_case_note", new Date("2026-12-01T00:00:00Z"));
-    expect(rpcs[0]?.[0]).toBe("fn_ultimas_execucoes_de_ferramenta");
+    expect(rpcs[0]?.[0]).toBe("fn_execucoes_recentes_de_ferramenta");
     expect(rpcs[0]?.[1]).toMatchObject({ p_org: ORG, p_tool: "crm_add_case_note", p_limite: 5 });
     expect(r).toHaveLength(5);
-    expect(r[0]).toEqual({ executada_em: linhas[0]!.executada_em, agente: null, estado: "ok" });
+    expect(r[0]).toEqual({ executada_em: linhas[0]!.executada_em, agente: null, estado: "ok", conversa: null });
     expect(r[1]).toMatchObject({ agente: { id: AGENTE, name: "Sofia" }, estado: null });
+  });
+
+  it("últimas execuções (1073): a conversa e o nome de exibição do contato; sem conversa, sem link", async () => {
+    const { cliente } = banco(() => ({
+      data: [
+        { executada_em: "2026-11-30T10:00:00Z", agent_id: AGENTE, agent_name: "Sofia", estado: "ok", conversation_id: ID, contact_name: "Maria" },
+        { executada_em: "2026-11-29T10:00:00Z", agent_id: AGENTE, agent_name: "Sofia", estado: "ok", conversation_id: ID, contact_name: null },
+        { executada_em: "2026-11-28T10:00:00Z", agent_id: AGENTE, agent_name: "Sofia", estado: "falhou", conversation_id: null, contact_name: null },
+      ],
+      error: null,
+    }));
+    const r = await lerUltimasExecucoes(cliente as never, ORG, "crm_add_case_note");
+    expect(r.map((e) => e.conversa)).toEqual([{ id: ID, contato: "Maria" }, { id: ID, contato: null }, null]);
+  });
+
+  it("últimas execuções: banco sem a 1073 cai na função da 1050 (conversa nula); outro erro sobe", async () => {
+    const ausente = banco(({ tabela }) =>
+      tabela === "rpc:fn_execucoes_recentes_de_ferramenta"
+        ? { data: null, error: { code: "PGRST202", message: "Could not find the function" } }
+        : { data: [{ executada_em: "2026-11-30T10:00:00Z", agent_id: null, agent_name: null, estado: "ok" }], error: null },
+    );
+    const r = await lerUltimasExecucoes(ausente.cliente as never, ORG, "crm_add_case_note");
+    expect(ausente.rpcs.map(([nome]) => nome)).toEqual([
+      "fn_execucoes_recentes_de_ferramenta",
+      "fn_ultimas_execucoes_de_ferramenta",
+    ]);
+    expect(ausente.rpcs[1]?.[1]).toMatchObject({ p_org: ORG, p_tool: "crm_add_case_note" });
+    expect(r).toEqual([{ executada_em: "2026-11-30T10:00:00Z", agente: null, estado: "ok", conversa: null }]);
+
+    const quebrado = banco(() => ({ data: null, error: { code: "57014", message: "statement timeout" } }));
+    await expect(lerUltimasExecucoes(quebrado.cliente as never, ORG, "crm_add_case_note")).rejects.toThrow(/statement timeout/);
+    expect(quebrado.rpcs).toHaveLength(1);
   });
 
   it("GET /execucoes: manager, 404 para ferramenta que a tela não lista, organização da sessão", async () => {
@@ -478,6 +510,42 @@ describe("usos e últimas execuções", () => {
     expect(await sim.json()).toMatchObject({ data: { name: "crm_add_case_note", execucoes: [], janela_dias: 90 } });
     expect(admin.rpcs[0]?.[1]).toMatchObject({ p_org: ORG });
     expect(h.role.mock.calls[0]?.[0]).toBe("manager");
+  });
+
+  it("GET /execucoes: devolve a conversa de cada execução; sem o papel, nem lê o banco; erro de leitura é 500", async () => {
+    const { GET } = await import("@/app/api/v1/ai/ferramentas/[name]/execucoes/route");
+    const req = new NextRequest("http://localhost/api/v1/ai/ferramentas/x/execucoes");
+    const params = { params: Promise.resolve({ name: "crm_add_case_note" }) };
+
+    h.role.mockResolvedValueOnce({ ok: false, response: new Response(null, { status: 403 }) });
+    const semPapel = banco(() => ({ data: [], error: null }));
+    h.admin.mockReturnValue(semPapel.cliente);
+    expect((await GET(req, params)).status).toBe(403);
+    expect(semPapel.rpcs).toHaveLength(0);
+
+    autorizar();
+    const admin = banco(() => ({
+      data: [{ executada_em: "2026-11-30T10:00:00Z", agent_id: AGENTE, agent_name: "Sofia", estado: "ok", conversation_id: ID, contact_name: "Maria" }],
+      error: null,
+    }));
+    h.admin.mockReturnValue(admin.cliente);
+    const res = await GET(req, params);
+    expect(res.status).toBe(200);
+    const corpo = (await res.json()) as { data: { execucoes: Array<Record<string, unknown>> } };
+    expect(corpo.data.execucoes[0]).toEqual({
+      executada_em: "2026-11-30T10:00:00Z",
+      agente: { id: AGENTE, name: "Sofia" },
+      estado: "ok",
+      conversa: { id: ID, contato: "Maria" },
+    });
+    expect(admin.rpcs[0]).toEqual([
+      "fn_execucoes_recentes_de_ferramenta",
+      expect.objectContaining({ p_org: ORG, p_tool: "crm_add_case_note" }),
+    ]);
+
+    autorizar();
+    h.admin.mockReturnValue(banco(() => ({ data: null, error: { message: "boom" } })).cliente);
+    expect((await GET(req, params)).status).toBe(500);
   });
 });
 
@@ -622,6 +690,63 @@ describe("tela IA › Ações — chave, usos e últimas execuções das ferrame
     expect(itens[1]!.textContent).toContain("Falhou");
     expect(itens[2]!.textContent).toContain("Bloqueada");
     expect(secao).toBeTruthy();
+  });
+
+  it("o painel diz quantas vezes foi usada no mês (com plural) e o vazio do mês", () => {
+    const comUsos = (usos: number | null): FerramentaDaTela[] => [{ ...ferramentas[0]!, usos_no_mes: usos }];
+    const frase = (container: HTMLElement) => container.querySelector("[data-usos-no-mes]")?.textContent ?? null;
+
+    let r = render(<SkillsClient initialState={estado} ferramentasIniciais={comUsos(1234)} />);
+    fireEvent.click(screen.getByText("Mover oportunidade de etapa"));
+    expect(frase(r.container)).toBe("Usada 1.234 vezes este mês.");
+    cleanup();
+
+    r = render(<SkillsClient initialState={estado} ferramentasIniciais={comUsos(1)} />);
+    fireEvent.click(screen.getByText("Mover oportunidade de etapa"));
+    expect(frase(r.container)).toBe("Usada 1 vez este mês.");
+    cleanup();
+
+    r = render(<SkillsClient initialState={estado} ferramentasIniciais={comUsos(0)} />);
+    fireEvent.click(screen.getByText("Mover oportunidade de etapa"));
+    expect(frase(r.container)).toBe("Ainda não foi usada este mês.");
+    cleanup();
+
+    // Contagem não lida: nenhuma frase (a tabela já mostra "—"), nunca "0".
+    r = render(<SkillsClient initialState={estado} ferramentasIniciais={comUsos(null)} />);
+    fireEvent.click(screen.getByText("Mover oportunidade de etapa"));
+    expect(frase(r.container)).toBeNull();
+  });
+
+  it("cada execução: data relativa, contato e 'Abrir conversa' para a conversa certa; sem conversa, sem link", () => {
+    const ontem = new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString();
+    h.execucoes.mockReturnValue({
+      data: {
+        name: "crm_move_lead_stage",
+        janela_dias: 90,
+        execucoes: [
+          { executada_em: ontem, agente: { id: AGENTE, name: "Sofia" }, estado: "ok", conversa: { id: ID, contato: "Maria" } },
+          { executada_em: ontem, agente: { id: AGENTE, name: "Sofia" }, estado: "falhou", conversa: null },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+    });
+    const { container } = render(<SkillsClient initialState={estado} ferramentasIniciais={ferramentas} />);
+    fireEvent.click(screen.getByText("Mover oportunidade de etapa"));
+    const itens = container.querySelectorAll("[data-execucao]");
+    expect(itens[0]!.querySelector("time")?.textContent).toBe("ontem");
+    expect(itens[0]!.textContent).toContain("Sofia · Maria");
+    const link = itens[0]!.querySelector("a[data-abrir-conversa]");
+    expect(link?.getAttribute("href")).toBe(`/app/inbox?id=${ID}`);
+    expect(link?.textContent).toContain("Abrir conversa");
+    expect(itens[1]!.querySelector("a[data-abrir-conversa]")).toBeNull();
+  });
+
+  it("carregando: mensagem própria no lugar da lista", () => {
+    h.execucoes.mockReturnValue({ data: undefined, isLoading: true, isError: false });
+    render(<SkillsClient initialState={estado} ferramentasIniciais={ferramentas} />);
+    fireEvent.click(screen.getByText("Mover oportunidade de etapa"));
+    expect(within(screen.getByRole("region", { name: "Últimas execuções" })).getByText("Carregando…")).toBeTruthy();
   });
 
   it("sem execuções e com erro de leitura: mensagens próprias, sem quebrar o painel", () => {
