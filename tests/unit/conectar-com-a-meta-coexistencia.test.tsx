@@ -129,7 +129,7 @@ describe("ConectarComAMeta: aviso e ciência dos contatos na coexistência (LGPD
 
     fireEvent.click(screen.getByTestId("cadastro-meta-modo-coexistencia"));
     expect(screen.getByTestId("cadastro-meta-aviso-contatos").textContent).toBe(
-      "Os contatos e as conversas dos últimos 6 meses do WhatsApp Business deste número vão aparecer no CRM para a sua equipe.",
+      "Com a autorização dada no celular, os contatos e as conversas individuais dos últimos 6 meses do WhatsApp Business deste número entram no CRM aos poucos, já encerradas e sem acionar o agente. Grupos não entram, arquivos só dos últimos 14 dias, e manter o app aberto no celular ajuda.",
     );
     expect((screen.getByTestId("cadastro-meta-confirma-contatos") as HTMLInputElement).checked).toBe(false);
   });

@@ -14,7 +14,15 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 
 export type CredenciaisDoNumero =
-  | { ok: true; sessionId: string; phoneNumberId: string; wabaId: string; token: string }
+  | {
+      ok: true;
+      sessionId: string;
+      phoneNumberId: string;
+      wabaId: string;
+      token: string;
+      /** `channel_sessions.meta_coexistencia` (migration 1090, D-172): o número está também no app. */
+      coexistencia: boolean;
+    }
   | { ok: false; erro: "no_meta_channel" | "credencial_ilegivel" | "sessao_nao_encontrada" };
 
 export async function credenciaisDoCanalOficialVivo(
@@ -25,7 +33,7 @@ export async function credenciaisDoCanalOficialVivo(
   const { data } = await buscarSessaoOficialViva(
     admin,
     organizationId,
-    "id, meta_phone_number_id, meta_waba_id, meta_token_encrypted",
+    "id, meta_phone_number_id, meta_waba_id, meta_token_encrypted, meta_coexistencia",
     channelSessionId,
   );
   const sessao = data as {
@@ -33,6 +41,7 @@ export async function credenciaisDoCanalOficialVivo(
     meta_phone_number_id: string | null;
     meta_waba_id: string | null;
     meta_token_encrypted: string | null;
+    meta_coexistencia?: boolean | null;
   } | null;
 
   if (!sessao && channelSessionId) return { ok: false, erro: "sessao_nao_encontrada" };
@@ -47,6 +56,7 @@ export async function credenciaisDoCanalOficialVivo(
     phoneNumberId: sessao.meta_phone_number_id,
     wabaId: sessao.meta_waba_id,
     token,
+    coexistencia: sessao.meta_coexistencia === true,
   };
 }
 

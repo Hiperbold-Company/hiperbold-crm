@@ -13,6 +13,7 @@ import {
 } from "@/hooks/channels/useOfficialChannel";
 import { useT } from "@/hooks/i18n/useT";
 import { copyToClipboard } from "@/lib/clipboard";
+import { DeviceMobile } from "@/lib/ui/icons";
 
 /**
  * O estado do número na Meta e, no `PENDING`, o botão de registrá-lo (D-174).
@@ -21,6 +22,9 @@ import { copyToClipboard } from "@/lib/clipboard";
  * dígitos que já usa (número que teve verificação em duas etapas) ou deixar em branco: o CRM gera um e o
  * mostra UMA vez aqui. O PIN vive só neste componente, em memória: não vai para URL, storage nem cache
  * de consulta (a mutação o devolve uma vez e a tela o descarta ao fechar).
+ *
+ * Número em COEXISTÊNCIA (também no app WhatsApp Business, D-172) não oferece o botão: registrar o
+ * tiraria do app. No lugar dele, um aviso de que o número já está pronto.
  *
  * Quem não é admin leva 403 da rota e o cartão simplesmente não aparece.
  */
@@ -76,7 +80,18 @@ export function NumeroOficialCard({
         </p>
       ) : null}
 
-      {dado.disponivel && dado.precisaRegistrar ? (
+      {dado.disponivel && dado.coexistencia === true ? (
+        <p className="flex items-start gap-2 text-sm text-muted-foreground" data-testid="numero-em-coexistencia">
+          <DeviceMobile aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {t(
+              "Este número está ligado ao app WhatsApp Business e já está pronto para enviar. Não é preciso registrá-lo: registrar o tiraria do app.",
+            )}
+          </span>
+        </p>
+      ) : null}
+
+      {dado.disponivel && dado.precisaRegistrar && dado.coexistencia !== true ? (
         <div className="flex flex-col gap-3" data-testid="numero-pendente">
           <p className="text-sm text-muted-foreground">
             {t(

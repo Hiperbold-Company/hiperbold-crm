@@ -74,6 +74,21 @@ function resposta(status: number, corpo: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => corpo } as Response;
 }
 
+/**
+ * O Graph responde por URL (a ordem das chamadas não é contrato): o estado do número, a pergunta de
+ * coexistência (D-172, aqui sempre "fora do app") e o `/register`.
+ */
+function meta(estadoDoNumero: Response, registro?: Response) {
+  fetchMock.mockImplementation(async (url: string) => {
+    if (/\/register$/.test(String(url))) return registro ?? resposta(500, { error: { code: 1 } });
+    if (/is_on_biz_app/.test(String(url))) return resposta(200, { is_on_biz_app: false, platform_type: "CLOUD_API" });
+    return estadoDoNumero;
+  });
+}
+/** A chamada ao `/register`, achada pela URL. */
+const chamadaDeRegistro = () =>
+  fetchMock.mock.calls.find(([url]) => /\/register$/.test(String(url))) as [string, RequestInit];
+
 const get = () => new NextRequest("http://localhost/api/v1/channels/official/numero");
 const post = (corpo: unknown) =>
   new NextRequest("http://localhost/api/v1/channels/official/registrar", {
@@ -139,9 +154,7 @@ describe("POST /api/v1/channels/official/registrar", () => {
   });
 
   it("⭐ número PENDING sem PIN informado: o CRM gera, registra e devolve o PIN UMA vez", async () => {
-    fetchMock
-      .mockResolvedValueOnce(resposta(200, { status: "PENDING" }))
-      .mockResolvedValueOnce(resposta(200, { success: true }));
+    meta(resposta(200, { status: "PENDING" }), resposta(200, { success: true }));
     const { POST } = await import("@/app/api/v1/channels/official/registrar/route");
     const res = await POST(post({}));
     const corpo = await res.json();
@@ -151,15 +164,13 @@ describe("POST /api/v1/channels/official/registrar", () => {
     expect(corpo.data.pin).toMatch(/^\d{6}$/);
     expect(res.headers.get("cache-control")).toMatch(/no-store/);
 
-    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    const [url, init] = chamadaDeRegistro();
     expect(url).toMatch(/\/111\/register$/);
     expect(JSON.parse(String(init.body))).toEqual({ messaging_product: "whatsapp", pin: corpo.data.pin });
   });
 
   it("⭐ o PIN não vai para o audit nem para o log", async () => {
-    fetchMock
-      .mockResolvedValueOnce(resposta(200, { status: "PENDING" }))
-      .mockResolvedValueOnce(resposta(200, { success: true }));
+    meta(resposta(200, { status: "PENDING" }), resposta(200, { success: true }));
     const { POST } = await import("@/app/api/v1/channels/official/registrar/route");
     const corpo = await (await POST(post({}))).json();
     const pin = corpo.data.pin as string;
@@ -172,14 +183,12 @@ describe("POST /api/v1/channels/official/registrar", () => {
   });
 
   it("PIN informado pelo admin: é usado e NÃO volta na resposta", async () => {
-    fetchMock
-      .mockResolvedValueOnce(resposta(200, { status: "PENDING" }))
-      .mockResolvedValueOnce(resposta(200, { success: true }));
+    meta(resposta(200, { status: "PENDING" }), resposta(200, { success: true }));
     const { POST } = await import("@/app/api/v1/channels/official/registrar/route");
     const res = await POST(post({ pin: "246810" }));
     const texto = await res.text();
 
-    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    const [, init] = chamadaDeRegistro();
     expect(JSON.parse(String(init.body)).pin).toBe("246810");
     expect(JSON.parse(texto).data).toMatchObject({ registrado: true, pinGerado: false, pin: null });
     expect(texto).not.toContain("246810");
@@ -192,16 +201,14 @@ describe("POST /api/v1/channels/official/registrar", () => {
   });
 
   it("⭐ número que já está CONNECTED não é registrado de novo: 409, sem POST /register", async () => {
-    fetchMock.mockResolvedValueOnce(resposta(200, { status: "CONNECTED" }));
+    meta(resposta(200, { status: "CONNECTED" }));
     const { POST } = await import("@/app/api/v1/channels/official/registrar/route");
     expect((await POST(post({}))).status).toBe(409);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("a Meta recusa o registro (PIN diferente): 200 com o motivo traduzido, sem PIN na resposta", async () => {
-    fetchMock
-      .mockResolvedValueOnce(resposta(200, { status: "PENDING" }))
-      .mockResolvedValueOnce(resposta(400, { error: { code: 133005, message: "PIN mismatch" } }));
+    meta(resposta(200, { status: "PENDING" }), resposta(400, { error: { code: 133005, message: "PIN mismatch" } }));
     const { POST } = await import("@/app/api/v1/channels/official/registrar/route");
     const corpo = await (await POST(post({ pin: "246810" }))).json();
     expect(corpo.data).toMatchObject({ registrado: false, pin: null, codigo: "pin_incorreto" });
@@ -230,22 +237,18 @@ describe("POST /api/v1/channels/official/registrar: representação do suporte (
 
   it("⭐ suporte pode registrar com o PIN que o cliente informou, e o PIN não volta", async () => {
     estado.suporte = { access_mode: "full" };
-    fetchMock
-      .mockResolvedValueOnce(resposta(200, { status: "PENDING" }))
-      .mockResolvedValueOnce(resposta(200, { success: true }));
+    meta(resposta(200, { status: "PENDING" }), resposta(200, { success: true }));
     const { POST } = await import("@/app/api/v1/channels/official/registrar/route");
     const res = await POST(post({ pin: "246810" }));
     const texto = await res.text();
     expect(JSON.parse(texto).data).toMatchObject({ registrado: true, pinGerado: false, pin: null });
     expect(texto).not.toContain("246810");
-    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    const [, init] = chamadaDeRegistro();
     expect(JSON.parse(String(init.body)).pin).toBe("246810");
   });
 
   it("o admin real da organização (sem acompanhamento) continua gerando o PIN", async () => {
-    fetchMock
-      .mockResolvedValueOnce(resposta(200, { status: "PENDING" }))
-      .mockResolvedValueOnce(resposta(200, { success: true }));
+    meta(resposta(200, { status: "PENDING" }), resposta(200, { success: true }));
     const { POST } = await import("@/app/api/v1/channels/official/registrar/route");
     const corpo = await (await POST(post({}))).json();
     expect(corpo.data).toMatchObject({ registrado: true, pinGerado: true });
@@ -266,17 +269,13 @@ describe("POST /api/v1/channels/official/registrar: registro concorrente (achado
   it("⭐ o registro que pegou a trava a solta no fim (sucesso, recusa da Meta ou número já conectado)", async () => {
     const { POST } = await import("@/app/api/v1/channels/official/registrar/route");
 
-    fetchMock
-      .mockResolvedValueOnce(resposta(200, { status: "PENDING" }))
-      .mockResolvedValueOnce(resposta(200, { success: true }));
+    meta(resposta(200, { status: "PENDING" }), resposta(200, { success: true }));
     await POST(post({}));
 
-    fetchMock
-      .mockResolvedValueOnce(resposta(200, { status: "PENDING" }))
-      .mockResolvedValueOnce(resposta(400, { error: { code: 133005, message: "x" } }));
+    meta(resposta(200, { status: "PENDING" }), resposta(400, { error: { code: 133005, message: "x" } }));
     await POST(post({ pin: "246810" }));
 
-    fetchMock.mockResolvedValueOnce(resposta(200, { status: "CONNECTED" }));
+    meta(resposta(200, { status: "CONNECTED" }));
     await POST(post({}));
 
     expect(trava.pegou).toBe(3);

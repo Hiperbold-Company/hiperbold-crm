@@ -184,6 +184,33 @@ export async function lerEstadoDoNumero(input: {
   };
 }
 
+export type CoexistenciaDoNumero = { ok: true; noApp: boolean } | { ok: false; motivo: string };
+
+/**
+ * O número está também no app WhatsApp Business (coexistência, D-172)?
+ * `GET /{phone_number_id}?fields=is_on_biz_app,platform_type` (onboarding-business-app-users,
+ * "Check onboarding status"). Chamada SEPARADA da leitura de estado: um campo que a Meta recuse
+ * aqui não pode derrubar o estado do número.
+ *
+ * Quem chama decide o que fazer com a falha: o registro recusa (fecha), o cartão segue sem saber.
+ */
+export async function lerCoexistenciaDoNumero(input: {
+  phoneNumberId: string;
+  token: string;
+}): Promise<CoexistenciaDoNumero> {
+  const r = await chamarGraph(
+    `${graphBaseUrl()}/${encodeURIComponent(input.phoneNumberId)}?fields=is_on_biz_app,platform_type`,
+    input.token,
+    { method: "GET" },
+  );
+  if ("rede" in r) return { ok: false, motivo: `rede indisponível: ${r.rede}` };
+  const corpo = r.corpo as ErroDaGraph & { is_on_biz_app?: unknown };
+  if (r.http < 200 || r.http >= 300 || corpo.error) {
+    return { ok: false, motivo: motivoDeErroConhecidoOuGenerico(r.http, corpo, null).motivo };
+  }
+  return { ok: true, noApp: corpo.is_on_biz_app === true };
+}
+
 /** `POST /{phone_number_id}/register`. O PIN só viaja no corpo da chamada. */
 export async function registrarNumero(input: {
   phoneNumberId: string;
@@ -211,7 +238,8 @@ export type ResultadoDaSincronizacaoDoApp = { ok: true } | { ok: false; motivo: 
 /**
  * Coexistência (número que continua no app WhatsApp Business): depois do cadastro a Meta exige
  * `POST /{phone_number_id}/smb_app_data` com `sync_type: smb_app_state_sync`, que traz os contatos do
- * app. Histórico de conversas (`history`) fica de fora. Quem chama trata a falha como best effort.
+ * app. O histórico das conversas é pedido à parte (`sincronizarHistoricoDoApp`). Quem chama trata a
+ * falha como best effort.
  */
 export async function sincronizarContatosDoApp(input: {
   phoneNumberId: string;
@@ -220,6 +248,28 @@ export async function sincronizarContatosDoApp(input: {
   const r = await chamarGraph(`${graphBaseUrl()}/${encodeURIComponent(input.phoneNumberId)}/smb_app_data`, input.token, {
     method: "POST",
     corpo: { messaging_product: "whatsapp", sync_type: "smb_app_state_sync" },
+  });
+  if ("rede" in r) return { ok: false, motivo: `rede indisponível: ${r.rede}` };
+
+  const corpo = r.corpo as ErroDaGraph;
+  if (r.http < 200 || r.http >= 300 || corpo.error) {
+    return { ok: false, motivo: motivoDeErroConhecidoOuGenerico(r.http, corpo, null).motivo };
+  }
+  return { ok: true };
+}
+
+/**
+ * Coexistência: pede à Meta o HISTÓRICO das conversas do app (`sync_type: history`), que chega em
+ * lotes pelo webhook `history` e é importado pela rodada do cron (D-172). **Só pode ser pedido UMA
+ * vez, em até 24 h do cadastro**: lote perdido não volta. Quem chama trata a falha como best effort.
+ */
+export async function sincronizarHistoricoDoApp(input: {
+  phoneNumberId: string;
+  token: string;
+}): Promise<ResultadoDaSincronizacaoDoApp> {
+  const r = await chamarGraph(`${graphBaseUrl()}/${encodeURIComponent(input.phoneNumberId)}/smb_app_data`, input.token, {
+    method: "POST",
+    corpo: { messaging_product: "whatsapp", sync_type: "history" },
   });
   if ("rede" in r) return { ok: false, motivo: `rede indisponível: ${r.rede}` };
 

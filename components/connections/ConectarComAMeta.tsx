@@ -458,7 +458,7 @@ export function ConectarComAMeta({
               </p>
               <p className="mt-2 font-medium" data-testid="cadastro-meta-aviso-contatos">
                 {t(
-                  "Os contatos e as conversas dos últimos 6 meses do WhatsApp Business deste número vão aparecer no CRM para a sua equipe.",
+                  "Com a autorização dada no celular, os contatos e as conversas individuais dos últimos 6 meses do WhatsApp Business deste número entram no CRM aos poucos, já encerradas e sem acionar o agente. Grupos não entram, arquivos só dos últimos 14 dias, e manter o app aberto no celular ajuda.",
                 )}
               </p>
               <label className="mt-2 flex cursor-pointer items-start gap-2">

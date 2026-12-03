@@ -426,15 +426,35 @@ describe("POST /api/v1/channels/official/cadastro-incorporado", () => {
     it("FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING: chama smb_app_data com o corpo e o token certos", async () => {
       const res = await POST(post(corpoValido({ evento: "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" })));
       expect(res.status).toBe(200);
-      expect((await res.json()).data.sincronizacaoDoApp).toBe(true);
+      const corpo = await res.json();
+      expect(corpo.data.sincronizacaoDoApp).toBe(true);
+      // D-172: o histórico é pedido logo DEPOIS dos contatos, e o número em coexistência não pede registro.
+      expect(corpo.data.sincronizacaoDoHistorico).toBe(true);
+      expect(corpo.data.precisaRegistrar).toBe(false);
 
+      // Duas chamadas, nesta ordem: os contatos do app e depois o histórico das conversas.
       const chamadas = chamadasDeSincronizacao();
-      expect(chamadas).toHaveLength(1);
+      expect(chamadas).toHaveLength(2);
       const [url, init] = chamadas[0]!;
       expect(String(url)).toContain(`/${NUMERO}/smb_app_data`);
       expect(init.method).toBe("POST");
       expect(JSON.parse(init.body)).toEqual({ messaging_product: "whatsapp", sync_type: "smb_app_state_sync" });
       expect(init.headers.Authorization).toBe(`Bearer ${TOKEN_CLARO}`);
+      const [urlDoHistorico, initDoHistorico] = chamadas[1]!;
+      expect(String(urlDoHistorico)).toContain(`/${NUMERO}/smb_app_data`);
+      expect(initDoHistorico.method).toBe("POST");
+      expect(JSON.parse(initDoHistorico.body)).toEqual({ messaging_product: "whatsapp", sync_type: "history" });
+      expect(initDoHistorico.headers.Authorization).toBe(`Bearer ${TOKEN_CLARO}`);
+
+      // A marca de coexistência vai na linha gravada (D-172).
+      const [canal] = insertsDeCanal();
+      expect(canal!.linha.meta_coexistencia).toBe(true);
+    });
+
+    it("FINISH comum não grava a marca de coexistência (nem false: o default do banco decide)", async () => {
+      await POST(post(corpoValido({ evento: "FINISH" })));
+      const [canal] = insertsDeCanal();
+      expect(canal!.linha).not.toHaveProperty("meta_coexistencia");
     });
 
     it("FINISH (fluxo comum): não chama smb_app_data e devolve sincronizacaoDoApp null", async () => {
@@ -466,7 +486,7 @@ describe("POST /api/v1/channels/official/cadastro-incorporado", () => {
       const res = await POST(post(corpoValido({ evento: "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" })));
       expect(res.status).toBe(200);
       const corpo = await res.json();
-      expect(corpo.data).toMatchObject({ connected: true, sincronizacaoDoApp: false });
+      expect(corpo.data).toMatchObject({ connected: true, sincronizacaoDoApp: false, sincronizacaoDoHistorico: false });
       expect(insertsDeCanal()).toHaveLength(1);
       expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(TOKEN_CLARO);
     });
