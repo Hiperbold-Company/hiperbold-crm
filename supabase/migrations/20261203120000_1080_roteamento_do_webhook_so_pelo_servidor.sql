@@ -70,7 +70,7 @@ $$;
 comment on function public.fn_channel_sessions_trava_roteamento_do_webhook() is
   '1080 (D-240): recusa à sessão do PostgREST (current_user anon/authenticated) mudar provider, waha_session_name, webhook_path_token ou webhook_secret_encrypted em channel_sessions, e inserir linha com provider = waha ou waha_session_name preenchido. SECURITY INVOKER de propósito: service_role, a conexão direta e as funções security definer (fn_reserve_channel_connection) passam. errcode 42501, mensagem fixa.';
 
-revoke execute on function public.fn_channel_sessions_trava_roteamento_do_webhook() from public, anon;
+revoke execute on function public.fn_channel_sessions_trava_roteamento_do_webhook() from public, anon, authenticated;
 
 drop trigger if exists trg_channel_sessions_trava_roteamento_do_webhook on public.channel_sessions;
 create trigger trg_channel_sessions_trava_roteamento_do_webhook

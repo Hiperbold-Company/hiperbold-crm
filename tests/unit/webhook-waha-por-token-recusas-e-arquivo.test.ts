@@ -7,8 +7,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *   (2) o arquivo (`webhook_events_log`, legível por gerente+) não serve de reenvio: a assinatura vai
  *       como hash sha256, o token do caminho não é gravado e os cabeçalhos saem sem a assinatura e sem
  *       a chave da API;
- *   (3) token desconhecido é recusado SEM ler o corpo, e recusas seguidas do mesmo IP levam 429 antes
- *       de qualquer consulta; entrega válida nunca leva 429.
+ *   (3) token desconhecido é recusado SEM ler o corpo, e tokens desconhecidos seguidos do mesmo IP
+ *       levam 429; entrega cujo token resolve nunca leva 429, nem com o balde do IP cheio (o WAHA
+ *       entrega tudo de um IP só, e o IP pode ser forjado).
  *
  * A autenticação e o contador são os reais (sem Redis no teste: contador em memória). Dublês: o
  * banco, a auditoria e a ingestão.
@@ -133,26 +134,31 @@ describe("token antes do corpo e freio de recusas (D-240.3)", () => {
     expect(corpoLido.lido).toBe(true);
   });
 
-  it("depois de 30 recusas no minuto, o mesmo IP leva 429 sem consultar o banco nem ler o corpo", async () => {
+  it("depois de 30 tokens desconhecidos no minuto, o mesmo IP leva 429 sem ler o corpo", async () => {
     const ip = novoIp();
     for (let i = 0; i < 30; i++) {
       expect((await entregar(`token-chutado-${String(i).padStart(4, "0")}`, evento, { ip })).status).toBe(404);
     }
-    const antes = consultas;
     const corpoLido = { lido: false };
     const res = await entregar("token-chutado-ultimo", evento, { ip, corpoLido });
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("60");
-    expect(consultas).toBe(antes);
     expect(corpoLido.lido).toBe(false);
   });
 
-  it("assinatura recusada (401) também conta", async () => {
+  it("com o balde do IP cheio de tokens desconhecidos, a entrega válida do MESMO IP passa (IP forjado não para a entrada)", async () => {
     const ip = novoIp();
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 40; i++) await entregar(`token-chutado-c${String(i).padStart(4, "0")}`, evento, { ip });
+    expect((await entregar("token-chutado-cfim", evento, { ip })).status).toBe(429);
+    expect((await entregar(TOKEN, evento, { ip, assinatura: assinar(evento) })).status).toBe(200);
+  });
+
+  it("assinatura recusada (401) não enche o balde: o token já identificou a conexão", async () => {
+    const ip = novoIp();
+    for (let i = 0; i < 40; i++) {
       expect((await entregar(TOKEN, evento, { ip, assinatura: "f".repeat(128) })).status).toBe(401);
     }
-    expect((await entregar(TOKEN, evento, { ip, assinatura: assinar(evento) })).status).toBe(429);
+    expect((await entregar("token-chutado-dfim", evento, { ip })).status).toBe(404);
   });
 
   it("entrega válida nunca leva 429: 60 entregas assinadas do mesmo IP passam todas", async () => {

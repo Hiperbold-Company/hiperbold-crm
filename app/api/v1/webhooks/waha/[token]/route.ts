@@ -33,7 +33,7 @@ export const runtime = "nodejs";
 /** Teto do corpo de uma entrega do WAHA (pode trazer mídia inline em instalação que a liga). */
 const TETO_CORPO_BYTES = 5 * 1024 * 1024;
 
-/** Recusas (token desconhecido, assinatura errada) por IP e por minuto antes do 429. */
+/** Tokens desconhecidos por IP e por minuto antes do 429 (só a resposta a token desconhecido). */
 const RECUSAS_POR_MINUTO = 30;
 const JANELA_DE_RECUSAS_S = 60;
 const bucketDeRecusas = (balde: string) => `waha-webhook-recusado:${balde}`;
@@ -53,22 +53,27 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   const requestId = randomUUID();
   const { token } = await ctx.params;
 
-  // Freio de RECUSAS por IP (D-240): só token desconhecido e assinatura recusada
-  // contam. Entrega válida nunca leva 429 — o WAHA entrega todas as sessões de
-  // todas as organizações de um IP só, e um teto plano perderia mensagem num
-  // pico (sincronização de histórico). Estourado, a rota responde antes de
-  // consultar o banco e de ler o corpo.
+  // Freio de TOKEN DESCONHECIDO por IP (D-240). Só a resposta a token que não
+  // acha conexão passa por ele: uma entrega cujo token resolve NUNCA leva 429,
+  // nem com o balde cheio. O WAHA entrega as sessões de todas as organizações
+  // de um IP só, e o IP vem de cabeçalho que pode ser forjado (ou cai no balde
+  // único "sem-proxy"): um freio antes do lookup deixaria qualquer um, ou uma
+  // sessão órfã do próprio WAHA, parar a entrada de mensagens da instalação.
+  // Assinatura recusada também não conta: o token já identificou a conexão.
   const balde = ipDoCliente(req.headers) ?? "sem-proxy";
-  if ((await peekRateLimit(bucketDeRecusas(balde), JANELA_DE_RECUSAS_S)) >= RECUSAS_POR_MINUTO) {
-    return fail("rate_limited", "Muitas entregas recusadas seguidas.", 429, {
-      requestId,
-      headers: { "Retry-After": String(JANELA_DE_RECUSAS_S) },
-    });
-  }
-
-  if (!token || token.length < 8) {
+  const recusarTokenDesconhecido = async (): Promise<NextResponse> => {
+    if ((await peekRateLimit(bucketDeRecusas(balde), JANELA_DE_RECUSAS_S)) >= RECUSAS_POR_MINUTO) {
+      return fail("rate_limited", "Muitas entregas recusadas seguidas.", 429, {
+        requestId,
+        headers: { "Retry-After": String(JANELA_DE_RECUSAS_S) },
+      });
+    }
     await contarRecusa(balde);
     return fail("not_found", "unknown webhook token", 404, { requestId });
+  };
+
+  if (!token || token.length < 8) {
+    return recusarTokenDesconhecido();
   }
 
   const admin = createAdminClient();
@@ -110,8 +115,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   }
   const session = lida.valor?.session ?? null;
   if (!session) {
-    await contarRecusa(balde);
-    return fail("not_found", "unknown webhook token", 404, { requestId });
+    return recusarTokenDesconhecido();
   }
 
   // O corpo (até 5 MB) só é lido DEPOIS de o token achar uma conexão: token
@@ -220,7 +224,6 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
         had_signature: Boolean(sigHeader),
       },
     });
-    await contarRecusa(balde);
     return fail("unauthenticated", auth.reason, 401, { requestId });
   }
   const validSignature = auth.signatureVerified;
