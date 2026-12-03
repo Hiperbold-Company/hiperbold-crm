@@ -130,6 +130,25 @@ describe("ferramentas do servidor do agente no modo simples", () => {
     expect(screen.getByText(/1 ferramentas marcadas/)).toBeInTheDocument();
   });
 
+  it("uma escrita JÁ salva avisa no simples que tem permissão de escrita, sem rebaixá-la", async () => {
+    const salva = `mcp_externo:${SERVIDOR}:escrita:cancelar_pedido`;
+    render(<Bancada inicial={[salva]} />);
+    await screen.findByRole("checkbox", { name: "cancelar_pedido" });
+    expect(screen.getByTestId("escrita-no-simples-erp-cancelar_pedido")).toHaveTextContent(
+      "Tem permissão de escrita: ajuste pelas configurações avançadas.",
+    );
+    expect(toolIds()).toEqual([salva]);
+  });
+
+  it("no AVANÇADO o rótulo é o de antes: nome técnico em destaque, sem o nome legível nem o aviso do simples", async () => {
+    render(<Bancada simples={false} inicial={[`mcp_externo:${SERVIDOR}:escrita:cancelar_pedido`]} />);
+    fireEvent.click(await screen.findByTestId("ferramentas-servidor-erp"));
+    await screen.findByRole("checkbox", { name: "cancelar_pedido" });
+    expect(screen.getByText("erp__cancelar_pedido").className).toContain("font-medium");
+    expect(screen.queryByText("Cancelar pedido")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("escrita-no-simples-erp-cancelar_pedido")).not.toBeInTheDocument();
+  });
+
   it("no AVANÇADO a marca nasce escrita e o seletor aparece, como antes", async () => {
     render(<Bancada simples={false} />);
     fireEvent.click(await screen.findByTestId("ferramentas-servidor-erp"));

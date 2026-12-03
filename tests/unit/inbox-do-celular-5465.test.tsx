@@ -14,6 +14,8 @@
  * O jsdom não tem motor de layout: o que se prende aqui é a ESTRUTURA que
  * produz a altura menor (classes, quem está na árvore, quem o menu oferece).
  */
+import fs from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -134,9 +136,12 @@ describe("faixa de abas — uma linha no celular (#5465)", () => {
     const aba = screen.getByRole("tab", { name: /Automático/ });
     const contador = within(aba).getByTestId("contador-da-aba");
     const classes = contador.className.split(/\s+/);
-    expect(classes, "o contador voltou a ser texto solto").toContain("rounded-full");
+    expect(classes, "o contador voltou a ser texto solto no celular").toContain("max-md:rounded-full");
     // Pela escala do tema, nunca `text-[10px]` (cerca `tamanho-de-letra-pela-escala`).
-    expect(classes).toContain("text-2xs");
+    expect(classes).toContain("max-md:text-2xs");
+    // No computador o número de sempre: o selo não vaza para fora do celular.
+    expect(classes).not.toContain("rounded-full");
+    expect(classes).toContain("text-[11px]");
     expect(contador.textContent).toBe("12");
   });
 
@@ -223,6 +228,21 @@ describe("o botão de iniciar conversa vira flutuante (#5465)", () => {
     expect(fab.className.split(/\s+/)).toContain("fixed");
     expect(fab.className.split(/\s+/)).toContain("md:hidden");
     expect(fab.textContent).toContain("Nova conversa");
+  });
+
+  it("o fim da lista reserva o espaço do botão: a mesma conta do `bottom` dele mais a altura", () => {
+    // O jsdom não mede layout: prende-se a conta. O botão fica a
+    // safe-area + --rodape-ocupado + 1rem do fundo e tem h-11 no celular; a
+    // reserva da lista tem de ser a soma das duas, senão cobre o último cartão.
+    comQuery(<BotaoIniciarConversa />);
+    const fab = screen.getByTestId("nova-conversa-no-celular");
+    expect(fab.className.split(/\s+/)).toContain("h-11");
+    const fonte = fs.readFileSync(path.join(process.cwd(), "components/inbox/InboxLayout.tsx"), "utf8");
+    expect(fonte).toContain(
+      "max-md:pb-[calc(env(safe-area-inset-bottom)+var(--rodape-ocupado,0px)+1rem+2.75rem)]",
+    );
+    const doBotao = fs.readFileSync(path.join(process.cwd(), "components/inbox/PainelIniciarConversa.tsx"), "utf8");
+    expect(doBotao).toContain('bottom: "calc(env(safe-area-inset-bottom) + var(--rodape-ocupado, 0px) + 1rem)"');
   });
 
   it("no cabeçalho do redesign o botão continua um só, sem o flutuante", () => {

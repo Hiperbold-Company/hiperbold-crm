@@ -12643,7 +12643,8 @@
   "Permitir que o agente chame uma pessoa quando precisar": "Ajanın gerektiğinde bir kişiyi çağırmasına izin ver",
   "Pode alterar dados: marque pelas configurações avançadas.": "Verileri değiştirebilir: gelişmiş ayarlardan işaretleyin.",
   "Usar modo simples": "Basit modu kullan",
-  "capacidades": "yetenek",
-  "marcada": "işaretli",
-  "marcadas": "işaretli"
+  "Ferramentas do seu sistema · {n} marcada": "Sisteminizdeki araçlar · {n} işaretli",
+  "Ferramentas do seu sistema · {n} marcadas": "Sisteminizdeki araçlar · {n} işaretli",
+  "({n} de {total} capacidades)": "({total} yetenekten {n})",
+  "Tem permissão de escrita: ajuste pelas configurações avançadas.": "Yazma izni var: gelişmiş ayarlardan düzenleyin."
 }

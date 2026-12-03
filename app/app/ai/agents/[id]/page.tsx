@@ -24,6 +24,8 @@ import type { CoberturaPorFunil } from "./_components/FunisDoAgente";
 import { lerAmbiente } from "@/lib/instalacao/ambiente";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
+import { listaRestringe, modeloPadraoDaInstalacao } from "@/lib/ai/modelos-da-instalacao";
+import { modelosDaInstalacao } from "@/lib/ai/modelos-da-instalacao-leitura";
 import { fusoUtilizavel } from "@/lib/tempo/fusos";
 import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
@@ -153,6 +155,10 @@ export default async function AgentEditorPage({ params }: { params: Promise<{ id
   const llmDaOrg = (
     orgRes.data?.settings as { llm?: { provider?: string; default_model?: string } } | null
   )?.llm;
+  // O modelo que o modo simples grava na chave do plano (o seletor pré-escolhe o
+  // primeiro liberado): o agente criado assim não pode reabrir no avançado.
+  const listaDoPlano = await modelosDaInstalacao();
+  const modeloDoPlano = listaRestringe(listaDoPlano) ? modeloPadraoDaInstalacao(listaDoPlano) : undefined;
 
   const versions = (versionsRes.data ?? []) as unknown as AgentVersionRow[];
   const funis = (funisRes.data ?? []) as unknown as FunilDaResposta[];
@@ -257,6 +263,7 @@ export default async function AgentEditorPage({ params }: { params: Promise<{ id
         provedoresOferecidos={await idsDosProvedoresOferecidos(createAdminClient())}
         provedorPadrao={llmDaOrg?.provider}
         modeloPadrao={llmDaOrg?.default_model}
+        modeloDoPlano={modeloDoPlano}
         channelSessions={channelSessions}
         funis={funis}
         cobertura={cobertura}

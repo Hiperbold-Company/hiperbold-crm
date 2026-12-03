@@ -7,9 +7,9 @@
  * a lista que recebe. Sem a lista, a tela fica sem a assinatura (falha fechada).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -40,6 +40,19 @@ const CONECTADAS = [
   { id: "cred-assinatura", provider: PROVEDOR_POR_ASSINATURA, label: "b", is_active: true, validated_at: "2026-09-02T00:00:00Z", created_at: "2026-09-02T00:00:00Z" },
 ];
 
+/**
+ * O seletor de empresa de IA mora no modo AVANÇADO (agente novo abre no simples,
+ * oficial 1.132): abre-o como a pessoa faria, pelo botão do cabeçalho — não pelo
+ * do aviso de erro, que tem o mesmo nome e não é preferência.
+ */
+function abrirOAvancado(raiz: HTMLElement = document.body) {
+  const botao = within(raiz)
+    .getAllByRole("button", { name: "Abrir configurações avançadas" })
+    .find((b) => !b.closest('[data-testid="erro-em-campo-avancado"]'));
+  if (!botao) throw new Error("o botão de abrir o modo avançado não está na tela");
+  fireEvent.click(botao);
+}
+
 async function opcoesDoEditor(provedoresOferecidos?: readonly string[]) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const { container } = render(
@@ -52,6 +65,7 @@ async function opcoesDoEditor(provedoresOferecidos?: readonly string[]) {
       />
     </QueryClientProvider>,
   );
+  abrirOAvancado(container);
   const user = userEvent.setup();
   await user.click(container.querySelector("#provider") as HTMLElement);
   const lista = await screen.findByRole("listbox");
@@ -71,6 +85,9 @@ function opcoesDoOnboarding() {
 }
 
 describe("editor do agente", () => {
+  // O botão do cabeçalho grava a preferência no navegador: limpa entre casos.
+  beforeEach(() => window.localStorage.clear());
+
   it("módulo desligado: a assinatura não é oferecida, os outros sim", async () => {
     const opcoes = await opcoesDoEditor(SEM_ELA);
     expect(opcoes).not.toContain(ROTULO);

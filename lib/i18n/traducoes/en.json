@@ -16115,7 +16115,8 @@
   "Permitir que o agente chame uma pessoa quando precisar": "Let the agent call a person when needed",
   "Pode alterar dados: marque pelas configurações avançadas.": "May change data: check it in the advanced settings.",
   "Usar modo simples": "Use simple mode",
-  "capacidades": "capabilities",
-  "marcada": "checked",
-  "marcadas": "checked"
+  "Ferramentas do seu sistema · {n} marcada": "Tools from your system · {n} checked",
+  "Ferramentas do seu sistema · {n} marcadas": "Tools from your system · {n} checked",
+  "({n} de {total} capacidades)": "({n} of {total} capabilities)",
+  "Tem permissão de escrita: ajuste pelas configurações avançadas.": "Has write permission: adjust it in the advanced settings."
 }

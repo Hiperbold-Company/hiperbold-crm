@@ -224,13 +224,21 @@ export function ServidorExternoNoAtendimento({
       {ligado ? (
         <div className="space-y-2 border-t border-border pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-sm font-medium" data-testid="contador-ferramentas">
-              {t("Ferramentas do seu sistema")} · {escolhidas.length}{" "}
-              {escolhidas.length === 1 ? t("marcada") : t("marcadas")}
-              {toolIds.length >= TETO_TOOLS_POR_AGENTE - 3
-                ? ` (${toolIds.length} ${t("de")} ${TETO_TOOLS_POR_AGENTE} ${t("capacidades")})`
-                : ""}
-            </h4>
+            {simples ? (
+              <h4 className="text-sm font-medium" data-testid="contador-ferramentas">
+                {(escolhidas.length === 1
+                  ? t("Ferramentas do seu sistema · {n} marcada")
+                  : t("Ferramentas do seu sistema · {n} marcadas")
+                ).replace("{n}", String(escolhidas.length))}
+                {toolIds.length >= TETO_TOOLS_POR_AGENTE - 3
+                  ? ` ${t("({n} de {total} capacidades)")
+                      .replace("{n}", String(toolIds.length))
+                      .replace("{total}", String(TETO_TOOLS_POR_AGENTE))}`
+                  : ""}
+              </h4>
+            ) : (
+              <h4 className="text-sm font-medium">{t("Ferramentas deste servidor")}</h4>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -318,8 +326,22 @@ export function ServidorExternoNoAtendimento({
                       aria-label={opcao.nome}
                     />
                     <span className="flex-1 space-y-1">
-                      <span className="block text-sm font-medium">{rotuloLegivel(opcao.nome)}</span>
-                      <code className="block text-xs text-muted-foreground">{opcao.nome}</code>
+                      {simples ? (
+                        <>
+                          <span className="block text-sm font-medium">{rotuloLegivel(opcao.nome)}</span>
+                          <code className="block text-xs text-muted-foreground">{opcao.nome}</code>
+                        </>
+                      ) : (
+                        <code className="block font-medium">{opcao.nome}</code>
+                      )}
+                      {simples && marca === "escrita" ? (
+                        <span
+                          data-testid={`escrita-no-simples-${opcao.nome}`}
+                          className="block text-xs text-muted-foreground"
+                        >
+                          {t("Tem permissão de escrita: ajuste pelas configurações avançadas.")}
+                        </span>
+                      ) : null}
                       {travada ? (
                         <span
                           data-testid={`so-no-avancado-${opcao.nome}`}
@@ -339,7 +361,6 @@ export function ServidorExternoNoAtendimento({
                     {marca !== null && !simples ? (
                       <select
                         data-testid={`marca-${opcao.nome}`}
-
                         aria-label={`${t("Marca desta ferramenta")}: ${opcao.nome}`}
                         value={marca}
                         onChange={(e) => trocarMarca(opcao, e.target.value as MarcaRemota)}

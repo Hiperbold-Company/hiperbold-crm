@@ -341,6 +341,34 @@ describe("modo simples do editor", () => {
     expect(idsNaTela().some((id) => id.includes("escrita"))).toBe(false);
   });
 
+  it("uma escrita já salva avisa no simples que tem permissão de escrita, sem rebaixá-la", async () => {
+    render(<Bancada simples idsIniciais={["mcp_externo:escrita:cancelar_pedido"]} />);
+    await screen.findByTestId("ferramentas-do-servidor");
+    expect(screen.getByTestId("escrita-no-simples-cancelar_pedido").textContent).toBe(
+      "Tem permissão de escrita: ajuste pelas configurações avançadas.",
+    );
+    expect(idsNaTela()).toEqual(["mcp_externo:escrita:cancelar_pedido"]);
+  });
+
+  it("no AVANÇADO o título e o rótulo são os de antes, sem o contador nem o nome legível", async () => {
+    render(<Bancada idsIniciais={["mcp_externo:escrita:cancelar_pedido"]} />);
+    await screen.findByTestId("ferramentas-do-servidor");
+    expect(screen.getByText("Ferramentas deste servidor")).toBeTruthy();
+    expect(screen.queryByTestId("contador-ferramentas")).toBeNull();
+    expect(screen.getByText("buscar_carros").className).toContain("font-medium");
+    expect(screen.queryByText("Buscar carros")).toBeNull();
+    expect(screen.queryByTestId("escrita-no-simples-cancelar_pedido")).toBeNull();
+  });
+
+  it("perto do teto, o contador do simples diz quantas capacidades de quantas, numa frase só", async () => {
+    const muitas = Array.from({ length: 25 }, (_, i) => `crm_ferramenta_${i}`);
+    render(<Bancada simples idsIniciais={muitas} />);
+    await screen.findByTestId("ferramentas-do-servidor");
+    expect(screen.getByTestId("contador-ferramentas").textContent).toMatch(
+      /^Ferramentas do seu sistema · 0 marcadas \(25 de \d+ capacidades\)$/,
+    );
+  });
+
   it("uma escrita já salva continua desmarcável no simples", async () => {
     render(<Bancada simples idsIniciais={["mcp_externo:escrita:cancelar_pedido"]} />);
     await screen.findByTestId("ferramentas-do-servidor");

@@ -5,8 +5,8 @@
  * caso `agente-novo-e-uso.spec.ts` ("a tela oferece caminho para o que ela exige").
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 
 vi.mock("next/navigation", () => ({
@@ -17,6 +17,19 @@ vi.mock("next/navigation", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }));
 
 import { AgentForm } from "@/app/app/ai/agents/[id]/_components/AgentForm";
+
+/**
+ * A chave e os caminhos para Credenciais moram no modo AVANÇADO (agente novo abre no simples,
+ * oficial 1.132): abre-o como a pessoa faria, pelo botão do cabeçalho — não pelo
+ * do aviso de erro, que tem o mesmo nome e não é preferência.
+ */
+function abrirOAvancado(raiz: HTMLElement = document.body) {
+  const botao = within(raiz)
+    .getAllByRole("button", { name: "Abrir configurações avançadas" })
+    .find((b) => !b.closest('[data-testid="erro-em-campo-avancado"]'));
+  if (!botao) throw new Error("o botão de abrir o modo avançado não está na tela");
+  fireEvent.click(botao);
+}
 
 function hrefsDaTela(opts: { credenciais: unknown[]; numeros: unknown[]; chaveDaInstalacao?: boolean }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -30,6 +43,7 @@ function hrefsDaTela(opts: { credenciais: unknown[]; numeros: unknown[]; chaveDa
       />
     </QueryClientProvider>,
   );
+  abrirOAvancado(container);
   return [...container.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
 }
 
@@ -50,6 +64,9 @@ const credencial = {
 };
 
 describe("AgentForm: caminho para o que a tela exige", () => {
+  // O botão do cabeçalho grava a preferência no navegador: limpa entre casos.
+  beforeEach(() => window.localStorage.clear());
+
   it("sem credencial nem número, aponta para Credenciais e Conexões", () => {
     const hrefs = hrefsDaTela({ credenciais: [], numeros: [] });
     expect(hrefs).toContain("/app/ai/credentials");

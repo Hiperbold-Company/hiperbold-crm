@@ -136,6 +136,13 @@ interface BaseProps {
    */
   modeloPadrao?: string;
   /**
+   * O modelo que a chave do plano pré-escolhe para agente novo — o primeiro de
+   * `MODELOS_DA_INSTALACAO` (`modeloPadraoDaInstalacao`), lido pela página.
+   * Ausente quando a lista libera todos (`*`): aí nada é pré-escolhido. Só
+   * serve para decidir o modo em que o editor abre.
+   */
+  modeloDoPlano?: string;
+  /**
    * Os provedores que ESTA instalação oferece — o servidor filtra por
    * `idsDosProvedoresOferecidos` (a assinatura do ChatGPT só com o módulo
    * `login_codex` ligado). Ausente = sem a assinatura (falha fechada).
@@ -474,6 +481,15 @@ export interface PadraoDaOrganizacao {
   modeloPadrao?: string;
   /** Provedores com chave da instalação: só com ela existe "a chave padrão". */
   provedoresDaInstalacao?: readonly string[];
+  /**
+   * O que o editor grava num agente NOVO criado pelo modo simples: o par de
+   * `opcaoInicialDoAgenteNovo` (a chave do plano, `openrouter` com
+   * `credentialId: null`, quando a empresa não conectou o provedor padrão) e,
+   * na chave do plano, o modelo que o seletor pré-escolhe (o primeiro de
+   * `MODELOS_DA_INSTALACAO`). Sem esta régua, o agente que o simples acabou de
+   * criar reabria no avançado só porque `settings.llm` aponta outro provedor.
+   */
+  escolhaInicial?: { provider: string; credentialId: string | null; modelo?: string };
 }
 
 /**
@@ -493,14 +509,26 @@ export function temConfiguracaoAvancada(
   org: PadraoDaOrganizacao = {},
 ): boolean {
   if (!version) return false;
+  const inicial = org.escolhaInicial;
+  // O par provedor/chave que o simples grava num agente novo é padrão, venha
+  // ele de `settings.llm` ou da chave do plano.
+  const parInicial =
+    !!inicial &&
+    version.provider === inicial.provider &&
+    (version.credential_id ?? null) === inicial.credentialId;
+  const modeloInicial = inicial?.modelo?.trim().toLowerCase();
+  const noModeloInicial =
+    parInicial && !!modeloInicial && (version.model ?? "").trim().toLowerCase() === modeloInicial;
   const modeloPadrao = org.modeloPadrao?.trim();
   const outroModelo =
     !!modeloPadrao &&
     version.model !== modeloPadrao &&
-    `${version.provider}/${version.model}` !== modeloPadrao;
+    `${version.provider}/${version.model}` !== modeloPadrao &&
+    !noModeloInicial;
   const outraChave =
     version.credential_id != null &&
-    (org.provedoresDaInstalacao ?? []).includes(version.provider);
+    (org.provedoresDaInstalacao ?? []).includes(version.provider) &&
+    !parInicial;
   return (
     difere(version.max_steps, PADRAO.max_steps) ||
     difere(version.token_budget, PADRAO.token_budget) ||
@@ -523,7 +551,7 @@ export function temConfiguracaoAvancada(
     gatilhoAjustado(version.trigger_config) ||
     version.followup?.enabled === true ||
     difere(org.prioridade, PADRAO.priority) ||
-    (!!org.provedorPadrao && version.provider !== org.provedorPadrao) ||
+    (!!org.provedorPadrao && version.provider !== org.provedorPadrao && !parInicial) ||
     outroModelo ||
     outraChave
   );
@@ -611,6 +639,13 @@ export function AgentForm(props: Props) {
    * guardada no navegador só LIGA o avançado — nunca esconde de ninguém o que
    * está ligado no agente dele.
    */
+  const opcaoDoAgenteNovo = opcaoInicialDoAgenteNovo({ provedorPadrao: props.provedorPadrao, opcoes: opcoesDeIA });
+  const escolhaDoAgenteNovo = {
+    provider: opcaoDoAgenteNovo.provider,
+    credentialId: opcaoDoAgenteNovo.credentialId,
+    // Só a chave do plano pré-escolhe modelo; com chave própria ele é escolhido no avançado.
+    modelo: opcaoDoAgenteNovo.credentialId === null ? props.modeloDoPlano : undefined,
+  };
   const temAjusteAvancado =
     props.mode === "edit" &&
     temConfiguracaoAvancada(props.base ?? props.draft ?? props.published, {
@@ -618,6 +653,7 @@ export function AgentForm(props: Props) {
       provedorPadrao: props.provedorPadrao,
       modeloPadrao: props.modeloPadrao,
       provedoresDaInstalacao: props.provedoresDaInstalacao,
+      escolhaInicial: escolhaDoAgenteNovo,
     });
   const [modoAvancado, setModoAvancado] = React.useState(temAjusteAvancado);
   React.useEffect(() => {
@@ -911,11 +947,14 @@ export function AgentForm(props: Props) {
       // foco até ele — senão o salvar "falha sem motivo visível".
       const campo = Object.keys(validation)[0];
       if (campo && !CAMPOS_DO_MODO_SIMPLES.includes(campo)) {
-        alterarModoAvancado(true);
+        // Desvio para consertar um campo, não preferência: o mesmo caminho do
+        // aviso, sem gravar no navegador.
+        setModoAvancado(true);
         window.requestAnimationFrame(() => {
           const alvo = document.getElementById(campo);
-          alvo?.scrollIntoView({ behavior: "smooth", block: "center" });
-          alvo?.focus();
+          if (!alvo) return;
+          alvo.scrollIntoView({ behavior: "smooth", block: "center" });
+          alvo.focus();
         });
       }
       toast.error(first ?? t("Formulário inválido."));

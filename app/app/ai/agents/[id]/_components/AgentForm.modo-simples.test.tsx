@@ -12,7 +12,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 
 const ORG = "33333333-3333-4333-8333-333333333333";
@@ -241,7 +241,13 @@ describe("temConfiguracaoAvancada — o que conta como ajuste fora do simples", 
 
   it.each([
     ["prioridade própria", {}, { prioridade: 5 }],
-    ["outra empresa de IA", {}, { provedorPadrao: "openai" }],
+    // A OpenAI CONECTADA é o que o agente novo escolheria: openrouter na chave
+    // do plano é escolha de quem mexeu no avançado.
+    [
+      "outra empresa de IA",
+      {},
+      { provedorPadrao: "openai", escolhaInicial: { provider: "openai", credentialId: "cred-openai" } },
+    ],
     ["outro modelo", {}, { modeloPadrao: "anthropic/claude-haiku-5" }],
     ["chave própria onde a instalação tem chave", { credential_id: "cred-1" }, { provedoresDaInstalacao: ["openrouter"] }],
     ["palavras de transferência trocadas", { handoff_keywords: ["humano"] }, {}],
@@ -257,5 +263,120 @@ describe("temConfiguracaoAvancada — o que conta como ajuste fora do simples", 
 
   it("chave própria sem chave na instalação é a única saída, não ajuste", () => {
     expect(temConfiguracaoAvancada(versaoSimples({ credential_id: "cred-1" }) as never, {})).toBe(false);
+  });
+});
+
+describe("temConfiguracaoAvancada — a escolha do agente novo é padrão", () => {
+  const PLANO = { provider: "openrouter", credentialId: null, modelo: "openai/gpt-6-luna" };
+  const doSimples = { model: "openai/gpt-6-luna" };
+
+  it("chave do plano com o modelo que o simples pré-escolhe não é ajuste, mesmo com settings.llm noutro par", () => {
+    expect(
+      temConfiguracaoAvancada(versaoSimples(doSimples) as never, {
+        provedorPadrao: "anthropic",
+        modeloPadrao: "anthropic/claude-sonnet-4-6",
+        provedoresDaInstalacao: ["openrouter"],
+        escolhaInicial: PLANO,
+      }),
+    ).toBe(false);
+  });
+
+  it("outro modelo na chave do plano continua ajuste", () => {
+    expect(
+      temConfiguracaoAvancada(versaoSimples({ model: "anthropic/claude-haiku-5" }) as never, {
+        provedorPadrao: "anthropic",
+        modeloPadrao: "anthropic/claude-sonnet-4-6",
+        escolhaInicial: PLANO,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("ciclo: criar pelo simples, salvar e reabrir", () => {
+  const MODELO_DO_PLANO = "openai/gpt-6-luna";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.removeItem(PREFERENCIA);
+    acoes.criar.mockResolvedValue({ ok: true, data: { agent_id: AGENTE } });
+    // O catálogo da chave do plano: é dele que o seletor escondido pré-escolhe o modelo.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ data: { models: [], modelos_da_instalacao: [MODELO_DO_PLANO] } }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+      ),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function criarPeloSimples(llm: Record<string, unknown>) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tela = render(
+      <QueryClientProvider client={qc}>
+        <AgentForm
+          mode="create"
+          credentials={[]}
+          channelSessions={[]}
+          provedoresDaInstalacao={["openrouter"]}
+          {...llm}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Configuração simples")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Sofia" } });
+    fireEvent.change(screen.getByLabelText("Instruções do agente"), { target: { value: PROMPT } });
+    const criar = screen.getByRole("button", { name: /criar agente/i });
+    await waitFor(() => expect(criar).toBeEnabled());
+    fireEvent.click(criar);
+    await waitFor(() => expect(acoes.criar).toHaveBeenCalled());
+    tela.unmount();
+    const enviado = acoes.criar.mock.calls[0]?.[0] as { version: Record<string, unknown> };
+    // A versão como o banco a devolve: o que a tela enviou, mais as colunas de registro.
+    return versaoSimples({ ...enviado.version, trigger_config: enviado.version.trigger_config ?? null });
+  }
+
+  it.each([
+    ["organização sem settings.llm", {}],
+    [
+      "organização com settings.llm num provedor que ela não conectou",
+      { provedorPadrao: "anthropic", modeloPadrao: "anthropic/claude-sonnet-4-6" },
+    ],
+  ])("%s: reabre no simples", async (_nome, llm) => {
+    const versao = await criarPeloSimples(llm);
+    expect(versao.provider).toBe("openrouter");
+    expect(versao.credential_id).toBeNull();
+    expect(versao.model).toBe(MODELO_DO_PLANO);
+    editar(versao, { ...llm, modeloDoPlano: MODELO_DO_PLANO });
+    expect(screen.getByText("Configuração simples")).toBeInTheDocument();
+    expect(screen.queryByText(/Este agente tem ajustes avançados\./)).not.toBeInTheDocument();
+  });
+
+  it("controle: com o provedor padrão CONECTADO, o mesmo agente na chave do plano abre no avançado", async () => {
+    const versao = await criarPeloSimples({});
+    editar(versao, {
+      provedorPadrao: "anthropic",
+      modeloDoPlano: MODELO_DO_PLANO,
+      credentials: [
+        {
+          id: "cred-anthropic",
+          organization_id: ORG,
+          provider: "anthropic",
+          label: "a",
+          api_key_last4: "abcd",
+          validated_at: "2026-09-02T00:00:00Z",
+          validation_error: null,
+          models_available: null,
+          is_active: true,
+          created_by: null,
+          created_at: "2026-09-02T00:00:00Z",
+          updated_at: "2026-09-02T00:00:00Z",
+        },
+      ],
+    });
+    expect(screen.getByText("Configuração avançada")).toBeInTheDocument();
   });
 });

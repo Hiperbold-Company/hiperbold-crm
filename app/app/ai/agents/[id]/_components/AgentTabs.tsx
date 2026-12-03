@@ -41,6 +41,8 @@ interface Props {
   /** `settings.llm` da organização: decide o modo em que o editor abre — ver `AgentForm`. */
   provedorPadrao?: string;
   modeloPadrao?: string;
+  /** O modelo que a chave do plano pré-escolhe — ver `AgentForm`. */
+  modeloDoPlano?: string;
   channelSessions: ChannelSessionLite[];
   routerMembership?: { routerId: string; routerName: string; channelSessionId: string; channelStatus: string | null } | null;
   readOnly?: boolean;
@@ -88,6 +90,7 @@ export function AgentTabs(props: Props) {
           provedoresOferecidos={props.provedoresOferecidos}
           provedorPadrao={props.provedorPadrao}
           modeloPadrao={props.modeloPadrao}
+          modeloDoPlano={props.modeloDoPlano}
           channelSessions={props.channelSessions}
           funis={props.funis}
           cobertura={props.cobertura}

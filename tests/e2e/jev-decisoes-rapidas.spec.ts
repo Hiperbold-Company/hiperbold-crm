@@ -258,6 +258,9 @@ test.describe("Jev — decisões rápidas, pela tela", () => {
       await seletorSemOJev(page);
 
       await page.goto("/app/ai/agents/new");
+      // Agente novo abre no simples (oficial 1.132): o seletor de empresa de IA
+      // mora no avançado, aberto pelo botão do cabeçalho (o primeiro com o nome).
+      await page.getByRole("button", { name: "Abrir configurações avançadas" }).first().click();
       await page.locator("#provider").click();
       await seletorSemOJev(page);
     });

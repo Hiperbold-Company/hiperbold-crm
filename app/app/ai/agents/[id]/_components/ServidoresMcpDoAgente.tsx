@@ -617,8 +617,22 @@ function ServidorNaLista({
                       aria-label={nome}
                     />
                     <span className="flex-1 space-y-1">
-                      <span className="block text-sm font-medium">{rotuloLegivel(nome)}</span>
-                      <code className="block text-xs text-muted-foreground">{`${servidor.slug}__${nome}`}</code>
+                      {simples ? (
+                        <>
+                          <span className="block text-sm font-medium">{rotuloLegivel(nome)}</span>
+                          <code className="block text-xs text-muted-foreground">{`${servidor.slug}__${nome}`}</code>
+                        </>
+                      ) : (
+                        <code className="block font-medium">{`${servidor.slug}__${nome}`}</code>
+                      )}
+                      {simples && marca === "escrita" ? (
+                        <span
+                          data-testid={`escrita-no-simples-${servidor.slug}-${nome}`}
+                          className="block text-xs text-muted-foreground"
+                        >
+                          {t("Tem permissão de escrita: ajuste pelas configurações avançadas.")}
+                        </span>
+                      ) : null}
                       {travada ? (
                         <span className="block text-xs text-muted-foreground">
                           {t("Pode alterar dados: marque pelas configurações avançadas.")}
@@ -630,7 +644,6 @@ function ServidorNaLista({
                   {marca !== null && !simples ? (
                     <select
                       aria-label={`${t("Marca desta ferramenta")}: ${nome}`}
-
                       value={marca}
                       onChange={(e) => onChangeToolIds(marcarRemota(toolIds, nome, e.target.value as MarcaRemota, servidor.id))}
                       disabled={disabled}

@@ -40,6 +40,17 @@ test.use({ locale: "pt-BR" });
 // compartilhado. Medido: o primeiro caso da bateria estourava 120s só nisso.
 test.describe.configure({ timeout: 240_000 });
 
+/**
+ * Agente novo abre no modo SIMPLES (oficial 1.132); empresa de IA, modelo e as
+ * capacidades moram no avançado. A pessoa abre o avançado pelo botão do
+ * cabeçalho — o primeiro com esse nome na ordem da tela; o segundo, quando
+ * existe, é o do aviso de erro, que é desvio e não preferência.
+ */
+async function abrirOAvancado(page: Page) {
+  await page.getByRole("button", { name: "Abrir configurações avançadas" }).first().click();
+  await expect(page.getByText("Configuração avançada", { exact: true })).toBeVisible();
+}
+
 test.beforeEach(async ({ page }) => {
   fs.mkdirSync(EVIDENCIA, { recursive: true });
   creds = await loginComoAdmin(page, creds);
@@ -49,6 +60,7 @@ test.describe("Criar um agente pela tela", () => {
   test("o formulário abre e diz o que falta antes de deixar criar", async ({ page }) => {
     await page.goto("/app/ai/agents/new");
     await expect(page.getByRole("heading", { name: /novo agent/i })).toBeVisible();
+    await abrirOAvancado(page);
 
     // O botão nasce bloqueado: a tela não deixa criar um agente pela metade.
     const criar = page.getByRole("button", { name: /criar agent/i });
@@ -87,6 +99,7 @@ test.describe("Criar um agente pela tela", () => {
     page,
   }) => {
     await page.goto("/app/ai/agents/new");
+    await abrirOAvancado(page);
     const nome = `Recepção da Clínica ${Date.now()}`;
 
     await page.locator("#name").fill(nome);

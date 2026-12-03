@@ -845,11 +845,12 @@ export function InboxFilters({ value, onChange }: Props) {
                   <span className="max-md:truncate">{t(meta.label)}</span>
                   {depoisDeMontar && typeof count === "number" && count > 0 && (
                     <span
-                      /* Selo, e não número solto (#5465): ao lado do rótulo, no
-                         mesmo peso, a aba lia como "Automático12". */
+                      /* Selo, e não número solto, só no celular (#5465): ao lado
+                         do rótulo, no mesmo peso, a aba lia como "Automático12".
+                         No computador, o número de sempre. */
                       data-testid="contador-da-aba"
                       data-rd-chat={rd("aba-n")}
-                      className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-elevated px-1 text-2xs font-semibold text-text-subtle tabular-nums"
+                      className="text-[11px] text-text-subtle tabular-nums max-md:inline-flex max-md:h-4 max-md:min-w-4 max-md:items-center max-md:justify-center max-md:rounded-full max-md:bg-surface-elevated max-md:px-1 max-md:text-2xs max-md:font-semibold"
                     >
                       {count}
                     </span>
