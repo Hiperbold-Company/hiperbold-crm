@@ -49,7 +49,10 @@ export interface ConfirmacaoDeFerramenta {
   rotulo: string;
   /** Os argumentos que rodam na aprovação, como a tela deve mostrá-los. */
   args: Record<string, unknown>;
-  /** Nome do argumento → rótulo legível do id (só os que resolveram na organização). */
+  /**
+   * Nome do argumento → rótulo legível do id (só os que resolveram na organização). Campo
+   * personalizado de `campos` vem como `campos.<chave>` → rótulo do campo da organização.
+   */
   rotulos: Record<string, string>;
   /** Pendente há mais de 7 dias: aprovar não executa. */
   vencida: boolean;
@@ -138,6 +141,7 @@ export async function GET(): Promise<Response> {
     supabase,
     orgId,
     linhasVisiveis.map((l) => l.args ?? {}),
+    { fuso: authz.org.timezone, idioma: authz.user.idioma },
   );
   const agora = new Date();
 

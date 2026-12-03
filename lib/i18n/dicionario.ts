@@ -30472,7 +30472,18 @@ export const DICIONARIO: Traducoes = {
   "Encerra a conversa quando o assunto do cliente foi resolvido, igual ao botão Encerrar da tela. Não encerra conversa que uma pessoa da equipe está cuidando nem a que tem caso aberto. Se o cliente voltar a escrever, a conversa reabre sozinha.": { es: "Cierra la conversación cuando el asunto del cliente se resolvió, igual que el botón Cerrar de la pantalla. No cierra una conversación que una persona del equipo está atendiendo ni la que tiene un caso abierto. Si el cliente vuelve a escribir, la conversación se reabre sola." },
   "Assunto resolvido": { es: "Asunto resuelto" },
   "Cliente agradeceu e encerrou": { es: "El cliente agradeció y se despidió" },
-  "Cliente parou de responder": { es: "El cliente dejó de responder" },
+  "Cliente parou de responder": { es: "El cliente dejó de responder" },  // Cartão de confirmação legível e aviso de troca de e-mail (migration 1077).
+  "Tarefa": { es: "Tarea" },
+  "prazo": { es: "plazo" },
+  "Hoje:": { es: "Hoy:" },
+  "Novo:": { es: "Nuevo:" },
+  "Trocar o e-mail": { es: "Cambiar el correo electrónico" },
+  "Trocar o nome": { es: "Cambiar el nombre" },
+  "Trocar o telefone": { es: "Cambiar el teléfono" },
+  "Trocar a data de nascimento": { es: "Cambiar la fecha de nacimiento" },
+  "Troca de e-mail proposta pela IA": { es: "Cambio de correo electrónico propuesto por la IA" },
+  "A IA ouviu do cliente um e-mail diferente do que está na ficha. Nada foi trocado: abra o contato, confira o que ele escreveu e decida.": { es: "La IA escuchó del cliente un correo electrónico distinto del que está en la ficha. No se cambió nada: abre el contacto, revisa lo que escribió y decide." },
+  "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail.": { es: "Abre el contacto, revisa lo que escribió el cliente y decide si cambias el correo electrónico." },
 };
 
 /**

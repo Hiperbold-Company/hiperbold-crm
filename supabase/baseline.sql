@@ -10345,6 +10345,12 @@ alter table public.agent_inbox_items
     -- 'appointment'` com `appointment_revision`: um item por remarcação, pelo
     -- `inbox_appointment_revision_unique`. Entra NESTA lista (#159).
     'aviso_de_remarcacao_nao_entregue',
+    -- (migration 1077) A IA propôs TROCAR o e-mail que já está na ficha
+    -- (`crm_update_contact`): a proposta espera na ficha do contato e este item
+    -- leva a equipe até ela, sem o e-mail no texto. `ref_kind = 'contact'`, um
+    -- não resolvido por contato pelo `agent_inbox_troca_de_email_aberto_unico`.
+    -- Entra NESTA lista (#159).
+    'troca_de_email_proposta',
     'other'
   ));
 
@@ -113661,6 +113667,15 @@ begin
   end if;
 end
 $$;
+
+-- ---- aviso na Central quando a IA propõe trocar o e-mail da ficha (migration 1077) ----
+-- O kind `troca_de_email_proposta` entrou no bloco ÚNICO de `agent_inbox_items_kind_check`
+-- (#159), não aqui. Daqui para baixo, o índice é o MESMO da migration 1077: um item não
+-- resolvido por contato (o gravador, lib/contacts/aviso-de-troca-de-email.ts, trata o 23505).
+-- Não cria função. Kind novo: não há linha a deduplicar antes do índice.
+create unique index if not exists agent_inbox_troca_de_email_aberto_unico
+  on public.agent_inbox_items (organization_id, ref_id, kind)
+  where kind = 'troca_de_email_proposta' and status <> 'resolved';
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --

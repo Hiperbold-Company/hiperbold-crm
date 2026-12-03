@@ -16081,5 +16081,16 @@
   "Encerra a conversa quando o assunto do cliente foi resolvido, igual ao botão Encerrar da tela. Não encerra conversa que uma pessoa da equipe está cuidando nem a que tem caso aberto. Se o cliente voltar a escrever, a conversa reabre sozinha.": "Closes the conversation once the client's matter is resolved, just like the Close button on the screen. It does not close a conversation a team member is handling or one with an open case. If the client writes again, the conversation reopens on its own.",
   "Assunto resolvido": "Matter resolved",
   "Cliente agradeceu e encerrou": "Client said thanks and wrapped up",
-  "Cliente parou de responder": "Client stopped replying"
+  "Cliente parou de responder": "Client stopped replying",
+  "Tarefa": "Task",
+  "prazo": "due",
+  "Hoje:": "Today:",
+  "Novo:": "New:",
+  "Trocar o e-mail": "Change the email",
+  "Trocar o nome": "Change the name",
+  "Trocar o telefone": "Change the phone",
+  "Trocar a data de nascimento": "Change the date of birth",
+  "Troca de e-mail proposta pela IA": "Email change proposed by the AI",
+  "A IA ouviu do cliente um e-mail diferente do que está na ficha. Nada foi trocado: abra o contato, confira o que ele escreveu e decida.": "The AI heard an email from the client that differs from the one on file. Nothing was changed: open the contact, check what they wrote and decide.",
+  "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail.": "Open the contact, check what the client wrote and decide whether to change the email."
 }

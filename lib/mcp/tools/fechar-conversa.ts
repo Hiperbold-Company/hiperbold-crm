@@ -33,26 +33,20 @@ import { iaVetadaNoEnvio } from "@/lib/agent-engine/agent/human-handoff";
 import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { fecharAtendimentoDaConversa } from "@/lib/inbox/fechar-conversa";
+import {
+  MOTIVOS_DE_FECHAMENTO,
+  ROTULO_DO_MOTIVO_DE_FECHAMENTO,
+  type MotivoDeFechamento,
+} from "@/lib/ai/motivos-de-fechamento";
 
 import type { McpToolDefinition } from "../types";
 
 const ENCERRADAS: ReadonlySet<string> = new Set(["closed", "resolved", "archived"]);
 const CASO_ABERTO = ["awaiting_human", "awaiting_lead"] as const;
 
-/**
- * O motivo é uma LISTA FECHADA de códigos: vai para a auditoria, e texto livre do modelo ali
- * seria conteúdo da conversa (dado do cliente) num registro que a anonimização não alcança.
- */
-export const MOTIVOS_DE_FECHAMENTO = ["resolvido", "cliente_agradeceu", "sem_resposta", "outro"] as const;
-export type MotivoDeFechamento = (typeof MOTIVOS_DE_FECHAMENTO)[number];
-
-/** Rótulo para a tela (chave pt-BR do dicionário; traduzido nas 5 línguas). */
-export const ROTULO_DO_MOTIVO_DE_FECHAMENTO: Readonly<Record<MotivoDeFechamento, string>> = {
-  resolvido: "Assunto resolvido",
-  cliente_agradeceu: "Cliente agradeceu e encerrou",
-  sem_resposta: "Cliente parou de responder",
-  outro: "Outro motivo",
-};
+// A lista fechada de motivos (e o rótulo da tela) mora num módulo sem servidor: o cartão de
+// confirmação lê a MESMA lista. Reexportada aqui para quem já importava daqui.
+export { MOTIVOS_DE_FECHAMENTO, ROTULO_DO_MOTIVO_DE_FECHAMENTO, type MotivoDeFechamento };
 
 const fecharShape = {
   motivo: z

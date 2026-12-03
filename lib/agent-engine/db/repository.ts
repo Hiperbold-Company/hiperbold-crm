@@ -142,6 +142,10 @@ export type InboxKind =
   // WhatsApp não saiu. `ref_kind='appointment'` com `appointment_revision`: um
   // item por remarcação (`inbox_appointment_revision_unique`).
   | 'aviso_de_remarcacao_nao_entregue'
+  // (migration 1077) A IA propôs TROCAR o e-mail que já está na ficha (`crm_update_contact`):
+  // a proposta espera na ficha e este item leva a equipe até ela. `ref_kind='contact'`, um não
+  // resolvido por contato (`agent_inbox_troca_de_email_aberto_unico`). Sem o e-mail no texto.
+  | 'troca_de_email_proposta'
   | 'other';
 
 export interface InboxItemRow {
