@@ -118,6 +118,9 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 - **Voz, prévia da voz no agente (02/12):** a prévia de voz só existe na tela de provedores; decidir se a aba Voz do agente também deve ter o botão de ouvir a voz escolhida, e se os nomes de modelo/voz devem aparecer com rótulo amigável em vez do código (ex.: "marin").
 
 
+- **Agenda por chave de API, cancelar (02/12):** o Filipe pediu abrir marcar e remarcar, mas a rota já aceitava chave antes, inclusive CANCELAR. Passam chaves de operador de IA, gerente e admin (chave de atendente não), e também o token do próprio agente de IA; essas chaves mexem em compromisso de qualquer colega. Decidir: manter o cancelar por chave, ou fechar o cancelar.
+- **Etiqueta de conversa por chave de atendente (02/12):** no modo padrão de visibilidade ("meus e sem dono"), uma chave de atendente etiqueta conversa de colega que o dono da chave não veria na tela; só o modo "só os meus" restringe. Decidir se a chave deve seguir a mesma visão da tela.
+
 ## Decisões do Filipe em 02/12 (tarde)
 
 - **Limite nas leituras por chave que já existiam:** juntar com limite MAIOR para leitura (não os 60 por minuto do MCP), para proteger o servidor sem travar integração de cliente.
