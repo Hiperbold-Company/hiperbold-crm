@@ -169,6 +169,7 @@ describe("painel de segurança — o que se confere antes de enviar", () => {
       "lgpd",
       "pacing",
       "messaging_window",
+      "interlocutor_automatico",
       "spinning",
       "promise",
       "case_promise",

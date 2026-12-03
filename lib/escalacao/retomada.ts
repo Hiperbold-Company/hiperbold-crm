@@ -59,6 +59,7 @@ import { emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { resolveActiveLeadForContact, type LeadCandidate } from "@/lib/leads/active-lead";
 import { logger } from "@/lib/logger";
 import { autorizarContatoParaIA } from "@/lib/ai/elegibilidade/autorizacao";
+import { CHAVE_DA_RETOMADA_DA_IA, marcaDeRetomada } from "@/lib/routing/retomada-da-ia";
 
 import { lerContinuidadeHumana, type ContinuidadeHumana } from "./continuidade";
 
@@ -140,6 +141,7 @@ interface ConversaRow {
   assigned_to_user_id: string | null;
   assignee_kind: string | null;
   bot_silenced_until: string | null;
+  metadata?: unknown;
 }
 
 export async function devolverAtendimentoAoAgente(
@@ -162,7 +164,7 @@ export async function devolverAtendimentoAoAgente(
 
   const { data: convData, error: convErr } = await supabase
     .from("conversations")
-    .select("id, contact_id, status, assigned_to_user_id, assignee_kind, bot_silenced_until")
+    .select("id, contact_id, status, assigned_to_user_id, assignee_kind, bot_silenced_until, metadata")
     .eq("id", input.conversationId)
     .eq("organization_id", organizationId)
     .maybeSingle();
@@ -293,6 +295,18 @@ export async function devolverAtendimentoAoAgente(
       assignee_kind: "ai",
       status: proximoStatus,
       status_changed_at: new Date().toISOString(),
+      // A marca da devolução (`lib/routing/retomada-da-ia.ts`), na MESMA escrita: é o
+      // piso da amostra do interlocutor automático — as mensagens de antes da
+      // devolução não silenciam a conversa de novo. Mescla o jsonb lido, não o troca.
+      metadata: {
+        ...(conv.metadata && typeof conv.metadata === "object"
+          ? (conv.metadata as Record<string, unknown>)
+          : {}),
+        [CHAVE_DA_RETOMADA_DA_IA]: marcaDeRetomada(
+          deps.actor.type === "user" ? "pessoa" : "automatica",
+          new Date(),
+        ),
+      },
     })
     .eq("id", input.conversationId)
     .eq("organization_id", organizationId)

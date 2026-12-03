@@ -28,6 +28,7 @@ const ORDEM_ESPERADA = [
   "lgpd",
   "pacing",
   "messaging_window",
+  "interlocutor_automatico",
   "spinning",
   "promise",
   "semantic_promise",
@@ -61,6 +62,12 @@ describe("forma da cadeia before_send", () => {
     expect(nomes.indexOf("messaging_window")).toBe(nomes.indexOf("pacing") + 1);
   });
 
+  it("o interlocutor automático roda logo depois da janela e antes do spinning (porte do oficial 1.132)", () => {
+    const nomes = BEFORE_SEND_GATES.map((g) => g.name);
+    expect(nomes.indexOf("interlocutor_automatico")).toBe(nomes.indexOf("messaging_window") + 1);
+    expect(nomes.indexOf("interlocutor_automatico")).toBeLessThan(nomes.indexOf("spinning"));
+  });
+
   it("lgpd vem antes de qualquer gate que gaste recurso", () => {
     const nomes = BEFORE_SEND_GATES.map((g) => g.name);
     expect(nomes.indexOf("lgpd")).toBeLessThan(nomes.indexOf("pacing"));
@@ -70,8 +77,8 @@ describe("forma da cadeia before_send", () => {
     // O par (tamanho, versão) é o que amarra os dois. Acrescentar um gate sem
     // bumpar deixa o trace de auditoria mentindo sobre qual cadeia rodou — e o
     // trace é justamente a prova que as Fases 0–2 usam para dizer "não regrediu".
-    expect(BEFORE_SEND_GATES).toHaveLength(16);
-    expect(BEFORE_SEND_CHAIN_VERSION).toBe(12);
+    expect(BEFORE_SEND_GATES).toHaveLength(17);
+    expect(BEFORE_SEND_CHAIN_VERSION).toBe(13);
   });
 
   it("internal_vocabulary roda ANTES do disclosure — inspeciona o texto do modelo, não o emendado", () => {

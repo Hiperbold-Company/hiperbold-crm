@@ -12260,6 +12260,11 @@ export const DICIONARIO: Traducoes = {
   "Segurar o ritmo de envio": { es: "Controlar el ritmo de envío" },
   "Respeitar a janela do WhatsApp": { es: "Respetar la ventana de WhatsApp" },
   "Variar o texto das mensagens iguais": { es: "Variar el texto de los mensajes iguales" },
+  "Reconhecer atendimento automático do outro lado": { es: "Reconocer la atención automática del otro lado" },
+  "Quando as mensagens recebidas têm cara de robô (menu numerado repetido, a mesma mensagem três vezes, sempre o mesmo molde), a IA não responde e a conversa é silenciada, com aviso na Central para uma pessoa conferir. Conversa entre dois robôs vira centenas de respostas em uma hora.": { es: "Cuando los mensajes recibidos parecen de un robot (menú numerado repetido, el mismo mensaje tres veces, siempre el mismo molde), la IA no responde y la conversación se silencia, con un aviso en la Central para que una persona lo revise. Una conversación entre dos robots se convierte en cientos de respuestas en una hora." },
+  "Conversa entre robôs queima cota do modelo e é risco de bloqueio do seu número. O que se ajusta é a conversa — \"Devolver ao automático\" desfaz o silêncio quando do outro lado era um cliente.": { es: "Una conversación entre robots consume la cuota del modelo y es riesgo de bloqueo de tu número. Lo que se ajusta es la conversación: \"Devolver al automático\" deshace el silencio cuando del otro lado había un cliente." },
+  "Não enviei: do outro lado parece atendimento automático — a conversa foi silenciada e a equipe avisada na Central": { es: "No envié: del otro lado parece una atención automática — la conversación se silenció y el equipo fue avisado en la Central" },
+  "depende das mensagens que o outro lado já mandou nesta conversa — o teste do agente não tem interlocutor real": { es: "depende de los mensajes que el otro lado ya envió en esta conversación — la prueba del agente no tiene un interlocutor real" },
   "Não prometer preço ou prazo por conta própria": {
     es: "No prometer precio o plazo por cuenta propia",
   },
@@ -21522,9 +21527,14 @@ export const DICIONARIO: Traducoes = {
     es: "Mismo teléfono que otro contacto de la lista",
   },
   "Falta um dado que a mensagem usa": { es: "Falta un dato que usa el mensaje" },
-  "Já está em outra campanha ainda não concluída": {
-    es: "Ya está en otra campaña que todavía no termina",
+  "Já está em outra campanha ainda não concluída (pausada também conta)": {
+    es: "Ya está en otra campaña que todavía no termina (una pausada también cuenta)",
   },
+  "Já está na campanha “{campanha}” ({estado}) — conclua ou cancele essa campanha para liberar o contato": {
+    es: "Ya está en la campaña “{campanha}” ({estado}) — concluya o cancele esa campaña para liberar el contacto",
+  },
+  Pronta: { es: "Lista" },
+  Preparando: { es: "Preparando" },
   "Está na lista de exclusão de campanhas": { es: "Está en la lista de exclusión de campañas" },
   "Parar de enviar às (hora)": { es: "Dejar de enviar a las (hora)" },
   "Dividir a mensagem em balões, um por parágrafo": {

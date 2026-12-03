@@ -4817,7 +4817,7 @@
   "Já copiei": "Kopyaladım",
   "Já decididas": "Karara bağlananlar",
   "Já estamos gerando o seu link de pagamento. Aguarde alguns segundos.": "Ödeme bağlantınızı zaten oluşturuyoruz. Birkaç saniye bekleyin.",
-  "Já está em outra campanha ainda não concluída": "Henüz tamamlanmamış başka bir kampanyada zaten var",
+  "Já está em outra campanha ainda não concluída (pausada também conta)": "Henüz tamamlanmamış başka bir kampanyada zaten var (duraklatılmış olan da sayılır)",
   "Já existe conteúdo diferente para esta versão. Peça uma nova versão ao mantenedor.": "Bu sürüm için farklı bir içerik zaten var. Bakımcıdan yeni bir sürüm isteyin.",
   "Já existe outra intenção com este nome.": "Bu adla başka bir niyet zaten var.",
   "Já existe um aviso idêntico aberto nesta organização — reabrir duplicaria o alerta.": "Bu kuruluşta aynı içerikte açık bir uyarı zaten var — yeniden açmak uyarıyı kopyalar.",
