@@ -151,6 +151,7 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 
 ## Atenção na publicação
 
+- **Migration 1083 (arquivo de webhook sem segredo):** o código novo da captação filtra por `webhook_source_id`; sem a 1083 aplicada as telas de histórico da captação dão 500. Aplicar antes do deploy e reaplicar os UPDATEs dela depois (idempotentes) para limpar o que o código antigo gravar na janela.
 - **Migration 1081 (chaves de roteamento):** aplicada antes do deploy, o pareamento de voz do código antigo (que gravava pela sessão) falha até o deploy terminar. Voz é função oculta; se houver empresa usando voz na produção, publicar o código antes da 1081.
 - **Migration 1080 (webhook WAHA):** a limpeza do arquivo de webhook roda na migration, mas as entregas que o código antigo gravar entre aplicar a 1080 e o deploy ficam com assinatura e token em claro. Depois do deploy, reaplicar só o bloco de UPDATE de `webhook_events_log` da 1080 (é idempotente).
 - **Migration 1068 (custo do produto só para gerente): ordem invertida.** Publicar o código primeiro, conferir o deploy, e só então aplicar a 1068 no banco de produção. As demais migrations seguem a regra de sempre (banco antes do deploy).
