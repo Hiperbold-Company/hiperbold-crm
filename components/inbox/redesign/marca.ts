@@ -34,6 +34,7 @@ export type PecaDoChat =
   | "abas"
   | "aba"
   | "aba-n"
+  | "aba-menu"
   | "linha"
   | "caixa-linha"
   | "selecionar-todas"

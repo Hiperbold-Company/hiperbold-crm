@@ -16100,5 +16100,22 @@
   "Trocar a data de nascimento": "Change the date of birth",
   "Troca de e-mail proposta pela IA": "Email change proposed by the AI",
   "A IA ouviu do cliente um e-mail diferente do que está na ficha. Nada foi trocado: abra o contato, confira o que ele escreveu e decida.": "The AI heard an email from the client that differs from the one on file. Nothing was changed: open the contact, check what they wrote and decide.",
-  "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail.": "Open the contact, check what the client wrote and decide whether to change the email."
+  "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail.": "Open the contact, check what the client wrote and decide whether to change the email.",
+  "Situação e abas": "Status and tabs",
+  "Abra as configurações avançadas para conferir.": "Open the advanced settings to check.",
+  "Abrir configurações avançadas": "Open advanced settings",
+  "Configuração simples": "Simple setup",
+  "De onde tira as respostas": "Where it gets its answers",
+  "Depois de criar o agente, você escolhe aqui as ferramentas do seu sistema (MCP) que ele pode consultar.": "After creating the agent, you choose here the tools from your system (MCP) it can look up.",
+  "Este agente tem ajustes avançados.": "This agent has advanced settings.",
+  "Ferramentas do seu sistema": "Tools from your system",
+  "Instruções": "Instructions",
+  "Instruções do agente": "Agent instructions",
+  "Marque o que este agente pode consultar durante a conversa.": "Check what this agent can look up during the conversation.",
+  "Permitir que o agente chame uma pessoa quando precisar": "Let the agent call a person when needed",
+  "Pode alterar dados: marque pelas configurações avançadas.": "May change data: check it in the advanced settings.",
+  "Usar modo simples": "Use simple mode",
+  "capacidades": "capabilities",
+  "marcada": "checked",
+  "marcadas": "checked"
 }

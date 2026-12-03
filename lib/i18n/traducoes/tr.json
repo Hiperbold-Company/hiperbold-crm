@@ -12628,5 +12628,22 @@
   "Trocar a data de nascimento": "Doğum tarihini değiştir",
   "Troca de e-mail proposta pela IA": "Yapay zekânın önerdiği e-posta değişikliği",
   "A IA ouviu do cliente um e-mail diferente do que está na ficha. Nada foi trocado: abra o contato, confira o que ele escreveu e decida.": "Yapay zekâ müşteriden kayıttakinden farklı bir e-posta duydu. Hiçbir şey değiştirilmedi: kişiyi açın, ne yazdığını kontrol edin ve karar verin.",
-  "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail.": "Kişiyi açın, müşterinin ne yazdığını kontrol edin ve e-postayı değiştirip değiştirmeyeceğinize karar verin."
+  "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail.": "Kişiyi açın, müşterinin ne yazdığını kontrol edin ve e-postayı değiştirip değiştirmeyeceğinize karar verin.",
+  "Situação e abas": "Durum ve sekmeler",
+  "Abra as configurações avançadas para conferir.": "Kontrol etmek için gelişmiş ayarları açın.",
+  "Abrir configurações avançadas": "Gelişmiş ayarları aç",
+  "Configuração simples": "Basit kurulum",
+  "De onde tira as respostas": "Yanıtları nereden alır",
+  "Depois de criar o agente, você escolhe aqui as ferramentas do seu sistema (MCP) que ele pode consultar.": "Ajanı oluşturduktan sonra, sorgulayabileceği sisteminizin araçlarını (MCP) burada seçersiniz.",
+  "Este agente tem ajustes avançados.": "Bu ajanın gelişmiş ayarları var.",
+  "Ferramentas do seu sistema": "Sisteminizin araçları",
+  "Instruções": "Talimatlar",
+  "Instruções do agente": "Ajan talimatları",
+  "Marque o que este agente pode consultar durante a conversa.": "Bu ajanın konuşma sırasında neleri sorgulayabileceğini işaretleyin.",
+  "Permitir que o agente chame uma pessoa quando precisar": "Ajanın gerektiğinde bir kişiyi çağırmasına izin ver",
+  "Pode alterar dados: marque pelas configurações avançadas.": "Verileri değiştirebilir: gelişmiş ayarlardan işaretleyin.",
+  "Usar modo simples": "Basit modu kullan",
+  "capacidades": "yetenek",
+  "marcada": "işaretli",
+  "marcadas": "işaretli"
 }
