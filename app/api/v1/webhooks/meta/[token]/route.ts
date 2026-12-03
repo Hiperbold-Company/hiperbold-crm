@@ -40,6 +40,7 @@ import {
   ingestMetaInbound,
   ingestMetaReaction,
 } from "@/lib/channels/meta/ingest";
+import { capturarLoteDoHistorico } from "@/lib/channels/meta/historico-captura";
 import { metaSessionByWebhookToken } from "@/lib/channels/meta/session";
 import { logger } from "@/lib/logger";
 import {
@@ -53,8 +54,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** Uma entrega da Meta é de poucos KB; 1 MB é folga de sobra. */
-const TETO_CORPO_BYTES = 1024 * 1024;
+/**
+ * Uma entrega comum da Meta é de poucos KB, mas um lote do HISTÓRICO do app (campo `history`,
+ * coexistência, D-172) pode trazer milhares de mensagens num corpo só. 5 MB, o mesmo teto das
+ * outras rotas de webhook de canal: um lote recusado por tamanho não volta.
+ */
+const TETO_CORPO_BYTES = 5 * 1024 * 1024;
 
 interface RouteCtx {
   params: Promise<{ token: string }>;
@@ -144,7 +149,39 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   for (const e of eventos) {
     // O evento chega carimbado com a WABA; se não for a desta sessão, ignoramos.
     // Confiar no `entry.id` para escolher a org seria aceitar o corpo como fonte.
-    if (session.wabaId && e.wabaId && e.wabaId !== session.wabaId) continue;
+    if (session.wabaId && e.wabaId && e.wabaId !== session.wabaId) {
+      // O lote do histórico não volta: o descarte deixa rastro (sem dado pessoal).
+      if (e.kind === "history_chunk") {
+        logger.warn("[meta.webhook] lote do histórico de outra WABA descartado", {
+          request_id: requestId,
+          organization_id: session.organizationId,
+          channel_session_id: session.id,
+        });
+      }
+      continue;
+    }
+
+    if (e.kind === "history_chunk") {
+      // Histórico do app (coexistência, D-172): só GUARDA o lote; o cron `meta-history-import`
+      // importa. Organização e sessão do TOKEN, nunca do corpo. É o único evento que responde 5xx
+      // quando falha: a sincronização só pode ser pedida uma vez, e perder o lote é pior que a
+      // reentrega (absorvida pela deduplicação por `external_id`).
+      const r = await capturarLoteDoHistorico(
+        admin,
+        { organizationId: session.organizationId, channelSessionId: session.id },
+        e,
+      );
+      if (!r.ok) {
+        logger.error("[meta.webhook] lote do histórico não gravado", {
+          request_id: requestId,
+          organization_id: session.organizationId,
+          motivo: r.motivo,
+        });
+        return fail("upstream_unavailable", "history_chunk_not_stored", 503, { requestId });
+      }
+      desfechos.push(r.repetido ? "historico:repetido" : "historico:capturado");
+      continue;
+    }
 
     if (e.kind === "inbound_message") {
       // A metade que faltava: mensagem do contato vira linha no inbox, move lead,

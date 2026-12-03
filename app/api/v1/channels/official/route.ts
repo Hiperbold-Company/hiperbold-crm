@@ -194,11 +194,14 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           // `smb_app_state_sync`: o que a empresa faz no ENDEREÇO do app (contato
           // criado/editado), que vira cadastro no CRM. Mesma régua: sem
           // coexistência a Meta não envia.
+          // `history`: o histórico das conversas do app (D-172), em lotes, depois do
+          // cadastro em coexistência. A rota só guarda; o cron importa.
           fields: [
             "messages",
             "message_template_status_update",
             "smb_message_echoes",
             "smb_app_state_sync",
+            "history",
           ],
         }
       : null,

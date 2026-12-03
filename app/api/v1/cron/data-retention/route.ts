@@ -62,6 +62,7 @@ import {
   RETENCAO_ALARMES_DE_GATILHO_DIAS_PADRAO,
   RETENCAO_ALARMES_DE_GATILHO_DIAS_PISO,
   RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO,
+  RETENCAO_LOTES_DO_HISTORICO_DIAS_PADRAO,
   RETENCAO_AUDITORIA_DIAS_PADRAO,
   RETENCAO_AUDITORIA_DIAS_PISO,
   RETENCAO_CANDIDATOS_GOLDEN_DIAS_PADRAO,
@@ -222,6 +223,11 @@ export interface ResultadoDaRetencao {
   lotes_reservas_do_intervalo: number;
   reservas_do_intervalo_tem_resto: boolean;
   retencao_reservas_do_intervalo_dias: number;
+  /** Os lotes do histórico do app com mais de 30 dias (1090, D-172), processados ou não. */
+  lotes_do_historico_apagados: number;
+  lotes_lotes_do_historico: number;
+  lotes_do_historico_tem_resto: boolean;
+  retencao_lotes_do_historico_dias: number;
   /**
    * O traço do turno vencido (migration 9021, issue #3201) — uma linha por
    * execução do agente, e a poda de MAIOR volume da rodada depois da telemetria.
@@ -280,7 +286,8 @@ export interface PodaDb {
       | "fn_expurgar_checkpoints_superados"
       | "fn_expurgar_traco_do_turno_vencido"
       | "fn_podar_alarmes_de_gatilho"
-      | "fn_podar_reservas_do_intervalo",
+      | "fn_podar_reservas_do_intervalo"
+      | "fn_podar_lotes_do_historico",
     args: { p_retencao_dias: number; p_limite: number },
   ): Promise<{ data: number | null; error: { message: string } | null }>;
   /**
@@ -351,7 +358,8 @@ async function drenar(
     | "fn_expurgar_checkpoints_superados"
     | "fn_expurgar_traco_do_turno_vencido"
     | "fn_podar_alarmes_de_gatilho"
-    | "fn_podar_reservas_do_intervalo",
+    | "fn_podar_reservas_do_intervalo"
+    | "fn_podar_lotes_do_historico",
   dias: number,
 ): Promise<{ apagadas: number; lotes: number; temResto: boolean }> {
   let apagadas = 0;
@@ -707,6 +715,9 @@ export async function podarHistorico(
   // As reservas do intervalo por contato (1059/1060): a tabela que só crescia. Prazo fixo de 31 dias
   // (o intervalo máximo é 30), piso igual no CORPO da função.
   const reservasDrenadas = await executarDreno(falhas, "fn_podar_reservas_do_intervalo", () => drenar(db, "fn_podar_reservas_do_intervalo", RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO), zerado);
+  // Os lotes do histórico do app (1090, D-172): cópia crua de conversa que só existe para ser
+  // importada. Prazo fixo de 30 dias, processados ou não; piso no CORPO da função.
+  const lotesDoHistoricoDrenados = await executarDreno(falhas, "fn_podar_lotes_do_historico", () => drenar(db, "fn_podar_lotes_do_historico", RETENCAO_LOTES_DO_HISTORICO_DIAS_PADRAO), zerado);
 
   return {
     jobs_apagados: jobs.apagadas,
@@ -775,6 +786,10 @@ export async function podarHistorico(
     lotes_reservas_do_intervalo: reservasDrenadas.lotes,
     reservas_do_intervalo_tem_resto: reservasDrenadas.temResto,
     retencao_reservas_do_intervalo_dias: RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO,
+    lotes_do_historico_apagados: lotesDoHistoricoDrenados.apagadas,
+    lotes_lotes_do_historico: lotesDoHistoricoDrenados.lotes,
+    lotes_do_historico_tem_resto: lotesDoHistoricoDrenados.temResto,
+    retencao_lotes_do_historico_dias: RETENCAO_LOTES_DO_HISTORICO_DIAS_PADRAO,
     retencao_fila_dias: fila.dias,
     retencao_auditoria_dias: auditoria.dias,
     retencao_espelho_dias: espelho.dias,
@@ -878,7 +893,10 @@ export function houveEfeito(resultado: ResultadoDaRetencao): boolean {
     // encolhimento silencioso.
     resultado.alarmes_de_gatilho_apagados > 0 ||
     // As reservas do intervalo por contato (1060): linha de controle, mas apagada em volume.
-    resultado.reservas_do_intervalo_apagadas > 0
+    resultado.reservas_do_intervalo_apagadas > 0 ||
+    // Os lotes do histórico do app (1090): conversa crua de cliente apagada — poda sem trilha é
+    // encolhimento silencioso.
+    resultado.lotes_do_historico_apagados > 0
   );
 }
 

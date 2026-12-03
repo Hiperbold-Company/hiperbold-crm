@@ -132,8 +132,13 @@ export type EstadoDoNumeroNaMeta =
       displayPhoneNumber: string | null;
       verifiedName: string | null;
       qualityRating: string | null;
-      /** Verdadeiro no `PENDING`: verificado, mas nunca registrado. */
+      /** Verdadeiro no `PENDING`: verificado, mas nunca registrado. Falso em coexistência. */
       precisaRegistrar: boolean;
+      /**
+       * O número está também no app WhatsApp Business (D-172)? `null` = não deu para saber agora.
+       * Opcional: resposta de uma versão anterior da rota não o traz.
+       */
+      coexistencia?: boolean | null;
     };
 
 /** O estado do número lido AO VIVO na Meta (D-174). Só admin; a rota recusa os outros. */

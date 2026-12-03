@@ -74,6 +74,7 @@ const PODAS = [
   "fn_podar_alarmes_de_gatilho",
   // 1060: as reservas do intervalo por contato.
   "fn_podar_reservas_do_intervalo",
+  "fn_podar_lotes_do_historico",
 ];
 
 const ALVO = "fn_expurgar_nonces_de_oauth";

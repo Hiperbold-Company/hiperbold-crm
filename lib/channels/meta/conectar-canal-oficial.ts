@@ -102,6 +102,12 @@ export interface EntradaDaConexaoOficial {
   nome?: string | null;
   baseDoWebhook: string;
   origem: OrigemDaConexaoOficial;
+  /**
+   * O número foi conectado em COEXISTÊNCIA (continua no app WhatsApp Business, D-172): grava
+   * `meta_coexistencia = true`, a marca que impede o registro (`registrar/route.ts`). Ausente ou
+   * `false` NÃO rebaixa uma marca já gravada: a reconexão sem o evento da Meta não tira o número do app.
+   */
+  coexistencia?: boolean;
 }
 
 export interface WebhookRegistroDaConexao {
@@ -250,6 +256,9 @@ export async function conectarCanalOficial(input: EntradaDaConexaoOficial): Prom
     // cadastro incorporado é escolha do operador, e por isso vence os dois.
     display_name: nomeEscolhido || existente?.display_name || (validacao.verifiedName ?? "Canal oficial"),
     status: "WORKING",
+    // Só sobe, nunca desce (ver `coexistencia` na entrada). Grava pelo cliente de serviço: a trava
+    // do banco (migration 1090) só recusa a sessão do PostgREST.
+    ...(input.coexistencia === true ? { meta_coexistencia: true } : {}),
   };
 
   // `update` quando já existe em vez de upsert: a trava única de (org,
