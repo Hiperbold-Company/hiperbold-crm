@@ -94,6 +94,39 @@ export async function drainStorageRedactionQueue(
       continue;
     }
 
+    // Migration 1091: a imagem ATUAL de uma campanha é de todos os
+    // destinatários. A retenção de uma mensagem velha ou a anonimização de um
+    // destinatário apontam para ela, mas não podem apagá-la enquanto a campanha
+    // a usa. Terminal: quem a solta é a campanha (trocar, remover), e aí a poda
+    // a enfileira de novo.
+    if (row.bucket === "whatsapp-media" && row.object_path.split("/")[1] === "campanhas") {
+      const { data: emUso, error: erroUso } = await admin
+        .from("campaigns")
+        .select("id")
+        .eq("organization_id", row.organization_id)
+        .eq("media_storage_path", row.object_path)
+        .limit(1);
+      if (erroUso) {
+        logger.warn("[lgpd-redact-worker] não conferiu se a imagem de campanha está em uso; fica para a próxima", {
+          queue_id: row.id,
+        });
+        continue;
+      }
+      if ((emUso ?? []).length > 0) {
+        await admin
+          .from("storage_redaction_queue")
+          .update({
+            status: "skipped",
+            attempts: nextAttempts,
+            processed_at: new Date().toISOString(),
+            error_message: "imagem_de_campanha_em_uso",
+          })
+          .eq("id", row.id);
+        stats.skipped++;
+        continue;
+      }
+    }
+
     try {
       const { error: removeErr } = await admin.storage
         .from(row.bucket)

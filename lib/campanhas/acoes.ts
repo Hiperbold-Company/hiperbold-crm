@@ -71,12 +71,12 @@ export interface CampanhaCarregada {
   /** Migration 0765: texto sai em balões, um por parágrafo. */
   split_messages: boolean;
   /** Migration 1091: a faixa sorteada do intervalo (0 = fixo). */
-  intervalo_variacao_segundos: number;
+  intervalo_variacao_segundos?: number;
   /** Migration 1091: a imagem da campanha (as quatro juntas ou nenhuma). */
-  media_storage_path: string | null;
-  media_mime: string | null;
-  media_filename: string | null;
-  media_size_bytes: number | null;
+  media_storage_path?: string | null;
+  media_mime?: string | null;
+  media_filename?: string | null;
+  media_size_bytes?: number | null;
 }
 
 export type Recusa = { ok: false; codigo: ApiErrorCode; mensagem: string; status: number };

@@ -54,7 +54,6 @@ export function extensaoDaImagem(mime: MimeDaImagemDaCampanha): "jpg" | "png" {
  */
 export function nomeDeExibicaoDaImagem(nome: string | null | undefined): string {
   const base = (nome ?? "").split(/[\\/]/).pop() ?? "";
-  // eslint-disable-next-line no-control-regex
   const limpo = base.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200);
   return limpo === "" || limpo === "." || limpo === ".." ? "imagem" : limpo;
 }

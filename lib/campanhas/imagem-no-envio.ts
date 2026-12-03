@@ -16,6 +16,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { slotKey } from "@/lib/channels/meta/build-components";
+import type { SendMessageInput } from "@/lib/schemas";
 
 import { BUCKET_DA_IMAGEM_DA_CAMPANHA, VALIDADE_DO_LINK_DA_IMAGEM_S } from "./imagem";
 import type { ConteudoDoEnvio } from "./modelo";
@@ -85,8 +86,9 @@ export function pedidoDoBalao(
   texto: string,
   indice: number,
   imagem: ImagemDaCampanha | null,
-): Record<string, unknown> {
+): Partial<Omit<SendMessageInput, "conversation_id">> {
   if (conteudo.type !== "text") return { ...conteudo };
+  // O MIME é o da coluna, que o CHECK do banco prende a image/jpeg|image/png.
   if (imagem && indice === 0) {
     return {
       type: "image",

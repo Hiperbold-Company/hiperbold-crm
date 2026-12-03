@@ -51,9 +51,14 @@ vi.mock("@/lib/audit", () => ({ audit: (...args: unknown[]) => auditou(...args) 
 /** O que cada chamada do `rpc` devolve nesta rodada. */
 let respostasRpc: Array<{ vencidas?: number; orfas?: number; expurgadas?: number }> = [];
 let chamadasRpc = 0;
+/** A poda das imagens de campanha (1091) é outra função: conta à parte. */
+let imagensDeCampanha = 0;
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    rpc: async () => {
+    rpc: async (nome: string) => {
+      if (nome === "fn_enfileirar_imagens_de_campanha_orfas") {
+        return { data: { imagens_de_campanha: imagensDeCampanha }, error: null };
+      }
       const r = respostasRpc[Math.min(chamadasRpc, respostasRpc.length - 1)] ?? {};
       chamadasRpc += 1;
       return { data: r, error: null };
@@ -87,7 +92,19 @@ function linhaDaTrilha(): Record<string, number> | undefined {
 beforeEach(() => {
   auditou.mockClear();
   chamadasRpc = 0;
+  imagensDeCampanha = 0;
   respostasRpc = [{ vencidas: 0, orfas: 0, expurgadas: 0 }];
+});
+
+describe("media-retention — a poda das imagens de campanha (1091)", () => {
+  it("a rodada que só enfileirou imagem de campanha órfã AUDITA com a contagem", () => {
+    imagensDeCampanha = 3;
+    return chamarRota().then((corpo) => {
+      expect(corpo.data).toMatchObject({ imagens_de_campanha: 3 });
+      expect(auditou).toHaveBeenCalledTimes(1);
+      expect(linhaDaTrilha()).toMatchObject({ origem: "media-retention", imagens_de_campanha: 3 });
+    });
+  });
 });
 
 describe("media-retention — a contagem do expurgo chega à trilha (0435)", () => {
