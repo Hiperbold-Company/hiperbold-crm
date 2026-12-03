@@ -152,6 +152,8 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 - **Migrations da integração, em ordem:** 1049 a 1060, 1063, 1064, 1066 a 1076 (1061, 1062 e 1065 não existem).
 
 ## Atenção na publicação
+- **1090 (D-172, coexistência e histórico):** aplicar no banco ANTES do deploy (o código grava `channel_sessions.meta_coexistencia` e lê `meta_historico_lotes`); ligar o cron `meta-history-import` (1 min) no scheduler.
+- **1087 e 1096 (tarefa do fluxo):** aplicar ANTES do deploy: `criar-tarefa.ts` passa a nomear as colunas novas em todo insert de tarefa; sem elas, nenhuma tarefa é criada.
 
 - **Migration 1083 (arquivo de webhook sem segredo):** o código novo da captação filtra por `webhook_source_id`; sem a 1083 aplicada as telas de histórico da captação dão 500. Aplicar antes do deploy e reaplicar os UPDATEs dela depois (idempotentes) para limpar o que o código antigo gravar na janela.
 - **Migration 1081 (chaves de roteamento):** aplicada antes do deploy, o pareamento de voz do código antigo (que gravava pela sessão) falha até o deploy terminar. Voz é função oculta; se houver empresa usando voz na produção, publicar o código antes da 1081.
