@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { test } from "./helpers/test";
+import { abrirConfiguracoesAvancadas } from "./helpers/editor-do-agente";
 
 import { admin, captura, creds, expect, registra, type Creds } from "./qa-l12-comum";
 import { generateTotp, msUntilNextTotpWindow } from "./utils/totp";
@@ -95,8 +96,7 @@ test.describe("Lote 12 — #942 a capacidade na tela do agente", () => {
 
     // O agente sem ajuste avançado abre no modo SIMPLES (oficial 1.132), e as
     // capacidades moram no avançado: um leigo abre pelo botão do cabeçalho.
-    await page.getByRole("button", { name: "Abrir configurações avançadas" }).first().click({ timeout: 60_000 });
-    await expect(page.getByText("Configuração avançada", { exact: true })).toBeVisible();
+    await abrirConfiguracoesAvancadas(page);
 
     const secao = page.getByText("O que o agente pode fazer");
     await expect(secao).toBeVisible({ timeout: 60_000 });
