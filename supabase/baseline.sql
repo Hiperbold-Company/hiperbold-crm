@@ -114572,6 +114572,71 @@ create trigger trg_channel_sessions_trava_roteamento_do_webhook
   for each row
   execute function public.fn_channel_sessions_trava_roteamento_do_webhook();
 
+-- ---- desarquivar a conexão só pelo servidor (migration 1082, fork Hiperbold, D-249 item 1b) ----
+-- Espelho da 1082: estende o gatilho da 1080/1081 (blocos logo acima) a archived_at — a sessão não
+-- desarquiva (data para nulo); arquivar segue permitido. Fica DEPOIS do bloco da 1081 para ser a última
+-- definição da função, e ACIMA da VARREDURA anon porque cria função. A coluna nasce no bloco da 0106,
+-- muito acima. Racional completo no arquivo da migration.
+create or replace function public.fn_channel_sessions_trava_roteamento_do_webhook()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if new.provider = 'waha'
+       or new.waha_session_name is not null
+       -- 1081: as demais chaves de roteamento.
+       or new.meta_social_account_id is not null
+       or new.meta_social_platform is not null
+       or new.datafy_phone_number_id is not null
+       or new.wacalls_session_id is not null
+       or new.uazapi_instance_id is not null then
+      raise exception 'o roteamento do webhook da conexão só pode ser gravado pelo servidor' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if new.provider is distinct from old.provider
+     or new.waha_session_name is distinct from old.waha_session_name
+     or new.webhook_path_token is distinct from old.webhook_path_token
+     or new.webhook_secret_encrypted is distinct from old.webhook_secret_encrypted
+     -- 1081: as demais chaves de roteamento.
+     or new.meta_social_account_id is distinct from old.meta_social_account_id
+     or new.meta_social_platform is distinct from old.meta_social_platform
+     or new.datafy_phone_number_id is distinct from old.datafy_phone_number_id
+     or new.wacalls_session_id is distinct from old.wacalls_session_id
+     or new.uazapi_instance_id is distinct from old.uazapi_instance_id then
+    raise exception 'o roteamento do webhook da conexão só pode ser gravado pelo servidor' using errcode = '42501';
+  end if;
+
+  -- 1082: desarquivar devolve o roteamento à linha. Arquivar (nulo para data) segue livre.
+  if old.archived_at is not null and new.archived_at is null then
+    raise exception 'a conexão arquivada só pode ser reativada pelo servidor' using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
+comment on function public.fn_channel_sessions_trava_roteamento_do_webhook() is
+  '1080 (D-240) + 1081 (D-249) + 1082 (D-249 item 1b): recusa à sessão do PostgREST (current_user anon/authenticated) mudar provider, waha_session_name, webhook_path_token, webhook_secret_encrypted, meta_social_account_id, meta_social_platform, datafy_phone_number_id, wacalls_session_id ou uazapi_instance_id em channel_sessions, inserir linha com provider = waha ou com qualquer uma dessas chaves preenchida, e desarquivar (archived_at de data para nulo). Arquivar segue permitido. SECURITY INVOKER de propósito: service_role, a conexão direta e as funções security definer passam. errcode 42501, mensagens fixas.';
+
+revoke execute on function public.fn_channel_sessions_trava_roteamento_do_webhook() from public, anon, authenticated;
+
+drop trigger if exists trg_channel_sessions_trava_roteamento_do_webhook on public.channel_sessions;
+create trigger trg_channel_sessions_trava_roteamento_do_webhook
+  before insert or update of provider, waha_session_name, webhook_path_token, webhook_secret_encrypted,
+    meta_social_account_id, meta_social_platform, datafy_phone_number_id, wacalls_session_id, uazapi_instance_id,
+    archived_at
+  on public.channel_sessions
+  for each row
+  execute function public.fn_channel_sessions_trava_roteamento_do_webhook();
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria
