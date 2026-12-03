@@ -10,8 +10,12 @@
  * mesmos hooks, a capacidade pelo mesmo PATCH de disponibilidade, e a Interface
  * da pessoa segue no menu da linha ("Interface…").
  *
- * Falta dado: o protótipo mostra "Ausente" (presença). A tela lê o que o
- * servidor devolve — De plantão, Fora do horário, Desligado.
+ * "Ausente" é MANUAL e reaproveita `attendant_availability.is_available = false`
+ * (a mesma chave que a distribuição lê em `lib/routing/eligibles.ts`): a pessoa
+ * (ou um gerente) marca, e enquanto estiver ausente não recebe conversa nova
+ * pela distribuição automática. Quem pode: a própria pessoa sempre; gerente em
+ * diante para as outras — a rota `PATCH /attendants/availability/[user_id]`
+ * impõe a mesma regra e a RLS é o backstop.
  */
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -51,6 +55,8 @@ interface Props {
   setoresLigado: boolean;
   /** Vagas de membros do plano; `null` = sem teto. */
   limiteDoPlano: number | null;
+  /** Gerente em diante: pode marcar/desmarcar "Ausente" de qualquer pessoa. */
+  podeMarcarAusencia?: boolean;
 }
 
 /** O que cada papel pode, como o cartão do rodapé do protótipo. */
@@ -69,7 +75,13 @@ function iniciais(nome: string): string {
   return (a + b).toUpperCase();
 }
 
-export function PessoasDaEquipeClient({ currentUserId, canManage, setoresLigado, limiteDoPlano }: Props) {
+export function PessoasDaEquipeClient({
+  currentUserId,
+  canManage,
+  setoresLigado,
+  limiteDoPlano,
+  podeMarcarAusencia = false,
+}: Props) {
   const t = useT();
   const membros = useTeamMembers();
   const atendentes = useAttendants();
@@ -177,7 +189,8 @@ export function PessoasDaEquipeClient({ currentUserId, canManage, setoresLigado,
               ? { texto: t("De plantão"), tom: "ok" }
               : ligado
                 ? { texto: t("Fora do horário"), tom: "aviso" }
-                : { texto: t("Desligado"), tom: "off" };
+                : { texto: t("Ausente"), tom: "off" };
+          const podeAlternarAusencia = !!a && atende && (ehVoce || podeMarcarAusencia);
           const setoresDaPessoa = (a?.sector_ids ?? [])
             .map((id) => setorPorId.get(id))
             .filter((n): n is string => !!n);
@@ -249,6 +262,20 @@ export function PessoasDaEquipeClient({ currentUserId, canManage, setoresLigado,
                     ) : (
                       <span className="rd-fs-13" data-rd-ajustes="mudo">—</span>
                     )}
+                    {podeAlternarAusencia ? (
+                      <button
+                        type="button"
+                        data-rd-ajustes="ausencia-botao"
+                        disabled={capacidade.isPending}
+                        aria-label={`${ligado ? t("Marcar como ausente") : t("Voltar ao atendimento")}: ${nome}`}
+                        onClick={() =>
+                          capacidade.mutate({ userId: m.user_id, patch: { is_available: !ligado } })
+                        }
+                        className="rd-fs-13 text-muted-foreground underline-offset-2 hover:underline"
+                      >
+                        {ligado ? t("Ficar ausente") : t("Voltar")}
+                      </button>
+                    ) : null}
                   </div>
                   <div role="cell" data-col="capacidade" data-rd-ajustes="capacidade">
                     {atende && a ? (

@@ -238,6 +238,7 @@ export const GATILHO_QUE_COMECOU = {
   date_field: "data de um campo do negócio",
   no_reply: "contato sem resposta",
   case_opened: "caso aberto na Central",
+  missed_call: "ligação recebida não atendida",
   instagram_comment: "comentário no Instagram",
 } as const;
 

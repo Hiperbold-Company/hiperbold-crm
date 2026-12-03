@@ -35,6 +35,8 @@ import { BarraDeContatosEmLote } from "@/components/contacts/BarraDeContatosEmLo
 import { PontoDaEtiqueta } from "@/components/tags/PontoDaEtiqueta";
 import { NewContactDialog } from "@/components/contacts/NewContactDialog";
 import { ImportContactsDialog } from "@/components/contacts/ImportContactsDialog";
+import { AbaImportacoesDeContatos } from "@/components/contacts/AbaImportacoesDeContatos";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SyncPhoneContactsDialog } from "@/components/contacts/SyncPhoneContactsDialog";
 import { TAG_DE_CLIENTE } from "@/lib/contacts/cliente";
 import { useActiveOrg, usePermission } from "@/hooks/auth/AuthProvider";
@@ -115,6 +117,9 @@ export function ContactsListClient() {
   const podeExportar = usePermission("contact.export");
   // Permissões por perfil: o botão segue `POST /api/v1/contacts/import`.
   const podeImportar = usePermission("contatos.importar");
+  // Aba "Importações" (novo visual): só quem pode importar a vê, e a rota recusa o resto.
+  const [aba, setAba] = useState<"contatos" | "importacoes">("contatos");
+  const emImportacoes = ligado && podeImportar && aba === "importacoes";
   const [selecionados, setSelecionados] = useState<ReadonlySet<string>>(new Set());
   const [todosDoFiltro, setTodosDoFiltro] = useState(false);
   const [confirmarExclusao, setConfirmarExclusao] = useState(false);
@@ -632,6 +637,19 @@ export function ContactsListClient() {
         </div>
       </header>
 
+      {ligado && podeImportar && (
+        <Tabs value={aba} onValueChange={(v) => setAba(v === "importacoes" ? "importacoes" : "contatos")}>
+          <TabsList aria-label={t("Contatos")}>
+            <TabsTrigger value="contatos">{t("Contatos")}</TabsTrigger>
+            <TabsTrigger value="importacoes">{t("Importações")}</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+
+      {emImportacoes ? (
+        <AbaImportacoesDeContatos />
+      ) : (
+      <>
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2" data-rd-contatos={rd("filtros")}>
         <div className="relative w-full sm:w-72" data-rd-contatos={rd("busca")}>
           <MagnifyingGlass
@@ -667,13 +685,22 @@ export function ContactsListClient() {
                 {t("Só clientes")}
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={filtros.nao_lidas === true}
+              data-rd-filtro="com-nao-lidas"
+              onClick={() => mudarFiltros({ nao_lidas: filtros.nao_lidas ? undefined : true })}
+            >
+              {t("Com mensagem sem ler")}
+            </Button>
             {filtroDeTag}
             {filtroDeOrigem}
             <details className="relative" data-rd-filtro="mais-filtros">
               <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full px-3 text-sm text-muted-foreground hover:text-text">
                 {t("Mais filtros")}
-                {quantidadeDeFiltros(filtros) - [search, tags.length > 0, source].filter(Boolean).length > 0
-                  ? ` (${quantidadeDeFiltros(filtros) - [search, tags.length > 0, source].filter(Boolean).length})`
+                {quantidadeDeFiltros(filtros) - [search, tags.length > 0, source, filtros.nao_lidas].filter(Boolean).length > 0
+                  ? ` (${quantidadeDeFiltros(filtros) - [search, tags.length > 0, source, filtros.nao_lidas].filter(Boolean).length})`
                   : ""}
               </summary>
               <div className="absolute left-0 z-20 mt-1 flex w-max max-w-[90vw] flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-3 shadow-lg">
@@ -886,6 +913,9 @@ export function ContactsListClient() {
           </div>
           )}
         </>
+      )}
+
+      </>
       )}
 
       <NewContactDialog open={createOpen} onOpenChange={setCreateOpen} />

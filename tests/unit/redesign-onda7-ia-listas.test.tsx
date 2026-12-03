@@ -103,7 +103,7 @@ describe("Execuções — onda 7", () => {
   it("ligada: KPIs reais, pílulas com contagem, colunas e 'N de N'; falha detalhada no painel", async () => {
     envolver(true, <ExecucoesDeIa />);
     await screen.findByText("Escolher qual agente atende");
-    expect(cabecalhos()).toEqual(["O que fez", "Modelo", "Resultado", "Duração", "Quando"]);
+    expect(cabecalhos()).toEqual(["O que fez", "Agente", "Modelo", "Resultado", "Duração", "Quando"]);
     expect(screen.getByText("50%")).toBeTruthy(); // 1 de 2 deram certo
     expect(screen.getByRole("button", { name: /Falhou\s*1/ })).toBeTruthy();
     expect(screen.getByText("2 de 2 execuções")).toBeTruthy();
@@ -143,12 +143,12 @@ describe("Ferramentas externas — onda 7", () => {
 
   it("ligada: tabela com status, pílulas, 'N de N' e cartão da conexão no painel", () => {
     envolver(true, <McpClient initialData={dados} canWrite />);
-    expect(cabecalhos()).toEqual(["Ferramenta", "Endereço", "Ferramentas", "Status"]);
-    expect(screen.getByText("2 de 2 conexões")).toBeTruthy();
+    expect(cabecalhos()).toEqual(["Ferramenta", "Endereço", "Agentes", "Última chamada", "Status"]);
+    expect(screen.getByText("2 de 2 itens")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Com erro\s*1/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Conectar servidor MCP/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Com erro\s*1/ }));
-    expect(screen.getByText("1 de 2 conexões")).toBeTruthy();
+    expect(screen.getByText("1 de 2 itens")).toBeTruthy();
     fireEvent.click(screen.getByText("Boletos"));
     const painel = screen.getByRole("dialog");
     expect(painel.textContent).toContain("timeout");
@@ -181,7 +181,7 @@ describe("Memória — onda 7", () => {
 
   it("ligada: tabela de aprendizados, pílulas, documento em 'Mais opções' e aprovação no painel", () => {
     envolver(true, <OrgMemoryClient initialState={estado} />);
-    expect(cabecalhos()).toEqual(["Aprendizado", "De onde veio", "Vale até", "Status"]);
+    expect(cabecalhos()).toEqual(["Aprendizado", "De onde veio", "Agente", "Vale até", "Status"]);
     expect(screen.getByText("2 de 2 aprendizados")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Aguardando sua revisão\s*1/ })).toBeTruthy();
     expect(document.querySelector("details[data-rd-memoria='mais-opcoes']")?.textContent).toContain(
@@ -203,7 +203,16 @@ describe("Memória — onda 7", () => {
 describe("Sugestões da IA — onda 7", () => {
   beforeEach(() => {
     apiGet.mockReset();
-    apiGet.mockResolvedValue({
+    // A segunda fonte da tela (sugestões de etiqueta da IA, 1046) tem rota própria:
+    // sem esta separação ela recebia o payload das próximas ações e duplicava a contagem.
+    apiGet.mockImplementation(async (caminho: string) =>
+      // A terceira (ações de ferramenta que pedem confirmação, 1049) também.
+      caminho === "/api/v1/tag-suggestions" || caminho === "/api/v1/ai/tool-confirmations"
+        ? { data: { pending: [], history: [] } }
+        : PROXIMAS_ACOES,
+    );
+  });
+  const PROXIMAS_ACOES = {
       data: {
         pending: [
           { lead_id: "l1", lead_title: "Maria", stage_name: "Proposta", contact_name: "Maria Souza", next_action: "Ligar amanhã", seq: 1, proposed_at: "2026-11-20T10:00:00Z" },
@@ -212,8 +221,7 @@ describe("Sugestões da IA — onda 7", () => {
           { activity_id: "h1", lead_id: "l2", lead_title: "João", decision: "dismiss", next_action: "Mandar e-mail", decided_by: "Ana", decided_at: "2026-11-19T10:00:00Z" },
         ],
       },
-    });
-  });
+  };
 
   it("desligada: abas Aguardando decisão / Já decididas, sem tabela", async () => {
     envolver(false, <ProposalsList canDecide />);
@@ -222,16 +230,19 @@ describe("Sugestões da IA — onda 7", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
-  it("ligada: tabela única com Nova/Ignorada, 'N de N' e Aprovar/Ignorar no painel", async () => {
+  it("ligada: tabela única com Nova/Aceita/Recusada (vocabulário do v49), 'N de N' e Aceitar/Recusar no painel", async () => {
     envolver(true, <ProposalsList canDecide />);
     await screen.findByText("Ligar amanhã");
-    expect(cabecalhos()).toEqual(["Sugestão", "Quando", "Situação"]);
+    expect(cabecalhos()).toEqual(["Sugestão", "Agente", "Quando", "Situação"]);
     expect(screen.getByText("2 de 2 sugestões")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Ignorada\s*1/ }));
+    expect(screen.getByRole("button", { name: /Aceita\s*0/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Aprovada|Ignorada/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Recusada\s*1/ }));
     await waitFor(() => expect(screen.getByText("1 de 2 sugestões")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Todos/ }));
     fireEvent.click(screen.getByText("Ligar amanhã"));
-    expect(screen.getByRole("button", { name: /Aprovar: Ligar amanhã/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Ignorar: Ligar amanhã/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Aceitar: Ligar amanhã/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Recusar: Ligar amanhã/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Ignorar: / })).toBeNull();
   });
 });

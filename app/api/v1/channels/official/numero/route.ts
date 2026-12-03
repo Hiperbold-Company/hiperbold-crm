@@ -8,6 +8,11 @@
  * A Meta recusar a leitura NÃO é erro de requisição: a resposta é 200 com `disponivel: false` e o
  * motivo em português, que é a informação que a tela precisa mostrar.
  *
+ * COEXISTÊNCIA (D-172): `coexistencia` diz se o número está também no app WhatsApp Business — pela marca
+ * da conexão (`meta_coexistencia`) ou pela Meta (`is_on_biz_app`). `true` força `precisaRegistrar=false`:
+ * registrar tiraria o número do app. A pergunta à Meta é best effort: falhar nela devolve `null` e não
+ * derruba o cartão.
+ *
  * Várias conexões oficiais por organização (17/11/2026): `?id=<channel_session_id>` diz qual. Id de
  * outra organização, de outro canal ou excluído = 404, sem dizer qual. Sem `id`, a oficial mais antiga
  * (a tela de hoje); a fase B (cartões) passa o id sempre.
@@ -19,7 +24,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { credenciaisDoCanalOficialVivo } from "@/lib/channels/meta/numero-da-sessao";
 import { idDaConexaoNaQuery } from "@/lib/channels/meta/sessao-oficial-viva";
-import { lerEstadoDoNumero } from "@/lib/channels/meta/registro-do-numero";
+import { lerCoexistenciaDoNumero, lerEstadoDoNumero } from "@/lib/channels/meta/registro-do-numero";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +52,15 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (!estado.ok) {
     return ok({ disponivel: false as const, motivo: estado.motivo }, { requestId, headers: NO_STORE });
   }
+  let coexistencia: boolean | null = cred.coexistencia ? true : null;
+  if (coexistencia === null) {
+    try {
+      const r = await lerCoexistenciaDoNumero({ phoneNumberId: cred.phoneNumberId, token: cred.token });
+      coexistencia = r.ok ? r.noApp : null;
+    } catch {
+      coexistencia = null;
+    }
+  }
   return ok(
     {
       disponivel: true as const,
@@ -55,7 +69,8 @@ export async function GET(req: NextRequest): Promise<Response> {
       displayPhoneNumber: estado.displayPhoneNumber,
       verifiedName: estado.verifiedName,
       qualityRating: estado.qualityRating,
-      precisaRegistrar: estado.precisaRegistrar,
+      precisaRegistrar: coexistencia === true ? false : estado.precisaRegistrar,
+      coexistencia,
     },
     { requestId, headers: NO_STORE },
   );

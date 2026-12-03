@@ -41,6 +41,14 @@ export interface McpContext {
    */
   contatoDoTurno?: string;
   /**
+   * A CONVERSA que este turno atende, com o mesmo status de `contatoDoTurno`: só o runtime
+   * injeta, junto dele, e nunca vem dos argumentos. Serve à escrita cujo alvo é a própria
+   * conversa do turno e que não recebe id do modelo (`crm_close_conversation`): sem isto o
+   * agente poderia apontar para outra conversa do mesmo cliente. Ausente = fora de um turno
+   * de conversa (rota HTTP, MCP externo), e a ferramenta recusa.
+   */
+  conversaDoTurno?: string;
+  /**
    * Os funis em que o AGENTE deste turno pode escrever
    * (`ai_agent_versions.pipeline_ids`), com o mesmo status de `contatoDoTurno`:
    * só o runtime injeta, junto dele, e nunca vem dos argumentos.
@@ -52,6 +60,21 @@ export interface McpContext {
    * vale NENHUM funil, a direção segura de `pipelineIds` na ponte.
    */
   funisDoTurno?: readonly string[];
+  /**
+   * As ferramentas que a ORGANIZAÇÃO desligou em IA › Ações (Leva 4, migration 1050), com o mesmo
+   * status de `contatoDoTurno`: só o runtime injeta (o conjunto `desligadas` que a ponte já recebe),
+   * nunca vem dos argumentos. Serve à ferramenta que reaproveita o handler de outra
+   * (`crm_set_custom_field` grava o negócio por `crmUpdateLead.handler`): sem isto, desligar a de
+   * fora não alcançaria o caminho de dentro. Ausente = nenhuma desligada.
+   */
+  ferramentasDesligadas?: ReadonlySet<string>;
+  /**
+   * As ferramentas de escrita que a organização marcou para PEDIR CONFIRMAÇÃO (Leva 4), injetadas
+   * só pelo runtime, como `ferramentasDesligadas`. Serve à ferramenta que reaproveita o handler de
+   * outra (`crm_set_custom_field` grava o negócio por `crmUpdateLead.handler`): marcar a de fora
+   * sem este conjunto deixaria o caminho de dentro gravar sem pedir a ninguém. Ausente = nenhuma.
+   */
+  ferramentasComConfirmacao?: ReadonlySet<string>;
   organizationId: string;
   role: Role;
   actor: Actor;

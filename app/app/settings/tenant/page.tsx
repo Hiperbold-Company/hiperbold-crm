@@ -21,6 +21,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { camposDoNegocioDosFunis } from "@/lib/leads/compras-do-contato";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { marcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
+import { dominioDeEndereco } from "@/lib/email/dominio-de-envio";
+import { estadoDaContaResend } from "@/lib/email/resend-da-organizacao";
+import { ContaDeEmailDaEmpresaForm } from "./_conta-de-email";
+import { DominioDeEnvio } from "./_dominio-de-envio";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +40,7 @@ interface OrgRow {
   media_retention_days: number;
   media_retention_enforced: boolean;
   dpo_email: string | null;
+  dpo_name: string | null;
   privacy_policy_url: string | null;
   /** Portas escolhidas pela EMPRESA (issue #1341). Opaco aqui: quem lê é `lerInterface`. */
   interface_settings: unknown;
@@ -48,14 +54,14 @@ export default async function TenantSettingsPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.admin) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const supabase = await createClient();
   const { data } = await supabase
     .from("organizations")
     .select(
-      "display_name, legal_name, cnpj, country, timezone, locale, currency, media_retention_days, media_retention_enforced, dpo_email, privacy_policy_url, interface_settings, settings, onboarding_state",
+      "display_name, legal_name, cnpj, country, timezone, locale, currency, media_retention_days, media_retention_enforced, dpo_email, dpo_name, privacy_policy_url, interface_settings, settings, onboarding_state",
     )
     .eq("id", activeOrg.orgId)
     .maybeSingle();
@@ -88,6 +94,19 @@ export default async function TenantSettingsPage() {
       await moduloLigado(createAdminClient(), "marca_por_organizacao").catch(() => false)
     : false;
 
+  // A conta Resend da empresa (migration 1064): o servidor lê com o service role
+  // SÓ o endereço e os 4 últimos da chave. Falha de leitura vira aviso na tela.
+  let contaResend: Awaited<ReturnType<typeof estadoDaContaResend>> = null;
+  let contaIndisponivel = false;
+  if (row) {
+    try {
+      contaResend = await estadoDaContaResend(createAdminClient(), activeOrg.orgId);
+    } catch {
+      contaIndisponivel = true;
+    }
+  }
+  const dominioDoRemetente = dominioDeEndereco(contaResend?.from_email);
+
   return (
     <div className="flex h-full flex-col gap-6 p-6">
       <header data-rd-configuracoes={rd("cabecalho")}>
@@ -116,6 +135,7 @@ export default async function TenantSettingsPage() {
             media_retention_days: row.media_retention_days,
             media_retention_enforced: row.media_retention_enforced,
             dpo_email: row.dpo_email,
+            dpo_name: row.dpo_name,
             privacy_policy_url: row.privacy_policy_url,
           }}
         />
@@ -146,6 +166,23 @@ export default async function TenantSettingsPage() {
         />
       )}
       {row && <InboxDaEmpresaForm initial={row.interface_settings} />}
+      {row && (
+        <ContaDeEmailDaEmpresaForm
+          conta={{
+            from_email: contaResend?.from_email ?? null,
+            last4: contaResend?.api_key_last4 ?? null,
+            indisponivel: contaIndisponivel,
+          }}
+        />
+      )}
+      {row && (
+        <DominioDeEnvio
+          key={dominioDoRemetente ?? "sem-conta"}
+          dominioInicial={dominioDoRemetente}
+          contaIndisponivel={contaIndisponivel}
+          idioma={idioma}
+        />
+      )}
       {row && <ZonaDePerigoDaOrganizacao displayName={row.display_name} />}
     </div>
   );

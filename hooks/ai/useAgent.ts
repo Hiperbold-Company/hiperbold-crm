@@ -35,6 +35,8 @@ export interface AgentRow {
   /** Rascunhos do agente (a consulta já filtra `status = 'draft'`) — o modelo vigente enquanto nada foi publicado. */
   versoes_rascunho?: Array<{ provider: string; model: string; version_number: number }> | null;
   archived_at?: string | null;
+  /** Conversas distintas atendidas no mês corrente (só a lista traz; `null` = a leitura falhou). */
+  conversas_no_mes?: number | null;
   created_at: string;
   updated_at: string;
 }

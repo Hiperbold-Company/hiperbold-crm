@@ -148,6 +148,7 @@ export function CriarConexao({
   bloqueio,
   graphParceiro = null,
   wacallsConfigured,
+  podeCriarAgenteDeVoz = false,
   pareamentoQr = false,
   temConexaoOficial = false,
   aoMudar,
@@ -161,6 +162,8 @@ export function CriarConexao({
   bloqueio?: BloqueioDoBotao;
   graphParceiro?: { label: string } | null;
   wacallsConfigured: boolean;
+  /** A aba Telefone oferece criar agente de voz (admin, fora de acompanhamento só de leitura). */
+  podeCriarAgenteDeVoz?: boolean;
   pareamentoQr?: boolean;
   /** A organização já tem conexão oficial: no teto do plano, reautenticar o mesmo número segue livre. */
   temConexaoOficial?: boolean;
@@ -248,7 +251,7 @@ export function CriarConexao({
           />
         );
       case "telefonia":
-        return <TelefoniaClient />;
+        return <TelefoniaClient podeCriarAgente={podeCriarAgenteDeVoz} />;
       case "voz":
         return <CanalVozClient wacallsConfigured={wacallsConfigured} />;
     }

@@ -139,6 +139,10 @@ export interface LinhaDeAtividade {
   quando: string;
   atorNome: string;
   atorForma: ActivityActorShape;
+  /** Para o selo "IA": tipo do ator e agente (existe também em `system` sem lastro). */
+  atorKind: string | null;
+  agenteId: string | null;
+  agenteNome: string | null;
   motivo: string | null;
   negocioId: string | null;
   negocioTitulo: string | null;
@@ -279,6 +283,9 @@ export function montarRelatorio(
     quando: i.performed_at,
     atorNome: nomeDoAtor(i.actor_kind, i.user_id, i.agent_id),
     atorForma: actorShape(i.actor_kind),
+    atorKind: i.actor_kind,
+    agenteId: i.agent_id,
+    agenteNome: i.agent_id ? (ctx.nomes.agentes[i.agent_id] ?? null) : null,
     motivo: i.reason,
     negocioId: i.lead_id,
     negocioTitulo: i.lead_title,

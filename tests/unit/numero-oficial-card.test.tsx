@@ -46,6 +46,29 @@ describe("NumeroOficialCard", () => {
     expect(screen.queryByText("Registrar número")).toBeNull();
   });
 
+  it("⭐ coexistência (D-172): aviso no lugar do botão, mesmo se a Meta disser PENDING", async () => {
+    getMock.mockResolvedValue({
+      data: {
+        disponivel: true,
+        status: "PENDING",
+        codeVerificationStatus: "VERIFIED",
+        precisaRegistrar: true,
+        coexistencia: true,
+      },
+    });
+    montar();
+    await screen.findByTestId("numero-em-coexistencia");
+    expect(screen.queryByText("Registrar número")).toBeNull();
+    expect(screen.queryByTestId("numero-pendente")).toBeNull();
+  });
+
+  it("coexistência desconhecida (null): o PENDING segue oferecendo o registro", async () => {
+    getMock.mockResolvedValue({ data: { ...pendente.data, coexistencia: null } });
+    montar();
+    await screen.findByText("Registrar número");
+    expect(screen.queryByTestId("numero-em-coexistencia")).toBeNull();
+  });
+
   it("⭐ PENDING sem PIN informado: registra, mostra o PIN gerado uma vez e some ao fechar", async () => {
     getMock.mockResolvedValue(pendente);
     postMock.mockResolvedValue({ data: { registrado: true, pin: "482913", pinGerado: true, codigo: null, erro: null } });

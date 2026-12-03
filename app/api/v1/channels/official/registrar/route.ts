@@ -20,6 +20,12 @@
  *
  * A Meta recusar o registro NÃO é erro de requisição: 200 com `registrado: false` e o motivo traduzido.
  *
+ * COEXISTÊNCIA (D-172): número que está também no app WhatsApp Business NUNCA passa pelo `/register` —
+ * registrar o leva inteiro para a API e o tira do app, e a Meta manda pular esse passo no onboarding de
+ * usuário do app. Recusa com 409 `numero_em_coexistencia` se a conexão tem a marca
+ * (`channel_sessions.meta_coexistencia`) OU se a Meta diz `is_on_biz_app` agora. Se a pergunta à Meta
+ * falha, recusa com 503 (fecha): registrar por engano não tem volta pelo CRM.
+ *
  * Várias conexões oficiais por organização (17/11/2026): `channel_session_id` no corpo diz qual. Id de
  * outra organização, de outro canal ou excluído = 404, sem dizer qual. Sem ele, a oficial mais antiga
  * (a tela de hoje); a fase B (cartões) passa o id sempre.
@@ -38,6 +44,7 @@ import {
 } from "@/lib/channels/meta/sessao-oficial-viva";
 import {
   gerarPinDeRegistro,
+  lerCoexistenciaDoNumero,
   lerEstadoDoNumero,
   registrarNumero,
 } from "@/lib/channels/meta/registro-do-numero";
@@ -138,6 +145,11 @@ async function registrarComTrava(
   authz: { user: { id: string }; org: { orgId: string } },
   requestId: string,
 ): Promise<Response> {
+  // Coexistência pela marca da conexão: recusa sem nem falar com a Meta.
+  if (cred.coexistencia) {
+    return fail("state_conflict", "numero_em_coexistencia", 409, { requestId, headers: NO_STORE });
+  }
+
   const estado = await lerEstadoDoNumero({ phoneNumberId: cred.phoneNumberId, token: cred.token });
   if (!estado.ok) {
     return ok(
@@ -147,6 +159,21 @@ async function registrarComTrava(
   }
   if (!estado.precisaRegistrar) {
     return fail("state_conflict", "number_not_pending", 409, { requestId, headers: NO_STORE });
+  }
+
+  // Coexistência pela própria Meta (cobre a conexão manual e as feitas antes da marca). Falhar na
+  // pergunta FECHA: sem saber, não registra.
+  const coexistencia = await lerCoexistenciaDoNumero({ phoneNumberId: cred.phoneNumberId, token: cred.token });
+  if (!coexistencia.ok) {
+    return fail(
+      "upstream_unavailable",
+      "Não deu para confirmar com a Meta se o número está no app WhatsApp Business. Tente de novo em instantes.",
+      503,
+      { requestId, headers: NO_STORE },
+    );
+  }
+  if (coexistencia.noApp) {
+    return fail("state_conflict", "numero_em_coexistencia", 409, { requestId, headers: NO_STORE });
   }
 
   const pinGerado = pinInformado === undefined;

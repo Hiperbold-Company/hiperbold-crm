@@ -5,6 +5,7 @@ import { ROLE_RANK } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 import { ChavesSecretas } from "./_components/ChavesSecretas";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function ChavesDasAutomacoesPage() {
   const t = (texto: string) => traduzir(texto, user.idioma);
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
-  if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect("/403");
+  if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect(await urlSemAcesso());
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">

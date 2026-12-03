@@ -314,10 +314,13 @@ export interface ContaListada {
 /** `conectado` quando a sessão está de pé e o token não venceu; senão, o motivo. */
 export function statusDaConta(linha: {
   status: string | null;
+  status_reason?: string | null;
   meta_social_token_expires_at: string | null;
   metadata: Record<string, unknown> | null;
 }, agora: Date = new Date()): string {
   if (linha.metadata?.token_erro) return "token_falhou";
+  // Token recusado no envio (`marcarTokenInvalido`, motivo `token_invalido`): revogado ou vencido na Meta.
+  if (linha.status_reason === "token_invalido") return "token_invalido";
   if (linha.meta_social_token_expires_at && Date.parse(linha.meta_social_token_expires_at) <= agora.getTime())
     return "token_vencido";
   return linha.status === STATUS_SAUDAVEL ? "conectado" : "precisa_reconectar";
@@ -327,7 +330,7 @@ export async function listarContas(admin: SupabaseClient, organizationId: string
   const { data, error } = await admin
     .from("channel_sessions")
     .select(
-      "id, meta_social_platform, meta_social_username, display_name, label_color, created_at, meta_social_token_expires_at, status, metadata",
+      "id, meta_social_platform, meta_social_username, display_name, label_color, created_at, meta_social_token_expires_at, status, status_reason, metadata",
     )
     .eq("organization_id", organizationId)
     .eq("provider", CHANNEL_PROVIDER_META_SOCIAL)
@@ -347,6 +350,7 @@ export async function listarContas(admin: SupabaseClient, organizationId: string
       cor: lerCorDaConexao(l.label_color),
       status: statusDaConta({
         status: l.status as string | null,
+        status_reason: (l.status_reason as string | null | undefined) ?? null,
         meta_social_token_expires_at: l.meta_social_token_expires_at as string | null,
         metadata,
       }),

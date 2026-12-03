@@ -8,7 +8,7 @@
  * que grava `source: "whatsapp"` e exige identidade de canal (wa_identity)
  * que uma chamada não tem.
  *
- * Devolve `{ id, is_blocked, is_personal }`: o bloqueio e o pessoal viajam
+ * Devolve `{ id, is_blocked, is_personal, existia_antes }`: o bloqueio e o pessoal viajam
  * juntos porque a recusa da ligação decide pelos dois positivos. O nome pra exibir é
  * decisão de tela (`rotuloDoContato`, lido direto de `contacts` via join em
  * `GET /api/v1/calls`), não deste resolvedor.
@@ -18,6 +18,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { encontrarContatoPorTelefoneComBloqueio } from "@/lib/channels/contato-por-telefone";
 import { canonicalPhoneBR } from "@/lib/channels/phone-variants";
 
+/** `contacts.source` do contato que nasceu de uma ligação. */
+const ORIGEM_LIGACAO = "voip";
+
 /** Quem ligou, com o bloqueio E o pessoal lidos na mesma consulta que resolveu o contato. */
 export interface ContatoDaChamada {
   id: string;
@@ -25,6 +28,15 @@ export interface ContatoDaChamada {
   is_blocked: boolean;
   /** Spec 21, etapa 14: pessoal na ligação é recusado como bloqueado. */
   is_personal: boolean;
+  /**
+   * `true` só quando o contato JÁ EXISTIA antes desta ligação (achado no
+   * lookup) E não nasceu de uma ligação (`contacts.source` diferente de
+   * `voip`, o valor gravado abaixo): senão ligar duas vezes bastaria para o
+   * número desconhecido virar "antigo". Criado agora — ou criado por outra
+   * chamada/mensagem na corrida do 23505, segundos antes — é `false`. Quem decide pelo campo (a agenda na
+   * ligação, `workers/voice-agent/index.ts`) trata ausente como `false`.
+   */
+  existia_antes: boolean;
 }
 
 /**
@@ -52,6 +64,8 @@ export async function resolveOrCreateCallerContact(
       id: existente.id,
       is_blocked: existente.is_blocked === true,
       is_personal: existente.is_personal === true,
+      // `source` é NOT NULL no banco; ausente (coluna não veio) conta como não.
+      existia_antes: typeof existente.source === "string" && existente.source !== ORIGEM_LIGACAO,
     };
 
   const { data, error } = await admin
@@ -59,13 +73,14 @@ export async function resolveOrCreateCallerContact(
     .insert({
       organization_id: orgId,
       phone_number: canonico,
-      source: "voip",
+      source: ORIGEM_LIGACAO,
       source_metadata: { origem: "chamada_recebida" },
     })
     .select("id")
     .single();
 
-  if (!error && data) return { id: data.id as string, is_blocked: false, is_personal: false };
+  if (!error && data)
+    return { id: data.id as string, is_blocked: false, is_personal: false, existia_antes: false };
 
   // Corrida: outra chamada (ou mensagem WhatsApp do mesmo número) criou o
   // contato entre o lookup e este insert — uniq_contacts_org_phone reprova
@@ -77,6 +92,8 @@ export async function resolveOrCreateCallerContact(
         id: depois.id,
         is_blocked: depois.is_blocked === true,
         is_personal: depois.is_personal === true,
+        // Quem venceu a corrida nasceu segundos antes: não é contato antigo.
+        existia_antes: false,
       };
   }
   return null;

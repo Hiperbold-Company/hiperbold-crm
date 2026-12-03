@@ -380,7 +380,8 @@ async function limparFixtures(): Promise<void> {
         .from("webhook_events_log")
         .delete()
         .eq("organization_id", org)
-        .eq("webhook_path_token", TOKEN_WEBHOOK),
+        // Desde a 1080 o arquivo do WAHA não grava o token do caminho: a linha aponta a conexão.
+        .eq("channel_session_id", sessaoId!),
     ...(eventIds.length
       ? [() => db.from("event_log").delete().eq("organization_id", org).in("entity_id", eventIds)]
       : []),
@@ -648,7 +649,8 @@ test.describe("LeadSubmitted causal pelo webhook WAHA", () => {
       .from("webhook_events_log")
       .select("id,valid_signature")
       .eq("organization_id", creds.org_id)
-      .eq("webhook_path_token", TOKEN_WEBHOOK)
+      // Desde a 1080 o token do caminho não vai ao arquivo (D-240); a linha aponta a conexão.
+      .eq("channel_session_id", sessaoId!)
       .eq("external_id", externalId);
     if (arquivoErro) throw arquivoErro;
     expect(arquivos).toHaveLength(1);

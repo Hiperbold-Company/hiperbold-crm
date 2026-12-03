@@ -40,8 +40,10 @@ import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { env } from "@/lib/env";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { funcaoVisivel } from "@/lib/hiperbold/acesso-antecipado";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { despareaVoz } from "@/lib/voice/desparear";
 import { lerEscolhaDaOrg } from "@/lib/voice/guarda";
@@ -109,6 +111,12 @@ export async function PUT(req: NextRequest): Promise<Response> {
   }
   const corpo = parsed.data;
 
+  // Função oculta (lib/hiperbold/funcoes-ocultas.ts): fora do acesso antecipado a
+  // empresa não LIGA a voz, nem chamando a rota direto. Desligar segue permitido.
+  if (corpo.enabled && !funcaoVisivel("voz-whatsapp", org.orgId)) {
+    return fail("not_found", t("Recurso não encontrado."), 404, { requestId });
+  }
+
   if (corpo.enabled && !corpo.riscoAceito) {
     return fail(
       "voice_risco_nao_aceito",
@@ -152,7 +160,9 @@ export async function PUT(req: NextRequest): Promise<Response> {
     const wacalls = getWacallsClient();
     if (wacalls) {
       try {
-        const resultado = await despareaVoz(db, wacalls, org.orgId);
+        // Pelo cliente de serviço: desparear zera `wacalls_session_id`, que a sessão do usuário
+        // não grava (migration 1081, D-249). `despareaVoz` filtra pela organização ativa.
+        const resultado = await despareaVoz(createAdminClient(), wacalls, org.orgId);
         aparelhoDesconectado = resultado.desapareado;
         if (resultado.desapareado) {
           void audit({

@@ -113,6 +113,7 @@ export function temFiltro(f: Partial<FiltrosDeContatosEntrada>): boolean {
       f.ativ_ate ||
       f.funil ||
       (Array.isArray(f.etapa) ? f.etapa.length > 0 : f.etapa) ||
+      f.nao_lidas === true ||
       filtroDeCampoAtivo(f),
   );
 }
@@ -141,6 +142,7 @@ export function resumoDoFiltroParaAuditoria(f: FiltrosDeContatos): Record<string
     ...(ativ ? { ultima_atividade: ativ } : {}),
     ...(f.funil ? { funil_id: f.funil } : {}),
     ...(f.etapa && f.etapa.length > 0 ? { etapa_ids: f.etapa } : {}),
+    ...(f.nao_lidas ? { nao_lidas: true } : {}),
     ...(filtroDeCampoAtivo(f)
       ? { campo: { escopo: f.campo_escopo, chave: f.campo, operador: f.campo_op } }
       : {}),

@@ -37,8 +37,17 @@ const SETTINGS_ATUAL = {
 };
 
 function adminQueGrava() {
-  const gravado = { updates: [] as Array<{ payload: unknown; id: unknown }>, leituras: [] as unknown[] };
+  const gravado = {
+    updates: [] as Array<{ payload: unknown; id: unknown }>,
+    leituras: [] as unknown[],
+    rpcs: [] as Array<{ nome: string; args: Record<string, unknown> }>,
+  };
   const admin = {
+    // D-132: a gravação de UMA chave vai pela função do banco.
+    rpc: async (nome: string, args: Record<string, unknown>) => {
+      gravado.rpcs.push({ nome, args });
+      return { data: 1, error: null };
+    },
     from(table: string) {
       expect(table).toBe("organizations");
       let payload: unknown = null;
@@ -88,21 +97,29 @@ describe("definirAiDecideDaEmpresa", () => {
     expect(mocks.loadAuthUser).not.toHaveBeenCalled();
   });
 
-  it("manager grava no org DA SESSÃO, preservando as outras chaves nos dois níveis", async () => {
+  it("manager grava no org DA SESSÃO só a folha dele, sem mandar as outras chaves (D-132)", async () => {
     expect(await definirAiDecideDaEmpresa(false)).toEqual({ ok: true });
 
-    expect(fake.gravado.leituras).toEqual([ORG_DA_SESSAO]);
-    expect(fake.gravado.updates).toEqual([
+    // Nem o `settings` nem o `automacoes` inteiros saem do Node: a escrita
+    // simultânea de `branding` ou de `automacoes.outra_chave` não é desfeita.
+    expect(fake.gravado.updates).toEqual([]);
+    expect(fake.gravado.rpcs).toEqual([
       {
-        id: ORG_DA_SESSAO,
-        payload: {
-          settings: {
-            branding: { accent_hex: "#123456" },
-            automacoes: { outra_chave: 7, ai_decide: false },
-          },
-        },
+        nome: "fn_atualizar_setting_da_organizacao",
+        args: { p_org: ORG_DA_SESSAO, p_caminho: ["automacoes", "ai_decide"], p_valor: false },
       },
     ]);
+    expect(JSON.stringify(fake.gravado.rpcs)).not.toContain("accent_hex");
+    expect(JSON.stringify(fake.gravado.rpcs)).not.toContain("outra_chave");
+  });
+
+  it("falha do banco na gravação vira erro_ao_gravar e não audita", async () => {
+    fake.admin.rpc = async (nome: string, args: Record<string, unknown>) => {
+      fake.gravado.rpcs.push({ nome, args });
+      return { data: null, error: { message: "falhou" } } as never;
+    };
+    expect(await definirAiDecideDaEmpresa(true)).toEqual({ ok: false, error: "erro_ao_gravar" });
+    expect(mocks.audit).not.toHaveBeenCalled();
   });
 
   it("a troca entra no audit log, com o valor gravado", async () => {

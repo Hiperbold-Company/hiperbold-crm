@@ -45,6 +45,8 @@ export interface NegocioDosFatos {
   tags: string[];
   expected_close_date: string | null;
   custom_fields: Record<string, unknown>;
+  /** Motivo da perda gravado (`crm_leads.lost_reason`); quem o lê é `motivoDoNegocioPerdido`. */
+  lost_reason?: string | null;
 }
 
 export interface FatosDaAutomacao {

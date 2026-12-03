@@ -887,6 +887,16 @@ const REPASSA_O_VALOR: readonly string[] = [
 const DIVIDA_CONGELADA: ReadonlyArray<{ arquivo: string; motivo: string }> = [];
 
 /**
+ * OUTRA COLUNA COM O MESMO NOME — `due_at` que NÃO é o prazo legal do titular.
+ * Cada entrada diz de qual tabela é. Fica fora da partição de LGPD, mas dentro
+ * da conta: a varredura não a acusa e o caso de partição a confere.
+ */
+const OUTRA_COLUNA_COM_O_MESMO_NOME: ReadonlyArray<{ arquivo: string; tabela: string }> = [
+  // Ferramentas do agente para tarefas (02/12): é o prazo da TAREFA (`crm_tasks.due_at`).
+  { arquivo: "lib/mcp/tools/tarefas.ts", tabela: "crm_tasks" },
+];
+
+/**
  * Os módulos que DETÊM a leitura do dia. Estar na lista só vale se o arquivo
  * **importar** um deles — não basta citar o nome.
  *
@@ -918,6 +928,7 @@ describe("nenhum consumidor de due_at nasce fora da lista", () => {
     ...LEEM_PELO_HELPER,
     ...REPASSA_O_VALOR,
     ...DIVIDA_CONGELADA.map((d) => d.arquivo),
+    ...OUTRA_COLUNA_COM_O_MESMO_NOME.map((d) => d.arquivo),
   ]);
 
   const descobertos = arquivosDaArea(RAIZ)
@@ -969,6 +980,7 @@ describe("nenhum consumidor de due_at nasce fora da lista", () => {
     for (const a of LEEM_PELO_HELPER) registrar(a, "LEEM_PELO_HELPER");
     for (const a of REPASSA_O_VALOR) registrar(a, "REPASSA_O_VALOR");
     for (const { arquivo } of DIVIDA_CONGELADA) registrar(arquivo, "DIVIDA_CONGELADA");
+    for (const { arquivo } of OUTRA_COLUNA_COM_O_MESMO_NOME) registrar(arquivo, "OUTRA_COLUNA_COM_O_MESMO_NOME");
     const duplicados = [...donos.entries()]
       .filter(([, listas]) => listas.length > 1)
       .map(([arquivo, listas]) => `${arquivo} → ${listas.join(" + ")}`);

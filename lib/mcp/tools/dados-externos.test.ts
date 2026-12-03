@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/external-db/acesso", () => ({ abrirAcesso: vi.fn() }));
 // O CPF mora cifrado no CRM e abre por RPC do banco: o limite do teste é esse.
 vi.mock("@/lib/contacts/cpf-do-contato", () => ({ decifrarCpfDoContato: vi.fn() }));
+// A trilha da decifragem (B4): o limite é a gravação da linha de auditoria.
+vi.mock("@/lib/audit", () => ({ auditConfirmado: vi.fn(async () => true) }));
 
+import { auditConfirmado as audit } from "@/lib/audit";
 import { decifrarCpfDoContato } from "@/lib/contacts/cpf-do-contato";
 import { abrirAcesso } from "@/lib/external-db/acesso";
 import type { Dialeto } from "@/lib/external-db/dialeto";
@@ -801,6 +804,74 @@ describe("D-146: o que a IA pode consultar na conversa (regra por tabela)", () =
     const r = (await crmDescribeExternalData.handler({}, ctxConversa(ANA))) as { tabelas: Array<Record<string, unknown>> };
     expect(r.tabelas.find((t) => t.nome === "pedidos")?.so_do_cliente_da_conversa).toBe(true);
     expect(r.tabelas.find((t) => t.nome === "produtos")?.so_do_cliente_da_conversa).toBeUndefined();
+  });
+
+  it("B4: cada decifragem do documento grava contact.cpf_decrypted (consulta_externa, ator do turno), sem o número", async () => {
+    vi.mocked(audit).mockClear();
+    vi.mocked(decifrarCpfDoContato).mockResolvedValue("12345678901");
+    await crmQueryExternalData.handler({ schema: "public", tabela: "pedidos_por_cpf", limite: 20 }, ctxConversa(ANA));
+
+    expect(audit).toHaveBeenCalledTimes(1);
+    const entrada = vi.mocked(audit).mock.calls[0]![0];
+    expect(entrada).toMatchObject({
+      action: "contact.cpf_decrypted",
+      organizationId: "org-1",
+      resourceType: "contact",
+      resourceId: "contato-1",
+      requestId: "req-1",
+      metadata: expect.objectContaining({ purpose: "consulta_externa", success: true, actor_type: "ai_agent", actor_id: "agent-1" }),
+    });
+    // O id do agente de IA é do run, não de um usuário: nunca em actor_user_id (a FK recusaria a linha).
+    expect(entrada.actorUserId).toBeNull();
+    expect(JSON.stringify(vi.mocked(audit).mock.calls)).not.toContain("12345678901");
+  });
+
+  it("B4: a decifragem que não achou documento também fica na trilha (success: false)", async () => {
+    vi.mocked(audit).mockClear();
+    vi.mocked(decifrarCpfDoContato).mockResolvedValue(null);
+    await crmQueryExternalData.handler({ schema: "public", tabela: "pedidos_por_cpf", limite: 20 }, ctxConversa(ANA));
+    expect(vi.mocked(audit).mock.calls[0]![0].metadata).toMatchObject({ success: false });
+  });
+
+  it("B4: sem a linha de trilha gravada, o documento decifrado NÃO entra na consulta", async () => {
+    vi.mocked(audit).mockClear();
+    vi.mocked(lerTabela).mockClear();
+    vi.mocked(audit).mockResolvedValueOnce(false);
+    vi.mocked(decifrarCpfDoContato).mockResolvedValue("12345678901");
+    await crmQueryExternalData.handler({ schema: "public", tabela: "pedidos_por_cpf", limite: 20 }, ctxConversa(ANA));
+
+    expect(audit).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(lerTabela).mock.calls)).not.toContain("12345678901");
+  });
+
+  it("B4: telefone e e-mail não decifram nada e não gravam linha de documento", async () => {
+    vi.mocked(audit).mockClear();
+    await crmQueryExternalData.handler({ schema: "public", tabela: "pedidos", limite: 20 }, ctxConversa(ANA));
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("B4: coluna de DOCUMENTO visível fica fora da projeção (pedida ou não) e da ordenação", async () => {
+    vi.mocked(decifrarCpfDoContato).mockResolvedValue("12345678901");
+    await crmQueryExternalData.handler(
+      { schema: "public", tabela: "pedidos_por_cpf", colunas: ["cpf", "total"], ordem: { coluna: "cpf" }, limite: 20 },
+      ctxConversa(ANA),
+    );
+    await crmQueryExternalData.handler({ schema: "public", tabela: "pedidos_por_cpf", limite: 20 }, ctxConversa(ANA));
+    const [comColunas, semColunas] = vi.mocked(lerTabela).mock.calls.map((c) => c[0]);
+    expect(comColunas!.colunas).toEqual(["total"]);
+    expect(comColunas!.ordem).toBeUndefined();
+    // Projeção vazia viraria `SELECT *`: ela é preenchida com as liberadas menos o documento.
+    expect(semColunas!.colunas).toEqual(["id", "total"]);
+    // O filtro do servidor continua com o documento.
+    expect(semColunas!.filtros).toContainEqual({ coluna: "cpf", operador: "in", valor: ["12345678901", "123.456.789-01"] });
+  });
+
+  it("B4: tabela que só tem a coluna do documento não é lida (nada a devolver sem ela)", async () => {
+    vi.mocked(decifrarCpfDoContato).mockResolvedValue("12345678901");
+    vi.mocked(colunasDaTabela).mockResolvedValue(new Set(["cpf"]));
+    const r = (await crmQueryExternalData.handler({ schema: "public", tabela: "pedidos_por_cpf", limite: 20 }, ctxConversa(ANA))) as Record<string, unknown>;
+    expect(r.erro).toBe("tabela_sem_colunas_legiveis");
+    expect(lerTabela).not.toHaveBeenCalled();
   });
 
   it("CONTROLE: fora da conversa, a regra da tabela não se aplica (integrador lê como antes)", async () => {

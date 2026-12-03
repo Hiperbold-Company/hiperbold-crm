@@ -25,6 +25,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { devolverAtendimentoAoAgente } from "@/lib/escalacao/retomada";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -89,6 +90,9 @@ export async function POST(_req: NextRequest, ctx: RouteCtx): Promise<Response> 
       organizationId: activeOrg.orgId,
       actor: { type: "user", id: authUser.id, role: activeOrg.role },
       requestId,
+      // Depois do release pela sessão (com recibo), os passos seguintes vão pelo
+      // serviço: em empresa "só os meus" a conversa sem dono some da sessão.
+      servico: createAdminClient,
     },
     { conversationId: id, expectedAssignee: dono },
   );

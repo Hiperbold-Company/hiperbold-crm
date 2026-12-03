@@ -8,6 +8,138 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.10.0] — 2026-12-03
+
+### ⚠️ Requer atenção
+
+- **Leituras pela chave de API que já existiam passam a ter limite por minuto** Antes de atualizar, confira as integrações que leem contatos pela chave de API (n8n, planilhas, sistemas próprios).
+- **Regras de «lead parado na mesma etapa», «Negócio ganho» e «Negócio perdido» voltam a enviar WhatsApp** Antes de atualizar, revise as regras já cadastradas com esses três gatilhos.
+
+### Adicionado
+
+- Etiquetas de conversa e produtos pela chave de API
+- Mais leituras pela chave de API
+- Anotações do cliente na lateral do Inbox
+- O agente de IA cria, consulta e conclui as tarefas que ele mesmo criou
+- A regra consegue mover o card para uma etapa de perda informando o motivo, e a aba Atividade mostra a recusa real
+- A automação pode não repetir para o mesmo contato por um número de horas
+- Automações › condição «Motivo da perda»
+- A campanha avisa quando o número está em modo de teste
+- Campanha com imagem, escolha entre API Oficial e não oficial, e intervalo sorteado em minutos
+- O documento do contato aparece na ficha e pode ser corrigido na edição
+- Cor personalizada para as etapas do funil
+- WhatsApp oficial em coexistência não é mais registrado na API, e o histórico do app entra no CRM
+- Cadências de e-mail, módulo opcional
+- Conta de e-mail da empresa (Resend) e conferência do domínio de envio
+- Faturamento e Métricas com variação, previsto e exportação
+- Filtro rápido "Com mensagem sem ler" na tela Contatos
+- Atividades com contagem por equipe, agentes e tipo
+- Cada régua de Follow-ups mostra quando começa, quantas tentativas faz e como está indo
+- As telas de IA ganham contadores: execuções no mês e hoje, agente de cada execução, alerta mais antigo e sugestões aceitas no mês
+- Páginas de erro e LGPD mais claras no novo visual
+- Painel da Plataforma com saudação, incidentes, conversas do dia e empresas novas
+- Listas da plataforma com mais informação no novo visual
+- Follow-up › condição «Motivo da perda» para a repescagem falar só com quem deve
+- O gatilho «Negócio criado» do follow-up pode valer só para um funil e/ou uma etiqueta
+- Follow-up de etapa pode mover o card quando o cliente responde
+- Em IA › Ações, quantas vezes cada ferramenta foi usada no mês e as últimas execuções com a conversa
+- A IA pode encerrar a conversa resolvida e corrigir a ficha do cliente
+- Casos da IA mostram o desfecho, a duração e quantos casos abriram no mês
+- Chave de IA própria mostra onde cada chave é usada, com os nomes dos agentes e dos recursos
+- Agentes de IA mostram quantas conversas cada agente atendeu no mês
+- Decisões rápidas (Jev) mostra o uso por tipo no mês
+- Recursos opcionais mostra onde cada recurso aparece no menu
+- A lista de Webhooks mostra, por entrada de leads, as chamadas dos últimos 30 dias e o último erro
+- A Agenda mostra a cor de cada tipo de agendamento
+- Memória e Sugestões da IA mostram qual agente fez cada aprendizado e cada sugestão
+- Alertas mostram o agente e o contato de cada aviso
+- Uso da Plataforma mostra o armazenamento de cada empresa
+- Casos da IA mostram a % que viraram venda
+- Cobrança da plataforma ganha três números no topo: receita do mês, inadimplência e cancelamentos no mês
+- Os avisos de agendamento e de casos ganham contadores e o destino de cada aviso
+- Contatos ganha a aba Importações, com o histórico das planilhas de contatos importadas
+- Nome do encarregado de dados ao lado do e-mail
+- Equipe ganha o status "Ausente" e a aba Setores em cartões
+- Faturamento filtra por funil e por atendente
+- Ferramentas externas da IA agrupadas por servidor, com os agentes que usam cada ferramenta e a última chamada
+- Execuções da IA mostram, em uma frase, o que cada execução fez
+- Registro dos e-mails enviados pelo sistema em E-mail da Plataforma
+- Meta de receita em dinheiro, no Desempenho e no Faturamento
+- Automações mostram quantos negócios cada uma criou no mês, com a variação contra o mês anterior
+- A tela de sem permissão ganha o botão "Pedir acesso"
+- Planos de tarefa ganham funil, contagem de negócios rodando e chave ligar/desligar
+- Meu plano mostra o preço do plano atual
+- Aviso de teste e lista de aparelhos conectados em App no celular
+- Atividades mostra o tempo médio de resposta
+- Ações da IA mostram os agentes que usam cada ação, os usos no mês e ganham uma chave para ligar e desligar
+- Etiquetas com "IA aplica sozinha" e sugestões de etiqueta da IA
+- O histórico de ações marca o que a IA fez, com o nome do agente
+- Recursos opcionais mostra qual plano inclui a API com chave, o MCP e a automação por comentário do Instagram
+- Ligar e desligar cada ferramenta da IA, com usos no mês e últimas execuções
+- Ações da IA que pedem confirmação
+- Contar negócios e conversas pela integração MCP
+- Ver pela integração MCP se os números estão conectados
+- O negócio mostra as conversas dos outros números do cliente
+- Escolha quais campos personalizados o agente de IA pode ler
+- Desempenho filtra pela tag do negócio e escolhe o período num calendário
+- Critério e cor da etapa, ordem arrastando e vários negócios para outro funil de uma vez
+- Mensagem agendada que se repete
+- Meta de vendas por vendedor
+- Tarefa que se repete
+- Nos fluxos de follow-up, a condição pode perguntar se a tarefa que o próprio fluxo criou já foi concluída
+- A linha da mensagem some quando o campo está vazio
+- Ouvir a voz do agente de ligação antes de salvar
+- O agente de voz pode consultar a agenda e marcar ou remarcar horários durante a ligação
+- O cliente recebe um aviso no WhatsApp quando a ligação remarca o compromisso dele
+- Bloquear chamadas de voz recebidas no WhatsApp (em teste)
+- Criar agente de voz pela aba Telefone (em teste)
+- Gatilho de automação para ligação recebida não atendida
+- Ligação não atendida também nas automações novas, com intervalo por contato
+- Voz própria por agente e catálogo de vozes do ElevenLabs
+- A versão do WhatsApp Web que o WAHA anuncia pode ser trocada pelo .env, sem editar o compose
+
+### Alterado
+
+- Leituras pela chave de API que já existiam passam a ter limite por minuto
+- Condição de regra sobre as colunas de CPF não compara o valor
+- Contagens da lista de agentes, das entradas automáticas e do Jev feitas no banco
+
+### Corrigido
+
+- No computador, o botão "Editar horário" da Equipe deixa de transbordar a própria caixa
+- Health › o 402 do Supabase passa a dizer que é cota do plano, com o runbook certo
+- A devolução automática à IA não toma mais a conversa que um atendente acabou de assumir ou responder
+- A IA não manda mais mensagem depois que uma pessoa assume a conversa
+- O anexo enviado chega ao WhatsApp com o nome original do arquivo
+- Mensagens seguidas do mesmo contato viram uma resposta só da IA
+- Regras de «lead parado na mesma etapa», «Negócio ganho» e «Negócio perdido» voltam a enviar WhatsApp
+- O custo do produto fica fora do alcance de quem está abaixo de gerente, também fora da tela
+- A busca da lista do Cold Call ignora acento
+- Consulta a banco externo pela IA só usa o documento do contato com o registro de auditoria gravado
+- Sugestões de dado do contato sem o dado na auditoria, e aviso de troca de e-mail que fecha
+- A agenda do celular não recria o contato que pediu para ser apagado
+- O override das dependências transitivas ganha piso para cross-spawn 7.1.0 e terser 5.51.3
+- Botão Devolver ao automático volta a funcionar em empresa onde cada atendente vê só as próprias conversas
+- Eventos de conversa, mensagem e contato só para o que a pessoa enxerga
+- Evento de negócio e de compromisso só sai para o que o usuário enxerga
+- Avisos internos não podem mais ser forjados por quem tem login, e a passagem só é devolvida por quem enxerga a conversa
+- O follow-up automático escolhe o agente pelo número da conversa
+- O piso do override das dependências transitivas de HTTP sobe para hono 4.13.16 e @hono/node-server 2.1.6
+- Anonimizar um contato apaga também o texto das tarefas que se repetem nos negócios dele
+- Dois módulos de dados não dividem mais a mesma tabela
+- Erro de pacote de módulo aparece com mensagem clara
+- Instalar os módulos Honorários e Financeiro não trava mais o banco em uso
+- Instalar o Financeiro e um módulo de dados não trava mais tabelas do núcleo
+- Configurações com mais de um campo são salvas de uma vez só
+- Cinco ajustes de segurança e de confiabilidade
+- Ligação de voz mais protegida e sem queda indevida
+- Criar agente de voz pela API segue a mesma liberação da tela
+- O agente de voz para de falar quando a pessoa fala por cima
+- Ligação de telefone que cai ou é recusada não fica mais "tocando" na tela
+- A ligação pelo WhatsApp volta a parear o número
+- Ligação não atendida repetida não gera mensagem repetida (em teste)
+- O WhatsApp por QR Code volta a conectar depois que o WhatsApp recusou a versão antiga do WAHA
+
 ## [2.9.3] — 2026-12-01
 
 ### Alterado
@@ -14986,7 +15118,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.3...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.0...HEAD
+[2.10.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.3...v2.10.0
 [2.9.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.2...v2.9.3
 [2.9.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.1...v2.9.2
 [2.9.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.0...v2.9.1

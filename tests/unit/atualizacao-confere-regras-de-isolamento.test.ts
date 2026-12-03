@@ -514,7 +514,7 @@ describe.skipIf(!temAwk)("recriar o que falta: o comando INTEIRO, nunca o nome",
       const r = comparar(regras, noBanco, "sort -u", semPin(linhaDeComparacao()), hostil);
       // O `comm` reclamou — em português aqui (uutils), em inglês no GNU.
       // Citar a frase de um dos dois amarraria o caso ao ambiente de quem roda.
-      expect(r.stderr.trim()).not.toBe("");
+      expect(reclamou(r.stderr)).toBe(true);
       expect(r.faltando.length).toBeGreaterThan(0);
       // E o que ele acusa existe de verdade no banco — é alarme falso, que é o
       // que dói: a tela manda procurar uma regra que nunca faltou.

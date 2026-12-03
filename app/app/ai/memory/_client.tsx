@@ -429,6 +429,7 @@ export function OrgMemoryClient({ initialState }: Props) {
               celula: (e) => <span className="block max-w-[420px] truncate font-semibold">{e.title}</span>,
             },
             { id: "origem", titulo: t("De onde veio"), celula: (e) => <span>{rotuloDaOrigem[e.source]}</span> },
+            { id: "agente", titulo: t("Agente"), celula: (e) => <span>{e.agent_name ?? "—"}</span> },
             {
               id: "validade",
               titulo: t("Vale até"),

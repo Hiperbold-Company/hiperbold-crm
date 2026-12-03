@@ -28,6 +28,15 @@ No painel do Supabase o número oficial está em **Settings → Usage**. É ele 
 vale para cobrança; `/proc/net/dev` mede o contêiner e serve para atribuir a
 origem.
 
+### 1.1. O que o `/api/v1/health` diz quando a cota estoura
+
+Com o projeto recusando tudo por cota (`402` em toda requisição), o check `supabase` do
+`GET /api/v1/health` sai `down` com `causa: "cota_do_plano_estourada"` e `runbook` apontando
+para ESTE documento. O `reason` continua `resposta_inesperada`, de propósito: é o campo antigo
+que os monitores de fora já vigiam. O texto de `error` só sai inteiro com `?verbose=1` e o segredo
+interno. **Não reinicie o projeto:** ele está no ar, o problema é cota — meça em
+**Settings → Usage** (Egress, Storage, Database) e siga as saídas abaixo.
+
 ## 2. Os intervalos que governam o custo do worker
 
 Todos vivem no `.env`, são opcionais, e o worker imprime os valores em vigor na

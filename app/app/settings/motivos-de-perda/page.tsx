@@ -16,6 +16,7 @@ import { listaDaOrganizacao } from "@/lib/leads/motivos-da-organizacao";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { MotivosDePerdaClient } from "./_client";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const metadata = { title: "Motivos de perda" };
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export default async function MotivosDePerdaPage() {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
-  if (!roleAtLeast(activeOrg.role, "admin")) redirect("/403");
+  if (!roleAtLeast(activeOrg.role, "admin")) redirect(await urlSemAcesso());
 
   // Service role com o filtro da organização da SESSÃO.
   const { data, error } = await createAdminClient()

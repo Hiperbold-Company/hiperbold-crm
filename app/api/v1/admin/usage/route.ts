@@ -5,6 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { randomUUID } from "node:crypto";
+import { logger } from "@/lib/logger";
+import { bytesParaMb, limiteDeArmazenamentoMb, percentualDoLimite } from "@/lib/admin/armazenamento";
 
 // ---------------------------------------------------------------------------
 // Schemas
@@ -34,6 +36,12 @@ export interface UsageTenantRow {
    * operador procura na carteira: cliente cujo agente não está no ar.
    */
   agent_name: string | null;
+  /** Arquivos no Storage, em MB. `null` = a leitura falhou ("—" na tela). */
+  armazenamento_mb: number | null;
+  /** Limite do plano em MB; `null` = o plano não define limite. */
+  armazenamento_limite_mb: number | null;
+  /** % usada do limite; `null` sem limite (ou sem leitura). */
+  armazenamento_pct: number | null;
 }
 
 export interface DailyPoint {
@@ -61,6 +69,83 @@ export interface UsageData {
   range: "7d" | "30d" | "90d";
   tenants: UsageTenantRow[];
   series: UsageSeries;
+  /** Storage fora de qualquer empresa, em MB; `null` se a leitura falhou. */
+  armazenamento_sem_empresa_mb: number | null;
+}
+
+type Admin = ReturnType<typeof createAdminClient>;
+
+type Armazenamento = {
+  bytesPorOrg: Map<string, number>;
+  semEmpresaBytes: number;
+  limitesMb: Map<string, number>;
+};
+
+/**
+ * Armazenamento por empresa. Acessório: qualquer falha vira `null` + warn e a
+ * rota segue (a tela mostra "—").
+ */
+async function lerArmazenamento(admin: Admin, orgIds: string[]): Promise<Armazenamento | null> {
+  try {
+    const { data, error } = await admin.rpc("fn_armazenamento_por_empresa");
+    if (error) throw new Error(error.message);
+    const bytesPorOrg = new Map<string, number>();
+    let semEmpresaBytes = 0;
+    for (const r of (data ?? []) as Array<{ organization_id: string | null; bytes: number | string }>) {
+      const b = Number(r.bytes) || 0;
+      if (r.organization_id) bytesPorOrg.set(r.organization_id, b);
+      else semEmpresaBytes += b;
+    }
+
+    // Limite opcional: o ajuste da organização vence o plano do contrato.
+    const limitesMb = new Map<string, number>();
+    if (orgIds.length > 0) {
+      try {
+        const { data: contratos } = await admin
+          .from("billing_contracts")
+          .select("organization_id, billing_plans(limits)")
+          .in("organization_id", orgIds);
+        for (const c of (contratos ?? []) as unknown as Array<{
+          organization_id: string;
+          billing_plans: { limits: unknown } | null;
+        }>) {
+          const l = limiteDeArmazenamentoMb(c.billing_plans?.limits);
+          if (l != null) limitesMb.set(c.organization_id, l);
+        }
+        const { data: ajustes } = await admin
+          .from("billing_plan_adjustments")
+          .select("organization_id, limits")
+          .in("organization_id", orgIds);
+        for (const a of (ajustes ?? []) as Array<{ organization_id: string; limits: unknown }>) {
+          const l = limiteDeArmazenamentoMb(a.limits);
+          if (l != null) limitesMb.set(a.organization_id, l);
+        }
+      } catch (err) {
+        logger.warn("usage: limite de armazenamento indisponível", { err: String(err) });
+        limitesMb.clear();
+      }
+    }
+    return { bytesPorOrg, semEmpresaBytes, limitesMb };
+  } catch (err) {
+    logger.warn("usage: armazenamento por empresa indisponível", { err: String(err) });
+    return null;
+  }
+}
+
+function armazenamentoDaLinha(
+  armazenamento: Armazenamento | null,
+  orgId: string,
+): Pick<UsageTenantRow, "armazenamento_mb" | "armazenamento_limite_mb" | "armazenamento_pct"> {
+  if (!armazenamento) {
+    return { armazenamento_mb: null, armazenamento_limite_mb: null, armazenamento_pct: null };
+  }
+  const mb = bytesParaMb(armazenamento.bytesPorOrg.get(orgId) ?? 0);
+  const limite = armazenamento.limitesMb.get(orgId) ?? null;
+  return {
+    armazenamento_mb: mb,
+    armazenamento_limite_mb: limite,
+    armazenamento_pct: percentualDoLimite(mb, limite),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -224,6 +309,8 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const armazenamento = await lerArmazenamento(admin, orgIds);
+
   // Build tenant rows
   const tenants: UsageTenantRow[] = (orgs ?? [])
     .map((org: { id: string }) => {
@@ -238,6 +325,7 @@ export async function GET(req: NextRequest) {
         ai_cost_cents: aiCostMap.get(org.id) ?? 0,
         conversations_count: convsCountMap.get(org.id) ?? 0,
         agent_name: agentNamePorOrg[org.id] ?? null,
+        ...armazenamentoDaLinha(armazenamento, org.id),
       };
     })
     .sort(
@@ -326,5 +414,13 @@ export async function GET(req: NextRequest) {
     requestId,
   });
 
-  return ok<UsageData>({ range, tenants, series }, { requestId });
+  return ok<UsageData>(
+    {
+      range,
+      tenants,
+      series,
+      armazenamento_sem_empresa_mb: armazenamento ? bytesParaMb(armazenamento.semEmpresaBytes) : null,
+    },
+    { requestId },
+  );
 }

@@ -31,6 +31,7 @@ import { fail, ok, falhaInterna } from "@/lib/api/wrappers";
 import { isServiceRoleConfigured } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import type { PipelineVocabulary } from "@/lib/kanban/types";
+import { logger } from "@/lib/logger";
 import {
   fusoValido,
   janelaDoPeriodo,
@@ -153,10 +154,55 @@ export async function GET(req: NextRequest): Promise<Response> {
     vocabulary: (funil?.vocabulary ?? null) as PipelineVocabulary | null,
   });
 
+  const tempoResposta = await tempoDePrimeiraResposta(supabase, {
+    orgId: activeOrg.orgId,
+    de,
+    ate,
+    atendente,
+  });
+
   return ok(
-    { window: { from: de.toISOString(), to: ate.toISOString() }, ...relatorio },
+    {
+      window: { from: de.toISOString(), to: ate.toISOString() },
+      ...relatorio,
+      tempo_resposta_segundos: tempoResposta,
+    },
     { requestId },
   );
+}
+
+/**
+ * Média da 1ª resposta humana no período (`fn_tempo_primeira_resposta`, 1040),
+ * seguindo o filtro de atendente. Acessório: qualquer falha vira `null` (a tela
+ * mostra "—") com warn, e nunca derruba o relatório. `null` também quando não
+ * houve nenhum par medido.
+ */
+async function tempoDePrimeiraResposta(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  { orgId, de, ate, atendente }: { orgId: string; de: Date; ate: Date; atendente: string | null },
+): Promise<number | null> {
+  try {
+    const { data, error } = await supabase.rpc("fn_tempo_primeira_resposta", {
+      p_org: orgId,
+      p_desde: de.toISOString(),
+      p_ate: ate.toISOString(),
+      ...(atendente ? { p_owner: atendente } : {}),
+    });
+    if (error) throw new Error(error.message);
+    const linha = (Array.isArray(data) ? data[0] : data) as
+      | { media_segundos?: unknown; pares?: unknown }
+      | null
+      | undefined;
+    const media = linha?.media_segundos == null ? null : Number(linha.media_segundos);
+    if (media === null || !Number.isFinite(media) || !(Number(linha?.pares) > 0)) return null;
+    return media;
+  } catch (err) {
+    logger.warn("tempo de primeira resposta indisponível", {
+      organization_id: orgId,
+      error: (err instanceof Error ? err.message : String(err)).slice(0, 300),
+    });
+    return null;
+  }
 }
 
 /**
@@ -196,7 +242,9 @@ async function resolveNomes(
   const agentes: Record<string, string | null> = {};
 
   const idsDeUsuario = [...new Set(bruto.by_actor.map((a) => a.user_id).filter(ehId))];
-  const idsDeAgente = [...new Set(bruto.by_actor.map((a) => a.agent_id).filter(ehId))];
+  const idsDeAgente = [
+    ...new Set([...bruto.by_actor.map((a) => a.agent_id), ...bruto.items.map((i) => i.agent_id)].filter(ehId)),
+  ];
 
   if (idsDeUsuario.length > 0 && isServiceRoleConfigured()) {
     const admin = createAdminClient();

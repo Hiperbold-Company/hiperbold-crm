@@ -97,7 +97,8 @@ describe("onda 3 — Pipeline, chave LIGADA", () => {
   ] as const)("cabeçalho (%s): visões ao lado do nome, e os mesmos controles", async (_n, funis) => {
     // Onda 7: "Compacta" e "Editar cartão" saem do cabeçalho para a linha dos
     // filtros (redesign-onda7-pipeline-quadro.test.tsx cobre o novo lugar).
-    const NA_LINHA_DOS_FILTROS = ["densidade-do-quadro", "editar-cartao"];
+    // "Cor na coluna" (porte do oficial 1.119) mora junto da densidade.
+    const NA_LINHA_DOS_FILTROS = ["densidade-do-quadro", "cor-da-etapa-no-quadro", "editar-cartao"];
     const antes = controles(await cabecalho(false, [...funis]))
       .filter((c) => !NA_LINHA_DOS_FILTROS.includes(c))
       .sort();

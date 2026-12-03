@@ -27,7 +27,7 @@ import { verificarTetoMcp } from "./rate-limit";
 import { tamanhoDoResultado } from "./resultado-bytes";
 import { FERRAMENTAS_COM_DONO, exigirVisibilidadeDoToken } from "./visibilidade-do-token";
 import { allTools } from "./tools";
-import { deCapacidadeDesligada, deModuloDesligado, eToolDeAdministracao } from "./tools/catalog";
+import { deCapacidadeDesligada, deModuloDesligado, eSoDoTurnoDoAgente, eToolDeAdministracao } from "./tools/catalog";
 import { higienizarUuidsDeAterro } from "./uuid-de-aterro";
 import type { McpContext } from "./types";
 
@@ -66,6 +66,9 @@ export function createMcpServer(
   for (const tool of allTools) {
     if (deModuloDesligado(tool.name, modulosLigados)) continue;
     if (deCapacidadeDesligada(tool.name, capacidadesLigadas)) continue;
+    // Só do turno do agente (tarefas da equipe): a chave de API não a recebe. O
+    // handler também recusa sem o contato do turno, que esta porta nunca injeta.
+    if (eSoDoTurnoDoAgente(tool.name)) continue;
     server.registerTool(
       tool.name,
       {

@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 
 import { assertCatalogOrigin, downloadArtifact } from "./download";
 import { SQL_ERRORS } from "./erros-do-banco";
+import { erroDoCompilador } from "./erros-do-compilador";
 import { causaSegura, ExtensionError } from "./errors";
 import {
   lerManifestoAdmitido,
@@ -112,11 +113,17 @@ const tradeResultSchema = z.object({
 /** Toda RPC que escreve diz se ESTA chamada fez a transição; a repetição idempotente diz `false`. */
 const appliedSchema = z.object({ applied_now: z.boolean() });
 
-function dbFailure(error: { code?: string; message?: string } | null): void {
+function dbFailure(
+  error: { code?: string; message?: string; details?: string | null; hint?: string | null } | null,
+): void {
   if (!error) return;
   const known = error.code === "P0001" && error.message ? SQL_ERRORS[error.message] : undefined;
   if (known && error.message)
     throw new ExtensionServiceError(error.message, known.message, known.status);
+  // Erro do compilador de módulos: é do pacote (422), não "resultado incerto" (503).
+  const doCompilador = error.code === "P0001" ? erroDoCompilador(error) : null;
+  if (doCompilador && error.message)
+    throw new ExtensionServiceError(error.message, doCompilador.message, doCompilador.status);
   // O código e a mensagem do banco só existem aqui: o erro que sobe é genérico de propósito, porque
   // a tela não mostra detalhe do banco. Sem este registro, "a tabela não existe" — um deploy cujo
   // código chegou antes da migration — virava um aviso na tela de todo mundo e nada no log.

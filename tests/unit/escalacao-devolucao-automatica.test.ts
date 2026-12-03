@@ -132,6 +132,18 @@ describe("avaliarDevolucao — quem vence", () => {
     expect(avaliarDevolucao(c, selecao(60))).toEqual({ devolver: false, motivo: "dentro_do_prazo" });
   });
 
+  it("IA calada por robô do outro lado (interlocutor_automatico): o prazo nunca a devolve", () => {
+    const c = conversa({
+      assignee_kind: null,
+      assigned_to_user_id: null,
+      bot_silenced_until: "infinity",
+      last_handoff_reason: "interlocutor_automatico",
+      last_handoff_at: null,
+      last_outbound_at: min(500),
+    });
+    expect(avaliarDevolucao(c, selecao(60))).toEqual({ devolver: false, motivo: "robo_do_outro_lado" });
+  });
+
   it("organização sem prazo: nunca (IA-06 de sempre)", () => {
     const sel = { ...selecao(60), prazoPorOrg: new Map<string, number>() };
     expect(avaliarDevolucao(conversa({ last_handoff_at: min(500) }), sel)).toEqual({

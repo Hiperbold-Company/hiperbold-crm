@@ -82,7 +82,10 @@ function montarMundo() {
   });
   vi.mocked(createClient).mockResolvedValue({ from } as never);
 
+  // O client de serviço grava o produto (migration 1068: `custo_cents` não grava pela
+  // sessão) e guarda os arquivos — o mesmo banco de mentira da sessão.
   vi.mocked(createAdminClient).mockReturnValue({
+    from,
     storage: {
       from: () => ({
         upload: async (caminho: string, bytes: Uint8Array, opts?: { contentType?: string }) => {

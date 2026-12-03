@@ -29,6 +29,47 @@ export interface RitmoDaCampanha {
   janelaFimHora: number | null;
   tetoDiario: number | null;
   tetoHorario: number | null;
+  /**
+   * Migration 1091: a FAIXA do intervalo. Com variação > 0 cada envio espera um
+   * tempo sorteado em [intervalo, intervalo + variação] (`intervaloSorteado`).
+   * Ausente, nula ou 0 = intervalo fixo, exatamente o de antes.
+   */
+  variacaoSegundos?: number | null;
+}
+
+/**
+ * Hash FNV-1a de 32 bits, em JS puro (sem `node:crypto`: este módulo é puro e
+ * não pode puxar módulo de servidor para quem o importar).
+ */
+function fnv1a(texto: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < texto.length; i++) {
+    h ^= texto.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  // Mistura final (avalanche): chaves que diferem só no fim — um segundo no
+  // ISO do último envio — caem longe uma da outra.
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+/**
+ * A espera sorteada, inteira, em [mínimo, mínimo + variação].
+ *
+ * DETERMINÍSTICA pela chave, de propósito: `podeMandarAgora` roda a cada rodada
+ * do cron (uma por minuto), e sortear de novo a cada chamada puxaria a espera
+ * para o mínimo — a primeira rodada que sorteasse um valor curto liberaria o
+ * envio. A chave é o instante do último envio: o mesmo último envio dá sempre a
+ * mesma espera, e um envio novo sorteia outra.
+ */
+export function intervaloSorteado(minimo: number, variacao: number, chave: string): number {
+  const faixa = Math.max(0, Math.floor(variacao));
+  if (faixa === 0) return minimo;
+  return minimo + (fnv1a(chave) % (faixa + 1));
 }
 
 export interface EstadoDoEnvio {
@@ -95,8 +136,13 @@ export function podeMandarAgora(
 
   if (ritmo.intervaloSegundos !== null && estado.ultimoEnvio) {
     const decorrido = (agora.getTime() - estado.ultimoEnvio.getTime()) / 1000;
-    if (decorrido < ritmo.intervaloSegundos) {
-      const faltam = Math.ceil(ritmo.intervaloSegundos - decorrido);
+    const variacao = ritmo.variacaoSegundos ?? 0;
+    const espera =
+      variacao > 0
+        ? intervaloSorteado(ritmo.intervaloSegundos, variacao, estado.ultimoEnvio.toISOString())
+        : ritmo.intervaloSegundos;
+    if (decorrido < espera) {
+      const faltam = Math.ceil(espera - decorrido);
       return { pode: false, motivo: "intervalo", detalhe: `Faltam ${faltam}s para o próximo envio.` };
     }
   }

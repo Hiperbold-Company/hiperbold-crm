@@ -53,6 +53,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { EventRow } from "@/lib/event-log/dispatcher";
+import type { HandlerCtx } from "@/lib/api/handlers/types";
+import { moveLeadHandler } from "@/app/api/v1/leads/_handler";
+import { atorDoProprioFluxo } from "./saida-da-etapa";
+import { recusaDoDestinoAoResponder, type EtapaDoDestino } from "./destino-ao-responder";
 import { inboundEhDestaPergunta } from "@/lib/followup/aplicar-inbound";
 import type { EnrollmentPatch } from "./engine";
 import { triggerConfigSchema } from "./api-schemas";
@@ -151,6 +155,18 @@ export function esperaDeTempoPuro(e: Pick<LiveEnrollmentRef, "lane" | "status" |
  *  — reactivity não usa claim/loadFlowGraph/loadLeadFacts/insertDeadInboxItem, então
  *  não estende `AdminClient` do engine; só o que este consumidor precisa. */
 export interface ReactivityAdminClient {
+  /**
+   * "Quando o cliente responder, mover o card": move o negócio ABERTO do contato que está na etapa
+   * que armou o fluxo. Opcional: adaptador sem ele não move (os dublês de teste antigos seguem).
+   */
+  moverCardAoResponder?(input: {
+    organization_id: string;
+    enrollment_id: string;
+    contact_id: string;
+    /** A etapa que armou o fluxo — é o card DESTA etapa que se move. */
+    etapa_de_origem: string;
+    etapa_de_destino: string;
+  }): Promise<ResultadoDaMudancaDeEtapa>;
   loadConversationContactId(orgId: string, conversationId: string): Promise<string | null>;
   loadContactBlocked(orgId: string, contactId: string): Promise<boolean>;
   /**
@@ -226,6 +242,93 @@ function parseCancelOnReply(raw: unknown): boolean {
   // sequestra configuração.
   if (parsed.data.kind === "appointment_no_show") return parsed.data.cancel_on_reply ?? true;
   return parsed.data.cancel_on_reply ?? false;
+}
+
+/** O desfecho do movimento: andou, ou por que não andou. */
+export type ResultadoDaMudancaDeEtapa =
+  | { ok: true }
+  | { ok: false; motivo: "sem_negocio_na_etapa" | "recusado"; erro?: string };
+
+/** A linha de trilha gravada quando a resposta MANDA o card andar. */
+export const EVENTO_DE_MUDANCA_AO_RESPONDER = "move_to_stage_on_reply";
+/** A linha de trilha quando ele NÃO andou — recusa ou contato sem card na etapa. */
+export const EVENTO_DE_MUDANCA_FALHOU = "move_to_stage_on_reply_failed";
+
+/** O que a trilha grava quando o destino é recusado (estável: `etapa_destino_inexistente` e `etapa_de_outro_funil` já existiam). */
+const ERRO_DO_DESTINO = {
+  inexistente: "etapa_destino_inexistente",
+  arquivada: "etapa_destino_arquivada",
+  de_ganho: "etapa_destino_de_ganho",
+  de_perda: "etapa_destino_de_perda",
+  de_outro_funil: "etapa_de_outro_funil",
+} as const;
+
+/** A opção do gatilho de etapa, ou `null` quando desligada (o de sempre). */
+export function mudancaAoResponder(raw: unknown): { origem: string; destino: string } | null {
+  const parsed = triggerConfigSchema.safeParse(raw);
+  if (!parsed.success || parsed.data.kind !== "stage_change") return null;
+  const destino = parsed.data.move_to_stage_on_reply;
+  if (!destino) return null;
+  return { origem: parsed.data.params.stage_id, destino };
+}
+
+/**
+ * Move o card uma vez por (mensagem, inscrição): a chave de idempotência da trilha é o que impede a
+ * mesma resposta reprocessada de mover duas vezes. A recusa (etapa arquivada, campo obrigatório,
+ * etapa de perda sem motivo) fica na trilha da inscrição em vez de sumir.
+ */
+async function moverCardAoResponder(
+  db: ReactivityAdminClient,
+  row: EventRow,
+  e: LiveEnrollmentRef,
+  contactId: string,
+  mudanca: { origem: string; destino: string },
+): Promise<boolean> {
+  const escritor = db.moverCardAoResponder;
+  if (!escritor) return false;
+
+  const chave = `reactivity:${row.id}:${e.id}:move_to_stage`;
+  const { inserted } = await db.insertEnrollmentEvent({
+    organization_id: row.organization_id,
+    enrollment_id: e.id,
+    node_id: e.current_node_id,
+    event_type: EVENTO_DE_MUDANCA_AO_RESPONDER,
+    payload: { de_stage_id: mudanca.origem, para_stage_id: mudanca.destino },
+    idempotency_key: chave,
+  });
+  if (!inserted) return false;
+
+  let resultado: ResultadoDaMudancaDeEtapa;
+  try {
+    resultado = await escritor({
+      organization_id: row.organization_id,
+      enrollment_id: e.id,
+      contact_id: contactId,
+      etapa_de_origem: mudanca.origem,
+      etapa_de_destino: mudanca.destino,
+    });
+  } catch (err) {
+    resultado = { ok: false, motivo: "recusado", erro: err instanceof Error ? err.message : String(err) };
+  }
+  if (resultado.ok) return true;
+
+  try {
+    await db.insertEnrollmentEvent({
+      organization_id: row.organization_id,
+      enrollment_id: e.id,
+      node_id: e.current_node_id,
+      event_type: EVENTO_DE_MUDANCA_FALHOU,
+      payload: {
+        para_stage_id: mudanca.destino,
+        motivo: resultado.motivo,
+        ...(resultado.erro ? { erro: resultado.erro } : {}),
+      },
+      idempotency_key: `${chave}:falha`,
+    });
+  } catch {
+    /* perder o registro não pode impedir a reação. */
+  }
+  return false;
 }
 
 function strOrNull(v: unknown): string | null {
@@ -368,6 +471,13 @@ async function reactToInbound(
   );
   let reacted = 0;
   for (const e of waitingReply) {
+    // "Quando o cliente responder, mover o card": ANTES do cancelamento, porque as duas opções
+    // podem estar ligadas (o card anda e a inscrição encerra). `semAcordar` (mensagem recuperada de
+    // uma queda do número, ANTIGA) não move: a recuperação nunca produz efeito novo.
+    if (!opcoes.semAcordar) {
+      const mudanca = mudancaAoResponder(e.trigger_config);
+      if (mudanca && (await moverCardAoResponder(db, row, e, contactId, mudanca))) reacted++;
+    }
     if (parseCancelOnReply(e.trigger_config)) {
       const key = `reactivity:${row.id}:${e.id}:reactivity_replied`;
       const applied = await applyStep(
@@ -393,6 +503,13 @@ async function reactToInbound(
   // acordar o próximo nó e disparar a próxima mensagem imediatamente. Sem a
   // verificação abaixo, a opção funcionava apenas para nós `waiting_reply`.
   for (const e of esperaAtiva) {
+    // "Quando o cliente responder, mover o card": ANTES do cancelamento, porque as duas opções
+    // podem estar ligadas (o card anda e a inscrição encerra). `semAcordar` (mensagem recuperada de
+    // uma queda do número, ANTIGA) não move: a recuperação nunca produz efeito novo.
+    if (!opcoes.semAcordar) {
+      const mudanca = mudancaAoResponder(e.trigger_config);
+      if (mudanca && (await moverCardAoResponder(db, row, e, contactId, mudanca))) reacted++;
+    }
     if (parseCancelOnReply(e.trigger_config)) {
       const key = `reactivity:${row.id}:${e.id}:reactivity_replied`;
       const applied = await applyStep(
@@ -512,10 +629,15 @@ async function reactToHandoffClose(
   clock: () => Date,
   row: EventRow,
 ): Promise<ReactivitySummary> {
+  // O contato sai SEMPRE da conversa do evento quando ela vem (1076): o
+  // `payload.contact_id` é dado de quem emitiu, e um `ai.handoff_resolved` com a
+  // conversa de um atendente e o contato do cliente de um colega reativaria o
+  // follow-up pausado desse cliente. O banco já recusa a combinação para quem tem
+  // login; aqui é a defesa em profundidade. Sem conversa, vale o payload.
   const conversationId = strOrNull(row.payload.conversation_id);
-  const contactId =
-    strOrNull(row.payload.contact_id) ??
-    (conversationId ? await db.loadConversationContactId(row.organization_id, conversationId) : null);
+  const contactId = conversationId
+    ? await db.loadConversationContactId(row.organization_id, conversationId)
+    : strOrNull(row.payload.contact_id);
   if (!contactId) return { matched: false, reacted: 0 };
 
   const live = await db.loadLiveEnrollmentsForContact(row.organization_id, contactId);
@@ -678,6 +800,59 @@ export function createSupabaseReactivityClient(admin: SupabaseClient): Reactivit
               : null,
         };
       });
+    },
+    /**
+     * Move o negócio ABERTO do contato que está na etapa que armou o fluxo, pela MESMA porta do
+     * arrasto (`moveLeadHandler`): campos obrigatórios e etapa de perda sem motivo são recusados lá,
+     * e a recusa sobe para a trilha. A etapa de destino precisa ser do MESMO funil da origem — mover
+     * para outro funil seria transferência, que esta opção não promete.
+     */
+    async moverCardAoResponder(input) {
+      const { data: etapas, error: etapasErr } = await admin
+        .from("crm_stages")
+        .select("id, pipeline_id, is_archived, is_won, is_lost")
+        .eq("organization_id", input.organization_id)
+        .in("id", [input.etapa_de_origem, input.etapa_de_destino]);
+      if (etapasErr) throw new Error(etapasErr.message);
+      const lista = (etapas ?? []) as EtapaDoDestino[];
+      const origem = lista.find((x) => x.id === input.etapa_de_origem);
+      const destino = lista.find((x) => x.id === input.etapa_de_destino);
+      // A MESMA regra da publicação e da tela: destino arquivado, de ganho, de perda ou de outro funil
+      // é recusado SEM mover, e a recusa vai para a trilha (`move_to_stage_on_reply_failed`).
+      const recusa = recusaDoDestinoAoResponder(destino, origem?.pipeline_id);
+      if (recusa) return { ok: false, motivo: "recusado", erro: ERRO_DO_DESTINO[recusa] };
+
+      const { data: lead, error } = await admin
+        .from("crm_leads")
+        .select("id")
+        .eq("organization_id", input.organization_id)
+        .eq("contact_id", input.contact_id)
+        .eq("stage_id", input.etapa_de_origem)
+        .eq("status", "open")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!lead) return { ok: false, motivo: "sem_negocio_na_etapa" };
+
+      const handlerCtx: HandlerCtx = {
+        organization_id: input.organization_id,
+        actor: { type: "webhook_source", id: atorDoProprioFluxo(input.enrollment_id) },
+        requestId: `followup:${input.enrollment_id}`,
+      };
+      try {
+        await moveLeadHandler(admin, handlerCtx, (lead as { id: string }).id, {
+          to_stage_id: input.etapa_de_destino,
+        });
+      } catch (err) {
+        const codigo = (err as { code?: unknown } | null)?.code;
+        return {
+          ok: false,
+          motivo: "recusado",
+          erro: typeof codigo === "string" ? codigo : err instanceof Error ? err.message : String(err),
+        };
+      }
+      return { ok: true };
     },
     async insertEnrollmentEvent(event) {
       const { error } = await admin.from("followup_enrollment_events").insert(event);

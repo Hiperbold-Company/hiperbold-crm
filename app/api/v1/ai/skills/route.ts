@@ -20,6 +20,7 @@ import { ok, fail } from "@/lib/api/wrappers";
 import { compararSkill, type ComparativoEntrada } from "@/lib/ai/skills/comparativo";
 import { temPonteiroCanonico } from "@/lib/ai/skills/ponteiro-canonico";
 import { temVersaoNovaNoCatalogo } from "@/lib/ai/skills/versao-nova-catalogo";
+import { extrasDaLinha, lerExtrasDasAcoes } from "@/lib/ai/skills/extras-das-acoes";
 import { requireRole } from "@/lib/auth/require-role";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -94,6 +95,9 @@ export async function GET(_req: NextRequest): Promise<Response> {
   }
   const versionById = new Map(versions.map((v) => [v.id, v]));
 
+  // Agentes, usos no mês e chave liga/desliga (redesign v49). Acessório: nunca derruba a lista.
+  const extras = await lerExtrasDasAcoes(admin, org.orgId, org.timezone);
+
   // Versão ATUAL de cada skill no catálogo de plataforma, por name. É o alvo do
   // aviso de versão nova: uma cópia da org estará desatualizada quando o
   // `forked_from_version_id` (a versão de plataforma de onde ela foi forked)
@@ -134,13 +138,18 @@ export async function GET(_req: NextRequest): Promise<Response> {
       versao_nova_catalogo: versaoNova,
       comparativo,
       updated_at: p.updated_at,
+      ...extrasDaLinha(extras, p.name),
     };
   });
 
   const installedNames = new Set(installed.map((i) => i.name));
   const catalog = platformRows
     .filter((p) => !installedNames.has(p.name))
-    .map((p) => ({ name: p.name, description: versionById.get(p.version_id)?.description ?? "" }));
+    .map((p) => ({
+      name: p.name,
+      description: versionById.get(p.version_id)?.description ?? "",
+      ...extrasDaLinha(extras, p.name),
+    }));
 
   return ok({ installed, catalog }, { requestId });
 }

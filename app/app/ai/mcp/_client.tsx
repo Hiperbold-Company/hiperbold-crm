@@ -76,6 +76,33 @@ function formatDate(iso: string | null, idioma: string): string {
   });
 }
 
+type LinhaDaLista =
+  | { tipo: "servidor"; conexao: ConexaoPublica }
+  | { tipo: "ferramenta"; conexao: ConexaoPublica; ferramenta: FerramentaEmCache };
+
+/** Nomes dos agentes da linha (servidor = união das ferramentas); `null` = sem dado ("—"). */
+function agentesDaLinha(l: LinhaDaLista): string[] | null {
+  const fontes = l.tipo === "ferramenta" ? [l.ferramenta] : l.conexao.ferramentas;
+  const nomes = new Set<string>();
+  let temDado = false;
+  for (const f of fontes) {
+    if (!f.agentes) continue;
+    temDado = true;
+    for (const a of f.agentes) nomes.add(a.nome);
+  }
+  return temDado && nomes.size > 0 ? [...nomes] : null;
+}
+
+/** ISO mais recente da linha (servidor = a maior entre as ferramentas); `null` = "—". */
+function ultimaChamadaDaLinha(l: LinhaDaLista): string | null {
+  const fontes = l.tipo === "ferramenta" ? [l.ferramenta] : l.conexao.ferramentas;
+  let maior: string | null = null;
+  for (const f of fontes) {
+    if (f.ultima_chamada && (maior === null || f.ultima_chamada > maior)) maior = f.ultima_chamada;
+  }
+  return maior;
+}
+
 /** `null` (sem decisão) vale como a SUGESTÃO do servidor até o admin confirmar. */
 function contaComoRisco(f: FerramentaEmCache): "seguro" | "critico" {
   const confirmado = f.somente_leitura_confirmado ?? null;
@@ -375,9 +402,14 @@ export function McpClient({ initialData, canWrite }: Props) {
     const nOk = conexoes.filter((c) => statusDe(c).id === "ok").length;
     const nErro = conexoes.filter((c) => statusDe(c).id === "erro").length;
     const nOff = conexoes.length - nOk - nErro;
+    // Cada servidor seguido das suas ferramentas (B22).
+    const linhasAgrupadas: LinhaDaLista[] = conexoes.flatMap((conexao) => [
+      { tipo: "servidor" as const, conexao },
+      ...conexao.ferramentas.map((ferramenta) => ({ tipo: "ferramenta" as const, conexao, ferramenta })),
+    ]);
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <ListaPadrao<ConexaoPublica>
+        <ListaPadrao<LinhaDaLista>
           pontaAPonta
           resumoNoCabecalho
           rotulo={t("Ferramentas externas da IA")}
@@ -395,7 +427,7 @@ export function McpClient({ initialData, canWrite }: Props) {
             { rotulo: t("Com erro"), valor: String(nErro) },
           ]}
           contador={(n, total) =>
-            t("{n} de {total} conexões").replace("{n}", String(n)).replace("{total}", String(total))
+            t("{n} de {total} itens").replace("{n}", String(n)).replace("{total}", String(total))
           }
           busca={{ placeholder: t("Buscar por nome") }}
           pilulas={[
@@ -408,40 +440,75 @@ export function McpClient({ initialData, canWrite }: Props) {
             {
               id: "ferramenta",
               titulo: t("Ferramenta"),
-              celula: (c) => (
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="truncate font-semibold">{c.nome}</span>
-                  <span className="truncate text-xs text-[var(--color-text-muted)]">{c.apelido}</span>
-                </span>
-              ),
+              celula: (l) =>
+                l.tipo === "servidor" ? (
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate font-semibold">{l.conexao.nome}</span>
+                    <span className="truncate text-xs text-[var(--color-text-muted)]">{l.conexao.apelido}</span>
+                  </span>
+                ) : (
+                  <span className="flex min-w-0 flex-col gap-0.5 pl-4" data-rd-mcp="ferramenta">
+                    <span className="truncate">{l.ferramenta.nome}</span>
+                    <span className="truncate text-xs text-[var(--color-text-muted)]">
+                      {l.ferramenta.recusada
+                        ? t("recusada")
+                        : l.ferramenta.somente_leitura_confirmado === true
+                          ? t("Só consulta")
+                          : l.ferramenta.somente_leitura_confirmado === false
+                            ? t("Altera dados")
+                            : t("Aguardando aprovação")}
+                    </span>
+                  </span>
+                ),
             },
             {
               id: "endereco",
               titulo: t("Endereço"),
-              celula: (c) => <span className="block max-w-[320px] truncate">{c.url}</span>,
+              celula: (l) =>
+                l.tipo === "servidor" ? <span className="block max-w-[320px] truncate">{l.conexao.url}</span> : null,
             },
             {
-              id: "ferramentas",
-              titulo: t("Ferramentas"),
-              celula: (c) => <span className="tabular-nums">{c.ferramentas.length}</span>,
+              id: "agentes",
+              titulo: t("Agentes"),
+              celula: (l) => {
+                const nomes = agentesDaLinha(l);
+                return nomes === null ? (
+                  "—"
+                ) : (
+                  <span className="block max-w-[240px] truncate" title={nomes.join(", ")}>
+                    {nomes.join(", ")}
+                  </span>
+                );
+              },
+            },
+            {
+              id: "ultima-chamada",
+              titulo: t("Última chamada"),
+              celula: (l) => formatDate(ultimaChamadaDaLinha(l), tagDoIdioma),
             },
             {
               id: "status",
               titulo: t("Status"),
-              celula: (c) => {
-                const s = statusDe(c);
+              celula: (l) => {
+                if (l.tipo === "ferramenta") return null;
+                const s = statusDe(l.conexao);
                 return <SeloDeStatus tom={s.tom}>{s.rotulo}</SeloDeStatus>;
               },
             },
           ]}
-          linhas={conexoes}
-          chave={(c) => c.id}
-          filtrar={(c, { busca, pilula }) =>
-            (pilula === "todos" || statusDe(c).id === pilula) &&
-            `${c.nome} ${c.apelido}`.toLowerCase().includes(busca.trim().toLowerCase())
-          }
-          tituloDoPainel={(c) => c.nome}
-          painel={(c) => <ul className="flex flex-col gap-4">{itemDaConexao(c)}</ul>}
+          linhas={linhasAgrupadas}
+          chave={(l) => (l.tipo === "servidor" ? l.conexao.id : `${l.conexao.id}:${l.ferramenta.nome}`)}
+          filtrar={(l, { busca, pilula }) => {
+            if (pilula !== "todos" && statusDe(l.conexao).id !== pilula) return false;
+            const termo = busca.trim().toLowerCase();
+            if (termo === "") return true;
+            const doServidor = `${l.conexao.nome} ${l.conexao.apelido}`.toLowerCase().includes(termo);
+            if (doServidor) return true;
+            if (l.tipo === "ferramenta") return l.ferramenta.nome.toLowerCase().includes(termo);
+            return l.conexao.ferramentas.some((f) => f.nome.toLowerCase().includes(termo));
+          }}
+          tituloDoPainel={(l) => l.conexao.nome}
+          painel={(l) => <ul className="flex flex-col gap-4">{itemDaConexao(l.conexao)}</ul>}
           vazio={
             <span className="flex flex-col items-center gap-2">
               <Plug size={28} aria-hidden />

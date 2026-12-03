@@ -1,5 +1,6 @@
 "use client";
 
+import { prazoAoTrocarDirecao } from "@/lib/automation/prazo-do-silencio";
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -65,6 +66,7 @@ import {
   type ProblemaDoDesenho,
   type RegraGravada,
 } from "@/lib/automation/desenho-da-regra";
+import { HORAS_PADRAO_DA_LIGACAO_PERDIDA } from "@/lib/automation/limite-por-contato";
 import { defaultActionConfig } from "@/app/app/webhooks/_components/ActionConfigForm";
 import { ACTION_LABELS, type ActionType } from "@/app/app/webhooks/_components/labels";
 
@@ -378,7 +380,25 @@ export function CanvasDaAutomacao({ regra }: Props) {
           setNos((atuais) =>
             atuais.map((n) => {
               if (n.id === selecionado.id && n.data.kind === "gatilho") {
-                return { ...n, data: { ...n.data, evento: novo, tela: { ...n.data.tela, fonte: novo === "lead.created" ? n.data.tela.fonte : null } } };
+                const tela = { ...n.data.tela, fonte: novo === "lead.created" ? n.data.tela.fonte : null };
+                // Prazo em horas só existe no silêncio do cliente: noutro gatilho vira dias.
+                const prazo = prazoAoTrocarDirecao(
+                  { valor: tela.tempo.dias, unidade: tela.tempo.unidade ?? "dias" },
+                  novo,
+                  tela.tempo.direcao,
+                );
+                tela.tempo = { ...tela.tempo, dias: prazo.valor, unidade: prazo.unidade };
+                // Ligação perdida nasce com o intervalo padrão por contato, como no editor em lista.
+                if (novo === "voice_call.missed") {
+                  // Também em regra EXISTENTE: sem a caixa "uma vez por contato" na tela, o valor
+                  // herdado deixaria o campo de horas travado e a regra gravada sem intervalo.
+                  tela.umaVezPorContato = false;
+                  if (!regra || !tela.repetirAposHoras) tela.repetirAposHoras = String(HORAS_PADRAO_DA_LIGACAO_PERDIDA);
+                } else if (!regra && n.data.evento === "voice_call.missed") {
+                  // Saindo da ligação perdida: o padrão posto acima não pode ir gravado escondido noutro gatilho.
+                  tela.repetirAposHoras = "";
+                }
+                return { ...n, data: { ...n.data, evento: novo, tela } };
               }
               if (n.data.kind === "condicoes") return { ...n, data: { ...n.data, linhas: [] } };
               return n;

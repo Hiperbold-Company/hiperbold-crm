@@ -27,6 +27,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -37,6 +38,7 @@ import {
 } from "@/components/ui/select";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useT } from "@/hooks/i18n/useT";
+import { usePipelines } from "@/hooks/webhooks/useWebhookSources";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import { randomId } from "@/lib/random-id";
@@ -60,7 +62,7 @@ function rotuloDaPrioridade(t: (s: string) => string, p: string): string {
 }
 
 function novoPlano(): PlanoDeTarefas {
-  return { id: randomId(), nome: "", descricao: null, passos: [novoPasso()] };
+  return { id: randomId(), nome: "", descricao: null, pipeline_id: null, ativo: true, passos: [novoPasso()] };
 }
 
 function novoPasso(): PassoDePlano {
@@ -85,10 +87,16 @@ export function PlanosDeTarefa() {
   const q = useQuery({
     queryKey: CHAVE_DA_CONSULTA,
     queryFn: async () =>
-      (await apiClient.get<{ data: { planos: PlanoDeTarefas[] } }>(
+      (await apiClient.get<{ data: { planos: PlanoDeTarefas[]; rodando_em?: Record<string, number> | null } }>(
         "/api/v1/settings/task-plans",
       )).data,
   });
+  const pipelinesQ = usePipelines();
+  const funis = Array.isArray(pipelinesQ.data?.data) ? pipelinesQ.data.data : [];
+  const nomeDoFunil = (id: string | null | undefined) =>
+    id ? (funis.find((f) => f.id === id)?.name ?? "—") : t("Todos os funis");
+  // `null` = a contagem falhou no servidor (acessório): a coluna mostra "—", nunca 0 inventado.
+  const rodandoEm = q.data?.rodando_em ?? null;
 
   const salvar = useMutation({
     mutationFn: async (planos: PlanoDeTarefas[]) =>
@@ -150,6 +158,11 @@ export function PlanosDeTarefa() {
     };
     const outraVez = planos.some((p) => p.id === pronto.id);
     salvar.mutate(outraVez ? planos.map((p) => (p.id === pronto.id ? pronto : p)) : [...planos, pronto]);
+  }
+
+  function alternar(plano: PlanoDeTarefas, ativo: boolean) {
+    if (!listaLida || salvar.isPending) return;
+    salvar.mutate(planos.map((p) => (p.id === plano.id ? { ...p, ativo } : p)));
   }
 
   function excluir(plano: PlanoDeTarefas) {
@@ -239,6 +252,47 @@ export function PlanosDeTarefa() {
               titulo: t("Tarefas"),
               celula: (p) => <span className="font-semibold tabular-nums">{p.passos.length}</span>,
             },
+            {
+              id: "funil",
+              titulo: t("Funil"),
+              celula: (p) => (
+                <span className="block max-w-[200px] truncate rd-fs-13 text-[var(--color-text-muted)]">
+                  {nomeDoFunil(p.pipeline_id)}
+                </span>
+              ),
+            },
+            {
+              id: "rodando",
+              titulo: t("Rodando em"),
+              celula: (p) => (
+                <span
+                  className="font-semibold tabular-nums"
+                  title={t("Negócios abertos que ainda têm tarefa pendente deste plano.")}
+                >
+                  {rodandoEm ? (rodandoEm[p.id] ?? 0) : "—"}
+                </span>
+              ),
+            },
+            {
+              id: "status",
+              titulo: t("Status"),
+              celula: (p) => (
+                // A linha abre o painel ao clicar: o interruptor não pode abri-lo junto.
+                <span
+                  className="inline-flex items-center gap-2"
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  <Switch
+                    checked={p.ativo !== false}
+                    disabled={!listaLida || salvar.isPending}
+                    aria-label={`${t("Plano ligado")}: ${p.nome}`}
+                    onCheckedChange={(v) => alternar(p, v)}
+                  />
+                  <span className="rd-fs-13">{p.ativo !== false ? t("Ligado") : t("Desligado")}</span>
+                </span>
+              ),
+            },
           ]}
           linhas={planos}
           chave={(p) => p.id}
@@ -250,6 +304,9 @@ export function PlanosDeTarefa() {
           painel={(p, fechar) => (
             <div className="space-y-4">
               {p.descricao ? <p className="text-sm text-[var(--color-text-muted)]">{p.descricao}</p> : null}
+              <p className="text-sm text-[var(--color-text-muted)]">
+                {t("Funil")}: {nomeDoFunil(p.pipeline_id)}
+              </p>
               <section>
                 <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
                   {t("Passos do plano")}
@@ -420,6 +477,8 @@ function Editor({
   const t = useT();
   const rd = useMarcaDoInicio();
   const { data: members } = useAssignableMembers(true);
+  const pipelinesQ = usePipelines();
+  const funis = Array.isArray(pipelinesQ.data?.data) ? pipelinesQ.data.data : [];
 
   function mudarPasso(indice: number, campo: Partial<PassoDePlano>) {
     onChange({
@@ -453,6 +512,26 @@ function Editor({
         <p id="plano-descricao-contador" className="text-right text-xs text-muted-foreground">
           {(plano.descricao ?? "").length}/{LIMITES_DO_PLANO.descricao}
         </p>
+      </div>
+
+      <div className="space-y-1">
+        <Label>{t("Funil do plano (opcional)")}</Label>
+        <Select
+          value={plano.pipeline_id ?? "todos"}
+          onValueChange={(v) => onChange({ ...plano, pipeline_id: v === "todos" ? null : v })}
+        >
+          <SelectTrigger>
+            <SelectValue placeholder={t("Todos os funis")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">{t("Todos os funis")}</SelectItem>
+            {funis.map((f) => (
+              <SelectItem key={f.id} value={f.id}>
+                {f.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="space-y-3">

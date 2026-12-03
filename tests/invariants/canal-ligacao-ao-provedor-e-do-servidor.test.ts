@@ -247,10 +247,12 @@ function comoServidorNoOficial(dml: string): string {
 function insercaoOficial(coluna: string | null, valor = "null"): string {
   const extra = coluna ? `, ${coluna}` : "";
   const v = coluna ? `, ${valor}` : "";
-  const provedor = coluna === "meta_phone_number_id" ? "'meta_cloud'" : "'waha'";
+  // 'wacalls' e não 'waha': desde a 1080 a sessão não cria linha WAHA (o roteamento
+  // do webhook é do servidor), e o controle tem de medir só a trava do 9104.
+  const provedor = coluna === "meta_phone_number_id" ? "'meta_cloud'" : "'wacalls'";
   const sessao = coluna === "meta_phone_number_id" ? "null" : "'inv-9104-insert'";
   return `insert into public.channel_sessions
-      (organization_id, provider, waha_session_name, webhook_path_token, webhook_secret_encrypted, archived_at${extra})
+      (organization_id, provider, wacalls_session_id, webhook_path_token, webhook_secret_encrypted, archived_at${extra})
     values ('${GOV_ORG}', ${provedor}, ${sessao}, 'tok-9104-insert', '\\x00'::bytea, now()${v})`;
 }
 
@@ -300,7 +302,19 @@ describe("9104: o admin da organização não grava a credencial do número ofic
   });
 
   it("CONTROLE: o MESMO admin insere uma linha sem as colunas meta_*", () => {
-    expect(comoAdminNoOficial(insercaoOficial(null))).toContain("LINHAS:1");
+    // Desde a 1081 (D-249) a sessão não insere linha com chave de roteamento nenhuma, e o CHECK de
+    // provedor exige uma: o gatilho da 1080/1081 recusaria qualquer INSERT pela sessão. Ele é
+    // desligado SÓ nesta transação (que termina em rollback), para o controle medir a trava do 9104.
+    expect(
+      sql(`
+        begin;
+        ${LINHA_OFICIAL}
+        alter table public.channel_sessions disable trigger trg_channel_sessions_trava_roteamento_do_webhook;
+        set local role authenticated;
+        select set_config('request.jwt.claims', '{"sub":"${GOV_ADMIN}","role":"authenticated"}', true) is not null;
+        with w as (${insercaoOficial(null)} returning 1) select 'LINHAS:' || count(*) from w;
+        rollback;`),
+    ).toContain("LINHAS:1");
   });
 });
 

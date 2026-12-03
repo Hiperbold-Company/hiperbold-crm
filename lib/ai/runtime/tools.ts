@@ -15,6 +15,7 @@ import { tool, type Tool } from "ai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { canonicalHash } from "@/lib/agent-engine/agent/tool-breaker";
 import { auditMcpToolCall } from "@/lib/mcp/audit";
 import { McpAuthError, ensureRole, ensureScope } from "@/lib/mcp/auth";
 import type { McpAuthResult } from "@/lib/mcp/auth";
@@ -101,6 +102,11 @@ export interface PickToolsInput {
    */
   contatoDoTurno?: string;
   /**
+   * A CONVERSA que este turno atende, quando há uma. Só tem efeito com `contatoDoTurno`, e vai
+   * ao handler como `ctx.conversaDoTurno` (ver `McpContext`); nunca vem do modelo.
+   */
+  conversaDoTurno?: string;
+  /**
    * Quem monta: o Conversador (que fala com o cliente) ou o Operador. Ausente
    * vale `conversador`, o mais restrito: a busca ampla só existe para o
    * Operador. Só tem efeito com `contatoDoTurno` (ver `escopo-do-turno.ts`).
@@ -136,6 +142,36 @@ export interface PickToolsInput {
    * nunca libera uma escrita.
    */
   efeitos?: EfeitoDasEscrituras;
+  /**
+   * CONFIRMAÇÃO NAS FERRAMENTAS (Leva 4, migration 1049): as ferramentas de escrita que a
+   * organização marcou para pedir aprovação humana, e quem grava a chamada pendente.
+   *
+   * Ausente = nada pede confirmação (prévia, Testar, aprovação já decidida, chamador que não
+   * conhece o campo). Presente, a escrita marcada passa por TODOS os escopos abaixo e, no
+   * ponto em que executaria, vira pendente: só a escrita que seria permitida espera a equipe.
+   * Quem decide quais podem ser marcadas é `podePedirConfirmacao` (`lib/ai/confirmacao`).
+   */
+  confirmacao?: {
+    marcadas: ReadonlySet<string>;
+    registrar: (ferramenta: string, argumentos: Record<string, unknown>) => Promise<unknown>;
+  };
+  /**
+   * APROVAÇÃO de uma pendente (Leva 4): o hash dos argumentos que a equipe aprovou. A ponte
+   * refaz a higiene, a troca contato → negócio e o escopo; se os argumentos FINAIS, no ponto em
+   * que executaria, não são os gravados (o negócio aberto mudou, o escopo reescreveu algo), a
+   * ferramenta NÃO roda: a equipe aprovou outra coisa. Recusa com motivo `argumentos_mudaram`.
+   */
+  aprovacaoDeConfirmacao?: { argsHash: string };
+  /**
+   * FERRAMENTAS DESLIGADAS PELA ORGANIZAÇÃO (Leva 4, migration 1050): nome presente = a
+   * ferramenta não é montada, para nenhum agente, mesmo marcada nos `tool_ids` da versão. Quem
+   * lê é `lerFerramentasDesligadas` (`lib/ai/ferramentas/desligadas.ts`).
+   *
+   * Ausente = nenhuma desligada (chamador que não conhece o campo, clone sem a 1050). Aplicado
+   * numa passada FINAL sobre tudo o que foi montado — os acréscimos automáticos (passagem,
+   * rascunho de proposta) vêm depois do laço e escapariam de um filtro só dentro dele.
+   */
+  desligadas?: ReadonlySet<string>;
 }
 
 /**
@@ -507,6 +543,25 @@ function wrapMcpTool(
           return { permitido: false, motivo: veredito.motivo, mensagem: explicacao };
         }
 
+        // ── CONFIRMAÇÃO NAS FERRAMENTAS (Leva 4) ─────────────────────────────
+        //
+        // Aqui, depois de todos os escopos e antes da execução: a chamada marcada
+        // que chegou até este ponto seria permitida, e em vez de rodar ela vira
+        // pendente com os argumentos já higienizados e traduzidos — exatamente o
+        // que rodará na aprovação. Sem `anotarEfeito`: nada aconteceu ainda, e a
+        // fala não pode afirmar registro (o gate lê `nao_tentada`).
+        if (def.category === "write" && input.confirmacao?.marcadas.has(def.name)) {
+          return await input.confirmacao.registrar(def.name, { ...argsRecord });
+        }
+        if (input.aprovacaoDeConfirmacao && canonicalHash(argsRecord) !== input.aprovacaoDeConfirmacao.argsHash) {
+          return {
+            permitido: false,
+            motivo: "argumentos_mudaram",
+            mensagem:
+              "Os dados desta ação mudaram desde que ela foi pedida (o negócio ou o escopo não são mais os mesmos). Ela não foi executada.",
+          };
+        }
+
         // O contato do turno como CONTEXTO ao lado de `ctx.organizationId`, e
         // não como argumento que o modelo escreve: é o handler que precisa
         // saber com quem a conversa está, e quem sabe é o runtime. Injetado
@@ -525,7 +580,16 @@ function wrapMcpTool(
             return def.handler(
               argsRecord as never,
               input.contatoDoTurno
-                ? { ...input.ctx, contatoDoTurno: input.contatoDoTurno, funisDoTurno: input.pipelineIds ?? [] }
+                ? {
+                    ...input.ctx,
+                    contatoDoTurno: input.contatoDoTurno,
+                    ...(input.conversaDoTurno ? { conversaDoTurno: input.conversaDoTurno } : {}),
+                    funisDoTurno: input.pipelineIds ?? [],
+                    ...(input.desligadas && input.desligadas.size > 0 ? { ferramentasDesligadas: input.desligadas } : {}),
+                    ...(input.confirmacao && input.confirmacao.marcadas.size > 0
+                      ? { ferramentasComConfirmacao: input.confirmacao.marcadas }
+                      : {}),
+                  }
                 : input.ctx,
             );
           },
@@ -846,6 +910,10 @@ export function pickToolsFromMcp(entrada: PickToolsInput): Record<string, Tool> 
       result[acesso.name] = wrapMcpTool(acesso, entradaDaRemota, executarEscrita);
     }
   }
+
+  // Ferramenta que a ORGANIZAÇÃO desligou (migration 1050) sai do turno de todo agente. Não montar
+  // é o que faz a chave valer: o modelo não a vê e não gasta chamada para ser recusado.
+  for (const nome of input.desligadas ?? []) delete result[nome];
 
   return result;
 }

@@ -10,7 +10,7 @@ import { audit } from "@/lib/audit";
 import { createHash, randomUUID } from "node:crypto";
 import { lerPlano } from "@/lib/cobranca/dono";
 import { moduloLigado } from "@/lib/instalacao/modulos";
-import { querySchema, listarTenants } from "./_lista";
+import { querySchema, listarTenants, enriquecerTenants } from "./_lista";
 
 // ---------------------------------------------------------------------------
 // GET /api/v1/admin/tenants
@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
     },
   });
 
-  return ok(page, {
+  return ok(await enriquecerTenants(admin, page), {
     requestId,
     meta: { has_more, cursor: nextCursor },
   });

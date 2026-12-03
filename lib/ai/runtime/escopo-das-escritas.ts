@@ -46,6 +46,11 @@ export type DonoDoCampo =
   | "alvo_de_tag"
   /** `lead_id`: quem guarda é `negocioDaEscritaDoTurno`, em `tools.ts`. */
   | "negocio"
+  /**
+   * `crm_tasks.contact_id` OU, quando a tarefa só tem negócio, o contato do
+   * `lead_id` (regra do oficial; a mesma de `lib/tarefas/do-contato.ts`).
+   */
+  | "tarefa"
   /** Não é registro de cliente: funil, etapa, usuário, fluxo. */
   | "configuracao";
 
@@ -63,6 +68,10 @@ export const ESCOPO_DAS_ESCRITAS: Readonly<Record<string, Readonly<Record<string
   // Sem id de alvo: o contato É o do turno (`ctx.contatoDoTurno`), e o negócio é
   // o único aberto dele — os dois lidos pelo handler, nunca do argumento.
   crm_set_custom_field: {},
+  // Sem id de alvo: a conversa e o contato são os do turno (`ctx.conversaDoTurno`,
+  // `ctx.contatoDoTurno`), lidos pelo handler, nunca do argumento.
+  crm_close_conversation: {},
+  crm_update_contact: {},
   crm_create_conversation_draft: { conversation_id: "conversa" },
   crm_assign_conversation: { conversation_id: "conversa", to_user_id: "configuracao" },
   crm_manage_tags: { target_id: "alvo_de_tag" },
@@ -105,6 +114,13 @@ export const ESCOPO_DAS_ESCRITAS: Readonly<Record<string, Readonly<Record<string
   crm_schedule_followup: { lead_id: "negocio", contact_id: "contato" },
   crm_cancel_followup: { followup_id: "retorno" },
   crm_enroll_followup_flow: { contact_id: "contato", flow_id: "configuracao" },
+
+  // ---- tarefas da equipe ----
+  // Criar não recebe contato (é o do turno, lido pelo handler); o `lead_id`
+  // passa ainda por `negocioDaEscritaDoTurno` em `tools.ts`; o responsável não
+  // vem do modelo (é resolvido no handler). Concluir recebe `task_id`: o dono é a própria tarefa.
+  crm_create_task: { lead_id: "negocio" },
+  crm_complete_task: { task_id: "tarefa" },
 
   // ---- sem registro de cliente ----
   crm_save_org_memory: {},
@@ -197,6 +213,25 @@ async function campoEhDoContato(
         default:
           return false;
       }
+    case "tarefa": {
+      // `contact_id` é NULO quando a tarefa nasceu presa só a um negócio. Ler as
+      // duas colunas e decidir em memória evita a recusa injusta da tarefa do
+      // MESMO cliente vinculada pelo negócio — e fecha na dúvida.
+      const { data, error } = await supabase
+        .from("crm_tasks")
+        .select("contact_id, lead_id")
+        .eq("organization_id", organizationId)
+        .eq("id", id)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      const linha = data as { contact_id: string | null; lead_id: string | null } | null;
+      if (!linha) return false;
+      if (linha.contact_id) return linha.contact_id.toLowerCase() === contato.toLowerCase();
+      if (linha.lead_id) {
+        return existeDoContato(supabase, "crm_leads", organizationId, contato, linha.lead_id);
+      }
+      return false;
+    }
   }
 }
 

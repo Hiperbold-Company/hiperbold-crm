@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
 
@@ -25,6 +26,8 @@ import {
   GATILHO_SILENCIO,
   type DirecaoDoSilencio,
 } from "@/lib/automation/gatilhos-de-tempo";
+import { prazoAoTrocarDirecao } from "@/lib/automation/prazo-do-silencio";
+import { PrazoDoGatilhoDeTempo } from "@/app/app/webhooks/_components/PrazoDoGatilhoDeTempo";
 import {
   MAXIMO_DE_CONDICOES,
   type AcaoDaRegra,
@@ -36,13 +39,25 @@ import {
   type TelaDoGatilho,
 } from "@/lib/automation/desenho-da-regra";
 import { camposDeDataDoNegocio } from "@/lib/leads/campos-do-funil";
+import {
+  INTERVALO_POR_CONTATO_MAX_HORAS,
+  INTERVALO_POR_CONTATO_MIN_HORAS,
+  horasDoIntervaloDaTela,
+} from "@/lib/automation/limite-por-contato";
 import { ActionConfigForm, type ActionItem } from "@/app/app/webhooks/_components/ActionConfigForm";
 import {
   ValorDaCondicaoDoContato,
   valorDaCondicaoNaTela,
 } from "@/app/app/webhooks/_components/CondicaoDoContato";
 import { CURATED_FIELDS, OP_LABELS, type CuratedField, type Op } from "@/app/app/webhooks/_components/RuleEditor";
-import { ACTION_LABELS, TRIGGER_LABELS, type ActionType, type TriggerEvent } from "@/app/app/webhooks/_components/labels";
+import {
+  ACTION_LABELS,
+  TRIGGER_LABELS,
+  gatilhoOferecido,
+  type ActionType,
+  type TriggerEvent,
+} from "@/app/app/webhooks/_components/labels";
+import { useCapacidadesLigadas } from "@/hooks/auth/AuthProvider";
 
 import { VISUAL_DAS_CONDICOES, VISUAL_DO_GATILHO, visualDaAcao, type VisualDaCaixa } from "./visual";
 
@@ -94,6 +109,9 @@ export function PainelDoGatilho({
   onTela: (tela: TelaDoGatilho) => void;
 }) {
   const t = useT();
+  const capacidadesLigadas = useCapacidadesLigadas();
+  /** A direção trocou com o prazo em horas e a tela converteu para dias: mostra o aviso. */
+  const [prazoConvertido, setPrazoConvertido] = useState(false);
   const { data: funisRes } = usePipelines();
   const { data: fontesRes } = useWebhookSources();
   const funis = funisRes?.data ?? [];
@@ -102,6 +120,9 @@ export function PainelDoGatilho({
   const tela = dados.tela;
   const camposDeData = camposDeDataDoNegocio(funis.find((p) => p.id === tela.data.pipeline_id)?.settings ?? null);
   const valorDaFonte = tela.fonte ?? QUALQUER_FONTE;
+  // Mesma régua de gravação (1..720, inteiro): texto preenchido que ela não aceita.
+  const horasForaDaRegua =
+    !tela.umaVezPorContato && tela.repetirAposHoras.trim() !== "" && horasDoIntervaloDaTela(tela.repetirAposHoras, false) === null;
 
   return (
     <div className="space-y-4">
@@ -114,7 +135,7 @@ export function PainelDoGatilho({
             <SelectValue placeholder={t("Escolha o gatilho")} />
           </SelectTrigger>
           <SelectContent>
-            {TRIGGER_EVENTS.map((ev) => (
+            {TRIGGER_EVENTS.filter((ev) => gatilhoOferecido(ev, capacidadesLigadas, evento)).map((ev) => (
               <SelectItem key={ev} value={ev}>
                 {t(TRIGGER_LABELS[ev])}
               </SelectItem>
@@ -225,30 +246,28 @@ export function PainelDoGatilho({
           <p className="text-sm text-text-muted">
             {evento === GATILHO_SILENCIO
               ? t(
-                  "O lembrete sai quando se passarem N dias sem mensagem na direção escolhida. Chegando mensagem nova, o relógio zera — e um novo silêncio de N dias gera outro lembrete. Nada é enviado ao cliente.",
+                  "O lembrete sai quando o silêncio passar do prazo, na direção escolhida. Chegando mensagem nova, o relógio zera — e um novo silêncio gera outro lembrete. Nada é enviado ao cliente.",
                 )
               : t(
                   "O lembrete sai quando se passarem N dias com o card na mesma etapa. Mudando a etapa, o relógio zera. Nada é enviado ao cliente.",
                 )}
           </p>
-          <div className="w-40 space-y-1">
-            <Label htmlFor="designer-dias-do-tempo">{t("Depois de N dias")}</Label>
-            <Input
-              id="designer-dias-do-tempo"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={3650}
-              value={tela.tempo.dias}
-              onChange={(e) => onTela({ ...tela, tempo: { ...tela.tempo, dias: e.target.value } })}
-            />
-          </div>
+          {/* "Silêncio de" vem ANTES do prazo: é a direção que decide a unidade (fase 15). */}
           {evento === GATILHO_SILENCIO ? (
             <div className="space-y-1">
               <Label>{t("Silêncio de")}</Label>
               <Select
                 value={tela.tempo.direcao}
-                onValueChange={(v) => onTela({ ...tela, tempo: { ...tela.tempo, direcao: v as DirecaoDoSilencio } })}
+                onValueChange={(v) => {
+                  const direcao = v as DirecaoDoSilencio;
+                  const prazo = prazoAoTrocarDirecao(
+                    { valor: tela.tempo.dias, unidade: tela.tempo.unidade ?? "dias" },
+                    evento,
+                    direcao,
+                  );
+                  setPrazoConvertido(prazo.convertido);
+                  onTela({ ...tela, tempo: { ...tela.tempo, direcao, dias: prazo.valor, unidade: prazo.unidade } });
+                }}
               >
                 <SelectTrigger aria-label={t("Silêncio de")}>
                   <SelectValue placeholder={t("De quem é o silêncio")} />
@@ -269,6 +288,18 @@ export function PainelDoGatilho({
               </Select>
             </div>
           ) : null}
+          <PrazoDoGatilhoDeTempo
+            id="designer-dias-do-tempo"
+            evento={evento}
+            direcao={tela.tempo.direcao}
+            valor={tela.tempo.dias}
+            unidade={tela.tempo.unidade}
+            convertido={prazoConvertido}
+            onChange={(prazo) => {
+              setPrazoConvertido(false);
+              onTela({ ...tela, tempo: { ...tela.tempo, dias: prazo.valor, unidade: prazo.unidade } });
+            }}
+          />
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
               checked={tela.tempo.proteger_pela_agenda}
@@ -276,6 +307,40 @@ export function PainelDoGatilho({
             />
             {t("Não gerar lembrete quando o cliente tiver compromisso marcado")}
           </label>
+        </div>
+      ) : null}
+
+      {evento === "voice_call.missed" ? (
+        <div className="w-full space-y-1">
+          <Label htmlFor="designer-repetir-apos-horas-ligacao">
+            {t("Não repetir para o mesmo contato por")}
+          </Label>
+          <div className="flex items-center gap-2">
+            <Input
+              id="designer-repetir-apos-horas-ligacao"
+              type="number"
+              inputMode="numeric"
+              className="w-28"
+              min={INTERVALO_POR_CONTATO_MIN_HORAS}
+              max={INTERVALO_POR_CONTATO_MAX_HORAS}
+              value={tela.repetirAposHoras}
+              disabled={tela.umaVezPorContato}
+              aria-describedby="designer-repetir-apos-horas-ligacao-ajuda"
+              aria-invalid={horasForaDaRegua || undefined}
+              onChange={(e) => onTela({ ...tela, repetirAposHoras: e.target.value })}
+            />
+            <span className="text-sm text-text-muted">{t("horas")}</span>
+          </div>
+          {horasForaDaRegua ? (
+            <p className="text-xs text-destructive" role="alert">
+              {t("As horas sem repetir precisam ser um número inteiro de 1 a 720.")}
+            </p>
+          ) : null}
+          <p id="designer-repetir-apos-horas-ligacao-ajuda" className="text-xs text-text-muted">
+            {t(
+              "Deixe vazio para agir a cada ligação perdida. Com um número (1 a 720, até 30 dias), a automação espera esse tempo antes de agir de novo para o mesmo contato.",
+            )}
+          </p>
         </div>
       ) : null}
 

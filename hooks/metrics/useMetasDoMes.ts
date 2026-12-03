@@ -15,13 +15,19 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { apiClient } from "@/lib/api/client";
+import type { ProgressoDaReceita, ProgressoDaReceitaDoVendedor } from "@/lib/metas/receita";
 import type { ValoresDoPeriodo } from "@/lib/metrics/valores-do-periodo";
 
 export interface MetaDoMes {
   id: string;
-  escopo: "empresa" | "funil";
+  escopo: "empresa" | "funil" | "vendedor";
   pipeline_id: string | null;
   pipeline_nome: string | null;
+  /** Dono da meta individual (migration 1052); nulo na da empresa e na do funil. */
+  vendedor_id?: string | null;
+  vendedor_nome?: string | null;
+  /** Projeção até o fim do mês no ritmo medido; `null` fora da janela. */
+  projecao?: number | null;
   alvo: number;
   realizado: number;
   percentual: number;
@@ -40,6 +46,10 @@ export interface MetasDoMes {
    * nunca traz um total somado: somar as duas é o defeito que a issue descreve.
    */
   valores_do_periodo: ValoresDoPeriodo;
+  /** Meta de receita em R$ do mês (migration 1029); ausente/`null` = sem meta de receita. */
+  meta_receita?: ProgressoDaReceita | null;
+  /** Metas de receita por vendedor visíveis a quem pediu (migration 1052). */
+  metas_receita_vendedores?: ProgressoDaReceitaDoVendedor[];
   motivo: "sem_meta" | null;
   explicacao: string | null;
 }

@@ -278,15 +278,40 @@ describe("o que a leitura NÃO devolve", () => {
     (db.tabelas as unknown as Record<string, unknown[]>).webhook_events_log = [
       {
         id: "ev1",
-        webhook_path_token: "tok",
+        organization_id: ORG_ID,
+        webhook_source_id: "w1",
+        webhook_path_token: null,
         received_at: "2026-08-04T10:00:00Z",
         valid_signature: true,
         status: "ok",
         payload_parsed: { name: "Joana da Silva", phone: "+5511999998888" },
       },
+      // Outra fonte e outra organização: o arquivo é lido pela fonte (1083), não pelo token.
+      {
+        id: "ev-outra-fonte",
+        organization_id: ORG_ID,
+        webhook_source_id: "w2",
+        webhook_path_token: null,
+        received_at: "2026-08-04T11:00:00Z",
+        valid_signature: true,
+        status: "ok",
+        payload_parsed: { outra: 1 },
+      },
+      {
+        id: "ev-outra-org",
+        organization_id: OUTRA_ORG,
+        webhook_source_id: "w1",
+        webhook_path_token: null,
+        received_at: "2026-08-04T12:00:00Z",
+        valid_signature: true,
+        status: "ok",
+        payload_parsed: { vazou: 1 },
+      },
     ];
 
-    const [evento] = await recebimentosDaEntrada(deps(db), { id: "w1", limite: 20 });
+    const eventos = await recebimentosDaEntrada(deps(db), { id: "w1", limite: 20 });
+    expect(eventos.map((e) => e.id)).toEqual(["ev1"]);
+    const [evento] = eventos;
 
     expect(evento?.campos_recebidos).toEqual(["name", "phone"]);
     const serializado = JSON.stringify(evento);
@@ -465,11 +490,39 @@ describe("listar marcadores", () => {
     const lista = await listarMarcadores(deps(db));
 
     expect(lista).toEqual([
-      { marcador: "urgente", conversas: 2, oficial: true },
-      { marcador: "vip", conversas: 1, oficial: false },
-      { marcador: "nunca-usado", conversas: 0, oficial: true },
+      // Visual antigo (sem `settings.redesign.ligado`): a régua da 1046 não vale, a IA aplica tudo.
+      { marcador: "urgente", conversas: 2, oficial: true, ia_aplica: true },
+      { marcador: "vip", conversas: 1, oficial: false, ia_aplica: true },
+      { marcador: "nunca-usado", conversas: 0, oficial: true, ia_aplica: true },
     ]);
     // Marcador de outro tenant não entra — o filtro de organização é o que separa.
     expect(lista.map((m) => m.marcador)).not.toContain("de-outra-empresa");
+  });
+
+  it("novo visual: a lista curada da tela entra como oficial e só a marcada tem ia_aplica", async () => {
+    const db = makeDb();
+    (db.tabelas as unknown as Record<string, unknown[]>).organizations = [
+      {
+        id: ORG_ID,
+        settings: {
+          // A marca mora no campo à parte (1046); `ia_aplica` na entrada curada não vale.
+          tags: [{ tag: "Lead Quente" }, { tag: "orcamento", ia_aplica: true }, "antiga"],
+          tags_ia_aplica: ["lead quente"],
+          redesign: { ligado: true },
+        },
+      },
+    ];
+    (db.tabelas as unknown as Record<string, unknown[]>).conversations = [
+      { id: "c1", organization_id: ORG_ID, tags: ["orcamento", "antiga"] },
+      { id: "c2", organization_id: ORG_ID, tags: ["orcamento"] },
+    ];
+
+    const lista = await listarMarcadores(deps(db));
+
+    expect(lista).toEqual([
+      { marcador: "orcamento", conversas: 2, oficial: true, ia_aplica: false },
+      { marcador: "antiga", conversas: 1, oficial: true, ia_aplica: false },
+      { marcador: "lead quente", conversas: 0, oficial: true, ia_aplica: true },
+    ]);
   });
 });

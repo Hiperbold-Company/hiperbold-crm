@@ -18,6 +18,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { CamposPersonalizadosClient } from "./_client";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const metadata = { title: "Campos Personalizados" };
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export default async function CamposPersonalizadosPage() {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
-  if (!roleAtLeast(activeOrg.role, "admin")) redirect("/403");
+  if (!roleAtLeast(activeOrg.role, "admin")) redirect(await urlSemAcesso());
 
   // Service role com o filtro da organização da SESSÃO — a mesma leitura da rota.
   const { data, error } = await createAdminClient()

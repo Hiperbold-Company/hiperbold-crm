@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { EncarregadoDeDados } from "@/components/legal/EncarregadoDeDados";
 import { redirect } from "next/navigation";
 
 import { nomeDoOperador, resolverOperador } from "@/lib/legal/operador";
@@ -192,9 +193,7 @@ export default async function PrivacyPage() {
                 : eEstadosUnidos
                 ? t("Para exercer seus direitos ou tirar dúvidas sobre privacidade, escreva para:")
                 : t("Para exercer seus direitos ou tirar dúvidas sobre privacidade, fale com o encarregado de dados:")}{" "}
-              <a className="underline underline-offset-2" href={`mailto:${op.dpoEmail}`}>
-                {op.dpoEmail}
-              </a>
+              <EncarregadoDeDados nome={op.dpoNome} email={op.dpoEmail} />
               .
             </>
           ) : (

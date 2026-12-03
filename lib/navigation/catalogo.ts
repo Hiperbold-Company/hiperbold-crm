@@ -986,6 +986,33 @@ export const NAV_CATALOG = [
     minRole: "viewer",
   },
   {
+    // Módulo opcional de cadências de e-mail (ADR-0002, fonte `modulos_instalados`):
+    // a porta só existe com o módulo instalado em `/admin/modulos` E ligado pela
+    // empresa (`capacidade`). SEM `sidebar`: o menu lateral está no teto
+    // (tests/unit/interface-por-empresa.test.ts); chega-se pelo hub e pelo ⌘K.
+    href: "/app/cadencias",
+    label: "Cadências de e-mail",
+    description: "Sequências de e-mail por negócio, com descadastro.",
+    icon: "PaperPlaneTilt",
+    group: "crm",
+    section: "O dia a dia da venda",
+    minRole: "manager",
+    modulo: "cadencias",
+    capacidade: "cadencias",
+  },
+  {
+    // É aqui que a EMPRESA liga: a porta depende só do módulo da INSTALAÇÃO
+    // (a capacidade da empresa ainda está desligada quando se chega).
+    href: "/app/settings/cadencias",
+    label: "Configurar cadências",
+    description: "Ativar as cadências de e-mail nesta empresa.",
+    icon: "PaperPlaneTilt",
+    group: "organizacao",
+    section: "Sua empresa",
+    minRole: "admin",
+    modulo: "cadencias",
+  },
+  {
     // Módulo opcional (ADR-0002), fonte `modulos_instalados` — a porta só existe
     // depois que o administrador da instalação instala `honorarios` em
     // `/admin/modulos`. Mesmo mecanismo genérico de `banco_externo` acima, só

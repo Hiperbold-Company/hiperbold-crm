@@ -15,6 +15,7 @@ const ORG: TenantOrganization = {
   slug: "acme",
   display_name: "Acme",
   legal_name: null,
+  dpo_name: null,
   cnpj: null,
   status: "active",
   onboarded_at: null,

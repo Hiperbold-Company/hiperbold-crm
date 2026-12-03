@@ -20,6 +20,7 @@ import {
   VIAS_DA_ETAPA,
 } from "@/lib/automacoes/vocabulario";
 import { useWebhookSources } from "@/hooks/webhooks/useWebhookSources";
+import { useCapacidadesLigadas } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { Plus, Trash } from "@/lib/ui/icons";
 
@@ -43,6 +44,7 @@ const FALTA_NO_GATILHO: Record<AutomacaoTriggerKind, string> = {
   date_field: "Complete o gatilho: informe de 0 a 365 dias e o horário.",
   no_reply: "O tempo sem resposta precisa ser de 5 minutos a 30 dias.",
   case_opened: "Complete o gatilho.",
+  missed_call: "As horas sem repetir precisam ser um número inteiro de 1 a 720.",
   started_by_automation: "Complete o gatilho.",
   instagram_comment: "Complete o gatilho: informe ao menos uma palavra-chave.",
 };
@@ -83,6 +85,7 @@ export function AutomationTriggerForm({
   const { funis, etapas } = useFunis();
   const fontes = useWebhookSources();
   const comentarioNoPlano = useComentarioDoInstagramNoPlano();
+  const capacidadesLigadas = useCapacidadesLigadas();
 
   const gravar = (novo: AutomacaoTriggerConfig) => {
     setRascunho(novo);
@@ -130,7 +133,10 @@ export function AutomationTriggerForm({
             <Seletor
               id={`gatilho-${i}-tipo`}
               valor={g.kind}
-              opcoes={(Object.keys(GATILHOS_DA_AUTOMACAO) as AutomacaoTriggerKind[]).map((k) => {
+              opcoes={(Object.keys(GATILHOS_DA_AUTOMACAO) as AutomacaoTriggerKind[])
+                // Ligação perdida só para quem tem telefonia (o já escolhido continua na lista).
+                .filter((k) => k !== "missed_call" || g.kind === k || capacidadesLigadas.includes("telefonia"))
+                .map((k) => {
                 // D-227: fora do plano, o comentário do Instagram aparece com o selo e não pode ser escolhido
                 // (o gatilho que já está gravado continua visível, para a pessoa poder trocá-lo).
                 const foraDoPlano = k === "instagram_comment" && !comentarioNoPlano && g.kind !== k;

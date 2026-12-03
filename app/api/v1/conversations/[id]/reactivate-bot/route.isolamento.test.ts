@@ -36,6 +36,10 @@ import { POST } from "./route";
 
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+// O client de serviço (passos depois do release) cai no MESMO estado: este
+// dublê não aplica visibilidade, então sessão e serviço respondem igual aqui.
+// A diferença entre os dois é medida em `route.visibilidade.test.ts`.
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => clienteFalso(estado) }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => {}), isServiceRoleConfigured: () => true }));
 vi.mock("@/lib/leads/activity-emitter", () => ({ emitLeadActivity: vi.fn(async () => ({ ok: true })) }));
 vi.mock("@/lib/logger", () => ({

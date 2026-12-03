@@ -13,6 +13,8 @@ import {
 } from "@/hooks/channels/useOfficialChannel";
 import { useT } from "@/hooks/i18n/useT";
 import { copyToClipboard } from "@/lib/clipboard";
+import { useMarcaDosDialogos } from "@/lib/redesign/dialogos";
+import { DeviceMobile } from "@/lib/ui/icons";
 
 /**
  * O estado do número na Meta e, no `PENDING`, o botão de registrá-lo (D-174).
@@ -21,6 +23,9 @@ import { copyToClipboard } from "@/lib/clipboard";
  * dígitos que já usa (número que teve verificação em duas etapas) ou deixar em branco: o CRM gera um e o
  * mostra UMA vez aqui. O PIN vive só neste componente, em memória: não vai para URL, storage nem cache
  * de consulta (a mutação o devolve uma vez e a tela o descarta ao fechar).
+ *
+ * Número em COEXISTÊNCIA (também no app WhatsApp Business, D-172) não oferece o botão: registrar o
+ * tiraria do app. No lugar dele, um aviso de que o número já está pronto.
  *
  * Quem não é admin leva 403 da rota e o cartão simplesmente não aparece.
  */
@@ -31,6 +36,7 @@ export function NumeroOficialCard({
   channelSessionId?: string;
 } = {}) {
   const t = useT();
+  const rd = useMarcaDosDialogos();
   const estado = useEstadoDoNumeroOficial(true, channelSessionId);
   const registrar = useRegistrarNumeroOficial(channelSessionId);
   const [pinInformado, setPinInformado] = useState("");
@@ -55,9 +61,9 @@ export function NumeroOficialCard({
   }
 
   return (
-    <Card className="flex flex-col gap-3 p-4" data-testid="numero-oficial">
+    <Card className="flex flex-col gap-3 p-4" data-testid="numero-oficial" data-rd-dialogos={rd("secao")}>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-medium">{t("Número na Meta")}</h2>
+        <h2 className="font-medium" data-rd-dialogos={rd("secao-titulo")}>{t("Número na Meta")}</h2>
         {dado.disponivel ? (
           <>
             <Badge variant={dado.status === "CONNECTED" ? "default" : "outline"}>{dado.status ?? "?"}</Badge>
@@ -76,7 +82,18 @@ export function NumeroOficialCard({
         </p>
       ) : null}
 
-      {dado.disponivel && dado.precisaRegistrar ? (
+      {dado.disponivel && dado.coexistencia === true ? (
+        <p className="flex items-start gap-2 text-sm text-muted-foreground" data-testid="numero-em-coexistencia" data-rd-dialogos={rd("nota")}>
+          <DeviceMobile aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {t(
+              "Este número está ligado ao app WhatsApp Business e já está pronto para enviar. Não é preciso registrá-lo: registrar o tiraria do app.",
+            )}
+          </span>
+        </p>
+      ) : null}
+
+      {dado.disponivel && dado.precisaRegistrar && dado.coexistencia !== true ? (
         <div className="flex flex-col gap-3" data-testid="numero-pendente">
           <p className="text-sm text-muted-foreground">
             {t(

@@ -7,7 +7,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * padrão (doc 213, `lib/instalacao/modulos.ts`). Desligado, nenhuma rota de
  * setor existe: 404, a mesma resposta de uma rota nunca instalada — o mesmo
  * desenho de `seModuloB2bDesligado`. Toda rota de setor chama isto antes de
- * autorizar: o módulo desligado não tem regra de papel para responder.
+ * autorizar: o módulo desligado não tem regra de papel para responder. Exceção:
+ * `GET`/`POST /attendants/sectors` autorizam ANTES (o GET aceita chave e é
+ * público para o proxy; anônimo leva 401 sem consulta ao banco).
  */
 export async function seSetoresDesligado(requestId: string): Promise<Response | null> {
   if (await moduloLigado(createAdminClient(), "setores")) return null;

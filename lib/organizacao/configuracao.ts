@@ -46,13 +46,14 @@ export interface ConfiguracaoDaOrganizacao {
   media_retention_days: number;
   media_retention_enforced: boolean;
   dpo_email: string | null;
+  dpo_name: string | null;
   privacy_policy_url: string | null;
   o_que_faz: string | null;
   interface_settings: unknown;
 }
 
 const COLUNAS =
-  "display_name, legal_name, cnpj, country, timezone, locale, currency, media_retention_days, media_retention_enforced, dpo_email, privacy_policy_url, onboarding_state, interface_settings";
+  "display_name, legal_name, cnpj, country, timezone, locale, currency, media_retention_days, media_retention_enforced, dpo_email, dpo_name, privacy_policy_url, onboarding_state, interface_settings";
 
 export async function lerConfiguracaoDaOrganizacao(
   admin: ClienteAdmin,
@@ -128,9 +129,10 @@ export async function atualizarDadosDaEmpresa(
     "media_retention_days",
     "media_retention_enforced",
     "dpo_email",
+    "dpo_name",
     "privacy_policy_url",
   ] as const;
-  const NULAVEIS = new Set<string>(["cnpj", "country", "dpo_email", "privacy_policy_url"]);
+  const NULAVEIS = new Set<string>(["cnpj", "country", "dpo_email", "dpo_name", "privacy_policy_url"]);
   const patch: Record<string, unknown> = {};
   for (const coluna of COLUNAS_DA_EMPRESA) {
     if (!(coluna in dados)) continue;

@@ -189,7 +189,7 @@ export const crmGetContact: McpToolDefinition<typeof getInputShape> = {
         actor: ctx.actor,
         requestId: ctx.requestId,
       },
-      { contactId: input.contact_id, decryptPurpose: null },
+      { contactId: input.contact_id },
     );
     // ── A FICHA DE PESSOAL NÃO SAI PELO MCP (spec 21, etapa 12) ─────────────
     //
@@ -397,14 +397,16 @@ export const crmProposeContactField: McpToolDefinition<typeof propostaShape> = {
       resourceType: "contact",
       resourceId: input.contact_id,
       requestId: ctx.requestId,
-      // O par antes/depois desde a PROPOSTA, mesma grafia de `team.role_changed`.
-      // A proposta é uma intenção auditável mesmo que nunca vire escrita.
+      // A proposta é uma intenção auditável mesmo que nunca vire escrita — mas
+      // SÓ METADADO: o valor ouvido e o anterior vivem na linha da proposta, que
+      // a anonimização apaga; o audit é append-only e ela não o alcança (#3415,
+      // mesma regra da família `lead.field_*`). Proposta não é mutação de
+      // `contacts`: o `from/to` da L-06 nasce no `contact.updated` do aceite.
       metadata: {
         ...a.metadataActor,
         proposal_id: r.id,
         campo: input.campo,
-        old_value: r.valorAnterior,
-        new_value: input.valor,
+        tinha_valor_anterior: r.valorAnterior !== null,
       },
     });
 

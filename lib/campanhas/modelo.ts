@@ -107,13 +107,41 @@ export function rotuloDaVariavel(slot: ParamSlot): string {
 }
 
 /**
+ * Migration 1091: quando a campanha tem IMAGEM, ela é o cabeçalho de imagem do
+ * modelo. O slot fica fora do mapa e da resolução por contato, e o valor (um
+ * link assinado curto) é posto na hora do envio (`imagem-no-envio.ts`).
+ */
+export interface OpcoesDoMapa {
+  cabecalhoPelaImagemDaCampanha?: boolean;
+}
+
+/** O slot é o cabeçalho de IMAGEM do modelo — o único que a imagem da campanha preenche. */
+export function ehCabecalhoDeImagem(slot: ParamSlot): boolean {
+  return slot.address.kind === "header" && slot.expects === "image";
+}
+
+/** O modelo tem cabeçalho de imagem? Sem ele a campanha não aceita imagem. */
+export function temCabecalhoDeImagem(contrato: TemplateContract): boolean {
+  return contrato.slots.some(ehCabecalhoDeImagem);
+}
+
+function pulaSlot(slot: ParamSlot, opcoes: OpcoesDoMapa | undefined): boolean {
+  return opcoes?.cabecalhoPelaImagemDaCampanha === true && ehCabecalhoDeImagem(slot);
+}
+
+/**
  * O que impede SALVAR o mapa — conferido antes de qualquer contato: variável sem
  * origem, origem que não serve para o tipo, texto fixo de mídia que não é link
  * público. Vazio = o mapa serve.
  */
-export function problemasDoMapa(contrato: TemplateContract, variaveis: VariaveisDaCampanha): string[] {
+export function problemasDoMapa(
+  contrato: TemplateContract,
+  variaveis: VariaveisDaCampanha,
+  opcoes?: OpcoesDoMapa,
+): string[] {
   const problemas: string[] = [];
   for (const slot of contrato.slots) {
+    if (pulaSlot(slot, opcoes)) continue;
     const rotulo = rotuloDaVariavel(slot);
     const permitidas = origensPermitidas(slot);
     if (permitidas.length === 0) {
@@ -157,10 +185,12 @@ export function resolverValoresDaCampanha(
   contrato: TemplateContract,
   variaveis: VariaveisDaCampanha,
   dados: DadosParaVariaveis,
+  opcoes?: OpcoesDoMapa,
 ): ResolucaoDaCampanha {
   const values: Record<string, string> = {};
   const problemas: string[] = [];
   for (const slot of contrato.slots) {
+    if (pulaSlot(slot, opcoes)) continue;
     const rotulo = rotuloDaVariavel(slot);
     const chave = slotKey(slot.address, slot.key);
     const fonte = variaveis[chave];

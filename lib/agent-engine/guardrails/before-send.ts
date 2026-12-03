@@ -78,6 +78,14 @@ import { detectarAfirmacaoDeRegistro } from './registro-sem-efeito';
 import type { EfeitoDasEscrituras, LeituraDoEfeito } from '@/lib/ai/runtime/efeito-das-escritas';
 import { detectarVazamentoInterno, renderVetoDeVazamento } from './vazamento-interno';
 import { detectarAfirmacaoClinica, renderVetoDeAfirmacaoClinica } from './afirmacao-clinica';
+// Interlocutor automático (porte do oficial 1.132, #4590 item 2): o outro lado é um robô. Mora
+// em `agent/` porque a leitura é da CONVERSA, não do número.
+import {
+  CODIGO_DO_INTERLOCUTOR_AUTOMATICO,
+  carregarQuadroDoInterlocutor,
+  interlocutorAutomaticoGate,
+} from '../agent/interlocutor-automatico';
+import type { QuadroDoInterlocutor } from '../agent/interlocutor-automatico';
 // Módulo PURO de propósito (`capabilities`, não `index`): o seam não arrasta o
 // adapter — e com ele o cliente HTTP do canal — para dentro do worker.
 import { capabilitiesOf, DEFAULT_CHANNEL_PROVIDER } from '@/lib/channels/capabilities';
@@ -296,6 +304,20 @@ export interface GateContext {
    */
   spinningEnforced?: boolean;
   /**
+   * Interlocutor automático (porte do oficial 1.132, #4590 item 2): o que as últimas
+   * mensagens desta CONVERSA dizem sobre quem está do outro lado (menu numerado
+   * repetido, mensagem idêntica, mesmo molde, cadência de robô).
+   *
+   * **OPCIONAL, e ausente = DESARMADO**: só o `send_message` do turno de entrada
+   * arma, e lá o veto volta ao modelo. Follow-up, template e resposta aprovada não
+   * têm mensagem recebida agora; armar ali seria veto de conteúdo em caminho
+   * determinístico, onde veto é drop silencioso.
+   *
+   * `naoConferido: true` = armado e a leitura falhou: passa com
+   * `skipped: 'nao_conferido'` (fail-open COM registro).
+   */
+  interlocutorAutomatico?: QuadroDoInterlocutor;
+  /**
    * Arma o `agendaStallGate`. Ausente = no-op — mesma direção segura de
    * `internalVocabularyEnforced` (caller que não conhece o campo não arma nada).
    *
@@ -406,12 +428,19 @@ export type MotivoDoStop = 'contato_bloqueado' | 'contato_interno' | 'atendiment
  * turno mudo, `turno-mudo.ts`) consulta esta lista — e não a da cadeia inteira, porque os vetos
  * de ENSINO (agenda_stall, promessa…) são exatamente os que uma nova tentativa conserta.
  */
-export const VETOS_IRREVOGAVEIS: ReadonlySet<string> = new Set<MotivoDoStop | 'lgpd_anonymized' | 'lgpd_missing_legal_basis'>([
+export const VETOS_IRREVOGAVEIS: ReadonlySet<string> = new Set<
+  | MotivoDoStop
+  | 'lgpd_anonymized'
+  | 'lgpd_missing_legal_basis'
+  | typeof CODIGO_DO_INTERLOCUTOR_AUTOMATICO
+>([
   'contato_bloqueado',
   'contato_interno',
   'atendimento_com_humano',
   'lgpd_anonymized',
   'lgpd_missing_legal_basis',
+  // Reescrever não muda o outro lado: continua sendo um robô (porte do oficial 1.132).
+  CODIGO_DO_INTERLOCUTOR_AUTOMATICO,
 ]);
 
 /** Gate 1 — STOP/opt-out/força-humano: veto IRREVOGÁVEL (regra dura nº 2), 1ª linha. */
@@ -1213,7 +1242,12 @@ const spinningGate: Gate = {
 // PRODUZIDO EFEITO no turno (gate `registro_sem_efeito`, lendo o predicado único do efeito).
 // v12 (#3596): insere `horarioDaAgendaGate` entre `agenda_stall` e `registro_sem_efeito` —
 // dia+horário escrito ao cliente só sai se uma ferramenta de agenda o devolveu neste turno.
-export const BEFORE_SEND_CHAIN_VERSION = 12;
+// v13 (porte do oficial 1.132, #4590 item 2): insere `interlocutorAutomaticoGate` logo antes do
+// `spinning` — reconhece o outro lado como atendimento automático (menu numerado repetido, mensagem
+// idêntica, mesmo molde) e cala a conversa com aviso na Central. Desarmado por default; só o turno
+// de entrada arma. O disjuntor do fork (D-158, `lib/ai/elegibilidade/laco-de-robos.ts`) conta os
+// TURNOS por contato por hora; este lê o CONTEÚDO recebido — réguas independentes.
+export const BEFORE_SEND_CHAIN_VERSION = 13;
 
 /**
  * Gate 6.3 — CONFERÊNCIA DE FATO (#2231): a afirmação de FATO da resposta
@@ -1253,6 +1287,8 @@ export const factualClaimGate: Gate = {
  *   (1) stop/opt-out/force_human — irrevogável, 1ª linha (regra dura nº 2);
  *   (2) lgpd — anonimização/base legal de prospecção, veto de conformidade HARD (F4-09);
  *   (3) pacing — janela/throttle/warm-up/caps anti-ban (F2-11);
+ *   (3.6) interlocutor_automatico — as mensagens RECEBIDAS nesta conversa têm cara de
+ *         atendimento automático: menu repetido, mesma mensagem, mesmo molde (#4590, item 2);
  *   (4) spinning — template idêntico em massa (F2-12);
  *   (5) promise — validação determinística de preço/desconto/parcelamento (F4-01);
  *   (6) semantic_promise — promessa em texto livre que a regex não pega (F4-02);
@@ -1276,6 +1312,7 @@ export const BEFORE_SEND_GATES: readonly Gate[] = [
   lgpdGate,
   pacingGate,
   messagingWindowGate,
+  interlocutorAutomaticoGate,
   spinningGate,
   promiseGate,
   semanticPromiseGate,
@@ -1433,6 +1470,15 @@ export interface RunBeforeSendArgs {
    * diário (`recordSend`) continua valendo — o aviso é uma mensagem de verdade.
    */
   enforceSpinning?: boolean;
+  /**
+   * Arma o `interlocutorAutomaticoGate` (porte do oficial 1.132, #4590 item 2): a amostra
+   * das últimas mensagens desta CONVERSA é lida sob o MESMO lock do número.
+   *
+   * AUSENTE (default) = no-op. Só o `send_message` do turno de entrada passa isto
+   * (`inbound-turn.ts`) — é o único caminho em que existe mensagem recebida agora e em
+   * que o veto volta ao modelo.
+   */
+  interlocutorAutomatico?: { conversationId: string };
   /**
    * Arma o `agendaStallGate` para ESTA tentativa — ver `GateContext.agenda`. Ausente = gate
    * no-op (retrocompatível com todo caller que não conhece agenda, ex.: `followup-turn.ts`).
@@ -1718,6 +1764,16 @@ export async function runBeforeSend(args: RunBeforeSendArgs): Promise<BeforeSend
       args.channelSessionId,
       spinningKnobs.windowSize,
     );
+    // #4590 item 2 — a amostra desta CONVERSA, lida sob o mesmo lock do número.
+    // A leitura nunca lança (`carregarQuadroDoInterlocutor` devolve `naoConferido`).
+    const quadroDoInterlocutor =
+      args.interlocutorAutomatico !== undefined
+        ? await carregarQuadroDoInterlocutor(client, {
+            organizationId: args.tenantId,
+            conversationId: args.interlocutorAutomatico.conversationId,
+            log: args.log,
+          })
+        : undefined;
     // org de fonte confiável (RunBeforeSendArgs.tenantId = organization_id do row do job) — regra dura nº 1.
     const promise = await loadPromiseTable(client, args.tenantId);
     // Disclosure (F4-05): template por ponteiro da org + detecção de 1º outbound via
@@ -1754,6 +1810,7 @@ export async function runBeforeSend(args: RunBeforeSendArgs): Promise<BeforeSend
         ...(args.resposta !== undefined ? { resposta: args.resposta } : {}),
       },
       spinning: { knobs: spinningKnobs, window },
+      ...(quadroDoInterlocutor !== undefined ? { interlocutorAutomatico: quadroDoInterlocutor } : {}),
       ...(args.enforceSpinning === false ? { spinningEnforced: false as const } : {}),
       promise: {
         table: promise?.table ?? null,

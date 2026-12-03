@@ -5,7 +5,7 @@
  * de membros, convites dentro da primeira aba).
  *
  * Falta dado: "Ausente" (presença) — a tela mostra o que o servidor devolve (De plantão, Fora do
- * horário, Desligado). A página e os componentes rodam de verdade; só leituras de auth, plano e
+ * horário, Ausente). A página e os componentes rodam de verdade; só leituras de auth, plano e
  * rede são substituídas. NÃO prova a aparência: jsdom não pinta.
  */
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -13,7 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const redesign = vi.hoisted(() => ({ ligado: false }));
+const redesign = vi.hoisted(() => ({ ligado: false, setores: true }));
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...r }: { href: string; children: ReactNode }) => (
@@ -36,7 +36,7 @@ vi.mock("@/lib/auth/server", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
-vi.mock("@/lib/instalacao/modulos", () => ({ moduloLigado: async () => true }));
+vi.mock("@/lib/instalacao/modulos", () => ({ moduloLigado: async () => redesign.setores }));
 vi.mock("@/components/ajuda/LinkDeAjudaDaTela", () => ({ LinkDeAjudaDaTela: () => null }));
 vi.mock("@/lib/billing/planos/plano-da-organizacao", () => ({
   planoDaOrganizacao: async () => ({
@@ -111,6 +111,7 @@ async function montarPagina(ligado: boolean) {
 
 beforeEach(() => {
   redesign.ligado = false;
+  redesign.setores = true;
 });
 afterEach(cleanup);
 
@@ -163,7 +164,7 @@ describe("Equipe — onda 7", () => {
     expect(within(rosana).getByText("2 de 6")).toBeTruthy();
     expect((within(rosana).getByLabelText("Capacidade de Rosana Silva") as HTMLInputElement).value).toBe("6");
     const marcos = linhas[1] as HTMLElement;
-    expect(within(marcos).getByText("Desligado")).toBeTruthy();
+    expect(within(marcos).getByText("Ausente")).toBeTruthy();
     expect(within(marcos).getByText("8 de 8")).toBeTruthy();
     expect(marcos.querySelector('[data-cheia="sim"]')).toBeTruthy();
     // papel: o próprio admin não troca o papel (selo); a outra pessoa tem seletor com os 4 papéis
@@ -199,5 +200,66 @@ describe("Equipe — onda 7", () => {
     // o menu de cada linha existe (revogar, devolver acesso, interface)
     expect(screen.getByRole("button", { name: "Ações Marcos Teixeira" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ações Paulo Reis" })).toBeTruthy();
+  });
+
+  it("ligado: 'Ausente' é is_available=false; a pessoa se marca, e gerente marca e desmarca os outros", async () => {
+    const { apiClient } = await import("@/lib/api/client");
+    const patch = vi.mocked(apiClient.patch);
+    patch.mockClear();
+    const { container } = render(
+      <Envolver ligado>
+        <PessoasDaEquipeClient currentUserId="u-admin" canManage setoresLigado limiteDoPlano={null} podeMarcarAusencia />
+      </Envolver>,
+    );
+    await waitFor(() => expect(screen.getByText("Marcos Teixeira")).toBeTruthy());
+    const linhas = container.querySelectorAll('[data-rd-ajustes="pessoas-linha"]');
+    const marcos = linhas[1] as HTMLElement;
+    expect(within(marcos).getByText("Ausente")).toBeTruthy();
+    within(marcos).getByRole("button", { name: /Voltar ao atendimento/ }).click();
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("/api/v1/attendants/availability/u-agent", { is_available: true }),
+    );
+    const rosana = linhas[0] as HTMLElement;
+    within(rosana).getByRole("button", { name: /Marcar como ausente/ }).click();
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith("/api/v1/attendants/availability/u-admin", { is_available: false }),
+    );
+    // visualizador não atende: sem botão
+    expect(within(linhas[2] as HTMLElement).queryByRole("button", { name: /ausente|Voltar/ })).toBeNull();
+  });
+
+  it("ligado: quem não é gerente só mexe na própria ausência", async () => {
+    const { container } = render(
+      <Envolver ligado>
+        <PessoasDaEquipeClient currentUserId="u-agent" canManage={false} setoresLigado limiteDoPlano={null} />
+      </Envolver>,
+    );
+    await waitFor(() => expect(screen.getByText("Marcos Teixeira")).toBeTruthy());
+    const linhas = container.querySelectorAll('[data-rd-ajustes="pessoas-linha"]');
+    expect(within(linhas[1] as HTMLElement).getByRole("button", { name: /Voltar ao atendimento/ })).toBeTruthy();
+    expect(within(linhas[0] as HTMLElement).queryByRole("button", { name: /ausente|Voltar/ })).toBeNull();
+  });
+
+  it("ligado: aba Setores em cartões, com membros, selo Ausente e quantos estão disponíveis", async () => {
+    const { container } = await montarPagina(true);
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Setores" })).toBeTruthy());
+    const aba = screen.getByRole("tab", { name: "Setores" });
+    aba.focus();
+    aba.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    await waitFor(() => expect(container.querySelector('[data-testid="cartao-de-setor"]')).toBeTruthy());
+    const cartao = container.querySelector('[data-testid="cartao-de-setor"]') as HTMLElement;
+    expect(within(cartao).getByText("Vendas")).toBeTruthy();
+    expect(within(cartao).getByText("Rosana Silva")).toBeTruthy();
+    expect(within(cartao).getByTestId("setor-disponiveis").textContent).toBe("1 de 1 disponível");
+    expect(within(cartao).queryByText("Ausente")).toBeNull();
+    // a gestão existente fica a um botão de distância
+    expect(screen.getByRole("button", { name: "Gerenciar setores" })).toBeTruthy();
+  });
+
+  it("módulo de setores desligado: a aba Setores some", async () => {
+    redesign.setores = false;
+    await montarPagina(true);
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Pessoas" })).toBeTruthy());
+    expect(screen.queryByRole("tab", { name: "Setores" })).toBeNull();
   });
 });

@@ -42,6 +42,7 @@ import { mfaEmDivida } from "@/lib/auth/server";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { vocabularioDeTagsSchema, type LinhaDeVocabulario } from "@/lib/schemas/tags";
 import { normalizarTag } from "@/lib/contacts/tag-normalizada";
+import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -119,6 +120,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   const db = await createClient();
 
   if (acao === "criar") return criarEtiqueta({ db, auth, requestId, tag, cor });
+  if (acao === "definir_ia_aplica")
+    return definirIaAplica({ auth, requestId, tag, ligado: parsed.data.ia_aplica === true });
 
   // #2855 — com a tela paginada, o destino da junção é digitado, não escolhido
   // numa lista. A função só recusa destino vazio: um nome que não existe faria
@@ -163,6 +166,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const resultado = (data ?? {}) as Record<string, unknown>;
+  await moverMarcaDaIa(auth.org.orgId, acao, tag, destino);
   void audit({
     action: "tag_vocabulary.changed",
     actorUserId: auth.user.id,
@@ -235,4 +239,79 @@ async function criarEtiqueta(p: {
     metadata: { acao: "criar", tag: nome, destino: null, cor },
   });
   return ok(resultado, { requestId, status: 201 });
+}
+
+/**
+ * `definir_ia_aplica` (C20 do v49, migration 1046): marca ou desmarca "IA aplica
+ * sozinha". Marcada, o agente de IA põe a etiqueta sem perguntar; desmarcada, ele
+ * só sugere e a equipe aprova em IA › Sugestões. A escrita é atômica no banco
+ * (`fn_definir_ia_aplica_etiqueta`, linha da organização travada) e grava só o
+ * campo à parte `settings.tags_ia_aplica`: a lista curada não muda. Marcar nome
+ * fora do vocabulário é 404; nada a mudar não audita.
+ */
+async function definirIaAplica(p: {
+  auth: Extract<Awaited<ReturnType<typeof requireRole>>, { ok: true }>;
+  requestId: string;
+  tag: string;
+  ligado: boolean;
+}): Promise<Response> {
+  const { auth, requestId, ligado } = p;
+  const tag = p.tag.trim();
+  const { data: situacao, error } = await createAdminClient().rpc("fn_definir_ia_aplica_etiqueta", {
+    p_org: auth.org.orgId,
+    p_tag: tag,
+    p_ligado: ligado,
+  });
+  if (error) {
+    if (error.code === "22023") return fail("validation_failed", "Confira a etiqueta.", 422, { requestId });
+    return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
+  }
+  if (situacao === "nao_existe")
+    return fail("etiqueta_inexistente", "Esta etiqueta não existe nesta organização.", 404, { requestId });
+  if (situacao === "sem_mudanca") return ok({ tag, ia_aplica: ligado }, { requestId });
+  if (situacao !== "definida") return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
+
+  void audit({
+    action: "tag_vocabulary.changed",
+    actorUserId: auth.user.id,
+    organizationId: auth.org.orgId,
+    resourceType: "organization",
+    resourceId: auth.org.orgId,
+    requestId,
+    metadata: { acao: "definir_ia_aplica", tag, ia_aplica: ligado },
+  });
+  return ok({ tag, ia_aplica: ligado }, { requestId });
+}
+
+/**
+ * A marca "IA aplica sozinha" mora à parte (`settings.tags_ia_aplica`, 1046) e não
+ * viaja com a entrada curada. Depois de renomear, juntar ou excluir: o nome antigo
+ * perde a marca (senão, recriado um dia, renasceria automático) e, no renomear, o
+ * nome novo a herda. Acessório: falha vira aviso no log, a operação já aconteceu.
+ */
+async function moverMarcaDaIa(orgId: string, acao: string, tag: string, destino: string | null | undefined) {
+  if (acao !== "renomear" && acao !== "juntar" && acao !== "excluir") return;
+  try {
+    const admin = createAdminClient();
+    const { data: antiga, error } = await admin.rpc("fn_definir_ia_aplica_etiqueta", {
+      p_org: orgId,
+      p_tag: tag,
+      p_ligado: false,
+    });
+    if (error) throw error;
+    if (acao === "renomear" && antiga === "definida" && destino) {
+      const { error: novaErr } = await admin.rpc("fn_definir_ia_aplica_etiqueta", {
+        p_org: orgId,
+        p_tag: destino,
+        p_ligado: true,
+      });
+      if (novaErr) throw novaErr;
+    }
+  } catch (err) {
+    logger.warn("marca 'IA aplica sozinha' não acompanhou a operação do vocabulário", {
+      organization_id: orgId,
+      acao,
+      err: String((err as { message?: string } | null)?.message ?? err),
+    });
+  }
 }

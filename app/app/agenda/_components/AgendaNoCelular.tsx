@@ -3,6 +3,7 @@
 import { addDays, differenceInMinutes, format, startOfWeek } from "date-fns";
 
 import type { Agendamento, Pessoa } from "@/components/agenda/tipos";
+import { PontoDoTipo } from "@/components/agenda/PontoDoTipo";
 import { corDaTrilha } from "@/components/agenda/paleta";
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
@@ -205,6 +206,7 @@ export function AgendaNoCelular({
                     style={{ backgroundColor: doGoogle ? "var(--color-border-strong)" : cor }}
                   />
                   <span data-rd-agenda="celular-corpo">
+                    <PontoDoTipo agendamento={a} />
                     {a.quemSeraAtendido && (
                       <span data-rd-agenda="celular-tipo" style={doGoogle ? undefined : { color: cor }}>
                         {a.tipo ?? a.titulo}

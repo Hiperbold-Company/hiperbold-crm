@@ -28,7 +28,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { bodyHash, resolverChaveDoLedger, type Intent, type LedgerStore } from "./send-ledger";
 import { mimeDoCaminhoDeVoz } from "@/lib/ai/voz/formato";
 import { sintetizarVoz, type SintetizarVozInput } from "@/lib/ai/voz/sintetizar";
-import { custoDeVozCents } from "@/lib/agent-engine/edge/llm/pricing";
+import { custoDeSinteseOpenAiCentsEstimado, custoDeVozCents } from "@/lib/agent-engine/edge/llm/pricing";
 import { logger } from "@/lib/logger";
 
 export interface ResolverCaminhoDeVozInput {
@@ -149,7 +149,19 @@ export function registrarCustoDeVoz(params: {
   jobId: string | null;
   caracteres: number;
   modelId: string;
+  /**
+   * Quem sintetizou. Ausente = `elevenlabs` (a voz do agente e a prévia da tela
+   * de provedores). `openai` só para a prévia das vozes da ligação
+   * (`app/api/v1/ai/voz/preview-realtime/route.ts`), com o custo ESTIMADO de
+   * `custoDeSinteseOpenAiCentsEstimado`.
+   */
+  provider?: "elevenlabs" | "openai";
 }): void {
+  const provider = params.provider ?? "elevenlabs";
+  const costCents =
+    provider === "openai"
+      ? custoDeSinteseOpenAiCentsEstimado(params.caracteres)
+      : custoDeVozCents(params.caracteres);
   queueMicrotask(() => {
     void (async () => {
       try {
@@ -157,11 +169,11 @@ export function registrarCustoDeVoz(params: {
           organization_id: params.organizationId,
           job_id: params.jobId,
           purpose: "sintese_de_voz",
-          provider: "elevenlabs",
+          provider,
           model: params.modelId,
           input_tokens: 0,
           output_tokens: 0,
-          cost_cents: custoDeVozCents(params.caracteres),
+          cost_cents: costCents,
         });
         if (error) {
           logger.warn("[send-voice] custo de síntese não gravado em llm_calls", {

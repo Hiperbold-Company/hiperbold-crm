@@ -122,6 +122,13 @@ interface Tela {
   ui: (ligado: boolean) => ReactNode;
   /** Texto que prova que a tela terminou de montar (a Equipe carrega pela API). */
   pronto: string;
+  /**
+   * EXCEÇÃO NOMEADA: controle que existe SÓ no novo visual, por decisão de
+   * produto, e quantos dele a tela tem. Fora dele, ligado e desligado seguem
+   * idênticos. Hoje só a chave "IA aplica sozinha" das etiquetas (C20, 1046), uma
+   * por linha.
+   */
+  soNoLigado?: { padrao: RegExp; quantos: number };
 }
 
 const TELAS: Tela[] = [
@@ -154,7 +161,12 @@ const TELAS: Tela[] = [
     pronto: "Verificação em duas etapas",
   },
   { nome: "Equipe", ui: () => <TeamMembersClient currentUserId="x" canManage />, pronto: "ana@example.com" },
-  { nome: "Tags", ui: () => <PainelDeTags tags={ETIQUETAS} idioma="pt-BR" />, pronto: "cliente-vip" },
+  {
+    nome: "Tags",
+    ui: () => <PainelDeTags tags={ETIQUETAS} idioma="pt-BR" />,
+    pronto: "cliente-vip",
+    soNoLigado: { padrao: /^BUTTON \| {2}\| IA aplica sozinha: /, quantos: ETIQUETAS.length },
+  },
   {
     nome: "Índice",
     ui: (ligado) => (
@@ -225,7 +237,14 @@ describe("onda 5 — Configurações com a chave LIGADA", () => {
       const on = render(<ProvedorDoRedesign ligado>{tela.ui(true)}</ProvedorDoRedesign>);
       await screen.findAllByText(new RegExp(tela.pronto));
       expect(desligado.length).toBeGreaterThan(0);
-      expect(controles(on.container)).toEqual(desligado);
+      const ligado = controles(on.container);
+      const excecao = tela.soNoLigado;
+      if (excecao) {
+        // A exceção existe do jeito declarado (nem a mais, nem a menos) e nunca no desligado.
+        expect(ligado.filter((l) => excecao.padrao.test(l))).toHaveLength(excecao.quantos);
+        expect(desligado.filter((l) => excecao.padrao.test(l))).toEqual([]);
+      }
+      expect(ligado.filter((l) => !excecao?.padrao.test(l))).toEqual(desligado);
     });
   }
 
@@ -271,6 +290,18 @@ describe("gruposDasConfiguracoes — Você / Empresa / Integrações", () => {
     const hrefs = gruposDasConfiguracoes(DA_CONFIGURACAO).flatMap((g) => g.itens.map((i) => i.href));
     expect([...hrefs].sort()).toEqual(esperado);
     expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+
+  it("Configurar cadências fica em Empresa, como o catálogo diz (Sua empresa), e não no resto de Integrações", () => {
+    const destino = DA_CONFIGURACAO.find((d) => d.href === "/app/settings/cadencias");
+    expect(destino?.section).toBe("Sua empresa");
+    const grupo = gruposDasConfiguracoes(DA_CONFIGURACAO).find((g) =>
+      g.itens.some((i) => i.href === "/app/settings/cadencias"),
+    );
+    expect(grupo?.rotulo).toBe("Empresa");
+    expect(
+      colunaDasConfiguracoes("/app/settings/cadencias", DA_CONFIGURACAO, null, destino).grupoDaTela,
+    ).toBe("Empresa");
   });
 
   it("destino que é aba de uma área (Tipos e Aviso de agendamento) fica na área, não na coluna", () => {

@@ -44,7 +44,10 @@ interface Cfg {
   rows?: unknown[];
   rowsError?: { message: string } | null;
   /** id → usuário do Auth, ou o erro que o GoTrue devolve para aquele id. */
-  auth?: Record<string, { email: string } | { error: AuthErrorStub }>;
+  auth?: Record<
+    string,
+    { email: string; factors?: unknown[]; last_sign_in_at?: string } | { error: AuthErrorStub }
+  >;
 }
 
 function makeAdminStub(cfg: Cfg) {
@@ -60,7 +63,7 @@ function makeAdminStub(cfg: Cfg) {
       return { data: { user: null }, error: entry.error };
     }
     return {
-      data: { user: { id: uid, email: entry.email, user_metadata: { full_name: "Fulano" } } },
+      data: { user: { id: uid, user_metadata: { full_name: "Fulano" }, ...entry } },
       error: null,
     };
   });
@@ -162,5 +165,74 @@ describe("GET /api/v1/admin/platform-admins", () => {
     expect(body.data).toHaveLength(1);
     expect(body.data[0]?.user_email).toBe("admin@example.com");
     expect(body.data[0]?.granted_by_email).toBeNull();
+  });
+});
+
+describe("GET /api/v1/admin/platform-admins — 2 etapas e último acesso (fase 2b, E15 e E16)", () => {
+  const OUTRO_ID = "44444444-4444-4444-8444-444444444444";
+
+  it("recusa quem não é platform admin (403) sem abrir o banco", async () => {
+    vi.mocked(requirePlatformAdmin).mockRejectedValue(new Error("nope"));
+
+    const { GET } = await import("./route");
+    const res = await GET(req());
+
+    expect(res.status).toBe(403);
+    expect(createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it("has_mfa só com TOTP verificado; fator não verificado ou de outro tipo não conta", async () => {
+    const { stub } = makeAdminStub({
+      rows: [paRow(ADMIN_ID, null), paRow(OUTRO_ID, null), paRow(GRANTER_ID, null)],
+      auth: {
+        [ADMIN_ID]: {
+          email: "a@example.com",
+          factors: [{ id: "f1", factor_type: "totp", status: "verified" }],
+          last_sign_in_at: "2026-11-27T10:00:00Z",
+        },
+        [OUTRO_ID]: { email: "b@example.com", factors: [{ id: "f2", factor_type: "totp", status: "unverified" }] },
+        [GRANTER_ID]: { email: "c@example.com", factors: [{ id: "f3", factor_type: "phone", status: "verified" }] },
+      },
+    });
+    vi.mocked(createAdminClient).mockReturnValue(stub as never);
+
+    const { GET } = await import("./route");
+    const body = (await (await GET(req())).json()) as {
+      data: Array<{ user_id: string; has_mfa: boolean; last_sign_in_at: string | null }>;
+    };
+    const por = (id: string) => body.data.find((r) => r.user_id === id)!;
+
+    expect(por(ADMIN_ID)).toMatchObject({ has_mfa: true, last_sign_in_at: "2026-11-27T10:00:00Z" });
+    expect(por(OUTRO_ID)).toMatchObject({ has_mfa: false, last_sign_in_at: null });
+    expect(por(GRANTER_ID).has_mfa).toBe(false);
+  });
+
+  it("nunca devolve o fator em si — só o fato", async () => {
+    const { stub } = makeAdminStub({
+      rows: [paRow(ADMIN_ID, null)],
+      auth: {
+        [ADMIN_ID]: { email: "a@example.com", factors: [{ id: "f1-secreto", factor_type: "totp", status: "verified" }] },
+      },
+    });
+    vi.mocked(createAdminClient).mockReturnValue(stub as never);
+
+    const { GET } = await import("./route");
+    const texto = await (await GET(req())).text();
+
+    expect(texto).not.toContain("f1-secreto");
+    expect(texto).not.toContain("factors");
+  });
+
+  it("não faz chamada extra ao Auth por causa dos novos campos", async () => {
+    const { stub, getUserById } = makeAdminStub({
+      rows: [paRow(ADMIN_ID, null)],
+      auth: { [ADMIN_ID]: { email: "a@example.com" } },
+    });
+    vi.mocked(createAdminClient).mockReturnValue(stub as never);
+
+    const { GET } = await import("./route");
+    await GET(req());
+
+    expect(getUserById).toHaveBeenCalledTimes(1);
   });
 });

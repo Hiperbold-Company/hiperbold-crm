@@ -21,10 +21,13 @@
  * Uma linha por ORGANIZAÇÃO: o `organization_id` sai da sessão (`resolveActiveOrg`),
  * nunca do corpo do pedido — um registro da instalação inteira faria a empresa B
  * consultar o ERP da empresa A. No `organizations` dessa organização:
- * `settings.mcp_externo` guarda só o ENDEREÇO (merge em dois níveis, ver
- * `mesclarServidorMcpExterno`), e a CHAVE vai cifrada para as colunas
- * `mcp_externo_chave_*` (`encryptKey`, o caminho das chaves de IA) — ela saiu do
- * jsonb porque a RLS entrega esse jsonb a todo membro, inclusive `viewer`.
+ * `settings.mcp_externo` guarda só o ENDEREÇO, e a CHAVE vai cifrada para as
+ * colunas `mcp_externo_chave_*` (`encryptKey`, o caminho das chaves de IA) — ela
+ * saiu do jsonb porque a RLS entrega esse jsonb a todo membro, inclusive
+ * `viewer`. As duas coisas são gravadas pela função do banco
+ * `fn_definir_servidor_mcp_externo` (1072), num UPDATE só com a linha travada:
+ * o resto do `settings` nunca volta do Node (D-132), e endpoint e chave nunca
+ * ficam desencontrados.
  *
  * ── Endereço seguro, e sem segredo nele (itens 4 e 5) ──────────────────────
  *
@@ -45,7 +48,7 @@ import { audit } from "@/lib/audit";
 import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
 import { regraPlatformAdmin } from "@/lib/extensions/http";
 import { supportWriteError } from "@/lib/impersonate/support";
-import { BOLSO_MCP_EXTERNO, conferirEndpointSeguro, hostDoEndpoint, mesclarServidorMcpExterno } from "@/lib/mcp/servidor-externo/registro";
+import { conferirEndpointSeguro, hostDoEndpoint } from "@/lib/mcp/servidor-externo/registro";
 import { SEGREDO_APAGADO, cifrarChaveMcpExterno } from "@/lib/mcp/servidor-externo/segredo";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -118,29 +121,26 @@ export async function definirServidorMcpExterno(
     }
   }
 
-  const admin = createAdminClient();
-  const { data: atual, error: erroLeitura } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", org.orgId)
-    .maybeSingle();
-  if (erroLeitura) return { ok: false, error: "erro_ao_gravar" };
-
-  // `settings` é jsonb compartilhado: ler, mesclar SÓ o nosso bolso e gravar
-  // preserva o que é dos outros — é a razão do merge em dois níveis.
-  const settings = mesclarServidorMcpExterno(atual?.settings ?? {}, { endpoint, chave });
-  const temRegistro = settings[BOLSO_MCP_EXTERNO] !== undefined;
-  // A CHAVE nunca entra no jsonb: sai cifrada, ou zerada quando apagam.
+  // Vazio apaga (o contrato do formulário, o mesmo de `mesclarServidorMcpExterno`).
+  const temRegistro = !apagando;
+  // A CHAVE nunca entra no jsonb: sai cifrada daqui, ou zerada quando apagam.
+  // A função do banco recebe só o cifrado.
   const colunas = temRegistro ? cifrarChaveMcpExterno(chave) : SEGREDO_APAGADO;
 
-  const { error } = await admin
-    .from("organizations")
-    .update({ settings, ...colunas })
-    // A LINHA da organização da sessão (item 2) — o filtro é parte do contrato,
-    // não detalhe de implementação: sem ele um update sem where gravaria a
-    // chave de todo mundo.
-    .eq("id", org.orgId);
-  if (error) return { ok: false, error: "erro_ao_gravar" };
+  const admin = createAdminClient();
+  // A LINHA da organização da sessão (item 2): `p_org` vem de `resolveActiveOrg`,
+  // nunca do corpo. O bolso `mcp_externo` é fixo na função; o resto do
+  // `settings` fica como está.
+  const { data, error } = await admin.rpc("fn_definir_servidor_mcp_externo", {
+    p_org: org.orgId,
+    p_endpoint: temRegistro ? endpoint : null,
+    p_chave_encrypted: colunas.mcp_externo_chave_encrypted,
+    p_chave_iv: colunas.mcp_externo_chave_iv,
+    p_chave_tag: colunas.mcp_externo_chave_tag,
+    p_chave_last4: colunas.mcp_externo_chave_last4,
+  });
+  // 0 linhas = a organização não existe (o PostgREST não dá erro nesse caso).
+  if (error || Number(data ?? 0) < 1) return { ok: false, error: "erro_ao_gravar" };
 
   await audit({
     action: "org.mcp_externo_registrado",

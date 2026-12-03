@@ -7,7 +7,11 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import { empresaExigeMfa, politicaDaEmpresa, type PapelMinimoDeMfa } from "@/lib/auth/politica-mfa";
 import { listarDispositivosConfiaveis } from "@/lib/auth/dispositivo-confiavel";
+import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
+import { bloqueioDeChamadasLigado } from "@/lib/organizacao/bloqueio-de-chamadas";
+import { BloqueioDeChamadas } from "./_bloqueioDeChamadas";
 import { SecurityClient } from "./_client";
+import { funcaoVisivel } from "@/lib/hiperbold/acesso-antecipado";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
@@ -50,6 +54,7 @@ export default async function SecurityPage() {
 
   let papelMinimo: PapelMinimoDeMfa = "none";
   let diasDeCarencia = 0;
+  let chamadasBloqueadas = false;
   if (org) {
     const { data } = await createAdminClient()
       .from("organizations")
@@ -63,7 +68,12 @@ export default async function SecurityPage() {
     // organização que exige.
     papelMinimo = cfg.papelMinimo ?? (empresaExigeMfa(data?.settings) ? "admin" : "none");
     diasDeCarencia = cfg.diasDeCarencia;
+    chamadasBloqueadas = bloqueioDeChamadasLigado(data?.settings);
   }
+  // Hiperbold: "Bloquear chamadas recebidas" faz parte do bloco de voz — só o
+  // admin da empresa em acesso antecipado o vê. Decidido aqui, no servidor.
+  const voz = funcaoVisivel("voz-whatsapp", org?.orgId);
+  const mostrarBloqueioDeChamadas = Boolean(org && voz && podeAdministrarEmpresa(user, org));
 
   // A mesma função que o layout usa para decidir o bloqueio — a tela não pode
   // ter uma segunda noção de "é obrigatório", ou ofereceria desligar o que o
@@ -96,7 +106,11 @@ export default async function SecurityPage() {
         diasDeCarencia={diasDeCarencia}
         dispositivos={dispositivos}
         semCodigos={semCodigos}
+        // Hiperbold: bloco de voz oculto, salvo para a organização em acesso antecipado.
+        chamadaDeVozVisivel={voz}
       />
+
+      {mostrarBloqueioDeChamadas && <BloqueioDeChamadas ligado={chamadasBloqueadas} />}
     </div>
   );
 }

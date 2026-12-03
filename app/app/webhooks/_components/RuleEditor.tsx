@@ -34,13 +34,30 @@ import {
   GATILHO_SILENCIO,
   configDaEtapaParada,
   configDoSilencio,
+  janelaNumaUnidadeSo,
   type DirecaoDoSilencio,
 } from "@/lib/automation/gatilhos-de-tempo";
+import {
+  MENSAGEM_DA_FAIXA_DE_HORAS,
+  janelaDaTela,
+  prazoAoTrocarDirecao,
+  prazoEmHorasInvalido,
+  unidadeEfetiva,
+  type UnidadeDoPrazo,
+} from "@/lib/automation/prazo-do-silencio";
+import { PrazoDoGatilhoDeTempo } from "./PrazoDoGatilhoDeTempo";
 import {
   DIAS_DE_ANTECEDENCIA_MAX,
   configDoAniversario,
 } from "@/lib/automation/aniversario-do-contato";
 import { configAoSalvarDaTela } from "@/lib/automation/config-ao-salvar";
+import {
+  INTERVALO_POR_CONTATO_MAX_HORAS,
+  INTERVALO_POR_CONTATO_MIN_HORAS,
+  HORAS_PADRAO_DA_LIGACAO_PERDIDA,
+  horasDoIntervaloDaTela,
+  horasDoIntervaloNaConfig,
+} from "@/lib/automation/limite-por-contato";
 import {
   CONDICOES_DO_CONTATO,
   OPERADORES_SEM_VALOR,
@@ -56,17 +73,22 @@ import {
   type AutomationRuleRow,
 } from "@/hooks/webhooks/useAutomationRules";
 import { usePipelines, usePipelineStages, useWebhookSources } from "@/hooks/webhooks/useWebhookSources";
-import { TRIGGER_LABELS, ACTION_LABELS, type TriggerEvent, type ActionType } from "./labels";
+import { TRIGGER_LABELS, ACTION_LABELS, gatilhoOferecido, type TriggerEvent, type ActionType } from "./labels";
+import { useCapacidadesLigadas } from "@/hooks/auth/AuthProvider";
 import { ActionConfigForm, defaultActionConfig, type ActionItem } from "./ActionConfigForm";
 import { EtapaDeQualquerFunil } from "./EtapaDeQualquerFunil";
 import { ValorDaCondicaoDoContato } from "./CondicaoDoContato";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   rule: AutomationRuleRow | null;
 }
+
+/** O intervalo por contato com que nasce a regra NOVA do gatilho de ligação não atendida. */
+export { HORAS_PADRAO_DA_LIGACAO_PERDIDA };
 
 export type Op = ConditionOp;
 
@@ -207,6 +229,9 @@ export const CURATED_FIELDS: Record<TriggerEvent, CuratedField[]> = {
   // funil (via etapa/tags) e tags do contato.
   "lead.silent_for": LEAD_FIELDS,
   "lead.stage_stale": [...LEAD_FIELDS, STAGE_FIELD],
+  // As condições são as do CONTATO: quem monta a regra quer filtrar QUEM ligou
+  // (tags, nome), e o fato em si (a ligação perdida) já é o gatilho.
+  "voice_call.missed": CONTACT_FIELDS,
 };
 
 export const OP_LABELS: Record<Op, string> = {
@@ -271,7 +296,10 @@ const QUALQUER_ETAPA = "__qualquer_etapa__";
  * se ele não reconhecer o que está guardado a tela não inventa nada.
  */
 interface ConfigDoTempo {
+  /** O número do prazo, como texto; a unidade diz se são dias ou horas. */
   dias: string;
+  /** Horas só no silêncio do cliente (fase 15); o resto conta em dias. */
+  unidade: UnidadeDoPrazo;
   direcao: DirecaoDoSilencio;
   proteger_pela_agenda: boolean;
   /**
@@ -287,6 +315,10 @@ const QUALQUER_FONTE = "__qualquer_fonte__";
 
 export function RuleEditor({ open, onOpenChange, rule }: Props) {
   const t = useT();
+  const redesign = useRedesign();
+  const limitePorContato = (conteudo: React.ReactNode) =>
+    redesign ? <div data-rd-regras="limite">{conteudo}</div> : conteudo;
+  const capacidadesLigadas = useCapacidadesLigadas();
   const isEdit = !!rule;
   const [name, setName] = React.useState("");
   const [triggerEvent, setTriggerEvent] = React.useState<TriggerEvent | "">("");
@@ -301,11 +333,14 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
   });
   const [configDoTempo, setConfigDoTempo] = React.useState<ConfigDoTempo>({
     dias: DIAS_PADRAO,
+    unidade: "dias",
     direcao: "da_equipe",
     proteger_pela_agenda: false,
     pipeline_id: "",
     stage_id: "",
   });
+  /** A direção trocou com o prazo em horas e a tela converteu para dias: mostra o aviso. */
+  const [prazoConvertido, setPrazoConvertido] = React.useState(false);
   const [webhookSourceId, setWebhookSourceId] = React.useState(QUALQUER_FONTE);
   /**
    * "Dias de antecedência" do aniversário (#3726), como TEXTO.
@@ -324,6 +359,17 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
    * sobreviver, e o operador não conseguiria desligar.
    */
   const [umaVezPorContato, setUmaVezPorContato] = React.useState(false);
+  /**
+   * "Não repetir para o mesmo contato por N horas" (#2974, fatia 2), como TEXTO.
+   *
+   * Texto porque campo vazio é "sem intervalo" — `Number("")` é `0`, que viraria
+   * "não repete por zero hora" (ou seja, nada). O mesmo cuidado dos outros N da
+   * tela. A régua de leitura/gravação mora em `lib/automation/limite-por-contato`
+   * para a gaveta e o desenho não divergirem.
+   */
+  const [repetirAposHoras, setRepetirAposHoras] = React.useState("");
+  const horasForaDaRegua =
+    !umaVezPorContato && repetirAposHoras.trim() !== "" && horasDoIntervaloDaTela(repetirAposHoras, false) === null;
 
   const create = useCreateAutomationRule();
   const update = useUpdateAutomationRule();
@@ -357,6 +403,10 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
     const sourceId = rule?.trigger_config?.webhook_source_id;
     setWebhookSourceId(typeof sourceId === "string" ? sourceId : QUALQUER_FONTE);
     setUmaVezPorContato(rule?.trigger_config?.uma_vez_por_contato === true);
+    // O intervalo pela MESMA régua do motor: valor guardado fora de 1..720 abre
+    // como vazio, em vez de a tela mostrar um N que o motor não vai respeitar.
+    const horas = horasDoIntervaloNaConfig(rule?.trigger_config);
+    setRepetirAposHoras(horas === null ? "" : String(horas));
     // #3726 — o leitor é o MESMO da varredura. Regra antiga (sem a chave) abre
     // com 0, que é o comportamento que ela já tem no banco.
     setAntecedenciaDoAniversario(
@@ -378,8 +428,17 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
     const silencioGuardado = configDoSilencio(rule?.trigger_config);
     const etapaGuardada = configDaEtapaParada(rule?.trigger_config);
     const tempoGuardado = silencioGuardado ?? etapaGuardada;
+    setPrazoConvertido(false);
     setConfigDoTempo({
-      dias: tempoGuardado ? String(tempoGuardado.dias) : DIAS_PADRAO,
+      // Regra em horas (#5356) abre em horas: o número e a unidade que o motor usa.
+      dias: tempoGuardado
+        ? silencioGuardado && silencioGuardado.horas !== null
+          ? String(silencioGuardado.horas)
+          : tempoGuardado.dias === null
+            ? ""
+            : String(tempoGuardado.dias)
+        : DIAS_PADRAO,
+      unidade: silencioGuardado && silencioGuardado.horas !== null ? "horas" : "dias",
       direcao: silencioGuardado ? silencioGuardado.direcao : "da_equipe",
       proteger_pela_agenda: tempoGuardado ? tempoGuardado.proteger_pela_agenda : false,
       // A tela agora MOSTRA o recorte gravado (#2483): `""` quando não há, que
@@ -400,6 +459,9 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
     triggerEvent === GATILHO_SILENCIO || triggerEvent === GATILHO_ETAPA_PARADA;
   const ehGatilhoDeNovoContato = triggerEvent === "lead.created";
   const ehGatilhoDoAniversario = triggerEvent === "contact.birthday";
+  // Ligação recebida não atendida: quem liga várias vezes seguidas não pode receber uma mensagem
+  // por chamada. A regra NOVA com este gatilho nasce com 24 h de intervalo por contato.
+  const ehGatilhoDeLigacaoPerdida = triggerEvent === "voice_call.missed";
   const camposDeData = camposDeDataDoNegocio(
     (pipelinesRes?.data ?? []).find((p) => p.id === configDaData.pipeline_id)?.settings ?? null,
   );
@@ -439,6 +501,15 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
   };
 
   const onSubmit = async () => {
+    // Horas fora de 12 a 72 (ou vazio em Horas) param aqui, com a mensagem da
+    // faixa — o servidor recusaria com uma mensagem genérica.
+    if (
+      ehGatilhoDeTempo &&
+      prazoEmHorasInvalido(triggerEvent, configDoTempo.direcao, configDoTempo.unidade, configDoTempo.dias)
+    ) {
+      toast.error(t(MENSAGEM_DA_FAIXA_DE_HORAS));
+      return;
+    }
     const payload = {
       name,
       trigger_event: triggerEvent,
@@ -477,14 +548,18 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
             },
           })
         : ehGatilhoDeTempo
-          ? configAoSalvarDaTela({
+          ? janelaNumaUnidadeSo(configAoSalvarDaTela({
               gatilhoDaRegra: rule?.trigger_event,
               configDaRegra: rule?.trigger_config,
               gatilhoDaTela: triggerEvent,
               configDaTela: {
                 // O mesmo cuidado do gatilho de data: campo vazio vira NaN e o
                 // schema recusa com a mensagem certa, em vez de gravar N=0.
-                dias: configDoTempo.dias.trim() === "" ? Number.NaN : Number(configDoTempo.dias),
+                // Em horas vai `horas` (+ `dias: NaN`, que o `janelaNumaUnidadeSo` descarta).
+                ...janelaDaTela(
+                  configDoTempo.dias,
+                  unidadeEfetiva(triggerEvent, configDoTempo.direcao, configDoTempo.unidade),
+                ),
                 ...(triggerEvent === GATILHO_SILENCIO ? { direcao: configDoTempo.direcao } : {}),
                 proteger_pela_agenda: configDoTempo.proteger_pela_agenda,
                 // O recorte da varredura (#2483): a tela DESENHA e GRAVA o funil
@@ -495,20 +570,44 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                   ? { stage_id: configDoTempo.stage_id || null }
                   : {}),
               },
-            })
+            }))
           : ehGatilhoDeNovoContato
-            ? configAoSalvarDaTela({
-                gatilhoDaRegra: rule?.trigger_event,
-                configDaRegra: rule?.trigger_config,
-                gatilhoDaTela: triggerEvent,
-                configDaTela: {
-                  webhook_source_id: webhookSourceId === QUALQUER_FONTE ? null : webhookSourceId,
-                  // Ligado OU desligado, sempre gravado (#2974): omitir o
-                  // `false` faria o merge abaixo manter um `true` guardado e a
-                  // opção não poderia ser desligada pela tela.
-                  uma_vez_por_contato: umaVezPorContato,
-                },
-              })
+            ? (() => {
+                // Trilha idêntica à de `triggerConfigDaTela` (o desenho): o N vai
+                // pela régua compartilhada, e "sem intervalo" APAGA a chave
+                // depois do merge — omitir deixaria um `repetir_apos_horas`
+                // guardado para sempre, e o operador não teria como desligar.
+                const horas = horasDoIntervaloDaTela(repetirAposHoras, umaVezPorContato);
+                const config = configAoSalvarDaTela({
+                  gatilhoDaRegra: rule?.trigger_event,
+                  configDaRegra: rule?.trigger_config,
+                  gatilhoDaTela: triggerEvent,
+                  configDaTela: {
+                    webhook_source_id: webhookSourceId === QUALQUER_FONTE ? null : webhookSourceId,
+                    // Ligado OU desligado, sempre gravado (#2974): omitir o
+                    // `false` faria o merge abaixo manter um `true` guardado e a
+                    // opção não poderia ser desligada pela tela.
+                    uma_vez_por_contato: umaVezPorContato,
+                    ...(horas !== null ? { repetir_apos_horas: horas } : {}),
+                  },
+                });
+                if (horas === null) delete config.repetir_apos_horas;
+                return config;
+              })()
+            : ehGatilhoDeLigacaoPerdida
+              ? (() => {
+                  // Só o intervalo por contato, pela mesma régua do contato novo:
+                  // vazio APAGA a chave depois do merge (senão não daria para desligar).
+                  const horas = horasDoIntervaloDaTela(repetirAposHoras, umaVezPorContato);
+                  const config = configAoSalvarDaTela({
+                    gatilhoDaRegra: rule?.trigger_event,
+                    configDaRegra: rule?.trigger_config,
+                    gatilhoDaTela: triggerEvent,
+                    configDaTela: horas !== null ? { repetir_apos_horas: horas } : {},
+                  });
+                  if (horas === null) delete config.repetir_apos_horas;
+                  return config;
+                })()
             : ehGatilhoDoAniversario
               ? configAoSalvarDaTela({
                   gatilhoDaRegra: rule?.trigger_event,
@@ -588,17 +687,31 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
               value={triggerEvent}
               onValueChange={(v) => {
                 setTriggerEvent(v as TriggerEvent);
+                // Prazo em horas só existe no silêncio do cliente: noutro gatilho vira dias.
+                const prazo = prazoAoTrocarDirecao(
+                  { valor: configDoTempo.dias, unidade: configDoTempo.unidade },
+                  v,
+                  configDoTempo.direcao,
+                );
+                setPrazoConvertido(false);
+                setConfigDoTempo((prev) => ({ ...prev, dias: prazo.valor, unidade: prazo.unidade }));
                 setConditions([]);
                 setModoDasCondicoes("todas");
                 setAdvancedRows({});
                 if (v !== "lead.created") setWebhookSourceId(QUALQUER_FONTE);
+                if (v === "voice_call.missed") {
+                  // Vale também para regra EXISTENTE: a ligação perdida não mostra a caixa
+                  // "uma vez por contato", e com ela marcada o campo de horas ficaria travado.
+                  setUmaVezPorContato(false);
+                  if (!rule || !repetirAposHoras) setRepetirAposHoras(String(HORAS_PADRAO_DA_LIGACAO_PERDIDA));
+                }
               }}
             >
               <SelectTrigger>
                 <SelectValue placeholder={t("Escolha o gatilho")} />
               </SelectTrigger>
               <SelectContent>
-                {TRIGGER_EVENTS.map((ev) => (
+                {TRIGGER_EVENTS.filter((ev) => gatilhoOferecido(ev, capacidadesLigadas, triggerEvent)).map((ev) => (
                   <SelectItem key={ev} value={ev}>
                     {t(TRIGGER_LABELS[ev])}
                   </SelectItem>
@@ -629,6 +742,10 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 {/* #2974 — o limite por contato. Fica no gatilho de contato novo,
                     que é o caso relatado (o lead volta pelo mesmo anúncio e
                     recebia a sequência inteira outra vez). */}
+                {/* Redesign: o limite por contato (uma vez / intervalo) vira um bloco
+                    próprio, separado da fonte. Desligado, o HTML fica idêntico. */}
+                {limitePorContato(
+                    <>
                 <label className="mt-3 flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={umaVezPorContato}
@@ -639,6 +756,70 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 <p className="text-xs text-muted-foreground">
                   {t("Ligado, esta automação roda uma única vez para cada contato: se ele voltar pelo mesmo anúncio, a sequência não repete. A execução fica registrada na aba Atividade, e a próxima entrada deste contato só registra que a regra foi pulada.")}
                 </p>
+                {/* #2974, fatia 2 — o intervalo mínimo. Fica AO LADO do
+                    checkbox, e não numa terceira opção: são o mesmo limite por
+                    contato, com duas respostas possíveis para "quando pode de
+                    novo". Desabilitado com "uma vez" ligado porque as duas não
+                    convivem pela tela. */}
+                <div className="mt-3 space-y-1">
+                  <Label htmlFor="repetir-apos-horas">
+                    {t("Não repetir para o mesmo contato por (horas)")}
+                  </Label>
+                  <Input
+                    id="repetir-apos-horas"
+                    type="number"
+                    inputMode="numeric"
+                    className="w-40"
+                    value={repetirAposHoras}
+                    min={INTERVALO_POR_CONTATO_MIN_HORAS}
+                    max={INTERVALO_POR_CONTATO_MAX_HORAS}
+                    disabled={umaVezPorContato}
+                    onChange={(e) => setRepetirAposHoras(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {umaVezPorContato
+                      ? t("Desligue “rodar no máximo uma vez por contato” para usar um intervalo.")
+                      : t("Deixe vazio para não ter intervalo. Com um número, a automação não repete para o mesmo contato antes de passar esse tanto de horas (1 a 720, ou seja até 30 dias). O contador é por contato e por automação, e sobrevive a reinício.")}
+                  </p>
+                </div>
+                    </>,
+                )}
+              </div>
+            ) : null}
+
+            {ehGatilhoDeLigacaoPerdida ? (
+              <div className="space-y-1 rounded-sm border border-border p-3">
+                {limitePorContato(
+                  <>
+                <Label htmlFor="repetir-apos-horas-ligacao">
+                  {t("Não repetir para o mesmo contato por")}
+                </Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="repetir-apos-horas-ligacao"
+                    type="number"
+                    inputMode="numeric"
+                    className="w-28"
+                    value={repetirAposHoras}
+                    min={INTERVALO_POR_CONTATO_MIN_HORAS}
+                    max={INTERVALO_POR_CONTATO_MAX_HORAS}
+                    disabled={umaVezPorContato}
+                    aria-describedby="repetir-apos-horas-ligacao-ajuda"
+                    aria-invalid={horasForaDaRegua || undefined}
+                    onChange={(e) => setRepetirAposHoras(e.target.value)}
+                  />
+                  <span className="text-sm text-muted-foreground">{t("horas")}</span>
+                </div>
+                {horasForaDaRegua ? (
+                  <p className="text-xs text-destructive" role="alert">
+                    {t("As horas sem repetir precisam ser um número inteiro de 1 a 720.")}
+                  </p>
+                ) : null}
+                <p id="repetir-apos-horas-ligacao-ajuda" className="text-xs text-muted-foreground">
+                  {t("Deixe vazio para agir a cada ligação perdida. Com um número (1 a 720, até 30 dias), a automação espera esse tempo antes de agir de novo para o mesmo contato.")}
+                </p>
+                  </>,
+                )}
               </div>
             ) : null}
 
@@ -757,39 +938,34 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 <p className="text-sm text-muted-foreground">
                   {triggerEvent === GATILHO_SILENCIO
                     ? t(
-                        "O lembrete sai quando se passarem N dias sem mensagem na direção escolhida. Chegando mensagem nova, o relógio zera — e um novo silêncio de N dias gera outro lembrete. Nada é enviado ao cliente.",
+                        "O lembrete sai quando o silêncio passar do prazo, na direção escolhida. Chegando mensagem nova, o relógio zera — e um novo silêncio gera outro lembrete. Nada é enviado ao cliente.",
                       )
                     : t(
                         "O lembrete sai quando se passarem N dias com o card na mesma etapa. Mudando a etapa, o relógio zera. Nada é enviado ao cliente.",
                       )}
                 </p>
-                <div className="flex flex-wrap items-end gap-3">
-                  <div className="w-40 space-y-1">
-                    <Label htmlFor="dias-do-tempo">{t("Depois de N dias")}</Label>
-                    <Input
-                      id="dias-do-tempo"
-                      type="number"
-                      inputMode="numeric"
-                      value={configDoTempo.dias}
-                      min={1}
-                      max={3650}
-                      onChange={(e) =>
-                        setConfigDoTempo((prev) => ({ ...prev, dias: e.target.value }))
-                      }
-                    />
-                  </div>
-
+                <div className="flex flex-wrap items-start gap-3">
+                  {/* "Silêncio de" vem ANTES do prazo: é a direção que decide a unidade. */}
                   {triggerEvent === GATILHO_SILENCIO ? (
                     <div className="flex-1 basis-52 space-y-1">
                       <Label>{t("Silêncio de")}</Label>
                       <Select
                         value={configDoTempo.direcao}
-                        onValueChange={(v) =>
+                        onValueChange={(v) => {
+                          const direcao = v as DirecaoDoSilencio;
+                          const prazo = prazoAoTrocarDirecao(
+                            { valor: configDoTempo.dias, unidade: configDoTempo.unidade },
+                            triggerEvent,
+                            direcao,
+                          );
+                          setPrazoConvertido(prazo.convertido);
                           setConfigDoTempo((prev) => ({
                             ...prev,
-                            direcao: v as DirecaoDoSilencio,
-                          }))
-                        }
+                            direcao,
+                            dias: prazo.valor,
+                            unidade: prazo.unidade,
+                          }));
+                        }}
                       >
                         <SelectTrigger>
                           <SelectValue placeholder={t("De quem é o silêncio")} />
@@ -810,6 +986,19 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                       </Select>
                     </div>
                   ) : null}
+
+                  <PrazoDoGatilhoDeTempo
+                    id="dias-do-tempo"
+                    evento={triggerEvent}
+                    direcao={configDoTempo.direcao}
+                    valor={configDoTempo.dias}
+                    unidade={configDoTempo.unidade}
+                    convertido={prazoConvertido}
+                    onChange={(prazo) => {
+                      setPrazoConvertido(false);
+                      setConfigDoTempo((prev) => ({ ...prev, dias: prazo.valor, unidade: prazo.unidade }));
+                    }}
+                  />
                 </div>
 
                 {/* #2483 — o recorte da varredura, agora DESENHADO. Antes

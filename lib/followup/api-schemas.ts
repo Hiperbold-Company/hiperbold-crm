@@ -41,13 +41,31 @@ export const triggerConfigSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("webhook"), ...CANCEL_ON_REPLY }),
   z.strictObject({
     kind: z.literal("lead_created"),
-    params: z.strictObject({}).optional(),
+    /**
+     * O filtro do gatilho "negócio criado" (portado do oficial, #4587): em QUAL funil e/ou com QUAL
+     * etiqueta o card precisa nascer. Só há UM fluxo vivo por contato, então sem filtro o card do
+     * funil B inscrevia o contato no fluxo do funil A e bloqueava o fluxo certo. Ausentes = qualquer
+     * funil, qualquer etiqueta (o comportamento de sempre). `tag` é comparada normalizada.
+     */
+    params: z
+      .strictObject({
+        pipeline_id: z.string().uuid().optional(),
+        tag: z.string().trim().min(1).max(40).optional(),
+      })
+      .optional(),
     ...CANCEL_ON_REPLY,
   }),
   z.strictObject({
     kind: z.literal("stage_change"),
     params: z.strictObject({ stage_id: z.string().uuid() }),
     ...CANCEL_ON_REPLY,
+    /**
+     * "Quando o cliente responder, mover o card para a etapa X" (portado do oficial, #3974). Só o
+     * gatilho de ETAPA a aceita: é o único que sabe QUAL card armou o fluxo (o que entrou em
+     * `params.stage_id`). Ortogonal a `cancel_on_reply`: juntas, o card anda e a inscrição encerra.
+     * Ausente = comportamento de sempre (a resposta não mexe no card).
+     */
+    move_to_stage_on_reply: z.string().uuid().optional(),
   }),
   z.strictObject({
     kind: z.literal("silence"),

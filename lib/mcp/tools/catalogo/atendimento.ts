@@ -128,6 +128,34 @@ export const TOOLS_ATENDIMENTO = declararTools([
     pacotes: ["organizar"],
   },
   {
+    name: "crm_update_contact",
+    category: "write",
+    rotulo: "Corrigir os dados do cliente",
+    explicacao:
+      "Corrige a ficha do cliente desta conversa com o que ele mesmo informou: nome, e-mail e os campos " +
+      "personalizados do contato que a IA pode ler. Telefone, documento, bloqueio, etiquetas, responsável e " +
+      "consentimento nunca mudam por aqui.",
+    oQueToca: "Cadastro de clientes",
+    // `atencao`: grava por cima na ficha, mas só do cliente da conversa, com auditoria e
+    // reversível pela tela. "organizar" pela mesma aritmética de `crm_set_custom_field`.
+    risco: "atencao",
+    pacotes: ["organizar"],
+  },
+  {
+    name: "crm_close_conversation",
+    category: "write",
+    rotulo: "Encerrar a conversa resolvida",
+    explicacao:
+      "Encerra a conversa quando o assunto do cliente foi resolvido, igual ao botão Encerrar da tela. Não " +
+      "encerra conversa que uma pessoa da equipe está cuidando nem a que tem caso aberto. Se o cliente " +
+      "voltar a escrever, a conversa reabre sozinha.",
+    oQueToca: "Atendimento",
+    // `atencao`: encerra o atendimento (libera a fila), mas a próxima mensagem do cliente
+    // reabre. Fora de "atender", que está no teto (`pacote-reserva-vaga-da-critica`).
+    risco: "atencao",
+    pacotes: ["organizar"],
+  },
+  {
     name: "crm_list_conversations",
     category: "read",
     rotulo: "Listar conversas",
@@ -136,6 +164,16 @@ export const TOOLS_ATENDIMENTO = declararTools([
     oQueToca: "Atendimento",
     risco: "seguro",
     pacotes: ["atender", "escalar"],
+  },
+  {
+    name: "crm_count_conversations",
+    category: "read",
+    rotulo: "Contar conversas",
+    explicacao:
+      "Conta quantas conversas existem, no total e por situação (abertas, pendentes, com a IA, encerradas), sem abrir nenhuma delas: devolve só números.",
+    oQueToca: "Atendimento",
+    risco: "seguro",
+    pacotes: ["escalar"],
   },
   {
     name: "crm_get_conversation",

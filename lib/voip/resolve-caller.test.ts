@@ -9,12 +9,24 @@ import { resolveOrCreateCallerContact } from "./resolve-caller";
  * `contacts.insert(...).select(...).single()`.
  */
 function fakeSupabase(opts: {
-  existente?: { id: string; phone_number: string; is_blocked?: boolean | null; is_personal?: boolean | null } | null;
+  existente?: {
+    id: string;
+    phone_number: string;
+    is_blocked?: boolean | null;
+    is_personal?: boolean | null;
+    source?: string | null;
+  } | null;
   insertResult?: { data?: Record<string, unknown> | null; error?: { code: string; message: string } | null };
   /** Telefone EXTRA que casa o número: a ficha dona (`contact_phones`). */
   extra?: { contact_id: string } | null;
   /** A ficha dona, viva, com as colunas que a busca lê. */
-  dona?: { id: string; phone_number?: string | null; is_blocked?: boolean | null; is_personal?: boolean | null } | null;
+  dona?: {
+    id: string;
+    phone_number?: string | null;
+    is_blocked?: boolean | null;
+    is_personal?: boolean | null;
+    source?: string | null;
+  } | null;
 }) {
   // Cadeia da busca de contato: `in`/`is`/`limit` (principal) e `maybeSingle` (dona).
   const chainContatos = {
@@ -50,31 +62,31 @@ describe("resolveOrCreateCallerContact", () => {
   });
 
   it("acha contato existente pelo número, sem criar um novo", async () => {
-    const supabase = fakeSupabase({ existente: { id: "contato-1", phone_number: "+5532984793302" } });
+    const supabase = fakeSupabase({ existente: { id: "contato-1", phone_number: "+5532984793302", source: "whatsapp" } });
     const result = await resolveOrCreateCallerContact(supabase as never, "org-1", "+5532984793302");
-    expect(result).toEqual({ id: "contato-1", is_blocked: false, is_personal: false });
+    expect(result).toEqual({ id: "contato-1", is_blocked: false, is_personal: false, existia_antes: true });
   });
 
   it("contato existente bloqueado viaja com is_blocked true", async () => {
     const supabase = fakeSupabase({
-      existente: { id: "contato-bloq", phone_number: "+5532984793302", is_blocked: true },
+      existente: { id: "contato-bloq", phone_number: "+5532984793302", is_blocked: true, source: "manual" },
     });
     const result = await resolveOrCreateCallerContact(supabase as never, "org-1", "+5532984793302");
-    expect(result).toEqual({ id: "contato-bloq", is_blocked: true, is_personal: false });
+    expect(result).toEqual({ id: "contato-bloq", is_blocked: true, is_personal: false, existia_antes: true });
   });
 
   it("contato existente pessoal viaja com is_personal true (spec 21, etapa 14)", async () => {
     const supabase = fakeSupabase({
-      existente: { id: "contato-pessoal", phone_number: "+5532984793302", is_personal: true },
+      existente: { id: "contato-pessoal", phone_number: "+5532984793302", is_personal: true, source: "manual" },
     });
     const result = await resolveOrCreateCallerContact(supabase as never, "org-1", "+5532984793302");
-    expect(result).toEqual({ id: "contato-pessoal", is_blocked: false, is_personal: true });
+    expect(result).toEqual({ id: "contato-pessoal", is_blocked: false, is_personal: true, existia_antes: true });
   });
 
   it("cria contato novo com source voip quando o número não bate com nenhum (nasce desbloqueado)", async () => {
     const supabase = fakeSupabase({ existente: null, insertResult: { data: { id: "contato-novo" }, error: null } });
     const result = await resolveOrCreateCallerContact(supabase as never, "org-1", "+5532984793302");
-    expect(result).toEqual({ id: "contato-novo", is_blocked: false, is_personal: false });
+    expect(result).toEqual({ id: "contato-novo", is_blocked: false, is_personal: false, existia_antes: false });
   });
 
   it("corrida (23505) cai de volta pro lookup em vez de propagar o erro", async () => {
@@ -107,7 +119,7 @@ describe("resolveOrCreateCallerContact", () => {
     };
 
     const result = await resolveOrCreateCallerContact(supabase as never, "org-1", "+5532984793302");
-    expect(result).toEqual({ id: "contato-da-corrida", is_blocked: false, is_personal: false });
+    expect(result).toEqual({ id: "contato-da-corrida", is_blocked: false, is_personal: false, existia_antes: false });
     expect(lookups).toBe(2);
   });
 
@@ -116,10 +128,34 @@ describe("resolveOrCreateCallerContact", () => {
     const supabase = fakeSupabase({
       existente: null,
       extra: { contact_id: "dona-1" },
-      dona: { id: "dona-1", phone_number: "+5531991112222", is_blocked: true, is_personal: false },
+      dona: { id: "dona-1", phone_number: "+5531991112222", is_blocked: true, is_personal: false, source: "manual" },
     });
     const result = await resolveOrCreateCallerContact(supabase as never, "org-1", "+5532984793302");
-    expect(result).toEqual({ id: "dona-1", is_blocked: true, is_personal: false });
+    expect(result).toEqual({ id: "dona-1", is_blocked: true, is_personal: false, existia_antes: true });
   });
   // Sabotagem: tirar o passo do extra em `buscarPorVariantes` cai no insert ("contato-novo"), e este caso fica vermelho.
+
+  it("contato que nasceu de uma LIGAÇÃO (source voip) não conta como antigo: ligar duas vezes não libera a agenda", async () => {
+    const supabase = fakeSupabase({
+      existente: { id: "contato-da-1a-ligacao", phone_number: "+5532984793302", source: "voip" },
+    });
+    const result = await resolveOrCreateCallerContact(supabase as never, "org-1", "+5532984793302");
+    expect(result).toEqual({ id: "contato-da-1a-ligacao", is_blocked: false, is_personal: false, existia_antes: false });
+  });
+
+  it("ficha achada pelo extra que nasceu de ligação também não conta como antiga", async () => {
+    const supabase = fakeSupabase({
+      existente: null,
+      extra: { contact_id: "dona-voip" },
+      dona: { id: "dona-voip", phone_number: "+5531991112222", source: "voip" },
+    });
+    const result = await resolveOrCreateCallerContact(supabase as never, "org-1", "+5532984793302");
+    expect(result?.existia_antes).toBe(false);
+  });
+
+  it("origem ausente na linha (coluna não veio) conta como não antigo", async () => {
+    const supabase = fakeSupabase({ existente: { id: "contato-x", phone_number: "+5532984793302" } });
+    const result = await resolveOrCreateCallerContact(supabase as never, "org-1", "+5532984793302");
+    expect(result?.existia_antes).toBe(false);
+  });
 });

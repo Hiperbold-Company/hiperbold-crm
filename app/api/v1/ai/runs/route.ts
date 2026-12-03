@@ -8,6 +8,8 @@
  * porque é assim que o operador pensa depois de configurar o painel: "troquei o
  * modelo do classificador de estágio, está funcionando?".
  */
+import { FUSO_PADRAO } from "@/lib/mensagens-agendadas/horario";
+import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { z } from "zod";
 import type { NextRequest } from "next/server";
 
@@ -25,7 +27,11 @@ import { rotuloDoProvedor } from "@/lib/ai/pontos/provedores";
 import { PONTO_POR_ID } from "@/lib/ai/pontos/registro";
 import { EXPLICACAO_DA_ORIGEM, type OrigemDaEscolha } from "@/lib/ai/pontos/resolver";
 import { createClient } from "@/lib/supabase/server";
+import { inicioDoDiaNoFuso, inicioDoMesNoFuso } from "@/lib/tempo/inicio-do-periodo";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { fraseDaExecucao, idsDeEtapaDasExecucoes } from "@/lib/ai/execucoes/frase-da-execucao";
+import { tagDeIdioma } from "@/lib/i18n/datas";
+import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -86,11 +92,108 @@ interface LinhaDeExecucao {
   error_message: string | null;
   http_status: number | null;
   origem_da_escolha: string | null;
+  agent_id: string | null;
+  contact_id: string | null;
   input_tokens: number;
   output_tokens: number;
   cost_cents: number | null;
   latency_ms: number | null;
   created_at: string;
+}
+
+/** Os pontos que são o turno de um agente: a única chamada que tem uma execução (`ai_agent_runs`) por trás. */
+const PONTOS_DE_TURNO_DE_AGENTE = new Set(["agent_turn", "followup_turn"]);
+/** Folga entre o início da execução e a gravação da chamada, e entre o fim e ela. */
+const FOLGA_ANTES_MS = 5_000;
+const FOLGA_DEPOIS_MS = 60_000;
+const DURACAO_MAXIMA_SEM_FIM_MS = 10 * 60_000;
+
+interface ExecucaoDoAgente {
+  agent_id: string;
+  contact_id: string | null;
+  started_at: string;
+  completed_at: string | null;
+  tool_calls: unknown;
+}
+
+/**
+ * A frase do que cada execução fez, por id de `llm_calls`.
+ *
+ * `llm_calls` não guarda o id da execução (`ai_agent_runs`): a ligação é o agente + o instante
+ * (a chamada é gravada dentro da janela da execução) + o contato, quando os dois lados o têm.
+ * Só os pontos de turno de agente são ligados; classificador, Jev etc. ficam sem frase e a tela
+ * mostra o que mostra hoje. Custo: UMA consulta às execuções e, só se houve mudança de etapa,
+ * UMA ao nome das etapas — ambas filtradas pela organização, para a página inteira.
+ * Qualquer falha devolve mapa vazio: frase é acessório e nunca derruba a lista.
+ */
+async function frasesDasExecucoes(
+  db: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  linhas: LinhaDeExecucao[],
+  t: (texto: string) => string,
+  fuso: string,
+  tagDeData: string,
+): Promise<Map<string, string>> {
+  const frases = new Map<string, string>();
+  try {
+    const candidatas = linhas.filter((l) => l.agent_id && PONTOS_DE_TURNO_DE_AGENTE.has(l.purpose));
+    if (candidatas.length === 0) return frases;
+
+    const instantes = candidatas.map((l) => Date.parse(l.created_at)).filter((n) => !Number.isNaN(n));
+    if (instantes.length === 0) return frases;
+    const desde = new Date(Math.min(...instantes) - DURACAO_MAXIMA_SEM_FIM_MS - FOLGA_ANTES_MS).toISOString();
+    const ate = new Date(Math.max(...instantes) + FOLGA_ANTES_MS).toISOString();
+
+    const { data, error } = await db
+      .from("ai_agent_runs")
+      .select("agent_id, contact_id, started_at, completed_at, tool_calls")
+      .eq("organization_id", orgId)
+      .in("agent_id", [...new Set(candidatas.map((l) => l.agent_id as string))])
+      .gte("started_at", desde)
+      .lte("started_at", ate)
+      .order("started_at", { ascending: false })
+      .limit(1000);
+    if (error) throw new Error(error.message);
+    const execucoes = (data ?? []) as ExecucaoDoAgente[];
+
+    const execucaoDaChamada = new Map<string, ExecucaoDoAgente>();
+    for (const l of candidatas) {
+      const quando = Date.parse(l.created_at);
+      // A mais recente que já tinha começado (`execucoes` vem da mais nova para a mais velha) e
+      // cuja janela ainda cobre a chamada.
+      const achada = execucoes.find((e) => {
+        if (e.agent_id !== l.agent_id) return false;
+        if (l.contact_id && e.contact_id && l.contact_id !== e.contact_id) return false;
+        const inicio = Date.parse(e.started_at);
+        const fim = e.completed_at ? Date.parse(e.completed_at) : inicio + DURACAO_MAXIMA_SEM_FIM_MS;
+        return quando >= inicio - FOLGA_ANTES_MS && quando <= fim + FOLGA_DEPOIS_MS;
+      });
+      if (achada) execucaoDaChamada.set(l.id, achada);
+    }
+    if (execucaoDaChamada.size === 0) return frases;
+
+    const idsDeEtapa = [
+      ...new Set([...execucaoDaChamada.values()].flatMap((e) => idsDeEtapaDasExecucoes(e.tool_calls))),
+    ];
+    const etapas = new Map<string, string>();
+    if (idsDeEtapa.length > 0) {
+      const { data: etapasLidas, error: erroDasEtapas } = await db
+        .from("crm_stages")
+        .select("id, name")
+        .eq("organization_id", orgId)
+        .in("id", idsDeEtapa);
+      if (erroDasEtapas) logger.warn("runs.frase: nome das etapas indisponível", { err: erroDasEtapas.message });
+      for (const e of (etapasLidas ?? []) as Array<{ id: string; name: string }>) etapas.set(e.id, e.name);
+    }
+
+    for (const [idDaChamada, e] of execucaoDaChamada) {
+      frases.set(idDaChamada, fraseDaExecucao(e.tool_calls, { t, etapas, fuso, tagDeData }));
+    }
+  } catch (err) {
+    logger.warn("runs.frase: frases indisponíveis", { err: err instanceof Error ? err.message : String(err) });
+    return new Map();
+  }
+  return frases;
 }
 
 const filtrosDaQuery = z.object({
@@ -122,7 +225,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   let q = db
     .from("llm_calls")
     .select(
-      "id, purpose, provider, model, status, error_code, error_message, http_status, origem_da_escolha, input_tokens, output_tokens, cost_cents, latency_ms, created_at",
+      "id, purpose, provider, model, status, error_code, error_message, http_status, origem_da_escolha, agent_id, contact_id, input_tokens, output_tokens, cost_cents, latency_ms, created_at",
     )
     .eq("organization_id", org.orgId)
     .order("created_at", { ascending: false })
@@ -142,12 +245,50 @@ export async function GET(req: NextRequest): Promise<Response> {
   const { data, error } = await q;
   if (error) return falhaInterna("query_failed", error);
 
-  const execucoes = ((data ?? []) as LinhaDeExecucao[]).map((l) => {
+  // Nome do agente de cada execução. `llm_calls.agent_id` é nulo nas execuções que não são de um
+  // agente (classificadores, Jev) e nas anteriores à gravação da coluna: ali a tela mostra "—".
+  // A organização filtra também a tabela juntada.
+  const linhasLidas = (data ?? []) as LinhaDeExecucao[];
+  const idsDosAgentes = [...new Set(linhasLidas.map((l) => l.agent_id).filter((id): id is string => !!id))];
+  const nomeDoAgente = new Map<string, string>();
+  if (idsDosAgentes.length > 0) {
+    const { data: agentes } = await db
+      .from("ai_agents")
+      .select("id, name")
+      .eq("organization_id", org.orgId)
+      .in("id", idsDosAgentes);
+    for (const a of (agentes ?? []) as Array<{ id: string; name: string }>) nomeDoAgente.set(a.id, a.name);
+  }
+
+  // Os KPIs "no mês" e "hoje" contam a ORGANIZAÇÃO inteira no banco (count exato, sem puxar linhas),
+  // no fuso dela, e não seguem os filtros de provedor/situação da lista: o resumo da lista tem teto de
+  // `limit` linhas e não serve de total. Falha de contagem devolve `null` (a tela omite o KPI).
+  const agora = new Date();
+  const contar = async (desde: Date): Promise<number | null> => {
+    const { count, error: erroDaContagem } = await db
+      .from("llm_calls")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", org.orgId)
+      .gte("created_at", desde.toISOString());
+    return erroDaContagem ? null : (count ?? 0);
+  };
+  const [noMes, hoje] = await Promise.all([
+    contar(inicioDoMesNoFuso(agora, org.timezone)),
+    contar(inicioDoDiaNoFuso(agora, org.timezone)),
+  ]);
+
+  const fraseDe = await frasesDasExecucoes(db, org.orgId, linhasLidas, t, org.timezone ?? FUSO_PADRAO, tagDeIdioma(normalizarIdioma(authz.user.idioma)));
+
+  const execucoes = linhasLidas.map((l) => {
     const ponto = PONTO_POR_ID.get(l.purpose);
     // As chamadas do Jev sem ponto (os pedidos, a conferência de campo) têm o porquê delas.
     const chamadaSemPonto = [PEDIDOS_DO_CLIENTE, CONFERENCIA_DE_CAMPO].find((c) => c.purpose === l.purpose);
     return {
       ...l,
+      // O que a execução fez, em frase; `null` quando não há execução de agente por trás (a tela
+      // mostra então o ponto, como antes).
+      frase: fraseDe.get(l.id) ?? null,
+      agente_nome: l.agent_id ? (nomeDoAgente.get(l.agent_id) ?? null) : null,
       // O nome de gente do ponto. Sem isto a tela mostraria `flywheel_judge`, e
       // o operador não tem por que saber o que é isso. A chamada do Jev que não
       // é de ponto nenhum (os pedidos do cliente) tem o nome dela.
@@ -207,6 +348,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     resumo: {
       total: execucoes.length,
       erros: erros.length,
+      no_mes: noMes,
+      hoje,
       porCodigo: [...porCodigo.entries()].map(([codigo, quantas]) => ({
         codigo,
         quantas,

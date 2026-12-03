@@ -12,6 +12,8 @@ import type { ModuloOpcional } from "@/lib/instalacao/modulos";
 import { destinosDoAdmin } from "@/lib/admin/navegacao";
 import { secoesDoMenuDaPlataforma, useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
 import { BuscaDoAdmin } from "./BuscaDoAdmin";
+import { ContadorDeIncidentes } from "@/components/admin/redesign/ContadorDeIncidentes";
+import { iniciaisDe } from "@/components/redesign/PlataformaTela";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 
 /**
@@ -31,6 +33,8 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 
 interface AdminSidebarProps {
   userEmail: string;
+  /** Nome da sessão; no redesign o cartão do menu mostra o nome (o e-mail fica no `title`). */
+  userName?: string | null;
   /** Módulos ligados na instalação: decidem as entradas com `modulo`. Padrão: nenhum. */
   modulosLigados?: readonly ModuloOpcional[];
   /** "mobile" = conteúdo desta MESMA navegação dentro do drawer que `AdminShell`
@@ -38,7 +42,7 @@ interface AdminSidebarProps {
   variant?: "desktop" | "mobile";
 }
 
-export function AdminSidebar({ userEmail, variant = "desktop", modulosLigados = [] }: AdminSidebarProps) {
+export function AdminSidebar({ userEmail, userName = null, variant = "desktop", modulosLigados = [] }: AdminSidebarProps) {
   const t = useT();
   const rd = useMarcaDaPlataforma();
   const isMobile = variant === "mobile";
@@ -72,7 +76,10 @@ export function AdminSidebar({ userEmail, variant = "desktop", modulosLigados = 
     // O casco do v49: selo "PLATAFORMA", seções, "Voltar para o CRM" e o cartão
     // do usuário. Mesma lista de telas (`destinosDoAdmin`), só reagrupada.
     const secoes = secoesDoMenuDaPlataforma(destinos);
-    const iniciais = userEmail.replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase();
+    const nomeDoCartao = userName?.trim() || userEmail;
+    const iniciais = userName?.trim()
+      ? iniciaisDe(nomeDoCartao)
+      : userEmail.replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase();
     return (
       <aside
         data-rd-plataforma={rd("menu")}
@@ -150,6 +157,7 @@ export function AdminSidebar({ userEmail, variant = "desktop", modulosLigados = 
                   >
                     <Icon size={18} weight={isActive ? "fill" : "regular"} aria-hidden />
                     <span className="truncate">{t(entrada.rotulo)}</span>
+                    {destino.href === "/admin/incidents" ? <ContadorDeIncidentes /> : null}
                   </Link>
                 );
               })}
@@ -169,7 +177,7 @@ export function AdminSidebar({ userEmail, variant = "desktop", modulosLigados = 
             <span aria-hidden>{iniciais}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate" title={userEmail}>
-                {userEmail}
+                {nomeDoCartao}
               </span>
               <small className="rd-fs-11">{t("Admin da plataforma")}</small>
             </span>

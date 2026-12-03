@@ -57,7 +57,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-import { redesignDaEmpresa, redesignNaRequisicao } from "./chave";
+import { dentroDoCrm, redesignDaEmpresa, redesignNaRequisicao } from "./chave";
 
 beforeEach(() => {
   h.envValor = "desligado";
@@ -135,29 +135,46 @@ describe("redesignNaRequisicao (env × empresa × sessão × falha)", () => {
   });
 
   // Telas públicas: o proxy NÃO renova a sessão nelas (`isPublicPath` → segue
-  // direto). Ler a sessão num Server Component dessas telas pode girar o
-  // refresh token sem conseguir gravar o cookie novo e deslogar a pessoa depois.
-  // Por isso, nelas vale só a chave geral, e a sessão nem é lida.
+  // direto), então a sessão nunca é lida ali. Fora do CRM elas ficam sempre no
+  // novo visual; o que decide é o caminho, não a sessão.
   it.each(["/login", "/legal/privacy", "/403"])(
-    "tela pública (%s) → só a chave geral, sem ler a sessão",
+    "tela pública (%s) → novo visual, sem ler a sessão",
     async (caminho) => {
       h.caminho = caminho;
-      h.settings = { redesign: { ligado: true } };
-      expect(await redesignNaRequisicao()).toBe(false);
+      expect(await redesignNaRequisicao()).toBe(true);
       expect(h.leuUsuario).toBe(0);
     },
   );
-
-  it("tela pública com a chave geral ligada → ligado", async () => {
-    h.caminho = "/login";
-    h.envValor = "ligado";
-    expect(await redesignNaRequisicao()).toBe(true);
-  });
 
   it("sem o cabeçalho de caminho do proxy → desligado, sem ler a sessão", async () => {
     h.caminho = null;
     h.settings = { redesign: { ligado: true } };
     expect(await redesignNaRequisicao()).toBe(false);
     expect(h.leuUsuario).toBe(0);
+  });
+});
+
+describe("fora do CRM (/app) é sempre o novo visual", () => {
+  for (const caminho of ["/admin/tenants", "/login", "/signup", "/forgot-password", "/checkout/x", "/"]) {
+    it(`${caminho} com a empresa DESLIGADA → ligado, sem ler sessão nem banco`, async () => {
+      h.caminho = caminho;
+      h.settings = { redesign: { ligado: false } };
+      expect(await redesignNaRequisicao()).toBe(true);
+      expect(h.leuUsuario).toBe(0);
+      expect(h.leituras).toBe(0);
+    });
+  }
+
+  it("controle: a mesma empresa desligada numa tela do CRM → desligado", async () => {
+    h.caminho = "/app/inbox";
+    h.settings = { redesign: { ligado: false } };
+    expect(await redesignNaRequisicao()).toBe(false);
+  });
+
+  it("só /app e abaixo é CRM: /aplicativo e /admin/app não contam", () => {
+    expect(dentroDoCrm("/app")).toBe(true);
+    expect(dentroDoCrm("/app/inbox")).toBe(true);
+    expect(dentroDoCrm("/aplicativo")).toBe(false);
+    expect(dentroDoCrm("/admin/app")).toBe(false);
   });
 });

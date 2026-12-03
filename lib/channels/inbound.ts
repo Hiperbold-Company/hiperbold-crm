@@ -20,6 +20,8 @@ import { CHANNEL_PROVIDER_SOCIAL } from "./capabilities";
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { capturarLoteDoHistorico } from "@/lib/channels/meta/historico-captura";
+
 import { CHANNEL_PROVIDER_DATAFY, CHANNEL_PROVIDER_UAZAPI, CHANNEL_PROVIDER_ZERNIO } from "./capabilities";
 import { canalGraphParceiroLigado } from "./graph-parceiro/credentials";
 import { graphPartnerRefsDaSessao } from "./graph-parceiro/session";
@@ -86,7 +88,7 @@ export type InboundWebhookOutcome =
        * Quem investiga procura em lugares diferentes, e o segundo significa que
        * o fio mudou — a única causa possível num payload que passou pelo HMAC.
        */
-      code: "unauthorized" | "provider_mismatch" | "invalid_json" | "contrato_violado";
+      code: "unauthorized" | "provider_mismatch" | "invalid_json" | "contrato_violado" | "captura_falhou";
       message: string;
     };
 
@@ -703,6 +705,18 @@ async function datafyInbound(
         channelSessionId: input.session.id,
       });
       desfechos.push(`contato:${r.status}`);
+      continue;
+    }
+    if (e.kind === "history_chunk") {
+      // Histórico do app (coexistência, D-172): só GUARDA o lote; a rodada do cron importa. Mesma
+      // régua de número das outras entradas. Falha ao gravar devolve erro (5xx): o lote não volta.
+      if (e.phoneNumberId !== refs.phoneNumberId) {
+        desfechos.push("outro_numero");
+        continue;
+      }
+      const r = await capturarLoteDoHistorico(admin, { organizationId: orgId, channelSessionId: input.session.id }, e);
+      if (!r.ok) return { ok: false, code: "captura_falhou", message: r.motivo };
+      desfechos.push(r.repetido ? "historico:repetido" : "historico:capturado");
       continue;
     }
     if (e.kind === "message_status") {

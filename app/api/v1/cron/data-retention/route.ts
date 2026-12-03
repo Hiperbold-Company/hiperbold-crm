@@ -52,6 +52,7 @@ import type { NextRequest } from "next/server";
 
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { podarLogDeEmailVencido, type ResultadoDaPodaDoLogDeEmail } from "@/lib/email/log-de-envio-retencao";
 import { BUCKET_DOS_RELATOS } from "@/lib/relatos/regras";
 import { podarRelatosVencidos, type ResultadoDaPodaDosRelatos } from "@/lib/relatos/retencao";
 import { autorizaCron } from "@/lib/auth/cron-auth";
@@ -60,6 +61,8 @@ import { logger } from "@/lib/logger";
 import {
   RETENCAO_ALARMES_DE_GATILHO_DIAS_PADRAO,
   RETENCAO_ALARMES_DE_GATILHO_DIAS_PISO,
+  RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO,
+  RETENCAO_LOTES_DO_HISTORICO_DIAS_PADRAO,
   RETENCAO_AUDITORIA_DIAS_PADRAO,
   RETENCAO_AUDITORIA_DIAS_PISO,
   RETENCAO_CANDIDATOS_GOLDEN_DIAS_PADRAO,
@@ -212,6 +215,20 @@ export interface ResultadoDaRetencao {
   alarmes_de_gatilho_tem_resto: boolean;
   retencao_alarmes_de_gatilho_dias: number;
   /**
+   * As reservas do intervalo «não repetir para o mesmo contato por N horas»
+   * (`automation_rule_contact_window_claims`, migration 1059/1060). O intervalo
+   * máximo é de 720 h (30 dias); a linha com mais de 31 dias já não barra nada.
+   */
+  reservas_do_intervalo_apagadas: number;
+  lotes_reservas_do_intervalo: number;
+  reservas_do_intervalo_tem_resto: boolean;
+  retencao_reservas_do_intervalo_dias: number;
+  /** Os lotes do histórico do app com mais de 30 dias (1090, D-172), processados ou não. */
+  lotes_do_historico_apagados: number;
+  lotes_lotes_do_historico: number;
+  lotes_do_historico_tem_resto: boolean;
+  retencao_lotes_do_historico_dias: number;
+  /**
    * O traço do turno vencido (migration 9021, issue #3201) — uma linha por
    * execução do agente, e a poda de MAIOR volume da rodada depois da telemetria.
    *
@@ -268,7 +285,9 @@ export interface PodaDb {
       | "fn_expurgar_copias_enviadas_vencidas"
       | "fn_expurgar_checkpoints_superados"
       | "fn_expurgar_traco_do_turno_vencido"
-      | "fn_podar_alarmes_de_gatilho",
+      | "fn_podar_alarmes_de_gatilho"
+      | "fn_podar_reservas_do_intervalo"
+      | "fn_podar_lotes_do_historico",
     args: { p_retencao_dias: number; p_limite: number },
   ): Promise<{ data: number | null; error: { message: string } | null }>;
   /**
@@ -338,7 +357,9 @@ async function drenar(
     | "fn_expurgar_copias_enviadas_vencidas"
     | "fn_expurgar_checkpoints_superados"
     | "fn_expurgar_traco_do_turno_vencido"
-    | "fn_podar_alarmes_de_gatilho",
+    | "fn_podar_alarmes_de_gatilho"
+    | "fn_podar_reservas_do_intervalo"
+    | "fn_podar_lotes_do_historico",
   dias: number,
 ): Promise<{ apagadas: number; lotes: number; temResto: boolean }> {
   let apagadas = 0;
@@ -691,6 +712,12 @@ export async function podarHistorico(
   // Os alarmes de gatilho de plano (migration 1009, D-074): a tabela que só
   // crescia. Piso de 90 dias no CORPO da função, como nas irmãs.
   const alarmesDrenados = await executarDreno(falhas, "fn_podar_alarmes_de_gatilho", () => drenar(db, "fn_podar_alarmes_de_gatilho", alarmesDeGatilho.dias), zerado);
+  // As reservas do intervalo por contato (1059/1060): a tabela que só crescia. Prazo fixo de 31 dias
+  // (o intervalo máximo é 30), piso igual no CORPO da função.
+  const reservasDrenadas = await executarDreno(falhas, "fn_podar_reservas_do_intervalo", () => drenar(db, "fn_podar_reservas_do_intervalo", RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO), zerado);
+  // Os lotes do histórico do app (1090, D-172): cópia crua de conversa que só existe para ser
+  // importada. Prazo fixo de 30 dias, processados ou não; piso no CORPO da função.
+  const lotesDoHistoricoDrenados = await executarDreno(falhas, "fn_podar_lotes_do_historico", () => drenar(db, "fn_podar_lotes_do_historico", RETENCAO_LOTES_DO_HISTORICO_DIAS_PADRAO), zerado);
 
   return {
     jobs_apagados: jobs.apagadas,
@@ -755,6 +782,14 @@ export async function podarHistorico(
     lotes_alarmes_de_gatilho: alarmesDrenados.lotes,
     alarmes_de_gatilho_tem_resto: alarmesDrenados.temResto,
     retencao_alarmes_de_gatilho_dias: alarmesDeGatilho.dias,
+    reservas_do_intervalo_apagadas: reservasDrenadas.apagadas,
+    lotes_reservas_do_intervalo: reservasDrenadas.lotes,
+    reservas_do_intervalo_tem_resto: reservasDrenadas.temResto,
+    retencao_reservas_do_intervalo_dias: RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO,
+    lotes_do_historico_apagados: lotesDoHistoricoDrenados.apagadas,
+    lotes_lotes_do_historico: lotesDoHistoricoDrenados.lotes,
+    lotes_do_historico_tem_resto: lotesDoHistoricoDrenados.temResto,
+    retencao_lotes_do_historico_dias: RETENCAO_LOTES_DO_HISTORICO_DIAS_PADRAO,
     retencao_fila_dias: fila.dias,
     retencao_auditoria_dias: auditoria.dias,
     retencao_espelho_dias: espelho.dias,
@@ -856,7 +891,12 @@ export function houveEfeito(resultado: ResultadoDaRetencao): boolean {
     resultado.tracos_apagados > 0 ||
     // Os alarmes de gatilho (1009), pela mesma razão: poda sem trilha é
     // encolhimento silencioso.
-    resultado.alarmes_de_gatilho_apagados > 0
+    resultado.alarmes_de_gatilho_apagados > 0 ||
+    // As reservas do intervalo por contato (1060): linha de controle, mas apagada em volume.
+    resultado.reservas_do_intervalo_apagadas > 0 ||
+    // Os lotes do histórico do app (1090): conversa crua de cliente apagada — poda sem trilha é
+    // encolhimento silencioso.
+    resultado.lotes_do_historico_apagados > 0
   );
 }
 
@@ -1007,6 +1047,32 @@ async function handle(req: NextRequest): Promise<Response> {
     resultado.falhas.push((err instanceof Error ? err.message : String(err)).slice(0, 300));
   }
 
+  // O registro de e-mails enviados (migration 1033): linhas com mais de 90 dias. Falha entra em `falhas`.
+  let emailsLog: ResultadoDaPodaDoLogDeEmail = {
+    emails_log_apagados: 0,
+    emails_log_tem_resto: false,
+    retencao_emails_log_dias: 90,
+  };
+  try {
+    emailsLog = await podarLogDeEmailVencido({
+      async vencidos(antesDe, lote) {
+        const { data, error } = await admin
+          .from("email_send_log")
+          .select("id")
+          .lt("created_at", antesDe)
+          .order("created_at")
+          .limit(lote);
+        return { data: (data ?? null) as { id: string }[] | null, error };
+      },
+      async apagar(ids) {
+        const { data, error } = await admin.from("email_send_log").delete().in("id", ids).select("id");
+        return { data: Array.isArray(data) ? data.length : null, error };
+      },
+    });
+  } catch (err) {
+    resultado.falhas.push((err instanceof Error ? err.message : String(err)).slice(0, 300));
+  }
+
   for (const aviso of resultado.avisos) {
     logger.warn("[data-retention] configuração de retenção ajustada", { aviso, requestId });
   }
@@ -1020,12 +1086,12 @@ async function handle(req: NextRequest): Promise<Response> {
   // a fazer. E o metadata leva as contagens do que JÁ foi apagado — antes, o
   // catch registrava só `{falhou, erro}` e o trabalho que aconteceu sumia.
   const houveFalhaParcial = resultado.falhas.length > 0;
-  if (houveEfeito(resultado) || relatos.relatos_apagados > 0 || houveFalhaParcial) {
+  if (houveEfeito(resultado) || relatos.relatos_apagados > 0 || emailsLog.emails_log_apagados > 0 || houveFalhaParcial) {
     void audit({
       action: "retention.sweep_run",
       organizationId: null,
       bypassedRls: true,
-      metadata: { ...(houveFalhaParcial ? { falhou: true } : {}), ...resultado, ...relatos },
+      metadata: { ...(houveFalhaParcial ? { falhou: true } : {}), ...resultado, ...relatos, ...emailsLog },
       requestId,
     });
   }
@@ -1068,6 +1134,7 @@ async function handle(req: NextRequest): Promise<Response> {
   const corpo = {
     ...resultado,
     ...relatos,
+    ...emailsLog,
     anonimizacoes_examinadas: varredura.examinados,
     anonimizacoes_completadas: varredura.completados.length,
     anonimizacoes_tem_resto: varredura.temResto,

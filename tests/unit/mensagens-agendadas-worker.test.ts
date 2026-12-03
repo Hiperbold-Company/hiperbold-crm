@@ -101,6 +101,7 @@ function montar(opcoes: {
     conversation_participants: opcoes.participantes ?? [],
     meta_templates: opcoes.modelos ?? [],
     scheduled_messages: opcoes.linhas,
+    scheduled_message_envios: [],
     agent_inbox_items: [],
   };
   const banco = criarBancoEmMemoria(tabelas, {
@@ -433,5 +434,93 @@ describe("o lease: linha em envio não vira presa", () => {
     await rodarMensagensAgendadas(admin, AGORA, "req", deps);
     expect(enviados).toEqual([]);
     expect(linha(tabelas, "s1")).toMatchObject({ status: "cancelada", motivo: MOTIVO_OPT_OUT });
+  });
+});
+
+/**
+ * A SÉRIE (migration 1056): a linha é uma só e volta a `agendada` com a próxima
+ * ocorrência; o desfecho de cada vez vai para `scheduled_message_envios`.
+ */
+describe("mensagem agendada que se repete", () => {
+  // 08:59 em Brasília = 11:59Z, toda semana a partir de terça 17/11/2026.
+  const serie = (id: string, extra: Linha = {}) =>
+    agendada(id, {
+      recorrencia: "semanal",
+      intervalo_dias: null,
+      inicio_local: "2026-11-17T08:59",
+      termino_local: null,
+      tz: "America/Sao_Paulo",
+      ...extra,
+    });
+
+  it("enviada: a série volta a `agendada` na semana seguinte e o envio entra no histórico", async () => {
+    const { admin, tabelas } = montar({ linhas: [serie("r1")] });
+    const r = await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(r.enviadas).toBe(1);
+    expect(houveEfeito(r)).toBe(true);
+    expect(enviados).toHaveLength(1);
+    expect(linha(tabelas, "r1")).toMatchObject({
+      status: "agendada",
+      send_at: "2026-11-24T11:59:00.000Z",
+      message_id: null,
+      reservada_em: null,
+    });
+    expect(tabelas.scheduled_message_envios).toEqual([
+      expect.objectContaining({
+        scheduled_message_id: "r1",
+        prevista_para: "2026-11-17T11:59:00Z",
+        status: "enviada",
+        message_id: "msg-1",
+      }),
+    ]);
+
+    // A rodada seguinte, no mesmo minuto, não acha nada vencido: nada sai duas vezes.
+    const segunda = await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(segunda.reservadas).toBe(0);
+    expect(enviados).toHaveLength(1);
+  });
+
+  it("falha de janela pula SÓ aquela vez: a série segue para a próxima", async () => {
+    const { admin, tabelas } = montar({ lastInbound: "2026-11-15T10:00:00Z", linhas: [serie("r1")] });
+    const r = await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(r.falhas).toBe(1);
+    expect(enviados).toEqual([]);
+    expect(linha(tabelas, "r1")).toMatchObject({ status: "agendada", send_at: "2026-11-24T11:59:00.000Z", motivo: null });
+    expect(tabelas.scheduled_message_envios![0]).toMatchObject({ status: "falhou", motivo: MOTIVO_SEM_MODELO });
+  });
+
+  it("opt-out ENCERRA a série: nada mais sai depois", async () => {
+    const { admin, tabelas } = montar({ bloqueado: true, linhas: [serie("r1")] });
+    const r = await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(r.canceladas).toBe(1);
+    expect(linha(tabelas, "r1")).toMatchObject({ status: "cancelada", motivo: MOTIVO_OPT_OUT });
+    expect(tabelas.scheduled_message_envios![0]).toMatchObject({ status: "cancelada", motivo: MOTIVO_OPT_OUT });
+  });
+
+  it("passou do término: a última ocorrência fecha a série com o desfecho dela", async () => {
+    const { admin, tabelas } = montar({ linhas: [serie("r1", { termino_local: "2026-11-20T23:59" })] });
+    await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(linha(tabelas, "r1")).toMatchObject({ status: "enviada", message_id: "msg-1" });
+    expect(tabelas.scheduled_message_envios).toHaveLength(1);
+  });
+
+  it("cron parado: as ocorrências perdidas não saem em rajada, a próxima é a futura", async () => {
+    // Prevista para 3 semanas atrás: sai UMA vez agora e a próxima é a de 24/11.
+    const { admin, tabelas } = montar({
+      linhas: [serie("r1", { send_at: "2026-10-27T11:59:00Z", inicio_local: "2026-10-27T08:59" })],
+    });
+    await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(enviados).toHaveLength(1);
+    expect(linha(tabelas, "r1")).toMatchObject({ status: "agendada", send_at: "2026-11-24T11:59:00.000Z" });
+  });
+
+  it("presa em `enviando` na série: falha SÓ aquela vez e a série segue, sem reenvio", async () => {
+    const velha = new Date(AGORA.getTime() - PRESA_APOS_MS - 60_000).toISOString();
+    const { admin, tabelas } = montar({ linhas: [serie("r1", { status: "enviando", reservada_em: velha })] });
+    const r = await rodarMensagensAgendadas(admin, AGORA, "req", deps);
+    expect(r.presas).toBe(1);
+    expect(enviados).toEqual([]);
+    expect(linha(tabelas, "r1")).toMatchObject({ status: "agendada", send_at: "2026-11-24T11:59:00.000Z" });
+    expect(tabelas.scheduled_message_envios![0]).toMatchObject({ status: "falhou", motivo: MOTIVO_PRESA });
   });
 });

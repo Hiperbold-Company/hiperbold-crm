@@ -56,9 +56,9 @@ function blocoDaFuncao(sql: string, nome: string): string {
 
 /** Toda provisionadora `fn_<modulo>_provisionar()` declarada numa origem. */
 function provisionadoras(sql: string): string[] {
-  return [...sql.matchAll(/^create or replace function public\.(fn_[a-z0-9_]+_provisionar)\(\)/gm)].map(
-    (m) => m[1]!,
-  );
+  return [
+    ...sql.matchAll(/^create or replace function public\.(fn_[a-z0-9_]+_provisionar)\(\)/gm),
+  ].map((m) => m[1]!);
 }
 
 // ---------------------------------------------------------------------------
@@ -77,7 +77,14 @@ describe("D2 — a função provisionadora é a casa do schema do módulo", () =
     expect(corpo).toContain("create table if not exists public.honorarios_parcelas");
     // Fora do corpo (no corpo do dump do baseline) elas não podem aparecer: é a condição 2
     // do dono — quem não instala o módulo não carrega as tabelas dele.
-    const foraDoCorpo = BASELINE.replace(corpo, "");
+    // TODAS as definições saem, não só a primeira: o apêndice redefine a função (1067), e o
+    // corpo de cada redefinição também cria as tabelas — dentro da função, como deve.
+    let foraDoCorpo = BASELINE;
+    let bloco = blocoDaFuncao(foraDoCorpo, "fn_honorarios_provisionar");
+    while (bloco !== "") {
+      foraDoCorpo = foraDoCorpo.replace(bloco, "");
+      bloco = blocoDaFuncao(foraDoCorpo, "fn_honorarios_provisionar");
+    }
     expect(foraDoCorpo).not.toContain("create table if not exists public.honorarios_contratos");
     expect(foraDoCorpo).not.toContain("create table if not exists public.honorarios_parcelas");
   });
@@ -129,13 +136,44 @@ describe("D4 — a provisionadora não recebe escolha de quem chama", () => {
 // D5 — a função termina aplicando as proteções de tabela de organização
 // ---------------------------------------------------------------------------
 describe("D5 — a provisionadora termina na rotina de proteção", () => {
-  it("o corpo chama fn_proteger_modulo_provisionado() no fim", () => {
-    expect(blocoDaFuncao(BASELINE, "fn_honorarios_provisionar")).toContain(
-      "perform public.fn_proteger_modulo_provisionado();",
-    );
+  /** A ÚLTIMA definição no baseline — a que o banco instala. `blocoDaFuncao` lê a primeira. */
+  function ultimaDefinicao(nome: string): string {
+    const inicio = BASELINE.lastIndexOf(`create or replace function public.${nome}(`);
+    if (inicio < 0) return "";
+    const fim = BASELINE.indexOf("create or replace function", inicio + 10);
+    return BASELINE.slice(inicio, fim < 0 ? BASELINE.length : fim);
+  }
+
+  it("a origem (0480) chamava fn_proteger_modulo_provisionado(), e a rotina continua sem parâmetro", () => {
     expect(MIG_0480).toContain("perform public.fn_proteger_modulo_provisionado();");
-    // A rotina em si é da onda 1 (#1178 / 0325) e continua sem parâmetro.
-    expect(BASELINE).toContain("create or replace function public.fn_proteger_modulo_provisionado()");
+    // A rotina em si é da onda 1 (#1178 / 0325) e continua sem parâmetro: a varredura global segue
+    // nos blocos do topo do baseline que o update.sh reaplica.
+    expect(BASELINE).toContain(
+      "create or replace function public.fn_proteger_modulo_provisionado()",
+    );
+  });
+
+  it("a ÚLTIMA definição protege só as tabelas do módulo, sem a varredura global (1063/1067/1070)", () => {
+    // A varredura global refazia as policies de ~84 tabelas do núcleo com AccessExclusiveLock e
+    // estourava o statement_timeout da instalação pela tela. A proteção D5 continua na MESMA
+    // transação, só que no corpo e só nas tabelas que a função cria.
+    for (const nome of ["fn_honorarios_provisionar", "fn_financeiro_provisionar"]) {
+      const corpo = ultimaDefinicao(nome);
+      expect(corpo, nome).not.toContain("perform public.fn_proteger_modulo_provisionado();");
+      expect(corpo, nome).toContain("support_write_insert");
+      expect(corpo, nome).toContain("perform public.fn_aplicar_trava_de_modulo_inativo();");
+      expect(corpo, nome).toContain(
+        "revoke truncate, references, trigger on public.%I from anon, authenticated",
+      );
+    }
+    const cadencias = ultimaDefinicao("fn_cadencias_provisionar");
+    expect(cadencias).not.toContain("perform public.fn_proteger_modulo_provisionado();");
+    expect(cadencias).toContain("enable row level security");
+    const compilar = ultimaDefinicao("fn_modulo_dados_compilar");
+    expect(compilar).not.toContain("perform public.fn_proteger_modulo_provisionado();");
+    // O nome da policy vai por %I (o slug do objeto aceita hífen).
+    expect(compilar).toContain("'tenant_isolation_' || v_tabela || '_all'");
+    expect(compilar).not.toContain("tenant_isolation_%s_all");
   });
 });
 
@@ -144,8 +182,12 @@ describe("D5 — a provisionadora termina na rotina de proteção", () => {
 // ---------------------------------------------------------------------------
 describe("D6 — reaplicar é explícito e falha alto", () => {
   it("as duas rotinas da reaplicação existem no baseline", () => {
-    expect(BASELINE).toContain("create or replace function public.fn_reaplicar_modulos_instalados()");
-    expect(BASELINE).toContain("create or replace function public.fn_conferir_modulos_instalados()");
+    expect(BASELINE).toContain(
+      "create or replace function public.fn_reaplicar_modulos_instalados()",
+    );
+    expect(BASELINE).toContain(
+      "create or replace function public.fn_conferir_modulos_instalados()",
+    );
   });
 
   it("a conferência NÃO repete o motivo original — senão o kit engole o erro como benigno", () => {
@@ -211,7 +253,9 @@ describe("D8 — a anonimização alcança as seções de módulo declaradas", (
   it("a tabela do registro e a função do gatilho existem nas DUAS origens (tripla)", () => {
     for (const origem of [BASELINE, MIG_0485]) {
       expect(origem).toContain("create table if not exists public.modulo_secoes_lgpd");
-      expect(origem).toContain("create or replace function public.fn_lgpd_redigir_secoes_de_modulo()");
+      expect(origem).toContain(
+        "create or replace function public.fn_lgpd_redigir_secoes_de_modulo()",
+      );
       expect(origem).toContain("create trigger trg_lgpd_secoes_de_modulo");
       expect(origem).toContain(
         "revoke execute on function public.fn_lgpd_redigir_secoes_de_modulo() from public, anon, authenticated",
@@ -239,13 +283,16 @@ describe("D8 — a anonimização alcança as seções de módulo declaradas", (
 
   it("o gatilho é a virada de is_anonymized em contacts, e sem parâmetro (D4)", () => {
     for (const origem of [BASELINE, MIG_0485]) {
-      const gatilho = /create trigger trg_lgpd_secoes_de_modulo[\s\S]{0,400}?fn_lgpd_redigir_secoes_de_modulo/.exec(
-        origem,
-      )?.[0];
+      const gatilho =
+        /create trigger trg_lgpd_secoes_de_modulo[\s\S]{0,400}?fn_lgpd_redigir_secoes_de_modulo/.exec(
+          origem,
+        )?.[0];
       expect(gatilho, "trigger não encontrado").toBeTruthy();
       expect(gatilho).toContain("after update of is_anonymized on public.contacts");
       expect(gatilho).toContain("when (new.is_anonymized and not old.is_anonymized)");
-      expect(origem).toContain("create or replace function public.fn_lgpd_redigir_secoes_de_modulo()");
+      expect(origem).toContain(
+        "create or replace function public.fn_lgpd_redigir_secoes_de_modulo()",
+      );
       expect(origem).not.toContain("function public.fn_lgpd_redigir_secoes_de_modulo(p_");
     }
   });

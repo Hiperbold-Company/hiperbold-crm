@@ -47,6 +47,7 @@ vi.mock("@/hooks/ai/useSkills", () => ({
   useInstallSkill: () => ({ mutate: vi.fn(), isPending: false }),
   useUninstallSkill: () => ({ mutate: vi.fn(), isPending: false }),
   useImportSkill: () => ({ mutate: vi.fn(), isPending: false }),
+  useLigarSkill: () => ({ mutate: vi.fn(), isPending: false }),
   // Exportes que `./_components/EditorDeSkill` importa do mesmo módulo.
   useSkill: () => ({ data: undefined, isLoading: false }),
   useSalvarSkill: () => ({ mutate: vi.fn(), isPending: false }),
@@ -57,6 +58,17 @@ vi.mock("@/hooks/ai/useSkills", () => ({
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({ usePermission: () => true }));
+vi.mock("@/hooks/ai/useConfirmacoesDeFerramenta", () => ({
+  useFerramentasDeConfirmacao: (inicial?: unknown) => ({ data: inicial }),
+  useMarcarConfirmacao: () => ({ mutate: vi.fn(), isPending: false }),
+  useConfirmacoesDeFerramenta: () => ({ data: undefined }),
+  useDecidirConfirmacao: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+// A chave das ferramentas (Leva 4, 1050) vive em outro hook; esta tela só mede o aviso de versão.
+vi.mock("@/hooks/ai/useFerramentasDaIa", () => ({
+  useLigarFerramenta: () => ({ mutate: vi.fn(), isPending: false }),
+  useUltimasExecucoes: () => ({ data: undefined, isLoading: true, isError: false }),
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/feedback/ApiErrorToast", () => ({ showApiError: vi.fn() }));
 

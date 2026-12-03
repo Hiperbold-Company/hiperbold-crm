@@ -29,6 +29,7 @@ import { useBulkAction } from "@/hooks/kanban/useBulkAction";
 import { resolveVocabulary } from "@/lib/kanban/vocabulary";
 import type { PipelineVocabulary, Stage } from "@/lib/kanban/types";
 import { LoseLeadDialog } from "./LoseLeadDialog";
+import { LevarLoteParaOutroFunilDialog } from "./LevarLoteParaOutroFunilDialog";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 
 interface BulkActionBarProps {
@@ -52,6 +53,8 @@ interface BulkActionBarProps {
    */
   tagsExistentes: string[];
   onClear: () => void;
+  /** O título do card — o resultado de "levar para outro funil" nomeia quem ficou. */
+  tituloDe?: (leadId: string) => string | undefined;
 }
 
 export function BulkActionBar({
@@ -61,7 +64,9 @@ export function BulkActionBar({
   vocabulary,
   tagsExistentes,
   onClear,
+  tituloDe,
 }: BulkActionBarProps) {
+  const [outroFunilOpen, setOutroFunilOpen] = useState(false);
   const t = useT();
   const user = useUser();
   const activeOrg = useActiveOrg();
@@ -117,13 +122,16 @@ export function BulkActionBar({
 
   // Esc to clear selection
   useEffect(() => {
-    if (selectedIds.length === 0) return;
+    // Com "levar para outro funil" aberto, o Esc é do diálogo: limpar a
+    // seleção desmontaria a barra (e o diálogo) no meio do lote, e o
+    // resultado — quem foi recusado e por quê — sumiria sem ser lido.
+    if (selectedIds.length === 0 || outroFunilOpen) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClear();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [selectedIds.length, onClear]);
+  }, [selectedIds.length, onClear, outroFunilOpen]);
 
   if (selectedIds.length === 0) return null;
 
@@ -283,6 +291,17 @@ export function BulkActionBar({
                   {s.name}
                 </DropdownMenuItem>
               ))}
+              {/* Outro FUNIL fica no mesmo menu ("para onde vai?") e sob o MESMO
+                  gate (`negocios.mover`, que o `viewer` nunca tem). Cada negócio
+                  passa pela rota de um card só (`/leads/[id]/clone`), que confere
+                  papel, organização, visibilidade e grava a auditoria dele. */}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                data-testid="lote-outro-funil"
+                onClick={() => setOutroFunilOpen(true)}
+              >
+                {t("Outro funil…")}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -453,6 +472,18 @@ export function BulkActionBar({
           quantidade={selectedIds.length}
           onConfirm={runLose}
           submitting={bulk.isPending}
+        />
+      )}
+
+      {/* Só monta aberto: fechado, não há por que consultar os destinos. */}
+      {outroFunilOpen && (
+        <LevarLoteParaOutroFunilDialog
+          open
+          onOpenChange={setOutroFunilOpen}
+          pipelineId={pipelineId}
+          leadIds={selectedIds}
+          tituloDe={tituloDe}
+          onConcluido={onClear}
         />
       )}
     </>

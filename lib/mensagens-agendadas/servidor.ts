@@ -21,22 +21,25 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { linhaDoEspelho } from "@/lib/channels/linha-do-espelho";
 import { lerConteudo } from "@/lib/channels/template-conteudo";
+import { fusoDaOrganizacao } from "@/lib/automation/cron-de-data";
 
 import {
   canalTemModelo,
   exigenciaAoAgendar,
   horarioValido,
   MAX_PENDENTES_POR_CONVERSA,
+  MAX_SERIES_POR_CONVERSA,
   MAX_PENDENTES_POR_USUARIO,
   type ExigenciaAoAgendar,
   type ModeloDaAgendada,
   type ModeloEscolhido,
   type StatusDaAgendada,
 } from "./regras";
+import { motivoRegraInvalida, paredeDe, type RecorrenciaDaAgendada } from "./recorrencia";
 import { MENSAGEM_HORARIO_INVALIDO } from "./textos";
 
 export const COLUNAS_DA_AGENDADA =
-  "id, organization_id, conversation_id, contact_id, channel_session_id, created_by, body, template, send_at, status, motivo, message_id, adiada_ate, reservada_em, concluida_em, created_at, updated_at";
+  "id, organization_id, conversation_id, contact_id, channel_session_id, created_by, body, template, send_at, status, motivo, message_id, adiada_ate, reservada_em, concluida_em, recorrencia, intervalo_dias, inicio_local, termino_local, tz, created_at, updated_at";
 
 export interface LinhaDaAgendada {
   id: string;
@@ -54,8 +57,37 @@ export interface LinhaDaAgendada {
   adiada_ate: string | null;
   reservada_em: string | null;
   concluida_em: string | null;
+  /** A série (migration 1056). `nenhuma` = envio único; na série, `send_at` é a PRÓXIMA ocorrência. */
+  recorrencia?: RecorrenciaDaAgendada;
+  intervalo_dias?: number | null;
+  inicio_local?: string | null;
+  termino_local?: string | null;
+  tz?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** O que a linha grava da série. `null` = envio único. */
+export interface SerieParaGravar {
+  recorrencia: RecorrenciaDaAgendada;
+  intervalo_dias: number | null;
+  inicio_local: string;
+  termino_local: string | null;
+  tz: string;
+}
+
+/** As colunas da série para o INSERT/UPDATE: `nenhuma` limpa as outras. */
+export function colunasDaSerie(serie: SerieParaGravar | null): Record<string, unknown> {
+  if (!serie) {
+    return { recorrencia: "nenhuma", intervalo_dias: null, inicio_local: null, termino_local: null, tz: null };
+  }
+  return {
+    recorrencia: serie.recorrencia,
+    intervalo_dias: serie.recorrencia === "a_cada_n_dias" ? serie.intervalo_dias : null,
+    inicio_local: serie.inicio_local,
+    termino_local: serie.termino_local,
+    tz: serie.tz,
+  };
 }
 
 export interface ConversaDoAgendamento {
@@ -109,7 +141,8 @@ export interface RecusaDoAgendamento {
     | "modelo_sem_canal"
     | "modelo_nao_aprovado"
     | "limite_da_conversa"
-    | "limite_do_usuario";
+    | "limite_do_usuario"
+    | "limite_de_series";
   /** Chave do dicionário (pt-BR). A rota traduz. */
   mensagem: string;
 }
@@ -122,6 +155,8 @@ export const MENSAGEM_MODELO_NAO_APROVADO =
   "Este modelo não está aprovado na conexão desta conversa. Escolha um modelo aprovado.";
 export const MENSAGEM_LIMITE_DA_CONVERSA =
   "Esta conversa já tem 20 mensagens agendadas para sair. Cancele uma antes de agendar outra.";
+export const MENSAGEM_LIMITE_DE_SERIES =
+  "Esta conversa já tem 3 mensagens que se repetem. Cancele a repetição de uma antes de criar outra.";
 export const MENSAGEM_LIMITE_DO_USUARIO =
   "Você já tem 200 mensagens agendadas para sair. Cancele alguma antes de agendar outra.";
 
@@ -190,7 +225,14 @@ export async function modeloAprovadoDaConexao(
  */
 export async function conferirTetoDePendentes(
   servico: SupabaseClient,
-  entrada: { organizationId: string; conversationId: string; userId: string },
+  entrada: {
+    organizationId: string;
+    conversationId: string;
+    userId: string;
+    serie?: boolean;
+    /** Edição que vira série: só o teto de séries vale, e a própria linha não entra na conta. */
+    editandoId?: string;
+  },
 ): Promise<Leitura<RecusaDoAgendamento | null>> {
   const contar = async (coluna: "conversation_id" | "created_by", valor: string) => {
     const { count, error } = await servico
@@ -203,11 +245,28 @@ export async function conferirTetoDePendentes(
     return count ?? 0;
   };
   try {
-    if ((await contar("conversation_id", entrada.conversationId)) >= MAX_PENDENTES_POR_CONVERSA) {
-      return { ok: true, valor: { codigo: "limite_da_conversa", mensagem: MENSAGEM_LIMITE_DA_CONVERSA } };
+    if (!entrada.editandoId) {
+      if ((await contar("conversation_id", entrada.conversationId)) >= MAX_PENDENTES_POR_CONVERSA) {
+        return { ok: true, valor: { codigo: "limite_da_conversa", mensagem: MENSAGEM_LIMITE_DA_CONVERSA } };
+      }
+      if ((await contar("created_by", entrada.userId)) >= MAX_PENDENTES_POR_USUARIO) {
+        return { ok: true, valor: { codigo: "limite_do_usuario", mensagem: MENSAGEM_LIMITE_DO_USUARIO } };
+      }
     }
-    if ((await contar("created_by", entrada.userId)) >= MAX_PENDENTES_POR_USUARIO) {
-      return { ok: true, valor: { codigo: "limite_do_usuario", mensagem: MENSAGEM_LIMITE_DO_USUARIO } };
+    if (entrada.serie) {
+      let consulta = servico
+        .from("scheduled_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", entrada.organizationId)
+        .eq("conversation_id", entrada.conversationId)
+        .neq("recorrencia", "nenhuma")
+        .in("status", ["agendada", "enviando"]);
+      if (entrada.editandoId) consulta = consulta.neq("id", entrada.editandoId);
+      const { count, error } = await consulta;
+      if (error) throw error;
+      if ((count ?? 0) >= MAX_SERIES_POR_CONVERSA) {
+        return { ok: true, valor: { codigo: "limite_de_series", mensagem: MENSAGEM_LIMITE_DE_SERIES } };
+      }
     }
     return { ok: true, valor: null };
   } catch (erro) {
@@ -225,6 +284,8 @@ export async function inserirAgendada(
     body: string;
     sendAt: Date;
     modelo: ModeloDaAgendada | null;
+    /** A série (migration 1056). Ausente ou `null` = envio único. */
+    serie?: SerieParaGravar | null;
     agora: Date;
   },
 ): Promise<Leitura<LinhaDaAgendada>> {
@@ -242,6 +303,7 @@ export async function inserirAgendada(
       template: entrada.modelo,
       send_at: entrada.sendAt.toISOString(),
       status: "agendada",
+      ...colunasDaSerie(entrada.serie ?? null),
       created_at: agoraIso,
       updated_at: agoraIso,
     })
@@ -309,10 +371,16 @@ export async function editarAgendada(
     id: string;
     vistoEm: string;
     patch: { body?: string; send_at?: string; template?: ModeloDaAgendada | null };
+    /** Trocar a repetição (migration 1056): `null` = vira envio único. Ausente = não mexe. */
+    serie?: SerieParaGravar | null;
     agora: Date;
   },
 ): Promise<DesfechoDaEscrita> {
-  const patch: Record<string, unknown> = { ...entrada.patch, updated_at: entrada.agora.toISOString() };
+  const patch: Record<string, unknown> = {
+    ...entrada.patch,
+    ...(entrada.serie !== undefined ? colunasDaSerie(entrada.serie) : {}),
+    updated_at: entrada.agora.toISOString(),
+  };
   if (entrada.patch.send_at !== undefined) patch.adiada_ate = null;
   const { data, error } = await servico
     .from("scheduled_messages")
@@ -351,4 +419,35 @@ export async function cancelarAgendada(
   if (error) return { tipo: "erro", erro: error };
   if (!data) return { tipo: "conflito" };
   return { tipo: "ok", linha: data as unknown as LinhaDaAgendada };
+}
+
+export const MENSAGEM_REPETICAO_INVALIDA =
+  "A repetição escolhida não é válida. Confira o intervalo e a data de término.";
+
+/**
+ * A série a gravar a partir do que a tela escolheu (migration 1056). O início é
+ * o horário do envio, em hora de parede no fuso da organização; o término é o
+ * último minuto do dia escolhido. `null` = envio único. `erro` = regra inválida.
+ */
+export function montarSerie(
+  repeticao: { recorrencia: RecorrenciaDaAgendada; intervalo_dias?: number | null; termino?: string | null } | null | undefined,
+  sendAt: Date,
+  tz: string,
+): { ok: true; serie: SerieParaGravar | null } | { ok: false } {
+  if (!repeticao || repeticao.recorrencia === "nenhuma") return { ok: true, serie: null };
+  const serie: SerieParaGravar = {
+    recorrencia: repeticao.recorrencia,
+    intervalo_dias: repeticao.recorrencia === "a_cada_n_dias" ? (repeticao.intervalo_dias ?? null) : null,
+    inicio_local: paredeDe(sendAt, tz),
+    termino_local: repeticao.termino ? `${repeticao.termino}T23:59` : null,
+    tz,
+  };
+  if (motivoRegraInvalida(serie)) return { ok: false };
+  return { ok: true, serie };
+}
+
+/** O fuso da organização (o da série). Falha de leitura vira o padrão do produto, como em `fusoDaOrganizacao`. */
+export async function lerFusoDaOrganizacao(servico: SupabaseClient, organizationId: string): Promise<string> {
+  const { data } = await servico.from("organizations").select("timezone").eq("id", organizationId).maybeSingle();
+  return fusoDaOrganizacao((data as { timezone?: string | null } | null)?.timezone ?? null);
 }

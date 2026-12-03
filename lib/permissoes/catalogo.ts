@@ -93,7 +93,8 @@ export const CAPACIDADES = [
     liberavel: ["manager", "agent"],
   },
   {
-    // POST /api/v1/leads/[id]/move, /win e /lose.
+    // POST /api/v1/leads/[id]/move, /win, /lose e /clone (levar para outro
+    // funil encerra a origem como perdida — o mesmo efeito do /lose).
     chave: "negocios.mover",
     categoria: "Pipeline",
     rotulo: "Mover negócios entre etapas",

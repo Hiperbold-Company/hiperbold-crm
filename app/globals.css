@@ -2830,6 +2830,24 @@
 [data-redesign="ligado"] [data-rd-chat="contato-dados"] > h3 {
   margin-bottom: 2px;
 }
+/* Fase 2: "Anotações do cliente" na ficha, na linguagem da nota interna do
+   v49 (mesmos tons) e no 13px das peças da ficha. */
+[data-redesign="ligado"] [data-rd-chat="anotacao-texto"] {
+  padding: 10px 12px;
+  border-color: var(--rd-chat-nota-borda);
+  border-radius: 8px;
+  background: var(--rd-chat-nota-bg);
+  color: var(--rd-chat-nota-fg);
+  font-size: 13px;
+  line-height: 1.45;
+}
+[data-redesign="ligado"] [data-rd-chat="anotacao-campo"] {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-chat="anotacao-nova"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--rd-chat-foco);
+}
 [data-redesign="ligado"] [data-rd-chat="tag-nova"]:focus-visible,
 [data-redesign="ligado"] [data-rd-chat="campos-do-funil"] > summary:focus-visible {
   outline: none;
@@ -2854,6 +2872,10 @@
 [data-redesign="ligado"] [data-rd-chat="abas"] > *,
 [data-redesign="ligado"] [data-rd-chat="seletores"] > * {
   flex: none;
+}
+/* O "Status" entra na faixa com a altura das outras cápsulas (32 px). */
+[data-redesign="ligado"] [data-rd-chat="seletores"] > [data-filtro-status] {
+  height: 32px;
 }
 
 /* ---- Onda 3: "Mais ações" do cabeçalho da conversa --------------------
@@ -3155,6 +3177,22 @@
   justify-content: flex-start;
   width: 100%;
   border-color: transparent;
+}
+/* Fase 3: a linha de filtros rola de lado no computador (overflow-x: auto),
+   e isso cortava a lista do "⋯" inteira — Compacta e Cor na coluna ficavam
+   inalcançáveis. Aberta, a linha deixa a lista sair. */
+[data-redesign="ligado"] [data-rd-pipeline="filtros"]:has([data-rd-pipeline="mais-acoes"][open]) {
+  overflow: visible;
+}
+/* Os interruptores da lista (aria-pressed) mostram quando estão ligados. */
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes-lista"] button[aria-pressed="true"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-pipeline="mais-acoes-lista"] button[aria-pressed="true"]::after {
+  content: "✓";
+  margin-left: auto;
 }
 
 /* ---- Quadro e colunas --------------------------------------------------- */
@@ -3815,6 +3853,60 @@
 }
 [data-redesign="ligado"] [data-rd-contatos="dados"] {
   font-size: 14px;
+}
+
+/* ---- Documento do titular (ficha e edição): etiqueta, ação e motivo ---- */
+[data-redesign="ligado"] span[data-rd-documento="etiqueta"] {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+[data-redesign="ligado"] button[data-rd-documento="acao"] {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  color: var(--color-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] button[data-rd-documento="acao"]:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+[data-redesign="ligado"] form[data-rd-documento="motivo"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] form[data-rd-documento="motivo"] > * {
+  margin-top: 0;
+}
+[data-redesign="ligado"] form[data-rd-documento="motivo"] > label {
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-redesign="ligado"] form[data-rd-documento="motivo"] > input {
+  height: 38px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-background);
+  font-size: 14px;
+}
+[data-redesign="ligado"] form[data-rd-documento="motivo"] > span:last-child {
+  justify-content: flex-end;
 }
 
 /* ---- Campanhas: filtro sem caixa, lista de cartões (.linha) ----------- */
@@ -6149,6 +6241,7 @@
   color: var(--color-text);
 }
 [data-redesign="ligado"] [data-rd-agenda="celular-cartao"] {
+  position: relative; /* âncora do ponto da cor do tipo */
   display: flex;
   align-items: stretch;
   gap: 12px;
@@ -6482,6 +6575,53 @@
   color: var(--color-accent);
   font-weight: 600;
   box-shadow: none;
+}
+
+/* ---- Período personalizado: campo do v49 e faixa no calendário --------- */
+[data-redesign="ligado"] button[data-rd-periodo="campo"] {
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-background);
+  font-size: 14px;
+}
+[data-redesign="ligado"] button[data-rd-periodo="campo"]:hover {
+  background: var(--color-background);
+  border-color: var(--color-accent);
+}
+[data-redesign="ligado"] button[data-rd-periodo="campo"]:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-periodo="calendario"] {
+  border-radius: 12px;
+}
+/* Sem vão entre as colunas: a faixa vira uma barra contínua. */
+[data-redesign="ligado"] [data-rd-periodo="calendario"] div:has(> button[data-dia]) {
+  column-gap: 0;
+}
+[data-redesign="ligado"] [data-rd-periodo="calendario"] button[data-faixa] {
+  border-radius: 0;
+}
+[data-redesign="ligado"] [data-rd-periodo="calendario"] button[data-faixa="meio"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-periodo="calendario"] button[data-faixa="inicio"] {
+  border-radius: 8px 0 0 8px;
+  background: var(--color-accent);
+  color: #ffffff;
+}
+[data-redesign="ligado"] [data-rd-periodo="calendario"] button[data-faixa="fim"] {
+  border-radius: 0 8px 8px 0;
+  background: var(--color-accent);
+  color: #ffffff;
+}
+/* Um dia só (ou o primeiro clique): a ponta é redonda dos dois lados. */
+[data-redesign="ligado"] [data-rd-periodo="calendario"] button[data-faixa="inicio"]:not(:has(~ button[data-faixa])) {
+  border-radius: 8px;
 }
 
 /* ---- Cartões de indicador: número grande + rótulo ---------------------- */
@@ -7650,6 +7790,39 @@
   fill: var(--color-border-strong);
   opacity: 0.5;
 }
+/* ── Fase 8: painel do gatilho do follow-up (v49: painel de 360px, rótulo 13/500) ──
+   As opções extras ("mover ao responder", filtro de funil e etiqueta) ficam num
+   bloco próprio, separado do campo principal por um fio — antes o rótulo colava
+   no texto de ajuda de cima e parecia continuação dele. */
+[data-redesign="ligado"] [data-rd-gatilho="painel"] {
+  width: 22.5rem;
+  max-width: calc(100vw - 32px);
+}
+[data-redesign="ligado"] [data-rd-gatilho="painel"] label {
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-gatilho="opcao"],
+[data-redesign="ligado"] [data-rd-regras="limite"] {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+/* Regras antigas: o limite por contato. A ajuda do checkbox alinha com o texto
+   dele (16px da caixa + 8px de espaço), e não com a borda. */
+[data-redesign="ligado"] [data-rd-regras="limite"]:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  display: grid;
+  gap: 4px;
+}
+[data-redesign="ligado"] [data-rd-regras="limite"] > label:first-child {
+  margin-top: 0;
+}
+[data-redesign="ligado"] [data-rd-regras="limite"] > label:first-child + p {
+  padding-left: 24px;
+}
 /* ── Onda 4: rótulo do papel em cima do título (Quando / Se / Então) ── */
 /* O rótulo fica acima da caixa, fora do fluxo: não soma altura (ver o cartão). */
 [data-redesign="ligado"] [data-rd-editor="papel"] {
@@ -7667,6 +7840,498 @@
   color: var(--rd-papel);
 }
 /* redesign: editor — fim ─────────────────────── */
+
+/* ── Fase 9: editor de cadências no v49 (EditorAutomacao) ──
+   O construtor de cadências não usa o ReactFlow: é uma árvore de cartões em
+   HTML. Com a chave ligada, cada peça ganha `data-rd-cadencia` e estas regras
+   dão o mesmo desenho da automação: barra de 64px, nome em 17/700, estado em
+   etiqueta, cartões brancos com a faixa do papel em cima e o painel lateral de
+   360px. Desligada, nenhuma marca existe e nada aqui casa. */
+[data-redesign="ligado"] [data-rd-cadencia="editor"] {
+  border-radius: 12px;
+  border-color: var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-cadencia="barra"] {
+  min-height: 64px;
+  gap: 12px;
+  padding: 0 20px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="voltar"] {
+  flex: none;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencia="voltar"]:hover {
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-cadencia="separador"] {
+  flex: none;
+  width: 1px;
+  height: 24px;
+  overflow: hidden;
+  font-size: 0;
+  background: var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-cadencia="titulo"] {
+  flex: 0 1 auto;
+  field-sizing: content;
+  min-width: 160px;
+  max-width: 440px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-cadencia="titulo"]:hover:not(:disabled),
+[data-redesign="ligado"] [data-rd-cadencia="titulo"]:focus {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-cadencia="estado"] {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencia="estado"][data-rd-estado="ativa"] {
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="estado"][data-rd-estado="pausada"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+/* O estado empurra as ações para a direita, como o espaçador do protótipo. */
+[data-redesign="ligado"] [data-rd-cadencia="estado"] {
+  margin-right: auto;
+}
+
+/* Abas alinhadas à esquerda, com a mesma margem da barra. */
+[data-redesign="ligado"] [data-rd-cadencia="abas"] {
+  justify-content: flex-start;
+  gap: 24px;
+  padding: 0 20px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="abas"] > button {
+  height: 46px;
+  padding: 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-cadencia="aviso"] {
+  padding: 10px 20px;
+  font-size: 13px;
+  text-align: left;
+}
+
+/* Tela: fundo do app com os pontos suaves do editor de automação. */
+[data-redesign="ligado"] [data-rd-cadencia="tela"] {
+  background-color: var(--color-bg);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-border-strong) 50%, transparent) 1px,
+    transparent 1px
+  );
+}
+[data-redesign="ligado"] [data-rd-cadencia="zoom"] button {
+  border-radius: 8px;
+}
+
+/* ── Cartões: brancos, raio 12, borda forte, faixa de 3px na cor do papel ── */
+/* `:where()` deixa esta regra leve: o papel, a seleção e o erro, logo abaixo,
+   precisam vencê-la. */
+[data-redesign="ligado"]
+  :where(
+    [data-rd-cadencia="no-quando"],
+    [data-rd-cadencia="no-entao"],
+    [data-rd-cadencia="no-espera"],
+    [data-rd-cadencia="no-se"],
+    [data-rd-cadencia="no-fim"]
+  ) {
+  --rd-papel: var(--color-accent);
+  --rd-papel-suave: var(--color-accent-soft);
+  border-radius: 12px;
+  border: 1px solid var(--color-border-strong);
+  border-top-color: var(--rd-papel);
+  background: var(--color-surface);
+  box-shadow:
+    inset 0 2px 0 var(--rd-papel),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-se"] {
+  --rd-papel: var(--color-warning);
+  --rd-papel-suave: var(--color-warning-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-entao"] {
+  --rd-papel: var(--color-success);
+  --rd-papel-suave: var(--color-success-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-espera"] {
+  --rd-papel: var(--color-info);
+  --rd-papel-suave: var(--color-info-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-fim"] {
+  --rd-papel: var(--color-error);
+  --rd-papel-suave: var(--color-error-bg);
+}
+/* Selecionado: anel na cor de destaque. Com problema: a borda de erro de sempre.
+   `class~=` (a palavra inteira): o corpo e o gatilho têm `focus-visible:ring-accent-500`. */
+[data-redesign="ligado"] [data-rd-cadencia^="no-"][class~="ring-accent-500"] {
+  border-color: var(--color-accent);
+  box-shadow:
+    inset 0 2px 0 var(--color-accent),
+    0 0 0 4px var(--color-accent-soft);
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+[data-redesign="ligado"] [data-rd-cadencia^="no-"][class~="border-error"] {
+  border-color: var(--color-error);
+  border-top-color: var(--color-error);
+  box-shadow:
+    inset 0 2px 0 var(--color-error),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+}
+/* Selecionado e com problema: o halo fica na cor do erro, sem misturar com o destaque. */
+[data-redesign="ligado"] [data-rd-cadencia^="no-"][class~="border-error"][class~="ring-accent-500"] {
+  box-shadow:
+    inset 0 2px 0 var(--color-error),
+    0 0 0 4px var(--color-error-bg);
+}
+/* Foco por teclado: a sombra fixa do cartão anularia o anel do Tailwind (CSS sem
+   camada vence a utility), então o foco é desenhado aqui. */
+[data-redesign="ligado"] [data-rd-cadencia^="no-"]:is(button):focus-visible {
+  border-color: var(--color-accent);
+  box-shadow:
+    inset 0 2px 0 var(--color-accent),
+    0 0 0 3px var(--color-accent-soft);
+}
+
+/* Cabeçalho do cartão = o rótulo do tipo do v49: 11/700 em maiúsculas, na cor
+   do papel, com o ícone numa pastilha suave. Sem a faixa colorida antiga. */
+[data-redesign="ligado"] [data-rd-cadencia="no-cabecalho"] {
+  gap: 8px;
+  padding: 12px 14px 2px;
+  border-bottom: 0;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--rd-papel);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-cabecalho"] > svg {
+  box-sizing: content-box;
+  flex: none;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--rd-papel-suave);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-acoes"] {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-acoes"]:hover {
+  color: var(--color-text);
+}
+/* Corpo: o resumo vira o título do cartão (15/600), à esquerda. */
+[data-redesign="ligado"] [data-rd-cadencia="no-corpo"] {
+  padding: 6px 14px 14px;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-corpo"] > span + span {
+  font-size: 13px;
+  font-weight: 400;
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-corpo"]:hover {
+  background: transparent;
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-erro"] {
+  padding: 8px 14px;
+  font-size: 12px;
+}
+/* Gatilho: o mesmo cartão, com o papel "Quando". */
+[data-redesign="ligado"] [data-rd-cadencia="no-quando"] > div:last-child {
+  padding: 8px 14px 14px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-quando"] > div:last-child > div {
+  border-radius: 8px;
+}
+/* Fim: cartão baixo, com o ícone na cor do papel. */
+[data-redesign="ligado"] [data-rd-cadencia="no-fim"] {
+  padding: 12px 14px;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="no-fim"] > svg {
+  color: var(--rd-papel);
+}
+
+/* ── Painel lateral: 360px, cabeçalho do v49, campos de 38px ── */
+[data-redesign="ligado"] [data-rd-cadencia="painel"] {
+  max-width: 360px;
+  border-color: var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-cabecalho"] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 52px 18px 20px;
+  border-bottom: 1px solid var(--color-border);
+  --rd-papel: var(--color-success);
+  --rd-papel-suave: var(--color-success-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-cabecalho"][data-rd-papel="no-se"] {
+  --rd-papel: var(--color-warning);
+  --rd-papel-suave: var(--color-warning-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-cabecalho"][data-rd-papel="no-espera"] {
+  --rd-papel: var(--color-info);
+  --rd-papel-suave: var(--color-info-bg);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-tipo"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--rd-papel);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-tipo"] > svg {
+  box-sizing: content-box;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--rd-papel-suave);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-titulo"] {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-ajuda"] {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-fechar"] {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-fechar"]:hover {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-corpo"] {
+  padding: 18px 20px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-corpo"] label {
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-corpo"] input:not([type="checkbox"]):not([type="radio"]),
+[data-redesign="ligado"] [data-rd-cadencia="painel-corpo"] textarea,
+[data-redesign="ligado"] [data-rd-cadencia="painel-corpo"] button[role="combobox"] {
+  min-height: 38px;
+  border-color: var(--color-border-strong);
+  border-radius: 8px;
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="painel-rodape"] {
+  padding: 14px 20px;
+}
+/* Abas Configurações e Inscrições e atividade: cartões e campos do v49. */
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) {
+  background-color: var(--color-bg);
+}
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) .rounded-lg.border {
+  border-radius: 12px;
+  border-color: var(--color-border);
+  box-shadow: none;
+}
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) h2 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-cadencia="atividade"] h3 {
+  font-size: 14px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) label {
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) input:not([type="checkbox"]):not([type="radio"]),
+[data-redesign="ligado"] :is([data-rd-cadencia="configuracoes"], [data-rd-cadencia="atividade"]) select {
+  height: 38px;
+  min-height: 38px;
+  padding-block: 0;
+  border-color: var(--color-border-strong);
+  border-radius: 8px;
+  background-color: var(--color-surface);
+  font-size: 14px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="atividade"] select {
+  padding-inline: 12px;
+}
+[data-redesign="ligado"] [data-rd-cadencia="atividade"] input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--color-accent);
+}
+/* Lista de cadências no v49 (FollowUps): título 24/700, faixa de ajuda suave
+   e grade de cartões em duas colunas. */
+[data-redesign="ligado"] [data-rd-cadencias="pagina"] {
+  max-width: 1036px;
+}
+[data-redesign="ligado"] [data-rd-cadencias="cabecalho"] h1 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+[data-redesign="ligado"] [data-rd-cadencias="cabecalho"] p {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-cadencias="aviso"] {
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+[data-redesign="ligado"] [data-rd-cadencias="aviso"] > svg {
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-cadencias="grade"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 16px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-cadencias="grade"] > * {
+  border-top-width: 0;
+}
+[data-redesign="ligado"] [data-rd-cadencias="cartao"] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-cadencias="grade"] > [data-rd-cadencias="cartao"] {
+  border-top-width: 1px;
+}
+[data-redesign="ligado"] [data-rd-cadencias="cartao"]:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-cadencias="cartao-nome"] {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+[data-redesign="ligado"] [data-rd-cadencias="cartao-rodape"] {
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-cadencias="cartao-data"] {
+  margin-right: auto;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-cadencias="vazio"],
+[data-redesign="ligado"] [data-rd-cadencias="carregando"] {
+  border-radius: 12px;
+}
+/* Configurações › Organização: "Conta de e-mail" e "Domínio de envio" na
+   largura e no ritmo dos cartões vizinhos (título 14/500, respiro de 16px). */
+[data-redesign="ligado"] :is([data-conta-de-email], [data-dominio-de-envio]) {
+  max-width: none;
+}
+[data-redesign="ligado"] [data-conta-de-email] > [data-rd-ajustes="secao"] {
+  padding: 16px;
+}
+[data-redesign="ligado"] [data-conta-de-email] > [data-rd-ajustes="secao"] > h2,
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-title"] {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-header"] {
+  gap: 6px;
+  padding: 16px 16px 12px;
+}
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-description"] {
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-dominio-de-envio] [data-rd-ajustes="secao"] [data-slot="card-content"] {
+  padding: 0 16px 16px;
+}
+/* Configurações › Cadências de e-mail: título da página e linha do interruptor do v49. */
+[data-redesign="ligado"] [data-rd-cadencias="configuracao"] > h1 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+[data-redesign="ligado"] [data-rd-cadencias="configuracao"] > [data-slot="card"] {
+  padding: 20px;
+  border-color: var(--color-border);
+  border-radius: 12px;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-cadencias="configuracao"] > [data-slot="card"] > label > span {
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-cadencias="configuracao"] > [data-slot="card"] > p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* Sem domínio, a frase é aviso, não endereço: sai da fonte mono. */
+[data-redesign="ligado"] [data-rd-ajustes="sem-dominio"] {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+/* redesign: editor de cadências — fim ── */
 
 /* redesign: roteamento ───────────────────────────────
    Roteador (editor), resultados do roteamento, dossiê do follow-up e cabeçalho
@@ -8917,12 +9582,47 @@
 [data-redesign="ligado"] [data-rd-faturamento="kpis"] {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 1023px) {
+  [data-redesign="ligado"] [data-rd-faturamento="kpis"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-faturamento="kpis"] {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+/* Variação contra o período anterior, sob o valor do cartão; "—" quando não há base. */
+[data-redesign="ligado"] [data-rd-faturamento="kpi-variacao"] {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi-variacao"][data-bom="true"] {
+  color: var(--color-success);
+}
+[data-redesign="ligado"] [data-rd-faturamento="kpi-variacao"][data-bom="false"] {
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-faturamento="exportar"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+[data-redesign="ligado"] [data-rd-faturamento="exportar"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent);
 }
 [data-redesign="ligado"] [data-rd-faturamento="kpi"] {
   display: flex;
@@ -8946,12 +9646,23 @@
   color: var(--color-text-muted);
   font-size: 13px;
 }
-/* O período vai ao topo direito, na linha do título; as datas ficam compactas embaixo. */
+/* Período e Exportar vão ao topo direito, na linha do título; as datas ficam compactas embaixo. */
+[data-redesign="ligado"] [data-rd-faturamento="acoes"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+}
 @media (min-width: 768px) {
   [data-redesign="ligado"] [data-rd-faturamento="tela"] {
     position: relative;
   }
-  [data-redesign="ligado"] [data-rd-faturamento="tela"] [data-rd-faturamento="periodo"] {
+}
+/* Fixo no topo só com folga: abaixo de 1280px (ou com o menu aberto em 1024)
+   o bloco cobriria o subtítulo, então segue no fluxo, abaixo do título. */
+@media (min-width: 1280px) {
+  [data-redesign="ligado"] [data-rd-faturamento="tela"] [data-rd-faturamento="acoes"] {
     position: absolute;
     top: 0;
     right: 0;
@@ -9024,6 +9735,24 @@
 }
 [data-redesign="ligado"] [data-rd-meta="compacta"] > [data-slot="card-content"] {
   padding-block: 12px;
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-metricas="meta-secao"] {
+  margin-top: 4px;
+  font-size: 12px;
+}
+/* Várias metas empilhadas: as barras começam e terminam na mesma coluna. */
+[data-redesign="ligado"] [data-rd-meta="compacta"] [data-rd-metricas="meta-linha"] > div:first-child {
+  flex: 0 0 42%;
+}
+[data-redesign="ligado"] [data-rd-meta="compacta"] [data-rd-metricas="meta-linha"] > span:last-child {
+  min-width: 4.5ch;
+  text-align: right;
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-meta="compacta"] [data-rd-metricas="meta-linha"] > div:first-child {
+    flex: 1 1 0;
+  }
 }
 @media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-metricas="meta-linha"] {
@@ -9323,6 +10052,14 @@
 @media (min-width: 768px) {
   [data-redesign="ligado"] main[data-rd-casco="principal"]:has([data-rd-faixa]) {
     padding: 0;
+  }
+  /* O painel lateral do ListaPadrao acompanha a altura da raiz, e a raiz cresce
+     só até onde a lista vai (o <main> do casco não é flex, e há invólucros de
+     layout entre ele e a lista). Sem isto o painel termina no meio da tela.
+     Descendente, não filho: `min-height: 100%` só vale quando o pai tem altura
+     definida; num invólucro de altura automática ele não faz nada. */
+  [data-redesign="ligado"] main[data-rd-casco="principal"] [data-rd-faixa="lista"] {
+    min-height: 100%;
   }
   [data-redesign="ligado"] [data-rd-faixa="tela"] {
     padding: 0 24px 24px;
@@ -9801,6 +10538,23 @@
   background: var(--color-surface);
   list-style: none;
 }
+/* Função fora do plano: cartão cinza e selo âmbar com cadeado colado ao título. */
+[data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"][data-trancado="true"] {
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-ajustes="selo-plano"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  white-space: nowrap;
+}
 [data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] h2,
 [data-redesign="ligado"] [data-rd-ajustes="cartao-cfg"] h3 {
   margin: 0;
@@ -10065,6 +10819,21 @@
 [data-redesign="ligado"] li[data-rd-ajustes="cartao-cfg"] > div[data-rd-ajustes="acoes-cfg"] > span {
   flex: 1;
   min-width: 0;
+}
+
+/* Campo simples (seletor) do formulário de ajustes. */
+[data-redesign="ligado"] [data-rd-ajustes="campo"] {
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  font-size: 14px;
+  background: var(--color-background);
+}
+[data-redesign="ligado"] [data-rd-ajustes="campo"]:focus-visible {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
 
 /* Campo com botão ao lado ("Mostrar" da chave). */
@@ -11040,6 +11809,454 @@
   font-size: 13px;
 }
 /* Onda 7 E listas2 — fim ─────────────────────────────── */
+
+/* redesign: funções de 02/12 — início ───────────────── */
+/* Etapas do funil (v74): a 7ª bolinha, "Cor personalizada". Tracejado de 1,5px
+   quando vazia e o anel de foco do redesign nas sete. As bolinhas cheias e a
+   marcada pintam por `style`, e o foco vai em `outline` para não brigar com ele. */
+[data-redesign="ligado"] [data-rd-cor="personalizada"] {
+  border-width: 1.5px;
+}
+[data-redesign="ligado"] [data-rd-cor="bolinha"]:focus-visible,
+[data-redesign="ligado"] :is([data-rd-cor="personalizada"], [data-rd-cor="personalizada-cheia"]):has(input:focus-visible) {
+  outline: 3px solid var(--redesign-foco);
+  outline-offset: 4px;
+}
+
+/* Campanhas (v76): aviso de número em modo de teste. */
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] {
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] > svg {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] span.font-semibold {
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] a {
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-campanha="aviso-teste"] a:focus-visible {
+  outline: 2px solid var(--redesign-foco);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Agente de IA › Voz (v77/v79): a agenda na ligação vive num painel próprio,
+   então perde o fio e o respiro de cima que a separavam do bloco da voz. */
+[data-redesign="ligado"] [data-rd-voz="painel-agenda"] [data-rd-voz="agenda"] {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* Conexões › Telefonia (v77): formulários de "Novo número" e "Novo agente de
+   voz" e as linhas dos números, como no Conexoes.dc.html. */
+[data-redesign="ligado"] [data-rd-voz="form"] {
+  gap: 12px;
+  padding: 16px;
+  border-color: var(--color-border-strong);
+  border-radius: 12px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-voz="form"] h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+[data-redesign="ligado"] [data-rd-voz="form"] h3 + p {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-voz="numero"] {
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+[data-redesign="ligado"] [data-rd-voz="numero-texto"] {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-redesign="ligado"] [data-rd-voz="icone"] {
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-voz="icone"] > svg {
+  width: 18px;
+  height: 18px;
+}
+/* redesign: funções de 02/12 — fim ─────────────────── */
+
+/* redesign: funções de 02/12 (noite) — início ───────── */
+/* Ficha do contato › "O assistente ouviu isto na conversa" (v81, Contatos):
+   inclusive a troca de e-mail que a IA não grava sozinha. */
+[data-redesign="ligado"] [data-rd-proposta="cartao"] {
+  gap: 10px;
+  padding: 16px 20px;
+  border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
+  border-radius: 12px;
+  background: var(--color-warning-bg);
+}
+[data-redesign="ligado"] [data-rd-proposta="cabecalho"] h2 {
+  font-size: 15px;
+}
+[data-redesign="ligado"] [data-rd-proposta="ajuda"] {
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-proposta="item"] {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-proposta="campo"] {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+[data-redesign="ligado"] [data-rd-proposta="novo"] {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+[data-redesign="ligado"] [data-rd-proposta="antes"] {
+  overflow-wrap: anywhere;
+}
+[data-redesign="ligado"] [data-rd-proposta="trecho"] {
+  border-left-color: var(--color-border-strong);
+  font-size: 13px;
+}
+/* redesign: funções de 02/12 (noite) — fim ─────────── */
+
+/* redesign: fase 15 ───────────────────────────────
+   As funções do oficial 1.131/1.132 pintadas no visual v2 (protótipo v2,
+   AgentesIA, EditorAutomacao, Tags e ConversasCelular). Tudo sob
+   `[data-redesign="ligado"]`; com a chave desligada nada aqui casa. */
+
+/* redesign: fase 15 — agente */
+/* O seletor segmentado do v2: trilho cinza, opção ativa em pílula branca. */
+[data-redesign="ligado"] [data-rd-agente="modo"] {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+}
+[data-redesign="ligado"] [data-rd-agente="seg"] {
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-agente="seg"] > button {
+  min-height: 30px; padding: 0 14px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--color-text-muted);
+  font-size: 13px; font-weight: 500; cursor: pointer;
+}
+[data-redesign="ligado"] [data-rd-agente="seg"] > button[aria-pressed="true"] {
+  background: var(--color-surface); color: var(--color-text); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+[data-redesign="ligado"] [data-rd-agente="seg"] > button:focus-visible {
+  outline: none; box-shadow: 0 0 0 3px var(--redesign-foco);
+}
+[data-redesign="ligado"] [data-rd-agente="modo-ajuda"] { font-size: 13px; color: var(--color-text-muted); }
+/* Uma coluna, na ordem do DOM: Quem é, Instruções, De onde tira as respostas, Passar para uma pessoa. */
+[data-redesign="ligado"] [data-rd-agente="simples"] {
+  grid-template-columns: minmax(0, 1fr); max-width: 780px; gap: 16px;
+}
+[data-redesign="ligado"] [data-rd-agente="cartao"] {
+  display: flex; flex-direction: column; gap: 14px; padding: 20px;
+  border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface);
+}
+/* O espaçamento passa a ser o `gap`: o `space-y-*` dos filhos somaria margem a ele. */
+[data-redesign="ligado"] [data-rd-agente="cartao"] > *,
+[data-redesign="ligado"] [data-rd-agente="grupo"] > * { margin-block: 0; }
+/* Grupo = título + espaçamento, sem caixa: dentro dele já há cartões (bases, MCP)
+   ou as caixas de Execuções, Histórico de versões e Propostas. */
+[data-redesign="ligado"] [data-rd-agente="grupo"] { display: flex; flex-direction: column; gap: 10px; }
+[data-redesign="ligado"] [data-rd-agente="grupo"] + [data-rd-agente="grupo"] { margin-top: 12px; }
+[data-redesign="ligado"] [data-rd-agente="titulo"] { margin: 0; font-size: 16px; font-weight: 700; }
+[data-redesign="ligado"] [data-rd-agente="aviso"] {
+  padding: 12px 16px; border: 0; border-radius: 10px; background: var(--color-warning-bg);
+  color: var(--color-warning-fg); font-size: 14px; font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-agente="erro"] { border-radius: 10px; padding: 12px 16px; }
+[data-redesign="ligado"] [data-rd-agente="interruptor"] { gap: 12px; font-size: 14px; }
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-agente="seg"] { flex: 1; }
+  [data-redesign="ligado"] [data-rd-agente="seg"] > button { flex: 1; min-height: 40px; }
+  [data-redesign="ligado"] [data-rd-agente="modo-ajuda"] { flex-basis: 100%; }
+  [data-redesign="ligado"] [data-rd-agente="cartao"] { padding: 16px; }
+}
+
+/* redesign: fase 15 — unidade do prazo (Horas | Dias, nos dois editores de regra) */
+[data-redesign="ligado"] [data-rd-regras="unidade"] {
+  display: inline-flex; padding: 3px; gap: 2px; border: 0; border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-regras="unidade"] > button,
+[data-redesign="ligado"] [data-rd-regras="unidade"] > [data-slot="button"] {
+  min-height: 30px; height: auto; padding: 0 14px; border: 0; border-radius: 7px;
+  font-size: 13px; font-weight: 500;
+  background: transparent; color: var(--color-text-muted); box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-regras="unidade"] > button[aria-pressed="true"] {
+  background: var(--color-surface); color: var(--color-text); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+[data-redesign="ligado"] [data-rd-regras="unidade"] > button:focus-visible {
+  outline: none; box-shadow: 0 0 0 3px var(--redesign-foco);
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-regras="unidade"] > :is(button, [data-slot="button"]) { min-height: 40px; }
+}
+
+/* redesign: fase 15 — topo do Inbox no celular */
+@media (max-width: 767px) {
+  /* Abas: sem sobrescrita. Valem os 13px e o vão de 10px da leva3. */
+  [data-redesign="ligado"] [data-rd-chat="aba-menu"] {
+    height: 36px; min-width: 36px; border-radius: 10px; color: var(--color-text-muted);
+  }
+  /* Aba de situação ativa (Fechadas/Arquivadas): o rótulo dela no lugar do ⋯. */
+  [data-redesign="ligado"] [data-rd-chat="aba-menu"][aria-label*="·"] { color: var(--color-accent); font-weight: 600; }
+  [data-redesign="ligado"] [data-rd-chat="abrir-filtros"],
+  [data-redesign="ligado"] [data-slot="button"][data-rd-chat="abrir-filtros"] {
+    height: 36px; padding: 0 12px; gap: 6px; border-radius: 10px; border-color: var(--color-border-strong);
+    background: var(--color-surface); color: var(--color-text); font-size: 13px; font-weight: 500;
+  }
+  [data-redesign="ligado"] [data-rd-chat="abrir-filtros-n"] {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+    background: var(--color-accent); color: var(--color-accent-fg); font-size: 11px; font-weight: 600;
+  }
+  [data-redesign="ligado"] [data-rd-chat="gaveta"] {
+    border-radius: 16px 16px 0 0; padding: 8px 16px calc(env(safe-area-inset-bottom) + 16px);
+    background: var(--color-surface); gap: 12px;
+  }
+  [data-redesign="ligado"] [data-rd-chat="gaveta"]::before {
+    content: ""; display: block; flex-shrink: 0; width: 36px; height: 4px; margin: 0 auto 4px;
+    border-radius: 999px; background: var(--color-border-strong);
+  }
+  [data-redesign="ligado"] [data-rd-chat="gaveta"] [data-slot="sheet-title"] { font-size: 17px; font-weight: 700; }
+  [data-redesign="ligado"] [data-rd-chat="gaveta-seletores"] { gap: 10px; }
+  [data-redesign="ligado"] [data-rd-chat="gaveta-seletores"] > * { width: 100%; height: 44px; border-radius: 10px; }
+  [data-redesign="ligado"] [data-rd-chat="gaveta-chip"] {
+    flex: 1; height: 44px; padding: 0 16px; border-radius: 10px; font-size: 14px;
+  }
+}
+/* redesign: fase 15 — fim ─────────────────────── */
+
+/* redesign: fase 16 ───────────────────────────────
+   A regra «Tarefa criada neste fluxo» no formulário da condição do follow-up
+   (components/fluxos/editor/forms/ConditionForm.tsx, `ValorDeTarefa`): o
+   seletor da tarefa na mesma altura e raio dos vizinhos (Campo, Operador:
+   38px/raio 8, 44px no celular — regra geral dos campos), a linha «Passo N»
+   embaixo de cada item da lista, o estado vazio como caixa tracejada de aviso,
+   a tarefa solta em vermelho e as duas ajudas. Peças em `lib/redesign/editor.ts`.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-editor="tarefa"] {
+  gap: 8px;
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa"] [data-slot="select-trigger"] {
+  width: 100%;
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa"] [data-slot="select-trigger"][aria-invalid="true"] {
+  border-color: var(--color-error);
+  box-shadow: 0 0 0 1px var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa-item-apoio"] {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa-vazia"] {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--color-warning);
+  border-radius: 10px;
+  background: var(--color-warning-bg);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa-solta"] {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-editor="tarefa-ajuda"] {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+/* redesign: fase 16 — fim ─────────────────────── */
+
+/* redesign: d172 coexistência ───────────────────────────────
+   Número oficial em coexistência com o app WhatsApp Business (D-172): no lugar
+   do botão "Registrar", um aviso informativo. Reaproveita a `nota` dos diálogos
+   (fundo accent-soft, 13px); aqui só o ícone do celular ganha a cor e o
+   alinhamento com a primeira linha. Desligado, nada casa.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-dialogos="nota"]:has(> svg) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+}
+[data-redesign="ligado"] [data-rd-dialogos="nota"]:has(> svg) > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--color-accent);
+}
+/* redesign: d172 coexistência — fim ─────────────────────── */
+
+/* redesign: campanha com imagem ───────────────────────────────
+   Tela de campanha (nova e edição): os dois cartões de "Por onde enviar", a
+   caixa da imagem nos quatro estados, o intervalo "de X a Y minutos" e o
+   diálogo da troca de tipo (peças dos diálogos). Cores só por variável do tema;
+   o escuro herda. Celular por largura (max-width: 767px). Desligado, nada casa.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-campanha="tipo"] {
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"] {
+  position: relative;
+  min-height: 72px;
+  gap: 12px;
+  padding: 14px 40px 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"]:not([aria-checked="true"]):not([aria-disabled="true"]):hover {
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"][aria-checked="true"] {
+  border: 1.5px solid var(--color-accent);
+  background: var(--color-accent-soft);
+}
+/* O marcador ✓ no canto do escolhido: pseudo-elemento, nenhum nó a mais no DOM. */
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"][aria-checked="true"]::after {
+  content: "✓";
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"][aria-disabled="true"] {
+  opacity: 0.55;
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"]:focus-visible {
+  box-shadow: none;
+  outline: 3px solid var(--redesign-foco);
+  outline-offset: 2px;
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-icone"] {
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"][aria-checked="true"] [data-rd-campanha="tipo-icone"] {
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-titulo"] {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-texto"] {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-rodape"],
+[data-redesign="ligado"] [data-rd-campanha="tipo-travado"] {
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-travado"] {
+  color: var(--color-text-muted);
+}
+
+/* ── Imagem ── */
+[data-redesign="ligado"] :is([data-rd-campanha="imagem-vazia"], [data-rd-campanha="imagem-carregando"], [data-rd-campanha="imagem-erro"]) {
+  min-height: 120px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-campanha="imagem-erro"] {
+  border-color: var(--color-error);
+  background: var(--color-error-bg);
+}
+[data-redesign="ligado"] [data-rd-campanha="imagem-previa"] {
+  border-radius: 12px;
+  border-color: var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-campanha="imagem-miniatura"] {
+  border-radius: 8px;
+  background: var(--color-surface-elevated);
+  overflow: hidden;
+}
+[data-redesign="ligado"] [data-rd-campanha="imagem-miniatura"] > img {
+  max-height: 160px;
+  object-fit: contain;
+}
+[data-redesign="ligado"] :is([data-rd-campanha="imagem-vazia"], [data-rd-campanha="imagem-carregando"], [data-rd-campanha="imagem-erro"], [data-rd-campanha="imagem-acoes"]) [data-slot="button"] {
+  min-height: 36px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+/* ── Intervalo ── */
+[data-redesign="ligado"] [data-slot="input"][data-rd-campanha="intervalo-campo"] {
+  height: 36px;
+  border-radius: 8px;
+  text-align: center;
+}
+[data-redesign="ligado"] [data-slot="input"][data-rd-campanha="intervalo-campo"][aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-campanha="intervalo-ajuda"] {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+/* ── Diálogo da troca de tipo: cada perda é um `aviso` dos diálogos ── */
+[data-redesign="ligado"] [data-rd-dialogos="lista"] > [data-rd-dialogos="aviso"] {
+  padding: 10px 12px;
+}
+[data-redesign="ligado"] [data-rd-dialogos="lista"] > [data-rd-dialogos="aviso"] > svg {
+  color: var(--color-warning);
+}
+
+@media (max-width: 767px) {
+  [data-redesign="ligado"] :is([data-rd-campanha="imagem-vazia"], [data-rd-campanha="imagem-carregando"], [data-rd-campanha="imagem-erro"]) {
+    min-height: 104px;
+  }
+  [data-redesign="ligado"] :is([data-rd-campanha="imagem-vazia"], [data-rd-campanha="imagem-carregando"], [data-rd-campanha="imagem-erro"], [data-rd-campanha="imagem-acoes"]) [data-slot="button"],
+  [data-redesign="ligado"] [data-rd-dialogos="lista"] ~ [data-rd-dialogos="acoes"] [data-slot="button"] {
+    min-height: 44px;
+  }
+  [data-redesign="ligado"] [data-slot="input"][data-rd-campanha="intervalo-campo"] {
+    height: 44px;
+  }
+  /* O diálogo da troca: 16px de cada lado e o mesmo raio do computador (o padrão
+     do celular é largura cheia e canto reto). */
+  [data-redesign="ligado"] [data-slot="alert-dialog-content"]:has(> [data-rd-dialogos="lista"]) {
+    width: calc(100% - 32px);
+    border-radius: 14px;
+  }
+}
+/* redesign: campanha com imagem — fim ─────────────────────── */
 
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,

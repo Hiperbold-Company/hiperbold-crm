@@ -12,6 +12,8 @@ import { pedirInstalacao, usePedidoDeInstalacao } from "@/lib/pwa/pedido-de-inst
 import { useRedesign } from "@/lib/redesign/contexto";
 import { Bell } from "@/lib/ui/icons";
 
+import { AparelhosConectados } from "./_aparelhos";
+
 type Aparelho = Omit<AmbienteDoAparelho, "temPedido">;
 
 interface NavegadorComExtras {
@@ -74,9 +76,8 @@ function useQrDoEndereco(endereco: string): string | null {
  * "App no celular" do protótipo v49 para quem abre a tela no computador: QR + abas
  * iPhone/Android + passos, e o cartão de avisos. Só com a chave ligada.
  *
- * Falta dado/rota (não inventados): interruptor de avisos e "Enviar aviso de teste"
- * (o aviso é ligado em Notificações) e "Aparelhos conectados" (não há leitura dos
- * aparelhos com push nem como desconectar um deles).
+ * "Enviar aviso de teste" e "Aparelhos conectados" ficam em `_aparelhos.tsx`. Falta o
+ * interruptor de avisos aqui (o aviso é ligado em Notificações).
  */
 function InstalarNoCelularRd() {
   const t = useT();
@@ -158,6 +159,7 @@ function InstalarNoCelularRd() {
           </Link>
         </div>
       </section>
+      <AparelhosConectados />
     </div>
   );
 }

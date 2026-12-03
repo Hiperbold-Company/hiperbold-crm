@@ -19,9 +19,12 @@ import {
   SITUACOES_DO_NEGOCIO,
 } from "@/lib/automacoes/vocabulario";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { Plus, Trash } from "@/lib/ui/icons";
 
 import type { ConfigOf } from "../shared";
+import { ValorDeMotivo } from "../ConditionForm";
+import { motivosDoFunil, opcoesDeMotivoDePerda } from "@/lib/leads/motivos-de-perda-do-funil";
 import {
   Campo,
   listaDeTags,
@@ -51,6 +54,8 @@ export function regraDeAutomacaoEmBranco(kind: Kind = "field"): NovaConditionChe
       return { kind };
     case "deal_status":
       return { kind, status: "open" };
+    case "lost_reason":
+      return { kind, op: "eq", value: "" };
     case "window_open":
       return { kind };
     case "carteira":
@@ -308,6 +313,8 @@ function CamposDaRegra({
       );
     case "business_hours":
       return <HorarioDaRegra prefixo={prefixo} regra={regra} onChange={onChange} />;
+    case "lost_reason":
+      return <MotivoDaRegra prefixo={prefixo} regra={regra} onChange={onChange} />;
     case "deal_status":
       return (
         <Campo id={`${prefixo}-situacao`} rotulo={t("Situação")}>
@@ -392,5 +399,62 @@ function HorarioDaRegra({
         {t("Dentro do horário segue por “Sim”; fora dele, por “Não”. Vale o fuso da organização.")}
       </p>
     </div>
+  );
+}
+
+/**
+ * «Motivo da perda» é / não é: o mesmo seletor da condição do follow-up (`ValorDeMotivo`), com os
+ * motivos EFETIVOS da organização (o `settings` de cada funil já chega com a lista da 1021).
+ */
+function MotivoDaRegra({
+  prefixo,
+  regra,
+  onChange,
+}: {
+  prefixo: string;
+  regra: Extract<NovaConditionCheck, { kind: "lost_reason" }>;
+  onChange: (r: NovaConditionCheck) => void;
+}) {
+  const t = useT();
+  const redesign = useRedesign();
+  const { funis, carregando, falhou } = useFunis();
+  const opcoes = opcoesDeMotivoDePerda([
+    ...new Set(funis.flatMap((f) => motivosDoFunil(f.etapas[0]?.settingsDoFunil ?? null))),
+  ]);
+  return (
+    <>
+      <Campo id={`${prefixo}-motivo-op`} rotulo={t("Comparação")}>
+        <Seletor
+          id={`${prefixo}-motivo-op`}
+          valor={regra.op}
+          opcoes={[
+            { valor: "eq", rotulo: t("é") },
+            { valor: "neq", rotulo: t("não é") },
+          ]}
+          onChange={(v) => onChange({ ...regra, op: v as typeof regra.op })}
+        />
+      </Campo>
+      {redesign ? (
+        // Redesign: o seletor ganha rótulo como os outros campos da regra.
+        <Campo id={`${prefixo}-motivo`} rotulo={t("Motivo")}>
+          <ValorDeMotivo
+            id={`${prefixo}-motivo`}
+            valor={regra.value.trim()}
+            opcoes={opcoes}
+            carregando={carregando}
+            falhou={falhou}
+            onEscolher={(motivo) => onChange({ ...regra, value: motivo })}
+          />
+        </Campo>
+      ) : (
+        <ValorDeMotivo
+          valor={regra.value.trim()}
+          opcoes={opcoes}
+          carregando={carregando}
+          falhou={falhou}
+          onEscolher={(motivo) => onChange({ ...regra, value: motivo })}
+        />
+      )}
+    </>
   );
 }

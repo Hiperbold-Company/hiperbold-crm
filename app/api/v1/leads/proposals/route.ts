@@ -31,6 +31,9 @@ import { isServiceRoleConfigured } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { inicioDoMesNoFuso } from "@/lib/tempo/inicio-do-periodo";
+import { nomesDosAgentes } from "@/lib/ai/agente-da-linha";
+import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +49,8 @@ export interface PropostaPendente {
   /** Identidade da proposta — vai no POST de decisão como trava otimista. */
   seq: number;
   proposed_at: string;
+  /** Agente que escreveu a proposta; `null` = sem agente conhecido (a tela mostra "—"). */
+  agent_name: string | null;
 }
 
 export interface DecisaoPassada {
@@ -56,6 +61,8 @@ export interface DecisaoPassada {
   next_action: string;
   decided_by: string | null;
   decided_at: string;
+  /** Agente que fez a sugestão decidida; `null` = sem agente conhecido. */
+  agent_name: string | null;
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
@@ -100,6 +107,35 @@ export async function GET(req: NextRequest): Promise<Response> {
   const leadIds = [...porLead.keys()];
   const pendentes: PropostaPendente[] = [];
 
+  // Coluna "Agente": o agente que escreveu a próxima ação do contato (`lead_state.next_action_agent_id`, 1035).
+  // Acessória: qualquer falha deixa o mapa vazio e a tela mostra "—", nunca derruba a lista.
+  const agenteDoContato = new Map<string, string>();
+  const nomeDoAgente = new Map<string, string>();
+  try {
+    const { data: comAgente, error: agErr } = await supabase
+      .from("lead_state")
+      .select("contact_id, next_action_agent_id")
+      .eq("organization_id", orgId)
+      .not("next_action", "is", null)
+      .not("next_action_agent_id", "is", null);
+    if (agErr) throw agErr;
+    const ids: string[] = [];
+    for (const r of (comAgente ?? []) as Array<{ contact_id: string; next_action_agent_id: string }>) {
+      agenteDoContato.set(r.contact_id, r.next_action_agent_id);
+      ids.push(r.next_action_agent_id);
+    }
+    for (const [id, nome] of await nomesDosAgentes(supabase, orgId, ids)) nomeDoAgente.set(id, nome);
+  } catch (err) {
+    agenteDoContato.clear();
+    logger.warn("agente das propostas nao lido", { err: String(err) });
+  }
+  // contato -> nome do agente
+  for (const [contato, agenteId] of [...agenteDoContato]) {
+    const nome = nomeDoAgente.get(agenteId);
+    if (nome) agenteDoContato.set(contato, nome);
+    else agenteDoContato.delete(contato);
+  }
+
   if (leadIds.length > 0) {
     const { data: leads, error: leadsErr } = await supabase
       .from("crm_leads")
@@ -110,6 +146,7 @@ export async function GET(req: NextRequest): Promise<Response> {
 
     for (const l of (leads ?? []) as unknown as Array<{
       id: string;
+      contact_id: string | null;
       title: string | null;
       crm_stages: { name: string | null } | null;
       contacts: { name: string | null; display_name: string | null } | null;
@@ -124,6 +161,7 @@ export async function GET(req: NextRequest): Promise<Response> {
         next_action: proposta.label,
         seq: proposta.seq,
         proposed_at: proposta.proposed_at,
+        agent_name: l.contact_id ? (agenteDoContato.get(l.contact_id) ?? null) : null,
       });
     }
     // Mais antiga primeiro: a que está esperando há mais tempo é a que corre
@@ -149,7 +187,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     id: string;
     lead_id: string | null;
     type: string;
-    payload: { next_action?: string } | null;
+    payload: { next_action?: string; proposed_by_agent_id?: string } | null;
     performed_at: string;
     performed_by_user_id: string | null;
     crm_leads: { title: string | null } | null;
@@ -178,6 +216,18 @@ export async function GET(req: NextRequest): Promise<Response> {
     );
   }
 
+  const nomeDoAgenteDaDecisao = new Map<string, string>();
+  try {
+    const idsDosAgentes = linhas
+      .map((d) => d.payload?.proposed_by_agent_id)
+      .filter((id): id is string => typeof id === "string");
+    for (const [id, nome] of await nomesDosAgentes(supabase, orgId, idsDosAgentes)) {
+      nomeDoAgenteDaDecisao.set(id, nome);
+    }
+  } catch (err) {
+    logger.warn("agente das decisoes nao lido", { err: String(err) });
+  }
+
   const historico: DecisaoPassada[] = linhas.map((d) => ({
     activity_id: d.id,
     lead_id: d.lead_id ?? "",
@@ -186,7 +236,20 @@ export async function GET(req: NextRequest): Promise<Response> {
     next_action: d.payload?.next_action ?? "",
     decided_by: d.performed_by_user_id ? (nomes.get(d.performed_by_user_id) ?? null) : null,
     decided_at: d.performed_at,
+    agent_name: nomeDoAgenteDaDecisao.get(d.payload?.proposed_by_agent_id ?? "") ?? null,
   }));
 
-  return ok({ pending: pendentes, history: historico }, { requestId });
+  // "Aceitas no mês": contagem exata no banco (o histórico acima tem teto de 50 e não serve de total),
+  // com o mês do fuso da organização. Falha de contagem = `null`: a tela omite o KPI em vez de mentir 0.
+  const { count: aceitasNoMes, error: contErr } = await supabase
+    .from("crm_lead_activities")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", orgId)
+    .eq("type", "next_action_approved")
+    .gte("performed_at", inicioDoMesNoFuso(new Date(), authz.org.timezone).toISOString());
+
+  return ok(
+    { pending: pendentes, history: historico, approved_this_month: contErr ? null : (aceitasNoMes ?? 0) },
+    { requestId },
+  );
 }

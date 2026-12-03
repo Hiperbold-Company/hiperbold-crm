@@ -3,7 +3,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
-type Result = { data: unknown; error: { code?: string; message?: string } | null };
+type Result = {
+  data: unknown;
+  error: { code?: string; message?: string; details?: string; hint?: string } | null;
+};
 
 /**
  * PostgREST em memória: aplica os filtros que o serviço usa, na ordem em que ele os encadeia, e
@@ -433,6 +436,44 @@ describe("falha do banco sem código conhecido", () => {
       removeExtension(ACTOR, randomUUID(), randomUUID(), { expected_installation_revision: 1 }),
     ).rejects.toMatchObject({ code: "extension_removed", status: 410 });
     expect(mocks.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("erros do compilador de módulos", () => {
+  const codigos = [
+    "modulo_nome_de_tabela_em_uso",
+    "modulo_nome_de_tabela_longo_demais",
+    "modulo_tipo_de_campo_desconhecido",
+    "modulo_entidade_desconhecida",
+    "modulo_artefato_nao_encontrado",
+    "modulo_acao_ao_apagar_nao_suportada",
+  ];
+
+  it.each(codigos)("%s vira frase clara com 422, não o 503 genérico", async (codigo) => {
+    mocks.admin = fakeClient({}, {
+      fn_extensions_remove_installation: () => ({
+        data: null,
+        error: { code: "P0001", message: codigo, details: "a tabela x já pertence ao módulo y" },
+      }),
+    });
+    const erro = await removeExtension(ACTOR, randomUUID(), randomUUID(), {
+      expected_installation_revision: 1,
+    }).catch((e: unknown) => e);
+    expect(erro).toMatchObject({ code: codigo, status: 422 });
+    expect((erro as Error).message).toContain("a tabela x já pertence ao módulo y");
+    expect(mocks.warn).not.toHaveBeenCalled();
+  });
+
+  it("código desconhecido continua 503", async () => {
+    mocks.admin = fakeClient({}, {
+      fn_extensions_remove_installation: () => ({
+        data: null,
+        error: { code: "P0001", message: "modulo_que_nao_existe" },
+      }),
+    });
+    await expect(
+      removeExtension(ACTOR, randomUUID(), randomUUID(), { expected_installation_revision: 1 }),
+    ).rejects.toMatchObject({ code: "upstream_unavailable", status: 503 });
   });
 });
 

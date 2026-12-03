@@ -506,6 +506,8 @@ describe("0953: a instância criada pelo CRM só sai pelo servidor", () => {
     expect(linhas).toEqual(["Renomeada|WORKING"]);
   });
 
+  // Desde a 1081 (D-249) a `uazapi_instance_id` é do servidor em TODA linha (gatilho da 1080), então o
+  // admin troca só o token aqui; a recusa da instância é provada em `roteamento-do-webhook-so-pelo-servidor`.
   it("linha comum (não criada pelo CRM) continua como hoje: o admin arquiva, troca o token e apaga", () => {
     const linhas = servidor(`
       begin;
@@ -513,7 +515,7 @@ describe("0953: a instância criada pelo CRM só sai pelo servidor", () => {
       ${inserir(ORG, LINHA, 1)}
       ${inserir(ORG, U(11), 2)}
       ${comoAdmin}
-      update public.channel_sessions set uazapi_token_encrypted = 'novo', uazapi_instance_id = 'trocada' where id = '${LINHA}';
+      update public.channel_sessions set uazapi_token_encrypted = 'novo' where id = '${LINHA}';
       update public.channel_sessions set archived_at = now() where id = '${LINHA}';
       delete from public.channel_sessions where id = '${U(11)}';
       reset role;
@@ -521,7 +523,7 @@ describe("0953: a instância criada pelo CRM só sai pelo servidor", () => {
       select '${MARCA}' || count(*) from public.channel_sessions where id = '${U(11)}';
       rollback;
     `);
-    expect(linhas).toEqual(["true|trocada", "0"]);
+    expect(linhas).toEqual(["true|inst-1-0010", "0"]);
   });
 
   it("o servidor (service_role) arquiva, troca e apaga a linha do CRM", () => {

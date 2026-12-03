@@ -140,7 +140,7 @@ mesma verdade.
 
 | exigência | como a fila resolve |
 |---|---|
-| **L-06** — audit com `from/to` em mutação de `contacts.email` (exceção: "Nenhuma") | a proposta guarda o valor anterior; a confirmação tem os dois lados |
+| **L-06** — audit com `from/to` em mutação de `contacts.email` (exceção: "Nenhuma") | a proposta guarda o valor anterior; no aceite, o `contact.updated` do handler de contatos grava `old_`/`new_`. As ações `contact.field_*` levam só metadado (o valor fica na proposta, que a anonimização apaga) |
 | **L-04** — anonimização é irreversível | proposta pendente sobre contato anonimizado é descartada, não aplicada |
 | invariante 3 (log visível) | a pendência aparece na Central, não só no banco |
 | invariante 7 (todo laço se fecha) | rejeitar é sinal: o que o humano recusa diz onde a IA erra |

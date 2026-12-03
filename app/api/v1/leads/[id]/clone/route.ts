@@ -21,6 +21,7 @@ import { recortarLinhaDaResposta } from "@/lib/campos/resposta-recortada";
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
+import { z } from "zod";
 
 import { createLeadHandler } from "@/app/api/v1/leads/_handler";
 import { bloqueioValeParaOrganizacao } from "@/lib/billing/planos/bloqueio-vale";
@@ -36,6 +37,7 @@ import {
 } from "@/lib/leads/campos-exigidos";
 import { listPipelinesHandler } from "@/app/api/v1/pipelines/_handler";
 import type { HandlerCtx } from "@/lib/api/handlers/types";
+import { chaveDaRequisicao, comIdempotencia, identidadeDoAtor } from "@/lib/api/idempotency";
 import { ApiError } from "@/lib/api/types";
 import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
@@ -46,6 +48,7 @@ import {
   ORIGEM_SEM_ETAPA_DE_PERDA,
   escolheEtapaDeDestino,
   montaPayloadDoClone,
+  recusaRepeticaoDaTroca,
   recusaTrocaDeFunil,
   registroDoDestino,
   type EtapaDoFunil,
@@ -58,7 +61,8 @@ import {
   motivoDaPerdaDaOrigem,
   recusaDeMotivoForaDoVocabulario,
 } from "@/lib/leads/motivo-da-perda";
-import { cloneLeadSchema, validateRequest } from "@/lib/schemas";
+import { conferirPermissao } from "@/lib/permissoes/servidor";
+import { cloneLeadSchema, validateRequest, type CloneLeadInput } from "@/lib/schemas";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -88,8 +92,8 @@ type EtapaNaResposta = Omit<EtapaDeDestino, "pipeline_id">;
  *
  * Exceção deliberada e MÍNIMA à matriz spec 13 §4 (pipelines read = manager+,
  * `GET /api/v1/pipelines`): quem vai clicar em "Levar para outro funil" precisa
- * escolher o destino, e `pipeline.move_card` (a MESMA permissão que já autoriza
- * o POST abaixo) já é `agent`+ — negar a leitura aqui só empurraria o mesmo dado
+ * escolher o destino, e o POST abaixo já é `agent`+ (com a escolha da
+ * organização em `negocios.mover` por cima) — negar a leitura aqui só empurraria o mesmo dado
  * por um caminho sem gate nenhum. Payload mínimo: `id` e `name`, nunca
  * `settings`/`description` (isso é configuração, fica atrás de `manager` na rota
  * de gestão). O funil ATUAL do lead sai da lista — não é destino válido de troca
@@ -174,6 +178,32 @@ export async function GET(
   return ok({ pipelines: destinos }, { requestId });
 }
 
+/**
+ * O que fica guardado no recibo da `Idempotency-Key`: o corpo JSON e o status.
+ * Guarda-se o 201 e TODA falha posterior à cópia (a que leva
+ * `details.cloned_lead_id`): repetir a mesma chave depois de uma meia-execução
+ * devolve a mesma resposta em vez de criar outra cópia no destino. Recusa ANTES
+ * da cópia não é guardada — a reserva é liberada e a retentativa roda de novo.
+ */
+type CorpoDoRecibo = {
+  data?: unknown;
+  error?: { code: string; message: string; details?: Record<string, unknown> };
+};
+
+/** A resposta que não vira recibo: devolvida como está, com a reserva liberada. */
+class RespostaSemRecibo extends Error {
+  constructor(public readonly resposta: Response) {
+    super("resposta_sem_recibo");
+  }
+}
+
+function respostaDoRecibo(corpo: CorpoDoRecibo, status: number, requestId: string): Response {
+  // Só o 201 e a meia-execução (5xx com o id da cópia) viram recibo.
+  if (status < 400) return ok(corpo.data, { requestId, status: 201 });
+  const erro = corpo.error ?? { code: "internal_error", message: "" };
+  return fail(erro.code, erro.message, status, { details: erro.details, requestId });
+}
+
 export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
@@ -188,6 +218,12 @@ export async function POST(
   // spec 13 §4: escrita é agent+ (viewer é read-only).
   const authz = await requireRole("agent", { requestId, resource: "crm_leads" });
   if (!authz.ok) return authz.response;
+  // Permissões por perfil: levar para outro funil ENCERRA a origem como perdida —
+  // o mesmo efeito que `/lose` e `/move` barram com "Mover negócios entre
+  // etapas". O `requireRole("agent")` acima é o piso da chave; aqui entra a
+  // escolha da organização (o mesmo par de `POST /api/v1/leads/bulk`).
+  const semPermissao = conferirPermissao(authz, "negocios.mover", { requestId, resource: "crm_leads" });
+  if (semPermissao) return semPermissao;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
 
   const handlerCtx: HandlerCtx = {
@@ -197,9 +233,88 @@ export async function POST(
     idioma: authz.user.idioma,
   };
 
+  let input: CloneLeadInput;
   try {
-    const input = await validateRequest(cloneLeadSchema, req);
+    input = await validateRequest(cloneLeadSchema, req);
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return fail(err.code, err.message, err.status, {
+        details: err.details as Record<string, unknown> | undefined,
+        requestId,
+      });
+    }
+    throw err;
+  }
 
+  const chave = chaveDaRequisicao(req);
+  if (chave !== null && !z.string().uuid().safeParse(chave).success) {
+    return fail("validation_error", t("Idempotency-Key deve ser um UUID."), 400, { requestId });
+  }
+
+  const executar = () => levarParaOutroFunil({ supabase, authz, handlerCtx, leadId, input, requestId, t });
+  if (chave === null) return executar();
+
+  try {
+    const desfecho = await comIdempotencia<CorpoDoRecibo>({
+      // Servidor, não a sessão: `idempotency_keys` não é legível nem gravável por `authenticated`.
+      db: createAdminClient(),
+      organizationId: handlerCtx.organization_id,
+      endpoint: `/api/v1/leads/${leadId}/clone`,
+      chave,
+      ator: identidadeDoAtor(handlerCtx.actor),
+      corpo: input,
+      executar: async () => {
+        const resposta = await executar();
+        const corpo = (await resposta.clone().json()) as CorpoDoRecibo;
+        const temCopia = typeof corpo.error?.details?.cloned_lead_id === "string";
+        if (resposta.status === 201 || temCopia) return { resposta: corpo, status: resposta.status };
+        throw new RespostaSemRecibo(resposta);
+      },
+    });
+    if (desfecho.tipo === "conflito") {
+      return fail("idempotency_conflict", t("Esta chave de idempotência já foi usada com outro conteúdo."), 409, {
+        requestId,
+      });
+    }
+    if (desfecho.tipo === "em_curso") {
+      return fail(
+        "idempotency_in_progress",
+        t("A mesma requisição ainda está em curso. Tente de novo em instantes."),
+        409,
+        { requestId },
+      );
+    }
+    return respostaDoRecibo(desfecho.resposta, desfecho.status, requestId);
+  } catch (err) {
+    if (err instanceof RespostaSemRecibo) return err.resposta;
+    throw err;
+  }
+}
+
+/** A troca em si, depois de autorizada e com o corpo validado. Devolve a resposta pronta. */
+async function levarParaOutroFunil({
+  supabase,
+  authz,
+  handlerCtx,
+  leadId,
+  input,
+  requestId,
+  t,
+}: {
+  supabase: Awaited<ReturnType<typeof createClient>>;
+  authz: Extract<Awaited<ReturnType<typeof requireRole>>, { ok: true }>;
+  handlerCtx: HandlerCtx;
+  leadId: string;
+  input: CloneLeadInput;
+  requestId: string;
+  t: (texto: string) => string;
+}): Promise<Response> {
+  // O id da cópia criada no destino, assim que ela existe. Se um passo DEPOIS
+  // dela falhar (encerrar a origem, gravar o ponteiro), a resposta de erro leva
+  // este id em `details.cloned_lead_id`: o lote do quadro mostra o link e tira o
+  // negócio da seleção, para um segundo "Levar" não criar outra cópia.
+  let clonadoId: string | null = null;
+  try {
     // Filtro por organização explícito como defesa em profundidade: a RLS já
     // recorta o client do usuário, e o filtro continua valendo se esta rota um
     // dia passar a receber um client service-role (é o que o `_handler` faz).
@@ -255,6 +370,16 @@ export async function POST(
     );
     if (recusa) {
       return fail(recusa.code, t(recusa.texto), recusa.status, { requestId });
+    }
+
+    // A repetição de uma troca que já aconteceu (segundo clique, retentativa sem
+    // a mesma chave): a cópia já está no destino, e outra seria duplicata.
+    const repeticao = recusaRepeticaoDaTroca(origem as OrigemParaClonar, input.pipeline_id);
+    if (repeticao) {
+      return fail(repeticao.code, t(repeticao.texto), repeticao.status, {
+        details: repeticao.cloneId ? { cloned_lead_id: repeticao.cloneId } : undefined,
+        requestId,
+      });
     }
 
     // ── O MOTIVO DO CHAMADOR SE CONFERE ANTES DA PRIMEIRA ESCRITA ─────────────
@@ -417,6 +542,7 @@ export async function POST(
     );
 
     const destination = registroDoDestino(clone);
+    clonadoId = String(destination.lead_id);
     const nomeDoFunilDeOrigem = (pipelineOrigem as { name?: string | null } | null)?.name ?? null;
     const nomeDoFunilDeDestino = (pipelineDestino as { name?: string | null }).name ?? null;
 
@@ -500,8 +626,10 @@ export async function POST(
       .select("*")
       .maybeSingle();
 
+    // A cópia já existe aqui: o erro DEVOLVIDO pelo supabase-js (não lançado)
+    // também leva o id dela, como a falha lançada que o `catch` trata.
     if (updErr) {
-      return falhaInterna("internal_error", updErr, { requestId });
+      return falhaInterna("internal_error", updErr, { requestId, details: { cloned_lead_id: clonadoId } });
     }
 
     await audit({
@@ -527,7 +655,12 @@ export async function POST(
     // 1015: as duas linhas da resposta seguem o recorte do GET (campo não público só para
     // administrador). O clone copia `custom_fields` da origem, então as duas o trazem inteiro.
     const leadRecortado = await recortarLinhaDaResposta(supabase, authz.org.orgId, clone, authz.org.role, requestId);
-    if (!leadRecortado.ok) return leadRecortado.resposta;
+    if (!leadRecortado.ok) {
+      return falhaInterna("internal_error", "chaves restritas ilegíveis", {
+        requestId,
+        details: { cloned_lead_id: clonadoId },
+      });
+    }
     const origemRecortada = await recortarLinhaDaResposta(
       supabase,
       authz.org.orgId,
@@ -535,15 +668,32 @@ export async function POST(
       authz.org.role,
       requestId,
     );
-    if (!origemRecortada.ok) return origemRecortada.resposta;
+    if (!origemRecortada.ok) {
+      return falhaInterna("internal_error", "chaves restritas ilegíveis", {
+        requestId,
+        details: { cloned_lead_id: clonadoId },
+      });
+    }
     return ok({ lead: leadRecortado.linha, origem: origemRecortada.linha }, { requestId, status: 201 });
   } catch (err) {
+    const daCopia = clonadoId ? { cloned_lead_id: clonadoId } : {};
     if (err instanceof ApiError) {
+      const details = { ...((err.details as Record<string, unknown> | undefined) ?? {}), ...daCopia };
+      // 5xx traz a mensagem crua do Postgres (`lib/leads/encerramento.ts`): ela
+      // fica no log e o cliente recebe a frase genérica — com o id da cópia.
+      if (err.status >= 500) {
+        return falhaInterna(err.code, err, {
+          details: Object.keys(daCopia).length > 0 ? daCopia : undefined,
+          requestId,
+        });
+      }
       return fail(err.code, err.message, err.status, {
-        details: err.details as Record<string, unknown> | undefined,
+        details: Object.keys(details).length > 0 ? details : undefined,
         requestId,
       });
     }
+    // Falha depois de a cópia nascer: meia-execução visível, nunca escondida.
+    if (clonadoId) return falhaInterna("internal_error", err as Error, { requestId, details: daCopia });
     throw err;
   }
 }

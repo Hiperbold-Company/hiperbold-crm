@@ -443,6 +443,19 @@ export function actorName(
 }
 
 /**
+ * A ação teve a mão de um agente de IA?
+ *
+ * `ai` é o caso com lastro. `system` COM `actor_agent_id` é a ação de IA que
+ * ficou sem lastro (activity-emitter): o agente existe, só não há prova de que
+ * foi ele — por isso o selo aparece, e a regra de lastro não é tocada aqui.
+ * `system` sem agente (cron, produto) e humano nunca ganham o selo.
+ */
+export function acaoDeIa(actorKind: string | null, agentId: string | null | undefined): boolean {
+  if (actorKind === "ai") return true;
+  return actorKind === "system" && Boolean(agentId);
+}
+
+/**
  * Quem agiu, em uma palavra — vai ao lado do rótulo na linha.
  *
  * SEMPRE devolve texto, porque `actorShape` sempre desenha: marcador sem

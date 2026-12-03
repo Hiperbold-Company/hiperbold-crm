@@ -118,6 +118,8 @@ function cliente(tipo: Consulta["cliente"]) {
     // A escrita de `settings` é a RPC (D-132): registra o efeito como a escrita em `organizations`
     // que as asserções já conhecem (cliente, filtro de organização, `settings` resultante).
     rpc: async (nome: string, args: { p_org: string; p_caminho: string[]; p_valor: unknown }) => {
+      // A contagem do "Uso por tipo" (migration 1037) é leitura: o cartão não depende dela aqui.
+      if (nome === "fn_jev_uso_no_mes") return { data: [], error: null };
       expect(nome).toBe("fn_atualizar_setting_da_organizacao");
       const novo = aplicarCaminho(estado.settings, args.p_caminho, args.p_valor);
       estado.settings = novo;

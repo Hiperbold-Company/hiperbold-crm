@@ -177,23 +177,47 @@ export async function setSkillPointer(
  * movido ⇒ próximo run já vê a versão nova, sem restart. Ordem ESTÁVEL por nome (o índice
  * injetado é byte-determinístico — o prefixo de cache F2-17 depende disso). Se um tenant e
  * a plataforma têm skill de mesmo nome, a do tenant vence (override local).
+ *
+ * Skill DESLIGADA pela organização (`ai_skills_desligadas`, migration 1043) sai por NOME:
+ * nem a cópia da org nem a versão de plataforma de mesmo nome entram — senão desligar a
+ * cópia faria o fallback de plataforma voltar. Versão e ponteiro ficam intactos.
  */
-export async function loadSkills(db: Queryable, tenantId: string): Promise<LoadedSkill[]> {
-  const { rows } = await db.query<{
-    id: string;
-    organization_id: string | null;
-    name: string;
-    description: string;
-    body: string;
-    matcher: SkillMatcher;
-    manifest: unknown[];
-  }>(
-    `select v.id, v.organization_id, v.name, v.description, v.body, v.matcher, v.manifest
+type LinhaDeSkill = {
+  id: string;
+  organization_id: string | null;
+  name: string;
+  description: string;
+  body: string;
+  matcher: SkillMatcher;
+  manifest: unknown[];
+};
+
+const SQL_SKILLS = `select v.id, v.organization_id, v.name, v.description, v.body, v.matcher, v.manifest
      from skill_pointers p
      join skill_versions v on v.id = p.version_id
-     where p.organization_id is null or p.organization_id = $1`,
-    [tenantId],
-  );
+     where (p.organization_id is null or p.organization_id = $1)`;
+
+const SQL_SEM_DESLIGADAS = `${SQL_SKILLS}
+       and not exists (
+         select 1 from ai_skills_desligadas d
+          where d.organization_id = $1 and d.skill_name = p.name
+       )`;
+
+/**
+ * Banco sem a 1043 (imagem nova subiu antes da migration): sem a tabela, nenhuma skill está
+ * desligada. Recusar o turno por isso derrubaria todo atendimento de IA da instalação.
+ */
+async function lerSkills(db: Queryable, tenantId: string): Promise<LinhaDeSkill[]> {
+  try {
+    return (await db.query<LinhaDeSkill>(SQL_SEM_DESLIGADAS, [tenantId])).rows;
+  } catch (err) {
+    if ((err as { code?: string } | null)?.code !== '42P01') throw err;
+    return (await db.query<LinhaDeSkill>(SQL_SKILLS, [tenantId])).rows;
+  }
+}
+
+export async function loadSkills(db: Queryable, tenantId: string): Promise<LoadedSkill[]> {
+  const rows = await lerSkills(db, tenantId);
   // tenant vence plataforma no mesmo nome; ordem final estável por nome (prefixo estável).
   const byName = new Map<string, LoadedSkill>();
   for (const r of rows) {

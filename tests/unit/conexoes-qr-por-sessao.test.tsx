@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/lib/api/types";
 import { CHANNEL_PROVIDER_META, CHANNEL_PROVIDER_UAZAPI, CHANNEL_PROVIDER_WAHA } from "@/lib/channels/capabilities";
 import { cartaoDaLinha, pareamentoDaConexao, type CartaoDaConexao } from "@/lib/channels/conexoes-em-cartoes";
 import type { BloqueioDoBotao } from "@/lib/billing/planos/estado-do-bloqueio";
@@ -177,6 +178,22 @@ describe("Criar", () => {
     fireEvent.click(await screen.findByTestId("criar-tipo-whatsapp_qr_sessao"));
     expect(screen.queryByTestId("criar-por-sessao-conectar")).toBeNull();
     expect(screen.getByTestId("criar-por-sessao-so-admin")).toBeInTheDocument();
+  });
+});
+
+describe("falha ao gravar o estado no CRM mostra a mensagem própria e o ID", () => {
+  const FRASE =
+    "O WhatsApp respondeu, mas não conseguimos salvar o estado da conexão. Tente de novo; se repetir, veja o log do app com o código abaixo.";
+
+  it("pelo botão Reconectar do Gerenciar", async () => {
+    montar({ wahaConfigured: true });
+    fireEvent.click(await screen.findByTestId(`gerenciar-${SESSAO}`));
+    const dialogo = await screen.findByTestId("gerenciar-conexao");
+    h.post.mockRejectedValue(new ApiError(502, "connection_sync_failed", undefined, "req-reconectar", FRASE));
+
+    fireEvent.click(await within(dialogo).findByTestId("reconectar-por-sessao-botao"));
+
+    await waitFor(() => expect(h.toast.error).toHaveBeenCalledWith(FRASE, { description: "ID: req-reconectar" }));
   });
 });
 

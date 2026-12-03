@@ -192,3 +192,37 @@ export async function desligarCanaisInventariados(
   }
   return saida;
 }
+
+/**
+ * Só as sessões por QR (WAHA) não arquivadas de UMA organização, desligadas no transporte: o que a
+ * exclusão programada dos dados (`lib/retencao/exclusao-de-organizacao/conexoes.ts`, D-239) precisa,
+ * ao lado das instâncias por servidor e token que ela já encerrava.
+ *
+ * Por que não o inventário inteiro: o número oficial (desfazer o webhook do número na Meta) não foi
+ * pedido para a exclusão programada, e o inventário decifra a credencial dele à toa. A sessão
+ * arquivada já saiu do WAHA quando foi arquivada (`DELETE /api/v1/channel-sessions/[id]`): tentar de
+ * novo só produziria falha no registro.
+ *
+ * Lança se não der para LER as linhas; o desfecho de cada sessão volta na lista, sem lançar.
+ */
+export async function desligarSessoesPorQrDaOrganizacao(
+  admin: SupabaseClient,
+  orgId: string,
+): Promise<CanalDesligado[]> {
+  const { data, error } = await admin
+    .from("channel_sessions")
+    .select("id, provider, waha_session_name, archived_at")
+    .eq("organization_id", orgId)
+    .eq("provider", CHANNEL_PROVIDER_WAHA);
+  if (error) throw new Error(`listar_sessoes_por_qr: ${error.message}`);
+  const canais: CanalInventariado[] = ((data ?? []) as Array<{
+    id: string;
+    provider: string;
+    waha_session_name: string | null;
+    archived_at: string | null;
+  }>)
+    .filter((linha) => !linha.archived_at)
+    .map((linha) => ({ id: linha.id, provider: linha.provider, wahaSessionName: linha.waha_session_name, meta: null }));
+  if (canais.length === 0) return [];
+  return desligarCanaisInventariados({ canais, sessaoDeVoz: null });
+}

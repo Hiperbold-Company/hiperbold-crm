@@ -49,7 +49,7 @@ import { crmUpdateLead } from "./leads";
 /** Quantos campos numa chamada só: uma rodada de qualificação, não uma importação. */
 const MAX_CAMPOS_POR_CHAMADA = 10;
 
-const valorDoCampoShape = z.union([
+export const valorDoCampoShape = z.union([
   z.string().max(TETO_DO_TEXTO_DO_CAMPO * 2),
   z.number().finite(),
   z.boolean(),
@@ -97,13 +97,13 @@ function comoMapa(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }
 
-interface RecusaDeCampo {
+export interface RecusaDeCampo {
   campo: string;
   motivo: string;
   mensagem: string;
 }
 
-type Desfecho =
+export type Desfecho =
   | { gravado: true; campos: Record<string, unknown>; sem_mudanca?: true }
   | { gravado: false; motivo: string; mensagem: string };
 
@@ -113,7 +113,7 @@ type Desfecho =
  * Jev, "o cliente disse isto?"). O que ela recusa volta como ensino e não é
  * gravado.
  */
-async function gravarNoContato(
+export async function gravarNoContato(
   ctx: McpContext,
   contato: string,
   pedidos: Record<string, unknown>,
@@ -203,7 +203,33 @@ async function gravarNoNegocio(
   ctx: McpContext,
   contato: string,
   validos: Record<string, unknown>,
+  desmarcadas: ReadonlySet<string> = new Set(),
 ): Promise<Desfecho & { recusados?: RecusaDeCampo[] }> {
+  // A organização desligou "Atualizar uma oportunidade" (IA › Ações, Leva 4): o campo do NEGÓCIO
+  // só se grava por esse caminho (`crmUpdateLead.handler`, abaixo), então desligar a ferramenta
+  // desliga também esta metade. A parte do contato segue.
+  if (ctx.ferramentasDesligadas?.has(crmUpdateLead.name)) {
+    return {
+      gravado: false,
+      motivo: "ferramenta_desligada",
+      mensagem:
+        "a empresa desligou a atualização de negócios pela IA: campos do NEGÓCIO não podem ser gravados agora; " +
+        "não diga que ficou anotado e siga a conversa.",
+    };
+  }
+  // A organização marcou "Atualizar uma oportunidade" para pedir confirmação: gravar o campo do
+  // NEGÓCIO por aqui passaria por cima do pedido. Recusa a parte do negócio (a do contato segue) e
+  // manda o modelo pela ferramenta que abre a confirmação. Esta ferramenta NÃO cria pendência.
+  if (ctx.ferramentasComConfirmacao?.has(crmUpdateLead.name)) {
+    return {
+      gravado: false,
+      motivo: "ferramenta_pede_confirmacao",
+      mensagem:
+        "a empresa exige confirmação da equipe para atualizar o NEGÓCIO: este campo não grava por aqui. " +
+        "Use a ferramenta de atualizar o negócio com este campo, que abre o pedido de confirmação; " +
+        "não diga que ficou anotado.",
+    };
+  }
   const { data, error } = await ctx.supabase
     .from("crm_leads")
     .select("id, pipeline_id, status, custom_fields")
@@ -244,7 +270,34 @@ async function gravarNoNegocio(
       .maybeSingle();
     const atual = comoMapa((agora as { custom_fields?: unknown } | null)?.custom_fields ?? negocio.custom_fields);
     const mudam = Object.fromEntries(Object.entries(validos).filter(([k, v]) => !mesmoValor(atual[k], v)));
-    if (Object.keys(mudam).length === 0) return { gravado: true, campos: validos, sem_mudanca: true };
+    // 1053: o campo que a IA NÃO lê passa pela MESMA conferência ("o cliente disse isto?") também
+    // quando o valor já está gravado. Sem isto, igual voltava sempre gravado e diferente podia voltar
+    // recusado — e a diferença dizia ao modelo o valor que ele não lê.
+    const iguaisDesmarcadas = Object.fromEntries(
+      Object.entries(validos).filter(([k]) => !(k in mudam) && desmarcadas.has(k.toLowerCase())),
+    );
+    let recusadosIguais: RecusaDeCampo[] = [];
+    if (Object.keys(iguaisDesmarcadas).length > 0) {
+      const conferencia = await conferirCamposPersonalizados(ctx, { leadId: negocio.id }, iguaisDesmarcadas);
+      recusadosIguais = conferencia.recusados.map((r) => ({
+        campo: r.campo,
+        motivo: String(r.motivo),
+        mensagem: r.mensagem,
+      }));
+    }
+    if (Object.keys(mudam).length === 0) {
+      const foraIguais = new Set(recusadosIguais.map((r) => r.campo));
+      const restam = Object.fromEntries(Object.entries(validos).filter(([k]) => !foraIguais.has(k)));
+      if (Object.keys(restam).length === 0) {
+        return { gravado: false, motivo: "nada_gravado", mensagem: "nenhum campo do negócio foi gravado.", recusados: recusadosIguais };
+      }
+      return {
+        gravado: true,
+        campos: restam,
+        sem_mudanca: true,
+        ...(recusadosIguais.length > 0 ? { recusados: recusadosIguais } : {}),
+      };
+    }
     let resultado: Record<string, unknown>;
     try {
       // O MESMO caminho de `crm_update_lead`: conferência do que o cliente disse
@@ -263,13 +316,16 @@ async function gravarNoNegocio(
       }
       throw err;
     }
-    const recusados = Array.isArray(resultado.campos_nao_gravados)
-      ? (resultado.campos_nao_gravados as Array<{ campo?: unknown; motivo?: unknown; mensagem?: unknown }>).map((r) => ({
-          campo: String(r.campo ?? ""),
-          motivo: String(r.motivo ?? "nao_conferido"),
-          mensagem: String(r.mensagem ?? ""),
-        }))
-      : [];
+    const recusados = [
+      ...recusadosIguais,
+      ...(Array.isArray(resultado.campos_nao_gravados)
+        ? (resultado.campos_nao_gravados as Array<{ campo?: unknown; motivo?: unknown; mensagem?: unknown }>).map((r) => ({
+            campo: String(r.campo ?? ""),
+            motivo: String(r.motivo ?? "nao_conferido"),
+            mensagem: String(r.mensagem ?? ""),
+          }))
+        : []),
+    ];
     const fora = new Set(recusados.map((r) => r.campo));
     const gravados = Object.fromEntries(Object.entries(validos).filter(([k]) => !fora.has(k)));
     if (Object.keys(gravados).length === 0) {
@@ -316,6 +372,9 @@ export const crmSetCustomField: McpToolDefinition<typeof setCampoShape> = {
     }
 
     const porEntidade: Record<EntidadeDoCampo, Record<string, unknown>> = { contato: {}, negocio: {} };
+    // Chaves que a IA NÃO lê ("A IA pode ler este campo" desmarcado, 1053): a escrita segue
+    // permitida, mas o desfecho não pode dizer se o valor já era o gravado.
+    const desmarcadas = new Set<string>();
     const recusados: RecusaDeCampo[] = [];
     for (const [chaveDoModelo, bruto] of entradas) {
       const alvo = chaveDoModelo.trim().toLowerCase();
@@ -337,6 +396,7 @@ export const crmSetCustomField: McpToolDefinition<typeof setCampoShape> = {
         continue;
       }
       porEntidade[campo.entidade][campo.key] = convertido.valor;
+      if (campo.ia_pode_ler === false) desmarcadas.add(campo.key.toLowerCase());
     }
 
     const gravados: Record<string, unknown> = {};
@@ -348,7 +408,7 @@ export const crmSetCustomField: McpToolDefinition<typeof setCampoShape> = {
       const desfecho: Desfecho & { recusados?: RecusaDeCampo[] } =
         entidade === "contato"
           ? await gravarNoContato(ctx, contato, validos)
-          : await gravarNoNegocio(ctx, contato, validos);
+          : await gravarNoNegocio(ctx, contato, validos, desmarcadas);
       if (desfecho.recusados) recusados.push(...desfecho.recusados);
       if (desfecho.gravado) {
         algumGravado = true;
@@ -369,6 +429,12 @@ export const crmSetCustomField: McpToolDefinition<typeof setCampoShape> = {
         : r;
 
     if (!algumGravado) return comRecusas({ gravado: false, motivo: "nada_gravado" });
-    return comRecusas({ gravado: true, campos: gravados, ...(semMudanca ? { sem_mudanca: true } : {}) });
+    // `sem_mudanca` só quando nenhuma chave da chamada é desmarcada: com uma desmarcada, a flag
+    // revelaria ao modelo que o valor que ele mandou é o que já estava gravado.
+    return comRecusas({
+      gravado: true,
+      campos: gravados,
+      ...(semMudanca && desmarcadas.size === 0 ? { sem_mudanca: true } : {}),
+    });
   },
 };

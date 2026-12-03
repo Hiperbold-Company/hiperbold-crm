@@ -13,6 +13,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * que a pessoa leu — o timestamp é só o que o banco mexeu. Mesmo raciocínio do
  * lastro: vale o que sustenta a afirmação, não o carimbo.
  */
+import { logger } from "@/lib/logger";
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 import { z } from "zod";
@@ -117,6 +118,18 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     );
   }
 
+  // O agente que escreveu a proposta vai para o registro da decisão: é de onde o histórico de Sugestões da IA
+  // lê a coluna "Agente" depois que a próxima ação é limpa. Leitura acessória: falhou, a decisão segue sem ele.
+  const { data: doAgente, error: agenteErr } = await supabase
+    .from("lead_state")
+    .select("next_action_agent_id")
+    .eq("organization_id", row.organization_id)
+    .eq("contact_id", row.contact_id)
+    .maybeSingle();
+  if (agenteErr) logger.warn("agente da proposta nao lido", { err: agenteErr.message });
+  const agenteDaProposta =
+    (doAgente as { next_action_agent_id: string | null } | null)?.next_action_agent_id ?? null;
+
   const atividade = await emitLeadActivity(supabase, {
     organizationId: row.organization_id,
     leadId: row.id,
@@ -126,7 +139,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     sourceId: row.id,
     actor: { type: "user", id: user.id },
     reason: decision === "approve" ? `Aprovou: ${atual}` : `Descartou: ${atual}`,
-    payload: { next_action: atual, decision },
+    payload: {
+      next_action: atual,
+      decision,
+      ...(agenteDaProposta ? { proposed_by_agent_id: agenteDaProposta } : {}),
+    },
   });
   if (!atividade.ok) {
     return fail("internal_error", atividade.error ?? "activity insert failed", 500, {

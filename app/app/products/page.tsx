@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { exigirProvaDeMfa, requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import {
   FAIXA_ALEM_DO_FIM,
@@ -14,7 +14,7 @@ import {
 } from "@/lib/catalogo/busca-da-tela";
 import { BUCKET_DAS_FOTOS, fotoPertenceAoProduto } from "@/lib/catalogo/fotos";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { COLUNAS_DO_PRODUTO, type Produto } from "@/lib/schemas/produtos";
+import { COLUNAS_DO_PRODUTO, COLUNAS_DO_PRODUTO_SEM_CUSTO, type Produto } from "@/lib/schemas/produtos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -51,6 +51,10 @@ export default async function ProdutosPage({
   if (!activeOrg) redirect("/app");
 
   const podeEditar = (user.is_platform_admin && !user.support) || ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
+  // Quem edita lê o custo pelo client de serviço, que ignora a policy de prova de
+  // MFA da RLS. A prova tem de ser cobrada AQUI, não só no layout: numa navegação
+  // RSC o layout pode não rodar de novo.
+  if (podeEditar) await exigirProvaDeMfa();
 
   // Busca e página moram na URL: o servidor traz só a página pedida, de TODO o
   // catálogo. Antes eram os 500 primeiros, filtrados no navegador — o resto não
@@ -60,11 +64,15 @@ export default async function ProdutosPage({
   const pagina = paginaDaUrl(parametros.pagina);
   const filtro = filtroDaBuscaDoCatalogo(busca);
 
-  const supabase = await createClient();
+  // O banco não entrega `custo_cents` a `authenticated` (migration 1068). Quem pode
+  // editar (gerente+, ou o super-admin fora do suporte) vê o custo pelo client de
+  // serviço, depois da checagem de papel acima e sempre com o `organization_id` da
+  // sessão; abaixo disso fica o client da sessão, com a RLS no caminho.
+  const supabase = podeEditar ? createAdminClient() : await createClient();
   const consultaDoCatalogo = (soContar: boolean) => {
     const q = supabase
       .from("catalog_products")
-      .select(soContar ? "id" : COLUNAS_DO_PRODUTO, { count: "exact", head: soContar })
+      .select(soContar ? "id" : podeEditar ? COLUNAS_DO_PRODUTO : COLUNAS_DO_PRODUTO_SEM_CUSTO, { count: "exact", head: soContar })
       .eq("organization_id", activeOrg.orgId);
     return filtro ? q.or(filtro) : q;
   };

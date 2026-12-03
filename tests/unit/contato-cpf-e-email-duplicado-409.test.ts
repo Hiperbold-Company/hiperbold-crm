@@ -320,10 +320,14 @@ function clienteFalso(opts: OpcoesFake = {}): unknown {
   };
 }
 
+// B5: o `contact_id` da ficha dona do DOCUMENTO só sai para gerente+. Os casos
+// de sempre rodam como gerente; o caso abaixo de gerente está no fim do describe do CPF.
+let papelDoAtor: string | undefined = "manager";
+
 function ctxFalso(organizationId = ORG): HandlerCtx {
   return {
     organization_id: organizationId,
-    actor: { type: "user", id: USUARIO },
+    actor: { type: "user", id: USUARIO, role: papelDoAtor },
     requestId: "req-3084",
   };
 }
@@ -355,9 +359,25 @@ beforeEach(() => {
   servidor.buscas.length = 0;
   servidor.falhaDaGravacao = null;
   apagados = 0;
+  papelDoAtor = "manager";
 });
 
 describe("#3084 — POST com CPF repetido vira 409 contact_exists", () => {
+  it("abaixo de gerente (atendente ou sem papel): 409 só com o código, sem o contact_id da outra ficha", async () => {
+    for (const papel of ["agent", undefined]) {
+      papelDoAtor = papel;
+      const erro = await erroDe(
+        criar(
+          clienteFalso({ contatos: [{ id: EXISTENTE, organization_id: ORG, cpf_hash: CPF_HASH }] }),
+          { name: "Ana", cpf: CPF },
+        ),
+      );
+      expect(erro).toMatchObject({ status: 409, code: "contact_exists" });
+      expect((erro as { details?: unknown }).details).toBeUndefined();
+      expect(JSON.stringify(erro)).not.toContain(EXISTENTE);
+    }
+  });
+
   it("CPF que já é de um contato vivo da organização: 409 com details.contact_id", async () => {
     const erro = await erroDe(
       criar(

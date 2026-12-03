@@ -16,6 +16,7 @@ import postcss from "postcss";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/hooks/useAdminDashboardResumo", () => ({ useAdminDashboardResumo: () => ({ data: undefined }) }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/tenants",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),

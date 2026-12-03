@@ -21,7 +21,7 @@ export function rotuloDoRamo(branch: FlowBranch, nomes: NomesDeValor = {}): stri
   if (branch.label !== null) return branch.label;
   if (branch.check !== null) {
     if (ehRegraNova(branch.check)) return fraseDaRegraNova(branch.check, nomes);
-    return fraseDaCondicao(branch.check.field, branch.check.op, branch.check.value, nomes);
+    return fraseDaCondicao(branch.check.field, branch.check.op, branch.check.value, nomes, branch.check.key);
   }
   // Inalcançável com um ramo vindo de `nodeBranches`: ou o texto já está
   // decidido, ou existe a regra para compor. O id fica como último recurso

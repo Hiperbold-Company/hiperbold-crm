@@ -10,6 +10,7 @@ import type { ProspectEnrichment } from "@/lib/prospecting/schema";
 import type { PersonalizacaoProspeccao } from "@/lib/prospecting/personalizar";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { roleAtLeast } from "@/lib/auth/types";
+import { papelPode } from "@/lib/permissoes/resolver";
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
@@ -23,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
+import { AnotacoesDoCliente } from "@/components/inbox/AnotacoesDoCliente";
 import { Tag, Receipt, Users, ArrowRight, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight } from "@/lib/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import type { Contact } from "@/lib/types/contacts";
@@ -30,6 +32,7 @@ import { apiClient } from "@/lib/api/client";
 import { toast } from "sonner";
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
 import { activityLabel, actorLabel, actorShape } from "@/lib/leads/activity-vocabulary";
+import { SeloDeIA } from "@/components/leads/SeloDeIA";
 import { soChavesAlteradas } from "@/lib/leads/custom-fields-so-diff";
 import { rotuloDaRecorrencia } from "@/lib/leads/valor-recorrente";
 import { ConversationTagsEditor } from "./ConversationTagsEditor";
@@ -143,6 +146,9 @@ interface ActivityRow {
    * e aí a linha volta ao rótulo genérico.
    */
   performed_by_name?: string | null;
+  /** Agente de IA envolvido (inclusive em ação `system` sem lastro) e o nome dele. */
+  actor_agent_id?: string | null;
+  actor_agent_name?: string | null;
 }
 
 /**
@@ -442,7 +448,7 @@ function InboxLeadEditor({
   selecionadoId: string | null;
   onSelecionar: (id: string) => void;
   onSalvo: () => void;
-  /** Mesmo portão do Kanban (`pipeline.move_card`) — ver `LevarParaOutroFunil`. */
+  /** Mesmo portão do Kanban (`negocios.mover`) — ver `LevarParaOutroFunil`. */
   podeLevarParaOutroFunil: boolean;
   /** Recarrega o resumo e deixa o negócio NOVO (se algum nasceu) virar o ativo. */
   onTrocouDeNegocio: () => void;
@@ -653,12 +659,11 @@ function EtapaDoNegocio({ lead, onMovido }: { lead: LeadRow; onMovido: () => voi
  * (na etapa de entrada escolhida, ou na primeira aberta quando ninguém escolhe,
  * issue #3643) e encerra a origem com o motivo canônico.
  *
- * O portão é o do Kanban: `pipeline.move_card` (agent+) — a MESMA chave de
- * `usePermission` em `KanbanCardActions` e o mesmo piso que `POST /clone` exige
- * (`requireRole("agent")`). Aqui a régua entra escrita como `roleAtLeast` porque
- * este painel já resolve `podeCriarTarefa` assim (o `usePermission` não sobrevive
- * aos dublês de `useAuth` dos testes do painel); a semântica é idêntica — floor
- * `agent` mais o atalho do platform admin. Mostrar a ação a quem o servidor
+ * O portão é o do Kanban: `negocios.mover` — a MESMA chave de `usePermission`
+ * em `KanbanCardActions` e a que `POST /clone` confere no servidor. Aqui a régua
+ * entra pelo `papelPode` direto (o `usePermission` não sobrevive aos dublês de
+ * `useAuth` dos testes do painel); a semântica é idêntica — papel e mapa da
+ * organização, mais o atalho do platform admin. Mostrar a ação a quem o servidor
  * recusaria seria prometer o que não se cumpre.
  *
  * O erro sai como toast pelo `onError` do hook (o próprio `showApiError` do
@@ -934,12 +939,15 @@ export function CRMSidePanel({
   // da tela de Tarefas (`app/app/tasks/page.tsx`). `readonly` sozinho deixava o
   // `viewer` ver "Nova tarefa", preencher e levar 403 ao salvar (#2842).
   const podeCriarTarefa = (user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "agent");
-  // A MESMA régua do Kanban para "Levar para outro funil": `pipeline.move_card`
-  // (agent+) é a chave que `KanbanCardActions` consulta e o piso que
-  // `POST /api/v1/leads/[id]/clone` cobra no servidor. Escrita como `roleAtLeast`
-  // pelo mesmo motivo de `podeCriarTarefa` acima — os dublês de `useAuth` dos
-  // testes deste painel não expõem `usePermission`, e a semântica é a mesma.
-  const podeLevarParaOutroFunil = (user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "agent");
+  // A MESMA régua do Kanban para "Levar para outro funil": `negocios.mover` é a
+  // chave que `KanbanCardActions` consulta e que `POST /api/v1/leads/[id]/clone`
+  // confere no servidor (levar encerra a origem como perdida). Resolvida pelo
+  // `papelPode` direto, com a mesma regra de `usePermission` (super-admin fora do
+  // suporte passa; senão o papel e o mapa da organização), porque os dublês de
+  // `useAuth` dos testes deste painel não expõem `usePermission`.
+  const podeLevarParaOutroFunil =
+    (user.is_platform_admin && !user.support) ||
+    papelPode(activeOrg?.role, "negocios.mover", activeOrg?.permissoes);
   // O MESMO piso da ficha do contato para o bloco da carteira (#2591): `agent`+
   // é quem LÊ a carteira (o GET da rota cobra `requireRole("agent")`), e o
   // `viewer` receberia 403. Escrever é outra régua — e ela NÃO é decidida aqui:
@@ -1333,6 +1341,17 @@ export function CRMSidePanel({
       </>
     ),
 
+    /* O bloco de notas da equipe sobre o CLIENTE (uma anotação por contato,
+       `lib/contacts/anotacao-do-cliente.ts`) — não as notas da conversa. */
+    anotacoes: contactId && !contact?.is_anonymized ? (
+      // O separador mora dentro do bloco: ele traz a própria linha.
+      <AnotacoesDoCliente
+        key={contactId}
+        contactId={contactId}
+        podeEditar={!readonly && ((user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "agent"))}
+      />
+    ) : null,
+
     /*
       TAGS DO CONTATO (#3008): bloco próprio, e não mais dentro do cartão do
       contato. A issue lista as tags do contato como um dos módulos que a
@@ -1654,6 +1673,11 @@ export function CRMSidePanel({
                   </div>
                   {a.reason && <div className="mt-0.5 truncate text-muted-foreground">{t(a.reason)}</div>}
                   <div className="text-muted-foreground">
+                    <SeloDeIA
+                      actorKind={a.actor_kind}
+                      agentId={a.actor_agent_id ?? null}
+                      agentName={a.actor_agent_name ?? null}
+                    />
                     {a.performed_by_name ?? t(actorLabel(a.actor_kind))} · {shortDate(a.performed_at, localeDaData)}
                   </div>
                 </li>

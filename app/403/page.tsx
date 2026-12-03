@@ -9,8 +9,19 @@ import { createClient } from "@/lib/supabase/server";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { PedirAcesso } from "@/components/redesign/PedirAcesso";
+import { caminhoDeOrigemValido } from "@/lib/auth/url-do-403";
+import { QuemPodeLiberar } from "@/components/redesign/QuemPodeLiberar";
+import { administradoresParaLiberar } from "@/lib/auth/quem-pode-liberar";
 
-export default async function ForbiddenPage() {
+export default async function ForbiddenPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ de?: string | string[] }>;
+} = {}) {
+  // `?de=` é a tela bloqueada, posta pelo redirecionamento; só caminho interno vale.
+  const brutoDe = (await searchParams)?.de;
+  const de = caminhoDeOrigemValido(Array.isArray(brutoDe) ? brutoDe[0] : brutoDe);
   // Rota fora da árvore de `app/app/layout.tsx` — sem o `IdiomaProvider` de lá, então
   // resolve o idioma direto, como `admin/forbidden/page.tsx`. Pode chegar aqui
   // sem sessão (link direto, robô), por isso `user` é opcional.
@@ -25,10 +36,15 @@ export default async function ForbiddenPage() {
   const t = (texto: string) => traduzir(texto, idioma);
 
   if (ligado) {
+    // Só no redesign. Sem sessão ou sem empresa a lista vem vazia e o cartão some.
+    const administradores = await administradoresParaLiberar();
     return (
       <IdiomaProvider locale={idioma}>
         <PaginaDoSistema
           codigo="403"
+          // O nome do erro em palavras, além do código: "sem permissão" tem de
+          // estar escrito na tela, não só sugerido pelo título.
+          rotulo={t("403 — Sem permissão")}
           tom="aviso"
           titulo={t("Você não tem acesso a esta tela")}
           linhas={[
@@ -39,7 +55,10 @@ export default async function ForbiddenPage() {
           secundaria={{ tipo: "voltar", rotulo: t("Voltar à página anterior") }}
           marca={await marcaDoSistemaComTeto()}
           idioma={idioma}
-        />
+        >
+          <QuemPodeLiberar nomes={administradores} idioma={idioma} />
+          {user ? <PedirAcesso de={de} /> : null}
+        </PaginaDoSistema>
       </IdiomaProvider>
     );
   }

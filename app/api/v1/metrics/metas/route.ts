@@ -40,6 +40,15 @@
  * o resto da resposta é o de antes. Sai mesmo sem meta cadastrada: "não há
  * alvo" não é motivo para esconder quanto entrou no mês.
  *
+ * ─── Meta por VENDEDOR (migration 1052, do repositório oficial) ────────────
+ * `vendedor_id` preenchido é a meta de um vendedor, que SOMA à da empresa. O
+ * realizado dele é a MESMA régua (ganho com `closed_at` na janela), recortada
+ * por `owner_user_id`; a receita dele é a parcela "vendido único" dos ganhos
+ * dele, pela mesma `separarValoresDoPeriodo`. Quem vê: o próprio vendedor e
+ * manager+ (a policy da tabela cobra o mesmo). Meta de quem saiu da equipe
+ * (revogado) ou virou leitor PARA DE CONTAR: não é lida aqui — a linha fica, e
+ * volta se o acesso voltar.
+ *
  * A org vem do cookie validado (`requireRole`), NUNCA do query. Read-only ⇒ sem
  * audit.
  */
@@ -50,6 +59,14 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { logger } from "@/lib/logger";
+import { projetarFimDaJanela } from "@/lib/metas/projecao";
+import {
+  progressoDaReceita,
+  type ProgressoDaReceita,
+  type ProgressoDaReceitaDoVendedor,
+} from "@/lib/metas/receita";
+import { nomesDasPessoas } from "@/lib/metrics/nomes";
 import { type NegocioComValor, separarValoresDoPeriodo } from "@/lib/metrics/valores-do-periodo";
 import { lerPaginado } from "@/lib/supabase/pagina";
 import { createClient } from "@/lib/supabase/server";
@@ -69,8 +86,11 @@ interface MetaCrua {
   periodo: string;
   indicador: string;
   pipeline_id: string | null;
+  vendedor_id?: string | null;
   alvo: number | string;
 }
+
+type NegocioDaLeitura = NegocioComValor & { owner_user_id?: string | null };
 
 interface LinhaCrua {
   id: string;
@@ -89,6 +109,11 @@ function primeiroDiaDoMes(iso: string): string {
   return `${iso.slice(0, 7)}-01`;
 }
 
+/** Empresa (0), funil (1), vendedor (2): a ordem em que o painel lista. */
+function ordemDoEscopo(meta: MetaCrua): number {
+  return meta.vendedor_id ? 2 : meta.pipeline_id ? 1 : 0;
+}
+
 export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
 
@@ -98,6 +123,10 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const { org: activeOrg } = authz;
+  // A mesma régua de `crm_metas_select` (fn_orgs_com_visao_total): viewer, manager e
+  // admin veem a meta de todo vendedor; o atendente, só a própria.
+  const veTodas = (["viewer", "manager", "admin"] as string[]).includes(activeOrg.role);
+  const euMesmo = authz.user.id;
 
   const url = new URL(req.url);
   const parsed = querySchema.safeParse({
@@ -137,14 +166,74 @@ export async function GET(req: NextRequest): Promise<Response> {
   // esconder por causa do recorte da fatia.
   const { data: metasCruas, error: erroMetas } = await supabase
     .from("crm_metas")
-    .select("id, periodo, indicador, pipeline_id, alvo")
+    .select("id, periodo, indicador, pipeline_id, vendedor_id, alvo")
     .eq("organization_id", orgId)
     .eq("periodo", periodo)
     .eq("indicador", INDICADOR_DA_FATIA);
   if (erroMetas) {
     return fail("internal_error", `crm_metas: ${erroMetas.message}`, 500, { requestId });
   }
-  const metas = (metasCruas ?? []) as MetaCrua[];
+
+  // As metas de RECEITA do mês (empresa e vendedores), lidas aqui para que a
+  // checagem de equipe valha para as duas. Falha não derruba a meta de vendas:
+  // vira `null` + aviso, como antes.
+  type MetaReceitaCrua = {
+    id: string;
+    pipeline_id: string | null;
+    vendedor_id?: string | null;
+    alvo_cents: number | string | null;
+    currency: string | null;
+  };
+  let metasReceitaCruas: MetaReceitaCrua[] | null = null;
+  {
+    const { data, error } = await supabase
+      .from("crm_metas")
+      .select("id, pipeline_id, vendedor_id, alvo_cents, currency")
+      .eq("organization_id", orgId)
+      .eq("periodo", periodo)
+      .eq("indicador", "receita_ganha");
+    if (error) {
+      logger.warn("metas.meta_receita_indisponivel", { err: error.message });
+    } else {
+      metasReceitaCruas = (data ?? []) as MetaReceitaCrua[];
+    }
+  }
+
+  // Quem pode aparecer como dono de meta: o próprio (abaixo de manager) ou todos.
+  const visivel = (vendedorId: string | null | undefined) =>
+    !vendedorId || veTodas || vendedorId === euMesmo;
+  const donos = Array.from(
+    new Set(
+      [...((metasCruas ?? []) as MetaCrua[]), ...(metasReceitaCruas ?? [])]
+        .map((m) => m.vendedor_id ?? null)
+        .filter((v): v is string => Boolean(v) && visivel(v)),
+    ),
+  );
+  // Meta de quem saiu da equipe (revogado) ou virou leitor para de contar: só
+  // conta o dono que ainda é membro ativo agent+ (a mesma régua da action).
+  let naEquipe = new Set<string>();
+  let nomesDosDonos = new Map<string, string | null>();
+  if (donos.length > 0) {
+    const { data: membros, error } = await supabase
+      .from("user_organizations")
+      .select("user_id")
+      .eq("organization_id", orgId)
+      .in("user_id", donos)
+      .is("revoked_at", null)
+      .neq("role", "viewer");
+    if (error) return fail("internal_error", `user_organizations: ${error.message}`, 500, { requestId });
+    naEquipe = new Set(((membros ?? []) as Array<{ user_id: string }>).map((m) => m.user_id));
+    nomesDosDonos = await nomesDasPessoas([...naEquipe]);
+  }
+  const conta = (vendedorId: string | null | undefined) =>
+    !vendedorId || (visivel(vendedorId) && naEquipe.has(vendedorId));
+
+  const metas = ((metasCruas ?? []) as MetaCrua[])
+    .filter((m) => conta(m.vendedor_id))
+    // Empresa primeiro, depois funil, depois vendedores.
+    .sort((a, b) => ordemDoEscopo(a) - ordemDoEscopo(b));
+  const agora = new Date();
+  const janela = { from: de, to: ate };
 
   const funisComMeta = metas.map((m) => m.pipeline_id).filter((p): p is string => Boolean(p));
   let nomesDeFunil = new Map<string, string>();
@@ -180,16 +269,22 @@ export async function GET(req: NextRequest): Promise<Response> {
       .gte("closed_at", de)
       .lt("closed_at", ate);
     if (meta.pipeline_id) consulta = consulta.eq("pipeline_id", meta.pipeline_id);
+    if (meta.vendedor_id) consulta = consulta.eq("owner_user_id", meta.vendedor_id);
 
     const { count, error } = await consulta;
     if (error) return fail("internal_error", `crm_leads: ${error.message}`, 500, { requestId });
     const realizado = count ?? 0;
 
+    const vendedorId = meta.vendedor_id ?? null;
     saida.push({
       id: meta.id,
-      escopo: meta.pipeline_id ? "funil" : "empresa",
+      escopo: vendedorId ? "vendedor" : meta.pipeline_id ? "funil" : "empresa",
       pipeline_id: meta.pipeline_id,
       pipeline_nome: meta.pipeline_id ? (nomesDeFunil.get(meta.pipeline_id) ?? null) : null,
+      vendedor_id: vendedorId,
+      vendedor_nome: vendedorId ? (nomesDosDonos.get(vendedorId) ?? null) : null,
+      // Ritmo medido até agora projetado ao fim da janela; `null` fora dela.
+      projecao: projetarFimDaJanela({ realizado, janela, agora }),
       alvo,
       realizado,
       percentual: Math.round((realizado / alvo) * 100),
@@ -207,11 +302,11 @@ export async function GET(req: NextRequest): Promise<Response> {
   // PAGINADA: sem `.range()` o PostgREST corta a resposta em `max_rows` (1000)
   // sem erro nenhum, e um mês com 1.200 vendas apareceria como se fossem 1.000.
   // `truncado` viaja na resposta para ninguém ler um piso como se fosse o total.
-  const leituraDeValores = await lerPaginado<NegocioComValor>((inicio, fim, contar) =>
+  const leituraDeValores = await lerPaginado<NegocioDaLeitura>((inicio, fim, contar) =>
     supabase
       .from("crm_leads")
       .select(
-        "status, closed_at, currency, value_cents, recurring_value_cents, recurring_period",
+        "status, closed_at, owner_user_id, currency, value_cents, recurring_value_cents, recurring_period",
         contar ? { count: "exact" } : undefined,
       )
       .eq("organization_id", orgId)
@@ -234,7 +329,59 @@ export async function GET(req: NextRequest): Promise<Response> {
     truncado: leituraDeValores.truncado,
   });
 
-  const semMeta = saida.length === 0;
+  // ─── A meta de RECEITA do mês (migration 1029) ───────────────────────────
+  // Meta em dinheiro da EMPRESA (`receita_ganha`, pipeline nulo). O realizado é
+  // a parcela "vendido único" que a conta acima já fez, na moeda da meta — a
+  // mesma régua, sem uma segunda apuração. Acessório: falha vira `null` + aviso
+  // e nunca derruba a meta de vendas nem a tela.
+  let metaReceita: ProgressoDaReceita | null = null;
+  const metasReceitaVendedores: ProgressoDaReceitaDoVendedor[] = [];
+  try {
+    const linhas = metasReceitaCruas ?? [];
+    const daEmpresa = linhas.find((m) => m.pipeline_id === null && !m.vendedor_id);
+    // A receita de cada vendedor: a MESMA régua ("vendido único" na moeda da
+    // meta), sobre os ganhos da janela cujo dono é ele.
+    for (const m of linhas) {
+      const vendedorId = m.vendedor_id ?? null;
+      if (!vendedorId || !conta(vendedorId)) continue;
+      const moeda = m.currency ?? activeOrg.currency ?? null;
+      const dele = separarValoresDoPeriodo({
+        negocios: leituraDeValores.linhas.filter((l) => l.owner_user_id === vendedorId),
+        janela,
+        moedaDaOrganizacao: activeOrg.currency ?? null,
+        truncado: leituraDeValores.truncado,
+      });
+      const realizadoCents = dele.por_moeda.find((b) => b.moeda === moeda)?.unico_centavos ?? 0;
+      const progresso = progressoDaReceita({
+        alvoCents: Number(m.alvo_cents),
+        realizadoCents,
+        moeda,
+        parcial: leituraDeValores.truncado,
+      });
+      if (!progresso) continue;
+      metasReceitaVendedores.push({
+        ...progresso,
+        id: m.id,
+        vendedor_id: vendedorId,
+        vendedor_nome: nomesDosDonos.get(vendedorId) ?? null,
+        projecao_cents: projetarFimDaJanela({ realizado: progresso.realizado_cents, janela, agora }),
+      });
+    }
+    if (daEmpresa) {
+      const moeda = daEmpresa.currency ?? activeOrg.currency ?? null;
+      const balde = valoresDoPeriodo.por_moeda.find((b) => b.moeda === moeda);
+      metaReceita = progressoDaReceita({
+        alvoCents: Number(daEmpresa.alvo_cents),
+        realizadoCents: balde?.unico_centavos ?? 0,
+        moeda,
+        parcial: valoresDoPeriodo.truncado,
+      });
+    }
+  } catch (e) {
+    logger.warn("metas.meta_receita_indisponivel", { err: e instanceof Error ? e.message : String(e) });
+  }
+
+  const semMeta = saida.length === 0 && metasReceitaVendedores.length === 0;
 
   return ok(
     {
@@ -245,6 +392,10 @@ export async function GET(req: NextRequest): Promise<Response> {
       // Duas parcelas SEPARADAS (nunca um total): o painel mostra as duas lado
       // a lado, e a org sem recorrência recebe zero nos dois sem nada mudar.
       valores_do_periodo: valoresDoPeriodo,
+      // Meta de receita em R$ (ausente = sem meta de receita neste mês).
+      meta_receita: metaReceita,
+      // Metas de receita por vendedor (migration 1052); vazio = nenhuma visível.
+      metas_receita_vendedores: metasReceitaVendedores,
       motivo: semMeta ? "sem_meta" : null,
       explicacao: semMeta
         ? t(

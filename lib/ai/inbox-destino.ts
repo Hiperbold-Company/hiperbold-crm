@@ -213,6 +213,11 @@ export const POLITICAS_DE_AVISO = {
   // Credenciais. O botão diz o que fazer ("Reconectar"), não "revisar", porque
   // nada há para inspecionar: a conta precisa ser conectada de novo.
   assinatura_desconectada: { refs: [], orientacao: "A conta que paga a assinatura recusou o login. Reconecte em IA › Credenciais; este aviso se resolve sozinho quando o login voltar.", geral: { papel: "admin", href: "/app/ai/credentials", rotulo: "Reconectar a assinatura" } },
+  // (migration 1069) Leva AO compromisso: é ali que a equipe vê o horário novo e decide
+  // falar com o contato por outro caminho.
+  aviso_de_remarcacao_nao_entregue: { refs: ["appointment"], orientacao: "Abra o compromisso e avise o contato do horário novo por outro caminho. Se ele não pediu a mudança, volte o horário." },
+  // (migration 1077) Leva À FICHA: é ali que a proposta de troca espera, com o que o cliente escreveu.
+  troca_de_email_proposta: { refs: ["contact"], orientacao: "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail." },
   // `billing_limite` entra aqui (não ganha entrada própria em
   // REFERENCIAS_DE_AVISO): o aviso de carteira de tokens (0905/0906, fork
   // Hiperbold) não aponta para uma entidade com tabela própria, sempre para

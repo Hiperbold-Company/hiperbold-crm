@@ -7,9 +7,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ApiError } from "@/lib/api/types";
+import { modoDaContagem, type ModoDaContagem } from "@/lib/api/contagem-com-limiar";
 import { ehInstante, ehUuid } from "@/lib/query/cursor-seguro";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
+import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { idsDosCanaisDesativados } from "@/lib/channels/desativado";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { CONVERSATION_TERMINAL_STATUSES } from "@/lib/schemas";
@@ -605,10 +607,13 @@ export async function patchConversationHandler(
   input: PatchConversationInput,
 ): Promise<Conversation> {
   const update: Record<string, unknown> = {};
-  const observed = input.status !== undefined
+  // Quem não é pessoa (chave de integração) age com o client de serviço, sem a RLS:
+  // a leitura abaixo é o que responde 404 para conversa de contato pessoal e de outra
+  // organização, também quando o corpo traz só etiquetas.
+  const observed = input.status !== undefined || ctx.actor.type !== "user"
     ? await getConversationHandler(supabase, ctx, conversationId)
     : null;
-  if (observed) await exigirControleDaConversa(supabase, ctx, observed);
+  if (observed && input.status !== undefined) await exigirControleDaConversa(supabase, ctx, observed);
 
   /**
    * O ATALHO `status='claimed'` PASSA PELA RPC, e não escreve o dono aqui.
@@ -733,6 +738,8 @@ export async function patchConversationHandler(
     await audit({
       action: "conversation.tags_changed",
       actorUserId: a.actorUserId,
+      // Por chave de API (`PATCH /conversations/[id]` com `dsk_…`) o ator é o token.
+      actorApiTokenId: colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
       organizationId: conv.organization_id,
       resourceType: "conversation",
       resourceId: conv.id,
@@ -844,4 +851,103 @@ export async function markConversationUnreadHandler(
     ctx.requestId,
     traduzir("Conversa não encontrada.", ctx.idioma ?? "pt-BR"),
   );
+}
+
+// ---------------------------------------------------------------------------
+// count
+// ---------------------------------------------------------------------------
+
+export const STATUS_DE_CONVERSA = [
+  "open",
+  "pending",
+  "claimed",
+  "ai_handling",
+  "closed",
+  "archived",
+] as const;
+export type StatusDeConversa = (typeof STATUS_DE_CONVERSA)[number];
+
+export interface CountConversationsQuery {
+  status?: StatusDeConversa;
+  /** Escopo do turno (contexto de confiança, nunca do modelo): só as conversas deste contato. */
+  contact_id?: string;
+}
+
+export interface CountConversationsResult {
+  total: number;
+  /** Só quando a consulta não filtra por status: o mesmo total, aberto por status. */
+  by_status?: Record<StatusDeConversa, number>;
+  /** Só acima de `LIMIAR_DA_CONTAGEM_EXATA`: os números são estimativa do banco, não contagem exata. */
+  aproximado?: true;
+}
+
+/**
+ * Conta conversas SEM listá-las: devolve só números, sem prévia nem conteúdo.
+ *
+ * Existe pelo mesmo motivo de `countLeadsHandler`: `listConversationsHandler`
+ * pagina de 50 em 50 e traz a prévia da última mensagem, e quem só precisa
+ * responder "quantas conversas abertas?" acabava levando as mensagens ao modelo.
+ * Contar no banco (`head: true`) não traz nenhuma linha.
+ *
+ * Custo limitado (`lib/api/contagem-com-limiar.ts`): uma sonda decide se as
+ * contagens são exatas (até o limiar) ou estimadas. O total segue contado à
+ * parte: o CHECK da coluna aceita também o legado `resolved`, fora de `by_status`.
+ *
+ * Mesma régua de visibilidade da listagem, para os números fecharem com a lista:
+ *  - `organization_id` é a PRIMEIRA cláusula (client service-role no MCP, RLS não vale);
+ *  - conversa de contato pessoal não conta, e o ator do MCP nunca vê o pessoal;
+ *  - conversa de canal desativado (quarentena) não conta;
+ *  - o contato do turno limita a contagem às conversas do próprio cliente.
+ */
+export async function countConversationsHandler(
+  supabase: SupabaseClient,
+  ctx: HandlerCtx,
+  q: CountConversationsQuery,
+): Promise<CountConversationsResult> {
+  const [pessoais, desativados] = await Promise.all([
+    idsDeContatosPessoais(supabase, ctx.organization_id),
+    idsDosCanaisDesativados(supabase, ctx.organization_id),
+  ]);
+
+  const montar = (contagem: { count: ModoDaContagem; head: true } | null, status?: StatusDeConversa) => {
+    let query = (
+      contagem ? supabase.from("conversations").select("id", contagem) : supabase.from("conversations").select("id")
+    ).eq("organization_id", ctx.organization_id);
+    if (status) query = query.eq("status", status);
+    if (q.contact_id) query = query.eq("contact_id", q.contact_id);
+    if (pessoais.length > 0) {
+      query = query.not("contact_id", "in", `(${pessoais.join(",")})`);
+    }
+    if (desativados.length > 0) {
+      query = query.not("channel_session_id", "in", `(${desativados.join(",")})`);
+    }
+    return query;
+  };
+
+  // A sonda usa os filtros do TOTAL pedido: cada contagem por status cabe dentro dele.
+  const sonda = await modoDaContagem(montar(null, q.status));
+  if (sonda.erro) {
+    throw new ApiError(500, "internal_error", undefined, ctx.requestId, sonda.erro.message);
+  }
+  const modo = sonda.modo;
+  const aproximado = modo === "planned" ? { aproximado: true as const } : {};
+
+  const contar = async (status?: StatusDeConversa): Promise<number> => {
+    const { count, error } = await montar({ count: modo, head: true }, status);
+    if (error) {
+      throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+    }
+    return count ?? 0;
+  };
+
+  if (q.status) return { total: await contar(q.status), ...aproximado };
+
+  const [total, ...porStatus] = await Promise.all([
+    contar(),
+    ...STATUS_DE_CONVERSA.map((s) => contar(s)),
+  ]);
+  const by_status = Object.fromEntries(
+    STATUS_DE_CONVERSA.map((s, i) => [s, porStatus[i]]),
+  ) as Record<StatusDeConversa, number>;
+  return { total, by_status, ...aproximado };
 }

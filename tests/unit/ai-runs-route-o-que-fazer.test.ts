@@ -22,6 +22,8 @@ function supabaseComLinha(linha: Record<string, unknown>) {
     eq: () => query,
     order: () => query,
     limit: () => Promise.resolve({ data: [linha], error: null }),
+    // As contagens "no mês" e "hoje" da rota terminam em `.gte("created_at", …)`.
+    gte: () => Promise.resolve({ count: 1, error: null }),
   };
   return { from: () => query } as never;
 }

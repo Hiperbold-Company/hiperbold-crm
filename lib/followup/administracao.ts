@@ -23,6 +23,11 @@ import {
   comentarioDoInstagramNoPlano,
   grafoUsaComentarioDoInstagram,
 } from "@/lib/automacoes/comentario-no-plano";
+import {
+  lerDestinoDoMoverAoResponder,
+  MENSAGENS_DO_DESTINO_AO_RESPONDER,
+  recusaDoDestinoAoResponder,
+} from "@/lib/followup/destino-ao-responder";
 import { grafoInicialDaAutomacao, referenciasDoGrafo } from "@/lib/automacoes/referencias";
 import { mensagemDaRecusaDoPlano } from "@/lib/billing/planos/limite-de-conexoes";
 import {
@@ -248,6 +253,33 @@ export async function criarFluxo(
 const MENSAGEM_GATILHO_DE_AUTOMACAO =
   "Automação começa pelos gatilhos do bloco Início, não por gatilho de follow-up.";
 
+/** A frase da recusa do funil do gatilho «Negócio criado» que não é desta organização. */
+export const MENSAGEM_FUNIL_DO_GATILHO_FORA_DA_ORG =
+  "O funil escolhido no gatilho não existe nesta empresa. Escolha outro funil ou deixe em branco.";
+
+/**
+ * O filtro de funil do gatilho «Negócio criado» precisa ser um funil DESTA organização: um id de
+ * outra empresa (ou apagado) seria salvo e o fluxo nunca dispararia, sem aviso. Recusa com 422.
+ */
+async function conferirFunilDoGatilho(deps: DepsDeFollowup, triggerConfig: unknown): Promise<void> {
+  const cfg = triggerConfig as { kind?: unknown; params?: { pipeline_id?: unknown } } | null | undefined;
+  if (cfg?.kind !== "lead_created") return;
+  const pipelineId = cfg.params?.pipeline_id;
+  if (typeof pipelineId !== "string" || pipelineId.length === 0) return;
+  const { data, error } = await deps.supabase
+    .from("crm_pipelines")
+    .select("id")
+    .eq("id", pipelineId)
+    .eq("organization_id", deps.organizationId)
+    .maybeSingle();
+  if (error) throw falhaInterna(deps, error);
+  if (!data) {
+    throw recusa(deps, 422, "validation_failed", tr(deps)(MENSAGEM_FUNIL_DO_GATILHO_FORA_DA_ORG), {
+      campo: "trigger_config.params.pipeline_id",
+    });
+  }
+}
+
 export async function alterarFluxo(
   deps: DepsDeFollowup,
   id: string,
@@ -270,6 +302,7 @@ export async function alterarFluxo(
   ) {
     throw recusa(deps, 422, "validation_failed", tr(deps)(MENSAGEM_GATILHO_DE_AUTOMACAO));
   }
+  if (patch.trigger_config !== undefined) await conferirFunilDoGatilho(deps, patch.trigger_config);
 
   if (Object.keys(patch).length === 0) {
     const { data: unchanged, error: reloadErr } = await deps.supabase
@@ -555,6 +588,7 @@ export async function publicarFluxo(
   const trigger = (pointer.trigger_config ?? { kind: "manual" }) as {
     kind?: string;
     params?: { stage_id?: string };
+    move_to_stage_on_reply?: unknown;
   };
   const triggerKind = trigger.kind ?? "manual";
   if (!KINDS_COM_MOTOR.has(triggerKind)) {
@@ -579,7 +613,7 @@ export async function publicarFluxo(
     }
     const { data: stage, error: stageErr } = await admin
       .from("crm_stages")
-      .select("id, name, is_archived")
+      .select("id, name, is_archived, pipeline_id")
       .eq("id", stageId)
       .eq("organization_id", orgId)
       .maybeSingle();
@@ -599,6 +633,23 @@ export async function publicarFluxo(
         "trigger_stage_archived",
         `A etapa «${stage.name}» está arquivada e nunca receberia um negócio — escolha uma etapa ativa.`,
       );
+    }
+
+    // «Mover ao responder»: a etapa de destino é conferida AQUI, e não só pela tela — a API, a importação
+    // e a portabilidade também gravam o campo. Arquivada, de ganho, de perda e de outro funil são recusadas.
+    const destinoId = trigger.move_to_stage_on_reply;
+    if (typeof destinoId === "string" && destinoId.length > 0) {
+      const destino = await lerDestinoDoMoverAoResponder(admin, orgId, destinoId);
+      if ("erro" in destino) throw falhaInterna(deps, destino.erro);
+      const motivo = recusaDoDestinoAoResponder(destino.etapa, stage.pipeline_id as string | null);
+      if (motivo) {
+        throw recusa(
+          deps,
+          422,
+          "move_to_stage_on_reply_invalid",
+          t(MENSAGENS_DO_DESTINO_AO_RESPONDER[motivo]),
+        );
+      }
     }
   }
 

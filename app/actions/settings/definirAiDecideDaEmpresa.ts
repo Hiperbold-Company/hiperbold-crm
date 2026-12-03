@@ -11,9 +11,10 @@
  * tenant em `organizations` casa ZERO linhas e devolve sucesso. O id vem de
  * `resolveActiveOrg`, nunca de argumento.
  *
- * `settings` é jsonb compartilhado: ler, mesclar nos DOIS níveis e gravar
- * preserva o que não é nosso — um `update({ settings: { automacoes } })`
- * ingênuo apagaria `branding`, `conversions` e o resto em silêncio.
+ * `settings` é jsonb compartilhado: só a própria folha é gravada, pelo banco
+ * (`atualizarSettingDaOrganizacao`, D-132), e o objeto inteiro nunca volta do
+ * Node — um `update({ settings: { automacoes } })` ingênuo apagaria
+ * `branding`, `conversions` e o resto em silêncio.
  */
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -23,6 +24,7 @@ import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { CHAVE_DAS_AUTOMACOES } from "@/lib/automation/ai-decide-da-org";
 import { supportWriteError } from "@/lib/impersonate/support";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type ResultadoInterruptorAiDecide =
@@ -54,19 +56,15 @@ export async function definirAiDecideDaEmpresa(ligar: boolean): Promise<Resultad
   if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
 
   const admin = createAdminClient();
-  const { data: atual, error: erroLeitura } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", org.orgId)
-    .maybeSingle();
-  if (erroLeitura) return { ok: false, error: "erro_ao_gravar" };
-
-  const settings = (atual?.settings ?? {}) as Record<string, unknown>;
-  const automacoes = (settings[CHAVE_DAS_AUTOMACOES] ?? {}) as Record<string, unknown>;
-  const novo = { ...settings, [CHAVE_DAS_AUTOMACOES]: { ...automacoes, ai_decide: entrada.data } };
-
-  const { error } = await admin.from("organizations").update({ settings: novo }).eq("id", org.orgId);
-  if (error) return { ok: false, error: "erro_ao_gravar" };
+  // Só a folha `<automações>.ai_decide`, pelo banco (D-132): o resto do
+  // `settings` nunca volta do Node.
+  const gravado = await atualizarSettingDaOrganizacao(
+    admin,
+    org.orgId,
+    [CHAVE_DAS_AUTOMACOES, "ai_decide"],
+    entrada.data,
+  );
+  if (!gravado.ok) return { ok: false, error: "erro_ao_gravar" };
 
   await audit({
     action: "settings.automation_ai_decide_updated",

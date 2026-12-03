@@ -192,6 +192,11 @@ export {
   Chat,
   Lightning,
   SquaresFour,
+  // cadências de e-mail (app/app/cadencias)
+  Hourglass,
+  Minus,
+  StopCircle,
+  CheckSquare,
 } from "@phosphor-icons/react/dist/ssr";
 
 // Tipo dos componentes de ícone (antes importado direto de @phosphor-icons/react).

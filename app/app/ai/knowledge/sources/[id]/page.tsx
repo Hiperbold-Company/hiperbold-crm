@@ -8,6 +8,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { lerConteudoDoMaterial } from "@/lib/ai/knowledge/conteudo-do-material";
 import { TIPO_DE_FONTE_POR_ID } from "@/lib/ai/rag/tipos-de-fonte";
 import { createClient } from "@/lib/supabase/server";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ export default async function MaterialPage({ params }: { params: Promise<{ id: s
   if (!activeOrg) redirect("/app");
 
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const supabase = await createClient();

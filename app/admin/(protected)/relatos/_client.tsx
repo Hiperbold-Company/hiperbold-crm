@@ -3,7 +3,8 @@
  * Relatos de problema (migration 1018): a lista da instalação inteira, filtrada por status, e o
  * detalhe com a descrição, o contexto, o print (URL assinada de 5 min) e a troca de status.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -38,17 +39,38 @@ interface Detalhe extends Relato {
   print_url: string | null;
 }
 
+/** O `status` da URL, quando é um dos status do relato; senão "novo". */
+function statusDaUrl(valor: string | null): StatusDoRelato {
+  return (STATUS_DO_RELATO as readonly string[]).includes(valor ?? "") ? (valor as StatusDoRelato) : "novo";
+}
+
 function dataCurta(iso: string): string {
   return new Date(iso).toLocaleString();
 }
 
 export function RelatosClient() {
   const t = useT();
-  const [status, setStatus] = useState<StatusDoRelato>("novo");
+  const parametros = useSearchParams();
+  // Vindo da caixa da Plataforma: `?status=<status do relato>&id=<id>` abre o relato na lista certa.
+  const [status, setStatus] = useState<StatusDoRelato>(() => statusDaUrl(parametros.get("status")));
+  const idDaUrl = parametros.get("id");
+  const jaAbriuDaUrl = useRef(false);
   const [linhas, setLinhas] = useState<Relato[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [aberto, setAberto] = useState<Detalhe | null>(null);
+
+  const abrir = useCallback(
+    async (id: string) => {
+      const res = await fetch(`/api/v1/admin/bug-reports/${id}`);
+      if (!res.ok) {
+        toast.error(t("Não foi possível abrir o relato."));
+        return;
+      }
+      setAberto(((await res.json()) as { data: Detalhe }).data);
+    },
+    [t],
+  );
 
   const carregar = useCallback(
     async (depois: string | null) => {
@@ -60,27 +82,23 @@ export function RelatosClient() {
         const corpo = (await res.json()) as { data: Relato[]; meta?: { cursor: string | null } };
         setLinhas((atuais) => (depois ? [...atuais, ...corpo.data] : corpo.data));
         setCursor(corpo.meta?.cursor ?? null);
+        // O `id` da URL abre o diálogo uma vez só, e só quando o relato está na lista carregada.
+        if (!jaAbriuDaUrl.current && idDaUrl && corpo.data.some((r) => r.id === idDaUrl)) {
+          jaAbriuDaUrl.current = true;
+          void abrir(idDaUrl);
+        }
       } catch {
         toast.error(t("Não foi possível carregar os relatos."));
       } finally {
         setCarregando(false);
       }
     },
-    [status, t],
+    [status, t, idDaUrl, abrir],
   );
 
   useEffect(() => {
     void carregar(null);
   }, [carregar]);
-
-  async function abrir(id: string) {
-    const res = await fetch(`/api/v1/admin/bug-reports/${id}`);
-    if (!res.ok) {
-      toast.error(t("Não foi possível abrir o relato."));
-      return;
-    }
-    setAberto(((await res.json()) as { data: Detalhe }).data);
-  }
 
   return (
     <div className="space-y-6">

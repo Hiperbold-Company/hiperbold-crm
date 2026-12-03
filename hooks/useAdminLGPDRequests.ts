@@ -29,6 +29,8 @@ export interface AdminLgpdRequest {
   error_message: string | null;
   tenant_name: string | null;
   tenant_slug: string | null;
+  /** Nome do titular; anonimizado mostra só o rótulo anonimizado. `null` = sem contato ou sem nome. */
+  contact_name?: string | null;
   risk_level: AdminLgpdRiskLevel;
 }
 

@@ -37,6 +37,8 @@ import {
   FormularioDeComportamento,
   FormularioDeModulos,
 } from "./_form";
+import { EstadoDosComponentes } from "@/components/admin/redesign/EstadoDosComponentes";
+
 import { FormularioDoMoldeDeIa } from "./_molde-de-ia";
 
 export const metadata = { title: "Recursos opcionais" };
@@ -194,6 +196,8 @@ export default async function Page() {
           </Link>
         </div>
       </div>
+
+      {rd("formulario") ? <EstadoDosComponentes /> : null}
 
       <section className="space-y-3" aria-labelledby="bloco-modulos">
         <h2 id="bloco-modulos" className="text-lg font-semibold">

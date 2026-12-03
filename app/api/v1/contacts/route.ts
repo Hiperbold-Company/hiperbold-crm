@@ -13,6 +13,7 @@ import { ApiError } from "@/lib/api/types";
 import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import type { Actor } from "@/lib/api/handlers/types";
 import { autorizarAdministracao } from "@/lib/api/auth-dual-admin";
+import { tetoDeLeituraDoToken } from "@/lib/api/auth-dual";
 import { recusaDoPlanoSemApi } from "@/lib/api/plano-da-api";
 import { requireRole } from "@/lib/auth/require-role";
 import { extractBearer, validateBearerToken, ensureRole, ensureScope, McpAuthError } from "@/lib/mcp/auth";
@@ -116,6 +117,14 @@ async function resolveContactsAuth(req: NextRequest, requestId: string): Promise
     // Plano sem API (D-227): a mesma trava de `resolveAuthDual`, depois de escopo e papel.
     const semApi = await recusaDoPlanoSemApi(auth.organizationId, requestId);
     if (semApi) return { ok: false, response: semApi };
+
+    // Teto de leitura por chave, separado da cota do `/api/mcp` (`resolveAuthDual`
+    // conta sozinho; este ramo é inline e conta aqui). Depois de escopo, papel e plano.
+    const teto = await tetoDeLeituraDoToken(
+      { apiTokenId: auth.apiTokenId, organizationId: auth.organizationId },
+      requestId,
+    );
+    if (teto) return { ok: false, response: teto };
 
     // organization_id vem do TOKEN (fonte confiável), nunca do cliente.
     return {

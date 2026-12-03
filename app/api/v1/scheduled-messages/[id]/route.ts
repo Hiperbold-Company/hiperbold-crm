@@ -21,16 +21,22 @@ import type { RoleCheck } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { lerModelo, type ModeloDaAgendada } from "@/lib/mensagens-agendadas/regras";
+import { regraDaLinha } from "@/lib/mensagens-agendadas/recorrencia";
 import { editarAgendadaSchema } from "@/lib/mensagens-agendadas/schema";
 import {
   cancelarAgendada,
   conferirAgendamento,
+  conferirTetoDePendentes,
   editarAgendada,
   lerAgendada,
   lerConversaDoAgendamento,
+  lerFusoDaOrganizacao,
   MENSAGEM_MODELO_NAO_APROVADO,
+  MENSAGEM_REPETICAO_INVALIDA,
   modeloAprovadoDaConexao,
+  montarSerie,
   type ConversaDoAgendamento,
+  type SerieParaGravar,
   type LinhaDaAgendada,
 } from "@/lib/mensagens-agendadas/servidor";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
@@ -112,9 +118,17 @@ export async function PATCH(req: NextRequest, { params }: RouteParams): Promise<
   const modelo = input.template !== undefined ? input.template : lerModelo(linha.template);
   // Sem trocar o horário, a hora gravada pode já ter passado (a linha espera a
   // janela de horário do canal abrir): só a regra do modelo se aplica.
-  const recusa = conferirAgendamento(conversa, sendAt, modelo, agora, {
-    conferirHorario: input.send_at !== undefined,
-  });
+  // Série em andamento: o `send_at` avança a cada envio e sai da janela de 24h
+  // do canal oficial. Editar só o texto (ou só a repetição) não pode exigir um
+  // modelo que a tela não oferece — o worker já pula a ocorrência que cair fora
+  // da janela sem modelo. A regra volta a valer quando o horário ou o modelo muda.
+  const regraAtual = regraDaLinha(linha);
+  const soTextoDaSerie = regraAtual !== null && input.send_at === undefined && input.template === undefined;
+  const recusa = soTextoDaSerie
+    ? null
+    : conferirAgendamento(conversa, sendAt, modelo, agora, {
+        conferirHorario: input.send_at !== undefined,
+      });
   if (recusa) return fail(recusa.codigo, t(recusa.mensagem), 422, { requestId });
 
   // Modelo novo: o APROVADO na conexão da conversa, com o texto da definição.
@@ -133,6 +147,40 @@ export async function PATCH(req: NextRequest, { params }: RouteParams): Promise<
     modeloNovo = conferido.valor;
   }
 
+  // A SÉRIE (migration 1056). Editar uma série em andamento ancora a regra no
+  // horário que vai ficar (a PRÓXIMA ocorrência, ou o horário novo), como no
+  // oficial (d5fb341c18): trocar só o horário de uma série a move inteira.
+  // O prazo de 90 dias vale só para o `send_at` escolhido; o término pode ir além.
+  let serie: SerieParaGravar | null | undefined;
+  if (input.repeticao !== undefined || (regraAtual && input.send_at !== undefined)) {
+    const repeticao =
+      input.repeticao !== undefined
+        ? input.repeticao
+        : {
+            recorrencia: regraAtual!.recorrencia,
+            intervalo_dias: regraAtual!.intervalo_dias,
+            termino: regraAtual!.termino_local ? regraAtual!.termino_local.slice(0, 10) : null,
+          };
+    const tz = regraAtual?.tz ?? (await lerFusoDaOrganizacao(createAdminClient(), authz.org.orgId));
+    const montada = montarSerie(repeticao, sendAt, tz);
+    if (!montada.ok) return fail("repeticao_invalida", t(MENSAGEM_REPETICAO_INVALIDA), 422, { requestId });
+    serie = montada.serie;
+
+    // Passar de envio único para repetição conta como série nova na conversa: mesmo
+    // teto do POST, sem contar a própria linha.
+    if (montada.serie && montada.serie.recorrencia !== "nenhuma" && (linha.recorrencia ?? "nenhuma") === "nenhuma") {
+      const teto = await conferirTetoDePendentes(createAdminClient(), {
+        organizationId: authz.org.orgId,
+        conversationId: conversa.id,
+        userId: authz.user.id,
+        serie: true,
+        editandoId: linha.id,
+      });
+      if (!teto.ok) return falhaInterna("internal_error", teto.erro, { requestId });
+      if (teto.valor) return fail(teto.valor.codigo, t(teto.valor.mensagem), 422, { requestId });
+    }
+  }
+
   const desfecho = await editarAgendada(createAdminClient(), {
     organizationId: authz.org.orgId,
     id: linha.id,
@@ -142,6 +190,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams): Promise<
       ...(input.send_at !== undefined ? { send_at: sendAt.toISOString() } : {}),
       ...(modeloNovo !== undefined ? { template: modeloNovo } : {}),
     },
+    ...(serie !== undefined ? { serie } : {}),
     agora,
   });
   if (desfecho.tipo === "erro") return falhaInterna("internal_error", desfecho.erro, { requestId });
@@ -158,6 +207,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams): Promise<
       conversation_id: linha.conversation_id,
       campos: Object.keys(input).filter((k) => k !== "expected_updated_at"),
       send_at: desfecho.linha.send_at,
+      recorrencia: desfecho.linha.recorrencia ?? "nenhuma",
     },
   });
   return ok(desfecho.linha, { requestId });

@@ -68,6 +68,7 @@ function tipo(over: Partial<TipoDeAtendimento> = {}): TipoDeAtendimento {
     slug: "hof-e-botox",
     descricao: null,
     categoria: "procedimento",
+    corPosicao: null,
     duracaoMin: 45,
     localKind: "in_person",
     localDetalhes: "Sala 2",

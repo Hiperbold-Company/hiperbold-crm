@@ -5,7 +5,7 @@ import { useT } from "@/hooks/i18n/useT";
 
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,7 @@ import {
   type UnidadeDeLimiar,
 } from "@/lib/followup/gap-de-retorno";
 import { MAX_PAUSA_DE_REENTRADA_MINUTES } from "@/lib/followup/pausa-de-reentrada";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 /**
  * Controle de `trigger_config` do pointer (Task 8.5) — como o fluxo começa.
@@ -92,6 +93,12 @@ interface TriggerFormState {
   /** A pausa conta do último ENVIO deste fluxo (e não da última mensagem do cliente). */
   pauseFromLastSend: boolean;
   stageId: string;
+  /** Gatilho de etapa: ao cliente responder, mover o card para esta etapa (vazio = não mover). */
+  moveOnReplyStageId: string;
+  /** Filtro do gatilho "negócio criado": funil do card (vazio = qualquer funil). */
+  leadPipelineId: string;
+  /** Filtro do gatilho "negócio criado": etiqueta do card (vazio = qualquer etiqueta). */
+  leadTag: string;
   cancelOnReply: boolean;
   eventTypeIds: string[];
 }
@@ -153,6 +160,8 @@ function parseTriggerConfig(raw: Record<string, unknown>): TriggerFormState {
       reentry_pause_basis?: string;
       max_enrollments_por_contato?: number;
       exige_resposta_da_equipe?: boolean;
+      pipeline_id?: string;
+      tag?: string;
     } | undefined) ?? {};
   const minutosRetorno =
     kind === "inbound_after_silence" && typeof params.threshold_minutes === "number"
@@ -183,9 +192,19 @@ function parseTriggerConfig(raw: Record<string, unknown>): TriggerFormState {
         : 0,
     exigeResposta: kind === "silence" && params.exige_resposta_da_equipe === true,
     stageId: kind === "stage_change" && typeof params.stage_id === "string" ? params.stage_id : "",
+    moveOnReplyStageId:
+      kind === "stage_change" && typeof raw.move_to_stage_on_reply === "string" ? raw.move_to_stage_on_reply : "",
+    leadPipelineId: kind === "lead_created" && typeof params.pipeline_id === "string" ? params.pipeline_id : "",
+    leadTag: kind === "lead_created" && typeof params.tag === "string" ? params.tag : "",
     cancelOnReply: raw.cancel_on_reply === true,
   };
 }
+
+/** Valor do item «Não mover» no seletor de mover ao responder. */
+const NAO_MOVER = "__nao_mover__";
+
+/** Valor do item «Qualquer funil» no seletor: o Select não aceita valor vazio. */
+const QUALQUER_FUNIL = "__qualquer__";
 
 function toTriggerConfig(form: TriggerFormState): Record<string, unknown> {
   const cancelOnReply = form.cancelOnReply ? { cancel_on_reply: true } : {};
@@ -202,14 +221,28 @@ function toTriggerConfig(form: TriggerFormState): Record<string, unknown> {
   if (form.kind === "manual") return { kind: "manual", ...cancelOnReply };
 
   if (form.kind === "stage_change") {
-    return { kind: "stage_change", params: { stage_id: form.stageId }, ...cancelOnReply };
+    // Desligada NÃO grava a chave: o fluxo sem a opção continua com o fio de sempre.
+    return {
+      kind: "stage_change",
+      params: { stage_id: form.stageId },
+      ...(form.moveOnReplyStageId ? { move_to_stage_on_reply: form.moveOnReplyStageId } : {}),
+      ...cancelOnReply,
+    };
   }
 
   // Sem `params`: não há o que casar. Todo caso aberto da organização dispara
   // todo fluxo armado assim.
   if (form.kind === "case_opened") return { kind: "case_opened", ...cancelOnReply };
   if (form.kind === "webhook") return { kind: "webhook", ...cancelOnReply };
-  if (form.kind === "lead_created") return { kind: "lead_created", ...cancelOnReply };
+  if (form.kind === "lead_created") {
+    // Filtro vazio NÃO grava `params`: o fluxo sem filtro continua com o fio de sempre.
+    const tag = form.leadTag.trim();
+    const params = {
+      ...(form.leadPipelineId ? { pipeline_id: form.leadPipelineId } : {}),
+      ...(tag ? { tag } : {}),
+    };
+    return { kind: "lead_created", ...(Object.keys(params).length > 0 ? { params } : {}), ...cancelOnReply };
+  }
 
   const segments = form.segments
     .split(",")
@@ -311,6 +344,17 @@ interface Props {
 
 export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
   const t = useT();
+  const redesign = useRedesign();
+  // Redesign (v49): as opções extras do gatilho viram um bloco próprio, separado do
+  // campo principal. Desligado, o HTML fica idêntico (sem caixa nova).
+  const opcaoExtra = (conteudo: ReactNode) =>
+    redesign ? (
+      <div data-rd-gatilho="opcao" className="space-y-2">
+        {conteudo}
+      </div>
+    ) : (
+      conteudo
+    );
   const update = useUpdateTriggerConfig(flowId);
   const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState<TriggerFormState>(() => parseTriggerConfig(triggerConfig));
@@ -369,7 +413,10 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
       (form.thresholdValor !== saved.thresholdValor ||
         form.thresholdUnidade !== saved.thresholdUnidade ||
         form.segments !== saved.segments)) ||
-    (form.kind === "stage_change" && form.stageId !== saved.stageId);
+    (form.kind === "stage_change" &&
+      (form.stageId !== saved.stageId || form.moveOnReplyStageId !== saved.moveOnReplyStageId)) ||
+    (form.kind === "lead_created" &&
+      (form.leadPipelineId !== saved.leadPipelineId || form.leadTag.trim() !== saved.leadTag.trim()));
 
   const onSave = () => {
     if (thresholdInvalid || stageInvalid) return;
@@ -384,6 +431,13 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
   // Duas etapas homônimas em funis diferentes precisam do cabeçalho do grupo
   // para serem distinguíveis.
   const funis = etapasPorFunil(etapas);
+  // Destinos de "mover ao responder": o mesmo funil da etapa do gatilho, sem ela mesma, sem perda e sem
+  // ganho (encerrar o negócio não é o que a opção promete). Etapa arquivada já não vem na lista: o
+  // hook só traz as etapas ativas. A publicação e a execução conferem a mesma regra.
+  const funilDoGatilho = etapas.find((e) => e.stageId === form.stageId)?.pipelineId ?? null;
+  const destinosAoResponder = etapas.filter(
+    (e) => e.pipelineId === funilDoGatilho && e.stageId !== form.stageId && !e.isPerda && !e.isGanho,
+  );
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -399,6 +453,7 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
         className="w-80 max-h-(--radix-popover-content-available-height) overflow-y-auto"
         align="end"
         data-testid="trigger-config-panel"
+        data-rd-gatilho={redesign ? "painel" : undefined}
       >
         <div className="space-y-3">
           <div className="space-y-2">
@@ -469,6 +524,40 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
               <p className="text-xs text-muted-foreground">
                 {t("O fluxo começa quando um negócio entra nesta etapa, por arrasto no quadro ou por automação. A entrada na fila leva poucos minutos, não é instantânea.")}
               </p>
+              {/* Opção nova, nasce desligada. Só etapas do MESMO funil e nunca etapa de perda: perder
+                  pede motivo, e esta opção não tem onde perguntá-lo. */}
+{opcaoExtra(
+                <>
+              <Label htmlFor="trigger-move-on-reply">{t("Quando o cliente responder, mover o card para")}</Label>
+              <Select
+                value={form.moveOnReplyStageId || NAO_MOVER}
+                onValueChange={(v) => setForm((f) => ({ ...f, moveOnReplyStageId: v === NAO_MOVER ? "" : v }))}
+                disabled={etapasCarregando || !form.stageId}
+              >
+                <SelectTrigger id="trigger-move-on-reply" data-testid="trigger-move-on-reply-select">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NAO_MOVER}>{t("Não mover")}</SelectItem>
+                  {destinosAoResponder.map((etapa) => (
+                    <SelectItem key={etapa.stageId} value={etapa.stageId}>
+                      {nomeDaEtapa(etapa)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {form.moveOnReplyStageId !== "" &&
+                !etapasCarregando &&
+                !destinosAoResponder.some((e) => e.stageId === form.moveOnReplyStageId) && (
+                  <p className="text-xs text-warning-fg" data-testid="trigger-move-on-reply-solta">
+                    {t("A etapa escolhida não é mais do funil desta etapa (ou foi arquivada). Escolha outra ou «Não mover».")}
+                  </p>
+                )}
+              <p className="text-xs text-muted-foreground">
+                {t("Move o negócio aberto do contato que está na etapa acima, com as mesmas regras do quadro (campos obrigatórios da etapa). Só a resposta do cliente move; mensagem da equipe não.")}
+              </p>
+                </>,
+              )}
             </div>
           )}
 
@@ -509,6 +598,42 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
                   "Quem escreveu pode receber a resposta do agente no mesmo instante — sem espera, saem duas mensagens juntas.",
                 )}
               </p>
+              {/* Filtro opcional: só um fluxo fica vivo por contato, então o card do funil errado
+                  inscrevia o contato no fluxo errado e travava o certo. */}
+{opcaoExtra(
+                <>
+              <Label htmlFor="trigger-lead-pipeline">{t("Só negócios deste funil (opcional)")}</Label>
+              <Select
+                value={form.leadPipelineId || QUALQUER_FUNIL}
+                onValueChange={(v) => setForm((f) => ({ ...f, leadPipelineId: v === QUALQUER_FUNIL ? "" : v }))}
+                disabled={etapasCarregando}
+              >
+                <SelectTrigger id="trigger-lead-pipeline" data-testid="trigger-lead-pipeline-select">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={QUALQUER_FUNIL}>{t("Qualquer funil")}</SelectItem>
+                  {funis.map((funil) => (
+                    <SelectItem key={funil.id} value={funil.id}>
+                      {funil.nome}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Label htmlFor="trigger-lead-tag">{t("Só negócios com esta etiqueta (opcional)")}</Label>
+              <Input
+                id="trigger-lead-tag"
+                data-testid="trigger-lead-tag"
+                maxLength={40}
+                placeholder={t("Qualquer etiqueta")}
+                value={form.leadTag}
+                onChange={(e) => setForm((f) => ({ ...f, leadTag: e.target.value }))}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t("Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.")}
+              </p>
+                </>,
+              )}
             </div>
           )}
 

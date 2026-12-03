@@ -13,14 +13,18 @@ import type { McpToolDefinition } from "../types";
 import { TOOL_CATALOG, VALID_TOOL_IDS } from "./catalog";
 import { crmSearchContacts, crmGetContact, crmProposeContactField } from "./contacts";
 import { crmSetCustomField } from "./campo-personalizado";
+import { crmUpdateContact } from "./editar-contato";
+import { crmCloseConversation } from "./fechar-conversa";
 import {
   crmListConversations,
+  crmCountConversations,
   crmGetConversation,
   crmGetConversationHistory,
   crmCreateConversationDraft,
 } from "./conversations";
 import {
   crmListLeads,
+  crmCountLeads,
   crmGetLead,
   crmCreateLead,
   crmUpdateLead,
@@ -94,7 +98,7 @@ import {
   crmRevokeTeamMember,
   crmUpdatePipeline,
 } from "./administracao-equipe-e-funis";
-import { crmListAiCredentials, crmListChannelSessions } from "./administracao-leituras";
+import { crmGetChannelStatus, crmListAiCredentials, crmListChannelSessions } from "./administracao-leituras";
 import { crmGetPipelineForecast, crmListPipelines } from "./pipelines";
 import { crmSendWhatsappMessage } from "./messages";
 import { crmStartConversationAndSend } from "./start-conversation";
@@ -163,6 +167,7 @@ import {
   crmProposeReactivation,
 } from "./retencao";
 import { crmDraftProposal, crmPrepararProposta } from "./propostas";
+import { crmCompleteTask, crmCreateTask, crmListTasks } from "./tarefas";
 
 // Cast via `unknown` porque McpToolDefinition<TInput> nao e covariante
 // em TInput (handler usa TInput em posicao contravariante). Coletar
@@ -178,11 +183,15 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmGetContact,
   crmProposeContactField,
   crmSetCustomField,
+  crmUpdateContact,
+  crmCloseConversation,
   crmListConversations,
+  crmCountConversations,
   crmGetConversation,
   crmGetConversationHistory,
   crmGetQueueStatus,
   crmListLeads,
+  crmCountLeads,
   crmGetLead,
   crmListPipelines,
   crmGetPipelineForecast,
@@ -218,6 +227,7 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmGetAttendanceRouting,
   crmGetKnowledgeSource,
   crmListChannelSessions,
+  crmGetChannelStatus,
   crmListAiCredentials,
   crmGetPipelineConfig,
   crmListPipelineFields,
@@ -304,6 +314,10 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmCloseHumanCase,
   crmResumeAiAttendance,
   crmDraftProposal,
+  // tarefas da equipe: só no turno do agente (`apenasNoTurno` no catálogo)
+  crmListTasks,
+  crmCreateTask,
+  crmCompleteTask,
   // handoff (special)
   crmRequestHumanHandoff,
 ] as unknown as ReadonlyArray<McpToolDefinition>;

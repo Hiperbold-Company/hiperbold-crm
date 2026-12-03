@@ -87,6 +87,7 @@ import { RegrasDeConversaoMeta } from "./_regrasMeta";
 import { listarRegrasMeta } from "@/lib/conversoes/regras-meta";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const metadata = { title: "Conversões" };
 export const dynamic = "force-dynamic";
@@ -116,7 +117,7 @@ export default async function ConversoesPage({
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.admin) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
   const parametros = await searchParams;
   const { erro: erroDoGoogle, ok: okDoGoogle } = parametros;

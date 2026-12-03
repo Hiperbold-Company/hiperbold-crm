@@ -29,5 +29,6 @@ export {
   declararTools,
   deModuloDesligado,
   eToolDeAdministracao,
+  eSoDoTurnoDoAgente,
   deCapacidadeDesligada,
 } from "./catalogo";

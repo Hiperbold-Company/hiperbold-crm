@@ -582,15 +582,30 @@ export const legacyConditionCheckSchema = z
       // `condicao-por-data.ts`. É o que permite perguntar "o período de teste
       // terminou?", que nenhum dos quatro campos acima alcança.
       'lead_date',
+      // O motivo da PERDA do negócio — ver `node-handlers.ts` → `evaluateCheck`. Comparado pela
+      // chave do motivo (`chaveDoMotivoDePerda`), nunca pelo texto digitado.
+      'lost_reason',
+      /**
+       * A tarefa que ESTE fluxo criou (#5345): `key` é o id do nó
+       * `internal_task` e o valor é `sim` | `nao` — "a tarefa foi concluída?".
+       * `sim` = status `done`; `nao` = a tarefa existe e não foi concluída
+       * (pendente, em andamento ou cancelada). Sem tarefa — o nó nunca rodou,
+       * negócio sem responsável (`sem_dono`), tarefa ou execução apagada — a
+       * regra é FALSO nos dois casos, e FALSO segue a saída «Não» da condição
+       * (um envio ali sai mesmo assim; o publish avisa). Ver
+       * `node-handlers.ts` → `evaluateCheck`.
+       */
+      'task_status',
     ]),
     op: z.enum(['eq', 'neq', 'gte', 'lte', 'contains', ...OPS_DE_DATA]),
     value: z.union([z.string(), z.number()]),
     /**
-     * A chave em `crm_leads.custom_fields` que a regra lê (ex.: `fim_teste`).
-     * Só `lead_date` usa, e para ele é OBRIGATÓRIA no PUBLISH: regra de data
-     * sem campo não tem o que comparar, e deixá-la passar daria uma condição
-     * que responde sempre `false` sem dizer por quê. Aqui, no rascunho, a
-     * chave VAZIA passa — ver o aviso logo abaixo.
+     * A chave em `crm_leads.custom_fields` que a regra lê (ex.: `fim_teste`),
+     * ou, em `task_status`, o id do nó `internal_task` cuja tarefa a regra
+     * consulta. Para os dois é OBRIGATÓRIA no PUBLISH: regra de data sem campo
+     * não tem o que comparar, e regra de tarefa sem nó não tem QUAL tarefa
+     * perguntar — as duas responderiam sempre `false` sem dizer por quê. Aqui,
+     * no rascunho, a chave VAZIA passa — ver o aviso logo abaixo.
      */
     key: z.string().max(60, 'Nome do campo muito longo: máximo de 60 caracteres.').optional(),
   })
@@ -614,6 +629,13 @@ export const legacyConditionCheckSchema = z
   .refine((c) => c.field === 'lead_date' || !ehOpDeData(c.op), {
     message: 'passou_ha e falta_para existem só para regra de data',
     path: ['op'],
+  })
+  // Tarefa se responde com sim/não por IGUALDADE (`eq` + `sim`|`nao`, o mesmo
+  // formato do oficial): `contains`/`gte`/`lte`/`neq` sobre o status nunca
+  // casariam, e uma regra que nunca casa é o defeito que a tela não mostra.
+  .refine((c) => c.field !== 'task_status' || c.op === 'eq', {
+    message: 'a tarefa do fluxo se responde com “foi concluída” ou “não foi concluída”',
+    path: ['op'],
   });
 export type LegacyConditionCheck = z.infer<typeof legacyConditionCheckSchema>;
 
@@ -635,6 +657,7 @@ export const novaConditionCheckSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.open_deal_in_pipeline }),
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.deal_exists }),
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.deal_status }),
+  z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.lost_reason }),
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.business_hours }),
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.window_open }),
   z.strictObject({ ...identidadeDoRamo, ...regrasNovasDeCondicao.carteira }),

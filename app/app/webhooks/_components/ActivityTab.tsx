@@ -72,6 +72,13 @@ function statusBadgeLabel(status: AutomationRuleRunRow["status"], t: (texto: str
  * que nascem no próprio executor.
  */
 const MOTIVO_DA_PARADA: Record<string, string> = {
+  /* A automação que move para a etapa de perda SEM motivo (portado do oficial, #4297): o executor
+     devolve o CÓDIGO, e sem esta frase o operador lia `lost_reason_required` ou "erro interno". */
+  lost_reason_required:
+    "Esta automação move o card para uma etapa de perda sem dizer o motivo. Abra a automação e escolha o “Motivo da perda”.",
+  /* O outro lado da troca: a ação passou a devolver o código no lugar da frase. */
+  required_fields_missing:
+    "A etapa de destino exige campos que o card ainda não tem. Preencha-os no card e a automação move na próxima passada.",
   internal_error: "Não foi possível concluir a ação. Confira o código técnico nos detalhes.",
   no_contact: "Esse lead entrou sem contato vinculado, então não havia para quem escrever.",
   contact_blocked: "O contato pediu para não receber mensagens (opt-out).",
@@ -194,6 +201,11 @@ const MOTIVO_DA_PARADA: Record<string, string> = {
      lib/automation/engine.ts, no run que registra a decisão de não rodar. */
   uma_vez_por_contato:
     "Esta automação está configurada para rodar no máximo uma vez por contato, e este contato já passou por ela. Nada foi enviado agora e nada será.",
+  /* #2974, fatia 2 — a MESMA decisão do motor, pela outra régua: a regra tem um
+     intervalo mínimo por contato e este contato passou por ela há menos tempo
+     que isso. Nasce em lib/automation/engine.ts, no run do bloqueio. */
+  intervalo_por_contato:
+    "Esta automação não repete para o mesmo contato dentro do intervalo configurado, e este contato passou por ela há menos tempo que isso. Nada foi enviado agora; ela volta a valer quando a janela terminar.",
   // #1528 — o motor pula atribuir/mover nos gatilhos do trigger (laço).
   acao_fecharia_laco:
     "Neste gatilho esta ação não roda: atribuir responsável ou mover o lead dispararia a automação de novo, sem fim. Abra a automação e tire a ação.",
@@ -302,6 +314,8 @@ const MOTIVO_DA_PARADA: Record<string, string> = {
     "O servidor recusou o endereço de quem envia. Confira o remetente em Admin › E-mail.",
   dominio_nao_verificado:
     "O domínio do remetente não está verificado na Resend. Verifique o domínio na conta Resend e tente de novo.",
+  conta_de_email_indisponivel:
+    "Não foi possível ler a conta de e-mail da empresa. Reconecte a conta em Configurações › Organização.",
 };
 
 /** Os moldes de `explicacaoDoDestino` (lib/automation/actions/assign-owner.ts), por destino. */

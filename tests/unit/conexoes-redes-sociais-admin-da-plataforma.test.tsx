@@ -77,7 +77,7 @@ describe("Instagram e Messenger no Criar e o administrador da plataforma", () =>
 
 describe("acesso antecipado às redes sociais", () => {
   it("só a organização da Hiperbold vê antes da liberação", async () => {
-    const { acessoAntecipado } = await import("@/lib/hiperbold/funcoes-ocultas");
+    const { acessoAntecipado } = await import("@/lib/hiperbold/acesso-antecipado");
     expect(acessoAntecipado("conexao-redes-sociais", "d500642e-ccde-46e6-90bd-94868f35c11a")).toBe(true);
     expect(acessoAntecipado("conexao-redes-sociais", "00000000-0000-0000-0000-000000000000")).toBe(false);
     expect(acessoAntecipado("conexao-redes-sociais", null)).toBe(false);

@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { CredentialRow } from "@/hooks/ai/useCredentials";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { contarUsoQueBloqueia, type VersaoVinculada } from "@/lib/ai/credenciais/uso";
+import { carregarOndeUsada, type ClienteDeConsulta, type OndeUsada } from "@/lib/ai/credenciais/onde-usada";
 import { lerConfigDoJev } from "@/lib/ai/decisao/config";
 import {
   algumFluxoQueClassifica,
@@ -35,6 +36,7 @@ import { tagDeIdioma } from "@/lib/i18n/datas";
 import { CredentialsList } from "./_components/CredentialsList";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 import { PainelDeLoginCodex } from "./_components/PainelDeLoginCodex";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +50,7 @@ export default async function CredentialsPage() {
   const idioma = user.idioma;
   const redesign = await redesignNaRequisicao();
   if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const supabase = await createClient();
@@ -124,6 +126,7 @@ export default async function CredentialsPage() {
   // que aponta para a credencial trava a exclusão, não só a publicada. O número
   // que a tela mostra é o que explica o bloqueio (ver `lib/ai/credenciais/uso.ts`).
   let usageMap: Record<string, number> = {};
+  let ondeUsadaMap: Record<string, OndeUsada> | null = {};
   if (credentials.length > 0) {
     const { data: linked } = await supabase
       .from("ai_agent_versions")
@@ -131,6 +134,14 @@ export default async function CredentialsPage() {
       .eq("organization_id", activeOrg.orgId)
       .in("credential_id", credentials.map((c) => c.id));
     usageMap = contarUsoQueBloqueia((linked ?? []) as unknown as VersaoVinculada[]);
+
+    // "Onde é usada": só a versão PUBLICADA de agente não arquivado e o vínculo
+    // de propósito ligado — nomes, não contagem. Sempre filtrado pela empresa.
+    ondeUsadaMap = await carregarOndeUsada(
+      supabase as unknown as ClienteDeConsulta,
+      activeOrg.orgId,
+      credentials.map((c) => c.id),
+    );
   }
 
   // "Usada em" e o aviso de exclusão da chave do Jev saem da LISTA VIVA, no
@@ -281,6 +292,7 @@ export default async function CredentialsPage() {
         initialData={credentials}
         canWrite={canWrite}
         usageMap={usageMap}
+        ondeUsadaMap={ondeUsadaMap}
         jev={jev}
         instalacaoTemIa={instalacaoTemIa}
         // Só o FATO de o servidor ter a chave do plano (OpenRouter): o valor dela nunca chega à tela.

@@ -269,6 +269,13 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
 // A seção de tarefas da ficha tem testes próprios; aqui só as datas importam.
 vi.mock("@/components/kanban/TarefasDoNegocio", () => ({ TarefasDoNegocio: () => null }));
 vi.mock("@/components/kanban/PropostasDoNegocio", () => ({ PropostasDoNegocio: () => null }));
+// "Conversas e ligações dos números" só existe com pessoa relacionada; sem
+// relacionadas a seção não entra e o que este arquivo mede continua igual.
+vi.mock("@/hooks/leads/useContatosRelacionados", () => ({
+  chaveDosContatosRelacionados: (leadId: string | null) => ["contatos-relacionados", leadId],
+  useContatosRelacionados: () => ({ data: { data: [] }, isLoading: false, isError: false }),
+}));
+
 vi.mock("@/hooks/leads/useLeadTimeline", () => ({
   useLeadTimeline: () => ({
     itens: [],

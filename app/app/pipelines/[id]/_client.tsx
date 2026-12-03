@@ -9,6 +9,7 @@ import { useBoard } from "@/hooks/kanban/useBoard";
 import { useEventosManuais } from "@/hooks/kanban/useEventosManuais";
 import { useActiveOrg } from "@/hooks/auth/AuthProvider";
 import { useDensidadeDoQuadro } from "@/hooks/kanban/useDensidadeDoQuadro";
+import { useCorDaEtapaNoQuadro } from "@/hooks/kanban/useCorDaEtapaNoQuadro";
 
 function formatError(err: unknown, t: (texto: string) => string): string {
   if (err instanceof Error) return err.message;
@@ -234,6 +235,8 @@ export function PipelinePageClient({
    * coluna do funil nem parâmetro de URL.
    */
   const { compacta: cardsCompactos, alternar: alternarDensidade } = useDensidadeDoQuadro();
+  // Cor da etapa só na bolinha (padrão) ou na coluna inteira: preferência de quem olha.
+  const { naColuna: corNaColuna, alternar: alternarCorNaColuna } = useCorDaEtapaNoQuadro();
 
   /**
    * Motivo e categoria da perda (#1537): a categoria NÃO vem no lead — ela é
@@ -529,6 +532,21 @@ export function PipelinePageClient({
               {t("Compacta")}
             </Button>
           )}
+          {/* A COR DA ETAPA NA COLUNA: mesma família da densidade ("como eu olho
+              este funil"), mesmo molde — interruptor, só no Quadro, preferência
+              gravada no navegador. Desligado é a bolinha de sempre. */}
+          {visao === "quadro" && (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={corNaColuna}
+              title={t("Pintar a coluna com a cor da etapa")}
+              data-testid="cor-da-etapa-no-quadro"
+              onClick={alternarCorNaColuna}
+            >
+              {t("Cor na coluna")}
+            </Button>
+          )}
           {/* "EDITAR CARTÃO": o que a área de contato do card mostra, por
               funil e igual para toda a equipe. Só no Quadro (é dele que o
               cartão é), fora de funil arquivado (que não recebe escrita) e só
@@ -628,6 +646,16 @@ export function PipelinePageClient({
                       >
                         {t("Compacta")}
                       </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-pressed={corNaColuna}
+                        title={t("Pintar a coluna com a cor da etapa")}
+                        data-testid="cor-da-etapa-no-quadro"
+                        onClick={alternarCorNaColuna}
+                      >
+                        {t("Cor na coluna")}
+                      </Button>
                     </MaisAcoesRecolhidas>
                   </>
                 ) : null,
@@ -689,6 +717,7 @@ export function PipelinePageClient({
           leadInicial={searchParams.get("lead")}
           podeRenomearEtapa={!arquivado && papelPode(role, "funis.editar", activeOrgDasPermissoes?.permissoes)}
           denso={cardsCompactos}
+          corNaColuna={corNaColuna}
           somenteLeitura={arquivado}
         />
       )}
@@ -700,6 +729,7 @@ export function PipelinePageClient({
           vocabulary={data?.pipeline.vocabulary ?? null}
           tagsExistentes={tagsDoQuadro}
           onClear={() => setSelectedIds([])}
+          tituloDe={(id) => data?.leads.find((l) => l.id === id)?.title}
         />
       )}
     </div>

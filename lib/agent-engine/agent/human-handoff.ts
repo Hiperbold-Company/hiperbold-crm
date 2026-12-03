@@ -56,6 +56,7 @@ import { emitAgentActivityForContact } from '@/lib/leads/agent-activity';
 import type { DesfechoDoAviso } from './aviso-de-escalacao';
 
 import type { Logger } from '../obs/logger';
+import type { Queryable } from '../queue/queue';
 import { cancelPendingCronsForLead } from '../cron/scheduler';
 import { findForbiddenKey, zodIssuesSummary } from './lead-state';
 import type { DeclaracaoDoTurno } from './declaracao';
@@ -331,7 +332,7 @@ export function detectAmbiguousOptOut(message: string): boolean {
  * e era por ali que o texto fixo continuava saindo para quem ganhou a etiqueta depois de
  * o card nascer.
  */
-export async function isLeadInHandoff(db: pg.Pool, tenantId: string, leadId: string): Promise<boolean> {
+export async function isLeadInHandoff(db: Queryable, tenantId: string, leadId: string): Promise<boolean> {
   const { rows } = await db.query<{ handoff: boolean }>(
     `select (
        c.force_human
@@ -351,6 +352,124 @@ export async function isLeadInHandoff(db: pg.Pool, tenantId: string, leadId: str
     [tenantId, leadId],
   );
   return rows[0]?.handoff === true;
+}
+
+/**
+ * A IA ainda pode ENTREGAR esta mensagem, agora?
+ *
+ * A pergunta é a do instante do envio, não a do começo do turno. O turno decide
+ * falar pelo gate completo (`isLeadInHandoff` + elegibilidade, que inclui o veto
+ * do dono humano), mas entre essa decisão e a entrega há o modelo, as tools e o
+ * ritmo de digitação — segundos a minutos. Uma pessoa que assume nesse meio-tempo
+ * não pode receber uma bolha da IA por cima da sua primeira frase.
+ *
+ * Por isso a reconferência lê as DUAS travas da conversa:
+ *   1. `isLeadInHandoff` — contato travado, sempre-humano, silêncio em vigor;
+ *   2. o dono humano (`assignee_kind = 'user'`), que é veto absoluto do gate
+ *      (`conversa_de_humano`, `lib/ai/elegibilidade/gate.ts`) e que o item 1
+ *      NÃO enxerga: o rodízio atribui sem gravar silêncio, e "Assumir" pode
+ *      chegar por um caminho que ainda não gravou o `'infinity'`.
+ *
+ * `jobDoTurno`: o turno que TRANSFERIU (`crm_assign_conversation`) não está
+ * diante de "uma pessoa assumiu" — as duas travas foram gravadas por ele mesmo
+ * (`fn_conversation_assign` grava dono humano E silêncio sem prazo na mesma
+ * transação). Ver `soOProprioTurnoAtribuiu`.
+ *
+ * `organization_id` entra em todas as leituras: o pool é de serviço e não passa
+ * pela RLS. Falha de leitura propaga — o envio não acontece com o estado
+ * desconhecido (a fila re-tenta o job pela MESMA chave de idempotência).
+ */
+export async function iaVetadaNoEnvio(
+  db: Queryable,
+  tenantId: string,
+  leadId: string,
+  conversationId: string,
+  opcoes: { jobDoTurno?: string } = {},
+): Promise<boolean> {
+  if (!(await travasDaConversaVetam(db, tenantId, leadId, conversationId))) return false;
+  if (opcoes.jobDoTurno === undefined) return true;
+  return !(await soOProprioTurnoAtribuiu(db, tenantId, leadId, conversationId, opcoes.jobDoTurno));
+}
+
+async function travasDaConversaVetam(
+  db: Queryable,
+  tenantId: string,
+  leadId: string,
+  conversationId: string,
+): Promise<boolean> {
+  if (await isLeadInHandoff(db, tenantId, leadId)) return true;
+  const { rows } = await db.query<{ assignee_kind: string | null }>(
+    `select v.assignee_kind
+       from conversations v
+      where v.organization_id = $1 and v.id = $2`,
+    [tenantId, conversationId],
+  );
+  return rows[0]?.assignee_kind === 'user';
+}
+
+/**
+ * O veto em vigor é SÓ o que a atribuição deste turno gravou?
+ *
+ * O agente transfere com `crm_assign_conversation` e avisa o cliente em seguida.
+ * `fn_conversation_assign` grava o dono humano e `bot_silenced_until = 'infinity'`
+ * juntos, e o evento de atribuição leva `source_job_id` — campo que só o runtime
+ * escreve (#3926). Sem esta leitura, o aviso de transferência seria recusado como
+ * `pessoa_assumiu_a_conversa` e o cliente ficaria sem resposta.
+ *
+ * Libera somente quando TUDO vale:
+ *   - a ÚLTIMA atribuição da conversa veio deste job, e o dono atual é o que ela
+ *     gravou (outro ator, ou o dono trocado depois, gera evento mais novo → veta);
+ *   - nenhuma fala humana (Inbox, aparelho ou integração EM NOME DE uma pessoa)
+ *     na conversa desde que o job nasceu;
+ *   - nenhuma trava do CONTATO (`force_human`, sempre-humano, contato interno) —
+ *     essas não são gravadas pela atribuição.
+ * Vale só para o resto DESTE turno: o próximo turno passa pelo gate do começo,
+ * que vê o dono humano e não fala.
+ */
+async function soOProprioTurnoAtribuiu(
+  db: Queryable,
+  tenantId: string,
+  leadId: string,
+  conversationId: string,
+  jobDoTurno: string,
+): Promise<boolean> {
+  const { rows } = await db.query<{ do_proprio_turno: boolean }>(
+    `select (
+       not c.force_human
+       and not c.ai_opt_out
+       and not ${sqlContatoInterno('c')}
+       and v.assignee_kind = 'user'
+       and e.source_job_id = $4
+       and e.to_user_id = v.assigned_to_user_id
+       and not exists (
+         select 1 from messages m
+          where m.organization_id = $1 and m.conversation_id = v.id
+            and m.direction = 'outbound'
+            -- A resposta enviada por integração EM NOME DE uma pessoa
+            -- (escopo messages:on_behalf) nasce sent_via 'system' com o
+            -- sent_on_behalf_of_user_id preenchido (#3421): é decisão de
+            -- gente da equipe, e conta como fala humana. 'system' sozinho
+            -- (integração pura) não conta.
+            and (m.sent_via in ('user', 'crm', 'external_device')
+                 or m.sent_on_behalf_of_user_id is not null)
+            and m.type not in ('reaction', 'system')
+            and m.created_at >= j.created_at
+       )
+     ) as do_proprio_turno
+       from conversations v
+       join contacts c on c.organization_id = v.organization_id and c.id = v.contact_id
+       join job_queue j on j.organization_id = v.organization_id and j.id = $4
+       cross join lateral (
+         select e.source_job_id, e.to_user_id
+           from conversation_assignment_events e
+          where e.organization_id = $1 and e.conversation_id = v.id
+          order by e.created_at desc
+          limit 1
+       ) e
+      where v.organization_id = $1 and c.id = $2 and v.id = $3`,
+    [tenantId, leadId, conversationId, jobDoTurno],
+  );
+  return rows[0]?.do_proprio_turno === true;
 }
 
 export interface HandoffIds {

@@ -63,7 +63,7 @@ async function chamaRota() {
 
 beforeEach(() => {
   logError.mockReset();
-  vi.mocked(requireRole).mockResolvedValue({ ok: true, org: { orgId: ORG, name: "Org", role: "agent" } } as never);
+  vi.mocked(requireRole).mockResolvedValue({ ok: true, user: { id: "u1" }, org: { orgId: ORG, name: "Org", role: "agent" } } as never);
 });
 
 describe("GET /api/v1/contact-tags", () => {

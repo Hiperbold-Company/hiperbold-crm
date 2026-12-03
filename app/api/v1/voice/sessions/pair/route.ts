@@ -44,11 +44,13 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { funcaoVisivel } from "@/lib/hiperbold/acesso-antecipado";
 import { audit } from "@/lib/audit";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { exigirVozLigada } from "@/lib/voice/guarda";
 import {
@@ -105,6 +107,11 @@ export async function POST(request: Request): Promise<Response> {
   if (!authz.ok) return authz.response;
   const { user, org: activeOrg } = authz;
 
+  // Função oculta: fora do acesso antecipado a empresa não pareia, nem chamando a rota direto.
+  if (!funcaoVisivel("voz-whatsapp", activeOrg.orgId)) {
+    return fail("not_found", "Recurso não encontrado.", 404, { requestId });
+  }
+
   try {
     const texto = await request.text();
     const corpo = PareamentoSchema.safeParse(texto ? JSON.parse(texto) : {});
@@ -126,6 +133,12 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const supabase = await createClient();
+  // A sessão do usuário NÃO grava `wacalls_session_id` (migration 1081, D-249): a chave diz de qual
+  // organização são os eventos e as chamadas da sessão de voz, e o admin que a escolhesse ganharia as
+  // de outra organização. As escritas abaixo vão pelo cliente de serviço, DEPOIS de
+  // `requireSupportWrite` e `requireRole("admin")` (que cobra o MFA), sempre com `organization_id`
+  // da organização ativa, nunca do corpo.
+  const admin = createAdminClient();
 
   // ⚠️ O CONSENTIMENTO É EXIGIDO AQUI, e este é o lugar certo: parear é o ato
   // que CRIA a exposição — a partir dele existe um segundo aparelho vinculado
@@ -169,6 +182,14 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const nome = nomeDaSessaoDeVoz(activeOrg.orgId);
+  // Uma sessão do WaCalls é desta organização pelo NOME, que deriva dela. O id
+  // gravado na linha só vale junto com o nome legado (`org_` + 8 primeiros
+  // caracteres desta organização): antes da 1081 a sessão do usuário podia
+  // trocar o id para o de outra organização, e casar só pelo id herdaria o
+  // número dela (pareada) ou apagaria a sessão dela (não pareada).
+  const nomeLegado = `org_${activeOrg.orgId.slice(0, 8)}`;
+  const eDestaOrganizacao = (s: { id: string; name?: string | null }) =>
+    s.name === nome || (s.id === existing?.wacalls_session_id && s.name === nomeLegado);
   // A sessão criada NESTA requisição, enquanto o banco ainda não a conhece.
   // Se o registro falhar, ela é desfeita no `catch` — sem isto ficava no
   // WaCalls uma sessão com o nome desta organização em laço de QR, que o relay
@@ -184,8 +205,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const pareada = noWacalls.find(
       (s) =>
-        pareadaNoWacalls(s) &&
-        (s.id === existing?.wacalls_session_id || s.name === nome),
+        pareadaNoWacalls(s) && eDestaOrganizacao(s),
     );
     if (pareada) {
       // O banco estava atrasado. Grava o que o WaCalls já sabe e devolve 409 —
@@ -199,12 +219,12 @@ export async function POST(request: Request): Promise<Response> {
         last_status_change_at: agora,
       };
       const { error: recErr } = channelSessionId
-        ? await supabase
+        ? await admin
             .from("channel_sessions")
             .update(vinculo)
             .eq("id", channelSessionId)
             .eq("organization_id", activeOrg.orgId)
-        : await supabase.from("channel_sessions").insert({
+        : await admin.from("channel_sessions").insert({
             organization_id: activeOrg.orgId,
             provider: "wacalls",
             webhook_secret_encrypted: Buffer.from([0]),
@@ -220,7 +240,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const descartadas: string[] = [];
     for (const s of noWacalls) {
-      const minha = s.id === existing?.wacalls_session_id || s.name === nome;
+      const minha = eDestaOrganizacao(s);
       if (!minha) continue;
       await descartarSessaoNaoPareada(wacalls, s.id);
       descartadas.push(s.id);
@@ -231,7 +251,7 @@ export async function POST(request: Request): Promise<Response> {
     criadaSemRegistro = wacallsSessionId;
 
     if (channelSessionId) {
-      const { error: updErr } = await supabase
+      const { error: updErr } = await admin
         .from("channel_sessions")
         .update({ wacalls_session_id: wacallsSessionId, status: "STARTING" })
         .eq("id", channelSessionId)
@@ -249,7 +269,7 @@ export async function POST(request: Request): Promise<Response> {
       // 'NOWEB' da coluna, que não significa nada pra este provider mas
       // satisfaz o CHECK. Mesmo padrão do canal oficial/parceiro, que
       // também não grava `engine`.
-      const { data: inserted, error: insertErr } = await supabase
+      const { data: inserted, error: insertErr } = await admin
         .from("channel_sessions")
         .insert({
           organization_id: activeOrg.orgId,

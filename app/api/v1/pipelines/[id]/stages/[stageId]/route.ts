@@ -66,6 +66,18 @@ const bodySchema = z
      * aqui é mandar a frase em português antes de tocar no banco.
      */
     expected_duration_hours: z.number().int().min(1).max(8760).nullable().optional(),
+    /**
+     * O CRITÉRIO da etapa (`crm_stages.description`) — quando um negócio entra
+     * nela, em texto livre. `null` limpa.
+     *
+     * ⚠️ O teto que vale (500) e o `trim` vivem em
+     * `validarDescricaoDeEtapa`/`normalizarDescricaoDeEtapa`, a MESMA régua da
+     * tela e do MCP — um `.max(500)` aqui contaria ANTES do `trim`. O `.max(2000)`
+     * é só a guarda do corpo CRU: sem ele, um texto de megabytes passava inteiro
+     * para o `trim` e a validação. Folgado o bastante para nunca recusar o que,
+     * aparado, caberia nos 500.
+     */
+    description: z.string().max(2000).nullable().optional(),
   })
   .strict()
   .refine((b) => Object.keys(b).length > 0, { message: "Nada para alterar." });

@@ -214,12 +214,13 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
             </>
           )}
           {/*
-            `canAssign` já É `usePermission("pipeline.move_card")` — a MESMA
-            permissão que `POST /api/v1/leads/[id]/clone` exige no servidor
-            (`requireRole("agent")`). Mostrar o item a quem o servidor
-            recusaria seria prometer o que não se cumpre.
+            `podeMover` É `usePermission("negocios.mover")` — a MESMA
+            permissão que `POST /api/v1/leads/[id]/clone` confere no servidor
+            (levar encerra a origem como perdida, o efeito do `/lose`).
+            Mostrar o item a quem o servidor recusaria seria prometer o que
+            não se cumpre.
           */}
-          {canAssign && (
+          {podeMover && (
             <DropdownMenuItem
               onSelect={() => {
                 setMoveOpen(true);

@@ -68,32 +68,23 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   // Desligar um modelo da plataforma: some do seletor e da lista da IA, mas
   // continua resolvendo para propostas que já o usam. Guardado em
-  // `settings.proposals.modelos_ocultos`, por MERGE — nunca sobrescrever
-  // `settings` nem `settings.proposals` (o mesmo cuidado do PATCH de
-  // `settings/proposals`, que manda só os campos dele).
+  // `settings.proposals.modelos_ocultos`, só essa folha, pelo banco (D-132).
   if (parsed.data.acao === "ocultar" || parsed.data.acao === "mostrar") {
     const slug = parsed.data.slug;
     if (!Object.hasOwn(ROTULO_DO_MODELO, slug)) {
       return fail("validation_failed", t("Modelo desconhecido."), 422, { requestId });
     }
-    const { data: atual } = await admin.from("organizations").select("settings").eq("id", orgId).maybeSingle();
-    const bruto = (atual as { settings?: unknown } | null)?.settings;
-    const settingsAtual = bruto && typeof bruto === "object" && !Array.isArray(bruto) ? (bruto as Record<string, unknown>) : {};
-    const brutoPropostas = settingsAtual.proposals;
-    const proposalsAtual =
-      brutoPropostas && typeof brutoPropostas === "object" && !Array.isArray(brutoPropostas)
-        ? (brutoPropostas as Record<string, unknown>)
-        : {};
-    const brutoOcultos = proposalsAtual.modelos_ocultos;
-    const ocultosAtual = Array.isArray(brutoOcultos) ? brutoOcultos.filter((s): s is string => typeof s === "string") : [];
-    const lista =
-      parsed.data.acao === "ocultar"
-        ? [...new Set([...ocultosAtual, slug])]
-        : ocultosAtual.filter((s) => s !== slug);
-    const settingsMesclado = { ...settingsAtual, proposals: { ...proposalsAtual, modelos_ocultos: lista } };
-
-    const { error } = await admin.from("organizations").update({ settings: settingsMesclado }).eq("id", orgId);
-    if (error) return fail("internal_error", t("Falha ao salvar."), 500, { requestId });
+    // Acrescentar ou tirar o slug acontece DENTRO do banco, com a linha travada
+    // (`fn_modelo_de_proposta_ocultar`, 1075): ler a lista aqui e gravá-la depois
+    // perdia uma de duas ações simultâneas.
+    const { data: linhas, error: erroGravacao } = await admin.rpc("fn_modelo_de_proposta_ocultar", {
+      p_org: orgId,
+      p_slug: slug,
+      p_ocultar: parsed.data.acao === "ocultar",
+    });
+    if (erroGravacao || Number(linhas ?? 0) < 1) {
+      return fail("internal_error", t("Falha ao salvar."), 500, { requestId });
+    }
 
     void audit({
       action: parsed.data.acao === "ocultar" ? "proposal_template.hidden" : "proposal_template.shown",

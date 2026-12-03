@@ -8,6 +8,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * entradas não-propostas. POST: publica conteúdo novo como versão e move o
  * ponteiro (o clique É o gate humano — mesmo padrão de publish de agente).
  */
+import { comAgenteDaMemoria } from "@/lib/ai/agente-da-linha";
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 import { z } from "zod";
@@ -82,7 +83,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
     return fail("internal_error", t("Erro ao carregar entradas da memória."), 500, { requestId });
   }
 
-  return ok({ document, versions: versions ?? [], entries: entries ?? [] }, { requestId });
+  return ok({ document, versions: versions ?? [], entries: await comAgenteDaMemoria(admin, org.orgId, (entries ?? []) as Array<{ id: string }>) }, { requestId });
 }
 
 export async function POST(req: NextRequest): Promise<Response> {

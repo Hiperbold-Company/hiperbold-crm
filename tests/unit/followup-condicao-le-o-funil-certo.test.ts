@@ -164,7 +164,7 @@ describe("o motor recorta a oportunidade pelo funil do fluxo", () => {
     await avancarEnrollmentAtivo(deps(db), enrollment());
 
     expect(loadFunisDasEtapas).toHaveBeenCalledWith("org-1", [ETAPA_INTERESSADO]);
-    expect(loadLeadFacts).toHaveBeenCalledWith("org-1", "contato-1", FUNIL_VENDAS);
+    expect(loadLeadFacts).toHaveBeenCalledWith("org-1", "contato-1", FUNIL_VENDAS, null);
   });
 
   it("etapas de funis diferentes → sem recorte (comportamento de antes)", async () => {
@@ -172,7 +172,7 @@ describe("o motor recorta a oportunidade pelo funil do fluxo", () => {
 
     await avancarEnrollmentAtivo(deps(db), enrollment());
 
-    expect(loadLeadFacts).toHaveBeenCalledWith("org-1", "contato-1", null);
+    expect(loadLeadFacts).toHaveBeenCalledWith("org-1", "contato-1", null, null);
   });
 
   it("adaptador sem o método → sem recorte, e sem quebrar", async () => {
@@ -181,6 +181,14 @@ describe("o motor recorta a oportunidade pelo funil do fluxo", () => {
     await avancarEnrollmentAtivo(deps(db), enrollment());
 
     expect(loadFunisDasEtapas).not.toHaveBeenCalled();
-    expect(loadLeadFacts).toHaveBeenCalledWith("org-1", "contato-1", null);
+    expect(loadLeadFacts).toHaveBeenCalledWith("org-1", "contato-1", null, null);
+  });
+
+  it("o negócio que disparou o fluxo (vars._lead_id) segue como 4º argumento, sem desfazer o recorte por funil", async () => {
+    const { db, loadLeadFacts } = bancoFalso({ funis: [FUNIL_VENDAS] });
+
+    await avancarEnrollmentAtivo(deps(db), { ...enrollment(), vars: { _lead_id: "99999999-9999-4999-8999-999999999999" } } as EnrollmentRow);
+
+    expect(loadLeadFacts).toHaveBeenCalledWith("org-1", "contato-1", FUNIL_VENDAS, "99999999-9999-4999-8999-999999999999");
   });
 });

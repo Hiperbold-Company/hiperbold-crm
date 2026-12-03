@@ -82,6 +82,7 @@ import {
   type LinhaDeEventoExterno,
   type OQueOcupa,
 } from "./ocupados";
+import { posicaoDeCorValida } from "./cor-do-tipo";
 import type { SituacaoDaConexao, SituacaoDoAgendamento } from "./tipos";
 
 /** Teto de dias por consulta: uma varredura de ano inteiro é erro de chamada, não pedido. */
@@ -562,7 +563,7 @@ export interface AgendamentoListado {
    * marcado antes do cadastro do tipo. Inventar um aqui faria um calendário
    * externo mostrar "Consulta" para um bloco que ninguém marcou. (issue #1744)
    */
-  tipo?: { slug: string; nome: string } | null;
+  tipo?: { slug: string; nome: string; id?: string; corPosicao?: number | null } | null;
   /**
    * COMO e ONDE se atende — o mesmo par `location_kind`/`location_details` que
    * `lib/agenda/locais.ts` rotula na tela. Entrego os VALORES, não o rótulo:
@@ -897,7 +898,7 @@ export async function listaAgendamentos(
   let q = supabase
     .from("calendar_appointments")
     .select(
-      "id, title, starts_at, ends_at, time_zone, status, revision, meeting_state, meeting_url, owner_user_id, contact_id, location_kind, location_details, calendar_event_types(id, name, slug), contacts(name, display_name), service_occurrence_id, participant_name, service_booking_mode, service_capacity_limit, service_publication_mode, google_event_id, google_local_revision, google_synced_local_revision, google_conflict, google_sync_error",
+      "id, title, starts_at, ends_at, time_zone, status, revision, meeting_state, meeting_url, owner_user_id, contact_id, location_kind, location_details, calendar_event_types(id, name, slug, color_slot), contacts(name, display_name), service_occurrence_id, participant_name, service_booking_mode, service_capacity_limit, service_publication_mode, google_event_id, google_local_revision, google_synced_local_revision, google_conflict, google_sync_error",
     )
     .eq("organization_id", organizationId)
     .order("starts_at", { ascending: true })
@@ -1025,7 +1026,7 @@ export async function listaAgendamentos(
       // aviso de `contatoDoEmbed`, aqui de novo porque é o MESMO embed.
       const tipo = (Array.isArray(l.calendar_event_types)
         ? (l.calendar_event_types[0] ?? null)
-        : (l.calendar_event_types ?? null)) as { name?: unknown; slug?: unknown } | null;
+        : (l.calendar_event_types ?? null)) as { id?: unknown; name?: unknown; slug?: unknown; color_slot?: unknown } | null;
       const texto = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
       return {
         id: String(l.id),
@@ -1045,7 +1046,14 @@ export async function listaAgendamentos(
         // produto lê, e a MESMA decisão de nome — `lib/contacts/rotulo-do-contato.ts`,
         // não um precedente copiado de outro arquivo.
         contatoNome: contatoDoEmbed(l.contacts),
-        tipo: tipo ? { slug: texto(tipo.slug) ?? "", nome: texto(tipo.name) ?? "" } : null,
+        tipo: tipo
+          ? {
+              slug: texto(tipo.slug) ?? "",
+              nome: texto(tipo.name) ?? "",
+              id: texto(tipo.id) ?? undefined,
+              corPosicao: posicaoDeCorValida(tipo.color_slot) ? tipo.color_slot : null,
+            }
+          : null,
         local: { tipo: texto(l.location_kind), descricao: texto(l.location_details) },
         leadIds: vinculosPorAlvo?.get(String(l.id)) ?? [],
         ...(l.service_occurrence_id ? { servico: { occurrence_id: String(l.service_occurrence_id), participant_name: texto(l.participant_name),
@@ -1128,6 +1136,8 @@ export interface TipoDeAtendimento {
    */
   bufferAntesMin: number;
   bufferDepoisMin: number;
+  /** Posição 1..8 na paleta do tipo (`lib/agenda/cor-do-tipo.ts`); `null` = sem cor. */
+  corPosicao: number | null;
   antecedenciaMinimaMin: number;
   janelaDeAgendamentoDias: number;
   /**
@@ -1183,7 +1193,7 @@ export async function listaTiposDeAtendimento(
   let q = supabase
     .from("calendar_event_types")
     .select(
-        "id, name, slug, description, category, duration_minutes, location_kind, location_details, requires_confirmation, is_active, default_owner_user_id, buffer_before_minutes, buffer_after_minutes, minimum_notice_minutes, booking_window_days, reminder_channel_session_id, reminder_meta_template_id, reminder_enabled, reminder_minutes_before, reminder_extra_offsets_minutes, reminder_body, reminder_bodies, default_price_cents, service_enabled, booking_mode, service_capacity, service_revision, service_publication_mode",
+        "id, name, slug, description, category, duration_minutes, location_kind, location_details, requires_confirmation, is_active, default_owner_user_id, buffer_before_minutes, buffer_after_minutes, minimum_notice_minutes, booking_window_days, reminder_channel_session_id, reminder_meta_template_id, reminder_enabled, reminder_minutes_before, reminder_extra_offsets_minutes, reminder_body, reminder_bodies, default_price_cents, color_slot, service_enabled, booking_mode, service_capacity, service_revision, service_publication_mode",
     )
     // Service role bypassa a RLS: este filtro é a única proteção no caminho da
     // ferramenta MCP (ver o cabeçalho do arquivo).
@@ -1234,6 +1244,7 @@ export async function listaTiposDeAtendimento(
         t.default_price_cents === null || t.default_price_cents === undefined
           ? null
           : Number(t.default_price_cents),
+      corPosicao: posicaoDeCorValida(t.color_slot) ? t.color_slot : null,
       ...(t.service_enabled ? { servico: { booking_mode: String(t.booking_mode), capacity: t.service_capacity == null ? null : Number(t.service_capacity),
         revision: Number(t.service_revision), publication_mode: String(t.service_publication_mode) } } : {}),
     })),

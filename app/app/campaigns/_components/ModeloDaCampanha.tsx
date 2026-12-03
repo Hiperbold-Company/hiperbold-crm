@@ -24,7 +24,8 @@ import {
   type VariavelDoModelo,
 } from "@/hooks/campanhas/useCampanhas";
 import { useT } from "@/hooks/i18n/useT";
-import type { FonteDaCampanha } from "@/lib/campanhas/modelo";
+import { temCabecalhoDeImagem, type FonteDaCampanha } from "@/lib/campanhas/modelo";
+import { deriveTemplateContract } from "@/lib/channels/meta/template-contract";
 import { renderTemplatePreview, type PreviaDaMensagem } from "@/lib/channels/meta/render-template";
 import { fonteDeTemplates, telaDeModelos } from "@/lib/channels/templates-fonte";
 
@@ -84,6 +85,18 @@ export function previaDaEscolha(
   });
 }
 
+/** O modelo tem cabeçalho de IMAGEM? Só então a campanha oficial aceita a imagem dela. */
+export function modeloTemCabecalhoDeImagem(modelo: ModeloParaCampanha): boolean {
+  return temCabecalhoDeImagem(
+    deriveTemplateContract({
+      name: modelo.name,
+      language: modelo.language,
+      ...(modelo.parameter_format ? { parameter_format: modelo.parameter_format } : {}),
+      components: (modelo.components ?? []) as Parameters<typeof deriveTemplateContract>[0]["components"],
+    }),
+  );
+}
+
 /** Variáveis sem origem completa — a tela mostra e o salvar fica travado. */
 export function variaveisIncompletas(
   modelo: ModeloParaCampanha,
@@ -113,7 +126,10 @@ export function ModeloDaCampanha({
   provider,
   valor,
   onChange,
+  imagemUrl,
 }: {
+  /** A imagem da campanha (URL da miniatura): ocupa o cabeçalho de imagem da prévia. */
+  imagemUrl?: string | null;
   channelSessionId: string;
   /** Só para apontar a tela de modelos certa; a decisão de modo é do servidor. */
   provider: string | null | undefined;
@@ -128,10 +144,13 @@ export function ModeloDaCampanha({
     : null;
   const fonte = fonteDeTemplates(provider);
 
-  const previa = useMemo(
-    () => (escolhido && valor ? previaDaEscolha(escolhido, valor.variables, t) : null),
-    [escolhido, valor, t],
-  );
+  const previa = useMemo(() => {
+    if (!escolhido || !valor) return null;
+    const base = previaDaEscolha(escolhido, valor.variables, t);
+    return imagemUrl && base.midia?.formato === "image"
+      ? { ...base, midia: { formato: "image", link: imagemUrl } }
+      : base;
+  }, [escolhido, valor, t, imagemUrl]);
 
   const incompletas = escolhido && valor ? variaveisIncompletas(escolhido, valor.variables) : [];
 

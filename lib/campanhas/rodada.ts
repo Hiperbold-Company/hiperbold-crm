@@ -56,6 +56,7 @@ import { OrgNaoOperanteError, STATUS_OPERANTE, ehOperante, statusDaOrgEmbutida }
 import { baloesDaCampanha, enviarEmBaloes, pausaEntreBaloes } from "./baloes";
 import { motivoParaExcluir, recusouMarketing, statusDaSaida } from "./elegibilidade";
 import { hashDoEndereco } from "./exclusoes";
+import { conteudoComCabecalhoDeImagem, imagemDaCampanha, pedidoDoBalao } from "./imagem-no-envio";
 import type { ConteudoDoEnvio } from "./modelo";
 import { renderizar } from "./renderizador";
 import { RAJADA, rodarEmRajada } from "./rajada";
@@ -119,6 +120,13 @@ interface CampanhaRow {
   velocidade: string;
   /** Migration 0765: texto sai em balões, um por parágrafo. Modelo nunca se divide. */
   split_messages: boolean;
+  /** Migration 1091: a faixa sorteada do intervalo (0 = fixo). */
+  intervalo_variacao_segundos: number | null;
+  /** Migration 1091: a imagem da campanha (as quatro juntas ou nenhuma). */
+  media_storage_path: string | null;
+  media_mime: string | null;
+  media_filename: string | null;
+  media_size_bytes: number | null;
   started_at: string | null;
   paused_at: string | null;
 }
@@ -126,7 +134,8 @@ interface CampanhaRow {
 const COLUNAS_DA_CAMPANHA =
   "id, organization_id, channel_session_id, name, message_body, content_version, " +
   "intervalo_segundos, janela_inicio_hora, janela_fim_hora, teto_diario, teto_horario, " +
-  "message_mode, provider_template_name, provider_template_language, velocidade, split_messages, started_at, paused_at";
+  "message_mode, provider_template_name, provider_template_language, velocidade, split_messages, " +
+  "intervalo_variacao_segundos, media_storage_path, media_mime, media_filename, media_size_bytes, started_at, paused_at";
 
 /**
  * O status da organização embutido com `!inner` no `select`, e filtrado na
@@ -650,6 +659,8 @@ async function rodarUmaCampanha(
     // Na rápida o intervalo não vale: a rajada tem o próprio espaçamento, e um
     // intervalo de campanha a reduziria a uma mensagem por rodada.
     intervaloSegundos: emRajada(campanha) ? null : campanha.intervalo_segundos,
+    // Migration 1091: a faixa sorteada só existe com intervalo — e a rajada não tem nenhum.
+    variacaoSegundos: emRajada(campanha) ? null : campanha.intervalo_variacao_segundos,
     janelaInicioHora: campanha.janela_inicio_hora,
     janelaFimHora: campanha.janela_fim_hora,
     tetoDiario: campanha.teto_diario,
@@ -790,7 +801,7 @@ async function rodarUmaCampanha(
   const corpo = comModelo
     ? congelado
     : renderizar(congelado, { nome: nomeDoContato(contato) }, { agora, fuso: knobs.timezone }).texto;
-  const conteudo: ConteudoDoEnvio = comModelo
+  const conteudoBase: ConteudoDoEnvio = comModelo
     ? {
         type: "template",
         template_name: campanha.provider_template_name ?? "",
@@ -799,8 +810,13 @@ async function rodarUmaCampanha(
         body: corpo,
       }
     : { type: "text", body: corpo };
+  const imagem = imagemDaCampanha(campanha);
 
   try {
+    // A imagem no cabeçalho do modelo: o link assinado nasce AGORA, no envio,
+    // com prazo curto (`imagem-no-envio.ts`). Falhar aqui cai no `catch` como
+    // qualquer exceção do envio.
+    const conteudo = await conteudoComCabecalhoDeImagem(admin, conteudoBase, imagem);
     const boundary = await beginServiceAtOrigin(
       admin,
       campanha.organization_id,
@@ -829,11 +845,13 @@ async function rodarUmaCampanha(
             actor: { type: "webhook_source", id: `campaign:${campanha.id}` },
             requestId: i === 0 ? `campaign:${campanha.id}:${alvo.id}` : `campaign:${campanha.id}:${alvo.id}:${i}`,
             internalMessageId: i === 0 ? messageId : randomUUID(),
+            // A imagem mora na pasta da CAMPANHA, não da conversa: o handler só
+            // a aceita com este ctx, que só o servidor monta (1091).
+            ...(imagem ? { midiaDaCampanha: { campaignId: campanha.id } } : {}),
           } as Parameters<typeof sendMessageHandler>[1],
           {
             conversation_id: boundary.conversation_id,
-            ...conteudo,
-            ...(conteudo.type === "text" ? { body: texto } : {}),
+            ...pedidoDoBalao(conteudo, texto, i, imagem),
             metadata: {
               source: "campaign",
               campaign_id: campanha.id,

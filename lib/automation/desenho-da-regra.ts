@@ -20,6 +20,7 @@
  * posição dele na fila e o devolve byte a byte, sem editar.
  */
 import { configAoSalvarDaTela } from "@/lib/automation/config-ao-salvar";
+import { horasDoIntervaloDaTela, horasDoIntervaloNaConfig } from "@/lib/automation/limite-por-contato";
 import {
   GATILHO_DE_DATA_DO_FUNIL,
   configDoGatilhoDeData,
@@ -29,8 +30,16 @@ import {
   GATILHO_SILENCIO,
   configDaEtapaParada,
   configDoSilencio,
+  janelaNumaUnidadeSo,
   type DirecaoDoSilencio,
 } from "@/lib/automation/gatilhos-de-tempo";
+import {
+  MENSAGEM_DA_FAIXA_DE_HORAS,
+  janelaDaTela,
+  prazoEmHorasInvalido,
+  unidadeEfetiva,
+  type UnidadeDoPrazo,
+} from "@/lib/automation/prazo-do-silencio";
 import {
   MENSAGEM_DO_LACO_DE_LEAD,
   MENSAGEM_DO_RODIZIO_FORA_DO_LUGAR,
@@ -116,8 +125,22 @@ export type TelaDoGatilho = {
    * DESLIGAR a opção.
    */
   umaVezPorContato: boolean;
+  /**
+   * "Não repetir para o mesmo contato por N horas" (#2974, fatia 2), como
+   * TEXTO.
+   *
+   * Texto pelo mesmo motivo dos outros N da tela: o campo vazio precisa ser
+   * distinguível de um `0`, e `""` é "sem intervalo" — a chave não é gravada.
+   * Valor guardado que não passe na régua (1..720 inteiro) abre como vazio: a
+   * tela não inventa N que o motor não vai respeitar.
+   */
+  repetirAposHoras: string;
   data: { pipeline_id: string; campo: string; dias: string };
-  tempo: { dias: string; direcao: DirecaoDoSilencio; proteger_pela_agenda: boolean };
+  /**
+   * `dias` é o número do prazo como texto; `unidade` diz se são dias ou horas
+   * (horas só no silêncio do cliente, fase 15). Ausente = dias.
+   */
+  tempo: { dias: string; unidade?: UnidadeDoPrazo; direcao: DirecaoDoSilencio; proteger_pela_agenda: boolean };
 };
 
 export type AcaoDaRegra = { type: string; config: Record<string, unknown> };
@@ -244,14 +267,28 @@ export function telaDoGatilho(config: unknown): TelaDoGatilho {
     config && typeof config === "object" && !Array.isArray(config)
       ? (config as Record<string, unknown>).uma_vez_por_contato
       : undefined;
+  // O intervalo é lido pela régua compartilhada (#2974, fatia 2): o mesmo 1..720
+  // inteiro que o motor usa. Fora dela, a tela abre o campo vazio — e gravar
+  // vazio não inventa a chave.
+  const intervalo = horasDoIntervaloNaConfig(config);
   return {
     fonte: typeof fonte === "string" ? fonte : null,
     umaVezPorContato: limite === true,
+    repetirAposHoras: intervalo === null ? "" : String(intervalo),
     data: data
       ? { pipeline_id: data.pipeline_id, campo: data.campo, dias: String(data.dias) }
       : { pipeline_id: "", campo: "", dias: DIAS_PADRAO },
     tempo: {
-      dias: tempo ? String(tempo.dias) : DIAS_PADRAO,
+      // Janela em HORAS (#5356) abre em horas (fase 15): o número e a unidade que
+      // o motor usa — a tela não converte 12h em 1 dia ao salvar.
+      dias: tempo
+        ? silencio && silencio.horas !== null
+          ? String(silencio.horas)
+          : tempo.dias === null
+            ? ""
+            : String(tempo.dias)
+        : DIAS_PADRAO,
+      unidade: silencio && silencio.horas !== null ? "horas" : "dias",
       direcao: silencio ? silencio.direcao : "da_equipe",
       proteger_pela_agenda: tempo ? tempo.proteger_pela_agenda : false,
     },
@@ -283,17 +320,37 @@ export function triggerConfigDaTela(
     });
   }
   if (evento === GATILHO_SILENCIO || evento === GATILHO_ETAPA_PARADA) {
-    return configAoSalvarDaTela({
-      ...base,
-      configDaTela: {
-        dias: dias(tela.tempo.dias),
-        ...(evento === GATILHO_SILENCIO ? { direcao: tela.tempo.direcao } : {}),
-        proteger_pela_agenda: tela.tempo.proteger_pela_agenda,
-      },
-    });
+    // A mesma saída numa unidade só do `RuleEditor` (#5356): campo de dias
+    // vazio numa regra gravada em horas mantém as horas em vez de mandar
+    // `dias: NaN` junto com o `horas` guardado (que o schema recusa).
+    return janelaNumaUnidadeSo(
+      configAoSalvarDaTela({
+        ...base,
+        configDaTela: {
+          ...janelaDaTela(tela.tempo.dias, unidadeEfetiva(evento, tela.tempo.direcao, tela.tempo.unidade)),
+          ...(evento === GATILHO_SILENCIO ? { direcao: tela.tempo.direcao } : {}),
+          proteger_pela_agenda: tela.tempo.proteger_pela_agenda,
+        },
+      }),
+    );
   }
   if (evento === "lead.created") {
-    return configAoSalvarDaTela({
+    // O intervalo mínimo por contato (#2974, fatia 2). Três cuidados:
+    //
+    //   - campo vazio = SEM intervalo, e isso precisa APAGAR o que está
+    //     gravado: `configAoSalvarDaTela` faz merge com o guardado, então
+    //     omitir a chave a manteria para sempre e o operador não teria como
+    //     desligar a opção (o mesmo defeito que o `false` explícito do
+    //     `uma_vez_por_contato` veio consertar). A chave sai DEPOIS do merge;
+    //   - `uma_vez_por_contato` ligado ⇒ o intervalo não é gravado: a tela não
+    //     configura as duas, e o campo fica desabilitado. Um valor guardado pela
+    //     API que fique por baixo do checkbox não pode sobreviver calado a um
+    //     salvar — o motor resolve pela régua do intervalo, e a tela diria
+    //     "uma vez por contato" enquanto a regra se comporta como "a cada N h";
+    //   - texto que não é inteiro de 1 a 720 não vira `NaN` nem `null` na
+    //     config: sai como ausência, que é a mesma resposta FAIL-OPEN do motor.
+    const horas = horasDoIntervaloDaTela(tela.repetirAposHoras, tela.umaVezPorContato);
+    const config = configAoSalvarDaTela({
       ...base,
       configDaTela: {
         webhook_source_id: tela.fonte,
@@ -302,8 +359,23 @@ export function triggerConfigDaTela(
         // desligar a opção, porque `configAoSalvarDaTela` faz merge com o que
         // está guardado.
         uma_vez_por_contato: tela.umaVezPorContato,
+        ...(horas !== null ? { repetir_apos_horas: horas } : {}),
       },
     });
+    if (horas === null) delete config.repetir_apos_horas;
+    return config;
+  }
+  if (evento === "voice_call.missed") {
+    // Ligação recebida não atendida: só o intervalo por contato, a MESMA
+    // montagem do `RuleEditor` — vazio APAGA a chave depois do merge (senão não
+    // daria para desligar o intervalo pela tela).
+    const horas = horasDoIntervaloDaTela(tela.repetirAposHoras, tela.umaVezPorContato);
+    const config = configAoSalvarDaTela({
+      ...base,
+      configDaTela: horas !== null ? { repetir_apos_horas: horas } : {},
+    });
+    if (horas === null) delete config.repetir_apos_horas;
+    return config;
   }
   // Gatilho sem configuração própria: nada é inventado aqui, mas o que a tela
   // NÃO desenha não pode sumir no salvar — `configAoSalvarDaTela` com
@@ -556,6 +628,21 @@ export function validarDesenho(entrada: {
   const corpo = corpoDoDesenho(entrada, percurso);
   const problemas = [...percurso.problemas];
   const evento = corpo.trigger_event;
+  // Horas fora de 12 a 72 (ou vazio em Horas): a mensagem da faixa, na caixa do
+  // gatilho, em vez da recusa genérica do schema.
+  const telaDoGatilhoAtual = percurso.gatilho?.data.kind === "gatilho" ? percurso.gatilho.data : null;
+  if (
+    telaDoGatilhoAtual &&
+    percurso.gatilho &&
+    prazoEmHorasInvalido(
+      telaDoGatilhoAtual.evento,
+      telaDoGatilhoAtual.tela.tempo.direcao,
+      telaDoGatilhoAtual.tela.tempo.unidade,
+      telaDoGatilhoAtual.tela.tempo.dias,
+    )
+  ) {
+    problemas.push({ caixa: percurso.gatilho.id, mensagem: MENSAGEM_DA_FAIXA_DE_HORAS });
+  }
   const laco = new Set(acoesQueFechamLaco(evento, corpo.actions));
   if (laco.size > 0) {
     for (const caixa of percurso.acoes) {

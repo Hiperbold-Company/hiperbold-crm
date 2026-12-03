@@ -14,6 +14,8 @@ import { useT } from "@/hooks/i18n/useT";
 export interface ItemDeResumo {
   rotulo: string;
   valor: string;
+  /** Frase curta sob o rótulo que explica a que o número se refere. */
+  apoio?: string;
 }
 
 export interface Pilula {
@@ -26,6 +28,10 @@ export interface ColunaDaLista<T> {
   id: string;
   titulo: string;
   celula: (linha: T) => ReactNode;
+  /** Coluna de número (v49): cabeçalho numa linha só e conteúdo alinhado à direita. */
+  alinhar?: "direita";
+  /** Some da tabela enquanto há uma linha aberta no painel (v49: evita cortar a última coluna). */
+  ocultarComPainel?: boolean;
 }
 
 export interface ListaPadraoProps<T> {
@@ -41,11 +47,17 @@ export interface ListaPadraoProps<T> {
   filtrar: (linha: T, filtro: { busca: string; pilula: string }) => boolean;
   painel?: (linha: T, fechar: () => void) => ReactNode;
   tituloDoPainel?: (linha: T) => string;
+  /** Selo logo abaixo do título do painel. */
+  seloDoPainel?: (linha: T) => ReactNode;
+  /** Rodapé fixo do painel (ex.: decisão). Devolver null não renderiza nada. */
+  rodapeDoPainel?: (linha: T, fechar: () => void) => ReactNode | null;
   vazio: ReactNode;
   /** Filtros a mais (ex.: datas), entre as pílulas e a tabela. */
   filtrosExtras?: ReactNode;
   /** Conteúdo logo abaixo da tabela (ex.: "Carregar mais"). */
   rodape?: ReactNode;
+  /** Conteúdo DENTRO do cartão da tabela, na última faixa, alinhado à esquerda (ex.: "Mais opções"). */
+  rodapeNaTabela?: ReactNode;
   /** Texto à direita da linha da busca (ex.: "6 de 6 planos"). Recebe quantas linhas o filtro deixa e o total. */
   contador?: (visiveis: number, total: number) => ReactNode;
   /** Resumo pequeno à direita do título (padrão do v49 nas telas de IA), em vez dos cartões abaixo dele. */
@@ -79,9 +91,12 @@ export function ListaPadrao<T>({
   filtrar,
   painel,
   tituloDoPainel,
+  seloDoPainel,
+  rodapeDoPainel,
   vazio,
   filtrosExtras,
   rodape,
+  rodapeNaTabela,
   contador,
   resumoNoCabecalho,
   abertaInicial,
@@ -101,6 +116,7 @@ export function ListaPadrao<T>({
   );
   const linhaAberta = painel && aberta !== null ? linhas.find((l) => chave(l) === aberta) : undefined;
   const fechar = () => setAberta(null);
+  const colunasVisiveis = linhaAberta !== undefined ? colunas.filter((c) => !c.ocultarComPainel) : colunas;
 
   useEffect(() => {
     if (aberta === null) return;
@@ -137,6 +153,7 @@ export function ListaPadrao<T>({
                   <li key={r.rotulo} className="flex flex-col">
                     <strong className="text-sm font-bold leading-tight tabular-nums">{r.valor}</strong>
                     <span className="text-xs text-[var(--color-text-muted)]">{r.rotulo}</span>
+                {r.apoio ? <span className="max-w-48 text-2xs leading-tight text-[var(--color-text-muted)]">{r.apoio}</span> : null}
                   </li>
                 ))}
               </ul>
@@ -153,6 +170,7 @@ export function ListaPadrao<T>({
               >
                 <strong className="text-xl font-bold leading-tight tabular-nums">{r.valor}</strong>
                 <span className="text-xs text-[var(--color-text-muted)]">{r.rotulo}</span>
+                {r.apoio ? <span className="max-w-48 text-2xs leading-tight text-[var(--color-text-muted)]">{r.apoio}</span> : null}
               </li>
             ))}
           </ul>
@@ -226,14 +244,19 @@ export function ListaPadrao<T>({
 
         <div className="min-h-0 flex-1 overflow-auto px-7 pb-10 pt-5">
           <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
-            <table className="w-full border-collapse text-sm">
+            <table
+              data-painel={linhaAberta !== undefined ? "aberto" : undefined}
+              className="group/lista w-full border-collapse text-sm"
+            >
               <thead>
                 <tr className="bg-[var(--color-surface-elevated)]">
-                  {colunas.map((c) => (
+                  {colunasVisiveis.map((c) => (
                     <th
                       key={c.id}
                       scope="col"
-                      className="border-b border-[var(--color-border)] px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]"
+                      className={`border-b border-[var(--color-border)] px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)] ${
+                        c.alinhar === "direita" ? "whitespace-nowrap text-right" : "text-left"
+                      }`}
                     >
                       {c.titulo}
                     </th>
@@ -255,8 +278,13 @@ export function ListaPadrao<T>({
                         painel ? "cursor-pointer hover:bg-[var(--color-surface-elevated)]" : ""
                       } ${selecionada ? "bg-[var(--color-accent-soft)]" : ""}`}
                     >
-                      {colunas.map((c) => (
-                        <td key={c.id} className="min-h-[58px] px-4 py-3 align-middle">
+                      {colunasVisiveis.map((c) => (
+                        <td
+                          key={c.id}
+                          className={`min-h-[58px] px-4 py-3 align-middle ${
+                            c.alinhar === "direita" ? "whitespace-nowrap text-right" : ""
+                          }`}
+                        >
                           {c.celula(l)}
                         </td>
                       ))}
@@ -267,6 +295,9 @@ export function ListaPadrao<T>({
             </table>
             {visiveis.length === 0 ? (
               <div className="px-6 py-12 text-center text-sm text-[var(--color-text-muted)]">{vazio}</div>
+            ) : null}
+            {rodapeNaTabela ? (
+              <div className="border-t border-[var(--color-border)] px-4 py-3">{rodapeNaTabela}</div>
             ) : null}
           </div>
           {rodape ? <div className="mt-4 flex justify-center">{rodape}</div> : null}
@@ -281,9 +312,12 @@ export function ListaPadrao<T>({
           className="fixed inset-0 z-40 flex flex-col bg-[var(--color-surface)] md:static md:inset-auto md:z-auto md:w-[440px] md:flex-none md:border-l md:border-[var(--color-border)] md:shadow-[-8px_0_24px_rgba(15,23,42,0.06)]"
         >
           <div className="flex items-start gap-2.5 border-b border-[var(--color-border)] py-4 pl-5 pr-4">
-            <h2 id={idTitulo} className="m-0 min-w-0 flex-1 break-words text-lg font-bold leading-snug">
-              {tituloDoPainel ? tituloDoPainel(linhaAberta) : rotulo}
-            </h2>
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5" data-rd-painel="cabecalho">
+              <h2 id={idTitulo} className="m-0 break-words text-lg font-bold leading-snug">
+                {tituloDoPainel ? tituloDoPainel(linhaAberta) : rotulo}
+              </h2>
+              {seloDoPainel ? seloDoPainel(linhaAberta) : null}
+            </div>
             <button
               type="button"
               aria-label={t("Fechar painel")}
@@ -297,6 +331,17 @@ export function ListaPadrao<T>({
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{painel(linhaAberta, fechar)}</div>
+          {(() => {
+            const r = rodapeDoPainel?.(linhaAberta, fechar);
+            return r ? (
+              <div
+                data-rd-painel="rodape"
+                className="flex flex-wrap items-center gap-2 border-t border-[var(--color-border)] px-5 py-4"
+              >
+                {r}
+              </div>
+            ) : null;
+          })()}
         </aside>
       ) : null}
     </div>

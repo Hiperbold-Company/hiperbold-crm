@@ -17,6 +17,7 @@ import { audit } from "@/lib/audit";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
 import { supportWriteError } from "@/lib/impersonate/support";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type ResultadoVendaPeloCanal =
@@ -43,20 +44,15 @@ export async function definirVendaPeloCanal(ligar: boolean): Promise<ResultadoVe
   if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
 
   const admin = createAdminClient();
-  const { data: atual, error: erroLeitura } = await admin
-    .from("organizations")
-    .select("settings")
-    .eq("id", org.orgId)
-    .maybeSingle();
-  if (erroLeitura) return { ok: false, error: "erro_ao_gravar" };
-
-  // `settings` é jsonb compartilhado: ler, mesclar e gravar preserva o que não é nosso.
-  const settings = (atual?.settings ?? {}) as Record<string, unknown>;
-  const conversions = (settings.conversions ?? {}) as Record<string, unknown>;
-  const novo = { ...settings, conversions: { ...conversions, report_via_channel: entrada.data } };
-
-  const { error } = await admin.from("organizations").update({ settings: novo }).eq("id", org.orgId);
-  if (error) return { ok: false, error: "erro_ao_gravar" };
+  // `settings` é jsonb compartilhado: só a folha `conversions.report_via_channel` é
+  // gravada, pelo banco (D-132), e o que não é nosso nunca volta do Node.
+  const gravado = await atualizarSettingDaOrganizacao(
+    admin,
+    org.orgId,
+    ["conversions", "report_via_channel"],
+    entrada.data,
+  );
+  if (!gravado.ok) return { ok: false, error: "erro_ao_gravar" };
 
   await audit({
     action: "conversions.report_via_channel_updated",

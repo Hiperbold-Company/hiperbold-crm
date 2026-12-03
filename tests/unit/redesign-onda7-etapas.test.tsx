@@ -12,7 +12,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
@@ -179,6 +179,7 @@ describe("onda 7 — a chave desligada não ganha marca do redesign", () => {
     const { container } = montar({ ligado: false });
     await abrirTudoDesligado();
     expect(container.querySelector("[data-rd-etapas]")).toBeNull();
+    expect(container.querySelector("[data-rd-cor]")).toBeNull();
     expect(screen.queryByText("Seus funis")).toBeNull();
   });
 });
@@ -245,7 +246,9 @@ describe("onda 7 — Etapas do funil com a chave LIGADA (protótipo v49)", () =>
     expect((within(linha).getByTestId("nome-v1") as HTMLInputElement).value).toBe("Novo contato");
     const cores = within(linha).getByRole("group", { name: "Cor da etapa «Novo contato»" });
     const bolinhas = within(cores).getAllByRole("button");
+    // Seis da paleta (botões); a sétima, a personalizada, é um seletor de cor.
     expect(bolinhas).toHaveLength(6);
+    expect(within(cores).getByTestId("cor-v1-personalizada").getAttribute("aria-pressed")).toBe("false");
     expect(
       bolinhas.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.getAttribute("title")),
     ).toEqual(["Azul"]);
@@ -268,6 +271,59 @@ describe("onda 7 — Etapas do funil com a chave LIGADA (protótipo v49)", () =>
     const [rota, corpo] = vi.mocked(apiClient.patch).mock.calls[0]!;
     expect(String(rota)).toContain(`/pipelines/${VENDAS}/stages/v1`);
     expect(corpo).toEqual({ color: "#9a5b2e" });
+  });
+
+  it("cor personalizada: escolher #123abc grava UM PATCH só, no fim", async () => {
+    montar({ ligado: true });
+    await esperarEtapas(VENDAS);
+    const entrada = screen.getByTestId("cor-v1-personalizada") as HTMLInputElement;
+    // Arrastar no seletor dispara `input` várias vezes: nada é gravado.
+    fireEvent.input(entrada, { target: { value: "#111111" } });
+    fireEvent.input(entrada, { target: { value: "#222222" } });
+    expect(vi.mocked(apiClient.patch)).not.toHaveBeenCalled();
+    fireEvent.change(entrada, { target: { value: "#123ABC" } });
+    await waitFor(() => expect(vi.mocked(apiClient.patch)).toHaveBeenCalled());
+    expect(vi.mocked(apiClient.patch)).toHaveBeenCalledTimes(1);
+    const [rota, corpo] = vi.mocked(apiClient.patch).mock.calls[0]!;
+    expect(String(rota)).toContain(`/pipelines/${VENDAS}/stages/v1`);
+    expect(corpo).toEqual({ color: "#123abc" });
+  });
+
+  it("cor personalizada: cor fora da paleta marca só a personalizada; cor da paleta não a marca", async () => {
+    const original = ETAPAS_API[VENDAS]![1]!.color;
+    ETAPAS_API[VENDAS]![1]!.color = "#123abc";
+    onTestFinished(() => {
+      ETAPAS_API[VENDAS]![1]!.color = original;
+    });
+    montar({ ligado: true });
+    await esperarEtapas(VENDAS);
+    const fora = within(screen.getByTestId("etapa-v2")).getByRole("group", { name: "Cor da etapa «Em conversa»" });
+    expect(within(fora).getAllByRole("button").some((b) => b.getAttribute("aria-pressed") === "true")).toBe(false);
+    const propria = within(fora).getByTestId("cor-v2-personalizada") as HTMLInputElement;
+    expect(propria.getAttribute("aria-pressed")).toBe("true");
+    expect(propria.value).toBe("#123abc");
+    const daPaleta = within(screen.getByTestId("etapa-v1")).getByTestId("cor-v1-personalizada");
+    expect(daPaleta.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("v74: as seis bolinhas e a 7ª levam a marca do redesign; a 7ª diz se está vazia ou cheia", async () => {
+    const original = ETAPAS_API[VENDAS]![1]!.color;
+    ETAPAS_API[VENDAS]![1]!.color = "#123abc";
+    onTestFinished(() => {
+      ETAPAS_API[VENDAS]![1]!.color = original;
+    });
+    montar({ ligado: true });
+    await esperarEtapas(VENDAS);
+    const cores = within(screen.getByTestId("etapa-v1")).getByRole("group", { name: "Cor da etapa «Novo contato»" });
+    expect(cores.querySelectorAll('[data-rd-cor="bolinha"]')).toHaveLength(6);
+    expect(within(screen.getByTestId("etapa-v1")).getByTestId("cor-v1-personalizada").closest("label")).toHaveAttribute(
+      "data-rd-cor",
+      "personalizada",
+    );
+    expect(within(screen.getByTestId("etapa-v2")).getByTestId("cor-v2-personalizada").closest("label")).toHaveAttribute(
+      "data-rd-cor",
+      "personalizada-cheia",
+    );
   });
 
   it("arrastar pela alça manda o mesmo depois_de das setas", async () => {

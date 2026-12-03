@@ -16,6 +16,7 @@
 import { redirect } from "next/navigation";
 
 import { CartaoDoRecurso } from "@/components/recursos-opcionais/CartaoDoRecurso";
+import { CartaoDoPlanoExigido } from "@/components/recursos-opcionais/CartaoDoPlanoExigido";
 import { LinhaDoRecurso } from "@/components/recursos-opcionais/LinhaDoRecurso";
 import { planoDaOrganizacao } from "@/lib/billing/planos/plano-da-organizacao";
 import { logger } from "@/lib/logger";
@@ -32,9 +33,11 @@ import {
   type RecursoOpcional,
 } from "@/lib/recursos-opcionais/catalogo";
 import { fontesDaEmpresa } from "@/lib/recursos-opcionais/estado";
+import { RECURSOS_DO_PLANO, selosDoPlanoExigido } from "@/lib/recursos-opcionais/plano-exigido";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Recursos opcionais" };
@@ -49,7 +52,7 @@ export default async function RecursosOpcionaisPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   const dono = user.is_platform_admin && !user.support;
-  if (!dono && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect("/403");
+  if (!dono && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect(await urlSemAcesso());
 
   const idioma = user.idioma;
   // Admin client: `platform_config` não tem policy. O id da organização vem da sessão.
@@ -62,8 +65,11 @@ export default async function RecursosOpcionaisPage() {
   const ra = marcaDosAjustes(redesign);
   const Linha = redesign ? CartaoDoRecurso : LinhaDoRecurso;
   // O aviso do plano só diz o plano atual: o catálogo não sabe que recurso exige que plano.
-  const nomeDoPlano = redesign
-    ? (await planoDaOrganizacao(createAdminClient(), activeOrg.orgId, logger)).plano?.name ?? null
+  const planoDaEmpresa = redesign ? await planoDaOrganizacao(createAdminClient(), activeOrg.orgId, logger) : null;
+  const nomeDoPlano = planoDaEmpresa?.plano?.name ?? null;
+  // C14: as três funções que dependem do plano ganham o selo "plano exigido". Nunca derruba a tela.
+  const selos = planoDaEmpresa
+    ? await selosDoPlanoExigido(createAdminClient(), planoDaEmpresa.limites, planoDaEmpresa.leituraFalhou, logger)
     : null;
 
   const modulos = MODULOS_DA_EMPRESA;
@@ -169,6 +175,24 @@ export default async function RecursosOpcionaisPage() {
         </h2>
         <ul className="space-y-3" data-rd-ajustes={ra("grade-cfg")}>{daEmpresa.map(linha)}</ul>
       </section>
+
+      {selos ? (
+        <section className="space-y-3" aria-labelledby="recursos-plano">
+          <div className="space-y-1">
+            <h2 id="recursos-plano" className="text-lg font-semibold">
+              {traduzir("Depende do plano", idioma)}
+            </h2>
+            <p className="max-w-2xl text-sm text-muted-foreground">
+              {traduzir("Funções que o plano contratado inclui ou não. Não se ligam aqui: o plano decide.", idioma)}
+            </p>
+          </div>
+          <ul className="space-y-3" data-rd-ajustes={ra("grade-cfg")}>
+            {RECURSOS_DO_PLANO.map((item) => (
+              <CartaoDoPlanoExigido key={item.recurso} item={item} selo={selos[item.recurso]} idioma={idioma} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="space-y-3" aria-labelledby="recursos-agente">
         <div className="space-y-1">

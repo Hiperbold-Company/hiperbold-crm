@@ -13,6 +13,7 @@ import { PermissoesPorPerfilClient } from "./_components/PermissoesPorPerfilClie
 import { fusoUtilizavel } from "@/lib/tempo/fusos";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 import { SectorsClient } from "./_components/SectorsClient";
+import { SetoresEmCartoes } from "./_components/SetoresEmCartoes";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
@@ -122,6 +123,7 @@ export default async function TeamPage({
               canManage={isAdmin}
               setoresLigado={setoresLigado}
               limiteDoPlano={limiteDoPlano}
+              podeMarcarAusencia={isManager}
             />
           ) : isManager ? (
             <TeamMembersClient currentUserId={user.id} canManage={isAdmin} />
@@ -181,7 +183,11 @@ export default async function TeamPage({
           <TabsContent value="sectors" className="mt-4">
             {/* Qualquer membro lê os setores; só manager+ cadastra
                 (as rotas de escrita exigem manager). */}
-            <SectorsClient canManage={isManager} setoresLigado={setoresLigado} />
+            {ligado ? (
+              <SetoresEmCartoes canManage={isManager} setoresLigado={setoresLigado} />
+            ) : (
+              <SectorsClient canManage={isManager} setoresLigado={setoresLigado} />
+            )}
           </TabsContent>
         ) : null}
       </Tabs>

@@ -9,6 +9,7 @@ import { valorDaInstalacao } from "@/lib/instalacao/config";
 import { CHAVE_MODELOS_DA_INSTALACAO, lerModelosDaInstalacao } from "@/lib/ai/modelos-da-instalacao";
 import type { RouterDetailState } from "@/hooks/ai/useRouters";
 import { RouterEditorClient } from "./_client";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export default async function RouterEditorPage({ params }: { params: Promise<{ i
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const supabase = await createClient();

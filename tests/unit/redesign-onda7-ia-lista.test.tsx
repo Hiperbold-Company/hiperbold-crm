@@ -41,8 +41,15 @@ vi.mock("@/hooks/ai/useSkills", () => ({
   useInstallSkill: () => ({ mutate: vi.fn(), isPending: false }),
   useUninstallSkill: () => ({ mutate: vi.fn(), isPending: false }),
   useImportSkill: () => ({ mutate: vi.fn(), isPending: false }),
+  useLigarSkill: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/app/app/ai/skills/_components/EditorDeSkill", () => ({ EditorDeSkill: () => null }));
+vi.mock("@/hooks/ai/useConfirmacoesDeFerramenta", () => ({
+  useFerramentasDeConfirmacao: (inicial?: unknown) => ({ data: inicial }),
+  useMarcarConfirmacao: () => ({ mutate: vi.fn(), isPending: false }),
+  useConfirmacoesDeFerramenta: () => ({ data: undefined }),
+  useDecidirConfirmacao: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("@/hooks/ai/useAgentInbox", () => ({
   useAgentInbox: () => ({
     data: h.inbox,
@@ -156,19 +163,21 @@ describe("Ações da IA — onda 7", () => {
   it("ligado: tabela com instaladas e catálogo, pílulas, 'N de N' e os números do cabeçalho", () => {
     envolver(<SkillsClient initialState={h.skills as never} />, true);
     expect(screen.queryByText("Skills instaladas")).toBeNull();
+    // Leva 4: a coluna Confirmação entra; o estado da linha é UM só (o selo de Status), e a
+    // chave liga/desliga mora no painel da linha.
     expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
-      "Ação", "Origem", "Atualizada em", "Status",
+      "Ação", "Agentes", "Confirmação", "Usos no mês", "Status",
     ]);
-    expect(screen.getByText("agendamento")).toBeTruthy();
-    expect(screen.getByText("objecao-preco")).toBeTruthy();
+    // Nome legível na tabela (o técnico fica no painel).
+    expect(screen.getByText("Agendamento")).toBeTruthy();
+    expect(screen.getByText("Objecao preco")).toBeTruthy();
+    expect(screen.queryByText("objecao-preco")).toBeNull();
     expect(screen.getByText("2 de 2 ações")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Enviar skill/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Disponíveis/ }));
-    expect(screen.getByText("1 de 2 ações")).toBeTruthy();
-    expect(screen.queryByText("agendamento")).toBeNull();
     // A função continua alcançável: instalar mora no painel da linha.
-    fireEvent.click(screen.getByText("objecao-preco"));
+    fireEvent.click(screen.getByText("Objecao preco"));
     expect(screen.getByRole("button", { name: "Instalar" })).toBeTruthy();
+    expect(screen.getByText("objecao-preco")).toBeTruthy();
   });
 });
 
@@ -179,11 +188,11 @@ describe("Alertas — onda 7", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
-  it("ligado: tabela Alerta/Gravidade/Quando, pílulas por gravidade e ação de resolver", () => {
+  it("ligado: tabela Alerta/Agente/Contato/Gravidade/Quando, pílulas por gravidade e ação de resolver", () => {
     envolver(<AgentInboxList canResolve lembrete={<p>cartao-lembrete</p>} />, true);
     expect(screen.getByRole("heading", { level: 1, name: "Alertas" })).toBeTruthy();
     expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
-      "Alerta", "Gravidade", "Quando", "Ações",
+      "Alerta", "Agente", "Contato", "Gravidade", "Quando", "Ações",
     ]);
     expect(screen.getByText("2 de 2 alertas")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Marcar resolvido/ })).toHaveLength(2);
@@ -203,10 +212,10 @@ describe("Casos — onda 7", () => {
     expect(screen.getByTestId("case-list")).toBeTruthy();
   });
 
-  it("ligado: tabela Contato/Assunto/Status/Quando; clicar abre o detalhe do caso", () => {
+  it("ligado: tabela Contato/Assunto/Status/Desfecho/Duração/Quando; clicar abre o detalhe do caso", () => {
     envolver(<CaseList />, true);
     expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
-      "Contato", "Assunto", "Status", "Quando",
+      "Contato", "Assunto", "Status", "Desfecho", "Duração", "Quando",
     ]);
     expect(screen.getByText("Marina Teixeira")).toBeTruthy();
     expect(screen.getByText("1 de 1 casos")).toBeTruthy();

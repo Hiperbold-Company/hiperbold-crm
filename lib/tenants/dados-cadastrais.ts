@@ -41,6 +41,7 @@ export async function gravarDadosCadastrais(
       media_retention_days: dados.media_retention_days,
       media_retention_enforced: dados.media_retention_enforced,
       dpo_email: dados.dpo_email ?? null,
+      dpo_name: dados.dpo_name ?? null,
       privacy_policy_url: dados.privacy_policy_url ?? null,
     })
     .eq("id", orgId);

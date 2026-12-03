@@ -6,6 +6,11 @@
  * aberto no período, ou a carteira inteira de abertos. As regras são as de
  * `fn_desempenho_negocios` (0981): perda por troca de funil não entra.
  *
+ * Tag do negócio (`tag`, migration 1057): a mesma régua `lower(btrim)` dos
+ * cartões. O PostgREST não compara assim dentro de array, então a rota pede ao
+ * banco as grafias gravadas que a tag alcança (`fn_desempenho_grafias_da_tag`,
+ * INVOKER) e filtra `tags && grafias`. Nenhuma grafia = página vazia.
+ *
  * Leitura com o client da SESSÃO: a RLS de crm_leads escopa o atendente aos
  * negócios que ele já vê; `organization_id` filtrado também, da sessão.
  * Read-only ⇒ sem audit.
@@ -15,7 +20,12 @@ import { z } from "zod";
 
 import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
-import { TIPOS_DA_LISTA, diasEntre, progressoNaEtapa } from "@/lib/metrics/desempenho";
+import {
+  TIPOS_DA_LISTA,
+  diasEntre,
+  literalDeArrayDoPostgres,
+  progressoNaEtapa,
+} from "@/lib/metrics/desempenho";
 import { nomesDasPessoas } from "@/lib/metrics/nomes";
 import { abrirPedidoDeDesempenho } from "@/lib/metrics/rota-desempenho";
 import { createClient } from "@/lib/supabase/server";
@@ -66,6 +76,20 @@ export async function GET(req: NextRequest): Promise<Response> {
   const to = pedido.to.toISOString();
 
   const supabase = await createClient();
+
+  let grafias: string[] | null = null;
+  if (pedido.tag) {
+    const { data: lidas, error: errTag } = await supabase.rpc("fn_desempenho_grafias_da_tag", {
+      p_org: pedido.orgId,
+      p_tag: pedido.tag,
+    });
+    if (errTag) return falhaInterna("internal_error", errTag, { requestId });
+    grafias = (lidas ?? []) as string[];
+    if (grafias.length === 0) {
+      return ok({ tipo, pagina, por_pagina: POR_PAGINA, total: 0, negocios: [] }, { requestId });
+    }
+  }
+
   let q = supabase
     .from("crm_leads")
     .select(
@@ -75,6 +99,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     .eq("organization_id", pedido.orgId);
   if (pedido.pipelineId) q = q.eq("pipeline_id", pedido.pipelineId);
   if (pedido.ownerUserId) q = q.eq("owner_user_id", pedido.ownerUserId);
+  if (grafias) q = q.filter("tags", "ov", literalDeArrayDoPostgres(grafias));
 
   switch (tipo) {
     case "criados":

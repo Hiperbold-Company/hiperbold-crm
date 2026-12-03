@@ -15,6 +15,7 @@ import { z } from "zod";
 
 import {
   listLeadsHandler,
+  countLeadsHandler,
   getLeadHandler,
   createLeadHandler,
   updateLeadHandler,
@@ -26,11 +27,12 @@ import { objetoComTeto, tagsDeLeadComTeto } from "@/lib/schemas/tetos";
 import { conferirCamposPersonalizados } from "../conferencia-de-campos";
 import { proporCamposDoNegocio } from "@/lib/leads/proposta-de-campos-por-documento";
 import { audit } from "@/lib/audit";
+import { avisosDaRegua, separarListaDaIa, sugerirEtiquetasDaIa } from "@/lib/tags/aplicar-etiquetas";
 import { resolveUserNames } from "./_users";
 import type { McpContext, McpToolDefinition } from "../types";
 import { ApiError } from "@/lib/api/types";
-import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
-import { leitorVeCamposRestritos, recortarLinha, type LeitorDosCampos } from "@/lib/campos/recorte-por-papel";
+import { chavesForaDaIaDaOrganizacao, chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
+import { chaveEhRestrita, leitorVeCamposRestritos, recortarLinha, type LeitorDosCampos } from "@/lib/campos/recorte-por-papel";
 
 /**
  * A recusa ÚNICA das leituras de negócio durante um turno: negócio de outro
@@ -142,7 +144,13 @@ const RECORRENCIA = {
 async function recortarLeadsDoMcp<T>(ctx: McpContext, leads: T[]): Promise<T[]> {
   const leitor: LeitorDosCampos = ctx.actor.type === "ai_agent" ? "ia" : ctx.role;
   if (leads.length === 0 || leitorVeCamposRestritos(leitor)) return leads;
-  const lidas = await chavesRestritasDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId);
+  // 1053 ("A IA pode ler este campo"): para o agente de IA o corte soma, às restritas, os campos que
+  // a organização deixou desmarcados — em TODA resposta de negócio do turno (lista, leitura e as
+  // escritas, que devolvem a linha inteira). Token de pessoa segue só com o corte por papel.
+  const lidas =
+    leitor === "ia"
+      ? await chavesForaDaIaDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId)
+      : await chavesRestritasDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId);
   return leads.map((lead) => {
     if (lidas.ok) return recortarLinha(lead, lidas.chaves, leitor);
     if (!lead || typeof lead !== "object" || !("custom_fields" in lead)) return lead;
@@ -261,6 +269,46 @@ export const crmListLeads: McpToolDefinition<typeof listInputShape> = {
 };
 
 // ---------------------------------------------------------------------------
+// count
+// ---------------------------------------------------------------------------
+const countInputShape = {
+  pipeline_id: z.string().uuid().optional(),
+  stage_id: z.string().uuid().optional(),
+  status: z.enum(["open", "won", "lost"]).optional(),
+  por_etapa: z.boolean().optional(),
+};
+
+export const crmCountLeads: McpToolDefinition<typeof countInputShape> = {
+  name: "crm_count_leads",
+  description:
+    "Conta leads por pipeline, stage e status e devolve só números (total e, sem filtro de status, o total por status), nunca nomes de leads (por_etapa traz só stage_id). " +
+    "Para 'quantos leads?', use esta em vez de paginar crm_list_leads. Com por_etapa=true (exige pipeline_id) devolve também o total de cada etapa do funil. Durante a conversa com um cliente, conta só os negócios desse cliente. " +
+    "Acima de 10.000 negócios os números são estimativa (aproximado: true); por_etapa conta no máximo 50 etapas (por_etapa_cortado: true quando o funil tem mais).",
+  inputSchema: countInputShape,
+  category: "read",
+  requiresRole: "agent",
+  requiresScope: "mcp:read",
+  handler: async (input, ctx) => {
+    return countLeadsHandler(
+      ctx.supabase,
+      {
+        organization_id: ctx.organizationId,
+        actor: ctx.actor,
+        requestId: ctx.requestId,
+      },
+      {
+        pipeline_id: input.pipeline_id,
+        stage_id: input.stage_id,
+        status: input.status,
+        por_etapa: input.por_etapa,
+        // Mesmo escopo do turno da listagem, no WHERE.
+        contact_id: ctx.contatoDoTurno,
+      },
+    );
+  },
+};
+
+// ---------------------------------------------------------------------------
 // get
 // ---------------------------------------------------------------------------
 
@@ -351,7 +399,8 @@ const createInputShape = {
 export const crmCreateLead: McpToolDefinition<typeof createInputShape> = {
   name: "crm_create_lead",
   description:
-    "Cria um lead no pipeline informado. Use após qualificar um contato. Position é gerenciado pelo servidor.",
+    "Cria um lead no pipeline informado. Use após qualificar um contato. Position é gerenciado pelo servidor. " +
+    "Etiquetas (`tags`) de agente de IA seguem a régua do crm_manage_tags: as não marcadas ia_aplica viram sugestão.",
   inputSchema: createInputShape,
   category: "write",
   requiresRole: "agent",
@@ -380,6 +429,13 @@ export const crmCreateLead: McpToolDefinition<typeof createInputShape> = {
       tags: input.tags ?? [],
       source: input.source ?? "ai_agent",
     });
+    // "IA aplica sozinha" (1046) também aqui: sem isto o agente punha pela
+    // criação a etiqueta que o `crm_manage_tags` só sugeriria.
+    const regua =
+      ctx.actor.type === "ai_agent" && parsed.tags.length > 0
+        ? await separarListaDaIa(ctx.supabase, ctx.organizationId, parsed.tags, [])
+        : null;
+    if (regua) parsed.tags = regua.lista;
     // #2234 na CRIAÇÃO (#2302): a mesma conferência do `crm_update_lead`. Sem
     // ela, a chave nova deixava a IA cumprir a régua da etapa com um valor que
     // o cliente não disse. O campo recusado sai do insert; se a etapa o exige,
@@ -409,8 +465,10 @@ export const crmCreateLead: McpToolDefinition<typeof createInputShape> = {
         ...(custom_fields === undefined ? {} : { custom_fields }),
       },
     );
+    const etiquetas = await concluirReguaDoLead(ctx, (lead as { id: string }).id, regua);
     return {
       lead: await recortarLeadDoMcp(ctx, lead),
+      ...etiquetas,
       ...(conferencia.recusados.length > 0
         ? {
             campos_nao_gravados: conferencia.recusados,
@@ -420,6 +478,36 @@ export const crmCreateLead: McpToolDefinition<typeof createInputShape> = {
     };
   },
 };
+
+/**
+ * Depois que o handler aceitou a escrita: as etiquetas desmarcadas viram sugestão
+ * no negócio, e o modelo recebe o que foi sugerido e o que foi recusado — nunca
+ * pode dizer ao cliente que marcou o que só sugeriu.
+ */
+async function concluirReguaDoLead(
+  ctx: McpContext,
+  leadId: string,
+  regua: { sugerir: string[]; recusar: string[] } | null,
+): Promise<Record<string, unknown>> {
+  if (!regua || (regua.sugerir.length === 0 && regua.recusar.length === 0)) return {};
+  const s = await sugerirEtiquetasDaIa({
+    supabase: ctx.supabase,
+    organizationId: ctx.organizationId,
+    requestId: ctx.requestId,
+    actor: ctx.actor,
+    apiTokenId: ctx.apiTokenId,
+    alvo: "lead",
+    alvoId: leadId,
+    tags: regua.sugerir,
+  });
+  return {
+    etiquetas_sugeridas: s.sugeridas,
+    etiquetas_recusadas: regua.recusar,
+    ...(s.recusadasPelaEquipe.length > 0 ? { etiquetas_recusadas_pela_equipe: s.recusadasPelaEquipe } : {}),
+    ...(s.aplicadasSemFila.length > 0 ? { etiquetas_aplicadas: s.aplicadasSemFila } : {}),
+    ...avisosDaRegua({ sugeridas: s.sugeridas, recusadas: regua.recusar, recusadasPelaEquipe: s.recusadasPelaEquipe }),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // update
@@ -461,7 +549,8 @@ const updateInputShape = {
 export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
   name: "crm_update_lead",
   description:
-    "Atualiza campos editáveis de um lead. Stage transitions são via crm_move_lead_stage; status é gerenciado por triggers.",
+    "Atualiza campos editáveis de um lead. Stage transitions são via crm_move_lead_stage; status é gerenciado por triggers. " +
+    "Etiquetas (`tags`, lista inteira) de agente de IA seguem a régua do crm_manage_tags: as acrescentadas não marcadas ia_aplica viram sugestão.",
   inputSchema: updateInputShape,
   category: "write",
   requiresRole: "agent",
@@ -476,6 +565,29 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
     // cliente não disse volta como ERRO DE ENSINO para o modelo, com os outros
     // campos da mesma chamada seguindo gravando (`lib/mcp/conferencia-de-campos`).
     const conferencia = await conferirCamposPersonalizados(ctx, { leadId: lead_id }, parsed.custom_fields);
+    // "IA aplica sozinha" (1046): `tags` aqui é a lista INTEIRA. O que ela
+    // acrescenta passa pela mesma régua do `crm_manage_tags`; o que ela tira sai
+    // direto. Negócio que não é desta organização: segue sem régua e o handler
+    // devolve o 404 de sempre.
+    let regua: Awaited<ReturnType<typeof separarListaDaIa>> | null = null;
+    if (ctx.actor.type === "ai_agent" && parsed.tags !== undefined) {
+      const { data: atual, error: atualErr } = await ctx.supabase
+        .from("crm_leads")
+        .select("tags")
+        .eq("id", lead_id)
+        .eq("organization_id", ctx.organizationId)
+        .maybeSingle();
+      if (atualErr) throw new Error(atualErr.message);
+      if (atual) {
+        regua = await separarListaDaIa(
+          ctx.supabase,
+          ctx.organizationId,
+          parsed.tags,
+          ((atual as { tags?: string[] | null }).tags ?? []),
+        );
+        parsed.tags = regua.lista;
+      }
+    }
     const lead = await updateLeadHandler(
       ctx.supabase,
       {
@@ -488,8 +600,10 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
         ? parsed
         : { ...parsed, custom_fields: conferencia.custom_fields },
     );
+    const etiquetas = await concluirReguaDoLead(ctx, lead_id, regua);
     return {
       lead: await recortarLeadDoMcp(ctx, lead),
+      ...etiquetas,
       ...(conferencia.recusados.length > 0
         ? {
             campos_nao_gravados: conferencia.recusados,
@@ -673,10 +787,35 @@ export const crmProposeLeadFieldsFromDocument: McpToolDefinition<typeof camposDo
     const pessoal = await recusaSeLeadDePessoal(ctx, input.lead_id);
     if (pessoal) return pessoal;
 
+    // 1053 ("A IA pode ler este campo"): para o agente de IA, o campo RESTRITO responde como campo
+    // que não existe no funil (o mesmo motivo de uma chave desconhecida), e o DESMARCADO nunca devolve
+    // o valor atual nem um desfecho que revele se o valor lido é igual ao do card.
+    const daIa = ctx.actor.type === "ai_agent";
+    let ehRestrita: (chave: string) => boolean = () => false;
+    let ehForaDaIa: (chave: string) => boolean = () => false;
+    if (daIa) {
+      const [restritas, foraDaIa] = await Promise.all([
+        chavesRestritasDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId),
+        chavesForaDaIaDaOrganizacao(ctx.supabase, ctx.organizationId, ctx.requestId),
+      ]);
+      if (!restritas.ok || !foraDaIa.ok) {
+        // Sem saber quais campos são de fora, nada nasce: falha fechada, com o motivo de leitura.
+        return {
+          propostas_criadas: [],
+          recusadas: input.campos.map((c) => ({ campo: c.campo.trim(), motivo: "funil_sem_campos" as const })),
+          mensagem: "Não consegui ler os campos do negócio agora; nada foi separado. Siga a conversa.",
+        };
+      }
+      ehRestrita = chaveEhRestrita(restritas.chaves);
+      ehForaDaIa = chaveEhRestrita(foraDaIa.chaves);
+    }
     const r = await proporCamposDoNegocio(ctx.supabase, {
       organizationId: ctx.organizationId,
       leadId: input.lead_id,
+      // A lista INTEIRA, na ordem do modelo: a restrita é tratada como chave desconhecida pela régua
+      // (`chaveOculta`), então nem a posição nem a repetição dela denunciam que o campo existe.
       campos: input.campos.map((c) => ({ campo: c.campo, valor: c.valor, trecho: c.trecho ?? null })),
+      ...(daIa ? { chaveOculta: ehRestrita } : {}),
       attachmentId: input.attachment_id ?? null,
       // ⚠️ `agent_id`, NUNCA `actor.id` — a coluna tem FK para `ai_agents`, e o
       // id do run/token quebraria o INSERT (a mesma decisão da proposta de
@@ -705,9 +844,30 @@ export const crmProposeLeadFieldsFromDocument: McpToolDefinition<typeof camposDo
       });
     }
 
+    // O campo desmarcado: "criada", "igual ao atual" e "já existe proposta" viram UM desfecho só,
+    // sem id e sem valor anterior. Uma "criada" para o igual viraria "já existe" na repetição e
+    // revelaria a diferença; um desfecho único não revela nada. A linha da proposta (com o valor
+    // anterior) continua na fila para a tela.
+    const neutros = new Set(["valor_igual_ao_atual", "ja_existe_proposta"]);
+    // O RESTRITO não entra: ele responde como chave desconhecida (fora do funil, e "já existe" na
+    // repetição), nunca como "recebida para conferência".
+    const neutroDaIa = (x: { campo: string; motivo: string }) =>
+      ehForaDaIa(x.campo) && !ehRestrita(x.campo) && neutros.has(x.motivo);
+    // Na ORDEM em que o modelo mandou: juntar criadas e depois recusas deixaria a posição dizer qual
+    // palpite era igual ao valor gravado. Cada chave aparece uma vez (a régua já deduplica).
+    const recebidasPorCampo = new Set([
+      ...r.criadas.filter((c) => ehForaDaIa(c.campo)).map((c) => c.campo),
+      ...r.recusadas.filter((x) => neutroDaIa(x)).map((x) => x.campo),
+    ]);
+    const recebidas: Array<{ campo: string }> = [];
+    for (const c of input.campos) {
+      const chave = c.campo.trim();
+      if (recebidasPorCampo.has(chave) && !recebidas.some((x) => x.campo === chave)) recebidas.push({ campo: chave });
+    }
     return {
-      propostas_criadas: r.criadas,
-      recusadas: r.recusadas,
+      propostas_criadas: r.criadas.filter((c) => !ehForaDaIa(c.campo)),
+      recusadas: r.recusadas.filter((x) => !neutroDaIa(x)),
+      ...(recebidas.length > 0 ? { recebidas_para_conferencia: recebidas } : {}),
       mensagem:
         "As propostas entraram na FILA de revisão do negócio; ninguém gravou o card ainda. Diga ao cliente que os " +
         "dados do documento foram separados para a equipe conferir — não diga que o cadastro foi atualizado.",

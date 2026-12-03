@@ -6,6 +6,7 @@
  * (admin client bypasses RLS). PII is NEVER logged — only ids and counts.
  */
 
+import { argumentosSemIdentificadores } from "@/lib/ai/confirmacao/argumentos-para-o-titular";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { agenteAtende } from "@/lib/ai/agents/no-ar";
 import {
@@ -670,6 +671,8 @@ export interface ExportPayload {
   organization_display_name: string;
   /** Encarregado da organização; `null` cai no encarregado da INSTALAÇÃO (0341). */
   dpo_email: string | null;
+  /** Nome do encarregado da organização; só existe quando o e-mail também é o dela. */
+  dpo_name?: string | null;
   /**
    * A lei que o documento de acesso cita, pronta (`LGPD Art. 18, II (Lei nº
    * 13.709/2018)`), ou `null` quando o país da organização ainda não tem
@@ -749,6 +752,11 @@ export interface ExportPayload {
    */
   honorarios_contratos: HonorariosContratoRow[];
   honorarios_parcelas: HonorariosParcelaRow[];
+  /** Módulo opcional de cadências (migration 1063): presentes só quando o módulo está registrado. Payloads antigos não as contêm. */
+  cadencias_inscricoes?: { id: string; cadence_id: string; lead_id: string; status: string; motivo_parada: string | null; rastreio_consentido: boolean; consentimento_em: string | null; emails_enviados: number; aberturas: number; created_at: string; concluida_em: string | null; parada_em: string | null }[];
+  cadencias_eventos?: { id: string; enrollment_id: string; tipo: string; created_at: string }[];
+  cadencias_destinatarios?: { id: string; enrollment_id: string | null; passo_id: string | null; created_at: string }[];
+  cadencias_descadastros?: { id: string; origem: string; created_at: string }[];
   lead_field_proposals: LeadFieldProposalRow[];
   orders: OrderRow[];
   activities: ActivityRow[];
@@ -894,6 +902,31 @@ export interface ExportPayload {
     media_size_bytes: number | null;
     created_at: string;
     created_by_name: string | null;
+  }>;
+  /**
+   * Etiquetas que a IA sugeriu para ele, para o negócio ou para a conversa dele
+   * (1046), APAGADAS na anonimização. Os ids internos ficam fora.
+   */
+  ai_tag_suggestions?: Array<{
+    alvo: "contato" | "negocio" | "conversa";
+    tag: string;
+    status: string;
+    proposed_at: string;
+    decided_at: string | null;
+    motivo_recusa: string | null;
+  }>;
+  /**
+   * Ações de ferramenta da IA que pediram confirmação humana (1049), para ele ou para as
+   * conversas dele, APAGADAS na anonimização. Os ids internos ficam fora, inclusive os UUIDs
+   * dentro de `dados` (`argumentosSemIdentificadores`).
+   */
+  ai_tool_confirmations?: Array<{
+    ferramenta: string;
+    dados: Record<string, unknown>;
+    status: string;
+    proposed_at: string;
+    decided_at: string | null;
+    motivo_recusa: string | null;
   }>;
   /** Propostas de campo do contato (0123), também APAGADAS na anonimização. */
   contact_field_proposals?: Array<{
@@ -1056,6 +1089,7 @@ interface Controlador {
   legal_name: string;
   display_name: string;
   dpo_email: string | null;
+  dpo_name: string | null;
   /**
    * O país da organização (issue #1033). Lido JUNTO do controlador, na mesma
    * consulta, porque é dele que saem a lei citada e o rótulo do documento: dois
@@ -1090,13 +1124,14 @@ async function lerControlador(
     legal_name: "",
     display_name: "",
     dpo_email: dpoDaInstalacao,
+    dpo_name: null,
     country: null,
     timezone: null,
     art15: { finalidades: null, destinatarios: null, prazo_conservacao: null },
   };
   const { data, error } = await admin
     .from("organizations")
-    .select("legal_name, display_name, dpo_email, country, timezone, settings")
+    .select("legal_name, display_name, dpo_email, dpo_name, country, timezone, settings")
     .eq("id", organizationId)
     .maybeSingle();
   if (error || !data) {
@@ -1110,6 +1145,8 @@ async function lerControlador(
     legal_name: data.legal_name ?? "",
     display_name: data.display_name ?? "",
     dpo_email: data.dpo_email?.trim() || dpoDaInstalacao,
+    // O nome é da organização: só acompanha o e-mail dela, nunca o da instalação.
+    dpo_name: data.dpo_email?.trim() ? (data as { dpo_name?: string | null }).dpo_name?.trim() || null : null,
     country: (data as { country?: string | null }).country ?? null,
     timezone: (data as { timezone?: string | null }).timezone ?? null,
     art15: art15DoControlador((data as { settings?: unknown }).settings),
@@ -1589,6 +1626,49 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
           honorarios_parcelas = parcelas;
         }
       }
+    }
+  }
+
+  // ADR-0002/D8: ausência do módulo é vazia; qualquer outra falha é explícita.
+  let cadenciasInstaladas = false;
+  let cadencias_inscricoes: NonNullable<ExportPayload["cadencias_inscricoes"]> = [];
+  let cadencias_eventos: NonNullable<ExportPayload["cadencias_eventos"]> = [];
+  let cadencias_destinatarios: NonNullable<ExportPayload["cadencias_destinatarios"]> = [];
+  let cadencias_descadastros: NonNullable<ExportPayload["cadencias_descadastros"]> = [];
+  if (contactId) {
+    // O registro, não o cache de schema do PostgREST, diz se o módulo existe.
+    // Suspenso também exporta: privacidade nunca depende do recurso ligado.
+    const { data: moduloCadencias, error: erroModulo } = await admin.from("modulos_instalados").select("modulo").eq("modulo", "cadencias").maybeSingle();
+    if (erroModulo) throw new Error("cadencias_export_module_read_failed");
+    if (moduloCadencias) {
+      cadenciasInstaladas = true;
+      const { data: inscricoesCadencia, error: erroCadencias } = await admin.from("email_cadence_enrollments")
+        .select("id, cadence_id, lead_id, status, motivo_parada, rastreio_consentido, consentimento_em, emails_enviados, aberturas, created_at, concluida_em, parada_em")
+        .eq("organization_id", organizationId).eq("contact_id", contactId).order("created_at", { ascending: false }).limit(500);
+      if (erroCadencias) throw new Error("cadencias_export_load_failed");
+      if (inscricoesCadencia) {
+        conferirTeto("cadencias_inscricoes", inscricoesCadencia, 500);
+        cadencias_inscricoes = inscricoesCadencia;
+        const ids = inscricoesCadencia.map((i) => i.id);
+        if (ids.length > 0) {
+          const { data: eventos, error: erroEventos } = await admin.from("email_cadence_events").select("id, enrollment_id, tipo, created_at")
+            .eq("organization_id", organizationId).in("enrollment_id", ids).order("created_at", { ascending: false }).limit(500);
+          if (erroEventos) throw new Error("cadencias_events_export_load_failed");
+          if (eventos) { conferirTeto("cadencias_eventos", eventos, 500); cadencias_eventos = eventos; }
+        }
+      }
+      // O que se entrega é o que existe sobre o titular: os envios e o descadastro,
+      // com datas — nunca o hash do e-mail (identificador interno, com segredo do servidor).
+      const { data: destinatarios, error: erroDestinatarios } = await admin.from("email_cadence_recipients")
+        .select("id, enrollment_id, passo_id, created_at")
+        .eq("organization_id", organizationId).eq("contact_id", contactId).order("created_at", { ascending: false }).limit(500);
+      if (erroDestinatarios) throw new Error("cadencias_recipients_export_load_failed");
+      if (destinatarios) { conferirTeto("cadencias_destinatarios", destinatarios, 500); cadencias_destinatarios = destinatarios; }
+      const { data: descadastros, error: erroDescadastros } = await admin.from("email_cadence_suppressions")
+        .select("id, origem, created_at")
+        .eq("organization_id", organizationId).eq("contact_id", contactId).order("created_at", { ascending: false }).limit(500);
+      if (erroDescadastros) throw new Error("cadencias_suppressions_export_load_failed");
+      if (descadastros) { conferirTeto("cadencias_descadastros", descadastros, 500); cadencias_descadastros = descadastros; }
     }
   }
 
@@ -2076,6 +2156,127 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
       if (error) throw error;
       contact_field_proposals.push(...(data ?? []));
       if (!data || data.length < 500) break;
+    }
+  }
+
+  // Etiquetas sugeridas pela IA (1046): o gatilho de anonimização as APAGA —
+  // as do contato, as dos negócios dele e as das conversas dele. Mesmo escopo
+  // aqui, por página, sem ids internos.
+  const ai_tag_suggestions: NonNullable<ExportPayload["ai_tag_suggestions"]> = [];
+  const ai_tool_confirmations: NonNullable<ExportPayload["ai_tool_confirmations"]> = [];
+  if (contactId) {
+    type LinhaDeSugestao = {
+      id: string;
+      contact_id: string | null;
+      lead_id: string | null;
+      conversation_id: string | null;
+      tag: string;
+      status: string;
+      proposed_at: string;
+      decided_at: string | null;
+      motivo_recusa: string | null;
+    };
+    const colunas = "id, contact_id, lead_id, conversation_id, tag, status, proposed_at, decided_at, motivo_recusa";
+    const vistos = new Set<string>();
+    const guardar = (linhas: LinhaDeSugestao[]) => {
+      for (const l of linhas) {
+        if (vistos.has(l.id)) continue;
+        vistos.add(l.id);
+        ai_tag_suggestions.push({
+          alvo: l.contact_id ? "contato" : l.lead_id ? "negocio" : "conversa",
+          tag: l.tag,
+          status: l.status,
+          proposed_at: l.proposed_at,
+          decided_at: l.decided_at,
+          motivo_recusa: l.motivo_recusa,
+        });
+      }
+    };
+    const conversasDoTitular: string[] = [];
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await admin
+        .from("conversations")
+        .select("id")
+        .eq("organization_id", organizationId)
+        .eq("contact_id", contactId)
+        .order("id")
+        .range(offset, offset + 499);
+      if (error) throw error;
+      conversasDoTitular.push(...(data ?? []).map((c: { id: string }) => c.id));
+      if (!data || data.length < 500) break;
+    }
+    const filtros: Array<{ coluna: "contact_id" | "lead_id" | "conversation_id"; ids: string[] }> = [
+      { coluna: "contact_id", ids: [contactId] },
+      { coluna: "lead_id", ids: leads.map((l) => l.id) },
+      { coluna: "conversation_id", ids: conversasDoTitular },
+    ];
+    for (const { coluna, ids } of filtros) {
+      for (let i = 0; i < ids.length; i += 100) {
+        const lote = ids.slice(i, i + 100);
+        for (let offset = 0; ; offset += 500) {
+          const { data, error } = await admin
+            .from("ai_tag_suggestions")
+            .select(colunas)
+            .eq("organization_id", organizationId)
+            .in(coluna, lote)
+            .order("id")
+            .range(offset, offset + 499);
+          // Uma falha não pode virar um relatório que diz que não guardamos dados.
+          if (error) throw error;
+          guardar((data ?? []) as LinhaDeSugestao[]);
+          if (!data || data.length < 500) break;
+        }
+      }
+    }
+
+    // Ações de ferramenta que pediram confirmação (1049): o gatilho de anonimização as APAGA —
+    // as do contato e as das conversas dele. Os argumentos são texto que a IA escreveu sobre a
+    // pessoa; saem como foram gravados, sem ids internos.
+    const vistasDeFerramenta = new Set<string>();
+    const filtrosDeFerramenta: Array<{ coluna: "contact_id" | "conversation_id"; ids: string[] }> = [
+      { coluna: "contact_id", ids: [contactId] },
+      { coluna: "conversation_id", ids: conversasDoTitular },
+    ];
+    for (const { coluna, ids } of filtrosDeFerramenta) {
+      for (let i = 0; i < ids.length; i += 100) {
+        const lote = ids.slice(i, i + 100);
+        for (let offset = 0; ; offset += 500) {
+          const { data, error } = await admin
+            .from("ai_tool_confirmations")
+            .select("id, tool_name, args, status, proposed_at, decided_at, motivo_recusa")
+            .eq("organization_id", organizationId)
+            .in(coluna, lote)
+            .order("id")
+            .range(offset, offset + 499);
+          // Clone sem a 1049: não há o que exportar. Outra falha não pode virar relatório vazio.
+          if (error) {
+            if (error.code === "42P01" || error.code === "PGRST205") break;
+            throw error;
+          }
+          for (const l of (data ?? []) as Array<{
+            id: string;
+            tool_name: string;
+            args: Record<string, unknown> | null;
+            status: string;
+            proposed_at: string;
+            decided_at: string | null;
+            motivo_recusa: string | null;
+          }>) {
+            if (vistasDeFerramenta.has(l.id)) continue;
+            vistasDeFerramenta.add(l.id);
+            ai_tool_confirmations.push({
+              ferramenta: l.tool_name,
+              // Sem os ids internos (negócio, etapa, responsável): chave do sistema, não dado dele.
+              dados: argumentosSemIdentificadores(l.args),
+              status: l.status,
+              proposed_at: l.proposed_at,
+              decided_at: l.decided_at,
+              motivo_recusa: l.motivo_recusa,
+            });
+          }
+          if (!data || data.length < 500) break;
+        }
+      }
     }
   }
 
@@ -2604,6 +2805,7 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     organization_legal_name: controlador.legal_name,
     organization_display_name: controlador.display_name,
     dpo_email: controlador.dpo_email,
+    ...(controlador.dpo_name ? { dpo_name: controlador.dpo_name } : {}),
     lei_citada: citacaoDaLei(perfil),
     ...foraDoBrasil(perfil, controlador),
     ...blocoArt15(perfil, controlador, decisoes_automatizadas),
@@ -2624,6 +2826,9 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     lead_field_proposals,
     honorarios_contratos,
     honorarios_parcelas,
+    // O módulo ausente não altera o contrato do arquivo legado. Instalado
+    // (inclusive desligado ou suspenso), entrega suas seções, mesmo sem linhas do titular.
+    ...(cadenciasInstaladas ? { cadencias_inscricoes, cadencias_eventos, cadencias_destinatarios, cadencias_descadastros } : {}),
     orders,
     activities,
     checkpoints,
@@ -2656,6 +2861,8 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     scheduled_messages,
     knowledge_chunks,
     contact_field_proposals,
+    ai_tag_suggestions,
+    ai_tool_confirmations,
     lead_attachments,
     lead_notes,
     ai_agent_runs,
@@ -2806,6 +3013,7 @@ function emptyPayload(
     organization_legal_name: controlador.legal_name,
     organization_display_name: controlador.display_name,
     dpo_email: controlador.dpo_email,
+    ...(controlador.dpo_name ? { dpo_name: controlador.dpo_name } : {}),
     lei_citada: citacaoDaLei(perfilDoPais(controlador.country)),
     ...foraDoBrasil(perfilDoPais(controlador.country), controlador),
     // Sem identificador não há como ler `ai_agents` (o invariant de coleta

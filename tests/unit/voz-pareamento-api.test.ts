@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   erroNaEscrita: null as { message: string } | null,
   audit: vi.fn(),
   guarda: vi.fn(),
+  vozVisivel: true,
   canal: null as {
     id: string;
     wacalls_session_id: string | null;
@@ -24,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   } | null,
   inseridas: [] as Record<string, unknown>[],
   atualizadas: [] as Record<string, unknown>[],
+  /** Qual cliente fez cada escrita em `channel_sessions`, e os filtros da cadeia dela. */
+  escritas: [] as { cliente: "sessao" | "servico"; filtros: string[] }[],
 }));
 const ORG = "11111111-1111-4111-8111-111111111111";
 vi.mock("@/lib/auth/require-role", () => ({
@@ -31,6 +34,7 @@ vi.mock("@/lib/auth/require-role", () => ({
 }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: async () => null }));
 vi.mock("@/lib/voice/guarda", () => ({ exigirVozLigada: mocks.guarda }));
+vi.mock("@/lib/hiperbold/acesso-antecipado", () => ({ funcaoVisivel: () => mocks.vozVisivel }));
 vi.mock("@/lib/audit", () => ({ audit: mocks.audit }));
 vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 vi.mock("@/lib/env", () => ({
@@ -43,20 +47,35 @@ vi.mock("@/lib/wacalls/client", () => ({
   getWacallsClient: () => mocks,
   wacallsFriendlyError: () => "Falha no serviço de voz.",
 }));
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => clienteFalso("sessao") }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => clienteFalso("servico") }));
+
+/**
+ * O mesmo dublê para os dois clientes, marcando QUAL escreveu: desde a migration 1081 (D-249) a
+ * sessão do usuário não grava `wacalls_session_id`, e a rota passa a escrever pelo cliente de serviço.
+ */
+function clienteFalso(cliente: "sessao" | "servico") {
+  return {
     from: () => {
+      let escrita: { cliente: "sessao" | "servico"; filtros: string[] } | null = null;
       const query = {
         select: () => query,
-        eq: () => query,
+        eq: (coluna: string, valor: unknown) => {
+          escrita?.filtros.push(`${coluna}=${String(valor)}`);
+          return query;
+        },
         is: () => query,
         maybeSingle: async () => ({ data: mocks.canal, error: null }),
         insert: (linha: Record<string, unknown>) => {
+          escrita = { cliente, filtros: [] };
+          mocks.escritas.push(escrita);
           mocks.inseridas.push(linha);
           mocks.canal = { id: "canal", wacalls_session_id: String(linha.wacalls_session_id) };
           return query;
         },
         update: (patch: Record<string, unknown>) => {
+          escrita = { cliente, filtros: [] };
+          mocks.escritas.push(escrita);
           mocks.atualizadas.push(patch);
           return query;
         },
@@ -67,14 +86,15 @@ vi.mock("@/lib/supabase/server", () => ({
       };
       return query;
     },
-  }),
-}));
+  };
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.canal = null;
   mocks.inseridas = [];
   mocks.atualizadas = [];
+  mocks.escritas = [];
   mocks.guarda.mockResolvedValue(null);
   mocks.createSession.mockResolvedValue({ id: "sessao-voz" });
   mocks.deleteSession.mockResolvedValue(undefined);
@@ -148,6 +168,20 @@ describe("o pareamento cria a sessão uma vez e nunca re-pareia", () => {
     );
   });
 
+  it("id gravado que aponta para sessão de OUTRA organização não é herdado nem apagado (D-249)", async () => {
+    // Antes da 1081 a sessão do usuário podia trocar `wacalls_session_id` para o de outra
+    // organização. Casar só pelo id herdaria o número dela (pareada) ou apagaria a sessão dela.
+    mocks.canal = { id: "canal", wacalls_session_id: "alheia", wacalls_paired_at: null };
+    mocks.listSessions.mockResolvedValue([
+      noWacalls("alheia", { name: "org_22222222-2222-4222-8222-222222222222", jid: "5511:9@s.whatsapp.net", paired: true }),
+    ]);
+    const res = await parear({});
+    expect(res.status).toBe(200);
+    expect(mocks.deleteSession).not.toHaveBeenCalled();
+    expect(mocks.createSession).toHaveBeenCalledTimes(1);
+    expect(mocks.atualizadas).toEqual([{ wacalls_session_id: "sessao-voz", status: "STARTING" }]);
+  });
+
   it("sessão que o WaCalls já descartou ao subir (404) não impede o pareamento", async () => {
     // `Manager.Restore` apaga toda sessão sem JID no boot: depois de um restart
     // o id do banco aponta para o nada, e isso é o caso NORMAL, não erro.
@@ -182,6 +216,17 @@ describe("o pareamento cria a sessão uma vez e nunca re-pareia", () => {
     expect((await corpo(res)).error).toMatchObject({ code: "voice_already_paired" });
     expect(mocks.createSession).not.toHaveBeenCalled();
     expect(mocks.deleteSession).not.toHaveBeenCalled();
+  });
+
+  it("empresa fora do acesso antecipado da voz recebe 404 e nada vai ao WaCalls", async () => {
+    mocks.vozVisivel = false;
+    try {
+      expect((await parear({})).status).toBe(404);
+      expect(mocks.createSession).not.toHaveBeenCalled();
+      expect(mocks.listSessions).not.toHaveBeenCalled();
+    } finally {
+      mocks.vozVisivel = true;
+    }
   });
 
   it("parear continua exigindo que a organização tenha ligado a voz", async () => {
@@ -401,4 +446,42 @@ it("QR vencido encerra a espera — mas só o da sessão cujo QR está na tela",
   const texto = await (await GET()).text();
   const tipos = [...texto.matchAll(/"type":"(\w+)"/g)].map((m) => m[1]);
   expect(tipos).toEqual(["qr", "expired"]);
+});
+
+/**
+ * Migration 1081 (D-249): a sessão do usuário não grava `wacalls_session_id` — a chave diz de qual
+ * organização são os eventos e as chamadas da sessão de voz. As quatro escritas da rota (inserir,
+ * atualizar e as duas da reconciliação) vão pelo cliente de serviço, e sempre com a organização ativa.
+ *
+ * SABOTAGEM: trocar qualquer `admin.from("channel_sessions")` da rota de volta por `supabase` deixa
+ * o caso correspondente vermelho (a escrita aparece com `cliente: "sessao"`).
+ */
+describe("as escritas da chave de voz vão pelo cliente de serviço (1081)", () => {
+  const peloServico = (filtros: string[]) => ({ cliente: "servico", filtros });
+
+  it("primeiro pareamento: o INSERT é do serviço, com a organização no payload", async () => {
+    expect((await parear({})).status).toBe(200);
+    expect(mocks.escritas).toEqual([peloServico([])]);
+    expect(mocks.inseridas[0]).toMatchObject({ organization_id: ORG, wacalls_session_id: "sessao-voz" });
+  });
+
+  it("re-pareamento de linha existente: o UPDATE é do serviço, filtrado pela organização", async () => {
+    mocks.canal = { id: "canal", wacalls_session_id: null, wacalls_paired_at: null };
+    expect((await parear({})).status).toBe(200);
+    expect(mocks.escritas).toEqual([peloServico(["id=canal", `organization_id=${ORG}`])]);
+  });
+
+  it("reconciliação com linha: o UPDATE é do serviço, filtrado pela organização", async () => {
+    mocks.canal = { id: "canal", wacalls_session_id: "viva", wacalls_paired_at: null };
+    mocks.listSessions.mockResolvedValue([noWacalls("viva", { jid: "5511:1@s.whatsapp.net", paired: true })]);
+    expect((await parear({})).status).toBe(409);
+    expect(mocks.escritas).toEqual([peloServico(["id=canal", `organization_id=${ORG}`])]);
+  });
+
+  it("reconciliação sem linha: o INSERT é do serviço, com a organização no payload", async () => {
+    mocks.listSessions.mockResolvedValue([noWacalls("orfa", { jid: "5511:3@s.whatsapp.net", paired: true })]);
+    expect((await parear({})).status).toBe(409);
+    expect(mocks.escritas).toEqual([peloServico([])]);
+    expect(mocks.inseridas[0]).toMatchObject({ organization_id: ORG, wacalls_session_id: "orfa" });
+  });
 });

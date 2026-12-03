@@ -90,4 +90,35 @@ describe("PATCH /api/v1/attendants/availability/[user_id] — quem grava a jorna
     expect(res.status).toBe(403);
     expect(gravado).toBeNull();
   });
+
+  // "Ausente" é is_available=false (Equipe, C16): a mesma chave que a
+  // distribuição lê. Gravá-la tira a pessoa dos elegíveis (isAttendantEligible).
+  it("marcar ausente grava is_available=false, e quem está ausente não é elegível", async () => {
+    como(ATENDENTE, "agent");
+    const { PATCH } = await import("./route");
+    const res = await PATCH(patch({ is_available: false }), ctx);
+    expect(res.status).toBe(200);
+    expect(gravado).toMatchObject({ organization_id: ORG, user_id: ATENDENTE, is_available: false });
+    const { isAttendantEligible } = await import("@/lib/routing/eligibility");
+    const base = { capacity: 5, currentLoad: 0, schedule: null };
+    expect(isAttendantEligible({ ...base, isAvailable: gravado?.is_available as boolean }, new Date())).toBe(false);
+    expect(isAttendantEligible({ ...base, isAvailable: true }, new Date())).toBe(true);
+  });
+
+  it("o gerente marca e desmarca a ausência de outra pessoa", async () => {
+    como(GERENTE, "manager");
+    const { PATCH } = await import("./route");
+    expect((await PATCH(patch({ is_available: false }), ctx)).status).toBe(200);
+    expect(gravado).toMatchObject({ is_available: false });
+    expect((await PATCH(patch({ is_available: true }), ctx)).status).toBe(200);
+    expect(gravado).toMatchObject({ is_available: true });
+  });
+
+  it("um atendente não marca OUTRO como ausente", async () => {
+    como(ATENDENTE, "agent");
+    const { PATCH } = await import("./route");
+    const res = await PATCH(patch({ is_available: false }), ctxOutro);
+    expect(res.status).toBe(403);
+    expect(gravado).toBeNull();
+  });
 });

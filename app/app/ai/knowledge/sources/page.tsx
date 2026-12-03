@@ -10,6 +10,7 @@ import type { SourceRow } from "@/hooks/ai/useKnowledgeSources";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { marcaDaIa } from "@/lib/redesign/ia";
 import { AcervoClient } from "./_client";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export default async function AcervoPage() {
   if (!activeOrg) redirect("/app");
 
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const supabase = await createClient();

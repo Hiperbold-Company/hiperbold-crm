@@ -85,7 +85,10 @@ CRONS="
 * * * * *|45|api/v1/cron/event-log-drain
 * * * * *|25|api/v1/cron/routing-worker
 */5 * * * *|25|api/v1/cron/recover-stuck-messages
+# Módulo opcional (cadências de e-mail): sem o módulo instalado, o piso ocioso sai sem tocar nas tabelas dele.
+* * * * *|55|api/v1/cron/cadencia-worker
 * * * * *|50|api/v1/cron/mensagens-agendadas
+*/5 * * * *|25|api/v1/cron/recover-stuck-calls
 * * * * *|25|api/v1/cron/proposta-travada
 * * * * *|45|api/v1/cron/webhook-replay
 */5 * * * *|25|api/v1/cron/storage-redaction?limit=50
@@ -143,6 +146,12 @@ CRONS="
 # transformaria avisar 15 minutos antes em avisar até 20. Barato: só tarefa
 # com prazo na janela, com responsável, e que ainda não virou item da Central.
 */5 * * * *|45|api/v1/cron/task-reminder
+# A TAREFA QUE SE REPETE (migration 1055). A cada 10 minutos cria a próxima
+# ocorrência de cada série que ficou sem uma futura, no fuso da organização. A
+# conclusão já cria a próxima na hora; esta rodada cobre quem não concluiu. O
+# índice único (série, prazo) impede duas para o mesmo horário. Barato: só lê
+# séries ligadas de organizações ativas sem ocorrência futura.
+*/10 * * * *|60|api/v1/cron/task-recurrence
 */15 * * * *|45|api/v1/cron/agenda-expira-pendentes
 */15 * * * *|60|api/v1/cron/risk-watcher
 # O CASO PARADO. De hora em hora, e não a cada 5 minutos: o prazo é de 24h, e
@@ -162,6 +171,11 @@ CRONS="
 # prazo da chamada (45 s, lib/channels/historico/prazo.ts) com folga para o
 # banco; tests/unit/historico-cron.test.ts recusa se os dois se aproximarem.
 * * * * *|60|api/v1/cron/historico-import
+# O HISTÓRICO DO APP WHATSAPP BUSINESS (coexistência, D-172). A cada minuto: a Meta
+# entrega o histórico em lotes logo depois da conexão, a rota do webhook só os
+# guarda, e quem conectou está esperando as conversas aparecerem. Barato sem lote
+# pendente (uma leitura no índice parcial). Prazo de 40 s dentro da rota.
+* * * * *|60|api/v1/cron/meta-history-import
 17 * * * *|60|api/v1/cron/contact-proposals-watcher
 23 * * * *|60|api/v1/cron/followup-sem-agente
 # O ANIVERSÁRIO. De hora em hora, e não uma vez ao dia, porque quem decide o

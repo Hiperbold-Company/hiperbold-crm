@@ -62,8 +62,14 @@ import {
   type OpcoesGravadas,
 } from "@/lib/channels/opcoes-numeradas";
 import type { ChannelProvider, OutboundInteractive } from "@/lib/channels/types";
-import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
+import { isCampaignMediaPathOwnedBy, isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { assertUrlDeMidiaSegura } from "@/lib/messaging/media/url-de-midia-externa";
+import { CHAVE_DO_NOME_NA_METADATA } from "@/lib/messaging/media/nome-de-arquivo";
+import {
+  nomeDeArquivoSeguro,
+  nomeDoAnexoParaEnviar,
+  nomeDoDocumentoParaEnvio,
+} from "@/lib/messaging/media/nome-para-envio";
 import {
   buildVcard,
   normalizePhoneForDisplay,
@@ -512,7 +518,7 @@ export async function sendMessageHandler(
   // envio com 42703. Sem a coluna, nada está arquivado — e a consulta sem ela é a
   // consulta certa (ver lib/channels/archived).
   const convSelect = (comArchived: boolean) =>
-    `id, organization_id, contact_id, channel_session_id, is_group, group_chat_id, bot_silenced_until, provider_conversation_id, last_inbound_at, contacts:contact_id(phone_number, wa_identity, wa_lid, is_blocked, is_personal), channel_sessions:channel_session_id(${CHANNEL_SESSION_REF_COLUMNS}, status, metadata${comArchived ? `, ${ARCHIVED_AT}` : ""})`;
+    `id, organization_id, contact_id, channel_session_id, is_group, group_chat_id, bot_silenced_until, assigned_to_user_id, provider_conversation_id, last_inbound_at, contacts:contact_id(phone_number, wa_identity, wa_lid, is_blocked, is_personal), channel_sessions:channel_session_id(${CHANNEL_SESSION_REF_COLUMNS}, status, metadata${comArchived ? `, ${ARCHIVED_AT}` : ""})`;
   //
   // O filtro por `organization_id` NÃO é redundância com a RLS — é a única
   // proteção que existe na metade dos chamadores. Este handler é a porta de
@@ -567,6 +573,8 @@ export async function sendMessageHandler(
     is_group: boolean;
     group_chat_id: string | null;
     bot_silenced_until: string | null;
+    /** O responsável pela conversa: a resposta DELE cala a IA até a devolução. */
+    assigned_to_user_id?: string | null;
     /** Thread do provider, quando ele endereça por thread própria (migration 0132). */
     provider_conversation_id: string | null;
     /**
@@ -893,9 +901,16 @@ export async function sendMessageHandler(
     else corpoDeSaida = textoComOpcoesNumeradas(input.body, lidas.data);
   }
 
+  // A imagem da campanha (1091) mora fora da pasta da conversa: só passa com o
+  // `ctx.midiaDaCampanha` que o SERVIDOR montou, e só o caminho daquela
+  // campanha nesta organização. Nunca do corpo (ver `HandlerCtx`).
   if (
     input.media_storage_path &&
-    !isMediaPathOwnedBy(input.media_storage_path, c.organization_id, c.id)
+    !isMediaPathOwnedBy(input.media_storage_path, c.organization_id, c.id) &&
+    !(
+      ctx.midiaDaCampanha &&
+      isCampaignMediaPathOwnedBy(input.media_storage_path, c.organization_id, ctx.midiaDaCampanha.campaignId)
+    )
   ) {
     throw new ApiError(
       422,
@@ -1152,6 +1167,18 @@ export async function sendMessageHandler(
   // Lidos do espelho da definição — nunca do `metadata` de entrada, que é do
   // cliente da API — e sem barrar nada: é dado de exibição.
   const { [CHAVE_DOS_BOTOES_DO_MODELO]: _botoesDoCliente, ...metadataDeEntrada } = input.metadata ?? {};
+  // O nome que a PESSOA deu ao arquivo. O caminho no bucket nasce
+  // `out-<uuid>.<ext>`, então não há nome legível nele; este é o único que
+  // sobra. Passa pela guarda da ingestão porque vem do multipart, e é gravado
+  // na linha porque o balão e o download leem `metadata.media_filename`.
+  // `null` quando o envio não traz nome (token que só manda o storage_path):
+  // aí o balão segue com o rótulo de sempre, em vez de exibir um `out-<uuid>`.
+  // Por `media_url`, o nome DECLARADO passa pela guarda do envio — a mesma que
+  // nomeia o documento no payload — e a linha guarda esse mesmo nome.
+  // Requisição antiga, sem o campo, não ganha chave nova no JSONB.
+  // Os DOIS caminhos (storage_path e media_url) usam a guarda do envio: o nome
+  // vem do corpo da requisição, e barra, contrabarra e `..` não viajam.
+  const nomeOriginalDoAnexo = nomeDeArquivoSeguro(input.media_filename);
   const botoesDoModeloEnviado =
     input.type === "template"
       ? await botoesDaDefinicao(supabase, {
@@ -1196,6 +1223,9 @@ export async function sendMessageHandler(
       // Depois de `input.metadata`: as opções gravadas são só as que o handler
       // validou, nunca uma cópia que o cliente pôs no metadata.
       ...(opcoes ? { interactive: opcoes } : {}),
+      // Depois do `metadata` do cliente de propósito: o nome do arquivo é dado
+      // do ENVIO, e o cliente da API não o sobrescreve por metadata.
+      ...(nomeOriginalDoAnexo ? { [CHAVE_DO_NOME_NA_METADATA]: nomeOriginalDoAnexo } : {}),
       ...(ctx.actor.type === "ai_agent" ? { ai_actor_id: ctx.actor.id } : {}),
       ...(origemDoEmissor === "ai" ? { ai_actor_name: nomeDoAgente } : {}),
       ...(botoesDoModeloEnviado.length > 0 ? { [CHAVE_DOS_BOTOES_DO_MODELO]: botoesDoModeloEnviado } : {}),
@@ -1467,7 +1497,10 @@ export async function sendMessageHandler(
         if (signErr || !signed?.signedUrl) {
           throw new Error(`storage_sign_failed: ${signErr?.message ?? "no_url"}`);
         }
-        const filename = input.media_storage_path.split("/").pop() ?? undefined;
+        // O nome ORIGINAL vence o basename aleatório do bucket. Sem nome —
+        // chamada por token, que só conhece o storage_path —, o basename
+        // continua sendo o que sai, como sempre foi.
+        const filename = nomeDoAnexoParaEnviar(input.media_filename, input.media_storage_path);
         await checkBoundary();
         ({ externalId } = await adapter.send({
           beforeSend: checkBoundary,
@@ -1495,6 +1528,19 @@ export async function sendMessageHandler(
         // pela guarda anti-SSRF antes de a linha existir
         // (`assertUrlDeMidiaSegura`): ela chega também pela API pública e
         // pelo MCP, e quem a baixa é o gateway, de dentro da rede do servidor.
+        //
+        // O NOME: sem `filename` no `media`, quem escolhia era o canal — que
+        // grava o literal `file`, e no celular isso parece arquivo suspeito. A
+        // ordem está em `nomeDoDocumentoParaEnvio`: campo `media_filename`,
+        // depois o `metadata.media_filename`, depois o último segmento da URL
+        // com extensão, e por fim uma reserva legível vinda do MIME. Nunca
+        // `file`, e nunca uma exceção: o nome é rótulo, não condição de envio.
+        const nomeDoDocumento = nomeDoDocumentoParaEnvio({
+          nomeExplicito: input.media_filename,
+          metadata: input.metadata,
+          url: input.media_url,
+          mime: input.media_mime,
+        });
         await checkBoundary();
         ({ externalId } = await adapter.send({
           beforeSend: checkBoundary,
@@ -1506,6 +1552,7 @@ export async function sendMessageHandler(
           media: {
             url: input.media_url,
             mime: input.media_mime ?? "application/octet-stream",
+            filename: nomeDoDocumento,
             caption: corpoDoCanal(input.body ?? null),
           },
           replyToExternalId: citada?.external_id ?? null,
@@ -1797,12 +1844,61 @@ export async function sendMessageHandler(
     delete conversationUpdate.last_outbound_at;
     delete conversationUpdate.awaiting_since;
   }
+  // Dono que respondeu e cuja conversa vai a `'infinity'` (ver abaixo).
+  let silencioDoDono: string | null = null;
   if (ctx.actor.type === "user" || ctx.onBehalfOf) {
-    const silenceUntil = extendBotSilence(c.bot_silenced_until, now);
-    if (silenceUntil) conversationUpdate.bot_silenced_until = silenceUntil;
+    const remetenteUserId = ctx.actor.type === "user" ? ctx.actor.id : ctx.onBehalfOf?.userId;
+    const ehResponsavel = Boolean(
+      remetenteUserId &&
+      c.assigned_to_user_id &&
+      c.assigned_to_user_id === remetenteUserId,
+    );
+    // A RESPOSTA DO DONO É ATENDIMENTO, NÃO PAUSA. Quando quem escreve é o
+    // responsável pela conversa, o silêncio vira `'infinity'` — o mesmo valor do
+    // "Assumir" (`fn_conversation_assign`) — e só uma ação explícita o solta
+    // ("Devolver ao automático", encerrar marcando a devolução) ou o prazo de
+    // devolução automática, se a organização o ligou. O veto do dono
+    // (`assignee_kind = 'user'`) segura a IA enquanto o dono existe, mas
+    // `isLeadInHandoff` — que o follow-up e as varreduras consultam — lê o
+    // SILÊNCIO, não o dono: sem o `'infinity'`, esses caminhos viam a conversa
+    // como livre cinco minutos depois da última fala do atendente.
+    if (ehResponsavel) {
+      // O `'infinity'` NÃO entra no update geral: ele sai numa escrita própria,
+      // logo abaixo, condicionada a o remetente AINDA ser o dono. Envio que
+      // falhou não é resposta e não cala a IA para sempre.
+      if (c.bot_silenced_until !== "infinity" && message.status !== "failed" && remetenteUserId) {
+        silencioDoDono = remetenteUserId;
+      }
+    } else {
+      // Quem não é o dono (colega comentando, conversa sem responsável): a janela
+      // deslizante de 5 minutos de sempre. Não assume a conversa por ninguém nem
+      // cala a IA para sempre por uma resposta pontual.
+      const silenceUntil = extendBotSilence(c.bot_silenced_until, now);
+      if (silenceUntil) conversationUpdate.bot_silenced_until = silenceUntil;
+    }
   }
 
-  await supabase.from("conversations").update(conversationUpdate).eq("id", c.id);
+  await supabase
+    .from("conversations")
+    .update(conversationUpdate)
+    .eq("id", c.id)
+    .eq("organization_id", ctx.organization_id);
+  // A DEVOLUÇÃO PODE TER CHEGADO ENTRE A LEITURA DE `c` E ESTA LINHA. O cron
+  // `handoff-devolucao` (ou "Devolver ao automático") solta o dono e limpa o
+  // silêncio; gravar `'infinity'` filtrando só pelo id calaria a IA para sempre
+  // numa conversa que já não tem dono. A condição de dono vai NA escrita — a
+  // linha só muda se o remetente ainda for o responsável humano.
+  if (silencioDoDono) {
+    await supabase
+      .from("conversations")
+      .update({ bot_silenced_until: "infinity" })
+      .eq("id", c.id)
+      .eq("organization_id", ctx.organization_id)
+      // Só o responsável: linha antiga com dono e `assignee_kind` vazio também
+      // precisa do silêncio (a devolução limpa `assigned_to_user_id`, então a
+      // condição de dono basta contra a corrida).
+      .eq("assigned_to_user_id", silencioDoDono);
+  }
 
   // Envio pelo CRM não passa por `fn_mark_conversation_message` — carimba o
   // contato aqui para /app/contacts refletir a resposta (migration 0162).

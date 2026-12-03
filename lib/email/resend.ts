@@ -29,6 +29,7 @@
  */
 import { Resend, type CreateEmailRequestOptions } from "resend";
 
+import { validarCabecalhos, type CabecalhosDoEnvio } from "@/lib/email/cabecalhos";
 import { PRAZO_DO_ENVIO_RESEND_MS } from "@/lib/email/prazo";
 import { remetenteComNome } from "@/lib/email/remetente";
 import { env } from "@/lib/env";
@@ -41,6 +42,8 @@ interface SendArgs {
   text?: string;
   replyTo?: string;
   tags?: { name: string; value: string }[];
+  /** Cabeçalhos extras (List-Unsubscribe…), validados por `validarCabecalhos`. */
+  headers?: CabecalhosDoEnvio;
   /**
    * Nome de exibição do remetente — a marca resolvida (`marcaDaSaida().nome`).
    * Ausente usa o endereço puro: quem não passa marca não ganha a nossa.
@@ -101,7 +104,7 @@ export function fromAddress(remetente: string | null, fromName?: string): string
  * entre "reinicie o container" e "verifique seu domínio na Resend" — a lição
  * já paga neste projeto: erro que não nomeia a causa vira caça ao fantasma.
  */
-function classificar(nome: string, mensagem: string): NonNullable<SendResult["error"]> {
+export function classificarErroResend(nome: string, mensagem: string): NonNullable<SendResult["error"]> {
   if (nome.toLowerCase().includes("rate")) return "rate_limited";
   if (/not verified|domain is not verified|não verificad/i.test(mensagem)) {
     return "dominio_nao_verificado";
@@ -132,6 +135,9 @@ export async function sendEmail(args: SendArgs): Promise<SendResult> {
     return { ok: false, error: "not_configured" };
   }
 
+  const cabecalhos = validarCabecalhos(args.headers);
+  if (!cabecalhos.ok) return { ok: false, error: "send_failed", details: cabecalhos.motivo };
+
   try {
     // Prazo no envio: o SDK repassa as opções ao `fetch` (o tipo `CreateEmailRequestOptions` não declara o
     // `signal`, mas o objeto vai inteiro para a requisição). Estourou, o fetch aborta, o SDK devolve erro e o
@@ -145,6 +151,7 @@ export async function sendEmail(args: SendArgs): Promise<SendResult> {
         text: args.text,
         replyTo: args.replyTo,
         tags: args.tags,
+        ...(cabecalhos.headers ? { headers: cabecalhos.headers } : {}),
       },
       { signal: AbortSignal.timeout(PRAZO_DO_ENVIO_RESEND_MS) } as CreateEmailRequestOptions,
     );
@@ -152,7 +159,7 @@ export async function sendEmail(args: SendArgs): Promise<SendResult> {
     if (error) {
       return {
         ok: false,
-        error: classificar(String(error.name || ""), error.message ?? ""),
+        error: classificarErroResend(String(error.name || ""), error.message ?? ""),
         details: error.message,
       };
     }

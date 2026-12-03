@@ -25,6 +25,7 @@ const CAMPO: DefinicaoDeCampo = {
   publico: false,
   sempre_visivel: true,
   exibir_no_perfil: false,
+  ia_pode_ler: true,
   dica_de_ajuda: null,
   config: { options: [{ value: "site", label: "Site" }] },
   position: 1000,
@@ -169,5 +170,57 @@ describe("o corpo que a tela manda", () => {
   it("a chave sugerida tira acento e começa por letra", () => {
     expect(chaveDoNome("Órgão emissor")).toBe("orgao_emissor");
     expect(chaveDoNome("2ª via")).toMatch(/^campo_/);
+  });
+});
+
+describe("A IA pode ler este campo (1053)", () => {
+  const PUBLICO: DefinicaoDeCampo = { ...CAMPO, publico: true, ia_pode_ler: true };
+
+  it("campo novo abre DESMARCADO e a criação manda ia_pode_ler: false", async () => {
+    render(<CamposPersonalizadosClient iniciais={[]} />);
+    fireEvent.click(screen.getByTestId("novo-campo-negocio"));
+    expect(screen.getByLabelText("A IA pode ler este campo")).toHaveAttribute("aria-checked", "false");
+    fireEvent.change(screen.getByLabelText("Nome *"), { target: { value: "Bairro" } });
+    fireEvent.click(screen.getByTestId("salvar-campo"));
+    await waitFor(() => expect(chamadas.length).toBe(1));
+    expect(JSON.parse(String(chamadas[0]?.init?.body))).toMatchObject({ key: "bairro", ia_pode_ler: false });
+  });
+
+  it("marcar no campo novo manda ia_pode_ler: true", async () => {
+    render(<CamposPersonalizadosClient iniciais={[]} />);
+    fireEvent.click(screen.getByTestId("novo-campo-negocio"));
+    fireEvent.change(screen.getByLabelText("Nome *"), { target: { value: "Bairro" } });
+    await userEvent.click(screen.getByLabelText("A IA pode ler este campo"));
+    fireEvent.click(screen.getByTestId("salvar-campo"));
+    await waitFor(() => expect(chamadas.length).toBe(1));
+    expect(JSON.parse(String(chamadas[0]?.init?.body))).toMatchObject({ ia_pode_ler: true });
+  });
+
+  it("campo público marcado abre marcado; desmarcar e salvar manda false na edição", async () => {
+    render(<CamposPersonalizadosClient iniciais={[PUBLICO]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const interruptor = screen.getByLabelText("A IA pode ler este campo");
+    expect(interruptor).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(interruptor);
+    fireEvent.click(screen.getByTestId("salvar-campo"));
+    await waitFor(() => expect(chamadas.length).toBe(1));
+    expect(JSON.parse(String(chamadas[0]?.init?.body))).toMatchObject({ ia_pode_ler: false });
+  });
+
+  it("campo restrito: a opção fica desabilitada, desligada, e diz por quê", () => {
+    render(<CamposPersonalizadosClient iniciais={[CAMPO]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const interruptor = screen.getByLabelText("A IA pode ler este campo");
+    expect(interruptor).toBeDisabled();
+    expect(interruptor).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText("Campo visível só para administradores nunca chega à IA.")).toBeInTheDocument();
+  });
+
+  it("o corpo com a marca passa no schema da rota, na criação e na edição", () => {
+    const edicao = corpoDoRascunho(rascunhoDe(PUBLICO));
+    expect(edicao.ia_pode_ler).toBe(true);
+    expect(alteracaoDeDefinicaoSchema.safeParse(edicao).success).toBe(true);
+    const criacao = corpoDoRascunho({ ...rascunhoDe(PUBLICO), id: null, ia_pode_ler: false });
+    expect(novaDefinicaoSchema.safeParse(criacao).success).toBe(true);
   });
 });

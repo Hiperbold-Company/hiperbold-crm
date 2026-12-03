@@ -1579,6 +1579,11 @@ jobs:
       # reprova se a spec e os passos ficarem em partes diferentes.
       # O relógio publicado em cada run separa preparo, suíte e total da parte.
       # Toda admissão exige medir a composição; teto de caso não é duração medida.
+      # `editar-horario-cabe-na-caixa` (#5230, oficial 1.132): mede por geometria o
+      # botão «Editar horário» da tabela de Equipe a 1280 px (scrollWidth contra
+      # clientWidth, ícone e rótulo dentro das bordas da caixa) e, a 375 px, que a
+      # tela não rola para o lado e o botão continua abrindo o editor. Só usa o seed
+      # de credenciais: não fala com WAHA, Redis nem Resend.
       SPECS_PARTE_8: >-
         meta-lead-submitted-causal.spec.ts
         atendimento-conjunto.spec.ts
@@ -1592,6 +1597,7 @@ jobs:
         system-update.spec.ts
         respostas-rapidas-conteudos.spec.ts
         relatar-problema.spec.ts
+        editar-horario-cabe-na-caixa.spec.ts
 
       # ─── FORA_DO_CI — as que ficaram fora, e o motivo de cada uma ───
       #
@@ -1803,9 +1809,9 @@ jobs:
           # Tag PINADA, e a MESMA do `docker-compose.prod.yml`: este job existe
           # para provar o que o self-hoster recebe, e `:latest` deixou de ser
           # isso em 01/09/2026 (o digest do `latest` virou 2026.8.2 enquanto o
-          # pin segue em 2026.7.2). Medido no run 35095923107: com `:latest` o
-          # contêiner NÃO sobe.
-          WAHA_IMAGE: devlikeapro/waha:latest-2026.7.2
+          # pin seguia em 2026.7.2). Medido no run 35095923107: com `:latest` o
+          # contêiner NÃO sobe. Bumpar é junto com o compose.
+          WAHA_IMAGE: devlikeapro/waha:latest-2026.10.1
           REDIS_IMAGE: redis:7-alpine
           # O MESMO digest do compose: `:latest` é tag móvel. Medido em
           # 2026-09-16 com `docker buildx imagetools inspect`: o `:latest` de
@@ -1869,8 +1875,15 @@ jobs:
             -e SRH_MODE=env -e SRH_TOKEN=e2e-token-nao-e-segredo \
             -e SRH_CONNECTION_STRING=redis://redis:6379 "$SRH_IMAGE"
 
+          # A versão do WhatsApp Web que a NOWEB anuncia: `auto-web`, o MESMO
+          # default do docker-compose.prod.yml, para este job provar o que o
+          # self-hoster recebe (o WhatsApp recusou a embutida no 2026.7.2 em
+          # 2026-12-01: 405 client_too_old, sem QR). Exige WAHA >= 2026.8.1.
+          export WAHA_NOWEB_WA_VERSION=auto-web
+
           docker run -d --name waha -p 3000:3000 \
-            -e WHATSAPP_HOOK_URL -e WAHA_NO_API_KEY -e WHATSAPP_DEFAULT_ENGINE "$WAHA_IMAGE"
+            -e WHATSAPP_HOOK_URL -e WAHA_NO_API_KEY -e WHATSAPP_DEFAULT_ENGINE \
+            -e WAHA_NOWEB_WA_VERSION "$WAHA_IMAGE"
 
           docker ps --format '{{.Names}} {{.Image}} {{.Status}} {{.Ports}}'
 

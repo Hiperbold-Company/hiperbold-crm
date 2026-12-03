@@ -20,6 +20,7 @@ import { Card } from "@/components/ui/card";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDosDialogos } from "@/lib/redesign/dialogos";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { apiClient } from "@/lib/api/client";
 import { fraseDoMotivo } from "@/lib/channels/meta-social/motivos";
 import type { BloqueioDoBotao } from "@/lib/billing/planos/estado-do-bloqueio";
@@ -79,6 +80,14 @@ export function precisaReconectar(conta: ContaSocial, agora: number = Date.now()
   if (!conta.token_expira_em) return false;
   const vence = Date.parse(conta.token_expira_em);
   return Number.isFinite(vence) && vence - agora < SETE_DIAS_MS;
+}
+
+/** Status que o servidor dá quando a Meta recusou ou venceu a autorização (`statusDaConta`). */
+const STATUS_DE_AUTORIZACAO = new Set(["token_vencido", "token_falhou", "token_invalido"]);
+
+/** A conta caiu porque a autorização da Meta venceu ou foi revogada — e só nesse caso. */
+export function caiuPorAutorizacao(conta: Pick<ContaSocial, "status">): boolean {
+  return STATUS_DE_AUTORIZACAO.has(conta.status.trim().toLowerCase());
 }
 
 type Aviso = { tipo: "ok" | "erro" | "parcial"; texto: string; limite?: boolean };
@@ -179,6 +188,7 @@ export function RedesSociaisClient({
 } = {}) {
   const t = useT();
   const rd = useMarcaDosDialogos();
+  const redesign = useRedesign();
   const tagDeIdioma = useTagDeIdioma();
   const params = useSearchParams();
   const caminho = usePathname();
@@ -338,6 +348,14 @@ export function RedesSociaisClient({
                           {atencao && (
                             <p role="status" className="text-sm text-destructive">
                               {t("Reconecte para continuar recebendo mensagens.")}
+                            </p>
+                          )}
+                          {redesign && configurado && caiuPorAutorizacao(conta) && (
+                            <p role="status" className="text-sm text-destructive">
+                              <strong>{t("Renove a autorização da Meta")}</strong>{" "}
+                              <a className="underline" href={urlDeConectar(plataforma)}>
+                                {t("Renovar autorização")}
+                              </a>
                             </p>
                           )}
                           <div className="flex flex-wrap gap-2">

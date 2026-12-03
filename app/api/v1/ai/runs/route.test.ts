@@ -51,32 +51,84 @@ function linha(over: Record<string, unknown>) {
 
 let filtros: Array<[string, unknown]>;
 let linhas: ReturnType<typeof linha>[];
+let agentes: Array<{ id: string; organization_id: string; name: string }>;
+let chamadasDoBanco: Array<{ organization_id: string; created_at: string }>;
+let execucoesDeAgente: Array<Record<string, unknown>>;
+let etapas: Array<{ id: string; organization_id: string; name: string }>;
+let tabelasConsultadas: string[];
+let falharExecucoes: boolean;
 
 beforeEach(() => {
   filtros = [];
   linhas = [];
+  agentes = [];
+  chamadasDoBanco = [];
+  execucoesDeAgente = [];
+  etapas = [];
+  tabelasConsultadas = [];
+  falharExecucoes = false;
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
     user: { id: "u", idioma: "pt-BR" },
-    org: { orgId: ORG, role: "manager" },
+    org: { orgId: ORG, role: "manager", timezone: "America/Sao_Paulo" },
   } as unknown as Awaited<ReturnType<typeof requireRole>>);
-  const chain = {
-    select: () => chain,
-    order: () => chain,
-    limit: () => chain,
-    eq: (coluna: string, valor: unknown) => {
-      filtros.push([coluna, valor]);
-      return chain;
-    },
-    or: (expressao: string) => {
-      filtros.push(["or", expressao]);
-      return chain;
-    },
-    then: (resolve: (r: unknown) => unknown) => resolve({ data: linhas, error: null }),
-  };
+  // Banco falso que APLICA os filtros (eq, gte, in): a contagem e o nome do agente só provam
+  // isolamento de organização se uma linha de outra empresa existir e ficar de fora de verdade.
   vi.mocked(createClient).mockResolvedValue({
     from: (tabela: string) => {
-      expect(tabela).toBe("llm_calls");
+      tabelasConsultadas.push(tabela);
+      const aplicados: Array<[string, string, unknown]> = [];
+      let contagem = false;
+      const chain = {
+        select: (_cols?: string, opts?: { head?: boolean }) => {
+          contagem = Boolean(opts?.head);
+          return chain;
+        },
+        order: () => chain,
+        limit: () => chain,
+        eq: (coluna: string, valor: unknown) => {
+          filtros.push([coluna, valor]);
+          aplicados.push(["eq", coluna, valor]);
+          return chain;
+        },
+        gte: (coluna: string, valor: unknown) => {
+          aplicados.push(["gte", coluna, valor]);
+          return chain;
+        },
+        lte: (coluna: string, valor: unknown) => {
+          aplicados.push(["lte", coluna, valor]);
+          return chain;
+        },
+        in: (coluna: string, valores: unknown[]) => {
+          aplicados.push(["in", coluna, valores]);
+          return chain;
+        },
+        or: (expressao: string) => {
+          filtros.push(["or", expressao]);
+          return chain;
+        },
+        then: (resolve: (r: unknown) => unknown) => {
+          const passa = (l: Record<string, unknown>) =>
+            aplicados.every(([op, coluna, valor]) =>
+              op === "eq"
+                ? l[coluna] === valor
+                : op === "gte"
+                  ? String(l[coluna]) >= String(valor)
+                  : op === "lte"
+                    ? String(l[coluna]) <= String(valor)
+                    : (valor as unknown[]).includes(l[coluna]),
+            );
+          if (tabela === "ai_agents") return resolve({ data: agentes.filter(passa), error: null });
+          if (tabela === "ai_agent_runs") {
+            if (falharExecucoes) return resolve({ data: null, error: { message: "boom" } });
+            return resolve({ data: execucoesDeAgente.filter(passa), error: null });
+          }
+          if (tabela === "crm_stages") return resolve({ data: etapas.filter(passa), error: null });
+          expect(tabela).toBe("llm_calls");
+          if (contagem) return resolve({ count: chamadasDoBanco.filter(passa).length, error: null });
+          return resolve({ data: linhas, error: null });
+        },
+      };
       return chain;
     },
   } as unknown as Awaited<ReturnType<typeof createClient>>);
@@ -337,5 +389,122 @@ describe("GET /api/v1/ai/runs", () => {
     expect(linhaDaIa.consequencia).toBeNull();
     expect(linhaDaIa.oQueFazer).not.toBeNull();
     expect(linhaDaIa.porQueEsteModelo).toBe(EXPLICACAO_DA_ORIGEM.jev_cobriu);
+  });
+
+  describe("contadores no mês e hoje (B20)", () => {
+    const OUTRA = "99999999-9999-4999-8999-999999999999";
+
+    it("conta só a organização da sessão, no mês e no dia do fuso dela", async () => {
+      vi.useFakeTimers();
+      // 01/12 01:30 UTC = 30/11 22:30 em São Paulo: o "mês" e o "hoje" ainda são de novembro.
+      vi.setSystemTime(new Date("2026-12-01T01:30:00Z"));
+      try {
+        chamadasDoBanco = [
+          { organization_id: ORG, created_at: "2026-11-30T12:00:00Z" }, // hoje e mês
+          { organization_id: ORG, created_at: "2026-11-30T02:00:00Z" }, // 29/11 à noite local: só mês
+          { organization_id: ORG, created_at: "2026-11-10T12:00:00Z" }, // só mês
+          { organization_id: ORG, created_at: "2026-10-31T12:00:00Z" }, // mês passado
+          { organization_id: OUTRA, created_at: "2026-11-30T12:00:00Z" }, // outra empresa: nunca entra
+        ];
+        const { corpo } = await pedir();
+        expect(corpo.data.resumo.no_mes).toBe(3);
+        expect(corpo.data.resumo.hoje).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("sem nenhuma execução os contadores são zero, não nulos", async () => {
+      const { corpo } = await pedir();
+      expect(corpo.data.resumo.no_mes).toBe(0);
+      expect(corpo.data.resumo.hoje).toBe(0);
+    });
+  });
+
+  describe("agente da execução (B18)", () => {
+    it("traz o nome do agente da própria empresa; sem agent_id ou de outra empresa fica nulo", async () => {
+      const MEU = "aaaaaaaa-0000-4000-8000-000000000001";
+      const DE_FORA = "bbbbbbbb-0000-4000-8000-000000000002";
+      agentes = [
+        { id: MEU, organization_id: ORG, name: "Luna" },
+        { id: DE_FORA, organization_id: "99999999-9999-4999-8999-999999999999", name: "Agente alheio" },
+      ];
+      linhas = [linha({ agent_id: MEU }), linha({ agent_id: null }), linha({ agent_id: DE_FORA })];
+      const { corpo } = await pedir();
+      expect(corpo.data.execucoes.map((e: { agente_nome: string | null }) => e.agente_nome)).toEqual([
+        "Luna",
+        null,
+        null,
+      ]);
+    });
+  });
+
+  describe("frase do que a execução fez", () => {
+    const AGENTE = "33333333-3333-4333-8333-333333333333";
+    const ETAPA = "44444444-4444-4444-8444-444444444444";
+    const OUTRA_ORG = "99999999-9999-4999-8999-999999999999";
+    const turno = (over: Record<string, unknown> = {}) =>
+      linha({ purpose: "agent_turn", agent_id: AGENTE, created_at: "2026-09-23T12:00:05Z", ...over });
+    const execucao = (over: Record<string, unknown> = {}) => ({
+      organization_id: ORG,
+      agent_id: AGENTE,
+      contact_id: null,
+      started_at: "2026-09-23T12:00:00Z",
+      completed_at: "2026-09-23T12:00:08Z",
+      tool_calls: [
+        { step: 0, tool_calls: [{ tool_name: "crm_move_lead_stage", args: { lead_id: "x", to_stage_id: ETAPA } }] },
+      ],
+      ...over,
+    });
+
+    it("liga a chamada à execução e resolve o nome da etapa em UMA consulta extra por tabela", async () => {
+      linhas = [turno({ id: "c1" }), turno({ id: "c2", created_at: "2026-09-23T12:00:06Z" })];
+      execucoesDeAgente = [execucao()];
+      etapas = [{ id: ETAPA, organization_id: ORG, name: "Proposta" }];
+      const { corpo } = await pedir();
+      expect(corpo.data.execucoes.map((e: { frase: string }) => e.frase)).toEqual([
+        "Moveu o negócio para Proposta",
+        "Moveu o negócio para Proposta",
+      ]);
+      // Sem N+1: uma consulta às execuções e uma às etapas, não importa quantas linhas.
+      expect(tabelasConsultadas.filter((x) => x === "ai_agent_runs")).toHaveLength(1);
+      expect(tabelasConsultadas.filter((x) => x === "crm_stages")).toHaveLength(1);
+    });
+
+    it("não consulta etapas quando nenhuma execução mudou etapa", async () => {
+      linhas = [turno()];
+      execucoesDeAgente = [execucao({ tool_calls: [] })];
+      const { corpo } = await pedir();
+      expect(corpo.data.execucoes[0].frase).toBe("Respondeu sem usar ferramentas");
+      expect(tabelasConsultadas).not.toContain("crm_stages");
+    });
+
+    it("filtra a organização: execução e etapa de outra empresa não entram", async () => {
+      linhas = [turno()];
+      execucoesDeAgente = [execucao({ organization_id: OUTRA_ORG })];
+      const { corpo } = await pedir();
+      expect(corpo.data.execucoes[0].frase).toBeNull();
+
+      execucoesDeAgente = [execucao()];
+      etapas = [{ id: ETAPA, organization_id: OUTRA_ORG, name: "Segredo" }];
+      const { corpo: corpo2 } = await pedir();
+      expect(corpo2.data.execucoes[0].frase).toBe("Moveu o negócio de etapa");
+    });
+
+    it("chamada que não é turno de agente, ou sem execução na janela, fica sem frase", async () => {
+      linhas = [linha({ id: "c1" }), turno({ id: "c2", created_at: "2026-09-23T15:00:00Z" })];
+      execucoesDeAgente = [execucao()];
+      const { corpo } = await pedir();
+      expect(corpo.data.execucoes.map((e: { frase: unknown }) => e.frase)).toEqual([null, null]);
+    });
+
+    it("falha ao buscar as execuções não derruba a lista", async () => {
+      linhas = [turno()];
+      falharExecucoes = true;
+      const { status, corpo } = await pedir();
+      expect(status).toBe(200);
+      expect(corpo.data.execucoes).toHaveLength(1);
+      expect(corpo.data.execucoes[0].frase).toBeNull();
+    });
   });
 });

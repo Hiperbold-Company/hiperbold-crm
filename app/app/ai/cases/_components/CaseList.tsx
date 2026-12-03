@@ -3,7 +3,7 @@
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { formatDistanceToNowStrict } from "date-fns";
+import { formatDistanceStrict, formatDistanceToNowStrict } from "date-fns";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,7 +72,29 @@ export function CaseList({ heading }: { heading?: ReactNode } = {}) {
           "Quando a IA trava em algo que só um humano resolve, ela abre um caso aqui — e continua conversando com o cliente enquanto espera sua resposta.",
         )}
         resumoNoCabecalho
-        resumo={data ? [{ rotulo: t("Casos abertos"), valor: String(data.open_count) }] : []}
+        resumo={
+          data
+            ? [
+                { rotulo: t("Casos abertos"), valor: String(data.open_count) },
+                ...(typeof data.cases_this_month === "number"
+                  ? [{ rotulo: t("Casos no mês"), valor: String(data.cases_this_month) }]
+                  : []),
+                ...(typeof data.cases_with_deal_this_month === "number" &&
+                typeof data.cases_won_this_month === "number"
+                  ? [
+                      {
+                        rotulo: t("% que viraram venda"),
+                        valor:
+                          data.cases_with_deal_this_month > 0
+                            ? `${Math.round((data.cases_won_this_month / data.cases_with_deal_this_month) * 100)}%`
+                            : "—",
+                        apoio: t("Vale para os casos do mês com negócio ligado."),
+                      },
+                    ]
+                  : []),
+              ]
+            : []
+        }
         busca={{ placeholder: t("Buscar por contato ou assunto") }}
         pilulas={[
           { id: "todos", rotulo: t("Todos"), contagem: casos.length },
@@ -135,6 +157,29 @@ export function CaseList({ heading }: { heading?: ReactNode } = {}) {
             id: "status",
             titulo: t("Status"),
             celula: (c) => <Badge variant={STATUS_BADGE_VARIANT[c.status]}>{t(STATUS_LABEL[c.status])}</Badge>,
+          },
+          {
+            id: "desfecho",
+            titulo: t("Desfecho"),
+            celula: (c) => (
+              <span className="truncate" data-testid="case-desfecho">
+                {t(c.desfecho ?? "Em andamento")}
+              </span>
+            ),
+          },
+          {
+            id: "duracao",
+            titulo: t("Duração"),
+            celula: (c) => {
+              const texto = c.duracao
+                ? formatDistanceStrict(0, c.duracao.segundos * 1000, { locale: localeDaData })
+                : null;
+              return (
+                <span className="whitespace-nowrap text-[var(--color-text-muted)]" data-testid="case-duracao">
+                  {texto === null ? "—" : c.duracao?.aberto ? t("aberto há {x}").replace("{x}", texto) : texto}
+                </span>
+              );
+            },
           },
           {
             id: "quando",

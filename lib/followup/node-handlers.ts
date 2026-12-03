@@ -5,6 +5,7 @@ import type { ServiceBoundary } from "@/lib/atendimento/fronteira";
  * this node + these facts, what happens next" so it's testable without Postgres.
  */
 import { avaliarRegraNova } from "@/lib/automacoes/condicoes";
+import { chaveDoMotivoDePerda } from "@/lib/leads/motivo-da-perda";
 import {
   conferirRespostaDaPergunta,
   ENVIO_NOVA_TENTATIVA,
@@ -130,8 +131,29 @@ export interface LeadFacts {
    * ainda não classificou nada; e `null` NÃO satisfaz `neq` (ver `evaluateCheck`).
    */
   last_outcome: string | null;
+  /**
+   * O motivo da perda do negócio (`crm_leads.lost_reason`), cru — a chave canônica (`price`) ou o
+   * rótulo da lista da organização. `null` = negócio aberto, ganho, ou perdido sem motivo. Quem
+   * compara é `chaveDoMotivoDePerda`, nunca a string como veio.
+   */
+  lost_reason?: string | null;
   contact_name?: string | null;
   custom_fields?: Record<string, unknown>;
+  /**
+   * As tarefas que ESTE fluxo criou, por id do nó `internal_task`, com o status
+   * de agora (#5345) — `pending` | `in_progress` | `done` | `cancelled`.
+   *
+   * Ausente/`null` = não medido, e não medido responde FALSO na condição: é a
+   * mesma doutrina de `last_outcome` nulo. Tarefa que não existe (nó que nunca
+   * rodou, `sem_dono` na criação, tarefa ou execução apagada) também não está
+   * no mapa e responde FALSO. ⚠️ FALSO segue a saída «Não»: num fluxo
+   * "foi concluída → Não: Enviar", a mensagem SAI sem tarefa nenhuma — por isso
+   * o publish avisa (`avisosDaTarefaDoFluxo`, `validate-publish.ts`).
+   *
+   * Lido só por chave PRÓPRIA (`Object.hasOwn`): um id de nó como `constructor`
+   * não pode achar propriedade herdada do protótipo.
+   */
+  tarefas_do_fluxo?: Record<string, string> | null;
 }
 
 /** Reference to a `followup_enrollment_events` row — only what `resolveWaitPhase` needs. */
@@ -560,6 +582,43 @@ function evaluateCheck(
   // Operador de data em campo que não é de data: o schema recusa no publish, e
   // aqui responde `false` em vez de cair num `switch` que não o conhece.
   if (ehOpDeData(check.op)) return false;
+
+  // ─── MOTIVO DA PERDA ─────────────────────────────────────────────────────
+  // Comparado pela CHAVE do motivo (`chaveDoMotivoDePerda`), nunca pelo texto cru. Motivo AUSENTE
+  // responde `false` para TODO operador, inclusive `neq`: ausência não prova a negativa — negócio
+  // aberto ou sem motivo não é um negócio «que não foi por preço», e não saber IMPEDE o envio.
+  // Regra em branco também responde `false` (o publish já a recusa).
+  if (check.field === "lost_reason") {
+    const motivo = chaveDoMotivoDePerda(lead.lost_reason);
+    const alvo = chaveDoMotivoDePerda(String(check.value));
+    if (motivo === null || alvo === null) return false;
+    if (check.op === "eq" || check.op === "contains") return motivo === alvo;
+    if (check.op === "neq") return motivo !== alvo;
+    return false;
+  }
+
+  // ─── A TAREFA QUE ESTE FLUXO CRIOU (#5345) ───────────────────────────────
+  // O status mora em `crm_tasks` e chega pronto em `tarefas_do_fluxo`, por id
+  // do nó `internal_task` (`key`). Sem tarefa — o nó nunca rodou, `sem_dono`
+  // na criação, a tarefa ou a execução foi apagada — ou sem medição, a regra
+  // responde FALSO nos dois sentidos: ausência não prova a negativa. ⚠️ FALSO
+  // segue a saída «Não» da condição, e o que estiver nela (inclusive um envio)
+  // roda — o publish avisa esse desenho. Cancelada conta como «não foi
+  // concluída»: a ligação não aconteceu.
+  if (check.field === "task_status") {
+    if (check.op !== "eq") return false;
+    const no = (check.key ?? "").trim();
+    if (no === "") return false;
+    const mapa = lead.tarefas_do_fluxo;
+    // Só chave própria: `constructor`/`__proto__` não podem achar o protótipo.
+    if (!mapa || !Object.hasOwn(mapa, no)) return false;
+    const status = mapa[no];
+    if (typeof status !== "string") return false;
+    const resposta = String(check.value).trim().toLowerCase();
+    if (resposta === "sim") return status === "done";
+    if (resposta === "nao") return status !== "done";
+    return false;
+  }
 
   const actual: string | number | null | string[] =
     check.field === "lead_stage" ? lead.lead_stage

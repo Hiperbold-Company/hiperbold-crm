@@ -218,14 +218,24 @@ describe("menu do card — Excluir", () => {
     expect(screen.queryByRole("menuitem", { name: "Levar para outro funil" })).toBeNull();
   });
 
-  it("com permissão, 'Levar para outro funil' aparece no menu — mesmo gate do Excluir", async () => {
+  it("'Levar para outro funil' segue `negocios.mover` (a chave que POST /clone confere), não o gate do Excluir", async () => {
+    // Só o gate do Excluir: o item NÃO aparece — levar encerra a origem como
+    // perdida, e o servidor recusaria (403 forbidden_permission).
     const user = userEvent.setup();
-    renderMenu();
+    const primeiro = renderMenu();
+    await user.click(screen.getByRole("button", { name: "Ações do negócio" }));
+    await screen.findByRole("menuitem", { name: "Excluir" });
+    expect(screen.queryByRole("menuitem", { name: "Levar para outro funil" })).toBeNull();
+    primeiro.unmount();
 
+    // Só `negocios.mover`: o item aparece.
+    permissao.mockImplementation((chave) => chave === "negocios.mover");
+    renderMenu();
     await user.click(screen.getByRole("button", { name: "Ações do negócio" }));
     expect(
       await screen.findByRole("menuitem", { name: "Levar para outro funil" }),
     ).toBeTruthy();
+    expect(permissao).toHaveBeenCalledWith("negocios.mover");
   });
 
   it("o botão do menu não depende de hover: no toque ele fica visível", () => {

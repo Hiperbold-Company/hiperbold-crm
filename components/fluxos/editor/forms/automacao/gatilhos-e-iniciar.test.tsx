@@ -30,9 +30,11 @@ const RASCUNHO = "33333333-3333-4333-8333-333333333333";
 const CANAL_VENDAS = "44444444-4444-4444-8444-444444444444";
 const CANAL_SUPORTE = "55555555-5555-4555-8555-555555555555";
 
+const capacidades = vi.hoisted(() => ({ lista: [] as string[] }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   usePermission: () => false,
   useActiveOrg: () => ({ orgId: "org-1" }),
+  useCapacidadesLigadas: () => capacidades.lista,
 }));
 vi.mock("@/hooks/channels/useChannelSessions", async (original) => ({
   ...(await original<typeof Canais>()),
@@ -360,5 +362,75 @@ describe("CrmActionForm — Iniciar outra automação", () => {
     expect(onChange.mock.calls.length).toBe(antes);
     const gravada = ultima<CrmActionConfig>(onChange).actions[0];
     expect(gravada).toMatchObject({ params: [{ key: "cupom" }, { key: "cupo" }] });
+  });
+});
+
+describe("AutomationTriggerForm — ligação recebida não atendida", () => {
+  const ROTULO = "Não repetir para o mesmo contato por";
+
+  it("sem telefonia a opção não aparece; com telefonia, aparece", () => {
+    capacidades.lista = [];
+    const { unmount } = montar(<AutomationTriggerForm config={{}} onChange={vi.fn()} />);
+    const opcoes = () =>
+      within(screen.getByTestId("gatilho-0-tipo")).queryAllByRole("option").map((o) => (o as HTMLOptionElement).value);
+    expect(opcoes()).not.toContain("missed_call");
+    unmount();
+    capacidades.lista = ["telefonia"];
+    montar(<AutomationTriggerForm config={{}} onChange={vi.fn()} />);
+    expect(opcoes()).toContain("missed_call");
+    capacidades.lista = [];
+  });
+
+  it("o gatilho já gravado continua visível mesmo sem telefonia", () => {
+    capacidades.lista = [];
+    montar(
+      <AutomationTriggerForm
+        config={{ triggers: [{ kind: "missed_call", repeat_after_hours: 8 }], reentry: { policy: "skip_if_running", cooldown_minutes: 0 } }}
+        onChange={vi.fn()}
+      />,
+    );
+    expect((screen.getByTestId("gatilho-0-tipo") as HTMLSelectElement).value).toBe("missed_call");
+    expect((screen.getByLabelText(ROTULO) as HTMLInputElement).value).toBe("8");
+  });
+
+  it("escolher o gatilho grava 24 h; editar grava o número; vazio tira o intervalo", async () => {
+    capacidades.lista = ["telefonia"];
+    const onChange = await escolherGatilho("missed_call");
+    expect(gatilhoGravado(onChange)).toEqual({ kind: "missed_call", repeat_after_hours: 24 });
+    const campo = screen.getByLabelText(ROTULO) as HTMLInputElement;
+    expect(campo.value).toBe("24");
+    expect(campo.min).toBe("1");
+    expect(campo.max).toBe("720");
+
+    fireEvent.change(campo, { target: { value: "6" } });
+    expect(gatilhoGravado(onChange)).toEqual({ kind: "missed_call", repeat_after_hours: 6 });
+
+    fireEvent.change(campo, { target: { value: "" } });
+    expect(gatilhoGravado(onChange)).toEqual({ kind: "missed_call" });
+    capacidades.lista = [];
+  });
+
+  it("a ajuda está ligada ao campo; fora da régua marca aria-invalid", async () => {
+    capacidades.lista = ["telefonia"];
+    await escolherGatilho("missed_call");
+    const campo = screen.getByLabelText(ROTULO) as HTMLInputElement;
+    const ajuda = document.getElementById(`${campo.id}-ajuda`);
+    expect(campo.getAttribute("aria-describedby")).toBe(`${campo.id}-ajuda`);
+    expect(ajuda?.textContent).toContain("Deixe vazio para agir a cada ligação perdida.");
+    expect(screen.getByText("horas")).toBeTruthy();
+    expect(campo.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.change(campo, { target: { value: "721" } });
+    expect(campo.getAttribute("aria-invalid")).toBe("true");
+    capacidades.lista = [];
+  });
+
+  it("fora da régua não sobe e mostra o limite", async () => {
+    capacidades.lista = ["telefonia"];
+    const onChange = await escolherGatilho("missed_call");
+    const antes = onChange.mock.calls.length;
+    fireEvent.change(screen.getByLabelText(ROTULO), { target: { value: "721" } });
+    expect(onChange.mock.calls.length).toBe(antes);
+    expect(screen.getByText("As horas sem repetir precisam ser um número inteiro de 1 a 720.")).toBeTruthy();
+    capacidades.lista = [];
   });
 });

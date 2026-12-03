@@ -11,7 +11,25 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
+import type { RecorrenciaDaAgendada, StatusDoEnvioDaSerie } from "@/lib/mensagens-agendadas/recorrencia";
 import type { ModeloDaAgendada, StatusDaAgendada } from "@/lib/mensagens-agendadas/regras";
+
+/** A repetição escolhida na tela (migration 1056). `termino` = data YYYY-MM-DD. */
+export interface RepeticaoEscolhida {
+  recorrencia: RecorrenciaDaAgendada;
+  intervalo_dias?: number | null;
+  termino?: string | null;
+}
+
+/** Uma ocorrência do histórico da série (`GET /api/v1/scheduled-messages/:id/envios`). */
+export interface OcorrenciaDaAgendada {
+  id: string;
+  prevista_para: string;
+  status: StatusDoEnvioDaSerie;
+  motivo: string | null;
+  message_id: string | null;
+  created_at: string;
+}
 
 export interface MensagemAgendada {
   id: string;
@@ -24,6 +42,10 @@ export interface MensagemAgendada {
   motivo: string | null;
   message_id: string | null;
   adiada_ate: string | null;
+  /** A série (migration 1056). `nenhuma` = envio único. */
+  recorrencia?: RecorrenciaDaAgendada;
+  intervalo_dias?: number | null;
+  termino_local?: string | null;
   updated_at: string;
 }
 
@@ -49,6 +71,7 @@ export interface AgendarArgs {
   body: string;
   sendAt: Date;
   template: ModeloDaAgendada | null;
+  repeticao?: RepeticaoEscolhida | null;
 }
 
 export function useAgendarMensagem() {
@@ -59,7 +82,12 @@ export function useAgendarMensagem() {
         await apiClient.post<{ data: MensagemAgendada }>(
           `/api/v1/conversations/${args.conversationId}/scheduled-messages`,
           // O `apiClient` põe o `Idempotency-Key` em toda escrita: a retentativa do mesmo pedido não agenda duas.
-          { body: args.body, send_at: args.sendAt.toISOString(), template: args.template },
+          {
+            body: args.body,
+            send_at: args.sendAt.toISOString(),
+            template: args.template,
+            ...(args.repeticao && args.repeticao.recorrencia !== "nenhuma" ? { repeticao: args.repeticao } : {}),
+          },
         )
       ).data,
     onError: showApiError,
@@ -97,5 +125,16 @@ export function useCancelarAgendada() {
       (await apiClient.delete<{ data: MensagemAgendada }>(`/api/v1/scheduled-messages/${agendada.id}`)).data,
     onError: showApiError,
     onSettled: (_d, _e, agendada) => qc.invalidateQueries({ queryKey: chaveDasAgendadas(agendada.conversation_id) }),
+  });
+}
+
+/** O histórico de uma série: só lido quando a pessoa abre "Ver envios". */
+export function useEnviosDaAgendada(id: string | null) {
+  return useQuery({
+    queryKey: ["mensagens-agendadas-envios", id ?? ""],
+    enabled: !!id,
+    queryFn: async () =>
+      (await apiClient.get<{ data: OcorrenciaDaAgendada[] }>(`/api/v1/scheduled-messages/${id}/envios`)).data,
+    staleTime: 10_000,
   });
 }

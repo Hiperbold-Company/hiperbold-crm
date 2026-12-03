@@ -75,6 +75,7 @@ interface Excecao {
  * linhas da OUTRA organização, não uma leitura como superusuário.
  */
 const PROVA_PROPRIA: readonly Excecao[] = [
+  { tabela: "meta_historico_lotes", razao: "tests/invariants/coexistencia-e-historico-do-app.test.ts — admin real por JWT (authenticated): não lê os lotes nem os da própria organização e não escreve; anon não lê; controle com o service_role gravando e lendo e a RLS ligada (tabela só do servidor, sem policy, migration 1090)." },
   { tabela: "bug_reports", razao: "tests/invariants/relatos-de-problema-rls.test.ts — membro real por JWT (viewer): authenticated não insere (nem na própria organização), não lê, não altera e não apaga; anon sem privilégio nenhum; só o service_role grava (pela rota, com organização e usuário da sessão)." },
   { tabela: "meta_social_comentarios", razao: "tests/invariants/instagram-comentarios.test.ts — dois tenants reais por JWT (agent): leitura positiva local e ZERO do vizinho nos dois sentidos, a tabela inteira sem filtro igual à própria, anon sem privilégio, e update/delete de authenticated recusados (só o servidor grava)." },
   { tabela: "meta_social_fila_de_envio", razao: "tests/invariants/instagram-comentarios.test.ts — mesmo laço da linha acima, nas duas tabelas da 0991." },
@@ -85,6 +86,7 @@ const PROVA_PROPRIA: readonly Excecao[] = [
   { tabela: "jev_router_decisions", razao: "tests/invariants/jev-roteador-decisoes.test.ts — dois tenants por JWT: leitura local, zero do vizinho; anon sem leitura, authenticated sem escrita; poda com piso no banco." },
   { tabela: "golden_candidates", razao: "tests/invariants/golden-candidates.test.ts — dois tenants reais por JWT (agent): leitura positiva local e ZERO do vizinho nos dois sentidos, a tabela inteira sem filtro igual à própria, anon recusado, e insert/update/delete de authenticated sem efeito (só o servidor grava)." },
   { tabela: "jev_observacoes", razao: "tests/invariants/jev-observacoes.test.ts — dois tenants reais por JWT (agent): leitura positiva local e ZERO do vizinho nos dois sentidos, a tabela inteira sem filtro igual à própria, anon recusado, e insert/update/delete de authenticated sem efeito (só o servidor grava)." },
+  { tabela: "automation_rule_contact_window_claims", razao: "tests/invariants/automation-window-claims-so-servidor.test.ts (migration 1059) — tabela exclusiva do servidor: RLS de pe e NENHUMA policy, anon/authenticated sem privilegio (nem da propria org, recusado por JWT), service_role com select/insert para o dreno." },
   { tabela: "automation_rule_contact_claims", razao: "tests/invariants/automation-claims-so-servidor.test.ts (migration 0740, #3267) — tabela exclusiva do servidor: RLS de pe e NENHUMA policy, anon/authenticated sem privilegio (nem da propria org, recusado por JWT), service_role com select/insert para o dreno." },
   { tabela: "prospecting_settings", razao: "tests/invariants/prospecting.test.ts — tabela exclusiva do servidor, ACL e RLS verificadas; FK composta e comandos autenticados cercam a organização." },
   { tabela: "prospecting_campaigns", razao: "tests/invariants/prospecting.test.ts — tabela exclusiva do servidor, ACL e RLS verificadas; FK composta e comandos autenticados cercam a organização." },
@@ -521,6 +523,70 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "tests/invariants/reembolso-do-cliente-banco.test.ts (fork Hiperbold, 0957): admin da org A lê " +
       "só os pedidos da própria organização (controle positivo) e ZERO da B por JWT simulado, agent da " +
       "mesma org lê zero, anon barrado, authenticated não escreve e service_role não apaga.",
+  },
+  // ─── ai_skills_desligadas (migration 1043, fork Hiperbold, Ações da IA) ───
+  {
+    tabela: "ai_skills_desligadas",
+    razao:
+      "tests/invariants/leva3-acoes-da-ia.test.ts (fork Hiperbold, 1043): o manager da org A lê só a " +
+      "linha da própria organização e zero da B por JWT simulado (countAs); authenticated não insere nem " +
+      "apaga, anon sem acesso, escrita só pelo service_role.",
+  },
+  // ─── ai_tag_suggestions (migration 1046, fork Hiperbold, sugestão de etiqueta da IA) ───
+  {
+    tabela: "ai_tag_suggestions",
+    razao:
+      "tests/invariants/ia-aplica-etiqueta.test.ts, bloco \"1046: ai_tag_suggestions\" (fork Hiperbold): " +
+      "linhas nas orgs A e B; o membro de cada org lê só as da própria por JWT simulado; anon sem select; " +
+      "authenticated só lê (sem insert/update); escrita só pelo service_role.",
+  },
+  // ─── ai_tools_confirmacao e ai_tool_confirmations (migration 1049, fork Hiperbold, Leva 4) ───
+  {
+    tabela: "ai_tools_confirmacao",
+    razao:
+      "tests/invariants/leva4-confirmacao-nas-ferramentas.test.ts (fork Hiperbold, 1049): o membro de cada org " +
+      "lê só as marcas da própria por JWT simulado (countAs); authenticated não insere nem apaga; anon sem " +
+      "acesso; escrita só pelo service_role.",
+  },
+  {
+    tabela: "ai_tool_confirmations",
+    razao:
+      "tests/invariants/leva4-confirmacao-nas-ferramentas.test.ts (fork Hiperbold, 1049): linhas nas orgs A e B; " +
+      "o membro de cada org lê só as da própria por JWT simulado; anon sem select; authenticated só lê (sem " +
+      "insert/update/delete); escrita só pelo service_role.",
+  },
+  // ─── ai_tools_desligadas (migration 1050, fork Hiperbold, Leva 4) ───
+  {
+    tabela: "ai_tools_desligadas",
+    razao:
+      "tests/invariants/leva4-chave-por-ferramenta.test.ts (fork Hiperbold, 1050): o membro de cada org lê só " +
+      "as ferramentas desligadas da própria por JWT simulado; authenticated não insere nem apaga; anon sem " +
+      "acesso; escrita só pelo service_role.",
+  },
+  // ─── email_send_log (migration 1033, fork Hiperbold, log geral de e-mails) ───
+  //
+  // Deny-all como billing_emails_enviados: RLS ligada, ZERO policy, privilégio NENHUM para anon e
+  // authenticated; service_role lê, insere e apaga (poda do data-retention), sem update.
+  // organization_id é NULLABLE (null = e-mail da instalação, sem organização).
+  // ─── organization_resend_accounts (migration 1064, conta Resend da empresa) ───
+  {
+    tabela: "organization_resend_accounts",
+    razao:
+      "tests/invariants/conta-resend-da-organizacao-e-server-side.test.ts (fork Hiperbold, 1064, porte " +
+      "da 0795 do oficial): deny-all medido. RLS ligada, ZERO policies, privilégio NENHUM de " +
+      "anon/authenticated e permission denied sob set role para leitura (inclusive só o api_key_last4), " +
+      "escrita e para o membro da própria organização com JWT authenticated; service_role com só CRUD, " +
+      "nenhuma view expõe a tabela, e o segredo fica em bytea com o last4 de 4 caracteres. Guarda a chave " +
+      "Resend que escreve e-mail com o domínio da empresa; o isolamento entre empresas é a ausência de " +
+      "acesso pelo navegador mais a cifra presa à organização (aad).",
+  },
+  {
+    tabela: "email_send_log",
+    razao:
+      "tests/invariants/leva2-log-de-emails.test.ts (fork Hiperbold, 1033): RLS ligada sem nenhuma " +
+      "policy; anon e authenticated barrados por permission denied ao SELECT, INSERT e DELETE, inclusive " +
+      "o admin da PRÓPRIA organização com JWT simulado (controle positivo: a linha existe para o dono); " +
+      "service_role com select/insert/delete e sem update.",
   },
   // ─── org_exclusoes_programadas (migration 0959, fork Hiperbold, D-209) ───
   {

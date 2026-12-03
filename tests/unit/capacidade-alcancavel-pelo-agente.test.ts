@@ -102,6 +102,13 @@ const ESCRITA_QUE_E_TRABALHO_DE_ATENDENTE: ReadonlyArray<string> = [
   // (sem argumento de alvo) e só nas chaves públicas do contato. É o que uma
   // automação de qualificação fazia: gravar a resposta do cliente na ficha.
   "crm_set_custom_field",
+  // `app/api/v1/contacts/[id]/` — o PATCH exige `agent`, e esta tool grava pelo MESMO
+  // `patchContactHandler`, só no contato DA CONVERSA (sem argumento de alvo) e só em nome,
+  // e-mail e campos do contato liberados para a IA (decisão do dono, 02/12/2026).
+  "crm_update_contact",
+  // `app/api/v1/conversations/[id]/close/` — POST exige `agent`, e esta tool fecha pela MESMA
+  // `fecharAtendimentoDaConversa`, só a conversa DO TURNO, nunca a de uma pessoa da equipe.
+  "crm_close_conversation",
   // `app/api/v1/ai/cases/[id]/` — exige `agent`.
   "crm_close_human_case",
   // `app/api/v1/conversations/[id]/reactivate-bot/` — POST exige `agent`.
@@ -132,6 +139,12 @@ const ESCRITA_QUE_E_TRABALHO_DE_ATENDENTE: ReadonlyArray<string> = [
   // grava uma linha que uma PESSOA precisa revisar e enviar (`consumed_at` só
   // depois do clique); ela não envia nada ao cliente, então não muda a casa.
   "crm_create_conversation_draft",
+  // `app/api/v1/tasks/` (POST) e `app/api/v1/tasks/[id]/` (PATCH) exigem `agent`:
+  // criar e concluir tarefa é o gesto de quem atende, todo dia. As duas tools só
+  // alcançam o cliente da conversa (`apenasNoTurno`, contato do turno no handler)
+  // e não excluem nada (decisão do dono, 02/12/2026).
+  "crm_create_task",
+  "crm_complete_task",
 ];
 
 function alcancavelPeloAgente(requiresRole: Role): boolean {

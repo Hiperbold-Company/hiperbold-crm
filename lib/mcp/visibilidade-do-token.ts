@@ -40,6 +40,9 @@ export const FERRAMENTAS_COM_DONO: ReadonlySet<string> = new Set([
   "crm_get_queue_status",
   "crm_request_human_handoff",
   "crm_list_leads",
+  // Contagens: agregam negócio e conversa, que têm dono — mesma régua da listagem.
+  "crm_count_leads",
+  "crm_count_conversations",
   "crm_get_lead",
   "crm_create_lead",
   "crm_update_lead",
@@ -54,6 +57,8 @@ export const FERRAMENTAS_COM_DONO: ReadonlySet<string> = new Set([
   "crm_add_case_note",
   "crm_close_human_case",
   "crm_resume_ai_attendance",
+  // Conversa tem dono. Na prática a ferramenta só roda no turno do agente (recusa sem conversa do turno).
+  "crm_close_conversation",
   "crm_close_demand",
   "crm_schedule_followup",
   "crm_cancel_followup",
@@ -66,6 +71,12 @@ export const FERRAMENTAS_COM_DONO: ReadonlySet<string> = new Set([
   "crm_preparar_proposta",
   "crm_draft_proposal",
   "crm_propose_lead_fields_from_document",
+  // Tarefas da equipe: presas a cliente e negócio. Só do turno do agente
+  // (`apenasNoTurno`): a porta da chave nem as registra; ficam aqui pela régua
+  // mais conservadora, se um dia a porta mudar.
+  "crm_list_tasks",
+  "crm_create_task",
+  "crm_complete_task",
 ]);
 
 /** Capacidades sem dono por atendente: catálogo, agenda, conhecimento, configuração. */
@@ -85,6 +96,8 @@ export const FERRAMENTAS_SEM_DONO: ReadonlySet<string> = new Set([
   "crm_get_contact",
   "crm_propose_contact_field",
   "crm_set_custom_field",
+  // Ficha do contato, como `crm_set_custom_field`; só no turno do agente.
+  "crm_update_contact",
   "crm_describe_external_data",
   "crm_query_external_data",
   "crm_list_available_attendants",
@@ -127,6 +140,7 @@ export const FERRAMENTAS_SEM_DONO: ReadonlySet<string> = new Set([
   "crm_get_attendance_routing",
   "crm_get_knowledge_source",
   "crm_list_channel_sessions",
+  "crm_get_channel_status",
   "crm_list_ai_credentials",
   "crm_list_pipeline_fields",
   "crm_list_ai_agents",

@@ -37,10 +37,10 @@ describe("API Central projeta destinos com sessão", () => {
     const response = await GET(new NextRequest("http://localhost/api/v1/ai/inbox"));
     expect(response.status).toBe(200);
     expect((await response.json()).data.items[0].destination.estado).toBe("indisponivel");
-    // Fila aberta: uma consulta por gravidade + a contagem de abertos.
-    expect(calls.filter(c => c[0] === "admin")).toEqual(Array(4).fill(["admin", "agent_inbox_items"]));
+    // Fila aberta: uma consulta por gravidade + a contagem de abertos + o aviso aberto mais antigo.
+    expect(calls.filter(c => c[0] === "admin")).toEqual(Array(5).fill(["admin", "agent_inbox_items"]));
     expect(calls).toContainEqual(["authenticated", "conversations"]);
-    expect(calls.filter(c => c[0] === "organization_id")).toEqual(Array(5).fill(["organization_id", org]));
+    expect(calls.filter(c => c[0] === "organization_id")).toEqual(Array(6).fill(["organization_id", org]));
     expect(requireRole).toHaveBeenCalledWith("agent", expect.any(Object));
     expect(audit).not.toHaveBeenCalled();
   });

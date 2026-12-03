@@ -38,6 +38,7 @@
  * próprio schema (Zod) e dos tipos de `node-handlers.ts` — nenhuma cópia à mão.
  */
 import type { z } from "zod";
+import { rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
 import type { PrioridadeDaTarefa } from "@/lib/tarefas/tipos";
 
 import type { TriggerConfig } from "./api-schemas";
@@ -91,7 +92,7 @@ export function opcoes<K extends string>(mapa: Record<K, string>): ReadonlyArray
  * `stage_id` (um UUID, veja `engine.ts` → `loadLeadFacts`), então um campo de
  * texto livre pede ao dono da clínica que digite um identificador interno.
  */
-export type TipoDeValor = "etapa" | "etiqueta" | "numero" | "texto" | "dias";
+export type TipoDeValor = "etapa" | "etiqueta" | "numero" | "texto" | "dias" | "motivo" | "tarefa_do_fluxo";
 
 export interface CampoDeCondicao {
   rotulo: string;
@@ -107,7 +108,26 @@ export const CAMPOS_DA_CONDICAO: Record<CampoDaCondicao, CampoDeCondicao> = {
   // do negócio (`key`), e o que a tela pede é "quantos dias". Ver
   // `condicao-por-data.ts`.
   lead_date: { rotulo: "Data de um campo do negócio", tipoDeValor: "dias" },
+  // O motivo da perda: escolhido da lista da ORGANIZAÇÃO (1021) + «Outro motivo», comparado pela
+  // chave do motivo (`chaveDoMotivoDePerda`).
+  lost_reason: { rotulo: "Motivo da perda", tipoDeValor: "motivo" },
+  // A `key` é o nó `internal_task` que criou a tarefa e o VALOR é `sim`/`nao` —
+  // "foi concluída?" (#5345). Os dois são ESCOLHIDOS no editor, nunca digitados:
+  // o nó no lugar do valor, e o sim/não no seletor de operador
+  // (`RESPOSTAS_DA_TAREFA`), que grava `op: "eq"` e o valor.
+  task_status: { rotulo: "Tarefa criada neste fluxo", tipoDeValor: "tarefa_do_fluxo" },
 };
+
+/**
+ * As duas respostas da regra de tarefa, como o seletor de operador as mostra.
+ * No wire continuam `op: "eq"` + `value: "sim" | "nao"` — o formato do oficial,
+ * que o motor (`node-handlers.ts`) e o publish leem.
+ */
+export const RESPOSTAS_DA_TAREFA = {
+  sim: "foi concluída",
+  nao: "não foi concluída",
+} as const satisfies Record<string, string>;
+export type RespostaDaTarefa = keyof typeof RESPOSTAS_DA_TAREFA;
 
 // ─── condição: o par (campo, operador) ───────────────────────────────────
 
@@ -178,6 +198,12 @@ function diasEmPalavras(valor: string | number): string {
 
 const AVISO_SO_DATA =
   "«já passou há» e «falta» existem só para a regra de data de um campo do negócio.";
+
+/** O motivo é comparado pelo nome INTEIRO: «contém» prometeria busca de pedaço, que o motor não faz. */
+const AVISO_SO_MOTIVO =
+  "O motivo da perda é comparado pelo nome inteiro: use «é» ou «não é», como no card do negócio.";
+
+const AVISO_SO_TAREFA = "A tarefa do fluxo se responde com «foi concluída» ou «não foi concluída».";
 
 const COMPARADORES: Record<CampoDaCondicao, Record<OperadorDaCondicao, Comparador>> = {
   // "O negócio", nunca "o lead": `lead` é valor de wire do grafo (alvo das
@@ -399,6 +425,97 @@ const COMPARADORES: Record<CampoDaCondicao, Record<OperadorDaCondicao, Comparado
       aviso: AVISO_DATA_PEDE_PRAZO,
     },
   },
+  /**
+   * O MOTIVO DA PERDA. «não é» é o par da Repescagem («fale com todo mundo, menos com quem comprou
+   * com a concorrência»), com uma consequência declarada: negócio SEM motivo gravado (ou não
+   * perdido) não passa por ele — ausência não prova a negativa (`node-handlers.ts` → `evaluateCheck`).
+   */
+  /**
+   * A TAREFA CRIADA NESTE FLUXO (#5345). Só `eq` existe no motor: o sim/não é o
+   * VALOR. Os demais pares ficam descritíveis e fora do seletor (o schema os recusa).
+   */
+  task_status: {
+    eq: {
+      rotulo: "foi concluída",
+      frase: (v) =>
+        v === "sim"
+          ? "A tarefa criada neste fluxo foi concluída"
+          : v === "nao"
+            ? "A tarefa criada neste fluxo não foi concluída"
+            : `A tarefa criada neste fluxo foi concluída: ${aspas(v)}`,
+      oferecido: true,
+    },
+    neq: {
+      rotulo: "é diferente de",
+      frase: (v) => `A tarefa criada neste fluxo é diferente de ${aspas(v)}`,
+      oferecido: false,
+      aviso: AVISO_SO_TAREFA,
+    },
+    contains: {
+      rotulo: "contém",
+      frase: (v) => `O status da tarefa do fluxo contém ${aspas(v)}`,
+      oferecido: false,
+      aviso: AVISO_SO_TAREFA,
+    },
+    gte: {
+      rotulo: "é pelo menos",
+      frase: () => "O status da tarefa do fluxo — comparação de ordem não se aplica a status",
+      oferecido: false,
+      aviso: AVISO_SO_NUMERO,
+    },
+    lte: {
+      rotulo: "é no máximo",
+      frase: () => "O status da tarefa do fluxo — comparação de ordem não se aplica a status",
+      oferecido: false,
+      aviso: AVISO_SO_NUMERO,
+    },
+    passou_ha: {
+      rotulo: "já passou há",
+      frase: () => "O status da tarefa do fluxo — regra de data aplicada a campo que não é data",
+      oferecido: false,
+      aviso: AVISO_SO_DATA,
+    },
+    falta_para: {
+      rotulo: "falta",
+      frase: () => "O status da tarefa do fluxo — regra de data aplicada a campo que não é data",
+      oferecido: false,
+      aviso: AVISO_SO_DATA,
+    },
+  },
+  lost_reason: {
+    eq: { rotulo: "é", frase: (v) => `O motivo da perda é ${aspas(v)}`, oferecido: true },
+    neq: { rotulo: "não é", frase: (v) => `O motivo da perda não é ${aspas(v)}`, oferecido: true },
+    contains: {
+      rotulo: "contém",
+      frase: (v) => `O motivo da perda contém ${aspas(v)}`,
+      oferecido: false,
+      aviso: AVISO_SO_MOTIVO,
+    },
+    gte: {
+      rotulo: "é pelo menos",
+      frase: (v) => `O motivo da perda é pelo menos ${aspas(v)}`,
+      oferecido: false,
+      aviso: AVISO_SO_NUMERO,
+    },
+    lte: {
+      rotulo: "é no máximo",
+      frase: (v) => `O motivo da perda é no máximo ${aspas(v)}`,
+      oferecido: false,
+      aviso: AVISO_SO_NUMERO,
+    },
+    passou_ha: {
+      rotulo: "já passou há",
+      frase: (v) => `O motivo da perda já passou há ${diasEmPalavras(v)}`,
+      oferecido: false,
+      aviso: AVISO_SO_DATA,
+    },
+    falta_para: {
+      rotulo: "falta",
+      frase: (v) => `Falta ${diasEmPalavras(v)} para o motivo da perda`,
+      oferecido: false,
+      aviso: AVISO_SO_DATA,
+    },
+  },
 };
 
 /** Como se lê o par (campo, operador). Total: todo par salvo tem descrição, mesmo o que não se oferece mais. */
@@ -423,6 +540,8 @@ export function comparadoresDoCampo(
 export interface NomesDeValor {
   /** «Etapa · Funil» da etapa com este id, ou `null` quando nenhuma etapa tem esse id. */
   etapa?: (id: string) => string | null;
+  /** Título do passo «criar tarefa» com este id de nó, ou `null` quando não se sabe. */
+  tarefa?: (nodeId: string) => string | null;
 }
 
 /** A checagem inteira em uma frase — para resumo do nó, `aria-label` e revisão antes de publicar. */
@@ -431,11 +550,18 @@ export function fraseDaCondicao(
   op: OperadorDaCondicao,
   valor: string | number,
   nomes: NomesDeValor = {},
+  chave?: string | null,
 ): string {
-  return comparador(campo, op).frase(valorExibido(campo, valor, nomes));
+  const frase = comparador(campo, op).frase(valorExibido(campo, valor, nomes));
+  if (campo !== "task_status" || !chave) return frase;
+  const titulo = nomes.tarefa?.(chave)?.trim();
+  if (!titulo) return frase;
+  return frase.replace("A tarefa criada neste fluxo", `A tarefa “${titulo}”`);
 }
 
 function valorExibido(campo: CampoDaCondicao, valor: string | number, nomes: NomesDeValor): string | number {
+  // O motivo canônico é gravado pela chave (`price`): a frase mostra o rótulo («Preço»).
+  if (campo === "lost_reason" && !semValor(valor)) return rotuloDoMotivoDePerda(String(valor).trim());
   if (campo !== "lead_stage" || semValor(valor)) return valor;
   const texto = String(valor).trim();
   const nome = nomes.etapa?.(texto);

@@ -51,7 +51,11 @@ type MapaDeCatalogos = Partial<Record<Idioma, Readonly<Record<string, string>>>>
  * disco pelo teste), sem importá-lo para o pacote de quem usa.
  */
 export function leitorDeCatalogos(mapa: MapaDeCatalogos): (idioma: Idioma, texto: string) => string | undefined {
-  return (idioma, texto) => mapa[idioma]?.[texto];
+  // `Object.hasOwn`: sem ele, "constructor" ou "__proto__" devolveriam o que o objeto herda.
+  return (idioma, texto) => {
+    const catalogo = mapa[idioma];
+    return catalogo && Object.hasOwn(catalogo, texto) ? catalogo[texto] : undefined;
+  };
 }
 
 /** A frase no catálogo do idioma, ou `undefined` quando ele não a tem (ou não está carregado). */

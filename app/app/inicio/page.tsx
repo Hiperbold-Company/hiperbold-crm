@@ -27,6 +27,7 @@ import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 import { ListasDePassos, ProgressoDosPassos } from "./_components/ChecklistDoInicio";
 import { InicioComPainel } from "./_components/InicioComPainel";
 import { InicioRedesenhado } from "./_components/InicioRedesenhado";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Início" };
@@ -36,7 +37,7 @@ export default async function InicioPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.admin) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const idioma = user.idioma;

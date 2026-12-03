@@ -83,6 +83,10 @@ export async function GET(
       resource: "contacts",
       role: "viewer",
       scope: "contacts:read",
+      // Esta leitura já conta no teto de ESCRITA logo abaixo (balde `contacts`,
+      // cobrado pela cerca de escrita); contar também no de leitura gastaria a
+      // cota duas vezes pela mesma requisição.
+      tetoDeLeitura: false,
     });
     if (!authz.ok) return authz.response;
     // Esta rota está em PUBLIC_PATHS, logo não há estrangulamento a montante:

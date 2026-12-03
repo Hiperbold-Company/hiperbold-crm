@@ -9,7 +9,7 @@
 import { z } from "zod";
 
 import { ehHexValido } from "@/lib/branding/rampa";
-import { normalizarTags } from "@/lib/contacts/tag-normalizada";
+import { normalizarTag, normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { IDIOMAS } from "@/lib/i18n/idiomas";
 import { DIAS_MAXIMO_DO_RECORTE } from "@/lib/kanban/recorte-de-encerrados";
 import {
@@ -134,6 +134,14 @@ export const tenantSchema = z.object({
     .nullable()
     .optional()
     .or(z.literal("").transform(() => null)),
+  /** Nome do encarregado (DPO), mostrado ao lado do e-mail. Vazio vira `null`. */
+  dpo_name: z
+    .string()
+    .trim()
+    .max(120)
+    .transform((v) => v || null)
+    .nullable()
+    .optional(),
   privacy_policy_url: z
     .string()
     .url()
@@ -792,6 +800,19 @@ export const crmSettingsSchema = z
      * nenhum token é gasto. Quem lê é `transcreverAudiosLigado()`.
      */
     transcrever_audios: z.boolean().catch(true),
+    /**
+     * `tag_de_contato_novo` (porte da 1.132.0 do oficial, #5558; ideia do
+     * #5441): a etiqueta que a ficha recebe ao NASCER de uma conversa ou
+     * importação. Quem a aplica é o banco, no ramo de INSERT de
+     * `fn_upsert_wa_contact` (migration 1086), com a mesma régua de
+     * `normalizarTag`; o Instagram e o Messenger do fork, em
+     * `upsertSocialContact` (a ingestão das redes sociais), por
+     * `tagDeContatoNovoDaOrg`.
+     *
+     * NASCE DESLIGADA: ausente, vazia ou que não é texto = nenhuma tag, o
+     * comportamento de antes. Ficha que já existe nunca é tocada.
+     */
+    tag_de_contato_novo: z.string().optional().catch(undefined),
   })
   .catch({
     cliente_pela_agenda: false,
@@ -803,6 +824,7 @@ export const crmSettingsSchema = z
     cliente_pela_venda: false,
     pos_venda_dias: 0,
     transcrever_audios: true,
+    tag_de_contato_novo: undefined,
   });
 
 /**
@@ -872,6 +894,21 @@ export function tagsDaEquipeDaOrg(settings: unknown): string[] {
       ? (settings as Record<string, unknown>).crm
       : undefined;
   return normalizarTags(crmSettingsSchema.parse(crm ?? {}).team_contact_tags);
+}
+
+/**
+ * A tag que a ficha nova recebe nesta organização (porte da 1.132.0), já
+ * normalizada, ou `null` quando a opção está desligada. Nunca lança: ausente,
+ * vazia ou lixo no jsonb é `null`, a mesma leitura que o banco faz em
+ * `fn_upsert_wa_contact` (migration 1086).
+ */
+export function tagDeContatoNovoDaOrg(settings: unknown): string | null {
+  const crm =
+    settings && typeof settings === "object" && !Array.isArray(settings)
+      ? (settings as Record<string, unknown>).crm
+      : undefined;
+  const tag = normalizarTag(crmSettingsSchema.parse(crm ?? {}).tag_de_contato_novo ?? "");
+  return tag === "" ? null : tag;
 }
 
 /**
@@ -1013,3 +1050,28 @@ export function avisoDeTransferenciaLigado(settings: unknown): boolean {
     ? (settings as Record<string, unknown>).crm : undefined;
   return crmSettingsSchema.parse(crm ?? {}).avisar_transferencia_no_whatsapp;
 }
+
+/**
+ * A CONTA Resend da organização (migration 1064) — o que a server action
+ * `conectarContaResendDaOrganizacao` aceita.
+ *
+ * `api_key` é a chave CRUA que a pessoa colou do painel da Resend. Ela NUNCA é
+ * gravada em claro nem devolvida: a action cifra antes de gravar
+ * (`organization_resend_accounts`) e a tela só vê os 4 últimos. O `.min(10)` é
+ * o mesmo piso do `criarCliente` da Resend — uma chave mais curta não é chave.
+ *
+ * `from_email` é o endereço de remetente no DOMÍNIO da organização. A forma é
+ * validada aqui; o domínio ser VERIFICADO na conta é conferido pela API da
+ * Resend na própria action (`verificarDominioNaResend`).
+ */
+export const contaResendDaOrganizacaoSchema = z.object({
+  api_key: z.string().trim().min(10, "Cole a chave da sua conta Resend.").max(200),
+  from_email: z
+    .string()
+    .trim()
+    .max(254)
+    .refine((valor) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(valor), {
+      message: "Use um endereço de e-mail como contato@suaempresa.com",
+    }),
+});
+export type ContaResendDaOrganizacaoInput = z.infer<typeof contaResendDaOrganizacaoSchema>;

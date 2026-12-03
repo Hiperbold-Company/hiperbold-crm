@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -251,6 +252,40 @@ describe("GET /api/v1/health — indisponibilidade do projeto Supabase", () => {
     const { data } = await (await GET(new NextRequest("https://crm.exemplo.com.br/api/v1/health"))).json();
     expect(data.checks.supabase.status).toBe("down");
     expect(data.checks.supabase.reason).toBe("projeto_indisponivel");
+  });
+
+  it("402 é cota do plano: causa própria, runbook do custo e `reason` intacto", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(new Response(JSON.stringify({ message: "Payment Required" }), { status: 402 })),
+    );
+    const { GET } = await import("./route");
+    const { NextRequest } = await import("next/server");
+    const { data } = await (await GET(new NextRequest("https://crm.exemplo.com.br/api/v1/health"))).json();
+    const check = data.checks.supabase;
+    expect(check.status).toBe("down");
+    expect(check.causa).toBe("cota_do_plano_estourada");
+    expect(check.runbook).toBe("docs/runbooks/custo-e-cota-do-supabase.md");
+    // `reason` é contrato de quem já monitora: era resposta_inesperada e continua.
+    expect(check.reason).toBe("resposta_inesperada");
+    expect(existsSync(check.runbook)).toBe(true);
+  });
+
+  it("a mensagem do 402 diz o que fazer, e só sai inteira com o segredo interno", async () => {
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response("", { status: 402 })));
+    const { GET } = await import("./route");
+    const { NextRequest } = await import("next/server");
+    const req = new NextRequest("https://crm.exemplo.com.br/api/v1/health?verbose=1", {
+      headers: { authorization: `Bearer ${SEGREDO}` },
+    });
+    const check = (await (await GET(req)).json()).data.checks.supabase;
+    expect(check.causa).toBe("cota_do_plano_estourada");
+    expect(check.error).toContain("Settings → Usage");
+    expect(check.error).toContain("Egress");
+    expect(check.error).toContain("Não reinicie");
+    expect(check.error).toContain("HTTP 402");
+    const anonimo = (await (await GET(new NextRequest("https://crm.exemplo.com.br/api/v1/health"))).json()).data.checks.supabase;
+    expect(anonimo.error).toBe("erro_ao_consultar");
+    expect(anonimo.causa).toBe("cota_do_plano_estourada");
   });
 
   it("timeout puro continua tempo_esgotado", async () => {

@@ -9,10 +9,13 @@
  * departamento e tempo para iniciar (ver cabeçalho da 0982).
  */
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useAttendantMetrics, type AttendantMetric } from "@/hooks/metrics/useAttendantMetrics";
 import { useDesempenhoAtendimento } from "@/hooks/metrics/useDesempenho";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatarDuracao, variacaoPercentual } from "@/lib/metrics/desempenho";
+import { queryDoPeriodoAnterior, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
+import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
 
 import { BarrasPorDia, CartaoKpi, COR, LinhasPorDia, Painel } from "./graficos";
 import {
@@ -47,6 +50,11 @@ export function AbaAtendimento({
 }) {
   const t = useT();
   const { data, isLoading, isError } = useDesempenhoAtendimento(query);
+  const tag = useTagDeIdioma();
+  const rd = useMarcaDasMetricas();
+  // Só com o redesign ligado: desligado, nenhuma requisição nova sai.
+  const comVariacao = !!rd("kpi");
+  const anterior = useDesempenhoAtendimento(queryDoPeriodoAnterior(query, janela), comVariacao);
 
   if (isLoading) return <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>;
   if (isError || !data) return <p className="text-sm text-destructive">{t("Erro ao carregar métricas.")}</p>;
@@ -65,7 +73,21 @@ export function AbaAtendimento({
               : `${variacao > 0 ? "+" : ""}${variacao}% ${t("vs. período anterior")}`
           }
         />
-        <CartaoKpi titulo={t("Finalizados")} tom="ganho" valor={d.cartoes.finalizados.toLocaleString()} />
+        <CartaoKpi
+          titulo={t("Finalizados")}
+          tom="ganho"
+          valor={d.cartoes.finalizados.toLocaleString()}
+          variacao={
+            comVariacao && anterior.data
+              ? textoDaVariacao(
+                  variacaoPercentual(d.cartoes.finalizados, anterior.data.data.cartoes.finalizados),
+                  false,
+                  tag,
+                  t("vs. período anterior"),
+                )
+              : null
+          }
+        />
         <CartaoKpi titulo={t("Em aberto")} tom="alerta" valor={d.cartoes.em_aberto.toLocaleString()} />
         <CartaoKpi
           titulo={t("Aguardando resposta")}

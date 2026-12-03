@@ -5,9 +5,14 @@
  * perde o nosso webhook). É melhor esforço: erro em uma conexão vira contagem e log, e NUNCA impede a exclusão
  * (a linha da conexão some com a organização de qualquer jeito, e uma instância que sobrar no servidor é custo,
  * não vazamento).
+ *
+ * As sessões por QR Code (D-239) também: `desligarSessoesPorQrDaOrganizacao` tira o número do aparelho e
+ * apaga a sessão no servidor de transporte. Sem isto a sessão de uma organização apagada seguia viva lá,
+ * conectada ao WhatsApp do cliente. Mesmo melhor esforço: servidor fora do ar vira falha contada e log.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { desligarSessoesPorQrDaOrganizacao } from "@/lib/channels/desligar-da-organizacao";
 import { listarConexoesPorInstancia, removerConexaoPorInstancia } from "@/lib/channels/instancia";
 import { logger } from "@/lib/logger";
 
@@ -29,7 +34,7 @@ export async function encerrarConexoesDaOrganizacao(
       organization_id: organizationId,
       motivo: erro instanceof Error ? erro.message.slice(0, 120) : "erro",
     });
-    return { encerradas: 0, falhas: 1 };
+    resumo.falhas++;
   }
   for (const c of conexoes) {
     try {
@@ -43,6 +48,28 @@ export async function encerrarConexoesDaOrganizacao(
         motivo: erro instanceof Error ? erro.message.slice(0, 120) : "erro",
       });
     }
+  }
+
+  // Sessões por QR Code: independentes das instâncias acima (uma falha lá não impede esta parte).
+  try {
+    const desligadas = await desligarSessoesPorQrDaOrganizacao(admin, organizationId);
+    for (const d of desligadas) {
+      if (d.desfecho === "ok") resumo.encerradas++;
+      else if (d.desfecho === "falhou") {
+        resumo.falhas++;
+        logger.warn("[exclusao] sessão por QR não desligada", {
+          organization_id: organizationId,
+          channel_session_id: d.id,
+          motivo: (d.motivo ?? "erro").slice(0, 120),
+        });
+      }
+    }
+  } catch (erro) {
+    resumo.falhas++;
+    logger.warn("[exclusao] não deu para listar as sessões por QR", {
+      organization_id: organizationId,
+      motivo: erro instanceof Error ? erro.message.slice(0, 120) : "erro",
+    });
   }
   return resumo;
 }

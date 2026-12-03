@@ -22,13 +22,16 @@ import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import {
   useCancelarAgendada,
   useEditarAgendada,
+  useEnviosDaAgendada,
   useMensagensAgendadas,
   type MensagemAgendada,
 } from "@/hooks/inbox/useMensagensAgendadas";
+import { useRotuloDaRepeticao } from "@/components/inbox/composer/AgendarMensagem";
 import { FUSO_PADRAO, instanteDaParede, paredeDoInstante, rotuloDoHorario } from "@/lib/mensagens-agendadas/horario";
 import { horarioValido } from "@/lib/mensagens-agendadas/regras";
 import { MENSAGEM_HORARIO_INVALIDO } from "@/lib/mensagens-agendadas/textos";
-import { CalendarBlank } from "@/lib/ui/icons";
+import { useRedesign } from "@/lib/redesign/contexto";
+import { ArrowsClockwise, CalendarBlank } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 const CAMPO =
@@ -70,6 +73,7 @@ export function BalaoAgendado({
   podeMudar: boolean;
 }) {
   const t = useT();
+  const redesign = useRedesign();
   const tag = useTagDeIdioma();
   const editar = useEditarAgendada();
   const cancelar = useCancelarAgendada();
@@ -82,6 +86,10 @@ export function BalaoAgendado({
   const rotulo = rotuloDoHorario(quando, fuso, tag);
   const falhou = agendada.status === "falhou";
   const enviando = agendada.status === "enviando";
+  // A SÉRIE (migration 1056): o balão é um só, com a PRÓXIMA ocorrência.
+  const rotuloDaRepeticao = useRotuloDaRepeticao();
+  const repete = Boolean(agendada.recorrencia && agendada.recorrencia !== "nenhuma");
+  const [verEnvios, setVerEnvios] = useState(false);
 
   function abrirEdicao() {
     const parede = paredeDoInstante(quando, fuso);
@@ -115,7 +123,9 @@ export function BalaoAgendado({
   }
 
   return (
-    <div className="flex justify-end">
+    // `pr-7`: a borda direita das bolhas (px-4 da linha + o vão das ações). Sem
+    // ela o balão ia até a borda da thread, ~28px além dos outros (medido).
+    <div className="flex justify-end pl-4 pr-7">
       <div
         data-testid="balao-agendado"
         className={cn(
@@ -171,6 +181,44 @@ export function BalaoAgendado({
         ) : (
           <>
             <p className="whitespace-pre-wrap break-words">{agendada.body}</p>
+            {repete && redesign && (
+              <div className="mt-1 flex flex-wrap items-center gap-2" data-testid="balao-agendado-repeticao">
+                <span
+                  data-testid="selo-da-repeticao"
+                  className="inline-flex h-5 items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 text-2xs font-medium text-primary"
+                >
+                  <ArrowsClockwise size={11} weight="bold" aria-hidden />
+                  {rotuloDaRepeticao({ recorrencia: agendada.recorrencia!, intervalo_dias: agendada.intervalo_dias ?? null })}
+                  {agendada.termino_local
+                    ? `, ${t("até {data}").replace("{data}", agendada.termino_local.slice(0, 10).split("-").reverse().join("/"))}`
+                    : null}
+                </span>
+                <button
+                  type="button"
+                  className="text-2xs text-primary hover:underline"
+                  onClick={() => setVerEnvios((v) => !v)}
+                >
+                  {verEnvios ? t("Esconder envios") : t("Ver envios")}
+                </button>
+              </div>
+            )}
+            {repete && !redesign && (
+              <p className="mt-1 text-2xs text-muted-foreground" data-testid="balao-agendado-repeticao">
+                {agendada.termino_local
+                  ? t("Repete: {repeticao}, até {data}")
+                      .replace("{repeticao}", rotuloDaRepeticao({ recorrencia: agendada.recorrencia!, intervalo_dias: agendada.intervalo_dias ?? null }))
+                      .replace("{data}", agendada.termino_local.slice(0, 10).split("-").reverse().join("/"))
+                  : t("Repete: {repeticao}").replace(
+                      "{repeticao}",
+                      rotuloDaRepeticao({ recorrencia: agendada.recorrencia!, intervalo_dias: agendada.intervalo_dias ?? null }),
+                    )}
+                {" · "}
+                <button type="button" className="underline" onClick={() => setVerEnvios((v) => !v)}>
+                  {verEnvios ? t("Esconder envios") : t("Ver envios")}
+                </button>
+              </p>
+            )}
+            {repete && verEnvios && <EnviosDaSerie id={agendada.id} fuso={fuso} redesign={redesign} />}
             {agendada.template && (
               <p className="mt-1 text-2xs text-muted-foreground">
                 {t("Se a janela de 24 horas estiver fechada, sai o modelo {modelo}.").replace(
@@ -208,7 +256,7 @@ export function BalaoAgendado({
                     })
                   }
                 >
-                  {falhou ? t("Dispensar") : t("Cancelar")}
+                  {falhou ? t("Dispensar") : repete ? t("Cancelar repetição") : t("Cancelar")}
                 </Button>
               </div>
             )}
@@ -216,5 +264,37 @@ export function BalaoAgendado({
         )}
       </div>
     </div>
+  );
+}
+
+/** O histórico da série: uma linha por ocorrência, com o desfecho e o motivo. */
+function EnviosDaSerie({ id, fuso, redesign }: { id: string; fuso: string; redesign: boolean }) {
+  const t = useT();
+  const tag = useTagDeIdioma();
+  const { data, isLoading } = useEnviosDaAgendada(id);
+  if (isLoading) return <p className="mt-1 text-2xs text-muted-foreground">{t("Carregando…")}</p>;
+  if (!data || data.length === 0) {
+    return <p className="mt-1 text-2xs text-muted-foreground">{t("Nenhum envio desta repetição ainda.")}</p>;
+  }
+  return (
+    <ul className="mt-1 space-y-0.5 text-2xs text-muted-foreground" data-testid="envios-da-serie">
+      {data.map((o) => {
+        const r = rotuloDoHorario(new Date(o.prevista_para), fuso, tag);
+        const desfecho =
+          o.status === "enviada" ? t("enviada") : o.status === "falhou" ? t("não enviada") : t("cancelada");
+        return (
+          <li key={o.id}>
+            {r.data} {r.hora} · {desfecho}
+            {o.motivo ? (
+              redesign ? (
+                <span className="text-muted-foreground"> · {t(o.motivo)}</span>
+              ) : (
+                ` · ${t(o.motivo)}`
+              )
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

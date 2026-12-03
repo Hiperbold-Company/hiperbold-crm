@@ -10,11 +10,12 @@ import { ChatCircle, Users, Storefront, Robot, Gear } from "@/lib/ui/icons";
 import type { Icon as PhosphorIcon } from "@/lib/ui/icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { SeloDeIA } from "@/components/leads/SeloDeIA";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useTimeline } from "@/hooks/contacts/useTimeline";
 import type { TimelineItemView as TimelineItem } from "@/lib/types/contacts";
-import { activityLabel, actorName, actorShape } from "@/lib/leads/activity-vocabulary";
+import { acaoDeIa, activityLabel, actorName, actorShape } from "@/lib/leads/activity-vocabulary";
 
 interface Props {
   contactId: string;
@@ -166,9 +167,15 @@ export function TimelineView({ contactId, types }: Props) {
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-medium">
                           {label}
-                          {quem && (
+                          {(quem || acaoDeIa(it.actor_kind ?? null, it.actor_agent_id ?? null)) && (
                             <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                              · {quem}
+                              · <SeloDeIA
+                                actorKind={it.actor_kind ?? null}
+                                agentId={it.actor_agent_id ?? null}
+                                agentName={it.actor_agent_name ?? null}
+                                separador={!!quem}
+                              />
+                              {quem}
                             </span>
                           )}
                         </span>

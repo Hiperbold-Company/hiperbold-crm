@@ -11,6 +11,7 @@ import { idsDeContatosPessoais } from "@/app/api/v1/conversations/_handler";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ApiError } from "@/lib/api/types";
+import { modoDaContagem, type ModoDaContagem } from "@/lib/api/contagem-com-limiar";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
@@ -477,6 +478,159 @@ export async function listLeadsHandler(
       ? encLeadCursor({ created_at: String(last.created_at), id: String(last.id) })
       : null;
   return { leads: page.map(ocultarProvaMetaNaResposta), cursor, has_more: hasMore };
+}
+
+// ---------------------------------------------------------------------------
+// count
+// ---------------------------------------------------------------------------
+
+export interface CountLeadsQuery {
+  pipeline_id?: string;
+  stage_id?: string;
+  status?: "open" | "won" | "lost";
+  owner_user_id?: string;
+  /** Só os negócios deste contato — o escopo do turno do agente, igual à listagem. */
+  contact_id?: string;
+  /**
+   * Devolve também a contagem de CADA etapa do funil (`pipeline_id` obrigatório,
+   * `stage_id` não combina): uma chamada no lugar de uma por etapa.
+   */
+  por_etapa?: boolean;
+}
+
+export interface CountLeadsResult {
+  total: number;
+  /** Só quando a consulta não filtra por status: o mesmo total, aberto por status. */
+  by_status?: { open: number; won: number; lost: number };
+  /** Só com `por_etapa`: uma linha por etapa do funil, na ordem do quadro. Só ids e números. */
+  por_etapa?: Array<{ stage_id: string; total: number }>;
+  /** Só quando o funil passa de `TETO_DE_ETAPAS_NA_CONTAGEM`: `por_etapa` traz as primeiras. */
+  por_etapa_cortado?: true;
+  /** Só acima de `LIMIAR_DA_CONTAGEM_EXATA`: os números são estimativa do banco, não contagem exata. */
+  aproximado?: true;
+}
+
+/** Teto de etapas contadas numa chamada com `por_etapa` (uma consulta por etapa). */
+export const TETO_DE_ETAPAS_NA_CONTAGEM = 50;
+
+/**
+ * Conta negócios SEM listá-los: devolve só números.
+ *
+ * Existe porque `listLeadsHandler` só pagina por cursor e não informa o total —
+ * quem precisa responder "quantos negócios?" acabava paginando a lista inteira
+ * (um agente de IA gastou dezenas de chamadas e levou todos os negócios ao
+ * modelo só para contar). Contar no banco (`head: true`) não traz nenhuma linha.
+ *
+ * Custo limitado (`lib/api/contagem-com-limiar.ts`): uma sonda decide se a
+ * contagem é exata (até o limiar) ou estimada; o total sem filtro de status é a
+ * SOMA dos três status (o CHECK `crm_leads_status_enum` só aceita esses três),
+ * e `por_etapa` conta no máximo `TETO_DE_ETAPAS_NA_CONTAGEM` etapas.
+ *
+ * Mesma régua de visibilidade da listagem, para os números fecharem com a lista:
+ *  - `organization_id` é a PRIMEIRA cláusula (client service-role no MCP, RLS não vale);
+ *  - negócio de contato pessoal não conta (spec 21, a leitura exclui);
+ *  - os mesmos filtros de funil, etapa, status, responsável e contato do turno.
+ */
+export async function countLeadsHandler(
+  supabase: SB,
+  ctx: HandlerCtx,
+  q: CountLeadsQuery,
+): Promise<CountLeadsResult> {
+  if (q.por_etapa && (!q.pipeline_id || q.stage_id)) {
+    throw new ApiError(
+      400,
+      "validation_failed",
+      undefined,
+      ctx.requestId,
+      traduzir("por_etapa exige pipeline_id e não combina com stage_id.", ctx.idioma ?? "pt-BR"),
+    );
+  }
+
+  const pessoais = await idsDeContatosPessoais(supabase, ctx.organization_id);
+
+  const montar = (
+    contagem: { count: ModoDaContagem; head: true } | null,
+    status: "open" | "won" | "lost" | undefined,
+    etapa: string | undefined,
+  ) => {
+    let query = (contagem ? supabase.from("crm_leads").select("id", contagem) : supabase.from("crm_leads").select("id"))
+      .eq("organization_id", ctx.organization_id);
+    if (q.pipeline_id) query = query.eq("pipeline_id", q.pipeline_id);
+    if (etapa) query = query.eq("stage_id", etapa);
+    if (status) query = query.eq("status", status);
+    if (q.owner_user_id) query = query.eq("owner_user_id", q.owner_user_id);
+    if (q.contact_id) query = query.eq("contact_id", q.contact_id);
+    if (pessoais.length > 0) {
+      query = query.not("contact_id", "in", `(${pessoais.join(",")})`);
+    }
+    return query;
+  };
+
+  // A sonda usa os filtros do TOTAL pedido: toda contagem parcial (status, etapa) cabe dentro dele.
+  const sonda = await modoDaContagem(montar(null, q.status, q.stage_id));
+  if (sonda.erro) {
+    throw new ApiError(500, "internal_error", undefined, ctx.requestId, sonda.erro.message);
+  }
+  const modo = sonda.modo;
+
+  const contar = async (
+    status?: "open" | "won" | "lost",
+    etapa: string | undefined = q.stage_id,
+  ): Promise<number> => {
+    const { count, error } = await montar({ count: modo, head: true }, status, etapa);
+    if (error) {
+      throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+    }
+    return count ?? 0;
+  };
+
+  // As etapas vêm do funil DA ORGANIZAÇÃO (`organization_id` na consulta): funil
+  // de outra empresa devolve lista vazia, nunca contagem alheia.
+  let etapas: string[] = [];
+  let cortado = false;
+  if (q.por_etapa) {
+    const { data, error } = await supabase
+      .from("crm_stages")
+      .select("id")
+      .eq("organization_id", ctx.organization_id)
+      .eq("pipeline_id", q.pipeline_id as string)
+      // `id` desempata: etapas podem repetir `position` (medido num funil real, duas
+      // etapas com 5000), e sem desempate a ordem mudaria de uma chamada para outra.
+      .order("position", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(TETO_DE_ETAPAS_NA_CONTAGEM + 1);
+    if (error) {
+      throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+    }
+    etapas = ((data ?? []) as Array<{ id: string }>).map((e) => e.id);
+    cortado = etapas.length > TETO_DE_ETAPAS_NA_CONTAGEM;
+    etapas = etapas.slice(0, TETO_DE_ETAPAS_NA_CONTAGEM);
+  }
+  const porEtapa = (status?: "open" | "won" | "lost") =>
+    Promise.all(
+      etapas.map(async (stage_id) => ({ stage_id, total: await contar(status, stage_id) })),
+    );
+  const extras = (linhas: Array<{ stage_id: string; total: number }> | undefined): Partial<CountLeadsResult> => ({
+    ...(linhas ? { por_etapa: linhas } : {}),
+    ...(linhas && cortado ? { por_etapa_cortado: true as const } : {}),
+    ...(modo === "planned" ? { aproximado: true as const } : {}),
+  });
+
+  if (q.status) {
+    const [total, linhas] = await Promise.all([
+      contar(q.status),
+      q.por_etapa ? porEtapa(q.status) : Promise.resolve(undefined),
+    ]);
+    return { total, ...extras(linhas) };
+  }
+
+  const [open, won, lost, linhas] = await Promise.all([
+    contar("open"),
+    contar("won"),
+    contar("lost"),
+    q.por_etapa ? porEtapa() : Promise.resolve(undefined),
+  ]);
+  return { total: open + won + lost, by_status: { open, won, lost }, ...extras(linhas) };
 }
 
 // ---------------------------------------------------------------------------

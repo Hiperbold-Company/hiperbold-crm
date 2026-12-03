@@ -345,6 +345,7 @@ async function enviarUm(
       html: mensagem.html,
       text: mensagem.text,
       fromName: marca.nome,
+      organizationId: linha.organization_id,
       tags: [
         { name: "tipo", value: linha.email_id },
         ...(tipo === "operador" ? [{ name: "copia", value: "operador" }] : []),

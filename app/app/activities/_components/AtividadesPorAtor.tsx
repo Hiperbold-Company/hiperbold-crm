@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
+import { ACTIVITY_LABELS } from "@/lib/leads/activity-vocabulary";
 import type { RelatorioDeAtividades } from "@/lib/reports/atividades";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +39,7 @@ export function AtividadesPorAtor({
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
 
-  const { atores, total, tipos } = relatorio;
+  const { atores, total, tipos, resumo } = relatorio;
   const movidos = tipos.find((x) => x.type === TIPO_NEGOCIO_MOVIDO)?.quantidade ?? 0;
   const nPessoas = atores.filter((a) => a.forma === "filled").length;
   const nAgentes = atores.filter((a) => a.forma === "ring").length;
@@ -73,7 +74,36 @@ export function AtividadesPorAtor({
           <strong className="rd-fs-13 font-bold leading-tight tabular-nums">{movidos}</strong>
           <span className="rd-fs-11 text-muted-foreground">{t("Negócios movidos")}</span>
         </div>
+        <div className="flex flex-col" data-testid="kpi-pela-equipe">
+          <strong className="rd-fs-13 font-bold leading-tight tabular-nums">{resumo.pessoas}</strong>
+          <span className="rd-fs-11 text-muted-foreground">{t("Pela equipe")}</span>
+        </div>
+        <div className="flex flex-col" data-testid="kpi-pelos-agentes">
+          <strong className="rd-fs-13 font-bold leading-tight tabular-nums">{resumo.agentes}</strong>
+          <span className="rd-fs-11 text-muted-foreground">{t("Pelos agentes de IA")}</span>
+        </div>
       </div>
+
+      {tipos.length > 0 && (
+        <ul
+          aria-label={t("Por tipo de atividade")}
+          data-rd-atividades="por-tipo"
+          data-testid="contagem-por-tipo"
+          className="flex flex-wrap gap-2"
+        >
+          {tipos.map((tp) => (
+            <li
+              key={tp.type}
+              className="rd-fs-13 inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-muted-foreground"
+            >
+              {/* Vocabulário aberto: tipo fora do catálogo mostra o código cru,
+                  não o rótulo genérico — quem lê precisa saber QUAL é. */}
+              {tp.type in ACTIVITY_LABELS ? tp.rotulo : tp.type}
+              <strong className="font-semibold tabular-nums text-foreground">{tp.quantidade}</strong>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <div className="flex flex-wrap items-center gap-3.5">
         <input

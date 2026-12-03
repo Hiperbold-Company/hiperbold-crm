@@ -15,8 +15,10 @@ import type { FollowupFlowPointerRow } from "@/hooks/followup/useFollowupFlows";
 import { converterRegra, type RegraAntiga } from "@/lib/automacoes/converter-regra";
 import { ultimaExecucaoPorPonteiro, type PonteiroDaLista, type RegraDaLista } from "@/lib/automacoes/lista-unica";
 import { camposDeDataDoNegocio } from "@/lib/leads/campos-do-funil";
+import { negociosCriadosPorAutomacao } from "@/lib/automacoes/negocios-criados";
 
 import { AutomacoesList } from "./_components/AutomacoesList";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Automações" };
@@ -40,7 +42,7 @@ export default async function AutomacoesPage() {
   const rd = marcaDasAutomacoes(await redesignNaRequisicao());
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
-  if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect("/403");
+  if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) redirect(await urlSemAcesso());
 
   const supabase = await createClient();
   const org = activeOrg.orgId;
@@ -94,6 +96,11 @@ export default async function AutomacoesPage() {
     if (e.status === "dead") falhasNoMes[e.pointer_id] = (falhasNoMes[e.pointer_id] ?? 0) + 1;
   }
   const contagemDoMesCompleta = (execucoes ?? []).length < LIMITE_DE_EXECUCOES;
+  // B38/B39: negócios criados por cada automação (mês e mês anterior, fuso da empresa), só com a
+  // chave do redesign ligada. Contagem no banco; falha vira `null` por automação e a lista segue.
+  const negociosCriados = rd("pagina")
+    ? await negociosCriadosPorAutomacao(supabase, org, (data ?? []).map((p) => p.id as string), activeOrg.timezone)
+    : undefined;
   const regrasDaLista: RegraDaLista[] = (regras ?? []).map((r) => ({
     id: r.id as string,
     name: r.name as string,
@@ -141,6 +148,7 @@ export default async function AutomacoesPage() {
         ultimasExecucoes={ultimaExecucaoPorPonteiro((execucoes ?? []) as { pointer_id: string; started_at: string | null }[])}
         execucoesNoMes={rd("pagina") && contagemDoMesCompleta ? execucoesNoMes : undefined}
         falhasNoMes={rd("pagina") && contagemDoMesCompleta ? falhasNoMes : undefined}
+        negociosCriados={negociosCriados}
         etapas={etapasAtivas}
         camposDeData={camposDeData}
         motivoDoBloqueio={bloqueio.motivo}

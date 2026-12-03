@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { McpContext } from "../types";
-import { crmGetOrgMemory, crmSaveOrgMemory } from "./evolucao";
+import { agenteDaEscrita, crmGetOrgMemory, crmSaveOrgMemory } from "./evolucao";
 
 /**
  * #2369 — a memória da org com prazo, vista pela ferramenta da IA.
@@ -129,5 +129,57 @@ describe("crm_save_org_memory e o prazo do aprendizado", () => {
     await crmSaveOrgMemory.handler({ titulo: "Regra da casa", corpo: "Nunca prometa desconto sem confirmar." }, ctx);
 
     expect(chamadas.insert).toHaveProperty("valid_until", null);
+  });
+});
+
+describe("agenteDaEscrita (coluna Agente da Memória, 1035)", () => {
+  const ORG = "org-1";
+  const AGENTE = "11111111-1111-4111-8111-111111111111";
+  const RUN = "22222222-2222-4222-8222-222222222222";
+
+  function banco(tabelas: Record<string, Record<string, unknown>[]>) {
+    const filtros: Array<[string, string, unknown]> = [];
+    const supabase = {
+      from: (tabela: string) => {
+        const f: Array<[string, unknown]> = [];
+        const chain = {
+          select: () => chain,
+          eq: (c: string, v: unknown) => (f.push([c, v]), filtros.push([tabela, c, v]), chain),
+          maybeSingle: async () => ({
+            data: (tabelas[tabela] ?? []).find((l) => f.every(([c, v]) => l[c] === v)) ?? null,
+            error: null,
+          }),
+        };
+        return chain;
+      },
+    };
+    return { supabase: supabase as never, filtros };
+  }
+
+  it("id do agente: usa o próprio id", async () => {
+    const { supabase } = banco({ ai_agents: [{ id: AGENTE, organization_id: ORG }] });
+    const id = await agenteDaEscrita(supabase, ORG, { type: "ai_agent", id: AGENTE } as never);
+    expect(id).toBe(AGENTE);
+  });
+
+  it("id do run (MCP externo): resolve o agente do run, da mesma organização", async () => {
+    const { supabase, filtros } = banco({
+      ai_agent_runs: [{ id: RUN, organization_id: ORG, agent_id: AGENTE }],
+    });
+    expect(await agenteDaEscrita(supabase, ORG, { type: "ai_agent", id: RUN } as never)).toBe(AGENTE);
+    expect(filtros.filter(([, c]) => c === "organization_id").every(([, , v]) => v === ORG)).toBe(true);
+  });
+
+  it("run de outra organização não resolve", async () => {
+    const { supabase } = banco({
+      ai_agent_runs: [{ id: RUN, organization_id: "outra", agent_id: AGENTE }],
+    });
+    expect(await agenteDaEscrita(supabase, ORG, { type: "ai_agent", id: RUN } as never)).toBeNull();
+  });
+
+  it("token ou pessoa: null, sem consultar nada", async () => {
+    const { supabase, filtros } = banco({});
+    expect(await agenteDaEscrita(supabase, ORG, { type: "api_token", id: "t" } as never)).toBeNull();
+    expect(filtros).toEqual([]);
   });
 });

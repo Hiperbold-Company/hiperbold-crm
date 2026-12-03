@@ -579,6 +579,15 @@ const PARES: Array<{
     simbolo: "VELOCIDADES_DA_CAMPANHA",
   },
   {
+    tabela: "campaigns",
+    coluna: "media_mime",
+    // lib/campanhas/imagem.ts → MIMES_DA_IMAGEM_DA_CAMPANHA. Migration 1091: a
+    // rota de upload e o PATCH decidem o tipo pelos bytes; um tipo aceito só no
+    // TypeScript viraria `23514` ao salvar a campanha.
+    arquivo: "lib/campanhas/imagem.ts",
+    simbolo: "MIMES_DA_IMAGEM_DA_CAMPANHA",
+  },
+  {
     tabela: "external_db_connections",
     coluna: "source_mode",
     arquivo: "lib/external-db/types.ts",
@@ -607,6 +616,20 @@ const PARES: Array<{
     // conclusão do envio, com a mensagem já entregue.
     arquivo: "lib/mensagens-agendadas/regras.ts",
     simbolo: "STATUS_DA_AGENDADA",
+  },
+  {
+    tabela: "scheduled_messages",
+    coluna: "recorrencia",
+    // Migration 1056 (fork Hiperbold): a repetição da mensagem agendada.
+    arquivo: "lib/mensagens-agendadas/recorrencia.ts",
+    simbolo: "RECORRENCIAS_DA_AGENDADA",
+  },
+  {
+    tabela: "scheduled_message_envios",
+    coluna: "status",
+    // Migration 1056 (fork Hiperbold): o desfecho de uma ocorrência da série.
+    arquivo: "lib/mensagens-agendadas/recorrencia.ts",
+    simbolo: "STATUS_DO_ENVIO_DA_SERIE",
   },
   {
     tabela: "contacts",

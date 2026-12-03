@@ -15,6 +15,7 @@ import { agrupaTimeline, ehBlocoColapsavel, ehBlocoDeDia } from "@/lib/leads/tim
 import { eventoManualDaAtividade, foiRetroativo, ROTULO_DO_SUBTIPO, type SubtipoDeEventoManual } from "@/lib/leads/evento-manual";
 import { EnvelopeSimple, Note, Phone, UsersThree, WhatsappLogo, DotsThree } from "@/lib/ui/icons";
 import type { TimelineItemView } from "@/lib/types/contacts";
+import { SeloDeIA } from "@/components/leads/SeloDeIA";
 
 interface Props {
   /** O negócio ABERTO: evento de outro negócio do contato ganha a indicação de origem. */
@@ -127,6 +128,11 @@ function Linha({
           item.reason && <p className="mt-0.5 text-xs text-text-muted">{t(item.reason)}</p>
         )}
         <p className="mt-0.5 text-2xs text-text-muted">
+          <SeloDeIA
+            actorKind={item.actor_kind ?? null}
+            agentId={item.actor_agent_id ?? null}
+            agentName={item.actor_agent_name ?? null}
+          />
           {nome} · {quando(item.performed_at, tagDoIdioma)}
           {manual && ` · ${t("registro manual")}`}
         </p>

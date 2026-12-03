@@ -80,6 +80,8 @@ export interface ConversaEmHandoff {
   assigned_to_user_id: string | null;
   assigned_at: string | null;
   bot_silenced_until: string | null;
+  /** Por que a IA saiu (ex.: `interlocutor_automatico`). Opcional: leitores antigos não pedem. */
+  last_handoff_reason?: string | null;
   last_handoff_at: string | null;
   last_outbound_at: string | null;
   status_changed_at: string | null;
@@ -145,6 +147,7 @@ export interface Selecao {
 
 export type MotivoDeNaoDevolver =
   | "sem_prazo"
+  | "robo_do_outro_lado"
   | "nao_esta_com_humano"
   | "status_nao_devolvivel"
   | "sessao_sem_agente"
@@ -157,6 +160,11 @@ export function avaliarDevolucao(
 ): { devolver: true; minutos: number } | { devolver: false; motivo: MotivoDeNaoDevolver } {
   const minutos = sel.prazoPorOrg.get(c.organization_id);
   if (minutos === undefined) return { devolver: false, motivo: "sem_prazo" };
+  // A IA calou porque do outro lado é um robô: devolver por prazo reabriria o
+  // laço robô-robô a cada rodada. Só uma pessoa devolve essa conversa.
+  if (c.last_handoff_reason === "interlocutor_automatico") {
+    return { devolver: false, motivo: "robo_do_outro_lado" };
+  }
   if (!estaComHumanoDuravel(c)) return { devolver: false, motivo: "nao_esta_com_humano" };
   if (!STATUS_DEVOLVIVEIS.has(c.status ?? "")) {
     return { devolver: false, motivo: "status_nao_devolvivel" };

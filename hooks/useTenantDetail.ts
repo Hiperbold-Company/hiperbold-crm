@@ -34,6 +34,7 @@ export interface TenantOrganization {
   // default true); o tipo aceita para fixtures que não o declaram.
   media_retention_enforced: boolean | null;
   dpo_email: string | null;
+  dpo_name: string | null;
   privacy_policy_url: string | null;
 }
 

@@ -57,6 +57,8 @@ function fakeDeps(opcoes: {
     },
     telefonesExistentes: async (_org, variantes) =>
       new Set(variantes.filter((v) => variantesNoBanco.has(v))),
+    // Ninguém apagado a pedido: os casos de LGPD moram em agenda-do-celular-lgpd.test.ts.
+    titularesApagados: async () => ({ apagados: new Set<string>() }),
     upsertContato: async (e) => {
       upserts.push(e);
       if (opcoes.falhaUpsertEm?.includes(e.telefone)) throw new Error("rpc indisponível");

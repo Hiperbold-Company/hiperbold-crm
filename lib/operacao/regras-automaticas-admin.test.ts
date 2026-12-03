@@ -10,6 +10,8 @@ import { ApiError } from "@/lib/api/types";
 
 import {
   alterarRegra,
+  conferirMotivoNoVocabulario,
+  MENSAGEM_FUNIL_DE_OUTRA_EMPRESA,
   MENSAGEM_DA_REGRA_CONVERTIDA,
   type DepsDeRegras,
 } from "./regras-automaticas-admin";
@@ -80,5 +82,50 @@ describe("alterarRegra: religar regra já convertida em automação ligada", () 
     const err = await recusaDe(deps({ code: "23505", message: "duplicate key" }));
     expect(err.status).toBe(500);
     expect(err.code).toBe("internal_error");
+  });
+});
+
+describe("conferirMotivoNoVocabulario: o funil é lido COM a organização (B1)", () => {
+  function bancoDeFunis(funis: Array<{ id: string; organization_id: string; settings?: unknown }>) {
+    const lidas: Array<Record<string, unknown>> = [];
+    const supabase = {
+      from: (tabela: string) => {
+        const filtros: Record<string, unknown> = {};
+        const q = {
+          select: () => q,
+          eq: (c: string, v: unknown) => {
+            filtros[c] = v;
+            return q;
+          },
+          maybeSingle: () => {
+            lidas.push({ tabela, ...filtros });
+            const linha = tabela === "crm_pipelines"
+              ? funis.find((f) => Object.entries(filtros).every(([c, v]) => (f as Record<string, unknown>)[c] === v))
+              : undefined;
+            return Promise.resolve({ data: linha ?? null, error: null });
+          },
+        };
+        return q;
+      },
+    };
+    return { supabase: supabase as unknown as DepsDeRegras["supabase"], lidas };
+  }
+  const acao = (pipeline_id: string) => [{ type: "create_or_move_lead", config: { pipeline_id, lost_reason: "Motivo qualquer" } }];
+  const depsCom = (supabase: DepsDeRegras["supabase"]) =>
+    ({ supabase, admin: {}, organizationId: "org-1", actor: { type: "user", id: "u" }, responsavel: "u", requestId: "r" }) as unknown as DepsDeRegras;
+
+  it("funil de OUTRA organização: 422 e a leitura leva organization_id (nada do vocabulário alheio vaza)", async () => {
+    const { supabase, lidas } = bancoDeFunis([{ id: "f-alheio", organization_id: "org-2", settings: { lost_reasons: ["X"] } }]);
+    const erro = await conferirMotivoNoVocabulario(depsCom(supabase), acao("f-alheio")).catch((e) => e);
+    expect(erro).toBeInstanceOf(ApiError);
+    expect((erro as ApiError).status).toBe(422);
+    expect((erro as ApiError).message).toBe(MENSAGEM_FUNIL_DE_OUTRA_EMPRESA);
+    expect(lidas[0]).toMatchObject({ tabela: "crm_pipelines", organization_id: "org-1" });
+  });
+
+  it("funil de outra organização que não existe também é 422, sem pista de que existe em outra", async () => {
+    const { supabase } = bancoDeFunis([]);
+    const erro = await conferirMotivoNoVocabulario(depsCom(supabase), acao("f-inexistente")).catch((e) => e);
+    expect((erro as ApiError).status).toBe(422);
   });
 });

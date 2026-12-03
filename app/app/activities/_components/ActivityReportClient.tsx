@@ -16,7 +16,9 @@ import {
 import { useT } from "@/hooks/i18n/useT";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useActivityReport } from "@/hooks/reports/useActivityReport";
+import { formatarDuracao } from "@/lib/metrics/desempenho";
 import { useRedesign } from "@/lib/redesign/contexto";
+import { SeloDeIA } from "@/components/leads/SeloDeIA";
 import type {
   LinhaDeAtividade,
   LinhaDeAtor,
@@ -191,9 +193,17 @@ export function ActivityReportClient() {
 
   const { total, resumo, atores, tipos, atividades, truncado, vocabulario } = relatorio;
   const totalDoRelatorio = (
-    <p className="text-sm text-muted-foreground" data-testid="total-de-atividades">
-      {total} {total === 1 ? t("acontecimento") : t("acontecimentos")}
-    </p>
+    <div className="flex flex-col items-end gap-0.5">
+      <p className="text-sm text-muted-foreground" data-testid="total-de-atividades">
+        {total} {total === 1 ? t("acontecimento") : t("acontecimentos")}
+      </p>
+      <p className="text-sm text-muted-foreground" data-testid="tempo-de-resposta">
+        {t("Tempo de resposta")}:{" "}
+        <span className="font-medium tabular-nums text-foreground">
+          {formatarDuracao(relatorio.tempo_resposta_segundos)}
+        </span>
+      </p>
+    </div>
   );
   // Com a chave ligada (e dados), período, atendente e total entram na linha da busca.
   const compacto = redesign && total > 0;
@@ -314,7 +324,10 @@ export function ActivityReportClient() {
                     </span>
                     <MarcadorDeAtor forma={i.atorForma} />
                     <span className="font-medium">{i.rotulo}</span>
-                    <span className="text-xs text-muted-foreground">{i.atorNome}</span>
+                    <span className="text-xs text-muted-foreground">
+                      <SeloDeIA actorKind={i.atorKind} agentId={i.agenteId} agentName={i.agenteNome} />
+                      {i.atorNome}
+                    </span>
                     {/* O "e daí" da linha: daqui se chega ao negócio. Um
                         relatório que só lista é decorativo. */}
                     {i.negocioId && (

@@ -46,11 +46,13 @@ const PAGINAS = {
 } as const;
 
 /** O que o v49 pede de cada página, só com o que o produto já tem. */
-const ESPERADO: Record<keyof typeof PAGINAS, { tom: string; titulo: string; principal: RegExp; secundaria: RegExp }> = {
-  "403": { tom: "aviso", titulo: "Você não tem acesso a esta tela", principal: /voltar ao início/i, secundaria: /voltar à página anterior/i },
-  "404": { tom: "info", titulo: "Não achamos esta página", principal: /ir para o início/i, secundaria: /voltar à página anterior/i },
-  "500": { tom: "erro", titulo: "Algo deu errado do nosso lado", principal: /tentar de novo/i, secundaria: /ir para o início/i },
-  "503": { tom: "aviso", titulo: "Estamos em manutenção", principal: /atualizar a página/i, secundaria: /ir para o início/i },
+const ESPERADO: Record<keyof typeof PAGINAS, { tom: string; rotulo: string; titulo: string; principal: RegExp; secundaria: RegExp }> = {
+  // 403, 404 e 500 nomeiam o erro em palavras no rótulo ("sem permissão",
+  // "página não encontrada", "erro interno"), não só o código.
+  "403": { tom: "aviso", rotulo: "403 — Sem permissão", titulo: "Você não tem acesso a esta tela", principal: /voltar ao início/i, secundaria: /voltar à página anterior/i },
+  "404": { tom: "info", rotulo: "404 — Página não encontrada", titulo: "Não achamos esta página", principal: /ir para o início/i, secundaria: /voltar à página anterior/i },
+  "500": { tom: "erro", rotulo: "500 — Erro interno", titulo: "Algo deu errado do nosso lado", principal: /tentar de novo/i, secundaria: /ir para o início/i },
+  "503": { tom: "aviso", rotulo: "Erro 503", titulo: "Estamos em manutenção", principal: /atualizar a página/i, secundaria: /ir para o início/i },
 };
 
 async function html(codigo: keyof typeof PAGINAS) {
@@ -80,7 +82,7 @@ describe("onda 2 — páginas de sistema, chave LIGADA", () => {
     const icone = container.querySelector('[data-rd-sistema="icone"]');
     expect(icone?.getAttribute("data-tom")).toBe(e.tom);
     expect(icone?.getAttribute("aria-hidden")).toBe("true");
-    expect(container.querySelector('[data-rd-sistema="rotulo"]')?.textContent).toBe(`Erro ${codigo}`);
+    expect(container.querySelector('[data-rd-sistema="rotulo"]')?.textContent).toBe(e.rotulo);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(e.titulo);
     expect(container.querySelectorAll('[data-rd-sistema="texto"]').length).toBe(2);
 
@@ -116,7 +118,7 @@ describe("onda 2 — páginas de sistema, chave LIGADA", () => {
     h.idioma = "en";
     render(await NotFound());
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("We couldn't find this page");
-    expect(screen.getByText("Error 404")).toBeTruthy();
+    expect(screen.getByText("404 — Page not found")).toBeTruthy();
   });
 });
 

@@ -18,6 +18,7 @@ import {
   verifyInboundWebhookSignature,
   type InboundWebhookInput,
 } from "@/lib/channels/inbound";
+import { ehLoteDoHistorico } from "@/lib/channels/meta/historico-captura";
 import { logger } from "@/lib/logger";
 
 export async function processarEntradaDoCanal(
@@ -28,9 +29,11 @@ export async function processarEntradaDoCanal(
     headers: Headers;
     secret: string | null;
     requestId: string;
+    /** Token do caminho (rota por sessão): nenhum cabeçalho arquivado pode conter o valor (D-249 item 5). */
+    tokenDoCaminho?: string | null;
   },
 ): Promise<Response> {
-  const { sessao, rawBody, secret, requestId } = entrada;
+  const { sessao, rawBody, secret, requestId, tokenDoCaminho } = entrada;
   const req = { headers: entrada.headers };
   // ─── A assinatura é conferida ANTES de o corpo ir para o arquivo ───────────
   //
@@ -56,6 +59,7 @@ export async function processarEntradaDoCanal(
       rawBody: "",
       corpoOmitido: { motivo: "assinatura recusada", bytes: Buffer.byteLength(rawBody, "utf8") },
       headers: req.headers,
+      segredos: [tokenDoCaminho],
     });
     await fecharArquivoDoWebhook(admin, arquivoDaRecusa, {
       status: "error",
@@ -78,12 +82,21 @@ export async function processarEntradaDoCanal(
   //
   // Se o processo morrer no meio — exceção, OOM, deploy no instante errado — o
   // payload continua gravado, que é justamente quando alguém vai querer lê-lo.
+  //
+  // Exceção: o lote do HISTÓRICO do app (campo `history`, D-172) é conversa crua de meses, já
+  // guardado em `meta_historico_lotes` (que esvazia e poda). Arquivá-lo aqui também seria uma
+  // segunda cópia sem prazo: vai só o tamanho e o motivo, como na assinatura recusada.
+  const loteDeHistorico = ehLoteDoHistorico(rawBody);
   const arquivo = await abrirArquivoDoWebhook(admin, {
     organizationId: sessao.organization_id,
     channelSessionId: sessao.id,
     provider: sessao.provider,
-    rawBody,
+    rawBody: loteDeHistorico ? "" : rawBody,
+    ...(loteDeHistorico
+      ? { corpoOmitido: { motivo: "lote do histórico do app", bytes: Buffer.byteLength(rawBody, "utf8") } }
+      : {}),
     headers: req.headers,
+    segredos: [tokenDoCaminho],
   });
 
   if (
@@ -124,7 +137,9 @@ export async function processarEntradaDoCanal(
       return ok(r.body, { requestId });
     }
 
-    const status = r.code === "unauthorized" ? 401 : 400;
+    // `captura_falhou` (lote do histórico do app que não foi gravado, D-172): 503 para o provedor
+    // reentregar — o lote não volta de outro jeito.
+    const status = r.code === "unauthorized" ? 401 : r.code === "captura_falhou" ? 503 : 400;
     await fecharArquivoDoWebhook(admin, arquivo, {
       status: "error",
       // `false` SÓ quando a recusa foi por assinatura. Um payload bem assinado

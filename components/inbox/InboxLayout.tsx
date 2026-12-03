@@ -1010,7 +1010,15 @@ export function InboxLayout({
         ref={listaRef}
         data-rd-chat={rd("lista")}
         className={cn(
+          /* A reserva no fim da lista acompanha o botão flutuante "Nova
+             conversa" (#5465): a MESMA conta do `bottom` dele em
+             `PainelIniciarConversa` (safe-area + `--rodape-ocupado` + 1rem) mais
+             a altura do botão no celular (`h-11`, 2.75rem). Sem ela o último
+             cartão ficava embaixo do botão e o toque abria conversa em vez de
+             conversa nova. */
           "h-full min-h-0 flex-col border-r border-border md:flex",
+          !rd("lista") &&
+            "max-md:pb-[calc(env(safe-area-inset-bottom)+var(--rodape-ocupado,0px)+1rem+2.75rem)]",
           colunas.lista,
         )}
       >

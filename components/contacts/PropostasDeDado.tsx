@@ -6,6 +6,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 /**
  * O QUE A IA OUVIU E ESPERA UMA PESSOA CONFIRMAR (spec 17 §4b).
@@ -52,6 +53,26 @@ function valorParaExibir(campo: string, valor: string): string {
   return campo === "birthdate" ? valor.split("-").reverse().join("/") : valor;
 }
 
+/**
+ * O botão de quem TROCA um valor que já está na ficha diz o que acontece ("Trocar o e-mail"), em vez
+ * do "Está certo, salvar" de quem preenche um campo vazio. Frase literal por campo (a i18n não aceita
+ * variável); campo sem frase própria fica com o botão de sempre.
+ */
+function rotuloDoBotaoDeTroca(campo: string, t: (texto: string) => string): string | null {
+  switch (campo) {
+    case "email":
+      return t("Trocar o e-mail");
+    case "name":
+      return t("Trocar o nome");
+    case "phone_number":
+      return t("Trocar o telefone");
+    case "birthdate":
+      return t("Trocar a data de nascimento");
+    default:
+      return null;
+  }
+}
+
 interface Props {
   contactId: string;
   /** Só quem pode editar a ficha pode decidir. Abaixo disso, nem renderiza. */
@@ -62,6 +83,8 @@ interface Props {
 
 export function PropostasDeDado({ contactId, podeDecidir, aoDecidir }: Props) {
   const t = useT();
+  const redesign = useRedesign();
+  const rd = (papel: string) => (redesign ? papel : undefined);
   const [itens, setItens] = useState<Proposta[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -116,12 +139,12 @@ export function PropostasDeDado({ contactId, podeDecidir, aoDecidir }: Props) {
   if (!podeDecidir && (itens === null || itens.length === 0)) return null;
 
   return (
-    <Card className="border-warning-fg/30 bg-warning-bg/40 p-4">
-      <div className="mb-3 flex items-center gap-2">
+    <Card className="border-warning-fg/30 bg-warning-bg/40 p-4" data-rd-proposta={rd("cartao")}>
+      <div className="mb-3 flex items-center gap-2" data-rd-proposta={rd("cabecalho")}>
         <h2 className="text-sm font-semibold">{t("O assistente ouviu isto na conversa")}</h2>
         <Badge variant="warning">{itens?.length ?? 0} {t("aguardando você")}</Badge>
       </div>
-      <p className="mb-3 text-xs text-muted-foreground">
+      <p className="mb-3 text-xs text-muted-foreground" data-rd-proposta={rd("ajuda")}>
         {t("Nada foi salvo ainda. Confira o que a pessoa escreveu e decida.")}
       </p>
 
@@ -129,23 +152,35 @@ export function PropostasDeDado({ contactId, podeDecidir, aoDecidir }: Props) {
 
       <ul className="space-y-3">
         {(itens ?? []).map((p) => (
-          <li key={p.id} className="rounded-md border bg-background p-3">
+          <li key={p.id} className="rounded-md border bg-background p-3" data-rd-proposta={rd("item")}>
             <div className="flex flex-wrap items-baseline gap-2">
-              <span className="text-xs uppercase tracking-wide text-muted-foreground">
+              <span className="text-xs uppercase tracking-wide text-muted-foreground" data-rd-proposta={rd("campo")}>
                 {t(NOME_DO_CAMPO[p.campo] ?? p.campo)}
               </span>
-              <span className="font-medium">{valorParaExibir(p.campo, p.valor_proposto)}</span>
-              {/* O valor atual fica à vista: sem ele, "confirmar" não diz o que
-                  vai ser substituído. */}
-              {p.valor_anterior && (
-                <span className="text-xs text-muted-foreground">
-                  ({t("hoje:")} {valorParaExibir(p.campo, p.valor_anterior)})
+              {/* TROCA: o valor atual fica à vista ANTES do novo ("Hoje: x → Novo: y");
+                  sem ele, "confirmar" não diz o que vai ser substituído. */}
+              {p.valor_anterior ? (
+                <>
+                  <span className="text-xs text-muted-foreground" data-rd-proposta={rd("antes")}>
+                    {t("Hoje:")} <span>{valorParaExibir(p.campo, p.valor_anterior)}</span>
+                  </span>
+                  <span aria-hidden="true" className="text-xs text-muted-foreground">
+                    →
+                  </span>
+                  <span className="font-medium" data-rd-proposta={rd("novo")}>
+                    <span className="text-xs font-normal text-muted-foreground">{t("Novo:")}</span>{" "}
+                    <span>{valorParaExibir(p.campo, p.valor_proposto)}</span>
+                  </span>
+                </>
+              ) : (
+                <span className="font-medium" data-rd-proposta={rd("novo")}>
+                  {valorParaExibir(p.campo, p.valor_proposto)}
                 </span>
               )}
             </div>
 
             {p.trecho && (
-              <blockquote className="mt-2 border-l-2 pl-3 text-sm text-muted-foreground">
+              <blockquote className="mt-2 border-l-2 pl-3 text-sm text-muted-foreground" data-rd-proposta={rd("trecho")}>
                 “{p.trecho}”
               </blockquote>
             )}
@@ -157,7 +192,9 @@ export function PropostasDeDado({ contactId, podeDecidir, aoDecidir }: Props) {
                   disabled={ocupado === p.id}
                   onClick={() => void decidir(p.id, "accept")}
                 >
-                  {ocupado === p.id ? t("Salvando…") : t("Está certo, salvar")}
+                  {ocupado === p.id
+                    ? t("Salvando…")
+                    : (p.valor_anterior ? rotuloDoBotaoDeTroca(p.campo, t) : null) ?? t("Está certo, salvar")}
                 </Button>
                 <Button
                   size="sm"

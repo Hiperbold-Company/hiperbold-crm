@@ -25,10 +25,14 @@ import {
   conferirTetoDePendentes,
   inserirAgendada,
   lerConversaDoAgendamento,
+  lerFusoDaOrganizacao,
   listarAgendadasDaConversa,
   MENSAGEM_MODELO_NAO_APROVADO,
+  MENSAGEM_REPETICAO_INVALIDA,
   modeloAprovadoDaConexao,
+  montarSerie,
   type LinhaDaAgendada,
+  type SerieParaGravar,
 } from "@/lib/mensagens-agendadas/servidor";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -115,7 +119,21 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
     modelo = conferido.valor;
   }
 
-  const teto = await conferirTetoDePendentes(servico, { organizationId: org.orgId, conversationId: id, userId: user.id });
+  // A SÉRIE (migration 1056): começa no horário escolhido, em hora de parede
+  // no fuso da organização. Uma série ocupa UMA vaga do teto de pendentes.
+  let serie: SerieParaGravar | null = null;
+  if (input.repeticao && input.repeticao.recorrencia !== "nenhuma") {
+    const montada = montarSerie(input.repeticao, sendAt, await lerFusoDaOrganizacao(servico, org.orgId));
+    if (!montada.ok) return fail("repeticao_invalida", t(MENSAGEM_REPETICAO_INVALIDA), 422, { requestId });
+    serie = montada.serie;
+  }
+
+  const teto = await conferirTetoDePendentes(servico, {
+    organizationId: org.orgId,
+    conversationId: id,
+    userId: user.id,
+    serie: serie !== null,
+  });
   if (!teto.ok) return falhaInterna("internal_error", teto.erro, { requestId });
   if (teto.valor) return fail(teto.valor.codigo, t(teto.valor.mensagem), 422, { requestId });
 
@@ -127,6 +145,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
       body: input.body,
       sendAt,
       modelo,
+      serie,
       agora,
     });
     if (!gravada.ok) throw gravada.erro;
@@ -138,7 +157,12 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
       resourceId: gravada.valor.id,
       requestId,
       // Sem o texto: o audit diz o que aconteceu, não guarda a conversa.
-      metadata: { conversation_id: id, send_at: gravada.valor.send_at, com_modelo: modelo !== null },
+      metadata: {
+        conversation_id: id,
+        send_at: gravada.valor.send_at,
+        com_modelo: modelo !== null,
+        recorrencia: serie?.recorrencia ?? "nenhuma",
+      },
     });
     return { resposta: gravada.valor, status: 201 };
   };

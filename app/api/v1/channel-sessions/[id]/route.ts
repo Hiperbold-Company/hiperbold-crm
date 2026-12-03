@@ -559,10 +559,16 @@ export async function DELETE(
   // role (gatilho da migration 9093): por fora desta rota, o número ficaria na
   // conta da instalação sem passar por `desfazerNoProvedor`. A credencial do
   // número oficial (`meta_token_encrypted`, zerada acima) também só é gravada
-  // pelo service role (migration 9104). O filtro de organização abaixo é o
-  // mesmo nos dois clientes, resolvido da sessão.
+  // pelo service role (migration 9104). O token do caminho do webhook
+  // (`webhook_path_token`, rotacionado acima) também, quando a linha FICA
+  // (arquivamento): a sessão do PostgREST não grava o roteamento do webhook
+  // (migration 1080, D-240); no DELETE a linha some e o gatilho não se aplica. O filtro de
+  // organização abaixo é o mesmo nos dois clientes, resolvido da sessão, e o
+  // papel (admin) e o segundo fator já foram conferidos no começo da rota.
   const escritor =
-    session.zernio_credencial_da_instalacao === true || "meta_token_encrypted" in patch
+    session.zernio_credencial_da_instalacao === true ||
+    "meta_token_encrypted" in patch ||
+    (arquivar && "webhook_path_token" in patch)
       ? createAdminClient()
       : supabase;
   if (criadaPeloCrm) {

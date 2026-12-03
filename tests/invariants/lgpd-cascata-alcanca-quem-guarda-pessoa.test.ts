@@ -76,6 +76,13 @@ const DIVIDA_LGPD_CONHECIDA: Record<string, string> = {
     "estão aqui, as duas também já cobertas por trigger. Sai no dia em que " +
     "`tabelasNaCascata()` passar a derivar do catálogo também os triggers de " +
     "`contacts`, ou no dia em que a função ganhar o passo.",
+  ai_tool_confirmations:
+    "Migration 1049 (fork Hiperbold, Leva 4). Guarda os argumentos que a IA mandou para a " +
+    "ferramenta à espera de confirmação, que podem nomear a pessoa. " +
+    "⚠️ ELA JÁ ESTÁ PROTEGIDA: o trigger `trg_contacts_anonimizado_apaga_confirmacoes_de_ferramenta` " +
+    "APAGA as linhas do contato na virada de is_anonymized (mesmo desenho da 0806), e " +
+    "`tests/invariants/leva4-confirmacao-nas-ferramentas.test.ts` prova o efeito. A entrada existe " +
+    "só porque ESTE instrumento lê UMA função e não enxerga trigger — a mesma razão de crm_tasks.",
   webhook_lead_captures:
     "captured_name, captured_email e captured_phone — o payload cru de captação. " +
     "A própria migration 0174 escreveu que 'o cascade de anonimização precisa alcançar esta tabela' " +

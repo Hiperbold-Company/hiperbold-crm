@@ -43,6 +43,7 @@ import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
 import { phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { recusarEscritaEmModoLeitura } from "@/lib/billing/assinatura/recusa-de-escrita";
 import { logger } from "@/lib/logger";
+import { abrirLoteDeContatos, fecharLoteDeContatos } from "@/lib/contacts/lote-de-importacao";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -206,7 +207,21 @@ export async function POST(req: NextRequest): Promise<Response> {
     candidatos.push({ linha, contato: parsed.data as Record<string, unknown> });
   }
 
+  // Histórico (aba "Importações"): o lote nasce aqui, com o arquivo já aceito.
+  // Acessório: falhar ao gravá-lo só deixa o histórico sem a linha.
+  const loteId = await abrirLoteDeContatos({
+    organizationId: orgId,
+    userId: user.id,
+    filename: nome,
+    totalRows: dataRows.length,
+  });
+
   if (candidatos.length === 0) {
+    await fecharLoteDeContatos({
+      organizationId: orgId,
+      batchId: loteId,
+      contadores: { total: dataRows.length, criadas: 0, falhas: errors.length, conflitos: 0 },
+    });
     const resumo: ImportSummary = {
       total_linhas: dataRows.length,
       imported: 0,
@@ -418,6 +433,17 @@ export async function POST(req: NextRequest): Promise<Response> {
         if (error) console.error("[contacts.import] emit_event failed", error.message);
       });
   }
+
+  await fecharLoteDeContatos({
+    organizationId: orgId,
+    batchId: loteId,
+    contadores: {
+      total: dataRows.length,
+      criadas: imported,
+      falhas: errors.length,
+      conflitos: skippedDuplicates,
+    },
+  });
 
   await audit({
     action: "contacts.imported",

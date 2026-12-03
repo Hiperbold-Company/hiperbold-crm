@@ -31,7 +31,13 @@ export const redesignNaRequisicao = cache(async (): Promise<boolean> => {
     // deslogar a pessoa depois. Nelas vale só a chave geral. Sem o cabeçalho do
     // proxy (`x-pathname`, sempre gravado por ele), não dá para saber: desligado.
     const caminho = (await headers()).get("x-pathname");
-    if (!caminho || isPublicPath(caminho)) return false;
+    if (!caminho) return false;
+    // Só as telas do CRM (/app) seguem a opção por empresa. Todo o resto — a
+    // área da Plataforma (/admin, só do dono da instalação), login, cadastro,
+    // esqueci a senha, pagamento e as páginas públicas — fica SEMPRE no novo
+    // visual (decisão do dono do produto, 30/11/2026).
+    if (!dentroDoCrm(caminho)) return true;
+    if (isPublicPath(caminho)) return false;
 
     const user = await loadAuthUser();
     if (!user) return false;
@@ -53,6 +59,11 @@ export const redesignNaRequisicao = cache(async (): Promise<boolean> => {
     return false;
   }
 });
+
+/** /app e tudo abaixo dele: as telas do CRM (não confunde com /aplicativo). */
+export function dentroDoCrm(caminho: string): boolean {
+  return caminho === "/app" || caminho.startsWith("/app/");
+}
 
 /** A regra pura da empresa: só `settings.redesign.ligado === true` liga. */
 export function redesignDaEmpresa(settings: unknown): boolean {

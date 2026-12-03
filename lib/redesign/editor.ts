@@ -28,7 +28,13 @@ export type PecaDoEditor =
   | "titulo"
   | "resumo"
   | "ramos"
-  | "erro";
+  | "erro"
+  // fase 16: a regra «Tarefa criada neste fluxo» no formulário da condição
+  | "tarefa"
+  | "tarefa-item-apoio"
+  | "tarefa-vazia"
+  | "tarefa-solta"
+  | "tarefa-ajuda";
 
 export type MarcaDoEditor = (peca: PecaDoEditor) => PecaDoEditor | undefined;
 

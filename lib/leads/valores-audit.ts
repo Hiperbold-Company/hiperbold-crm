@@ -15,8 +15,9 @@
  *   - `ai.budget_limit_changed` grava `enforcement_mode`,
  *     `monthly_limit_cents` e `alarm_threshold_pct` como `{ antes, depois }`
  *     (app/api/v1/ai/budget/route.ts);
- *   - `contact.field_confirmed` grava `old_value` / `new_value`
- *     (app/api/v1/contacts/[id]/proposals/[proposal_id]/route.ts).
+ *   - `contact.updated` grava `old_<campo>` / `new_<campo>` dos campos da L-06
+ *     (app/api/v1/contacts/_handler.ts). (`contact.field_confirmed` gravava o
+ *     par e deixou de gravar: era cópia do mesmo dado, fora do alcance da LGPD.)
  *
  * ─── Por que a lista é FECHADA, e branca em vez de preta ────────────────────
  * `api_audit_log` é append-only para os papéis do PostgREST (migration 0258) e

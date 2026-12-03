@@ -39,7 +39,18 @@ import {
   variaveisIncompletas,
   type EscolhaDoModelo,
 } from "../_components/ModeloDaCampanha";
+import {
+  TipoDaCampanha,
+  tipoDoProvider,
+  type TipoDeCampanha,
+} from "../_components/TipoDaCampanha";
+import { IntervaloDaCampanha, type ValoresDoIntervalo } from "../_components/IntervaloDaCampanha";
 import { VelocidadeDaCampanha, type Velocidade } from "../_components/VelocidadeDaCampanha";
+
+const INTERVALO_VAZIO: { valores: ValoresDoIntervalo; valido: boolean } = {
+  valores: { intervalo_segundos: null, intervalo_variacao_segundos: 0 },
+  valido: true,
+};
 
 export function NovaCampanha() {
   const t = useT();
@@ -57,7 +68,8 @@ export function NovaCampanha() {
   const [semInteracao, setSemInteracao] = useState("");
   const [limite, setLimite] = useState("100");
   const [texto, setTexto] = useState("");
-  const [intervalo, setIntervalo] = useState("");
+  // Intervalo em minutos (componente), guardado em segundos. Vazio = ritmo do número.
+  const [intervalo, setIntervalo] = useState<{ valores: ValoresDoIntervalo; valido: boolean }>(INTERVALO_VAZIO);
   const [janelaInicio, setJanelaInicio] = useState("");
   const [janelaFim, setJanelaFim] = useState("");
   const [tetoDiario, setTetoDiario] = useState("");
@@ -70,6 +82,33 @@ export function NovaCampanha() {
   const [etapaDoPublico, setEtapaDoPublico] = useState("");
   const [modelo, setModelo] = useState<EscolhaDoModelo | null>(null);
   const [velocidade, setVelocidade] = useState<Velocidade>("gradual");
+
+  // "Por onde enviar": o tipo filtra a lista de números pelo modo de campanha de
+  // cada um (a mesma regra do servidor, `modoDeCampanhaDoCanal`). Sem número de
+  // nenhum dos dois tipos o passo some e o aviso de "nenhum número" segue valendo.
+  const [tipoEscolhido, setTipoEscolhido] = useState<TipoDeCampanha | null>(null);
+  const todosOsCanais = canais.data ?? [];
+  const contagem = {
+    oficial: todosOsCanais.filter((c) => tipoDoProvider(c.provider) === "oficial").length,
+    naoOficial: todosOsCanais.filter((c) => tipoDoProvider(c.provider) === "nao_oficial").length,
+  };
+  const comTipos = contagem.oficial + contagem.naoOficial > 0;
+  const tipo: TipoDeCampanha =
+    tipoEscolhido ?? (contagem.naoOficial === 0 && contagem.oficial > 0 ? "oficial" : "nao_oficial");
+  const canaisDoTipo = comTipos
+    ? todosOsCanais.filter((c) => tipoDoProvider(c.provider) === tipo)
+    : todosOsCanais;
+
+  function trocarTipo(novo: TipoDeCampanha) {
+    const doNovo = todosOsCanais.filter((c) => tipoDoProvider(c.provider) === novo);
+    setTipoEscolhido(novo);
+    // O intervalo é só do não oficial: trocar de tipo recomeça em branco.
+    setIntervalo(INTERVALO_VAZIO);
+    // O número e o modelo do outro tipo não valem aqui; um número só já fica escolhido.
+    setCanal(doNovo.length === 1 ? doNovo[0]!.id : "");
+    setModelo(null);
+    setExtras([]);
+  }
 
   // O que o número escolhido aceita: texto livre (QR) ou modelo aprovado
   // (oficial). Quem decide é o servidor, pela capability do canal.
@@ -118,7 +157,9 @@ export function NovaCampanha() {
     canal !== "" &&
     (ehOficial ? modeloPronto : texto.trim() !== "") &&
     temCriterio &&
-    (baseLegal !== "legitimate_interest" || liaRef.trim() !== "");
+    (baseLegal !== "legitimate_interest" || liaRef.trim() !== "") &&
+    // No oficial não há intervalo; no não oficial o Salvar trava com intervalo inválido.
+    (ehOficial || intervalo.valido);
 
   async function salvar() {
     const criada = await criar.mutateAsync({
@@ -135,8 +176,13 @@ export function NovaCampanha() {
       base_legal: baseLegal,
       lia_ref: liaRef.trim() || null,
       audience_filter: filtro,
-      // Na rápida o intervalo não vale (a rajada tem o próprio espaçamento).
-      intervalo_segundos: intervalo && !rapida ? Number(intervalo) : null,
+      // Intervalo só no número não oficial (o oficial segue o ritmo do número).
+      ...(ehOficial
+        ? { intervalo_segundos: null }
+        : {
+            intervalo_segundos: intervalo.valores.intervalo_segundos,
+            intervalo_variacao_segundos: intervalo.valores.intervalo_variacao_segundos,
+          }),
       velocidade: rapida ? "rapida" : "gradual",
       janela_inicio_hora: janelaInicio ? Number(janelaInicio) : null,
       janela_fim_hora: janelaFim ? Number(janelaFim) : null,
@@ -158,6 +204,13 @@ export function NovaCampanha() {
           {t("Isto cria um rascunho. Nada é enviado antes de você preparar a lista e iniciar.")}
         </p>
       </header>
+
+      {comTipos && (
+        <Card className="space-y-3 p-4">
+          <h2 className="font-medium">{t("Por onde enviar")}</h2>
+          <TipoDaCampanha valor={tipo} contagem={contagem} onChange={trocarTipo} />
+        </Card>
+      )}
 
       <Card className="space-y-4 p-4">
         <h2 className="font-medium">{t("Informações")}</h2>
@@ -183,7 +236,7 @@ export function NovaCampanha() {
             }}
           >
             <option value="">{t("Escolha um número")}</option>
-            {(canais.data ?? []).map((c) => (
+            {canaisDoTipo.map((c) => (
               <option key={c.id} value={c.id}>
                 {channelLabel(c, t)}
               </option>
@@ -203,7 +256,7 @@ export function NovaCampanha() {
             )}
           </p>
         )}
-        {!ehOficial && (canais.data ?? []).length > 1 && (
+        {!ehOficial && canaisDoTipo.length > 1 && (
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">{t("Falar também por estes números")}</legend>
             <p className="text-sm text-muted-foreground">
@@ -211,7 +264,7 @@ export function NovaCampanha() {
                 "A campanha reveza entre os números marcados, escolhendo a cada envio o que tem mais folga no teto do dia. Quem já conversa com você por um deles recebe por esse mesmo, para não chegar de um número desconhecido.",
               )}
             </p>
-            {(canais.data ?? [])
+            {canaisDoTipo
               .filter((c) => c.id !== canal)
               .map((c) => (
                 <label key={c.id} className="flex items-center gap-2 text-sm">
@@ -533,15 +586,12 @@ export function NovaCampanha() {
           )}
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          {!rapida && (
-            <div className="space-y-2">
-              <Label htmlFor="intervalo">{t("Intervalo mínimo entre mensagens (segundos)")}</Label>
-              <Input
-                id="intervalo"
-                type="number"
-                min={1}
-                value={intervalo}
-                onChange={(e) => setIntervalo(e.target.value)}
+          {!ehOficial && (
+            <div className="sm:col-span-2">
+              <IntervaloDaCampanha
+                intervaloSegundos={intervalo.valores.intervalo_segundos}
+                variacaoSegundos={intervalo.valores.intervalo_variacao_segundos}
+                onChange={(valores, valido) => setIntervalo({ valores, valido })}
               />
             </div>
           )}

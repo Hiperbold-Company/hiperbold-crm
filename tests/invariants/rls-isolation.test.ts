@@ -706,6 +706,17 @@ beforeAll(() => {
             (organization_id, conversation_id, contact_id, channel_session_id, body, send_at)
           values (v_org, v_conv, v_contact, v_sess, 'rls invariant agendada', now() + interval '1 day');
         end if;
+
+        -- migration 1056 (fork Hiperbold): o histórico da mensagem agendada que
+        -- se repete. Leitura pela régua da conversa; escrita só do servidor.
+        if not exists (select 1 from public.scheduled_message_envios where organization_id = v_org) then
+          insert into public.scheduled_message_envios
+            (organization_id, scheduled_message_id, conversation_id, prevista_para, status, motivo)
+          select v_org, s.id, s.conversation_id, now() - interval '1 day', 'enviada', null
+            from public.scheduled_messages s
+           where s.organization_id = v_org
+           limit 1;
+        end if;
       end loop;
     end
     $seed$;
@@ -934,6 +945,9 @@ export const TABLES = [
   // migration 1017 (fork Hiperbold) — mensagem agendada no chat: o texto que
   // a empresa vai mandar. Leitura por organização; escrita só do servidor.
   "scheduled_messages",
+  // migration 1056 (fork Hiperbold) — o desfecho de cada ocorrência da mensagem
+  // agendada que se repete. Leitura pela régua da conversa; escrita só do servidor.
+  "scheduled_message_envios",
   // ⚠️ `cobranca_assinaturas` (migration 0583) NÃO entra nesta lista, pelo mesmo
   // motivo de `webhook_lead_captures`: a leitura é só do `admin` e o usuário
   // semeado aqui é `agent`, então o controle positivo falharia por ACERTO. A

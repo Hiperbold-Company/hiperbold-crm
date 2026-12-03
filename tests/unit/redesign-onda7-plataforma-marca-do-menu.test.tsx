@@ -11,6 +11,7 @@ import { MarcaDaInstalacaoProvider } from "@/lib/branding/contexto";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 import { ThemeProvider } from "@/lib/theme";
 
+vi.mock("@/hooks/useAdminDashboardResumo", () => ({ useAdminDashboardResumo: () => ({ data: undefined }) }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/admin/tenants" }));
 window.matchMedia = vi.fn().mockImplementation((query: string) => ({
   matches: false,

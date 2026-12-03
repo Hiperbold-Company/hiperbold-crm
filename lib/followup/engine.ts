@@ -1,5 +1,8 @@
 import type { VariaveisDoModelo } from "@/lib/channels/meta/variaveis-do-fluxo";
+import { instanteDoBanco } from "@/lib/tempo/agora";
 import type { JobClaim } from "@/lib/agent-engine/queue/claim";
+import { negocioDaExecucao } from "@/lib/automacoes/fatos";
+import { motivoDoNegocioPerdido } from "@/lib/leads/motivo-da-perda";
 import { assertAgendaEffectSupabase } from "@/lib/agenda/efeito";
 import { AgendaPuladoError } from "@/lib/agenda/escolha-no-envio";
 import { escolhaDoFluxo } from "@/lib/agenda/escolha-no-envio-leitura";
@@ -58,6 +61,7 @@ import { interpolarDestino, persistirRespostaFollowupSupabase } from "./persisti
 import { funilUnicoDasEtapas, idsDeEtapaCitados } from "./etapas-citadas";
 import { desvioAntesDoEnvio } from "./condicao-antes-do-envio";
 import { criarTarefaInterna as criarTarefaNoCrm } from "@/lib/tarefas/criar-tarefa";
+import { ORIGEM_FLUXO_DE_FOLLOWUP } from "@/lib/tarefas/vocabulario-de-origem";
 import { moveLeadHandler } from "@/app/api/v1/leads/_handler";
 import type { HandlerCtx } from "@/lib/api/handlers/types";
 import { ApiError } from "@/lib/api/types";
@@ -112,6 +116,13 @@ const MAX_STEPS = TETO_DE_PASSOS_DO_MOTOR;
 const CLAIM_LEASE_SECONDS = 120;
 const DEFAULT_CLAIM_LIMIT = 20;
 const MAX_ERROR_LEN = 300;
+
+const FORMA_DE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** O id do negócio da execução, só quando tem forma de uuid (o tipo de `crm_leads.id`). */
+function negocioComFormaDeUuid(id: string | null): string | null {
+  return id !== null && FORMA_DE_UUID.test(id) ? id : null;
+}
 
 export interface EnrollmentPatch {
   status?: EnrollmentStatus;
@@ -194,9 +205,20 @@ export interface AdminClient {
    * Ausente/`null` = o comportamento de antes (o card de `updated_at` mais
    * recente, de qualquer funil), que é o que todo falso de teste exercita.
    */
-  loadLeadFacts(orgId: string, contactId: string, pipelineId?: string | null): Promise<{
+  /**
+   * `leadId`: o negócio DA EXECUÇÃO (`vars._lead_id`), quando a inscrição o conhece. Hoje só o motivo
+   * da perda o usa — a condição «Motivo da perda» pergunta pelo negócio que disparou o fluxo, e só
+   * cai no card mais recente quando não há (ou quando ele não é deste contato/organização).
+   */
+  loadLeadFacts(orgId: string, contactId: string, pipelineId?: string | null, leadId?: string | null): Promise<{
     lead_stage: string | null;
     tags: string[];
+    /**
+     * O motivo da perda do negócio, para a condição «Motivo da perda». `null` quando o negócio não
+     * está PERDIDO (aberto, ganho ou reaberto: a coluna pode ter sobrado de uma perda desfeita) ou não
+     * tem motivo. Opcional no adaptador de teste: ausente é ausência, e o motor responde `false`.
+     */
+    lost_reason?: string | null;
     contact_name?: string | null;
     custom_fields?: Record<string, unknown>;
   }>;
@@ -258,9 +280,22 @@ export interface AdminClient {
     organization_id: string;
     contact_id: string;
     enrollment_id: string;
+    /**
+     * O nó `internal_task` que criou a tarefa (#5345). Vai para
+     * `crm_tasks.followup_node_id`, ao lado da inscrição: é a chave que a
+     * condição `task_status` consulta para saber se A TAREFA DESTE NÓ foi concluída.
+     */
+    node_id: string;
     /** O config do nó, já validado pelo `flowGraphSchema.parse`. */
     config: Extract<FlowNode, { type: "internal_task" }>["config"];
   }): Promise<void>;
+  /**
+   * Os status das tarefas que ESTE fluxo criou, por id do nó `internal_task`
+   * (#5345). Opcional, como os demais avisos deste adaptador: sem ele a
+   * regra `task_status` responde FALSO (e a condição segue a saída «Não»), e o
+   * tick roda igual. Só é chamado quando o grafo pergunta.
+   */
+  loadTarefasDoFluxo?(orgId: string, enrollmentId: string): Promise<Record<string, string>>;
   /**
    * Nó `move_lead` (#2065): move o card para outra etapa. Mesma razão de
    * `criarTarefaInterna` — opcional, o tick nunca trava; omitida, o nó AVANÇA
@@ -843,6 +878,7 @@ async function applyResult(
         organization_id: enrollment.organization_id,
         contact_id: enrollment.contact_id,
         enrollment_id: enrollment.id,
+        node_id: node.id,
         config: node.config,
       });
     } catch (err) {
@@ -1266,10 +1302,15 @@ async function processarUmPasso(
     etapasDoGrafo.length > 0 && db.loadFunisDasEtapas
       ? funilUnicoDasEtapas(await db.loadFunisDasEtapas(enrollment.organization_id, etapasDoGrafo))
       : null;
+  // `_lead_id` vem de `vars` (gatilho, bloco, replay) e vai para uma comparação
+  // com `crm_leads.id` (uuid). Valor que não é uuid derrubava o passo por erro de
+  // tipo, e a execução entrava em backoff até virar `dead`: passa só o que tem
+  // forma de uuid; o resto cai no card mais recente do contato.
   const leadRow = await db.loadLeadFacts(
     enrollment.organization_id,
     enrollment.contact_id,
     funilDoFluxo,
+    negocioComFormaDeUuid(negocioDaExecucao(enrollment.vars ?? {})),
   );
   // O FUSO só é lido quando o grafo PERGUNTA por data: comparar dia de
   // calendário em UTC adiantaria o disparo em três horas num fuso a oeste, e
@@ -1296,9 +1337,23 @@ async function processarUmPasso(
       ? await db.loadFusoDaOrganizacao(enrollment.organization_id)
       : null;
 
+  // A condição «a tarefa deste fluxo foi concluída?» (#5345) pergunta ao BANCO,
+  // não ao evento: o status muda por FORA do fluxo (alguém conclui a tarefa na
+  // tela) e é justamente durante a espera que isso acontece. Lido só quando o
+  // grafo pergunta, como o funil e o fuso.
+  const temRegraDeTarefa = graph.nodes.some(
+    (n) => n.type === "condition" && n.config.checks.some((c) => !ehRegraNova(c) && c.field === "task_status"),
+  );
+  const tarefasDoFluxo =
+    temRegraDeTarefa && db.loadTarefasDoFluxo
+      ? await db.loadTarefasDoFluxo(enrollment.organization_id, enrollment.id)
+      : null;
+
   const lead: LeadFacts = {
     fuso: fusoDaOrg,
     lead_stage: leadRow.lead_stage,
+    // Só a LINHA do negócio, nunca o histórico: motivo é dado do card.
+    lost_reason: leadRow.lost_reason ?? null,
     tags: leadRow.tags,
     steps_taken: enrollment.steps_taken,
     // Preenchido LOGO ABAIXO, depois que os eventos forem lidos: o desfecho do
@@ -1306,6 +1361,7 @@ async function processarUmPasso(
     last_outcome: null,
     contact_name: leadRow.contact_name ?? null,
     custom_fields: leadRow.custom_fields,
+    tarefas_do_fluxo: tarefasDoFluxo,
   };
 
   let waitElapsed: boolean | undefined;
@@ -1804,6 +1860,29 @@ export async function runFollowupTick(deps: TickDeps, opts?: { limit?: number })
   return summary;
 }
 
+export interface TarefaDoFluxoLida {
+  followup_node_id: string | null;
+  status: string;
+  created_at: Date | string;
+}
+
+/**
+ * O status de cada nó `internal_task` desta execução (#5345). Com ciclo no
+ * grafo, o MESMO nó pode ter criado mais de uma tarefa: vale a mais RECENTE —
+ * é ela que diz se a ligação desta volta aconteceu. A escolha é por
+ * `created_at`, não pela ordem em que o banco devolveu as linhas.
+ */
+export function statusDasTarefasPorNo(linhas: readonly TarefaDoFluxoLida[]): Record<string, string> {
+  const maisRecente = new Map<string, { status: string; em: number }>();
+  for (const linha of linhas) {
+    if (!linha.followup_node_id) continue;
+    const em = new Date(linha.created_at).getTime();
+    const atual = maisRecente.get(linha.followup_node_id);
+    if (!atual || em >= atual.em) maisRecente.set(linha.followup_node_id, { status: linha.status, em });
+  }
+  return Object.fromEntries([...maisRecente].map(([no, { status }]) => [no, status]));
+}
+
 /** Production adapter: `AdminClient` backed by the real Supabase service-role client. */
 export function createSupabaseAdminClient(
   admin: SupabaseClient,
@@ -1893,12 +1972,29 @@ export function createSupabaseAdminClient(
       if (error) throw new Error(error.message);
       return (data ?? []).map((r: { pipeline_id: string | null }) => r.pipeline_id);
     },
-    async loadLeadFacts(orgId, contactId, pipelineId) {
+    async loadLeadFacts(orgId, contactId, pipelineId, leadId) {
+      // O negócio que disparou o fluxo vence o mais recente — só para o motivo da perda, recortado
+      // por organização E contato (um `_lead_id` de outro contato não vale).
+      const motivoDoNegocioDaExecucao = async (
+        id: string | null | undefined,
+        maisRecente: { status?: string | null; lost_reason?: string | null } | null | undefined,
+      ): Promise<string | null> => {
+        if (!id) return motivoDoNegocioPerdido(maisRecente);
+        const { data, error } = await admin
+          .from("crm_leads")
+          .select("status, lost_reason")
+          .eq("organization_id", orgId)
+          .eq("contact_id", contactId)
+          .eq("id", id)
+          .maybeSingle();
+        if (error) throw new Error(error.message);
+        return data ? motivoDoNegocioPerdido(data) : motivoDoNegocioPerdido(maisRecente);
+      };
       // O recorte por funil entra ANTES do `order`: com dois cards do mesmo
       // contato, quem decide não pode ser quem mudou por último.
       const doContato = admin
         .from("crm_leads")
-        .select("stage_id, tags, custom_fields")
+        .select("stage_id, tags, custom_fields, status, lost_reason")
         .eq("organization_id", orgId)
         .eq("contact_id", contactId);
       const [{ data: lead, error: leadErr }, { data: contact, error: contactErr }] = await Promise.all([
@@ -1916,6 +2012,9 @@ export function createSupabaseAdminClient(
           : {};
       return {
         lead_stage: lead?.stage_id ?? null,
+        // O motivo vem da MESMA linha que a etapa, e só vale com o negócio PERDIDO (reabrir não
+        // limpa a coluna): «motivo é X» nunca casa com negócio aberto.
+        lost_reason: await motivoDoNegocioDaExecucao(leadId, lead),
         tags: lead?.tags ?? [],
         contact_name: contact?.name ?? null,
         custom_fields: custom,
@@ -1982,7 +2081,7 @@ export function createSupabaseAdminClient(
           row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
             ? (row.payload as Record<string, unknown>)
             : null,
-        created_at: typeof row.created_at === "string" ? row.created_at : null,
+        created_at: instanteDoBanco(row.created_at),
       }));
     },
     async insertEnrollmentEvent(event) {
@@ -2030,6 +2129,18 @@ export function createSupabaseAdminClient(
       });
       if (error) throw new Error(error.message);
     },
+    async loadTarefasDoFluxo(orgId, enrollmentId) {
+      // SQL pela porta, como `criarTarefaInterna` logo abaixo: as colunas
+      // nasceram na migration 1087 e o tipo gerado do Supabase ainda não as conhece.
+      const linhas = await portaDaAplicacao().query<TarefaDoFluxoLida>(
+        `select followup_node_id, status, created_at
+           from crm_tasks
+          where organization_id = $1
+            and followup_enrollment_id = $2`,
+        [orgId, enrollmentId],
+      );
+      return statusDasTarefasPorNo(linhas);
+    },
     async criarTarefaInterna(item) {
       // O negócio NÃO vem na inscrição (migration 0054 guarda o contato), então
       // ele é resolvido aqui do mesmo jeito que `loadLeadFacts` resolve: o
@@ -2056,6 +2167,10 @@ export function createSupabaseAdminClient(
         contactId: item.contact_id,
         descricao: null,
         origem: `followup:${item.enrollment_id}`,
+        // O vínculo que a condição `task_status` consulta (#5345, migration 1087).
+        tipoDeOrigem: ORIGEM_FLUXO_DE_FOLLOWUP,
+        followupEnrollmentId: item.enrollment_id,
+        followupNodeId: item.node_id,
       });
       if (!resultado.ok) {
         logger.warn("followup_internal_task_skipped", {

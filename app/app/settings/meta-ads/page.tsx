@@ -36,6 +36,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { FormularioDeMetaAds } from "./_form";
 import { marcaDosAjustes } from "@/lib/redesign/ajustes";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const metadata = { title: "Conectar Meta Ads" };
 export const dynamic = "force-dynamic";
@@ -47,7 +48,7 @@ export default async function MetaAdsSettingsPage() {
   // Mesmo gate de `settings/conversoes`: o objeto é uma credencial da conta de
   // anúncios da empresa, ao lado de billing e API tokens na mesma prancheta.
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.admin) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const admin = createAdminClient();

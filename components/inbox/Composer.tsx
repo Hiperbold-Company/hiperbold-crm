@@ -66,7 +66,7 @@ import { PainelDeMensagens } from "@/components/inbox/composer/PainelDeMensagens
 import { Quotes } from "@/lib/ui/icons";
 import { ModeloDoAgendamento } from "@/components/inbox/composer/ModeloDoAgendamento";
 import { useFusoDaOrganizacao } from "@/hooks/auth/AuthProvider";
-import { useAgendarMensagem } from "@/hooks/inbox/useMensagensAgendadas";
+import { useAgendarMensagem, type RepeticaoEscolhida } from "@/hooks/inbox/useMensagensAgendadas";
 import { FUSO_PADRAO } from "@/lib/mensagens-agendadas/horario";
 import { exigenciaAoAgendar, type ModeloDaAgendada } from "@/lib/mensagens-agendadas/regras";
 import { type Recurso } from "@/lib/inbox/recursos";
@@ -341,7 +341,12 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    * mesmo motivo do `continua` acima: o compositor não é remontado ao trocar de
    * conversa, e o horário de uma não pode valer para a outra.
    */
-  const [agenda, setAgenda] = useState<{ conversationId: string; quando: Date } | null>(null);
+  const [agenda, setAgenda] = useState<{
+    conversationId: string;
+    quando: Date;
+    /** A repetição escolhida (migration 1056). Ausente = envio único. */
+    repeticao?: RepeticaoEscolhida | null;
+  } | null>(null);
   const [modeloAgendado, setModeloAgendado] = useState<ModeloDaAgendada | null>(null);
   const agendaAqui = agenda?.conversationId === conversationId ? agenda : null;
   /**
@@ -643,6 +648,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           body: corpo,
           sendAt: agendaAqui.quando,
           template: exigenciaDoAgendamento?.tipo === "modelo_obrigatorio" ? modeloAgendado : null,
+          repeticao: agendaAqui.repeticao ?? null,
         },
         {
           onSuccess: () => {
@@ -915,6 +921,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             type: uploaded.kind,
             body: legenda,
             media_storage_path: uploaded.storage_path,
+            // O nome que a pessoa escolheu: o path no bucket é `out-<uuid>`,
+            // e é este campo que vira o `filename` do documento no WhatsApp
+            // e o rótulo do balão.
+            media_filename: uploaded.media_filename ?? undefined,
             media_mime: uploaded.media_mime,
             media_size_bytes: uploaded.media_size_bytes,
           },
@@ -1089,8 +1099,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             <AgendarMensagemButton
               disabled={calendarioBarrado}
               fuso={fusoDaOrganizacao}
-              onEscolher={(quando) => {
-                setAgenda({ conversationId, quando });
+              onEscolher={(quando, repeticao) => {
+                setAgenda({ conversationId, quando, repeticao });
                 setModeloAgendado(null);
                 requestAnimationFrame(() => taRef.current?.focus());
               }}
@@ -1313,7 +1323,12 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             anexos, com prévia e legenda — não há barra de anexo própria. */}
         {agendando && agendaAqui && (
           <div className="mb-1 space-y-1.5">
-            <SeloDeAgendamento quando={agendaAqui.quando} fuso={fusoDaOrganizacao} onTirar={tirarAgendamento} />
+            <SeloDeAgendamento
+              quando={agendaAqui.quando}
+              fuso={fusoDaOrganizacao}
+              repeticao={agendaAqui.repeticao ?? null}
+              onTirar={tirarAgendamento}
+            />
             {exigenciaDoAgendamento?.tipo === "modelo_obrigatorio" && (
               <ModeloDoAgendamento
                 key={`${conversationId}:${agendaAqui.quando.toISOString()}`}

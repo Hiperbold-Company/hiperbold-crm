@@ -88,7 +88,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     rpc: async () => respostaRpc,
     from: (tabela: string) => {
       tabelasLidas.push(tabela);
-      if (tabela === "bug_reports") return relatosVazios();
+      if (tabela === "bug_reports" || tabela === "email_send_log") return relatosVazios();
       const q: Record<string, unknown> = {
         eq: () => q,
         in: () => q,
@@ -358,6 +358,17 @@ describe("podarHistorico — o laço de lotes", () => {
     expect(r.avisos).toEqual([expect.stringContaining("JEV_OBSERVACOES_RETENTION_DAYS")]);
   });
 
+  it("drena os lotes do histórico do app com 30 dias e reporta o que apagou (1090, D-172)", async () => {
+    const { db, chamadas } = bancoQueDevolve({ fila: [0], auditoria: [0] });
+    const r = await podarHistorico(db, {});
+    const doHistorico = chamadas.filter((c) => c.nome === "fn_podar_lotes_do_historico");
+    expect(doHistorico).toHaveLength(1);
+    expect(doHistorico[0]?.dias).toBe(30);
+    expect(r.retencao_lotes_do_historico_dias).toBe(30);
+    expect(r.lotes_lotes_do_historico).toBe(1);
+    expect(r.lotes_do_historico_tem_resto).toBe(false);
+  });
+
   it("um dreno que falha é NOMEADO e as irmãs seguem — a rodada não é tudo-ou-nada (#2508)", async () => {
     // Antes, o primeiro erro abortava a rodada: as podas seguintes não rodavam,
     // a retomada de anonimização era pulada e o que já tinha sido apagado sumia
@@ -391,10 +402,10 @@ describe("podarHistorico — o laço de lotes", () => {
     };
     const r = await podarHistorico(db, {});
 
-    // 19 drenos: 17 pelo rpc (o 15º é o aviso de agendamento, 0753; o 16º é o
-    // traço do turno, 0778; o 17º são os alarmes de gatilho, 1009) + a mídia +
-    // a décima poda (o DELETE do admin).
-    expect(r.falhas).toHaveLength(19);
+    // 21 drenos: 19 pelo rpc (o 15º é o aviso de agendamento, 0753; o 16º é o
+    // traço do turno, 0778; o 17º são os alarmes de gatilho, 1009; o 18º, as reservas do intervalo, 1060;
+    // o 19º, os lotes do histórico do app, 1090) + a mídia + a décima poda (o DELETE do admin).
+    expect(r.falhas).toHaveLength(21);
     expect(r.falhas.some((f) => f.includes("conversation_drafts"))).toBe(true);
     expect(r.falhas.some((f) => f.includes("fn_enfileirar_midia_vencida"))).toBe(true);
     expect(r.jobs_apagados).toBe(0);
@@ -448,8 +459,8 @@ describe("podarHistorico — o laço de lotes", () => {
     };
     const r = await podarHistorico(db, {});
 
-    // Só os 17 drenos do rpc falham nesta rodada (mídia e rascunhos vão bem).
-    expect(r.falhas).toHaveLength(17);
+    // Só os 19 drenos do rpc falham nesta rodada (mídia e rascunhos vão bem).
+    expect(r.falhas).toHaveLength(19);
     for (const f of r.falhas) expect(f.length).toBeLessThanOrEqual(300);
   });
 
@@ -687,6 +698,14 @@ describe("houveEfeito — as duas direções", () => {
     lotes_alarmes_de_gatilho: 0,
     alarmes_de_gatilho_tem_resto: false,
     retencao_alarmes_de_gatilho_dias: 90,
+    reservas_do_intervalo_apagadas: 0,
+    lotes_reservas_do_intervalo: 0,
+    reservas_do_intervalo_tem_resto: false,
+    retencao_reservas_do_intervalo_dias: 31,
+    lotes_do_historico_apagados: 0,
+    lotes_lotes_do_historico: 0,
+    lotes_do_historico_tem_resto: false,
+    retencao_lotes_do_historico_dias: 30,
     avisos: [] as string[],
     falhas: [] as string[],
   };
@@ -727,6 +746,15 @@ describe("houveEfeito — as duas direções", () => {
     // MESMO commit. O traço é metadado do turno (não é texto de cliente), mas é
     // a trilha do que o agente FEZ — apagar sem registro é encolhimento.
     expect(houveEfeito({ ...base, tracos_apagados: 1 })).toBe(true);
+  });
+
+  it("...e apagou reserva do intervalo por contato vencida → TAMBÉM audita (1060)", () => {
+    expect(houveEfeito({ ...base, reservas_do_intervalo_apagadas: 1 })).toBe(true);
+  });
+
+  it("...e apagou lote do histórico do app com mais de 30 dias → TAMBÉM audita (1090, D-172)", () => {
+    // Conversa crua de cliente apagada: poda sem trilha seria encolhimento silencioso.
+    expect(houveEfeito({ ...base, lotes_do_historico_apagados: 1 })).toBe(true);
   });
 
   it("...e apagou candidato ao golden set vencido → TAMBÉM audita (0428)", () => {

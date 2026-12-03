@@ -19,6 +19,7 @@ import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { itemSchema, totalDoItem } from "@/lib/financeiro/comanda";
+import { ehMembroAtivoDaEmpresa } from "@/lib/financeiro/membro-da-empresa";
 import { percentualDoItem } from "@/lib/financeiro/comissao-do-item";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { moduloLigado } from "@/lib/instalacao/modulos";
@@ -35,7 +36,8 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   // linha ativa as cinco tabelas não existem e a rota não existe. 404,
   // mesmo molde da cobrança desligada (falha fechada, dois lados).
   const admin = createAdminClient();
-  if (!(await moduloLigado(admin, "financeiro"))) return fail("not_found", "Not found", 404, { requestId });
+  if (!(await moduloLigado(admin, "financeiro")))
+    return fail("not_found", "Not found", 404, { requestId });
   const supportDenied = await requireSupportWrite();
   if (supportDenied) return supportDenied;
 
@@ -52,6 +54,23 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   const { id } = await ctx.params;
   const supabase = await createClient();
   const org = authz.org.orgId;
+
+  // O atendente do corpo tem de ser membro ativo desta empresa: é ele quem
+  // recebe a comissão, e qualquer outro uuid mandaria dinheiro (e o nome, no
+  // relatório) para fora da empresa.
+  if (lido.data.attendant_user_id) {
+    let membro: boolean;
+    try {
+      membro = await ehMembroAtivoDaEmpresa(admin, org, lido.data.attendant_user_id);
+    } catch (e) {
+      return falhaInterna("internal_error", e, { requestId });
+    }
+    if (!membro) {
+      return fail("validation_failed", "O atendente não faz parte desta empresa.", 422, {
+        requestId,
+      });
+    }
+  }
 
   const { data: comanda } = await supabase
     .from("sales")
@@ -99,7 +118,9 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       total_cents: total,
       commission_percent: percent,
     })
-    .select("id, description, quantity, unit_price_cents, discount_cents, total_cents, commission_percent")
+    .select(
+      "id, description, quantity, unit_price_cents, discount_cents, total_cents, commission_percent",
+    )
     .single();
 
   if (error) return falhaInterna("internal_error", error, { requestId });
@@ -111,7 +132,12 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     resourceType: "sale",
     resourceId: id,
     requestId,
-    metadata: { number: comanda.number, item_id: data.id, total_cents: total, commission_percent: percent },
+    metadata: {
+      number: comanda.number,
+      item_id: data.id,
+      total_cents: total,
+      commission_percent: percent,
+    },
   });
 
   return ok(data, { requestId });

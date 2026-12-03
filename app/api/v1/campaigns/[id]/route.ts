@@ -18,7 +18,13 @@ import { ehEditavel, ehTerminal } from "@/lib/campanhas/maquina-de-estados";
 import { gravarPool, lerPoolExtra } from "@/lib/campanhas/pool-de-numeros";
 import { decidirConteudo, decidirVelocidade, lerModoDoCanal } from "@/lib/campanhas/conteudo-do-canal";
 import { variaveisDaCampanhaSchema } from "@/lib/campanhas/modelo";
+import { avisoDoModoDeTesteDoCanal } from "@/lib/campanhas/modo-de-teste-do-canal";
 import { editarCampanhaSchema } from "@/lib/campanhas/schemas";
+import { nomeDeExibicaoDaImagem } from "@/lib/campanhas/imagem";
+import { apagarImagemQueSaiu, conferirImagemNoStorage } from "@/lib/campanhas/imagem-no-storage";
+import { temCabecalhoDeImagem } from "@/lib/campanhas/modelo";
+import { contratoDe, definicaoDaCampanha } from "@/lib/campanhas/modelo-da-conexao";
+import { isCampaignMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -32,7 +38,8 @@ const COLUNAS =
   "snapshot_excluded, scheduled_at, prepared_at, started_at, paused_at, completed_at, " +
   "cancelled_at, failure_code, failure_detail, intervalo_segundos, janela_inicio_hora, janela_fim_hora, " +
   "teto_diario, teto_horario, pipeline_id, stage_id, agent_id, created_at, created_by, " +
-  "message_mode, provider_template_name, provider_template_language, provider_template_variables, velocidade, split_messages";
+  "message_mode, provider_template_name, provider_template_language, provider_template_variables, velocidade, split_messages, " +
+  "intervalo_variacao_segundos, media_storage_path, media_mime, media_filename, media_size_bytes";
 
 export async function GET(
   _req: NextRequest,
@@ -55,8 +62,20 @@ export async function GET(
 
   // O pool vem junto: a tela precisa dele para mostrar por quantos números a
   // campanha fala, e uma segunda chamada para isso seria round-trip à toa.
-  const extras = await lerPoolExtra(createAdminClient(), authz.org.orgId, id);
-  return ok({ ...(data as object), channel_session_ids: extras }, { requestId });
+  const admin = createAdminClient();
+  const extras = await lerPoolExtra(admin, authz.org.orgId, id);
+  // O aviso ANTES de "Iniciar envio": com o número em modo de teste, quem não
+  // está na lista de teste falha. Só em `ready`, onde "Iniciar envio" e "Enviar
+  // teste" existem — a contagem lê a fila, e não vale pagá-la em outro estado.
+  const modoDeTeste =
+    (data as { status?: string }).status === "ready"
+      ? await avisoDoModoDeTesteDoCanal(admin, {
+          organizationId: authz.org.orgId,
+          channelSessionId: (data as { channel_session_id?: string | null }).channel_session_id ?? null,
+          campaignId: id,
+        })
+      : null;
+  return ok({ ...(data as object), channel_session_ids: extras, modo_de_teste: modoDeTeste }, { requestId });
 }
 
 export async function PATCH(
@@ -110,6 +129,9 @@ export async function PATCH(
     "teto_horario",
     "velocidade",
     "split_messages",
+    // Migration 1091: a faixa do intervalo é ritmo, como o intervalo — muda com
+    // a campanha andando, conferida contra o estado final logo abaixo.
+    "intervalo_variacao_segundos",
   ] as const;
   const mexeEmConteudo = Object.entries(entrada).some(
     ([campo, valor]) =>
@@ -187,6 +209,55 @@ export async function PATCH(
       "provider_template_variables",
     ] as const
   ).some((campo) => entrada[campo] !== undefined);
+  // ═══ A imagem (migration 1091): a decisão sai ANTES do conteúdo ═══
+  // A imagem final é o cabeçalho de imagem do modelo: com ela, o mapa não precisa
+  // de origem para esse slot (`decidirConteudo`).
+  const imagemAtual = campanha.media_storage_path ?? null;
+  const imagemFinal = entrada.media_storage_path !== undefined ? entrada.media_storage_path : imagemAtual;
+  const trocaImagem = entrada.media_storage_path !== undefined && entrada.media_storage_path !== imagemAtual;
+  if (entrada.media_storage_path === null) {
+    mudanca.media_storage_path = null;
+    mudanca.media_mime = null;
+    mudanca.media_filename = null;
+    mudanca.media_size_bytes = null;
+  } else if (entrada.media_storage_path !== undefined && trocaImagem) {
+    const caminho = entrada.media_storage_path;
+    // O caminho é da pasta DESTA campanha nesta organização (o banco também
+    // prende); nunca de outra campanha nem de outra organização.
+    if (!isCampaignMediaPathOwnedBy(caminho, authz.org.orgId, campanha.id)) {
+      return fail("campanha_conteudo_invalido", t("Essa imagem não é desta campanha. Envie a imagem de novo."), 422, {
+        requestId,
+        details: { motivo: "imagem_fora_da_campanha" },
+      });
+    }
+    // Tipo e tamanho vêm do OBJETO, nunca do corpo.
+    const conferida = await conferirImagemNoStorage(supabase, caminho);
+    if (!conferida.ok) {
+      return fail(
+        "campanha_conteudo_invalido",
+        t(
+          conferida.motivo === "inexistente"
+            ? "A imagem não foi encontrada. Envie a imagem de novo."
+            : conferida.motivo === "tamanho"
+              ? "A imagem precisa ter até 5 MB."
+              : "A imagem precisa ser JPG ou PNG.",
+        ),
+        422,
+        { requestId, details: { motivo: `imagem_${conferida.motivo}` } },
+      );
+    }
+    mudanca.media_storage_path = caminho;
+    mudanca.media_mime = conferida.mime;
+    mudanca.media_size_bytes = conferida.tamanho;
+    mudanca.media_filename = nomeDeExibicaoDaImagem(entrada.media_filename ?? caminho);
+  } else if (entrada.media_storage_path !== undefined && entrada.media_filename) {
+    mudanca.media_filename = nomeDeExibicaoDaImagem(entrada.media_filename);
+  }
+  // Trocar a imagem é trocar o que o destinatário recebe: sobe a versão do conteúdo.
+  if (trocaImagem && mudanca.content_version === undefined) {
+    mudanca.content_version = campanha.content_version + 1;
+  }
+
   if (tocaConteudo) {
     const canalAlvo = entrada.channel_session_id ?? campanha.channel_session_id;
     const canal = await lerModoDoCanal(supabase, authz.org.orgId, canalAlvo);
@@ -207,6 +278,7 @@ export async function PATCH(
       channelSessionId: canalAlvo,
       extras: entrada.channel_session_ids ?? (await lerPoolExtra(supabase, authz.org.orgId, id)),
       modoDoCanal: canal.modo,
+      imagemDaCampanha: imagemFinal !== null,
       pedido: {
         message_mode: entrada.message_mode,
         provider_template_name: antigo(entrada.provider_template_name, campanha.provider_template_name),
@@ -247,18 +319,85 @@ export async function PATCH(
     mudanca.velocidade = velocidade.velocidade;
   }
 
+  // ═══ Imagem e faixa do intervalo contra o ESTADO FINAL (migration 1091) ═══
+  // Conferido aqui, depois do conteúdo e da velocidade, para o CHECK do banco
+  // nunca virar 23514 (500): troca de número que leva ao modelo, troca de
+  // modelo, intervalo baixado com a campanha andando.
+  const modoFinal = (mudanca.message_mode ?? campanha.message_mode) === "template" ? "template" : "text";
+  if (imagemFinal !== null && modoFinal === "template") {
+    const nome = (mudanca.provider_template_name !== undefined
+      ? mudanca.provider_template_name
+      : campanha.provider_template_name) as string | null;
+    const idioma = (mudanca.provider_template_language !== undefined
+      ? mudanca.provider_template_language
+      : campanha.provider_template_language) as string | null;
+    const canalFinal = (mudanca.channel_session_id ?? campanha.channel_session_id) as string;
+    const definicao =
+      nome && idioma
+        ? await definicaoDaCampanha(supabase, {
+            organizationId: authz.org.orgId,
+            channelSessionId: canalFinal,
+            name: nome,
+            language: idioma,
+          })
+        : null;
+    if (!definicao || !temCabecalhoDeImagem(contratoDe(definicao))) {
+      return fail(
+        "campanha_conteudo_invalido",
+        t("Este modelo não tem cabeçalho de imagem. Escolha um modelo com imagem ou tire a imagem da campanha."),
+        422,
+        { requestId, details: { motivo: "modelo_sem_cabecalho_de_imagem" } },
+      );
+    }
+  }
+  const variacaoFinal = entrada.intervalo_variacao_segundos ?? campanha.intervalo_variacao_segundos ?? 0;
+  const intervaloFinal =
+    entrada.intervalo_segundos !== undefined ? entrada.intervalo_segundos : campanha.intervalo_segundos;
+  if (variacaoFinal > 0 && modoFinal !== "text") {
+    return fail(
+      "validation_failed",
+      t("O intervalo aleatório é só do número por QR. Tire a variação para usar modelo aprovado."),
+      422,
+      { requestId, details: { motivo: "variacao_no_modelo" } },
+    );
+  }
+  if (variacaoFinal > 0 && (intervaloFinal === null || intervaloFinal < 60)) {
+    return fail(
+      "validation_failed",
+      t("O intervalo aleatório precisa de um mínimo de pelo menos 1 minuto."),
+      422,
+      { requestId, details: { motivo: "variacao_sem_intervalo" } },
+    );
+  }
+  if (entrada.intervalo_variacao_segundos !== undefined) {
+    mudanca.intervalo_variacao_segundos = entrada.intervalo_variacao_segundos;
+  }
+
   // O compare-and-set prende o estado que foi CONFERIDO acima — não o literal
   // `draft`: ajuste de ritmo numa campanha `running` tem de passar, e continua
   // recusando se o estado mudou entre a conferência e a escrita.
-  const { data, error } = await supabase
+  // Quando mexe na imagem, prende também a imagem lida: dois PATCH em corrida não
+  // apagam a imagem que o outro acabou de ligar.
+  const mexeNaImagem = entrada.media_storage_path !== undefined;
+  let escrita = supabase
     .from("campaigns")
     .update(mudanca)
     .eq("organization_id", authz.org.orgId)
     .eq("id", id)
-    .eq("status", campanha.status)
-    .select(COLUNAS)
-    .maybeSingle();
+    .eq("status", campanha.status);
+  if (mexeNaImagem) {
+    escrita = imagemAtual === null ? escrita.is("media_storage_path", null) : escrita.eq("media_storage_path", imagemAtual);
+  }
+  const { data, error } = await escrita.select(COLUNAS).maybeSingle();
   if (error) return falhaInterna("internal_error", error, { requestId });
+  if (!data && mexeNaImagem) {
+    return fail(
+      "conflito_de_edicao",
+      t("A campanha mudou enquanto esta edição era salva. Recarregue a tela."),
+      409,
+      { requestId },
+    );
+  }
   if (!data) {
     return fail(
       "campanha_nao_editavel",
@@ -283,6 +422,12 @@ export async function PATCH(
         { requestId },
       );
     }
+  }
+
+  // A imagem que saiu (trocada ou removida) deixa o Storage DEPOIS de salvar:
+  // cancelar ou sair sem salvar não perde o arquivo. Falha só registra.
+  if (trocaImagem && imagemAtual && isCampaignMediaPathOwnedBy(imagemAtual, authz.org.orgId, campanha.id)) {
+    await apagarImagemQueSaiu(supabase, imagemAtual, requestId);
   }
 
   // Editar rascunho NÃO audita: nada saiu dele, e auditar cada tecla encheria o

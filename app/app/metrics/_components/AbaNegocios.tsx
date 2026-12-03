@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Paginacao } from "@/components/ui/paginacao";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { variacaoPercentual, type TipoDaLista } from "@/lib/metrics/desempenho";
+import { queryDoPeriodoAnterior, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
 
 import {
   Alternador,
@@ -41,19 +42,6 @@ const CELULA_ROTULADA = "max-md:p-0 max-md:before:mr-1 max-md:before:text-muted-
 
 type Medida = "quantidade" | "valor";
 
-/**
- * A query do período imediatamente anterior, do mesmo tamanho: [from - (to - from), from).
- * Só os dois limites mudam; funil e atendente seguem o filtro.
- */
-function queryDoPeriodoAnterior(query: string, janela: { from: string; to: string }): string {
-  const from = new Date(janela.from).getTime();
-  const to = new Date(janela.to).getTime();
-  const p = new URLSearchParams(query);
-  p.set("from", new Date(from - (to - from)).toISOString());
-  p.set("to", new Date(from).toISOString());
-  return p.toString();
-}
-
 export function AbaNegocios({
   query,
   janela,
@@ -61,6 +49,7 @@ export function AbaNegocios({
   podeVerPerdas,
   perdasDaEmpresaToda,
   currentUserId,
+  tagAtiva = false,
 }: {
   query: string;
   janela: { from: string; to: string };
@@ -68,6 +57,8 @@ export function AbaNegocios({
   podeVerPerdas: boolean;
   perdasDaEmpresaToda: boolean;
   currentUserId: string;
+  /** Há tag do negócio no filtro: Perdas e Previsão não a aplicam, e a tela diz. */
+  tagAtiva?: boolean;
 }) {
   const t = useT();
   const [tipo, setTipo] = useState<TipoDaLista>("criados");
@@ -173,6 +164,11 @@ export function AbaNegocios({
 
       <TabelaDeNegocios query={query} tipo={tipo} titulo={cartoes.find((c) => c.tipo === tipo)?.titulo ?? ""} />
 
+      {tagAtiva ? (
+        <p className="text-xs text-muted-foreground" data-testid="tag-fora-de-perdas">
+          {t("A tag do negócio não se aplica a Perdas nem à Previsão.")}
+        </p>
+      ) : null}
       {podeVerPerdas ? (
         <div className="flex flex-col gap-1">
           <p className="text-xs text-muted-foreground">
@@ -184,18 +180,6 @@ export function AbaNegocios({
       <PrevisaoPanel />
     </div>
   );
-}
-
-/** "+11,2% vs. período anterior"; `null` sem base (período anterior zerado). Perder mais é pior, então perdidos inverte o tom. */
-function textoDaVariacao(
-  pct: number | null,
-  subirEMau: boolean,
-  tag: string,
-  sufixo: string,
-): { texto: string; bom: boolean } | null {
-  if (pct === null) return null;
-  const n = new Intl.NumberFormat(tag, { maximumFractionDigits: 1, signDisplay: "exceptZero" }).format(pct);
-  return { texto: `${n}% ${sufixo}`, bom: subirEMau ? pct <= 0 : pct >= 0 };
 }
 
 function nomeDe(

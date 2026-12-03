@@ -196,3 +196,93 @@ describe("quem vê o campo (`publico`) e a falha do banco", () => {
     expect(logados).toEqual([expect.objectContaining({ request_id: "req", causa: expect.stringContaining("segredo") })]);
   });
 });
+
+describe("A IA pode ler este campo (1053)", () => {
+  it("campo NOVO sem a marca nasce desmarcado: o insert grava ia_pode_ler false explícito", async () => {
+    const d = await criarDefinicao(deps(ORG_A), { entidade: "negocio", key: "bairro", label: "Bairro", type: "text" });
+    expect(linhas.find((l) => l.id === d.id)?.ia_pode_ler).toBe(false);
+  });
+
+  it("criar já marcado grava true; contato também tem a marca", async () => {
+    const d = await criarDefinicao(deps(ORG_A), {
+      entidade: "contato",
+      key: "profissao",
+      label: "Profissão",
+      type: "text",
+      ia_pode_ler: true,
+    });
+    expect(linhas.find((l) => l.id === d.id)?.ia_pode_ler).toBe(true);
+  });
+
+  it("alterar a marca grava e audita com o nome do que mudou", async () => {
+    const d = await criarDefinicao(deps(ORG_A), { entidade: "negocio", key: "obs", label: "Obs", type: "text", ia_pode_ler: true });
+    await alterarDefinicao(deps(ORG_A), d.id, { ia_pode_ler: false });
+    expect(linhas.find((l) => l.id === d.id)?.ia_pode_ler).toBe(false);
+    expect(auditados.at(-1)).toMatchObject({
+      action: "custom_field.updated",
+      organizationId: ORG_A,
+      metadata: expect.objectContaining({ campos_alterados: ["ia_pode_ler"] }),
+    });
+  });
+});
+
+describe("excluir o campo que a IA não lia não devolve os valores a ela", () => {
+  const chamadasDaMarca = () =>
+    (rpc.mock.calls as unknown as Array<[string, Record<string, unknown>]>).filter(
+      ([nome]) => nome === "fn_atualizar_setting_da_organizacao",
+    );
+
+  it("desmarcado: marca a chave ANTES de apagar a definição", async () => {
+    const d = await criarDefinicao(deps(ORG_A), { entidade: "negocio", key: "Renda", label: "Renda", type: "text" });
+    rpc.mockClear();
+    await removerDefinicao(deps(ORG_A), d.id);
+    expect(chamadasDaMarca().map(([, a]) => a)).toEqual([
+      { p_org: ORG_A, p_caminho: ["campos_excluidos_fora_da_ia", "renda"], p_valor: true },
+    ]);
+  });
+
+  it("restrito, mesmo marcado, também fica marcado ao excluir", async () => {
+    const d = await criarDefinicao(deps(ORG_A), {
+      entidade: "contato",
+      key: "cpf_interno",
+      label: "CPF interno",
+      type: "text",
+      publico: false,
+      ia_pode_ler: true,
+    });
+    rpc.mockClear();
+    await removerDefinicao(deps(ORG_A), d.id);
+    expect(chamadasDaMarca()).toHaveLength(1);
+  });
+
+  it("público e marcado: a IA já lia, nada a marcar", async () => {
+    const d = await criarDefinicao(deps(ORG_A), { entidade: "negocio", key: "cidade", label: "Cidade", type: "text", ia_pode_ler: true });
+    rpc.mockClear();
+    await removerDefinicao(deps(ORG_A), d.id);
+    expect(chamadasDaMarca()).toHaveLength(0);
+  });
+
+  it("se a marca não grava, a definição não é apagada", async () => {
+    const d = await criarDefinicao(deps(ORG_A), { entidade: "negocio", key: "segredo", label: "Segredo", type: "text" });
+    (rpc as unknown as { mockImplementation: (f: (nome: string) => Promise<unknown>) => void }).mockImplementation(
+      async (nome: string) =>
+        nome === "fn_atualizar_setting_da_organizacao"
+          ? { data: null, error: { message: "fora do ar" } }
+          : { data: { total: 4, preenchidos: 3 }, error: null },
+    );
+    try {
+      await expect(removerDefinicao(deps(ORG_A), d.id)).rejects.toMatchObject({ status: 500 });
+      expect(linhas.some((l) => l.id === d.id)).toBe(true);
+    } finally {
+      rpc.mockImplementation(async () => ({ data: { total: 4, preenchidos: 3 }, error: null }));
+    }
+  });
+
+  it("criar de novo a mesma chave tira a marca: a definição nova decide", async () => {
+    rpc.mockClear();
+    await criarDefinicao(deps(ORG_A), { entidade: "negocio", key: "Renda", label: "Renda", type: "text", ia_pode_ler: true });
+    expect(chamadasDaMarca().map(([, a]) => a)).toEqual([
+      { p_org: ORG_A, p_caminho: ["campos_excluidos_fora_da_ia", "renda"], p_valor: null },
+    ]);
+  });
+});

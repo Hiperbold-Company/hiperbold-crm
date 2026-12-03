@@ -83,7 +83,7 @@ export function LgpdAdminClient() {
     const visiveis = rows.filter(
       (r) =>
         !q ||
-        [r.id, r.tenant_name, r.tenant_slug, r.request_type].some((v) => v && String(v).toLowerCase().includes(q)),
+        [r.id, r.tenant_name, r.tenant_slug, r.request_type, r.contact_name].some((v) => v && String(v).toLowerCase().includes(q)),
     );
     const vencidas = bannerRows.filter((r) => r.risk_level === "expired").length;
     const criticas = bannerRows.filter((r) => r.risk_level === "at_risk").length;

@@ -34,6 +34,7 @@ const { getMock, contasMock } = vi.hoisted(() => ({
 vi.mock("@/lib/api/client", () => ({ apiClient: { get: getMock } }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   usePermission: () => false,
+  useCapacidadesLigadas: () => [],
   useActiveOrg: () => ({ orgId: "org-1" }),
 }));
 vi.mock("@/hooks/channels/useChannelSessions", async (original) => ({

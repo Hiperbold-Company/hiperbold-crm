@@ -9,6 +9,7 @@ import {
   type EstadoDoRecurso,
   type RecursoOpcional,
 } from "@/lib/recursos-opcionais/catalogo";
+import { caminhoNoMenu } from "@/lib/recursos-opcionais/caminho-no-menu";
 import { Gear } from "@/lib/ui/icons";
 
 /**
@@ -35,6 +36,7 @@ export function CartaoDoRecurso({
   idioma: Idioma;
 }) {
   const nome = traduzir(recurso.nome, idioma);
+  const noMenu = caminhoNoMenu(recurso, idioma);
   const temInterruptor = estado === "ligado" || estado === "desligado";
   return (
     <li data-recurso={recurso.id} data-rd-ajustes="cartao-cfg" data-estado={estado}>
@@ -46,6 +48,11 @@ export function CartaoDoRecurso({
           <h3>{nome}</h3>
           <p>{traduzir(recurso.oQueFaz, idioma)}</p>
           {recurso.comoLigar && <p>{traduzir(recurso.comoLigar, idioma)}</p>}
+          <p data-recurso-menu>
+            {noMenu.length > 0
+              ? `${traduzir("Onde aparece no menu", idioma)}: ${noMenu.map((c) => c.texto).join(" · ")}`
+              : traduzir("Não aparece no menu", idioma)}
+          </p>
         </div>
         {temInterruptor ? (
           <button

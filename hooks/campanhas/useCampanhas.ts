@@ -54,6 +54,13 @@ export interface CampanhaDetalhada extends CampanhaDaLista {
   provider_template_language?: string | null;
   provider_template_variables?: Record<string, FonteDaCampanha>;
   intervalo_segundos: number | null;
+  /** Migration 1091: o intervalo é sorteado entre `intervalo_segundos` e `intervalo_segundos + variação`. */
+  intervalo_variacao_segundos?: number | null;
+  /** Migration 1091: a imagem da campanha (os quatro campos andam juntos). */
+  media_storage_path?: string | null;
+  media_mime?: string | null;
+  media_filename?: string | null;
+  media_size_bytes?: number | null;
   janela_inicio_hora: number | null;
   janela_fim_hora: number | null;
   teto_diario: number | null;
@@ -62,6 +69,13 @@ export interface CampanhaDetalhada extends CampanhaDaLista {
   velocidade?: "gradual" | "rapida";
   /** Migration 0765: texto sai em balões, um por parágrafo. */
   split_messages?: boolean;
+  /**
+   * O modo de teste do número principal, ANTES de iniciar: quantos destinatários
+   * ainda na fila a trava vai recusar. `null` = nada a avisar. Vem só em `ready`.
+   * `mais_de: true` = a conta parou no teto e `vao_falhar` é um piso.
+   * `nao_conferido: true` = não deu para conferir a fila inteira (`vao_falhar` 0): aviso sem número.
+   */
+  modo_de_teste?: { vao_falhar: number; mais_de?: boolean; nao_conferido?: boolean } | null;
 }
 
 export interface Destinatario {
@@ -75,6 +89,12 @@ export interface Destinatario {
   legenda_da_exclusao: string | null;
   /** A frase da falha (em português; a tela traduz), quando a plataforma disse por quê. */
   motivo_da_falha?: string | null;
+  /**
+   * O código da falha ao lado da frase: a tela decide o que oferecer sem
+   * reinterpretar o texto. `pre_go_live` / `pre_go_live_indisponivel` são o modo
+   * de teste do número; o resto segue mostrando `motivo_da_falha`.
+   */
+  codigo_da_falha?: string | null;
   sent_at: string | null;
   delivered_at: string | null;
   read_at: string | null;

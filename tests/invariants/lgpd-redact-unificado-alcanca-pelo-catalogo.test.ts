@@ -191,6 +191,20 @@ const DECISOES: Record<string, Decisao> = {
       "`trg_lgpd_secoes_de_modulo`, nos dois caminhos, com `to_regclass` pulando sem erro " +
       "onde o módulo não existe.",
   },
+  agent_inbox_items: {
+    decidida: "redigir",
+    caminho: "cascata",
+    razao:
+      "1031 (fork Hiperbold, Leva 2) deu à tabela a FK contact_id (on delete set null), só PONTEIRO: o nome " +
+      "do contato vem do join com `contacts`, que o passo 1 já anonimiza. A tabela não tem jsonb: o texto " +
+      "mora em title/body. Medido em 01/12/2026 nos 16 emissores SQL do baseline (última definição) e nos " +
+      "emissores TS de lib/: o texto que cita a pessoa é o aviso de caso (handoff — inclusive o briefing de " +
+      "inbound-turn/orchestrator —, case_stale, aviso_de_caso_nao_entregue), redigido por esta função desde a " +
+      "0280/0292 (body = 'Contato anonimizado.', ref_id nulo, resolvido); o de presença " +
+      "(fn_appointment_confirmation_sweep, 'Compromisso: '||title) é apagado pelo esquecimento da agenda " +
+      "(lgpd-agenda-lock-order). Os demais são contagem ou motivo técnico, sem dado pessoal. A FK nova não " +
+      "trouxe texto novo, então nenhum passo novo.",
+  },
   crm_proposals: {
     decidida: "redigir",
     caminho: "cascata",
@@ -317,6 +331,24 @@ const DECISOES: Record<string, Decisao> = {
     caminho: "gatilho",
     razao: "0494 (#1964): a LINHA e o estágio ficam (é o estado do negócio), mas next_action (texto) e qualification (jsonb) — texto livre que cita a pessoa — são zerados na virada de is_anonymized pelo gatilho fn_redigir_conversas_ao_anonimizar (a porta da 0391 que a app já usava em lib/lgpd/cascata.ts passo 7).",
   },
+  ai_tag_suggestions: {
+    decidida: "redigir",
+    caminho: "gatilho",
+    razao:
+      "1046 (fork Hiperbold, Leva 3): sugestão de etiqueta da IA para o contato, o negócio ou a conversa dele. " +
+      "A cascata zera contacts.tags e crm_leads.tags, e a sugestão diria o mesmo sobre a pessoa: " +
+      "fn_apaga_sugestoes_de_etiqueta_de_contato_anonimizado APAGA as linhas dos três alvos do contato na " +
+      "virada de is_anonymized (mesmo padrão da 0806).",
+  },
+  ai_tool_confirmations: {
+    decidida: "redigir",
+    caminho: "gatilho",
+    razao:
+      "1049 (fork Hiperbold, Leva 4): ação de ferramenta da IA que pediu confirmação humana, com os argumentos " +
+      "que o modelo escreveu (título de tarefa, valor de campo) — texto sobre a pessoa. " +
+      "fn_apaga_confirmacoes_de_ferramenta_de_contato_anonimizado APAGA as linhas do contato e das conversas " +
+      "dele na virada de is_anonymized (mesmo padrão da 1046 e da 0806).",
+  },
   meta_ctwa_click_dispatches: {
     decidida: "redigir",
     caminho: "gatilho",
@@ -327,6 +359,11 @@ const DECISOES: Record<string, Decisao> = {
     decidida: "manter",
     razao:
       "Trava de corrida do dreno da automacao (#3267): guarda so identificadores (organizacao, regra, contato, evento) e o dado pessoal mora em `contacts`, que a cascata anonimiza. Apagar a linha aqui nao protege ninguem e destruiria a prova de que a regra ja executou — a chave unica e o proprio registro da corrida.",
+  },
+  automation_rule_contact_window_claims: {
+    decidida: "manter",
+    razao:
+      "Trava de corrida do intervalo \"nao repetir por N horas\" (migration 1059): guarda so identificadores (organizacao, regra, contato, janela, evento) e o dado pessoal mora em `contacts`, que a cascata anonimiza. Apagar a linha aqui nao protege ninguem e reabriria a janela da corrida.",
   },
   automation_rule_runs: {
     decidida: "manter",

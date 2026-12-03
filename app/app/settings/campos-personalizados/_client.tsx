@@ -42,9 +42,10 @@ import {
 import { moedaDoCampo } from "@/lib/leads/campo-de-moeda";
 import { importarOpcoesCsv } from "@/lib/leads/campos-pesquisaveis";
 import { MOEDA_PADRAO } from "@/lib/money";
+import { useRedesign } from "@/lib/redesign/contexto";
 import { ROTULOS_DO_TIPO, rotuloDoTipo } from "@/lib/schemas/rotulos-do-campo";
 import { MOEDAS_DO_CAMPO } from "@/lib/schemas/settings";
-import { CaretDown, Plus, Trash } from "@/lib/ui/icons";
+import { CaretDown, Lock, Plus, Trash } from "@/lib/ui/icons";
 
 type Opcao = { value: string; label: string; aliases?: string[] };
 
@@ -60,6 +61,8 @@ export interface RascunhoDoCampo {
   publico: boolean;
   sempre_visivel: boolean;
   exibir_no_perfil: boolean;
+  /** "A IA pode ler este campo" (1053). Campo novo nasce desmarcado. */
+  ia_pode_ler: boolean;
   dica_de_ajuda: string;
   options: Opcao[];
   allow_new: boolean;
@@ -95,6 +98,7 @@ export function rascunhoVazio(entidade: EntidadeDoCampo): RascunhoDoCampo {
     publico: true,
     sempre_visivel: false,
     exibir_no_perfil: false,
+    ia_pode_ler: false,
     dica_de_ajuda: "",
     options: [],
     allow_new: false,
@@ -120,6 +124,7 @@ export function rascunhoDe(d: DefinicaoDeCampo): RascunhoDoCampo {
     publico: d.publico,
     sempre_visivel: d.sempre_visivel,
     exibir_no_perfil: d.exibir_no_perfil,
+    ia_pode_ler: d.ia_pode_ler === true,
     dica_de_ajuda: d.dica_de_ajuda ?? "",
     options: Array.isArray(config.options) ? (config.options as Opcao[]) : [],
     allow_new: config.allow_new === true,
@@ -162,6 +167,7 @@ export function corpoDoRascunho(r: RascunhoDoCampo): Record<string, unknown> {
     publico: r.publico,
     sempre_visivel: r.sempre_visivel,
     exibir_no_perfil: r.exibir_no_perfil,
+    ia_pode_ler: r.ia_pode_ler,
     dica_de_ajuda: r.dica_de_ajuda.trim() || null,
     config,
   };
@@ -315,11 +321,64 @@ export function CamposPersonalizadosClient({ iniciais }: { iniciais: DefinicaoDe
   );
 }
 
-function Interruptor({ id, rotulo, marcado, aoMudar }: { id: string; rotulo: string; marcado: boolean; aoMudar: (v: boolean) => void }) {
+function Interruptor({
+  id,
+  rotulo,
+  marcado,
+  aoMudar,
+  desabilitado = false,
+  ajuda,
+}: {
+  id: string;
+  rotulo: string;
+  marcado: boolean;
+  aoMudar: (v: boolean) => void;
+  desabilitado?: boolean;
+  ajuda?: string;
+}) {
+  const idDaAjuda = ajuda ? `${id}-ajuda` : undefined;
+  const redesign = useRedesign();
+  if (redesign) {
+    // Linha de ajuste do v49: texto à esquerda, interruptor à direita.
+    return (
+      <div
+        data-rd-campos="interruptor"
+        data-travado={desabilitado ? "true" : undefined}
+        className={`flex gap-3.5 border-t border-border py-2.5 ${ajuda ? "items-start" : "items-center"}`}
+      >
+        <div className="min-w-0 flex-1">
+          <Label htmlFor={id} className={`text-sm font-semibold ${desabilitado ? "text-muted-foreground" : ""}`}>
+            {rotulo}
+          </Label>
+          {ajuda && (
+            <p id={idDaAjuda} className="mt-0.5 flex items-start gap-1 text-xs leading-snug text-muted-foreground">
+              {desabilitado ? <Lock aria-hidden className="mt-px size-3 shrink-0" /> : null}
+              <span>{ajuda}</span>
+            </p>
+          )}
+        </div>
+        <Switch
+          id={id}
+          checked={marcado}
+          onCheckedChange={aoMudar}
+          disabled={desabilitado}
+          aria-describedby={idDaAjuda}
+          className={ajuda ? "mt-0.5" : undefined}
+        />
+      </div>
+    );
+  }
   return (
-    <div className="flex items-center gap-2">
-      <Switch id={id} checked={marcado} onCheckedChange={aoMudar} />
-      <Label htmlFor={id}>{rotulo}</Label>
+    <div className="space-y-1">
+      <div className="flex items-center gap-2">
+        <Switch id={id} checked={marcado} onCheckedChange={aoMudar} disabled={desabilitado} aria-describedby={idDaAjuda} />
+        <Label htmlFor={id}>{rotulo}</Label>
+      </div>
+      {ajuda && (
+        <p id={idDaAjuda} className="text-xs text-muted-foreground">
+          {ajuda}
+        </p>
+      )}
     </div>
   );
 }
@@ -435,6 +494,18 @@ export function DialogoDoCampo({
             <Interruptor id="cp-publico" rotulo={t("Visível só para administradores nas telas e exportações")} marcado={!r.publico} aoMudar={(v) => mudar({ publico: !v })} />
             <Interruptor id="cp-sempre" rotulo={t("Sempre visível, mesmo vazio")} marcado={r.sempre_visivel} aoMudar={(v) => mudar({ sempre_visivel: v })} />
             <Interruptor id="cp-perfil" rotulo={t("Exibir no perfil")} marcado={r.exibir_no_perfil} aoMudar={(v) => mudar({ exibir_no_perfil: v })} />
+            <Interruptor
+              id="cp-ia-pode-ler"
+              rotulo={t("A IA pode ler este campo")}
+              marcado={r.publico && r.ia_pode_ler}
+              desabilitado={!r.publico}
+              aoMudar={(v) => mudar({ ia_pode_ler: v })}
+              ajuda={
+                r.publico
+                  ? t("Desligado, o agente de IA não lê este campo. Automações, modelos de mensagem e integrações continuam lendo.")
+                  : t("Campo visível só para administradores nunca chega à IA.")
+              }
+            />
             <div className="rounded-md border border-dashed border-border p-3" data-testid="previa-do-campo">
               <p className="text-xs text-muted-foreground">{t("Pré-visualização")}</p>
               <Label>{r.label || t("Nome do campo")}</Label>

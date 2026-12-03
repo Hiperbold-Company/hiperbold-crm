@@ -1,20 +1,26 @@
 "use client";
 
 /**
- * Barra de filtros global de Desempenho: período, funil e atendente. O estado
+ * Barra de filtros global de Desempenho: período, funil, atendente e tag do
+ * negócio. O estado
  * mora na URL (`lib/metrics/desempenho.ts` lê e escreve), então o link copiado
  * abre a mesma visão e o voltar do navegador volta o filtro.
  *
  * O seletor de atendente só aparece para gerente e admin: o atendente já vê só
  * os próprios números (a RLS escopa), e escolher outra pessoa não lhe mostraria
  * nada.
+ *
+ * A tag é a do NEGÓCIO (`crm_leads.tags`) e só a aba Negócios a aplica (cartões,
+ * série, ranking e lista, no SQL — migration 1057). Nas outras abas o seletor
+ * fica desabilitado e, com uma tag escolhida, a tela diz que ela não vale ali.
  */
+import type { ReactNode } from "react";
+
 import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 import { useTeamMembers } from "@/hooks/team/useTeamMembers";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -29,14 +35,23 @@ import {
   paraDiaLocal,
 } from "@/lib/metrics/desempenho";
 
+import { CampoDePeriodo } from "./CampoDePeriodo";
+
 const TODOS = "__todos__";
+
+/** Uma tag em uso nos negócios (saída `tags` de `fn_desempenho_negocios`). */
+export interface TagDoFiltro {
+  chave: string;
+  rotulo: string;
+  quantidade: number;
+}
 
 export interface FunilDoFiltro {
   id: string;
   name: string;
 }
 
-/** As duas datas do atalho "Personalizado" (`ate` inclusivo). */
+/** O período do atalho "Personalizado" num campo só, com calendário (`ate` inclusivo). */
 function CamposDeDatas({
   filtros,
   onChange,
@@ -44,37 +59,12 @@ function CamposDeDatas({
   filtros: FiltrosDaTela;
   onChange: (f: FiltrosDaTela) => void;
 }) {
-  const t = useT();
-  const mudarDia = (campo: "de" | "ate", valor: string) => {
-    if (!valor) return;
-    const proximo = { ...filtros, [campo]: valor };
-    if (proximo.de && proximo.ate && proximo.de > proximo.ate) return;
-    onChange(proximo);
-  };
-
+  if (!filtros.de || !filtros.ate) return null;
   return (
-    <div className="flex gap-2">
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-        {t("De")}
-        <Input
-          type="date"
-          value={filtros.de ?? ""}
-          max={filtros.ate ?? undefined}
-          onChange={(e) => mudarDia("de", e.target.value)}
-          className="w-40"
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-        {t("Até")}
-        <Input
-          type="date"
-          value={filtros.ate ?? ""}
-          min={filtros.de ?? undefined}
-          onChange={(e) => mudarDia("ate", e.target.value)}
-          className="w-40"
-        />
-      </label>
-    </div>
+    <CampoDePeriodo
+      periodo={{ de: filtros.de, ate: filtros.ate }}
+      aoMudar={(p) => onChange({ ...filtros, atalho: "personalizado", de: p.de, ate: p.ate })}
+    />
   );
 }
 
@@ -198,12 +188,18 @@ export function FiltrosDeDesempenho({
   funis,
   podeEscolherAtendente,
   currentUserId,
+  tags,
+  tagAplicavel = true,
 }: {
   filtros: FiltrosDaTela;
   onChange: (f: FiltrosDaTela) => void;
   funis: FunilDoFiltro[];
   podeEscolherAtendente: boolean;
   currentUserId: string;
+  /** Tags em uso nos negócios. Ausente = sem seletor de tag (ex.: painel sem a aba Negócios). */
+  tags?: TagDoFiltro[];
+  /** `false` fora da aba Negócios: o seletor fica desabilitado e a tag escolhida não vale ali. */
+  tagAplicavel?: boolean;
 }) {
   const t = useT();
   const equipe = useTeamMembers({ enabled: podeEscolherAtendente });
@@ -281,9 +277,86 @@ export function FiltrosDeDesempenho({
           </Select>
         </label>
       ) : null}
-      {solto ? (
+      {tags ? (
+        <SeletorDeTag
+          filtros={filtros}
+          onChange={onChange}
+          tags={tags}
+          aplicavel={tagAplicavel}
+          rotulo={rotulo}
+          textoDoRotulo={textoDoRotulo}
+          solto={solto}
+        />
+      ) : null}
+      {/* Com o campo do período personalizado na barra, o texto repetiria o mesmo intervalo. */}
+      {solto && filtros.atalho !== "personalizado" ? (
         <span className="rd-fs-13 text-muted-foreground" data-rd-metricas="periodo-texto">
           {periodoEmTexto}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * O seletor da tag do negócio. A tag escolhida que não está entre as opções (ex.:
+ * link copiado de outra pessoa, ou a tag saiu de todos os negócios) continua
+ * aparecendo, para a tela nunca filtrar por algo que ela não mostra.
+ */
+function SeletorDeTag({
+  filtros,
+  onChange,
+  tags,
+  aplicavel,
+  rotulo,
+  textoDoRotulo,
+  solto = false,
+}: {
+  filtros: FiltrosDaTela;
+  onChange: (f: FiltrosDaTela) => void;
+  tags: TagDoFiltro[];
+  aplicavel: boolean;
+  rotulo: string;
+  textoDoRotulo: (texto: string) => ReactNode;
+  /** Redesign (v49): barra solta numa linha; o aviso vai ao lado do seletor e o porquê no `title`. */
+  solto?: boolean;
+}) {
+  const t = useT();
+  const atual = filtros.tag ?? null;
+  const opcoes =
+    atual && !tags.some((o) => o.chave === atual)
+      ? [{ chave: atual, rotulo: atual, quantidade: 0 }, ...tags]
+      : tags;
+  const aviso = t("A tag vale só para a aba Negócios.");
+  return (
+    <div className={solto ? "flex items-center gap-2" : "flex flex-col gap-1"}>
+      <label className={rotulo} title={solto && !aplicavel ? aviso : undefined}>
+        {textoDoRotulo(t("Tag do negócio"))}
+        <Select
+          value={atual ?? TODOS}
+          disabled={!aplicavel}
+          onValueChange={(v) => onChange({ ...filtros, tag: v === TODOS ? null : v })}
+        >
+          <SelectTrigger className="w-full sm:w-48" aria-label={t("Tag do negócio")} data-testid="filtro-de-tag">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={TODOS}>{t("Todas as tags")}</SelectItem>
+            {opcoes.map((o) => (
+              <SelectItem key={o.chave} value={o.chave}>
+                {o.rotulo}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+      {!aplicavel && atual ? (
+        <span
+          className="text-xs text-muted-foreground"
+          data-testid="tag-nao-se-aplica"
+          data-rd-metricas={solto ? "tag-aviso" : undefined}
+        >
+          {aviso}
         </span>
       ) : null}
     </div>

@@ -70,6 +70,24 @@ export async function verificarTetoMcp(
   auth: McpAuthResult,
   categoria: McpToolCategory,
 ): Promise<void> {
+  const r = await medirTetoMcp(auth, categoria);
+  if (!r.allowed) throw recusa(r.qual);
+}
+
+/** Resultado de `medirTetoMcp`: qual teto recusou, com o limite e a contagem da janela. */
+export type MedidaDoTetoMcp =
+  | { allowed: true }
+  | { allowed: false; qual: "token" | "organização" | "escrita"; limite: number; contagem: number };
+
+/**
+ * O MESMO limitador de `verificarTetoMcp`, sem lançar: devolve qual teto
+ * recusou e os números da janela. As leituras REST por chave NÃO passam por
+ * aqui: têm baldes e tetos próprios (`tetoDeLeituraDoToken` em `lib/api/auth-dual.ts`).
+ */
+export async function medirTetoMcp(
+  auth: Pick<McpAuthResult, "apiTokenId" | "organizationId" | "mcpReqMinDoPlano">,
+  categoria: McpToolCategory,
+): Promise<MedidaDoTetoMcp> {
   const ehEscrita = categoria === "write";
 
   // Sequencial, e não `Promise.all`: o `allowed` de cada bucket INCREMENTA o
@@ -86,23 +104,26 @@ export async function verificarTetoMcp(
     tetoDoToken,
     JANELA_SEGUNDOS,
   );
-  if (!porToken.allowed) throw recusa("token");
+  if (!porToken.allowed) return { allowed: false, qual: "token", limite: tetoDoToken, contagem: porToken.count };
 
   const porOrganizacao = await checkRateLimit(
     `mcp:org:${auth.organizationId}`,
     tetoDaOrganizacao,
     JANELA_SEGUNDOS,
   );
-  if (!porOrganizacao.allowed) throw recusa("organização");
+  if (!porOrganizacao.allowed) {
+    return { allowed: false, qual: "organização", limite: tetoDaOrganizacao, contagem: porOrganizacao.count };
+  }
 
-  if (!ehEscrita) return;
+  if (!ehEscrita) return { allowed: true };
 
   const porEscrita = await checkRateLimit(
     `mcp:w:${auth.apiTokenId}`,
     TETO_DE_ESCRITA,
     JANELA_SEGUNDOS,
   );
-  if (!porEscrita.allowed) throw recusa("escrita");
+  if (!porEscrita.allowed) return { allowed: false, qual: "escrita", limite: TETO_DE_ESCRITA, contagem: porEscrita.count };
+  return { allowed: true };
 }
 
 /**

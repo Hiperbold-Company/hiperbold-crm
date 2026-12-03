@@ -18,6 +18,7 @@ import { lerTelaBloqueada } from "@/lib/notifications/tela-bloqueada";
 import { vapidPronto, vapidPublica } from "@/lib/notifications/vapid";
 import { endpointDePushPermitido } from "@/lib/notifications/endpoint-de-push";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { truncarUserAgent } from "@/lib/notifications/rotulo-do-aparelho";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +80,7 @@ export async function PUT(req: NextRequest): Promise<Response> {
       endpoint: parsed.data.endpoint,
       p256dh: parsed.data.keys.p256dh,
       auth: parsed.data.keys.auth,
+      user_agent: truncarUserAgent(req.headers.get("user-agent")),
       updated_at: new Date().toISOString(),
     } as never,
     { onConflict: "endpoint" },

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,14 +23,19 @@ import {
   fraseDaCondicao,
   opcoes,
   regraValeSempre,
+  RESPOSTAS_DA_TAREFA,
   temFormaDeId,
   type CampoDaCondicao,
   type Combinador,
   type OperadorDaCondicao,
 } from "@/lib/followup/vocabulario";
+import { motivosDoFunil, opcoesDeMotivoDePerda, type OpcaoDeMotivo } from "@/lib/leads/motivos-de-perda-do-funil";
+import { rotuloDoMotivoDePerda } from "@/lib/schemas/leads";
+import type { TarefaAnterior } from "@/lib/followup/tarefas-anteriores";
 import { Plus, Trash } from "@/lib/ui/icons";
 import { etapasPorFunil, nomeDaEtapa } from "@/hooks/followup/useEtapasDeGatilho";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDoEditor } from "@/lib/redesign/editor";
 
 import { useEtapasDoFluxo } from "../EtapasDoFluxo";
 import { regraEmBranco } from "../nodes/nodeVisuals";
@@ -76,15 +81,31 @@ export function ConditionForm({
   config,
   onChange,
   ramosLigados = [],
+  tarefasAnteriores = [],
 }: {
   config: ConditionConfig;
   onChange: (c: ConditionConfig) => void;
   /** Ramos deste nó que hoje têm aresta — para avisar antes de deixar alguma órfã. */
   ramosLigados?: string[];
+  /**
+   * Os passos «criar tarefa» ANTES deste nó, na ordem do fluxo (#5345) — o que
+   * a regra «Tarefa criada neste fluxo» pode escolher. Quem sabe é o canvas,
+   * dono do grafo, pelo mesmo `tarefasAnteriores` que o publish usa.
+   */
+  tarefasAnteriores?: TarefaAnterior[];
 }) {
   const t = useT();
   const { etapas, carregando: etapasCarregando, falhou: etapasFalharam, nomes } = useEtapasDoFluxo();
+  const nomesComTarefa = useMemo(() => {
+    const titulos = new Map(tarefasAnteriores.map((tarefa) => [tarefa.id, tarefa.titulo]));
+    return { ...nomes, tarefa: (id: string) => titulos.get(id) || null };
+  }, [nomes, tarefasAnteriores]);
   const funis = etapasPorFunil(etapas);
+  // Os motivos de perda EFETIVOS: o `settings` de cada funil já chega com a lista da ORGANIZAÇÃO
+  // (1021). Organização ainda no legado tem uma lista por funil — a união não perde nenhuma.
+  const opcoesDeMotivo = opcoesDeMotivoDePerda([
+    ...new Set(funis.flatMap((f) => motivosDoFunil(f.etapas[0]?.settingsDoFunil ?? null))),
+  ]);
   const [combinator, setCombinator] = useState(config.combinator);
   const [branching, setBranching] = useState<Branching>(config.branching ?? "combined");
   const [checks, setChecks] = useState(config.checks as Check[]);
@@ -279,10 +300,11 @@ export function ConditionForm({
                     // recomeçam "a preencher".
                     value: campo === "lead_date" ? 0 : "",
                   };
-                  // A chave só pertence à regra de data: deixá-la para trás
-                  // guardaria `fim_teste` numa regra de etiqueta, e o publish
-                  // recusaria uma regra que a tela mostra como pronta.
-                  if (campo !== "lead_date") delete (trocado as { key?: string }).key;
+                  // A chave é do CAMPO (o nome da data, ou o nó da tarefa):
+                  // deixá-la para trás guardaria `fim_teste` numa regra de
+                  // tarefa, e o publish recusaria uma regra que a tela mostra
+                  // como pronta. O campo novo escolhe a dele.
+                  if (campo !== c.field) delete (trocado as { key?: string }).key;
                   return trocado;
                 });
                 setChecks(next);
@@ -300,25 +322,50 @@ export function ConditionForm({
                 ))}
               </SelectContent>
             </Select>
-            <Select
-              value={check.op}
-              onValueChange={(v) => {
-                const next = checks.map((c, i) => (i === idx ? { ...c, op: v as OperadorDaCondicao } : c));
-                setChecks(next);
-                commit({ checks: next });
-              }}
-            >
-              <SelectTrigger aria-label={t("Operador")}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {comparadoresDoCampo(check.field).map(({ op, rotulo }) => (
-                  <SelectItem key={op} value={op}>
-                    {t(rotulo)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {check.field === "task_status" ? (
+              // A tarefa se responde com «foi concluída» / «não foi concluída»
+              // no seletor de operador; no wire é `op: "eq"` + `sim`/`nao`, o
+              // formato que o motor e o publish leem (#5345).
+              <Select
+                value={check.value === "sim" || check.value === "nao" ? String(check.value) : ""}
+                onValueChange={(v) => {
+                  const next = checks.map((c, i) => (i === idx ? { ...c, op: "eq" as const, value: v } : c));
+                  setChecks(next);
+                  commit({ checks: next });
+                }}
+              >
+                <SelectTrigger aria-label={t("Operador")}>
+                  <SelectValue placeholder={t("Escolha: foi concluída ou não")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(RESPOSTAS_DA_TAREFA) as Array<keyof typeof RESPOSTAS_DA_TAREFA>).map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {t(RESPOSTAS_DA_TAREFA[r])}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Select
+                value={check.op}
+                onValueChange={(v) => {
+                  const next = checks.map((c, i) => (i === idx ? { ...c, op: v as OperadorDaCondicao } : c));
+                  setChecks(next);
+                  commit({ checks: next });
+                }}
+              >
+                <SelectTrigger aria-label={t("Operador")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {comparadoresDoCampo(check.field).map(({ op, rotulo }) => (
+                    <SelectItem key={op} value={op}>
+                      {t(rotulo)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
             {CAMPOS_DA_CONDICAO[check.field].tipoDeValor === "etapa" ? (
               // A etapa é ESCOLHIDA, nunca digitada: o motor compara o
               // `stage_id`, e um campo de texto pedia ao dono da clínica que
@@ -329,6 +376,16 @@ export function ConditionForm({
                 carregando={etapasCarregando}
                 falhou={etapasFalharam}
                 onEscolher={(stageId) => trocarValor(idx, stageId)}
+              />
+            ) : CAMPOS_DA_CONDICAO[check.field].tipoDeValor === "motivo" ? (
+              // O motivo é ESCOLHIDO da lista da organização, nunca digitado: o
+              // motor compara pela chave do motivo, e a lista é a mesma do card.
+              <ValorDeMotivo
+                valor={String(check.value).trim()}
+                opcoes={opcoesDeMotivo}
+                carregando={etapasCarregando}
+                falhou={etapasFalharam}
+                onEscolher={(motivo) => trocarValor(idx, motivo)}
               />
             ) : CAMPOS_DA_CONDICAO[check.field].tipoDeValor === "dias" ? (
               // DUAS entradas, porque a regra de data tem duas partes: QUAL
@@ -368,6 +425,18 @@ export function ConditionForm({
                   )}
                 </p>
               </div>
+            ) : CAMPOS_DA_CONDICAO[check.field].tipoDeValor === "tarefa_do_fluxo" ? (
+              // QUAL tarefa: o passo «criar tarefa» é ESCOLHIDO, nunca digitado —
+              // o motor compara o id do nó, que ninguém adivinha.
+              <ValorDeTarefa
+                no={String(check.key ?? "")}
+                tarefas={tarefasAnteriores}
+                onEscolher={(no) => {
+                  const next = checks.map((c, i) => (i === idx ? { ...c, key: no } : c));
+                  setChecks(next);
+                  commit({ checks: next });
+                }}
+              />
             ) : CAMPOS_DA_CONDICAO[check.field].tipoDeValor === "numero" ? (
               <Input
                 aria-label={t("Valor")}
@@ -394,7 +463,7 @@ export function ConditionForm({
             )}
             {/* A frase inteira, para quem não tem certeza do que os três campos
                 acima somam — e o aviso quando o motor nunca satisfaz o par. */}
-            <p className="text-xs text-text-muted">{fraseDaCondicao(check.field, check.op, check.value, nomes)}</p>
+            <p className="text-xs text-text-muted">{fraseDaCondicao(check.field, check.op, check.value, nomesComTarefa, check.key)}</p>
             {comparador(check.field, check.op).aviso && (
               <p className="text-xs text-warning-fg">{t(comparador(check.field, check.op).aviso!)}</p>
             )}
@@ -492,5 +561,132 @@ function ValorDeEtapa({
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * O seletor de motivo da perda da regra. As opções são a lista da organização mais «Outro
+ * motivo» (`opcoesDeMotivoDePerda`, que nunca oferece o motivo de sistema da troca de funil). Valor
+ * gravado que não está na lista aparece como AVISO: o motivo pode ter sido renomeado ou apagado.
+ */
+export function ValorDeMotivo({
+  id,
+  valor,
+  opcoes,
+  carregando,
+  falhou,
+  onEscolher,
+}: {
+  /** Liga o seletor a um rótulo externo (`Campo` das Automações no redesign). */
+  id?: string;
+  valor: string;
+  opcoes: OpcaoDeMotivo[];
+  carregando: boolean;
+  falhou: boolean;
+  onEscolher: (motivo: string) => void;
+}) {
+  const t = useT();
+  const rotulo = (o: OpcaoDeMotivo) => (o.doFunil ? o.valor : t(rotuloDoMotivoDePerda(o.valor)));
+  // Enquanto a lista não chegou, as opções seriam os motivos de fábrica — não a lista da empresa.
+  const prontas = !carregando && !falhou;
+  const conhecido = opcoes.some((o) => o.valor === valor);
+  return (
+    <div className="grid gap-1">
+      <Select value={prontas && conhecido ? valor : ""} onValueChange={onEscolher} disabled={!prontas}>
+        <SelectTrigger id={id} aria-label={t("Motivo da perda")} data-testid="regra-motivo-da-perda">
+          <SelectValue placeholder={carregando ? t("Carregando motivos…") : t("Escolha o motivo")} />
+        </SelectTrigger>
+        <SelectContent>
+          {prontas &&
+            opcoes.map((o) => (
+              <SelectItem key={o.valor} value={o.valor}>
+                {rotulo(o)}
+              </SelectItem>
+            ))}
+        </SelectContent>
+      </Select>
+      {falhou && (
+        <p className="text-xs text-warning-fg" data-testid="regra-motivos-indisponiveis">
+          {t("Não consegui carregar os motivos de perda agora. O que estava escolhido continua salvo — recarregue a página para escolher outro.")}
+        </p>
+      )}
+      {prontas && valor !== "" && !conhecido && (
+        <p className="text-xs text-warning-fg" data-testid="regra-motivo-solto">
+          {`“${rotuloDoMotivoDePerda(valor)}” ${t("não está mais na lista de motivos de perda da empresa. Escolha outro — do jeito que está, esta regra só vale para negócios perdidos com esse texto.")}`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** «Ligar para {{contact.name}}», ou «Tarefa sem título (passo 3)». */
+function nomeDaTarefa(tarefa: TarefaAnterior, t: (s: string) => string): string {
+  return tarefa.titulo !== "" ? tarefa.titulo : `${t("Tarefa sem título")} (${t("passo")} ${tarefa.passo})`;
+}
+
+/**
+ * O seletor da regra «Tarefa criada neste fluxo» (#5345): os passos «criar
+ * tarefa» ANTES desta condição. O nó gravado que saiu do fluxo, ou foi movido
+ * para depois, aparece como «(tarefa removida)» com aria-invalid — a regra
+ * perguntaria por uma tarefa que ainda não existe quando o fluxo passa aqui, e
+ * o publish recusa.
+ */
+function ValorDeTarefa({
+  no,
+  tarefas,
+  onEscolher,
+}: {
+  no: string;
+  tarefas: TarefaAnterior[];
+  onEscolher: (no: string) => void;
+}) {
+  const t = useT();
+  const rd = useMarcaDoEditor();
+  const conhecida = tarefas.some((tarefa) => tarefa.id === no);
+  const solta = no !== "" && !conhecida;
+
+  return (
+    <div className="grid gap-2" data-rd-editor={rd("tarefa")}>
+      {tarefas.length === 0 && !solta ? (
+        <p className="text-xs text-warning-fg" data-testid="regra-sem-tarefa-no-fluxo" data-rd-editor={rd("tarefa-vazia")}>
+          {t("Nenhum passo Criar tarefa antes desta condição. Ponha um antes para escolher qual tarefa olhar.")}
+        </p>
+      ) : (
+        <Select value={conhecida ? no : ""} onValueChange={onEscolher}>
+          <SelectTrigger aria-label={t("Tarefa do fluxo")} aria-invalid={solta}>
+            <SelectValue placeholder={solta ? t("(tarefa removida)") : t("Escolha a tarefa")} />
+          </SelectTrigger>
+          <SelectContent>
+            {tarefas.map((tarefa) => (
+              <SelectItem key={tarefa.id} value={tarefa.id}>
+                <span className="block max-w-full truncate">{nomeDaTarefa(tarefa, t)}</span>
+                {/* «Passo N» só na lista: no campo fechado fica só o título. Sem título, o passo já vai no nome.
+                    aria-hidden: o nome da opção continua sendo o título (é a ordem da lista que já diz o passo). */}
+                {tarefa.titulo !== "" ? (
+                  <span
+                    aria-hidden
+                    className="block text-xs text-text-muted in-data-[slot=select-trigger]:hidden"
+                    data-rd-editor={rd("tarefa-item-apoio")}
+                  >
+                    {t("Passo")} {tarefa.passo}
+                  </span>
+                ) : null}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      {solta && (
+        <p className="text-xs text-warning-fg" data-testid="regra-tarefa-solta" data-rd-editor={rd("tarefa-solta")}>
+          {t("A tarefa escolhida saiu do fluxo ou foi movida para depois desta condição. Escolha outra.")}
+        </p>
+      )}
+      <p className="text-xs text-text-muted" data-rd-editor={rd("tarefa-ajuda")}>
+        {t("Sim: já concluída. Não: ainda aberta ou cancelada. Se a tarefa for apagada, a condição dá falso.")}
+      </p>
+      <p className="text-xs text-text-muted" data-rd-editor={rd("tarefa-ajuda")}>
+        {t("A condição olha a tarefa no momento em que o fluxo passa por aqui. Para dar prazo à equipe, ponha uma Espera antes.")}
+      </p>
+    </div>
   );
 }

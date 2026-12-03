@@ -78,7 +78,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       rpc: async () => ({ data: 0, error: null }),
       // Os relatos de problema (migration 1018): mesma regra, superfície própria e vazia.
       from: (t: string) =>
-        t === "conversation_drafts" || t === "bug_reports" ? rascunhosVazios() : cascata.from(t),
+        t === "conversation_drafts" || t === "bug_reports" || t === "email_send_log" ? rascunhosVazios() : cascata.from(t),
     };
   },
 }));

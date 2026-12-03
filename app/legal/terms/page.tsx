@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { EncarregadoDeDados } from "@/components/legal/EncarregadoDeDados";
 import { nomeDoOperador, resolverOperador } from "@/lib/legal/operador";
 import { createClient } from "@/lib/supabase/server";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
@@ -141,9 +142,7 @@ export default async function TermsPage() {
           {op.dpoEmail ? (
             <>
               :{" "}
-              <a className="underline underline-offset-2" href={`mailto:${op.dpoEmail}`}>
-                {op.dpoEmail}
-              </a>
+              <EncarregadoDeDados nome={op.dpoNome} email={op.dpoEmail} />
             </>
           ) : (
             ` ${t("pelos canais de atendimento da própria organização")}`

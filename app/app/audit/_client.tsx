@@ -24,6 +24,7 @@ import { useRedesign } from "@/lib/redesign/contexto";
 import { AvatarIniciais } from "@/components/redesign/AvatarIniciais";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { fraseDaAcao, rotuloDoRecurso, ROTULO_DO_TIPO_DE_ATOR, tipoDoAtor } from "@/lib/audit/frases";
 
 function fmtDate(iso: string, idioma: string): string {
   try {
@@ -38,13 +39,6 @@ function truncJson(v: unknown, max = 80): string {
   const s = JSON.stringify(v);
   if (!s) return "—";
   return s.length > max ? s.slice(0, max) + "…" : s;
-}
-
-/** Quem agiu: pessoa, IA/sistema ou integração — o que o registro permite distinguir. */
-function tipoDoAtor(r: AuditEntry): "pessoa" | "sistema" | "integracao" {
-  if (r.acting_as_platform_admin || r.actor_user_id) return "pessoa";
-  if (r.actor_api_token_id) return "integracao";
-  return "sistema";
 }
 
 function rotuloDoAtor(r: AuditEntry): string {
@@ -142,14 +136,25 @@ export function AuditClient() {
               );
             },
           },
-          { id: "acao", titulo: t("Ação"), celula: (r) => <span className="font-mono text-xs">{r.action}</span> },
+          {
+            id: "acao",
+            titulo: t("Ação"),
+            celula: (r) => (
+              <span className="flex flex-col">
+                <span className="text-sm font-medium">{t(fraseDaAcao(r.action))}</span>
+                <span className="font-mono text-2xs text-[var(--color-text-muted)]">{r.action}</span>
+              </span>
+            ),
+          },
           {
             id: "onde",
             titulo: t("Onde"),
             celula: (r) => (
-              <span className="font-mono text-xs">
-                {r.resource_type ?? "—"}
-                {r.resource_id ? `:${r.resource_id.slice(0, 8)}` : ""}
+              <span className="text-xs">
+                {r.resource_type ? t(rotuloDoRecurso(r.resource_type)) : "—"}
+                {r.resource_id ? (
+                  <span className="font-mono text-[var(--color-text-muted)]"> · {r.resource_id.slice(0, 8)}</span>
+                ) : null}
               </span>
             ),
           },
@@ -165,16 +170,18 @@ export function AuditClient() {
           if (pilula !== "todas" && tipoDoAtor(r) !== pilula) return false;
           const q = busca.trim().toLowerCase();
           if (!q) return true;
-          return [r.action, r.resource_type ?? "", r.resource_id ?? "", rotuloDoAtor(r), nomeDoAtor(r, nomes, t)].some((x) =>
+          return [r.action, t(fraseDaAcao(r.action)), r.resource_type ?? "", r.resource_id ?? "", rotuloDoAtor(r), nomeDoAtor(r, nomes, t)].some((x) =>
             x.toLowerCase().includes(q),
           );
         }}
-        tituloDoPainel={(r) => r.action}
+        tituloDoPainel={(r) => t(fraseDaAcao(r.action))}
         painel={(r) => (
           <div className="space-y-5">
             <dl className="m-0 flex flex-col text-sm">
               {[
                 [t("Quem"), nomeDoAtor(r, nomes, t)],
+                [t("Tipo de autor"), t(ROTULO_DO_TIPO_DE_ATOR[tipoDoAtor(r)])],
+                [t("Código da ação"), r.action],
                 [t("Quando"), fmtDate(r.created_at, tagDoIdioma)],
                 [t("Recurso"), `${r.resource_type ?? "—"}${r.resource_id ? `:${r.resource_id}` : ""}`],
                 ["Request ID", r.request_id ?? "—"],
@@ -302,7 +309,9 @@ export function AuditClient() {
                   <TableCell className="whitespace-nowrap text-xs">
                     {fmtDate(r.created_at, tagDoIdioma)}
                   </TableCell>
-                  <TableCell className="text-xs font-mono">
+                  <TableCell className="text-xs">
+                    <span className="block text-2xs text-muted-foreground">{t(ROTULO_DO_TIPO_DE_ATOR[tipoDoAtor(r)])}</span>
+                    <span className="font-mono">
                     {r.acting_as_platform_admin
                       ? "platform_admin"
                       : r.actor_user_id
@@ -310,8 +319,12 @@ export function AuditClient() {
                         : r.actor_api_token_id
                           ? `token:${r.actor_api_token_id.slice(0, 8)}`
                           : "system"}
+                    </span>
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{r.action}</TableCell>
+                  <TableCell className="text-xs">
+                    <span className="block">{t(fraseDaAcao(r.action))}</span>
+                    <span className="font-mono text-2xs text-muted-foreground">{r.action}</span>
+                  </TableCell>
                   <TableCell className="font-mono text-xs">
                     {r.resource_type ?? "—"}
                     {r.resource_id ? `:${r.resource_id.slice(0, 8)}` : ""}

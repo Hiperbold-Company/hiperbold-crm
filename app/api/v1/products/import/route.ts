@@ -52,6 +52,7 @@ import { apagarDoBucket } from "@/lib/catalogo/fotos-no-bucket";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { CSV_MAX_BYTES, CSV_MAX_DATA_ROWS, decodificarCsv } from "@/lib/contacts/csv";
 import { COLUNAS_DO_PRODUTO } from "@/lib/schemas/produtos";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -322,10 +323,17 @@ export async function POST(req: NextRequest): Promise<Response> {
     itens: typeof paraGravar,
     modo: "upsert" | "insert",
   ): Promise<void> {
-    const enviar = (linhas: Array<Record<string, unknown>>) =>
-      modo === "insert"
-        ? supabase.from("catalog_products").insert(linhas)
-        : supabase.from("catalog_products").upsert(linhas, { onConflict: "organization_id,codigo" });
+    // Cada linha leva `custo_cents`, que `authenticated` não grava (migration 1068): a
+    // gravação vai pelo client de serviço, depois do `requireRole("manager")`, e toda
+    // linha carrega o `organization_id` da sessão (`base()`), nunca da planilha.
+    const admin = createAdminClient();
+    const enviar = (linhas: Array<Record<string, unknown>>) => {
+      // O tenant reafirmado no ponto da gravação: sem RLS neste client, é ele que segura o escopo.
+      const linhasDaOrg = linhas.map((l) => ({ ...l, organization_id: orgId }));
+      return modo === "insert"
+        ? admin.from("catalog_products").insert(linhasDaOrg)
+        : admin.from("catalog_products").upsert(linhasDaOrg, { onConflict: "organization_id,codigo" });
+    };
 
     for (let i = 0; i < itens.length; i += LOTE) {
       const lote = itens.slice(i, i + LOTE);

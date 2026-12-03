@@ -233,7 +233,12 @@ describe("0976: forma das policies no banco", () => {
         (position('fn_orgs_com_visao_total' in qual) > 0
          and position('fn_orgs_com_visao_total' in qual) < position('fn_registro_filho_visivel' in qual))
       from pg_policies where schemaname = 'public' and policyname = 'visibilidade_por_atendente' order by 1;`).split("\n");
-    expect(linhas).toEqual(TABELAS.map((t) => `${t.nome}|RESTRICTIVE|SELECT|true`).sort());
+    // + as duas filas de sugestão da IA que a 1049 pôs no mesmo molde (quem vê o quê nelas é
+    // medido em tests/invariants/leva4-confirmacao-nas-ferramentas.test.ts).
+    const DA_1049 = ["ai_tag_suggestions", "ai_tool_confirmations"];
+    expect(linhas).toEqual(
+      [...TABELAS.map((t) => t.nome), ...DA_1049].map((nome) => `${nome}|RESTRICTIVE|SELECT|true`).sort(),
+    );
   });
 
   it("escrita de crm_leads: nenhuma chamada de fn_role_at_least sobre a coluna da linha", () => {

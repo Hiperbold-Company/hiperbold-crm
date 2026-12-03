@@ -10,6 +10,7 @@
  */
 import { janelaDaEspera, primeiroInstanteNoHorario, type HorarioDaEspera } from "@/lib/followup/espera-no-horario";
 import type { NovaConditionCheck } from "@/lib/followup/graph-schema";
+import { chaveDoMotivoDePerda, motivoDoNegocioPerdido } from "@/lib/leads/motivo-da-perda";
 
 import { chaveDoAnuncioNoCaminho } from "./anuncio-do-contato";
 import type { FatosDaAutomacao } from "./fatos";
@@ -176,6 +177,14 @@ export function avaliarRegraNova(
       return fatos.negocios.length > 0;
     case "deal_status":
       return fatos.negocio?.status === check.status;
+    case "lost_reason": {
+      // O negócio DA EXECUÇÃO (ou o aberto mais recente): só o perdido tem motivo, e o desconhecido
+      // nunca satisfaz — nem «é», nem «não é».
+      const motivo = chaveDoMotivoDePerda(motivoDoNegocioPerdido(fatos.negocio));
+      const alvo = chaveDoMotivoDePerda(check.value);
+      if (motivo === null || alvo === null) return false;
+      return check.op === "eq" ? motivo === alvo : motivo !== alvo;
+    }
     case "window_open":
       // Sem a leitura da janela (montador de fatos que não a carrega), "não":
       // dizer "aberta" mandaria texto livre para uma janela que ninguém mediu.

@@ -34,6 +34,8 @@ export interface FiltrosDaTela {
   pessoais?: boolean;
   /** Só quem pediu opt-out (`yes`) ou só quem não pediu (`no`). Ausente = todos. */
   blocked?: "yes" | "no";
+  /** Só quem tem conversa com mensagem não lida. Desligado = ausente. */
+  nao_lidas?: boolean;
   source?: string;
   criado?: string;
   criado_de?: string;
@@ -75,13 +77,14 @@ export const CHAVES_DE_FILTRO = [
   "modo",
   "pessoais",
   "blocked",
+  "nao_lidas",
 ] as const satisfies ReadonlyArray<keyof FiltrosDaTela>;
 
 /** Troca de filtros de TEXTO (`undefined` apaga a chave) — o que os filtros avançados produzem. */
 export type MudancaDeTexto = Partial<Record<ChaveDeTexto, string | undefined>>;
 /** Qualquer troca de filtro da tela. */
 export type MudancaDeFiltros = MudancaDeTexto &
-  Partial<Pick<FiltrosDaTela, "tag" | "modo" | "pessoais" | "blocked">>;
+  Partial<Pick<FiltrosDaTela, "tag" | "modo" | "pessoais" | "blocked" | "nao_lidas">>;
 
 /** O objeto de "excluir/exportar todos do filtro" (o servidor o valida por `filtrosDeContatosSchema`). */
 export type CorpoDoFiltro = Record<string, string | string[] | boolean>;
@@ -160,6 +163,7 @@ export function filtrosFromParams(sp: {
     ...(tags.length > 1 && sp.get("modo") === "ou" ? { modo: "ou" as const } : {}),
     ...(sp.get("pessoais") === "true" ? { pessoais: true } : {}),
     ...(blocked === "yes" || blocked === "no" ? { blocked } : {}),
+    ...(sp.get("nao_lidas") === "true" ? { nao_lidas: true } : {}),
     ...(texto("source", 80) ? { source: texto("source", 80) } : {}),
     ...periodo("criado"),
     ...periodo("ativ"),
@@ -187,6 +191,7 @@ export function filtrosToParams(f: FiltrosDaTela, para: URLSearchParams = new UR
   if (tags.length > 1 && f.modo === "ou") para.set("modo", "ou");
   if (f.pessoais) para.set("pessoais", "true");
   if (f.blocked) para.set("blocked", f.blocked);
+  if (f.nao_lidas) para.set("nao_lidas", "true");
   return para;
 }
 
@@ -201,6 +206,7 @@ export function filtrosParaCorpo(f: FiltrosDaTela): CorpoDoFiltro {
   if (f.tag && f.tag.length > 1 && f.modo === "ou") corpo.modo = "ou";
   if (f.pessoais) corpo.pessoais = true;
   if (f.blocked) corpo.blocked = f.blocked;
+  if (f.nao_lidas) corpo.nao_lidas = true;
   return corpo;
 }
 
@@ -211,6 +217,7 @@ export function quantidadeDeFiltros(f: FiltrosDaTela): number {
     f.tag && f.tag.length > 0,
     f.pessoais,
     f.blocked,
+    f.nao_lidas,
     f.source,
     f.criado || f.criado_de || f.criado_ate,
     f.ativ || f.ativ_de || f.ativ_ate,

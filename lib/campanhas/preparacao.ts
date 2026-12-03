@@ -67,6 +67,8 @@ export interface ModeloPreparado {
   definicao: DefinicaoDoModelo;
   contrato: TemplateContract;
   variaveis: VariaveisDaCampanha;
+  /** Migration 1091: a imagem da campanha preenche o cabeçalho de imagem na hora do envio. */
+  cabecalhoPelaImagemDaCampanha?: boolean;
 }
 
 export interface ResumoDoSnapshot {
@@ -164,10 +166,15 @@ async function classificar(
       hashDoEndereco,
       renderizar: modelo
         ? (c: CandidatoDaAudiencia) => {
-            const r = resolverValoresDaCampanha(modelo.contrato, modelo.variaveis, {
-              nomeDoContato: c.nome,
-              camposDoNegocio: (c.lead ?? {}) as Record<string, unknown>,
-            });
+            const r = resolverValoresDaCampanha(
+              modelo.contrato,
+              modelo.variaveis,
+              {
+                nomeDoContato: c.nome,
+                camposDoNegocio: (c.lead ?? {}) as Record<string, unknown>,
+              },
+              { cabecalhoPelaImagemDaCampanha: modelo.cabecalhoPelaImagemDaCampanha === true },
+            );
             if (!r.ok) return { texto: "", faltando: r.problemas };
             valoresDoModelo.set(c.contactId, r.values);
             return { texto: textoDoModeloParaAConversa(modelo.definicao, r.values), faltando: [] };

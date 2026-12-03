@@ -22,15 +22,16 @@ import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { portaDaAplicacao } from "@/lib/db";
 import { createClient } from "@/lib/supabase/server";
-import { registraAtividadeDaTarefa } from "@/lib/tarefas/atividade";
+import { efeitosDaConclusao } from "@/lib/tarefas/conclusao";
 import { conferirDemanda } from "@/lib/tarefas/demanda";
+import { normalizarRegra, regraDeRecorrenciaSchema, regraParaGravar } from "@/lib/tarefas/recorrencia";
 import { conferirResponsavel } from "@/lib/tarefas/responsavel";
 import { PRIORIDADES_DA_TAREFA, SITUACOES_DA_TAREFA, type Tarefa } from "@/lib/tarefas/tipos";
 
 export const dynamic = "force-dynamic";
 
 const COLUNAS =
-  "id, organization_id, title, description, due_date, priority, status, lead_id, contact_id, demanda_id, assigned_to, created_by, created_at, updated_at, lead:crm_leads(id, title)";
+  "id, organization_id, title, description, due_date, priority, status, lead_id, contact_id, demanda_id, assigned_to, created_by, recurrence, recurrence_source_id, created_at, updated_at, lead:crm_leads(id, title)";
 
 const edicaoSchema = z
   .object({
@@ -44,6 +45,11 @@ const edicaoSchema = z
     /** Vincular (`<uuid>`) e desvincular (`null`) a demanda do atendimento (#2818). */
     demanda_id: z.string().uuid().nullable().optional(),
     assigned_to: z.string().uuid().nullable().optional(),
+    /**
+     * A regra da SÉRIE (migration 1055): a regra inteira para mudar dias ou
+     * hora, `null` para desligar a repetição. `recurrence_source_id` nunca entra.
+     */
+    recurrence: regraDeRecorrenciaSchema.nullable().optional(),
   })
   // PATCH vazio gravaria só o `updated_at` e devolveria 200: a tela diria
   // "salvo" sobre uma edição que não existiu.
@@ -122,14 +128,30 @@ export async function PATCH(req: NextRequest, ctx: Contexto): Promise<Response> 
   // timeline do negócio — e a segunda seria mentira.
   const { data: antes } = await supabase
     .from("crm_tasks")
-    .select("status")
+    .select("status, recurrence_source_id, due_date")
     .eq("id", id)
     .eq("organization_id", authz.org.orgId)
     .maybeSingle();
 
+  // ═══ A SÉRIE: desligar é gravar `null` (migration 1055) ═══
+  // A regra passa por `normalizarRegra` antes de chegar ao banco: dia fora de
+  // 0–6 ou lista vazia é recusa nomeada, não série que nunca gera.
+  const alteracao: Record<string, unknown> = { ...parsed.data };
+  if (parsed.data.recurrence !== undefined) {
+    if (parsed.data.recurrence === null) {
+      alteracao.recurrence = null;
+    } else {
+      const regra = normalizarRegra(parsed.data.recurrence);
+      if (!regra) {
+        return fail("validation_failed", t("Escolha pelo menos um dia da semana e um horário."), 422, { requestId });
+      }
+      alteracao.recurrence = regraParaGravar(regra);
+    }
+  }
+
   const { data, error } = await supabase
     .from("crm_tasks")
-    .update(parsed.data)
+    .update(alteracao)
     .eq("id", id)
     .eq("organization_id", authz.org.orgId)
     .select(COLUNAS)
@@ -159,16 +181,17 @@ export async function PATCH(req: NextRequest, ctx: Contexto): Promise<Response> 
     metadata: { campos: Object.keys(parsed.data) },
   });
 
-  const fechouAgora =
-    tarefa.status === "done" && (antes as { status?: string } | null)?.status !== "done";
-  if (fechouAgora) {
-    await registraAtividadeDaTarefa(portaDaAplicacao(), {
-      organizationId: authz.org.orgId,
-      tarefa,
-      tipo: "task_completed",
-      actor: { type: "user", id: authz.user.id },
-    });
-  }
+  // A linha do tempo e a próxima ocorrência da série (migration 1055) moram
+  // numa regra só, que o agente de IA (`crm_complete_task`) também usa. Só
+  // quando a tarefa FECHOU AGORA: concluir de novo não gera uma segunda. A
+  // falha não derruba a resposta — a conclusão já está gravada, e o cron cria a
+  // próxima na rodada seguinte.
+  await efeitosDaConclusao(portaDaAplicacao(), {
+    organizationId: authz.org.orgId,
+    tarefa,
+    antes: antes as { status?: string | null; recurrence_source_id?: string | null; due_date?: string | null } | null,
+    actor: { type: "user", id: authz.user.id },
+  });
 
   return ok({ task: tarefa }, { requestId });
 }

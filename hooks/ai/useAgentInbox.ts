@@ -13,6 +13,11 @@ export interface AgentInboxItem {
   body: string | null;
   ref_kind: string | null;
   ref_id: string | null;
+  /** Agente de IA que abriu o alerta e contato a que ele se refere (nulos quando não se aplica). */
+  agent_id?: string | null;
+  contact_id?: string | null;
+  agent_name?: string | null;
+  contact_name?: string | null;
   status: "open" | "ack" | "resolved";
   created_at: string;
   destination: DestinoDoAviso;
@@ -23,6 +28,8 @@ export interface AgentInboxItem {
 export interface AgentInboxData {
   items: AgentInboxItem[];
   open_count: number;
+  /** Quando nasceu o aviso aberto mais velho (visível a quem pergunta); `null` = nenhum aberto. */
+  oldest_open_at?: string | null;
 }
 
 /**

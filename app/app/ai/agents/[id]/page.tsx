@@ -24,7 +24,10 @@ import type { CoberturaPorFunil } from "./_components/FunisDoAgente";
 import { lerAmbiente } from "@/lib/instalacao/ambiente";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
+import { listaRestringe, modeloPadraoDaInstalacao } from "@/lib/ai/modelos-da-instalacao";
+import { modelosDaInstalacao } from "@/lib/ai/modelos-da-instalacao-leitura";
 import { fusoUtilizavel } from "@/lib/tempo/fusos";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +62,7 @@ export default async function AgentEditorPage({ params }: { params: Promise<{ id
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const supabase = await createClient();
@@ -107,7 +110,7 @@ export default async function AgentEditorPage({ params }: { params: Promise<{ id
   }
 
   // mcp_agent: busca versions + lookups.
-  const [versionsRes, credentialsRes, channelSessions, routerMemberRes, funisRes, acervoRes] =
+  const [versionsRes, credentialsRes, channelSessions, routerMemberRes, funisRes, acervoRes, orgRes] =
     await Promise.all([
       supabase
         .from("ai_agent_versions")
@@ -145,7 +148,17 @@ export default async function AgentEditorPage({ params }: { params: Promise<{ id
         .eq("organization_id", activeOrg.orgId)
         .eq("is_active", true)
         .order("created_at", { ascending: true }),
+      // O par provedor/modelo da organização: agente que usa outro abre o
+      // editor no modo avançado (doc 434, oficial 1.132).
+      supabase.from("organizations").select("settings").eq("id", activeOrg.orgId).maybeSingle(),
     ]);
+  const llmDaOrg = (
+    orgRes.data?.settings as { llm?: { provider?: string; default_model?: string } } | null
+  )?.llm;
+  // O modelo que o modo simples grava na chave do plano (o seletor pré-escolhe o
+  // primeiro liberado): o agente criado assim não pode reabrir no avançado.
+  const listaDoPlano = await modelosDaInstalacao();
+  const modeloDoPlano = listaRestringe(listaDoPlano) ? modeloPadraoDaInstalacao(listaDoPlano) : undefined;
 
   const versions = (versionsRes.data ?? []) as unknown as AgentVersionRow[];
   const funis = (funisRes.data ?? []) as unknown as FunilDaResposta[];
@@ -248,6 +261,9 @@ export default async function AgentEditorPage({ params }: { params: Promise<{ id
         credentials={credentials}
         provedoresDaInstalacao={provedoresDaInstalacao()}
         provedoresOferecidos={await idsDosProvedoresOferecidos(createAdminClient())}
+        provedorPadrao={llmDaOrg?.provider}
+        modeloPadrao={llmDaOrg?.default_model}
+        modeloDoPlano={modeloDoPlano}
         channelSessions={channelSessions}
         funis={funis}
         cobertura={cobertura}

@@ -10,6 +10,7 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { aplicarSetting, type ChamadaDoSetting } from "@/tests/helpers/setting-da-organizacao";
 
 /**
  * PUT /api/v1/ai/knowledge/provedor — OpenAI ou Google prepara a base (#1130, @vgamkt).
@@ -42,6 +43,7 @@ const USER_ID = "11111111-1111-4111-8111-111111111111";
 
 let settingsNoBanco: Record<string, unknown> | null;
 let updates: Array<{ valores: Record<string, unknown>; filtros: Array<[string, unknown]> }>;
+let rpcs: Array<Record<string, unknown>>;
 let linhasGravadas: number;
 
 function pedido(corpo: unknown): Request {
@@ -74,6 +76,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   settingsNoBanco = { branding: { name: "Clínica X" }, base_de_conhecimento: { outro: 1 } };
   updates = [];
+  rpcs = [];
   linhasGravadas = 1;
 
   vi.mocked(requireSupportWrite).mockResolvedValue(null as never);
@@ -93,6 +96,17 @@ beforeEach(() => {
   chavesDisponiveis("openai", "google");
 
   vi.mocked(createAdminClient).mockReturnValue({
+    // D-132: a folha `base_de_conhecimento.familia` vai pela função do banco,
+    // que devolve 0 linhas quando a organização não existe.
+    rpc: async (nome: string, args: ChamadaDoSetting) => {
+      rpcs.push({ nome, ...args });
+      if (settingsNoBanco === null) return { data: 0, error: null };
+      updates.push({
+        valores: { settings: aplicarSetting(settingsNoBanco, args.p_caminho, args.p_valor) },
+        filtros: [["id", args.p_org]],
+      });
+      return { data: linhasGravadas ? 1 : 0, error: null };
+    },
     from: (tabela: string) => {
       if (tabela !== "organizations") throw new Error(`tabela não dublada: ${tabela}`);
       const q = {
@@ -147,6 +161,15 @@ describe("PUT /api/v1/ai/knowledge/provedor", () => {
     const r = await chamar({ provedor: "google" });
     expect(r.status).toBe(200);
 
+    // Só a folha sai do Node: marca e o resto da base nunca são reenviados.
+    expect(rpcs).toEqual([
+      {
+        nome: "fn_atualizar_setting_da_organizacao",
+        p_org: ORG_ID,
+        p_caminho: ["base_de_conhecimento", "familia"],
+        p_valor: "google",
+      },
+    ]);
     expect(updates).toHaveLength(1);
     expect(updates[0]!.filtros).toEqual([["id", ORG_ID]]);
     expect(updates[0]!.valores).toEqual({

@@ -6,10 +6,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { temPonteiroCanonico } from "@/lib/ai/skills/ponteiro-canonico";
 import { temVersaoNovaNoCatalogo } from "@/lib/ai/skills/versao-nova-catalogo";
 import { compararSkill, type ComparativoEntrada } from "@/lib/ai/skills/comparativo";
+import { extrasDaLinha, lerExtrasDasAcoes } from "@/lib/ai/skills/extras-das-acoes";
+import { lerFerramentasDaTela } from "@/lib/ai/confirmacao/tela";
 import type { SkillsState } from "@/hooks/ai/useSkills";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 import { SkillsClient } from "./_client";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +22,7 @@ export default async function SkillsPage() {
   if (!activeOrg) redirect("/app");
 
   if (!(user.is_platform_admin && !user.support) && ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const admin = createAdminClient();
@@ -41,6 +44,9 @@ export default async function SkillsPage() {
           .in("id", versionIds)
       : { data: [] };
   const versionById = new Map((versionsRaw ?? []).map((v) => [v.id, v]));
+
+  // Mesmo montador do GET /api/v1/ai/skills: agentes, usos no mês e chave liga/desliga.
+  const extras = await lerExtrasDasAcoes(admin, activeOrg.orgId, activeOrg.timezone);
 
   // Mesma régua do GET /api/v1/ai/skills (temVersaoNovaNoCatalogo), por name,
   // para o aviso de versão nova vir pronto no primeiro paint (SSR) — não só
@@ -77,22 +83,29 @@ export default async function SkillsPage() {
       versao_nova_catalogo: versaoNova,
       comparativo,
       updated_at: p.updated_at,
+      ...extrasDaLinha(extras, p.name),
     };
   });
 
   const installedNames = new Set(installed.map((i) => i.name));
   const catalog: SkillsState["catalog"] = platformRows
     .filter((p) => !installedNames.has(p.name))
-    .map((p) => ({ name: p.name, description: versionById.get(p.version_id)?.description ?? "" }));
+    .map((p) => ({
+      name: p.name,
+      description: versionById.get(p.version_id)?.description ?? "",
+      ...extrasDaLinha(extras, p.name),
+    }));
 
   const initialState: SkillsState = { installed, catalog };
   const idioma = user.idioma;
 
-  // Com o redesign, o cabeçalho é da própria lista (ListaPadrao).
+  // Com o redesign, o cabeçalho é da própria lista (ListaPadrao), que traz também as ferramentas
+  // com efeito e a confirmação de cada uma (Leva 4) — mesmo montador do GET da rota.
   if (await redesignNaRequisicao()) {
+    const ferramentas = await lerFerramentasDaTela(admin, activeOrg.orgId, activeOrg.timezone);
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <SkillsClient initialState={initialState} />
+        <SkillsClient initialState={initialState} ferramentasIniciais={ferramentas} />
       </div>
     );
   }

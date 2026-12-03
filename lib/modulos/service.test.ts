@@ -128,6 +128,19 @@ describe("instalarModulo", () => {
     expect(mocks.audit).not.toHaveBeenCalled();
   });
 
+  it("prazo do banco estourado (57014/55P03) diz que nada mudou, em vez de mandar conferir o histórico", async () => {
+    for (const code of ["57014", "55P03"]) {
+      mocks.admin = fakeAdmin([], {
+        fn_modulo_instalar: () => ({ data: null, error: { code, message: "canceling statement due to statement timeout" } }),
+      });
+      const erro = await instalarModulo(ACTOR, OPERATION, "honorarios").catch((e: unknown) => e);
+      expect(erro).toMatchObject({ code: "upstream_unavailable", status: 503 });
+      expect((erro as Error).message).toContain("nada mudou");
+      expect((erro as Error).message).not.toContain("confirmar o resultado");
+    }
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+
   it("traduz um erro de banco conhecido (P0001) em vez de um 503 genérico", async () => {
     mocks.admin = fakeAdmin([], {
       fn_modulo_instalar: () => ({

@@ -72,6 +72,7 @@ export const O_QUE_FICA = {
   organization_legal_name: "o controlador: quem responde pelos dados",
   organization_display_name: "o nome com que o controlador se apresenta a ele",
   dpo_email: "o encarregado a quem ele se dirige",
+  dpo_name: "o nome do encarregado, quando a organização o informou",
   lei_citada: "a lei que fundamenta a resposta",
   lei_rotulo: "o rótulo dessa lei no país dele",
   sem_lei_geral: "a marca de que o país dele não tem lei geral de proteção de dados a citar (Estados Unidos)",
@@ -94,6 +95,10 @@ export const O_QUE_FICA = {
   leads: "as oportunidades abertas para ele: título, estado e valor",
   honorarios_contratos: "o contrato de honorários dele (sem a divisão interna do escritório)",
   honorarios_parcelas: "as parcelas que ele paga",
+  cadencias_inscricoes: "as sequências de e-mail nas quais foi inscrito, autorização de abertura e descadastro",
+  cadencias_eventos: "os envios, aberturas e paradas registrados sobre ele, sem metadados internos do provedor",
+  cadencias_destinatarios: "cada e-mail de sequência enviado a ele, com a data e o passo",
+  cadencias_descadastros: "o pedido para não receber mais e-mails de sequência, com a data e a origem",
   lead_field_proposals:
     "os campos que a IA leu num documento do negocio dele e propos para o card (o documento e os valores ficam no anexo)",
   orders: "os pedidos dele na loja",
@@ -129,6 +134,8 @@ export const O_QUE_FICA = {
   conversation_drafts: "o texto escrito PARA ele por outro sistema",
   scheduled_messages: "as mensagens agendadas PARA ele: o texto, o estado e o horário (o motivo interno e a sessão não são coletados)",
   contact_field_proposals: "o dado dele que a IA ouviu na conversa e propôs gravar, e o que se decidiu",
+  ai_tag_suggestions: "as etiquetas que a IA sugeriu para ele, para os negócios ou para as conversas dele, e o que se decidiu",
+  ai_tool_confirmations: "as ações que a IA quis fazer no CRM sobre ele e que pediram a aprovação da equipe: os dados que a IA enviou e o que se decidiu",
   lead_attachments: "os documentos anexados aos negócios dele: nome, tipo, tamanho e data (o arquivo não vai no relatório)",
   lead_notes: "a memória que a IA guarda sobre ele (LGPD art. 20)",
   knowledge_chunks: "os trechos da base de conhecimento nascidos das conversas dele (Hiperbold, D-104)",
@@ -206,6 +213,8 @@ export const NOTAS_SOBRE_O_TITULAR: Readonly<Record<string, Readonly<Record<stri
   "b2b.pessoa": { notes: "anotação da equipe sobre a pessoa na base de empresas" },
   "b2b.vinculos": { notes: "anotação da equipe sobre o vínculo com a empresa" },
   contact_field_proposals: { motivo_recusa: "por que a equipe recusou a proposta de gravar um dado dele" },
+  ai_tag_suggestions: { motivo_recusa: "por que a equipe recusou a etiqueta que a IA sugeriu" },
+  ai_tool_confirmations: { motivo_recusa: "por que a equipe recusou a ação que a IA quis fazer" },
   passagens: {
     content:
       "a razão que a pessoa da equipe escreveu ao escalar o caso (origem `caso_escalado`). Nas outras origens ele sai em todo país: ver `ORIGENS_DIGITADAS_PELA_IA`",

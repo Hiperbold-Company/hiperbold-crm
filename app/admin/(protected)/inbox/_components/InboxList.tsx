@@ -7,6 +7,8 @@ import { useState, useCallback, useMemo, useEffect, useRef, type ReactNode } fro
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
 import { useAdminInbox, type AdminConversationRow } from "@/hooks/useAdminInbox";
+import { LIMITE_DE_RELATOS_NA_CAIXA, useAdminRelatos, type AdminRelatoRow } from "@/hooks/useAdminRelatos";
+import { ROTULO_DO_STATUS_DO_RELATO } from "@/lib/relatos/regras";
 import { useAdminInboxRealtime } from "@/hooks/useAdminInboxRealtime";
 import { TenantBadge } from "@/components/admin/inbox/TenantBadge";
 import { Input } from "@/components/ui/input";
@@ -68,6 +70,19 @@ const STATUS_OPTIONS = [
   { value: "resolved", label: "Resolvido" },
 ] as const;
 
+type FiltroDaCaixa = "all" | "pending" | "open" | "resolved" | "relatos";
+
+/** Item da lista misturada (redesign ligado): conversa ou relato, ordenados pela data. */
+type ItemDaCaixa =
+  | { tipo: "conversa"; quando: number; row: AdminConversationRow }
+  | { tipo: "relato"; quando: number; relato: AdminRelatoRow };
+
+const ROTULO_STATUS_CONVERSA: Record<string, string> = {
+  pending: "Pendente",
+  open: "Aberto",
+  resolved: "Resolvido",
+};
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -81,7 +96,7 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
   const selectedId = params?.conversationId as string | undefined;
 
   const [rawSearch, setRawSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "open" | "resolved">("all");
+  const [statusFilter, setStatusFilter] = useState<FiltroDaCaixa>("all");
   const [tenantFilter] = useState<string | undefined>(undefined);
 
   const debouncedSearch = useDebounced(rawSearch, 300);
@@ -92,7 +107,7 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
   const filters = useMemo(
     () => ({
       q: debouncedSearch || undefined,
-      status: statusFilter === "all" ? undefined : statusFilter,
+      status: statusFilter === "all" || statusFilter === "relatos" ? undefined : statusFilter,
       tenant_id: tenantFilter,
     }),
     [debouncedSearch, statusFilter, tenantFilter],
@@ -108,6 +123,41 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
     () => data?.pages.flatMap((p) => p.data) ?? [],
     [data],
   );
+
+  // Relatos: só com o redesign ligado, e não dependem de acompanhamento.
+  const {
+    data: relatosBrutos,
+    isLoading: relatosCarregando,
+    isError: relatosFalharam,
+  } = useAdminRelatos(ligado);
+  // Chip "Relatos": a lista é só de relatos, então carregamento, erro, "carregar mais" e o "+" do
+  // contador das conversas não valem aqui.
+  const soRelatos = ligado && statusFilter === "relatos";
+
+  const itens = useMemo<ItemDaCaixa[]>(() => {
+    if (!ligado) return [];
+    const termo = debouncedSearch.trim().toLowerCase();
+    const conversas: ItemDaCaixa[] =
+      statusFilter === "relatos"
+        ? []
+        : rows.map((row) => ({
+            tipo: "conversa",
+            quando: new Date(row.last_message_at ?? row.created_at).getTime(),
+            row,
+          }));
+    const relatos: ItemDaCaixa[] =
+      statusFilter === "all" || statusFilter === "relatos"
+        ? (relatosBrutos ?? [])
+            .filter(
+              (r) =>
+                !termo ||
+                r.description.toLowerCase().includes(termo) ||
+                (r.empresa ?? "").toLowerCase().includes(termo),
+            )
+            .map((relato) => ({ tipo: "relato", quando: new Date(relato.created_at).getTime(), relato }))
+        : [];
+    return [...conversas, ...relatos].sort((a, b) => b.quando - a.quando);
+  }, [ligado, rows, relatosBrutos, statusFilter, debouncedSearch]);
 
   const handleSelect = useCallback(
     (id: string) => {
@@ -126,23 +176,92 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
         placeholder={t("Buscar mensagem...")}
         valor={rawSearch}
         onChange={setRawSearch}
-        chips={STATUS_OPTIONS.map((o) => ({ id: o.value, rotulo: t(o.label) }))}
+        chips={[
+          ...STATUS_OPTIONS.map((o) => ({ id: o.value, rotulo: t(o.label) })),
+          { id: "relatos", rotulo: t("Relatos") },
+        ]}
         ativo={statusFilter}
-        onChip={(id) => setStatusFilter(id as "all" | "pending" | "open" | "resolved")}
-        contador={isLoading ? undefined : `${rows.length}${hasNextPage ? "+" : ""} ${t("conversas")}`}
+        onChip={(id) => setStatusFilter(id as FiltroDaCaixa)}
+        contador={
+          soRelatos
+            ? relatosCarregando
+              ? undefined
+              : `${itens.length} ${t("itens")}`
+            : isLoading
+              ? undefined
+              : `${itens.length}${hasNextPage ? "+" : ""} ${t("itens")}`
+        }
       />
     </div>
   );
 
+  const renderConversa = (row: AdminConversationRow, comSelo: boolean) => {
+    const isSelected = selectedId === row.id;
+    const name = contactName(row, t);
+    const org = row.organizations;
+    const unread = row.unread_count_for_assignee ?? 0;
+    const preview = row.last_message_preview?.trim() || t("Sem mensagens");
+    const time = relativeTime(row.last_message_at, localeDaData);
+
+    return (
+      <button
+        key={row.id}
+        type="button"
+        onClick={() => handleSelect(row.id)}
+        className={cn(
+          "group flex w-full flex-col gap-1 border-b border-border px-3 py-2.5 text-left transition-colors hover:bg-accent/40",
+          isSelected && "bg-accent/60",
+        )}
+        aria-current={isSelected ? "true" : undefined}
+      >
+        <div className="flex items-center justify-between gap-2">
+          {comSelo ? (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Badge variant="outline" className="shrink-0 text-2xs">{t("Conversa")}</Badge>
+              <span className="truncate text-sm font-medium">{name}</span>
+            </span>
+          ) : (
+            <span className="truncate text-sm font-medium">{name}</span>
+          )}
+          <span className="shrink-0 text-2xs text-muted-foreground">{time}</span>
+        </div>
+
+        {org && (
+          <div className="flex items-center gap-1">
+            <TenantBadge name={org.display_name} slug={org.slug} size="sm" />
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2">
+          <p className="truncate text-xs text-muted-foreground">
+            {preview.length > 55 ? `${preview.slice(0, 55)}…` : preview}
+          </p>
+          {comSelo ? (
+            <span className="flex shrink-0 items-center gap-1">
+              {ROTULO_STATUS_CONVERSA[row.status] && (
+                <Badge variant="secondary" className="text-2xs">
+                  {t(ROTULO_STATUS_CONVERSA[row.status] as string)}
+                </Badge>
+              )}
+              {unread > 0 && <Badge className="h-4 min-w-4 px-1.5 text-2xs">{unread}</Badge>}
+            </span>
+          ) : (
+            unread > 0 && <Badge className="h-4 min-w-4 shrink-0 px-1.5 text-2xs">{unread}</Badge>
+          )}
+        </div>
+      </button>
+    );
+  };
+
   const corpo = (
       <div className="flex-1 overflow-y-auto">
-        {isLoading && (
+        {(soRelatos ? relatosCarregando : isLoading) && (
           <div className="flex items-center justify-center py-8 text-muted-foreground">
             <CircleNotch size={20} className="animate-spin" aria-label={t("Carregando")} />
           </div>
         )}
 
-        {pedeAcompanhamento && (
+        {pedeAcompanhamento && !soRelatos && (
           <div className="p-4 text-center" data-testid="caixa-pede-acompanhamento">
             <p className="text-sm font-medium">{t("Abra um acompanhamento para ver as conversas")}</p>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -159,61 +278,83 @@ export function InboxList({ filhos }: { filhos?: ReactNode } = {}) {
           </div>
         )}
 
-        {isError && !pedeAcompanhamento && (
+        {isError && !pedeAcompanhamento && !soRelatos && (
           <p className="p-4 text-center text-xs text-destructive">
             {t("Falha ao carregar conversas.")}
           </p>
         )}
 
-        {!isLoading && !pedeAcompanhamento && rows.length === 0 && (
+        {soRelatos && relatosFalharam && (
+          <p className="p-4 text-center text-xs text-destructive" data-testid="caixa-relatos-erro">
+            {t("Falha ao carregar relatos.")}
+          </p>
+        )}
+
+        {!isLoading && !pedeAcompanhamento && !ligado && rows.length === 0 && (
           <p className="p-4 text-center text-xs text-muted-foreground">
             {t("Nenhuma conversa encontrada.")}
           </p>
         )}
 
-        {rows.map((row) => {
-          const isSelected = selectedId === row.id;
-          const name = contactName(row, t);
-          const org = row.organizations;
-          const unread = row.unread_count_for_assignee ?? 0;
-          const preview = row.last_message_preview?.trim() || t("Sem mensagens");
-          const time = relativeTime(row.last_message_at, localeDaData);
+        {(soRelatos
+          ? !relatosCarregando && !relatosFalharam && itens.length === 0
+          : ligado && !isLoading && itens.length === 0 && !pedeAcompanhamento && !isError) && (
+          <p className="p-4 text-center text-xs text-muted-foreground">
+            {t("Nada encontrado")}
+          </p>
+        )}
 
-          return (
-            <button
-              key={row.id}
-              type="button"
-              onClick={() => handleSelect(row.id)}
-              className={cn(
-                "group flex w-full flex-col gap-1 border-b border-border px-3 py-2.5 text-left transition-colors hover:bg-accent/40",
-                isSelected && "bg-accent/60",
-              )}
-              aria-current={isSelected ? "true" : undefined}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-medium">{name}</span>
-                <span className="shrink-0 text-2xs text-muted-foreground">{time}</span>
-              </div>
-
-              {org && (
-                <div className="flex items-center gap-1">
-                  <TenantBadge name={org.display_name} slug={org.slug} size="sm" />
+        {ligado &&
+          itens.map((item) =>
+            item.tipo === "relato" ? (
+              <button
+                key={`relato-${item.relato.id}`}
+                type="button"
+                data-testid="caixa-item-relato"
+                onClick={() =>
+                  router.push(
+                    `/admin/relatos?status=${encodeURIComponent(item.relato.status)}&id=${encodeURIComponent(item.relato.id)}`,
+                  )
+                }
+                className="group flex w-full flex-col gap-1 border-b border-border px-3 py-2.5 text-left transition-colors hover:bg-accent/40"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5">
+                    <Badge variant="outline" className="text-2xs">{t("Relato")}</Badge>
+                    <Badge variant="secondary" className="text-2xs">
+                      {t(ROTULO_DO_STATUS_DO_RELATO[item.relato.status] ?? item.relato.status)}
+                    </Badge>
+                  </span>
+                  <span className="shrink-0 text-2xs text-muted-foreground">
+                    {relativeTime(item.relato.created_at, localeDaData)}
+                  </span>
                 </div>
-              )}
-
-              <div className="flex items-center justify-between gap-2">
-                <p className="truncate text-xs text-muted-foreground">
-                  {preview.length > 55 ? `${preview.slice(0, 55)}…` : preview}
-                </p>
-                {unread > 0 && (
-                  <Badge className="h-4 min-w-4 shrink-0 px-1.5 text-2xs">{unread}</Badge>
+                {item.relato.empresa && (
+                  <span className="truncate text-xs font-medium">{item.relato.empresa}</span>
                 )}
-              </div>
-            </button>
-          );
-        })}
+                <p className="truncate text-xs text-muted-foreground">
+                  {item.relato.description.length > 55
+                    ? `${item.relato.description.slice(0, 55)}…`
+                    : item.relato.description}
+                </p>
+              </button>
+            ) : (
+              renderConversa(item.row, true)
+            ),
+          )}
 
-        {hasNextPage && (
+        {soRelatos && (relatosBrutos?.length ?? 0) > 0 && (
+          <p className="p-3 text-center text-2xs text-muted-foreground" data-testid="caixa-relatos-limite">
+            {t("Mostrando os {n} relatos mais recentes.").replace("{n}", String(LIMITE_DE_RELATOS_NA_CAIXA))}{" "}
+            <Link href="/admin/relatos" className="font-medium underline underline-offset-2">
+              {t("Ver todos em Relatos.")}
+            </Link>
+          </p>
+        )}
+
+        {!ligado && rows.map((row) => renderConversa(row, false))}
+
+        {hasNextPage && !soRelatos && (
           <div className="flex justify-center p-3">
             <button
               type="button"

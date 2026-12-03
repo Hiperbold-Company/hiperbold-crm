@@ -1,6 +1,6 @@
 "use client";
 
-import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { useLocaleDeData, useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
 import { useState } from "react";
@@ -17,20 +17,204 @@ import {
   type PropostaPendente,
 } from "@/hooks/leads/useProposals";
 import { Check, X } from "@/lib/ui/icons";
+import {
+  useDecidirSugestaoDeEtiqueta,
+  useSugestoesDeEtiqueta,
+  type SugestaoDeEtiqueta,
+} from "@/hooks/tags/useSugestoesDeEtiqueta";
+import {
+  useConfirmacoesDeFerramenta,
+  useDecidirConfirmacao,
+  type ConfirmacaoDeFerramenta,
+} from "@/hooks/ai/useConfirmacoesDeFerramenta";
 import { useT } from "@/hooks/i18n/useT";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
-import { SeloDeStatus } from "@/components/redesign/SeloDeStatus";
+import { CamposDoPainel, SecaoDoPainel } from "@/components/redesign/CamposDoPainel";
+import { SeloDeStatus, type TomDoSelo } from "@/components/redesign/SeloDeStatus";
 import { useRedesign } from "@/lib/redesign/contexto";
+import { itensDosArgumentos } from "@/lib/ai/confirmacao/argumentos-legiveis";
 
 /** Linha do padrão lista: uma sugestão ainda nova ou já decidida. */
 interface LinhaDeSugestao {
   id: string;
-  situacao: "nova" | "approve" | "dismiss";
+  situacao: "nova" | "approve" | "dismiss" | "falhou" | "vencida";
   titulo: string;
   negocio: string;
   quando: string;
   decididaPor: string | null;
+  agente: string | null;
   pendente?: PropostaPendente;
+  /** Segunda fonte (C20, 1046): etiqueta que a IA quis pôr e espera a equipe. */
+  etiqueta?: SugestaoDeEtiqueta;
+  /** Terceira fonte (Leva 4, 1049): ação de ferramenta marcada "pede confirmação". */
+  confirmacao?: ConfirmacaoDeFerramenta;
+}
+
+/**
+ * Os argumentos da ferramenta como a equipe deve lê-los antes de aprovar. Id que o servidor resolveu
+ * (negócio, etapa, tarefa, responsável...) aparece pelo NOME; o id fica como detalhe. Os itens saem do
+ * MESMO derivador do visual novo (`itensDosArgumentos`): com a chave desligada o cartão fica legível igual.
+ */
+export function ArgumentosDaFerramenta({
+  args,
+  rotulos,
+}: {
+  args: Record<string, unknown> | null | undefined;
+  rotulos?: Record<string, string> | null;
+}) {
+  const t = useT();
+  const tag = useTagDeIdioma();
+  const itens = itensDosArgumentos(args, rotulos, t, tag);
+  if (itens.length === 0) return null;
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-[var(--color-border)] p-2.5 text-xs">
+      {itens.map((item) => (
+        <div key={item.chave} className="contents">
+          <dt title={item.nomeTecnico} className="text-[var(--color-text-muted)]">
+            {item.rotulo}
+          </dt>
+          <dd className="break-words">
+            <span>{item.valor}</span>
+            {item.detalhe ? (
+              <span className="block font-mono text-xs text-[var(--color-text-muted)]">{item.detalhe}</span>
+            ) : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const ESTILO_RECUSAR =
+  "border-[var(--color-error)] text-[var(--color-error)] hover:bg-[var(--color-error-bg)]";
+
+/** Argumentos no padrão v49 (redesign): rótulo legível, nome resolvido e o id cru embaixo. */
+export function ArgumentosLegiveis({
+  args,
+  rotulos,
+}: {
+  args: Record<string, unknown> | null | undefined;
+  rotulos?: Record<string, string> | null;
+}) {
+  const t = useT();
+  const tag = useTagDeIdioma();
+  const itens = itensDosArgumentos(args, rotulos, t, tag);
+  if (itens.length === 0) return null;
+  return (
+    <dl className="m-0 flex flex-col gap-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-3 text-sm">
+      {itens.map((item) => (
+        <div key={item.chave} className="flex flex-col gap-0.5">
+          <dt title={item.nomeTecnico} className="text-xs text-[var(--color-text-muted)]">
+            {item.rotulo}
+          </dt>
+          <dd className="m-0 break-words">
+            <span>{item.valor}</span>
+            {item.detalhe ? (
+              <span className="block font-mono text-xs text-[var(--color-text-muted)]">{item.detalhe}</span>
+            ) : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** O que a tela diz quando a ação aprovada não foi feita. */
+function motivoDaFalha(codigo: string | null, t: (s: string) => string): string {
+  if (codigo === "vencida") return t("Vencida: pedida há mais de 7 dias, a ação não foi feita.");
+  if (codigo === "ferramenta_desligada") return t("A ação não foi feita: esta ferramenta foi desligada em IA › Ações.");
+  if (codigo === "argumentos_mudaram") {
+    return t("Os dados mudaram desde o pedido (o negócio ou o escopo não são mais os mesmos), e a ação não foi feita.");
+  }
+  return t("Aprovada, mas não foi possível fazer a ação. Motivo técnico: {codigo}").replace("{codigo}", codigo ?? "—");
+}
+
+/** Aprovar ou recusar (com motivo opcional) uma ação de ferramenta pendente. */
+function DecisaoDaConfirmacao({
+  c,
+  podeDecidir,
+  aoDecidir,
+}: {
+  c: ConfirmacaoDeFerramenta;
+  podeDecidir: boolean;
+  aoDecidir: () => void;
+}) {
+  const t = useT();
+  const decidir = useDecidirConfirmacao();
+  const [recusando, setRecusando] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const botaoRecusa = (
+    <Button
+      type="button"
+      variant="outline"
+      className={ESTILO_RECUSAR}
+      disabled={!podeDecidir || decidir.isPending}
+      onClick={() => setRecusando(true)}
+      aria-label={`${t("Recusar")}: ${c.rotulo}`}
+    >
+      <X size={14} aria-hidden />
+      {t("Recusar")}
+    </Button>
+  );
+  return (
+    <div className="flex w-full flex-col gap-2">
+      {!podeDecidir ? (
+        <p className="text-xs text-muted-foreground">{t("Só gerentes e administradores aprovam ações da IA.")}</p>
+      ) : null}
+      {recusando ? (
+        <div
+          role="alertdialog"
+          aria-label={t("Recusar esta ação?")}
+          className="flex w-full flex-col gap-1.5 rounded-[10px] bg-[var(--color-error-bg)] px-3.5 py-3 text-sm"
+        >
+          <strong className="text-sm">{t("Recusar esta ação?")}</strong>
+          <span>{t("A IA não faz a ação e o pedido fica como recusado.")}</span>
+          <label className="flex flex-col gap-1 text-xs">
+            {t("Motivo (opcional)")}
+            <textarea
+              className="min-h-[60px] rounded-md border border-border bg-transparent p-2 text-sm"
+              maxLength={300}
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+            />
+          </label>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              className="bg-[var(--color-error)] text-white hover:brightness-95"
+              disabled={!podeDecidir || decidir.isPending}
+              onClick={() => {
+                decidir.mutate({ id: c.id, decision: "dismiss", revisao: c.revisao, motivo: motivo.trim() || undefined });
+                aoDecidir();
+              }}
+            >
+              <X size={14} aria-hidden />
+              {t("Confirmar recusa")}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setRecusando(false)}>
+              {t("Cancelar")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            disabled={!podeDecidir || decidir.isPending}
+            onClick={() => {
+              decidir.mutate({ id: c.id, decision: "approve", revisao: c.revisao });
+              aoDecidir();
+            }}
+            aria-label={`${t("Aceitar")}: ${c.rotulo}`}
+          >
+            <Check size={14} aria-hidden />
+            {t("Aceitar")}
+          </Button>
+          {botaoRecusa}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function quando(iso: string, locale: Locale): string {
@@ -46,9 +230,47 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
   const [tab, setTab] = useState<"pending" | "history">("pending");
   const { data, isLoading } = useProposals();
   const decidir = useDecidirProposta();
+  // A fila de etiquetas é acessória: falha na leitura não derruba a lista de próximas ações.
+  const { data: etiquetas } = useSugestoesDeEtiqueta();
+  const decidirEtiqueta = useDecidirSugestaoDeEtiqueta();
+  // Terceira fonte, também acessória: falha na leitura não derruba as outras.
+  const { data: confirmacoes } = useConfirmacoesDeFerramenta();
+  const podeDecidirConfirmacao = confirmacoes?.pode_decidir === true;
 
   if (ligado) {
+    const rotuloDoAlvo = (e: SugestaoDeEtiqueta) =>
+      `${e.alvo === "lead" ? t("Negócio") : e.alvo === "contact" ? t("Contato") : t("Conversa")}: ${e.alvo_rotulo ?? "—"}`;
+    const daEtiqueta = (e: SugestaoDeEtiqueta): LinhaDeSugestao => ({
+      id: `e-${e.id}`,
+      situacao: e.status === "pending" ? "nova" : e.status === "accepted" ? "approve" : "dismiss",
+      titulo: `${t("Aplicar a etiqueta")} “${e.tag}”`,
+      negocio: rotuloDoAlvo(e),
+      quando: e.status === "pending" ? e.proposed_at : (e.decided_at ?? e.proposed_at),
+      decididaPor: e.decided_by,
+      agente: e.agent_name,
+      etiqueta: e,
+    });
+    const daConfirmacao = (c: ConfirmacaoDeFerramenta): LinhaDeSugestao => ({
+      id: `f-${c.id}`,
+      situacao:
+        c.vencida || (c.status === "failed" && c.resultado_codigo === "vencida")
+          ? "vencida"
+          : c.status === "pending"
+            ? "nova"
+            : c.status === "approved"
+              ? "approve"
+              : c.status === "failed"
+                ? "falhou"
+                : "dismiss",
+      titulo: c.rotulo,
+      negocio: c.contato ? `${t("Contato")}: ${c.contato}` : t("Ação da IA que pede confirmação"),
+      quando: c.status === "pending" ? c.proposed_at : (c.decided_at ?? c.proposed_at),
+      decididaPor: c.decided_by,
+      agente: c.agent_name,
+      confirmacao: c,
+    });
     const linhas: LinhaDeSugestao[] = [
+      ...(confirmacoes?.pending ?? []).map(daConfirmacao),
       ...(data?.pending ?? []).map((p): LinhaDeSugestao => ({
         id: `p-${p.lead_id}-${p.seq}`,
         situacao: "nova",
@@ -56,6 +278,7 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
         negocio: [p.lead_title, p.contact_name].filter(Boolean).join(" · "),
         quando: p.proposed_at,
         decididaPor: null,
+        agente: p.agent_name ?? null,
         pendente: p,
       })),
       ...(data?.history ?? []).map((d): LinhaDeSugestao => ({
@@ -65,11 +288,25 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
         negocio: d.lead_title,
         quando: d.decided_at,
         decididaPor: d.decided_by,
+        agente: d.agent_name ?? null,
       })),
+      ...(etiquetas?.pending ?? []).map(daEtiqueta),
+      ...(etiquetas?.history ?? []).map(daEtiqueta),
+      ...(confirmacoes?.history ?? []).map(daConfirmacao),
     ];
     const n = (s: LinhaDeSugestao["situacao"]) => linhas.filter((l) => l.situacao === s).length;
     const rotuloDaSituacao = (s: LinhaDeSugestao["situacao"]) =>
-      s === "nova" ? t("Nova") : s === "approve" ? t("Aprovada") : t("Ignorada");
+      s === "nova"
+        ? t("Nova")
+        : s === "approve"
+          ? t("Aceita")
+          : s === "falhou"
+            ? t("Não executada")
+            : s === "vencida"
+              ? t("Vencida")
+              : t("Recusada");
+    const tomDaSituacao = (s: LinhaDeSugestao["situacao"]): TomDoSelo =>
+      s === "nova" ? "atencao" : s === "approve" ? "ok" : s === "falhou" ? "erro" : "neutro";
     return (
       <ListaPadrao<LinhaDeSugestao>
         pontaAPonta
@@ -78,7 +315,17 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
         descricao={t("Melhorias que a IA propõe para os seus agentes; você aceita ou recusa.")}
         resumo={[
           { rotulo: t("Esperando decisão"), valor: String(n("nova")) },
-          { rotulo: t("Já decididas"), valor: String(n("approve") + n("dismiss")) },
+          { rotulo: t("Já decididas"), valor: String(n("approve") + n("dismiss") + n("falhou") + n("vencida")) },
+          // As aceitas das ações de ferramenta (terceira fonte) entram na soma; contagem delas que falhou
+          // (`null`) tira o KPI em vez de mostrar um total menor que o real.
+          ...(typeof data?.approved_this_month === "number" && confirmacoes?.aprovadas_no_mes !== null
+            ? [
+                {
+                  rotulo: t("Aceitas no mês"),
+                  valor: String(data.approved_this_month + (confirmacoes?.aprovadas_no_mes ?? 0)),
+                },
+              ]
+            : []),
         ]}
         contador={(v, total) =>
           t("{n} de {total} sugestões").replace("{n}", String(v)).replace("{total}", String(total))
@@ -87,8 +334,10 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
         pilulas={[
           { id: "todos", rotulo: t("Todos"), contagem: linhas.length },
           { id: "nova", rotulo: t("Nova"), contagem: n("nova") },
-          { id: "approve", rotulo: t("Aprovada"), contagem: n("approve") },
-          { id: "dismiss", rotulo: t("Ignorada"), contagem: n("dismiss") },
+          { id: "approve", rotulo: t("Aceita"), contagem: n("approve") },
+          { id: "dismiss", rotulo: t("Recusada"), contagem: n("dismiss") },
+          { id: "vencida", rotulo: t("Vencida"), contagem: n("vencida") },
+          { id: "falhou", rotulo: t("Não executada"), contagem: n("falhou") },
         ]}
         colunas={[
           {
@@ -101,18 +350,18 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
               </span>
             ),
           },
+          { id: "agente", titulo: t("Agente"), ocultarComPainel: true, celula: (l) => <span>{l.agente ?? "—"}</span> },
           {
             id: "quando",
             titulo: t("Quando"),
+            ocultarComPainel: true,
             celula: (l) => <span className="whitespace-nowrap">{quando(l.quando, localeDaData)}</span>,
           },
           {
             id: "situacao",
             titulo: t("Situação"),
             celula: (l) => (
-              <SeloDeStatus tom={l.situacao === "nova" ? "atencao" : l.situacao === "approve" ? "ok" : "neutro"}>
-                {rotuloDaSituacao(l.situacao)}
-              </SeloDeStatus>
+              <SeloDeStatus tom={tomDaSituacao(l.situacao)}>{rotuloDaSituacao(l.situacao)}</SeloDeStatus>
             ),
           },
         ]}
@@ -123,18 +372,46 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
           `${l.titulo} ${l.negocio}`.toLowerCase().includes(busca.trim().toLowerCase())
         }
         tituloDoPainel={(l) => l.titulo}
-        painel={(l, fechar) => (
-          <div className="space-y-4 text-sm">
-            <SeloDeStatus tom={l.situacao === "nova" ? "atencao" : l.situacao === "approve" ? "ok" : "neutro"}>
-              {rotuloDaSituacao(l.situacao)}
-            </SeloDeStatus>
-            <p>{l.titulo}</p>
-            <p className="text-xs text-[var(--color-text-muted)]">
-              {l.negocio} · {quando(l.quando, localeDaData)}
-              {l.decididaPor ? ` · ${t("por")} ${l.decididaPor}` : ""}
-            </p>
-            {l.pendente ? (
-              <div className="flex gap-2">
+        seloDoPainel={(l) => (
+          <span className="self-start">
+            <SeloDeStatus tom={tomDaSituacao(l.situacao)}>{rotuloDaSituacao(l.situacao)}</SeloDeStatus>
+          </span>
+        )}
+        painel={(l) => (
+          <div className="flex flex-col gap-5 text-sm">
+            <CamposDoPainel
+              campos={[
+                { rotulo: t("Agente"), valor: l.agente ?? "—" },
+                {
+                  rotulo: t("Tipo"),
+                  valor: l.confirmacao ? t("Ação da IA") : l.etiqueta ? t("Etiqueta") : t("Próximo passo"),
+                },
+                { rotulo: t("Sobre"), valor: l.negocio },
+                { rotulo: t("Quando"), valor: quando(l.quando, localeDaData) },
+                { rotulo: t("Situação"), valor: rotuloDaSituacao(l.situacao) },
+                l.decididaPor ? { rotulo: t("Decidida por"), valor: l.decididaPor } : null,
+              ]}
+            />
+            {l.confirmacao ? (
+              <SecaoDoPainel titulo={t("Dados que a IA enviou")}>
+                <p className="m-0 text-xs text-[var(--color-text-muted)]">
+                  {l.confirmacao.status === "pending" && l.confirmacao.vencida
+                    ? t("Pedida há mais de 7 dias: aprovar não faz mais a ação. Dados que a IA enviou:")
+                    : l.confirmacao.status === "pending"
+                      ? t("A IA quis fazer esta ação e ela pede confirmação. Ao aprovar, ela é feita agora, com estes dados:")
+                      : l.confirmacao.status === "failed"
+                        ? motivoDaFalha(l.confirmacao.resultado_codigo, t)
+                        : t("Dados que a IA enviou:")}
+                </p>
+                <ArgumentosLegiveis args={l.confirmacao.args} rotulos={l.confirmacao.rotulos} />
+              </SecaoDoPainel>
+            ) : null}
+          </div>
+        )}
+        rodapeDoPainel={(l, fechar) => {
+          if (l.pendente) {
+            return (
+              <>
                 <Button
                   type="button"
                   disabled={!canDecide || decidir.isPending}
@@ -142,28 +419,65 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                     decidir.mutate({ leadId: l.pendente!.lead_id, decision: "approve", seq: l.pendente!.seq });
                     fechar();
                   }}
-                  aria-label={`${t("Aprovar")}: ${l.titulo}`}
+                  aria-label={`${t("Aceitar")}: ${l.titulo}`}
                 >
                   <Check size={14} aria-hidden />
-                  {t("Aprovar")}
+                  {t("Aceitar")}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
+                  className={ESTILO_RECUSAR}
                   disabled={!canDecide || decidir.isPending}
                   onClick={() => {
                     decidir.mutate({ leadId: l.pendente!.lead_id, decision: "dismiss", seq: l.pendente!.seq });
                     fechar();
                   }}
-                  aria-label={`${t("Ignorar")}: ${l.titulo}`}
+                  aria-label={`${t("Recusar")}: ${l.titulo}`}
                 >
                   <X size={14} aria-hidden />
-                  {t("Ignorar")}
+                  {t("Recusar")}
                 </Button>
-              </div>
-            ) : null}
-          </div>
-        )}
+              </>
+            );
+          }
+          if (l.confirmacao && l.confirmacao.status === "pending") {
+            return <DecisaoDaConfirmacao c={l.confirmacao} podeDecidir={podeDecidirConfirmacao} aoDecidir={fechar} />;
+          }
+          if (l.etiqueta && l.etiqueta.status === "pending") {
+            return (
+              <>
+                <Button
+                  type="button"
+                  disabled={!canDecide || decidirEtiqueta.isPending}
+                  onClick={() => {
+                    decidirEtiqueta.mutate({ id: l.etiqueta!.id, decision: "accept" });
+                    fechar();
+                  }}
+                  aria-label={`${t("Aceitar")}: ${l.titulo}`}
+                >
+                  <Check size={14} aria-hidden />
+                  {t("Aceitar")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={ESTILO_RECUSAR}
+                  disabled={!canDecide || decidirEtiqueta.isPending}
+                  onClick={() => {
+                    decidirEtiqueta.mutate({ id: l.etiqueta!.id, decision: "dismiss" });
+                    fechar();
+                  }}
+                  aria-label={`${t("Recusar")}: ${l.titulo}`}
+                >
+                  <X size={14} aria-hidden />
+                  {t("Recusar")}
+                </Button>
+              </>
+            );
+          }
+          return null;
+        }}
         vazio={
           isLoading ? (
             <Skeleton className="mx-auto h-10 w-full" />
@@ -185,6 +499,25 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
           <TabsTrigger value="history">{t("Já decididas")}</TabsTrigger>
         </TabsList>
       </Tabs>
+
+      {(confirmacoes?.pending.length ?? 0) > 0 ? (
+        <section className="flex flex-col gap-2 rounded-lg border border-border p-4">
+          <h2 className="text-sm font-medium">{t("Ações da IA esperando confirmação")}</h2>
+          <ul className="flex flex-col gap-4">
+            {(confirmacoes?.pending ?? []).map((c) => (
+              <li key={c.id} className="flex flex-col gap-2">
+                <span className="text-sm font-medium">
+                  {c.rotulo}
+                  {c.contato ? <span className="text-xs text-muted-foreground"> · {c.contato}</span> : null}
+                  {c.agent_name ? <span className="text-xs text-muted-foreground"> · {c.agent_name}</span> : null}
+                </span>
+                <ArgumentosDaFerramenta args={c.args} rotulos={c.rotulos} />
+                <DecisaoDaConfirmacao c={c} podeDecidir={podeDecidirConfirmacao} aoDecidir={() => {}} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {isLoading ? (
         <div className="space-y-2">

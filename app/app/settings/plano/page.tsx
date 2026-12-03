@@ -73,6 +73,7 @@ import {
 import { estadoDoBloqueio, type EstadoDoBloqueio } from "@/lib/billing/planos/estado-do-bloqueio";
 import {
   linhasDaTelaDePlano,
+  planoTemAlgumTeto,
   linhasDosRecursosDoPlano,
   type ChaveDaTelaDePlano,
   type ChaveDosRecursosDoPlano,
@@ -80,6 +81,7 @@ import {
   type LinhaDoRecursoDoPlano,
 } from "@/lib/billing/planos/linhas-da-tela-de-plano";
 import { planoDaOrganizacao } from "@/lib/billing/planos/plano-da-organizacao";
+import { precoDoPlanoContratado } from "@/lib/billing/planos/preco-do-plano-contratado";
 import { usoDaOrganizacao } from "@/lib/billing/planos/uso-da-organizacao";
 import { estimativaDeRespostas } from "@/lib/billing/tokens/estimativa-de-respostas";
 import {
@@ -121,6 +123,7 @@ import {
   SecaoCompararPlanos,
   type ItemDeUsoDoPlano,
 } from "./_meu-plano-redesign";
+import { urlSemAcesso } from "@/lib/auth/url-do-403-servidor";
 
 export const metadata = { title: "Meu plano e consumo de IA" };
 export const dynamic = "force-dynamic";
@@ -166,7 +169,7 @@ export default async function PlanoEUsoPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/app");
   if (ROLE_RANK[activeOrg.role] < ROLE_RANK.manager) {
-    redirect("/403");
+    redirect(await urlSemAcesso());
   }
 
   const idioma = user.idioma;
@@ -174,7 +177,7 @@ export default async function PlanoEUsoPage() {
   const tagDoIdioma = tagDeIdioma(idioma);
 
   const admin = createAdminClient();
-  const [usoResultado, planoResultado, saldoResultado, bloqueio, assinatura] = await Promise.all([
+  const [usoResultado, planoResultado, saldoResultado, bloqueio, assinatura, precoContratado] = await Promise.all([
     usoDaOrganizacao(admin, activeOrg.orgId, logger),
     planoDaOrganizacao(admin, activeOrg.orgId, logger),
     saldoDaOrganizacao(admin, activeOrg.orgId, logger),
@@ -189,6 +192,8 @@ export default async function PlanoEUsoPage() {
     // (decisão 5) está valendo de verdade para esta organização, o aviso do
     // que parou e do que continua.
     estadoDaAssinatura(admin, activeOrg.orgId, logger),
+    // Preço do plano atual (cartão do redesign); nunca lança, falha = sem preço.
+    precoDoPlanoContratado(admin, activeOrg.orgId, logger),
   ]);
 
   const leituraFalhou = usoResultado.leituraFalhou || planoResultado.leituraFalhou;
@@ -337,6 +342,20 @@ export default async function PlanoEUsoPage() {
                   })
                 : null
             }
+            preco={
+              precoContratado
+                ? `${(precoContratado.centavos / 100).toLocaleString(tagDoIdioma, {
+                    style: "currency",
+                    currency: "BRL",
+                  })} ${
+                    precoContratado.periodo === "mes"
+                      ? t("por mês")
+                      : precoContratado.periodo === "semestre"
+                        ? t("por semestre")
+                        : t("por ano")
+                  }`
+                : null
+            }
             t={t}
           />
           <CartaoUsoDoPlano itens={itensDeUso} tagDoIdioma={tagDoIdioma} t={t} />
@@ -369,7 +388,12 @@ export default async function PlanoEUsoPage() {
         />
       )}
 
-      <BannerDoBloqueio bloqueio={bloqueio} t={t} tagDoIdioma={tagDoIdioma} />
+      <BannerDoBloqueio
+        bloqueio={bloqueio}
+        planoTemTeto={planoTemAlgumTeto(linhas) || leituraFalhou}
+        t={t}
+        tagDoIdioma={tagDoIdioma}
+      />
 
       {leituraFalhou && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
@@ -708,13 +732,18 @@ function SecaoDeReembolso({ reembolso, t }: { reembolso: EstadoDoReembolso; t: (
  */
 function BannerDoBloqueio({
   bloqueio,
+  planoTemTeto,
   t,
   tagDoIdioma,
 }: {
   bloqueio: EstadoDoBloqueio;
+  /** Falso só com leitura OK e nenhum item com teto (plano Ilimitado): sem banner. */
+  planoTemTeto: boolean;
   t: (texto: string) => string;
   tagDoIdioma: string;
 }) {
+  if (!planoTemTeto) return null;
+
   if (bloqueio.vale) {
     return (
       <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">

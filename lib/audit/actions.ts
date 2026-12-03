@@ -197,6 +197,9 @@ export const AUDIT_ACTIONS = [
   // Uma rodada do cron `recover-stuck-messages` que de fato marcou mensagem
   // como falha (rodada vazia não vira linha — varredura não é mutação).
   "message.recover_stuck_run",
+  // Uma rodada do cron `recover-stuck-calls` que de fato encerrou ligação presa
+  // em toque (rodada vazia não vira linha).
+  "voice.recover_stuck_run",
   "contact.blocked",
   "phone_number.created",
   "phone_number.updated",
@@ -355,6 +358,10 @@ export const AUDIT_ACTIONS = [
   "channel.historico_import_resumed",
   "channel.historico_import_completed",
   "channel.historico_import_failed",
+  // O histórico do app WhatsApp Business (coexistência, D-172), pelo cron meta-history-import: um
+  // lote importado (só contagens) e a recusa da empresa em compartilhar.
+  "channel.history_imported",
+  "channel.history_sync_declined",
   "channel.reconnected",
   // Duas ações distintas de propósito: `deleted` apagou a linha (canal virgem),
   // `archived` só a escondeu porque conversas/mensagens ainda a referenciam.
@@ -448,6 +455,10 @@ export const AUDIT_ACTIONS = [
   "ai.skill_saved",
   // Rollback para uma versão anterior (Fase 5): move o ponteiro sem criar versão.
   "ai.skill_restored",
+  // Chave liga/desliga da tela Ações da IA (migration 1043): tira/devolve a skill de todos os
+  // agentes da organização sem desinstalar. Muda o comportamento do agente, então é auditada.
+  "ai.skill_enabled",
+  "ai.skill_disabled",
   "ai.router_created",
   "ai.router_updated",
   "ai.router_deleted",
@@ -778,6 +789,11 @@ export const AUDIT_ACTIONS = [
   // telefone de um cliente é efeito, e efeito audita — mas só a rodada que
   // enviou: a que varreu e não achou ninguém a avisar não é mutação.
   "agenda.lembrete_enviado",
+  // O aviso ao CONTATO quando a ligação remarcou o compromisso dele
+  // (lib/agenda/aviso-de-remarcacao-por-voz.ts): saiu, ou por que não saiu.
+  // Sem o texto e sem o telefone — só ids, canal e o motivo.
+  "agenda.aviso_de_remarcacao_por_voz_enviado",
+  "agenda.aviso_de_remarcacao_por_voz_nao_enviado",
   // Fechar ou abrir um dia muda quem consegue marcar, e a pergunta que aparece
   // depois é sempre "quem fechou esse dia?". O bloqueio em si pode ser apagado
   // (é regra vigente, não fato histórico); estas linhas é que guardam a autoria.
@@ -1030,6 +1046,10 @@ export const AUDIT_ACTIONS = [
   // continua sendo atendido e deixa de ser passado a humano por clima — "desde
   // quando o sócio parou de ser repassado?" só tem resposta aqui.
   "crm.tags_da_equipe_alteradas",
+  // A tag que a ficha NOVA recebe ao nascer (porte da 1.132.0, migration 1086)
+  // mudou, ligou ou desligou. "Desde quando os contatos novos chegam marcados?"
+  // só tem resposta aqui; metadata leva a tag nova e a anterior.
+  "crm.tag_de_contato_novo_alterada",
   // A etiqueta da ORGANIZAÇÃO renomeada, juntada ou excluída na tela de Tags
   // (issue #852, fatia S4). É um código só porque a linha já carrega
   // `metadata.acao` (renomear/juntar/excluir) e o alcance da operação (contatos,
@@ -1170,6 +1190,10 @@ export const AUDIT_ACTIONS = [
   "campaign.resumed",
   "campaign.cancelled",
   "campaign.duplicated",
+  // Imagem da campanha que subiu (migration 1091). Audita o UPLOAD porque é
+  // arquivo novo no Storage da organização; ligá-la à campanha é edição de
+  // rascunho, que não audita.
+  "campaign.media_uploaded",
   // Rodada do cron que MEXEU em alguma campanha (enviou, pulou, concluiu,
   // promoveu agendada). Rodada vazia não audita — o critério do `CLAUDE.md`.
   "cron.campaign_worker",
@@ -1459,6 +1483,7 @@ export const AUDIT_ACTIONS = [
   // "Enviar vendas pelo canal da conversa" (doc 76, PR #1819): ligar faz o
   // valor da venda e o telefone do cliente saírem para o provedor do canal.
   "conversions.report_via_channel_updated",
+  "calls.block_incoming_updated",
   // "Deduzir a origem do site pelo horário do clique" (doc 259, PR #3906):
   // ligar faz a Origem passar a aceitar palpite, além de prova.
   "conversions.site_origin_by_click_time_updated",
@@ -1652,6 +1677,10 @@ export const AUDIT_ACTIONS = [
   // LGPD art. 18, V. Audita o GESTO com o total de linhas e os filtros que
   // valiam, nunca o termo de busca.
   "contacts.exported",
+  // O Faturamento do período saindo em CSV (`GET /reports/financeiro/exportar`).
+  // Metadata: período, número de moedas e de linhas; nome de cliente ou de
+  // atendente nunca entra.
+  "reports.financeiro_exported",
   // O operador carregou a imagem que a Resposta rápida passa a enviar junto
   // com o texto — `POST /message-templates/:id/midias` (#2526). A REMOÇÃO não
   // tem código próprio: ela acontece dentro do `template.updated` (campo
@@ -1681,6 +1710,8 @@ export const AUDIT_ACTIONS = [
   // Inscrição de push removida no servidor: desligar os alertas, sair, ou
   // "sair de todos os dispositivos" (metadata.escopo diz qual).
   "notification_prefs.push_subscription_removed",
+  // "Enviar aviso de teste" em App no celular: a pessoa mandou um push de teste aos próprios aparelhos.
+  "notification_prefs.push_test_sent",
   "agenda.service_block",
   "agenda.service_configure",
   "agenda.service_refresh",
@@ -1712,6 +1743,10 @@ export const AUDIT_ACTIONS = [
   // cala a cobrança da organização inteira, e "quem desligou, e quando" só tem
   // resposta na trilha — a coluna guarda só o valor de agora.
   "ai.lembrete_de_caso_configurado",
+  // Cadências de e-mail (módulo opcional de tabela, migration 1063): montagem pelo gerente,
+  // inscrição pelo atendente, chave da empresa e a rodada do cron que teve efeito.
+  "cadencia.created", "cadencia.updated", "cadencia.deleted", "cadencia.activated", "cadencia.paused",
+  "cadencia.lead_inscrito", "cadencia.lead_retirado", "cadencia.settings_updated", "cron.cadencia_worker",
   // Setores de atendimento (migration 0801): cadastro e vínculo atendente →
   // setor, feitos por manager+ na Equipe › Setores. O vínculo não guarda
   // histórico — "quem estava no setor que foi apagado" só a trilha responde.
@@ -1796,6 +1831,48 @@ export const AUDIT_ACTIONS = [
    * voltou ao padrão; nunca valor de contato.
    */
   "pipeline.card_lines_updated",
+  /** "Pedir acesso" da tela 403: o pedido virou aviso para os administradores. */
+  "access.requested",
+  /**
+   * Sugestão de etiqueta do agente de IA (migration 1046): a IA quis pôr uma
+   * etiqueta não marcada "IA aplica sozinha" (`created`), e a equipe aprovou —
+   * a etiqueta foi aplicada — (`accepted`) ou recusou (`dismissed`).
+   * metadata: nome da etiqueta e alvo; nunca dado do contato.
+   */
+  "tag_suggestion.created",
+  "tag_suggestion.accepted",
+  "tag_suggestion.dismissed",
+  /**
+   * Confirmação nas ferramentas da IA (migration 1049): a organização marcou
+   * (`enabled`) ou desmarcou (`disabled`) uma ferramenta de escrita para pedir
+   * aprovação humana. metadata: o nome da ferramenta.
+   */
+  "ai.tool_confirmation_enabled",
+  "ai.tool_confirmation_disabled",
+  /**
+   * Chave liga/desliga das ferramentas da IA (migration 1050): a organização tirou
+   * (`disabled`) ou devolveu (`enabled`) uma ferramenta de todos os agentes, sem
+   * mexer nos tool_ids. metadata: o nome da ferramenta.
+   */
+  "ai.tool_enabled",
+  "ai.tool_disabled",
+  /**
+   * A chamada de uma ferramenta marcada virou pendente (`created`), a equipe
+   * aprovou e ela rodou (`approved`), aprovou e ela não rodou (`failed`, com o
+   * código do desfecho) ou recusou (`dismissed`). metadata: nome da ferramenta,
+   * agente e ids; nunca os argumentos nem o motivo da recusa.
+   */
+  "ai_tool_confirmation.created",
+  "ai_tool_confirmation.approved",
+  "ai_tool_confirmation.failed",
+  "ai_tool_confirmation.dismissed",
+  // A leitura do documento do contato na ficha (gerente+), com o motivo na
+  // própria linha (`metadata.purpose`). Leitura, não alteração.
+  "contact.cpf_decrypted",
+  // A conta Resend da EMPRESA conectada/desconectada (migration 1064). Nem a
+  // chave nem o endereço entram no metadata: só o fato e os campos tocados.
+  "org.resend_account_connected",
+  "org.resend_account_disconnected",
 
   // A cópia única das etiquetas de conversa para o contato (migration 1048,
   // "no chat, a etiqueta vai para o contato"). Uma linha por instalação, com

@@ -26,6 +26,7 @@ import {
 } from "@/components/admin/redesign/PartesDaLista";
 import { ExcluirOrganizacaoDialog } from "@/components/admin/tenants/ExcluirOrganizacaoDialog";
 import { TenantRowActions } from "@/components/admin/tenants/TenantRowActions";
+import { ResumoDoPainel, SaudacaoDoPainel } from "@/components/admin/redesign/ResumoDoPainel";
 import { ListaPadrao } from "@/components/redesign/ListaPadrao";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -79,7 +80,7 @@ function RodapeCarregarMais({ temMais, buscandoMais, aoCarregarMais }: Omit<Pagi
 // Painel
 // ---------------------------------------------------------------------------
 
-export function PainelLigado({ kpis }: { kpis: DashboardKPIs | undefined }) {
+export function PainelLigado({ kpis, nome = null }: { kpis: DashboardKPIs | undefined; nome?: string | null }) {
   const t = useT();
   const alertas = kpis?.alerts.length ?? 0;
   return (
@@ -88,6 +89,9 @@ export function PainelLigado({ kpis }: { kpis: DashboardKPIs | undefined }) {
         <div className="flex flex-wrap items-start justify-between gap-3.5">
           <div>
             <h1 className="m-0 font-semibold tracking-tight">{t("Painel")}</h1>
+            <p className="mt-1 text-base font-medium" data-rd-plataforma="saudacao">
+              <SaudacaoDoPainel nome={nome} />
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {t("Visão cross-tenant — atualiza a cada 30 segundos.")}
             </p>
@@ -108,6 +112,7 @@ export function PainelLigado({ kpis }: { kpis: DashboardKPIs | undefined }) {
         ) : (
           <Skeleton className="h-32 w-full" />
         )}
+        <ResumoDoPainel />
       </div>
     </div>
   );
@@ -136,6 +141,22 @@ function dataValida(iso: string | null): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/**
+ * Tempo médio entre a abertura e a resolução, em milissegundos, das linhas JÁ
+ * carregadas que têm os dois instantes (`created_at` e `resolved_at`). `null`
+ * quando nenhuma tem: a tela mostra "—" em vez de inventar um zero.
+ */
+export function tempoMedioDeResolucaoMs(linhas: Pick<AdminIncidentRow, "created_at" | "resolved_at">[]): number | null {
+  const duracoes: number[] = [];
+  for (const l of linhas) {
+    const ini = dataValida(l.created_at);
+    const fim = dataValida(l.resolved_at);
+    if (ini && fim && fim.getTime() >= ini.getTime()) duracoes.push(fim.getTime() - ini.getTime());
+  }
+  if (duracoes.length === 0) return null;
+  return duracoes.reduce((soma, d) => soma + d, 0) / duracoes.length;
+}
+
 export function IncidentesLigado({
   linhas,
   filtroDeServidor,
@@ -146,6 +167,7 @@ export function IncidentesLigado({
   const vazio = useVazio(pag.carregando, t("Nenhum incidente encontrado"));
   const mais = pag.temMais ? "+" : "";
   const criticos = contar(linhas, (l) => l.severity === "critical");
+  const mediaMs = tempoMedioDeResolucaoMs(linhas);
 
   const duracao = (l: AdminIncidentRow): string => {
     const ini = dataValida(l.created_at);
@@ -163,6 +185,10 @@ export function IncidentesLigado({
       resumo={[
         { rotulo: t("Incidentes"), valor: `${linhas.length}${mais}` },
         { rotulo: t("Críticos"), valor: String(criticos) },
+        {
+          rotulo: t("Tempo médio para resolver"),
+          valor: mediaMs === null ? "—" : formatDistanceStrict(0, mediaMs, { locale }),
+        },
       ]}
       busca={{ placeholder: t("Buscar por tipo ou empresa") }}
       pilulas={[
@@ -325,6 +351,22 @@ export function EmpresasLigado({
             },
           },
           {
+            id: "plano",
+            titulo: t("Plano"),
+            celula: (l) =>
+              l.plan_name ? <SeloDeEstado tom="neutro">{l.plan_name}</SeloDeEstado> : <span className={MUDO}>—</span>,
+          },
+          {
+            id: "conexoes",
+            titulo: t("Conexões"),
+            celula: (l) =>
+              l.connections_count === undefined ? (
+                <span className={MUDO}>—</span>
+              ) : (
+                <span className="font-semibold tabular-nums">{l.connections_count}</span>
+              ),
+          },
+          {
             id: "users",
             titulo: t("Users"),
             celula: (l) => <span className="font-semibold tabular-nums">{contagemDe(l.user_count)}</span>,
@@ -481,6 +523,13 @@ export function UsuariosLigado({
           },
         },
         {
+          id: "mfa",
+          titulo: t("2 etapas"),
+          celula: (l) => (
+            <SeloDeEstado tom={l.has_mfa ? "sucesso" : "neutro"}>{l.has_mfa ? t("Sim") : t("Não")}</SeloDeEstado>
+          ),
+        },
+        {
           id: "status",
           titulo: t("Status"),
           celula: (l) => {
@@ -585,6 +634,25 @@ export function AdminsDaPlataformaLigado({
           id: "escopo",
           titulo: t("Escopo"),
           celula: (l) => <span className="font-mono text-xs">{l.scope ?? "platform"}</span>,
+        },
+        {
+          id: "mfa-ativo",
+          titulo: t("2 etapas"),
+          celula: (l) => (
+            <SeloDeEstado tom={l.has_mfa ? "sucesso" : "neutro"}>{l.has_mfa ? t("Sim") : t("Não")}</SeloDeEstado>
+          ),
+        },
+        {
+          id: "ultimo-acesso",
+          titulo: t("Último acesso"),
+          celula: (l) => {
+            const d = dataValida(l.last_sign_in_at);
+            return (
+              <span className={`whitespace-nowrap ${MUDO}`}>
+                {d ? formatDistanceToNow(d, { addSuffix: true, locale }) : "—"}
+              </span>
+            );
+          },
         },
         {
           id: "mfa",

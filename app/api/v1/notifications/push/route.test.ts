@@ -78,6 +78,17 @@ describe("PUT da inscrição de push", () => {
     expect(estado.upsert).toHaveBeenCalledTimes(1);
   });
 
+  it("grava o User-Agent do aparelho, truncado a 300 caracteres", async () => {
+    const req = new NextRequest("http://localhost/api/v1/notifications/push", {
+      method: "PUT",
+      headers: { "user-agent": "U".repeat(500) },
+      body: JSON.stringify({ endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "k", auth: "a" } }),
+    });
+    expect((await PUT(req)).status).toBe(200);
+    const gravado = (estado.upsert.mock.calls[0] as unknown as [{ user_agent: string }])[0];
+    expect(gravado.user_agent).toBe("U".repeat(300));
+  });
+
   it("serviço desconhecido é 422 e não grava", async () => {
     const res = await PUT(inscricao("https://fcm.googleapis.com.evil.tld/fcm/send/abc"));
     expect(res.status).toBe(422);

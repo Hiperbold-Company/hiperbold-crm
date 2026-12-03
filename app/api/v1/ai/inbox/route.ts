@@ -16,6 +16,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { avisoVisivelPara, PAPEL_MINIMO_DA_CENTRAL, resolverDestinosDosAvisos } from "@/lib/ai/inbox-destino";
 import { anexarLinkDePagamento } from "@/lib/cobranca/central";
+import { anexarAgenteEContato } from "@/lib/ai/inbox-alvo";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -52,7 +53,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   const buscar = (severity?: (typeof GRAVIDADES)[number]) => {
     let query = admin
       .from("agent_inbox_items")
-      .select("id, kind, severity, title, body, ref_kind, ref_id, status, created_at")
+      .select("id, kind, severity, title, body, ref_kind, ref_id, agent_id, contact_id, status, created_at")
       .eq("organization_id", org.orgId)
       .or(visivel)
       .order("created_at", { ascending: false })
@@ -80,7 +81,20 @@ export async function GET(req: NextRequest): Promise<Response> {
     .or(visivel)
     .eq("status", "open");
 
+  // O aviso aberto mais velho (KPI "mais antigo sem decisão"): a mesma visibilidade do `open_count` —
+  // sem `visivel`, a idade de um aviso endereçado a outra pessoa vazaria para quem não o vê.
+  const { data: maisAntigo } = await admin
+    .from("agent_inbox_items")
+    .select("created_at")
+    .eq("organization_id", org.orgId)
+    .or(visivel)
+    .eq("status", "open")
+    .order("created_at", { ascending: true })
+    .limit(1);
+  const oldestOpenAt = (maisAntigo?.[0] as { created_at?: string } | undefined)?.created_at ?? null;
+
   const comDestino = await resolverDestinosDosAvisos(await createClient(), org.orgId, org.role, data);
-  const items = await anexarLinkDePagamento(admin, org.orgId, org.role, comDestino);
-  return ok({ items, open_count: openCount ?? 0 }, { requestId });
+  const comLink = await anexarLinkDePagamento(admin, org.orgId, org.role, comDestino);
+  const items = await anexarAgenteEContato(admin, org.orgId, comLink);
+  return ok({ items, open_count: openCount ?? 0, oldest_open_at: oldestOpenAt }, { requestId });
 }

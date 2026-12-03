@@ -43,6 +43,18 @@ export default async function Page() {
 
   const ligado = await redesignNaRequisicao();
 
+  // Funis do filtro: leitura da sessão (a RLS decide), só os vivos — como em Métricas.
+  const { data: funisLidos } = await (await createClient())
+    .from("crm_pipelines")
+    .select("id, name")
+    .eq("organization_id", org.orgId)
+    .eq("is_archived", false)
+    .order("position");
+  const funis = (funisLidos ?? []).map((f: { id: string; name: string }) => ({
+    id: f.id,
+    name: f.name,
+  }));
+
   return (
     <div
       className="flex min-h-0 flex-1 flex-col gap-4"
@@ -54,7 +66,13 @@ export default async function Page() {
           {t("Quanto entrou, de que forma, e quanto cada pessoa tem a receber.")}
         </p>
       </div>
-      <Faturamento podeLancar={ROLE_RANK[org.role] >= ROLE_RANK.agent} moedaDaOrg={moedaDaOrg} />
+      <Faturamento
+        podeLancar={ROLE_RANK[org.role] >= ROLE_RANK.agent}
+        moedaDaOrg={moedaDaOrg}
+        funis={funis}
+        podeEscolherAtendente={ROLE_RANK[org.role] >= ROLE_RANK.manager}
+        currentUserId={user.id}
+      />
     </div>
   );
 }

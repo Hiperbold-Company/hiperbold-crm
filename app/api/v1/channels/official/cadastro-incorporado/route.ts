@@ -51,7 +51,11 @@ import {
 } from "@/lib/channels/meta/conectar-canal-oficial";
 import { numeroDoCanalOficialVivo } from "@/lib/channels/meta/numero-da-sessao";
 import { idDaConexaoOficialSchema } from "@/lib/channels/meta/sessao-oficial-viva";
-import { lerEstadoDoNumero, sincronizarContatosDoApp } from "@/lib/channels/meta/registro-do-numero";
+import {
+  lerEstadoDoNumero,
+  sincronizarContatosDoApp,
+  sincronizarHistoricoDoApp,
+} from "@/lib/channels/meta/registro-do-numero";
 import { VERSAO_DA_GRAPH_SOCIAL } from "@/lib/channels/meta-social/constantes";
 import { traduzirLimiteDoPlano } from "@/lib/cobranca/limites";
 import { env } from "@/lib/env";
@@ -272,6 +276,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     channelSessionId: channel_session_id ?? null,
     baseDoWebhook: basePublicaDoWebhookMeta(req),
     origem: "cadastro_incorporado",
+    // Coexistência (D-172): a marca que impede o registro do número, que o tiraria do app.
+    coexistencia: evento === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING",
   });
 
   if (!conexao.ok) {
@@ -304,10 +310,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   } catch {
     precisaRegistrar = null;
   }
+  // Coexistência: o número já está registrado pelo app; o registro o tiraria de lá (D-172).
+  if (evento === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") precisaRegistrar = false;
 
   // Coexistência: a Meta exige a sincronização dos contatos do app depois do cadastro. Best effort:
   // falha não desfaz a conexão nem muda o status; só vai ao log (nunca o token).
   let sincronizacaoDoApp: boolean | null = null;
+  let sincronizacaoDoHistorico: boolean | null = null;
   if (evento === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
     try {
       const sync = await sincronizarContatosDoApp({ phoneNumberId: phone_number_id, token });
@@ -322,6 +331,28 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     } catch (err) {
       sincronizacaoDoApp = false;
       logger.warn("[cadastro-incorporado] sincronização dos contatos do app falhou", {
+        request_id: requestId,
+        organization_id: orgId,
+        erro: err instanceof Error ? err.name : "desconhecido",
+      });
+    }
+
+    // O HISTÓRICO das conversas (D-172): a Meta entrega em lotes pelo webhook `history`, e a rodada do
+    // cron `meta-history-import` importa (conversas encerradas, sem acordar o agente). Só pode ser pedido
+    // UMA vez, em até 24 h: por isso aqui, logo depois dos contatos. Best effort, como os contatos.
+    try {
+      const sync = await sincronizarHistoricoDoApp({ phoneNumberId: phone_number_id, token });
+      sincronizacaoDoHistorico = sync.ok;
+      if (!sync.ok) {
+        logger.warn("[cadastro-incorporado] sincronização do histórico do app recusada", {
+          request_id: requestId,
+          organization_id: orgId,
+          motivo: sync.motivo,
+        });
+      }
+    } catch (err) {
+      sincronizacaoDoHistorico = false;
+      logger.warn("[cadastro-incorporado] sincronização do histórico do app falhou", {
         request_id: requestId,
         organization_id: orgId,
         erro: err instanceof Error ? err.name : "desconhecido",
@@ -342,6 +373,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       precisaRegistrar,
       /** Só na coexistência: `true` = a Meta aceitou, `false` = recusou; `null` = não se aplica. */
       sincronizacaoDoApp,
+      /** Só na coexistência: o pedido do histórico das conversas. Mesma régua de `sincronizacaoDoApp`. */
+      sincronizacaoDoHistorico,
     },
     { requestId, headers: NO_STORE },
   );

@@ -256,8 +256,29 @@ export interface ReactionEvent {
   sentAt: Date;
 }
 
+/**
+ * Um lote do HISTÓRICO do app WhatsApp Business (coexistência, D-172), campo `history`
+ * (webhooks/reference/history). Vem inteiro, cru: conversas antigas (`value.history[]`), a
+ * recusa da empresa (`value.history[].errors`) ou a mídia que chega depois (`value.messages[]`
+ * e `value.message_echoes[]` sob o MESMO campo).
+ *
+ * Não vira `inbound_message`/`outbound_echo` de propósito: mensagem de meses atrás pelo
+ * caminho ao vivo acordaria a IA, pausaria o agente e abriria a janela de 24h. A rota só
+ * GUARDA o lote (a Meta manda capturar primeiro e processar depois, e a sincronização só pode
+ * ser pedida uma vez); quem lê é `lerLoteDoHistorico` (`./historico.ts`), na rodada do cron.
+ */
+export interface HistoryChunkEvent {
+  kind: "history_chunk";
+  wabaId: string;
+  /** Qual número NOSSO mandou o histórico. A rodada confere contra o número da sessão. */
+  phoneNumberId: string;
+  /** O `value` do change, intocado. */
+  value: Record<string, unknown>;
+}
+
 export type MetaWebhookEvent =
   | TemplateStatusEvent
+  | HistoryChunkEvent
   | MessageStatusEvent
   | InboundMessageEvent
   | OutboundEchoEvent
@@ -314,7 +335,7 @@ const TIPOS_DIRETOS = new Set([
   "text", "image", "video", "audio", "document", "sticker", "location", "reaction",
 ]);
 
-interface TipoNormalizado {
+export interface TipoNormalizado {
   type: string;
   /** Texto da opção ou marca de não suportado; `undefined` = a regra antiga decide. */
   text?: string;
@@ -340,7 +361,7 @@ export function marcaDeNaoSuportado(tipo: string): string {
  * Meta ainda vai inventar) vira `text` com uma marca visível e o tipo original
  * em `metadata.tipo_original` — gravado e sinalizado, nunca descartado.
  */
-function tipoParaOCrm(tipo: string, raw: Record<string, unknown>): TipoNormalizado {
+export function tipoParaOCrm(tipo: string, raw: Record<string, unknown>): TipoNormalizado {
   if (tipo === "contacts") return { type: "contact" };
   if (TIPOS_DIRETOS.has(tipo)) return { type: tipo };
 
@@ -402,6 +423,20 @@ export function parseMetaWebhook(envelope: MetaWebhookEnvelope): MetaWebhookEven
     const wabaId = str(entry.id) ?? "";
     for (const change of entry.changes ?? []) {
       const v = change.value ?? {};
+
+      // Histórico do app (coexistência, D-172): o lote inteiro, cru, num evento só — inclusive
+      // a mídia que chega depois com `messages`/`message_echoes` sob este mesmo campo. Ver
+      // `HistoryChunkEvent`: nunca pelo caminho ao vivo.
+      if (change.field === "history") {
+        const meta = (v.metadata ?? {}) as Record<string, unknown>;
+        out.push({
+          kind: "history_chunk",
+          wabaId,
+          phoneNumberId: str(meta.phone_number_id) ?? "",
+          value: v as Record<string, unknown>,
+        });
+        continue;
+      }
 
       if (change.field === "message_template_status_update") {
         const name = str(v.message_template_name);

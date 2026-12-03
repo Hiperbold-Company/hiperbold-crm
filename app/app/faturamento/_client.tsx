@@ -22,13 +22,25 @@ import { Fragment, useState } from "react";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { useT } from "@/hooks/i18n/useT";
+import { useTeamMembers } from "@/hooks/team/useTeamMembers";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { diaDeHojeLocal } from "@/lib/ai/pacing-knobs";
 import { apiClient } from "@/lib/api/client";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { variacaoPercentual } from "@/lib/metrics/desempenho";
+import { periodoAnteriorDeDias, textoDaVariacao } from "@/lib/metrics/periodo-anterior";
 import { formatCents } from "@/lib/money";
 import { useRedesign } from "@/lib/redesign/contexto";
 
 import { ListaDeLancamentos, type Conta, type Lancamento } from "./_lancamentos";
+import { ReceitaMensal, type SerieDaReceita } from "./_receita-mensal";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 
 type Forma = { nome: string; quantidade: number; total_cents: number };
@@ -55,6 +67,12 @@ type Relatorio = Totais & {
   de: string;
   ate: string;
   por_moeda?: Record<string, Totais>;
+};
+
+/** O que `/api/v1/reports/financeiro/previsto` devolve: um balde por moeda. */
+type Previsto = {
+  totais: Array<{ moeda: string; ponderado_cents: number; bruto_cents: number; n: number }>;
+  parcial: boolean;
 };
 
 /** O formato de `/api/v1/team/assignable`: o nome vem em `full_name`. */
@@ -121,27 +139,94 @@ function blocosPorMoeda(r: Relatorio, moedaDaOrg: string): Array<[string, Totais
   );
 }
 
+const TODOS = "__todos__";
+
+/** Um funil do seletor (o mesmo formato do filtro de Métricas). */
+export type FunilDoFiltro = { id: string; name: string };
+
+/** A parte da query com o recorte por funil e atendente (vazia sem filtro). */
+export function recorteNaQuery(funil: string | null, atendente: string | null): string {
+  const p = new URLSearchParams();
+  if (funil) p.set("pipeline_id", funil);
+  if (atendente) p.set("owner_user_id", atendente);
+  const q = p.toString();
+  return q ? `&${q}` : "";
+}
+
 export function Faturamento({
   podeLancar,
   moedaDaOrg,
+  funis = [],
+  podeEscolherAtendente = false,
+  currentUserId = "",
 }: {
   podeLancar: boolean;
   moedaDaOrg: string;
+  funis?: FunilDoFiltro[];
+  /** Gerente para cima — o mesmo piso do filtro de atendente de Métricas. */
+  podeEscolherAtendente?: boolean;
+  currentUserId?: string;
 }) {
   const t = useT();
   const ligado = useRedesign();
   const qc = useQueryClient();
   const [de, setDe] = useState(primeiroDoMes);
   const [ate, setAte] = useState(hoje);
+  // Recorte pelo negócio ao qual a comanda está ligada (funil e responsável).
+  const [funil, setFunil] = useState<string | null>(null);
+  const [atendente, setAtendente] = useState<string | null>(null);
+  const recorte = recorteNaQuery(funil, atendente);
+  const membros = useTeamMembers({ enabled: podeEscolherAtendente });
 
   const relatorio = useQuery({
-    queryKey: ["relatorio", "financeiro", de, ate],
+    queryKey: ["relatorio", "financeiro", de, ate, funil, atendente],
     queryFn: async () =>
       (
         await apiClient.get<{ data: Relatorio }>(
-          `/api/v1/reports/financeiro?de=${de}&ate=${ate}`,
+          `/api/v1/reports/financeiro?de=${de}&ate=${ate}${recorte}`,
         )
       ).data,
+  });
+
+  // Só com o redesign ligado (desligado, nenhuma requisição nova sai): o mesmo
+  // relatório no período anterior de MESMA duração, para a variação dos cartões.
+  const diasAnteriores = periodoAnteriorDeDias(de, ate);
+  const relatorioAnterior = useQuery({
+    queryKey: ["relatorio", "financeiro", diasAnteriores?.de, diasAnteriores?.ate, funil, atendente],
+    enabled: ligado && diasAnteriores !== null,
+    queryFn: async () =>
+      (
+        await apiClient.get<{ data: Relatorio }>(
+          `/api/v1/reports/financeiro?de=${diasAnteriores?.de}&ate=${diasAnteriores?.ate}${recorte}`,
+        )
+      ).data,
+  });
+
+  // O "Previsto" é uma foto de hoje (negócios abertos × chance da etapa), não
+  // depende do período escolhido, mas segue o recorte de funil e atendente.
+  const previsto = useQuery({
+    queryKey: ["relatorio", "financeiro", "previsto", funil, atendente],
+    enabled: ligado,
+    queryFn: async () =>
+      (
+        await apiClient.get<{ data: Previsto }>(
+          `/api/v1/reports/financeiro/previsto${recorte ? `?${recorte.slice(1)}` : ""}`,
+        )
+      ).data,
+  });
+
+  // Série mensal de RECEITA GANHA (negócios ganhos) + meta de cada mês: só no
+  // novo visual, e segue o mesmo recorte de funil e atendente. O fuso é o de quem
+  // olha a tela — o mês de venda é o dele.
+  const receitaMensal = useQuery({
+    queryKey: ["relatorio", "financeiro", "receita-mensal", funil, atendente],
+    enabled: ligado,
+    queryFn: async () => {
+      const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const q = `tz=${encodeURIComponent(fuso)}${recorte}`;
+      return (await apiClient.get<{ data: SerieDaReceita }>(`/api/v1/reports/financeiro/receita-mensal?${q}`))
+        .data;
+    },
   });
 
   // Os nomes de quem atendeu não vêm do relatório: ele devolve o id, e juntar
@@ -176,11 +261,11 @@ export function Faturamento({
     );
 
   const lancamentos = useQuery({
-    queryKey: ["lancamentos", de, ate],
+    queryKey: ["lancamentos", de, ate, funil, atendente],
     queryFn: async () =>
       (
         await apiClient.get<{ data: Lancamento[] }>(
-          `/api/v1/financeiro/lancamentos?de=${de}&ate=${ate}`,
+          `/api/v1/financeiro/lancamentos?de=${de}&ate=${ate}${recorte}`,
         )
       ).data,
   });
@@ -226,6 +311,8 @@ export function Faturamento({
   return (
     <div className="flex flex-col gap-4">
       {ligado ? (
+        // Período e Exportar juntos no topo direito, como no protótipo v49.
+        <div data-rd-faturamento="acoes">
         <div
           role="group"
           aria-label={t("Período do relatório")}
@@ -256,6 +343,16 @@ export function Faturamento({
             );
           })}
         </div>
+          {/* Link simples: o navegador manda o cookie de sessão e baixa o arquivo.
+              O CSV sai do mesmo relatório, com este período e a empresa da sessão. */}
+          <a
+            href={`/api/v1/reports/financeiro/exportar?de=${de}&ate=${ate}${recorte}`}
+            download
+            data-rd-faturamento="exportar"
+          >
+            {t("Exportar")}
+          </a>
+        </div>
       ) : null}
 
       <form className="flex flex-wrap items-end gap-2" data-rd-faturamento={ligado ? "datas" : undefined}>
@@ -279,6 +376,57 @@ export function Faturamento({
             className="rounded-md border border-border bg-surface-elevated p-2 text-sm text-text max-md:min-h-11"
           />
         </label>
+        <label className="flex flex-col gap-1 text-xs text-text-muted">
+          {t("Funil")}
+          <Select
+            value={funil ?? TODOS}
+            onValueChange={(v) => setFunil(v === TODOS ? null : v)}
+          >
+            <SelectTrigger
+              className="w-full sm:w-56"
+              aria-label={t("Funil")}
+              data-testid="faturamento-funil"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TODOS}>{t("Todos os funis")}</SelectItem>
+              {funis.map((f) => (
+                <SelectItem key={f.id} value={f.id}>
+                  {f.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
+        {podeEscolherAtendente ? (
+          <label className="flex flex-col gap-1 text-xs text-text-muted">
+            {t("Atendente")}
+            <Select
+              value={atendente ?? TODOS}
+              onValueChange={(v) => setAtendente(v === TODOS ? null : v)}
+            >
+              <SelectTrigger
+                className="w-full sm:w-56"
+                aria-label={t("Atendente")}
+                data-testid="faturamento-atendente"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={TODOS}>{t("Todos os atendentes")}</SelectItem>
+                {(membros.data?.data ?? [])
+                  .filter((m) => m.role !== "viewer" && !m.revoked_at)
+                  .map((m) => (
+                    <SelectItem key={m.user_id} value={m.user_id}>
+                      {rotuloDoMembro(m, t)}
+                      {m.user_id === currentUserId ? ` ${t("(você)")}` : ""}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </label>
+        ) : null}
       </form>
 
       {relatorio.isError ? (
@@ -295,6 +443,8 @@ export function Faturamento({
         Com UMA moeda o bloco entra sem moldura nem título: a tela fica
         exatamente como era. A moldura só aparece quando há o que separar.
       */}
+      {ligado && receitaMensal.data ? <ReceitaMensal serie={receitaMensal.data} /> : null}
+
       {blocos.map(([moeda, totais], i) => {
         const bloco = (
           <BlocoDaMoeda
@@ -303,6 +453,15 @@ export function Faturamento({
             comAviso={i === 0}
             nomeDe={nomeDe}
             nomeDoContato={nomeDoContato}
+            anterior={
+              relatorioAnterior.data
+                ? (blocosPorMoeda(relatorioAnterior.data, moedaDaOrg).find(([m]) => m === moeda)?.[1] ?? null)
+                : null
+            }
+            anteriorCarregado={!!relatorioAnterior.data}
+            previstoCents={
+              previsto.data ? (previsto.data.totais.find((x) => x.moeda === moeda)?.ponderado_cents ?? 0) : null
+            }
           />
         );
         return variasMoedas ? (
@@ -345,15 +504,35 @@ function BlocoDaMoeda({
   comAviso,
   nomeDe,
   nomeDoContato,
+  anterior,
+  anteriorCarregado,
+  previstoCents,
 }: {
   moeda: string;
   totais: Totais;
   comAviso: boolean;
   nomeDe: (id: string | null) => string;
   nomeDoContato: (id: string) => string;
+  /** Os totais desta moeda no período anterior; `null` quando a moeda não teve movimento lá. */
+  anterior: Totais | null;
+  anteriorCarregado: boolean;
+  /** O previsto desta moeda; `null` enquanto carrega. */
+  previstoCents: number | null;
 }) {
   const t = useT();
   const ligado = useRedesign();
+  const tag = useTagDeIdioma();
+  // Sem base (período anterior zerado, ou a moeda não existia lá) a variação é
+  // "—", nunca 100%: `variacaoPercentual` devolve `null` quando o anterior é 0.
+  const variacaoDe = (atual: number, antes: number | undefined) => ({
+    carregando: !anteriorCarregado,
+    valor: textoDaVariacao(
+      variacaoPercentual(atual, antes ?? 0),
+      false,
+      tag,
+      t("vs. período anterior"),
+    ),
+  });
   return (
     <>
       {ligado ? (
@@ -362,16 +541,26 @@ function BlocoDaMoeda({
             titulo={t("Faturado")}
             valor={formatCents(totais.faturado_cents, moeda)}
             nota={t("Soma das comandas finalizadas.")}
+            variacao={variacaoDe(totais.faturado_cents, anterior?.faturado_cents)}
           />
           <CartaoDoPrototipo
             titulo={t("Comandas finalizadas")}
             valor={String(totais.comandas_finalizadas)}
             nota={t("Comandas fechadas no período.")}
+            variacao={variacaoDe(totais.comandas_finalizadas, anterior?.comandas_finalizadas)}
           />
           <CartaoDoPrototipo
             titulo={t("Ticket médio")}
             valor={formatCents(totais.ticket_medio_cents, moeda)}
             nota={t("Valor médio de cada venda.")}
+            variacao={variacaoDe(totais.ticket_medio_cents, anterior?.ticket_medio_cents)}
+          />
+          <CartaoDoPrototipo
+            titulo={t("Previsto")}
+            valor={previstoCents === null ? "—" : formatCents(previstoCents, moeda)}
+            nota={t("Negócios abertos × chance de ganho.")}
+            // O previsto é uma foto de hoje: não há "período anterior" para comparar.
+            variacao={{ carregando: false, valor: null }}
           />
         </div>
       ) : null}
@@ -468,16 +657,24 @@ function CartaoDoPrototipo({
   titulo,
   valor,
   nota,
+  variacao,
 }: {
   titulo: string;
   valor: string;
   nota: string;
+  variacao: { carregando: boolean; valor: { texto: string; bom: boolean } | null };
 }) {
   return (
     <div data-rd-faturamento="kpi">
       <p data-rd-faturamento="kpi-titulo">{titulo}</p>
       <p data-rd-faturamento="kpi-valor">{valor}</p>
       <p data-rd-faturamento="kpi-nota">{nota}</p>
+      <p
+        data-rd-faturamento="kpi-variacao"
+        data-bom={variacao.valor ? String(variacao.valor.bom) : undefined}
+      >
+        {variacao.carregando ? "" : (variacao.valor?.texto ?? "—")}
+      </p>
     </div>
   );
 }

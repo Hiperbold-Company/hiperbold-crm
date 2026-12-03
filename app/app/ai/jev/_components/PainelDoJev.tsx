@@ -7,6 +7,8 @@ import { CabecalhoDeTela } from "@/components/redesign/CabecalhoDeTela";
 import { useRedesign } from "@/lib/redesign/contexto";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
 
+import { UsoPorTipo } from "./UsoPorTipo";
+
 /** A página do Jev: o cartão de sempre, com título, sem o resto do painel de Provedores. */
 export function PainelDoJev() {
   const t = useT();
@@ -45,6 +47,7 @@ export function PainelDoJev() {
         />
         <div className="min-h-0 flex-1 overflow-auto px-7 pb-10 pt-5">
           <div className="max-w-3xl">
+            <UsoPorTipo uso={dados?.uso_no_mes} />
             <CartaoDoJev dados={jev.dados} erro={jev.erro} recarregar={jev.recarregar} />
           </div>
         </div>

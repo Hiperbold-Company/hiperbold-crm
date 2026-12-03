@@ -13,6 +13,8 @@ export interface PropostaPendente {
   next_action: string;
   seq: number;
   proposed_at: string;
+  /** Agente que escreveu a proposta; `null`/ausente = sem agente conhecido. */
+  agent_name?: string | null;
 }
 
 export interface DecisaoPassada {
@@ -23,11 +25,15 @@ export interface DecisaoPassada {
   next_action: string;
   decided_by: string | null;
   decided_at: string;
+  /** Agente que fez a sugestão; `null`/ausente = sem agente conhecido. */
+  agent_name?: string | null;
 }
 
 export interface Propostas {
   pending: PropostaPendente[];
   history: DecisaoPassada[];
+  /** Sugestões aprovadas no mês corrente (fuso da empresa); `null`/ausente = sem o dado. */
+  approved_this_month?: number | null;
 }
 
 const QUERY_KEY = ["proposals"] as const;

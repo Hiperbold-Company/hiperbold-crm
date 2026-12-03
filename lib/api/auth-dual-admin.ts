@@ -29,6 +29,13 @@
  * criador. Por isso `role:admin` + `mcp:write` é uma credencial de administrador
  * e deve ser tratada como tal (expiração curta, uma por integração).
  *
+ * ## Teto de chamadas da chave
+ *
+ * Escrita conta no teto de escrita (`tetoDeEscritaDoToken`). LEITURA por chave
+ * conta no teto de leitura (`tetoDeLeituraDoToken`): 300/min por chave e
+ * 1500/min por empresa, em baldes próprios, separados do `/api/mcp`. Recusa
+ * é `429` com `Retry-After` e `X-RateLimit-*`. A sessão por cookie não conta.
+ *
  * ⚠️ Não basta chamar isto na rota: o `proxy.ts` só reconhece cookie. Cada caminho
  * precisa de uma entrada ANCORADA em `lib/auth/public-paths.ts`.
  */
@@ -42,7 +49,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { checkRateLimit, devolverRateLimit } from "@/lib/ai/dispatcher/rate-limit";
-import { resolveAuthDual, tetoDeEscritaDoToken, type AuthDual } from "./auth-dual";
+import { resolveAuthDual, tetoDeEscritaDoToken, tetoDeLeituraDoToken, type AuthDual } from "./auth-dual";
 
 export type AuthAdminOk = Extract<AuthDual, { ok: true }>;
 export type ResultadoAuthAdmin = AuthAdminOk | { ok: false; response: Response };
@@ -74,11 +81,13 @@ export interface OpcoesAuthAdmin {
   configuracao?: boolean;
   /** Balde do teto de escrita, quando difere de `resource` (ex.: `ai_agents_publish`). */
   balde?: string;
+  /** Leitura que varre a empresa inteira ou chama outro serviço por linha: teto menor (60/600). */
+  leituraCara?: boolean;
 }
 
 export async function autorizarAdministracao(
   req: NextRequest,
-  { requestId, resource, role, escrita, comDono, tokenRole, permissao, configuracao, balde }: OpcoesAuthAdmin,
+  { requestId, resource, role, escrita, comDono, tokenRole, permissao, configuracao, balde, leituraCara }: OpcoesAuthAdmin,
 ): Promise<ResultadoAuthAdmin> {
   const authz = await resolveAuthDual(req, {
     requestId,
@@ -94,6 +103,9 @@ export async function autorizarAdministracao(
     comDono,
     tokenRole,
     permissao,
+    // O teto de leitura é contado AQUI, depois da recusa do token de agente
+    // (que não pode gastar cota): o `resolveAuthDual` não conta de novo.
+    tetoDeLeitura: false,
   });
   if (!authz.ok) return authz;
 
@@ -111,6 +123,13 @@ export async function autorizarAdministracao(
 
   if (escrita) {
     const teto = await tetoDeEscritaDoToken(authz, balde ?? resource, requestId);
+    if (teto) return { ok: false, response: teto };
+  } else if (authz.via === "token") {
+    const teto = await tetoDeLeituraDoToken(
+      { apiTokenId: authz.apiTokenId ?? authz.actor.id, organizationId: authz.organizationId },
+      requestId,
+      { cara: leituraCara },
+    );
     if (teto) return { ok: false, response: teto };
   }
   return authz;

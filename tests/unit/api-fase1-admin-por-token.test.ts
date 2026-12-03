@@ -652,6 +652,11 @@ describe("public-paths: só o caminho exato passa pelo proxy", () => {
       `/api/v1/leads/${U}/lose`,
       `/api/v1/contacts/${U}`,
       "/api/v1/contacts/merge",
+      // Escrita por chave (02/12/2026): etiquetas de conversa (só PATCH, só `tags`) e produtos
+      // (POST e PATCH, gerente). Prova em `tests/unit/api-escrita-por-chave.test.ts`.
+      `/api/v1/conversations/${U}`,
+      "/api/v1/products",
+      `/api/v1/products/${U}`,
     ]) {
       expect(isPublicPath(p), p).toBe(true);
     }
@@ -659,7 +664,11 @@ describe("public-paths: só o caminho exato passa pelo proxy", () => {
 
   it("não libera irmãos literais, sub-paths nem prefixos de carona", () => {
     for (const p of [
-      "/api/v1/team/assignable",
+      // `/team/assignable` virou porta de LEITURA por token (Fase 11.9, 02/12/2026, prova em
+      // `tests/unit/leituras-abertas-a-token-isolamento.test.ts`); o que segue fechado é o que vem depois dela.
+      "/api/v1/team/assignable/x",
+      // Sentinela: segmento literal qualquer depois de `/team` (só UUID e os nomes enumerados abrem).
+      "/api/v1/team/qualquer",
       `/api/v1/team/${U}/interface`,
       "/api/v1/team/invites/x/resend",
       "/api/v1/pipelines/default",
@@ -676,6 +685,12 @@ describe("public-paths: só o caminho exato passa pelo proxy", () => {
       `/api/v1/contacts/${U}/consent`,
       "/api/v1/contacts/import",
       "/api/v1/contacts/duplicates",
+      // Fechados de propósito na escrita por chave: lote, encerrar/assumir, fotos e planilha.
+      "/api/v1/conversations/bulk",
+      `/api/v1/conversations/${U}/close`,
+      `/api/v1/conversations/${U}/claim`,
+      `/api/v1/products/${U}/fotos`,
+      "/api/v1/products/import",
     ]) {
       expect(isPublicPath(p), p).toBe(false);
     }

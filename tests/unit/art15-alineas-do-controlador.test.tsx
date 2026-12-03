@@ -10,7 +10,7 @@
  *
  * - a ROTA grava `settings.art15` SEM apagar as outras chaves de `settings`,
  *   recusa acima dos limites do próprio `art15SettingsSchema` (2000/2000/500),
- *   não vira gravação quando a leitura falhou, exige `admin`, audita
+ *   grava só a chave `art15` pela função do banco (D-132), exige `admin`, audita
  *   `org.art15_updated` — e devolve o que `art15DoControlador` lê, que é a
  *   MESMA função com que o relatório monta as alíneas;
  * - a TELA existe só fora do Brasil (o documento brasileiro não tem esta
@@ -35,6 +35,7 @@ import {
   art15DoControlador,
   NAO_INFORMADO_PELO_CONTROLADOR,
 } from "@/lib/legal/art15";
+import { aplicarSetting, type ChamadaDoSetting } from "@/tests/helpers/setting-da-organizacao";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
@@ -48,10 +49,18 @@ const cli = vi.hoisted(() => ({
 vi.mock("@/lib/api/client", () => ({ apiClient: { patch: cli.patch } }));
 
 const ORG = "11111111-1111-4111-8111-111111111111";
-const estado: { settings: Record<string, unknown>; erroDeLeitura: boolean; updates: unknown[] } = {
+const estado: {
+  settings: Record<string, unknown>;
+  erroDeLeitura: boolean;
+  erroDeGravacao: boolean;
+  updates: unknown[];
+  rpcs: ChamadaDoSetting[];
+} = {
   settings: {},
   erroDeLeitura: false,
+  erroDeGravacao: false,
   updates: [],
+  rpcs: [],
 };
 
 // O mesmo cliente-admin dublê de `assinatura-rota.test.ts`: `select().eq()`
@@ -75,6 +84,14 @@ vi.mock("@/lib/supabase/admin", () => ({
         },
       }),
     }),
+    // D-132: a rota grava só a chave `art15` pela função do banco.
+    rpc: async (_nome: string, args: ChamadaDoSetting) => {
+      if (estado.erroDeGravacao) return { data: null, error: { message: "falhou" } };
+      estado.rpcs.push(args);
+      estado.settings = aplicarSetting(estado.settings, args.p_caminho, args.p_valor);
+      estado.updates.push({ settings: estado.settings });
+      return { data: 1, error: null };
+    },
   }),
 }));
 
@@ -116,7 +133,9 @@ const CHEIO = {
 beforeEach(() => {
   estado.settings = { routing: { mode: "round_robin" }, campanhas: { x: 1 } };
   estado.erroDeLeitura = false;
+  estado.erroDeGravacao = false;
   estado.updates = [];
+  estado.rpcs = [];
   vi.mocked(audit).mockClear();
   cli.patch.mockClear();
 });
@@ -174,11 +193,23 @@ describe("/api/v1/settings/art15 — a entrada que faltava", () => {
     expect(vi.mocked(audit)).not.toHaveBeenCalled();
   });
 
-  it("leitura que falhou NÃO vira gravação (regravaria o settings só com esta chave)", async () => {
+  it("grava SÓ a chave art15 pela função do banco, sem mandar as outras (D-132)", async () => {
     sessao("admin");
-    estado.erroDeLeitura = true;
+    expect((await patch(CHEIO)).status).toBe(200);
+    expect(estado.rpcs).toHaveLength(1);
+    expect(estado.rpcs[0]!.p_org).toBe(ORG);
+    expect(estado.rpcs[0]!.p_caminho).toEqual(["art15"]);
+    // Sem leitura nem objeto inteiro: `routing` e `campanhas` não saem do Node.
+    expect(JSON.stringify(estado.rpcs)).not.toContain("round_robin");
+    expect(JSON.stringify(estado.rpcs)).not.toContain("campanhas");
+  });
+
+  it("falha do banco na gravação: 500 e sem audit", async () => {
+    sessao("admin");
+    estado.erroDeGravacao = true;
     expect((await patch(CHEIO)).status).toBe(500);
     expect(estado.updates).toHaveLength(0);
+    expect(audit).not.toHaveBeenCalled();
   });
 
   it("manager não declara alíneas perante a autoridade de supervisão (403)", async () => {
