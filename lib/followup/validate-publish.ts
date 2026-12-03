@@ -24,6 +24,7 @@ import {
   nodeBranches,
 } from './graph-schema';
 import { NOS_DA_SUPERFICIE } from './registro-de-nos';
+import { selectEdge } from './node-handlers';
 import { rotuloDoRamo } from './rotulo-do-ramo';
 import type { NomesDeValor } from './vocabulario';
 import type { EtapaCitada } from './etapas-citadas';
@@ -153,6 +154,14 @@ export const PUBLISH_WARNING_CODES = [
   'silencio_sem_limite_de_repeticoes',
   /** Fluxo de silêncio que alcança quem a EQUIPE não respondeu. */
   'silencio_alcanca_nao_atendido',
+  /**
+   * Regra «a tarefa deste fluxo foi concluída» cuja saída «Não» leva a um envio
+   * (#5345): sem tarefa (negócio sem responsável, tarefa apagada) a regra é
+   * FALSO e a mensagem do «Não» sai mesmo assim. Aviso e não erro: é o
+   * comportamento do oficial, e "não fez a ligação → manda a mensagem" é o
+   * desenho legítimo mais comum.
+   */
+  'tarefa_do_fluxo_ausente_envia_no_nao',
 ] as const;
 export type PublishWarningCode = (typeof PUBLISH_WARNING_CODES)[number];
 
@@ -272,6 +281,51 @@ export function avisosDoGatilho(trigger: TriggerConfig | undefined): PublishVali
     });
   }
   return avisos;
+}
+
+/** Chave do dicionário (o hook traduz com `t(aviso.message)`): frase fixa, sem id nem número de regra. */
+export const MENSAGEM_TAREFA_DO_FLUXO_AUSENTE_ENVIA_NO_NAO =
+  'Uma condição pergunta se a tarefa do fluxo “foi concluída” e a saída “Não” leva a uma mensagem. Se a tarefa não for criada (negócio sem responsável) ou for apagada, a mensagem da saída “Não” sai mesmo assim.';
+
+/** Quantas esperas seguidas a busca atravessa entre a saída «Não» e o envio. */
+const MAX_ESPERAS_ATE_O_ENVIO = 20;
+
+/**
+ * O aviso da tarefa do fluxo (#5345). Sem tarefa para consultar, a regra
+ * `task_status` responde FALSO — e FALSO segue a saída «Não» da condição. Se o
+ * «Não» leva a um envio (direto ou depois de esperas), a mensagem sai para
+ * quem nunca teve tarefa. Só a regra «foi concluída» (`sim`) e só o modo de
+ * duas saídas (`combined`), com o MESMO seletor de aresta do motor
+ * (`selectEdge`, que cai na saída `always` quando o «Não» não está ligado).
+ * Um aviso por fluxo, por mais condições que caiam no caso.
+ */
+export function avisosDaTarefaDoFluxo(graph: FlowGraph): PublishValidationWarning[] {
+  const edges = [...graph.edges];
+  const porId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const levaAEnvio = (inicio: string): boolean => {
+    let atual = porId.get(inicio);
+    const vistos = new Set<string>();
+    for (let i = 0; atual && i <= MAX_ESPERAS_ATE_O_ENVIO; i += 1) {
+      if (atual.type === 'action') return true;
+      if (atual.type !== 'wait' || vistos.has(atual.id)) return false;
+      vistos.add(atual.id);
+      const proxima = selectEdge(edges, atual.id, { type: 'always' });
+      atual = proxima ? porId.get(proxima.target) : undefined;
+    }
+    return false;
+  };
+  const algumaCai = graph.nodes.some((node) => {
+    if (node.type !== 'condition' || node.config.branching === 'per_check') return false;
+    const perguntaConcluida = node.config.checks.some(
+      (c) => !ehRegraNova(c) && c.field === 'task_status' && String(c.value).trim().toLowerCase() === 'sim',
+    );
+    if (!perguntaConcluida) return false;
+    const nao = selectEdge(edges, node.id, { type: 'cond_result', value: false });
+    return nao !== null && levaAEnvio(nao.target);
+  });
+  return algumaCai
+    ? [{ code: 'tarefa_do_fluxo_ausente_envia_no_nao', message: MENSAGEM_TAREFA_DO_FLUXO_AUSENTE_ENVIA_NO_NAO }]
+    : [];
 }
 
 /**
@@ -1915,7 +1969,7 @@ export function validateFlowForPublish(
     });
   }
 
-  const warnings = avisosDoGatilho(contexto.trigger);
+  const warnings = [...avisosDoGatilho(contexto.trigger), ...avisosDaTarefaDoFluxo(graph)];
 
   if (errors.length === 0) {
     return warnings.length > 0 ? { ok: true, warnings } : { ok: true };

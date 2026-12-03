@@ -291,7 +291,7 @@ export interface AdminClient {
   /**
    * Os status das tarefas que ESTE fluxo criou, por id do nó `internal_task`
    * (#5345). Opcional, como os demais avisos deste adaptador: sem ele a
-   * condição `task_status` responde FALSO (não medido não autoriza envio), e o
+   * regra `task_status` responde FALSO (e a condição segue a saída «Não»), e o
    * tick roda igual. Só é chamado quando o grafo pergunta.
    */
   loadTarefasDoFluxo?(orgId: string, enrollmentId: string): Promise<Record<string, string>>;

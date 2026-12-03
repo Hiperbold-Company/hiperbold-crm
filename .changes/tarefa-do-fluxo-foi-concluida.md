@@ -8,6 +8,6 @@ O passo «Criar tarefa» cria uma tarefa para alguém da equipe, como «Ligar pa
 
 Agora a condição tem o campo «Tarefa criada neste fluxo», com «foi concluída» ou «não foi concluída». No painel, você escolhe qual passo «Criar tarefa» ela consulta, entre os que vêm antes da condição. A resposta é conferida de novo logo antes do envio, então concluir a tarefa durante a espera já segura a mensagem. Se não há nenhum passo «Criar tarefa» antes da condição, o painel avisa que é preciso pôr um. A publicação recusa a regra que não aponta para um passo de tarefa anterior do próprio fluxo. Tarefa cancelada conta como «não foi concluída».
 
-Tarefas antigas, tarefas criadas à mão e tarefas apagadas não têm vínculo com o fluxo. Para elas, a condição não se cumpre nem com «foi concluída» nem com «não foi concluída», então não libera envio.
+Quando não há tarefa para consultar (o negócio não tinha responsável e a tarefa não foi criada, ou a tarefa ou a execução foi apagada), a regra não se cumpre nem com «foi concluída» nem com «não foi concluída», e a condição segue a saída «Não». Se a saída «Não» leva a uma mensagem, ela sai mesmo sem tarefa; a publicação avisa quando o fluxo está desenhado assim. Tarefas antigas e tarefas criadas à mão não têm vínculo com fluxo nenhum.
 
 Contribuição de @webtecnica no projeto original.

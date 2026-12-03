@@ -589,9 +589,11 @@ export const legacyConditionCheckSchema = z
        * A tarefa que ESTE fluxo criou (#5345): `key` é o id do nó
        * `internal_task` e o valor é `sim` | `nao` — "a tarefa foi concluída?".
        * `sim` = status `done`; `nao` = a tarefa existe e não foi concluída
-       * (pendente, em andamento ou cancelada). Sem tarefa — o nó nunca rodou, a
-       * tarefa foi apagada — a resposta é FALSO nos dois casos (ausência não
-       * autoriza envio). Ver `node-handlers.ts` → `evaluateCheck`.
+       * (pendente, em andamento ou cancelada). Sem tarefa — o nó nunca rodou,
+       * negócio sem responsável (`sem_dono`), tarefa ou execução apagada — a
+       * regra é FALSO nos dois casos, e FALSO segue a saída «Não» da condição
+       * (um envio ali sai mesmo assim; o publish avisa). Ver
+       * `node-handlers.ts` → `evaluateCheck`.
        */
       'task_status',
     ]),

@@ -144,9 +144,14 @@ export interface LeadFacts {
    * de agora (#5345) — `pending` | `in_progress` | `done` | `cancelled`.
    *
    * Ausente/`null` = não medido, e não medido responde FALSO na condição: é a
-   * mesma doutrina de `last_outcome` nulo, e aqui ela decide se uma mensagem
-   * SAI. Tarefa que não existe (nó que nunca rodou, tarefa apagada) também não
-   * está no mapa — "sem tarefa" não autoriza envio.
+   * mesma doutrina de `last_outcome` nulo. Tarefa que não existe (nó que nunca
+   * rodou, `sem_dono` na criação, tarefa ou execução apagada) também não está
+   * no mapa e responde FALSO. ⚠️ FALSO segue a saída «Não»: num fluxo
+   * "foi concluída → Não: Enviar", a mensagem SAI sem tarefa nenhuma — por isso
+   * o publish avisa (`avisosDaTarefaDoFluxo`, `validate-publish.ts`).
+   *
+   * Lido só por chave PRÓPRIA (`Object.hasOwn`): um id de nó como `constructor`
+   * não pode achar propriedade herdada do protótipo.
    */
   tarefas_do_fluxo?: Record<string, string> | null;
 }
@@ -594,16 +599,21 @@ function evaluateCheck(
 
   // ─── A TAREFA QUE ESTE FLUXO CRIOU (#5345) ───────────────────────────────
   // O status mora em `crm_tasks` e chega pronto em `tarefas_do_fluxo`, por id
-  // do nó `internal_task` (`key`). Sem tarefa — o nó nunca rodou, a tarefa foi
-  // apagada — ou sem medição, a resposta é FALSO nos dois sentidos: ausência
-  // não prova a negativa nem autoriza envio. Cancelada conta como «não foi
+  // do nó `internal_task` (`key`). Sem tarefa — o nó nunca rodou, `sem_dono`
+  // na criação, a tarefa ou a execução foi apagada — ou sem medição, a regra
+  // responde FALSO nos dois sentidos: ausência não prova a negativa. ⚠️ FALSO
+  // segue a saída «Não» da condição, e o que estiver nela (inclusive um envio)
+  // roda — o publish avisa esse desenho. Cancelada conta como «não foi
   // concluída»: a ligação não aconteceu.
   if (check.field === "task_status") {
     if (check.op !== "eq") return false;
     const no = (check.key ?? "").trim();
     if (no === "") return false;
-    const status = lead.tarefas_do_fluxo?.[no];
-    if (status === undefined || status === null) return false;
+    const mapa = lead.tarefas_do_fluxo;
+    // Só chave própria: `constructor`/`__proto__` não podem achar o protótipo.
+    if (!mapa || !Object.hasOwn(mapa, no)) return false;
+    const status = mapa[no];
+    if (typeof status !== "string") return false;
     const resposta = String(check.value).trim().toLowerCase();
     if (resposta === "sim") return status === "done";
     if (resposta === "nao") return status !== "done";

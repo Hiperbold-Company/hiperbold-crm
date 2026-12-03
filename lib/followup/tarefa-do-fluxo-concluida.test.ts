@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { desvioAntesDoEnvio } from "./condicao-antes-do-envio";
 import { statusDasTarefasPorNo } from "./engine";
 import { conditionCheckSchema, type FlowGraph } from "./graph-schema";
-import { validateFlowForPublish } from "./validate-publish";
+import { MENSAGEM_TAREFA_DO_FLUXO_AUSENTE_ENVIA_NO_NAO, validateFlowForPublish } from "./validate-publish";
 import { evaluateCondition, type LeadFacts } from "./node-handlers";
 
 /**
@@ -61,6 +61,18 @@ describe("condição «a tarefa criada neste fluxo foi concluída» (#5345)", ()
   it("o status é POR NÓ: tarefa de outro nó do mesmo fluxo não responde por esta", () => {
     expect(evaluateCondition(regra("sim"), fatos({ outro: "done" }), AGORA)).toBe(false);
     expect(evaluateCondition(regra("nao", "nao-existe"), fatos({ outro: "done" }), AGORA)).toBe(false);
+  });
+
+  it("id de nó com nome de propriedade herdada (`constructor`, `__proto__`) não acha o protótipo", () => {
+    // Mapa vazio: antes, `{}["constructor"]` devolvia a função `Object`, e «não foi concluída» dava VERDADEIRO.
+    for (const id of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      expect(evaluateCondition(regra("sim", id), fatos({}), AGORA)).toBe(false);
+      expect(evaluateCondition(regra("nao", id), fatos({}), AGORA)).toBe(false);
+    }
+    // Chave PRÓPRIA com esse nome continua valendo.
+    const proprio = JSON.parse('{"constructor":"done"}') as Record<string, string>;
+    expect(evaluateCondition(regra("sim", "constructor"), fatos(proprio), AGORA)).toBe(true);
+    expect(evaluateCondition(regra("nao", "constructor"), fatos(proprio), AGORA)).toBe(false);
   });
 
   it("o catálogo aceita a condição com nó e sim/não e recusa operador que não é igualdade", () => {
@@ -180,5 +192,89 @@ describe("a regra de tarefa é reavaliada no instante do envio (#5345)", () => {
   it("a tarefa ainda aberta deixa o envio sair; concluída na espera, o envio é desviado", () => {
     expect(desvioAntesDoEnvio(nodes, edges, "act-1", fatos({ [NO]: "pending" }), AGORA)).toBeNull();
     expect(desvioAntesDoEnvio(nodes, edges, "act-1", fatos({ [NO]: "done" }), AGORA)).not.toBeNull();
+  });
+});
+
+describe("o publish AVISA quando «foi concluída» tem a saída «Não» levando a um envio (#5345)", () => {
+  // Sem tarefa (negócio sem responsável, tarefa apagada) a regra é FALSO, e FALSO segue o «Não».
+  type Opcoes = { value?: "sim" | "nao"; naoVai?: "act" | "w" | "fim" | null; perCheck?: boolean; soAlways?: boolean };
+  function grafo({ value = "sim", naoVai = "act", perCheck = false, soAlways = false }: Opcoes): FlowGraph {
+    const check = perCheck
+      ? { id: "r1", field: "task_status", op: "eq", value, key: NO }
+      : { field: "task_status", op: "eq", value, key: NO };
+    const edges: FlowGraph["edges"] = [
+      { id: "e1", source: "t", target: NO, priority: 0, condition: { type: "always" } },
+      { id: "e2", source: NO, target: "c", priority: 0, condition: { type: "always" } },
+      { id: "e6", source: "w", target: "act", priority: 0, condition: { type: "always" } },
+      { id: "e7", source: "act", target: "fim", priority: 0, condition: { type: "always" } },
+    ];
+    if (perCheck) {
+      edges.push({ id: "e3", source: "c", target: "fim", priority: 0, condition: { type: "branch", branch_id: "r1" } });
+      edges.push({ id: "e4", source: "c", target: "act", priority: 1, condition: { type: "always" } });
+    } else if (soAlways) {
+      edges.push({ id: "e3", source: "c", target: "fim", priority: 0, condition: { type: "cond_result", value: true } });
+      edges.push({ id: "e4", source: "c", target: "act", priority: 1, condition: { type: "always" } });
+    } else {
+      edges.push({ id: "e3", source: "c", target: "fim", priority: 0, condition: { type: "cond_result", value: true } });
+      if (naoVai) {
+        edges.push({ id: "e4", source: "c", target: naoVai, priority: 1, condition: { type: "cond_result", value: false } });
+      }
+    }
+    return {
+      nodes: [
+        { id: "t", type: "trigger", label: "t", position: pos, config: {} },
+        TAREFA,
+        {
+          id: "c",
+          type: "condition",
+          label: "c",
+          position: pos,
+          config: perCheck
+            ? { combinator: "and", branching: "per_check", checks: [check] }
+            : { combinator: "and", checks: [check] },
+        },
+        { id: "w", type: "wait", label: "w", position: pos, config: { mode: "fixed", hours: 72 } },
+        { id: "act", type: "action", label: "a", position: pos, config: { mode: "text", text: "Oi" } },
+        { id: "fim", type: "end", label: "fim", position: pos, config: { outcome: "exhausted" } },
+      ],
+      edges,
+    } as unknown as FlowGraph;
+  }
+  const avisos = (g: FlowGraph) => {
+    const r = validateFlowForPublish(g);
+    return (r.warnings ?? []).filter((w) => w.code === "tarefa_do_fluxo_ausente_envia_no_nao");
+  };
+
+  it("«foi concluída» → Não: Enviar rende UM aviso, com a frase fixa", () => {
+    const lista = avisos(grafo({}));
+    expect(lista).toHaveLength(1);
+    expect(lista[0]!.message).toBe(MENSAGEM_TAREFA_DO_FLUXO_AUSENTE_ENVIA_NO_NAO);
+    expect(lista[0]!.message).toMatch(/negócio sem responsável/);
+  });
+
+  it("o aviso atravessa a Espera entre o «Não» e o envio", () => {
+    expect(avisos(grafo({ naoVai: "w" }))).toHaveLength(1);
+  });
+
+  it("sem saída «Não» ligada, a queda na saída de escape (`always`) que leva ao envio também avisa", () => {
+    expect(avisos(grafo({ soAlways: true }))).toHaveLength(1);
+  });
+
+  it("«Não» que leva ao fim, ou sem saída nenhuma, não avisa", () => {
+    expect(avisos(grafo({ naoVai: "fim" }))).toEqual([]);
+    expect(avisos(grafo({ naoVai: null }))).toEqual([]);
+  });
+
+  it("«não foi concluída» não avisa: sem tarefa a regra é FALSO e o envio fica no «Sim»", () => {
+    expect(avisos(grafo({ value: "nao" }))).toEqual([]);
+  });
+
+  it("o aviso não reprova a publicação", () => {
+    const r = validateFlowForPublish(grafo({}));
+    if (!r.ok) expect(r.errors.filter((e) => e.node_id === "c")).toEqual([]);
+  });
+
+  it("modo «uma saída por regra» fica fora do aviso (não há saída «Não»)", () => {
+    expect(avisos(grafo({ perCheck: true }))).toEqual([]);
   });
 });

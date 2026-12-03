@@ -30568,6 +30568,10 @@ export const DICIONARIO: Traducoes = {
   "A condição olha a tarefa no momento em que o fluxo passa por aqui. Para dar prazo à equipe, ponha uma Espera antes.": {
     es: "La condición revisa la tarea en el momento en que el flujo pasa por aquí. Para darle plazo al equipo, agrega una Espera antes.",
   },
+  // Aviso da publicação (`MENSAGEM_TAREFA_DO_FLUXO_AUSENTE_ENVIA_NO_NAO`, validate-publish.ts).
+  "Uma condição pergunta se a tarefa do fluxo “foi concluída” e a saída “Não” leva a uma mensagem. Se a tarefa não for criada (negócio sem responsável) ou for apagada, a mensagem da saída “Não” sai mesmo assim.": {
+    es: "Una condición pregunta si la tarea del flujo “se completó” y la salida “No” lleva a un mensaje. Si la tarea no se crea (negocio sin responsable) o se elimina, el mensaje de la salida “No” se envía igual.",
+  },
 };
 
 /**
