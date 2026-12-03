@@ -11362,6 +11362,10 @@ export const DICIONARIO: Traducoes = {
   "A conversa neste número está com": { es: "La conversación en este número está con" },
   "outro atendente": { es: "otro agente" },
   "Atendimento continua pelo outro número.": { es: "La atención sigue por el otro número." },
+  // A saída da caixa travada no modo "só a conexão própria" (QUEBRA 2).
+  "Abrir a conversa no meu número": { es: "Abrir la conversación en mi número" },
+  "Responda ao cliente pelo seu número.": { es: "Responde al cliente por tu número." },
+  "Continuar pelo meu número": { es: "Continuar por mi número" },
   "O número desta conversa não está conectado.": {
     es: "El número de esta conversación no está conectado.",
   },

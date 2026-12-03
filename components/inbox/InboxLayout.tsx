@@ -1198,7 +1198,12 @@ export function InboxLayout({
               />
             )}
             {!selectedConversation.is_group && (
-              <AvisoDeConexao conversa={selectedConversation} userId={user?.id ?? null} />
+              <AvisoDeConexao
+                conversa={selectedConversation}
+                userId={user?.id ?? null}
+                contactId={selectedConversation.contacts?.id ?? null}
+                onAbrirConversa={handleSelect}
+              />
             )}
             {semPermissaoDeResponder && (
               <p
