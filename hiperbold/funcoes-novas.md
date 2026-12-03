@@ -136,6 +136,14 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 - **ChatGPT por login (OAuth):** fica para depois.
 - **Escrita por chave de API:** liberar etiquetas de contato e de conversa, produtos (criar e alterar, chave de gerente) e agenda (marcar e remarcar).
 
+## Estado em 02/12, fim do dia
+
+- **Prévia no ar:** envio `b3bf16b85a` (conferido com typecheck, suíte de unidade inteira e suíte de banco inteira). Leva as migrations até a 1072.
+- **Na integração, aguardando a conferência completa do topo `33afb4499a` para o próximo envio:** visual v2 das funções de 02/12 (chat de design), séries de tarefa na LGPD (1074), IA › Ações com conversa por execução (1073), sobras de segurança (1075), evento de conversa exige visibilidade (1076), escrita por chave de API (etiquetas, produtos), tarefas pela IA (o agente lista e conclui só as que ele criou; 3 por cliente a cada 24 h, 60 por empresa por hora).
+- **Em correção, fora da integração:** IA fecha conversa e edita ficha (branch `feat/ia-fecha-e-edita`; troca de e-mail existente vira proposta para a equipe).
+- **Regra de conferência antes de cada envio à prévia:** typecheck nas duas metades, `pnpm test:unit` inteiro e `pnpm test:db` inteiro (rodar só os invariantes da mudança deixou passar duas falhas em 02/12).
+- **Migrations da integração, em ordem:** 1049 a 1060, 1063, 1064, 1066 a 1076 (1061, 1062 e 1065 não existem).
+
 ## Atenção na publicação
 
 - **Migration 1068 (custo do produto só para gerente): ordem invertida.** Publicar o código primeiro, conferir o deploy, e só então aplicar a 1068 no banco de produção. As demais migrations seguem a regra de sempre (banco antes do deploy).

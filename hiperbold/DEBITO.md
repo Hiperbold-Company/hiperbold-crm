@@ -20,6 +20,9 @@ Toda pendência do fork da Hiperbold (técnica, conta, custo, terceiro) fica aqu
   - Aviso de remarcação por voz: juntar avisos seguidos do mesmo contato (1 por hora) e criar modelo aprovado na Meta para avisar fora da janela de 24 h da API oficial; falta prova com WhatsApp real;
   - `apiClient` repete o 429 respeitando o `Retry-After`: quem estoura o limite da prévia de voz espera até ~2 min antes de ver o erro;
   - Motor de automações: `loadLeadFacts` (`lib/followup/engine.ts` ~1286) consulta o negócio da execução por `vars._lead_id`; um valor que não seja uuid faz o passo falhar e a execução entrar em backoff até virar `dead`. Hoje nada em produção grava valor assim; proteger passando o id só quando tem formato de uuid;
+  - Tarefas pela IA (02/12): por segurança o agente lista e conclui só as tarefas que ele criou (o dono tinha dito "cria, lista e conclui"; alargar para tarefas da equipe é decisão dele, com confirmação humana). Sobras: o push ao responsável sai de dentro da trava da organização; `emTransacao` (`lib/db/index.ts`) só tem teste com dublê, falta `test:db`; reagendar e reabrir não entraram;
+  - Módulos declarativos: `acme` + `crm-vendas` e `acme-crm` + `vendas` geram o mesmo nome de tabela (`-` vira `_`, que também é o separador); guardar o dono da tabela por artefato e recusar colisão;
+  - Eventos por login ainda sem conferência: `instagram.comentario_recebido`, `automacao.aviso`, `user.mentioned`, `ai.handoff_aviso_solicitado`, `proposal.ready_for_review`, `cobranca.sinal` (efeito dentro da própria empresa); `fn_passagem_devolvida` não confere visibilidade;
   - Migrations para aplicar na produção antes do deploy de cada fase (ver memória `migrations-pendentes-producao`).
 
 - [ ] **D-246 · Redesign onda 5 (Configurações, Plataforma e celular): funções novas que o v49 mostra e o CRM não tem (24/11/2026).** Mesma regra do D-243: resolver só depois da conferência de telas; nada disto bloqueia as ondas. A onda 5 é só visual.
