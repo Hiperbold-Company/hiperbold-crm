@@ -23,7 +23,7 @@ import type { ChannelProvider } from "@/lib/channels/capabilities";
 import { usePacingKnobs } from "@/hooks/channels/usePacingKnobs";
 import { AntiBanSheet } from "./AntiBanSheet";
 import { GruposSheet } from "./GruposSheet";
-import { QrDialog } from "./PareamentoPorSessao";
+import { QrDialog, mostrarErroDeConexao } from "./PareamentoPorSessao";
 import { ChannelAcervo } from "./ChannelAcervo";
 import { ChannelHistorico } from "./ChannelHistorico";
 import { ChannelAiAccess } from "./ChannelAiAccess";
@@ -299,7 +299,7 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
         invalidate();
         setQr({ sessionId: c.id, title: `${t("Reconectar")} ${channelLabel(c, t)}` });
       } catch (err) {
-        toast.error(errMsg(err, "Não foi possível reconectar.", t));
+        mostrarErroDeConexao(err, t("Não foi possível reconectar."), t);
       } finally {
         setBusyId(null);
       }

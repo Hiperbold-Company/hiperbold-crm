@@ -2039,6 +2039,7 @@
   "Canal excluído.": "Channel deleted.",
   "Canal excluído. A lista atualiza sem a linha órfã.": "Channel deleted. The list refreshes without the orphaned row.",
   "Canal não encontrado.": "Channel not found.",
+  "O WhatsApp respondeu, mas não conseguimos salvar o estado da conexão. Tente de novo; se repetir, veja o log do app com o código abaixo.": "WhatsApp responded, but we could not save the connection state. Try again; if it keeps happening, check the app log with the code below.",
   "Canal oficial não conectado": "Official channel not connected",
   "Canal para enviar os lembretes": "Channel to send reminders",
   "Canal pausado.": "Channel paused.",
