@@ -44,7 +44,10 @@ const MAX_SUBIDA = 8;
 /** Campos que nem o fluxo nem o relógio mudam entre a condição e o envio. */
 // `lost_reason`: o motivo pode ser gravado ou corrigido DEPOIS de o fluxo passar pela condição (a
 // Repescagem espera semanas). É fato do card, não do caminho: reavaliar não desvia envio legítimo.
-const CAMPOS_REAVALIADOS: ReadonlySet<string> = new Set(["lead_stage", "tag", "lost_reason"]);
+// `task_status` (#5345): concluir a tarefa acontece por FORA do fluxo, durante a espera, e é
+// exatamente o que a reavaliação existe para pegar — a mensagem do dia 6 não sai se a ligação do
+// dia 3 já saiu. O motor lê `tarefas_do_fluxo` sempre que o grafo tem essa regra.
+const CAMPOS_REAVALIADOS: ReadonlySet<string> = new Set(["lead_stage", "tag", "lost_reason", "task_status"]);
 
 export interface CondicaoQueGoverna {
   condicao: Extract<FlowNode, { type: "condition" }>;

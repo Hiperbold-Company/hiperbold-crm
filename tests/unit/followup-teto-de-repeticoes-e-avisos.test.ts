@@ -150,7 +150,10 @@ describe("avisos do gatilho na publicacao", () => {
 
   it("fluxo de silencio cru rende os TRES avisos", () => {
     const avisos = avisosDoGatilho(silencio({}));
-    expect(avisos.map((a) => a.code).sort()).toEqual([...PUBLISH_WARNING_CODES].sort());
+    // Os três do GATILHO — `PUBLISH_WARNING_CODES` tem também o aviso da tarefa do fluxo, que vem do grafo.
+    expect(avisos.map((a) => a.code).sort()).toEqual(
+      PUBLISH_WARNING_CODES.filter((c) => c.startsWith("silencio_")).sort(),
+    );
   });
 
   it("cada knob preenchido cala o seu aviso, e so o seu", () => {

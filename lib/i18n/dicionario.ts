@@ -30548,6 +30548,31 @@ export const DICIONARIO: Traducoes = {
   "Troca de e-mail proposta pela IA": { es: "Cambio de correo electrónico propuesto por la IA" },
   "A IA ouviu do cliente um e-mail diferente do que está na ficha. Nada foi trocado: abra o contato, confira o que ele escreveu e decida.": { es: "La IA escuchó del cliente un correo electrónico distinto del que está en la ficha. No se cambió nada: abre el contacto, revisa lo que escribió y decide." },
   "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail.": { es: "Abre el contacto, revisa lo que escribió el cliente y decide si cambias el correo electrónico." },
+  // #5345 (porte da 9618 do oficial) — a regra «Tarefa criada neste fluxo» no ConditionForm.
+  "Tarefa criada neste fluxo": { es: "Tarea creada en este flujo" },
+  "foi concluída": { es: "se completó" },
+  "não foi concluída": { es: "no se completó" },
+  "Escolha: foi concluída ou não": { es: "Elige: se completó o no" },
+  "Tarefa do fluxo": { es: "Tarea del flujo" },
+  "Escolha a tarefa": { es: "Elige la tarea" },
+  "(tarefa removida)": { es: "(tarea eliminada)" },
+  "Tarefa sem título": { es: "Tarea sin título" },
+  "A tarefa do fluxo se responde com «foi concluída» ou «não foi concluída».": {
+    es: "La tarea del flujo se responde con «se completó» o «no se completó».",
+  },
+  "Nenhum passo Criar tarefa antes desta condição. Ponha um antes para escolher qual tarefa olhar.": {
+    es: "No hay ningún paso Crear tarea antes de esta condición. Agrega uno antes para elegir qué tarea revisar.",
+  },
+  "A tarefa escolhida saiu do fluxo ou foi movida para depois desta condição. Escolha outra.": {
+    es: "La tarea elegida salió del flujo o se movió a después de esta condición. Elige otra.",
+  },
+  "A condição olha a tarefa no momento em que o fluxo passa por aqui. Para dar prazo à equipe, ponha uma Espera antes.": {
+    es: "La condición revisa la tarea en el momento en que el flujo pasa por aquí. Para darle plazo al equipo, agrega una Espera antes.",
+  },
+  // Aviso da publicação (`MENSAGEM_TAREFA_DO_FLUXO_AUSENTE_ENVIA_NO_NAO`, validate-publish.ts).
+  "Uma condição pergunta se a tarefa do fluxo “foi concluída” e a saída “Não” leva a uma mensagem. Se a tarefa não for criada (negócio sem responsável) ou for apagada, a mensagem da saída “Não” sai mesmo assim.": {
+    es: "Una condición pregunta si la tarea del flujo “se completó” y la salida “No” lleva a un mensaje. Si la tarea no se crea (negocio sin responsable) o se elimina, el mensaje de la salida “No” se envía igual.",
+  },
 };
 
 /**
