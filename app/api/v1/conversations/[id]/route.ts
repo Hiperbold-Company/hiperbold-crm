@@ -2,6 +2,11 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 /**
  * GET   /api/v1/conversations/[id] — single conversation (handler em ../_handler.ts)
  * PATCH /api/v1/conversations/[id] — update status e/ou tags (handler em ../_handler.ts)
+ *
+ * PATCH aceita sessão OU chave `dsk_…` (`role:agent`+, `mcp:write`, `comDono`) pelo
+ * `autorizarAdministracao` — decisão do dono do produto em 02/12/2026: por CHAVE só as
+ * ETIQUETAS (`tags`); `status` (assumir, encerrar, arquivar) segue só pela tela e a chave
+ * que o manda leva 403. O GET segue só-sessão (`requireRole`, 401 sem cookie).
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -9,6 +14,7 @@ import { z } from "zod";
 
 import { ApiError } from "@/lib/api/types";
 import { ok, fail } from "@/lib/api/wrappers";
+import { autorizarAdministracao } from "@/lib/api/auth-dual-admin";
 import { requireRole } from "@/lib/auth/require-role";
 import { patchConversationSchema, validateRequest } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
@@ -95,13 +101,18 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx): Promise<Response> 
 
   const requestId = randomUUID();
   const { id } = await ctx.params;
-  const supabase = await createClient();
-
-  // spec 13 §4: escrita é agent+ (viewer é read-only).
-  const authz = await requireRole("agent", { requestId, resource: "conversations" });
+  // spec 13 §4: escrita é agent+ (viewer é read-only). Sessão OU chave (`role:agent`+,
+  // `mcp:write`). `comDono`: conversa tem dono por atendente, e numa empresa em "só os
+  // meus" a chave abaixo de gerente é recusada (o client do token não passa pela RLS).
+  const authz = await autorizarAdministracao(req, {
+    requestId,
+    resource: "conversations",
+    role: "agent",
+    escrita: true,
+    comDono: true,
+  });
   if (!authz.ok) return authz.response;
-  const user = authz.user;
-  const activeOrg = authz.org;
+  const supabase = authz.supabase;
   if (idInvalido(id)) {
     return fail("not_found", "Conversa não encontrada.", 404, { requestId });
   }
@@ -119,14 +130,20 @@ export async function PATCH(req: NextRequest, ctx: RouteCtx): Promise<Response> 
     throw err;
   }
 
+  // Por chave, só etiquetas: mudar o atendimento (assumir, encerrar, arquivar) é da tela.
+  if (authz.via === "token" && input.status !== undefined) {
+    return fail("forbidden", "API keys can only change tags on this route.", 403, { requestId });
+  }
+
   try {
     const conv = await patchConversationHandler(
       supabase,
       {
-        organization_id: activeOrg.orgId,
-        actor: { type: "user", id: user.id },
+        // A organização vem do cookie validado ou da LINHA DO TOKEN, nunca do corpo.
+        organization_id: authz.organizationId,
+        actor: authz.via === "session" ? { type: "user", id: authz.actor.id } : authz.actor,
         requestId,
-        idioma: user.idioma,
+        idioma: authz.idioma,
       },
       id,
       input,

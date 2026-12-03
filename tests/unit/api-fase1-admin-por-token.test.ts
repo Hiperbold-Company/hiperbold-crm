@@ -652,6 +652,11 @@ describe("public-paths: só o caminho exato passa pelo proxy", () => {
       `/api/v1/leads/${U}/lose`,
       `/api/v1/contacts/${U}`,
       "/api/v1/contacts/merge",
+      // Escrita por chave (02/12/2026): etiquetas de conversa (só PATCH, só `tags`) e produtos
+      // (POST e PATCH, gerente). Prova em `tests/unit/api-escrita-por-chave.test.ts`.
+      `/api/v1/conversations/${U}`,
+      "/api/v1/products",
+      `/api/v1/products/${U}`,
     ]) {
       expect(isPublicPath(p), p).toBe(true);
     }
@@ -680,6 +685,12 @@ describe("public-paths: só o caminho exato passa pelo proxy", () => {
       `/api/v1/contacts/${U}/consent`,
       "/api/v1/contacts/import",
       "/api/v1/contacts/duplicates",
+      // Fechados de propósito na escrita por chave: lote, encerrar/assumir, fotos e planilha.
+      "/api/v1/conversations/bulk",
+      `/api/v1/conversations/${U}/close`,
+      `/api/v1/conversations/${U}/claim`,
+      `/api/v1/products/${U}/fotos`,
+      "/api/v1/products/import",
     ]) {
       expect(isPublicPath(p), p).toBe(false);
     }

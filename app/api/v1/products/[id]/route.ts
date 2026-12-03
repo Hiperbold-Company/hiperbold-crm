@@ -1,7 +1,10 @@
 import { requireSupportWrite } from "@/lib/impersonate/support";
 /**
- * PATCH  /api/v1/products/:id — muda o que veio, não encosta no resto.
- * DELETE /api/v1/products/:id — remove do catálogo.
+ * PATCH  /api/v1/products/:id — muda o que veio, não encosta no resto. Sessão OU chave
+ *        `dsk_…` com `role:manager`+ e `mcp:write` (02/12/2026); por CHAVE, `fotos` é
+ *        recusado (403) — foto segue só pela tela.
+ * DELETE /api/v1/products/:id — remove do catálogo. SÓ SESSÃO (`requireRole`): o caminho
+ *        está em `public-paths` por causa do PATCH, e quem chega sem cookie leva 401 aqui.
  *
  * O id vai no PATH, não no corpo, e o DELETE confere que a linha existia ANTES
  * de auditar: sem isso, um DELETE barrado pela RLS devolveria sucesso e gravaria
@@ -11,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
 import { audit } from "@/lib/audit";
+import { atorDoAudit, autorizarAdministracao, traducaoDe } from "@/lib/api/auth-dual-admin";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { apagarDoBucket } from "@/lib/catalogo/fotos-no-bucket";
@@ -30,9 +34,16 @@ export async function PATCH(
   if (supportDenied) return supportDenied;
 
   const requestId = randomUUID();
-  const authz = await requireRole("manager", { requestId, resource: "catalog_products" });
+  // Sessão OU chave: o MESMO piso da tela (gerente); por chave, `mcp:write` e teto de escrita.
+  const authz = await autorizarAdministracao(req, {
+    requestId,
+    resource: "catalog_products",
+    role: "manager",
+    escrita: true,
+  });
   if (!authz.ok) return authz.response;
-  const t = (texto: string) => traduzir(texto, authz.user.idioma);
+  const t = traducaoDe(authz);
+  const orgId = authz.organizationId;
   const { id } = await params;
 
   const parsed = produtoPatchSchema.safeParse(await req.json().catch(() => null));
@@ -45,12 +56,15 @@ export async function PATCH(
   if (Object.keys(parsed.data).length === 0) {
     return fail("validation_failed", t("Nada para alterar."), 422, { requestId });
   }
+  if (authz.via === "token" && parsed.data.fotos !== undefined) {
+    return fail("forbidden", "API keys cannot send product photos.", 403, { requestId });
+  }
 
   // `fotos` é URL de ENTRADA, não coluna: sai do corpo antes do update, igual ao
   // POST. O que entra na coluna são os caminhos dos arquivos baixados.
   const { fotos, ...campos } = parsed.data;
 
-  const supabase = await createClient();
+  const supabase = authz.supabase;
 
   /**
    * ─── PATCH com `fotos` SUBSTITUI o conjunto, não acrescenta ───────────────
@@ -74,14 +88,14 @@ export async function PATCH(
     const { data: atual, error: erroDaLeitura } = await supabase
       .from("catalog_products")
       .select("id, fotos")
-      .eq("organization_id", authz.org.orgId)
+      .eq("organization_id", orgId)
       .eq("id", id)
       .maybeSingle();
     if (erroDaLeitura) return fail("internal_error", "Erro ao salvar o produto.", 500, { requestId });
     if (!atual) return fail("not_found", t("Produto não encontrado."), 404, { requestId });
     antigas = ((atual as { fotos: string[] | null }).fotos ?? []).slice();
 
-    const guardadas = await guardarFotosPorUrl({ orgId: authz.org.orgId, produtoId: id, urls: fotos, t });
+    const guardadas = await guardarFotosPorUrl({ orgId: orgId, produtoId: id, urls: fotos, t });
     if (!guardadas.ok) {
       return fail("validation_failed", guardadas.motivo, 422, {
         requestId,
@@ -97,14 +111,14 @@ export async function PATCH(
   const { data, error } = await createAdminClient()
     .from("catalog_products")
     .update({ ...campos, ...(caminhos ? { fotos: caminhos } : {}) })
-    .eq("organization_id", authz.org.orgId)
+    .eq("organization_id", orgId)
     .eq("id", id)
     .select(COLUNAS_DO_PRODUTO)
     .maybeSingle();
 
   if (error) {
     // O update falhou depois do upload: os arquivos novos não são de ninguém.
-    if (caminhos?.length) await apagarDoBucket(authz.org.orgId, id, caminhos, requestId);
+    if (caminhos?.length) await apagarDoBucket(orgId, id, caminhos, requestId);
     if (error.code === "23505") {
       return fail("conflict", t("Já existe um produto com esse código."), 409, { requestId });
     }
@@ -118,7 +132,7 @@ export async function PATCH(
   // `maybeSingle` devolve null quando a RLS barrou ou o id não é desta org — os
   // dois são "não existe para você", e 404 é a resposta honesta.
   if (!data) {
-    if (caminhos?.length) await apagarDoBucket(authz.org.orgId, id, caminhos, requestId);
+    if (caminhos?.length) await apagarDoBucket(orgId, id, caminhos, requestId);
     return fail("not_found", t("Produto não encontrado."), 404, { requestId });
   }
 
@@ -126,12 +140,12 @@ export async function PATCH(
   // reimportação da planilha faz depois de gravar.
   if (caminhos) {
     const substituidas = antigas.filter((c) => !caminhos!.includes(c));
-    await apagarDoBucket(authz.org.orgId, id, substituidas, requestId);
+    await apagarDoBucket(orgId, id, substituidas, requestId);
   }
 
   await audit({
-    organizationId: authz.org.orgId,
-    actorUserId: authz.user.id,
+    organizationId: orgId,
+    ...atorDoAudit(authz),
     action: "catalog_product.updated",
     resourceType: "catalog_products",
     resourceId: id,

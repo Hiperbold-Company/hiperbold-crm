@@ -11,6 +11,7 @@ import { modoDaContagem, type ModoDaContagem } from "@/lib/api/contagem-com-limi
 import { ehInstante, ehUuid } from "@/lib/query/cursor-seguro";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
+import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { idsDosCanaisDesativados } from "@/lib/channels/desativado";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { CONVERSATION_TERMINAL_STATUSES } from "@/lib/schemas";
@@ -734,6 +735,8 @@ export async function patchConversationHandler(
     await audit({
       action: "conversation.tags_changed",
       actorUserId: a.actorUserId,
+      // Por chave de API (`PATCH /conversations/[id]` com `dsk_…`) o ator é o token.
+      actorApiTokenId: colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
       organizationId: conv.organization_id,
       resourceType: "conversation",
       resourceId: conv.id,
