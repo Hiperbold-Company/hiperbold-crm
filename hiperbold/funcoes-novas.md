@@ -168,3 +168,9 @@ As fases 1 a 3 já estavam em andamento em branches separadas quando o plano foi
 - **Já existe no fork ou não se aplica:** 8 e 9 (leitura de contatos e financeiro já separada da regra de edição), 19 (depende da campanha por e-mail, adiada), 20 e 28 (instalador do kit, que a produção não usa).
 - **Avaliar desempenho:** 6, 7 e 26 (leitura de campanhas, agenda e configurações de IA ainda passa pela regra de edição no fork).
 - **Decisão do Filipe (função ou aparência):** 1 (regra "sem mensagem" em horas), 2 (etiqueta automática para contato novo), 3 e 11 (editor de agente em modo simples; execuções, histórico e propostas numa aba), 4 (até 3 atalhos externos no menu, por instalação), 5 e 24 (follow-up por nota de chance de compra; espera até a data de um campo relida no vencimento), 10 (topo do Inbox no celular), 17 (canvas do follow-up no celular), 15 (pedido da Nuvemshop pela API da loja).
+
+### Decisões do Filipe na Fase 15 (03/12)
+
+- **Trazer:** editor de agente em modo simples e Execuções, Histórico e Propostas numa aba só; regra "sem mensagem" em horas (12 a 72, quando quem está calado é o cliente); etiqueta automática para contato novo (Configurações › Tags, desligada por padrão); topo do Inbox no celular; follow-up no celular (primeiro bloco fora do zoom).
+- **Não trazer agora:** follow-up pela nota de chance de compra; espera que relê a data do campo; atalhos externos no menu; pedido da Nuvemshop pela API da loja.
+- Visual v2 das telas novas pedido ao chat de design em 03/12.
