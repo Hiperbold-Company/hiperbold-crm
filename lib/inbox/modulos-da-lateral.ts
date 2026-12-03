@@ -99,7 +99,7 @@ export const ROTULO_DO_MODULO: Record<IdModuloDaLateral, string> = {
   carteira: "Carteira",
   anuncio: "Anúncio de origem",
   "perfil-enriquecido": "Sobre a empresa",
-  "tags-da-conversa": "Tags da conversa",
+  "tags-da-conversa": "Tags só desta conversa",
   demandas: "Demandas abertas",
   tarefas: "Tarefas desta demanda",
   followup: "Follow-up",

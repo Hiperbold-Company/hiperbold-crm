@@ -41,7 +41,24 @@ export function MarcaDoMenu({ aberto }: { aberto: boolean }) {
         ? null
         : brand.logoDarkUrl;
   const marcaDoProduto = marcaEhADoProduto({ name: nome, logoUrl: logo ?? null });
+  // Recolhido: o ícone subido em `/admin/marca`, com a mesma regra da barra
+  // clássica (`Sidebar.tsx`) — só com a marca da instalação em vigor.
+  const iconeRecolhido =
+    !aberto && !activeOrg?.marca?.nome && !activeOrg?.marca?.logoUrl
+      ? brand.iconUrl || null
+      : null;
 
+  if (iconeRecolhido) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- URL de quem hospeda; ver Sidebar.tsx
+      <img
+        src={iconeRecolhido}
+        alt={nome}
+        data-icone-da-instalacao=""
+        className="h-9 w-9 rounded-lg object-contain"
+      />
+    );
+  }
   if (marcaDoProduto) {
     return aberto ? (
       <LogotipoDoProduto nome={nome} className="h-6 w-auto" />
