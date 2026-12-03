@@ -12116,6 +12116,147 @@
 }
 /* redesign: d172 coexistência — fim ─────────────────────── */
 
+/* redesign: campanha com imagem ───────────────────────────────
+   Tela de campanha (nova e edição): os dois cartões de "Por onde enviar", a
+   caixa da imagem nos quatro estados, o intervalo "de X a Y minutos" e o
+   diálogo da troca de tipo (peças dos diálogos). Cores só por variável do tema;
+   o escuro herda. Celular por largura (max-width: 767px). Desligado, nada casa.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-campanha="tipo"] {
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"] {
+  position: relative;
+  min-height: 72px;
+  gap: 12px;
+  padding: 14px 40px 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"]:not([aria-checked="true"]):not([aria-disabled="true"]):hover {
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"][aria-checked="true"] {
+  border: 1.5px solid var(--color-accent);
+  background: var(--color-accent-soft);
+}
+/* O marcador ✓ no canto do escolhido: pseudo-elemento, nenhum nó a mais no DOM. */
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"][aria-checked="true"]::after {
+  content: "✓";
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"][aria-disabled="true"] {
+  opacity: 0.55;
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"]:focus-visible {
+  box-shadow: none;
+  outline: 3px solid var(--redesign-foco);
+  outline-offset: 2px;
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-icone"] {
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-cartao"][aria-checked="true"] [data-rd-campanha="tipo-icone"] {
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-titulo"] {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-texto"] {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-rodape"],
+[data-redesign="ligado"] [data-rd-campanha="tipo-travado"] {
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-campanha="tipo-travado"] {
+  color: var(--color-text-muted);
+}
+
+/* ── Imagem ── */
+[data-redesign="ligado"] :is([data-rd-campanha="imagem-vazia"], [data-rd-campanha="imagem-carregando"], [data-rd-campanha="imagem-erro"]) {
+  min-height: 120px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-campanha="imagem-erro"] {
+  border-color: var(--color-error);
+  background: var(--color-error-bg);
+}
+[data-redesign="ligado"] [data-rd-campanha="imagem-previa"] {
+  border-radius: 12px;
+  border-color: var(--color-border);
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-campanha="imagem-miniatura"] {
+  border-radius: 8px;
+  background: var(--color-surface-elevated);
+  overflow: hidden;
+}
+[data-redesign="ligado"] [data-rd-campanha="imagem-miniatura"] > img {
+  max-height: 160px;
+  object-fit: contain;
+}
+[data-redesign="ligado"] :is([data-rd-campanha="imagem-vazia"], [data-rd-campanha="imagem-carregando"], [data-rd-campanha="imagem-erro"], [data-rd-campanha="imagem-acoes"]) [data-slot="button"] {
+  min-height: 36px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+/* ── Intervalo ── */
+[data-redesign="ligado"] [data-slot="input"][data-rd-campanha="intervalo-campo"] {
+  height: 36px;
+  border-radius: 8px;
+  text-align: center;
+}
+[data-redesign="ligado"] [data-slot="input"][data-rd-campanha="intervalo-campo"][aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+[data-redesign="ligado"] [data-rd-campanha="intervalo-ajuda"] {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+/* ── Diálogo da troca de tipo: cada perda é um `aviso` dos diálogos ── */
+[data-redesign="ligado"] [data-rd-dialogos="lista"] > [data-rd-dialogos="aviso"] {
+  padding: 10px 12px;
+}
+[data-redesign="ligado"] [data-rd-dialogos="lista"] > [data-rd-dialogos="aviso"] > svg {
+  color: var(--color-warning);
+}
+
+@media (max-width: 767px) {
+  [data-redesign="ligado"] :is([data-rd-campanha="imagem-vazia"], [data-rd-campanha="imagem-carregando"], [data-rd-campanha="imagem-erro"]) {
+    min-height: 104px;
+  }
+  [data-redesign="ligado"] :is([data-rd-campanha="imagem-vazia"], [data-rd-campanha="imagem-carregando"], [data-rd-campanha="imagem-erro"], [data-rd-campanha="imagem-acoes"]) [data-slot="button"],
+  [data-redesign="ligado"] [data-rd-dialogos="lista"] ~ [data-rd-dialogos="acoes"] [data-slot="button"] {
+    min-height: 44px;
+  }
+  [data-redesign="ligado"] [data-slot="input"][data-rd-campanha="intervalo-campo"] {
+    height: 44px;
+  }
+}
+/* redesign: campanha com imagem — fim ─────────────────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela

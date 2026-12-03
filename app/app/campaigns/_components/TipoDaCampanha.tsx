@@ -11,6 +11,7 @@ import { useRef } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
 import { modoDeCampanhaDoCanal } from "@/lib/channels/capabilities";
+import { useMarcaDaCampanha } from "@/lib/redesign/campanha";
 import { PlugsConnected, ShieldCheck } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +35,7 @@ interface Props {
 
 export function TipoDaCampanha({ valor, contagem, travado = false, onChange }: Props) {
   const t = useT();
+  const rd = useMarcaDaCampanha();
   const refs = useRef<Record<TipoDeCampanha, HTMLDivElement | null>>({ oficial: null, nao_oficial: null });
 
   const cartoes: {
@@ -78,7 +80,7 @@ export function TipoDaCampanha({ valor, contagem, travado = false, onChange }: P
 
   return (
     <div className="space-y-2">
-      <div role="radiogroup" aria-label={t("Por onde enviar")} className="grid gap-3 sm:grid-cols-2">
+      <div role="radiogroup" aria-label={t("Por onde enviar")} data-rd-campanha={rd("tipo")} className="grid gap-3 sm:grid-cols-2">
         {cartoes.map((c, i) => {
           const marcado = c.tipo === valor;
           const off = desabilitado(c.tipo, c.quantos);
@@ -89,6 +91,7 @@ export function TipoDaCampanha({ valor, contagem, travado = false, onChange }: P
                 refs.current[c.tipo] = el;
               }}
               role="radio"
+              data-rd-campanha={rd("tipo-cartao")}
               aria-checked={marcado}
               aria-disabled={off || undefined}
               tabIndex={marcado ? 0 : -1}
@@ -105,19 +108,23 @@ export function TipoDaCampanha({ valor, contagem, travado = false, onChange }: P
                 off ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-surface-elevated",
               )}
             >
-              <c.Icone size={22} aria-hidden className="mt-0.5 shrink-0" />
+              <c.Icone size={22} aria-hidden className="mt-0.5 shrink-0" data-rd-campanha={rd("tipo-icone")} />
               <div className="min-w-0 space-y-1">
-                <p className="text-sm font-medium">{c.titulo}</p>
-                <p className="text-sm text-muted-foreground">{c.texto}</p>
+                <p className="text-sm font-medium" data-rd-campanha={rd("tipo-titulo")}>
+                  {c.titulo}
+                </p>
+                <p className="text-sm text-muted-foreground" data-rd-campanha={rd("tipo-texto")}>
+                  {c.texto}
+                </p>
                 {c.quantos === 0 ? (
-                  <p className="text-xs text-warning-fg">
+                  <p className="text-xs text-warning-fg" data-rd-campanha={rd("tipo-rodape")}>
                     {t("Nenhum número conectado")}{" "}
                     <Link href="/app/connections" className="underline" onClick={(e) => e.stopPropagation()}>
                       {t("Conectar")}
                     </Link>
                   </p>
                 ) : (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground" data-rd-campanha={rd("tipo-rodape")}>
                     {c.quantos === 1 ? t("1 número") : t("{n} números").replace("{n}", String(c.quantos))}
                   </p>
                 )}
@@ -127,7 +134,7 @@ export function TipoDaCampanha({ valor, contagem, travado = false, onChange }: P
         })}
       </div>
       {travado && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground" data-rd-campanha={rd("tipo-travado")}>
           {t("O tipo não muda depois que a campanha sai do rascunho.")}
         </p>
       )}

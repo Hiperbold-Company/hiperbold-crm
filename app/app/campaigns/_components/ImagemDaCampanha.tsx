@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDaCampanha } from "@/lib/redesign/campanha";
 import { ImageSquare, Trash, UploadSimple, Warning } from "@/lib/ui/icons";
 
 export interface ImagemDaCampanhaValor {
@@ -52,6 +53,7 @@ function textoDoErro(codigo: CodigoDeErro, t: (texto: string) => string): string
 
 export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMiniatura, ajudaExtra }: Props) {
   const t = useT();
+  const rd = useMarcaDaCampanha();
   const entrada = useRef<HTMLInputElement>(null);
   const aborto = useRef<AbortController | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -153,7 +155,10 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
   let caixa: React.ReactNode;
   if (enviando) {
     caixa = (
-      <div className="flex min-h-[104px] flex-col items-center justify-center gap-2 rounded-xl border-[1.5px] border-dashed border-border p-3 sm:min-h-[120px]">
+      <div
+        data-rd-campanha={rd("imagem-carregando")}
+        className="flex min-h-[104px] flex-col items-center justify-center gap-2 rounded-xl border-[1.5px] border-dashed border-border p-3 sm:min-h-[120px]"
+      >
         <p className="text-sm text-muted-foreground">{t("Enviando imagem…")}</p>
         <div className="h-1 w-full max-w-xs overflow-hidden rounded-full bg-surface-elevated" aria-hidden>
           <div className="h-full w-1/3 animate-pulse rounded-full bg-accent-500" />
@@ -165,8 +170,11 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
     );
   } else if (valor) {
     caixa = (
-      <div className="space-y-2 rounded-xl border border-border p-3">
-        <div className="flex items-center justify-center rounded-md bg-surface-elevated">
+      <div className="space-y-2 rounded-xl border border-border p-3" data-rd-campanha={rd("imagem-previa")}>
+        <div
+          className="flex items-center justify-center rounded-md bg-surface-elevated"
+          data-rd-campanha={rd("imagem-miniatura")}
+        >
           {miniatura ? (
             // eslint-disable-next-line @next/next/no-img-element -- URL assinada/blob: o otimizador do Next não serve
             <img src={miniatura} alt={valor.filename} className="max-h-40 object-contain" />
@@ -179,7 +187,7 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
           <span className="text-muted-foreground">{tamanhoLegivel(valor.size_bytes)}</span>
         </p>
         {editavel && (
-          <div className="flex gap-2">
+          <div className="flex gap-2" data-rd-campanha={rd("imagem-acoes")}>
             <Button type="button" variant="ghost" size="sm" className="min-h-11 flex-1 sm:min-h-0 sm:flex-none" onClick={escolher}>
               <UploadSimple size={16} aria-hidden />
               {t("Trocar")}
@@ -208,6 +216,7 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
   } else {
     caixa = (
       <div
+        data-rd-campanha={rd(erro ? "imagem-erro" : "imagem-vazia")}
         onDragOver={(e) => {
           e.preventDefault();
           setSoltando(true);
@@ -242,7 +251,7 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
   }
 
   return (
-    <div className="space-y-2" aria-live="polite" data-estado={enviando ? "carregando" : valor ? "previa" : erro ? "erro" : "vazio"}>
+    <div className="space-y-2" aria-live="polite" data-rd-campanha={rd("imagem")} data-estado={enviando ? "carregando" : valor ? "previa" : erro ? "erro" : "vazio"}>
       <p className="text-sm font-medium">{editavel ? t("Imagem (opcional)") : t("Imagem")}</p>
       {editavel && <p className="text-sm text-muted-foreground">{t("JPG ou PNG, até 5 MB.")}</p>}
       {editavel && ajudaExtra && <p className="text-sm text-muted-foreground">{ajudaExtra}</p>}

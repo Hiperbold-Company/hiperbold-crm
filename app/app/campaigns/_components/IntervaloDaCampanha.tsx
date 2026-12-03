@@ -12,6 +12,7 @@ import { useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDaCampanha } from "@/lib/redesign/campanha";
 
 export interface ValoresDoIntervalo {
   intervalo_segundos: number | null;
@@ -47,6 +48,7 @@ function calcular(de: string, ate: string): { valores: ValoresDoIntervalo; probl
 
 export function IntervaloDaCampanha({ intervaloSegundos, variacaoSegundos, onChange }: Props) {
   const t = useT();
+  const rd = useMarcaDaCampanha();
   const [de, setDe] = useState(intervaloSegundos === null ? "" : emMinutos(intervaloSegundos));
   const [ate, setAte] = useState(
     intervaloSegundos === null ? "" : emMinutos(intervaloSegundos + variacaoSegundos),
@@ -82,6 +84,7 @@ export function IntervaloDaCampanha({ intervaloSegundos, variacaoSegundos, onCha
       type="number"
       min={1}
       className="h-11 w-20 sm:h-9"
+      data-rd-campanha={rd("intervalo-campo")}
       value={valor}
       aria-label={rotulo}
       aria-invalid={invalido || undefined}
@@ -94,7 +97,7 @@ export function IntervaloDaCampanha({ intervaloSegundos, variacaoSegundos, onCha
   const partes = t("Intervalo entre mensagens: de {de} a {ate} minutos").split(/(\{de\}|\{ate\})/);
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-rd-campanha={rd("intervalo")}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         {partes.map((parte, i) =>
           parte === "{de}" ? (
@@ -106,7 +109,7 @@ export function IntervaloDaCampanha({ intervaloSegundos, variacaoSegundos, onCha
           ),
         )}
       </div>
-      <p id="intervalo-ajuda" className="text-sm text-muted-foreground">
+      <p id="intervalo-ajuda" className="text-sm text-muted-foreground" data-rd-campanha={rd("intervalo-ajuda")}>
         {t("Cada mensagem espera um tempo sorteado nessa faixa. Mínimo de 1 minuto.")}
       </p>
       {mensagem && (

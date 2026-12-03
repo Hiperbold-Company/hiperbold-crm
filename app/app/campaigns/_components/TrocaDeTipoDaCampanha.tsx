@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDosDialogos } from "@/lib/redesign/dialogos";
 import { Warning } from "@/lib/ui/icons";
 
 import type { TipoDeCampanha } from "./TipoDaCampanha";
@@ -39,26 +40,27 @@ export function TrocaDeTipoDaCampanha({
   onConfirmar: () => void;
 }) {
   const t = useT();
+  const rd = useMarcaDosDialogos();
   return (
     <AlertDialog open={para !== null} onOpenChange={(aberto) => !aberto && onCancelar()}>
       <AlertDialogContent className="w-[calc(100%-1rem)]">
         <AlertDialogHeader>
-          <AlertDialogTitle>
+          <AlertDialogTitle data-rd-dialogos={rd("titulo")}>
             {para === "oficial" ? t("Trocar para API Oficial?") : t("Trocar para API não oficial?")}
           </AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription data-rd-dialogos={rd("descricao")}>
             {t("Isto será removido quando você salvar a campanha:")}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <ul className="space-y-2 text-sm">
+        <ul className="space-y-2 text-sm" data-rd-dialogos={rd("lista")}>
           {perdas.imagem && (
-            <li className="flex items-start gap-2">
+            <li className="flex items-start gap-2" data-rd-dialogos={rd("aviso")}>
               <Warning size={16} aria-hidden className="mt-0.5 shrink-0" />
               {t("A imagem anexada será removida.")}
             </li>
           )}
           {perdas.intervalo && (
-            <li className="flex items-start gap-2">
+            <li className="flex items-start gap-2" data-rd-dialogos={rd("aviso")}>
               <Warning size={16} aria-hidden className="mt-0.5 shrink-0" />
               {t("O intervalo de {de} a {ate} minutos será removido.")
                 .replace("{de}", perdas.intervalo.de)
@@ -66,7 +68,7 @@ export function TrocaDeTipoDaCampanha({
             </li>
           )}
         </ul>
-        <AlertDialogFooter className="gap-2">
+        <AlertDialogFooter className="gap-2" data-rd-dialogos={rd("acoes")}>
           <AlertDialogCancel className="min-h-11 sm:min-h-0">{t("Cancelar")}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" className="min-h-11 sm:min-h-0" onClick={onConfirmar}>
             {t("Trocar e limpar")}
