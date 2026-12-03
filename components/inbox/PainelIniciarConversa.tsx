@@ -400,7 +400,17 @@ export function BotaoIniciarConversa({ noCabecalho = false }: { noCabecalho?: bo
 
   return (
     <>
-      <div className="px-3 pt-3">
+      {/*
+        O MESMO BOTÃO, EM DOIS LUGARES QUE NÃO COEXISTEM (#5465).
+
+        No computador ele é a faixa larga no alto da lista, como sempre. No
+        celular vira o botão flutuante "Nova conversa", acima da barra inferior:
+        a faixa larga custava 52px de topo para um comando que se usa uma vez
+        por sessão. `fixed` e não `sticky`: ele não pertence à rolagem da lista,
+        e some junto com ela quando há conversa aberta. `--rodape-ocupado` e a
+        safe-area descontam a barra de baixo.
+      */}
+      <div className="px-3 pt-3 max-md:hidden">
         <Button
           type="button"
           variant="outline"
@@ -411,6 +421,17 @@ export function BotaoIniciarConversa({ noCabecalho = false }: { noCabecalho?: bo
           {t("Iniciar conversa")}
         </Button>
       </div>
+      <Button
+        type="button"
+        variant="outline"
+        data-testid="nova-conversa-no-celular"
+        className="fixed right-4 z-40 gap-2 rounded-full shadow-lg md:hidden"
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + var(--rodape-ocupado, 0px) + 1rem)" }}
+        onClick={() => setAberto(true)}
+      >
+        <ChatCircle size={16} weight="regular" aria-hidden />
+        {t("Nova conversa")}
+      </Button>
       <IniciarConversaDialog open={aberto} onOpenChange={setAberto} />
     </>
   );

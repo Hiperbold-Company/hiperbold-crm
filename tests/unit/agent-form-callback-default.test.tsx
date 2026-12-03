@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
 import { vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 
@@ -25,9 +25,20 @@ function renderizarEditorNovo() {
       />
     </QueryClientProvider>,
   );
+  // Agente novo abre no modo simples (oficial 1.132): o follow-up mora no
+  // avançado, aberto pelo botão do cabeçalho como a pessoa faria (o do aviso de
+  // erro tem o mesmo nome e não é preferência).
+  const botao = screen
+    .getAllByRole("button", { name: "Abrir configurações avançadas" })
+    .find((b) => !b.closest('[data-testid="erro-em-campo-avancado"]'));
+  if (!botao) throw new Error("o botão de abrir o modo avançado não está na tela");
+  fireEvent.click(botao);
 }
 
 describe("configuração de callbacks do editor de agentes", () => {
+  // O botão do cabeçalho grava a preferência no navegador: limpa entre casos.
+  beforeEach(() => window.localStorage.clear());
+
   it("abre versões legadas como habilitadas sem mexer nos fluxos normais", () => {
     const state = buildState({
       version: {

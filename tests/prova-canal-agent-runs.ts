@@ -103,7 +103,8 @@ async function main(): Promise<void> {
   await page.waitForLoadState("networkidle").catch(() => null);
   // O canal só liga quando a aba de execuções abre — sem clicar, eu mediria uma
   // tela que nunca assinou e concluiria "canal morto" sobre um canal ausente.
-  const abaRuns = page.getByRole("tab", { name: /runs|execu/i }).first();
+  // As execuções moram na aba Desempenho desde o oficial 1.132.
+  const abaRuns = page.getByRole("tab", { name: /desempenho/i }).first();
   if ((await abaRuns.count()) > 0) {
     await abaRuns.click();
     console.info("[nav] abriu a aba de execuções");

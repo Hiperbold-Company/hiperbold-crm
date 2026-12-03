@@ -6,8 +6,8 @@
  */
 import type { ComponentProps } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 
 vi.mock("next/navigation", () => ({
@@ -47,6 +47,19 @@ function renderizar(props: Record<string, unknown>) {
   );
 }
 
+/**
+ * O seletor de empresa de IA mora no modo AVANÇADO (agente novo abre no simples,
+ * oficial 1.132): abre-o como a pessoa faria, pelo botão do cabeçalho — não pelo
+ * do aviso de erro, que tem o mesmo nome e não é preferência.
+ */
+function abrirOAvancado(raiz: HTMLElement = document.body) {
+  const botao = within(raiz)
+    .getAllByRole("button", { name: "Abrir configurações avançadas" })
+    .find((b) => !b.closest('[data-testid="erro-em-campo-avancado"]'));
+  if (!botao) throw new Error("o botão de abrir o modo avançado não está na tela");
+  fireEvent.click(botao);
+}
+
 const versaoAntiga = {
   id: "v1",
   version_number: 1,
@@ -77,8 +90,12 @@ const agente = {
 };
 
 describe("campo Empresa de inteligência artificial", () => {
+  // O botão do cabeçalho grava a preferência no navegador: limpa entre casos.
+  beforeEach(() => window.localStorage.clear());
+
   it("agente novo, sem chave própria: abre na chave do plano, com a ajuda do desconto no limite", () => {
     renderizar({ mode: "create", credentials: [] });
+    abrirOAvancado();
 
     expect(screen.getByRole("combobox", { name: /Empresa de inteligência artificial/ })).toHaveTextContent(
       "Chave própria do Hiperbold CRM (OpenRouter)",
@@ -99,6 +116,7 @@ describe("campo Empresa de inteligência artificial", () => {
       base: versaoAntiga,
       credentials: [],
     });
+    abrirOAvancado();
 
     expect(screen.getByRole("combobox", { name: /Empresa de inteligência artificial/ })).toHaveTextContent(
       /Anthropic.*não disponível no seu plano; escolha outro/,
@@ -117,6 +135,7 @@ describe("campo Empresa de inteligência artificial", () => {
       base: { ...versaoAntiga, provider: "openai", model: "gpt-6-luna", credential_id: "c1" },
       credentials: [credencial({})],
     });
+    abrirOAvancado();
 
     expect(screen.getByRole("combobox", { name: /Empresa de inteligência artificial/ })).toHaveTextContent(/OpenAI/);
     expect(screen.queryByText(/não disponível no seu plano/)).not.toBeInTheDocument();

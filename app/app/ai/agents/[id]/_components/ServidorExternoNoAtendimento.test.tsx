@@ -82,9 +82,11 @@ const FERRAMENTAS = [
 function Bancada({
   inicial = true,
   idsIniciais = ["crm_search_products"],
+  simples = false,
 }: {
   inicial?: boolean;
   idsIniciais?: string[];
+  simples?: boolean;
 }) {
   const [toolIds, setToolIds] = useState<string[]>(idsIniciais);
   return (
@@ -94,7 +96,9 @@ function Bancada({
         inicial={inicial}
         toolIds={toolIds}
         onChangeToolIds={setToolIds}
+        simples={simples}
       />
+
       <output data-testid="tool-ids">{JSON.stringify(toolIds)}</output>
     </>
   );
@@ -292,5 +296,85 @@ describe("editor do agente — ferramentas do servidor MCP externo (#3586)", () 
       "mcp_externo:leitura:buscar_carros",
       "mcp_externo:leitura:detalhes_carro",
     ]);
+  });
+});
+
+describe("modo simples do editor", () => {
+  beforeEach(() => {
+    listar.mockResolvedValue({
+      ok: true,
+      host: "erp.loja",
+      ferramentas: [
+        ...FERRAMENTAS,
+        {
+          nome: "cancelar_pedido",
+          descricao: null,
+          ids: ["mcp_externo:escrita:cancelar_pedido"],
+          declaradaLeitura: false,
+        },
+      ],
+    });
+  });
+
+  it("marcar grava LEITURA, sem seletor, e o contador acompanha", async () => {
+    render(<Bancada simples />);
+    await screen.findByTestId("ferramentas-do-servidor");
+    expect(screen.getByText("Buscar carros")).toBeTruthy();
+    marcar("buscar_carros");
+    marcar("detalhes_carro");
+    expect(idsNaTela()).toEqual([
+      "crm_search_products",
+      "mcp_externo:leitura:buscar_carros",
+      "mcp_externo:leitura:detalhes_carro",
+    ]);
+    expect(screen.queryByTestId("marca-buscar_carros")).toBeNull();
+    expect(screen.getByTestId("contador-ferramentas").textContent).toContain("2 marcadas");
+  });
+
+  it("nunca grava escrita: ferramenta sem leitura declarada fica travada", async () => {
+    render(<Bancada simples />);
+    await screen.findByTestId("ferramentas-do-servidor");
+    const caixa = screen.getByTestId("marcar-cancelar_pedido") as HTMLInputElement;
+    expect(caixa.disabled).toBe(true);
+    expect(screen.getByTestId("so-no-avancado-cancelar_pedido")).toBeTruthy();
+    fireEvent.click(caixa);
+    expect(idsNaTela().some((id) => id.includes("escrita"))).toBe(false);
+  });
+
+  it("uma escrita já salva avisa no simples que tem permissão de escrita, sem rebaixá-la", async () => {
+    render(<Bancada simples idsIniciais={["mcp_externo:escrita:cancelar_pedido"]} />);
+    await screen.findByTestId("ferramentas-do-servidor");
+    expect(screen.getByTestId("escrita-no-simples-cancelar_pedido").textContent).toBe(
+      "Tem permissão de escrita: ajuste pelas configurações avançadas.",
+    );
+    expect(idsNaTela()).toEqual(["mcp_externo:escrita:cancelar_pedido"]);
+  });
+
+  it("no AVANÇADO o título e o rótulo são os de antes, sem o contador nem o nome legível", async () => {
+    render(<Bancada idsIniciais={["mcp_externo:escrita:cancelar_pedido"]} />);
+    await screen.findByTestId("ferramentas-do-servidor");
+    expect(screen.getByText("Ferramentas deste servidor")).toBeTruthy();
+    expect(screen.queryByTestId("contador-ferramentas")).toBeNull();
+    expect(screen.getByText("buscar_carros").className).toContain("font-medium");
+    expect(screen.queryByText("Buscar carros")).toBeNull();
+    expect(screen.queryByTestId("escrita-no-simples-cancelar_pedido")).toBeNull();
+  });
+
+  it("perto do teto, o contador do simples diz quantas capacidades de quantas, numa frase só", async () => {
+    const muitas = Array.from({ length: 25 }, (_, i) => `crm_ferramenta_${i}`);
+    render(<Bancada simples idsIniciais={muitas} />);
+    await screen.findByTestId("ferramentas-do-servidor");
+    expect(screen.getByTestId("contador-ferramentas").textContent).toMatch(
+      /^Ferramentas do seu sistema · 0 marcadas \(25 de \d+ capacidades\)$/,
+    );
+  });
+
+  it("uma escrita já salva continua desmarcável no simples", async () => {
+    render(<Bancada simples idsIniciais={["mcp_externo:escrita:cancelar_pedido"]} />);
+    await screen.findByTestId("ferramentas-do-servidor");
+    const caixa = screen.getByTestId("marcar-cancelar_pedido") as HTMLInputElement;
+    expect(caixa.disabled).toBe(false);
+    fireEvent.click(caixa);
+    expect(idsNaTela()).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 import { useT } from "@/hooks/i18n/useT";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CaretLeft, CaretRight, MagnifyingGlass } from "@/lib/ui/icons";
+import { CaretDown, CaretLeft, CaretRight, DotsThree, MagnifyingGlass } from "@/lib/ui/icons";
 import { Input } from "@/components/ui/input";
 import { FiltrosNoCelular } from "@/components/shell/FiltrosNoCelular";
 import { useAbaixoDeMd } from "@/hooks/useAbaixoDeMd";
@@ -122,6 +122,48 @@ export interface InboxFiltersValue {
    * ausente = todas. A aba Minhas já é "as minhas", então ali ele não vale.
    */
   assigned_to?: string;
+}
+
+/**
+ * O QUE FICA NA LINHA DO CELULAR E O QUE VAI PARA O MENU DE SITUAÇÃO (#5465).
+ *
+ * A faixa de seis abas existe para o computador, onde a coluna tem 240–520px e
+ * o `flex-wrap` do #2745 resolve. No celular ela gastava DUAS linhas antes da
+ * primeira conversa, com contadores soltos ao lado do rótulo. A decisão do
+ * oficial: quatro abas de TRABALHO na linha — todas visíveis em 360px, sem
+ * rolagem horizontal — e as de histórico num menu ao lado, com contador.
+ *
+ * A função PRESERVA a ordem que recebe, e a linha nunca nasce vazia: sem duas
+ * abas de trabalho visíveis, ela mostra as primeiras que sobraram.
+ */
+const ABAS_DE_TRABALHO: InboxTab[] = ["ai", "unassigned", "mine", "all"];
+
+export function abasDoCelular(tabs: InboxTab[]): { linha: InboxTab[]; gaveta: InboxTab[] } {
+  const linha = tabs.filter((tab) => ABAS_DE_TRABALHO.includes(tab));
+  const gaveta = tabs.filter((tab) => !ABAS_DE_TRABALHO.includes(tab));
+  if (linha.length >= 2) return { linha, gaveta };
+  return { linha: tabs.slice(0, Math.min(4, tabs.length)), gaveta: tabs.slice(4) };
+}
+
+/**
+ * QUANTOS FILTROS ESTÃO LIGADOS — o número do botão "Filtros" no celular (#5465).
+ *
+ * A busca NÃO entra: ela tem campo próprio na mesma linha e já se vê sozinha. A
+ * aba também não: é a linha de cima, sempre à vista. O que conta é o que ficou
+ * escondido na gaveta — sem este número, o botão seria uma porta cega.
+ */
+export function contarFiltrosAtivos(value: InboxFiltersValue): number {
+  const etiquetas = marcadoresEscolhidos(
+    typeof value.tag === "string" ? [value.tag] : (value.tag ?? []),
+  ).length;
+  return [
+    value.onlyUnread,
+    value.onlyAwaitingReply,
+    value.onlyGroups,
+    value.channel_session_id != null,
+    etiquetas > 0,
+    value.assigned_to != null,
+  ].filter(Boolean).length;
 }
 
 /**
@@ -264,6 +306,17 @@ export function InboxFilters({ value, onChange }: Props) {
   const tabs = activeOrg
     ? visibleInboxTabs(activeOrg.role, activeOrg.visibility_mode)
     : INBOX_TABS.map((t) => t.value);
+  /**
+   * A LINHA DE ABAS DO CELULAR (#5465): quatro de trabalho, o resto no menu de
+   * situação. A separação mora em `abasDoCelular` — função pura, prendida por
+   * teste, para a tela não ser a única prova da decisão.
+   */
+  const { gaveta: abasDaGaveta } = abasDoCelular(tabs);
+  const rotuloDaAba = (tab: InboxTab) => t(INBOX_TABS.find((x) => x.value === tab)!.label);
+  // A aba aberta está FORA da linha do celular (Fechadas, Arquivadas)? Então o
+  // botão do menu mostra o nome dela: sem isso, quem entra por `?filter=closed`
+  // no telefone via uma linha de quatro abas sem nenhuma marcada.
+  const ativaNaGaveta = abasDaGaveta.includes(value.tab);
   const moveTab = (direction: -1 | 1) => {
     const next = tabs[tabs.indexOf(value.tab) + direction];
     if (next) onChange(comAba(value, next));
@@ -447,14 +500,7 @@ export function InboxFilters({ value, onChange }: Props) {
     { campo: "onlyGroups", rotulo: t("Grupos") },
   ];
   const statusMarcados = opcoesDeStatus.filter((o) => value[o.campo] === true).length;
-  const filtrosAtivosNoCelular = [
-    value.onlyUnread,
-    value.onlyAwaitingReply,
-    value.onlyGroups,
-    value.channel_session_id != null,
-    etiquetas.length > 0,
-    value.assigned_to != null,
-  ].filter(Boolean).length;
+  const filtrosAtivosNoCelular = contarFiltrosAtivos(value);
   // No redesign (computador) o "Status" abre a faixa de filtros, como no
   // protótipo v49 ("Não lidos · Todas as tags · Todos os atendentes" numa linha
   // só), em vez de ocupar uma linha sozinho abaixo da busca.
@@ -758,34 +804,53 @@ export function InboxFilters({ value, onChange }: Props) {
               type="button"
               onClick={() => moveTab(-1)}
               aria-label={t("Aba anterior")}
-              className="flex w-4 shrink-0 items-center justify-center text-text-muted hover:text-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+              className="flex w-4 shrink-0 items-center justify-center text-text-muted hover:text-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden max-md:hidden"
             >
               <CaretLeft size={13} aria-hidden />
             </button>
           ) : (
-            <span data-rd-chat={rd("aba-folga")} className="w-4 shrink-0" aria-hidden />
+            <span data-rd-chat={rd("aba-folga")} className="w-4 shrink-0 max-md:hidden" aria-hidden />
           )}
           <TabsList
             ref={tabsListRef}
             onScroll={updateMoreTabs}
             data-rd-chat={rd("abas")}
-            className="h-auto min-w-0 flex-1 [scrollbar-width:none] flex-wrap justify-between gap-x-1 gap-y-2 rounded-none bg-transparent p-0"
+            /* CELULAR (#5465): quatro abas numa linha só, sem rolagem. As de
+               histórico continuam na árvore (o `max-md:hidden` do gatilho é
+               CSS, não `slice`) porque são o mesmo filtro e o mesmo contador —
+               quem as alcança no telefone é o menu de situação ao lado.
+               Largura NATURAL, e não colunas iguais: a 320 px colunas iguais
+               cortavam "Automático" enquanto "Fila" sobrava. `flex-nowrap`
+               vence o `flex-wrap` abaixo do `md`; do `md` para cima nada mudou. */
+            className="h-auto min-w-0 flex-1 [scrollbar-width:none] flex-wrap justify-between gap-x-1 gap-y-2 rounded-none bg-transparent p-0 max-md:flex-nowrap max-md:gap-x-0.5 max-md:overflow-visible"
           >
             {tabs.map((tab) => {
               const meta = INBOX_TABS.find((t) => t.value === tab)!;
               const count = countFor[tab];
+              const foraDaLinha = abasDaGaveta.includes(tab);
               return (
                 <TabsTrigger
                   key={tab}
                   value={tab}
                   data-rd-chat={rd("aba")}
-                  className="shrink-0 gap-1 rounded-none border-b-2 border-transparent px-0 pt-1 pb-2 text-xs font-medium text-text-muted data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:text-text data-[state=active]:shadow-none"
+                  className={cn(
+                    "shrink-0 gap-1 rounded-none border-b-2 border-transparent px-0 pt-1 pb-2 text-xs font-medium text-text-muted data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:text-text data-[state=active]:shadow-none",
+                    // `max-md:shrink` + `min-w-0`: se a tela for estreita demais
+                    // até para a largura natural, o rótulo corta com «…» em vez
+                    // de empurrar a linha para fora da tela.
+                    "max-md:min-w-0 max-md:shrink max-md:gap-0.5 max-md:text-2xs max-md:whitespace-nowrap",
+                    foraDaLinha && "max-md:hidden",
+                  )}
                 >
-                  {t(meta.label)}
+                  <span className="max-md:truncate">{t(meta.label)}</span>
                   {depoisDeMontar && typeof count === "number" && count > 0 && (
                     <span
+                      /* Selo, e não número solto, só no celular (#5465): ao lado
+                         do rótulo, no mesmo peso, a aba lia como "Automático12".
+                         No computador, o número de sempre. */
+                      data-testid="contador-da-aba"
                       data-rd-chat={rd("aba-n")}
-                      className="text-[11px] text-text-subtle tabular-nums"
+                      className="text-[11px] text-text-subtle tabular-nums max-md:inline-flex max-md:h-4 max-md:min-w-4 max-md:items-center max-md:justify-center max-md:rounded-full max-md:bg-surface-elevated max-md:px-1 max-md:text-2xs max-md:font-semibold"
                     >
                       {count}
                     </span>
@@ -799,12 +864,69 @@ export function InboxFilters({ value, onChange }: Props) {
               type="button"
               onClick={() => moveTab(1)}
               aria-label={t("Próxima aba")}
-              className="flex w-4 shrink-0 items-center justify-center text-text-muted hover:text-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+              className="flex w-4 shrink-0 items-center justify-center text-text-muted hover:text-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden max-md:hidden"
             >
               <CaretRight size={13} aria-hidden />
             </button>
           ) : (
-            <span data-rd-chat={rd("aba-folga")} className="w-4 shrink-0" aria-hidden />
+            <span data-rd-chat={rd("aba-folga")} className="w-4 shrink-0 max-md:hidden" aria-hidden />
+          )}
+          {/* O MENU DE SITUAÇÃO DO CELULAR (#5465): Fechadas e Arquivadas, com
+              contador. Fica FORA do `TabsList` — dentro dele seria um item a
+              mais num `tablist`, que o leitor de tela anunciaria como aba. No
+              computador ele não existe: lá as duas são abas da faixa. */}
+          {abasDaGaveta.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  data-testid="menu-de-situacao"
+                  data-rd-chat={rd("aba-menu")}
+                  aria-label={
+                    ativaNaGaveta
+                      ? `${rotuloDaAba(value.tab)} · ${t("Situação e abas")}`
+                      : t("Situação e abas")
+                  }
+                  className={cn(
+                    "flex h-9 shrink-0 items-center justify-center gap-0.5 rounded-full text-xs font-medium text-text-muted hover:bg-surface-elevated focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden md:hidden",
+                    ativaNaGaveta ? "px-2 text-accent" : "-mr-1 w-8",
+                  )}
+                >
+                  {ativaNaGaveta ? (
+                    <>
+                      {rotuloDaAba(value.tab)}
+                      <CaretDown size={11} aria-hidden />
+                    </>
+                  ) : (
+                    <DotsThree size={16} weight="bold" aria-hidden />
+                  )}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuLabel className="text-xs">{t("Situação")}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={ativaNaGaveta ? value.tab : ""}
+                  onValueChange={(v) => onChange(comAba(value, v as InboxTab))}
+                >
+                  {abasDaGaveta.map((aba) => {
+                    const count = countFor[aba];
+                    return (
+                      <DropdownMenuRadioItem
+                        key={aba}
+                        value={aba}
+                        data-testid={`situacao-${aba}`}
+                        className="text-xs"
+                      >
+                        <span className="flex-1">{rotuloDaAba(aba)}</span>
+                        {depoisDeMontar && typeof count === "number" && count > 0 && (
+                          <span className="text-2xs text-text-subtle tabular-nums">{count}</span>
+                        )}
+                      </DropdownMenuRadioItem>
+                    );
+                  })}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       </Tabs>

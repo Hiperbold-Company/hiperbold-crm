@@ -36,6 +36,7 @@ import { Info } from "@/lib/ui/icons";
 import { useT } from "@/hooks/i18n/useT";
 import Link from "next/link";
 
+import { ehToolIdRemoto } from "@/lib/mcp/servidor-externo/ids";
 import { TETO_TOOLS_POR_AGENTE } from "@/lib/mcp/tools/selecao-por-pacote";
 import { PROVEDOR_POR_ASSINATURA, PROVEDORES } from "@/lib/ai/pontos/provedores";
 import {
@@ -129,6 +130,18 @@ interface BaseProps {
    * página server component, do mesmo jeito que as credenciais.
    */
   provedorPadrao?: string;
+  /**
+   * `organizations.settings.llm.default_model`. Só serve para decidir o modo em
+   * que o editor abre: agente com outro modelo abre no avançado (doc 434).
+   */
+  modeloPadrao?: string;
+  /**
+   * O modelo que a chave do plano pré-escolhe para agente novo — o primeiro de
+   * `MODELOS_DA_INSTALACAO` (`modeloPadraoDaInstalacao`), lido pela página.
+   * Ausente quando a lista libera todos (`*`): aí nada é pré-escolhido. Só
+   * serve para decidir o modo em que o editor abre.
+   */
+  modeloDoPlano?: string;
   /**
    * Os provedores que ESTA instalação oferece — o servidor filtra por
    * `idsDosProvedoresOferecidos` (a assinatura do ChatGPT só com o módulo
@@ -415,6 +428,139 @@ function toVersionPayload(s: FormState) {
   };
 }
 
+/**
+ * Os padrões de quem nunca mexeu, lidos do schema da versão — e não copiados à
+ * mão: o schema é quem preenche o default ao gravar, então é ele a régua do
+ * "este campo foi ajustado" (oficial 1.132, modo simples do editor).
+ */
+const CAMPOS_DA_VERSAO = versionCreateSchema.shape;
+const PADRAO = {
+  max_steps: CAMPOS_DA_VERSAO.max_steps.parse(undefined),
+  token_budget: CAMPOS_DA_VERSAO.token_budget.parse(undefined),
+  cost_budget_cents: CAMPOS_DA_VERSAO.cost_budget_cents.parse(undefined),
+  history_message_window: CAMPOS_DA_VERSAO.history_message_window.parse(undefined),
+  history_token_window: CAMPOS_DA_VERSAO.history_token_window.parse(undefined),
+  handoff_keywords: CAMPOS_DA_VERSAO.handoff_keywords.parse(undefined),
+  handoff_legal_enabled: CAMPOS_DA_VERSAO.handoff_legal_enabled.parse(undefined),
+  proposal_ai_draft_enabled: CAMPOS_DA_VERSAO.proposal_ai_draft_enabled.parse(undefined),
+  cases_enabled: CAMPOS_DA_VERSAO.cases_enabled.parse(undefined),
+  split_messages: CAMPOS_DA_VERSAO.split_messages.parse(undefined),
+  split_max_chars: CAMPOS_DA_VERSAO.split_max_chars.parse(undefined),
+  voz_enabled: CAMPOS_DA_VERSAO.voz_enabled.parse(undefined),
+  // Só do fork: quando a voz responde (nunca / espelhar / sempre).
+  voz_quando: CAMPOS_DA_VERSAO.voz_quando.parse(undefined),
+  operator_enabled: CAMPOS_DA_VERSAO.operator_enabled.parse(undefined),
+  priority: agentMcpCreateSchema.shape.priority.parse(undefined),
+};
+
+/**
+ * O gatilho que a tela grava em todo agente novo (`DEFAULT_TRIGGER`) não é
+ * ajuste: comparar com `null` faria TODO agente criado pela tela abrir no
+ * avançado. Gatilho ilegível conta como ajuste — melhor mostrar a mais.
+ */
+const GATILHO = CAMPOS_DA_VERSAO.trigger_config.unwrap();
+const GATILHO_PADRAO = GATILHO.parse({});
+function gatilhoAjustado(config: unknown): boolean {
+  if (config == null) return false;
+  const lido = GATILHO.safeParse(config);
+  return !lido.success || !mesmoRascunho(lido.data, GATILHO_PADRAO);
+}
+
+/** Nulo é "nunca gravado", e nunca gravado é o padrão. */
+function difere<T>(valor: T | null | undefined, padrao: T): boolean {
+  return valor != null && valor !== padrao;
+}
+
+/** O que a organização usa quando ninguém escolhe — ver `temConfiguracaoAvancada`. */
+export interface PadraoDaOrganizacao {
+  /** `ai_agents.priority` — mora no agente, não na versão. */
+  prioridade?: number | null;
+  /** `organizations.settings.llm.provider`. Ausente = não há padrão a comparar. */
+  provedorPadrao?: string;
+  /** `organizations.settings.llm.default_model`. Ausente = não há padrão a comparar. */
+  modeloPadrao?: string;
+  /** Provedores com chave da instalação: só com ela existe "a chave padrão". */
+  provedoresDaInstalacao?: readonly string[];
+  /**
+   * O que o editor grava num agente NOVO criado pelo modo simples: o par de
+   * `opcaoInicialDoAgenteNovo` (a chave do plano, `openrouter` com
+   * `credentialId: null`, quando a empresa não conectou o provedor padrão) e,
+   * na chave do plano, o modelo que o seletor pré-escolhe (o primeiro de
+   * `MODELOS_DA_INSTALACAO`). Sem esta régua, o agente que o simples acabou de
+   * criar reabria no avançado só porque `settings.llm` aponta outro provedor.
+   */
+  escolhaInicial?: { provider: string; credentialId: string | null; modelo?: string };
+}
+
+/**
+ * O agente tem algum ajuste que o modo simples NÃO mostra? É o que decide o
+ * modo em que um agente existente abre (doc 434, opção C): quem já configurou
+ * não pode abrir numa tela que esconde o que está ligado.
+ *
+ * Ferramenta do servidor externo (`mcp_externo:*`) não conta: o modo simples
+ * a mostra e a marca — contá-la faria o agente que marcou uma leitura pelo
+ * simples reabrir no avançado.
+ *
+ * Diferenças do fork em relação ao oficial: não há visão de foto nem skills na
+ * versão (os campos não existem aqui), e `voz_quando` entra na régua.
+ */
+export function temConfiguracaoAvancada(
+  version: AgentVersionRow | null | undefined,
+  org: PadraoDaOrganizacao = {},
+): boolean {
+  if (!version) return false;
+  const inicial = org.escolhaInicial;
+  // O par provedor/chave que o simples grava num agente novo é padrão, venha
+  // ele de `settings.llm` ou da chave do plano.
+  const parInicial =
+    !!inicial &&
+    version.provider === inicial.provider &&
+    (version.credential_id ?? null) === inicial.credentialId;
+  const modeloInicial = inicial?.modelo?.trim().toLowerCase();
+  const noModeloInicial =
+    parInicial && !!modeloInicial && (version.model ?? "").trim().toLowerCase() === modeloInicial;
+  const modeloPadrao = org.modeloPadrao?.trim();
+  const outroModelo =
+    !!modeloPadrao &&
+    version.model !== modeloPadrao &&
+    `${version.provider}/${version.model}` !== modeloPadrao &&
+    !noModeloInicial;
+  const outraChave =
+    version.credential_id != null &&
+    (org.provedoresDaInstalacao ?? []).includes(version.provider) &&
+    !parInicial;
+  return (
+    difere(version.max_steps, PADRAO.max_steps) ||
+    difere(version.token_budget, PADRAO.token_budget) ||
+    difere(version.cost_budget_cents, PADRAO.cost_budget_cents) ||
+    difere(version.history_message_window, PADRAO.history_message_window) ||
+    difere(version.history_token_window, PADRAO.history_token_window) ||
+    version.inbound_debounce_ms != null ||
+    version.reply_min_interval_ms != null ||
+    difere(version.voz_enabled, PADRAO.voz_enabled) ||
+    difere(version.voz_quando, PADRAO.voz_quando) ||
+    difere(version.cases_enabled, PADRAO.cases_enabled) ||
+    difere(version.proposal_ai_draft_enabled, PADRAO.proposal_ai_draft_enabled) ||
+    difere(version.handoff_legal_enabled, PADRAO.handoff_legal_enabled) ||
+    difere(version.operator_enabled, PADRAO.operator_enabled) ||
+    difere(version.split_messages, PADRAO.split_messages) ||
+    difere(version.split_max_chars, PADRAO.split_max_chars) ||
+    (version.handoff_keywords != null &&
+      JSON.stringify(version.handoff_keywords) !== JSON.stringify(PADRAO.handoff_keywords)) ||
+    (version.tool_ids ?? []).some((id) => !ehToolIdRemoto(id)) ||
+    gatilhoAjustado(version.trigger_config) ||
+    version.followup?.enabled === true ||
+    difere(org.prioridade, PADRAO.priority) ||
+    (!!org.provedorPadrao && version.provider !== org.provedorPadrao && !parInicial) ||
+    outroModelo ||
+    outraChave
+  );
+}
+
+/** Os campos que o modo simples mostra: erro em qualquer outro mora no avançado. */
+const CAMPOS_DO_MODO_SIMPLES = ["name", "system_prompt"];
+const PREFERENCIA_DO_MODO = "agente-configuracao-avancada";
+
 export function AgentForm(props: Props) {
   const t = useT();
   const funis = props.funis ?? [];
@@ -487,6 +633,49 @@ export function AgentForm(props: Props) {
    * que salvou um e não o outro.
    */
   const [papel, setPapel] = React.useState<"conversa" | "operacao" | "seguranca">("conversa");
+  /**
+   * Em que modo o editor abre (doc 434, opção C): agente NOVO abre no simples;
+   * agente que já tem ajuste fora do simples abre no avançado. A preferência
+   * guardada no navegador só LIGA o avançado — nunca esconde de ninguém o que
+   * está ligado no agente dele.
+   */
+  const opcaoDoAgenteNovo = opcaoInicialDoAgenteNovo({ provedorPadrao: props.provedorPadrao, opcoes: opcoesDeIA });
+  const escolhaDoAgenteNovo = {
+    provider: opcaoDoAgenteNovo.provider,
+    credentialId: opcaoDoAgenteNovo.credentialId,
+    // Só a chave do plano pré-escolhe modelo; com chave própria ele é escolhido no avançado.
+    modelo: opcaoDoAgenteNovo.credentialId === null ? props.modeloDoPlano : undefined,
+  };
+  const temAjusteAvancado =
+    props.mode === "edit" &&
+    temConfiguracaoAvancada(props.base ?? props.draft ?? props.published, {
+      prioridade: props.agent.priority,
+      provedorPadrao: props.provedorPadrao,
+      modeloPadrao: props.modeloPadrao,
+      provedoresDaInstalacao: props.provedoresDaInstalacao,
+      escolhaInicial: escolhaDoAgenteNovo,
+    });
+  const [modoAvancado, setModoAvancado] = React.useState(temAjusteAvancado);
+  React.useEffect(() => {
+    try {
+      if (window.localStorage.getItem(PREFERENCIA_DO_MODO) === "true") {
+        // Lido na montagem e não no useState: o servidor não tem o navegador, e
+        // ler no primeiro render desencontraria a hidratação.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setModoAvancado(true);
+      }
+    } catch {
+      // Navegador sem armazenamento local: vale o modo que o agente decidiu.
+    }
+  }, []);
+  function alterarModoAvancado(avancado: boolean) {
+    setModoAvancado(avancado);
+    try {
+      window.localStorage.setItem(PREFERENCIA_DO_MODO, String(avancado));
+    } catch {
+      // A tela continua utilizável quando o navegador bloqueia o armazenamento local.
+    }
+  }
 
   /**
    * A pergunta é "salvar mudaria alguma coisa?", e não "os dois objetos são
@@ -530,6 +719,97 @@ export function AgentForm(props: Props) {
   const credSt = cred ? credentialStatus(cred) : null;
   const channelSession = props.channelSessions.find((c) => c.id === form.channel_session_id);
   const modelMeta = useModelMeta(form.provider, form.model);
+
+  /**
+   * Os avisos que protegem o usuário aparecem nos DOIS modos (doc 434): o modo
+   * simples esconde campo, nunca o motivo de o agente não atender.
+   *
+   * NÃO é erro: é o estado normal de quem ainda não pareou o aparelho. Antes,
+   * esta linha era vermelha e vinha de `validation`, que também travava o botão
+   * de salvar — o dono de uma instalação nova escrevia o prompt inteiro e não
+   * conseguia guardar nada.
+   */
+  const avisoSemNumero =
+    !form.channel_session_id && !props.routerMembership ? (
+      <p className="text-xs text-muted-foreground">
+        {props.channelSessions.length === 0 ? (
+          <>
+            {t("Nenhum número conectado ainda — o rascunho salva sem ele.")}{" "}
+            <Link
+              href="/app/connections"
+              className="font-medium text-foreground underline underline-offset-4"
+            >
+              {t("Conectar WhatsApp")}
+            </Link>{" "}
+            {t("para poder publicar.")}
+          </>
+        ) : (
+          t("Escolha o número para poder publicar. Sem ele, o rascunho salva mas não atende.")
+        )}
+      </p>
+    ) : null;
+
+  /**
+   * O editor das instruções é UM nos dois modos: contador, fonte e a ausência
+   * de `maxLength` são o mesmo conserto (#3951) — uma cópia no modo simples
+   * voltaria a cortar a colagem em 20.000.
+   */
+  function cartaoDoPrompt(titulo: string, rotulo?: string) {
+    return (
+      <Card className="space-y-2 p-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-medium">{titulo}</h3>
+          <div className="flex items-center gap-2">
+            {/* O contador é o aviso que chega ANTES do erro: quem cola um
+                texto grande vê na hora que ele não vai caber, em vez de
+                descobrir depois — ou nunca. */}
+            <span
+              data-testid="contador-do-prompt"
+              className={
+                form.system_prompt.trim().length > 20000
+                  ? "text-xs text-destructive"
+                  : "text-xs text-muted-foreground"
+              }
+            >
+              {form.system_prompt.trim().length.toLocaleString("pt-BR")}/20.000
+            </span>
+            <TokenCounter
+              text={form.system_prompt}
+              contextWindow={modelMeta?.context_window ?? null}
+              className="text-xs"
+            />
+          </div>
+        </div>
+        <Textarea
+          value={form.system_prompt}
+          onChange={(e) => patch({ system_prompt: e.target.value })}
+          disabled={disabled}
+          rows={12}
+          /**
+           * SEM `maxLength`, e é o conserto — não um esquecimento.
+           *
+           * O navegador aplica o atributo na COLAGEM, sem evento e sem
+           * aviso: o que passa do limite não entra no campo. Cinco versões
+           * de um agente em produção foram salvas com exatamente 19.999
+           * caracteres, a última cortada no meio de uma frase, e o aviso
+           * logo acima — "passaram de 20.000" — era inalcançável, porque o
+           * estado nunca podia exceder o teto que o atributo já impunha.
+           *
+           * Sem ele o texto inteiro entra, a validação dispara e o autor lê
+           * quanto precisa cortar. Limite que recusa é honesto; limite que
+           * corta em silêncio faz o autor publicar o que não escreveu.
+           */
+          spellCheck={false}
+          className="font-mono text-xs"
+          aria-label={rotulo}
+          aria-invalid={!!validation.system_prompt}
+        />
+        {validation.system_prompt ? (
+          <p className="text-xs text-destructive">{validation.system_prompt}</p>
+        ) : null}
+      </Card>
+    );
+  }
 
   // ---------------------------------------------------------------------
   // Validação (espelha versionCreateSchema, no client; server revalida).
@@ -599,6 +879,10 @@ export function AgentForm(props: Props) {
   }, [form, t, parNaoPermitido]);
 
   const isValid = Object.keys(validation).length === 0;
+  /** O primeiro erro que mora num campo que o modo simples não mostra. */
+  const erroEmCampoAvancado =
+    Object.entries(validation).find(([campo]) => !CAMPOS_DO_MODO_SIMPLES.includes(campo))?.[1] ??
+    null;
 
   /**
    * A dica do botão "Publicar" — uma frase, vinda de UM motivo.
@@ -659,6 +943,20 @@ export function AgentForm(props: Props) {
   async function handleSave() {
     if (!isValid) {
       const first = Object.values(validation)[0];
+      // Erro num campo que o modo simples não mostra: abre o avançado e leva o
+      // foco até ele — senão o salvar "falha sem motivo visível".
+      const campo = Object.keys(validation)[0];
+      if (campo && !CAMPOS_DO_MODO_SIMPLES.includes(campo)) {
+        // Desvio para consertar um campo, não preferência: o mesmo caminho do
+        // aviso, sem gravar no navegador.
+        setModoAvancado(true);
+        window.requestAnimationFrame(() => {
+          const alvo = document.getElementById(campo);
+          if (!alvo) return;
+          alvo.scrollIntoView({ behavior: "smooth", block: "center" });
+          alvo.focus();
+        });
+      }
       toast.error(first ?? t("Formulário inválido."));
       return;
     }
@@ -925,7 +1223,186 @@ export function AgentForm(props: Props) {
         />
       ) : null}
 
+      {papel === "conversa" ? (
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between rounded-md border p-3">
+            <span className="text-sm font-medium">
+              {modoAvancado ? t("Configuração avançada") : t("Configuração simples")}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => alterarModoAvancado(!modoAvancado)}
+            >
+              {modoAvancado ? t("Usar modo simples") : t("Abrir configurações avançadas")}
+            </Button>
+          </div>
+          {!modoAvancado ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {temAjusteAvancado ? (
+                <div
+                  className="col-span-full rounded-md border border-warning/40 p-3 text-sm"
+                  role="status"
+                >
+                  {t("Este agente tem ajustes avançados.")}{" "}
+                  {t("Abra as configurações avançadas para conferir.")}
+                </div>
+              ) : null}
+              {/* Erro num campo que o modo simples não mostra desliga o "Salvar"
+                  sem motivo visível — então o motivo aparece aqui, com a porta. */}
+              {erroEmCampoAvancado ? (
+                <div
+                  className="col-span-full flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+                  role="alert"
+                  data-testid="erro-em-campo-avancado"
+                >
+                  <span>{erroEmCampoAvancado}</span>
+                  {/* Desvio para consertar um campo, não preferência: não grava no
+                      navegador, senão todo agente novo passaria a abrir no avançado. */}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setModoAvancado(true)}
+                  >
+                    {t("Abrir configurações avançadas")}
+                  </Button>
+                </div>
+              ) : null}
+
+              <Card className="space-y-3 p-4">
+                <h3 className="text-sm font-medium">{t("Quem é")}</h3>
+                <div className="space-y-1">
+                  <Label htmlFor="simple-agent-name">{t("Nome")}</Label>
+                  <Input
+                    id="simple-agent-name"
+                    value={form.name}
+                    onChange={(e) => patch({ name: e.target.value })}
+                    disabled={disabled}
+                    maxLength={120}
+                    aria-invalid={!!validation.name}
+                  />
+                  {validation.name ? (
+                    <p className="text-xs text-destructive">{validation.name}</p>
+                  ) : null}
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="simple-agent-description">{t("Descrição")}</Label>
+                  <Textarea
+                    id="simple-agent-description"
+                    value={form.description}
+                    onChange={(e) => patch({ description: e.target.value })}
+                    disabled={disabled}
+                    rows={2}
+                    maxLength={2000}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="simple-channel-session">{t("Número conectado")}</Label>
+                  <Select
+                    value={form.channel_session_id || undefined}
+                    onValueChange={(v) => patch({ channel_session_id: v })}
+                    disabled={disabled}
+                  >
+                    <SelectTrigger id="simple-channel-session">
+                      <SelectValue placeholder={t("Selecione um número")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {props.channelSessions.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.display_name}
+                          {s.phone_number ? ` · ${s.phone_number}` : ""} ·{" "}
+                          {rotuloDoEstadoDoCanal(s.status, t)}
+                        </SelectItem>
+                      ))}
+                      {props.channelSessions.length === 0 ? (
+                        <SelectItem value="__none__" disabled>
+                          {t("Nenhum número conectado")}
+                        </SelectItem>
+                      ) : null}
+                    </SelectContent>
+                  </Select>
+                  {avisoSemNumero}
+                </div>
+                {/* O seletor de modelo mora no avançado, mas é ele quem escolhe o
+                    modelo padrão da chave do plano (`preselecionarPadrao`). Montado
+                    escondido enquanto não há modelo, o agente novo salva pelo
+                    simples sem abrir o avançado. Só do fork: o oficial não tem a
+                    pré-seleção. */}
+                {!form.model ? (
+                  <div className="hidden" aria-hidden>
+                    <ModelPicker
+                      provider={form.provider}
+                      value={form.model}
+                      onChange={(modelId) => patch({ model: modelId })}
+                      disabled={disabled}
+                      id="simple-model"
+                      restritoAoPlano={naChaveDaInstalacao}
+                      preselecionarPadrao
+                    />
+                  </div>
+                ) : null}
+              </Card>
+              {cartaoDoPrompt(t("Instruções"), t("Instruções do agente"))}
+              <div className="space-y-4" data-testid="de-onde-tira-as-respostas">
+                <h3 className="text-sm font-medium">{t("De onde tira as respostas")}</h3>
+                <BasesDoAgente
+                  materiais={materiais}
+                  value={form.knowledge_source_ids}
+                  onChange={(ids) => patch({ knowledge_source_ids: ids })}
+                  disabled={disabled}
+                />
+                {isEdit && !readOnly ? (
+                  <ServidorExternoNoAtendimento
+                    agentId={props.agent.id}
+                    inicial={(props.agent.config ?? {}).mcp_externo_no_atendimento}
+                    toolIds={form.tool_ids}
+                    onChangeToolIds={(ids) => patch({ tool_ids: ids })}
+                    disabled={disabled}
+                    simples
+                  />
+                ) : null}
+                {isEdit && !readOnly && props.mcpPorAgente === true ? (
+                  <ServidoresMcpDoAgente
+                    agentId={props.agent.id}
+                    toolIds={form.tool_ids}
+                    onChangeToolIds={(ids) => patch({ tool_ids: ids })}
+                    disabled={disabled}
+                    simples
+                  />
+                ) : null}
+                {!isEdit ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t(
+                      "Depois de criar o agente, você escolhe aqui as ferramentas do seu sistema (MCP) que ele pode consultar.",
+                    )}
+                  </p>
+                ) : null}
+              </div>
+
+              <Card className="space-y-3 p-4">
+                <h3 className="text-sm font-medium">{t("Passar para uma pessoa")}</h3>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id="simple-handoff-enabled"
+                    checked={form.handoff_tool_enabled}
+                    onCheckedChange={(v) => patch({ handoff_tool_enabled: v })}
+                    disabled={disabled}
+                  />
+                  <Label htmlFor="simple-handoff-enabled">
+                    {t("Permitir que o agente chame uma pessoa quando precisar")}
+                  </Label>
+                </div>
+              </Card>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Two-column grid */}
+      {/* Modo simples DESMONTA a grade avançada (não só esconde): senão o mesmo campo
+          existiria duas vezes e os cartões de MCP teriam dois interruptores com estado próprio. */}
+      {modoAvancado ? (
       <div className={papel === "conversa" ? "grid grid-cols-1 gap-4 lg:grid-cols-2" : "hidden"}>
         {/* COLUMN 1 */}
         <div className="space-y-4">
@@ -1126,30 +1603,7 @@ export function AgentForm(props: Props) {
                   ) : null}
                 </SelectContent>
               </Select>
-              {/*
-                NÃO é erro: é o estado normal de quem ainda não pareou o aparelho.
-                Antes, esta linha era vermelha e vinha de `validation`, que também
-                travava o botão de salvar — o dono de uma instalação nova escrevia
-                o prompt inteiro e não conseguia guardar nada.
-              */}
-              {!form.channel_session_id && !props.routerMembership ? (
-                <p className="text-xs text-muted-foreground">
-                  {props.channelSessions.length === 0 ? (
-                    <>
-                      {t("Nenhum número conectado ainda — o rascunho salva sem ele.")}{" "}
-                      <Link
-                        href="/app/connections"
-                        className="font-medium text-foreground underline underline-offset-4"
-                      >
-                        {t("Conectar WhatsApp")}
-                      </Link>{" "}
-                      {t("para poder publicar.")}
-                    </>
-                  ) : (
-                    t("Escolha o número para poder publicar. Sem ele, o rascunho salva mas não atende.")
-                  )}
-                </p>
-              ) : null}
+              {avisoSemNumero}
               {/*
                 O caminho para conseguir (ou trocar) um número vale com ou sem número
                 escolhido. Desde 15/10/2026 Conexões não está no menu lateral, e o único
@@ -1319,58 +1773,7 @@ export function AgentForm(props: Props) {
 
         {/* COLUMN 2 */}
         <div className="space-y-4">
-          {/* Prompt */}
-          <Card className="space-y-2 p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium">{t("As instruções dele")}</h3>
-              <div className="flex items-center gap-2">
-                {/* O contador é o aviso que chega ANTES do erro: quem cola um
-                    texto grande vê na hora que ele não vai caber, em vez de
-                    descobrir depois — ou nunca. */}
-                <span
-                  data-testid="contador-do-prompt"
-                  className={
-                    form.system_prompt.trim().length > 20000
-                      ? "text-xs text-destructive"
-                      : "text-xs text-muted-foreground"
-                  }
-                >
-                  {form.system_prompt.trim().length.toLocaleString("pt-BR")}/20.000
-                </span>
-                <TokenCounter
-                  text={form.system_prompt}
-                  contextWindow={modelMeta?.context_window ?? null}
-                  className="text-xs"
-                />
-              </div>
-            </div>
-            <Textarea
-              value={form.system_prompt}
-              onChange={(e) => patch({ system_prompt: e.target.value })}
-              disabled={disabled}
-              rows={12}
-              /**
-               * SEM `maxLength`, e é o conserto — não um esquecimento.
-               *
-               * O navegador aplica o atributo na COLAGEM, sem evento e sem
-               * aviso: o que passa do limite não entra no campo. Cinco versões
-               * de um agente em produção foram salvas com exatamente 19.999
-               * caracteres, a última cortada no meio de uma frase, e o aviso
-               * logo acima — "passaram de 20.000" — era inalcançável, porque o
-               * estado nunca podia exceder o teto que o atributo já impunha.
-               *
-               * Sem ele o texto inteiro entra, a validação dispara e o autor lê
-               * quanto precisa cortar. Limite que recusa é honesto; limite que
-               * corta em silêncio faz o autor publicar o que não escreveu.
-               */
-              spellCheck={false}
-              className="font-mono text-xs"
-              aria-invalid={!!validation.system_prompt}
-            />
-            {validation.system_prompt ? (
-              <p className="text-xs text-destructive">{validation.system_prompt}</p>
-            ) : null}
-          </Card>
+          {cartaoDoPrompt(t("As instruções dele"))}
 
           {/* Estilo de resposta (split de mensagens — Onda 4) */}
           <Card className="space-y-3 p-4">
@@ -1677,7 +2080,7 @@ export function AgentForm(props: Props) {
               `tool_ids` da versão, pelo mesmo salvar do resto do formulário —
               por isso o cartão recebe o valor e o setter do formulário, como o
               `ToolPicker` acima. */}
-          {isEdit && !readOnly && (
+          {isEdit && !readOnly && modoAvancado && (
             <ServidorExternoNoAtendimento
               agentId={props.agent.id}
               inicial={(props.agent.config ?? {}).mcp_externo_no_atendimento}
@@ -1692,7 +2095,7 @@ export function AgentForm(props: Props) {
               cliente autoriza a própria conta. A escolha das ferramentas vai
               para o `tool_ids` da versão, pelo mesmo salvar do formulário.
               Módulo opcional desligado de fábrica (doc 252). */}
-          {isEdit && !readOnly && props.mcpPorAgente === true && (
+          {isEdit && !readOnly && modoAvancado && props.mcpPorAgente === true && (
             <ServidoresMcpDoAgente
               agentId={props.agent.id}
               toolIds={form.tool_ids}
@@ -1702,6 +2105,7 @@ export function AgentForm(props: Props) {
           )}
         </div>
       </div>
+      ) : null}
 
       {/* Publish dialog */}
       {isEdit && props.draft ? (
