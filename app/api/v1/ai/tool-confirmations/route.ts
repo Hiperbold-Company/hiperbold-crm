@@ -26,7 +26,7 @@ import { randomUUID } from "node:crypto";
 import { ok, falhaInterna } from "@/lib/api/wrappers";
 import { isServiceRoleConfigured } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
-import { ROLE_RANK } from "@/lib/auth/types";
+import { roleAtLeast } from "@/lib/auth/types";
 import { nomesDosAgentes } from "@/lib/ai/agente-da-linha";
 import { pendenteVencida, rotuloDaFerramenta } from "@/lib/ai/confirmacao/ferramentas";
 import { ehTabelaAusente } from "@/lib/ai/confirmacao/pendentes";
@@ -89,7 +89,7 @@ export async function GET(): Promise<Response> {
   const authz = await requireRole("viewer", { requestId, resource: "leads" });
   if (!authz.ok) return authz.response;
   const orgId = authz.org.orgId;
-  const podeDecidir = ROLE_RANK[authz.org.role] >= ROLE_RANK.manager;
+  const podeDecidir = roleAtLeast(authz.org.role, "manager");
   const supabase = await createClient();
 
   const [pendentesRes, historicoRes, aprovadasRes] = await Promise.all([
