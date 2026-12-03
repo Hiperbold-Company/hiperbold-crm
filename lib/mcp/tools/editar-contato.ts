@@ -35,6 +35,7 @@ import { patchContactHandler } from "@/app/api/v1/contacts/_handler";
 import { ApiError } from "@/lib/api/types";
 import { chavesForaDaIaDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import { converterValorDoCampo, lerCamposDaOrganizacao, type CampoPersonalizado } from "@/lib/campos/campo-pelo-agente";
+import { abrirAvisoDeTrocaDeEmail } from "@/lib/contacts/aviso-de-troca-de-email";
 import { contactCreateSchema } from "@/lib/schemas/contacts";
 
 import type { McpContext, McpToolDefinition } from "../types";
@@ -155,13 +156,21 @@ const MENSAGEM_EM_CONFERENCIA =
  * outra pessoa, e a captação, as automações de e-mail e o convite da agenda passariam a mirar a
  * ficha errada.
  */
-async function proporEmail(ctx: McpContext, contato: string, valor: string): Promise<RecusaDeCampo | null> {
+async function proporEmail(
+  ctx: McpContext,
+  contato: string,
+  valor: string,
+): Promise<{ falha: RecusaDeCampo | null; criada: boolean }> {
   const r = (await crmProposeContactField.handler({ contact_id: contato, campo: "email", valor }, ctx)) as {
     proposta_criada?: boolean;
     motivo?: string;
   };
-  if (r.proposta_criada === true || r.motivo === "ja_existe_proposta" || r.motivo === "valor_igual_ao_atual") return null;
-  return recusaDeCampo("email", "indisponivel", "não consegui registrar o e-mail agora; não diga que ficou anotado.");
+  if (r.proposta_criada === true) return { falha: null, criada: true };
+  if (r.motivo === "ja_existe_proposta" || r.motivo === "valor_igual_ao_atual") return { falha: null, criada: false };
+  return {
+    falha: recusaDeCampo("email", "indisponivel", "não consegui registrar o e-mail agora; não diga que ficou anotado."),
+    criada: false,
+  };
 }
 
 export const crmUpdateContact: McpToolDefinition<typeof editarShape> = {
@@ -320,17 +329,19 @@ async function editar(input: { campos: Record<string, unknown> }, ctx: McpContex
       if (atual.toLowerCase() === nativos.email.toLowerCase()) {
         gravadosNativos.push("email");
       } else if (atual) {
-        // TROCA de e-mail: nunca direto. Proposta para a equipe.
-        const falha = await proporEmail(ctx, contato, nativos.email);
+        // TROCA de e-mail: nunca direto. Proposta para a equipe — e, se a proposta é nova, um item
+        // na Central levando à ficha (sem o e-mail; ver `aviso-de-troca-de-email.ts`).
+        const { falha, criada } = await proporEmail(ctx, contato, nativos.email);
         if (falha) recusados.push(falha);
         else emConferencia.push("email");
+        if (criada) await abrirAvisoDeTrocaDeEmail(ctx.supabase, { organizationId: ctx.organizationId, contactId: contato });
       } else {
         // Ficha SEM e-mail: grava direto; se o e-mail já é de outra ficha (409), proposta —
         // com o MESMO desfecho da troca, para a resposta não dizer se o e-mail existe.
         const d = await gravarNativo(ctx, contato, "email", nativos.email);
         if (d.ok) gravadosNativos.push("email");
         else if (d.conflito) {
-          const falha = await proporEmail(ctx, contato, nativos.email);
+          const { falha } = await proporEmail(ctx, contato, nativos.email);
           if (falha) recusados.push(falha);
           else emConferencia.push("email");
         } else recusados.push(d.recusa);

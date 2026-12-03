@@ -1,6 +1,6 @@
 "use client";
 
-import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { useLocaleDeData, useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
 import { useState } from "react";
@@ -32,6 +32,7 @@ import { ListaPadrao } from "@/components/redesign/ListaPadrao";
 import { CamposDoPainel, SecaoDoPainel } from "@/components/redesign/CamposDoPainel";
 import { SeloDeStatus, type TomDoSelo } from "@/components/redesign/SeloDeStatus";
 import { useRedesign } from "@/lib/redesign/contexto";
+import { itensDosArgumentos } from "@/lib/ai/confirmacao/argumentos-legiveis";
 
 /** Linha do padrão lista: uma sugestão ainda nova ou já decidida. */
 interface LinhaDeSugestao {
@@ -50,87 +51,11 @@ interface LinhaDeSugestao {
 }
 
 /**
- * Os argumentos da ferramenta como a equipe deve lê-los antes de aprovar: chave e valor. Id que o
- * servidor resolveu (negócio, etapa, responsável...) aparece pelo NOME; o id fica como detalhe.
+ * Os argumentos da ferramenta como a equipe deve lê-los antes de aprovar. Id que o servidor resolveu
+ * (negócio, etapa, tarefa, responsável...) aparece pelo NOME; o id fica como detalhe. Os itens saem do
+ * MESMO derivador do visual novo (`itensDosArgumentos`): com a chave desligada o cartão fica legível igual.
  */
-function ArgumentosDaFerramenta({
-  args,
-  rotulos,
-}: {
-  args: Record<string, unknown> | null | undefined;
-  rotulos?: Record<string, string> | null;
-}) {
-  const entradas = Object.entries(args ?? {});
-  if (entradas.length === 0) return null;
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-[var(--color-border)] p-2.5 text-xs">
-      {entradas.map(([chave, valor]) => {
-        const texto = typeof valor === "string" ? valor : JSON.stringify(valor);
-        const rotulo = rotulos?.[chave];
-        return (
-          <div key={chave} className="contents">
-            <dt className="font-mono text-[var(--color-text-muted)]">{chave}</dt>
-            <dd className="break-words">
-              {rotulo ? (
-                <>
-                  <span>{rotulo}</span>{" "}
-                  <span className="font-mono text-xs text-[var(--color-text-muted)]">{texto}</span>
-                </>
-              ) : (
-                texto
-              )}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
-  );
-}
-
-const ESTILO_RECUSAR =
-  "border-[var(--color-error)] text-[var(--color-error)] hover:bg-[var(--color-error-bg)]";
-
-/** Rótulo legível de cada argumento conhecido das ferramentas; chave desconhecida mostra a própria chave. */
-function rotuloDoArgumento(chave: string, t: (s: string) => string): string {
-  switch (chave) {
-    case "lead_id":
-      return t("Negócio");
-    case "stage_id":
-      return t("Etapa");
-    case "to_stage_id":
-      return t("Etapa de destino");
-    case "from_stage_id":
-      return t("Etapa de origem");
-    case "pipeline_id":
-      return t("Funil");
-    case "contact_id":
-      return t("Contato");
-    case "owner_user_id":
-      return t("Responsável");
-    case "user_id":
-    case "to_user_id":
-    case "target_user_id":
-    case "assigned_to_user_id":
-      return t("Pessoa");
-    case "agent_id":
-      return t("Agente");
-    case "reason":
-      return t("Motivo");
-    case "note":
-      return t("Observação");
-    case "outcome":
-      return t("Desfecho");
-    case "tags":
-      return t("Marcadores");
-    case "title":
-      return t("Título");
-    default:
-      return chave;
-  }
-}
-
-/** Argumentos no padrão v49 (redesign): rótulo legível, nome resolvido e o valor bruto sempre visível. */
-function ArgumentosLegiveis({
+export function ArgumentosDaFerramenta({
   args,
   rotulos,
 }: {
@@ -138,34 +63,58 @@ function ArgumentosLegiveis({
   rotulos?: Record<string, string> | null;
 }) {
   const t = useT();
-  const entradas = Object.entries(args ?? {});
-  if (entradas.length === 0) return null;
+  const tag = useTagDeIdioma();
+  const itens = itensDosArgumentos(args, rotulos, t, tag);
+  if (itens.length === 0) return null;
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-[var(--color-border)] p-2.5 text-xs">
+      {itens.map((item) => (
+        <div key={item.chave} className="contents">
+          <dt title={item.nomeTecnico} className="text-[var(--color-text-muted)]">
+            {item.rotulo}
+          </dt>
+          <dd className="break-words">
+            <span>{item.valor}</span>
+            {item.detalhe ? (
+              <span className="block font-mono text-xs text-[var(--color-text-muted)]">{item.detalhe}</span>
+            ) : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const ESTILO_RECUSAR =
+  "border-[var(--color-error)] text-[var(--color-error)] hover:bg-[var(--color-error-bg)]";
+
+/** Argumentos no padrão v49 (redesign): rótulo legível, nome resolvido e o id cru embaixo. */
+export function ArgumentosLegiveis({
+  args,
+  rotulos,
+}: {
+  args: Record<string, unknown> | null | undefined;
+  rotulos?: Record<string, string> | null;
+}) {
+  const t = useT();
+  const tag = useTagDeIdioma();
+  const itens = itensDosArgumentos(args, rotulos, t, tag);
+  if (itens.length === 0) return null;
   return (
     <dl className="m-0 flex flex-col gap-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-3 text-sm">
-      {entradas.map(([chave, valor]) => {
-        const bruto = typeof valor === "string" ? valor : JSON.stringify(valor);
-        const nomeado =
-          chave === "outcome" && valor === "won"
-            ? t("Ganho")
-            : chave === "outcome" && valor === "lost"
-              ? t("Perdido")
-              : rotulos?.[chave];
-        return (
-          <div key={chave} className="flex flex-col gap-0.5">
-            <dt title={chave} className="text-xs text-[var(--color-text-muted)]">
-              {rotuloDoArgumento(chave, t)}
-            </dt>
-            <dd className="m-0 break-words">
-              {nomeado ? <span>{nomeado}</span> : null}
-              {nomeado ? (
-                <span className="block font-mono text-xs text-[var(--color-text-muted)]">{bruto}</span>
-              ) : (
-                <span>{bruto}</span>
-              )}
-            </dd>
-          </div>
-        );
-      })}
+      {itens.map((item) => (
+        <div key={item.chave} className="flex flex-col gap-0.5">
+          <dt title={item.nomeTecnico} className="text-xs text-[var(--color-text-muted)]">
+            {item.rotulo}
+          </dt>
+          <dd className="m-0 break-words">
+            <span>{item.valor}</span>
+            {item.detalhe ? (
+              <span className="block font-mono text-xs text-[var(--color-text-muted)]">{item.detalhe}</span>
+            ) : null}
+          </dd>
+        </div>
+      ))}
     </dl>
   );
 }

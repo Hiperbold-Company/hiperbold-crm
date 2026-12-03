@@ -7788,5 +7788,16 @@
   "Encerra a conversa quando o assunto do cliente foi resolvido, igual ao botão Encerrar da tela. Não encerra conversa que uma pessoa da equipe está cuidando nem a que tem caso aberto. Se o cliente voltar a escrever, a conversa reabre sozinha.": "客户的问题解决后关闭对话，与界面上的“关闭”按钮相同。不会关闭团队成员正在处理或有未结案例的对话。客户再次发消息时，对话会自动重新打开。",
   "Assunto resolvido": "问题已解决",
   "Cliente agradeceu e encerrou": "客户致谢并结束",
-  "Cliente parou de responder": "客户不再回复"
+  "Cliente parou de responder": "客户不再回复",
+  "Tarefa": "任务",
+  "prazo": "截止",
+  "Hoje:": "当前：",
+  "Novo:": "新：",
+  "Trocar o e-mail": "更换电子邮件",
+  "Trocar o nome": "更换姓名",
+  "Trocar o telefone": "更换电话",
+  "Trocar a data de nascimento": "更换出生日期",
+  "Troca de e-mail proposta pela IA": "AI 提议更换电子邮件",
+  "A IA ouviu do cliente um e-mail diferente do que está na ficha. Nada foi trocado: abra o contato, confira o que ele escreveu e decida.": "AI 从客户那里听到了与档案中不同的电子邮件。尚未做任何更改：请打开联系人，查看对方写了什么，然后决定。",
+  "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail.": "打开联系人，查看客户写了什么，并决定是否更换电子邮件。"
 }

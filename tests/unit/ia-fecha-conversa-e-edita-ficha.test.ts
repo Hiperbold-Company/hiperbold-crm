@@ -415,6 +415,36 @@ describe("crm_update_contact — e-mail sem pessoa no meio (M1, B1, B2)", () => 
     expect(codigoDaRecusa(conflito)).toBeNull();
   });
 
+  it("troca de e-mail abre UM item na Central levando à ficha, sem o e-mail nem auditoria própria", async () => {
+    ficha(CONTATO).email = "maria@antigo.com";
+    await chamar(EDITAR, { campos: { email: "maria@novo.com" } });
+    const itens = () => (tabelas.agent_inbox_items ?? []).filter((i) => i.kind === "troca_de_email_proposta");
+    expect(itens()).toHaveLength(1);
+    expect(itens()[0]).toMatchObject({
+      organization_id: ORG,
+      ref_kind: "contact",
+      ref_id: CONTATO,
+      status: "open",
+      title: "Troca de e-mail proposta pela IA",
+    });
+    expect(JSON.stringify(itens()[0])).not.toContain("maria@novo.com");
+    expect(JSON.stringify(itens()[0])).not.toContain("maria@antigo.com");
+    // O item não grava auditoria própria: a única é a da proposta, que já existia.
+    expect(auditados.map((a) => a.action)).toEqual(["contact.field_proposed"]);
+    // A repetição da MESMA proposta pendente é recusada pelo banco (`uq_contact_field_proposals_uma_viva`
+    // → `ja_existe_proposta`, que não abre item) e o item repetido pelo índice da 1077; este banco
+    // falso não tem índice único, então essa metade é provada em `tests/invariants/aviso-de-troca-de-email.test.ts`.
+  });
+
+  it("e-mail em ficha vazia (gravado direto ou em conflito com outra ficha) NÃO abre item na Central", async () => {
+    await chamar(EDITAR, { campos: { email: "maria@exemplo.com" } });
+    ficha(CONTATO).email = null;
+    erroNoUpdate = { code: "23505", message: "duplicate key value violates unique constraint \"uniq_contacts_org_email\"", constraint: "uniq_contacts_org_email" };
+    await chamar(EDITAR, { campos: { email: "joao@exemplo.com" } });
+    erroNoUpdate = null;
+    expect((tabelas.agent_inbox_items ?? []).filter((i) => i.kind === "troca_de_email_proposta")).toHaveLength(0);
+  });
+
   it("B2: recusa total da edição é reconhecida como recusa pela execução da confirmação", async () => {
     const r = await chamar(EDITAR, { campos: { phone_number: "+5511000000000" } });
     expect(codigoDaRecusa(r)).toBe("recusada:nada_gravado");

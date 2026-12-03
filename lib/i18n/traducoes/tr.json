@@ -12617,5 +12617,16 @@
   "Encerra a conversa quando o assunto do cliente foi resolvido, igual ao botão Encerrar da tela. Não encerra conversa que uma pessoa da equipe está cuidando nem a que tem caso aberto. Se o cliente voltar a escrever, a conversa reabre sozinha.": "Müşterinin konusu çözüldüğünde konuşmayı ekrandaki Kapat düğmesi gibi kapatır. Ekipten birinin ilgilendiği veya açık vakası olan konuşmayı kapatmaz. Müşteri yeniden yazarsa konuşma kendiliğinden yeniden açılır.",
   "Assunto resolvido": "Konu çözüldü",
   "Cliente agradeceu e encerrou": "Müşteri teşekkür edip konuşmayı bitirdi",
-  "Cliente parou de responder": "Müşteri yanıt vermeyi bıraktı"
+  "Cliente parou de responder": "Müşteri yanıt vermeyi bıraktı",
+  "Tarefa": "Görev",
+  "prazo": "son tarih",
+  "Hoje:": "Bugün:",
+  "Novo:": "Yeni:",
+  "Trocar o e-mail": "E-postayı değiştir",
+  "Trocar o nome": "Adı değiştir",
+  "Trocar o telefone": "Telefonu değiştir",
+  "Trocar a data de nascimento": "Doğum tarihini değiştir",
+  "Troca de e-mail proposta pela IA": "Yapay zekânın önerdiği e-posta değişikliği",
+  "A IA ouviu do cliente um e-mail diferente do que está na ficha. Nada foi trocado: abra o contato, confira o que ele escreveu e decida.": "Yapay zekâ müşteriden kayıttakinden farklı bir e-posta duydu. Hiçbir şey değiştirilmedi: kişiyi açın, ne yazdığını kontrol edin ve karar verin.",
+  "Abra o contato, confira o que o cliente escreveu e decida se troca o e-mail.": "Kişiyi açın, müşterinin ne yazdığını kontrol edin ve e-postayı değiştirip değiştirmeyeceğinize karar verin."
 }

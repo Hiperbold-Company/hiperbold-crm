@@ -132,6 +132,8 @@ export const KIND_LABEL = {
   // Diz o que o CONTATO não soube: o horário dele mudou pela ligação e o aviso
   // não chegou — a remarcação por voz confia no número, e o aviso é a contramedida.
   aviso_de_remarcacao_nao_entregue: "Aviso de remarcação não entregue",
+  // O e-mail NÃO vai no rótulo: a decisão (e o dado) ficam na ficha do contato.
+  troca_de_email_proposta: "Troca de e-mail proposta pela IA",
   other: "Aviso do assistente",
 } as const satisfies Record<InboxKind, string>;
 
