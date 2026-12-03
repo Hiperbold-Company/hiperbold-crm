@@ -115035,6 +115035,27 @@ end; $$;
 revoke all on function public.fn_upsert_wa_contact(uuid, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.fn_upsert_wa_contact(uuid, text, text, text, text, text) to service_role;
 
+-- ---- vínculo da tarefa do fluxo (migration 1087) ----
+-- Espelho de supabase/migrations/20261203230000_1087_vinculo_da_tarefa_do_fluxo.sql
+-- (porte da 9618 do oficial, #5345). A tarefa criada pelo nó `internal_task`
+-- aponta para a EXECUÇÃO do fluxo (FK, on delete set null: a tarefa sobrevive,
+-- perde só o vínculo) e para o nó do grafo que a criou. A condição
+-- `task_status` busca por igualdade. Nulo = tarefa sem origem de fluxo — a
+-- condição responde FALSO. `source_kind` (migration 0464) não é tocado.
+alter table public.crm_tasks
+  add column if not exists followup_enrollment_id uuid
+    references public.followup_enrollments(id) on delete set null,
+  add column if not exists followup_node_id text;
+
+comment on column public.crm_tasks.followup_enrollment_id is
+  'Execução do fluxo de follow-up que criou a tarefa pelo nó internal_task (#5345). Nulo = tarefa sem origem de fluxo, ou execução já apagada.';
+comment on column public.crm_tasks.followup_node_id is
+  'Id do nó internal_task, dentro do grafo do fluxo, que criou a tarefa (#5345). Nulo nas tarefas sem origem de fluxo.';
+
+create index if not exists crm_tasks_followup_enrollment_idx
+  on public.crm_tasks (organization_id, followup_enrollment_id, followup_node_id)
+  where followup_enrollment_id is not null;
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria

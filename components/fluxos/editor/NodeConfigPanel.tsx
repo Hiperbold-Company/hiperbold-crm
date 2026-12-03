@@ -18,6 +18,7 @@ import { ActionForm } from "./forms/ActionForm";
 import { ClassifyForm } from "./forms/ClassifyForm";
 import { CollectForm } from "./forms/CollectForm";
 import { ConditionForm } from "./forms/ConditionForm";
+import type { TarefaAnterior } from "@/lib/followup/tarefas-anteriores";
 import { EndForm } from "./forms/EndForm";
 import { InternalTaskForm } from "./forms/InternalTaskForm";
 import { MatchReplyForm } from "./forms/MatchReplyForm";
@@ -46,6 +47,8 @@ interface Props {
   onDelete: () => void;
   /** Ramos deste nó que já têm aresta — quem sabe isso é o canvas, que é dono do grafo. */
   ramosLigados?: string[];
+  /** Os passos «criar tarefa» antes deste nó, para a regra «Tarefa criada neste fluxo» (#5345). */
+  tarefasAnteriores?: TarefaAnterior[];
   /** Superfície do fluxo — o roteiro de atendimento tem Início e Fim próprios. */
   surface?: FollowupFlowSurface;
   /** O fluxo aberto: o Fim do roteiro não oferece encadear nele mesmo. */
@@ -75,6 +78,7 @@ export function NodeConfigPanel({
   onChange,
   onDelete,
   ramosLigados,
+  tarefasAnteriores,
   surface = "followup",
   flowId,
   settings,
@@ -223,6 +227,7 @@ export function NodeConfigPanel({
             config={node.data.config as ConfigOf<"condition">}
             onChange={(config) => onChange({ config })}
             ramosLigados={ramosLigados}
+            tarefasAnteriores={tarefasAnteriores}
           />
         )}
         {type === "ai_classify" && (

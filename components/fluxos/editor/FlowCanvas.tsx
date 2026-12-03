@@ -75,6 +75,7 @@ import { ConversaNode } from "./nodes/ConversaNode";
 import { SuperficieDoFluxoProvider } from "./SuperficieDoFluxo";
 import { respostasAntesDe } from "./forms/automacao/respostas";
 import { regraDeAutomacaoEmBranco } from "./forms/automacao/CondicaoAutomacaoForm";
+import { tarefasAnteriores } from "@/lib/followup/tarefas-anteriores";
 
 const EMPTY_GRAPH: FlowGraph = { nodes: [], edges: [] };
 const DND_MIME = "application/x-followup-node-type";
@@ -245,6 +246,14 @@ function FlowCanvasInner({ flowId, initialData }: Props) {
       .map((e) => branchIdForCondition(source, e.data?.condition ?? { type: "always" }))
       .filter((id): id is string => id !== null);
   }, [selectedNode, edges]);
+
+  // Os passos «criar tarefa» ANTES do nó selecionado (#5345): o que a regra
+  // «Tarefa criada neste fluxo» pode escolher. O mesmo helper do publish, para a
+  // lista da tela e a recusa medirem a mesma coisa.
+  const tarefasDoSelecionado = useMemo(
+    () => (selectedNode?.type === "condition" ? tarefasAnteriores(liveGraph, selectedNode.id) : []),
+    [selectedNode, liveGraph],
+  );
 
   // As respostas (`{{resposta.<chave>}}`) que os blocos de conversa ANTES do
   // selecionado deixam — o formulário as oferece como variável.
@@ -531,6 +540,7 @@ function FlowCanvasInner({ flowId, initialData }: Props) {
                 onChange={(patch) => updateNodeData(selectedNode.id, patch)}
                 onDelete={() => deleteNode(selectedNode.id)}
                 ramosLigados={ramosLigadosDoSelecionado}
+                tarefasAnteriores={tarefasDoSelecionado}
                 surface={surface}
                 flowId={flowId}
                 settings={settings}

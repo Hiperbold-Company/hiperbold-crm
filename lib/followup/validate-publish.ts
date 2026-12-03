@@ -42,6 +42,7 @@ import type { OutboundInteractive } from '../channels/types';
 import { CUSTO_NO_MOTOR, TETO_DE_PASSOS_DO_MOTOR } from './custo-no-motor';
 import { horarioDaEsperaValido } from './espera-no-horario';
 import { horaValida } from '../automacoes/plano-de-tempo';
+import { tarefasAnteriores } from './tarefas-anteriores';
 
 /**
  * Structural publish validator for follow-up flow graphs.
@@ -1425,7 +1426,8 @@ function conferirTags(
 function conferirRegras(
   node: Extract<FlowNode, { type: 'condition' }>,
   contexto: ContextoDoPublish,
-  errors: PublishValidationError[]
+  errors: PublishValidationError[],
+  graph: FlowGraph,
 ): void {
   node.config.checks.forEach((check, i) => {
     const regra = `Regra ${i + 1}`;
@@ -1482,6 +1484,39 @@ function conferirRegras(
           ...ancora,
           code: 'check_value_not_number',
           message: `${regra}: o prazo em dias é um número de 0 para cima (0 inclui hoje).`,
+        });
+      }
+      return;
+    }
+
+    // A TAREFA DO FLUXO (#5345): `key` é o nó «criar tarefa» que cria a tarefa,
+    // e ele precisa vir ANTES desta condição — a mesma lista que o seletor da
+    // tela oferece (`tarefasAnteriores`). Sem nó, ou com um nó apagado ou que
+    // só roda depois, a regra publicaria sempre falsa e o envio que ela deveria
+    // barrar sairia calado.
+    if (check.field === 'task_status') {
+      const no = (check.key ?? '').trim();
+      if (no === '') {
+        errors.push({
+          ...ancora,
+          code: 'empty_check_value',
+          message: `${regra}: escolha qual tarefa do fluxo esta regra consulta.`,
+        });
+        return;
+      }
+      if (!tarefasAnteriores(graph, node.id).some((t) => t.id === no)) {
+        errors.push({
+          ...ancora,
+          code: 'empty_check_value',
+          message: `${regra}: a tarefa escolhida não é mais um passo «Criar tarefa» antes desta condição (foi apagada ou movida para depois) — escolha outra.`,
+        });
+        return;
+      }
+      if (valor !== 'sim' && valor !== 'nao') {
+        errors.push({
+          ...ancora,
+          code: 'empty_check_value',
+          message: `${regra}: escolha se a tarefa “foi concluída” ou “não foi concluída”.`,
         });
       }
       return;
@@ -1746,7 +1781,7 @@ export function validateFlowForPublish(
   }
 
   for (const node of [...nodes].sort(byId)) {
-    if (node.type === 'condition') conferirRegras(node, contexto, errors);
+    if (node.type === 'condition') conferirRegras(node, contexto, errors, graph);
   }
 
   // Blocos de conversa: cada OPÇÃO da mensagem leva a algum lugar (a escolha
