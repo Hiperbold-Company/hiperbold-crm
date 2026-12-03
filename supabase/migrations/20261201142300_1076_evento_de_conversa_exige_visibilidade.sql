@@ -1,4 +1,4 @@
--- manifest: **Evento de conversa, mensagem e contato pedido por login exige enxergar o alvo.** `emit_event` (e o `fn_log_event`, que delega a ele) passa a recusar com 42501 (`conversation_event_not_visible`) o `conversation.*` e o `ai.handoff_resolved` para conversa que quem tem login não vê (`fn_can_view_conversation` ou participante ativo, a régua de `conversations_select`), o `message.*` para mensagem de outra organização ou de conversa fora da visão, e o `contact.*` para contato de outra organização (`entity_id` qualquer que seja o kind, mais `payload.conversation_id`, `payload.message_id` e `payload.contact_id`; inexistente e de outra empresa recusam igual; `contact.deleted`, que sai depois de apagar, ignora id que não é desta organização). Exceção estreita: `conversation.transferred` passa quando a última atribuição da conversa foi gravada por quem chama, como transferência, há no máximo 2 minutos (a rota emite pela sessão depois de transferir). `ai_agent.dispatch_requested`, `ai.handoff_triggered`, `media.persist_requested` e `media.derive_requested` viram reservados ao servidor. Sem sessão e emissão nascida de gatilho não mudam; a regra de `lead.*`/`appointment.*` da 1071 fica igual. Prova em `tests/invariants/evento-de-conversa-exige-visibilidade.test.ts`.
+-- manifest: **Evento de conversa, mensagem e contato pedido por login exige enxergar o alvo.** `emit_event` (e o `fn_log_event`, que delega a ele) passa a recusar com 42501 (`conversation_event_not_visible`) o `conversation.*` e o `ai.handoff_resolved` para conversa que quem tem login não vê (`fn_can_view_conversation` ou participante ativo, a régua de `conversations_select`), o `message.*` para mensagem de outra organização ou de conversa fora da visão, e o `contact.*` para contato de outra organização (`entity_id` qualquer que seja o kind, mais `payload.conversation_id`, `payload.message_id` e `payload.contact_id`; inexistente e de outra empresa recusam igual; `contact.deleted`, que sai depois de apagar, não confere o contato; fora de `contact.*`, `payload.contact_id` tem de ser o contato da conversa conferida). Exceção estreita: `conversation.transferred` passa quando a última atribuição da conversa foi gravada por quem chama, como transferência, há no máximo 2 minutos (a rota emite pela sessão depois de transferir). `ai_agent.dispatch_requested`, `ai.handoff_triggered`, `media.persist_requested` e `media.derive_requested` viram reservados ao servidor. Sem sessão e emissão nascida de gatilho não mudam; a regra de `lead.*`/`appointment.*` da 1071 fica igual. Prova em `tests/invariants/evento-de-conversa-exige-visibilidade.test.ts`.
 -- 1076 — evento de conversa, mensagem e contato pedido por login exige enxergar o alvo.
 --
 -- Base do `emit_event`: a ÚLTIMA definição no fork, a da 1071 (`evento_de_negocio_exige_visibilidade`).
@@ -277,8 +277,15 @@ begin
   --     conferido.
   --   * Inexistente, de outra empresa ou fora da visão recusa com a MESMA mensagem e o MESMO hint.
   --     Sem alvo identificável recusa.
-  --   * `contact.deleted` sai DEPOIS de apagar (rota e lote): id que não é contato desta
-  --     organização é ignorado, como o `lead.bulk_deleted` (inexistente e de outra empresa, igual).
+  --   * `contact.deleted` sai DEPOIS de apagar (rota e lote) e por isso NÃO confere o contato: o
+  --     id costuma já não existir. Contato que ainda existe nesta organização passaria de qualquer
+  --     forma; id que não é desta organização (inexistente ou de outra empresa, igual) é aceito
+  --     sem efeito, como no `lead.bulk_deleted`. A conversa do `payload.conversation_id` segue
+  --     conferida.
+  --   * Fora de `contact.*`, `payload.contact_id`, quando vem, tem de ser o contato da conversa (e
+  --     da mensagem) conferida: o consumidor de `ai.handoff_resolved` retomava o follow-up pausado
+  --     do contato do payload, então a conversa própria com o contato do cliente de um colega
+  --     reativava o follow-up desse cliente.
   --   * Exceção única e estreita: `conversation.transferred`. A rota de transferência emite pela
   --     sessão DEPOIS de `fn_conversation_assign`, quando quem transferiu já pode não enxergar a
   --     conversa. Ela passa quando a ÚLTIMA linha de `conversation_assignment_events` daquela
@@ -354,6 +361,7 @@ begin
           using errcode='42501',
                 hint = 'emit_event: evento de contato pedido por login precisa identificar o contato';
       end if;
+      -- `contact.deleted`: sem conferência do contato (ver o cabeçalho do bloco).
       if p_event_type <> 'contact.deleted' then
         select count(*) into v_vistos
           from public.contacts k
@@ -408,6 +416,32 @@ begin
                      order by e.created_at desc, e.id desc
                      limit 1), false)));
       if v_vistos <> cardinality(v_conversas) then
+        raise exception 'conversation_event_not_visible'
+          using errcode='42501',
+                hint = 'emit_event: quem tem login só emite evento de conversa, mensagem ou contato para o que enxerga na organização';
+      end if;
+    end if;
+
+    if p_event_type not like 'contact.%'
+       and coalesce(p_payload,'{}'::jsonb) ? 'contact_id'
+       and jsonb_typeof(p_payload->'contact_id') <> 'null' then
+      if jsonb_typeof(p_payload->'contact_id') <> 'string'
+         or (p_payload->>'contact_id') !~ v_uuid then
+        raise exception 'conversation_event_not_visible'
+          using errcode='42501',
+                hint = 'emit_event: payload.contact_id não é um contato válido';
+      end if;
+      if (cardinality(v_conversas) = 0 and cardinality(v_mensagens) = 0)
+         or exists (
+              select 1 from public.conversations c
+               where c.organization_id = v_org_id
+                 and c.id = any(v_conversas)
+                 and c.contact_id is distinct from (p_payload->>'contact_id')::uuid)
+         or exists (
+              select 1 from public.messages m
+               where m.organization_id = v_org_id
+                 and m.id = any(v_mensagens)
+                 and m.contact_id is distinct from (p_payload->>'contact_id')::uuid) then
         raise exception 'conversation_event_not_visible'
           using errcode='42501',
                 hint = 'emit_event: quem tem login só emite evento de conversa, mensagem ou contato para o que enxerga na organização';

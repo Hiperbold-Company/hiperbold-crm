@@ -239,6 +239,48 @@ describe("1076 — empresa em modo own: conversation.* só para conversa que o a
   });
 });
 
+describe("1076 — payload.contact_id fora de contact.* é o contato da conversa conferida", () => {
+  it("ai.handoff_resolved com a conversa própria e o contato do cliente de B — 42501", () => {
+    // O consumidor retomava o follow-up pausado do contato do payload: a conversa de A com o
+    // contato de B reativaria o follow-up do cliente que está com o colega.
+    const erro = erroDe(() =>
+      comoLogin(
+        AGENT_A,
+        emite(
+          "ai.handoff_resolved",
+          "conversation",
+          CONV_A,
+          `{"conversation_id":"${CONV_A}","contact_id":"${CONTATO_B}"}`,
+        ),
+      ),
+    );
+    expect(erro, "emitiu handoff resolvido com o contato de outra conversa").not.toBeNull();
+    expect(erro).toContain("conversation_event_not_visible");
+  });
+
+  it("CONTROLE: ai.handoff_resolved com o contato da própria conversa (a forma do emissor real) passa", () => {
+    expect(
+      comoLogin(
+        AGENT_A,
+        emite(
+          "ai.handoff_resolved",
+          "conversation",
+          CONV_A,
+          `{"conversation_id":"${CONV_A}","contact_id":"${CONTATO_A}"}`,
+        ),
+      ),
+    ).toContain("EMITIU:");
+  });
+
+  it("message.sent com a mensagem própria e o contato de B no payload — 42501", () => {
+    expect(
+      erroDe(() =>
+        comoLogin(AGENT_A, emite("message.sent", "message", MSG_A, `{"contact_id":"${CONTATO_B}"}`)),
+      ),
+    ).toContain("conversation_event_not_visible");
+  });
+});
+
 describe("1076 — message.* confere a mensagem e a conversa dela", () => {
   it("agent A emite message.sent para a mensagem da conversa de B — 42501", () => {
     expect(erroDe(() => comoLogin(AGENT_A, emite("message.sent", "message", MSG_B)))).toContain(

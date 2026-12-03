@@ -629,10 +629,15 @@ async function reactToHandoffClose(
   clock: () => Date,
   row: EventRow,
 ): Promise<ReactivitySummary> {
+  // O contato sai SEMPRE da conversa do evento quando ela vem (1076): o
+  // `payload.contact_id` é dado de quem emitiu, e um `ai.handoff_resolved` com a
+  // conversa de um atendente e o contato do cliente de um colega reativaria o
+  // follow-up pausado desse cliente. O banco já recusa a combinação para quem tem
+  // login; aqui é a defesa em profundidade. Sem conversa, vale o payload.
   const conversationId = strOrNull(row.payload.conversation_id);
-  const contactId =
-    strOrNull(row.payload.contact_id) ??
-    (conversationId ? await db.loadConversationContactId(row.organization_id, conversationId) : null);
+  const contactId = conversationId
+    ? await db.loadConversationContactId(row.organization_id, conversationId)
+    : strOrNull(row.payload.contact_id);
   if (!contactId) return { matched: false, reacted: 0 };
 
   const live = await db.loadLiveEnrollmentsForContact(row.organization_id, contactId);
