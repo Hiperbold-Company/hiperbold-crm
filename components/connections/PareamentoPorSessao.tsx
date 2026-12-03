@@ -9,6 +9,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDosDialogos } from "@/lib/redesign/dialogos";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
+import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { ArrowsClockwise, CheckCircle, CircleNotch } from "@/lib/ui/icons";
 import { PairingOptions } from "./PairingOptions";
 
@@ -25,6 +26,19 @@ import { PairingOptions } from "./PairingOptions";
 /** `padrao` chega já traduzido: o literal fica em cada chamada, onde a cerca de i18n o lê. */
 function errMsg(err: unknown, padrao: string, t: (texto: string) => string): string {
   return err instanceof ApiError && err.message ? t(err.message) : padrao;
+}
+
+/**
+ * O transporte respondeu, mas o CRM não gravou o estado da conexão: a rota devolve
+ * `connection_sync_failed` com o texto próprio pedindo o ID. O apresentador padrão
+ * põe esse ID na segunda linha do toast; os demais erros mantêm o fallback de cada entrada.
+ */
+export function mostrarErroDeConexao(err: unknown, padrao: string, t: (texto: string) => string): void {
+  if (err instanceof ApiError && err.code === "connection_sync_failed") {
+    showApiError(err);
+    return;
+  }
+  toast.error(errMsg(err, padrao, t));
 }
 
 export function PareamentoPorSessao({
@@ -138,7 +152,7 @@ export function PareamentoPorSessao({
                 await onForcePair(sessionId);
                 setStatus("STARTING");
               } catch (err) {
-                toast.error(errMsg(err, t("Não foi possível gerar um novo QR."), t));
+                mostrarErroDeConexao(err, t("Não foi possível gerar um novo QR."), t);
               } finally {
                 setPairing(false);
               }
@@ -235,7 +249,7 @@ export function ReconectarPorSessao({
       await apiClient.post(rota, {});
       setAberto(true);
     } catch (err) {
-      toast.error(errMsg(err, t("Não foi possível reconectar."), t));
+      mostrarErroDeConexao(err, t("Não foi possível reconectar."), t);
     } finally {
       setOcupado(false);
     }

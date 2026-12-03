@@ -227,6 +227,6 @@ describe("#3008 — cada módulo tem nome traduzível", () => {
   it("o rótulo é o título que o bloco desenha — a escolha tem o nome da tela", () => {
     expect(ROTULO_DO_MODULO.acervo).toBe("Acervo");
     expect(ROTULO_DO_MODULO.demandas).toBe("Demandas abertas");
-    expect(ROTULO_DO_MODULO["tags-da-conversa"]).toBe("Tags da conversa");
+    expect(ROTULO_DO_MODULO["tags-da-conversa"]).toBe("Tags só desta conversa");
   });
 });

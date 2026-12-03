@@ -1873,6 +1873,11 @@ export const AUDIT_ACTIONS = [
   // chave nem o endereço entram no metadata: só o fato e os campos tocados.
   "org.resend_account_connected",
   "org.resend_account_disconnected",
+
+  // A cópia única das etiquetas de conversa para o contato (migration 1048,
+  // "no chat, a etiqueta vai para o contato"). Uma linha por instalação, com
+  // as contagens; é também a marca que impede a cópia de rodar de novo.
+  "contact.etiquetas_da_conversa_levadas_ao_contato",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

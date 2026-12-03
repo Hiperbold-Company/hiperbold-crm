@@ -23,10 +23,17 @@ interface Props {
   conversationId: string;
   orgId: string;
   tags: string[];
+  /**
+   * "No chat, a etiqueta vai para o contato" (decisão de 01/12/2026): no painel
+   * do chat a caixa principal é a da PESSOA (`ContactTagsEditor`), e esta vira
+   * opção secundária — recolhida, com o rótulo "Tags só desta conversa" e a
+   * contagem à vista. Sem a prop, o editor de sempre (título e campo abertos).
+   */
+  recolhido?: boolean;
 }
 
 /** G3-05: aplica/remove tags de atendimento na conversa, com sugestão canônica. */
-export function ConversationTagsEditor({ conversationId, orgId, tags }: Props) {
+export function ConversationTagsEditor({ conversationId, orgId, tags, recolhido = false }: Props) {
   const t = useT();
   const [draft, setDraft] = useState("");
   // Issue #2718 — tom escolhido ANTES do "+": a etiqueta nasce colorida.
@@ -108,12 +115,8 @@ export function ConversationTagsEditor({ conversationId, orgId, tags }: Props) {
   // o texto não casa com nenhuma existente: `null` = não há o que criar.
   const nova = opcaoDeCriar({ conhecidas, selecionadas: tags, digitado: draft });
 
-  return (
-    <section>
-      <h3 className="text-xs font-semibold text-text">
-        {t("Tags da conversa")}
-      </h3>
-
+  const corpo = (
+    <>
       <div className="mt-2 flex flex-wrap gap-1">
         {tags.length > 0 ? (
           tags.map((tag) => (
@@ -233,6 +236,31 @@ export function ConversationTagsEditor({ conversationId, orgId, tags }: Props) {
           disabled={mutation.isPending}
         />
       ) : null}
+    </>
+  );
+
+  if (recolhido) {
+    return (
+      <details data-testid="inbox-tags-so-da-conversa" className="group">
+        {/* py-3.5 no celular: 44px de alvo de toque (A-8); compacto no desktop. */}
+        <summary className="cursor-pointer select-none py-3.5 text-xs text-muted-foreground hover:text-text lg:py-0">
+          {t("Tags só desta conversa")}
+          {tags.length > 0 ? ` (${tags.length})` : null}
+        </summary>
+        <p className="mt-1 text-2xs text-muted-foreground">
+          {t("Ficam só nesta conversa: não vão para o contato e não disparam automações.")}
+        </p>
+        {corpo}
+      </details>
+    );
+  }
+
+  return (
+    <section>
+      <h3 className="text-xs font-semibold text-text">
+        {t("Tags da conversa")}
+      </h3>
+      {corpo}
     </section>
   );
 }

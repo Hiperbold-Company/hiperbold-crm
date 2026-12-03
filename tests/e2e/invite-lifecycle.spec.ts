@@ -220,7 +220,8 @@ test.describe("ciclo de vida do convite (ponta a ponta + adversarial)", () => {
 
     await page.goto("/app/settings/billing");
     await page.waitForURL(/\/403/);
-    await expect(page.getByRole("heading", { name: /403/ })).toBeVisible();
+    // Novo visual (fora do /app): o código está no rótulo acima do título.
+    await expect(page.getByText(/403 — Sem permissão/)).toBeVisible();
 
     await page.goto("/app/settings/api-tokens");
     await page.waitForURL(/\/403/);

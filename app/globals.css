@@ -12249,6 +12249,12 @@
   [data-redesign="ligado"] [data-slot="input"][data-rd-campanha="intervalo-campo"] {
     height: 44px;
   }
+  /* O diálogo da troca: 16px de cada lado e o mesmo raio do computador (o padrão
+     do celular é largura cheia e canto reto). */
+  [data-redesign="ligado"] [data-slot="alert-dialog-content"]:has(> [data-rd-dialogos="lista"]) {
+    width: calc(100% - 32px);
+    border-radius: 14px;
+  }
 }
 /* redesign: campanha com imagem — fim ─────────────────────── */
 
