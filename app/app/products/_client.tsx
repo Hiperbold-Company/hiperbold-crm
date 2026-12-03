@@ -232,6 +232,7 @@ export function ProdutosClient({
   urlsDasFotos,
   podeEditar,
   textos,
+  fonteDoFeed = null,
 }: {
   /** A página atual, já filtrada no servidor (ver `lib/catalogo/busca-da-tela.ts`). */
   inicial: Produto[];
@@ -243,6 +244,8 @@ export function ProdutosClient({
   urlsDasFotos: Record<string, string>;
   podeEditar: boolean;
   textos: Textos;
+  /** A seção do módulo `catalogo_por_feed`; `null` sem o módulo instalado e ativo. */
+  fonteDoFeed?: React.ReactNode;
 }) {
   const t = useT();
   const router = useRouter();
@@ -352,6 +355,8 @@ export function ProdutosClient({
         <h1 className="text-2xl font-semibold">{textos.titulo}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{textos.subtitulo}</p>
       </header>
+
+      {fonteDoFeed}
 
       <div className="mb-4 flex items-center gap-3">
         <input
