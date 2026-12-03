@@ -146,6 +146,10 @@ describe("close — 'Devolver ao automático ao fechar' (o padrão marcado)", ()
     const [deps, input] = vi.mocked(devolverAtendimentoAoAgente).mock.calls[0]!;
     expect(deps.organizationId).toBe(ORG);
     expect(deps.actor).toEqual({ type: "user", id: ATENDENTE, role: "agent" });
+    // A autorização vai pela SESSÃO (o client do request), e o serviço só entra
+    // depois do release com recibo — empresa "só os meus" (ver retomada.ts).
+    expect(deps.supabase).toBe(await vi.mocked(createClient).mock.results[0]!.value);
+    expect(deps.servico).toBe(createAdminClient);
     expect(input).toEqual({ conversationId: CONVERSA, expectedAssignee: null });
     // Nenhuma origem automática: quem devolveu foi a pessoa, no gesto de fechar.
     expect(input.origem).toBeUndefined();

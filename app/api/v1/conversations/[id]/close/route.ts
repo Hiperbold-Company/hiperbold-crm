@@ -200,6 +200,8 @@ async function devolverAntesDeFechar(deps: {
       organizationId: deps.organizationId,
       actor: deps.actor,
       requestId: deps.requestId,
+      // Mesmo motivo do `reactivate-bot`: depois do release pela sessão, serviço.
+      servico: createAdminClient,
     },
     { conversationId: deps.conversationId, expectedAssignee: deps.expectedAssignee },
   );
