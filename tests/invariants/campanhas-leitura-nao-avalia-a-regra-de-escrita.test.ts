@@ -290,11 +290,29 @@ describe("1089 (porte da 9612) — a leitura das tabelas de campanha não paga a
       select set_config('request.jwt.claims', '{"sub":"${MANAGER_A}"}', false);
       select count(*) from public.campaign_templates where organization_id = '${ORG_A}';
       commit;`;
-    const contagem = dados(ddl).filter((l) => /^\d+$/.test(l)).at(-1);
-    expect(contagem).toBe(String(LINHAS));
-    const chamadas = Number(
-      noBanco(`select coalesce(sum(calls), 0) from pg_stat_user_functions where funcname = 'fn_role_at_least';`),
-    );
-    expect(chamadas).toBeGreaterThanOrEqual(LINHAS);
+    // A sabotagem faz commit (o contador de funções só flui assim): a policy
+    // original volta no finally, senão os outros arquivos herdam uma `for all`.
+    const restaura = `
+      drop policy if exists campaign_templates_write on public.campaign_templates;
+      create policy campaign_templates_write on public.campaign_templates
+        for update using (
+          (select public.fn_is_platform_admin_full())
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'manager'))
+        ) with check (
+          (select public.fn_is_platform_admin_full())
+    or ((organization_id in (select public.fn_user_org_ids()))
+        and public.fn_role_at_least(organization_id, 'manager'))
+        );`;
+    try {
+      const contagem = dados(ddl).filter((l) => /^\d+$/.test(l)).at(-1);
+      expect(contagem).toBe(String(LINHAS));
+      const chamadas = Number(
+        noBanco(`select coalesce(sum(calls), 0) from pg_stat_user_functions where funcname = 'fn_role_at_least';`),
+      );
+      expect(chamadas).toBeGreaterThanOrEqual(LINHAS);
+    } finally {
+      noBanco(restaura);
+    }
   });
 });

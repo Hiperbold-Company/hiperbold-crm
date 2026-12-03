@@ -5748,7 +5748,6 @@ alter table public.automation_rules enable row level security;
 alter table public.automation_rule_runs enable row level security;
 
 drop policy if exists "webhook_sources_select" on public.webhook_sources;
-drop policy if exists "webhook_sources_manager_write" on public.webhook_sources;
 
 create policy "webhook_sources_select" on public.webhook_sources
   for select using (
@@ -5756,7 +5755,7 @@ create policy "webhook_sources_select" on public.webhook_sources
     or public.fn_is_platform_admin()
   );
 
--- `webhook_sources_manager_write` não nasce aqui desde a 1095: a escrita é por comando, no bloco da 1095 do apêndice.
+-- `webhook_sources_manager_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1095 do apêndice.
 
 drop policy if exists "automation_rules_select" on public.automation_rules;
 drop policy if exists "automation_rules_manager_write" on public.automation_rules;
@@ -12094,7 +12093,6 @@ alter table public.org_guardrail_layers enable row level security;
 -- então o `update.sh` de um clone que parou na 0142 fica correto sem passo manual.
 drop policy if exists tenant_isolation_org_guardrail_layers_all on public.org_guardrail_layers;
 drop policy if exists org_guardrail_layers_select on public.org_guardrail_layers;
-drop policy if exists org_guardrail_layers_admin_write on public.org_guardrail_layers;
 
 create policy org_guardrail_layers_select on public.org_guardrail_layers
   for select using (
@@ -12102,7 +12100,7 @@ create policy org_guardrail_layers_select on public.org_guardrail_layers
     or public.fn_is_platform_admin()
   );
 
--- `org_guardrail_layers_admin_write` não nasce aqui desde a 1095: a escrita é por comando, no bloco da 1095 do apêndice.
+-- `org_guardrail_layers_admin_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1095 do apêndice.
 
 revoke all on public.org_guardrail_layers from anon;
 
@@ -12642,8 +12640,7 @@ create policy tenant_isolation_ai_agents_select on public.ai_agents
     organization_id in (select public.fn_user_org_ids()) or public.fn_is_platform_admin()
   );
 
-drop policy if exists tenant_isolation_ai_agents_write on public.ai_agents;
--- `tenant_isolation_ai_agents_write` não nasce aqui desde a 1088: a escrita é por comando, no bloco da 1088 do apêndice.
+-- `tenant_isolation_ai_agents_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1088 do apêndice.
 
 -- ---- versões de agente ----
 drop policy if exists tenant_isolation_ai_agent_versions_all on public.ai_agent_versions;
@@ -12652,8 +12649,7 @@ drop policy if exists tenant_isolation_ai_agent_versions_select on public.ai_age
 create policy tenant_isolation_ai_agent_versions_select on public.ai_agent_versions
   for select using (organization_id in (select public.fn_user_org_ids()));
 
-drop policy if exists tenant_isolation_ai_agent_versions_write on public.ai_agent_versions;
--- `tenant_isolation_ai_agent_versions_write` não nasce aqui desde a 1088: a escrita é por comando, no bloco da 1088 do apêndice.
+-- `tenant_isolation_ai_agent_versions_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1088 do apêndice.
 
 -- ---- orçamento de IA ----
 drop policy if exists tenant_isolation_ai_budgets_all on public.ai_budgets;
@@ -12664,8 +12660,7 @@ create policy tenant_isolation_ai_budgets_select on public.ai_budgets
     organization_id in (select public.fn_user_org_ids()) or public.fn_is_platform_admin()
   );
 
-drop policy if exists tenant_isolation_ai_budgets_write on public.ai_budgets;
--- `tenant_isolation_ai_budgets_write` não nasce aqui desde a 1088: a escrita é por comando, no bloco da 1088 do apêndice.
+-- `tenant_isolation_ai_budgets_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1088 do apêndice.
 
 -- ---- roteadores de IA ----
 drop policy if exists tenant_isolation_ai_routers_all on public.ai_routers;
@@ -12674,8 +12669,7 @@ drop policy if exists tenant_isolation_ai_routers_select on public.ai_routers;
 create policy tenant_isolation_ai_routers_select on public.ai_routers
   for select using (organization_id in (select public.fn_user_org_ids()));
 
-drop policy if exists tenant_isolation_ai_routers_write on public.ai_routers;
--- `tenant_isolation_ai_routers_write` não nasce aqui desde a 1088: a escrita é por comando, no bloco da 1088 do apêndice.
+-- `tenant_isolation_ai_routers_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1088 do apêndice.
 
 drop policy if exists tenant_isolation_ai_router_members_all on public.ai_router_members;
 
@@ -12683,8 +12677,7 @@ drop policy if exists tenant_isolation_ai_router_members_select on public.ai_rou
 create policy tenant_isolation_ai_router_members_select on public.ai_router_members
   for select using (organization_id in (select public.fn_user_org_ids()));
 
-drop policy if exists tenant_isolation_ai_router_members_write on public.ai_router_members;
--- `tenant_isolation_ai_router_members_write` não nasce aqui desde a 1088: a escrita é por comando, no bloco da 1088 do apêndice.
+-- `tenant_isolation_ai_router_members_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1088 do apêndice.
 
 drop policy if exists tenant_isolation_ai_purpose_bindings_all on public.ai_purpose_bindings;
 
@@ -12692,8 +12685,7 @@ drop policy if exists tenant_isolation_ai_purpose_bindings_select on public.ai_p
 create policy tenant_isolation_ai_purpose_bindings_select on public.ai_purpose_bindings
   for select using (organization_id in (select public.fn_user_org_ids()));
 
-drop policy if exists tenant_isolation_ai_purpose_bindings_write on public.ai_purpose_bindings;
--- `tenant_isolation_ai_purpose_bindings_write` não nasce aqui desde a 1088: a escrita é por comando, no bloco da 1088 do apêndice.
+-- `tenant_isolation_ai_purpose_bindings_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1088 do apêndice.
 
 -- ---- credenciais de provedor de IA: remover a superfície, não negociá-la ----
 --
@@ -12711,8 +12703,7 @@ drop policy if exists tenant_isolation_ai_purpose_bindings_write on public.ai_pu
 drop policy if exists tenant_isolation_ai_provider_credentials_select on public.ai_provider_credentials;
 drop policy if exists tenant_isolation_ai_provider_credentials_modify on public.ai_provider_credentials;
 
-drop policy if exists tenant_isolation_ai_provider_credentials_write on public.ai_provider_credentials;
--- `tenant_isolation_ai_provider_credentials_write` não nasce aqui desde a 1088: a escrita é por comando, no bloco da 1088 do apêndice.
+-- `tenant_isolation_ai_provider_credentials_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1088 do apêndice.
 
 -- O SELECT sai por COLUNA, não pela tabela inteira, e a razão é a view:
 -- `ai_provider_credentials_safe` é `security_invoker=true` — de propósito, para
@@ -15935,8 +15926,7 @@ create policy calendar_event_types_select on public.calendar_event_types
   for select using (
     (organization_id in (select public.fn_user_org_ids())) or public.fn_is_platform_admin()
   );
-drop policy if exists calendar_event_types_write on public.calendar_event_types;
--- `calendar_event_types_write` não nasce aqui desde a 1094: a escrita é por comando, no bloco da 1094 do apêndice.
+-- `calendar_event_types_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1094 do apêndice.
 revoke all on public.calendar_event_types from anon;
 
 -- ─── os compromissos: a operação do dia ───────────────────────────────────
@@ -15955,8 +15945,7 @@ create policy calendar_availability_exceptions_select on public.calendar_availab
   for select using (
     (organization_id in (select public.fn_user_org_ids())) or public.fn_is_platform_admin()
   );
-drop policy if exists calendar_availability_exceptions_write on public.calendar_availability_exceptions;
--- `calendar_availability_exceptions_write` não nasce aqui desde a 1094: a escrita é por comando, no bloco da 1094 do apêndice.
+-- `calendar_availability_exceptions_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1094 do apêndice.
 revoke all on public.calendar_availability_exceptions from anon;
 
 -- ─── os calendários da conexão: herdam o escopo do pai ────────────────────
@@ -17070,8 +17059,7 @@ create policy tenant_isolation_ai_knowledge_sources_select on public.ai_knowledg
     organization_id in (select public.fn_user_org_ids()) or public.fn_is_platform_admin()
   );
 
-drop policy if exists tenant_isolation_ai_knowledge_sources_write on public.ai_knowledge_sources;
--- `tenant_isolation_ai_knowledge_sources_write` não nasce aqui desde a 1088: a escrita é por comando, no bloco da 1088 do apêndice.
+-- `tenant_isolation_ai_knowledge_sources_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1088 do apêndice.
 
 drop policy if exists tenant_isolation_ai_faq_items_all on public.ai_faq_items;
 
@@ -17079,8 +17067,7 @@ drop policy if exists tenant_isolation_ai_faq_items_select on public.ai_faq_item
 create policy tenant_isolation_ai_faq_items_select on public.ai_faq_items
   for select using (organization_id in (select public.fn_user_org_ids()));
 
-drop policy if exists tenant_isolation_ai_faq_items_write on public.ai_faq_items;
--- `tenant_isolation_ai_faq_items_write` não nasce aqui desde a 1088: a escrita é por comando, no bloco da 1088 do apêndice.
+-- `tenant_isolation_ai_faq_items_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1088 do apêndice.
 
 drop policy if exists tenant_isolation_ai_kbv_all on public.ai_knowledge_versions;
 
@@ -17090,8 +17077,7 @@ create policy tenant_isolation_ai_kbv_select on public.ai_knowledge_versions
     organization_id in (select public.fn_user_org_ids()) or public.fn_is_platform_admin()
   );
 
-drop policy if exists tenant_isolation_ai_kbv_write on public.ai_knowledge_versions;
--- `tenant_isolation_ai_kbv_write` não nasce aqui desde a 1088: a escrita é por comando, no bloco da 1088 do apêndice.
+-- `tenant_isolation_ai_kbv_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1088 do apêndice.
 
 drop policy if exists tenant_isolation_ai_chunks_all on public.ai_chunks;
 
@@ -17101,8 +17087,7 @@ create policy tenant_isolation_ai_chunks_select on public.ai_chunks
     organization_id in (select public.fn_user_org_ids()) or public.fn_is_platform_admin()
   );
 
-drop policy if exists tenant_isolation_ai_chunks_write on public.ai_chunks;
--- `tenant_isolation_ai_chunks_write` não nasce aqui desde a 1088: a escrita é por comando, no bloco da 1088 do apêndice.
+-- `tenant_isolation_ai_chunks_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1088 do apêndice.
 
 -- Estas quatro nunca foram para o anon: a concessão que o dump trazia saiu
 -- do texto — ela era reaplicada a cada install/update só para ser revogada
@@ -24631,7 +24616,6 @@ create table if not exists public.org_voice_calls (
 alter table public.org_voice_calls enable row level security;
 
 drop policy if exists org_voice_calls_select on public.org_voice_calls;
-drop policy if exists org_voice_calls_admin_write on public.org_voice_calls;
 
 create policy org_voice_calls_select on public.org_voice_calls
   for select using (
@@ -24639,7 +24623,7 @@ create policy org_voice_calls_select on public.org_voice_calls
     or public.fn_is_platform_admin()
   );
 
--- `org_voice_calls_admin_write` não nasce aqui desde a 1095: a escrita é por comando, no bloco da 1095 do apêndice.
+-- `org_voice_calls_admin_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1095 do apêndice.
 
 revoke all on public.org_voice_calls from anon;
 
@@ -36654,8 +36638,7 @@ create policy campaigns_select on public.campaigns
     (organization_id in (select public.fn_user_org_ids())) or public.fn_is_platform_admin()
   );
 
-drop policy if exists campaigns_write on public.campaigns;
--- `campaigns_write` não nasce aqui desde a 1089: a escrita é por comando, no bloco da 1089 do apêndice.
+-- `campaigns_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1089 do apêndice.
 
 revoke all on public.campaigns from anon, authenticated;
 grant select on public.campaigns to authenticated;
@@ -36670,8 +36653,7 @@ create policy campaign_recipients_select on public.campaign_recipients
     (organization_id in (select public.fn_user_org_ids())) or public.fn_is_platform_admin()
   );
 
-drop policy if exists campaign_recipients_write on public.campaign_recipients;
--- `campaign_recipients_write` não nasce aqui desde a 1089: a escrita é por comando, no bloco da 1089 do apêndice.
+-- `campaign_recipients_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1089 do apêndice.
 
 revoke all on public.campaign_recipients from anon, authenticated;
 grant select on public.campaign_recipients to authenticated;
@@ -36814,8 +36796,7 @@ create policy campaign_templates_select on public.campaign_templates
     (organization_id in (select public.fn_user_org_ids())) or public.fn_is_platform_admin()
   );
 
-drop policy if exists campaign_templates_write on public.campaign_templates;
--- `campaign_templates_write` não nasce aqui desde a 1089: a escrita é por comando, no bloco da 1089 do apêndice.
+-- `campaign_templates_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1089 do apêndice.
 
 revoke all on public.campaign_templates from anon, authenticated;
 grant select on public.campaign_templates to authenticated;
@@ -36829,8 +36810,7 @@ create policy campaign_suppressions_select on public.campaign_suppressions
     (organization_id in (select public.fn_user_org_ids())) or public.fn_is_platform_admin()
   );
 
-drop policy if exists campaign_suppressions_write on public.campaign_suppressions;
--- `campaign_suppressions_write` não nasce aqui desde a 1089: a escrita é por comando, no bloco da 1089 do apêndice.
+-- `campaign_suppressions_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1089 do apêndice.
 
 revoke all on public.campaign_suppressions from anon, authenticated;
 grant select on public.campaign_suppressions to authenticated;
@@ -36931,8 +36911,7 @@ create policy campaign_channel_sessions_select on public.campaign_channel_sessio
     (organization_id in (select public.fn_user_org_ids())) or public.fn_is_platform_admin()
   );
 
-drop policy if exists campaign_channel_sessions_write on public.campaign_channel_sessions;
--- `campaign_channel_sessions_write` não nasce aqui desde a 1089: a escrita é por comando, no bloco da 1089 do apêndice.
+-- `campaign_channel_sessions_write` nem nasce nem é derrubada aqui; a escrita é por comando, no bloco da 1089 do apêndice.
 
 revoke all on public.campaign_channel_sessions from anon, authenticated;
 grant select on public.campaign_channel_sessions to authenticated;
