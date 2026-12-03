@@ -12,7 +12,7 @@ export const TOOLS_TAREFAS = declararTools([
     category: "write",
     rotulo: "Criar tarefa para a equipe",
     explicacao:
-      "Cria uma tarefa interna sobre o cliente desta conversa, como retornar uma ligação ou enviar um orçamento, com prazo e responsável. A tarefa não é enviada ao cliente; por padrão fica com quem atende a conversa.",
+      "Cria uma tarefa interna sobre o cliente desta conversa, como retornar uma ligação ou enviar um orçamento, com prazo. A tarefa não é enviada ao cliente e fica com quem atende a conversa (ou com o dono do negócio).",
     oQueToca: "Tarefas da equipe",
     risco: "atencao",
     pacotes: ["escalar"],
@@ -21,9 +21,9 @@ export const TOOLS_TAREFAS = declararTools([
   {
     name: "crm_list_tasks",
     category: "read",
-    rotulo: "Ver tarefas do cliente",
+    rotulo: "Ver tarefas que a IA criou",
     explicacao:
-      "Consulta as tarefas internas da equipe sobre o cliente desta conversa, com prazo e situação, para saber o que já está combinado. Nunca mostra tarefas de outros clientes.",
+      "Consulta as tarefas que o próprio agente criou para o cliente desta conversa, com prazo e situação, para saber o que já está combinado. Não mostra as tarefas da equipe nem as de outros clientes.",
     oQueToca: "Tarefas da equipe",
     risco: "seguro",
     pacotes: ["escalar"],
@@ -32,9 +32,9 @@ export const TOOLS_TAREFAS = declararTools([
   {
     name: "crm_complete_task",
     category: "write",
-    rotulo: "Concluir tarefa do cliente",
+    rotulo: "Concluir tarefa que a IA criou",
     explicacao:
-      "Marca como concluída uma tarefa interna do cliente desta conversa quando o combinado já foi cumprido. Não apaga a tarefa e não alcança tarefas de outros clientes.",
+      "Marca como concluída uma tarefa que o próprio agente criou para o cliente desta conversa, quando o combinado já foi cumprido. Não conclui tarefas da equipe nem de outros clientes e não apaga nada.",
     oQueToca: "Tarefas da equipe",
     risco: "atencao",
     pacotes: ["escalar"],

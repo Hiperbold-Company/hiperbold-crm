@@ -18,8 +18,7 @@
  *  - **A regra de negócio é a da tela.** Criar passa por `criarTarefaInterna`
  *    (o criador compartilhado com automações e follow-up: SQL com organização,
  *    audit `crm_task.created`, linha do tempo do negócio, aviso ao responsável);
- *    o responsável escolhido passa por `conferirResponsavel` (a régua do POST
- *    da tela); concluir dispara `efeitosDaConclusao` (a mesma linha do tempo e a
+ *    concluir dispara `efeitosDaConclusao` (a mesma linha do tempo e a
  *    próxima ocorrência da série que o PATCH da tela dispara).
  *  - **Teto por contato.** O agente não inunda a agenda da equipe: no máximo
  *    `TETO_DE_TAREFAS_DA_IA_POR_CONTATO` tarefas criadas por ele para o mesmo
@@ -28,6 +27,10 @@
  *  - **Concluir, não editar.** `crm_complete_task` só fecha. Reusar o nome
  *    `crm_update_task` com sentido restrito alargaria em silêncio a capacidade
  *    de agentes já configurados no dia em que a edição completa for portada.
+ *  - **Só as tarefas que o agente criou.** Listar e concluir alcançam apenas
+ *    `source_kind = 'ai_agent'` do contato do turno: a tarefa da equipe é nota
+ *    interna e decisão de gente (achado do auditor, 02/12). O responsável não
+ *    é escolhido pelo modelo nem devolvido a ele.
  *  - **Lista sem descrição.** A descrição é nota interna da equipe; o modelo
  *    fala com o cliente. Vai só o necessário para o agente saber o que está
  *    combinado e poder concluir.
@@ -40,12 +43,11 @@ import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { instanteDe } from "@/lib/agenda/fuso";
 import { fusoDaOrganizacao } from "@/lib/automation/cron-de-data";
-import { portaDaAplicacao } from "@/lib/db";
+import { emTransacao, portaDaAplicacao } from "@/lib/db";
 import { podeOperarNoFunil, recusaParaOModelo } from "@/lib/leads/escopo-de-funil";
 import { efeitosDaConclusao } from "@/lib/tarefas/conclusao";
 import { criarTarefaInterna } from "@/lib/tarefas/criar-tarefa";
 import { condicaoDaTarefaDoContato } from "@/lib/tarefas/do-contato";
-import { conferirResponsavel } from "@/lib/tarefas/responsavel";
 import { SITUACOES_ABERTAS_DA_TAREFA, type PrioridadeDaTarefa } from "@/lib/tarefas/tipos";
 import type { TaskSourceKind } from "@/lib/tarefas/vocabulario-de-origem";
 
@@ -53,6 +55,8 @@ import type { McpContext, McpToolDefinition } from "../types";
 
 /** Quantas tarefas o agente cria para o MESMO cliente dentro da janela. */
 export const TETO_DE_TAREFAS_DA_IA_POR_CONTATO = 3;
+/** Quantas tarefas o agente cria na ORGANIZAÇÃO inteira por hora (todos os clientes somados). */
+export const TETO_DE_TAREFAS_DA_IA_POR_ORGANIZACAO_HORA = 60;
 /** A janela do teto, em horas. */
 export const JANELA_DO_TETO_HORAS = 24;
 /** Quantas tarefas a lista devolve, no máximo. */
@@ -148,18 +152,16 @@ const createInputShape = {
     .uuid("lead_id deve ser UUID válido")
     .optional()
     .describe("Negócio DESTE cliente a que a tarefa fica presa (opcional)."),
-  assigned_to: z
-    .string()
-    .uuid("assigned_to deve ser UUID válido")
-    .optional()
-    .describe("Membro da equipe responsável. Omita para ficar com quem atende a conversa."),
+  // Sem `assigned_to`: o responsável é sempre resolvido no servidor (quem
+  // atende a conversa → dono do negócio → sem responsável). Deixar o modelo
+  // escolher um uuid de pessoa é dar a ele a agenda de quem ele quiser.
 };
 
 export const crmCreateTask: McpToolDefinition<typeof createInputShape> = {
   name: "crm_create_task",
   description:
     "Cria uma tarefa interna para a equipe sobre o cliente desta conversa (ex.: retornar uma ligação, enviar um orçamento), " +
-    "com prazo e responsável. A tarefa NÃO é enviada ao cliente. Por padrão o responsável é quem atende a conversa.",
+    "com prazo. A tarefa NÃO é enviada ao cliente. O responsável é quem atende a conversa (ou o dono do negócio).",
   inputSchema: createInputShape,
   category: "write",
   requiresRole: "agent",
@@ -183,34 +185,7 @@ export const crmCreateTask: McpToolDefinition<typeof createInputShape> = {
       if (!escopo.permitido) throw new Error(recusaParaOModelo(escopo) ?? "ação não permitida.");
     }
 
-    // 2. O responsável escolhido passa pela régua da tela.
-    if (input.assigned_to) {
-      const veredito = await conferirResponsavel(db, ctx.organizationId, input.assigned_to);
-      if (veredito === "falha_na_consulta") throw new Error("Erro interno ao conferir o responsável da tarefa.");
-      if (veredito === "fora_da_equipe") {
-        throw new Error("O responsável informado não faz parte da equipe desta empresa.");
-      }
-    }
-
-    // 3. O teto: contado no banco, para valer entre turnos e workers.
-    const contagem = await db.queryOne<{ total: number | string }>(
-      `select count(*)::int as total
-         from crm_tasks
-        where organization_id = $1
-          and contact_id = $2
-          and source_kind = $3
-          and created_at > now() - make_interval(hours => $4)
-        limit 1`,
-      [ctx.organizationId, contato, ORIGEM_DA_IA, JANELA_DO_TETO_HORAS],
-    );
-    if (Number(contagem?.total ?? 0) >= TETO_DE_TAREFAS_DA_IA_POR_CONTATO) {
-      throw new Error(
-        `Já foram criadas ${TETO_DE_TAREFAS_DA_IA_POR_CONTATO} tarefas para este cliente nas últimas ${JANELA_DO_TETO_HORAS} horas. ` +
-          "Não crie outra: avise o cliente que a equipe já foi acionada.",
-      );
-    }
-
-    // 4. O prazo, no fuso da organização.
+    // 2. O prazo, no fuso da organização.
     let venceEm: string | null = null;
     if (input.due_at) {
       const org = await db.queryOne<{ timezone: string | null }>(
@@ -222,11 +197,11 @@ export const crmCreateTask: McpToolDefinition<typeof createInputShape> = {
       venceEm = prazo.instante.toISOString();
     }
 
-    // 5. O responsável padrão: quem atende a conversa deste cliente; sem ninguém,
-    // o dono do negócio; sem os dois, a tarefa fica sem responsável (a tela
+    // 3. O responsável: quem atende a conversa deste cliente; sem ninguém, o
+    // dono do negócio; sem os dois, a tarefa fica sem responsável (a tela
     // permite). Recusar aqui mataria o caso comum: conversa só com a IA.
-    let responsavel: string | null = input.assigned_to ?? null;
-    if (!responsavel) {
+    let responsavel: string | null = null;
+    {
       const conversa = await db.queryOne<{ assigned_to_user_id: string | null }>(
         `select assigned_to_user_id
            from conversations
@@ -238,7 +213,38 @@ export const crmCreateTask: McpToolDefinition<typeof createInputShape> = {
       responsavel = conversa?.assigned_to_user_id ?? negocio?.owner_user_id ?? null;
     }
 
-    const resultado = await criarTarefaInterna(db, {
+    // 4. Os tetos e o INSERT numa transação só, sob uma trava da ORGANIZAÇÃO
+    // (`pg_advisory_xact_lock`): duas criações em paralelo não leem a mesma
+    // contagem antes de gravar. A trava é por organização porque ela segura os
+    // dois tetos de uma vez; o volume de tarefas da IA é baixo.
+    const resultado = await emTransacao(async (tx) => {
+      await tx.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `crm_tasks:ai_agent:${ctx.organizationId}`,
+      ]);
+      const contagem = await tx.queryOne<{ do_contato: number | string; da_organizacao: number | string }>(
+        `select count(*) filter (where contact_id = $2
+                                  and created_at > now() - make_interval(hours => $4))::int as do_contato,
+                count(*) filter (where created_at > now() - interval '1 hour')::int as da_organizacao
+           from crm_tasks
+          where organization_id = $1
+            and source_kind = $3
+            and created_at > now() - make_interval(hours => greatest($4, 1))
+          limit 1`,
+        [ctx.organizationId, contato, ORIGEM_DA_IA, JANELA_DO_TETO_HORAS],
+      );
+      if (Number(contagem?.do_contato ?? 0) >= TETO_DE_TAREFAS_DA_IA_POR_CONTATO) {
+        throw new Error(
+          `Já foram criadas ${TETO_DE_TAREFAS_DA_IA_POR_CONTATO} tarefas para este cliente nas últimas ${JANELA_DO_TETO_HORAS} horas. ` +
+            "Não crie outra: avise o cliente que a equipe já foi acionada.",
+        );
+      }
+      if (Number(contagem?.da_organizacao ?? 0) >= TETO_DE_TAREFAS_DA_IA_POR_ORGANIZACAO_HORA) {
+        throw new Error(
+          `O agente já criou ${TETO_DE_TAREFAS_DA_IA_POR_ORGANIZACAO_HORA} tarefas nesta empresa na última hora. ` +
+            "Não crie outra agora: avise o cliente que a equipe vai retornar.",
+        );
+      }
+      return criarTarefaInterna(tx, {
       organizationId: ctx.organizationId,
       titulo: input.title,
       descricao: input.description ?? null,
@@ -252,6 +258,7 @@ export const crmCreateTask: McpToolDefinition<typeof createInputShape> = {
       ator: ctx.actor,
       requestId: ctx.requestId,
       semPrazo: !venceEm,
+      });
     });
     if (!resultado.ok) {
       throw new Error(
@@ -266,7 +273,6 @@ export const crmCreateTask: McpToolDefinition<typeof createInputShape> = {
         title: input.title,
         due_at: venceEm,
         lead_id: negocio?.id ?? null,
-        assigned_to: resultado.assigned_to,
         status: "pending",
       },
     };
@@ -290,14 +296,13 @@ interface LinhaDaLista {
   status: string;
   priority: string;
   lead_id: string | null;
-  assigned_to: string | null;
 }
 
 export const crmListTasks: McpToolDefinition<typeof listInputShape> = {
   name: "crm_list_tasks",
   description:
-    "Lista as tarefas internas da equipe sobre o cliente desta conversa (abertas por padrão), com prazo e situação. " +
-    "Nunca mostra tarefas de outros clientes.",
+    "Lista as tarefas que VOCÊ (o agente) criou para o cliente desta conversa (abertas por padrão), com prazo e situação. " +
+    "Não mostra as tarefas da equipe nem as de outros clientes.",
   inputSchema: listInputShape,
   category: "read",
   requiresRole: "viewer",
@@ -307,7 +312,11 @@ export const crmListTasks: McpToolDefinition<typeof listInputShape> = {
     const situacao = input.situacao ?? "abertas";
     const limite = Math.min(input.limite ?? 10, TETO_DA_LISTA);
 
-    const parametros: unknown[] = [ctx.organizationId, contato];
+    // Só as que o agente criou (`source_kind = 'ai_agent'`): o título de uma
+    // tarefa da equipe é nota interna ("Cobrar boleto atrasado") e não vai ao
+    // modelo que fala com o cliente. Sem `assigned_to`: o id de quem cuida da
+    // tarefa não serve à conversa.
+    const parametros: unknown[] = [ctx.organizationId, contato, ORIGEM_DA_IA];
     let filtroDaSituacao = "";
     if (situacao === "abertas") {
       parametros.push([...SITUACOES_ABERTAS_DA_TAREFA]);
@@ -319,9 +328,10 @@ export const crmListTasks: McpToolDefinition<typeof listInputShape> = {
     parametros.push(limite);
 
     const linhas = await portaDaAplicacao().query<LinhaDaLista>(
-      `select t.id, t.title, t.due_date, t.status, t.priority, t.lead_id, t.assigned_to
+      `select t.id, t.title, t.due_date, t.status, t.priority, t.lead_id
          from crm_tasks t
         where t.organization_id = $1
+          and t.source_kind = $3
           and ${condicaoDaTarefaDoContato("$2")}
           ${filtroDaSituacao}
         order by t.due_date asc nulls last, t.created_at desc
@@ -335,7 +345,7 @@ export const crmListTasks: McpToolDefinition<typeof listInputShape> = {
 // ─── crm_complete_task ───────────────────────────────────────────────────────
 
 const completeInputShape = {
-  task_id: z.string().uuid("task_id deve ser UUID válido").describe("A tarefa deste cliente (de crm_list_tasks)."),
+  task_id: z.string().uuid("task_id deve ser UUID válido").describe("Uma tarefa que você criou para este cliente (de crm_list_tasks)."),
 };
 
 interface TarefaLida {
@@ -348,13 +358,19 @@ interface TarefaLida {
   contact_id: string | null;
   recurrence_source_id: string | null;
   pipeline_id: string | null;
+  source_kind: string | null;
 }
+
+/** Recusa para tarefa do cliente que a EQUIPE criou: o agente só fecha as dele. */
+const TAREFA_DA_EQUIPE =
+  "Esta tarefa é da equipe, não sua: você só conclui as tarefas que você mesmo criou. " +
+  "Não diga ao cliente que ela foi concluída; avise a equipe (ou registre o que o cliente disse) em vez de concluir.";
 
 export const crmCompleteTask: McpToolDefinition<typeof completeInputShape> = {
   name: "crm_complete_task",
   description:
-    "Marca como concluída uma tarefa interna do cliente desta conversa, quando o combinado já foi cumprido. " +
-    "Não apaga a tarefa e não serve para tarefas de outros clientes.",
+    "Marca como concluída uma tarefa que VOCÊ (o agente) criou para o cliente desta conversa, quando o combinado já foi cumprido. " +
+    "Não conclui tarefas da equipe nem de outros clientes, e não apaga nada.",
   inputSchema: completeInputShape,
   category: "write",
   requiresRole: "agent",
@@ -367,7 +383,7 @@ export const crmCompleteTask: McpToolDefinition<typeof completeInputShape> = {
     // confirmaria a existência do id a quem está sondando.
     const antes = await db.queryOne<TarefaLida>(
       `select t.id, t.title, t.due_date, t.priority, t.status, t.lead_id, t.contact_id,
-              t.recurrence_source_id, l.pipeline_id
+              t.recurrence_source_id, t.source_kind, l.pipeline_id
          from crm_tasks t
          left join crm_leads l on l.id = t.lead_id and l.organization_id = t.organization_id
         where t.id = $1
@@ -377,6 +393,10 @@ export const crmCompleteTask: McpToolDefinition<typeof completeInputShape> = {
       [input.task_id, ctx.organizationId, contato],
     );
     if (!antes) throw new Error(TAREFA_DE_OUTRO);
+    // Só a tarefa que o próprio agente criou. A da equipe ("Cobrar boleto
+    // atrasado") não fecha porque o cliente disse "já paguei": quem confere é
+    // gente. A mesma condição volta no UPDATE.
+    if (antes.source_kind !== ORIGEM_DA_IA) throw new Error(TAREFA_DA_EQUIPE);
 
     // Tarefa presa a negócio: o funil do negócio tem de estar liberado ao agente
     // (a ponte declara esta ferramenta `sem_funil`, porque o `lead_id` não vem no
@@ -393,17 +413,27 @@ export const crmCompleteTask: McpToolDefinition<typeof completeInputShape> = {
       throw new Error("Esta tarefa foi cancelada pela equipe e não pode ser concluída pelo agente.");
     }
 
-    // O `status <> 'done'` no WHERE é a idempotência: duas conclusões ao mesmo
-    // tempo atualizam uma vez só, e só a que atualizou dispara os efeitos.
+    // A situação ABERTA e a origem no WHERE: duas conclusões ao mesmo tempo
+    // atualizam uma vez só (só a que atualizou dispara os efeitos), e a tarefa
+    // cancelada pela equipe entre a leitura e a escrita não vira concluída.
     const atualizadas = await db.query<{ id: string }>(
       `update crm_tasks
           set status = 'done'
-        where id = $1 and organization_id = $2 and status <> 'done'
+        where id = $1 and organization_id = $2
+          and source_kind = $3
+          and status = any($4::text[])
         returning id`,
-      [antes.id, ctx.organizationId],
+      [antes.id, ctx.organizationId, ORIGEM_DA_IA, [...SITUACOES_ABERTAS_DA_TAREFA]],
     );
     if (atualizadas.length === 0) {
-      return { task: { id: antes.id, title: antes.title, status: "done" }, ja_estava_concluida: true };
+      const agora = await db.queryOne<{ status: string }>(
+        "select status from crm_tasks where id = $1 and organization_id = $2 limit 1",
+        [antes.id, ctx.organizationId],
+      );
+      if (agora?.status === "done") {
+        return { task: { id: antes.id, title: antes.title, status: "done" }, ja_estava_concluida: true };
+      }
+      throw new Error("Esta tarefa mudou de situação agora há pouco (a equipe pode ter cancelado). Não a dê por concluída.");
     }
 
     await audit({

@@ -34,18 +34,29 @@ class BancoFalso {
   constructor(
     private readonly respostas: {
       negocio?: Record<string, unknown> | null;
-      membro?: boolean;
       criadasPelaIa?: number;
+      daOrganizacaoNaHora?: number;
+      statusDepois?: string;
       timezone?: string | null;
       conversa?: { assigned_to_user_id: string | null } | null;
       tarefa?: Record<string, unknown> | null;
       lista?: Record<string, unknown>[];
       atualizou?: boolean;
     } = {},
-  ) {}
+  ) {
+    this.criadas = respostas.criadasPelaIa ?? 0;
+  }
+  /** Contagem VIVA: cada INSERT soma, como no banco — é o que a corrida mede. */
+  criadas: number;
   async query<T>(sql: string, parametros: readonly unknown[] = []): Promise<T[]> {
     this.escritas.push({ sql, parametros });
-    if (/insert into crm_tasks/i.test(sql)) return [{ id: TAREFA_NOVA }] as T[];
+    if (/insert into crm_tasks/i.test(sql)) {
+      // Um respiro entre ler e gravar: sem a trava, duas criações paralelas
+      // passariam pela mesma contagem antes de qualquer INSERT.
+      await new Promise((r) => setTimeout(r, 5));
+      this.criadas += 1;
+      return [{ id: TAREFA_NOVA }] as T[];
+    }
     if (/update crm_tasks/i.test(sql)) return (this.respostas.atualizou === false ? [] : [{ id: TAREFA }]) as T[];
     if (/from crm_tasks t/i.test(sql)) return (this.respostas.lista ?? []) as T[];
     return [];
@@ -54,13 +65,16 @@ class BancoFalso {
     this.escritas.push({ sql, parametros });
     // A conclusão cita `crm_leads` no join e no predicado: a tarefa vem antes.
     if (/from crm_tasks t/i.test(sql)) return (this.respostas.tarefa ?? null) as T | null;
+    if (/select status from crm_tasks/i.test(sql)) return { status: this.respostas.statusDepois ?? "done" } as T;
     if (/from crm_leads/i.test(sql) && /owner_user_id, pipeline_id/i.test(sql)) {
       return (this.respostas.negocio ?? null) as T | null;
     }
     if (/from crm_leads/i.test(sql)) return (this.respostas.negocio ?? null) as T | null;
     if (/from contacts/i.test(sql)) return { id: CONTATO, name: "Ana", display_name: null } as T;
-    if (/from user_organizations/i.test(sql)) return (this.respostas.membro ? { user_id: OUTRO_MEMBRO } : null) as T | null;
-    if (/count\(\*\)/i.test(sql)) return { total: this.respostas.criadasPelaIa ?? 0 } as T;
+    if (/count\(\*\)/i.test(sql)) {
+      await new Promise((r) => setTimeout(r, 5));
+      return { do_contato: this.criadas, da_organizacao: this.respostas.daOrganizacaoNaHora ?? 0 } as T;
+    }
     if (/from organizations/i.test(sql)) return { timezone: this.respostas.timezone ?? "America/Sao_Paulo" } as T;
     if (/from conversations/i.test(sql)) return (this.respostas.conversa ?? null) as T | null;
     return null;
@@ -71,12 +85,30 @@ class BancoFalso {
 }
 
 let banco = new BancoFalso();
+/**
+ * A transação do teste SERIALIZA como a trava `pg_advisory_xact_lock` da
+ * organização serializa no banco: uma de cada vez, na ordem de chegada.
+ */
+let fila: Promise<unknown> = Promise.resolve();
 vi.mock("@/lib/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/db")>()),
   portaDaAplicacao: () => banco,
+  emTransacao: <T,>(fn: (db: BancoFalso) => Promise<T>): Promise<T> => {
+    const vez = fila.then(() => fn(banco));
+    fila = vez.catch(() => undefined);
+    return vez;
+  },
 }));
 
-import { crmCompleteTask, crmCreateTask, crmListTasks, instanteDoPrazo, TETO_DA_LISTA, TETO_DE_TAREFAS_DA_IA_POR_CONTATO } from "@/lib/mcp/tools/tarefas";
+import {
+  crmCompleteTask,
+  crmCreateTask,
+  crmListTasks,
+  instanteDoPrazo,
+  TETO_DA_LISTA,
+  TETO_DE_TAREFAS_DA_IA_POR_CONTATO,
+  TETO_DE_TAREFAS_DA_IA_POR_ORGANIZACAO_HORA,
+} from "@/lib/mcp/tools/tarefas";
 import type { McpContext } from "@/lib/mcp/types";
 
 const ORG = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -207,16 +239,13 @@ describe("crm_create_task", () => {
     expect(banco.doTipo(/insert into crm_tasks/i)).toEqual([]);
   });
 
-  it("responsável fora da equipe é recusado pela régua da tela", async () => {
-    banco = new BancoFalso({ membro: false });
-    await expect(
-      crmCreateTask.handler({ title: "Retornar", assigned_to: OUTRO_MEMBRO }, contexto()),
-    ).rejects.toThrow(/não faz parte da equipe/);
-    expect(banco.doTipo(/insert into crm_tasks/i)).toEqual([]);
-
-    banco = new BancoFalso({ membro: true });
-    await crmCreateTask.handler({ title: "Retornar", assigned_to: OUTRO_MEMBRO }, contexto());
-    expect(insertDaTarefa(banco)?.assigned_to).toBe(OUTRO_MEMBRO);
+  it("B1: o modelo não escolhe o responsável — o campo nem existe, e o enviado é ignorado", async () => {
+    expect("assigned_to" in crmCreateTask.inputSchema).toBe(false);
+    banco = new BancoFalso({ conversa: { assigned_to_user_id: ATENDENTE } });
+    const entrada = z.object(crmCreateTask.inputSchema).parse({ title: "Retornar", assigned_to: OUTRO_MEMBRO });
+    const r = (await crmCreateTask.handler(entrada, contexto())) as { task: Record<string, unknown> };
+    expect(insertDaTarefa(banco)?.assigned_to).toBe(ATENDENTE);
+    expect("assigned_to" in r.task, "o id do responsável não volta ao modelo").toBe(false);
   });
 
   it(`para no teto de ${TETO_DE_TAREFAS_DA_IA_POR_CONTATO} tarefas por contato, contado no banco pela origem ai_agent`, async () => {
@@ -225,6 +254,26 @@ describe("crm_create_task", () => {
     expect(banco.doTipo(/insert into crm_tasks/i)).toEqual([]);
     const [contagem] = banco.doTipo(/count\(\*\)/i);
     expect(contagem?.parametros.slice(0, 3)).toEqual([ORG, CONTATO, "ai_agent"]);
+  });
+
+  it("B2: duas criações em paralelo no limite do teto gravam UMA, sob a trava da organização", async () => {
+    banco = new BancoFalso({ criadasPelaIa: TETO_DE_TAREFAS_DA_IA_POR_CONTATO - 1 });
+    const resultados = await Promise.allSettled([
+      crmCreateTask.handler({ title: "Primeira" }, contexto()),
+      crmCreateTask.handler({ title: "Segunda" }, contexto()),
+    ]);
+    expect(resultados.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(resultados.filter((r) => r.status === "rejected")).toHaveLength(1);
+    expect(banco.doTipo(/insert into crm_tasks/i)).toHaveLength(1);
+    const travas = banco.doTipo(/pg_advisory_xact_lock/i);
+    expect(travas).toHaveLength(2);
+    expect(String(travas[0]!.parametros[0])).toContain(ORG);
+  });
+
+  it(`B3: para no teto de ${TETO_DE_TAREFAS_DA_IA_POR_ORGANIZACAO_HORA} tarefas da IA por empresa por hora`, async () => {
+    banco = new BancoFalso({ daOrganizacaoNaHora: TETO_DE_TAREFAS_DA_IA_POR_ORGANIZACAO_HORA });
+    await expect(crmCreateTask.handler({ title: "Mais uma" }, contexto())).rejects.toThrow(/na última hora/);
+    expect(banco.doTipo(/insert into crm_tasks/i)).toEqual([]);
   });
 
   it("prazo no passado ou inválido é recusado", async () => {
@@ -274,7 +323,10 @@ describe("crm_list_tasks", () => {
     const [consulta] = banco.doTipo(/from crm_tasks t/i);
     expect(consulta!.parametros[0]).toBe(ORG);
     expect(consulta!.parametros[1]).toBe(CONTATO);
-    expect(consulta!.parametros[2]).toEqual(["pending", "in_progress"]);
+    expect(consulta!.parametros[2], "M2: só as que o agente criou").toBe("ai_agent");
+    expect(consulta!.parametros[3]).toEqual(["pending", "in_progress"]);
+    expect(consulta!.sql).toMatch(/t\.source_kind = \$3/);
+    expect(consulta!.sql, "M2: o id do responsável não vai ao modelo").not.toMatch(/assigned_to/);
     expect(consulta!.sql).toMatch(/t\.organization_id = \$1/);
     expect(consulta!.sql).toMatch(/t\.contact_id = \$2/);
     expect(consulta!.sql, "nota interna da equipe não vai ao modelo").not.toMatch(/description/);
@@ -305,6 +357,7 @@ describe("crm_complete_task", () => {
     contact_id: CONTATO,
     recurrence_source_id: null,
     pipeline_id: FUNIL,
+    source_kind: "ai_agent",
   };
 
   it("conclui a tarefa do contato: UPDATE com organização, audit, linha do tempo e próxima da série", async () => {
@@ -315,8 +368,9 @@ describe("crm_complete_task", () => {
     const [leitura] = banco.doTipo(/from crm_tasks t/i);
     expect(leitura!.parametros).toEqual([TAREFA, ORG, CONTATO]);
     const [upd] = banco.doTipo(/update crm_tasks/i);
-    expect(upd!.parametros).toEqual([TAREFA, ORG]);
-    expect(upd!.sql).toMatch(/status <> 'done'/);
+    expect(upd!.parametros, "M1: só a da IA e só se ainda aberta").toEqual([TAREFA, ORG, "ai_agent", ["pending", "in_progress"]]);
+    expect(upd!.sql).toMatch(/source_kind = \$3/);
+    expect(upd!.sql).toMatch(/status = any\(\$4::text\[\]\)/);
 
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "crm_task.updated", resourceId: TAREFA }));
     const [atividade] = banco.doTipo(/insert into crm_lead_activities/i);
@@ -346,6 +400,19 @@ describe("crm_complete_task", () => {
     expect(r.ja_estava_concluida).toBe(true);
     expect(audit).not.toHaveBeenCalled();
     expect(banco.doTipo(/insert into crm_lead_activities/i)).toEqual([]);
+  });
+
+  it("M1: tarefa da EQUIPE do mesmo cliente não é concluída pelo agente", async () => {
+    banco = new BancoFalso({ tarefa: { ...aberta, title: "Cobrar boleto atrasado", source_kind: null } });
+    await expect(crmCompleteTask.handler({ task_id: TAREFA }, contexto())).rejects.toThrow(/é da equipe/);
+    expect(banco.doTipo(/update crm_tasks/i)).toEqual([]);
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("M1: cancelada entre a leitura e a escrita não vira concluída nem é dada como concluída", async () => {
+    banco = new BancoFalso({ tarefa: aberta, atualizou: false, statusDepois: "cancelled" });
+    await expect(crmCompleteTask.handler({ task_id: TAREFA }, contexto())).rejects.toThrow(/mudou de situação/);
+    expect(audit).not.toHaveBeenCalled();
   });
 
   it("cancelada pela equipe não é concluída pelo agente", async () => {

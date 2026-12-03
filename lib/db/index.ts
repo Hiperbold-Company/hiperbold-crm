@@ -81,6 +81,47 @@ export function portaDaAplicacao(): Db {
   return portaDoProcesso;
 }
 
+/** A porta sobre UMA conexão (a da transação de `emTransacao`). */
+class PortaDaConexao implements Db {
+  constructor(private readonly conexao: pg.PoolClient) {}
+
+  async query<T>(sql: string, parametros: Parametros = []): Promise<T[]> {
+    const resultado = await this.conexao.query(sql, parametros as unknown[]);
+    return resultado.rows as T[];
+  }
+
+  async queryOne<T>(sql: string, parametros: Parametros = []): Promise<T | null> {
+    const linhas = await this.query<T>(sql, parametros);
+    if (linhas.length > 1) {
+      throw new Error(`queryOne devolveu ${linhas.length} linhas — o SQL precisa de limit 1`);
+    }
+    return linhas[0] ?? null;
+  }
+}
+
+/**
+ * Roda `fn` numa TRANSAÇÃO, numa conexão só do pool do processo: tudo que `fn`
+ * escrever pela porta recebida entra junto ou não entra. Existe para quem
+ * precisa de "conferir e gravar" atômico com `pg_advisory_xact_lock` (o teto
+ * de tarefas do agente de IA, `lib/mcp/tools/tarefas.ts`): fora de transação
+ * cada consulta do pool cai numa conexão e numa transação diferentes, e a
+ * trava não segura nada. Erro em `fn` desfaz tudo e é relançado.
+ */
+export async function emTransacao<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+  const conexao = await getRequestPool().connect();
+  try {
+    await conexao.query("begin");
+    const resultado = await fn(new PortaDaConexao(conexao));
+    await conexao.query("commit");
+    return resultado;
+  } catch (err) {
+    await conexao.query("rollback").catch(() => undefined);
+    throw err;
+  } finally {
+    conexao.release();
+  }
+}
+
 export function query<T>(sql: string, parametros?: Parametros): Promise<T[]> {
   return portaDaAplicacao().query<T>(sql, parametros);
 }

@@ -113,9 +113,9 @@ export const ESCOPO_DAS_ESCRITAS: Readonly<Record<string, Readonly<Record<string
 
   // ---- tarefas da equipe ----
   // Criar não recebe contato (é o do turno, lido pelo handler); o `lead_id`
-  // passa ainda por `negocioDaEscritaDoTurno` em `tools.ts`, e o responsável é
-  // configuração. Concluir recebe `task_id`: o dono é a própria tarefa.
-  crm_create_task: { lead_id: "negocio", assigned_to: "configuracao" },
+  // passa ainda por `negocioDaEscritaDoTurno` em `tools.ts`; o responsável não
+  // vem do modelo (é resolvido no handler). Concluir recebe `task_id`: o dono é a própria tarefa.
+  crm_create_task: { lead_id: "negocio" },
   crm_complete_task: { task_id: "tarefa" },
 
   // ---- sem registro de cliente ----
