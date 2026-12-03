@@ -176,7 +176,7 @@ describe("lerLoteDoHistorico", () => {
     expect(r.conversas.map((c) => c.waId)).toEqual(["16505551234", "12125557890"]);
 
     const [primeira] = r.conversas;
-    expect(primeira.mensagens).toEqual([
+    expect(primeira!.mensagens).toEqual([
       {
         externalId: "wamid.A",
         direcao: "outbound",
@@ -235,7 +235,7 @@ describe("lerLoteDoHistorico", () => {
       ],
     });
     if (r.tipo !== "conversas") throw new Error("esperava conversas");
-    expect(r.conversas[0].mensagens.map((m) => m.externalId)).toEqual(["wamid.Y"]);
+    expect(r.conversas[0]!.mensagens.map((m) => m.externalId)).toEqual(["wamid.Y"]);
   });
 
   it("⭐ mídia que chega depois: cliente (messages) e empresa (message_echoes)", () => {

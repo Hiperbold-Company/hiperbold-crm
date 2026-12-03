@@ -171,6 +171,11 @@ CRONS="
 # prazo da chamada (45 s, lib/channels/historico/prazo.ts) com folga para o
 # banco; tests/unit/historico-cron.test.ts recusa se os dois se aproximarem.
 * * * * *|60|api/v1/cron/historico-import
+# O HISTÓRICO DO APP WHATSAPP BUSINESS (coexistência, D-172). A cada minuto: a Meta
+# entrega o histórico em lotes logo depois da conexão, a rota do webhook só os
+# guarda, e quem conectou está esperando as conversas aparecerem. Barato sem lote
+# pendente (uma leitura no índice parcial). Prazo de 40 s dentro da rota.
+* * * * *|60|api/v1/cron/meta-history-import
 17 * * * *|60|api/v1/cron/contact-proposals-watcher
 23 * * * *|60|api/v1/cron/followup-sem-agente
 # O ANIVERSÁRIO. De hora em hora, e não uma vez ao dia, porque quem decide o

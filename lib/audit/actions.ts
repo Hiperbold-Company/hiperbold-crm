@@ -358,6 +358,10 @@ export const AUDIT_ACTIONS = [
   "channel.historico_import_resumed",
   "channel.historico_import_completed",
   "channel.historico_import_failed",
+  // O histórico do app WhatsApp Business (coexistência, D-172), pelo cron meta-history-import: um
+  // lote importado (só contagens) e a recusa da empresa em compartilhar.
+  "channel.history_imported",
+  "channel.history_sync_declined",
   "channel.reconnected",
   // Duas ações distintas de propósito: `deleted` apagou a linha (canal virgem),
   // `archived` só a escondeu porque conversas/mensagens ainda a referenciam.

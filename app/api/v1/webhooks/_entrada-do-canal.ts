@@ -128,7 +128,9 @@ export async function processarEntradaDoCanal(
       return ok(r.body, { requestId });
     }
 
-    const status = r.code === "unauthorized" ? 401 : 400;
+    // `captura_falhou` (lote do histórico do app que não foi gravado, D-172): 503 para o provedor
+    // reentregar — o lote não volta de outro jeito.
+    const status = r.code === "unauthorized" ? 401 : r.code === "captura_falhou" ? 503 : 400;
     await fecharArquivoDoWebhook(admin, arquivo, {
       status: "error",
       // `false` SÓ quando a recusa foi por assinatura. Um payload bem assinado

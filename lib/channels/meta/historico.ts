@@ -109,7 +109,7 @@ interface Traduzida {
 }
 
 /** Tipo, texto e mídia de uma mensagem crua. `null` = fica de fora. */
-function traduzir(raw: Record<string, unknown>): Traduzida | null {
+function lerTipoETexto(raw: Record<string, unknown>): Traduzida | null {
   const tipoCru = str(raw.type) ?? "unknown";
   if (FORA_DO_HISTORICO.has(tipoCru)) return null;
   // O marcador de mídia NÃO passa por `tipoParaOCrm`, senão vira "tipo não suportado".
@@ -149,7 +149,7 @@ function lerConversa(thread: Record<string, unknown>): ConversaDoHistorico | nul
     const externalId = str(raw.id);
     const enviadaEm = data(raw.timestamp);
     if (!externalId || !enviadaEm) continue;
-    const t = traduzir(raw);
+    const t = lerTipoETexto(raw);
     if (!t) continue;
     const doCliente = str(raw.from_user_id) !== null || str(raw.from) === waId;
     mensagens.push({
@@ -170,7 +170,7 @@ function lerMidia(raw: Record<string, unknown>, direcao: "inbound" | "outbound")
   const enviadaEm = data(raw.timestamp);
   const waId = direcao === "inbound" ? str(raw.from) : str(raw.to);
   if (!externalId || !enviadaEm || !waId) return null;
-  const t = traduzir(raw);
+  const t = lerTipoETexto(raw);
   if (!t || t.aguardandoMidia) return null;
   return { externalId, waId, direcao, tipo: t.tipo, texto: t.texto, enviadaEm, midia: t.midia };
 }
