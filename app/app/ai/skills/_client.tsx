@@ -159,7 +159,7 @@ function UltimasExecucoesDaFerramenta({ nome, usosNoMes }: { nome: string; usosN
                 {e.conversa ? (
                   <Link
                     href={`/app/inbox?id=${encodeURIComponent(e.conversa.id)}`}
-                    className="inline-flex items-center gap-1 rounded-sm font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:shadow-[0_0_0_3px_var(--redesign-foco)]"
+                    className="inline-flex items-center gap-1 rounded-sm font-semibold text-accent hover:underline focus-visible:outline-hidden focus-visible:shadow-[0_0_0_3px_var(--redesign-foco)]"
                     data-abrir-conversa
                   >
                     <ChatCircle aria-hidden />
