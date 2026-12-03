@@ -14,6 +14,8 @@ import {
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const SESS = "22222222-2222-4222-8222-222222222222";
+/** A linha da conexão vai junto ao transporte (D-240: ele reaplica o webhook a partir dela). */
+const ALVO = { organizationId: ORG, channelSessionId: SESS };
 const G1 = "1@g.us";
 const G2 = "2@g.us";
 const G3_ORFAO = "3@g.us"; // ligado no banco, mas fora da resposta fixa de listGroups (G1/G2)
@@ -132,7 +134,7 @@ describe("alternarGrupo", () => {
   it("ligar o PRIMEIRO grupo liga o recebimento no WhatsApp, grava e audita", async () => {
     const d = deps();
     await expect(alternarGrupo(d, { ...base, groupChatId: G1, ligar: true })).resolves.toEqual({ enabled: true });
-    expect(d.setGroupIntake).toHaveBeenCalledWith(expect.anything(), "s1", true);
+    expect(d.setGroupIntake).toHaveBeenCalledWith(expect.anything(), "s1", true, ALVO);
     expect(d.audit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "channel.group_enabled", organizationId: ORG, actorUserId: "u1" }),
     );
@@ -140,7 +142,7 @@ describe("alternarGrupo", () => {
   it("I1: ligar um SEGUNDO grupo TAMBÉM confere o filtro — cura o filtro que derivou (sessão recriada)", async () => {
     const d = deps({ ligados: [G2] });
     await alternarGrupo(d, { ...base, groupChatId: G1, ligar: true });
-    expect(d.setGroupIntake).toHaveBeenCalledWith(expect.anything(), "s1", true);
+    expect(d.setGroupIntake).toHaveBeenCalledWith(expect.anything(), "s1", true, ALVO);
   });
   it("I1: com grupos já ligados e o filtro sem confirmar, o novo grupo NÃO fica ligado", async () => {
     const d = deps({ ligados: [G2], confirma: false });
@@ -152,7 +154,7 @@ describe("alternarGrupo", () => {
   it("desligar o ÚLTIMO grupo volta a ignorar grupos", async () => {
     const d = deps({ ligados: [G1] });
     await expect(alternarGrupo(d, { ...base, groupChatId: G1, ligar: false })).resolves.toEqual({ enabled: false });
-    expect(d.setGroupIntake).toHaveBeenCalledWith(expect.anything(), "s1", false);
+    expect(d.setGroupIntake).toHaveBeenCalledWith(expect.anything(), "s1", false, ALVO);
     expect(d.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "channel.group_disabled" }));
   });
   it("sem confirmação do WhatsApp, o grupo NÃO fica ligado e nada é gravado", async () => {
@@ -189,7 +191,7 @@ describe("alternarGrupo", () => {
   it("I1: religar grupo já ligado reconfere o filtro (o no-op, se houver, é do transporte, sem escrita)", async () => {
     const d = deps({ ligados: [G1] });
     await expect(alternarGrupo(d, { ...base, groupChatId: G1, ligar: true })).resolves.toEqual({ enabled: true });
-    expect(d.setGroupIntake).toHaveBeenCalledWith(expect.anything(), "s1", true);
+    expect(d.setGroupIntake).toHaveBeenCalledWith(expect.anything(), "s1", true, ALVO);
   });
 
   it("C1: desligar grupo já desligado, com outro grupo ligado, não mexe no filtro", async () => {

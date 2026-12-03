@@ -577,8 +577,17 @@ export interface ChannelAdapter {
   /** Grupos do número. Ausente = o canal não lista grupos. */
   listGroups?(input: { sessionRef: string }): Promise<ChannelGroup[]>;
 
-  /** Liga/desliga o recebimento de grupos na sessão; `true` só com a troca confirmada. */
-  setGroupIntake?(input: { sessionRef: string; receive: boolean }): Promise<boolean>;
+  /**
+   * Liga/desliga o recebimento de grupos na sessão; `true` só com a troca confirmada.
+   * `organizationId`/`channelSessionId` identificam a linha da conexão: o transporte que reescreve a
+   * configuração inteira da sessão reaplica com eles o webhook a partir do banco (D-240).
+   */
+  setGroupIntake?(input: {
+    sessionRef: string;
+    receive: boolean;
+    organizationId?: string;
+    channelSessionId?: string;
+  }): Promise<boolean>;
 
   /**
    * Envia uma DEFINIÇÃO APROVADA — o único caminho de volta quando a janela de

@@ -145,8 +145,9 @@ describe("channel_sessions.uazapi_base_url: authenticated admin não grava", () 
       update public.channel_sessions set display_name = 'Renomeada' where id = '${SESSAO_UAZAPI}';
       -- Mesmo valor na coluna vigiada: não é mudança, passa.
       update public.channel_sessions set uazapi_base_url = uazapi_base_url where id = '${SESSAO_UAZAPI}';
-      insert into public.channel_sessions (id, organization_id, waha_session_name, webhook_secret_encrypted)
-        values ('${SESSAO_OUTRA}', '${ORG}', 'inv-uazapi-outra', '\\x00'::bytea);
+      -- 'wacalls': desde a 1080 a sessão não cria linha WAHA.
+      insert into public.channel_sessions (id, organization_id, provider, wacalls_session_id, webhook_secret_encrypted)
+        values ('${SESSAO_OUTRA}', '${ORG}', 'wacalls', 'inv-uazapi-outra', '\\x00'::bytea);
       reset role;
       select 'SONDA|nome=' || display_name || '|base=' || uazapi_base_url from public.channel_sessions where id = '${SESSAO_UAZAPI}';
       select 'SONDA|outra=' || count(*) from public.channel_sessions where id = '${SESSAO_OUTRA}';

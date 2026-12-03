@@ -28,7 +28,25 @@ import { consultarNomeDaAgenda } from "@/lib/contacts/nome-da-agenda";
 import { marcarConversaComoLida, resolveWahaChatId } from "@/lib/waha/send";
 import type { FetchedMedia } from "@/lib/messaging/media/types";
 import { DETALHE_CREDENCIAL_RECUSADA } from "../health";
+import { baseDoWebhookDaSessao, webhookDaSessaoWaha } from "../webhook-da-sessao-waha";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { ehSegredoPlaceholder } from "@/lib/waha/sessao-do-webhook";
 import type { ChannelAdapter, ChannelHealth, OutboundEnvelope, RecipientInput } from "../types";
+
+/** A linha tem segredo de webhook próprio gravado (não o placeholder com que nasce)? Erro de leitura conta como sim. */
+async function temSegredoProprio(
+  admin: ReturnType<typeof createAdminClient>,
+  alvo: { organizationId: string; channelSessionId: string },
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("channel_sessions")
+    .select("webhook_secret_encrypted")
+    .eq("organization_id", alvo.organizationId)
+    .eq("id", alvo.channelSessionId)
+    .maybeSingle();
+  if (error) return true;
+  return !ehSegredoPlaceholder((data as { webhook_secret_encrypted?: string | null } | null)?.webhook_secret_encrypted);
+}
 
 /**
  * O HTTP que o WAHA devolveu, lido do PREFIXO da mensagem de erro.
@@ -288,9 +306,25 @@ export const wahaAdapter: ChannelAdapter = {
     return client.listarGrupos(input.sessionRef);
   },
 
-  async setGroupIntake(input: { sessionRef: string; receive: boolean }) {
+  async setGroupIntake(input: { sessionRef: string; receive: boolean; organizationId?: string; channelSessionId?: string }) {
     const client = getWahaClient();
     if (!client) return false;
+    // D-240: o PUT reescreve a configuração inteira da sessão, `config.webhooks`
+    // inclusive. Sem o webhook montado a partir do BANCO, iria o que o GET
+    // devolveu — e, se o WAHA mascarar `hmac.key` no GET, a máscara viraria a
+    // chave. Só leitura (`gerarSegredo: false`): gerar segredo é papel de
+    // conectar/reconectar, não de um toggle.
+    if (input.organizationId && input.channelSessionId && baseDoWebhookDaSessao()) {
+      const alvo = { organizationId: input.organizationId, channelSessionId: input.channelSessionId };
+      const admin = createAdminClient();
+      const webhook = await webhookDaSessaoWaha(admin, alvo, { gerarSegredo: false });
+      if (webhook) return client.definirRecebimentoDeGrupos(input.sessionRef, input.receive, webhook);
+      // Sem webhook: só segue sem ele quando a sessão AINDA não tem segredo
+      // próprio (nunca recebeu o webhook por sessão, não há chave a mascarar).
+      // Com segredo gravado e indisponível agora (decifra falhou), não escreve:
+      // falhar fechado é "o filtro não confirmou", e a tela diz para tentar de novo.
+      if (await temSegredoProprio(admin, alvo)) return false;
+    }
     return client.definirRecebimentoDeGrupos(input.sessionRef, input.receive);
   },
 

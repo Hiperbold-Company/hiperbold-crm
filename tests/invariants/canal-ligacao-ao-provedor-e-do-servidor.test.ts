@@ -247,10 +247,12 @@ function comoServidorNoOficial(dml: string): string {
 function insercaoOficial(coluna: string | null, valor = "null"): string {
   const extra = coluna ? `, ${coluna}` : "";
   const v = coluna ? `, ${valor}` : "";
-  const provedor = coluna === "meta_phone_number_id" ? "'meta_cloud'" : "'waha'";
+  // 'wacalls' e não 'waha': desde a 1080 a sessão não cria linha WAHA (o roteamento
+  // do webhook é do servidor), e o controle tem de medir só a trava do 9104.
+  const provedor = coluna === "meta_phone_number_id" ? "'meta_cloud'" : "'wacalls'";
   const sessao = coluna === "meta_phone_number_id" ? "null" : "'inv-9104-insert'";
   return `insert into public.channel_sessions
-      (organization_id, provider, waha_session_name, webhook_path_token, webhook_secret_encrypted, archived_at${extra})
+      (organization_id, provider, wacalls_session_id, webhook_path_token, webhook_secret_encrypted, archived_at${extra})
     values ('${GOV_ORG}', ${provedor}, ${sessao}, 'tok-9104-insert', '\\x00'::bytea, now()${v})`;
 }
 

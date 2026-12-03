@@ -18,10 +18,13 @@ import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/arch
 import { carregarComportamentoDaInstalacao } from "@/lib/instalacao/comportamento-servidor";
 import { logger } from "@/lib/logger";
 import { lerCorpoDaRequisicao } from "@/lib/http/corpo-com-limite";
+import { ipDoCliente } from "@/lib/http/ip-do-cliente";
+import { checkRateLimit, peekRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { conferirContratoWaha, lerRoteamentoWahaPorToken } from "@/lib/waha/envelope";
 import { processarEventoWaha, REENTREGA_EM_SEGUNDOS } from "@/lib/waha/desfecho-do-webhook";
 import { esquecerSessaoDoWebhook, sessaoDoWebhook } from "@/lib/waha/sessao-do-webhook";
+import { cabecalhosDoArquivo, hashDaAssinatura } from "@/lib/waha/arquivo-sem-reenvio";
 import { authenticateWahaWebhook } from "@/lib/waha/webhook-auth";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +32,18 @@ export const runtime = "nodejs";
 
 /** Teto do corpo de uma entrega do WAHA (pode trazer mídia inline em instalação que a liga). */
 const TETO_CORPO_BYTES = 5 * 1024 * 1024;
+
+/** Recusas (token desconhecido, assinatura errada) por IP e por minuto antes do 429. */
+const RECUSAS_POR_MINUTO = 30;
+const JANELA_DE_RECUSAS_S = 60;
+const bucketDeRecusas = (balde: string) => `waha-webhook-recusado:${balde}`;
+async function contarRecusa(balde: string): Promise<void> {
+  try {
+    await checkRateLimit(bucketDeRecusas(balde), RECUSAS_POR_MINUTO, JANELA_DE_RECUSAS_S);
+  } catch {
+    // Contador fora do ar não muda a resposta da recusa.
+  }
+}
 
 interface RouteCtx {
   params: Promise<{ token: string }>;
@@ -38,10 +53,69 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   const requestId = randomUUID();
   const { token } = await ctx.params;
 
+  // Freio de RECUSAS por IP (D-240): só token desconhecido e assinatura recusada
+  // contam. Entrega válida nunca leva 429 — o WAHA entrega todas as sessões de
+  // todas as organizações de um IP só, e um teto plano perderia mensagem num
+  // pico (sincronização de histórico). Estourado, a rota responde antes de
+  // consultar o banco e de ler o corpo.
+  const balde = ipDoCliente(req.headers) ?? "sem-proxy";
+  if ((await peekRateLimit(bucketDeRecusas(balde), JANELA_DE_RECUSAS_S)) >= RECUSAS_POR_MINUTO) {
+    return fail("rate_limited", "Muitas entregas recusadas seguidas.", 429, {
+      requestId,
+      headers: { "Retry-After": String(JANELA_DE_RECUSAS_S) },
+    });
+  }
+
   if (!token || token.length < 8) {
+    await contarRecusa(balde);
     return fail("not_found", "unknown webhook token", 404, { requestId });
   }
 
+  const admin = createAdminClient();
+
+  // Canal ARQUIVADO não ingere: o usuário mandou excluí-lo e a sessão já foi
+  // removida do WAHA. O que ainda pode chegar é evento em voo (ou retentativa),
+  // e aceitá-lo ressuscitaria o canal no inbox — com o operador sem conseguir
+  // responder, porque o arquivamento deixa a sessão STOPPED.
+  const base = () =>
+    admin
+      .from("channel_sessions")
+      .select(
+        "id, organization_id, waha_session_name, webhook_secret_encrypted, status, is_warmup_complete, warmup_started_at",
+      )
+      .eq("webhook_path_token", token)
+      // Só canal WAHA (D-144): o token de um canal UAZAPI, Zernio ou Datafy não pode
+      // injetar mensagem pelo formato WAHA nem contornar o HMAC da rota do próprio canal.
+      .eq("provider", "waha");
+  // Memória de 30 s por processo: conexão + segredo decifrado. Ver
+  // lib/waha/sessao-do-webhook.ts — eram 2 chamadas ao banco por evento.
+  const chaveDaSessao = `token:${token}`;
+  const lida = await sessaoDoWebhook(
+    chaveDaSessao,
+    () =>
+      queryTolerantToMissingArchived(
+        () => base().is(ARCHIVED_AT, null).maybeSingle(),
+        () => base().maybeSingle(),
+      ),
+    async (ciphertext) => {
+      // Erro do RPC LANÇA (falha passageira, não guardada); `null` é "não há credencial".
+      const dec = await admin.rpc("fn_decrypt_oauth", { ciphertext });
+      if (dec.error) throw new Error(dec.error.message);
+      return typeof dec.data === "string" ? dec.data : null;
+    },
+  );
+
+  if (!lida.ok) {
+    return falhaInterna("internal_error", lida.erro, { requestId });
+  }
+  const session = lida.valor?.session ?? null;
+  if (!session) {
+    await contarRecusa(balde);
+    return fail("not_found", "unknown webhook token", 404, { requestId });
+  }
+
+  // O corpo (até 5 MB) só é lido DEPOIS de o token achar uma conexão: token
+  // desconhecido custa uma consulta indexada, nunca a leitura do corpo (D-240).
   const corpoLido = await lerCorpoDaRequisicao(req, TETO_CORPO_BYTES);
   if (!corpoLido.ok) {
     return fail("payload_too_large", "request body too large", 413, { requestId });
@@ -99,47 +173,6 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   // `payload.from` daqui, que é justamente o campo ainda não conferido.
   const roteado = roteamento.envelope;
 
-  const admin = createAdminClient();
-
-  // Canal ARQUIVADO não ingere: o usuário mandou excluí-lo e a sessão já foi
-  // removida do WAHA. O que ainda pode chegar é evento em voo (ou retentativa),
-  // e aceitá-lo ressuscitaria o canal no inbox — com o operador sem conseguir
-  // responder, porque o arquivamento deixa a sessão STOPPED.
-  const base = () =>
-    admin
-      .from("channel_sessions")
-      .select(
-        "id, organization_id, waha_session_name, webhook_secret_encrypted, status, is_warmup_complete, warmup_started_at",
-      )
-      .eq("webhook_path_token", token)
-      // Só canal WAHA (D-144): o token de um canal UAZAPI, Zernio ou Datafy não pode
-      // injetar mensagem pelo formato WAHA nem contornar o HMAC da rota do próprio canal.
-      .eq("provider", "waha");
-  // Memória de 30 s por processo: conexão + segredo decifrado. Ver
-  // lib/waha/sessao-do-webhook.ts — eram 2 chamadas ao banco por evento.
-  const chaveDaSessao = `token:${token}`;
-  const lida = await sessaoDoWebhook(
-    chaveDaSessao,
-    () =>
-      queryTolerantToMissingArchived(
-        () => base().is(ARCHIVED_AT, null).maybeSingle(),
-        () => base().maybeSingle(),
-      ),
-    async (ciphertext) => {
-      // Erro do RPC LANÇA (falha passageira, não guardada); `null` é "não há credencial".
-      const dec = await admin.rpc("fn_decrypt_oauth", { ciphertext });
-      if (dec.error) throw new Error(dec.error.message);
-      return typeof dec.data === "string" ? dec.data : null;
-    },
-  );
-
-  if (!lida.ok) {
-    return falhaInterna("internal_error", lida.erro, { requestId });
-  }
-  const session = lida.valor?.session ?? null;
-  if (!session) {
-    return fail("not_found", "unknown webhook token", 404, { requestId });
-  }
 
   // Autenticação fail-closed — regras e o porquê em lib/waha/webhook-auth.ts.
   const sigHeader = req.headers.get("x-webhook-hmac") ?? req.headers.get("X-Webhook-Hmac");
@@ -187,6 +220,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
         had_signature: Boolean(sigHeader),
       },
     });
+    await contarRecusa(balde);
     return fail("unauthenticated", auth.reason, 401, { requestId });
   }
   const validSignature = auth.signatureVerified;
@@ -212,12 +246,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   const eventType = roteado.event ?? "unknown";
   const externalId = roteado.payload?.id ?? null;
 
-  const headersJson: Record<string, string> = {};
-  req.headers.forEach((value, key) => {
-    if (key.toLowerCase().startsWith("authorization")) return;
-    if (key.toLowerCase() === "cookie") return;
-    headersJson[key] = value;
-  });
+  // Sem assinatura, chave nem credencial em claro: o arquivo é legível por
+  // gerente+ e não pode servir de reenvio (D-240, lib/waha/arquivo-sem-reenvio.ts).
+  const headersJson = cabecalhosDoArquivo(req.headers);
   // Estágio 2: o resto do contrato. Conferido ANTES do INSERT para a linha já
   // nascer com o desfecho — o corpo cru é arquivado nos dois casos. Gravar
   // `received` e corrigir depois abriria uma janela (e um segundo write que pode
@@ -228,12 +259,12 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     organization_id: session.organization_id,
     channel_session_id: session.id,
     provider: "waha",
-    webhook_path_token: token,
+    webhook_path_token: null,
     http_method: "POST",
     headers: headersJson,
     raw_body: rawBody,
     payload_parsed: roteado as unknown as Record<string, unknown>,
-    signature_header: sigHeader ?? null,
+    signature_header: hashDaAssinatura(sigHeader),
     valid_signature: validSignature,
     event_type: eventType,
     external_id: externalId,
