@@ -125,6 +125,12 @@ const REGRAS: Array<[string, RegraGravada]> = [
       actions: [ACOES_FIXAS[1]!],
     },
   ],
+  [
+    // #5356: gravada pela API em horas. O designer só desenha dias, e abrir e
+    // salvar sem mexer não pode trocá-la por dias nem mandar as duas unidades.
+    "espera do cliente em horas (#5356)",
+    { trigger_event: "lead.silent_for", trigger_config: { horas: 12, direcao: "do_cliente", proteger_pela_agenda: false }, conditions: [], actions: [ACOES_FIXAS[6]!] },
+  ],
 ];
 
 /** O que a API grava para a regra — o lado de referência da comparação. */
@@ -164,6 +170,24 @@ describe("ida e volta: abrir no designer e salvar sem mexer não muda a regra", 
     };
     const corpo = corpoDoDesenho({ nome: "x", desenho: desenhoDaRegra(regra), regraGravada: regra });
     expect(corpo.trigger_config).toEqual({ dias: 5, proteger_pela_agenda: false, pipeline_id: FUNIL, stage_id: ETAPA });
+  });
+
+  it("regra em horas (#5356): dias digitados no designer trocam a unidade, sem levar as horas junto", () => {
+    const regra: RegraGravada = {
+      trigger_event: "lead.silent_for",
+      trigger_config: { horas: 24, direcao: "do_cliente", proteger_pela_agenda: false },
+      conditions: [],
+      actions: [ACOES_FIXAS[6]!],
+    };
+    const desenho = desenhoDaRegra(regra);
+    const gatilho = desenho.caixas[0]!;
+    if (gatilho.data.kind !== "gatilho") throw new Error("a primeira caixa é o gatilho");
+    // Abre com o campo de dias VAZIO: a tela não inventa 1 dia.
+    expect(gatilho.data.tela.tempo.dias).toBe("");
+    gatilho.data.tela.tempo.dias = "2";
+    const resultado = validarDesenho({ nome: "x", desenho, regraGravada: regra });
+    expect(resultado.ok).toBe(true);
+    expect(resultado.corpo.trigger_config).toEqual({ dias: 2, direcao: "do_cliente", proteger_pela_agenda: false });
   });
 
   it("trocar o gatilho não arrasta a configuração do gatilho antigo", () => {

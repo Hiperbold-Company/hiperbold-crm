@@ -188,7 +188,8 @@ function DescricaoDoGatilho({ dados }: { dados: Extract<DadosDaCaixa, { kind: "g
     const campo = funil ? camposDoFunil(funil.settings ?? null).find((c) => c.key === dados.tela.data.campo) : undefined;
     detalhe = campo ? `${campo.label} · N = ${dados.tela.data.dias}` : t("Escolha o funil e o campo de data");
   } else if (evento === GATILHO_SILENCIO || evento === GATILHO_ETAPA_PARADA) {
-    detalhe = `N = ${dados.tela.tempo.dias}`;
+    // Regra em horas (#5356) abre com `dias` vazio: sem o N, só o rótulo.
+    detalhe = dados.tela.tempo.dias ? `N = ${dados.tela.tempo.dias}` : "";
   }
   return <>{detalhe ? `${rotulo} · ${detalhe}` : rotulo}</>;
 }

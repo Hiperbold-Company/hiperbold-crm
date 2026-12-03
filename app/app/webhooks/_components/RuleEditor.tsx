@@ -34,6 +34,7 @@ import {
   GATILHO_SILENCIO,
   configDaEtapaParada,
   configDoSilencio,
+  janelaNumaUnidadeSo,
   type DirecaoDoSilencio,
 } from "@/lib/automation/gatilhos-de-tempo";
 import {
@@ -413,7 +414,11 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
     const etapaGuardada = configDaEtapaParada(rule?.trigger_config);
     const tempoGuardado = silencioGuardado ?? etapaGuardada;
     setConfigDoTempo({
-      dias: tempoGuardado ? String(tempoGuardado.dias) : DIAS_PADRAO,
+      dias: tempoGuardado
+        ? tempoGuardado.dias === null
+          ? ""
+          : String(tempoGuardado.dias)
+        : DIAS_PADRAO,
       direcao: silencioGuardado ? silencioGuardado.direcao : "da_equipe",
       proteger_pela_agenda: tempoGuardado ? tempoGuardado.proteger_pela_agenda : false,
       // A tela agora MOSTRA o recorte gravado (#2483): `""` quando não há, que
@@ -514,7 +519,7 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
             },
           })
         : ehGatilhoDeTempo
-          ? configAoSalvarDaTela({
+          ? janelaNumaUnidadeSo(configAoSalvarDaTela({
               gatilhoDaRegra: rule?.trigger_event,
               configDaRegra: rule?.trigger_config,
               gatilhoDaTela: triggerEvent,
@@ -532,7 +537,7 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                   ? { stage_id: configDoTempo.stage_id || null }
                   : {}),
               },
-            })
+            }))
           : ehGatilhoDeNovoContato
             ? (() => {
                 // Trilha idêntica à de `triggerConfigDaTela` (o desenho): o N vai
