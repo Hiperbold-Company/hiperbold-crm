@@ -258,8 +258,12 @@ export const crmCreateTask: McpToolDefinition<typeof createInputShape> = {
       ator: ctx.actor,
       requestId: ctx.requestId,
       semPrazo: !venceEm,
+      // O push sai DEPOIS do commit: dentro da transação ele seguraria a trava
+      // da organização pelo tempo da rede.
+      adiarPush: true,
       });
     });
+    if (resultado.ok) await resultado.enviarPush?.();
     if (!resultado.ok) {
       throw new Error(
         resultado.codigo === "titulo_vazio"

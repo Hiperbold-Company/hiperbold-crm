@@ -16,7 +16,13 @@ import { z } from "zod";
 
 const audit = vi.fn(async (..._a: unknown[]) => undefined);
 vi.mock("@/lib/audit", () => ({ audit: (...a: unknown[]) => audit(...a) }));
-vi.mock("@/lib/notifications/web_push", () => ({ enviarPushAoUsuario: vi.fn(async () => undefined) }));
+/** A ordem em que a transação fechou e o push saiu: o push tem de vir DEPOIS do commit. */
+const ordem: string[] = [];
+const enviarPush = vi.fn(async (..._a: unknown[]): Promise<undefined> => {
+  ordem.push("push");
+  return undefined;
+});
+vi.mock("@/lib/notifications/web_push", () => ({ enviarPushAoUsuario: (...a: unknown[]) => enviarPush(...a) }));
 const criarProximaSemDerrubar = vi.fn(async (..._a: unknown[]) => null);
 vi.mock("@/lib/tarefas/recorrencia", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/tarefas/recorrencia")>()),
@@ -94,7 +100,13 @@ vi.mock("@/lib/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/db")>()),
   portaDaAplicacao: () => banco,
   emTransacao: <T,>(fn: (db: BancoFalso) => Promise<T>): Promise<T> => {
-    const vez = fila.then(() => fn(banco));
+    const vez = fila.then(async () => {
+      try {
+        return await fn(banco);
+      } finally {
+        ordem.push("commit");
+      }
+    });
     fila = vez.catch(() => undefined);
     return vez;
   },
@@ -159,6 +171,12 @@ function insertDaTarefa(b: BancoFalso) {
 beforeEach(() => {
   audit.mockClear();
   criarProximaSemDerrubar.mockClear();
+  enviarPush.mockClear();
+  enviarPush.mockImplementation(async () => {
+    ordem.push("push");
+    return undefined;
+  });
+  ordem.length = 0;
   banco = new BancoFalso();
 });
 
@@ -296,6 +314,29 @@ describe("crm_create_task", () => {
     expect(schema.safeParse({ title: "ok", description: "y".repeat(1001) }).success).toBe(false);
     expect(schema.safeParse({ title: "   " }).success).toBe(false);
     expect(schema.safeParse({ title: "ok", lead_id: "nao-uuid" }).success).toBe(false);
+  });
+});
+
+describe("crm_create_task: o push sai fora da trava da organização", () => {
+  const negocio = { id: LEAD, owner_user_id: OUTRO_MEMBRO, pipeline_id: FUNIL, contact_id: CONTATO, title: "Orçamento" };
+
+  it("o push ao responsável só sai DEPOIS que a transação terminou", async () => {
+    banco = new BancoFalso({ conversa: { assigned_to_user_id: ATENDENTE }, negocio });
+    await crmCreateTask.handler({ title: "Retornar", lead_id: LEAD }, contexto());
+    expect(enviarPush).toHaveBeenCalledTimes(1);
+    expect(enviarPush.mock.calls[0]![1]).toBe(ATENDENTE);
+    expect(ordem).toEqual(["commit", "push"]);
+  });
+
+  it("falha do push não desfaz a tarefa nem muda o resultado", async () => {
+    banco = new BancoFalso({ conversa: { assigned_to_user_id: ATENDENTE }, negocio });
+    enviarPush.mockImplementation(async () => {
+      throw new Error("push fora do ar");
+    });
+    const r = (await crmCreateTask.handler({ title: "Retornar", lead_id: LEAD }, contexto())) as {
+      task: { id: string };
+    };
+    expect(r.task.id).toBe(TAREFA_NOVA);
   });
 });
 

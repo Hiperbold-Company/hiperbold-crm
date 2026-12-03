@@ -103,10 +103,23 @@ export interface PedidoDeTarefa {
   tipoDeOrigem?: TaskSourceKind;
   requestId?: string;
   agora?: Date;
+  /**
+   * Não manda o push dentro desta chamada: devolve `enviarPush` e quem chama o
+   * dispara DEPOIS do commit. Para quem roda dentro de uma transação com trava
+   * (o agente de IA), em que o push seguraria a trava pelo tempo da rede.
+   * Ausente = o comportamento de sempre (push no fim da chamada).
+   */
+  adiarPush?: boolean;
 }
 
 export type ResultadoDaTarefa =
-  | { ok: true; tarefa_id: string; assigned_to: string | null }
+  | {
+      ok: true;
+      tarefa_id: string;
+      assigned_to: string | null;
+      /** Só com `adiarPush`: o aviso ao responsável, a disparar depois do commit. Nunca lança. */
+      enviarPush?: () => Promise<void>;
+    }
   | {
       ok: false;
       /**
@@ -366,7 +379,8 @@ export async function criarTarefaInterna(
     actor: pedido.ator ?? { type: "webhook_source", id: pedido.origem },
   });
 
-  if (assignedTo) {
+  const enviarPush = async (): Promise<void> => {
+    if (!assignedTo) return;
     try {
       await enviarPushAoUsuario(pedido.organizationId, assignedTo, {
         title: "Nova tarefa",
@@ -381,7 +395,12 @@ export async function criarTarefaInterna(
         error: err instanceof Error ? err.message : String(err),
       });
     }
+  };
+
+  if (pedido.adiarPush) {
+    return { ok: true, tarefa_id: tarefaId, assigned_to: assignedTo, enviarPush };
   }
+  await enviarPush();
 
   return { ok: true, tarefa_id: tarefaId, assigned_to: assignedTo };
 }
