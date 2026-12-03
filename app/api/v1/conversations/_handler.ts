@@ -607,10 +607,13 @@ export async function patchConversationHandler(
   input: PatchConversationInput,
 ): Promise<Conversation> {
   const update: Record<string, unknown> = {};
-  const observed = input.status !== undefined
+  // Quem não é pessoa (chave de integração) age com o client de serviço, sem a RLS:
+  // a leitura abaixo é o que responde 404 para conversa de contato pessoal e de outra
+  // organização, também quando o corpo traz só etiquetas.
+  const observed = input.status !== undefined || ctx.actor.type !== "user"
     ? await getConversationHandler(supabase, ctx, conversationId)
     : null;
-  if (observed) await exigirControleDaConversa(supabase, ctx, observed);
+  if (observed && input.status !== undefined) await exigirControleDaConversa(supabase, ctx, observed);
 
   /**
    * O ATALHO `status='claimed'` PASSA PELA RPC, e não escreve o dono aqui.

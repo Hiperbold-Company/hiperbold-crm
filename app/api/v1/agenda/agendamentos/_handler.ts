@@ -858,6 +858,7 @@ export async function cancelarAgendamentoHandler(
   void audit({
     action: "agenda.appointment_cancelled",
     actorUserId: ctx.actor.type === "user" ? ctx.actor.id : null,
+    actorApiTokenId: colunasDeAtorNoAudit(ctx.actor).actorApiTokenId,
     organizationId: ctx.organization_id,
     resourceType: "calendar_appointment",
     resourceId: atual.id as string,
