@@ -50,6 +50,7 @@ porta nova exige acrescentar a permissão **junto**, na mesma versão.
 | `extension_payload_too_large` | passou de 64 KiB, ou estourou profundidade, nós ou propriedades por objeto |
 | `extension_unsafe_origin` | a origem do catálogo não é permitida (endereço especial, redirect, credencial na URL) |
 | `extension_card_unavailable` | alguém clicou num card que a versão instalada não tem mais — você renomeou um `id` entre versões |
+| `modulo_nome_de_tabela_em_uso` (perfil `data`) | outro módulo já tem uma tabela com o nome que o seu objeto geraria. O `-` vira `_` no publisher e no name, então `acme` + `crm-vendas` e `acme-crm` + `vendas` caem no mesmo `m_acme_crm_vendas_<objeto>`. Quem instalou primeiro fica com o nome; troque o publisher, o name ou o slug do objeto. O manifesto sozinho não detecta: depende do que já está instalado |
 
 ## Erros que não são seus
 
