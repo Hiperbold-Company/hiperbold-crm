@@ -53,7 +53,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   // `vencidas + orfas = 0` e não auditava (#1765). `tandas` continua o que era:
   // quantas chamadas a função recebeu, para saber se a rodada esbarrou no
   // teto e sobrou trabalho para a próxima.
-  const total = { vencidas: 0, orfas: 0, expurgadas: 0, tandas: 0 };
+  const total = { vencidas: 0, orfas: 0, expurgadas: 0, tandas: 0, imagens_de_campanha: 0 };
   for (let i = 0; i < MAX_TANDAS; i++) {
     const { data, error } = await admin.rpc("fn_enfileirar_midia_vencida" as never, { p_limite: TANDA } as never);
     if (error) {
@@ -86,13 +86,38 @@ export async function GET(req: NextRequest): Promise<Response> {
     if (vencidas < TANDA && orfas < TANDA) break;
   }
 
-  if (total.vencidas + total.orfas + total.expurgadas > 0) {
+  // Imagem de campanha que nenhuma campanha nem mensagem usa (migration 1091):
+  // trocada, removida, subida sem salvar ou de campanha que não existe mais.
+  // Uma tanda por rodada basta: é pouca coisa por dia. Falha aqui não desfaz o
+  // que a retenção já enfileirou — registra e audita como falha.
+  let falhaDasImagens: string | null = null;
+  {
+    const { data, error } = await admin.rpc(
+      "fn_enfileirar_imagens_de_campanha_orfas" as never,
+      { p_limite: TANDA } as never,
+    );
+    if (error) {
+      falhaDasImagens = error.message.slice(0, 300);
+      logger.error("[media-retention] a poda das imagens de campanha falhou", {
+        request_id: requestId,
+        error: error.message,
+      });
+    } else {
+      total.imagens_de_campanha = ((data ?? {}) as { imagens_de_campanha?: number }).imagens_de_campanha ?? 0;
+    }
+  }
+
+  if (total.vencidas + total.orfas + total.expurgadas + total.imagens_de_campanha > 0 || falhaDasImagens) {
     logger.info("[media-retention] arquivos enfileirados para remoção", { request_id: requestId, ...total });
     void audit({
       action: "retention.sweep_run",
       organizationId: null,
       bypassedRls: true,
-      metadata: { origem: "media-retention", ...total },
+      metadata: {
+        origem: "media-retention",
+        ...total,
+        ...(falhaDasImagens ? { falhou: true, erro: falhaDasImagens } : {}),
+      },
       requestId,
     });
   }

@@ -99,6 +99,19 @@ export interface HandlerCtx {
    * com o áudio de verdade. Só `sendTurnMessage` o preenche.
    */
   aiVoiceDerivedText?: string | null;
+  /**
+   * A imagem da CAMPANHA (migration 1091) pode sair por esta conversa.
+   *
+   * O envio só aceita `media_storage_path` da pasta da própria conversa
+   * (`isMediaPathOwnedBy`). A campanha manda a MESMA imagem a todos os
+   * destinatários, de `{org}/campanhas/{campanha}/…`; com este campo o handler
+   * aceita também o caminho daquela campanha, nesta organização — e só dela.
+   *
+   * Vive no CTX, nunca no input, de propósito: só o servidor monta o ctx (a
+   * rodada e o envio de teste da campanha). A rota pública e as tools MCP não
+   * têm como preenchê-lo, então não alcançam arquivo fora da conversa.
+   */
+  midiaDaCampanha?: { campaignId: string };
   /** Chave HTTP validada na borda para replay de uma criação. */
   idempotencyKey?: string;
   /** Identidade estável do job interno; não usar claim, que muda em cada reclaim. */

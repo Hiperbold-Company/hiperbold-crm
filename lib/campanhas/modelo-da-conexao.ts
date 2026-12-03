@@ -13,7 +13,7 @@ import { linhaDoEspelho, modelosDaConexao } from "@/lib/channels/linha-do-espelh
 import { isStatusSendable } from "@/lib/channels/meta/template-binding";
 import { deriveTemplateContract, type TemplateContract } from "@/lib/channels/meta/template-contract";
 
-import { problemasDoMapa, type VariaveisDaCampanha } from "./modelo";
+import { problemasDoMapa, type OpcoesDoMapa, type VariaveisDaCampanha } from "./modelo";
 
 export interface DefinicaoDoModelo {
   name: string;
@@ -97,6 +97,7 @@ export async function conferirModeloDaCampanha(
   db: SupabaseClient,
   chave: { organizationId: string; channelSessionId: string; name: string; language: string },
   variaveis: VariaveisDaCampanha,
+  opcoes?: OpcoesDoMapa,
 ): Promise<ConferenciaDoModelo> {
   const definicao = await definicaoDaCampanha(db, chave);
   if (!definicao) {
@@ -114,7 +115,7 @@ export async function conferirModeloDaCampanha(
     };
   }
   const contrato = contratoDe(definicao);
-  const problemas = problemasDoMapa(contrato, variaveis);
+  const problemas = problemasDoMapa(contrato, variaveis, opcoes);
   if (problemas.length > 0) {
     return { ok: false, codigo: "campanha_modelo_variaveis", mensagem: problemas.join("; ") };
   }

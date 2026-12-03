@@ -54,6 +54,13 @@ export interface CampanhaDetalhada extends CampanhaDaLista {
   provider_template_language?: string | null;
   provider_template_variables?: Record<string, FonteDaCampanha>;
   intervalo_segundos: number | null;
+  /** Migration 1091: o intervalo é sorteado entre `intervalo_segundos` e `intervalo_segundos + variação`. */
+  intervalo_variacao_segundos?: number | null;
+  /** Migration 1091: a imagem da campanha (os quatro campos andam juntos). */
+  media_storage_path?: string | null;
+  media_mime?: string | null;
+  media_filename?: string | null;
+  media_size_bytes?: number | null;
   janela_inicio_hora: number | null;
   janela_fim_hora: number | null;
   teto_diario: number | null;

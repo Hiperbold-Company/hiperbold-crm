@@ -1190,6 +1190,10 @@ export const AUDIT_ACTIONS = [
   "campaign.resumed",
   "campaign.cancelled",
   "campaign.duplicated",
+  // Imagem da campanha que subiu (migration 1091). Audita o UPLOAD porque é
+  // arquivo novo no Storage da organização; ligá-la à campanha é edição de
+  // rascunho, que não audita.
+  "campaign.media_uploaded",
   // Rodada do cron que MEXEU em alguma campanha (enviou, pulou, concluiu,
   // promoveu agendada). Rodada vazia não audita — o critério do `CLAUDE.md`.
   "cron.campaign_worker",

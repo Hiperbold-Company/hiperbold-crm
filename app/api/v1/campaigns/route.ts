@@ -141,6 +141,27 @@ export async function POST(req: NextRequest): Promise<Response> {
     return fail(velocidade.codigo, t(velocidade.mensagem), velocidade.status, { requestId });
   }
 
+  // A faixa do intervalo (migration 1091), mesma regra do PATCH: só no texto
+  // livre e com mínimo de 1 minuto. Conferida aqui para o CHECK do banco nunca
+  // virar 500.
+  const variacao = entrada.intervalo_variacao_segundos ?? 0;
+  if (variacao > 0 && conteudo.modo !== "text") {
+    return fail(
+      "validation_failed",
+      t("O intervalo aleatório é só do número por QR. Tire a variação para usar modelo aprovado."),
+      422,
+      { requestId, details: { motivo: "variacao_no_modelo" } },
+    );
+  }
+  if (variacao > 0 && (entrada.intervalo_segundos == null || entrada.intervalo_segundos < 60)) {
+    return fail(
+      "validation_failed",
+      t("O intervalo aleatório precisa de um mínimo de pelo menos 1 minuto."),
+      422,
+      { requestId, details: { motivo: "variacao_sem_intervalo" } },
+    );
+  }
+
   const { data, error } = await supabase
     .from("campaigns")
     .insert({
@@ -154,6 +175,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       lia_ref: entrada.lia_ref ?? null,
       audience_filter: entrada.audience_filter ?? FILTRO_VAZIO,
       intervalo_segundos: entrada.intervalo_segundos ?? null,
+      intervalo_variacao_segundos: variacao,
       janela_inicio_hora: entrada.janela_inicio_hora ?? null,
       janela_fim_hora: entrada.janela_fim_hora ?? null,
       teto_diario: entrada.teto_diario ?? null,

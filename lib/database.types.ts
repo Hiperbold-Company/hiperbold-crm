@@ -6058,10 +6058,15 @@ export type Database = {
           failure_detail: string | null;
           id: string;
           intervalo_segundos: number | null;
+          intervalo_variacao_segundos: number;
           janela_fim_hora: number | null;
           janela_inicio_hora: number | null;
           last_tick_at: string | null;
           lia_ref: string | null;
+          media_filename: string | null;
+          media_mime: string | null;
+          media_size_bytes: number | null;
+          media_storage_path: string | null;
           message_body: string | null;
           message_mode: string;
           name: string;
@@ -6104,10 +6109,15 @@ export type Database = {
           failure_detail?: string | null;
           id?: string;
           intervalo_segundos?: number | null;
+          intervalo_variacao_segundos?: number;
           janela_fim_hora?: number | null;
           janela_inicio_hora?: number | null;
           last_tick_at?: string | null;
           lia_ref?: string | null;
+          media_filename?: string | null;
+          media_mime?: string | null;
+          media_size_bytes?: number | null;
+          media_storage_path?: string | null;
           message_body?: string | null;
           message_mode?: string;
           name: string;
@@ -6149,10 +6159,15 @@ export type Database = {
           failure_detail?: string | null;
           id?: string;
           intervalo_segundos?: number | null;
+          intervalo_variacao_segundos?: number;
           janela_fim_hora?: number | null;
           janela_inicio_hora?: number | null;
           last_tick_at?: string | null;
           lia_ref?: string | null;
+          media_filename?: string | null;
+          media_mime?: string | null;
+          media_size_bytes?: number | null;
+          media_storage_path?: string | null;
           message_body?: string | null;
           message_mode?: string;
           name?: string;
@@ -18576,6 +18591,7 @@ export type Database = {
       fn_encerrar_roteiros_vencidos: { Args: { p_limite?: number }; Returns: number };
       fn_encrypt_oauth: { Args: { plaintext: string }; Returns: string };
       fn_end_support: { Args: { p_actor: string; p_session: string }; Returns: Json };
+      fn_enfileirar_imagens_de_campanha_orfas: { Args: { p_limite?: number }; Returns: Json };
       fn_enfileirar_midia_vencida: { Args: { p_limite?: number }; Returns: Json };
       fn_estampar_atribuicao_de_anuncio: {
         Args: { p_contact: string; p_metadata: Json; p_org: string; p_platform: string };
