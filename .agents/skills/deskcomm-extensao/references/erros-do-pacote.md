@@ -22,6 +22,7 @@ não há pacote de terceiro publicado ainda):
 | `dependencies` com algo dentro | `["outra-extensao"]` | exatamente `[]` |
 | Dois cards com o mesmo `id` | | `id` é único dentro do pacote |
 | Mais de 4 cards, mais de 8 blocos | | corte, ou divida em dois pacotes |
+| Nome de tabela de objeto acima de 63 bytes (perfil `data`) | `m_<publisher>_<name>_<slug do objeto>`, com `-` virando `_` no publisher e no name, passa de 63 bytes | encurte publisher, name ou o slug do objeto; o Postgres cortaria o nome e dois módulos com o mesmo começo cairiam na mesma tabela |
 | Chave repetida no mesmo objeto, comentário `//`, vírgula final | JSON que o seu editor aceita e o parser não | JSON estrito |
 
 ## `extension_incompatible` — o schema passou, o host recusou

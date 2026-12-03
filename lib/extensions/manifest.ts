@@ -137,6 +137,18 @@ type CompatibilitySubject = Pick<ExtensionManifest, "host_api" | "permissions"> 
 
 const HOST_API_VERSION = 2;
 const FORBIDDEN_SNAPSHOT_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+/**
+ * O limite do Postgres para nome de tabela. Acima dele o banco CORTA o nome sem avisar, e dois
+ * módulos com o mesmo prefixo cairiam na mesma tabela; `fn_modulo_dados_compilar` recusa com
+ * `modulo_nome_de_tabela_longo_demais` (1075), e o manifesto recusa antes.
+ */
+export const NOME_DE_TABELA_MAX_BYTES = 63;
+
+/** O nome que `fn_modulo_dados_compilar` dá à tabela do objeto: o slug do objeto entra como está. */
+export function nomeDaTabelaDoObjeto(publisher: string, name: string, slugDoObjeto: string): string {
+  return `m_${publisher.replaceAll("-", "_")}_${name.replaceAll("-", "_")}_${slugDoObjeto}`;
+}
+
 const slugSchema = z
   .string()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
@@ -356,6 +368,20 @@ const manifestSchema: z.ZodType<ExtensionManifest> = z
     }
     if (manifest.data.mode !== "declarado") {
       context.addIssue({ code: "custom", message: "perfil de dados declara objetos" });
+    }
+    if (manifest.data.mode === "declarado") {
+      for (const objeto of manifest.data.objetos) {
+        const tabela = nomeDaTabelaDoObjeto(manifest.publisher, manifest.name, objeto.slug);
+        if (new TextEncoder().encode(tabela).length > NOME_DE_TABELA_MAX_BYTES) {
+          context.addIssue({
+            code: "custom",
+            path: ["data", "objetos"],
+            message:
+              `O objeto "${objeto.slug}" geraria a tabela "${tabela}", que passa de ` +
+              `${NOME_DE_TABELA_MAX_BYTES} bytes (limite do Postgres). Encurte o publisher, o name ou o slug do objeto.`,
+          });
+        }
+      }
     }
     if ("density" in manifest.configuration) {
       context.addIssue({ code: "custom", message: "perfil de dados não tem configuração de card" });

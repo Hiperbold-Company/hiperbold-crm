@@ -154,6 +154,9 @@ const SEM_GUARDA_DECLARADAS = new Map<string, string>([
   ["fn_financeiro_provisionar #1", "travas de suporte vinham da varredura global (1067 as trouxe ao corpo)"],
   ["fn_financeiro_provisionar #2", "travas de suporte vinham da varredura global (1067 as trouxe ao corpo)"],
   ["fn_honorarios_provisionar #1", "travas de suporte vinham da varredura global (1067 as trouxe ao corpo)"],
+  // 1075: a definição da 1072 é história (o apêndice dela espelha a migration 1072 e não muda); ela
+  // aceitava admin da organização pelo núcleo comum, e a 1075 fecha em servidor ou `_full`.
+  ["fn_definir_servidor_mcp_externo #1", "núcleo comum de settings (1072); a 1075 trouxe `_full` e tirou o admin da organização"],
 ]);
 
 const SINTETICO = `

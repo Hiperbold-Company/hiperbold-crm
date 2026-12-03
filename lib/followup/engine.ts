@@ -115,6 +115,13 @@ const CLAIM_LEASE_SECONDS = 120;
 const DEFAULT_CLAIM_LIMIT = 20;
 const MAX_ERROR_LEN = 300;
 
+const FORMA_DE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** O id do negócio da execução, só quando tem forma de uuid (o tipo de `crm_leads.id`). */
+function negocioComFormaDeUuid(id: string | null): string | null {
+  return id !== null && FORMA_DE_UUID.test(id) ? id : null;
+}
+
 export interface EnrollmentPatch {
   status?: EnrollmentStatus;
   current_node_id?: string;
@@ -1279,11 +1286,15 @@ async function processarUmPasso(
     etapasDoGrafo.length > 0 && db.loadFunisDasEtapas
       ? funilUnicoDasEtapas(await db.loadFunisDasEtapas(enrollment.organization_id, etapasDoGrafo))
       : null;
+  // `_lead_id` vem de `vars` (gatilho, bloco, replay) e vai para uma comparação
+  // com `crm_leads.id` (uuid). Valor que não é uuid derrubava o passo por erro de
+  // tipo, e a execução entrava em backoff até virar `dead`: passa só o que tem
+  // forma de uuid; o resto cai no card mais recente do contato.
   const leadRow = await db.loadLeadFacts(
     enrollment.organization_id,
     enrollment.contact_id,
     funilDoFluxo,
-    negocioDaExecucao(enrollment.vars ?? {}),
+    negocioComFormaDeUuid(negocioDaExecucao(enrollment.vars ?? {})),
   );
   // O FUSO só é lido quando o grafo PERGUNTA por data: comparar dia de
   // calendário em UTC adiantaria o disparo em três horas num fuso a oeste, e
