@@ -7827,7 +7827,7 @@
   "API Oficial": "官方 API",
   "API não oficial": "非官方 API",
   "Modelos aprovados pela Meta. Envio rápido ou gradual.": "经 Meta 批准的模板。可快速或逐步发送。",
-  "Texto livre pelo UAZAPI ou WAHA. Envio gradual, com intervalo.": "通过 UAZAPI 或 WAHA 发送自由文本。按间隔逐步发送。",
+  "Texto livre pelo número conectado por QR Code. Envio gradual, com intervalo.": "通过扫码连接的号码发送自由文本。逐步发送，带间隔。",
   "1 número": "1 个号码",
   "{n} números": "{n} 个号码",
   "O tipo não muda depois que a campanha sai do rascunho.": "活动离开草稿状态后，类型不能再更改。",

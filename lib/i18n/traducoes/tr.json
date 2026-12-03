@@ -12674,7 +12674,7 @@
   "API Oficial": "Resmi API",
   "API não oficial": "Resmi olmayan API",
   "Modelos aprovados pela Meta. Envio rápido ou gradual.": "Meta tarafından onaylanmış şablonlar. Hızlı veya kademeli gönderim.",
-  "Texto livre pelo UAZAPI ou WAHA. Envio gradual, com intervalo.": "UAZAPI veya WAHA üzerinden serbest metin. Aralıklı, kademeli gönderim.",
+  "Texto livre pelo número conectado por QR Code. Envio gradual, com intervalo.": "QR Kod ile bağlı numara üzerinden serbest metin. Aralıklı, kademeli gönderim.",
   "1 número": "1 numara",
   "{n} números": "{n} numara",
   "O tipo não muda depois que a campanha sai do rascunho.": "Kampanya taslak aşamasından çıktıktan sonra tür değişmez.",

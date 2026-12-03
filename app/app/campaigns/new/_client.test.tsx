@@ -10,6 +10,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PROVIDER_EM_QUE_O_NUMERO_E_A_CONEXAO } from "@/lib/channels/capabilities";
+
 import { NovaCampanha } from "./_client";
 
 const previa = vi.hoisted(() => ({
@@ -73,7 +75,7 @@ describe("nova campanha: o intervalo em minutos no número não oficial", () => 
   const CANAL = "55555555-5555-4555-8555-555555555555";
 
   beforeEach(() => {
-    canais.data = [{ id: CANAL, provider: "uazapi", display_name: "Número QR" }];
+    canais.data = [{ id: CANAL, provider: PROVIDER_EM_QUE_O_NUMERO_E_A_CONEXAO, display_name: "Número QR" }];
     canais.criar.mockClear();
   });
 

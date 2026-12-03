@@ -16162,7 +16162,7 @@
   "Por onde enviar": "How to send",
   "API Oficial": "Official API",
   "Modelos aprovados pela Meta. Envio rápido ou gradual.": "Templates approved by Meta. Fast or gradual sending.",
-  "Texto livre pelo UAZAPI ou WAHA. Envio gradual, com intervalo.": "Free text through UAZAPI or WAHA. Gradual sending, with an interval.",
+  "Texto livre pelo número conectado por QR Code. Envio gradual, com intervalo.": "Free text through the number connected by QR Code. Gradual sending, with an interval.",
   "1 número": "1 number",
   "{n} números": "{n} numbers",
   "O tipo não muda depois que a campanha sai do rascunho.": "The type can't change once the campaign leaves draft.",

@@ -155,8 +155,8 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
     caixa = (
       <div className="flex min-h-[104px] flex-col items-center justify-center gap-2 rounded-xl border-[1.5px] border-dashed border-border p-3 sm:min-h-[120px]">
         <p className="text-sm text-muted-foreground">{t("Enviando imagem…")}</p>
-        <div className="h-1 w-full max-w-xs overflow-hidden rounded bg-surface-elevated" aria-hidden>
-          <div className="h-full w-1/3 animate-pulse rounded bg-accent-500" />
+        <div className="h-1 w-full max-w-xs overflow-hidden rounded-full bg-surface-elevated" aria-hidden>
+          <div className="h-full w-1/3 animate-pulse rounded-full bg-accent-500" />
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={() => aborto.current?.abort()}>
           {t("Cancelar")}

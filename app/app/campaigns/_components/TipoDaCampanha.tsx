@@ -53,7 +53,7 @@ export function TipoDaCampanha({ valor, contagem, travado = false, onChange }: P
     {
       tipo: "nao_oficial",
       titulo: t("API não oficial"),
-      texto: t("Texto livre pelo UAZAPI ou WAHA. Envio gradual, com intervalo."),
+      texto: t("Texto livre pelo número conectado por QR Code. Envio gradual, com intervalo."),
       quantos: contagem.naoOficial,
       Icone: PlugsConnected,
     },
@@ -100,7 +100,7 @@ export function TipoDaCampanha({ valor, contagem, travado = false, onChange }: P
                 } else aoTeclar(e, i);
               }}
               className={cn(
-                "relative flex min-h-[72px] items-start gap-3 rounded-lg border p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent-500",
+                "relative flex min-h-[72px] items-start gap-3 rounded-lg border p-3 text-left outline-hidden focus-visible:ring-2 focus-visible:ring-accent-500",
                 marcado ? "border-[1.5px] border-accent-500 bg-accent-500/5" : "border-border",
                 off ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-surface-elevated",
               )}

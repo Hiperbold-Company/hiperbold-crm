@@ -203,6 +203,9 @@ const SITES: { arquivo: string; fronteira: string; papel?: "gerador" | "validado
   { arquivo: "app/api/v1/ai/knowledge/sources/upload/route.ts", fronteira: "storage.chave-de-objeto" },
   // O print do relato de problema (migration 1018): `<org>/<relato>.webp|png`, dois uuids.
   { arquivo: "app/api/v1/bug-reports/route.ts", fronteira: "storage.chave-de-objeto" },
+  // A imagem da campanha (migration 1091): `<org>/campanhas/<campanha>/<uuid>.<jpg|png>`, uuids do
+  // servidor e extensão pelo tipo farejado nos BYTES. O nome do arquivo do cliente não entra na chave.
+  { arquivo: "app/api/v1/campaigns/[id]/media/route.ts", fronteira: "storage.chave-de-objeto" },
   // Fork Hiperbold: a rota é transporte; o upload do material mora no núcleo que a API e o MCP usam.
   { arquivo: "lib/ai/rag/administracao-fontes.ts", fronteira: "storage.chave-de-objeto" },
   // O PDF da proposta comercial (#1832): `<org>/<proposta>.pdf`, dois uuids.

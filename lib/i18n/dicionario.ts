@@ -30582,8 +30582,8 @@ export const DICIONARIO: Traducoes = {
   "Modelos aprovados pela Meta. Envio rápido ou gradual.": {
     es: "Plantillas aprobadas por Meta. Envío rápido o gradual.",
   },
-  "Texto livre pelo UAZAPI ou WAHA. Envio gradual, com intervalo.": {
-    es: "Texto libre por UAZAPI o WAHA. Envío gradual, con intervalo.",
+  "Texto livre pelo número conectado por QR Code. Envio gradual, com intervalo.": {
+    es: "Texto libre por el número conectado por código QR. Envío gradual, con intervalo.",
   },
   "1 número": {
     es: "1 número",
