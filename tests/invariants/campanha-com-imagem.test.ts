@@ -10,7 +10,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { GOV_ORG, GOV_SESSION, lastLine, seedGov, sql } from "./gov-helpers";
+import { GOV_CONV_UNASSIGNED, GOV_ORG, GOV_SESSION, lastLine, seedGov, sql } from "./gov-helpers";
 
 const CAMPANHA = "cccccccc-9191-4000-8000-000000000001";
 const OUTRA_CAMPANHA = "cccccccc-9191-4000-8000-000000000002";
@@ -166,5 +166,62 @@ describe("1091: a poda das imagens de campanha", () => {
                || '|' ||
                has_function_privilege('authenticated', 'public.fn_enfileirar_imagens_de_campanha_orfas(integer)', 'execute')::text;`),
     ).toBe("false|false");
+  });
+});
+
+/**
+ * Achado 1 do auditor (03/12): o gatilho D-149 (`fn_messages_media_path_da_conversa`) só aceitava
+ * `{org}/{conversa}/…`, e a mensagem da campanha por QR aponta para a imagem da campanha. O INSERT
+ * falhava com 23514 e TODO destinatário virava `send_exception`.
+ *
+ * O conserto não pode reabrir o D-149 (o membro grava `messages` pelo PostgREST): além do prefixo
+ * da conversa, o gatilho aceita SÓ o caminho que é a imagem ATUAL de uma campanha da MESMA
+ * organização da mensagem, normalizado e com um segmento depois da pasta. Nunca "qualquer coisa
+ * sob {org}/".
+ */
+describe("1091: a mensagem da campanha aponta para a imagem dela (gatilho D-149)", () => {
+  const MSG = "cccccccc-9191-4000-8000-0000000000a1";
+  const CAMINHO = `${GOV_ORG}/campanhas/${CAMPANHA}/abc.jpg`;
+
+  function mensagem(caminho: string, org = GOV_ORG): string {
+    return `insert into public.messages (id, organization_id, conversation_id, channel_session_id, contact_id,
+        type, direction, status, sent_via, media_storage_path)
+      select '${MSG}', '${org}', c.id, c.channel_session_id, c.contact_id, 'image', 'outbound', 'sending',
+        'api', '${caminho}'
+        from public.conversations c where c.id = '${GOV_CONV_UNASSIGNED}';`;
+  }
+
+  beforeEach(() => {
+    sql(`delete from public.messages where id = '${MSG}';`);
+    sql(imagem(CAMINHO));
+  });
+
+  it("⭐ a imagem atual da campanha da mesma organização é aceita", () => {
+    sql(mensagem(CAMINHO));
+    expect(sql(`select media_storage_path from public.messages where id = '${MSG}';`)).toBe(CAMINHO);
+  });
+
+  it("⭐ caminho de campanha que não é a imagem atual dela é recusado", () => {
+    expect(() => sql(mensagem(`${GOV_ORG}/campanhas/${CAMPANHA}/outra.jpg`))).toThrow(/media_storage_path|23514/);
+  });
+
+  it("⭐ caminho de campanha que não existe (ou de outra campanha sem imagem) é recusado", () => {
+    expect(() => sql(mensagem(`${GOV_ORG}/campanhas/${OUTRA_CAMPANHA}/abc.jpg`))).toThrow(
+      /media_storage_path|23514/,
+    );
+    expect(() =>
+      sql(mensagem(`${GOV_ORG}/campanhas/cccccccc-9191-4000-8000-00000000dead/abc.jpg`)),
+    ).toThrow(/media_storage_path|23514/);
+  });
+
+  it("⭐ escape do prefixo e caminho genérico sob a organização seguem recusados", () => {
+    for (const p of [
+      `${GOV_ORG}/campanhas/${CAMPANHA}/../${OUTRA_CAMPANHA}/abc.jpg`,
+      `${GOV_ORG}/campanhas/${CAMPANHA}//abc.jpg`,
+      `${GOV_ORG}/campanhas/${CAMPANHA}/sub/abc.jpg`,
+      `${GOV_ORG}/qualquer/abc.jpg`,
+    ]) {
+      expect(() => sql(mensagem(p)), p).toThrow(/media_storage_path|23514/);
+    }
   });
 });
