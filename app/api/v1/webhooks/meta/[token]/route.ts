@@ -179,7 +179,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
         });
         return fail("upstream_unavailable", "history_chunk_not_stored", 503, { requestId });
       }
-      desfechos.push("historico:capturado");
+      desfechos.push(r.repetido ? "historico:repetido" : "historico:capturado");
       continue;
     }
 

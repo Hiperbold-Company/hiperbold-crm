@@ -7820,5 +7820,7 @@
   "Crie uma etiqueta primeiro, no botão Nova etiqueta.": "请先使用“新建标签”按钮创建一个标签。",
   "Escolha uma etiqueta": "选择一个标签",
   "(fora da lista)": "（不在列表中）",
-  "Convertido para dias, arredondando para cima.": "已转换为天数，向上取整。"
+  "Convertido para dias, arredondando para cima.": "已转换为天数，向上取整。",
+  "Com a autorização dada no celular, os contatos e as conversas individuais dos últimos 6 meses do WhatsApp Business deste número entram no CRM aos poucos, já encerradas e sem acionar o agente. Grupos não entram, arquivos só dos últimos 14 dias, e manter o app aberto no celular ajuda.": "在手机上授权后，此号码 WhatsApp Business 中最近 6 个月的联系人和单聊会逐步导入 CRM，导入时已是关闭状态，且不会触发智能体。群组不会导入，文件只包括最近 14 天的，保持手机上的应用打开会有帮助。",
+  "Este número está ligado ao app WhatsApp Business e já está pronto para enviar. Não é preciso registrá-lo: registrar o tiraria do app.": "此号码已连接到 WhatsApp Business 应用，已可发送消息。无需注册：注册会使它脱离该应用。"
 }

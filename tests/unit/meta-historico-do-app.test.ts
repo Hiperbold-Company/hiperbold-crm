@@ -214,6 +214,26 @@ describe("lerLoteDoHistorico", () => {
     expect(r.semTelefone).toBe(1);
   });
 
+  it("⭐ wa_id que não é telefone (letras, curto ou longo demais) fica de fora e soma em semTelefone", () => {
+    const thread = (wa: string) => ({
+      id: wa,
+      context: { wa_id: wa },
+      messages: [{ from: wa, id: `wamid.${wa}`, timestamp: "5", type: "text", text: { body: "x" } }],
+    });
+    const r = lerLoteDoHistorico({
+      metadata,
+      history: [
+        {
+          metadata: { phase: 0, chunk_order: 1, progress: 10 },
+          threads: [thread("fulano.123"), thread("1234567"), thread("1234567890123456"), thread("5511999990000")],
+        },
+      ],
+    });
+    if (r.tipo !== "conversas") throw new Error("esperava conversas");
+    expect(r.conversas.map((c) => c.waId)).toEqual(["5511999990000"]);
+    expect(r.semTelefone).toBe(3);
+  });
+
   it("mensagem sem id ou sem timestamp é descartada (payload capenga não vira linha)", () => {
     const r = lerLoteDoHistorico({
       metadata,

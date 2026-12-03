@@ -30,7 +30,11 @@ vi.mock("@/lib/channels/contato-por-telefone", () => ({ encontrarContatoPorTelef
 vi.mock("@/lib/escalacao/numero-interno-de-aviso", () => ({ ehNumeroInternoDeAviso: async () => false }));
 vi.mock("@/lib/logger", () => ({ logger: { info: () => undefined, warn: () => undefined, error: () => undefined } }));
 
-import { ROTULO_DA_MIDIA_DO_HISTORICO, processarLoteDoHistorico } from "@/lib/channels/meta/historico-rodada";
+import {
+  ROTULO_DA_MIDIA_DO_HISTORICO,
+  processarLoteDoHistorico,
+  umPorOrganizacao,
+} from "@/lib/channels/meta/historico-rodada";
 
 interface Linha {
   id: string;
@@ -216,7 +220,46 @@ describe("processarLoteDoHistorico · conversas", () => {
   it("prazo esgotado: devolve incompleto sem gravar (a rodada seguinte retoma)", async () => {
     const r = await processarLoteDoHistorico(adminFalso(), lote(conversas), { prazo: Date.now() - 1 });
     expect(r.estado).toBe("incompleto");
+    expect(r.estado === "incompleto" && r.proximo).toBe(0);
     expect(banco.mensagens).toHaveLength(0);
+  });
+
+  it("⭐ retoma de `inicio`: as conversas já feitas não são relidas, e o lote termina", async () => {
+    const duas = {
+      metadata,
+      history: [
+        {
+          metadata: { phase: 0, chunk_order: 1, progress: 100 },
+          threads: [
+            ...conversas.history[0]!.threads,
+            {
+              id: "5511977776666",
+              context: { wa_id: "5511977776666" },
+              messages: [
+                { from: "5511977776666", id: "wamid.D", timestamp: "1739231000", type: "text", text: { body: "Oi" } },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const r = await processarLoteDoHistorico(adminFalso(), lote(duas), { prazo: Date.now() + 60_000, inicio: 1 });
+    expect(r.estado).toBe("processado");
+    expect(banco.mensagens.map((m) => m.external_id)).toEqual(["wamid.D"]);
+  });
+});
+
+describe("umPorOrganizacao · uma organização não monopoliza a rodada", () => {
+  it("⭐ pega o lote mais antigo de cada organização, até o teto", () => {
+    const fila = [
+      { id: "a1", organization_id: "A" },
+      { id: "a2", organization_id: "A" },
+      { id: "b1", organization_id: "B" },
+      { id: "a3", organization_id: "A" },
+      { id: "c1", organization_id: "C" },
+    ];
+    expect(umPorOrganizacao(fila, 10).map((l) => l.id)).toEqual(["a1", "b1", "c1"]);
+    expect(umPorOrganizacao(fila, 2).map((l) => l.id)).toEqual(["a1", "b1"]);
   });
 });
 

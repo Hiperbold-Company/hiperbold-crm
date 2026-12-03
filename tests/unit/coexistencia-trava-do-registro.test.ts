@@ -135,6 +135,14 @@ describe("POST /api/v1/channels/official/registrar · coexistência", () => {
     expect(chamadasDeRegistro()).toBe(0);
   });
 
+  it("⭐ a Meta responde 200 SEM o campo is_on_biz_app: recusa (fecha), sem /register", async () => {
+    estado.biz = { platform_type: "CLOUD_API" };
+    const { POST } = await import("@/app/api/v1/channels/official/registrar/route");
+    const res = await POST(post());
+    expect(res.status).toBe(503);
+    expect(chamadasDeRegistro()).toBe(0);
+  });
+
   it("número fora do app (is_on_biz_app=false) e sem marca: registra como antes", async () => {
     const { POST } = await import("@/app/api/v1/channels/official/registrar/route");
     const corpo = await (await POST(post())).json();

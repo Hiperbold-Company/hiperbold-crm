@@ -18,6 +18,7 @@ import {
   verifyInboundWebhookSignature,
   type InboundWebhookInput,
 } from "@/lib/channels/inbound";
+import { ehLoteDoHistorico } from "@/lib/channels/meta/historico-captura";
 import { logger } from "@/lib/logger";
 
 export async function processarEntradaDoCanal(
@@ -81,11 +82,19 @@ export async function processarEntradaDoCanal(
   //
   // Se o processo morrer no meio — exceção, OOM, deploy no instante errado — o
   // payload continua gravado, que é justamente quando alguém vai querer lê-lo.
+  //
+  // Exceção: o lote do HISTÓRICO do app (campo `history`, D-172) é conversa crua de meses, já
+  // guardado em `meta_historico_lotes` (que esvazia e poda). Arquivá-lo aqui também seria uma
+  // segunda cópia sem prazo: vai só o tamanho e o motivo, como na assinatura recusada.
+  const loteDeHistorico = ehLoteDoHistorico(rawBody);
   const arquivo = await abrirArquivoDoWebhook(admin, {
     organizationId: sessao.organization_id,
     channelSessionId: sessao.id,
     provider: sessao.provider,
-    rawBody,
+    rawBody: loteDeHistorico ? "" : rawBody,
+    ...(loteDeHistorico
+      ? { corpoOmitido: { motivo: "lote do histórico do app", bytes: Buffer.byteLength(rawBody, "utf8") } }
+      : {}),
     headers: req.headers,
     segredos: [tokenDoCaminho],
   });

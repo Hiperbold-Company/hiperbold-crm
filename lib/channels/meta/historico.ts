@@ -13,7 +13,8 @@
  *
  * Direção numa conversa: `from_user_id` presente, ou `from` igual ao `wa_id` da conversa, é o
  * CLIENTE (`inbound`); o resto é a empresa (`outbound`). Conversa sem `wa_id` e sem `id` (usuário
- * com username e telefone indisponível) fica de fora e é contada em `semTelefone`, nunca inventada.
+ * com username e telefone indisponível) — ou com um `wa_id` que não é só dígitos (8 a 15) — fica de
+ * fora e é contada em `semTelefone`, nunca inventada.
  * Mensagem sem id ou sem timestamp é descartada: payload capenga não vira linha.
  *
  * Reação, apagamento e edição também ficam de fora: não são mensagem nova, e gravá-las como linha
@@ -98,6 +99,14 @@ function data(v: unknown): Date | null {
   return new Date(n * 1000);
 }
 
+/**
+ * `wa_id` só de dígitos, de 8 a 15 (E.164 sem `+`). Qualquer outra coisa (username, id opaco)
+ * não é telefone: a conversa fica de fora e conta em `semTelefone`, em vez de virar contato inventado.
+ */
+function waIdValido(v: string | null): string | null {
+  return v !== null && /^\d{8,15}$/.test(v) ? v : null;
+}
+
 /** Tipos que não são mensagem nova (ver o cabeçalho). */
 const FORA_DO_HISTORICO = new Set(["reaction", "revoke", "edit"]);
 
@@ -142,7 +151,7 @@ function lerTipoETexto(raw: Record<string, unknown>): Traduzida | null {
 
 function lerConversa(thread: Record<string, unknown>): ConversaDoHistorico | null {
   const contexto = obj(thread.context);
-  const waId = str(contexto?.wa_id) ?? str(thread.id);
+  const waId = waIdValido(str(contexto?.wa_id) ?? str(thread.id));
   if (!waId) return null;
   const mensagens: MensagemDoHistorico[] = [];
   for (const raw of lista(thread.messages)) {
@@ -168,7 +177,7 @@ function lerConversa(thread: Record<string, unknown>): ConversaDoHistorico | nul
 function lerMidia(raw: Record<string, unknown>, direcao: "inbound" | "outbound"): MidiaQueChegou | null {
   const externalId = str(raw.id);
   const enviadaEm = data(raw.timestamp);
-  const waId = direcao === "inbound" ? str(raw.from) : str(raw.to);
+  const waId = waIdValido(direcao === "inbound" ? str(raw.from) : str(raw.to));
   if (!externalId || !enviadaEm || !waId) return null;
   const t = lerTipoETexto(raw);
   if (!t || t.aguardandoMidia) return null;

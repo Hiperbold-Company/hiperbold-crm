@@ -379,6 +379,17 @@ export const RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PADRAO = 31;
 export const RETENCAO_RESERVAS_DO_INTERVALO_DIAS_PISO = 31;
 
 /**
+ * 30 dias para os LOTES DO HISTÓRICO do app WhatsApp Business (`meta_historico_lotes`, migration
+ * 1090, D-172), processados ou não. Sem knob: o lote é cópia crua de conversa de cliente que só
+ * existe para ser importada (a rodada esvazia o `payload` ao terminar ou desistir), e a Meta não
+ * reentrega histórico depois da janela da sincronização. Quem aplica é
+ * `fn_podar_lotes_do_historico`, com o piso no CORPO, só por idade (`recebido_em`).
+ */
+export const RETENCAO_LOTES_DO_HISTORICO_DIAS_PADRAO = 30;
+/** Piso de 30 dias: o padrão É o piso. */
+export const RETENCAO_LOTES_DO_HISTORICO_DIAS_PISO = 30;
+
+/**
  * Teto de 36500 dias (100 anos) para todo knob que passa por
  * `interpretarRetencao`. Os dois do arquivo de webhooks
  * (`WEBHOOK_LOG_*_RETENTION_DAYS`) NÃO passam por essa função, mas importam

@@ -66,8 +66,11 @@ export type ResultadoDoLote =
   | { estado: "processado"; tipo: "conversas" | "midias" | "vazio"; contagem: ContagemDoLote; progresso: number | null; fase: number | null }
   | { estado: "processado"; tipo: "recusado"; codigo: number; contagem: ContagemDoLote }
   | { estado: "processado"; tipo: "sem_conexao"; contagem: ContagemDoLote }
-  /** O prazo acabou no meio: a rodada seguinte retoma (o que entrou não entra de novo). */
-  | { estado: "incompleto"; contagem: ContagemDoLote };
+  /**
+   * O prazo acabou no meio: a rodada seguinte retoma de `proximo` (índice da próxima conversa, ou
+   * da próxima mídia, ainda não concluída). O que entrou antes não entra de novo.
+   */
+  | { estado: "incompleto"; contagem: ContagemDoLote; proximo: number };
 
 type Admin = SupabaseClient;
 
@@ -308,9 +311,11 @@ async function importarMidias(
   mensagens: MidiaQueChegou[],
   conta: ContagemDoLote,
   prazo: number,
-): Promise<boolean> {
-  for (const m of mensagens) {
-    if (Date.now() > prazo) return false;
+  inicio: number,
+): Promise<number | null> {
+  for (let i = inicio; i < mensagens.length; i += 1) {
+    const m = mensagens[i]!;
+    if (Date.now() > prazo) return i;
     const { data, error } = await admin
       .from("messages")
       .select("id, conversation_id, metadata")
@@ -360,19 +365,21 @@ async function importarMidias(
       if (g.linha.media_url) await pedirPersistencia(admin, orgId, g.id, alvo.conversationId);
     }
   }
-  return true;
+  return null;
 }
 
 /**
  * Processa UM lote. `prazo` é o epoch (ms) em que a rodada precisa parar: lote grande devolve
- * `incompleto` e é retomado depois. Lança quando não consegue ler ou gravar (quem chama conta a
- * tentativa e guarda o erro).
+ * `incompleto` com o índice de onde retomar, e `inicio` é esse índice na rodada seguinte (as
+ * conversas antes dele já foram concluídas e não são relidas). Lança quando não consegue ler ou
+ * gravar (quem chama conta a tentativa e guarda o erro).
  */
 export async function processarLoteDoHistorico(
   admin: Admin,
   lote: LoteCapturado,
-  opcoes: { prazo: number },
+  opcoes: { prazo: number; inicio?: number },
 ): Promise<ResultadoDoLote> {
+  const inicio = Math.max(0, Math.floor(opcoes.inicio ?? 0));
   const conta = contagemZerada();
   const lido = lerLoteDoHistorico(lote.payload);
   if (lido.tipo === "recusado") return { estado: "processado", tipo: "recusado", codigo: lido.codigo, contagem: conta };
@@ -383,14 +390,15 @@ export async function processarLoteDoHistorico(
   if (!sessionId) return { estado: "processado", tipo: "sem_conexao", contagem: conta };
 
   if (lido.tipo === "midias") {
-    const terminou = await importarMidias(admin, orgId, sessionId, lido.mensagens, conta, opcoes.prazo);
-    if (!terminou) return { estado: "incompleto", contagem: conta };
+    const parou = await importarMidias(admin, orgId, sessionId, lido.mensagens, conta, opcoes.prazo, inicio);
+    if (parou !== null) return { estado: "incompleto", contagem: conta, proximo: parou };
     return { estado: "processado", tipo: "midias", contagem: conta, progresso: null, fase: null };
   }
 
   conta.semTelefone = lido.semTelefone;
-  for (const c of lido.conversas) {
-    if (Date.now() > opcoes.prazo) return { estado: "incompleto", contagem: conta };
+  for (let i = inicio; i < lido.conversas.length; i += 1) {
+    const c = lido.conversas[i]!;
+    if (Date.now() > opcoes.prazo) return { estado: "incompleto", contagem: conta, proximo: i };
     const ultima = c.mensagens.reduce<Date | null>((a, m) => (a && a > m.enviadaEm ? a : m.enviadaEm), null);
     const alvo = await contatoEConversa(admin, orgId, sessionId, c.waId, ultima);
     if (!alvo) {
@@ -405,4 +413,17 @@ export async function processarLoteDoHistorico(
     conta.conversas += 1;
   }
   return { estado: "processado", tipo: "conversas", contagem: conta, progresso: lido.progresso, fase: lido.fase };
+}
+
+/** Um lote por organização, o mais antigo de cada, na ordem de chegada. */
+export function umPorOrganizacao<T extends { organization_id: string }>(fila: T[], teto: number): T[] {
+  const vistas = new Set<string>();
+  const escolhidos: T[] = [];
+  for (const l of fila) {
+    if (vistas.has(l.organization_id)) continue;
+    vistas.add(l.organization_id);
+    escolhidos.push(l);
+    if (escolhidos.length >= teto) break;
+  }
+  return escolhidos;
 }

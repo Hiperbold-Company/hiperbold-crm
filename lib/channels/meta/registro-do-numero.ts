@@ -208,7 +208,11 @@ export async function lerCoexistenciaDoNumero(input: {
   if (r.http < 200 || r.http >= 300 || corpo.error) {
     return { ok: false, motivo: motivoDeErroConhecidoOuGenerico(r.http, corpo, null).motivo };
   }
-  return { ok: true, noApp: corpo.is_on_biz_app === true };
+  // Sem o campo booleano não há resposta: o registro fecha em vez de presumir "fora do app".
+  if (typeof corpo.is_on_biz_app !== "boolean") {
+    return { ok: false, motivo: "A Meta não informou se o número está no app WhatsApp Business." };
+  }
+  return { ok: true, noApp: corpo.is_on_biz_app };
 }
 
 /** `POST /{phone_number_id}/register`. O PIN só viaja no corpo da chamada. */

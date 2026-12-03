@@ -716,7 +716,7 @@ async function datafyInbound(
       }
       const r = await capturarLoteDoHistorico(admin, { organizationId: orgId, channelSessionId: input.session.id }, e);
       if (!r.ok) return { ok: false, code: "captura_falhou", message: r.motivo };
-      desfechos.push("historico:capturado");
+      desfechos.push(r.repetido ? "historico:repetido" : "historico:capturado");
       continue;
     }
     if (e.kind === "message_status") {

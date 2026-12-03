@@ -186,6 +186,68 @@ describe("1090: os lotes do histórico são só do servidor", () => {
   });
 });
 
+describe("1090: a reentrega do lote não vira linha nova, e o lote não passa de 30 dias", () => {
+  const comHash = (hash: string, org = ORG) => `insert into public.meta_historico_lotes
+      (organization_id, channel_session_id, phone_number_id, payload, payload_sha256)
+    values ('${org}', '${SESSAO}', '1090555000', '{"history":[]}'::jsonb, '${hash}');`;
+
+  it("⭐ o mesmo hash na mesma organização: 23505 (a captura trata como já capturado)", () => {
+    const erro = erroDe(`
+      begin;
+      ${fixture}
+      ${comoServico}
+      ${comHash("aaa")}
+      ${comHash("aaa")}
+      rollback;
+    `);
+    expect(erro).toMatch(/duplicate key|meta_historico_lotes_hash_unique/);
+  });
+
+  it("controle: hashes diferentes entram, e lote sem hash não colide com outro sem hash", () => {
+    const linhas = servidor(`
+      begin;
+      ${fixture}
+      ${comoServico}
+      ${comHash("aaa")}
+      ${comHash("bbb")}
+      insert into public.meta_historico_lotes (organization_id, channel_session_id, payload) values ('${ORG}', '${SESSAO}', '{}'::jsonb);
+      insert into public.meta_historico_lotes (organization_id, channel_session_id, payload) values ('${ORG}', '${SESSAO}', '{}'::jsonb);
+      select '${MARCA}' || count(*) from public.meta_historico_lotes where organization_id = '${ORG}';
+      rollback;
+    `);
+    expect(linhas).toEqual(["4"]);
+  });
+
+  it("⭐ a poda apaga o lote de 31 dias, processado ou não, e poupa o de 29 — mesmo pedindo 1 dia (piso)", () => {
+    const linhas = servidor(`
+      begin;
+      ${fixture}
+      insert into public.meta_historico_lotes (organization_id, channel_session_id, payload, payload_sha256, recebido_em, processado_em)
+        values ('${ORG}', '${SESSAO}', '{}'::jsonb, 'velho-feito', now() - interval '31 days', now() - interval '30 days'),
+               ('${ORG}', '${SESSAO}', '{"history":[]}'::jsonb, 'velho-pendente', now() - interval '31 days', null),
+               ('${ORG}', '${SESSAO}', '{"history":[]}'::jsonb, 'novo', now() - interval '29 days', null);
+      ${comoServico}
+      select '${MARCA}apagou|' || public.fn_podar_lotes_do_historico(1, 1000);
+      select '${MARCA}ficou|' || string_agg(payload_sha256, ',') from public.meta_historico_lotes where organization_id = '${ORG}';
+      rollback;
+    `);
+    expect(linhas).toEqual(["apagou|2", "ficou|novo"]);
+  });
+
+  it("anon e authenticated não executam a poda", () => {
+    for (const papel of [comoAnon, comoAdmin]) {
+      const erro = erroDe(`
+        begin;
+        ${fixture}
+        ${papel}
+        select public.fn_podar_lotes_do_historico(30, 10);
+        rollback;
+      `);
+      expect(erro).toContain("permission denied");
+    }
+  });
+});
+
 describe("1090: a mensagem importada do histórico não acorda ninguém", () => {
   const mensagem = (id: string, metadata: string) => `
     insert into public.messages
