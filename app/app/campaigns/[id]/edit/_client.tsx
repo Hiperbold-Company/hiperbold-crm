@@ -38,10 +38,21 @@ import { useAgentesPublicados, useEtapas, useFunis } from "@/hooks/campanhas/use
 import { DESCRICAO_DA_VARIAVEL, VARIAVEIS_DA_CAMPANHA } from "@/lib/campanhas/renderizador";
 
 import {
+  ImagemDaCampanha,
+  type ImagemDaCampanhaValor,
+} from "../../_components/ImagemDaCampanha";
+import {
   ModeloDaCampanha,
+  modeloTemCabecalhoDeImagem,
   variaveisIncompletas,
   type EscolhaDoModelo,
 } from "../../_components/ModeloDaCampanha";
+import {
+  TipoDaCampanha,
+  tipoDoProvider,
+  type TipoDeCampanha,
+} from "../../_components/TipoDaCampanha";
+import { TrocaDeTipoDaCampanha } from "../../_components/TrocaDeTipoDaCampanha";
 
 export function EditarCampanha({ id }: { id: string }) {
   const t = useT();
@@ -65,6 +76,12 @@ export function EditarCampanha({ id }: { id: string }) {
   const [agente, setAgente] = useState("");
   const [carregado, setCarregado] = useState(false);
   const [modelo, setModelo] = useState<EscolhaDoModelo | null>(null);
+  // Imagem e intervalo sorteado: vão no PATCH ao salvar. A troca de tipo que os
+  // limpa só vale ali também (até lá, cancelar não perde nada).
+  const [imagem, setImagem] = useState<ImagemDaCampanhaValor | null>(null);
+  const [urlDaImagem, setUrlDaImagem] = useState<string | null>(null);
+  const [limparIntervalo, setLimparIntervalo] = useState(false);
+  const [trocaPara, setTrocaPara] = useState<TipoDeCampanha | null>(null);
 
   const funis = useFunis();
   const etapas = useEtapas(funil || null);
@@ -91,6 +108,16 @@ export function EditarCampanha({ id }: { id: string }) {
             name: c.provider_template_name,
             language: c.provider_template_language,
             variables: c.provider_template_variables ?? {},
+          }
+        : null,
+    );
+    setImagem(
+      c.media_storage_path
+        ? {
+            storage_path: c.media_storage_path,
+            mime: c.media_mime ?? "image/jpeg",
+            filename: c.media_filename ?? "imagem",
+            size_bytes: c.media_size_bytes ?? 0,
           }
         : null,
     );
@@ -173,6 +200,50 @@ export function EditarCampanha({ id }: { id: string }) {
     modeloEscolhido !== null &&
     variaveisIncompletas(modeloEscolhido, modelo.variables).length === 0;
 
+  // No oficial a imagem é o cabeçalho do modelo: só vale com modelo de cabeçalho de imagem.
+  const modeloComImagem = modeloEscolhido !== null && modeloTemCabecalhoDeImagem(modeloEscolhido);
+  const podeTerImagem = !ehOficial || modeloComImagem;
+
+  // "Por onde enviar": o tipo vem do número; trocar de tipo troca de número.
+  const todosOsCanais = canais.data ?? [];
+  const tipo: TipoDeCampanha = doCanal.data
+    ? ehOficial
+      ? "oficial"
+      : "nao_oficial"
+    : (tipoDoProvider(providerDoCanal) ?? "nao_oficial");
+  const contagem = {
+    oficial: todosOsCanais.filter((x) => tipoDoProvider(x.provider) === "oficial").length,
+    naoOficial: todosOsCanais.filter((x) => tipoDoProvider(x.provider) === "nao_oficial").length,
+  };
+  const comTipos = contagem.oficial + contagem.naoOficial > 0;
+  const canaisDoTipo = comTipos
+    ? todosOsCanais.filter((x) => tipoDoProvider(x.provider) === tipo || x.id === canal)
+    : todosOsCanais;
+
+  const variacaoAtual = limparIntervalo ? 0 : (c.intervalo_variacao_segundos ?? 0);
+  const intervaloComVariacao =
+    !limparIntervalo && c.intervalo_segundos !== null && c.intervalo_segundos !== undefined && variacaoAtual > 0
+      ? {
+          de: minutos(c.intervalo_segundos),
+          ate: minutos(c.intervalo_segundos + variacaoAtual),
+        }
+      : null;
+
+  function pedirTroca(novo: TipoDeCampanha) {
+    // Troca que limpa algo pede confirmação; sem nada a perder, troca direto.
+    if (imagem || (novo === "oficial" && intervaloComVariacao)) setTrocaPara(novo);
+    else trocarTipo(novo);
+  }
+
+  function trocarTipo(novo: TipoDeCampanha) {
+    const doNovo = todosOsCanais.filter((x) => tipoDoProvider(x.provider) === novo);
+    if (doNovo[0]) setCanal(doNovo[0].id);
+    setModelo(null);
+    setImagem(null);
+    if (novo === "oficial" && intervaloComVariacao) setLimparIntervalo(true);
+    setTrocaPara(null);
+  }
+
   const podeSalvar =
     nome.trim() !== "" &&
     canal !== "" &&
@@ -188,6 +259,23 @@ export function EditarCampanha({ id }: { id: string }) {
           {t("Enquanto é rascunho, tudo muda. Depois de preparada, só o ritmo.")}
         </p>
       </header>
+
+      {comTipos && (
+        <Card className="space-y-3 p-4">
+          <h2 className="font-medium">{t("Por onde enviar")}</h2>
+          <TipoDaCampanha valor={tipo} contagem={contagem} onChange={pedirTroca} />
+        </Card>
+      )}
+
+      <TrocaDeTipoDaCampanha
+        para={trocaPara}
+        perdas={{
+          imagem: imagem !== null,
+          intervalo: trocaPara === "oficial" ? intervaloComVariacao : null,
+        }}
+        onCancelar={() => setTrocaPara(null)}
+        onConfirmar={() => trocarTipo(trocaPara ?? tipo)}
+      />
 
       <Card className="space-y-4 p-4">
         <h2 className="font-medium">{t("Informações")}</h2>
@@ -207,7 +295,7 @@ export function EditarCampanha({ id }: { id: string }) {
               setModelo(null);
             }}
           >
-            {(canais.data ?? []).map((s) => (
+            {canaisDoTipo.map((s) => (
               <option key={s.id} value={s.id}>
                 {channelLabel(s, t)}
               </option>
@@ -399,6 +487,7 @@ export function EditarCampanha({ id }: { id: string }) {
             provider={providerDoCanal}
             valor={modelo}
             onChange={setModelo}
+            imagemUrl={urlDaImagem}
           />
         ) : (
           <>
@@ -424,6 +513,16 @@ export function EditarCampanha({ id }: { id: string }) {
             </ul>
             <p className="text-sm text-muted-foreground">{t('Para não depender do dado, ponha um texto de reserva: {{primeiro_nome|"aluno"}}.')}</p>
           </>
+        )}
+        {podeTerImagem && (
+          <ImagemDaCampanha
+            campanhaId={id}
+            valor={imagem}
+            editavel
+            onChange={setImagem}
+            onMiniatura={setUrlDaImagem}
+            {...(ehOficial ? {} : { ajudaExtra: t("O texto da mensagem vai como legenda da imagem.") })}
+          />
         )}
       </Card>
 
@@ -451,6 +550,10 @@ export function EditarCampanha({ id }: { id: string }) {
               pipeline_id: funil || null,
               stage_id: etapa || null,
               agent_id: agente || null,
+              // Imagem: só o que mudou (a rota de envio não grava na campanha). Oficial sem
+              // cabeçalho de imagem no modelo não leva imagem.
+              ...dadosDaImagem(podeTerImagem ? imagem : null, c.media_storage_path ?? null),
+              ...(limparIntervalo ? { intervalo_segundos: null, intervalo_variacao_segundos: 0 } : {}),
             });
             router.push(`/app/campaigns/${id}`);
           }}
@@ -471,4 +574,22 @@ function listar(bruto: string): string[] {
 
 function juntar(valor: unknown): string {
   return Array.isArray(valor) ? valor.filter((v) => typeof v === "string").join(", ") : "";
+}
+
+/** Segundos em minutos, para a frase do diálogo ("2" ou "2,5"). */
+function minutos(segundos: number): string {
+  return String(Math.round((segundos / 60) * 100) / 100).replace(".", ",");
+}
+
+/** Os quatro campos da imagem juntos (ou os quatro nulos, para tirar), só se mudaram. */
+function dadosDaImagem(imagem: ImagemDaCampanhaValor | null, salva: string | null) {
+  if ((imagem?.storage_path ?? null) === salva) return {};
+  return imagem
+    ? {
+        media_storage_path: imagem.storage_path,
+        media_mime: imagem.mime,
+        media_filename: imagem.filename,
+        media_size_bytes: imagem.size_bytes,
+      }
+    : { media_storage_path: null, media_mime: null, media_filename: null, media_size_bytes: null };
 }

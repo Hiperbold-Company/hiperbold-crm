@@ -43,6 +43,9 @@ import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { TEXTO_DA_EXCLUSAO } from "@/lib/campanhas/tipos";
 
 import { AvisoDeModoDeTeste } from "../_components/AvisoDeModoDeTeste";
+import { ImagemDaCampanha } from "../_components/ImagemDaCampanha";
+import { IntervaloDaCampanha, type ValoresDoIntervalo } from "../_components/IntervaloDaCampanha";
+import { TipoDaCampanha, tipoDoProvider } from "../_components/TipoDaCampanha";
 import { ModeloDaCampanhaNoDetalhe } from "../_components/ModeloDaCampanhaNoDetalhe";
 import { VelocidadeDaCampanha, minutosParaEnviar, type Velocidade } from "../_components/VelocidadeDaCampanha";
 
@@ -247,6 +250,19 @@ export function DetalheDaCampanha({ id }: { id: string }) {
         </Card>
       )}
 
+      {/* Em rascunho o tipo se troca em Editar; depois disso ele fica travado. */}
+      {c.status !== "draft" && (
+        <Card className="space-y-3 p-4">
+          <h2 className="font-medium">{t("Por onde enviar")}</h2>
+          <TipoDaCampanha
+            valor={c.message_mode === "template" ? "oficial" : "nao_oficial"}
+            contagem={contagemDeNumeros(canais.data ?? [])}
+            travado
+            onChange={() => {}}
+          />
+        </Card>
+      )}
+
       <DestinoDaCampanha campanha={c} />
 
       <NumerosDaCampanha campanha={c} />
@@ -259,6 +275,19 @@ export function DetalheDaCampanha({ id }: { id: string }) {
           <ModeloDaCampanhaNoDetalhe campanha={c} />
         ) : (
           <p className="text-sm whitespace-pre-wrap">{c.message_body}</p>
+        )}
+        {c.media_storage_path && (
+          <ImagemDaCampanha
+            campanhaId={c.id}
+            valor={{
+              storage_path: c.media_storage_path,
+              mime: c.media_mime ?? "image/jpeg",
+              filename: c.media_filename ?? "imagem",
+              size_bytes: c.media_size_bytes ?? 0,
+            }}
+            editavel={false}
+            onChange={() => {}}
+          />
         )}
         <p className="text-xs text-muted-foreground">
           {t("Base legal")}:{" "}
@@ -510,7 +539,14 @@ function NumerosDaCampanha({ campanha }: { campanha: CampanhaDetalhada }) {
 function RitmoDaCampanha({ campanha }: { campanha: CampanhaDetalhada }) {
   const t = useT();
   const editar = useEditarCampanha(campanha.id);
-  const [intervalo, setIntervalo] = useState(texto(campanha.intervalo_segundos));
+  // Não oficial: intervalo sorteado, em minutos na tela e segundos no banco.
+  const [intervalo, setIntervalo] = useState<{ valores: ValoresDoIntervalo; valido: boolean }>({
+    valores: {
+      intervalo_segundos: campanha.intervalo_segundos,
+      intervalo_variacao_segundos: campanha.intervalo_variacao_segundos ?? 0,
+    },
+    valido: true,
+  });
   const [tetoDia, setTetoDia] = useState(texto(campanha.teto_diario));
   const [tetoHora, setTetoHora] = useState(texto(campanha.teto_horario));
   const [inicio, setInicio] = useState(texto(campanha.janela_inicio_hora));
@@ -535,13 +571,14 @@ function RitmoDaCampanha({ campanha }: { campanha: CampanhaDetalhada }) {
       </div>
       <VelocidadeDaCampanha valor={velocidade} onChange={setVelocidade} ehOficial={ehOficial} nome="r-velocidade" />
       <div className="grid gap-4 sm:grid-cols-2">
-        {!rapida && (
-          <CampoDeRitmo
-            id="r-intervalo"
-            rotulo={t("Intervalo mínimo entre mensagens (segundos)")}
-            valor={intervalo}
-            onChange={setIntervalo}
-          />
+        {!ehOficial && (
+          <div className="sm:col-span-2">
+            <IntervaloDaCampanha
+              intervaloSegundos={campanha.intervalo_segundos}
+              variacaoSegundos={campanha.intervalo_variacao_segundos ?? 0}
+              onChange={(valores, valido) => setIntervalo({ valores, valido })}
+            />
+          </div>
         )}
         <CampoDeRitmo
           id="r-dia"
@@ -555,8 +592,6 @@ function RitmoDaCampanha({ campanha }: { campanha: CampanhaDetalhada }) {
           valor={tetoHora}
           onChange={setTetoHora}
         />
-        {/* Na rápida, sem o intervalo, os tetos já ocupam a linha inteira. */}
-        {!rapida && <div />}
         <CampoDeRitmo
           id="r-inicio"
           rotulo={t("Enviar só a partir das (hora)")}
@@ -587,11 +622,12 @@ function RitmoDaCampanha({ campanha }: { campanha: CampanhaDetalhada }) {
       <div className="flex items-center gap-3">
         <Button
           size="sm"
-          disabled={editar.isPending}
+          disabled={editar.isPending || (!ehOficial && !intervalo.valido)}
           onClick={() =>
             editar.mutate({
-              // Na rápida o intervalo não vale: a rajada tem o próprio espaçamento.
-              intervalo_segundos: rapida ? null : numero(intervalo),
+              // Só o número por QR tem intervalo (sorteado, em minutos na tela): o oficial
+              // não o mostra nem o altera.
+              ...(ehOficial ? {} : intervalo.valores),
               ...(ehOficial ? { velocidade: rapida ? "rapida" : "gradual" } : {}),
               teto_diario: numero(tetoDia),
               teto_horario: numero(tetoHora),
@@ -685,4 +721,12 @@ const ROTULO_DO_DESTINATARIO: Record<string, string> = {
 function rotuloDoMotivo(motivo: string | null): string {
   if (!motivo) return "Fora da lista";
   return (TEXTO_DA_EXCLUSAO as Record<string, string>)[motivo] ?? motivo;
+}
+
+/** Quantos números de cada tipo a organização tem (o modo vem do provider). */
+function contagemDeNumeros(canais: { provider?: string }[]) {
+  return {
+    oficial: canais.filter((x) => tipoDoProvider(x.provider) === "oficial").length,
+    naoOficial: canais.filter((x) => tipoDoProvider(x.provider) === "nao_oficial").length,
+  };
 }

@@ -30573,6 +30573,126 @@ export const DICIONARIO: Traducoes = {
   "Uma condição pergunta se a tarefa do fluxo “foi concluída” e a saída “Não” leva a uma mensagem. Se a tarefa não for criada (negócio sem responsável) ou for apagada, a mensagem da saída “Não” sai mesmo assim.": {
     es: "Una condición pregunta si la tarea del flujo “se completó” y la salida “No” lleva a un mensaje. Si la tarea no se crea (negocio sin responsable) o se elimina, el mensaje de la salida “No” se envía igual.",
   },
+  "Por onde enviar": {
+    es: "Por dónde enviar",
+  },
+  "API Oficial": {
+    es: "API oficial",
+  },
+  "Modelos aprovados pela Meta. Envio rápido ou gradual.": {
+    es: "Plantillas aprobadas por Meta. Envío rápido o gradual.",
+  },
+  "Texto livre pelo UAZAPI ou WAHA. Envio gradual, com intervalo.": {
+    es: "Texto libre por UAZAPI o WAHA. Envío gradual, con intervalo.",
+  },
+  "1 número": {
+    es: "1 número",
+  },
+  "{n} números": {
+    es: "{n} números",
+  },
+  "O tipo não muda depois que a campanha sai do rascunho.": {
+    es: "El tipo no cambia después de que la campaña sale del borrador.",
+  },
+  "Escolher imagem": {
+    es: "Elegir imagen",
+  },
+  "Enviando imagem…": {
+    es: "Enviando imagen…",
+  },
+  "Escolher outra": {
+    es: "Elegir otra",
+  },
+  "Use JPG ou PNG.": {
+    es: "Usa JPG o PNG.",
+  },
+  "A imagem passou de 5 MB.": {
+    es: "La imagen superó los 5 MB.",
+  },
+  "Não foi possível enviar a imagem. Tente de novo.": {
+    es: "No se pudo enviar la imagen. Inténtalo de nuevo.",
+  },
+  "Arraste uma imagem ou escolha um arquivo": {
+    es: "Arrastra una imagen o elige un archivo",
+  },
+  "Imagem (opcional)": {
+    es: "Imagen (opcional)",
+  },
+  "JPG ou PNG, até 5 MB.": {
+    es: "JPG o PNG, hasta 5 MB.",
+  },
+  "O texto da mensagem vai como legenda da imagem.": {
+    es: "El texto del mensaje va como leyenda de la imagen.",
+  },
+  "Intervalo entre mensagens: de {de} a {ate} minutos": {
+    es: "Intervalo entre mensajes: de {de} a {ate} minutos",
+  },
+  "Intervalo mínimo, em minutos": {
+    es: "Intervalo mínimo, en minutos",
+  },
+  "Intervalo máximo, em minutos": {
+    es: "Intervalo máximo, en minutos",
+  },
+  "Cada mensagem espera um tempo sorteado nessa faixa. Mínimo de 1 minuto.": {
+    es: "Cada mensaje espera un tiempo sorteado en ese rango. Mínimo de 1 minuto.",
+  },
+  "O mínimo é 1 minuto.": {
+    es: "El mínimo es 1 minuto.",
+  },
+  "O segundo número precisa ser maior ou igual ao primeiro.": {
+    es: "El segundo número debe ser mayor o igual que el primero.",
+  },
+  "Trocar para API Oficial?": {
+    es: "¿Cambiar a API oficial?",
+  },
+  "Trocar para API não oficial?": {
+    es: "¿Cambiar a API no oficial?",
+  },
+  "Isto será removido quando você salvar a campanha:": {
+    es: "Esto se eliminará cuando guardes la campaña:",
+  },
+  "A imagem anexada será removida.": {
+    es: "La imagen adjunta se eliminará.",
+  },
+  "O intervalo de {de} a {ate} minutos será removido.": {
+    es: "El intervalo de {de} a {ate} minutos se eliminará.",
+  },
+  "Trocar e limpar": {
+    es: "Cambiar y limpiar",
+  },
+  "Campanha não encontrada.": {
+    es: "Campaña no encontrada.",
+  },
+  "Só um rascunho aceita trocar a imagem.": {
+    es: "Solo un borrador permite cambiar la imagen.",
+  },
+  "Arquivo vazio.": {
+    es: "Archivo vacío.",
+  },
+  "Essa imagem não é desta campanha. Envie a imagem de novo.": {
+    es: "Esa imagen no es de esta campaña. Envía la imagen de nuevo.",
+  },
+  "Este modelo não tem cabeçalho de imagem. Escolha um modelo com imagem ou tire a imagem da campanha.": {
+    es: "Esta plantilla no tiene encabezado de imagen. Elige una plantilla con imagen o quita la imagen de la campaña.",
+  },
+  "O intervalo aleatório é só do número por QR. Tire a variação para usar modelo aprovado.": {
+    es: "El intervalo aleatorio es solo del número por QR. Quita la variación para usar una plantilla aprobada.",
+  },
+  "O intervalo aleatório precisa de um mínimo de pelo menos 1 minuto.": {
+    es: "El intervalo aleatorio necesita un mínimo de al menos 1 minuto.",
+  },
+  "Essa imagem não é desta campanha.": {
+    es: "Esa imagen no es de esta campaña.",
+  },
+  "Esta campanha não tem imagem.": {
+    es: "Esta campaña no tiene imagen.",
+  },
+  "Não foi possível carregar a imagem.": {
+    es: "No se pudo cargar la imagen.",
+  },
+  "A imagem não foi encontrada. Envie a imagem de novo.": {
+    es: "No se encontró la imagen. Envía la imagen de nuevo.",
+  },
 };
 
 /**

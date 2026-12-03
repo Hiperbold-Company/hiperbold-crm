@@ -21,6 +21,7 @@ import { type NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { isCampaignMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import {
   BUCKET_DA_IMAGEM_DA_CAMPANHA,
   detectarImagem,
@@ -141,4 +142,61 @@ export async function POST(
     },
     { status: 201, requestId },
   );
+}
+
+/** Validade do link da miniatura: o tempo de a tela pintar a prévia, não de guardar. */
+const VALIDADE_DA_PREVIA_S = 300;
+
+/**
+ * GET /api/v1/campaigns/:id/media[?path=...] — URL assinada para a miniatura.
+ *
+ * Sem `path`, é a imagem já ligada à campanha. Com `path`, é a imagem recém-subida
+ * e ainda não salva — aceita só se o caminho é desta organização E desta campanha
+ * (`isCampaignMediaPathOwnedBy`), nunca o que o cliente quiser assinar.
+ * Leitura: não audita.
+ */
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  const requestId = randomUUID();
+  const authz = await requireRole("viewer", { requestId, resource: "campaigns" });
+  if (!authz.ok) return authz.response;
+  const t = (texto: string) => traduzir(texto, authz.user.idioma);
+  const orgId = authz.org.orgId;
+  const { id } = await params;
+
+  const admin = createAdminClient();
+  const { data: campanha } = await admin
+    .from("campaigns")
+    .select("id, media_storage_path")
+    .eq("organization_id", orgId)
+    .eq("id", id)
+    .maybeSingle();
+  if (!campanha) {
+    return fail("campanha_nao_encontrada", t("Campanha não encontrada."), 404, { requestId });
+  }
+
+  const pedido = new URL(req.url).searchParams.get("path");
+  let caminho: string | null;
+  if (pedido) {
+    if (!isCampaignMediaPathOwnedBy(pedido, orgId, id)) {
+      return fail("validation_failed", t("Essa imagem não é desta campanha."), 400, { requestId });
+    }
+    caminho = pedido;
+  } else {
+    caminho = (campanha as { media_storage_path: string | null }).media_storage_path ?? null;
+  }
+  if (!caminho) {
+    return fail("not_found", t("Esta campanha não tem imagem."), 404, { requestId });
+  }
+
+  const { data: assinada, error } = await admin.storage
+    .from(BUCKET_DA_IMAGEM_DA_CAMPANHA)
+    .createSignedUrl(caminho, VALIDADE_DA_PREVIA_S);
+  if (error || !assinada?.signedUrl) {
+    logger.error("[campanhas/media] link da prévia falhou", { detalhe: error?.message, requestId });
+    return fail("internal_error", t("Não foi possível carregar a imagem."), 500, { requestId });
+  }
+  return ok({ url: assinada.signedUrl }, { requestId });
 }

@@ -39,6 +39,11 @@ import {
   variaveisIncompletas,
   type EscolhaDoModelo,
 } from "../_components/ModeloDaCampanha";
+import {
+  TipoDaCampanha,
+  tipoDoProvider,
+  type TipoDeCampanha,
+} from "../_components/TipoDaCampanha";
 import { VelocidadeDaCampanha, type Velocidade } from "../_components/VelocidadeDaCampanha";
 
 export function NovaCampanha() {
@@ -70,6 +75,31 @@ export function NovaCampanha() {
   const [etapaDoPublico, setEtapaDoPublico] = useState("");
   const [modelo, setModelo] = useState<EscolhaDoModelo | null>(null);
   const [velocidade, setVelocidade] = useState<Velocidade>("gradual");
+
+  // "Por onde enviar": o tipo filtra a lista de números pelo modo de campanha de
+  // cada um (a mesma regra do servidor, `modoDeCampanhaDoCanal`). Sem número de
+  // nenhum dos dois tipos o passo some e o aviso de "nenhum número" segue valendo.
+  const [tipoEscolhido, setTipoEscolhido] = useState<TipoDeCampanha | null>(null);
+  const todosOsCanais = canais.data ?? [];
+  const contagem = {
+    oficial: todosOsCanais.filter((c) => tipoDoProvider(c.provider) === "oficial").length,
+    naoOficial: todosOsCanais.filter((c) => tipoDoProvider(c.provider) === "nao_oficial").length,
+  };
+  const comTipos = contagem.oficial + contagem.naoOficial > 0;
+  const tipo: TipoDeCampanha =
+    tipoEscolhido ?? (contagem.naoOficial === 0 && contagem.oficial > 0 ? "oficial" : "nao_oficial");
+  const canaisDoTipo = comTipos
+    ? todosOsCanais.filter((c) => tipoDoProvider(c.provider) === tipo)
+    : todosOsCanais;
+
+  function trocarTipo(novo: TipoDeCampanha) {
+    const doNovo = todosOsCanais.filter((c) => tipoDoProvider(c.provider) === novo);
+    setTipoEscolhido(novo);
+    // O número e o modelo do outro tipo não valem aqui; um número só já fica escolhido.
+    setCanal(doNovo.length === 1 ? doNovo[0]!.id : "");
+    setModelo(null);
+    setExtras([]);
+  }
 
   // O que o número escolhido aceita: texto livre (QR) ou modelo aprovado
   // (oficial). Quem decide é o servidor, pela capability do canal.
@@ -159,6 +189,13 @@ export function NovaCampanha() {
         </p>
       </header>
 
+      {comTipos && (
+        <Card className="space-y-3 p-4">
+          <h2 className="font-medium">{t("Por onde enviar")}</h2>
+          <TipoDaCampanha valor={tipo} contagem={contagem} onChange={trocarTipo} />
+        </Card>
+      )}
+
       <Card className="space-y-4 p-4">
         <h2 className="font-medium">{t("Informações")}</h2>
         <div className="space-y-2">
@@ -183,7 +220,7 @@ export function NovaCampanha() {
             }}
           >
             <option value="">{t("Escolha um número")}</option>
-            {(canais.data ?? []).map((c) => (
+            {canaisDoTipo.map((c) => (
               <option key={c.id} value={c.id}>
                 {channelLabel(c, t)}
               </option>
@@ -203,7 +240,7 @@ export function NovaCampanha() {
             )}
           </p>
         )}
-        {!ehOficial && (canais.data ?? []).length > 1 && (
+        {!ehOficial && canaisDoTipo.length > 1 && (
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">{t("Falar também por estes números")}</legend>
             <p className="text-sm text-muted-foreground">
@@ -211,7 +248,7 @@ export function NovaCampanha() {
                 "A campanha reveza entre os números marcados, escolhendo a cada envio o que tem mais folga no teto do dia. Quem já conversa com você por um deles recebe por esse mesmo, para não chegar de um número desconhecido.",
               )}
             </p>
-            {(canais.data ?? [])
+            {canaisDoTipo
               .filter((c) => c.id !== canal)
               .map((c) => (
                 <label key={c.id} className="flex items-center gap-2 text-sm">
