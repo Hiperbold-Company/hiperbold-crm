@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { beforeAll, describe, expect, it } from "vitest";
 
 /**
- * A LEITURA DAS TABELAS DA AGENDA NÃO AVALIA A REGRA DE ESCRITA (migration 1094 do fork, porte da 9613 do oficial, #5422).
+ * A LEITURA DAS TABELAS DA AGENDA NÃO AVALIA A REGRA DE ESCRITA (migrations 1094 e 1098 do fork, porte da 9613 do oficial, #5422).
  *
- * No fork entram só `calendar_event_types` e `calendar_availability_exceptions`:
- * `calendar_appointments` ficou fora do porte (lote 1).
+ * A 1094 (lote 1) portou `calendar_event_types` e `calendar_availability_exceptions`;
+ * a 1098 (lote 2) portou `calendar_appointments`, que tinha ficado de fora.
  *
  * As `calendar_*_write` não declaram `for`, logo são `for all`. `for all` vale
  * também para SELECT, e as permissivas somam por OR: todo `select` da agenda
@@ -60,12 +60,15 @@ function noBanco(script: string): string {
 
 /** [tabela, prefixo das policies] — a fatia da 9613. */
 const FATIA: ReadonlyArray<readonly [string, string]> = [
+  ["calendar_appointments", "calendar_appointments"],
   ["calendar_event_types", "calendar_event_types"],
   ["calendar_availability_exceptions", "calendar_availability_exceptions"],
 ];
 
 /** O `USING` da LEITURA antes da 9613 — a policy de leitura não foi tocada. */
 const LEITURA_ANTIGA: Record<string, string> = {
+  calendar_appointments:
+    "public.fn_can_view_appointment(organization_id, owner_user_id) or (organization_id in (select public.fn_user_org_ids()) and public.fn_colegas_podem_mexer_na_agenda(organization_id))",
   calendar_event_types:
     "organization_id in (select public.fn_user_org_ids()) or public.fn_is_platform_admin()",
   calendar_availability_exceptions:
@@ -74,6 +77,8 @@ const LEITURA_ANTIGA: Record<string, string> = {
 
 /** O `USING`/`WITH CHECK` da escrita antes da 9613 — era UM, valendo para os quatro comandos. */
 const ESCRITA_ANTIGA: Record<string, string> = {
+  calendar_appointments:
+    "public.fn_is_platform_admin_full() or ((organization_id in (select public.fn_user_org_ids())) and public.fn_role_at_least(organization_id, 'agent') and (public.fn_role_at_least(organization_id, 'manager') or public.fn_can_view_appointment(organization_id, owner_user_id) or public.fn_colegas_podem_mexer_na_agenda(organization_id)))",
   calendar_event_types:
     "public.fn_is_platform_admin_full() or ((organization_id in (select public.fn_user_org_ids())) and public.fn_role_at_least(organization_id, 'manager'))",
   calendar_availability_exceptions:
@@ -230,8 +235,8 @@ function chamadasAposRodar(userId: string, consulta: string): number {
   return maior;
 }
 
-describe("1094 (porte da 9613) — a leitura das tabelas da agenda não paga a regra de escrita", () => {
-  it("nenhuma das 2 tem policy para ALL, e a escrita é insert/update/delete", () => {
+describe("1094 e 1098 (porte da 9613) — a leitura das tabelas da agenda não paga a regra de escrita", () => {
+  it("nenhuma das 3 tem policy para ALL, e a escrita é insert/update/delete", () => {
     const ruins: string[] = [];
     for (const [tabela, prefixo] of FATIA) {
       if (policiesVivas(tabela).ALL) ruins.push(`${tabela}: ALL`);
