@@ -656,6 +656,15 @@ describe("credenciais do envio não vão para o log forense", () => {
     expect(log.valid_signature).toBe(true);
   });
 
+  it("o token do caminho não vai para o arquivo: a fonte é apontada pelo id (D-249 item 5)", async () => {
+    montar();
+    await json({ nome: "Maria", telefone: "11999990000" });
+    const log = tabela("webhook_events_log")[0]!;
+    expect(log).not.toHaveProperty("webhook_path_token");
+    expect(JSON.stringify(log)).not.toContain(TOKEN);
+    expect(log.webhook_source_id).toBe(tabela("webhook_sources")[0]!.id);
+  });
+
   it("formulário: o campo do Turnstile também sai do corpo cru", async () => {
     segredoDaFonte = null;
     montar();

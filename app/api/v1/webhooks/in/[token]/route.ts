@@ -574,7 +574,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   await admin.from("webhook_events_log").insert({
     organization_id: source.organization_id,
     provider: "generic",
-    webhook_path_token: token,
+    // A fonte vai pelo id, nunca pelo token do caminho (D-249 item 5): o arquivo é legível por gerente+, e o
+    // token, que a sessão não lê em `webhook_sources` (0948), entregaria a URL que injeta lead.
+    webhook_source_id: source.id,
     http_method: "POST",
     headers: headersJson,
     raw_body: rawBodyParaLog,

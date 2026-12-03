@@ -114637,6 +114637,151 @@ create trigger trg_channel_sessions_trava_roteamento_do_webhook
   for each row
   execute function public.fn_channel_sessions_trava_roteamento_do_webhook();
 
+-- ---- o arquivo de webhook sem segredo nas demais fontes (migration 1083, fork Hiperbold, D-249 item 5) ----
+-- Espelho da 1083: coluna webhook_source_id (a captação aponta a fonte pelo id, não pelo token), token do
+-- caminho fora de todas as linhas (depois do backfill), assinatura da Nuvemshop em hash e cabeçalhos sem
+-- credencial e com a assinatura em hash. webhook_sources nasce muito acima. Racional no arquivo da migration.
+alter table public.webhook_events_log add column if not exists webhook_source_id uuid;
+
+do $hb_1083_fk$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'webhook_events_log_webhook_source_id_fkey'
+       and conrelid = 'public.webhook_events_log'::regclass
+  ) then
+    alter table public.webhook_events_log
+      add constraint webhook_events_log_webhook_source_id_fkey
+      foreign key (webhook_source_id) references public.webhook_sources(id) on delete set null;
+  end if;
+end
+$hb_1083_fk$;
+
+create index if not exists webhook_events_log_fonte_idx
+  on public.webhook_events_log (webhook_source_id, received_at desc)
+  where webhook_source_id is not null;
+
+comment on column public.webhook_events_log.webhook_source_id is
+  'Fonte de captação (webhook_sources) que recebeu a entrega. Substitui o filtro pelo token do caminho, que o arquivo não guarda mais (migration 1083, D-249 item 5).';
+
+-- As linhas antigas da captação passam a apontar a fonte pelo id, ANTES de o token sair: o token só casa com
+-- a fonte enquanto ela não o rotacionou, e a organização vai junto no casamento.
+update public.webhook_events_log w
+   set webhook_source_id = s.id
+  from public.webhook_sources s
+ where w.provider = 'generic'
+   and w.webhook_source_id is null
+   and w.webhook_path_token is not null
+   and s.path_token = w.webhook_path_token
+   and s.organization_id = w.organization_id;
+
+-- Nenhuma fonte grava mais o token do caminho no arquivo (o WAHA desde a 1080, a captação desde esta).
+update public.webhook_events_log
+   set webhook_path_token = null
+ where webhook_path_token is not null;
+
+-- A assinatura da Nuvemshop vira o mesmo hash da 1080 (HMAC só do corpo, sem carimbo de tempo: com o corpo
+-- ao lado, reenviava a entrega).
+update public.webhook_events_log
+   set signature_header = 'sha256:' || encode(sha256(convert_to(signature_header, 'UTF8')), 'hex')
+ where provider = 'nuvemshop'
+   and signature_header is not null
+   and signature_header not like 'sha256:%';
+
+-- Cabeçalhos: credencial sai, assinatura (nome com `signature` ou `hmac`) fica em hash. Mesma regra de
+-- `lib/webhooks/arquivo-sem-segredo.ts`.
+update public.webhook_events_log w
+   set headers = (
+     select coalesce(jsonb_object_agg(
+              e.key,
+              case
+                when (lower(e.key) like '%signature%' or lower(e.key) like '%hmac%')
+                     and jsonb_typeof(e.value) = 'string'
+                     and (e.value #>> '{}') not like 'sha256:%'
+                  then to_jsonb('sha256:' || encode(sha256(convert_to(e.value #>> '{}', 'UTF8')), 'hex'))
+                else e.value
+              end), '{}'::jsonb)
+       from jsonb_each(w.headers) e
+      where not (lower(e.key) like 'authorization%'
+                 or lower(e.key) in ('cookie', 'x-api-key', 'asaas-access-token', 'x-turnstile-token'))
+   )
+ where w.headers is not null
+   -- CASE e não AND: o Postgres não garante a ordem do AND, e jsonb_each recusa o que não é objeto.
+   and case when jsonb_typeof(w.headers) = 'object' then exists (
+     select 1 from jsonb_each(w.headers) e
+      where lower(e.key) like 'authorization%'
+         or lower(e.key) in ('cookie', 'x-api-key', 'asaas-access-token', 'x-turnstile-token')
+         or ((lower(e.key) like '%signature%' or lower(e.key) like '%hmac%')
+             and jsonb_typeof(e.value) = 'string'
+             and (e.value #>> '{}') not like 'sha256:%')
+   ) else false end;
+
+-- ---- a reserva do onboarding prefere a linha viva (migration 1084, fork Hiperbold, D-249) ----
+-- Espelho da 1084: última definição de fn_reserve_channel_connection (fica depois da 9036), só com a ordem
+-- da escolha da linha de onboarding trocada (viva antes de arquivada) e pg_temp no search_path. ACIMA da
+-- VARREDURA anon porque cria função. Racional no arquivo da migration.
+create or replace function public.fn_reserve_channel_connection(p_org uuid,p_key uuid,p_hash text,p_display_name text default null,p_onboarding boolean default false)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare receipt public.channel_connection_requests; channel public.channel_sessions; token uuid:=gen_random_uuid();
+begin
+ if auth.uid() is null or not public.fn_role_at_least(p_org,'admin') or not public.fn_support_write_allowed(p_org)
+ then raise exception 'connection_forbidden' using errcode='42501';end if;
+ if not public.fn_session_mfa_proven() then raise exception 'connection_mfa_required' using errcode='42501';end if;
+ if p_key is null or p_hash is null or length(p_hash)<>64 or length(coalesce(p_display_name,''))>100 then
+  raise exception 'connection_invalid_request' using errcode='22023';end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_org::text,2281));
+ delete from public.channel_connection_requests where organization_id=p_org and idempotency_key=p_key
+  and state='succeeded' and updated_at<now()-interval '24 hours';
+ select * into receipt from public.channel_connection_requests where organization_id=p_org and idempotency_key=p_key for update;
+ if found then
+  if receipt.request_hash<>p_hash then raise exception 'idempotency_conflict' using errcode='22023';end if;
+  if receipt.state='succeeded' then
+   select * into channel from public.channel_sessions where organization_id=p_org and id=receipt.channel_session_id;
+   return jsonb_build_object('replay',true,'channel',to_jsonb(channel),'receipt_id',receipt.id);
+  end if;
+  if receipt.state='processing' and receipt.lease_until>now() then
+   raise exception 'connection_in_progress' using errcode='55P03';end if;
+  select * into channel from public.channel_sessions where organization_id=p_org and id=receipt.channel_session_id for update;
+  if not found then raise exception 'connection_reservation_missing' using errcode='P0002';end if;
+ else
+  if p_onboarding then
+   select * into channel from public.channel_sessions where organization_id=p_org and provider='waha'
+    and (metadata->>'onboarding'='true' or waha_session_name='org_'||left(p_org::text,8))
+    -- 1084: a linha viva vence a arquivada; a arquivada só volta quando é a única (ressurreição pelo
+    -- onboarding é desenho). Sem isto, uma arquivada mais antiga era ressuscitada ao lado de uma viva.
+    order by (archived_at is not null), created_at limit 1 for update;
+  end if;
+  if channel.id is null then
+   insert into public.channel_sessions(organization_id,waha_session_name,display_name,engine,webhook_path_token,
+     webhook_secret_encrypted,status,last_status_change_at,consecutive_health_fails,daily_message_limit,metadata)
+   values(p_org,'org_'||left(replace(p_org::text,'-',''),8)||'_'||replace(gen_random_uuid()::text,'-',''),p_display_name,'NOWEB',
+     replace(gen_random_uuid()::text,'-',''),'\x00'::bytea,'STARTING',now(),0,250,
+     '{"ai_gate":"allowlist","ai_gate_mode":"pre_go_live","ai_test_phone_numbers":[]}'::jsonb
+     || case when p_onboarding then '{"onboarding":true}'::jsonb else '{}'::jsonb end) returning * into channel;
+  end if;
+  if exists(select 1 from public.channel_connection_requests where organization_id=p_org and channel_session_id=channel.id
+    and (state='processing' and lease_until>now())) then raise exception 'connection_in_progress' using errcode='55P03';end if;
+  insert into public.channel_connection_requests(organization_id,idempotency_key,request_hash,channel_session_id)
+   values(p_org,p_key,p_hash,channel.id) returning * into receipt;
+ end if;
+ if exists(select 1 from public.channel_connection_requests where organization_id=p_org and channel_session_id=channel.id
+   and id<>receipt.id and (state='processing' and lease_until>now())) then raise exception 'connection_in_progress' using errcode='55P03';end if;
+ update public.channel_connection_requests set state='processing',lease_token=token,lease_until=now()+interval '5 minutes',
+  remote_created=false,updated_at=now() where organization_id=p_org and id=receipt.id;
+ -- 9036: reviver a linha morta e sem número volta a ocupar a vaga do plano.
+ perform public.fn_vaga_ao_reviver_canal(p_org,channel.id);
+ update public.channel_sessions set status='STARTING',status_reason='connection_pending',last_status_change_at=now()
+  where organization_id=p_org and id=channel.id returning * into channel;
+ return jsonb_build_object('replay',false,'channel',to_jsonb(channel),'receipt_id',receipt.id,'lease_token',token);
+end;
+$$;
+
+comment on function public.fn_reserve_channel_connection(uuid,uuid,text,text,boolean) is
+  'Reserva idempotente da conexão WAHA (lease). Com onboarding reaproveita a linha de onboarding da organização, preferindo a viva à arquivada (1084, D-249); não desarquiva: quem desarquiva é fn_finish_channel_connection (service_role).';
+
+revoke all on function public.fn_reserve_channel_connection(uuid,uuid,text,text,boolean) from public, anon;
+grant execute on function public.fn_reserve_channel_connection(uuid,uuid,text,text,boolean) to authenticated;
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria

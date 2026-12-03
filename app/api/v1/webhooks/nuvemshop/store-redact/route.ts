@@ -29,6 +29,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { cabecalhosSemSegredo, hashDaAssinatura } from "@/lib/webhooks/arquivo-sem-segredo";
 import { createLgpdRequest } from "@/lib/lgpd/repository";
 
 export const dynamic = "force-dynamic";
@@ -150,12 +151,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return createHmac("sha256", clientSecret).update(raw).digest("hex").slice(0, 32);
     })();
 
-  const safeHeaders: Record<string, string> = {};
-  req.headers.forEach((value, key) => {
-    const k = key.toLowerCase();
-    if (k === "authorization" || k === "cookie") return;
-    safeHeaders[key] = value;
-  });
+  // Sem credencial e com a assinatura em hash: o arquivo não serve de reenvio (D-249 item 5).
+  const safeHeaders = cabecalhosSemSegredo(req.headers);
 
   const { error: logInsertErr, data: logInserted } = await admin
     .from("webhook_events_log")
@@ -166,7 +163,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       headers: safeHeaders,
       raw_body: rawBody,
       payload_parsed: body as unknown as Record<string, unknown>,
-      signature_header: sigHeader ?? null,
+      signature_header: hashDaAssinatura(sigHeader),
       valid_signature: true,
       event_type: "store/redact",
       external_id: externalEventId,

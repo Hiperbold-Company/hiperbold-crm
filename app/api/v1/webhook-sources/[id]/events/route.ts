@@ -9,7 +9,6 @@ import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import type { NextRequest } from "next/server";
 
 import { autorizarAdministracao, traducaoDe } from "@/lib/api/auth-dual-admin";
-import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -32,11 +31,11 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const activeOrg = { orgId: authz.organizationId };
 
   const supabase = authz.supabase;
-  // D-128: `path_token` não é legível pela sessão. O papel (manager) já foi conferido e o filtro por
-  // organização vai junto: o servidor só entrega o token de uma fonte DESTA organização.
-  const { data: source, error: sourceErr } = await createAdminClient()
+  // A fonte desta organização (404 de outra). O arquivo é lido pela fonte (`webhook_source_id`, 1083), e
+  // não pelo token do caminho, que o arquivo não guarda mais (D-249 item 5).
+  const { data: source, error: sourceErr } = await supabase
     .from("webhook_sources")
-    .select("path_token")
+    .select("id")
     .eq("id", id)
     .eq("organization_id", activeOrg.orgId)
     .maybeSingle();
@@ -46,7 +45,8 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const { data, error } = await supabase
     .from("webhook_events_log")
     .select("id, created_at:received_at, valid_signature, payload_parsed, status")
-    .eq("webhook_path_token", source.path_token)
+    .eq("organization_id", activeOrg.orgId)
+    .eq("webhook_source_id", source.id)
     .order("received_at", { ascending: false })
     .limit(20);
   if (error) return falhaInterna("internal_error", error, { requestId });

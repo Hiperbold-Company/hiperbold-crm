@@ -278,15 +278,40 @@ describe("o que a leitura NÃO devolve", () => {
     (db.tabelas as unknown as Record<string, unknown[]>).webhook_events_log = [
       {
         id: "ev1",
-        webhook_path_token: "tok",
+        organization_id: ORG_ID,
+        webhook_source_id: "w1",
+        webhook_path_token: null,
         received_at: "2026-08-04T10:00:00Z",
         valid_signature: true,
         status: "ok",
         payload_parsed: { name: "Joana da Silva", phone: "+5511999998888" },
       },
+      // Outra fonte e outra organização: o arquivo é lido pela fonte (1083), não pelo token.
+      {
+        id: "ev-outra-fonte",
+        organization_id: ORG_ID,
+        webhook_source_id: "w2",
+        webhook_path_token: null,
+        received_at: "2026-08-04T11:00:00Z",
+        valid_signature: true,
+        status: "ok",
+        payload_parsed: { outra: 1 },
+      },
+      {
+        id: "ev-outra-org",
+        organization_id: OUTRA_ORG,
+        webhook_source_id: "w1",
+        webhook_path_token: null,
+        received_at: "2026-08-04T12:00:00Z",
+        valid_signature: true,
+        status: "ok",
+        payload_parsed: { vazou: 1 },
+      },
     ];
 
-    const [evento] = await recebimentosDaEntrada(deps(db), { id: "w1", limite: 20 });
+    const eventos = await recebimentosDaEntrada(deps(db), { id: "w1", limite: 20 });
+    expect(eventos.map((e) => e.id)).toEqual(["ev1"]);
+    const [evento] = eventos;
 
     expect(evento?.campos_recebidos).toEqual(["name", "phone"]);
     const serializado = JSON.stringify(evento);

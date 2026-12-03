@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -110,9 +111,10 @@ describe("o arquivo do corpo cru", () => {
     expect(inserido).toMatchObject({ payload_parsed: null, raw_body: "[1,2,3]" });
   });
 
-  it("guarda a assinatura mas NUNCA a credencial", async () => {
-    // A assinatura permite reconferir depois se o payload recusado tinha mesmo
-    // assinatura errada — e não abre nada sozinha. `authorization` abre.
+  it("guarda a assinatura em hash e NUNCA a credencial", async () => {
+    // O hash da assinatura permite reconferir depois se o payload recusado tinha
+    // mesmo assinatura errada; a assinatura crua, ao lado do corpo, permitiria
+    // reenviar a entrega (D-249 item 5). `authorization` abre.
     const h = new Headers({
       "x-zernio-signature": "abc123",
       authorization: "Bearer segredo",
@@ -121,7 +123,8 @@ describe("o arquivo do corpo cru", () => {
     });
     await abrir("{}", h);
     const cabecalhos = inserido?.headers as Record<string, string>;
-    expect(cabecalhos["x-zernio-signature"]).toBe("abc123");
+    expect(cabecalhos["x-zernio-signature"]).toBe(`sha256:${createHash("sha256").update("abc123").digest("hex")}`);
+    expect(JSON.stringify(cabecalhos)).not.toContain("abc123");
     expect(Object.keys(cabecalhos), "vazou credencial para o arquivo").not.toContain("authorization");
     expect(Object.keys(cabecalhos)).not.toContain("x-api-key");
     expect(Object.keys(cabecalhos)).not.toContain("cookie");
