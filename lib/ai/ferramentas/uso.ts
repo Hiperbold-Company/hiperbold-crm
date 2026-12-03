@@ -30,6 +30,12 @@ export interface ExecucaoDaFerramenta {
   agente: { id: string; name: string | null } | null;
   /** `null` = estado que o traço não reconhece. */
   estado: EstadoDaExecucao | null;
+  /**
+   * A conversa do turno (migration 1073), para o painel abrir. `null` quando a conversa foi
+   * apagada, é de outra organização (o join exige a mesma) ou o banco ainda não tem a 1073.
+   * `contato` é só o nome de exibição; nada de telefone nem dos argumentos da ferramenta.
+   */
+  conversa: { id: string; contato: string | null } | null;
 }
 
 /**
@@ -62,7 +68,25 @@ export async function lerUsosDeFerramentasNoMes(
 
 const ESTADOS: ReadonlySet<string> = new Set(["ok", "falhou", "bloqueada"]);
 
-/** As execuções mais recentes de UMA ferramenta nesta organização. Erro de leitura sobe. */
+type LinhaDaExecucao = {
+  executada_em: string;
+  agent_id: string | null;
+  agent_name: string | null;
+  estado: string | null;
+  conversation_id?: string | null;
+  contact_name?: string | null;
+};
+
+/** Banco sem a 1073 (clone que ainda não atualizou): o PostgREST não acha a função. */
+function funcaoAusente(error: { code?: string; message: string }): boolean {
+  return error.code === "PGRST202" || /could not find the function/i.test(error.message);
+}
+
+/**
+ * As execuções mais recentes de UMA ferramenta nesta organização, com a conversa de cada uma
+ * (`fn_execucoes_recentes_de_ferramenta`, 1073). Sem a 1073 no banco, cai na função da 1050 e a
+ * conversa vem `null`. Erro de leitura sobe.
+ */
 export async function lerUltimasExecucoes(
   admin: ClienteAdmin,
   orgId: string,
@@ -70,23 +94,27 @@ export async function lerUltimasExecucoes(
   agora: Date = new Date(),
 ): Promise<ExecucaoDaFerramenta[]> {
   const desde = new Date(agora.getTime() - JANELA_DAS_ULTIMAS_EXECUCOES_DIAS * 24 * 60 * 60 * 1000);
-  const { data, error } = await admin.rpc("fn_ultimas_execucoes_de_ferramenta", {
+  const args = {
     p_org: orgId,
     p_tool: nome,
     p_desde: desde.toISOString(),
     p_limite: QUANTAS_ULTIMAS_EXECUCOES,
-  });
-  if (error) throw new Error(`fn_ultimas_execucoes_de_ferramenta: ${error.message}`);
-  return ((data ?? []) as Array<{
-    executada_em: string;
-    agent_id: string | null;
-    agent_name: string | null;
-    estado: string | null;
-  }>)
+  };
+  const nova = await admin.rpc("fn_execucoes_recentes_de_ferramenta", args);
+  let linhas: LinhaDaExecucao[] | null = nova.data;
+  if (nova.error && funcaoAusente(nova.error)) {
+    const antiga = await admin.rpc("fn_ultimas_execucoes_de_ferramenta", args);
+    if (antiga.error) throw new Error(`fn_ultimas_execucoes_de_ferramenta: ${antiga.error.message}`);
+    linhas = antiga.data;
+  } else if (nova.error) {
+    throw new Error(`fn_execucoes_recentes_de_ferramenta: ${nova.error.message}`);
+  }
+  return (linhas ?? [])
     .slice(0, QUANTAS_ULTIMAS_EXECUCOES)
     .map((l) => ({
       executada_em: l.executada_em,
       agente: l.agent_id ? { id: l.agent_id, name: l.agent_name } : null,
       estado: l.estado && ESTADOS.has(l.estado) ? (l.estado as EstadoDaExecucao) : null,
+      conversa: l.conversation_id ? { id: l.conversation_id, contato: l.contact_name ?? null } : null,
     }));
 }

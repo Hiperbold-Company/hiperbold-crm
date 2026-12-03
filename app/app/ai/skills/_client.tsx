@@ -1,6 +1,7 @@
 "use client";
 
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import Link from "next/link";
 import * as React from "react";
 import { toast } from "sonner";
 
@@ -18,6 +19,7 @@ import {
   PencilSimple,
   ArrowsClockwise,
   Lightning,
+  ChatCircle,
 } from "@/lib/ui/icons";
 import { EditorDeSkill } from "./_components/EditorDeSkill";
 import { usePermission } from "@/hooks/auth/AuthProvider";
@@ -44,6 +46,7 @@ import { CamposDoPainel } from "@/components/redesign/CamposDoPainel";
 import { SeloDeStatus } from "@/components/redesign/SeloDeStatus";
 import { descricaoCurta, tituloDaSkill } from "@/lib/ai/skills/titulo-da-skill";
 import { useRedesign } from "@/lib/redesign/contexto";
+import { tempoRelativo } from "@/lib/tempo/tempo-relativo";
 
 /**
  * Uma linha da tabela do redesign: ferramenta com efeito (Leva 4, com a coluna Confirmação) ou
@@ -96,14 +99,24 @@ const ESTADO_DA_EXECUCAO: Record<NonNullable<ExecucaoDaFerramenta["estado"]>, { 
   bloqueada: { rotulo: "Bloqueada", tom: "atencao" },
 };
 
+/** "Usada N vezes este mês" — ou o vazio do mês; `null` quando a contagem não foi lida. */
+function fraseDosUsosNoMes(usos: number | null | undefined, t: (s: string) => string, idioma: string): string | null {
+  if (usos == null) return null;
+  if (usos === 0) return t("Ainda não foi usada este mês.");
+  if (usos === 1) return t("Usada 1 vez este mês.");
+  return t("Usada {n} vezes este mês.").replace("{n}", usos.toLocaleString(idioma));
+}
+
 /**
- * As últimas execuções de uma ferramenta (Leva 4, migration 1050): quando, qual agente e como
- * terminou. Lidas só com o painel da ferramenta aberto.
+ * As últimas execuções de uma ferramenta (Leva 4, migration 1050; conversa pela 1073): quando,
+ * qual agente, com quem e como terminou, e o link para a conversa. Lidas só com o painel da
+ * ferramenta aberto. A frase do mês vem da contagem que a linha já trouxe (sem outra leitura).
  */
-function UltimasExecucoesDaFerramenta({ nome }: { nome: string }) {
+function UltimasExecucoesDaFerramenta({ nome, usosNoMes }: { nome: string; usosNoMes?: number | null }) {
   const t = useT();
   const tagDoIdioma = useTagDeIdioma();
   const { data, isLoading, isError } = useUltimasExecucoes(nome);
+  const fraseDoMes = fraseDosUsosNoMes(usosNoMes, t, tagDoIdioma);
   let conteudo: React.ReactNode;
   if (isLoading) {
     conteudo = <p className="m-0 text-xs text-[var(--color-text-muted)]">{t("Carregando…")}</p>;
@@ -122,6 +135,8 @@ function UltimasExecucoesDaFerramenta({ nome }: { nome: string }) {
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
         {data.execucoes.map((e, i) => {
           const estado = e.estado ? ESTADO_DA_EXECUCAO[e.estado] : null;
+          const absoluta = formatDate(e.executada_em, tagDoIdioma);
+          const agente = e.agente ? (e.agente.name ?? t("Agente removido")) : "—";
           return (
             <li
               key={`${e.executada_em}-${i}`}
@@ -129,12 +144,29 @@ function UltimasExecucoesDaFerramenta({ nome }: { nome: string }) {
               className="flex items-center justify-between gap-3 text-xs"
             >
               <span className="flex min-w-0 flex-col">
-                <span className="tabular-nums">{formatDate(e.executada_em, tagDoIdioma)}</span>
+                <span className="flex flex-wrap items-baseline gap-x-1.5">
+                  <time dateTime={e.executada_em} title={absoluta} className="font-medium">
+                    {tempoRelativo(e.executada_em, tagDoIdioma)}
+                  </time>
+                  <span className="tabular-nums text-[var(--color-text-muted)]">{absoluta}</span>
+                </span>
                 <span className="truncate text-[var(--color-text-muted)]">
-                  {e.agente ? (e.agente.name ?? t("Agente removido")) : "—"}
+                  {e.conversa?.contato ? `${agente} · ${e.conversa.contato}` : agente}
                 </span>
               </span>
-              {estado ? <SeloDeStatus tom={estado.tom}>{t(estado.rotulo)}</SeloDeStatus> : <span>—</span>}
+              <span className="flex shrink-0 items-center gap-2">
+                {estado ? <SeloDeStatus tom={estado.tom}>{t(estado.rotulo)}</SeloDeStatus> : <span>—</span>}
+                {e.conversa ? (
+                  <Link
+                    href={`/app/inbox?id=${encodeURIComponent(e.conversa.id)}`}
+                    className="inline-flex items-center gap-1 text-accent hover:underline"
+                    data-abrir-conversa
+                  >
+                    <ChatCircle aria-hidden />
+                    {t("Abrir conversa")}
+                  </Link>
+                ) : null}
+              </span>
             </li>
           );
         })}
@@ -144,6 +176,11 @@ function UltimasExecucoesDaFerramenta({ nome }: { nome: string }) {
   return (
     <section className="flex flex-col gap-2" aria-label={t("Últimas execuções")}>
       <h3 className="m-0 text-sm font-semibold">{t("Últimas execuções")}</h3>
+      {fraseDoMes ? (
+        <p className="m-0 text-xs" data-usos-no-mes>
+          {fraseDoMes}
+        </p>
+      ) : null}
       {conteudo}
     </section>
   );
@@ -585,7 +622,7 @@ export function SkillsClient({ initialState, ferramentasIniciais }: Props) {
                     )}
                   </p>
                 ) : null}
-                <UltimasExecucoesDaFerramenta nome={l.nome} />
+                <UltimasExecucoesDaFerramenta nome={l.nome} usosNoMes={l.extras.usos_no_mes} />
                 <p className="m-0 text-xs text-[var(--color-text-muted)]">
                   {t(
                     "Com a confirmação ligada, quando o agente for usar esta ação ela não acontece na hora: vira uma sugestão em IA › Sugestões e só é feita quando alguém da equipe aprovar.",

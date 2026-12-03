@@ -18909,6 +18909,17 @@ export type Database = {
         Args: { p_desde: string; p_limite?: number; p_org: string; p_tool: string };
         Returns: { agent_id: string | null; agent_name: string | null; estado: string | null; executada_em: string }[];
       };
+      fn_execucoes_recentes_de_ferramenta: {
+        Args: { p_desde: string; p_limite?: number; p_org: string; p_tool: string };
+        Returns: {
+          agent_id: string | null;
+          agent_name: string | null;
+          contact_name: string | null;
+          conversation_id: string | null;
+          estado: string | null;
+          executada_em: string;
+        }[];
+      };
       fn_lgpd_rotulo_anonimizado: { Args: { p_contact_id: string }; Returns: string };
       fn_limite_do_plano: { Args: { p_org: string; p_recurso: string }; Returns: number };
       fn_limpar_rastro_do_titular: {

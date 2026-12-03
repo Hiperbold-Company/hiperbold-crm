@@ -112763,6 +112763,67 @@ $$;
 
 revoke execute on function public.fn_redigir_tarefas_do_contato_anonimizado() from public, anon, authenticated;
 grant  execute on function public.fn_redigir_tarefas_do_contato_anonimizado() to service_role;
+-- ---- execuções de ferramenta da IA com a conversa (migration 1073) ----
+-- Espelho da migration 20261201142000_1073_execucoes_de_ferramenta_com_conversa.sql (idempotente). Antes da VARREDURA anon.
+-- 1073 — Últimas execuções de uma ferramenta da IA, com a conversa e o contato.
+--
+-- Quem chama é a rota GET /api/v1/ai/ferramentas/{name}/execucoes (papel manager, que enxerga
+-- a organização inteira em `fn_can_view_conversation`), com o admin client e a organização da
+-- sessão. Devolve só o nome de exibição do contato: nada de telefone, e-mail nem os argumentos
+-- da ferramenta. O recorte `p_desde` limita a varredura (o índice
+-- `agent_turn_traces_org_created_idx` cobre organização + created_at; o jsonb não tem índice).
+create or replace function public.fn_execucoes_recentes_de_ferramenta(
+  p_org uuid,
+  p_tool text,
+  p_desde timestamptz,
+  p_limite int default 5
+)
+returns table (
+  executada_em timestamptz,
+  agent_id uuid,
+  agent_name text,
+  estado text,
+  conversation_id uuid,
+  contact_name text
+)
+language sql
+stable
+security invoker
+set search_path = public, pg_temp
+as $fn$
+  select t.created_at as executada_em,
+         t.agent_id,
+         a.name as agent_name,
+         f.item ->> 'estado' as estado,
+         -- Contato pessoal: a caixa de entrada esconde a conversa até do gerente (404);
+         -- aqui ela também não aparece, nem o nome, nem o link.
+         case when coalesce(ct.is_personal, false) then null else c.id end as conversation_id,
+         case when coalesce(ct.is_personal, false) then null
+              else coalesce(nullif(btrim(ct.display_name), ''), nullif(btrim(ct.name), '')) end as contact_name
+    from public.agent_turn_traces t
+   cross join lateral jsonb_array_elements(
+           case when jsonb_typeof(t.ferramentas) = 'array' then t.ferramentas else '[]'::jsonb end
+         ) with ordinality as f(item, posicao)
+    left join public.ai_agents a
+      on a.id = t.agent_id and a.organization_id = t.organization_id
+    left join public.conversations c
+      on c.id = t.conversation_id and c.organization_id = t.organization_id
+    left join public.contacts ct
+      on ct.id = c.contact_id and ct.organization_id = c.organization_id
+   where t.organization_id = p_org
+     and t.created_at >= p_desde
+     and t.job_id is not null
+     and t.is_dry_run = false
+     and t.ferramentas @> jsonb_build_array(jsonb_build_object('nome', p_tool))
+     and f.item ->> 'nome' = p_tool
+   order by t.created_at desc, f.posicao desc
+   limit least(greatest(coalesce(p_limite, 5), 1), 20);
+$fn$;
+
+revoke execute on function public.fn_execucoes_recentes_de_ferramenta(uuid, text, timestamptz, int) from public, anon, authenticated;
+grant execute on function public.fn_execucoes_recentes_de_ferramenta(uuid, text, timestamptz, int) to service_role;
+
+notify pgrst, 'reload schema';
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
