@@ -402,6 +402,10 @@ export async function aplicarRegua(
       })
       .eq("organization_id", orgId)
       .eq("estado", linha.estado)
+      // `updated_at` também: o registro de pagamento manual mantém `estado = 'ativa'`
+      // e estende o período; sem esta conferência a régua gravaria `em_atraso` por
+      // cima do período recém-pago (auditoria do pagamento manual).
+      .eq("updated_at", linha.updated_at)
       .select("organization_id")
       .maybeSingle();
     if (error) throw new Error(`cobranca: transição de tempo não gravada (${error.code ?? "sem_codigo"})`);

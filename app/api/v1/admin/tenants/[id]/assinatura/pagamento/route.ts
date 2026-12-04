@@ -127,6 +127,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       ? periodoDoPagamento(new Date(inicioJaPago), null, plano.intervalo)
       : periodoDoPagamento(pagoEm, linha.proximo_vencimento === null ? null : new Date(linha.proximo_vencimento), plano.intervalo);
   if (!periodo) return fail("plano_invalido", "O plano tem um intervalo que não se cobra por período.", 422, { requestId });
+  // Um ano digitado errado gera um período que já acabou: a régua suspenderia em 48 h.
+  if (periodo.fim.getTime() <= agora.getTime()) {
+    return fail("validation_failed", "Esse pagamento cobre um período que já terminou. Confira o dia.", 422, { requestId });
+  }
 
   const { data: gravada, error } = await admin
     .from("cobranca_assinaturas")
@@ -147,6 +151,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       updated_at: agora.toISOString(),
     })
     .eq("organization_id", tenantId)
+    // De novo aqui, e não só na leitura: um checkout aberto ao mesmo tempo grava
+    // o provedor, e com provedor quem confirma o pagamento é ele.
+    .is("provedor", null)
     .select("organization_id")
     .maybeSingle();
   if (error) return fail("internal_error", "Não foi possível registrar o pagamento", 500, { requestId });
