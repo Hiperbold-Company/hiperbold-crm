@@ -91,6 +91,24 @@ describe("reenvioDaMensagem", () => {
     expect(reenvioDaMensagem(msg({ sent_via: via, error_code: "channel_disabled" }), { userId: "eu", podeReenviarDeOutros: true })).toBe("nenhum");
   });
 
+  it("mensagem de CAMPANHA com imagem que falhou: nenhum, por autoria (D-251)", () => {
+    // A rodada envia como `webhook_source` (`campaign:<id>`), e o handler grava
+    // `sent_via = 'automation'`. O reenvio humano é recusado de propósito: a
+    // campanha tem o próprio despacho (ritmo, janela, teto, opt-out), e um
+    // clique no balão mandaria a mesma oferta por fora dele. A imagem mora na
+    // pasta da campanha, mas a recusa vem antes, pela autoria.
+    const daCampanha = msg({
+      sent_via: "automation",
+      sent_by_user_id: null,
+      type: "image",
+      body: "Oi, Ana",
+      error_code: "channel_disabled",
+      media_storage_path: "org/campanhas/33333333-3333-4333-8333-333333333333/44444444-4444-4444-8444-444444444444.jpg",
+      metadata: { source: "campaign", campaign_id: "33333333-3333-4333-8333-333333333333" },
+    });
+    expect(reenvioDaMensagem(daCampanha, { userId: "eu", podeReenviarDeOutros: true })).toBe("nenhum");
+  });
+
   it("recebida: nenhum", () => {
     expect(reenvioDaMensagem(msg({ direction: "inbound" }), agente)).toBe("nenhum");
   });

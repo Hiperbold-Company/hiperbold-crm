@@ -7880,5 +7880,9 @@
   "Continuar editando": "继续编辑",
   "Sair sem salvar": "不保存离开",
   "Há alterações não salvas nesta campanha. Sair mesmo assim?": "此活动有未保存的更改。仍要离开吗？",
-  "A janela precisa terminar depois de começar.": "时间窗口的结束时间必须晚于开始时间。"
+  "A janela precisa terminar depois de começar.": "时间窗口的结束时间必须晚于开始时间。",
+  "Com imagem, o texto vira legenda e vai até 1024 caracteres.": "带图片时，文字会作为图片说明发送，最多 1024 个字符。",
+  "{n} de {teto}": "{n} / {teto}",
+  "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": "代入此联系人的信息后，图片说明超过 1024 个字符",
+  "A imagem desta campanha não está mais disponível.": "此活动的图片已不可用。"
 }

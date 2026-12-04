@@ -99,6 +99,8 @@ export const MOTIVOS_DE_EXCLUSAO = [
   "suprimido",
   /** Spec 21: o contato virou pessoal e saiu da campanha com a saída própria. */
   "contato_pessoal",
+  /** D-251: com imagem, o texto vira legenda e passou de 1024 caracteres para este contato. */
+  "legenda_longa",
 ] as const;
 
 export type MotivoDeExclusao = (typeof MOTIVOS_DE_EXCLUSAO)[number];
@@ -118,6 +120,7 @@ export const TEXTO_DA_EXCLUSAO: Record<MotivoDeExclusao, string> = {
   ja_em_campanha: "Já está em outra campanha ainda não concluída (pausada também conta)",
   suprimido: "Está na lista de exclusão de campanhas",
   contato_pessoal: "Contato marcado como pessoal",
+  legenda_longa: "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres",
 };
 
 /** A campanha viva que prende um contato — o que a legenda precisa nomear. */

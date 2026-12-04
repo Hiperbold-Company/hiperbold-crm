@@ -36,6 +36,7 @@ import { useModelosDaCampanha, usePreviaDaAudiencia } from "@/hooks/campanhas/us
 import { useAgentesPublicados, useEtapas, useFunis } from "@/hooks/campanhas/useDestinoDaCampanha";
 import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { useT } from "@/hooks/i18n/useT";
+import { TETO_DA_LEGENDA } from "@/lib/campanhas/imagem";
 import { DESCRICAO_DA_VARIAVEL, VARIAVEIS_DA_CAMPANHA } from "@/lib/campanhas/renderizador";
 import { Warning } from "@/lib/ui/icons";
 
@@ -43,6 +44,8 @@ import {
   camposMudaram,
   filtroDosCampos,
   janelaInvalida,
+  legendaComTeto,
+  legendaDosCampos,
   perdasDaTroca,
   problemasDaCampanha,
   problemasDoPublico,
@@ -196,7 +199,11 @@ export function FormularioDaCampanha({
 
   const filtro = useMemo(() => filtroDosCampos(campos), [campos]);
   const temCriterio = problemasDoPublico(campos).length === 0;
-  const podeSalvar = problemasDaCampanha(campos, { ehOficial, modeloPronto }).length === 0;
+  const problemas = problemasDaCampanha(campos, { ehOficial, modeloPronto });
+  const podeSalvar = problemas.length === 0;
+  // D-251: com imagem, o texto é legenda (até 1024): contador e aviso no campo.
+  const comTetoDeLegenda = !ehOficial && legendaComTeto(campos);
+  const legendaLonga = problemas.includes("legenda");
 
   async function salvar() {
     if (enviando.current) return;
@@ -443,6 +450,8 @@ export function FormularioDaCampanha({
                 audience_filter: filtro,
                 message_body: ehOficial ? "" : campos.texto,
                 ...(campanhaId ? { campaign_id: campanhaId } : {}),
+                // D-251: com imagem, a prévia aplica o teto da legenda, como a preparação.
+                ...(comTetoDeLegenda ? { com_imagem: true, dividir: campos.dividir === true } : {}),
                 ...(ehOficial && modelo
                   ? {
                       modelo: {
@@ -507,7 +516,24 @@ export function FormularioDaCampanha({
               onChange={(e) => mudar("texto", e.target.value)}
               placeholder={t("Escreva como você falaria com uma pessoa só.")}
               aria-label={t("Texto da mensagem")}
+              aria-invalid={legendaLonga || undefined}
+              aria-describedby={legendaLonga ? "legenda-erro" : undefined}
             />
+            {comTetoDeLegenda && (
+              <p
+                className={`text-right text-xs ${legendaLonga ? "text-error-fg" : "text-muted-foreground"}`}
+                data-testid="contador-da-legenda"
+              >
+                {t("{n} de {teto}")
+                  .replace("{n}", String(legendaDosCampos(campos).trim().length))
+                  .replace("{teto}", String(TETO_DA_LEGENDA))}
+              </p>
+            )}
+            {legendaLonga && (
+              <p id="legenda-erro" role="alert" className="text-sm text-error-fg">
+                {t("Com imagem, o texto vira legenda e vai até 1024 caracteres.")}
+              </p>
+            )}
             <div className="space-y-1 text-sm text-muted-foreground">
               <p>{t("Você pode usar:")}</p>
               <ul className="space-y-1">
