@@ -11,7 +11,14 @@ import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useMarcaDaCampanha } from "@/lib/redesign/campanha";
 
-import { dataNoFuso, horaNoFuso, instanteDoAgendamento, previsaoDoEnvio } from "../assistenteDaCampanha";
+import {
+  dataCurtaNoFuso,
+  dataNoFuso,
+  horaNoFuso,
+  instanteDoAgendamento,
+  menorTeto,
+  previsaoDoEnvio,
+} from "../assistenteDaCampanha";
 import { CampoIntervalo, CamposDeJanela, CamposDeTeto, ErroDoCampo, atributosDeErro, type PropsDosCampos } from "../SecoesDaCampanha";
 import type { CenarioDaCampanha } from "../useCenarioDaCampanha";
 import { VelocidadeDaCampanha } from "../VelocidadeDaCampanha";
@@ -19,6 +26,15 @@ import { Segmentado } from "./Segmentado";
 
 const CAMPO_DATA = "quando-data";
 const CAMPO_HORA = "quando-hora";
+
+/** De onde veio o fuso: do número (knobs de envio), da organização, ou o padrão do produto. */
+export type OrigemDoFuso = "numero" | "empresa" | "padrao";
+
+/** Os tetos do número que a previsão respeita (os da campanha vêm dos campos). */
+export interface TetosDoNumero {
+  /** O menor entre `daily_message_limit` e o teto do aquecimento de hoje. */
+  diario: number | null;
+}
 
 /** A janela que vale: a desta campanha, se preenchida; senão, a do número. */
 export function janelaQueVale(
@@ -35,16 +51,20 @@ export function PassoQuando({
   setCampos,
   cenario,
   janelaDoNumero,
+  tetosDoNumero = { diario: null },
   pessoas,
   fuso,
+  origemDoFuso = "empresa",
   agora,
   erroData,
   erroHora,
 }: PropsDosCampos & {
   cenario: CenarioDaCampanha;
   janelaDoNumero: { inicio: number; fim: number };
+  tetosDoNumero?: TetosDoNumero;
   pessoas: number | null;
   fuso: string;
+  origemDoFuso?: OrigemDoFuso;
   agora: Date;
   erroData: string | null;
   erroHora: string | null;
@@ -114,7 +134,14 @@ export function PassoQuando({
               <ErroDoCampo id={CAMPO_HORA} erro={erroHora} />
             </div>
           </div>
-          <p className="text-sm text-muted-foreground">{t("No fuso da empresa ({fuso}).").replace("{fuso}", fuso)}</p>
+          <p className="text-sm text-muted-foreground">
+            {(origemDoFuso === "numero"
+              ? t("No fuso do número ({fuso}).")
+              : origemDoFuso === "empresa"
+                ? t("No fuso da empresa ({fuso}).")
+                : t("No fuso {fuso}.")
+            ).replace("{fuso}", fuso)}
+          </p>
           {foraDaJanela && (
             <p className="text-sm text-warning-fg">
               {(foraDaJanela === "depois"
@@ -165,7 +192,15 @@ export function PassoQuando({
       ) : (
         <>
           <CampoIntervalo campos={campos} setCampos={setCampos} cenario={cenario} />
-          <Previsao campos={campos} pessoas={pessoas} janela={janela} fuso={fuso} agora={agora} tag={tag} />
+          <Previsao
+            campos={campos}
+            pessoas={pessoas}
+            janela={janela}
+            tetosDoNumero={tetosDoNumero}
+            fuso={fuso}
+            agora={agora}
+            tag={tag}
+          />
         </>
       )}
     </>
@@ -176,6 +211,7 @@ function Previsao({
   campos,
   pessoas,
   janela,
+  tetosDoNumero,
   fuso,
   agora,
   tag,
@@ -183,6 +219,7 @@ function Previsao({
   campos: PropsDosCampos["campos"];
   pessoas: number | null;
   janela: { inicio: number; fim: number };
+  tetosDoNumero: TetosDoNumero;
   fuso: string;
   agora: Date;
   tag: string;
@@ -190,7 +227,7 @@ function Previsao({
   const t = useT();
   const rd = useMarcaDaCampanha();
   const { intervalo_segundos: intervalo, intervalo_variacao_segundos: variacao } = campos.intervalo.valores;
-  if (pessoas === null || pessoas <= 0) return null;
+  if (pessoas === null || !Number.isInteger(pessoas) || pessoas < 1) return null;
 
   let frase: string;
   if (intervalo === null || !campos.intervalo.valido) {
@@ -201,37 +238,61 @@ function Previsao({
       pessoas.toLocaleString(tag),
     );
   } else {
-    const inicio =
-      campos.quando.modo === "agendado" ? instanteDoAgendamento(campos.quando.data, campos.quando.hora, fuso) : agora;
+    const agendado = campos.quando.modo === "agendado";
+    const inicio = agendado ? instanteDoAgendamento(campos.quando.data, campos.quando.hora, fuso) : agora;
     const previsao = inicio
-      ? previsaoDoEnvio({ pessoas, intervalo: { min: intervalo, max: intervalo + variacao }, inicio, janela, fuso })
+      ? previsaoDoEnvio({
+          pessoas,
+          intervalo: { min: intervalo, max: intervalo + variacao },
+          inicio,
+          janela,
+          fuso,
+          tetoDiario: menorTeto(numeroDoCampo(campos.tetoDiario), tetosDoNumero.diario),
+          tetoHorario: menorTeto(numeroDoCampo(campos.tetoHorario)),
+        })
       : null;
     if (!previsao) return null;
-    if (campos.quando.modo === "agendado") {
-      const data = dataNoFuso(previsao.comeca, fuso);
-      const hora = horaNoFuso(previsao.comeca, fuso);
+    const quando = (d: Date) =>
+      t("{data} às {hora}")
+        .replace("{data}", dataCurtaNoFuso(d, fuso, tag, agora))
+        .replace("{hora}", horaNoFuso(d, fuso) ?? "");
+    // "Agora" fora da janela: a primeira sai só na abertura seguinte.
+    const esperaAbertura = !agendado && previsao.comeca.getTime() - agora.getTime() > 60_000;
+    if (agendado || esperaAbertura) {
       const minutos = Math.max(1, Math.round((previsao.termina.getTime() - previsao.comeca.getTime()) / 60_000));
+      const mesmoDia = dataNoFuso(previsao.comeca, fuso) === dataNoFuso(previsao.termina, fuso);
       const duracao =
         minutos < 60
           ? t("{n} min").replace("{n}", String(minutos))
           : t("{n} h").replace("{n}", String(Math.round(minutos / 60)));
-      const [, mes, dia] = (data ?? "--").split("-");
-      frase = t("Começa em {data} às {hora} e leva cerca de {duracao}.")
-        .replace("{data}", `${dia}/${mes}`)
-        .replace("{hora}", hora ?? "")
+      frase = (
+        esperaAbertura
+          ? t("Agora está fora da janela de envio: começa em {inicio} e termina por volta de {fim}.")
+          : mesmoDia
+            ? t("Começa em {inicio} e leva cerca de {duracao}.")
+            : t("Começa em {inicio} e termina por volta de {fim}.")
+      )
+        .replace("{inicio}", quando(previsao.comeca))
+        .replace("{fim}", quando(previsao.termina))
         .replace("{duracao}", duracao);
     } else {
+      const mesmoDia = dataNoFuso(previsao.termina, fuso) === dataNoFuso(agora, fuso);
       let diaDaSemana = "";
-      try {
-        diaDaSemana = new Intl.DateTimeFormat(tag, { weekday: "short", timeZone: fuso })
-          .format(previsao.termina)
-          .replace(/\.$/, "");
-      } catch {
-        // Fuso ou idioma desconhecido: fica só a hora.
+      if (!mesmoDia) {
+        try {
+          diaDaSemana = new Intl.DateTimeFormat(tag, { weekday: "short", timeZone: fuso })
+            .format(previsao.termina)
+            .replace(/\.$/, "");
+        } catch {
+          // Idioma desconhecido: fica a data.
+        }
       }
+      const semana = previsao.termina.getTime() - agora.getTime() > 6 * 24 * 3_600_000;
       frase = t("Começa agora e termina por volta de {quando}.").replace(
         "{quando}",
-        [diaDaSemana, horaNoFuso(previsao.termina, fuso) ?? ""].filter(Boolean).join(", "),
+        semana || (!mesmoDia && !diaDaSemana)
+          ? quando(previsao.termina)
+          : [diaDaSemana, horaNoFuso(previsao.termina, fuso) ?? ""].filter(Boolean).join(", "),
       );
     }
   }
@@ -241,4 +302,11 @@ function Previsao({
       {frase}
     </p>
   );
+}
+
+/** O número digitado num campo de teto; vazio ou inválido = sem teto. */
+function numeroDoCampo(texto: string): number | null {
+  if (texto.trim() === "") return null;
+  const n = Number(texto);
+  return Number.isFinite(n) && n > 0 ? n : null;
 }

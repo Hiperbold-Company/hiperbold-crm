@@ -12,6 +12,7 @@
  * o UTC já é amanhã, e o `min` do campo de data diria que hoje já passou.
  */
 import {
+  corpoDaCampanha,
   problemasDaMensagem,
   problemasDoPublico,
   problemasDoRitmo,
@@ -82,6 +83,52 @@ export function validarPasso(n: PassoDoAssistente, c: CamposDaCampanha, ctx: Con
         ...errosDoQuando(c, ctx),
       };
   }
+}
+
+/**
+ * "Salvar rascunho": só o mínimo que o POST/PATCH aceita — nome, número,
+ * algum critério de público, a LIA do interesse legítimo e um ritmo que o
+ * servidor não recusa. Não pede data, horário nem público maior que zero: um
+ * rascunho pode ficar pela metade.
+ */
+export function validarRascunho(c: CamposDaCampanha, ctx: ContextoDoAssistente): ErrosDoPasso {
+  const e: ErrosDoPasso = {};
+  if (c.nome.trim() === "") e.nome = "nome";
+  if (c.canal === "") e.canal = c.tipoEscolhido === null ? "tipo" : "canal";
+  if (problemasDoPublico(c).includes("criterio")) e.publico = "criterio";
+  if (c.baseLegal === "legitimate_interest" && c.liaRef.trim() === "") e.lia = "lia";
+  for (const p of problemasDoRitmo(c, ctx)) {
+    if (p === "intervalo") e.intervalo = "intervalo";
+    if (p === "janela") e.janela = "janela";
+  }
+  return e;
+}
+
+/** Os campos de RITMO do corpo — os únicos que o PATCH aceita fora do rascunho. */
+export const CAMPOS_DE_RITMO_DO_CORPO = [
+  "intervalo_segundos",
+  "intervalo_variacao_segundos",
+  "velocidade",
+  "janela_inicio_hora",
+  "janela_fim_hora",
+  "teto_diario",
+  "teto_horario",
+] as const;
+
+/**
+ * O ritmo da campanha, como o PATCH o recebe depois de preparada (o mesmo
+ * recorte do "Salvar ritmo" do detalhe): no oficial vai a velocidade e não o
+ * intervalo; no não oficial, o intervalo e não a velocidade.
+ */
+export function corpoDoRitmo(c: CamposDaCampanha, ehOficial: boolean): Record<string, unknown> {
+  const corpo = corpoDaCampanha(c, { ehOficial }) as Record<string, unknown>;
+  const ritmo: Record<string, unknown> = {};
+  for (const k of CAMPOS_DE_RITMO_DO_CORPO) {
+    if (ehOficial && (k === "intervalo_segundos" || k === "intervalo_variacao_segundos")) continue;
+    if (!ehOficial && k === "velocidade") continue;
+    if (k in corpo) ritmo[k] = corpo[k];
+  }
+  return ritmo;
 }
 
 function errosDoTipo(c: CamposDaCampanha): ErrosDoPasso {
@@ -172,9 +219,35 @@ function partesDaHora(hora: string): { h: number; min: number } | null {
   return { h, min };
 }
 
+/**
+ * O fuso que vale: o informado, se o `Intl` o conhece; vazio, ausente ou
+ * desconhecido → `FUSO_PADRAO` (o mesmo padrão do servidor,
+ * `DEFAULT_PACING_KNOBS.timezone`). Nunca lança e nunca devolve fuso inválido.
+ */
+export const FUSO_PADRAO = "America/Sao_Paulo";
+
+const fusosConhecidos = new Map<string, boolean>();
+
+export function fusoValido(fuso: string | null | undefined): string {
+  const f = (fuso ?? "").trim();
+  if (f === "") return FUSO_PADRAO;
+  let ok = fusosConhecidos.get(f);
+  if (ok === undefined) {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: f });
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    fusosConhecidos.set(f, ok);
+  }
+  return ok ? f : FUSO_PADRAO;
+}
+
 const formatadores = new Map<string, Intl.DateTimeFormat>();
 
-function formatador(fuso: string): Intl.DateTimeFormat {
+function formatador(fusoPedido: string): Intl.DateTimeFormat {
+  const fuso = fusoValido(fusoPedido);
   let f = formatadores.get(fuso);
   if (!f) {
     f = new Intl.DateTimeFormat("en-US", {
@@ -192,6 +265,29 @@ function formatador(fuso: string): Intl.DateTimeFormat {
   return f;
 }
 
+/**
+ * Dia e mês de um instante no fuso, pelo `Intl` na etiqueta do idioma (nada de
+ * `dd/mm` cravado: em inglês é `01/15`). O ano só aparece quando não é o ano
+ * corrente (de `agora`, no mesmo fuso).
+ */
+export function dataCurtaNoFuso(instante: Date, fuso: string, tag: string, agora: Date): string {
+  const f = fusoValido(fuso);
+  const anoDe = (d: Date) => paredeNoFuso(d, f).ano;
+  const comAno = anoDe(instante) !== anoDe(agora);
+  const opcoes: Intl.DateTimeFormatOptions = {
+    timeZone: f,
+    day: "2-digit",
+    month: "2-digit",
+    ...(comAno ? { year: "numeric" as const } : {}),
+  };
+  try {
+    return new Intl.DateTimeFormat(tag, opcoes).format(instante);
+  } catch {
+    // Etiqueta que o Intl não conhece: a do ambiente.
+    return new Intl.DateTimeFormat(undefined, opcoes).format(instante);
+  }
+}
+
 interface Parede {
   ano: number;
   mes: number;
@@ -201,7 +297,7 @@ interface Parede {
   segundo: number;
 }
 
-/** A hora de parede de um instante no fuso. Lança com fuso inválido. */
+/** A hora de parede de um instante no fuso (fuso inválido vale como `FUSO_PADRAO`). */
 function paredeNoFuso(instante: Date, fuso: string): Parede {
   const p: Record<string, number> = {};
   for (const parte of formatador(fuso).formatToParts(instante)) {
@@ -232,7 +328,7 @@ function instanteDaParede(ano: number, mes: number, dia: number, hora: number, m
   return new Date(segundo);
 }
 
-/** `AAAA-MM-DD` do instante no fuso; `null` com fuso inválido. */
+/** `AAAA-MM-DD` do instante no fuso (fuso inválido vale como `FUSO_PADRAO`). */
 export function dataNoFuso(instante: Date, fuso: string): string | null {
   try {
     const w = paredeNoFuso(instante, fuso);
@@ -242,7 +338,7 @@ export function dataNoFuso(instante: Date, fuso: string): string | null {
   }
 }
 
-/** `HH:MM` do instante no fuso; `null` com fuso inválido. */
+/** `HH:MM` do instante no fuso (fuso inválido vale como `FUSO_PADRAO`). */
 export function horaNoFuso(instante: Date, fuso: string): string | null {
   try {
     const w = paredeNoFuso(instante, fuso);
@@ -282,48 +378,102 @@ export interface EntradaDaPrevisao {
   /** Janela de envio em horas inteiras, `[inicio, fim)` no fuso. */
   janela: { inicio: number; fim: number };
   fuso: string;
+  /**
+   * Teto de mensagens por dia (de parede, no fuso): o menor entre o da
+   * campanha, o limite diário do número e o teto do aquecimento. Ausente,
+   * nulo ou ≤ 0 = sem teto.
+   */
+  tetoDiario?: number | null;
+  /** Teto de mensagens por hora cheia (de parede, no fuso). Ausente/nulo/≤ 0 = sem teto. */
+  tetoHorario?: number | null;
 }
+
+/** O menor teto positivo da lista; `null` = nenhum. */
+export function menorTeto(...tetos: Array<number | null | undefined>): number | null {
+  const validos = tetos.filter((n): n is number => typeof n === "number" && Number.isFinite(n) && n > 0);
+  return validos.length > 0 ? Math.floor(Math.min(...validos)) : null;
+}
+
+const HORA_MS = 3_600_000;
+/** Trava contra laço: nenhuma campanha real passa de tantas horas de envio. */
+const MAXIMO_DE_VOLTAS = 200_000;
 
 /**
  * Quando a campanha começa e quando a última mensagem sai.
  *
- * Cada mensagem num instante, separadas pelo intervalo médio. A que cairia fora
- * de `[inicio, fim)` da janela espera a abertura seguinte; o início fora da
- * janela começa na abertura seguinte. Janela que cobre o dia inteiro (ou
- * inválida, fim ≤ início) não segura nada. Sem ninguém para receber: `null`.
+ * Cada mensagem num instante, separadas pelo intervalo médio. A conta anda de
+ * hora cheia em hora cheia (de parede, no fuso): em cada hora saem as que cabem
+ * pelo intervalo, limitadas pelo teto por hora, pelo teto do dia e pelas que
+ * faltam. Teto da hora batido → a seguinte espera a próxima hora cheia; teto do
+ * dia batido → espera a abertura da janela do dia seguinte. Fora de
+ * `[inicio, fim)` da janela, espera a abertura seguinte. Janela que cobre o dia
+ * inteiro (ou inválida, fim ≤ início) não segura nada.
+ *
+ * Sem ninguém (ou `pessoas` que não é inteiro ≥ 1) ou passo inválido: `null`.
  */
 export function previsaoDoEnvio(e: EntradaDaPrevisao): { comeca: Date; termina: Date } | null {
-  if (!Number.isFinite(e.pessoas) || e.pessoas <= 0) return null;
-  const passo = Math.max(0, ((e.intervalo.min + e.intervalo.max) / 2) * 1000);
+  if (!Number.isInteger(e.pessoas) || e.pessoas < 1) return null;
+  const passo = ((e.intervalo.min + e.intervalo.max) / 2) * 1000;
+  if (!Number.isFinite(passo) || passo < 0) return null;
+  if (!Number.isFinite(e.inicio.getTime())) return null;
+  const fuso = fusoValido(e.fuso);
   const { inicio: abre, fim: fecha } = e.janela;
-  const semJanela = fecha <= abre || (abre <= 0 && fecha >= 24);
+  const semJanela = !Number.isFinite(abre) || !Number.isFinite(fecha) || fecha <= abre || (abre <= 0 && fecha >= 24);
+  const tetoDia = menorTeto(e.tetoDiario);
+  const tetoHora = menorTeto(e.tetoHorario);
 
-  try {
-    let t = semJanela ? e.inicio.getTime() : ajustarParaAJanela(e.inicio.getTime(), abre, fecha, e.fuso);
-    const comeca = t;
-    let restantes = Math.floor(e.pessoas) - 1;
-    if (semJanela || passo === 0) {
-      return { comeca: new Date(comeca), termina: new Date(t + restantes * passo) };
-    }
-    while (restantes > 0) {
-      // Quantas das próximas cabem antes do fechamento de hoje (fechamento exclusivo).
-      const fechamento = fechamentoDoDia(t, fecha, e.fuso);
-      const cabem = Math.max(0, Math.ceil((fechamento - t) / passo) - 1);
-      if (cabem >= restantes) {
-        t += restantes * passo;
-        restantes = 0;
-        break;
-      }
-      t += cabem * passo;
-      restantes -= cabem;
-      // A seguinte cairia fora: espera a abertura seguinte.
-      t = ajustarParaAJanela(t + passo, abre, fecha, e.fuso);
-      restantes -= 1;
-    }
-    return { comeca: new Date(comeca), termina: new Date(t) };
-  } catch {
-    return null;
+  const naJanela = (ms: number) => (semJanela ? ms : ajustarParaAJanela(ms, abre, fecha, fuso));
+
+  let t = naJanela(e.inicio.getTime());
+  const comeca = t;
+  let restantes = e.pessoas;
+
+  // Sem teto: a conta fechada de antes (hora a hora não muda nada).
+  if (tetoDia === null && tetoHora === null && (semJanela || passo === 0)) {
+    return { comeca: new Date(comeca), termina: new Date(t + (restantes - 1) * passo) };
   }
+
+  let dia = dataNoFuso(new Date(t), fuso);
+  let noDia = 0;
+  for (let volta = 0; volta < MAXIMO_DE_VOLTAS; volta++) {
+    const hoje = dataNoFuso(new Date(t), fuso);
+    if (hoje !== dia) {
+      dia = hoje;
+      noDia = 0;
+    }
+    const fimDaHora = proximaHoraCheia(t, fuso);
+    const cabemPeloPasso = passo === 0 ? Infinity : Math.max(1, Math.ceil((fimDaHora - t) / passo));
+    const sobraDoDia = tetoDia === null ? Infinity : tetoDia - noDia;
+    const k = Math.min(restantes, cabemPeloPasso, tetoHora ?? Infinity, sobraDoDia);
+    restantes -= k;
+    noDia += k;
+    const ultima = t + (k - 1) * passo;
+    if (restantes === 0) return { comeca: new Date(comeca), termina: new Date(ultima) };
+
+    let proximo = ultima + passo;
+    if (tetoDia !== null && noDia >= tetoDia) {
+      // Teto do dia: a abertura da janela de amanhã (sem janela, a meia-noite).
+      proximo = aberturaDoDiaSeguinte(t, semJanela ? 0 : abre, fuso);
+    } else if (tetoHora !== null && k >= tetoHora) {
+      proximo = Math.max(proximo, fimDaHora);
+    }
+    t = naJanela(proximo);
+  }
+  return null;
+}
+
+/** O começo da próxima hora cheia (de parede) depois do instante. */
+function proximaHoraCheia(ms: number, fuso: string): number {
+  const w = paredeNoFuso(new Date(ms), fuso);
+  const dentroDaHora = (w.minuto * 60 + w.segundo) * 1000 + (((ms % 1000) + 1000) % 1000);
+  return ms - dentroDaHora + HORA_MS;
+}
+
+/** A hora `abre` do dia (de parede) seguinte ao do instante. */
+function aberturaDoDiaSeguinte(ms: number, abre: number, fuso: string): number {
+  const w = paredeNoFuso(new Date(ms), fuso);
+  const dia = new Date(Date.UTC(w.ano, w.mes - 1, w.dia + 1));
+  return instanteDaParede(dia.getUTCFullYear(), dia.getUTCMonth() + 1, dia.getUTCDate(), abre, 0, fuso).getTime();
 }
 
 /** O próprio instante, se cair na janela; senão, a abertura seguinte. */
@@ -333,18 +483,4 @@ function ajustarParaAJanela(ms: number, abre: number, fecha: number, fuso: strin
   const amanha = w.hora >= fecha ? 1 : 0;
   const dia = new Date(Date.UTC(w.ano, w.mes - 1, w.dia + amanha));
   return instanteDaParede(dia.getUTCFullYear(), dia.getUTCMonth() + 1, dia.getUTCDate(), abre, 0, fuso).getTime();
-}
-
-/** O fechamento da janela no dia (de parede) do instante. */
-function fechamentoDoDia(ms: number, fecha: number, fuso: string): number {
-  const w = paredeNoFuso(new Date(ms), fuso);
-  const dia = new Date(Date.UTC(w.ano, w.mes - 1, w.dia + (fecha >= 24 ? 1 : 0)));
-  return instanteDaParede(
-    dia.getUTCFullYear(),
-    dia.getUTCMonth() + 1,
-    dia.getUTCDate(),
-    fecha >= 24 ? 0 : fecha,
-    0,
-    fuso,
-  ).getTime();
 }

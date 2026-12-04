@@ -16,7 +16,7 @@ vi.mock("@/lib/atendimento/origem", () => ({ beginServiceAtOrigin: atendimento.o
 
 import { testarParaMimAcao, type CampanhaCarregada } from "@/lib/campanhas/acoes";
 import type { CanalDoAviso } from "@/lib/escalacao/aviso-ao-suporte";
-import { mascararTelefoneDoTeste, type PortasDoTesteParaMim } from "@/lib/campanhas/teste-para-mim";
+import { mascararTelefoneDoTeste, nomeDeQuemTesta, type PortasDoTesteParaMim } from "@/lib/campanhas/teste-para-mim";
 
 const ORG = "org-da-sessao";
 const USUARIO = { id: "user-da-sessao", nome: "Filipe Oliveira" };
@@ -41,15 +41,30 @@ function campanha(extra: Partial<CampanhaCarregada> = {}): CampanhaCarregada {
 
 const CANAL_OK: CanalDoAviso = { id: "num-1", status: "WORKING", archived_at: null, aceitaMensagemLivre: true };
 
-function portas(opts: { whatsapp?: string | null; canal?: CanalDoAviso | null; falhaNoEnvio?: string } = {}) {
+function portas(
+  opts: {
+    whatsapp?: string | null;
+    canal?: CanalDoAviso | null;
+    falhaNoEnvio?: string;
+    /** Falha só a partir deste balão (0 = o primeiro). */
+    falhaNoBalao?: number;
+    vetado?: boolean | "erro";
+  } = {},
+) {
+  let balao = 0;
   const p = {
     whatsappDoUsuario: vi.fn(async () => (opts.whatsapp === undefined ? "+5511987651234" : opts.whatsapp)),
+    numeroVetado: vi.fn(async () => {
+      if (opts.vetado === "erro") throw new Error("banco fora");
+      return opts.vetado === true;
+    }),
     carregaCanal: vi.fn(async () => (opts.canal === undefined ? CANAL_OK : opts.canal)),
     transporte: {
       configurado: vi.fn(async () => true),
       resolveDestino: vi.fn(async (_o: string, _c: CanalDoAviso, tel: string) => `${tel.slice(1)}@c.us`),
       enviaTexto: vi.fn(async () => {
-        if (opts.falhaNoEnvio) throw new Error(opts.falhaNoEnvio);
+        const i = balao++;
+        if (opts.falhaNoEnvio && i >= (opts.falhaNoBalao ?? 0)) throw new Error(opts.falhaNoEnvio);
         return { externalId: "ext-1" };
       }),
       enviaModelo: vi.fn(async () => ({ externalId: "ext-2" })),
@@ -70,6 +85,7 @@ describe("testarParaMimAcao", () => {
     const p = portas({ whatsapp: null });
     const r = await testarParaMimAcao(admin, campanha(), USUARIO, AGORA, FUSO, p);
     expect(r).toMatchObject({ ok: false, codigo: "perfil_sem_whatsapp", status: 422 });
+    expect(r).not.toHaveProperty("baloesEnviados");
     expect(p.transporte.enviaTexto).not.toHaveBeenCalled();
   });
 
@@ -106,10 +122,10 @@ describe("testarParaMimAcao", () => {
     expect(atendimento.enviar).not.toHaveBeenCalled();
   });
 
-  it("campo do negócio sem reserva: recusa com falha; com reserva, sai a reserva", async () => {
+  it("campo do negócio sem reserva: recusa com teste_falhou; com reserva, sai a reserva", async () => {
     const sem = portas();
     const r1 = await testarParaMimAcao(admin, campanha({ message_body: "Oi {{lead.cidade}}" }), USUARIO, AGORA, FUSO, sem);
-    expect(r1).toMatchObject({ ok: false, codigo: "falha", status: 422 });
+    expect(r1).toMatchObject({ ok: false, codigo: "teste_falhou", status: 422 });
     expect(sem.transporte.enviaTexto).not.toHaveBeenCalled();
 
     const com = portas();
@@ -128,17 +144,80 @@ describe("testarParaMimAcao", () => {
   it("o canal recusa o envio: falha com o motivo, e o teto do número não é gasto", async () => {
     const p = portas({ falhaNoEnvio: "recipient not on whatsapp" });
     const r = await testarParaMimAcao(admin, campanha(), USUARIO, AGORA, FUSO, p);
-    expect(r).toMatchObject({ ok: false, codigo: "falha" });
+    expect(r).toMatchObject({ ok: false, codigo: "teste_falhou", baloesEnviados: 0 });
     expect((r as { mensagem: string }).mensagem).toMatch(/O envio de teste falhou/);
     expect(p.pacing.registraEnvio).not.toHaveBeenCalled();
+  });
+
+  it("envio parcial em balões: o primeiro saiu e o segundo falhou — recusa com baloesEnviados = 1", async () => {
+    const p = portas({ falhaNoEnvio: "recipient not on whatsapp", falhaNoBalao: 1 });
+    const r = await testarParaMimAcao(
+      admin,
+      campanha({ message_body: "Primeiro parágrafo.\n\nSegundo parágrafo.", split_messages: true }),
+      USUARIO,
+      AGORA,
+      FUSO,
+      p,
+    );
+    expect(p.transporte.enviaTexto).toHaveBeenCalledTimes(2);
+    expect(r).toMatchObject({ ok: false, codigo: "teste_falhou", baloesEnviados: 1 });
+    expect(p.pacing.registraEnvio).toHaveBeenCalledTimes(1);
+  });
+
+  it("número que só aceita modelo, campanha de texto: recusa clara antes de tentar, nada sai", async () => {
+    const p = portas({ canal: { ...CANAL_OK, aceitaMensagemLivre: false } });
+    const r = await testarParaMimAcao(admin, campanha(), USUARIO, AGORA, FUSO, p);
+    expect(r).toMatchObject({
+      ok: false,
+      codigo: "teste_falhou",
+      status: 422,
+      mensagem: "Este número só envia modelo aprovado agora.",
+    });
+    expect(r).not.toHaveProperty("baloesEnviados");
+    expect(p.transporte.enviaTexto).not.toHaveBeenCalled();
+    expect(p.pacing.decide).not.toHaveBeenCalled();
+  });
+
+  it("número de quem testa vetado (exclusão ou opt-out): recusa e nada sai", async () => {
+    const p = portas({ vetado: true });
+    const r = await testarParaMimAcao(admin, campanha(), USUARIO, AGORA, FUSO, p);
+    expect(r).toMatchObject({
+      ok: false,
+      codigo: "teste_falhou",
+      status: 422,
+      mensagem: "Seu número está na lista de exclusão ou pediu para não receber.",
+    });
+    expect(p.numeroVetado).toHaveBeenCalledWith(ORG, "+5511987651234");
+    expect(p.transporte.enviaTexto).not.toHaveBeenCalled();
+  });
+
+  it("conferência do veto falha: recusa (fecha), nada sai", async () => {
+    const p = portas({ vetado: "erro" });
+    const r = await testarParaMimAcao(admin, campanha(), USUARIO, AGORA, FUSO, p);
+    expect(r).toMatchObject({ ok: false, codigo: "teste_falhou", status: 503 });
+    expect(p.transporte.enviaTexto).not.toHaveBeenCalled();
   });
 
   it("ritmo do número sem folga: falha, nada sai", async () => {
     const p = portas();
     p.pacing.decide.mockResolvedValueOnce({ liberado: false, motivo: "teto_diario", liberaEm: AGORA } as never);
     const r = await testarParaMimAcao(admin, campanha(), USUARIO, AGORA, FUSO, p);
-    expect(r).toMatchObject({ ok: false, codigo: "falha" });
+    expect(r).toMatchObject({ ok: false, codigo: "teste_falhou" });
     expect(p.transporte.enviaTexto).not.toHaveBeenCalled();
+  });
+});
+
+describe("nomeDeQuemTesta", () => {
+  it("o nome do perfil, quando há", () => {
+    expect(nomeDeQuemTesta({ full_name: "  Filipe Oliveira ", email: "filipe@exemplo.com" })).toBe("Filipe Oliveira");
+  });
+  it("sem nome: a parte do e-mail antes do @", () => {
+    expect(nomeDeQuemTesta({ full_name: null, email: "maria.souza@exemplo.com" })).toBe("maria.souza");
+    expect(nomeDeQuemTesta({ full_name: "   ", email: "joao@exemplo.com" })).toBe("joao");
+  });
+  it("sem os dois: null (vale o texto de reserva)", () => {
+    expect(nomeDeQuemTesta({ full_name: null, email: null })).toBeNull();
+    expect(nomeDeQuemTesta({})).toBeNull();
   });
 });
 

@@ -391,7 +391,7 @@ export const ApiErrorCodes = {
   // perfil de quem clicou, nesta organização — nunca um número do corpo.
   perfil_sem_whatsapp: "perfil_sem_whatsapp", // 422: quem clicou não cadastrou o WhatsApp nesta organização
   numero_desconectado: "numero_desconectado", // 409: o número da campanha está arquivado, pausado ou fora de WORKING
-  falha: "falha", // 422: o teste para mim não saiu (modelo sem dado, ritmo do número, recusa do canal)
+  teste_falhou: "teste_falhou", // 422: o teste para mim não saiu (modelo sem dado, ritmo do número, recusa do canal)
 
   // 500 / upstream
   internal_error: "internal_error",

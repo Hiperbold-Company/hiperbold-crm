@@ -31076,6 +31076,96 @@ export const DICIONARIO: Traducoes = {
   "Alterar {item}": {
     es: "Cambiar {item}",
   },
+  "A campanha foi salva, mas a imagem não.": {
+    es: "La campaña se guardó, pero la imagen no.",
+  },
+  "A campanha já foi preparada. Para mudar o conteúdo ou o público, cancele-a no detalhe e crie outra.": {
+    es: "La campaña ya fue preparada. Para cambiar el contenido o el público, cancélala en el detalle y crea otra.",
+  },
+  "Agora está fora da janela de envio: começa em {inicio} e termina por volta de {fim}.": {
+    es: "Ahora está fuera de la ventana de envío: empieza el {inicio} y termina alrededor del {fim}.",
+  },
+  "As mudanças desde o último salvamento serão perdidas.": {
+    es: "Los cambios desde el último guardado se perderán.",
+  },
+  "Campanha agendada.": {
+    es: "Campaña programada.",
+  },
+  "Começa em {inicio} e leva cerca de {duracao}.": {
+    es: "Empieza el {inicio} y tarda unos {duracao}.",
+  },
+  "Começa em {inicio} e termina por volta de {fim}.": {
+    es: "Empieza el {inicio} y termina alrededor del {fim}.",
+  },
+  "Eles recebem junto com quem entra pelos critérios. Para tirá-los sem apagar os critérios:": {
+    es: "Reciben junto con quienes entran por los criterios. Para quitarlos sin borrar los criterios:",
+  },
+  "Ir ao detalhe": {
+    es: "Ir al detalle",
+  },
+  "No fuso do número ({fuso}).": {
+    es: "En la zona horaria del número ({fuso}).",
+  },
+  "No fuso {fuso}.": {
+    es: "En la zona horaria {fuso}.",
+  },
+  "Não foi possível contar agora.": {
+    es: "No fue posible contar ahora.",
+  },
+  "Sem resposta do servidor. Confira a conexão e tente de novo.": {
+    es: "Sin respuesta del servidor. Revisa la conexión e inténtalo de nuevo.",
+  },
+  "Também há 1 contato escolhido à mão.": {
+    es: "También hay 1 contacto elegido a mano.",
+  },
+  "Também há {n} contatos escolhidos à mão.": {
+    es: "También hay {n} contactos elegidos a mano.",
+  },
+  "Tirar os escolhidos à mão": {
+    es: "Quitar los elegidos a mano",
+  },
+  "Tirar {nome}": {
+    es: "Quitar {nome}",
+  },
+  "Trocar limpa {o_que}. Continuar?": {
+    es: "Cambiar borra {o_que}. ¿Continuar?",
+  },
+  "Trocar o jeito de escolher?": {
+    es: "¿Cambiar la forma de elegir?",
+  },
+  "não foi possível contar agora": {
+    es: "no fue posible contar ahora",
+  },
+  "os contatos escolhidos": {
+    es: "los contactos elegidos",
+  },
+  "os critérios de público desta campanha": {
+    es: "los criterios de público de esta campaña",
+  },
+  "os critérios por etapa do funil": {
+    es: "los criterios por etapa del embudo",
+  },
+  "os critérios por etiquetas": {
+    es: "los criterios por etiquetas",
+  },
+  "{data} às {hora}": {
+    es: "{data} a las {hora}",
+  },
+  "Agende com pelo menos 15 minutos de antecedência.": {
+    es: "Programa con al menos 15 minutos de antelación.",
+  },
+  "Este número só envia modelo aprovado agora.": {
+    es: "Este número solo envía plantillas aprobadas ahora.",
+  },
+  "Seu número está na lista de exclusão ou pediu para não receber.": {
+    es: "Tu número está en la lista de exclusión o pidió no recibir mensajes.",
+  },
+  "Não foi possível conferir a lista de exclusão agora. Tente de novo em instantes.": {
+    es: "No fue posible revisar la lista de exclusión ahora. Inténtalo de nuevo en unos instantes.",
+  },
+  "Você já mandou 20 testes para você na última hora. Espere um pouco antes do próximo.": {
+    es: "Ya te enviaste 20 pruebas en la última hora. Espera un poco antes de la próxima.",
+  },
 };
 
 /**

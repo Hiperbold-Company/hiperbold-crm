@@ -27,6 +27,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { CanalDoAviso, PacingDoAviso } from "@/lib/escalacao/aviso-ao-suporte";
 
+import { recusouMarketing } from "./elegibilidade";
+import { enderecoEstaExcluido, normalizarEndereco } from "./exclusoes";
+
 export interface ImagemDoTeste {
   url: string;
   mime: string;
@@ -36,6 +39,12 @@ export interface ImagemDoTeste {
 export interface PortasDoTesteParaMim {
   /** `user_organizations.whatsapp_e164` de quem clicou, nesta organização (membro ativo). Lança se a leitura falhar. */
   whatsappDoUsuario(organizationId: string, userId: string): Promise<string | null>;
+  /**
+   * O número está vetado nesta organização? Lista de exclusão da operação
+   * (`campaign_suppressions`) OU contato com o mesmo telefone bloqueado ou que
+   * recusou marketing. Lança se a leitura falhar — quem chama recusa.
+   */
+  numeroVetado(organizationId: string, telefone: string): Promise<boolean>;
   /** A conexão da campanha, com estado, arquivamento e pausa. Lança se a leitura falhar. */
   carregaCanal(organizationId: string, channelSessionId: string): Promise<CanalDoAviso | null>;
   transporte: {
@@ -80,17 +89,64 @@ export function mascararTelefoneDoTeste(e164: string): string {
   return d.length <= 4 ? "••••" : `••••${d.slice(-4)}`;
 }
 
+/**
+ * O nome que preenche `{{nome}}` no teste para mim: o nome do perfil
+ * (`full_name` da conta); sem ele, a parte do e-mail antes do `@`; sem os dois,
+ * `null` (vale o texto de reserva). `user_organizations` não guarda nome — o
+ * vínculo só tem papel, WhatsApp e preferências.
+ */
+export function nomeDeQuemTesta(perfil: { full_name?: string | null; email?: string | null }): string | null {
+  const nome = (perfil.full_name ?? "").trim();
+  if (nome !== "") return nome;
+  const local = (perfil.email ?? "").split("@")[0]?.trim() ?? "";
+  return local !== "" ? local : null;
+}
+
+/**
+ * A porta `numeroVetado` de produção: lista de exclusão da operação OU contato
+ * desta organização com o mesmo telefone que está bloqueado ou recusou
+ * marketing. Lança em erro de leitura — quem chama recusa o envio.
+ */
+export async function numeroVetadoNaOrganizacao(
+  admin: SupabaseClient,
+  organizationId: string,
+  telefone: string,
+): Promise<boolean> {
+  if (await enderecoEstaExcluido(admin, organizationId, telefone)) return true;
+  // `contacts.phone_number` é `+dígitos`, mas cadastro antigo pode ter só os
+  // dígitos: as duas formas. Lista, não `maybeSingle` — o mesmo telefone pode
+  // estar em mais de um contato, e basta um vetado.
+  const normalizado = normalizarEndereco(telefone);
+  if (normalizado === "") return false;
+  // ⚠️ `organization_id` À MÃO: service role bypassa a RLS.
+  const { data, error } = await admin
+    .from("contacts")
+    .select("is_blocked, consent")
+    .eq("organization_id", organizationId)
+    .in("phone_number", [normalizado, normalizado.slice(1)]);
+  if (error) throw new Error(`teste para mim: contatos do número — ${error.message}`);
+  return ((data ?? []) as Array<{ is_blocked: boolean | null; consent: unknown }>).some(
+    (l) => l.is_blocked === true || recusouMarketing(l.consent),
+  );
+}
+
 /** A montagem de produção das portas. Imports tardios: o topo não arrasta os adapters. */
 export async function criarPortasDoTesteParaMim(admin: SupabaseClient): Promise<PortasDoTesteParaMim> {
-  const [canais, { createSupabaseAvisoDb }, { carregaWhatsappsDosMembros }, { criarPacingDoCanal }, baloes, pacing] =
-    await Promise.all([
-      import("@/lib/channels"),
-      import("@/lib/escalacao/aviso-ao-suporte"),
-      import("@/lib/escalacao/membros-do-aviso"),
-      import("@/lib/agent-engine/pacing/ledger-supabase"),
-      import("./baloes"),
-      import("@/lib/agent-engine/pacing/defaults"),
-    ]);
+  const [
+    canais,
+    { createSupabaseAvisoDb },
+    { carregaWhatsappsDosMembros },
+    { criarPacingDoCanal },
+    baloes,
+    pacing,
+  ] = await Promise.all([
+    import("@/lib/channels"),
+    import("@/lib/escalacao/aviso-ao-suporte"),
+    import("@/lib/escalacao/membros-do-aviso"),
+    import("@/lib/agent-engine/pacing/ledger-supabase"),
+    import("./baloes"),
+    import("@/lib/agent-engine/pacing/defaults"),
+  ]);
   const { getAdapter, resolveSessionRef, CHANNEL_SESSION_REF_COLUMNS } = canais;
   const avisoDb = createSupabaseAvisoDb(admin);
 
@@ -117,6 +173,7 @@ export async function criarPortasDoTesteParaMim(admin: SupabaseClient): Promise<
       const mapa = await carregaWhatsappsDosMembros(admin, organizationId, [userId]);
       return mapa.get(userId) ?? null;
     },
+    numeroVetado: (organizationId, telefone) => numeroVetadoNaOrganizacao(admin, organizationId, telefone),
     carregaCanal: (organizationId, channelSessionId) => avisoDb.carregaCanal(organizationId, channelSessionId),
     transporte: {
       async configurado(organizationId, canal) {

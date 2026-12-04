@@ -187,6 +187,18 @@ describe("apiClient", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("t11a: maxAttempts 1 — o 429 vira a resposta, sem nova tentativa", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(429, { error: { code: "rate_limited", message: "devagar" } }, { "Retry-After": "600" }),
+    );
+
+    const erro = await apiClient.post("/x", { a: 1 }, { maxAttempts: 1 }).catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(ApiError);
+    expect((erro as ApiError).code).toBe("rate_limited");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("t11b: 503 com Retry-After num POST também repete, esperando o que o servidor pediu", async () => {
     // Contrato do discador: `POST /api/v1/voice/calls` responde 503
     // `wacalls_not_connected` + `Retry-After` quando o WaCalls diz "websocket

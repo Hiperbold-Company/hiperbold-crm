@@ -13,7 +13,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { CAMPANHAS_VIVAS, limiteDeSilencio, usaNegocio, type FiltroDeAudiencia } from "./audiencia";
+import { CAMPANHAS_VIVAS, limiteDeSilencio, temRecorte, usaNegocio, type FiltroDeAudiencia } from "./audiencia";
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import { recortarValores } from "@/lib/campos/recorte-por-papel";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -72,27 +72,6 @@ interface LinhaDeContato {
   consent: unknown;
   /** Só quando o texto pede `{{contato.x}}` — ver `colunasDeContato`. */
   custom_fields?: unknown;
-}
-
-/**
- * O filtro tem algum critério de RECORTE? É o `refine` de `filtroDeAudienciaSchema`
- * sem `incluir_contatos`, que não recorta: soma à mão por cima do recorte.
- */
-function temRecorte(f: FiltroDeAudiencia): boolean {
-  return (
-    f.com_todas_tags.length > 0 ||
-    f.com_alguma_tag.length > 0 ||
-    f.sem_tags.length > 0 ||
-    f.funis.length > 0 ||
-    f.etapas.length > 0 ||
-    f.responsaveis.length > 0 ||
-    f.situacoes_do_negocio.length > 0 ||
-    f.origens.length > 0 ||
-    f.sem_interacao_ha_dias !== null ||
-    f.com_interacao_ha_dias !== null ||
-    f.cadastrado_de !== null ||
-    f.cadastrado_ate !== null
-  );
 }
 
 /** As colunas de sempre, mais os campos personalizados quando o TEXTO os usa. */
@@ -187,9 +166,9 @@ export async function buscarCandidatos(
       }
     }
     idsPorNegocio = [...new Set(linhasDeNegocio.map((l) => l.contact_id))];
-    // Recorte de negócio que não achou ninguém é recorte vazio, não recorte
-    // ausente: seguir sem o `in` devolveria a organização inteira.
-    if (idsPorNegocio.length === 0) return { candidatos: [], truncado };
+    // Recorte de negócio que não achou ninguém é recorte VAZIO, não recorte
+    // ausente: seguir sem o `in` devolveria a organização inteira. Mas vazio
+    // não encerra a consulta — os incluídos à mão entram mesmo assim (abaixo).
   }
 
   // ─── A consulta de contatos ───
@@ -242,7 +221,11 @@ export async function buscarCandidatos(
   // então o PostgREST não infere as colunas e devolve o tipo genérico: o `unknown`
   // é o preço, e `LinhaDeContato` continua sendo conferido por quem monta a linha.
   let linhas: LinhaDeContato[];
-  if (idsPorNegocio) {
+  if (idsPorNegocio && idsPorNegocio.length === 0) {
+    // Funil/etapa sem negócio: o recorte não tem ninguém, e `buscaEmLotes` com
+    // zero ids nem consulta. Explícito para nunca cair no ramo sem recorte.
+    linhas = [];
+  } else if (idsPorNegocio) {
     // Cada lote traz no MÁXIMO 100 linhas (um id por contato, e os lotes do
     // `buscaEmLotes` têm 100 ids), então a união é o recorte inteiro — a
     // exclusão e o corte global acontecem UMA vez, no fim. Um `.limit` por lote
@@ -259,10 +242,12 @@ export async function buscarCandidatos(
     // o contrário do `ORDER BY` do Postgres. Com timestamp em UTC no formato do
     // PostgREST e uuid em hex minúsculo, a ordem de bytes é a do banco.
     linhas.sort((a, b) => ordinal(a.created_at, b.created_at) || ordinal(a.id, b.id));
-  } else if (filtro.incluir_contatos.length > 0 && !temRecorte(filtro)) {
-    // Só os incluídos à mão ("Uma lista que eu escolho"): não há recorte, e a
-    // consulta sem filtro nenhum devolveria os primeiros `limite` contatos da
-    // organização inteira somados à lista. Recorte ausente é recorte VAZIO.
+  } else if (!temRecorte(filtro)) {
+    // Sem recorte: FALHA FECHADO. Com incluídos à mão ("Uma lista que eu
+    // escolho") entram só eles; sem incluídos, ninguém. A consulta sem filtro
+    // nenhum devolveria os primeiros `limite` contatos da organização inteira —
+    // e o `refine` do schema não é a única porta (o worker e testes chamam
+    // direto). Recorte ausente é recorte VAZIO.
     linhas = [];
   } else {
     // Sem recorte de negócio não há por onde fatiar: uma consulta, por keyset em
@@ -294,27 +279,18 @@ export async function buscarCandidatos(
   // ─── Os incluídos à mão ───
   // Entram mesmo fora do recorte, e por isso vêm em consulta própria; os vetos
   // por pessoa continuam valendo para eles (incluir à mão não fura opt-out).
-  const jaTem = new Set(linhas.map((l) => l.id));
-  // Deduplicado ANTES dos lotes: o mesmo id em dois lotes voltaria duas vezes,
-  // e a gravação da campanha esbarraria no contato único por campanha.
-  const faltam = [...new Set(filtro.incluir_contatos)].filter((id) => !jaTem.has(id));
-  if (faltam.length > 0) {
-    // Em lotes pela mesma razão do recorte: até 5.000 ids não cabem numa URL.
-    const { data: extras, error: erroExtras } = await buscaEmLotes<LinhaDeContato>(
-      faltam,
-      async (lote) => {
-        const { data: pagina, error: erro } = await admin
-          .from("contacts")
-          .select(COLUNAS_DO_CONTATO + colunasDeContato + ", created_at")
-          .eq("organization_id", organizationId)
-          .eq("kind", "person")
-          .in("id", lote);
-        return { data: (pagina ?? null) as unknown as LinhaDeContato[] | null, error: erro };
-      },
-    );
-    if (erroExtras) throw new Error(`audiência: incluídos — ${erroExtras.message}`);
-    linhas.push(...(extras ?? []));
-  }
+  linhas.push(
+    ...(await incluidosAMao(admin, {
+      organizationId,
+      ids: filtro.incluir_contatos,
+      jaTem: new Set(linhas.map((l) => l.id)),
+      colunas: COLUNAS_DO_CONTATO + colunasDeContato + ", created_at",
+    })),
+  );
+  // Ordem ESTÁVEL depois da junção: os incluídos chegam na ordem dos lotes, e a
+  // lista gravada (e a prévia) precisa ser a mesma a cada leitura. Ordinal pela
+  // mesma razão do recorte com funil.
+  linhas.sort((a, b) => ordinal(a.created_at, b.created_at) || ordinal(a.id, b.id));
 
   // ─── Os campos personalizados que o TEXTO usa ───
   // Uma consulta só, e só quando o corpo tem `{{lead.x}}`: o PostgREST não
@@ -341,6 +317,69 @@ export async function buscarCandidatos(
     })),
     truncado,
   };
+}
+
+/** Quantos saltos de mescla seguir (A→B→C…) antes de desistir do sobrevivente. */
+const SALTOS_DE_MESCLA = 5;
+
+/**
+ * Os contatos incluídos à mão, já trocados pelo SOBREVIVENTE quando o id
+ * escolhido é uma lápide de mescla (`is_merged_into`).
+ *
+ * A lista foi montada antes da mescla: quem responde agora é o sobrevivente, e
+ * é dele que valem os vetos (bloqueado, opt-out, anonimizado). Mandar para a
+ * lápide furaria o bloqueio feito no sobrevivente; descartá-la em silêncio
+ * tiraria da lista quem o operador escolheu. O sobrevivente entra UMA vez, só
+ * se for desta organização e `kind = person`; se não existir (ou a cadeia não
+ * terminar em `SALTOS_DE_MESCLA`), a lápide é descartada.
+ */
+async function incluidosAMao(
+  admin: SupabaseClient,
+  entrada: {
+    organizationId: string;
+    ids: readonly string[];
+    jaTem: ReadonlySet<string>;
+    colunas: string;
+  },
+): Promise<LinhaDeContato[]> {
+  const { organizationId, jaTem } = entrada;
+  const vistos = new Set<string>(jaTem);
+  const saida: LinhaDeContato[] = [];
+  // Deduplicado ANTES dos lotes: o mesmo id em dois lotes voltaria duas vezes,
+  // e a gravação da campanha esbarraria no contato único por campanha.
+  let pendentes = [...new Set(entrada.ids)].filter((id) => !vistos.has(id));
+  for (let salto = 0; pendentes.length > 0 && salto <= SALTOS_DE_MESCLA; salto++) {
+    for (const id of pendentes) vistos.add(id);
+    // Em lotes pela mesma razão do recorte: até 5.000 ids não cabem numa URL.
+    const { data, error } = await buscaEmLotes<LinhaDeContato & { is_merged_into: string | null }>(
+      pendentes,
+      async (lote) => {
+        const { data: pagina, error: erro } = await admin
+          .from("contacts")
+          .select(entrada.colunas + ", is_merged_into")
+          .eq("organization_id", organizationId)
+          .eq("kind", "person")
+          .in("id", lote);
+        return {
+          data: (pagina ?? null) as unknown as Array<LinhaDeContato & { is_merged_into: string | null }> | null,
+          error: erro,
+        };
+      },
+    );
+    if (error) throw new Error(`audiência: incluídos — ${error.message}`);
+    const sobreviventes = new Set<string>();
+    for (const linha of data ?? []) {
+      if (linha.is_merged_into) {
+        // Lápide: segue para o sobrevivente, se ele ainda não está na lista.
+        if (!vistos.has(linha.is_merged_into)) sobreviventes.add(linha.is_merged_into);
+        continue;
+      }
+      const { is_merged_into: _lapide, ...contato } = linha;
+      saida.push(contato);
+    }
+    pendentes = [...sobreviventes];
+  }
+  return saida;
 }
 
 /**

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { FILTRO_VAZIO, type FiltroDeAudiencia } from "./audiencia";
 import { buscarCandidatos } from "./consulta-de-audiencia";
+import { motivoParaExcluir } from "./elegibilidade";
 
 /**
  * A AUDIÊNCIA NÃO PODE DERRUBAR A PREPARAÇÃO, PERDER O NEGÓCIO MAIS NOVO NEM
@@ -116,14 +117,30 @@ function aplicarOr<T extends Record<string, unknown>>(linhas: T[], ors: string[]
 }
 
 /** Um PostgREST de mentira, com o comportamento que importa aqui. */
+/** O que muda por contato quando o caso precisa: mescla, bloqueio, outra organização, grupo. */
+interface ExtraDoContato {
+  is_merged_into?: string | null;
+  is_blocked?: boolean;
+  organization_id?: string;
+  kind?: string;
+}
+
 function bancoFalso(
   contatos: string[],
   negocios: Negocio[],
   criados: Record<string, string> = {},
   maxRows = MAX_ROWS,
+  extras: Record<string, ExtraDoContato> = {},
 ) {
   const urls: string[] = [];
-  const contatosBase = contatos.map((id, i) => ({ id, created_at: criados[id] ?? quando(i) }));
+  const contatosBase = contatos.map((id, i) => ({
+    id,
+    created_at: criados[id] ?? quando(i),
+    is_merged_into: extras[id]?.is_merged_into ?? null,
+    is_blocked: extras[id]?.is_blocked ?? false,
+    organization_id: extras[id]?.organization_id ?? ORG,
+    kind: extras[id]?.kind ?? "person",
+  }));
   const sb = createClient("http://127.0.0.1:54321", "x".repeat(200), {
     global: {
       fetch: async (entrada: RequestInfo | URL) => {
@@ -140,9 +157,20 @@ function bancoFalso(
           // é o TAMANHO da URL, a ordem/corte global e o keyset.
           const filtroIds = url.searchParams.getAll("id").find((v) => v.startsWith("in."));
           const permitidos = filtroIds ? new Set(filtroIds.slice(4, -1).split(",")) : null;
+          // Organização, `kind` e a lápide de mescla são honrados como no
+          // PostgREST: o caso de mescla mede a CONSULTA, não um dublê generoso.
+          const org = url.searchParams.get("organization_id");
+          const kind = url.searchParams.get("kind");
+          const soVivos = url.searchParams.get("is_merged_into") === "is.null";
           const linhas = aplicarOrdem(
             aplicarOr(
-              contatosBase.filter((c) => !permitidos || permitidos.has(c.id)),
+              contatosBase.filter(
+                (c) =>
+                  (!permitidos || permitidos.has(c.id)) &&
+                  (!org || org === `eq.${c.organization_id}`) &&
+                  (!kind || kind === `eq.${c.kind}`) &&
+                  (!soVivos || c.is_merged_into === null),
+              ),
               or,
             ),
             order,
@@ -153,10 +181,11 @@ function bancoFalso(
               created_at: c.created_at,
               name: "Ana Souza",
               display_name: null,
-              phone_number: "5511999990000",
-              is_blocked: false,
+              phone_number: "+5511999990000",
+              is_blocked: c.is_blocked,
               is_anonymized: false,
               consent: null,
+              is_merged_into: c.is_merged_into,
             }));
           return json(linhas);
         }
@@ -213,7 +242,9 @@ async function candidatos(sb: ReturnType<typeof bancoFalso>["sb"]) {
   return (
     await buscarCandidatos(sb, {
       organizationId: ORG,
-      filtro: { ...FILTRO_VAZIO, limite: 5000 },
+      // Um critério de recorte: sem nenhum, a consulta falha fechado (item 21).
+      // O dublê não modela etiquetas, então a etiqueta não tira ninguém.
+      filtro: { ...FILTRO_VAZIO, com_alguma_tag: ["vip"], limite: 5000 },
       agora: new Date(Date.UTC(2026, 5, 1)),
       corpo: "Oi {{nome}}, {{lead.gancho}}",
     })
@@ -688,5 +719,127 @@ describe("#2402: funil com 2.500 negócios e max_rows=1.000", () => {
     expect(lista.map((c) => c.contactId)).toEqual(contatos);
     expect(truncado).toBe(false);
     expect(banco.urlsDeNegocio()).toHaveLength(2);
+  });
+});
+
+describe("incluídos à mão: mescla, funil vazio, falha fechado e ordem", () => {
+  const agora = new Date(Date.UTC(2026, 5, 1));
+  const OUTRA_ORG = uuid(998, "9998");
+
+  it("⭐ A mesclado em B e B bloqueado: entra B (não A), e B não é elegível", async () => {
+    const [a, b] = [uuid(1), uuid(2)];
+    const banco = bancoFalso([a, b], [], {}, MAX_ROWS, {
+      [a]: { is_merged_into: b },
+      [b]: { is_blocked: true },
+    });
+
+    const { candidatos: lista } = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, incluir_contatos: [a] },
+      agora,
+    });
+
+    expect(lista.map((c) => c.contactId)).toEqual([b]);
+    expect(motivoParaExcluir(lista[0]!), "o veto do sobrevivente vale").toBe("opt_out");
+    cercaDeOrganizacao(banco);
+  });
+
+  it("A e A2 mesclados em B, B ok e também escolhido: B entra UMA vez e é elegível", async () => {
+    const [a, a2, b] = [uuid(1), uuid(3), uuid(2)];
+    const banco = bancoFalso([a, a2, b], [], {}, MAX_ROWS, {
+      [a]: { is_merged_into: b },
+      [a2]: { is_merged_into: b },
+    });
+
+    const { candidatos: lista } = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, incluir_contatos: [a, a2, b] },
+      agora,
+    });
+
+    expect(lista.map((c) => c.contactId)).toEqual([b]);
+    expect(motivoParaExcluir(lista[0]!)).toBeNull();
+  });
+
+  it("A mesclado em B, B é de outra organização: A é descartado, nada entra", async () => {
+    const [a, b] = [uuid(1), uuid(2)];
+    const banco = bancoFalso([a, b], [], {}, MAX_ROWS, {
+      [a]: { is_merged_into: b },
+      [b]: { organization_id: OUTRA_ORG },
+    });
+
+    const { candidatos: lista } = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, incluir_contatos: [a] },
+      agora,
+    });
+
+    expect(lista).toEqual([]);
+    cercaDeOrganizacao(banco);
+  });
+
+  it("A mesclado em B, B já veio pelo recorte: B continua UMA vez", async () => {
+    const [a, b] = [uuid(1), uuid(2)];
+    const banco = bancoFalso([a, b], [], {}, MAX_ROWS, { [a]: { is_merged_into: b } });
+
+    const { candidatos: lista } = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, com_alguma_tag: ["vip"], incluir_contatos: [a] },
+      agora,
+    });
+
+    expect(lista.map((c) => c.contactId)).toEqual([b]);
+  });
+
+  it("funil sem negócio nenhum não descarta os incluídos", async () => {
+    const contatos = Array.from({ length: 5 }, (_, i) => uuid(i));
+    const banco = bancoFalso(contatos, []);
+
+    const { candidatos: lista } = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, funis: [uuid(900, "8888")], incluir_contatos: [contatos[3]!] },
+      agora,
+    });
+
+    expect(lista.map((c) => c.contactId)).toEqual([contatos[3]]);
+    cercaDeOrganizacao(banco);
+  });
+
+  it("⭐ sem recorte e sem incluídos: falha fechado, nenhuma consulta de contatos", async () => {
+    const contatos = Array.from({ length: 50 }, (_, i) => uuid(i));
+    const banco = bancoFalso(contatos, []);
+
+    const { candidatos: lista } = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, limite: 5000 },
+      agora,
+    });
+
+    expect(lista).toEqual([]);
+    expect(banco.urlsDeContatos()).toEqual([]);
+  });
+
+  it("ordem estável (created_at, id) depois de juntar os incluídos", async () => {
+    // Os incluídos são mais VELHOS que o recorte e chegam embaralhados: a lista
+    // final segue (created_at, id), não "recorte primeiro, incluídos depois".
+    const contatos = Array.from({ length: 10 }, (_, i) => uuid(i));
+    const criados: Record<string, string> = {};
+    contatos.forEach((c, i) => {
+      criados[c] = quando(100 - i * 10);
+    });
+    const banco = bancoFalso(contatos, [], criados);
+
+    const { candidatos: lista } = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, com_alguma_tag: ["vip"], limite: 3, incluir_contatos: [contatos[0]!, contatos[2]!] },
+      agora,
+    });
+
+    const ids = lista.map((c) => c.contactId);
+    const esperado = [...ids].sort((x, y) => ord(criados[x]!, criados[y]!) || ord(x, y));
+    expect(ids).toEqual(esperado);
+    // Sem a ordenação final, c0 (mais novo) viria antes de c2: ordem dos lotes.
+    expect(ids.slice(-2)).toEqual([contatos[2], contatos[0]]);
+    expect(new Set(ids)).toEqual(new Set([contatos[9], contatos[8], contatos[7], contatos[0], contatos[2]]));
   });
 });

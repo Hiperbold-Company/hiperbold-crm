@@ -13,6 +13,13 @@ export type RequestOpts = {
   timeoutMs?: number;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /**
+   * Quantas tentativas no máximo (padrão 3). `1` = sem nova tentativa em
+   * 429/503 nem em erro de rede de leitura: o 429 vira a resposta. Para botão
+   * com limite próprio de minutos (o "Enviar um teste para mim"), esperar o
+   * `Retry-After` prenderia o clique e gastaria outra vaga do contador.
+   */
+  maxAttempts?: number;
 };
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -275,8 +282,9 @@ async function request<T>(
     opts.timeoutMs ?? (MUTATING_METHODS.has(method) ? MUTATION_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
 
   let lastError: unknown;
+  const maxAttempts = Math.max(1, Math.floor(opts.maxAttempts ?? MAX_ATTEMPTS));
 
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const timeoutController = new AbortController();
     // Motivo explícito, não `abort()` puro: sem ele o navegador sintetiza um
     // `DOMException` cuja MENSAGEM é "signal is aborted without reason" — que
@@ -316,7 +324,7 @@ async function request<T>(
       }
 
       // Retry on 429/503
-      if (RETRYABLE_STATUSES.has(res.status) && attempt < MAX_ATTEMPTS) {
+      if (RETRYABLE_STATUSES.has(res.status) && attempt < maxAttempts) {
         const retryAfter = parseRetryAfterSeconds(res.headers.get("Retry-After"));
         const delay = retryAfter !== null ? retryAfter * 1000 : backoffMs(attempt);
         await sleep(delay, opts.signal);
@@ -398,7 +406,7 @@ async function request<T>(
         throw err;
       }
       lastError = err;
-      if (attempt < MAX_ATTEMPTS) {
+      if (attempt < maxAttempts) {
         await sleep(backoffMs(attempt), opts.signal);
         continue;
       }

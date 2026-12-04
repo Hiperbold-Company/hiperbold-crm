@@ -85,7 +85,18 @@ export interface CampanhaCarregada {
   media_size_bytes?: number | null;
 }
 
-export type Recusa = { ok: false; codigo: ApiErrorCode; mensagem: string; status: number };
+export type Recusa = {
+  ok: false;
+  codigo: ApiErrorCode;
+  mensagem: string;
+  status: number;
+  /**
+   * Só no teste para mim, e só quando o TRANSPORTE foi chamado: quantos balões
+   * saíram antes da falha. Ausente = a recusa veio antes de qualquer envio, e a
+   * rota devolve a vaga do limite (nada saiu). `> 0` = envio parcial, auditado.
+   */
+  baloesEnviados?: number;
+};
 export type Desfecho<T = unknown> = ({ ok: true } & T) | Recusa;
 
 const COLUNAS =
@@ -321,7 +332,7 @@ export async function iniciarAcao(
   admin: SupabaseClient,
   c: CampanhaCarregada,
   agora: Date,
-): Promise<Desfecho<{ retomada: boolean }>> {
+): Promise<Desfecho<{ retomada: boolean; agendada?: boolean }>> {
   const recusa = recusaDeTransicao(c.status, "running") ?? faltaParaEnviar(c);
   if (recusa) return recusa;
   // O modelo pode ter sido pausado pela plataforma desde a preparação — e é
@@ -344,6 +355,23 @@ export async function iniciarAcao(
   }
 
   const retomada = c.status === "paused";
+
+  // Retomar uma campanha que foi pausada ANTES da hora marcada devolve a agenda:
+  // quem agendou para amanhã às 9h e pausou não pediu "envie agora" ao retomar.
+  // Só vale para `paused` — "Iniciar agora" sobre `scheduled` continua indo a `running`.
+  if (retomada && c.scheduled_at && new Date(c.scheduled_at).getTime() > agora.getTime()) {
+    const recusaDaAgenda = recusaDeTransicao(c.status, "scheduled");
+    if (recusaDaAgenda) return recusaDaAgenda;
+    const { data: agendou } = await admin
+      .from("campaigns")
+      .update({ status: "scheduled", paused_at: null, failure_code: null, failure_detail: null })
+      .eq("id", c.id)
+      .eq("status", c.status)
+      .select("id");
+    if ((agendou ?? []).length === 0) return conflitoDeCorrida();
+    return { ok: true, retomada: true, agendada: true };
+  }
+
   const { data } = await admin
     .from("campaigns")
     .update({
@@ -363,12 +391,22 @@ export async function iniciarAcao(
   return { ok: true, retomada };
 }
 
+/** A antecedência mínima do agendamento — a mesma regra da tela, conferida aqui. */
+export const ANTECEDENCIA_MINIMA_DO_AGENDAMENTO_MS = 15 * 60_000;
+
 export async function agendarAcao(
   admin: SupabaseClient,
   c: CampanhaCarregada,
   quando: Date,
   agora: Date,
-): Promise<Desfecho> {
+): Promise<Desfecho<{ repetida?: boolean }>> {
+  // O MESMO instante sobre uma campanha já agendada é a retomada da tela depois
+  // de uma resposta perdida, não erro: 200 sem escrever (e sem auditar de novo).
+  // Vem antes da regra dos 15 minutos — a repetição pode chegar a 14min58s.
+  // Compara o instante, nunca a string: o PostgREST devolve `+00:00`, a tela `Z`.
+  if (c.status === "scheduled" && c.scheduled_at && new Date(c.scheduled_at).getTime() === quando.getTime()) {
+    return { ok: true, repetida: true };
+  }
   const recusa = recusaDeTransicao(c.status, "scheduled") ?? faltaParaEnviar(c);
   if (recusa) return recusa;
   if (quando.getTime() <= agora.getTime()) {
@@ -376,6 +414,14 @@ export async function agendarAcao(
       ok: false,
       codigo: "campanha_agenda_invalida",
       mensagem: "Escolha uma data no futuro — para enviar agora, use Iniciar.",
+      status: 422,
+    };
+  }
+  if (quando.getTime() < agora.getTime() + ANTECEDENCIA_MINIMA_DO_AGENDAMENTO_MS) {
+    return {
+      ok: false,
+      codigo: "campanha_agenda_invalida",
+      mensagem: "Agende com pelo menos 15 minutos de antecedência.",
       status: 422,
     };
   }
@@ -683,10 +729,12 @@ export async function testarAcao(
  *
  * Sem contato e sem conversa (ver o cabeçalho de `teste-para-mim.ts`): o nome
  * de quem clicou preenche `{{nome}}`/`{{primeiro_nome}}`, e os campos do negócio
- * ficam vazios — vale o texto de reserva; sem reserva, recusa com `falha`.
+ * ficam vazios — vale o texto de reserva; sem reserva, recusa com `teste_falhou`.
  *
- * Recusas: `perfil_sem_whatsapp` (422), `numero_desconectado` (409) e `falha`
- * para todo o resto do caminho de envio.
+ * Recusas: `perfil_sem_whatsapp` (422), `numero_desconectado` (409) e
+ * `teste_falhou` para todo o resto do caminho de envio. Só a falha do
+ * transporte leva `baloesEnviados` — as outras recusas vêm antes de qualquer
+ * envio, e a rota devolve a vaga do limite.
  */
 export async function testarParaMimAcao(
   admin: SupabaseClient,
@@ -715,6 +763,20 @@ export async function testarParaMimAcao(
     };
   }
 
+  // Os MESMOS vetos do teste por contato: a lista de exclusão da operação e o
+  // contato com este telefone que pediu para parar. O número de quem opera
+  // também pode estar ali, e o teste não fura nenhum dos dois. Erro na consulta
+  // recusa: não saber não é o mesmo que "pode mandar".
+  let vetado: boolean;
+  try {
+    vetado = await portas.numeroVetado(org, whatsapp);
+  } catch {
+    return falhaDoTeste("Não foi possível conferir a lista de exclusão agora. Tente de novo em instantes.", 503);
+  }
+  if (vetado) {
+    return falhaDoTeste("Seu número está na lista de exclusão ou pediu para não receber.", 422);
+  }
+
   // A MESMA régua de prontidão do envio (`_handler`): arquivado, pausado pelo
   // operador ou fora de `WORKING` não envia.
   let canal: Awaited<ReturnType<PortasDoTesteParaMim["carregaCanal"]>>;
@@ -733,6 +795,12 @@ export async function testarParaMimAcao(
   }
   if (!(await portas.transporte.configurado(org, canal))) {
     return falhaDoTeste("O envio deste número não está configurado nesta instalação.", 422);
+  }
+  // Número que só aceita modelo aprovado (oficial fora da janela de 24h) recusa
+  // texto livre: dizer isso antes é melhor que gastar uma do teto num envio
+  // que a plataforma vai devolver.
+  if (c.message_mode !== "template" && !canal.aceitaMensagemLivre) {
+    return falhaDoTeste("Este número só envia modelo aprovado agora.", 422);
   }
 
   const doModelo = await modeloDaCampanha(admin, c);
@@ -802,7 +870,7 @@ export async function testarParaMimAcao(
   const canalPronto = canal;
   const baloes = conteudo.type === "text" ? baloesDaCampanha(conteudo.body, c.split_messages === true) : [conteudo.body];
   const enviado = conteudo;
-  const { desfecho } = await enviarEmBaloes<{ status: string; erro?: string }>(baloes, {
+  const { desfecho, indiceDoDesfecho } = await enviarEmBaloes<{ status: string; erro?: string }>(baloes, {
     enviar: async (texto, i) => {
       try {
         if (enviado.type === "template") {
@@ -826,13 +894,17 @@ export async function testarParaMimAcao(
 
   if (desfecho.status === "failed") {
     const frase = fraseDaFalha(codigoDaPlataforma(null, desfecho.erro), desfecho.erro);
-    return falhaDoTeste(frase ? `O envio de teste falhou: ${frase}` : "O envio de teste falhou no canal.", 422);
+    return {
+      ...falhaDoTeste(frase ? `O envio de teste falhou: ${frase}` : "O envio de teste falhou no canal.", 422),
+      // O balão do desfecho é o que falhou: os anteriores saíram.
+      baloesEnviados: indiceDoDesfecho,
+    };
   }
   return { ok: true, status: desfecho.status, destino_mascarado: mascararTelefoneDoTeste(whatsapp) };
 }
 
 function falhaDoTeste(mensagem: string, status: number): Recusa {
-  return { ok: false, codigo: "falha", mensagem, status };
+  return { ok: false, codigo: "teste_falhou", mensagem, status };
 }
 
 function conflitoDeCorrida(): Recusa {

@@ -1,8 +1,10 @@
 "use client";
 /**
  * Escolha segmentada (radiogroup) do assistente: "Por etiquetas / Por etapa /
- * Uma lista" no Público e "Agora / Agendar" no Quando. Setas trocam a opção,
- * como num grupo de rádios; só a opção marcada recebe o Tab.
+ * Uma lista" no Público e "Agora / Agendar" no Quando. As setas só MOVEM o foco
+ * entre as opções; quem troca é Espaço/Enter (ou o clique). Trocar aqui pode
+ * limpar critérios (com confirmação), e uma seta não pode disparar isso sem a
+ * pessoa pedir. Só a opção marcada recebe o Tab.
  */
 import { useRef } from "react";
 
@@ -19,12 +21,14 @@ export function Segmentado<V extends string>({
   valor,
   onChange,
   marca,
+  disabled = false,
 }: {
   rotulo: string;
   opcoes: OpcaoDoSegmentado<V>[];
   valor: V;
   onChange: (valor: V) => void;
   marca?: string;
+  disabled?: boolean;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -33,7 +37,6 @@ export function Segmentado<V extends string>({
     if (passo === 0) return;
     e.preventDefault();
     const proximo = (i + passo + opcoes.length) % opcoes.length;
-    onChange(opcoes[proximo]!.valor);
     refs.current[proximo]?.focus();
   }
 
@@ -56,6 +59,7 @@ export function Segmentado<V extends string>({
             role="radio"
             aria-checked={marcado}
             tabIndex={marcado ? 0 : -1}
+            disabled={disabled}
             onClick={() => onChange(o.valor)}
             onKeyDown={(e) => aoTeclar(e, i)}
             className={cn(

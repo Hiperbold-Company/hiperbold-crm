@@ -3,19 +3,26 @@
  * "Enviar um teste para mim": o teste vai para o WhatsApp do perfil de quem
  * clicou (o servidor resolve o número pela sessão; a tela não manda número).
  *
- * ═══ Por que `fetch` e não `apiClient` ═══
+ * ═══ `apiClient` com UMA tentativa ═══
  *
- * O `apiClient` repete 429 esperando o `Retry-After` — e o limite deste botão é
- * de dez minutos: o clique ficaria "Enviando…" por até vinte minutos, e cada
- * repetição gastaria mais uma vaga do contador. Aqui o 429 é a resposta, e vai
- * direto para a tela. A organização da aba segue no header, como em toda escrita.
+ * O padrão do `apiClient` repete 429 esperando o `Retry-After` — e o limite
+ * deste botão é de dez minutos: o clique ficaria "Enviando…" por até vinte
+ * minutos, e cada repetição gastaria mais uma vaga do contador. Com
+ * `maxAttempts: 1` o 429 é a resposta e vai direto para a tela. O cliente segue
+ * pondo a organização da aba e a `Idempotency-Key` em toda escrita.
+ *
+ * ═══ Uma chamada por vez ═══
+ *
+ * A trava é um `useRef`, não o estado: dois cliques no mesmo quadro chegam
+ * antes de o React pintar o botão desabilitado.
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useT } from "@/hooks/i18n/useT";
-import { HEADER_ORG_DA_ABA, orgDaAba } from "@/lib/auth/org-da-aba";
+import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/types";
 
 type Estado =
   | { fase: "ocioso" }
@@ -25,6 +32,18 @@ type Estado =
 
 /** Quanto tempo o "Teste enviado" fica na tela. */
 export const DURACAO_DO_AVISO_MS = 6000;
+
+/** O prazo do envio do teste (sai pelo WhatsApp; uma tentativa só). */
+export const PRAZO_DO_TESTE_MS = 30_000;
+
+/** O código da tela quando o teste não saiu e o servidor não disse por quê. */
+export const CODIGO_TESTE_FALHOU = "teste_falhou";
+
+/**
+ * Erro com uma frase pronta para a tela, lançado por `obterCampanhaId`
+ * (ex.: "A campanha foi salva, mas a imagem não.").
+ */
+export class ErroDoTesteParaMim extends Error {}
 
 export function BotaoTesteParaMim({
   campanhaId,
@@ -42,6 +61,7 @@ export function BotaoTesteParaMim({
 }) {
   const t = useT();
   const [estado, setEstado] = useState<Estado>({ fase: "ocioso" });
+  const emVoo = useRef(false);
 
   useEffect(() => {
     if (estado.fase !== "enviado") return;
@@ -50,13 +70,23 @@ export function BotaoTesteParaMim({
   }, [estado]);
 
   async function enviar() {
+    if (emVoo.current) return;
+    emVoo.current = true;
+    try {
+      await enviarUmaVez();
+    } finally {
+      emVoo.current = false;
+    }
+  }
+
+  async function enviarUmaVez() {
     setEstado({ fase: "enviando" });
     let id = campanhaId ?? null;
     if (obterCampanhaId) {
       try {
         id = await obterCampanhaId();
-      } catch {
-        setEstado({ fase: "erro", codigo: "falha", mensagem: null });
+      } catch (err) {
+        setEstado({ fase: "erro", codigo: CODIGO_TESTE_FALHOU, mensagem: mensagemDoErro(err) });
         return;
       }
     }
@@ -65,33 +95,18 @@ export function BotaoTesteParaMim({
       return;
     }
     try {
-      const headers: Record<string, string> = {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        "Idempotency-Key": crypto.randomUUID(),
-      };
-      const aba = orgDaAba();
-      if (aba?.orgId) headers[HEADER_ORG_DA_ABA] = aba.orgId;
-      const res = await fetch(`/api/v1/campaigns/${encodeURIComponent(id)}/testar`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers,
-        body: JSON.stringify({ para_mim: true }),
-      });
-      const corpo = (await res.json().catch(() => null)) as
-        | { data?: { destino_mascarado?: string }; error?: { code?: string; message?: string } }
-        | null;
-      if (res.ok) {
-        setEstado({ fase: "enviado", destino: corpo?.data?.destino_mascarado ?? "" });
-        return;
-      }
+      const corpo = await apiClient.post<{ data?: { destino_mascarado?: string } }>(
+        `/api/v1/campaigns/${encodeURIComponent(id)}/testar`,
+        { para_mim: true },
+        { maxAttempts: 1, timeoutMs: PRAZO_DO_TESTE_MS },
+      );
+      setEstado({ fase: "enviado", destino: corpo?.data?.destino_mascarado ?? "" });
+    } catch (err) {
       setEstado({
         fase: "erro",
-        codigo: corpo?.error?.code ?? (res.status === 429 ? "rate_limited" : "falha"),
-        mensagem: corpo?.error?.message ?? null,
+        codigo: err instanceof ApiError ? err.code : CODIGO_TESTE_FALHOU,
+        mensagem: mensagemDoErro(err),
       });
-    } catch {
-      setEstado({ fase: "erro", codigo: "falha", mensagem: null });
     }
   }
 
@@ -122,7 +137,8 @@ export function BotaoTesteParaMim({
           ) : estado.codigo === "numero_desconectado" ? (
             t("O número desta campanha não está conectado. Conecte-o em Conexões e tente de novo.")
           ) : estado.codigo === "rate_limited" ? (
-            t("Você já mandou cinco testes para você nos últimos minutos. Espere um pouco antes do próximo.")
+            // Há dois limites (por campanha e por hora): a frase do servidor diz qual.
+            (estado.mensagem ?? t("Você já mandou cinco testes para você nos últimos minutos. Espere um pouco antes do próximo."))
           ) : estado.mensagem ? (
             estado.mensagem
           ) : (
@@ -132,4 +148,14 @@ export function BotaoTesteParaMim({
       )}
     </div>
   );
+}
+
+/** A frase de um erro que já vem pronta para a tela; o resto vira a frase genérica. */
+function mensagemDoErro(err: unknown): string | null {
+  if (err instanceof ErroDoTesteParaMim) return err.message || null;
+  // A frase do servidor; a sintetizada pelo cliente ("HTTP 502") não é frase.
+  if (err instanceof ApiError && err.message && err.message !== err.code && !/^HTTP \d+$/.test(err.message)) {
+    return err.message;
+  }
+  return null;
 }

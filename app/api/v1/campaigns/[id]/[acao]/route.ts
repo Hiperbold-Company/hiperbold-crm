@@ -18,7 +18,7 @@ import { randomUUID } from "node:crypto";
 
 import type { NextRequest } from "next/server";
 
-import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
+import { checkRateLimit, devolverRateLimit, type RateLimitResult } from "@/lib/ai/dispatcher/rate-limit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import type { AuditAction } from "@/lib/audit/actions";
@@ -35,7 +35,7 @@ import {
   testarParaMimAcao,
   type Desfecho,
 } from "@/lib/campanhas/acoes";
-import { criarPortasDoTesteParaMim } from "@/lib/campanhas/teste-para-mim";
+import { criarPortasDoTesteParaMim, nomeDeQuemTesta } from "@/lib/campanhas/teste-para-mim";
 import { agendarSchema, testarSchema } from "@/lib/campanhas/schemas";
 import { knobsDoCanal } from "@/lib/automation/janela-do-canal";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -60,6 +60,20 @@ type Acao = (typeof ACOES)[number];
 /** "Enviar um teste para mim": no máximo cinco por usuário, por campanha, a cada dez minutos. */
 const TESTES_PARA_MIM = 5;
 const JANELA_DO_TESTE_PARA_MIM_S = 600;
+/**
+ * O segundo balde, só por organização e usuário (sem a campanha): vinte por
+ * hora. Sem ele, quem tem dez campanhas manda cinquenta testes em dez minutos
+ * pelo mesmo número.
+ */
+const TESTES_PARA_MIM_POR_HORA = 20;
+const JANELA_DO_TESTE_PARA_MIM_POR_HORA_S = 3600;
+
+/** Segundos até a janela do balde virar — o `Retry-After` do 429. */
+function esperaDoBalde(balde: RateLimitResult): number {
+  const janela = balde.window_start ?? Math.floor(Date.now() / (balde.window_sec * 1000));
+  const fimDaJanela = (janela + 1) * balde.window_sec * 1000;
+  return Math.max(1, Math.ceil((fimDaJanela - Date.now()) / 1000));
+}
 
 function ehAcao(valor: string): valor is Acao {
   return (ACOES as readonly string[]).includes(valor);
@@ -96,6 +110,8 @@ export async function POST(
   let desfecho: Desfecho<Record<string, unknown>>;
   let acaoAuditada: AuditAction | null = null;
   let extra: Record<string, unknown> = {};
+  /** As vagas do limite que este pedido tomou, para devolver se nada sair. */
+  let vagasTomadas: Array<{ bucket: string; janela: number; inicio?: number }> = [];
 
   switch (acao) {
     case "preparar": {
@@ -115,8 +131,10 @@ export async function POST(
       if (!parsed.success) {
         return fail("validation_failed", t("Informe a data do agendamento."), 422, { requestId });
       }
-      desfecho = await agendarAcao(admin, campanha, new Date(parsed.data.scheduled_at), agora);
-      acaoAuditada = "campaign.scheduled";
+      const r = await agendarAcao(admin, campanha, new Date(parsed.data.scheduled_at), agora);
+      desfecho = r;
+      // A repetição idempotente (mesmo instante) não escreveu nada: não audita de novo.
+      acaoAuditada = r.ok && r.repetida ? null : "campaign.scheduled";
       extra = { scheduled_at: parsed.data.scheduled_at };
       break;
     }
@@ -141,17 +159,12 @@ export async function POST(
         return fail("validation_failed", t("Escolha um contato para o teste."), 422, { requestId });
       }
       if ("para_mim" in parsed.data) {
-        // Balde por usuário E campanha: o teste para mim gasta o teto do número,
-        // e cinco cliques em dez minutos já são conferência de sobra.
-        const balde = await checkRateLimit(
-          `campanha-teste-para-mim:${authz.org.orgId}:${campanha.id}:${authz.user.id}`,
-          TESTES_PARA_MIM,
-          JANELA_DO_TESTE_PARA_MIM_S,
-        );
+        // Dois baldes: por usuário E campanha (cinco em dez minutos já são
+        // conferência de sobra) e por usuário na organização (vinte por hora,
+        // somando todas as campanhas). O teste gasta o teto do número.
+        const porCampanha = `campanha-teste-para-mim:${authz.org.orgId}:${campanha.id}:${authz.user.id}`;
+        const balde = await checkRateLimit(porCampanha, TESTES_PARA_MIM, JANELA_DO_TESTE_PARA_MIM_S);
         if (!balde.allowed) {
-          const fimDaJanela = ((balde.window_start ?? Math.floor(Date.now() / (balde.window_sec * 1000))) + 1) *
-            balde.window_sec * 1000;
-          const espera = Math.max(1, Math.ceil((fimDaJanela - Date.now()) / 1000));
           return fail(
             "rate_limited",
             t("Você já mandou cinco testes para você nos últimos minutos. Espere um pouco antes do próximo."),
@@ -159,19 +172,46 @@ export async function POST(
             {
               requestId,
               headers: {
-                "Retry-After": String(espera),
+                "Retry-After": String(esperaDoBalde(balde)),
                 "X-RateLimit-Limit": String(balde.limit),
                 "X-RateLimit-Remaining": String(Math.max(0, balde.limit - balde.count)),
               },
             },
           );
         }
+        const porUsuario = `campanha-teste-para-mim-hora:${authz.org.orgId}:${authz.user.id}`;
+        const baldeDaHora = await checkRateLimit(
+          porUsuario,
+          TESTES_PARA_MIM_POR_HORA,
+          JANELA_DO_TESTE_PARA_MIM_POR_HORA_S,
+        );
+        if (!baldeDaHora.allowed) {
+          // O primeiro balde cedeu uma vaga a um pedido que não vai sair: devolve.
+          await devolverRateLimit(porCampanha, JANELA_DO_TESTE_PARA_MIM_S, balde.window_start);
+          return fail(
+            "rate_limited",
+            t("Você já mandou 20 testes para você na última hora. Espere um pouco antes do próximo."),
+            429,
+            {
+              requestId,
+              headers: {
+                "Retry-After": String(esperaDoBalde(baldeDaHora)),
+                "X-RateLimit-Limit": String(baldeDaHora.limit),
+                "X-RateLimit-Remaining": String(Math.max(0, baldeDaHora.limit - baldeDaHora.count)),
+              },
+            },
+          );
+        }
+        vagasTomadas = [
+          { bucket: porCampanha, janela: JANELA_DO_TESTE_PARA_MIM_S, inicio: balde.window_start },
+          { bucket: porUsuario, janela: JANELA_DO_TESTE_PARA_MIM_POR_HORA_S, inicio: baldeDaHora.window_start },
+        ];
         const knobs = await knobsDoCanal(admin, authz.org.orgId, campanha.channel_session_id);
         // Usuário e organização da SESSÃO (`authz`), nunca do corpo.
         desfecho = await testarParaMimAcao(
           admin,
           campanha,
-          { id: authz.user.id, nome: authz.user.full_name },
+          { id: authz.user.id, nome: nomeDeQuemTesta(authz.user) },
           agora,
           knobs.timezone,
           await criarPortasDoTesteParaMim(admin),
@@ -190,6 +230,23 @@ export async function POST(
   }
 
   if (!desfecho.ok) {
+    if (desfecho.baloesEnviados === undefined) {
+      // Recusa ANTES de qualquer envio (perfil sem WhatsApp, número
+      // desconectado, ritmo, conteúdo): nada saiu, a vaga volta.
+      for (const v of vagasTomadas) await devolverRateLimit(v.bucket, v.janela, v.inicio);
+    } else if (desfecho.baloesEnviados > 0 && acaoAuditada) {
+      // Envio PARCIAL: algum balão chegou ao aparelho, então houve mensagem
+      // saindo em nome da organização — auditada, com quantos saíram.
+      void audit({
+        action: acaoAuditada,
+        actorUserId: authz.user.id,
+        organizationId: authz.org.orgId,
+        resourceType: "campaign",
+        resourceId: campanha.id,
+        requestId,
+        metadata: { ...extra, parcial: true, baloes_enviados: desfecho.baloesEnviados },
+      });
+    }
     return fail(desfecho.codigo, t(desfecho.mensagem), desfecho.status, { requestId });
   }
 
@@ -201,13 +258,20 @@ export async function POST(
       resourceType: "campaign",
       resourceId: campanha.id,
       requestId,
-      // Sem telefone, sem texto: id e contagem bastam para responder "quem
-      // mandou isso, e quando?".
-      metadata: { ...extra, ...semOk(desfecho) },
+      // Sem telefone (nem mascarado: `destino_mascarado` fica só na resposta —
+      // o `actorUserId` já diz de quem era o WhatsApp) e sem texto: id e
+      // contagem bastam para responder "quem mandou isso, e quando?".
+      metadata: { ...extra, ...semDestino(semOk(desfecho)) },
     });
   }
 
   return ok(semOk(desfecho), { requestId });
+}
+
+/** O metadata do audit sem o número de destino, nem mascarado. */
+function semDestino(d: Record<string, unknown>): Record<string, unknown> {
+  const { destino_mascarado: _destino, ...resto } = d;
+  return resto;
 }
 
 /** O corpo da resposta sem o `ok`, que é ruído para quem lê `{ data }`. */

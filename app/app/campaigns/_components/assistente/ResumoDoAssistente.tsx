@@ -4,10 +4,11 @@
  * passo dela.
  */
 import { channelLabel } from "@/hooks/channels/useChannelSessions";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDaCampanha } from "@/lib/redesign/campanha";
 
-import { dataNoFuso, horaNoFuso, instanteDoAgendamento, type PassoDoAssistente } from "../assistenteDaCampanha";
+import { dataCurtaNoFuso, horaNoFuso, instanteDoAgendamento, type PassoDoAssistente } from "../assistenteDaCampanha";
 import type { CamposDaCampanha } from "../camposDaCampanha";
 import type { CenarioDaCampanha } from "../useCenarioDaCampanha";
 import type { ModoDoPublico } from "./publicoDoAssistente";
@@ -18,19 +19,28 @@ export function ResumoDoAssistente({
   cenario,
   modo,
   pessoas,
+  contagemFalhou = false,
   urlDaImagem,
   fuso,
+  agora,
+  podeAlterar = () => true,
   onAlterar,
 }: {
   campos: CamposDaCampanha;
   cenario: CenarioDaCampanha;
   modo: ModoDoPublico;
   pessoas: number | null;
+  /** A contagem falhou: não fica "Contando…" para sempre. */
+  contagemFalhou?: boolean;
   urlDaImagem: string | null;
   fuso: string;
+  agora: Date;
+  /** O passo ainda aceita mudança? (preparada: só o Quando) */
+  podeAlterar?: (passo: PassoDoAssistente) => boolean;
   onAlterar: (passo: PassoDoAssistente) => void;
 }) {
   const t = useT();
+  const tag = useTagDeIdioma();
   const rd = useMarcaDaCampanha();
   const { ehOficial, todosOsCanais, podeTerImagem } = cenario;
   const numero = todosOsCanais.find((c) => c.id === campos.canal);
@@ -39,25 +49,27 @@ export function ResumoDoAssistente({
     modo === "lista"
       ? escolhidosDaLista(campos).length === 1
         ? t("1 contato escolhido")
-        : t("{n} contatos escolhidos").replace("{n}", String(escolhidosDaLista(campos).length))
+        : t("{n} contatos escolhidos").replace("{n}", escolhidosDaLista(campos).length.toLocaleString(tag))
       : modo === "etapa"
         ? t("Por etapa do funil")
         : t("Por etiquetas");
   const quantas =
     pessoas === null
-      ? t("Contando…")
+      ? contagemFalhou
+        ? t("não foi possível contar agora")
+        : t("Contando…")
       : pessoas === 1
         ? t("Cerca de 1 pessoa")
-        : t("Cerca de {n} pessoas").replace("{n}", pessoas.toLocaleString());
+        : t("Cerca de {n} pessoas").replace("{n}", pessoas.toLocaleString(tag));
 
   let quando = t("Agora, logo depois de preparar");
   if (campos.quando.modo === "agendado") {
     const instante = instanteDoAgendamento(campos.quando.data, campos.quando.hora, fuso);
-    const data = instante ? dataNoFuso(instante, fuso) : null;
     const hora = instante ? horaNoFuso(instante, fuso) : null;
-    if (data && hora) {
-      const [, mes, dia] = data.split("-");
-      quando = t("Agendada para {data} às {hora}").replace("{data}", `${dia}/${mes}`).replace("{hora}", hora);
+    if (instante && hora) {
+      quando = t("Agendada para {data} às {hora}")
+        .replace("{data}", dataCurtaNoFuso(instante, fuso, tag, agora))
+        .replace("{hora}", hora);
     }
   }
 
@@ -69,8 +81,8 @@ export function ResumoDoAssistente({
     : intervalo === null
       ? t("No ritmo do número")
       : t("Uma mensagem a cada {de} a {ate} min")
-          .replace("{de}", minutos(intervalo))
-          .replace("{ate}", minutos(intervalo + variacao));
+          .replace("{de}", minutos(intervalo, tag))
+          .replace("{ate}", minutos(intervalo + variacao, tag));
 
   const linhas: { passo: PassoDoAssistente; rotulo: string; valor: React.ReactNode }[] = [
     { passo: 1, rotulo: t("Tipo"), valor: ehOficial ? t("API Oficial") : t("API não oficial") },
@@ -122,8 +134,9 @@ export function ResumoDoAssistente({
             <span className="min-w-0 text-sm font-semibold">{l.valor}</span>
             <button
               type="button"
-              className="shrink-0 text-sm text-accent-600 underline-offset-2 hover:underline"
+              className="shrink-0 text-sm text-accent-600 underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
               aria-label={t("Alterar {item}").replace("{item}", l.rotulo)}
+              disabled={!podeAlterar(l.passo)}
               onClick={() => onAlterar(l.passo)}
             >
               {t("Alterar")}
@@ -135,6 +148,6 @@ export function ResumoDoAssistente({
   );
 }
 
-function minutos(segundos: number): string {
-  return String(Math.round((segundos / 60) * 100) / 100).replace(".", ",");
+function minutos(segundos: number, tag: string): string {
+  return (Math.round((segundos / 60) * 100) / 100).toLocaleString(tag);
 }

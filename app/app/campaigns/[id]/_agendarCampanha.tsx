@@ -20,10 +20,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
 
-import { dataNoFuso, errosDoAgendamento, horaNoFuso, instanteDoAgendamento } from "../_components/assistenteDaCampanha";
+import {
+  dataCurtaNoFuso,
+  dataNoFuso,
+  errosDoAgendamento,
+  fusoValido,
+  horaNoFuso,
+  instanteDoAgendamento,
+} from "../_components/assistenteDaCampanha";
 
 export function DialogoAgendarCampanha({
-  fuso,
+  fuso: fusoPedido,
   enviando,
   onAgendar,
   onFechar,
@@ -35,6 +42,7 @@ export function DialogoAgendarCampanha({
   onFechar: () => void;
 }) {
   const t = useT();
+  const fuso = fusoValido(fusoPedido);
   const [data, setData] = useState("");
   const [hora, setHora] = useState("");
   const [tentou, setTentou] = useState(false);
@@ -117,13 +125,21 @@ export function DialogoAgendarCampanha({
   );
 }
 
-/** "Agendada para dd/mm às HH:MM", no fuso da organização. */
-export function textoDoAgendamento(scheduledAt: string, fuso: string, t: (s: string) => string): string | null {
+/**
+ * "Agendada para 05/12 às 22:30", no fuso da organização; a data sai pelo
+ * `Intl` na etiqueta do idioma, com o ano quando não é o ano corrente.
+ */
+export function textoDoAgendamento(
+  scheduledAt: string,
+  fuso: string,
+  t: (s: string) => string,
+  opcoes: { tag?: string; agora?: Date } = {},
+): string | null {
   const instante = new Date(scheduledAt);
   if (Number.isNaN(instante.getTime())) return null;
-  const data = dataNoFuso(instante, fuso);
-  const hora = horaNoFuso(instante, fuso);
-  if (!data || !hora) return null;
-  const [, mes, dia] = data.split("-");
-  return t("Agendada para {data} às {hora}").replace("{data}", `${dia}/${mes}`).replace("{hora}", hora);
+  const f = fusoValido(fuso);
+  const hora = horaNoFuso(instante, f);
+  if (!hora) return null;
+  const data = dataCurtaNoFuso(instante, f, opcoes.tag ?? "pt-BR", opcoes.agora ?? new Date());
+  return t("Agendada para {data} às {hora}").replace("{data}", data).replace("{hora}", hora);
 }

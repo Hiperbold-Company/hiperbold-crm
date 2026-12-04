@@ -39,10 +39,12 @@ import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSes
 import { useContactList } from "@/hooks/contacts/useContactList";
 import { useFusoDaOrganizacao, usePapelNaOrganizacao } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { ArrowBendUpLeft } from "@/lib/ui/icons";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { TEXTO_DA_EXCLUSAO } from "@/lib/campanhas/tipos";
 
+import { fusoValido } from "../_components/assistenteDaCampanha";
 import { AvisoDeModoDeTeste } from "../_components/AvisoDeModoDeTeste";
 import { IntervaloDaCampanha, type ValoresDoIntervalo } from "../_components/IntervaloDaCampanha";
 import { TipoDaCampanha, tipoDoProvider } from "../_components/TipoDaCampanha";
@@ -63,8 +65,9 @@ export function DetalheDaCampanha({ id }: { id: string }) {
   const [confirmando, setConfirmando] = useState<AcaoDeCampanha | null>(null);
   const [testando, setTestando] = useState(false);
   const [agendando, setAgendando] = useState(false);
-  // O fuso da organização (agendar e "Agendada para…"); sem provider, o do navegador.
-  const fuso = useFusoDaOrganizacao() ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // O fuso da organização (agendar e "Agendada para…"); ausente ou inválido, o padrão do produto.
+  const fuso = fusoValido(useFusoDaOrganizacao());
+  const tag = useTagDeIdioma();
   const ehAdmin = usePapelNaOrganizacao() === "admin";
   // Os nomes dos números, para a frase do modo de teste apontar para AQUELE
   // número. Hook ANTES dos retornos de carregamento: chamado depois deles, a
@@ -152,7 +155,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
           )}
           {c.status === "scheduled" && c.scheduled_at && (
             <p className="mt-1 text-sm text-muted-foreground" data-testid="agendada-para">
-              {textoDoAgendamento(c.scheduled_at, fuso, t)}
+              {textoDoAgendamento(c.scheduled_at, fuso, t, { tag })}
             </p>
           )}
         </div>
