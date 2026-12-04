@@ -19,6 +19,7 @@ import { formatadorDeData } from "@/lib/cobranca/fuso";
 import { ROTULO_DO_ESTADO } from "@/lib/cobranca/rotulos";
 import type { EstadoDaAssinatura } from "@/lib/cobranca/vocabulario";
 import { useIdioma } from "@/lib/i18n/IdiomaProvider";
+import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
 
 export interface PlanoDoCard {
   id: string;
@@ -92,6 +93,7 @@ export function CardDeCobranca({
   documentoDoCadastro?: string | null;
 }) {
   const t = useT();
+  const rd = useMarcaDaPlataforma();
   const idioma = useIdioma();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -179,15 +181,15 @@ export function CardDeCobranca({
   }
 
   return (
-    <Card className="space-y-4 p-6" aria-labelledby="cobranca-do-tenant">
+    <Card className="space-y-4 p-6" aria-labelledby="cobranca-do-tenant" data-rd-plataforma={rd("cobranca")}>
       <h2 id="cobranca-do-tenant" className="text-base font-semibold">{t("Cobrança")}</h2>
       {suspensaPorCobranca && (
-        <p role="status" className="text-sm text-warning-fg">
+        <p role="status" className="text-sm text-warning-fg" data-rd-plataforma={rd("cobranca-aviso")}>
           {t("Suspensa por falta de pagamento. Dar prazo ou tornar isenta a reativa na hora.")}
         </p>
       )}
       {assinatura ? (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm" data-rd-plataforma={rd("cobranca-resumo")}>
           <dt className="text-muted-foreground">{t("Plano")}</dt>
           <dd>{nomeDoPlano(assinatura.plano_id)}</dd>
           {assinatura.plano_agendado_id && (
@@ -213,7 +215,9 @@ export function CardDeCobranca({
             assinatura.proximo_vencimento && (
               <>
                 <dt className="text-muted-foreground">{t("Pago até")}</dt>
-                <dd>{dataDoPagamentoManual.format(new Date(assinatura.proximo_vencimento))}</dd>
+                <dd data-rd-plataforma={rd("cobranca-pago-ate")}>
+                  {dataDoPagamentoManual.format(new Date(assinatura.proximo_vencimento))}
+                </dd>
               </>
             )}
           {assinatura.prazo_extra_ate && (
@@ -233,7 +237,7 @@ export function CardDeCobranca({
       )}
 
       {assinatura && assinatura.estado !== "ativa" && (
-        <div className="space-y-2">
+        <div className="space-y-2" data-rd-plataforma={rd("cobranca-secao")}>
           {pedeDocumento && (
             <div className="space-y-1">
               <Label htmlFor="documento-do-pagador">{t("CPF ou CNPJ de quem paga")}</Label>
@@ -294,7 +298,7 @@ export function CardDeCobranca({
       )}
 
       {ativos.length > 0 && (
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2" data-rd-plataforma={rd("cobranca-secao")}>
           <div className="space-y-1">
             <Label htmlFor="plano-da-empresa">{t("Plano da empresa")}</Label>
             <select
@@ -335,11 +339,11 @@ export function CardDeCobranca({
       )}
 
       {assinatura && assinatura.provedor === null && (
-        <div className="space-y-2 rounded-md border p-3">
+        <div className="space-y-2 rounded-md border p-3" data-rd-plataforma={rd("cobranca-pagamento")}>
           <p className="text-xs text-muted-foreground">
             {t("Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.")}
           </p>
-          <div className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2" data-rd-plataforma={rd("cobranca-campos")}>
             <div className="space-y-1">
               <Label htmlFor="valor-do-pagamento">{t("Valor recebido")}</Label>
               <Input
@@ -377,7 +381,7 @@ export function CardDeCobranca({
       )}
 
       {(assinatura || suspensaPorCobranca) && (
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2" data-rd-plataforma={rd("cobranca-secao")}>
           {assinatura && (
             <>
               <div className="space-y-1">
