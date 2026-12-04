@@ -2,9 +2,10 @@
 
 /**
  * Aba ORIGENS (rastreamento) de Desempenho. Fonte: `GET /api/v1/metrics/origens`
- * (`fn_desempenho_origens`, 0981): negócios CRIADOS no período por
- * `custom_fields.utm_source`, `utm_medium` e `utm_campaign`, com ganhos e taxa
- * de ganho (ganhos ÷ criados). Sem UTM = "(sem origem)".
+ * (`fn_desempenho_origens`, 0981 e 1099): negócios CRIADOS no período por
+ * `custom_fields.utm_source`, `utm_medium` e `utm_campaign`; ganhos e perdidos
+ * contam pela data de FECHAMENTO no período. Taxa de ganho = ganhos ÷ criados.
+ * Sem UTM = "(sem origem)".
  */
 import { useState } from "react";
 
@@ -81,7 +82,7 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
 
       <Painel
         titulo={t("Negócios por origem")}
-        descricao={t("Negócios criados no período, pela UTM gravada no negócio. Taxa de ganho = ganhos ÷ criados.")}
+        descricao={t("Negócios criados e ganhos/perdidos no período, pela UTM gravada no negócio. Taxa de ganho = ganhos no período ÷ criados no período.")}
         acoes={
           <Alternador<Dimensao>
             rotulo={t("Dimensão")}
@@ -127,7 +128,7 @@ export function AbaOrigens({ query, janela }: { query: string; janela: { from: s
                       <TableCell className="text-right tabular-nums">{l.total}</TableCell>
                       <TableCell className="text-right tabular-nums">{l.ganhos}</TableCell>
                       <TableCell className="text-right tabular-nums">{l.perdidos}</TableCell>
-                      <TableCell className="text-right tabular-nums">{Math.round(l.taxa_de_ganho * 1000) / 10}%</TableCell>
+                      <TableCell className="text-right tabular-nums">{l.total > 0 ? `${Math.round(l.taxa_de_ganho * 1000) / 10}%` : "—"}</TableCell>
                       <TableCell className="text-right tabular-nums">{valor(l.valor_ganho_cents)}</TableCell>
                     </TableRow>
                   ))}

@@ -6954,7 +6954,7 @@
   "Negócios abertos por etapa": "Open deals by stage",
   "Negócios abertos por funil": "Open deals by pipeline",
   "Negócios criados": "Deals created",
-  "Negócios criados no período, pela UTM gravada no negócio. Taxa de ganho = ganhos ÷ criados.": "Deals created in the period, by the UTM saved on the deal. Win rate = won ÷ created.",
+  "Negócios criados e ganhos/perdidos no período, pela UTM gravada no negócio. Taxa de ganho = ganhos no período ÷ criados no período.": "Deals created and won/lost in the period, by the UTM saved on the deal. Win rate = won in the period ÷ created in the period.",
   "Negócios fechados pelo agente": "Deals closed by the agent",
   "Negócios ganhos": "Deals won",
   "Negócios perdidos pelo agente": "Deals lost by the agent",
