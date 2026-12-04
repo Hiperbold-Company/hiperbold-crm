@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 
 import { exigirProvaDeMfa, requireAuth, resolveActiveOrg } from "@/lib/auth/server";
@@ -13,12 +14,17 @@ import {
   ultimaPagina,
 } from "@/lib/catalogo/busca-da-tela";
 import { BUCKET_DAS_FOTOS, fotoPertenceAoProduto } from "@/lib/catalogo/fotos";
+import { fonteDoFeedNaTela } from "@/lib/catalogo/fonte-do-feed";
+import { catalogoPorFeedLigado } from "@/lib/catalogo/modulo-do-feed";
+import { tagDeIdioma } from "@/lib/i18n/datas";
+import { tempoRelativo } from "@/lib/tempo/tempo-relativo";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { COLUNAS_DO_PRODUTO, COLUNAS_DO_PRODUTO_SEM_CUSTO, type Produto } from "@/lib/schemas/produtos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 import { ProdutosClient } from "./_client";
+import { FonteDoFeed } from "./_fonte-do-feed";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Produtos" };
@@ -121,6 +127,30 @@ export default async function ProdutosPage({
     }
   }
 
+  // O módulo `catalogo_por_feed` (migration 1140, módulo de TABELA): sem ele instalado e ativo, ou
+  // com a empresa parada, a seção nem existe e a fonte nem é lida. A tabela é só do servidor (a URL
+  // pode levar o token da revenda): a leitura é pelo service role, com o `organization_id` da
+  // sessão, e a máscara da URL abaixo de gerente é aplicada AQUI, antes de ir ao navegador.
+  let fonteDoFeed: ReactNode = null;
+  const admin = createAdminClient();
+  if (await catalogoPorFeedLigado(admin, activeOrg.orgId)) {
+    const { data: linha, error: erroDaFonte } = await admin
+      .from("catalog_feed_sources")
+      .select("url,formato,ultima_leitura_em,ultimo_resumo,falhas_seguidas,ultimo_erro")
+      .eq("organization_id", activeOrg.orgId)
+      .maybeSingle();
+    if (erroDaFonte) throw new Error(`Não consegui ler a fonte do catálogo: ${erroDaFonte.message}`);
+    const idioma = tagDeIdioma(user.idioma);
+    const fonte = linha
+      ? fonteDoFeedNaTela(linha, {
+          podeVerUrl: podeEditar,
+          formatarData: (iso) => new Date(iso).toLocaleString(idioma),
+          formatarRelativo: (iso) => tempoRelativo(iso, idioma),
+        })
+      : null;
+    fonteDoFeed = <FonteDoFeed fonte={fonte} podeEditar={podeEditar} />;
+  }
+
   return (
     <ProdutosClient
       inicial={produtos}
@@ -130,6 +160,7 @@ export default async function ProdutosPage({
       buscaInicial={busca}
       urlsDasFotos={urlsDasFotos}
       podeEditar={podeEditar}
+      fonteDoFeed={fonteDoFeed}
       textos={{
         titulo: t("Produtos"),
         subtitulo: t(
