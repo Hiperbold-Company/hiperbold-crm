@@ -102,7 +102,7 @@ import { assinaturaCancelada, estadoDoReembolso, type EstadoDoReembolso } from "
 import { pagamentosReembolsaveis } from "@/lib/billing/reembolso/elegiveis";
 import { BotaoCancelarAssinatura } from "./_botao-cancelar-assinatura";
 import { BotaoPortalStripe } from "./_botao-portal-stripe";
-import { provedorDosPlanos } from "@/lib/billing/stripe/provedor";
+import { provedorDosPlanos, type ProvedorDosPlanos } from "@/lib/billing/stripe/provedor";
 import { estadoStripeDoContrato } from "@/lib/billing/stripe/db-supabase";
 import { BotaoSolicitarReembolso } from "./_botao-solicitar-reembolso";
 import { parcelasDoPlanoSemRenovacao, podeCancelarAssinatura } from "./_logica-compra";
@@ -232,13 +232,8 @@ export default async function PlanoEUsoPage() {
   const souAdminDaOrganizacao = ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin;
   // D-253: empresa dos EUA assina pela Stripe; o cartão da Stripe (Assinar e Gerenciar pagamento) troca as
   // ações do Asaas. Uma assinatura do Asaas ainda viva (empresa que mudou de país) segue com o cartão dele.
-  const provedor = souAdminDaOrganizacao
-    ? provedorDosPlanos(
-        ((await admin.from("organizations").select("country").eq("id", activeOrg.orgId).maybeSingle()).data as
-          | { country?: string | null }
-          | null)?.country,
-      )
-    : "asaas";
+  // Leitura do país que falha degrada para o Asaas (a tela de antes), como as demais leituras desta página.
+  const provedor = souAdminDaOrganizacao ? await provedorDaOrganizacao(admin, activeOrg.orgId) : "asaas";
   const contratoStripe =
     provedor === "stripe" ? await estadoStripeDoContrato(admin, activeOrg.orgId).catch(() => null) : null;
   const [chavesAsaas, asaasOrg] = souAdminDaOrganizacao
@@ -1137,4 +1132,22 @@ function ExtratoPorAgente({
       </Table>
     </div>
   );
+}
+
+/** O país decide o provedor (D-253); leitura que falha degrada para o Asaas, a tela de antes. */
+async function provedorDaOrganizacao(
+  admin: ReturnType<typeof createAdminClient>,
+  orgId: string,
+): Promise<ProvedorDosPlanos> {
+  try {
+    const { data, error } = await admin.from("organizations").select("country").eq("id", orgId).maybeSingle();
+    if (error) logger.warn("plano: leitura do país falhou, segue no Asaas", { orgId, error: error.message });
+    return provedorDosPlanos((data as { country?: string | null } | null)?.country);
+  } catch (err) {
+    logger.warn("plano: leitura do país falhou, segue no Asaas", {
+      orgId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return "asaas";
+  }
 }

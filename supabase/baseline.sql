@@ -76129,7 +76129,10 @@ alter table public.billing_payments add constraint billing_payments_status_check
 );
 
 alter table public.billing_payments drop constraint if exists billing_payments_origem_check;
-alter table public.billing_payments add constraint billing_payments_origem_check check (origem in ('manual', 'asaas'));
+-- Vocabulário FINAL neste bloco único: 'stripe' veio da migration 1130
+-- (planos das empresas dos EUA). Diverge da migration 0909 só por isso,
+-- declarado em tests/unit/planos-asaas-migration.test.ts.
+alter table public.billing_payments add constraint billing_payments_origem_check check (origem in ('manual', 'asaas', 'stripe'));
 
 -- billing_period_start/end passam a aceitar nulo (decisão 8: crédito de
 -- pacote de tokens pelo Asaas não tem período de assinatura nenhum). O CHECK
@@ -116347,8 +116350,10 @@ create unique index if not exists billing_payments_stripe_invoice_id_unique
 alter table public.billing_payments drop constraint if exists billing_payments_currency_check;
 alter table public.billing_payments add constraint billing_payments_currency_check check (currency in ('BRL', 'USD'));
 
-alter table public.billing_payments drop constraint if exists billing_payments_origem_check;
-alter table public.billing_payments add constraint billing_payments_origem_check check (origem in ('manual', 'asaas', 'stripe'));
+-- origem 'stripe': já está no bloco único de billing_payments_origem_check,
+-- o da migration 0909 (mais acima). Uma constraint, um bloco: ver
+-- tests/unit/baseline-constraint-reconstruida.test.ts. A migration 1130
+-- mantém o drop+add para quem atualiza pela cadeia.
 
 comment on column public.billing_payments.currency is
   '1130: moeda de gross_cents (ISO-4217). BRL em todo pagamento manual e do Asaas; USD nos da Stripe (empresas dos EUA).';
@@ -116371,9 +116376,8 @@ comment on table public.billing_stripe_clientes is
   '1130: vínculo organização <-> customer da Stripe dos planos (empresas dos EUA), criado pelo servidor ANTES da Checkout Session. É contra ele que o webhook confere a organização do metadata. Nunca guarda nome, e-mail nem endereço do pagador. Deny-all (mesmo desenho de billing_customers): escrita só por fn_billing_stripe_vincular_cliente.';
 
 alter table public.billing_stripe_clientes enable row level security;
-revoke all on public.billing_stripe_clientes from anon, authenticated;
+revoke all on public.billing_stripe_clientes from anon, authenticated, service_role;
 grant select on public.billing_stripe_clientes to service_role;
-revoke insert, update, delete, truncate on public.billing_stripe_clientes from service_role;
 
 -- ── 5. billing_stripe_eventos: o recibo de cada evento APLICADO ──
 create table if not exists public.billing_stripe_eventos (
@@ -116391,9 +116395,8 @@ comment on table public.billing_stripe_eventos is
   '1130: um evento da Stripe dos planos por linha, gravado na MESMA transação que o aplica (fn_billing_stripe_aplicar_evento): se a aplicação falha, a linha não existe e a reentrega da Stripe tenta de novo. organization_id nulo quando o evento não casou com nenhuma organização. Deny-all.';
 
 alter table public.billing_stripe_eventos enable row level security;
-revoke all on public.billing_stripe_eventos from anon, authenticated;
+revoke all on public.billing_stripe_eventos from anon, authenticated, service_role;
 grant select on public.billing_stripe_eventos to service_role;
-revoke insert, update, delete, truncate on public.billing_stripe_eventos from service_role;
 
 -- ── 6. fn_billing_stripe_vincular_cliente ──
 create or replace function public.fn_billing_stripe_vincular_cliente(

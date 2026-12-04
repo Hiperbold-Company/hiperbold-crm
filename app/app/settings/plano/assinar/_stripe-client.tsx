@@ -18,6 +18,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { randomId } from "@/lib/random-id";
 import { CircleNotch, Lock } from "@/lib/ui/icons";
 
 import { AceiteDosTermos } from "./_comuns";
@@ -95,7 +96,7 @@ export function AssinarPelaStripeClient(p: DadosDaAssinaturaPelaStripe) {
         plan_code: plano.code,
         ciclo,
         termos_versao: VERSAO_DOS_TERMOS,
-        chave: crypto.randomUUID(),
+        chave: randomId(),
       });
       window.location.assign(r.data.url);
     } catch (err) {

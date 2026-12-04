@@ -10,16 +10,16 @@
  * na Stripe mantém o preço com que nasceu (o Checkout cria o preço na hora), e
  * nenhum contrato em BRL depende destas colunas.
  *
- * Mesma régua de `definirPlanoAVenda` (`cobrancaAsaas.ts`): admin da
- * plataforma com escopo `full`, MFA em dia, Zod, auditoria.
+ * Admin da plataforma com escopo `full` e MFA em dia pelo portão comum
+ * (`escritaDeAdminOuRecusa`), Zod, auditoria.
  */
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { audit } from "@/lib/audit";
-import { requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
-import { mfaEmDivida } from "@/lib/auth/server";
+import { escritaDeAdminOuRecusa } from "@/lib/auth/escritaDeAdminOuRecusa";
+import { MENSAGEM_DA_RECUSA_DE_ESCRITA } from "@/lib/auth/recusa-de-escrita-de-admin";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -35,11 +35,9 @@ const entrada = z.object({
 export type ResultadoDoPrecoEmDolar = { ok: true } | { ok: false; error: string };
 
 export async function definirPrecoEmDolar(input: z.input<typeof entrada>): Promise<ResultadoDoPrecoEmDolar> {
-  const { user, platformAdmin } = await requirePlatformAdmin();
-  if (platformAdmin.scope !== "full") {
-    return { ok: false, error: "Seu acesso de suporte não permite mudar o preço de um plano." };
-  }
-  if (await mfaEmDivida()) return { ok: false, error: "Confirme a verificação em duas etapas." };
+  const escrita = await escritaDeAdminOuRecusa();
+  if (!escrita.ok) return { ok: false, error: MENSAGEM_DA_RECUSA_DE_ESCRITA[escrita.error] };
+  const { user } = escrita.ctx;
 
   const parsed = entrada.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Valores inválidos. Use centavos de dólar, maiores que zero, ou deixe vazio." };

@@ -29,6 +29,21 @@ function removeComentariosEBrancas(sql: string): string {
     .join("\n");
 }
 
+/**
+ * DIVERGÊNCIA DECLARADA entre o bloco 0909 do baseline e a migração 0909 (já aplicada, imutável):
+ * só `billing_payments_origem_check`, e só pelo 'stripe' a mais. A migração 1130 (planos das
+ * empresas dos EUA pela Stripe) ampliou o vocabulário; pela regra de
+ * baseline-constraint-reconstruida.test.ts (uma constraint, um bloco, na versão final) o baseline
+ * a cria UMA vez, aqui, já com 'stripe'. Mantida no bloco da 1130, o bloco da 0909 falharia a cada
+ * update.sh num banco com pagamento da Stripe. A migração 1130 conserva o drop+add para a cadeia.
+ */
+const DIVERGENCIA_ORIGEM_1130 = {
+  naMigracao:
+    "alter table public.billing_payments add constraint billing_payments_origem_check check (origem in ('manual', 'asaas'));",
+  noBaseline:
+    "alter table public.billing_payments add constraint billing_payments_origem_check check (origem in ('manual', 'asaas', 'stripe'));",
+} as const;
+
 describe("0909 cobrança pelo Asaas (Tarefas 1 e 2): posição e igualdade do bloco no baseline", () => {
   it("o bloco vem depois do bloco da 0908 e antes da VARREDURA anon", () => {
     const inicioBloco0908 = BASELINE.indexOf(
@@ -47,7 +62,10 @@ describe("0909 cobrança pelo Asaas (Tarefas 1 e 2): posição e igualdade do bl
   it("o SQL da migração 0909 e o SQL do bloco do baseline são iguais, ignorando comentários e linhas em branco", () => {
     const sqlMigracao = removeComentariosEBrancas(MIGRATION_0909);
     const sqlBloco = removeComentariosEBrancas(extraiBloco0909Baseline());
-    expect(sqlBloco).toBe(sqlMigracao);
+    // A ÚNICA divergência declarada (ver DIVERGENCIA_ORIGEM_1130): a linha é trocada pela da migração
+    // e o resto do bloco segue comparado inteiro.
+    expect(sqlBloco.split(DIVERGENCIA_ORIGEM_1130.noBaseline).length - 1).toBe(1);
+    expect(sqlBloco.replace(DIVERGENCIA_ORIGEM_1130.noBaseline, DIVERGENCIA_ORIGEM_1130.naMigracao)).toBe(sqlMigracao);
   });
 
   it("nenhum travessão (U+2014) na migração nem no bloco do baseline", () => {
@@ -236,16 +254,15 @@ describe("0909: billing_payments (decisões 8, 9)", () => {
     }
   });
 
-  it("origem: not null default manual, CHECK manual/asaas", () => {
+  it("origem: not null default manual, CHECK manual/asaas (no baseline, + 'stripe' da 1130)", () => {
     for (const sql of [MIGRATION_0909, BASELINE]) {
       expect(sql).toMatch(
         /alter table public\.billing_payments add column if not exists origem text not null default 'manual';/,
       );
       expect(sql).toMatch(/alter table public\.billing_payments drop constraint if exists billing_payments_origem_check;/);
-      expect(sql).toMatch(
-        /alter table public\.billing_payments add constraint billing_payments_origem_check check \(origem in \('manual', 'asaas'\)\);/,
-      );
     }
+    expect(MIGRATION_0909).toContain(DIVERGENCIA_ORIGEM_1130.naMigracao);
+    expect(extraiBloco0909Baseline()).toContain(DIVERGENCIA_ORIGEM_1130.noBaseline);
   });
 
   it("CHECK de status recriado (drop + add) com os cinco valores do vocabulário Asaas", () => {
