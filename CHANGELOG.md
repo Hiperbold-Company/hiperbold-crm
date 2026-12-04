@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.10.6] — 2026-12-04
+
+### Corrigido
+
+- **Juntar contatos não perde mais a recusa de marketing, a marca de contato pessoal nem o "sempre atendimento humano"** Ao juntar dois contatos, a recusa de marketing registrada no contato que saía ficava para trás, e o contato que ficava voltava a receber campanha, automação e prospecção. A marca de contato pessoal também se perdia. Agora a recusa de qualquer um dos dois passa para o contato que fica, sem nunca virar consentimento, e o contato continua pessoal, ou só com atendimento humano, se um dos dois era. A data guardada é a da primeira recusa, e a mudança de consentimento entra no registro de auditoria de LGPD. Vale para as junções feitas a partir desta versão. Não é preciso mudar nada para atualizar.
+
 ## [2.10.5] — 2026-12-04
 
 ### Corrigido
@@ -15157,7 +15163,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.5...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.6...HEAD
+[2.10.6]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.5...v2.10.6
 [2.10.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.4...v2.10.5
 [2.10.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.3...v2.10.4
 [2.10.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.2...v2.10.3
