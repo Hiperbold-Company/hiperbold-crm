@@ -83,7 +83,14 @@ describe("processarEventoStripe: o que cada evento manda ao banco", () => {
     const { d, aplicar, lerAssinatura } = deps();
     await processarEventoStripe(
       d,
-      ev("evt_2", "invoice.paid", { id: "in_9", customer: "cus_abc", amount_paid: 4900, currency: "usd", parent: { subscription_details: { subscription: "sub_123" } } }),
+      ev("evt_2", "invoice.paid", {
+        id: "in_9",
+        customer: "cus_abc",
+        amount_paid: 4900,
+        currency: "usd",
+        billing_reason: "subscription_cycle",
+        parent: { subscription_details: { subscription: "sub_123" } },
+      }),
     );
     expect(lerAssinatura).toHaveBeenCalledWith("sub_123");
     expect(aplicar).toHaveBeenCalledWith("evt_2", "invoice.paid", "teste", {
@@ -100,7 +107,17 @@ describe("processarEventoStripe: o que cada evento manda ao banco", () => {
       invoice_id: "in_9",
       valor_cents: 4900,
       moeda: "USD",
+      motivo_da_fatura: "subscription_cycle",
     });
+  });
+
+  it("invoice.paid sem billing_reason: não manda motivo_da_fatura (o banco trata como renovação)", async () => {
+    const { d, aplicar } = deps();
+    await processarEventoStripe(
+      d,
+      ev("evt_2b", "invoice.paid", { id: "in_9", customer: "cus_abc", amount_paid: 4900, currency: "usd", parent: { subscription_details: { subscription: "sub_123" } } }),
+    );
+    expect((aplicar.mock.calls[0] as unknown[])[3]).not.toHaveProperty("motivo_da_fatura");
   });
 
   it("customer do evento diferente do da assinatura relida: o customer vai vazio e o banco não casa", async () => {
@@ -236,6 +253,14 @@ describe("avisarDesfecho: o que pede gente vai ao Sentry e à auditoria (achado 
     expect(capturar).toHaveBeenCalledTimes(1);
     expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "error", tags: { alarme: "troca_de_plano_com_periodo_vigente" } });
     expect(auditar.mock.calls[0]![0]).toMatchObject({ action: "billing.stripe_troca_de_plano_recusada", organizationId: ORG });
+  });
+
+  it("renovação aplicada com o plano do contrato (metadata diverge): aplicado auditado, Sentry warning e auditoria própria", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, e, { resultado: "aplicado", organization_id: ORG, alarme: "plano_do_metadata_diverge_do_contrato" });
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "warning", tags: { alarme: "plano_do_metadata_diverge_do_contrato" } });
+    expect(auditar.mock.calls.map((c) => c[0].action)).toEqual(["billing.stripe_event_applied", "billing.stripe_plano_do_metadata_diverge"]);
   });
 
   it("aplicado audita como antes; alarme comum (fatura sem valor) não vai ao Sentry; repetido não faz nada", async () => {

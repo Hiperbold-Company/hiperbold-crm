@@ -27,7 +27,8 @@ export async function POST(request: Request): Promise<Response> {
   // Acompanhamento de suporte só leitura não cria cobrança (guarda de efeito, antes de tudo).
   const negado = await requireSupportWrite();
   if (negado) return negado;
-  const portao = await portaoDaStripe(requestId);
+  // Só a chave da Stripe: com a venda desligada, quem já assina ainda troca o cartão e cancela.
+  const portao = await portaoDaStripe(requestId, "portal");
   if (!portao.ok) return portao.response;
   const { t, orgId, user, admin, config } = portao;
 

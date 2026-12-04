@@ -116568,6 +116568,8 @@ declare
   v_plano_existe boolean := false;
   v_motivo text;
   v_status_sub text := nullif(p_dados->>'status_assinatura', '');
+  v_renovacao boolean := false;
+  v_plano_efetivo uuid;
 begin
   if p_modo not in ('teste', 'producao') then
     raise exception 'billing_modo_invalido' using errcode = '22023';
@@ -116657,13 +116659,29 @@ begin
   -- período pago vigente (Pix anual, cartão parcelado, outra assinatura já
   -- encerrada com o período em curso), a Stripe de OUTRO plano não troca o
   -- plano nem estende o período: divergente com alarme, nada muda.
+  --
+  -- Não vale para a RENOVAÇÃO da assinatura viva do próprio contrato (fatura
+  -- que não é a primeira: motivo_da_fatura diferente de subscription_create,
+  -- ausente conta como renovação). O plan_id do metadata da assinatura nunca
+  -- muda, e o admin da plataforma pode ter trocado o plano do contrato
+  -- (fn_billing_trocar_plano): a renovação estende o período e grava o
+  -- pagamento mantendo o plano do CONTRATO, com o alarme
+  -- plano_do_metadata_diverge_do_contrato. A PRIMEIRA fatura da assinatura
+  -- (checkout.session.completed chegou antes e já a ligou) é a compra: o
+  -- plano do metadata vale, como antes.
   if v_resultado is null and p_tipo in ('checkout.session.completed', 'invoice.paid') then
     begin
       v_plan_id := nullif(p_dados->>'plan_id', '')::uuid;
     exception when others then
       v_plan_id := null;
     end;
-    if v_contract.status = 'ativa'
+    v_renovacao := p_tipo = 'invoice.paid'
+      and v_sub is not null
+      and v_contract.stripe_subscription_id is not distinct from v_sub
+      and v_contract.stripe_assinatura_encerrada_em is null
+      and coalesce(p_dados->>'motivo_da_fatura', '') <> 'subscription_create';
+    if not v_renovacao
+      and v_contract.status = 'ativa'
       and v_contract.plan_id is distinct from v_plan_id
       and public.fn_billing_periodo_pago_vigente(v_org) then
       v_resultado := 'divergente';
@@ -116694,7 +116712,9 @@ begin
     exception when others then
       v_plan_id := null;
     end;
-    select * into v_plano from public.billing_plans where id = v_plan_id;
+    -- Renovação da assinatura viva: o plano é o do CONTRATO (a troca do admin vale).
+    v_plano_efetivo := case when v_renovacao then v_contract.plan_id else v_plan_id end;
+    select * into v_plano from public.billing_plans where id = v_plano_efetivo;
     v_plano_existe := found;
 
     if v_invoice is null or v_invoice !~ '^in_[A-Za-z0-9]{1,128}$' or v_sub is null then
@@ -116732,7 +116752,7 @@ begin
       v_novo_status := case when v_novo_fim > now() then 'ativa' else v_contract.status end;
 
       update public.billing_contracts
-         set plan_id = v_plan_id,
+         set plan_id = v_plano_efetivo,
              cycle = v_ciclo,
              gateway = 'stripe',
              stripe_subscription_id = v_sub,
@@ -116752,9 +116772,9 @@ begin
       end if;
       insert into public.billing_contract_eventos (organization_id, contract_id, tipo, de, para, motivo, actor)
       values (v_org, v_contract.id, 'periodo', v_contract.current_period_end::text, v_novo_fim::text, 'stripe_invoice_paid', null);
-      if v_contract.plan_id is distinct from v_plan_id then
+      if v_contract.plan_id is distinct from v_plano_efetivo then
         insert into public.billing_contract_eventos (organization_id, contract_id, tipo, de, para, motivo, actor)
-        values (v_org, v_contract.id, 'plano', v_contract.plan_id::text, v_plan_id::text, 'stripe_invoice_paid', null);
+        values (v_org, v_contract.id, 'plano', v_contract.plan_id::text, v_plano_efetivo::text, 'stripe_invoice_paid', null);
       end if;
       if v_contract.cancel_at_period_end is distinct from v_cancel then
         insert into public.billing_contract_eventos (organization_id, contract_id, tipo, de, para, motivo, actor)
@@ -116763,6 +116783,11 @@ begin
 
       if v_contract.status = 'cancelada' and v_novo_status = 'ativa' then
         perform public.fn_billing_asaas_devolver_carencia(v_org, v_contract.id);
+      end if;
+
+      -- Renovou com o plano do contrato e o metadata diz outro: aviso, sem bloquear.
+      if v_renovacao and v_plan_id is distinct from v_contract.plan_id then
+        v_alarme := 'plano_do_metadata_diverge_do_contrato';
       end if;
 
       v_resultado := 'aplicado';
@@ -116812,7 +116837,7 @@ end;
 $$;
 
 comment on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) is
-  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente.';
+  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente, salvo na renovação da assinatura viva do próprio contrato (motivo_da_fatura diferente de subscription_create): ela estende o período e grava o pagamento mantendo o plan_id do contrato (a troca do admin vale), com o alarme plano_do_metadata_diverge_do_contrato quando o metadata diz outro plano.';
 
 revoke execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) to service_role;

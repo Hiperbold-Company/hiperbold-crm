@@ -1888,6 +1888,8 @@ export const AUDIT_ACTIONS = [
   "billing.stripe_assinatura_duplicada",
   // Stripe de outro plano paga por cima de período pago vigente (Pix anual, parcelado): o banco não troca o plano.
   "billing.stripe_troca_de_plano_recusada",
+  // Renovação da assinatura viva aplicada com o plano do contrato (trocado pelo admin), não o do metadata da Stripe.
+  "billing.stripe_plano_do_metadata_diverge",
   "billing.plan_usd_price_set",
 ] as const;
 

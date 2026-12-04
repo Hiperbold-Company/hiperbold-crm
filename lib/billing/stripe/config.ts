@@ -29,6 +29,14 @@ export function configDaStripePlanos(fonte: FonteDaConfigStripePlanos = env): Co
   return { habilitado: true, chave, modo, segredoDoWebhook: fonte.STRIPE_PLANOS_WEBHOOK_SECRET.trim() };
 }
 
+/**
+ * A configuração só pela chave, sem exigir `ENABLED`: o portal (trocar cartão, cancelar) de quem já
+ * assina segue aberto com a venda desligada (mesma decisão 18 do cancelar do Asaas).
+ */
+export function configDaChaveStripePlanos(fonte: FonteDaConfigStripePlanos = env): ConfigStripePlanos {
+  return configDaStripePlanos({ ...fonte, STRIPE_PLANOS_ENABLED: true });
+}
+
 /** O modo pela chave, sem exigir `ENABLED`: o webhook precisa autenticar mesmo com a venda desligada. */
 export function modoDaStripePlanos(fonte: FonteDaConfigStripePlanos = env): ModoDaChaveStripe | null {
   return modoDaChaveStripe(fonte.STRIPE_PLANOS_SECRET_KEY.trim());

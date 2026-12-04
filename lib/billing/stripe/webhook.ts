@@ -53,6 +53,8 @@ const faturaSchema = z.object({
   customer: id.nullish(),
   amount_paid: z.number().int().nullish(),
   currency: z.string().nullish(),
+  /** `subscription_create` = a primeira fatura (a compra); o resto é renovação ou ajuste. */
+  billing_reason: z.string().max(100).nullish(),
   parent: z
     .object({ subscription_details: z.object({ subscription: id.nullish() }).nullish() })
     .nullish(),
@@ -98,6 +100,8 @@ export interface DadosDoEvento {
   invoice_id?: string;
   valor_cents?: number;
   moeda?: string;
+  /** O `billing_reason` da fatura: `subscription_create` é a compra; outro (ou ausente) é renovação da assinatura. */
+  motivo_da_fatura?: string;
 }
 
 /** O que a assinatura relida diz, no formato de `fn_billing_stripe_aplicar_evento`. Pura. */
@@ -118,7 +122,11 @@ export function dadosDaAssinatura(a: AssinaturaDaStripe): DadosDoEvento {
 }
 
 /** De qual assinatura o evento fala (ponteiro), e o que da fatura entra no `invoice.paid`. Pura. */
-export function ponteirosDoEvento(e: EventoDaStripe): { subscription: string | null; customer: string | null; fatura?: { id: string; valorCents: number; moeda: string } } {
+export function ponteirosDoEvento(e: EventoDaStripe): {
+  subscription: string | null;
+  customer: string | null;
+  fatura?: { id: string; valorCents: number; moeda: string; motivo: string | null };
+} {
   if (e.tipo === "checkout.session.completed") {
     const s = sessaoSchema.safeParse(e.objeto);
     if (!s.success || s.data.mode !== "subscription") return { subscription: null, customer: null };
@@ -130,7 +138,12 @@ export function ponteirosDoEvento(e: EventoDaStripe): { subscription: string | n
     return {
       subscription: f.data.parent?.subscription_details?.subscription ?? null,
       customer: f.data.customer ?? null,
-      fatura: { id: f.data.id, valorCents: f.data.amount_paid ?? 0, moeda: (f.data.currency ?? "").toUpperCase() },
+      fatura: {
+        id: f.data.id,
+        valorCents: f.data.amount_paid ?? 0,
+        moeda: (f.data.currency ?? "").toUpperCase(),
+        motivo: f.data.billing_reason ?? null,
+      },
     };
   }
   if (e.tipo === "customer.subscription.updated" || e.tipo === "customer.subscription.deleted") {
@@ -185,18 +198,40 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
     if (p.customer && p.customer !== dados.customer) dados = { ...dados, customer: undefined };
   }
   if (e.tipo === "invoice.paid" && p.fatura) {
-    dados = { ...dados, invoice_id: p.fatura.id, valor_cents: p.fatura.valorCents, moeda: p.fatura.moeda };
+    dados = {
+      ...dados,
+      invoice_id: p.fatura.id,
+      valor_cents: p.fatura.valorCents,
+      moeda: p.fatura.moeda,
+      ...(p.fatura.motivo ? { motivo_da_fatura: p.fatura.motivo } : {}),
+    };
   }
   return deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode, ...dados });
 }
 
-/** Alarmes que pedem gente (Sentry + auditoria), nunca só log: dinheiro cobrado na Stripe sem efeito no contrato. */
-export const ALARMES_QUE_AVISAM = ["assinatura_duplicada", "troca_de_plano_com_periodo_vigente"] as const;
+/**
+ * Alarmes que pedem gente (Sentry + auditoria), nunca só log. `assinatura_duplicada` e
+ * `troca_de_plano_com_periodo_vigente` são dinheiro cobrado sem efeito no contrato (nível error);
+ * `plano_do_metadata_diverge_do_contrato` é a renovação aplicada com o plano do contrato, que o admin
+ * trocou, enquanto a assinatura na Stripe segue cobrando o preço do plano antigo (nível warning).
+ */
+export const ALARMES_QUE_AVISAM = [
+  "assinatura_duplicada",
+  "troca_de_plano_com_periodo_vigente",
+  "plano_do_metadata_diverge_do_contrato",
+] as const;
 
 const ACAO_DO_ALARME = {
   assinatura_duplicada: "billing.stripe_assinatura_duplicada",
   troca_de_plano_com_periodo_vigente: "billing.stripe_troca_de_plano_recusada",
+  plano_do_metadata_diverge_do_contrato: "billing.stripe_plano_do_metadata_diverge",
 } as const;
+
+const NIVEL_DO_ALARME: Record<(typeof ALARMES_QUE_AVISAM)[number], "warning" | "error"> = {
+  assinatura_duplicada: "error",
+  troca_de_plano_com_periodo_vigente: "error",
+  plano_do_metadata_diverge_do_contrato: "warning",
+};
 
 export interface AvisosDoDesfecho {
   /** Sentry.captureMessage (a rota injeta; nunca lança). */
@@ -206,7 +241,8 @@ export interface AvisosDoDesfecho {
       | "billing.stripe_event_applied"
       | "billing.stripe_event_ignored"
       | "billing.stripe_assinatura_duplicada"
-      | "billing.stripe_troca_de_plano_recusada";
+      | "billing.stripe_troca_de_plano_recusada"
+      | "billing.stripe_plano_do_metadata_diverge";
     organizationId: string | null;
     metadata: Record<string, unknown>;
   }) => Promise<void>;
@@ -242,7 +278,7 @@ export async function avisarDesfecho(
   }
   if (r.alarme && (ALARMES_QUE_AVISAM as readonly string[]).includes(r.alarme)) {
     avisos.capturar(`[stripe-planos] ${r.alarme}`, {
-      level: "error",
+      level: NIVEL_DO_ALARME[r.alarme as keyof typeof NIVEL_DO_ALARME],
       tags: { subsystem: "billing", provedor: "stripe", alarme: r.alarme },
       extra: { ...base, resultado: r.resultado, organization_id: r.organization_id },
     });
