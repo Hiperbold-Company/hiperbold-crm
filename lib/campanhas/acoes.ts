@@ -132,6 +132,13 @@ function recusaDeTransicao(de: StatusDaCampanha, para: StatusDaCampanha): Recusa
  * `conferirLegenda = false` só na RETOMADA (`paused → …`): a lista já foi
  * preparada e congelada, e quem passava do teto já saiu por `legenda_longa`.
  */
+// Só "ready" ainda não passou pela régua da legenda ao iniciar/agendar. Agendada ou pausada já
+// tem a lista congelada (ou é anterior à régua), e o cron promove a agendada sem conferir: barrar só
+// o clique em "Iniciar agora" seria incoerente.
+function listaAindaSemRegua(c: CampanhaCarregada): boolean {
+  return c.status === "ready";
+}
+
 function faltaParaEnviar(c: CampanhaCarregada, conferirLegenda = true): Recusa | null {
   if (c.message_mode === "template") {
     if ((c.provider_template_name ?? "").trim() === "" || (c.provider_template_language ?? "").trim() === "") {
@@ -338,7 +345,7 @@ export async function iniciarAcao(
   c: CampanhaCarregada,
   agora: Date,
 ): Promise<Desfecho<{ retomada: boolean }>> {
-  const recusa = recusaDeTransicao(c.status, "running") ?? faltaParaEnviar(c, c.status !== "paused");
+  const recusa = recusaDeTransicao(c.status, "running") ?? faltaParaEnviar(c, listaAindaSemRegua(c));
   if (recusa) return recusa;
   // O modelo pode ter sido pausado pela plataforma desde a preparação — e é
   // exatamente o motivo mais comum de uma campanha oficial ter parado sozinha.
@@ -385,7 +392,7 @@ export async function agendarAcao(
   quando: Date,
   agora: Date,
 ): Promise<Desfecho> {
-  const recusa = recusaDeTransicao(c.status, "scheduled") ?? faltaParaEnviar(c, c.status !== "paused");
+  const recusa = recusaDeTransicao(c.status, "scheduled") ?? faltaParaEnviar(c, listaAindaSemRegua(c));
   if (recusa) return recusa;
   if (quando.getTime() <= agora.getTime()) {
     return {

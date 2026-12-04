@@ -141,6 +141,13 @@ describe("ações × legenda com imagem (D-251)", () => {
     expect(updatePayloads[0]).toMatchObject({ status: "running" });
   });
 
+  it("⭐ INICIAR AGORA uma agendada (veio de pausa) com imagem e texto longo segue iniciando — o cron também não confere", async () => {
+    const updatePayloads: Record<string, unknown>[] = [];
+    const r = await iniciarAcao(fakeAdmin(updatePayloads) as never, comImagem("scheduled", "a".repeat(1500)), new Date());
+    expect(r).toMatchObject({ ok: true });
+    expect(updatePayloads[0]).toMatchObject({ status: "running" });
+  });
+
   it("⭐ RETOMAR com agenda (paused → scheduled) uma campanha com imagem e texto longo segue agendando", async () => {
     const updatePayloads: Record<string, unknown>[] = [];
     const agora = new Date("2026-12-04T12:00:00Z");
