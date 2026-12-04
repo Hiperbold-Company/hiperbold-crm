@@ -124,6 +124,24 @@ describe("LeadEnrichment — buscar dados da empresa", () => {
     expect(screen.queryByTestId("btn-buscar-dados-da-empresa")).toBeNull();
   });
 
+  it("⭐ não encontrado: diz quando pode tentar de novo e o botão fica desabilitado até lá", () => {
+    const depois = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
+    montar({ status: status({ pode_buscar: false, proxima_busca_em: depois }) });
+    expect(screen.getByTestId("enriquecimento-aviso").textContent).toContain("Não encontramos dados da empresa");
+    expect(screen.getByTestId("enriquecimento-aviso").textContent).toContain("Você pode tentar de novo em");
+    expect(screen.getByTestId("btn-buscar-dados-da-empresa")).toBeDisabled();
+    expect(screen.queryByText(/Busque setor, site/)).toBeNull();
+  });
+
+  it("não encontrado com a hora já vencida: o botão volta a funcionar", () => {
+    const antes = new Date(Date.now() - 60_000).toISOString();
+    const p = montar({ status: status({ pode_buscar: false, proxima_busca_em: antes }) });
+    const botao = screen.getByTestId("btn-buscar-dados-da-empresa");
+    expect(botao).not.toBeDisabled();
+    fireEvent.click(botao);
+    expect(p.onBuscar).toHaveBeenCalledTimes(1);
+  });
+
   it("⭐ erro da busca: mensagem e 'Tentar novamente' chama onBuscar", () => {
     const p = montar({ erroDaBusca: { codigo: "falhou" } });
     expect(screen.getByTestId("enriquecimento-aviso").textContent).toContain("Não foi possível buscar agora");

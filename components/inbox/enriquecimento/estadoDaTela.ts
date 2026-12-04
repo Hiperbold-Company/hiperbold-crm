@@ -37,6 +37,8 @@ export type EstadoDaTela =
   | { tipo: "sem_como_buscar"; motivo: MotivoSemBusca | null }
   | { tipo: "limite_org" }
   | { tipo: "limite_contato"; proxima_busca_em: string | null }
+  /** Uma busca paga rodou e não achou nada (registro fonte='nenhum'): espera a data. */
+  | { tipo: "nao_encontrado"; proxima_busca_em: string }
   | { tipo: "erro_da_busca" }
   | {
       tipo: "resultado";
@@ -75,6 +77,9 @@ export function estadoDaTela(e: EntradaDoEstado): EstadoDaTela {
   if (erro?.codigo === "falhou") return { tipo: "erro_da_busca" };
   if (status && !status.pode_buscar && status.motivo_sem_busca) {
     return { tipo: "sem_como_buscar", motivo: status.motivo_sem_busca };
+  }
+  if (status && !status.pode_buscar && status.proxima_busca_em) {
+    return { tipo: "nao_encontrado", proxima_busca_em: status.proxima_busca_em };
   }
   return { tipo: "vazio" };
 }

@@ -98,6 +98,20 @@ describe("estadoDaTela", () => {
     expect(estadoDaTela(base({ erroDaBusca: { codigo: "em_andamento" } })).tipo).toBe("buscando");
   });
 
+  it("⭐ busca paga que não achou nada: 'não encontrado' com a data, não o vazio", () => {
+    const e = estadoDaTela(
+      base({ status: status({ pode_buscar: false, proxima_busca_em: "2026-12-11T12:00:00.000Z" }) }),
+    );
+    expect(e).toMatchObject({ tipo: "nao_encontrado", proxima_busca_em: "2026-12-11T12:00:00.000Z" });
+  });
+
+  it("não encontrado, mas buscando de novo: buscando", () => {
+    const e = estadoDaTela(
+      base({ buscando: true, status: status({ pode_buscar: false, proxima_busca_em: "2026-12-11T12:00:00.000Z" }) }),
+    );
+    expect(e.tipo).toBe("buscando");
+  });
+
   describe("com resultado", () => {
     it("⭐ resultado com fonte, data e Atualizar", () => {
       const e = estadoDaTela(base({ enrichment: dados() }));
