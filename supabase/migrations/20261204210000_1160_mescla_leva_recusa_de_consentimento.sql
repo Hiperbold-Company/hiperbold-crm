@@ -382,14 +382,17 @@ begin
                  jsonb_typeof(q.valor) = 'object'
                    and coalesce(q.valor->'revoked_at', 'null'::jsonb)
                        not in ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb) as tem_revogacao,
-                 least(
-                   case when jsonb_typeof(q.valor) = 'object'
-                         and jsonb_typeof(q.valor->'declined_at') = 'string'
-                        then nullif(q.valor->>'declined_at', '') end,
-                   case when jsonb_typeof(q.valor) = 'object'
-                         and jsonb_typeof(q.valor->'revoked_at') = 'string'
-                        then nullif(q.valor->>'revoked_at', '') end
-                 ) as data_texto
+                 -- Com `declined_at` verdadeiro, a data é só a dele; `revoked_at`
+                 -- só entra como data quando não há `declined_at` verdadeiro.
+                 case
+                   when jsonb_typeof(q.valor) <> 'object' then null
+                   when coalesce(q.valor->'declined_at', 'null'::jsonb)
+                        not in ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb)
+                     then case when jsonb_typeof(q.valor->'declined_at') = 'string'
+                               then q.valor->>'declined_at' end
+                   when jsonb_typeof(q.valor->'revoked_at') = 'string'
+                     then nullif(q.valor->>'revoked_at', '')
+                 end as data_texto
             from (
               select e.key as chave, e.value as valor, 0 as origem,
                      v_principal.created_at as criado, v_principal.id as cid

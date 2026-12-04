@@ -285,6 +285,21 @@ describe("1160: a fusão leva a recusa de consentimento como o produto a grava",
     expect(sql(`select jsonb_typeof(consent) from public.contacts where id = '${b}';`)).toBe("object");
   });
 
+  it("revoked_at antigo não dá preferência a quem tem declined_at mais novo: fica a recusa de 2026-06 do principal", () => {
+    const [b, a] = [id(20, 1), id(20, 2)];
+    sql(`
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${b}', '${ORG}', 'Vera', '{"marketing": {"granted_at": null, "declined_at": "2026-06"}}'::jsonb);
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${a}', '${ORG}', 'Vera A', '{"marketing": {"granted_at": null, "declined_at": "2026-09", "revoked_at": "2026-01"}}'::jsonb);
+    `);
+    mesclar(b, [a]);
+    expect(recusaDeMarketing(b)).toBe("2026-06");
+    expect(
+      sql(`select coalesce(consent->'marketing'->>'revoked_at', '-') from public.contacts where id = '${b}';`),
+    ).toBe("-");
+  });
+
   it("outra organização: secundário de fora é recusado e nada muda; contato da outra org fica intacto", () => {
     const [b, estranho, vizinho] = [id(7, 1), id(7, 2), id(7, 3)];
     sql(`
