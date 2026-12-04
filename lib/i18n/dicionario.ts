@@ -42,6 +42,36 @@ import { TEXTOS_CADENCIAS_ORIGINAIS } from "./cadencias-originais";
 type Traducoes = Record<string, Partial<Record<Exclude<Idioma, "pt-BR">, string>>>;
 
 export const DICIONARIO: Traducoes = {
+  "Envie um arquivo .csv com cabeçalho — colunas reconhecidas: nome, telefone (sem DDI, vale +1), email, documento (número do documento), document_type (tipo: passaporte, carteira de motorista, ITIN…), nascimento, tags. Não envie SSN. Excel: use “Salvar como” → “CSV UTF-8”. Planilhas grandes são enviadas em lotes de 500 linhas, automaticamente.": { es: "Envíe un archivo .csv con encabezado — columnas reconocidas: nombre, teléfono (sin código de país, vale +1), email, documento (número del documento), document_type (tipo: pasaporte, licencia de conducir, ITIN…), nacimiento, tags. No envíe SSN. Excel: use “Guardar como” → “CSV UTF-8”. Las hojas grandes se envían en lotes de 500 filas, automáticamente." },
+  "Um lote ficou sem confirmação. Os totais de importados e já existentes podem não refletir o que foi gravado antes da falha. Confira os contatos antes de continuar.": { es: "Un lote quedó sin confirmación. Los totales de importados y existentes pueden no reflejar lo guardado antes del fallo. Revisa los contactos antes de continuar." },
+  "Esse lote pode ter entrado em parte. Confira o funil e importe um novo arquivo apenas com os negócios que faltam.": { es: "Este lote puede haberse importado parcialmente. Revisa el embudo e importa un archivo nuevo solo con los negocios que faltan." },
+  "Importação interrompida.": { es: "Importación interrumpida." },
+  "Ainda não enviadas: a partir da linha": { es: "Aún no enviadas: a partir de la fila" },
+  "A importação parou a partir da linha": { es: "La importación se detuvo a partir de la fila" },
+  "Resposta inesperada do servidor.": { es: "Respuesta inesperada del servidor." },
+  "O servidor não respondeu como esperado.": { es: "El servidor no respondió como se esperaba." },
+  "Uma linha da planilha é grande demais para importar. Reduza o conteúdo dela e tente novamente. Linha:": {
+    es: "Una fila de la hoja es demasiado grande para importar. Reduce su contenido e inténtalo de nuevo. Fila:",
+  },
+  "Um arquivo CSV com uma linha por lead. Os leads entram na primeira etapa aberta do funil escolhido. Planilhas grandes são enviadas em lotes de 500 linhas, automaticamente.": {
+    es: "Un archivo CSV con una fila por lead. Los leads entran en la primera etapa abierta del embudo elegido. Las hojas grandes se envían en lotes de 500 filas, automáticamente.",
+  },
+  "Parar depois deste lote": { es: "Detener después de este lote" },
+  "Recusado a partir da linha": { es: "Rechazado a partir de la fila" },
+  "as linhas anteriores já foram gravadas.": { es: "las filas anteriores ya se guardaron." },
+  "A importação parou no meio. Os lotes anteriores já foram gravados.": {
+    es: "La importación se detuvo a mitad. Los lotes anteriores ya se guardaron.",
+  },
+  "Envie um arquivo .csv com cabeçalho — colunas reconhecidas: nome, telefone, email, cpf, nascimento, tags. Excel: use “Salvar como” → “CSV UTF-8”. Planilhas grandes são enviadas em lotes de 500 linhas, automaticamente.": {
+    es: "Envía un archivo .csv con encabezado — columnas reconocidas: nombre, teléfono, email, cpf, nacimiento, tags. Excel: usa “Guardar como” → “CSV UTF-8”. Las hojas grandes se envían en lotes de 500 filas, automáticamente.",
+  },
+  "A importação parou no meio.": { es: "La importación se detuvo a mitad." },
+  "e mais": { es: "y" },
+  "— baixe a lista completa.": { es: "más — descarga la lista completa." },
+  "Baixar linhas com erro (.csv)": { es: "Descargar filas con error (.csv)" },
+  "Progresso da importação": { es: "Progreso de la importación" },
+  "Enviando lote": { es: "Enviando lote" },
+  "Lotes enviados:": { es: "Lotes enviados:" },
   // Tarefa e mensagem agendada que se repetem (migrations 1055 e 1056).
   "Esta conversa já tem 3 mensagens que se repetem. Cancele a repetição de uma antes de criar outra.": { es: "Esta conversación ya tiene 3 mensajes que se repiten. Cancela la repetición de uno antes de crear otro." },
   "Escolha pelo menos um dia da semana e um horário.": { es: "Elige al menos un día de la semana y un horario." },
