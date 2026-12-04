@@ -64,7 +64,7 @@
  */
 import { motivoDaRecusaDeDestino } from "@/lib/automation/destinos-internos-autorizados";
 
-import { ProspectingError } from "./provider";
+import { ProspectingError, sinalComPrazo, type OpcoesDaBusca, type OpcoesDaLeitura } from "./provider";
 import type { DadosDaExecucao, ProvedorDeBusca } from "./provedor";
 import type { SearchInput } from "./schema";
 
@@ -159,7 +159,7 @@ function estado(corpo: CorpoDoJob): string {
 async function pedir(
   url: string,
   caminho: string,
-  init?: { method?: string; body?: string },
+  init?: { method?: string; body?: string; sinal?: AbortSignal },
 ): Promise<Response> {
   let resposta: Response;
   try {
@@ -169,7 +169,7 @@ async function pedir(
       cache: "no-store",
       headers: { "Content-Type": "application/json" },
       body: init?.body,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: sinalComPrazo(TIMEOUT_MS, init?.sinal),
     });
   } catch {
     throw new ProspectingError(
@@ -194,8 +194,8 @@ interface CorpoDoJob {
   results?: unknown;
 }
 
-async function corpoDoJob(url: string, id: string): Promise<CorpoDoJob> {
-  const resposta = await pedir(url, `/api/v1/jobs/${encodeURIComponent(id)}`);
+async function corpoDoJob(url: string, id: string, sinal?: AbortSignal): Promise<CorpoDoJob> {
+  const resposta = await pedir(url, `/api/v1/jobs/${encodeURIComponent(id)}`, { sinal });
   const corpo = (await resposta.json()) as CorpoDoJob;
   if (typeof corpo?.job_id !== "string" || !corpo.job_id)
     throw new ProspectingError(
@@ -211,9 +211,10 @@ async function corpoDoJob(url: string, id: string): Promise<CorpoDoJob> {
  * (`ProvedorDeBusca`) só para não mudar a interface de quem despacha.
  */
 export const provedorLocalHttp: ProvedorDeBusca = {
-  async startSearch(_url, input: SearchInput): Promise<DadosDaExecucao> {
+  async startSearch(_url, input: SearchInput, opcoes: OpcoesDaBusca = {}): Promise<DadosDaExecucao> {
     const base = await baseDoEngineDaInstalacao();
     const resposta = await pedir(base, "/api/v1/scrape", {
+      sinal: opcoes.sinal,
       method: "POST",
       body: JSON.stringify({
         // A consulta inteira vai no keyword: o engine não geocodifica o texto de
@@ -239,9 +240,9 @@ export const provedorLocalHttp: ProvedorDeBusca = {
       usageTotalUsd: 0,
     };
   },
-  async readSearch(_url, id: string): Promise<DadosDaExecucao> {
+  async readSearch(_url, id: string, opcoes: OpcoesDaLeitura = {}): Promise<DadosDaExecucao> {
     const base = await baseDoEngineDaInstalacao();
-    const corpo = await corpoDoJob(base, id);
+    const corpo = await corpoDoJob(base, id, opcoes.sinal);
     return {
       id: corpo.job_id as string,
       status: estado(corpo),
@@ -251,9 +252,14 @@ export const provedorLocalHttp: ProvedorDeBusca = {
       usageTotalUsd: 0,
     };
   },
-  async readResults(_url, dataset: string, limit: number): Promise<Record<string, unknown>[]> {
+  async readResults(
+    _url,
+    dataset: string,
+    limit: number,
+    opcoes: OpcoesDaLeitura = {},
+  ): Promise<Record<string, unknown>[]> {
     const base = await baseDoEngineDaInstalacao();
-    const corpo = await corpoDoJob(base, dataset);
+    const corpo = await corpoDoJob(base, dataset, opcoes.sinal);
     const itens = Array.isArray(corpo.results) ? corpo.results : [];
     return itens
       .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")

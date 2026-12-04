@@ -1882,6 +1882,10 @@ export const AUDIT_ACTIONS = [
   // "Buscar dados da empresa" (migration 1150): o enriquecimento do contato foi colhido e gravado.
   // metadata: fonte, provedor, tokens de IA e se foi atualização (forçada ou não); nunca o dado.
   "contact.enrichment_collected",
+  // A busca que GASTOU (chamou o provedor ou o modelo) e não gravou dado: sem resultado, falha do
+  // provedor/site, gravação recusada (contato anonimizado no meio) ou erro ao gravar.
+  // metadata: motivo, o que foi chamado (provedor/modelo) e tokens; nunca o dado nem o contato.
+  "contact.enrichment_failed",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

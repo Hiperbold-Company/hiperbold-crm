@@ -108,6 +108,9 @@ export type DadosDoEnriquecimento = z.infer<typeof dadosDoEnriquecimentoSchema>;
 
 export type FonteDoEnriquecimento = "site" | "busca";
 
+/** `fonte` da linha que só registra uma tentativa paga sem resultado (sem dado para mostrar). */
+export const FONTE_SEM_RESULTADO = "nenhum";
+
 /**
  * Texto de terceiro (site, provedor) vira texto PURO e curto: sem tag, sem
  * link, sem quebra de linha, sem caractere de controle. É o que a tela mostra
@@ -145,6 +148,9 @@ export function redesDoHtml(html: string): string[] {
     if (url.pathname === "/" || url.pathname === "") continue;
     url.search = "";
     url.hash = "";
+    // O teto vale DEPOIS de normalizar: o `URL` codifica acento e espaço, e um href de 500
+    // caracteres pode sair com mais — o que reprovaria o schema de `socials` na gravação.
+    if (url.href.length > 500) continue;
     achadas.add(url.href);
     if (achadas.size >= 5) break;
   }
@@ -154,7 +160,13 @@ export function redesDoHtml(html: string): string[] {
 /** O primeiro `tel:` do site, só dígitos e `+`, entre 8 e 15 dígitos. */
 export function telefoneDoHtml(html: string): string | null {
   for (const m of html.matchAll(/href\s*=\s*["']tel:([^"']{4,40})["']/gi)) {
-    const bruto = decodeURIComponent(m[1]!.replace(/%(?![0-9a-f]{2})/gi, "%25"));
+    let bruto: string;
+    try {
+      bruto = decodeURIComponent(m[1]!.replace(/%(?![0-9a-f]{2})/gi, "%25"));
+    } catch {
+      // Sequência de bytes que não é UTF-8 (`%E0%A4%A`): o link é lixo, não derruba a leitura.
+      continue;
+    }
     const digitos = bruto.replace(/\D/g, "");
     if (digitos.length >= 8 && digitos.length <= 15) return `${bruto.trim().startsWith("+") ? "+" : ""}${digitos}`;
   }
@@ -191,11 +203,20 @@ export interface StatusDoEnriquecimento {
   pode_atualizar: boolean;
 }
 
-/** Quando o contato pode ser buscado de novo; `null` = já pode. */
-export function proximaBuscaEm(coletadoEm: string | null | undefined, agora: Date): string | null {
-  if (!coletadoEm) return null;
-  const t = Date.parse(coletadoEm);
-  if (!Number.isFinite(t)) return null;
+/**
+ * Quando o contato pode ser buscado de novo; `null` = já pode. Conta a partir da MAIS RECENTE
+ * entre a coleta e a última tentativa paga (`tentativa_em`), com ou sem resultado.
+ */
+export function proximaBuscaEm(
+  coletadoEm: string | null | undefined,
+  agora: Date,
+  tentativaEm?: string | null,
+): string | null {
+  const carimbos = [coletadoEm, tentativaEm]
+    .map((c) => (c ? Date.parse(c) : Number.NaN))
+    .filter((t) => Number.isFinite(t));
+  if (carimbos.length === 0) return null;
+  const t = Math.max(...carimbos);
   const proxima = t + DIAS_ENTRE_BUSCAS_DO_CONTATO * 86_400_000;
   return proxima > agora.getTime() ? new Date(proxima).toISOString() : null;
 }
@@ -204,14 +225,17 @@ export function proximaBuscaEm(coletadoEm: string | null | undefined, agora: Dat
 export function statusDoEnriquecimento(entrada: {
   caminhos: CaminhosDaBusca;
   temChaveDoProvedor: boolean;
+  /** Quando o dado VIGENTE foi colhido; `null` quando não há dado (nem que haja tentativa). */
   coletadoEm: string | null;
+  /** Última tentativa paga, com ou sem resultado: também arma o intervalo do contato. */
+  tentativaEm?: string | null;
   parcial: boolean;
   limiteOrgAtingido: boolean;
   gerenteOuAcima: boolean;
   agora: Date;
 }): StatusDoEnriquecimento {
   const temCaminho = entrada.caminhos.motivo === null;
-  const proxima = proximaBuscaEm(entrada.coletadoEm, entrada.agora);
+  const proxima = proximaBuscaEm(entrada.coletadoEm, entrada.agora, entrada.tentativaEm);
   const livre = temCaminho && !entrada.limiteOrgAtingido;
   return {
     pode_buscar: livre && proxima === null,

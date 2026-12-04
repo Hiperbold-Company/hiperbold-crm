@@ -63,7 +63,8 @@ export function lerResposta(texto: string): Omit<ResumoDaEmpresa, "tokens"> | nu
   };
 }
 
-export type Resumidor = (trecho: string) => Promise<ResumoDaEmpresa | null>;
+/** `aoGastar`: chamado imediatamente antes da chamada ao modelo (a que pode ser cobrada). */
+export type Resumidor = (trecho: string, opcoes?: { aoGastar?: () => void }) => Promise<ResumoDaEmpresa | null>;
 
 export function resumidorPeloModelo(
   pool: pg.Pool,
@@ -72,10 +73,11 @@ export function resumidorPeloModelo(
   contactId: string,
   chamar: typeof runModelCall = runModelCall,
 ): Resumidor {
-  return async (trecho) => {
+  return async (trecho, opcoes = {}) => {
     const entrada = trecho.slice(0, MAX_ENTRADA);
     if (!entrada.trim()) return null;
     try {
+      opcoes.aoGastar?.();
       const { result, usage } = await chamar(pool, cfg, {
         tenantId: org,
         // `leadId` é o que o seam grava em `llm_calls.contact_id`.

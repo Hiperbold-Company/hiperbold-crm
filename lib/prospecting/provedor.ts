@@ -49,6 +49,7 @@ import {
   readSearch as readSearchDaApify,
   startSearch as startSearchDaApify,
   type OpcoesDaBusca,
+  type OpcoesDaLeitura,
 } from "./provider";
 import { provedorLocalHttp, validarCredencialLocalHttp } from "./provedor-local-http";
 import { provedorScavio, validarCredencialScavio } from "./provedor-scavio";
@@ -72,8 +73,14 @@ export interface DadosDaExecucao {
 export interface ProvedorDeBusca {
   /** `opcoes.idioma`: o da organização (`idioma.ts`). Provedor que não o usa, ignora. */
   startSearch(chave: string, input: SearchInput, opcoes?: OpcoesDaBusca): Promise<DadosDaExecucao>;
-  readSearch(chave: string, id: string): Promise<DadosDaExecucao>;
-  readResults(chave: string, dataset: string, limit: number): Promise<Record<string, unknown>[]>;
+  /** `opcoes.sinal`: prazo de quem chama (o enriquecimento de contatos); ausente = só o teto da chamada. */
+  readSearch(chave: string, id: string, opcoes?: OpcoesDaLeitura): Promise<DadosDaExecucao>;
+  readResults(
+    chave: string,
+    dataset: string,
+    limit: number,
+    opcoes?: OpcoesDaLeitura,
+  ): Promise<Record<string, unknown>[]>;
 }
 
 /**

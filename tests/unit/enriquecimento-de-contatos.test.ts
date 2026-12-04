@@ -161,7 +161,7 @@ describe("serviço: escolha a/b/c", () => {
     );
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(lerSite).toHaveBeenCalledWith("acme.com.br", expect.any(Number));
+    expect(lerSite).toHaveBeenCalledWith("acme.com.br", expect.any(Number), expect.any(AbortSignal));
     expect(r).toMatchObject({ fonte: "site", provedor: null, custo_tokens: 130 });
     expect(r.dados).toMatchObject({
       name: "ACME Indústria", descricao: "Fabrica parafusos.", setor: "Indústria", category: "Indústria",
@@ -178,7 +178,7 @@ describe("serviço: escolha a/b/c", () => {
       { lerSite, buscador: b, resumir, prazo: prazo() },
     );
     expect(b.chamadas).toEqual(["ACME"]);
-    expect(lerSite).toHaveBeenCalledWith("https://acme.com.br/", expect.any(Number));
+    expect(lerSite).toHaveBeenCalledWith("https://acme.com.br/", expect.any(Number), expect.any(AbortSignal));
     expect(r.ok && r.fonte).toBe("busca");
     if (!r.ok) return;
     expect(r.provedor).toBe("scavio");
