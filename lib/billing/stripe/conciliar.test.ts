@@ -25,7 +25,10 @@ function assinatura(id: string, status: string): AssinaturaDaStripe {
 }
 
 /** Um banco em memória com o mesmo contrato da interface: contratos por organização. */
-function cenario(contratos: Record<string, { sub: string; pedido: boolean; encerrada: boolean }>, statusNaStripe: Record<string, string>) {
+function cenario(
+  contratos: Record<string, { sub: string; pedido: boolean; encerrada: boolean; falhas?: number }>,
+  statusNaStripe: Record<string, string>,
+) {
   const listar = vi.fn(async (_modo: string, _limite: number): Promise<CancelamentoPendente[]> =>
     Object.entries(contratos)
       .filter(([, c]) => c.pedido && !c.encerrada)
@@ -43,25 +46,31 @@ function cenario(contratos: Record<string, { sub: string; pedido: boolean; encer
     const c = contratos[org];
     return Boolean(c && c.sub === sub && c.pedido && !c.encerrada);
   });
-  const lerAssinatura = vi.fn(async (id: string) => {
+  const registrarFalha = vi.fn(async (org: string, sub: string) => {
+    const c = contratos[org];
+    if (!c || c.sub !== sub || !c.pedido || c.encerrada) return 0;
+    c.falhas = (c.falhas ?? 0) + 1;
+    return c.falhas;
+  });
+  const lerAssinatura = vi.fn(async (id: string, _tempoLimiteMs: number) => {
     const status = statusNaStripe[id];
     if (!status) throw new Error("resource_missing");
     return assinatura(id, status);
   });
-  const cancelarAssinatura = vi.fn(async (id: string) => {
+  const cancelarAssinatura = vi.fn(async (id: string, _tempoLimiteMs: number) => {
     statusNaStripe[id] = "canceled";
   });
   const auditar = vi.fn<DepsConciliarStripe["auditar"]>(async () => undefined);
   const alarmar = vi.fn<DepsConciliarStripe["alarmar"]>();
   const deps: DepsConciliarStripe = {
     modo: "teste",
-    db: { listarCancelamentosPendentes: listar, pedidoSegue, marcarCancelamentoFeito: marcar },
+    db: { listarCancelamentosPendentes: listar, pedidoSegue, marcarCancelamentoFeito: marcar, registrarFalha },
     lerAssinatura,
     cancelarAssinatura,
     auditar,
     alarmar,
   };
-  return { deps, listar, marcar, pedidoSegue, lerAssinatura, cancelarAssinatura, auditar, alarmar, contratos, statusNaStripe };
+  return { deps, listar, marcar, pedidoSegue, registrarFalha, lerAssinatura, cancelarAssinatura, auditar, alarmar, contratos, statusNaStripe };
 }
 
 describe("conciliarCancelamentosStripe", () => {
@@ -70,7 +79,7 @@ describe("conciliarCancelamentosStripe", () => {
     const r = await conciliarCancelamentosStripe(c.deps);
     expect(r).toEqual({ analisados: 1, cancelados: 1, jaEncerrados: 0, semPedido: 0, falhas: 0, cortadoPeloTempo: false });
     expect(c.listar).toHaveBeenCalledWith("teste", 50);
-    expect(c.cancelarAssinatura).toHaveBeenCalledWith("sub_a");
+    expect(c.cancelarAssinatura).toHaveBeenCalledWith("sub_a", expect.any(Number));
     expect(c.marcar).toHaveBeenCalledWith(ORG_A, "sub_a");
     expect(c.auditar).toHaveBeenCalledWith({
       organizationId: ORG_A,
@@ -100,7 +109,7 @@ describe("conciliarCancelamentosStripe", () => {
       { sub_a: "active", sub_b: "active" },
     );
     await conciliarCancelamentosStripe(c.deps);
-    expect(c.cancelarAssinatura.mock.calls).toEqual([["sub_a"]]);
+    expect(c.cancelarAssinatura.mock.calls.map((a) => a[0])).toEqual(["sub_a"]);
     expect(c.marcar.mock.calls).toEqual([[ORG_A, "sub_a"]]);
     expect(c.contratos[ORG_B]).toEqual({ sub: "sub_b", pedido: false, encerrada: false });
     expect(c.statusNaStripe.sub_b).toBe("active");
@@ -116,13 +125,54 @@ describe("conciliarCancelamentosStripe", () => {
     expect(c.auditar).not.toHaveBeenCalled();
   });
 
-  it("leitura da assinatura falha (404, outro modo): falha, nunca feito; nada fechado", async () => {
+  it("leitura da assinatura falha (404, outro modo): falha registrada, nunca feito; alarme UMA vez, na 3ª falha seguida", async () => {
     const c = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false } }, {});
-    const r = await conciliarCancelamentosStripe(c.deps);
-    expect(r).toMatchObject({ falhas: 1, cancelados: 0, jaEncerrados: 0 });
+    for (let rodada = 1; rodada <= 5; rodada++) {
+      const r = await conciliarCancelamentosStripe(c.deps);
+      expect(r).toMatchObject({ analisados: 1, falhas: 1, cancelados: 0, jaEncerrados: 0 });
+    }
+    expect(c.registrarFalha).toHaveBeenCalledTimes(5);
+    expect(c.contratos[ORG_A]!.falhas).toBe(5);
     expect(c.cancelarAssinatura).not.toHaveBeenCalled();
     expect(c.marcar).not.toHaveBeenCalled();
-    expect(c.alarmar).toHaveBeenCalledWith("stripe_conciliar_ler_assinatura_falhou", { organization_id: ORG_A });
+    expect(c.alarmar.mock.calls).toEqual([["stripe_conciliar_ler_assinatura_falhou", { organization_id: ORG_A, falhas_seguidas: 3 }]]);
+  });
+
+  it("assinatura que nunca se lê não trava as outras: a rodada segue para o contrato seguinte", async () => {
+    const c = cenario(
+      { [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false }, [ORG_B]: { sub: "sub_b", pedido: true, encerrada: false } },
+      { sub_b: "active" },
+    );
+    const r = await conciliarCancelamentosStripe(c.deps);
+    expect(r).toMatchObject({ analisados: 2, falhas: 1, cancelados: 1 });
+    expect(c.contratos[ORG_B]!.encerrada).toBe(true);
+  });
+
+  it("cada chamada à Stripe leva como limite o tempo que resta, e a rodada nunca passa do orçamento", async () => {
+    const c = cenario(
+      {
+        [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false },
+        [ORG_B]: { sub: "sub_b", pedido: true, encerrada: false },
+        "33333333-3333-4333-8333-333333333333": { sub: "sub_c", pedido: true, encerrada: false },
+      },
+      { sub_a: "active", sub_b: "active", sub_c: "active" },
+    );
+    let relogio = 0;
+    const limites: number[] = [];
+    // Uma Stripe lenta que nunca responde a tempo: cada chamada consome todo o limite que recebe e falha.
+    const lenta = async (_id: string, limite: number) => {
+      limites.push(limite);
+      relogio += Math.min(limite, 3_000);
+      throw new Error("timeout");
+    };
+    c.lerAssinatura.mockImplementation(lenta as never);
+    const r = await conciliarCancelamentosStripe({ ...c.deps, orcamentoMs: 5_000, agora: () => relogio });
+    expect(limites).toEqual([5_000, 2_000]);
+    expect(relogio).toBeLessThanOrEqual(5_000);
+    expect(r).toMatchObject({ cortadoPeloTempo: true, analisados: 2, falhas: 1 });
+    // A chamada cortada pelo prazo não conta como falha do contrato.
+    expect(c.registrarFalha).toHaveBeenCalledTimes(1);
+    expect(c.cancelarAssinatura).not.toHaveBeenCalled();
   });
 
   it("DELETE falha e a assinatura segue ativa: falha e fica para a próxima; DELETE falha mas a relida já está canceled: feito", async () => {
@@ -134,7 +184,7 @@ describe("conciliarCancelamentosStripe", () => {
     expect(c.marcar).not.toHaveBeenCalled();
     expect(c.contratos[ORG_A]!.encerrada).toBe(false);
 
-    c.cancelarAssinatura.mockImplementationOnce(async (id: string) => {
+    c.cancelarAssinatura.mockImplementationOnce(async (id: string, _t: number) => {
       c.statusNaStripe[id] = "canceled";
       throw new Error("timeout depois de cancelar");
     });
@@ -149,12 +199,12 @@ describe("conciliarCancelamentosStripe", () => {
     );
     let relogio = 0;
     c.cancelarAssinatura.mockImplementation(async (id: string) => {
-      relogio += 1_000; // uma Stripe lenta: cada DELETE leva 1 s
+      relogio += 1_500; // uma Stripe lenta: cada DELETE leva 1,5 s
       c.statusNaStripe[id] = "canceled";
     });
-    const r = await conciliarCancelamentosStripe({ ...c.deps, orcamentoMs: 1_000, agora: () => relogio });
+    const r = await conciliarCancelamentosStripe({ ...c.deps, orcamentoMs: 2_000, agora: () => relogio });
     expect(r).toMatchObject({ analisados: 1, cancelados: 1, cortadoPeloTempo: true });
-    expect(c.cancelarAssinatura.mock.calls).toEqual([["sub_a"]]);
+    expect(c.cancelarAssinatura.mock.calls.map((a) => a[0])).toEqual(["sub_a"]);
     expect(c.contratos[ORG_B]!.encerrada).toBe(false);
   });
 

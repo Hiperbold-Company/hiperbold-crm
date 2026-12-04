@@ -141,15 +141,24 @@ export interface DependenciasDoClienteStripe {
   agora?: () => number;
 }
 
+/**
+ * Limites de UMA chamada, para quem tem orçamento de tempo próprio (a conciliação). Sem eles valem os padrões
+ * (20 s por tentativa, 2 tentativas), que são os do webhook.
+ */
+export interface OpcoesDaChamadaStripe {
+  tempoLimiteMs?: number;
+  tentativas?: number;
+}
+
 export interface ClienteStripePlanos {
   criarCliente(dados: { organizationId: string; nome: string }, chaveDeIdempotencia: string): Promise<string>;
   criarSessaoDeCheckout(corpo: Record<string, unknown>, chaveDeIdempotencia: string): Promise<{ id: string; url: string }>;
   criarSessaoDoPortal(customer: string, urlDeVolta: string): Promise<string>;
-  lerAssinatura(id: string): Promise<AssinaturaDaStripe>;
+  lerAssinatura(id: string, opcoes?: OpcoesDaChamadaStripe): Promise<AssinaturaDaStripe>;
   lerCobranca(id: string): Promise<CobrancaDaStripe>;
   faturaDoPagamento(paymentIntent: string): Promise<string | null>;
   /** Cancela a assinatura na hora (`DELETE /subscriptions/{id}`): o corte do estorno total (D-086). */
-  cancelarAssinatura(id: string): Promise<void>;
+  cancelarAssinatura(id: string, opcoes?: OpcoesDaChamadaStripe): Promise<void>;
 }
 
 /** Link da Stripe que vira redirect: só https. Resposta adulterada com `javascript:` nunca chega à tela. */
@@ -168,7 +177,10 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
     caminho: string,
     corpo?: Record<string, unknown>,
     chaveDeIdempotencia?: string,
+    opcoes: OpcoesDaChamadaStripe = {},
   ): Promise<unknown> {
+    const tempoLimite = Math.max(1, Math.floor(opcoes.tempoLimiteMs ?? TEMPO_LIMITE_MS));
+    const tentativas = Math.max(1, Math.floor(opcoes.tentativas ?? TENTATIVAS));
     const headers: Record<string, string> = {
       authorization: `Bearer ${dep.chave}`,
       "stripe-version": STRIPE_VERSION,
@@ -187,7 +199,7 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
           headers,
           body,
           cache: "no-store",
-          signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
+          signal: AbortSignal.timeout(tempoLimite),
         });
         if (r.ok) {
           return await r.json().catch(() => {
@@ -199,7 +211,7 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
         if (e instanceof ErroDaStripePlanos) throw e;
         erro = new ErroDaStripePlanos(null, "sem_resposta", true);
       }
-      if (!(erro.transitorio && tentativa < TENTATIVAS)) throw erro;
+      if (!(erro.transitorio && tentativa < tentativas)) throw erro;
     }
   }
 
@@ -274,9 +286,9 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
       if (!url) throw new ErroDaStripePlanos(200, "resposta_invalida", false);
       return url;
     },
-    async lerAssinatura(id) {
+    async lerAssinatura(id, opcoes) {
       if (!/^sub_[A-Za-z0-9]{1,128}$/.test(id)) throw new ErroDaStripePlanos(null, "id_invalido", false);
-      return ler(assinaturaDaStripeSchema, await chamar("GET", `/subscriptions/${id}`));
+      return ler(assinaturaDaStripeSchema, await chamar("GET", `/subscriptions/${id}`, undefined, undefined, opcoes));
     },
     async lerCobranca(id) {
       if (!/^(ch|py)_[A-Za-z0-9]{1,128}$/.test(id)) throw new ErroDaStripePlanos(null, "id_invalido", false);
@@ -291,10 +303,10 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
       const fatura = r.data.find((p) => p.status === "paid")?.invoice ?? null;
       return fatura && /^in_[A-Za-z0-9]{1,128}$/.test(fatura) ? fatura : null;
     },
-    async cancelarAssinatura(id) {
+    async cancelarAssinatura(id, opcoes) {
       if (!/^sub_[A-Za-z0-9]{1,128}$/.test(id)) throw new ErroDaStripePlanos(null, "id_invalido", false);
       // Cancelamento imediato, sem fatura de acerto nem crédito proporcional (os padrões da Stripe).
-      await chamar("DELETE", `/subscriptions/${id}`);
+      await chamar("DELETE", `/subscriptions/${id}`, undefined, undefined, opcoes);
     },
   };
 }

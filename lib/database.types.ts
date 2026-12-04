@@ -3450,6 +3450,8 @@ export type Database = {
           stripe_assinatura_encerrada_em: string | null;
           stripe_cancelamento_evento_id: string | null;
           stripe_cancelamento_pedido_em: string | null;
+          stripe_cancelamento_tentativas: number;
+          stripe_cancelamento_ultima_tentativa_em: string | null;
           stripe_subscription_id: string | null;
           updated_at: string;
         };
@@ -3472,6 +3474,8 @@ export type Database = {
           stripe_assinatura_encerrada_em?: string | null;
           stripe_cancelamento_evento_id?: string | null;
           stripe_cancelamento_pedido_em?: string | null;
+          stripe_cancelamento_tentativas?: number;
+          stripe_cancelamento_ultima_tentativa_em?: string | null;
           stripe_subscription_id?: string | null;
           updated_at?: string;
         };
@@ -3493,6 +3497,8 @@ export type Database = {
           stripe_assinatura_encerrada_em?: string | null;
           stripe_cancelamento_evento_id?: string | null;
           stripe_cancelamento_pedido_em?: string | null;
+          stripe_cancelamento_tentativas?: number;
+          stripe_cancelamento_ultima_tentativa_em?: string | null;
           stripe_subscription_id?: string | null;
           updated_at?: string;
         };
@@ -18116,6 +18122,10 @@ export type Database = {
       fn_billing_stripe_marcar_cancelamento_feito: {
         Args: { p_org: string; p_sub: string };
         Returns: string;
+      };
+      fn_billing_stripe_registrar_falha_de_cancelamento: {
+        Args: { p_org: string; p_sub: string };
+        Returns: number;
       };
       fn_billing_stripe_vincular_cliente: {
         Args: { p_actor: string; p_customer: string; p_modo: string; p_org: string };

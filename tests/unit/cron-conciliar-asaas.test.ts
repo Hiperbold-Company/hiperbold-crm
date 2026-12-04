@@ -25,9 +25,35 @@ const info = vi.fn();
 const warn = vi.fn();
 const error = vi.fn();
 
-vi.mock("@/lib/env", () => ({
-  env: { INTERNAL_CRON_SECRET: "segredo-da-conciliacao-asaas", INTERNAL_SECRET: "" },
+// O passo da Stripe (lib/billing/stripe/conciliar-instalacao.ts) roda DE VERDADE: sem chave fica desligado; os
+// casos da Stripe ligam a chave e trocam só o cliente HTTP (fetch) e o banco (rpc do admin).
+const ENV = vi.hoisted(() => ({
+  INTERNAL_CRON_SECRET: "segredo-da-conciliacao-asaas",
+  INTERNAL_SECRET: "",
+  STRIPE_PLANOS_ENABLED: false,
+  STRIPE_PLANOS_SECRET_KEY: "",
+  STRIPE_PLANOS_WEBHOOK_SECRET: "",
 }));
+vi.mock("@/lib/env", () => ({ env: ENV }));
+
+const auditar = vi.fn();
+let espiaoDoTimeout: { mockRestore: () => void } | undefined;
+vi.mock("@/lib/audit", () => ({ audit: (...a: unknown[]) => auditar(...a) }));
+
+/** O banco do passo da Stripe: dois contratos com o pedido de cancelamento pendente. */
+const rpc = vi.fn(async (nome: string, _args: unknown) => {
+  if (nome === "fn_billing_stripe_cancelamentos_pendentes") {
+    return {
+      data: [
+        { organization_id: "11111111-1111-4111-8111-111111111111", stripe_subscription_id: "sub_lenta1" },
+        { organization_id: "22222222-2222-4222-8222-222222222222", stripe_subscription_id: "sub_lenta2" },
+      ],
+      error: null,
+    };
+  }
+  if (nome === "fn_billing_stripe_registrar_falha_de_cancelamento") return { data: 1, error: null };
+  return { data: null, error: { code: "XX000" } };
+});
 
 vi.mock("@/lib/logger", () => ({
   logger: {
@@ -39,7 +65,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ marcador: "admin-client-fake" }),
+  createAdminClient: () => ({ marcador: "admin-client-fake", rpc: (nome: string, args: unknown) => rpc(nome, args) }),
 }));
 
 const CONFIG_FAKE = {
@@ -69,11 +95,6 @@ vi.mock("@/lib/billing/asaas/cliente", () => ({
 vi.mock("@/lib/billing/asaas/conciliar", () => ({
   criarDbConciliarAsaasSobre: (admin: unknown) => ({ admin, marcador: "db-fake" }),
   conciliarAsaas: (...a: unknown[]) => conciliar(...a),
-}));
-
-const conciliarStripe = vi.fn(async (_requestId: string): Promise<Record<string, unknown>> => ({ habilitado: false }));
-vi.mock("@/lib/billing/stripe/conciliar-instalacao", () => ({
-  conciliarCancelamentosStripeDaInstalacao: (requestId: string) => conciliarStripe(requestId),
 }));
 
 import { GET } from "@/app/api/v1/cron/conciliar-asaas/route";
@@ -109,7 +130,13 @@ function chamar(segredo = SEGREDO): Promise<Response> {
 
 beforeEach(() => {
   conciliar.mockReset();
-  conciliarStripe.mockClear();
+  rpc.mockClear();
+  auditar.mockReset();
+  ENV.STRIPE_PLANOS_SECRET_KEY = "";
+  vi.unstubAllGlobals();
+  espiaoDoTimeout?.mockRestore();
+  espiaoDoTimeout = undefined;
+  vi.useRealTimers();
   info.mockReset();
   warn.mockReset();
   error.mockReset();
@@ -181,15 +208,62 @@ describe("GET /api/v1/cron/conciliar-asaas", () => {
     expect(error).toHaveBeenCalledTimes(1);
   });
 
-  it("passo da Stripe: roda antes do Asaas, sai no log e não muda a resposta; desligado não loga", async () => {
+  it("sem a chave da Stripe: o passo não toca banco nem rede", async () => {
     conciliar.mockResolvedValue(RESUMO_LIMPO);
-    conciliarStripe.mockResolvedValueOnce({ habilitado: true, analisados: 1, cancelados: 0, jaEncerrados: 0, semPedido: 0, falhas: 1 });
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    expect((await chamar()).status).toBe(200);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(conciliar).toHaveBeenCalledTimes(1);
+  });
+
+  it("Stripe lenta: o passo para no orçamento dele (40 s) e o Asaas roda depois, com a resposta igual", async () => {
+    ENV.STRIPE_PLANOS_SECRET_KEY = "sk_test_conciliacao";
+    conciliar.mockResolvedValue(RESUMO_LIMPO);
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-04T04:30:00Z") });
+    const inicio = Date.now();
+    // Cada GET levaria 30 s: a chamada dura o menor entre isso e o limite que o cliente pôs no sinal
+    // (AbortSignal.timeout), e cai por tempo esgotado.
+    const limites: number[] = [];
+    const timeoutReal = AbortSignal.timeout.bind(AbortSignal);
+    espiaoDoTimeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      limites.push(ms);
+      return timeoutReal(ms);
+    });
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => {
+      vi.setSystemTime(Date.now() + Math.min(30_000, limites.at(-1) ?? 30_000));
+      throw new DOMException("tempo esgotado", "TimeoutError");
+    });
+    vi.stubGlobal("fetch", fetch);
+
     const res = await chamar();
     expect(res.status).toBe(200);
     expect(((await res.json()) as { data: unknown }).data).toEqual(RESUMO_LIMPO);
-    expect(conciliarStripe).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]?.[0]).toBe("[conciliar-stripe] rodada com pendência");
-    expect(info).toHaveBeenCalledTimes(1);
+    // 1ª assinatura: 30 s e falha; 2ª: começa com 10 s de prazo e é cortada; nenhuma 3ª chamada nem nova tentativa.
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(limites).toEqual([40_000, 10_000]);
+    expect(Date.now() - inicio).toBeLessThanOrEqual(40_000);
+    expect(conciliar).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.find((c) => c[0] === "[conciliar-stripe] rodada com pendência")?.[1]).toMatchObject({
+      analisados: 2,
+      falhas: 1,
+      cortadoPeloTempo: true,
+    });
+  });
+
+  it("Stripe que lança (cliente HTTP quebrado) e banco que falha: o passo não derruba o Asaas", async () => {
+    ENV.STRIPE_PLANOS_SECRET_KEY = "sk_test_conciliacao";
+    conciliar.mockResolvedValue(RESUMO_LIMPO);
+    vi.stubGlobal("fetch", () => {
+      throw new TypeError("fetch quebrado");
+    });
+    rpc.mockImplementationOnce(async () => {
+      throw new Error("banco fora");
+    });
+    const res = await chamar();
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: unknown }).data).toEqual(RESUMO_LIMPO);
+    expect(conciliar).toHaveBeenCalledTimes(1);
   });
 });

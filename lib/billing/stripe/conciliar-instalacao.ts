@@ -42,6 +42,11 @@ export function criarDbConciliarStripeSobre(admin: ReturnType<typeof createAdmin
         data.stripe_assinatura_encerrada_em === null
       );
     },
+    async registrarFalha(organizationId, assinatura) {
+      const { data, error } = await admin.rpc("fn_billing_stripe_registrar_falha_de_cancelamento", { p_org: organizationId, p_sub: assinatura });
+      if (error) throw new Error(`fn_billing_stripe_registrar_falha_de_cancelamento: ${error.code ?? ""}`);
+      return typeof data === "number" ? data : 0;
+    },
     async marcarCancelamentoFeito(organizationId, assinatura) {
       const { data, error } = await admin.rpc("fn_billing_stripe_marcar_cancelamento_feito", { p_org: organizationId, p_sub: assinatura });
       if (error) throw new Error(`fn_billing_stripe_marcar_cancelamento_feito: ${error.code ?? ""}`);
@@ -60,8 +65,9 @@ export async function conciliarCancelamentosStripeDaInstalacao(requestId: string
     const resumo = await conciliarCancelamentosStripe({
       modo: config.modo,
       db: criarDbConciliarStripeSobre(admin),
-      lerAssinatura: (id) => cliente.lerAssinatura(id),
-      cancelarAssinatura: (id) => cliente.cancelarAssinatura(id),
+      // Uma tentativa só, com o tempo que resta no orçamento da rodada (o webhook segue com os padrões do cliente).
+      lerAssinatura: (id, tempoLimiteMs) => cliente.lerAssinatura(id, { tempoLimiteMs, tentativas: 1 }),
+      cancelarAssinatura: (id, tempoLimiteMs) => cliente.cancelarAssinatura(id, { tempoLimiteMs, tentativas: 1 }),
       auditar: async ({ organizationId, metadata }) => {
         await audit({
           action: "billing.stripe_corte_por_estorno",

@@ -251,4 +251,14 @@ describe("cancelarAssinatura: o corte do estorno total (D-086)", () => {
     await expect(c.cancelarAssinatura("cus_1")).rejects.toBeInstanceOf(ErroDaStripePlanos);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it("falha transitória: o padrão (webhook) tenta 2 vezes; com tentativas: 1 (conciliação) tenta uma só", async () => {
+    const fetch = vi.fn(async () => resposta(503, { error: { code: "api_error" } })) as unknown as typeof globalThis.fetch;
+    const c = criarClienteStripePlanos({ chave: novaChave(), fetch });
+    await expect(c.cancelarAssinatura("sub_1abc")).rejects.toBeInstanceOf(ErroDaStripePlanos);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await expect(c.cancelarAssinatura("sub_1abc", { tentativas: 1, tempoLimiteMs: 5_000 })).rejects.toBeInstanceOf(ErroDaStripePlanos);
+    await expect(c.lerAssinatura("sub_1abc", { tentativas: 1, tempoLimiteMs: 5_000 })).rejects.toBeInstanceOf(ErroDaStripePlanos);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
 });
