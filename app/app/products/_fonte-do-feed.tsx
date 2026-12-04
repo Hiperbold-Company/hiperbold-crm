@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirmar } from "@/components/ui/confirmar";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
+import { useMarcaDoCatalogo } from "@/lib/redesign/catalogo";
 import { copyToClipboard } from "@/lib/clipboard";
 import type { FonteDoFeedNaTela } from "@/lib/catalogo/fonte-do-feed";
 import { CircleNotch, Copy, LinkIcon } from "@/lib/ui/icons";
@@ -47,6 +48,7 @@ function estadoDoSelo(fonte: FonteDoFeedNaTela | null): "em_dia" | "falhou" | "s
  */
 export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | null; podeEditar: boolean }) {
   const t = useT();
+  const rd = useMarcaDoCatalogo();
   const router = useRouter();
   const { confirmar } = useConfirmar();
   const [url, setUrl] = React.useState(podeEditar ? (fonte?.url ?? "") : "");
@@ -116,31 +118,32 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
   const ocupado = acao !== null;
 
   return (
-    <section className="mb-6 rounded-lg border p-4 text-sm" data-testid="fonte-do-feed" aria-labelledby="titulo-do-feed">
+    <section className="mb-6 rounded-lg border p-4 text-sm" data-testid="fonte-do-feed" data-rd-catalogo={rd("feed")} aria-labelledby="titulo-do-feed">
       <div className="flex items-start justify-between gap-2">
-        <h2 id="titulo-do-feed" className="font-medium">
+        <h2 id="titulo-do-feed" className="font-medium" data-rd-catalogo={rd("feed-titulo")}>
           {t("Catálogo por feed")}
         </h2>
         <Badge
           variant={selo === "em_dia" ? "success" : selo === "falhou" ? "error" : "neutral"}
           data-testid="selo-do-feed"
+          data-rd-catalogo={rd("feed-selo")}
           data-estado={selo}
         >
           {selo === "em_dia" ? t("Em dia") : selo === "falhou" ? t("Falhou") : t("Sem feed")}
         </Badge>
       </div>
-      <p className="mt-1 text-muted-foreground">
+      <p className="mt-1 text-muted-foreground" data-rd-catalogo={rd("feed-texto")}>
         {t(
           "O sistema de estoque da revenda publica a lista de produtos num endereço, e o catálogo acompanha sozinho a cada 2 horas. Produto que sai do feed é desativado, nunca apagado.",
         )}
       </p>
 
       {fonte ? (
-        <dl className="mt-3 space-y-2" data-testid="estado-do-feed">
+        <dl className="mt-3 space-y-2" data-testid="estado-do-feed" data-rd-catalogo={rd("feed-dados")}>
           <div>
             <dt className="text-muted-foreground">{t("Endereço do feed")}</dt>
             <dd className="flex min-w-0 items-center gap-2">
-              <span className="min-w-0 truncate font-mono" title={fonte.url} data-testid="endereco-do-feed">
+              <span className="min-w-0 truncate font-mono" title={fonte.url} data-testid="endereco-do-feed" data-rd-catalogo={rd("feed-endereco")}>
                 {fonte.url}
               </span>
               {podeEditar ? (
@@ -162,14 +165,14 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
             <dt className="text-muted-foreground">{t("Última sincronização")}</dt>
             <dd>
               {fonte.ultimaLeitura ? (
-                <span title={fonte.ultimaLeitura} data-testid="ultima-leitura-do-feed">
+                <span title={fonte.ultimaLeitura} data-testid="ultima-leitura-do-feed" data-rd-catalogo={rd("feed-ultima")}>
                   {fonte.ultimaLeituraRelativa ?? fonte.ultimaLeitura}
                 </span>
               ) : (
                 t("ainda não leu")
               )}
               {fonte.resumo ? (
-                <p className="mt-1" data-testid="resumo-do-feed">
+                <p className="mt-1" data-testid="resumo-do-feed" data-rd-catalogo={rd("feed-contagens")}>
                   <span className="font-semibold">{fonte.resumo.criados}</span> {t("novos")} ·{" "}
                   <span className="font-semibold">{fonte.resumo.atualizados}</span> {t("atualizados")} ·{" "}
                   <span className="font-semibold">{fonte.resumo.desativados}</span> {t("desativados")} ·{" "}
@@ -182,7 +185,7 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
             </dd>
           </div>
           {fonte.falhasSeguidas > 0 ? (
-            <div className="rounded-md bg-destructive/10 p-2 text-destructive" role="alert" data-testid="falha-do-feed">
+            <div className="rounded-md bg-destructive/10 p-2 text-destructive" role="alert" data-testid="falha-do-feed" data-rd-catalogo={rd("feed-falha")}>
               <p>
                 {t("A leitura do feed falhou {n} vez(es) seguida(s). Nada foi desativado por causa disso.").replace(
                   "{n}",
@@ -198,7 +201,7 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
           ) : null}
         </dl>
       ) : (
-        <div className="mt-3 flex items-center gap-2 text-muted-foreground" data-testid="sem-feed">
+        <div className="mt-3 flex items-center gap-2 text-muted-foreground" data-testid="sem-feed" data-rd-catalogo={rd("feed-vazio")}>
           <LinkIcon aria-hidden />
           <div>
             <p>{t("Nenhum feed cadastrado nesta empresa.")}</p>
@@ -208,7 +211,7 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
       )}
 
       {podeEditar ? (
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" data-testid="acoes-do-feed">
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center" data-testid="acoes-do-feed" data-rd-catalogo={rd("feed-acoes")}>
           <input
             value={url}
             onChange={(e) => {
@@ -220,6 +223,7 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
             aria-label={t("Endereço do feed")}
             className="h-9 w-full rounded-md border px-3 sm:max-w-md"
             data-testid="url-do-feed"
+            data-rd-catalogo={rd("feed-campo")}
           />
           <select
             value={formato}
@@ -231,6 +235,7 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
             aria-label={t("Formato do feed")}
             className="h-9 rounded-md border px-2"
             data-testid="formato-do-feed"
+            data-rd-catalogo={rd("feed-campo")}
           >
             <option value="json">JSON</option>
             <option value="csv">CSV</option>
@@ -273,19 +278,19 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
       ) : null}
 
       {erroDaConferencia ? (
-        <p className="mt-2 text-destructive" role="alert" data-testid="erro-da-conferencia-do-feed">
+        <p className="mt-2 text-destructive" role="alert" data-testid="erro-da-conferencia-do-feed" data-rd-catalogo={rd("feed-erro")}>
           {erroDaConferencia}
         </p>
       ) : null}
       {conferido ? (
-        <p className="mt-2 rounded-md bg-muted p-2 text-muted-foreground" data-testid="plano-do-feed">
+        <p className="mt-2 rounded-md bg-muted p-2 text-muted-foreground" data-testid="plano-do-feed" data-rd-catalogo={rd("feed-previa")}>
           {t("Se sincronizar agora:")} {conferido.criar} {t("novos")} · {conferido.atualizar} {t("atualizados")} ·{" "}
           {conferido.desativar} {t("desativados")} · {conferido.inalterados} {t("sem mudança")} · {conferido.erros}{" "}
           {t("com erro")}
         </p>
       ) : null}
       {conferido?.recusa ? (
-        <p className="mt-2 rounded-md bg-destructive/10 p-2 text-destructive" role="alert" data-testid="recusa-do-feed">
+        <p className="mt-2 rounded-md bg-destructive/10 p-2 text-destructive" role="alert" data-testid="recusa-do-feed" data-rd-catalogo={rd("feed-recusa")}>
           {t("Esta leitura não será aplicada:")} {conferido.recusa}
         </p>
       ) : null}
