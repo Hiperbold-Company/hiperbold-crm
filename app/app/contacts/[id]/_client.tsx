@@ -54,6 +54,9 @@ import { TimelineView } from "@/components/contacts/TimelineView";
 import { EditContactDialog } from "@/components/contacts/EditContactDialog";
 import { JuntarComOutraFicha } from "@/components/contacts/JuntarComOutraFicha";
 import { CartaoDaCarteira } from "@/components/contacts/CartaoDaCarteira";
+import { LeadEnrichment } from "@/components/inbox/LeadEnrichment";
+import { useBuscarDadosDaEmpresa } from "@/hooks/contacts/useBuscarDadosDaEmpresa";
+import { useResumoDaEmpresa } from "@/hooks/contacts/useResumoDaEmpresa";
 import { AnonymizeDialog } from "@/components/contacts/AnonymizeDialog";
 import { PropostasDeDado } from "@/components/contacts/PropostasDeDado";
 import { RoteirosDoContato } from "@/components/contacts/RoteirosDoContato";
@@ -210,6 +213,15 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   const vocabularioDeEtiquetas = useContactTagVocabulary(activeOrg?.orgId ?? null);
   const canonicalTags = canonicalTagsDoFunil(pipelineQuery.data?.pipeline.settings ?? null);
   const [editOpen, setEditOpen] = useState(false);
+  // "Sobre a empresa" (buscar dados da empresa): os hooks ficam antes dos early
+  // returns. Contato anonimizado não lê nem mostra o bloco.
+  const resumoDaEmpresa = useResumoDaEmpresa(contactId, q.data ? !q.data.data.is_anonymized : false);
+  const buscaDaEmpresa = useBuscarDadosDaEmpresa({
+    contactId,
+    onSucesso: () => void resumoDaEmpresa.refetch(),
+    onReler: () => void resumoDaEmpresa.refetch(),
+    temDado: Boolean(resumoDaEmpresa.data?.enrichment),
+  });
   const [anonOpen, setAnonOpen] = useState(false);
   // Juntar com outra ficha (spec 31, PR A): gestor, mesmo gate da fusão. Fica
   // antes dos early returns pelo mesmo motivo dos hooks acima.
@@ -919,6 +931,38 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
               ) : (
                 <CartaoDaCarteira contactId={contactId} />
               )}
+            </div>
+          )}
+          {!contact.is_anonymized && (
+            <div className="mt-4">
+              <Card className="min-w-0 p-4" data-rd-contatos={rd("cartao")}>
+                <LeadEnrichment
+                  data={resumoDaEmpresa.data?.enrichment ?? null}
+                  loading={resumoDaEmpresa.isLoading}
+                  error={resumoDaEmpresa.isError || Boolean(resumoDaEmpresa.data?.enrichment_error)}
+                  onRetry={() => void resumoDaEmpresa.refetch()}
+                  sobrescritaVocabulario={resumoDaEmpresa.data?.personalizacao?.vocabulario ?? null}
+                  status={resumoDaEmpresa.data?.enriquecimento_status ?? null}
+                  buscando={buscaDaEmpresa.buscando}
+                  erroDaBusca={buscaDaEmpresa.erroDaBusca}
+                  onBuscar={
+                    user.support?.access_mode === "support_readonly" || !roleAtLeast(activeOrg?.role, "agent")
+                      ? undefined
+                      : () => void buscaDaEmpresa.buscar()
+                  }
+                  onAtualizar={
+                    user.support?.access_mode === "support_readonly" || !roleAtLeast(activeOrg?.role, "agent")
+                      ? undefined
+                      : () =>
+                          void buscaDaEmpresa.buscar(
+                            // Forçar antes dos 7 dias é só de gerente; os outros pedem a busca comum.
+                            roleAtLeast(activeOrg?.role, "manager") ? { atualizar: true } : undefined,
+                          )
+                  }
+                  podeConfigurarChave={roleAtLeast(activeOrg?.role, "manager")}
+                  onde="ficha"
+                />
+              </Card>
             </div>
           )}
           <div className="mt-4">
