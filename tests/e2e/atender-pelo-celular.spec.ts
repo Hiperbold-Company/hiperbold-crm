@@ -315,7 +315,7 @@ test.describe("atender pelo celular", () => {
       { nome: "Tags do contato", local: ficha.getByRole("button", { name: "Tags do contato", exact: true }), largura: false },
       { nome: "Tags só desta conversa", local: soDaConversa, largura: false },
       { nome: "Novo negócio", local: ficha.getByRole("button", { name: "Novo negócio", exact: true }), largura: false },
-      { nome: "Ver contato", local: ficha.getByRole("link", { name: "Ver contato" }), largura: false },
+      { nome: "Ver contato", local: ficha.getByRole("button", { name: "Ver contato" }), largura: false },
       { nome: "Adicionar tag", local: ficha.getByRole("button", { name: "Adicionar tag", exact: true }), largura: true },
       { nome: "Nova tag…", local: ficha.getByPlaceholder("Nova tag…"), largura: false },
     ];

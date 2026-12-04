@@ -2850,13 +2850,15 @@
   background: var(--color-surface-elevated);
   color: var(--color-text);
 }
-[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a {
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a,
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > [data-testid="ver-contato"] {
   border-color: var(--color-border-strong);
   background: transparent;
   color: var(--color-text);
   font-weight: 600;
 }
-[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a:hover {
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a:hover,
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > [data-testid="ver-contato"]:hover {
   background: var(--color-surface-elevated);
 }
 /* 13px do protótipo nas peças da ficha (o TSX usa a escala: text-xs). */

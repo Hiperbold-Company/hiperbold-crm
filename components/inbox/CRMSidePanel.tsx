@@ -37,6 +37,7 @@ import { soChavesAlteradas } from "@/lib/leads/custom-fields-so-diff";
 import { rotuloDaRecorrencia } from "@/lib/leads/valor-recorrente";
 import { ContactTagsEditor } from "./ContactTagsEditor";
 import { TarefasDaDemanda } from "./TarefasDaDemanda";
+import { PainelDoContato } from "./PainelDoContato";
 import { FollowupDoContato } from "./FollowupDoContato";
 import { DialogoDosModulos } from "./DialogoDosModulos";
 import {
@@ -1002,6 +1003,8 @@ export function CRMSidePanel({
    * clique ter efeito imediato sem esperar a próxima carga do Inbox.
    */
   const [modulos, setModulos] = useState<ModuloDaLateral[]>(() => modulosIniciais ?? modulosPadrao());
+  // "Ver contato" abre a ficha num painel dentro da conversa (patch 2.10.x).
+  const [painelDoContatoAberto, setPainelDoContatoAberto] = useState(false);
 
   const [tagEditorOpen, setTagEditorOpen] = useState(false);
   const [leadDialogOpen, setLeadDialogOpen] = useState(false);
@@ -1302,8 +1305,8 @@ export function CRMSidePanel({
                oculta no "Personalizar lateral". */
             <div className="flex flex-wrap justify-center gap-1.5 pt-1" data-rd-chat={rd("contato-acoes")}>
               {contactId && (
-                <Button asChild size="sm" variant="outline" className="h-11 px-3 text-xs lg:h-8">
-                  <Link href={`/app/contacts/${contactId}`}>{t("Ver contato")}</Link>
+                <Button size="sm" variant="outline" className="h-11 px-3 text-xs lg:h-8" data-testid="ver-contato" onClick={() => setPainelDoContatoAberto(true)}>
+                  {t("Ver contato")}
                 </Button>
               )}
               {contactId && conversation ? (
@@ -1318,11 +1321,9 @@ export function CRMSidePanel({
             {contactId&&conversation?<Link className="underline" href={`/app/agenda?contato=${contactId}&conversa=${conversation.id}`}>{t("Marcar compromisso")}</Link>:null}
             {botaoNovoNegocio}
             {contactId && (
-              <Button asChild size="sm" variant="ghost" className="h-11 px-2 text-xs lg:h-7">
-                <Link href={`/app/contacts/${contactId}`}>
-                  {t("Ver contato")}
-                  <ArrowRight size={12} className="ml-1" weight="regular" aria-hidden />
-                </Link>
+              <Button size="sm" variant="ghost" className="h-11 px-2 text-xs lg:h-7" data-testid="ver-contato" onClick={() => setPainelDoContatoAberto(true)}>
+                {t("Ver contato")}
+                <ArrowRight size={12} className="ml-1" weight="regular" aria-hidden />
               </Button>
             )}
           </div>
@@ -1729,6 +1730,19 @@ export function CRMSidePanel({
           <span aria-hidden />
         )}
       </div>
+
+      {contactId && (
+        <PainelDoContato
+          contactId={contactId}
+          nome={displayName}
+          aberto={painelDoContatoAberto}
+          onAbertoChange={(aberto) => {
+            setPainelDoContatoAberto(aberto);
+            // O que se editou na ficha volta para a lateral ao fechar.
+            if (!aberto) recarregar();
+          }}
+        />
+      )}
 
       {/* Montado sempre, fora da ordem: o botão que o abre mora no módulo
           Contato, e ele não pode depender de outro módulo estar visível. */}
