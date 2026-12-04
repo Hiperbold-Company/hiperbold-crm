@@ -12714,5 +12714,17 @@
   "Essa imagem não é desta campanha.": "Bu görsel bu kampanyaya ait değil.",
   "Esta campanha não tem imagem.": "Bu kampanyanın görseli yok.",
   "Não foi possível carregar a imagem.": "Görsel yüklenemedi.",
-  "A imagem não foi encontrada. Envie a imagem de novo.": "Görsel bulunamadı. Görseli yeniden yükleyin."
+  "A imagem não foi encontrada. Envie a imagem de novo.": "Görsel bulunamadı. Görseli yeniden yükleyin.",
+  "Como a pessoa vai ver": "Kişi bunu nasıl görecek",
+  "Maria Silva": "Ayşe Yılmaz",
+  "Imagem da mensagem": "Mesaj görseli",
+  "A mensagem aparece aqui enquanto você escreve.": "Mesaj siz yazdıkça burada görünür.",
+  "Exemplo com um nome fictício. A saudação segue a hora do envio.": "Hayali bir adla örnek. Selamlama gönderim saatine göre değişir.",
+  "A campanha foi criada, mas a imagem não foi salva. Escolha a imagem de novo e salve as alterações.": "Kampanya oluşturuldu ancak görsel kaydedilmedi. Görseli yeniden seçip değişiklikleri kaydedin.",
+  "Sair sem salvar?": "Kaydetmeden çıkılsın mı?",
+  "As alterações desta campanha ainda não foram salvas e serão perdidas.": "Bu kampanyadaki değişiklikler henüz kaydedilmedi ve kaybolacak.",
+  "Continuar editando": "Düzenlemeye devam et",
+  "Sair sem salvar": "Kaydetmeden çık",
+  "Há alterações não salvas nesta campanha. Sair mesmo assim?": "Bu kampanyada kaydedilmemiş değişiklikler var. Yine de çıkılsın mı?",
+  "A janela precisa terminar depois de começar.": "Zaman aralığı başladıktan sonra bitmeli."
 }

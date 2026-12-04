@@ -7868,5 +7868,17 @@
   "Essa imagem não é desta campanha.": "该图片不属于此活动。",
   "Esta campanha não tem imagem.": "此活动没有图片。",
   "Não foi possível carregar a imagem.": "无法加载图片。",
-  "A imagem não foi encontrada. Envie a imagem de novo.": "未找到图片，请重新上传。"
+  "A imagem não foi encontrada. Envie a imagem de novo.": "未找到图片，请重新上传。",
+  "Como a pessoa vai ver": "对方看到的样子",
+  "Maria Silva": "王芳",
+  "Imagem da mensagem": "消息图片",
+  "A mensagem aparece aqui enquanto você escreve.": "你输入时，消息会显示在这里。",
+  "Exemplo com um nome fictício. A saudação segue a hora do envio.": "示例使用虚构姓名。问候语按发送时间而定。",
+  "A campanha foi criada, mas a imagem não foi salva. Escolha a imagem de novo e salve as alterações.": "活动已创建，但图片未保存。请重新选择图片并保存更改。",
+  "Sair sem salvar?": "不保存就离开？",
+  "As alterações desta campanha ainda não foram salvas e serão perdidas.": "此活动的更改尚未保存，将会丢失。",
+  "Continuar editando": "继续编辑",
+  "Sair sem salvar": "不保存离开",
+  "Há alterações não salvas nesta campanha. Sair mesmo assim?": "此活动有未保存的更改。仍要离开吗？",
+  "A janela precisa terminar depois de começar.": "时间窗口的结束时间必须晚于开始时间。"
 }

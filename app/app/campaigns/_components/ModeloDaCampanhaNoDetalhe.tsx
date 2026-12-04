@@ -7,9 +7,16 @@ import { PreviaDoModelo } from "@/components/channels/PreviaDoModelo";
 import { useModelosDaCampanha, type CampanhaDetalhada } from "@/hooks/campanhas/useCampanhas";
 import { useT } from "@/hooks/i18n/useT";
 
-import { ROTULO_DA_CATEGORIA, ROTULO_DA_ORIGEM, previaDaEscolha } from "./ModeloDaCampanha";
+import { ROTULO_DA_CATEGORIA, ROTULO_DA_ORIGEM, previaDoModeloComImagem } from "./ModeloDaCampanha";
 
-export function ModeloDaCampanhaNoDetalhe({ campanha }: { campanha: CampanhaDetalhada }) {
+export function ModeloDaCampanhaNoDetalhe({
+  campanha,
+  imagemUrl = null,
+}: {
+  campanha: CampanhaDetalhada;
+  /** A imagem ligada à campanha (URL assinada): ocupa o cabeçalho de imagem do modelo. */
+  imagemUrl?: string | null;
+}) {
   const t = useT();
   const doCanal = useModelosDaCampanha(campanha.channel_session_id);
   const nome = campanha.provider_template_name ?? "";
@@ -51,7 +58,7 @@ export function ModeloDaCampanhaNoDetalhe({ campanha }: { campanha: CampanhaDeta
           })}
         </ul>
       )}
-      {modelo && <PreviaDoModelo previa={previaDaEscolha(modelo, variaveis, t)} tom="neutro" />}
+      {modelo && <PreviaDoModelo previa={previaDoModeloComImagem(modelo, variaveis, t, imagemUrl)} tom="neutro" />}
     </div>
   );
 }

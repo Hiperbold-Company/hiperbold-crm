@@ -16203,5 +16203,17 @@
   "Essa imagem não é desta campanha.": "This image isn't from this campaign.",
   "Esta campanha não tem imagem.": "This campaign has no image.",
   "Não foi possível carregar a imagem.": "Couldn't load the image.",
-  "A imagem não foi encontrada. Envie a imagem de novo.": "The image wasn't found. Upload the image again."
+  "A imagem não foi encontrada. Envie a imagem de novo.": "The image wasn't found. Upload the image again.",
+  "Como a pessoa vai ver": "How the person will see it",
+  "Maria Silva": "Mary Smith",
+  "Imagem da mensagem": "Message image",
+  "A mensagem aparece aqui enquanto você escreve.": "The message shows up here as you type.",
+  "Exemplo com um nome fictício. A saudação segue a hora do envio.": "Example with a made-up name. The greeting follows the time of sending.",
+  "A campanha foi criada, mas a imagem não foi salva. Escolha a imagem de novo e salve as alterações.": "The campaign was created, but the image wasn't saved. Choose the image again and save the changes.",
+  "Sair sem salvar?": "Leave without saving?",
+  "As alterações desta campanha ainda não foram salvas e serão perdidas.": "The changes to this campaign haven't been saved yet and will be lost.",
+  "Continuar editando": "Keep editing",
+  "Sair sem salvar": "Leave without saving",
+  "Há alterações não salvas nesta campanha. Sair mesmo assim?": "This campaign has unsaved changes. Leave anyway?",
+  "A janela precisa terminar depois de começar.": "The window has to end after it starts."
 }

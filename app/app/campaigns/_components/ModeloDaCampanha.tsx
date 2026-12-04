@@ -85,6 +85,22 @@ export function previaDaEscolha(
   });
 }
 
+/**
+ * A prévia da escolha com a imagem da campanha no cabeçalho de imagem do modelo
+ * (só quando o modelo TEM esse cabeçalho; nos outros a URL é ignorada).
+ */
+export function previaDoModeloComImagem(
+  modelo: ModeloParaCampanha,
+  variaveis: Record<string, FonteDaCampanha>,
+  t: (s: string) => string,
+  imagemUrl: string | null | undefined,
+): PreviaDaMensagem {
+  const base = previaDaEscolha(modelo, variaveis, t);
+  return imagemUrl && base.midia?.formato === "image"
+    ? { ...base, midia: { formato: "image", link: imagemUrl } }
+    : base;
+}
+
 /** O modelo tem cabeçalho de IMAGEM? Só então a campanha oficial aceita a imagem dela. */
 export function modeloTemCabecalhoDeImagem(modelo: ModeloParaCampanha): boolean {
   return temCabecalhoDeImagem(
@@ -127,9 +143,12 @@ export function ModeloDaCampanha({
   valor,
   onChange,
   imagemUrl,
+  mostrarPrevia = true,
 }: {
   /** A imagem da campanha (URL da miniatura): ocupa o cabeçalho de imagem da prévia. */
   imagemUrl?: string | null;
+  /** `false` quando a tela desenha a prévia em outro lugar (o balão da seção Mensagem). */
+  mostrarPrevia?: boolean;
   channelSessionId: string;
   /** Só para apontar a tela de modelos certa; a decisão de modo é do servidor. */
   provider: string | null | undefined;
@@ -146,10 +165,7 @@ export function ModeloDaCampanha({
 
   const previa = useMemo(() => {
     if (!escolhido || !valor) return null;
-    const base = previaDaEscolha(escolhido, valor.variables, t);
-    return imagemUrl && base.midia?.formato === "image"
-      ? { ...base, midia: { formato: "image", link: imagemUrl } }
-      : base;
+    return previaDoModeloComImagem(escolhido, valor.variables, t, imagemUrl);
   }, [escolhido, valor, t, imagemUrl]);
 
   const incompletas = escolhido && valor ? variaveisIncompletas(escolhido, valor.variables) : [];
@@ -331,7 +347,7 @@ export function ModeloDaCampanha({
         </p>
       )}
 
-      {previa && <PreviaDoModelo previa={previa} tom="neutro" />}
+      {mostrarPrevia && previa && <PreviaDoModelo previa={previa} tom="neutro" />}
     </div>
   );
 }

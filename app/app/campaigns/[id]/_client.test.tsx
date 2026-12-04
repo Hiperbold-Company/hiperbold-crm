@@ -23,6 +23,7 @@ const estado = vi.hoisted(() => ({
   modoDeTeste: null as { vao_falhar: number } | null,
   extras: [] as string[],
   linhas: [] as Array<Record<string, unknown>>,
+  imagem: null as string | null,
 }));
 
 function campanha() {
@@ -58,6 +59,10 @@ function campanha() {
     teto_diario: null,
     teto_horario: null,
     modo_de_teste: estado.modoDeTeste,
+    media_storage_path: estado.imagem,
+    media_mime: estado.imagem ? "image/jpeg" : null,
+    media_filename: estado.imagem ? "foto.jpg" : null,
+    media_size_bytes: estado.imagem ? 1024 : null,
   };
 }
 
@@ -98,6 +103,8 @@ afterEach(() => {
   estado.modoDeTeste = null;
   estado.extras = [];
   estado.linhas = [];
+  estado.imagem = null;
+  vi.unstubAllGlobals();
 });
 
 function falhou(extra: Record<string, unknown>) {
@@ -166,5 +173,31 @@ describe("modo de teste do número na tela da campanha", () => {
     rerender(<DetalheDaCampanha id="c1" />);
     expect(screen.getByText("Black Friday")).toBeInTheDocument();
     expect(screen.getByTestId("aviso-modo-de-teste")).toHaveTextContent("1 destinatário desta campanha vai falhar.");
+  });
+});
+
+describe("a seção Mensagem do detalhe", () => {
+  it("⭐ mostra o texto salvo e a prévia, com a imagem ligada pela URL assinada", async () => {
+    estado.imagem = "org/campanhas/c1/x.jpg";
+    const fetchMock = vi.fn(async (_url: string) =>
+      new Response(JSON.stringify({ data: { url: "https://assinada.test/x.jpg" } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<DetalheDaCampanha id="c1" />);
+    expect(screen.getByText("Oi {{nome}}")).toBeInTheDocument();
+    expect(screen.getByTestId("previa-texto")).toHaveTextContent("Oi Maria Silva");
+    expect(await screen.findByTestId("previa-imagem")).toHaveAttribute("src", "https://assinada.test/x.jpg");
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("/api/v1/campaigns/c1/media");
+  });
+
+  it("sem imagem ligada: não pede URL nenhuma", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<DetalheDaCampanha id="c1" />);
+    expect(screen.queryByTestId("previa-imagem")).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

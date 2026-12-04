@@ -30648,6 +30648,42 @@ export const DICIONARIO: Traducoes = {
   "Cada mensagem espera um tempo sorteado nessa faixa. Mínimo de 1 minuto.": {
     es: "Cada mensaje espera un tiempo sorteado en ese rango. Mínimo de 1 minuto.",
   },
+  "Como a pessoa vai ver": {
+    es: "Cómo lo verá la persona",
+  },
+  "Maria Silva": {
+    es: "María García",
+  },
+  "Imagem da mensagem": {
+    es: "Imagen del mensaje",
+  },
+  "A mensagem aparece aqui enquanto você escreve.": {
+    es: "El mensaje aparece aquí mientras escribes.",
+  },
+  "Exemplo com um nome fictício. A saudação segue a hora do envio.": {
+    es: "Ejemplo con un nombre ficticio. El saludo sigue la hora del envío.",
+  },
+  "A campanha foi criada, mas a imagem não foi salva. Escolha a imagem de novo e salve as alterações.": {
+    es: "La campaña se creó, pero la imagen no se guardó. Elige la imagen de nuevo y guarda los cambios.",
+  },
+  "Sair sem salvar?": {
+    es: "¿Salir sin guardar?",
+  },
+  "As alterações desta campanha ainda não foram salvas e serão perdidas.": {
+    es: "Los cambios de esta campaña aún no se guardaron y se perderán.",
+  },
+  "Continuar editando": {
+    es: "Seguir editando",
+  },
+  "Sair sem salvar": {
+    es: "Salir sin guardar",
+  },
+  "Há alterações não salvas nesta campanha. Sair mesmo assim?": {
+    es: "Hay cambios sin guardar en esta campaña. ¿Salir de todos modos?",
+  },
+  "A janela precisa terminar depois de começar.": {
+    es: "La ventana tiene que terminar después de empezar.",
+  },
   "O mínimo é 1 minuto.": {
     es: "El mínimo es 1 minuto.",
   },
