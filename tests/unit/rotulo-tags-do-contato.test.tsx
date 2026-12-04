@@ -39,7 +39,9 @@ vi.mock("@/hooks/contacts/useContactTagVocabulary", () => ({
 vi.mock("@/hooks/contacts/useUpdateContact", () => ({
   useUpdateContact: () => ({ mutate: vi.fn(), isPending: false }),
 }));
-vi.mock("@/hooks/auth/AuthProvider", () => ({ useAuth: () => ({ user: { support: null } }) }));
+vi.mock("@/hooks/auth/AuthProvider", () => ({
+  // "Registrar evento" do Histórico pede negocios.registrar; aqui fica fora.
+  usePermission: () => false, useAuth: () => ({ user: { support: null } }) }));
 
 beforeEach(() => {
   get.mockReset();

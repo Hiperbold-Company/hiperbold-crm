@@ -100,6 +100,7 @@ vi.mock("@/hooks/contacts/useUpdateContact", () => ({
   useUpdateContact: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
+  usePermission: () => false,
   useAuth: () => ({ user: authUser, activeOrg: { role: authRole } }),
 }));
 

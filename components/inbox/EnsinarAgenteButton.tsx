@@ -30,9 +30,9 @@ interface Props {
  * O que a tela promete é o que o código faz (ver a rota
  * `app/api/v1/conversations/[id]/usable-for-rag`):
  *  - marcada, entra na rodada noturna (`kb-conversations-batch`), anonimizada;
- *  - já indexada, retirar a marcação NÃO apaga o que o agente aprendeu, e
- *    mensagens novas desta conversa não entram de novo — por isso o diálogo
- *    diz isso em vez de prometer "remover".
+ *  - já indexada, retirar a marcação TIRA do conhecimento os trechos dela
+ *    (a rota chama `fn_conversa_remove_trechos_do_rag`, #3042) — o diálogo diz
+ *    isso; antes ele afirmava o contrário do que a rota faz.
  */
 export function EnsinarAgenteButton({ conversationId, encerrada }: Props) {
   const t = useT();
@@ -89,7 +89,7 @@ function explicacao(atual: EstadoDoEnsino | undefined, marcada: boolean): string
   const jaNaBase = atual?.rag_review_status === "ingested";
   if (marcada) {
     return jaNaBase
-      ? "Ela já entrou no conhecimento do agente. Retirar a marcação não apaga o que ele já aprendeu com ela."
+      ? "Ela já entrou no conhecimento do agente. Retirar a marcação tira do conhecimento o que ele aprendeu com ela."
       : "Ela ainda não entrou no conhecimento do agente e deixa de entrar na próxima rodada noturna.";
   }
   if (jaNaBase) {

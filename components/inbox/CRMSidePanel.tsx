@@ -41,6 +41,7 @@ import { TarefasDaDemanda } from "./TarefasDaDemanda";
 import { PainelDoContato } from "./PainelDoContato";
 import { FollowupDoContato } from "./FollowupDoContato";
 import { DialogoDosModulos } from "./DialogoDosModulos";
+import { RegistrarEvento } from "@/components/kanban/RegistrarEvento";
 import {
   modulosPadrao,
   type IdModuloDaLateral,
@@ -1022,6 +1023,7 @@ export function CRMSidePanel({
   const [tagEditorOpen, setTagEditorOpen] = useState(false);
   const [leadDialogOpen, setLeadDialogOpen] = useState(false);
   const [leadAtivoId, setLeadAtivoId] = useState<string | null>(null);
+  const podeRegistrarEvento = usePermission("negocios.registrar");
   const defaultPipeline = useDefaultPipeline(leadDialogOpen);
 
   useEffect(() => {
@@ -1030,6 +1032,11 @@ export function CRMSidePanel({
       setLeadDialogOpen(false);
     }
   }, [leadDialogOpen, defaultPipeline.isError, t]);
+
+  // A escolha de negócio é do contato: outra conversa começa sem escolha.
+  useEffect(() => {
+    setLeadAtivoId(null);
+  }, [contactId]);
 
   useEffect(() => {
     if (!contactId) {
@@ -1165,7 +1172,15 @@ export function CRMSidePanel({
    * pode ter vários negócios); sem escolha, o primeiro da lista, que é o que
    * `InboxLeadEditor` mostra como ativo.
    */
-  const negocioAtivoId = leadAtivoId ?? leads?.[0]?.id ?? null;
+  // Só vale um negócio que é DESTE contato: o painel fica montado ao trocar de conversa, e
+  // `leadAtivoId`/`leads` do contato anterior ainda podem estar aqui até o resumo novo chegar.
+  // Sem isto, "Registrar evento" e a tarefa gravavam no negócio da conversa anterior.
+  const resumoEhDesteContato = !!contactId && summaryContactId === contactId;
+  const negocioAtivoId = !resumoEhDesteContato
+    ? null
+    : leadAtivoId && leads?.some((l) => l.id === leadAtivoId)
+      ? leadAtivoId
+      : (leads?.[0]?.id ?? null);
   /**
    * O negócio ATIVO, a LINHA (não só o id): os atalhos do card (#3487) precisam
    * do `custom_fields` dele para `{{erp_id}}` e afins. Mesma escolha do
@@ -1658,9 +1673,18 @@ export function CRMSidePanel({
     atividade: (
       <>
         <section data-testid="inbox-atividade">
+          {/* "Histórico": o MESMO nome da seção no negócio do Pipeline, que mostra
+              as mesmas linhas — dois nomes para a mesma coisa confundiam o cliente
+              (pedido do Filipe, 04/12). O "Registrar evento" também é o mesmo, e
+              grava no negócio ativo da conversa. */}
           <h3 className="text-xs font-semibold text-text">
-            {t("Atividade")}
+            {t("Histórico")}
           </h3>
+          {podeRegistrarEvento && !readonly && negocioAtivoId && (
+            <div className="mt-2">
+              <RegistrarEvento key={negocioAtivoId} leadId={negocioAtivoId} onRegistrado={() => setTentativa((n) => n + 1)} />
+            </div>
+          )}
           {sectionsLoading ? (
             <Skeleton className="mt-2 h-14 w-full" />
           ) : activities && activities.length > 0 ? (

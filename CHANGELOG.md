@@ -8,6 +8,16 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.10.7] — 2026-12-04
+
+### Corrigido
+
+- **A seção de eventos do lead se chama "Histórico" no Chat e no funil, e o Chat ganhou o botão "Registrar evento"** A mesma lista de eventos do lead aparecia como "Atividade" na lateral do Chat e como "Linha do tempo" no negócio do funil. As duas agora se chamam "Histórico", inclusive em Personalizar lateral. Na lateral do Chat, quem tem permissão de registrar evento vê o botão "Registrar evento" acima do Histórico, o mesmo do negócio no funil; o evento entra no negócio aberto na lateral. Nenhuma ação é pedida a quem opera a instalação.
+
+  Na lateral do Chat, trocar de conversa com o resumo do contato novo ainda carregando não deixa mais o Registrar evento e a nova tarefa apontarem para o negócio da conversa anterior.
+
+  No "ensinar o agente", a estrela da lista de conversas só aparece em conversa encerrada (ou já marcada, para poder desmarcar), porque a conversa aberta não pode ser marcada. E o aviso de desmarcar diz o que acontece de fato: o que o agente aprendeu com aquela conversa sai do conhecimento dele.
+
 ## [2.10.6] — 2026-12-04
 
 ### Corrigido
@@ -15163,7 +15173,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.6...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.7...HEAD
+[2.10.7]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.6...v2.10.7
 [2.10.6]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.5...v2.10.6
 [2.10.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.4...v2.10.5
 [2.10.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.3...v2.10.4

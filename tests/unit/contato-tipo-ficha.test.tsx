@@ -53,6 +53,7 @@ vi.mock("@/lib/api/client", () => ({
   },
 }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
+  usePermission: () => false,
   // A ficha lê o país da org; o painel, o papel do usuário (podeCriarTarefa).
   useActiveOrg: () => ({ currency: "BRL", country: null, orgId: "org-1" }),
   useAuth: () => ({ user: { support: null }, activeOrg: null }),
