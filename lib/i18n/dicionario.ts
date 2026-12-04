@@ -30757,6 +30757,63 @@ export const DICIONARIO: Traducoes = {
   "A imagem não foi encontrada. Envie a imagem de novo.": {
     es: "No se encontró la imagen. Envía la imagen de nuevo.",
   },
+  "Busque setor, site, endereço e redes desta empresa pelo e-mail corporativo ou pelo campo Empresa.": {
+    es: "Busque el sector, el sitio, la dirección y las redes de esta empresa por el correo corporativo o por el campo Empresa.",
+  },
+  "Buscar dados da empresa": {
+    es: "Buscar datos de la empresa",
+  },
+  "Pode levar até 1 minuto.": {
+    es: "Puede tardar hasta 1 minuto.",
+  },
+  "Não há como buscar: o contato não tem e-mail de empresa nem o campo Empresa preenchido.": {
+    es: "No hay cómo buscar: el contacto no tiene correo de empresa ni el campo Empresa completado.",
+  },
+  "Preencher Empresa": {
+    es: "Completar Empresa",
+  },
+  "Não há como buscar: sem e-mail de empresa e sem a chave de busca configurada em CRM › Prospecção.": {
+    es: "No hay cómo buscar: sin correo de empresa y sin la clave de búsqueda configurada en CRM › Prospección.",
+  },
+  "Configurar a chave em CRM › Prospecção": {
+    es: "Configurar la clave en CRM › Prospección",
+  },
+  "Buscamos só pelo site do e-mail. Para buscar também pelo nome da empresa, configure a chave em CRM › Prospecção.": {
+    es: "Buscamos solo por el sitio del correo. Para buscar también por el nombre de la empresa, configure la clave en CRM › Prospección.",
+  },
+  "Peça a um administrador para configurar a chave em CRM › Prospecção.": {
+    es: "Pida a un administrador que configure la clave en CRM › Prospección.",
+  },
+  "A empresa atingiu o limite de buscas de hoje. Tente amanhã.": {
+    es: "La empresa alcanzó el límite de búsquedas de hoy. Inténtelo mañana.",
+  },
+  "Nova busca a partir de {data}.": {
+    es: "Nueva búsqueda a partir del {data}.",
+  },
+  "Nova busca em breve.": {
+    es: "Nueva búsqueda pronto.",
+  },
+  "Coletado em {data}": {
+    es: "Recopilado el {data}",
+  },
+  "Coletado": {
+    es: "Recopilado",
+  },
+  "pelo site da empresa": {
+    es: "por el sitio de la empresa",
+  },
+  "pela pesquisa de empresas": {
+    es: "por la búsqueda de empresas",
+  },
+  "Dados públicos; podem ter mudado.": {
+    es: "Datos públicos; pueden haber cambiado.",
+  },
+  "Ver mais": {
+    es: "Ver más",
+  },
+  "Ver menos": {
+    es: "Ver menos",
+  },
 };
 
 /**
