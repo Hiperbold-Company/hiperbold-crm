@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
+import { copyToClipboard } from "@/lib/clipboard";
 import type { FonteDoFeedNaTela } from "@/lib/catalogo/fonte-do-feed";
 import { CircleNotch, Copy, LinkIcon } from "@/lib/ui/icons";
 
@@ -82,12 +83,8 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
 
   async function copiar() {
     if (!fonte) return;
-    try {
-      await navigator.clipboard.writeText(fonte.url);
-      toast.success(t("Endereço copiado."));
-    } catch {
-      toast.error(t("Não foi possível copiar."));
-    }
+    if (await copyToClipboard(fonte.url)) toast.success(t("Endereço copiado."));
+    else toast.error(t("Não foi possível copiar."));
   }
 
   const ocupado = acao !== null;

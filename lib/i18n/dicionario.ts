@@ -16307,7 +16307,6 @@ export const DICIONARIO: Traducoes = {
   "Sincronizar agora": { es: "Sincronizar ahora" },
   "ainda não leu": { es: "todavía no leyó" },
   "desativados": { es: "desactivados" },
-  "foto não reconhecida (\"{url}\") — use o endereço completo, começando com http:// ou https://": { es: "foto no reconocida (\"{url}\") — use la dirección completa, comenzando con http:// o https://" },
   "id externo repetido no feed (\"{id}\") — só o primeiro vale": { es: "id externo repetido en el feed (\"{id}\") — solo vale el primero" },
   "item sem id externo — o feed precisa de uma coluna de identificação": { es: "artículo sin id externo — el feed necesita una columna de identificación" },
   "item sem nome do produto": { es: "artículo sin nombre de producto" },

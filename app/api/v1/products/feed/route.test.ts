@@ -38,6 +38,8 @@ const estado = vi.hoisted(() => ({
   falhaNaProximaPagina: false,
   /** A chave `catalogo_por_feed` da instalação. */
   moduloLigado: true,
+  /** Fork: a empresa da sessão operante (`catalogoPorFeedLigado`). */
+  empresaOperante: true,
 }));
 
 /** Cliente de mentira: conta ESCRITAS e devolve as linhas combinadas na leitura. */
@@ -89,6 +91,11 @@ vi.mock("@/lib/instalacao/modulos", () => ({
   // decisão de VERDADE e `organization_modules` falso, ficam em
   // `tests/unit/empresa-desligada-fecha-o-feed-do-catalogo.test.ts`.
   moduloLigado: vi.fn(async (_db: unknown, modulo: string) => modulo === "catalogo_por_feed" && estado.moduloLigado),
+}));
+// Fork: o portão é `lib/catalogo/modulo-do-feed` (módulo de TABELA + empresa operante, migration 1140).
+vi.mock("@/lib/catalogo/modulo-do-feed", () => ({
+  catalogoPorFeedInstalado: vi.fn(async () => estado.moduloLigado),
+  catalogoPorFeedLigado: vi.fn(async () => estado.moduloLigado && estado.empresaOperante),
 }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
@@ -144,6 +151,7 @@ beforeEach(() => {
   estado.limiteDaResposta = 1000;
   estado.falhaNaProximaPagina = false;
   estado.moduloLigado = true;
+  estado.empresaOperante = true;
   vi.mocked(createClient).mockResolvedValue(clienteFalso as never);
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
@@ -322,6 +330,19 @@ describe("POST /api/v1/products/feed — módulo `catalogo_por_feed` desligado (
     expect(vi.mocked(buscarFeedDaUrl)).not.toHaveBeenCalled();
     expect(vi.mocked(requireRole)).not.toHaveBeenCalled();
     expect(estado.equais).toEqual([]);
+    expect(estado.escritas).toEqual([]);
+  });
+
+  it("módulo instalado, empresa da sessão PARADA: 404 depois do papel, sem buscar URL nem escrever", async () => {
+    estado.empresaOperante = false;
+    vi.mocked(buscarFeedDaUrl).mockResolvedValue({ ok: true, texto: JSON.stringify(ITENS) });
+    const { POST } = await import("./route");
+
+    const res = await POST(pedido({ url: "https://revenda.example/feed.json", dry_run: false }));
+
+    expect(res.status).toBe(404);
+    expect(vi.mocked(requireRole)).toHaveBeenCalled();
+    expect(vi.mocked(buscarFeedDaUrl)).not.toHaveBeenCalled();
     expect(estado.escritas).toEqual([]);
   });
 

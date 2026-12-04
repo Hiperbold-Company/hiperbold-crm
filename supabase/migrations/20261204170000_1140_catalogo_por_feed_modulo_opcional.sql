@@ -29,6 +29,11 @@ create unique index if not exists catalog_products_org_id_externo_key
 comment on column public.catalog_products.id_externo is
   'Identidade do produto no FEED da revenda (catálogo por feed, migration 1140). É a chave do casamento da sincronização: id externo igual = mesmo produto, atualiza em vez de criar. Nulo = produto que não veio de feed.';
 
+-- A coluna nova só chega a `authenticated` (grant por coluna desde a 1068: o custo fica de fora)
+-- recalculando a lista de colunas. Sem isto, a rota do feed, que lê e grava `id_externo` pela
+-- sessão do gerente, receberia "permission denied" num banco atualizado pela cadeia.
+select public.fn_catalogo_custo_so_para_gerente();
+
 -- ─── A fonte (módulo) ──────────────────────────────────────────────────────
 create or replace function public.fn_catalogo_por_feed_provisionar()
 returns void language plpgsql security definer set search_path = public, pg_temp as $f$
@@ -69,6 +74,11 @@ comment on table public.catalog_feed_sources is
 
 -- Sem policy: só o servidor (service_role) lê e grava. A URL costuma levar o token da revenda.
 alter table public.catalog_feed_sources enable row level security;
+-- Policy explícita que nega: documenta no catálogo que a tabela é só do servidor (sem grant, nem
+-- chegaria a ser avaliada). Em duas linhas, pela conferência antiga do update.sh (#1906).
+drop policy if exists catalog_feed_sources_so_servidor on public.catalog_feed_sources;
+create policy catalog_feed_sources_so_servidor
+  on public.catalog_feed_sources for select to authenticated using (false);
 revoke all on public.catalog_feed_sources from anon, authenticated;
 grant all on public.catalog_feed_sources to service_role;
 end;
