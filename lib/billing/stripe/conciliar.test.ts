@@ -68,7 +68,7 @@ describe("conciliarCancelamentosStripe", () => {
   it("cancela a assinatura pendente, fecha no banco e audita; a rodada seguinte não acha mais nada", async () => {
     const c = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false } }, { sub_a: "active" });
     const r = await conciliarCancelamentosStripe(c.deps);
-    expect(r).toEqual({ analisados: 1, cancelados: 1, jaEncerrados: 0, semPedido: 0, falhas: 0 });
+    expect(r).toEqual({ analisados: 1, cancelados: 1, jaEncerrados: 0, semPedido: 0, falhas: 0, cortadoPeloTempo: false });
     expect(c.listar).toHaveBeenCalledWith("teste", 50);
     expect(c.cancelarAssinatura).toHaveBeenCalledWith("sub_a");
     expect(c.marcar).toHaveBeenCalledWith(ORG_A, "sub_a");
@@ -142,12 +142,28 @@ describe("conciliarCancelamentosStripe", () => {
     expect(c.contratos[ORG_A]!.encerrada).toBe(true);
   });
 
+  it("orçamento de tempo esgotado: não começa contrato novo e marca cortadoPeloTempo", async () => {
+    const c = cenario(
+      { [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false }, [ORG_B]: { sub: "sub_b", pedido: true, encerrada: false } },
+      { sub_a: "active", sub_b: "active" },
+    );
+    let relogio = 0;
+    c.cancelarAssinatura.mockImplementation(async (id: string) => {
+      relogio += 1_000; // uma Stripe lenta: cada DELETE leva 1 s
+      c.statusNaStripe[id] = "canceled";
+    });
+    const r = await conciliarCancelamentosStripe({ ...c.deps, orcamentoMs: 1_000, agora: () => relogio });
+    expect(r).toMatchObject({ analisados: 1, cancelados: 1, cortadoPeloTempo: true });
+    expect(c.cancelarAssinatura.mock.calls).toEqual([["sub_a"]]);
+    expect(c.contratos[ORG_B]!.encerrada).toBe(false);
+  });
+
   it("assinatura fora do formato sub_ e erro ao listar: falha, sem chamar a Stripe", async () => {
     const c = cenario({ [ORG_A]: { sub: "cus_naoeassinatura", pedido: true, encerrada: false } }, {});
     expect(await conciliarCancelamentosStripe(c.deps)).toMatchObject({ analisados: 1, falhas: 1 });
     expect(c.lerAssinatura).not.toHaveBeenCalled();
 
     c.listar.mockRejectedValueOnce(new Error("banco fora"));
-    expect(await conciliarCancelamentosStripe(c.deps)).toEqual({ analisados: 0, cancelados: 0, jaEncerrados: 0, semPedido: 0, falhas: 1 });
+    expect(await conciliarCancelamentosStripe(c.deps)).toEqual({ analisados: 0, cancelados: 0, jaEncerrados: 0, semPedido: 0, falhas: 1, cortadoPeloTempo: false });
   });
 });

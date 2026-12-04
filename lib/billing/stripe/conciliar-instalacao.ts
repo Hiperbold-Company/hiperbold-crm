@@ -52,9 +52,9 @@ export function criarDbConciliarStripeSobre(admin: ReturnType<typeof createAdmin
 }
 
 export async function conciliarCancelamentosStripeDaInstalacao(requestId: string): Promise<ResultadoDaConciliacaoStripe> {
-  const config = configDaChaveStripePlanos();
-  if (!config.habilitado) return { habilitado: false };
   try {
+    const config = configDaChaveStripePlanos();
+    if (!config.habilitado) return { habilitado: false };
     const admin = createAdminClient();
     const cliente = criarClienteStripePlanos({ chave: config.chave });
     const resumo = await conciliarCancelamentosStripe({
@@ -92,6 +92,6 @@ export async function conciliarCancelamentosStripeDaInstalacao(requestId: string
     return { habilitado: true, ...resumo };
   } catch (err) {
     logger.error("stripe_conciliar_falhou", { requestId, erro: (err instanceof Error ? err.name : "desconhecido").slice(0, 60) });
-    return { habilitado: true, analisados: 0, cancelados: 0, jaEncerrados: 0, semPedido: 0, falhas: 1 };
+    return { habilitado: true, analisados: 0, cancelados: 0, jaEncerrados: 0, semPedido: 0, falhas: 1, cortadoPeloTempo: false };
   }
 }

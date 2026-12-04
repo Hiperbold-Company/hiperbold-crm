@@ -42,6 +42,13 @@ export interface DepsConciliarStripe {
   /** Sentry/log de quem opera; nunca lança. */
   alarmar: (codigo: string, extra: Record<string, unknown>) => void;
   limite?: number;
+  /**
+   * Orçamento de tempo da rodada: esgotado, não começa contrato novo (o resto fica para a próxima). A rodada divide
+   * os 120 s do agendamento com o passo do Asaas, que vem depois; uma Stripe lenta não pode comer a janela dele.
+   */
+  orcamentoMs?: number;
+  /** Relógio (testes). */
+  agora?: () => number;
 }
 
 export interface ResumoConciliarStripe {
@@ -53,9 +60,12 @@ export interface ResumoConciliarStripe {
   /** O pedido sumiu antes do DELETE (pagamento novo) ou o contrato já não confere: nada feito. */
   semPedido: number;
   falhas: number;
+  /** O orçamento de tempo acabou antes da lista. */
+  cortadoPeloTempo: boolean;
 }
 
 export const LIMITE_PADRAO_DA_CONCILIACAO_STRIPE = 50;
+export const ORCAMENTO_PADRAO_DA_CONCILIACAO_STRIPE_MS = 40_000;
 
 /** Status em que a assinatura já não cobra: o cancelamento pedido está cumprido. */
 const ASSINATURA_ENCERRADA = ["canceled", "incomplete_expired"];
@@ -67,7 +77,9 @@ async function encerradaNaStripe(deps: DepsConciliarStripe, assinatura: string):
 }
 
 export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): Promise<ResumoConciliarStripe> {
-  const resumo: ResumoConciliarStripe = { analisados: 0, cancelados: 0, jaEncerrados: 0, semPedido: 0, falhas: 0 };
+  const resumo: ResumoConciliarStripe = { analisados: 0, cancelados: 0, jaEncerrados: 0, semPedido: 0, falhas: 0, cortadoPeloTempo: false };
+  const agora = deps.agora ?? Date.now;
+  const prazo = agora() + (deps.orcamentoMs ?? ORCAMENTO_PADRAO_DA_CONCILIACAO_STRIPE_MS);
 
   let pendentes: CancelamentoPendente[];
   try {
@@ -79,6 +91,10 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
   }
 
   for (const p of pendentes) {
+    if (agora() >= prazo) {
+      resumo.cortadoPeloTempo = true;
+      break;
+    }
     resumo.analisados++;
     const extra = { organization_id: p.organizationId };
     if (!FORMATO_DA_ASSINATURA.test(p.assinatura)) {
