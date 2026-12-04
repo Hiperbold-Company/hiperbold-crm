@@ -256,8 +256,11 @@ export async function aplicarPlano(
 
     const erro = await banco.atualizar(item.id, query);
     if (erro !== null) {
-      // A linha continua apontando para as fotos antigas: as novas que subiram não são de ninguém.
-      if (novos.length > 0) await apagarDoBucket(ctx.orgId, item.id, novos, ctx.requestId);
+      // A linha continua apontando para as fotos antigas: só as que subiram AGORA
+      // não são de ninguém. Os caminhos reaproveitados (#5604) seguem na linha e
+      // não podem sair do bucket, senão o produto fica sem foto para sempre.
+      const subiramAgora = novos.filter((caminho) => !(item.fotosAnteriores ?? []).includes(caminho));
+      if (subiramAgora.length > 0) await apagarDoBucket(ctx.orgId, item.id, subiramAgora, ctx.requestId);
       resultado.falhas.push({ referencia: item.id_externo, motivo: erro });
       continue;
     }
