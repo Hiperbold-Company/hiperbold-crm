@@ -12392,11 +12392,25 @@
   background: var(--color-error-bg);
   color: var(--color-error-fg);
 }
+/* Botão de texto: sem a borda, o fundo e o recheio do botão de contorno que vem por baixo. */
 [data-redesign="ligado"] [data-rd-chat="empresa-aviso-acao"] {
   margin-top: 6px;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   font-size: 13px;
   font-weight: 600;
   color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso-acao"]:hover {
+  background: transparent;
+}
+/* 10px entre a frase do vazio e o botão (o mt-2 de baixo dá 8). */
+[data-redesign="ligado"] [data-rd-chat="empresa-vazio"] + div {
+  margin-top: 10px;
 }
 [data-redesign="ligado"] [data-rd-chat="empresa-aviso"][data-tom="erro"] [data-rd-chat="empresa-aviso-acao"] {
   color: var(--color-error-fg);
