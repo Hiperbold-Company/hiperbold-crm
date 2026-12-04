@@ -59,6 +59,8 @@ export interface EstadoDoContato {
   empresa: string | null;
   temChave: boolean;
   settings: unknown;
+  /** País da organização (ISO alpha-2; null = Brasil). Situa a pesquisa por nome. */
+  pais: string | null;
   status: StatusDoEnriquecimento;
 }
 
@@ -100,6 +102,29 @@ async function camposDoNegocioVisivel(
   }
 }
 
+/**
+ * Os `custom_fields` do PRÓPRIO contato com o mesmo recorte por papel do `GET /contacts/:id`:
+ * campo marcado como restrito não alimenta a busca de quem não o enxerga. Falha ao ler as
+ * chaves restritas fecha (nenhum campo), nunca vaza.
+ */
+async function camposDoContatoVisivel(
+  admin: SupabaseClient,
+  org: string,
+  campos: Record<string, unknown> | null,
+  papel: string,
+): Promise<Record<string, unknown> | null> {
+  if (!campos) return null;
+  const leitor = papel as LeitorDosCampos;
+  if (leitorVeCamposRestritos(leitor)) return campos;
+  try {
+    const restritas = await chavesRestritasDaOrganizacao(admin, org);
+    if (!restritas.ok) return null;
+    return recortarValores(campos, restritas.chaves, leitor);
+  } catch {
+    return null;
+  }
+}
+
 export async function estadoDoContato(
   admin: SupabaseClient,
   sessao: SupabaseClient,
@@ -108,22 +133,25 @@ export async function estadoDoContato(
   papel: string,
   agora: Date = new Date(),
 ): Promise<EstadoDoContato> {
-  const [registro, organizacao, camposDoNegocio, usadas] = await Promise.all([
+  const [registro, organizacao, camposDoNegocio, usadas, camposDoContato] = await Promise.all([
     admin
       .from("contact_enrichments")
       .select("dados, fonte, coletado_em, tentativa_em")
       .eq("organization_id", org)
       .eq("contact_id", contato.id)
       .maybeSingle(),
-    admin.from("organizations").select("settings").eq("id", org).maybeSingle(),
+    admin.from("organizations").select("settings, country").eq("id", org).maybeSingle(),
     camposDoNegocioVisivel(sessao, admin, org, contato.id, papel),
     peekRateLimit(bucketDaOrganizacao(org), JANELA_DIARIA_SEGUNDOS),
+    camposDoContatoVisivel(admin, org, objeto(contato.custom_fields), papel),
   ]);
   if (registro.error) throw new Error(`ler contact_enrichments: ${registro.error.message}`);
   const settings = (organizacao.data as { settings?: unknown } | null)?.settings ?? null;
   const temChave = await temChaveDoProvedor(admin, org, settings);
   const dominio = dominioCorporativo(contato.email);
-  const empresa = empresaDoContato(objeto(contato.custom_fields), camposDoNegocio);
+  const empresa = empresaDoContato(camposDoContato, camposDoNegocio);
+  const paisLido = (organizacao.data as { country?: unknown } | null)?.country;
+  const pais = typeof paisLido === "string" && /^[A-Z]{2}$/.test(paisLido) ? paisLido : null;
   const caminhos = escolherCaminhos({ dominio, empresa, temChaveDoProvedor: temChave });
 
   let lido: RegistroDoEnriquecimento | null = null;
@@ -155,13 +183,15 @@ export async function estadoDoContato(
     gerenteOuAcima: roleAtLeast(papel, "manager"),
     agora,
   });
-  return { registro: lido, registroInvalido, caminhos, dominio, empresa, temChave, settings, status };
+  return { registro: lido, registroInvalido, caminhos, dominio, empresa, temChave, settings, pais, status };
 }
 
-/** Cidade/UF do contato para situar a pesquisa por nome; sem elas, o país padrão do produto. */
-export function localDoContato(contato: ContatoParaEnriquecer): string {
-  const partes = [contato.city, contato.state]
-    .map((p) => (typeof p === "string" ? p.trim().slice(0, 60) : ""))
-    .filter(Boolean);
-  return partes.length ? partes.join(", ") : "Brasil";
+const NOME_DO_PAIS: Record<string, string> = { BR: "Brasil", US: "United States", PT: "Portugal" };
+
+/**
+ * Onde situar a pesquisa por nome: o país DA ORGANIZAÇÃO, nunca a cidade ou a UF da pessoa,
+ * que são dado pessoal e não saem para o provedor externo (promessa do cabeçalho de regras.ts).
+ */
+export function localDaBusca(pais: string | null): string {
+  return (pais && NOME_DO_PAIS[pais]) || (pais ?? "Brasil");
 }

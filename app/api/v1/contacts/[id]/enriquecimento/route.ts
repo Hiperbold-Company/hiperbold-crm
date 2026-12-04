@@ -31,12 +31,13 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { buscadorDaProspeccao } from "@/lib/enriquecimento/busca";
-import { bucketDaOrganizacao, estadoDoContato, localDoContato } from "@/lib/enriquecimento/estado";
+import { bucketDaOrganizacao, estadoDoContato, localDaBusca } from "@/lib/enriquecimento/estado";
 import { lerSiteDaEmpresa } from "@/lib/enriquecimento/leitura-do-site";
 import {
   FONTE_SEM_RESULTADO,
   JANELA_DIARIA_SEGUNDOS,
   LIMITE_DIARIO_POR_ORGANIZACAO,
+  LIMITE_POR_PESSOA_POR_HORA,
   statusDoEnriquecimento,
 } from "@/lib/enriquecimento/regras";
 import { resumidorPeloModelo } from "@/lib/enriquecimento/resumo";
@@ -161,6 +162,24 @@ export async function POST(req: NextRequest, ctx: Context): Promise<Response> {
       });
     }
 
+    // Teto POR PESSOA, que conta toda busca (a sem gasto inclusive, que devolve a vaga da
+    // organização): sem ele, um atendente podia fazer o servidor bater sem fim num host público.
+    const vagaDaPessoa = await checkRateLimit(
+      `enriquecimento-usuario:${org}:${authz.user.id}`,
+      LIMITE_POR_PESSOA_POR_HORA,
+      3_600,
+    );
+    if (!vagaDaPessoa.allowed) {
+      const fimDaHora = ((vagaDaPessoa.window_start ?? 0) + 1) * 3_600 * 1000;
+      const resposta = fail("enrichment_limite_usuario", t("Você fez muitas buscas na última hora. Tente de novo mais tarde."), 429, {
+        requestId,
+      });
+      resposta.headers.set("Retry-After", String(Math.max(1, Math.ceil((fimDaHora - Date.now()) / 1000))));
+      resposta.headers.set("X-RateLimit-Limit", String(vagaDaPessoa.limit));
+      resposta.headers.set("X-RateLimit-Remaining", "0");
+      return resposta;
+    }
+
     const vaga = await checkRateLimit(bucketDaOrganizacao(org), LIMITE_DIARIO_POR_ORGANIZACAO, JANELA_DIARIA_SEGUNDOS);
     if (!vaga.allowed) {
       const fimDaJanela = ((vaga.window_start ?? 0) + 1) * JANELA_DIARIA_SEGUNDOS * 1000;
@@ -225,7 +244,7 @@ export async function POST(req: NextRequest, ctx: Context): Promise<Response> {
     let resultado: Awaited<ReturnType<typeof enriquecerContato>>;
     try {
       resultado = await enriquecerContato(
-        { dominio: estado.dominio, empresa: estado.empresa, local: localDoContato(contato) },
+        { dominio: estado.dominio, empresa: estado.empresa, local: localDaBusca(estado.pais) },
         {
           lerSite: (endereco, ate, sinal) => lerSiteDaEmpresa(endereco, { prazo: ate, sinal }),
           buscador: await buscadorDaProspeccao(pool, admin, org, estado.settings),

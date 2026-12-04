@@ -157,6 +157,7 @@ export async function enriquecerContato(
       aoGastar: () => {
         gasto.modelo = true;
       },
+      sinal: AbortSignal.timeout(Math.max(1_000, deps.prazo - Date.now())),
     });
     custo = resumo?.tokens ?? 0;
   }

@@ -64,7 +64,10 @@ export function lerResposta(texto: string): Omit<ResumoDaEmpresa, "tokens"> | nu
 }
 
 /** `aoGastar`: chamado imediatamente antes da chamada ao modelo (a que pode ser cobrada). */
-export type Resumidor = (trecho: string, opcoes?: { aoGastar?: () => void }) => Promise<ResumoDaEmpresa | null>;
+export type Resumidor = (
+  trecho: string,
+  opcoes?: { aoGastar?: () => void; sinal?: AbortSignal },
+) => Promise<ResumoDaEmpresa | null>;
 
 export function resumidorPeloModelo(
   pool: pg.Pool,
@@ -92,6 +95,8 @@ export function resumidorPeloModelo(
         ],
         maxOutputTokens: 400,
         reasoning: "none",
+        // Fora da Vercel o `maxDuration` da rota não corta nada: o prazo do resumo vem da rota.
+        ...(opcoes.sinal ? { abortSignal: opcoes.sinal } : {}),
       });
       const tokens = Math.max(0, (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0));
       const lido = lerResposta(result.text ?? "");

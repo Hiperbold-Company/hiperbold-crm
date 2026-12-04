@@ -52,6 +52,7 @@ export const ApiErrorCodes = {
   // 422 sem como buscar ou nada encontrado (`motivo` em details), 409 busca em andamento,
   // 502 provedor ou site falhou.
   enrichment_limite_org: "enrichment_limite_org",
+  enrichment_limite_usuario: "enrichment_limite_usuario",
   enrichment_limite_contato: "enrichment_limite_contato",
   enrichment_sem_dados: "enrichment_sem_dados",
   enrichment_em_andamento: "enrichment_em_andamento",

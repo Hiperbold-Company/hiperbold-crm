@@ -17,6 +17,8 @@ import { prospectEnrichmentSchema } from "@/lib/prospecting/schema";
 
 /** Teto de buscas por organização a cada dia (UTC), contado no Upstash. */
 export const LIMITE_DIARIO_POR_ORGANIZACAO = 200;
+/** Buscas por pessoa por hora, com ou sem gasto (teto contra uso repetido do servidor). */
+export const LIMITE_POR_PESSOA_POR_HORA = 30;
 /** Janela do contador da organização: um dia. */
 export const JANELA_DIARIA_SEGUNDOS = 86_400;
 /** Intervalo mínimo entre duas buscas do MESMO contato (gerente pode forçar). */
