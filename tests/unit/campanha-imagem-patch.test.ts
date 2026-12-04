@@ -11,7 +11,7 @@
  * - a imagem que saiu é apagada DEPOIS de salvar.
  */
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const OUTRA_ORG = "22222222-2222-4222-8222-222222222222";
@@ -149,6 +149,12 @@ async function patch(corpo: Linha) {
 const daCampanha = (nome: string) => `${ORG}/campanhas/${CAMPANHA}/${nome}`;
 const linha = () => h.tabelas.campaigns![0]!;
 
+// O 1º import da rota é frio e pesado; sob a suíte inteira ele passava dos 15 s
+// do 1º caso e o caso seguinte herdava o estado do que expirou. Aquece antes.
+beforeAll(async () => {
+  await import("@/app/api/v1/campaigns/[id]/route");
+}, 120_000);
+
 beforeEach(() => {
   h.tabelas = { campaigns: [campanha()], campaign_channel_sessions: [] };
   h.objetos = new Map([[daCampanha("nova.jpg"), JPEG]]);
@@ -270,6 +276,123 @@ describe("PATCH da campanha × imagem", () => {
   it("dados da imagem sem o caminho são recusados pelo schema", async () => {
     const res = await patch({ media_mime: "image/jpeg" });
     expect(res.status).toBe(422);
+  });
+});
+
+describe("PATCH da campanha × legenda com imagem (D-251)", () => {
+  const comImagem = { media_storage_path: daCampanha("velha.jpg"), media_mime: "image/jpeg", media_filename: "v.jpg", media_size_bytes: 10 };
+  const motivo = async (res: Response) => (await res.json()).error.details?.motivo;
+
+  it("⭐ texto de 1025 numa campanha com imagem → 422 legenda_longa", async () => {
+    h.tabelas.campaigns = [campanha(comImagem)];
+    const res = await patch({ message_body: "a".repeat(1025) });
+    expect(res.status).toBe(422);
+    const corpo = await res.json();
+    expect(corpo.error.code).toBe("campanha_conteudo_invalido");
+    expect(corpo.error.details.motivo).toBe("legenda_longa");
+    expect(corpo.error.message).toBe("Com imagem, o texto vira legenda e vai até 1024 caracteres.");
+    expect(linha().message_body).toBe("Oi");
+  });
+
+  it("⭐ ligar a imagem a um texto salvo de 1025 → 422, nada ligado nem apagado", async () => {
+    h.tabelas.campaigns = [campanha({ message_body: "a".repeat(1025) })];
+    const res = await patch({ media_storage_path: daCampanha("nova.jpg"), media_filename: "n.jpg" });
+    expect(res.status).toBe(422);
+    expect(await motivo(res)).toBe("legenda_longa");
+    expect(linha().media_storage_path).toBeNull();
+    expect(h.removidos).toEqual([]);
+  });
+
+  it("ligar a imagem e encurtar o texto no mesmo pedido passa (vale o texto do pedido)", async () => {
+    h.tabelas.campaigns = [campanha({ message_body: "a".repeat(1025) })];
+    const res = await patch({ message_body: "curto", media_storage_path: daCampanha("nova.jpg"), media_filename: "n.jpg" });
+    expect(res.status).toBe(200);
+  });
+
+  it("1024 com imagem passa", async () => {
+    h.tabelas.campaigns = [campanha(comImagem)];
+    const res = await patch({ message_body: "a".repeat(1024) });
+    expect(res.status).toBe(200);
+    expect(linha().message_body).toBe("a".repeat(1024));
+  });
+
+  it("sem imagem, 2000 passa", async () => {
+    const res = await patch({ message_body: "a".repeat(2000) });
+    expect(res.status).toBe(200);
+  });
+
+  it("⭐ ajuste de ritmo numa campanha antiga com imagem e texto longo não é barrado", async () => {
+    h.tabelas.campaigns = [campanha({ ...comImagem, status: "running", message_body: "a".repeat(1500) })];
+    const res = await patch({ intervalo_segundos: 300 });
+    expect(res.status).toBe(200);
+    expect(linha().intervalo_segundos).toBe(300);
+  });
+
+  it("⭐ com balões, só o 1º balão é legenda: 1º curto passa, desligar os balões recusa", async () => {
+    const texto = `Oi!\n\n${"a".repeat(1500)}`;
+    h.tabelas.campaigns = [campanha({ ...comImagem, split_messages: true })];
+    expect((await patch({ message_body: texto })).status).toBe(200);
+    // Desligar os balões faz o texto inteiro virar legenda.
+    const res = await patch({ split_messages: false });
+    expect(res.status).toBe(422);
+    expect(await motivo(res)).toBe("legenda_longa");
+    expect(linha().split_messages).toBe(true);
+  });
+
+  it("⭐ \"Salvar ritmo\" (o payload real da tela) numa campanha antiga com imagem e 1500 caracteres passa", async () => {
+    for (const split of [false, true]) {
+      h.tabelas.campaigns = [
+        campanha({ ...comImagem, status: "running", message_body: "a".repeat(1500), split_messages: split }),
+      ];
+      // `[id]/_client.tsx`, "Salvar ritmo": intervalo + tetos + janela + split_messages IGUAL ao salvo.
+      const res = await patch({
+        intervalo_segundos: 300,
+        intervalo_variacao_segundos: 0,
+        teto_diario: 50,
+        teto_horario: null,
+        janela_inicio_hora: 8,
+        janela_fim_hora: 20,
+        split_messages: split,
+      });
+      expect(res.status, `split=${split}`).toBe(200);
+      expect(linha().intervalo_segundos).toBe(300);
+    }
+  });
+
+  it("ligar os balões nunca é barrado", async () => {
+    h.tabelas.campaigns = [campanha({ ...comImagem, status: "running", message_body: "a".repeat(1500), split_messages: false })];
+    expect((await patch({ split_messages: true })).status).toBe(200);
+  });
+
+  it("⭐ desligar os balões: texto cru com variável tem folga de 60; sem variável, vale 1024", async () => {
+    const comVariavel = `{{nome}} ${"a".repeat(991)}`; // 1000: cabe em 1024, não na folga
+    h.tabelas.campaigns = [campanha({ ...comImagem, status: "running", message_body: comVariavel, split_messages: true })];
+    const res = await patch({ split_messages: false });
+    expect(res.status).toBe(422);
+    expect(await motivo(res)).toBe("legenda_longa");
+
+    h.tabelas.campaigns = [campanha({ ...comImagem, status: "running", message_body: "a".repeat(1000), split_messages: true })];
+    expect((await patch({ split_messages: false })).status).toBe(200);
+  });
+
+  it("com balões e 1º balão longo, recusa", async () => {
+    h.tabelas.campaigns = [campanha({ ...comImagem, split_messages: true })];
+    const res = await patch({ message_body: `${"a".repeat(1025)}\n\nTchau` });
+    expect(res.status).toBe(422);
+  });
+
+  it("modelo oficial com imagem não é afetado", async () => {
+    h.tabelas.campaigns = [
+      campanha({
+        ...comImagem,
+        message_mode: "template",
+        message_body: null,
+        provider_template_name: "promo",
+        provider_template_language: "pt_BR",
+      }),
+    ];
+    const res = await patch({ media_storage_path: daCampanha("nova.jpg"), media_filename: "n.jpg" });
+    expect(res.status).toBe(200);
   });
 });
 

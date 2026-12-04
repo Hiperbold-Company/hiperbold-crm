@@ -25905,8 +25905,8 @@ export const DICIONARIO: Traducoes = {
   "Com origem rastreada": { es: "Con origen rastreado" },
   "Taxa de ganho": { es: "Tasa de ganancia" },
   "Negócios por origem": { es: "Negocios por origen" },
-  "Negócios criados no período, pela UTM gravada no negócio. Taxa de ganho = ganhos ÷ criados.": {
-    es: "Negocios creados en el período, por la UTM guardada en el negocio. Tasa de ganancia = ganados ÷ creados.",
+  "Negócios criados e ganhos/perdidos no período, pela UTM gravada no negócio. Taxa de ganho = ganhos no período ÷ criados no período.": {
+    es: "Negocios creados y ganados/perdidos en el período, por la UTM guardada en el negocio. Tasa de ganancia = ganados en el período ÷ creados en el período.",
   },
   Dimensão: { es: "Dimensión" },
   "Mídia (utm_medium)": { es: "Medio (utm_medium)" },
@@ -30748,6 +30748,18 @@ export const DICIONARIO: Traducoes = {
   },
   "A imagem não foi encontrada. Envie a imagem de novo.": {
     es: "No se encontró la imagen. Envía la imagen de nuevo.",
+  },
+  "Com imagem, o texto vira legenda e vai até 1024 caracteres.": {
+    es: "Con imagen, el texto se convierte en leyenda y admite hasta 1024 caracteres.",
+  },
+  "{n} de {teto}": {
+    es: "{n} de {teto}",
+  },
+  "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": {
+    es: "Con los datos de este contacto, la leyenda de la imagen supera los 1024 caracteres",
+  },
+  "A imagem desta campanha não está mais disponível.": {
+    es: "La imagen de esta campaña ya no está disponible.",
   },
 };
 

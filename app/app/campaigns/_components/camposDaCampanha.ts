@@ -23,6 +23,7 @@
  * pelo `ContextoDaCampanha` — este módulo não busca nada.
  */
 import type { CampanhaDetalhada } from "@/hooks/campanhas/useCampanhas";
+import { legendaPassaDoTeto, textoQueViraLegenda } from "@/lib/campanhas/imagem";
 
 import type { ImagemDaCampanhaValor } from "./ImagemDaCampanha";
 import type { ValoresDoIntervalo } from "./IntervaloDaCampanha";
@@ -64,6 +65,11 @@ export interface CamposDaCampanha {
   imagem: ImagemDaCampanhaValor | null;
   /** A imagem escolhida na CRIAÇÃO: fica na memória e sobe depois que a campanha existe. */
   arquivoDaImagem: File | null;
+  /**
+   * `split_messages` da campanha salva — só leitura nesta tela (D-251): com
+   * balões, só o 1º vira legenda da imagem. Ausente = um balão só.
+   */
+  dividir?: boolean;
 
   funil: string;
   etapa: string;
@@ -143,6 +149,7 @@ export function camposDaCampanhaSalva(c: CampanhaDetalhada): CamposDaCampanha {
     etapaDoPublico: primeiro(f.etapas),
     limite: f.limite == null ? "100" : String(f.limite),
     texto: c.message_body ?? "",
+    dividir: c.split_messages === true,
     modelo:
       c.provider_template_name && c.provider_template_language
         ? {
@@ -211,6 +218,8 @@ export type ProblemaDaCampanha =
   | "lia"
   | "criterio"
   | "texto"
+  /** D-251: com imagem, o texto é legenda e passou de 1024 caracteres. */
+  | "legenda"
   | "modelo"
   | "intervalo"
   | "janela";
@@ -236,7 +245,18 @@ export function problemasDoPublico(c: CamposDaCampanha): ProblemaDaCampanha[] {
 
 export function problemasDaMensagem(c: CamposDaCampanha, ctx: ContextoDaCampanha): ProblemaDaCampanha[] {
   if (ctx.ehOficial) return ctx.modeloPronto ? [] : ["modelo"];
-  return c.texto.trim() === "" ? ["texto"] : [];
+  if (c.texto.trim() === "") return ["texto"];
+  return legendaComTeto(c) && legendaPassaDoTeto(legendaDosCampos(c)) ? ["legenda"] : [];
+}
+
+/** O que vira legenda da imagem: o 1º balão quando a campanha divide, o texto inteiro quando não. */
+export function legendaDosCampos(c: Pick<CamposDaCampanha, "texto" | "dividir">): string {
+  return textoQueViraLegenda(c.texto, c.dividir === true);
+}
+
+/** Fora do oficial, com imagem (salva ou escolhida), o texto vai como legenda e tem teto. */
+export function legendaComTeto(c: Pick<CamposDaCampanha, "imagem" | "arquivoDaImagem">): boolean {
+  return c.imagem !== null || c.arquivoDaImagem !== null;
 }
 
 export function problemasDoRitmo(c: CamposDaCampanha, ctx: ContextoDaCampanha): ProblemaDaCampanha[] {
