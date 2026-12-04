@@ -599,7 +599,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     // lista usa o padrão; chave própria da empresa passa intacta.
     // A chave da instalação sai pela OpenRouter, que só entende o id com fabricante: o id puro do
     // catálogo de um provedor direto ganha o prefixo do provedor pedido antes do freio.
-    if (chaveEhDaInstalacao && llm.defaultModel) {
+    if (llm && chaveEhDaInstalacao && llm.defaultModel) {
       const permitido = await modeloPermitidoNaChave({
         organizationId: row.organization_id,
         origemDaChave: llm.origemDaChave,
