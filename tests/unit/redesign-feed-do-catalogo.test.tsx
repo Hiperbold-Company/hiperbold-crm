@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+import { ProvedorDeConfirmacao } from "@/components/ui/confirmar";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
 import { FonteDoFeed } from "@/app/app/products/_fonte-do-feed";
 import type { FonteDoFeedNaTela } from "@/lib/catalogo/fonte-do-feed";
@@ -28,7 +29,10 @@ const comFalha: FonteDoFeedNaTela = {
 function montar(ligado: boolean, fonte: FonteDoFeedNaTela | null, podeEditar = true) {
   return render(
     <ProvedorDoRedesign ligado={ligado}>
-      <FonteDoFeed fonte={fonte} podeEditar={podeEditar} />
+      {/* A tela pede confirmação ao desligar o feed: o provedor mora no layout do app. */}
+      <ProvedorDeConfirmacao>
+        <FonteDoFeed fonte={fonte} podeEditar={podeEditar} />
+      </ProvedorDeConfirmacao>
     </ProvedorDoRedesign>,
   );
 }
