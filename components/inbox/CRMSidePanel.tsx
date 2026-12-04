@@ -1418,7 +1418,10 @@ export function CRMSidePanel({
         <AnuncioDoContato contactId={contactId} origem={anuncios.origem} recente={anuncios.recente} />
       ) : null,
 
-    "perfil-enriquecido": (
+    // Sem dado e sem erro, o bloco some (decisão do Filipe, 03/12): o enriquecimento só existe
+    // para contato vindo da Prospecção, e "Sem dados" em toda conversa do WhatsApp era ruído.
+    "perfil-enriquecido": !sectionsLoading && !erro && !(summaryContactId === contactId && enrichmentError) &&
+      !(summaryContactId === contactId && !contact?.is_anonymized && enrichment) ? null : (
       <>
         <LeadEnrichment
           data={summaryContactId === contactId && !erro && !contact?.is_anonymized ? enrichment : null}
