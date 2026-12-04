@@ -322,6 +322,23 @@ describe("PATCH da campanha × legenda com imagem (D-251)", () => {
     expect(linha().intervalo_segundos).toBe(300);
   });
 
+  it("⭐ com balões, só o 1º balão é legenda: 1º curto passa, desligar os balões recusa", async () => {
+    const texto = `Oi!\n\n${"a".repeat(1500)}`;
+    h.tabelas.campaigns = [campanha({ ...comImagem, split_messages: true })];
+    expect((await patch({ message_body: texto })).status).toBe(200);
+    // Desligar os balões faz o texto inteiro virar legenda.
+    const res = await patch({ split_messages: false });
+    expect(res.status).toBe(422);
+    expect(await motivo(res)).toBe("legenda_longa");
+    expect(linha().split_messages).toBe(true);
+  });
+
+  it("com balões e 1º balão longo, recusa", async () => {
+    h.tabelas.campaigns = [campanha({ ...comImagem, split_messages: true })];
+    const res = await patch({ message_body: `${"a".repeat(1025)}\n\nTchau` });
+    expect(res.status).toBe(422);
+  });
+
   it("modelo oficial com imagem não é afetado", async () => {
     h.tabelas.campaigns = [
       campanha({

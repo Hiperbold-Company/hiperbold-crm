@@ -45,6 +45,7 @@ import {
   filtroDosCampos,
   janelaInvalida,
   legendaComTeto,
+  legendaDosCampos,
   perdasDaTroca,
   problemasDaCampanha,
   problemasDoPublico,
@@ -449,6 +450,8 @@ export function FormularioDaCampanha({
                 audience_filter: filtro,
                 message_body: ehOficial ? "" : campos.texto,
                 ...(campanhaId ? { campaign_id: campanhaId } : {}),
+                // D-251: com imagem, a prévia aplica o teto da legenda, como a preparação.
+                ...(comTetoDeLegenda ? { com_imagem: true, dividir: campos.dividir === true } : {}),
                 ...(ehOficial && modelo
                   ? {
                       modelo: {
@@ -522,7 +525,7 @@ export function FormularioDaCampanha({
                 data-testid="contador-da-legenda"
               >
                 {t("{n} de {teto}")
-                  .replace("{n}", String(campos.texto.trim().length))
+                  .replace("{n}", String(legendaDosCampos(campos).trim().length))
                   .replace("{teto}", String(TETO_DA_LEGENDA))}
               </p>
             )}

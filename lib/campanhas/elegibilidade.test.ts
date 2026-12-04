@@ -179,6 +179,16 @@ describe("classificação da lista", () => {
     expect(classificarAudiencia([candidato()], ctx({ renderizar: enorme }))[0]!.elegivel).toBe(true);
   });
 
+  it("⭐ com balões (`dividirOTexto`), mede só o 1º balão do texto renderizado", () => {
+    const comBaloes = () => ({ texto: `Oi!\n\n${"a".repeat(2000)}`, faltando: [] as string[] });
+    expect(
+      classificarAudiencia([candidato()], ctx({ renderizar: comBaloes, tetoDoTexto: 1024, dividirOTexto: true }))[0]!.elegivel,
+    ).toBe(true);
+    expect(
+      classificarAudiencia([candidato()], ctx({ renderizar: comBaloes, tetoDoTexto: 1024 }))[0]!.motivo,
+    ).toBe("legenda_longa");
+  });
+
   it("quem sai por `legenda_longa` não ocupa o telefone (o próximo não vira `duplicado`)", () => {
     const porNome = (c: CandidatoDaAudiencia) => ({
       texto: c.nome === "Longo" ? "a".repeat(2000) : "curto",

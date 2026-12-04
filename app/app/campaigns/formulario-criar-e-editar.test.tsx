@@ -33,6 +33,7 @@ const estado = vi.hoisted(() => ({
   editar: vi.fn(),
   campanha: null as Record<string, unknown> | null,
   comOficial: false,
+  previa: vi.fn(),
 }));
 
 /** Um modelo aprovado sem variáveis, para o número oficial da troca de tipo. */
@@ -83,7 +84,7 @@ vi.mock("@/hooks/campanhas/useCampanhas", () => ({
   useCriarCampanha: () => ({ mutateAsync: estado.criar, isPending: false }),
   useCampanha: () => ({ data: estado.campanha ?? CAMPANHA, isLoading: false }),
   useEditarCampanha: () => ({ mutateAsync: estado.editar, isPending: false }),
-  usePreviaDaAudiencia: () => ({ isPending: false, mutate: vi.fn(), data: undefined }),
+  usePreviaDaAudiencia: () => ({ isPending: false, mutate: estado.previa, data: undefined }),
   // Número por QR: texto livre, imagem com legenda. O oficial manda modelo.
   useModelosDaCampanha: (canal: string) => ({
     data: canal === CANAL_OFICIAL ? { modo: "template", modelos: [MODELO] } : { modo: "text", modelos: [] },
@@ -236,12 +237,35 @@ describe("edição: ritmo e público como na criação", () => {
     expect(salvar()).not.toBeDisabled();
   });
 
+  it("⭐ com balões salvos, o contador mede só o 1º balão, e a prévia leva com_imagem e dividir (D-251)", async () => {
+    estado.previa.mockReset();
+    estado.campanha = {
+      ...CAMPANHA,
+      message_body: `Oi!\n\n${"a".repeat(1500)}`,
+      split_messages: true,
+      media_storage_path: "org/campanhas/c1/x.jpg",
+      media_mime: "image/jpeg",
+      media_filename: "x.jpg",
+      media_size_bytes: 10,
+    };
+    fetchMock.mockImplementation(async () => json({ data: { url: "https://exemplo/x.jpg" } }));
+    render(<EditarCampanha id="c1" />);
+    const mensagem = screen.getByTestId("secao-mensagem");
+    expect(within(mensagem).getByText("3 de 1024")).toBeInTheDocument();
+    expect(within(mensagem).queryByRole("alert")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver quantas pessoas" }));
+    expect(estado.previa).toHaveBeenCalledWith(expect.objectContaining({ com_imagem: true, dividir: true }));
+  });
+
   it("sem imagem, não há contador nem teto de legenda", () => {
     estado.campanha = { ...CAMPANHA, message_body: "a".repeat(2000) };
     render(<EditarCampanha id="c1" />);
     const mensagem = screen.getByTestId("secao-mensagem");
     expect(within(mensagem).queryByText(/de 1024$/)).toBeNull();
     expect(within(mensagem).queryByText("Com imagem, o texto vira legenda e vai até 1024 caracteres.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver quantas pessoas" }));
+    expect(estado.previa.mock.calls.at(-1)?.[0]).not.toHaveProperty("com_imagem");
   });
 
   it("vindo da criação com a imagem que falhou, a edição mostra o aviso", () => {

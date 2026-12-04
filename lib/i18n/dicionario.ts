@@ -30758,6 +30758,9 @@ export const DICIONARIO: Traducoes = {
   "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": {
     es: "Con los datos de este contacto, la leyenda de la imagen supera los 1024 caracteres",
   },
+  "A imagem desta campanha não está mais disponível.": {
+    es: "La imagen de esta campaña ya no está disponible.",
+  },
 };
 
 /**

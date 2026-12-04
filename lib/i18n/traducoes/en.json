@@ -16222,5 +16222,6 @@
   "Não foi possível carregar o contato.": "Couldn't load the contact.",
   "Com imagem, o texto vira legenda e vai até 1024 caracteres.": "With an image, the text becomes the caption and can have up to 1024 characters.",
   "{n} de {teto}": "{n} of {teto}",
-  "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": "With this contact's data, the image caption goes over 1024 characters"
+  "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": "With this contact's data, the image caption goes over 1024 characters",
+  "A imagem desta campanha não está mais disponível.": "This campaign's image is no longer available."
 }

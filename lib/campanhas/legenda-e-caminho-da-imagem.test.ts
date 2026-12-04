@@ -8,7 +8,14 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { campanhaDoCaminhoDaImagem, legendaPassaDoTeto, TETO_DA_LEGENDA } from "./imagem";
+import { baloesDaCampanha } from "./baloes";
+import {
+  campanhaDoCaminhoDaImagem,
+  legendaDoTextoPassaDoTeto,
+  legendaPassaDoTeto,
+  TETO_DA_LEGENDA,
+  textoQueViraLegenda,
+} from "./imagem";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const OUTRA_ORG = "22222222-2222-4222-8222-222222222222";
@@ -28,6 +35,25 @@ describe("legenda com imagem", () => {
   it("mede o texto sem os espaços das pontas (o mesmo trim do envio)", () => {
     expect(legendaPassaDoTeto(`   ${"a".repeat(1024)}\n\n`)).toBe(false);
     expect(legendaPassaDoTeto("")).toBe(false);
+  });
+});
+
+describe("o que vira legenda, com e sem balões", () => {
+  const texto = `Oi!\n\n${"a".repeat(1500)}`;
+
+  it("sem divisão, a legenda é o texto inteiro", () => {
+    expect(textoQueViraLegenda(texto, false)).toBe(texto);
+    expect(legendaDoTextoPassaDoTeto(texto, false)).toBe(true);
+  });
+
+  it("⭐ com divisão, só o 1º balão — o MESMO da divisão do envio", () => {
+    expect(textoQueViraLegenda(texto, true)).toBe(baloesDaCampanha(texto, true)[0]);
+    expect(textoQueViraLegenda(texto, true)).toBe("Oi!");
+    expect(legendaDoTextoPassaDoTeto(texto, true)).toBe(false);
+  });
+
+  it("com divisão e 1º balão longo, passa do teto", () => {
+    expect(legendaDoTextoPassaDoTeto(`${"a".repeat(1025)}\n\nTchau`, true)).toBe(true);
   });
 });
 

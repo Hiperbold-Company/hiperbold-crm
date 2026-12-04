@@ -15,7 +15,7 @@ import { describe, expect, it, vi } from "vitest";
 // O módulo importa o cliente admin no carregamento; a cópia de verdade nunca roda aqui.
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 
-import { resolverMidiaDoEncaminhamento, type MidiaDaOrigem } from "./midia-do-encaminhamento";
+import { erroDeObjetoInexistente, resolverMidiaDoEncaminhamento, type MidiaDaOrigem } from "./midia-do-encaminhamento";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const OUTRA_ORG = "22222222-2222-4222-8222-222222222222";
@@ -74,12 +74,26 @@ describe("encaminhar a mensagem de campanha com imagem", () => {
     expect(copiar).not.toHaveBeenCalled();
   });
 
-  it("arquivo que a retenção já apagou: a cópia falha e o desfecho é `falhou`", async () => {
+  it("⭐ imagem da campanha que já foi apagada (Storage: não encontrado): `indisponivel`, não `falhou`", async () => {
+    const r = await resolverMidiaDoEncaminhamento(
+      origem(`${ORG}/campanhas/${CAMPANHA}/${ARQUIVO}.png`),
+      DESTINO,
+      async () => "inexistente",
+    );
+    expect(r).toEqual({ tipo: "indisponivel" });
+  });
+
+  it("erro passageiro do Storage na cópia da imagem da campanha: `falhou` (tente de novo)", async () => {
     const r = await resolverMidiaDoEncaminhamento(
       origem(`${ORG}/campanhas/${CAMPANHA}/${ARQUIVO}.png`),
       DESTINO,
       async () => false,
     );
+    expect(r).toEqual({ tipo: "falhou" });
+  });
+
+  it("mídia da conversa que sumiu segue como antes (`falhou`)", async () => {
+    const r = await resolverMidiaDoEncaminhamento(origem(`${ORG}/${CONVERSA}/msg.jpg`), DESTINO, async () => "inexistente");
     expect(r).toEqual({ tipo: "falhou" });
   });
 
@@ -94,5 +108,17 @@ describe("encaminhar a mensagem de campanha com imagem", () => {
     const copiar = vi.fn(async () => true);
     const r = await resolverMidiaDoEncaminhamento(origem(`${ORG}/${CONVERSA}/msg.jpg`), DESTINO, copiar);
     expect(r).toMatchObject({ tipo: "copia", media_storage_path: `${ORG}/${DESTINO}/msg.jpg` });
+  });
+});
+
+describe("a resposta do Storage que quer dizer \"o objeto não existe\"", () => {
+  it.each([
+    [{ message: "Object not found", statusCode: "404" }, true],
+    [{ message: "x", status: 404 }, true],
+    [{ message: "not_found" }, true],
+    [{ message: "fetch failed" }, false],
+    [{ message: "Internal Server Error", statusCode: "500" }, false],
+  ])("%o → %s", (erro, esperado) => {
+    expect(erroDeObjetoInexistente(erro)).toBe(esperado);
   });
 });

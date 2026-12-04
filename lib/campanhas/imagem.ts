@@ -13,6 +13,8 @@
  */
 import { isCampaignMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 
+import { baloesDaCampanha } from "./baloes";
+
 /** O vocabulário do CHECK `campaigns_media_mime_check` (vigiado pelo invariante de vocabulário). */
 export const MIMES_DA_IMAGEM_DA_CAMPANHA = ["image/jpeg", "image/png"] as const;
 export type MimeDaImagemDaCampanha = (typeof MIMES_DA_IMAGEM_DA_CAMPANHA)[number];
@@ -69,6 +71,21 @@ export const TETO_DA_LEGENDA = 1024;
 /** O texto passa do teto da legenda? Mede sem os espaços das pontas, como o envio. */
 export function legendaPassaDoTeto(texto: string): boolean {
   return texto.trim().length > TETO_DA_LEGENDA;
+}
+
+/**
+ * O pedaço do texto que vai como LEGENDA. Com a divisão em balões ligada, só o
+ * 1º balão acompanha a imagem (`pedidoDoBalao`); os demais saem como texto. A
+ * divisão é a MESMA do envio (`baloesDaCampanha`), para a régua medir o que o
+ * aparelho do cliente recebe. Desligada, é o texto inteiro.
+ */
+export function textoQueViraLegenda(texto: string, dividir: boolean): string {
+  return baloesDaCampanha(texto, dividir)[0] ?? texto;
+}
+
+/** A régua completa: o que vira legenda passa do teto? */
+export function legendaDoTextoPassaDoTeto(texto: string, dividir: boolean): boolean {
+  return legendaPassaDoTeto(textoQueViraLegenda(texto, dividir));
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

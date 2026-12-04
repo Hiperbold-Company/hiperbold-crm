@@ -16,6 +16,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { conferirModeloDaCampanha } from "@/lib/campanhas/modelo-da-conexao";
 import { preverAudiencia, type ModeloPreparado } from "@/lib/campanhas/preparacao";
+import { TETO_DA_LEGENDA } from "@/lib/campanhas/imagem";
 import { previaSchema } from "@/lib/campanhas/schemas";
 import { TEXTO_DA_EXCLUSAO } from "@/lib/campanhas/tipos";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -96,6 +97,10 @@ export async function POST(req: NextRequest): Promise<Response> {
       agora: new Date(),
       campanhaId: parsed.data.campaign_id,
       ...(modelo ? { modelo } : {}),
+      // D-251: campanha de texto com imagem — a mesma régua da legenda da preparação.
+      ...(!parsed.data.modelo && parsed.data.com_imagem === true
+        ? { tetoDoTexto: TETO_DA_LEGENDA, dividir: parsed.data.dividir === true }
+        : {}),
     });
     return ok(
       {

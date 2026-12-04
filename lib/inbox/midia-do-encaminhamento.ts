@@ -112,10 +112,29 @@ export type MidiaParaEncaminhar =
    * organização não cai aqui: é copiada como a mídia da conversa (D-251).
    */
   | { tipo: "fora_da_conversa" }
+  /**
+   * A imagem da campanha não existe mais no Storage (a retenção a apagou, ou a
+   * campanha trocou de imagem). Diferente de `falhou`: tentar de novo não
+   * adianta, então a recusa não diz "tente de novo" (D-251).
+   */
+  | { tipo: "indisponivel" }
   | { tipo: "sem_midia" };
 
-/** Copia um objeto dentro do bucket da mídia. `true` = o arquivo está no destino. */
-export type CopiarObjeto = (origem: string, destino: string) => Promise<boolean>;
+/**
+ * Copia um objeto dentro do bucket da mídia. `true` = o arquivo está no destino;
+ * `"inexistente"` = a ORIGEM não existe (o Storage respondeu "não encontrado");
+ * `false` = qualquer outra falha, que pode ser passageira.
+ */
+export type CopiarObjeto = (origem: string, destino: string) => Promise<boolean | "inexistente">;
+
+/** O Storage disse que o objeto de origem não existe — e não que está fora do ar. */
+export function erroDeObjetoInexistente(error: { message?: string; statusCode?: string; status?: number }): boolean {
+  return (
+    error.statusCode === "404" ||
+    error.status === 404 ||
+    /object not found|not_found/i.test(error.message ?? "")
+  );
+}
 
 /**
  * A cópia por service role: a pasta de destino é de OUTRA conversa e o cliente
@@ -134,6 +153,9 @@ export function copiarObjetoNoStorage(): CopiarObjeto {
       (error as { statusCode?: string }).statusCode === "409"
     ) {
       return true;
+    }
+    if (erroDeObjetoInexistente(error as { message?: string; statusCode?: string; status?: number })) {
+      return "inexistente";
     }
     return false;
   };
@@ -168,7 +190,9 @@ export async function resolverMidiaDoEncaminhamento(
     if (!nome) return { tipo: "falhou" };
     const destino = `${origem.organization_id}/${conversationIdDestino}/${nome}`;
     const copiou = await copiar(origem.media_storage_path, destino);
-    if (!copiou) return { tipo: "falhou" };
+    // A imagem da campanha que sumiu não volta: "indisponível", não "tente de novo".
+    if (copiou === "inexistente" && daCampanha && !daConversa) return { tipo: "indisponivel" };
+    if (copiou !== true) return { tipo: "falhou" };
     return { tipo: "copia", media_storage_path: destino, media_mime: origem.media_mime, media_filename };
   }
 

@@ -36,7 +36,7 @@ import {
   textoDoModeloParaAConversa,
   variaveisDaCampanhaSchema,
 } from "./modelo";
-import { legendaPassaDoTeto, TETO_DA_LEGENDA } from "./imagem";
+import { legendaDoTextoPassaDoTeto, TETO_DA_LEGENDA } from "./imagem";
 import { conteudoComCabecalhoDeImagem, imagemDaCampanha, pedidoDoBalao } from "./imagem-no-envio";
 import { conferirModeloDaCampanha } from "./modelo-da-conexao";
 import type { ModeloPreparado } from "./preparacao";
@@ -126,8 +126,13 @@ function recusaDeTransicao(de: StatusDaCampanha, para: StatusDaCampanha): Recusa
   return r.pode ? null : { ok: false, codigo: "campanha_estado_invalido", mensagem: r.motivo, status: 409 };
 }
 
-/** O que toda campanha precisa ter antes de qualquer envio — inclusive o de teste. */
-function faltaParaEnviar(c: CampanhaCarregada): Recusa | null {
+/**
+ * O que toda campanha precisa ter antes de qualquer envio — inclusive o de teste.
+ *
+ * `conferirLegenda = false` só na RETOMADA (`paused → …`): a lista já foi
+ * preparada e congelada, e quem passava do teto já saiu por `legenda_longa`.
+ */
+function faltaParaEnviar(c: CampanhaCarregada, conferirLegenda = true): Recusa | null {
   if (c.message_mode === "template") {
     if ((c.provider_template_name ?? "").trim() === "" || (c.provider_template_language ?? "").trim() === "") {
       return {
@@ -144,8 +149,12 @@ function faltaParaEnviar(c: CampanhaCarregada): Recusa | null {
       mensagem: "Escreva a mensagem antes de preparar a campanha.",
       status: 422,
     };
-  } else if (c.media_storage_path && legendaPassaDoTeto(c.message_body ?? "")) {
-    // D-251: com imagem, o texto vai como legenda, e a legenda vai até 1024.
+  } else if (
+    // D-251: com imagem, o que vira legenda (o 1º balão, quando divide) vai até 1024.
+    conferirLegenda &&
+    c.media_storage_path &&
+    legendaDoTextoPassaDoTeto(c.message_body ?? "", c.split_messages === true)
+  ) {
     return {
       ok: false,
       codigo: "campanha_conteudo_invalido",
@@ -265,7 +274,9 @@ export async function prepararAcao(
       agora,
       ...(doModelo.modelo ? { modelo: doModelo.modelo } : {}),
       // D-251: campanha de texto com imagem — o texto de cada contato é legenda.
-      ...(c.message_mode !== "template" && c.media_storage_path ? { tetoDoTexto: TETO_DA_LEGENDA } : {}),
+      ...(c.message_mode !== "template" && c.media_storage_path
+        ? { tetoDoTexto: TETO_DA_LEGENDA, dividir: c.split_messages === true }
+        : {}),
     });
     if (resumo.total === 0) {
       await voltarAoRascunho(admin, c.id, "audiencia_vazia");
@@ -327,7 +338,7 @@ export async function iniciarAcao(
   c: CampanhaCarregada,
   agora: Date,
 ): Promise<Desfecho<{ retomada: boolean }>> {
-  const recusa = recusaDeTransicao(c.status, "running") ?? faltaParaEnviar(c);
+  const recusa = recusaDeTransicao(c.status, "running") ?? faltaParaEnviar(c, c.status !== "paused");
   if (recusa) return recusa;
   // O modelo pode ter sido pausado pela plataforma desde a preparação — e é
   // exatamente o motivo mais comum de uma campanha oficial ter parado sozinha.
@@ -374,7 +385,7 @@ export async function agendarAcao(
   quando: Date,
   agora: Date,
 ): Promise<Desfecho> {
-  const recusa = recusaDeTransicao(c.status, "scheduled") ?? faltaParaEnviar(c);
+  const recusa = recusaDeTransicao(c.status, "scheduled") ?? faltaParaEnviar(c, c.status !== "paused");
   if (recusa) return recusa;
   if (quando.getTime() <= agora.getTime()) {
     return {
