@@ -37,6 +37,7 @@ import {
   FONTE_SEM_RESULTADO,
   JANELA_DIARIA_SEGUNDOS,
   LIMITE_DIARIO_POR_ORGANIZACAO,
+  LIMITE_POR_ORGANIZACAO_POR_HORA,
   LIMITE_POR_PESSOA_POR_HORA,
   statusDoEnriquecimento,
 } from "@/lib/enriquecimento/regras";
@@ -124,7 +125,7 @@ export async function POST(req: NextRequest, ctx: Context): Promise<Response> {
   const supabase = await createClient();
   const { data: contato, error: erroDoContato } = await supabase
     .from("contacts")
-    .select("id, email, custom_fields, city, state, is_anonymized, kind")
+    .select("id, email, custom_fields, is_anonymized, kind")
     .eq("id", id)
     .eq("organization_id", org)
     .maybeSingle();
@@ -169,13 +170,18 @@ export async function POST(req: NextRequest, ctx: Context): Promise<Response> {
       LIMITE_POR_PESSOA_POR_HORA,
       3_600,
     );
-    if (!vagaDaPessoa.allowed) {
-      const fimDaHora = ((vagaDaPessoa.window_start ?? 0) + 1) * 3_600 * 1000;
+    // E por organização na mesma hora, também sem devolução: 30 por pessoa vezes a equipe não
+    // pode virar tráfego sem teto.
+    const vagaHoraria = vagaDaPessoa.allowed
+      ? await checkRateLimit(`enriquecimento-org-hora:${org}`, LIMITE_POR_ORGANIZACAO_POR_HORA, 3_600)
+      : vagaDaPessoa;
+    if (!vagaHoraria.allowed) {
+      const fimDaHora = ((vagaHoraria.window_start ?? 0) + 1) * 3_600 * 1000;
       const resposta = fail("enrichment_limite_usuario", t("Você fez muitas buscas na última hora. Tente de novo mais tarde."), 429, {
         requestId,
       });
       resposta.headers.set("Retry-After", String(Math.max(1, Math.ceil((fimDaHora - Date.now()) / 1000))));
-      resposta.headers.set("X-RateLimit-Limit", String(vagaDaPessoa.limit));
+      resposta.headers.set("X-RateLimit-Limit", String(vagaHoraria.limit));
       resposta.headers.set("X-RateLimit-Remaining", "0");
       return resposta;
     }

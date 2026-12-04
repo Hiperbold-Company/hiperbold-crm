@@ -100,7 +100,7 @@ export async function GET(
   if (!authz.ok) return authz.response;
 
   const { data: contactScope, error: scopeError } = await supabase.from("contacts")
-    .select("organization_id, is_anonymized, source_metadata, email, custom_fields, city, state, kind").eq("id", contactId).maybeSingle();
+    .select("organization_id, is_anonymized, source_metadata, email, custom_fields, kind").eq("id", contactId).maybeSingle();
   if (scopeError) return falhaInterna("internal_error", scopeError, { requestId });
   if (!contactScope) return fail("not_found", "Contato não encontrado.", 404, { requestId });
   // O enriquecimento da EMPRESA do contato: primeiro o colhido pelo botão "Buscar dados da
@@ -124,8 +124,6 @@ export async function GET(
             id: contactId,
             email: contactScope.email,
             custom_fields: contactScope.custom_fields,
-            city: contactScope.city,
-            state: contactScope.state,
           },
           authz.org.role,
         );

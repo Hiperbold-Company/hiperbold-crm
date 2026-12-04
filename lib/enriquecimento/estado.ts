@@ -14,7 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { peekRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { roleAtLeast } from "@/lib/auth/types";
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
-import { leitorVeCamposRestritos, recortarValores, type LeitorDosCampos } from "@/lib/campos/recorte-por-papel";
+import { recortarValores, type LeitorDosCampos } from "@/lib/campos/recorte-por-papel";
 
 import { temChaveDoProvedor } from "./busca";
 import {
@@ -40,8 +40,6 @@ export interface ContatoParaEnriquecer {
   id: string;
   email: string | null;
   custom_fields: unknown;
-  city?: string | null;
-  state?: string | null;
 }
 
 export interface RegistroDoEnriquecimento {
@@ -70,7 +68,7 @@ function objeto(v: unknown): Record<string, unknown> | null {
 
 /**
  * Os `custom_fields` do negócio mais recente do contato que QUEM PEDE enxerga: lido pela sessão
- * (RLS), recortado pelos campos não públicos quando o papel não é administrador. Falha de leitura
+ * (RLS), sem os campos não públicos (para todo papel). Falha de leitura
  * (do negócio ou das chaves restritas) = sem campos do negócio: fecha, nunca vaza.
  */
 async function camposDoNegocioVisivel(
@@ -78,7 +76,6 @@ async function camposDoNegocioVisivel(
   admin: SupabaseClient,
   org: string,
   contactId: string,
-  papel: string,
 ): Promise<Record<string, unknown> | null> {
   try {
     const negocio = await sessao
@@ -92,34 +89,38 @@ async function camposDoNegocioVisivel(
     if (negocio.error) return null;
     const campos = objeto((negocio.data as { custom_fields?: unknown } | null)?.custom_fields);
     if (!campos) return null;
-    const leitor = papel as LeitorDosCampos;
-    if (leitorVeCamposRestritos(leitor)) return campos;
-    const restritas = await chavesRestritasDaOrganizacao(admin, org);
-    if (!restritas.ok) return null;
-    return recortarValores(campos, restritas.chaves, leitor);
+    return await semCamposRestritos(admin, org, campos);
   } catch {
     return null;
   }
 }
 
 /**
- * Os `custom_fields` do PRÓPRIO contato com o mesmo recorte por papel do `GET /contacts/:id`:
- * campo marcado como restrito não alimenta a busca de quem não o enxerga. Falha ao ler as
- * chaves restritas fecha (nenhum campo), nunca vaza.
+ * Campo restrito NUNCA alimenta a busca, nem quando quem pede é admin: o resultado fica no
+ * contato e aparece a todos os papéis (crm-summary), então a entrada tem de ser o que o MENOS
+ * privilegiado enxerga. Falha ao ler as chaves restritas fecha (nenhum campo), nunca vaza.
  */
+async function semCamposRestritos(
+  admin: SupabaseClient,
+  org: string,
+  campos: Record<string, unknown>,
+): Promise<Record<string, unknown> | null> {
+  const restritas = await chavesRestritasDaOrganizacao(admin, org);
+  if (!restritas.ok) return null;
+  return recortarValores(campos, restritas.chaves, MENOS_PRIVILEGIADO);
+}
+
+const MENOS_PRIVILEGIADO: LeitorDosCampos = "viewer";
+
+/** Os `custom_fields` do PRÓPRIO contato, sem os campos restritos (ver `semCamposRestritos`). */
 async function camposDoContatoVisivel(
   admin: SupabaseClient,
   org: string,
   campos: Record<string, unknown> | null,
-  papel: string,
 ): Promise<Record<string, unknown> | null> {
   if (!campos) return null;
-  const leitor = papel as LeitorDosCampos;
-  if (leitorVeCamposRestritos(leitor)) return campos;
   try {
-    const restritas = await chavesRestritasDaOrganizacao(admin, org);
-    if (!restritas.ok) return null;
-    return recortarValores(campos, restritas.chaves, leitor);
+    return await semCamposRestritos(admin, org, campos);
   } catch {
     return null;
   }
@@ -141,9 +142,9 @@ export async function estadoDoContato(
       .eq("contact_id", contato.id)
       .maybeSingle(),
     admin.from("organizations").select("settings, country").eq("id", org).maybeSingle(),
-    camposDoNegocioVisivel(sessao, admin, org, contato.id, papel),
+    camposDoNegocioVisivel(sessao, admin, org, contato.id),
     peekRateLimit(bucketDaOrganizacao(org), JANELA_DIARIA_SEGUNDOS),
-    camposDoContatoVisivel(admin, org, objeto(contato.custom_fields), papel),
+    camposDoContatoVisivel(admin, org, objeto(contato.custom_fields)),
   ]);
   if (registro.error) throw new Error(`ler contact_enrichments: ${registro.error.message}`);
   const settings = (organizacao.data as { settings?: unknown } | null)?.settings ?? null;

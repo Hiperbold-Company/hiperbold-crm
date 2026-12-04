@@ -26,7 +26,7 @@ import type { Resumidor } from "./resumo";
 export interface EntradaDoEnriquecimento {
   dominio: string | null;
   empresa: string | null;
-  /** Cidade/UF do contato, só para situar a pesquisa por nome. */
+  /** País da organização, só para situar a pesquisa por nome (nunca a cidade da pessoa). */
   local: string;
 }
 
