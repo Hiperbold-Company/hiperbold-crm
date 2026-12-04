@@ -2,6 +2,7 @@
 
 import { useT } from "@/hooks/i18n/useT";
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -38,11 +39,14 @@ export function LeadEnrichment({
   sobrescritaVocabulario?: Record<string, string> | null;
 }) {
   const t = useT();
+  const rd = useMarcaDoChat();
   const locale = useLocaleDeData();
   const collected = data ? new Date(data.collected_at) : null;
   return (
-    <section data-testid="inbox-enrichment" className="min-w-0 rounded-lg border p-3 text-xs">
-      <h3 className="font-semibold">{t("Sobre a empresa")}</h3>
+    // Sem caixa (patch 2.10.x, nos dois visuais): a lateral já separa as
+    // seções por linha, e a borda arredondada aqui era caixa dentro de caixa.
+    <section data-testid="inbox-enrichment" data-rd-chat={rd("empresa")} className="min-w-0 text-xs">
+      <h3 className="font-semibold text-text">{t("Sobre a empresa")}</h3>
       {error ? (
         <div className="mt-2 space-y-2">
           <p className="text-muted-foreground">

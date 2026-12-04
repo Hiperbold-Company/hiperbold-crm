@@ -9160,6 +9160,14 @@ export const DICIONARIO: Traducoes = {
     es: "El vendedor dueño de este cliente. Sin dueño, la atención sigue el flujo de siempre.",
   },
   "Dono da carteira:": { es: "Dueño de la cartera:" },
+  // Carteira compacta na lateral do Chat (patch 2.10.x).
+  "O vendedor dono deste cliente.": { es: "El vendedor dueño de este cliente." },
+  "Sem dono: o atendimento segue o fluxo de sempre.": {
+    es: "Sin dueño: la atención sigue el flujo de siempre.",
+  },
+  // "Ver contato" em painel dentro do Chat (patch 2.10.x).
+  "Abrir página do contato": { es: "Abrir página del contacto" },
+  "Não foi possível carregar o contato.": { es: "No se pudo cargar el contacto." },
   "Membro da equipe": { es: "Miembro del equipo" },
   "Não conta: saiu da equipe ou só lê": { es: "No cuenta: salió del equipo o solo lee" },
   "Sem vendedor dono. O atendimento segue o fluxo de sempre.": {

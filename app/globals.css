@@ -1740,6 +1740,57 @@
   .cc-ondas-ativa .cc-onda { animation: none; }
 }
 
+/* ---- Cor da etapa: borda que esvanece (patch 2.10.x, item 4) -------------
+   Vale nos DOIS visuais. A cor vem de `--cor-da-etapa`, que a coluna só
+   recebe quando a etapa tem cor válida (`variavelDaCorDaEtapa`, inclusive a
+   personalizada); sem a variável, nada é desenhado. Só a faixa de 2px da
+   borda aparece (máscara): topo na cor, laterais sumindo até ~20% da altura.
+   z-index 11: acima do cabeçalho preso (z-10, opaco), que cobriria o topo. */
+[data-etapa-do-quadro][style*="--cor-da-etapa"]::before {
+  content: "";
+  position: absolute;
+  inset: -1px -1px auto -1px;
+  height: clamp(120px, 20%, 280px);
+  border: 2px solid transparent;
+  border-bottom: 0;
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--cor-da-etapa) 70%, transparent),
+      transparent
+    )
+    border-box;
+  -webkit-mask:
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0) border-box;
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) padding-box exclude,
+    linear-gradient(#000 0 0) border-box;
+  pointer-events: none;
+  z-index: 11;
+}
+/* Ao rolar os cartões, o `::before` sai com a coluna; o cabeçalho preso leva a
+   linha de cima junto, para a cor não sumir do alto. Pseudo-elemento, e não
+   `box-shadow: inset`, porque o fundo dos filhos do cabeçalho cobriria a
+   sombra; ele fica sobre a borda de 1px do cabeçalho, sem somar espessura. */
+[data-etapa-do-quadro][style*="--cor-da-etapa"] > [data-cabecalho-da-etapa]::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  right: -1px;
+  height: 2px;
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  background: color-mix(in srgb, var(--cor-da-etapa) 70%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+
 /* redesign: componentes */
 /* ─────────────────────────────────────────────────────────────────────────
    COMPONENTES BASE DO REDESIGN (chave `REDESIGN_HIPERBOLD`). Fonte: o
@@ -2799,13 +2850,15 @@
   background: var(--color-surface-elevated);
   color: var(--color-text);
 }
-[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a {
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a,
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > [data-testid="ver-contato"] {
   border-color: var(--color-border-strong);
   background: transparent;
   color: var(--color-text);
   font-weight: 600;
 }
-[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a:hover {
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a:hover,
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > [data-testid="ver-contato"]:hover {
   background: var(--color-surface-elevated);
 }
 /* 13px do protótipo nas peças da ficha (o TSX usa a escala: text-xs). */
@@ -3777,7 +3830,8 @@
   font-weight: 500;
 }
 @media (width >= 48rem) {
-  [data-redesign="ligado"] [data-rd-contatos="ficha"] {
+  /* Só a página: no painel do Chat (`data-em-painel`) vale o respiro do painel. */
+  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) {
     padding: 20px 32px 32px;
   }
 }
@@ -4014,6 +4068,13 @@
 [data-redesign="ligado"] [data-rd-contatos="ficha-identidade"] > :not([data-rd-contatos="voltar"]):not([data-rd-contatos="avatar"]) {
   grid-column: 2;
   margin-top: 0;
+}
+/* No painel do Chat não há avatar nem "voltar": uma coluna só, sem os 64px vazios. */
+[data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] [data-rd-contatos="ficha-identidade"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] [data-rd-contatos="ficha-identidade"] > :not([data-rd-contatos="voltar"]):not([data-rd-contatos="avatar"]) {
+  grid-column: 1;
 }
 [data-redesign="ligado"] [data-rd-contatos="voltar"] {
   grid-column: 1 / -1;

@@ -37,6 +37,10 @@ const h = vi.hoisted(() => ({
 // função nova, não peça do redesign); aqui o assunto é o que a chave do redesign
 // muda, e ele tem teste próprio (`components/inbox/AnotacoesDoCliente.test.tsx`).
 vi.mock("@/components/inbox/AnotacoesDoCliente", () => ({ AnotacoesDoCliente: () => null }));
+// A ficha do contato tem a própria suíte; aqui só se prova que o painel a monta em modo painel.
+vi.mock("@/app/app/contacts/[id]/_client", () => ({
+  ContactDetailClient: ({ emPainel }: { emPainel?: boolean }) => (emPainel ? <div data-testid="ficha-em-painel" /> : null),
+}));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useAuth: () => ({
@@ -250,10 +254,18 @@ describe("onda 7 — Conversas, chave LIGADA: a ficha do protótipo", () => {
     const acoes = cartao.querySelector('[data-rd-chat="contato-acoes"]') as HTMLElement;
     const rotulos = [...acoes.querySelectorAll("a, button")].map((el) => el.textContent?.trim());
     expect(rotulos.slice(0, 2)).toEqual(["Ver contato", "Marcar compromisso"]);
-    expect(within(acoes).getByRole("link", { name: "Ver contato" })).toHaveAttribute(
+    // Patch 2.10.x: "Ver contato" abre a ficha num painel dentro do Chat, e o
+    // link para a página inteira mora no painel.
+    expect(within(acoes).queryByRole("link", { name: "Ver contato" })).toBeNull();
+    await userEvent.click(within(acoes).getByRole("button", { name: "Ver contato" }));
+    const painel = await screen.findByTestId("painel-do-contato");
+    expect(within(painel).getByTestId("painel-do-contato-link")).toHaveAttribute(
       "href",
       `/app/contacts/${CONTATO}`,
     );
+    expect(painel.getAttribute("data-rd-chat")).toBe("contato-painel");
+    expect(await within(painel).findByTestId("ficha-em-painel")).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
     // "Novo negócio" foi para a seção dos negócios (visível por padrão).
     expect(within(acoes).queryByRole("button", { name: "Novo negócio" })).toBeNull();
     expect(within(screen.getByTestId("inbox-campos-lead")).getByRole("button", { name: "Novo negócio" })).toBeTruthy();

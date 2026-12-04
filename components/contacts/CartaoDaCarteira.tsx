@@ -11,9 +11,17 @@ import { useCarteiraDoContato, useDefinirCarteira } from "@/hooks/contacts/useCa
 import { useT } from "@/hooks/i18n/useT";
 import { UsersThree } from "@/lib/ui/icons";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
+import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 
 interface Props {
   contactId: string;
+  /**
+   * `lateral` (patch 2.10.x): a versão compacta da lateral do Chat, nos dois
+   * visuais. Sem `Card` nem ícone (a seção da lateral já separa os blocos),
+   * só o título, uma frase, o seletor e o Salvar — que só aparece quando a
+   * escolha mudou. Fora da lateral (ficha do contato), o cartão fica igual.
+   */
+  variante?: "cartao" | "lateral";
 }
 
 /**
@@ -43,8 +51,9 @@ interface Props {
  * lista que preenche o seletor). Duas razões: uma fonte de nomes só, e a lista
  * já está em cache quando o seletor abre.
  */
-export function CartaoDaCarteira({ contactId }: Props) {
+export function CartaoDaCarteira({ contactId, variante = "cartao" }: Props) {
   const t = useT();
+  const rd = useMarcaDoChat();
   const carteira = useCarteiraDoContato(contactId, true);
   // A capacidade vem do SERVIDOR (#3746): é a mesma régua que o PATCH aplica.
   // Comparar papel aqui daria o seletor a todo gerente e negaria a todo
@@ -77,6 +86,85 @@ export function CartaoDaCarteira({ contactId }: Props) {
 
   // Erro de leitura não é "sem dono": afirmar ausência sem ter lido seria mentir.
   if (carteira.isError) return null;
+
+  if (variante === "lateral") {
+    // Fragmento de propósito: o `<h3>` precisa ser o primeiro filho da
+    // `<section>` de quem chama — é o padrão de título de seção da lateral.
+    return (
+      <>
+        <h3 className="text-xs font-semibold text-text" data-testid="carteira-do-contato" data-rd-chat={rd("carteira")}>
+          {t("Carteira")}
+        </h3>
+        {!carteira.data ? (
+          <Skeleton className="mt-2 h-8 w-full" />
+        ) : (
+          <>
+            {donoAtual ? (
+              <p className="mt-1 text-xs text-muted-foreground" data-testid="carteira-dono">
+                {t("O vendedor dono deste cliente.")}
+                {/* Sem seletor, o nome não aparece em lugar nenhum: escrito aqui. */}
+                {!podeMudar && (
+                  <strong className="mt-0.5 block text-sm font-medium text-text" data-testid="carteira-dono-nome">
+                    {nomeDoDono ?? t("Membro da equipe")}
+                  </strong>
+                )}
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-muted-foreground" data-testid="carteira-vazio">
+                {t("Sem dono: o atendimento segue o fluxo de sempre.")}
+              </p>
+            )}
+            {(podeMudar || (donoAtual && !conta)) && (
+              <div className="mt-2 flex items-center gap-2" data-rd-chat={rd("carteira-linha")}>
+                {podeMudar && (
+                  <select
+                    id={idDoSeletor}
+                    aria-label={t("Escolha o vendedor dono")}
+                    className="h-11 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm lg:h-9"
+                    value={selecionado}
+                    data-testid="carteira-seletor"
+                    onChange={(e) => setSelecionado(e.target.value)}
+                  >
+                    <option value="__sem_dono__">{t("Sem vendedor dono")}</option>
+                    {/* O dono fora da lista (saiu da equipe) ou com a lista ainda
+                        carregando: sem esta opção o select nativo cai na primeira,
+                        e a tela afirmaria "Sem vendedor dono" de quem tem dono. */}
+                    {donoAtual && !membroDoDono && (
+                      <option value={donoAtual} data-testid="carteira-opcao-dono-atual">
+                        {nomeDoDono ?? t("Membro da equipe")}
+                      </option>
+                    )}
+                    {(membros.data ?? []).map((m) => (
+                      <option key={m.user_id} value={m.user_id}>
+                        {rotuloDoMembro(m, t)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {donoAtual && !conta && (
+                  <Badge variant="warning" data-testid="carteira-dono-inativo">
+                    {t("Não conta: saiu da equipe ou só lê")}
+                  </Badge>
+                )}
+                {podeMudar && mudou && (
+                  <Button
+                    size="sm"
+                    className="h-11 shrink-0 lg:h-9"
+                    disabled={definir.isPending}
+                    data-testid="carteira-salvar"
+                    data-rd-chat={rd("carteira-salvar")}
+                    onClick={() => definir.mutate(selecionadoLimpo)}
+                  >
+                    {definir.isPending ? t("Salvando...") : t("Salvar")}
+                  </Button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </>
+    );
+  }
 
   return (
     <Card className="p-4" data-testid="carteira-do-contato">

@@ -30,7 +30,7 @@ import {
   HEADER_TIMESTAMP,
   verifyGraphPartnerSignature,
 } from "./graph-parceiro/webhook";
-import { sincronizarSaudeDaConexao } from "./health";
+import { ehLeituraDePassagem, sincronizarSaudeDaConexao } from "./health";
 import { lerEnvelopeMeta } from "./meta/envelope";
 import { ingestMetaAppContactSync, ingestMetaEcho, ingestMetaInbound } from "./meta/ingest";
 import { parseMetaWebhook } from "./meta/webhook";
@@ -455,6 +455,14 @@ async function uazapiInbound(
     }
     const conexao = parseUazapiConexao(leituraDaConexao.envelope);
     if (!conexao.ok) return { ok: true, body: { status: "ignored", reason: conexao.motivo } };
+    // Estado de PASSAGEM (a instância se reconectando sozinha): o empurrão não
+    // abre nem fecha episódio. Ele não tem a leitura anterior para saber se a
+    // passagem persiste, e abria "desconectado" + e-mail a cada oscilação do
+    // servidor. Quem confirma a queda que persiste é o vigia, na 2ª leitura
+    // (`DETALHE_ESTADO_DE_PASSAGEM` em `./health`).
+    if (ehLeituraDePassagem(conexao.conexao.saude)) {
+      return { ok: true, body: { status: "ignored", reason: "estado_de_passagem" } };
+    }
     if (await repetido()) return recusaDeRepetido;
 
     const desfecho = await sincronizarSaudeDaConexao(

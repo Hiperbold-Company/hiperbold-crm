@@ -177,10 +177,11 @@ describe("#3026 — o bloco Carteira no painel do contato do Inbox", () => {
     // O bloco existe no painel (não só a faixa do cabeçalho) e traz o cartão.
     const secao = await screen.findByTestId("inbox-bloco-carteira");
     expect(within(secao).getByTestId("carteira-do-contato")).toBeInTheDocument();
-    // O NOME do dono — a pergunta que o atendente precisa responder.
-    await waitFor(() =>
-      expect(within(secao).getByTestId("carteira-dono").textContent).toContain("Maria Vendas"),
-    );
+    // O NOME do dono — a pergunta que o atendente precisa responder. Na
+    // Carteira compacta (patch 2.10.x) ele é a opção escolhida no seletor.
+    const seletor = (await within(secao).findByTestId("carteira-seletor")) as HTMLSelectElement;
+    await waitFor(() => expect(seletor.selectedOptions[0]?.textContent).toContain("Maria Vendas"));
+    expect(within(secao).getByTestId("carteira-dono")).toBeInTheDocument();
   });
 
   it("contato sem dono: o bloco mostra o estado vazio, e nada é gravado sozinho", async () => {
@@ -217,7 +218,7 @@ describe("#3026 — definir a carteira pela MESMA porta da ficha", () => {
     await waitFor(() => expect(seletor.value).toBe(MARIA));
 
     await u.selectOptions(seletor, "__sem_dono__");
-    const salvar = within(secao).getByTestId("carteira-salvar") as HTMLButtonElement;
+    const salvar = (await within(secao).findByTestId("carteira-salvar")) as HTMLButtonElement;
     await waitFor(() => expect(salvar.disabled).toBe(false));
     await u.click(salvar);
 
@@ -234,6 +235,8 @@ describe("#3026 — definir a carteira pela MESMA porta da ficha", () => {
 
     const secao = await screen.findByTestId("inbox-bloco-carteira");
     await waitFor(() => expect(within(secao).getByTestId("carteira-dono")).toBeInTheDocument());
+    // Sem seletor, o nome aparece escrito (Carteira compacta, patch 2.10.x).
+    await waitFor(() => expect(within(secao).getByTestId("carteira-dono-nome").textContent).toContain("Maria Vendas"));
     expect(within(secao).queryByTestId("carteira-seletor")).toBeNull();
     expect(within(secao).queryByTestId("carteira-salvar")).toBeNull();
   });
@@ -257,7 +260,7 @@ describe("#3026 — definir a carteira pela MESMA porta da ficha", () => {
     await waitFor(() => expect(seletor.value).toBe(MARIA));
 
     await u.selectOptions(seletor, "__sem_dono__");
-    const salvar = within(secao).getByTestId("carteira-salvar") as HTMLButtonElement;
+    const salvar = (await within(secao).findByTestId("carteira-salvar")) as HTMLButtonElement;
     await waitFor(() => expect(salvar.disabled).toBe(false));
     await u.click(salvar);
 

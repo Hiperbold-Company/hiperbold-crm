@@ -76,6 +76,70 @@ export const DETALHE_CREDENCIAL_RECUSADA = "credencial_recusada_pelo_transporte"
 export const PREFIXO_EMPURRAO = "PUSH:";
 
 /**
+ * O transporte respondeu com um estado de PASSAGEM: a instância está se
+ * reconectando sozinha (`connecting` da UAZAPI). Vai no `detail` de uma saúde
+ * `SCAN_QR_CODE`, e é contrato entre o adapter e o vigia, como
+ * `DETALHE_CREDENCIAL_RECUSADA`: a rota lê a marca sem nomear provedor.
+ *
+ * ─── O defeito, medido em produção ──────────────────────────────────────────
+ *
+ * O servidor da UAZAPI passou a alternar as instâncias entre `connecting` e
+ * `connected`. Cada leitura `connecting` virava "WhatsApp desconectado" (coluna
+ * `status`, item na Central e e-mail) e a seguinte, "WhatsApp voltou": mais de
+ * 20 e-mails em poucas horas para 5 conexões que nunca deixaram de atender.
+ *
+ * Por isso a passagem só vira queda quando persiste por duas leituras seguidas
+ * do vigia (`decidirPassagem`), e o empurrão do servidor com esse estado é
+ * ignorado: quem confirma é o vigia.
+ */
+export const DETALHE_ESTADO_DE_PASSAGEM = "estado_de_passagem_reconectando";
+
+/** Chave em `channel_sessions.metadata` com o instante da 1ª leitura de passagem. */
+export const METADATA_PASSAGEM_DESDE = "vigia_passagem_desde";
+
+/**
+ * Marca mais velha que isto não conta como "a leitura anterior": o vigia roda
+ * de 5 em 5 minutos, e rodadas puladas (portão ocioso, pareamento pendente)
+ * não podem somar leituras de passagem separadas por horas.
+ */
+export const PASSAGEM_MARCA_VALIDADE_MS = 15 * 60_000;
+
+/** A leitura é de passagem (a instância está se reconectando sozinha)? */
+export function ehLeituraDePassagem(saude: SaudeObservada): boolean {
+  return saude.reachable && saude.detail === DETALHE_ESTADO_DE_PASSAGEM;
+}
+
+/**
+ * Decide o que o vigia faz com uma leitura, dada a marca da leitura anterior.
+ *
+ *   - leitura que não é de passagem: segue o caminho normal e limpa a marca;
+ *   - passagem com a conexão em `WORKING` e sem marca válida: SEGURA (não mexe
+ *     na coluna `status`, não abre aviso, não manda e-mail) e grava a marca;
+ *   - passagem com marca válida (2ª leitura seguida): segue o caminho normal,
+ *     que rebaixa e avisa;
+ *   - passagem com a conexão já fora de `WORKING`: caminho normal, como antes.
+ *
+ * Como a queda segurada nunca abre episódio, a volta também não sai: o
+ * "voltou" só existe depois de um aviso de queda (`sincronizarSaudeDaConexao`).
+ */
+export function decidirPassagem(
+  saude: SaudeObservada,
+  statusAtual: string | null,
+  marcaAnterior: unknown,
+  agora: Date,
+): { segurar: boolean; marca: string | null } {
+  if (!ehLeituraDePassagem(saude)) return { segurar: false, marca: null };
+  const instante = typeof marcaAnterior === "string" ? Date.parse(marcaAnterior) : Number.NaN;
+  const marcaValida =
+    Number.isFinite(instante) &&
+    instante <= agora.getTime() &&
+    agora.getTime() - instante <= PASSAGEM_MARCA_VALIDADE_MS;
+  if (marcaValida) return { segurar: false, marca: marcaAnterior as string };
+  if ((statusAtual ?? "").toUpperCase() !== STATUS_SAUDAVEL) return { segurar: false, marca: null };
+  return { segurar: true, marca: agora.toISOString() };
+}
+
+/**
  * Quantas checagens SEGUIDAS do vigia sem resposta do servidor viram aviso.
  *
  * ─── O defeito, medido em produção ──────────────────────────────────────────
@@ -89,7 +153,8 @@ export const PREFIXO_EMPURRAO = "PUSH:";
  * Com 3, o aviso só sai depois de ~15 minutos sem resposta. Vale SÓ para o
  * episódio `UNREACHABLE` observado pela varredura: QR para escanear, sessão
  * parada/deslogada e credencial recusada continuam avisando na primeira
- * checagem, porque ali o servidor RESPONDEU e o problema é certo.
+ * checagem, porque ali o servidor RESPONDEU e o problema é certo. A exceção é
+ * o estado de PASSAGEM (`DETALHE_ESTADO_DE_PASSAGEM`), que espera 2 leituras.
  */
 export const LIMIAR_FALHAS_SEGUIDAS_SEM_RESPOSTA = 3;
 

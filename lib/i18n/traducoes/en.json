@@ -16215,5 +16215,9 @@
   "Continuar editando": "Keep editing",
   "Sair sem salvar": "Leave without saving",
   "Há alterações não salvas nesta campanha. Sair mesmo assim?": "This campaign has unsaved changes. Leave anyway?",
-  "A janela precisa terminar depois de começar.": "The window has to end after it starts."
+  "A janela precisa terminar depois de começar.": "The window has to end after it starts.",
+  "O vendedor dono deste cliente.": "The salesperson who owns this customer.",
+  "Sem dono: o atendimento segue o fluxo de sempre.": "No owner: service follows the usual flow.",
+  "Abrir página do contato": "Open contact page",
+  "Não foi possível carregar o contato.": "Couldn't load the contact."
 }

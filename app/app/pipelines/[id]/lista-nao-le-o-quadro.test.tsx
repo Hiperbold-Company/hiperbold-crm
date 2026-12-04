@@ -191,11 +191,14 @@ describe("a aba Lista abre sem pagar a leitura do quadro", () => {
     expect(screen.queryByTestId("lista-do-funil")).toBeNull();
   });
 
-  it("o Calendário continua lendo o quadro, como hoje", async () => {
+  it("link antigo com ?visao=calendario cai no Quadro: o Calendário não é mais oferecido", async () => {
     busca.atual = "visao=calendario";
     montar();
 
-    expect(await screen.findByTestId("calendario")).toBeTruthy();
+    expect(await screen.findByTestId("quadro")).toBeTruthy();
+    expect(screen.queryByTestId("calendario")).toBeNull();
+    expect(screen.queryByTestId("visao-calendario")).toBeNull();
+    expect(screen.getByTestId("visao-quadro").getAttribute("aria-pressed")).toBe("true");
     await waitFor(() => expect(chamadas("/board")).toHaveLength(1));
   });
 

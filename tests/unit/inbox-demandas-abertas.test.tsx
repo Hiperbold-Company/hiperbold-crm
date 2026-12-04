@@ -43,9 +43,9 @@ function renderPainel() {
  *  3. **Erro NÃO vira "nenhuma demanda aberta"** — é o defeito que esta rota
  *     inteira veio curar, e a seção nova poderia reintroduzi-lo por um caminho
  *     que a sonda antiga não cobria.
- *  4. **A demanda vem ANTES do negócio** — ordem é a afirmação de qual é a
- *     unidade (cap. 5). Se o lead vier primeiro, a tela diz que a unidade é o
- *     negócio, contradizendo a doutrina que o resto da branch implementa.
+ *  4. **A ordem padrão é a do dono do produto** — em 03/12 o Filipe fixou a
+ *     ordem da lateral (Negócios recentes antes de Demandas abertas), trocando a
+ *     do cap. 5. Quem personalizou mantém a sua (`modulos-da-lateral.ts`).
  */
 
 const CONTACT = "c0000000-0000-4000-8000-000000000001";
@@ -225,7 +225,7 @@ describe("painel do inbox — demandas abertas", () => {
     expect(campo.value).toBe("Ligar amanhã");
   });
 
-  it("a demanda vem ANTES do negócio — a unidade é ela (cap. 5)", async () => {
+  it("na ordem padrão, os negócios vêm ANTES das demandas (decisão de 03/12)", async () => {
     get.mockResolvedValue({ data: RESPOSTA });
     renderPainel();
 
@@ -234,7 +234,7 @@ describe("painel do inbox — demandas abertas", () => {
     // `compareDocumentPosition` mede a ordem no documento, não a aparência —
     // medida por ferramenta, nunca a olho.
     const posicao = secao.compareDocumentPosition(leads);
-    expect(posicao & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(posicao & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 });
 
