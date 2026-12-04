@@ -89,6 +89,7 @@ import {
 import { contaEmModoLeituraPeloPool } from '@/lib/billing/assinatura/modo-leitura';
 import { consultarJevNoFollowup } from '@/lib/ai/decisao/followup';
 import { enviarComSaidaConfiguravel } from "@/lib/prospecting/saida-configuravel";
+import { chaveDaCopia } from "../spinning/chave-da-copia";
 
 
 const DAY_MS = 86_400_000;
@@ -1450,6 +1451,11 @@ async function sendFixedOutbound(
     camadasDaOrg !== null &&
     camadaLigada(camadasDaOrg.promessa_semantica, deps.knobs.promiseSemantic?.enabled === true);
 
+  // #5475 — no passo de ÁUDIO o texto do passo não sai (mensagem de voz, sem
+  // legenda): a chave da trava de repetição é o ARQUIVO, não o texto. Imagem,
+  // vídeo e documento saem com legenda e seguem pelo `body`.
+  const textoVaiAoCliente = midia === undefined || midia.type !== 'audio';
+
   const chain = await runBeforeSend({
     pool,
     log: runLog,
@@ -1458,6 +1464,8 @@ async function sendFixedOutbound(
     jobId: job.id,
     channelSessionId,
     body,
+    // #5475 — só o áudio troca a chave; nos demais a cadeia usa o `body`.
+    ...(textoVaiAoCliente ? {} : { chaveDeRepeticao: chaveDaCopia({ body, midia }) }),
     optedOutThisTurn,
     crmDailyLimit: null,
     now: clock(),
