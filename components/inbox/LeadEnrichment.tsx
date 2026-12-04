@@ -191,6 +191,7 @@ export function LeadEnrichment({
   /** O aviso de um erro de busca: o texto e a ação dependem do código. */
   const avisoDoErro = (erro: ErroDaBusca, aoTentar?: () => void) => {
     if (erro.codigo === "limite_org") return aviso("alerta", t("A empresa atingiu o limite de buscas de hoje. Tente amanhã."));
+    if (erro.codigo === "limite_hora") return aviso("alerta", t("Muitas buscas na última hora. Tente de novo mais tarde."));
     if (erro.codigo === "limite_contato") return aviso("alerta", aPartirDe(erro.proxima_busca_em ?? null));
     return aviso("erro", t("Não foi possível buscar agora."), botaoDeNovo(aoTentar));
   };
@@ -267,6 +268,12 @@ export function LeadEnrichment({
         semComoBuscar(estado.motivo)
       ) : estado.tipo === "limite_org" ? (
         aviso("alerta", t("A empresa atingiu o limite de buscas de hoje. Tente amanhã."))
+      ) : estado.tipo === "limite_hora" ? (
+        aviso(
+          "alerta",
+          t("Muitas buscas na última hora. Tente de novo mais tarde."),
+          <div className="mt-2">{botaoBuscar(false)}</div>,
+        )
       ) : estado.tipo === "limite_contato" ? (
         aviso("alerta", aPartirDe(estado.proxima_busca_em))
       ) : estado.tipo === "nao_encontrado" ? (

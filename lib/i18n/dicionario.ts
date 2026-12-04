@@ -30800,6 +30800,9 @@ export const DICIONARIO: Traducoes = {
   "Peça a um administrador para configurar a chave em CRM › Prospecção.": {
     es: "Pida a un administrador que configure la clave en CRM › Prospección.",
   },
+  "Muitas buscas na última hora. Tente de novo mais tarde.": {
+    es: "Demasiadas búsquedas en la última hora. Inténtelo de nuevo más tarde.",
+  },
   "A empresa atingiu o limite de buscas de hoje. Tente amanhã.": {
     es: "La empresa alcanzó el límite de búsquedas de hoy. Inténtelo mañana.",
   },

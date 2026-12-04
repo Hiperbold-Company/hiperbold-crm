@@ -5,7 +5,7 @@ import type { MotivoSemBusca, StatusDoEnriquecimento } from "@/lib/enriqueciment
  * componente só desenhar o estado que esta função devolve.
  */
 export type ErroDaBusca = {
-  codigo: "limite_org" | "limite_contato" | "sem_dados" | "em_andamento" | "falhou";
+  codigo: "limite_org" | "limite_hora" | "limite_contato" | "sem_dados" | "em_andamento" | "falhou";
   proxima_busca_em?: string | null;
   motivo?: MotivoSemBusca;
 };
@@ -36,6 +36,8 @@ export type EstadoDaTela =
   | { tipo: "vazio" }
   | { tipo: "sem_como_buscar"; motivo: MotivoSemBusca | null }
   | { tipo: "limite_org" }
+  /** Teto por hora (pessoa ou empresa): passa sozinho; o botão segue ativo. */
+  | { tipo: "limite_hora" }
   | { tipo: "limite_contato"; proxima_busca_em: string | null }
   /** Uma busca paga rodou e não achou nada (registro fonte='nenhum'): espera a data. */
   | { tipo: "nao_encontrado"; proxima_busca_em: string }
@@ -70,6 +72,7 @@ export function estadoDaTela(e: EntradaDoEstado): EstadoDaTela {
   if (e.carregando) return { tipo: "carregando" };
   if (e.buscando || erro?.codigo === "em_andamento") return { tipo: "buscando" };
   if (erro?.codigo === "limite_org" || status?.limite_org_atingido) return { tipo: "limite_org" };
+  if (erro?.codigo === "limite_hora") return { tipo: "limite_hora" };
   if (erro?.codigo === "limite_contato") {
     return { tipo: "limite_contato", proxima_busca_em: erro.proxima_busca_em ?? status?.proxima_busca_em ?? null };
   }

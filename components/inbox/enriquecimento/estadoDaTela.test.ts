@@ -85,6 +85,17 @@ describe("estadoDaTela", () => {
     expect(estadoDaTela(base({ erroDaBusca: { codigo: "limite_org" } })).tipo).toBe("limite_org");
   });
 
+  it("limite por hora (429): estado próprio, não o da empresa", () => {
+    expect(estadoDaTela(base({ erroDaBusca: { codigo: "limite_hora" } })).tipo).toBe("limite_hora");
+  });
+
+  it("limite por hora com resultado: mantém o resultado e expõe o erro", () => {
+    expect(estadoDaTela(base({ enrichment: dados(), erroDaBusca: { codigo: "limite_hora" } }))).toMatchObject({
+      tipo: "resultado",
+      erroAoAtualizar: { codigo: "limite_hora" },
+    });
+  });
+
   it("limite do contato sem dados: diz a data da próxima busca", () => {
     const e = estadoDaTela(base({ erroDaBusca: { codigo: "limite_contato", proxima_busca_em: "2026-12-11T12:00:00.000Z" } }));
     expect(e).toMatchObject({ tipo: "limite_contato", proxima_busca_em: "2026-12-11T12:00:00.000Z" });

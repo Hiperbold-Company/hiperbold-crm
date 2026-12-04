@@ -16,10 +16,9 @@ export const INTERVALO_DA_RELEITURA_MS = 5_000;
 export function erroDaBuscaDe(err: unknown): ErroDaBusca {
   if (err instanceof ApiError) {
     const d = err.details ?? {};
-    // O teto por pessoa (por hora) aparece como o da empresa: mesma tela, tente mais tarde.
-    if (err.status === 429 && (err.code === "enrichment_limite_org" || err.code === "enrichment_limite_hora")) {
-      return { codigo: "limite_org" };
-    }
+    if (err.status === 429 && err.code === "enrichment_limite_org") return { codigo: "limite_org" };
+    // Teto por hora: passa sozinho, então a tela não fala em "amanhã".
+    if (err.status === 429 && err.code === "enrichment_limite_hora") return { codigo: "limite_hora" };
     if (err.status === 429 && err.code === "enrichment_limite_contato") {
       return {
         codigo: "limite_contato",

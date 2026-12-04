@@ -16,6 +16,8 @@ beforeEach(() => post.mockReset());
 describe("erroDaBuscaDe — o mapa de erros da rota", () => {
   it("traduz cada código da rota", () => {
     expect(erroDaBuscaDe(api(429, "enrichment_limite_org"))).toEqual({ codigo: "limite_org" });
+    // O teto por hora tem código próprio: a tela não pode dizer "tente amanhã".
+    expect(erroDaBuscaDe(api(429, "enrichment_limite_hora"))).toEqual({ codigo: "limite_hora" });
     expect(erroDaBuscaDe(api(429, "enrichment_limite_contato", { proxima_busca_em: "2026-12-11T00:00:00.000Z" }))).toEqual({
       codigo: "limite_contato",
       proxima_busca_em: "2026-12-11T00:00:00.000Z",

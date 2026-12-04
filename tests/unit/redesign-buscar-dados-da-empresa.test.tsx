@@ -124,6 +124,21 @@ describe("LeadEnrichment — buscar dados da empresa", () => {
     expect(screen.queryByTestId("btn-buscar-dados-da-empresa")).toBeNull();
   });
 
+  it("⭐ limite por hora: frase própria, sem 'amanhã', e o botão segue ativo", () => {
+    montar({ erroDaBusca: { codigo: "limite_hora" } });
+    const texto = screen.getByTestId("enriquecimento-aviso").textContent ?? "";
+    expect(texto).toContain("Muitas buscas na última hora. Tente de novo mais tarde.");
+    expect(texto).not.toContain("limite de buscas de hoje");
+    expect(screen.getByTestId("btn-buscar-dados-da-empresa")).toBeEnabled();
+  });
+
+  it("limite por hora ao atualizar: o resultado fica e o aviso é o da hora", () => {
+    montar({ data: dados() as never, erroDaBusca: { codigo: "limite_hora" } });
+    const texto = screen.getByTestId("enriquecimento-aviso").textContent ?? "";
+    expect(texto).toContain("Muitas buscas na última hora");
+    expect(texto).not.toContain("Tente amanhã");
+  });
+
   it("⭐ não encontrado: diz quando pode tentar de novo e o botão fica desabilitado até lá", () => {
     const depois = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
     montar({ status: status({ pode_buscar: false, proxima_busca_em: depois }) });
