@@ -12,10 +12,20 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-// O módulo importa o cliente admin no carregamento; a cópia de verdade nunca roda aqui.
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
+// O Storage é o único dublê: `copiarObjetoNoStorage` roda de verdade sobre ele.
+const storage = vi.hoisted(() => ({ erro: null as null | Record<string, unknown> }));
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    storage: { from: () => ({ copy: async () => ({ data: storage.erro ? null : {}, error: storage.erro }) }) },
+  }),
+}));
 
-import { erroDeObjetoInexistente, resolverMidiaDoEncaminhamento, type MidiaDaOrigem } from "./midia-do-encaminhamento";
+import {
+  copiarObjetoNoStorage,
+  erroDeObjetoInexistente,
+  resolverMidiaDoEncaminhamento,
+  type MidiaDaOrigem,
+} from "./midia-do-encaminhamento";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const OUTRA_ORG = "22222222-2222-4222-8222-222222222222";
@@ -115,10 +125,39 @@ describe("a resposta do Storage que quer dizer \"o objeto não existe\"", () => 
   it.each([
     [{ message: "Object not found", statusCode: "404" }, true],
     [{ message: "x", status: 404 }, true],
-    [{ message: "not_found" }, true],
+    [{ message: "Object not found" }, true],
+    [{ message: "Object not found", statusCode: "404", status: 400 }, true],
+    [{ message: "Bucket not found", statusCode: "404", status: 404 }, false],
+    [{ message: "bucket not found", status: 404 }, false],
+    [{ message: "not_found" }, false],
     [{ message: "fetch failed" }, false],
     [{ message: "Internal Server Error", statusCode: "500" }, false],
   ])("%o → %s", (erro, esperado) => {
     expect(erroDeObjetoInexistente(erro)).toBe(esperado);
+  });
+});
+
+describe("a cópia de verdade sobre o erro do Storage (formato do StorageApiError)", () => {
+  const imagem = () => origem(`${ORG}/campanhas/${CAMPANHA}/${ARQUIVO}.jpg`);
+
+  it("⭐ \"Object not found\" (404) → indisponivel", async () => {
+    storage.erro = { name: "StorageApiError", message: "Object not found", status: 400, statusCode: "404" };
+    expect(await resolverMidiaDoEncaminhamento(imagem(), DESTINO, copiarObjetoNoStorage())).toEqual({ tipo: "indisponivel" });
+  });
+
+  it("⭐ \"Bucket not found\" (404) → falhou, nunca inexistente", async () => {
+    storage.erro = { name: "StorageApiError", message: "Bucket not found", status: 404, statusCode: "404" };
+    expect(await copiarObjetoNoStorage()("a", "b")).toBe(false);
+    expect(await resolverMidiaDoEncaminhamento(imagem(), DESTINO, copiarObjetoNoStorage())).toEqual({ tipo: "falhou" });
+  });
+
+  it("erro 500 → falhou", async () => {
+    storage.erro = { name: "StorageApiError", message: "Internal Server Error", status: 500, statusCode: "500" };
+    expect(await resolverMidiaDoEncaminhamento(imagem(), DESTINO, copiarObjetoNoStorage())).toEqual({ tipo: "falhou" });
+  });
+
+  it("sem erro → copia", async () => {
+    storage.erro = null;
+    expect(await resolverMidiaDoEncaminhamento(imagem(), DESTINO, copiarObjetoNoStorage())).toMatchObject({ tipo: "copia" });
   });
 });

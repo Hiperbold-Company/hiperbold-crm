@@ -141,6 +141,19 @@ describe("ações × legenda com imagem (D-251)", () => {
     expect(updatePayloads[0]).toMatchObject({ status: "running" });
   });
 
+  it("⭐ RETOMAR com agenda (paused → scheduled) uma campanha com imagem e texto longo segue agendando", async () => {
+    const updatePayloads: Record<string, unknown>[] = [];
+    const agora = new Date("2026-12-04T12:00:00Z");
+    const r = await agendarAcao(
+      fakeAdmin(updatePayloads) as never,
+      comImagem("paused", "a".repeat(1500)),
+      new Date("2026-12-05T12:00:00Z"),
+      agora,
+    );
+    expect(r).toMatchObject({ ok: true });
+    expect(updatePayloads[0]).toMatchObject({ status: "scheduled" });
+  });
+
   it("⭐ com balões, mede só o 1º balão: 1º curto passa, 1º longo recusa", async () => {
     const agora = new Date("2026-12-04T12:00:00Z");
     const passado = new Date("2026-12-03T12:00:00Z");

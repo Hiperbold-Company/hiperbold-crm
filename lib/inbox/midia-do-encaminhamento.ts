@@ -127,13 +127,22 @@ export type MidiaParaEncaminhar =
  */
 export type CopiarObjeto = (origem: string, destino: string) => Promise<boolean | "inexistente">;
 
-/** O Storage disse que o objeto de origem não existe — e não que está fora do ar. */
+/**
+ * O Storage disse que o OBJETO de origem não existe — e não que está fora do ar,
+ * nem que o bucket sumiu.
+ *
+ * Forma real do erro (`StorageApiError`, `@supabase/storage-js`): `status` é o
+ * HTTP, `statusCode` vem do corpo (`err.statusCode || err.code || status`) e
+ * `message` do corpo. O servidor do Storage responde objeto ausente com
+ * `statusCode "404"` e "Object not found", às vezes sob HTTP 400 — por isso
+ * vale qualquer um dos dois 404. "Bucket not found" também é 404 e NÃO é
+ * objeto apagado: é instalação quebrada, e cai em `falhou`.
+ */
 export function erroDeObjetoInexistente(error: { message?: string; statusCode?: string; status?: number }): boolean {
-  return (
-    error.statusCode === "404" ||
-    error.status === 404 ||
-    /object not found|not_found/i.test(error.message ?? "")
-  );
+  const mensagem = error.message ?? "";
+  if (/bucket/i.test(mensagem)) return false;
+  const e404 = error.statusCode === "404" || error.status === 404;
+  return e404 || /^\s*object not found\s*$/i.test(mensagem);
 }
 
 /**

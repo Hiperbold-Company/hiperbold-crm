@@ -20,7 +20,7 @@ import { decidirConteudo, decidirVelocidade, lerModoDoCanal } from "@/lib/campan
 import { variaveisDaCampanhaSchema } from "@/lib/campanhas/modelo";
 import { avisoDoModoDeTesteDoCanal } from "@/lib/campanhas/modo-de-teste-do-canal";
 import { editarCampanhaSchema } from "@/lib/campanhas/schemas";
-import { legendaDoTextoPassaDoTeto, nomeDeExibicaoDaImagem } from "@/lib/campanhas/imagem";
+import { legendaDoTextoPassaDoTeto, nomeDeExibicaoDaImagem, TETO_DA_LEGENDA } from "@/lib/campanhas/imagem";
 import { apagarImagemQueSaiu, conferirImagemNoStorage } from "@/lib/campanhas/imagem-no-storage";
 import { temCabecalhoDeImagem } from "@/lib/campanhas/modelo";
 import { contratoDe, definicaoDaCampanha } from "@/lib/campanhas/modelo-da-conexao";
@@ -324,21 +324,35 @@ export async function PATCH(
   // nunca virar 23514 (500): troca de número que leva ao modelo, troca de
   // modelo, intervalo baixado com a campanha andando.
   const modoFinal = (mudanca.message_mode ?? campanha.message_mode) === "template" ? "template" : "text";
-  // D-251: com imagem, o texto vira legenda, e a legenda vai até 1024. Só quando
-  // o pedido mexe no que compõe a mensagem: ajuste de ritmo numa campanha antiga
-  // não é barrado por um texto que já estava salvo.
-  const tocaALegenda = (
-    ["message_body", "media_storage_path", "message_mode", "channel_session_id", "split_messages"] as const
-  ).some(
-    (campo) => entrada[campo] !== undefined,
-  );
-  if (tocaALegenda && modoFinal === "text" && imagemFinal !== null) {
-    const textoFinal = (mudanca.message_body !== undefined ? mudanca.message_body : campanha.message_body) as
-      | string
-      | null;
+  // D-251: com imagem, o texto vira legenda, e a legenda vai até 1024.
+  //
+  // Duas portas, e só elas conferem:
+  // - o pedido mexe no que compõe a mensagem (texto, imagem, modo, número);
+  // - o pedido DESLIGA os balões (salvo `true`, pedido `false`): o texto
+  //   inteiro passa a ser a legenda.
+  // O "Salvar ritmo" manda `split_messages` sempre, igual ao salvo: valor igual,
+  // ou ligar os balões, nunca confere — senão uma campanha antiga com imagem e
+  // texto longo não conseguiria nem desacelerar.
+  if (modoFinal === "text" && imagemFinal !== null) {
+    const textoFinal = ((mudanca.message_body !== undefined ? mudanca.message_body : campanha.message_body) ??
+      "") as string;
+    const tocaOConteudo = (["message_body", "media_storage_path", "message_mode", "channel_session_id"] as const).some(
+      (campo) => entrada[campo] !== undefined,
+    );
+    const desligaOsBaloes = entrada.split_messages === false && campanha.split_messages === true;
     // Com balões, só o 1º vira legenda — a mesma divisão do envio.
     const dividirFinal = (entrada.split_messages !== undefined ? entrada.split_messages : campanha.split_messages) === true;
-    if (legendaDoTextoPassaDoTeto(textoFinal ?? "", dividirFinal)) {
+    const recusaPeloConteudo = tocaOConteudo && legendaDoTextoPassaDoTeto(textoFinal, dividirFinal);
+    // Ao desligar os balões, a campanha pode estar ANDANDO, com o texto de cada
+    // destinatário já congelado — ninguém mede de novo por pessoa. Mede-se o texto
+    // cru e, se ele usa variável (`{{...}}`), com uma folga de 60 caracteres para o
+    // que a variável vira (um nome completo cabe nisso com sobra). A folga é um
+    // corte conservador, não uma medida exata: a medida exata é a da preparação,
+    // por destinatário (`legenda_longa`).
+    const FOLGA_DAS_VARIAVEIS = 60;
+    const tetoAoDesligar = /\{\{[^}]*\}\}/.test(textoFinal) ? TETO_DA_LEGENDA - FOLGA_DAS_VARIAVEIS : TETO_DA_LEGENDA;
+    const recusaAoDesligar = desligaOsBaloes && textoFinal.trim().length > tetoAoDesligar;
+    if (recusaPeloConteudo || recusaAoDesligar) {
       return fail(
         "campanha_conteudo_invalido",
         t("Com imagem, o texto vira legenda e vai até 1024 caracteres."),

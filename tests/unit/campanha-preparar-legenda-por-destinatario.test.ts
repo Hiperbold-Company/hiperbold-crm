@@ -35,6 +35,19 @@ vi.mock("@/lib/auth/require-role", () => ({
   requireRole: async () => ({ ok: true, user: { id: "u1", idioma: "pt-BR" }, org: { orgId: "org-1", role: "manager" } }),
 }));
 
+const MODELO_NO_ESPELHO = {
+  name: "promo",
+  language: "pt_BR",
+  status: "APPROVED",
+  category: "MARKETING",
+  parameter_format: null,
+  saved_values: {},
+  components: [
+    { type: "HEADER", format: "IMAGE" },
+    { type: "BODY", text: "b".repeat(1500) },
+  ],
+};
+
 /** Cliente admin mínimo: toda cadeia resolve, e o que é inserido fica guardado. */
 function fakeAdmin() {
   const cadeia = (resultado: unknown) => {
@@ -44,8 +57,13 @@ function fakeAdmin() {
     return b;
   };
   return {
-    from: () => ({
-      select: () => cadeia({ count: 0, data: [], error: null }),
+    from: (tabela: string) => ({
+      // O espelho dos modelos da conexão: um modelo aprovado com cabeçalho de
+      // imagem e corpo de 1500 caracteres (o texto é da plataforma, não legenda).
+      select: () =>
+        tabela === "meta_templates"
+          ? cadeia({ data: MODELO_NO_ESPELHO, error: null })
+          : cadeia({ count: 0, data: [], error: null }),
       delete: () => cadeia({ error: null }),
       insert: (linhas: Record<string, unknown>[]) => (h.inseridos.push(...linhas), cadeia({ error: null })),
       update: () => cadeia({ data: [{ id: "c1" }], error: null }),
@@ -138,6 +156,24 @@ describe("preparação × legenda por destinatário (D-251)", () => {
   });
 });
 
+describe("campanha oficial com modelo e imagem (D-251)", () => {
+  it("⭐ preparar não aplica o teto da legenda: o texto do modelo é da plataforma", async () => {
+    const r = await prepararAcao(
+      fakeAdmin() as never,
+      rascunho({
+        message_mode: "template",
+        message_body: null,
+        provider_template_name: "promo",
+        provider_template_language: "pt_BR",
+        provider_template_variables: {},
+      }),
+      new Date(),
+    );
+    expect(r).toMatchObject({ ok: true, resumo: { elegiveis: 2, excluidos: 0 } });
+    expect(h.inseridos.every((l) => l.exclusion_reason === null)).toBe(true);
+  });
+});
+
 describe("prévia × legenda por destinatário (D-251)", () => {
   async function previa(corpo: Record<string, unknown>) {
     const { POST } = await import("@/app/api/v1/campaigns/preview/route");
@@ -159,6 +195,20 @@ describe("prévia × legenda por destinatário (D-251)", () => {
 
   it("sem com_imagem, a prévia não aplica teto", async () => {
     const d = await previa({});
+    expect(d.elegiveis).toBe(2);
+  });
+
+  it("⭐ com modelo, com_imagem não aplica teto", async () => {
+    const d = await previa({
+      com_imagem: true,
+      message_body: "a".repeat(2000),
+      modelo: {
+        channel_session_id: "55555555-5555-4555-8555-555555555555",
+        name: "promo",
+        language: "pt_BR",
+        variables: {},
+      },
+    });
     expect(d.elegiveis).toBe(2);
   });
 

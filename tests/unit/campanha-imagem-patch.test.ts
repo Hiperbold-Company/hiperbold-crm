@@ -11,7 +11,7 @@
  * - a imagem que saiu é apagada DEPOIS de salvar.
  */
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const OUTRA_ORG = "22222222-2222-4222-8222-222222222222";
@@ -148,6 +148,12 @@ async function patch(corpo: Linha) {
 
 const daCampanha = (nome: string) => `${ORG}/campanhas/${CAMPANHA}/${nome}`;
 const linha = () => h.tabelas.campaigns![0]!;
+
+// O 1º import da rota é frio e pesado; sob a suíte inteira ele passava dos 15 s
+// do 1º caso e o caso seguinte herdava o estado do que expirou. Aquece antes.
+beforeAll(async () => {
+  await import("@/app/api/v1/campaigns/[id]/route");
+}, 120_000);
 
 beforeEach(() => {
   h.tabelas = { campaigns: [campanha()], campaign_channel_sessions: [] };
@@ -331,6 +337,42 @@ describe("PATCH da campanha × legenda com imagem (D-251)", () => {
     expect(res.status).toBe(422);
     expect(await motivo(res)).toBe("legenda_longa");
     expect(linha().split_messages).toBe(true);
+  });
+
+  it("⭐ \"Salvar ritmo\" (o payload real da tela) numa campanha antiga com imagem e 1500 caracteres passa", async () => {
+    for (const split of [false, true]) {
+      h.tabelas.campaigns = [
+        campanha({ ...comImagem, status: "running", message_body: "a".repeat(1500), split_messages: split }),
+      ];
+      // `[id]/_client.tsx`, "Salvar ritmo": intervalo + tetos + janela + split_messages IGUAL ao salvo.
+      const res = await patch({
+        intervalo_segundos: 300,
+        intervalo_variacao_segundos: 0,
+        teto_diario: 50,
+        teto_horario: null,
+        janela_inicio_hora: 8,
+        janela_fim_hora: 20,
+        split_messages: split,
+      });
+      expect(res.status, `split=${split}`).toBe(200);
+      expect(linha().intervalo_segundos).toBe(300);
+    }
+  });
+
+  it("ligar os balões nunca é barrado", async () => {
+    h.tabelas.campaigns = [campanha({ ...comImagem, status: "running", message_body: "a".repeat(1500), split_messages: false })];
+    expect((await patch({ split_messages: true })).status).toBe(200);
+  });
+
+  it("⭐ desligar os balões: texto cru com variável tem folga de 60; sem variável, vale 1024", async () => {
+    const comVariavel = `{{nome}} ${"a".repeat(991)}`; // 1000: cabe em 1024, não na folga
+    h.tabelas.campaigns = [campanha({ ...comImagem, status: "running", message_body: comVariavel, split_messages: true })];
+    const res = await patch({ split_messages: false });
+    expect(res.status).toBe(422);
+    expect(await motivo(res)).toBe("legenda_longa");
+
+    h.tabelas.campaigns = [campanha({ ...comImagem, status: "running", message_body: "a".repeat(1000), split_messages: true })];
+    expect((await patch({ split_messages: false })).status).toBe(200);
   });
 
   it("com balões e 1º balão longo, recusa", async () => {
