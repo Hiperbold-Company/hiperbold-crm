@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { nomeDaFotoDoFeed } from "@/lib/catalogo/foto-do-feed";
 import {
   lerFeed,
   MAXIMO_DE_ITENS,
@@ -53,6 +54,7 @@ const existente = (over: Partial<ProdutoDoCatalogo> = {}): ProdutoDoCatalogo => 
   preco_cents: 100_000,
   fotos: null,
   quantidade: 0,
+  controla_estoque: true,
   ativo: true,
   ...over,
 });
@@ -179,6 +181,8 @@ describe("planejarFeed: o plano da rodada", () => {
   it("compara as fotos NA ORDEM, contra a ORIGEM (as URLs do feed), e preço em centavos", () => {
     const feed = feedDe([{ id: "SKU-1", nome: "Fone Bluetooth", preco: "1.000,00", fotos: FOTOS }]);
 
+    // O banco guarda CAMINHOS, não URLs: o que a rodada anterior gravou (#5604).
+    const CAMINHOS = FOTOS.map((url) => `org/p-existente/${nomeDaFotoDoFeed(url)}.jpg`);
     const igual = planejarFeed({
       conteudo: feed,
       formato: "json",

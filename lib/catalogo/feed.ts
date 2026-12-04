@@ -1,3 +1,4 @@
+import { mesmasFotosDoFeed } from "@/lib/catalogo/foto-do-feed";
 import { MAXIMO_DE_FOTOS } from "@/lib/catalogo/fotos";
 import { parseCsv } from "@/lib/contacts/csv";
 import { precoParaCentavos, TAMANHO_MAXIMO_DA_DESCRICAO, TAMANHO_MAXIMO_DO_NOME } from "@/lib/schemas/produtos";
@@ -117,6 +118,7 @@ export interface ProdutoDoCatalogo {
    */
   fotos_origem?: readonly string[] | null;
   quantidade: number;
+  controla_estoque: boolean;
   ativo: boolean;
 }
 
@@ -139,6 +141,8 @@ export interface CamposDoProduto {
   /** URLs a baixar e substituir, na ordem — só quando o feed trouxe foto. */
   fotos?: string[];
   quantidade?: number;
+  /** Só `true`: o feed que manda quantidade é a fonte do estoque (#5605). */
+  controla_estoque?: true;
 }
 
 export interface ProdutoParaAtualizar {
@@ -291,7 +295,8 @@ function fotosDoItem(
   const brutas = Array.isArray(valor)
     ? valor.map((v) => textoNormalizado(v))
     : textoNormalizado(valor).split("|").map((v) => v.trim());
-  const urls = brutas.filter((u) => u !== "");
+  // URL repetida é a MESMA foto: o nome no bucket sai da URL (`nomeDaFotoDoFeed`).
+  const urls = [...new Set(brutas.filter((u) => u !== ""))];
   if (urls.length === 0) return { ok: true, fotos: null };
 
   if (urls.length > MAXIMO_DE_FOTOS) {
@@ -551,7 +556,8 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
 
     // ─── Comparação por VALOR, não por texto ─────────────────────────────────
     // Preço já está em centavos; foto é comparada com a ordem (a primeira é a
-    // capa); descrição vazia no feed não apaga a que a tela escreveu.
+    // capa) pela URL de onde o caminho gravado veio, nunca URL contra caminho
+    // (#5604); descrição vazia no feed não apaga a que a tela escreveu.
     const camposNovos: CamposDoProduto = {};
     const mudou: string[] = [];
 
@@ -574,18 +580,26 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
       const origem = atual.fotos_origem ?? null;
       const caminhos = atual.fotos ?? [];
       const iguais =
-        origem !== null &&
-        origem.length === fotos.fotos.length &&
-        caminhos.length === origem.length &&
-        origem.every((url, i) => url === fotos.fotos![i]);
+        origem !== null
+          ? origem.length === fotos.fotos.length &&
+            caminhos.length === origem.length &&
+            origem.every((url, i) => url === fotos.fotos![i])
+          : // Sem origem gravada (antes da 1141): o nome do arquivo carrega a URL (#5604).
+            mesmasFotosDoFeed(atual.fotos, fotos.fotos);
       if (!iguais) {
         camposNovos.fotos = fotos.fotos;
         mudou.push("fotos");
       }
     }
-    if (quantidade.quantidade !== null && atual.quantidade !== quantidade.quantidade) {
+    // Quantidade AUSENTE não mexe no estoque; a presente (zero inclusive) liga
+    // o controle, porque o item pode ter nascido sem quantidade (#5605).
+    if (quantidade.quantidade !== null && (atual.quantidade !== quantidade.quantidade || !atual.controla_estoque)) {
       camposNovos.quantidade = quantidade.quantidade;
       mudou.push("quantidade");
+      if (!atual.controla_estoque) {
+        camposNovos.controla_estoque = true;
+        mudou.push("controla_estoque");
+      }
     }
 
     /**
