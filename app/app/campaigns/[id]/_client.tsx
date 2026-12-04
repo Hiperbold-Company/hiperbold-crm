@@ -37,6 +37,7 @@ import {
 import { useAgentesPublicados, useFunis } from "@/hooks/campanhas/useDestinoDaCampanha";
 import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { useContactList } from "@/hooks/contacts/useContactList";
+import { useFusoDaOrganizacao, usePapelNaOrganizacao } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { ArrowBendUpLeft } from "@/lib/ui/icons";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -49,6 +50,8 @@ import { ModeloDaCampanhaNoDetalhe } from "../_components/ModeloDaCampanhaNoDeta
 import { PreviaDaMensagemDaCampanha } from "../_components/PreviaDaMensagemDaCampanha";
 import { useUrlDaImagemDaCampanha } from "../_components/useUrlDaImagemDaCampanha";
 import { VelocidadeDaCampanha, minutosParaEnviar, type Velocidade } from "../_components/VelocidadeDaCampanha";
+import { DialogoAgendarCampanha, textoDoAgendamento } from "./_agendarCampanha";
+import { BotaoTesteParaMim } from "./_testeParaMim";
 
 export function DetalheDaCampanha({ id }: { id: string }) {
   const t = useT();
@@ -59,6 +62,10 @@ export function DetalheDaCampanha({ id }: { id: string }) {
   const acao = useAcaoDeCampanha(id);
   const [confirmando, setConfirmando] = useState<AcaoDeCampanha | null>(null);
   const [testando, setTestando] = useState(false);
+  const [agendando, setAgendando] = useState(false);
+  // O fuso da organização (agendar e "Agendada para…"); sem provider, o do navegador.
+  const fuso = useFusoDaOrganizacao() ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const ehAdmin = usePapelNaOrganizacao() === "admin";
   // Os nomes dos números, para a frase do modo de teste apontar para AQUELE
   // número. Hook ANTES dos retornos de carregamento: chamado depois deles, a
   // ordem dos hooks muda entre a primeira pintura e a campanha carregada.
@@ -105,7 +112,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
   // antes do fim, e é mais segura quanto mais cedo. Ver a tabela em
   // `lib/campanhas/maquina-de-estados.ts`, que diverge da Spec 12 §7.3 aqui.
   if (c.status === "draft") disponiveis.push("preparar", "cancelar");
-  if (c.status === "ready") disponiveis.push("testar", "iniciar", "cancelar");
+  if (c.status === "ready") disponiveis.push("testar", "agendar", "iniciar", "cancelar");
   if (c.status === "running") disponiveis.push("pausar", "cancelar");
   if (c.status === "scheduled") disponiveis.push("pausar", "cancelar");
   if (c.status === "paused") disponiveis.push("retomar", "cancelar");
@@ -143,6 +150,11 @@ export function DetalheDaCampanha({ id }: { id: string }) {
               )}
             </p>
           )}
+          {c.status === "scheduled" && c.scheduled_at && (
+            <p className="mt-1 text-sm text-muted-foreground" data-testid="agendada-para">
+              {textoDoAgendamento(c.scheduled_at, fuso, t)}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {c.status === "draft" && (
@@ -162,6 +174,7 @@ export function DetalheDaCampanha({ id }: { id: string }) {
                 // O teste precisa saber PARA QUEM: mandar para o primeiro da
                 // lista transformaria um teste num envio real a um prospect.
                 else if (a === "testar") setTestando(true);
+                else if (a === "agendar") setAgendando(true);
                 else acao.mutate({ acao: a });
               }}
             >
@@ -215,6 +228,19 @@ export function DetalheDaCampanha({ id }: { id: string }) {
           </div>
         </Card>
       )}
+
+      {agendando && (
+        <DialogoAgendarCampanha
+          fuso={fuso}
+          enviando={acao.isPending}
+          onFechar={() => setAgendando(false)}
+          onAgendar={(scheduledAt) =>
+            acao.mutate({ acao: "agendar", corpo: { scheduled_at: scheduledAt } }, { onSuccess: () => setAgendando(false) })
+          }
+        />
+      )}
+
+      {c.status === "ready" && <BotaoTesteParaMim campanhaId={c.id} ehAdmin={ehAdmin} />}
 
       {testando && (
         <TesteDaCampanha

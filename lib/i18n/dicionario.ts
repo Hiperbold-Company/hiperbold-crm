@@ -30749,6 +30749,69 @@ export const DICIONARIO: Traducoes = {
   "A imagem não foi encontrada. Envie a imagem de novo.": {
     es: "No se encontró la imagen. Envía la imagen de nuevo.",
   },
+  "Você já mandou cinco testes para você nos últimos minutos. Espere um pouco antes do próximo.": {
+    es: "Ya enviaste cinco pruebas para ti en los últimos minutos. Espera un poco antes de la siguiente.",
+  },
+  "Não foi possível ler o WhatsApp do seu perfil agora. Tente de novo em instantes.": {
+    es: "No fue posible leer el WhatsApp de tu perfil ahora. Inténtalo de nuevo en unos instantes.",
+  },
+  "Seu WhatsApp não está cadastrado. Um administrador cadastra em IA › Avisos.": {
+    es: "Tu WhatsApp no está registrado. Un administrador lo registra en IA › Avisos.",
+  },
+  "Não foi possível conferir o número da campanha agora. Tente de novo em instantes.": {
+    es: "No fue posible verificar el número de la campaña ahora. Inténtalo de nuevo en unos instantes.",
+  },
+  "O número desta campanha não está conectado. Conecte-o em Conexões e tente de novo.": {
+    es: "El número de esta campaña no está conectado. Conéctalo en Conexiones e inténtalo de nuevo.",
+  },
+  "O envio deste número não está configurado nesta instalação.": {
+    es: "El envío de este número no está configurado en esta instalación.",
+  },
+  "O número acabou de enviar uma mensagem. Tente de novo em instantes.": {
+    es: "El número acaba de enviar un mensaje. Inténtalo de nuevo en unos instantes.",
+  },
+  "O número já chegou ao limite de mensagens de hoje.": {
+    es: "El número ya llegó al límite de mensajes de hoy.",
+  },
+  "O WhatsApp do seu perfil não pode ser endereçado por este número.": {
+    es: "El WhatsApp de tu perfil no puede recibir mensajes desde este número.",
+  },
+  "Não foi possível preparar a imagem da campanha para o teste.": {
+    es: "No fue posible preparar la imagen de la campaña para la prueba.",
+  },
+  "O envio de teste falhou no canal.": {
+    es: "El envío de prueba falló en el canal.",
+  },
+  "Agendar campanha": {
+    es: "Programar campaña",
+  },
+  "A campanha começa sozinha na data e no horário escolhidos (fuso da empresa: {fuso}).": {
+    es: "La campaña empieza sola en la fecha y la hora elegidas (zona horaria de la empresa: {fuso}).",
+  },
+  "Escolha uma data de hoje em diante.": {
+    es: "Elige una fecha de hoy en adelante.",
+  },
+  "Escolha um horário com pelo menos 15 minutos de antecedência.": {
+    es: "Elige una hora con al menos 15 minutos de anticipación.",
+  },
+  "Confirmar agendamento": {
+    es: "Confirmar programación",
+  },
+  "Enviando teste…": {
+    es: "Enviando prueba…",
+  },
+  "Enviar um teste para mim": {
+    es: "Enviarme una prueba",
+  },
+  "Teste enviado para {destino}.": {
+    es: "Prueba enviada a {destino}.",
+  },
+  "Abrir IA › Avisos": {
+    es: "Abrir IA › Avisos",
+  },
+  "Não foi possível enviar o teste agora.": {
+    es: "No fue posible enviar la prueba ahora.",
+  },
 };
 
 /**

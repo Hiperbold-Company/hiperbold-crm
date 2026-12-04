@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 
 import type { NextRequest } from "next/server";
 
+import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import type { AuditAction } from "@/lib/audit/actions";
@@ -31,8 +32,10 @@ import {
   pausarAcao,
   prepararAcao,
   testarAcao,
+  testarParaMimAcao,
   type Desfecho,
 } from "@/lib/campanhas/acoes";
+import { criarPortasDoTesteParaMim } from "@/lib/campanhas/teste-para-mim";
 import { agendarSchema, testarSchema } from "@/lib/campanhas/schemas";
 import { knobsDoCanal } from "@/lib/automation/janela-do-canal";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -53,6 +56,10 @@ const ACOES = [
 ] as const;
 
 type Acao = (typeof ACOES)[number];
+
+/** "Enviar um teste para mim": no máximo cinco por usuário, por campanha, a cada dez minutos. */
+const TESTES_PARA_MIM = 5;
+const JANELA_DO_TESTE_PARA_MIM_S = 600;
 
 function ehAcao(valor: string): valor is Acao {
   return (ACOES as readonly string[]).includes(valor);
@@ -132,6 +139,46 @@ export async function POST(
       const parsed = testarSchema.safeParse(await req.json().catch(() => null));
       if (!parsed.success) {
         return fail("validation_failed", t("Escolha um contato para o teste."), 422, { requestId });
+      }
+      if ("para_mim" in parsed.data) {
+        // Balde por usuário E campanha: o teste para mim gasta o teto do número,
+        // e cinco cliques em dez minutos já são conferência de sobra.
+        const balde = await checkRateLimit(
+          `campanha-teste-para-mim:${authz.org.orgId}:${campanha.id}:${authz.user.id}`,
+          TESTES_PARA_MIM,
+          JANELA_DO_TESTE_PARA_MIM_S,
+        );
+        if (!balde.allowed) {
+          const fimDaJanela = ((balde.window_start ?? Math.floor(Date.now() / (balde.window_sec * 1000))) + 1) *
+            balde.window_sec * 1000;
+          const espera = Math.max(1, Math.ceil((fimDaJanela - Date.now()) / 1000));
+          return fail(
+            "rate_limited",
+            t("Você já mandou cinco testes para você nos últimos minutos. Espere um pouco antes do próximo."),
+            429,
+            {
+              requestId,
+              headers: {
+                "Retry-After": String(espera),
+                "X-RateLimit-Limit": String(balde.limit),
+                "X-RateLimit-Remaining": String(Math.max(0, balde.limit - balde.count)),
+              },
+            },
+          );
+        }
+        const knobs = await knobsDoCanal(admin, authz.org.orgId, campanha.channel_session_id);
+        // Usuário e organização da SESSÃO (`authz`), nunca do corpo.
+        desfecho = await testarParaMimAcao(
+          admin,
+          campanha,
+          { id: authz.user.id, nome: authz.user.full_name },
+          agora,
+          knobs.timezone,
+          await criarPortasDoTesteParaMim(admin),
+        );
+        acaoAuditada = "campaign.test_sent";
+        extra = { para_mim: true };
+        break;
       }
       // O fuso é o do NÚMERO (channel_knobs), que é o mesmo que a janela de
       // envio usa — a saudação do teste tem de ser a que o destinatário veria.

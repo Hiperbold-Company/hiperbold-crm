@@ -81,6 +81,20 @@ export interface CamposDaCampanha {
   janelaFim: string;
   tetoDiario: string;
   tetoHorario: string;
+
+  /**
+   * Quando a campanha começa. NÃO vai no corpo do POST/PATCH: agendar é a ação
+   * `agendar` (`/api/v1/campaigns/:id/agendar`), que recebe o instante calculado
+   * por `instanteDoAgendamento` (`assistenteDaCampanha.ts`). `data` é
+   * `AAAA-MM-DD` e `hora` é `HH:MM`, as duas no fuso da organização.
+   */
+  quando: QuandoDaCampanha;
+}
+
+export interface QuandoDaCampanha {
+  modo: "agora" | "agendado";
+  data: string;
+  hora: string;
 }
 
 export interface ContextoDaCampanha {
@@ -123,6 +137,7 @@ export const CAMPOS_INICIAIS: CamposDaCampanha = {
   janelaFim: "",
   tetoDiario: "",
   tetoHorario: "",
+  quando: { modo: "agora", data: "", hora: "" },
 };
 
 /** Os campos de uma campanha salva — a carga da edição. */

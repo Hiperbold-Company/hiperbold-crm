@@ -36,10 +36,16 @@ import {
   textoDoModeloParaAConversa,
   variaveisDaCampanhaSchema,
 } from "./modelo";
-import { conteudoComCabecalhoDeImagem, imagemDaCampanha, pedidoDoBalao } from "./imagem-no-envio";
+import {
+  conteudoComCabecalhoDeImagem,
+  imagemDaCampanha,
+  linkDaImagemParaOCabecalho,
+  pedidoDoBalao,
+} from "./imagem-no-envio";
 import { conferirModeloDaCampanha } from "./modelo-da-conexao";
 import type { ModeloPreparado } from "./preparacao";
 import { renderizar } from "./renderizador";
+import { mascararTelefoneDoTeste, type ImagemDoTeste, type PortasDoTesteParaMim } from "./teste-para-mim";
 import type { ModoDaMensagem, StatusDaCampanha, VelocidadeDaCampanha } from "./tipos";
 
 export interface CampanhaCarregada {
@@ -669,6 +675,164 @@ export async function testarAcao(
     };
   }
   return { ok: true, status };
+}
+
+/**
+ * "Enviar um teste para mim": o destino é o WhatsApp do PERFIL de quem clicou,
+ * nesta organização — `usuario` vem da sessão, nunca do corpo.
+ *
+ * Sem contato e sem conversa (ver o cabeçalho de `teste-para-mim.ts`): o nome
+ * de quem clicou preenche `{{nome}}`/`{{primeiro_nome}}`, e os campos do negócio
+ * ficam vazios — vale o texto de reserva; sem reserva, recusa com `falha`.
+ *
+ * Recusas: `perfil_sem_whatsapp` (422), `numero_desconectado` (409) e `falha`
+ * para todo o resto do caminho de envio.
+ */
+export async function testarParaMimAcao(
+  admin: SupabaseClient,
+  c: CampanhaCarregada,
+  usuario: { id: string; nome: string | null },
+  agora: Date,
+  fuso: string,
+  portas: PortasDoTesteParaMim,
+): Promise<Desfecho<{ status: string; destino_mascarado: string }>> {
+  const recusa = faltaParaEnviar(c);
+  if (recusa) return recusa;
+  const org = c.organization_id;
+
+  let whatsapp: string | null;
+  try {
+    whatsapp = await portas.whatsappDoUsuario(org, usuario.id);
+  } catch {
+    return falhaDoTeste("Não foi possível ler o WhatsApp do seu perfil agora. Tente de novo em instantes.", 503);
+  }
+  if (!whatsapp) {
+    return {
+      ok: false,
+      codigo: "perfil_sem_whatsapp",
+      mensagem: "Seu WhatsApp não está cadastrado. Um administrador cadastra em IA › Avisos.",
+      status: 422,
+    };
+  }
+
+  // A MESMA régua de prontidão do envio (`_handler`): arquivado, pausado pelo
+  // operador ou fora de `WORKING` não envia.
+  let canal: Awaited<ReturnType<PortasDoTesteParaMim["carregaCanal"]>>;
+  try {
+    canal = await portas.carregaCanal(org, c.channel_session_id);
+  } catch {
+    return falhaDoTeste("Não foi possível conferir o número da campanha agora. Tente de novo em instantes.", 503);
+  }
+  if (!canal || canal.archived_at || canal.desativado === true || canal.status !== "WORKING") {
+    return {
+      ok: false,
+      codigo: "numero_desconectado",
+      mensagem: "O número desta campanha não está conectado. Conecte-o em Conexões e tente de novo.",
+      status: 409,
+    };
+  }
+  if (!(await portas.transporte.configurado(org, canal))) {
+    return falhaDoTeste("O envio deste número não está configurado nesta instalação.", 422);
+  }
+
+  const doModelo = await modeloDaCampanha(admin, c);
+  if (!doModelo.ok) return doModelo;
+  const modelo = doModelo.modelo;
+  const imagem = imagemDaCampanha(c);
+
+  let conteudo: ConteudoDoEnvio;
+  if (modelo) {
+    const r = resolverValoresDaCampanha(
+      modelo.contrato,
+      modelo.variaveis,
+      { nomeDoContato: (usuario.nome ?? "").trim() || null, camposDoNegocio: {} },
+      { cabecalhoPelaImagemDaCampanha: modelo.cabecalhoPelaImagemDaCampanha === true },
+    );
+    if (!r.ok) {
+      return falhaDoTeste(
+        `O modelo precisa de um dado que você não tem (${r.problemas.join("; ")}). Use o teste com um contato.`,
+        422,
+      );
+    }
+    conteudo = {
+      type: "template",
+      template_name: modelo.definicao.name,
+      template_language: modelo.definicao.language,
+      template_values: r.values,
+      body: textoDoModeloParaAConversa(modelo.definicao, r.values),
+    };
+  } else {
+    const render = renderizar(c.message_body ?? "", { nome: usuario.nome }, { agora, fuso });
+    if (render.faltando.length > 0) {
+      return falhaDoTeste(
+        `O texto usa ${render.faltando.join(", ")}, que não existe para você. Ponha um texto de reserva ou use o teste com um contato.`,
+        422,
+      );
+    }
+    conteudo = { type: "text", body: render.texto };
+  }
+
+  const decisao = await portas.pacing.decide(org, c.channel_session_id, agora);
+  if (!decisao.liberado) {
+    return falhaDoTeste(
+      decisao.motivo === "teto_diario"
+        ? "O número já chegou ao limite de mensagens de hoje."
+        : "O número acabou de enviar uma mensagem. Tente de novo em instantes.",
+      409,
+    );
+  }
+
+  const to = await portas.transporte.resolveDestino(org, canal, whatsapp);
+  if (!to) return falhaDoTeste("O WhatsApp do seu perfil não pode ser endereçado por este número.", 422);
+
+  let imagemDoTexto: ImagemDoTeste | null = null;
+  try {
+    conteudo = await conteudoComCabecalhoDeImagem(admin, conteudo, imagem);
+    if (conteudo.type === "text" && imagem) {
+      imagemDoTexto = {
+        url: await linkDaImagemParaOCabecalho(admin, imagem.storage_path),
+        mime: imagem.mime,
+        filename: imagem.filename,
+      };
+    }
+  } catch {
+    return falhaDoTeste("Não foi possível preparar a imagem da campanha para o teste.", 422);
+  }
+
+  const canalPronto = canal;
+  const baloes = conteudo.type === "text" ? baloesDaCampanha(conteudo.body, c.split_messages === true) : [conteudo.body];
+  const enviado = conteudo;
+  const { desfecho } = await enviarEmBaloes<{ status: string; erro?: string }>(baloes, {
+    enviar: async (texto, i) => {
+      try {
+        if (enviado.type === "template") {
+          await portas.transporte.enviaModelo(org, canalPronto, to, {
+            name: enviado.template_name,
+            language: enviado.template_language,
+            values: enviado.template_values,
+          });
+        } else {
+          await portas.transporte.enviaTexto(org, canalPronto, to, texto, i === 0 ? imagemDoTexto : null);
+        }
+      } catch (err) {
+        return { status: "failed", erro: err instanceof Error ? err.message : String(err) };
+      }
+      // Saiu: o número pagou por ela (falha aberta, como no aviso de teste).
+      await portas.pacing.registraEnvio(org, c.channel_session_id, agora).catch(() => undefined);
+      return { status: "sent" };
+    },
+    esperar: () => new Promise((ok) => setTimeout(ok, portas.pausaEntreBaloes())),
+  });
+
+  if (desfecho.status === "failed") {
+    const frase = fraseDaFalha(codigoDaPlataforma(null, desfecho.erro), desfecho.erro);
+    return falhaDoTeste(frase ? `O envio de teste falhou: ${frase}` : "O envio de teste falhou no canal.", 422);
+  }
+  return { ok: true, status: desfecho.status, destino_mascarado: mascararTelefoneDoTeste(whatsapp) };
+}
+
+function falhaDoTeste(mensagem: string, status: number): Recusa {
+  return { ok: false, codigo: "falha", mensagem, status };
 }
 
 function conflitoDeCorrida(): Recusa {

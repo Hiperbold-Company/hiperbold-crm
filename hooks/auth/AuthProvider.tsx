@@ -140,6 +140,15 @@ export function useCapacidadesLigadas(): readonly string[] {
   return useContext(Ctx)?.activeOrg?.capacidades_ligadas ?? [];
 }
 
+/**
+ * O papel de quem está logado na organização ativa, ou `null` sem provider.
+ * Tolerante pelo mesmo motivo do fuso: serve para decidir o que MOSTRAR (um
+ * link, um atalho); quem autoriza é o servidor.
+ */
+export function usePapelNaOrganizacao(): Role | null {
+  return useContext(Ctx)?.activeOrg?.role ?? null;
+}
+
 export function useActiveOrg(): ActiveOrg | null {
   return useAuth().activeOrg;
 }
