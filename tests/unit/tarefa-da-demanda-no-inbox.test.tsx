@@ -132,9 +132,10 @@ describe("TarefasDaDemanda — a seção do inbox", () => {
     // traço. O traço DESTA seção mora aqui dentro, então nasce com ela e some
     // com ela. Se morasse no painel, a conversa sem demanda vigente — a maioria
     // delas — ficaria com dois traços seguidos, um órfão colado no do bloco
-    // seguinte. Por isso o primeiro filho da seção é o divisor.
+    // seguinte. Desde a ordem padrão de 03/12 (Tarefas logo depois do Follow-up,
+    // que já traz o traço de cima), o divisor é o ÚLTIMO filho da seção.
     const comDemanda = render(<TarefasDaDemanda demandaId={DEMANDA} contactId="c-1" podeEditar />);
-    expect(comDemanda.container.firstElementChild?.getAttribute("data-orientation")).toBe("horizontal");
+    expect(comDemanda.container.lastElementChild?.getAttribute("data-orientation")).toBe("horizontal");
     comDemanda.unmount();
 
     const semDemanda = render(<TarefasDaDemanda demandaId={null} contactId="c-1" podeEditar />);

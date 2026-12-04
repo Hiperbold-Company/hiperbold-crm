@@ -3,10 +3,11 @@
 import { CartaoDaCarteira } from "@/components/contacts/CartaoDaCarteira";
 import { RoteirosDoContato } from "@/components/contacts/RoteirosDoContato";
 import { AcervoSearch } from "./AcervoSearch";
-import { LeadEnrichment } from "./LeadEnrichment";
+import { LeadEnrichment, type DadoDaEmpresaNaTela } from "./LeadEnrichment";
+import { useBuscarDadosDaEmpresa } from "@/hooks/contacts/useBuscarDadosDaEmpresa";
+import type { StatusDoEnriquecimento } from "@/lib/enriquecimento/regras";
 import { AnuncioDoContato, type AnuncioDeOrigem, type AnuncioMaisRecente } from "./AnuncioDoContato";
 import { UltimasComprasDoContato } from "@/components/contacts/UltimasCompras";
-import type { ProspectEnrichment } from "@/lib/prospecting/schema";
 import type { PersonalizacaoProspeccao } from "@/lib/prospecting/personalizar";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { roleAtLeast } from "@/lib/auth/types";
@@ -26,7 +27,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { AnotacoesDoCliente } from "@/components/inbox/AnotacoesDoCliente";
 import { Tag, Receipt, Users, ArrowRight, CaretDoubleLeft, CaretDoubleRight, CaretLeft, CaretRight } from "@/lib/ui/icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { agendarRecargaDasConversas } from "@/hooks/inbox/recargaDasConversas";
 import type { Contact } from "@/lib/types/contacts";
 import { apiClient } from "@/lib/api/client";
 import { toast } from "sonner";
@@ -35,9 +37,9 @@ import { activityLabel, actorLabel, actorShape } from "@/lib/leads/activity-voca
 import { SeloDeIA } from "@/components/leads/SeloDeIA";
 import { soChavesAlteradas } from "@/lib/leads/custom-fields-so-diff";
 import { rotuloDaRecorrencia } from "@/lib/leads/valor-recorrente";
-import { ConversationTagsEditor } from "./ConversationTagsEditor";
 import { ContactTagsEditor } from "./ContactTagsEditor";
 import { TarefasDaDemanda } from "./TarefasDaDemanda";
+import { PainelDoContato } from "./PainelDoContato";
 import { FollowupDoContato } from "./FollowupDoContato";
 import { DialogoDosModulos } from "./DialogoDosModulos";
 import {
@@ -967,7 +969,8 @@ export function CRMSidePanel({
   }, [conversation, contactId, desfechoDraft]);
 
 
-  const [enrichment, setEnrichment] = useState<(ProspectEnrichment & { collected_at: string }) | null>(null);
+  const [enrichment, setEnrichment] = useState<DadoDaEmpresaNaTela | null>(null);
+  const [statusDoEnriquecimento, setStatusDoEnriquecimento] = useState<StatusDoEnriquecimento | null>(null);
   const [enrichmentError, setEnrichmentError] = useState(false);
   const [personalizacao, setPersonalizacao] =
     useState<PersonalizacaoProspeccao | null>(null);
@@ -1003,6 +1006,20 @@ export function CRMSidePanel({
    * clique ter efeito imediato sem esperar a próxima carga do Inbox.
    */
   const [modulos, setModulos] = useState<ModuloDaLateral[]>(() => modulosIniciais ?? modulosPadrao());
+  // "Ver contato" abre a ficha num painel dentro da conversa (patch 2.10.x).
+  // O estado guarda EM QUE conversa/contato o painel foi aberto: trocar de
+  // conversa (ou o contato dela mudar) fecha o painel sozinho, sem efeito e
+  // sem um quadro com a ficha da pessoa anterior.
+  const chaveDoPainelDoContato = conversation ? `${conversation.id}:${contactId ?? ""}` : null;
+  const [painelDoContatoEm, setPainelDoContatoEm] = useState<string | null>(null);
+  // Trocou para OUTRA conversa/contato real: zera, senão voltar à anterior
+  // (A → B → A) reabriria a ficha sem clique. Ajuste durante o render (padrão
+  // do React para estado que segue prop); a lacuna de `conversation` nulo não zera.
+  if (painelDoContatoEm !== null && chaveDoPainelDoContato !== null && painelDoContatoEm !== chaveDoPainelDoContato) {
+    setPainelDoContatoEm(null);
+  }
+  const painelDoContatoAberto = painelDoContatoEm !== null && painelDoContatoEm === chaveDoPainelDoContato;
+  const qc = useQueryClient();
 
   const [tagEditorOpen, setTagEditorOpen] = useState(false);
   const [leadDialogOpen, setLeadDialogOpen] = useState(false);
@@ -1040,8 +1057,9 @@ export function CRMSidePanel({
       try {
         const r = await apiClient.get<{
           data: {
-            enrichment?: (ProspectEnrichment & { collected_at: string }) | null;
+            enrichment?: DadoDaEmpresaNaTela | null;
             enrichment_error?: boolean;
+            enriquecimento_status?: StatusDoEnriquecimento | null;
             personalizacao?: PersonalizacaoProspeccao | null;
             leads: LeadRow[];
             orders: OrderRow[];
@@ -1057,6 +1075,7 @@ export function CRMSidePanel({
         setSummaryContactId(contactId);
         setEnrichment(r.data.enrichment ?? null);
         setEnrichmentError(r.data.enrichment_error ?? false);
+        setStatusDoEnriquecimento(r.data.enriquecimento_status ?? null);
         setPersonalizacao(r.data.personalizacao ?? null);
         setLeads(r.data.leads);
         // A TROCA DE FUNIL cria um negócio que ESTE painel nunca viu, e o
@@ -1118,6 +1137,12 @@ export function CRMSidePanel({
   // que falhou depois — e escrita que parece ter dado certo é o defeito que
   // esta tela inteira combate.
   const recarregar = useCallback(() => setTentativa((n) => n + 1), []);
+  const busca = useBuscarDadosDaEmpresa({
+    contactId,
+    onSucesso: recarregar,
+    onReler: recarregar,
+    temDado: enrichment !== null,
+  });
 
   /**
    * A troca de funil recarrega pelo MESMO caminho do "Tentar de novo" — este
@@ -1303,8 +1328,8 @@ export function CRMSidePanel({
                oculta no "Personalizar lateral". */
             <div className="flex flex-wrap justify-center gap-1.5 pt-1" data-rd-chat={rd("contato-acoes")}>
               {contactId && (
-                <Button asChild size="sm" variant="outline" className="h-11 px-3 text-xs lg:h-8">
-                  <Link href={`/app/contacts/${contactId}`}>{t("Ver contato")}</Link>
+                <Button size="sm" variant="outline" className="h-11 px-3 text-xs lg:h-8" data-testid="ver-contato" onClick={() => setPainelDoContatoEm(chaveDoPainelDoContato)}>
+                  {t("Ver contato")}
                 </Button>
               )}
               {contactId && conversation ? (
@@ -1319,11 +1344,9 @@ export function CRMSidePanel({
             {contactId&&conversation?<Link className="underline" href={`/app/agenda?contato=${contactId}&conversa=${conversation.id}`}>{t("Marcar compromisso")}</Link>:null}
             {botaoNovoNegocio}
             {contactId && (
-              <Button asChild size="sm" variant="ghost" className="h-11 px-2 text-xs lg:h-7">
-                <Link href={`/app/contacts/${contactId}`}>
-                  {t("Ver contato")}
-                  <ArrowRight size={12} className="ml-1" weight="regular" aria-hidden />
-                </Link>
+              <Button size="sm" variant="ghost" className="h-11 px-2 text-xs lg:h-7" data-testid="ver-contato" onClick={() => setPainelDoContatoEm(chaveDoPainelDoContato)}>
+                {t("Ver contato")}
+                <ArrowRight size={12} className="ml-1" weight="regular" aria-hidden />
               </Button>
             )}
           </div>
@@ -1404,9 +1427,13 @@ export function CRMSidePanel({
        O piso do BLOCO é `agent`+ (`podeVerCarteira`), o mesmo da ficha: `viewer`
        não vê o bloco em vez de levar 403. */
     carteira: contactId && podeVerCarteira ? (
-      <section data-testid="inbox-bloco-carteira">
-        <CartaoDaCarteira contactId={contactId} />
-      </section>
+      <>
+        {/* Compacta (patch 2.10.x): sem caixa dentro da seção, nos dois visuais. */}
+        <section data-testid="inbox-bloco-carteira">
+          <CartaoDaCarteira contactId={contactId} variante="lateral" />
+        </section>
+        <Separator />
+      </>
     ) : null,
 
     anuncio:
@@ -1414,30 +1441,29 @@ export function CRMSidePanel({
         <AnuncioDoContato contactId={contactId} origem={anuncios.origem} recente={anuncios.recente} />
       ) : null,
 
-    "perfil-enriquecido": (
+    // O bloco aparece sempre que o contato não está anonimizado: com dado, com
+    // erro, ou sem nada, com o botão "Buscar dados da empresa". NÃO aparece
+    // enquanto o resumo carrega (o esqueleto surgia e sumia em toda conversa).
+    "perfil-enriquecido":
+      contact?.is_anonymized || !contactId || (!erro && summaryContactId !== contactId) ? null : (
       <>
         <LeadEnrichment
-          data={summaryContactId === contactId && !erro && !contact?.is_anonymized ? enrichment : null}
-          loading={sectionsLoading}
+          data={summaryContactId === contactId && !erro ? enrichment : null}
+          loading={false}
           error={erro || (summaryContactId === contactId && enrichmentError)}
           onRetry={recarregar}
           sobrescritaVocabulario={personalizacao?.vocabulario ?? null}
+          status={summaryContactId === contactId ? statusDoEnriquecimento : null}
+          buscando={busca.buscando}
+          erroDaBusca={busca.erroDaBusca}
+          onBuscar={readonly || !podeCriarTarefa ? undefined : () => void busca.buscar()}
+          onAtualizar={readonly || !podeCriarTarefa ? undefined : () =>
+            // Forçar antes dos 7 dias é só de gerente; os outros pedem a busca comum.
+            void busca.buscar(roleAtLeast(activeOrg?.role, "manager") ? { atualizar: true } : undefined)}
+          podeConfigurarChave={roleAtLeast(activeOrg?.role, "manager")}
+          onPreencherEmpresa={() => setPainelDoContatoEm(chaveDoPainelDoContato)}
+          onde="lateral"
         />
-        <Separator />
-      </>
-    ),
-
-    "tags-da-conversa": (
-      <>
-        {/* "No chat, a etiqueta vai para o contato" (01/12/2026): a caixa
-            principal é a do contato, logo acima; a da conversa é a opção
-            secundária, recolhida e com o nome dizendo de quem é. */}
-        {!readonly && <ConversationTagsEditor
-          conversationId={conversation.id}
-          orgId={conversation.organization_id}
-          tags={conversation.tags ?? []}
-          recolhido
-        />}
         <Separator />
       </>
     ),
@@ -1447,6 +1473,7 @@ export function CRMSidePanel({
        conversa está atendendo alguém que pediu alguma coisa — a primeira
        pergunta a responder é o que ainda está pendente, não quanto vale. */
     demandas: (
+      <>
       <section data-testid="inbox-demandas">
         <h3 className="text-xs font-semibold text-text">
           {t("Demandas abertas")}
@@ -1505,6 +1532,8 @@ export function CRMSidePanel({
           />
         )}
       </section>
+      <Separator />
+      </>
     ),
 
     /* A TAREFA DO ATENDIMENTO (#2818): fica logo DEPOIS da demanda porque é
@@ -1565,6 +1594,7 @@ export function CRMSidePanel({
     ) : null,
 
     leads: (
+      <>
       <section data-testid="inbox-campos-lead">
         {rd("secao-topo") ? (
           <div data-rd-chat={rd("secao-topo")} className="flex items-center justify-between gap-2">
@@ -1595,6 +1625,8 @@ export function CRMSidePanel({
           />
         )}
       </section>
+      <Separator />
+      </>
     ),
 
     /* AS ÚLTIMAS COMPRAS (issue #3179): o que este cliente JÁ comprou —
@@ -1735,6 +1767,24 @@ export function CRMSidePanel({
           <span aria-hidden />
         )}
       </div>
+
+      {contactId && (
+        <PainelDoContato
+          contactId={contactId}
+          nome={displayName}
+          aberto={painelDoContatoAberto}
+          onAbertoChange={(aberto) => {
+            setPainelDoContatoEm(aberto ? chaveDoPainelDoContato : null);
+            // O que se editou na ficha volta para a lateral ao fechar — e para o
+            // cabeçalho da conversa (`conversation.contacts`: nome e telefone,
+            // que mudam ao anonimizar ou apagar o contato pela ficha).
+            if (!aberto) {
+              recarregar();
+              agendarRecargaDasConversas(qc);
+            }
+          }}
+        />
+      )}
 
       {/* Montado sempre, fora da ordem: o botão que o abre mora no módulo
           Contato, e ele não pode depender de outro módulo estar visível. */}

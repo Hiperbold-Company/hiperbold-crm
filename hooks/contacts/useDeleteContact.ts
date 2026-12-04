@@ -80,6 +80,10 @@ export function useDeleteContact() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["contacts"] });
+      // As conversas embutem o contato (`conversation.contacts`): o cabeçalho e
+      // a lateral do Chat precisam reler depois de apagá-lo.
+      qc.invalidateQueries({ queryKey: ["conversations"] });
+      qc.invalidateQueries({ queryKey: ["conversation"] });
     },
   });
 }

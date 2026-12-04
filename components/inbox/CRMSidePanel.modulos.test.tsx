@@ -41,23 +41,22 @@ const CONVERSA = "cv-1";
 
 /** A lateral de HOJE, escrita à mão: é o controle do "usuário novo". */
 const LATERAL_DE_HOJE = [
+  // Ordem padrão do patch 2.10.x ("Tags só desta conversa" saiu da lateral).
   "contato",
-  // O bloco de notas da equipe: logo abaixo do contato, à mão.
   "anotacoes",
   "tags-do-contato",
-  "carteira",
   "anuncio",
-  "perfil-enriquecido",
-  "tags-da-conversa",
-  "demandas",
-  "tarefas",
-  "followup",
-  "memoria",
-  "roteiros",
   "leads",
-  "compras",
-  "pedidos",
+  "carteira",
+  "followup",
+  "tarefas",
+  "demandas",
   "atividade",
+  "perfil-enriquecido",
+  "memoria",
+  "pedidos",
+  "compras",
+  "roteiros",
   "acervo",
 ];
 

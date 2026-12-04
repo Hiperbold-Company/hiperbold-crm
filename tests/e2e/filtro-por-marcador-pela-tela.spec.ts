@@ -12,11 +12,15 @@
  * navegação entre as conversas é pela busca e por clique. Um `page.goto`
  * depois de marcar zeraria o cache e esconderia exatamente o defeito.
  *
- *  · Inbox: marca uma conversa pelo editor da CONVERSA e outra pelo do
- *    CONTATO; o seletor oferece os dois (a união dos vocabulários) e cada
- *    marcador filtra até a conversa certa, sem trazer a outra nem a neutra.
- *  · Funil: marca o contato em "Tags do contato" e a conversa em "Tags da
- *    conversa", no Inbox; no quadro, os DOIS marcadores aparecem no seletor e
+ *  · Inbox: uma conversa já nasce com marcador de CONVERSA (semeado no banco:
+ *    desde 03/12/2026 a lateral do chat não tem mais a caixa "Tags só desta
+ *    conversa", e a etiqueta posta no chat vai para o contato) e a outra é
+ *    marcada pela tela, no editor do CONTATO; o seletor oferece os dois (a
+ *    união dos vocabulários) e cada marcador filtra até a conversa certa, sem
+ *    trazer a outra nem a neutra. O defeito do cache continua exercitado pela
+ *    marcação feita na tela, sem recarregar.
+ *  · Funil: marca o contato em "Tags do contato", no Inbox, e a conversa já
+ *    nasce com o marcador dela (semeado); no quadro, os DOIS marcadores aparecem no seletor e
  *    cada um filtra até o card (a conversa entrou no filtro por decisão do
  *    dono, doc 40, 19/09 — este caso dizia o contrário até então). Controle
  *    negativo: o card neutro nunca aparece filtrado.
@@ -46,8 +50,15 @@ const conversas: string[] = [];
 const contatos: string[] = [];
 let funil = "";
 
-/** Cria contato + conversa aberta + uma mensagem de entrada (a lista precisa dela). */
-async function conversaDe(nome: string): Promise<{ contato: string; conversa: string }> {
+/**
+ * Cria contato + conversa aberta + uma mensagem de entrada (a lista precisa dela).
+ * `tagsDaConversa` semeia a caixa da CONVERSA direto no banco: a tela não a
+ * edita mais (03/12/2026), mas o filtro continua lendo as duas caixas.
+ */
+async function conversaDe(
+  nome: string,
+  tagsDaConversa: string[] = [],
+): Promise<{ contato: string; conversa: string }> {
   const contato = await insere("contacts", {
     organization_id: c.org_id,
     name: nome,
@@ -59,7 +70,7 @@ async function conversaDe(nome: string): Promise<{ contato: string; conversa: st
     contact_id: contato,
     channel_session_id: canal,
     status: "open",
-    tags: [],
+    tags: tagsDaConversa,
   });
   await insere("messages", {
     organization_id: c.org_id,
@@ -90,11 +101,6 @@ async function marcar(page: Page, campo: string, rota: string, tag: string): Pro
     (r) => r.url().includes(rota) && r.request().method() === "PATCH",
   );
   const entrada = page.getByLabel(campo);
-  // Desde 01/12/2026 a caixa da conversa fica recolhida em "Tags só desta
-  // conversa" (a principal do chat é a do contato): abre antes de digitar.
-  if (campo === "Adicionar tag à conversa" && !(await entrada.isVisible())) {
-    await page.getByTestId("inbox-tags-so-da-conversa").locator("summary").click();
-  }
   await entrada.fill(tag);
   await entrada.press("Enter");
   const r = await resposta;
@@ -142,7 +148,8 @@ test.describe("filtro por marcador, pela tela", () => {
     const tagDaConversa = `retorno-${SUFIXO}`;
     const tagDoContato = `vip-${SUFIXO}`;
 
-    const a = await conversaDe(nomeConversa);
+    // A caixa da CONVERSA vem semeada (a tela não a edita mais, 03/12/2026).
+    const a = await conversaDe(nomeConversa, [tagDaConversa]);
     const b = await conversaDe(nomeContato);
     const n = await conversaDe(nomeNeutro);
 
@@ -213,8 +220,7 @@ test.describe("filtro por marcador, pela tela", () => {
     await abreConversa(page, a.conversa);
     await page.getByRole("tab", { name: /^Todas/ }).click();
 
-    // 1. Caixa da CONVERSA, pelo editor da conversa.
-    await marcar(page, "Adicionar tag à conversa", `/conversations/${a.conversa}`, tagDaConversa);
+    // 1. Caixa da CONVERSA: já semeada em `a` (ver `conversaDe`).
 
     // 2. Caixa do CONTATO, noutra conversa — sem recarregar.
     await irPelaLista(page, nomeContato, b.conversa);
@@ -313,7 +319,8 @@ test.describe("filtro por marcador, pela tela", () => {
     const tagDaConversa = `retorno-${SUFIXO}b`;
     const tagDoContato = `vip-${SUFIXO}b`;
 
-    const a = await conversaDe(nomeConversa);
+    // A caixa da CONVERSA vem semeada (a tela não a edita mais, 03/12/2026).
+    const a = await conversaDe(nomeConversa, [tagDaConversa]);
     const b = await conversaDe(nomeContato);
     const n = await conversaDe(nomeNeutro);
 
@@ -384,8 +391,7 @@ test.describe("filtro por marcador, pela tela", () => {
     await abreConversa(page, a.conversa);
     await page.getByRole("tab", { name: /^Todas/ }).click();
 
-    // 1. Caixa da CONVERSA, pelo editor da conversa.
-    await marcar(page, "Adicionar tag à conversa", `/conversations/${a.conversa}`, tagDaConversa);
+    // 1. Caixa da CONVERSA: já semeada em `a` (ver `conversaDe`).
 
     // 2. Caixa do CONTATO, noutra conversa — sem recarregar.
     await irPelaLista(page, nomeContato, b.conversa);
@@ -477,7 +483,8 @@ test.describe("filtro por marcador, pela tela", () => {
     const tagDoContato = `obra-${SUFIXO}`;
     const soNaConversa = `so-conversa-${SUFIXO}`;
 
-    const alvo = await conversaDe(nome);
+    // A caixa da CONVERSA vem semeada (a tela não a edita mais, 03/12/2026).
+    const alvo = await conversaDe(nome, [soNaConversa]);
     const neutro = await conversaDe(`Filtro Funil Neutro ${SUFIXO}`);
 
     funil = await insere("crm_pipelines", {
@@ -507,12 +514,11 @@ test.describe("filtro por marcador, pela tela", () => {
       });
     }
 
-    // Marca pelo Inbox: a PESSOA em "Tags do contato", e a CONVERSA à parte.
+    // Marca pelo Inbox a PESSOA em "Tags do contato"; a CONVERSA já veio semeada.
     await login(page, c.users.manager!.email, c.password);
     await abreConversa(page, alvo.conversa);
     await page.getByRole("button", { name: "Tags do contato", exact: true }).click();
     await marcar(page, "Adicionar tag ao contato", "/contacts/", tagDoContato);
-    await marcar(page, "Adicionar tag à conversa", `/conversations/${alvo.conversa}`, soNaConversa);
 
     // O quadro, com os dois cards.
     await abreQuadro(page, funil, cardMarcado);

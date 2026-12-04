@@ -37,23 +37,22 @@ import {
  * constante é igual a si mesma.
  */
 const LATERAL_DE_HOJE = [
+  // Ordem padrão pedida pelo dono do produto (patch 2.10.x).
   "contato",
-  // O bloco de notas da equipe: logo abaixo do contato, à mão.
   "anotacoes",
   "tags-do-contato",
-  "carteira",
   "anuncio",
-  "perfil-enriquecido",
-  "tags-da-conversa",
-  "demandas",
-  "tarefas",
-  "followup",
-  "memoria",
-  "roteiros",
   "leads",
-  "compras",
-  "pedidos",
+  "carteira",
+  "followup",
+  "tarefas",
+  "demandas",
   "atividade",
+  "perfil-enriquecido",
+  "memoria",
+  "pedidos",
+  "compras",
+  "roteiros",
   "acervo",
 ];
 
@@ -90,7 +89,6 @@ describe("#3008 — o padrão é a lateral de hoje", () => {
     const daIssue = [
       "contato",
       "tags-do-contato",
-      "tags-da-conversa",
       "demandas",
       "tarefas",
       "memoria",
@@ -141,7 +139,7 @@ describe("#3008 — a ordem gravada manda, sem perder e sem duplicar", () => {
 
     expect(lido[0]).toEqual({ id: "acervo", visivel: false });
     expect(new Set(ids(lido))).toEqual(new Set(MODULOS_DA_LATERAL));
-    // Nada foi perdido: os quinze ausentes entraram, todos visíveis.
+    // Nada foi perdido: os ausentes entraram, todos visíveis.
     expect(lido.slice(1).every((m) => m.visivel)).toBe(true);
     expect(lido).toHaveLength(MODULOS_DA_LATERAL.length);
   });
@@ -194,7 +192,7 @@ describe("#3008 — mover módulo é conta de índice, e ela não pode errar", (
     const desceu = moverModulo(base, 0, 3);
     const subiu = moverModulo(desceu, 3, 0);
 
-    expect(ids(desceu).slice(0, 4)).toEqual(["anotacoes", "tags-do-contato", "carteira", "contato"]);
+    expect(ids(desceu).slice(0, 4)).toEqual(["anotacoes", "tags-do-contato", "anuncio", "contato"]);
     expect(new Set(ids(desceu)).size).toBe(base.length);
     expect(ids(subiu)).toEqual(ids(base));
   });
@@ -227,6 +225,44 @@ describe("#3008 — cada módulo tem nome traduzível", () => {
   it("o rótulo é o título que o bloco desenha — a escolha tem o nome da tela", () => {
     expect(ROTULO_DO_MODULO.acervo).toBe("Acervo");
     expect(ROTULO_DO_MODULO.demandas).toBe("Demandas abertas");
-    expect(ROTULO_DO_MODULO["tags-da-conversa"]).toBe("Tags só desta conversa");
+    expect(ROTULO_DO_MODULO.carteira).toBe("Carteira");
+  });
+});
+
+describe("patch 2.10.x — ordem padrão nova, com a personalizada preservada", () => {
+  it("quem nunca gravou vê a ordem nova: Contato, Anotações, Tags, Anúncio, Negócios, Carteira…", () => {
+    expect(ids(lerModulosDaLateral({})).slice(0, 11)).toEqual([
+      "contato",
+      "anotacoes",
+      "tags-do-contato",
+      "anuncio",
+      "leads",
+      "carteira",
+      "followup",
+      "tarefas",
+      "demandas",
+      "atividade",
+      "perfil-enriquecido",
+    ]);
+  });
+
+  it("quem gravou a ordem ANTIGA (inteira) continua com ela; o id aposentado cai", () => {
+    const ordemAntiga = [
+      "contato", "anotacoes", "tags-do-contato", "carteira", "anuncio", "perfil-enriquecido",
+      "tags-da-conversa", "demandas", "tarefas", "followup", "memoria", "roteiros", "leads",
+      "compras", "pedidos", "atividade", "acervo",
+    ];
+    const gravado = { [CHAVE_DOS_MODULOS]: ordemAntiga.map((id) => ({ id, visivel: id !== "memoria" })) };
+
+    const lido = lerModulosDaLateral(gravado);
+
+    expect(ids(lido)).toEqual(ordemAntiga.filter((id) => id !== "tags-da-conversa"));
+    expect(lido.find((m) => m.id === "memoria")?.visivel).toBe(false);
+    expect(lido).toHaveLength(MODULOS_DA_LATERAL.length);
+  });
+
+  it("\"Tags só desta conversa\" não é mais módulo da lateral", () => {
+    expect(MODULOS_DA_LATERAL as readonly string[]).not.toContain("tags-da-conversa");
+    expect(Object.keys(ROTULO_DO_MODULO)).not.toContain("tags-da-conversa");
   });
 });

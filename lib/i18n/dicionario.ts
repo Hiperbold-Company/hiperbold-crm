@@ -6952,6 +6952,16 @@ export const DICIONARIO: Traducoes = {
   "Resumir a conversa longa": {
     es: "Resumir la conversación larga",
   },
+  "Resumir a empresa do contato": {
+    es: "Resumir la empresa del contacto",
+  },
+  'Lê o trecho público do site da empresa do contato e escreve um resumo curto (o que faz, setor e cidade) para o bloco "Sobre a empresa" da conversa, quando alguém clica em "Buscar dados da empresa".':
+    {
+      es: 'Lee el fragmento público del sitio web de la empresa del contacto y escribe un resumen corto (qué hace, sector y ciudad) para el bloque "Sobre la empresa" de la conversación, cuando alguien hace clic en "Buscar datos de la empresa".',
+    },
+  'O bloco "Sobre a empresa" mostra site, redes e telefone, mas sem a descrição do que a empresa faz.': {
+    es: 'El bloque "Sobre la empresa" muestra sitio web, redes y teléfono, pero sin la descripción de lo que hace la empresa.',
+  },
   "Condensa uma conversa comprida no essencial, para o agente não perder o fio nem encarecer cada resposta.":
     {
       es: "Condensa una conversación larga en lo esencial, para que el agente no pierda el hilo ni encarezca cada respuesta.",
@@ -9160,6 +9170,14 @@ export const DICIONARIO: Traducoes = {
     es: "El vendedor dueño de este cliente. Sin dueño, la atención sigue el flujo de siempre.",
   },
   "Dono da carteira:": { es: "Dueño de la cartera:" },
+  // Carteira compacta na lateral do Chat (patch 2.10.x).
+  "O vendedor dono deste cliente.": { es: "El vendedor dueño de este cliente." },
+  "Sem dono: o atendimento segue o fluxo de sempre.": {
+    es: "Sin dueño: la atención sigue el flujo de siempre.",
+  },
+  // "Ver contato" em painel dentro do Chat (patch 2.10.x).
+  "Abrir página do contato": { es: "Abrir página del contacto" },
+  "Não foi possível carregar o contato.": { es: "No se pudo cargar el contacto." },
   "Membro da equipe": { es: "Miembro del equipo" },
   "Não conta: saiu da equipe ou só lê": { es: "No cuenta: salió del equipo o solo lee" },
   "Sem vendedor dono. O atendimento segue o fluxo de sempre.": {
@@ -15240,6 +15258,14 @@ export const DICIONARIO: Traducoes = {
   },
   "Contato não encontrado.": { es: "Contacto no encontrado." },
   "Contato inválido.": { es: "Contacto inválido." },
+  "Não foi possível buscar os dados da empresa.": { es: "No fue posible buscar los datos de la empresa." },
+  "Este contato não pode ter dados de empresa buscados.": { es: "No se pueden buscar datos de empresa para este contacto." },
+  "Este contato já foi buscado nos últimos 7 dias.": { es: "Este contacto ya fue buscado en los últimos 7 días." },
+  "Não há como buscar: falta e-mail de empresa ou o campo Empresa.": { es: "No hay cómo buscar: falta un correo de empresa o el campo Empresa." },
+  "Já há uma busca em andamento para este contato.": { es: "Ya hay una búsqueda en curso para este contacto." },
+  "A empresa atingiu o limite de buscas de hoje.": { es: "La empresa alcanzó el límite de búsquedas de hoy." },
+  "Não foi possível buscar os dados da empresa agora.": { es: "No fue posible buscar los datos de la empresa ahora." },
+  "Não encontramos dados públicos desta empresa.": { es: "No encontramos datos públicos de esta empresa." },
   "Não foi possível desbloquear o contato.": { es: "No fue posible desbloquear el contacto." },
   Desbloquear: { es: "Desbloquear" },
   "Desbloquear este contato?": { es: "¿Desbloquear este contacto?" },
@@ -30692,6 +30718,42 @@ export const DICIONARIO: Traducoes = {
   "Cada mensagem espera um tempo sorteado nessa faixa. Mínimo de 1 minuto.": {
     es: "Cada mensaje espera un tiempo sorteado en ese rango. Mínimo de 1 minuto.",
   },
+  "Como a pessoa vai ver": {
+    es: "Cómo lo verá la persona",
+  },
+  "Maria Silva": {
+    es: "María García",
+  },
+  "Imagem da mensagem": {
+    es: "Imagen del mensaje",
+  },
+  "A mensagem aparece aqui enquanto você escreve.": {
+    es: "El mensaje aparece aquí mientras escribes.",
+  },
+  "Exemplo com um nome fictício. A saudação segue a hora do envio.": {
+    es: "Ejemplo con un nombre ficticio. El saludo sigue la hora del envío.",
+  },
+  "A campanha foi criada, mas a imagem não foi salva. Escolha a imagem de novo e salve as alterações.": {
+    es: "La campaña se creó, pero la imagen no se guardó. Elige la imagen de nuevo y guarda los cambios.",
+  },
+  "Sair sem salvar?": {
+    es: "¿Salir sin guardar?",
+  },
+  "As alterações desta campanha ainda não foram salvas e serão perdidas.": {
+    es: "Los cambios de esta campaña aún no se guardaron y se perderán.",
+  },
+  "Continuar editando": {
+    es: "Seguir editando",
+  },
+  "Sair sem salvar": {
+    es: "Salir sin guardar",
+  },
+  "Há alterações não salvas nesta campanha. Sair mesmo assim?": {
+    es: "Hay cambios sin guardar en esta campaña. ¿Salir de todos modos?",
+  },
+  "A janela precisa terminar depois de começar.": {
+    es: "La ventana tiene que terminar después de empezar.",
+  },
   "O mínimo é 1 minuto.": {
     es: "El mínimo es 1 minuto.",
   },
@@ -30748,6 +30810,72 @@ export const DICIONARIO: Traducoes = {
   },
   "A imagem não foi encontrada. Envie a imagem de novo.": {
     es: "No se encontró la imagen. Envía la imagen de nuevo.",
+  },
+  "Busque setor, site, endereço e redes desta empresa pelo e-mail corporativo ou pelo campo Empresa.": {
+    es: "Busque el sector, el sitio, la dirección y las redes de esta empresa por el correo corporativo o por el campo Empresa.",
+  },
+  "Não encontramos dados da empresa.": {
+    es: "No encontramos datos de la empresa.",
+  },
+  "Você pode tentar de novo em": {
+    es: "Puede intentarlo de nuevo el",
+  },
+  "Buscar dados da empresa": {
+    es: "Buscar datos de la empresa",
+  },
+  "Pode levar até 1 minuto.": {
+    es: "Puede tardar hasta 1 minuto.",
+  },
+  "Não há como buscar: o contato não tem e-mail de empresa nem o campo Empresa preenchido.": {
+    es: "No hay cómo buscar: el contacto no tiene correo de empresa ni el campo Empresa completado.",
+  },
+  "Preencher Empresa": {
+    es: "Completar Empresa",
+  },
+  "Não há como buscar: sem e-mail de empresa e sem a chave de busca configurada em CRM › Prospecção.": {
+    es: "No hay cómo buscar: sin correo de empresa y sin la clave de búsqueda configurada en CRM › Prospección.",
+  },
+  "Configurar a chave em CRM › Prospecção": {
+    es: "Configurar la clave en CRM › Prospección",
+  },
+  "Buscamos só pelo site do e-mail. Para buscar também pelo nome da empresa, configure a chave em CRM › Prospecção.": {
+    es: "Buscamos solo por el sitio del correo. Para buscar también por el nombre de la empresa, configure la clave en CRM › Prospección.",
+  },
+  "Peça a um administrador para configurar a chave em CRM › Prospecção.": {
+    es: "Pida a un administrador que configure la clave en CRM › Prospección.",
+  },
+  "Muitas buscas na última hora. Tente de novo mais tarde.": {
+    es: "Demasiadas búsquedas en la última hora. Inténtelo de nuevo más tarde.",
+  },
+  "A empresa atingiu o limite de buscas de hoje. Tente amanhã.": {
+    es: "La empresa alcanzó el límite de búsquedas de hoy. Inténtelo mañana.",
+  },
+  "Nova busca a partir de {data}.": {
+    es: "Nueva búsqueda a partir del {data}.",
+  },
+  "Nova busca em breve.": {
+    es: "Nueva búsqueda pronto.",
+  },
+  "Coletado em {data}": {
+    es: "Recopilado el {data}",
+  },
+  "Coletado": {
+    es: "Recopilado",
+  },
+  "pelo site da empresa": {
+    es: "por el sitio de la empresa",
+  },
+  "pela pesquisa de empresas": {
+    es: "por la búsqueda de empresas",
+  },
+  "Dados públicos; podem ter mudado.": {
+    es: "Datos públicos; pueden haber cambiado.",
+  },
+  "Ver mais": {
+    es: "Ver más",
+  },
+  "Ver menos": {
+    es: "Ver menos",
   },
 };
 

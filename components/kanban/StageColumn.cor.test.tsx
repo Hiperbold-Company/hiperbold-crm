@@ -75,4 +75,17 @@ describe("StageColumn com a cor da etapa", () => {
     expect(coluna.getAttribute("style") ?? "").not.toContain("url(");
     expect(coluna.getAttribute("style") ?? "").not.toContain("color-mix");
   });
+
+  // Patch 2.10.x, item 4: a borda que esvanece no topo vem de `--cor-da-etapa`,
+  // que vale com ou sem o fundo pastel — e só quando a cor é válida.
+  it("etapa com cor recebe --cor-da-etapa mesmo sem o fundo pastel; sem cor ou cor inválida, não", () => {
+    const comCor = montar("#ab4aba", false).container.querySelector<HTMLElement>("[data-etapa-do-quadro]")!;
+    expect(comCor.style.getPropertyValue("--cor-da-etapa")).toBe("#ab4aba");
+    const pastel = montar("#ab4aba", true).container.querySelector<HTMLElement>("[data-etapa-do-quadro]")!;
+    expect(pastel.style.getPropertyValue("--cor-da-etapa")).toBe("#ab4aba");
+    const semCor = montar(null).container.querySelector<HTMLElement>("[data-etapa-do-quadro]")!;
+    expect(semCor.getAttribute("style") ?? "").not.toContain("--cor-da-etapa");
+    const invalida = montar("red").container.querySelector<HTMLElement>("[data-etapa-do-quadro]")!;
+    expect(invalida.getAttribute("style") ?? "").not.toContain("--cor-da-etapa");
+  });
 });

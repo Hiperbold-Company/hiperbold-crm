@@ -17,6 +17,7 @@
  * com o nome dele no detalhe, que é o que alguém lê no arquivo do webhook
  * quando quiser descobrir o que apareceu de novo.
  */
+import { DETALHE_ESTADO_DE_PASSAGEM } from "../health";
 import type { ChannelHealth } from "../types";
 
 /**
@@ -30,7 +31,11 @@ export function saudeDoEstadoUazapi(estado: string | null | undefined): ChannelH
   switch ((estado ?? "").trim().toLowerCase()) {
     case "connected":
       return { reachable: true, status: "WORKING", detail: null };
+    // `connecting` é a instância se reconectando sozinha: estado de PASSAGEM,
+    // marcado para o vigia só rebaixar quando persistir (ver
+    // `DETALHE_ESTADO_DE_PASSAGEM`). `disconnected` é queda e avisa na hora.
     case "connecting":
+      return { reachable: true, status: "SCAN_QR_CODE", detail: DETALHE_ESTADO_DE_PASSAGEM };
     case "disconnected":
       return { reachable: true, status: "SCAN_QR_CODE", detail: null };
     case "hibernated":

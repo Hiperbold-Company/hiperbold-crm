@@ -10,8 +10,8 @@
  *
  * ═══ O PADRÃO É A TELA DE HOJE, E ISSO É CONTRATO ═══
  *
- * `modulosPadrao()` devolve exatamente a lista e a ordem que a lateral desenha
- * hoje, todos visíveis. Quem nunca abriu o diálogo — a maioria — não pode ver
+ * `modulosPadrao()` devolve a lista e a ordem padrão (`MODULOS_DA_LATERAL`),
+ * todos visíveis. Quem nunca abriu o diálogo — a maioria — não pode ver
  * a tela mudar por causa desta feature, e quem já configurou não pode ver um
  * módulo NOVO nascer escondido (ver `normalizarModulos`).
  *
@@ -52,7 +52,15 @@
 import { z } from "zod";
 
 /**
- * O catálogo, NA ORDEM EM QUE A LATERAL DESENHA HOJE — de cima para baixo.
+ * O catálogo, NA ORDEM PADRÃO DA LATERAL — de cima para baixo.
+ *
+ * Ordem pedida pelo dono do produto (patch 2.10.x): Contato, Anotações, Tags
+ * do contato, Anúncio de origem, Negócios recentes, Carteira, Follow-up,
+ * Tarefas desta demanda, Demandas abertas, Atividade, Sobre a empresa e, por
+ * fim, as consultas (memória, pedidos, compras, roteiros, acervo). Quem já
+ * gravou uma ordem própria mantém a dele (`normalizarModulos` respeita a ordem
+ * gravada). "Tags só desta conversa" saiu da lateral: a tag do contato, lá em
+ * cima, é a única; um id gravado que não está mais aqui é descartado.
  *
  * A ordem desta lista é o padrão do produto, e é por isso que ela é a única
  * fonte: `modulosPadrao()` deriva daqui, e o teste do padrão compara a tela com
@@ -65,19 +73,18 @@ export const MODULOS_DA_LATERAL = [
   "contato",
   "anotacoes",
   "tags-do-contato",
-  "carteira",
   "anuncio",
-  "perfil-enriquecido",
-  "tags-da-conversa",
-  "demandas",
-  "tarefas",
-  "followup",
-  "memoria",
-  "roteiros",
   "leads",
-  "compras",
-  "pedidos",
+  "carteira",
+  "followup",
+  "tarefas",
+  "demandas",
   "atividade",
+  "perfil-enriquecido",
+  "memoria",
+  "pedidos",
+  "compras",
+  "roteiros",
   "acervo",
 ] as const;
 
@@ -98,17 +105,16 @@ export const ROTULO_DO_MODULO: Record<IdModuloDaLateral, string> = {
   "tags-do-contato": "Tags do contato",
   carteira: "Carteira",
   anuncio: "Anúncio de origem",
-  "perfil-enriquecido": "Sobre a empresa",
-  "tags-da-conversa": "Tags só desta conversa",
-  demandas: "Demandas abertas",
-  tarefas: "Tarefas desta demanda",
-  followup: "Follow-up",
-  memoria: "Memória do contato",
-  roteiros: "Respostas dos roteiros de atendimento",
   leads: "Negócios recentes",
-  compras: "Últimas compras",
-  pedidos: "Pedidos recentes",
+  followup: "Follow-up",
+  tarefas: "Tarefas desta demanda",
+  demandas: "Demandas abertas",
   atividade: "Atividade",
+  "perfil-enriquecido": "Sobre a empresa",
+  memoria: "Memória do contato",
+  pedidos: "Pedidos recentes",
+  compras: "Últimas compras",
+  roteiros: "Respostas dos roteiros de atendimento",
   acervo: "Acervo",
 };
 

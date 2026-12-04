@@ -12475,6 +12475,102 @@
 }
 /* redesign: feed do catálogo — fim ─────────────────────── */
 
+/* redesign: buscar dados da empresa ─────────────────────────
+   "Sobre a empresa" com o botão Buscar dados da empresa: frase do estado
+   vazio, botão, aviso por tom, rodapé com fonte e Atualizar. As peças moram
+   no componente `LeadEnrichment`, que também aparece na ficha do contato e no
+   painel "Ver contato": por isso os seletores são pela peça, não pelo pai. */
+[data-redesign="ligado"] [data-rd-chat="empresa-vazio"] {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-buscar"] {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-buscar"]:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-carregando"] {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"] {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"][data-tom="neutro"] {
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"][data-tom="info"] {
+  background: var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"][data-tom="alerta"] {
+  background: var(--color-warning-bg);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"][data-tom="erro"] {
+  background: var(--color-error-bg);
+  color: var(--color-error-fg);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso-acao"] {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"][data-tom="erro"] [data-rd-chat="empresa-aviso-acao"] {
+  color: var(--color-error-fg);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso-acao"]:hover {
+  text-decoration: underline;
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-rodape"] {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-atualizar"] {
+  min-height: 28px;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-chat="empresa-buscar"] {
+    width: 100%;
+    min-height: 44px;
+  }
+  [data-redesign="ligado"] [data-rd-chat="empresa-aviso-acao"],
+  [data-redesign="ligado"] [data-rd-chat="empresa-atualizar"] {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+/* redesign: buscar dados da empresa — fim ───────────────── */
+
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
    plat-cobranca, plat-cadastro, plat-marca, plat-sistema) aplicado a toda tela

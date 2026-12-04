@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FormularioDeTarefa } from "@/app/app/tasks/_components/FormularioDeTarefa";
 import { ListaDeTarefas } from "@/app/app/tasks/_components/ListaDeTarefas";
 import { Separator } from "@/components/ui/separator";
+import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import { useUser } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { useTasks } from "@/hooks/tasks/useTasks";
@@ -49,24 +50,26 @@ export function TarefasDaDemanda({ demandaId, contactId, leadId, podeEditar }: P
   if (!demandaId) return null;
   return (
     <>
-      {/* O divisor é DA SEÇÃO, não do painel. O painel desenha a demanda e a
-          memória com um `<Separator />` entre os blocos: se o divisor desta
-          seção morasse lá, uma conversa sem demanda vigente — a maioria delas —
-          ficaria com dois traços seguidos, porque a seção some e o divisor
-          fica. Carregando-o aqui, ele nasce e morre com o que ele separa. */}
-      <Separator />
       <SecaoDeTarefasDaDemanda
         demandaId={demandaId}
         contactId={contactId}
         leadId={leadId}
         podeEditar={podeEditar}
       />
+      {/* O divisor é DA SEÇÃO, não do painel: se morasse lá, uma conversa sem
+          demanda vigente — a maioria — ficaria com dois traços seguidos,
+          porque a seção some e o divisor fica. Carregando-o aqui, ele nasce e
+          morre com o que ele separa. Vem DEPOIS da seção desde a ordem padrão
+          do patch 2.10.x, em que as Tarefas vêm logo após o Follow-up (que
+          já traz o traço de cima). */}
+      <Separator />
     </>
   );
 }
 
 function SecaoDeTarefasDaDemanda({ demandaId, contactId, leadId, podeEditar }: Props & { demandaId: string }) {
   const t = useT();
+  const rd = useMarcaDoChat();
   const usuario = useUser();
   const [formAberto, setFormAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<Tarefa | null>(null);
@@ -100,7 +103,8 @@ function SecaoDeTarefasDaDemanda({ demandaId, contactId, leadId, podeEditar }: P
 
   return (
     <section data-testid="inbox-tarefas-da-demanda">
-      <div className="mb-2 flex items-center justify-between gap-2">
+      {/* `secao-topo`: o título no padrão das outras seções da lateral. */}
+      <div className="mb-2 flex items-center justify-between gap-2" data-rd-chat={rd("secao-topo")}>
         <h3 className="text-xs font-semibold text-text">
           {t("Tarefas desta demanda")}
           {resumo.abertas > 0 ? (

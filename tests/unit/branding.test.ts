@@ -864,6 +864,159 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "link de mapa que `lib/messaging/localizacao.ts` monta com as coordenadas do pino que o CLIENTE mandou pelo WhatsApp: é o que o atendente toca para ver o endereço de entrega e o que o agente lê. O código não chama o host; o celular abre o app de mapas. Trocar pelo domínio do revendedor não abriria mapa nenhum.",
   },
+  // ── enriquecimento de contato: provedores de e-mail gratuito (`lib/enriquecimento/regras.ts`) ──
+  "163.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "aol.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "bol.com.br": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "globo.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "globomail.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "gmail.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "gmx.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "gmx.net": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "googlemail.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "hey.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "hotmail.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "hotmail.com.br": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "icloud.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "ig.com.br": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "live.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "live.com.br": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "mac.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "mail.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "me.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "msn.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "oi.com.br": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "outlook.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "outlook.com.br": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "pm.me": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "proton.me": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "protonmail.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "qq.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "r7.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "rocketmail.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "terra.com.br": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "tutanota.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "uol.com.br": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "yahoo.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "yahoo.com.br": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "yandex.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "ymail.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "zipmail.com.br": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
+  "zoho.com": {
+    categoria: "PLATAFORMA",
+    motivo: "lista de e-mail gratuito: domínio que não é de empresa, o enriquecimento não lê site",
+  },
   // ── empresas e pessoas (metade B2B do #1621): consulta de CNPJ ──
   "brasilapi.com.br": {
     categoria: "FORNECEDOR",
@@ -1374,10 +1527,18 @@ describe("catraca de host de terceiro no código que embarca", () => {
         "o crescimento tem de ser uma decisão escrita aqui — não mais uma linha na lista.",
     ).toEqual([
       "000000000000-xxxxxxxx.apps.googleusercontent.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "163.com",
       "aistudio.google.com",
       // Decisão escrita (spec 24, auditoria de site): agregador de bio-links,
       // marca agregador sem fetch — nunca chamado, nunca exibido.
       "allmylinks.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "aol.com",
       // Decisão escrita (spec 24, auditoria de site): assinatura de
       // reconhecimento comparada no HTML baixado — nunca chamada, nunca exibida.
       "api.whatsapp.com",
@@ -1390,6 +1551,10 @@ describe("catraca de host de terceiro no código que embarca", () => {
       // Decisão escrita (spec 24, auditoria de site): agregador de bio-links,
       // marca agregador sem fetch — nunca chamado, nunca exibido.
       "beacons.ai",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "bol.com.br",
       // Decisão escrita (spec 24, auditoria de site): assinatura de construtor
       // (Canva) — nunca chamada, nunca exibida.
       "canva.site",
@@ -1411,10 +1576,27 @@ describe("catraca de host de terceiro no código que embarca", () => {
       // como link social no raio-X — nunca chamada, nunca exibida (a tela mostra
       // o rótulo traduzido).
       "facebook.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "globo.com",
+      "globomail.com",
+      "gmail.com",
+      "gmx.com",
+      "gmx.net",
       // Decisão escrita (spec 24, auditoria de site): substring `google.com/maps`
       // comparada no HTML para detectar endereço/mapa — nunca chamada por causa
       // desta regra, nunca exibida.
       "google.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "googlemail.com",
+      "hey.com",
+      "hotmail.com",
+      "hotmail.com.br",
+      "icloud.com",
+      "ig.com.br",
       // Decisão escrita: link de post do Instagram que o gerente COLA para a
       // automação achar o post (`codigoDoLink`, `lib/channels/meta-social/posts.ts`).
       // Mesma natureza do `meet.google.com`: host conferido na entrada, não
@@ -1428,10 +1610,21 @@ describe("catraca de host de terceiro no código que embarca", () => {
       // reconhecida pelo host — nunca chamada, nunca exibida (a aba Links mostra
       // o rótulo traduzido).
       "linkedin.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "live.com",
+      "live.com.br",
+      "mac.com",
+      "mail.com",
       // Link que abre o pino que o CLIENTE mandou (`lib/messaging/localizacao.ts`).
       // Mesma natureza do `wa.me` abaixo: o produto não fala com o host, quem
       // abre é o celular do atendente. Crescimento escrito, como a regra pede.
       "maps.google.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "me.com",
       "meet.google.com",
       // Decisão escrita, #2441: a origem do Jitsi aparece como EXEMPLO na
       // mensagem do Zod de `JITSI_SERVER_URL`, no `comoLigar` do catálogo de
@@ -1441,14 +1634,33 @@ describe("catraca de host de terceiro no código que embarca", () => {
       "meet.jit.si",
       "meusistema.com",
       "mi-gateway.ejemplo.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "msn.com",
       // Decisão escrita: a política de privacidade (`app/legal/privacy/page.tsx`) manda a
       // pessoa revogar o acesso ao Google em `/permissions`, que é onde o Google exige
       // que o texto aponte. O produto não fala com o host — quem abre o link é a pessoa
       // — e o endereço é do Google, não nosso. Crescimento escrito, como a regra pede.
       "myaccount.google.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "oi.com.br",
+      "outlook.com",
+      "outlook.com.br",
       "partners.tiendanube.com",
       "platform.deepseek.com",
       "platform.openai.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "pm.me",
+      "proton.me",
+      "protonmail.com",
+      "qq.com",
+      "r7.com",
+      "rocketmail.com",
       // Decisão escrita, que é o que esta lista cobra: `s.whatsapp.net` é o
       // sufixo do JID do WhatsApp, lido em `lib/waha/resolve-contact-whatsapp-id.ts`
       // desde antes desta régua. Não é destino de chamada (o código fala com o
@@ -1469,7 +1681,16 @@ describe("catraca de host de terceiro no código que embarca", () => {
       // Decisão escrita (spec 24, auditoria de site): assinatura de HTML do
       // Wix no raio-X — nunca chamada, nunca exibida.
       "static.wixstatic.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "terra.com.br",
       "tusitio.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "tutanota.com",
+      "uol.com.br",
       // Exemplo de link do WhatsApp gerado pela tela de Conversões (#924). Está
       // aqui, e não em FORNECEDOR, porque o produto NÃO fala com esse host: quem
       // abre o link é o visitante do site. Crescimento escrito, como a regra pede.
@@ -1484,6 +1705,15 @@ describe("catraca de host de terceiro no código que embarca", () => {
       "www.cnpd.pt",
       // A forma com `www` do link de post do Instagram (ver `instagram.com` acima).
       "www.instagram.com",
+      // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
+      // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
+      // nunca chamado, nunca exibido.
+      "yahoo.com",
+      "yahoo.com.br",
+      "yandex.com",
+      "ymail.com",
+      "zipmail.com.br",
+      "zoho.com",
     ]);
   });
 

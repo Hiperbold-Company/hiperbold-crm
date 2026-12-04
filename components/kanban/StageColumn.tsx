@@ -13,7 +13,7 @@ import { intervaloDaColuna } from "@/lib/kanban/selecao";
 import { formatSomaPorMoeda, formatValorDoNegocio, MOEDA_PADRAO, somaPorMoeda } from "@/lib/money";
 import type { CampoDoCartao } from "@/lib/kanban/linhas-do-cartao";
 import { KanbanCard, type GestoDeSelecao } from "./KanbanCard";
-import { bordaDaColuna, fundoDaColuna } from "@/lib/kanban/cor-da-coluna";
+import { bordaDaColuna, fundoDaColuna, variavelDaCorDaEtapa } from "@/lib/kanban/cor-da-coluna";
 
 interface StageColumnProps {
   stage: Stage;
@@ -60,6 +60,14 @@ interface StageColumnProps {
    * navegador). Desligado, a cor fica só na bolinha do cabeçalho, como sempre foi.
    */
   corNaColuna?: boolean;
+}
+
+/** Variável da cor (sempre que válida) + o tom pastel quando `corNaColuna`. */
+function estiloDaColuna(cor: string | null | undefined, corNaColuna: boolean | undefined): CSSProperties | undefined {
+  const variavel = variavelDaCorDaEtapa(cor);
+  const pastel = corNaColuna ? { ...fundoDaColuna(cor), ...bordaDaColuna(cor) } : undefined;
+  if (!variavel && !pastel) return undefined;
+  return { ...variavel, ...pastel };
 }
 
 export function StageColumn({
@@ -181,9 +189,11 @@ export function StageColumn({
         coluna de etapa não vira painel. De `md` para cima volta o `w-80` de
         sempre, onde a graça é justamente ver várias etapas ao mesmo tempo.
       */
-      className="bg-surface-elevated/40 flex min-h-full w-[85vw] max-w-80 shrink-0 snap-center flex-col rounded-lg border border-border md:w-80"
-      // Com `corNaColuna`, a cor da etapa pinta a coluna em tom pastel (a bolinha continua).
-      style={corNaColuna ? { ...fundoDaColuna(stage.color), ...bordaDaColuna(stage.color) } : undefined}
+      className="bg-surface-elevated/40 relative flex min-h-full w-[85vw] max-w-80 shrink-0 snap-center flex-col rounded-lg border border-border md:w-80"
+      // A cor da etapa vira `--cor-da-etapa`, que desenha a borda que esvanece
+      // no topo (sempre). Com `corNaColuna`, ela também pinta a coluna em tom
+      // pastel (a bolinha continua).
+      style={estiloDaColuna(stage.color, corNaColuna)}
       data-etapa-do-quadro={stage.id}
       data-rd-pipeline={rd("coluna")}
     >
@@ -408,7 +418,10 @@ function NomeDaEtapaNoQuadro({
           e.currentTarget.blur();
         }
       }}
-      className="min-w-0 flex-1 truncate rounded-sm bg-transparent px-1 py-0.5 text-sm font-semibold text-text outline-hidden hover:bg-surface focus:bg-surface"
+      // Em repouso, transparente; no hover, só um tom leve (o branco sobre a
+      // coluna parecia campo de edição aberto — patch 2.10.x, item 4). Cara de
+      // campo, com fundo e contorno, só no foco, quando se está editando.
+      className="min-w-0 flex-1 cursor-text truncate rounded-sm bg-transparent px-1 py-0.5 text-sm font-semibold text-text outline-hidden hover:bg-text/6 focus:bg-surface focus:ring-1 focus:ring-accent"
     />
   );
 }

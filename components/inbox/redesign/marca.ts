@@ -102,6 +102,22 @@ export type PecaDoChat =
   | "negocio-unico"
   | "negocio-linha"
   | "campos-do-funil"
+  // patch 2.10.x: Carteira compacta, Sobre a empresa e o contato em painel
+  | "carteira"
+  | "carteira-linha"
+  | "carteira-salvar"
+  | "empresa"
+  // buscar dados da empresa (enriquecimento de leads)
+  | "empresa-vazio"
+  | "empresa-buscar"
+  | "empresa-carregando"
+  | "empresa-aviso"
+  | "empresa-aviso-acao"
+  | "empresa-rodape"
+  | "empresa-fonte"
+  | "empresa-atualizar"
+  | "contato-painel"
+  | "contato-painel-link"
   | "vazio";
 
 export function useMarcaDoChat(): (peca: PecaDoChat) => PecaDoChat | undefined {

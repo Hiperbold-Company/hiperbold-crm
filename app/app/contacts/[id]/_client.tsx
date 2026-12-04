@@ -9,6 +9,7 @@ import { MaisAcoesRecolhidas } from "@/components/redesign/MaisAcoesRecolhidas";
 import { corDoAvatar } from "@/components/inbox/redesign/marca";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
 import Link from "next/link";
+import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { format } from "date-fns";
 import { ShieldCheck, PencilSimple, LockOpen, CaretLeft } from "@/lib/ui/icons";
@@ -53,6 +54,9 @@ import { TimelineView } from "@/components/contacts/TimelineView";
 import { EditContactDialog } from "@/components/contacts/EditContactDialog";
 import { JuntarComOutraFicha } from "@/components/contacts/JuntarComOutraFicha";
 import { CartaoDaCarteira } from "@/components/contacts/CartaoDaCarteira";
+import { LeadEnrichment } from "@/components/inbox/LeadEnrichment";
+import { useBuscarDadosDaEmpresa } from "@/hooks/contacts/useBuscarDadosDaEmpresa";
+import { useResumoDaEmpresa } from "@/hooks/contacts/useResumoDaEmpresa";
 import { AnonymizeDialog } from "@/components/contacts/AnonymizeDialog";
 import { PropostasDeDado } from "@/components/contacts/PropostasDeDado";
 import { RoteirosDoContato } from "@/components/contacts/RoteirosDoContato";
@@ -73,6 +77,12 @@ interface Props {
   paineisDeModulo?: { modulo: string; objeto: string }[];
   /** Módulo opcional `mcp_por_agente` ligado (doc 252). Ausente = desligado. */
   acessosMcp?: boolean;
+  /**
+   * A ficha dentro do painel lateral do Chat (patch 2.10.x, "Ver contato").
+   * Sem o "Voltar" e sem o nome em título de página (o painel já os tem), com
+   * respiro menor e os dados numa coluna só. O resto é a mesma ficha.
+   */
+  emPainel?: boolean;
 }
 
 /**
@@ -121,10 +131,18 @@ function textoDoWhatsappDoTelefone(
  * Editar é a próxima entrega (B2). Só aparece com extra; sem extra a ficha segue
  * como hoje, com o tipo ao lado do número.
  */
-function BlocoDeTelefones({ contato, t }: { contato: Contact; t: (texto: string) => string }) {
+function BlocoDeTelefones({
+  contato,
+  t,
+  emPainel = false,
+}: {
+  contato: Contact;
+  t: (texto: string) => string;
+  emPainel?: boolean;
+}) {
   const extras = contato.additional_phones ?? [];
   return (
-    <div className="md:col-span-2">
+    <div className={cn(!emPainel && "md:col-span-2")}>
       <dt className="text-xs uppercase text-muted-foreground">{t("Telefones")}</dt>
       <dd className="mt-1">
         <ul className="flex flex-col gap-2">
@@ -169,7 +187,16 @@ function BlocoDeTelefones({ contato, t }: { contato: Contact; t: (texto: string)
   );
 }
 
-export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMcp = false }: Props) {
+// Modo painel: o painel é estreito numa janela larga, então nada aqui pode
+// depender da largura da JANELA. Conversa: título e prévia em uma linha só.
+const PAINEL_CONVERSA =
+  "w-full min-w-0 [&_a>span.flex-1]:min-w-0 [&_a>span.flex-1]:overflow-hidden [&_a>span.flex-1_span]:block [&_a>span.flex-1_span]:truncate";
+// Campos: rótulo e valor em 2 colunas; abaixo de 400px de PAINEL, rótulo em cima.
+const PAINEL_CAMPOS =
+  "[&>div]:grid [&>div]:min-w-0 [&>div]:grid-cols-[minmax(96px,38%)_minmax(0,1fr)] [&>div]:gap-x-3 [&>div>dt]:col-start-1 [&>div>:not(dt)]:col-start-2 [&_dt]:text-sm [&_dt]:normal-case [&_dd]:mt-0 [&_dd]:text-sm [&_dd]:[overflow-wrap:anywhere] @max-[400px]:[&>div]:grid-cols-1 @max-[400px]:[&>div>:not(dt)]:col-start-1";
+
+export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMcp = false, emPainel = false }: Props) {
+  const respiro = emPainel ? "p-4 md:p-5" : "p-6";
   const localeDaData = useLocaleDeData();
   const t = useT();
   const rd = useMarcaDoRedesign();
@@ -186,6 +213,15 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   const vocabularioDeEtiquetas = useContactTagVocabulary(activeOrg?.orgId ?? null);
   const canonicalTags = canonicalTagsDoFunil(pipelineQuery.data?.pipeline.settings ?? null);
   const [editOpen, setEditOpen] = useState(false);
+  // "Sobre a empresa" (buscar dados da empresa): os hooks ficam antes dos early
+  // returns. Contato anonimizado não lê nem mostra o bloco.
+  const resumoDaEmpresa = useResumoDaEmpresa(contactId, q.data ? !q.data.data.is_anonymized : false);
+  const buscaDaEmpresa = useBuscarDadosDaEmpresa({
+    contactId,
+    onSucesso: () => void resumoDaEmpresa.refetch(),
+    onReler: () => void resumoDaEmpresa.refetch(),
+    temDado: Boolean(resumoDaEmpresa.data?.enrichment),
+  });
   const [anonOpen, setAnonOpen] = useState(false);
   // Juntar com outra ficha (spec 31, PR A): gestor, mesmo gate da fusão. Fica
   // antes dos early returns pelo mesmo motivo dos hooks acima.
@@ -224,7 +260,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
 
   if (q.isLoading) {
     return (
-      <div className="space-y-4 p-6">
+      <div className={cn("space-y-4", respiro)}>
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-32 w-full" />
       </div>
@@ -233,7 +269,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
 
   if (q.isError || !q.data) {
     return (
-      <div className="p-6">
+      <div className={respiro}>
         <Card className="p-6 text-center text-sm text-error-fg">{t("Erro ao carregar contato.")}</Card>
       </div>
     );
@@ -273,7 +309,13 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   );
 
   return (
-    <div className="space-y-4 p-6" data-rd-contatos={rd("ficha")}>
+    <div
+      className={cn("space-y-4", respiro, emPainel && "@container min-w-0 max-w-full")}
+      data-rd-contatos={rd("ficha")}
+      // A marca do modo painel (Chat › Ver contato): o CSS do redesign tira daqui
+      // o respiro de página e a coluna do avatar, que no painel não existe.
+      data-em-painel={emPainel ? "" : undefined}
+    >
       {contact.is_anonymized && (
         <div
           role="alert"
@@ -290,15 +332,22 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
         </div>
       )}
 
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4" data-rd-contatos={rd("ficha-cabecalho")}>
+      <header
+        className={cn(
+          "flex flex-col gap-3",
+          // No painel (estreito numa janela larga) as classes de viewport montariam
+          // o cabeçalho de página: lado a lado, com o telefone sobre os botões.
+          !emPainel && "sm:flex-row sm:items-start sm:justify-between sm:gap-4",
+        )}
+        data-rd-contatos={rd("ficha-cabecalho")}>
         <div className="min-w-0" data-rd-contatos={rd("ficha-identidade")}>
-          {ligado ? (
+          {ligado && !emPainel ? (
             <Link href="/app/contacts" data-rd-contatos={rd("voltar")}>
               <CaretLeft size={14} weight="bold" aria-hidden />
               <span>{t("Contatos")}</span>
             </Link>
           ) : null}
-          {ligado ? (
+          {ligado && !emPainel ? (
             <span data-rd-contatos={rd("avatar")} data-rd-cor={corDoAvatar(contact.id)} aria-hidden>
               {iniciaisDoNome(displayName) ?? "?"}
             </span>
@@ -306,11 +355,19 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
           {/* Sem truncar: nome é dado que a tela existe pra mostrar, e cortar
               com reticências sem um jeito de ver o resto violaria o princípio
               de nunca esconder informação crítica. Deixa quebrar linha. */}
-          <h1 className="break-words text-2xl font-semibold tracking-tight" data-rd-contatos={rd("ficha-nome")}>{displayName}</h1>
+          {/* No painel, o nome é o do título do painel: aqui não vira um
+              segundo <h1> dentro da conversa. */}
+          {emPainel ? null : (
+            <h1 className="break-words text-2xl font-semibold tracking-tight" data-rd-contatos={rd("ficha-nome")}>{displayName}</h1>
+          )}
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {contact.email && <span>{contact.email}</span>}
             {contact.email && contact.phone_number && <span>•</span>}
-            {contact.phone_number && <span>{phoneForDisplay(contact.phone_number)}</span>}
+            {contact.phone_number && (
+              <span className={emPainel ? "text-sm [overflow-wrap:anywhere]" : undefined}>
+                {phoneForDisplay(contact.phone_number)}
+              </span>
+            )}
           </div>
           <div className="mt-2 flex flex-wrap gap-1">
             {contact.tags.map((t) => (
@@ -651,13 +708,19 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
           </div>
         )}
         {ligado && contact.conversa ? (
-          <div data-rd-contatos={rd("ficha-conversa")}>
+          <div data-rd-contatos={rd("ficha-conversa")} className={cn(emPainel && PAINEL_CONVERSA)}>
             <ConversaNoDossie conversa={contact.conversa} />
           </div>
         ) : null}
       </header>
 
-      {ligado ? null : <ConversaNoDossie conversa={contact.conversa} />}
+      {ligado ? null : emPainel ? (
+        <div className={PAINEL_CONVERSA}>
+          <ConversaNoDossie conversa={contact.conversa} />
+        </div>
+      ) : (
+        <ConversaNoDossie conversa={contact.conversa} />
+      )}
 
       {/* ANTES das abas, e não dentro de uma delas: é o único conteúdo desta
           tela que PEDE uma ação. Enterrado numa aba, viraria pendência que só
@@ -672,7 +735,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
       )}
 
       <Tabs defaultValue="overview">
-        <TabsList data-rd-contatos={rd("ficha-abas")}>
+        <TabsList data-rd-contatos={rd("ficha-abas")} className={cn(emPainel && "w-full justify-start overflow-x-auto whitespace-nowrap")}>
           <TabsTrigger value="overview">{t("Visão geral")}</TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           {isAdmin && <TabsTrigger value="lgpd">LGPD</TabsTrigger>}
@@ -680,7 +743,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
 
         <TabsContent value="overview" className="mt-4" data-rd-contatos={rd("visao-geral")}>
           <Card className="p-4" data-rd-contatos={rd("cartao")}>
-            <dl className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2" data-rd-contatos={rd("dados")}>
+            <dl className={cn("grid grid-cols-1 gap-4 text-sm", emPainel ? PAINEL_CAMPOS : "md:grid-cols-2")} data-rd-contatos={rd("dados")}>
               <div>
                 <dt className="text-xs uppercase text-muted-foreground">{t("Nome")}</dt>
                 <dd className="mt-1">{contact.name ?? "—"}</dd>
@@ -724,7 +787,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                 B1). Sem extra, a linha segue como hoje; o tipo do número vai ao lado.
               */}
               {contact.additional_phones && contact.additional_phones.length > 0 ? (
-                <BlocoDeTelefones contato={contact} t={t} />
+                <BlocoDeTelefones contato={contact} t={t} emPainel={emPainel} />
               ) : (
                 <div>
                   <dt className="text-xs uppercase text-muted-foreground">{t("Telefone")}</dt>
@@ -763,7 +826,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                 </dd>
               </div>
               {(contact.zip_code || contact.street || contact.city || contact.state) && (
-                <div className="sm:col-span-2">
+                <div className={cn(!emPainel && "sm:col-span-2")}>
                   <dt className="text-xs uppercase text-muted-foreground">{t("Endereço")}</dt>
                   <dd className="mt-1">
                     {[contact.street, contact.number, contact.complement, contact.district, contact.city, contact.state, contact.zip_code]
@@ -861,7 +924,45 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
               GET da carteira, e o `viewer` receberia 403. */}
           {activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent && (
             <div className="mt-4">
-              <CartaoDaCarteira contactId={contactId} />
+              {emPainel ? (
+                <section className="min-w-0 rounded-lg border border-border bg-surface p-4">
+                  <CartaoDaCarteira contactId={contactId} variante="lateral" />
+                </section>
+              ) : (
+                <CartaoDaCarteira contactId={contactId} />
+              )}
+            </div>
+          )}
+          {!contact.is_anonymized && (
+            <div className="mt-4">
+              <Card className="min-w-0 p-4" data-rd-contatos={rd("cartao")}>
+                <LeadEnrichment
+                  data={resumoDaEmpresa.data?.enrichment ?? null}
+                  loading={resumoDaEmpresa.isLoading}
+                  error={resumoDaEmpresa.isError || Boolean(resumoDaEmpresa.data?.enrichment_error)}
+                  onRetry={() => void resumoDaEmpresa.refetch()}
+                  sobrescritaVocabulario={resumoDaEmpresa.data?.personalizacao?.vocabulario ?? null}
+                  status={resumoDaEmpresa.data?.enriquecimento_status ?? null}
+                  buscando={buscaDaEmpresa.buscando}
+                  erroDaBusca={buscaDaEmpresa.erroDaBusca}
+                  onBuscar={
+                    user.support?.access_mode === "support_readonly" || !roleAtLeast(activeOrg?.role, "agent")
+                      ? undefined
+                      : () => void buscaDaEmpresa.buscar()
+                  }
+                  onAtualizar={
+                    user.support?.access_mode === "support_readonly" || !roleAtLeast(activeOrg?.role, "agent")
+                      ? undefined
+                      : () =>
+                          void buscaDaEmpresa.buscar(
+                            // Forçar antes dos 7 dias é só de gerente; os outros pedem a busca comum.
+                            roleAtLeast(activeOrg?.role, "manager") ? { atualizar: true } : undefined,
+                          )
+                  }
+                  podeConfigurarChave={roleAtLeast(activeOrg?.role, "manager")}
+                  onde="ficha"
+                />
+              </Card>
             </div>
           )}
           <div className="mt-4">

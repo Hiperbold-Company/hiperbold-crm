@@ -29,6 +29,11 @@ export function useAnonymizeContact() {
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["contact", vars.contact_id] });
       qc.invalidateQueries({ queryKey: ["contacts"] });
+      // O cabeçalho e a lateral da conversa leem o contato embutido na conversa
+      // (`conversation.contacts`): sem isto, o nome e o telefone anonimizados
+      // continuavam na tela do Chat até um F5 (LGPD).
+      qc.invalidateQueries({ queryKey: ["conversations"] });
+      qc.invalidateQueries({ queryKey: ["conversation"] });
     },
   });
 }

@@ -164,6 +164,96 @@ describe("(b) trocar o dono pela tela grava", () => {
   });
 });
 
+/**
+ * Patch 2.10.x — a Carteira COMPACTA da lateral do Chat (`variante="lateral"`).
+ * Sem caixa (Card), sem ícone, sem o texto repetido: título, uma frase, o
+ * seletor e o Salvar, que só aparece quando a escolha mudou.
+ */
+describe("patch 2.10.x — Carteira compacta na lateral", () => {
+  it("sem Card, sem ícone e sem a frase longa; só título, frase curta e seletor", async () => {
+    deps.carteira.mockReturnValue({ isLoading: false, data: COM_ANA });
+    const { container } = render(
+      <section>
+        <CartaoDaCarteira contactId="c1" variante="lateral" />
+      </section>,
+    );
+    expect(container.querySelector('[data-slot="card"]')).toBeNull();
+    expect(container.querySelector("svg")).toBeNull();
+    // O título é o primeiro filho da seção: é o padrão de título da lateral.
+    expect(container.querySelector("section > h3:first-child")?.textContent).toBe("Carteira");
+    expect(screen.getByTestId("carteira-dono").textContent).toBe("O vendedor dono deste cliente.");
+    expect(container.textContent).not.toContain("Sem dono, o atendimento");
+    expect(container.textContent).not.toContain("Dono da carteira:");
+    const seletor = screen.getByRole("combobox", { name: "Escolha o vendedor dono" }) as HTMLSelectElement;
+    await waitFor(() => expect(seletor.value).toBe("u-a"));
+    expect(seletor.selectedOptions[0]?.textContent).toContain("Ana Vendas");
+  });
+
+  it("o Salvar só aparece quando a escolha muda, e grava pela mesma mutação", async () => {
+    deps.carteira.mockReturnValue({ isLoading: false, data: COM_ANA });
+    const u = userEvent.setup();
+    render(<CartaoDaCarteira contactId="c1" variante="lateral" />);
+    const seletor = screen.getByTestId("carteira-seletor") as HTMLSelectElement;
+    await waitFor(() => expect(seletor.value).toBe("u-a"));
+    expect(screen.queryByTestId("carteira-salvar")).toBeNull();
+
+    await u.selectOptions(seletor, "u-b");
+    const salvar = screen.getByTestId("carteira-salvar");
+    expect(salvar.textContent).toBe("Salvar");
+    await u.click(salvar);
+    expect(deps.mutate).toHaveBeenCalledWith("u-b");
+  });
+
+  it("sem dono, a frase é a do estado vazio", () => {
+    deps.carteira.mockReturnValue({ isLoading: false, data: SEM_DONO });
+    render(<CartaoDaCarteira contactId="c1" variante="lateral" />);
+    expect(screen.getByTestId("carteira-vazio").textContent).toBe(
+      "Sem dono: o atendimento segue o fluxo de sempre.",
+    );
+    expect(screen.queryByTestId("carteira-dono")).toBeNull();
+  });
+
+  it("sem poder trocar (sem seletor), o nome do dono aparece escrito", () => {
+    deps.carteira.mockReturnValue({ isLoading: false, data: SEM_PODER });
+    render(<CartaoDaCarteira contactId="c1" variante="lateral" />);
+    expect(screen.queryByTestId("carteira-seletor")).toBeNull();
+    expect(screen.getByTestId("carteira-dono-nome").textContent).toBe("Ana Vendas");
+  });
+
+  it("com a lista de membros carregando, o seletor mostra o dono atual, nunca \"Sem vendedor dono\"", () => {
+    deps.carteira.mockReturnValue({ isLoading: false, data: COM_ANA });
+    deps.membros.mockReturnValue({ data: undefined, isLoading: true });
+    render(<CartaoDaCarteira contactId="c1" variante="lateral" />);
+    const seletor = screen.getByTestId("carteira-seletor") as HTMLSelectElement;
+    expect(seletor.value).toBe("u-a");
+    expect(seletor.selectedOptions[0]?.textContent).toBe("Membro da equipe");
+    expect(screen.queryByTestId("carteira-salvar")).toBeNull();
+  });
+
+  it("dono que saiu da lista de membros aparece como opção selecionada", () => {
+    deps.carteira.mockReturnValue({ isLoading: false, data: COM_ANA });
+    deps.membros.mockReturnValue({ data: [BRUNO], isLoading: false });
+    render(<CartaoDaCarteira contactId="c1" variante="lateral" />);
+    const seletor = screen.getByTestId("carteira-seletor") as HTMLSelectElement;
+    expect(seletor.value).toBe("u-a");
+    expect(seletor.selectedOptions[0]?.textContent).toBe("Membro da equipe");
+  });
+
+  it("dono na lista: sem opção duplicada", () => {
+    deps.carteira.mockReturnValue({ isLoading: false, data: COM_ANA });
+    render(<CartaoDaCarteira contactId="c1" variante="lateral" />);
+    expect(screen.queryByTestId("carteira-opcao-dono-atual")).toBeNull();
+    const seletor = screen.getByTestId("carteira-seletor") as HTMLSelectElement;
+    expect(seletor.selectedOptions[0]?.textContent).toContain("Ana Vendas");
+  });
+
+  it("erro de leitura não vira \"sem dono\" também na lateral", () => {
+    deps.carteira.mockReturnValue({ isLoading: false, isError: true, data: undefined });
+    const { container } = render(<CartaoDaCarteira contactId="c1" variante="lateral" />);
+    expect(container.innerHTML).toBe("");
+  });
+});
+
 describe("(c) contato sem dono não quebra a tela", () => {
   it("a ficha mostra o estado vazio COM texto, não em branco", () => {
     deps.carteira.mockReturnValue({ isLoading: false, data: SEM_DONO });
