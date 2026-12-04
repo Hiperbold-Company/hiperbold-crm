@@ -1894,12 +1894,17 @@ export const AUDIT_ACTIONS = [
   "billing.stripe_renovacao_abaixo_do_ciclo",
   // Primeira fatura da Stripe paga abaixo do preço em USD do plano do metadata: o banco não concede.
   "billing.stripe_compra_abaixo_do_preco",
-  // charge.refunded total: estorno gravado ligado ao pagamento; o contrato não muda, alguém corrige o período.
+  // charge.refunded total: estorno gravado ligado ao pagamento (o corte do contrato, quando há, é billing.stripe_corte_por_estorno).
   "billing.stripe_reembolso_total",
   // charge.refunded parcial: o pagamento continua valendo; só o valor é registrado.
   "billing.stripe_reembolso_parcial",
   // charge.dispute.created: dinheiro retido em disputa; só registra e avisa.
   "billing.stripe_disputa_aberta",
+  // charge.dispute.closed perdida: tratada como estorno total (linha REFUNDED e o mesmo corte, D-086).
+  "billing.stripe_disputa_perdida",
+  // Estorno total ou disputa perdida do pagamento do período vigente cortou o plano (D-086, como o Asaas) e
+  // pediu o cancelamento da assinatura na Stripe.
+  "billing.stripe_corte_por_estorno",
   "billing.plan_usd_price_set",
 ] as const;
 

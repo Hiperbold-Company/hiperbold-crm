@@ -1,4 +1,4 @@
--- manifest: planos da Hiperbold pela Stripe para empresas dos EUA (D-253): preço em USD por plano, assinatura Stripe no mesmo billing_contracts do Asaas, cliente e eventos da Stripe deny-all, aplicação idempotente do webhook; pedido de assinatura pelo Asaas recusado para quem é da Stripe; fatura ou checkout de assinatura encerrada vira recibo ignorado com motivo; evento com livemode divergente é recusado sem recibo; troca de plano com período pago vigente e Stripe viva no pagamento do Asaas viram divergente; renovação só com billing_reason subscription_cycle e pagamento já aplicado da mesma assinatura (billing_payments.stripe_subscription_id), sem estorno, e abaixo do menor entre o preço em USD do ciclo e o último pagamento da assinatura vira divergente; charge.refunded total grava o estorno ligado ao pagamento (parcial e disputa só alarmam); reembolso ou disputa antes do pagamento da fatura sai sem recibo para a Stripe reentregar
+-- manifest: planos da Hiperbold pela Stripe para empresas dos EUA (D-253): preço em USD por plano, assinatura Stripe no mesmo billing_contracts do Asaas, cliente e eventos da Stripe deny-all, aplicação idempotente do webhook; pedido de assinatura pelo Asaas recusado para quem é da Stripe; fatura ou checkout de assinatura encerrada vira recibo ignorado com motivo; evento com livemode divergente é recusado sem recibo; troca de plano com período pago vigente e Stripe viva no pagamento do Asaas viram divergente; renovação só com billing_reason subscription_cycle e pagamento já aplicado da mesma assinatura (billing_payments.stripe_subscription_id), sem estorno, e abaixo do menor entre o preço em USD do ciclo e o último pagamento da assinatura vira divergente; charge.refunded total e charge.dispute.closed perdida gravam o estorno ligado ao pagamento e, quando o pagamento sustenta o período vigente, cortam o plano como o Asaas (D-086, corte comum em fn_billing_cortar_contrato_por_estorno) e pedem o cancelamento da assinatura na Stripe pela aplicação (billing_contracts.stripe_cancelamento_pedido_em); parcial, disputa aberta e disputa ganha só alarmam; reembolso ou disputa antes do pagamento da fatura sai sem recibo para a Stripe reentregar
 --
 -- Empresas com país US assinam pela Stripe (Checkout hospedado, USD); o resto
 -- segue no Asaas. A Stripe alimenta o MESMO modelo de assinatura que o Asaas
@@ -46,6 +46,16 @@ comment on column public.billing_contracts.stripe_subscription_id is
   '1130: id da assinatura da Stripe (empresas dos EUA). Gravado por fn_billing_stripe_aplicar_evento, nunca pela tela.';
 comment on column public.billing_contracts.stripe_assinatura_encerrada_em is
   '1130: gravado quando a Stripe confirma customer.subscription.deleted. Nulo com stripe_subscription_id preenchido = assinatura viva cobrando, e o contrato não pode ser apagado (trg_billing_protege_assinatura_stripe).';
+
+-- O pedido de cancelamento da assinatura na Stripe, gravado pelo corte do
+-- estorno total (D-086). O banco nunca chama a Stripe: a aplicação lê o pedido
+-- (cancelar_assinatura no retorno de fn_billing_stripe_aplicar_evento) e faz o
+-- DELETE /subscriptions/{id}. Pendente = preenchido com
+-- stripe_assinatura_encerrada_em nulo; quem fecha é o customer.subscription.deleted.
+alter table public.billing_contracts add column if not exists stripe_cancelamento_pedido_em timestamptz;
+
+comment on column public.billing_contracts.stripe_cancelamento_pedido_em is
+  '1130 (D-086): quando o estorno total (charge.refunded ou disputa perdida) do pagamento do período vigente pediu o cancelamento da assinatura na Stripe. Pendente enquanto stripe_assinatura_encerrada_em for nulo; a aplicação executa o cancelamento (DELETE /subscriptions/{id}) e o customer.subscription.deleted fecha. Limpo quando o contrato passa a outra assinatura.';
 
 -- Mesmo racional de fn_billing_protege_assinatura_asaas (0909, decisão 22):
 -- raise exception, NUNCA return null, para abortar inclusive a cascata de
@@ -153,7 +163,7 @@ alter table public.billing_stripe_eventos add column if not exists motivo text;
 alter table public.billing_stripe_eventos add column if not exists valor_cents bigint;
 
 comment on column public.billing_stripe_eventos.valor_cents is
-  '1130: valor em centavos de dólar do evento de dinheiro devolvido ou contestado: o total reembolsado até aqui (charge.refunded, amount_refunded acumulado) ou o valor da disputa (charge.dispute.created). Nulo nos outros eventos.';
+  '1130: valor em centavos de dólar do evento de dinheiro devolvido ou contestado: o total reembolsado até aqui (charge.refunded, amount_refunded acumulado) ou o valor da disputa (charge.dispute.created e charge.dispute.closed). Nulo nos outros eventos.';
 
 comment on column public.billing_stripe_eventos.motivo is
   '1130: por que o evento foi ignorado sem aplicar (assinatura_encerrada_na_stripe: invoice.paid ou checkout.session.completed de assinatura canceled/incomplete_expired), ou o alarme do desfecho. Nulo no aplicado comum. Evento com livemode divergente do modo da chave não tem recibo: é recusado e a Stripe reentrega.';
@@ -335,6 +345,9 @@ declare
   v_valor_evento bigint;
   v_estorno uuid;
   v_org_do_cliente uuid;
+  v_cortar boolean := false;
+  v_corte jsonb;
+  v_status_disputa text := nullif(p_dados->>'status_da_disputa', '');
 begin
   if p_modo not in ('teste', 'producao') then
     raise exception 'billing_modo_invalido' using errcode = '22023';
@@ -358,6 +371,22 @@ begin
   values (p_event_id, coalesce(nullif(p_tipo, ''), 'desconhecido'), p_modo, 'processando')
   on conflict (event_id) do nothing;
   if not found then
+    -- Reentrega de um estorno ou disputa perdida que pediu o cancelamento da
+    -- assinatura na Stripe: se o pedido segue pendente (a aplicação não
+    -- conseguiu cancelar e respondeu erro), devolve a assinatura de novo para a
+    -- aplicação tentar. A assinatura vem do CONTRATO, nunca do corpo.
+    if p_tipo in ('charge.refunded', 'charge.dispute.closed') then
+      select c.stripe_subscription_id into v_sub
+        from public.billing_stripe_eventos e
+        join public.billing_contracts c on c.organization_id = e.organization_id
+       where e.event_id = p_event_id
+         and c.stripe_cancelamento_pedido_em is not null
+         and c.stripe_assinatura_encerrada_em is null
+         and c.stripe_subscription_id is not null;
+      if found then
+        return jsonb_build_object('resultado', 'repetido', 'organization_id', null, 'cancelar_assinatura', v_sub);
+      end if;
+    end if;
     return jsonb_build_object('resultado', 'repetido', 'organization_id', null);
   end if;
 
@@ -371,7 +400,7 @@ begin
   -- aqui (stripe_invoice_id), nunca do corpo; o customer do evento ainda tem
   -- de ser o gravado para ela (abaixo), como nos outros eventos.
   v_invoice := nullif(p_dados->>'invoice_id', '');
-  if p_tipo in ('charge.refunded', 'charge.dispute.created') then
+  if p_tipo in ('charge.refunded', 'charge.dispute.created', 'charge.dispute.closed') then
     v_org := null;
     if v_invoice is not null then
       select bp.organization_id into v_org
@@ -408,7 +437,7 @@ begin
   if p_tipo not in (
     'checkout.session.completed', 'invoice.paid', 'invoice.payment_failed',
     'customer.subscription.updated', 'customer.subscription.deleted',
-    'charge.refunded', 'charge.dispute.created'
+    'charge.refunded', 'charge.dispute.created', 'charge.dispute.closed'
   ) then
     v_resultado := 'ignorado';
   elsif v_org is null or v_customer is null then
@@ -521,9 +550,14 @@ begin
     elsif v_contract.stripe_subscription_id = v_sub and v_contract.stripe_assinatura_encerrada_em is null then
       v_resultado := 'ja_aplicado';
     else
+      -- Outra assinatura: o pedido de cancelamento era da anterior e não vale para esta.
       update public.billing_contracts
          set stripe_subscription_id = v_sub,
-             stripe_assinatura_encerrada_em = null
+             stripe_assinatura_encerrada_em = null,
+             stripe_cancelamento_pedido_em = case
+               when v_contract.stripe_subscription_id is distinct from v_sub then null
+               else v_contract.stripe_cancelamento_pedido_em
+             end
        where id = v_contract.id;
       v_resultado := 'aplicado';
     end if;
@@ -616,6 +650,10 @@ begin
              gateway = 'stripe',
              stripe_subscription_id = v_sub,
              stripe_assinatura_encerrada_em = null,
+             stripe_cancelamento_pedido_em = case
+               when v_contract.stripe_subscription_id is distinct from v_sub then null
+               else v_contract.stripe_cancelamento_pedido_em
+             end,
              cancel_at_period_end = v_cancel,
              current_period_start = greatest(
                coalesce(v_contract.current_period_start, least(v_inicio, now())),
@@ -663,11 +701,11 @@ begin
   --   * parcial: nenhuma linha (qualquer REFUNDED ligada anula o pagamento em
   --     todo leitor); o pagamento continua valendo, o valor fica no recibo
   --     (valor_cents) e soa o alarme parcialmente_estornado.
-  -- Efeito no contrato: NENHUM, como fn_billing_estornar_pagamento (decisão 2):
-  -- o corte do Asaas (fn_billing_asaas_cortar_por_estorno_total) é preso aos
-  -- ids do Asaas. O alarme estorno_confirmado pede uma pessoa: corrigir o
-  -- período (fn_billing_corrigir_periodo) e cancelar a assinatura na Stripe,
-  -- que segue cobrando até alguém agir.
+  -- Efeito no contrato do estorno TOTAL (D-086, a mesma regra do Asaas): corta
+  -- o plano na hora quando o pagamento estornado é o que sustenta o período
+  -- vigente do contrato (fn_billing_stripe_cortar_por_estorno, abaixo), e pede
+  -- o cancelamento da assinatura na Stripe (cancelar_assinatura no retorno; a
+  -- aplicação faz a chamada). Estorno de pagamento antigo só alarma.
   if v_resultado is null and p_tipo = 'charge.refunded' then
     v_valor_evento := nullif(p_dados->>'valor_reembolsado_cents', '')::bigint;
     select * into v_pago from public.billing_payments
@@ -701,6 +739,7 @@ begin
         v_payment := v_estorno;
         v_resultado := 'aplicado';
         v_alarme := 'estorno_confirmado';
+        v_cortar := true;
       end if;
     end if;
   end if;
@@ -708,7 +747,6 @@ begin
   -- Disputa aberta: o dinheiro está retido e a disputa pode ser ganha. Só
   -- registra o valor no recibo e soa o alarme, sem linha nenhuma (uma linha
   -- ligada ao pagamento ocuparia o lugar do estorno) e sem mexer no contrato.
-  -- Disputa perdida não tem tratamento automático: uma pessoa decide.
   if v_resultado is null and p_tipo = 'charge.dispute.created' then
     v_valor_evento := nullif(p_dados->>'valor_em_disputa_cents', '')::bigint;
     if not exists (
@@ -720,6 +758,62 @@ begin
       v_resultado := 'aplicado';
       v_alarme := 'disputa_aberta';
     end if;
+  end if;
+
+  -- Disputa encerrada. PERDIDA (status lost) é estorno total (decisão do dono
+  -- do produto, 04/12): a mesma linha REFUNDED do charge.refunded (mesma chave
+  -- determinística e o mesmo um-por-pagamento de estorna_pagamento_id, então
+  -- reembolso e disputa perdida do mesmo pagamento dão UMA linha e UM corte) e
+  -- o mesmo corte. Ganha (won) só registra o recibo e o alarme informativo
+  -- disputa_ganha; qualquer outro desfecho, disputa_encerrada.
+  if v_resultado is null and p_tipo = 'charge.dispute.closed' then
+    v_valor_evento := nullif(p_dados->>'valor_em_disputa_cents', '')::bigint;
+    select * into v_pago from public.billing_payments
+     where stripe_invoice_id = v_invoice and organization_id = v_org and origem = 'stripe';
+    if not found then
+      v_resultado := 'sem_vinculo';
+    elsif v_status_disputa is distinct from 'lost' then
+      v_resultado := 'aplicado';
+      v_alarme := case when v_status_disputa = 'won' then 'disputa_ganha' else 'disputa_encerrada' end;
+    elsif exists (select 1 from public.billing_payments where estorna_pagamento_id = v_pago.id) then
+      v_resultado := 'ja_aplicado';
+    else
+      insert into public.billing_payments (
+        organization_id, contract_id, gross_cents, currency, status, paid_at,
+        billing_period_start, billing_period_end, chave, nota, criado_por, origem, order_id,
+        estorna_pagamento_id
+      ) values (
+        v_org, v_pago.contract_id, v_pago.gross_cents, 'USD', 'REFUNDED', now(),
+        v_pago.billing_period_start, v_pago.billing_period_end, md5('HC:stripe:refund:' || v_invoice)::uuid, 'Stripe: disputa perdida', null, 'stripe', null,
+        v_pago.id
+      )
+      on conflict do nothing
+      returning id into v_estorno;
+      if v_estorno is null then
+        v_resultado := 'ja_aplicado';
+      else
+        v_payment := v_estorno;
+        v_resultado := 'aplicado';
+        v_alarme := 'disputa_perdida';
+        v_cortar := true;
+      end if;
+    end if;
+  end if;
+
+  -- O corte do estorno total (reembolso total ou disputa perdida), na mesma
+  -- transação que grava a linha REFUNDED. Como no Asaas, uma falha inesperada
+  -- do corte não desfaz o registro do estorno (vira o corte estorno_corte_falhou,
+  -- que avisa); o que pede nova tentativa (deadlock, trava, serialização) sobe.
+  if v_cortar then
+    begin
+      v_corte := public.fn_billing_stripe_cortar_por_estorno(v_org, v_pago.id);
+    exception
+      when lock_not_available or deadlock_detected or serialization_failure then
+        raise;
+      when others then
+        raise warning 'billing_stripe_estorno_corte_falhou: organizacao=%, pagamento=%, sqlerrm=%', v_org, v_pago.id, sqlerrm;
+        v_corte := jsonb_build_object('corte', 'estorno_corte_falhou', 'cancelar_assinatura', null);
+    end;
   end if;
 
   if v_resultado is null and p_tipo = 'invoice.payment_failed' then
@@ -761,12 +855,16 @@ begin
          valor_cents = v_valor_evento
    where event_id = p_event_id;
 
-  return jsonb_build_object('resultado', v_resultado, 'organization_id', v_org, 'alarme', v_alarme, 'motivo', v_motivo, 'payment_id', v_payment, 'valor_cents', v_valor_evento);
+  return jsonb_build_object(
+    'resultado', v_resultado, 'organization_id', v_org, 'alarme', v_alarme, 'motivo', v_motivo,
+    'payment_id', v_payment, 'valor_cents', v_valor_evento,
+    'corte', v_corte->>'corte', 'cancelar_assinatura', v_corte->>'cancelar_assinatura'
+  );
 end;
 $$;
 
 comment on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) is
-  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente, salvo na renovação da assinatura viva do próprio contrato (motivo_da_fatura = subscription_cycle E pagamento Stripe já aplicado da mesma assinatura em billing_payments.stripe_subscription_id; sem as duas provas, inclusive motivo ausente, é compra): ela estende o período e grava o pagamento mantendo o plan_id do contrato (a troca do admin vale), com o alarme plano_do_metadata_diverge_do_contrato quando o metadata diz outro plano. Compra aplicada = pagamento Stripe recebido da mesma assinatura sem linha de estorno (REFUNDED com estorna_pagamento_id). Renovação com valor abaixo do menor entre o preço em USD atual do plano do contrato para o ciclo e o último pagamento aplicado da mesma assinatura: divergente, alarme renovacao_valor_abaixo_do_ciclo, nada gravado (cupom ou crédito abaixo dos dois também; o alarme avisa e uma pessoa resolve). Só conta como último pago a fatura de subscription_create ou subscription_cycle (billing_payments.stripe_motivo_da_fatura). Primeira fatura (subscription_create) abaixo do preço em USD do plano do metadata para o ciclo: divergente, alarme compra_valor_abaixo_do_preco. charge.refunded (organização pelo pagamento da fatura, customer conferido): reembolso total grava linha REFUNDED com estorna_pagamento_id (alarme estorno_confirmado), parcial só registra o valor no recibo (alarme parcialmente_estornado); nenhum dos dois mexe no contrato. charge.dispute.created: só registra o valor e soa o alarme disputa_aberta. Reembolso ou disputa de customer gravado em billing_stripe_clientes (mesmo modo) cuja fatura ainda não tem pagamento: pagamento_ainda_nao_gravado, SEM recibo (a rota responde erro e a Stripe reentrega); customer desconhecido ou sem fatura: sem_vinculo terminal.';
+  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente, salvo na renovação da assinatura viva do próprio contrato (motivo_da_fatura = subscription_cycle E pagamento Stripe já aplicado da mesma assinatura em billing_payments.stripe_subscription_id; sem as duas provas, inclusive motivo ausente, é compra): ela estende o período e grava o pagamento mantendo o plan_id do contrato (a troca do admin vale), com o alarme plano_do_metadata_diverge_do_contrato quando o metadata diz outro plano. Compra aplicada = pagamento Stripe recebido da mesma assinatura sem linha de estorno (REFUNDED com estorna_pagamento_id). Renovação com valor abaixo do menor entre o preço em USD atual do plano do contrato para o ciclo e o último pagamento aplicado da mesma assinatura: divergente, alarme renovacao_valor_abaixo_do_ciclo, nada gravado (cupom ou crédito abaixo dos dois também; o alarme avisa e uma pessoa resolve). Só conta como último pago a fatura de subscription_create ou subscription_cycle (billing_payments.stripe_motivo_da_fatura). Primeira fatura (subscription_create) abaixo do preço em USD do plano do metadata para o ciclo: divergente, alarme compra_valor_abaixo_do_preco. charge.refunded (organização pelo pagamento da fatura, customer conferido): reembolso total grava linha REFUNDED com estorna_pagamento_id (alarme estorno_confirmado) e corta o plano (D-086, fn_billing_stripe_cortar_por_estorno: só quando o pagamento sustenta o período vigente; devolve corte e cancelar_assinatura, a assinatura do contrato que a aplicação cancela na Stripe), parcial só registra o valor no recibo (alarme parcialmente_estornado) e não mexe no contrato. charge.dispute.created: só registra o valor e soa o alarme disputa_aberta. charge.dispute.closed com status lost: estorno total (mesma linha REFUNDED, um por pagamento, e o mesmo corte; alarme disputa_perdida); won: só o recibo e o alarme disputa_ganha; outro status: disputa_encerrada. Falha inesperada do corte não desfaz o estorno (corte estorno_corte_falhou). Reentrega (repetido) de charge.refunded ou charge.dispute.closed com o pedido de cancelamento ainda pendente no contrato devolve cancelar_assinatura de novo. Reembolso ou disputa de customer gravado em billing_stripe_clientes (mesmo modo) cuja fatura ainda não tem pagamento: pagamento_ainda_nao_gravado, SEM recibo (a rota responde erro e a Stripe reentrega); customer desconhecido ou sem fatura: sem_vinculo terminal.';
 
 revoke execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) to service_role;
@@ -1385,11 +1483,484 @@ comment on function public.fn_billing_asaas_aplicar_pagamento(jsonb, text) is
 
 revoke execute on function public.fn_billing_asaas_aplicar_pagamento(jsonb, text) from public, anon, authenticated, service_role;
 
+-- ── 10. Estorno total e disputa perdida da Stripe cortam o plano (D-086) ──
+--
+-- Decisão do dono do produto (04/12): o estorno total pela Stripe corta o plano
+-- na hora, igual ao Asaas (D-086), e a disputa perdida conta como estorno total.
+-- O corte do Asaas (fn_billing_asaas_cortar_por_estorno_total) era preso aos ids
+-- do Asaas: o recálculo do período com pagamentos empilhados, o cancelamento do
+-- contrato e os tokens do plano saem para fn_billing_cortar_contrato_por_estorno,
+-- que os dois gateways chamam. A função do Asaas mantém assinatura, retornos e
+-- alarmes; só delega a parte comum.
+
+create or replace function public.fn_billing_cortar_contrato_por_estorno(
+  p_org uuid,
+  p_contract_id uuid,
+  p_excluir_asaas_payment_id text,
+  p_excluir_pagamento uuid,
+  p_motivo text,
+  p_rotulo text
+)
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_ciclo date := public.fn_billing_ciclo_de(now());
+  v_contract record;
+  v_fim_novo timestamptz;
+  v_fim_restante timestamptz;
+  v_carencia_nova timestamptz;
+  v_creditado_real bigint;
+  v_consumido_real bigint;
+  v_retirar bigint;
+  v_corte integer;
+  v_linhas integer;
+begin
+  select * into v_contract
+    from public.billing_contracts
+    where id = p_contract_id and organization_id = p_org
+    for update;
+
+  if not found then
+    return null;
+  end if;
+
+  -- 0942: pagamentos empilhados (Pix a frente, renovação adiantada). A cobertura que sobra
+  -- depois deste estorno é o maior fim de período entre os pagamentos NÃO estornados. Enquanto
+  -- esse fim estiver no futuro, o cliente ainda tem período pago: o contrato só ENCURTA para
+  -- ele (nunca estende), nada é cancelado e os tokens do mês ficam. Só quando nenhum
+  -- pagamento restante cobre o futuro vale o corte inteiro abaixo.
+  select max(p.billing_period_end) into v_fim_restante
+    from public.billing_payments p
+    where p.organization_id = p_org
+      and (p_excluir_asaas_payment_id is null or p.asaas_payment_id is distinct from p_excluir_asaas_payment_id)
+      and (p_excluir_pagamento is null or p.id <> p_excluir_pagamento)
+      and p.status in ('RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH')
+      and p.billing_period_end is not null
+      and not exists (
+        select 1 from public.billing_payments r
+        where r.estorna_pagamento_id = p.id and r.status = 'REFUNDED'
+      );
+
+  if v_fim_restante > now() then
+    v_fim_novo := least(coalesce(v_contract.current_period_end, v_fim_restante), v_fim_restante);
+    if v_contract.current_period_end is not distinct from v_fim_novo then
+      return 'estorno_de_periodo_antigo';
+    end if;
+
+    update public.billing_contracts set current_period_end = v_fim_novo where id = v_contract.id;
+    insert into public.billing_contract_eventos (organization_id, contract_id, tipo, de, para, motivo, actor)
+    values (p_org, v_contract.id, 'periodo', v_contract.current_period_end::text, v_fim_novo::text, p_motivo, null);
+
+    return 'estorno_encurtou_periodo';
+  end if;
+
+  v_fim_novo := least(coalesce(v_contract.current_period_end, now()), now());
+  -- Quem estornou não tem carência: o modo leitura vale na hora (quando a plataforma
+  -- está em bloquear). Só antecipa, nunca adia uma carência que já venceu. Um novo
+  -- pagamento devolve a carência (fn_billing_asaas_devolver_carencia).
+  v_carencia_nova := least(coalesce(v_contract.bloqueio_a_partir_de, now()), now());
+
+  update public.billing_contracts
+     set status = 'cancelada',
+         current_period_end = v_fim_novo,
+         cancel_at_period_end = true,
+         bloqueio_a_partir_de = v_carencia_nova
+   where id = v_contract.id;
+
+  if v_contract.status <> 'cancelada' then
+    insert into public.billing_contract_eventos (organization_id, contract_id, tipo, de, para, motivo, actor)
+    values (p_org, v_contract.id, 'estado', v_contract.status, 'cancelada', p_motivo, null);
+  end if;
+  if v_contract.current_period_end is distinct from v_fim_novo then
+    insert into public.billing_contract_eventos (organization_id, contract_id, tipo, de, para, motivo, actor)
+    values (p_org, v_contract.id, 'periodo', v_contract.current_period_end::text, v_fim_novo::text, p_motivo, null);
+  end if;
+  if not coalesce(v_contract.cancel_at_period_end, false) then
+    insert into public.billing_contract_eventos (organization_id, contract_id, tipo, de, para, motivo, actor)
+    values (p_org, v_contract.id, 'cancelar_no_fim', 'false', 'true', p_motivo, null);
+  end if;
+  if v_contract.bloqueio_a_partir_de is distinct from v_carencia_nova then
+    insert into public.billing_contract_eventos (organization_id, contract_id, tipo, de, para, motivo, actor)
+    values (p_org, v_contract.id, 'carencia', v_contract.bloqueio_a_partir_de::text, v_carencia_nova::text, p_motivo, null);
+  end if;
+
+  -- Tokens do plano no ciclo atual: zera pelo livro-caixa. O lançamento de corte só
+  -- existe quando o plano JÁ foi concedido neste ciclo (chave plano:<ciclo>): sem
+  -- concessão, não há o que zerar e o pagamento seguinte concede normalmente; com ela,
+  -- o lançamento numera o corte para a reconcessão de fn_billing_garantir_concessoes
+  -- saber que o mesmo ciclo precisa de um crédito novo depois de um novo pagamento.
+  perform pg_advisory_xact_lock(hashtextextended('billing_tokens:' || p_org::text, 0));
+
+  if exists (
+    select 1 from public.billing_token_ledger
+    where organization_id = p_org and chave = 'plano:' || to_char(v_ciclo, 'YYYY-MM-DD')
+  ) then
+    -- Saldo do plano no ciclo pelo livro-caixa, a mesma soma do conferidor de carteira.
+    select coalesce(sum(tokens), 0) into v_creditado_real
+      from public.billing_token_ledger
+      where organization_id = p_org and fonte = 'plano'
+        and (chave = 'plano:' || to_char(v_ciclo, 'YYYY-MM-DD')
+             or (chave like 'ajuste:%' and ciclo is not distinct from v_ciclo));
+
+    select coalesce(sum(-tokens), 0) into v_consumido_real
+      from public.billing_token_ledger
+      where organization_id = p_org and fonte = 'plano' and chave like 'consumo:%' and ciclo = v_ciclo;
+
+    v_retirar := greatest(v_creditado_real - v_consumido_real, 0);
+
+    v_corte := 1;
+    while exists (
+      select 1 from public.billing_token_ledger
+      where organization_id = p_org
+        and chave = 'ajuste:estorno-plano:' || to_char(v_ciclo, 'YYYY-MM-DD') || ':' || v_corte::text
+    ) loop
+      v_corte := v_corte + 1;
+    end loop;
+
+    insert into public.billing_token_ledger (organization_id, fonte, tokens, chave, ciclo, nota)
+    values (
+      p_org, 'plano', -v_retirar,
+      'ajuste:estorno-plano:' || to_char(v_ciclo, 'YYYY-MM-DD') || ':' || v_corte::text, v_ciclo,
+      p_rotulo || ': tokens do plano do ciclo zerados'
+    )
+    on conflict (organization_id, chave) do nothing;
+
+    get diagnostics v_linhas = row_count;
+    if v_linhas > 0 then
+      update public.billing_token_wallets
+         set creditado = v_creditado_real - v_retirar, updated_at = now()
+       where organization_id = p_org and fonte = 'plano' and ciclo = v_ciclo;
+    end if;
+  end if;
+
+  -- O aviso "Assinatura cancelada" da Central (dedup própria, nunca lança).
+  perform public.fn_billing_avisar_assinatura(p_org);
+
+  return 'estorno_cortou_acesso';
+end;
+$$;
+
+comment on function public.fn_billing_cortar_contrato_por_estorno(uuid, uuid, text, uuid, text, text) is
+  '1130 (D-086): a parte comum do corte do estorno total, chamada por fn_billing_asaas_cortar_por_estorno_total e por fn_billing_stripe_cortar_por_estorno DEPOIS de cada uma decidir que o pagamento estornado sustenta o período vigente do contrato. Recalcula a cobertura que sobra (maior fim de período entre os pagamentos recebidos e não estornados, fora o estornado: p_excluir_asaas_payment_id pelo id do Asaas, p_excluir_pagamento pelo id da linha). Cobertura no futuro: só ENCURTA o período (estorno_encurtou_periodo; estorno_de_periodo_antigo quando nada muda). Senão cancela o contrato na hora (status cancelada, fim do período em now(), cancel_at_period_end ligado, bloqueio_a_partir_de antecipado para now()), zera os tokens do plano do ciclo por lançamento negativo ajuste:estorno-plano:<ciclo>:<n> (só com a concessão plano:<ciclo> no livro-caixa; nota p_rotulo) e avisa a Central (estorno_cortou_acesso). Eventos do contrato com motivo p_motivo (estorno_asaas ou estorno_stripe). Nunca chama gateway. Interna: deny-all.';
+
+revoke execute on function public.fn_billing_cortar_contrato_por_estorno(uuid, uuid, text, uuid, text, text) from public, anon, authenticated, service_role;
+
+-- O corte do Asaas: mesmo corpo da 0942 até a decisão do período vigente; a
+-- parte comum mora em fn_billing_cortar_contrato_por_estorno. Assinatura,
+-- retornos e alarmes iguais (remover_assinatura_pendente depois do encurtou ou
+-- do cortou, quando a cobrança é de assinatura).
+create or replace function public.fn_billing_asaas_cortar_por_estorno_total(
+  p_org uuid,
+  p_payment_id text,
+  p_subscription text,
+  p_pedido_id uuid,
+  p_periodo_inicio timestamptz,
+  p_periodo_fim timestamptz,
+  p_concedeu boolean
+)
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_tipo text;
+  v_tokens_pacote bigint;
+  v_contract record;
+  v_creditado_real bigint;
+  v_consumido_real bigint;
+  v_retirar bigint;
+  v_linhas integer;
+  v_base text;
+begin
+  if p_pedido_id is not null then
+    select tipo, tokens into v_tipo, v_tokens_pacote
+      from public.billing_orders
+      where id = p_pedido_id and organization_id = p_org;
+  end if;
+
+  -- B. Pacote de tokens: saem só os tokens dele que ainda restarem.
+  if v_tipo = 'pacote_tokens' then
+    if not p_concedeu then
+      return null;
+    end if;
+
+    perform pg_advisory_xact_lock(hashtextextended('billing_tokens:' || p_org::text, 0));
+
+    if not exists (
+      select 1 from public.billing_token_ledger
+      where organization_id = p_org and chave = 'credito:' || p_pedido_id::text
+    ) then
+      return null;
+    end if;
+
+    -- Saldo avulso pelo livro-caixa: créditos e ajustes sem ciclo, menos o consumo.
+    select coalesce(sum(tokens), 0) into v_creditado_real
+      from public.billing_token_ledger
+      where organization_id = p_org and fonte = 'avulso'
+        and (chave like 'credito:%' or (chave like 'ajuste:%' and ciclo is null));
+
+    select coalesce(sum(-tokens), 0) into v_consumido_real
+      from public.billing_token_ledger
+      where organization_id = p_org and fonte = 'avulso' and chave like 'consumo:%';
+
+    v_retirar := least(coalesce(v_tokens_pacote, 0), greatest(v_creditado_real - v_consumido_real, 0));
+
+    insert into public.billing_token_ledger (organization_id, fonte, tokens, chave, ciclo, nota)
+    values (
+      p_org, 'avulso', -v_retirar, 'ajuste:estorno:' || p_pedido_id::text, null,
+      'Estorno total no Asaas (' || p_payment_id || '): tokens do pacote retirados'
+    )
+    on conflict (organization_id, chave) do nothing;
+
+    get diagnostics v_linhas = row_count;
+    if v_linhas > 0 then
+      update public.billing_token_wallets
+         set creditado = v_creditado_real - v_retirar, updated_at = now()
+       where organization_id = p_org and fonte = 'avulso' and ciclo is null;
+    end if;
+
+    return 'estorno_removeu_tokens_do_pacote';
+  end if;
+
+  -- A. Assinatura (pedido do tipo assinatura ou renovação sem pedido).
+  select * into v_contract
+    from public.billing_contracts
+    where organization_id = p_org
+    for update;
+
+  if not found then
+    return null;
+  end if;
+
+  if not p_concedeu then
+    if p_subscription is null then
+      return null;
+    end if;
+    if v_contract.asaas_subscription_id is distinct from p_subscription then
+      return 'remover_assinatura_pendente';
+    end if;
+    return 'estorno_de_periodo_antigo';
+  end if;
+
+  -- Só corta quando o contrato depende DESTA cobrança: a assinatura é a do contrato (ou,
+  -- sem assinatura no Asaas, o contrato não tem assinatura viva) E o pagamento é o do
+  -- período vigente. Cobrança antiga só alarma.
+  if p_subscription is not null then
+    if v_contract.asaas_subscription_id is distinct from p_subscription then
+      return 'estorno_de_periodo_antigo';
+    end if;
+  elsif v_contract.asaas_subscription_id is not null and v_contract.asaas_assinatura_encerrada_em is null then
+    return 'estorno_de_periodo_antigo';
+  end if;
+
+  if not public.fn_billing_asaas_estorno_do_periodo_vigente(p_org, p_payment_id, p_periodo_inicio, p_periodo_fim) then
+    return 'estorno_de_periodo_antigo';
+  end if;
+
+  v_base := public.fn_billing_cortar_contrato_por_estorno(
+    p_org, v_contract.id, p_payment_id, null, 'estorno_asaas',
+    'Estorno total no Asaas (' || p_payment_id || ')'
+  );
+
+  if v_base in ('estorno_encurtou_periodo', 'estorno_cortou_acesso') and p_subscription is not null then
+    return v_base || ',remover_assinatura_pendente';
+  end if;
+  return v_base;
+end;
+$$;
+
+comment on function public.fn_billing_asaas_cortar_por_estorno_total(uuid, text, text, uuid, timestamptz, timestamptz, boolean) is
+  '0916 (D-086), redefinida na 0942 e na 1130 (a parte comum do corte saiu para fn_billing_cortar_contrato_por_estorno, sem mudar retornos nem alarmes): o corte do estorno total do Asaas, chamada só por fn_billing_asaas_aplicar_estorno, na mesma transação que grava a linha REFUNDED. Pacote de tokens: retira do saldo avulso (calculado pelo livro-caixa) o menor entre os tokens do pedido e o saldo, por lançamento negativo ajuste:estorno:<pedido>, só quando o crédito do pedido existe. Assinatura: só mexe quando o contrato depende da cobrança (mesma assinatura, ou Pix sem assinatura viva) E o pagamento é o do período vigente (fn_billing_asaas_estorno_do_periodo_vigente). Com pagamentos empilhados (0942), recalcula o fim do período como o maior fim entre os pagamentos não estornados: se ele ainda está no futuro, só ENCURTA o período (alarme estorno_encurtou_periodo, evento periodo com motivo estorno_asaas, nada cancelado, tokens intactos, remover_assinatura_pendente quando a cobrança era de assinatura); se nenhum pagamento restante cobre o futuro, pede a remoção da assinatura pelo alarme remover_assinatura_pendente, cancela o contrato na hora (status cancelada, fim do período em now(), cancel_at_period_end ligado, bloqueio_a_partir_de antecipado para now(), eventos com motivo estorno_asaas) e zera os tokens do plano do ciclo (saldo pelo livro-caixa) por lançamento negativo ajuste:estorno-plano:<ciclo>:<n>. Cobrança antiga só devolve estorno_de_periodo_antigo. p_concedeu falso (original reconstruído pelo estorno, M2) não retira nada. Interna: deny-all.';
+
+revoke execute on function public.fn_billing_asaas_cortar_por_estorno_total(uuid, text, text, uuid, timestamptz, timestamptz, boolean) from public, anon, authenticated, service_role;
+
+-- A régua do período vigente do Asaas (fn_billing_asaas_estorno_do_periodo_vigente,
+-- 0916) pelo id da LINHA do pagamento: o pagamento sustenta o período vigente
+-- quando o fim dele é o do contrato, ou quando ele cobre agora e nenhum outro
+-- pagamento recebido e não estornado vai além dele.
+create or replace function public.fn_billing_stripe_estorno_do_periodo_vigente(p_org uuid, p_pagamento uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_inicio timestamptz;
+  v_fim_pago timestamptz;
+  v_fim timestamptz;
+begin
+  select billing_period_start, billing_period_end into v_inicio, v_fim_pago
+    from public.billing_payments
+    where id = p_pagamento and organization_id = p_org;
+
+  if v_fim_pago is null then
+    return false;
+  end if;
+
+  select current_period_end into v_fim
+    from public.billing_contracts
+    where organization_id = p_org;
+
+  if v_fim is not distinct from v_fim_pago then
+    return true;
+  end if;
+
+  if v_inicio is null or v_inicio > now() or now() >= v_fim_pago then
+    return false;
+  end if;
+
+  return not exists (
+    select 1 from public.billing_payments p
+    where p.organization_id = p_org
+      and p.id <> p_pagamento
+      and p.status in ('RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH')
+      and p.billing_period_end > v_fim_pago
+      and not exists (
+        select 1 from public.billing_payments r
+        where r.estorna_pagamento_id = p.id and r.status = 'REFUNDED'
+      )
+  );
+end;
+$$;
+
+comment on function public.fn_billing_stripe_estorno_do_periodo_vigente(uuid, uuid) is
+  '1130 (D-086): a régua de fn_billing_asaas_estorno_do_periodo_vigente pelo id da linha do pagamento (billing_payments.id): verdadeiro quando o fim do período do pagamento é o current_period_end do contrato, ou quando o pagamento cobre agora e nenhum outro pagamento recebido e não estornado termina depois dele. Interna: deny-all.';
+
+revoke execute on function public.fn_billing_stripe_estorno_do_periodo_vigente(uuid, uuid) from public, anon, authenticated, service_role;
+
+-- O corte do estorno total da Stripe (charge.refunded total ou disputa perdida),
+-- chamado por fn_billing_stripe_aplicar_evento depois de gravar a linha REFUNDED.
+-- Só corta quando o contrato depende do pagamento: a assinatura da fatura é a do
+-- contrato E o pagamento sustenta o período vigente. Pede o cancelamento da
+-- assinatura gravando stripe_cancelamento_pedido_em e devolvendo a assinatura do
+-- CONTRATO em cancelar_assinatura: quem chama a Stripe é a aplicação.
+create or replace function public.fn_billing_stripe_cortar_por_estorno(p_org uuid, p_pagamento uuid)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_sub_do_pagamento text;
+  v_invoice text;
+  v_contract record;
+  v_corte text;
+  v_cancelar text;
+begin
+  select stripe_subscription_id, stripe_invoice_id into v_sub_do_pagamento, v_invoice
+    from public.billing_payments
+    where id = p_pagamento and organization_id = p_org and origem = 'stripe';
+
+  if not found then
+    return jsonb_build_object('corte', null, 'cancelar_assinatura', null);
+  end if;
+
+  select * into v_contract
+    from public.billing_contracts
+    where organization_id = p_org
+    for update;
+
+  if not found then
+    return jsonb_build_object('corte', null, 'cancelar_assinatura', null);
+  end if;
+
+  if v_sub_do_pagamento is null
+    or v_contract.stripe_subscription_id is distinct from v_sub_do_pagamento
+    or not public.fn_billing_stripe_estorno_do_periodo_vigente(p_org, p_pagamento)
+  then
+    return jsonb_build_object('corte', 'estorno_de_periodo_antigo', 'cancelar_assinatura', null);
+  end if;
+
+  v_corte := public.fn_billing_cortar_contrato_por_estorno(
+    p_org, v_contract.id, null, p_pagamento, 'estorno_stripe',
+    'Estorno total na Stripe (' || coalesce(v_invoice, p_pagamento::text) || ')'
+  );
+
+  if v_corte in ('estorno_encurtou_periodo', 'estorno_cortou_acesso')
+    and v_contract.stripe_assinatura_encerrada_em is null
+  then
+    update public.billing_contracts
+       set stripe_cancelamento_pedido_em = coalesce(stripe_cancelamento_pedido_em, now())
+     where id = v_contract.id;
+    v_cancelar := v_contract.stripe_subscription_id;
+  end if;
+
+  return jsonb_build_object('corte', v_corte, 'cancelar_assinatura', v_cancelar);
+end;
+$$;
+
+comment on function public.fn_billing_stripe_cortar_por_estorno(uuid, uuid) is
+  '1130 (D-086, decisão de 04/12): o corte do estorno total da Stripe (charge.refunded total ou charge.dispute.closed perdida), chamado só por fn_billing_stripe_aplicar_evento na mesma transação que grava a linha REFUNDED. Só corta quando a assinatura da fatura (billing_payments.stripe_subscription_id) é a do contrato E o pagamento sustenta o período vigente (fn_billing_stripe_estorno_do_periodo_vigente); senão devolve corte estorno_de_periodo_antigo. O corte é fn_billing_cortar_contrato_por_estorno (motivo estorno_stripe): encurta o período com pagamentos empilhados ou cancela o contrato e zera os tokens do plano. Encurtou ou cortou com a assinatura ainda viva: grava stripe_cancelamento_pedido_em e devolve cancelar_assinatura (a assinatura do contrato) para a aplicação cancelar na Stripe (DELETE /subscriptions/{id}); o banco nunca chama a Stripe. Interna: deny-all.';
+
+revoke execute on function public.fn_billing_stripe_cortar_por_estorno(uuid, uuid) from public, anon, authenticated, service_role;
+
+-- A devolução da carência (0916) vale também para o corte da Stripe: o novo
+-- pagamento devolve a carência que o estorno zerou, em qualquer gateway.
+create or replace function public.fn_billing_asaas_devolver_carencia(p_org uuid, p_contract_id uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_motivo text;
+  v_antes timestamptz;
+  v_depois timestamptz;
+  v_modo text;
+  v_dias integer;
+begin
+  select motivo into v_motivo
+    from public.billing_contract_eventos
+    where contract_id = p_contract_id and tipo = 'carencia'
+    order by criado_em desc
+    limit 1;
+
+  if v_motivo is null or v_motivo not in ('estorno_asaas', 'estorno_stripe') then
+    return;
+  end if;
+
+  select bloqueio_a_partir_de into v_antes
+    from public.billing_contracts
+    where id = p_contract_id;
+
+  update public.billing_contracts set bloqueio_a_partir_de = null where id = p_contract_id;
+
+  select modo, carencia_dias into v_modo, v_dias
+    from public.billing_settings
+    where id = 1;
+
+  if v_modo = 'bloquear' then
+    perform public.fn_billing_dar_carencia(p_contract_id, v_dias);
+  end if;
+
+  select bloqueio_a_partir_de into v_depois
+    from public.billing_contracts
+    where id = p_contract_id;
+
+  insert into public.billing_contract_eventos (organization_id, contract_id, tipo, de, para, motivo, actor)
+  values (p_org, p_contract_id, 'carencia', v_antes::text, v_depois::text, 'reativacao_por_pagamento', null);
+end;
+$$;
+
+comment on function public.fn_billing_asaas_devolver_carencia(uuid, uuid) is
+  '0916 (D-086), redefinida na 1130 (o corte da Stripe também): chamada por fn_billing_asaas_aplicar_pagamento e por fn_billing_stripe_aplicar_evento quando um pagamento reativa um contrato cancelado. Se a última mudança de carência do contrato foi a do estorno (motivo estorno_asaas ou estorno_stripe), apaga o bloqueio_a_partir_de e, com billing_settings.modo em bloquear, dá a carência de conta nova (fn_billing_dar_carencia, carencia_dias); fora de bloquear deixa nulo. Grava evento carencia com motivo reativacao_por_pagamento. Não mexe em contrato cuja carência não veio do estorno. Interna: deny-all.';
+
+revoke execute on function public.fn_billing_asaas_devolver_carencia(uuid, uuid) from public, anon, authenticated, service_role;
+
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'agent_worker') then
     execute 'revoke all on public.billing_stripe_clientes, public.billing_stripe_eventos from agent_worker';
-    execute 'revoke execute on function public.fn_billing_stripe_vincular_cliente(uuid, text, text, uuid), public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb), public.fn_billing_protege_assinatura_stripe(), public.fn_billing_pedido_respeita_provedor(), public.fn_billing_periodo_pago_vigente(uuid), public.fn_billing_impedimento_de_troca_de_gateway(uuid) from agent_worker';
+    execute 'revoke execute on function public.fn_billing_stripe_vincular_cliente(uuid, text, text, uuid), public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb), public.fn_billing_protege_assinatura_stripe(), public.fn_billing_pedido_respeita_provedor(), public.fn_billing_periodo_pago_vigente(uuid), public.fn_billing_impedimento_de_troca_de_gateway(uuid), public.fn_billing_cortar_contrato_por_estorno(uuid, uuid, text, uuid, text, text), public.fn_billing_stripe_estorno_do_periodo_vigente(uuid, uuid), public.fn_billing_stripe_cortar_por_estorno(uuid, uuid) from agent_worker';
   end if;
 end
 $$;

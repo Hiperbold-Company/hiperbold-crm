@@ -18,10 +18,16 @@
  * sem recibo, a rota responde erro e a Stripe reentrega depois que a chave for
  * corrigida (o banco também recusa, `billing_livemode_divergente`, antes do recibo).
  *
- * Reembolso (`charge.refunded`) e disputa (`charge.dispute.created`): a cobrança é relida por GET
- * (customer, PaymentIntent, total reembolsado acumulado) e a fatura sai de `GET /invoice_payments`
+ * Reembolso (`charge.refunded`) e disputa (`charge.dispute.created`, `charge.dispute.closed`): a cobrança é
+ * relida por GET (customer, PaymentIntent, total reembolsado acumulado) e a fatura sai de `GET /invoice_payments`
  * filtrado pelo PaymentIntent (na dahlia a cobrança não aponta mais para a fatura). O banco acha a
  * organização pelo pagamento dessa fatura, nunca pelo corpo, e confere o customer.
+ *
+ * Estorno total e disputa perdida (D-086, decisão de 04/12) cortam o plano no banco quando o pagamento
+ * sustenta o período vigente, e o banco devolve em `cancelar_assinatura` a assinatura do CONTRATO para
+ * cancelar na Stripe. Quem chama a Stripe é este módulo (`DELETE /subscriptions/{id}`), depois de o banco
+ * gravar o pedido: falhou, a rota responde erro, a Stripe reentrega, e o banco devolve o pedido pendente de
+ * novo no `repetido`.
  */
 import { z } from "zod";
 
@@ -37,7 +43,12 @@ export const EVENTOS_DOS_PLANOS = [
   "customer.subscription.deleted",
   "charge.refunded",
   "charge.dispute.created",
+  "charge.dispute.closed",
 ] as const;
+
+/** Os eventos de dinheiro devolvido ou contestado: organização pelo pagamento da fatura, cobrança relida. */
+const EVENTOS_DA_COBRANCA = ["charge.refunded", "charge.dispute.created", "charge.dispute.closed"] as const;
+const EVENTOS_DE_DISPUTA = ["charge.dispute.created", "charge.dispute.closed"] as const;
 
 const id = z.union([z.string(), z.object({ id: z.string() })]).transform((v) => (typeof v === "string" ? v : v.id));
 
@@ -71,7 +82,13 @@ const assinaturaPonteiroSchema = z.object({ id: z.string() });
 
 /** Ponteiro da cobrança: o id na `charge.refunded`, o campo `charge` na disputa. */
 const cobrancaPonteiroSchema = z.object({ id: z.string().regex(/^(ch|py)_[A-Za-z0-9]{1,128}$/) });
-const disputaPonteiroSchema = z.object({ charge: id.pipe(z.string().regex(/^(ch|py)_[A-Za-z0-9]{1,128}$/)), amount: z.number().int().nullish(), currency: z.string().nullish() });
+const disputaPonteiroSchema = z.object({
+  charge: id.pipe(z.string().regex(/^(ch|py)_[A-Za-z0-9]{1,128}$/)),
+  amount: z.number().int().nullish(),
+  currency: z.string().nullish(),
+  /** `charge.dispute.closed`: `lost` corta como estorno total; `won` e o resto só avisam. */
+  status: z.string().max(50).nullish(),
+});
 
 export interface EventoDaStripe {
   id: string;
@@ -113,8 +130,10 @@ export interface DadosDoEvento {
   moeda?: string;
   /** `charge.refunded`: total reembolsado ACUMULADO da cobrança relida (centavos de dólar). */
   valor_reembolsado_cents?: number;
-  /** `charge.dispute.created`: valor contestado. */
+  /** `charge.dispute.created` e `charge.dispute.closed`: valor contestado. */
   valor_em_disputa_cents?: number;
+  /** `charge.dispute.closed`: o desfecho (`lost` = estorno total; `won`; outros). */
+  status_da_disputa?: string;
   /**
    * O `billing_reason` da fatura. Só `subscription_cycle` PODE ser renovação, e só com um pagamento Stripe já
    * aplicado da mesma assinatura (o banco confere); ausente ou qualquer outro conta como compra.
@@ -184,6 +203,8 @@ export interface DependenciasDoWebhook {
     modo: ModoDaChaveStripe,
     dados: DadosDoEvento,
   ) => Promise<DesfechoDoEvento>;
+  /** `DELETE /subscriptions/{id}`: o cancelamento que o corte do estorno total pediu. */
+  cancelarAssinatura: (id: string) => Promise<void>;
 }
 
 export interface DesfechoDoEvento {
@@ -193,6 +214,15 @@ export interface DesfechoDoEvento {
   motivo?: string | null;
   /** Reembolso (acumulado) ou valor da disputa, em centavos de dólar; vai na auditoria. */
   valor_cents?: number | null;
+  /**
+   * Estorno total ou disputa perdida: o que o corte fez no contrato (`estorno_cortou_acesso`,
+   * `estorno_encurtou_periodo`, `estorno_de_periodo_antigo`, `estorno_corte_falhou`).
+   */
+  corte?: string | null;
+  /** A assinatura do CONTRATO que o banco pediu para cancelar na Stripe (nunca do corpo do evento). */
+  cancelar_assinatura?: string | null;
+  /** Preenchido aqui, não pelo banco: o resultado do `DELETE /subscriptions/{id}`. */
+  cancelamento?: "feito" | "falhou";
 }
 
 /** Desfecho sem recibo: a rota responde erro (não 2xx) para a Stripe reentregar. */
@@ -209,8 +239,13 @@ export const RESULTADO_PAGAMENTO_AINDA_NAO_GRAVADO = "pagamento_ainda_nao_gravad
  * resto, que responde 2xx. Pura.
  */
 export function reentregaPedida(
-  r: Pick<DesfechoDoEvento, "resultado">,
+  r: Pick<DesfechoDoEvento, "resultado" | "cancelamento">,
 ): { status: 409 | 503; code: "state_conflict" | "upstream_unavailable"; mensagem: string } | null {
+  // O banco gravou o corte e o pedido; a Stripe não cancelou. Sem 2xx, a Stripe reentrega e o banco
+  // devolve o pedido pendente no `repetido` para tentar de novo.
+  if (r.cancelamento === "falhou") {
+    return { status: 503, code: "upstream_unavailable", mensagem: "Cancelamento da assinatura na Stripe pendente; reenvie depois." };
+  }
   if (r.resultado === RESULTADO_RECUSADO) {
     return { status: 409, code: "state_conflict", mensagem: "Aviso de outro modo da Stripe (teste x produção)." };
   }
@@ -231,16 +266,43 @@ export function livemodeBate(e: Pick<EventoDaStripe, "livemode">, modo: ModoDaCh
  * pagamento gravado, o banco devolve `pagamento_ainda_nao_gravado` sem recibo (a Stripe reentrega). Erro da Stripe PROPAGA (reentrega).
  */
 async function dadosDaCobranca(deps: DependenciasDoWebhook, e: EventoDaStripe): Promise<DadosDoEvento> {
-  const disputa = e.tipo === "charge.dispute.created" ? disputaPonteiroSchema.safeParse(e.objeto) : null;
+  const disputa = (EVENTOS_DE_DISPUTA as readonly string[]).includes(e.tipo) ? disputaPonteiroSchema.safeParse(e.objeto) : null;
   const idDaCobranca = disputa ? (disputa.success ? disputa.data.charge : null) : (cobrancaPonteiroSchema.safeParse(e.objeto).data?.id ?? null);
   if (!idDaCobranca) return {};
   const c = await deps.lerCobranca(idDaCobranca);
   const fatura = c.payment_intent ? await deps.faturaDoPagamento(c.payment_intent) : null;
   const base: DadosDoEvento = { customer: c.customer ?? undefined, moeda: c.currency.toUpperCase(), ...(fatura ? { invoice_id: fatura } : {}) };
   if (disputa) {
-    return { ...base, valor_em_disputa_cents: disputa.success ? (disputa.data.amount ?? undefined) : undefined };
+    return {
+      ...base,
+      valor_em_disputa_cents: disputa.success ? (disputa.data.amount ?? undefined) : undefined,
+      ...(e.tipo === "charge.dispute.closed" && disputa.success && disputa.data.status ? { status_da_disputa: disputa.data.status } : {}),
+    };
   }
   return { ...base, valor_reembolsado_cents: c.amount_refunded };
+}
+
+/** Status em que a assinatura já não cobra: o cancelamento pedido está cumprido. */
+const ASSINATURA_ENCERRADA = ["canceled", "incomplete_expired"];
+
+/**
+ * O cancelamento que o corte do estorno total pediu (`DELETE /subscriptions/{id}`). Falhou: relê a assinatura, e
+ * já encerrada conta como feito (cancelar duas vezes, ou cancelada pelo painel). Nunca lança: o banco já gravou o
+ * corte, e o desfecho `falhou` faz a rota pedir a reentrega.
+ */
+async function cancelarNaStripe(deps: DependenciasDoWebhook, assinatura: string): Promise<"feito" | "falhou"> {
+  if (!/^sub_[A-Za-z0-9]{1,128}$/.test(assinatura)) return "falhou";
+  try {
+    await deps.cancelarAssinatura(assinatura);
+    return "feito";
+  } catch {
+    try {
+      const relida = await deps.lerAssinatura(assinatura);
+      return ASSINATURA_ENCERRADA.includes(relida.status) ? "feito" : "falhou";
+    } catch {
+      return "falhou";
+    }
+  }
 }
 
 /** Relê a assinatura e aplica. Erro da Stripe ou do banco PROPAGA: a rota responde 500 e a Stripe reentrega. */
@@ -253,8 +315,9 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
   if (!(EVENTOS_DOS_PLANOS as readonly string[]).includes(e.tipo)) {
     return deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode });
   }
-  if (e.tipo === "charge.refunded" || e.tipo === "charge.dispute.created") {
-    return deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode, ...(await dadosDaCobranca(deps, e)) });
+  if ((EVENTOS_DA_COBRANCA as readonly string[]).includes(e.tipo)) {
+    const r = await deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode, ...(await dadosDaCobranca(deps, e)) });
+    return r.cancelar_assinatura ? { ...r, cancelamento: await cancelarNaStripe(deps, r.cancelar_assinatura) } : r;
   }
   const p = ponteirosDoEvento(e);
   let dados: DadosDoEvento = {};
@@ -283,8 +346,10 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
  * `renovacao_valor_abaixo_do_ciclo` é renovação paga abaixo do preço em USD do plano do contrato: o banco não
  * concede (mesma régua do Asaas) e alguém decide se cobra a diferença ou estorna (nível error);
  * `compra_valor_abaixo_do_preco` é a mesma coisa na primeira fatura. `estorno_confirmado` (reembolso total) e
- * `disputa_aberta` pedem que alguém corrija o período e cancele a assinatura na Stripe, que segue cobrando: o
- * banco não mexe no contrato (nível error); `parcialmente_estornado` só avisa, o pagamento continua valendo.
+ * `disputa_perdida` são dinheiro devolvido: o banco corta o plano quando o pagamento sustenta o período vigente
+ * (D-086) e este módulo cancela a assinatura na Stripe; o desfecho do corte vai em `corte` (nível error).
+ * `disputa_aberta` é dinheiro retido, ainda sem corte (nível error); `parcialmente_estornado` só avisa, o
+ * pagamento continua valendo.
  */
 export const ALARMES_QUE_AVISAM = [
   "assinatura_duplicada",
@@ -295,7 +360,11 @@ export const ALARMES_QUE_AVISAM = [
   "estorno_confirmado",
   "parcialmente_estornado",
   "disputa_aberta",
+  "disputa_perdida",
 ] as const;
+
+/** Disputa encerrada sem perda (`won` ou outro desfecho): só o recibo e um aviso informativo, sem auditoria própria. */
+export const ALARMES_INFORMATIVOS = ["disputa_ganha", "disputa_encerrada"] as const;
 
 const ACAO_DO_ALARME = {
   assinatura_duplicada: "billing.stripe_assinatura_duplicada",
@@ -306,6 +375,7 @@ const ACAO_DO_ALARME = {
   estorno_confirmado: "billing.stripe_reembolso_total",
   parcialmente_estornado: "billing.stripe_reembolso_parcial",
   disputa_aberta: "billing.stripe_disputa_aberta",
+  disputa_perdida: "billing.stripe_disputa_perdida",
 } as const;
 
 const NIVEL_DO_ALARME: Record<(typeof ALARMES_QUE_AVISAM)[number], "warning" | "error"> = {
@@ -317,11 +387,20 @@ const NIVEL_DO_ALARME: Record<(typeof ALARMES_QUE_AVISAM)[number], "warning" | "
   estorno_confirmado: "error",
   parcialmente_estornado: "warning",
   disputa_aberta: "error",
+  disputa_perdida: "error",
 };
+
+/** O corte que pede gente: nada cortado (pagamento antigo, o admin decide) ou o corte falhou no banco. */
+const NIVEL_DO_CORTE: Record<string, "warning" | "error"> = {
+  estorno_de_periodo_antigo: "warning",
+  estorno_corte_falhou: "error",
+};
+/** O corte que mudou o contrato: vira a linha de auditoria `billing.stripe_corte_por_estorno`. */
+const CORTES_QUE_AUDITAM = ["estorno_cortou_acesso", "estorno_encurtou_periodo"];
 
 export interface AvisosDoDesfecho {
   /** Sentry.captureMessage (a rota injeta; nunca lança). */
-  capturar: (mensagem: string, contexto: { level: "warning" | "error"; tags: Record<string, string>; extra: Record<string, unknown> }) => void;
+  capturar: (mensagem: string, contexto: { level: "info" | "warning" | "error"; tags: Record<string, string>; extra: Record<string, unknown> }) => void;
   auditar: (entrada: {
     action:
       | "billing.stripe_event_applied"
@@ -333,7 +412,9 @@ export interface AvisosDoDesfecho {
       | "billing.stripe_compra_abaixo_do_preco"
       | "billing.stripe_reembolso_total"
       | "billing.stripe_reembolso_parcial"
-      | "billing.stripe_disputa_aberta";
+      | "billing.stripe_disputa_aberta"
+      | "billing.stripe_disputa_perdida"
+      | "billing.stripe_corte_por_estorno";
     organizationId: string | null;
     metadata: Record<string, unknown>;
   }) => Promise<void>;
@@ -385,6 +466,43 @@ export async function avisarDesfecho(
       action: ACAO_DO_ALARME[r.alarme as keyof typeof ACAO_DO_ALARME],
       organizationId: r.organization_id,
       metadata: { ...base, resultado: r.resultado, alarme: r.alarme, ...(r.valor_cents != null ? { valor_cents: r.valor_cents } : {}) },
+    });
+  }
+  if (r.alarme && (ALARMES_INFORMATIVOS as readonly string[]).includes(r.alarme)) {
+    avisos.capturar(`[stripe-planos] ${r.alarme}`, {
+      level: "info",
+      tags: { subsystem: "billing", provedor: "stripe", alarme: r.alarme },
+      extra: { ...base, resultado: r.resultado, organization_id: r.organization_id },
+    });
+  }
+  // D-086: o corte do estorno total (reembolso total ou disputa perdida).
+  if (r.corte && CORTES_QUE_AUDITAM.includes(r.corte)) {
+    await avisos.auditar({
+      action: "billing.stripe_corte_por_estorno",
+      organizationId: r.organization_id,
+      metadata: {
+        ...base,
+        corte: r.corte,
+        motivo: r.alarme === "disputa_perdida" ? "disputa_perdida" : "estorno_total",
+        cancelamento_na_stripe_pedido: Boolean(r.cancelar_assinatura),
+        ...(r.cancelamento ? { cancelamento_na_stripe: r.cancelamento } : {}),
+        ...(r.valor_cents != null ? { valor_cents: r.valor_cents } : {}),
+      },
+    });
+  }
+  if (r.corte && NIVEL_DO_CORTE[r.corte]) {
+    avisos.capturar(`[stripe-planos] ${r.corte}`, {
+      level: NIVEL_DO_CORTE[r.corte]!,
+      tags: { subsystem: "billing", provedor: "stripe", corte: r.corte },
+      extra: { ...base, resultado: r.resultado, organization_id: r.organization_id },
+    });
+  }
+  // A assinatura segue cobrando na Stripe: a rota pede a reentrega, mas alguém precisa saber já.
+  if (r.cancelamento === "falhou") {
+    avisos.capturar("[stripe-planos] cancelamento_na_stripe_falhou", {
+      level: "error",
+      tags: { subsystem: "billing", provedor: "stripe", motivo: "cancelamento_na_stripe_falhou" },
+      extra: { ...base, resultado: r.resultado, organization_id: r.organization_id },
     });
   }
 }

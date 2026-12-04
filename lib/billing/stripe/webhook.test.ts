@@ -79,6 +79,7 @@ describe("eventoVerificado (assinatura do webhook)", () => {
       lerCobranca: vi.fn(async () => COBRANCA),
       faturaDoPagamento: vi.fn(async () => "in_9"),
       aplicar,
+      cancelarAssinatura: vi.fn(async () => undefined),
     };
     for (let i = 0; i < 2; i += 1) {
       const e = eventoVerificado(corpo, assinar(corpo), SEGREDO, AGORA)!;
@@ -94,7 +95,15 @@ describe("processarEventoStripe: o que cada evento manda ao banco", () => {
     const lerAssinatura = vi.fn(async () => assinatura);
     const lerCobranca = vi.fn(async () => COBRANCA);
     const faturaDoPagamento = vi.fn(async (): Promise<string | null> => "in_9");
-    return { d: { modo: "teste" as const, lerAssinatura, lerCobranca, faturaDoPagamento, aplicar }, aplicar, lerAssinatura, lerCobranca, faturaDoPagamento };
+    const cancelarAssinatura = vi.fn(async (_id: string) => undefined);
+    return {
+      d: { modo: "teste" as const, lerAssinatura, lerCobranca, faturaDoPagamento, aplicar, cancelarAssinatura },
+      aplicar,
+      lerAssinatura,
+      lerCobranca,
+      faturaDoPagamento,
+      cancelarAssinatura,
+    };
   }
 
   it("charge.refunded: relê a cobrança, acha a fatura pelo PaymentIntent e manda o total reembolsado, sem organização", async () => {
@@ -210,6 +219,77 @@ describe("processarEventoStripe: o que cada evento manda ao banco", () => {
     expect(aplicar).toHaveBeenCalledWith("evt_6", "charge.refunded", "teste", { livemode: false });
   });
 
+  it("charge.dispute.closed: relê a cobrança e manda o valor e o desfecho da disputa", async () => {
+    const { d, aplicar, lerCobranca } = deps();
+    await processarEventoStripe(d, ev("evt_dc1", "charge.dispute.closed", { id: "du_1", charge: "ch_1", amount: 4900, currency: "usd", status: "lost" }));
+    expect(lerCobranca).toHaveBeenCalledWith("ch_1");
+    expect(aplicar).toHaveBeenCalledWith("evt_dc1", "charge.dispute.closed", "teste", {
+      livemode: false,
+      customer: "cus_abc",
+      moeda: "USD",
+      invoice_id: "in_9",
+      valor_em_disputa_cents: 4900,
+      status_da_disputa: "lost",
+    });
+  });
+
+  it("estorno que cortou: cancela na Stripe a assinatura que o BANCO devolveu, nunca uma do corpo", async () => {
+    const { d, aplicar, cancelarAssinatura } = deps();
+    aplicar.mockResolvedValueOnce({
+      resultado: "aplicado",
+      organization_id: ORG,
+      alarme: "estorno_confirmado",
+      corte: "estorno_cortou_acesso",
+      cancelar_assinatura: "sub_docontrato",
+    } as never);
+    const r = await processarEventoStripe(d, ev("evt_c1", "charge.refunded", { id: "ch_1", subscription: "sub_forjada" }));
+    expect(cancelarAssinatura).toHaveBeenCalledTimes(1);
+    expect(cancelarAssinatura).toHaveBeenCalledWith("sub_docontrato");
+    expect(r).toMatchObject({ corte: "estorno_cortou_acesso", cancelamento: "feito" });
+    expect(reentregaPedida(r)).toBeNull();
+  });
+
+  it("sem pedido de cancelamento (período antigo, parcial, disputa ganha): não chama a Stripe", async () => {
+    const { d, aplicar, cancelarAssinatura } = deps();
+    aplicar.mockResolvedValueOnce({ resultado: "aplicado", organization_id: ORG, alarme: "estorno_confirmado", corte: "estorno_de_periodo_antigo", cancelar_assinatura: null } as never);
+    const r = await processarEventoStripe(d, ev("evt_c2", "charge.refunded", { id: "ch_1" }));
+    expect(cancelarAssinatura).not.toHaveBeenCalled();
+    expect(r.cancelamento).toBeUndefined();
+  });
+
+  it("cancelamento recusado mas a assinatura relida já está canceled: conta como feito", async () => {
+    const { d, aplicar, cancelarAssinatura, lerAssinatura } = deps({ ...ASSINATURA, status: "canceled" });
+    aplicar.mockResolvedValueOnce({ resultado: "aplicado", organization_id: ORG, cancelar_assinatura: "sub_123", corte: "estorno_cortou_acesso" } as never);
+    cancelarAssinatura.mockRejectedValueOnce(new Error("resource_missing"));
+    const r = await processarEventoStripe(d, ev("evt_c3", "charge.dispute.closed", { id: "du_1", charge: "ch_1", status: "lost" }));
+    expect(lerAssinatura).toHaveBeenCalledWith("sub_123");
+    expect(r.cancelamento).toBe("feito");
+    expect(reentregaPedida(r)).toBeNull();
+  });
+
+  it("cancelamento falhou e a assinatura segue ativa: desfecho falhou e a rota pede reentrega (503); a reentrega (repetido) tenta de novo", async () => {
+    const { d, aplicar, cancelarAssinatura } = deps();
+    aplicar.mockResolvedValueOnce({ resultado: "aplicado", organization_id: ORG, cancelar_assinatura: "sub_123", corte: "estorno_cortou_acesso" } as never);
+    cancelarAssinatura.mockRejectedValueOnce(new Error("fora"));
+    const r = await processarEventoStripe(d, ev("evt_c4", "charge.refunded", { id: "ch_1" }));
+    expect(r.cancelamento).toBe("falhou");
+    expect(reentregaPedida(r)).toMatchObject({ status: 503, code: "upstream_unavailable" });
+
+    aplicar.mockResolvedValueOnce({ resultado: "repetido", organization_id: null, cancelar_assinatura: "sub_123" } as never);
+    const de_novo = await processarEventoStripe(d, ev("evt_c4", "charge.refunded", { id: "ch_1" }));
+    expect(cancelarAssinatura).toHaveBeenCalledTimes(2);
+    expect(de_novo).toMatchObject({ resultado: "repetido", cancelamento: "feito" });
+    expect(reentregaPedida(de_novo)).toBeNull();
+  });
+
+  it("assinatura devolvida fora do formato sub_: não chama a Stripe e conta como falhou", async () => {
+    const { d, aplicar, cancelarAssinatura } = deps();
+    aplicar.mockResolvedValueOnce({ resultado: "aplicado", organization_id: ORG, cancelar_assinatura: "cus_abc" } as never);
+    const r = await processarEventoStripe(d, ev("evt_c5", "charge.refunded", { id: "ch_1" }));
+    expect(cancelarAssinatura).not.toHaveBeenCalled();
+    expect(r.cancelamento).toBe("falhou");
+  });
+
   it("erro ao reler na Stripe propaga (a rota responde 500 e a Stripe reentrega), sem aplicar", async () => {
     const { d, aplicar } = deps();
     d.lerAssinatura.mockRejectedValueOnce(new Error("fora"));
@@ -224,7 +304,11 @@ describe("livemode do evento x modo da chave (achado 3)", () => {
   function deps(modo: "teste" | "producao") {
     const aplicar = vi.fn(async () => ({ resultado: "ignorado", organization_id: null, motivo: "livemode_divergente" }));
     const lerAssinatura = vi.fn(async () => ASSINATURA);
-    return { d: { modo, lerAssinatura, lerCobranca: vi.fn(async () => COBRANCA), faturaDoPagamento: vi.fn(async () => null), aplicar }, aplicar, lerAssinatura };
+    return {
+      d: { modo, lerAssinatura, lerCobranca: vi.fn(async () => COBRANCA), faturaDoPagamento: vi.fn(async () => null), aplicar, cancelarAssinatura: vi.fn(async () => undefined) },
+      aplicar,
+      lerAssinatura,
+    };
   }
   const fatura = { id: "in_9", customer: "cus_abc", amount_paid: 4900, currency: "usd", parent: { subscription_details: { subscription: "sub_123" } } };
 
@@ -271,6 +355,7 @@ describe("invoice.paid de assinatura encerrada na Stripe (achado 5)", () => {
       lerCobranca: vi.fn(async () => COBRANCA),
       faturaDoPagamento: vi.fn(async () => null),
       aplicar,
+      cancelarAssinatura: vi.fn(async () => undefined),
     };
     await processarEventoStripe(
       d,
@@ -387,6 +472,73 @@ describe("avisarDesfecho: o que pede gente vai ao Sentry e à auditoria (achado 
       "billing.stripe_disputa_aberta",
       "billing.stripe_compra_abaixo_do_preco",
     ]);
+  });
+
+  it("corte do estorno total: auditoria billing.stripe_corte_por_estorno com o corte e o cancelamento", async () => {
+    const { a, auditar } = avisos();
+    await avisarDesfecho(a, { id: "evt_x1", tipo: "charge.refunded" }, {
+      resultado: "aplicado",
+      organization_id: ORG,
+      alarme: "estorno_confirmado",
+      valor_cents: 4900,
+      corte: "estorno_cortou_acesso",
+      cancelar_assinatura: "sub_123",
+      cancelamento: "feito",
+    });
+    expect(auditar.mock.calls.map((c) => c[0].action)).toEqual([
+      "billing.stripe_event_applied",
+      "billing.stripe_reembolso_total",
+      "billing.stripe_corte_por_estorno",
+    ]);
+    expect(auditar.mock.calls[2]![0]).toMatchObject({
+      organizationId: ORG,
+      metadata: { corte: "estorno_cortou_acesso", motivo: "estorno_total", cancelamento_na_stripe_pedido: true, cancelamento_na_stripe: "feito", valor_cents: 4900 },
+    });
+  });
+
+  it("disputa perdida: Sentry error, auditoria billing.stripe_disputa_perdida e a do corte", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, { id: "evt_x2", tipo: "charge.dispute.closed" }, {
+      resultado: "aplicado",
+      organization_id: ORG,
+      alarme: "disputa_perdida",
+      corte: "estorno_cortou_acesso",
+      cancelar_assinatura: "sub_123",
+      cancelamento: "feito",
+    });
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "error", tags: { alarme: "disputa_perdida" } });
+    expect(auditar.mock.calls.map((c) => c[0].action)).toEqual([
+      "billing.stripe_event_applied",
+      "billing.stripe_disputa_perdida",
+      "billing.stripe_corte_por_estorno",
+    ]);
+    expect(auditar.mock.calls[2]![0]).toMatchObject({ metadata: { motivo: "disputa_perdida" } });
+  });
+
+  it("disputa ganha: só o aviso informativo e o aplicado, sem auditoria de corte nem de disputa", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, { id: "evt_x3", tipo: "charge.dispute.closed" }, { resultado: "aplicado", organization_id: ORG, alarme: "disputa_ganha" });
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "info", tags: { alarme: "disputa_ganha" } });
+    expect(auditar.mock.calls.map((c) => c[0].action)).toEqual(["billing.stripe_event_applied"]);
+  });
+
+  it("estorno de pagamento antigo: aviso no Sentry, sem auditoria de corte; corte que falhou: error", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, { id: "evt_x4", tipo: "charge.refunded" }, { resultado: "aplicado", organization_id: ORG, corte: "estorno_de_periodo_antigo" });
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "warning", tags: { corte: "estorno_de_periodo_antigo" } });
+    expect(auditar.mock.calls.map((c) => c[0].action)).toEqual(["billing.stripe_event_applied"]);
+    const f = avisos();
+    await avisarDesfecho(f.a, { id: "evt_x5", tipo: "charge.refunded" }, { resultado: "aplicado", organization_id: ORG, corte: "estorno_corte_falhou" });
+    expect(f.capturar.mock.calls[0]![1]).toMatchObject({ level: "error", tags: { corte: "estorno_corte_falhou" } });
+  });
+
+  it("cancelamento na Stripe que falhou: Sentry error (a assinatura segue cobrando)", async () => {
+    const { a, capturar } = avisos();
+    await avisarDesfecho(a, { id: "evt_x6", tipo: "charge.refunded" }, { resultado: "repetido", organization_id: null, cancelar_assinatura: "sub_123", cancelamento: "falhou" });
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![0]).toContain("cancelamento_na_stripe_falhou");
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "error" });
   });
 
   it("aplicado audita como antes; alarme comum (fatura sem valor) não vai ao Sentry; repetido não faz nada", async () => {

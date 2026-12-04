@@ -229,3 +229,26 @@ describe("reembolso e disputa: cobrança e fatura pela API", () => {
     });
   });
 });
+
+describe("cancelarAssinatura: o corte do estorno total (D-086)", () => {
+  it("DELETE /subscriptions/{id}, sem corpo nem chave de idempotência", async () => {
+    let pedido: { url: string; init: RequestInit } | null = null;
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      pedido = { url, init };
+      return resposta(200, { id: "sub_1abc", status: "canceled" });
+    }) as unknown as typeof globalThis.fetch;
+    await criarClienteStripePlanos({ chave: novaChave(), fetch }).cancelarAssinatura("sub_1abc");
+    expect(pedido!.url).toBe("https://api.stripe.com/v1/subscriptions/sub_1abc");
+    expect(pedido!.init.method).toBe("DELETE");
+    expect(pedido!.init.body).toBeUndefined();
+    expect((pedido!.init.headers as Record<string, string>)["idempotency-key"]).toBeUndefined();
+  });
+
+  it("recusa da Stripe propaga como ErroDaStripePlanos; id que não é sub_ nem vai à rede", async () => {
+    const fetch = vi.fn(async () => resposta(404, { error: { code: "resource_missing" } })) as unknown as typeof globalThis.fetch;
+    const c = criarClienteStripePlanos({ chave: novaChave(), fetch });
+    await expect(c.cancelarAssinatura("sub_naoexiste")).rejects.toBeInstanceOf(ErroDaStripePlanos);
+    await expect(c.cancelarAssinatura("cus_1")).rejects.toBeInstanceOf(ErroDaStripePlanos);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});

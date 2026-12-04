@@ -148,6 +148,8 @@ export interface ClienteStripePlanos {
   lerAssinatura(id: string): Promise<AssinaturaDaStripe>;
   lerCobranca(id: string): Promise<CobrancaDaStripe>;
   faturaDoPagamento(paymentIntent: string): Promise<string | null>;
+  /** Cancela a assinatura na hora (`DELETE /subscriptions/{id}`): o corte do estorno total (D-086). */
+  cancelarAssinatura(id: string): Promise<void>;
 }
 
 /** Link da Stripe que vira redirect: só https. Resposta adulterada com `javascript:` nunca chega à tela. */
@@ -162,7 +164,7 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
   const agora = dep.agora ?? Date.now;
 
   async function chamar(
-    metodo: "GET" | "POST",
+    metodo: "GET" | "POST" | "DELETE",
     caminho: string,
     corpo?: Record<string, unknown>,
     chaveDeIdempotencia?: string,
@@ -288,6 +290,11 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
       );
       const fatura = r.data.find((p) => p.status === "paid")?.invoice ?? null;
       return fatura && /^in_[A-Za-z0-9]{1,128}$/.test(fatura) ? fatura : null;
+    },
+    async cancelarAssinatura(id) {
+      if (!/^sub_[A-Za-z0-9]{1,128}$/.test(id)) throw new ErroDaStripePlanos(null, "id_invalido", false);
+      // Cancelamento imediato, sem fatura de acerto nem crédito proporcional (os padrões da Stripe).
+      await chamar("DELETE", `/subscriptions/${id}`);
     },
   };
 }

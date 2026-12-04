@@ -73,6 +73,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         lerAssinatura: (id) => cliente.lerAssinatura(id),
         lerCobranca: (id) => cliente.lerCobranca(id),
         faturaDoPagamento: (pi) => cliente.faturaDoPagamento(pi),
+        cancelarAssinatura: (id) => cliente.cancelarAssinatura(id),
         aplicar: async (eventId: string, tipo: string, m, dados: DadosDoEvento) => {
           const { data, error } = await admin.rpc("fn_billing_stripe_aplicar_evento", {
             p_event_id: eventId,
@@ -94,12 +95,14 @@ export async function POST(req: NextRequest): Promise<Response> {
       resultado: r.resultado,
       alarme: r.alarme ?? null,
       motivo: r.motivo ?? null,
+      corte: r.corte ?? null,
+      cancelamento: r.cancelamento ?? null,
     });
     if (r.alarme) {
       logger.warn("stripe_planos_webhook_alarme", { requestId, tipo: evento.tipo, event_id: evento.id, alarme: r.alarme });
     }
     await avisarDesfecho(avisosDoWebhook(requestId), evento, r);
-    // Sem recibo e sem 2xx: a Stripe reentrega (chave corrigida, ou o pagamento da fatura já gravado).
+    // Sem 2xx: a Stripe reentrega (chave corrigida, o pagamento da fatura já gravado, ou o cancelamento na Stripe pendente).
     const reentrega = reentregaPedida(r);
     if (reentrega) return fail(reentrega.code, reentrega.mensagem, reentrega.status, { requestId });
     return ok({ recebido: true, resultado: r.resultado }, { requestId });
