@@ -43,6 +43,8 @@ vi.mock("@/app/app/contacts/[id]/_client", () => ({
 }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
+  // O botão "Registrar evento" do Histórico pede lead.activity.log; aqui ele fica fora.
+  usePermission: () => false,
   useAuth: () => ({
     user: { id: "u-eu", role: "manager", support: null, is_platform_admin: false },
     activeOrg: { orgId: ORG, name: "Org", role: "manager" },

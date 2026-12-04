@@ -41,6 +41,7 @@ import { TarefasDaDemanda } from "./TarefasDaDemanda";
 import { PainelDoContato } from "./PainelDoContato";
 import { FollowupDoContato } from "./FollowupDoContato";
 import { DialogoDosModulos } from "./DialogoDosModulos";
+import { RegistrarEvento } from "@/components/kanban/RegistrarEvento";
 import {
   modulosPadrao,
   type IdModuloDaLateral,
@@ -1022,6 +1023,7 @@ export function CRMSidePanel({
   const [tagEditorOpen, setTagEditorOpen] = useState(false);
   const [leadDialogOpen, setLeadDialogOpen] = useState(false);
   const [leadAtivoId, setLeadAtivoId] = useState<string | null>(null);
+  const podeRegistrarEvento = usePermission("lead.activity.log");
   const defaultPipeline = useDefaultPipeline(leadDialogOpen);
 
   useEffect(() => {
@@ -1658,9 +1660,18 @@ export function CRMSidePanel({
     atividade: (
       <>
         <section data-testid="inbox-atividade">
+          {/* "Histórico": o MESMO nome da seção no negócio do Pipeline, que mostra
+              as mesmas linhas — dois nomes para a mesma coisa confundiam o cliente
+              (pedido do Filipe, 04/12). O "Registrar evento" também é o mesmo, e
+              grava no negócio ativo da conversa. */}
           <h3 className="text-xs font-semibold text-text">
-            {t("Atividade")}
+            {t("Histórico")}
           </h3>
+          {podeRegistrarEvento && negocioAtivoId && (
+            <div className="mt-2">
+              <RegistrarEvento leadId={negocioAtivoId} onRegistrado={() => setTentativa((n) => n + 1)} />
+            </div>
+          )}
           {sectionsLoading ? (
             <Skeleton className="mt-2 h-14 w-full" />
           ) : activities && activities.length > 0 ? (
