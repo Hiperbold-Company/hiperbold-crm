@@ -43,6 +43,7 @@ import {
 } from "@/lib/messaging/media/escada-de-transcricao";
 import { TranscriptionTooLargeError, type TranscriptionProvider } from "@/lib/messaging/media/transcription";
 import { transcreverAudiosLigado } from "@/lib/schemas/settings";
+import { ehOperante } from "@/lib/organizacao/operante";
 import { isMediaPathOfOrg } from "@/lib/messaging/media/upload-validation";
 import { logger } from "@/lib/logger";
 import { validarParProvedorModelo } from "@/lib/ai/par-provedor-modelo";
@@ -240,10 +241,17 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
   if (msg.type === "audio" || msg.type === "video") {
     const { data: org, error: erroDaOrg } = await admin
       .from("organizations")
-      .select("settings")
+      .select("settings, status")
       .eq("id", msg.organization_id)
       .maybeSingle();
     if (erroDaOrg) return { consumer_key, status: "error", detail: "transcription_setting_read_failed" };
+    // D-091 sem depender do resolvedor: com `llm` nulo a barreira de baixo não vê o status, então
+    // a organização suspensa ou arquivada é recusada aqui, na leitura que áudio e vídeo já fazem.
+    // Como na barreira de baixo, só um status EXPLÍCITO que não opera recusa.
+    const statusDaOrg = (org as { status?: unknown } | null)?.status;
+    if (typeof statusDaOrg === "string" && !ehOperante(statusDaOrg)) {
+      return markSkipped("organizacao_inativa");
+    }
     transcreverFala = transcreverAudiosLigado((org as { settings?: unknown } | null)?.settings);
     if (msg.type === "audio" && !transcreverFala) {
       return markSkipped("transcricao_desligada");
