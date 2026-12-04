@@ -44,7 +44,14 @@ export type PecaDaPlataforma =
   | "menu-grupo"
   | "menu-busca"
   | "menu-usuario"
-  | "faixa-info";
+  | "faixa-info"
+  | "cobranca"
+  | "cobranca-aviso"
+  | "cobranca-resumo"
+  | "cobranca-pago-ate"
+  | "cobranca-secao"
+  | "cobranca-pagamento"
+  | "cobranca-campos";
 
 export type MarcaDaPlataforma = (peca: PecaDaPlataforma) => PecaDaPlataforma | undefined;
 
