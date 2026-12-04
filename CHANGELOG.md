@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.10.3] — 2026-12-04
+
+### Corrigido
+
+- **Criar e editar campanha usam o mesmo formulário, com a imagem e a prévia da mensagem** Criar e editar campanha passam a ter as mesmas seções, na mesma ordem: Por onde enviar, Informações, Público, Mensagem, Quem responder e Ritmo. A criação ganhou o campo Imagem, que antes só aparecia na edição. A edição ganhou o Ritmo, o Intervalo e os filtros de funil e etapa. A seção Mensagem mostra "Como a pessoa vai ver": o balão com a imagem e o texto, com as variáveis trocadas por um exemplo. O detalhe da campanha também mostra a imagem. A imagem escolhida só fica na campanha ao salvar; agora a tela avisa quem tenta sair com alteração não salva. Salvar a edição deixou de apagar os critérios de público que a tela não mostra.
+
 ## [2.10.2] — 2026-12-03
 
 ### Alterado
@@ -15130,7 +15136,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.2...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.3...HEAD
+[2.10.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.2...v2.10.3
 [2.10.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.1...v2.10.2
 [2.10.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.3...v2.10.0
