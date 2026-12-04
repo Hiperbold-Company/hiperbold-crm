@@ -21,9 +21,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAgentesPublicados, useEtapas, useFunis } from "@/hooks/campanhas/useDestinoDaCampanha";
 import { channelLabel } from "@/hooks/channels/useChannelSessions";
 import { useT } from "@/hooks/i18n/useT";
+import { legendaPassaDoTeto, TETO_DA_LEGENDA } from "@/lib/campanhas/imagem";
 import { DESCRICAO_DA_VARIAVEL, VARIAVEIS_DA_CAMPANHA } from "@/lib/campanhas/renderizador";
 
-import { janelaInvalida, type CamposDaCampanha } from "./camposDaCampanha";
+import { janelaInvalida, legendaComTeto, legendaDosCampos, type CamposDaCampanha } from "./camposDaCampanha";
 import { ImagemDaCampanha } from "./ImagemDaCampanha";
 import { IntervaloDaCampanha } from "./IntervaloDaCampanha";
 import { ModeloDaCampanha, previaDoModeloComImagem } from "./ModeloDaCampanha";
@@ -349,6 +350,13 @@ export function CamposDoConteudo({
   const { ehOficial, providerDoCanal, podeTerImagem } = cenario;
   const ajudaPadrao = ehOficial ? undefined : t("O texto da mensagem vai como legenda da imagem.");
   const ajuda = ajudaDaImagem ?? ajudaPadrao;
+  // D-251: com imagem, o texto vira legenda e vai até 1024 (o 1º balão, quando divide).
+  // Contador e aviso aqui, para o formulário e o passo 3 do assistente mostrarem igual.
+  const comTetoDeLegenda = !ehOficial && legendaComTeto(campos);
+  const legenda = comTetoDeLegenda ? legendaDosCampos(campos) : "";
+  const legendaLonga = comTetoDeLegenda && legendaPassaDoTeto(legenda);
+  // O erro do passo, quando há, já diz o motivo: o aviso da legenda não se repete.
+  const avisoDaLegenda = legendaLonga && !erroDoTexto;
   return (
     <>
       {ehOficial ? (
@@ -374,8 +382,27 @@ export function CamposDoConteudo({
             onChange={(e) => mudar("texto", e.target.value)}
             placeholder={t("Escreva como você falaria com uma pessoa só.")}
             aria-label={t("Texto da mensagem")}
-            {...(erroDoTexto ? { id: "texto", ...atributosDeErro("texto", erroDoTexto) } : {})}
+            {...(erroDoTexto
+              ? { id: "texto", ...atributosDeErro("texto", erroDoTexto) }
+              : avisoDaLegenda
+                ? { "aria-invalid": true as const, "aria-describedby": "legenda-erro" }
+                : {})}
           />
+          {comTetoDeLegenda && (
+            <p
+              className={`text-right text-xs ${legendaLonga ? "text-error-fg" : "text-muted-foreground"}`}
+              data-testid="contador-da-legenda"
+            >
+              {t("{n} de {teto}")
+                .replace("{n}", String(legenda.trim().length))
+                .replace("{teto}", String(TETO_DA_LEGENDA))}
+            </p>
+          )}
+          {avisoDaLegenda && (
+            <p id="legenda-erro" role="alert" className="text-sm text-error-fg">
+              {t("Com imagem, o texto vira legenda e vai até 1024 caracteres.")}
+            </p>
+          )}
           <ErroDoCampo id="texto" erro={erroDoTexto} />
           <div className="space-y-1 text-sm text-muted-foreground">
             <p>{t("Você pode usar:")}</p>

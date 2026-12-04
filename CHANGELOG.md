@@ -8,6 +8,27 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.10.5] — 2026-12-04
+
+### Corrigido
+
+- **Campanha com imagem respeita o limite da legenda, e a imagem dela pode ser encaminhada** Com imagem, o texto da campanha vai como legenda, e a legenda do WhatsApp aceita até 1024
+  caracteres. A tela agora mostra o contador e avisa quando o texto passa disso, e a campanha não é
+  salva, preparada nem iniciada com uma legenda longa demais. Quem ficaria com a legenda acima do
+  limite por causa dos próprios dados sai da lista com o motivo escrito. Na conversa, a imagem
+  enviada por uma campanha agora pode ser encaminhada para outra conversa. Não é preciso mudar nada
+  para atualizar.
+
+- **Filtro de Tag da lista de Contatos volta a funcionar** O filtro de Tag da lista de Contatos só oferecia as etiquetas dos contatos já carregados na tela e ficava desativado quando a primeira página não tinha nenhum contato etiquetado. Agora ele mostra as etiquetas em uso na empresa, como o filtro do Chat.
+
+- **Métricas › Origens conta ganhos e perdidos pela data de fechamento** Na aba Origens do Desempenho, Ganhos, Perdidos e Valor ganho passam a contar os negócios fechados no período, mesmo quando foram criados antes dele, como a aba Negócios já fazia. Negócios criados e origem rastreada continuam pela data de criação, e a taxa de ganho é ganhos no período dividido por criados no período.
+
+## [2.10.4] — 2026-12-04
+
+### Corrigido
+
+- **Ver contato no Chat em uma coluna e borda da etapa do funil sem linha reta** O "Ver contato" aberto dentro do Chat mostrava a ficha montada para a página inteira: o telefone ficava por cima do botão Editar, o botão da conversa passava da largura do painel e o cartão da Carteira cobria os campos. No painel, a ficha agora fica numa coluna só, sem rolagem para o lado. No funil, a cor da etapa no topo da coluna acompanha a curva dos cantos, sem a linha reta que passava por cima deles.
+
 ## [2.10.3] — 2026-12-04
 
 ### Corrigido
@@ -15136,7 +15157,9 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.3...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.5...HEAD
+[2.10.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.4...v2.10.5
+[2.10.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.3...v2.10.4
 [2.10.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.2...v2.10.3
 [2.10.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.1...v2.10.2
 [2.10.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.0...v2.10.1

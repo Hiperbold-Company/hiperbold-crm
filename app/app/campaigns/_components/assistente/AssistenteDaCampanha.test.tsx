@@ -430,6 +430,32 @@ describe("assistente: público e contagem", () => {
     expect(estado.previas.at(-1)).toMatchObject({ message_body: "Oi {{nome}}" });
   });
 
+  it("⭐ com imagem, o passo 3 mostra o contador de 1024, não avança acima do teto e a contagem leva com_imagem (D-251)", async () => {
+    render(ligado(<NovaCampanha />));
+    passo1();
+    await passo2();
+    fireEvent.change(screen.getByLabelText("Texto da mensagem"), { target: { value: "a".repeat(1025) } });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/Escolher imagem/i, { selector: "input" }), {
+        target: { files: [new File([new Uint8Array(1024)], "foto.jpg", { type: "image/jpeg" })] },
+      });
+    });
+    expect(screen.getByText("1025 de 1024")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Com imagem, o texto vira legenda e vai até 1024 caracteres.");
+    await waitFor(() => expect(estado.previas.at(-1)).toMatchObject({ com_imagem: true }), { timeout: 2000 });
+
+    continuar();
+    expect(titulo("O que a mensagem diz?")).toBeInTheDocument();
+    // O erro do passo diz o mesmo motivo: a frase aparece uma vez só, e o campo aponta para ela.
+    expect(screen.getAllByText("Com imagem, o texto vira legenda e vai até 1024 caracteres.")).toHaveLength(1);
+    expect(screen.getByLabelText("Texto da mensagem")).toHaveAttribute("aria-describedby", "texto-erro");
+
+    fireEvent.change(screen.getByLabelText("Texto da mensagem"), { target: { value: "a".repeat(1024) } });
+    expect(screen.getByText("1024 de 1024")).toBeInTheDocument();
+    continuar();
+    expect(titulo("Quando enviar?")).toBeInTheDocument();
+  });
+
   it("'Uma lista que eu escolho' grava incluir_contatos e esconde o máximo de contatos", async () => {
     render(ligado(<NovaCampanha />));
     passo1();

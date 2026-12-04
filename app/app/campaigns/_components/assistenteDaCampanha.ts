@@ -53,6 +53,8 @@ export type ProblemaDoPasso =
   | "publico_zero"
   | "lia"
   | "texto"
+  /** D-251: com imagem, o texto é legenda e passou de 1024. */
+  | "legenda"
   | "modelo"
   | "intervalo"
   | "janela"
@@ -153,6 +155,7 @@ function errosDaMensagem(c: CamposDaCampanha, ctx: ContextoDoAssistente): ErrosD
   const e: ErrosDoPasso = {};
   for (const p of problemasDaMensagem(c, ctx)) {
     if (p === "texto") e.texto = "texto";
+    if (p === "legenda") e.texto = "legenda";
     if (p === "modelo") e.modelo = "modelo";
   }
   return e;

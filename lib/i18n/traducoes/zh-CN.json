@@ -8023,5 +8023,9 @@
   "Não foi possível conferir a lista de exclusão agora. Tente de novo em instantes.": "暂时无法核对排除名单。请稍后重试。",
   "Você já mandou 20 testes para você na última hora. Espere um pouco antes do próximo.": "你在过去一小时内已给自己发送了 20 次测试。请稍等再发送下一次。",
   "Agendar": "安排",
-  "Público": "受众"
+  "Público": "受众",
+  "Com imagem, o texto vira legenda e vai até 1024 caracteres.": "带图片时，文字会作为图片说明发送，最多 1024 个字符。",
+  "{n} de {teto}": "{n} / {teto}",
+  "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": "代入此联系人的信息后，图片说明超过 1024 个字符",
+  "A imagem desta campanha não está mais disponível.": "此活动的图片已不可用。"
 }

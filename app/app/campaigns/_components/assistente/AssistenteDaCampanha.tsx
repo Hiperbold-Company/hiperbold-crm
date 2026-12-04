@@ -1005,6 +1005,8 @@ function textoDoErro(p: ProblemaDoPasso, t: (s: string) => string): string {
       return t("Informe a referência da avaliação (LIA).");
     case "texto":
       return t("Escreva a mensagem.");
+    case "legenda":
+      return t("Com imagem, o texto vira legenda e vai até 1024 caracteres.");
     case "modelo":
       return t("Escolha um modelo aprovado e preencha as variáveis.");
     case "intervalo":
@@ -1057,11 +1059,13 @@ function useContagemDoPublico(
         audience_filter: filtro,
         message_body: textoQueConta,
         ...(campanhaId ? { campaign_id: campanhaId } : {}),
+        // D-251: com imagem, a contagem aplica o teto da legenda, como a preparação.
+        ...(comImagem ? { com_imagem: true, dividir: campos.dividir === true } : {}),
         ...(ehOficial && modelo
           ? { modelo: { channel_session_id: canal, name: modelo.name, language: modelo.language, variables: modelo.variables } }
           : {}),
       }),
-    [filtro, textoQueConta, campanhaId, ehOficial, modelo, canal],
+    [filtro, textoQueConta, campanhaId, ehOficial, modelo, canal, comImagem, campos.dividir],
   );
   const [tentativa, setTentativa] = useState(0);
   const [resultado, setResultado] = useState<{ chave: string; n: number } | null>(null);

@@ -34,6 +34,7 @@ import { Warning } from "@/lib/ui/icons";
 import {
   camposMudaram,
   filtroDosCampos,
+  legendaComTeto,
   perdasDaTroca,
   problemasDaCampanha,
   problemasDoPublico,
@@ -155,6 +156,9 @@ export function FormularioDaCampanha({
   const filtro = useMemo(() => filtroDosCampos(campos), [campos]);
   const temCriterio = problemasDoPublico(campos).length === 0;
   const podeSalvar = problemasDaCampanha(campos, { ehOficial, modeloPronto }).length === 0;
+  // D-251: com imagem, o texto é legenda (até 1024). O contador e o aviso moram em
+  // `CamposDoConteudo`; aqui só a prévia, que aplica o mesmo teto da preparação.
+  const comTetoDeLegenda = !ehOficial && legendaComTeto(campos);
 
   async function salvar() {
     if (enviando.current) return;
@@ -223,6 +227,8 @@ export function FormularioDaCampanha({
                 audience_filter: filtro,
                 message_body: ehOficial ? "" : campos.texto,
                 ...(campanhaId ? { campaign_id: campanhaId } : {}),
+                // D-251: com imagem, a prévia aplica o teto da legenda, como a preparação.
+                ...(comTetoDeLegenda ? { com_imagem: true, dividir: campos.dividir === true } : {}),
                 ...(ehOficial && modelo
                   ? {
                       modelo: {

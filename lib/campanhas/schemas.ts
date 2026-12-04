@@ -158,6 +158,10 @@ export const previaSchema = z.object({
   audience_filter: filtroDeAudienciaSchema,
   message_body: z.string().max(4096).default(""),
   campaign_id: z.string().uuid().optional(),
+  /** D-251: com imagem, o texto é legenda e a prévia aplica o teto, como a preparação. */
+  com_imagem: z.boolean().optional(),
+  /** D-251: com balões, só o 1º vira legenda. */
+  dividir: z.boolean().optional(),
   /**
    * Com modelo, quem sai por `variavel_ausente` é decidido pelo MAPA de
    * variáveis, não pelo texto — a prévia precisa dele para contar certo.

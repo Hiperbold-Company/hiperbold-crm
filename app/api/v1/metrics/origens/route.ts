@@ -1,7 +1,7 @@
 /**
- * GET /api/v1/metrics/origens — Desempenho, aba Origens (utm_source, utm_medium e utm_campaign dos negócios criados).
+ * GET /api/v1/metrics/origens — Desempenho, aba Origens (utm_source, utm_medium e utm_campaign: criados pelo `created_at`, ganhos e perdidos pelo `closed_at`).
  *
- * A conta é `fn_desempenho_origens` (migration 0981), SECURITY INVOKER chamada com o client
+ * A conta é `fn_desempenho_origens` (migrations 0981 e 1099), SECURITY INVOKER chamada com o client
  * da sessão: a RLS escopa o atendente aos negócios que ele já vê. Filtro e papel
  * em `lib/metrics/rota-desempenho.ts`. Read-only ⇒ sem audit.
  */

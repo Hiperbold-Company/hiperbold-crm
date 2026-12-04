@@ -97,6 +97,9 @@ export async function preverAudiencia(
     /** Campanha a ignorar na conta de "já em campanha" (a que está sendo editada). */
     campanhaId?: string;
     modelo?: ModeloPreparado;
+    /** D-251: a mesma régua da legenda da preparação, para a prévia contar igual. */
+    tetoDoTexto?: number;
+    dividir?: boolean;
   },
 ): Promise<
   ResumoDoSnapshot & {
@@ -128,6 +131,10 @@ async function classificar(
     agora: Date;
     campanhaId?: string;
     modelo?: ModeloPreparado;
+    /** D-251: teto da legenda, só na campanha de texto com imagem. */
+    tetoDoTexto?: number;
+    /** D-251: com balões, só o 1º vira legenda. */
+    dividir?: boolean;
   },
 ): Promise<{
   linhas: ReturnType<typeof classificarAudiencia>;
@@ -165,6 +172,9 @@ async function classificar(
       jaEmCampanha,
       suprimidos,
       hashDoEndereco,
+      ...(!modelo && entrada.tetoDoTexto !== undefined
+        ? { tetoDoTexto: entrada.tetoDoTexto, dividirOTexto: entrada.dividir === true }
+        : {}),
       renderizar: modelo
         ? (c: CandidatoDaAudiencia) => {
             const r = resolverValoresDaCampanha(
@@ -206,6 +216,10 @@ export async function prepararCampanha(
     contentVersion: number;
     agora: Date;
     modelo?: ModeloPreparado;
+    /** D-251: com imagem, o texto vira legenda; quem passar do teto sai por `legenda_longa`. */
+    tetoDoTexto?: number;
+    /** D-251: `split_messages` — com balões, só o 1º vira legenda. */
+    dividir?: boolean;
   },
 ): Promise<ResumoDoSnapshot> {
   const filtro = filtroDeAudienciaSchema.safeParse(entrada.filtro);
@@ -220,6 +234,7 @@ export async function prepararCampanha(
     agora: entrada.agora,
     campanhaId: entrada.campanhaId,
     ...(entrada.modelo ? { modelo: entrada.modelo } : {}),
+    ...(entrada.tetoDoTexto !== undefined ? { tetoDoTexto: entrada.tetoDoTexto, dividir: entrada.dividir === true } : {}),
   });
 
   // Reconstrução limpa: a rota só chega aqui quando nada saiu, então apagar a

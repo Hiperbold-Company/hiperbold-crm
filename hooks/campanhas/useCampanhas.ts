@@ -223,6 +223,10 @@ export function usePreviaDaAudiencia({ silencioso = false }: { silencioso?: bool
       audience_filter: Record<string, unknown>;
       message_body: string;
       campaign_id?: string;
+      /** D-251: a campanha tem imagem — o texto é legenda e tem teto. */
+      com_imagem?: boolean;
+      /** D-251: a campanha divide em balões — só o 1º vira legenda. */
+      dividir?: boolean;
       modelo?: {
         channel_session_id: string;
         name: string;

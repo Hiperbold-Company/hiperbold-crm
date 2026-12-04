@@ -147,14 +147,14 @@ type Json = Record<string, unknown>;
 function chamar(
   fn: "fn_desempenho_negocios" | "fn_desempenho_origens" | "fn_desempenho_atendimento",
   pessoa: string,
-  opts: { org?: string; funil?: string; dono?: string } = {},
+  opts: { org?: string; funil?: string; dono?: string; janela?: [string, string] } = {},
 ): Json {
   const funil = opts.funil ? `'${opts.funil}'::uuid` : "null";
   const dono = opts.dono ? `'${opts.dono}'::uuid` : "null";
   const out = sql(`
     set role authenticated;
     do $c$ begin perform set_config('request.jwt.claims', '{"sub":"${pessoa}"}', false); end $c$;
-    select 'J:' || public.${fn}('${opts.org ?? ORG}', '${FROM}', '${TO}', ${funil}, ${dono})::text;
+    select 'J:' || public.${fn}('${opts.org ?? ORG}', '${opts.janela?.[0] ?? FROM}', '${opts.janela?.[1] ?? TO}', ${funil}, ${dono})::text;
   `);
   const linha = out.split("\n").find((l) => l.startsWith("J:"));
   if (!linha) throw new Error(`saída inesperada: ${out}`);
@@ -253,17 +253,36 @@ describe("fn_desempenho_negocios", () => {
 });
 
 describe("fn_desempenho_origens", () => {
-  it("agrupa utm sem caixa nem espaço; vazio vira sem origem; taxa = ganhos ÷ criados", () => {
+  it("criados pelo created_at; ganhos e perdidos pelo closed_at (migration 1099)", () => {
     const j = chamar("fn_desempenho_origens", M);
     expect(j.total).toBe(5);
+    // L7 (sem UTM) foi criado em maio e ganho dentro da janela: entra nos ganhos e no valor ganho
+    // da linha sem origem, mas não em `total` (criados). L5 é USD: ganho sem valor na moeda BRL.
     expect(j.por_source).toEqual([
+      { chave: null, total: 2, ganhos: 2, perdidos: 0, abertos: 0, valor_ganho_cents: 1000, taxa_de_ganho: 1 },
       { chave: "google", total: 2, ganhos: 1, perdidos: 0, abertos: 1, valor_ganho_cents: 20000, taxa_de_ganho: 0.5 },
-      { chave: null, total: 2, ganhos: 1, perdidos: 0, abertos: 0, valor_ganho_cents: 0, taxa_de_ganho: 0.5 },
       { chave: "facebook", total: 1, ganhos: 0, perdidos: 1, abertos: 0, valor_ganho_cents: 0, taxa_de_ganho: 0 },
     ]);
-    expect((j.por_campaign as Array<Record<string, unknown>>).map((o) => [o.chave, o.total])).toEqual([
-      [null, 4],
-      ["black", 1],
+    expect((j.por_campaign as Array<Record<string, unknown>>).map((o) => [o.chave, o.total, o.ganhos])).toEqual([
+      [null, 4, 3],
+      ["black", 1, 0],
+    ]);
+  });
+
+  it("negócio ganho fora da janela não conta, mesmo criado nela; janela sem criados nem fechamentos vem vazia", () => {
+    // [28/06, 01/07): nada foi criado nem fechado ali (L1, L2... são de julho; L7 fechou em 03/07).
+    const antes = chamar("fn_desempenho_origens", M, {
+      janela: ["2026-06-28T03:00:00+00", "2026-07-01T03:00:00+00"],
+    });
+    expect(antes.total).toBe(0);
+    expect(antes.por_source).toEqual([]);
+    // [01/07, 02/07 03:00Z): L2 foi criado nela e ganho DEPOIS (02/07 15:00Z): não é ganho dessa janela.
+    const curta = chamar("fn_desempenho_origens", M, {
+      janela: ["2026-07-01T03:00:00+00", "2026-07-02T03:00:00+00"],
+    });
+    expect(curta.total).toBe(2);
+    expect((curta.por_source as Array<Record<string, unknown>>).map((o) => [o.chave, o.total, o.ganhos])).toEqual([
+      ["google", 2, 0],
     ]);
   });
 

@@ -254,6 +254,51 @@ describe("encaminhar mídia recebida — objeto copiado, nunca a media_url crua"
     });
     expect(copias).toEqual([]);
   });
+
+  // D-251: a mensagem de campanha aponta para `{org}/campanhas/{campanha}/{uuid}.jpg`.
+  const IMAGEM_DA_CAMPANHA = `${ORG}/campanhas/99999999-9999-4999-8999-999999999999/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg`;
+
+  it("⭐ imagem de campanha desta organização: copiada para o destino e enviada (D-251)", async () => {
+    vi.stubEnv("WAHA_API_BASE_URL", WAHA_BASE);
+    vi.stubEnv("WAHA_API_KEY", "hash123");
+    vi.stubGlobal("fetch", vi.fn(async (..._args: unknown[]) => Response.json({ id: { _serialized: "MEDIA1" } })));
+    const { supabase, capturas } = dubleCom(origemRecebida({ media_url: null, media_storage_path: IMAGEM_DA_CAMPANHA }));
+
+    const mensagem = await encaminharMensagem(supabase, ctx, {
+      messageId: ORIGEM_ID,
+      conversationIdDestino: DESTINO_CONV,
+      via: "session",
+    });
+    const destino = `${ORG}/${DESTINO_CONV}/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg`;
+    expect(copias).toEqual([{ origem: IMAGEM_DA_CAMPANHA, destino }]);
+    const linhaGravada = (capturas.inserts.messages ?? [])[0] as Record<string, unknown>;
+    expect(linhaGravada.media_storage_path).toBe(destino);
+    expect(mensagem.status).toBe("sent");
+  });
+
+  it("⭐ imagem de campanha que já foi apagada: 422 com a frase de indisponível, sem 'tente de novo' (D-251)", async () => {
+    vi.stubEnv("WAHA_API_BASE_URL", WAHA_BASE);
+    vi.stubEnv("WAHA_API_KEY", "hash123");
+    vi.stubGlobal("fetch", vi.fn());
+    // A forma real do `StorageApiError` para objeto ausente.
+    copy.mockImplementationOnce(async (origem: string, destino: string) => {
+      copias.push({ origem, destino });
+      return { error: { name: "StorageApiError", message: "Object not found", status: 400, statusCode: "404" } } as never;
+    });
+    const { supabase } = dubleCom(origemRecebida({ media_url: null, media_storage_path: IMAGEM_DA_CAMPANHA }));
+
+    await expect(
+      encaminharMensagem(supabase, ctx, {
+        messageId: ORIGEM_ID,
+        conversationIdDestino: DESTINO_CONV,
+        via: "session",
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: "nao_encaminhavel",
+      message: "A imagem desta campanha não está mais disponível.",
+    });
+  });
 });
 
 /**
