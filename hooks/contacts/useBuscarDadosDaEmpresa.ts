@@ -17,7 +17,7 @@ export function erroDaBuscaDe(err: unknown): ErroDaBusca {
   if (err instanceof ApiError) {
     const d = err.details ?? {};
     // O teto por pessoa (por hora) aparece como o da empresa: mesma tela, tente mais tarde.
-    if (err.status === 429 && (err.code === "enrichment_limite_org" || err.code === "enrichment_limite_usuario")) {
+    if (err.status === 429 && (err.code === "enrichment_limite_org" || err.code === "enrichment_limite_hora")) {
       return { codigo: "limite_org" };
     }
     if (err.status === 429 && err.code === "enrichment_limite_contato") {

@@ -177,7 +177,7 @@ export async function POST(req: NextRequest, ctx: Context): Promise<Response> {
       : vagaDaPessoa;
     if (!vagaHoraria.allowed) {
       const fimDaHora = ((vagaHoraria.window_start ?? 0) + 1) * 3_600 * 1000;
-      const resposta = fail("enrichment_limite_usuario", t("Você fez muitas buscas na última hora. Tente de novo mais tarde."), 429, {
+      const resposta = fail("enrichment_limite_hora", t("Muitas buscas na última hora. Tente de novo mais tarde."), 429, {
         requestId,
       });
       resposta.headers.set("Retry-After", String(Math.max(1, Math.ceil((fimDaHora - Date.now()) / 1000))));
