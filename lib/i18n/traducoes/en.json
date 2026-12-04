@@ -8987,6 +8987,7 @@
   "O servidor recusou a compatibilidade desta versão.": "The server refused compatibility with this version.",
   "O servidor recusou a inscrição deste aparelho, então os avisos não vão chegar: o interruptor de Push voltou a ficar desligado.": "The server rejected this device's subscription, so notices won't arrive: the Push switch went back to off.",
   "O servidor recusou estes campos: {campos}.": "The server rejected these fields: {campos}.",
+  "O servidor de e-mail recusou o destinatário. Confira o endereço do destinatário desta automação.": "The mail server rejected the recipient. Check the recipient address for this automation.",
   "O servidor recusou o endereço de quem envia. Confira o remetente em Admin › E-mail.": "The server rejected the sender address. Check the sender in Admin › Email.",
   "O servidor recusou o pedido.": "The server refused the request.",
   "O servidor respondeu com {n} ferramentas.": "The server responded with {n} tools.",
