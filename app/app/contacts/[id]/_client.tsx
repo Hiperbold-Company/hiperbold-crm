@@ -190,7 +190,7 @@ const PAINEL_CONVERSA =
   "w-full min-w-0 [&_a>span.flex-1]:min-w-0 [&_a>span.flex-1]:overflow-hidden [&_a>span.flex-1_span]:block [&_a>span.flex-1_span]:truncate";
 // Campos: rótulo e valor em 2 colunas; abaixo de 400px de PAINEL, rótulo em cima.
 const PAINEL_CAMPOS =
-  "[&>div]:grid [&>div]:min-w-0 [&>div]:grid-cols-[minmax(96px,38%)_minmax(0,1fr)] [&>div]:gap-x-3 [&>div>dt]:col-start-1 [&>div>:not(dt)]:col-start-2 [&_dt]:text-[13px] [&_dt]:normal-case [&_dd]:mt-0 [&_dd]:text-[13px] [&_dd]:[overflow-wrap:anywhere] @max-[400px]:[&>div]:grid-cols-1 @max-[400px]:[&>div>:not(dt)]:col-start-1";
+  "[&>div]:grid [&>div]:min-w-0 [&>div]:grid-cols-[minmax(96px,38%)_minmax(0,1fr)] [&>div]:gap-x-3 [&>div>dt]:col-start-1 [&>div>:not(dt)]:col-start-2 [&_dt]:text-sm [&_dt]:normal-case [&_dd]:mt-0 [&_dd]:text-sm [&_dd]:[overflow-wrap:anywhere] @max-[400px]:[&>div]:grid-cols-1 @max-[400px]:[&>div>:not(dt)]:col-start-1";
 
 export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMcp = false, emPainel = false }: Props) {
   const respiro = emPainel ? "p-4 md:p-5" : "p-6";
@@ -352,7 +352,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
             {contact.email && <span>{contact.email}</span>}
             {contact.email && contact.phone_number && <span>•</span>}
             {contact.phone_number && (
-              <span className={emPainel ? "text-[13px] [overflow-wrap:anywhere]" : undefined}>
+              <span className={emPainel ? "text-sm [overflow-wrap:anywhere]" : undefined}>
                 {phoneForDisplay(contact.phone_number)}
               </span>
             )}
