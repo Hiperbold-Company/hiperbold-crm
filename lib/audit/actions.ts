@@ -1878,6 +1878,10 @@ export const AUDIT_ACTIONS = [
   // "no chat, a etiqueta vai para o contato"). Uma linha por instalação, com
   // as contagens; é também a marca que impede a cópia de rodar de novo.
   "contact.etiquetas_da_conversa_levadas_ao_contato",
+
+  // "Buscar dados da empresa" (migration 1150): o enriquecimento do contato foi colhido e gravado.
+  // metadata: fonte, provedor, tokens de IA e se foi atualização (forçada ou não); nunca o dado.
+  "contact.enrichment_collected",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

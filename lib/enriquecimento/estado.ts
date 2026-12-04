@@ -1,0 +1,128 @@
+/**
+ * O ESTADO DO ENRIQUECIMENTO DE UM CONTATO, lido do banco — a MESMA leitura para
+ * a rota de busca e para o resumo do painel (`crm-summary`), para o botão e a
+ * rota nunca discordarem.
+ *
+ * Admin client: TODA consulta filtra a organização recebida, que o chamador
+ * resolveu da sessão (nunca do corpo) e cujo contato ele já autorizou pela RLS.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { peekRateLimit } from "@/lib/ai/dispatcher/rate-limit";
+import { roleAtLeast } from "@/lib/auth/types";
+
+import { temChaveDoProvedor } from "./busca";
+import {
+  dadosDoEnriquecimentoSchema,
+  dominioCorporativo,
+  empresaDoContato,
+  escolherCaminhos,
+  JANELA_DIARIA_SEGUNDOS,
+  LIMITE_DIARIO_POR_ORGANIZACAO,
+  statusDoEnriquecimento,
+  type CaminhosDaBusca,
+  type DadosDoEnriquecimento,
+  type FonteDoEnriquecimento,
+  type StatusDoEnriquecimento,
+} from "./regras";
+
+export function bucketDaOrganizacao(org: string): string {
+  return `enriquecimento-org:${org}`;
+}
+
+export interface ContatoParaEnriquecer {
+  id: string;
+  email: string | null;
+  custom_fields: unknown;
+  city?: string | null;
+  state?: string | null;
+}
+
+export interface RegistroDoEnriquecimento {
+  dados: DadosDoEnriquecimento;
+  fonte: FonteDoEnriquecimento;
+  coletado_em: string;
+}
+
+export interface EstadoDoContato {
+  registro: RegistroDoEnriquecimento | null;
+  /** A linha existe mas não passou no schema (dado corrompido): o painel acusa erro. */
+  registroInvalido: boolean;
+  caminhos: CaminhosDaBusca;
+  dominio: string | null;
+  empresa: string | null;
+  temChave: boolean;
+  settings: unknown;
+  status: StatusDoEnriquecimento;
+}
+
+function objeto(v: unknown): Record<string, unknown> | null {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
+export async function estadoDoContato(
+  admin: SupabaseClient,
+  org: string,
+  contato: ContatoParaEnriquecer,
+  papel: string,
+  agora: Date = new Date(),
+): Promise<EstadoDoContato> {
+  const [registro, organizacao, negocio, usadas] = await Promise.all([
+    admin
+      .from("contact_enrichments")
+      .select("dados, fonte, coletado_em")
+      .eq("organization_id", org)
+      .eq("contact_id", contato.id)
+      .maybeSingle(),
+    admin.from("organizations").select("settings").eq("id", org).maybeSingle(),
+    admin
+      .from("crm_leads")
+      .select("custom_fields")
+      .eq("organization_id", org)
+      .eq("contact_id", contato.id)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    peekRateLimit(bucketDaOrganizacao(org), JANELA_DIARIA_SEGUNDOS),
+  ]);
+  if (registro.error) throw new Error(`ler contact_enrichments: ${registro.error.message}`);
+  const settings = (organizacao.data as { settings?: unknown } | null)?.settings ?? null;
+  const temChave = await temChaveDoProvedor(admin, org, settings);
+  const dominio = dominioCorporativo(contato.email);
+  const empresa = empresaDoContato(
+    objeto(contato.custom_fields),
+    objeto((negocio.data as { custom_fields?: unknown } | null)?.custom_fields),
+  );
+  const caminhos = escolherCaminhos({ dominio, empresa, temChaveDoProvedor: temChave });
+
+  let lido: RegistroDoEnriquecimento | null = null;
+  let registroInvalido = false;
+  const linha = registro.data as { dados: unknown; fonte: string; coletado_em: string } | null;
+  if (linha) {
+    const parsed = dadosDoEnriquecimentoSchema.safeParse(linha.dados);
+    if (parsed.success && (linha.fonte === "site" || linha.fonte === "busca")) {
+      lido = { dados: parsed.data, fonte: linha.fonte, coletado_em: linha.coletado_em };
+    } else {
+      registroInvalido = true;
+    }
+  }
+
+  const status = statusDoEnriquecimento({
+    caminhos,
+    temChaveDoProvedor: temChave,
+    coletadoEm: linha?.coletado_em ?? null,
+    parcial: lido?.dados.parcial ?? false,
+    limiteOrgAtingido: usadas >= LIMITE_DIARIO_POR_ORGANIZACAO,
+    gerenteOuAcima: roleAtLeast(papel, "manager"),
+    agora,
+  });
+  return { registro: lido, registroInvalido, caminhos, dominio, empresa, temChave, settings, status };
+}
+
+/** Cidade/UF do contato para situar a pesquisa por nome; sem elas, o país padrão do produto. */
+export function localDoContato(contato: ContatoParaEnriquecer): string {
+  const partes = [contato.city, contato.state]
+    .map((p) => (typeof p === "string" ? p.trim().slice(0, 60) : ""))
+    .filter(Boolean);
+  return partes.length ? partes.join(", ") : "Brasil";
+}

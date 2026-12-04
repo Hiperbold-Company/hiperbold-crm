@@ -16219,5 +16219,13 @@
   "O vendedor dono deste cliente.": "The salesperson who owns this customer.",
   "Sem dono: o atendimento segue o fluxo de sempre.": "No owner: service follows the usual flow.",
   "Abrir página do contato": "Open contact page",
-  "Não foi possível carregar o contato.": "Couldn't load the contact."
+  "Não foi possível carregar o contato.": "Couldn't load the contact.",
+  "Não foi possível buscar os dados da empresa.": "Couldn't fetch the company data.",
+  "Este contato não pode ter dados de empresa buscados.": "Company data can't be fetched for this contact.",
+  "Este contato já foi buscado nos últimos 7 dias.": "This contact was already looked up in the last 7 days.",
+  "Não há como buscar: falta e-mail de empresa ou o campo Empresa.": "Nothing to search with: a company email or the Company field is missing.",
+  "Já há uma busca em andamento para este contato.": "A lookup is already running for this contact.",
+  "A empresa atingiu o limite de buscas de hoje.": "The company has reached today's lookup limit.",
+  "Não foi possível buscar os dados da empresa agora.": "Couldn't fetch the company data right now.",
+  "Não encontramos dados públicos desta empresa.": "We found no public data for this company."
 }

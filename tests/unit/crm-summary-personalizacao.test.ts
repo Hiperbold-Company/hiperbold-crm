@@ -30,8 +30,14 @@ vi.mock("@/lib/supabase/admin", () => ({
       const q: Record<string, unknown> = {};
       for (const name of ["select", "order", "limit"]) q[name] = () => q;
       q.eq = () => q;
+      for (const name of ["not"]) q[name] = () => q;
       q.maybeSingle = async () => ({
-        data: table === "organizations" ? state.org : state.candidate,
+        data:
+          table === "organizations"
+            ? state.org
+            : table === "prospecting_candidates"
+              ? state.candidate
+              : null,
         error: null,
       });
       return q;
@@ -82,7 +88,10 @@ describe("crm-summary devolve personalizacao só com auditoria", () => {
     expect(state.chamadasPorTabela["organizations"]).toBe(1);
   });
 
-  it("sem site: não toca em organizations", async () => {
+  // Desde a 1150 as settings da organização são lidas UMA vez por painel, para o estado do
+  // botão "Buscar dados da empresa" (provedor da Prospecção), e reaproveitadas na
+  // personalização. A guarda que fica: nunca uma segunda leitura de `organizations`.
+  it("sem site: não devolve personalização nem lê organizations de novo", async () => {
     state.chamadasPorTabela = {};
     state.candidate = {
       data: {
@@ -94,6 +103,6 @@ describe("crm-summary devolve personalizacao só com auditoria", () => {
     state.org = { settings: { prospeccao: { vocabulario: { clinica: "convênios" } } } };
     const body = await (await run()).json();
     expect(body.data.personalizacao).toBeNull();
-    expect(state.chamadasPorTabela["organizations"] ?? 0).toBe(0);
+    expect(state.chamadasPorTabela["organizations"] ?? 0).toBeLessThanOrEqual(1);
   });
 });

@@ -7605,6 +7605,61 @@ export type Database = {
           },
         ];
       };
+      contact_enrichments: {
+        Row: {
+          coletado_em: string;
+          contact_id: string;
+          created_at: string;
+          custo_tokens: number;
+          dados: NonNullable<Json>;
+          fonte: string;
+          id: string;
+          organization_id: string;
+          provedor: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          coletado_em?: string;
+          contact_id: string;
+          created_at?: string;
+          custo_tokens?: number;
+          dados?: NonNullable<Json>;
+          fonte: string;
+          id?: string;
+          organization_id: string;
+          provedor?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          coletado_em?: string;
+          contact_id?: string;
+          created_at?: string;
+          custo_tokens?: number;
+          dados?: NonNullable<Json>;
+          fonte?: string;
+          id?: string;
+          organization_id?: string;
+          provedor?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "contact_enrichments_contact_id_fkey";
+            columns: ["contact_id"];
+            isOneToOne: false;
+            referencedRelation: "contacts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "contact_enrichments_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       contact_phones: {
         Row: {
           contact_id: string;

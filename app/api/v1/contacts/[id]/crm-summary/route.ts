@@ -28,6 +28,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { lerAnuncioDaMensagem, lerAnuncioDoContato, mesmoAnuncio } from "@/lib/leads/atribuicao-de-anuncio";
+import { estadoDoContato } from "@/lib/enriquecimento/estado";
 import { prospectEnrichmentSchema } from "@/lib/prospecting/schema";
 import { lerPersonalizacao } from "@/lib/prospecting/personalizar";
 import { logger } from "@/lib/logger";
@@ -99,28 +100,74 @@ export async function GET(
   if (!authz.ok) return authz.response;
 
   const { data: contactScope, error: scopeError } = await supabase.from("contacts")
-    .select("organization_id, is_anonymized, source_metadata").eq("id", contactId).maybeSingle();
+    .select("organization_id, is_anonymized, source_metadata, email, custom_fields, city, state, kind").eq("id", contactId).maybeSingle();
   if (scopeError) return falhaInterna("internal_error", scopeError, { requestId });
   if (!contactScope) return fail("not_found", "Contato não encontrado.", 404, { requestId });
-  // Candidates are worker-only. Authorize the contact through RLS first, then
-  // scope this read to that exact contact and organization. Never expose raw data.
+  // O enriquecimento da EMPRESA do contato: primeiro o colhido pelo botão "Buscar dados da
+  // empresa" (`contact_enrichments`, migration 1150), depois o da Prospecção
+  // (`prospecting_candidates`, worker-only). O contato já foi autorizado pela RLS acima; as
+  // leituras de serviço filtram a organização DELE. Nunca expõe o dado cru do provedor.
+  // O estado do botão (`enriquecimento_status`) falha mole: sem ele o painel segue inteiro.
   const enrichment = await (async () => {
-    if (contactScope.is_anonymized) return { enrichment: null, enrichment_error: false };
+    if (contactScope.is_anonymized || contactScope.kind === "whatsapp_group") {
+      return { enrichment: null, enrichment_error: false, enriquecimento_status: null };
+    }
     try {
       const admin = createAdminClient();
-      const candidato = await admin.from("prospecting_candidates")
-        .select("data, created_at")
-        .eq("organization_id", contactScope.organization_id).eq("contact_id", contactId)
-        .order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (candidato.error) return { enrichment: null, enrichment_error: true };
-      if (!candidato.data) return { enrichment: null, enrichment_error: false };
-      const parsed = prospectEnrichmentSchema.safeParse(candidato.data.data);
-      if (!parsed.success) return { enrichment: null, enrichment_error: true };
+      let estado: Awaited<ReturnType<typeof estadoDoContato>> | null = null;
+      try {
+        estado = await estadoDoContato(
+          admin,
+          contactScope.organization_id,
+          {
+            id: contactId,
+            email: contactScope.email,
+            custom_fields: contactScope.custom_fields,
+            city: contactScope.city,
+            state: contactScope.state,
+          },
+          authz.org.role,
+        );
+      } catch (e) {
+        logger.warn("crm_summary.enriquecimento_indisponivel", {
+          err: e instanceof Error ? e.message : String(e),
+        });
+      }
+      const status = estado?.status ?? null;
+      let dados: Record<string, unknown> | null = null;
+      let site: unknown = undefined;
+      if (estado?.registro) {
+        const r = estado.registro;
+        dados = { ...r.dados, fonte: r.fonte, coletado_em: r.coletado_em, collected_at: r.coletado_em };
+        site = r.dados.site;
+      } else if (estado?.registroInvalido) {
+        return { enrichment: null, enrichment_error: true, enriquecimento_status: status };
+      } else {
+        const candidato = await admin.from("prospecting_candidates")
+          .select("data, created_at")
+          .eq("organization_id", contactScope.organization_id).eq("contact_id", contactId)
+          .order("created_at", { ascending: false }).limit(1).maybeSingle();
+        if (candidato.error) return { enrichment: null, enrichment_error: true, enriquecimento_status: status };
+        if (!candidato.data) return { enrichment: null, enrichment_error: false, enriquecimento_status: status };
+        const parsed = prospectEnrichmentSchema.safeParse(candidato.data.data);
+        if (!parsed.success) return { enrichment: null, enrichment_error: true, enriquecimento_status: status };
+        // Veio da pesquisa de empresas da Prospecção: `fonte: busca`.
+        dados = {
+          ...parsed.data,
+          fonte: "busca",
+          coletado_em: candidato.data.created_at,
+          collected_at: candidato.data.created_at,
+        };
+        site = parsed.data.site;
+      }
       // Personalização só quando há auditoria para personalizar: sem `site`
-      // não há vocabulário a sobrescrever, e a query a mais sairia de graça
-      // em todo painel aberto (é o caminho quente do inbox).
+      // não há vocabulário a sobrescrever. As settings da organização já vieram
+      // com o estado do botão (uma leitura só); a consulta própria fica para
+      // quando o estado não pôde ser lido.
       let personalizacao = null;
-      if (parsed.data.site) {
+      if (site && estado) {
+        personalizacao = lerPersonalizacao(estado.settings);
+      } else if (site) {
         const organizacao = await admin.from("organizations")
           .select("settings")
           .eq("id", contactScope.organization_id)
@@ -131,13 +178,9 @@ export async function GET(
           );
         }
       }
-      return {
-        enrichment: { ...parsed.data, collected_at: candidato.data.created_at },
-        enrichment_error: false,
-        personalizacao,
-      };
+      return { enrichment: dados, enrichment_error: false, personalizacao, enriquecimento_status: status };
     } catch {
-      return { enrichment: null, enrichment_error: true };
+      return { enrichment: null, enrichment_error: true, enriquecimento_status: null };
     }
   })();
   const anuncios = await anunciosDoContato(supabase, contactId, contactScope);

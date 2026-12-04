@@ -47,6 +47,15 @@ export const ApiErrorCodes = {
   // Platform admin `support_readonly` tentando ESCREVER (`requirePlatformAdminEscrita`).
   forbidden_scope: "forbidden_scope",
   lgpd_anonymization_irreversible: "lgpd_anonymization_irreversible",
+  // Enriquecimento de contatos (POST /api/v1/contacts/:id/enriquecimento, migration 1150):
+  // 429 limite da organização (200/dia) ou do contato (7 dias, `proxima_busca_em` em details),
+  // 422 sem como buscar ou nada encontrado (`motivo` em details), 409 busca em andamento,
+  // 502 provedor ou site falhou.
+  enrichment_limite_org: "enrichment_limite_org",
+  enrichment_limite_contato: "enrichment_limite_contato",
+  enrichment_sem_dados: "enrichment_sem_dados",
+  enrichment_em_andamento: "enrichment_em_andamento",
+  enrichment_falhou: "enrichment_falhou",
 
   // 404
   not_found: "not_found",
