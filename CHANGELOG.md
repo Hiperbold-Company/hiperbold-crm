@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.10.2] — 2026-12-03
+
+### Alterado
+
+- **Lateral da conversa reorganizada, "Ver contato" em painel e cor da etapa na borda da coluna do Pipeline** Lateral da conversa mais limpa: nova ordem padrão dos blocos (quem já personalizou mantém a sua), Carteira compacta, "Sobre a empresa" sem caixa e sem o bloco "Tags só desta conversa". "Ver contato" abre a ficha num painel dentro do Chat, com o link para a página inteira. No Pipeline, cada etapa ganha uma borda discreta na cor dela no topo da coluna, e a troca de visualização fica só com Quadro e Lista.
+
 ## [2.10.1] — 2026-12-03
 
 ### Corrigido
@@ -15124,7 +15130,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.2...HEAD
+[2.10.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.1...v2.10.2
 [2.10.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.3...v2.10.0
 [2.9.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.2...v2.9.3

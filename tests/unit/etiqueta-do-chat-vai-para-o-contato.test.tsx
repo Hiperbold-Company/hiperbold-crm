@@ -15,8 +15,8 @@ import { CRMSidePanel } from "@/components/inbox/CRMSidePanel";
  *   1. a caixa principal é a do CONTATO — marcar grava por
  *      `PATCH /api/v1/contacts/{id}` (é ela que emite `contact.tag_added`), e
  *      nenhum PATCH vai para a conversa;
- *   2. a da conversa é secundária: recolhida (`<details>` fechado), com o nome
- *      "Tags só desta conversa" e a contagem à vista.
+ *   2. a caixa "Tags só desta conversa" saiu da lateral (decisão do dono do
+ *      produto, 03/12/2026): a etiqueta posta no chat vai só para o contato.
  *
  * A fronteira interceptada é o `apiClient` (a rede), não os hooks do produto:
  * o que se prova é para qual rota a etiqueta vai.
@@ -93,17 +93,16 @@ describe("painel do chat — a etiqueta principal é do contato", () => {
     expect(patch.mock.calls.some(([url]) => String(url).includes("/conversations"))).toBe(false);
   });
 
-  it("a caixa da conversa fica recolhida, com o nome 'Tags só desta conversa' e a contagem", async () => {
+  it("a lateral não tem mais a caixa 'Tags só desta conversa': a etiqueta só vai para o contato", async () => {
     montar();
 
-    const bloco = await screen.findByTestId("inbox-tags-so-da-conversa");
-    expect(bloco.tagName).toBe("DETAILS");
-    expect(bloco.hasAttribute("open")).toBe(false);
-    expect(within(bloco).getByText(/Tags só desta conversa/).textContent).toBe("Tags só desta conversa (1)");
-
-    // Fechada, o campo de digitar não aparece — e o título antigo, que punha a
-    // conversa no mesmo nível do contato, saiu do painel.
-    expect(within(bloco).getByRole("textbox", { hidden: true, name: "Adicionar tag à conversa" })).not.toBeVisible();
+    // A caixa do contato é a única caixa de etiquetas da lateral.
+    await screen.findByTestId("inbox-tags-do-contato");
+    expect(screen.queryByTestId("inbox-tags-so-da-conversa")).toBeNull();
+    expect(screen.queryByText(/Tags só desta conversa/)).toBeNull();
+    expect(screen.queryByRole("textbox", { hidden: true, name: "Adicionar tag à conversa" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Tags da conversa" })).toBeNull();
+    expect(screen.queryByText("so-daqui")).toBeNull();
+    expect(patch.mock.calls.some(([url]) => String(url).includes("/conversations"))).toBe(false);
   });
 });

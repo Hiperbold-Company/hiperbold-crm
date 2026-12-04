@@ -239,11 +239,12 @@ describe("a terceira aba do funil (Lista)", () => {
       />,
     );
 
-  it("as três visões convivem no interruptor, e o Quadro continua sendo o padrão", () => {
+  it("o interruptor oferece só Quadro e Lista, e o Quadro continua sendo o padrão", () => {
     montar();
 
     expect(screen.getByTestId("visao-quadro").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByTestId("visao-calendario").getAttribute("aria-pressed")).toBe("false");
+    // O Calendário saiu da troca (patch 2.10.x); o componente segue no código.
+    expect(screen.queryByTestId("visao-calendario")).toBeNull();
     expect(screen.getByTestId("visao-lista").getAttribute("aria-pressed")).toBe("false");
     // O quadro é o padrão: a aba nova não sequestra a tela de quem só move card.
     expect(screen.queryByTestId("lista-do-funil")).toBeNull();

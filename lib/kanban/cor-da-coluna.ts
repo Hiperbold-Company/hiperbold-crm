@@ -43,3 +43,16 @@ export function bordaDaColuna(cor: string | null | undefined): CSSProperties | u
     borderColor: `color-mix(in srgb, ${cor} ${PORCENTAGEM_DA_BORDA}%, var(--color-border))`,
   };
 }
+
+/**
+ * A cor da etapa como VARIÁVEL CSS na coluna (patch 2.10.x, item 4).
+ *
+ * Alimenta a borda que esvanece (`::before` de `[data-etapa-do-quadro]` em
+ * `app/globals.css`): topo na cor da etapa, laterais sumindo até ~20% da
+ * altura. Vale sempre, com ou sem o fundo pastel, e nos dois visuais. Sem cor
+ * válida não há variável, e sem variável o CSS não desenha nada.
+ */
+export function variavelDaCorDaEtapa(cor: string | null | undefined): CSSProperties | undefined {
+  if (!corDaEtapaValida(cor)) return undefined;
+  return { "--cor-da-etapa": cor } as CSSProperties;
+}
