@@ -27,6 +27,8 @@ const h = vi.hoisted(() => ({
   modeloTemCabecalho: true,
   /** Roda entre a leitura da campanha e o `update` (na conferência do objeto): simula o PATCH concorrente. */
   aoConferir: null as null | (() => void),
+  /** Tabela cuja leitura devolve erro. */
+  erroEm: null as string | null,
 }));
 
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: async () => null }));
@@ -51,8 +53,11 @@ vi.mock("@/lib/supabase/admin", () => ({
     const de = (tabela: string) => {
       const filtros: Array<(l: Linha) => boolean> = [];
       let patch: Linha | null = null;
+      let faixa: [number, number] | null = null;
       const resolver = () => {
-        const linhas = (h.tabelas[tabela] ?? []).filter((l) => filtros.every((f) => f(l)));
+        if (h.erroEm === tabela) return { data: null, error: { message: "falhou" } };
+        let linhas = (h.tabelas[tabela] ?? []).filter((l) => filtros.every((f) => f(l)));
+        if (faixa) linhas = linhas.slice(faixa[0], faixa[1] + 1);
         if (patch) for (const l of linhas) Object.assign(l, patch);
         return { data: linhas, error: null };
       };
@@ -64,13 +69,17 @@ vi.mock("@/lib/supabase/admin", () => ({
               case "then":
                 return (ok: (v: unknown) => unknown) => Promise.resolve(resolver()).then(ok);
               case "maybeSingle":
-                return async () => ({ data: resolver().data[0] ?? null, error: null });
+                return async () => ({ data: resolver().data?.[0] ?? null, error: null });
               case "update":
                 return (p: Linha) => ((patch = p), b);
               case "eq":
                 return (c: string, v: unknown) => (filtros.push((l) => l[c] === v), b);
               case "is":
                 return (c: string, v: unknown) => (filtros.push((l) => (l[c] ?? null) === v), b);
+              case "in":
+                return (c: string, vs: unknown[]) => (filtros.push((l) => vs.includes(l[c])), b);
+              case "range":
+                return (de: number, ate: number) => ((faixa = [de, ate]), b);
               default:
                 return () => b;
             }
@@ -161,6 +170,7 @@ beforeEach(() => {
   h.removidos = [];
   h.modeloTemCabecalho = true;
   h.aoConferir = null;
+  h.erroEm = null;
 });
 
 describe("PATCH da campanha × imagem", () => {
@@ -364,15 +374,80 @@ describe("PATCH da campanha × legenda com imagem (D-251)", () => {
     expect((await patch({ split_messages: true })).status).toBe(200);
   });
 
-  it("⭐ desligar os balões: texto cru com variável tem folga de 60; sem variável, vale 1024", async () => {
-    const comVariavel = `{{nome}} ${"a".repeat(991)}`; // 1000: cabe em 1024, não na folga
-    h.tabelas.campaigns = [campanha({ ...comImagem, status: "running", message_body: comVariavel, split_messages: true })];
-    const res = await patch({ split_messages: false });
-    expect(res.status).toBe(422);
-    expect(await motivo(res)).toBe("legenda_longa");
-
-    h.tabelas.campaigns = [campanha({ ...comImagem, status: "running", message_body: "a".repeat(1000), split_messages: true })];
+  it("⭐ desligar os balões no rascunho: sem folga — texto de 1000 com variável passa, a preparação mede por pessoa", async () => {
+    const comVariavel = `{{nome}} ${"a".repeat(991)}`; // 1000 cru
+    h.tabelas.campaigns = [campanha({ ...comImagem, message_body: comVariavel, split_messages: true })];
     expect((await patch({ split_messages: false })).status).toBe(200);
+    expect(linha().split_messages).toBe(false);
+  });
+
+  describe("desligar os balões com a lista congelada: mede o texto de cada pendente", () => {
+    const comCampo = `Oi {{contato.endereco}} ${"a".repeat(900)}`;
+    let n = 0;
+    const destinatario = (parcial: Linha): Linha => ({
+      id: `r${++n}`,
+      organization_id: ORG,
+      campaign_id: CAMPANHA,
+      eligibility_status: "eligible",
+      status: "pending",
+      rendered_body: "Oi Rua Curta " + "a".repeat(900),
+      ...parcial,
+    });
+    const andando = () =>
+      campanha({ ...comImagem, status: "running", message_body: comCampo, split_messages: true });
+
+    it("⭐ um pendente com 1100 (o endereço longo) → 422 legenda_longa, nada gravado", async () => {
+      h.tabelas.campaigns = [andando()];
+      h.tabelas.campaign_recipients = [destinatario({}), destinatario({ rendered_body: "b".repeat(1100) })];
+      const res = await patch({ split_messages: false });
+      expect(res.status).toBe(422);
+      const corpo = await res.json();
+      expect(corpo.error.code).toBe("campanha_conteudo_invalido");
+      expect(corpo.error.details.motivo).toBe("legenda_longa");
+      expect(linha().split_messages).toBe(true);
+    });
+
+    it("⭐ nenhum pendente passa de 1024 → 200", async () => {
+      h.tabelas.campaigns = [andando()];
+      h.tabelas.campaign_recipients = [destinatario({}), destinatario({ rendered_body: "b".repeat(1024) })];
+      expect((await patch({ split_messages: false })).status).toBe(200);
+      expect(linha().split_messages).toBe(false);
+    });
+
+    it("⭐ quem já recebeu, foi excluído ou é de outra organização não conta", async () => {
+      h.tabelas.campaigns = [andando()];
+      h.tabelas.campaign_recipients = [
+        destinatario({}),
+        destinatario({ status: "sent", rendered_body: "b".repeat(1100) }),
+        destinatario({ status: "skipped", eligibility_status: "excluded", rendered_body: "b".repeat(1100) }),
+        destinatario({ organization_id: OUTRA_ORG, rendered_body: "b".repeat(1100) }),
+        destinatario({ campaign_id: OUTRA_CAMPANHA, rendered_body: "b".repeat(1100) }),
+      ];
+      expect((await patch({ split_messages: false })).status).toBe(200);
+    });
+
+    it("na fila (queued) ainda conta", async () => {
+      h.tabelas.campaigns = [andando()];
+      h.tabelas.campaign_recipients = [destinatario({ status: "queued", rendered_body: "b".repeat(1100) })];
+      expect((await patch({ split_messages: false })).status).toBe(422);
+    });
+
+    it("o pendente que passa depois da 1ª página de 1000 também recusa", async () => {
+      h.tabelas.campaigns = [andando()];
+      h.tabelas.campaign_recipients = [
+        ...Array.from({ length: 1000 }, () => destinatario({})),
+        destinatario({ rendered_body: "b".repeat(1100) }),
+      ];
+      expect((await patch({ split_messages: false })).status).toBe(422);
+    });
+
+    it("erro ao ler os destinatários não vira 'ninguém passa': 500, nada gravado", async () => {
+      h.tabelas.campaigns = [andando()];
+      h.tabelas.campaign_recipients = [destinatario({})];
+      h.erroEm = "campaign_recipients";
+      expect((await patch({ split_messages: false })).status).toBe(500);
+      expect(linha().split_messages).toBe(true);
+    });
   });
 
   it("com balões e 1º balão longo, recusa", async () => {
