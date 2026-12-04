@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.10.4] — 2026-12-04
+
+### Corrigido
+
+- **Ver contato no Chat em uma coluna e borda da etapa do funil sem linha reta** O "Ver contato" aberto dentro do Chat mostrava a ficha montada para a página inteira: o telefone ficava por cima do botão Editar, o botão da conversa passava da largura do painel e o cartão da Carteira cobria os campos. No painel, a ficha agora fica numa coluna só, sem rolagem para o lado. No funil, a cor da etapa no topo da coluna acompanha a curva dos cantos, sem a linha reta que passava por cima deles.
+
 ## [2.10.3] — 2026-12-04
 
 ### Corrigido
@@ -15136,7 +15142,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.3...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.4...HEAD
+[2.10.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.3...v2.10.4
 [2.10.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.2...v2.10.3
 [2.10.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.1...v2.10.2
 [2.10.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.0...v2.10.1
