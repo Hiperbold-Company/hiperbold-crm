@@ -95,7 +95,10 @@ test.describe("Credencial do Google da instalação, pela tela (#370)", () => {
     // ── Estado inicial: nada cadastrado, nada no .env (o CI não define
     // GOOGLE_CALENDAR_CLIENT_ID/_SECRET) ────────────────────────────────────
     await page.goto("/admin/google");
-    await expect(page.getByRole("heading", { name: /google agenda desta instalação/i })).toBeVisible();
+    // /admin fica sempre no novo visual, onde o título é só "Google"; a linha
+    // abaixo dele é que diz que é a agenda da instalação inteira.
+    await expect(page.getByRole("heading", { level: 1, name: "Google", exact: true })).toBeVisible();
+    await expect(page.getByText(/conectar a agenda pessoal do Google/i)).toBeVisible();
     await expect(page.locator("#client-id")).toHaveValue("");
     await expect(
       page.getByTestId("google-tem-no-ambiente"),

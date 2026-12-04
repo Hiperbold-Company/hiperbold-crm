@@ -52,7 +52,12 @@ import {
   type ChannelProvider,
   type ChannelSessionRef,
 } from "@/lib/channels";
-import { falhasSeguidasDepois, sincronizarSaudeDaConexao } from "@/lib/channels/health";
+import {
+  decidirPassagem,
+  falhasSeguidasDepois,
+  METADATA_PASSAGEM_DESDE,
+  sincronizarSaudeDaConexao,
+} from "@/lib/channels/health";
 import { pareamentoQrPendente } from "@/lib/channels/pareamento-qr";
 import { ehNomeDeSessaoE2E } from "@/lib/channels/sessoes-e2e";
 import { logger } from "@/lib/logger";
@@ -74,6 +79,7 @@ type LinhaDeSessao = ChannelSessionRef & {
   archived_at: string | null;
   pareamento_qr_estado: string | null;
   consecutive_health_fails: number | null;
+  metadata: Record<string, unknown> | null;
 };
 
 /**
@@ -119,7 +125,7 @@ async function handle(req: NextRequest): Promise<Response> {
   const { data, error } = await admin
     .from("channel_sessions")
     .select(
-      `id, organization_id, status, display_name, phone_number, archived_at, pareamento_qr_estado, consecutive_health_fails, ${CHANNEL_SESSION_REF_COLUMNS}`,
+      `id, organization_id, status, display_name, phone_number, archived_at, pareamento_qr_estado, consecutive_health_fails, metadata, ${CHANNEL_SESSION_REF_COLUMNS}`,
     )
     .is("archived_at", null)
     .limit(LIMITE);
@@ -195,6 +201,17 @@ async function handle(req: NextRequest): Promise<Response> {
       });
       verificadas++;
 
+      // Estado de PASSAGEM (a instância se reconectando sozinha) só vira queda
+      // na 2ª leitura seguida. Na 1ª, nada muda: nem a coluna `status` (que
+      // dispararia `channel_session.status_changed`), nem a Central, nem o
+      // e-mail — e, sem episódio aberto, também não sai "voltou" depois. Ver
+      // `DETALHE_ESTADO_DE_PASSAGEM` em `lib/channels/health.ts`.
+      const marcaAntes = s.metadata?.[METADATA_PASSAGEM_DESDE] ?? null;
+      const passagem = decidirPassagem(saude, s.status, marcaAntes, new Date());
+      if ((passagem.marca ?? null) !== marcaAntes) {
+        await gravarMarcaDePassagem(admin, s, passagem.marca);
+      }
+
       // O status novo vale para o banco, mas SÓ quando deu para perguntar:
       // gravar por cima com um erro de rede transitório trocaria informação boa
       // por ruído, e é o mesmo cuidado que a tela de conexões já toma.
@@ -206,7 +223,7 @@ async function handle(req: NextRequest): Promise<Response> {
       const falhasAntes = s.consecutive_health_fails ?? 0;
       const falhasSeguidas = falhasSeguidasDepois(falhasAntes, saude);
       const patch: Record<string, unknown> = {};
-      if (saude.reachable && saude.status && saude.status !== s.status) {
+      if (!passagem.segurar && saude.reachable && saude.status && saude.status !== s.status) {
         statusFinal = saude.status;
         patch.status = saude.status;
         patch.last_status_change_at = new Date().toISOString();
@@ -218,6 +235,11 @@ async function handle(req: NextRequest): Promise<Response> {
           .update(patch)
           .eq("id", s.id)
           .eq("organization_id", s.organization_id);
+      }
+
+      if (passagem.segurar) {
+        desfechos.passagem_tolerada = (desfechos.passagem_tolerada ?? 0) + 1;
+        continue;
       }
 
       const apelido = s.display_name ?? s.phone_number ?? "sem nome";
@@ -242,6 +264,36 @@ async function handle(req: NextRequest): Promise<Response> {
   }
 
   return ok({ sessoes: sessoes.length, verificadas, ignoradas, ...desfechos }, { requestId });
+}
+
+/**
+ * Grava (ou apaga) a marca de passagem em `channel_sessions.metadata`.
+ *
+ * Relê o `metadata` logo antes de escrever, em vez de regravar o retrato do
+ * select da rodada: entre um e outro houve chamadas de rede, e as outras chaves
+ * (`ai_gate*`, `guardar_historico`, id do webhook) podem ter mudado. É o mesmo
+ * le-modifica-escreve de `lib/channels/acervo-do-historico.ts`; uma escrita
+ * atômica de uma chave seria uma RPC nova (migration).
+ */
+async function gravarMarcaDePassagem(
+  admin: ReturnType<typeof createAdminClient>,
+  s: LinhaDeSessao,
+  marca: string | null,
+): Promise<void> {
+  const { data } = await admin
+    .from("channel_sessions")
+    .select("metadata")
+    .eq("id", s.id)
+    .eq("organization_id", s.organization_id)
+    .maybeSingle();
+  const atual = { ...(((data as { metadata?: unknown } | null)?.metadata ?? {}) as Record<string, unknown>) };
+  if (marca === null) delete atual[METADATA_PASSAGEM_DESDE];
+  else atual[METADATA_PASSAGEM_DESDE] = marca;
+  await admin
+    .from("channel_sessions")
+    .update({ metadata: atual })
+    .eq("id", s.id)
+    .eq("organization_id", s.organization_id);
 }
 
 export const GET = handle;

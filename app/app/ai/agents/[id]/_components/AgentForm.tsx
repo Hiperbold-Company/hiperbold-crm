@@ -753,6 +753,24 @@ export function AgentForm(props: Props) {
     ) : null;
 
   /**
+   * O caminho para conseguir (ou trocar) um número vale com ou sem número
+   * escolhido, e nos DOIS modos. Desde 15/10/2026 Conexões não está no menu
+   * lateral, e o único link que existia aparecia só com ZERO números conectados
+   * (esse caso é o `avisoSemNumero`, que já traz o seu link).
+   */
+  const caminhoParaConexoes =
+    props.channelSessions.length > 0 ? (
+      <p className="text-xs text-muted-foreground">
+        <Link
+          href="/app/connections"
+          className="font-medium text-foreground underline underline-offset-4"
+        >
+          {t("Gerenciar números em Conexões")}
+        </Link>
+      </p>
+    ) : null;
+
+  /**
    * O editor das instruções é UM nos dois modos: contador, fonte e a ausência
    * de `maxLength` são o mesmo conserto (#3951) — uma cópia no modo simples
    * voltaria a cortar a colagem em 20.000.
@@ -1354,6 +1372,7 @@ export function AgentForm(props: Props) {
                     </SelectContent>
                   </Select>
                   {avisoSemNumero}
+                  {caminhoParaConexoes}
                 </div>
                 {/* O seletor de modelo mora no avançado, mas é ele quem escolhe o
                     modelo padrão da chave do plano (`preselecionarPadrao`). Montado
@@ -1635,21 +1654,7 @@ export function AgentForm(props: Props) {
                 </SelectContent>
               </Select>
               {avisoSemNumero}
-              {/*
-                O caminho para conseguir (ou trocar) um número vale com ou sem número
-                escolhido. Desde 15/10/2026 Conexões não está no menu lateral, e o único
-                link que existia aparecia só com ZERO números conectados.
-              */}
-              {props.channelSessions.length > 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  <Link
-                    href="/app/connections"
-                    className="font-medium text-foreground underline underline-offset-4"
-                  >
-                    {t("Gerenciar números em Conexões")}
-                  </Link>
-                </p>
-              ) : null}
+              {caminhoParaConexoes}
             </div>
           </Card>
 

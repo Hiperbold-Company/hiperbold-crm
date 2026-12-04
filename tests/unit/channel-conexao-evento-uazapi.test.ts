@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { DETALHE_ESTADO_DE_PASSAGEM } from "@/lib/channels/health";
 import { lerConexaoUazapi, parseUazapiConexao } from "@/lib/channels/uazapi/conexao-evento";
 import { saudeDoEstadoUazapi } from "@/lib/channels/uazapi/saude";
 
@@ -39,7 +40,7 @@ describe("formas capturadas de um servidor real (16/09/2026)", () => {
   it("pedido de QR: `connecting` vira aguardando QR", () => {
     const r = parseUazapiConexao(ler({ ...real, event_id: "e1", instance: { name: "comercial", qrcode: "data:image/png;base64,AAAA", status: "connecting" } }));
     expect(r.ok && r.conexao.estado).toBe("connecting");
-    expect(r.ok && r.conexao.saude).toEqual({ reachable: true, status: "SCAN_QR_CODE", detail: null });
+    expect(r.ok && r.conexao.saude).toEqual({ reachable: true, status: "SCAN_QR_CODE", detail: DETALHE_ESTADO_DE_PASSAGEM });
   });
 
   it("desconexão: `disconnected`, com o motivo ao lado, vira aguardando QR", () => {
@@ -132,7 +133,7 @@ describe("tradução do estado, compartilhada com a varredura", () => {
   it.each([
     ["connected", { reachable: true, status: "WORKING", detail: null }],
     ["Connected", { reachable: true, status: "WORKING", detail: null }],
-    ["connecting", { reachable: true, status: "SCAN_QR_CODE", detail: null }],
+    ["connecting", { reachable: true, status: "SCAN_QR_CODE", detail: DETALHE_ESTADO_DE_PASSAGEM }],
     ["disconnected", { reachable: true, status: "SCAN_QR_CODE", detail: null }],
     ["hibernated", { reachable: true, status: "STOPPED", detail: "instancia_hibernada" }],
   ])("%s", (estado, esperado) => {

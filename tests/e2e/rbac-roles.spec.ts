@@ -106,11 +106,17 @@ test.describe("rbac role matrix (spec 13 §4)", () => {
 
     await page.goto("/app/settings/api-tokens");
     await page.waitForURL(/\/403/);
-    await expect(page.getByRole("heading", { name: /403 — Sem permissão/ })).toBeVisible();
+    // A /403 fica sempre no novo visual (fora do /app): o "403 — Sem permissão"
+    // é o rótulo acima do título, e o título diz que não há acesso.
+    await expect(page.getByText(/403 — Sem permissão/)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /não tem acesso/i })).toBeVisible();
 
     await page.goto("/app/settings/billing");
     await page.waitForURL(/\/403/);
-    await expect(page.getByRole("heading", { name: /403 — Sem permissão/ })).toBeVisible();
+    // A /403 fica sempre no novo visual (fora do /app): o "403 — Sem permissão"
+    // é o rótulo acima do título, e o título diz que não há acesso.
+    await expect(page.getByText(/403 — Sem permissão/)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /não tem acesso/i })).toBeVisible();
 
     await expectNoBlockingA11y(page);
   });

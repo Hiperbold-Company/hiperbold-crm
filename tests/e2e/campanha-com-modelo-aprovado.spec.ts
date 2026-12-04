@@ -219,6 +219,10 @@ test.describe("Campanhas — número oficial manda modelo aprovado", () => {
     await page.goto("/app/campaigns/new");
 
     await page.locator("#nome").fill(NOME_DA_CAMPANHA);
+    // "Por onde enviar": a lista de números mostra só o tipo escolhido no cartão,
+    // e o padrão é o não oficial quando a empresa tem número dos dois tipos.
+    await page.getByRole("radio", { name: /^API Oficial/ }).click();
+    await expect(page.getByRole("radio", { name: /^API Oficial/ })).toHaveAttribute("aria-checked", "true");
     await page.locator("#canal").selectOption(sessaoId);
 
     // Número oficial: o campo de texto livre dá lugar ao seletor de modelos.
@@ -370,6 +374,10 @@ test.describe("Campanhas — número oficial manda modelo aprovado", () => {
     await page.goto("/app/campaigns/new");
 
     await page.locator("#nome").fill(`Rápida E2E ${SUFIXO}`);
+    // "Por onde enviar": a lista de números mostra só o tipo escolhido no cartão,
+    // e o padrão é o não oficial quando a empresa tem número dos dois tipos.
+    await page.getByRole("radio", { name: /^API Oficial/ }).click();
+    await expect(page.getByRole("radio", { name: /^API Oficial/ })).toHaveAttribute("aria-checked", "true");
     await page.locator("#canal").selectOption(sessaoId);
     await expect(page.getByTestId("modelo-da-campanha")).toBeVisible({ timeout: 30_000 });
     await page.locator("#modelo").selectOption(`${MODELO}|pt_BR`);

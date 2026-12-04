@@ -43,10 +43,11 @@ import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { TEXTO_DA_EXCLUSAO } from "@/lib/campanhas/tipos";
 
 import { AvisoDeModoDeTeste } from "../_components/AvisoDeModoDeTeste";
-import { ImagemDaCampanha } from "../_components/ImagemDaCampanha";
 import { IntervaloDaCampanha, type ValoresDoIntervalo } from "../_components/IntervaloDaCampanha";
 import { TipoDaCampanha, tipoDoProvider } from "../_components/TipoDaCampanha";
 import { ModeloDaCampanhaNoDetalhe } from "../_components/ModeloDaCampanhaNoDetalhe";
+import { PreviaDaMensagemDaCampanha } from "../_components/PreviaDaMensagemDaCampanha";
+import { useUrlDaImagemDaCampanha } from "../_components/useUrlDaImagemDaCampanha";
 import { VelocidadeDaCampanha, minutosParaEnviar, type Velocidade } from "../_components/VelocidadeDaCampanha";
 
 export function DetalheDaCampanha({ id }: { id: string }) {
@@ -62,6 +63,8 @@ export function DetalheDaCampanha({ id }: { id: string }) {
   // número. Hook ANTES dos retornos de carregamento: chamado depois deles, a
   // ordem dos hooks muda entre a primeira pintura e a campanha carregada.
   const canais = useChannelSessions();
+  // A miniatura da imagem ligada, para a prévia da mensagem (hook antes dos retornos, idem).
+  const urlDaImagem = useUrlDaImagemDaCampanha(id, campanha.data?.media_storage_path);
 
   if (campanha.isLoading) {
     return (
@@ -272,22 +275,12 @@ export function DetalheDaCampanha({ id }: { id: string }) {
       <Card className="space-y-2 p-4">
         <h2 className="font-medium">{t("Mensagem")}</h2>
         {c.message_mode === "template" ? (
-          <ModeloDaCampanhaNoDetalhe campanha={c} />
+          <ModeloDaCampanhaNoDetalhe campanha={c} imagemUrl={urlDaImagem} />
         ) : (
-          <p className="text-sm whitespace-pre-wrap">{c.message_body}</p>
-        )}
-        {c.media_storage_path && (
-          <ImagemDaCampanha
-            campanhaId={c.id}
-            valor={{
-              storage_path: c.media_storage_path,
-              mime: c.media_mime ?? "image/jpeg",
-              filename: c.media_filename ?? "imagem",
-              size_bytes: c.media_size_bytes ?? 0,
-            }}
-            editavel={false}
-            onChange={() => {}}
-          />
+          <>
+            <p className="text-sm whitespace-pre-wrap">{c.message_body}</p>
+            <PreviaDaMensagemDaCampanha texto={c.message_body} imagemUrl={urlDaImagem} />
+          </>
         )}
         <p className="text-xs text-muted-foreground">
           {t("Base legal")}:{" "}

@@ -7,6 +7,10 @@
  * O arquivo sobe pela rota da campanha assim que é escolhido, mas a campanha só
  * GUARDA a imagem no PATCH ao salvar: quem usa este componente recebe os dados
  * por `onChange` e os manda junto com o resto.
+ *
+ * Sem `campanhaId` (a criação: a campanha ainda não existe e a rota de upload
+ * precisa do id) o arquivo NÃO sobe: fica na memória, entregue por
+ * `onArquivoLocal`, com a miniatura local, e quem cria o envia depois do POST.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -23,7 +27,8 @@ export interface ImagemDaCampanhaValor {
 }
 
 interface Props {
-  campanhaId: string;
+  /** `null` = a campanha ainda não existe: o arquivo fica na memória (`onArquivoLocal`). */
+  campanhaId: string | null;
   valor: ImagemDaCampanhaValor | null;
   editavel: boolean;
   onChange: (valor: ImagemDaCampanhaValor | null) => void;
@@ -31,6 +36,9 @@ interface Props {
   onMiniatura?: (url: string | null) => void;
   /** Ajuda extra, abaixo da regra de tipo e tamanho. */
   ajudaExtra?: string;
+  /** Sem `campanhaId`: o arquivo escolhido, ainda não enviado. */
+  arquivoLocal?: File | null;
+  onArquivoLocal?: (arquivo: File | null) => void;
 }
 
 type CodigoDeErro = "tipo" | "tamanho" | "rede";
@@ -51,7 +59,16 @@ function textoDoErro(codigo: CodigoDeErro, t: (texto: string) => string): string
   return t("Não foi possível enviar a imagem. Tente de novo.");
 }
 
-export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMiniatura, ajudaExtra }: Props) {
+export function ImagemDaCampanha({
+  campanhaId,
+  valor,
+  editavel,
+  onChange,
+  onMiniatura,
+  ajudaExtra,
+  arquivoLocal = null,
+  onArquivoLocal,
+}: Props) {
   const t = useT();
   const rd = useMarcaDaCampanha();
   const entrada = useRef<HTMLInputElement>(null);
@@ -72,9 +89,28 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
 
   useEffect(() => () => aborto.current?.abort(), []);
 
+  // Sem campanha, a miniatura é sempre a do arquivo na memória (também depois de remontar).
+  // Cria e revoga no MESMO efeito: o blob vive enquanto o arquivo é o mesmo.
+  const [urlDoArquivo, setUrlDoArquivo] = useState<string | null>(null);
+  useEffect(() => {
+    const url = !campanhaId && arquivoLocal ? URL.createObjectURL(arquivoLocal) : null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o blob (recurso do navegador), criado aqui
+    setUrlDoArquivo(url);
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [campanhaId, arquivoLocal]);
+
+  // O que a caixa mostra: a imagem no Storage ou, sem campanha, o arquivo na memória.
+  const mostrado: ImagemDaCampanhaValor | null =
+    valor ??
+    (!campanhaId && arquivoLocal
+      ? { storage_path: "", mime: arquivoLocal.type, filename: arquivoLocal.name, size_bytes: arquivoLocal.size }
+      : null);
+
   const caminho = valor?.storage_path ?? null;
   useEffect(() => {
-    if (!caminho) return;
+    if (!caminho || !campanhaId) return;
     let vivo = true;
     void (async () => {
       try {
@@ -97,6 +133,10 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
     setErro(null);
     if (!TIPOS.includes(arquivo.type)) return setErro("tipo");
     if (arquivo.size > TETO_BYTES) return setErro("tamanho");
+    if (!campanhaId) {
+      onArquivoLocal?.(arquivo);
+      return;
+    }
 
     const controle = new AbortController();
     aborto.current = controle;
@@ -135,10 +175,11 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
   }
 
   const escolher = () => entrada.current?.click();
-  const miniatura = local ?? (assinada && assinada.caminho === caminho ? assinada.url : null);
+  const miniatura = urlDoArquivo ?? local ?? (assinada && assinada.caminho === caminho ? assinada.url : null);
+  const temImagem = mostrado !== null;
   useEffect(() => {
-    onMiniatura?.(valor ? miniatura : null);
-  }, [miniatura, valor, onMiniatura]);
+    onMiniatura?.(temImagem ? miniatura : null);
+  }, [miniatura, temImagem, onMiniatura]);
 
   const entradaOculta = (
     <input
@@ -168,7 +209,7 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
         </Button>
       </div>
     );
-  } else if (valor) {
+  } else if (mostrado) {
     caixa = (
       <div className="space-y-2 rounded-xl border border-border p-3" data-rd-campanha={rd("imagem-previa")}>
         <div
@@ -177,14 +218,14 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
         >
           {miniatura ? (
             // eslint-disable-next-line @next/next/no-img-element -- URL assinada/blob: o otimizador do Next não serve
-            <img src={miniatura} alt={valor.filename} className="max-h-40 object-contain" />
+            <img src={miniatura} alt={mostrado.filename} className="max-h-40 object-contain" />
           ) : (
             <ImageSquare size={40} aria-hidden className="my-6 text-muted-foreground" />
           )}
         </div>
         <p className="text-sm">
-          <span className="break-all">{valor.filename}</span>{" "}
-          <span className="text-muted-foreground">{tamanhoLegivel(valor.size_bytes)}</span>
+          <span className="break-all">{mostrado.filename}</span>{" "}
+          <span className="text-muted-foreground">{tamanhoLegivel(mostrado.size_bytes)}</span>
         </p>
         {editavel && (
           <div className="flex gap-2" data-rd-campanha={rd("imagem-acoes")}>
@@ -201,7 +242,8 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
               onClick={() => {
                 trocarLocal(null);
                 setErro(null);
-                onChange(null);
+                if (campanhaId) onChange(null);
+                else onArquivoLocal?.(null);
               }}
             >
               <Trash size={16} aria-hidden />
@@ -251,14 +293,14 @@ export function ImagemDaCampanha({ campanhaId, valor, editavel, onChange, onMini
   }
 
   return (
-    <div className="space-y-2" aria-live="polite" data-rd-campanha={rd("imagem")} data-estado={enviando ? "carregando" : valor ? "previa" : erro ? "erro" : "vazio"}>
+    <div className="space-y-2" aria-live="polite" data-rd-campanha={rd("imagem")} data-estado={enviando ? "carregando" : mostrado ? "previa" : erro ? "erro" : "vazio"}>
       <p className="text-sm font-medium">{editavel ? t("Imagem (opcional)") : t("Imagem")}</p>
       {editavel && <p className="text-sm text-muted-foreground">{t("JPG ou PNG, até 5 MB.")}</p>}
       {editavel && ajudaExtra && <p className="text-sm text-muted-foreground">{ajudaExtra}</p>}
       {entradaOculta}
       {caixa}
       {/* Erro com a prévia na tela (a troca falhou): o texto fica ao lado da miniatura anterior. */}
-      {erro && valor && !enviando && (
+      {erro && mostrado && !enviando && (
         <p role="alert" className="flex items-center gap-1 text-sm text-error-fg">
           <Warning size={16} aria-hidden />
           {textoDoErro(erro, t)}
