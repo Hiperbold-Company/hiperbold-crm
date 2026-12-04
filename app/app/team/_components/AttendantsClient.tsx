@@ -593,7 +593,7 @@ function RoutingCard({ canManage }: { canManage: boolean }) {
               <SelectContent>
                 {ROUTING_MODES.map((m) => (
                   <SelectItem key={m} value={m}>
-                    {MODE_LABELS[m]}
+                    {t(MODE_LABELS[m])}
                   </SelectItem>
                 ))}
               </SelectContent>
