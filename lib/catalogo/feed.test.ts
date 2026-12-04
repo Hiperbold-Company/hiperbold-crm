@@ -4,6 +4,7 @@ import {
   MINIMO_PARA_O_TETO,
   type ProdutoDoCatalogo,
   planejarFeed,
+  planejarRodada,
   resumoDoPlano,
 } from "@/lib/catalogo/feed";
 
@@ -34,6 +35,12 @@ import {
 const FOTOS = [
   "https://cdn.revenda.example/fone-1.jpg",
   "https://cdn.revenda.example/fone-2.jpg",
+];
+
+/** O que `fotos` guarda de verdade: caminhos no bucket, nunca as URLs do feed. */
+const CAMINHOS = [
+  "org-1/p-existente/aaaa.jpg",
+  "org-1/p-existente/bbbb.jpg",
 ];
 
 const existente = (over: Partial<ProdutoDoCatalogo> = {}): ProdutoDoCatalogo => ({
@@ -167,23 +174,74 @@ describe("planejarFeed: o plano da rodada", () => {
     expect(resultado.plano.desativar).toHaveLength(0);
   });
 
-  it("compara as fotos NA ORDEM e preço em centavos", () => {
+  it("compara as fotos NA ORDEM, contra a ORIGEM (as URLs do feed), e preço em centavos", () => {
     const feed = feedDe([{ id: "SKU-1", nome: "Fone Bluetooth", preco: "1.000,00", fotos: FOTOS }]);
 
     const igual = planejarFeed({
       conteudo: feed,
       formato: "json",
-      existentes: [existente({ fotos: FOTOS })],
+      existentes: [existente({ fotos: CAMINHOS, fotos_origem: FOTOS })],
     });
     expect(igual.ok && igual.plano.atualizar).toHaveLength(0);
+    expect(igual.ok && igual.plano.inalterados).toBe(1);
 
     const invertida = planejarFeed({
       conteudo: feed,
       formato: "json",
-      existentes: [existente({ fotos: [...FOTOS].reverse() })],
+      existentes: [existente({ fotos: CAMINHOS, fotos_origem: [...FOTOS].reverse() })],
     });
     expect(invertida.ok && invertida.plano.atualizar).toHaveLength(1);
     expect(invertida.ok && invertida.plano.atualizar[0]!.mudou).toContain("fotos");
+    // Quem aplica apaga do bucket os caminhos que saíram: o plano leva os de antes.
+    expect(invertida.ok && invertida.plano.atualizar[0]!.fotosAnteriores).toEqual(CAMINHOS);
+  });
+
+  it("ALTA 1 (auditoria 03/12): caminho no bucket nunca é comparado com a URL do feed", () => {
+    // O defeito: `fotos` são caminhos, o feed traz URLs — "mudou" em toda rodada, foto baixada de
+    // novo a cada 2 horas. Com a origem gravada, a segunda rodada do MESMO feed não toca nas fotos.
+    const feed = feedDe([{ id: "SKU-1", nome: "Fone Bluetooth", preco: "1.000,00", fotos: FOTOS }]);
+    const segunda = planejarFeed({
+      conteudo: feed,
+      formato: "json",
+      existentes: [existente({ fotos: CAMINHOS, fotos_origem: FOTOS })],
+    });
+    expect(segunda.ok && segunda.plano.atualizar).toEqual([]);
+  });
+
+  it("sem origem gravada (fotos da tela ou de antes da 1141), o feed baixa UMA vez", () => {
+    const feed = feedDe([{ id: "SKU-1", nome: "Fone Bluetooth", preco: "1.000,00", fotos: FOTOS }]);
+    const r = planejarFeed({
+      conteudo: feed,
+      formato: "json",
+      existentes: [existente({ fotos: CAMINHOS, fotos_origem: null })],
+    });
+    expect(r.ok && r.plano.atualizar[0]?.mudou).toContain("fotos");
+  });
+
+  it("origem igual mas a tela mudou a quantidade de fotos: a origem não descreve mais o produto", () => {
+    const feed = feedDe([{ id: "SKU-1", nome: "Fone Bluetooth", preco: "1.000,00", fotos: FOTOS }]);
+    const r = planejarFeed({
+      conteudo: feed,
+      formato: "json",
+      existentes: [existente({ fotos: [CAMINHOS[0]!], fotos_origem: FOTOS })],
+    });
+    expect(r.ok && r.plano.atualizar[0]?.mudou).toContain("fotos");
+  });
+
+  it("nome acima de 200 e descrição acima de 2000 caracteres: o item é RECUSADO, nunca cortado, e não é desativado", () => {
+    const r = planejarRodada(
+      [
+        { id: "SKU-1", nome: "N".repeat(201), preco: "10,00" },
+        { id: "SKU-2", nome: "Carregador", preco: "10,00", descricao: "D".repeat(2001) },
+        { id: "SKU-3", nome: "N".repeat(200), preco: "10,00", descricao: "D".repeat(2000) },
+      ],
+      { existentes: [existente()] },
+    );
+    expect(r.errosPorItem.map((e) => e.referencia)).toEqual(["SKU-1", "SKU-2"]);
+    expect(r.criar.map((c) => c.id_externo)).toEqual(["SKU-3"]);
+    // SKU-1 já existia e continua no feed: recusado por tamanho, não sai de linha.
+    expect(r.desativar).toEqual([]);
+    expect(r.atualizar).toEqual([]);
   });
 
   it("feed sem a coluna de foto não apaga a foto que a tela gravou", () => {

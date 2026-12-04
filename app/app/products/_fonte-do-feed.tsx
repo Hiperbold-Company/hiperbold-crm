@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirmar } from "@/components/ui/confirmar";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -23,7 +24,7 @@ interface PlanoConferido {
   recusa: string | null;
 }
 
-type Acao = "conferir" | "sincronizar" | null;
+type Acao = "conferir" | "sincronizar" | "desligar" | null;
 
 /** O selo do canto: "Em dia", "Falhou" ou "Sem feed" (plano da Fase 17, §2). */
 function estadoDoSelo(fonte: FonteDoFeedNaTela | null): "em_dia" | "falhou" | "sem_feed" {
@@ -47,6 +48,7 @@ function estadoDoSelo(fonte: FonteDoFeedNaTela | null): "em_dia" | "falhou" | "s
 export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | null; podeEditar: boolean }) {
   const t = useT();
   const router = useRouter();
+  const { confirmar } = useConfirmar();
   const [url, setUrl] = React.useState(podeEditar ? (fonte?.url ?? "") : "");
   const [formato, setFormato] = React.useState<"json" | "csv">(fonte?.formato ?? "json");
   const [conferido, setConferido] = React.useState<PlanoConferido | null>(null);
@@ -76,6 +78,30 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
       } else {
         showApiError(e);
       }
+    } finally {
+      setAcao(null);
+    }
+  }
+
+  async function desligar() {
+    const ok = await confirmar({
+      titulo: t("Desligar o feed?"),
+      descricao: t(
+        "O endereço do feed é apagado e o catálogo para de sincronizar. Os produtos que vieram do feed continuam como estão.",
+      ),
+      confirmar: t("Desligar feed"),
+      perigo: true,
+    });
+    if (!ok) return;
+    setAcao("desligar");
+    try {
+      await apiClient.delete("/api/v1/products/feed");
+      setUrl("");
+      setConferido(null);
+      toast.success(t("Feed desligado."));
+      router.refresh();
+    } catch (e) {
+      showApiError(e);
     } finally {
       setAcao(null);
     }
@@ -231,6 +257,18 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
               t("Sincronizar agora")
             )}
           </Button>
+          {fonte ? (
+            <Button
+              variant="ghost"
+              className="text-destructive"
+              disabled={ocupado}
+              onClick={() => void desligar()}
+              data-testid="desligar-feed"
+            >
+              {acao === "desligar" ? <CircleNotch className="animate-spin" aria-hidden /> : null}
+              {t("Desligar feed")}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

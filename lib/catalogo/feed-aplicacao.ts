@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { CamposDoProduto, PlanoDaRodada } from "@/lib/catalogo/feed";
 import { apagarDoBucket } from "@/lib/catalogo/fotos-no-bucket";
 import { guardarFotosPorUrl } from "@/lib/catalogo/fotos-por-url";
+import type { RedeDoFeed } from "@/lib/catalogo/rede-do-feed";
 
 /**
  * APLICAR O PLANO — a única parte da sincronização que ESCREVE no catálogo.
@@ -32,6 +33,21 @@ import { guardarFotosPorUrl } from "@/lib/catalogo/fotos-por-url";
  * rodada): um produto com a capa errada é pior que o item esperando a correção
  * do feed. Se o insert falhar depois do upload, os arquivos são removidos —
  * senão ficariam órfãos no bucket, pagos por ninguém.
+ *
+ * ─── A foto que não mudou não é baixada de novo (migration 1141) ────────────
+ *
+ * Junto dos caminhos vai `fotos_origem`, as URLs do feed de onde eles vieram. É
+ * contra ela que o plano compara (`lib/catalogo/feed.ts`). Quando o feed troca
+ * as fotos de um produto, os caminhos ANTIGOS saem do bucket depois que o update
+ * deu certo; se o update falhar, saem os NOVOS que acabaram de subir. Nos dois
+ * casos o bucket fica só com o que a linha referencia.
+ *
+ * ─── O orçamento da rodada ──────────────────────────────────────────────────
+ *
+ * Cada foto é um download de até 15 s. Quem chama passa um prazo final e um
+ * teto de fotos; o item que não cabe mais fica ADIADO (`adiados`), sem escrita
+ * nenhuma — ele continua no feed, então não é desativado, e a próxima rodada o
+ * aplica. A desativação é uma consulta só e roda mesmo com itens adiados.
  */
 
 /** O que a tabela `catalog_products` recebe de uma criação pelo feed. */
@@ -47,6 +63,8 @@ export interface LinhaDoProduto {
   id_externo: string;
   ativo: boolean;
   fotos?: string[];
+  /** As URLs do feed de onde vieram as `fotos`, na mesma ordem (migration 1141). */
+  fotos_origem?: string[];
   quantidade?: number;
 }
 
@@ -57,6 +75,8 @@ export interface CamposDoUpdate {
   preco_cents?: number;
   /** CAMINHOS no bucket — já baixados, nunca URLs. */
   fotos?: string[];
+  /** As URLs de onde vieram as `fotos` — sempre junto delas. */
+  fotos_origem?: string[];
   quantidade?: number;
   ativo?: true;
 }
@@ -82,6 +102,8 @@ export interface ResultadoDaAplicacao {
   atualizados: string[];
   desativados: string[];
   falhas: FalhaDaAplicacao[];
+  /** Itens que não couberam no orçamento (tempo ou fotos): nada escrito, ficam para a próxima rodada. */
+  adiados: string[];
 }
 
 export interface ContextoDaAplicacao {
@@ -91,6 +113,12 @@ export interface ContextoDaAplicacao {
   t: (texto: string) => string;
   /** Só para o log de limpeza do bucket; a rota passa o `requestId`. */
   requestId: string;
+  /** Epoch em ms. Passou dele, o resto dos itens a criar/atualizar fica adiado. */
+  prazoFinal?: number;
+  /** Teto de fotos BAIXADAS nesta rodada. Item cujas fotos não cabem fica adiado. */
+  maximoDeFotos?: number;
+  /** Teste: troca a resolução e a rede das fotos. */
+  rede?: RedeDoFeed;
 }
 
 export async function aplicarPlano(
@@ -98,19 +126,50 @@ export async function aplicarPlano(
   plano: PlanoDaRodada,
   ctx: ContextoDaAplicacao,
 ): Promise<ResultadoDaAplicacao> {
-  const resultado: ResultadoDaAplicacao = { criados: [], atualizados: [], desativados: [], falhas: [] };
+  const resultado: ResultadoDaAplicacao = {
+    criados: [],
+    atualizados: [],
+    desativados: [],
+    falhas: [],
+    adiados: [],
+  };
+
+  const sinal =
+    ctx.prazoFinal !== undefined ? AbortSignal.timeout(Math.max(0, ctx.prazoFinal - Date.now())) : undefined;
+  let fotosBaixadas = 0;
+
+  /** O item cabe no orçamento? Reserva as fotos dele quando cabe. */
+  const cabe = (fotos: readonly string[] | null | undefined): boolean => {
+    if (ctx.prazoFinal !== undefined && Date.now() >= ctx.prazoFinal) return false;
+    const n = fotos?.length ?? 0;
+    if (n > 0 && ctx.maximoDeFotos !== undefined && fotosBaixadas + n > ctx.maximoDeFotos) return false;
+    fotosBaixadas += n;
+    return true;
+  };
 
   /** Baixa as fotos e devolve os CAMINHOS, ou o motivo da recusa. */
   const guardarFotos = async (
     produtoId: string,
     urls: readonly string[],
   ): Promise<{ ok: true; caminhos: string[] } | { ok: false; motivo: string }> => {
-    const guardadas = await guardarFotosPorUrl({ orgId: ctx.orgId, produtoId, urls, t: ctx.t });
+    const guardadas = await guardarFotosPorUrl({
+      orgId: ctx.orgId,
+      produtoId,
+      urls,
+      t: ctx.t,
+      conexao: "feed",
+      ...(sinal ? { sinal } : {}),
+      ...(ctx.rede ? { rede: ctx.rede } : {}),
+    });
     if (!guardadas.ok) return { ok: false, motivo: guardadas.motivo };
     return { ok: true, caminhos: guardadas.caminhos };
   };
 
   for (const item of plano.criar) {
+    if (!cabe(item.fotos)) {
+      resultado.adiados.push(item.id_externo);
+      continue;
+    }
     const id = randomUUID();
     let caminhos: string[] | undefined;
     if (item.fotos && item.fotos.length > 0) {
@@ -133,7 +192,7 @@ export async function aplicarPlano(
       origem: "feed",
       id_externo: item.id_externo,
       ativo: true,
-      ...(caminhos && caminhos.length > 0 ? { fotos: caminhos } : {}),
+      ...(caminhos && caminhos.length > 0 && item.fotos ? { fotos: caminhos, fotos_origem: [...item.fotos] } : {}),
       ...(item.quantidade !== null ? { quantidade: item.quantidade } : {}),
     });
 
@@ -150,19 +209,28 @@ export async function aplicarPlano(
   }
 
   for (const item of plano.atualizar) {
+    if (!cabe(item.campos.fotos)) {
+      resultado.adiados.push(item.id_externo);
+      continue;
+    }
     const campos: CamposDoUpdate = {};
     if (item.campos.nome !== undefined) campos.nome = item.campos.nome;
     if (item.campos.descricao !== undefined) campos.descricao = item.campos.descricao;
     if (item.campos.preco_cents !== undefined) campos.preco_cents = item.campos.preco_cents;
     if (item.campos.quantidade !== undefined) campos.quantidade = item.campos.quantidade;
 
+    let novos: string[] = [];
     if (item.campos.fotos !== undefined) {
       const fotos = await guardarFotos(item.id, item.campos.fotos);
       if (!fotos.ok) {
         resultado.falhas.push({ referencia: item.id_externo, motivo: fotos.motivo });
         continue;
       }
-      if (fotos.caminhos.length > 0) campos.fotos = fotos.caminhos;
+      if (fotos.caminhos.length > 0) {
+        novos = fotos.caminhos;
+        campos.fotos = fotos.caminhos;
+        campos.fotos_origem = [...item.campos.fotos];
+      }
     }
 
     // `ativo` não está em `campos` do plano: quem sabe que o produto voltou é o
@@ -171,8 +239,15 @@ export async function aplicarPlano(
 
     const erro = await banco.atualizar(item.id, query);
     if (erro !== null) {
+      // A linha continua apontando para as fotos antigas: as novas que subiram não são de ninguém.
+      if (novos.length > 0) await apagarDoBucket(ctx.orgId, item.id, novos, ctx.requestId);
       resultado.falhas.push({ referencia: item.id_externo, motivo: erro });
       continue;
+    }
+    // Só depois do update: antes dele, a linha ainda apontava para estes caminhos.
+    if (novos.length > 0) {
+      const sairam = (item.fotosAnteriores ?? []).filter((caminho) => !novos.includes(caminho));
+      if (sairam.length > 0) await apagarDoBucket(ctx.orgId, item.id, sairam, ctx.requestId);
     }
     resultado.atualizados.push(item.id_externo);
   }

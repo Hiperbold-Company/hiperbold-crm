@@ -40,6 +40,11 @@ const estado = vi.hoisted(() => ({
   moduloLigado: true,
   /** Fork: a empresa da sessão operante (`catalogoPorFeedLigado`). */
   empresaOperante: true,
+  /** O balde do rate limit (Redis) estourou para esta organização. */
+  limiteEstourado: false,
+  baldes: [] as string[],
+  /** O que o DELETE de `catalog_feed_sources` devolve (as linhas apagadas). */
+  fontesApagadas: [] as unknown[],
 }));
 
 /** Cliente de mentira: conta ESCRITAS e devolve as linhas combinadas na leitura. */
@@ -66,6 +71,9 @@ function cadeia(tabela: string) {
   passo.single = async () => ({ data: null, error: null });
   passo.maybeSingle = async () => ({ data: null, error: null });
   passo.then = (resolve: (v: unknown) => unknown) => {
+    if (tabela === "catalog_feed_sources") {
+      return Promise.resolve({ data: estado.fontesApagadas, error: null }).then(resolve);
+    }
     if (depois && estado.falhaNaProximaPagina) {
       return Promise.resolve({ data: null, error: { message: "page unavailable" } }).then(resolve);
     }
@@ -98,6 +106,13 @@ vi.mock("@/lib/catalogo/modulo-do-feed", () => ({
   catalogoPorFeedLigado: vi.fn(async () => estado.moduloLigado && estado.empresaOperante),
 }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
+// O contador do rate limit mora no Redis: a fronteira é trocada, a regra da rota não.
+vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({
+  checkRateLimit: vi.fn(async (balde: string, limit: number, window_sec: number) => {
+    estado.baldes.push(balde);
+    return { allowed: !estado.limiteEstourado, count: estado.limiteEstourado ? limit + 1 : 1, limit, window_sec };
+  }),
+}));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/catalogo/feed-remoto", () => ({ buscarFeedDaUrl: vi.fn() }));
 vi.mock("@/lib/catalogo/moeda-da-org", () => ({ moedaDaOrganizacao: vi.fn(async () => "BRL") }));
@@ -152,6 +167,9 @@ beforeEach(() => {
   estado.falhaNaProximaPagina = false;
   estado.moduloLigado = true;
   estado.empresaOperante = true;
+  estado.limiteEstourado = false;
+  estado.baldes = [];
+  estado.fontesApagadas = [];
   vi.mocked(createClient).mockResolvedValue(clienteFalso as never);
   vi.mocked(requireRole).mockResolvedValue({
     ok: true,
@@ -379,6 +397,111 @@ describe("POST /api/v1/products/feed — o teto proporcional", () => {
     const { POST } = await import("./route");
 
     const res = await POST(pedido({ itens: [{ id: "SKU-0", nome: "Item 0", preco: "1.000,00" }], dry_run: false }));
+
+    expect(res.status).toBe(422);
+    expect(estado.escritas).toEqual([]);
+  });
+});
+
+describe("POST /api/v1/products/feed — tetos da rodada (auditoria de 03/12)", () => {
+  it("rate limit por ORGANIZAÇÃO: estourado, 429 com Retry-After, sem buscar URL nem escrever", async () => {
+    estado.limiteEstourado = true;
+    const { POST } = await import("./route");
+
+    const res = await POST(pedido({ url: "https://revenda.example/feed.json" }));
+
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("3600");
+    expect(estado.baldes).toEqual([`catalog-feed:${ORG_ID}`]);
+    expect(vi.mocked(buscarFeedDaUrl)).not.toHaveBeenCalled();
+    expect(estado.escritas).toEqual([]);
+  });
+
+  it("o dry_run também conta no balde (ele também sai para a internet)", async () => {
+    vi.mocked(buscarFeedDaUrl).mockResolvedValue({ ok: true, texto: JSON.stringify(ITENS) });
+    const { POST } = await import("./route");
+
+    await POST(pedido({ url: "https://revenda.example/feed.json" }));
+
+    expect(estado.baldes).toHaveLength(1);
+  });
+
+  it("feed por `conteudo` acima do teto de itens é RECUSADO (422), nunca cortado, e nada é escrito", async () => {
+    const { POST, MAXIMO_DE_ITENS } = await import("./route");
+    const muitos = Array.from({ length: MAXIMO_DE_ITENS + 1 }, (_, i) => ({ id: `SKU-${i}`, nome: "X", preco: 1 }));
+
+    const res = await POST(pedido({ conteudo: JSON.stringify(muitos), dry_run: false }));
+
+    expect(res.status).toBe(422);
+    expect(estado.escritas).toEqual([]);
+  });
+});
+
+function pedidoDelete(corpo?: unknown): NextRequest {
+  return new NextRequest("http://localhost/api/v1/products/feed", {
+    method: "DELETE",
+    ...(corpo === undefined ? {} : { body: JSON.stringify(corpo), headers: { "content-type": "application/json" } }),
+  });
+}
+
+describe("DELETE /api/v1/products/feed — desligar o feed", () => {
+  it("gerente apaga a fonte DA PRÓPRIA organização, resolve o aviso e audita só o host", async () => {
+    const { audit } = await import("@/lib/audit");
+    estado.fontesApagadas = [{ id: "fonte-1", url: "https://loja.example/feed.json?token=SEGREDO" }];
+    const { DELETE } = await import("./route");
+
+    const res = await DELETE(pedidoDelete());
+
+    expect(res.status).toBe(200);
+    expect(estado.escritas.filter((e) => e.tabela === "catalog_feed_sources")).toEqual([
+      { tabela: "catalog_feed_sources", tipo: "delete", valor: undefined },
+    ]);
+    expect(estado.equais).toContainEqual(["organization_id", ORG_ID]);
+    // Nenhum produto muda.
+    expect(estado.escritas.filter((e) => e.tabela === "catalog_products")).toEqual([]);
+    expect(estado.escritas.some((e) => e.tabela === "agent_inbox_items" && e.tipo === "update")).toBe(true);
+    const entrada = vi.mocked(audit).mock.calls[0]![0];
+    expect(entrada).toMatchObject({ organizationId: ORG_ID, action: "catalog_feed_source.deleted", resourceId: "fonte-1" });
+    expect(JSON.stringify(entrada)).not.toContain("SEGREDO");
+  });
+
+  it("sem fonte cadastrada: 404 e nada auditado", async () => {
+    const { audit } = await import("@/lib/audit");
+    const { DELETE } = await import("./route");
+
+    const res = await DELETE(pedidoDelete());
+
+    expect(res.status).toBe(404);
+    expect(vi.mocked(audit)).not.toHaveBeenCalled();
+  });
+
+  it("sem papel `manager` responde 403 e não apaga", async () => {
+    vi.mocked(requireRole).mockResolvedValue({
+      ok: false,
+      response: new Response(JSON.stringify({ error: { code: "forbidden" } }), { status: 403 }),
+    } as never);
+    const { DELETE } = await import("./route");
+
+    const res = await DELETE(pedidoDelete());
+
+    expect(res.status).toBe(403);
+    expect(estado.escritas).toEqual([]);
+  });
+
+  it("módulo desligado: 404 antes de qualquer escrita", async () => {
+    estado.moduloLigado = false;
+    const { DELETE } = await import("./route");
+
+    const res = await DELETE(pedidoDelete());
+
+    expect(res.status).toBe(404);
+    expect(estado.escritas).toEqual([]);
+  });
+
+  it("Zod: corpo com campo (ex.: `organization_id`) é recusado com 422", async () => {
+    const { DELETE } = await import("./route");
+
+    const res = await DELETE(pedidoDelete({ organization_id: "outra" }));
 
     expect(res.status).toBe(422);
     expect(estado.escritas).toEqual([]);

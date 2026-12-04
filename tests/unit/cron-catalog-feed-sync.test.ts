@@ -34,6 +34,12 @@ const estado = vi.hoisted(() => ({
   empresasDesligadas: [] as string[],
   /** A leitura da camada por empresa falhou: falha fechada, ninguém processado. */
   leituraDaEmpresaFalhou: false,
+  /** Outra batida segura o advisory lock da rodada. */
+  travaOcupada: false,
+  /** Consultas SQL que o pool `pg` recebeu (a trava). */
+  sqlDaTrava: [] as string[],
+  /** Os `.order(coluna, opcoes)` de cada tabela. */
+  ordens: [] as { tabela: string; coluna: string; opcoes: unknown }[],
 }));
 
 function cadeia(tabela: string) {
@@ -46,9 +52,13 @@ function cadeia(tabela: string) {
     if (tabela === "catalog_feed_sources" && tipo === "select") estado.ordem.push("leitura:fontes");
     return passo;
   };
-  for (const verbo of ["select", "insert", "update", "delete", "upsert", "order", "in", "is", "not", "neq", "limit"]) {
+  for (const verbo of ["select", "insert", "update", "delete", "upsert", "in", "is", "not", "neq", "limit"]) {
     passo[verbo] = registrar(verbo);
   }
+  passo.order = (coluna: string, opcoes?: unknown) => {
+    estado.ordens.push({ tabela, coluna, opcoes });
+    return passo;
+  };
   passo.eq = () => passo;
   passo.gt = (_coluna: string, valor: string) => {
     depois = valor;
@@ -77,6 +87,18 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => clienteFalso }
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/catalogo/moeda-da-org", () => ({ moedaDaOrganizacao: vi.fn(async () => "BRL") }));
 vi.mock("@/lib/catalogo/feed-remoto", () => ({ buscarFeedDaUrl: vi.fn() }));
+// O pool `pg` da trava (advisory lock): a fronteira com o Postgres, não o código da trava.
+vi.mock("@/lib/agent-engine/db/request-pool", () => ({
+  getRequestPool: () => ({
+    connect: async () => ({
+      query: async (texto: string) => {
+        estado.sqlDaTrava.push(texto);
+        return { rows: [{ locked: !estado.travaOcupada }] };
+      },
+      release: () => undefined,
+    }),
+  }),
+}));
 vi.mock("@/lib/instalacao/modulos", () => ({
   // O TERCEIRO argumento é o que este arquivo passou a cobrar (#4871): sem ele,
   // a decisão é da instalação e a empresa que desligou continua sendo atendida.
@@ -120,6 +142,9 @@ beforeEach(() => {
   estado.moduloLigado = true;
   estado.empresasDesligadas = [];
   estado.leituraDaEmpresaFalhou = false;
+  estado.travaOcupada = false;
+  estado.sqlDaTrava = [];
+  estado.ordens = [];
   PisoOcioso.esquecerRetrato();
 });
 
@@ -323,7 +348,7 @@ describe("catalog-feed-sync — módulo `catalogo_por_feed` desligado", () => {
 
     expect(resultado).toHaveLength(1);
     expect(estado.ordem).toContain("leitura:fontes");
-    expect(vi.mocked(buscarFeedDaUrl)).toHaveBeenCalledWith(fonteCadastrada.url);
+    expect(vi.mocked(buscarFeedDaUrl)).toHaveBeenCalledWith(fonteCadastrada.url, expect.anything());
   });
 });
 
@@ -430,3 +455,92 @@ describe("catalog-feed-sync — o teto proporcional é FALHA da rodada", () => {
  * dela reescrito, a cada 2 h. Aqui as duas empresas estão na MESMA batida de
  * propósito: pular a desligada não pode custar a rodada da ligada.
  */
+
+describe("catalog-feed-sync — trava, ordem, orçamento e auditoria (auditoria de 03/12)", () => {
+  const fonte = {
+    id: "fonte-a",
+    organization_id: ORG_ID,
+    url: "https://revenda.example/feed.json",
+    formato: "json",
+    mapeamento: {},
+    falhas_seguidas: 0,
+  };
+
+  it("outra batida segura a trava: sai com `rodada_em_andamento`, sem ler fonte nem buscar feed", async () => {
+    estado.portaoOcioso = false;
+    estado.travaOcupada = true;
+    estado.fontes = [fonte];
+    vi.mocked(buscarFeedDaUrl).mockResolvedValue({ ok: true, texto: "[]" });
+    const { GET } = await import("@/app/api/v1/cron/catalog-feed-sync/route");
+
+    const dados = await dadosDe(await GET(pedido()));
+
+    expect(dados.pulado).toBe("rodada_em_andamento");
+    expect(estado.sqlDaTrava.some((q) => q.includes("pg_try_advisory_lock"))).toBe(true);
+    expect(estado.ordem).not.toContain("leitura:fontes");
+    expect(vi.mocked(buscarFeedDaUrl)).not.toHaveBeenCalled();
+    expect(estado.escritas).toEqual([]);
+  });
+
+  it("controle: trava livre, a rodada roda e a trava é solta no fim", async () => {
+    estado.portaoOcioso = false;
+    estado.fontes = [fonte];
+    vi.mocked(buscarFeedDaUrl).mockResolvedValue({ ok: true, texto: JSON.stringify([{ id: "SKU-1", nome: "Fone", preco: 10 }]) });
+    const { GET } = await import("@/app/api/v1/cron/catalog-feed-sync/route");
+
+    await GET(pedido());
+
+    expect(estado.ordem).toContain("leitura:fontes");
+    expect(estado.sqlDaTrava.some((q) => q.includes("pg_advisory_unlock"))).toBe(true);
+  });
+
+  it("as fontes são lidas da leitura mais antiga para a mais nova, nunca lida primeiro", async () => {
+    estado.portaoOcioso = false;
+    estado.fontes = [];
+    const { GET } = await import("@/app/api/v1/cron/catalog-feed-sync/route");
+
+    await GET(pedido());
+
+    expect(estado.ordens).toContainEqual({
+      tabela: "catalog_feed_sources",
+      coluna: "ultima_leitura_em",
+      opcoes: { ascending: true, nullsFirst: true },
+    });
+  });
+
+  it("auditoria por FONTE, com a organização da fonte, só quando a fonte mudou o catálogo", async () => {
+    const { audit } = await import("@/lib/audit");
+    estado.portaoOcioso = false;
+    const OUTRA = "33333333-3333-4333-8333-333333333333";
+    estado.fontes = [fonte, { ...fonte, id: "fonte-b", organization_id: OUTRA, url: "https://outra.example/f.json" }];
+    vi.mocked(buscarFeedDaUrl).mockImplementation(async (url: string) =>
+      url.includes("outra")
+        ? { ok: true, texto: JSON.stringify([{ id: "SKU-9", nome: "Cabo", preco: 5 }]) }
+        : { ok: false, motivo: "a origem respondeu 500" },
+    );
+    const { GET } = await import("@/app/api/v1/cron/catalog-feed-sync/route");
+
+    await GET(pedido());
+
+    const chamadas = vi.mocked(audit).mock.calls.map(([entrada]) => entrada);
+    expect(chamadas).toHaveLength(1);
+    expect(chamadas[0]).toMatchObject({
+      organizationId: OUTRA,
+      action: "catalog_products.synced_from_feed",
+      metadata: expect.objectContaining({ criados: 1 }),
+    });
+  });
+
+  it("sem tempo na batida: a fonte não é lida nem gravada, e volta como `pulada`", async () => {
+    estado.portaoOcioso = false;
+    estado.fontes = [fonte];
+    vi.mocked(buscarFeedDaUrl).mockResolvedValue({ ok: true, texto: "[]" });
+    const { sincronizarFontes } = await import("@/app/api/v1/cron/catalog-feed-sync/route");
+
+    const r = await sincronizarFontes(clienteFalso as never, { prazoDaBatida: 0 });
+
+    expect(r).toEqual([expect.objectContaining({ organization_id: ORG_ID, pulada: "sem_tempo_na_batida" })]);
+    expect(vi.mocked(buscarFeedDaUrl)).not.toHaveBeenCalled();
+    expect(estado.escritas.filter((e) => e.tabela === "catalog_feed_sources")).toEqual([]);
+  });
+});

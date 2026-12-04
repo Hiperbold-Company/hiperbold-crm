@@ -1,6 +1,6 @@
 import { MAXIMO_DE_FOTOS } from "@/lib/catalogo/fotos";
 import { parseCsv } from "@/lib/contacts/csv";
-import { precoParaCentavos } from "@/lib/schemas/produtos";
+import { precoParaCentavos, TAMANHO_MAXIMO_DA_DESCRICAO, TAMANHO_MAXIMO_DO_NOME } from "@/lib/schemas/produtos";
 
 /**
  * A FONTE DE CATÁLOGO SINCRONIZADA — o feed da revenda vira PLANO de rodada.
@@ -108,7 +108,14 @@ export interface ProdutoDoCatalogo {
   descricao: string | null;
   /** Nulo no produto de preço VARIÁVEL (`tipo_de_preco = 'variavel'`, fork). */
   preco_cents: number | null;
+  /** CAMINHOS no bucket. */
   fotos: readonly string[] | null;
+  /**
+   * As URLs do feed de onde vieram as `fotos`, na mesma ordem (migration 1141). É com ELA que o
+   * feed é comparado: o caminho no bucket nunca é igual à URL, e comparar os dois baixava toda
+   * foto de novo a cada rodada. Nulo = as fotos não vieram do feed (ou vieram antes da 1141).
+   */
+  fotos_origem?: readonly string[] | null;
   quantidade: number;
   ativo: boolean;
 }
@@ -140,6 +147,11 @@ export interface ProdutoParaAtualizar {
   campos: CamposDoProduto;
   /** Os nomes dos campos que mudaram — é o que a resposta mostra por item. */
   mudou: string[];
+  /**
+   * Os CAMINHOS que o produto tinha antes da rodada. Quando o feed troca as fotos, quem aplica
+   * apaga do bucket os que saíram — mas só DEPOIS de o update dar certo.
+   */
+  fotosAnteriores: readonly string[];
 }
 
 export interface ProdutoParaDesativar {
@@ -454,6 +466,16 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
       plano.errosPorItem.push({ referencia: idExterno, motivo: t("item sem nome do produto") });
       return;
     }
+    // Os mesmos tetos do cadastro (`lib/schemas/produtos.ts`). RECUSA, não corte: cortar gravaria
+    // um nome ou uma descrição que ninguém escreveu, e a próxima rodada veria "mudou" de novo. O
+    // item recusado já entrou em `vistosNoFeed`, então não é desativado por isso.
+    if (nome.length > TAMANHO_MAXIMO_DO_NOME) {
+      plano.errosPorItem.push({
+        referencia: idExterno,
+        motivo: t("o nome do produto passa de {n} caracteres").replace("{n}", String(TAMANHO_MAXIMO_DO_NOME)),
+      });
+      return;
+    }
 
     const precoBruto = textoNormalizado(campos.get("preco"));
     const preco_cents = precoParaCentavos(precoBruto);
@@ -484,6 +506,16 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
     }
 
     const descricao = textoNormalizado(campos.get("descricao"));
+    if (descricao.length > TAMANHO_MAXIMO_DA_DESCRICAO) {
+      plano.errosPorItem.push({
+        referencia: idExterno,
+        motivo: t("a descrição do produto passa de {n} caracteres").replace(
+          "{n}",
+          String(TAMANHO_MAXIMO_DA_DESCRICAO),
+        ),
+      });
+      return;
+    }
     const atual = porChave.get(chave);
 
     if (!atual) {
@@ -518,8 +550,16 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
       mudou.push("preco_cents");
     }
     if (fotos.fotos !== null) {
-      const atuais = atual.fotos ?? [];
-      const iguais = atuais.length === fotos.fotos.length && atuais.every((foto, i) => foto === fotos.fotos![i]);
+      // Contra a ORIGEM (as URLs que o feed mandou da última vez), nunca contra `fotos`, que são
+      // caminhos no bucket. A contagem de caminhos também tem de bater: se a tela mexeu nas fotos
+      // depois, a origem já não descreve o que o produto mostra.
+      const origem = atual.fotos_origem ?? null;
+      const caminhos = atual.fotos ?? [];
+      const iguais =
+        origem !== null &&
+        origem.length === fotos.fotos.length &&
+        caminhos.length === origem.length &&
+        origem.every((url, i) => url === fotos.fotos![i]);
       if (!iguais) {
         camposNovos.fotos = fotos.fotos;
         mudou.push("fotos");
@@ -548,6 +588,7 @@ export function planejarRodada(registros: readonly unknown[], opcoes: OpcoesDoPl
       id_externo: idExterno,
       campos: camposNovos,
       mudou,
+      fotosAnteriores: [...(atual.fotos ?? [])],
     });
 
   });

@@ -883,6 +883,8 @@ export const AUDIT_ACTIONS = [
   "catalog_product.imported",
   /** A rodada da fonte de catálogo por feed (migration 1140) — cria, atualiza e desativa em lote. */
   "catalog_products.synced_from_feed",
+  /** O gerente desligou e apagou a fonte do catálogo por feed (os produtos ficam). */
+  "catalog_feed_source.deleted",
   // As fotos do produto (migration 0390): subir uma, e reordenar/remover.
   "catalog_product.photo_added",
   "catalog_product.photos_updated",

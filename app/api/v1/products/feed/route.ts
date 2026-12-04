@@ -52,6 +52,22 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * `catalog_feed_sources` não tem grant para `authenticated` (a URL costuma levar
  * o token do sistema da revenda). A gravação da fonte é pelo service role, com o
  * `organization_id` da sessão — nunca do corpo.
+ *
+ * ─── Tetos da rodada ────────────────────────────────────────────────────────
+ *
+ * A rota sai para a internet (o feed e cada foto) dentro do mesmo processo que
+ * atende as conversas. Por isso: `MAXIMO_POR_HORA` rodadas por organização
+ * (inclusive o `dry_run`, que também busca a URL), `MAXIMO_DE_ITENS` para os
+ * três jeitos de entrada (acima dele a rodada é RECUSADA, nunca cortada: cortar
+ * faria o excedente parecer "saiu do feed" e ser desativado),
+ * `MAXIMO_DE_FOTOS_POR_RODADA` downloads e `PRAZO_DA_RODADA_MS` para a busca do
+ * feed e as fotos juntas. O que não coube fica adiado para a próxima rodada.
+ *
+ * ─── DELETE: desligar o feed ────────────────────────────────────────────────
+ *
+ * O gerente apaga a fonte (a URL com o token sai do banco) e o cron para de
+ * buscá-la. Nenhum produto é tocado: o que veio do feed continua no catálogo,
+ * como estava, e pode ser editado à mão.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -60,6 +76,7 @@ import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import {
   FORMATOS_DO_FEED,
   type FormatoDoFeed,
@@ -72,7 +89,7 @@ import { aplicarPlano, type BancoDoFeed, type CamposDoUpdate, type LinhaDoProdut
 import { buscarFeedDaUrl } from "@/lib/catalogo/feed-remoto";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { lerProdutosDoFeed } from "@/lib/catalogo/produtos-do-feed";
-import { REF_DO_AVISO } from "@/lib/catalogo/fonte-do-feed";
+import { REF_DO_AVISO, urlMascarada } from "@/lib/catalogo/fonte-do-feed";
 import { catalogoPorFeedInstalado, catalogoPorFeedLigado } from "@/lib/catalogo/modulo-do-feed";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -80,8 +97,18 @@ import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
 
-/** O teto de itens de UMA rodada — declarado no PR e coberto pelo schema. */
+/** O teto de itens de UMA rodada — vale para `itens`, `url` e `conteudo`. */
 export const MAXIMO_DE_ITENS = 5_000;
+
+/** Rodadas por organização por hora, `dry_run` incluído (ele também busca a URL). */
+export const MAXIMO_POR_HORA = 10;
+const JANELA_SEGUNDOS = 3600;
+
+/** Downloads de foto numa rodada pela tela; o resto fica para o cron ou a próxima rodada. */
+export const MAXIMO_DE_FOTOS_POR_RODADA = 100;
+
+/** A rodada inteira: a busca do feed e as fotos juntas. */
+export const PRAZO_DA_RODADA_MS = 90_000;
 
 /**
  * Campo do produto → chave do item no feed. Explicitamente listado (e não
@@ -144,6 +171,25 @@ export async function POST(req: NextRequest): Promise<Response> {
     return fail("not_found", "Not found", 404, { requestId });
   }
 
+  // Por organização, antes de ler o corpo: cada rodada pode sair para a internet.
+  const balde = await checkRateLimit(`catalog-feed:${orgId}`, MAXIMO_POR_HORA, JANELA_SEGUNDOS);
+  if (!balde.allowed) {
+    return fail(
+      "rate_limited",
+      t("Limite de leituras do feed nesta hora atingido. Tente de novo mais tarde."),
+      429,
+      {
+        requestId,
+        headers: {
+          "Retry-After": String(JANELA_SEGUNDOS),
+          "X-RateLimit-Limit": String(balde.limit),
+          "X-RateLimit-Remaining": String(Math.max(0, balde.limit - balde.count)),
+        },
+      },
+    );
+  }
+  const prazoFinal = Date.now() + PRAZO_DA_RODADA_MS;
+
   const parsed = corpoSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return fail("validation_failed", t("Dados inválidos."), 422, {
@@ -161,7 +207,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   } else {
     let conteudo = corpo.conteudo;
     if (corpo.url) {
-      const remoto = await buscarFeedDaUrl(corpo.url);
+      const remoto = await buscarFeedDaUrl(corpo.url, { sinal: AbortSignal.timeout(PRAZO_DA_RODADA_MS) });
       if (!remoto.ok) {
         // 422 e não 500: quem lê é quem integrou, e o endereço é dele.
         return fail("validation_failed", remoto.motivo, 422, { requestId, details: { url: [remoto.motivo] } });
@@ -173,6 +219,15 @@ export async function POST(req: NextRequest): Promise<Response> {
       return fail("validation_failed", leitura.motivo, 422, { requestId, details: { feed: [leitura.motivo] } });
     }
     registros = leitura.registros;
+  }
+
+  // Recusa, nunca corte: o item cortado pareceria "saiu do feed" e seria desativado.
+  if (registros.length > MAXIMO_DE_ITENS) {
+    const motivo = t("o feed passa de {n} itens — divida o catálogo ou fale com o suporte").replace(
+      "{n}",
+      String(MAXIMO_DE_ITENS),
+    );
+    return fail("validation_failed", motivo, 422, { requestId, details: { feed: [motivo] } });
   }
 
   const supabase = await createClient();
@@ -249,6 +304,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     moeda,
     t,
     requestId,
+    prazoFinal,
+    maximoDeFotos: MAXIMO_DE_FOTOS_POR_RODADA,
   });
 
   const resumoDaAplicacao = {
@@ -257,6 +314,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     atualizados: resultado.atualizados.length,
     desativados: resultado.desativados.length,
     falhas: resultado.falhas.length,
+    adiados: resultado.adiados.length,
   };
 
   // ─── A fonte fica gravada para o cron ─────────────────────────────────────
@@ -314,8 +372,90 @@ export async function POST(req: NextRequest): Promise<Response> {
         desativados: resultado.desativados,
         inalterados: plano.inalterados,
         erros: [...plano.errosPorItem, ...resultado.falhas],
+        adiados: resultado.adiados,
       },
     },
     { requestId },
   );
+}
+
+/** O DELETE não leva parâmetro: a fonte é UMA por organização, e a organização vem do cookie. */
+const corpoDoDeleteSchema = z.object({}).strict();
+
+/**
+ * DELETE /api/v1/products/feed — desliga e apaga a fonte desta organização.
+ *
+ * Mesma ordem de guardas do POST. Apaga só a linha de `catalog_feed_sources`
+ * (service role, filtrada pela organização do COOKIE); nenhum produto muda. O
+ * aviso de "não está sincronizando" da Central deixa de fazer sentido e é
+ * resolvido. A auditoria leva só o host: a URL inteira pode ter o token.
+ */
+export async function DELETE(req: NextRequest): Promise<Response> {
+  const requestId = randomUUID();
+  const admin = createAdminClient();
+
+  if (!(await catalogoPorFeedInstalado(admin))) {
+    return fail("not_found", "Not found", 404, { requestId });
+  }
+
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+
+  const authz = await requireRole("manager", { requestId, resource: "catalog_products" });
+  if (!authz.ok) return authz.response;
+  const t = (texto: string) => traduzir(texto, authz.user.idioma);
+  const orgId = authz.org.orgId;
+
+  if (!(await catalogoPorFeedLigado(admin, orgId))) {
+    return fail("not_found", "Not found", 404, { requestId });
+  }
+
+  const texto = await req.text().catch(() => "");
+  let bruto: unknown = {};
+  if (texto.trim() !== "") {
+    try {
+      bruto = JSON.parse(texto);
+    } catch {
+      bruto = null;
+    }
+  }
+  const parsed = corpoDoDeleteSchema.safeParse(bruto);
+  if (!parsed.success) {
+    return fail("validation_failed", t("Dados inválidos."), 422, {
+      requestId,
+      details: parsed.error.flatten().fieldErrors as Record<string, unknown>,
+    });
+  }
+
+  const { data, error } = await admin
+    .from("catalog_feed_sources")
+    .delete()
+    .eq("organization_id", orgId)
+    .select("id,url");
+  if (error) {
+    return fail("internal_error", t("Não foi possível desligar o feed."), 500, { requestId });
+  }
+  const removidas = (data ?? []) as { id: string; url: string }[];
+  if (removidas.length === 0) {
+    return fail("not_found", t("Nenhum feed cadastrado nesta empresa."), 404, { requestId });
+  }
+
+  await admin
+    .from("agent_inbox_items")
+    .update({ status: "resolved", resolved_at: new Date().toISOString() })
+    .eq("organization_id", orgId)
+    .eq("ref_kind", REF_DO_AVISO)
+    .eq("status", "open");
+
+  await audit({
+    organizationId: orgId,
+    actorUserId: authz.user.id,
+    action: "catalog_feed_source.deleted",
+    resourceType: "catalog_feed_sources",
+    resourceId: removidas[0]!.id,
+    requestId,
+    metadata: { host: urlMascarada(removidas[0]!.url) },
+  });
+
+  return ok({ removida: true }, { requestId });
 }

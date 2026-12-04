@@ -52,6 +52,18 @@
  * Auth: mesmo contrato dos demais crons (Bearer `INTERNAL_CRON_SECRET` |
  * `INTERNAL_SECRET`, fail-closed) — `lib/auth/cron-auth.ts`.
  *
+ * ─── Uma batida por vez, e com orçamento ────────────────────────────────────
+ *
+ * A batida inteira roda sob um advisory lock (`comTravaDaRodada`): se outra
+ * ainda está rodando, esta sai com `pulado: "rodada_em_andamento"`. Cada fonte
+ * tem prazo e teto de fotos próprios (`PRAZO_POR_FONTE_MS`,
+ * `MAXIMO_DE_FOTOS_POR_FONTE`; o que não coube fica adiado), e a batida tem o
+ * seu (`PRAZO_DA_BATIDA_MS`, abaixo do `-m 120` do agendador). As fontes são
+ * lidas da leitura mais antiga para a mais nova, então a que ficou de fora por
+ * falta de tempo é a primeira da batida seguinte.
+ *
+ * Auditoria: uma linha POR FONTE que mudou o catálogo, com a organização dela.
+ *
  * NOTA DE DEPLOY: o agendamento vive em `docker/scheduler/entrypoint.sh`
  * (serviço `scheduler` do compose), como os outros crons. Cadência de 2 em 2
  * horas: catálogo de revenda muda no ritmo do estoque, e preço errado por duas
@@ -72,6 +84,8 @@ import {
 } from "@/lib/catalogo/feed";
 import { aplicarPlano, type BancoDoFeed, type CamposDoUpdate, type LinhaDoProduto } from "@/lib/catalogo/feed-aplicacao";
 import { REF_DO_AVISO } from "@/lib/catalogo/fonte-do-feed";
+import { comTravaDaRodada } from "@/lib/catalogo/trava-da-rodada";
+import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
 import { buscarFeedDaUrl } from "@/lib/catalogo/feed-remoto";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { lerProdutosDoFeed } from "@/lib/catalogo/produtos-do-feed";
@@ -88,6 +102,15 @@ const MAXIMO_DE_FONTES = 200;
 
 /** Na 3ª rodada seguida sem conseguir ler o feed (6 h), abre aviso na Central. */
 export const LIMITE_DE_FALHAS = 3;
+
+/** Uma fonte: a busca do feed e as fotos juntas. */
+export const PRAZO_POR_FONTE_MS = 45_000;
+
+/** Downloads de foto por fonte numa batida; o resto fica adiado para a próxima. */
+export const MAXIMO_DE_FOTOS_POR_FONTE = 50;
+
+/** A batida inteira, abaixo do `-m 120` do agendador (`docker/scheduler/entrypoint.sh`). */
+export const PRAZO_DA_BATIDA_MS = 100_000;
 
 
 /**
@@ -115,7 +138,11 @@ export interface ResultadoDaFonte {
   desativados: number;
   inalterados: number;
   erros: number;
+  /** Itens que não couberam no orçamento da fonte; ficam para a próxima batida. */
+  adiados?: number;
   falhou?: string;
+  /** A fonte não foi lida nesta batida (sem tempo): nada gravado, ela é a primeira da próxima. */
+  pulada?: "sem_tempo_na_batida";
 }
 
 /**
@@ -127,7 +154,10 @@ export interface ResultadoDaFonte {
  */
 export async function sincronizarFontes(
   admin: ReturnType<typeof createAdminClient>,
+  opcoes: { requestId?: string; prazoDaBatida?: number } = {},
 ): Promise<ResultadoDaFonte[] | null> {
+  const requestId = opcoes.requestId ?? randomUUID();
+  const fimDaBatida = Date.now() + (opcoes.prazoDaBatida ?? PRAZO_DA_BATIDA_MS);
   // O TETO, antes de ler qualquer fonte. `null` = a INSTALAÇÃO não tem o módulo,
   // e a rodada inteira sai sem consultar nada. A exceção da empresa é perguntada
   // no laço, com o `organization_id` da própria fonte — o servidor é teto, a
@@ -138,6 +168,8 @@ export async function sincronizarFontes(
     .from("catalog_feed_sources")
     .select("id,organization_id,url,formato,mapeamento,falhas_seguidas")
     .eq("ativo", true)
+    // A mais antiga primeiro: a que ficou de fora (teto ou tempo) é a primeira da próxima batida.
+    .order("ultima_leitura_em", { ascending: true, nullsFirst: true })
     .limit(MAXIMO_DE_FONTES);
   if (error) throw new Error(`fonte_do_catalogo_leitura_falhou: ${error.message}`);
 
@@ -171,9 +203,18 @@ export async function sincronizarFontes(
       inalterados: 0,
       erros: 0,
     };
+    // Sem tempo na batida: nada é lido nem gravado — `ultima_leitura_em` fica como está, e a fonte
+    // é a primeira da próxima.
+    if (Date.now() >= fimDaBatida) {
+      resultados.push({ ...resumo, pulada: "sem_tempo_na_batida" });
+      continue;
+    }
+    const prazoFinal = Math.min(Date.now() + PRAZO_POR_FONTE_MS, fimDaBatida);
 
     try {
-      const remoto = await buscarFeedDaUrl(fonte.url);
+      const remoto = await buscarFeedDaUrl(fonte.url, {
+        sinal: AbortSignal.timeout(Math.max(0, prazoFinal - Date.now())),
+      });
       if (!remoto.ok) throw new Error(remoto.motivo);
 
       const leitura = lerFeed(remoto.texto, fonte.formato === "csv" ? "csv" : "json");
@@ -225,7 +266,9 @@ export async function sincronizarFontes(
         orgId: fonte.organization_id,
         moeda,
         t: (texto) => texto,
-        requestId: randomUUID(),
+        requestId,
+        prazoFinal,
+        maximoDeFotos: MAXIMO_DE_FOTOS_POR_FONTE,
       });
 
       Object.assign(resumo, {
@@ -234,6 +277,7 @@ export async function sincronizarFontes(
         desativados: aplicado.desativados.length,
         inalterados: contagem.inalterados,
         erros: contagem.erros + aplicado.falhas.length,
+        adiados: aplicado.adiados.length,
       });
 
       // O resumo é o que o operador olha quando o catálogo parece parado.
@@ -242,6 +286,25 @@ export async function sincronizarFontes(
         .update({ ultima_leitura_em: new Date().toISOString(), ultimo_resumo: resumo, falhas_seguidas: 0, ultimo_erro: null })
         .eq("organization_id", fonte.organization_id);
       if ((fonte.falhas_seguidas ?? 0) >= LIMITE_DE_FALHAS) await resolverAviso(admin, fonte);
+      // Uma linha por fonte que MUDOU o catálogo, na organização dela; rodada sem efeito não audita.
+      if (resumo.criados + resumo.atualizados + resumo.desativados > 0) {
+        void audit({
+          organizationId: fonte.organization_id,
+          action: "catalog_products.synced_from_feed",
+          resourceType: "catalog_products",
+          requestId,
+          bypassedRls: true,
+          metadata: {
+            origem: "cron",
+            criados: resumo.criados,
+            atualizados: resumo.atualizados,
+            desativados: resumo.desativados,
+            inalterados: resumo.inalterados,
+            erros: resumo.erros,
+            adiados: resumo.adiados ?? 0,
+          },
+        });
+      }
       resultados.push(resumo);
     } catch (erro) {
       // Fonte com defeito não desfaz as outras: registra e segue.
@@ -332,7 +395,9 @@ async function handler(req: NextRequest): Promise<Response> {
 
   try {
     const admin = createAdminClient();
-    const fontes = await sincronizarFontes(admin);
+    const rodada = await comTravaDaRodada(getRequestPool(), () => sincronizarFontes(admin, { requestId }));
+    if (rodada.ocupado) return ok({ pulado: "rodada_em_andamento" }, { requestId });
+    const fontes = rodada.valor;
     if (fontes === null) return ok({ pulado: "modulo_desligado" }, { requestId });
     const total = fontes.reduce(
       (soma, fonte) => ({
@@ -345,16 +410,8 @@ async function handler(req: NextRequest): Promise<Response> {
       { criados: 0, atualizados: 0, desativados: 0, inalterados: 0, erros: 0 },
     );
 
+    // A auditoria é por fonte, dentro de `sincronizarFontes`, com a organização de cada uma.
     logger.info("[catalog-feed-sync] concluído", { fontes: fontes.length, ...total, request_id: requestId });
-    if (total.criados + total.atualizados + total.desativados > 0) {
-      void audit({
-        action: "catalog_products.synced_from_feed",
-        resourceType: "catalog_products",
-        requestId,
-        bypassedRls: true,
-        metadata: { fontes: fontes.length, ...total },
-      });
-    }
 
     return ok({ fontes }, { requestId });
   } catch (erro) {

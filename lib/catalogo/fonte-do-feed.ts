@@ -68,8 +68,10 @@ export function urlMascarada(url: string): string {
 /**
  * A linha de `catalog_feed_sources` no formato da tela. A máscara mora AQUI,
  * no servidor, e não no componente: esconder no navegador ainda entregaria a
- * URL inteira no payload da página. A RLS segue deixando a empresa toda LER a
- * linha (decisão do contribuidor, mantida); o que muda é o que a tela entrega.
+ * URL inteira no payload da página. No fork a tabela é só do servidor
+ * (migration 1140: RLS ligada, nenhum grant para `anon` nem `authenticated`):
+ * ninguém lê a linha pela sessão, e a página a lê pelo service role, filtrando a
+ * organização — a máscara decide o que dessa leitura chega ao navegador.
  */
 export function fonteDoFeedNaTela(
   linha: {

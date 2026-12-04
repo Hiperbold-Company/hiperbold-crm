@@ -6294,6 +6294,7 @@ export type Database = {
           custo_cents: number | null;
           descricao: string | null;
           fotos: string[];
+          fotos_origem: string[] | null;
           id: string;
           id_externo: string | null;
           imagem_url: string | null;
@@ -6317,6 +6318,7 @@ export type Database = {
           custo_cents?: number | null;
           descricao?: string | null;
           fotos?: string[];
+          fotos_origem?: string[] | null;
           id?: string;
           id_externo?: string | null;
           imagem_url?: string | null;
@@ -6339,6 +6341,7 @@ export type Database = {
           custo_cents?: number | null;
           descricao?: string | null;
           fotos?: string[];
+          fotos_origem?: string[] | null;
           id?: string;
           id_externo?: string | null;
           imagem_url?: string | null;

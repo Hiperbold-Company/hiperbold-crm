@@ -1,7 +1,6 @@
 import "server-only";
 
-import { assertDestinoResolvidoSeguro } from "@/lib/automation/outbound-ip";
-import { assertSafeOutboundUrl } from "@/lib/automation/outbound-url";
+import { buscarNoDestinoDoFeed, conferirDestinoDoFeed, type RedeDoFeed } from "@/lib/catalogo/rede-do-feed";
 
 /**
  * BUSCAR O FEED DA REVENDA — de dentro da rede, com a URL escolhida por alguém.
@@ -12,13 +11,12 @@ import { assertSafeOutboundUrl } from "@/lib/automation/outbound-url";
  * a cada rodada. Sem guarda, "https://minha-loja.example/estoque.json" pode ser
  * `http://169.254.169.254/latest/meta-data/iam/security-credentials/` — o
  * endereço de metadados da instância, que entrega credencial de nuvem a quem
- * pedir. A guarda é a MESMA do webhook de saída (`call-webhook.ts`):
- * `assertSafeOutboundUrl` (esquema, https em produção, host literal privado) e
- * `assertDestinoResolvidoSeguro` (o IP RESOLVIDO, porque um hostname público
- * pode apontar para dentro). Não é `assertUrlDeMidiaSegura`: aquela abre uma
- * exceção para a URL assinada do próprio Storage, que existe para o gateway de
- * mídia e não tem por que valer para um feed que alguém cadastra. A janela
- * residual de DNS-rebinding é a declarada em `lib/automation/outbound-ip.ts`.
+ * pedir. A guarda e a conexão são as MESMAS do webhook de saída
+ * (`lib/catalogo/rede-do-feed.ts`): https sempre, o IP RESOLVIDO julgado e a
+ * conexão aberta nesse IP, sem segunda resolução de DNS. Não é
+ * `assertUrlDeMidiaSegura`: aquela abre uma exceção para a URL assinada do
+ * próprio Storage, que existe para o gateway de mídia e não tem por que valer
+ * para um feed que alguém cadastra.
  *
  * Redirecionamento é seguido À MÃO, uma casa por vez, com a guarda rodando de
  * novo em cada `Location` — `redirect: "follow"` deixaria o salto para o
@@ -45,6 +43,13 @@ const PRAZO_MS = 20_000;
 const MAXIMO_DE_SALTOS = 3;
 
 export type LeituraDoFeedRemoto = { ok: true; texto: string } | { ok: false; motivo: string };
+
+export interface OpcoesDaBuscaDoFeed {
+  /** O orçamento de quem chama (a rodada inteira); soma-se ao prazo próprio da busca. */
+  sinal?: AbortSignal;
+  /** Teste: troca a resolução e a rede. */
+  rede?: RedeDoFeed;
+}
 
 /**
  * Lê aos poucos e PARA ao passar do teto — `null` quando passou.
@@ -74,27 +79,36 @@ async function lerAteOTeto(resposta: Response): Promise<string | null> {
  * fazer com a falha (a rota responde 422; o cron registra e vai para a próxima
  * fonte).
  */
-export async function buscarFeedDaUrl(url: string): Promise<LeituraDoFeedRemoto> {
+export async function buscarFeedDaUrl(
+  url: string,
+  opcoes: OpcoesDaBuscaDoFeed = {},
+): Promise<LeituraDoFeedRemoto> {
   let destino = url;
-  const prazo = AbortSignal.timeout(PRAZO_MS);
+  const proprio = AbortSignal.timeout(PRAZO_MS);
+  const prazo = opcoes.sinal ? AbortSignal.any([proprio, opcoes.sinal]) : proprio;
   for (let salto = 0; salto <= MAXIMO_DE_SALTOS; salto += 1) {
+    let enderecos: string[];
     try {
-      assertSafeOutboundUrl(destino);
-      await assertDestinoResolvidoSeguro(new URL(destino).hostname);
+      enderecos = await conferirDestinoDoFeed(destino, opcoes.rede);
     } catch {
       return {
         ok: false,
-        motivo: "o endereço do feed não é permitido — use uma URL http(s) pública",
+        motivo: "o endereço do feed não é permitido — use uma URL https pública",
       };
     }
 
     let resposta: Response;
     try {
-      resposta = await fetch(destino, {
-        redirect: "manual",
-        signal: prazo,
-        headers: { accept: "application/json, text/csv;q=0.9, */*;q=0.5" },
-      });
+      resposta = await buscarNoDestinoDoFeed(
+        destino,
+        {
+          method: "GET",
+          signal: prazo,
+          headers: { accept: "application/json, text/csv;q=0.9, */*;q=0.5" },
+        },
+        enderecos,
+        opcoes.rede,
+      );
     } catch (erro) {
       const detalhe = erro instanceof Error ? erro.message : String(erro);
       return { ok: false, motivo: `não foi possível buscar o feed (${detalhe.slice(0, 200)})` };
@@ -104,8 +118,14 @@ export async function buscarFeedDaUrl(url: string): Promise<LeituraDoFeedRemoto>
     // de qualquer requisição ao endereço novo.
     if (resposta.status >= 300 && resposta.status < 400) {
       const local = resposta.headers.get("location");
+      await resposta.body?.cancel().catch(() => undefined);
       if (!local) return { ok: false, motivo: `a origem respondeu ${resposta.status} sem destino` };
-      destino = new URL(local, destino).toString();
+      // `new URL` lança com `Location` torto: a promessa "nunca lança" vale aqui também.
+      try {
+        destino = new URL(local, destino).toString();
+      } catch {
+        return { ok: false, motivo: "a origem redirecionou para um endereço inválido" };
+      }
       continue;
     }
 

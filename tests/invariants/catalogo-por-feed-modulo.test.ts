@@ -10,6 +10,9 @@
  *     controle positivo (o banco tem a linha) impede o zero por ausência de fixture.
  *  3. O casamento no núcleo: `catalog_products.id_externo` existe sem o módulo, e o índice único
  *     parcial recusa o mesmo id externo duas vezes na MESMA organização, aceita em outra e ignora nulo.
+ *  4. A origem das fotos (migration 1141): `catalog_products.fotos_origem` existe sem o módulo, o
+ *     gerente a grava pela sessão junto de `fotos` (grant por coluna da 1068 recalculado), e o custo
+ *     continua fora do alcance de `authenticated`.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -95,5 +98,49 @@ describe("catalog_products.id_externo (núcleo)", () => {
         `update public.catalog_products set id_externo = 'EXT-1b' where organization_id = '${GOV_ORG}' and codigo = 'feed-a'`,
       ),
     ).toBe(1);
+  });
+});
+
+describe("catalog_products.fotos_origem (núcleo, migration 1141)", () => {
+  it("a coluna existe, é text[] e aceita nulo", () => {
+    expect(
+      lastLine(
+        sql(`select data_type || ':' || is_nullable from information_schema.columns
+              where table_schema = 'public' and table_name = 'catalog_products' and column_name = 'fotos_origem';`),
+      ),
+    ).toBe("ARRAY:YES");
+  });
+
+  it("authenticated tem select, insert e update na coluna nova, e o custo segue de fora", () => {
+    expect(
+      lastLine(
+        sql(`select count(*) from (values ('SELECT'), ('INSERT'), ('UPDATE')) p(priv)
+              where has_column_privilege('authenticated', 'public.catalog_products', 'fotos_origem', p.priv);`),
+      ),
+    ).toBe("3");
+    expect(
+      lastLine(
+        sql(`select count(*) from (values ('SELECT'), ('INSERT'), ('UPDATE')) p(priv)
+              where has_column_privilege('authenticated', 'public.catalog_products', 'custo_cents', p.priv);`),
+      ),
+    ).toBe("0");
+  });
+
+  it("o gerente grava fotos e fotos_origem juntos pela sessão, como a rota do feed", () => {
+    seedGov();
+    sql(`insert into public.catalog_products (organization_id, codigo, nome, preco_cents, id_externo)
+           values ('${GOV_ORG}', 'feed-fotos', 'F', 100, 'EXT-FOTOS') on conflict do nothing;`);
+    expect(
+      writeCountAs(
+        GOV_MANAGER,
+        `update public.catalog_products
+            set fotos = array['${GOV_ORG}/00000000-0000-4000-8000-000000000001/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg'],
+                fotos_origem = array['https://cdn.revenda.example/f.jpg']
+          where organization_id = '${GOV_ORG}' and codigo = 'feed-fotos'`,
+      ),
+    ).toBe(1);
+    expect(
+      lastLine(sql(`select fotos_origem[1] from public.catalog_products where organization_id = '${GOV_ORG}' and codigo = 'feed-fotos';`)),
+    ).toBe("https://cdn.revenda.example/f.jpg");
   });
 });

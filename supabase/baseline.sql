@@ -116361,6 +116361,23 @@ end $reaplicar$;
 
 notify pgrst, 'reload schema';
 
+-- ---- catálogo por feed: a origem das fotos (migration 1141) ----
+-- Espelho da migration 20261204180000_1141_catalogo_feed_origem_das_fotos.sql. Não cria função; fica
+-- logo depois do bloco da 1140, antes da VARREDURA anon, junto do resto do catálogo por feed.
+-- `fotos` guarda caminhos no bucket e o feed traz URLs: sem a origem, toda foto era baixada de novo
+-- a cada rodada. Nulo = fotos que não vieram do feed.
+alter table public.catalog_products
+  add column if not exists fotos_origem text[];
+
+comment on column public.catalog_products.fotos_origem is
+  'URLs do feed de onde vieram as fotos, na mesma ordem de `fotos` (catálogo por feed, migration 1141). A sincronização compara o feed com esta coluna, não com os caminhos do bucket. Nulo = fotos que não vieram do feed.';
+
+-- A coluna nova só chega a `authenticated` recalculando o grant por coluna (1068). A chamada da
+-- 1068 no fim do arquivo também a alcança; esta deixa o bloco correto sozinho.
+select public.fn_catalogo_custo_so_para_gerente();
+
+notify pgrst, 'reload schema';
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria
