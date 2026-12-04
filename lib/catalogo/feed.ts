@@ -333,6 +333,17 @@ function quantidadeDoItem(valor: unknown): { ok: true; quantidade: number | null
   return { ok: true, quantidade: numero };
 }
 
+/** O teto de itens de UMA rodada — vale para `itens`, `url`, `conteudo` e para o cron. */
+export const MAXIMO_DE_ITENS = 5_000;
+
+/** A recusa de "itens demais": a mesma frase na rota, no cron e na leitura. */
+export function motivoDeItensDemais(t: Tradutor = semTraducao): string {
+  return t("o feed passa de {n} itens — divida o catálogo ou fale com o suporte").replace(
+    "{n}",
+    String(MAXIMO_DE_ITENS),
+  );
+}
+
 export type LeituraDoFeed =
   | { ok: true; registros: Record<string, unknown>[]; formato: FormatoDoFeed }
   | { ok: false; motivo: string };
@@ -364,12 +375,16 @@ export function lerFeed(conteudo: string, formato: FormatoDoFeed): LeituraDoFeed
     } catch {
       return { ok: false, motivo: "O feed não é um JSON válido." };
     }
-    if (Array.isArray(corpo)) return { ok: true, registros: corpo as Record<string, unknown>[], formato };
+    if (Array.isArray(corpo)) {
+      if (corpo.length > MAXIMO_DE_ITENS) return { ok: false, motivo: motivoDeItensDemais() };
+      return { ok: true, registros: corpo as Record<string, unknown>[], formato };
+    }
     if (corpo !== null && typeof corpo === "object") {
       const envelope = corpo as Record<string, unknown>;
       for (const chave of ENVELOPES) {
         const lista = envelope[chave];
         if (Array.isArray(lista)) {
+          if (lista.length > MAXIMO_DE_ITENS) return { ok: false, motivo: motivoDeItensDemais() };
           return { ok: true, registros: lista as Record<string, unknown>[], formato };
         }
       }
@@ -383,6 +398,9 @@ export function lerFeed(conteudo: string, formato: FormatoDoFeed): LeituraDoFeed
   const linhas = parseCsv(texto).filter((linha) => linha.some((celula) => celula.trim() !== ""));
   if (linhas.length === 0) return { ok: false, motivo: "O feed está vazio." };
   if (linhas.length === 1) return { ok: false, motivo: "O CSV do feed só tem o cabeçalho." };
+
+  // Recusa cedo: nenhum objeto de registro é montado para um feed acima do teto.
+  if (linhas.length - 1 > MAXIMO_DE_ITENS) return { ok: false, motivo: motivoDeItensDemais() };
 
   const cabecalho = linhas[0]!;
   const registros: Record<string, unknown>[] = [];

@@ -106,6 +106,7 @@ export const O_QUE_FICA = {
   checkpoints: "o resumo que a máquina fez da conversa com ele (LGPD art. 20)",
   mcp_pedidos_de_acesso: "os links de autorização gerados para ele acessar sistemas externos, e quando foram usados",
   mcp_acessos: "os sistemas externos que ele autorizou o agente a acessar, com os escopos e as datas (nunca o token)",
+  enriquecimentos: "os dados da empresa dele que o CRM colheu no site ou numa busca, com a fonte e a data",
   appointments: "os compromissos dele, com o link da reunião e a anotação que o PDF já imprime",
   sales: "as compras dele e por que foram canceladas ou estornadas",
   proposals: "as propostas comerciais enviadas a ele",

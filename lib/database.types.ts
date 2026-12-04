@@ -7758,6 +7758,64 @@ export type Database = {
           },
         ];
       };
+      contact_enrichments: {
+        Row: {
+          coletado_em: string;
+          contact_id: string;
+          created_at: string;
+          custo_tokens: number;
+          dados: NonNullable<Json>;
+          fonte: string;
+          id: string;
+          organization_id: string;
+          provedor: string | null;
+          tentativa_em: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          coletado_em?: string;
+          contact_id: string;
+          created_at?: string;
+          custo_tokens?: number;
+          dados?: NonNullable<Json>;
+          fonte: string;
+          id?: string;
+          organization_id: string;
+          provedor?: string | null;
+          tentativa_em?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          coletado_em?: string;
+          contact_id?: string;
+          created_at?: string;
+          custo_tokens?: number;
+          dados?: NonNullable<Json>;
+          fonte?: string;
+          id?: string;
+          organization_id?: string;
+          provedor?: string | null;
+          tentativa_em?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "contact_enrichments_contact_id_fkey";
+            columns: ["contact_id"];
+            isOneToOne: false;
+            referencedRelation: "contacts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "contact_enrichments_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       contact_phones: {
         Row: {
           contact_id: string;
@@ -18474,6 +18532,17 @@ export type Database = {
       fn_configurar_pre_go_live_canal: {
         Args: { p_canal: string; p_modo: string; p_numeros: string[]; p_org: string };
         Returns: number;
+      };
+      fn_contact_enrichment_gravar: {
+        Args: {
+          p_contact_id: string;
+          p_custo_tokens: number;
+          p_dados: Json;
+          p_fonte: string;
+          p_organization_id: string;
+          p_provedor: string | null;
+        };
+        Returns: string | null;
       };
       fn_contar_eventos_manuais_do_funil: {
         Args: { p_organization_id: string; p_pipeline_id: string };

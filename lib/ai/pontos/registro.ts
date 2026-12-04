@@ -763,6 +763,18 @@ export const PONTOS_DE_IA: readonly PontoDeIa[] = [
     registraEm: "llm_calls",
   },
   {
+    id: "enriquecimento_de_contato",
+    rotulo: "Resumir a empresa do contato",
+    oQueFaz:
+      "Lê o trecho público do site da empresa do contato e escreve um resumo curto (o que faz, setor e cidade) para o bloco \"Sobre a empresa\" da conversa, quando alguém clica em \"Buscar dados da empresa\".",
+    papel: "entender",
+    exige: {},
+    emissor: "lib/enriquecimento/resumo.ts",
+    sintomaDeFalha:
+      "O bloco \"Sobre a empresa\" mostra site, redes e telefone, mas sem a descrição do que a empresa faz.",
+    registraEm: "llm_calls",
+  },
+  {
     id: "contagem_de_tokens",
     rotulo: "Medir o tamanho do contexto",
     oQueFaz:

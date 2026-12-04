@@ -107,6 +107,15 @@ export type PecaDoChat =
   | "carteira-linha"
   | "carteira-salvar"
   | "empresa"
+  // buscar dados da empresa (enriquecimento de leads)
+  | "empresa-vazio"
+  | "empresa-buscar"
+  | "empresa-carregando"
+  | "empresa-aviso"
+  | "empresa-aviso-acao"
+  | "empresa-rodape"
+  | "empresa-fonte"
+  | "empresa-atualizar"
   | "contato-painel"
   | "contato-painel-link"
   | "vazio";

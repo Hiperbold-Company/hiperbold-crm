@@ -203,6 +203,19 @@ export interface LeadFieldProposalRow {
  * e o que se apaga a pedido do titular é o que se entrega a pedido dele.
  */
 /**
+ * Os dados da empresa colhidos para o contato pelo "Buscar dados da empresa"
+ * (`contact_enrichments`, migration 1150). A anonimização APAGA o registro, então
+ * ele entra no arquivo: o que se apaga a pedido do titular é o que se entrega a pedido dele.
+ */
+export interface EnriquecimentoRow {
+  fonte: string;
+  dados: unknown;
+  coletado_em: string;
+  tentativa_em: string | null;
+  provedor: string | null;
+}
+
+/**
  * Os acessos que o titular deu a servidores MCP externos (OAuth por contato,
  * migration 9095): os pedidos de autorização (apagados na anonimização) e as
  * credenciais. Entra o QUE ele autorizou, a quem e quando — nunca o token, o
@@ -764,6 +777,8 @@ export interface ExportPayload {
   /** Opcionais: payload gerado antes da 9095 não os tem. */
   mcp_pedidos_de_acesso?: AcessoMcpRow[];
   mcp_acessos?: AcessoMcpRow[];
+  /** Opcional: payload gerado antes da 1150 não o tem. */
+  enriquecimentos?: EnriquecimentoRow[];
   appointments: AppointmentRow[];
   sales: SaleRow[];
   proposals: ProposalRow[];
@@ -1747,6 +1762,25 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     } else if (data) {
       conferirTeto("checkpoints", data, 500);
       checkpoints = data;
+    }
+  }
+
+  // Dados da empresa colhidos para o contato (1150) — a anonimização apaga, o export entrega.
+  let enriquecimentos: EnriquecimentoRow[] = [];
+  if (contactId) {
+    const { data, error } = await admin
+      .from("contact_enrichments")
+      .select("fonte, dados, coletado_em, tentativa_em, provedor")
+      .eq("organization_id", organizationId)
+      .eq("contact_id", contactId)
+      .limit(10);
+    if (error) {
+      logger.warn("[lgpd-export-worker] contact_enrichments load failed", {
+        request_id: requestId,
+        error: error.message,
+      });
+    } else if (data) {
+      enriquecimentos = data as EnriquecimentoRow[];
     }
   }
 
@@ -2834,6 +2868,8 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     checkpoints,
     mcp_pedidos_de_acesso: mcpPedidos,
     mcp_acessos: mcpAcessos,
+    // Só aparece quando há registro: o arquivo de quem nunca teve enriquecimento é o de antes.
+    ...(enriquecimentos.length > 0 ? { enriquecimentos } : {}),
     appointments,
     sales,
     proposals,

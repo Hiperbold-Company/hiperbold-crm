@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { requireRole } from "@/lib/auth/require-role";
+import { MAXIMO_DE_ITENS } from "@/lib/catalogo/feed";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { buscarFeedDaUrl } from "@/lib/catalogo/feed-remoto";
 import { createClient } from "@/lib/supabase/server";
@@ -426,8 +427,32 @@ describe("POST /api/v1/products/feed — tetos da rodada (auditoria de 03/12)", 
     expect(estado.baldes).toHaveLength(1);
   });
 
+  it("fonte salva por URL: a auditoria leva o host (nunca a URL inteira) e `fonte_salva`", async () => {
+    const { audit } = await import("@/lib/audit");
+    vi.mocked(buscarFeedDaUrl).mockResolvedValue({ ok: true, texto: JSON.stringify(ITENS) });
+    const { POST } = await import("./route");
+
+    const res = await POST(pedido({ url: "https://revenda.example/feed.json?token=SEGREDO", dry_run: false }));
+
+    expect(res.status).toBe(200);
+    const entrada = vi.mocked(audit).mock.calls.at(-1)![0];
+    expect(entrada.metadata).toMatchObject({ host: "revenda.example/••••", fonte_salva: true });
+    expect(JSON.stringify(entrada)).not.toContain("SEGREDO");
+  });
+
+  it("sem fonte salva (conteudo): a auditoria não leva host nem fonte_salva", async () => {
+    const { audit } = await import("@/lib/audit");
+    const { POST } = await import("./route");
+
+    await POST(pedido({ conteudo: JSON.stringify(ITENS), dry_run: false }));
+
+    const entrada = vi.mocked(audit).mock.calls.at(-1)![0];
+    expect(entrada.metadata).not.toHaveProperty("host");
+    expect(entrada.metadata).not.toHaveProperty("fonte_salva");
+  });
+
   it("feed por `conteudo` acima do teto de itens é RECUSADO (422), nunca cortado, e nada é escrito", async () => {
-    const { POST, MAXIMO_DE_ITENS } = await import("./route");
+    const { POST } = await import("./route");
     const muitos = Array.from({ length: MAXIMO_DE_ITENS + 1 }, (_, i) => ({ id: `SKU-${i}`, nome: "X", preco: 1 }));
 
     const res = await POST(pedido({ conteudo: JSON.stringify(muitos), dry_run: false }));

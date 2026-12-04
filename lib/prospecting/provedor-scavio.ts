@@ -43,7 +43,7 @@
 import { IDIOMA_PADRAO, IDIOMAS, type Idioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
 
-import { ProspectingError, type OpcoesDaBusca } from "./provider";
+import { ProspectingError, sinalComPrazo, type OpcoesDaBusca, type OpcoesDaLeitura } from "./provider";
 import type { DadosDaExecucao, ProvedorDeBusca } from "./provedor";
 import type { SearchInput } from "./schema";
 
@@ -123,7 +123,7 @@ function conferirFormato(chave: string): string {
 }
 
 /** Falha de rede ou de servidor é 502, com as MESMAS frases da Apify em `provider.ts`. */
-async function pedir(chave: string, caminho: string, corpo?: unknown): Promise<unknown> {
+async function pedir(chave: string, caminho: string, corpo?: unknown, sinal?: AbortSignal): Promise<unknown> {
   const autorizada = conferirFormato(chave);
   let resposta: Response;
   try {
@@ -133,7 +133,7 @@ async function pedir(chave: string, caminho: string, corpo?: unknown): Promise<u
       cache: "no-store",
       headers: { Authorization: `Bearer ${autorizada}`, "Content-Type": "application/json" },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: sinalComPrazo(TIMEOUT_MS, sinal),
     });
   } catch {
     throw new ProspectingError("A Scavio não respondeu. A próxima rodada tentará novamente.", 502);
@@ -203,7 +203,11 @@ function lugaresDaPagina(corpo: unknown): Record<string, unknown>[] {
  * que já veio: repetir tudo gastaria de novo as páginas que deram certo, e a
  * tela já avisa que a quantidade encontrada pode ser menor que o limite.
  */
-async function buscar(chave: string, carga: BuscaCodificada): Promise<Record<string, unknown>[]> {
+async function buscar(
+  chave: string,
+  carga: BuscaCodificada,
+  sinal?: AbortSignal,
+): Promise<Record<string, unknown>[]> {
   const idioma = carga.idioma ?? IDIOMA_PADRAO;
   const query = `${carga.niche} ${CONECTIVO[idioma]} ${carga.location}`;
   const vistos = new Set<string>();
@@ -211,7 +215,7 @@ async function buscar(chave: string, carga: BuscaCodificada): Promise<Record<str
   for (let start = 0; itens.length < carga.limit; start += POR_PAGINA) {
     let corpo: unknown;
     try {
-      corpo = await pedir(chave, "/api/v2/google/maps/search", { query, hl: idioma, start });
+      corpo = await pedir(chave, "/api/v2/google/maps/search", { query, hl: idioma, start }, sinal);
     } catch (error) {
       if (start === 0) throw error;
       logger.warn("[prospecting] página da Scavio falhou; a busca fica com o que já veio", {
@@ -251,9 +255,14 @@ export const provedorScavio: ProvedorDeBusca = {
     // em vez de um número inventado.
     return { id, status: "SUCCEEDED", defaultDatasetId: id };
   },
-  async readResults(chave, dataset: string, limit: number): Promise<Record<string, unknown>[]> {
+  async readResults(
+    chave,
+    dataset: string,
+    limit: number,
+    opcoes: OpcoesDaLeitura = {},
+  ): Promise<Record<string, unknown>[]> {
     const carga = decodificar(dataset);
-    return buscar(chave, { ...carga, limit: Math.min(limit, carga.limit, 100) });
+    return buscar(chave, { ...carga, limit: Math.min(limit, carga.limit, 100) }, opcoes.sinal);
   },
 };
 
