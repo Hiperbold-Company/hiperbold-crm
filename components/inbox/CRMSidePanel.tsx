@@ -1033,6 +1033,11 @@ export function CRMSidePanel({
     }
   }, [leadDialogOpen, defaultPipeline.isError, t]);
 
+  // A escolha de negócio é do contato: outra conversa começa sem escolha.
+  useEffect(() => {
+    setLeadAtivoId(null);
+  }, [contactId]);
+
   useEffect(() => {
     if (!contactId) {
       setLeads(null);
@@ -1167,7 +1172,15 @@ export function CRMSidePanel({
    * pode ter vários negócios); sem escolha, o primeiro da lista, que é o que
    * `InboxLeadEditor` mostra como ativo.
    */
-  const negocioAtivoId = leadAtivoId ?? leads?.[0]?.id ?? null;
+  // Só vale um negócio que é DESTE contato: o painel fica montado ao trocar de conversa, e
+  // `leadAtivoId`/`leads` do contato anterior ainda podem estar aqui até o resumo novo chegar.
+  // Sem isto, "Registrar evento" e a tarefa gravavam no negócio da conversa anterior.
+  const resumoEhDesteContato = !!contactId && summaryContactId === contactId;
+  const negocioAtivoId = !resumoEhDesteContato
+    ? null
+    : leadAtivoId && leads?.some((l) => l.id === leadAtivoId)
+      ? leadAtivoId
+      : (leads?.[0]?.id ?? null);
   /**
    * O negócio ATIVO, a LINHA (não só o id): os atalhos do card (#3487) precisam
    * do `custom_fields` dele para `{{erp_id}}` e afins. Mesma escolha do
@@ -1667,9 +1680,9 @@ export function CRMSidePanel({
           <h3 className="text-xs font-semibold text-text">
             {t("Histórico")}
           </h3>
-          {podeRegistrarEvento && negocioAtivoId && (
+          {podeRegistrarEvento && !readonly && negocioAtivoId && (
             <div className="mt-2">
-              <RegistrarEvento leadId={negocioAtivoId} onRegistrado={() => setTentativa((n) => n + 1)} />
+              <RegistrarEvento key={negocioAtivoId} leadId={negocioAtivoId} onRegistrado={() => setTentativa((n) => n + 1)} />
             </div>
           )}
           {sectionsLoading ? (

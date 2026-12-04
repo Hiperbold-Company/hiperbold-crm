@@ -26282,9 +26282,9 @@ export const DICIONARIO: Traducoes = {
     {
       es: "Esta conversación ya está en el conocimiento del agente. Marcarla de nuevo no cambia nada: sus mensajes nuevos no vuelven a entrar.",
     },
-  "Ela já entrou no conhecimento do agente. Retirar a marcação não apaga o que ele já aprendeu com ela.":
+  "Ela já entrou no conhecimento do agente. Retirar a marcação tira do conhecimento o que ele aprendeu com ela.":
     {
-      es: "Ya entró en el conocimiento del agente. Quitar la marca no borra lo que ya aprendió con ella.",
+      es: "Ya entró en el conocimiento del agente. Quitar la marca saca del conocimiento lo que aprendió con ella.",
     },
   "Ela ainda não entrou no conhecimento do agente e deixa de entrar na próxima rodada noturna.": {
     es: "Todavía no entró en el conocimiento del agente y deja de entrar en la próxima ronda nocturna.",

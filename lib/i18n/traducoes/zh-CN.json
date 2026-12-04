@@ -6060,7 +6060,7 @@
   "Conversa marcada. Ela entra no conhecimento do agente na próxima rodada noturna.": "对话已标记。它将在下一次夜间批处理中加入智能体的知识库。",
   "Ela entra no conhecimento do agente na próxima rodada noturna, sem dados pessoais: nomes, telefones, e-mails, CPF e CEP são removidos antes.": "它将在下一次夜间批处理中加入智能体的知识库，不含个人数据：姓名、电话、邮箱、CPF 和 CEP 会事先移除。",
   "Esta conversa já está no conhecimento do agente. Marcar de novo não muda nada: mensagens novas dela não entram outra vez.": "此对话已在智能体的知识库中。再次标记不会有任何变化：它的新消息不会再次加入。",
-  "Ela já entrou no conhecimento do agente. Retirar a marcação não apaga o que ele já aprendeu com ela.": "它已加入智能体的知识库。取消标记不会删除智能体已从中学到的内容。",
+  "Ela já entrou no conhecimento do agente. Retirar a marcação tira do conhecimento o que ele aprendeu com ela.": "它已加入智能体的知识库。取消标记会把从中学到的内容移出知识库。",
   "Ela ainda não entrou no conhecimento do agente e deixa de entrar na próxima rodada noturna.": "它尚未加入智能体的知识库，下一次夜间批处理将不再加入。",
   "Só uma conversa encerrada pode ensinar o agente. Encerre a conversa e marque de novo.": "只有已结束的对话才能用于训练智能体。请先结束对话，再重新标记。",
   "Adicionar tag ao negócio": "为商机添加标签",

@@ -1,4 +1,5 @@
 "use client";
+import { conversaPodeEnsinar } from "@/lib/ai/rag/conversa-que-ensina";
 import { ehAFila } from "@/lib/inbox/comando-da-conversa";
 import { useEffect, useMemo } from "react";
 import { useT } from "@/hooks/i18n/useT";
@@ -273,7 +274,13 @@ export function ConversationList({
             automaticoDaOrg={automaticoDaOrg.data}
             selecionado={selecionados?.has(c.id)}
             onAlternarSelecao={onAlternarSelecao}
-            onAlternarExemplo={podeMarcarExemplo ? alternarExemplo : undefined}
+            // Só conversa encerrada pode ser marcada (a rota recusa a aberta com 409); a já
+            // marcada mantém a estrela para poder ser desmarcada.
+            onAlternarExemplo={
+              podeMarcarExemplo && (conversaPodeEnsinar(c.status) || Boolean(c.usable_for_rag))
+                ? alternarExemplo
+                : undefined
+            }
           />
         ))}
         {q.hasNextPage && (
