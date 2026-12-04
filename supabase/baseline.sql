@@ -116274,9 +116274,10 @@ reset lock_timeout;
 -- enxerga, e com vários secundários a escolha da entrada era arbitrária.
 --
 -- A correção. Por finalidade, entre o principal e os secundários, a recusa vence: entrada com
--- `declined_at` primeiro, depois a do principal, depois a de data mais antiga (`declined_at` ou
--- `revoked_at`, texto não vazio, comparados como texto). `declined_at: false` não é recusa, como no
--- produto. A entrada herdada chega com `granted_at` nulo: concessão nunca é herdada nem vence recusa.
+-- `declined_at` primeiro, depois a de data mais antiga (a data da primeira recusa; só datas em texto,
+-- comparadas como texto), e o principal só desempata. Recusa segue o `!!declined_at` do produto:
+-- `null`, `false`, `0` e `""` não são recusa; texto, `true`, número e objeto são (o mesmo para
+-- `revoked_at`). A entrada herdada chega com `granted_at` nulo: concessão nunca é herdada nem vence recusa.
 -- `is_personal` e `ai_opt_out` do principal viram o OU dos dois lados. O retorno ganha
 -- `finalidades_de_consentimento_alteradas` (só as chaves), que a rota audita como
 -- `lgpd.consent_changed`. O resto do corpo é o da 0992, sem mudança.
@@ -116618,13 +116619,15 @@ begin
    order by c.blocked_at nulls last, c.created_at, c.id limit 1;
   -- `consent` (1160): continua sem herdar concessão (seria fabricar
   -- consentimento), mas a RECUSA de qualquer lado vale. Recusa é `false`, ou
-  -- objeto com `declined_at` ou `revoked_at` em texto não vazio, o mesmo critério
-  -- do produto (`!!declined_at`, lib/contacts/consentimento.ts): `declined_at:
-  -- false` ou `""` não é recusa. Por finalidade, entre o principal e os
-  -- secundários, ganha: a entrada com `declined_at` (a única que campanha,
-  -- automação e prospecção leem), depois a do principal, depois a de data MAIS
-  -- ANTIGA (recusar de novo mantém a data da primeira recusa). Datas comparadas
-  -- como texto: o jsonb é livre e um cast abortaria a fusão. A entrada que vem de
+  -- objeto com `declined_at` ou `revoked_at` verdadeiro no sentido do JS
+  -- (`!!declined_at`, lib/campanhas/elegibilidade.ts): `null`, `false`, `0` e `""`
+  -- não são recusa; texto, `true`, número e objeto são. Por finalidade, entre o
+  -- principal e os secundários, ganha: a entrada com `declined_at` (a única que
+  -- campanha, automação e prospecção leem), depois a de data MAIS ANTIGA
+  -- (recusar de novo mantém a data da primeira recusa), e o principal só
+  -- desempata. Datas comparadas só entre valores texto, sem cast (o jsonb é
+  -- livre e um cast abortaria a fusão); data que não é texto conta como nula e
+  -- vai para o fim. A entrada que vem de
   -- um secundário chega com `granted_at` nulo: concessão nunca é herdada.
   -- Finalidade sem recusa em lado nenhum fica como está no principal.
   select jsonb_object_agg(r.chave, r.valor) into v_consent_restrito
@@ -116636,11 +116639,19 @@ begin
         from (
           select q.*,
                  jsonb_typeof(q.valor) = 'object'
-                   and jsonb_typeof(q.valor->'declined_at') = 'string'
-                   and q.valor->>'declined_at' <> '' as tem_recusa,
+                   and coalesce(q.valor->'declined_at', 'null'::jsonb)
+                       not in ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb) as tem_recusa,
                  jsonb_typeof(q.valor) = 'object'
-                   and jsonb_typeof(q.valor->'revoked_at') = 'string'
-                   and q.valor->>'revoked_at' <> '' as tem_revogacao
+                   and coalesce(q.valor->'revoked_at', 'null'::jsonb)
+                       not in ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '""'::jsonb) as tem_revogacao,
+                 least(
+                   case when jsonb_typeof(q.valor) = 'object'
+                         and jsonb_typeof(q.valor->'declined_at') = 'string'
+                        then nullif(q.valor->>'declined_at', '') end,
+                   case when jsonb_typeof(q.valor) = 'object'
+                         and jsonb_typeof(q.valor->'revoked_at') = 'string'
+                        then nullif(q.valor->>'revoked_at', '') end
+                 ) as data_texto
             from (
               select e.key as chave, e.value as valor, 0 as origem,
                      v_principal.created_at as criado, v_principal.id as cid
@@ -116662,9 +116673,8 @@ begin
        where k.valor = 'false'::jsonb or k.tem_recusa or k.tem_revogacao
        order by k.chave,
                 k.tem_recusa desc,
+                k.data_texto asc nulls last,
                 k.origem,
-                least(case when k.tem_recusa then k.valor->>'declined_at' end,
-                      case when k.tem_revogacao then k.valor->>'revoked_at' end) asc nulls last,
                 k.criado, k.cid
     ) as r;
 

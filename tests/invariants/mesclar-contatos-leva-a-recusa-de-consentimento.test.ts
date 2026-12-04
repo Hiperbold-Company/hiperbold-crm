@@ -207,6 +207,84 @@ describe("1160: a fusão leva a recusa de consentimento como o produto a grava",
     expect(sql(`select ai_opt_out from public.contacts where id = '${b}';`)).toBe("t");
   });
 
+  it("declined_at true no secundário é recusa e chega ao principal", () => {
+    const [b, a] = [id(14, 1), id(14, 2)];
+    sql(`
+      insert into public.contacts (id, organization_id, name) values ('${b}', '${ORG}', 'Otto');
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${a}', '${ORG}', 'Otto A', '{"marketing": {"granted_at": null, "declined_at": true}}'::jsonb);
+    `);
+    mesclar(b, [a]);
+    expect(recusaDeMarketing(b)).toBe("true");
+  });
+
+  it("declined_at true no principal não é trocado por marketing: false do secundário", () => {
+    const [b, a] = [id(15, 1), id(15, 2)];
+    sql(`
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${b}', '${ORG}', 'Paula', '{"marketing": {"granted_at": null, "declined_at": true}}'::jsonb);
+      insert into public.contacts (id, organization_id, name, consent) values ('${a}', '${ORG}', 'Paula A', '{"marketing": false}'::jsonb);
+    `);
+    mesclar(b, [a]);
+    expect(recusaDeMarketing(b)).toBe("true");
+  });
+
+  it("declined_at em epoch numérico conta como recusa", () => {
+    const [b, a] = [id(16, 1), id(16, 2)];
+    sql(`
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${b}', '${ORG}', 'Quim', '{"marketing": {"granted_at": "2026-01-01T00:00:00Z"}}'::jsonb);
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${a}', '${ORG}', 'Quim A', '{"marketing": {"granted_at": null, "declined_at": 1767225600000}}'::jsonb);
+    `);
+    mesclar(b, [a]);
+    expect(recusaDeMarketing(b)).toBe("1767225600000");
+    expect(
+      sql(`select coalesce(consent->'marketing'->>'granted_at', 'nulo') from public.contacts where id = '${b}';`),
+    ).toBe("nulo");
+  });
+
+  it("secundário que recusou ANTES do principal: fica a data do secundário", () => {
+    const [b, a] = [id(17, 1), id(17, 2)];
+    sql(`
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${b}', '${ORG}', 'Rita', '{"marketing": {"granted_at": null, "declined_at": "2026-06-01T00:00:00Z"}}'::jsonb);
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${a}', '${ORG}', 'Rita A', '{"marketing": {"granted_at": null, "declined_at": "2026-02-01T00:00:00Z"}}'::jsonb);
+    `);
+    mesclar(b, [a]);
+    expect(recusaDeMarketing(b)).toBe("2026-02-01T00:00:00Z");
+  });
+
+  it("principal só com false ou revoked_at perde para o declined_at do secundário", () => {
+    const [b1, a1, b2, a2] = [id(18, 1), id(18, 2), id(18, 3), id(18, 4)];
+    sql(`
+      insert into public.contacts (id, organization_id, name, consent) values ('${b1}', '${ORG}', 'Saulo', '{"marketing": false}'::jsonb);
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${a1}', '${ORG}', 'Saulo A', '{"marketing": {"granted_at": null, "declined_at": "2026-07-01T00:00:00Z"}}'::jsonb);
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${b2}', '${ORG}', 'Tania', '{"marketing": {"granted_at": "2025-01-01T00:00:00Z", "revoked_at": "2025-06-01T00:00:00Z"}}'::jsonb);
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${a2}', '${ORG}', 'Tania A', '{"marketing": {"granted_at": null, "declined_at": "2026-07-01T00:00:00Z"}}'::jsonb);
+    `);
+    mesclar(b1, [a1]);
+    mesclar(b2, [a2]);
+    expect(recusaDeMarketing(b1)).toBe("2026-07-01T00:00:00Z");
+    expect(recusaDeMarketing(b2)).toBe("2026-07-01T00:00:00Z");
+  });
+
+  it("consent do principal que não é objeto não quebra, e recebe a recusa do secundário", () => {
+    const [b, a] = [id(19, 1), id(19, 2)];
+    sql(`
+      insert into public.contacts (id, organization_id, name, consent) values ('${b}', '${ORG}', 'Ugo', '[true]'::jsonb);
+      insert into public.contacts (id, organization_id, name, consent)
+        values ('${a}', '${ORG}', 'Ugo A', '{"marketing": {"granted_at": null, "declined_at": "2026-08-01T00:00:00Z"}}'::jsonb);
+    `);
+    mesclar(b, [a]);
+    expect(recusaDeMarketing(b)).toBe("2026-08-01T00:00:00Z");
+    expect(sql(`select jsonb_typeof(consent) from public.contacts where id = '${b}';`)).toBe("object");
+  });
+
   it("outra organização: secundário de fora é recusado e nada muda; contato da outra org fica intacto", () => {
     const [b, estranho, vizinho] = [id(7, 1), id(7, 2), id(7, 3)];
     sql(`
