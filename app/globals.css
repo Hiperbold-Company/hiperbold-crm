@@ -3900,16 +3900,16 @@
   /* Lista de dados (.dl): rótulo de 150px ao lado do valor. Só nos itens
      que TÊM rótulo; o que vier além do primeiro valor (segundo dd, nota)
      desce na coluna do valor, nunca embaixo do rótulo. */
-  [data-redesign="ligado"] [data-rd-contatos="dados"] > div:has(> dt) {
+  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="dados"] > div:has(> dt) {
     display: grid;
     grid-template-columns: 150px minmax(0, 1fr);
     column-gap: 16px;
     align-items: baseline;
   }
-  [data-redesign="ligado"] [data-rd-contatos="dados"] > div:has(> dt) > :not(dt) {
+  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="dados"] > div:has(> dt) > :not(dt) {
     grid-column: 2;
   }
-  [data-redesign="ligado"] [data-rd-contatos="dados"] > div:has(> dt) > dd:first-of-type {
+  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="dados"] > div:has(> dt) > dd:first-of-type {
     margin-top: 0;
   }
 }
@@ -4112,6 +4112,15 @@
 [data-redesign="ligado"] [data-rd-contatos="ficha-conversa"] {
   flex-basis: 100%;
 }
+/* No painel do Chat o corte de linha vale pela largura do painel, não da janela. */
+[data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] [data-rd-contatos="ficha-cabecalho"] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+[data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] :is([data-rd-contatos="ficha-cabecalho"], [data-rd-contatos="ficha-identidade"]) > * {
+  min-width: 0;
+}
 
 /* ---- Onda 3: "Mais ações" da ficha (só esconde; diálogos montados) ---- */
 [data-redesign="ligado"] [data-rd-contatos="mais-acoes"] {
@@ -4173,18 +4182,18 @@
    espaço entre linhas da grade: o respiro é a margem de baixo de cada bloco
    da direita, para o cartão de dados não abrir buracos. */
 @media (min-width: 64rem) {
-  [data-redesign="ligado"] [data-rd-contatos="visao-geral"] {
+  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="visao-geral"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
     column-gap: 16px;
     row-gap: 0;
     align-items: start;
   }
-  [data-redesign="ligado"] [data-rd-contatos="visao-geral"] > :first-child {
+  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="visao-geral"] > :first-child {
     grid-column: 1;
     grid-row: 1 / span 8;
   }
-  [data-redesign="ligado"] [data-rd-contatos="visao-geral"] > :not(:first-child) {
+  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="visao-geral"] > :not(:first-child) {
     grid-column: 2;
     margin-top: 0;
     margin-bottom: 16px;

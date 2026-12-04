@@ -128,10 +128,18 @@ function textoDoWhatsappDoTelefone(
  * Editar é a próxima entrega (B2). Só aparece com extra; sem extra a ficha segue
  * como hoje, com o tipo ao lado do número.
  */
-function BlocoDeTelefones({ contato, t }: { contato: Contact; t: (texto: string) => string }) {
+function BlocoDeTelefones({
+  contato,
+  t,
+  emPainel = false,
+}: {
+  contato: Contact;
+  t: (texto: string) => string;
+  emPainel?: boolean;
+}) {
   const extras = contato.additional_phones ?? [];
   return (
-    <div className="md:col-span-2">
+    <div className={cn(!emPainel && "md:col-span-2")}>
       <dt className="text-xs uppercase text-muted-foreground">{t("Telefones")}</dt>
       <dd className="mt-1">
         <ul className="flex flex-col gap-2">
@@ -176,8 +184,16 @@ function BlocoDeTelefones({ contato, t }: { contato: Contact; t: (texto: string)
   );
 }
 
+// Modo painel: o painel é estreito numa janela larga, então nada aqui pode
+// depender da largura da JANELA. Conversa: título e prévia em uma linha só.
+const PAINEL_CONVERSA =
+  "w-full min-w-0 [&_a>span.flex-1]:min-w-0 [&_a>span.flex-1]:overflow-hidden [&_a>span.flex-1_span]:block [&_a>span.flex-1_span]:truncate";
+// Campos: rótulo e valor em 2 colunas; abaixo de 400px de PAINEL, rótulo em cima.
+const PAINEL_CAMPOS =
+  "[&>div]:grid [&>div]:min-w-0 [&>div]:grid-cols-[minmax(96px,38%)_minmax(0,1fr)] [&>div]:gap-x-3 [&>div>dt]:col-start-1 [&>div>:not(dt)]:col-start-2 [&_dt]:text-[13px] [&_dt]:normal-case [&_dd]:mt-0 [&_dd]:text-[13px] [&_dd]:[overflow-wrap:anywhere] @max-[400px]:[&>div]:grid-cols-1 @max-[400px]:[&>div>:not(dt)]:col-start-1";
+
 export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMcp = false, emPainel = false }: Props) {
-  const respiro = emPainel ? "p-4 sm:p-5" : "p-6";
+  const respiro = emPainel ? "p-4 md:p-5" : "p-6";
   const localeDaData = useLocaleDeData();
   const t = useT();
   const rd = useMarcaDoRedesign();
@@ -282,7 +298,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
 
   return (
     <div
-      className={cn("space-y-4", respiro)}
+      className={cn("space-y-4", respiro, emPainel && "@container min-w-0 max-w-full")}
       data-rd-contatos={rd("ficha")}
       // A marca do modo painel (Chat › Ver contato): o CSS do redesign tira daqui
       // o respiro de página e a coluna do avatar, que no painel não existe.
@@ -304,7 +320,14 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
         </div>
       )}
 
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4" data-rd-contatos={rd("ficha-cabecalho")}>
+      <header
+        className={cn(
+          "flex flex-col gap-3",
+          // No painel (estreito numa janela larga) as classes de viewport montariam
+          // o cabeçalho de página: lado a lado, com o telefone sobre os botões.
+          !emPainel && "sm:flex-row sm:items-start sm:justify-between sm:gap-4",
+        )}
+        data-rd-contatos={rd("ficha-cabecalho")}>
         <div className="min-w-0" data-rd-contatos={rd("ficha-identidade")}>
           {ligado && !emPainel ? (
             <Link href="/app/contacts" data-rd-contatos={rd("voltar")}>
@@ -328,7 +351,11 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {contact.email && <span>{contact.email}</span>}
             {contact.email && contact.phone_number && <span>•</span>}
-            {contact.phone_number && <span>{phoneForDisplay(contact.phone_number)}</span>}
+            {contact.phone_number && (
+              <span className={emPainel ? "text-[13px] [overflow-wrap:anywhere]" : undefined}>
+                {phoneForDisplay(contact.phone_number)}
+              </span>
+            )}
           </div>
           <div className="mt-2 flex flex-wrap gap-1">
             {contact.tags.map((t) => (
@@ -669,13 +696,19 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
           </div>
         )}
         {ligado && contact.conversa ? (
-          <div data-rd-contatos={rd("ficha-conversa")}>
+          <div data-rd-contatos={rd("ficha-conversa")} className={cn(emPainel && PAINEL_CONVERSA)}>
             <ConversaNoDossie conversa={contact.conversa} />
           </div>
         ) : null}
       </header>
 
-      {ligado ? null : <ConversaNoDossie conversa={contact.conversa} />}
+      {ligado ? null : emPainel ? (
+        <div className={PAINEL_CONVERSA}>
+          <ConversaNoDossie conversa={contact.conversa} />
+        </div>
+      ) : (
+        <ConversaNoDossie conversa={contact.conversa} />
+      )}
 
       {/* ANTES das abas, e não dentro de uma delas: é o único conteúdo desta
           tela que PEDE uma ação. Enterrado numa aba, viraria pendência que só
@@ -690,7 +723,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
       )}
 
       <Tabs defaultValue="overview">
-        <TabsList data-rd-contatos={rd("ficha-abas")}>
+        <TabsList data-rd-contatos={rd("ficha-abas")} className={cn(emPainel && "w-full justify-start overflow-x-auto whitespace-nowrap")}>
           <TabsTrigger value="overview">{t("Visão geral")}</TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           {isAdmin && <TabsTrigger value="lgpd">LGPD</TabsTrigger>}
@@ -698,7 +731,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
 
         <TabsContent value="overview" className="mt-4" data-rd-contatos={rd("visao-geral")}>
           <Card className="p-4" data-rd-contatos={rd("cartao")}>
-            <dl className={cn("grid grid-cols-1 gap-4 text-sm", !emPainel && "md:grid-cols-2")} data-rd-contatos={rd("dados")}>
+            <dl className={cn("grid grid-cols-1 gap-4 text-sm", emPainel ? PAINEL_CAMPOS : "md:grid-cols-2")} data-rd-contatos={rd("dados")}>
               <div>
                 <dt className="text-xs uppercase text-muted-foreground">{t("Nome")}</dt>
                 <dd className="mt-1">{contact.name ?? "—"}</dd>
@@ -742,7 +775,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                 B1). Sem extra, a linha segue como hoje; o tipo do número vai ao lado.
               */}
               {contact.additional_phones && contact.additional_phones.length > 0 ? (
-                <BlocoDeTelefones contato={contact} t={t} />
+                <BlocoDeTelefones contato={contact} t={t} emPainel={emPainel} />
               ) : (
                 <div>
                   <dt className="text-xs uppercase text-muted-foreground">{t("Telefone")}</dt>
@@ -781,7 +814,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                 </dd>
               </div>
               {(contact.zip_code || contact.street || contact.city || contact.state) && (
-                <div className="sm:col-span-2">
+                <div className={cn(!emPainel && "sm:col-span-2")}>
                   <dt className="text-xs uppercase text-muted-foreground">{t("Endereço")}</dt>
                   <dd className="mt-1">
                     {[contact.street, contact.number, contact.complement, contact.district, contact.city, contact.state, contact.zip_code]
@@ -879,7 +912,13 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
               GET da carteira, e o `viewer` receberia 403. */}
           {activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.agent && (
             <div className="mt-4">
-              <CartaoDaCarteira contactId={contactId} />
+              {emPainel ? (
+                <section className="min-w-0 rounded-lg border border-border bg-surface p-4">
+                  <CartaoDaCarteira contactId={contactId} variante="lateral" />
+                </section>
+              ) : (
+                <CartaoDaCarteira contactId={contactId} />
+              )}
             </div>
           )}
           <div className="mt-4">
