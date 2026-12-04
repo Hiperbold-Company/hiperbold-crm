@@ -50,3 +50,10 @@ O bloco "Sobre a empresa" da lateral do Chat só tem dado quando o contato veio 
 - Enriquecimento automático em lote (ex.: todo lead novo de anúncio) — só depois de medir o custo real.
 - Dados que só o Apify traz (e-mails e redes da empresa, LinkedIn, número de funcionários).
 - Google Places oficial (50x mais caro para o mesmo dado).
+
+## Contrato com a tela (acordado com o design em 04/12; plano visual em ~/temp/2026-12-04/enriquecimento-design/plano-da-tela.md)
+
+- O bloco "Sobre a empresa" volta a aparecer sempre que o contato NÃO está anonimizado (vazio mostra o botão); anonimizado, sem bloco. Na ficha do contato, o mesmo componente com `onde="ficha"`.
+- `crm-summary` devolve `enrichment` com `fonte` (`site` | `busca`) e `coletado_em`, e `enriquecimento_status` com: `pode_buscar`, `motivo_sem_busca` (`sem_email_corporativo_nem_empresa` | ...), `tem_chave_provedor`, `parcial`, `proxima_busca_em`, `limite_org_atingido`, `pode_atualizar`.
+- Erros da rota: 429 `enrichment_limite_org` / `enrichment_limite_contato` (com `proxima_busca_em` em `details`), 422 `enrichment_sem_dados`.
+- O link para CRM › Prospecção (sem chave) só para gerente ou acima; atendente vê "peça a um administrador".
