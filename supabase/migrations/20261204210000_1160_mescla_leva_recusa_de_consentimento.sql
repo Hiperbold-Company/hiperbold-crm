@@ -1,6 +1,6 @@
 -- manifest: **Mesclar contatos leva a recusa de consentimento como o produto a grava, e a marca de contato pessoal.** `fn_mesclar_contatos` só levava ao contato que fica as chaves de `consent` com `false` ou `revoked_at`; a recusa que o produto grava (`{granted_at: null, declined_at}`, lib/contacts/consentimento.ts), a única que campanha, automação e prospecção leem, ficava na lápide, e `is_personal` também. Agora, por finalidade, a recusa mais forte entre o principal e os secundários vence (`declined_at` verdadeiro primeiro, depois a data mais antiga, que é a da primeira recusa, e o principal só desempata), concessão nunca é herdada nem vence recusa, `is_personal` e `ai_opt_out` viram o OU dos dois lados, e o retorno ganha `finalidades_de_consentimento_alteradas` para a rota auditar `lgpd.consent_changed`. Mesma assinatura, `security definer`, `search_path` `pg_temp` (o que a 1008 deixou), grants iguais. Idempotente; apêndice igual no `baseline.sql`.
 
--- ---- mesclar contatos leva a recusa de consentimento e as marcas do contato (migration 1160, fork Hiperbold) ----
+-- ---- fusão de contatos leva a recusa de consentimento e as marcas do contato (migration 1160, fork Hiperbold) ----
 --
 -- O defeito. A última definição de `fn_mesclar_contatos` (0992) levava ao contato que fica só as chaves
 -- de `consent` com valor `false` ou objeto com `revoked_at`. O produto grava a recusa de marketing como

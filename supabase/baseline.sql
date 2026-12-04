@@ -116372,7 +116372,7 @@ comment on function public.fn_desempenho_origens(uuid, timestamptz, timestamptz,
 
 notify pgrst, 'reload schema';
 
--- ---- mesclar contatos leva a recusa de consentimento e as marcas do contato (migration 1160, fork Hiperbold) ----
+-- ---- fusão de contatos leva a recusa de consentimento e as marcas do contato (migration 1160, fork Hiperbold) ----
 --
 -- O defeito. A última definição de `fn_mesclar_contatos` (0992) levava ao contato que fica só as chaves
 -- de `consent` com valor `false` ou objeto com `revoked_at`. O produto grava a recusa de marketing como

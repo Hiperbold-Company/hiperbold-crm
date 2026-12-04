@@ -74,7 +74,12 @@ function definicoesDe(sql: string, origem: string, base: number): Definicao[] {
   ABERTURA.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = ABERTURA.exec(sql)) !== null) {
-    const fim = sql.indexOf("$$;", m.index);
+    // O delimitador do corpo é o que vem depois de `AS` (`$$`, `$_$`, `$fn$`...). O
+    // dump usa `$_$` em várias funções: procurar só `$$;` fazia o corpo engolir a
+    // função SEGUINTE e atribuir a esta o portão daquela (fn_mesclar_contatos
+    // "tinha" o portão da fn de conexão logo abaixo).
+    const tag = /\bas\s+(\$[a-z0-9_]*\$)/i.exec(sql.slice(m.index, m.index + 4000))?.[1] ?? "$$";
+    const fim = sql.indexOf(`${tag};`, m.index);
     const corpo = sql.slice(m.index, fim === -1 ? sql.length : fim);
     achados.push({
       funcao: m[1]!,
