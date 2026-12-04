@@ -27156,6 +27156,8 @@ export const DICIONARIO: Traducoes = {
   "mensal": { es: "mensual" },
   "semestral": { es: "semestral" },
   "anual": { es: "anual" },
+  "A assinatura desta empresa é pela Stripe. Abra Meu plano para assinar ou gerenciar o pagamento.": { es: "La suscripción de esta empresa es por Stripe. Abre Mi plan para suscribirte o gestionar el pago." },
+  "Não é possível trocar o país enquanto a empresa tem uma assinatura ativa. Fale com o suporte se a empresa mudou de país.": { es: "No es posible cambiar el país mientras la empresa tiene una suscripción activa. Habla con soporte si la empresa cambió de país." },
   "A compra pela tela ainda não está disponível. Fale com o suporte.": {
     es: "La compra por la pantalla todavía no está disponible. Habla con soporte.",
   },

@@ -16236,6 +16236,8 @@
   "mensal": "monthly",
   "semestral": "6 months",
   "anual": "yearly",
+  "A assinatura desta empresa é pela Stripe. Abra Meu plano para assinar ou gerenciar o pagamento.": "This company's subscription is through Stripe. Open My plan to subscribe or manage billing.",
+  "Não é possível trocar o país enquanto a empresa tem uma assinatura ativa. Fale com o suporte se a empresa mudou de país.": "You can't change the country while the company has an active subscription. Contact support if the company moved to another country.",
   "Como a pessoa vai ver": "How the person will see it",
   "Maria Silva": "Mary Smith",
   "Imagem da mensagem": "Message image",

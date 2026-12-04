@@ -4,7 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import { configDaStripePlanos } from "./config";
 import type { AssinaturaDaStripe } from "./cliente";
-import { eventoVerificado, processarEventoStripe, type DependenciasDoWebhook } from "./webhook";
+import {
+  avisarDesfecho,
+  eventoVerificado,
+  processarEventoStripe,
+  type AvisosDoDesfecho,
+  type DependenciasDoWebhook,
+  type EventoDaStripe,
+} from "./webhook";
 
 const SEGREDO = "whsec_teste_0123456789";
 const AGORA = new Date("2026-12-03T12:00:00Z");
@@ -15,8 +22,13 @@ function assinar(corpo: string, t = T, segredo = SEGREDO): string {
   return `t=${t},v1=${createHmac("sha256", segredo).update(`${t}.${corpo}`).digest("hex")}`;
 }
 
-function evento(tipo: string, objeto: Record<string, unknown>, id = "evt_1abc"): string {
-  return JSON.stringify({ id, type: tipo, data: { object: objeto } });
+function evento(tipo: string, objeto: Record<string, unknown>, id = "evt_1abc", livemode: boolean | undefined = false): string {
+  return JSON.stringify({ id, type: tipo, livemode, data: { object: objeto } });
+}
+
+/** Evento já verificado, em modo teste (livemode false) salvo quando dito. */
+function ev(id: string, tipo: string, objeto: Record<string, unknown>, livemode: boolean | null = false): EventoDaStripe {
+  return { id, tipo, livemode, objeto };
 }
 
 const ASSINATURA: AssinaturaDaStripe = {
@@ -33,7 +45,7 @@ describe("eventoVerificado (assinatura do webhook)", () => {
   const corpo = evento("invoice.paid", { id: "in_1" });
 
   it("válida: devolve o evento", () => {
-    expect(eventoVerificado(corpo, assinar(corpo), SEGREDO, AGORA)).toEqual({ id: "evt_1abc", tipo: "invoice.paid", objeto: { id: "in_1" } });
+    expect(eventoVerificado(corpo, assinar(corpo), SEGREDO, AGORA)).toEqual({ id: "evt_1abc", tipo: "invoice.paid", livemode: false, objeto: { id: "in_1" } });
   });
 
   it("inválida: segredo errado, corpo adulterado, cabeçalho ausente", () => {
@@ -69,13 +81,14 @@ describe("processarEventoStripe: o que cada evento manda ao banco", () => {
 
   it("invoice.paid (formato dahlia): relê a assinatura e leva a fatura", async () => {
     const { d, aplicar, lerAssinatura } = deps();
-    await processarEventoStripe(d, {
-      id: "evt_2",
-      tipo: "invoice.paid",
-      objeto: { id: "in_9", customer: "cus_abc", amount_paid: 4900, currency: "usd", parent: { subscription_details: { subscription: "sub_123" } } },
-    });
+    await processarEventoStripe(
+      d,
+      ev("evt_2", "invoice.paid", { id: "in_9", customer: "cus_abc", amount_paid: 4900, currency: "usd", parent: { subscription_details: { subscription: "sub_123" } } }),
+    );
     expect(lerAssinatura).toHaveBeenCalledWith("sub_123");
     expect(aplicar).toHaveBeenCalledWith("evt_2", "invoice.paid", "teste", {
+      livemode: false,
+      status_assinatura: "active",
       organization_id: ORG,
       customer: "cus_abc",
       subscription: "sub_123",
@@ -92,34 +105,130 @@ describe("processarEventoStripe: o que cada evento manda ao banco", () => {
 
   it("customer do evento diferente do da assinatura relida: o customer vai vazio e o banco não casa", async () => {
     const { d, aplicar } = deps();
-    await processarEventoStripe(d, {
-      id: "evt_3", tipo: "invoice.payment_failed",
-      objeto: { id: "in_9", customer: "cus_intruso", parent: { subscription_details: { subscription: "sub_123" } } },
-    });
+    await processarEventoStripe(
+      d,
+      ev("evt_3", "invoice.payment_failed", { id: "in_9", customer: "cus_intruso", parent: { subscription_details: { subscription: "sub_123" } } }),
+    );
     expect((aplicar.mock.calls[0] as unknown[])[3]).toMatchObject({ customer: undefined });
   });
 
   it("subscription.updated com cancel_at preenchido conta como cancelar no fim", async () => {
     const { d, aplicar } = deps({ ...ASSINATURA, cancel_at: 1767441600 });
-    await processarEventoStripe(d, { id: "evt_4", tipo: "customer.subscription.updated", objeto: { id: "sub_123" } });
+    await processarEventoStripe(d, ev("evt_4", "customer.subscription.updated", { id: "sub_123" }));
     expect((aplicar.mock.calls[0] as unknown[])[3]).toMatchObject({ cancel_at_period_end: true, subscription: "sub_123" });
   });
 
   it("checkout em modo pagamento avulso e evento fora da lista não releem nada", async () => {
     const { d, aplicar, lerAssinatura } = deps();
-    await processarEventoStripe(d, { id: "evt_5", tipo: "checkout.session.completed", objeto: { mode: "payment", customer: "cus_abc" } });
-    await processarEventoStripe(d, { id: "evt_6", tipo: "charge.refunded", objeto: {} });
+    await processarEventoStripe(d, ev("evt_5", "checkout.session.completed", { mode: "payment", customer: "cus_abc" }));
+    await processarEventoStripe(d, ev("evt_6", "charge.refunded", {}));
     expect(lerAssinatura).not.toHaveBeenCalled();
-    expect(aplicar).toHaveBeenCalledWith("evt_6", "charge.refunded", "teste", {});
+    expect(aplicar).toHaveBeenCalledWith("evt_6", "charge.refunded", "teste", { livemode: false });
   });
 
   it("erro ao reler na Stripe propaga (a rota responde 500 e a Stripe reentrega), sem aplicar", async () => {
     const { d, aplicar } = deps();
     d.lerAssinatura.mockRejectedValueOnce(new Error("fora"));
     await expect(
-      processarEventoStripe(d, { id: "evt_7", tipo: "customer.subscription.deleted", objeto: { id: "sub_123" } }),
+      processarEventoStripe(d, ev("evt_7", "customer.subscription.deleted", { id: "sub_123" })),
     ).rejects.toThrow();
     expect(aplicar).not.toHaveBeenCalled();
+  });
+});
+
+describe("livemode do evento x modo da chave (achado 3)", () => {
+  function deps(modo: "teste" | "producao") {
+    const aplicar = vi.fn(async () => ({ resultado: "ignorado", organization_id: null, motivo: "livemode_divergente" }));
+    const lerAssinatura = vi.fn(async () => ASSINATURA);
+    return { d: { modo, lerAssinatura, aplicar }, aplicar, lerAssinatura };
+  }
+  const fatura = { id: "in_9", customer: "cus_abc", amount_paid: 4900, currency: "usd", parent: { subscription_details: { subscription: "sub_123" } } };
+
+  it("evento de produção com chave de teste: não relê na Stripe e vai ao banco só com o livemode (o banco ignora com motivo)", async () => {
+    const { d, aplicar, lerAssinatura } = deps("teste");
+    const r = await processarEventoStripe(d, ev("evt_l1", "invoice.paid", fatura, true));
+    expect(lerAssinatura).not.toHaveBeenCalled();
+    expect(aplicar).toHaveBeenCalledWith("evt_l1", "invoice.paid", "teste", { livemode: true });
+    expect(r).toMatchObject({ resultado: "ignorado", motivo: "livemode_divergente" });
+  });
+
+  it("evento de teste com chave de produção (sk_live): idem, nada é relido nem concedido", async () => {
+    const { d, aplicar, lerAssinatura } = deps("producao");
+    await processarEventoStripe(d, ev("evt_l2", "checkout.session.completed", { mode: "subscription", subscription: "sub_123", customer: "cus_abc" }, false));
+    expect(lerAssinatura).not.toHaveBeenCalled();
+    expect(aplicar).toHaveBeenCalledWith("evt_l2", "checkout.session.completed", "producao", { livemode: false });
+  });
+
+  it("evento sem livemode conta como divergente", async () => {
+    const { d, aplicar, lerAssinatura } = deps("producao");
+    const corpo = JSON.stringify({ id: "evt_l3", type: "invoice.paid", data: { object: fatura } });
+    const e = eventoVerificado(corpo, assinar(corpo), SEGREDO, AGORA)!;
+    expect(e.livemode).toBeNull();
+    await processarEventoStripe(d, e);
+    expect(lerAssinatura).not.toHaveBeenCalled();
+    expect(aplicar).toHaveBeenCalledWith("evt_l3", "invoice.paid", "producao", { livemode: null });
+  });
+
+  it("livemode true com chave de produção segue o caminho normal (relê e manda os dados)", async () => {
+    const { d, aplicar, lerAssinatura } = deps("producao");
+    await processarEventoStripe(d, ev("evt_l4", "invoice.paid", fatura, true));
+    expect(lerAssinatura).toHaveBeenCalledWith("sub_123");
+    expect((aplicar.mock.calls[0] as unknown[])[3]).toMatchObject({ livemode: true, subscription: "sub_123", invoice_id: "in_9" });
+  });
+});
+
+describe("invoice.paid de assinatura encerrada na Stripe (achado 5)", () => {
+  it.each(["canceled", "incomplete_expired"])("status %s vai ao banco com a fatura, para o banco ignorar com motivo", async (status) => {
+    const aplicar = vi.fn(async () => ({ resultado: "ignorado", organization_id: ORG, motivo: "assinatura_encerrada_na_stripe" }));
+    const d = { modo: "teste" as const, lerAssinatura: vi.fn(async () => ({ ...ASSINATURA, status })), aplicar };
+    await processarEventoStripe(
+      d,
+      ev("evt_s1", "invoice.paid", { id: "in_9", customer: "cus_abc", amount_paid: 4900, currency: "usd", parent: { subscription_details: { subscription: "sub_123" } } }),
+    );
+    expect((aplicar.mock.calls[0] as unknown[])[3]).toMatchObject({ status_assinatura: status, invoice_id: "in_9", subscription: "sub_123" });
+  });
+});
+
+describe("avisarDesfecho: o que pede gente vai ao Sentry e à auditoria (achado 2)", () => {
+  function avisos() {
+    const capturar = vi.fn<AvisosDoDesfecho["capturar"]>();
+    const auditar = vi.fn<AvisosDoDesfecho["auditar"]>(async () => undefined);
+    return { a: { capturar, auditar }, capturar, auditar };
+  }
+  const e = { id: "evt_d1", tipo: "invoice.paid" };
+
+  it("divergente com assinatura_duplicada: captureMessage no Sentry (nível error) e auditoria própria", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, e, { resultado: "divergente", organization_id: ORG, alarme: "assinatura_duplicada" });
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![0]).toContain("assinatura_duplicada");
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "error", tags: { alarme: "assinatura_duplicada" }, extra: { organization_id: ORG, event_id: "evt_d1" } });
+    expect(auditar).toHaveBeenCalledWith({
+      action: "billing.stripe_assinatura_duplicada",
+      organizationId: ORG,
+      metadata: { tipo: "invoice.paid", event_id: "evt_d1", resultado: "divergente", alarme: "assinatura_duplicada" },
+    });
+  });
+
+  it("ignorado com motivo (livemode divergente): auditado, sem Sentry", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, e, { resultado: "ignorado", organization_id: null, motivo: "livemode_divergente" });
+    expect(capturar).not.toHaveBeenCalled();
+    expect(auditar).toHaveBeenCalledWith({
+      action: "billing.stripe_event_ignored",
+      organizationId: null,
+      metadata: { tipo: "invoice.paid", event_id: "evt_d1", motivo: "livemode_divergente" },
+    });
+  });
+
+  it("aplicado audita como antes; alarme comum (fatura sem valor) não vai ao Sentry; repetido não faz nada", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, e, { resultado: "aplicado", organization_id: ORG });
+    await avisarDesfecho(a, e, { resultado: "ignorado", organization_id: ORG, alarme: "fatura_sem_valor_em_usd" });
+    await avisarDesfecho(a, e, { resultado: "repetido", organization_id: null });
+    expect(capturar).not.toHaveBeenCalled();
+    expect(auditar).toHaveBeenCalledTimes(1);
+    expect(auditar.mock.calls[0]![0]).toMatchObject({ action: "billing.stripe_event_applied", organizationId: ORG });
   });
 });
 

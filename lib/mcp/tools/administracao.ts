@@ -27,10 +27,12 @@ import {
   girarSegredoDaEntrada,
   type DepsDaOperacao,
 } from "@/lib/operacao/entradas-automaticas";
+import { MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
 import {
   atualizarDadosDaEmpresa,
   atualizarInterfaceDaOrganizacao,
   atualizarPerfilDaOrganizacao,
+  ERRO_PAIS_COM_ASSINATURA_VIVA,
   lerConfiguracaoDaOrganizacao,
 } from "@/lib/organizacao/configuracao";
 import {
@@ -432,6 +434,9 @@ export const crmUpdateOrganizationSettings: McpToolDefinition<typeof updateOrgSh
       // CNPJ é único na instalação: conflito com outra organização, como o 409 da rota REST.
       if (e === "cnpj_em_uso") {
         throw recusa(ctx, 409, "state_conflict", "Este CNPJ já pertence a outra organização.");
+      }
+      if (e === ERRO_PAIS_COM_ASSINATURA_VIVA) {
+        throw recusa(ctx, 409, "state_conflict", MENSAGEM_PAIS_COM_ASSINATURA_VIVA);
       }
       const status = e === "sem_area" || e.startsWith("País sem perfil") ? 422 : 500;
       throw recusa(ctx, status, status === 422 ? "unprocessable_entity" : "internal_error", e);

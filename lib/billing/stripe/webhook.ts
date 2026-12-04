@@ -11,6 +11,12 @@
  *    no fim). Evento fora de ordem não regride nada.
  * 4. Uma chamada a `fn_billing_stripe_aplicar_evento`, que grava o recibo e
  *    aplica na mesma transação (repetido = sem efeito; falha = sem recibo).
+ *
+ * O `livemode` do evento tem de bater com o modo da chave configurada
+ * (`sk_live`/`rk_live` = produção). Divergente (chave de produção recebendo
+ * evento de teste, ou o contrário) não relê nada na Stripe (a leitura falharia
+ * e a Stripe reentregaria para sempre): vai ao banco só com o `livemode`, e o
+ * banco grava o recibo `ignorado` com motivo `livemode_divergente`, sem aplicar.
  */
 import { z } from "zod";
 
@@ -31,6 +37,7 @@ const id = z.union([z.string(), z.object({ id: z.string() })]).transform((v) => 
 const eventoSchema = z.object({
   id: z.string().regex(/^evt_[A-Za-z0-9]{1,128}$/),
   type: z.string().min(1).max(100),
+  livemode: z.boolean().nullish(),
   data: z.object({ object: z.record(z.string(), z.unknown()) }),
 });
 
@@ -56,6 +63,8 @@ const assinaturaPonteiroSchema = z.object({ id: z.string() });
 export interface EventoDaStripe {
   id: string;
   tipo: string;
+  /** `livemode` do envelope; ausente vira `null` e conta como divergente. */
+  livemode: boolean | null;
   objeto: Record<string, unknown>;
 }
 
@@ -70,10 +79,14 @@ export function eventoVerificado(corpoCru: string, cabecalho: string | null, seg
   }
   const lido = eventoSchema.safeParse(json);
   if (!lido.success) return null;
-  return { id: lido.data.id, tipo: lido.data.type, objeto: lido.data.data.object };
+  return { id: lido.data.id, tipo: lido.data.type, livemode: lido.data.livemode ?? null, objeto: lido.data.data.object };
 }
 
 export interface DadosDoEvento {
+  /** O `livemode` do evento; o banco confere contra o modo da chave e ignora o divergente. */
+  livemode?: boolean | null;
+  /** O status da assinatura RELIDA; `invoice.paid` de assinatura `canceled`/`incomplete_expired` não concede. */
+  status_assinatura?: string;
   organization_id?: string;
   customer?: string;
   subscription?: string;
@@ -92,6 +105,7 @@ export function dadosDaAssinatura(a: AssinaturaDaStripe): DadosDoEvento {
   const item = a.items.data[0]!;
   const meta = a.metadata ?? {};
   return {
+    status_assinatura: a.status,
     organization_id: meta.organization_id,
     customer: a.customer,
     subscription: a.id,
@@ -134,13 +148,26 @@ export interface DependenciasDoWebhook {
     tipo: string,
     modo: ModoDaChaveStripe,
     dados: DadosDoEvento,
-  ) => Promise<{ resultado: string; organization_id: string | null; alarme?: string | null }>;
+  ) => Promise<DesfechoDoEvento>;
+}
+
+export interface DesfechoDoEvento {
+  resultado: string;
+  organization_id: string | null;
+  alarme?: string | null;
+  motivo?: string | null;
+}
+
+/** O `livemode` que a chave configurada espera. */
+export function livemodeBate(e: Pick<EventoDaStripe, "livemode">, modo: ModoDaChaveStripe): boolean {
+  return e.livemode === (modo === "producao");
 }
 
 /** Relê a assinatura e aplica. Erro da Stripe ou do banco PROPAGA: a rota responde 500 e a Stripe reentrega. */
-export async function processarEventoStripe(deps: DependenciasDoWebhook, e: EventoDaStripe) {
-  if (!(EVENTOS_DOS_PLANOS as readonly string[]).includes(e.tipo)) {
-    return deps.aplicar(e.id, e.tipo, deps.modo, {});
+export async function processarEventoStripe(deps: DependenciasDoWebhook, e: EventoDaStripe): Promise<DesfechoDoEvento> {
+  // Divergente ou fora da lista: nada é relido; o banco grava o recibo ignorado (com o motivo, no divergente).
+  if (!livemodeBate(e, deps.modo) || !(EVENTOS_DOS_PLANOS as readonly string[]).includes(e.tipo)) {
+    return deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode });
   }
   const p = ponteirosDoEvento(e);
   let dados: DadosDoEvento = {};
@@ -152,5 +179,50 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
   if (e.tipo === "invoice.paid" && p.fatura) {
     dados = { ...dados, invoice_id: p.fatura.id, valor_cents: p.fatura.valorCents, moeda: p.fatura.moeda };
   }
-  return deps.aplicar(e.id, e.tipo, deps.modo, dados);
+  return deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode, ...dados });
+}
+
+/** Alarmes que pedem gente (Sentry + auditoria), nunca só log. */
+export const ALARMES_QUE_AVISAM = ["assinatura_duplicada"] as const;
+
+export interface AvisosDoDesfecho {
+  /** Sentry.captureMessage (a rota injeta; nunca lança). */
+  capturar: (mensagem: string, contexto: { level: "warning" | "error"; tags: Record<string, string>; extra: Record<string, unknown> }) => void;
+  auditar: (entrada: {
+    action: "billing.stripe_event_applied" | "billing.stripe_event_ignored" | "billing.stripe_assinatura_duplicada";
+    organizationId: string | null;
+    metadata: Record<string, unknown>;
+  }) => Promise<void>;
+}
+
+/**
+ * O que o desfecho do banco exige de quem opera: aplicado audita; ignorado com motivo (livemode divergente,
+ * assinatura encerrada na Stripe) audita; `assinatura_duplicada` (dois checkouts pagos, ou Stripe com Asaas vivo)
+ * vai ao Sentry E à auditoria, porque é dinheiro cobrado em dobro que alguém precisa estornar à mão. Não há aviso
+ * de plataforma pronto na Central (os avisos são por organização), por isso Sentry + auditoria.
+ */
+export async function avisarDesfecho(
+  avisos: AvisosDoDesfecho,
+  e: Pick<EventoDaStripe, "id" | "tipo">,
+  r: DesfechoDoEvento,
+): Promise<void> {
+  const base = { tipo: e.tipo, event_id: e.id };
+  if (r.resultado === "aplicado" && r.organization_id) {
+    await avisos.auditar({ action: "billing.stripe_event_applied", organizationId: r.organization_id, metadata: base });
+  }
+  if (r.resultado === "ignorado" && r.motivo) {
+    await avisos.auditar({ action: "billing.stripe_event_ignored", organizationId: r.organization_id, metadata: { ...base, motivo: r.motivo } });
+  }
+  if (r.alarme && (ALARMES_QUE_AVISAM as readonly string[]).includes(r.alarme)) {
+    avisos.capturar(`[stripe-planos] ${r.alarme}`, {
+      level: "error",
+      tags: { subsystem: "billing", provedor: "stripe", alarme: r.alarme },
+      extra: { ...base, resultado: r.resultado, organization_id: r.organization_id },
+    });
+    await avisos.auditar({
+      action: "billing.stripe_assinatura_duplicada",
+      organizationId: r.organization_id,
+      metadata: { ...base, resultado: r.resultado, alarme: r.alarme },
+    });
+  }
 }

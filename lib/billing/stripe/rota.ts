@@ -4,8 +4,9 @@ import "server-only";
  * O portão comum das rotas da Stripe dos planos (checkout, portal, estado):
  * papel `admin`
  * (com a MFA em dia que `requireRole` já cobra), organização SEMPRE da sessão,
- * e a Stripe disponível para ela (país US, chave da instalação, compra pelo
- * cliente ligada). Mensagens em pt-BR traduzidas para o idioma de quem chamou.
+ * e a Stripe disponível para ela (provedor Stripe pelo contrato ou, sem
+ * assinatura viva, pelo país US; chave da instalação; compra pelo cliente
+ * ligada). Mensagens em pt-BR traduzidas para o idioma de quem chamou.
  */
 import type { NextResponse } from "next/server";
 
@@ -17,7 +18,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { configDaStripePlanos, type ConfigStripePlanos } from "./config";
-import { provedorDosPlanos } from "./provedor";
+import { provedorDaOrganizacao } from "./db-supabase";
 
 export const MENSAGEM_STRIPE_DESLIGADA = "O pagamento on-line ainda não está disponível. Fale com o suporte para assinar.";
 export const MENSAGEM_NAO_E_STRIPE = "A assinatura desta empresa não é pela Stripe.";
@@ -40,8 +41,15 @@ export async function portaoDaStripe(requestId: string | undefined): Promise<Por
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const admin = createAdminClient();
 
-  const { data: org } = await admin.from("organizations").select("country").eq("id", authz.org.orgId).maybeSingle();
-  if (provedorDosPlanos((org as { country?: string | null } | null)?.country) !== "stripe") {
+  // Contrato primeiro: quem assinou pela Stripe segue no portal dela mesmo que o país mude.
+  // Leitura que falha recusa (nunca decide pelo país sozinho).
+  let provedor: "asaas" | "stripe";
+  try {
+    provedor = (await provedorDaOrganizacao(admin, authz.org.orgId)).provedor;
+  } catch {
+    return { ok: false, response: fail("stripe_desligada", t(MENSAGEM_STRIPE_DESLIGADA), 503, { requestId }) };
+  }
+  if (provedor !== "stripe") {
     return { ok: false, response: fail("provedor_diferente", t(MENSAGEM_NAO_E_STRIPE), 409, { requestId }) };
   }
   const config = configDaStripePlanos();

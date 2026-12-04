@@ -4227,6 +4227,7 @@ export type Database = {
         Row: {
           event_id: string;
           modo: string;
+          motivo: string | null;
           organization_id: string | null;
           recebido_em: string;
           resultado: string;
@@ -4236,6 +4237,7 @@ export type Database = {
         Insert: {
           event_id: string;
           modo: string;
+          motivo?: string | null;
           organization_id?: string | null;
           recebido_em?: string;
           resultado: string;
@@ -4244,6 +4246,7 @@ export type Database = {
         Update: {
           event_id?: string;
           modo?: string;
+          motivo?: string | null;
           organization_id?: string | null;
           recebido_em?: string;
           resultado?: string;

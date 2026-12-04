@@ -1882,6 +1882,10 @@ export const AUDIT_ACTIONS = [
   "billing.stripe_checkout_created",
   "billing.stripe_portal_opened",
   "billing.stripe_event_applied",
+  // Evento da Stripe recusado com motivo (livemode divergente da chave; invoice.paid de assinatura encerrada).
+  "billing.stripe_event_ignored",
+  // Segunda assinatura paga na Stripe (ou Stripe com Asaas vivo): o banco não aplica, alguém estorna à mão.
+  "billing.stripe_assinatura_duplicada",
   "billing.plan_usd_price_set",
 ] as const;
 

@@ -10,6 +10,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ModoDaChaveStripe } from "@/lib/stripe/comum";
 
 import type { ContratoParaStripe, DbDaStripePlanos, PlanoEmDolar } from "./checkout";
+import { provedorDosPlanos, type ProvedorDosPlanos } from "./provedor";
 
 interface LinhaDoPlano {
   id: string;
@@ -96,6 +97,44 @@ export async function clienteStripeDaOrganizacao(
   return (data as { stripe_customer_id: string } | null)?.stripe_customer_id ?? null;
 }
 
+/** As colunas que dizem se há assinatura viva, e em qual gateway. Lança no erro: quem chama decide. */
+export async function contratoDoProvedor(admin: SupabaseClient, organizationId: string): Promise<ContratoParaStripe | null> {
+  const { data, error } = await admin
+    .from("billing_contracts")
+    .select("stripe_subscription_id, stripe_assinatura_encerrada_em, asaas_subscription_id, asaas_assinatura_encerrada_em")
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  if (error) throw new Error(`ler contrato (stripe): ${error.code ?? ""}`);
+  if (!data) return null;
+  const l = data as Record<string, string | null>;
+  return {
+    stripeSubscriptionId: l.stripe_subscription_id ?? null,
+    stripeEncerradaEm: l.stripe_assinatura_encerrada_em ?? null,
+    asaasSubscriptionId: l.asaas_subscription_id ?? null,
+    asaasEncerradaEm: l.asaas_assinatura_encerrada_em ?? null,
+  };
+}
+
+export interface ProvedorDaOrganizacao {
+  provedor: ProvedorDosPlanos;
+  pais: string | null;
+  contrato: ContratoParaStripe | null;
+}
+
+/**
+ * Quem cobra os planos desta organização: o contrato primeiro (assinatura viva
+ * fica no gateway dela), o país depois (`provedorDosPlanos`). Lança no erro de
+ * leitura: os portões (rotas da Stripe, compra do Asaas, troca de país) recusam;
+ * só a tela pode degradar.
+ */
+export async function provedorDaOrganizacao(admin: SupabaseClient, organizationId: string): Promise<ProvedorDaOrganizacao> {
+  const { data, error } = await admin.from("organizations").select("country").eq("id", organizationId).maybeSingle();
+  if (error) throw new Error(`ler organizations.country: ${error.code ?? ""}`);
+  const pais = (data as { country?: string | null } | null)?.country ?? null;
+  const contrato = await contratoDoProvedor(admin, organizationId);
+  return { provedor: provedorDosPlanos(pais, contrato), pais, contrato };
+}
+
 export function dbDaStripePlanos(admin: SupabaseClient): DbDaStripePlanos {
   return {
     async lerPlanoAVenda(code) {
@@ -109,22 +148,7 @@ export function dbDaStripePlanos(admin: SupabaseClient): DbDaStripePlanos {
       if (error) throw new Error(`ler plano (usd): ${error.code ?? ""}`);
       return data ? planoEmDolarDaLinha(data as unknown as LinhaDoPlano) : null;
     },
-    async lerContrato(organizationId): Promise<ContratoParaStripe | null> {
-      const { data, error } = await admin
-        .from("billing_contracts")
-        .select("stripe_subscription_id, stripe_assinatura_encerrada_em, asaas_subscription_id, asaas_assinatura_encerrada_em")
-        .eq("organization_id", organizationId)
-        .maybeSingle();
-      if (error) throw new Error(`ler contrato (stripe): ${error.code ?? ""}`);
-      if (!data) return null;
-      const l = data as Record<string, string | null>;
-      return {
-        stripeSubscriptionId: l.stripe_subscription_id ?? null,
-        stripeEncerradaEm: l.stripe_assinatura_encerrada_em ?? null,
-        asaasSubscriptionId: l.asaas_subscription_id ?? null,
-        asaasEncerradaEm: l.asaas_assinatura_encerrada_em ?? null,
-      };
-    },
+    lerContrato: (organizationId) => contratoDoProvedor(admin, organizationId),
     lerCliente: (organizationId, modo) => clienteStripeDaOrganizacao(admin, organizationId, modo),
     async vincularCliente(organizationId, modo, customer, actorId) {
       const { data, error } = await admin.rpc("fn_billing_stripe_vincular_cliente", {

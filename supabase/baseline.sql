@@ -116386,10 +116386,17 @@ create table if not exists public.billing_stripe_eventos (
   modo text not null,
   organization_id uuid references public.organizations(id) on delete set null,
   resultado text not null,
+  motivo text,
   recebido_em timestamptz not null default now(),
   constraint billing_stripe_eventos_event_id_formato check (event_id ~ '^evt_[A-Za-z0-9]{1,128}$'),
   constraint billing_stripe_eventos_modo_check check (modo in ('teste', 'producao'))
 );
+
+-- Banco que já tinha a tabela (prévia, desenvolvimento) ganha a coluna.
+alter table public.billing_stripe_eventos add column if not exists motivo text;
+
+comment on column public.billing_stripe_eventos.motivo is
+  '1130: por que o evento foi ignorado sem aplicar (livemode_divergente: o livemode do evento não bate com o modo da chave; assinatura_encerrada_na_stripe: invoice.paid de assinatura canceled/incomplete_expired), ou o alarme do desfecho. Nulo no aplicado comum.';
 
 comment on table public.billing_stripe_eventos is
   '1130: um evento da Stripe dos planos por linha, gravado na MESMA transação que o aplica (fn_billing_stripe_aplicar_evento): se a aplicação falha, a linha não existe e a reentrega da Stripe tenta de novo. organization_id nulo quando o evento não casou com nenhuma organização. Deny-all.';
@@ -116481,6 +116488,8 @@ declare
   v_plan_id uuid;
   v_payment uuid;
   v_plano_existe boolean := false;
+  v_motivo text;
+  v_status_sub text := nullif(p_dados->>'status_assinatura', '');
 begin
   if p_modo not in ('teste', 'producao') then
     raise exception 'billing_modo_invalido' using errcode = '22023';
@@ -116504,7 +116513,15 @@ begin
     v_org := null;
   end;
 
-  if p_tipo not in (
+  -- O livemode do evento tem de bater com o modo da chave que o servidor usa
+  -- (producao = live). Divergente (chave de produção recebendo evento de teste,
+  -- ou o contrário) nunca é aplicado: recibo ignorado, com o motivo. Ausente
+  -- conta como divergente.
+  if (p_dados->'livemode') is distinct from to_jsonb(p_modo = 'producao') then
+    v_resultado := 'ignorado';
+    v_motivo := 'livemode_divergente';
+    v_org := null;
+  elsif p_tipo not in (
     'checkout.session.completed', 'invoice.paid', 'invoice.payment_failed',
     'customer.subscription.updated', 'customer.subscription.deleted'
   ) then
@@ -116532,6 +116549,15 @@ begin
     if not found then
       v_resultado := 'sem_vinculo';
     end if;
+  end if;
+
+  -- Fatura paga de assinatura que a Stripe já encerrou (canceled) ou que
+  -- expirou sem o primeiro pagamento (incomplete_expired): não concede período
+  -- nem limpa stripe_assinatura_encerrada_em. Antes da checagem de duplicada,
+  -- para fatura atrasada de assinatura morta não soar alarme de cobrança dupla.
+  if v_resultado is null and p_tipo = 'invoice.paid' and v_status_sub in ('canceled', 'incomplete_expired') then
+    v_resultado := 'ignorado';
+    v_motivo := 'assinatura_encerrada_na_stripe';
   end if;
 
   -- Outra assinatura viva no mesmo contrato (do Asaas, ou outra da Stripe) não é sobrescrita.
@@ -116677,24 +116703,77 @@ begin
 
   update public.billing_stripe_eventos
      set resultado = v_resultado,
-         organization_id = v_org
+         organization_id = v_org,
+         motivo = coalesce(v_motivo, v_alarme)
    where event_id = p_event_id;
 
-  return jsonb_build_object('resultado', v_resultado, 'organization_id', v_org, 'alarme', v_alarme, 'payment_id', v_payment);
+  return jsonb_build_object('resultado', v_resultado, 'organization_id', v_org, 'alarme', v_alarme, 'motivo', v_motivo, 'payment_id', v_payment);
 end;
 $$;
 
 comment on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) is
-  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda.';
+  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: ignorado (motivo livemode_divergente). invoice.paid de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe).';
 
 revoke execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) to service_role;
+
+-- ── 8. Pedido de assinatura pelo Asaas de quem é da Stripe ──
+--
+-- O provedor sai do CONTRATO primeiro: com assinatura da Stripe viva, a
+-- empresa segue na Stripe mesmo que o país mude; sem assinatura viva em
+-- gateway nenhum, país US assina pela Stripe. O pedido de ASSINATURA pelo
+-- Asaas (billing_orders, criado por fn_billing_criar_pedido) é recusado
+-- nesses dois casos: seriam duas assinaturas cobrando. Assinatura do Asaas
+-- viva já é recusada por fn_billing_criar_pedido (billing_ja_tem_assinatura_asaas).
+-- O app recusa antes (iniciarAssinatura, iniciarCompra); este gatilho é a
+-- guarda do banco, sob a mesma trava billing_assinatura: do webhook da Stripe.
+create or replace function public.fn_billing_pedido_respeita_provedor()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_contract record;
+  v_pais text;
+begin
+  if new.tipo is distinct from 'assinatura' then
+    return new;
+  end if;
+  select stripe_subscription_id, stripe_assinatura_encerrada_em, asaas_subscription_id, asaas_assinatura_encerrada_em
+    into v_contract
+    from public.billing_contracts
+   where organization_id = new.organization_id;
+  if found and v_contract.stripe_subscription_id is not null and v_contract.stripe_assinatura_encerrada_em is null then
+    raise exception 'billing_assinatura_pela_stripe' using errcode = '22023';
+  end if;
+  if found and v_contract.asaas_subscription_id is not null and v_contract.asaas_assinatura_encerrada_em is null then
+    return new;
+  end if;
+  select upper(btrim(coalesce(country, ''))) into v_pais from public.organizations where id = new.organization_id;
+  if v_pais = 'US' then
+    raise exception 'billing_assinatura_pela_stripe' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function public.fn_billing_pedido_respeita_provedor() is
+  '1130: recusa (billing_assinatura_pela_stripe) o pedido de assinatura pelo Asaas de organização com assinatura da Stripe viva no contrato ou, sem assinatura viva em gateway nenhum, com país US. Mesma regra de lib/billing/stripe/provedor.ts.';
+
+revoke execute on function public.fn_billing_pedido_respeita_provedor() from public, anon, authenticated;
+grant execute on function public.fn_billing_pedido_respeita_provedor() to service_role;
+
+drop trigger if exists trg_billing_pedido_respeita_provedor on public.billing_orders;
+create trigger trg_billing_pedido_respeita_provedor
+  before insert on public.billing_orders
+  for each row execute function public.fn_billing_pedido_respeita_provedor();
 
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'agent_worker') then
     execute 'revoke all on public.billing_stripe_clientes, public.billing_stripe_eventos from agent_worker';
-    execute 'revoke execute on function public.fn_billing_stripe_vincular_cliente(uuid, text, text, uuid), public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb), public.fn_billing_protege_assinatura_stripe() from agent_worker';
+    execute 'revoke execute on function public.fn_billing_stripe_vincular_cliente(uuid, text, text, uuid), public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb), public.fn_billing_protege_assinatura_stripe(), public.fn_billing_pedido_respeita_provedor() from agent_worker';
   end if;
 end
 $$;

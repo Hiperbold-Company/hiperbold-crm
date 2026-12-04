@@ -22,7 +22,14 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { criarClienteStripePlanos } from "@/lib/billing/stripe/cliente";
 import { modoDaStripePlanos } from "@/lib/billing/stripe/config";
-import { eventoVerificado, processarEventoStripe, type DadosDoEvento } from "@/lib/billing/stripe/webhook";
+import {
+  avisarDesfecho,
+  eventoVerificado,
+  processarEventoStripe,
+  type AvisosDoDesfecho,
+  type DadosDoEvento,
+  type DesfechoDoEvento,
+} from "@/lib/billing/stripe/webhook";
 import { env } from "@/lib/env";
 import { lerCorpoComLimite } from "@/lib/http/corpo-com-limite";
 import { logger } from "@/lib/logger";
@@ -71,7 +78,7 @@ export async function POST(req: NextRequest): Promise<Response> {
             p_dados: dados,
           });
           if (error) throw new Error(`fn_billing_stripe_aplicar_evento: ${error.code ?? ""}`);
-          return data as { resultado: string; organization_id: string | null; alarme?: string | null };
+          return data as DesfechoDoEvento;
         },
       },
       evento,
@@ -83,18 +90,12 @@ export async function POST(req: NextRequest): Promise<Response> {
       event_id: evento.id,
       resultado: r.resultado,
       alarme: r.alarme ?? null,
+      motivo: r.motivo ?? null,
     });
-    if (r.resultado === "aplicado" && r.organization_id) {
-      await audit({
-        action: "billing.stripe_event_applied",
-        actorUserId: null,
-        organizationId: r.organization_id,
-        resourceType: "organization",
-        resourceId: r.organization_id,
-        metadata: { tipo: evento.tipo, event_id: evento.id },
-        requestId,
-      });
+    if (r.alarme) {
+      logger.warn("stripe_planos_webhook_alarme", { requestId, tipo: evento.tipo, event_id: evento.id, alarme: r.alarme });
     }
+    await avisarDesfecho(avisosDoWebhook(requestId), evento, r);
     return ok({ recebido: true, resultado: r.resultado }, { requestId });
   } catch (err) {
     logger.error("stripe_planos_webhook_falhou", {
@@ -105,4 +106,30 @@ export async function POST(req: NextRequest): Promise<Response> {
     });
     return fail("internal_error", "Não foi possível aplicar o aviso agora.", 500, { requestId });
   }
+}
+
+/** Sentry (import dinâmico, padrão de `lib/catalogo/moeda-da-org.ts`) e auditoria, nunca só log. */
+function avisosDoWebhook(requestId: string): AvisosDoDesfecho {
+  return {
+    capturar: (mensagem, contexto) => {
+      void import("@sentry/nextjs")
+        .then((Sentry) => {
+          Sentry.captureMessage(mensagem, { ...contexto, extra: { ...contexto.extra, request_id: requestId } });
+        })
+        .catch(() => {
+          /* sem Sentry configurado: o logger.error e a auditoria são o que resta */
+        });
+    },
+    auditar: async ({ action, organizationId, metadata }) => {
+      await audit({
+        action,
+        actorUserId: null,
+        organizationId,
+        resourceType: "organization",
+        resourceId: organizationId,
+        metadata,
+        requestId,
+      });
+    },
+  };
 }

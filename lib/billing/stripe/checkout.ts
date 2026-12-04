@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import type { ModoDaChaveStripe } from "@/lib/stripe/comum";
 
 import { ErroDaStripePlanos, type ClienteStripePlanos } from "./cliente";
+import { assinaturaVivaEmAlgumGateway, type ContratoDoProvedor } from "./provedor";
 
 export const CICLOS_STRIPE = ["monthly", "semiannual", "yearly"] as const;
 export type CicloStripe = (typeof CICLOS_STRIPE)[number];
@@ -54,6 +55,28 @@ export interface EntradaDaSessao {
   urlDeSucesso: string;
   urlDeCancelamento: string;
   termosVersao: string;
+  /** Epoch (s) em que a sessão expira; sai de `validadeDaSessao`. */
+  expiraEm: number;
+}
+
+/**
+ * A sessão de checkout vale ~30 min, não as 24 h padrão da Stripe: menos tempo
+ * para dois checkouts abertos em paralelo virarem duas assinaturas, e o preço
+ * guardado na sessão não sobrevive a uma troca de preço no admin.
+ *
+ * A Stripe aceita de 30 min a 24 h DEPOIS da criação: exatamente 30 min a
+ * partir do nosso relógio chega lá abaixo do mínimo (latência, relógio), então
+ * o piso aqui é 31 min. E o valor é ESTÁVEL dentro de uma janela de 10 min,
+ * que também entra na chave de idempotência: a repetição com a mesma chave
+ * manda o MESMO corpo (a Stripe recusa chave repetida com parâmetro diferente),
+ * e a validade fica entre 31 e 41 min.
+ */
+export const JANELA_DA_SESSAO_S = 10 * 60;
+export const VALIDADE_MINIMA_DA_SESSAO_S = 31 * 60;
+
+export function validadeDaSessao(agora: Date): { janela: number; expiraEm: number } {
+  const janela = Math.floor(agora.getTime() / 1000 / JANELA_DA_SESSAO_S);
+  return { janela, expiraEm: (janela + 1) * JANELA_DA_SESSAO_S + VALIDADE_MINIMA_DA_SESSAO_S };
 }
 
 /** O corpo do POST /checkout/sessions. Função pura, testada direto. */
@@ -85,6 +108,7 @@ export function corpoDaSessaoDeCheckout(e: EntradaDaSessao): Record<string, unkn
     locale: "en",
     success_url: e.urlDeSucesso,
     cancel_url: e.urlDeCancelamento,
+    expires_at: e.expiraEm,
     metadata,
     subscription_data: { metadata },
   };
@@ -99,12 +123,7 @@ export function urlsDeVoltaDaStripe(urlDoApp: string): { sucesso: string; cancel
   return { sucesso: `${ponte}stripe-sucesso`, cancelado: `${ponte}stripe-cancelado`, portal: `${ponte}plano` };
 }
 
-export interface ContratoParaStripe {
-  stripeSubscriptionId: string | null;
-  stripeEncerradaEm: string | null;
-  asaasSubscriptionId: string | null;
-  asaasEncerradaEm: string | null;
-}
+export type ContratoParaStripe = ContratoDoProvedor;
 
 export interface DbDaStripePlanos {
   lerPlanoAVenda(code: string): Promise<PlanoEmDolar | null>;
@@ -119,6 +138,8 @@ export interface DependenciasDoCheckout {
   cliente: ClienteStripePlanos;
   modo: ModoDaChaveStripe;
   urlDoApp: string;
+  /** Injetável só para teste; padrão `() => new Date()`. */
+  agora?: () => Date;
 }
 
 export type CodigoDaRecusa =
@@ -133,8 +154,7 @@ export type ResultadoDoCheckout =
   | { ok: false; codigo: CodigoDaRecusa };
 
 export function assinaturaViva(c: ContratoParaStripe | null): boolean {
-  if (!c) return false;
-  return (c.stripeSubscriptionId !== null && c.stripeEncerradaEm === null) || (c.asaasSubscriptionId !== null && c.asaasEncerradaEm === null);
+  return assinaturaVivaEmAlgumGateway(c);
 }
 
 export async function iniciarCheckoutStripe(
@@ -165,6 +185,7 @@ export async function iniciarCheckoutStripe(
       customer = await deps.db.vincularCliente(entrada.organizationId, deps.modo, criado, entrada.actorId);
     }
 
+    const validade = validadeDaSessao((deps.agora ?? (() => new Date()))());
     const sessao = await deps.cliente.criarSessaoDeCheckout(
       corpoDaSessaoDeCheckout({
         customer,
@@ -175,8 +196,9 @@ export async function iniciarCheckoutStripe(
         urlDeSucesso: urls.sucesso,
         urlDeCancelamento: urls.cancelado,
         termosVersao: entrada.termosVersao,
+        expiraEm: validade.expiraEm,
       }),
-      `hc-planos-checkout-${entrada.chave ?? randomUUID()}`,
+      `hc-planos-checkout-${entrada.chave ?? randomUUID()}-${validade.janela}`,
     );
     return { ok: true, url: sessao.url, sessaoId: sessao.id };
   } catch (e) {

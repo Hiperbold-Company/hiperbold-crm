@@ -7,6 +7,7 @@ import {
   iniciarCheckoutStripe,
   temPrecoEmDolar,
   urlsDeVoltaDaStripe,
+  validadeDaSessao,
   type DbDaStripePlanos,
   type PlanoEmDolar,
 } from "./checkout";
@@ -48,8 +49,10 @@ describe("corpoDaSessaoDeCheckout", () => {
       urlDeSucesso: "https://crm.exemplo.com/voltar-do-pagamento?para=stripe-sucesso",
       urlDeCancelamento: "https://crm.exemplo.com/voltar-do-pagamento?para=stripe-cancelado",
       termosVersao: "v1",
+      expiraEm: 1764766200,
     });
     expect(corpo).toMatchObject({
+      expires_at: 1764766200,
       mode: "subscription",
       customer: "cus_abc",
       billing_address_collection: "required",
@@ -63,9 +66,28 @@ describe("corpoDaSessaoDeCheckout", () => {
   it("semestral vira 6 meses", () => {
     const corpo = corpoDaSessaoDeCheckout({
       customer: "cus_abc", organizationId: ORG, plano: PLANO, ciclo: "semiannual", precoCents: 1,
-      urlDeSucesso: "https://a", urlDeCancelamento: "https://b", termosVersao: "v1",
+      urlDeSucesso: "https://a", urlDeCancelamento: "https://b", termosVersao: "v1", expiraEm: 1,
     });
     expect(JSON.stringify(corpo)).toContain('"interval":"month","interval_count":6');
+  });
+});
+
+describe("validadeDaSessao (expires_at da sessão de checkout)", () => {
+  it("entre 31 e 41 min a partir de agora: acima do mínimo de 30 min da Stripe e muito abaixo das 24 h padrão", () => {
+    for (const ms of [Date.UTC(2026, 11, 4, 12, 0, 0), Date.UTC(2026, 11, 4, 12, 9, 59), Date.UTC(2026, 11, 4, 12, 5, 30)]) {
+      const agoraS = ms / 1000;
+      const { expiraEm } = validadeDaSessao(new Date(ms));
+      expect(expiraEm - agoraS).toBeGreaterThan(31 * 60 - 1);
+      expect(expiraEm - agoraS).toBeLessThanOrEqual(41 * 60);
+    }
+  });
+
+  it("estável dentro da janela de 10 min (a repetição com a mesma chave manda o mesmo corpo)", () => {
+    const a = validadeDaSessao(new Date(Date.UTC(2026, 11, 4, 12, 0, 1)));
+    const b = validadeDaSessao(new Date(Date.UTC(2026, 11, 4, 12, 9, 58)));
+    const c = validadeDaSessao(new Date(Date.UTC(2026, 11, 4, 12, 10, 0)));
+    expect(b).toEqual(a);
+    expect(c.janela).toBe(a.janela + 1);
   });
 });
 
@@ -89,9 +111,10 @@ describe("iniciarCheckoutStripe (fetch mockado)", () => {
       return resposta(200, { id: "cs_test_1", url: "https://checkout.stripe.com/c/pay/cs_test_1" });
     }) as unknown as typeof globalThis.fetch;
     const banco = db();
+    const agora = new Date(Date.UTC(2026, 11, 4, 12, 3, 0));
     const r = await iniciarCheckoutStripe(
-      { db: banco, cliente: criarClienteStripePlanos({ chave: CHAVE, fetch }), modo: "teste", urlDoApp: "https://crm.exemplo.com" },
-      { organizationId: ORG, actorId: ATOR, planCode: "pro", ciclo: "monthly", termosVersao: "v1" },
+      { db: banco, cliente: criarClienteStripePlanos({ chave: CHAVE, fetch }), modo: "teste", urlDoApp: "https://crm.exemplo.com", agora: () => agora },
+      { organizationId: ORG, actorId: ATOR, planCode: "pro", ciclo: "monthly", termosVersao: "v1", chave: "k1" },
     );
     expect(r).toEqual({ ok: true, url: "https://checkout.stripe.com/c/pay/cs_test_1", sessaoId: "cs_test_1" });
     expect(chamadas.map((c) => c.url)).toEqual(["https://api.stripe.com/v1/customers", "https://api.stripe.com/v1/checkout/sessions"]);
@@ -100,12 +123,16 @@ describe("iniciarCheckoutStripe (fetch mockado)", () => {
     const headers = sessao.init.headers as Record<string, string>;
     expect(headers.authorization).toBe(`Bearer ${CHAVE}`);
     expect(headers["stripe-version"]).toBe(STRIPE_VERSION);
-    expect(headers["idempotency-key"]).toMatch(/^hc-planos-checkout-/);
+    const { janela, expiraEm } = validadeDaSessao(agora);
+    expect(headers["idempotency-key"]).toBe(`hc-planos-checkout-k1-${janela}`);
     expect(sessao.url).not.toContain(CHAVE);
     const body = new URLSearchParams(String(sessao.init.body));
     expect(body.get("customer")).toBe("cus_novo123");
     expect(body.get("line_items[0][price_data][unit_amount]")).toBe("4900");
     expect(body.get("subscription_data[metadata][organization_id]")).toBe(ORG);
+    // A sessão expira em ~30 min (nunca nas 24 h padrão da Stripe).
+    expect(body.get("expires_at")).toBe(String(expiraEm));
+    expect(expiraEm - agora.getTime() / 1000).toBeLessThanOrEqual(41 * 60);
   });
 
   it("customer já gravado não é recriado", async () => {

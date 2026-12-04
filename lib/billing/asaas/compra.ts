@@ -127,6 +127,7 @@ import "server-only";
  * a remoção, e o pedido continua retomável.
  */
 import { somenteDigitos } from "@/lib/documentos/cpf-cnpj";
+import { MENSAGEM_ASSINATURA_PELA_STRIPE, type ProvedorDosPlanos } from "@/lib/billing/stripe/provedor";
 
 import type { ClienteAsaasHttp } from "./cliente";
 import type { AmbienteAsaas, ConfigAsaas } from "./config";
@@ -396,6 +397,14 @@ export interface DbCompra {
     ambiente: AmbienteAsaas,
   ): Promise<RpcResultado<PedidoVencidoComFatura[]>>;
 
+  /**
+   * 1130 (D-253): quem cobra os planos desta organização (`provedorDosPlanos`: o contrato primeiro, o país
+   * depois). A assinatura pelo Asaas recusa quem é da Stripe (país US sem assinatura viva, ou assinatura da
+   * Stripe viva no contrato): sem isso, quem assinou pela Stripe e trocou o país pagava duas assinaturas.
+   * Opcional só para os dublês de teste antigos; a implementação real (`db-compra-supabase.ts`) sempre tem.
+   */
+  lerProvedorDosPlanos?(org: string): Promise<RpcResultado<ProvedorDosPlanos>>;
+
   /** Leitura pura: pedido aberto (`criado`/`aguardando_pagamento`/`inconclusivo`/`processando`) do mesmo tipo, se houver (M9). */
   buscarPedidoAbertoPorTipo(org: string, tipo: TipoPedido): Promise<RpcResultado<PedidoLinha | null>>;
 
@@ -596,6 +605,9 @@ function mensagemDoErroDoPedido(erro: RpcErro): string {
   }
   if (contemCodigo(erro, "billing_ja_tem_assinatura_asaas")) {
     return "Sua organização já tem uma assinatura ativa.";
+  }
+  if (contemCodigo(erro, "billing_assinatura_pela_stripe")) {
+    return MENSAGEM_ASSINATURA_PELA_STRIPE;
   }
   if (contemCodigo(erro, "billing_chave_com_valores_diferentes")) {
     return "Esta solicitação já foi usada com dados diferentes. Recarregue a página e tente de novo.";
@@ -1560,6 +1572,17 @@ export async function iniciarCompra(deps: DepsCompra, entrada: EntradaIniciarCom
   // novo (billing_termos_nao_aceitos) quando a compra tem ator.
   if (typeof entrada.termosVersao !== "string" || entrada.termosVersao.trim() === "") {
     return { tipo: "erro", mensagem: MENSAGEM_TERMOS_NAO_ACEITOS };
+  }
+
+  // 1130 (D-253): assinatura de quem é da Stripe não passa pelo Asaas. Antes de resolver o pedido: a retomada de
+  // um pedido aberto não roda `fn_billing_criar_pedido` (onde mora a guarda do banco, no gatilho de billing_orders).
+  if (entrada.tipo === "assinatura" && deps.db.lerProvedorDosPlanos) {
+    const provedor = await deps.db.lerProvedorDosPlanos(entrada.organizationId);
+    if (provedor.error || !provedor.data) {
+      deps.logger.error("asaas_compra_ler_provedor_falhou", { org: entrada.organizationId, codigo: provedor.error?.code });
+      return { tipo: "erro", mensagem: MENSAGEM_TENTE_NOVAMENTE };
+    }
+    if (provedor.data === "stripe") return { tipo: "erro", mensagem: MENSAGEM_ASSINATURA_PELA_STRIPE };
   }
 
   const resolucao = await resolverPedido(deps, entrada, ambiente);
