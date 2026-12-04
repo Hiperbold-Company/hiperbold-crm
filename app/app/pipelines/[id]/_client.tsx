@@ -28,7 +28,6 @@ function formatError(err: unknown, t: (texto: string) => string): string {
   return String(err);
 }
 import { KanbanBoard } from "@/components/kanban/KanbanBoard";
-import { CalendarioDoFunil } from "@/components/kanban/CalendarioDoFunil";
 import { ListaDoFunil } from "@/components/kanban/ListaDoFunil";
 import { FilterBar } from "@/components/kanban/FilterBar";
 import { BulkActionBar } from "@/components/kanban/BulkActionBar";
@@ -56,12 +55,18 @@ import { papelPode } from "@/lib/permissoes/resolver";
 import { cn } from "@/lib/utils";
 
 /**
- * AS TRÊS VISÕES DO FUNIL (#2770, #3172).
+ * AS VISÕES DO FUNIL (#2770, #3172).
  *
  * Quadro é o padrão — é o que todo mundo já conhece, e a aba nova não pode
  * sequestrar a tela de quem só quer mover card.
+ *
+ * O Calendário saiu da troca (patch 2.10.x): ele monta a partir dos campos
+ * personalizados de data do funil, e sem um deles mostrava só um aviso que
+ * ninguém entendia. `components/kanban/CalendarioDoFunil.tsx` continua no
+ * código, sem ser oferecido; um link antigo com `?visao=calendario` cai no
+ * quadro, como qualquer valor desconhecido.
  */
-type Visao = "quadro" | "calendario" | "lista";
+type Visao = "quadro" | "lista";
 
 /**
  * A VISÃO PEDIDA NA URL (#3172, item 4 do CR).
@@ -75,7 +80,7 @@ type Visao = "quadro" | "calendario" | "lista";
  * à mão não derruba a tela.
  */
 function visaoDoParam(bruto: string | null): Visao {
-  return bruto === "lista" || bruto === "calendario" ? bruto : "quadro";
+  return bruto === "lista" ? "lista" : "quadro";
 }
 
 export function PipelinePageClient({
@@ -149,9 +154,6 @@ export function PipelinePageClient({
    * aberta, `enabled: false` desliga a consulta do quadro — e com ela o canal
    * de realtime e a rede de segurança —, e o que a tela paga é a página da
    * rota `…/leads` mais as duas consultas leves do server component.
-   *
-   * Quadro e Calendário continuam exatamente como hoje: as duas olham o mesmo
-   * funil, e uma delas (o quadro) é quem alimenta o calendário.
    */
   const { data, isLoading, error, pulses, realtimeStatus, seguranca } = useBoard(
     pipelineId,
@@ -402,20 +404,6 @@ export function PipelinePageClient({
             )}
           >
             {t("Lista")}
-          </button>
-          <button
-            type="button"
-            data-testid="visao-calendario"
-            aria-pressed={visao === "calendario"}
-            onClick={() => mudarVisao("calendario")}
-            className={cn(
-              "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
-              visao === "calendario"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t("Calendário")}
           </button>
         </div>
       )}
@@ -696,15 +684,6 @@ export function PipelinePageClient({
         <div className="flex flex-1 animate-pulse items-center justify-center text-muted-foreground">
           {t("Carregando…")}
         </div>
-      ) : visaoEfetiva === "calendario" ? (
-        // A MESMA lista filtrada do quadro: as duas abas olham o mesmo funil,
-        // e discordar sobre quem está nele seria pior do que não ter filtro.
-        <CalendarioDoFunil
-          pipelineId={pipelineId}
-          pipeline={data.pipeline}
-          stages={data.stages}
-          leads={filteredLeads}
-        />
       ) : (
         <KanbanBoard
           pipelineId={pipelineId}

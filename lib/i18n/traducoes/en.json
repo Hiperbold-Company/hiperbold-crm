@@ -16203,5 +16203,9 @@
   "Essa imagem não é desta campanha.": "This image isn't from this campaign.",
   "Esta campanha não tem imagem.": "This campaign has no image.",
   "Não foi possível carregar a imagem.": "Couldn't load the image.",
-  "A imagem não foi encontrada. Envie a imagem de novo.": "The image wasn't found. Upload the image again."
+  "A imagem não foi encontrada. Envie a imagem de novo.": "The image wasn't found. Upload the image again.",
+  "O vendedor dono deste cliente.": "The salesperson who owns this customer.",
+  "Sem dono: o atendimento segue o fluxo de sempre.": "No owner: service follows the usual flow.",
+  "Abrir página do contato": "Open contact page",
+  "Não foi possível carregar o contato.": "Couldn't load the contact."
 }

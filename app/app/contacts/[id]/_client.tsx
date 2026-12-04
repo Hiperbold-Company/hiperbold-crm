@@ -9,6 +9,7 @@ import { MaisAcoesRecolhidas } from "@/components/redesign/MaisAcoesRecolhidas";
 import { corDoAvatar } from "@/components/inbox/redesign/marca";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
 import Link from "next/link";
+import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { format } from "date-fns";
 import { ShieldCheck, PencilSimple, LockOpen, CaretLeft } from "@/lib/ui/icons";
@@ -73,6 +74,12 @@ interface Props {
   paineisDeModulo?: { modulo: string; objeto: string }[];
   /** Módulo opcional `mcp_por_agente` ligado (doc 252). Ausente = desligado. */
   acessosMcp?: boolean;
+  /**
+   * A ficha dentro do painel lateral do Chat (patch 2.10.x, "Ver contato").
+   * Sem o "Voltar" e sem o nome em título de página (o painel já os tem), com
+   * respiro menor e os dados numa coluna só. O resto é a mesma ficha.
+   */
+  emPainel?: boolean;
 }
 
 /**
@@ -169,7 +176,8 @@ function BlocoDeTelefones({ contato, t }: { contato: Contact; t: (texto: string)
   );
 }
 
-export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMcp = false }: Props) {
+export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMcp = false, emPainel = false }: Props) {
+  const respiro = emPainel ? "p-4 sm:p-5" : "p-6";
   const localeDaData = useLocaleDeData();
   const t = useT();
   const rd = useMarcaDoRedesign();
@@ -224,7 +232,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
 
   if (q.isLoading) {
     return (
-      <div className="space-y-4 p-6">
+      <div className={cn("space-y-4", respiro)}>
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-32 w-full" />
       </div>
@@ -233,7 +241,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
 
   if (q.isError || !q.data) {
     return (
-      <div className="p-6">
+      <div className={respiro}>
         <Card className="p-6 text-center text-sm text-error-fg">{t("Erro ao carregar contato.")}</Card>
       </div>
     );
@@ -273,7 +281,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   );
 
   return (
-    <div className="space-y-4 p-6" data-rd-contatos={rd("ficha")}>
+    <div className={cn("space-y-4", respiro)} data-rd-contatos={rd("ficha")}>
       {contact.is_anonymized && (
         <div
           role="alert"
@@ -292,13 +300,13 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4" data-rd-contatos={rd("ficha-cabecalho")}>
         <div className="min-w-0" data-rd-contatos={rd("ficha-identidade")}>
-          {ligado ? (
+          {ligado && !emPainel ? (
             <Link href="/app/contacts" data-rd-contatos={rd("voltar")}>
               <CaretLeft size={14} weight="bold" aria-hidden />
               <span>{t("Contatos")}</span>
             </Link>
           ) : null}
-          {ligado ? (
+          {ligado && !emPainel ? (
             <span data-rd-contatos={rd("avatar")} data-rd-cor={corDoAvatar(contact.id)} aria-hidden>
               {iniciaisDoNome(displayName) ?? "?"}
             </span>
@@ -306,7 +314,11 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
           {/* Sem truncar: nome é dado que a tela existe pra mostrar, e cortar
               com reticências sem um jeito de ver o resto violaria o princípio
               de nunca esconder informação crítica. Deixa quebrar linha. */}
-          <h1 className="break-words text-2xl font-semibold tracking-tight" data-rd-contatos={rd("ficha-nome")}>{displayName}</h1>
+          {/* No painel, o nome é o do título do painel: aqui não vira um
+              segundo <h1> dentro da conversa. */}
+          {emPainel ? null : (
+            <h1 className="break-words text-2xl font-semibold tracking-tight" data-rd-contatos={rd("ficha-nome")}>{displayName}</h1>
+          )}
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {contact.email && <span>{contact.email}</span>}
             {contact.email && contact.phone_number && <span>•</span>}
@@ -680,7 +692,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
 
         <TabsContent value="overview" className="mt-4" data-rd-contatos={rd("visao-geral")}>
           <Card className="p-4" data-rd-contatos={rd("cartao")}>
-            <dl className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2" data-rd-contatos={rd("dados")}>
+            <dl className={cn("grid grid-cols-1 gap-4 text-sm", !emPainel && "md:grid-cols-2")} data-rd-contatos={rd("dados")}>
               <div>
                 <dt className="text-xs uppercase text-muted-foreground">{t("Nome")}</dt>
                 <dd className="mt-1">{contact.name ?? "—"}</dd>

@@ -35,7 +35,6 @@ import { activityLabel, actorLabel, actorShape } from "@/lib/leads/activity-voca
 import { SeloDeIA } from "@/components/leads/SeloDeIA";
 import { soChavesAlteradas } from "@/lib/leads/custom-fields-so-diff";
 import { rotuloDaRecorrencia } from "@/lib/leads/valor-recorrente";
-import { ConversationTagsEditor } from "./ConversationTagsEditor";
 import { ContactTagsEditor } from "./ContactTagsEditor";
 import { TarefasDaDemanda } from "./TarefasDaDemanda";
 import { FollowupDoContato } from "./FollowupDoContato";
@@ -1404,9 +1403,13 @@ export function CRMSidePanel({
        O piso do BLOCO é `agent`+ (`podeVerCarteira`), o mesmo da ficha: `viewer`
        não vê o bloco em vez de levar 403. */
     carteira: contactId && podeVerCarteira ? (
-      <section data-testid="inbox-bloco-carteira">
-        <CartaoDaCarteira contactId={contactId} />
-      </section>
+      <>
+        {/* Compacta (patch 2.10.x): sem caixa dentro da seção, nos dois visuais. */}
+        <section data-testid="inbox-bloco-carteira">
+          <CartaoDaCarteira contactId={contactId} variante="lateral" />
+        </section>
+        <Separator />
+      </>
     ) : null,
 
     anuncio:
@@ -1427,26 +1430,12 @@ export function CRMSidePanel({
       </>
     ),
 
-    "tags-da-conversa": (
-      <>
-        {/* "No chat, a etiqueta vai para o contato" (01/12/2026): a caixa
-            principal é a do contato, logo acima; a da conversa é a opção
-            secundária, recolhida e com o nome dizendo de quem é. */}
-        {!readonly && <ConversationTagsEditor
-          conversationId={conversation.id}
-          orgId={conversation.organization_id}
-          tags={conversation.tags ?? []}
-          recolhido
-        />}
-        <Separator />
-      </>
-    ),
-
     /* ANTES dos negócios de propósito (doutrina cap. 5): lead é o negócio,
        conversa é o canal, demanda é o que precisa acabar. Quem abre esta
        conversa está atendendo alguém que pediu alguma coisa — a primeira
        pergunta a responder é o que ainda está pendente, não quanto vale. */
     demandas: (
+      <>
       <section data-testid="inbox-demandas">
         <h3 className="text-xs font-semibold text-text">
           {t("Demandas abertas")}
@@ -1505,6 +1494,8 @@ export function CRMSidePanel({
           />
         )}
       </section>
+      <Separator />
+      </>
     ),
 
     /* A TAREFA DO ATENDIMENTO (#2818): fica logo DEPOIS da demanda porque é
@@ -1565,6 +1556,7 @@ export function CRMSidePanel({
     ) : null,
 
     leads: (
+      <>
       <section data-testid="inbox-campos-lead">
         {rd("secao-topo") ? (
           <div data-rd-chat={rd("secao-topo")} className="flex items-center justify-between gap-2">
@@ -1595,6 +1587,8 @@ export function CRMSidePanel({
           />
         )}
       </section>
+      <Separator />
+      </>
     ),
 
     /* AS ÚLTIMAS COMPRAS (issue #3179): o que este cliente JÁ comprou —
