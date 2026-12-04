@@ -107,6 +107,12 @@ export interface ContextoDaClassificacao {
   hashDoEndereco: (endereco: string) => string;
   /** Renderiza o texto e diz o que faltou. Injetado para esta função ficar pura. */
   renderizar: (c: CandidatoDaAudiencia) => { texto: string; faltando: string[] };
+  /**
+   * D-251: teto do texto renderizado, em caracteres — só na campanha de texto
+   * com imagem, em que o texto vai como legenda. Mede o texto INTEIRO, mesmo
+   * quando sai em balões. Ausente = sem teto.
+   */
+  tetoDoTexto?: number;
 }
 
 /**
@@ -166,6 +172,11 @@ export function classificarAudiencia(
     const { texto, faltando } = ctx.renderizar(candidato);
     if (faltando.length > 0) {
       excluir("variavel_ausente");
+      continue;
+    }
+    // Antes de marcar o telefone: quem sai aqui não faz o próximo virar `duplicado`.
+    if (ctx.tetoDoTexto !== undefined && texto.trim().length > ctx.tetoDoTexto) {
+      excluir("legenda_longa");
       continue;
     }
 

@@ -20,7 +20,7 @@ import { decidirConteudo, decidirVelocidade, lerModoDoCanal } from "@/lib/campan
 import { variaveisDaCampanhaSchema } from "@/lib/campanhas/modelo";
 import { avisoDoModoDeTesteDoCanal } from "@/lib/campanhas/modo-de-teste-do-canal";
 import { editarCampanhaSchema } from "@/lib/campanhas/schemas";
-import { nomeDeExibicaoDaImagem } from "@/lib/campanhas/imagem";
+import { legendaPassaDoTeto, nomeDeExibicaoDaImagem } from "@/lib/campanhas/imagem";
 import { apagarImagemQueSaiu, conferirImagemNoStorage } from "@/lib/campanhas/imagem-no-storage";
 import { temCabecalhoDeImagem } from "@/lib/campanhas/modelo";
 import { contratoDe, definicaoDaCampanha } from "@/lib/campanhas/modelo-da-conexao";
@@ -324,6 +324,25 @@ export async function PATCH(
   // nunca virar 23514 (500): troca de número que leva ao modelo, troca de
   // modelo, intervalo baixado com a campanha andando.
   const modoFinal = (mudanca.message_mode ?? campanha.message_mode) === "template" ? "template" : "text";
+  // D-251: com imagem, o texto vira legenda, e a legenda vai até 1024. Só quando
+  // o pedido mexe no que compõe a mensagem: ajuste de ritmo numa campanha antiga
+  // não é barrado por um texto que já estava salvo.
+  const tocaALegenda = (["message_body", "media_storage_path", "message_mode", "channel_session_id"] as const).some(
+    (campo) => entrada[campo] !== undefined,
+  );
+  if (tocaALegenda && modoFinal === "text" && imagemFinal !== null) {
+    const textoFinal = (mudanca.message_body !== undefined ? mudanca.message_body : campanha.message_body) as
+      | string
+      | null;
+    if (legendaPassaDoTeto(textoFinal ?? "")) {
+      return fail(
+        "campanha_conteudo_invalido",
+        t("Com imagem, o texto vira legenda e vai até 1024 caracteres."),
+        422,
+        { requestId, details: { motivo: "legenda_longa" } },
+      );
+    }
+  }
   if (imagemFinal !== null && modoFinal === "template") {
     const nome = (mudanca.provider_template_name !== undefined
       ? mudanca.provider_template_name

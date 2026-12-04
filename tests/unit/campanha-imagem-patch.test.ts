@@ -273,6 +273,70 @@ describe("PATCH da campanha × imagem", () => {
   });
 });
 
+describe("PATCH da campanha × legenda com imagem (D-251)", () => {
+  const comImagem = { media_storage_path: daCampanha("velha.jpg"), media_mime: "image/jpeg", media_filename: "v.jpg", media_size_bytes: 10 };
+  const motivo = async (res: Response) => (await res.json()).error.details?.motivo;
+
+  it("⭐ texto de 1025 numa campanha com imagem → 422 legenda_longa", async () => {
+    h.tabelas.campaigns = [campanha(comImagem)];
+    const res = await patch({ message_body: "a".repeat(1025) });
+    expect(res.status).toBe(422);
+    const corpo = await res.json();
+    expect(corpo.error.code).toBe("campanha_conteudo_invalido");
+    expect(corpo.error.details.motivo).toBe("legenda_longa");
+    expect(corpo.error.message).toBe("Com imagem, o texto vira legenda e vai até 1024 caracteres.");
+    expect(linha().message_body).toBe("Oi");
+  });
+
+  it("⭐ ligar a imagem a um texto salvo de 1025 → 422, nada ligado nem apagado", async () => {
+    h.tabelas.campaigns = [campanha({ message_body: "a".repeat(1025) })];
+    const res = await patch({ media_storage_path: daCampanha("nova.jpg"), media_filename: "n.jpg" });
+    expect(res.status).toBe(422);
+    expect(await motivo(res)).toBe("legenda_longa");
+    expect(linha().media_storage_path).toBeNull();
+    expect(h.removidos).toEqual([]);
+  });
+
+  it("ligar a imagem e encurtar o texto no mesmo pedido passa (vale o texto do pedido)", async () => {
+    h.tabelas.campaigns = [campanha({ message_body: "a".repeat(1025) })];
+    const res = await patch({ message_body: "curto", media_storage_path: daCampanha("nova.jpg"), media_filename: "n.jpg" });
+    expect(res.status).toBe(200);
+  });
+
+  it("1024 com imagem passa", async () => {
+    h.tabelas.campaigns = [campanha(comImagem)];
+    const res = await patch({ message_body: "a".repeat(1024) });
+    expect(res.status).toBe(200);
+    expect(linha().message_body).toBe("a".repeat(1024));
+  });
+
+  it("sem imagem, 2000 passa", async () => {
+    const res = await patch({ message_body: "a".repeat(2000) });
+    expect(res.status).toBe(200);
+  });
+
+  it("⭐ ajuste de ritmo numa campanha antiga com imagem e texto longo não é barrado", async () => {
+    h.tabelas.campaigns = [campanha({ ...comImagem, status: "running", message_body: "a".repeat(1500) })];
+    const res = await patch({ intervalo_segundos: 300 });
+    expect(res.status).toBe(200);
+    expect(linha().intervalo_segundos).toBe(300);
+  });
+
+  it("modelo oficial com imagem não é afetado", async () => {
+    h.tabelas.campaigns = [
+      campanha({
+        ...comImagem,
+        message_mode: "template",
+        message_body: null,
+        provider_template_name: "promo",
+        provider_template_language: "pt_BR",
+      }),
+    ];
+    const res = await patch({ media_storage_path: daCampanha("nova.jpg"), media_filename: "n.jpg" });
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("PATCH da campanha × faixa do intervalo", () => {
   it("variação com intervalo >= 60 no texto livre passa", async () => {
     const res = await patch({ intervalo_variacao_segundos: 240 });

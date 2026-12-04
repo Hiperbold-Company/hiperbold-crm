@@ -12726,5 +12726,8 @@
   "Continuar editando": "Düzenlemeye devam et",
   "Sair sem salvar": "Kaydetmeden çık",
   "Há alterações não salvas nesta campanha. Sair mesmo assim?": "Bu kampanyada kaydedilmemiş değişiklikler var. Yine de çıkılsın mı?",
-  "A janela precisa terminar depois de começar.": "Zaman aralığı başladıktan sonra bitmeli."
+  "A janela precisa terminar depois de começar.": "Zaman aralığı başladıktan sonra bitmeli.",
+  "Com imagem, o texto vira legenda e vai até 1024 caracteres.": "Görsel varken metin alt yazı olur ve en fazla 1024 karakter olabilir.",
+  "{n} de {teto}": "{n} / {teto}",
+  "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": "Bu kişinin verileriyle görsel alt yazısı 1024 karakteri aşıyor"
 }

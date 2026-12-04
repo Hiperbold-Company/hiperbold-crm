@@ -206,6 +206,44 @@ describe("edição: ritmo e público como na criação", () => {
     await waitFor(() => expect(estado.push).toHaveBeenCalledWith("/app/campaigns/c1"));
   });
 
+  it("⭐ com imagem salva, o texto é legenda: contador de 1024, mensagem acima do teto e Salvar travado (D-251)", async () => {
+    estado.campanha = {
+      ...CAMPANHA,
+      message_body: "a".repeat(1025),
+      media_storage_path: "org/campanhas/c1/x.jpg",
+      media_mime: "image/jpeg",
+      media_filename: "x.jpg",
+      media_size_bytes: 10,
+    };
+    // A miniatura da imagem salva é pedida ao servidor; aqui só não pode quebrar.
+    fetchMock.mockImplementation(async () => json({ data: { url: "https://exemplo/x.jpg" } }));
+    render(<EditarCampanha id="c1" />);
+    const mensagem = screen.getByTestId("secao-mensagem");
+    expect(within(mensagem).getByText("1025 de 1024")).toBeInTheDocument();
+    expect(within(mensagem).getByRole("alert")).toHaveTextContent(
+      "Com imagem, o texto vira legenda e vai até 1024 caracteres.",
+    );
+    expect(within(mensagem).getByLabelText("Texto da mensagem")).toHaveAttribute("aria-invalid", "true");
+    // Sem `maxLength`: o texto colado não é cortado em silêncio.
+    expect(within(mensagem).getByLabelText("Texto da mensagem")).not.toHaveAttribute("maxLength");
+    // Com uma mudança feita, o que trava o Salvar é só a legenda.
+    fireEvent.change(screen.getByLabelText("Nome da campanha"), { target: { value: "Reativação 2" } });
+    expect(salvar()).toBeDisabled();
+
+    fireEvent.change(within(mensagem).getByLabelText("Texto da mensagem"), { target: { value: "a".repeat(1024) } });
+    expect(within(mensagem).getByText("1024 de 1024")).toBeInTheDocument();
+    expect(within(mensagem).queryByRole("alert")).toBeNull();
+    expect(salvar()).not.toBeDisabled();
+  });
+
+  it("sem imagem, não há contador nem teto de legenda", () => {
+    estado.campanha = { ...CAMPANHA, message_body: "a".repeat(2000) };
+    render(<EditarCampanha id="c1" />);
+    const mensagem = screen.getByTestId("secao-mensagem");
+    expect(within(mensagem).queryByText(/de 1024$/)).toBeNull();
+    expect(within(mensagem).queryByText("Com imagem, o texto vira legenda e vai até 1024 caracteres.")).toBeNull();
+  });
+
   it("vindo da criação com a imagem que falhou, a edição mostra o aviso", () => {
     render(<EditarCampanha id="c1" erroDaImagem />);
     expect(screen.getByRole("alert")).toHaveTextContent("a imagem não foi salva");

@@ -23,6 +23,7 @@
  * pelo `ContextoDaCampanha` — este módulo não busca nada.
  */
 import type { CampanhaDetalhada } from "@/hooks/campanhas/useCampanhas";
+import { legendaPassaDoTeto } from "@/lib/campanhas/imagem";
 
 import type { ImagemDaCampanhaValor } from "./ImagemDaCampanha";
 import type { ValoresDoIntervalo } from "./IntervaloDaCampanha";
@@ -211,6 +212,8 @@ export type ProblemaDaCampanha =
   | "lia"
   | "criterio"
   | "texto"
+  /** D-251: com imagem, o texto é legenda e passou de 1024 caracteres. */
+  | "legenda"
   | "modelo"
   | "intervalo"
   | "janela";
@@ -236,7 +239,13 @@ export function problemasDoPublico(c: CamposDaCampanha): ProblemaDaCampanha[] {
 
 export function problemasDaMensagem(c: CamposDaCampanha, ctx: ContextoDaCampanha): ProblemaDaCampanha[] {
   if (ctx.ehOficial) return ctx.modeloPronto ? [] : ["modelo"];
-  return c.texto.trim() === "" ? ["texto"] : [];
+  if (c.texto.trim() === "") return ["texto"];
+  return legendaComTeto(c) && legendaPassaDoTeto(c.texto) ? ["legenda"] : [];
+}
+
+/** Fora do oficial, com imagem (salva ou escolhida), o texto vai como legenda e tem teto. */
+export function legendaComTeto(c: Pick<CamposDaCampanha, "imagem" | "arquivoDaImagem">): boolean {
+  return c.imagem !== null || c.arquivoDaImagem !== null;
 }
 
 export function problemasDoRitmo(c: CamposDaCampanha, ctx: ContextoDaCampanha): ProblemaDaCampanha[] {

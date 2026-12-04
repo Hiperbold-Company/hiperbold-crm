@@ -128,6 +128,8 @@ async function classificar(
     agora: Date;
     campanhaId?: string;
     modelo?: ModeloPreparado;
+    /** D-251: teto da legenda, só na campanha de texto com imagem. */
+    tetoDoTexto?: number;
   },
 ): Promise<{
   linhas: ReturnType<typeof classificarAudiencia>;
@@ -164,6 +166,7 @@ async function classificar(
       jaEmCampanha,
       suprimidos,
       hashDoEndereco,
+      ...(!modelo && entrada.tetoDoTexto !== undefined ? { tetoDoTexto: entrada.tetoDoTexto } : {}),
       renderizar: modelo
         ? (c: CandidatoDaAudiencia) => {
             const r = resolverValoresDaCampanha(
@@ -205,6 +208,8 @@ export async function prepararCampanha(
     contentVersion: number;
     agora: Date;
     modelo?: ModeloPreparado;
+    /** D-251: com imagem, o texto vira legenda; quem passar do teto sai por `legenda_longa`. */
+    tetoDoTexto?: number;
   },
 ): Promise<ResumoDoSnapshot> {
   const filtro = filtroDeAudienciaSchema.safeParse(entrada.filtro);
@@ -219,6 +224,7 @@ export async function prepararCampanha(
     agora: entrada.agora,
     campanhaId: entrada.campanhaId,
     ...(entrada.modelo ? { modelo: entrada.modelo } : {}),
+    ...(entrada.tetoDoTexto !== undefined ? { tetoDoTexto: entrada.tetoDoTexto } : {}),
   });
 
   // Reconstrução limpa: a rota só chega aqui quando nada saiu, então apagar a

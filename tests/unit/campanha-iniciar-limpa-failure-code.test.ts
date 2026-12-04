@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { iniciarAcao, type CampanhaCarregada } from "@/lib/campanhas/acoes";
+import { iniciarAcao, prepararAcao, type CampanhaCarregada } from "@/lib/campanhas/acoes";
 
 function campanhaPausada(): CampanhaCarregada {
   return {
@@ -80,5 +80,49 @@ describe("iniciarAcao × failure_code (correção segunda rodada F4, item 5)", (
     expect(resultado).toMatchObject({ ok: true, retomada: true });
     expect(updatePayloads).toHaveLength(1);
     expect(updatePayloads[0]).toMatchObject({ status: "running", failure_code: null });
+  });
+});
+
+/**
+ * D-251: com imagem, o texto da campanha vira legenda, e a legenda vai até 1024
+ * caracteres. `faltaParaEnviar` cobra isso antes de `draft → preparing` — e,
+ * por ser a mesma função, também antes de iniciar, agendar e testar.
+ */
+describe("prepararAcao × legenda com imagem (D-251)", () => {
+  const rascunhoComImagem = (message_body: string): CampanhaCarregada => ({
+    ...campanhaPausada(),
+    status: "draft",
+    message_body,
+    media_storage_path: "org-1/campanhas/c/x.jpg",
+    media_mime: "image/jpeg",
+    media_filename: "x.jpg",
+    media_size_bytes: 10,
+  });
+
+  it("⭐ texto de 1025 com imagem → 422 antes de qualquer update", async () => {
+    const updatePayloads: Record<string, unknown>[] = [];
+    const resultado = await prepararAcao(fakeAdmin(updatePayloads) as never, rascunhoComImagem("a".repeat(1025)), new Date());
+    expect(resultado).toMatchObject({
+      ok: false,
+      codigo: "campanha_conteudo_invalido",
+      status: 422,
+      mensagem: "Com imagem, o texto vira legenda e vai até 1024 caracteres.",
+    });
+    expect(updatePayloads).toHaveLength(0);
+  });
+
+  it("⭐ retomar campanha pausada com imagem e texto longo também recusa (mesma régua)", async () => {
+    const updatePayloads: Record<string, unknown>[] = [];
+    const pausada = { ...rascunhoComImagem("a".repeat(1025)), status: "paused" as const };
+    const resultado = await iniciarAcao(fakeAdmin(updatePayloads) as never, pausada, new Date());
+    expect(resultado).toMatchObject({ ok: false, codigo: "campanha_conteudo_invalido", status: 422 });
+    expect(updatePayloads).toHaveLength(0);
+  });
+
+  it("sem imagem, o mesmo texto longo não é barrado por esta régua", async () => {
+    const updatePayloads: Record<string, unknown>[] = [];
+    const semImagem = { ...campanhaPausada(), message_body: "a".repeat(1025) };
+    const resultado = await iniciarAcao(fakeAdmin(updatePayloads) as never, semImagem, new Date());
+    expect(resultado).toMatchObject({ ok: true, retomada: true });
   });
 });

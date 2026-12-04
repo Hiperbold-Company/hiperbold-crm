@@ -57,6 +57,7 @@
  * estranho), o encaminhamento RECUSA com motivo traduzido — nunca repassando o
  * texto técnico da guarda para a tela.
  */
+import { campanhaDoCaminhoDaImagem } from "@/lib/campanhas/imagem";
 import { nomeOriginalDaMensagem } from "@/lib/messaging/media/nome-de-arquivo";
 import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { assertUrlDeMidiaSegura } from "@/lib/messaging/media/url-de-midia-externa";
@@ -107,7 +108,8 @@ export type MidiaParaEncaminhar =
   /**
    * Objeto fora da pasta da conversa de origem — a proposta em PDF, que mora no
    * bucket `propostas` (`{org}/{proposta}.pdf`). Nunca vai poder ser copiado,
-   * então a recusa não pode dizer "tente de novo".
+   * então a recusa não pode dizer "tente de novo". A imagem da campanha desta
+   * organização não cai aqui: é copiada como a mídia da conversa (D-251).
    */
   | { tipo: "fora_da_conversa" }
   | { tipo: "sem_midia" };
@@ -153,9 +155,13 @@ export async function resolverMidiaDoEncaminhamento(
   const media_filename = nomeOriginalDaMensagem(origem.metadata);
 
   if (origem.media_storage_path) {
-    // Só caminho desta organização E desta conversa: um path de fora copiaria o
-    // arquivo de outro cliente para dentro desta conversa.
-    if (!isMediaPathOwnedBy(origem.media_storage_path, origem.organization_id, origem.conversation_id)) {
+    // Só caminho desta organização E desta conversa — ou a imagem de uma
+    // CAMPANHA desta organização (D-251: a mensagem de campanha aponta para
+    // `{org}/campanhas/{campanha}/{uuid}.jpg`, não para a pasta da conversa).
+    // Um path de fora copiaria o arquivo de outro cliente para dentro desta conversa.
+    const daConversa = isMediaPathOwnedBy(origem.media_storage_path, origem.organization_id, origem.conversation_id);
+    const daCampanha = campanhaDoCaminhoDaImagem(origem.media_storage_path, origem.organization_id) !== null;
+    if (!daConversa && !daCampanha) {
       return { tipo: "fora_da_conversa" };
     }
     const nome = origem.media_storage_path.split("/").pop() ?? "";

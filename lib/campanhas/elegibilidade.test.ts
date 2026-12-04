@@ -161,6 +161,36 @@ describe("classificação da lista", () => {
     expect(linhas[0]!.motivo).toBe("suprimido");
   });
 
+  it("⭐ com imagem, texto renderizado acima do teto sai por `legenda_longa` (D-251)", () => {
+    const longo = (c: CandidatoDaAudiencia) => ({ texto: `Oi ${c.nome} ${"a".repeat(1020)}`, faltando: [] as string[] });
+    const linhas = classificarAudiencia(
+      [candidato({ contactId: "a", nome: "Ana" }), candidato({ contactId: "b", nome: "Bartolomeu" })],
+      ctx({ renderizar: longo, tetoDoTexto: 1024 }),
+    );
+    // "Oi Ana " + 1020 = 1027 > 1024; o nome mais curto não salva: mede o texto inteiro.
+    expect(linhas.map((l) => l.motivo)).toEqual(["legenda_longa", "legenda_longa"]);
+    expect(linhas.every((l) => !l.elegivel && l.corpo === null)).toBe(true);
+  });
+
+  it("com imagem, o texto no teto passa; sem teto, nenhum tamanho exclui", () => {
+    const exato = () => ({ texto: "a".repeat(1024), faltando: [] as string[] });
+    expect(classificarAudiencia([candidato()], ctx({ renderizar: exato, tetoDoTexto: 1024 }))[0]!.elegivel).toBe(true);
+    const enorme = () => ({ texto: "a".repeat(3000), faltando: [] as string[] });
+    expect(classificarAudiencia([candidato()], ctx({ renderizar: enorme }))[0]!.elegivel).toBe(true);
+  });
+
+  it("quem sai por `legenda_longa` não ocupa o telefone (o próximo não vira `duplicado`)", () => {
+    const porNome = (c: CandidatoDaAudiencia) => ({
+      texto: c.nome === "Longo" ? "a".repeat(2000) : "curto",
+      faltando: [] as string[],
+    });
+    const linhas = classificarAudiencia(
+      [candidato({ contactId: "a", nome: "Longo" }), candidato({ contactId: "b", nome: "Curto" })],
+      ctx({ renderizar: porNome, tetoDoTexto: 1024 }),
+    );
+    expect(linhas.map((l) => l.motivo)).toEqual(["legenda_longa", null]);
+  });
+
   it("conta os motivos para a prévia", () => {
     const linhas = classificarAudiencia(
       [

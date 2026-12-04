@@ -36,6 +36,7 @@ import {
   textoDoModeloParaAConversa,
   variaveisDaCampanhaSchema,
 } from "./modelo";
+import { legendaPassaDoTeto, TETO_DA_LEGENDA } from "./imagem";
 import { conteudoComCabecalhoDeImagem, imagemDaCampanha, pedidoDoBalao } from "./imagem-no-envio";
 import { conferirModeloDaCampanha } from "./modelo-da-conexao";
 import type { ModeloPreparado } from "./preparacao";
@@ -141,6 +142,14 @@ function faltaParaEnviar(c: CampanhaCarregada): Recusa | null {
       ok: false,
       codigo: "campanha_conteudo_invalido",
       mensagem: "Escreva a mensagem antes de preparar a campanha.",
+      status: 422,
+    };
+  } else if (c.media_storage_path && legendaPassaDoTeto(c.message_body ?? "")) {
+    // D-251: com imagem, o texto vai como legenda, e a legenda vai até 1024.
+    return {
+      ok: false,
+      codigo: "campanha_conteudo_invalido",
+      mensagem: "Com imagem, o texto vira legenda e vai até 1024 caracteres.",
       status: 422,
     };
   }
@@ -255,6 +264,8 @@ export async function prepararAcao(
       contentVersion: c.content_version,
       agora,
       ...(doModelo.modelo ? { modelo: doModelo.modelo } : {}),
+      // D-251: campanha de texto com imagem — o texto de cada contato é legenda.
+      ...(c.message_mode !== "template" && c.media_storage_path ? { tetoDoTexto: TETO_DA_LEGENDA } : {}),
     });
     if (resumo.total === 0) {
       await voltarAoRascunho(admin, c.id, "audiencia_vazia");
