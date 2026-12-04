@@ -16236,5 +16236,12 @@
   "preço não reconhecido (\"{valor}\") — escreva assim: 5.499,00": "unrecognized price (\"{valor}\") — write it like this: 5.499,00",
   "quantidade inválida (\"{valor}\") — use um número inteiro": "invalid quantity (\"{valor}\") — use a whole number",
   "sem mudança": "unchanged",
-  "Último motivo:": "Last reason:"
+  "Último motivo:": "Last reason:",
+  "Desligar o feed?": "Turn off the feed?",
+  "O endereço do feed é apagado e o catálogo para de sincronizar. Os produtos que vieram do feed continuam como estão.": "The feed address is deleted and the catalog stops syncing. Products that came from the feed stay as they are.",
+  "Desligar feed": "Turn off feed",
+  "Feed desligado.": "Feed turned off.",
+  "o feed passa de {n} itens — divida o catálogo ou fale com o suporte": "the feed has more than {n} items — split the catalog or contact support",
+  "o nome do produto passa de {n} caracteres": "the product name is longer than {n} characters",
+  "a descrição do produto passa de {n} caracteres": "the product description is longer than {n} characters"
 }

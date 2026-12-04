@@ -12718,5 +12718,12 @@
   "Abrir a conversa no meu número": "Konuşmayı kendi numaramda aç",
   "Assumir e abrir no meu número": "Devral ve kendi numaramda aç",
   "Responda ao cliente pelo seu número.": "Müşteriye kendi numaranızdan yanıt verin.",
-  "Continuar pelo meu número": "Kendi numaramdan devam et"
+  "Continuar pelo meu número": "Kendi numaramdan devam et",
+  "Desligar o feed?": "Feed kapatılsın mı?",
+  "O endereço do feed é apagado e o catálogo para de sincronizar. Os produtos que vieram do feed continuam como estão.": "Feed adresi silinir ve katalog senkronizasyonu durur. Feed'den gelen ürünler olduğu gibi kalır.",
+  "Desligar feed": "Feed'i kapat",
+  "Feed desligado.": "Feed kapatıldı.",
+  "o feed passa de {n} itens — divida o catálogo ou fale com o suporte": "feed {n} öğeyi aşıyor — kataloğu bölün veya destekle iletişime geçin",
+  "o nome do produto passa de {n} caracteres": "ürün adı {n} karakteri aşıyor",
+  "a descrição do produto passa de {n} caracteres": "ürün açıklaması {n} karakteri aşıyor"
 }

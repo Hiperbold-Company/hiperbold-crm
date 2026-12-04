@@ -7872,5 +7872,12 @@
   "Abrir a conversa no meu número": "在我的号码上打开对话",
   "Assumir e abrir no meu número": "接管并在我的号码上打开",
   "Responda ao cliente pelo seu número.": "请用您的号码回复客户。",
-  "Continuar pelo meu número": "用我的号码继续"
+  "Continuar pelo meu número": "用我的号码继续",
+  "Desligar o feed?": "关闭商品源？",
+  "O endereço do feed é apagado e o catálogo para de sincronizar. Os produtos que vieram do feed continuam como estão.": "商品源地址将被删除，目录停止同步。来自商品源的商品保持不变。",
+  "Desligar feed": "关闭商品源",
+  "Feed desligado.": "商品源已关闭。",
+  "o feed passa de {n} itens — divida o catálogo ou fale com o suporte": "商品源超过 {n} 项——请拆分目录或联系支持",
+  "o nome do produto passa de {n} caracteres": "商品名称超过 {n} 个字符",
+  "a descrição do produto passa de {n} caracteres": "商品描述超过 {n} 个字符"
 }
