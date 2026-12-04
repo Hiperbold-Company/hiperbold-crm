@@ -203,7 +203,9 @@ describe("BAIXA 4 — o negócio entra pela visibilidade de quem pede", () => {
     expect(e.empresa).toBe("ACME Segredo");
   });
 
-  it("campo Empresa não público: o atendente não o usa; o administrador usa", async () => {
+  // O resultado fica no contato e aparece a todos os papéis: campo restrito não entra na busca
+  // nem quando quem pede é o administrador (reauditoria de 04/12).
+  it("campo Empresa não público: nem o atendente nem o administrador o usam", async () => {
     const admin = clienteFalso({
       organizations: [{ id: ORG, settings: {} }],
       custom_field_definitions: [{ organization_id: ORG, key: "empresa", publico: false }],
@@ -212,7 +214,7 @@ describe("BAIXA 4 — o negócio entra pela visibilidade de quem pede", () => {
     const atendente = await estadoDoContato(admin as never, sessao as never, ORG, contatoSemEmpresa, "agent");
     expect(atendente.empresa).toBeNull();
     const dono = await estadoDoContato(admin as never, sessao as never, ORG, contatoSemEmpresa, "admin");
-    expect(dono.empresa).toBe("ACME Segredo");
+    expect(dono.empresa).toBeNull();
   });
 
   it("linha só de tentativa (`nenhum`): sem dado e sem erro, mas com o intervalo armado", async () => {
