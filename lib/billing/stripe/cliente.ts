@@ -59,6 +59,10 @@ const portal = z.object({ url: z.string().url() });
  * portal leva `configuration` com `subscription_update` DESLIGADO: só cartão, faturas e cancelar no fim
  * do período. Sem env: a configuração é achada pela marca no metadata (ou criada) por chave, e o id fica
  * em memória. Se não der para garantir a configuração, a sessão NÃO é aberta (falha fechada).
+ *
+ * Chave restrita (`rk_`): precisa de permissão de leitura E escrita em "Customer portal" (billing portal
+ * configurations) na Stripe, além das sessões do portal; sem ela a listagem ou a criação responde 403 e,
+ * pela falha fechada, nenhum cliente abre o portal.
  */
 export const MARCA_DO_PORTAL = "planos-sem-troca-v1";
 export const CONFIGURACAO_DO_PORTAL = {
