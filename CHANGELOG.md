@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.10.1] — 2026-12-03
+
+### Corrigido
+
+- **Aviso de WhatsApp desconectado não dispara mais quando a conexão só oscila** Quando o servidor de WhatsApp alternava uma conexão entre "conectando" e "conectado", cada troca virava um aviso de "WhatsApp desconectado" e logo depois um de "WhatsApp voltou", por e-mail e na Central. Agora o estado "conectando" só vira queda quando continua na leitura seguinte do vigia (cerca de 10 minutos), e o aviso de volta só sai se o de queda tiver saído. Desconexão de verdade, conexão parada e chave recusada continuam avisando na hora. Não é preciso mudar nada à mão.
+
 ## [2.10.0] — 2026-12-03
 
 ### ⚠️ Requer atenção
@@ -15118,7 +15124,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.1...HEAD
+[2.10.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.0...v2.10.1
 [2.10.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.3...v2.10.0
 [2.9.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.2...v2.9.3
 [2.9.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.9.1...v2.9.2
