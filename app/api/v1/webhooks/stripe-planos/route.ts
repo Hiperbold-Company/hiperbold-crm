@@ -71,6 +71,8 @@ export async function POST(req: NextRequest): Promise<Response> {
       {
         modo,
         lerAssinatura: (id) => cliente.lerAssinatura(id),
+        lerCobranca: (id) => cliente.lerCobranca(id),
+        faturaDoPagamento: (pi) => cliente.faturaDoPagamento(pi),
         aplicar: async (eventId: string, tipo: string, m, dados: DadosDoEvento) => {
           const { data, error } = await admin.rpc("fn_billing_stripe_aplicar_evento", {
             p_event_id: eventId,

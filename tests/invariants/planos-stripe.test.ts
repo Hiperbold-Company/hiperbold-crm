@@ -33,6 +33,11 @@ const ORG_SEM_COMPRA = "a1130000-0000-4000-8000-0000000000b5";
 const ORG_PISO = "a1130000-0000-4000-8000-0000000000b6";
 const ORG_PRECO_SOBE = "a1130000-0000-4000-8000-0000000000b7";
 const ORG_ESTORNO = "a1130000-0000-4000-8000-0000000000b8";
+const ORG_BARATO = "a1130000-0000-4000-8000-0000000000b9";
+const ORG_SEM_PRECO = "a1130000-0000-4000-8000-0000000000c1";
+const ORG_SUB_ALHEIA = "a1130000-0000-4000-8000-0000000000c2";
+const ORG_PARCIAL = "a1130000-0000-4000-8000-0000000000c5";
+const ORG_COMPRA_BAIXA = "a1130000-0000-4000-8000-0000000000c4";
 
 function erroDe(script: string): string | null {
   try {
@@ -104,6 +109,11 @@ beforeAll(() => {
   prepararOrg(ORG_PISO, "cus_i1130v");
   prepararOrg(ORG_PRECO_SOBE, "cus_i1130w");
   prepararOrg(ORG_ESTORNO, "cus_i1130x");
+  prepararOrg(ORG_BARATO, "cus_i1130y");
+  prepararOrg(ORG_SEM_PRECO, "cus_i1130z");
+  prepararOrg(ORG_SUB_ALHEIA, "cus_i1130za");
+  prepararOrg(ORG_PARCIAL, "cus_i1130zb");
+  prepararOrg(ORG_COMPRA_BAIXA, "cus_i1130zc");
 });
 
 /** Outro plano ativo, diferente do plano do contrato da organização (o da Stripe de troca). */
@@ -590,15 +600,25 @@ describe("1130 (auditoria, achado baixo): renovação só com a compra da mesma 
         motivo_da_fatura: "subscription_create",
       }).resultado,
     ).toBe("aplicado");
-    // Estorno no modelo só de acréscimo: linha REFUNDED apontando para o pagamento original.
-    sql(`
-      insert into public.billing_payments (
-        organization_id, contract_id, gross_cents, currency, status, paid_at,
-        billing_period_start, billing_period_end, chave, nota, criado_por, origem, estorna_pagamento_id
-      )
-      select p.organization_id, p.contract_id, p.gross_cents, p.currency, 'REFUNDED', now(),
-             p.billing_period_start, p.billing_period_end, gen_random_uuid(), 'i1130 estorno', null, 'stripe', p.id
-        from public.billing_payments p where p.stripe_invoice_id = 'in_i1130x1';`);
+    // Reembolso total pelo painel da Stripe: charge.refunded, pelo caminho real da função.
+    const contratoAntes = sql(`select plan_id::text || '|' || status || '|' || current_period_end::text from public.billing_contracts where organization_id = '${ORG_ESTORNO}';`);
+    const reembolso = aplicar("evt_i1130x1r", "charge.refunded", {
+      customer: "cus_i1130x",
+      invoice_id: "in_i1130x1",
+      valor_reembolsado_cents: 4900,
+      moeda: "USD",
+    });
+    expect(reembolso).toMatchObject({ resultado: "aplicado", organization_id: ORG_ESTORNO, alarme: "estorno_confirmado", valor_cents: 4900 });
+    expect(
+      sql(`select r.status || '|' || r.gross_cents || '|' || r.origem from public.billing_payments r
+             join public.billing_payments o on o.id = r.estorna_pagamento_id where o.stripe_invoice_id = 'in_i1130x1';`),
+    ).toBe("REFUNDED|4900|stripe");
+    // O contrato não muda (uma pessoa corrige o período), e o período pago deixa de valer.
+    expect(sql(`select plan_id::text || '|' || status || '|' || current_period_end::text from public.billing_contracts where organization_id = '${ORG_ESTORNO}';`)).toBe(contratoAntes);
+    expect(sql(`select public.fn_billing_periodo_pago_vigente('${ORG_ESTORNO}'::uuid);`)).toBe("f");
+    // Outro evento do mesmo reembolso (fora de ordem ou repetido com outro id): sem segunda linha.
+    expect(aplicar("evt_i1130x1s", "charge.refunded", { customer: "cus_i1130x", invoice_id: "in_i1130x1", valor_reembolsado_cents: 4900, moeda: "USD" }).resultado).toBe("ja_aplicado");
+    expect(sql(`select count(*) from public.billing_payments r join public.billing_payments o on o.id = r.estorna_pagamento_id where o.stripe_invoice_id = 'in_i1130x1';`)).toBe("1");
 
     const planoDaAssinatura = outroPlano(ORG_ESTORNO);
     const r = aplicar("evt_i1130x2", "invoice.paid", {
@@ -613,5 +633,126 @@ describe("1130 (auditoria, achado baixo): renovação só com a compra da mesma 
     expect(r.resultado).toBe("aplicado");
     expect(r.alarme ?? null).toBeNull();
     expect(sql(`select plan_id from public.billing_contracts where organization_id = '${ORG_ESTORNO}';`)).toBe(planoDaAssinatura);
+  });
+
+  it("catálogo abaixo do último pago: o admin trocou para um plano mais barato e a renovação pelo preço novo passa", () => {
+    expect(
+      aplicar("evt_i1130y1", "invoice.paid", {
+        ...dadosPagos(ORG_BARATO, "cus_i1130y", "sub_i1130y", "in_i1130y1"),
+        valor_cents: PRECO_USD,
+        motivo_da_fatura: "subscription_create",
+      }).resultado,
+    ).toBe("aplicado");
+    const barato = outroPlano(ORG_BARATO);
+    const precoAntigo = sql(`select coalesce(price_monthly_usd_cents::text, 'null') from public.billing_plans where id = '${barato}';`);
+    sql(`update public.billing_plans set price_monthly_usd_cents = ${PRECO_USD - 2000} where id = '${barato}';`);
+    try {
+      const codigo = sql(`select code from public.billing_plans where id = '${barato}';`);
+      sql(`select public.fn_billing_trocar_plano('${ORG_BARATO}'::uuid, '${codigo}', null);`);
+      const r = aplicar("evt_i1130y2", "invoice.paid", {
+        ...dadosPagos(ORG_BARATO, "cus_i1130y", "sub_i1130y", "in_i1130y2"),
+        valor_cents: PRECO_USD - 2000,
+        periodo_inicio: epoch("now() + interval '29 days'"),
+        periodo_fim: epoch("now() + interval '60 days'"),
+        motivo_da_fatura: "subscription_cycle",
+      });
+      expect(r.resultado).toBe("aplicado");
+      expect(r.alarme).toBe("plano_do_metadata_diverge_do_contrato");
+      expect(sql(`select plan_id from public.billing_contracts where organization_id = '${ORG_BARATO}';`)).toBe(barato);
+    } finally {
+      sql(`update public.billing_plans set price_monthly_usd_cents = ${precoAntigo} where id = '${barato}';`);
+    }
+  });
+
+  it("preço USD nulo no plano do contrato: o piso é o último pago", () => {
+    const semPreco = outroPlano(ORG_SEM_PRECO);
+    const precoAntigo = sql(`select coalesce(price_monthly_usd_cents::text, 'null') from public.billing_plans where id = '${semPreco}';`);
+    sql(`update public.billing_plans set price_monthly_usd_cents = null where id = '${semPreco}';`);
+    try {
+    const base = { ...dadosPagos(ORG_SEM_PRECO, "cus_i1130z", "sub_i1130z", "in_i1130z1"), plan_id: semPreco };
+    expect(aplicar("evt_i1130z1", "invoice.paid", { ...base, motivo_da_fatura: "subscription_create" }).resultado).toBe("aplicado");
+    const abaixo = aplicar("evt_i1130z2", "invoice.paid", {
+      ...base,
+      invoice_id: "in_i1130z2",
+      valor_cents: 4899,
+      periodo_inicio: epoch("now() + interval '29 days'"),
+      periodo_fim: epoch("now() + interval '60 days'"),
+      motivo_da_fatura: "subscription_cycle",
+    });
+    expect(abaixo.resultado).toBe("divergente");
+    expect(abaixo.alarme).toBe("renovacao_valor_abaixo_do_ciclo");
+    const igual = aplicar("evt_i1130z3", "invoice.paid", {
+      ...base,
+      invoice_id: "in_i1130z3",
+      valor_cents: 4900,
+      periodo_inicio: epoch("now() + interval '29 days'"),
+      periodo_fim: epoch("now() + interval '60 days'"),
+      motivo_da_fatura: "subscription_cycle",
+    });
+    expect(igual.resultado).toBe("aplicado");
+    expect(igual.alarme ?? null).toBeNull();
+    } finally {
+      sql(`update public.billing_plans set price_monthly_usd_cents = ${precoAntigo} where id = '${semPreco}';`);
+    }
+  });
+
+  it("a mesma sub_ com pagamento em OUTRA organização não habilita renovação aqui", () => {
+    // Pagamento da assinatura gravado em B (direto: o índice único do contrato impede ligar a mesma sub_ às duas).
+    sql(`
+      insert into public.billing_payments (
+        organization_id, contract_id, stripe_invoice_id, stripe_subscription_id, stripe_motivo_da_fatura,
+        gross_cents, currency, status, paid_at, billing_period_start, billing_period_end, chave, nota, origem
+      )
+      select '${ORG_B}', c.id, 'in_i1130zaalheia', 'sub_i1130za', 'subscription_create',
+             4900, 'USD', 'RECEIVED', now(), now() - interval '1 hour', now() + interval '30 days', gen_random_uuid(), 'i1130 pagamento alheio', 'stripe'
+        from public.billing_contracts c where c.organization_id = '${ORG_B}';`);
+    const planoDaAvaliacao = sql(`select plan_id from public.billing_contracts where organization_id = '${ORG_SUB_ALHEIA}';`);
+    const planoDaAssinatura = outroPlano(ORG_SUB_ALHEIA);
+    const base = { ...dadosPagos(ORG_SUB_ALHEIA, "cus_i1130za", "sub_i1130za", "in_i1130za1"), plan_id: planoDaAssinatura };
+    expect(aplicar("evt_i1130za1", "checkout.session.completed", base).resultado).toBe("aplicado");
+    const r = aplicar("evt_i1130za2", "invoice.paid", { ...base, motivo_da_fatura: "subscription_cycle" });
+    // Régua de compra: o plano pago (metadata), sem o alarme da renovação.
+    expect(r.resultado).toBe("aplicado");
+    expect(r.alarme ?? null).toBeNull();
+    expect(sql(`select plan_id from public.billing_contracts where organization_id = '${ORG_SUB_ALHEIA}';`)).not.toBe(planoDaAvaliacao);
+  });
+
+  it("reembolso parcial: o pagamento continua valendo, o valor fica no recibo; disputa só alarma; customer de outra org não casa", () => {
+    expect(
+      aplicar("evt_i1130zb1", "invoice.paid", {
+        ...dadosPagos(ORG_PARCIAL, "cus_i1130zb", "sub_i1130zb", "in_i1130zb1"),
+        motivo_da_fatura: "subscription_create",
+      }).resultado,
+    ).toBe("aplicado");
+    // Customer de outra organização: sem vínculo, nada gravado.
+    expect(aplicar("evt_i1130zb0", "charge.refunded", { customer: "cus_i1130a", invoice_id: "in_i1130zb1", valor_reembolsado_cents: 4900, moeda: "USD" }).resultado).toBe("sem_vinculo");
+    const parcial = aplicar("evt_i1130zb2", "charge.refunded", { customer: "cus_i1130zb", invoice_id: "in_i1130zb1", valor_reembolsado_cents: 1000, moeda: "USD" });
+    expect(parcial).toMatchObject({ resultado: "aplicado", alarme: "parcialmente_estornado", valor_cents: 1000 });
+    expect(sql(`select count(*) from public.billing_payments r join public.billing_payments o on o.id = r.estorna_pagamento_id where o.stripe_invoice_id = 'in_i1130zb1';`)).toBe("0");
+    expect(sql(`select resultado || '|' || motivo || '|' || valor_cents from public.billing_stripe_eventos where event_id = 'evt_i1130zb2';`)).toBe("aplicado|parcialmente_estornado|1000");
+    expect(sql(`select public.fn_billing_periodo_pago_vigente('${ORG_PARCIAL}'::uuid);`)).toBe("t");
+    const disputa = aplicar("evt_i1130zb3", "charge.dispute.created", { customer: "cus_i1130zb", invoice_id: "in_i1130zb1", valor_em_disputa_cents: 3900, moeda: "USD" });
+    expect(disputa).toMatchObject({ resultado: "aplicado", alarme: "disputa_aberta", valor_cents: 3900 });
+    expect(sql(`select count(*) from public.billing_payments where organization_id = '${ORG_PARCIAL}';`)).toBe("1");
+    // O pagamento parcialmente reembolsado ainda prova a compra: a renovação segue renovação.
+    const renovacao = aplicar("evt_i1130zb4", "invoice.paid", {
+      ...dadosPagos(ORG_PARCIAL, "cus_i1130zb", "sub_i1130zb", "in_i1130zb2"),
+      periodo_inicio: epoch("now() + interval '29 days'"),
+      periodo_fim: epoch("now() + interval '60 days'"),
+      motivo_da_fatura: "subscription_cycle",
+    });
+    expect(renovacao.resultado).toBe("aplicado");
+  });
+
+  it("primeira fatura abaixo do preço em USD do plano: divergente com alarme, nada gravado", () => {
+    const r = aplicar("evt_i1130zc1", "invoice.paid", {
+      ...dadosPagos(ORG_COMPRA_BAIXA, "cus_i1130zc", "sub_i1130zc", "in_i1130zc1"),
+      valor_cents: PRECO_USD - 1,
+      motivo_da_fatura: "subscription_create",
+    });
+    expect(r.resultado).toBe("divergente");
+    expect(r.alarme).toBe("compra_valor_abaixo_do_preco");
+    expect(sql(`select count(*) from public.billing_payments where stripe_invoice_id = 'in_i1130zc1';`)).toBe("0");
+    expect(sql(`select status from public.billing_contracts where organization_id = '${ORG_COMPRA_BAIXA}';`)).toBe("avaliacao");
   });
 });

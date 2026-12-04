@@ -116354,6 +116354,16 @@ create index if not exists billing_payments_org_stripe_subscription_idx
   on public.billing_payments (organization_id, stripe_subscription_id)
   where stripe_subscription_id is not null;
 
+alter table public.billing_payments add column if not exists stripe_motivo_da_fatura text;
+
+alter table public.billing_payments drop constraint if exists billing_payments_stripe_motivo_da_fatura_tamanho;
+alter table public.billing_payments add constraint billing_payments_stripe_motivo_da_fatura_tamanho check (
+  stripe_motivo_da_fatura is null or length(stripe_motivo_da_fatura) <= 100
+);
+
+comment on column public.billing_payments.stripe_motivo_da_fatura is
+  '1130: billing_reason da fatura da Stripe paga (subscription_create, subscription_cycle, ...). Só pagamento de subscription_create ou subscription_cycle prova a compra e serve de piso para a renovação.';
+
 comment on column public.billing_payments.stripe_subscription_id is
   '1130: assinatura da Stripe da fatura paga (sub_...). Gravado só por fn_billing_stripe_aplicar_evento. A renovação só é renovação com um pagamento Stripe já aplicado da mesma assinatura.';
 alter table public.billing_payments add column if not exists currency text not null default 'BRL';
@@ -116409,6 +116419,10 @@ create table if not exists public.billing_stripe_eventos (
 
 -- Banco que já tinha a tabela (prévia, desenvolvimento) ganha a coluna.
 alter table public.billing_stripe_eventos add column if not exists motivo text;
+alter table public.billing_stripe_eventos add column if not exists valor_cents bigint;
+
+comment on column public.billing_stripe_eventos.valor_cents is
+  '1130: valor em centavos de dólar do evento de dinheiro devolvido ou contestado: o total reembolsado até aqui (charge.refunded, amount_refunded acumulado) ou o valor da disputa (charge.dispute.created). Nulo nos outros eventos.';
 
 comment on column public.billing_stripe_eventos.motivo is
   '1130: por que o evento foi ignorado sem aplicar (assinatura_encerrada_na_stripe: invoice.paid ou checkout.session.completed de assinatura canceled/incomplete_expired), ou o alarme do desfecho. Nulo no aplicado comum. Evento com livemode divergente do modo da chave não tem recibo: é recusado e a Stripe reentrega.';
@@ -116586,6 +116600,9 @@ declare
   v_renovacao boolean := false;
   v_plano_efetivo uuid;
   v_ultimo_pago_cents bigint;
+  v_pago record;
+  v_valor_evento bigint;
+  v_estorno uuid;
 begin
   if p_modo not in ('teste', 'producao') then
     raise exception 'billing_modo_invalido' using errcode = '22023';
@@ -116618,9 +116635,23 @@ begin
     v_org := null;
   end;
 
+  -- Reembolso e disputa: a organização vem do PAGAMENTO desta fatura gravado
+  -- aqui (stripe_invoice_id), nunca do corpo; o customer do evento ainda tem
+  -- de ser o gravado para ela (abaixo), como nos outros eventos.
+  v_invoice := nullif(p_dados->>'invoice_id', '');
+  if p_tipo in ('charge.refunded', 'charge.dispute.created') then
+    v_org := null;
+    if v_invoice is not null then
+      select bp.organization_id into v_org
+        from public.billing_payments bp
+       where bp.stripe_invoice_id = v_invoice and bp.origem = 'stripe';
+    end if;
+  end if;
+
   if p_tipo not in (
     'checkout.session.completed', 'invoice.paid', 'invoice.payment_failed',
-    'customer.subscription.updated', 'customer.subscription.deleted'
+    'customer.subscription.updated', 'customer.subscription.deleted',
+    'charge.refunded', 'charge.dispute.created'
   ) then
     v_resultado := 'ignorado';
   elsif v_org is null or v_customer is null then
@@ -116696,13 +116727,15 @@ begin
     exception when others then
       v_plan_id := null;
     end;
-    -- Último pagamento aplicado e não estornado da MESMA assinatura: prova a
-    -- compra e é o piso de valor da renovação (abaixo).
+    -- Último pagamento aplicado e não estornado da MESMA assinatura, de fatura
+    -- de compra ou de ciclo (fatura avulsa ou de ajuste não prova compra nem
+    -- vira piso): prova a compra e é o piso de valor da renovação (abaixo).
     select bp.gross_cents into v_ultimo_pago_cents
       from public.billing_payments bp
      where bp.organization_id = v_org
        and bp.origem = 'stripe'
        and bp.stripe_subscription_id = v_sub
+       and bp.stripe_motivo_da_fatura in ('subscription_create', 'subscription_cycle')
        and bp.status in ('RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH')
        and not exists (
          select 1 from public.billing_payments r
@@ -116781,6 +116814,22 @@ begin
       -- alarme avisa e uma pessoa resolve.
       v_resultado := 'divergente';
       v_alarme := 'renovacao_valor_abaixo_do_ciclo';
+    elsif not v_renovacao
+      and coalesce(p_dados->>'motivo_da_fatura', '') = 'subscription_create'
+      and v_valor < coalesce(case v_ciclo
+        when 'yearly' then v_plano.price_yearly_usd_cents
+        when 'semiannual' then v_plano.price_semiannual_usd_cents
+        else v_plano.price_monthly_usd_cents
+      end, 0) then
+      -- Piso da COMPRA, só na primeira fatura (subscription_create): o valor
+      -- tem de cobrir o preço em USD do plano do metadata para o ciclo, que é
+      -- o mesmo preço com que o checkout criou a assinatura (o checkout não
+      -- aceita cupom). Abaixo: divergente com alarme, nada gravado. Não vale
+      -- para a fatura de ciclo que cai na régua de compra (compra perdida ou
+      -- estornada): ela é cobrada pelo preço com que a assinatura nasceu, e o
+      -- catálogo pode ter subido. Preço em USD vazio não confere.
+      v_resultado := 'divergente';
+      v_alarme := 'compra_valor_abaixo_do_preco';
     else
       v_inicio := to_timestamp((p_dados->>'periodo_inicio')::double precision);
       -- Fim EXCLUSIVO na convenção do contrato: 00:00 de São Paulo do dia
@@ -116793,10 +116842,10 @@ begin
       end if;
 
       insert into public.billing_payments (
-        organization_id, contract_id, stripe_invoice_id, stripe_subscription_id, gross_cents, currency, status, paid_at,
+        organization_id, contract_id, stripe_invoice_id, stripe_subscription_id, stripe_motivo_da_fatura, gross_cents, currency, status, paid_at,
         billing_period_start, billing_period_end, chave, nota, criado_por, origem, order_id
       ) values (
-        v_org, v_contract.id, v_invoice, v_sub, v_valor, 'USD', 'RECEIVED', now(),
+        v_org, v_contract.id, v_invoice, v_sub, nullif(p_dados->>'motivo_da_fatura', ''), v_valor, 'USD', 'RECEIVED', now(),
         v_inicio, v_fim, md5('HC:stripe:inv:' || v_invoice)::uuid, 'Stripe: assinatura', null, 'stripe', null
       )
       returning id into v_payment;
@@ -116847,6 +116896,75 @@ begin
     end if;
   end if;
 
+  -- Reembolso pela Stripe (painel ou API). amount_refunded é ACUMULADO: cada
+  -- charge.refunded traz o total devolvido até ali.
+  --   * total (acumulado >= gross_cents do pagamento): linha REFUNDED nova
+  --     apontando para o pagamento (estorna_pagamento_id, um por pagamento,
+  --     chave determinística), com o período do original (como o estorno
+  --     manual; billing_payments_periodo_check só aceita período nulo do Asaas). A partir dela o pagamento deixa de contar como
+  --     período pago vigente e como último pago da renovação.
+  --   * parcial: nenhuma linha (qualquer REFUNDED ligada anula o pagamento em
+  --     todo leitor); o pagamento continua valendo, o valor fica no recibo
+  --     (valor_cents) e soa o alarme parcialmente_estornado.
+  -- Efeito no contrato: NENHUM, como fn_billing_estornar_pagamento (decisão 2):
+  -- o corte do Asaas (fn_billing_asaas_cortar_por_estorno_total) é preso aos
+  -- ids do Asaas. O alarme estorno_confirmado pede uma pessoa: corrigir o
+  -- período (fn_billing_corrigir_periodo) e cancelar a assinatura na Stripe,
+  -- que segue cobrando até alguém agir.
+  if v_resultado is null and p_tipo = 'charge.refunded' then
+    v_valor_evento := nullif(p_dados->>'valor_reembolsado_cents', '')::bigint;
+    select * into v_pago from public.billing_payments
+     where stripe_invoice_id = v_invoice and organization_id = v_org and origem = 'stripe';
+    if not found then
+      v_resultado := 'sem_vinculo';
+    elsif coalesce(v_valor_evento, 0) <= 0 or upper(coalesce(p_dados->>'moeda', '')) <> 'USD' then
+      v_resultado := 'ignorado';
+      v_alarme := 'reembolso_sem_valor_em_usd';
+    elsif exists (select 1 from public.billing_payments where estorna_pagamento_id = v_pago.id) then
+      -- Já estornado por inteiro (eventos podem chegar fora de ordem).
+      v_resultado := 'ja_aplicado';
+    elsif v_valor_evento < v_pago.gross_cents then
+      v_resultado := 'aplicado';
+      v_alarme := 'parcialmente_estornado';
+    else
+      insert into public.billing_payments (
+        organization_id, contract_id, gross_cents, currency, status, paid_at,
+        billing_period_start, billing_period_end, chave, nota, criado_por, origem, order_id,
+        estorna_pagamento_id
+      ) values (
+        v_org, v_pago.contract_id, v_pago.gross_cents, 'USD', 'REFUNDED', now(),
+        v_pago.billing_period_start, v_pago.billing_period_end, md5('HC:stripe:refund:' || v_invoice)::uuid, 'Stripe: reembolso', null, 'stripe', null,
+        v_pago.id
+      )
+      on conflict do nothing
+      returning id into v_estorno;
+      if v_estorno is null then
+        v_resultado := 'ja_aplicado';
+      else
+        v_payment := v_estorno;
+        v_resultado := 'aplicado';
+        v_alarme := 'estorno_confirmado';
+      end if;
+    end if;
+  end if;
+
+  -- Disputa aberta: o dinheiro está retido e a disputa pode ser ganha. Só
+  -- registra o valor no recibo e soa o alarme, sem linha nenhuma (uma linha
+  -- ligada ao pagamento ocuparia o lugar do estorno) e sem mexer no contrato.
+  -- Disputa perdida não tem tratamento automático: uma pessoa decide.
+  if v_resultado is null and p_tipo = 'charge.dispute.created' then
+    v_valor_evento := nullif(p_dados->>'valor_em_disputa_cents', '')::bigint;
+    if not exists (
+      select 1 from public.billing_payments
+       where stripe_invoice_id = v_invoice and organization_id = v_org and origem = 'stripe'
+    ) then
+      v_resultado := 'sem_vinculo';
+    else
+      v_resultado := 'aplicado';
+      v_alarme := 'disputa_aberta';
+    end if;
+  end if;
+
   if v_resultado is null and p_tipo = 'invoice.payment_failed' then
     -- O atraso é o do conferidor (mesma regra do Asaas): marca assim que o
     -- período pago acaba; antes disso, o cliente segue com o que pagou.
@@ -116882,15 +117000,16 @@ begin
   update public.billing_stripe_eventos
      set resultado = v_resultado,
          organization_id = v_org,
-         motivo = coalesce(v_motivo, v_alarme)
+         motivo = coalesce(v_motivo, v_alarme),
+         valor_cents = v_valor_evento
    where event_id = p_event_id;
 
-  return jsonb_build_object('resultado', v_resultado, 'organization_id', v_org, 'alarme', v_alarme, 'motivo', v_motivo, 'payment_id', v_payment);
+  return jsonb_build_object('resultado', v_resultado, 'organization_id', v_org, 'alarme', v_alarme, 'motivo', v_motivo, 'payment_id', v_payment, 'valor_cents', v_valor_evento);
 end;
 $$;
 
 comment on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) is
-  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente, salvo na renovação da assinatura viva do próprio contrato (motivo_da_fatura = subscription_cycle E pagamento Stripe já aplicado da mesma assinatura em billing_payments.stripe_subscription_id; sem as duas provas, inclusive motivo ausente, é compra): ela estende o período e grava o pagamento mantendo o plan_id do contrato (a troca do admin vale), com o alarme plano_do_metadata_diverge_do_contrato quando o metadata diz outro plano. Compra aplicada = pagamento Stripe recebido da mesma assinatura sem linha de estorno (REFUNDED com estorna_pagamento_id). Renovação com valor abaixo do menor entre o preço em USD atual do plano do contrato para o ciclo e o último pagamento aplicado da mesma assinatura: divergente, alarme renovacao_valor_abaixo_do_ciclo, nada gravado (cupom ou crédito abaixo dos dois também; o alarme avisa e uma pessoa resolve).';
+  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente, salvo na renovação da assinatura viva do próprio contrato (motivo_da_fatura = subscription_cycle E pagamento Stripe já aplicado da mesma assinatura em billing_payments.stripe_subscription_id; sem as duas provas, inclusive motivo ausente, é compra): ela estende o período e grava o pagamento mantendo o plan_id do contrato (a troca do admin vale), com o alarme plano_do_metadata_diverge_do_contrato quando o metadata diz outro plano. Compra aplicada = pagamento Stripe recebido da mesma assinatura sem linha de estorno (REFUNDED com estorna_pagamento_id). Renovação com valor abaixo do menor entre o preço em USD atual do plano do contrato para o ciclo e o último pagamento aplicado da mesma assinatura: divergente, alarme renovacao_valor_abaixo_do_ciclo, nada gravado (cupom ou crédito abaixo dos dois também; o alarme avisa e uma pessoa resolve). Só conta como último pago a fatura de subscription_create ou subscription_cycle (billing_payments.stripe_motivo_da_fatura). Primeira fatura (subscription_create) abaixo do preço em USD do plano do metadata para o ciclo: divergente, alarme compra_valor_abaixo_do_preco. charge.refunded (organização pelo pagamento da fatura, customer conferido): reembolso total grava linha REFUNDED com estorna_pagamento_id (alarme estorno_confirmado), parcial só registra o valor no recibo (alarme parcialmente_estornado); nenhum dos dois mexe no contrato. charge.dispute.created: só registra o valor e soa o alarme disputa_aberta.';
 
 revoke execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) to service_role;

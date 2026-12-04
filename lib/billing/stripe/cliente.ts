@@ -58,7 +58,10 @@ const portal = z.object({ url: z.string().url() });
  * preço, sem passar pelo pedido, pela régua de preço nem pela auditoria daqui. Por isso toda sessão do
  * portal leva `configuration` com `subscription_update` DESLIGADO: só cartão, faturas e cancelar no fim
  * do período. Sem env: a configuração é achada pela marca no metadata (ou criada) por chave, e o id fica
- * em memória. Se não der para garantir a configuração, a sessão NÃO é aberta (falha fechada).
+ * em memória por 10 minutos (configuração apagada ou desativada no painel some do cache logo). A
+ * listagem é paginada (`starting_after`) até achar a nossa ou acabar. Se a sessão for recusada com a
+ * configuração em cache, o id é descartado, relido e a sessão tentada UMA vez de novo. Se não der para
+ * garantir a configuração, a sessão NÃO é aberta (falha fechada).
  *
  * Chave restrita (`rk_`): precisa de permissão de leitura E escrita em "Customer portal" (billing portal
  * configurations) na Stripe, além das sessões do portal; sem ela a listagem ou a criação responde 403 e,
@@ -82,14 +85,19 @@ const configuracaoDoPortal = z.object({
   metadata: z.record(z.string(), z.string()).nullish(),
   features: z.object({ subscription_update: z.object({ enabled: z.boolean() }) }),
 });
-const listaDeConfiguracoes = z.object({ data: z.array(configuracaoDoPortal) });
+const listaDeConfiguracoes = z.object({ data: z.array(configuracaoDoPortal), has_more: z.boolean().optional().default(false) });
+
+/** Tempo de vida do id da configuração em memória. */
+export const VALIDADE_DA_CONFIGURACAO_MS = 10 * 60_000;
+/** Teto de páginas da listagem (100 por página): a conta não tem tantas configurações. */
+const PAGINAS_DA_LISTAGEM = 20;
 
 function configuracaoServe(c: z.infer<typeof configuracaoDoPortal>): boolean {
   return c.active && c.metadata?.hiperbold_portal === MARCA_DO_PORTAL && c.features.subscription_update.enabled === false;
 }
 
 /** Id da configuração por chave (teste e produção têm ids diferentes). Falha não fica em cache. */
-const configuracoesDoPortal = new Map<string, Promise<string>>();
+const configuracoesDoPortal = new Map<string, { id: Promise<string>; ate: number }>();
 const idDoCliente = z.union([z.string(), z.object({ id: z.string() })]).transform((c) => (typeof c === "string" ? c : c.id));
 
 export const assinaturaDaStripeSchema = z.object({
@@ -107,10 +115,30 @@ export const assinaturaDaStripeSchema = z.object({
 });
 export type AssinaturaDaStripe = z.infer<typeof assinaturaDaStripeSchema>;
 
+/** A cobrança relida no reembolso e na disputa: só o que liga à fatura e o total reembolsado (acumulado). */
+export const cobrancaDaStripeSchema = z.object({
+  id: z.string().regex(/^(ch|py)_[A-Za-z0-9]{1,128}$/),
+  customer: idDoCliente.nullish(),
+  payment_intent: z
+    .union([z.string(), z.object({ id: z.string() })])
+    .transform((p) => (typeof p === "string" ? p : p.id))
+    .nullish(),
+  amount: z.number().int(),
+  amount_refunded: z.number().int(),
+  currency: z.string(),
+});
+export type CobrancaDaStripe = z.infer<typeof cobrancaDaStripeSchema>;
+
+const pagamentosDaFatura = z.object({
+  data: z.array(z.object({ invoice: z.union([z.string(), z.object({ id: z.string() })]).transform((i) => (typeof i === "string" ? i : i.id)), status: z.string() })),
+});
+
 export interface DependenciasDoClienteStripe {
   chave: string;
   fetch?: typeof fetch;
   novaChaveDeIdempotencia?: () => string;
+  /** Relógio do cache da configuração do portal (testes). */
+  agora?: () => number;
 }
 
 export interface ClienteStripePlanos {
@@ -118,6 +146,8 @@ export interface ClienteStripePlanos {
   criarSessaoDeCheckout(corpo: Record<string, unknown>, chaveDeIdempotencia: string): Promise<{ id: string; url: string }>;
   criarSessaoDoPortal(customer: string, urlDeVolta: string): Promise<string>;
   lerAssinatura(id: string): Promise<AssinaturaDaStripe>;
+  lerCobranca(id: string): Promise<CobrancaDaStripe>;
+  faturaDoPagamento(paymentIntent: string): Promise<string | null>;
 }
 
 /** Link da Stripe que vira redirect: só https. Resposta adulterada com `javascript:` nunca chega à tela. */
@@ -129,6 +159,7 @@ export function linkHttpsOuNulo(u: string): string | null {
 export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): ClienteStripePlanos {
   const buscar = dep.fetch ?? fetch;
   const novaChave = dep.novaChaveDeIdempotencia ?? randomUUID;
+  const agora = dep.agora ?? Date.now;
 
   async function chamar(
     metodo: "GET" | "POST",
@@ -171,24 +202,37 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
   }
 
   async function buscarOuCriarConfiguracao(): Promise<string> {
-    const lista = ler(listaDeConfiguracoes, await chamar("GET", "/billing_portal/configurations?active=true&limit=100"));
-    const existente = lista.data.find(configuracaoServe);
-    if (existente) return existente.id;
+    let depois: string | null = null;
+    for (let pagina = 0; pagina < PAGINAS_DA_LISTAGEM; pagina += 1) {
+      const cursor: string = depois ? `&starting_after=${encodeURIComponent(depois)}` : "";
+      const lista = ler(listaDeConfiguracoes, await chamar("GET", `/billing_portal/configurations?active=true&limit=100${cursor}`));
+      const existente = lista.data.find(configuracaoServe);
+      if (existente) return existente.id;
+      const ultima = lista.data.at(-1);
+      if (!lista.has_more || !ultima) break;
+      depois = ultima.id;
+    }
     const criada = ler(configuracaoDoPortal, await chamar("POST", "/billing_portal/configurations", CONFIGURACAO_DO_PORTAL));
     // Resposta que não confirma a troca de plano desligada não abre portal nenhum.
     if (!configuracaoServe(criada)) throw new ErroDaStripePlanos(200, "resposta_invalida", false);
     return criada.id;
   }
 
+  const chaveDoCache = createHash("sha256").update(dep.chave).digest("hex");
+
   function garantirConfiguracaoDoPortal(): Promise<string> {
-    const chaveDoCache = createHash("sha256").update(dep.chave).digest("hex");
-    let id = configuracoesDoPortal.get(chaveDoCache);
-    if (!id) {
-      id = buscarOuCriarConfiguracao();
-      configuracoesDoPortal.set(chaveDoCache, id);
-      id.catch(() => configuracoesDoPortal.delete(chaveDoCache));
-    }
-    return id;
+    const guardada = configuracoesDoPortal.get(chaveDoCache);
+    if (guardada && guardada.ate > agora()) return guardada.id;
+    const entrada = { id: buscarOuCriarConfiguracao(), ate: agora() + VALIDADE_DA_CONFIGURACAO_MS };
+    configuracoesDoPortal.set(chaveDoCache, entrada);
+    entrada.id.catch(() => {
+      if (configuracoesDoPortal.get(chaveDoCache) === entrada) configuracoesDoPortal.delete(chaveDoCache);
+    });
+    return entrada.id;
+  }
+
+  function abrirSessaoDoPortal(customer: string, urlDeVolta: string, configuration: string): Promise<unknown> {
+    return chamar("POST", "/billing_portal/sessions", { customer, return_url: urlDeVolta, configuration });
   }
 
   return {
@@ -211,8 +255,19 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
       return { id: r.id, url };
     },
     async criarSessaoDoPortal(customer, urlDeVolta) {
+      // Falha ao garantir a configuração sobe direto (falha fechada), sem nova tentativa aqui.
       const configuration = await garantirConfiguracaoDoPortal();
-      const r = ler(portal, await chamar("POST", "/billing_portal/sessions", { customer, return_url: urlDeVolta, configuration }));
+      let resposta: unknown;
+      try {
+        resposta = await abrirSessaoDoPortal(customer, urlDeVolta, configuration);
+      } catch (e) {
+        // Recusa definitiva da SESSÃO com a configuração em cache (apagada ou desativada no painel):
+        // descarta o id, relê e tenta UMA vez. Erro transitório já teve a nova tentativa do `chamar`.
+        if (!(e instanceof ErroDaStripePlanos) || e.transitorio || e.status === null) throw e;
+        configuracoesDoPortal.delete(chaveDoCache);
+        resposta = await abrirSessaoDoPortal(customer, urlDeVolta, await garantirConfiguracaoDoPortal());
+      }
+      const r = ler(portal, resposta);
       const url = linkHttpsOuNulo(r.url);
       if (!url) throw new ErroDaStripePlanos(200, "resposta_invalida", false);
       return url;
@@ -220,6 +275,19 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
     async lerAssinatura(id) {
       if (!/^sub_[A-Za-z0-9]{1,128}$/.test(id)) throw new ErroDaStripePlanos(null, "id_invalido", false);
       return ler(assinaturaDaStripeSchema, await chamar("GET", `/subscriptions/${id}`));
+    },
+    async lerCobranca(id) {
+      if (!/^(ch|py)_[A-Za-z0-9]{1,128}$/.test(id)) throw new ErroDaStripePlanos(null, "id_invalido", false);
+      return ler(cobrancaDaStripeSchema, await chamar("GET", `/charges/${id}`));
+    },
+    async faturaDoPagamento(paymentIntent) {
+      if (!/^pi_[A-Za-z0-9]{1,128}$/.test(paymentIntent)) throw new ErroDaStripePlanos(null, "id_invalido", false);
+      const r = ler(
+        pagamentosDaFatura,
+        await chamar("GET", `/invoice_payments?${new URLSearchParams({ "payment[type]": "payment_intent", "payment[payment_intent]": paymentIntent, limit: "10" })}`),
+      );
+      const fatura = r.data.find((p) => p.status === "paid")?.invoice ?? null;
+      return fatura && /^in_[A-Za-z0-9]{1,128}$/.test(fatura) ? fatura : null;
     },
   };
 }

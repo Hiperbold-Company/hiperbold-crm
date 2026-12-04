@@ -3798,6 +3798,7 @@ export type Database = {
           paid_at: string;
           status: string;
           stripe_invoice_id: string | null;
+          stripe_motivo_da_fatura: string | null;
           stripe_subscription_id: string | null;
         };
         ComputedFields: never;
@@ -3820,6 +3821,7 @@ export type Database = {
           paid_at: string;
           status: string;
           stripe_invoice_id?: string | null;
+          stripe_motivo_da_fatura?: string | null;
           stripe_subscription_id?: string | null;
         };
         Update: {
@@ -3841,6 +3843,7 @@ export type Database = {
           paid_at?: string;
           status?: string;
           stripe_invoice_id?: string | null;
+          stripe_motivo_da_fatura?: string | null;
           stripe_subscription_id?: string | null;
         };
         Relationships: [
@@ -4235,6 +4238,7 @@ export type Database = {
           recebido_em: string;
           resultado: string;
           tipo: string;
+          valor_cents: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -4245,6 +4249,7 @@ export type Database = {
           recebido_em?: string;
           resultado: string;
           tipo: string;
+          valor_cents?: number | null;
         };
         Update: {
           event_id?: string;
@@ -4254,6 +4259,7 @@ export type Database = {
           recebido_em?: string;
           resultado?: string;
           tipo?: string;
+          valor_cents?: number | null;
         };
         Relationships: [
           {

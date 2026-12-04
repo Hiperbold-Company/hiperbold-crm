@@ -17,12 +17,17 @@
  * evento de teste, ou o contrário) não relê nada na Stripe nem chega ao banco:
  * sem recibo, a rota responde erro e a Stripe reentrega depois que a chave for
  * corrigida (o banco também recusa, `billing_livemode_divergente`, antes do recibo).
+ *
+ * Reembolso (`charge.refunded`) e disputa (`charge.dispute.created`): a cobrança é relida por GET
+ * (customer, PaymentIntent, total reembolsado acumulado) e a fatura sai de `GET /invoice_payments`
+ * filtrado pelo PaymentIntent (na dahlia a cobrança não aponta mais para a fatura). O banco acha a
+ * organização pelo pagamento dessa fatura, nunca pelo corpo, e confere o customer.
  */
 import { z } from "zod";
 
 import { assinaturaStripeValida, type ModoDaChaveStripe } from "@/lib/stripe/comum";
 
-import type { AssinaturaDaStripe } from "./cliente";
+import type { AssinaturaDaStripe, CobrancaDaStripe } from "./cliente";
 
 export const EVENTOS_DOS_PLANOS = [
   "checkout.session.completed",
@@ -30,6 +35,8 @@ export const EVENTOS_DOS_PLANOS = [
   "invoice.payment_failed",
   "customer.subscription.updated",
   "customer.subscription.deleted",
+  "charge.refunded",
+  "charge.dispute.created",
 ] as const;
 
 const id = z.union([z.string(), z.object({ id: z.string() })]).transform((v) => (typeof v === "string" ? v : v.id));
@@ -61,6 +68,10 @@ const faturaSchema = z.object({
 });
 
 const assinaturaPonteiroSchema = z.object({ id: z.string() });
+
+/** Ponteiro da cobrança: o id na `charge.refunded`, o campo `charge` na disputa. */
+const cobrancaPonteiroSchema = z.object({ id: z.string().regex(/^ch_[A-Za-z0-9]{1,128}$/) });
+const disputaPonteiroSchema = z.object({ charge: id.pipe(z.string().regex(/^(ch|py)_[A-Za-z0-9]{1,128}$/)), amount: z.number().int().nullish(), currency: z.string().nullish() });
 
 export interface EventoDaStripe {
   id: string;
@@ -100,6 +111,10 @@ export interface DadosDoEvento {
   invoice_id?: string;
   valor_cents?: number;
   moeda?: string;
+  /** `charge.refunded`: total reembolsado ACUMULADO da cobrança relida (centavos de dólar). */
+  valor_reembolsado_cents?: number;
+  /** `charge.dispute.created`: valor contestado. */
+  valor_em_disputa_cents?: number;
   /**
    * O `billing_reason` da fatura. Só `subscription_cycle` PODE ser renovação, e só com um pagamento Stripe já
    * aplicado da mesma assinatura (o banco confere); ausente ou qualquer outro conta como compra.
@@ -159,6 +174,10 @@ export function ponteirosDoEvento(e: EventoDaStripe): {
 export interface DependenciasDoWebhook {
   modo: ModoDaChaveStripe;
   lerAssinatura: (id: string) => Promise<AssinaturaDaStripe>;
+  /** Relê a cobrança (reembolso e disputa). */
+  lerCobranca: (id: string) => Promise<CobrancaDaStripe>;
+  /** A fatura paga pelo PaymentIntent; `null` quando o pagamento não é de fatura. */
+  faturaDoPagamento: (paymentIntent: string) => Promise<string | null>;
   aplicar: (
     eventId: string,
     tipo: string,
@@ -172,6 +191,8 @@ export interface DesfechoDoEvento {
   organization_id: string | null;
   alarme?: string | null;
   motivo?: string | null;
+  /** Reembolso (acumulado) ou valor da disputa, em centavos de dólar; vai na auditoria. */
+  valor_cents?: number | null;
 }
 
 /** Desfecho sem recibo: a rota responde erro (não 2xx) para a Stripe reentregar. */
@@ -183,6 +204,23 @@ export function livemodeBate(e: Pick<EventoDaStripe, "livemode">, modo: ModoDaCh
   return e.livemode === (modo === "producao");
 }
 
+/**
+ * Reembolso e disputa: relê a cobrança e acha a fatura pelo PaymentIntent. Sem cobrança legível ou
+ * sem fatura, vai sem `invoice_id` e o banco grava `sem_vinculo`. Erro da Stripe PROPAGA (reentrega).
+ */
+async function dadosDaCobranca(deps: DependenciasDoWebhook, e: EventoDaStripe): Promise<DadosDoEvento> {
+  const disputa = e.tipo === "charge.dispute.created" ? disputaPonteiroSchema.safeParse(e.objeto) : null;
+  const idDaCobranca = disputa ? (disputa.success ? disputa.data.charge : null) : (cobrancaPonteiroSchema.safeParse(e.objeto).data?.id ?? null);
+  if (!idDaCobranca) return {};
+  const c = await deps.lerCobranca(idDaCobranca);
+  const fatura = c.payment_intent ? await deps.faturaDoPagamento(c.payment_intent) : null;
+  const base: DadosDoEvento = { customer: c.customer ?? undefined, moeda: c.currency.toUpperCase(), ...(fatura ? { invoice_id: fatura } : {}) };
+  if (disputa) {
+    return { ...base, valor_em_disputa_cents: disputa.success ? (disputa.data.amount ?? undefined) : undefined };
+  }
+  return { ...base, valor_reembolsado_cents: c.amount_refunded };
+}
+
 /** Relê a assinatura e aplica. Erro da Stripe ou do banco PROPAGA: a rota responde 500 e a Stripe reentrega. */
 export async function processarEventoStripe(deps: DependenciasDoWebhook, e: EventoDaStripe): Promise<DesfechoDoEvento> {
   // Divergente: nada é relido nem gravado (sem recibo, a Stripe reentrega quando a chave for corrigida).
@@ -192,6 +230,9 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
   // Fora da lista: nada é relido; o banco grava o recibo ignorado.
   if (!(EVENTOS_DOS_PLANOS as readonly string[]).includes(e.tipo)) {
     return deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode });
+  }
+  if (e.tipo === "charge.refunded" || e.tipo === "charge.dispute.created") {
+    return deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode, ...(await dadosDaCobranca(deps, e)) });
   }
   const p = ponteirosDoEvento(e);
   let dados: DadosDoEvento = {};
@@ -218,13 +259,20 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
  * `plano_do_metadata_diverge_do_contrato` é a renovação aplicada com o plano do contrato, que o admin
  * trocou, enquanto a assinatura na Stripe segue cobrando o preço do plano antigo (nível warning).
  * `renovacao_valor_abaixo_do_ciclo` é renovação paga abaixo do preço em USD do plano do contrato: o banco não
- * concede (mesma régua do Asaas) e alguém decide se cobra a diferença ou estorna (nível error).
+ * concede (mesma régua do Asaas) e alguém decide se cobra a diferença ou estorna (nível error);
+ * `compra_valor_abaixo_do_preco` é a mesma coisa na primeira fatura. `estorno_confirmado` (reembolso total) e
+ * `disputa_aberta` pedem que alguém corrija o período e cancele a assinatura na Stripe, que segue cobrando: o
+ * banco não mexe no contrato (nível error); `parcialmente_estornado` só avisa, o pagamento continua valendo.
  */
 export const ALARMES_QUE_AVISAM = [
   "assinatura_duplicada",
   "troca_de_plano_com_periodo_vigente",
   "plano_do_metadata_diverge_do_contrato",
   "renovacao_valor_abaixo_do_ciclo",
+  "compra_valor_abaixo_do_preco",
+  "estorno_confirmado",
+  "parcialmente_estornado",
+  "disputa_aberta",
 ] as const;
 
 const ACAO_DO_ALARME = {
@@ -232,6 +280,10 @@ const ACAO_DO_ALARME = {
   troca_de_plano_com_periodo_vigente: "billing.stripe_troca_de_plano_recusada",
   plano_do_metadata_diverge_do_contrato: "billing.stripe_plano_do_metadata_diverge",
   renovacao_valor_abaixo_do_ciclo: "billing.stripe_renovacao_abaixo_do_ciclo",
+  compra_valor_abaixo_do_preco: "billing.stripe_compra_abaixo_do_preco",
+  estorno_confirmado: "billing.stripe_reembolso_total",
+  parcialmente_estornado: "billing.stripe_reembolso_parcial",
+  disputa_aberta: "billing.stripe_disputa_aberta",
 } as const;
 
 const NIVEL_DO_ALARME: Record<(typeof ALARMES_QUE_AVISAM)[number], "warning" | "error"> = {
@@ -239,6 +291,10 @@ const NIVEL_DO_ALARME: Record<(typeof ALARMES_QUE_AVISAM)[number], "warning" | "
   troca_de_plano_com_periodo_vigente: "error",
   plano_do_metadata_diverge_do_contrato: "warning",
   renovacao_valor_abaixo_do_ciclo: "error",
+  compra_valor_abaixo_do_preco: "error",
+  estorno_confirmado: "error",
+  parcialmente_estornado: "warning",
+  disputa_aberta: "error",
 };
 
 export interface AvisosDoDesfecho {
@@ -251,7 +307,11 @@ export interface AvisosDoDesfecho {
       | "billing.stripe_assinatura_duplicada"
       | "billing.stripe_troca_de_plano_recusada"
       | "billing.stripe_plano_do_metadata_diverge"
-      | "billing.stripe_renovacao_abaixo_do_ciclo";
+      | "billing.stripe_renovacao_abaixo_do_ciclo"
+      | "billing.stripe_compra_abaixo_do_preco"
+      | "billing.stripe_reembolso_total"
+      | "billing.stripe_reembolso_parcial"
+      | "billing.stripe_disputa_aberta";
     organizationId: string | null;
     metadata: Record<string, unknown>;
   }) => Promise<void>;
@@ -294,7 +354,7 @@ export async function avisarDesfecho(
     await avisos.auditar({
       action: ACAO_DO_ALARME[r.alarme as keyof typeof ACAO_DO_ALARME],
       organizationId: r.organization_id,
-      metadata: { ...base, resultado: r.resultado, alarme: r.alarme },
+      metadata: { ...base, resultado: r.resultado, alarme: r.alarme, ...(r.valor_cents != null ? { valor_cents: r.valor_cents } : {}) },
     });
   }
 }

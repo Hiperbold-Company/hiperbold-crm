@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { criarClienteStripePlanos, ErroDaStripePlanos, MARCA_DO_PORTAL } from "./cliente";
+import { criarClienteStripePlanos, ErroDaStripePlanos, MARCA_DO_PORTAL, VALIDADE_DA_CONFIGURACAO_MS } from "./cliente";
 
 function resposta(status: number, corpo: unknown): Response {
   return new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json" } });
@@ -112,5 +112,120 @@ describe("portal dos planos: configuração fixa sem troca de plano", () => {
     const ok = stripeFalsa();
     await criarClienteStripePlanos({ chave, fetch: ok.fetch }).criarSessaoDoPortal("cus_1", "https://crm.exemplo.com/app/plano");
     expect(sessoes(ok.chamadas)[0]!.corpo.get("configuration")).toBe("bpc_criada1");
+  });
+});
+
+const NOSSA = { active: true, metadata: { hiperbold_portal: MARCA_DO_PORTAL }, features: { subscription_update: { enabled: false } } };
+const DO_PAINEL = { active: true, metadata: {}, features: { subscription_update: { enabled: true } } };
+
+describe("portal dos planos: cache curto, nova tentativa e paginação", () => {
+  it("o id vale 10 minutos: depois disso a listagem é refeita", async () => {
+    const chave = novaChave();
+    let relogio = 1_000_000;
+    const { fetch, chamadas } = stripeFalsa({ lista: [{ id: "bpc_nossa", ...NOSSA }] });
+    const cliente = () => criarClienteStripePlanos({ chave, fetch, agora: () => relogio });
+    await cliente().criarSessaoDoPortal("cus_1", "https://crm.exemplo.com/app/plano");
+    relogio += VALIDADE_DA_CONFIGURACAO_MS - 1;
+    await cliente().criarSessaoDoPortal("cus_1", "https://crm.exemplo.com/app/plano");
+    const listagens = () => chamadas.filter((c) => c.caminho.startsWith("/billing_portal/configurations?")).length;
+    expect(listagens()).toBe(1);
+    relogio += 2;
+    await cliente().criarSessaoDoPortal("cus_1", "https://crm.exemplo.com/app/plano");
+    expect(listagens()).toBe(2);
+  });
+
+  it("sessão recusada com a configuração em cache: descarta o id, relê e tenta uma vez", async () => {
+    const chave = novaChave();
+    const chamadas: string[] = [];
+    let configuracaoValida = "bpc_velha";
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      const caminho = url.replace("https://api.stripe.com/v1", "");
+      chamadas.push(`${init.method} ${caminho}`);
+      if (caminho.startsWith("/billing_portal/configurations?")) {
+        return resposta(200, { data: [{ id: configuracaoValida, ...NOSSA }], has_more: false });
+      }
+      if (caminho === "/billing_portal/sessions") {
+        const usada = new URLSearchParams(String(init.body)).get("configuration");
+        if (usada !== configuracaoValida) return resposta(400, { error: { code: "resource_missing" } });
+        return resposta(200, { url: "https://billing.stripe.com/p/session/ok" });
+      }
+      return resposta(404, { error: { code: "resource_missing" } });
+    }) as unknown as typeof globalThis.fetch;
+    const cliente = () => criarClienteStripePlanos({ chave, fetch });
+    await cliente().criarSessaoDoPortal("cus_1", "https://crm.exemplo.com/app/plano");
+    // Alguém apagou a configuração no painel e o código recriou outra.
+    configuracaoValida = "bpc_nova";
+    chamadas.length = 0;
+    expect(await cliente().criarSessaoDoPortal("cus_1", "https://crm.exemplo.com/app/plano")).toBe("https://billing.stripe.com/p/session/ok");
+    expect(chamadas.filter((c) => c === "POST /billing_portal/sessions")).toHaveLength(2);
+    expect(chamadas.filter((c) => c.startsWith("GET /billing_portal/configurations?"))).toHaveLength(1);
+  });
+
+  it("recusada de novo depois de reler: o erro sobe (uma tentativa só)", async () => {
+    const { fetch } = stripeFalsa({ lista: [{ id: "bpc_nossa", ...NOSSA }] });
+    const recusa = vi.fn(async (url: string, init: RequestInit) =>
+      url.endsWith("/billing_portal/sessions") ? resposta(400, { error: { code: "resource_missing" } }) : (fetch as unknown as typeof recusa)(url, init),
+    ) as unknown as typeof globalThis.fetch;
+    const chave = novaChave();
+    await expect(criarClienteStripePlanos({ chave, fetch: recusa }).criarSessaoDoPortal("cus_1", "https://x.exemplo.com")).rejects.toBeInstanceOf(ErroDaStripePlanos);
+    const sessoesFeitas = (recusa as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter((c) => String(c[0]).endsWith("/billing_portal/sessions"));
+    expect(sessoesFeitas).toHaveLength(2);
+  });
+
+  it("pagina a listagem com starting_after até achar a nossa", async () => {
+    const urls: string[] = [];
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      const caminho = url.replace("https://api.stripe.com/v1", "");
+      urls.push(caminho);
+      if (caminho.startsWith("/billing_portal/configurations?")) {
+        if (!caminho.includes("starting_after")) return resposta(200, { data: [{ id: "bpc_p1", ...DO_PAINEL }], has_more: true });
+        return resposta(200, { data: [{ id: "bpc_achada", ...NOSSA }], has_more: false });
+      }
+      if (caminho === "/billing_portal/sessions" && init.method === "POST") return resposta(200, { url: "https://billing.stripe.com/p/session/x" });
+      return resposta(404, { error: { code: "resource_missing" } });
+    }) as unknown as typeof globalThis.fetch;
+    await criarClienteStripePlanos({ chave: novaChave(), fetch }).criarSessaoDoPortal("cus_1", "https://x.exemplo.com");
+    expect(urls.filter((u) => u.startsWith("/billing_portal/configurations?"))).toEqual([
+      "/billing_portal/configurations?active=true&limit=100",
+      "/billing_portal/configurations?active=true&limit=100&starting_after=bpc_p1",
+    ]);
+    expect(urls).not.toContain("/billing_portal/configurations");
+  });
+});
+
+describe("reembolso e disputa: cobrança e fatura pela API", () => {
+  it("faturaDoPagamento filtra pelo PaymentIntent e devolve a fatura paga", async () => {
+    let pedido = "";
+    const fetch = vi.fn(async (url: string) => {
+      pedido = url;
+      return resposta(200, { data: [{ invoice: "in_aberta", status: "open" }, { invoice: "in_paga", status: "paid" }] });
+    }) as unknown as typeof globalThis.fetch;
+    expect(await criarClienteStripePlanos({ chave: novaChave(), fetch }).faturaDoPagamento("pi_123")).toBe("in_paga");
+    const q = new URL(pedido).searchParams;
+    expect(new URL(pedido).pathname).toBe("/v1/invoice_payments");
+    expect(q.get("payment[type]")).toBe("payment_intent");
+    expect(q.get("payment[payment_intent]")).toBe("pi_123");
+  });
+
+  it("sem fatura paga: null; id que não é PaymentIntent nem vai à rede", async () => {
+    const fetch = vi.fn(async () => resposta(200, { data: [] })) as unknown as typeof globalThis.fetch;
+    const c = criarClienteStripePlanos({ chave: novaChave(), fetch });
+    expect(await c.faturaDoPagamento("pi_semfatura")).toBeNull();
+    await expect(c.faturaDoPagamento("in_x")).rejects.toBeInstanceOf(ErroDaStripePlanos);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("lerCobranca lê customer, PaymentIntent e o total reembolsado", async () => {
+    const fetch = vi.fn(async () =>
+      resposta(200, { id: "ch_1", customer: "cus_1", payment_intent: "pi_1", amount: 4900, amount_refunded: 1000, currency: "usd" }),
+    ) as unknown as typeof globalThis.fetch;
+    expect(await criarClienteStripePlanos({ chave: novaChave(), fetch }).lerCobranca("ch_1")).toEqual({
+      id: "ch_1",
+      customer: "cus_1",
+      payment_intent: "pi_1",
+      amount: 4900,
+      amount_refunded: 1000,
+      currency: "usd",
+    });
   });
 });

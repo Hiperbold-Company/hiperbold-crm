@@ -1892,6 +1892,14 @@ export const AUDIT_ACTIONS = [
   "billing.stripe_plano_do_metadata_diverge",
   // Renovação da Stripe paga abaixo do preço em USD do plano do contrato: o banco não concede (régua do Asaas).
   "billing.stripe_renovacao_abaixo_do_ciclo",
+  // Primeira fatura da Stripe paga abaixo do preço em USD do plano do metadata: o banco não concede.
+  "billing.stripe_compra_abaixo_do_preco",
+  // charge.refunded total: estorno gravado ligado ao pagamento; o contrato não muda, alguém corrige o período.
+  "billing.stripe_reembolso_total",
+  // charge.refunded parcial: o pagamento continua valendo; só o valor é registrado.
+  "billing.stripe_reembolso_parcial",
+  // charge.dispute.created: dinheiro retido em disputa; só registra e avisa.
+  "billing.stripe_disputa_aberta",
   "billing.plan_usd_price_set",
 ] as const;
 

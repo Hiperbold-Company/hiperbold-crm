@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import { configDaStripePlanos } from "./config";
-import type { AssinaturaDaStripe } from "./cliente";
+import type { AssinaturaDaStripe, CobrancaDaStripe } from "./cliente";
 import {
   avisarDesfecho,
   eventoVerificado,
@@ -30,6 +30,15 @@ function evento(tipo: string, objeto: Record<string, unknown>, id = "evt_1abc", 
 function ev(id: string, tipo: string, objeto: Record<string, unknown>, livemode: boolean | null = false): EventoDaStripe {
   return { id, tipo, livemode, objeto };
 }
+
+const COBRANCA: CobrancaDaStripe = {
+  id: "ch_1",
+  customer: "cus_abc",
+  payment_intent: "pi_1",
+  amount: 4900,
+  amount_refunded: 4900,
+  currency: "usd",
+};
 
 const ASSINATURA: AssinaturaDaStripe = {
   id: "sub_123",
@@ -63,7 +72,13 @@ describe("eventoVerificado (assinatura do webhook)", () => {
 
   it("repetida: o mesmo evento verifica de novo e chega ao aplicar com o MESMO event_id (a idempotência é do banco)", async () => {
     const aplicar = vi.fn(async () => ({ resultado: "repetido", organization_id: null }));
-    const deps: DependenciasDoWebhook = { modo: "teste", lerAssinatura: vi.fn(async () => ASSINATURA), aplicar };
+    const deps: DependenciasDoWebhook = {
+      modo: "teste",
+      lerAssinatura: vi.fn(async () => ASSINATURA),
+      lerCobranca: vi.fn(async () => COBRANCA),
+      faturaDoPagamento: vi.fn(async () => "in_9"),
+      aplicar,
+    };
     for (let i = 0; i < 2; i += 1) {
       const e = eventoVerificado(corpo, assinar(corpo), SEGREDO, AGORA)!;
       await processarEventoStripe(deps, e);
@@ -76,8 +91,45 @@ describe("processarEventoStripe: o que cada evento manda ao banco", () => {
   function deps(assinatura: AssinaturaDaStripe = ASSINATURA) {
     const aplicar = vi.fn(async () => ({ resultado: "aplicado", organization_id: ORG }));
     const lerAssinatura = vi.fn(async () => assinatura);
-    return { d: { modo: "teste" as const, lerAssinatura, aplicar }, aplicar, lerAssinatura };
+    const lerCobranca = vi.fn(async () => COBRANCA);
+    const faturaDoPagamento = vi.fn(async (): Promise<string | null> => "in_9");
+    return { d: { modo: "teste" as const, lerAssinatura, lerCobranca, faturaDoPagamento, aplicar }, aplicar, lerAssinatura, lerCobranca, faturaDoPagamento };
   }
+
+  it("charge.refunded: relê a cobrança, acha a fatura pelo PaymentIntent e manda o total reembolsado, sem organização", async () => {
+    const { d, aplicar, lerCobranca, faturaDoPagamento, lerAssinatura } = deps();
+    await processarEventoStripe(d, ev("evt_r1", "charge.refunded", { id: "ch_1", amount_refunded: 1, customer: "cus_forjado" }));
+    expect(lerCobranca).toHaveBeenCalledWith("ch_1");
+    expect(faturaDoPagamento).toHaveBeenCalledWith("pi_1");
+    expect(lerAssinatura).not.toHaveBeenCalled();
+    expect(aplicar).toHaveBeenCalledWith("evt_r1", "charge.refunded", "teste", {
+      livemode: false,
+      customer: "cus_abc",
+      moeda: "USD",
+      invoice_id: "in_9",
+      valor_reembolsado_cents: 4900,
+    });
+  });
+
+  it("charge.dispute.created: relê a cobrança da disputa e manda o valor contestado", async () => {
+    const { d, aplicar, lerCobranca } = deps();
+    await processarEventoStripe(d, ev("evt_d1", "charge.dispute.created", { id: "du_1", charge: "ch_1", amount: 4900, currency: "usd" }));
+    expect(lerCobranca).toHaveBeenCalledWith("ch_1");
+    expect(aplicar).toHaveBeenCalledWith("evt_d1", "charge.dispute.created", "teste", {
+      livemode: false,
+      customer: "cus_abc",
+      moeda: "USD",
+      invoice_id: "in_9",
+      valor_em_disputa_cents: 4900,
+    });
+  });
+
+  it("cobrança que não é de fatura: vai sem invoice_id (o banco grava sem_vinculo)", async () => {
+    const { d, aplicar, faturaDoPagamento } = deps();
+    faturaDoPagamento.mockResolvedValueOnce(null);
+    await processarEventoStripe(d, ev("evt_r2", "charge.refunded", { id: "ch_1" }));
+    expect((aplicar.mock.calls[0] as unknown[])[3]).not.toHaveProperty("invoice_id");
+  });
 
   it("invoice.paid (formato dahlia): relê a assinatura e leva a fatura", async () => {
     const { d, aplicar, lerAssinatura } = deps();
@@ -157,7 +209,7 @@ describe("livemode do evento x modo da chave (achado 3)", () => {
   function deps(modo: "teste" | "producao") {
     const aplicar = vi.fn(async () => ({ resultado: "ignorado", organization_id: null, motivo: "livemode_divergente" }));
     const lerAssinatura = vi.fn(async () => ASSINATURA);
-    return { d: { modo, lerAssinatura, aplicar }, aplicar, lerAssinatura };
+    return { d: { modo, lerAssinatura, lerCobranca: vi.fn(async () => COBRANCA), faturaDoPagamento: vi.fn(async () => null), aplicar }, aplicar, lerAssinatura };
   }
   const fatura = { id: "in_9", customer: "cus_abc", amount_paid: 4900, currency: "usd", parent: { subscription_details: { subscription: "sub_123" } } };
 
@@ -198,7 +250,13 @@ describe("livemode do evento x modo da chave (achado 3)", () => {
 describe("invoice.paid de assinatura encerrada na Stripe (achado 5)", () => {
   it.each(["canceled", "incomplete_expired"])("status %s vai ao banco com a fatura, para o banco ignorar com motivo", async (status) => {
     const aplicar = vi.fn(async () => ({ resultado: "ignorado", organization_id: ORG, motivo: "assinatura_encerrada_na_stripe" }));
-    const d = { modo: "teste" as const, lerAssinatura: vi.fn(async () => ({ ...ASSINATURA, status })), aplicar };
+    const d = {
+      modo: "teste" as const,
+      lerAssinatura: vi.fn(async () => ({ ...ASSINATURA, status })),
+      lerCobranca: vi.fn(async () => COBRANCA),
+      faturaDoPagamento: vi.fn(async () => null),
+      aplicar,
+    };
     await processarEventoStripe(
       d,
       ev("evt_s1", "invoice.paid", { id: "in_9", customer: "cus_abc", amount_paid: 4900, currency: "usd", parent: { subscription_details: { subscription: "sub_123" } } }),
@@ -269,6 +327,29 @@ describe("avisarDesfecho: o que pede gente vai ao Sentry e à auditoria (achado 
     expect(capturar).toHaveBeenCalledTimes(1);
     expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "error", tags: { alarme: "renovacao_valor_abaixo_do_ciclo" } });
     expect(auditar.mock.calls.map((c) => c[0].action)).toEqual(["billing.stripe_renovacao_abaixo_do_ciclo"]);
+  });
+
+  it("reembolso total: Sentry error e auditoria própria com o valor; parcial: warning", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, e, { resultado: "aplicado", organization_id: ORG, alarme: "estorno_confirmado", valor_cents: 4900 });
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "error", tags: { alarme: "estorno_confirmado" } });
+    expect(auditar.mock.calls.map((c) => c[0].action)).toEqual(["billing.stripe_event_applied", "billing.stripe_reembolso_total"]);
+    expect(auditar.mock.calls[1]![0]).toMatchObject({ metadata: { valor_cents: 4900 } });
+    const p = avisos();
+    await avisarDesfecho(p.a, e, { resultado: "aplicado", organization_id: ORG, alarme: "parcialmente_estornado", valor_cents: 1000 });
+    expect(p.capturar.mock.calls[0]![1]).toMatchObject({ level: "warning" });
+    expect(p.auditar.mock.calls.map((c) => c[0].action)).toEqual(["billing.stripe_event_applied", "billing.stripe_reembolso_parcial"]);
+  });
+
+  it("disputa aberta e compra abaixo do preço: Sentry error e auditoria própria", async () => {
+    const { a, auditar } = avisos();
+    await avisarDesfecho(a, e, { resultado: "aplicado", organization_id: ORG, alarme: "disputa_aberta", valor_cents: 4900 });
+    await avisarDesfecho(a, e, { resultado: "divergente", organization_id: ORG, alarme: "compra_valor_abaixo_do_preco" });
+    expect(auditar.mock.calls.map((c) => c[0].action)).toEqual([
+      "billing.stripe_event_applied",
+      "billing.stripe_disputa_aberta",
+      "billing.stripe_compra_abaixo_do_preco",
+    ]);
   });
 
   it("aplicado audita como antes; alarme comum (fatura sem valor) não vai ao Sentry; repetido não faz nada", async () => {
