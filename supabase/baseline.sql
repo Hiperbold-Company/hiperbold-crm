@@ -116262,7 +116262,7 @@ $hb_1048$;
 
 reset lock_timeout;
 
--- ---- mesclar contatos leva a recusa de consentimento e o is_personal (migration 1160, fork Hiperbold) ----
+-- ---- mesclar contatos leva a recusa de consentimento e as marcas do contato (migration 1160, fork Hiperbold) ----
 --
 -- O defeito. A última definição de `fn_mesclar_contatos` (0992) levava ao contato que fica só as chaves
 -- de `consent` com valor `false` ou objeto com `revoked_at`. O produto grava a recusa de marketing como
@@ -116273,10 +116273,13 @@ reset lock_timeout;
 -- próprio principal podia ser sobrescrita por um `false` do secundário, que nenhum leitor do produto
 -- enxerga, e com vários secundários a escolha da entrada era arbitrária.
 --
--- A correção. Por finalidade, entre o principal e os secundários, a recusa mais forte vence: entrada
--- com `declined_at` primeiro, depois a de data mais recente (`declined_at` ou `revoked_at`, comparados
--- como texto). Concessão continua não sendo herdada e nunca vence recusa. `is_personal` do principal
--- vira o OU dos dois lados. O resto do corpo é o da 0992, sem mudança.
+-- A correção. Por finalidade, entre o principal e os secundários, a recusa vence: entrada com
+-- `declined_at` primeiro, depois a do principal, depois a de data mais antiga (`declined_at` ou
+-- `revoked_at`, texto não vazio, comparados como texto). `declined_at: false` não é recusa, como no
+-- produto. A entrada herdada chega com `granted_at` nulo: concessão nunca é herdada nem vence recusa.
+-- `is_personal` e `ai_opt_out` do principal viram o OU dos dois lados. O retorno ganha
+-- `finalidades_de_consentimento_alteradas` (só as chaves), que a rota audita como
+-- `lgpd.consent_changed`. O resto do corpo é o da 0992, sem mudança.
 --
 -- `search_path`: a 0992 escreveu `''` e a varredura da 1008 o trocou por `pg_temp`. Esta definição já
 -- nasce com `pg_temp`, para quem atualiza pela cadeia não perder o que a 1008 fez. O corpo só usa nomes
@@ -116317,6 +116320,8 @@ declare
   v_force_human boolean;
   v_consent_restrito jsonb;
   v_pessoal boolean;
+  v_ai_opt_out boolean;
+  v_finalidades_alteradas jsonb;
   v_campos jsonb;
   v_sec record;
   v_canon text;
@@ -116612,47 +116617,70 @@ begin
    where c.id = any(p_contatos_secundarios) and c.is_blocked
    order by c.blocked_at nulls last, c.created_at, c.id limit 1;
   -- `consent` (1160): continua sem herdar concessão (seria fabricar
-  -- consentimento), mas a RECUSA de qualquer lado vale, e a mais forte vence.
-  -- Recusa é `false`, objeto com `revoked_at` ou objeto com `declined_at`, que é
-  -- a forma que o produto grava (lib/contacts/consentimento.ts) e a única que a
-  -- campanha, a automação e a prospecção leem. Por finalidade, entre o principal
-  -- e os secundários, ganha a entrada com `declined_at` e, entre elas, a de data
-  -- mais recente. Datas comparadas como texto: o jsonb é livre e um cast
-  -- abortaria a fusão. Concessão nunca vence recusa; finalidade sem recusa em
-  -- lado nenhum fica como está no principal.
+  -- consentimento), mas a RECUSA de qualquer lado vale. Recusa é `false`, ou
+  -- objeto com `declined_at` ou `revoked_at` em texto não vazio, o mesmo critério
+  -- do produto (`!!declined_at`, lib/contacts/consentimento.ts): `declined_at:
+  -- false` ou `""` não é recusa. Por finalidade, entre o principal e os
+  -- secundários, ganha: a entrada com `declined_at` (a única que campanha,
+  -- automação e prospecção leem), depois a do principal, depois a de data MAIS
+  -- ANTIGA (recusar de novo mantém a data da primeira recusa). Datas comparadas
+  -- como texto: o jsonb é livre e um cast abortaria a fusão. A entrada que vem de
+  -- um secundário chega com `granted_at` nulo: concessão nunca é herdada.
+  -- Finalidade sem recusa em lado nenhum fica como está no principal.
   select jsonb_object_agg(r.chave, r.valor) into v_consent_restrito
     from (
-      select distinct on (k.chave) k.chave, k.valor
+      select distinct on (k.chave) k.chave,
+             case when k.origem = 1 and jsonb_typeof(k.valor) = 'object'
+                  then k.valor || '{"granted_at": null}'::jsonb
+                  else k.valor end as valor
         from (
-          select e.key as chave, e.value as valor, 0 as origem,
-                 v_principal.created_at as criado, v_principal.id as cid
-            from jsonb_each(
-              case when jsonb_typeof(v_principal.consent) = 'object'
-                   then v_principal.consent else '{}'::jsonb end
-            ) as e
-          union all
-          select e.key, e.value, 1, c.created_at, c.id
-            from public.contacts c
-            cross join lateral jsonb_each(c.consent) as e
-           where c.organization_id = p_organization_id
-             and c.id = any(p_contatos_secundarios)
-             and jsonb_typeof(c.consent) = 'object'
+          select q.*,
+                 jsonb_typeof(q.valor) = 'object'
+                   and jsonb_typeof(q.valor->'declined_at') = 'string'
+                   and q.valor->>'declined_at' <> '' as tem_recusa,
+                 jsonb_typeof(q.valor) = 'object'
+                   and jsonb_typeof(q.valor->'revoked_at') = 'string'
+                   and q.valor->>'revoked_at' <> '' as tem_revogacao
+            from (
+              select e.key as chave, e.value as valor, 0 as origem,
+                     v_principal.created_at as criado, v_principal.id as cid
+                from jsonb_each(
+                  case when jsonb_typeof(v_principal.consent) = 'object'
+                       then v_principal.consent else '{}'::jsonb end
+                ) as e
+              union all
+              select e.key, e.value, 1, c.created_at, c.id
+                from public.contacts c
+                cross join lateral jsonb_each(
+                  case when jsonb_typeof(c.consent) = 'object'
+                       then c.consent else '{}'::jsonb end
+                ) as e
+               where c.organization_id = p_organization_id
+                 and c.id = any(p_contatos_secundarios)
+            ) as q
         ) as k
-       where k.valor = 'false'::jsonb
-          or (jsonb_typeof(k.valor) = 'object'
-              and (nullif(k.valor->>'declined_at', '') is not null
-                   or nullif(k.valor->>'revoked_at', '') is not null))
+       where k.valor = 'false'::jsonb or k.tem_recusa or k.tem_revogacao
        order by k.chave,
-                (jsonb_typeof(k.valor) = 'object'
-                 and nullif(k.valor->>'declined_at', '') is not null) desc,
-                greatest(nullif(k.valor->>'declined_at', ''),
-                         nullif(k.valor->>'revoked_at', '')) desc nulls last,
-                k.origem, k.criado, k.cid
+                k.tem_recusa desc,
+                k.origem,
+                least(case when k.tem_recusa then k.valor->>'declined_at' end,
+                      case when k.tem_revogacao then k.valor->>'revoked_at' end) asc nulls last,
+                k.criado, k.cid
     ) as r;
 
-  -- `is_personal` (1160): contato pessoal veta todo envio; como o opt-out, a
-  -- marca de qualquer lado vai para quem fica.
-  select coalesce(bool_or(c.is_personal), false) into v_pessoal
+  -- As finalidades cujo consent muda no principal, para a rota auditar
+  -- (`lgpd.consent_changed`). Só as chaves: nenhum dado pessoal.
+  select coalesce(jsonb_agg(r.key order by r.key), '[]'::jsonb) into v_finalidades_alteradas
+    from jsonb_each(coalesce(v_consent_restrito, '{}'::jsonb)) as r
+   where (case when jsonb_typeof(v_principal.consent) = 'object'
+               then v_principal.consent -> r.key end) is distinct from r.value;
+
+  -- `is_personal` e `ai_opt_out` (1160): contato pessoal veta todo envio e
+  -- `ai_opt_out` é a marca permanente de atendimento humano; como o opt-out e o
+  -- `force_human`, a marca de qualquer lado vai para quem fica.
+  select coalesce(bool_or(c.is_personal), false),
+         coalesce(bool_or(c.ai_opt_out), false)
+    into v_pessoal, v_ai_opt_out
     from public.contacts c
    where c.organization_id = p_organization_id
      and c.id = any(p_contatos_secundarios);
@@ -116709,6 +116737,7 @@ begin
              || v_consent_restrito
       else consent end,
     is_personal = is_personal or v_pessoal,
+    ai_opt_out = ai_opt_out or v_ai_opt_out,
     tags = v_tags,
     custom_fields = v_campos || coalesce(custom_fields, '{}'::jsonb),
     last_activity_at = greatest(
@@ -116811,7 +116840,8 @@ begin
     'nomes_absorvidos', v_nomes_absorvidos,
     'repontado', v_repontado,
     'nao_repontado', v_nao_repontado,
-    'atividades_emitidas', v_leads
+    'atividades_emitidas', v_leads,
+    'finalidades_de_consentimento_alteradas', v_finalidades_alteradas
   );
 end;
 $function$;
