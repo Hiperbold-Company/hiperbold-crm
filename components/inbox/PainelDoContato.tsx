@@ -84,7 +84,8 @@ export function PainelDoContato({
             {t("Abrir página do contato")}
           </Link>
         </SheetHeader>
-        {aberto ? <FichaDoContato contactId={contactId} emPainel /> : null}
+        {/* `key`: a ficha de outra pessoa nasce do zero, sem estado da anterior. */}
+        {aberto ? <FichaDoContato key={contactId} contactId={contactId} emPainel /> : null}
       </SheetContent>
     </Sheet>
   );

@@ -126,6 +126,14 @@ export function CartaoDaCarteira({ contactId, variante = "cartao" }: Props) {
                     onChange={(e) => setSelecionado(e.target.value)}
                   >
                     <option value="__sem_dono__">{t("Sem vendedor dono")}</option>
+                    {/* O dono fora da lista (saiu da equipe) ou com a lista ainda
+                        carregando: sem esta opção o select nativo cai na primeira,
+                        e a tela afirmaria "Sem vendedor dono" de quem tem dono. */}
+                    {donoAtual && !membroDoDono && (
+                      <option value={donoAtual} data-testid="carteira-opcao-dono-atual">
+                        {nomeDoDono ?? t("Membro da equipe")}
+                      </option>
+                    )}
                     {(membros.data ?? []).map((m) => (
                       <option key={m.user_id} value={m.user_id}>
                         {rotuloDoMembro(m, t)}

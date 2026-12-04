@@ -281,7 +281,13 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   );
 
   return (
-    <div className={cn("space-y-4", respiro)} data-rd-contatos={rd("ficha")}>
+    <div
+      className={cn("space-y-4", respiro)}
+      data-rd-contatos={rd("ficha")}
+      // A marca do modo painel (Chat › Ver contato): o CSS do redesign tira daqui
+      // o respiro de página e a coluna do avatar, que no painel não existe.
+      data-em-painel={emPainel ? "" : undefined}
+    >
       {contact.is_anonymized && (
         <div
           role="alert"

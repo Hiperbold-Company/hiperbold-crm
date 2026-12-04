@@ -306,18 +306,15 @@ test.describe("atender pelo celular", () => {
     const ficha = page.getByRole("dialog");
     await expect(ficha.getByRole("button", { name: "Novo negócio", exact: true })).toBeVisible({ timeout: 20_000 });
     await ficha.getByRole("button", { name: "Tags do contato", exact: true }).tap();
-    // As tags só desta conversa ficam recolhidas (01/12/2026): o resumo também é alvo.
-    const soDaConversa = ficha.getByTestId("inbox-tags-so-da-conversa").locator("summary");
-    await soDaConversa.tap();
-    await expect(ficha.getByPlaceholder("Nova tag…").first()).toBeVisible();
+    // A caixa "Tags só desta conversa" saiu da lateral (03/12/2026): a única
+    // caixa de etiquetas é a do contato, que abre o seletor da pessoa.
+    await expect(ficha.getByRole("textbox", { name: "Adicionar tag ao contato" })).toBeVisible();
+    await expect(ficha.getByTestId("inbox-tags-so-da-conversa")).toHaveCount(0);
 
     const alvos = [
       { nome: "Tags do contato", local: ficha.getByRole("button", { name: "Tags do contato", exact: true }), largura: false },
-      { nome: "Tags só desta conversa", local: soDaConversa, largura: false },
       { nome: "Novo negócio", local: ficha.getByRole("button", { name: "Novo negócio", exact: true }), largura: false },
       { nome: "Ver contato", local: ficha.getByRole("button", { name: "Ver contato" }), largura: false },
-      { nome: "Adicionar tag", local: ficha.getByRole("button", { name: "Adicionar tag", exact: true }), largura: true },
-      { nome: "Nova tag…", local: ficha.getByPlaceholder("Nova tag…"), largura: false },
     ];
     const pequenos: string[] = [];
     for (const alvo of alvos) {

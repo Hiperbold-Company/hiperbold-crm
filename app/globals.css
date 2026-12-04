@@ -3830,7 +3830,8 @@
   font-weight: 500;
 }
 @media (width >= 48rem) {
-  [data-redesign="ligado"] [data-rd-contatos="ficha"] {
+  /* Só a página: no painel do Chat (`data-em-painel`) vale o respiro do painel. */
+  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) {
     padding: 20px 32px 32px;
   }
 }
@@ -4067,6 +4068,13 @@
 [data-redesign="ligado"] [data-rd-contatos="ficha-identidade"] > :not([data-rd-contatos="voltar"]):not([data-rd-contatos="avatar"]) {
   grid-column: 2;
   margin-top: 0;
+}
+/* No painel do Chat não há avatar nem "voltar": uma coluna só, sem os 64px vazios. */
+[data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] [data-rd-contatos="ficha-identidade"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] [data-rd-contatos="ficha-identidade"] > :not([data-rd-contatos="voltar"]):not([data-rd-contatos="avatar"]) {
+  grid-column: 1;
 }
 [data-redesign="ligado"] [data-rd-contatos="voltar"] {
   grid-column: 1 / -1;

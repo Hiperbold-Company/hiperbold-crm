@@ -220,6 +220,33 @@ describe("patch 2.10.x — Carteira compacta na lateral", () => {
     expect(screen.getByTestId("carteira-dono-nome").textContent).toBe("Ana Vendas");
   });
 
+  it("com a lista de membros carregando, o seletor mostra o dono atual, nunca \"Sem vendedor dono\"", () => {
+    deps.carteira.mockReturnValue({ isLoading: false, data: COM_ANA });
+    deps.membros.mockReturnValue({ data: undefined, isLoading: true });
+    render(<CartaoDaCarteira contactId="c1" variante="lateral" />);
+    const seletor = screen.getByTestId("carteira-seletor") as HTMLSelectElement;
+    expect(seletor.value).toBe("u-a");
+    expect(seletor.selectedOptions[0]?.textContent).toBe("Membro da equipe");
+    expect(screen.queryByTestId("carteira-salvar")).toBeNull();
+  });
+
+  it("dono que saiu da lista de membros aparece como opção selecionada", () => {
+    deps.carteira.mockReturnValue({ isLoading: false, data: COM_ANA });
+    deps.membros.mockReturnValue({ data: [BRUNO], isLoading: false });
+    render(<CartaoDaCarteira contactId="c1" variante="lateral" />);
+    const seletor = screen.getByTestId("carteira-seletor") as HTMLSelectElement;
+    expect(seletor.value).toBe("u-a");
+    expect(seletor.selectedOptions[0]?.textContent).toBe("Membro da equipe");
+  });
+
+  it("dono na lista: sem opção duplicada", () => {
+    deps.carteira.mockReturnValue({ isLoading: false, data: COM_ANA });
+    render(<CartaoDaCarteira contactId="c1" variante="lateral" />);
+    expect(screen.queryByTestId("carteira-opcao-dono-atual")).toBeNull();
+    const seletor = screen.getByTestId("carteira-seletor") as HTMLSelectElement;
+    expect(seletor.selectedOptions[0]?.textContent).toContain("Ana Vendas");
+  });
+
   it("erro de leitura não vira \"sem dono\" também na lateral", () => {
     deps.carteira.mockReturnValue({ isLoading: false, isError: true, data: undefined });
     const { container } = render(<CartaoDaCarteira contactId="c1" variante="lateral" />);
