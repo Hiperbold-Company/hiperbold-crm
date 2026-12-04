@@ -420,6 +420,16 @@ describe("assistente: público e contagem", () => {
     expect(estado.previas).toHaveLength(antes);
   });
 
+  it("digitar mensagem COM variável reconta o público (a prévia exclui por variável ausente)", async () => {
+    render(ligado(<NovaCampanha />));
+    passo1();
+    await passo2();
+    const antes = estado.previas.length;
+    fireEvent.change(screen.getByLabelText("Texto da mensagem"), { target: { value: "Oi {{nome}}" } });
+    await waitFor(() => expect(estado.previas.length).toBeGreaterThan(antes), { timeout: 2000 });
+    expect(estado.previas.at(-1)).toMatchObject({ message_body: "Oi {{nome}}" });
+  });
+
   it("'Uma lista que eu escolho' grava incluir_contatos e esconde o máximo de contatos", async () => {
     render(ligado(<NovaCampanha />));
     passo1();
@@ -617,7 +627,7 @@ describe("assistente: revisar", () => {
     passo3();
     fireEvent.click(screen.getByRole("radio", { name: "Agendar" }));
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2030-01-15" } });
-    fireEvent.change(screen.getByLabelText("Horário"), { target: { value: "10:00" } });
+    fireEvent.change(screen.getByLabelText("Hora"), { target: { value: "10:00" } });
     continuar();
     fireEvent.click(await screen.findByRole("button", { name: "Preparar e agendar" }));
     await waitFor(() => expect(estado.push).toHaveBeenCalledWith("/app/campaigns/nova"));
@@ -760,6 +770,25 @@ describe("assistente: revisar", () => {
     expect(cabecalhos(posts[0]!)["Idempotency-Key"]).toBeTruthy();
     expect(cabecalhos(posts[1]!)["Idempotency-Key"]).toBe(cabecalhos(posts[0]!)["Idempotency-Key"]);
     expect(corpoDe(posts[1]!)).toEqual(corpoDe(posts[0]!));
+  });
+
+  it("504 no POST: repete com a MESMA Idempotency-Key (o servidor pode ter criado)", async () => {
+    respostas["POST /api/v1/campaigns"] = [() => json({ error: { code: "gateway_timeout", message: "Prazo." } }, 504)];
+    await ateORevisar();
+    fireEvent.click(screen.getByRole("button", { name: "Preparar e começar" }));
+    await waitFor(() => expect(estado.push).toHaveBeenCalledWith("/app/campaigns/nova"));
+    const posts = chamadas("POST /api/v1/campaigns");
+    expect(posts).toHaveLength(2);
+    expect(cabecalhos(posts[1]!)["Idempotency-Key"]).toBe(cabecalhos(posts[0]!)["Idempotency-Key"]);
+  });
+
+  it("504 no iniciar sobre campanha que já está correndo: relê e conta como sucesso", async () => {
+    respostas["POST /api/v1/campaigns/nova/iniciar"] = [() => json({ error: { code: "gateway_timeout", message: "Prazo." } }, 504)];
+    statusNoServidor = "running";
+    await ateORevisar();
+    fireEvent.click(screen.getByRole("button", { name: "Preparar e começar" }));
+    await waitFor(() => expect(estado.push).toHaveBeenCalledWith("/app/campaigns/nova"));
+    expect(estado.ordem.slice(-2)).toEqual(["POST /api/v1/campaigns/nova/iniciar", "GET /api/v1/campaigns/nova"]);
   });
 
   it("POST recusado (422): a próxima tentativa usa outra chave", async () => {

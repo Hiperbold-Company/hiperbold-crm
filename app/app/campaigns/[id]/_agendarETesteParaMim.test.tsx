@@ -38,9 +38,9 @@ describe("Agendar", () => {
     vi.setSystemTime(new Date("2026-12-04T12:00:00Z")); // 09:00 em Brasília
     const onAgendar = abrir();
     expect(screen.getByLabelText("Data").getAttribute("min")).toBe("2026-12-04");
-    expect(screen.getByLabelText("Horário").getAttribute("step")).toBe("900");
+    expect(screen.getByLabelText("Hora").getAttribute("step")).toBe("900");
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-12-05" } });
-    fireEvent.change(screen.getByLabelText("Horário"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("Hora"), { target: { value: "09:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar agendamento" }));
     expect(onAgendar).toHaveBeenCalledWith("2026-12-05T12:00:00.000Z");
   });
@@ -50,7 +50,7 @@ describe("Agendar", () => {
     vi.setSystemTime(new Date("2026-12-04T12:00:00Z"));
     const onAgendar = abrir();
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-12-04" } });
-    fireEvent.change(screen.getByLabelText("Horário"), { target: { value: "09:10" } });
+    fireEvent.change(screen.getByLabelText("Hora"), { target: { value: "09:10" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar agendamento" }));
     expect(onAgendar).not.toHaveBeenCalled();
     expect(screen.getByText("Escolha um horário com pelo menos 15 minutos de antecedência.")).toBeTruthy();
@@ -61,7 +61,7 @@ describe("Agendar", () => {
     vi.setSystemTime(new Date("2026-12-04T12:00:00Z")); // 09:00
     const onAgendar = abrir();
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-12-04" } });
-    fireEvent.change(screen.getByLabelText("Horário"), { target: { value: "09:15" } });
+    fireEvent.change(screen.getByLabelText("Hora"), { target: { value: "09:15" } });
     vi.setSystemTime(new Date("2026-12-04T12:05:00Z")); // a pessoa demorou 5 minutos
     fireEvent.click(screen.getByRole("button", { name: "Confirmar agendamento" }));
     expect(onAgendar).not.toHaveBeenCalled();
@@ -72,14 +72,14 @@ describe("Agendar", () => {
     vi.setSystemTime(new Date("2026-12-04T12:00:00Z"));
     const onAgendar = abrir("Marte/Base");
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-12-05" } });
-    fireEvent.change(screen.getByLabelText("Horário"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("Hora"), { target: { value: "09:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar agendamento" }));
     expect(onAgendar).toHaveBeenCalledWith("2026-12-05T12:00:00.000Z");
   });
 
   it("sem data: pede a data", () => {
     const onAgendar = abrir();
-    fireEvent.change(screen.getByLabelText("Horário"), { target: { value: "10:00" } });
+    fireEvent.change(screen.getByLabelText("Hora"), { target: { value: "10:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar agendamento" }));
     expect(onAgendar).not.toHaveBeenCalled();
     expect(screen.getByText("Escolha uma data de hoje em diante.")).toBeTruthy();

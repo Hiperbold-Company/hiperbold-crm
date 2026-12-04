@@ -95,7 +95,7 @@ export function DialogoAgendarCampanha({
             )}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="agendar-hora">{t("Horário")}</Label>
+            <Label htmlFor="agendar-hora">{t("Hora")}</Label>
             <Input
               id="agendar-hora"
               type="time"

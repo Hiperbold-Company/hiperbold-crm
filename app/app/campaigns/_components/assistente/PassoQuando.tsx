@@ -4,6 +4,7 @@
  * empresa), a janela de envio do número, o ritmo e a previsão de término.
  */
 import Link from "next/link";
+import { useMemo } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -122,7 +123,7 @@ export function PassoQuando({
               <ErroDoCampo id={CAMPO_DATA} erro={erroData} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="quando-hora">{t("Horário")}</Label>
+              <Label htmlFor="quando-hora">{t("Hora")}</Label>
               <Input
                 id="quando-hora"
                 type="time"
@@ -227,79 +228,88 @@ function Previsao({
   const t = useT();
   const rd = useMarcaDaCampanha();
   const { intervalo_segundos: intervalo, intervalo_variacao_segundos: variacao } = campos.intervalo.valores;
-  if (pessoas === null || !Number.isInteger(pessoas) || pessoas < 1) return null;
-
-  let frase: string;
-  if (intervalo === null || !campos.intervalo.valido) {
-    // Sem intervalo próprio vale o ritmo do número, que esta tela não conhece:
-    // nada de hora de término inventada.
-    frase = (pessoas === 1 ? t("Cerca de 1 mensagem, no ritmo do número.") : t("Cerca de {n} mensagens, no ritmo do número.")).replace(
-      "{n}",
-      pessoas.toLocaleString(tag),
-    );
-  } else {
-    const agendado = campos.quando.modo === "agendado";
-    const inicio = agendado ? instanteDoAgendamento(campos.quando.data, campos.quando.hora, fuso) : agora;
-    const previsao = inicio
-      ? previsaoDoEnvio({
-          pessoas,
-          intervalo: { min: intervalo, max: intervalo + variacao },
-          inicio,
-          janela,
-          fuso,
-          tetoDiario: menorTeto(numeroDoCampo(campos.tetoDiario), tetosDoNumero.diario),
-          tetoHorario: menorTeto(numeroDoCampo(campos.tetoHorario)),
-        })
-      : null;
-    if (!previsao) return null;
-    const quando = (d: Date) =>
-      t("{data} às {hora}")
-        .replace("{data}", dataCurtaNoFuso(d, fuso, tag, agora))
-        .replace("{hora}", horaNoFuso(d, fuso) ?? "");
-    // "Agora" fora da janela: a primeira sai só na abertura seguinte.
-    const esperaAbertura = !agendado && previsao.comeca.getTime() - agora.getTime() > 60_000;
-    if (agendado || esperaAbertura) {
-      const minutos = Math.max(1, Math.round((previsao.termina.getTime() - previsao.comeca.getTime()) / 60_000));
-      const mesmoDia = dataNoFuso(previsao.comeca, fuso) === dataNoFuso(previsao.termina, fuso);
-      const duracao =
-        minutos < 60
-          ? t("{n} min").replace("{n}", String(minutos))
-          : t("{n} h").replace("{n}", String(Math.round(minutos / 60)));
-      frase = (
-        esperaAbertura
-          ? t("Agora está fora da janela de envio: começa em {inicio} e termina por volta de {fim}.")
-          : mesmoDia
-            ? t("Começa em {inicio} e leva cerca de {duracao}.")
-            : t("Começa em {inicio} e termina por volta de {fim}.")
-      )
-        .replace("{inicio}", quando(previsao.comeca))
-        .replace("{fim}", quando(previsao.termina))
-        .replace("{duracao}", duracao);
-    } else {
-      const mesmoDia = dataNoFuso(previsao.termina, fuso) === dataNoFuso(agora, fuso);
-      let diaDaSemana = "";
-      if (!mesmoDia) {
-        try {
-          diaDaSemana = new Intl.DateTimeFormat(tag, { weekday: "short", timeZone: fuso })
-            .format(previsao.termina)
-            .replace(/\.$/, "");
-        } catch {
-          // Idioma desconhecido: fica a data.
-        }
-      }
-      const semana = previsao.termina.getTime() - agora.getTime() > 6 * 24 * 3_600_000;
-      frase = t("Começa agora e termina por volta de {quando}.").replace(
-        "{quando}",
-        semana || (!mesmoDia && !diaDaSemana)
-          ? quando(previsao.termina)
-          : [diaDaSemana, horaNoFuso(previsao.termina, fuso) ?? ""].filter(Boolean).join(", "),
+  const { valido: intervaloValido } = campos.intervalo;
+  const { modo, data, hora } = campos.quando;
+  const { tetoDiario, tetoHorario } = campos;
+  const tetoDoNumero = tetosDoNumero.diario;
+  const instanteDeAgora = agora.getTime();
+  const texto = useMemo<string | null>(() => {
+    if (pessoas === null || !Number.isInteger(pessoas) || pessoas < 1) return null;
+    let frase: string;
+    if (intervalo === null || !intervaloValido) {
+      // Sem intervalo próprio vale o ritmo do número, que esta tela não conhece:
+      // nada de hora de término inventada.
+      frase = (pessoas === 1 ? t("Cerca de 1 mensagem, no ritmo do número.") : t("Cerca de {n} mensagens, no ritmo do número.")).replace(
+        "{n}",
+        pessoas.toLocaleString(tag),
       );
+    } else {
+      const agendado = modo === "agendado";
+      const inicio = agendado ? instanteDoAgendamento(data, hora, fuso) : agora;
+      const previsao = inicio
+        ? previsaoDoEnvio({
+            pessoas,
+            intervalo: { min: intervalo, max: intervalo + variacao },
+            inicio,
+            janela,
+            fuso,
+            tetoDiario: menorTeto(numeroDoCampo(tetoDiario), tetoDoNumero),
+            tetoHorario: menorTeto(numeroDoCampo(tetoHorario)),
+          })
+        : null;
+      if (!previsao) return null;
+      const quando = (d: Date) =>
+        t("{data} às {hora}")
+          .replace("{data}", dataCurtaNoFuso(d, fuso, tag, agora))
+          .replace("{hora}", horaNoFuso(d, fuso) ?? "");
+      // "Agora" fora da janela: a primeira sai só na abertura seguinte.
+      const esperaAbertura = !agendado && previsao.comeca.getTime() - agora.getTime() > 60_000;
+      if (agendado || esperaAbertura) {
+        const minutos = Math.max(1, Math.round((previsao.termina.getTime() - previsao.comeca.getTime()) / 60_000));
+        const mesmoDia = dataNoFuso(previsao.comeca, fuso) === dataNoFuso(previsao.termina, fuso);
+        const duracao =
+          minutos < 60
+            ? t("{n} min").replace("{n}", String(minutos))
+            : t("{n} h").replace("{n}", String(Math.round(minutos / 60)));
+        frase = (
+          esperaAbertura
+            ? t("Agora está fora da janela de envio: começa em {inicio} e termina por volta de {fim}.")
+            : mesmoDia
+              ? t("Começa em {inicio} e leva cerca de {duracao}.")
+              : t("Começa em {inicio} e termina por volta de {fim}.")
+        )
+          .replace("{inicio}", quando(previsao.comeca))
+          .replace("{fim}", quando(previsao.termina))
+          .replace("{duracao}", duracao);
+      } else {
+        const mesmoDia = dataNoFuso(previsao.termina, fuso) === dataNoFuso(agora, fuso);
+        let diaDaSemana = "";
+        if (!mesmoDia) {
+          try {
+            diaDaSemana = new Intl.DateTimeFormat(tag, { weekday: "short", timeZone: fuso })
+              .format(previsao.termina)
+              .replace(/\.$/, "");
+          } catch {
+            // Idioma desconhecido: fica a data.
+          }
+        }
+        const semana = previsao.termina.getTime() - agora.getTime() > 6 * 24 * 3_600_000;
+        frase = t("Começa agora e termina por volta de {quando}.").replace(
+          "{quando}",
+          semana || (!mesmoDia && !diaDaSemana)
+            ? quando(previsao.termina)
+            : [diaDaSemana, horaNoFuso(previsao.termina, fuso) ?? ""].filter(Boolean).join(", "),
+        );
+      }
     }
-  }
+    return frase;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `agora` entra por `instanteDeAgora` (o Date muda de identidade a cada render)
+  }, [pessoas, intervalo, variacao, intervaloValido, modo, data, hora, janela.inicio, janela.fim, fuso, instanteDeAgora, tag, t, tetoDiario, tetoHorario, tetoDoNumero]);
+  if (texto === null) return null;
 
   return (
     <p data-rd-campanha={rd("previsao")} className="rounded-lg bg-accent-500/10 px-3.5 py-3 text-sm font-semibold">
-      {frase}
+      {texto}
     </p>
   );
 }

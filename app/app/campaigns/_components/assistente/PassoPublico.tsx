@@ -7,6 +7,7 @@
  * Trocar de modo com critérios preenchidos pede confirmação: a troca limpa o
  * que estava no modo de antes (e, ao entrar na lista, todo recorte).
  */
+import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { useQueries } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -259,10 +260,6 @@ function useBuscaComEspera(busca: string): string {
   return valor;
 }
 
-/** O nome de um contato como a lista o mostra. */
-function nomeDoContato(c: Pick<Contact, "display_name" | "name" | "phone_number">, semNome: string): string {
-  return c.display_name ?? c.name ?? c.phone_number ?? semNome;
-}
 
 /** "Uma lista que eu escolho": busca de contatos da organização, marcar e desmarcar. */
 function ListaEscolhida({ campos, setCampos }: PropsDosCampos) {
@@ -295,7 +292,7 @@ function ListaEscolhida({ campos, setCampos }: PropsDosCampos) {
   const nomeBuscado: Record<string, string> = {};
   semNome.forEach((id, i) => {
     const c = buscados[i]?.data;
-    if (c) nomeBuscado[id] = nomeDoContato(c, t("Contato sem nome"));
+    if (c) nomeBuscado[id] = rotuloDoContato(c, t);
   });
 
   function alternar(id: string, nome: string, marcar: boolean) {
@@ -334,7 +331,7 @@ function ListaEscolhida({ campos, setCampos }: PropsDosCampos) {
         <>
           <ul className="max-h-64 space-y-1 overflow-y-auto" aria-label={t("Contatos encontrados")}>
             {resultados.map((c) => {
-              const nome = nomeDoContato(c, t("Contato sem nome"));
+              const nome = rotuloDoContato(c, t);
               const marcado = marcados.has(c.id);
               return (
                 <li key={c.id}>

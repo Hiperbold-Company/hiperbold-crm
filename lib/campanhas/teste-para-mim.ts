@@ -25,10 +25,11 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { phoneLookupVariants } from "@/lib/channels/phone-variants";
 import type { CanalDoAviso, PacingDoAviso } from "@/lib/escalacao/aviso-ao-suporte";
 
 import { recusouMarketing } from "./elegibilidade";
-import { enderecoEstaExcluido, normalizarEndereco } from "./exclusoes";
+import { hashDoEndereco } from "./exclusoes";
 
 export interface ImagemDoTeste {
   url: string;
@@ -112,18 +113,28 @@ export async function numeroVetadoNaOrganizacao(
   organizationId: string,
   telefone: string,
 ): Promise<boolean> {
-  if (await enderecoEstaExcluido(admin, organizationId, telefone)) return true;
-  // `contacts.phone_number` é `+dígitos`, mas cadastro antigo pode ter só os
-  // dígitos: as duas formas. Lista, não `maybeSingle` — o mesmo telefone pode
-  // estar em mais de um contato, e basta um vetado.
-  const normalizado = normalizarEndereco(telefone);
-  if (normalizado === "") return false;
+  // Nono dígito: o perfil pode ter o celular com 12 dígitos e o contato (ou a
+  // exclusão) com 13, ou o contrário — é a mesma pessoa. Todas as grafias.
+  const variantes = phoneLookupVariants(telefone);
+  if (variantes.length === 0) return false;
   // ⚠️ `organization_id` À MÃO: service role bypassa a RLS.
+  const exclusao = await admin
+    .from("campaign_suppressions")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .in("recipient_address_hash", variantes.map(hashDoEndereco))
+    .limit(1);
+  if (exclusao.error) throw new Error(`teste para mim: lista de exclusão — ${exclusao.error.message}`);
+  if ((exclusao.data ?? []).length > 0) return true;
+  // `contacts.phone_number` é `+dígitos`, mas cadastro antigo pode ter só os
+  // dígitos: as duas formas de cada variante. Lista, não `maybeSingle` — o
+  // mesmo telefone pode estar em mais de um contato, e basta um vetado.
+  const formas = variantes.flatMap((v) => [v, v.slice(1)]);
   const { data, error } = await admin
     .from("contacts")
     .select("is_blocked, consent")
     .eq("organization_id", organizationId)
-    .in("phone_number", [normalizado, normalizado.slice(1)]);
+    .in("phone_number", formas);
   if (error) throw new Error(`teste para mim: contatos do número — ${error.message}`);
   return ((data ?? []) as Array<{ is_blocked: boolean | null; consent: unknown }>).some(
     (l) => l.is_blocked === true || recusouMarketing(l.consent),

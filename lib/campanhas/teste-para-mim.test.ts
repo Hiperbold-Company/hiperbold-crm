@@ -3,6 +3,7 @@
  * portas de leitura e de transporte como dublês — o que se prova é QUANDO o
  * envio é chamado, PARA ONDE e COM QUE TEXTO, e o que volta para a tela.
  */
+import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 
 // O teste para mim não passa pela cadeia do atendimento: se ela for chamada, o
@@ -16,7 +17,13 @@ vi.mock("@/lib/atendimento/origem", () => ({ beginServiceAtOrigin: atendimento.o
 
 import { testarParaMimAcao, type CampanhaCarregada } from "@/lib/campanhas/acoes";
 import type { CanalDoAviso } from "@/lib/escalacao/aviso-ao-suporte";
-import { mascararTelefoneDoTeste, nomeDeQuemTesta, type PortasDoTesteParaMim } from "@/lib/campanhas/teste-para-mim";
+import { hashDoEndereco } from "@/lib/campanhas/exclusoes";
+import {
+  mascararTelefoneDoTeste,
+  nomeDeQuemTesta,
+  numeroVetadoNaOrganizacao,
+  type PortasDoTesteParaMim,
+} from "@/lib/campanhas/teste-para-mim";
 
 const ORG = "org-da-sessao";
 const USUARIO = { id: "user-da-sessao", nome: "Filipe Oliveira" };
@@ -231,5 +238,89 @@ describe("mascararTelefoneDoTeste", () => {
   it("fora do Brasil: só os quatro últimos", () => {
     expect(mascararTelefoneDoTeste("+14155551234")).toBe("••••1234");
     expect(mascararTelefoneDoTeste("+351912341234")).toBe("••••1234");
+  });
+});
+
+describe("numeroVetadoNaOrganizacao: o nono dígito não fura o veto", () => {
+  const CELULAR_13 = "+5511987651234";
+  const CELULAR_12 = "+551187651234";
+
+  /**
+   * Um PostgREST de mentira: a URL sai do `postgrest-js` de verdade e o dublê
+   * aplica `organization_id=eq.` e o `in.(…)` da coluna que a consulta filtra.
+   */
+  function bancoFalso(dados: {
+    contatos?: Array<{ organization_id: string; phone_number: string; is_blocked: boolean; consent: unknown }>;
+    exclusoes?: Array<{ organization_id: string; recipient_address_hash: string }>;
+  }) {
+    const urls: string[] = [];
+    const lista = (v: string | null) => (v && v.startsWith("in.") ? v.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")) : null);
+    const sb = createClient("http://127.0.0.1:54321", "x".repeat(200), {
+      global: {
+        fetch: async (entrada: RequestInfo | URL) => {
+          const url = new URL(String(entrada));
+          urls.push(url.toString());
+          const org = url.searchParams.get("organization_id");
+          const daOrg = <T extends { organization_id: string }>(l: T) => org === `eq.${l.organization_id}`;
+          let corpo: unknown[] = [];
+          if (url.pathname.endsWith("/campaign_suppressions")) {
+            const hashes = lista(url.searchParams.get("recipient_address_hash"));
+            corpo = (dados.exclusoes ?? []).filter((l) => daOrg(l) && !!hashes && hashes.includes(l.recipient_address_hash));
+          } else if (url.pathname.endsWith("/contacts")) {
+            const fones = lista(url.searchParams.get("phone_number"));
+            corpo = (dados.contatos ?? []).filter((l) => daOrg(l) && !!fones && fones.includes(l.phone_number));
+          }
+          return new Response(JSON.stringify(corpo), { status: 200, headers: { "content-type": "application/json" } });
+        },
+      },
+    });
+    return { sb, urls };
+  }
+
+  it("⭐ perfil com 12 dígitos, contato bloqueado com 13: vetado", async () => {
+    const banco = bancoFalso({
+      contatos: [{ organization_id: ORG, phone_number: CELULAR_13, is_blocked: true, consent: null }],
+    });
+    expect(await numeroVetadoNaOrganizacao(banco.sb, ORG, CELULAR_12)).toBe(true);
+    for (const u of banco.urls) expect(u).toContain(`organization_id=eq.${ORG}`);
+  });
+
+  it("perfil com 12 dígitos, contato com 13 que recusou marketing: vetado", async () => {
+    const banco = bancoFalso({
+      contatos: [
+        {
+          organization_id: ORG,
+          phone_number: CELULAR_13,
+          is_blocked: false,
+          consent: { marketing: { declined_at: "2026-03-01T00:00:00Z" } },
+        },
+      ],
+    });
+    expect(await numeroVetadoNaOrganizacao(banco.sb, ORG, CELULAR_12)).toBe(true);
+  });
+
+  it("⭐ perfil com 12 dígitos, número de 13 na lista de exclusão: vetado", async () => {
+    const banco = bancoFalso({
+      exclusoes: [{ organization_id: ORG, recipient_address_hash: hashDoEndereco(CELULAR_13) }],
+    });
+    expect(await numeroVetadoNaOrganizacao(banco.sb, ORG, CELULAR_12)).toBe(true);
+  });
+
+  it("perfil com 13 dígitos, contato antigo gravado só com os 12 dígitos e sem `+`: vetado", async () => {
+    const banco = bancoFalso({
+      contatos: [{ organization_id: ORG, phone_number: CELULAR_12.slice(1), is_blocked: true, consent: null }],
+    });
+    expect(await numeroVetadoNaOrganizacao(banco.sb, ORG, CELULAR_13)).toBe(true);
+  });
+
+  it("controle: contato de 13 sem veto, e o veto em outra organização, não vetam", async () => {
+    const banco = bancoFalso({
+      contatos: [
+        { organization_id: ORG, phone_number: CELULAR_13, is_blocked: false, consent: null },
+        { organization_id: "outra-org", phone_number: CELULAR_13, is_blocked: true, consent: null },
+      ],
+      exclusoes: [{ organization_id: "outra-org", recipient_address_hash: hashDoEndereco(CELULAR_13) }],
+    });
+    expect(await numeroVetadoNaOrganizacao(banco.sb, ORG, CELULAR_12)).toBe(false);
   });
 });

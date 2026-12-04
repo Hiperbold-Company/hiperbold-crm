@@ -331,6 +331,7 @@ export function CamposDoConteudo({
   erroDoTexto,
   erroDoModelo,
   ajudaDaImagem,
+  imagemTravada = false,
 }: PropsDosCampos & {
   cenario: CenarioDaCampanha;
   campanhaId: string | null;
@@ -340,6 +341,8 @@ export function CamposDoConteudo({
   erroDoModelo?: string | null;
   /** Troca a ajuda da imagem; sem ela, a de sempre do formulário. */
   ajudaDaImagem?: string;
+  /** Passo travado: a imagem também não aceita arquivo solto. */
+  imagemTravada?: boolean;
 }) {
   const t = useT();
   const mudar = mudador(setCampos);
@@ -404,6 +407,7 @@ export function CamposDoConteudo({
           campanhaId={campanhaId}
           valor={campos.imagem}
           editavel
+          disabled={imagemTravada}
           onChange={(nova) => {
             onMexerNaImagem?.();
             mudar("imagem", nova);

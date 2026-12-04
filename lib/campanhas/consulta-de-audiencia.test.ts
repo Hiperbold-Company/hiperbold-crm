@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { FILTRO_VAZIO, type FiltroDeAudiencia } from "./audiencia";
 import { buscarCandidatos } from "./consulta-de-audiencia";
-import { motivoParaExcluir } from "./elegibilidade";
+import { classificarAudiencia, motivoParaExcluir } from "./elegibilidade";
 
 /**
  * A AUDIÊNCIA NÃO PODE DERRUBAR A PREPARAÇÃO, PERDER O NEGÓCIO MAIS NOVO NEM
@@ -121,6 +121,9 @@ function aplicarOr<T extends Record<string, unknown>>(linhas: T[], ors: string[]
 interface ExtraDoContato {
   is_merged_into?: string | null;
   is_blocked?: boolean;
+  is_personal?: boolean;
+  is_anonymized?: boolean;
+  consent?: unknown;
   organization_id?: string;
   kind?: string;
 }
@@ -138,6 +141,9 @@ function bancoFalso(
     created_at: criados[id] ?? quando(i),
     is_merged_into: extras[id]?.is_merged_into ?? null,
     is_blocked: extras[id]?.is_blocked ?? false,
+    is_personal: extras[id]?.is_personal ?? false,
+    is_anonymized: extras[id]?.is_anonymized ?? false,
+    consent: extras[id]?.consent ?? null,
     organization_id: extras[id]?.organization_id ?? ORG,
     kind: extras[id]?.kind ?? "person",
   }));
@@ -183,8 +189,9 @@ function bancoFalso(
               display_name: null,
               phone_number: "+5511999990000",
               is_blocked: c.is_blocked,
-              is_anonymized: false,
-              consent: null,
+              is_personal: c.is_personal,
+              is_anonymized: c.is_anonymized,
+              consent: c.consent,
               is_merged_into: c.is_merged_into,
             }));
           return json(linhas);
@@ -841,5 +848,158 @@ describe("incluídos à mão: mescla, funil vazio, falha fechado e ordem", () =>
     // Sem a ordenação final, c0 (mais novo) viria antes de c2: ordem dos lotes.
     expect(ids.slice(-2)).toEqual([contatos[2], contatos[0]]);
     expect(new Set(ids)).toEqual(new Set([contatos[9], contatos[8], contatos[7], contatos[0], contatos[2]]));
+  });
+});
+
+describe("mescla: as restrições da lápide e a exclusão seguem o sobrevivente", () => {
+  const agora = new Date(Date.UTC(2026, 5, 1));
+  const RECUSA = { marketing: { declined_at: "2026-03-01T00:00:00Z" } };
+
+  /** A classificação de verdade, com o conjunto de excluídos que a consulta devolveu. */
+  function classificar(lista: Awaited<ReturnType<typeof buscarCandidatos>>) {
+    return classificarAudiencia(lista.candidatos, {
+      excluidosAMao: lista.excluidos,
+      jaEmCampanha: new Set(),
+      suprimidos: new Set(),
+      hashDoEndereco: (e) => e,
+      renderizar: () => ({ texto: "Oi", faltando: [] }),
+    });
+  }
+
+  it("⭐ A recusou marketing, mesclado em B sem recusa, lista com A: B entra e NÃO é elegível (recusou_marketing)", async () => {
+    const [a, b] = [uuid(1), uuid(2)];
+    const banco = bancoFalso([a, b], [], {}, MAX_ROWS, {
+      [a]: { is_merged_into: b, consent: RECUSA },
+    });
+
+    const r = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, incluir_contatos: [a] },
+      agora,
+    });
+
+    expect(r.candidatos.map((c) => c.contactId)).toEqual([b]);
+    expect(classificar(r)).toMatchObject([{ elegivel: false, motivo: "recusou_marketing" }]);
+    cercaDeOrganizacao(banco);
+  });
+
+  it("controle: A sem recusa, mesclado em B: B é elegível", async () => {
+    const [a, b] = [uuid(1), uuid(2)];
+    const banco = bancoFalso([a, b], [], {}, MAX_ROWS, { [a]: { is_merged_into: b } });
+
+    const r = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, incluir_contatos: [a] },
+      agora,
+    });
+
+    expect(classificar(r)).toMatchObject([{ elegivel: true, motivo: null }]);
+  });
+
+  it("⭐ A era contato pessoal, mesclado em B: B não é elegível (contato_pessoal)", async () => {
+    const [a, b] = [uuid(1), uuid(2)];
+    const banco = bancoFalso([a, b], [], {}, MAX_ROWS, { [a]: { is_merged_into: b, is_personal: true } });
+
+    const r = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, incluir_contatos: [a] },
+      agora,
+    });
+
+    expect(r.candidatos.map((c) => c.contactId)).toEqual([b]);
+    expect(classificar(r)).toMatchObject([{ elegivel: false, motivo: "contato_pessoal" }]);
+  });
+
+  it("A bloqueado e A2 anonimizado, os dois mesclados em B: o veto mais forte vale (opt_out)", async () => {
+    const [a, a2, b] = [uuid(1), uuid(3), uuid(2)];
+    const banco = bancoFalso([a, a2, b], [], {}, MAX_ROWS, {
+      [a]: { is_merged_into: b, is_blocked: true },
+      [a2]: { is_merged_into: b, is_anonymized: true },
+    });
+
+    const r = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, incluir_contatos: [a2, a] },
+      agora,
+    });
+
+    expect(r.candidatos).toHaveLength(1);
+    expect(r.candidatos[0]).toMatchObject({ contactId: b, bloqueado: true, anonimizado: true });
+    expect(classificar(r)).toMatchObject([{ elegivel: false, motivo: "opt_out" }]);
+  });
+
+  it("A recusou, mesclado em B, e B já veio pelo recorte: o veto alcança B do mesmo jeito", async () => {
+    const [a, b] = [uuid(1), uuid(2)];
+    const banco = bancoFalso([a, b], [], {}, MAX_ROWS, { [a]: { is_merged_into: b, consent: RECUSA } });
+
+    const r = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, com_alguma_tag: ["vip"], incluir_contatos: [a] },
+      agora,
+    });
+
+    expect(r.candidatos.map((c) => c.contactId)).toEqual([b]);
+    expect(classificar(r)).toMatchObject([{ elegivel: false, motivo: "recusou_marketing" }]);
+  });
+
+  it("cadeia A→B→C com a recusa em A: C herda, independente da ordem da leitura", async () => {
+    const [a, b, c] = [uuid(1), uuid(2), uuid(3)];
+    const banco = bancoFalso([a, b, c], [], {}, MAX_ROWS, {
+      [a]: { is_merged_into: b, consent: RECUSA },
+      [b]: { is_merged_into: c },
+    });
+
+    const r = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, incluir_contatos: [b, a] },
+      agora,
+    });
+
+    expect(r.candidatos.map((x) => x.contactId)).toEqual([c]);
+    expect(classificar(r)).toMatchObject([{ elegivel: false, motivo: "recusou_marketing" }]);
+  });
+
+  it("⭐ A em incluir e em excluir, A mesclado em B: B não entra (excluido_manualmente)", async () => {
+    const [a, b] = [uuid(1), uuid(2)];
+    const banco = bancoFalso([a, b], [], {}, MAX_ROWS, { [a]: { is_merged_into: b } });
+
+    const r = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, incluir_contatos: [a], excluir_contatos: [a] },
+      agora,
+    });
+
+    expect(r.excluidos).toEqual(new Set([a, b]));
+    expect(classificar(r).filter((l) => l.elegivel)).toEqual([]);
+    expect(classificar(r)).toMatchObject([{ motivo: "excluido_manualmente" }]);
+    cercaDeOrganizacao(banco);
+  });
+
+  it("A excluído e mesclado em B, B no recorte: B sai do recorte antes do limite", async () => {
+    const contatos = Array.from({ length: 5 }, (_, i) => uuid(i + 10));
+    const [a, b] = [uuid(1), contatos[0]!];
+    const banco = bancoFalso([a, ...contatos], [], {}, MAX_ROWS, { [a]: { is_merged_into: b } });
+
+    const r = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, com_alguma_tag: ["vip"], limite: 2, excluir_contatos: [a] },
+      agora,
+    });
+
+    expect(r.candidatos.map((c) => c.contactId)).toEqual(contatos.slice(1, 3));
+  });
+
+  it("sem excluídos: nenhuma consulta extra de exclusão", async () => {
+    const contatos = Array.from({ length: 3 }, (_, i) => uuid(i));
+    const banco = bancoFalso(contatos, []);
+
+    const r = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, incluir_contatos: [contatos[1]!] },
+      agora,
+    });
+
+    expect(r.excluidos.size).toBe(0);
+    expect(banco.urlsDeContatos()).toHaveLength(1);
   });
 });

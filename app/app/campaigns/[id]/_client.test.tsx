@@ -217,7 +217,7 @@ describe("Agendar e teste para mim no detalhe", () => {
     fireEvent.click(screen.getByRole("button", { name: "Agendar" }));
     expect(screen.getByTestId("dialogo-agendar-campanha")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-12-05" } });
-    fireEvent.change(screen.getByLabelText("Horário"), { target: { value: "10:00" } });
+    fireEvent.change(screen.getByLabelText("Hora"), { target: { value: "10:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar agendamento" }));
   }
 

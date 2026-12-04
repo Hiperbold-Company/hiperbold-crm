@@ -148,16 +148,19 @@ export interface PropsDoAssistente {
   onFechar: () => void;
 }
 
-/** A resposta não diz o que aconteceu no servidor: rede, prazo esgotado ou 409. */
+/** Status de borda (gateway, indisponível, prazo, prazo da Cloudflare): o servidor pode ter feito o efeito. */
+const STATUS_INCERTOS = [409, 502, 503, 504, 524];
+
+/** A resposta não diz o que aconteceu no servidor: rede, prazo esgotado, 409 ou erro de borda (502/503/504/524). */
 function respostaIncerta(err: unknown): boolean {
-  if (err instanceof ApiError) return err.status === 409;
+  if (err instanceof ApiError) return STATUS_INCERTOS.includes(err.status);
   if (err instanceof ErroDoTesteParaMim || err instanceof ErroDaCorrente) return false;
   return err instanceof TypeError || (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError"));
 }
 
 /** O POST não tem resposta conhecida (rede, prazo, ou outra igual em curso): repetir com a MESMA chave. */
 function postSemResposta(err: unknown): boolean {
-  if (err instanceof ApiError) return err.code === "idempotency_in_progress";
+  if (err instanceof ApiError) return err.code === "idempotency_in_progress" || (err.status !== 409 && respostaIncerta(err));
   return respostaIncerta(err);
 }
 
@@ -505,6 +508,8 @@ export function AssistenteDaCampanha({ modo, inicial, campanhaId, imagemSalva = 
         await apiClient.patch(`/api/v1/campaigns/${id}`, ritmo);
         invalidar(id);
         ritmoPreparado.current = JSON.stringify(ritmo);
+        // Já gravado: o diálogo de sair e o beforeunload não acusam mudança que o servidor tem.
+        setSalvoComo(camposRef.current);
       }
     }
     if (instante) await acao(id, "agendar", { scheduled_at: instante.toISOString() });
@@ -661,7 +666,7 @@ export function AssistenteDaCampanha({ modo, inicial, campanhaId, imagemSalva = 
                     >
                       {n}
                     </span>
-                    <span className={cn("text-[13px]", atual ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                    <span className={cn("text-sm", atual ? "font-semibold text-foreground" : "text-muted-foreground")}>
                       {nomes[n]}
                     </span>
                   </span>
@@ -692,7 +697,7 @@ export function AssistenteDaCampanha({ modo, inicial, campanhaId, imagemSalva = 
               );
             })}
           </ol>
-          <p className="mt-2 text-[13px] font-semibold md:hidden" aria-hidden>
+          <p className="mt-2 text-sm font-semibold md:hidden" aria-hidden>
             {t("Passo {n} de 5 · {nome}").replace("{n}", String(passo)).replace("{nome}", nomes[passo])}
           </p>
         </div>
@@ -738,7 +743,7 @@ export function AssistenteDaCampanha({ modo, inicial, campanhaId, imagemSalva = 
                       )}
                       <div>
                         <p className="text-xs font-bold text-muted-foreground uppercase">{t("Regras")}</p>
-                        <ul className="list-disc pl-4 text-[13px]">
+                        <ul className="list-disc pl-4 text-sm">
                           {regras[tipo].map((r) => (
                             <li key={r}>{r}</li>
                           ))}
@@ -805,6 +810,7 @@ export function AssistenteDaCampanha({ modo, inicial, campanhaId, imagemSalva = 
                     cenario={cenario}
                     campanhaId={campanhaId}
                     onMiniatura={setUrlDaImagem}
+                    imagemTravada={passoTravado(3)}
                     erroDoTexto={erroDe("texto")}
                     erroDoModelo={erroDe("modelo")}
                     ajudaDaImagem={
@@ -1019,7 +1025,8 @@ function textoDoErro(p: ProblemaDoPasso, t: (s: string) => string): string {
  *
  * A chave da contagem é o filtro (e o modelo, no oficial). O texto só entra
  * quando há imagem — aí a legenda conta (o teto de 1.024 caracteres por
- * destinatário) — e entra pela mesma espera de 400 ms. Falha não vira aviso
+ * destinatário) — ou quando tem variável `{{...}}` (a prévia exclui quem não
+ * tem o dado), e entra pela mesma espera de 400 ms. Falha não vira aviso
  * solto (toast): a tela mostra "Não foi possível contar agora." com "Tentar de
  * novo".
  */
@@ -1040,7 +1047,10 @@ function useContagemDoPublico(
     [filtroSalvo, comAlgumaTag, semTags, semInteracao, funilDoPublico, etapaDoPublico, limite],
   );
   const comImagem = !ehOficial && podeTerImagem && (imagem !== null || arquivoDaImagem !== null);
-  const textoQueConta = comImagem ? texto : "";
+  // A legenda conta com imagem; sem imagem o texto só pesa quando tem variável
+  // `{{...}}` — a prévia exclui por `variavel_ausente`.
+  const comVariavel = !ehOficial && /\{\{[^}]*\}\}/.test(texto);
+  const textoQueConta = comImagem || comVariavel ? texto : "";
   const chave = useMemo(
     () =>
       JSON.stringify({

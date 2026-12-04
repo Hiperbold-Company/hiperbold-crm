@@ -104,7 +104,7 @@ export function ResumoDoAssistente({
         <span className="flex items-start gap-2">
           {podeTerImagem && urlDaImagem && (
             // eslint-disable-next-line @next/next/no-img-element -- miniatura local (blob) ou assinada
-            <img src={urlDaImagem} alt="" className="size-10 shrink-0 rounded object-cover" />
+            <img src={urlDaImagem} alt="" className="size-10 shrink-0 rounded-md object-cover" />
           )}
           <span className="line-clamp-2 whitespace-pre-wrap">
             {ehOficial ? (campos.modelo?.name ?? "") : campos.texto.trim()}
