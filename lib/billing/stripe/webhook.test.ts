@@ -290,6 +290,20 @@ describe("processarEventoStripe: o que cada evento manda ao banco", () => {
     expect(r.cancelamento).toBe("falhou");
   });
 
+  it("disputa com objeto ilegível: vai sem cobrança (o banco grava sem_vinculo) e o desfecho marca disputa_ilegivel", async () => {
+    const { d, aplicar, lerCobranca } = deps();
+    aplicar.mockResolvedValueOnce({ resultado: "sem_vinculo", organization_id: null } as never);
+    const r = await processarEventoStripe(d, ev("evt_di1", "charge.dispute.closed", { id: "du_1", charge: "cus_naoecobranca", status: "lost" }));
+    expect(lerCobranca).not.toHaveBeenCalled();
+    expect(aplicar).toHaveBeenCalledWith("evt_di1", "charge.dispute.closed", "teste", { livemode: false });
+    expect(r).toMatchObject({ resultado: "sem_vinculo", disputa_ilegivel: true });
+    // Disputa legível e reembolso não marcam.
+    const legivel = await processarEventoStripe(d, ev("evt_di2", "charge.dispute.created", { id: "du_2", charge: "ch_1", amount: 4900 }));
+    expect(legivel.disputa_ilegivel).toBeUndefined();
+    const reembolso = await processarEventoStripe(d, ev("evt_di3", "charge.refunded", { id: "nao_e_ch" }));
+    expect(reembolso.disputa_ilegivel).toBeUndefined();
+  });
+
   it("erro ao reler na Stripe propaga (a rota responde 500 e a Stripe reentrega), sem aplicar", async () => {
     const { d, aplicar } = deps();
     d.lerAssinatura.mockRejectedValueOnce(new Error("fora"));
@@ -539,6 +553,38 @@ describe("avisarDesfecho: o que pede gente vai ao Sentry e à auditoria (achado 
     expect(capturar).toHaveBeenCalledTimes(1);
     expect(capturar.mock.calls[0]![0]).toContain("cancelamento_na_stripe_falhou");
     expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "error" });
+  });
+
+  it("nova tentativa pela reentrega que cancelou na Stripe: auditoria billing.stripe_corte_por_estorno com a organização", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, { id: "evt_x7", tipo: "charge.refunded" }, { resultado: "repetido", organization_id: ORG, cancelar_assinatura: "sub_123", cancelamento: "feito" });
+    expect(capturar).not.toHaveBeenCalled();
+    expect(auditar).toHaveBeenCalledTimes(1);
+    expect(auditar.mock.calls[0]![0]).toMatchObject({
+      action: "billing.stripe_corte_por_estorno",
+      organizationId: ORG,
+      metadata: { origem: "reentrega", cancelamento_na_stripe: "feito", event_id: "evt_x7" },
+    });
+  });
+
+  it("reembolso de fatura que não foi aplicada (fatura_nao_aplicada): ignorado auditado, Sentry warning, sem pedir reentrega", async () => {
+    const { a, capturar, auditar } = avisos();
+    const r = { resultado: "ignorado", organization_id: ORG, motivo: "fatura_nao_aplicada", valor_cents: 100 };
+    await avisarDesfecho(a, { id: "evt_x8", tipo: "charge.refunded" }, r);
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![0]).toContain("fatura_nao_aplicada");
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "warning", extra: { valor_cents: 100, organization_id: ORG } });
+    expect(auditar.mock.calls[0]![0]).toMatchObject({ action: "billing.stripe_event_ignored", metadata: { motivo: "fatura_nao_aplicada" } });
+    expect(reentregaPedida(r)).toBeNull();
+  });
+
+  it("disputa ilegível: Sentry warning (o sem_vinculo final não some calado)", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, { id: "evt_x9", tipo: "charge.dispute.closed" }, { resultado: "sem_vinculo", organization_id: null, disputa_ilegivel: true });
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![0]).toContain("disputa_ilegivel");
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "warning" });
+    expect(auditar).not.toHaveBeenCalled();
   });
 
   it("aplicado audita como antes; alarme comum (fatura sem valor) não vai ao Sentry; repetido não faz nada", async () => {

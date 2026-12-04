@@ -71,6 +71,11 @@ vi.mock("@/lib/billing/asaas/conciliar", () => ({
   conciliarAsaas: (...a: unknown[]) => conciliar(...a),
 }));
 
+const conciliarStripe = vi.fn(async (_requestId: string): Promise<Record<string, unknown>> => ({ habilitado: false }));
+vi.mock("@/lib/billing/stripe/conciliar-instalacao", () => ({
+  conciliarCancelamentosStripeDaInstalacao: (requestId: string) => conciliarStripe(requestId),
+}));
+
 import { GET } from "@/app/api/v1/cron/conciliar-asaas/route";
 
 const RESUMO_LIMPO = {
@@ -104,6 +109,7 @@ function chamar(segredo = SEGREDO): Promise<Response> {
 
 beforeEach(() => {
   conciliar.mockReset();
+  conciliarStripe.mockClear();
   info.mockReset();
   warn.mockReset();
   error.mockReset();
@@ -173,5 +179,17 @@ describe("GET /api/v1/cron/conciliar-asaas", () => {
     expect(corpo.error.message).toBe("Falha ao conciliar as cobranças do Asaas.");
     expect(corpo.error.message).not.toMatch(/relation fantasma/);
     expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it("passo da Stripe: roda antes do Asaas, sai no log e não muda a resposta; desligado não loga", async () => {
+    conciliar.mockResolvedValue(RESUMO_LIMPO);
+    conciliarStripe.mockResolvedValueOnce({ habilitado: true, analisados: 1, cancelados: 0, jaEncerrados: 0, semPedido: 0, falhas: 1 });
+    const res = await chamar();
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: unknown }).data).toEqual(RESUMO_LIMPO);
+    expect(conciliarStripe).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toBe("[conciliar-stripe] rodada com pendência");
+    expect(info).toHaveBeenCalledTimes(1);
   });
 });

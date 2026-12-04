@@ -27,7 +27,8 @@
  * sustenta o período vigente, e o banco devolve em `cancelar_assinatura` a assinatura do CONTRATO para
  * cancelar na Stripe. Quem chama a Stripe é este módulo (`DELETE /subscriptions/{id}`), depois de o banco
  * gravar o pedido: falhou, a rota responde erro, a Stripe reentrega, e o banco devolve o pedido pendente de
- * novo no `repetido`.
+ * novo no `repetido` (só na reentrega do evento que gravou o pedido). A conciliação diária (`conciliar.ts`) refaz o
+ * cancelamento pendente sem depender da reentrega; um `invoice.paid` aplicado depois limpa o pedido.
  */
 import { z } from "zod";
 
@@ -223,6 +224,11 @@ export interface DesfechoDoEvento {
   cancelar_assinatura?: string | null;
   /** Preenchido aqui, não pelo banco: o resultado do `DELETE /subscriptions/{id}`. */
   cancelamento?: "feito" | "falhou";
+  /**
+   * Preenchido aqui, não pelo banco: o objeto da disputa não passou na validação (sem cobrança legível). O banco
+   * grava `sem_vinculo` final; o alarme avisa, porque pode ser dinheiro contestado que ninguém viu.
+   */
+  disputa_ilegivel?: boolean;
 }
 
 /** Desfecho sem recibo: a rota responde erro (não 2xx) para a Stripe reentregar. */
@@ -233,6 +239,11 @@ export const MOTIVO_LIVEMODE_DIVERGENTE = "livemode_divergente";
  * `invoice.paid`). O banco sai sem recibo; a rota responde erro para a Stripe reentregar depois.
  */
 export const RESULTADO_PAGAMENTO_AINDA_NAO_GRAVADO = "pagamento_ainda_nao_gravado";
+/**
+ * Reembolso ou disputa de fatura cujo `invoice.paid` já chegou e saiu divergente ou ignorado: o pagamento nunca vai
+ * existir. O banco grava o recibo `ignorado` com este motivo (fim, sem reentrega) e este módulo avisa.
+ */
+export const MOTIVO_FATURA_NAO_APLICADA = "fatura_nao_aplicada";
 
 /**
  * Desfecho sem recibo que a Stripe precisa reentregar, com a resposta da rota (nunca 2xx). `null` para o
@@ -316,7 +327,10 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
     return deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode });
   }
   if ((EVENTOS_DA_COBRANCA as readonly string[]).includes(e.tipo)) {
-    const r = await deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode, ...(await dadosDaCobranca(deps, e)) });
+    const disputaIlegivel =
+      (EVENTOS_DE_DISPUTA as readonly string[]).includes(e.tipo) && !disputaPonteiroSchema.safeParse(e.objeto).success;
+    const aplicado = await deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode, ...(await dadosDaCobranca(deps, e)) });
+    const r = disputaIlegivel ? { ...aplicado, disputa_ilegivel: true } : aplicado;
     return r.cancelar_assinatura ? { ...r, cancelamento: await cancelarNaStripe(deps, r.cancelar_assinatura) } : r;
   }
   const p = ponteirosDoEvento(e);
@@ -488,6 +502,30 @@ export async function avisarDesfecho(
         ...(r.cancelamento ? { cancelamento_na_stripe: r.cancelamento } : {}),
         ...(r.valor_cents != null ? { valor_cents: r.valor_cents } : {}),
       },
+    });
+  }
+  // Nova tentativa (reentrega do evento que pediu o cancelamento) que cancelou a assinatura: o rastro do corte.
+  if (r.resultado === "repetido" && r.cancelamento === "feito") {
+    await avisos.auditar({
+      action: "billing.stripe_corte_por_estorno",
+      organizationId: r.organization_id,
+      metadata: { ...base, origem: "reentrega", cancelamento_na_stripe: "feito" },
+    });
+  }
+  // O invoice.paid da fatura saiu divergente ou ignorado e agora o dinheiro voltou: fim no banco, mas alguém confere.
+  if (r.resultado === "ignorado" && r.motivo === MOTIVO_FATURA_NAO_APLICADA) {
+    avisos.capturar(`[stripe-planos] ${MOTIVO_FATURA_NAO_APLICADA}`, {
+      level: "warning",
+      tags: { subsystem: "billing", provedor: "stripe", motivo: MOTIVO_FATURA_NAO_APLICADA },
+      extra: { ...base, organization_id: r.organization_id, ...(r.valor_cents != null ? { valor_cents: r.valor_cents } : {}) },
+    });
+  }
+  // Disputa com objeto ilegível: o banco grava sem_vinculo final, então o aviso é a única pista.
+  if (r.disputa_ilegivel) {
+    avisos.capturar("[stripe-planos] disputa_ilegivel", {
+      level: "warning",
+      tags: { subsystem: "billing", provedor: "stripe", motivo: "disputa_ilegivel" },
+      extra: { ...base, resultado: r.resultado },
     });
   }
   if (r.corte && NIVEL_DO_CORTE[r.corte]) {

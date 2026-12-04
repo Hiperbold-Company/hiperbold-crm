@@ -116322,7 +116322,15 @@ comment on column public.billing_contracts.stripe_assinatura_encerrada_em is
 alter table public.billing_contracts add column if not exists stripe_cancelamento_pedido_em timestamptz;
 
 comment on column public.billing_contracts.stripe_cancelamento_pedido_em is
-  '1130 (D-086): quando o estorno total (charge.refunded ou disputa perdida) do pagamento do período vigente pediu o cancelamento da assinatura na Stripe. Pendente enquanto stripe_assinatura_encerrada_em for nulo; a aplicação executa o cancelamento (DELETE /subscriptions/{id}) e o customer.subscription.deleted fecha. Limpo quando o contrato passa a outra assinatura.';
+  '1130 (D-086): quando o estorno total (charge.refunded ou disputa perdida) do pagamento do período vigente pediu o cancelamento da assinatura na Stripe (também quando o corte falhou). Pendente enquanto stripe_assinatura_encerrada_em for nulo; a aplicação executa o cancelamento (DELETE /subscriptions/{id}) e o customer.subscription.deleted ou a conciliação (fn_billing_stripe_marcar_cancelamento_feito) fecha. Limpo quando o contrato passa a outra assinatura e quando um invoice.paid é aplicado depois do pedido (o cliente pagou de novo).';
+
+-- A origem do pedido: o evento (charge.refunded ou charge.dispute.closed) que o
+-- gravou. Só a reentrega DESSE evento devolve cancelar_assinatura de novo; a
+-- reentrega de outro evento nunca cancela a assinatura.
+alter table public.billing_contracts add column if not exists stripe_cancelamento_evento_id text;
+
+comment on column public.billing_contracts.stripe_cancelamento_evento_id is
+  '1130 (D-086): o event_id da Stripe que gravou stripe_cancelamento_pedido_em. No repetido, só a reentrega deste evento devolve cancelar_assinatura. Limpo junto com o pedido.';
 
 -- Mesmo racional de fn_billing_protege_assinatura_asaas (0909, decisão 22):
 -- raise exception, NUNCA return null, para abortar inclusive a cascata de
@@ -116430,6 +116438,14 @@ create table if not exists public.billing_stripe_eventos (
 -- Banco que já tinha a tabela (prévia, desenvolvimento) ganha a coluna.
 alter table public.billing_stripe_eventos add column if not exists motivo text;
 alter table public.billing_stripe_eventos add column if not exists valor_cents bigint;
+alter table public.billing_stripe_eventos add column if not exists stripe_invoice_id text;
+
+create index if not exists billing_stripe_eventos_fatura_idx
+  on public.billing_stripe_eventos (stripe_invoice_id, tipo)
+  where stripe_invoice_id is not null;
+
+comment on column public.billing_stripe_eventos.stripe_invoice_id is
+  '1130: a fatura da Stripe (in_...) do evento (invoice.paid, charge.refunded, charge.dispute.*), quando conhecida. É por ela que o reembolso de uma fatura cujo invoice.paid saiu divergente ou ignorado vira fim (ignorado, motivo fatura_nao_aplicada) em vez de pedir reentrega para sempre.';
 
 comment on column public.billing_stripe_eventos.valor_cents is
   '1130: valor em centavos de dólar do evento de dinheiro devolvido ou contestado: o total reembolsado até aqui (charge.refunded, amount_refunded acumulado) ou o valor da disputa (charge.dispute.created e charge.dispute.closed). Nulo nos outros eventos.';
@@ -116640,23 +116656,29 @@ begin
   values (p_event_id, coalesce(nullif(p_tipo, ''), 'desconhecido'), p_modo, 'processando')
   on conflict (event_id) do nothing;
   if not found then
-    -- Reentrega de um estorno ou disputa perdida que pediu o cancelamento da
+    -- A organização é a do recibo gravado (nunca do corpo).
+    select e.organization_id into v_org
+      from public.billing_stripe_eventos e
+     where e.event_id = p_event_id;
+    -- Reentrega do estorno ou da disputa perdida que pediu o cancelamento da
     -- assinatura na Stripe: se o pedido segue pendente (a aplicação não
-    -- conseguiu cancelar e respondeu erro), devolve a assinatura de novo para a
-    -- aplicação tentar. A assinatura vem do CONTRATO, nunca do corpo.
-    if p_tipo in ('charge.refunded', 'charge.dispute.closed') then
+    -- conseguiu cancelar e respondeu erro) e foi ESTE evento que o gravou
+    -- (stripe_cancelamento_evento_id), devolve a assinatura de novo para a
+    -- aplicação tentar. Reentrega de outro evento nunca cancela: a assinatura
+    -- pode ter sido paga de novo. A assinatura vem do CONTRATO, nunca do corpo.
+    if p_tipo in ('charge.refunded', 'charge.dispute.closed') and v_org is not null then
       select c.stripe_subscription_id into v_sub
-        from public.billing_stripe_eventos e
-        join public.billing_contracts c on c.organization_id = e.organization_id
-       where e.event_id = p_event_id
+        from public.billing_contracts c
+       where c.organization_id = v_org
          and c.stripe_cancelamento_pedido_em is not null
+         and c.stripe_cancelamento_evento_id = p_event_id
          and c.stripe_assinatura_encerrada_em is null
          and c.stripe_subscription_id is not null;
       if found then
-        return jsonb_build_object('resultado', 'repetido', 'organization_id', null, 'cancelar_assinatura', v_sub);
+        return jsonb_build_object('resultado', 'repetido', 'organization_id', v_org, 'cancelar_assinatura', v_sub);
       end if;
     end if;
-    return jsonb_build_object('resultado', 'repetido', 'organization_id', null);
+    return jsonb_build_object('resultado', 'repetido', 'organization_id', v_org);
   end if;
 
   begin
@@ -116687,6 +116709,38 @@ begin
         from public.billing_stripe_clientes bsc
        where bsc.stripe_customer_id = v_customer and bsc.modo = p_modo;
       if found then
+        v_valor_evento := coalesce(
+          nullif(p_dados->>'valor_reembolsado_cents', '')::bigint,
+          nullif(p_dados->>'valor_em_disputa_cents', '')::bigint
+        );
+        -- O invoice.paid desta fatura JÁ chegou e saiu divergente ou ignorado
+        -- (nada gravado em billing_payments): o pagamento nunca vai existir, e
+        -- pedir reentrega deixaria o evento em erro para sempre. Fim: recibo
+        -- ignorado com o motivo fatura_nao_aplicada (a aplicação avisa).
+        if exists (
+          select 1 from public.billing_stripe_eventos e
+           where e.tipo = 'invoice.paid'
+             and e.stripe_invoice_id = v_invoice
+             and e.modo = p_modo
+             and e.organization_id = v_org_do_cliente
+             and e.resultado in ('divergente', 'ignorado')
+        ) then
+          update public.billing_stripe_eventos
+             set resultado = 'ignorado',
+                 organization_id = v_org_do_cliente,
+                 motivo = 'fatura_nao_aplicada',
+                 valor_cents = v_valor_evento,
+                 stripe_invoice_id = case when v_invoice ~ '^in_[A-Za-z0-9]{1,128}$' then v_invoice end
+           where event_id = p_event_id;
+          return jsonb_build_object(
+            'resultado', 'ignorado',
+            'organization_id', v_org_do_cliente,
+            'alarme', null,
+            'motivo', 'fatura_nao_aplicada',
+            'payment_id', null,
+            'valor_cents', v_valor_evento
+          );
+        end if;
         delete from public.billing_stripe_eventos where event_id = p_event_id;
         return jsonb_build_object(
           'resultado', 'pagamento_ainda_nao_gravado',
@@ -116826,6 +116880,10 @@ begin
              stripe_cancelamento_pedido_em = case
                when v_contract.stripe_subscription_id is distinct from v_sub then null
                else v_contract.stripe_cancelamento_pedido_em
+             end,
+             stripe_cancelamento_evento_id = case
+               when v_contract.stripe_subscription_id is distinct from v_sub then null
+               else v_contract.stripe_cancelamento_evento_id
              end
        where id = v_contract.id;
       v_resultado := 'aplicado';
@@ -116919,10 +116977,10 @@ begin
              gateway = 'stripe',
              stripe_subscription_id = v_sub,
              stripe_assinatura_encerrada_em = null,
-             stripe_cancelamento_pedido_em = case
-               when v_contract.stripe_subscription_id is distinct from v_sub then null
-               else v_contract.stripe_cancelamento_pedido_em
-             end,
+             -- Fatura paga e aplicada depois do pedido de cancelamento (da mesma
+             -- assinatura ou de outra): o cliente pagou de novo, não se cancela.
+             stripe_cancelamento_pedido_em = null,
+             stripe_cancelamento_evento_id = null,
              cancel_at_period_end = v_cancel,
              current_period_start = greatest(
                coalesce(v_contract.current_period_start, least(v_inicio, now())),
@@ -117082,7 +117140,36 @@ begin
       when others then
         raise warning 'billing_stripe_estorno_corte_falhou: organizacao=%, pagamento=%, sqlerrm=%', v_org, v_pago.id, sqlerrm;
         v_corte := jsonb_build_object('corte', 'estorno_corte_falhou', 'cancelar_assinatura', null);
+        -- Como o Asaas (remover_assinatura_pendente): o corte falhou, mas a
+        -- assinatura do pagamento estornado, se for a do contrato e o pagamento
+        -- for do período vigente, ainda tem de parar de cobrar. O bloco acima
+        -- desfez o que o corte gravou; o pedido é gravado de novo aqui, num bloco
+        -- protegido (a falha dele não desfaz o estorno).
+        begin
+          if v_pago.stripe_subscription_id is not null
+            and exists (
+              select 1 from public.billing_contracts
+               where organization_id = v_org
+                 and stripe_subscription_id = v_pago.stripe_subscription_id
+                 and stripe_assinatura_encerrada_em is null
+            )
+            and public.fn_billing_stripe_estorno_do_periodo_vigente(v_org, v_pago.id)
+          then
+            update public.billing_contracts
+               set stripe_cancelamento_pedido_em = coalesce(stripe_cancelamento_pedido_em, now())
+             where organization_id = v_org;
+            v_corte := jsonb_build_object('corte', 'estorno_corte_falhou', 'cancelar_assinatura', v_pago.stripe_subscription_id);
+          end if;
+        exception when others then
+          null;
+        end;
     end;
+    -- A origem do pedido: só a reentrega DESTE evento devolve o pedido no repetido.
+    if v_corte->>'cancelar_assinatura' is not null then
+      update public.billing_contracts
+         set stripe_cancelamento_evento_id = p_event_id
+       where organization_id = v_org;
+    end if;
   end if;
 
   if v_resultado is null and p_tipo = 'invoice.payment_failed' then
@@ -117121,7 +117208,11 @@ begin
      set resultado = v_resultado,
          organization_id = v_org,
          motivo = coalesce(v_motivo, v_alarme),
-         valor_cents = v_valor_evento
+         valor_cents = v_valor_evento,
+         stripe_invoice_id = case
+           when p_tipo in ('invoice.paid', 'charge.refunded', 'charge.dispute.created', 'charge.dispute.closed')
+             and v_invoice ~ '^in_[A-Za-z0-9]{1,128}$' then v_invoice
+         end
    where event_id = p_event_id;
 
   return jsonb_build_object(
@@ -117133,7 +117224,7 @@ end;
 $$;
 
 comment on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) is
-  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente, salvo na renovação da assinatura viva do próprio contrato (motivo_da_fatura = subscription_cycle E pagamento Stripe já aplicado da mesma assinatura em billing_payments.stripe_subscription_id; sem as duas provas, inclusive motivo ausente, é compra): ela estende o período e grava o pagamento mantendo o plan_id do contrato (a troca do admin vale), com o alarme plano_do_metadata_diverge_do_contrato quando o metadata diz outro plano. Compra aplicada = pagamento Stripe recebido da mesma assinatura sem linha de estorno (REFUNDED com estorna_pagamento_id). Renovação com valor abaixo do menor entre o preço em USD atual do plano do contrato para o ciclo e o último pagamento aplicado da mesma assinatura: divergente, alarme renovacao_valor_abaixo_do_ciclo, nada gravado (cupom ou crédito abaixo dos dois também; o alarme avisa e uma pessoa resolve). Só conta como último pago a fatura de subscription_create ou subscription_cycle (billing_payments.stripe_motivo_da_fatura). Primeira fatura (subscription_create) abaixo do preço em USD do plano do metadata para o ciclo: divergente, alarme compra_valor_abaixo_do_preco. charge.refunded (organização pelo pagamento da fatura, customer conferido): reembolso total grava linha REFUNDED com estorna_pagamento_id (alarme estorno_confirmado) e corta o plano (D-086, fn_billing_stripe_cortar_por_estorno: só quando o pagamento sustenta o período vigente; devolve corte e cancelar_assinatura, a assinatura do contrato que a aplicação cancela na Stripe), parcial só registra o valor no recibo (alarme parcialmente_estornado) e não mexe no contrato. charge.dispute.created: só registra o valor e soa o alarme disputa_aberta. charge.dispute.closed com status lost: estorno total (mesma linha REFUNDED, um por pagamento, e o mesmo corte; alarme disputa_perdida); won: só o recibo e o alarme disputa_ganha; outro status: disputa_encerrada. Falha inesperada do corte não desfaz o estorno (corte estorno_corte_falhou). Reentrega (repetido) de charge.refunded ou charge.dispute.closed com o pedido de cancelamento ainda pendente no contrato devolve cancelar_assinatura de novo. Reembolso ou disputa de customer gravado em billing_stripe_clientes (mesmo modo) cuja fatura ainda não tem pagamento: pagamento_ainda_nao_gravado, SEM recibo (a rota responde erro e a Stripe reentrega); customer desconhecido ou sem fatura: sem_vinculo terminal.';
+  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente, salvo na renovação da assinatura viva do próprio contrato (motivo_da_fatura = subscription_cycle E pagamento Stripe já aplicado da mesma assinatura em billing_payments.stripe_subscription_id; sem as duas provas, inclusive motivo ausente, é compra): ela estende o período e grava o pagamento mantendo o plan_id do contrato (a troca do admin vale), com o alarme plano_do_metadata_diverge_do_contrato quando o metadata diz outro plano. Compra aplicada = pagamento Stripe recebido da mesma assinatura sem linha de estorno (REFUNDED com estorna_pagamento_id). Renovação com valor abaixo do menor entre o preço em USD atual do plano do contrato para o ciclo e o último pagamento aplicado da mesma assinatura: divergente, alarme renovacao_valor_abaixo_do_ciclo, nada gravado (cupom ou crédito abaixo dos dois também; o alarme avisa e uma pessoa resolve). Só conta como último pago a fatura de subscription_create ou subscription_cycle (billing_payments.stripe_motivo_da_fatura). Primeira fatura (subscription_create) abaixo do preço em USD do plano do metadata para o ciclo: divergente, alarme compra_valor_abaixo_do_preco. charge.refunded (organização pelo pagamento da fatura, customer conferido): reembolso total grava linha REFUNDED com estorna_pagamento_id (alarme estorno_confirmado) e corta o plano (D-086, fn_billing_stripe_cortar_por_estorno: só quando o pagamento sustenta o período vigente; devolve corte e cancelar_assinatura, a assinatura do contrato que a aplicação cancela na Stripe), parcial só registra o valor no recibo (alarme parcialmente_estornado) e não mexe no contrato. charge.dispute.created: só registra o valor e soa o alarme disputa_aberta. charge.dispute.closed com status lost: estorno total (mesma linha REFUNDED, um por pagamento, e o mesmo corte; alarme disputa_perdida); won: só o recibo e o alarme disputa_ganha; outro status: disputa_encerrada. Falha inesperada do corte não desfaz o estorno (corte estorno_corte_falhou) e, como no Asaas, ainda pede o cancelamento quando a assinatura do pagamento é a do contrato e o pagamento é do período vigente. O pedido guarda o evento que o gravou (stripe_cancelamento_evento_id); a reentrega (repetido) DESSE evento com o pedido ainda pendente devolve cancelar_assinatura de novo, e a de qualquer outro evento não. invoice.paid aplicado limpa o pedido (o cliente pagou de novo). O repetido devolve a organização do recibo. Reembolso ou disputa de customer gravado em billing_stripe_clientes (mesmo modo) cuja fatura ainda não tem pagamento: pagamento_ainda_nao_gravado, SEM recibo (a rota responde erro e a Stripe reentrega), salvo quando o invoice.paid dessa fatura já tem recibo divergente ou ignorado (billing_stripe_eventos.stripe_invoice_id): aí é fim, recibo ignorado com motivo fatura_nao_aplicada; customer desconhecido ou sem fatura: sem_vinculo terminal.';
 
 revoke execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) to service_role;
@@ -118171,6 +118262,79 @@ comment on function public.fn_billing_stripe_cortar_por_estorno(uuid, uuid) is
 
 revoke execute on function public.fn_billing_stripe_cortar_por_estorno(uuid, uuid) from public, anon, authenticated, service_role;
 
+-- A nova tentativa própria do cancelamento pedido pelo estorno total (D-086),
+-- sem depender só da reentrega da Stripe: a conciliação da aplicação
+-- (lib/billing/stripe/conciliar.ts) lista os contratos cancelados com o pedido
+-- pendente, cancela na Stripe e fecha aqui. O banco nunca chama a Stripe.
+create or replace function public.fn_billing_stripe_cancelamentos_pendentes(p_modo text, p_limite integer)
+returns table (organization_id uuid, stripe_subscription_id text)
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select c.organization_id, c.stripe_subscription_id
+    from public.billing_contracts c
+   where c.status = 'cancelada'
+     and c.stripe_cancelamento_pedido_em is not null
+     and c.stripe_assinatura_encerrada_em is null
+     and c.stripe_subscription_id is not null
+     and exists (
+       select 1 from public.billing_stripe_clientes bsc
+        where bsc.organization_id = c.organization_id and bsc.modo = p_modo
+     )
+   order by c.stripe_cancelamento_pedido_em, c.organization_id
+   limit greatest(coalesce(p_limite, 0), 0);
+$$;
+
+comment on function public.fn_billing_stripe_cancelamentos_pendentes(text, integer) is
+  '1130 (D-086): contratos cancelados com o pedido de cancelamento da assinatura na Stripe pendente (stripe_cancelamento_pedido_em preenchido, stripe_assinatura_encerrada_em nulo) e customer da Stripe do modo dado, mais antigos primeiro. Lida pela conciliação da aplicação, que cancela na Stripe e fecha com fn_billing_stripe_marcar_cancelamento_feito. Contrato sem pedido nunca entra. Só service_role.';
+
+revoke execute on function public.fn_billing_stripe_cancelamentos_pendentes(text, integer) from public, anon, authenticated;
+grant execute on function public.fn_billing_stripe_cancelamentos_pendentes(text, integer) to service_role;
+
+create or replace function public.fn_billing_stripe_marcar_cancelamento_feito(p_org uuid, p_sub text)
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_contract record;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('billing:' || p_org::text, 0));
+  perform pg_advisory_xact_lock(hashtextextended('billing_assinatura:' || p_org::text, 0));
+
+  select * into v_contract from public.billing_contracts where organization_id = p_org for update;
+  if not found or v_contract.stripe_subscription_id is distinct from p_sub then
+    return 'nao_confere';
+  end if;
+  if v_contract.stripe_assinatura_encerrada_em is not null then
+    return 'ja_encerrada';
+  end if;
+  if v_contract.stripe_cancelamento_pedido_em is null then
+    return 'sem_pedido';
+  end if;
+
+  update public.billing_contracts
+     set cancel_at_period_end = true,
+         stripe_assinatura_encerrada_em = now()
+   where id = v_contract.id;
+  if not coalesce(v_contract.cancel_at_period_end, false) then
+    insert into public.billing_contract_eventos (organization_id, contract_id, tipo, de, para, motivo, actor)
+    values (p_org, v_contract.id, 'cancelar_no_fim', 'false', 'true', 'stripe_cancelamento_conciliado', null);
+  end if;
+  return 'marcado';
+end;
+$$;
+
+comment on function public.fn_billing_stripe_marcar_cancelamento_feito(uuid, text) is
+  '1130 (D-086): fecha o pedido de cancelamento da assinatura na Stripe depois que a conciliação da aplicação confirmou o cancelamento (DELETE feito, ou a assinatura relida já canceled/incomplete_expired): grava stripe_assinatura_encerrada_em e liga cancel_at_period_end, como o customer.subscription.deleted. Só quando a assinatura é a do contrato (senão nao_confere), ainda não encerrada (ja_encerrada) e com o pedido pendente (sem_pedido). Só service_role.';
+
+revoke execute on function public.fn_billing_stripe_marcar_cancelamento_feito(uuid, text) from public, anon, authenticated;
+grant execute on function public.fn_billing_stripe_marcar_cancelamento_feito(uuid, text) to service_role;
+
 -- A devolução da carência (0916) vale também para o corte da Stripe: o novo
 -- pagamento devolve a carência que o estorno zerou, em qualquer gateway.
 create or replace function public.fn_billing_asaas_devolver_carencia(p_org uuid, p_contract_id uuid)
@@ -118229,7 +118393,7 @@ do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'agent_worker') then
     execute 'revoke all on public.billing_stripe_clientes, public.billing_stripe_eventos from agent_worker';
-    execute 'revoke execute on function public.fn_billing_stripe_vincular_cliente(uuid, text, text, uuid), public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb), public.fn_billing_protege_assinatura_stripe(), public.fn_billing_pedido_respeita_provedor(), public.fn_billing_periodo_pago_vigente(uuid), public.fn_billing_impedimento_de_troca_de_gateway(uuid), public.fn_billing_cortar_contrato_por_estorno(uuid, uuid, text, uuid, text, text), public.fn_billing_stripe_estorno_do_periodo_vigente(uuid, uuid), public.fn_billing_stripe_cortar_por_estorno(uuid, uuid) from agent_worker';
+    execute 'revoke execute on function public.fn_billing_stripe_vincular_cliente(uuid, text, text, uuid), public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb), public.fn_billing_protege_assinatura_stripe(), public.fn_billing_pedido_respeita_provedor(), public.fn_billing_periodo_pago_vigente(uuid), public.fn_billing_impedimento_de_troca_de_gateway(uuid), public.fn_billing_cortar_contrato_por_estorno(uuid, uuid, text, uuid, text, text), public.fn_billing_stripe_estorno_do_periodo_vigente(uuid, uuid), public.fn_billing_stripe_cortar_por_estorno(uuid, uuid), public.fn_billing_stripe_cancelamentos_pendentes(text, integer), public.fn_billing_stripe_marcar_cancelamento_feito(uuid, text) from agent_worker';
   end if;
 end
 $$;

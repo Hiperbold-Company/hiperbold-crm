@@ -158,6 +158,8 @@ describe("1130: as funções novas não são alcançáveis pela anon key nem por
   it.each([
     "fn_billing_stripe_aplicar_evento(text, text, text, jsonb)",
     "fn_billing_stripe_vincular_cliente(uuid, text, text, uuid)",
+    "fn_billing_stripe_cancelamentos_pendentes(text, integer)",
+    "fn_billing_stripe_marcar_cancelamento_feito(uuid, text)",
   ])("%s", (assinatura) => {
     for (const papel of ["anon", "authenticated"]) {
       expect(sql(`select has_function_privilege('${papel}', 'public.${assinatura}', 'execute');`)).toBe("f");
@@ -891,7 +893,7 @@ describe("1130 (D-086): estorno total e disputa perdida da Stripe cortam o plano
     expect(aplicar("evt_i1130ca5", "customer.subscription.deleted", dadosPagos(ORG_CORTE, "cus_i1130ca", "sub_i1130ca", "in_x")).resultado).toBe("aplicado");
     expect(aplicar("evt_i1130ca2", "charge.refunded", { customer: "cus_i1130ca", invoice_id: "in_i1130ca1", valor_reembolsado_cents: 4900, moeda: "USD" })).toEqual({
       resultado: "repetido",
-      organization_id: null,
+      organization_id: ORG_CORTE,
     });
     expect(
       aplicar("evt_i1130ca6", "checkout.session.completed", { ...dadosPagos(ORG_CORTE, "cus_i1130ca", "sub_i1130ca2", "in_x"), status_assinatura: "active" }).resultado,
@@ -989,5 +991,154 @@ describe("1130 (D-086): estorno total e disputa perdida da Stripe cortam o plano
     ).toBe("sem_vinculo");
     expect(estornos("in_i1130ce1")).toBe("0");
     expect(vizinha()).toBe(antes);
+  });
+});
+
+describe("1130 (8ª rodada): o pedido de cancelamento da Stripe — falha do corte, origem, novo pagamento e conciliação", () => {
+  const ORG_FALHA = "a1130000-0000-4000-8000-0000000000d1";
+  const ORG_REPAGA = "a1130000-0000-4000-8000-0000000000d2";
+  const ORG_CONC = "a1130000-0000-4000-8000-0000000000d3";
+  const ORG_SEM_PEDIDO = "a1130000-0000-4000-8000-0000000000d5";
+  const ORG_DIV = "a1130000-0000-4000-8000-0000000000d6";
+  const CICLO = "public.fn_billing_ciclo_de(now())";
+
+  const contrato = (org: string, colunas: string) => sql(`select ${colunas} from public.billing_contracts where organization_id = '${org}';`);
+  const reembolso = (customer: string, invoice: string) => ({ customer, invoice_id: invoice, valor_reembolsado_cents: 4900, moeda: "USD" });
+  const pendentes = () => sql(`select coalesce(string_agg(organization_id::text || '=' || stripe_subscription_id, ','), '') from public.fn_billing_stripe_cancelamentos_pendentes('teste', 1000);`);
+
+  function comprar(org: string, customer: string, sub: string, invoice: string): void {
+    expect(aplicar(`evt_${invoice.slice(3)}p`, "invoice.paid", { ...dadosPagos(org, customer, sub, invoice), motivo_da_fatura: "subscription_create" }).resultado).toBe("aplicado");
+    sql(`update public.billing_contracts set current_period_start = ${CICLO}::timestamp at time zone 'America/Sao_Paulo'
+          where organization_id = '${org}' and current_period_start > ${CICLO}::timestamp at time zone 'America/Sao_Paulo';`);
+  }
+
+  beforeAll(() => {
+    prepararOrg(ORG_FALHA, "cus_i1130d1");
+    prepararOrg(ORG_REPAGA, "cus_i1130d2");
+    prepararOrg(ORG_CONC, "cus_i1130d3");
+    prepararOrg(ORG_SEM_PEDIDO, "cus_i1130d5");
+    prepararOrg(ORG_DIV, "cus_i1130d6");
+  });
+
+  it("o corte falha: o estorno fica, o corte é estorno_corte_falhou e o cancelamento da assinatura ainda é pedido", () => {
+    comprar(ORG_FALHA, "cus_i1130d1", "sub_i1130d1", "in_i1130d11");
+    sql(`
+      create or replace function public.i1130_falha_no_corte() returns trigger language plpgsql as $$
+      begin
+        raise exception 'falha simulada no corte';
+      end;
+      $$;
+      create trigger i1130_falha_no_corte before update on public.billing_contracts
+        for each row when (new.status = 'cancelada' and new.organization_id = '${ORG_FALHA}')
+        execute function public.i1130_falha_no_corte();
+    `);
+    try {
+      const r = aplicar("evt_i1130d12", "charge.refunded", reembolso("cus_i1130d1", "in_i1130d11"));
+      expect(r).toMatchObject({
+        resultado: "aplicado",
+        organization_id: ORG_FALHA,
+        alarme: "estorno_confirmado",
+        corte: "estorno_corte_falhou",
+        cancelar_assinatura: "sub_i1130d1",
+      });
+      expect(sql(`select count(*) from public.billing_payments where organization_id = '${ORG_FALHA}' and status = 'REFUNDED';`)).toBe("1");
+      // O contrato continua como estava (o corte falhou), mas o pedido e a origem estão gravados.
+      expect(contrato(ORG_FALHA, "status || '|' || (stripe_cancelamento_pedido_em is not null) || '|' || stripe_cancelamento_evento_id")).toBe(
+        "ativa|true|evt_i1130d12",
+      );
+      // A reentrega do mesmo evento devolve o pedido de novo.
+      expect(aplicar("evt_i1130d12", "charge.refunded", reembolso("cus_i1130d1", "in_i1130d11"))).toMatchObject({
+        resultado: "repetido",
+        organization_id: ORG_FALHA,
+        cancelar_assinatura: "sub_i1130d1",
+      });
+    } finally {
+      sql(`drop trigger if exists i1130_falha_no_corte on public.billing_contracts; drop function if exists public.i1130_falha_no_corte();`);
+    }
+  });
+
+  it("reentrega de OUTRO evento não cancela; invoice.paid novo da mesma assinatura limpa o pedido e a reentrega da origem deixa de cancelar", () => {
+    comprar(ORG_REPAGA, "cus_i1130d2", "sub_i1130d2", "in_i1130d21");
+    const corte = aplicar("evt_i1130d22", "charge.refunded", reembolso("cus_i1130d2", "in_i1130d21"));
+    expect(corte).toMatchObject({ corte: "estorno_cortou_acesso", cancelar_assinatura: "sub_i1130d2" });
+    expect(contrato(ORG_REPAGA, "status || '|' || stripe_cancelamento_evento_id")).toBe("cancelada|evt_i1130d22");
+
+    // A disputa perdida do mesmo pagamento chega depois (ja_aplicado) e é reentregue: não é a origem, não cancela.
+    const disputa = { customer: "cus_i1130d2", invoice_id: "in_i1130d21", valor_em_disputa_cents: 4900, status_da_disputa: "lost", moeda: "USD" };
+    expect(aplicar("evt_i1130d23", "charge.dispute.closed", disputa).resultado).toBe("ja_aplicado");
+    const outra = aplicar("evt_i1130d23", "charge.dispute.closed", disputa);
+    expect(outra).toMatchObject({ resultado: "repetido", organization_id: ORG_REPAGA });
+    expect(outra.cancelar_assinatura ?? null).toBeNull();
+    // A reentrega do invoice.paid original (outro tipo) também não.
+    expect(aplicar("evt_i1130d21p", "invoice.paid", dadosPagos(ORG_REPAGA, "cus_i1130d2", "sub_i1130d2", "in_i1130d21")).cancelar_assinatura ?? null).toBeNull();
+
+    // O cliente paga de novo a MESMA assinatura antes de o cancelamento sair: o pedido some.
+    expect(
+      aplicar("evt_i1130d24", "invoice.paid", { ...dadosPagos(ORG_REPAGA, "cus_i1130d2", "sub_i1130d2", "in_i1130d24"), motivo_da_fatura: "subscription_cycle" }).resultado,
+    ).toBe("aplicado");
+    expect(contrato(ORG_REPAGA, "status || '|' || (stripe_cancelamento_pedido_em is null) || '|' || (stripe_cancelamento_evento_id is null)")).toBe("ativa|true|true");
+    // Agora nem a reentrega da origem cancela a assinatura recém-paga.
+    const origem = aplicar("evt_i1130d22", "charge.refunded", reembolso("cus_i1130d2", "in_i1130d21"));
+    expect(origem).toMatchObject({ resultado: "repetido", organization_id: ORG_REPAGA });
+    expect(origem.cancelar_assinatura ?? null).toBeNull();
+    expect(pendentes()).not.toContain(ORG_REPAGA);
+  });
+
+  it("conciliação: lista o cancelado com pedido pendente, fecha só a assinatura do contrato, ignora quem não tem pedido e não toca outra organização", () => {
+    comprar(ORG_CONC, "cus_i1130d3", "sub_i1130d3", "in_i1130d31");
+    expect(aplicar("evt_i1130d32", "charge.refunded", reembolso("cus_i1130d3", "in_i1130d31")).cancelar_assinatura).toBe("sub_i1130d3");
+    // Cancelado sem pedido (cancelado por outro caminho): nunca entra.
+    comprar(ORG_SEM_PEDIDO, "cus_i1130d5", "sub_i1130d5", "in_i1130d51");
+    sql(`update public.billing_contracts set status = 'cancelada' where organization_id = '${ORG_SEM_PEDIDO}';`);
+
+    expect(pendentes()).toContain(`${ORG_CONC}=sub_i1130d3`);
+    expect(pendentes()).not.toContain(ORG_SEM_PEDIDO);
+    // Outro modo da chave: o customer é de teste, não aparece em produção.
+    expect(sql(`select count(*) from public.fn_billing_stripe_cancelamentos_pendentes('producao', 1000) where organization_id = '${ORG_CONC}';`)).toBe("0");
+
+    const semPedidoAntes = contrato(ORG_SEM_PEDIDO, "status || '|' || cancel_at_period_end || '|' || coalesce(stripe_assinatura_encerrada_em::text, '-')");
+    // A assinatura de uma organização com a organização de outra: não confere, nada muda.
+    expect(sql(`select public.fn_billing_stripe_marcar_cancelamento_feito('${ORG_SEM_PEDIDO}', 'sub_i1130d3');`)).toBe("nao_confere");
+    expect(sql(`select public.fn_billing_stripe_marcar_cancelamento_feito('${ORG_SEM_PEDIDO}', 'sub_i1130d5');`)).toBe("sem_pedido");
+    expect(contrato(ORG_SEM_PEDIDO, "status || '|' || cancel_at_period_end || '|' || coalesce(stripe_assinatura_encerrada_em::text, '-')")).toBe(semPedidoAntes);
+    expect(contrato(ORG_CONC, "stripe_assinatura_encerrada_em is null")).toBe("t");
+
+    expect(sql(`select public.fn_billing_stripe_marcar_cancelamento_feito('${ORG_CONC}', 'sub_i1130d3');`)).toBe("marcado");
+    expect(contrato(ORG_CONC, "(stripe_assinatura_encerrada_em is not null) || '|' || cancel_at_period_end")).toBe("true|true");
+    expect(pendentes()).not.toContain(ORG_CONC);
+    expect(sql(`select public.fn_billing_stripe_marcar_cancelamento_feito('${ORG_CONC}', 'sub_i1130d3');`)).toBe("ja_encerrada");
+    // Fechado o pedido, a reentrega da origem não pede mais nada.
+    expect(aplicar("evt_i1130d32", "charge.refunded", reembolso("cus_i1130d3", "in_i1130d31")).cancelar_assinatura ?? null).toBeNull();
+  });
+
+  it("reembolso e disputa de fatura cujo invoice.paid saiu divergente: fim (ignorado, fatura_nao_aplicada), sem pedir reentrega", () => {
+    const div = aplicar("evt_i1130d61", "invoice.paid", {
+      ...dadosPagos(ORG_DIV, "cus_i1130d6", "sub_i1130d6", "in_i1130d61"),
+      ciclo: "weekly",
+      motivo_da_fatura: "subscription_create",
+    });
+    expect(div).toMatchObject({ resultado: "divergente", alarme: "plano_ou_ciclo_desconhecido" });
+    expect(sql(`select stripe_invoice_id from public.billing_stripe_eventos where event_id = 'evt_i1130d61';`)).toBe("in_i1130d61");
+
+    const r = aplicar("evt_i1130d62", "charge.refunded", { ...reembolso("cus_i1130d6", "in_i1130d61"), valor_reembolsado_cents: 100 });
+    expect(r).toMatchObject({ resultado: "ignorado", organization_id: ORG_DIV, motivo: "fatura_nao_aplicada", valor_cents: 100 });
+    expect(sql(`select resultado || '|' || motivo || '|' || organization_id from public.billing_stripe_eventos where event_id = 'evt_i1130d62';`)).toBe(
+      `ignorado|fatura_nao_aplicada|${ORG_DIV}`,
+    );
+    expect(aplicar("evt_i1130d62", "charge.refunded", reembolso("cus_i1130d6", "in_i1130d61"))).toMatchObject({ resultado: "repetido", organization_id: ORG_DIV });
+    // invoice.paid IGNORADO (assinatura já encerrada na Stripe): a disputa perdida dessa fatura também é fim.
+    expect(
+      aplicar("evt_i1130d65", "invoice.paid", {
+        ...dadosPagos(ORG_DIV, "cus_i1130d6", "sub_i1130d6b", "in_i1130d65"),
+        status_assinatura: "canceled",
+        motivo_da_fatura: "subscription_create",
+      }),
+    ).toMatchObject({ resultado: "ignorado", motivo: "assinatura_encerrada_na_stripe" });
+    expect(
+      aplicar("evt_i1130d63", "charge.dispute.closed", { customer: "cus_i1130d6", invoice_id: "in_i1130d65", valor_em_disputa_cents: 4900, status_da_disputa: "lost", moeda: "USD" }),
+    ).toMatchObject({ resultado: "ignorado", organization_id: ORG_DIV, motivo: "fatura_nao_aplicada" });
+    expect(sql(`select count(*) from public.billing_payments where organization_id = '${ORG_DIV}';`)).toBe("0");
+    // Fatura que ainda não teve invoice.paid nenhum continua pedindo a reentrega.
+    expect(aplicar("evt_i1130d64", "charge.refunded", reembolso("cus_i1130d6", "in_i1130d6x")).resultado).toBe("pagamento_ainda_nao_gravado");
   });
 });

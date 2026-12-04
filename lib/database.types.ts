@@ -3448,6 +3448,7 @@ export type Database = {
           plan_id: string;
           status: string;
           stripe_assinatura_encerrada_em: string | null;
+          stripe_cancelamento_evento_id: string | null;
           stripe_cancelamento_pedido_em: string | null;
           stripe_subscription_id: string | null;
           updated_at: string;
@@ -3469,6 +3470,7 @@ export type Database = {
           plan_id: string;
           status?: string;
           stripe_assinatura_encerrada_em?: string | null;
+          stripe_cancelamento_evento_id?: string | null;
           stripe_cancelamento_pedido_em?: string | null;
           stripe_subscription_id?: string | null;
           updated_at?: string;
@@ -3489,6 +3491,7 @@ export type Database = {
           plan_id?: string;
           status?: string;
           stripe_assinatura_encerrada_em?: string | null;
+          stripe_cancelamento_evento_id?: string | null;
           stripe_cancelamento_pedido_em?: string | null;
           stripe_subscription_id?: string | null;
           updated_at?: string;
@@ -4240,6 +4243,7 @@ export type Database = {
           organization_id: string | null;
           recebido_em: string;
           resultado: string;
+          stripe_invoice_id: string | null;
           tipo: string;
           valor_cents: number | null;
         };
@@ -4251,6 +4255,7 @@ export type Database = {
           organization_id?: string | null;
           recebido_em?: string;
           resultado: string;
+          stripe_invoice_id?: string | null;
           tipo: string;
           valor_cents?: number | null;
         };
@@ -4261,6 +4266,7 @@ export type Database = {
           organization_id?: string | null;
           recebido_em?: string;
           resultado?: string;
+          stripe_invoice_id?: string | null;
           tipo?: string;
           valor_cents?: number | null;
         };
@@ -18092,6 +18098,13 @@ export type Database = {
         Args: { p_dados: Json; p_event_id: string; p_modo: string; p_tipo: string };
         Returns: Json;
       };
+      fn_billing_stripe_cancelamentos_pendentes: {
+        Args: { p_limite: number; p_modo: string };
+        Returns: {
+          organization_id: string;
+          stripe_subscription_id: string;
+        }[];
+      };
       fn_billing_stripe_cortar_por_estorno: {
         Args: { p_org: string; p_pagamento: string };
         Returns: Json;
@@ -18099,6 +18112,10 @@ export type Database = {
       fn_billing_stripe_estorno_do_periodo_vigente: {
         Args: { p_org: string; p_pagamento: string };
         Returns: boolean;
+      };
+      fn_billing_stripe_marcar_cancelamento_feito: {
+        Args: { p_org: string; p_sub: string };
+        Returns: string;
       };
       fn_billing_stripe_vincular_cliente: {
         Args: { p_actor: string; p_customer: string; p_modo: string; p_org: string };

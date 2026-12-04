@@ -19,6 +19,12 @@
  * resposta HTTP traz uma frase fixa; o texto de dentro do erro fica só no
  * log (mesmo padrão de `conferir-vencimentos` e `processar-eventos-asaas`).
  *
+ * Passo da Stripe dos planos (D-086): antes do Asaas, num passo próprio,
+ * `conciliarCancelamentosStripeDaInstalacao` refaz o cancelamento na Stripe que
+ * o estorno total pediu e não saiu (`lib/billing/stripe/conciliar.ts`). Sem a
+ * chave da Stripe não toca banco nem rede; nunca lança, então a resposta e o
+ * passo do Asaas não mudam. O resumo dele sai só no log.
+ *
  * Auth: mesmo contrato dos demais crons (Bearer INTERNAL_CRON_SECRET |
  * INTERNAL_SECRET, fail-closed, `lib/auth/cron-auth.ts`).
  *
@@ -36,6 +42,7 @@ import { autorizaCron } from "@/lib/auth/cron-auth";
 import { criarClienteAsaas } from "@/lib/billing/asaas/cliente";
 import { conciliarAsaas, criarDbConciliarAsaasSobre, type ResumoConciliarAsaas } from "@/lib/billing/asaas/conciliar";
 import { configDoAsaas } from "@/lib/billing/asaas/config";
+import { conciliarCancelamentosStripeDaInstalacao } from "@/lib/billing/stripe/conciliar-instalacao";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -47,6 +54,12 @@ async function handle(req: NextRequest): Promise<Response> {
 
   if (!autorizaCron(req)) {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
+  }
+
+  const stripe = await conciliarCancelamentosStripeDaInstalacao(requestId);
+  if (stripe.habilitado) {
+    if (stripe.falhas > 0) logger.warn("[conciliar-stripe] rodada com pendência", { ...stripe, requestId });
+    else logger.info("[conciliar-stripe] rodada concluída", { ...stripe, requestId });
   }
 
   let resumo: ResumoConciliarAsaas;
