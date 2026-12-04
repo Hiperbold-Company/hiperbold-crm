@@ -25,6 +25,7 @@ import {
 import { useContactList } from "@/hooks/contacts/useContactList";
 import { useContactCount } from "@/hooks/contacts/useContactCount";
 import { useContactFilterOptions } from "@/hooks/contacts/useContactFilterOptions";
+import { useContactTagVocabulary } from "@/hooks/contacts/useContactTagVocabulary";
 import { useBulkDeleteContacts } from "@/hooks/contacts/useBulkDeleteContacts";
 import { useBuscaNaUrl } from "@/hooks/contacts/useBuscaNaUrl";
 import { useBulkContacts, type AcaoEmLoteDeContatos } from "@/hooks/contacts/useBulkContacts";
@@ -206,8 +207,14 @@ export function ContactsListClient() {
     [ligado, q.data, pagina, paginasCarregadas, allContacts],
   );
 
+  // As etiquetas em uso na ORGANIZAÇÃO (a mesma fonte do filtro do Inbox), não
+  // só as da página carregada: quando a primeira página não tinha contato com
+  // etiqueta, o filtro de Tag ficava desativado (patch 2.10.5).
+  const orgIdDoVocabulario = useActiveOrg()?.orgId ?? null;
+  const vocabularioDeTags = useContactTagVocabulary(orgIdDoVocabulario);
   const tagOptions = useMemo(() => {
     const set = new Set<string>();
+    for (const tag of vocabularioDeTags.data ?? []) set.add(tag);
     for (const c of allContacts) for (const tag of c.tags) set.add(tag);
     // As etiquetas filtradas na URL continuam na lista mesmo que a página carregada não as mostre.
     for (const tag of tags) set.add(tag);
@@ -220,7 +227,7 @@ export function ContactsListClient() {
     // roda; quem já tem a etiqueta continua aparecendo pela linha de cima.
     if (clientesLigado) set.add(TAG_DE_CLIENTE);
     return Array.from(set).sort();
-  }, [allContacts, clientesLigado, tags]);
+  }, [allContacts, clientesLigado, tags, vocabularioDeTags.data]);
 
   const handleSort = useCallback(
     (column: ContactOrderBy) => {
