@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { countAs, lastLine, sql } from "./gov-helpers";
@@ -10,7 +12,10 @@ import { countAs, lastLine, sql } from "./gov-helpers";
  *   2. `authenticated` não escreve na tabela (só SELECT), nem na própria organização;
  *      `anon` não lê;
  *   3. um vigente por contato (unique) e o CHECK da fonte;
- *   4. anonimizar o contato apaga o enriquecimento dele e só o dele.
+ *   4. anonimizar o contato apaga o enriquecimento dele e só o dele;
+ *   5. a gravação (`fn_contact_enrichment_gravar`) é condicional ao contato e disputa a MESMA
+ *      trava da anonimização: nem antes, nem durante, nem depois dela um enriquecimento sobrevive
+ *      no titular anonimizado; a tentativa sem resultado arma o intervalo sem apagar dado bom.
  */
 
 const ORG_A = "1150aaaa-0000-4000-8000-000000000001";
@@ -136,5 +141,117 @@ describe("anonimizar o contato apaga o enriquecimento (LGPD)", () => {
               where action = 'lgpd.redact_executed' and resource_id = '${CT_A}' order by created_at desc limit 1;`),
       ),
     ).toBe("1");
+  });
+});
+
+const CONTAINER = process.env.TEST_DB_CONTAINER;
+const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Sessão psql assíncrona, em paralelo com a do teste (mesmo padrão das invariantes de trava). */
+function psqlAssincrono(script: string): Promise<{ saida: string; ms: number }> {
+  return new Promise((resolve, reject) => {
+    const t0 = Date.now();
+    const p = spawn(
+      "docker",
+      ["exec", "-i", CONTAINER as string, "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-tA", "-f", "-"],
+      { stdio: ["pipe", "pipe", "pipe"] },
+    );
+    let saida = "";
+    let erro = "";
+    p.stdout.on("data", (d: Buffer) => (saida += d.toString()));
+    p.stderr.on("data", (d: Buffer) => (erro += d.toString()));
+    p.on("close", (codigo) => {
+      if (codigo === 0) resolve({ saida: saida.trim(), ms: Date.now() - t0 });
+      else reject(new Error(`psql falhou (${codigo}): ${erro}`));
+    });
+    p.stdin.end(script);
+  });
+}
+
+const CT_G1 = "1150aaaa-3333-4000-8000-000000000011";
+const CT_G2 = "1150aaaa-3333-4000-8000-000000000012";
+const CT_G3 = "1150aaaa-3333-4000-8000-000000000013";
+const CT_G4 = "1150aaaa-3333-4000-8000-000000000014";
+const CT_G5 = "1150aaaa-3333-4000-8000-000000000015";
+
+const gravar = (ct: string, fonte: string, dados = "{}") =>
+  `select public.fn_contact_enrichment_gravar('${ORG_A}', '${ct}', '${fonte}', '${dados}'::jsonb, 5, null)`;
+
+describe("gravação condicional (fn_contact_enrichment_gravar)", () => {
+  beforeAll(() => {
+    sql(
+      [CT_G1, CT_G2, CT_G3, CT_G4, CT_G5]
+        .map(
+          (ct, i) => `insert into public.contacts (id, organization_id, display_name)
+                        values ('${ct}', '${ORG_A}', 'Contato Gravar ${i}') on conflict (id) do nothing;`,
+        )
+        .join("\n"),
+    );
+  });
+
+  it("grava e devolve o carimbo; a tentativa sem resultado depois NÃO apaga o dado bom, só carimba", () => {
+    expect(lastLine(sql(`${gravar(CT_G1, "site", '{"name":"Boa"}')} is not null;`))).toBe("t");
+    sql(`update public.contact_enrichments set tentativa_em = now() - interval '9 days', coletado_em = now() - interval '9 days'
+          where contact_id = '${CT_G1}';`);
+    expect(lastLine(sql(`${gravar(CT_G1, "nenhum")} is not null;`))).toBe("t");
+    expect(
+      lastLine(
+        sql(`select fonte || '|' || (dados->>'name') || '|' || (coletado_em < now() - interval '8 days')::text
+                    || '|' || (tentativa_em > now() - interval '1 minute')::text
+               from public.contact_enrichments where contact_id = '${CT_G1}';`),
+      ),
+    ).toBe("site|Boa|true|true");
+  });
+
+  it("sem linha, a tentativa sem resultado cria a linha `nenhum` (arma o intervalo)", () => {
+    sql(`${gravar(CT_G2, "nenhum")};`);
+    expect(
+      lastLine(sql(`select fonte || '|' || dados::text || '|' || (tentativa_em is not null)::text
+                      from public.contact_enrichments where contact_id = '${CT_G2}';`)),
+    ).toBe("nenhum|{}|true");
+  });
+
+  it("contato anonimizado: recusa (null), sem linha — vale para dado e para tentativa", () => {
+    // Anonimiza pelo caminho real (a constraint `contacts_anonymized_locked` recusa o UPDATE solto).
+    sql(`select public.fn_lgpd_cascade_redact_contact('${ORG_A}', '${CT_G3}', null);`);
+    expect(lastLine(sql(`${gravar(CT_G3, "site", '{"name":"X"}')} is null;`))).toBe("t");
+    expect(lastLine(sql(`${gravar(CT_G3, "nenhum")} is null;`))).toBe("t");
+    expect(lastLine(sql(`select count(*) from public.contact_enrichments where contact_id = '${CT_G3}';`))).toBe("0");
+  });
+
+  it("contato de OUTRA organização: recusa", () => {
+    expect(
+      lastLine(sql(`select public.fn_contact_enrichment_gravar('${ORG_B}', '${CT_G4}', 'site', '{}'::jsonb, 0, null) is null;`)),
+    ).toBe("t");
+  });
+
+  it("anonimização em andamento: a gravação ESPERA a trava e então recusa", async () => {
+    const anonimizando = psqlAssincrono(
+      `begin;\nselect public.fn_lgpd_cascade_redact_contact('${ORG_A}', '${CT_G4}', null);\nselect pg_sleep(2);\ncommit;`,
+    );
+    await dormir(600);
+    const gravando = await psqlAssincrono(`${gravar(CT_G4, "site", '{"name":"Tarde"}')} is null;`);
+    await anonimizando;
+    expect(gravando.saida.split("\n").pop()).toBe("t");
+    expect(gravando.ms).toBeGreaterThan(800);
+    expect(lastLine(sql(`select count(*) from public.contact_enrichments where contact_id = '${CT_G4}';`))).toBe("0");
+  });
+
+  it("gravação em andamento: a anonimização espera e apaga o que ela gravou", async () => {
+    const gravando = psqlAssincrono(`begin;\n${gravar(CT_G5, "site", '{"name":"Antes"}')};\nselect pg_sleep(2);\ncommit;`);
+    await dormir(600);
+    await psqlAssincrono(`select public.fn_lgpd_cascade_redact_contact('${ORG_A}', '${CT_G5}', null);`);
+    await gravando;
+    expect(lastLine(sql(`select count(*) from public.contact_enrichments where contact_id = '${CT_G5}';`))).toBe("0");
+  });
+
+  it("authenticated e anon não executam a função", () => {
+    expect(
+      lastLine(
+        sql(`select has_function_privilege('authenticated', 'public.fn_contact_enrichment_gravar(uuid, uuid, text, jsonb, integer, text)', 'execute')::text
+                 || '|' || has_function_privilege('anon', 'public.fn_contact_enrichment_gravar(uuid, uuid, text, jsonb, integer, text)', 'execute')::text
+                 || '|' || has_function_privilege('service_role', 'public.fn_contact_enrichment_gravar(uuid, uuid, text, jsonb, integer, text)', 'execute')::text;`),
+      ),
+    ).toBe("false|false|true");
   });
 });

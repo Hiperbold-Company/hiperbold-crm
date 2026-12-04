@@ -98,7 +98,8 @@ function lida(site: SiteEnrichment): boolean {
 /**
  * Lê `https://<dominio>` e, se não abrir, `https://www.<dominio>`. `null` quando
  * nenhum dos dois entregou página. `prazo` (epoch ms) evita a segunda tentativa
- * quando o orçamento de tempo da rota já foi gasto.
+ * quando o orçamento de tempo da rota já foi gasto; `sinal` aborta a leitura em
+ * andamento quando ele vence (vai até o `fetch` e corta a nova tentativa).
  */
 export async function lerSiteDaEmpresa(
   endereco: string,
@@ -107,6 +108,7 @@ export async function lerSiteDaEmpresa(
     verificar?: VerificadorDeHost;
     agora?: () => Date;
     prazo?: number;
+    sinal?: AbortSignal;
   } = {},
 ): Promise<LeituraDoSite | null> {
   const criar = deps.criarFetch ?? (() => criarFetchDoSite());
@@ -122,10 +124,12 @@ export async function lerSiteDaEmpresa(
   if (!base.hostname.startsWith("www.")) candidatos.push(`https://www.${base.hostname}/`);
   for (const url of candidatos) {
     if (deps.prazo !== undefined && Date.now() >= deps.prazo) break;
+    if (deps.sinal?.aborted) break;
     const { fetchFn, ultimoHtml } = criar();
+    const opcoes = { sinal: deps.sinal };
     const site = deps.verificar
-      ? await auditarSite(url, agora().toISOString(), fetchFn, deps.verificar)
-      : await auditarSite(url, agora().toISOString(), fetchFn);
+      ? await auditarSite(url, agora().toISOString(), fetchFn, deps.verificar, 0, opcoes)
+      : await auditarSite(url, agora().toISOString(), fetchFn, undefined, 0, opcoes);
     const html = ultimoHtml();
     if (!lida(site) || !html) continue;
     return {

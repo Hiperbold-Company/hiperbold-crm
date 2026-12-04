@@ -118,6 +118,7 @@ export async function GET(
       try {
         estado = await estadoDoContato(
           admin,
+          supabase,
           contactScope.organization_id,
           {
             id: contactId,

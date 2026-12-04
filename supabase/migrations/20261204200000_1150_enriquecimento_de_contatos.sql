@@ -1,4 +1,4 @@
--- manifest: **Enriquecimento de contatos ("Buscar dados da empresa").** Tabela `contact_enrichments` (um vigente por contato: fonte `site` | `busca`, dados jsonb da empresa, coletado_em, custo_tokens, provedor), RLS `tenant_isolation_contact_enrichments_all` por organização herdando a visibilidade do contato, `authenticated` só lê e o servidor escreve; `fn_lgpd_cascade_redact_contact` (corpo vigente, o da 1017) apaga o enriquecimento do contato anonimizado. Idempotente; apêndice igual no `baseline.sql`, acima da VARREDURA anon.
+-- manifest: **Enriquecimento de contatos ("Buscar dados da empresa").** Tabela `contact_enrichments` (um vigente por contato: fonte `site` | `busca` | `nenhum` (tentativa paga sem resultado), dados jsonb da empresa, coletado_em, tentativa_em, custo_tokens, provedor), RLS `tenant_isolation_contact_enrichments_all` por organização herdando a visibilidade do contato, `authenticated` só lê e o servidor escreve pela `fn_contact_enrichment_gravar` (invoker, só service_role, com `fn_service_lock` e recusa se o contato foi anonimizado); `fn_lgpd_cascade_redact_contact` (corpo vigente, o da 1017) apaga o enriquecimento do contato anonimizado. Idempotente; apêndice igual no `baseline.sql`, acima da VARREDURA anon.
 
 -- ---- enriquecimento de contatos: "Buscar dados da empresa" (migration 1150, fork Hiperbold) ----
 -- Espelho da migration 20261204200000_1150_enriquecimento_de_contatos.sql. Antes da VARREDURA anon:
@@ -12,9 +12,10 @@
 -- organização, e guarda o resultado aqui.
 --
 --  1. `contact_enrichments`: um registro VIGENTE por contato (unique organização + contato), com a
---     fonte (CHECK site | busca), os dados (jsonb, mesmo formato do enriquecimento da Prospecção mais
+--     fonte (CHECK site | busca | nenhum), os dados (jsonb, mesmo formato do enriquecimento da Prospecção mais
 --     descrição, setor, cidade e telefone do site), quando foi colhido, os tokens de IA gastos e o
---     provedor de busca usado.
+--     provedor de busca usado. `tentativa_em` carimba a última tentativa paga (com ou sem resultado),
+--     e a gravação passa pela `fn_contact_enrichment_gravar` (condicional ao contato, sob `fn_service_lock`).
 --  2. RLS `tenant_isolation_contact_enrichments_all` por `fn_user_org_ids()`, herdando a visibilidade
 --     do contato (`exists` em contacts). `authenticated` só lê; quem escreve é o servidor (service
 --     role, com a organização da sessão). anon não tem nada.
@@ -31,11 +32,12 @@ create table if not exists public.contact_enrichments (
   fonte text not null,
   dados jsonb not null default '{}'::jsonb,
   coletado_em timestamptz not null default now(),
+  tentativa_em timestamptz,
   custo_tokens integer not null default 0,
   provedor text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint contact_enrichments_fonte_check check (fonte in ('site', 'busca')),
+  constraint contact_enrichments_fonte_check check (fonte in ('site', 'busca', 'nenhum')),
   constraint contact_enrichments_dados_check check (jsonb_typeof(dados) = 'object'),
   constraint contact_enrichments_custo_check check (custo_tokens >= 0),
   constraint contact_enrichments_provedor_check check (provedor is null or char_length(provedor) <= 40),
@@ -66,6 +68,78 @@ grant select, insert, update, delete on public.contact_enrichments to service_ro
 
 comment on table public.contact_enrichments is
   'Migration 1150 (fork Hiperbold): dados públicos da EMPRESA do contato, colhidos sob demanda (POST /api/v1/contacts/:id/enriquecimento). Um vigente por contato; escrita só pelo servidor; apagado na anonimização.';
+
+-- Tentativa PAGA sem resultado (auditoria de segurança de 04/12): a busca que chamou o provedor ou o
+-- modelo e não rendeu dado conta no dia e arma o intervalo de 7 dias do contato. `tentativa_em` é o
+-- carimbo da última tentativa paga; a linha sem dado nenhum tem `fonte = 'nenhum'` (dados `{}`), e a
+-- tentativa que falha depois de uma coleta boa só carimba `tentativa_em`, sem tocar no dado.
+alter table public.contact_enrichments add column if not exists tentativa_em timestamptz;
+alter table public.contact_enrichments drop constraint if exists contact_enrichments_fonte_check;
+alter table public.contact_enrichments add constraint contact_enrichments_fonte_check
+  check (fonte in ('site', 'busca', 'nenhum'));
+
+-- A GRAVAÇÃO, condicional ao contato: só grava se ele existe na organização, não está anonimizado e não
+-- é grupo. Toma `fn_service_lock` (a mesma trava da cascata de LGPD, que a toma antes de ler o contato),
+-- então a anonimização que começou no meio da busca ou já acabou (e aqui se lê `is_anonymized`) ou
+-- espera esta gravação terminar (e apaga o que ela gravou). Devolve o carimbo gravado, ou null quando
+-- recusou. `p_fonte = 'nenhum'` registra só a tentativa.
+create or replace function public.fn_contact_enrichment_gravar(
+  p_organization_id uuid,
+  p_contact_id uuid,
+  p_fonte text,
+  p_dados jsonb,
+  p_custo_tokens integer,
+  p_provedor text
+) returns timestamptz
+    language plpgsql security invoker
+    set search_path to 'public', 'pg_temp'
+    as $$
+declare
+  v_agora timestamptz := clock_timestamp();
+begin
+  if p_fonte is null or p_fonte not in ('site', 'busca', 'nenhum') then
+    raise exception 'fonte inválida' using errcode = '22023';
+  end if;
+  perform public.fn_service_lock(p_organization_id, p_contact_id);
+  perform 1 from public.contacts c
+   where c.id = p_contact_id
+     and c.organization_id = p_organization_id
+     and c.is_anonymized is not true
+     and c.kind is distinct from 'whatsapp_group';
+  if not found then
+    return null;
+  end if;
+
+  if p_fonte = 'nenhum' then
+    insert into public.contact_enrichments
+      (organization_id, contact_id, fonte, dados, coletado_em, tentativa_em, custo_tokens, provedor, updated_at)
+    values
+      (p_organization_id, p_contact_id, 'nenhum', '{}'::jsonb, v_agora, v_agora,
+       greatest(coalesce(p_custo_tokens, 0), 0), p_provedor, v_agora)
+    on conflict (organization_id, contact_id) do update
+      set tentativa_em = excluded.tentativa_em,
+          updated_at = excluded.updated_at;
+  else
+    insert into public.contact_enrichments
+      (organization_id, contact_id, fonte, dados, coletado_em, tentativa_em, custo_tokens, provedor, updated_at)
+    values
+      (p_organization_id, p_contact_id, p_fonte, coalesce(p_dados, '{}'::jsonb), v_agora, v_agora,
+       greatest(coalesce(p_custo_tokens, 0), 0), p_provedor, v_agora)
+    on conflict (organization_id, contact_id) do update
+      set fonte = excluded.fonte,
+          dados = excluded.dados,
+          coletado_em = excluded.coletado_em,
+          tentativa_em = excluded.tentativa_em,
+          custo_tokens = excluded.custo_tokens,
+          provedor = excluded.provedor,
+          updated_at = excluded.updated_at;
+  end if;
+  return v_agora;
+end;
+$$;
+
+revoke execute on function public.fn_contact_enrichment_gravar(uuid, uuid, text, jsonb, integer, text) from public, anon, authenticated;
+grant execute on function public.fn_contact_enrichment_gravar(uuid, uuid, text, jsonb, integer, text) to service_role;
 
 -- A cascata de anonimização alcança o enriquecimento (1150). `create or replace` com o corpo VIGENTE
 -- de `fn_lgpd_cascade_redact_contact` (a última definição anterior, a da 1017) mais o passo 6y.

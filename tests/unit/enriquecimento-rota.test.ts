@@ -2,9 +2,11 @@
  * POST /api/v1/contacts/[id]/enriquecimento — papel, suporte, limites, erros do
  * contrato com a tela, gravação filtrada pela organização da sessão e auditoria.
  *
- * O serviço, as regras e o estado rodam de verdade. Dublês só na fronteira:
- * sessão/papel, banco (falso em memória que COBRA o filtro de organização),
- * Redis do contador, a rede do site e o modelo.
+ * O serviço, as regras, o estado e a trava do contato (em memória) rodam de verdade.
+ * Dublês só na fronteira: sessão/papel, banco (falso em memória que COBRA o filtro de
+ * organização e imita a gravação condicional da `fn_contact_enrichment_gravar`, cuja
+ * condição real é provada no invariante), Redis do contador, a rede do site, o
+ * provedor de busca e o modelo.
  */
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +29,13 @@ const st = vi.hoisted(() => ({
   tabelas: {} as Record<string, Array<Record<string, unknown>>>,
   contadores: new Map<string, number>(),
   modelo: vi.fn(),
+  exigeCredencial: true,
+  provedor: {
+    startSearch: vi.fn(),
+    readSearch: vi.fn(),
+    readResults: vi.fn(),
+  },
+  rpcErro: null as { message: string } | null,
 }));
 
 vi.mock("@/lib/auth/server", () => ({ loadAuthUser: vi.fn() }));
@@ -35,6 +44,11 @@ vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/enriquecimento/leitura-do-site", () => ({ lerSiteDaEmpresa: vi.fn() }));
 vi.mock("@/lib/agent-engine/db/request-pool", () => ({
   getRequestPool: () => ({ query: async () => ({ rows: [] }) }),
+}));
+vi.mock("@/lib/prospecting/provedor", async (original) => ({
+  ...(await original<object>()),
+  provedorDaOrganizacao: async () => st.provedor,
+  provedorExigeCredencialDaOrganizacao: async () => st.exigeCredencial,
 }));
 vi.mock("@/lib/agent-engine/edge/llm/run-model-call", async (original) => ({
   ...(await original<object>()),
@@ -90,7 +104,31 @@ vi.mock("@/lib/supabase/admin", () => ({
           else lista.push(l);
         },
       ),
-    rpc: async () => ({ data: null, error: null }),
+    // A gravação condicional: só grava com o contato presente na organização e não anonimizado;
+    // `nenhum` só carimba a tentativa quando já há dado.
+    rpc: async (nome: string, a: Record<string, unknown>) => {
+      if (nome !== "fn_contact_enrichment_gravar") return { data: null, error: null };
+      if (st.rpcErro) return { data: null, error: st.rpcErro };
+      const c = st.contato;
+      if (!c || c.id !== a.p_contact_id || c.organization_id !== a.p_organization_id || c.is_anonymized) {
+        return { data: null, error: null };
+      }
+      const agora = new Date().toISOString();
+      const lista = (st.tabelas.contact_enrichments ??= []);
+      const i = lista.findIndex((x) => x.organization_id === a.p_organization_id && x.contact_id === a.p_contact_id);
+      if (a.p_fonte === "nenhum" && i >= 0) {
+        lista[i] = { ...lista[i], tentativa_em: agora };
+      } else {
+        const linha = {
+          organization_id: a.p_organization_id, contact_id: a.p_contact_id, fonte: a.p_fonte,
+          dados: a.p_fonte === "nenhum" ? {} : a.p_dados, coletado_em: agora, tentativa_em: agora,
+          custo_tokens: a.p_custo_tokens, provedor: a.p_provedor,
+        };
+        if (i >= 0) lista[i] = linha;
+        else lista.push(linha);
+      }
+      return { data: agora, error: null };
+    },
   }),
 }));
 
@@ -117,6 +155,11 @@ function papel(role: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   st.contadores.clear();
+  st.exigeCredencial = true;
+  st.rpcErro = null;
+  st.provedor.startSearch.mockResolvedValue({ id: "run-1", status: "SUCCEEDED", defaultDatasetId: "ds-1" });
+  st.provedor.readSearch.mockResolvedValue({ id: "run-1", status: "SUCCEEDED", defaultDatasetId: "ds-1" });
+  st.provedor.readResults.mockResolvedValue([]);
   st.tabelas = { organizations: [{ id: ORG, settings: {} }] };
   st.contato = {
     id: CONTATO, organization_id: ORG, email: "compras@acme.com.br", custom_fields: {}, city: null, state: null,
@@ -224,5 +267,116 @@ describe("POST enriquecimento", () => {
     st.contato = { ...st.contato!, is_anonymized: true };
     expect((await POST(req(), ctx())).status).toBe(422);
     expect(lerSiteDaEmpresa).not.toHaveBeenCalled();
+  });
+});
+
+const vagasUsadas = () => st.contadores.get(`enriquecimento-org:${ORG}:${Math.floor(Date.now() / 86_400_000)}`) ?? 0;
+/** Contato sem e-mail corporativo, só com o campo Empresa, e provedor sem chave da organização. */
+function soPelaEmpresa() {
+  st.contato = { ...st.contato!, email: "fulano@gmail.com", custom_fields: { empresa: "ACME" } };
+  st.exigeCredencial = false;
+}
+const acaoAuditada = (n: number) => vi.mocked(audit).mock.calls[n]?.[0];
+
+describe("auditoria 04/12 — MÉDIA 1: a vaga só volta quando nada pago rodou", () => {
+  it("provedor chamado e nada encontrado: 422, a vaga FICA e os 7 dias armam (linha `nenhum`)", async () => {
+    soPelaEmpresa();
+    const r = await POST(req(), ctx());
+    expect(r.status).toBe(422);
+    expect((await r.json()).error.details).toEqual({ motivo: "nada_encontrado" });
+    expect(st.provedor.startSearch).toHaveBeenCalledTimes(1);
+    expect(vagasUsadas()).toBe(1);
+    expect(st.tabelas.contact_enrichments).toEqual([
+      expect.objectContaining({ organization_id: ORG, contact_id: CONTATO, fonte: "nenhum", dados: {} }),
+    ]);
+    expect(acaoAuditada(0)).toMatchObject({
+      action: "contact.enrichment_failed",
+      organizationId: ORG,
+      metadata: { motivo: "nada_encontrado", provedor_chamado: true, modelo_chamado: false, vaga_devolvida: false },
+    });
+
+    // O intervalo vale para a tentativa sem resultado: a segunda busca não chega ao provedor.
+    const segunda = await POST(req(), ctx());
+    expect(segunda.status).toBe(429);
+    const erro = (await segunda.json()).error;
+    expect(erro.code).toBe("enrichment_limite_contato");
+    expect(erro.details.proxima_busca_em).toEqual(expect.any(String));
+    expect(st.provedor.startSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("provedor cai DEPOIS de começar a busca paga: 502, a vaga fica e a tentativa é registrada", async () => {
+    soPelaEmpresa();
+    st.provedor.startSearch.mockResolvedValue({ id: "run-1", status: "RUNNING" });
+    st.provedor.readSearch.mockRejectedValue(new Error("provedor fora"));
+    const r = await POST(req(), ctx());
+    expect(r.status).toBe(502);
+    expect((await r.json()).error.code).toBe("enrichment_falhou");
+    expect(vagasUsadas()).toBe(1);
+    expect(st.tabelas.contact_enrichments?.[0]).toMatchObject({ fonte: "nenhum" });
+    expect(acaoAuditada(0)).toMatchObject({
+      action: "contact.enrichment_failed",
+      metadata: { motivo: "falha_na_busca", provedor_chamado: true },
+    });
+  });
+
+  it("modelo cobrado e a gravação falha: 500 e a vaga NÃO volta", async () => {
+    st.rpcErro = { message: "banco fora" };
+    const r = await POST(req(), ctx());
+    expect(r.status).toBe(500);
+    expect(st.modelo).toHaveBeenCalledTimes(1);
+    expect(vagasUsadas()).toBe(1);
+    expect(acaoAuditada(0)).toMatchObject({
+      action: "contact.enrichment_failed",
+      metadata: { motivo: "erro_ao_gravar", modelo_chamado: true, custo_tokens: 100 },
+    });
+  });
+
+  it("CONTROLE: só o site, que não abre (nada pago): a vaga volta e o contato segue livre", async () => {
+    vi.mocked(lerSiteDaEmpresa).mockResolvedValue(null);
+    expect((await POST(req(), ctx())).status).toBe(422);
+    expect(vagasUsadas()).toBe(0);
+    expect(st.tabelas.contact_enrichments).toBeUndefined();
+    expect(acaoAuditada(0)).toMatchObject({ action: "contact.enrichment_failed", metadata: { vaga_devolvida: true } });
+    // Sem gasto, nada arma o intervalo: a próxima busca roda.
+    expect((await POST(req(), ctx())).status).toBe(422);
+    expect(lerSiteDaEmpresa).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("auditoria 04/12 — BAIXA 2: trava real contra o clique duplo", () => {
+  it("o segundo clique durante a busca leva 409; terminada a busca, a trava é solta", async () => {
+    let terminar: (v: Awaited<ReturnType<typeof lerSiteDaEmpresa>>) => void = () => undefined;
+    vi.mocked(lerSiteDaEmpresa).mockImplementationOnce(
+      () => new Promise((resolve) => (terminar = resolve)),
+    );
+    const primeiro = POST(req(), ctx());
+    await vi.waitFor(() => expect(lerSiteDaEmpresa).toHaveBeenCalledTimes(1));
+
+    const segundo = await POST(req(), ctx());
+    expect(segundo.status).toBe(409);
+    expect((await segundo.json()).error.code).toBe("enrichment_em_andamento");
+
+    terminar({
+      url: "https://acme.com.br/", nome: "ACME", redes: [], telefone: null, resumoBruto: "Título: ACME", site: SITE,
+    });
+    expect((await primeiro).status).toBe(200);
+    // Trava solta: o pedido seguinte passa da trava e é barrado pelos 7 dias, não pelo 409.
+    papel("manager");
+    expect((await POST(req({ atualizar: true }), ctx())).status).toBe(200);
+  });
+});
+
+describe("auditoria 04/12 — BAIXA 3: anonimização no meio da busca", () => {
+  it("contato anonimizado enquanto a busca rodava: nada é gravado, 422 contato_anonimizado", async () => {
+    vi.mocked(lerSiteDaEmpresa).mockImplementationOnce(async () => {
+      st.contato = { ...st.contato!, is_anonymized: true };
+      return { url: "https://acme.com.br/", nome: "ACME", redes: [], telefone: null, resumoBruto: "Título: ACME", site: SITE };
+    });
+    const r = await POST(req(), ctx());
+    expect(r.status).toBe(422);
+    expect((await r.json()).error).toMatchObject({ code: "enrichment_sem_dados", details: { motivo: "contato_anonimizado" } });
+    expect(st.tabelas.contact_enrichments).toBeUndefined();
+    expect(acaoAuditada(0)).toMatchObject({ action: "contact.enrichment_failed", metadata: { motivo: "contato_anonimizado" } });
+    expect(vi.mocked(audit).mock.calls.some(([a]) => a.action === "contact.enrichment_collected")).toBe(false);
   });
 });
