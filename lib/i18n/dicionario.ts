@@ -30770,6 +30770,12 @@ export const DICIONARIO: Traducoes = {
   "Busque setor, site, endereço e redes desta empresa pelo e-mail corporativo ou pelo campo Empresa.": {
     es: "Busque el sector, el sitio, la dirección y las redes de esta empresa por el correo corporativo o por el campo Empresa.",
   },
+  "Não encontramos dados da empresa.": {
+    es: "No encontramos datos de la empresa.",
+  },
+  "Você pode tentar de novo em": {
+    es: "Puede intentarlo de nuevo el",
+  },
   "Buscar dados da empresa": {
     es: "Buscar datos de la empresa",
   },

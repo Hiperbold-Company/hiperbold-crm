@@ -110,6 +110,8 @@ export function LeadEnrichment({
   const t = useT();
   const rd = useMarcaDoChat();
   const locale = useLocaleDeData();
+  // Hora em que a tela abriu: o botão do "não encontrado" destrava passada a data.
+  const [agora] = useState(() => Date.now());
   const estado = estadoDaTela({
     anonimizado: false,
     carregando: loading,
@@ -125,16 +127,20 @@ export function LeadEnrichment({
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? "" : format(d, "P", { locale });
   };
+  const dataEHora = (iso: string) => {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? "" : format(d, "P p", { locale });
+  };
   const aPartirDe = (iso: string | null) =>
     iso ? t("Nova busca a partir de {data}.").replace("{data}", dia(iso)) : t("Nova busca em breve.");
 
-  const botaoBuscar = (ocupado: boolean) => (
+  const botaoBuscar = (ocupado: boolean, travado = false) => (
     <Button
       size="sm"
       variant="outline"
       data-testid="btn-buscar-dados-da-empresa"
       data-rd-chat={rd("empresa-buscar")}
-      disabled={ocupado}
+      disabled={ocupado || travado}
       onClick={onBuscar}
     >
       {ocupado ? (
@@ -263,6 +269,12 @@ export function LeadEnrichment({
         aviso("alerta", t("A empresa atingiu o limite de buscas de hoje. Tente amanhã."))
       ) : estado.tipo === "limite_contato" ? (
         aviso("alerta", aPartirDe(estado.proxima_busca_em))
+      ) : estado.tipo === "nao_encontrado" ? (
+        aviso(
+          "neutro",
+          `${t("Não encontramos dados da empresa.")} ${t("Você pode tentar de novo em")} ${dataEHora(estado.proxima_busca_em)}.`,
+          <div className="mt-2">{botaoBuscar(false, Date.parse(estado.proxima_busca_em) > agora)}</div>,
+        )
       ) : estado.tipo === "erro_da_busca" ? (
         avisoDoErro(ERRO_GENERICO, onBuscar)
       ) : data ? (
