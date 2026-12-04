@@ -78,6 +78,8 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import {
   lerFeed,
+  MAXIMO_DE_ITENS,
+  motivoDeItensDemais,
   type FormatoDoFeed,
   planejarRodada,
   resumoDoPlano,
@@ -91,7 +93,7 @@ import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { lerProdutosDoFeed } from "@/lib/catalogo/produtos-do-feed";
 import { recursoOcioso } from "@/lib/cron/piso-ocioso";
 import { catalogoPorFeedInstalado } from "@/lib/catalogo/modulo-do-feed";
-import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
+import { STATUS_OPERANTE, ehOperante, statusDaOrgEmbutida } from "@/lib/organizacao/operante";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -129,6 +131,7 @@ interface FonteDoFeed {
   url: string;
   formato: FormatoDoFeed;
   mapeamento: Record<string, string>;
+  organizations?: { status?: string | null } | Array<{ status?: string | null }> | null;
 }
 
 export interface ResultadoDaFonte {
@@ -166,8 +169,10 @@ export async function sincronizarFontes(
 
   const { data: fontes, error } = await admin
     .from("catalog_feed_sources")
-    .select("id,organization_id,url,formato,mapeamento,falhas_seguidas")
+    .select("id,organization_id,url,formato,mapeamento,falhas_seguidas,organizations:organization_id!inner(status)")
     .eq("ativo", true)
+    // Organização parada sai no banco, ANTES do limit — senão ela ocuparia o lote.
+    .eq("organizations.status", STATUS_OPERANTE)
     // A mais antiga primeiro: a que ficou de fora (teto ou tempo) é a primeira da próxima batida.
     .order("ultima_leitura_em", { ascending: true, nullsFirst: true })
     .limit(MAXIMO_DE_FONTES);
@@ -180,10 +185,9 @@ export async function sincronizarFontes(
   // a internet: a régua é a mesma dos outros crons (`lib/organizacao/operante`).
   // A fonte continua na fila — a organização pode voltar a operar —, só não é
   // lida nesta batida, e a rodada diz por quê no resumo.
-  const paradas = lista.length > 0 ? new Set(await idsDeOrgsParadas(admin)) : new Set<string>();
-
   for (const fonte of lista) {
-    if (paradas.has(fonte.organization_id)) {
+    // Cinto: o filtro do banco já tirou as paradas; isto cobre embed ausente ou status inesperado.
+    if (!ehOperante(statusDaOrgEmbutida(fonte.organizations))) {
       resultados.push({
         organization_id: fonte.organization_id,
         criados: 0,
@@ -219,6 +223,9 @@ export async function sincronizarFontes(
 
       const leitura = lerFeed(remoto.texto, fonte.formato === "csv" ? "csv" : "json");
       if (!leitura.ok) throw new Error(leitura.motivo);
+      // Recusa, nunca corte (o item cortado pareceria "saiu do feed" e seria desativado): é
+      // falha da fonte, pelo mesmo caminho do feed inválido.
+      if (leitura.registros.length > MAXIMO_DE_ITENS) throw new Error(motivoDeItensDemais());
 
       const catalogo = await lerProdutosDoFeed(admin, fonte.organization_id);
       if (!catalogo.ok) throw new Error(catalogo.erro);

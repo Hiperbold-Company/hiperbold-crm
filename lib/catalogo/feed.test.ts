@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  lerFeed,
+  MAXIMO_DE_ITENS,
   MINIMO_PARA_O_TETO,
   type ProdutoDoCatalogo,
   planejarFeed,
@@ -360,5 +362,30 @@ describe("planejarFeed: o plano da rodada", () => {
 
     expect(resultado.ok && resultado.plano.recusa).toBe(null);
     expect(resultado.ok && resultado.plano.desativar).toHaveLength(3);
+  });
+});
+
+describe("lerFeed: o teto de itens recusa cedo", () => {
+  it("CSV acima do teto: recusa com a mensagem de itens demais, sem registros", () => {
+    const linhas = Array.from({ length: MAXIMO_DE_ITENS + 1 }, (_, i) => `SKU-${i},Item,1`);
+    const r = lerFeed(["id,nome,preco", ...linhas].join("\n"), "csv");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.motivo).toContain("passa de 5000 itens");
+  });
+
+  it("CSV no teto exato é lido inteiro", () => {
+    const linhas = Array.from({ length: MAXIMO_DE_ITENS }, (_, i) => `SKU-${i},Item,1`);
+    const r = lerFeed(["id,nome,preco", ...linhas].join("\n"), "csv");
+    expect(r.ok && r.registros.length).toBe(MAXIMO_DE_ITENS);
+  });
+
+  it("JSON em lista e em envelope acima do teto: recusa; no teto: lê", () => {
+    const itens = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `SKU-${i}` }));
+    for (const montar of [(a: unknown[]) => a, (a: unknown[]) => ({ itens: a })]) {
+      const acima = lerFeed(JSON.stringify(montar(itens(MAXIMO_DE_ITENS + 1))), "json");
+      expect(acima.ok).toBe(false);
+      if (!acima.ok) expect(acima.motivo).toContain("passa de 5000 itens");
+      expect(lerFeed(JSON.stringify(montar(itens(MAXIMO_DE_ITENS))), "json").ok).toBe(true);
+    }
   });
 });

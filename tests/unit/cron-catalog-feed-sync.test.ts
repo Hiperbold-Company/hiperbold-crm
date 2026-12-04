@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MAXIMO_DE_ITENS } from "@/lib/catalogo/feed";
 import * as PisoOcioso from "@/lib/cron/piso-ocioso";
 
 /**
@@ -26,6 +27,8 @@ const estado = vi.hoisted(() => ({
   ordem: [] as string[],
   escritas: [] as { tabela: string; tipo: string; valor: unknown }[],
   fontes: [] as unknown[],
+  /** Os `.eq(coluna, valor)` da leitura das fontes. */
+  eqsDasFontes: [] as [string, unknown][],
   produtos: [] as unknown[],
   portaoOcioso: true,
   /** A chave `catalogo_por_feed` da instalação. */
@@ -59,7 +62,10 @@ function cadeia(tabela: string) {
     estado.ordens.push({ tabela, coluna, opcoes });
     return passo;
   };
-  passo.eq = () => passo;
+  passo.eq = (coluna: string, valor: unknown) => {
+    if (tabela === "catalog_feed_sources") estado.eqsDasFontes.push([coluna, valor]);
+    return passo;
+  };
   passo.gt = (_coluna: string, valor: string) => {
     depois = valor;
     return passo;
@@ -67,7 +73,14 @@ function cadeia(tabela: string) {
   passo.single = async () => ({ data: null, error: null });
   passo.maybeSingle = async () => ({ data: null, error: null });
   passo.then = (resolve: (v: unknown) => unknown) => {
-    if (tabela === "catalog_feed_sources") return Promise.resolve({ data: estado.fontes, error: null }).then(resolve);
+    if (tabela === "catalog_feed_sources") {
+      // O embed `organizations!inner(status)`: o banco só devolve fonte de org ativa.
+      const comOrg = (estado.fontes as Record<string, unknown>[]).map((f) => ({
+        organizations: { status: "active" },
+        ...f,
+      }));
+      return Promise.resolve({ data: comOrg, error: null }).then(resolve);
+    }
     // A régua da organização operante lê `organizations` numa rodada com fonte:
     // nenhuma org parada neste duplo, e a lista vazia é o que ela devolve.
     if (tabela === "organizations") return Promise.resolve({ data: [], error: null }).then(resolve);
@@ -408,6 +421,38 @@ describe("catalog-feed-sync — falha repetida não fica muda", () => {
     expect(rastro?.valor).toMatchObject({ falhas_seguidas: 0, ultimo_erro: null });
     const resolvido = estado.escritas.find((e) => e.tabela === "agent_inbox_items" && e.tipo === "update");
     expect(resolvido?.valor).toMatchObject({ status: "resolved" });
+  });
+});
+
+describe("catalog-feed-sync — teto de itens e organização parada (auditoria de segurança)", () => {
+  it("feed acima do teto de itens: recusa inteira, falha da fonte, nada é lido nem escrito no catálogo", async () => {
+    estado.fontes = [
+      { id: "f-1", organization_id: ORG_ID, url: "https://revenda.example/feed.json", formato: "json", mapeamento: {}, falhas_seguidas: 0 },
+    ];
+    const muitos = Array.from({ length: MAXIMO_DE_ITENS + 1 }, (_, i) => ({ id: `SKU-${i}`, nome: "X", preco: 1 }));
+    vi.mocked(buscarFeedDaUrl).mockResolvedValue({ ok: true, texto: JSON.stringify(muitos) });
+    const { sincronizarFontes } = await import("@/app/api/v1/cron/catalog-feed-sync/route");
+
+    const [resultado] = (await sincronizarFontes(clienteFalso as never))!;
+
+    expect(resultado!.falhou).toContain("passa de 5000 itens");
+    expect(estado.escritas.filter((e) => e.tabela === "catalog_products")).toEqual([]);
+    const rastro = estado.escritas.find((e) => e.tabela === "catalog_feed_sources" && e.tipo === "update");
+    expect(rastro?.valor).toMatchObject({ falhas_seguidas: 1 });
+  });
+
+  it("a leitura das fontes filtra a org ativa NO BANCO, e a fonte de org parada que escapar é pulada", async () => {
+    estado.fontes = [
+      { id: "f-1", organization_id: ORG_ID, url: "https://revenda.example/feed.json", formato: "json", mapeamento: {}, falhas_seguidas: 0, organizations: { status: "suspended" } },
+    ];
+    vi.mocked(buscarFeedDaUrl).mockResolvedValue({ ok: true, texto: "[]" });
+    const { sincronizarFontes } = await import("@/app/api/v1/cron/catalog-feed-sync/route");
+
+    const [resultado] = (await sincronizarFontes(clienteFalso as never))!;
+
+    expect(estado.eqsDasFontes).toContainEqual(["organizations.status", "active"]);
+    expect(resultado!.falhou).toBe("organizacao_parada");
+    expect(vi.mocked(buscarFeedDaUrl)).not.toHaveBeenCalled();
   });
 });
 

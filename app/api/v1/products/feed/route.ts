@@ -81,6 +81,8 @@ import {
   FORMATOS_DO_FEED,
   type FormatoDoFeed,
   lerFeed,
+  MAXIMO_DE_ITENS,
+  motivoDeItensDemais,
   planejarRodada,
   type PlanoDaRodada,
   resumoDoPlano,
@@ -96,9 +98,6 @@ import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
-
-/** O teto de itens de UMA rodada — vale para `itens`, `url` e `conteudo`. */
-export const MAXIMO_DE_ITENS = 5_000;
 
 /** Rodadas por organização por hora, `dry_run` incluído (ele também busca a URL). */
 export const MAXIMO_POR_HORA = 10;
@@ -223,10 +222,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   // Recusa, nunca corte: o item cortado pareceria "saiu do feed" e seria desativado.
   if (registros.length > MAXIMO_DE_ITENS) {
-    const motivo = t("o feed passa de {n} itens — divida o catálogo ou fale com o suporte").replace(
-      "{n}",
-      String(MAXIMO_DE_ITENS),
-    );
+    const motivo = motivoDeItensDemais(t);
     return fail("validation_failed", motivo, 422, { requestId, details: { feed: [motivo] } });
   }
 
@@ -357,7 +353,12 @@ export async function POST(req: NextRequest): Promise<Response> {
     action: "catalog_products.synced_from_feed",
     resourceType: "catalog_products",
     requestId,
-    metadata: { origem: corpo.url ? "url" : corpo.itens ? "itens" : "conteudo", ...resumoDaAplicacao },
+    metadata: {
+      origem: corpo.url ? "url" : corpo.itens ? "itens" : "conteudo",
+      ...resumoDaAplicacao,
+      // Fonte salva/trocada: o host (nunca a URL inteira) entra na trilha.
+      ...(fonteSalva && corpo.url ? { host: urlMascarada(corpo.url), fonte_salva: true } : {}),
+    },
   });
 
   return ok(
