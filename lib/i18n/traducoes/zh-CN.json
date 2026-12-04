@@ -7880,5 +7880,13 @@
   "Continuar editando": "继续编辑",
   "Sair sem salvar": "不保存离开",
   "Há alterações não salvas nesta campanha. Sair mesmo assim?": "此活动有未保存的更改。仍要离开吗？",
-  "A janela precisa terminar depois de começar.": "时间窗口的结束时间必须晚于开始时间。"
+  "A janela precisa terminar depois de começar.": "时间窗口的结束时间必须晚于开始时间。",
+  "Registrar pagamento": "登记付款",
+  "Valor recebido": "收到金额",
+  "Dia do pagamento": "付款日期",
+  "Referência (opcional)": "参考号（可选）",
+  "Pagamento registrado.": "付款已登记。",
+  "Pagamento registrado. A assinatura vale até {data}.": "付款已登记。订阅有效期至 {data}。",
+  "Pago até": "已付至",
+  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": "未连接支付服务商：请登记您收到的转账或 Pix 付款。访问权限将保持开放，直到已付周期结束。"
 }

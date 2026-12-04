@@ -16219,5 +16219,10 @@
   "O vendedor dono deste cliente.": "The salesperson who owns this customer.",
   "Sem dono: o atendimento segue o fluxo de sempre.": "No owner: service follows the usual flow.",
   "Abrir página do contato": "Open contact page",
-  "Não foi possível carregar o contato.": "Couldn't load the contact."
+  "Não foi possível carregar o contato.": "Couldn't load the contact.",
+  "Dia do pagamento": "Payment date",
+  "Referência (opcional)": "Reference (optional)",
+  "Pagamento registrado. A assinatura vale até {data}.": "Payment recorded. The subscription is valid until {data}.",
+  "Pago até": "Paid until",
+  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": "No provider connected: record the bank transfer or Pix you received. Access stays open until the end of the paid period."
 }

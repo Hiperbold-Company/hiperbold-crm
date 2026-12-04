@@ -12726,5 +12726,13 @@
   "Continuar editando": "Düzenlemeye devam et",
   "Sair sem salvar": "Kaydetmeden çık",
   "Há alterações não salvas nesta campanha. Sair mesmo assim?": "Bu kampanyada kaydedilmemiş değişiklikler var. Yine de çıkılsın mı?",
-  "A janela precisa terminar depois de começar.": "Zaman aralığı başladıktan sonra bitmeli."
+  "A janela precisa terminar depois de começar.": "Zaman aralığı başladıktan sonra bitmeli.",
+  "Registrar pagamento": "Ödeme kaydet",
+  "Valor recebido": "Alınan tutar",
+  "Dia do pagamento": "Ödeme tarihi",
+  "Referência (opcional)": "Referans (isteğe bağlı)",
+  "Pagamento registrado.": "Ödeme kaydedildi.",
+  "Pagamento registrado. A assinatura vale até {data}.": "Ödeme kaydedildi. Abonelik {data} tarihine kadar geçerli.",
+  "Pago até": "Şu tarihe kadar ödendi",
+  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": "Bağlı sağlayıcı yok: aldığınız havaleyi veya Pix ödemesini kaydedin. Erişim, ödenen dönemin sonuna kadar açık kalır."
 }
