@@ -1023,7 +1023,7 @@ export function CRMSidePanel({
   const [tagEditorOpen, setTagEditorOpen] = useState(false);
   const [leadDialogOpen, setLeadDialogOpen] = useState(false);
   const [leadAtivoId, setLeadAtivoId] = useState<string | null>(null);
-  const podeRegistrarEvento = usePermission("lead.activity.log");
+  const podeRegistrarEvento = usePermission("negocios.registrar");
   const defaultPipeline = useDefaultPipeline(leadDialogOpen);
 
   useEffect(() => {
