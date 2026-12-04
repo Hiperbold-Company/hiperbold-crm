@@ -111,7 +111,7 @@ describe("processarEventoStripe: o que cada evento manda ao banco", () => {
     });
   });
 
-  it("invoice.paid sem billing_reason: não manda motivo_da_fatura (o banco trata como renovação)", async () => {
+  it("invoice.paid sem billing_reason: não manda motivo_da_fatura (o banco trata como compra)", async () => {
     const { d, aplicar } = deps();
     await processarEventoStripe(
       d,
@@ -261,6 +261,14 @@ describe("avisarDesfecho: o que pede gente vai ao Sentry e à auditoria (achado 
     expect(capturar).toHaveBeenCalledTimes(1);
     expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "warning", tags: { alarme: "plano_do_metadata_diverge_do_contrato" } });
     expect(auditar.mock.calls.map((c) => c[0].action)).toEqual(["billing.stripe_event_applied", "billing.stripe_plano_do_metadata_diverge"]);
+  });
+
+  it("renovação abaixo do preço em USD do ciclo: Sentry error e auditoria própria, sem auditar aplicado", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, e, { resultado: "divergente", organization_id: ORG, alarme: "renovacao_valor_abaixo_do_ciclo" });
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "error", tags: { alarme: "renovacao_valor_abaixo_do_ciclo" } });
+    expect(auditar.mock.calls.map((c) => c[0].action)).toEqual(["billing.stripe_renovacao_abaixo_do_ciclo"]);
   });
 
   it("aplicado audita como antes; alarme comum (fatura sem valor) não vai ao Sentry; repetido não faz nada", async () => {

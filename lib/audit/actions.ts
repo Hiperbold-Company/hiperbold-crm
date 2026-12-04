@@ -1890,6 +1890,8 @@ export const AUDIT_ACTIONS = [
   "billing.stripe_troca_de_plano_recusada",
   // Renovação da assinatura viva aplicada com o plano do contrato (trocado pelo admin), não o do metadata da Stripe.
   "billing.stripe_plano_do_metadata_diverge",
+  // Renovação da Stripe paga abaixo do preço em USD do plano do contrato: o banco não concede (régua do Asaas).
+  "billing.stripe_renovacao_abaixo_do_ciclo",
   "billing.plan_usd_price_set",
 ] as const;
 

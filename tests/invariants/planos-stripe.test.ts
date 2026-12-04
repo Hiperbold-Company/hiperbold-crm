@@ -11,7 +11,7 @@
  *   customer gravado (isolamento entre duas organizações);
  * - contrato com assinatura da Stripe viva não pode ser apagado.
  */
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { motivoDoErro, sql } from "./psql-transporte";
 
@@ -29,6 +29,8 @@ const ORG_CHECKOUT_MORTO = "a1130000-0000-4000-8000-0000000000ab";
 const ORG_RENOVA = "a1130000-0000-4000-8000-0000000000b1";
 const ORG_COMPRA = "a1130000-0000-4000-8000-0000000000b3";
 const ORG_OUTRA_SUB = "a1130000-0000-4000-8000-0000000000b4";
+const ORG_SEM_COMPRA = "a1130000-0000-4000-8000-0000000000b5";
+const ORG_PISO = "a1130000-0000-4000-8000-0000000000b6";
 
 function erroDe(script: string): string | null {
   try {
@@ -96,6 +98,8 @@ beforeAll(() => {
   prepararOrg(ORG_RENOVA, "cus_i1130r");
   prepararOrg(ORG_COMPRA, "cus_i1130s");
   prepararOrg(ORG_OUTRA_SUB, "cus_i1130t");
+  prepararOrg(ORG_SEM_COMPRA, "cus_i1130u");
+  prepararOrg(ORG_PISO, "cus_i1130v");
 });
 
 /** Outro plano ativo, diferente do plano do contrato da organização (o da Stripe de troca). */
@@ -411,16 +415,17 @@ describe("1130 (reauditoria 3): renovação da assinatura viva depois da troca d
     expect(sql(`select motivo from public.billing_stripe_eventos where event_id = 'evt_i1130r2';`)).toBe("plano_do_metadata_diverge_do_contrato");
   });
 
-  it("fatura sem motivo_da_fatura da assinatura viva conta como renovação (mantém o plano do contrato)", () => {
-    const planoDoContrato = sql(`select plan_id from public.billing_contracts where organization_id = '${ORG_RENOVA}';`);
+  it("fatura sem motivo_da_fatura conta como COMPRA: outro plano com período vigente é divergente, nada gravado", () => {
+    const antes = sql(`select plan_id::text || '|' || current_period_end::text from public.billing_contracts where organization_id = '${ORG_RENOVA}';`);
     const r = aplicar("evt_i1130r3", "invoice.paid", {
       ...dadosPagos(ORG_RENOVA, "cus_i1130r", "sub_i1130r", "in_i1130r3"),
       periodo_inicio: epoch("now() + interval '59 days'"),
       periodo_fim: epoch("now() + interval '90 days'"),
     });
-    expect(r.resultado).toBe("aplicado");
-    expect(r.alarme).toBe("plano_do_metadata_diverge_do_contrato");
-    expect(sql(`select plan_id from public.billing_contracts where organization_id = '${ORG_RENOVA}';`)).toBe(planoDoContrato);
+    expect(r.resultado).toBe("divergente");
+    expect(r.alarme).toBe("troca_de_plano_com_periodo_vigente");
+    expect(sql(`select plan_id::text || '|' || current_period_end::text from public.billing_contracts where organization_id = '${ORG_RENOVA}';`)).toBe(antes);
+    expect(sql(`select count(*) from public.billing_payments where stripe_invoice_id = 'in_i1130r3';`)).toBe("0");
   });
 
   it("primeira fatura depois do checkout (assinatura já ligada) é a compra: o plano do metadata vale, sem alarme", () => {
@@ -459,5 +464,81 @@ describe("1130 (reauditoria 3): renovação da assinatura viva depois da troca d
     expect(r.alarme).toBe("troca_de_plano_com_periodo_vigente");
     expect(sql(`select plan_id::text || '|' || current_period_end::text from public.billing_contracts where organization_id = '${ORG_OUTRA_SUB}';`)).toBe(antes);
     expect(sql(`select count(*) from public.billing_payments where stripe_invoice_id = 'in_i1130t3';`)).toBe("0");
+  });
+});
+
+describe("1130 (auditoria, achado baixo): renovação só com a compra da mesma assinatura já aplicada", () => {
+  const PRECO_USD = 4900;
+  let precoAnterior = "";
+
+  beforeAll(() => {
+    precoAnterior = sql(`select coalesce(price_monthly_usd_cents::text, 'null') from public.billing_plans where id = '${plano()}';`);
+    sql(`update public.billing_plans set price_monthly_usd_cents = ${PRECO_USD} where id = '${plano()}';`);
+  });
+  afterAll(() => {
+    sql(`update public.billing_plans set price_monthly_usd_cents = ${precoAnterior} where id = '${plano()}';`);
+  });
+
+  it("1ª fatura nunca aplicada + fatura subscription_cycle: não concede o plano do contrato pela isenção de renovação", () => {
+    const planoDaAvaliacao = sql(`select plan_id from public.billing_contracts where organization_id = '${ORG_SEM_COMPRA}';`);
+    const planoDaAssinatura = outroPlano(ORG_SEM_COMPRA);
+    const base = { ...dadosPagos(ORG_SEM_COMPRA, "cus_i1130u", "sub_i1130u", "in_i1130u1"), plan_id: planoDaAssinatura };
+    // O checkout liga a assinatura; a primeira fatura chega zerada (cupom) e não é aplicada.
+    expect(aplicar("evt_i1130u1", "checkout.session.completed", base).resultado).toBe("aplicado");
+    expect(aplicar("evt_i1130u2", "invoice.paid", { ...base, valor_cents: 0, motivo_da_fatura: "subscription_create" }).resultado).toBe("ignorado");
+    expect(sql(`select count(*) from public.billing_payments where organization_id = '${ORG_SEM_COMPRA}';`)).toBe("0");
+
+    const r = aplicar("evt_i1130u3", "invoice.paid", {
+      ...base,
+      invoice_id: "in_i1130u2",
+      periodo_inicio: epoch("now() + interval '29 days'"),
+      periodo_fim: epoch("now() + interval '60 days'"),
+      motivo_da_fatura: "subscription_cycle",
+    });
+    // Passa pela régua de COMPRA: o plano é o pago (o do metadata), nunca o plano do contrato concedido sem compra.
+    expect(r.alarme ?? null).toBeNull();
+    expect(sql(`select plan_id from public.billing_contracts where organization_id = '${ORG_SEM_COMPRA}';`)).not.toBe(planoDaAvaliacao);
+    expect(sql(`select plan_id from public.billing_contracts where organization_id = '${ORG_SEM_COMPRA}';`)).toBe(planoDaAssinatura);
+    expect(sql(`select coalesce(stripe_subscription_id, '-') from public.billing_payments where stripe_invoice_id = 'in_i1130u2';`)).toBe("sub_i1130u");
+  });
+
+  it("renovação com valor abaixo do preço em USD do ciclo: divergente com alarme, nada gravado, período intacto", () => {
+    expect(
+      aplicar("evt_i1130v1", "invoice.paid", {
+        ...dadosPagos(ORG_PISO, "cus_i1130v", "sub_i1130v", "in_i1130v1"),
+        motivo_da_fatura: "subscription_create",
+      }).resultado,
+    ).toBe("aplicado");
+    const antes = sql(`select plan_id::text || '|' || status || '|' || current_period_end::text from public.billing_contracts where organization_id = '${ORG_PISO}';`);
+
+    const r = aplicar("evt_i1130v2", "invoice.paid", {
+      ...dadosPagos(ORG_PISO, "cus_i1130v", "sub_i1130v", "in_i1130v2"),
+      valor_cents: PRECO_USD - 1,
+      periodo_inicio: epoch("now() + interval '29 days'"),
+      periodo_fim: epoch("now() + interval '60 days'"),
+      motivo_da_fatura: "subscription_cycle",
+    });
+    expect(r.resultado).toBe("divergente");
+    expect(r.alarme).toBe("renovacao_valor_abaixo_do_ciclo");
+    expect(sql(`select plan_id::text || '|' || status || '|' || current_period_end::text from public.billing_contracts where organization_id = '${ORG_PISO}';`)).toBe(antes);
+    expect(sql(`select count(*) from public.billing_payments where stripe_invoice_id = 'in_i1130v2';`)).toBe("0");
+    expect(sql(`select resultado || '|' || motivo from public.billing_stripe_eventos where event_id = 'evt_i1130v2';`)).toBe("divergente|renovacao_valor_abaixo_do_ciclo");
+  });
+
+  it("renovação legítima (compra aplicada, subscription_cycle, valor no preço): mantém o plano e estende o período", () => {
+    const planoAntes = sql(`select plan_id from public.billing_contracts where organization_id = '${ORG_PISO}';`);
+    const fimAntes = epoch(`(select current_period_end from public.billing_contracts where organization_id = '${ORG_PISO}')`);
+    const r = aplicar("evt_i1130v3", "invoice.paid", {
+      ...dadosPagos(ORG_PISO, "cus_i1130v", "sub_i1130v", "in_i1130v3"),
+      valor_cents: PRECO_USD,
+      periodo_inicio: epoch("now() + interval '29 days'"),
+      periodo_fim: epoch("now() + interval '60 days'"),
+      motivo_da_fatura: "subscription_cycle",
+    });
+    expect(r.resultado).toBe("aplicado");
+    expect(r.alarme ?? null).toBeNull();
+    expect(sql(`select plan_id::text || '|' || status from public.billing_contracts where organization_id = '${ORG_PISO}';`)).toBe(`${planoAntes}|ativa`);
+    expect(epoch(`(select current_period_end from public.billing_contracts where organization_id = '${ORG_PISO}')`)).toBeGreaterThan(fimAntes);
+    expect(sql(`select count(*) from public.billing_payments where stripe_invoice_id = 'in_i1130v3';`)).toBe("1");
   });
 });

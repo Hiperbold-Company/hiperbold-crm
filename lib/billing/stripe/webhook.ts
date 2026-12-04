@@ -53,7 +53,7 @@ const faturaSchema = z.object({
   customer: id.nullish(),
   amount_paid: z.number().int().nullish(),
   currency: z.string().nullish(),
-  /** `subscription_create` = a primeira fatura (a compra); o resto é renovação ou ajuste. */
+  /** Só `subscription_cycle` pode ser renovação (o banco também exige a compra já aplicada); o resto é compra. */
   billing_reason: z.string().max(100).nullish(),
   parent: z
     .object({ subscription_details: z.object({ subscription: id.nullish() }).nullish() })
@@ -100,7 +100,10 @@ export interface DadosDoEvento {
   invoice_id?: string;
   valor_cents?: number;
   moeda?: string;
-  /** O `billing_reason` da fatura: `subscription_create` é a compra; outro (ou ausente) é renovação da assinatura. */
+  /**
+   * O `billing_reason` da fatura. Só `subscription_cycle` PODE ser renovação, e só com um pagamento Stripe já
+   * aplicado da mesma assinatura (o banco confere); ausente ou qualquer outro conta como compra.
+   */
   motivo_da_fatura?: string;
 }
 
@@ -214,23 +217,28 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
  * `troca_de_plano_com_periodo_vigente` são dinheiro cobrado sem efeito no contrato (nível error);
  * `plano_do_metadata_diverge_do_contrato` é a renovação aplicada com o plano do contrato, que o admin
  * trocou, enquanto a assinatura na Stripe segue cobrando o preço do plano antigo (nível warning).
+ * `renovacao_valor_abaixo_do_ciclo` é renovação paga abaixo do preço em USD do plano do contrato: o banco não
+ * concede (mesma régua do Asaas) e alguém decide se cobra a diferença ou estorna (nível error).
  */
 export const ALARMES_QUE_AVISAM = [
   "assinatura_duplicada",
   "troca_de_plano_com_periodo_vigente",
   "plano_do_metadata_diverge_do_contrato",
+  "renovacao_valor_abaixo_do_ciclo",
 ] as const;
 
 const ACAO_DO_ALARME = {
   assinatura_duplicada: "billing.stripe_assinatura_duplicada",
   troca_de_plano_com_periodo_vigente: "billing.stripe_troca_de_plano_recusada",
   plano_do_metadata_diverge_do_contrato: "billing.stripe_plano_do_metadata_diverge",
+  renovacao_valor_abaixo_do_ciclo: "billing.stripe_renovacao_abaixo_do_ciclo",
 } as const;
 
 const NIVEL_DO_ALARME: Record<(typeof ALARMES_QUE_AVISAM)[number], "warning" | "error"> = {
   assinatura_duplicada: "error",
   troca_de_plano_com_periodo_vigente: "error",
   plano_do_metadata_diverge_do_contrato: "warning",
+  renovacao_valor_abaixo_do_ciclo: "error",
 };
 
 export interface AvisosDoDesfecho {
@@ -242,7 +250,8 @@ export interface AvisosDoDesfecho {
       | "billing.stripe_event_ignored"
       | "billing.stripe_assinatura_duplicada"
       | "billing.stripe_troca_de_plano_recusada"
-      | "billing.stripe_plano_do_metadata_diverge";
+      | "billing.stripe_plano_do_metadata_diverge"
+      | "billing.stripe_renovacao_abaixo_do_ciclo";
     organizationId: string | null;
     metadata: Record<string, unknown>;
   }) => Promise<void>;

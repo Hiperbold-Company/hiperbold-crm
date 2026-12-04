@@ -3798,6 +3798,7 @@ export type Database = {
           paid_at: string;
           status: string;
           stripe_invoice_id: string | null;
+          stripe_subscription_id: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -3819,6 +3820,7 @@ export type Database = {
           paid_at: string;
           status: string;
           stripe_invoice_id?: string | null;
+          stripe_subscription_id?: string | null;
         };
         Update: {
           asaas_payment_id?: string | null;
@@ -3839,6 +3841,7 @@ export type Database = {
           paid_at?: string;
           status?: string;
           stripe_invoice_id?: string | null;
+          stripe_subscription_id?: string | null;
         };
         Relationships: [
           {

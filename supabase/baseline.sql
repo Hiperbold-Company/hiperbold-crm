@@ -116341,6 +116341,21 @@ create trigger trg_billing_protege_assinatura_stripe
 
 -- ── 3. billing_payments: fatura da Stripe e moeda ──
 alter table public.billing_payments add column if not exists stripe_invoice_id text;
+-- A assinatura da Stripe da fatura paga: é por ela que a renovação prova que a
+-- COMPRA dessa mesma assinatura já foi aplicada (fn_billing_stripe_aplicar_evento).
+alter table public.billing_payments add column if not exists stripe_subscription_id text;
+
+alter table public.billing_payments drop constraint if exists billing_payments_stripe_subscription_id_formato;
+alter table public.billing_payments add constraint billing_payments_stripe_subscription_id_formato check (
+  stripe_subscription_id is null or stripe_subscription_id ~ '^sub_[A-Za-z0-9]{1,128}$'
+);
+
+create index if not exists billing_payments_org_stripe_subscription_idx
+  on public.billing_payments (organization_id, stripe_subscription_id)
+  where stripe_subscription_id is not null;
+
+comment on column public.billing_payments.stripe_subscription_id is
+  '1130: assinatura da Stripe da fatura paga (sub_...). Gravado só por fn_billing_stripe_aplicar_evento. A renovação só é renovação com um pagamento Stripe já aplicado da mesma assinatura.';
 alter table public.billing_payments add column if not exists currency text not null default 'BRL';
 
 create unique index if not exists billing_payments_stripe_invoice_id_unique
@@ -116660,9 +116675,12 @@ begin
   -- encerrada com o período em curso), a Stripe de OUTRO plano não troca o
   -- plano nem estende o período: divergente com alarme, nada muda.
   --
-  -- Não vale para a RENOVAÇÃO da assinatura viva do próprio contrato (fatura
-  -- que não é a primeira: motivo_da_fatura diferente de subscription_create,
-  -- ausente conta como renovação). O plan_id do metadata da assinatura nunca
+  -- Não vale para a RENOVAÇÃO da assinatura viva do próprio contrato. Renovação
+  -- exige as DUAS provas: motivo_da_fatura = subscription_cycle E um pagamento
+  -- Stripe JÁ APLICADO dessa mesma assinatura nesta organização (a compra). Sem
+  -- isso a fatura é COMPRA e passa pela régua de compra: motivo ausente, a
+  -- primeira fatura perdida, zerada ou nunca aplicada nunca concedem o plano do
+  -- contrato por isenção de renovação. O plan_id do metadata da assinatura nunca
   -- muda, e o admin da plataforma pode ter trocado o plano do contrato
   -- (fn_billing_trocar_plano): a renovação estende o período e grava o
   -- pagamento mantendo o plano do CONTRATO, com o alarme
@@ -116679,7 +116697,13 @@ begin
       and v_sub is not null
       and v_contract.stripe_subscription_id is not distinct from v_sub
       and v_contract.stripe_assinatura_encerrada_em is null
-      and coalesce(p_dados->>'motivo_da_fatura', '') <> 'subscription_create';
+      and coalesce(p_dados->>'motivo_da_fatura', '') = 'subscription_cycle'
+      and exists (
+        select 1 from public.billing_payments bp
+         where bp.organization_id = v_org
+           and bp.origem = 'stripe'
+           and bp.stripe_subscription_id = v_sub
+      );
     if not v_renovacao
       and v_contract.status = 'ativa'
       and v_contract.plan_id is distinct from v_plan_id
@@ -116728,6 +116752,17 @@ begin
       v_alarme := 'plano_ou_ciclo_desconhecido';
     elsif exists (select 1 from public.billing_payments where stripe_invoice_id = v_invoice) then
       v_resultado := 'ja_aplicado';
+    elsif v_renovacao and v_valor < coalesce(case v_ciclo
+        when 'yearly' then v_plano.price_yearly_usd_cents
+        when 'semiannual' then v_plano.price_semiannual_usd_cents
+        else v_plano.price_monthly_usd_cents
+      end, 0) then
+      -- Mesma régua da renovação do Asaas (0942): valor ABAIXO do preço em USD
+      -- do plano do contrato para o ciclo da fatura não grava pagamento nem
+      -- estende o período (divergente com alarme; o admin decide). Preço em USD
+      -- vazio não confere, como o Asaas com o preço vazio.
+      v_resultado := 'divergente';
+      v_alarme := 'renovacao_valor_abaixo_do_ciclo';
     else
       v_inicio := to_timestamp((p_dados->>'periodo_inicio')::double precision);
       -- Fim EXCLUSIVO na convenção do contrato: 00:00 de São Paulo do dia
@@ -116740,10 +116775,10 @@ begin
       end if;
 
       insert into public.billing_payments (
-        organization_id, contract_id, stripe_invoice_id, gross_cents, currency, status, paid_at,
+        organization_id, contract_id, stripe_invoice_id, stripe_subscription_id, gross_cents, currency, status, paid_at,
         billing_period_start, billing_period_end, chave, nota, criado_por, origem, order_id
       ) values (
-        v_org, v_contract.id, v_invoice, v_valor, 'USD', 'RECEIVED', now(),
+        v_org, v_contract.id, v_invoice, v_sub, v_valor, 'USD', 'RECEIVED', now(),
         v_inicio, v_fim, md5('HC:stripe:inv:' || v_invoice)::uuid, 'Stripe: assinatura', null, 'stripe', null
       )
       returning id into v_payment;
@@ -116837,7 +116872,7 @@ end;
 $$;
 
 comment on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) is
-  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente, salvo na renovação da assinatura viva do próprio contrato (motivo_da_fatura diferente de subscription_create): ela estende o período e grava o pagamento mantendo o plan_id do contrato (a troca do admin vale), com o alarme plano_do_metadata_diverge_do_contrato quando o metadata diz outro plano.';
+  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente, salvo na renovação da assinatura viva do próprio contrato (motivo_da_fatura = subscription_cycle E pagamento Stripe já aplicado da mesma assinatura em billing_payments.stripe_subscription_id; sem as duas provas, inclusive motivo ausente, é compra): ela estende o período e grava o pagamento mantendo o plan_id do contrato (a troca do admin vale), com o alarme plano_do_metadata_diverge_do_contrato quando o metadata diz outro plano. Renovação com valor abaixo do preço em USD do plano do contrato para o ciclo: divergente, alarme renovacao_valor_abaixo_do_ciclo, nada gravado (preço em USD vazio não confere, como o Asaas).';
 
 revoke execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) to service_role;

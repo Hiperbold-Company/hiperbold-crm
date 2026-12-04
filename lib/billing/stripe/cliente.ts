@@ -10,7 +10,7 @@
  *   a MESMA chave. No máximo 2 tentativas: o clique do usuário não espera.
  * - Toda resposta passa por Zod lendo só o que é usado.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
@@ -50,6 +50,42 @@ function ler<T>(schema: z.ZodType<T>, dados: unknown): T {
 const comId = z.object({ id: z.string().regex(/^cus_[A-Za-z0-9]{1,64}$/) });
 const sessao = z.object({ id: z.string().min(1), url: z.string().url() });
 const portal = z.object({ url: z.string().url() });
+
+/**
+ * Configuração FIXA do portal de cobrança, criada e reusada pelo código. O portal padrão da conta (o do
+ * painel da Stripe) pode ter a troca de plano ligada: o cliente trocaria a assinatura de plano pela
+ * Stripe, o metadata da assinatura seguiria dizendo o plano antigo e a fatura nova sairia com outro
+ * preço, sem passar pelo pedido, pela régua de preço nem pela auditoria daqui. Por isso toda sessão do
+ * portal leva `configuration` com `subscription_update` DESLIGADO: só cartão, faturas e cancelar no fim
+ * do período. Sem env: a configuração é achada pela marca no metadata (ou criada) por chave, e o id fica
+ * em memória. Se não der para garantir a configuração, a sessão NÃO é aberta (falha fechada).
+ */
+export const MARCA_DO_PORTAL = "planos-sem-troca-v1";
+export const CONFIGURACAO_DO_PORTAL = {
+  name: "Hiperbold: planos (sem troca de plano)",
+  metadata: { hiperbold_portal: MARCA_DO_PORTAL },
+  features: {
+    payment_method_update: { enabled: true },
+    invoice_history: { enabled: true },
+    subscription_cancel: { enabled: true, mode: "at_period_end" },
+    subscription_update: { enabled: false },
+  },
+} as const;
+
+const configuracaoDoPortal = z.object({
+  id: z.string().regex(/^bpc_[A-Za-z0-9]{1,128}$/),
+  active: z.boolean(),
+  metadata: z.record(z.string(), z.string()).nullish(),
+  features: z.object({ subscription_update: z.object({ enabled: z.boolean() }) }),
+});
+const listaDeConfiguracoes = z.object({ data: z.array(configuracaoDoPortal) });
+
+function configuracaoServe(c: z.infer<typeof configuracaoDoPortal>): boolean {
+  return c.active && c.metadata?.hiperbold_portal === MARCA_DO_PORTAL && c.features.subscription_update.enabled === false;
+}
+
+/** Id da configuração por chave (teste e produção têm ids diferentes). Falha não fica em cache. */
+const configuracoesDoPortal = new Map<string, Promise<string>>();
 const idDoCliente = z.union([z.string(), z.object({ id: z.string() })]).transform((c) => (typeof c === "string" ? c : c.id));
 
 export const assinaturaDaStripeSchema = z.object({
@@ -130,6 +166,27 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
     }
   }
 
+  async function buscarOuCriarConfiguracao(): Promise<string> {
+    const lista = ler(listaDeConfiguracoes, await chamar("GET", "/billing_portal/configurations?active=true&limit=100"));
+    const existente = lista.data.find(configuracaoServe);
+    if (existente) return existente.id;
+    const criada = ler(configuracaoDoPortal, await chamar("POST", "/billing_portal/configurations", CONFIGURACAO_DO_PORTAL));
+    // Resposta que não confirma a troca de plano desligada não abre portal nenhum.
+    if (!configuracaoServe(criada)) throw new ErroDaStripePlanos(200, "resposta_invalida", false);
+    return criada.id;
+  }
+
+  function garantirConfiguracaoDoPortal(): Promise<string> {
+    const chaveDoCache = createHash("sha256").update(dep.chave).digest("hex");
+    let id = configuracoesDoPortal.get(chaveDoCache);
+    if (!id) {
+      id = buscarOuCriarConfiguracao();
+      configuracoesDoPortal.set(chaveDoCache, id);
+      id.catch(() => configuracoesDoPortal.delete(chaveDoCache));
+    }
+    return id;
+  }
+
   return {
     async criarCliente({ organizationId, nome }, chaveDeIdempotencia) {
       const r = ler(
@@ -150,7 +207,8 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
       return { id: r.id, url };
     },
     async criarSessaoDoPortal(customer, urlDeVolta) {
-      const r = ler(portal, await chamar("POST", "/billing_portal/sessions", { customer, return_url: urlDeVolta }));
+      const configuration = await garantirConfiguracaoDoPortal();
+      const r = ler(portal, await chamar("POST", "/billing_portal/sessions", { customer, return_url: urlDeVolta, configuration }));
       const url = linkHttpsOuNulo(r.url);
       if (!url) throw new ErroDaStripePlanos(200, "resposta_invalida", false);
       return url;

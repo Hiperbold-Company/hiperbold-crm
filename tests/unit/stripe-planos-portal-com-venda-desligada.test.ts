@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { requireRole } from "@/lib/auth/require-role";
 import type { AuthUser } from "@/lib/auth/types";
+import { MARCA_DO_PORTAL } from "@/lib/billing/stripe/cliente";
 
 const ENV = vi.hoisted(() => ({
   STRIPE_PLANOS_ENABLED: false,
@@ -63,7 +64,14 @@ vi.mock("@/lib/supabase/admin", () => ({
 const ORG = "a1130000-0000-4000-8000-0000000000f1";
 const URL_DO_PORTAL = "https://billing.stripe.com/p/session/test_portal1";
 
-const fetchDaStripe = vi.fn(async (url: string) => {
+const fetchDaStripe = vi.fn(async (url: string, _init?: RequestInit) => {
+  // A configuração fixa do portal (sem troca de plano) que o cliente procura antes de abrir a sessão.
+  if (url.includes("/billing_portal/configurations?")) {
+    return new Response(
+      JSON.stringify({ data: [{ id: "bpc_1", active: true, metadata: { hiperbold_portal: MARCA_DO_PORTAL }, features: { subscription_update: { enabled: false } } }] }),
+      { status: 200 },
+    );
+  }
   if (url.endsWith("/billing_portal/sessions")) {
     return new Response(JSON.stringify({ id: "bps_1", url: URL_DO_PORTAL }), { status: 200 });
   }
@@ -102,8 +110,9 @@ describe("portal da Stripe dos planos com a venda desligada", () => {
     const r = await POST(post("/api/v1/billing/stripe/portal"));
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ data: { url: URL_DO_PORTAL } });
-    expect(fetchDaStripe).toHaveBeenCalledTimes(1);
-    expect(String(fetchDaStripe.mock.calls[0]![0])).toContain("/billing_portal/sessions");
+    const sessoes = fetchDaStripe.mock.calls.filter((c) => String(c[0]).endsWith("/billing_portal/sessions"));
+    expect(sessoes).toHaveLength(1);
+    expect(new URLSearchParams(String(sessoes[0]![1]?.body)).get("configuration")).toBe("bpc_1");
   });
 
   it("venda ligada no env mas compra pelo cliente desligada: o portal abre", async () => {
