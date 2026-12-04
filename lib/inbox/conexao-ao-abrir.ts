@@ -178,17 +178,24 @@ export function envioPermitidoPelaConexao(p: {
 }
 
 /**
- * O aviso acima da caixa de texto do Chat: só quando tenho conexão vinculada e
- * a conversa aberta não está numa delas. Quem não tem número vinculado responde
- * pela conexão da conversa como sempre, e o aviso em todas as conversas seria
- * ruído.
+ * O aviso acima da caixa de texto do Chat: a conversa aberta sai por um número
+ * que não é meu.
+ *
+ * - Com conexão vinculada: avisa quando a conversa não está numa delas.
+ * - Sem conexão vinculada: avisa só quando a conversa está no número de OUTRA
+ *   pessoa (número com responsáveis) — o corretor sem número que responde pelo
+ *   número da SDR (decisão do dono do produto, 03/12/2026). No número geral
+ *   (sem responsáveis) não avisa: em toda conversa seria ruído.
  */
 export function avisoDeConexaoAlheia(
   minhasConexoesIds: readonly string[] | undefined,
   conversaChannelSessionId: string | null | undefined,
+  conexoesComResponsavelIds?: readonly string[],
 ): boolean {
-  if (!minhasConexoesIds || minhasConexoesIds.length === 0) return false;
   if (!conversaChannelSessionId) return false;
+  if (!minhasConexoesIds || minhasConexoesIds.length === 0) {
+    return !!conexoesComResponsavelIds?.includes(conversaChannelSessionId);
+  }
   return !minhasConexoesIds.includes(conversaChannelSessionId);
 }
 

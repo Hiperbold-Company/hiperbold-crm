@@ -87,6 +87,10 @@ CRONS="
 */5 * * * *|25|api/v1/cron/recover-stuck-messages
 # Módulo opcional (cadências de e-mail): sem o módulo instalado, o piso ocioso sai sem tocar nas tabelas dele.
 * * * * *|55|api/v1/cron/cadencia-worker
+# Módulo opcional (catálogo por feed, migration 1140): de 2 em 2 horas, no minuto 25. A revenda
+# publica o estoque num feed JSON/CSV e o catálogo acompanha sem ninguém clicar. Sem o módulo
+# instalado, o piso ocioso (catalogo_do_feed) faz a batida sair antes de qualquer leitura.
+25 */2 * * *|120|api/v1/cron/catalog-feed-sync
 * * * * *|50|api/v1/cron/mensagens-agendadas
 */5 * * * *|25|api/v1/cron/recover-stuck-calls
 * * * * *|25|api/v1/cron/proposta-travada

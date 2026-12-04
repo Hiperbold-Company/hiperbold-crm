@@ -138,6 +138,11 @@ const TEXTO_DO_MODULO: Record<ModuloOpcional, { nome: string; oQueFaz: string }>
     nome: "Cadências de e-mail",
     oQueFaz: "Sequência de e-mails e tarefas para um negócio, com descadastro.",
   },
+  catalogo_por_feed: {
+    nome: "Catálogo sincronizado por feed",
+    oQueFaz:
+      "O catálogo acompanha sozinho o feed que o sistema de estoque da revenda publica: a cada 2 horas cria, atualiza e desativa produtos, sem apagar nenhum.",
+  },
   financeiro: {
     nome: "Comandas",
     oQueFaz: "A comanda do atendimento: itens, forma de pagamento, comissões e fidelidade.",

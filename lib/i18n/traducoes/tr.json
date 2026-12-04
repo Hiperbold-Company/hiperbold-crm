@@ -12726,5 +12726,9 @@
   "Continuar editando": "Düzenlemeye devam et",
   "Sair sem salvar": "Kaydetmeden çık",
   "Há alterações não salvas nesta campanha. Sair mesmo assim?": "Bu kampanyada kaydedilmemiş değişiklikler var. Yine de çıkılsın mı?",
-  "A janela precisa terminar depois de começar.": "Zaman aralığı başladıktan sonra bitmeli."
+  "A janela precisa terminar depois de começar.": "Zaman aralığı başladıktan sonra bitmeli.",
+  "Abrir a conversa no meu número": "Konuşmayı kendi numaramda aç",
+  "Assumir e abrir no meu número": "Devral ve kendi numaramda aç",
+  "Responda ao cliente pelo seu número.": "Müşteriye kendi numaranızdan yanıt verin.",
+  "Continuar pelo meu número": "Kendi numaramdan devam et"
 }

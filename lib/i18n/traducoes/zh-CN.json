@@ -7880,5 +7880,9 @@
   "Continuar editando": "继续编辑",
   "Sair sem salvar": "不保存离开",
   "Há alterações não salvas nesta campanha. Sair mesmo assim?": "此活动有未保存的更改。仍要离开吗？",
-  "A janela precisa terminar depois de começar.": "时间窗口的结束时间必须晚于开始时间。"
+  "A janela precisa terminar depois de começar.": "时间窗口的结束时间必须晚于开始时间。",
+  "Abrir a conversa no meu número": "在我的号码上打开对话",
+  "Assumir e abrir no meu número": "接管并在我的号码上打开",
+  "Responda ao cliente pelo seu número.": "请用您的号码回复客户。",
+  "Continuar pelo meu número": "用我的号码继续"
 }
