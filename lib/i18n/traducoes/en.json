@@ -16223,5 +16223,6 @@
   "Com imagem, o texto vira legenda e vai até 1024 caracteres.": "With an image, the text becomes the caption and can have up to 1024 characters.",
   "{n} de {teto}": "{n} of {teto}",
   "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": "With this contact's data, the image caption goes over 1024 characters",
-  "A imagem desta campanha não está mais disponível.": "This campaign's image is no longer available."
+  "A imagem desta campanha não está mais disponível.": "This campaign's image is no longer available.",
+  "A OpenAI pode sugerir “{nome}” no campo “Nome”. Se quiser outro nome, troque no próprio campo antes de continuar.": "OpenAI may suggest “{nome}” in the “Name” field. If you want a different name, change it in that field before continuing."
 }
