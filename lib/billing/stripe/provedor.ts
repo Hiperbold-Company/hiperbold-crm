@@ -18,7 +18,11 @@ export const MENSAGEM_ASSINATURA_PELA_STRIPE =
 
 /** A recusa da troca de país com assinatura viva (Configurações › Empresa, API e MCP). pt-BR; quem chama traduz. */
 export const MENSAGEM_PAIS_COM_ASSINATURA_VIVA =
-  "Não é possível trocar o país enquanto a empresa tem uma assinatura ativa. Fale com o suporte se a empresa mudou de país.";
+  "Não é possível trocar o país enquanto a empresa tem assinatura ativa, período pago em vigor ou cobrança em aberto. Fale com o suporte se a empresa mudou de país.";
+
+/** A recusa do checkout da Stripe com período pago vigente ou pedido do Asaas em aberto. pt-BR; a rota traduz. */
+export const MENSAGEM_PERIODO_OU_COBRANCA_EM_ABERTO =
+  "Sua empresa tem um período pago em vigor ou uma cobrança em aberto. Assine pela Stripe quando o período acabar, ou fale com o suporte.";
 
 /** As colunas do contrato que dizem se há assinatura viva, e em qual gateway. */
 export interface ContratoDoProvedor {

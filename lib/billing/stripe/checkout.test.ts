@@ -31,6 +31,7 @@ function db(over: Partial<DbDaStripePlanos> = {}): DbDaStripePlanos {
   return {
     lerPlanoAVenda: vi.fn(async (code: string) => (code === "pro" ? PLANO : null)),
     lerContrato: vi.fn(async () => ({ stripeSubscriptionId: null, stripeEncerradaEm: null, asaasSubscriptionId: null, asaasEncerradaEm: null })),
+    lerImpedimento: vi.fn(async () => null),
     lerCliente: vi.fn(async () => null),
     vincularCliente: vi.fn(async (_o, _m, c: string) => c),
     nomeDaOrganizacao: vi.fn(async () => "Hand Roll Sushi"),
@@ -153,6 +154,12 @@ describe("iniciarCheckoutStripe (fetch mockado)", () => {
     expect(await iniciarCheckoutStripe(deps(db()), { ...base, planCode: "pro", ciclo: "semiannual" })).toEqual({ ok: false, codigo: "sem_preco_em_usd" });
     const viva = db({ lerContrato: vi.fn(async () => ({ stripeSubscriptionId: null, stripeEncerradaEm: null, asaasSubscriptionId: "sub_asaas", asaasEncerradaEm: null })) });
     expect(await iniciarCheckoutStripe(deps(viva), { ...base, planCode: "pro", ciclo: "monthly" })).toEqual({ ok: false, codigo: "assinatura_ativa" });
+    // Período pago vigente (Pix anual, parcelado) ou pedido do Asaas com cobrança em aberto: a Stripe somaria outra cobrança.
+    for (const impedimento of ["periodo_pago_vigente", "pedido_de_assinatura_aberto"]) {
+      const banco = db({ lerImpedimento: vi.fn(async () => impedimento) });
+      expect(await iniciarCheckoutStripe(deps(banco), { ...base, planCode: "pro", ciclo: "monthly" })).toEqual({ ok: false, codigo: "periodo_ou_cobranca_em_aberto" });
+      expect(banco.lerImpedimento).toHaveBeenCalledWith(ORG);
+    }
     expect(fetch).not.toHaveBeenCalled();
   });
 

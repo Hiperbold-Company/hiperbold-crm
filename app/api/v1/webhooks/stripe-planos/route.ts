@@ -26,6 +26,7 @@ import {
   avisarDesfecho,
   eventoVerificado,
   processarEventoStripe,
+  RESULTADO_RECUSADO,
   type AvisosDoDesfecho,
   type DadosDoEvento,
   type DesfechoDoEvento,
@@ -96,6 +97,10 @@ export async function POST(req: NextRequest): Promise<Response> {
       logger.warn("stripe_planos_webhook_alarme", { requestId, tipo: evento.tipo, event_id: evento.id, alarme: r.alarme });
     }
     await avisarDesfecho(avisosDoWebhook(requestId), evento, r);
+    if (r.resultado === RESULTADO_RECUSADO) {
+      // Sem recibo e sem 2xx: a Stripe reentrega depois que a chave da instalação for corrigida.
+      return fail("state_conflict", "Aviso de outro modo da Stripe (teste x produção).", 409, { requestId });
+    }
     return ok({ recebido: true, resultado: r.resultado }, { requestId });
   } catch (err) {
     logger.error("stripe_planos_webhook_falhou", {

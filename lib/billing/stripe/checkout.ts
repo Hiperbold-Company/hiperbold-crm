@@ -128,6 +128,8 @@ export type ContratoParaStripe = ContratoDoProvedor;
 export interface DbDaStripePlanos {
   lerPlanoAVenda(code: string): Promise<PlanoEmDolar | null>;
   lerContrato(organizationId: string): Promise<ContratoParaStripe | null>;
+  /** `fn_billing_impedimento_de_troca_de_gateway`: período pago vigente ou pedido do Asaas em aberto. */
+  lerImpedimento(organizationId: string): Promise<string | null>;
   lerCliente(organizationId: string, modo: ModoDaChaveStripe): Promise<string | null>;
   vincularCliente(organizationId: string, modo: ModoDaChaveStripe, customer: string, actorId: string): Promise<string>;
   nomeDaOrganizacao(organizationId: string): Promise<string>;
@@ -146,6 +148,7 @@ export type CodigoDaRecusa =
   | "plano_indisponivel"
   | "sem_preco_em_usd"
   | "assinatura_ativa"
+  | "periodo_ou_cobranca_em_aberto"
   | "provedor_indisponivel"
   | "erro_interno";
 
@@ -172,6 +175,11 @@ export async function iniciarCheckoutStripe(
   // Quem já tem assinatura viva (Stripe ou Asaas) troca cartão ou cancela no portal, não assina de novo.
   if (assinaturaViva(await deps.db.lerContrato(entrada.organizationId))) {
     return { ok: false, codigo: "assinatura_ativa" };
+  }
+  // Período pago vigente (Pix anual, parcelado) ou pedido do Asaas com cobrança em aberto: a assinatura da
+  // Stripe somaria outra cobrança por cima. Mesma régua do Asaas, no banco.
+  if ((await deps.db.lerImpedimento(entrada.organizationId)) !== null) {
+    return { ok: false, codigo: "periodo_ou_cobranca_em_aberto" };
   }
 
   try {

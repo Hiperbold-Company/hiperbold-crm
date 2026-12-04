@@ -1886,6 +1886,8 @@ export const AUDIT_ACTIONS = [
   "billing.stripe_event_ignored",
   // Segunda assinatura paga na Stripe (ou Stripe com Asaas vivo): o banco não aplica, alguém estorna à mão.
   "billing.stripe_assinatura_duplicada",
+  // Stripe de outro plano paga por cima de período pago vigente (Pix anual, parcelado): o banco não troca o plano.
+  "billing.stripe_troca_de_plano_recusada",
   "billing.plan_usd_price_set",
 ] as const;
 

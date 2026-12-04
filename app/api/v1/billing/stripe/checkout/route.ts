@@ -12,6 +12,7 @@ import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { CICLOS_STRIPE, iniciarCheckoutStripe, type CodigoDaRecusa } from "@/lib/billing/stripe/checkout";
+import { MENSAGEM_PERIODO_OU_COBRANCA_EM_ABERTO } from "@/lib/billing/stripe/provedor";
 import { criarClienteStripePlanos } from "@/lib/billing/stripe/cliente";
 import { dbDaStripePlanos } from "@/lib/billing/stripe/db-supabase";
 import { portaoDaStripe } from "@/lib/billing/stripe/rota";
@@ -34,6 +35,7 @@ const RECUSAS: Record<CodigoDaRecusa, { status: number; mensagem: string }> = {
   plano_indisponivel: { status: 404, mensagem: "Este plano não está à venda." },
   sem_preco_em_usd: { status: 422, mensagem: "Este plano ainda não está disponível em dólar." },
   assinatura_ativa: { status: 409, mensagem: "Sua empresa já tem uma assinatura ativa. Use Gerenciar pagamento." },
+  periodo_ou_cobranca_em_aberto: { status: 409, mensagem: MENSAGEM_PERIODO_OU_COBRANCA_EM_ABERTO },
   provedor_indisponivel: { status: 502, mensagem: "Não conseguimos iniciar o pagamento. Tente de novo em instantes." },
   erro_interno: { status: 500, mensagem: "Não conseguimos iniciar o pagamento. Tente de novo em instantes." },
 };

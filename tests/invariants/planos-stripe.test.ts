@@ -22,6 +22,10 @@ const ORG_ATRASO = "a1130000-0000-4000-8000-0000000000d4";
 const ORG_LIVE = "a1130000-0000-4000-8000-0000000000e5";
 const ORG_MORTA = "a1130000-0000-4000-8000-0000000000f6";
 const ORG_BR_STRIPE = "a1130000-0000-4000-8000-0000000000a7";
+const ORG_PIX = "a1130000-0000-4000-8000-0000000000a8";
+const ORG_ASAAS_DEPOIS = "a1130000-0000-4000-8000-0000000000a9";
+const ORG_UPD = "a1130000-0000-4000-8000-0000000000aa";
+const ORG_CHECKOUT_MORTO = "a1130000-0000-4000-8000-0000000000ab";
 
 function erroDe(script: string): string | null {
   try {
@@ -82,7 +86,27 @@ beforeAll(() => {
   prepararOrg(ORG_LIVE, "cus_i1130e");
   prepararOrg(ORG_MORTA, "cus_i1130f");
   prepararOrg(ORG_BR_STRIPE, "cus_i1130g");
+  prepararOrg(ORG_PIX, "cus_i1130h");
+  prepararOrg(ORG_ASAAS_DEPOIS, "cus_i1130i");
+  prepararOrg(ORG_UPD, "cus_i1130j");
+  prepararOrg(ORG_CHECKOUT_MORTO, "cus_i1130k");
 });
+
+/** Outro plano ativo, diferente do plano do contrato da organização (o da Stripe de troca). */
+function outroPlano(org: string): string {
+  const id = sql(`
+    select p.id from public.billing_plans p
+     where p.active
+       and p.id is distinct from (select plan_id from public.billing_contracts where organization_id = '${org}')
+     order by p.price_monthly_cents nulls last limit 1;`);
+  expect(id, "nenhum outro plano ativo para a troca").toMatch(/^[0-9a-f-]{36}$/);
+  return id;
+}
+
+/** Pix anual pago (pagamento manual registrado: mesma régua de período pago do Asaas). */
+function pixAnualPago(org: string): void {
+  sql(`select public.fn_billing_registrar_pagamento('${org}'::uuid, (current_date + 300), 99900, gen_random_uuid(), 'i1130 pix anual', null);`);
+}
 
 describe.each(["billing_stripe_clientes", "billing_stripe_eventos"])("1130: `%s` é deny-all", (tabela) => {
   it("RLS ligada e nenhuma policy", () => {
@@ -184,28 +208,29 @@ describe("1130: fn_billing_stripe_aplicar_evento no mesmo modelo de assinatura",
   });
 });
 
-describe("1130: livemode do evento x modo da chave (achado 3)", () => {
+describe("1130: livemode do evento x modo da chave (achado 3 + reauditoria)", () => {
+  function aplicarCru(eventId: string, modo: string, dados: Record<string, unknown>): string | null {
+    const json = JSON.stringify(dados).replace(/'/g, "''");
+    return erroDe(`select public.fn_billing_stripe_aplicar_evento('${eventId}', 'invoice.paid', '${modo}', '${json}'::jsonb);`);
+  }
+
   it.each([
-    ["evento de produção (livemode true) com chave de teste", { livemode: true }],
-    ["evento sem livemode", { livemode: null }],
-  ])("%s: recibo ignorado com motivo livemode_divergente, nada aplicado", (_rotulo, extra) => {
-    const id = extra.livemode === null ? "evt_i1130e2" : "evt_i1130e1";
-    const inv = extra.livemode === null ? "in_i1130e2" : "in_i1130e1";
-    const r = aplicar(id, "invoice.paid", { ...dadosPagos(ORG_LIVE, "cus_i1130e", "sub_i1130e", inv), ...extra });
-    expect(r.resultado).toBe("ignorado");
-    expect(r.motivo).toBe("livemode_divergente");
+    ["evento de produção (livemode true) com chave de teste", "teste", true, "evt_i1130e1"],
+    ["evento sem livemode", "teste", null, "evt_i1130e2"],
+    ["evento de teste com chave de produção", "producao", false, "evt_i1130e3"],
+  ] as const)("%s: recusado SEM recibo (a Stripe reentrega), nada aplicado", (_rotulo, modo, livemode, id) => {
+    const inv = id.replace("evt_", "in_");
+    const dados: Record<string, unknown> = { ...dadosPagos(ORG_LIVE, "cus_i1130e", "sub_i1130e", inv) };
+    if (livemode !== null) dados.livemode = livemode;
+    expect(aplicarCru(id, modo, dados)).toContain("billing_livemode_divergente");
+    expect(sql(`select count(*) from public.billing_stripe_eventos where event_id = '${id}';`)).toBe("0");
     expect(sql(`select count(*) from public.billing_payments where stripe_invoice_id = '${inv}';`)).toBe("0");
     expect(sql(`select status || '|' || coalesce(gateway, '-') from public.billing_contracts where organization_id = '${ORG_LIVE}';`)).toBe("avaliacao|-");
-    expect(sql(`select resultado || '|' || motivo || '|' || coalesce(organization_id::text, 'nulo') from public.billing_stripe_eventos where event_id = '${id}';`)).toBe(
-      "ignorado|livemode_divergente|nulo",
-    );
   });
 
-  it("evento de teste com modo produção também é ignorado", () => {
-    const json = JSON.stringify({ ...dadosPagos(ORG_LIVE, "cus_i1130e", "sub_i1130e", "in_i1130e3"), livemode: false });
-    const r = JSON.parse(sql(`select public.fn_billing_stripe_aplicar_evento('evt_i1130e3', 'invoice.paid', 'producao', '${json}'::jsonb);`));
-    expect(r.resultado).toBe("ignorado");
-    expect(r.motivo).toBe("livemode_divergente");
+  it("corrigida a chave, a reentrega do MESMO evento é aplicada (não ficou recibo definitivo)", () => {
+    const r = aplicar("evt_i1130e1", "invoice.paid", dadosPagos(ORG_LIVE, "cus_i1130e", "sub_i1130e", "in_i1130e1"));
+    expect(r.resultado).toBe("aplicado");
   });
 });
 
@@ -254,5 +279,87 @@ describe("1130: pedido de assinatura pelo Asaas de quem é da Stripe (achado 1c)
     for (const papel of ["anon", "authenticated"]) {
       expect(sql(`select has_function_privilege('${papel}', 'public.fn_billing_pedido_respeita_provedor()', 'execute');`)).toBe("f");
     }
+  });
+});
+
+describe("1130 (reauditoria 1): Stripe de outro plano por cima de período pago vigente", () => {
+  it("Pix anual pago: período vigente e impedimento de troca de gateway", () => {
+    pixAnualPago(ORG_PIX);
+    expect(sql(`select status from public.billing_contracts where organization_id = '${ORG_PIX}';`)).toBe("ativa");
+    expect(sql(`select public.fn_billing_periodo_pago_vigente('${ORG_PIX}'::uuid);`)).toBe("t");
+    expect(sql(`select public.fn_billing_impedimento_de_troca_de_gateway('${ORG_PIX}'::uuid);`)).toBe("periodo_pago_vigente");
+  });
+
+  it.each(["checkout.session.completed", "invoice.paid"])("%s de outro plano: divergente com alarme, plano e período intactos", (tipo) => {
+    const antes = sql(`select plan_id::text || '|' || current_period_end::text || '|' || coalesce(stripe_subscription_id, '-') from public.billing_contracts where organization_id = '${ORG_PIX}';`);
+    const id = tipo === "invoice.paid" ? "evt_i1130h2" : "evt_i1130h1";
+    const r = aplicar(id, tipo, { ...dadosPagos(ORG_PIX, "cus_i1130h", "sub_i1130h", "in_i1130h1"), plan_id: outroPlano(ORG_PIX) });
+    expect(r.resultado).toBe("divergente");
+    expect(r.alarme).toBe("troca_de_plano_com_periodo_vigente");
+    expect(sql(`select plan_id::text || '|' || current_period_end::text || '|' || coalesce(stripe_subscription_id, '-') from public.billing_contracts where organization_id = '${ORG_PIX}';`)).toBe(antes);
+    expect(sql(`select count(*) from public.billing_payments where stripe_invoice_id = 'in_i1130h1';`)).toBe("0");
+  });
+
+  it("sem período pago (avaliação), nada impede", () => {
+    expect(sql(`select coalesce(public.fn_billing_impedimento_de_troca_de_gateway('${ORG_UPD}'::uuid), 'nada');`)).toBe("nada");
+  });
+
+  it("as funções novas não são alcançáveis pela anon key nem por sessão de usuário", () => {
+    for (const f of ["fn_billing_periodo_pago_vigente(uuid)", "fn_billing_impedimento_de_troca_de_gateway(uuid)"]) {
+      for (const papel of ["anon", "authenticated"]) {
+        expect(sql(`select has_function_privilege('${papel}', 'public.${f}', 'execute');`)).toBe("f");
+      }
+      expect(sql(`select has_function_privilege('service_role', 'public.${f}', 'execute');`)).toBe("t");
+    }
+  });
+});
+
+describe("1130 (reauditoria 4): status da assinatura no checkout e no subscription.updated", () => {
+  it("checkout.session.completed de assinatura incomplete_expired: ignorado, não vincula", () => {
+    const r = aplicar("evt_i1130k1", "checkout.session.completed", { ...dadosPagos(ORG_CHECKOUT_MORTO, "cus_i1130k", "sub_i1130k", "in_x"), status_assinatura: "incomplete_expired" });
+    expect(r.resultado).toBe("ignorado");
+    expect(r.motivo).toBe("assinatura_encerrada_na_stripe");
+    expect(sql(`select coalesce(stripe_subscription_id, '-') from public.billing_contracts where organization_id = '${ORG_CHECKOUT_MORTO}';`)).toBe("-");
+  });
+
+  it("subscription.updated com status canceled grava o encerramento (a Stripe não fica viva para sempre)", () => {
+    sql(`update public.billing_contracts set stripe_subscription_id = 'sub_i1130j', stripe_assinatura_encerrada_em = null where organization_id = '${ORG_UPD}';`);
+    const r = aplicar("evt_i1130j1", "customer.subscription.updated", { ...dadosPagos(ORG_UPD, "cus_i1130j", "sub_i1130j", "in_x"), status_assinatura: "canceled" });
+    expect(r.resultado).toBe("aplicado");
+    expect(sql(`select (stripe_assinatura_encerrada_em is not null) || '|' || cancel_at_period_end from public.billing_contracts where organization_id = '${ORG_UPD}';`)).toBe("true|true");
+  });
+});
+
+describe("1130 (reauditoria 2): fatura do Asaas paga depois que a Stripe ficou viva", () => {
+  function registrarEAplicar(eventId: string, pagamento: string, confirmacao: string): string {
+    sql(`select public.fn_billing_asaas_registrar_evento('${eventId}', 'PAYMENT_CONFIRMED', '${pagamento}', 'sandbox', 'webhook', '{}'::jsonb);`);
+    sql(`select public.fn_billing_asaas_reservar_eventos(50, 300);`);
+    const [id, lease] = sql(`select id, lease_token from public.asaas_webhook_events where event_id = '${eventId}';`).split("|");
+    return sql(`select public.fn_billing_asaas_aplicar_evento('${(id ?? "").trim()}'::uuid, '${(lease ?? "").trim()}'::uuid, ${confirmacao});`);
+  }
+
+  it("pedido aberto no Asaas (país BR), Stripe vira viva, o Asaas confirma: divergente com assinatura_duplicada, nada concedido", () => {
+    sql(`
+      update public.organizations set country = null where id = '${ORG_ASAAS_DEPOIS}';
+      select public.fn_billing_definir_compra_pelo_cliente(true, null);
+      select public.fn_billing_definir_a_venda('pro', true, null);
+      update public.billing_settings set asaas_sandbox_concede = true where id = 1;
+      select public.fn_billing_criar_pedido('${ORG_ASAAS_DEPOIS}'::uuid, 'assinatura', 'pro', 'monthly', null, 'CREDIT_CARD', 'sandbox', gen_random_uuid(), null);
+    `);
+    const pedido = sql(`select id from public.billing_orders where organization_id = '${ORG_ASAAS_DEPOIS}' and status = 'criado' order by created_at desc limit 1;`);
+    sql(`select public.fn_billing_pedido_registrar_cobranca('${ORG_ASAAS_DEPOIS}'::uuid, '${pedido}'::uuid, 'pay_i1130i', 'sub_asaasi1130i', null);`);
+    // Pedido com cobrança em aberto também impede a troca de gateway.
+    expect(sql(`select public.fn_billing_impedimento_de_troca_de_gateway('${ORG_ASAAS_DEPOIS}'::uuid);`)).toBe("pedido_de_assinatura_aberto");
+
+    sql(`update public.billing_contracts set stripe_subscription_id = 'sub_i1130i', stripe_assinatura_encerrada_em = null where organization_id = '${ORG_ASAAS_DEPOIS}';`);
+    const r = registrarEAplicar(
+      "evt-i1130-asaas-1",
+      "pay_i1130i",
+      `jsonb_build_object('id','pay_i1130i','status','CONFIRMED','value',199.00,'dueDate',to_char(current_date,'YYYY-MM-DD'),'subscription','sub_asaasi1130i','externalReference','HC:ord:${pedido}')`,
+    );
+    expect(r).toContain('"resultado": "divergente"');
+    expect(r).toContain("assinatura_duplicada");
+    expect(sql(`select coalesce(asaas_subscription_id, '-') || '|' || status from public.billing_contracts where organization_id = '${ORG_ASAAS_DEPOIS}';`)).toBe("-|avaliacao");
+    expect(sql(`select count(*) from public.billing_payments where organization_id = '${ORG_ASAAS_DEPOIS}';`)).toBe("0");
   });
 });

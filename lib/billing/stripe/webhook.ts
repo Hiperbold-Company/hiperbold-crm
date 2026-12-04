@@ -14,9 +14,9 @@
  *
  * O `livemode` do evento tem de bater com o modo da chave configurada
  * (`sk_live`/`rk_live` = produção). Divergente (chave de produção recebendo
- * evento de teste, ou o contrário) não relê nada na Stripe (a leitura falharia
- * e a Stripe reentregaria para sempre): vai ao banco só com o `livemode`, e o
- * banco grava o recibo `ignorado` com motivo `livemode_divergente`, sem aplicar.
+ * evento de teste, ou o contrário) não relê nada na Stripe nem chega ao banco:
+ * sem recibo, a rota responde erro e a Stripe reentrega depois que a chave for
+ * corrigida (o banco também recusa, `billing_livemode_divergente`, antes do recibo).
  */
 import { z } from "zod";
 
@@ -158,6 +158,10 @@ export interface DesfechoDoEvento {
   motivo?: string | null;
 }
 
+/** Desfecho sem recibo: a rota responde erro (não 2xx) para a Stripe reentregar. */
+export const RESULTADO_RECUSADO = "recusado";
+export const MOTIVO_LIVEMODE_DIVERGENTE = "livemode_divergente";
+
 /** O `livemode` que a chave configurada espera. */
 export function livemodeBate(e: Pick<EventoDaStripe, "livemode">, modo: ModoDaChaveStripe): boolean {
   return e.livemode === (modo === "producao");
@@ -165,8 +169,12 @@ export function livemodeBate(e: Pick<EventoDaStripe, "livemode">, modo: ModoDaCh
 
 /** Relê a assinatura e aplica. Erro da Stripe ou do banco PROPAGA: a rota responde 500 e a Stripe reentrega. */
 export async function processarEventoStripe(deps: DependenciasDoWebhook, e: EventoDaStripe): Promise<DesfechoDoEvento> {
-  // Divergente ou fora da lista: nada é relido; o banco grava o recibo ignorado (com o motivo, no divergente).
-  if (!livemodeBate(e, deps.modo) || !(EVENTOS_DOS_PLANOS as readonly string[]).includes(e.tipo)) {
+  // Divergente: nada é relido nem gravado (sem recibo, a Stripe reentrega quando a chave for corrigida).
+  if (!livemodeBate(e, deps.modo)) {
+    return { resultado: RESULTADO_RECUSADO, organization_id: null, motivo: MOTIVO_LIVEMODE_DIVERGENTE };
+  }
+  // Fora da lista: nada é relido; o banco grava o recibo ignorado.
+  if (!(EVENTOS_DOS_PLANOS as readonly string[]).includes(e.tipo)) {
     return deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode });
   }
   const p = ponteirosDoEvento(e);
@@ -182,14 +190,23 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
   return deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode, ...dados });
 }
 
-/** Alarmes que pedem gente (Sentry + auditoria), nunca só log. */
-export const ALARMES_QUE_AVISAM = ["assinatura_duplicada"] as const;
+/** Alarmes que pedem gente (Sentry + auditoria), nunca só log: dinheiro cobrado na Stripe sem efeito no contrato. */
+export const ALARMES_QUE_AVISAM = ["assinatura_duplicada", "troca_de_plano_com_periodo_vigente"] as const;
+
+const ACAO_DO_ALARME = {
+  assinatura_duplicada: "billing.stripe_assinatura_duplicada",
+  troca_de_plano_com_periodo_vigente: "billing.stripe_troca_de_plano_recusada",
+} as const;
 
 export interface AvisosDoDesfecho {
   /** Sentry.captureMessage (a rota injeta; nunca lança). */
   capturar: (mensagem: string, contexto: { level: "warning" | "error"; tags: Record<string, string>; extra: Record<string, unknown> }) => void;
   auditar: (entrada: {
-    action: "billing.stripe_event_applied" | "billing.stripe_event_ignored" | "billing.stripe_assinatura_duplicada";
+    action:
+      | "billing.stripe_event_applied"
+      | "billing.stripe_event_ignored"
+      | "billing.stripe_assinatura_duplicada"
+      | "billing.stripe_troca_de_plano_recusada";
     organizationId: string | null;
     metadata: Record<string, unknown>;
   }) => Promise<void>;
@@ -198,7 +215,9 @@ export interface AvisosDoDesfecho {
 /**
  * O que o desfecho do banco exige de quem opera: aplicado audita; ignorado com motivo (livemode divergente,
  * assinatura encerrada na Stripe) audita; `assinatura_duplicada` (dois checkouts pagos, ou Stripe com Asaas vivo)
- * vai ao Sentry E à auditoria, porque é dinheiro cobrado em dobro que alguém precisa estornar à mão. Não há aviso
+ * e `troca_de_plano_com_periodo_vigente` (Stripe de outro plano por cima de período pago) vão ao Sentry E à
+ * auditoria, porque é dinheiro cobrado sem efeito que alguém precisa estornar à mão. Livemode divergente
+ * (recusado, sem recibo) vai ao Sentry como aviso e à auditoria. Não há aviso
  * de plataforma pronto na Central (os avisos são por organização), por isso Sentry + auditoria.
  */
 export async function avisarDesfecho(
@@ -210,8 +229,16 @@ export async function avisarDesfecho(
   if (r.resultado === "aplicado" && r.organization_id) {
     await avisos.auditar({ action: "billing.stripe_event_applied", organizationId: r.organization_id, metadata: base });
   }
-  if (r.resultado === "ignorado" && r.motivo) {
+  if ((r.resultado === "ignorado" || r.resultado === RESULTADO_RECUSADO) && r.motivo) {
     await avisos.auditar({ action: "billing.stripe_event_ignored", organizationId: r.organization_id, metadata: { ...base, motivo: r.motivo } });
+  }
+  // Chave e eventos de modos diferentes: configuração errada da instalação, alguém precisa corrigir a chave.
+  if (r.resultado === RESULTADO_RECUSADO && r.motivo === MOTIVO_LIVEMODE_DIVERGENTE) {
+    avisos.capturar(`[stripe-planos] ${MOTIVO_LIVEMODE_DIVERGENTE}`, {
+      level: "warning",
+      tags: { subsystem: "billing", provedor: "stripe", motivo: MOTIVO_LIVEMODE_DIVERGENTE },
+      extra: { ...base },
+    });
   }
   if (r.alarme && (ALARMES_QUE_AVISAM as readonly string[]).includes(r.alarme)) {
     avisos.capturar(`[stripe-planos] ${r.alarme}`, {
@@ -220,7 +247,7 @@ export async function avisarDesfecho(
       extra: { ...base, resultado: r.resultado, organization_id: r.organization_id },
     });
     await avisos.auditar({
-      action: "billing.stripe_assinatura_duplicada",
+      action: ACAO_DO_ALARME[r.alarme as keyof typeof ACAO_DO_ALARME],
       organizationId: r.organization_id,
       metadata: { ...base, resultado: r.resultado, alarme: r.alarme },
     });

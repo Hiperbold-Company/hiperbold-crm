@@ -144,19 +144,20 @@ describe("livemode do evento x modo da chave (achado 3)", () => {
   }
   const fatura = { id: "in_9", customer: "cus_abc", amount_paid: 4900, currency: "usd", parent: { subscription_details: { subscription: "sub_123" } } };
 
-  it("evento de produção com chave de teste: não relê na Stripe e vai ao banco só com o livemode (o banco ignora com motivo)", async () => {
+  it("evento de produção com chave de teste: recusado sem reler nem chegar ao banco (sem recibo, a Stripe reentrega)", async () => {
     const { d, aplicar, lerAssinatura } = deps("teste");
     const r = await processarEventoStripe(d, ev("evt_l1", "invoice.paid", fatura, true));
     expect(lerAssinatura).not.toHaveBeenCalled();
-    expect(aplicar).toHaveBeenCalledWith("evt_l1", "invoice.paid", "teste", { livemode: true });
-    expect(r).toMatchObject({ resultado: "ignorado", motivo: "livemode_divergente" });
+    expect(aplicar).not.toHaveBeenCalled();
+    expect(r).toEqual({ resultado: "recusado", organization_id: null, motivo: "livemode_divergente" });
   });
 
-  it("evento de teste com chave de produção (sk_live): idem, nada é relido nem concedido", async () => {
+  it("evento de teste com chave de produção (sk_live): idem, nada é relido nem gravado", async () => {
     const { d, aplicar, lerAssinatura } = deps("producao");
-    await processarEventoStripe(d, ev("evt_l2", "checkout.session.completed", { mode: "subscription", subscription: "sub_123", customer: "cus_abc" }, false));
+    const r = await processarEventoStripe(d, ev("evt_l2", "checkout.session.completed", { mode: "subscription", subscription: "sub_123", customer: "cus_abc" }, false));
     expect(lerAssinatura).not.toHaveBeenCalled();
-    expect(aplicar).toHaveBeenCalledWith("evt_l2", "checkout.session.completed", "producao", { livemode: false });
+    expect(aplicar).not.toHaveBeenCalled();
+    expect(r.resultado).toBe("recusado");
   });
 
   it("evento sem livemode conta como divergente", async () => {
@@ -164,9 +165,9 @@ describe("livemode do evento x modo da chave (achado 3)", () => {
     const corpo = JSON.stringify({ id: "evt_l3", type: "invoice.paid", data: { object: fatura } });
     const e = eventoVerificado(corpo, assinar(corpo), SEGREDO, AGORA)!;
     expect(e.livemode).toBeNull();
-    await processarEventoStripe(d, e);
+    expect((await processarEventoStripe(d, e)).resultado).toBe("recusado");
     expect(lerAssinatura).not.toHaveBeenCalled();
-    expect(aplicar).toHaveBeenCalledWith("evt_l3", "invoice.paid", "producao", { livemode: null });
+    expect(aplicar).not.toHaveBeenCalled();
   });
 
   it("livemode true com chave de produção segue o caminho normal (relê e manda os dados)", async () => {
@@ -210,15 +211,31 @@ describe("avisarDesfecho: o que pede gente vai ao Sentry e à auditoria (achado 
     });
   });
 
-  it("ignorado com motivo (livemode divergente): auditado, sem Sentry", async () => {
+  it("recusado por livemode divergente: auditado e no Sentry (aviso), para alguém corrigir a chave", async () => {
     const { a, capturar, auditar } = avisos();
-    await avisarDesfecho(a, e, { resultado: "ignorado", organization_id: null, motivo: "livemode_divergente" });
-    expect(capturar).not.toHaveBeenCalled();
+    await avisarDesfecho(a, e, { resultado: "recusado", organization_id: null, motivo: "livemode_divergente" });
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "warning", tags: { motivo: "livemode_divergente" } });
     expect(auditar).toHaveBeenCalledWith({
       action: "billing.stripe_event_ignored",
       organizationId: null,
       metadata: { tipo: "invoice.paid", event_id: "evt_d1", motivo: "livemode_divergente" },
     });
+  });
+
+  it("ignorado com motivo (assinatura encerrada): auditado, sem Sentry", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, e, { resultado: "ignorado", organization_id: ORG, motivo: "assinatura_encerrada_na_stripe" });
+    expect(capturar).not.toHaveBeenCalled();
+    expect(auditar.mock.calls[0]![0]).toMatchObject({ action: "billing.stripe_event_ignored", metadata: { motivo: "assinatura_encerrada_na_stripe" } });
+  });
+
+  it("troca de plano com período vigente (Stripe por cima do Pix anual): Sentry e auditoria própria", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, e, { resultado: "divergente", organization_id: ORG, alarme: "troca_de_plano_com_periodo_vigente" });
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "error", tags: { alarme: "troca_de_plano_com_periodo_vigente" } });
+    expect(auditar.mock.calls[0]![0]).toMatchObject({ action: "billing.stripe_troca_de_plano_recusada", organizationId: ORG });
   });
 
   it("aplicado audita como antes; alarme comum (fatura sem valor) não vai ao Sentry; repetido não faz nada", async () => {
