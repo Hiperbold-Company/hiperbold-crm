@@ -26,7 +26,20 @@ type Estado =
 /** Quanto tempo o "Teste enviado" fica na tela. */
 export const DURACAO_DO_AVISO_MS = 6000;
 
-export function BotaoTesteParaMim({ campanhaId, ehAdmin }: { campanhaId: string; ehAdmin: boolean }) {
+export function BotaoTesteParaMim({
+  campanhaId,
+  obterCampanhaId,
+  ehAdmin,
+}: {
+  campanhaId?: string;
+  /**
+   * O assistente ainda pode não ter salvo a campanha: este passo salva o
+   * rascunho e devolve o id (`null` = não deu para salvar, e quem chamou já
+   * mostrou o motivo). Tem precedência sobre `campanhaId`.
+   */
+  obterCampanhaId?: () => Promise<string | null>;
+  ehAdmin: boolean;
+}) {
   const t = useT();
   const [estado, setEstado] = useState<Estado>({ fase: "ocioso" });
 
@@ -38,6 +51,19 @@ export function BotaoTesteParaMim({ campanhaId, ehAdmin }: { campanhaId: string;
 
   async function enviar() {
     setEstado({ fase: "enviando" });
+    let id = campanhaId ?? null;
+    if (obterCampanhaId) {
+      try {
+        id = await obterCampanhaId();
+      } catch {
+        setEstado({ fase: "erro", codigo: "falha", mensagem: null });
+        return;
+      }
+    }
+    if (!id) {
+      setEstado({ fase: "ocioso" });
+      return;
+    }
     try {
       const headers: Record<string, string> = {
         Accept: "application/json",
@@ -46,7 +72,7 @@ export function BotaoTesteParaMim({ campanhaId, ehAdmin }: { campanhaId: string;
       };
       const aba = orgDaAba();
       if (aba?.orgId) headers[HEADER_ORG_DA_ABA] = aba.orgId;
-      const res = await fetch(`/api/v1/campaigns/${encodeURIComponent(campanhaId)}/testar`, {
+      const res = await fetch(`/api/v1/campaigns/${encodeURIComponent(id)}/testar`, {
         method: "POST",
         credentials: "same-origin",
         headers,

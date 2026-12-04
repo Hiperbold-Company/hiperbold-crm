@@ -5,7 +5,8 @@
  * campanha: quem liga é o PATCH. Por isso a criação faz, em ordem:
  * POST cria → POST /campaigns/{id}/media → PATCH com os quatro campos `media_*`.
  *
- * Devolve `ok: false` em vez de lançar: a campanha JÁ foi criada, e quem chama
+ * Com sucesso devolve também a imagem ligada (o assistente passa a editá-la como
+ * imagem salva). Devolve `ok: false` em vez de lançar: a campanha JÁ foi criada, e quem chama
  * a leva para a edição com o aviso — nunca a perde por causa da imagem.
  */
 import { apiClient } from "@/lib/api/client";
@@ -15,7 +16,7 @@ import type { ImagemDaCampanhaValor } from "./ImagemDaCampanha";
 export async function ligarImagemNaCampanhaNova(
   campanhaId: string,
   arquivo: File,
-): Promise<{ ok: boolean }> {
+): Promise<{ ok: boolean; imagem?: ImagemDaCampanhaValor }> {
   try {
     const corpo = new FormData();
     corpo.set("file", arquivo);
@@ -29,7 +30,7 @@ export async function ligarImagemNaCampanhaNova(
       media_filename: subida.filename,
       media_size_bytes: subida.size_bytes,
     });
-    return { ok: true };
+    return { ok: true, imagem: subida };
   } catch {
     return { ok: false };
   }

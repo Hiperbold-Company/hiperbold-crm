@@ -32,7 +32,26 @@ export type PecaDaCampanha =
   /** "de X a Y minutos". */
   | "intervalo"
   | "intervalo-campo"
-  | "intervalo-ajuda";
+  | "intervalo-ajuda"
+  /** O assistente de "Nova campanha" em cinco passos (só com a chave ligada). */
+  | "assistente"
+  | "assistente-topo"
+  | "passos"
+  | "passo"
+  | "assistente-corpo"
+  | "passo-cabeca"
+  | "assistente-rodape"
+  | "publico-modo"
+  | "publico-lista"
+  | "publico-contagem"
+  | "previa"
+  | "previa-balao"
+  | "teste"
+  | "quando"
+  | "janela"
+  | "previsao"
+  | "resumo"
+  | "resumo-linha";
 
 export type MarcaDaCampanha = (peca: PecaDaCampanha) => PecaDaCampanha | undefined;
 

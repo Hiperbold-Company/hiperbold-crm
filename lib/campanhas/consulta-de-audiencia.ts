@@ -74,6 +74,27 @@ interface LinhaDeContato {
   custom_fields?: unknown;
 }
 
+/**
+ * O filtro tem algum critério de RECORTE? É o `refine` de `filtroDeAudienciaSchema`
+ * sem `incluir_contatos`, que não recorta: soma à mão por cima do recorte.
+ */
+function temRecorte(f: FiltroDeAudiencia): boolean {
+  return (
+    f.com_todas_tags.length > 0 ||
+    f.com_alguma_tag.length > 0 ||
+    f.sem_tags.length > 0 ||
+    f.funis.length > 0 ||
+    f.etapas.length > 0 ||
+    f.responsaveis.length > 0 ||
+    f.situacoes_do_negocio.length > 0 ||
+    f.origens.length > 0 ||
+    f.sem_interacao_ha_dias !== null ||
+    f.com_interacao_ha_dias !== null ||
+    f.cadastrado_de !== null ||
+    f.cadastrado_ate !== null
+  );
+}
+
 /** As colunas de sempre, mais os campos personalizados quando o TEXTO os usa. */
 const COLUNAS_DO_CONTATO = "id, name, display_name, phone_number, is_blocked, is_personal, is_anonymized, consent";
 
@@ -238,6 +259,11 @@ export async function buscarCandidatos(
     // o contrário do `ORDER BY` do Postgres. Com timestamp em UTC no formato do
     // PostgREST e uuid em hex minúsculo, a ordem de bytes é a do banco.
     linhas.sort((a, b) => ordinal(a.created_at, b.created_at) || ordinal(a.id, b.id));
+  } else if (filtro.incluir_contatos.length > 0 && !temRecorte(filtro)) {
+    // Só os incluídos à mão ("Uma lista que eu escolho"): não há recorte, e a
+    // consulta sem filtro nenhum devolveria os primeiros `limite` contatos da
+    // organização inteira somados à lista. Recorte ausente é recorte VAZIO.
+    linhas = [];
   } else {
     // Sem recorte de negócio não há por onde fatiar: uma consulta, por keyset em
     // (`created_at`, `id`) — a página CURTA não prova nada quando o `max_rows`

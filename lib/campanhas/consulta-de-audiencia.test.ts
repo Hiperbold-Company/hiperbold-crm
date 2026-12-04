@@ -391,6 +391,35 @@ describe("recorte de funil grande não estoura a URL (#2358)", () => {
     cercaDeOrganizacao(banco);
   });
 
+  it("⭐ só incluídos à mão (sem recorte): entram SÓ eles, nunca a organização inteira", async () => {
+    const contatos = Array.from({ length: 200 }, (_, i) => uuid(i));
+    const banco = bancoFalso(contatos, []);
+    const escolhidos = [contatos[150]!, contatos[7]!];
+
+    const { candidatos: lista } = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, limite: 100, incluir_contatos: escolhidos },
+      agora: new Date(Date.UTC(2026, 5, 1)),
+    });
+
+    expect(new Set(lista.map((c) => c.contactId))).toEqual(new Set(escolhidos));
+    cercaDeOrganizacao(banco);
+  });
+
+  it("incluídos com uma etiqueta: continua a soma do recorte com a lista", async () => {
+    const contatos = Array.from({ length: 200 }, (_, i) => uuid(i));
+    const banco = bancoFalso(contatos, []);
+
+    const { candidatos: lista } = await buscarCandidatos(banco.sb, {
+      organizationId: ORG,
+      filtro: { ...FILTRO_VAZIO, com_alguma_tag: ["vip"], limite: 10, incluir_contatos: [contatos[150]!] },
+      agora: new Date(Date.UTC(2026, 5, 1)),
+    });
+
+    expect(lista).toHaveLength(11);
+    expect(lista.map((c) => c.contactId)).toContain(contatos[150]);
+  });
+
   it("incluído repetido em lotes diferentes entra UMA vez", async () => {
     const contatos = Array.from({ length: 300 }, (_, i) => uuid(i));
     const banco = bancoFalso(contatos, []);
