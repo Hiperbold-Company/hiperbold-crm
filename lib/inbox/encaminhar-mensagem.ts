@@ -124,6 +124,8 @@ export type MotivoNaoEncaminhavel =
   | "midia_aguardando"
   | "midia_falhou"
   | "midia_indisponivel"
+  /** D-251: a imagem da campanha não existe mais no Storage. */
+  | "imagem_da_campanha_apagada"
   | "sem_conteudo";
 
 export function motivoParaNaoEncaminhar(origem: MensagemDeOrigem): MotivoNaoEncaminhavel | null {
@@ -157,6 +159,8 @@ export function mensagemDoMotivo(
     // proposta em PDF, que mora fora da pasta da conversa).
     case "midia_indisponivel":
       return t("Esta mídia não pode ser encaminhada.");
+    case "imagem_da_campanha_apagada":
+      return t("A imagem desta campanha não está mais disponível.");
     case "sem_conteudo":
       return t("Só é possível encaminhar mensagens de texto ou mídia.");
   }
@@ -338,13 +342,20 @@ export async function encaminharMensagem(
   await validarDestino(supabase, ctx, params.conversationIdDestino);
 
   const midia = await resolverMidiaDoEncaminhamento(origem, params.conversationIdDestino);
-  if (midia.tipo === "aguardando" || midia.tipo === "falhou" || midia.tipo === "fora_da_conversa") {
+  if (
+    midia.tipo === "aguardando" ||
+    midia.tipo === "falhou" ||
+    midia.tipo === "fora_da_conversa" ||
+    midia.tipo === "indisponivel"
+  ) {
     const motivoDaMidia: MotivoNaoEncaminhavel =
       midia.tipo === "aguardando"
         ? "midia_aguardando"
         : midia.tipo === "falhou"
           ? "midia_falhou"
-          : "midia_indisponivel";
+          : midia.tipo === "indisponivel"
+            ? "imagem_da_campanha_apagada"
+            : "midia_indisponivel";
     throw new ApiError(422, "nao_encaminhavel", undefined, ctx.requestId, mensagemDoMotivo(motivoDaMidia, t));
   }
 

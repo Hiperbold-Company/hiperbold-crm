@@ -30749,6 +30749,18 @@ export const DICIONARIO: Traducoes = {
   "A imagem não foi encontrada. Envie a imagem de novo.": {
     es: "No se encontró la imagen. Envía la imagen de nuevo.",
   },
+  "Com imagem, o texto vira legenda e vai até 1024 caracteres.": {
+    es: "Con imagen, el texto se convierte en leyenda y admite hasta 1024 caracteres.",
+  },
+  "{n} de {teto}": {
+    es: "{n} de {teto}",
+  },
+  "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": {
+    es: "Con los datos de este contacto, la leyenda de la imagen supera los 1024 caracteres",
+  },
+  "A imagem desta campanha não está mais disponível.": {
+    es: "La imagen de esta campaña ya no está disponible.",
+  },
 };
 
 /**

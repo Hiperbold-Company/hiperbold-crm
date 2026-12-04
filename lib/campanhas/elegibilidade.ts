@@ -24,6 +24,7 @@
  * registrada que `lib/automation/guarda-do-contato.ts` já respeita no resto do
  * produto. A campanha não cria régua concorrente: lê as que existem.
  */
+import { textoQueViraLegenda } from "./imagem";
 import type { CamposPersonalizados } from "./renderizador";
 import type { MotivoDeExclusao, StatusDoDestinatario } from "./tipos";
 
@@ -107,6 +108,14 @@ export interface ContextoDaClassificacao {
   hashDoEndereco: (endereco: string) => string;
   /** Renderiza o texto e diz o que faltou. Injetado para esta função ficar pura. */
   renderizar: (c: CandidatoDaAudiencia) => { texto: string; faltando: string[] };
+  /**
+   * D-251: teto do texto renderizado, em caracteres — só na campanha de texto
+   * com imagem, em que o texto vai como legenda. Mede o que vira legenda:
+   * o 1º balão quando `dividirOTexto`, o texto inteiro quando não. Ausente = sem teto.
+   */
+  tetoDoTexto?: number;
+  /** A campanha divide o texto em balões (`split_messages`): só o 1º vira legenda. */
+  dividirOTexto?: boolean;
 }
 
 /**
@@ -166,6 +175,14 @@ export function classificarAudiencia(
     const { texto, faltando } = ctx.renderizar(candidato);
     if (faltando.length > 0) {
       excluir("variavel_ausente");
+      continue;
+    }
+    // Antes de marcar o telefone: quem sai aqui não faz o próximo virar `duplicado`.
+    if (
+      ctx.tetoDoTexto !== undefined &&
+      textoQueViraLegenda(texto, ctx.dividirOTexto === true).trim().length > ctx.tetoDoTexto
+    ) {
+      excluir("legenda_longa");
       continue;
     }
 
