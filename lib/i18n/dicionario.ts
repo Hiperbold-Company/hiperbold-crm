@@ -6952,6 +6952,16 @@ export const DICIONARIO: Traducoes = {
   "Resumir a conversa longa": {
     es: "Resumir la conversación larga",
   },
+  "Resumir a empresa do contato": {
+    es: "Resumir la empresa del contacto",
+  },
+  'Lê o trecho público do site da empresa do contato e escreve um resumo curto (o que faz, setor e cidade) para o bloco "Sobre a empresa" da conversa, quando alguém clica em "Buscar dados da empresa".':
+    {
+      es: 'Lee el fragmento público del sitio web de la empresa del contacto y escribe un resumen corto (qué hace, sector y ciudad) para el bloque "Sobre la empresa" de la conversación, cuando alguien hace clic en "Buscar datos de la empresa".',
+    },
+  'O bloco "Sobre a empresa" mostra site, redes e telefone, mas sem a descrição do que a empresa faz.': {
+    es: 'El bloque "Sobre la empresa" muestra sitio web, redes y teléfono, pero sin la descripción de lo que hace la empresa.',
+  },
   "Condensa uma conversa comprida no essencial, para o agente não perder o fio nem encarecer cada resposta.":
     {
       es: "Condensa una conversación larga en lo esencial, para que el agente no pierda el hilo ni encarezca cada respuesta.",
