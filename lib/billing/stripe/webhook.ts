@@ -70,7 +70,7 @@ const faturaSchema = z.object({
 const assinaturaPonteiroSchema = z.object({ id: z.string() });
 
 /** Ponteiro da cobrança: o id na `charge.refunded`, o campo `charge` na disputa. */
-const cobrancaPonteiroSchema = z.object({ id: z.string().regex(/^ch_[A-Za-z0-9]{1,128}$/) });
+const cobrancaPonteiroSchema = z.object({ id: z.string().regex(/^(ch|py)_[A-Za-z0-9]{1,128}$/) });
 const disputaPonteiroSchema = z.object({ charge: id.pipe(z.string().regex(/^(ch|py)_[A-Za-z0-9]{1,128}$/)), amount: z.number().int().nullish(), currency: z.string().nullish() });
 
 export interface EventoDaStripe {
@@ -198,6 +198,27 @@ export interface DesfechoDoEvento {
 /** Desfecho sem recibo: a rota responde erro (não 2xx) para a Stripe reentregar. */
 export const RESULTADO_RECUSADO = "recusado";
 export const MOTIVO_LIVEMODE_DIVERGENTE = "livemode_divergente";
+/**
+ * Reembolso ou disputa de customer nosso cuja fatura ainda não tem pagamento gravado (chegou antes do
+ * `invoice.paid`). O banco sai sem recibo; a rota responde erro para a Stripe reentregar depois.
+ */
+export const RESULTADO_PAGAMENTO_AINDA_NAO_GRAVADO = "pagamento_ainda_nao_gravado";
+
+/**
+ * Desfecho sem recibo que a Stripe precisa reentregar, com a resposta da rota (nunca 2xx). `null` para o
+ * resto, que responde 2xx. Pura.
+ */
+export function reentregaPedida(
+  r: Pick<DesfechoDoEvento, "resultado">,
+): { status: 409 | 503; code: "state_conflict" | "upstream_unavailable"; mensagem: string } | null {
+  if (r.resultado === RESULTADO_RECUSADO) {
+    return { status: 409, code: "state_conflict", mensagem: "Aviso de outro modo da Stripe (teste x produção)." };
+  }
+  if (r.resultado === RESULTADO_PAGAMENTO_AINDA_NAO_GRAVADO) {
+    return { status: 503, code: "upstream_unavailable", mensagem: "Pagamento da fatura ainda não registrado; reenvie depois." };
+  }
+  return null;
+}
 
 /** O `livemode` que a chave configurada espera. */
 export function livemodeBate(e: Pick<EventoDaStripe, "livemode">, modo: ModoDaChaveStripe): boolean {
@@ -206,7 +227,8 @@ export function livemodeBate(e: Pick<EventoDaStripe, "livemode">, modo: ModoDaCh
 
 /**
  * Reembolso e disputa: relê a cobrança e acha a fatura pelo PaymentIntent. Sem cobrança legível ou
- * sem fatura, vai sem `invoice_id` e o banco grava `sem_vinculo`. Erro da Stripe PROPAGA (reentrega).
+ * sem fatura, vai sem `invoice_id` e o banco grava `sem_vinculo`. Com fatura de customer nosso ainda sem
+ * pagamento gravado, o banco devolve `pagamento_ainda_nao_gravado` sem recibo (a Stripe reentrega). Erro da Stripe PROPAGA (reentrega).
  */
 async function dadosDaCobranca(deps: DependenciasDoWebhook, e: EventoDaStripe): Promise<DadosDoEvento> {
   const disputa = e.tipo === "charge.dispute.created" ? disputaPonteiroSchema.safeParse(e.objeto) : null;
@@ -343,6 +365,14 @@ export async function avisarDesfecho(
       level: "warning",
       tags: { subsystem: "billing", provedor: "stripe", motivo: MOTIVO_LIVEMODE_DIVERGENTE },
       extra: { ...base },
+    });
+  }
+  // Reembolso ou disputa antes do pagamento: a Stripe reentrega; se o pagamento nunca vier, alguém precisa olhar.
+  if (r.resultado === RESULTADO_PAGAMENTO_AINDA_NAO_GRAVADO) {
+    avisos.capturar(`[stripe-planos] ${RESULTADO_PAGAMENTO_AINDA_NAO_GRAVADO}`, {
+      level: "warning",
+      tags: { subsystem: "billing", provedor: "stripe", resultado: RESULTADO_PAGAMENTO_AINDA_NAO_GRAVADO },
+      extra: { ...base, organization_id: r.organization_id, ...(r.valor_cents != null ? { valor_cents: r.valor_cents } : {}) },
     });
   }
   if (r.alarme && (ALARMES_QUE_AVISAM as readonly string[]).includes(r.alarme)) {

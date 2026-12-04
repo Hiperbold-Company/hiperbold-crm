@@ -1,4 +1,4 @@
--- manifest: planos da Hiperbold pela Stripe para empresas dos EUA (D-253): preço em USD por plano, assinatura Stripe no mesmo billing_contracts do Asaas, cliente e eventos da Stripe deny-all, aplicação idempotente do webhook; pedido de assinatura pelo Asaas recusado para quem é da Stripe; fatura ou checkout de assinatura encerrada vira recibo ignorado com motivo; evento com livemode divergente é recusado sem recibo; troca de plano com período pago vigente e Stripe viva no pagamento do Asaas viram divergente; renovação só com billing_reason subscription_cycle e pagamento já aplicado da mesma assinatura (billing_payments.stripe_subscription_id), sem estorno, e abaixo do menor entre o preço em USD do ciclo e o último pagamento da assinatura vira divergente; charge.refunded total grava o estorno ligado ao pagamento (parcial e disputa só alarmam)
+-- manifest: planos da Hiperbold pela Stripe para empresas dos EUA (D-253): preço em USD por plano, assinatura Stripe no mesmo billing_contracts do Asaas, cliente e eventos da Stripe deny-all, aplicação idempotente do webhook; pedido de assinatura pelo Asaas recusado para quem é da Stripe; fatura ou checkout de assinatura encerrada vira recibo ignorado com motivo; evento com livemode divergente é recusado sem recibo; troca de plano com período pago vigente e Stripe viva no pagamento do Asaas viram divergente; renovação só com billing_reason subscription_cycle e pagamento já aplicado da mesma assinatura (billing_payments.stripe_subscription_id), sem estorno, e abaixo do menor entre o preço em USD do ciclo e o último pagamento da assinatura vira divergente; charge.refunded total grava o estorno ligado ao pagamento (parcial e disputa só alarmam); reembolso ou disputa antes do pagamento da fatura sai sem recibo para a Stripe reentregar
 --
 -- Empresas com país US assinam pela Stripe (Checkout hospedado, USD); o resto
 -- segue no Asaas. A Stripe alimenta o MESMO modelo de assinatura que o Asaas
@@ -334,6 +334,7 @@ declare
   v_pago record;
   v_valor_evento bigint;
   v_estorno uuid;
+  v_org_do_cliente uuid;
 begin
   if p_modo not in ('teste', 'producao') then
     raise exception 'billing_modo_invalido' using errcode = '22023';
@@ -376,6 +377,31 @@ begin
       select bp.organization_id into v_org
         from public.billing_payments bp
        where bp.stripe_invoice_id = v_invoice and bp.origem = 'stripe';
+    end if;
+    -- Reembolso ou disputa que chega ANTES do invoice.paid da mesma fatura: o
+    -- customer é nosso, mas o pagamento ainda não foi gravado. Gravar recibo
+    -- aqui perderia o evento (a Stripe não reentrega 2xx) e o invoice.paid
+    -- atrasado entraria como pagamento válido. Sai SEM recibo e com o
+    -- resultado pagamento_ainda_nao_gravado: a rota responde erro e a Stripe
+    -- reentrega depois. Customer que não é nosso segue sem_vinculo terminal.
+    if v_org is null and v_invoice is not null and v_customer is not null then
+      select bsc.organization_id into v_org_do_cliente
+        from public.billing_stripe_clientes bsc
+       where bsc.stripe_customer_id = v_customer and bsc.modo = p_modo;
+      if found then
+        delete from public.billing_stripe_eventos where event_id = p_event_id;
+        return jsonb_build_object(
+          'resultado', 'pagamento_ainda_nao_gravado',
+          'organization_id', v_org_do_cliente,
+          'alarme', null,
+          'motivo', null,
+          'payment_id', null,
+          'valor_cents', coalesce(
+            nullif(p_dados->>'valor_reembolsado_cents', '')::bigint,
+            nullif(p_dados->>'valor_em_disputa_cents', '')::bigint
+          )
+        );
+      end if;
     end if;
   end if;
 
@@ -740,7 +766,7 @@ end;
 $$;
 
 comment on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) is
-  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente, salvo na renovação da assinatura viva do próprio contrato (motivo_da_fatura = subscription_cycle E pagamento Stripe já aplicado da mesma assinatura em billing_payments.stripe_subscription_id; sem as duas provas, inclusive motivo ausente, é compra): ela estende o período e grava o pagamento mantendo o plan_id do contrato (a troca do admin vale), com o alarme plano_do_metadata_diverge_do_contrato quando o metadata diz outro plano. Compra aplicada = pagamento Stripe recebido da mesma assinatura sem linha de estorno (REFUNDED com estorna_pagamento_id). Renovação com valor abaixo do menor entre o preço em USD atual do plano do contrato para o ciclo e o último pagamento aplicado da mesma assinatura: divergente, alarme renovacao_valor_abaixo_do_ciclo, nada gravado (cupom ou crédito abaixo dos dois também; o alarme avisa e uma pessoa resolve). Só conta como último pago a fatura de subscription_create ou subscription_cycle (billing_payments.stripe_motivo_da_fatura). Primeira fatura (subscription_create) abaixo do preço em USD do plano do metadata para o ciclo: divergente, alarme compra_valor_abaixo_do_preco. charge.refunded (organização pelo pagamento da fatura, customer conferido): reembolso total grava linha REFUNDED com estorna_pagamento_id (alarme estorno_confirmado), parcial só registra o valor no recibo (alarme parcialmente_estornado); nenhum dos dois mexe no contrato. charge.dispute.created: só registra o valor e soa o alarme disputa_aberta.';
+  '1130: aplica um evento da Stripe dos planos (empresas dos EUA) no mesmo billing_contracts do Asaas. Recibo em billing_stripe_eventos na mesma transação (repetido = sem efeito; falha = sem recibo, a Stripe reentrega). A organização do metadata só vale com o customer gravado em billing_stripe_clientes. invoice.paid grava billing_payments (USD, único por stripe_invoice_id) e estende o período com greatest(), fim exclusivo 00:00 de São Paulo do dia seguinte; invoice.payment_failed chama fn_billing_conferir_vencimento; subscription.updated sincroniza cancel_at_period_end; subscription.deleted liga cancel_at_period_end e grava stripe_assinatura_encerrada_em. Outra assinatura viva (Asaas ou Stripe) no contrato: divergente, nada muda. livemode do evento diferente do modo da chave: recusado (billing_livemode_divergente) antes do recibo, a Stripe reentrega. invoice.paid e checkout.session.completed de assinatura canceled/incomplete_expired: ignorado (motivo assinatura_encerrada_na_stripe); subscription.updated com esse status grava stripe_assinatura_encerrada_em. Outro plano com período pago vigente (fn_billing_periodo_pago_vigente): divergente, alarme troca_de_plano_com_periodo_vigente, salvo na renovação da assinatura viva do próprio contrato (motivo_da_fatura = subscription_cycle E pagamento Stripe já aplicado da mesma assinatura em billing_payments.stripe_subscription_id; sem as duas provas, inclusive motivo ausente, é compra): ela estende o período e grava o pagamento mantendo o plan_id do contrato (a troca do admin vale), com o alarme plano_do_metadata_diverge_do_contrato quando o metadata diz outro plano. Compra aplicada = pagamento Stripe recebido da mesma assinatura sem linha de estorno (REFUNDED com estorna_pagamento_id). Renovação com valor abaixo do menor entre o preço em USD atual do plano do contrato para o ciclo e o último pagamento aplicado da mesma assinatura: divergente, alarme renovacao_valor_abaixo_do_ciclo, nada gravado (cupom ou crédito abaixo dos dois também; o alarme avisa e uma pessoa resolve). Só conta como último pago a fatura de subscription_create ou subscription_cycle (billing_payments.stripe_motivo_da_fatura). Primeira fatura (subscription_create) abaixo do preço em USD do plano do metadata para o ciclo: divergente, alarme compra_valor_abaixo_do_preco. charge.refunded (organização pelo pagamento da fatura, customer conferido): reembolso total grava linha REFUNDED com estorna_pagamento_id (alarme estorno_confirmado), parcial só registra o valor no recibo (alarme parcialmente_estornado); nenhum dos dois mexe no contrato. charge.dispute.created: só registra o valor e soa o alarme disputa_aberta. Reembolso ou disputa de customer gravado em billing_stripe_clientes (mesmo modo) cuja fatura ainda não tem pagamento: pagamento_ainda_nao_gravado, SEM recibo (a rota responde erro e a Stripe reentrega); customer desconhecido ou sem fatura: sem_vinculo terminal.';
 
 revoke execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) to service_role;

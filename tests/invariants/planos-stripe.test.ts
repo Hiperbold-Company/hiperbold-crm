@@ -38,6 +38,7 @@ const ORG_SEM_PRECO = "a1130000-0000-4000-8000-0000000000c1";
 const ORG_SUB_ALHEIA = "a1130000-0000-4000-8000-0000000000c2";
 const ORG_PARCIAL = "a1130000-0000-4000-8000-0000000000c5";
 const ORG_COMPRA_BAIXA = "a1130000-0000-4000-8000-0000000000c4";
+const ORG_REEMBOLSO_ANTES = "a1130000-0000-4000-8000-0000000000c6";
 
 function erroDe(script: string): string | null {
   try {
@@ -114,6 +115,7 @@ beforeAll(() => {
   prepararOrg(ORG_SUB_ALHEIA, "cus_i1130za");
   prepararOrg(ORG_PARCIAL, "cus_i1130zb");
   prepararOrg(ORG_COMPRA_BAIXA, "cus_i1130zc");
+  prepararOrg(ORG_REEMBOLSO_ANTES, "cus_i1130zd");
 });
 
 /** Outro plano ativo, diferente do plano do contrato da organização (o da Stripe de troca). */
@@ -742,6 +744,38 @@ describe("1130 (auditoria, achado baixo): renovação só com a compra da mesma 
       motivo_da_fatura: "subscription_cycle",
     });
     expect(renovacao.resultado).toBe("aplicado");
+  });
+
+  it("reembolso e disputa ANTES do invoice.paid: sem recibo e pagamento_ainda_nao_gravado; gravado o pagamento, o MESMO evento aplica o estorno", () => {
+    const reembolso = { customer: "cus_i1130zd", invoice_id: "in_i1130zd1", valor_reembolsado_cents: 4900, moeda: "USD" };
+    const antes = aplicar("evt_i1130zd1", "charge.refunded", reembolso);
+    expect(antes).toMatchObject({ resultado: "pagamento_ainda_nao_gravado", organization_id: ORG_REEMBOLSO_ANTES, valor_cents: 4900 });
+    expect(sql(`select count(*) from public.billing_stripe_eventos where event_id = 'evt_i1130zd1';`)).toBe("0");
+    const disputa = { customer: "cus_i1130zd", invoice_id: "in_i1130zd1", valor_em_disputa_cents: 4900, moeda: "USD" };
+    expect(aplicar("evt_i1130zd2", "charge.dispute.created", disputa).resultado).toBe("pagamento_ainda_nao_gravado");
+    expect(sql(`select count(*) from public.billing_stripe_eventos where event_id = 'evt_i1130zd2';`)).toBe("0");
+    // Customer que não é nosso: continua sem_vinculo terminal, com recibo.
+    expect(aplicar("evt_i1130zd3", "charge.refunded", { ...reembolso, customer: "cus_i1130naoexiste" }).resultado).toBe("sem_vinculo");
+    expect(sql(`select resultado from public.billing_stripe_eventos where event_id = 'evt_i1130zd3';`)).toBe("sem_vinculo");
+    // Sem fatura: idem.
+    expect(aplicar("evt_i1130zd4", "charge.refunded", { customer: "cus_i1130zd", valor_reembolsado_cents: 4900, moeda: "USD" }).resultado).toBe("sem_vinculo");
+    expect(sql(`select count(*) from public.billing_payments where organization_id = '${ORG_REEMBOLSO_ANTES}';`)).toBe("0");
+
+    expect(
+      aplicar("evt_i1130zd5", "invoice.paid", {
+        ...dadosPagos(ORG_REEMBOLSO_ANTES, "cus_i1130zd", "sub_i1130zd", "in_i1130zd1"),
+        motivo_da_fatura: "subscription_create",
+      }).resultado,
+    ).toBe("aplicado");
+
+    // A reentrega do MESMO event_id (não ficou recibo) aplica o estorno total.
+    const depois = aplicar("evt_i1130zd1", "charge.refunded", reembolso);
+    expect(depois).toMatchObject({ resultado: "aplicado", alarme: "estorno_confirmado", organization_id: ORG_REEMBOLSO_ANTES });
+    expect(
+      sql(`select r.status from public.billing_payments r join public.billing_payments o on o.id = r.estorna_pagamento_id where o.stripe_invoice_id = 'in_i1130zd1';`),
+    ).toBe("REFUNDED");
+    expect(sql(`select resultado || '|' || motivo from public.billing_stripe_eventos where event_id = 'evt_i1130zd1';`)).toBe("aplicado|estorno_confirmado");
+    expect(aplicar("evt_i1130zd2", "charge.dispute.created", disputa)).toMatchObject({ resultado: "aplicado", alarme: "disputa_aberta" });
   });
 
   it("primeira fatura abaixo do preço em USD do plano: divergente com alarme, nada gravado", () => {

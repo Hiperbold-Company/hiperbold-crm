@@ -8,6 +8,7 @@ import {
   avisarDesfecho,
   eventoVerificado,
   processarEventoStripe,
+  reentregaPedida,
   type AvisosDoDesfecho,
   type DependenciasDoWebhook,
   type EventoDaStripe,
@@ -122,6 +123,20 @@ describe("processarEventoStripe: o que cada evento manda ao banco", () => {
       invoice_id: "in_9",
       valor_em_disputa_cents: 4900,
     });
+  });
+
+  it("charge.refunded com ponteiro py_ (pagamento não-cartão): relê a cobrança pelo py_", async () => {
+    const { d, aplicar, lerCobranca } = deps();
+    await processarEventoStripe(d, ev("evt_r3", "charge.refunded", { id: "py_1abc" }));
+    expect(lerCobranca).toHaveBeenCalledWith("py_1abc");
+    expect((aplicar.mock.calls[0] as unknown[])[3]).toMatchObject({ invoice_id: "in_9", valor_reembolsado_cents: 4900 });
+  });
+
+  it("charge.refunded com ponteiro fora de ch_/py_: não relê nada e vai sem invoice_id", async () => {
+    const { d, aplicar, lerCobranca } = deps();
+    await processarEventoStripe(d, ev("evt_r4", "charge.refunded", { id: "pi_1abc" }));
+    expect(lerCobranca).not.toHaveBeenCalled();
+    expect((aplicar.mock.calls[0] as unknown[])[3]).not.toHaveProperty("invoice_id");
   });
 
   it("cobrança que não é de fatura: vai sem invoice_id (o banco grava sem_vinculo)", async () => {
@@ -296,6 +311,28 @@ describe("avisarDesfecho: o que pede gente vai ao Sentry e à auditoria (achado 
       organizationId: null,
       metadata: { tipo: "invoice.paid", event_id: "evt_d1", motivo: "livemode_divergente" },
     });
+  });
+
+  it("reembolso antes do pagamento da fatura: Sentry (aviso), sem auditoria, e a rota pede reentrega (503)", async () => {
+    const { a, capturar, auditar } = avisos();
+    const r = { resultado: "pagamento_ainda_nao_gravado", organization_id: ORG, valor_cents: 4900 };
+    await avisarDesfecho(a, { id: "evt_r9", tipo: "charge.refunded" }, r);
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![0]).toContain("pagamento_ainda_nao_gravado");
+    expect(capturar.mock.calls[0]![1]).toMatchObject({
+      level: "warning",
+      tags: { resultado: "pagamento_ainda_nao_gravado" },
+      extra: { event_id: "evt_r9", organization_id: ORG, valor_cents: 4900 },
+    });
+    expect(auditar).not.toHaveBeenCalled();
+    expect(reentregaPedida(r)).toEqual({ status: 503, code: "upstream_unavailable", mensagem: expect.any(String) });
+  });
+
+  it("reentregaPedida: recusado continua 409; aplicado, sem_vinculo, ignorado e repetido respondem 2xx", () => {
+    expect(reentregaPedida({ resultado: "recusado" })).toMatchObject({ status: 409, code: "state_conflict" });
+    for (const resultado of ["aplicado", "ja_aplicado", "sem_vinculo", "ignorado", "divergente", "repetido"]) {
+      expect(reentregaPedida({ resultado })).toBeNull();
+    }
   });
 
   it("ignorado com motivo (assinatura encerrada): auditado, sem Sentry", async () => {
