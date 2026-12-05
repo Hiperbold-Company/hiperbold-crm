@@ -12,7 +12,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useState, type ReactNode } from "react";
 import { format } from "date-fns";
-import { ShieldCheck, PencilSimple, LockOpen, CaretLeft } from "@/lib/ui/icons";
+import { ShieldCheck, PencilSimple, LockOpen, CaretLeft, AddressBook } from "@/lib/ui/icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
 import { FichasDoModulo } from "@/components/modulos/FichasDoModulo";
@@ -440,6 +440,30 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                   <PencilSimple size={16} weight="bold" aria-hidden />
                   <span>{t("Editar")}</span>
                 </Button>
+                {/* O caminho de SAÍDA para a agenda do aparelho (#5011). ÍCONE com nome
+                    acessível, e não rótulo: a barra da ficha já tem vários botões
+                    rotulados. A sincronização só ia do celular para o CRM (#2736); com
+                    o nome dado no CRM, o cliente continuava sendo um número no
+                    celular. A rota devolve o vCard com o nome do CRM e o celular, ao
+                    abrir o arquivo, oferece salvar na agenda. `agent+` é o piso. */}
+                {roleAtLeast(activeOrg?.role, "agent") && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    data-testid="salvar-na-agenda-do-celular"
+                    title={t("Salvar na agenda do celular")}
+                    aria-label={t("Salvar na agenda do celular")}
+                    // Botão, e não `<a>`: a resposta vem com `Content-Disposition:
+                    // attachment`, então atribuir a URL já dispara o download, e a
+                    // ficha continua com ZERO links.
+                    onClick={() => {
+                      window.location.href = `/api/v1/contacts/${contactId}/para-a-agenda-do-celular`;
+                    }}
+                  >
+                    <AddressBook size={16} weight="bold" aria-hidden />
+                  </Button>
+                )}
                 {/* Onda 3: as ações raras ficam num "Mais ações" que só ESCONDE —
                     os diálogos continuam montados. Sem ação rara, nada de gatilho. */}
                 {podeMarcarPessoal || podeJuntar ? (
@@ -704,6 +728,30 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                   <PencilSimple size={16} weight="bold" aria-hidden />
                   <span>{t("Editar")}</span>
                 </Button>
+                {/* O caminho de SAÍDA para a agenda do aparelho (#5011). ÍCONE com nome
+                    acessível, e não rótulo: a barra da ficha já tem vários botões
+                    rotulados. A sincronização só ia do celular para o CRM (#2736); com
+                    o nome dado no CRM, o cliente continuava sendo um número no
+                    celular. A rota devolve o vCard com o nome do CRM e o celular, ao
+                    abrir o arquivo, oferece salvar na agenda. `agent+` é o piso. */}
+                {roleAtLeast(activeOrg?.role, "agent") && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    data-testid="salvar-na-agenda-do-celular"
+                    title={t("Salvar na agenda do celular")}
+                    aria-label={t("Salvar na agenda do celular")}
+                    // Botão, e não `<a>`: a resposta vem com `Content-Disposition:
+                    // attachment`, então atribuir a URL já dispara o download, e a
+                    // ficha continua com ZERO links.
+                    onClick={() => {
+                      window.location.href = `/api/v1/contacts/${contactId}/para-a-agenda-do-celular`;
+                    }}
+                  >
+                    <AddressBook size={16} weight="bold" aria-hidden />
+                  </Button>
+                )}
               </>
             )}
           </div>
