@@ -24723,6 +24723,16 @@ export const DICIONARIO: Traducoes = {
     {
       es: "Nadie pudo recibir este negocio: el responsable y la cartera del cliente no existen o están fuera del equipo, y el respaldo tampoco pudo atender. El negocio quedó sin responsable.",
     },
+  // #5619 — a ação `archive_conversation`: o rótulo, a descrição da caixa e os
+  // dois motivos de pulo (aba Atividade). A frase do formulário diz os DOIS
+  // lados do contrato: a conversa sai da Fila/Todas e o card NÃO muda de etapa.
+  "Arquivar a conversa do cliente (o negócio não muda de etapa)": { es: "Archivar la conversación del cliente (el negocio no cambia de etapa)" },
+  "Arquivar conversa": { es: "Archivar conversación" },
+  "Arquivar a conversa do cliente": { es: "Archivar la conversación del cliente" },
+  "A conversa do contato vai para Arquivadas e sai da Fila e de Todas. A etapa do negócio não muda. Se o cliente escrever de novo, a conversa volta.": { es: "La conversación del contacto pasa a Archivadas y sale de la Cola y de Todas. La etapa del negocio no cambia. Si el cliente vuelve a escribir, la conversación vuelve." },
+  "Conversa do cliente vai para Arquivadas": { es: "La conversación del cliente pasa a Archivadas" },
+  "A conversa não foi arquivada: o contato deste evento não tem conversa em andamento. Nada mudou.": { es: "La conversación no se archivó: el contacto de este evento no tiene conversación en curso. Nada cambió." },
+  "A conversa já estava em Arquivadas. Nada mudou e nenhum rastro novo foi gravado.": { es: "La conversación ya estaba en Archivadas. Nada cambió y no se guardó ningún rastro nuevo." },
   // #3006 — "usar como exemplo para a IA": a conversa marcada vira material do
   // agente (opt-in de LGPD). O selo fica curto de propósito: ele divide a faixa
   // com as etiquetas do contato, e o verbo inteiro mora no `title` do controle.

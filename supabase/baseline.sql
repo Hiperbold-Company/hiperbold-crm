@@ -24731,6 +24731,7 @@ as $$
     'agent.activity_unrouted',
     -- canal e conversa
     'channel_session.status_changed',
+    'conversation.archived',
     'conversation.claimed',
     'conversation.transferred',
     'whatsapp.chat_id_not_recognized',

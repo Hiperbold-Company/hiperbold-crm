@@ -174,7 +174,10 @@ export type ActionItem =
   // isso não existe campo de número, de endereço, de pessoa nem de canal: a
   // configuração guarda só o canal, e é o executor que lê o destino
   // cadastrado. Mesmos campos do schema da API.
-  | { type: "notify_team"; config: { canal: "whatsapp" } };
+  | { type: "notify_team"; config: { canal: "whatsapp" } }
+  // #5619 — arquiva a CONVERSA do contato. Config vazia de propósito: o alvo é
+  // a conversa do próprio evento, e o card do funil não é tocado.
+  | { type: "archive_conversation"; config: Record<string, never> };
 
 export function defaultActionConfig(type: ActionItem["type"]): ActionItem {
   switch (type) {
@@ -225,6 +228,8 @@ export function defaultActionConfig(type: ActionItem["type"]): ActionItem {
     // por isso o `config` guarda apenas o canal (o schema exige o literal).
     case "notify_team":
       return { type, config: { canal: "whatsapp" } };
+    case "archive_conversation":
+      return { type, config: {} };
   }
 }
 
@@ -1782,6 +1787,28 @@ function NotifyTeamForm() {
   );
 }
 
+/**
+ * `archive_conversation` (#5619) — o formulário que NÃO tem campo.
+ *
+ * A ação não escolhe destino, motivo nem texto: ela arquiva a conversa do
+ * contato do evento, pelo mesmo caminho do botão Arquivar. O texto existe para
+ * dizer o que muda (a conversa sai da Fila e de Todas) e o que NÃO muda (o
+ * card do funil), que foi o cuidado pedido na proposta original.
+ */
+function ArchiveConversationForm() {
+  const t = useT();
+  return (
+    <div className="space-y-1">
+      <Label>{t("Arquivar a conversa do cliente")}</Label>
+      <p className="text-xs text-muted-foreground">
+        {t(
+          "A conversa do contato vai para Arquivadas e sai da Fila e de Todas. A etapa do negócio não muda. Se o cliente escrever de novo, a conversa volta.",
+        )}
+      </p>
+    </div>
+  );
+}
+
 export function ActionConfigForm({
   action,
   onChange,
@@ -1869,5 +1896,7 @@ export function ActionConfigForm({
       );
     case "notify_team":
       return <NotifyTeamForm />;
+    case "archive_conversation":
+      return <ArchiveConversationForm />;
   }
 }

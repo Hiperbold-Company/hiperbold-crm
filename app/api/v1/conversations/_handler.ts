@@ -232,6 +232,14 @@ export async function listConversationsHandler(
   if (q.exclude_finished) {
     query = query.not("status", "in", `(${CONVERSATION_TERMINAL_STATUSES.join(",")})`);
   }
+  // #5619 — a aba "Todas" mostra o fluxo vivo. Arquivada tem aba própria
+  // ("Arquivadas"), e deixá-la em Todas era o que enchia a lista de quem já foi
+  // dado como perdido. Diferente de `exclude_finished`, AQUI fechada continua:
+  // o recorte é só o arquivo. No BANCO (e não em memória) para cursor e
+  // `has_more` descreverem o conjunto já recortado.
+  if (q.exclude_archived) {
+    query = query.neq("status", "archived");
+  }
   if (q.channel_session_id) query = query.eq("channel_session_id", q.channel_session_id);
   // Canal desativado nunca entra na inbox (quarentena): exclui as conversas
   // dele aqui e nos badges, mantendo o acesso direto por id para auditoria e

@@ -402,6 +402,16 @@ export const listConversationsQuerySchema = z.object({
    * significar "meu trabalho" para virar "tudo que já toquei".
    */
   exclude_finished: z.boolean().optional(),
+  /**
+   * Esconde SÓ as arquivadas (#5619).
+   *
+   * A aba "Todas" é o fluxo vivo: a conversa arquivada tem aba própria
+   * ("Arquivadas") e some daqui. Não é `exclude_finished`, que também esconde
+   * as fechadas — fechada continua em Todas, porque é histórico de atendimento,
+   * não descarte. Filtro próprio para a tela não precisar listar status no
+   * cliente e para o recorte acontecer no BANCO, junto com a paginação.
+   */
+  exclude_archived: z.boolean().optional(),
   assigned_to: z.union([z.string().uuid(), z.literal("me"), z.literal("unassigned")]).optional(),
   channel_session_id: z.string().uuid().optional(),
   /**
