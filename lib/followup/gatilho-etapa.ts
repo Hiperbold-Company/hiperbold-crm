@@ -1,4 +1,5 @@
-import { serviceForEvent } from "@/lib/atendimento/origem";
+import { fronteiraDoEnrollment } from "@/lib/followup/fronteira-do-enrollment";
+import { lerContatosComInscricaoViva } from "@/lib/followup/inscricao-viva";
 /**
  * Gatilho de ETAPA DO FUNIL (`trigger_config.kind='stage_change'`) — o
  * follow-up passa a nascer sozinho quando o negócio entra numa etapa escolhida.
@@ -124,7 +125,7 @@ export interface GatilhoEtapaDb {
      */
     next_eval_at?: string;
     agent_id: string | null;
-  }): Promise<{ inserted: boolean; id: string | null; reason?: "stale_origin" }>;
+  }): Promise<{ inserted: boolean; id: string | null; reason?: "stale_origin" | "sem_canal" }>;
   /** A linha de proveniência na timeline do enrollment. */
   insereEventoDoEnrollment(evento: {
     organization_id: string;
@@ -144,6 +145,8 @@ export interface GatilhoEtapaSummary {
   enrolled: number;
   skipped_existing: number;
   skipped_stale_origin?: number;
+  /** Organização sem número conectado para abrir o atendimento (#5501). Contado, nunca calado. */
+  sem_canal?: number;
   /** Negócio entrou na etapa mas não tem contato — não há a quem escrever. Contado, nunca calado. */
   sem_contato: number;
   /** Tarefa 7, fase F4: evento consumido sem enrollment porque a organização está em modo leitura. */
@@ -263,6 +266,7 @@ export async function aplicaGatilhoDeEtapa(
     });
     if (!inserted) {
       if (reason === "stale_origin") summary.skipped_stale_origin = (summary.skipped_stale_origin ?? 0) + 1;
+      else if (reason === "sem_canal") summary.sem_canal = (summary.sem_canal ?? 0) + 1;
       else summary.skipped_existing++;
       continue;
     }
@@ -352,8 +356,21 @@ export function createSupabaseGatilhoEtapaDb(admin: SupabaseClient): GatilhoEtap
 
     async insereEnrollment(input) {
       const { service_origin: _origin, event_id, ...values } = input;
-      const boundary = event_id ? await serviceForEvent(admin, input.organization_id, event_id, input.contact_id) : null;
-      if (!boundary) return { inserted: false, id: null, reason: "stale_origin" };
+      // Doc 478: abrir o atendimento só para inscrever. Com um follow-up vivo o
+      // índice `idx_followup_enrollments_one_live` recusaria o INSERT DEPOIS de
+      // `fn_service_begin` já ter reaberto a conversa encerrada — conversa aberta
+      // e nada inscrito. Pergunta antes; o 23505 abaixo segue cobrindo a corrida.
+      const vivos = await lerContatosComInscricaoViva(admin, input.organization_id, [input.contact_id]);
+      if (vivos.size > 0) return { inserted: false, id: null };
+      // #5501: a fronteira do evento quando ela serve; senão o atendimento é
+      // ABERTO aqui — a mesma régua da inscrição manual (`enroll.ts`). Sem
+      // número conectado não há por onde escrever: conta `sem_canal`, não cala.
+      const boundary = await fronteiraDoEnrollment(admin, {
+        organization_id: input.organization_id,
+        contact_id: input.contact_id,
+        event_id,
+      });
+      if (!boundary) return { inserted: false, id: null, reason: "sem_canal" };
       // O `.select("id")` não é enfeite: sem o id não há linha de proveniência,
       // e o enrollment apareceria na fila sem dizer de onde veio.
       const { data, error } = await admin
