@@ -10,6 +10,13 @@
  * PURO. Quem busca os negócios (uma consulta só, por página) é `listContactsHandler`.
  */
 
+import {
+  chaveEhRestrita,
+  leitorVeCamposRestritos,
+  recortarLinha,
+  type LeitorDosCampos,
+} from "@/lib/campos/recorte-por-papel";
+
 export const CHAVES_DE_UTM = [
   "utm_source",
   "utm_medium",
@@ -92,3 +99,74 @@ export const UTM_LINHAS_POR_PAGINA = 1000;
 
 /** O `or` que deixa de fora o negócio sem UTM nenhum. */
 export const FILTRO_TEM_UTM = CHAVES_DE_UTM.map((c) => `custom_fields->>${c}.not.is.null`).join(",");
+
+/** O mínimo do cliente Supabase que a leitura pagina (permite testar sem banco). */
+type ClienteDeLeitura = {
+  from: (tabela: string) => {
+    select: (colunas: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  };
+};
+
+/**
+ * Os negócios com UTM de um bloco de contatos, TODOS: pagina por `range` até a página vir curta.
+ * Um `.limit(1000)` único cortava em silêncio os mais antigos quando o bloco tinha mais negócios
+ * com UTM que o `max_rows` do PostgREST — e o UTM "mais recente de cada chave" podia sumir.
+ * Ordem total (`created_at`, `id`) para a paginação não repetir nem pular linha.
+ */
+export async function lerNegociosComUtm(
+  supabase: ClienteDeLeitura,
+  organizationId: string,
+  contactIds: readonly string[],
+): Promise<{ negocios: NegocioComUtm[]; error: string | null }> {
+  const negocios: NegocioComUtm[] = [];
+  if (contactIds.length === 0) return { negocios, error: null };
+  for (let de = 0; ; de += UTM_LINHAS_POR_PAGINA) {
+    const { data, error } = await supabase
+      .from("crm_leads")
+      .select(`id, ${SELECT_DE_UTM}`)
+      .eq("organization_id", organizationId)
+      .in("contact_id", contactIds)
+      .or(FILTRO_TEM_UTM)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(de, de + UTM_LINHAS_POR_PAGINA - 1);
+    if (error) return { negocios, error: error.message as string };
+    const pagina = (data ?? []) as unknown as NegocioComUtm[];
+    negocios.push(...pagina);
+    if (pagina.length < UTM_LINHAS_POR_PAGINA) break;
+  }
+  return { negocios, error: null };
+}
+
+/**
+ * Os UTMs sem as chaves que o leitor não pode ver (`publico:false` para não administradores): o UTM
+ * é chave de `custom_fields` do negócio e segue o mesmo recorte. Nada a tirar → o MESMO objeto.
+ */
+export function recortarUtms(
+  utms: UtmsDoContato | undefined,
+  ehRestrita: (chave: string) => boolean,
+): UtmsDoContato | undefined {
+  if (!utms || !Object.keys(utms).some(ehRestrita)) return utms;
+  const saida: UtmsDoContato = {};
+  for (const chave of CHAVES_DE_UTM) {
+    const v = utms[chave];
+    if (v !== undefined && !ehRestrita(chave)) saida[chave] = v;
+  }
+  return saida;
+}
+
+/**
+ * Uma linha de contato da lista pronta para o leitor: `custom_fields` E `utms` sem as chaves
+ * restritas. Administrador recebe tudo. Nada a tirar → a MESMA linha.
+ */
+export function recortarContatoDaLista<T>(
+  linha: T,
+  restritas: ReadonlySet<string>,
+  leitor: LeitorDosCampos | null | undefined,
+): T {
+  if (leitorVeCamposRestritos(leitor)) return linha;
+  const recortada = recortarLinha(linha, restritas, leitor);
+  const utms = (recortada as { utms?: UtmsDoContato }).utms;
+  const sem = recortarUtms(utms, chaveEhRestrita(restritas));
+  return sem === utms ? recortada : ({ ...(recortada as object), utms: sem } as T);
+}

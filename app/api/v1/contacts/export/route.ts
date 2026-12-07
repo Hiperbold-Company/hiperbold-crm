@@ -59,9 +59,7 @@ import { PREFIXO_DE_CAMPO } from "@/lib/contacts/colunas-da-lista";
 import { montarCsvComColunas, montarCsvDeContatos, type ContatoParaCsv } from "@/lib/contacts/exportar-csv";
 import {
   ehChaveDeUtm,
-  FILTRO_TEM_UTM,
-  SELECT_DE_UTM,
-  UTM_LINHAS_POR_PAGINA,
+  lerNegociosComUtm,
   utmsMaisRecentesPorContato,
   type NegocioComUtm,
   type UtmsDoContato,
@@ -319,16 +317,9 @@ async function utmsDosContatos(
   for (let i = 0; i < fatias.length; i += LEITURAS_EM_PARALELO) {
     const lidas = await Promise.all(
       fatias.slice(i, i + LEITURAS_EM_PARALELO).map(async (fatia) => {
-        const { data, error } = await supabase
-          .from("crm_leads")
-          .select(SELECT_DE_UTM)
-          .eq("organization_id", organizationId)
-          .in("contact_id", fatia)
-          .or(FILTRO_TEM_UTM)
-          .order("created_at", { ascending: false })
-          .limit(UTM_LINHAS_POR_PAGINA);
-        if (error) throw new ApiError(500, "internal_error", undefined, requestId, error.message);
-        return (data ?? []) as unknown as NegocioComUtm[];
+        const lido = await lerNegociosComUtm(supabase, organizationId, fatia);
+        if (lido.error) throw new ApiError(500, "internal_error", undefined, requestId, lido.error);
+        return lido.negocios;
       }),
     );
     for (const l of lidas) negocios.push(...l);
