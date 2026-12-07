@@ -93,6 +93,7 @@ export const RECURSOS_DO_CRON = [
   "fila_meta_social",
   "roteamento",
   "cadencias",
+  "catalogo_do_feed",
 ] as const;
 export type RecursoDoCron = (typeof RECURSOS_DO_CRON)[number];
 
@@ -356,7 +357,14 @@ select
   exists (
     select 1 from modulos_instalados
      where modulo = 'cadencias' and estado = 'ativo'
-  ) as cadencias
+  ) as cadencias,
+  -- Catálogo por feed (migration 1140): módulo de TABELA. A pergunta é pelo módulo, e não por
+  -- catalog_feed_sources, porque sem o módulo instalado a tabela não existe e o retrato inteiro
+  -- falharia. Instalado, o cron lê as fontes ativas (no máximo 200, a cada 2 h).
+  exists (
+    select 1 from modulos_instalados
+     where modulo = 'catalogo_por_feed' and estado = 'ativo'
+  ) as catalogo_do_feed
 `;
 
 /**

@@ -7887,5 +7887,16 @@
   "A imagem desta campanha não está mais disponível.": "此活动的图片已不可用。",
   "A OpenAI pode sugerir “{nome}” no campo “Nome”. Se quiser outro nome, troque no próprio campo antes de continuar.": "OpenAI 可能会在“名称”字段中建议“{nome}”。如果想用其他名称，请在继续之前直接在该字段中修改。",
   "Menor carga (quem tem menos conversas na mão)": "最少负载（手上会话最少的人）",
-  "Não foi possível verificar os contatos já existentes agora. Nada foi importado — tente novamente em instantes.": "暂时无法核对已有联系人。没有导入任何内容——请稍后重试。"
+  "Não foi possível verificar os contatos já existentes agora. Nada foi importado — tente novamente em instantes.": "暂时无法核对已有联系人。没有导入任何内容——请稍后重试。",
+  "Abrir a conversa no meu número": "在我的号码上打开对话",
+  "Assumir e abrir no meu número": "接管并在我的号码上打开",
+  "Responda ao cliente pelo seu número.": "请用您的号码回复客户。",
+  "Continuar pelo meu número": "用我的号码继续",
+  "Desligar o feed?": "关闭商品源？",
+  "O endereço do feed é apagado e o catálogo para de sincronizar. Os produtos que vieram do feed continuam como estão.": "商品源地址将被删除，目录停止同步。来自商品源的商品保持不变。",
+  "Desligar feed": "关闭商品源",
+  "Feed desligado.": "商品源已关闭。",
+  "o feed passa de {n} itens — divida o catálogo ou fale com o suporte": "商品源超过 {n} 项——请拆分目录或联系支持",
+  "o nome do produto passa de {n} caracteres": "商品名称超过 {n} 个字符",
+  "a descrição do produto passa de {n} caracteres": "商品描述超过 {n} 个字符"
 }

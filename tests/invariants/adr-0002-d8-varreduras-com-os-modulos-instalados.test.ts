@@ -237,6 +237,13 @@ const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao
       "authenticated, e prova pela função real que a supressão é gravada com o módulo " +
       "desligado, sobrevive ao negócio apagado e recusa a reinscrição do mesmo endereço.",
   },
+  catalog_feed_sources: {
+    arquivo: "tests/invariants/catalogo-por-feed-modulo.test.ts",
+    razao:
+      "Tabela só do servidor (a URL pode levar o token da revenda): o teste provisiona, semeia uma " +
+      "fonte em cada organização, confere a contagem positiva pelo banco e prova que nem o gerente " +
+      "da própria organização lê pela sessão (sem privilégio de anon nem de authenticated).",
+  },
   email_cadence_recipients: {
     arquivo: "tests/invariants/cadencias-descadastro-com-modulo-desligado.test.ts",
     razao:
