@@ -131,8 +131,11 @@ export type VereditoDoMotivoDaPerda =
  * (`lib/kanban/levados-para-outro-funil.ts`): escrito numa perda comercial por
  * `/move`, `/lose`, lote, MCP ou automação, ele tirava a perda do relatório E do
  * quadro, sem rastro para quem audita. A janela já não o oferecia
- * (`opcoesDeMotivoDePerda`); esta é a recusa do SERVIDOR, que vale para todo
- * cliente da API. Só a troca de funil pode gravá-lo (`encerraDemanda` com
+ * (`opcoesDeMotivoDePerda`); esta é a recusa do SERVIDOR, que vale nas rotas
+ * `/api/v1` e nas ações do app (todo cliente que passa por elas). O banco AINDA
+ * ACEITA o motivo: o trigger de `crm_leads` não o recusa, então quem tem JWT e
+ * escreve direto pelo PostgREST consegue gravá-lo — a trava no banco é item
+ * pendente. Só a troca de funil pode gravá-lo (`encerraDemanda` com
  * `motivoDeSistema: true`, que só o `/clone` passa).
  *
  * Devolve `null` quando o motivo é outro (ou nenhum). A frase é a de motivo fora

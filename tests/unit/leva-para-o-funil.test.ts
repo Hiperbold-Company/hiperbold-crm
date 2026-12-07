@@ -262,6 +262,58 @@ describe("levaParaOFunil — recusas viram { ok: false } e NADA é movido", () =
     expect(movimentos()).toHaveLength(0);
   });
 
+  it("falha de LEITURA das etapas LANÇA 500 internal_error — o texto cru do Postgres não vira recusa", async () => {
+    const base = fakeClient();
+    const cliente = {
+      ...base,
+      from(tabela: string) {
+        if (tabela !== "crm_stages") return base.from(tabela);
+        const q: Record<string, unknown> = {};
+        for (const m of ["select", "eq", "order"]) q[m] = () => q;
+        q.then = (ok: (v: unknown) => unknown) =>
+          Promise.resolve({ data: null, error: { message: "relation \"crm_stages\" boom" } }).then(ok);
+        return q;
+      },
+    };
+    const r = levaParaOFunil(cliente as never, ORG, ctx, lead() as never, FUNIL_B, ETAPA_B1, RAZAO);
+    await expect(r).rejects.toMatchObject({ status: 500, code: "internal_error" });
+    expect(movimentos()).toHaveLength(0);
+  });
+
+  it("409 lead_stage_changed_concurrent: tenta UMA vez de novo e leva o negócio", async () => {
+    const base = fakeClient();
+    let chamadas = 0;
+    const cliente = {
+      ...base,
+      rpc: async (nome: string, args: Record<string, unknown>) => {
+        if (nome === "fn_mover_negocio_para_outro_funil" && chamadas++ === 0) {
+          return { data: null, error: { message: "x", code: "PT409" } };
+        }
+        return base.rpc(nome, args);
+      },
+    };
+    const r = await levaParaOFunil(cliente as never, ORG, ctx, lead() as never, FUNIL_B, ETAPA_B1, RAZAO);
+    expect(r.ok).toBe(true);
+    expect(chamadas).toBe(2);
+    expect(lead()).toMatchObject({ pipeline_id: FUNIL_B, stage_id: ETAPA_B1 });
+  });
+
+  it("409 que VOLTA na 2ª tentativa: recusa definitiva, sem 3ª tentativa", async () => {
+    const base = fakeClient();
+    let chamadas = 0;
+    const cliente = {
+      ...base,
+      rpc: async () => {
+        chamadas++;
+        return { data: null, error: { message: "x", code: "PT409" } };
+      },
+    };
+    const r = await levaParaOFunil(cliente as never, ORG, ctx, lead() as never, FUNIL_B, ETAPA_B1, RAZAO);
+    expect(r).toEqual({ ok: false, error: "lead_stage_changed_concurrent" });
+    expect(chamadas).toBe(2);
+    expect(lead().pipeline_id).toBe(FUNIL_A);
+  });
+
   it("falha inesperada da RPC (5xx) LANÇA — não é recusa de negócio", async () => {
     const cliente = { ...fakeClient(), rpc: async () => ({ data: null, error: { message: "x", code: "XX000" } }) };
     await expect(levaParaOFunil(cliente as never, ORG, ctx, lead() as never, FUNIL_B, ETAPA_B1, RAZAO)).rejects.toMatchObject({
@@ -309,6 +361,48 @@ describe("freio de laço: duas regras no MESMO evento não fazem pingue-pongue",
     expect(segunda).toMatchObject({ status: "failed", error: "lead_already_transferred_in_event" });
     expect(movimentos()).toHaveLength(1);
     expect(lead()).toMatchObject({ pipeline_id: FUNIL_B, stage_id: ETAPA_B1 });
+  });
+
+  it("REENTREGA do evento (objeto novo, negócio já em B relido do banco): a regra oposta B→A não o devolve", async () => {
+    const primeiraEntrega = evento();
+    const resultado1 = await executor().execute(
+      ctxDaRegra(REGRA_1, primeiraEntrega, { lead: { ...lead() } }),
+      { pipeline_id: FUNIL_B, stage_id: ETAPA_B1 },
+    );
+    expect(resultado1).toMatchObject({ status: "success" });
+    // O que o motor grava ao fim da regra 1 (`automation_rule_runs`).
+    (banco.tabelas.automation_rule_runs ??= []).push({
+      organization_id: ORG,
+      rule_id: REGRA_1,
+      event_id: primeiraEntrega.id,
+      status: "success",
+      actions_result: [resultado1],
+    });
+
+    // Reentrega: OUTRO objeto de evento (o WeakMap não o conhece), mesmo id; o
+    // contexto é relido do banco, com o negócio já no funil B.
+    const reentrega = evento();
+    expect(reentrega).not.toBe(primeiraEntrega);
+    const oposta = await executor().execute(
+      ctxDaRegra(REGRA_2, reentrega, { lead: { ...lead() } }),
+      { pipeline_id: FUNIL_A, stage_id: ETAPA_A },
+    );
+
+    expect(oposta).toMatchObject({ status: "failed", error: "lead_already_transferred_in_event" });
+    expect(movimentos()).toHaveLength(1);
+    expect(lead()).toMatchObject({ pipeline_id: FUNIL_B, stage_id: ETAPA_B1 });
+  });
+
+  it("CONTROLE: run de OUTRO evento (ou de falha) não trava a troca", async () => {
+    (banco.tabelas.automation_rule_runs ??= []).push(
+      { organization_id: ORG, rule_id: REGRA_1, event_id: "outro-evento", status: "success", actions_result: [{ type: "create_or_move_lead", status: "success", detail: { moved: LEAD, to_pipeline_id: FUNIL_B } }] },
+      { organization_id: ORG, rule_id: REGRA_1, event_id: evento().id, status: "failed", actions_result: [{ type: "create_or_move_lead", status: "failed", error: "x" }] },
+    );
+    const r = await executor().execute(
+      ctxDaRegra(REGRA_2, evento(), { lead: { ...lead() } }),
+      { pipeline_id: FUNIL_B, stage_id: ETAPA_B1 },
+    );
+    expect(r).toMatchObject({ status: "success" });
   });
 
   it("regras em CADEIA (A→B e →C): vale a primeira; o negócio não vai a C", async () => {

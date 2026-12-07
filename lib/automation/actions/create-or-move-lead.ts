@@ -71,6 +71,42 @@ function marcaLevadoNoEvento(ctx: ActionCtx, leadId: string): void {
   levadosNoEvento.set(chave, levados);
 }
 
+/**
+ * Guarda SEM ESTADO do freio de laço: algum run bem-sucedido de OUTRA regra,
+ * para o MESMO evento (`event_id`) e a mesma organização, já levou este negócio
+ * para outro funil (`detail.moved === leadId`)? O `event_log` não carrega o funil
+ * de origem do evento, então a fonte é `automation_rule_runs`, que sobrevive à
+ * reentrega — o que o `WeakMap` não faz.
+ *
+ * Falha de leitura LANÇA (`internal_error`): sem saber, mover arriscaria o
+ * pingue-pongue, e `codigoDaRecusa` devolve só o código à aba Atividade.
+ */
+async function jaLevadoPorOutraRegraNoEvento(ctx: ActionCtx, leadId: string): Promise<boolean> {
+  const eventId = ctx.event?.id;
+  if (!eventId) return false;
+  const { data, error } = await ctx.admin
+    .from("automation_rule_runs")
+    .select("status, actions_result")
+    .eq("organization_id", ctx.organizationId)
+    .eq("event_id", eventId)
+    .neq("rule_id", ctx.ruleId);
+  if (error) {
+    throw new ApiError(500, "internal_error", undefined, `rule:${ctx.ruleId}`, error.message);
+  }
+  type Run = { status?: string; actions_result?: Array<{ type?: string; status?: string; detail?: { moved?: unknown; to_pipeline_id?: unknown } }> | null };
+  return ((data ?? []) as Run[]).some(
+    (run) =>
+      (run.status === "success" || run.status === "partial") &&
+      (run.actions_result ?? []).some(
+        (a) =>
+          a.type === "create_or_move_lead" &&
+          a.status === "success" &&
+          a.detail?.moved === leadId &&
+          typeof a.detail?.to_pipeline_id === "string",
+      ),
+  );
+}
+
 async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise<ActionResultDetail> {
   const pipelineId = typeof config.pipeline_id === "string" ? config.pipeline_id : null;
   const stageId = typeof config.stage_id === "string" ? config.stage_id : null;
@@ -138,6 +174,17 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
           // contato. Negócio no contexto que não é o do evento também conta
           // como "já levado" (o contexto foi reescrito por outra regra).
           if (lead.id !== ctx.event.entity_id || jaLevadoNoEvento(ctx, lead.id)) {
+            return {
+              type: "create_or_move_lead",
+              status: "failed",
+              error: "lead_already_transferred_in_event",
+            };
+          }
+          // A MARCA EM MEMÓRIA SE PERDE NA REENTREGA do evento (novo objeto, e
+          // `buildContext` relê o negócio já no funil B): a fonte que sobrevive é
+          // o banco — algum run de OUTRA regra neste evento que já levou este
+          // negócio.
+          if (await jaLevadoPorOutraRegraNoEvento(ctx, lead.id)) {
             return {
               type: "create_or_move_lead",
               status: "failed",

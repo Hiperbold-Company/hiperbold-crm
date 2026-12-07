@@ -10,9 +10,10 @@ import { MOTIVO_DA_TRANSFERENCIA } from "@/lib/leads/motivo-da-perda";
  * de Perdido do funil antigo — e o cabeçalho da coluna as contava — sem serem
  * perda de ninguém: o negócio continua vivo no outro funil.
  *
- * O mesmo motivo ainda nasce pelo `/clone` (integradores), pela automação
- * (`create_or_move_lead`) e pelo roteador de intenção, que seguem clonando — e
- * essas origens também saem: o negócio delas segue vivo no destino.
+ * O mesmo motivo ainda nasce pelo `/clone` (integradores), que segue clonando —
+ * e essas origens também saem: o negócio delas segue vivo no destino. A
+ * automação (`create_or_move_lead`) e o roteador de intenção já não o criam:
+ * movem o mesmo negócio.
  *
  * É pergunta de EXIBIÇÃO, como o recorte de encerrados antigos
  * (`recorte-de-encerrados.ts`): a linha continua no banco, na linha do tempo e

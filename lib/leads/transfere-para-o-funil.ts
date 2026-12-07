@@ -71,17 +71,36 @@ export async function levaParaOFunil(
     .eq("pipeline_id", pipelineId)
     .eq("is_archived", false)
     .order("position", { ascending: true });
-  if (etapasErr) return { ok: false, error: etapasErr.message };
+  // Falha de leitura é falha de banco, não recusa de negócio: LANÇA (5xx), para o
+  // texto cru do Postgres nunca chegar ao aviso da Central nem à aba Atividade.
+  if (etapasErr) {
+    throw new ApiError(500, "internal_error", undefined, handlerCtx.requestId, etapasErr.message);
+  }
 
   const destino = escolheEtapaDeDestino((etapas ?? []) as EtapaDoFunil[], stageId);
   if (!destino.ok) return { ok: false, error: destino.code };
 
-  try {
-    const lead = await moverParaOutroFunilHandler(admin, handlerCtx, origem.id, {
+  const mover = () =>
+    moverParaOutroFunilHandler(admin, handlerCtx, origem.id, {
       to_stage_id: destino.etapa.id,
       reason: razaoNaTimeline,
       exigirAberto: true,
     });
+
+  try {
+    let lead: Record<string, unknown>;
+    try {
+      lead = await mover();
+    } catch (err) {
+      // O negócio mudou de etapa entre a leitura do handler e a RPC (409): a
+      // trava só diz "tente de novo", e o handler relê a linha a cada chamada.
+      // UMA nova tentativa; se o 409 voltar, vale a recusa.
+      if (err instanceof ApiError && err.status === 409 && err.code === "lead_stage_changed_concurrent") {
+        lead = await mover();
+      } else {
+        throw err;
+      }
+    }
     return { ok: true, lead };
   } catch (err) {
     if (err instanceof ApiError && err.status < 500 && err.status !== STATUS_RECUSA_DO_PLANO) {

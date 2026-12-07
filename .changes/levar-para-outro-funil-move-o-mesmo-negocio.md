@@ -14,8 +14,12 @@ tempo do negócio.
 
 Só negócio aberto pode ser levado, e valem os campos obrigatórios da etapa de destino. Quando
 a automação ou o roteador não conseguem levar o negócio, ele fica onde estava: a automação
-mostra o motivo na aba Atividade e o roteador abre um aviso na Central. Automações que
-dependiam do "negócio criado" da cópia passam a receber a troca de etapa do mesmo negócio.
+mostra o motivo na aba Atividade e o roteador abre um aviso na Central. Nas trocas automáticas (automação e
+roteador), o funil de destino deixa de receber o evento "negócio criado" e a origem deixa
+de receber o "negócio perdido": follow-ups disparados por negócio criado, notificações push
+e webhooks de saída desses dois eventos não disparam mais para essas trocas. Os follow-ups
+por etapa armam e cancelam pela troca de etapa (`lead.stage_changed`), e o "perdido" falso
+deixa de acionar cadências de perda.
 
 O motivo de perda "Levado para outro funil" é reservado à troca de funil: ele não pode mais
 ser escolhido ao perder um negócio, nem pela API.
