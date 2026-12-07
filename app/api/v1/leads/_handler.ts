@@ -1,6 +1,7 @@
 import { guardServiceEffect } from "@/lib/atendimento/fronteira-server";
 import { observeServiceOrigin } from "@/lib/atendimento/origem";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { idsDeContatosPessoais } from "@/app/api/v1/conversations/_handler";
 /**
  * Core handlers para /api/v1/leads.
@@ -186,6 +187,43 @@ async function ownerPatchOrThrow(
  * que o id existe noutro lugar. E responde ANTES do INSERT, para que um uuid
  * inexistente não vire 500 com a mensagem da FK.
  */
+/**
+ * Leitura (GET e lista): `tags` sai como a lista EFETIVA do negócio — as do
+ * contato somadas às do negócio, normalizadas (migration 1180, parte 1 da
+ * unificação das etiquetas no contato). Só na RESPOSTA de leitura: `LEAD_COLS`
+ * segue `*`, porque o PATCH, a cópia e a criação leem a coluna crua para
+ * GRAVAR. O contato é lido pela organização do contexto (o MCP usa o client
+ * service-role).
+ */
+async function comEtiquetasEfetivas(
+  supabase: SB,
+  ctx: HandlerCtx,
+  linhas: Array<Record<string, unknown>>,
+): Promise<Array<Record<string, unknown>>> {
+  const ids = [
+    ...new Set(linhas.map((l) => l.contact_id).filter((c): c is string => typeof c === "string" && c !== "")),
+  ];
+  const porContato = new Map<string, string[]>();
+  if (ids.length > 0) {
+    const { data, error } = await supabase
+      .from("contacts")
+      .select("id, tags")
+      .eq("organization_id", ctx.organization_id)
+      .in("id", ids);
+    if (error) throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+    for (const c of (data ?? []) as Array<{ id: string; tags: string[] | null }>) {
+      if (Array.isArray(c.tags)) porContato.set(c.id, c.tags);
+    }
+  }
+  return linhas.map((l) => ({
+    ...l,
+    tags: etiquetasEfetivas(
+      typeof l.contact_id === "string" ? (porContato.get(l.contact_id) ?? null) : null,
+      Array.isArray(l.tags) ? (l.tags as string[]) : null,
+    ),
+  }));
+}
+
 async function contatoDaOrgOrThrow(supabase: SB, ctx: HandlerCtx, contactId: string): Promise<void> {
   const { data: contato, error: contatoErr } = await supabase
     .from("contacts")
@@ -477,7 +515,8 @@ export async function listLeadsHandler(
     hasMore && last
       ? encLeadCursor({ created_at: String(last.created_at), id: String(last.id) })
       : null;
-  return { leads: page.map(ocultarProvaMetaNaResposta), cursor, has_more: hasMore };
+  const comEtiquetas = await comEtiquetasEfetivas(supabase, ctx, page);
+  return { leads: comEtiquetas.map(ocultarProvaMetaNaResposta), cursor, has_more: hasMore };
 }
 
 // ---------------------------------------------------------------------------
@@ -681,7 +720,8 @@ export async function getLeadHandler(
       traduzir("Lead não encontrado.", ctx.idioma ?? "pt-BR"),
     );
   }
-  return ocultarProvaMetaNaResposta(data as Record<string, unknown>);
+  const [comEtiquetas] = await comEtiquetasEfetivas(supabase, ctx, [data as Record<string, unknown>]);
+  return ocultarProvaMetaNaResposta(comEtiquetas!);
 }
 
 // ---------------------------------------------------------------------------

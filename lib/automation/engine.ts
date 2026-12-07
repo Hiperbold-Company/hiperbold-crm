@@ -1,4 +1,5 @@
 import { COLUNAS_DO_CONTATO_SEM_CPF } from "@/lib/contacts/colunas";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import type { ServiceBoundary } from "@/lib/atendimento/fronteira";
 /**
  * Motor de regras: consome eventos-gatilho do event_log e executa as
@@ -117,6 +118,7 @@ export async function buildContext(admin: SupabaseClient, row: EventRow): Promis
       : { data: null };
     if (lead) {
       context.lead = ocultarProvaMetaNaResposta(lead as Record<string, unknown>);
+      let tagsDoContato: unknown = null;
       if (lead.contact_id) {
         const { data: contact } = await admin
           .from("contacts")
@@ -124,8 +126,24 @@ export async function buildContext(admin: SupabaseClient, row: EventRow): Promis
           .eq("id", lead.contact_id)
           .eq("organization_id", org)
           .maybeSingle();
-        if (contact) context.contact = contact;
+        if (contact) {
+          context.contact = contact;
+          tagsDoContato = (contact as { tags?: unknown }).tags;
+        }
       }
+      // Etiquetas EFETIVAS (migration 1180, parte 1 da unificação no contato):
+      // `lead.tags` do contexto é a soma das do contato e das do negócio,
+      // normalizada — condição e template enxergam as duas caixas. Só leitura:
+      // a ação add_tag grava pela função do banco, nunca a partir desta lista.
+      // `tags_do_negocio` guarda a coluna crua: é dela que a transferência de
+      // funil (`create_or_move_lead`) copia, para não gravar as do contato no
+      // card novo. Fora da projeção do webhook (LEAD_PUBLIC_FIELDS).
+      const tagsCruas = Array.isArray((lead as { tags?: unknown }).tags) ? ((lead as { tags: string[] }).tags) : [];
+      (context.lead as Record<string, unknown>).tags_do_negocio = tagsCruas;
+      (context.lead as Record<string, unknown>).tags = etiquetasEfetivas(
+        Array.isArray(tagsDoContato) ? (tagsDoContato as string[]) : null,
+        tagsCruas,
+      );
       // O rótulo das opções (#3605): o card guarda `paris-franca`, e é a
       // DEFINIÇÃO do funil que diz o que o cliente deve ler. Vai no contexto
       // porque quem renderiza (`lib/automation/template.ts`) é função pura — e

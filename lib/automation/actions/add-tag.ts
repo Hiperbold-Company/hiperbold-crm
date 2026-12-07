@@ -63,6 +63,7 @@
  */
 import { originFromAutomationEvent } from "@/lib/atendimento/origem-automacao";
 import { registerAction } from "@/lib/automation/actions";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 
 type Destino = "card" | "contato";
@@ -156,7 +157,16 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
   const added = lista(retorno.adicionadas);
 
   // A foto do contexto carrega o que o banco devolveu como gravado.
-  if (target.foto) target.foto.tags = merged;
+  // No negócio, `lead.tags` do contexto é a lista EFETIVA (contato + negócio,
+  // migration 1180): a foto soma as do contato ao que o banco gravou no negócio,
+  // e a etiqueta posta no contato também passa a valer para o negócio do contexto.
+  if (target.table === "crm_leads" && target.foto) {
+    (target.foto as { tags_do_negocio?: string[] }).tags_do_negocio = merged;
+    target.foto.tags = etiquetasEfetivas(contact?.tags, merged);
+  } else if (target.foto) {
+    target.foto.tags = merged;
+  }
+  if (target.table === "contacts" && lead) lead.tags = etiquetasEfetivas(merged, lead.tags);
 
   // Já tinha todas: não houve escrita (a função devolve `adicionadas` vazio sem
   // tocar na linha) e não há evento a anunciar.

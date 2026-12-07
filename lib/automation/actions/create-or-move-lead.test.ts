@@ -350,7 +350,9 @@ describe("create_or_move_lead — o contexto publicado é a linha inteira", () =
 
     const publicado = (ctxPublicado?.context.lead ?? {}) as Record<string, unknown>;
     expect(publicado.id).toBe("lead-1");
-    expect(publicado.tags).toEqual(["Meta_ads"]);
+    // A etiqueta sobrevive na lista EFETIVA do contexto (contato + negócio,
+    // normalizada — migration 1180), como o motor a monta em `buildContext`.
+    expect(publicado.tags).toEqual(["meta_ads"]);
     expect(publicado.title).toBe("Fulano");
   });
 

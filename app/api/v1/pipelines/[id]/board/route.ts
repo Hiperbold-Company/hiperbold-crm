@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
 import { fail, ok, falhaInterna } from "@/lib/api/wrappers";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { requireRole } from "@/lib/auth/require-role";
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import {
@@ -381,7 +382,17 @@ async function withMarcadoresDoContato(
   const contactIds = [
     ...new Set(leadsDoQuadro.map((l) => l.contact_id).filter((c): c is string => !!c)),
   ];
-  if (contactIds.length === 0) return { leads: leadsDoQuadro, error: null };
+  // Sem contato nenhum: a lista efetiva é só a do negócio, normalizada.
+  if (contactIds.length === 0) {
+    return {
+      leads: leadsDoQuadro.map((lead) => ({
+        ...lead,
+        tags: etiquetasEfetivas(null, lead.tags ?? []),
+        tags_do_negocio: lead.tags ?? [],
+      })),
+      error: null,
+    };
+  }
 
   const { data, error } = await buscaEmLotes(contactIds, (lote) =>
     supabase
@@ -400,12 +411,18 @@ async function withMarcadoresDoContato(
     const tags = row.tags ?? [];
     if (tags.length > 0) porContato.set(row.id, tags);
   }
-  if (porContato.size === 0) return { leads, error: null };
 
+  // `tags` vira a lista EFETIVA (contato + negócio, normalizada — migration
+  // 1180); `tags_do_negocio` guarda a coluna crua para quem EDITA a etiqueta
+  // do negócio (o editor grava a lista inteira em `crm_leads.tags`).
   return {
     leads: leads.map((lead) => {
       const contact_tags = lead.contact_id ? porContato.get(lead.contact_id) : undefined;
-      return contact_tags ? { ...lead, contact_tags } : lead;
+      const tags_do_negocio = lead.tags ?? [];
+      const tags = etiquetasEfetivas(contact_tags ?? null, tags_do_negocio);
+      return contact_tags
+        ? { ...lead, tags, tags_do_negocio, contact_tags }
+        : { ...lead, tags, tags_do_negocio };
     }),
     error: null,
   };

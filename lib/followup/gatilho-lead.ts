@@ -26,6 +26,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
 import { normalizarTag } from "@/lib/contacts/tag-normalizada";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { flowGraphSchema } from "./graph-schema";
 import { triggerConfigSchema } from "./api-schemas";
 import {
@@ -293,10 +294,24 @@ export function createSupabaseGatilhoLeadDb(admin: SupabaseClient): GatilhoLeadD
       if (error) throw new Error(error.message);
       if (!data) return null;
       const linha = data as { contact_id: string | null; pipeline_id: string | null; tags: string[] | null };
+      // Etiquetas EFETIVAS (contato + negócio, normalizadas — migration 1180):
+      // o contato é lido pela MESMA organização do negócio.
+      let tagsDoContato: string[] | null = null;
+      if (linha.contact_id) {
+        const { data: contato, error: erroContato } = await admin
+          .from("contacts")
+          .select("tags")
+          .eq("id", linha.contact_id)
+          .eq("organization_id", orgId)
+          .maybeSingle();
+        if (erroContato) throw new Error(erroContato.message);
+        const t = (contato as { tags?: unknown } | null)?.tags;
+        tagsDoContato = Array.isArray(t) ? (t as string[]) : null;
+      }
       return {
         contactId: linha.contact_id ?? null,
         pipelineId: linha.pipeline_id ?? null,
-        tags: Array.isArray(linha.tags) ? linha.tags : [],
+        tags: etiquetasEfetivas(tagsDoContato, Array.isArray(linha.tags) ? linha.tags : null),
       };
     },
 

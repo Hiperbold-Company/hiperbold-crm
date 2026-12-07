@@ -14,6 +14,7 @@
  */
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
+import { normalizarTag } from "@/lib/contacts/tag-normalizada";
 import {
   automacaoTriggerConfigSchema,
   normalizarParaPalavraChave,
@@ -387,12 +388,14 @@ export function palavraChaveCasa(
 }
 
 /**
- * Tag compara por `trim` + minúsculas, NÃO pela normalização da palavra-chave:
+ * Tag compara por `trim` + minúsculas + corte em 40, NÃO pela normalização da palavra-chave:
  * tag é rótulo exato ("pós-venda" e "pos venda" são tags diferentes no CRM),
  * só a caixa e as bordas não contam.
  */
 export function mesmaTag(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
+  // `normalizarTag` (aparar, minúsculas, cortar em 40) nos dois lados: a
+  // etiqueta gravada é cortada em 40, e a configurada mais longa tem de casar.
+  return normalizarTag(a) === normalizarTag(b);
 }
 
 /**

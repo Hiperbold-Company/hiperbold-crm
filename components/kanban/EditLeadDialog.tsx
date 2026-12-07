@@ -273,7 +273,7 @@ export function EditLeadDialog({ open, onOpenChange, lead, pipelineId }: Props) 
               entityId={lead.id}
               pipelineId={pipelineId}
               orgId={org?.orgId ?? ""}
-              tags={lead.tags ?? []}
+              tags={lead.tags_do_negocio ?? lead.tags ?? []}
             />
           </div>
 

@@ -9,7 +9,9 @@
  * Tag do negócio (`tag`, migration 1057): a mesma régua `lower(btrim)` dos
  * cartões. O PostgREST não compara assim dentro de array, então a rota pede ao
  * banco as grafias gravadas que a tag alcança (`fn_desempenho_grafias_da_tag`,
- * INVOKER) e filtra `tags && grafias`. Nenhuma grafia = página vazia.
+ * INVOKER); nenhuma grafia = página vazia. O filtro é pelo campo calculado
+ * `tags_efetivas` (negócio + contato, migration 1180), e a coluna `tags` da
+ * resposta também sai dele.
  *
  * Leitura com o client da SESSÃO: a RLS de crm_leads escopa o atendente aos
  * negócios que ele já vê; `organization_id` filtrado também, da sessão.
@@ -20,6 +22,7 @@ import { z } from "zod";
 
 import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { normalizarTag } from "@/lib/contacts/tag-normalizada";
 import {
   TIPOS_DA_LISTA,
   diasEntre,
@@ -93,13 +96,18 @@ export async function GET(req: NextRequest): Promise<Response> {
   let q = supabase
     .from("crm_leads")
     .select(
-      "id, title, status, value_cents, currency, tags, created_at, closed_at, stage_changed_at, owner_user_id, pipeline_id, stage_id, contato:contacts!crm_leads_contact_id_fkey(display_name, name), etapa:crm_stages!crm_leads_stage_id_fkey(name)",
+      "id, title, status, value_cents, currency, tags:tags_efetivas, created_at, closed_at, stage_changed_at, owner_user_id, pipeline_id, stage_id, contato:contacts!crm_leads_contact_id_fkey(display_name, name), etapa:crm_stages!crm_leads_stage_id_fkey(name)",
       { count: "exact" },
     )
     .eq("organization_id", pedido.orgId);
   if (pedido.pipelineId) q = q.eq("pipeline_id", pedido.pipelineId);
   if (pedido.ownerUserId) q = q.eq("owner_user_id", pedido.ownerUserId);
-  if (grafias) q = q.filter("tags", "ov", literalDeArrayDoPostgres(grafias));
+  // 1180: o filtro é pelas etiquetas EFETIVAS (negócio + contato), já
+  // normalizadas no banco — a MESMA soma dos cartões. As grafias só dizem se
+  // há o que listar.
+  if (grafias && pedido.tag) {
+    q = q.filter("tags_efetivas", "cs", literalDeArrayDoPostgres([normalizarTag(pedido.tag)]));
+  }
 
   switch (tipo) {
     case "criados":

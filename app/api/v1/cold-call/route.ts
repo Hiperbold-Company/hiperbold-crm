@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
@@ -108,7 +109,7 @@ export async function GET(): Promise<Response> {
       emLotes(idsDeContato, (lote) =>
         supabase
           .from("contacts")
-          .select("id, name, display_name, phone_number, email, street, number, district, city, state, avatar_storage_path, is_anonymized, is_blocked, is_personal")
+          .select("id, name, display_name, phone_number, email, street, number, district, city, state, avatar_storage_path, is_anonymized, is_blocked, is_personal, tags")
           .eq("organization_id", orgId)
           .in("id", lote),
       ),
@@ -168,7 +169,8 @@ export async function GET(): Promise<Response> {
             id: l.id,
             titulo: l.title,
             descricao: l.description,
-            tags: l.tags ?? [],
+            // Etiquetas EFETIVAS (contato + negócio, normalizadas — migration 1180).
+            tags: etiquetasEfetivas((contato as { tags?: string[] | null } | undefined)?.tags ?? null, l.tags ?? null),
             contato_id: l.contact_id,
             contato_nome: nomeDoContato(contato),
             tem_foto: Boolean(contato?.avatar_storage_path && !contato.is_anonymized),
