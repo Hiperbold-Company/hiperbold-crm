@@ -267,8 +267,8 @@ describe("2. compilar um módulo declarativo protege só as próprias tabelas", 
 describe("3. TRUNCATE, REFERENCES e TRIGGER fora de anon e authenticated", () => {
   it("as tabelas de Honorários, Financeiro e Cadências nascem sem eles; catalog_products também está sem", async () => {
     await naTransacao(async (c) => {
-      for (const m of ["honorarios", "financeiro", "cadencias"]) await instalar(c, m);
-      const todas = [...HONORARIOS, ...FINANCEIRO, ...CADENCIAS, "catalog_products"];
+      for (const m of ["honorarios", "financeiro", "cadencias", "catalogo_por_feed"]) await instalar(c, m);
+      const todas = [...HONORARIOS, ...FINANCEIRO, ...CADENCIAS, "catalog_feed_sources", "catalog_products"];
       const existentes = (
         await c.query<{ relname: string }>(
           `select relname from pg_class where relnamespace = 'public'::regnamespace and relname = any($1::text[])`,

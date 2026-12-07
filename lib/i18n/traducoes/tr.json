@@ -12730,5 +12730,18 @@
   "Com imagem, o texto vira legenda e vai até 1024 caracteres.": "Görsel varken metin alt yazı olur ve en fazla 1024 karakter olabilir.",
   "{n} de {teto}": "{n} / {teto}",
   "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": "Bu kişinin verileriyle görsel alt yazısı 1024 karakteri aşıyor",
-  "A imagem desta campanha não está mais disponível.": "Bu kampanyanın görseli artık mevcut değil."
+  "A imagem desta campanha não está mais disponível.": "Bu kampanyanın görseli artık mevcut değil.",
+  "A OpenAI pode sugerir “{nome}” no campo “Nome”. Se quiser outro nome, troque no próprio campo antes de continuar.": "OpenAI, “Ad” alanında “{nome}” önerebilir. Başka bir ad istiyorsanız, devam etmeden önce bu alanda değiştirin.",
+  "Não foi possível verificar os contatos já existentes agora. Nada foi importado — tente novamente em instantes.": "Mevcut kişiler şu anda kontrol edilemedi. Hiçbir şey içe aktarılmadı — birazdan tekrar deneyin.",
+  "Abrir a conversa no meu número": "Konuşmayı kendi numaramda aç",
+  "Assumir e abrir no meu número": "Devral ve kendi numaramda aç",
+  "Responda ao cliente pelo seu número.": "Müşteriye kendi numaranızdan yanıt verin.",
+  "Continuar pelo meu número": "Kendi numaramdan devam et",
+  "Desligar o feed?": "Feed kapatılsın mı?",
+  "O endereço do feed é apagado e o catálogo para de sincronizar. Os produtos que vieram do feed continuam como estão.": "Feed adresi silinir ve katalog senkronizasyonu durur. Feed'den gelen ürünler olduğu gibi kalır.",
+  "Desligar feed": "Feed'i kapat",
+  "Feed desligado.": "Feed kapatıldı.",
+  "o feed passa de {n} itens — divida o catálogo ou fale com o suporte": "feed {n} öğeyi aşıyor — kataloğu bölün veya destekle iletişime geçin",
+  "o nome do produto passa de {n} caracteres": "ürün adı {n} karakteri aşıyor",
+  "a descrição do produto passa de {n} caracteres": "ürün açıklaması {n} karakteri aşıyor"
 }

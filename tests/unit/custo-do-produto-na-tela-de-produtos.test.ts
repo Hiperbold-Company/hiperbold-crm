@@ -20,6 +20,12 @@ const auth = vi.hoisted(() => ({
 }));
 
 const exigirProvaDeMfa = vi.fn(async () => undefined);
+// O catálogo por feed (migration 1140) pergunta ao client de serviço se o módulo está instalado
+// (`modulos_instalados`, não o catálogo). Aqui ele fica fora: este arquivo mede o custo.
+vi.mock("@/lib/catalogo/modulo-do-feed", () => ({
+  catalogoPorFeedInstalado: vi.fn(async () => false),
+  catalogoPorFeedLigado: vi.fn(async () => false),
+}));
 vi.mock("@/lib/auth/server", () => ({
   exigirProvaDeMfa: (...a: unknown[]) => exigirProvaDeMfa(...(a as [])),
   requireAuth: vi.fn(async () => auth.user),

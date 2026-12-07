@@ -394,6 +394,17 @@ describe("avisoDeConexaoAlheia — o aviso do Chat", () => {
     expect(avisoDeConexaoAlheia([], "da-ingrid")).toBe(false);
     expect(avisoDeConexaoAlheia(undefined, "da-ingrid")).toBe(false);
   });
+
+  it("⭐ sem número próprio, conversa no número de OUTRA pessoa (com responsáveis) → avisa (decisão de 03/12)", () => {
+    // O corretor sem número responde pelo número da SDR: a tela diz por qual número sai.
+    expect(avisoDeConexaoAlheia([], "da-sdr", ["da-sdr"])).toBe(true);
+    expect(avisoDeConexaoAlheia(undefined, "da-sdr", ["da-sdr"])).toBe(true);
+  });
+
+  it("sem número próprio, número geral (sem responsáveis) → não avisa (seria ruído em toda conversa)", () => {
+    expect(avisoDeConexaoAlheia([], "geral", ["da-sdr"])).toBe(false);
+    expect(avisoDeConexaoAlheia([], "geral", undefined)).toBe(false);
+  });
 });
 
 // ─── 2. a leitura e a guarda, sobre o banco em memória ─────────────────────

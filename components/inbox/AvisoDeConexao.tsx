@@ -1,7 +1,11 @@
 "use client";
+import { Button } from "@/components/ui/button";
 import { useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { useT } from "@/hooks/i18n/useT";
+import { useContinuarPorOutroNumero } from "@/hooks/inbox/useContinuarPorOutroNumero";
 import { useMinhasConexoes } from "@/hooks/inbox/useMinhasConexoes";
+import { useOndeResponder } from "@/hooks/inbox/useOndeResponder";
+import { modeloDaContinua } from "@/lib/channels/numero-do-atendente";
 import {
   MENSAGEM_CONEXAO_PROPRIA_OBRIGATORIA,
   avisoDeConexaoAlheia,
@@ -11,6 +15,7 @@ import {
 } from "@/lib/inbox/conexao-ao-abrir";
 
 interface ConversaDoAviso {
+  id?: string;
   channel_session_id: string | null | undefined;
   status?: string | null;
   assigned_to_user_id?: string | null;
@@ -51,33 +56,104 @@ export function useBloqueioPelaConexao(
  *
  * Responder a conversa existente continua pela conexão DELA (uma atendente
  * cobre a outra); o aviso só torna visível o número que o cliente vai ver.
- * Quem não tem conexão vinculada não vê aviso nenhum. Quando o modo "só a
+ * Quem não tem conexão vinculada só vê o aviso no número de outra pessoa. Quando o modo "só a
  * conexão própria" trava a resposta, o motivo aparece aqui no lugar.
  */
 export function AvisoDeConexao({
   conversa,
   userId,
+  contactId,
+  onAbrirConversa,
 }: {
   conversa: ConversaDoAviso;
   userId: string | null | undefined;
+  /** O contato da conversa — sem ele não há para onde continuar. */
+  contactId?: string | null;
+  /** Seleciona a conversa no Chat (a que continua, ou a aberta no meu número). */
+  onAbrirConversa?: (id: string) => void;
 }) {
   const t = useT();
   const minhas = useMinhasConexoes();
   const { data: sessoes } = useChannelSessions();
   const bloqueio = useBloqueioPelaConexao(conversa, userId);
+  // QUEBRA 2: a caixa travou e eu tenho número próprio conectado — o servidor
+  // recusaria o envio apontando a conversa que continua no meu número, mas a
+  // tela nunca chega a enviar. Pergunta antes, pela mesma regra.
+  const perguntar = !!bloqueio && !!minhas?.minha_conexao?.conectada && !!conversa.id && !!contactId;
+  const { data: onde } = useOndeResponder(conversa.id ?? "", perguntar);
+  const continuar = useContinuarPorOutroNumero();
 
   if (bloqueio) {
+    const continuarPor = (channelSessionId: string | null | undefined) => {
+      if (!contactId || !channelSessionId) return;
+      continuar.mutate(
+        { contact_id: contactId, channel_session_id: channelSessionId },
+        { onSuccess: (id) => onAbrirConversa?.(id) },
+      );
+    };
+    const continua = perguntar ? onde?.continua : null;
+    const meuNumero = perguntar && !continua ? onde?.meu_numero : null;
     return (
-      <p
-        role="status"
-        data-testid="aviso-de-conexao-bloqueio"
-        className="border-t border-border bg-warning-bg px-4 py-1.5 text-xs text-foreground"
-      >
-        {bloqueio}
-      </p>
+      <>
+        <p
+          role="status"
+          data-testid="aviso-de-conexao-bloqueio"
+          className="border-t border-border bg-warning-bg px-4 py-1.5 text-xs text-foreground"
+        >
+          {bloqueio}
+        </p>
+        {(continua || meuNumero) && (
+          <div
+            role="status"
+            data-testid="onde-responder"
+            className="mx-4 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-warning/40 bg-warning-bg px-3 py-2 text-xs"
+          >
+            {continua ? (
+              <>
+                <span>{t(modeloDaContinua(continua)).replace("{nome}", continua.nome ?? "")}</span>
+                {/* Só a conversa no MEU número tem botão: a de colega não se toma. */}
+                {continua.propria && continua.channel_session_id && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    data-testid="btn-abrir-conversa-que-continua"
+                    disabled={continuar.isPending}
+                    onClick={() => continuarPor(continua.channel_session_id)}
+                  >
+                    {/* Sem dono (a IA atende): o clique assume e cala a IA, como o Assumir. */}
+                    {continua.nome === null
+                      ? t("Assumir e abrir no meu número")
+                      : t("Abrir a conversa no meu número")}
+                  </Button>
+                )}
+              </>
+            ) : (
+              <>
+                <span>{t("Responda ao cliente pelo seu número.")}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  data-testid="btn-continuar-pelo-meu-numero"
+                  disabled={continuar.isPending}
+                  onClick={() => continuarPor(meuNumero?.channel_session_id)}
+                >
+                  {t("Continuar pelo meu número")}
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+      </>
     );
   }
-  if (!avisoDeConexaoAlheia(minhas?.minhas_conexoes_ids, conversa.channel_session_id)) return null;
+  if (
+    !avisoDeConexaoAlheia(
+      minhas?.minhas_conexoes_ids,
+      conversa.channel_session_id,
+      minhas?.conexoes_com_responsavel_ids,
+    )
+  )
+    return null;
   const sessao = sessoes?.find((s) => s.id === conversa.channel_session_id);
   if (!sessao) return null;
   const nome = t(nomeDaConexao(sessao));

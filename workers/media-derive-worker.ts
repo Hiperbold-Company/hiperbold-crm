@@ -22,6 +22,7 @@ import {
 import { normalizarChaveDeOrcamento } from "@/lib/agent-engine/edge/llm/orcamento";
 import { chaveDeOrcamentoDaInstalacao } from "@/lib/instalacao/comportamento";
 import {
+  LlmNotConfiguredError,
   resolveOrgLlmConfig,
   type LlmEdgeConfig,
   type OrgLlmConfig,
@@ -42,6 +43,7 @@ import {
 } from "@/lib/messaging/media/escada-de-transcricao";
 import { TranscriptionTooLargeError, type TranscriptionProvider } from "@/lib/messaging/media/transcription";
 import { transcreverAudiosLigado } from "@/lib/schemas/settings";
+import { ehOperante } from "@/lib/organizacao/operante";
 import { isMediaPathOfOrg } from "@/lib/messaging/media/upload-validation";
 import { logger } from "@/lib/logger";
 import { validarParProvedorModelo } from "@/lib/ai/par-provedor-modelo";
@@ -239,10 +241,17 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
   if (msg.type === "audio" || msg.type === "video") {
     const { data: org, error: erroDaOrg } = await admin
       .from("organizations")
-      .select("settings")
+      .select("settings, status")
       .eq("id", msg.organization_id)
       .maybeSingle();
     if (erroDaOrg) return { consumer_key, status: "error", detail: "transcription_setting_read_failed" };
+    // D-091 sem depender do resolvedor: com `llm` nulo a barreira de baixo não vê o status, então
+    // a organização suspensa ou arquivada é recusada aqui, na leitura que áudio e vídeo já fazem.
+    // Como na barreira de baixo, só um status EXPLÍCITO que não opera recusa.
+    const statusDaOrg = (org as { status?: unknown } | null)?.status;
+    if (typeof statusDaOrg === "string" && !ehOperante(statusDaOrg)) {
+      return markSkipped("organizacao_inativa");
+    }
     transcreverFala = transcreverAudiosLigado((org as { settings?: unknown } | null)?.settings);
     if (msg.type === "audio" && !transcreverFala) {
       return markSkipped("transcricao_desligada");
@@ -410,14 +419,30 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     }
 
     if (!llm) {
-      llm = await resolveOrgLlmConfig(derivePool(), llmCfg, row.organization_id);
+      try {
+        llm = await resolveOrgLlmConfig(derivePool(), llmCfg, row.organization_id);
+      } catch (err) {
+        // Só a FALTA de credencial deixa áudio e vídeo seguirem com `llm`
+        // nulo: o serviço de transcrição da instalação (degrau 1) não precisa
+        // de chave de IA. Erro passageiro (banco fora, org inexistente) sobe e
+        // vira nova tentativa, como antes.
+        if (!(err instanceof LlmNotConfiguredError) || (msg.type !== "audio" && msg.type !== "video")) {
+          throw err;
+        }
+        logger.warn("[media-derive] org sem credencial LLM utilizavel, mas midia e audio/video; prosseguindo para escada de transcricao", {
+          organization_id: row.organization_id,
+          media_type: msg.type,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        llm = null;
+      }
     }
 
     // D-091: este worker chama o resolvedor FORA do `runModelCall`, então a barreira de organização
     // suspensa ou arquivada precisa estar aqui também (visão e transcrição gastam IA). O status vem
     // na mesma leitura da config (zero consulta a mais); só um status explícito diferente de
     // `active` barra, e leitura que falha lança lá em cima e cai no catch (fecha, como no seam).
-    if (typeof llm.statusDaOrg === "string" && llm.statusDaOrg !== "active") {
+    if (typeof llm?.statusDaOrg === "string" && llm.statusDaOrg !== "active") {
       logger.warn("[media-derive] derivação recusada: organização não está ativa (D-091)", {
         organization_id: row.organization_id,
         status: llm.statusDaOrg,
@@ -575,14 +600,14 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     // escolheu a chave. Até aqui ela era deduzida comparando o plaintext com as
     // chaves do `.env` — uma segunda cópia da escada, que o chat não tinha e que
     // divergiria no primeiro degrau novo.
-    const chaveEhDaInstalacao = llm.origemDaChave === "chave_da_instalacao";
+    const chaveEhDaInstalacao = llm?.origemDaChave === "chave_da_instalacao";
 
     // Freio de custo: na chave da instalação só rodam os modelos de
     // `MODELOS_DA_INSTALACAO` (a visão também gasta dos tokens do plano). Fora da
     // lista usa o padrão; chave própria da empresa passa intacta.
     // A chave da instalação sai pela OpenRouter, que só entende o id com fabricante: o id puro do
     // catálogo de um provedor direto ganha o prefixo do provedor pedido antes do freio.
-    if (chaveEhDaInstalacao && llm.defaultModel) {
+    if (llm && chaveEhDaInstalacao && llm.defaultModel) {
       const permitido = await modeloPermitidoNaChave({
         organizationId: row.organization_id,
         origemDaChave: llm.origemDaChave,
@@ -794,7 +819,7 @@ async function lerBindingDoPonto(
 }
 
 function buildDeriveDeps(
-  llm: Pick<OrgLlmConfig, "provider" | "apiKey" | "defaultModel" | "orcamento" | "orcamentoIndisponivelPorque" | "origemDaChave">,
+  llm: Pick<OrgLlmConfig, "provider" | "apiKey" | "defaultModel" | "orcamento" | "orcamentoIndisponivelPorque" | "origemDaChave"> | null,
   decisao: DecisaoDeTranscricao,
   orgId: string,
   admin: ReturnType<typeof createAdminClient>,
@@ -824,6 +849,7 @@ function buildDeriveDeps(
   // torna o helper uma armadilha que só aparece no CI. O que precisava ser único
   // é a REGRA, e ela é: `visaoEmVigor` decide, aqui e em `media-parts.ts`.
   const catalogo = async (): Promise<boolean | null> => {
+    if (!llm) return null;
     const { data } = await admin
       .from("ai_models")
       .select("supports_vision")
@@ -848,6 +874,7 @@ function buildDeriveDeps(
     model: string;
     origem: string;
   }): Promise<boolean> => {
+    if (!llm) return false;
     try {
       await aplicarOrcamento({
         db: derivePool(),
@@ -880,6 +907,10 @@ function buildDeriveDeps(
     }
   };
   const describeImage: DeriveDeps["describeImage"] = async (buffer, mime) => {
+    // Sem credencial só chega aqui o quadro de um VÍDEO (imagem sem chave
+    // para antes, no resolvedor): vazio tira o quadro do texto e fica a
+    // transcrição, em vez de N marcadores de "não consegui interpretar".
+    if (!llm) return "";
     // ⚠️ A resposta é resolvida AQUI, não na montagem das deps, porque num
     // roteador ela depende do catálogo e a consulta é assíncrona. Antes disto
     // a pergunta ia direto ao registro, que num roteador responde pelo prefixo
