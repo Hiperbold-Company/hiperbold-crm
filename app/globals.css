@@ -12642,6 +12642,16 @@
 [data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] [data-slot="button"]:disabled {
   opacity: 0.5;
 }
+/* "Trocar plano" fica no azul da ação, não no violeta: a regra do botão do
+   cabeçalho (`:is(div, header):has(h1)`) alcança o card inteiro e o pintava
+   com `--plat`. O prefixo `conteudo` vence a especificidade dela (0,5,0 > 0,4,2). */
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] [data-rd-plataforma="cobranca"] [data-slot="button"][data-variant="primary"] {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] [data-rd-plataforma="cobranca"] [data-slot="button"][data-variant="primary"]:hover {
+  background: var(--color-accent-hover);
+}
 @container cobranca (max-width: 639px) {
   [data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
