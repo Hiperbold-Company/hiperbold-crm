@@ -12765,5 +12765,6 @@
   "Dados públicos; podem ter mudado.": "Herkese açık veriler; değişmiş olabilir.",
   "Ver mais": "Daha fazla göster",
   "Ver menos": "Daha az göster",
-  "Muitas buscas na última hora. Tente de novo mais tarde.": "Son bir saatte çok fazla arama yapıldı. Daha sonra tekrar deneyin."
+  "Muitas buscas na última hora. Tente de novo mais tarde.": "Son bir saatte çok fazla arama yapıldı. Daha sonra tekrar deneyin.",
+  "Muitas buscas na última hora. Tente de novo em {n} min.": "Son bir saatte çok fazla arama yapıldı. {n} dk sonra tekrar deneyin."
 }

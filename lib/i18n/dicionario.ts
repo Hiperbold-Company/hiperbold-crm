@@ -30847,6 +30847,9 @@ export const DICIONARIO: Traducoes = {
   "Muitas buscas na última hora. Tente de novo mais tarde.": {
     es: "Demasiadas búsquedas en la última hora. Inténtelo de nuevo más tarde.",
   },
+  "Muitas buscas na última hora. Tente de novo em {n} min.": {
+    es: "Demasiadas búsquedas en la última hora. Inténtelo de nuevo en {n} min.",
+  },
   "A empresa atingiu o limite de buscas de hoje. Tente amanhã.": {
     es: "La empresa alcanzó el límite de búsquedas de hoy. Inténtelo mañana.",
   },

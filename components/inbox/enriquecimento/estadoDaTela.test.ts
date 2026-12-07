@@ -89,6 +89,13 @@ describe("estadoDaTela", () => {
     expect(estadoDaTela(base({ erroDaBusca: { codigo: "limite_hora" } })).tipo).toBe("limite_hora");
   });
 
+  it("limite por hora: minutos arredondados para cima; sem prazo, null", () => {
+    expect(estadoDaTela(base({ erroDaBusca: { codigo: "limite_hora" } }))).toEqual({ tipo: "limite_hora", minutos: null });
+    expect(estadoDaTela(base({ erroDaBusca: { codigo: "limite_hora", retry_after_segundos: 61 } }))).toEqual({ tipo: "limite_hora", minutos: 2 });
+    expect(estadoDaTela(base({ erroDaBusca: { codigo: "limite_hora", retry_after_segundos: 1 } }))).toEqual({ tipo: "limite_hora", minutos: 1 });
+    expect(estadoDaTela(base({ erroDaBusca: { codigo: "limite_hora", retry_after_segundos: 3600 } }))).toEqual({ tipo: "limite_hora", minutos: 60 });
+  });
+
   it("limite por hora com resultado: mantém o resultado e expõe o erro", () => {
     expect(estadoDaTela(base({ enrichment: dados(), erroDaBusca: { codigo: "limite_hora" } }))).toMatchObject({
       tipo: "resultado",
