@@ -16,6 +16,7 @@ import { useMarcarComoExemplo } from "@/hooks/inbox/useMarcarComoExemplo";
 import { ConversationListItem } from "./ConversationListItem";
 import { EmptyInbox } from "@/components/empty";
 import { EmptyPorFiltro } from "./EmptyPorFiltro";
+import { cn } from "@/lib/utils";
 import { filtrosAuxiliaresAtivos } from "@/lib/inbox/filtros-ativos";
 import type {
   ConversationsFilters,
@@ -209,8 +210,16 @@ export function ConversationList({
 
   return (
     <div className="flex h-full flex-col">
+      {/* A folga do botão flutuante "Nova conversa" (#5465) fica no FIM do
+          conteúdo que rola, e não no contêiner da coluna — lá ela virava uma
+          faixa fixa em branco acima da barra de baixo (#5583). Os 64px somam
+          a área segura do rodapé. No redesign a reserva não se aplica (como
+          antes, quando a coluna a omitia com `rd("lista")` ligado). */}
       <div
-        className="flex-1 overflow-y-auto"
+        className={cn(
+          "flex-1 overflow-y-auto",
+          !rd("lista-itens") && "max-md:pb-[calc(4rem_+_env(safe-area-inset-bottom,0px))]",
+        )}
         data-rd-chat={rd("lista-itens")}
         data-rd-selecao={rd("lista-itens") && (selecionados && selecionados.size > 0 ? "ligada" : "desligada")}
       >
