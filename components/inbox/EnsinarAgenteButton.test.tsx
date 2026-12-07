@@ -112,7 +112,7 @@ describe("EnsinarAgenteButton", () => {
     await user.click(botao);
     const dialogo = await screen.findByRole("alertdialog");
     expect(
-      within(dialogo).getByText(/Retirar a marcação não apaga o que ele já aprendeu/),
+      within(dialogo).getByText(/Retirar a marcação tira do conhecimento o que ele aprendeu/),
     ).toBeTruthy();
 
     await user.click(within(dialogo).getByRole("button", { name: "Retirar a marcação" }));

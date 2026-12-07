@@ -42,6 +42,15 @@ export const CATALOGO_DE_MODULOS: readonly ModuloCatalogo[] = [
     nome: "Cadências de e-mail",
     descricao: "Sequência de e-mails e tarefas para um negócio, com descadastro.",
   },
+  {
+    // Fase 17: a fonte do catálogo por feed nasce só onde o módulo é instalado
+    // (`fn_catalogo_por_feed_provisionar`, migration 1140). Instalado, a seção aparece em Produtos.
+    slug: "catalogo_por_feed",
+    nome: "Catálogo sincronizado por feed",
+    descricao:
+      "O catálogo de Produtos acompanha o feed (JSON ou CSV) que o sistema de estoque da revenda " +
+      "publica: a cada 2 horas cria, atualiza e desativa produtos, sem apagar nenhum.",
+  },
 ];
 
 export function moduloDoCatalogo(slug: string): ModuloCatalogo | undefined {

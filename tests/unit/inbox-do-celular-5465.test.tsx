@@ -237,10 +237,14 @@ describe("o botão de iniciar conversa vira flutuante (#5465)", () => {
     comQuery(<BotaoIniciarConversa />);
     const fab = screen.getByTestId("nova-conversa-no-celular");
     expect(fab.className.split(/\s+/)).toContain("h-11");
-    const fonte = fs.readFileSync(path.join(process.cwd(), "components/inbox/InboxLayout.tsx"), "utf8");
-    expect(fonte).toContain(
-      "max-md:pb-[calc(env(safe-area-inset-bottom)+var(--rodape-ocupado,0px)+1rem+2.75rem)]",
-    );
+    // #5583: a reserva mora no FIM da rolagem (ConversationList), não na
+    // coluna. A grade já desconta o --rodape-ocupado; a reserva de 4rem cobre
+    // o 1rem do `bottom` mais os 2.75rem (h-11) do botão, com folga.
+    const fonte = fs.readFileSync(path.join(process.cwd(), "components/inbox/ConversationList.tsx"), "utf8");
+    expect(fonte).toContain("max-md:pb-[calc(4rem_+_env(safe-area-inset-bottom,0px))]");
+    expect(4).toBeGreaterThanOrEqual(1 + 2.75);
+    const daColuna = fs.readFileSync(path.join(process.cwd(), "components/inbox/InboxLayout.tsx"), "utf8");
+    expect(daColuna).not.toMatch(/max-md:pb-\[calc\(env\(safe-area-inset-bottom\)/);
     const doBotao = fs.readFileSync(path.join(process.cwd(), "components/inbox/PainelIniciarConversa.tsx"), "utf8");
     expect(doBotao).toContain('bottom: "calc(env(safe-area-inset-bottom) + var(--rodape-ocupado, 0px) + 1rem)"');
   });

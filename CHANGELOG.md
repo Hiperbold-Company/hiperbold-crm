@@ -8,6 +8,59 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.11.0] — 2026-12-07
+
+### Adicionado
+
+- **Catálogo sincronizado pelo feed da revenda, como módulo opcional desinstalado de fábrica** Quem administra o servidor pode instalar, em Módulos, o Catálogo sincronizado por feed. Instalado, a tela de Produtos de cada empresa ganha a seção Catálogo por feed: o gerente cola o endereço do feed (JSON ou CSV) que o sistema de estoque da revenda publica, confere o que vai mudar e sincroniza. A partir daí, a cada 2 horas o servidor busca o feed, cria o produto novo, atualiza preço e estoque do que mudou e desativa o que saiu do feed, sem apagar nenhum produto. Um feed vazio, sem nenhum item reconhecível, ou que desativaria mais da metade dos produtos não desativa nada.
+
+  A seção mostra se o catálogo está em dia, a última sincronização e o que ela fez. Quem está abaixo de gerente vê só o domínio do endereço, nunca o caminho com a chave da revenda. Quando a leitura falha três vezes seguidas, abre um aviso na Central, que some sozinho na primeira leitura que der certo. O endereço só é buscado se for público (endereços internos do servidor são recusados), com limite de 8 MB e de 20 segundos.
+
+  Sem o módulo instalado, que é o padrão, nada muda: a seção não aparece, a rota responde como inexistente, a tabela da fonte nem é criada e nenhum feed é buscado. Empresa suspensa ou arquivada não tem o feed buscado. Nenhuma ação é pedida a quem opera a instalação.
+
+  Porte do oficial (#4179, issue #3587, de @webtecnica).
+
+### Corrigido
+
+- **No modo "Só a conexão própria", a caixa travada mostra para onde continuar o atendimento** Quando o atendente com número próprio conectado recebia por transferência uma conversa que ficou no número de outra pessoa (porque o contato já tinha outra conversa no número dele), a caixa de resposta travava com "peça para transferi-la a você" e não havia saída. Agora, abaixo do aviso, a tela mostra a conversa do mesmo contato no número dele, com o botão "Abrir a conversa no meu número", que reabre a conversa encerrada se for preciso. Se essa conversa não tem dono (a IA está atendendo), o botão vira "Assumir e abrir no meu número": o atendente a assume e a IA para de responder, como no botão Assumir. Sem essa conversa, o botão "Continuar pelo meu número" abre o atendimento pelo número próprio. Se a conversa do contato estiver com outro atendente, a tela diz com quem e não oferece botão para tomá-la. E quem não tem número próprio e responde pelo número de outra pessoa passa a ver, acima da caixa, por qual número a mensagem sai. Nada muda na configuração.
+
+- **Inbox no celular sem faixa em branco no fim da lista; retomada da IA com regra única** No celular, a folga do botão flutuante "Nova conversa" passa a ficar no fim da
+  lista que rola e soma a área segura do rodapé, sem deixar uma faixa fixa em
+  branco acima da barra de baixo. A devolução da conversa à IA pela tela passa a
+  usar uma função única para gravar a marca de retomada.
+
+- **Feed do catálogo sem mudança não baixa as fotos de novo e produto sem quantidade no feed não vira "sem estoque"** Na sincronização por feed, o produto que não mudou deixa de ter as fotos baixadas outra vez a cada rodada, e trocar só a capa baixa apenas a foto nova. Produto cujo feed não informa quantidade passa a ser criado sem controle de estoque, em vez de aparecer como sem estoque; quando o feed passa a informar a quantidade (zero inclusive), o controle é ligado. Nenhuma ação é pedida a quem opera a instalação.
+
+- **Nota de voz sem texto duplicado no Inbox e transcrição de áudio sem depender de credencial de IA** A nota de voz da IA mostra o texto uma vez só no balão do Inbox: com a transcrição pronta, o balão deixa de repetir o texto embaixo do bloco "Transcrição", nas notas novas e nas já gravadas (oficial #5502, #5302).
+
+  A transcrição de áudio e vídeo funciona em empresa sem credencial de IA quando a instalação tem serviço de transcrição próprio; antes a mídia parava com erro de credencial. Imagem continua exigindo a credencial, e erro passageiro segue virando nova tentativa (oficial #5611).
+
+- **Cabeçalho do agente de voz no celular, aviso do nome sugerido no login do ChatGPT e coluna Papel no idioma da tela** Na tela de um agente de voz, o nome e os botões «Descartar» e «Salvar» deixam de estourar a largura no celular: com nome comprido, o nome quebra em mais de uma linha e os botões descem para a linha de baixo. No computador, o cabeçalho continua igual (oficial #5648).
+
+  Em IA › Credenciais › Conectar a assinatura do ChatGPT, o painel avisa, logo abaixo do link, qual nome a OpenAI pode sugerir no campo "Nome" e que dá para trocá-lo ali mesmo antes de continuar. O aviso só aparece quando o link leva a sugestão (a primeira conexão da empresa); o nome enviado à OpenAI não mudou (oficial #5463, #5343).
+
+  No painel da plataforma, o detalhe de um usuário mostrava o cabeçalho da coluna de papel em inglês; agora ele segue o idioma da tela, como as colunas vizinhas. Nenhuma permissão ou dado muda (oficial #5579, #5536).
+
+- **Textos da Equipe e dos administradores da plataforma no idioma da tela, e importação grande de planilha sem erro do servidor** Em Equipe › Atendentes, o rótulo "Modo", o cabeçalho "Status" e o aviso de erro da lista passam a seguir o idioma da tela (oficial #5551). O seletor "Modo de roteamento" também mostra as três opções no idioma da tela (oficial #5650). Em Administradores da plataforma, a coluna "Escopo" acompanha o idioma, na tabela e no esqueleto de carregamento (oficial #5550). Em português nada muda.
+
+  Importar uma planilha grande de contatos ou de negócios não falha mais com erro do servidor: a conferência de telefones e e-mails já existentes é feita em partes menores, e o contato recém-criado é removido quando a importação é recusada no meio. Os que já existem continuam contados como repetidos (oficial #5622).
+
+## [2.10.7] — 2026-12-04
+
+### Corrigido
+
+- **A seção de eventos do lead se chama "Histórico" no Chat e no funil, e o Chat ganhou o botão "Registrar evento"** A mesma lista de eventos do lead aparecia como "Atividade" na lateral do Chat e como "Linha do tempo" no negócio do funil. As duas agora se chamam "Histórico", inclusive em Personalizar lateral. Na lateral do Chat, quem tem permissão de registrar evento vê o botão "Registrar evento" acima do Histórico, o mesmo do negócio no funil; o evento entra no negócio aberto na lateral. Nenhuma ação é pedida a quem opera a instalação.
+
+  Na lateral do Chat, trocar de conversa com o resumo do contato novo ainda carregando não deixa mais o Registrar evento e a nova tarefa apontarem para o negócio da conversa anterior.
+
+  No "ensinar o agente", a estrela da lista de conversas só aparece em conversa encerrada (ou já marcada, para poder desmarcar), porque a conversa aberta não pode ser marcada. E o aviso de desmarcar diz o que acontece de fato: o que o agente aprendeu com aquela conversa sai do conhecimento dele.
+
+## [2.10.6] — 2026-12-04
+
+### Corrigido
+
+- **Juntar contatos não perde mais a recusa de marketing, a marca de contato pessoal nem o "sempre atendimento humano"** Ao juntar dois contatos, a recusa de marketing registrada no contato que saía ficava para trás, e o contato que ficava voltava a receber campanha, automação e prospecção. A marca de contato pessoal também se perdia. Agora a recusa de qualquer um dos dois passa para o contato que fica, sem nunca virar consentimento, e o contato continua pessoal, ou só com atendimento humano, se um dos dois era. A data guardada é a da primeira recusa, e a mudança de consentimento entra no registro de auditoria de LGPD. Vale para as junções feitas a partir desta versão. Não é preciso mudar nada para atualizar.
+
 ## [2.10.5] — 2026-12-04
 
 ### Corrigido
@@ -15157,7 +15210,10 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.5...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.11.0...HEAD
+[2.11.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.7...v2.11.0
+[2.10.7]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.6...v2.10.7
+[2.10.6]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.5...v2.10.6
 [2.10.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.4...v2.10.5
 [2.10.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.3...v2.10.4
 [2.10.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.2...v2.10.3

@@ -65,8 +65,9 @@ const ROTA = `/api/v1/conversations/${conversaDeExemplo.conversation.id}/usable-
 const ROTULO_MARCAR = "Usar como exemplo para a IA";
 const ROTULO_DESMARCAR = "Deixar de usar como exemplo";
 
-function comExemplo(usable: boolean): ConversationWithContact {
-  return { ...conversaDeExemplo.conversation, usable_for_rag: usable };
+// Encerrada: só conversa encerrada pode ser marcada, e a lista só mostra a estrela nela.
+function comExemplo(usable: boolean, status = "closed"): ConversationWithContact {
+  return { ...conversaDeExemplo.conversation, status, usable_for_rag: usable } as ConversationWithContact;
 }
 
 /** A linha sozinha, com a ação ligada — como a lista a monta. */
@@ -190,5 +191,17 @@ describe("quem só lê vê o selo e não o controle (#3006)", () => {
     montarLista(comExemplo(true), false);
     expect(screen.queryByTestId(`exemplo-ia-${conversaDeExemplo.conversation.id}`)).toBeNull();
     expect(screen.getByTestId("selo-exemplo-ia")).toHaveTextContent("Exemplo para a IA");
+  });
+});
+
+describe("conversa aberta não oferece a estrela (a rota recusa com 409)", () => {
+  it("aberta e não marcada: sem estrela; aberta e já marcada: estrela para desmarcar", () => {
+    montarLista(comExemplo(false, "open"), true);
+    expect(screen.queryByTestId(`exemplo-ia-${conversaDeExemplo.conversation.id}`)).toBeNull();
+  });
+
+  it("aberta e já marcada mantém a estrela, para poder desmarcar", () => {
+    montarLista(comExemplo(true, "open"), true);
+    expect(screen.getByRole("button", { name: ROTULO_DESMARCAR })).toBeInTheDocument();
   });
 });

@@ -40,6 +40,17 @@ interface Resumo {
   errors: Array<{ linha: number; motivo: string }>;
 }
 
+/**
+ * O gateway da VPS (Kong 2.8.1) responde 414 "URI too long" acima de 8.192 B de
+ * URL. O dublê mede o `in.(…)` como o postgrest-js o codifica e devolve o mesmo
+ * erro — é o que tornava a planilha de 500 linhas um 500 (prova do PR #5617).
+ */
+const TETO_DE_URL = 8192;
+function urlLongaDemais(valores: readonly string[]): boolean {
+  return encodeURIComponent(`in.(${valores.join(",")})`).length > TETO_DE_URL;
+}
+const URI_TOO_LONG = { data: null, error: { message: "URI too long" } };
+
 /** Só as fronteiras externas são dubladas; multipart, CSV e schemas são reais. */
 function banco(opcoes: {
   existentes?: Array<{
@@ -80,7 +91,8 @@ function banco(opcoes: {
       return {
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
-        in: vi.fn(async () => ({ data: [], error: null })),
+        in: vi.fn(async (_coluna: string, valores: string[]) =>
+          urlLongaDemais(valores) ? URI_TOO_LONG : { data: [], error: null }),
       };
     }
     expect(tabela).toBe("contacts");
@@ -90,6 +102,7 @@ function banco(opcoes: {
       is: vi.fn().mockReturnThis(),
       not: vi.fn().mockReturnThis(),
       in: vi.fn(async (coluna: "phone_number" | "email_normalized", valores: string[]) => {
+        if (urlLongaDemais(valores)) return URI_TOO_LONG;
         expect(consulta.eq).toHaveBeenCalledWith("organization_id", ORG);
         const filtroDeMescla = consulta.is.mock.calls.find(([campo]) => campo === "is_merged_into");
         return {
@@ -488,5 +501,65 @@ describe("POST /api/v1/contacts/import — não abre conversa para o lote (#3718
 
     expect(abreConversaAoCriar("importacao_csv")).toBe(false);
     expect(abreConversaAoCriar("manual")).toBe(true);
+  });
+});
+
+describe("POST /api/v1/contacts/import — planilha no teto de linhas (#5617)", () => {
+  it("500 linhas não estouram a URL: cada consulta vai em lotes, com a org e o filtro de mescla", async () => {
+    // Celular BR de 13 dígitos: 2 grafias por número (com e sem o nono), ~1.000
+    // valores num `.in()` único — ~19 KB de URL.
+    const telefone = (i: number) => `+55119${80000000 + i}`;
+    const linhas = Array.from({ length: 500 }, (_, i) => `Pessoa ${i},${telefone(i)},pessoa${i}@example.com`);
+    const db = banco({
+      existentes: [
+        // Gravado SEM o nono dígito: só a variante o reencontra, e ela cai num lote do fim.
+        { phone_number: "+5511" + String(80000000 + 450) }, // sem template: o prefixo de um template contaria como alvo existente na cerca do curso
+        { email_normalized: "pessoa10@example.com" },
+        // Outra organização com o mesmo número: o lote não pode atravessar o tenant.
+        { phone_number: telefone(7), organization_id: "33333333-3333-4333-8333-333333333333" },
+      ],
+    });
+
+    const resumo = await importar(linhas);
+
+    expect(resumo).toEqual({ total_linhas: 500, imported: 498, skipped_duplicates: 2, errors: [] });
+    type Consulta = { in?: { mock: { calls: unknown[][] } }; eq: unknown; is?: unknown };
+    const consultas = db.from.mock.calls
+      .map(([tabela], i) => ({ tabela, c: db.from.mock.results[i]!.value as Consulta }))
+      .filter(({ c }) => (c.in?.mock.calls.length ?? 0) > 0);
+    // telefones + e-mails + extras: mais de uma consulta por lista, nenhuma recusada.
+    expect(consultas.length).toBeGreaterThan(3);
+    for (const { tabela, c } of consultas) {
+      expect(urlLongaDemais(c.in!.mock.calls[0]![1] as string[])).toBe(false);
+      expect(c.eq).toHaveBeenCalledWith("organization_id", ORG);
+      if (tabela === "contacts") expect(c.is).toHaveBeenCalledWith("is_merged_into", null);
+    }
+  });
+});
+
+describe("POST /api/v1/contacts/import — falha na checagem de duplicados", () => {
+  it.each([
+    { caso: "telefone", linha: `Ana,${PHONE},`, coluna: "phone_number" },
+    { caso: "e-mail", linha: "Ana,,ana@example.com", coluna: "email_normalized" },
+  ])("lote de $caso que falha responde 503 e não grava nada", async ({ linha, coluna }) => {
+    const db = banco();
+    const cliente = (await vi.mocked(createClient)()) as unknown as { from: (t: string) => Record<string, unknown> };
+    const fromOriginal = cliente.from;
+    cliente.from = (tabela: string) => {
+      const q = fromOriginal(tabela);
+      if (tabela === "contacts") {
+        q.in = vi.fn(async (c: string) =>
+          c === coluna ? { data: null, error: { message: "fetch failed" } } : { data: [], error: null });
+      }
+      return q;
+    };
+    const form = new FormData();
+    form.set("file", new File([["nome,telefone,email", linha].join("\n")], "contatos.csv", { type: "text/csv" }));
+    const resposta = await POST(new NextRequest("http://localhost/api/v1/contacts/import", { method: "POST", body: form }));
+
+    expect(resposta.status).toBe(503);
+    expect((await resposta.json()).error.code).toBe("unavailable");
+    expect(db.tentativas).toHaveLength(0);
+    expect(db.rpc).not.toHaveBeenCalledWith("emit_event", expect.anything());
   });
 });

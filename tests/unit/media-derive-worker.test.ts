@@ -41,13 +41,17 @@ const avisoAbertoNaCentral: Record<string, unknown> | null = null;
 
 /** Versão publicada com `video_frames_enabled` — null = leitura de vídeo desligada (o padrão). */
 let agenteComVideo: Record<string, unknown> | null = { id: "v1" };
+/** Linha de `organizations` lida pelo worker para áudio e vídeo — null = a mesma linha genérica. */
+let linhaDaOrganizacao: Record<string, unknown> | null = null;
 const inboxInsertMock = vi.fn();
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (tabela: string) => {
       const linha =
-        tabela === "ai_purpose_bindings"
+        tabela === "organizations" && linhaDaOrganizacao
+          ? linhaDaOrganizacao
+          : tabela === "ai_purpose_bindings"
           ? bindingDeVisao
           : tabela === "agent_inbox_items"
             ? avisoAbertoNaCentral
@@ -169,6 +173,7 @@ describe("deriveMessageMedia", () => {
     messageRow.type = "audio";
     messageRow.media_storage_path = "org1/conv1/msg1.ogg";
     agenteComVideo = { id: "v1" };
+    linhaDaOrganizacao = null;
     bindingDeVisao = null;
     messageRow.media_mime = "audio/ogg";
     vi.mocked(resolveOrgLlmConfig).mockReset().mockResolvedValue(configResolvida());
@@ -224,6 +229,23 @@ describe("deriveMessageMedia", () => {
     const r = await deriveMessageMedia(eventRow());
     expect(r.status).toBe("skipped");
     expect(deriveMediaText).not.toHaveBeenCalled();
+  });
+
+  it("⭐ áudio de organização suspensa é barrado mesmo sem config de IA resolvida (D-091)", async () => {
+    linhaDaOrganizacao = { settings: {}, status: "suspended" };
+    vi.mocked(resolveOrgLlmConfig).mockResolvedValue(null as never);
+    const r = await deriveMessageMedia(eventRow());
+    expect(r.status).toBe("skipped");
+    expect(r.detail).toBe("organizacao_inativa");
+    expect(deriveMediaText).not.toHaveBeenCalled();
+  });
+
+  it("áudio de organização ativa, pela mesma leitura, não é barrado (controle do caso acima)", async () => {
+    linhaDaOrganizacao = { settings: {}, status: "active" };
+    vi.mocked(resolveOrgLlmConfig).mockResolvedValue(configResolvida({ statusDaOrg: "active" }));
+    const r = await deriveMessageMedia(eventRow());
+    expect(r.detail).not.toBe("organizacao_inativa");
+    expect(deriveMediaText).toHaveBeenCalled();
   });
 
   it("organização ativa segue derivando (D-091)", async () => {

@@ -73,6 +73,8 @@ interface ResultadoDaFusao {
   repontado: Record<string, number>;
   nao_repontado: Record<string, number>;
   atividades_emitidas: number;
+  /** Migration 1160: finalidades de `consent` que mudaram no principal (só as chaves). */
+  finalidades_de_consentimento_alteradas?: string[];
 }
 
 export async function POST(req: NextRequest): Promise<Response> {
@@ -153,6 +155,28 @@ export async function POST(req: NextRequest): Promise<Response> {
       timeline_activities: resultado.atividades_emitidas,
     },
   });
+
+  // Migration 1160: a fusão pode levar ao principal a recusa de consentimento
+  // de quem saiu. Mudança de consentimento tem ação própria de auditoria LGPD;
+  // vão só as finalidades e os ids, nenhum dado pessoal.
+  const finalidades = Array.isArray(resultado.finalidades_de_consentimento_alteradas)
+    ? resultado.finalidades_de_consentimento_alteradas
+    : [];
+  if (finalidades.length > 0) {
+    await audit({
+      action: "lgpd.consent_changed",
+      ...atorDoAudit(authz),
+      organizationId: org.orgId,
+      resourceType: "contact",
+      resourceId: input.primary_contact_id,
+      requestId,
+      metadata: {
+        finalidades,
+        source: "contact.merged",
+        merged_contact_ids: input.secondary_contact_ids,
+      },
+    });
+  }
 
   return ok(resultado, { requestId });
 }

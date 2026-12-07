@@ -243,6 +243,8 @@ export interface ConversaQueContinua {
   nome: string | null;
   /** O número da conversa que continua é o de quem está enviando? */
   propria: boolean;
+  /** O número (sessão) em que ela está. */
+  channel_session_id: string | null;
 }
 
 export interface ConversaQueContinuaParams {
@@ -257,6 +259,7 @@ type LinhaDaContinua = {
   id: string;
   assigned_to_user_id: string | null;
   assigned_to_user_name: string | null;
+  channel_session_id: string | null;
 };
 
 /**
@@ -283,7 +286,7 @@ export async function conversaQueContinua(
 
   const { data: linha, error: erroDaLinha } = await db
     .from("conversations")
-    .select("id, assigned_to_user_id, assigned_to_user_name")
+    .select("id, assigned_to_user_id, assigned_to_user_name, channel_session_id")
     .eq("organization_id", p.organizationId)
     .eq("id", alvo as string)
     .maybeSingle();
@@ -297,6 +300,7 @@ export async function conversaQueContinua(
     // num número de quem envia (é assim que `fn_conversa_que_continua` a acha).
     // É o caso da conversa que a IA atende, que a adoção não toma (doc 237, 3-B).
     propria: conversa.assigned_to_user_id === p.userId || conversa.assigned_to_user_id === null,
+    channel_session_id: conversa.channel_session_id ?? null,
   };
 }
 
