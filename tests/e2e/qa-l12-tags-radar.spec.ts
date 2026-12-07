@@ -154,6 +154,10 @@ test.describe("Lote 12 — #955 o vocabulário de etiquetas", () => {
 
       await page.goto("/app/contacts");
       await page.getByPlaceholder("Buscar por nome, email ou telefone…").fill("Tagueado " + SUFIXO);
+      // A busca chega à URL depois de uma pausa de 250 ms (useBuscaNaUrl), e cada filtro
+      // reescreve a query inteira a partir da URL JÁ aplicada. Clicar a etiqueta antes
+      // disso perde uma das duas escritas (a da etiqueta, medido no CI). Espera a busca.
+      await expect(page).toHaveURL((url) => url.searchParams.get("search") === "Tagueado " + SUFIXO);
       const contato = (numero: number) => page.getByRole("row", { name: new RegExp("Tagueado " + SUFIXO + " " + numero + "\\b") });
       // O controle sem etiqueta precisa existir ANTES e sumir DEPOIS do filtro.
       for (const numero of [1, 2, 3]) await expect(contato(numero)).toBeVisible();
