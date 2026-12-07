@@ -50,6 +50,8 @@ vi.mock("@/hooks/pipelines/useDefaultPipeline", () => ({
 vi.mock("@/components/contacts/CartaoDaCarteira", () => ({ CartaoDaCarteira: () => null }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
+  // O botão "Registrar evento" do Histórico pede lead.activity.log; aqui ele fica fora.
+  usePermission: () => false,
   useAuth: () => ({ user: { support: null }, activeOrg: { id: ORG, role: "agent" } }),
 }));
 

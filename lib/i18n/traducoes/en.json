@@ -3817,7 +3817,7 @@
   "Ela ainda não entrou no conhecimento do agente e deixa de entrar na próxima rodada noturna.": "It hasn't entered the agent's knowledge yet and will no longer enter in the next nightly run.",
   "Ela entra no conhecimento do agente na próxima rodada noturna, sem dados pessoais: nomes, telefones, e-mails, CPF e CEP são removidos antes.": "It enters the agent's knowledge in the next nightly run, without personal data: names, phone numbers, emails, CPF, and ZIP codes are removed beforehand.",
   "Ela foi removida em {data}.": "It was removed on {data}.",
-  "Ela já entrou no conhecimento do agente. Retirar a marcação não apaga o que ele já aprendeu com ela.": "It has already entered the agent's knowledge. Removing the mark does not erase what it has already learned from it.",
+  "Ela já entrou no conhecimento do agente. Retirar a marcação tira do conhecimento o que ele aprendeu com ela.": "It has already entered the agent's knowledge. Removing the mark takes what it learned from it out of the knowledge.",
   "Ela não foi enviada ao contato.": "It wasn't sent to the contact.",
   "Ela segue marcada como ativa e ocupa uma das vagas de extensões ativas até ser desativada.": "It stays marked as active and takes up one of the active-extension slots until it's deactivated.",
   "Ela é baixada automaticamente uma vez por dia; depois disso, publique em": "It's downloaded automatically once a day; after that, publish in",

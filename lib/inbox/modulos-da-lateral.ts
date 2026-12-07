@@ -109,7 +109,7 @@ export const ROTULO_DO_MODULO: Record<IdModuloDaLateral, string> = {
   followup: "Follow-up",
   tarefas: "Tarefas desta demanda",
   demandas: "Demandas abertas",
-  atividade: "Atividade",
+  atividade: "Histórico",
   "perfil-enriquecido": "Sobre a empresa",
   memoria: "Memória do contato",
   pedidos: "Pedidos recentes",

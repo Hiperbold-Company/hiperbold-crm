@@ -145,7 +145,7 @@ describe("a ordem das seções do dossiê (#3181)", () => {
     linhaDoTempo.itens = seisAtividades();
   });
 
-  it("⭐ a ordem padrão é Contato, Linha do tempo, Dados do negócio (pedido do Filipe, 09/11/2026)", () => {
+  it("⭐ a ordem padrão é Contato, Histórico, Dados do negócio (pedido do Filipe, 09/11/2026)", () => {
     montarDossie();
 
     expect(ordemDasSecoes()).toEqual(["contato", "linha-do-tempo", "dados-do-negocio"]);
@@ -155,7 +155,7 @@ describe("a ordem das seções do dossiê (#3181)", () => {
     // primeiro `<span>` do cabeçalho — o segundo é o sinal `+`/`−`, que é
     // `aria-hidden` mas continua no `textContent` do `<h3>`.
     const titulos = ordemDasSecoes().map((id) => secao(id).querySelector("h3 button span")?.textContent);
-    expect(titulos).toEqual(["Contato", "Linha do tempo", "Dados do negócio"]);
+    expect(titulos).toEqual(["Contato", "Histórico", "Dados do negócio"]);
 
     // E a linha do tempo vem ANTES dos campos do negócio: o fork desfez a
     // inversão do #3181 a pedido do Filipe (09/11/2026).
@@ -197,7 +197,7 @@ describe("a linha do tempo recolhida (#3181)", () => {
     expect(entradasVisiveis()).toEqual(["a6", "a5", "a4"]);
     expect(entradasVisiveis().length).toBeLessThanOrEqual(3);
     expect(within(secao("linha-do-tempo")).getByRole("button", { name: "Ver tudo" })).toBeInTheDocument();
-    expect(within(secao("linha-do-tempo")).getByRole("button", { name: "Linha do tempo" })).toHaveAttribute(
+    expect(within(secao("linha-do-tempo")).getByRole("button", { name: "Histórico" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -243,7 +243,7 @@ describe("o estado recolhido é LEMBRADO entre renderizações (#3181)", () => {
     const user = userEvent.setup();
     const primeiro = montarDossie();
 
-    await user.click(within(secao("linha-do-tempo")).getByRole("button", { name: "Linha do tempo" }));
+    await user.click(within(secao("linha-do-tempo")).getByRole("button", { name: "Histórico" }));
     expect(secao("linha-do-tempo").getAttribute("data-recolhida")).toBe("sim");
     expect(JSON.parse(window.localStorage.getItem(CHAVE_DAS_SECOES_RECOLHIDAS) ?? "[]")).toContain(
       "linha-do-tempo",
@@ -297,7 +297,7 @@ describe("o estado recolhido é LEMBRADO entre renderizações (#3181)", () => {
 
     try {
       montarDossie();
-      await user.click(within(secao("linha-do-tempo")).getByRole("button", { name: "Linha do tempo" }));
+      await user.click(within(secao("linha-do-tempo")).getByRole("button", { name: "Histórico" }));
 
       // O clique vale nesta sessão; só não sobrevive a um F5.
       expect(secao("linha-do-tempo").getAttribute("data-recolhida")).toBe("sim");
