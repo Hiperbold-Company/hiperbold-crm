@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.12.1] — 2026-12-07
+
+### Corrigido
+
+- **Novo visual: barra de filtros da Lista do Pipeline e topo da Agenda no celular** Com o novo visual ligado, a barra de filtros da visualização em Lista do Pipeline ficava espremida e quase sumia em telas largas; agora aparece inteira. Na Agenda, no celular, deixaram de aparecer os dois topos ao mesmo tempo. Também ficaram no padrão do novo visual o cartão "Uso por tipo" do Jev, o título do cartão "Domínio de envio" e a lista de e-mails enviados no painel da plataforma.
+
 ## [2.12.0] — 2026-12-07
 
 ### Adicionado
@@ -15216,7 +15222,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.1...HEAD
+[2.12.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.7...v2.11.0
 [2.10.7]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.6...v2.10.7
