@@ -512,6 +512,9 @@ describe("create_or_move_lead — lead.won cria a continuação no funil de pós
       description: "Cliente pediu simulação",
       value_cents: 250000,
       currency: "BRL",
+      // Parte 2a: a etiqueta de negócio com contato vai para o CONTATO; o admin
+      // deste dublê só tem `rpc`, a escrita no contato falha, e a etiqueta fica
+      // no card novo — nunca em lugar nenhum.
       tags: ["orcamento"],
       custom_fields: { ambiente: "cozinha" },
       source: "whatsapp",
@@ -534,7 +537,12 @@ describe("create_or_move_lead — lead.won cria a continuação no funil de pós
       value_cents: 250000,
     });
     expect(
-      db.escritas.filter((e) => e.table === "crm_leads" && e.tipo !== "insert"),
+      db.escritas.filter(
+        (e) =>
+          e.table === "crm_leads" &&
+          e.tipo !== "insert" &&
+          (e.filtros as Array<[string, unknown]>).some(([c, v]) => c === "id" && v === NEGOCIO_GANHO.id),
+      ),
       "nenhuma escrita na origem — o ganho é intocável",
     ).toEqual([]);
 
@@ -598,7 +606,17 @@ describe("create_or_move_lead — lead.won cria a continuação no funil de pós
       stage_id: "em_viagem",
       status: "open",
     });
-    expect(db.escritas.filter((e) => e.table === "crm_leads" && e.tipo !== "insert")).toEqual([]);
+    // Nenhuma escrita em card que já existia. (O card NOVO pode receber as
+    // etiquetas que o contato não recebeu — parte 2a; neste dublê a escrita no
+    // contato falha.)
+    expect(
+      db.escritas.filter(
+        (e) =>
+          e.table === "crm_leads" &&
+          e.tipo !== "insert" &&
+          !(e.filtros as Array<[string, unknown]>).some(([c, v]) => c === "id" && String(v).startsWith("novo-")),
+      ),
+    ).toEqual([]);
   });
 
   it.each([

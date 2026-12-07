@@ -7186,6 +7186,7 @@
   "O registro desta sugestão não está mais disponível.": "此建议对应的记录已不可用。",
   "A etiqueta não está mais no vocabulário.": "该标签已不在词汇表中。",
   "O registro já tem o máximo de 20 etiquetas. Tire alguma antes de aprovar.": "该记录已达到 20 个标签的上限。请先移除一个再批准。",
+  "O contato pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.": "联系人最多可以有 20 个标签。请先移除一个再添加。",
   "Não foi possível aplicar a etiqueta. Tente de novo.": "无法应用标签。请重试。",
   "Disponível no {plano}": "{plano} 套餐提供",
   "Aceitar": "接受",

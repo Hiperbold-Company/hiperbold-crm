@@ -14,11 +14,23 @@ import { TETO_DE_TAGS, TETO_DO_TAMANHO_DA_TAG_DO_LEAD } from "@/lib/schemas/teto
  */
 type AlvoDoEditor =
   | {
-      /** Padrão: a PESSOA (Inbox, ficha, campanha). Grava em `contacts.tags`. */
+      /**
+       * Padrão: a PESSOA (Inbox, ficha, campanha — e o negócio do funil que TEM
+       * contato, desde a parte 2a da unificação: a etiqueta mora no contato).
+       * Grava em `contacts.tags`.
+       */
       entityType?: "contact";
+      /**
+       * Quando o editor está num negócio do funil: o quadro desse funil é
+       * relido depois da gravação, senão o card seguiria com as etiquetas velhas.
+       */
+      pipelineId?: string;
     }
   | {
-      /** O NEGÓCIO do funil. Grava em `crm_leads.tags`, nunca no contato. */
+      /**
+       * Só o negócio SEM contato (o caminho antigo). Grava em `crm_leads.tags`.
+       * Negócio com contato usa o modo `contact` com o id do contato.
+       */
       entityType: "lead";
       /**
        * O funil do negócio. `useEditLead` o exige para acertar o cache do quadro
@@ -67,7 +79,9 @@ export function ContactTagsEditor(props: Props) {
   // deles dispara nada enquanto `mutate` não for chamado — o id vazio do hook
   // não escolhido é só o que impede um disparo acidental. Quem separa os
   // caminhos é `apply()`, e só ele.
-  const daPessoa = useUpdateContact(noNegocio ? "" : entityId);
+  const daPessoa = useUpdateContact(noNegocio ? "" : entityId, {
+    quadro: !noNegocio ? props.pipelineId : undefined,
+  });
   const doNegocio = useEditLead(noNegocio ? props.pipelineId : "");
   const pendente = daPessoa.isPending || doNegocio.isPending;
   // Os textos dizem de QUEM é a etiqueta: "Adicionar tag ao contato" num

@@ -18,7 +18,7 @@ import { MOEDA_PADRAO, parseReaisToCents, simboloDaMoeda } from "@/lib/money";
 import { soChavesAlteradas } from "@/lib/leads/custom-fields-so-diff";
 import { CustomFieldsEditor, type CustomFieldDef } from "@/components/contacts/CustomFieldsEditor";
 import { agruparCampos, ROTULO_DO_GRUPO, type GrupoDeCampo } from "@/lib/leads/grupo-do-campo";
-import { ContactTagsEditor } from "@/components/inbox/ContactTagsEditor";
+import { EditorDeEtiquetasDoNegocio } from "@/components/kanban/EditorDeEtiquetasDoNegocio";
 import { lerRecorrenciaDoFormulario } from "@/lib/leads/valor-recorrente";
 import { CaretDown, CaretRight } from "@/lib/ui/icons";
 import { EcoDoValor } from "./EcoDoValor";
@@ -27,7 +27,8 @@ import type { CampoConfirmadoDoDocumento } from "./RevisaoDoDocumento";
 
 /**
  * As etiquetas do negócio SAÍRAM deste formulário (#2979): quem as edita é o
- * `ContactTagsEditor`, que grava na hora em `crm_leads.tags`. Manter um
+ * `EditorDeEtiquetasDoNegocio`, que grava na hora (no contato, ou no negócio
+ * sem contato). Manter um
  * `tagsRaw` aqui seria pior do que redundância — "Salvar" reenviaria a lista
  * carregada na abertura do dossiê e DESFARIA em silêncio a etiqueta que a
  * pessoa acabou de criar no editor.
@@ -322,20 +323,9 @@ export function LeadFieldsForm({ lead, pipelineId, fieldDefs = [], onSaved, onCa
           </div>
         </div>
 
-        <div className="space-y-2">
-          {/* A etiqueta do NEGÓCIO (#2979): o MESMO editor do Inbox, gravando
-              na OUTRA caixa — `crm_leads.tags` por `PATCH /api/v1/leads/{id}`,
-              nunca o perfil do contato. Ele grava na hora; por isso o dossiê
-              não carrega mais o campo de texto livre que substituía a lista. */}
-          <p className="text-sm font-medium">{t("Tags do negócio")}</p>
-          <ContactTagsEditor
-            entityType="lead"
-            entityId={lead.id}
-            pipelineId={pipelineId}
-            orgId={org?.orgId ?? ""}
-            tags={lead.tags_do_negocio ?? lead.tags ?? []}
-          />
-        </div>
+        {/* As etiquetas: as do CONTATO quando o negócio tem contato (parte 2a da
+            unificação), as do próprio negócio quando não tem — ver o componente. */}
+        <EditorDeEtiquetasDoNegocio lead={lead} pipelineId={pipelineId} orgId={org?.orgId ?? ""} />
 
         {agruparCampos(fieldDefs).map((bloco) => (
           <BlocoDeCampos

@@ -81,3 +81,44 @@ describe("o + do editor de etiquetas dentro do formulario do negocio (#3021)", (
     expect(corpos()[0]).toMatchObject({ title: "Pacote Porto" });
   });
 });
+
+/**
+ * Parte 2a da unificação: negócio COM contato edita as etiquetas do CONTATO,
+ * partindo das do contato (`contact_tags`, que o quadro manda) — nunca da lista
+ * efetiva, que levaria as do negócio para dentro do contato.
+ */
+describe("negócio com contato: o editor do formulário edita o CONTATO (parte 2a)", () => {
+  const urls = () => api.patch.mock.calls.map((c) => String((c as unknown[])[0]));
+
+  it.each([
+    ["EditLeadDialog", (lead: never) => <EditLeadDialog open onOpenChange={vi.fn()} lead={lead} pipelineId="p-1" />],
+    ["LeadFieldsForm", (lead: never) => <LeadFieldsForm lead={lead} pipelineId="p-1" />],
+  ])("%s: com contact_tags, grava em /contacts/{id} a lista do contato + a nova", async (_n, ui) => {
+    const lead = {
+      ...(LEAD as object),
+      contact_id: "c-1",
+      tags: ["vip", "do-negocio"],
+      tags_do_negocio: ["do-negocio"],
+      contact_tags: ["vip"],
+    } as never;
+    montar(ui(lead));
+    const u = userEvent.setup();
+    expect(screen.getByText("Tags do contato")).toBeTruthy();
+    await u.type(screen.getByLabelText("Adicionar tag ao contato"), "quente");
+    await u.click(await screen.findByRole("button", { name: /Criar etiqueta/ }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalled());
+    expect(urls()).toEqual(["/api/v1/contacts/c-1"]);
+    expect(corpos()).toEqual([{ tags: ["vip", "quente"] }]);
+  });
+
+  it("sem contact_tags (fora do quadro): grava pelo negócio partindo da lista EFETIVA, nunca de uma vazia", async () => {
+    const lead = { ...(LEAD as object), contact_id: "c-1", tags: ["vip"] } as never;
+    montar(<LeadFieldsForm lead={lead} pipelineId="p-1" />);
+    const u = userEvent.setup();
+    await u.type(screen.getByLabelText("Adicionar tag ao negócio"), "quente");
+    await u.click(await screen.findByRole("button", { name: /Criar etiqueta/ }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalled());
+    expect(urls()).toEqual(["/api/v1/leads/l-1"]);
+    expect(corpos()).toEqual([{ tags: ["vip", "quente"] }]);
+  });
+});

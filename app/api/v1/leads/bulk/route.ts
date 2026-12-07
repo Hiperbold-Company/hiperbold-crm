@@ -28,6 +28,7 @@ import {
   lerDonoAoMoverLigado,
 } from "@/lib/leads/assumir-ao-mover";
 import { emitLeadActivity, stageChangeReason } from "@/lib/leads/activity-emitter";
+import { alterarEtiquetasDoContato, ContatoDaEtiquetaNaoEncontrado } from "@/lib/tags/etiquetas-do-contato";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { bulkLeadActionSchema, validateRequest } from "@/lib/schemas";
 import {
@@ -692,8 +693,46 @@ export async function POST(req: NextRequest): Promise<Response> {
     case "tag": {
       const add = input.params.add ?? [];
       const remove = new Set(input.params.remove ?? []);
-      // Compute next tags per row from already-fetched `scoped`.
+      // ── Negócio COM contato: a etiqueta mora no CONTATO (parte 2a) ──────────
+      // Os negócios do lote são agrupados por contato e cada contato recebe UMA
+      // escrita (`lib/tags/etiquetas-do-contato.ts`), com o par de eventos
+      // `contact.tag_added` + `lead.tag_added` no PRIMEIRO negócio selecionado
+      // daquele contato — dois negócios do mesmo contato não disparam duas vezes.
+      // `via: bulk` vai nos dois: ação em massa não inicia automação.
+      const ordemDaSelecao = new Map(input.lead_ids.map((id, i) => [id, i] as const));
+      const porContato = new Map<string, typeof visible>();
+      for (const row of [...visible].sort(
+        (x, y) => (ordemDaSelecao.get(x.id) ?? 0) - (ordemDaSelecao.get(y.id) ?? 0),
+      )) {
+        if (!row.contact_id) continue;
+        const grupo = porContato.get(row.contact_id) ?? [];
+        grupo.push(row);
+        porContato.set(row.contact_id, grupo);
+      }
+      for (const [contactId, grupo] of porContato) {
+        try {
+          await alterarEtiquetasDoContato({
+            supabase: createAdminClient(),
+            organizationId,
+            contactId,
+            adicionar: add,
+            remover: [...remove],
+            contexto: {
+              leadId: grupo[0]!.id,
+              via: VIA_ACAO_EM_MASSA,
+              metadata: { request_id: requestId, actor_user_id: user.id },
+            },
+          });
+        } catch (erro) {
+          if (erro instanceof ContatoDaEtiquetaNaoEncontrado) continue;
+          return falhaInterna("internal_error", erro, { requestId });
+        }
+        updatedCount += grupo.length;
+      }
+
+      // Negócio SEM contato: o caminho antigo, nas etiquetas do próprio negócio.
       for (const row of visible) {
+        if (row.contact_id) continue;
         const current = (row.tags ?? []) as string[];
         const next = Array.from(new Set([...current.filter((t) => !remove.has(t)), ...add]));
         const tagServiceOrigin = add.some((tag) => !current.includes(tag))

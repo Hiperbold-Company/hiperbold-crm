@@ -31,6 +31,9 @@ import type { UpdateLeadInput } from "@/lib/schemas/leads";
  */
 export function mesclaNoQuadro(atual: Lead, gravado: Lead): Lead {
   if (!Array.isArray(gravado.tags)) return { ...atual, ...gravado };
+  // Negócio com contato (parte 2a): a resposta já traz a efetiva em `tags`, a
+  // crua em `tags_do_negocio` e as do contato em `contact_tags` — nada a recalcular.
+  if (Array.isArray(gravado.tags_do_negocio)) return { ...atual, ...gravado };
   return {
     ...atual,
     ...gravado,

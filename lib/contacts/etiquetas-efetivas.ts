@@ -7,9 +7,10 @@ import { normalizarTags } from "@/lib/contacts/tag-normalizada";
  *
  * É o espelho, em TypeScript, do campo calculado `public.tags_efetivas(crm_leads)`
  * (migration 1180) — parte 1 da unificação das etiquetas no contato (decisão do
- * dono). Só LEITURA: quem grava etiqueta do negócio continua gravando em
- * `crm_leads.tags`, e por isso nenhuma tela que edita a etiqueta do negócio pode
- * partir desta lista (ela gravaria as do contato dentro do negócio).
+ * dono). Só LEITURA. Desde a parte 2a, quem grava etiqueta de um negócio COM
+ * contato grava no contato (`lib/tags/etiquetas-do-contato.ts`), e o PATCH do
+ * negócio compara a lista que recebe com ESTA (a que o cliente viu); negócio sem
+ * contato segue gravando em `crm_leads.tags`.
  *
  * Negócio sem contato: só as do negócio, normalizadas.
  */

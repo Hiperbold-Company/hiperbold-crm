@@ -108,7 +108,7 @@ interface LeadRow {
   field_defs: CustomFieldDef[];
   funil_nome: string | null;
   etapa_nome: string | null;
-  /** Etiquetas do NEGÓCIO (`crm_leads.tags`) — só leitura aqui; ver `EtiquetasDoNegocio`. */
+  /** Etiquetas do NEGÓCIO (`crm_leads.tags`) — não aparecem no painel (moram no contato). */
   tags?: string[] | null;
   stage_id?: string;
   /** As etapas ativas do funil, na ordem do quadro (rota crm-summary). */
@@ -371,8 +371,7 @@ function SemLista({
  *
  * Título e valor já têm casa no dossiê. Quem atende descobre o dado
  * customizado (CPF, plano, endereço) aqui — e tinha de ir no Kanban gravar.
- * As tags do negócio aparecem aqui só para LER (`EtiquetasDoNegocio`); editar
- * continua no dossiê.
+ * As etiquetas são as do contato, no editor do próprio painel.
  */
 /**
  * O banco guarda `open`/`won`/`lost`; a tela mostrava a palavra crua (#943).
@@ -416,28 +415,11 @@ function ondeEstaOLead(l: LeadRow): string {
 const CLASSES_DE_ONDE_ESTA = "line-clamp-2 text-muted-foreground";
 
 /**
- * As tags do NEGÓCIO, só leitura, junto de funil e etapa.
- *
- * O painel mostrava as tags do contato e as da conversa, e as do negócio não
- * apareciam em lugar nenhum da conversa: quem atendia procurava a etiqueta que
- * uma automação ou um fluxo de acompanhamento lê (a condição de etiqueta lê
- * `crm_leads.tags`) e concluía que ela não existia. Sem editor aqui de
- * propósito: três editores de tag no mesmo painel confundem mais do que
- * ajudam, e o do negócio já existe no dossiê.
+ * As tags do NEGÓCIO saíram do painel (parte 2a da unificação das etiquetas no
+ * contato): todo negócio daqui é do contato da conversa, e a etiqueta dele mora
+ * no CONTATO — a mesma caixa que o editor do painel já mostra e edita. Mostrar a
+ * coluna crua do negócio ao lado repetiria a etiqueta ou mostraria a velha.
  */
-function EtiquetasDoNegocio({ tags }: { tags: string[] | null | undefined }) {
-  const t = useT();
-  if (!tags || tags.length === 0) return null;
-  return (
-    <div data-testid="inbox-lead-tags" className="flex flex-wrap items-center gap-1 pt-0.5">
-      <span className="text-2xs text-muted-foreground">{t("Tags do negócio")}:</span>
-      {tags.map((tag) => (
-        <ChipDeEtiqueta key={tag} tag={tag} className="h-4 px-1.5 text-2xs" />
-      ))}
-    </div>
-  );
-}
-
 function InboxLeadEditor({
   leads,
   selecionadoId,
@@ -505,7 +487,6 @@ function InboxLeadEditor({
                       </span>
                     )}
                   </div>
-                  <EtiquetasDoNegocio tags={l.tags} />
                 </button>
               </li>
             );
@@ -527,7 +508,6 @@ function InboxLeadEditor({
           <p className={CLASSES_DE_ONDE_ESTA} title={ondeEstaOLead(ativo)}>
             {ondeEstaOLead(ativo)}
           </p>
-          <EtiquetasDoNegocio tags={ativo.tags} />
         </div>
       ) : null}
       {leads.length === 1 && !rd("negocio-unico") && (
@@ -543,7 +523,6 @@ function InboxLeadEditor({
           <p className={CLASSES_DE_ONDE_ESTA} title={ondeEstaOLead(ativo)}>
             {ondeEstaOLead(ativo)}
           </p>
-          <EtiquetasDoNegocio tags={ativo.tags} />
         </div>
       )}
       <EtapaDoNegocio key={`etapa-${ativo.id}`} lead={ativo} onMovido={onSalvo} />

@@ -407,9 +407,11 @@ async function withMarcadoresDoContato(
   const leads = anexarCargoEEmpresaDoContato(anexarDadosDoContato(leadsDoQuadro, linhas), linhas, cartao);
 
   const porContato = new Map<string, string[]>();
+  // `contact_tags` vai para TODO negócio cujo contato foi lido, mesmo vazio
+  // (parte 2a): o editor do funil grava a lista inteira do contato partindo
+  // dele, e "ausente" precisa querer dizer "não sei", nunca "nenhuma".
   for (const row of linhas) {
-    const tags = row.tags ?? [];
-    if (tags.length > 0) porContato.set(row.id, tags);
+    porContato.set(row.id, row.tags ?? []);
   }
 
   // `tags` vira a lista EFETIVA (contato + negócio, normalizada — migration
