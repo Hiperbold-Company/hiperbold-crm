@@ -12773,5 +12773,6 @@
   "Pagamento registrado.": "Ödeme kaydedildi.",
   "Pagamento registrado. A assinatura vale até {data}.": "Ödeme kaydedildi. Abonelik {data} tarihine kadar geçerli.",
   "Pago até": "Şu tarihe kadar ödendi",
-  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": "Bağlı sağlayıcı yok: aldığınız havaleyi veya Pix ödemesini kaydedin. Erişim, ödenen dönemin sonuna kadar açık kalır."
+  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": "Bağlı sağlayıcı yok: aldığınız havaleyi veya Pix ödemesini kaydedin. Erişim, ödenen dönemin sonuna kadar açık kalır.",
+  "Muitas buscas na última hora. Tente de novo em {n} min.": "Son bir saatte çok fazla arama yapıldı. {n} dk sonra tekrar deneyin."
 }

@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AuditoriaDoSite } from "@/components/prospecting/AuditoriaDoSite";
 import { safePublicLink, type ProspectEnrichment } from "@/lib/prospecting/schema";
 import { ArrowsClockwise, Buildings, CircleNotch } from "@/lib/ui/icons";
-import { estadoDaTela, type ErroDaBusca } from "@/components/inbox/enriquecimento/estadoDaTela";
+import { estadoDaTela, minutosDeEspera, type ErroDaBusca } from "@/components/inbox/enriquecimento/estadoDaTela";
 import type { StatusDoEnriquecimento } from "@/lib/enriquecimento/regras";
 
 /** O dado da empresa como a tela o recebe: o da Prospecção, mais o que a busca nova traz. */
@@ -188,10 +188,16 @@ export function LeadEnrichment({
     </Button>
   );
 
+  /** Limite por hora: com o prazo da rota diz os minutos; sem ele, "mais tarde". */
+  const textoLimiteHora = (minutos: number | null) =>
+    minutos === null
+      ? t("Muitas buscas na última hora. Tente de novo mais tarde.")
+      : t("Muitas buscas na última hora. Tente de novo em {n} min.").replace("{n}", String(minutos));
+
   /** O aviso de um erro de busca: o texto e a ação dependem do código. */
   const avisoDoErro = (erro: ErroDaBusca, aoTentar?: () => void) => {
     if (erro.codigo === "limite_org") return aviso("alerta", t("A empresa atingiu o limite de buscas de hoje. Tente amanhã."));
-    if (erro.codigo === "limite_hora") return aviso("alerta", t("Muitas buscas na última hora. Tente de novo mais tarde."));
+    if (erro.codigo === "limite_hora") return aviso("alerta", textoLimiteHora(minutosDeEspera(erro)));
     if (erro.codigo === "limite_contato") return aviso("alerta", aPartirDe(erro.proxima_busca_em ?? null));
     return aviso("erro", t("Não foi possível buscar agora."), botaoDeNovo(aoTentar));
   };
@@ -271,7 +277,7 @@ export function LeadEnrichment({
       ) : estado.tipo === "limite_hora" ? (
         aviso(
           "alerta",
-          t("Muitas buscas na última hora. Tente de novo mais tarde."),
+          textoLimiteHora(estado.minutos),
           <div className="mt-2">{botaoBuscar(false)}</div>,
         )
       ) : estado.tipo === "limite_contato" ? (

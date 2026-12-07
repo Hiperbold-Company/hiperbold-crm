@@ -16326,5 +16326,6 @@
   "Referência (opcional)": "Reference (optional)",
   "Pagamento registrado. A assinatura vale até {data}.": "Payment recorded. The subscription is valid until {data}.",
   "Pago até": "Paid until",
-  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": "No provider connected: record the bank transfer or Pix you received. Access stays open until the end of the paid period."
+  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": "No provider connected: record the bank transfer or Pix you received. Access stays open until the end of the paid period.",
+  "Muitas buscas na última hora. Tente de novo em {n} min.": "Too many searches in the last hour. Try again in {n} min."
 }
