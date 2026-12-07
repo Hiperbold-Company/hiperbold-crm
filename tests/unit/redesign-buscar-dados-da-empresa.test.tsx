@@ -132,6 +132,20 @@ describe("LeadEnrichment — buscar dados da empresa", () => {
     expect(screen.getByTestId("btn-buscar-dados-da-empresa")).toBeEnabled();
   });
 
+  it("limite por hora com prazo: diz os minutos e o botão segue ativo", () => {
+    montar({ erroDaBusca: { codigo: "limite_hora", retry_after_segundos: 754 } });
+    const texto = screen.getByTestId("enriquecimento-aviso").textContent ?? "";
+    expect(texto).toContain("Muitas buscas na última hora. Tente de novo em 13 min.");
+    expect(texto).not.toContain("mais tarde");
+    expect(screen.getByTestId("btn-buscar-dados-da-empresa")).toBeEnabled();
+  });
+
+  it("limite por hora com prazo ao atualizar: o resultado fica e o aviso diz os minutos", () => {
+    montar({ data: dados() as never, erroDaBusca: { codigo: "limite_hora", retry_after_segundos: 120 } });
+    const texto = screen.getByTestId("enriquecimento-aviso").textContent ?? "";
+    expect(texto).toContain("Tente de novo em 2 min.");
+  });
+
   it("limite por hora ao atualizar: o resultado fica e o aviso é o da hora", () => {
     montar({ data: dados() as never, erroDaBusca: { codigo: "limite_hora" } });
     const texto = screen.getByTestId("enriquecimento-aviso").textContent ?? "";

@@ -16249,5 +16249,6 @@
   "Ver menos": "Show less",
   "Não encontramos dados da empresa.": "We couldn't find data for this company.",
   "Você pode tentar de novo em": "You can try again on",
-  "Muitas buscas na última hora. Tente de novo mais tarde.": "Too many searches in the last hour. Try again later."
+  "Muitas buscas na última hora. Tente de novo mais tarde.": "Too many searches in the last hour. Try again later.",
+  "Muitas buscas na última hora. Tente de novo em {n} min.": "Too many searches in the last hour. Try again in {n} min."
 }

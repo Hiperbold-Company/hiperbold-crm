@@ -18,7 +18,13 @@ export function erroDaBuscaDe(err: unknown): ErroDaBusca {
     const d = err.details ?? {};
     if (err.status === 429 && err.code === "enrichment_limite_org") return { codigo: "limite_org" };
     // Teto por hora: passa sozinho, então a tela não fala em "amanhã".
-    if (err.status === 429 && err.code === "enrichment_limite_hora") return { codigo: "limite_hora" };
+    // `retry_after_segundos` (inteiro 1..3600) é o mesmo prazo do Retry-After; fora disso, ignora.
+    if (err.status === 429 && err.code === "enrichment_limite_hora") {
+      const s = d.retry_after_segundos;
+      return Number.isInteger(s) && (s as number) >= 1 && (s as number) <= 3600
+        ? { codigo: "limite_hora", retry_after_segundos: s as number }
+        : { codigo: "limite_hora" };
+    }
     if (err.status === 429 && err.code === "enrichment_limite_contato") {
       return {
         codigo: "limite_contato",
