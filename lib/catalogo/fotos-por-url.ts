@@ -9,6 +9,7 @@ import {
   farejarTipo,
   TAMANHO_MAXIMO_DA_FOTO,
 } from "@/lib/catalogo/fotos";
+import { buscarNoDestinoDoFeed, conferirDestinoDoFeed, type RedeDoFeed } from "@/lib/catalogo/rede-do-feed";
 import { assertUrlDeMidiaSegura } from "@/lib/messaging/media/url-de-midia-externa";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -40,6 +41,13 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * seguido à mão, uma casa por vez, com a guarda rodando de novo em cada
  * `Location` — `redirect: "follow"` deixaria o salto para o endereço interno
  * acontecer depois da conferência.
+ *
+ * ─── A foto do FEED vai pela conexão do webhook de saída ────────────────────
+ *
+ * Com `conexao: "feed"` (o catálogo por feed, que busca sozinho a cada rodada),
+ * a foto segue a régua de `lib/catalogo/rede-do-feed.ts`: https sempre e a
+ * conexão aberta no IP que a guarda validou. A planilha e o cadastro por URL
+ * (gesto de uma pessoa, uma vez) seguem com `assertUrlDeMidiaSegura` e o `fetch`.
  */
 
 /** O prazo de UMA foto. Catálogo com 5 fotos lentas não pode prender a rota. */
@@ -56,6 +64,43 @@ interface Pedido {
   urls: readonly string[];
   /** O `traduzir` da rota: as frases são chaves inteiras do dicionário. */
   t: (texto: string) => string;
+  /** `"feed"`: https sempre e conexão no IP validado (ver o cabeçalho). Padrão: a da planilha. */
+  conexao?: "feed";
+  /** O orçamento de quem chama (a rodada inteira); soma-se ao prazo de cada foto. */
+  sinal?: AbortSignal;
+  /** Teste: troca a resolução e a rede do caminho `"feed"`. */
+  rede?: RedeDoFeed;
+  /**
+   * O `<uuid>` do caminho a partir da URL — só o feed passa (`nomeDaFotoDoFeed`,
+   * #5604). Sem ele o nome é aleatório, como no upload da tela.
+   */
+  nomear?: (url: string) => string;
+}
+
+type ComoBaixar = Pick<Pedido, "conexao" | "sinal" | "rede">;
+
+/** A guarda recusou o destino (qualquer motivo) — distinto de falha de rede. */
+class DestinoRecusado extends Error {}
+
+/** Um salto da foto, pela conexão pedida. Lança `DestinoRecusado` quando a guarda recusa. */
+async function umSalto(alvo: string, como: ComoBaixar): Promise<Response> {
+  const proprio = AbortSignal.timeout(PRAZO_MS);
+  const signal = como.sinal ? AbortSignal.any([proprio, como.sinal]) : proprio;
+  if (como.conexao === "feed") {
+    let enderecos: string[];
+    try {
+      enderecos = await conferirDestinoDoFeed(alvo, como.rede);
+    } catch {
+      throw new DestinoRecusado();
+    }
+    return await buscarNoDestinoDoFeed(alvo, { method: "GET", signal }, enderecos, como.rede);
+  }
+  try {
+    await assertUrlDeMidiaSegura(alvo);
+  } catch {
+    throw new DestinoRecusado();
+  }
+  return await fetch(alvo, { redirect: "manual", signal });
 }
 
 function frase(modelo: string, valores: Record<string, string>): string {
@@ -100,32 +145,33 @@ async function lerAteOTeto(resposta: Response): Promise<Uint8Array | null> {
 async function baixar(
   url: string,
   t: Pedido["t"],
+  como: ComoBaixar = {},
 ): Promise<{ bytes: Uint8Array; tipo: TipoDeLogo } | { motivo: string }> {
   let alvo = url;
   for (let salto = 0; salto <= MAXIMO_DE_SALTOS; salto += 1) {
-    try {
-      await assertUrlDeMidiaSegura(alvo);
-    } catch {
-      return {
-        motivo: frase(t("a foto aponta para um endereço que o servidor não pode acessar: {url}"), {
-          url: alvo,
-        }),
-      };
-    }
-
     let resposta: Response;
     try {
-      resposta = await fetch(alvo, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(PRAZO_MS),
-      });
-    } catch {
+      resposta = await umSalto(alvo, como);
+    } catch (erro) {
+      if (erro instanceof DestinoRecusado) {
+        return {
+          motivo: frase(t("a foto aponta para um endereço que o servidor não pode acessar: {url}"), {
+            url: alvo,
+          }),
+        };
+      }
       return { motivo: frase(t("não consegui baixar a foto: {url}"), { url: alvo }) };
     }
 
     const desvio = resposta.headers.get("location");
     if (resposta.status >= 300 && resposta.status < 400 && desvio) {
-      alvo = new URL(desvio, alvo).toString();
+      await resposta.body?.cancel().catch(() => undefined);
+      // `new URL` lança com `Location` torto: vira recusa da foto, nunca exceção na rodada.
+      try {
+        alvo = new URL(desvio, alvo).toString();
+      } catch {
+        return { motivo: frase(t("não consegui baixar a foto: {url}"), { url: alvo }) };
+      }
       continue;
     }
     if (!resposta.ok) {
@@ -169,7 +215,8 @@ async function baixar(
  * recusa inteira (como faz com preço ilegível).
  */
 export async function guardarFotosPorUrl(pedido: Pedido): Promise<ResultadoDasFotos> {
-  const { orgId, produtoId, urls, t } = pedido;
+  const { orgId, produtoId, urls, t, nomear } = pedido;
+  const como: ComoBaixar = { conexao: pedido.conexao, sinal: pedido.sinal, rede: pedido.rede };
   const caminhos: string[] = [];
 
   const limpar = async (): Promise<void> => {
@@ -178,16 +225,19 @@ export async function guardarFotosPorUrl(pedido: Pedido): Promise<ResultadoDasFo
   };
 
   for (const url of urls) {
-    const baixada = await baixar(url, t);
+    const baixada = await baixar(url, t, como);
     if ("motivo" in baixada) {
       await limpar();
       return { ok: false, motivo: baixada.motivo };
     }
     const { tipo } = baixada;
-    const caminho = `${orgId}/${produtoId}/${randomUUID()}.${extensaoDe(tipo)}`;
+    const caminho = `${orgId}/${produtoId}/${nomear ? nomear(url) : randomUUID()}.${extensaoDe(tipo)}`;
+    // Nome derivado da URL pode já existir no bucket (a foto saiu do feed e
+    // voltou; o arquivo antigo não é apagado): é a mesma origem, e sobrescrever
+    // é o que deixa a rodada guardar a foto de novo.
     const { error } = await createAdminClient()
       .storage.from(BUCKET_DAS_FOTOS)
-      .upload(caminho, baixada.bytes, { contentType: tipo, upsert: false });
+      .upload(caminho, baixada.bytes, { contentType: tipo, upsert: nomear !== undefined });
     if (error) {
       await limpar();
       return { ok: false, motivo: frase(t("não consegui guardar a foto: {url}"), { url }) };

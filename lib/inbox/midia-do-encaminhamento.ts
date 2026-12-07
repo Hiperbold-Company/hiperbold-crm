@@ -57,6 +57,7 @@
  * estranho), o encaminhamento RECUSA com motivo traduzido — nunca repassando o
  * texto técnico da guarda para a tela.
  */
+import { campanhaDoCaminhoDaImagem } from "@/lib/campanhas/imagem";
 import { nomeOriginalDaMensagem } from "@/lib/messaging/media/nome-de-arquivo";
 import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { assertUrlDeMidiaSegura } from "@/lib/messaging/media/url-de-midia-externa";
@@ -107,13 +108,42 @@ export type MidiaParaEncaminhar =
   /**
    * Objeto fora da pasta da conversa de origem — a proposta em PDF, que mora no
    * bucket `propostas` (`{org}/{proposta}.pdf`). Nunca vai poder ser copiado,
-   * então a recusa não pode dizer "tente de novo".
+   * então a recusa não pode dizer "tente de novo". A imagem da campanha desta
+   * organização não cai aqui: é copiada como a mídia da conversa (D-251).
    */
   | { tipo: "fora_da_conversa" }
+  /**
+   * A imagem da campanha não existe mais no Storage (a retenção a apagou, ou a
+   * campanha trocou de imagem). Diferente de `falhou`: tentar de novo não
+   * adianta, então a recusa não diz "tente de novo" (D-251).
+   */
+  | { tipo: "indisponivel" }
   | { tipo: "sem_midia" };
 
-/** Copia um objeto dentro do bucket da mídia. `true` = o arquivo está no destino. */
-export type CopiarObjeto = (origem: string, destino: string) => Promise<boolean>;
+/**
+ * Copia um objeto dentro do bucket da mídia. `true` = o arquivo está no destino;
+ * `"inexistente"` = a ORIGEM não existe (o Storage respondeu "não encontrado");
+ * `false` = qualquer outra falha, que pode ser passageira.
+ */
+export type CopiarObjeto = (origem: string, destino: string) => Promise<boolean | "inexistente">;
+
+/**
+ * O Storage disse que o OBJETO de origem não existe — e não que está fora do ar,
+ * nem que o bucket sumiu.
+ *
+ * Forma real do erro (`StorageApiError`, `@supabase/storage-js`): `status` é o
+ * HTTP, `statusCode` vem do corpo (`err.statusCode || err.code || status`) e
+ * `message` do corpo. O servidor do Storage responde objeto ausente com
+ * `statusCode "404"` e "Object not found", às vezes sob HTTP 400 — por isso
+ * vale qualquer um dos dois 404. "Bucket not found" também é 404 e NÃO é
+ * objeto apagado: é instalação quebrada, e cai em `falhou`.
+ */
+export function erroDeObjetoInexistente(error: { message?: string; statusCode?: string; status?: number }): boolean {
+  const mensagem = error.message ?? "";
+  if (/bucket/i.test(mensagem)) return false;
+  const e404 = error.statusCode === "404" || error.status === 404;
+  return e404 || /^\s*object not found\s*$/i.test(mensagem);
+}
 
 /**
  * A cópia por service role: a pasta de destino é de OUTRA conversa e o cliente
@@ -132,6 +162,9 @@ export function copiarObjetoNoStorage(): CopiarObjeto {
       (error as { statusCode?: string }).statusCode === "409"
     ) {
       return true;
+    }
+    if (erroDeObjetoInexistente(error as { message?: string; statusCode?: string; status?: number })) {
+      return "inexistente";
     }
     return false;
   };
@@ -153,16 +186,22 @@ export async function resolverMidiaDoEncaminhamento(
   const media_filename = nomeOriginalDaMensagem(origem.metadata);
 
   if (origem.media_storage_path) {
-    // Só caminho desta organização E desta conversa: um path de fora copiaria o
-    // arquivo de outro cliente para dentro desta conversa.
-    if (!isMediaPathOwnedBy(origem.media_storage_path, origem.organization_id, origem.conversation_id)) {
+    // Só caminho desta organização E desta conversa — ou a imagem de uma
+    // CAMPANHA desta organização (D-251: a mensagem de campanha aponta para
+    // `{org}/campanhas/{campanha}/{uuid}.jpg`, não para a pasta da conversa).
+    // Um path de fora copiaria o arquivo de outro cliente para dentro desta conversa.
+    const daConversa = isMediaPathOwnedBy(origem.media_storage_path, origem.organization_id, origem.conversation_id);
+    const daCampanha = campanhaDoCaminhoDaImagem(origem.media_storage_path, origem.organization_id) !== null;
+    if (!daConversa && !daCampanha) {
       return { tipo: "fora_da_conversa" };
     }
     const nome = origem.media_storage_path.split("/").pop() ?? "";
     if (!nome) return { tipo: "falhou" };
     const destino = `${origem.organization_id}/${conversationIdDestino}/${nome}`;
     const copiou = await copiar(origem.media_storage_path, destino);
-    if (!copiou) return { tipo: "falhou" };
+    // A imagem da campanha que sumiu não volta: "indisponível", não "tente de novo".
+    if (copiou === "inexistente" && daCampanha && !daConversa) return { tipo: "indisponivel" };
+    if (copiou !== true) return { tipo: "falhou" };
     return { tipo: "copia", media_storage_path: destino, media_mime: origem.media_mime, media_filename };
   }
 

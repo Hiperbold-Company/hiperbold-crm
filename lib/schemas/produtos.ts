@@ -99,7 +99,11 @@ const codigo = z
   // criando uma segunda linha de "IP15" é duplicata que ninguém vê.
   .transform((v) => v.replace(/\s+/g, " "));
 
-const nome = z.string().trim().min(2, "o nome precisa de ao menos 2 letras").max(200);
+/** Tetos do nome e da descrição do produto — os mesmos no cadastro, na planilha e no feed. */
+export const TAMANHO_MAXIMO_DO_NOME = 200;
+export const TAMANHO_MAXIMO_DA_DESCRICAO = 2000;
+
+const nome = z.string().trim().min(2, "o nome precisa de ao menos 2 letras").max(TAMANHO_MAXIMO_DO_NOME);
 
 /**
  * A FOTO QUE VEM POR URL — a lista que a rota BAIXA e guarda (#3587, fatia 1).
@@ -156,7 +160,7 @@ const fotos = z
 const produtoBase = z.object({
   codigo,
   nome,
-  descricao: z.string().trim().max(2000).optional(),
+  descricao: z.string().trim().max(TAMANHO_MAXIMO_DA_DESCRICAO).optional(),
   marca: z.string().trim().max(80).optional(),
   categoria: z.string().trim().max(80).optional(),
   // Sem `.default()` aqui: o patch deriva deste objeto e um default sobreviveria ao

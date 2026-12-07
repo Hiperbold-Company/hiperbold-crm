@@ -351,7 +351,7 @@ export function LeadDossier({
             recentes e o "ver tudo". */}
         <SecaoDoDossie
           id="linha-do-tempo"
-          titulo={t("Linha do tempo")}
+          titulo={t("Histórico")}
           recolhida={timelineRecolhida}
           aoAlternar={alternar}
           conteudoRecolhido={

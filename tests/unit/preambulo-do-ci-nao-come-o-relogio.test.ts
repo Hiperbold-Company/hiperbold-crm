@@ -72,8 +72,10 @@ const TETOS: Record<string, { minutos: number; razao: string }> = {
   // lê o desfecho de `needs`. O teto que denuncia a suíte crescendo vive na perna
   // que a roda.
   "ci.yml::invariants-majors": {
-    minutos: 45,
+    minutos: 60,
     razao:
+      "Hiperbold, 04/12/2026, MEDIDO: no PR #81 a perna do pg15 levou 39m47s e a do pg17 foi cortada " +
+      "aos 45 três vezes seguidas com os testes andando (run 47358294042); o teto vai a 60. " +
       "Hiperbold, 04/11/2026, MEDIDO: depois do merge do upstream 1.58–1.100 a perna do pg17 levou " +
       "29,5 min e a do pg15 foi cortada aos 30 com 465 arquivos verdes (run 41945878527). Antes: " +
       "a perna deixou de ser UMA passada: agora é `test:db` + `test:db:update`, e cada uma sobe " +

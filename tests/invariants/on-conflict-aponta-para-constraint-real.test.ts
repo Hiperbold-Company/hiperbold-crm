@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { sql } from "./gov-helpers";
 
@@ -116,6 +116,21 @@ function conjuntosUnicos(tabela: string): string[][] {
 }
 
 describe("onConflict × constraints reais", () => {
+  // Tabela de módulo (ADR-0002) só existe depois da função provisionadora do módulo. Sem
+  // provisionar TODOS aqui, o caso abaixo dependeria da ordem dos arquivos: verde quando outro
+  // teste instalou o módulo antes, vermelho quando não. A lista sai do banco, não de constante.
+  beforeAll(() => {
+    const funcoes = sql(`
+      select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname like 'fn\\_%\\_provisionar' and p.pronargs = 0
+       order by 1;
+    `)
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => /^fn_[a-z_]+_provisionar$/.test(l));
+    for (const f of funcoes) sql(`select public.${f}();`);
+  });
+
   const arquivos = arquivosDoRepo();
   const todos = arquivos.map(usosDe);
   const usos = todos.flatMap((t) => t.usos);
