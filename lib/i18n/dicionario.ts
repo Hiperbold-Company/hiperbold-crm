@@ -10357,6 +10357,9 @@ export const DICIONARIO: Traducoes = {
   "Vai para quem tem menos conversas na mão": {
     es: "Va a quien tiene menos conversaciones",
   },
+  "Não foi possível verificar os contatos já existentes agora. Nada foi importado — tente novamente em instantes.": {
+    es: "No se pudieron verificar los contactos existentes ahora. No se importó nada — inténtalo de nuevo en unos instantes.",
+  },
   "Menor carga (quem tem menos conversas na mão)": {
     es: "Menor carga (quien tiene menos conversaciones)",
   },

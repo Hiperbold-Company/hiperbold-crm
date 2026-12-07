@@ -16223,5 +16223,6 @@
   "Com imagem, o texto vira legenda e vai até 1024 caracteres.": "With an image, the text becomes the caption and can have up to 1024 characters.",
   "{n} de {teto}": "{n} of {teto}",
   "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": "With this contact's data, the image caption goes over 1024 characters",
-  "A imagem desta campanha não está mais disponível.": "This campaign's image is no longer available."
+  "A imagem desta campanha não está mais disponível.": "This campaign's image is no longer available.",
+  "Não foi possível verificar os contatos já existentes agora. Nada foi importado — tente novamente em instantes.": "Couldn't check the existing contacts right now. Nothing was imported — try again in a moment."
 }

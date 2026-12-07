@@ -248,10 +248,27 @@ export async function POST(req: NextRequest): Promise<Response> {
     .map((c) => c.contato.email as string | undefined)
     .filter((e): e is string => typeof e === "string");
 
+  // Erro na checagem de duplicados NÃO pode virar "ninguém existe": a rota
+  // duplicaria contatos. Aborta antes de qualquer insert.
+  const abortarPorFalhaNaChecagem = async (motivo: string) => {
+    logger.error("[contacts.import] checagem de duplicados falhou", { requestId, motivo });
+    await fecharLoteDeContatos({
+      organizationId: orgId,
+      batchId: loteId,
+      contadores: { total: dataRows.length, criadas: 0, falhas: errors.length + candidatos.length, conflitos: 0 },
+    });
+    return fail(
+      "unavailable",
+      t("Não foi possível verificar os contatos já existentes agora. Nada foi importado — tente novamente em instantes."),
+      503,
+      { requestId },
+    );
+  };
+
   const existentes = new Set<string>();
   if (phones.length > 0) {
     const lookup = [...new Set(phones.flatMap((p) => phoneLookupVariants(p)))];
-    const { data } = await buscaEmLotes(
+    const { data, error } = await buscaEmLotes(
       lookup,
       (lote) =>
         supabase
@@ -263,6 +280,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           .in("phone_number", lote),
       { bytesPorLote: BYTES_DE_VALORES_POR_LOTE },
     );
+    if (error) return abortarPorFalhaNaChecagem(error.message);
     for (const r of data) {
       for (const v of phoneLookupVariants((r as { phone_number: string }).phone_number)) {
         existentes.add(`tel:${v}`);
@@ -276,7 +294,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
   }
   if (emails.length > 0) {
-    const { data } = await buscaEmLotes(
+    const { data, error } = await buscaEmLotes(
       [...new Set(emails.map((e) => e.toLowerCase()))],
       (lote) =>
         supabase
@@ -287,6 +305,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           .in("email_normalized", lote),
       { bytesPorLote: BYTES_DE_VALORES_POR_LOTE },
     );
+    if (error) return abortarPorFalhaNaChecagem(error.message);
     for (const r of data) existentes.add(`email:${(r as { email_normalized: string }).email_normalized}`);
   }
 

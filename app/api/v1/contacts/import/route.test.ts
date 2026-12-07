@@ -536,3 +536,30 @@ describe("POST /api/v1/contacts/import — planilha no teto de linhas (#5617)", 
     }
   });
 });
+
+describe("POST /api/v1/contacts/import — falha na checagem de duplicados", () => {
+  it.each([
+    { caso: "telefone", linha: `Ana,${PHONE},`, coluna: "phone_number" },
+    { caso: "e-mail", linha: "Ana,,ana@example.com", coluna: "email_normalized" },
+  ])("lote de $caso que falha responde 503 e não grava nada", async ({ linha, coluna }) => {
+    const db = banco();
+    const cliente = (await vi.mocked(createClient)()) as unknown as { from: (t: string) => Record<string, unknown> };
+    const fromOriginal = cliente.from;
+    cliente.from = (tabela: string) => {
+      const q = fromOriginal(tabela);
+      if (tabela === "contacts") {
+        q.in = vi.fn(async (c: string) =>
+          c === coluna ? { data: null, error: { message: "fetch failed" } } : { data: [], error: null });
+      }
+      return q;
+    };
+    const form = new FormData();
+    form.set("file", new File([["nome,telefone,email", linha].join("\n")], "contatos.csv", { type: "text/csv" }));
+    const resposta = await POST(new NextRequest("http://localhost/api/v1/contacts/import", { method: "POST", body: form }));
+
+    expect(resposta.status).toBe(503);
+    expect((await resposta.json()).error.code).toBe("unavailable");
+    expect(db.tentativas).toHaveLength(0);
+    expect(db.rpc).not.toHaveBeenCalledWith("emit_event", expect.anything());
+  });
+});
