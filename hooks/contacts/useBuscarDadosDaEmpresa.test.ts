@@ -18,6 +18,14 @@ describe("erroDaBuscaDe — o mapa de erros da rota", () => {
     expect(erroDaBuscaDe(api(429, "enrichment_limite_org"))).toEqual({ codigo: "limite_org" });
     // O teto por hora tem código próprio: a tela não pode dizer "tente amanhã".
     expect(erroDaBuscaDe(api(429, "enrichment_limite_hora"))).toEqual({ codigo: "limite_hora" });
+    expect(erroDaBuscaDe(api(429, "enrichment_limite_hora", { retry_after_segundos: 754 }))).toEqual({
+      codigo: "limite_hora",
+      retry_after_segundos: 754,
+    });
+    // fora de 1..3600, não inteiro ou de outro tipo: ignora o prazo
+    for (const v of [0, 3601, 12.5, "600", null]) {
+      expect(erroDaBuscaDe(api(429, "enrichment_limite_hora", { retry_after_segundos: v }))).toEqual({ codigo: "limite_hora" });
+    }
     expect(erroDaBuscaDe(api(429, "enrichment_limite_contato", { proxima_busca_em: "2026-12-11T00:00:00.000Z" }))).toEqual({
       codigo: "limite_contato",
       proxima_busca_em: "2026-12-11T00:00:00.000Z",
