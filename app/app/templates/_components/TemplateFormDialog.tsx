@@ -168,7 +168,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
           <div className="space-y-2">
             <Label htmlFor="tpl-midias">{t("Imagens (opcional)")}</Label>
             <p className="text-xs text-muted-foreground">
-              {t("JPG ou PNG, até 5 MB por imagem. A imagem vai junto com o texto.")}
+              {t("JPG/PNG até 5 MB por imagem ou um vídeo MP4 de até 16 MB. A mídia vai junto com o texto.")}
             </p>
             {(mantidas.length > 0 || novas.length > 0) && (
               <ul className="flex flex-wrap gap-2">
@@ -212,7 +212,7 @@ export function TemplateFormDialog({ open, onOpenChange, canShare, template, gru
               <Input
                 id="tpl-midias"
                 type="file"
-                accept="image/jpeg,image/png"
+                accept="image/jpeg,image/png,video/mp4"
                 multiple
                 className="sr-only"
                 onChange={(e) => {
