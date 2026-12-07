@@ -23659,6 +23659,7 @@ export const DICIONARIO: Traducoes = {
       es: "Esta dirección no proviene del enlace de esta pantalla, abierto por ti en esta empresa, o el enlace venció (es válido por 10 minutos y una sola vez). Recarga la página, abre el enlace de nuevo y pega la dirección nueva.",
     },
   "Antes de ligar": { es: "Antes de activar" },
+  "A OpenAI pode sugerir “{nome}” no campo “Nome”. Se quiser outro nome, troque no próprio campo antes de continuar.": { es: "OpenAI puede sugerir “{nome}” en el campo “Nombre”. Si quieres otro nombre, cámbialo en el propio campo antes de continuar." },
   "O client_id e o redirect_uri (http://localhost:1455/auth/callback) são os do Codex, não os nossos, e nada disso é contrato público da OpenAI: os dois podem mudar sem aviso.":
     {
       es: "El client_id y el redirect_uri (http://localhost:1455/auth/callback) son los de Codex, no los nuestros, y nada de esto es un contrato público de OpenAI: ambos pueden cambiar sin aviso.",
