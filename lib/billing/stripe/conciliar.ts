@@ -203,8 +203,10 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
         }
         // O período atual começou DEPOIS do pedido: houve renovação cobrada depois do estorno (o invoice.paid saiu
         // divergente, ignorado ou ainda não chegou). Cancelar agora cortaria um período pago: alguém confere.
+        // Só com a assinatura `active`: em past_due/unpaid/incomplete o período novo NÃO foi pago, e segurar o
+        // cancelamento deixaria a Stripe cobrando quem já foi estornado — esse caso cancela normalmente.
         const inicioDoPeriodoMs = relida.items.data[0]!.current_period_start * 1000;
-        if (inicioDoPeriodoMs > pedidoEm) {
+        if (inicioDoPeriodoMs > pedidoEm && relida.status === "active") {
           await falhou(p, "stripe_conciliar_renovacao_depois_do_pedido", {
             ...extra,
             motivo: "periodo_atual_comecou_depois_do_pedido",

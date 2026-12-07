@@ -310,6 +310,19 @@ describe("conciliarCancelamentosStripe", () => {
     ]);
   });
 
+  it.each(["past_due", "unpaid", "incomplete"])(
+    "período novo depois do pedido mas NÃO pago (%s): cancela normalmente, sem segurar",
+    async (status) => {
+      const c = cenario(
+        { [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false, pedidoEm: INICIO_DO_PERIODO_MS - 86_400_000 } },
+        { sub_a: status },
+      );
+      expect(await conciliarCancelamentosStripe(c.deps)).toMatchObject({ cancelados: 1, falhas: 0 });
+      expect(c.cancelarAssinatura).toHaveBeenCalledTimes(1);
+      expect(c.alarmar).not.toHaveBeenCalled();
+    },
+  );
+
   it("pedido feito depois do início do período atual (o caso comum): cancela normalmente", async () => {
     const c = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false, pedidoEm: INICIO_DO_PERIODO_MS + 1 } }, { sub_a: "active" });
     expect(await conciliarCancelamentosStripe(c.deps)).toMatchObject({ cancelados: 1, falhas: 0 });
