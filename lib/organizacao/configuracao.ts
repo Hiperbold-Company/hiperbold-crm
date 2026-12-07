@@ -16,7 +16,7 @@
  */
 import { audit } from "@/lib/audit";
 import { invalidarOrg } from "@/lib/auth/cache-curto";
-import { impedimentoDeTrocaDeGateway } from "@/lib/billing/stripe/db-supabase";
+import { impedimentoDeTrocaDeGateway } from "@/lib/billing/stripe/impedimento";
 import { paisNormalizado } from "@/lib/billing/stripe/provedor";
 import { paisesOferecidos } from "@/lib/legal/perfil-do-pais";
 import { interfaceTemDestino, lerInterface, type InterfaceSettings } from "@/lib/navigation/interface";

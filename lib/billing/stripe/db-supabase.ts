@@ -115,16 +115,9 @@ export async function contratoDoProvedor(admin: SupabaseClient, organizationId: 
   };
 }
 
-/**
- * O que impede a organização de mudar de gateway (trocar o país, abrir o checkout da Stripe):
- * `fn_billing_impedimento_de_troca_de_gateway` (1130). Assinatura viva, período pago vigente (a régua do
- * Asaas) ou pedido de assinatura do Asaas com cobrança em aberto; `null` quando nada impede. Lança no erro.
- */
-export async function impedimentoDeTrocaDeGateway(admin: SupabaseClient, organizationId: string): Promise<string | null> {
-  const { data, error } = await admin.rpc("fn_billing_impedimento_de_troca_de_gateway" as never, { p_org: organizationId } as never);
-  if (error) throw new Error(`fn_billing_impedimento_de_troca_de_gateway: ${(error as { code?: string }).code ?? ""}`);
-  return typeof data === "string" && data !== "" ? data : null;
-}
+import { impedimentoDeTrocaDeGateway } from "./impedimento";
+
+export { impedimentoDeTrocaDeGateway };
 
 export interface ProvedorDaOrganizacao {
   provedor: ProvedorDosPlanos;
