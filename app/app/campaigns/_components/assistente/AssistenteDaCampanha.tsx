@@ -735,8 +735,9 @@ export function AssistenteDaCampanha({ modo, inicial, campanhaId, imagemSalva = 
                         <div>
                           <p className="text-xs font-bold text-muted-foreground uppercase">{t("Conexões")}</p>
                           <ul className="text-sm">
-                            {nomesDosNumeros(tipo).map((nome) => (
-                              <li key={nome}>{nome}</li>
+                            {nomesDosNumeros(tipo).map((nome, i) => (
+                              // Dois números podem ter o mesmo nome: a posição desempata a chave.
+                              <li key={`${i}-${nome}`}>{nome}</li>
                             ))}
                           </ul>
                         </div>
