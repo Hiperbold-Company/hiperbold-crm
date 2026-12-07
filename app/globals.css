@@ -12341,6 +12341,64 @@
 }
 /* redesign: campanha com imagem — fim ─────────────────────── */
 
+/* redesign: assistente de campanha ───────────────────────────────
+   Assistente de Nova campanha (v2), medido na prévia 3491 contra o plano dos
+   5 passos. O casco, a barra de passos, o corpo, o rodapé, o passo 1 e a imagem
+   já batiam (classes do componente e bloco "campanha com imagem"); aqui só o que
+   destoava:
+   - contagem do público e previsão do ritmo: faixa accent-soft, raio 10, texto
+     15px/700 em accent; quando a contagem vira aviso (`data-tom="aviso"`), a
+     faixa toda vai para o tom de aviso, em vez de texto âmbar sobre azul;
+   - janela de envio: raio 10 e 13px;
+   - prévia da mensagem: o balão RECEBIDO da Conversa v2 (à esquerda, fundo da
+     bolha do cliente, borda, cantos 4/14/14/14) sobre o fundo do chat, em vez
+     do balão azul de "enviado" à direita;
+   - resumo do Revisar: raio 12.
+   TODA regra começa por `[data-redesign="ligado"]`; só variáveis do tema.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-campanha="publico-contagem"],
+[data-redesign="ligado"] p[data-rd-campanha="previsao"] {
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-campanha="publico-contagem"][data-tom="aviso"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] [data-rd-campanha="janela"] {
+  border-radius: 10px;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-campanha="previa"] > div:has(> [data-rd-campanha="previa-balao"]) {
+  justify-content: flex-start;
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--rd-chat-fundo-fio);
+}
+[data-redesign="ligado"] [data-rd-campanha="previa-balao"] {
+  border: 1px solid var(--color-border);
+  border-radius: 4px 14px 14px 14px;
+  background: var(--rd-chat-bolha-cliente);
+  color: var(--color-text);
+  padding: 6px 8px 8px;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-campanha="previa-balao"] img {
+  border-radius: 8px;
+  max-height: 220px;
+}
+[data-redesign="ligado"] [data-rd-campanha="previa-balao"] p {
+  font-size: 14px;
+  line-height: 1.4;
+}
+[data-redesign="ligado"] [data-rd-campanha="resumo"] {
+  border-radius: 12px;
+}
+/* redesign: assistente de campanha — fim ─────────────────────── */
+
 /* redesign: feed do catálogo ───────────────────────────────
    Catálogo › Produtos, módulo opcional "Catálogo por feed": cartão raio 12
    acima da lista, dados em duas colunas (rótulo 160px), endereço mono de 13px
