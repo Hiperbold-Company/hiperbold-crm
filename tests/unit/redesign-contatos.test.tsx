@@ -33,6 +33,8 @@ import type { Contact } from "@/lib/types/contacts";
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useActiveOrg: () => ({ orgId: "org-1", role: "admin", cliente_pela_agenda: false }),
   usePermission: () => true,
+  // A tela de Contatos lê o id do usuário para lembrar a última escolha de colunas da exportação.
+  useUser: () => ({ id: "usuario-eu" }),
 }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("@/hooks/i18n/useLocaleDeData", async (orig) => ({

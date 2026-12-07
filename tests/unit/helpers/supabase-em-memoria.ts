@@ -7,7 +7,8 @@
  * Imita o PostgREST no que importa para os filtros:
  *  - `ilike` com `%`, `_` e `\` (escape); `*` vira `%` ANTES de casar (é assim no PostgREST, e é
  *    o que `consulta.ts` precisa neutralizar);
- *  - caminho JSON `custom_fields->>chave`;
+ *  - caminho JSON `custom_fields->>chave`, também como coluna projetada com apelido no `select`
+ *    (`apelido:custom_fields->>chave`, o que `SELECT_DE_UTM` pede);
  *  - `imatch` (regex sem caixa, `~*`) dentro do `or`: é por ele que sai a busca de texto;
  *  - `or("coluna.ilike.valor,coluna.eq.valor")`, com valor entre aspas (`"a,b"`, `\"` e `\\`
  *    escapados) e `apelido.not.is.null` (a junção opcional achou algum registro);
@@ -122,6 +123,7 @@ export function clienteEmMemoria(banco: BancoEmMemoria): never {
       let opcoes: { count?: string; head?: boolean } | undefined;
       let ordem: { col: string; asc: boolean } | undefined;
       let faixa: [number, number] | undefined;
+      const projecoes: Array<{ apelido: string; base: string; chave: string }> = [];
 
       const adicionar = (coluna: string, fn: (v: unknown) => boolean) => {
         const apelido = [...juncoes.keys()].find((a) => coluna.startsWith(`${a}.`));
@@ -164,7 +166,17 @@ export function clienteEmMemoria(banco: BancoEmMemoria): never {
         const total = achadas.length;
         if (faixa) achadas = achadas.slice(faixa[0], faixa[1] + 1);
         return {
-          data: opcoes?.head ? null : achadas.map((l) => ({ ...l })),
+          data: opcoes?.head
+            ? null
+            : achadas.map((l) => {
+                const linha: Linha = { ...l };
+                for (const { apelido, base, chave } of projecoes) {
+                  const json = l[base] as Record<string, unknown> | null | undefined;
+                  const v = json?.[chave];
+                  linha[apelido] = v === undefined || v === null ? null : typeof v === "string" ? v : JSON.stringify(v);
+                }
+                return linha;
+              }),
           error: null,
           count: opcoes?.count ? total : null,
         };
@@ -175,6 +187,9 @@ export function clienteEmMemoria(banco: BancoEmMemoria): never {
           if (o) opcoes = o;
           for (const m of (colunas ?? "").matchAll(/(\w+):(\w+)!\w+(!inner)?\(/g)) {
             juncoes.set(m[1]!, { tabela: m[2]!, inner: Boolean(m[3]), predicados: [] });
+          }
+          for (const m of (colunas ?? "").matchAll(/(\w+):(\w+)->>(\w+)/g)) {
+            projecoes.push({ apelido: m[1]!, base: m[2]!, chave: m[3]! });
           }
           return cadeia;
         },

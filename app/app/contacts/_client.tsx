@@ -40,7 +40,8 @@ import { AbaImportacoesDeContatos } from "@/components/contacts/AbaImportacoesDe
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SyncPhoneContactsDialog } from "@/components/contacts/SyncPhoneContactsDialog";
 import { TAG_DE_CLIENTE } from "@/lib/contacts/cliente";
-import { useActiveOrg, usePermission } from "@/hooks/auth/AuthProvider";
+import { useActiveOrg, usePermission, useUser } from "@/hooks/auth/AuthProvider";
+import { roleAtLeast } from "@/lib/auth/types";
 import { FiltrosAvancadosDeContatos } from "@/components/contacts/FiltrosAvancadosDeContatos";
 import { BarraDeSelecaoDeContatos } from "@/components/contacts/BarraDeSelecaoDeContatos";
 import { ExcluirContatosEmLoteDialog } from "@/components/contacts/ExcluirContatosEmLoteDialog";
@@ -60,6 +61,7 @@ import { MergeDialog } from "@/components/contacts/MergeDialog";
 import { PersonalizarColunasDialog } from "@/components/contacts/PersonalizarColunasDialog";
 import { useColunasDeContatos } from "@/hooks/contacts/useColunasDeContatos";
 import { pedeUtm } from "@/lib/contacts/colunas-da-lista";
+import { lerEscolhaSalva, preSelecaoDaExportacao, salvarEscolha } from "@/lib/contacts/colunas-da-exportacao";
 import { EmptyContacts } from "@/components/empty";
 import type { ContactOrderBy } from "@/lib/schemas/contacts";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
@@ -125,6 +127,13 @@ export function ContactsListClient() {
   const [todosDoFiltro, setTodosDoFiltro] = useState(false);
   const [confirmarExclusao, setConfirmarExclusao] = useState(false);
   const [exportando, setExportando] = useState(false);
+  // "Exportar CSV" da barra abre o painel de colunas no modo exportar (a pré-seleção é calculada
+  // na abertura: a última escolha deste usuário ou as colunas da tela).
+  const [colunasDaExportacao, setColunasDaExportacao] = useState<string[] | null>(null);
+  const usuario = useUser();
+  const papelDaOrganizacao = useActiveOrg()?.role ?? null;
+  // O mesmo piso da rota (`podeVerCpf`): só gerente ou acima vê o CPF, então só a ele a coluna é oferecida.
+  const exportaCpf = roleAtLeast(papelDaOrganizacao, "manager");
   const exclusaoEmLote = useBulkDeleteContacts();
 
   /** Troca parte dos filtros na URL (`undefined` apaga a chave). */
@@ -156,6 +165,12 @@ export function ContactsListClient() {
     () => new Map(camposDoContato.map((c) => [c.key, c.label] as const)),
     [camposDoContato],
   );
+  // Para exportar: os campos da amostra MAIS os definidos pela organização (rótulo da definição vence).
+  const camposParaExportar = useMemo(() => {
+    const porChave = new Map(camposDoContato.map((c) => [c.key, c] as const));
+    for (const d of opcoesDeFiltro.data?.campos?.contato_definidos ?? []) porChave.set(d.key, d);
+    return [...porChave.values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  }, [camposDoContato, opcoesDeFiltro.data]);
 
   // Outro filtro = outro conjunto: a seleção não atravessa.
   const chaveDosFiltros = filtrosToParams(filtros).toString();
@@ -331,14 +346,27 @@ export function ContactsListClient() {
     }
   }
 
-  async function exportar() {
+  function abrirExportacao() {
+    setColunasDaExportacao(
+      preSelecaoDaExportacao({
+        salvas: lerEscolhaSalva(usuario.id),
+        daTela: colunas,
+        comCpf: exportaCpf,
+        camposDisponiveis: new Set(camposParaExportar.map((c) => c.key)),
+      }),
+    );
+  }
+
+  async function exportar(colunasEscolhidas: string[]) {
     setExportando(true);
     try {
+      salvarEscolha(usuario.id, colunasEscolhidas);
       const r = await baixarCsvDeContatos(
         todosDoFiltro
-          ? { filtro: filtrosParaCorpo(filtros), esperado: totalDoFiltro ?? undefined }
-          : { ids: [...selecionados] },
+          ? { filtro: filtrosParaCorpo(filtros), esperado: totalDoFiltro ?? undefined, colunas: colunasEscolhidas }
+          : { ids: [...selecionados], colunas: colunasEscolhidas },
       );
+      setColunasDaExportacao(null);
       toast.success(
         `${r.linhas.toLocaleString("pt-BR")} ${r.linhas === 1 ? t("contato exportado") : t("contatos exportados")} (${r.arquivo}).`,
       );
@@ -753,7 +781,7 @@ export function ContactsListClient() {
           podeExportar={podeExportar}
           exportando={exportando}
           onExcluir={() => setConfirmarExclusao(true)}
-          onExportar={() => void exportar()}
+          onExportar={abrirExportacao}
           onLimpar={limparSelecao}
         />
       )}
@@ -931,6 +959,21 @@ export function ContactsListClient() {
       <MergeDialog open={duplicadosOpen} onOpenChange={setDuplicadosOpen} />
       {colunasOpen && (
         <PersonalizarColunasDialog open onOpenChange={setColunasOpen} camposDoContato={camposDoContato} />
+      )}
+      {colunasDaExportacao && (
+        <PersonalizarColunasDialog
+          open
+          onOpenChange={(aberto) => {
+            if (!aberto && !exportando) setColunasDaExportacao(null);
+          }}
+          camposDoContato={camposParaExportar}
+          exportar={{
+            colunasIniciais: colunasDaExportacao,
+            comCpf: exportaCpf,
+            exportando,
+            onExportar: (escolhidas) => void exportar(escolhidas),
+          }}
+        />
       )}
       <ExcluirContatosEmLoteDialog
         open={confirmarExclusao}
