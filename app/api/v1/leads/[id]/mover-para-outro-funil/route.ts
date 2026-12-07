@@ -121,8 +121,12 @@ export async function POST(
     // Client de SERVIÇO: só a função nomeada passa a trava do banco que impede
     // trocar `pipeline_id` num UPDATE solto. O handler filtra `organization_id`
     // em toda leitura e escrita, com a organização do `authz` (nunca do corpo).
+    // `exigirAberto`: a leitura acima é da SESSÃO e anterior; o handler refaz a
+    // pergunta na leitura cujo `updated_at` trava a RPC — um negócio encerrado
+    // entre as duas não é movido (nem reaberto pelo gatilho de etapa).
     const movido = await moverParaOutroFunilHandler(createAdminClient(), handlerCtx, leadId, {
       to_stage_id: destino.etapa.id,
+      exigirAberto: true,
     });
 
     // 1015: a resposta segue o recorte do GET (campo não público só para administrador).

@@ -22,11 +22,13 @@
 // 3. funil SEM `obrigatorio_em`, e settings ilegível: cria como antes — a
 //    regra continua OPT-IN (critério de aceite nº 3 do #1536);
 // 4. a tool MCP `crm_create_lead` cai na MESMA recusa;
-// 5. a transferência de funil da automação (`transfereParaOFunil`) também — e
-//    a ORIGEM NÃO é encerrada (a recusa acontece antes da primeira escrita).
 //
-// Sabotagem esperada: sem o bloco da régua em `createLeadHandler`, os casos 1,
-// 4 e 5 ficam vermelhos (3 de 7) e os controles continuam verdes.
+// A troca de funil da automação deixou de CRIAR negócio (07/12/2026: ela move o
+// mesmo negócio, `levaParaOFunil`); a régua da etapa de destino dela é a do
+// `moverParaOutroFunilHandler`, provada em `tests/unit/leva-para-o-funil.test.ts`.
+//
+// Sabotagem esperada: sem o bloco da régua em `createLeadHandler`, os casos 1
+// e 4 ficam vermelhos e os controles continuam verdes.
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { z } from "zod";
@@ -40,22 +42,14 @@ vi.mock("@/lib/atendimento/origem", () => ({ observeServiceOrigin: async () => "
 import { createLeadHandler } from "@/app/api/v1/leads/_handler";
 import { crmCreateLead } from "@/lib/mcp/tools/leads";
 import { recusaDeCamposObrigatorios } from "@/lib/leads/campos-exigidos";
-import { transfereParaOFunil } from "@/lib/leads/transfere-para-o-funil";
 
 const ORG = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const FUNIL_A = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const FUNIL_B = "11111111-1111-4111-8111-111111111111";
 const ETAPA = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-const ETAPA_DESTINO = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
-const ETAPA_PERDA_A = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
-const LEAD_ORIGEM = "99999999-9999-4999-8999-999999999999";
 const LEAD_NOVO = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 
 /** O funil que EXIGE `concorrente` para entrar na etapa `ETAPA`. */
 const EXIGENTE = funilQueExige(ETAPA);
-
-/** O mesmo, para a etapa de destino da transferência (`ETAPA_DESTINO`). */
-const EXIGENTE_NO_DESTINO = funilQueExige(ETAPA_DESTINO);
 
 function funilQueExige(etapa: string) {
   return {
@@ -275,83 +269,14 @@ describe("crm_create_lead (MCP) — o mesmo escritor", () => {
   });
 });
 
-function transferencia() {
-  return supabaseFake((tabela, metodo, ordem) => {
-    // 1) as etapas do funil de destino (query de LISTA, `await` do `q`).
-    if (tabela === "crm_stages" && metodo === "lista" && ordem === 1) {
-      return {
-        data: [
-          {
-            id: ETAPA_DESTINO,
-            pipeline_id: FUNIL_B,
-            position: 1000,
-            is_won: false,
-            is_lost: false,
-            is_archived: false,
-          },
-        ],
-        error: null,
-      };
-    }
-    // 2) a etapa de PERDA da origem (a que o encerramento usaria).
-    if (tabela === "crm_stages" && metodo === "maybeSingle" && ordem === 1) {
-      return { data: { id: ETAPA_PERDA_A }, error: null };
-    }
-    // 3) a etapa que o `createLeadHandler` valida.
-    if (tabela === "crm_stages" && metodo === "maybeSingle" && ordem === 2) {
-      return {
-        data: { id: ETAPA_DESTINO, pipeline_id: FUNIL_B, organization_id: ORG },
-        error: null,
-      };
-    }
-    if (tabela === "crm_pipelines" && metodo === "maybeSingle") {
-      return { data: { settings: EXIGENTE_NO_DESTINO }, error: null };
-    }
-    if (tabela === "organizations" && metodo === "maybeSingle") {
-      return { data: { currency: "BRL" }, error: null };
-    }
-    return { data: null, error: null };
-  });
-}
-
-describe("transfereParaOFunil — a troca de funil da automação (create_or_move_lead)", () => {
-  it("recusa o clone na etapa exigente e NÃO encerra a origem", async () => {
-    const { cliente, inseridos, atualizacoes } = transferencia();
-
-    const origem = {
-      id: LEAD_ORIGEM,
-      pipeline_id: FUNIL_A,
-      status: "open",
-      title: "Negócio no funil A",
-      tags: [],
-      custom_fields: {},
-    };
-
-    const erro = await transfereParaOFunil(
-      cliente,
-      ORG,
-      ctx,
-      origem,
-      FUNIL_B,
-      ETAPA_DESTINO,
-      "Levado para outro funil pela automação",
-    ).catch((e: unknown) => e);
-
-    expect(erro).toMatchObject({ status: 422, code: "required_fields_missing" });
-    // Nem o clone nasceu…
-    expect(inseridos).toHaveLength(0);
-    // …nem a origem foi encerrada: a recusa vem ANTES das duas escritas.
-    expect(atualizacoes).toHaveLength(0);
-  });
-});
-
 // ─── #2295: QUEM fica fora da régua é a ROTA de captação, não o ATOR ────────
 //
 // `webhook_source` é o ator do webhook de captação, mas também da automação
-// `create_or_move_lead` (criação e transferência) e da prospecção. A isenção é
+// `create_or_move_lead` (criação; a troca de funil é provada em
+// `leva-para-o-funil.test.ts`) e da prospecção. A isenção é
 // a opção `exigirCamposDaEtapa: false`, que só a rota de captação passa.
-// Sabotagens que separam os desenhos: isentar por `ctx.actor.type` deixa os
-// dois primeiros vermelhos; ignorar a opção deixa o terceiro vermelho.
+// Sabotagens que separam os desenhos: isentar por `ctx.actor.type` deixa o
+// primeiro vermelho; ignorar a opção deixa o segundo vermelho.
 
 const ctxDaAutomacao = {
   organization_id: ORG,
@@ -367,31 +292,6 @@ describe("ator `webhook_source` da automação continua na régua (#2295)", () =
 
     expect(erro).toMatchObject({ status: 422, code: "required_fields_missing" });
     expect(inseridos).toHaveLength(0);
-  });
-
-  it("transfereParaOFunil com ator webhook_source recusa com 422 e não encerra a origem", async () => {
-    const { cliente, inseridos, atualizacoes } = transferencia();
-
-    const erro = await transfereParaOFunil(
-      cliente,
-      ORG,
-      ctxDaAutomacao,
-      {
-        id: LEAD_ORIGEM,
-        pipeline_id: FUNIL_A,
-        status: "open",
-        title: "Negócio no funil A",
-        tags: [],
-        custom_fields: {},
-      },
-      FUNIL_B,
-      ETAPA_DESTINO,
-      "Levado para outro funil pela automação",
-    ).catch((e: unknown) => e);
-
-    expect(erro).toMatchObject({ status: 422, code: "required_fields_missing" });
-    expect(inseridos).toHaveLength(0);
-    expect(atualizacoes).toHaveLength(0);
   });
 });
 

@@ -24,15 +24,52 @@ import {
   type EtapaDoFunil,
   type OrigemParaClonar,
 } from "@/lib/leads/clonar-para-funil";
-// MESMA transferência do roteador de intenção (#2155): duas implementações de
-// "trocar de funil" divergiriam na primeira mudança de uma delas.
-import { COLUNAS_DA_ORIGEM, transfereParaOFunil } from "@/lib/leads/transfere-para-o-funil";
+// MESMA troca de funil do roteador de intenção e da tela (move o MESMO negócio,
+// decisão de 07/12/2026): duas implementações divergiriam na primeira mudança.
+import { COLUNAS_DA_ORIGEM, levaParaOFunil } from "@/lib/leads/transfere-para-o-funil";
 // O degrau compartilhado com a captação por webhook (#3101): "o negócio aberto
 // do contato neste funil" é UMA pergunta, com um dono só.
 import { negocioAbertoDoContato } from "@/lib/leads/negocio-aberto-do-contato";
 
 /** O que a linha do tempo diz de quem levou o card — o roteador de intenção diz outra coisa. */
 const RAZAO_DA_AUTOMACAO = "Levado para outro funil pela automação";
+
+/**
+ * UMA TROCA DE FUNIL POR EVENTO — os negócios que uma regra deste evento já
+ * levou para outro funil.
+ *
+ * O motor monta `context` uma vez e entrega o MESMO evento e o MESMO contexto a
+ * TODAS as regras aplicáveis (`engine.ts`), e `publicaNoContexto` reescreve o
+ * `pipeline_id` do negócio depois da troca. Sem esta marca, uma 2ª regra
+ * `lead.tag_added` para outro funil casando no mesmo evento movia o negócio de
+ * novo (A→B→C), e duas regras opostas o devolviam (A→B→A). Enquanto a troca
+ * clonava, o id do negócio no contexto mudava e `lead.id !== event.entity_id`
+ * bastava; agora o id é o mesmo, e a marca é o que sobra.
+ *
+ * Entre EVENTOS a cadeia já é cortada pelo motor: o `lead.stage_changed` que a
+ * troca emite leva `request_id = rule:<id>` (o `requestId` do `handlerCtx`
+ * abaixo), e `runAutomationForEvent` e `fatosDoEvento` não reprocessam o que
+ * uma regra causou.
+ *
+ * `WeakMap` com a chave no próprio objeto do evento (fora de `ctx.context`, que
+ * as condições e o `call_webhook` leem): some com o evento, sem estado global.
+ */
+const levadosNoEvento = new WeakMap<object, Set<string>>();
+
+function chaveDoEvento(ctx: ActionCtx): object {
+  return (ctx.event as object | undefined) ?? ctx.context;
+}
+
+function jaLevadoNoEvento(ctx: ActionCtx, leadId: string): boolean {
+  return levadosNoEvento.get(chaveDoEvento(ctx))?.has(leadId) === true;
+}
+
+function marcaLevadoNoEvento(ctx: ActionCtx, leadId: string): void {
+  const chave = chaveDoEvento(ctx);
+  const levados = levadosNoEvento.get(chave) ?? new Set<string>();
+  levados.add(leadId);
+  levadosNoEvento.set(chave, levados);
+}
 
 async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise<ActionResultDetail> {
   const pipelineId = typeof config.pipeline_id === "string" ? config.pipeline_id : null;
@@ -77,10 +114,12 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
   try {
     if (lead) {
       if (lead.pipeline_id !== pipelineId) {
-        // ── O GATILHO lead.tag_added COM O NEGÓCIO EM OUTRO FUNIL: A REGRA TRANSFERE (#2155) ──
+        // ── O GATILHO lead.tag_added COM O NEGÓCIO EM OUTRO FUNIL: A REGRA LEVA O NEGÓCIO (#2155) ──
         //
-        // O caminho que TRANSFERE (`transfereParaOFunil`, o mesmo da rota
-        // `POST /api/v1/leads/[id]/clone`) era alcançável SÓ pelo ramo por
+        // Desde 07/12/2026 a troca move o MESMO negócio (`levaParaOFunil`, a
+        // mesma operação da tela); antes clonava e encerrava a origem.
+        //
+        // O caminho que TRANSFERE era alcançável SÓ pelo ramo por
         // contato — e o ramo por contato roda quando o evento NÃO traz o
         // negócio. Com o negócio no evento, o galho acima devolvia
         // `cross_pipeline_move_not_allowed` e a regra "Recepção etiqueta,
@@ -94,31 +133,28 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
         // a proposta principal da #2155 (destino por intenção em
         // `ai_router_members`) continua fora, porque exige migration.
         if (ctx.event?.event_type === "lead.tag_added") {
-          // UMA TRANSFERÊNCIA POR EVENTO: o motor monta `context` uma vez e o
-          // passa a TODAS as regras aplicáveis (`engine.ts`), e o
-          // `publicaNoContexto` abaixo troca o negócio do evento pelo clone.
-          // Sem esta guarda, uma 2ª regra `lead.tag_added` para outro funil
-          // casando no mesmo evento transferia o clone de novo (A→B→C, ou
-          // A→B→A com regras opostas). Negócio no contexto que não é o do
-          // evento = outra regra já o transferiu: vale a primeira, como no ramo
-          // por contato.
-          if (lead.id !== ctx.event.entity_id) {
+          // UMA TROCA POR EVENTO (`levadosNoEvento`, acima): outra regra deste
+          // mesmo evento já levou o negócio — vale a primeira, como no ramo por
+          // contato. Negócio no contexto que não é o do evento também conta
+          // como "já levado" (o contexto foi reescrito por outra regra).
+          if (lead.id !== ctx.event.entity_id || jaLevadoNoEvento(ctx, lead.id)) {
             return {
               type: "create_or_move_lead",
               status: "failed",
               error: "lead_already_transferred_in_event",
             };
           }
-          const transferencia = await transfereParaOFunil(ctx.admin, ctx.organizationId, handlerCtx, lead, pipelineId, stageId, RAZAO_DA_AUTOMACAO);
-          if (!transferencia.ok) {
-            return { type: "create_or_move_lead", status: "failed", error: transferencia.error };
+          const troca = await levaParaOFunil(ctx.admin, ctx.organizationId, handlerCtx, lead, pipelineId, stageId, RAZAO_DA_AUTOMACAO);
+          if (!troca.ok) {
+            return { type: "create_or_move_lead", status: "failed", error: troca.error };
           }
-          // O CLONE é o negócio das próximas ações da regra — não o que fechou.
-          publicaNoContexto(ctx, transferencia.clone, contactId);
+          marcaLevadoNoEvento(ctx, lead.id);
+          // O MESMO negócio, já no funil novo, é o das próximas ações da regra.
+          publicaNoContexto(ctx, troca.lead, contactId);
           return {
             type: "create_or_move_lead",
             status: "success",
-            detail: { transferido: String(transferencia.clone.id ?? ""), origem: lead.id },
+            detail: { moved: lead.id, to_pipeline_id: pipelineId },
           };
         }
 
@@ -284,7 +320,7 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
         return { type: "create_or_move_lead", status: "success", detail: { moved: existente.id } };
       }
 
-      // ── O CONTATO COM NEGÓCIO ABERTO EM OUTRO FUNIL: A REGRA TRANSFERE ───────
+      // ── O CONTATO COM NEGÓCIO ABERTO EM OUTRO FUNIL: A REGRA LEVA O NEGÓCIO ──
       //
       // Até aqui a busca era SÓ no funil de destino, e o contato que já tinha
       // negócio aberto em outro funil não era encontrado — a execução caía no
@@ -292,22 +328,27 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
       // abertos, um em cada funil (#992). Nenhum aviso, nenhum erro: dois cards,
       // e a equipe sem saber qual dos dois é o de verdade.
       //
-      // O caminho é o MESMO da rota `POST /api/v1/leads/[id]/clone` (o módulo
-      // `lib/leads/clonar-para-funil.ts` decide o que se copia e qual etapa
-      // recebe o clone; `encerraDemanda` fecha a origem). Duas implementações de
-      // "trocar de funil" divergiriam na primeira mudança de uma delas.
+      // Desde 07/12/2026 o MESMO negócio vai para o funil da regra
+      // (`levaParaOFunil`, a operação da tela) — nada é clonado nem encerrado.
+      // Uma 2ª regra do mesmo evento não o leva de novo: depois desta, o
+      // negócio está em `ctx.context.lead` e ela cai no ramo `if (lead)` acima
+      // (`cross_pipeline_move_not_allowed` fora de `lead.tag_added`); a marca
+      // `levadosNoEvento` cobre o resto.
       const emOutroFunil = await negocioAbertoEmOutroFunil(ctx, contact.id, pipelineId);
       if (emOutroFunil) {
-        const transferencia = await transfereParaOFunil(ctx.admin, ctx.organizationId, handlerCtx, emOutroFunil, pipelineId, stageId, RAZAO_DA_AUTOMACAO);
-        if (!transferencia.ok) {
-          return { type: "create_or_move_lead", status: "failed", error: transferencia.error };
+        if (jaLevadoNoEvento(ctx, emOutroFunil.id)) {
+          return { type: "create_or_move_lead", status: "failed", error: "lead_already_transferred_in_event" };
         }
-        // O CLONE é o negócio das próximas ações da regra — não o que fechou.
-        publicaNoContexto(ctx, transferencia.clone, contact.id);
+        const troca = await levaParaOFunil(ctx.admin, ctx.organizationId, handlerCtx, emOutroFunil, pipelineId, stageId, RAZAO_DA_AUTOMACAO);
+        if (!troca.ok) {
+          return { type: "create_or_move_lead", status: "failed", error: troca.error };
+        }
+        marcaLevadoNoEvento(ctx, emOutroFunil.id);
+        publicaNoContexto(ctx, troca.lead, contact.id);
         return {
           type: "create_or_move_lead",
           status: "success",
-          detail: { transferido: String(transferencia.clone.id ?? ""), origem: emOutroFunil.id },
+          detail: { moved: emOutroFunil.id, to_pipeline_id: pipelineId },
         };
       }
       const created = await createLeadHandler(ctx.admin, handlerCtx, {

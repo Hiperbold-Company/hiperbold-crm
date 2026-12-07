@@ -231,6 +231,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           etapaDeDestino,
           motivo: motivoDoLote,
           motivoAtual: linha.lost_reason ?? null,
+          statusAtual: linha.status ?? null,
           idioma: user.idioma,
         });
         if (!veredito.ok) {

@@ -119,7 +119,7 @@ describe("POST /api/v1/leads/[id]/mover-para-outro-funil", () => {
     expect(ctx).toMatchObject({ organization_id: ORG_ID, actor: { type: "user", id: USER_ID } });
     expect(leadId).toBe(LEAD_ID);
     // Ganho está em position 0 mas é de fechamento: a primeira ABERTA é "Novo".
-    expect(input).toEqual({ to_stage_id: S2_NOVO });
+    expect(input).toEqual({ to_stage_id: S2_NOVO, exigirAberto: true });
   });
 
   it("com etapa escolhida, usa a etapa escolhida", async () => {
@@ -127,7 +127,7 @@ describe("POST /api/v1/leads/[id]/mover-para-outro-funil", () => {
     const res = await POST(pedido({ pipeline_id: P2, stage_id: S2_PROPOSTA }), params);
 
     expect(res.status).toBe(200);
-    expect(vi.mocked(moverParaOutroFunilHandler).mock.calls[0]![3]).toEqual({ to_stage_id: S2_PROPOSTA });
+    expect(vi.mocked(moverParaOutroFunilHandler).mock.calls[0]![3]).toEqual({ to_stage_id: S2_PROPOSTA, exigirAberto: true });
   });
 
   it("etapa de fechamento é recusada antes do handler", async () => {

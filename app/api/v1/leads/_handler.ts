@@ -34,7 +34,11 @@ import {
   recorrenciaParaGravar,
   type RecorrenciaNoPatch,
 } from "@/lib/leads/valor-recorrente";
-import { FUNIL_DE_DESTINO_NAO_ENCONTRADO, RECUSA_DE_TROCA_DE_FUNIL } from "@/lib/leads/clonar-para-funil";
+import {
+  FUNIL_DE_DESTINO_NAO_ENCONTRADO,
+  RECUSA_DE_TROCA_DE_FUNIL,
+  RECUSA_SO_NEGOCIO_ABERTO,
+} from "@/lib/leads/clonar-para-funil";
 import {
   RECUSA_DESTINO_ARQUIVADO,
   RECUSA_MESMO_FUNIL,
@@ -1725,6 +1729,7 @@ export async function moveLeadHandler(
     etapaDeDestino: stage,
     motivo: input.lost_reason,
     motivoAtual: (lead as { lost_reason?: string | null }).lost_reason ?? null,
+    statusAtual: (lead as { status?: string | null }).status ?? null,
     idioma: ctx.idioma,
   });
   if (!veredito.ok) {
@@ -1985,6 +1990,17 @@ export interface MoverParaOutroFunilInput {
   to_stage_id: string;
   /** Nota humana opcional que entra na timeline. */
   reason?: string;
+  /**
+   * Só negócio ABERTO troca de funil. A pergunta é feita NA MESMA leitura cujo
+   * `updated_at` vai para a RPC como `p_expected_updated_at`: um negócio
+   * encerrado entre a leitura de quem chama e esta escrita muda o `updated_at`,
+   * e a RPC recusa com 409. Conferir o status só numa leitura anterior (a da
+   * rota) deixava a janela aberta — a função não olha `status`, e o gatilho
+   * `fn_crm_lead_close_on_stage` REABRIRIA o encerrado ao pô-lo numa etapa
+   * aberta. Opcional porque o bloco `move_deal` das automações segue a
+   * reabertura do funil (`recusaReabertura`, abaixo).
+   */
+  exigirAberto?: boolean;
 }
 
 /** Teto do texto livre que vai para o metadata da auditoria. */
@@ -2051,6 +2067,9 @@ export async function moverParaOutroFunilHandler(
   }
   if (!lead || lead.organization_id !== ctx.organization_id) {
     throw new ApiError(404, "not_found", undefined, ctx.requestId, traduzir("Lead não encontrado.", idioma));
+  }
+  if (input.exigirAberto && (lead as { status?: string }).status !== "open") {
+    throw new ApiError(422, "lead_not_open", undefined, ctx.requestId, traduzir(RECUSA_SO_NEGOCIO_ABERTO, idioma));
   }
   await recusaPessoalNaEscrita(supabase, ctx, (lead as { contact_id?: string | null }).contact_id);
 
@@ -2125,6 +2144,7 @@ export async function moverParaOutroFunilHandler(
     etapaDeDestino: stage,
     motivo: null,
     motivoAtual: (lead as { lost_reason?: string | null }).lost_reason ?? null,
+    statusAtual: (lead as { status?: string | null }).status ?? null,
     idioma: ctx.idioma,
   });
   if (!vereditoPerda.ok) {
