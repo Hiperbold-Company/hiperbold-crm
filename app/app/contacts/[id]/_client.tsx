@@ -52,6 +52,7 @@ import { DocumentoDaFicha } from "@/components/contacts/DocumentoDaFicha";
 import { PAIS_PADRAO, perfilDoPais } from "@/lib/legal/perfil-do-pais";
 import { TimelineView } from "@/components/contacts/TimelineView";
 import { EditContactDialog } from "@/components/contacts/EditContactDialog";
+import { CamposPersonalizadosDoContato } from "@/components/contacts/CamposPersonalizadosDoContato";
 import { JuntarComOutraFicha } from "@/components/contacts/JuntarComOutraFicha";
 import { CartaoDaCarteira } from "@/components/contacts/CartaoDaCarteira";
 import { AnonymizeDialog } from "@/components/contacts/AnonymizeDialog";
@@ -903,6 +904,15 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
               </div>
             </dl>
           </Card>
+          {/* Os campos personalizados do contato, só leitura, logo abaixo dos dados fixos. A seção
+              some sozinha sem definição visível; "Editar" abre o MESMO diálogo do botão do topo. */}
+          <CamposPersonalizadosDoContato
+            className="mt-4"
+            campos={camposPorEscopo(camposDoFunil(pipelineQuery.data?.pipeline.settings ?? null), "contato")}
+            valores={contact.custom_fields ?? {}}
+            onEditar={contact.is_anonymized ? undefined : () => setEditOpen(true)}
+            emPainel={emPainel}
+          />
           {/* CARTEIRA DO CLIENTE (#2591): de quem é este cliente. Fica na Visão
               geral, junto dos dados que dizem "quem é esta pessoa" — quem atende
               responde a pergunta antes de prometer o negócio, e o seletor de dono
