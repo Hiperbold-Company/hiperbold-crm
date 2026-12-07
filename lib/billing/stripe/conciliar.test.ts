@@ -275,7 +275,7 @@ describe("conciliarCancelamentosStripe", () => {
     expect(fechar.alarmar.mock.calls).toEqual([["stripe_conciliar_fechar_falhou", { organization_id: ORG_A, falhas_seguidas: 1 }]]);
   });
 
-  it("alarme na hora: sai na 1ª falha, não na 2ª, sai na 3ª, cala da 4ª à 6ª e volta como lembrete na 7ª e na 14ª", async () => {
+  it("alarme na hora: sai em toda rodada em que o código aparece, da 1ª à 14ª, com a contagem", async () => {
     expect(FALHAS_PARA_ALARMAR).toBe(3);
     expect(LEMBRETE_A_CADA_FALHAS).toBe(7);
     const c = cenario({ [ORG_A]: { sub: "cus_naoeassinatura", pedido: true, encerrada: false } }, {});
@@ -286,9 +286,10 @@ describe("conciliarCancelamentosStripe", () => {
       if (c.alarmar.mock.calls.length > antes) alarmouEm.push(rodada);
     }
     expect(c.contratos[ORG_A]!.falhas).toBe(14);
-    expect(alarmouEm).toEqual([1, 3, 7, 14]);
+    const todas = Array.from({ length: 14 }, (_, i) => i + 1);
+    expect(alarmouEm).toEqual(todas);
     expect(c.alarmar.mock.calls).toEqual(
-      [1, 3, 7, 14].map((n) => ["stripe_conciliar_assinatura_invalida", { organization_id: ORG_A, falhas_seguidas: n }]),
+      todas.map((n) => ["stripe_conciliar_assinatura_invalida", { organization_id: ORG_A, falhas_seguidas: n }]),
     );
   });
 
@@ -320,6 +321,19 @@ describe("conciliarCancelamentosStripe", () => {
     expect(c.alarmar.mock.calls).toEqual([
       ["stripe_conciliar_reler_contrato_falhou", { organization_id: ORG_A, falhas_seguidas: 1 }],
       ["stripe_conciliar_ler_assinatura_falhou", { organization_id: ORG_A, falhas_seguidas: 3 }],
+    ]);
+  });
+
+  it("série inversa (comuns ×3, na hora na 4ª): o código na hora alarma já na 4ª, com o extra", async () => {
+    const c = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false } }, {});
+    for (let i = 0; i < 3; i++) await conciliarCancelamentosStripe(c.deps);
+    c.statusNaStripe.sub_a = "active";
+    c.pedidoSegue.mockRejectedValueOnce(new Error("banco fora"));
+    await conciliarCancelamentosStripe(c.deps);
+    expect(c.contratos[ORG_A]!.falhas).toBe(4);
+    expect(c.alarmar.mock.calls).toEqual([
+      ["stripe_conciliar_ler_assinatura_falhou", { organization_id: ORG_A, falhas_seguidas: 3 }],
+      ["stripe_conciliar_reler_contrato_falhou", { organization_id: ORG_A, falhas_seguidas: 4 }],
     ]);
   });
 

@@ -495,8 +495,10 @@ export async function avisarDesfecho(
     });
   }
   // O alarme do banco sai DEPOIS do commit. No `repetido`, o banco devolve o alarme gravado no recibo, e ele sai de
-  // novo com `origem: "reentrega"`: a Stripe só reentrega quando não recebeu 2xx, que é justamente o caso em que o
-  // processo pode ter caído entre o commit e o aviso. Alarme em dobro é preferível a alarme perdido.
+  // novo com `origem: "reentrega"`. Cobre o processo que caiu entre o commit e o aviso, ANTES do 2xx (a Stripe
+  // reentrega); aviso que falha depois do 2xx não volta. A Stripe também pode reentregar um evento já respondido com
+  // 2xx (ou alguém reenviar pelo painel): aí o alarme sai em dobro, o que é preferível a alarme perdido. O corte, o
+  // motivo e o valor não são gravados no recibo e não voltam na reentrega.
   const reentrega = r.resultado === "repetido" ? { origem: "reentrega" } : {};
   if (r.alarme && (ALARMES_QUE_AVISAM as readonly string[]).includes(r.alarme)) {
     avisos.capturar(`[stripe-planos] ${r.alarme}`, {

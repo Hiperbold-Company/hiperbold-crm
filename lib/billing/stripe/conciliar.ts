@@ -22,8 +22,9 @@
  * (`fn_billing_stripe_registrar_falha_de_cancelamento`): a fila anda, e o alarme sai na falha que completa
  * `FALHAS_PARA_ALARMAR` seguidas (seja qual for o código de cada uma) e, depois dela, a cada
  * `LEMBRETE_A_CADA_FALHAS` seguidas (um lembrete por semana, já que a rodada é diária). Assinatura fora do formato,
- * erro do banco ao reler ou fechar o contrato e a renovação depois do pedido alarmam também na 1ª falha da série, e
- * ficam gravados como as outras. A rodada continua tentando nas seguintes.
+ * erro do banco ao reler ou fechar o contrato e a renovação depois do pedido alarmam em TODA rodada em que aparecem
+ * (no máximo uma vez por dia por contrato): calar um deles no meio da série esconderia dinheiro cobrado depois do
+ * estorno. Ficam gravados como as outras. A rodada continua tentando nas seguintes.
  *
  * Tudo por injeção (molde de `lib/billing/asaas/conciliar.ts`): nenhuma chamada real à Stripe sai daqui em teste.
  */
@@ -139,7 +140,7 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
   /**
    * Conta e grava a falha no contrato (a fila anda), e só então decide o alarme pelas falhas seguidas: sai na que
    * completa `FALHAS_PARA_ALARMAR` (seja qual for o código das anteriores: série misturada também alarma), e depois a
-   * cada `LEMBRETE_A_CADA_FALHAS`; com `alarmeNaHora`, sai também na 1ª da série, com o extra dado. Se gravar a falha
+   * cada `LEMBRETE_A_CADA_FALHAS`; com `alarmeNaHora`, sai sempre, com o extra dado (em qualquer posição da série). Se gravar a falha
    * falhou, não há contagem: alarma isso e, com `alarmeNaHora`, alarma o código também, para não perdê-lo.
    */
   async function falhou(p: CancelamentoPendente, codigo: string, alarmeNaHora?: Record<string, unknown>): Promise<void> {
@@ -153,7 +154,7 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
       return;
     }
     const alarma =
-      (alarmeNaHora !== undefined && seguidas <= 1) ||
+      alarmeNaHora !== undefined ||
       seguidas === FALHAS_PARA_ALARMAR ||
       (seguidas > FALHAS_PARA_ALARMAR && seguidas % LEMBRETE_A_CADA_FALHAS === 0);
     if (alarma) {
