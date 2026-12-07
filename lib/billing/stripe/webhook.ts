@@ -231,6 +231,11 @@ export interface DesfechoDoEvento {
   disputa_ilegivel?: boolean;
 }
 
+/** O banco ignorou o `invoice.paid` (ou o checkout) porque a assinatura relida está `canceled`/`incomplete_expired`. */
+export const MOTIVO_ASSINATURA_ENCERRADA_NA_STRIPE = "assinatura_encerrada_na_stripe";
+/** Preenchido aqui, não pelo banco: `invoice.paid` ignorado por assinatura encerrada COM valor pago (> 0). */
+export const ALARME_COBRANCA_EM_ASSINATURA_ENCERRADA = "cobranca_em_assinatura_encerrada";
+
 /** Desfecho sem recibo: a rota responde erro (não 2xx) para a Stripe reentregar. */
 export const RESULTADO_RECUSADO = "recusado";
 export const MOTIVO_LIVEMODE_DIVERGENTE = "livemode_divergente";
@@ -349,7 +354,18 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
       ...(p.fatura.motivo ? { motivo_da_fatura: p.fatura.motivo } : {}),
     };
   }
-  return deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode, ...dados });
+  const r = await deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode, ...dados });
+  // Fatura COBRADA de assinatura que a Stripe já encerrou: o banco ignora (não concede), mas o dinheiro entrou.
+  if (
+    e.tipo === "invoice.paid" &&
+    r.resultado === "ignorado" &&
+    r.motivo === MOTIVO_ASSINATURA_ENCERRADA_NA_STRIPE &&
+    !r.alarme &&
+    (dados.valor_cents ?? 0) > 0
+  ) {
+    return { ...r, alarme: ALARME_COBRANCA_EM_ASSINATURA_ENCERRADA, valor_cents: dados.valor_cents };
+  }
+  return r;
 }
 
 /**
@@ -363,7 +379,8 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
  * `disputa_perdida` são dinheiro devolvido: o banco corta o plano quando o pagamento sustenta o período vigente
  * (D-086) e este módulo cancela a assinatura na Stripe; o desfecho do corte vai em `corte` (nível error).
  * `disputa_aberta` é dinheiro retido, ainda sem corte (nível error); `parcialmente_estornado` só avisa, o
- * pagamento continua valendo.
+ * pagamento continua valendo. `cobranca_em_assinatura_encerrada` vem deste módulo, não do banco: `invoice.paid` com
+ * valor pago de assinatura já encerrada na Stripe, ignorado sem conceder; alguém estorna ou concede à mão (nível error).
  */
 export const ALARMES_QUE_AVISAM = [
   "assinatura_duplicada",
@@ -375,6 +392,7 @@ export const ALARMES_QUE_AVISAM = [
   "parcialmente_estornado",
   "disputa_aberta",
   "disputa_perdida",
+  "cobranca_em_assinatura_encerrada",
 ] as const;
 
 /** Disputa encerrada sem perda (`won` ou outro desfecho): só o recibo e um aviso informativo, sem auditoria própria. */
@@ -390,6 +408,7 @@ const ACAO_DO_ALARME = {
   parcialmente_estornado: "billing.stripe_reembolso_parcial",
   disputa_aberta: "billing.stripe_disputa_aberta",
   disputa_perdida: "billing.stripe_disputa_perdida",
+  cobranca_em_assinatura_encerrada: "billing.stripe_cobranca_em_assinatura_encerrada",
 } as const;
 
 const NIVEL_DO_ALARME: Record<(typeof ALARMES_QUE_AVISAM)[number], "warning" | "error"> = {
@@ -402,6 +421,7 @@ const NIVEL_DO_ALARME: Record<(typeof ALARMES_QUE_AVISAM)[number], "warning" | "
   parcialmente_estornado: "warning",
   disputa_aberta: "error",
   disputa_perdida: "error",
+  cobranca_em_assinatura_encerrada: "error",
 };
 
 /** O corte que pede gente: nada cortado (pagamento antigo, o admin decide) ou o corte falhou no banco. */
@@ -428,6 +448,7 @@ export interface AvisosDoDesfecho {
       | "billing.stripe_reembolso_parcial"
       | "billing.stripe_disputa_aberta"
       | "billing.stripe_disputa_perdida"
+      | "billing.stripe_cobranca_em_assinatura_encerrada"
       | "billing.stripe_corte_por_estorno";
     organizationId: string | null;
     metadata: Record<string, unknown>;

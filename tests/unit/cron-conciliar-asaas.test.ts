@@ -218,9 +218,18 @@ describe("GET /api/v1/cron/conciliar-asaas", () => {
     expect(conciliar).toHaveBeenCalledTimes(1);
   });
 
-  it("Stripe lenta: o passo para no orçamento dele (40 s) e o Asaas roda depois, com a resposta igual", async () => {
+  it("Stripe lenta: cada chamada leva no máximo 15 s, o passo para no orçamento dele (40 s) e o Asaas roda depois", async () => {
     ENV.STRIPE_PLANOS_SECRET_KEY = "sk_test_conciliacao";
     conciliar.mockResolvedValue(RESUMO_LIMPO);
+    // Três contratos pendentes nesta rodada (o padrão do banco falso tem dois).
+    rpc.mockImplementationOnce(async () => ({
+      data: [
+        { organization_id: "11111111-1111-4111-8111-111111111111", stripe_subscription_id: "sub_lenta1" },
+        { organization_id: "22222222-2222-4222-8222-222222222222", stripe_subscription_id: "sub_lenta2" },
+        { organization_id: "33333333-3333-4333-8333-333333333333", stripe_subscription_id: "sub_lenta3" },
+      ],
+      error: null,
+    }));
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-04T04:30:00Z") });
     const inicio = Date.now();
     // Cada GET levaria 30 s: a chamada dura o menor entre isso e o limite que o cliente pôs no sinal
@@ -240,14 +249,19 @@ describe("GET /api/v1/cron/conciliar-asaas", () => {
     const res = await chamar();
     expect(res.status).toBe(200);
     expect(((await res.json()) as { data: unknown }).data).toEqual(RESUMO_LIMPO);
-    // 1ª assinatura: 30 s e falha; 2ª: começa com 10 s de prazo e é cortada; nenhuma 3ª chamada nem nova tentativa.
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(limites).toEqual([40_000, 10_000]);
+    // 1ª e 2ª assinaturas: estouram o teto de 15 s e viram falha registrada; 3ª: começa com 10 s de prazo e é
+    // cortada pelo orçamento (sem registro); nenhuma 4ª chamada nem nova tentativa.
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(limites).toEqual([15_000, 15_000, 10_000]);
     expect(Date.now() - inicio).toBeLessThanOrEqual(40_000);
+    expect(rpc.mock.calls.filter((c) => c[0] === "fn_billing_stripe_registrar_falha_de_cancelamento").map((c) => c[1])).toEqual([
+      { p_org: "11111111-1111-4111-8111-111111111111", p_sub: "sub_lenta1" },
+      { p_org: "22222222-2222-4222-8222-222222222222", p_sub: "sub_lenta2" },
+    ]);
     expect(conciliar).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls.find((c) => c[0] === "[conciliar-stripe] rodada com pendência")?.[1]).toMatchObject({
-      analisados: 2,
-      falhas: 1,
+      analisados: 3,
+      falhas: 2,
       cortadoPeloTempo: true,
     });
   });

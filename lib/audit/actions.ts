@@ -1902,6 +1902,8 @@ export const AUDIT_ACTIONS = [
   "billing.stripe_disputa_aberta",
   // charge.dispute.closed perdida: tratada como estorno total (linha REFUNDED e o mesmo corte, D-086).
   "billing.stripe_disputa_perdida",
+  // invoice.paid com valor pago de assinatura já encerrada na Stripe: o banco ignora (não concede); alguém estorna à mão.
+  "billing.stripe_cobranca_em_assinatura_encerrada",
   // Estorno total ou disputa perdida do pagamento do período vigente cortou o plano (D-086, como o Asaas) e
   // pediu o cancelamento da assinatura na Stripe.
   "billing.stripe_corte_por_estorno",

@@ -1205,4 +1205,38 @@ describe("1130 (8ª rodada): o pedido de cancelamento da Stripe — falha do cor
     const r = aplicar("evt_i1130d82", "charge.refunded", reembolso("cus_i1130d8", "in_i1130d81"));
     expect(r).toMatchObject({ resultado: "ignorado", organization_id: ORG_SEM_CONTRATO, motivo: "fatura_nao_aplicada" });
   });
+
+  // ── 10ª rodada ──
+  const ORG_AVULSA = "a1130000-0000-4000-8000-0000000000d9";
+
+  it("reembolso de fatura cujo invoice.paid ficou sem_vinculo SEM organização (avulsa ou customer divergente): fim, fatura_nao_aplicada", () => {
+    prepararOrg(ORG_AVULSA, "cus_i1130d9");
+    // Fatura avulsa do painel: sem assinatura nem metadata, o webhook manda só a fatura (sem customer nem organização).
+    expect(
+      aplicar("evt_i1130d91", "invoice.paid", { invoice_id: "in_i1130d91", valor_cents: 4900, moeda: "USD" }),
+    ).toMatchObject({ resultado: "sem_vinculo", organization_id: null });
+    expect(sql(`select resultado || '|' || coalesce(organization_id::text, '-') || '|' || stripe_invoice_id from public.billing_stripe_eventos where event_id = 'evt_i1130d91';`)).toBe(
+      "sem_vinculo|-|in_i1130d91",
+    );
+    const r = aplicar("evt_i1130d92", "charge.refunded", reembolso("cus_i1130d9", "in_i1130d91"));
+    expect(r).toMatchObject({ resultado: "ignorado", organization_id: ORG_AVULSA, motivo: "fatura_nao_aplicada" });
+    expect(sql(`select resultado || '|' || motivo || '|' || organization_id from public.billing_stripe_eventos where event_id = 'evt_i1130d92';`)).toBe(
+      `ignorado|fatura_nao_aplicada|${ORG_AVULSA}`,
+    );
+
+    // Customer divergente: o webhook manda a organização do metadata e nenhum customer.
+    expect(
+      aplicar("evt_i1130d93", "invoice.paid", {
+        ...dadosPagos(ORG_AVULSA, "cus_i1130d9", "sub_i1130d9", "in_i1130d93"),
+        customer: undefined,
+        motivo_da_fatura: "subscription_create",
+      }),
+    ).toMatchObject({ resultado: "sem_vinculo", organization_id: null });
+    expect(
+      aplicar("evt_i1130d94", "charge.dispute.closed", { customer: "cus_i1130d9", invoice_id: "in_i1130d93", valor_em_disputa_cents: 4900, status_da_disputa: "lost", moeda: "USD" }),
+    ).toMatchObject({ resultado: "ignorado", organization_id: ORG_AVULSA, motivo: "fatura_nao_aplicada" });
+    expect(sql(`select count(*) from public.billing_payments where organization_id = '${ORG_AVULSA}';`)).toBe("0");
+    // Fatura sem invoice.paid nenhum continua pedindo a reentrega.
+    expect(aplicar("evt_i1130d95", "charge.refunded", reembolso("cus_i1130d9", "in_i1130d9x")).resultado).toBe("pagamento_ainda_nao_gravado");
+  });
 });

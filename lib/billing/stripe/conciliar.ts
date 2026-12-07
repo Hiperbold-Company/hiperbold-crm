@@ -8,16 +8,20 @@
  * corte que falhou e o período encurtado deixam o contrato `ativa`), só do modo da chave
  * (`fn_billing_stripe_cancelamentos_pendentes`, fila pela última tentativa que falhou, nulos primeiro), relê a
  * assinatura (já `canceled` ou `incomplete_expired` = feito), confere logo antes do DELETE que o pedido segue de pé
- * (um `invoice.paid` aplicado no meio limpa o pedido: o cliente pagou de novo), cancela, e fecha no banco
+ * (um `invoice.paid` aplicado no meio limpa o pedido: o cliente pagou de novo) e que o período atual da assinatura
+ * não começou DEPOIS do pedido (renovação cobrada depois dele: não cancela, alarma), cancela, e fecha no banco
  * (`fn_billing_stripe_marcar_cancelamento_feito`, que grava o encerramento como o `customer.subscription.deleted`).
  *
  * TEMPO: a rodada divide os 120 s do agendamento com o passo do Asaas, que vem depois. Antes de CADA chamada à
- * Stripe (ler, DELETE, reler) confere o prazo, e a chamada leva o tempo que resta como limite, numa tentativa só:
- * a rodada nunca passa do orçamento dela. Chamada cortada pelo prazo não conta como falha do contrato.
+ * Stripe (ler, DELETE, reler) confere o prazo, e a chamada leva como limite o menor entre o tempo que resta e
+ * `TETO_DA_CHAMADA_STRIPE_MS`, numa tentativa só: a rodada nunca passa do orçamento dela, e uma Stripe lenta não
+ * gasta o orçamento inteiro no primeiro contrato. A chamada que estoura o teto é falha registrada do contrato (vai
+ * para o fim da fila); só a cortada pelo orçamento GLOBAL não conta como falha.
  *
  * FALHA: erro ao ler ou cancelar conta como falha, nunca como feito, e fica gravado no contrato
  * (`fn_billing_stripe_registrar_falha_de_cancelamento`): a fila anda, e o alarme sai uma vez só, na falha que
- * completa `FALHAS_PARA_ALARMAR` seguidas. A rodada continua tentando nas seguintes.
+ * completa `FALHAS_PARA_ALARMAR` seguidas. Assinatura fora do formato, erro do banco ao reler ou fechar o contrato e
+ * a renovação depois do pedido alarmam na hora, e também ficam gravados. A rodada continua tentando nas seguintes.
  *
  * Tudo por injeção (molde de `lib/billing/asaas/conciliar.ts`): nenhuma chamada real à Stripe sai daqui em teste.
  */
@@ -36,6 +40,11 @@ export interface DbConciliarStripe {
   listarCancelamentosPendentes(modo: ModoDaChaveStripe, limite: number): Promise<CancelamentoPendente[]>;
   /** Relê o contrato: a assinatura ainda é esta, o pedido segue pendente e não há encerramento. Lança em erro. */
   pedidoSegue(organizationId: string, assinatura: string): Promise<boolean>;
+  /**
+   * `stripe_cancelamento_pedido_em` (epoch em ms) com as mesmas condições de `pedidoSegue`; `null` quando o pedido já
+   * não segue. Lança em erro de banco.
+   */
+  momentoDoPedido(organizationId: string, assinatura: string): Promise<number | null>;
   /** `fn_billing_stripe_marcar_cancelamento_feito(org, assinatura)`. Lança em erro de banco. */
   marcarCancelamentoFeito(organizationId: string, assinatura: string): Promise<DesfechoDoFechamento>;
   /** `fn_billing_stripe_registrar_falha_de_cancelamento(org, assinatura)`: as falhas seguidas. Lança em erro. */
@@ -77,6 +86,8 @@ export const LIMITE_PADRAO_DA_CONCILIACAO_STRIPE = 50;
 export const ORCAMENTO_PADRAO_DA_CONCILIACAO_STRIPE_MS = 40_000;
 /** Menos que isto de prazo não começa chamada à Stripe: ela seria cortada antes de responder. */
 export const TEMPO_MINIMO_DA_CHAMADA_MS = 1_000;
+/** Teto de UMA chamada à Stripe: a que estoura é falha do contrato, e a fila segue com o orçamento que sobra. */
+export const TETO_DA_CHAMADA_STRIPE_MS = 15_000;
 /** Falhas seguidas do mesmo contrato até o alarme (uma vez só, na que completa a série). */
 export const FALHAS_PARA_ALARMAR = 3;
 
@@ -99,15 +110,18 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
   const agora = deps.agora ?? Date.now;
   const prazo = agora() + (deps.orcamentoMs ?? ORCAMENTO_PADRAO_DA_CONCILIACAO_STRIPE_MS);
 
-  /** O tempo que resta para UMA chamada, ou SemTempo. */
+  /** O tempo que resta no orçamento da rodada, ou SemTempo. */
   const restante = (): number => {
     const r = prazo - agora();
     if (r < TEMPO_MINIMO_DA_CHAMADA_MS) throw new SemTempo();
     return r;
   };
-  /** Chamada à Stripe dentro do prazo: falha depois do prazo vira SemTempo (não é culpa do contrato). */
+  /**
+   * Chamada à Stripe com o limite de min(restante, teto). Falha depois do prazo GLOBAL vira SemTempo (não é culpa do
+   * contrato); a que estourou só o teto propaga e é registrada como falha.
+   */
   async function naStripe<T>(chamada: (tempoLimiteMs: number) => Promise<T>): Promise<T> {
-    const limite = restante();
+    const limite = Math.min(restante(), TETO_DA_CHAMADA_STRIPE_MS);
     try {
       return await chamada(limite);
     } catch (err) {
@@ -115,11 +129,16 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
       throw err;
     }
   }
-  const encerradaNaStripe = async (assinatura: string): Promise<boolean> =>
-    ASSINATURA_ENCERRADA.includes((await naStripe((t) => deps.lerAssinatura(assinatura, t))).status);
+  const lerNaStripe = (assinatura: string): Promise<AssinaturaDaStripe> => naStripe((t) => deps.lerAssinatura(assinatura, t));
+  const encerrada = (a: AssinaturaDaStripe): boolean => ASSINATURA_ENCERRADA.includes(a.status);
 
-  async function falhou(p: CancelamentoPendente, codigo: string): Promise<void> {
+  /**
+   * Conta e grava a falha no contrato (a fila anda). Sem `alarmeNaHora`, o alarme sai uma vez, na falha que completa
+   * `FALHAS_PARA_ALARMAR` seguidas; com ele, o alarme sai já, com o extra dado, e não repete na 3ª.
+   */
+  async function falhou(p: CancelamentoPendente, codigo: string, alarmeNaHora?: Record<string, unknown>): Promise<void> {
     resumo.falhas++;
+    if (alarmeNaHora) deps.alarmar(codigo, alarmeNaHora);
     let seguidas = 0;
     try {
       seguidas = await deps.db.registrarFalha(p.organizationId, p.assinatura);
@@ -127,7 +146,7 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
       deps.alarmar("stripe_conciliar_registrar_falha_falhou", { organization_id: p.organizationId });
       return;
     }
-    if (seguidas === FALHAS_PARA_ALARMAR) {
+    if (!alarmeNaHora && seguidas === FALHAS_PARA_ALARMAR) {
       deps.alarmar(codigo, { organization_id: p.organizationId, falhas_seguidas: seguidas });
     }
   }
@@ -151,15 +170,16 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
     }
     resumo.analisados++;
     if (!FORMATO_DA_ASSINATURA.test(p.assinatura)) {
-      deps.alarmar("stripe_conciliar_assinatura_invalida", extra);
-      resumo.falhas++;
+      await falhou(p, "stripe_conciliar_assinatura_invalida", extra);
       continue;
     }
 
     try {
       let jaEncerrada: boolean;
+      let relida: AssinaturaDaStripe;
       try {
-        jaEncerrada = await encerradaNaStripe(p.assinatura);
+        relida = await lerNaStripe(p.assinatura);
+        jaEncerrada = encerrada(relida);
       } catch (err) {
         if (err instanceof SemTempo) throw err;
         // 404, chave de outro modo, rede: não se sabe o estado, então não é feito.
@@ -168,14 +188,29 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
       }
 
       if (!jaEncerrada) {
+        let pedidoEm: number | null;
         try {
-          if (!(await deps.db.pedidoSegue(p.organizationId, p.assinatura))) {
-            resumo.semPedido++;
-            continue;
-          }
+          pedidoEm = (await deps.db.pedidoSegue(p.organizationId, p.assinatura))
+            ? await deps.db.momentoDoPedido(p.organizationId, p.assinatura)
+            : null;
         } catch {
-          deps.alarmar("stripe_conciliar_reler_contrato_falhou", extra);
-          resumo.falhas++;
+          await falhou(p, "stripe_conciliar_reler_contrato_falhou", extra);
+          continue;
+        }
+        if (pedidoEm === null) {
+          resumo.semPedido++;
+          continue;
+        }
+        // O período atual começou DEPOIS do pedido: houve renovação cobrada depois do estorno (o invoice.paid saiu
+        // divergente, ignorado ou ainda não chegou). Cancelar agora cortaria um período pago: alguém confere.
+        const inicioDoPeriodoMs = relida.items.data[0]!.current_period_start * 1000;
+        if (inicioDoPeriodoMs > pedidoEm) {
+          await falhou(p, "stripe_conciliar_renovacao_depois_do_pedido", {
+            ...extra,
+            motivo: "periodo_atual_comecou_depois_do_pedido",
+            pedido_em: new Date(pedidoEm).toISOString(),
+            periodo_inicio: new Date(inicioDoPeriodoMs).toISOString(),
+          });
           continue;
         }
         try {
@@ -184,9 +219,14 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
           if (err instanceof SemTempo) throw err;
           let cumprido = false;
           try {
-            cumprido = await encerradaNaStripe(p.assinatura);
+            cumprido = encerrada(await lerNaStripe(p.assinatura));
           } catch (erroDaRelida) {
-            if (erroDaRelida instanceof SemTempo) throw erroDaRelida;
+            // O DELETE falhou por conta própria (antes do prazo global); só a confirmação foi cortada: a falha do
+            // DELETE fica registrada (se ele tiver pegado, a rodada seguinte lê `canceled` e fecha).
+            if (erroDaRelida instanceof SemTempo) {
+              await falhou(p, "stripe_conciliar_cancelamento_falhou");
+              throw erroDaRelida;
+            }
             cumprido = false;
           }
           if (!cumprido) {
@@ -201,8 +241,7 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
       try {
         fechamento = await deps.db.marcarCancelamentoFeito(p.organizationId, p.assinatura);
       } catch {
-        deps.alarmar("stripe_conciliar_fechar_falhou", extra);
-        resumo.falhas++;
+        await falhou(p, "stripe_conciliar_fechar_falhou", extra);
         continue;
       }
 

@@ -377,6 +377,50 @@ describe("invoice.paid de assinatura encerrada na Stripe (achado 5)", () => {
     );
     expect((aplicar.mock.calls[0] as unknown[])[3]).toMatchObject({ status_assinatura: status, invoice_id: "in_9", subscription: "sub_123" });
   });
+
+  function depsEncerrada() {
+    return {
+      modo: "teste" as const,
+      lerAssinatura: vi.fn(async () => ({ ...ASSINATURA, status: "canceled" })),
+      lerCobranca: vi.fn(async () => COBRANCA),
+      faturaDoPagamento: vi.fn(async () => null),
+      aplicar: vi.fn(async () => ({ resultado: "ignorado", organization_id: ORG, motivo: "assinatura_encerrada_na_stripe" })),
+      cancelarAssinatura: vi.fn(async () => undefined),
+    };
+  }
+  const faturaDe = (amount_paid: number) => ({
+    id: "in_9",
+    customer: "cus_abc",
+    amount_paid,
+    currency: "usd",
+    parent: { subscription_details: { subscription: "sub_123" } },
+  });
+
+  it("houve cobrança (amount_paid > 0): o desfecho ignorado ganha o alarme cobranca_em_assinatura_encerrada com o valor", async () => {
+    const r = await processarEventoStripe(depsEncerrada(), ev("evt_s2", "invoice.paid", faturaDe(4900)));
+    expect(r).toMatchObject({
+      resultado: "ignorado",
+      motivo: "assinatura_encerrada_na_stripe",
+      alarme: "cobranca_em_assinatura_encerrada",
+      valor_cents: 4900,
+    });
+  });
+
+  it("fatura zerada (amount_paid 0): ignorado sem alarme", async () => {
+    const r = await processarEventoStripe(depsEncerrada(), ev("evt_s3", "invoice.paid", faturaDe(0)));
+    expect(r.alarme ?? null).toBeNull();
+  });
+
+  it("o alarme vai ao Sentry (error) e à auditoria própria, além do ignorado", async () => {
+    const capturar = vi.fn<AvisosDoDesfecho["capturar"]>();
+    const auditar = vi.fn<AvisosDoDesfecho["auditar"]>(async () => undefined);
+    const r = await processarEventoStripe(depsEncerrada(), ev("evt_s4", "invoice.paid", faturaDe(4900)));
+    await avisarDesfecho({ capturar, auditar }, { id: "evt_s4", tipo: "invoice.paid" }, r);
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "error", tags: { alarme: "cobranca_em_assinatura_encerrada" }, extra: { organization_id: ORG } });
+    expect(auditar.mock.calls.map((c) => c[0].action)).toEqual(["billing.stripe_event_ignored", "billing.stripe_cobranca_em_assinatura_encerrada"]);
+    expect(auditar.mock.calls[1]![0].metadata).toMatchObject({ valor_cents: 4900, alarme: "cobranca_em_assinatura_encerrada" });
+  });
 });
 
 describe("avisarDesfecho: o que pede gente vai ao Sentry e à auditoria (achado 2)", () => {

@@ -42,6 +42,19 @@ export function criarDbConciliarStripeSobre(admin: ReturnType<typeof createAdmin
         data.stripe_assinatura_encerrada_em === null
       );
     },
+    async momentoDoPedido(organizationId, assinatura) {
+      const { data, error } = await admin
+        .from("billing_contracts")
+        .select("stripe_subscription_id, stripe_cancelamento_pedido_em, stripe_assinatura_encerrada_em")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
+      if (error) throw new Error(`billing_contracts: ${error.code ?? ""}`);
+      if (data === null || data.stripe_subscription_id !== assinatura || data.stripe_assinatura_encerrada_em !== null) return null;
+      if (data.stripe_cancelamento_pedido_em === null) return null;
+      const ms = Date.parse(data.stripe_cancelamento_pedido_em);
+      if (!Number.isFinite(ms)) throw new Error("billing_contracts: stripe_cancelamento_pedido_em ilegível");
+      return ms;
+    },
     async registrarFalha(organizationId, assinatura) {
       const { data, error } = await admin.rpc("fn_billing_stripe_registrar_falha_de_cancelamento", { p_org: organizationId, p_sub: assinatura });
       if (error) throw new Error(`fn_billing_stripe_registrar_falha_de_cancelamento: ${error.code ?? ""}`);
@@ -65,7 +78,8 @@ export async function conciliarCancelamentosStripeDaInstalacao(requestId: string
     const resumo = await conciliarCancelamentosStripe({
       modo: config.modo,
       db: criarDbConciliarStripeSobre(admin),
-      // Uma tentativa só, com o tempo que resta no orçamento da rodada (o webhook segue com os padrões do cliente).
+      // Uma tentativa só, com o menor entre o tempo que resta no orçamento da rodada e o teto por chamada
+      // (TETO_DA_CHAMADA_STRIPE_MS); o webhook segue com os padrões do cliente.
       lerAssinatura: (id, tempoLimiteMs) => cliente.lerAssinatura(id, { tempoLimiteMs, tentativas: 1 }),
       cancelarAssinatura: (id, tempoLimiteMs) => cliente.cancelarAssinatura(id, { tempoLimiteMs, tentativas: 1 }),
       auditar: async ({ organizationId, metadata }) => {
