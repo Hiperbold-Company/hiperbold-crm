@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.12.0] — 2026-12-07
+
+### Adicionado
+
+- **Empresas dos Estados Unidos assinam o plano pela Stripe, em dólar** Empresa com país Estados Unidos passa a assinar o plano pela Stripe, com cobrança em dólar: em Configurações › Plano › Assinar ela escolhe o plano e o ciclo, aceita os termos e conclui o pagamento na página da Stripe; depois, gerencia cartão e cancelamento pelo portal da Stripe. Quem confirma a assinatura e cada pagamento é o aviso (webhook) da Stripe, nunca a volta da página. O administrador da plataforma define o preço em dólar de cada plano em Admin › Sistema › Cobrança; ciclo sem preço em dólar aparece como indisponível para os EUA. Empresa com país Brasil continua assinando pelo Asaas, sem mudança nenhuma.
+
 ## [2.11.0] — 2026-12-07
 
 ### Adicionado
@@ -15210,7 +15216,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.11.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.0...HEAD
+[2.12.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.7...v2.11.0
 [2.10.7]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.6...v2.10.7
 [2.10.6]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.5...v2.10.6
