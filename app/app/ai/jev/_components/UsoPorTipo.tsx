@@ -1,5 +1,6 @@
 "use client";
 
+import { Card } from "@/components/ui/card";
 import { useT } from "@/hooks/i18n/useT";
 import type { UsoNoMes } from "@/lib/ai/decisao/uso-no-mes";
 
@@ -13,12 +14,14 @@ export function UsoPorTipo({ uso }: { uso: UsoNoMes | undefined }) {
   if (!uso) return null;
 
   return (
-    <section
+    // Card como o CartaoDoJev logo abaixo: a section crua ficava com o fundo da página.
+    <Card
+      role="region"
       aria-labelledby="jev-uso-por-tipo"
       data-testid="jev-uso-por-tipo"
-      className="mb-5 rounded-lg border border-[var(--color-border)] p-4"
+      className="mb-5 p-4"
     >
-      <h2 id="jev-uso-por-tipo" className="m-0 text-sm font-semibold">
+      <h2 id="jev-uso-por-tipo" className="m-0 text-base font-semibold">
         {t("Uso por tipo")}
       </h2>
       <p className="mt-1 text-xs opacity-70">{t("Decisões do Jev no mês corrente, por tipo.")}</p>
@@ -44,6 +47,6 @@ export function UsoPorTipo({ uso }: { uso: UsoNoMes | undefined }) {
         </ul>
       )}
       {uso.mais_tipos ? <p className="mt-2 text-xs opacity-70">{t("Há outros tipos que não cabem na lista.")}</p> : null}
-    </section>
+    </Card>
   );
 }
