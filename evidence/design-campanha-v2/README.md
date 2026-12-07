@@ -1,6 +1,6 @@
 # Evidências — design-campanha-v2
 
-Assistente de Nova campanha no tema v2, medido na prévia 3491 (feat/campanha-assistente c31a77a768): 'ca-' = antes, 'cad-' = depois do bloco CSS do assistente; p2 público, p3 mensagem/prévia, p4 quando, p5 revisar; 1280 e 375, claro e escuro; 'cad-aviso' = contagem em tom de aviso.
+Assistente de Nova campanha no tema v2, medido na prévia 3491 (feat/campanha-assistente c31a77a768): 'ca-' = antes, 'cad-' = depois do bloco CSS do assistente; p2 público, p3 mensagem/prévia, p4 quando, p5 revisar; 1280 e 375, claro e escuro; 'cad-aviso' = contagem em tom de aviso; 'cad-previa' = balão com o sublinhado das variáveis e a hora (markup do componente novo simulado na prévia, CSS real).
 
 Capturas (largura × tema no nome quando houver):
 
@@ -42,3 +42,7 @@ Capturas (largura × tema no nome quando houver):
 - [cad-p5-1280-escuro.png](cad-p5-1280-escuro.png)
 - [cad-p5-375-claro.png](cad-p5-375-claro.png)
 - [cad-p5-375-escuro.png](cad-p5-375-escuro.png)
+- [cad-previa-1280-claro.png](cad-previa-1280-claro.png)
+- [cad-previa-1280-escuro.png](cad-previa-1280-escuro.png)
+- [cad-previa-375-claro.png](cad-previa-375-claro.png)
+- [cad-previa-375-escuro.png](cad-previa-375-escuro.png)

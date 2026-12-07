@@ -46,6 +46,8 @@ export type PecaDaCampanha =
   | "publico-contagem"
   | "previa"
   | "previa-balao"
+  | "previa-variavel"
+  | "previa-hora"
   | "teste"
   | "quando"
   | "janela"

@@ -12397,6 +12397,21 @@
 [data-redesign="ligado"] [data-rd-campanha="resumo"] {
   border-radius: 12px;
 }
+/* Prévia: o que veio das variáveis com sublinhado pontilhado accent, e a hora
+   11px no canto, como no chat. As duas peças só existem com o v2 ligado. */
+[data-redesign="ligado"] [data-rd-campanha="previa-variavel"] {
+  text-decoration: underline dotted var(--color-accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+[data-redesign="ligado"] [data-rd-campanha="previa-hora"] {
+  display: block;
+  margin-top: 2px;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--color-text-muted);
+}
 /* redesign: assistente de campanha — fim ─────────────────────── */
 
 /* redesign: feed do catálogo ───────────────────────────────
