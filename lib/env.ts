@@ -761,6 +761,24 @@ const schema = z.object({
   ASAAS_API_KEY: z.string().optional().default(""),
   ASAAS_WEBHOOK_TOKEN: z.string().optional().default(""),
   ASAAS_WEBHOOK_ID: z.string().optional().default(""),
+  /**
+   * Stripe dos PLANOS da Hiperbold para empresas dos EUA (D-253, migration
+   * 1130), outro domínio da Stripe da cobrança do revendedor (`cobranca_*`,
+   * chave guardada no banco). `lib/billing/stripe/config.ts` lê as quatro e
+   * só libera a compra com `ENABLED=true` E chave secreta `sk_`/`rk_` válida
+   * (mais `billing_settings.compra_pelo_cliente`, a mesma segunda chave do
+   * Asaas). Sem isso, nenhuma chamada sai e a empresa dos EUA vê um aviso.
+   * A publicável não é usada pelo Checkout hospedado; fica para o front, se um
+   * dia precisar.
+   */
+  STRIPE_PLANOS_ENABLED: z
+    .enum(["true", "false"])
+    .optional()
+    .default("false")
+    .transform((v) => v === "true"),
+  STRIPE_PLANOS_SECRET_KEY: z.string().optional().default(""),
+  STRIPE_PLANOS_PUBLISHABLE_KEY: z.string().optional().default(""),
+  STRIPE_PLANOS_WEBHOOK_SECRET: z.string().optional().default(""),
 
   // App URLs
   NEXT_PUBLIC_APP_URL: z

@@ -21,6 +21,7 @@ import {
   MENSAGEM_PEDIDO_EM_PROCESSAMENTO,
   MENSAGEM_DOCUMENTO_INVALIDO,
   MENSAGEM_SEM_ASSINATURA_ASAAS,
+  MENSAGEM_TENTE_NOVAMENTE,
   MENSAGEM_TERMOS_NAO_ACEITOS,
   MENSAGEM_VALIDACAO,
   type DbCompra,
@@ -34,6 +35,7 @@ import type { AssinaturaAsaas, ClienteAsaas, CobrancaAsaas } from "@/lib/billing
 import { erroIndisponivel, erroTempoEsgotado, erroValidacao } from "@/lib/billing/asaas/erros";
 import { centavosParaReais } from "@/lib/billing/asaas/dinheiro";
 import { MENSAGEM_PIX_INDISPONIVEL } from "@/lib/billing/asaas/pix-mensagem";
+import { MENSAGEM_ASSINATURA_PELA_STRIPE } from "@/lib/billing/stripe/provedor";
 
 const CPF_VALIDO = "111.444.777-35";
 
@@ -1704,5 +1706,56 @@ describe("cancelarPedidoAbertoDoCliente: 'Trocar forma de pagamento'", () => {
     expect(recente.marcarPedido).not.toHaveBeenCalled();
     const antigo = cenario(aberto({ status: "processando", atualizadoEm: "2026-10-17T11:00:00Z" }));
     expect(await cancelarPedidoAbertoDoCliente(antigo.deps, "org-1")).toEqual({ tipo: "ok", cancelou: true });
+  });
+});
+
+describe("iniciarCompra: assinatura de quem é da Stripe não passa pelo Asaas (1130, achado 1c)", () => {
+  it("provedor Stripe (Stripe viva no contrato ou país US sem assinatura): recusa antes de criar pedido ou chamar o Asaas", async () => {
+    const { db } = dbFalso(pedidoBase());
+    db.lerProvedorDosPlanos = vi.fn(async () => ({ data: "stripe" as const, error: null }));
+    const asaas = asaasFalso();
+    const { deps } = montarDeps(db, asaas);
+
+    const resultado = await iniciarCompra(deps, ENTRADA_BASE);
+
+    expect(resultado).toEqual({ tipo: "erro", mensagem: MENSAGEM_ASSINATURA_PELA_STRIPE });
+    expect(db.lerProvedorDosPlanos).toHaveBeenCalledWith("org-1");
+    expect(db.criarPedido).not.toHaveBeenCalled();
+    expect(db.buscarPedidoAbertoPorTipo).not.toHaveBeenCalled();
+    expect(db.tomarPedido).not.toHaveBeenCalled();
+    expect(asaas.criarAssinatura).not.toHaveBeenCalled();
+  });
+
+  it("leitura do provedor que falha recusa (nunca segue pelo Asaas às cegas)", async () => {
+    const { db } = dbFalso(pedidoBase());
+    db.lerProvedorDosPlanos = vi.fn(async () => ({ data: null, error: { code: "leitura_do_provedor" } }));
+    const asaas = asaasFalso();
+    const { deps } = montarDeps(db, asaas);
+
+    expect(await iniciarCompra(deps, ENTRADA_BASE)).toEqual({ tipo: "erro", mensagem: MENSAGEM_TENTE_NOVAMENTE });
+    expect(db.criarPedido).not.toHaveBeenCalled();
+    expect(asaas.criarAssinatura).not.toHaveBeenCalled();
+  });
+
+  it("provedor Asaas segue normal; pacote de tokens não consulta o provedor", async () => {
+    const { db } = dbFalso(pedidoBase());
+    db.lerProvedorDosPlanos = vi.fn(async () => ({ data: "asaas" as const, error: null }));
+    const asaas = asaasFalso();
+    const { deps } = montarDeps(db, asaas);
+    expect(await iniciarCompra(deps, ENTRADA_BASE)).toEqual({ tipo: "redirecionar", url: "https://sandbox.asaas.com/i/fake123" });
+
+    const pacote = dbFalso(pedidoBase({ tipo: "pacote_tokens", metodo: "PIX", ciclo: null, planoNome: null, pacoteNome: "1000 tokens", planCode: null, pacoteCode: "mil-tokens" }));
+    pacote.db.lerProvedorDosPlanos = vi.fn(async () => ({ data: "stripe" as const, error: null }));
+    const asaasPacote = asaasFalso({ criarCobranca: vi.fn(async () => cobrancaFake({ id: "pay_pix123", billingType: "PIX", invoiceUrl: null })) });
+    const r = await iniciarCompra(montarDeps(pacote.db, asaasPacote).deps, { ...ENTRADA_BASE, tipo: "pacote_tokens", ciclo: undefined, planCode: undefined, pacote: "mil-tokens" });
+    expect(r.tipo).toBe("pix");
+    expect(pacote.db.lerProvedorDosPlanos).not.toHaveBeenCalled();
+  });
+
+  it("o banco recusa (gatilho de billing_orders): a mensagem é a mesma, nunca a genérica", async () => {
+    const { db } = dbFalso(pedidoBase());
+    db.criarPedido = vi.fn(async () => ({ data: null, error: { code: "22023", message: "billing_assinatura_pela_stripe" } }));
+    const { deps } = montarDeps(db, asaasFalso());
+    expect(await iniciarCompra(deps, ENTRADA_BASE)).toEqual({ tipo: "erro", mensagem: MENSAGEM_ASSINATURA_PELA_STRIPE });
   });
 });

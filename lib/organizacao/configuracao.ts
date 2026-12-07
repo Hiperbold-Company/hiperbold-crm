@@ -16,6 +16,8 @@
  */
 import { audit } from "@/lib/audit";
 import { invalidarOrg } from "@/lib/auth/cache-curto";
+import { impedimentoDeTrocaDeGateway } from "@/lib/billing/stripe/impedimento";
+import { paisNormalizado } from "@/lib/billing/stripe/provedor";
 import { paisesOferecidos } from "@/lib/legal/perfil-do-pais";
 import { interfaceTemDestino, lerInterface, type InterfaceSettings } from "@/lib/navigation/interface";
 import type { Role } from "@/lib/auth/types";
@@ -34,6 +36,36 @@ export interface AutorDaOrganizacao {
 }
 
 export type ResultadoDaOrganizacao = { ok: true } | { ok: false; error: string };
+
+/**
+ * 1130 (D-253): trocar o país com assinatura viva (Stripe ou Asaas), período pago vigente ou pedido de
+ * assinatura com cobrança em aberto é recusado. O país decide o gateway de quem
+ * ainda não assinou; trocar com assinatura viva abria a porta para a segunda assinatura no outro gateway
+ * (cobrança em dobro). Cada porta traduz o código: `MENSAGEM_PAIS_COM_ASSINATURA_VIVA` (lib/billing/stripe/provedor).
+ */
+export const ERRO_PAIS_COM_ASSINATURA_VIVA = "pais_com_assinatura_viva";
+
+/** `null` quando a troca pode seguir; o resultado da recusa quando não. Leitura que falha recusa. */
+async function recusaDaTrocaDePais(
+  admin: ClienteAdmin,
+  organizationId: string,
+  paisNovo: string | null,
+): Promise<ResultadoDaOrganizacao | null> {
+  const { data, error } = await admin.from("organizations").select("country").eq("id", organizationId).maybeSingle();
+  if (error) return { ok: false, error: "internal_error" };
+  const paisAtual = (data as { country?: string | null } | null)?.country ?? null;
+  // O formulário manda o país em todo salvar: só a TROCA de verdade confere o contrato (nulo e BR são o mesmo).
+  if (paisNormalizado(paisAtual) === paisNormalizado(paisNovo)) return null;
+  try {
+    // Assinatura viva, período pago vigente (a régua do Asaas) ou pedido do Asaas com cobrança em aberto.
+    if ((await impedimentoDeTrocaDeGateway(admin, organizationId)) !== null) {
+      return { ok: false, error: ERRO_PAIS_COM_ASSINATURA_VIVA };
+    }
+  } catch {
+    return { ok: false, error: "internal_error" };
+  }
+  return null;
+}
 
 export interface ConfiguracaoDaOrganizacao {
   display_name: string;
@@ -116,6 +148,10 @@ export async function atualizarDadosDaEmpresa(
   const pais = dados.country ?? null;
   if ("country" in dados && pais !== null && !paisesOferecidos().some((p) => p.codigo === pais)) {
     return { ok: false, error: `País sem perfil revisado: ${pais}` };
+  }
+  if ("country" in dados) {
+    const recusa = await recusaDaTrocaDePais(admin, organizationId, pais);
+    if (recusa) return recusa;
   }
 
   const COLUNAS_DA_EMPRESA = [

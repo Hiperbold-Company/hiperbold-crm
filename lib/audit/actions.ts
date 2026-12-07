@@ -1882,6 +1882,36 @@ export const AUDIT_ACTIONS = [
   // "no chat, a etiqueta vai para o contato"). Uma linha por instalação, com
   // as contagens; é também a marca que impede a cópia de rodar de novo.
   "contact.etiquetas_da_conversa_levadas_ao_contato",
+  // 1130 (D-253): planos pela Stripe para empresas dos EUA.
+  "billing.stripe_checkout_created",
+  "billing.stripe_portal_opened",
+  "billing.stripe_event_applied",
+  // Evento da Stripe recusado com motivo (livemode divergente da chave; invoice.paid de assinatura encerrada).
+  "billing.stripe_event_ignored",
+  // Segunda assinatura paga na Stripe (ou Stripe com Asaas vivo): o banco não aplica, alguém estorna à mão.
+  "billing.stripe_assinatura_duplicada",
+  // Stripe de outro plano paga por cima de período pago vigente (Pix anual, parcelado): o banco não troca o plano.
+  "billing.stripe_troca_de_plano_recusada",
+  // Renovação da assinatura viva aplicada com o plano do contrato (trocado pelo admin), não o do metadata da Stripe.
+  "billing.stripe_plano_do_metadata_diverge",
+  // Renovação da Stripe paga abaixo do preço em USD do plano do contrato: o banco não concede (régua do Asaas).
+  "billing.stripe_renovacao_abaixo_do_ciclo",
+  // Primeira fatura da Stripe paga abaixo do preço em USD do plano do metadata: o banco não concede.
+  "billing.stripe_compra_abaixo_do_preco",
+  // charge.refunded total: estorno gravado ligado ao pagamento (o corte do contrato, quando há, é billing.stripe_corte_por_estorno).
+  "billing.stripe_reembolso_total",
+  // charge.refunded parcial: o pagamento continua valendo; só o valor é registrado.
+  "billing.stripe_reembolso_parcial",
+  // charge.dispute.created: dinheiro retido em disputa; só registra e avisa.
+  "billing.stripe_disputa_aberta",
+  // charge.dispute.closed perdida: tratada como estorno total (linha REFUNDED e o mesmo corte, D-086).
+  "billing.stripe_disputa_perdida",
+  // invoice.paid com valor pago de assinatura já encerrada na Stripe: o banco ignora (não concede); alguém estorna à mão.
+  "billing.stripe_cobranca_em_assinatura_encerrada",
+  // Estorno total ou disputa perdida do pagamento do período vigente cortou o plano (D-086, como o Asaas) e
+  // pediu o cancelamento da assinatura na Stripe.
+  "billing.stripe_corte_por_estorno",
+  "billing.plan_usd_price_set",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

@@ -170,6 +170,8 @@ export async function parametrosDeParcelamento(admin: SupabaseClient, log?: Logg
 export type OpcoesDeParcelasPorPlano = Record<string, { semiannual: OpcaoDeParcelas[]; yearly: OpcaoDeParcelas[] }>;
 
 export interface DadosDaCompraDePlano {
+  /** Quem cobra (D-253): esta leitura é a do Asaas; a da Stripe é `dadosDaAssinaturaPelaStripe`. */
+  provedor: "asaas";
   planos: PlanoParaVenda[];
   pacotes: PacoteParaVenda[];
   /** O formulário do pagador já preenchido com o que o CRM sabe (empresa e quem está logado). Aparece em toda compra. */
@@ -224,6 +226,7 @@ export async function dadosDaCompraDePlano(
   }
 
   return {
+    provedor: "asaas",
     planos,
     pacotes: pacotesResultado.pacotes,
     pagadorInicial: pagador,

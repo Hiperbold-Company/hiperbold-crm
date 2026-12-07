@@ -70,7 +70,7 @@ export function TenantForm({ initial, onSave, onSaved }: Props) {
         toast.success(t("Organização atualizada."));
         onSaved?.();
       } else if (r.error === "mfa_required") irAoDesafioDeMfa();
-      else toast.error(`${t("Erro")}: ${r.error}`);
+      else toast.error(`${t("Erro")}: ${t(r.error)}`);
     });
   }
 

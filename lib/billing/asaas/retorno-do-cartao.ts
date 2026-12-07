@@ -26,9 +26,15 @@ const DESTINOS_DA_VOLTA: Readonly<Record<"onboarding" | "plano", string>> = {
   plano: CAMINHO_DE_RETORNO_NO_APP,
 };
 
-/** `para` da query → caminho interno. Só as duas chaves da lista; o resto vira o passo do onboarding. */
+/** Volta do Checkout da Stripe dos planos (D-253): a query só escolhe o aviso; quem confirma é o webhook. */
+export const CAMINHO_DA_VOLTA_DA_STRIPE_SUCESSO = "/app/settings/plano/assinar?checkout=sucesso";
+export const CAMINHO_DA_VOLTA_DA_STRIPE_CANCELADO = "/app/settings/plano/assinar?checkout=cancelado";
+
+/** `para` da query → caminho interno. Só as chaves da lista; o resto vira o passo do onboarding. */
 export function destinoDoRetornoDoCartao(para: string | null | undefined): string {
   if (para === "plano") return DESTINOS_DA_VOLTA.plano;
+  if (para === "stripe-sucesso") return CAMINHO_DA_VOLTA_DA_STRIPE_SUCESSO;
+  if (para === "stripe-cancelado") return CAMINHO_DA_VOLTA_DA_STRIPE_CANCELADO;
   return DESTINOS_DA_VOLTA.onboarding;
 }
 

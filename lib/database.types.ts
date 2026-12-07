@@ -3447,6 +3447,12 @@ export type Database = {
           organization_id: string;
           plan_id: string;
           status: string;
+          stripe_assinatura_encerrada_em: string | null;
+          stripe_cancelamento_evento_id: string | null;
+          stripe_cancelamento_pedido_em: string | null;
+          stripe_cancelamento_tentativas: number;
+          stripe_cancelamento_ultima_tentativa_em: string | null;
+          stripe_subscription_id: string | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -3465,6 +3471,12 @@ export type Database = {
           organization_id: string;
           plan_id: string;
           status?: string;
+          stripe_assinatura_encerrada_em?: string | null;
+          stripe_cancelamento_evento_id?: string | null;
+          stripe_cancelamento_pedido_em?: string | null;
+          stripe_cancelamento_tentativas?: number;
+          stripe_cancelamento_ultima_tentativa_em?: string | null;
+          stripe_subscription_id?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -3482,6 +3494,12 @@ export type Database = {
           organization_id?: string;
           plan_id?: string;
           status?: string;
+          stripe_assinatura_encerrada_em?: string | null;
+          stripe_cancelamento_evento_id?: string | null;
+          stripe_cancelamento_pedido_em?: string | null;
+          stripe_cancelamento_tentativas?: number;
+          stripe_cancelamento_ultima_tentativa_em?: string | null;
+          stripe_subscription_id?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -3781,6 +3799,7 @@ export type Database = {
           contract_id: string;
           created_at: string;
           criado_por: string | null;
+          currency: string;
           estorna_pagamento_id: string | null;
           gross_cents: number;
           id: string;
@@ -3790,6 +3809,9 @@ export type Database = {
           origem: string;
           paid_at: string;
           status: string;
+          stripe_invoice_id: string | null;
+          stripe_motivo_da_fatura: string | null;
+          stripe_subscription_id: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -3800,6 +3822,7 @@ export type Database = {
           contract_id: string;
           created_at?: string;
           criado_por?: string | null;
+          currency?: string;
           estorna_pagamento_id?: string | null;
           gross_cents: number;
           id?: string;
@@ -3809,6 +3832,9 @@ export type Database = {
           origem?: string;
           paid_at: string;
           status: string;
+          stripe_invoice_id?: string | null;
+          stripe_motivo_da_fatura?: string | null;
+          stripe_subscription_id?: string | null;
         };
         Update: {
           asaas_payment_id?: string | null;
@@ -3818,6 +3844,7 @@ export type Database = {
           contract_id?: string;
           created_at?: string;
           criado_por?: string | null;
+          currency?: string;
           estorna_pagamento_id?: string | null;
           gross_cents?: number;
           id?: string;
@@ -3827,6 +3854,9 @@ export type Database = {
           origem?: string;
           paid_at?: string;
           status?: string;
+          stripe_invoice_id?: string | null;
+          stripe_motivo_da_fatura?: string | null;
+          stripe_subscription_id?: string | null;
         };
         Relationships: [
           {
@@ -3899,8 +3929,11 @@ export type Database = {
           limits: NonNullable<Json>;
           name: string;
           price_monthly_cents: number;
+          price_monthly_usd_cents: number | null;
           price_semiannual_cents: number | null;
+          price_semiannual_usd_cents: number | null;
           price_yearly_cents: number | null;
+          price_yearly_usd_cents: number | null;
           updated_at: string;
           version: number;
         };
@@ -3915,8 +3948,11 @@ export type Database = {
           limits: NonNullable<Json>;
           name: string;
           price_monthly_cents: number;
+          price_monthly_usd_cents?: number | null;
           price_semiannual_cents?: number | null;
+          price_semiannual_usd_cents?: number | null;
           price_yearly_cents?: number | null;
+          price_yearly_usd_cents?: number | null;
           updated_at?: string;
           version?: number;
         };
@@ -3930,8 +3966,11 @@ export type Database = {
           limits?: NonNullable<Json>;
           name?: string;
           price_monthly_cents?: number;
+          price_monthly_usd_cents?: number | null;
           price_semiannual_cents?: number | null;
+          price_semiannual_usd_cents?: number | null;
           price_yearly_cents?: number | null;
+          price_yearly_usd_cents?: number | null;
           updated_at?: string;
           version?: number;
         };
@@ -4165,6 +4204,90 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [];
+      };
+      billing_stripe_clientes: {
+        Row: {
+          created_at: string;
+          criado_por: string | null;
+          id: string;
+          modo: string;
+          organization_id: string;
+          stripe_customer_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          criado_por?: string | null;
+          id?: string;
+          modo: string;
+          organization_id: string;
+          stripe_customer_id: string;
+        };
+        Update: {
+          created_at?: string;
+          criado_por?: string | null;
+          id?: string;
+          modo?: string;
+          organization_id?: string;
+          stripe_customer_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "billing_stripe_clientes_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      billing_stripe_eventos: {
+        Row: {
+          alarme: string | null;
+          event_id: string;
+          modo: string;
+          motivo: string | null;
+          organization_id: string | null;
+          recebido_em: string;
+          resultado: string;
+          stripe_invoice_id: string | null;
+          tipo: string;
+          valor_cents: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          alarme?: string | null;
+          event_id: string;
+          modo: string;
+          motivo?: string | null;
+          organization_id?: string | null;
+          recebido_em?: string;
+          resultado: string;
+          stripe_invoice_id?: string | null;
+          tipo: string;
+          valor_cents?: number | null;
+        };
+        Update: {
+          alarme?: string | null;
+          event_id?: string;
+          modo?: string;
+          motivo?: string | null;
+          organization_id?: string | null;
+          recebido_em?: string;
+          resultado?: string;
+          stripe_invoice_id?: string | null;
+          tipo?: string;
+          valor_cents?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "billing_stripe_eventos_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
       };
       billing_token_adicionais: {
         Row: {
@@ -17756,6 +17879,17 @@ export type Database = {
         Args: { p_actor: string; p_fim: string; p_motivo: string; p_org: string };
         Returns: Json;
       };
+      fn_billing_cortar_contrato_por_estorno: {
+        Args: {
+          p_contract_id: string;
+          p_excluir_asaas_payment_id: string;
+          p_excluir_pagamento: string;
+          p_motivo: string;
+          p_org: string;
+          p_rotulo: string;
+        };
+        Returns: string;
+      };
       fn_billing_creditar_pacote: {
         Args: {
           p_actor: string;
@@ -18028,6 +18162,37 @@ export type Database = {
           p_status: string;
         };
         Returns: number;
+      };
+      fn_billing_stripe_aplicar_evento: {
+        Args: { p_dados: Json; p_event_id: string; p_modo: string; p_tipo: string };
+        Returns: Json;
+      };
+      fn_billing_stripe_cancelamentos_pendentes: {
+        Args: { p_limite: number; p_modo: string };
+        Returns: {
+          organization_id: string;
+          stripe_subscription_id: string;
+        }[];
+      };
+      fn_billing_stripe_cortar_por_estorno: {
+        Args: { p_org: string; p_pagamento: string };
+        Returns: Json;
+      };
+      fn_billing_stripe_estorno_do_periodo_vigente: {
+        Args: { p_org: string; p_pagamento: string };
+        Returns: boolean;
+      };
+      fn_billing_stripe_marcar_cancelamento_feito: {
+        Args: { p_org: string; p_sub: string };
+        Returns: string;
+      };
+      fn_billing_stripe_registrar_falha_de_cancelamento: {
+        Args: { p_org: string; p_sub: string };
+        Returns: number;
+      };
+      fn_billing_stripe_vincular_cliente: {
+        Args: { p_actor: string; p_customer: string; p_modo: string; p_org: string };
+        Returns: string;
       };
       fn_billing_tokens_por_minuto_de_audio: { Args: Record<PropertyKey, never>; Returns: number };
       fn_billing_tokens_ponderados: {
