@@ -375,7 +375,7 @@ export default async function PlanoEUsoPage() {
       <CartaoDaAssinatura ra={ra} assinatura={assinatura} t={t} tagDoIdioma={tagDoIdioma} />
 
       {provedor === "stripe" && (
-        <Card data-testid="assinatura-pela-stripe">
+        <Card data-testid="assinatura-pela-stripe" data-rd-ajustes={ra("cartao-do-plano")}>
           <CardHeader>
             <CardTitle>{t("Assinatura e pagamento")}</CardTitle>
           </CardHeader>

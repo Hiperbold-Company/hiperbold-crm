@@ -19,6 +19,8 @@ import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 import { randomId } from "@/lib/random-id";
+import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
+import { useMarcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
 import { CircleNotch, Lock } from "@/lib/ui/icons";
 
 import { AceiteDosTermos } from "./_comuns";
@@ -105,9 +107,12 @@ export function AssinarPelaStripeClient(p: DadosDaAssinaturaPelaStripe) {
     }
   }
 
+  const rd = useMarcaDasConfiguracoes();
+  const ra = useMarcaDosAjustes();
+
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
-      <header className="space-y-1">
+      <header data-rd-configuracoes={rd("cabecalho")} className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">{t("Assinar")}</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">{t("Escolha um plano e pague com segurança pela Stripe.")}</p>
       </header>
@@ -149,7 +154,7 @@ export function AssinarPelaStripeClient(p: DadosDaAssinaturaPelaStripe) {
           <AceiteDosTermos id="aceite-stripe" aceito={aceito} onChange={setAceito} />
           <div className="grid gap-4 lg:grid-cols-3">
             {p.planos.map((plano) => (
-              <Card key={plano.code}>
+              <Card key={plano.code} data-rd-ajustes={ra("cartao-do-plano")}>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     {plano.name}
