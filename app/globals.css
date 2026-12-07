@@ -7604,7 +7604,11 @@
    as ~25 páginas uma a uma, o bloco é achado por `:has(> h1)`. Ganha um filete
    na cor da plataforma acima do título — só nos blocos que NÃO são flex (num
    flex o filete viraria um item da linha) — e os botões primários do
-   cabeçalho (inclusive o "criar" marcado) usam a cor da plataforma. */
+   cabeçalho (inclusive o "criar" marcado) usam a cor da plataforma.
+   "Cabeçalho" = o bloco que tem o h1 como filho ou neto, e o botão no máximo um
+   nível abaixo dele. Com `:has(h1)` + descendente, a regra pegava todo botão
+   primário da página (cards, formulários e tabelas de /admin), porque o
+   contêiner da página também "tem" o h1. */
 [data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(> h1):not([class*="flex"])::before {
   content: "";
   display: block;
@@ -7614,12 +7618,14 @@
   border-radius: 999px;
   background: var(--plat);
 }
-[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(h1) [data-slot="button"][data-variant="primary"],
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(> h1, > div > h1) > [data-slot="button"][data-variant="primary"],
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(> h1, > div > h1) > * > [data-slot="button"][data-variant="primary"],
 [data-redesign="ligado"] [data-rd-plataforma="cabecalho"] [data-slot="button"][data-variant="primary"] {
   background: var(--plat);
   color: var(--plat-fg);
 }
-[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(h1) [data-slot="button"][data-variant="primary"]:hover,
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(> h1, > div > h1) > [data-slot="button"][data-variant="primary"]:hover,
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(> h1, > div > h1) > * > [data-slot="button"][data-variant="primary"]:hover,
 [data-redesign="ligado"] [data-rd-plataforma="cabecalho"] [data-slot="button"][data-variant="primary"]:hover {
   background: color-mix(in srgb, var(--plat) 88%, black);
 }
@@ -13044,88 +13050,3 @@
   }
 }
 /* redesign: onda5 celular — fim ─────────────────────── */
-
-/* redesign: conversa que continua ───────────────────────────────
-   Várias conexões, modo "só a conexão própria": abaixo da caixa travada, o
-   motivo (`conexao-trava`), a faixa que diz onde a conversa continua
-   (`continua`, com ou sem botão) e, para quem responde pelo número de outra
-   pessoa, o aviso da conexão (`conexao-aviso`). Tom de aviso, raio 10, botão
-   de 34px; no celular a faixa empilha e o botão ocupa a largura (44px).
-   Desligado, nada casa.
-   ───────────────────────────────────────────────────────────────────────── */
-[data-redesign="ligado"] [data-rd-chat="conexao-trava"] {
-  margin: 0;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-warning-bg);
-  padding: 10px 20px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--color-text);
-}
-[data-redesign="ligado"] [data-rd-chat="continua"] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  margin: 10px 20px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, transparent);
-  border-radius: 10px;
-  background: var(--color-warning-bg);
-  padding: 10px 12px 10px 14px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--color-text);
-}
-[data-redesign="ligado"] [data-rd-chat="continua-texto"] {
-  flex: 1 1 220px;
-  min-width: 0;
-}
-[data-redesign="ligado"] [data-rd-chat="continua-acao"] {
-  flex: none;
-  height: 34px;
-  border-radius: 8px;
-  border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border));
-  background: var(--color-surface);
-  padding: 0 14px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text);
-}
-[data-redesign="ligado"] [data-rd-chat="continua-acao"]:hover:not(:disabled) {
-  background: var(--color-surface-elevated);
-}
-[data-redesign="ligado"] [data-rd-chat="conexao-aviso"] {
-  margin: 0;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-surface-elevated);
-  padding: 8px 20px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--color-text-muted);
-}
-[data-redesign="ligado"] [data-rd-chat="conexao-aviso"] strong {
-  font-weight: 600;
-  color: var(--color-text);
-}
-@media (max-width: 767px) {
-  [data-redesign="ligado"] [data-rd-chat="conexao-trava"],
-  [data-redesign="ligado"] [data-rd-chat="conexao-aviso"] {
-    padding: 10px 16px;
-  }
-  [data-redesign="ligado"] [data-rd-chat="continua"] {
-    flex-direction: column;
-    align-items: stretch;
-    margin: 8px 16px 10px;
-    padding: 12px;
-    font-size: 14px;
-  }
-  [data-redesign="ligado"] [data-rd-chat="continua-texto"] {
-    flex: none;
-  }
-  [data-redesign="ligado"] [data-rd-chat="continua-acao"] {
-    width: 100%;
-    height: 44px;
-    font-size: 14px;
-  }
-}
