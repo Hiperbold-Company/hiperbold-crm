@@ -3516,7 +3516,11 @@
 
 /* ---- Onda 3: filtros numa linha que rola de lado, no computador -------- */
 @media (min-width: 64rem) {
+  /* `overflow-x: auto` zera o min-height automático do item flex: na Lista (a
+     tela tem altura fixa e a tabela não encolhe) a linha era espremida até
+     ~8px. `flex-shrink: 0` a mantém na altura do conteúdo. */
   [data-redesign="ligado"] [data-rd-pipeline="filtros"] {
+    flex-shrink: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
     padding: 3px;
