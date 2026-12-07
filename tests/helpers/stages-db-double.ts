@@ -98,6 +98,11 @@ export interface LeadRow {
    */
   status?: "open" | "won" | "lost" | "archived";
   closed_at?: string | null;
+  /**
+   * O motivo da perda: o quadro esconde o perdido com `moved_to_another_pipeline`
+   * (a origem do antigo "levar para outro funil", decisão de 07/12/2026).
+   */
+  lost_reason?: string | null;
   position_in_stage?: number;
   /**
    * #2995 — as duas colunas de ATIVIDADE, que o recorte NÃO pode usar: o corte é

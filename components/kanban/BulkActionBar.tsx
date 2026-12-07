@@ -293,7 +293,7 @@ export function BulkActionBar({
               ))}
               {/* Outro FUNIL fica no mesmo menu ("para onde vai?") e sob o MESMO
                   gate (`negocios.mover`, que o `viewer` nunca tem). Cada negócio
-                  passa pela rota de um card só (`/leads/[id]/clone`), que confere
+                  passa pela rota de um card só (`/leads/[id]/mover-para-outro-funil`), que confere
                   papel, organização, visibilidade e grava a auditoria dele. */}
               <DropdownMenuSeparator />
               <DropdownMenuItem

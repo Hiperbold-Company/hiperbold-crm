@@ -73,6 +73,19 @@ export const cloneLeadSchema = z.object({
 });
 export type CloneLeadInput = z.infer<typeof cloneLeadSchema>;
 
+/**
+ * moverParaOutroFunilSchema → POST /api/v1/leads/[id]/mover-para-outro-funil.
+ *
+ * Levar o MESMO negócio para outro funil (decisão do dono do produto, 07/12/2026):
+ * nada é clonado nem encerrado. `stage_id` é opcional — sem ele a primeira etapa
+ * aberta do funil de destino recebe o negócio, a mesma escolha do `/clone`.
+ */
+export const moverParaOutroFunilSchema = z.object({
+  pipeline_id: z.string().uuid(),
+  stage_id: z.string().uuid().optional(),
+});
+export type MoverParaOutroFunilBody = z.infer<typeof moverParaOutroFunilSchema>;
+
 export const winLeadSchema = z.object({}).passthrough();
 export type WinLeadInput = z.infer<typeof winLeadSchema>;
 

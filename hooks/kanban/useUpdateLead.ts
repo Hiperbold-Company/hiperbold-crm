@@ -100,15 +100,12 @@ interface MoveToPipelineArgs {
 }
 
 /**
- * Levar o negócio para OUTRO funil — `POST /api/v1/leads/[id]/clone`.
+ * Levar o negócio para OUTRO funil — `POST /api/v1/leads/[id]/mover-para-outro-funil`.
  *
- * A origem (ESTE quadro) fecha como perdida com o motivo canônico
- * `moved_to_another_pipeline` (o servidor grava sozinho quando nenhum motivo é
- * enviado — `lib/leads/motivo-da-perda.ts`); é `res.data.origem`, não
- * `res.data.lead` (o clone novo, que vive no funil de DESTINO e não pertence a
- * este cache), que volta para o quadro atual — mesmo padrão de
- * `gravaLeadNoQuadro` que `useLoseLead` já usa, então o card sai visualmente
- * para a etapa de perda deste funil, com o motivo na linha do tempo.
+ * É o MESMO negócio que muda de funil (decisão do dono do produto, 07/12/2026):
+ * nada é clonado nem encerrado como perdido. O card sai DESTE quadro na hora
+ * (ele não pertence mais a este funil) e os dois quadros, o de origem e o de
+ * destino, são relidos.
  */
 export function useMoveLeadToPipeline(pipelineId: string) {
   const qc = useQueryClient();
@@ -116,23 +113,25 @@ export function useMoveLeadToPipeline(pipelineId: string) {
   return useMutation({
     mutationFn: async ({ leadId, targetPipelineId, targetStageId }: MoveToPipelineArgs) => {
       marcarEcoLocal(leadId);
-      return apiClient.post<{ data: { lead: Lead; origem: Lead } }>(
-        `/api/v1/leads/${leadId}/clone`,
+      return apiClient.post<{ data: { lead: Lead } }>(
+        `/api/v1/leads/${leadId}/mover-para-outro-funil`,
         {
           pipeline_id: targetPipelineId,
-          // Sem escolha, o corpo é EXATAMENTE o de antes: quem decide a etapa
-          // continua sendo o servidor.
+          // Sem escolha, quem decide a etapa é o servidor (a primeira aberta).
           ...(targetStageId ? { stage_id: targetStageId } : {}),
         },
       );
     },
-    onSuccess: (res, { leadId }) => {
-      gravaLeadNoQuadro(qc, queryKey, leadId, res?.data?.origem);
+    onSuccess: (_res, { leadId }) => {
+      qc.setQueryData<BoardData>(queryKey, (atual) =>
+        atual ? { ...atual, leads: atual.leads.filter((l) => l.id !== leadId) } : atual,
+      );
     },
     onError: showApiError,
-    onSettled: (_data, _err, { leadId }) => {
+    onSettled: (_data, _err, { leadId, targetPipelineId }) => {
       liberarEcoLocal(leadId);
       qc.invalidateQueries({ queryKey });
+      qc.invalidateQueries({ queryKey: ["board", targetPipelineId] });
     },
   });
 }

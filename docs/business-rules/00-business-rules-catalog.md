@@ -262,15 +262,18 @@ owner: Rafael Melgaço
 
 ## 4. Pipeline & Lead (P)
 
-### P-01 — Lead vive em UM pipeline; mover entre pipelines não é suportado
+### P-01 — Lead vive em UM pipeline; mudar `pipeline_id` só pela troca de funil nomeada
 - **Origem**: Sub-PRD 02 §3.2
 - **Tipo**: Hard constraint
 - **Regra**: GIVEN lead criado; WHEN qualquer endpoint tenta mudar `pipeline_id` da linha; THEN retorna 422 `pipeline_immutable_use_clone`. Pra "mover" entre funis, o caminho é `POST /api/v1/leads/[id]/clone`: cria o negócio no funil destino (etapa aberta informada, ou a primeira) com os dados da origem e encerra a origem como `lost`.
 - **Motivo da perda da origem**: o fechamento passa pelo trigger `fn_validate_lost_reason_required` (baseline.sql), que recusa qualquer `lost_reason` fora do canônico (`CANONICAL_LOST_REASONS`) e de `crm_pipelines.settings.lost_reasons`. `moved_to_pipeline_X` NÃO é aceito — a origem fecharia com `lost_reason_invalid` e o negócio ficaria aberto nos dois funis. A troca usa o motivo informado pelo chamador (`lost_reason`, canônico ou estendido pelo funil) e, sem ele, `moved_to_another_pipeline`: o motivo canônico PRÓPRIO da transferência (migration 0266, `lib/leads/motivo-da-perda.ts`), que `fn_attendant_metrics` EXCLUI da contagem de perdas — trocar de funil não é perder o negócio, e a perda de ninguém engorda com um movimento administrativo. O funil de destino vai em `crm_leads.source_metadata.movido_para` (`{lead_id, pipeline_id, stage_id}`), e a origem da cópia em `source_metadata.clonado_de` do clone.
 - **Automação (issue #992)**: a ação `create_or_move_lead` de uma regra com gatilho de CONTATO, ao encontrar negócio ABERTO do contato em OUTRO funil, TRANSFERE pelo mesmo caminho — clona para o funil da regra e encerra a origem como `lost` com `moved_to_another_pipeline` — em vez de criar um segundo negócio. Negócio aberto no MESMO funil segue sendo movido de etapa (nada é encerrado, nada é criado) e, sem negócio aberto, a ação cria, como antes. Guardado por `tests/unit/automacao-troca-de-funil-transfere-o-negocio.test.ts`.
 - **Estado de origem exigido**: só `status = 'open'` é clonado (422 `lead_not_open`); clonar um negócio `won` reescreveria a origem como `lost`, apagando o desfecho.
-- **Enforcement**: API (interceptor) + DB check constraint.
-- **Exceção**: Nenhuma. Decisão deliberada (mover entre pipelines é semanticamente diferente — clonar deixa explícito).
+- **Exceção — troca de funil que MOVE o mesmo negócio** (migration 1013; decisão do dono do produto em 07/12/2026 para a troca manual): a função `fn_mover_negocio_para_outro_funil` (service_role, via `moverParaOutroFunilHandler` em `app/api/v1/leads/_handler.ts`) é a ÚNICA escrita que muda `pipeline_id`. Nada é clonado nem encerrado: o mesmo negócio vai para a etapa de destino com histórico, campos e conversas; a linha do tempo recebe `stage_changed` com `troca_de_funil: true` e a auditoria `lead.pipeline_moved`. Usam este caminho:
+  - a **troca manual** pelas telas — "Levar para outro funil" do card, o mesmo em lote na barra de seleção e o do painel do Inbox —, pela rota `POST /api/v1/leads/[id]/mover-para-outro-funil`: `negocios.mover`, só negócio `open` (422 `lead_not_open`; ao contrário do `/clone`, nem o funil `novo_negocio` deixa, porque mover reabriria o encerrado), etapa aberta informada ou a primeira aberta do destino, e os campos obrigatórios e motivos da etapa de destino;
+  - o bloco **"Mover negócio"** da automação com `trocar_funil: true`.
+  `/move` continua recusando etapa de outro funil (422 `pipeline_immutable_use_clone`), e o `/clone` continua existindo para integradores e para a automação (`create_or_move_lead`, roteador de intenção). Todo negócio encerrado como `lost` com `moved_to_another_pipeline` — as origens do antigo "levar" manual e as que o `/clone`, a automação e o roteador de intenção ainda encerram — fica no banco e na linha do tempo, mas não aparece nem conta na coluna de Perdido do quadro (o negócio pedido por `?lead=` fica, para o dossiê abrir) (`lib/kanban/levados-para-outro-funil.ts`, aplicado em `GET /api/v1/pipelines/[id]/board`).
+- **Enforcement**: API (interceptor) + DB check constraint (a trava libera só a função nomeada).
 
 ### P-02 — Status `won/lost` derivado de stage com flag
 - **Origem**: Sub-PRD 02 §3.8

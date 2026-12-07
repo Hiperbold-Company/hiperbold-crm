@@ -1,4 +1,5 @@
 {
+  "O mesmo negócio passa para o funil escolhido, com o histórico, os campos e as conversas. A troca fica registrada na linha do tempo.": "同一个商机会连同其历史、字段和对话一起移到所选漏斗。此次移动会记录在时间线中。",
   "O banco estava ocupado e a operação foi desfeita: nada mudou. Tente de novo em instantes.": "数据库繁忙，操作已撤销：没有任何更改。请稍后重试。",
   "Remover participante": "移除参与者",
   "Sair do atendimento": "退出会话",
@@ -7304,7 +7305,7 @@
   "Pintar a coluna com a cor da etapa": "用阶段颜色填充整列",
   "Outro funil…": "其他漏斗…",
   "Levar selecionados para outro funil": "将所选移到其他漏斗",
-  "Cada negócio é recriado no funil escolhido e encerra aqui como perdido, com o motivo \"Levado para outro funil\" — o mesmo que acontece ao levar um card só.": "每个商机都会在所选漏斗中重新创建，并在这里以「已移到其他漏斗」为原因关闭为丢失——与移动单张卡片相同。",
+  "Cada negócio passa para o funil escolhido, com o histórico, os campos e as conversas — o mesmo que acontece ao levar um card só.": "每个商机都会连同其历史、字段和对话一起移到所选漏斗——与移动单张卡片相同。",
   "Só os 50 primeiros serão levados nesta vez.": "本次只会移动前 50 个。",
   "Levar": "移动",
   "Levando": "正在移动",

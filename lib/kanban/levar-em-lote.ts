@@ -3,32 +3,28 @@
  *
  * ─── Por que NÃO existe rota em lote para isto ─────────────────────────────
  *
- * Levar um negócio para outro funil é `POST /api/v1/leads/[id]/clone`: recria o
- * card no destino, copia os anexos, fecha a origem com o motivo canônico e
- * confere os campos exigidos do funil — regras que moram NAQUELA rota, testadas.
- * Uma rota em lote seria uma segunda cópia de todas elas, e as duas divergiriam
- * na primeira mudança de uma (é o defeito que `transfere-para-o-funil.ts`
- * nomeia). Por isso o lote é a MESMA rota, chamada uma vez por negócio.
+ * Levar um negócio para outro funil é
+ * `POST /api/v1/leads/[id]/mover-para-outro-funil`: o MESMO negócio muda de
+ * funil (decisão do dono do produto, 07/12/2026), com as regras de negócio
+ * aberto, etapa de entrada, campos exigidos e motivo da etapa de destino que
+ * moram NAQUELA rota e no `moverParaOutroFunilHandler`. Uma rota em lote seria
+ * uma segunda cópia delas, e as duas divergiriam na primeira mudança de uma. Por
+ * isso o lote é a MESMA rota, chamada uma vez por negócio.
  *
  * ─── Um de cada vez, e o resultado é por negócio ───────────────────────────
  *
- *  - SEQUENCIAL: cada troca são várias escritas sem transação (cópia,
- *    encerramento, ponteiro), e N delas em paralelo multiplicariam a carga no
- *    banco sem ganho para quem leva 40 cards, que não precisa de 40 conexões
- *    abertas;
+ *  - SEQUENCIAL: N trocas em paralelo multiplicariam a carga no banco sem
+ *    ganho para quem leva 40 cards, que não precisa de 40 conexões abertas;
  *  - a recusa de UM não para os outros: o negócio sem o campo exigido pelo
  *    funil de destino volta com o motivo, e os demais seguem;
  *  - o teto é o MESMO da ação em lote (`MAX_BULK` da `leads/bulk`): 50.
  */
-
-import { ApiError } from "@/lib/api/types";
 
 export const MAXIMO_DO_LOTE_ENTRE_FUNIS = 50;
 
 export interface RecusaNoLote {
   leadId: string;
   motivo: string;
-  cloneId?: string;
 }
 
 export interface ResultadoDoLote {
@@ -66,12 +62,7 @@ export async function levarEmLote(entrada: {
       await entrada.levar(leadId);
       resultado.levados.push(leadId);
     } catch (erro) {
-      const cloneId = erro instanceof ApiError ? erro.details?.cloned_lead_id : undefined;
-      resultado.recusados.push({
-        leadId,
-        motivo: motivoDaFalha(erro, entrada.motivoGenerico),
-        ...(typeof cloneId === "string" && cloneId ? { cloneId } : {}),
-      });
+      resultado.recusados.push({ leadId, motivo: motivoDaFalha(erro, entrada.motivoGenerico) });
     }
     entrada.aoProgredir?.(i + 1, lote.length);
   }
