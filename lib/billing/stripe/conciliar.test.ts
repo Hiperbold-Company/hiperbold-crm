@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { AssinaturaDaStripe } from "./cliente";
-import { conciliarCancelamentosStripe, TETO_DA_CHAMADA_STRIPE_MS, type CancelamentoPendente, type DepsConciliarStripe, type DesfechoDoFechamento } from "./conciliar";
+import { conciliarCancelamentosStripe, FALHAS_PARA_ALARMAR, LEMBRETE_A_CADA_FALHAS, TETO_DA_CHAMADA_STRIPE_MS, type CancelamentoPendente, type DepsConciliarStripe, type DesfechoDoFechamento } from "./conciliar";
 
 /**
  * A rodada que refaz o cancelamento na Stripe pedido pelo estorno total (D-086). O filtro de QUEM entra (cancelado,
@@ -134,7 +134,7 @@ describe("conciliarCancelamentosStripe", () => {
     expect(c.auditar).not.toHaveBeenCalled();
   });
 
-  it("leitura da assinatura falha (404, outro modo): falha registrada, nunca feito; alarme UMA vez, na 3ª falha seguida", async () => {
+  it("leitura da assinatura falha (404, outro modo): falha registrada, nunca feito; alarme na 3ª falha seguida, não nas 4ª e 5ª", async () => {
     const c = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false } }, {});
     for (let rodada = 1; rodada <= 5; rodada++) {
       const r = await conciliarCancelamentosStripe(c.deps);
@@ -259,31 +259,84 @@ describe("conciliarCancelamentosStripe", () => {
     const invalida = cenario({ [ORG_A]: { sub: "cus_naoeassinatura", pedido: true, encerrada: false } }, {});
     expect(await conciliarCancelamentosStripe(invalida.deps)).toMatchObject({ falhas: 1 });
     expect(invalida.registrarFalha).toHaveBeenCalledWith(ORG_A, "cus_naoeassinatura");
-    expect(invalida.alarmar.mock.calls).toEqual([["stripe_conciliar_assinatura_invalida", { organization_id: ORG_A }]]);
+    expect(invalida.alarmar.mock.calls).toEqual([["stripe_conciliar_assinatura_invalida", { organization_id: ORG_A, falhas_seguidas: 1 }]]);
 
     const reler = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false } }, { sub_a: "active" });
     reler.pedidoSegue.mockRejectedValueOnce(new Error("banco fora"));
     expect(await conciliarCancelamentosStripe(reler.deps)).toMatchObject({ falhas: 1, cancelados: 0 });
     expect(reler.registrarFalha).toHaveBeenCalledWith(ORG_A, "sub_a");
-    expect(reler.alarmar.mock.calls).toEqual([["stripe_conciliar_reler_contrato_falhou", { organization_id: ORG_A }]]);
+    expect(reler.alarmar.mock.calls).toEqual([["stripe_conciliar_reler_contrato_falhou", { organization_id: ORG_A, falhas_seguidas: 1 }]]);
     expect(reler.cancelarAssinatura).not.toHaveBeenCalled();
 
     const fechar = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false } }, { sub_a: "active" });
     fechar.marcar.mockRejectedValueOnce(new Error("banco fora"));
     expect(await conciliarCancelamentosStripe(fechar.deps)).toMatchObject({ falhas: 1, cancelados: 0 });
     expect(fechar.registrarFalha).toHaveBeenCalledWith(ORG_A, "sub_a");
-    expect(fechar.alarmar.mock.calls).toEqual([["stripe_conciliar_fechar_falhou", { organization_id: ORG_A }]]);
+    expect(fechar.alarmar.mock.calls).toEqual([["stripe_conciliar_fechar_falhou", { organization_id: ORG_A, falhas_seguidas: 1 }]]);
   });
 
-  it("alarme imediato não repete na 3ª falha seguida (sem alarme em dobro)", async () => {
+  it("alarme na hora: sai na 1ª falha, não na 2ª, sai na 3ª, cala da 4ª à 6ª e volta como lembrete na 7ª e na 14ª", async () => {
+    expect(FALHAS_PARA_ALARMAR).toBe(3);
+    expect(LEMBRETE_A_CADA_FALHAS).toBe(7);
     const c = cenario({ [ORG_A]: { sub: "cus_naoeassinatura", pedido: true, encerrada: false } }, {});
-    for (let i = 0; i < 3; i++) await conciliarCancelamentosStripe(c.deps);
-    expect(c.contratos[ORG_A]!.falhas).toBe(3);
-    expect(c.alarmar.mock.calls.map((a) => a[0])).toEqual([
-      "stripe_conciliar_assinatura_invalida",
-      "stripe_conciliar_assinatura_invalida",
-      "stripe_conciliar_assinatura_invalida",
+    const alarmouEm: number[] = [];
+    for (let rodada = 1; rodada <= 14; rodada++) {
+      const antes = c.alarmar.mock.calls.length;
+      await conciliarCancelamentosStripe(c.deps);
+      if (c.alarmar.mock.calls.length > antes) alarmouEm.push(rodada);
+    }
+    expect(c.contratos[ORG_A]!.falhas).toBe(14);
+    expect(alarmouEm).toEqual([1, 3, 7, 14]);
+    expect(c.alarmar.mock.calls).toEqual(
+      [1, 3, 7, 14].map((n) => ["stripe_conciliar_assinatura_invalida", { organization_id: ORG_A, falhas_seguidas: n }]),
+    );
+  });
+
+  it("alarme comum (sem extra na hora): calado nas 1ª e 2ª, sai na 3ª e volta na 7ª", async () => {
+    const c = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false } }, {});
+    const alarmouEm: number[] = [];
+    for (let rodada = 1; rodada <= 7; rodada++) {
+      const antes = c.alarmar.mock.calls.length;
+      await conciliarCancelamentosStripe(c.deps);
+      if (c.alarmar.mock.calls.length > antes) alarmouEm.push(rodada);
+    }
+    expect(alarmouEm).toEqual([3, 7]);
+    expect(c.alarmar.mock.calls).toEqual([
+      ["stripe_conciliar_ler_assinatura_falhou", { organization_id: ORG_A, falhas_seguidas: 3 }],
+      ["stripe_conciliar_ler_assinatura_falhou", { organization_id: ORG_A, falhas_seguidas: 7 }],
     ]);
+  });
+
+  it("série misturada (1ª na hora, 2ª e 3ª comuns): a 3ª alarma com o código comum", async () => {
+    const c = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false } }, { sub_a: "active" });
+    // 1ª: o banco cai ao reler o contrato (alarme na hora).
+    c.pedidoSegue.mockRejectedValueOnce(new Error("banco fora"));
+    await conciliarCancelamentosStripe(c.deps);
+    // 2ª e 3ª: a assinatura deixa de ser lida na Stripe (falha comum).
+    delete c.statusNaStripe.sub_a;
+    await conciliarCancelamentosStripe(c.deps);
+    await conciliarCancelamentosStripe(c.deps);
+    expect(c.contratos[ORG_A]!.falhas).toBe(3);
+    expect(c.alarmar.mock.calls).toEqual([
+      ["stripe_conciliar_reler_contrato_falhou", { organization_id: ORG_A, falhas_seguidas: 1 }],
+      ["stripe_conciliar_ler_assinatura_falhou", { organization_id: ORG_A, falhas_seguidas: 3 }],
+    ]);
+  });
+
+  it("gravar a falha falha: alarma isso E o alarme na hora, que não pode se perder sem contagem", async () => {
+    const c = cenario({ [ORG_A]: { sub: "cus_naoeassinatura", pedido: true, encerrada: false } }, {});
+    c.registrarFalha.mockRejectedValueOnce(new Error("banco fora"));
+    expect(await conciliarCancelamentosStripe(c.deps)).toMatchObject({ falhas: 1 });
+    expect(c.alarmar.mock.calls).toEqual([
+      ["stripe_conciliar_registrar_falha_falhou", { organization_id: ORG_A }],
+      ["stripe_conciliar_assinatura_invalida", { organization_id: ORG_A }],
+    ]);
+
+    // Sem alarme na hora: só o da gravação (não há contagem para decidir o resto).
+    const comum = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false } }, {});
+    comum.registrarFalha.mockRejectedValueOnce(new Error("banco fora"));
+    await conciliarCancelamentosStripe(comum.deps);
+    expect(comum.alarmar.mock.calls).toEqual([["stripe_conciliar_registrar_falha_falhou", { organization_id: ORG_A }]]);
   });
 
   it("renovação cobrada DEPOIS do pedido (período atual começou depois dele): não cancela, alarma e registra a falha", async () => {
@@ -305,6 +358,7 @@ describe("conciliarCancelamentosStripe", () => {
           motivo: "periodo_atual_comecou_depois_do_pedido",
           pedido_em: new Date(INICIO_DO_PERIODO_MS - 86_400_000).toISOString(),
           periodo_inicio: new Date(INICIO_DO_PERIODO_MS).toISOString(),
+          falhas_seguidas: 1,
         },
       ],
     ]);
@@ -327,6 +381,24 @@ describe("conciliarCancelamentosStripe", () => {
     const c = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false, pedidoEm: INICIO_DO_PERIODO_MS + 1 } }, { sub_a: "active" });
     expect(await conciliarCancelamentosStripe(c.deps)).toMatchObject({ cancelados: 1, falhas: 0 });
     expect(c.alarmar).not.toHaveBeenCalled();
+  });
+
+  it("momentoDoPedido decide a guarda com a assinatura active: pedido ANTES do início do período segura, DEPOIS cancela", async () => {
+    // Pedido 1 s antes do início do período atual: a renovação começou depois dele, segura (falha + alarme).
+    const antes = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false } }, { sub_a: "active" });
+    antes.momentoDoPedido.mockResolvedValueOnce(INICIO_DO_PERIODO_MS - 1_000);
+    expect(await conciliarCancelamentosStripe(antes.deps)).toMatchObject({ cancelados: 0, falhas: 1 });
+    expect(antes.momentoDoPedido).toHaveBeenCalledWith(ORG_A, "sub_a");
+    expect(antes.cancelarAssinatura).not.toHaveBeenCalled();
+    expect(antes.alarmar.mock.calls.map((a) => a[0])).toEqual(["stripe_conciliar_renovacao_depois_do_pedido"]);
+
+    // Pedido 1 s depois do início do período atual: nada foi renovado depois dele, cancela.
+    const depois = cenario({ [ORG_A]: { sub: "sub_a", pedido: true, encerrada: false } }, { sub_a: "active" });
+    depois.momentoDoPedido.mockResolvedValueOnce(INICIO_DO_PERIODO_MS + 1_000);
+    expect(await conciliarCancelamentosStripe(depois.deps)).toMatchObject({ cancelados: 1, falhas: 0 });
+    expect(depois.momentoDoPedido).toHaveBeenCalledWith(ORG_A, "sub_a");
+    expect(depois.cancelarAssinatura).toHaveBeenCalledWith("sub_a", expect.any(Number));
+    expect(depois.alarmar).not.toHaveBeenCalled();
   });
 
   it("o pedido some entre a releitura e o momento do pedido: não cancela (semPedido)", async () => {

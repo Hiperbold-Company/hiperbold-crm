@@ -19,9 +19,11 @@
  * para o fim da fila); só a cortada pelo orçamento GLOBAL não conta como falha.
  *
  * FALHA: erro ao ler ou cancelar conta como falha, nunca como feito, e fica gravado no contrato
- * (`fn_billing_stripe_registrar_falha_de_cancelamento`): a fila anda, e o alarme sai uma vez só, na falha que
- * completa `FALHAS_PARA_ALARMAR` seguidas. Assinatura fora do formato, erro do banco ao reler ou fechar o contrato e
- * a renovação depois do pedido alarmam na hora, e também ficam gravados. A rodada continua tentando nas seguintes.
+ * (`fn_billing_stripe_registrar_falha_de_cancelamento`): a fila anda, e o alarme sai na falha que completa
+ * `FALHAS_PARA_ALARMAR` seguidas (seja qual for o código de cada uma) e, depois dela, a cada
+ * `LEMBRETE_A_CADA_FALHAS` seguidas (um lembrete por semana, já que a rodada é diária). Assinatura fora do formato,
+ * erro do banco ao reler ou fechar o contrato e a renovação depois do pedido alarmam também na 1ª falha da série, e
+ * ficam gravados como as outras. A rodada continua tentando nas seguintes.
  *
  * Tudo por injeção (molde de `lib/billing/asaas/conciliar.ts`): nenhuma chamada real à Stripe sai daqui em teste.
  */
@@ -88,8 +90,10 @@ export const ORCAMENTO_PADRAO_DA_CONCILIACAO_STRIPE_MS = 40_000;
 export const TEMPO_MINIMO_DA_CHAMADA_MS = 1_000;
 /** Teto de UMA chamada à Stripe: a que estoura é falha do contrato, e a fila segue com o orçamento que sobra. */
 export const TETO_DA_CHAMADA_STRIPE_MS = 15_000;
-/** Falhas seguidas do mesmo contrato até o alarme (uma vez só, na que completa a série). */
+/** Falhas seguidas do mesmo contrato até o alarme (na que completa a série, seja qual for o código). */
 export const FALHAS_PARA_ALARMAR = 3;
+/** Depois de `FALHAS_PARA_ALARMAR`, o alarme volta a cada tantas falhas seguidas: um lembrete por semana. */
+export const LEMBRETE_A_CADA_FALHAS = 7;
 
 /** Status em que a assinatura já não cobra: o cancelamento pedido está cumprido. */
 const ASSINATURA_ENCERRADA = ["canceled", "incomplete_expired"];
@@ -133,21 +137,27 @@ export async function conciliarCancelamentosStripe(deps: DepsConciliarStripe): P
   const encerrada = (a: AssinaturaDaStripe): boolean => ASSINATURA_ENCERRADA.includes(a.status);
 
   /**
-   * Conta e grava a falha no contrato (a fila anda). Sem `alarmeNaHora`, o alarme sai uma vez, na falha que completa
-   * `FALHAS_PARA_ALARMAR` seguidas; com ele, o alarme sai já, com o extra dado, e não repete na 3ª.
+   * Conta e grava a falha no contrato (a fila anda), e só então decide o alarme pelas falhas seguidas: sai na que
+   * completa `FALHAS_PARA_ALARMAR` (seja qual for o código das anteriores: série misturada também alarma), e depois a
+   * cada `LEMBRETE_A_CADA_FALHAS`; com `alarmeNaHora`, sai também na 1ª da série, com o extra dado. Se gravar a falha
+   * falhou, não há contagem: alarma isso e, com `alarmeNaHora`, alarma o código também, para não perdê-lo.
    */
   async function falhou(p: CancelamentoPendente, codigo: string, alarmeNaHora?: Record<string, unknown>): Promise<void> {
     resumo.falhas++;
-    if (alarmeNaHora) deps.alarmar(codigo, alarmeNaHora);
-    let seguidas = 0;
+    let seguidas: number;
     try {
       seguidas = await deps.db.registrarFalha(p.organizationId, p.assinatura);
     } catch {
       deps.alarmar("stripe_conciliar_registrar_falha_falhou", { organization_id: p.organizationId });
+      if (alarmeNaHora) deps.alarmar(codigo, alarmeNaHora);
       return;
     }
-    if (!alarmeNaHora && seguidas === FALHAS_PARA_ALARMAR) {
-      deps.alarmar(codigo, { organization_id: p.organizationId, falhas_seguidas: seguidas });
+    const alarma =
+      (alarmeNaHora !== undefined && seguidas <= 1) ||
+      seguidas === FALHAS_PARA_ALARMAR ||
+      (seguidas > FALHAS_PARA_ALARMAR && seguidas % LEMBRETE_A_CADA_FALHAS === 0);
+    if (alarma) {
+      deps.alarmar(codigo, { ...(alarmeNaHora ?? {}), organization_id: p.organizationId, falhas_seguidas: seguidas });
     }
   }
 

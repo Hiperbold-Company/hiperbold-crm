@@ -761,6 +761,13 @@ describe("1130 (auditoria, achado baixo): renovação só com a compra da mesma 
     expect(sql(`select public.fn_billing_periodo_pago_vigente('${ORG_PARCIAL}'::uuid);`)).toBe("t");
     const disputa = aplicar("evt_i1130zb3", "charge.dispute.created", { customer: "cus_i1130zb", invoice_id: "in_i1130zb1", valor_em_disputa_cents: 3900, moeda: "USD" });
     expect(disputa).toMatchObject({ resultado: "aplicado", alarme: "disputa_aberta", valor_cents: 3900 });
+    // O alarme fica no recibo e a reentrega do MESMO evento o devolve: a aplicação refaz o aviso que pode ter se perdido.
+    expect(sql(`select alarme from public.billing_stripe_eventos where event_id = 'evt_i1130zb2';`)).toBe("parcialmente_estornado");
+    expect(aplicar("evt_i1130zb2", "charge.refunded", { customer: "cus_i1130zb", invoice_id: "in_i1130zb1", valor_reembolsado_cents: 1000, moeda: "USD" })).toEqual({
+      resultado: "repetido",
+      organization_id: ORG_PARCIAL,
+      alarme: "parcialmente_estornado",
+    });
     expect(sql(`select count(*) from public.billing_payments where organization_id = '${ORG_PARCIAL}';`)).toBe("1");
     // O pagamento parcialmente reembolsado ainda prova a compra: a renovação segue renovação.
     const renovacao = aplicar("evt_i1130zb4", "invoice.paid", {
@@ -895,6 +902,7 @@ describe("1130 (D-086): estorno total e disputa perdida da Stripe cortam o plano
     expect(aplicar("evt_i1130ca2", "charge.refunded", { customer: "cus_i1130ca", invoice_id: "in_i1130ca1", valor_reembolsado_cents: 4900, moeda: "USD" })).toEqual({
       resultado: "repetido",
       organization_id: ORG_CORTE,
+      alarme: "estorno_confirmado",
     });
     expect(
       aplicar("evt_i1130ca6", "checkout.session.completed", { ...dadosPagos(ORG_CORTE, "cus_i1130ca", "sub_i1130ca2", "in_x"), status_assinatura: "active" }).resultado,

@@ -11,6 +11,8 @@
  *    no fim). Evento fora de ordem não regride nada.
  * 4. Uma chamada a `fn_billing_stripe_aplicar_evento`, que grava o recibo e
  *    aplica na mesma transação (repetido = sem efeito; falha = sem recibo).
+ *    O recibo guarda o alarme do desfecho (`billing_stripe_eventos.alarme`), e o
+ *    repetido o devolve: a reentrega volta a avisar (ver `avisarDesfecho`).
  *
  * O `livemode` do evento tem de bater com o modo da chave configurada
  * (`sk_live`/`rk_live` = produção). Divergente (chave de produção recebendo
@@ -363,6 +365,7 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
     !r.alarme &&
     (dados.valor_cents ?? 0) > 0
   ) {
+    // Calculado aqui, não gravado no recibo: limitação conhecida, a reentrega (repetido) não o avisa de novo.
     return { ...r, alarme: ALARME_COBRANCA_EM_ASSINATURA_ENCERRADA, valor_cents: dados.valor_cents };
   }
   return r;
@@ -491,23 +494,33 @@ export async function avisarDesfecho(
       extra: { ...base, organization_id: r.organization_id, ...(r.valor_cents != null ? { valor_cents: r.valor_cents } : {}) },
     });
   }
+  // O alarme do banco sai DEPOIS do commit. No `repetido`, o banco devolve o alarme gravado no recibo, e ele sai de
+  // novo com `origem: "reentrega"`: a Stripe só reentrega quando não recebeu 2xx, que é justamente o caso em que o
+  // processo pode ter caído entre o commit e o aviso. Alarme em dobro é preferível a alarme perdido.
+  const reentrega = r.resultado === "repetido" ? { origem: "reentrega" } : {};
   if (r.alarme && (ALARMES_QUE_AVISAM as readonly string[]).includes(r.alarme)) {
     avisos.capturar(`[stripe-planos] ${r.alarme}`, {
       level: NIVEL_DO_ALARME[r.alarme as keyof typeof NIVEL_DO_ALARME],
       tags: { subsystem: "billing", provedor: "stripe", alarme: r.alarme },
-      extra: { ...base, resultado: r.resultado, organization_id: r.organization_id },
+      extra: { ...base, resultado: r.resultado, organization_id: r.organization_id, ...reentrega },
     });
     await avisos.auditar({
       action: ACAO_DO_ALARME[r.alarme as keyof typeof ACAO_DO_ALARME],
       organizationId: r.organization_id,
-      metadata: { ...base, resultado: r.resultado, alarme: r.alarme, ...(r.valor_cents != null ? { valor_cents: r.valor_cents } : {}) },
+      metadata: {
+        ...base,
+        resultado: r.resultado,
+        alarme: r.alarme,
+        ...(r.valor_cents != null ? { valor_cents: r.valor_cents } : {}),
+        ...reentrega,
+      },
     });
   }
   if (r.alarme && (ALARMES_INFORMATIVOS as readonly string[]).includes(r.alarme)) {
     avisos.capturar(`[stripe-planos] ${r.alarme}`, {
       level: "info",
       tags: { subsystem: "billing", provedor: "stripe", alarme: r.alarme },
-      extra: { ...base, resultado: r.resultado, organization_id: r.organization_id },
+      extra: { ...base, resultado: r.resultado, organization_id: r.organization_id, ...reentrega },
     });
   }
   // D-086: o corte do estorno total (reembolso total ou disputa perdida).

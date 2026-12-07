@@ -640,6 +640,45 @@ describe("avisarDesfecho: o que pede gente vai ao Sentry e à auditoria (achado 
     expect(auditar).toHaveBeenCalledTimes(1);
     expect(auditar.mock.calls[0]![0]).toMatchObject({ action: "billing.stripe_event_applied", organizationId: ORG });
   });
+
+  it("repetido com o alarme gravado no recibo: Sentry e auditoria de novo, com origem reentrega (o 1º aviso pode ter se perdido)", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, { id: "evt_r1", tipo: "charge.refunded" }, { resultado: "repetido", organization_id: ORG, alarme: "estorno_confirmado" });
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![0]).toContain("estorno_confirmado");
+    expect(capturar.mock.calls[0]![1]).toMatchObject({
+      level: "error",
+      tags: { alarme: "estorno_confirmado" },
+      extra: { event_id: "evt_r1", resultado: "repetido", organization_id: ORG, origem: "reentrega" },
+    });
+    expect(auditar).toHaveBeenCalledTimes(1);
+    expect(auditar.mock.calls[0]![0]).toEqual({
+      action: "billing.stripe_reembolso_total",
+      organizationId: ORG,
+      metadata: { tipo: "charge.refunded", event_id: "evt_r1", resultado: "repetido", alarme: "estorno_confirmado", origem: "reentrega" },
+    });
+  });
+
+  it("repetido com alarme informativo: só o Sentry info de novo, com origem reentrega; sem alarme: nada", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, { id: "evt_r2", tipo: "charge.dispute.closed" }, { resultado: "repetido", organization_id: ORG, alarme: "disputa_ganha" });
+    expect(capturar).toHaveBeenCalledTimes(1);
+    expect(capturar.mock.calls[0]![1]).toMatchObject({ level: "info", extra: { origem: "reentrega" } });
+    expect(auditar).not.toHaveBeenCalled();
+
+    capturar.mockClear();
+    await avisarDesfecho(a, { id: "evt_r3", tipo: "charge.refunded" }, { resultado: "repetido", organization_id: ORG, alarme: null });
+    expect(capturar).not.toHaveBeenCalled();
+    expect(auditar).not.toHaveBeenCalled();
+  });
+
+  it("o alarme do 1º processamento não leva origem reentrega", async () => {
+    const { a, capturar, auditar } = avisos();
+    await avisarDesfecho(a, { id: "evt_r4", tipo: "charge.refunded" }, { resultado: "aplicado", organization_id: ORG, alarme: "estorno_confirmado" });
+    expect(capturar.mock.calls[0]![1].extra).not.toHaveProperty("origem");
+    const doAlarme = auditar.mock.calls.find((c) => c[0].action === "billing.stripe_reembolso_total");
+    expect(doAlarme?.[0].metadata).not.toHaveProperty("origem");
+  });
 });
 
 describe("configDaStripePlanos", () => {

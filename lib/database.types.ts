@@ -4243,6 +4243,7 @@ export type Database = {
       };
       billing_stripe_eventos: {
         Row: {
+          alarme: string | null;
           event_id: string;
           modo: string;
           motivo: string | null;
@@ -4255,6 +4256,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          alarme?: string | null;
           event_id: string;
           modo: string;
           motivo?: string | null;
@@ -4266,6 +4268,7 @@ export type Database = {
           valor_cents?: number | null;
         };
         Update: {
+          alarme?: string | null;
           event_id?: string;
           modo?: string;
           motivo?: string | null;
