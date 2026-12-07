@@ -910,7 +910,7 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
             className="mt-4"
             campos={camposPorEscopo(camposDoFunil(pipelineQuery.data?.pipeline.settings ?? null), "contato")}
             valores={contact.custom_fields ?? {}}
-            onEditar={contact.is_anonymized ? undefined : () => setEditOpen(true)}
+            onEditar={contact.is_anonymized || user.support?.access_mode === "support_readonly" ? undefined : () => setEditOpen(true)}
             emPainel={emPainel}
           />
           {/* CARTEIRA DO CLIENTE (#2591): de quem é este cliente. Fica na Visão

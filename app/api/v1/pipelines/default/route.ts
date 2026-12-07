@@ -13,6 +13,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
 import type { Pipeline, Stage } from "@/lib/kanban/types";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { recortarSettingsDoFunil } from "@/lib/campos/recorte-por-papel";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +51,11 @@ export async function GET(): Promise<Response> {
   if (stagesErr) return falhaInterna("internal_error", stagesErr, { requestId });
 
   return ok(
-    { pipeline: pipeline as Pipeline, stages: (stages ?? []) as Stage[] },
+    {
+      // 1015: a definição de campo não pública só vai para administrador (como em /pipelines e no board).
+      pipeline: { ...(pipeline as Pipeline), settings: recortarSettingsDoFunil((pipeline as Pipeline).settings, org.role) },
+      stages: (stages ?? []) as Stage[],
+    },
     { requestId },
   );
 }
