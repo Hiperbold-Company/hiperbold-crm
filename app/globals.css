@@ -3734,7 +3734,6 @@
 }
 
 /* ---- Seleção em lote (faixa accent-soft, contagem em accent) ---------- */
-[data-redesign="ligado"] [data-rd-contatos="selecao"],
 [data-redesign="ligado"] [data-rd-contatos="lote"],
 [data-redesign="ligado"] [data-rd-contatos="faixa-todos"] {
   border: 1px solid var(--color-border);
@@ -3742,14 +3741,12 @@
   background-color: var(--color-accent-soft);
 }
 @media (width >= 48rem) {
-  [data-redesign="ligado"] [data-rd-contatos="selecao"],
   [data-redesign="ligado"] [data-rd-contatos="lote"] {
     min-height: 52px;
     padding: 8px 16px;
     gap: 8px;
   }
 }
-[data-redesign="ligado"] [data-rd-contatos="selecao"] > span,
 [data-redesign="ligado"] [data-rd-contatos="lote"] > span {
   font-size: 14px;
   font-weight: 600;

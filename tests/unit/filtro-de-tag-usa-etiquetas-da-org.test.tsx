@@ -17,6 +17,7 @@ import type { Contact } from "@/lib/types/contacts";
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useActiveOrg: () => ({ orgId: "org-1", role: "viewer", cliente_pela_agenda: false }),
   usePermission: () => true,
+  useUser: () => ({ id: "u-1" }),
 }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("next/navigation", () => ({

@@ -43,7 +43,6 @@ import { TAG_DE_CLIENTE } from "@/lib/contacts/cliente";
 import { useActiveOrg, usePermission, useUser } from "@/hooks/auth/AuthProvider";
 import { roleAtLeast } from "@/lib/auth/types";
 import { FiltrosAvancadosDeContatos } from "@/components/contacts/FiltrosAvancadosDeContatos";
-import { BarraDeSelecaoDeContatos } from "@/components/contacts/BarraDeSelecaoDeContatos";
 import { ExcluirContatosEmLoteDialog } from "@/components/contacts/ExcluirContatosEmLoteDialog";
 import { baixarCsvDeContatos } from "@/lib/contacts/baixar-csv";
 import { ORIGENS_DE_CONTATO } from "@/lib/contacts/origens";
@@ -774,18 +773,6 @@ export function ContactsListClient() {
         ) : null}
       </div>
 
-      {selecaoAtiva && (
-        <BarraDeSelecaoDeContatos
-          quantidade={quantidadeSelecionada}
-          podeExcluir={podeExcluirEmLote}
-          podeExportar={podeExportar}
-          exportando={exportando}
-          onExcluir={() => setConfirmarExclusao(true)}
-          onExportar={abrirExportacao}
-          onLimpar={limparSelecao}
-        />
-      )}
-
       {faixaDeTodosDoFiltro && totalDoFiltro !== undefined && (
         <div
           role="status"
@@ -818,21 +805,39 @@ export function ContactsListClient() {
         </div>
       )}
 
-      {/* Ações em lote do upstream (#2484): etiqueta, responsável e campo, sobre
-          a MESMA seleção. Pedem ids: no modo "todos do filtro" a barra some. */}
-      {podeAgirEmLote && !todosDoFiltro && selecionados.size > 0 && (
+      {/* UMA barra por seleção: contagem, Excluir, Exportar CSV, Mais ações (etiqueta,
+          responsável e campo, #2484) e Limpar. "Mais ações" pede ids: no modo "todos do
+          filtro" e sem `contact.update` ela fica sem esse menu. */}
+      {selecaoAtiva && (
         <BarraDeContatosEmLote
-          quantidade={selecionados.size}
+          quantidade={quantidadeSelecionada}
           pendente={lote.isPending}
-          onAdicionarEtiqueta={(tag) => rodarLote({ action: "tag", op: "add", tag })}
-          onRemoverEtiqueta={(tag) => rodarLote({ action: "tag", op: "remove", tag })}
+          podeExcluir={podeExcluirEmLote}
+          podeExportar={podeExportar}
+          exportando={exportando}
+          onExcluir={() => setConfirmarExclusao(true)}
+          onExportar={abrirExportacao}
+          onAdicionarEtiqueta={
+            podeAgirEmLote && !todosDoFiltro
+              ? (tag) => rodarLote({ action: "tag", op: "add", tag })
+              : undefined
+          }
+          onRemoverEtiqueta={
+            podeAgirEmLote && !todosDoFiltro
+              ? (tag) => rodarLote({ action: "tag", op: "remove", tag })
+              : undefined
+          }
           onMudarResponsavel={
-            podeMudarResponsavel
+            podeAgirEmLote && !todosDoFiltro && podeMudarResponsavel
               ? (donoUserId) =>
                   rodarLote({ action: "carteira", dono_user_id: donoUserId, origem: "manual" })
               : undefined
           }
-          onPreencherCampo={(chave, valor) => rodarLote({ action: "custom-field", chave, valor })}
+          onPreencherCampo={
+            podeAgirEmLote && !todosDoFiltro
+              ? (chave, valor) => rodarLote({ action: "custom-field", chave, valor })
+              : undefined
+          }
           onLimpar={limparSelecao}
         />
       )}

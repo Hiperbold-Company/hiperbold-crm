@@ -195,7 +195,7 @@ describe("redesign de Contatos: chave desligada não marca nada", () => {
 });
 
 describe("redesign de Contatos: chave ligada marca as peças", () => {
-  it("lista: cabeçalho, filtros, busca, tabela, rodapé, seleção e lote", async () => {
+  it("lista: cabeçalho, filtros, busca, tabela, rodapé e a barra única da seleção", async () => {
     const user = userEvent.setup();
     montar(<ContactsListClient />, true);
     await user.click(screen.getByRole("button", { name: "Selecionar todos os contatos visíveis" }));
@@ -207,7 +207,6 @@ describe("redesign de Contatos: chave ligada marca as peças", () => {
         "subtitulo",
         "filtros",
         "busca",
-        "selecao",
         "lote",
         "tabela",
         "tabela-contatos",
@@ -219,6 +218,9 @@ describe("redesign de Contatos: chave ligada marca as peças", () => {
       "data-rd-contatos",
       "lote",
     );
+    // Uma barra só por seleção: a "selecao" antiga não existe mais.
+    expect(pecas()).not.toContain("selecao");
+    expect(document.querySelectorAll("[data-barra-de-selecao]")).toHaveLength(0);
   });
 
   it("diálogo de exclusão, Campanhas e Importações", async () => {
@@ -330,7 +332,6 @@ const TELAS = [
   "app/app/campaigns/_client.tsx",
   "app/app/imports/_client.tsx",
   "components/contacts/ContactsTable.tsx",
-  "components/contacts/BarraDeSelecaoDeContatos.tsx",
   "components/contacts/BarraDeContatosEmLote.tsx",
   "components/contacts/ExcluirContatosEmLoteDialog.tsx",
 ];

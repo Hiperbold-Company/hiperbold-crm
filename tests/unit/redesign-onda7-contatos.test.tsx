@@ -31,6 +31,7 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
     activeOrg: { orgId: "org-1", name: "Loja", role: "admin", cliente_pela_agenda: true },
   }),
   usePermission: () => true,
+  useUser: () => ({ id: "u-1" }),
 }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("@/hooks/i18n/useLocaleDeData", async (orig) => ({
