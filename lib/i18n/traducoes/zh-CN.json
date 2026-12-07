@@ -7885,5 +7885,7 @@
   "{n} de {teto}": "{n} / {teto}",
   "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": "代入此联系人的信息后，图片说明超过 1024 个字符",
   "A imagem desta campanha não está mais disponível.": "此活动的图片已不可用。",
-  "A OpenAI pode sugerir “{nome}” no campo “Nome”. Se quiser outro nome, troque no próprio campo antes de continuar.": "OpenAI 可能会在“名称”字段中建议“{nome}”。如果想用其他名称，请在继续之前直接在该字段中修改。"
+  "A OpenAI pode sugerir “{nome}” no campo “Nome”. Se quiser outro nome, troque no próprio campo antes de continuar.": "OpenAI 可能会在“名称”字段中建议“{nome}”。如果想用其他名称，请在继续之前直接在该字段中修改。",
+  "Menor carga (quem tem menos conversas na mão)": "最少负载（手上会话最少的人）",
+  "Não foi possível verificar os contatos já existentes agora. Nada foi importado — tente novamente em instantes.": "暂时无法核对已有联系人。没有导入任何内容——请稍后重试。"
 }

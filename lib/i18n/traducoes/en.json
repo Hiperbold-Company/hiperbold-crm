@@ -16224,5 +16224,6 @@
   "{n} de {teto}": "{n} of {teto}",
   "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": "With this contact's data, the image caption goes over 1024 characters",
   "A imagem desta campanha não está mais disponível.": "This campaign's image is no longer available.",
-  "A OpenAI pode sugerir “{nome}” no campo “Nome”. Se quiser outro nome, troque no próprio campo antes de continuar.": "OpenAI may suggest “{nome}” in the “Name” field. If you want a different name, change it in that field before continuing."
+  "A OpenAI pode sugerir “{nome}” no campo “Nome”. Se quiser outro nome, troque no próprio campo antes de continuar.": "OpenAI may suggest “{nome}” in the “Name” field. If you want a different name, change it in that field before continuing.",
+  "Não foi possível verificar os contatos já existentes agora. Nada foi importado — tente novamente em instantes.": "Couldn't check the existing contacts right now. Nothing was imported — try again in a moment."
 }

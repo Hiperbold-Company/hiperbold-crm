@@ -12731,5 +12731,6 @@
   "{n} de {teto}": "{n} / {teto}",
   "Com os dados deste contato, a legenda da imagem passa de 1024 caracteres": "Bu kişinin verileriyle görsel alt yazısı 1024 karakteri aşıyor",
   "A imagem desta campanha não está mais disponível.": "Bu kampanyanın görseli artık mevcut değil.",
-  "A OpenAI pode sugerir “{nome}” no campo “Nome”. Se quiser outro nome, troque no próprio campo antes de continuar.": "OpenAI, “Ad” alanında “{nome}” önerebilir. Başka bir ad istiyorsanız, devam etmeden önce bu alanda değiştirin."
+  "A OpenAI pode sugerir “{nome}” no campo “Nome”. Se quiser outro nome, troque no próprio campo antes de continuar.": "OpenAI, “Ad” alanında “{nome}” önerebilir. Başka bir ad istiyorsanız, devam etmeden önce bu alanda değiştirin.",
+  "Não foi possível verificar os contatos já existentes agora. Nada foi importado — tente novamente em instantes.": "Mevcut kişiler şu anda kontrol edilemedi. Hiçbir şey içe aktarılmadı — birazdan tekrar deneyin."
 }
