@@ -4200,6 +4200,35 @@
   }
 }
 
+/* Painel de colunas no modo exportar (Contatos › selecionar › Exportar CSV).
+   As duas colunas começam na mesma linha: "Marcar todas" (32px no v2) deixava o
+   cabeçalho da direita mais alto e a lista da direita 16px abaixo da esquerda. */
+[data-redesign="ligado"] [data-painel-de-colunas="exportar"] section > :first-child {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+/* No celular o painel ocupa a tela toda e as duas listas (320px cada) empurravam
+   "Exportar CSV" para fora dela. Listas mais baixas e o rodapé preso embaixo:
+   o botão fica sempre à vista. */
+@media (max-width: 39.99rem) {
+  [data-redesign="ligado"] [data-painel-de-colunas="exportar"] [data-colunas-escolhidas] {
+    max-height: 20dvh;
+  }
+  [data-redesign="ligado"] [data-painel-de-colunas="exportar"] section .overflow-y-auto:not([data-colunas-escolhidas]) {
+    max-height: 28dvh;
+  }
+  [data-redesign="ligado"] [data-painel-de-colunas="exportar"] > :has(> [data-acao="exportar-csv-com-colunas"]) {
+    position: sticky;
+    bottom: -24px;
+    margin: 0 -24px -24px;
+    padding: 12px 24px 24px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+}
+
 /* redesign: contatos — fim */
 
 /* redesign: automacoes ───────────────────────────────────────────────────
