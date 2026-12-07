@@ -177,10 +177,13 @@ export async function POST(req: NextRequest, ctx: Context): Promise<Response> {
       : vagaDaPessoa;
     if (!vagaHoraria.allowed) {
       const fimDaHora = ((vagaHoraria.window_start ?? 0) + 1) * 3_600 * 1000;
+      const restamNaHora = Math.max(1, Math.ceil((fimDaHora - Date.now()) / 1000));
+      // `details.retry_after_segundos` deixa a tela dizer "em N minutos" sem ler cabeçalho.
       const resposta = fail("enrichment_limite_hora", t("Muitas buscas na última hora. Tente de novo mais tarde."), 429, {
         requestId,
+        details: { retry_after_segundos: restamNaHora },
       });
-      resposta.headers.set("Retry-After", String(Math.max(1, Math.ceil((fimDaHora - Date.now()) / 1000))));
+      resposta.headers.set("Retry-After", String(restamNaHora));
       resposta.headers.set("X-RateLimit-Limit", String(vagaHoraria.limit));
       resposta.headers.set("X-RateLimit-Remaining", "0");
       return resposta;

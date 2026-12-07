@@ -254,6 +254,18 @@ describe("POST enriquecimento", () => {
     expect(lerSiteDaEmpresa).not.toHaveBeenCalled();
   });
 
+  it("limite da hora: 429 enrichment_limite_hora com os segundos restantes no corpo e no Retry-After", async () => {
+    st.contadores.set(`enriquecimento-org-hora:${ORG}:${Math.floor(Date.now() / 3_600_000)}`, 100_000);
+    const r = await POST(req(), ctx());
+    expect(r.status).toBe(429);
+    const erro = (await r.json()).error;
+    expect(erro.code).toBe("enrichment_limite_hora");
+    expect(erro.details.retry_after_segundos).toBeGreaterThan(0);
+    expect(erro.details.retry_after_segundos).toBeLessThanOrEqual(3_600);
+    expect(Number(r.headers.get("Retry-After"))).toBe(erro.details.retry_after_segundos);
+    expect(lerSiteDaEmpresa).not.toHaveBeenCalled();
+  });
+
   it("site não abre: 422 nada_encontrado, sem gravar e com a vaga devolvida", async () => {
     vi.mocked(lerSiteDaEmpresa).mockResolvedValue(null);
     const r = await POST(req(), ctx());
