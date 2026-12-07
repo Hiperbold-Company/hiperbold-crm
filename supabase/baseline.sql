@@ -117524,6 +117524,49 @@ revoke execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uui
 grant execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) to service_role;
 
 notify pgrst, 'reload schema';
+-- ---- pagamento manual confirmado pelo dono (migration 1170, oficial 9627/#5430) ----
+-- Espelho da migration 20261204220000_1170_pagamento_manual_confirmado_pelo_dono.sql. Sem função:
+-- nada a ver com a VARREDURA anon. Apêndice idempotente: trilha do pagamento recebido fora de provedor (dia,
+-- valor, referência, quem confirmou e quando). O CHECK exige a trilha completa
+-- ou nenhuma; `proximo_vencimento` guarda o fim do período pago e a régua o usa.
+alter table public.cobranca_assinaturas
+  add column if not exists pagamento_manual_em date,
+  add column if not exists pagamento_manual_valor_cents integer,
+  add column if not exists pagamento_manual_referencia text,
+  add column if not exists pagamento_manual_por uuid,
+  add column if not exists pagamento_manual_confirmado_em timestamptz;
+
+do $pagamento_manual$
+begin
+  alter table public.cobranca_assinaturas
+    drop constraint if exists cobranca_assinaturas_pagamento_manual_valor_check;
+  alter table public.cobranca_assinaturas
+    add constraint cobranca_assinaturas_pagamento_manual_valor_check
+    check (pagamento_manual_valor_cents is null or pagamento_manual_valor_cents >= 1);
+
+  alter table public.cobranca_assinaturas
+    drop constraint if exists cobranca_assinaturas_pagamento_manual_referencia_check;
+  alter table public.cobranca_assinaturas
+    add constraint cobranca_assinaturas_pagamento_manual_referencia_check
+    check (pagamento_manual_referencia is null or char_length(pagamento_manual_referencia) between 1 and 200);
+
+  alter table public.cobranca_assinaturas
+    drop constraint if exists cobranca_assinaturas_pagamento_manual_trilha_check;
+  alter table public.cobranca_assinaturas
+    add constraint cobranca_assinaturas_pagamento_manual_trilha_check
+    check (
+      (pagamento_manual_confirmado_em is null
+        and pagamento_manual_em is null
+        and pagamento_manual_valor_cents is null
+        and pagamento_manual_por is null)
+      or
+      (pagamento_manual_confirmado_em is not null
+        and pagamento_manual_em is not null
+        and pagamento_manual_valor_cents is not null
+        and pagamento_manual_por is not null)
+    );
+end
+$pagamento_manual$;
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --

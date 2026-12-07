@@ -372,6 +372,7 @@ async function publicar(admin: SupabaseClient, provedor: ProvedorDeCobranca, fei
         trial_ate: new Date(agora.getTime() + (dias.get(l.plano_id) ?? 0) * DIA_MS).toISOString(),
         provedor: null, modo: null, provedor_cliente_id: null, provedor_assinatura_id: null,
         checkout_url: null, checkout_expira_em: null, vencida_desde: null, proximo_vencimento: null,
+        periodo_pago_desde: null,
         ultimo_aviso: null, ultimo_aviso_em: null, link_de_pagamento: null, relida_em: null,
         assinaturas_vivas: 0, cancela_no_fim: false, ultimo_erro: null, ultimo_erro_em: null,
         updated_at: agora.toISOString(),
