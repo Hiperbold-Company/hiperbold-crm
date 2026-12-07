@@ -38,6 +38,8 @@ vi.mock("@/lib/auth/server", () => ({
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: () => ({
+      // A conferência de troca de país (Stripe, 1130) lê o país atual: o mesmo BR do formulário, então não há troca.
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { country: "BR" }, error: null }) }) }),
       update: (patch: Record<string, unknown>) => ({
         eq: async (_col: string, orgId: string) => {
           h.updates.push({ patch, orgId });
