@@ -143,7 +143,7 @@ async function classificar(
   valoresDoModelo: Map<string, Record<string, string>>;
 }> {
   const modelo = entrada.modelo;
-  const { candidatos: lidos, truncado } = await buscarCandidatos(admin, {
+  const { candidatos: lidos, truncado, excluidos: excluidosAMao } = await buscarCandidatos(admin, {
     organizationId: entrada.organizationId,
     filtro: entrada.filtro,
     agora: entrada.agora,
@@ -167,7 +167,8 @@ async function classificar(
   const valoresDoModelo = new Map<string, Record<string, string>>();
   return {
     linhas: classificarAudiencia(candidatos, {
-      excluidosAMao: new Set(entrada.filtro.excluir_contatos),
+      // Já seguindo a mescla: o sobrevivente de quem foi excluído sai junto.
+      excluidosAMao,
       jaEmCampanha,
       suprimidos,
       hashDoEndereco,

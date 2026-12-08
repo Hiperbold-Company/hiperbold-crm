@@ -205,7 +205,12 @@ export function useAcaoDeCampanha(id: string) {
   });
 }
 
-export function usePreviaDaAudiencia() {
+/**
+ * A prévia de audiência. `silencioso`: sem o aviso de erro (toast) — quem chama
+ * mostra a falha na própria tela (o assistente conta sozinho a cada mudança, e
+ * um toast por tentativa seria barulho).
+ */
+export function usePreviaDaAudiencia({ silencioso = false }: { silencioso?: boolean } = {}) {
   return useMutation({
     mutationFn: async (corpo: {
       audience_filter: Record<string, unknown>;
@@ -222,7 +227,9 @@ export function usePreviaDaAudiencia() {
         variables: Record<string, FonteDaCampanha>;
       };
     }) => (await apiClient.post<{ data: PreviaDaAudiencia }>("/api/v1/campaigns/preview", corpo)).data,
-    onError: (err) => showApiError(err),
+    onError: (err) => {
+      if (!silencioso) showApiError(err);
+    },
   });
 }
 

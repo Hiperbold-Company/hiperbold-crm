@@ -19,7 +19,7 @@ import { gravarPool, lerPoolExtra } from "@/lib/campanhas/pool-de-numeros";
 import { decidirConteudo, decidirVelocidade, lerModoDoCanal } from "@/lib/campanhas/conteudo-do-canal";
 import { variaveisDaCampanhaSchema } from "@/lib/campanhas/modelo";
 import { editarCampanhaSchema } from "@/lib/campanhas/schemas";
-import { legendaDoTextoPassaDoTeto, nomeDeExibicaoDaImagem, TETO_DA_LEGENDA } from "@/lib/campanhas/imagem";
+import { legendaDoTextoPassaDoTeto, legendaPassaDoTeto, nomeDeExibicaoDaImagem } from "@/lib/campanhas/imagem";
 import { apagarImagemQueSaiu, conferirImagemNoStorage } from "@/lib/campanhas/imagem-no-storage";
 import { temCabecalhoDeImagem } from "@/lib/campanhas/modelo";
 import { contratoDe, definicaoDaCampanha } from "@/lib/campanhas/modelo-da-conexao";
@@ -331,15 +331,22 @@ export async function PATCH(
     // Com balões, só o 1º vira legenda — a mesma divisão do envio.
     const dividirFinal = (entrada.split_messages !== undefined ? entrada.split_messages : campanha.split_messages) === true;
     const recusaPeloConteudo = tocaOConteudo && legendaDoTextoPassaDoTeto(textoFinal, dividirFinal);
-    // Ao desligar os balões, a campanha pode estar ANDANDO, com o texto de cada
-    // destinatário já congelado — ninguém mede de novo por pessoa. Mede-se o texto
-    // cru e, se ele usa variável (`{{...}}`), com uma folga de 60 caracteres para o
-    // que a variável vira (um nome completo cabe nisso com sobra). A folga é um
-    // corte conservador, não uma medida exata: a medida exata é a da preparação,
-    // por destinatário (`legenda_longa`).
-    const FOLGA_DAS_VARIAVEIS = 60;
-    const tetoAoDesligar = /\{\{[^}]*\}\}/.test(textoFinal) ? TETO_DA_LEGENDA - FOLGA_DAS_VARIAVEIS : TETO_DA_LEGENDA;
-    const recusaAoDesligar = desligaOsBaloes && textoFinal.trim().length > tetoAoDesligar;
+    // Ao desligar os balões, o texto inteiro de cada pessoa vira legenda.
+    // - Rascunho: mede o texto cru, sem folga. A medida exata por destinatário é a
+    //   da preparação (`legenda_longa`), que ainda vai rodar.
+    // - Fora do rascunho a lista está congelada e ninguém mede de novo: mede o
+    //   `rendered_body` (o texto já com os dados de cada pessoa) de quem ainda não
+    //   recebeu. Basta um passar de 1024 para recusar.
+    let recusaAoDesligar = false;
+    if (desligaOsBaloes && !recusaPeloConteudo) {
+      if (campanha.status === "draft") {
+        recusaAoDesligar = legendaPassaDoTeto(textoFinal);
+      } else {
+        const medida = await pendentePassaDaLegenda(supabase, authz.org.orgId, campanha.id, textoFinal);
+        if (!medida.ok) return falhaInterna("internal_error", medida.erro, { requestId });
+        recusaAoDesligar = medida.passa;
+      }
+    }
     if (recusaPeloConteudo || recusaAoDesligar) {
       return fail(
         "campanha_conteudo_invalido",
@@ -458,4 +465,37 @@ export async function PATCH(
   // Editar rascunho NÃO audita: nada saiu dele, e auditar cada tecla encheria o
   // log com o que não tem consequência. Quem audita são as mudanças de estado.
   return ok({ ...(data as object), channel_session_ids: await lerPoolExtra(supabase, authz.org.orgId, id) }, { requestId });
+}
+
+/** Quem ainda não recebeu: os mesmos estados que o cancelamento trata como "não saiu". */
+const AINDA_NAO_ENVIADOS = ["pending", "queued"] as const;
+const PAGINA_DA_MEDIDA = 1000;
+
+/**
+ * Algum destinatário ainda por enviar tem o texto congelado acima do teto da
+ * legenda? Pagina (o PostgREST corta em 1000 linhas e a lista vai a 5000) e para
+ * no primeiro que passa. Sem `rendered_body`, vale o texto da campanha — o mesmo
+ * recuo da rodada. Erro de leitura não vira "ninguém passa": quem chama falha.
+ */
+async function pendentePassaDaLegenda(
+  admin: ReturnType<typeof createAdminClient>,
+  organizationId: string,
+  campanhaId: string,
+  textoDaCampanha: string,
+): Promise<{ ok: true; passa: boolean } | { ok: false; erro: unknown }> {
+  for (let de = 0; ; de += PAGINA_DA_MEDIDA) {
+    const { data, error } = await admin
+      .from("campaign_recipients")
+      .select("id, rendered_body")
+      .eq("organization_id", organizationId)
+      .eq("campaign_id", campanhaId)
+      .eq("eligibility_status", "eligible")
+      .in("status", [...AINDA_NAO_ENVIADOS])
+      .order("id", { ascending: true })
+      .range(de, de + PAGINA_DA_MEDIDA - 1);
+    if (error) return { ok: false, erro: error };
+    const linhas = (data ?? []) as Array<{ rendered_body: string | null }>;
+    if (linhas.some((l) => legendaPassaDoTeto(l.rendered_body ?? textoDaCampanha))) return { ok: true, passa: true };
+    if (linhas.length < PAGINA_DA_MEDIDA) return { ok: true, passa: false };
+  }
 }

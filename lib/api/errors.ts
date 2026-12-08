@@ -387,6 +387,11 @@ export const ApiErrorCodes = {
   campanha_modelo_variaveis: "campanha_modelo_variaveis", // 422: variável sem origem, ou origem que não serve
   // Migration 0711: envio rápido (rajada) só pelo número oficial, com modelo aprovado.
   campanha_velocidade_do_canal: "campanha_velocidade_do_canal", // 422: envio rápido pedido num número por QR
+  // "Enviar um teste para mim" (parte B da campanha): o destino é o WhatsApp do
+  // perfil de quem clicou, nesta organização — nunca um número do corpo.
+  perfil_sem_whatsapp: "perfil_sem_whatsapp", // 422: quem clicou não cadastrou o WhatsApp nesta organização
+  numero_desconectado: "numero_desconectado", // 409: o número da campanha está arquivado, pausado ou fora de WORKING
+  teste_falhou: "teste_falhou", // 422: o teste para mim não saiu (modelo sem dado, ritmo do número, recusa do canal)
 
   // 500 / upstream
   internal_error: "internal_error",

@@ -13,7 +13,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { CAMPANHAS_VIVAS, limiteDeSilencio, usaNegocio, type FiltroDeAudiencia } from "./audiencia";
+import { CAMPANHAS_VIVAS, limiteDeSilencio, temRecorte, usaNegocio, type FiltroDeAudiencia } from "./audiencia";
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import { recortarValores } from "@/lib/campos/recorte-por-papel";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
@@ -72,6 +72,16 @@ interface LinhaDeContato {
   consent: unknown;
   /** Só quando o texto pede `{{contato.x}}` — ver `colunasDeContato`. */
   custom_fields?: unknown;
+  /** Recusa de marketing herdada de uma lápide que levou a este sobrevivente — ver `incluidosAMao`. */
+  recusa_herdada?: boolean;
+}
+
+/** As restrições por pessoa que uma lápide de mescla passa ao sobrevivente. */
+interface RestricoesHerdadas {
+  bloqueado: boolean;
+  pessoal: boolean;
+  anonimizado: boolean;
+  recusouMarketing: boolean;
 }
 
 /** As colunas de sempre, mais os campos personalizados quando o TEXTO os usa. */
@@ -97,7 +107,16 @@ export async function buscarCandidatos(
      */
     lerCamposDoNegocio?: boolean;
   },
-): Promise<{ candidatos: CandidatoDaAudiencia[]; truncado: boolean }> {
+): Promise<{
+  candidatos: CandidatoDaAudiencia[];
+  truncado: boolean;
+  /**
+   * `excluir_contatos` já seguindo a mescla: os ids escolhidos MAIS os
+   * sobreviventes deles. É este conjunto, e não o do filtro, que a
+   * classificação usa como "excluído manualmente".
+   */
+  excluidos: ReadonlySet<string>;
+}> {
   const { organizationId, filtro, agora } = entrada;
   // O corpo entra SÓ para decidir se as colunas de campo personalizado valem a
   // consulta: texto de `{{nome}}` não puxa jsonb de 5.000 linhas em toda prévia.
@@ -166,9 +185,9 @@ export async function buscarCandidatos(
       }
     }
     idsPorNegocio = [...new Set(linhasDeNegocio.map((l) => l.contact_id))];
-    // Recorte de negócio que não achou ninguém é recorte vazio, não recorte
-    // ausente: seguir sem o `in` devolveria a organização inteira.
-    if (idsPorNegocio.length === 0) return { candidatos: [], truncado };
+    // Recorte de negócio que não achou ninguém é recorte VAZIO, não recorte
+    // ausente: seguir sem o `in` devolveria a organização inteira. Mas vazio
+    // não encerra a consulta — os incluídos à mão entram mesmo assim (abaixo).
   }
 
   // ─── A consulta de contatos ───
@@ -180,7 +199,9 @@ export async function buscarCandidatos(
   //     que o `.not("id","in",…)` fazia no servidor;
   //   * com recorte de negócio, a consulta é fatiada por `buscaEmLotes`;
   //   * sem ele, a consulta é única e paginada por `max_rows`, parando cedo.
-  const excluidos = new Set(filtro.excluir_contatos);
+  // A lista de excluídos foi montada antes de qualquer mescla: quem o operador
+  // tirou continua tirado depois de virar lápide, e o sobrevivente sai junto.
+  const excluidos = await excluidosSeguindoAMescla(admin, organizationId, filtro.excluir_contatos);
   const consultaDeContatos = () => {
     let consulta = admin
       .from("contacts")
@@ -221,7 +242,11 @@ export async function buscarCandidatos(
   // então o PostgREST não infere as colunas e devolve o tipo genérico: o `unknown`
   // é o preço, e `LinhaDeContato` continua sendo conferido por quem monta a linha.
   let linhas: LinhaDeContato[];
-  if (idsPorNegocio) {
+  if (idsPorNegocio && idsPorNegocio.length === 0) {
+    // Funil/etapa sem negócio: o recorte não tem ninguém, e `buscaEmLotes` com
+    // zero ids nem consulta. Explícito para nunca cair no ramo sem recorte.
+    linhas = [];
+  } else if (idsPorNegocio) {
     // Cada lote traz no MÁXIMO 100 linhas (um id por contato, e os lotes do
     // `buscaEmLotes` têm 100 ids), então a união é o recorte inteiro — a
     // exclusão e o corte global acontecem UMA vez, no fim. Um `.limit` por lote
@@ -238,6 +263,13 @@ export async function buscarCandidatos(
     // o contrário do `ORDER BY` do Postgres. Com timestamp em UTC no formato do
     // PostgREST e uuid em hex minúsculo, a ordem de bytes é a do banco.
     linhas.sort((a, b) => ordinal(a.created_at, b.created_at) || ordinal(a.id, b.id));
+  } else if (!temRecorte(filtro)) {
+    // Sem recorte: FALHA FECHADO. Com incluídos à mão ("Uma lista que eu
+    // escolho") entram só eles; sem incluídos, ninguém. A consulta sem filtro
+    // nenhum devolveria os primeiros `limite` contatos da organização inteira —
+    // e o `refine` do schema não é a única porta (o worker e testes chamam
+    // direto). Recorte ausente é recorte VAZIO.
+    linhas = [];
   } else {
     // Sem recorte de negócio não há por onde fatiar: uma consulta, por keyset em
     // (`created_at`, `id`) — a página CURTA não prova nada quando o `max_rows`
@@ -268,27 +300,32 @@ export async function buscarCandidatos(
   // ─── Os incluídos à mão ───
   // Entram mesmo fora do recorte, e por isso vêm em consulta própria; os vetos
   // por pessoa continuam valendo para eles (incluir à mão não fura opt-out).
-  const jaTem = new Set(linhas.map((l) => l.id));
-  // Deduplicado ANTES dos lotes: o mesmo id em dois lotes voltaria duas vezes,
-  // e a gravação da campanha esbarraria no contato único por campanha.
-  const faltam = [...new Set(filtro.incluir_contatos)].filter((id) => !jaTem.has(id));
-  if (faltam.length > 0) {
-    // Em lotes pela mesma razão do recorte: até 5.000 ids não cabem numa URL.
-    const { data: extras, error: erroExtras } = await buscaEmLotes<LinhaDeContato>(
-      faltam,
-      async (lote) => {
-        const { data: pagina, error: erro } = await admin
-          .from("contacts")
-          .select(COLUNAS_DO_CONTATO + colunasDeContato + ", created_at")
-          .eq("organization_id", organizationId)
-          .eq("kind", "person")
-          .in("id", lote);
-        return { data: (pagina ?? null) as unknown as LinhaDeContato[] | null, error: erro };
-      },
-    );
-    if (erroExtras) throw new Error(`audiência: incluídos — ${erroExtras.message}`);
-    linhas.push(...(extras ?? []));
+  const incluidos = await incluidosAMao(admin, {
+    organizationId,
+    ids: filtro.incluir_contatos,
+    jaTem: new Set(linhas.map((l) => l.id)),
+    colunas: COLUNAS_DO_CONTATO + colunasDeContato + ", created_at",
+  });
+  linhas.push(...incluidos.linhas);
+  // As restrições das lápides valem para o sobrevivente esteja ele onde estiver
+  // na lista: veio pela lápide, pelo recorte ou escolhido ele mesmo.
+  if (incluidos.herdadas.size > 0) {
+    linhas = linhas.map((l) => {
+      const h = incluidos.herdadas.get(l.id);
+      if (!h) return l;
+      return {
+        ...l,
+        is_blocked: l.is_blocked || h.bloqueado,
+        is_personal: l.is_personal === true || h.pessoal,
+        is_anonymized: l.is_anonymized || h.anonimizado,
+        recusa_herdada: l.recusa_herdada === true || h.recusouMarketing,
+      };
+    });
   }
+  // Ordem ESTÁVEL depois da junção: os incluídos chegam na ordem dos lotes, e a
+  // lista gravada (e a prévia) precisa ser a mesma a cada leitura. Ordinal pela
+  // mesma razão do recorte com funil.
+  linhas.sort((a, b) => ordinal(a.created_at, b.created_at) || ordinal(a.id, b.id));
 
   // ─── Os campos personalizados que o TEXTO usa ───
   // Uma consulta só, e só quando o corpo tem `{{lead.x}}`: o PostgREST não
@@ -309,12 +346,159 @@ export async function buscarCandidatos(
       bloqueado: l.is_blocked,
       pessoal: l.is_personal === true,
       anonimizado: l.is_anonymized,
-      recusouMarketing: recusouMarketing(l.consent),
+      recusouMarketing: recusouMarketing(l.consent) || l.recusa_herdada === true,
       ...(camposDoTexto.contato ? { contato: recortar(mapaDeJson(l.custom_fields)) } : {}),
       ...(leads ? { lead: recortar(leads.get(l.id) ?? null) } : {}),
     })),
     truncado,
+    excluidos,
   };
+}
+
+/** Quantos saltos de mescla seguir (A→B→C…) antes de desistir do sobrevivente. */
+const SALTOS_DE_MESCLA = 5;
+
+/**
+ * Os ids excluídos à mão MAIS os sobreviventes deles, seguindo a cadeia de
+ * mescla (A→B→C) até `SALTOS_DE_MESCLA`.
+ *
+ * Sem isto, o contato que o operador tirou da lista voltava por outra porta:
+ * A excluído e escolhido, A mesclado em B, a inclusão trocava A por B e a
+ * exclusão, que só conhecia A, deixava B passar. Lista vazia não consulta nada.
+ */
+async function excluidosSeguindoAMescla(
+  admin: SupabaseClient,
+  organizationId: string,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const excluidos = new Set(ids);
+  let pendentes = [...excluidos];
+  for (let salto = 0; pendentes.length > 0 && salto < SALTOS_DE_MESCLA; salto++) {
+    // Em lotes: até 5.000 ids não cabem numa URL. `organization_id` À MÃO —
+    // o client é o de service role.
+    const { data, error } = await buscaEmLotes<{ id: string; is_merged_into: string | null }>(
+      pendentes,
+      async (lote) => {
+        const { data: pagina, error: erro } = await admin
+          .from("contacts")
+          .select("id, is_merged_into")
+          .eq("organization_id", organizationId)
+          .in("id", lote);
+        return {
+          data: (pagina ?? null) as unknown as Array<{ id: string; is_merged_into: string | null }> | null,
+          error: erro,
+        };
+      },
+    );
+    if (error) throw new Error(`audiência: excluídos — ${error.message}`);
+    const proximos: string[] = [];
+    for (const linha of data ?? []) {
+      const destino = linha.is_merged_into;
+      if (destino && !excluidos.has(destino)) {
+        excluidos.add(destino);
+        proximos.push(destino);
+      }
+    }
+    pendentes = proximos;
+  }
+  return excluidos;
+}
+
+/**
+ * Os contatos incluídos à mão, já trocados pelo SOBREVIVENTE quando o id
+ * escolhido é uma lápide de mescla (`is_merged_into`).
+ *
+ * A lista foi montada antes da mescla: quem responde agora é o sobrevivente, e
+ * é dele que valem os vetos (bloqueado, opt-out, anonimizado). Mandar para a
+ * lápide furaria o bloqueio feito no sobrevivente; descartá-la em silêncio
+ * tiraria da lista quem o operador escolheu. O sobrevivente entra UMA vez, só
+ * se for desta organização e `kind = person`; se não existir (ou a cadeia não
+ * terminar em `SALTOS_DE_MESCLA`), a lápide é descartada.
+ *
+ * ═══ As restrições da lápide vão junto (LGPD) ═══
+ *
+ * A mescla do banco não carrega para o sobrevivente a recusa de marketing nem
+ * o "contato pessoal" da lápide. Se a troca levasse só o id, quem recusou
+ * marketing como A receberia a campanha como B. Por isso `herdadas` diz, por
+ * sobrevivente, o OU das restrições de TODAS as lápides que chegaram a ele —
+ * calculado depois da leitura, caminhando cada lápide até o fim da cadeia, para
+ * não depender da ordem em que as linhas voltaram.
+ */
+async function incluidosAMao(
+  admin: SupabaseClient,
+  entrada: {
+    organizationId: string;
+    ids: readonly string[];
+    jaTem: ReadonlySet<string>;
+    colunas: string;
+  },
+): Promise<{ linhas: LinhaDeContato[]; herdadas: Map<string, RestricoesHerdadas> }> {
+  const { organizationId, jaTem } = entrada;
+  const vistos = new Set<string>(jaTem);
+  const saida: LinhaDeContato[] = [];
+  const lapides = new Map<string, { destino: string; restricoes: RestricoesHerdadas }>();
+  // Deduplicado ANTES dos lotes: o mesmo id em dois lotes voltaria duas vezes,
+  // e a gravação da campanha esbarraria no contato único por campanha.
+  let pendentes = [...new Set(entrada.ids)].filter((id) => !vistos.has(id));
+  for (let salto = 0; pendentes.length > 0 && salto <= SALTOS_DE_MESCLA; salto++) {
+    for (const id of pendentes) vistos.add(id);
+    // Em lotes pela mesma razão do recorte: até 5.000 ids não cabem numa URL.
+    const { data, error } = await buscaEmLotes<LinhaDeContato & { is_merged_into: string | null }>(
+      pendentes,
+      async (lote) => {
+        const { data: pagina, error: erro } = await admin
+          .from("contacts")
+          .select(entrada.colunas + ", is_merged_into")
+          .eq("organization_id", organizationId)
+          .eq("kind", "person")
+          .in("id", lote);
+        return {
+          data: (pagina ?? null) as unknown as Array<LinhaDeContato & { is_merged_into: string | null }> | null,
+          error: erro,
+        };
+      },
+    );
+    if (error) throw new Error(`audiência: incluídos — ${error.message}`);
+    const sobreviventes = new Set<string>();
+    for (const linha of data ?? []) {
+      if (linha.is_merged_into) {
+        lapides.set(linha.id, {
+          destino: linha.is_merged_into,
+          restricoes: {
+            bloqueado: linha.is_blocked === true,
+            pessoal: linha.is_personal === true,
+            anonimizado: linha.is_anonymized === true,
+            recusouMarketing: recusouMarketing(linha.consent),
+          },
+        });
+        // Lápide: segue para o sobrevivente, se ele ainda não está na lista.
+        if (!vistos.has(linha.is_merged_into)) sobreviventes.add(linha.is_merged_into);
+        continue;
+      }
+      const { is_merged_into: _lapide, ...contato } = linha;
+      saida.push(contato);
+    }
+    pendentes = [...sobreviventes];
+  }
+
+  // Cada lápide caminha até o fim da cadeia; o fim recebe o OU das restrições.
+  // Se a cadeia não termina (ou termina fora da lista), o mapa fica com um id
+  // que ninguém consulta — e o efeito é nenhum.
+  const herdadas = new Map<string, RestricoesHerdadas>();
+  for (const { destino, restricoes } of lapides.values()) {
+    let fim = destino;
+    for (let salto = 0; salto < SALTOS_DE_MESCLA && lapides.has(fim); salto++) {
+      fim = lapides.get(fim)!.destino;
+    }
+    const atual = herdadas.get(fim);
+    herdadas.set(fim, {
+      bloqueado: (atual?.bloqueado ?? false) || restricoes.bloqueado,
+      pessoal: (atual?.pessoal ?? false) || restricoes.pessoal,
+      anonimizado: (atual?.anonimizado ?? false) || restricoes.anonimizado,
+      recusouMarketing: (atual?.recusouMarketing ?? false) || restricoes.recusouMarketing,
+    });
+  }
+  return { linhas: saida, herdadas };
 }
 
 /**

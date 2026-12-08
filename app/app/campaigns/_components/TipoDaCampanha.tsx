@@ -7,7 +7,7 @@
  * de números por ele; quem decide continua sendo a capability do canal.
  */
 import Link from "next/link";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
 import { modoDeCampanhaDoCanal } from "@/lib/channels/capabilities";
@@ -26,14 +26,17 @@ export function tipoDoProvider(provider: string | null | undefined): TipoDeCampa
 }
 
 interface Props {
-  valor: TipoDeCampanha;
+  /** `null` = nada escolhido ainda (o assistente pede a escolha): nenhum cartão marcado. */
+  valor: TipoDeCampanha | null;
   contagem: { oficial: number; naoOficial: number };
   /** Fora do rascunho o tipo não muda. */
   travado?: boolean;
   onChange: (tipo: TipoDeCampanha) => void;
+  /** Conteúdo extra no fim de cada cartão (as listas "Conexões" e "Regras" do assistente). */
+  detalhes?: (tipo: TipoDeCampanha) => ReactNode;
 }
 
-export function TipoDaCampanha({ valor, contagem, travado = false, onChange }: Props) {
+export function TipoDaCampanha({ valor, contagem, travado = false, onChange, detalhes }: Props) {
   const t = useT();
   const rd = useMarcaDaCampanha();
   const refs = useRef<Record<TipoDeCampanha, HTMLDivElement | null>>({ oficial: null, nao_oficial: null });
@@ -94,7 +97,8 @@ export function TipoDaCampanha({ valor, contagem, travado = false, onChange }: P
               data-rd-campanha={rd("tipo-cartao")}
               aria-checked={marcado}
               aria-disabled={off || undefined}
-              tabIndex={marcado ? 0 : -1}
+              // Nada escolhido: o primeiro cartão recebe o Tab.
+              tabIndex={marcado || (valor === null && i === 0) ? 0 : -1}
               onClick={() => escolher(c.tipo, c.quantos)}
               onKeyDown={(e) => {
                 if (e.key === " " || e.key === "Enter") {
@@ -128,6 +132,7 @@ export function TipoDaCampanha({ valor, contagem, travado = false, onChange }: P
                     {c.quantos === 1 ? t("1 número") : t("{n} números").replace("{n}", String(c.quantos))}
                   </p>
                 )}
+                {detalhes?.(c.tipo)}
               </div>
             </div>
           );

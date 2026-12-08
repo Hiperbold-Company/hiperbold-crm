@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
 import { renderizar } from "@/lib/campanhas/renderizador";
+import { useMarcaDaCampanha } from "@/lib/redesign/campanha";
 
 /** O fuso do navegador, para a saudação do exemplo. */
 function fusoDoNavegador(): string {
@@ -47,14 +48,18 @@ export function PreviaDaMensagemDaCampanha({
   children?: ReactNode;
 }) {
   const t = useT();
+  const rd = useMarcaDaCampanha();
   const cru = (texto ?? "").trim();
   const exemplo = cru ? textoDeExemplo(cru, t("Maria Silva")) : "";
 
   return (
-    <div className="space-y-2" data-testid="previa-da-mensagem">
+    <div className="space-y-2" data-testid="previa-da-mensagem" data-rd-campanha={rd("previa")}>
       <p className="text-sm font-medium">{t("Como a pessoa vai ver")}</p>
       <div className="flex justify-end rounded-xl bg-muted/40 p-3">
-        <div className="max-w-[85%] min-w-0 space-y-2 rounded-2xl rounded-br-sm bg-primary/10 p-2 text-sm text-foreground shadow-sm">
+        <div
+          className="max-w-[85%] min-w-0 space-y-2 rounded-2xl rounded-br-sm bg-primary/10 p-2 text-sm text-foreground shadow-sm"
+          data-rd-campanha={rd("previa-balao")}
+        >
           {children ?? (
             <>
               {imagemUrl && (

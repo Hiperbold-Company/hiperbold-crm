@@ -30841,6 +30841,423 @@ export const DICIONARIO: Traducoes = {
   "A imagem não foi encontrada. Envie a imagem de novo.": {
     es: "No se encontró la imagen. Envía la imagen de nuevo.",
   },
+  "Você já mandou cinco testes para você nos últimos minutos. Espere um pouco antes do próximo.": {
+    es: "Ya enviaste cinco pruebas para ti en los últimos minutos. Espera un poco antes de la siguiente.",
+  },
+  "Não foi possível ler o WhatsApp do seu perfil agora. Tente de novo em instantes.": {
+    es: "No fue posible leer el WhatsApp de tu perfil ahora. Inténtalo de nuevo en unos instantes.",
+  },
+  "Seu WhatsApp não está cadastrado. Um administrador cadastra em IA › Avisos.": {
+    es: "Tu WhatsApp no está registrado. Un administrador lo registra en IA › Avisos.",
+  },
+  "Não foi possível conferir o número da campanha agora. Tente de novo em instantes.": {
+    es: "No fue posible verificar el número de la campaña ahora. Inténtalo de nuevo en unos instantes.",
+  },
+  "O número desta campanha não está conectado. Conecte-o em Conexões e tente de novo.": {
+    es: "El número de esta campaña no está conectado. Conéctalo en Conexiones e inténtalo de nuevo.",
+  },
+  "O envio deste número não está configurado nesta instalação.": {
+    es: "El envío de este número no está configurado en esta instalación.",
+  },
+  "O número acabou de enviar uma mensagem. Tente de novo em instantes.": {
+    es: "El número acaba de enviar un mensaje. Inténtalo de nuevo en unos instantes.",
+  },
+  "O número já chegou ao limite de mensagens de hoje.": {
+    es: "El número ya llegó al límite de mensajes de hoy.",
+  },
+  "O WhatsApp do seu perfil não pode ser endereçado por este número.": {
+    es: "El WhatsApp de tu perfil no puede recibir mensajes desde este número.",
+  },
+  "Não foi possível preparar a imagem da campanha para o teste.": {
+    es: "No fue posible preparar la imagen de la campaña para la prueba.",
+  },
+  "O envio de teste falhou no canal.": {
+    es: "El envío de prueba falló en el canal.",
+  },
+  "Agendar campanha": {
+    es: "Programar campaña",
+  },
+  "A campanha começa sozinha na data e no horário escolhidos (fuso da empresa: {fuso}).": {
+    es: "La campaña empieza sola en la fecha y la hora elegidas (zona horaria de la empresa: {fuso}).",
+  },
+  "Escolha uma data de hoje em diante.": {
+    es: "Elige una fecha de hoy en adelante.",
+  },
+  "Escolha um horário com pelo menos 15 minutos de antecedência.": {
+    es: "Elige una hora con al menos 15 minutos de anticipación.",
+  },
+  "Confirmar agendamento": {
+    es: "Confirmar programación",
+  },
+  "Enviando teste…": {
+    es: "Enviando prueba…",
+  },
+  "Enviar um teste para mim": {
+    es: "Enviarme una prueba",
+  },
+  "Teste enviado para {destino}.": {
+    es: "Prueba enviada a {destino}.",
+  },
+  "Abrir IA › Avisos": {
+    es: "Abrir IA › Avisos",
+  },
+  "Não foi possível enviar o teste agora.": {
+    es: "No fue posible enviar la prueba ahora.",
+  },
+  "Revisar": {
+    es: "Revisar",
+  },
+  "Passo {n} de 5: {nome}": {
+    es: "Paso {n} de 5: {nome}",
+  },
+  "A campanha foi salva, mas a imagem não. Tente de novo.": {
+    es: "La campaña se guardó, pero la imagen no. Inténtalo de nuevo.",
+  },
+  "Campanha agendada para {data} às {hora}.": {
+    es: "Campaña programada para el {data} a las {hora}.",
+  },
+  "Campanha criada.": {
+    es: "Campaña creada.",
+  },
+  "Não foi possível salvar a campanha.": {
+    es: "No fue posible guardar la campaña.",
+  },
+  "Só modelos aprovados pela Meta": {
+    es: "Solo plantillas aprobadas por Meta",
+  },
+  "Envio rápido, em lote": {
+    es: "Envío rápido, por lotes",
+  },
+  "Limite diário do número": {
+    es: "Límite diario del número",
+  },
+  "Texto livre e imagem": {
+    es: "Texto libre e imagen",
+  },
+  "Uma mensagem por vez, com intervalo": {
+    es: "Un mensaje a la vez, con intervalo",
+  },
+  "Janela das {inicio}h às {fim}h": {
+    es: "Ventana de {inicio}h a {fim}h",
+  },
+  "Passos da campanha": {
+    es: "Pasos de la campaña",
+  },
+  "Passo {n} de 5 · {nome}": {
+    es: "Paso {n} de 5 · {nome}",
+  },
+  "Por onde esta campanha vai sair?": {
+    es: "¿Por dónde saldrá esta campaña?",
+  },
+  "Cada caminho tem as próprias conexões e regras de envio.": {
+    es: "Cada camino tiene sus propias conexiones y reglas de envío.",
+  },
+  "Regras": {
+    es: "Reglas",
+  },
+  "Ex.: Convite para a turma de janeiro": {
+    es: "Ej.: Invitación para el grupo de enero",
+  },
+  "Só você e a equipe veem este nome.": {
+    es: "Solo tú y el equipo ven este nombre.",
+  },
+  "Quem recebe?": {
+    es: "¿Quién recibe?",
+  },
+  "Escolha pelo menos um critério.": {
+    es: "Elige al menos un criterio.",
+  },
+  "O que a mensagem diz?": {
+    es: "¿Qué dice el mensaje?",
+  },
+  "A prévia mostra como a pessoa vai ver.": {
+    es: "La vista previa muestra cómo lo verá la persona.",
+  },
+  "A imagem vai no cabeçalho do modelo.": {
+    es: "La imagen va en el encabezado de la plantilla.",
+  },
+  "O texto vai como legenda da imagem.": {
+    es: "El texto va como pie de la imagen.",
+  },
+  "Vai para o seu WhatsApp (o número do seu perfil), pelo número da campanha.": {
+    es: "Va a tu WhatsApp (el número de tu perfil), por el número de la campaña.",
+  },
+  "Quando enviar?": {
+    es: "¿Cuándo enviar?",
+  },
+  "Confira antes de começar. Depois que começa, você ainda pode pausar.": {
+    es: "Revisa antes de empezar. Después de empezar, aún puedes pausar.",
+  },
+  "Preparar e agendar": {
+    es: "Preparar y programar",
+  },
+  "Preparar e começar": {
+    es: "Preparar y empezar",
+  },
+  "O rascunho fica salvo em Campanhas.": {
+    es: "El borrador queda guardado en Campañas.",
+  },
+  "O que você preencheu nesta campanha será perdido.": {
+    es: "Lo que completaste en esta campaña se perderá.",
+  },
+  "Escolha por onde enviar.": {
+    es: "Elige por dónde enviar.",
+  },
+  "Dê um nome à campanha.": {
+    es: "Ponle un nombre a la campaña.",
+  },
+  "Escolha o número que vai enviar.": {
+    es: "Elige el número que va a enviar.",
+  },
+  "Ninguém entra com esses critérios.": {
+    es: "Nadie entra con estos criterios.",
+  },
+  "Informe a referência da avaliação (LIA).": {
+    es: "Indica la referencia de la evaluación (LIA).",
+  },
+  "Escolha um modelo aprovado e preencha as variáveis.": {
+    es: "Elige una plantilla aprobada y completa las variables.",
+  },
+  "Confira o intervalo entre as mensagens.": {
+    es: "Revisa el intervalo entre los mensajes.",
+  },
+  "Escolha uma data a partir de hoje.": {
+    es: "Elige una fecha a partir de hoy.",
+  },
+  "Escolha um horário daqui a pelo menos 15 minutos.": {
+    es: "Elige un horario dentro de al menos 15 minutos.",
+  },
+  "Como escolher quem recebe": {
+    es: "Cómo elegir quién recibe",
+  },
+  "Por etiquetas": {
+    es: "Por etiquetas",
+  },
+  "Por etapa do funil": {
+    es: "Por etapa del embudo",
+  },
+  "Uma lista que eu escolho": {
+    es: "Una lista que yo elijo",
+  },
+  "Os critérios por etiquetas foram limpos.": {
+    es: "Se borraron los criterios por etiquetas.",
+  },
+  "Os critérios por etapa do funil foram limpos.": {
+    es: "Se borraron los criterios por etapa del embudo.",
+  },
+  "Os contatos escolhidos foram limpos.": {
+    es: "Se borraron los contactos elegidos.",
+  },
+  "Escolha um critério para ver quantas pessoas recebem.": {
+    es: "Elige un criterio para ver cuántas personas reciben.",
+  },
+  "Cerca de 1 pessoa vai receber.": {
+    es: "Cerca de 1 persona va a recibir.",
+  },
+  "Cerca de {n} pessoas vão receber.": {
+    es: "Cerca de {n} personas van a recibir.",
+  },
+  "Depois que responderem": {
+    es: "Después de que respondan",
+  },
+  "Padrão: funil do número, agente publicado": {
+    es: "Predeterminado: embudo del número, agente publicado",
+  },
+  "Nome ou telefone": {
+    es: "Nombre o teléfono",
+  },
+  "Não foi possível carregar os contatos.": {
+    es: "No fue posible cargar los contactos.",
+  },
+  "Contatos encontrados": {
+    es: "Contactos encontrados",
+  },
+  "1 contato escolhido": {
+    es: "1 contacto elegido",
+  },
+  "{n} contatos escolhidos": {
+    es: "{n} contactos elegidos",
+  },
+  "A lista chegou ao máximo de 5.000 contatos.": {
+    es: "La lista llegó al máximo de 5.000 contactos.",
+  },
+  "Contatos escolhidos": {
+    es: "Contactos elegidos",
+  },
+  "Contato escolhido": {
+    es: "Contacto elegido",
+  },
+  "Tirar": {
+    es: "Quitar",
+  },
+  "Janela de envio: das {inicio}h às {fim}h": {
+    es: "Ventana de envío: de {inicio}h a {fim}h",
+  },
+  "Quando enviar": {
+    es: "Cuándo enviar",
+  },
+  "Agora": {
+    es: "Ahora",
+  },
+  "No fuso da empresa ({fuso}).": {
+    es: "En la zona horaria de la empresa ({fuso}).",
+  },
+  "Fora da janela de envio ({inicio}h às {fim}h): a campanha começa às {inicio}h do dia seguinte.": {
+    es: "Fuera de la ventana de envío ({inicio}h a {fim}h): la campaña empieza a las {inicio}h del día siguiente.",
+  },
+  "Fora da janela de envio ({inicio}h às {fim}h): a campanha começa às {inicio}h.": {
+    es: "Fuera de la ventana de envío ({inicio}h a {fim}h): la campaña empieza a las {inicio}h.",
+  },
+  "Fora dela, o envio espera a próxima abertura. A janela do número fica em": {
+    es: "Fuera de ella, el envío espera la próxima apertura. La ventana del número está en",
+  },
+  "Ajustar só para esta campanha": {
+    es: "Ajustar solo para esta campaña",
+  },
+  "A Meta entrega os modelos aprovados em poucos minutos, dentro do limite diário do número.": {
+    es: "Meta entrega las plantillas aprobadas en pocos minutos, dentro del límite diario del número.",
+  },
+  "Cerca de 1 mensagem, no ritmo do número.": {
+    es: "Cerca de 1 mensaje, al ritmo del número.",
+  },
+  "Cerca de {n} mensagens, no ritmo do número.": {
+    es: "Cerca de {n} mensajes, al ritmo del número.",
+  },
+  "{n} h": {
+    es: "{n} h",
+  },
+  "Começa em {data} às {hora} e leva cerca de {duracao}.": {
+    es: "Empieza el {data} a las {hora} y tarda cerca de {duracao}.",
+  },
+  "Começa agora e termina por volta de {quando}.": {
+    es: "Empieza ahora y termina alrededor de {quando}.",
+  },
+  "Cerca de 1 pessoa": {
+    es: "Cerca de 1 persona",
+  },
+  "Cerca de {n} pessoas": {
+    es: "Cerca de {n} personas",
+  },
+  "Agora, logo depois de preparar": {
+    es: "Ahora, justo después de preparar",
+  },
+  "Envio gradual": {
+    es: "Envío gradual",
+  },
+  "No ritmo do número": {
+    es: "Al ritmo del número",
+  },
+  "Uma mensagem a cada {de} a {ate} min": {
+    es: "Un mensaje cada {de} a {ate} min",
+  },
+  "Número que envia": {
+    es: "Número que envía",
+  },
+  "Consentimento": {
+    es: "Consentimiento",
+  },
+  "Interesse legítimo": {
+    es: "Interés legítimo",
+  },
+  "Ritmo": {
+    es: "Ritmo",
+  },
+  "Funil ou agente escolhidos nesta campanha": {
+    es: "Embudo o agente elegidos en esta campaña",
+  },
+  "Alterar {item}": {
+    es: "Cambiar {item}",
+  },
+  "A campanha foi salva, mas a imagem não.": {
+    es: "La campaña se guardó, pero la imagen no.",
+  },
+  "A campanha já foi preparada. Para mudar o conteúdo ou o público, cancele-a no detalhe e crie outra.": {
+    es: "La campaña ya fue preparada. Para cambiar el contenido o el público, cancélala en el detalle y crea otra.",
+  },
+  "Agora está fora da janela de envio: começa em {inicio} e termina por volta de {fim}.": {
+    es: "Ahora está fuera de la ventana de envío: empieza el {inicio} y termina alrededor del {fim}.",
+  },
+  "As mudanças desde o último salvamento serão perdidas.": {
+    es: "Los cambios desde el último guardado se perderán.",
+  },
+  "Campanha agendada.": {
+    es: "Campaña programada.",
+  },
+  "Começa em {inicio} e leva cerca de {duracao}.": {
+    es: "Empieza el {inicio} y tarda unos {duracao}.",
+  },
+  "Começa em {inicio} e termina por volta de {fim}.": {
+    es: "Empieza el {inicio} y termina alrededor del {fim}.",
+  },
+  "Eles recebem junto com quem entra pelos critérios. Para tirá-los sem apagar os critérios:": {
+    es: "Reciben junto con quienes entran por los criterios. Para quitarlos sin borrar los criterios:",
+  },
+  "Ir ao detalhe": {
+    es: "Ir al detalle",
+  },
+  "No fuso do número ({fuso}).": {
+    es: "En la zona horaria del número ({fuso}).",
+  },
+  "No fuso {fuso}.": {
+    es: "En la zona horaria {fuso}.",
+  },
+  "Não foi possível contar agora.": {
+    es: "No fue posible contar ahora.",
+  },
+  "Sem resposta do servidor. Confira a conexão e tente de novo.": {
+    es: "Sin respuesta del servidor. Revisa la conexión e inténtalo de nuevo.",
+  },
+  "Também há 1 contato escolhido à mão.": {
+    es: "También hay 1 contacto elegido a mano.",
+  },
+  "Também há {n} contatos escolhidos à mão.": {
+    es: "También hay {n} contactos elegidos a mano.",
+  },
+  "Tirar os escolhidos à mão": {
+    es: "Quitar los elegidos a mano",
+  },
+  "Tirar {nome}": {
+    es: "Quitar {nome}",
+  },
+  "Trocar limpa {o_que}. Continuar?": {
+    es: "Cambiar borra {o_que}. ¿Continuar?",
+  },
+  "Trocar o jeito de escolher?": {
+    es: "¿Cambiar la forma de elegir?",
+  },
+  "não foi possível contar agora": {
+    es: "no fue posible contar ahora",
+  },
+  "os contatos escolhidos": {
+    es: "los contactos elegidos",
+  },
+  "os critérios de público desta campanha": {
+    es: "los criterios de público de esta campaña",
+  },
+  "os critérios por etapa do funil": {
+    es: "los criterios por etapa del embudo",
+  },
+  "os critérios por etiquetas": {
+    es: "los criterios por etiquetas",
+  },
+  "{data} às {hora}": {
+    es: "{data} a las {hora}",
+  },
+  "Agende com pelo menos 15 minutos de antecedência.": {
+    es: "Programa con al menos 15 minutos de antelación.",
+  },
+  "Este número só envia modelo aprovado agora.": {
+    es: "Este número solo envía plantillas aprobadas ahora.",
+  },
+  "Seu número está na lista de exclusão ou pediu para não receber.": {
+    es: "Tu número está en la lista de exclusión o pidió no recibir mensajes.",
+  },
+  "Não foi possível conferir a lista de exclusão agora. Tente de novo em instantes.": {
+    es: "No fue posible revisar la lista de exclusión ahora. Inténtalo de nuevo en unos instantes.",
+  },
+  "Você já mandou 20 testes para você na última hora. Espere um pouco antes do próximo.": {
+    es: "Ya te enviaste 20 pruebas en la última hora. Espera un poco antes de la próxima.",
+  },
   "Com imagem, o texto vira legenda e vai até 1024 caracteres.": {
     es: "Con imagen, el texto se convierte en leyenda y admite hasta 1024 caracteres.",
   },

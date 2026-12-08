@@ -198,7 +198,15 @@ export const criarExclusaoSchema = z.object({
 });
 
 export const agendarSchema = z.object({ scheduled_at: z.string().datetime() });
-export const testarSchema = z.object({ contact_id: z.string().uuid() });
+/**
+ * O teste vai para UM contato do CRM (`contact_id`) OU para quem clicou
+ * (`para_mim: true`, o WhatsApp do perfil — nunca um número do corpo). Os dois
+ * ramos são `strict`: `{ contact_id, para_mim }` junto é recusado, em vez de
+ * casar o primeiro ramo e mandar para o contato.
+ */
+export const testarParaContatoSchema = z.object({ contact_id: z.string().uuid() }).strict();
+export const testarParaMimSchema = z.object({ para_mim: z.literal(true) }).strict();
+export const testarSchema = z.union([testarParaContatoSchema, testarParaMimSchema]);
 
 export const listarCampanhasSchema = z.object({
   status: z.string().trim().max(20).optional(),

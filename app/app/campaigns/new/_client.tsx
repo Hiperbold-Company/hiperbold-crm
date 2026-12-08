@@ -24,12 +24,32 @@ import { useRouter } from "next/navigation";
 
 import { useCriarCampanha } from "@/hooks/campanhas/useCampanhas";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 
+import { AssistenteDaCampanha } from "../_components/assistente/AssistenteDaCampanha";
 import { CAMPOS_INICIAIS, corpoDaCampanha, type CamposDaCampanha } from "../_components/camposDaCampanha";
 import { FormularioDaCampanha, type ContextoAoSalvar } from "../_components/FormularioDaCampanha";
 import { ligarImagemNaCampanhaNova } from "../_components/ligarImagemNaCampanhaNova";
 
 export function NovaCampanha() {
+  // Com o redesign ligado a criação é o assistente em passos, numa gaveta.
+  const redesign = useRedesign();
+  return redesign ? <NovaCampanhaNoAssistente /> : <NovaCampanhaNoFormulario />;
+}
+
+function NovaCampanhaNoAssistente() {
+  const router = useRouter();
+  return (
+    <AssistenteDaCampanha
+      modo="criar"
+      inicial={CAMPOS_INICIAIS}
+      campanhaId={null}
+      onFechar={() => router.push("/app/campaigns")}
+    />
+  );
+}
+
+function NovaCampanhaNoFormulario() {
   const t = useT();
   const router = useRouter();
   const criar = useCriarCampanha();

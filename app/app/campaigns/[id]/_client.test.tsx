@@ -9,7 +9,7 @@
  *   (o oficial derrubava a tela por chamar `useChannelSessions` depois do
  *   retorno de carregamento).
  */
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DetalheDaCampanha } from "./_client";
@@ -22,19 +22,22 @@ const estado = vi.hoisted(() => ({
   extras: [] as string[],
   linhas: [] as Array<Record<string, unknown>>,
   imagem: null as string | null,
+  status: "ready",
+  mutate: vi.fn(),
+  agendadaPara: null as string | null,
 }));
 
 function campanha() {
   return {
     id: "c1",
     name: "Black Friday",
-    status: "ready",
+    status: estado.status,
     channel_session_id: PRINCIPAL,
     channel_session_ids: estado.extras,
     snapshot_total: 3,
     snapshot_eligible: 3,
     snapshot_excluded: 0,
-    scheduled_at: null,
+    scheduled_at: estado.agendadaPara,
     started_at: null,
     completed_at: null,
     cancelled_at: null,
@@ -72,7 +75,7 @@ vi.mock("@/hooks/campanhas/useCampanhas", () => ({
       : { data: campanha(), isLoading: false, isError: false, refetch: vi.fn() },
   useMetricasDaCampanha: () => ({ data: undefined }),
   useDestinatarios: () => ({ data: { pages: [{ data: estado.linhas }] }, isLoading: false, hasNextPage: false }),
-  useAcaoDeCampanha: () => ({ mutate: vi.fn(), isPending: false }),
+  useAcaoDeCampanha: () => ({ mutate: estado.mutate, isPending: false }),
   useEditarCampanha: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useModelosDaCampanha: () => ({ data: undefined, isLoading: false }),
 }));
@@ -100,7 +103,11 @@ afterEach(() => {
   estado.extras = [];
   estado.linhas = [];
   estado.imagem = null;
+  estado.status = "ready";
+  estado.agendadaPara = null;
+  estado.mutate.mockReset();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function falhou(extra: Record<string, unknown>) {
@@ -179,5 +186,55 @@ describe("a seção Mensagem do detalhe", () => {
     render(<DetalheDaCampanha id="c1" />);
     expect(screen.queryByTestId("previa-imagem")).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("Agendar e teste para mim no detalhe", () => {
+  function abrirEPreencher() {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-04T12:00:00Z")); // 09:00 em Brasília
+    render(<DetalheDaCampanha id="c1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Agendar" }));
+    expect(screen.getByTestId("dialogo-agendar-campanha")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-12-05" } });
+    fireEvent.change(screen.getByLabelText("Hora"), { target: { value: "10:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar agendamento" }));
+  }
+
+  it("Agendar abre o diálogo e manda scheduled_at; fecha no sucesso", () => {
+    abrirEPreencher();
+    expect(estado.mutate).toHaveBeenCalledTimes(1);
+    const [entrada, opcoes] = estado.mutate.mock.calls[0] as [Record<string, unknown>, { onSuccess?: () => void }];
+    expect(entrada).toEqual({ acao: "agendar", corpo: { scheduled_at: "2026-12-05T13:00:00.000Z" } });
+    act(() => opcoes.onSuccess?.());
+    expect(screen.queryByTestId("dialogo-agendar-campanha")).not.toBeInTheDocument();
+  });
+
+  it("Agendar com erro: o diálogo fica aberto", () => {
+    abrirEPreencher();
+    expect(estado.mutate).toHaveBeenCalledTimes(1);
+    // Sem `onSuccess` (o hook mostra o erro): o diálogo segue na tela.
+    expect(screen.getByTestId("dialogo-agendar-campanha")).toBeInTheDocument();
+  });
+
+  it("'Enviar um teste para mim' só aparece com a campanha pronta (ready)", () => {
+    const { unmount } = render(<DetalheDaCampanha id="c1" />);
+    expect(screen.getByRole("button", { name: "Enviar um teste para mim" })).toBeInTheDocument();
+    unmount();
+    for (const status of ["draft", "running", "scheduled", "completed"]) {
+      estado.status = status;
+      const r = render(<DetalheDaCampanha id="c1" />);
+      expect(screen.queryByRole("button", { name: "Enviar um teste para mim" }), status).not.toBeInTheDocument();
+      r.unmount();
+    }
+  });
+
+  it("campanha agendada mostra 'Agendada para…' no fuso da empresa", () => {
+    estado.status = "scheduled";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-04T12:00:00Z"));
+    estado.agendadaPara = "2026-12-06T01:30:00.000Z";
+    render(<DetalheDaCampanha id="c1" />);
+    expect(screen.getByTestId("agendada-para")).toHaveTextContent("Agendada para 05/12 às 22:30");
   });
 });
