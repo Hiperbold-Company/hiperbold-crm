@@ -214,6 +214,25 @@ export function ponteirosDoEvento(e: EventoDaStripe): {
   return { subscription: null, customer: null };
 }
 
+/**
+ * O que o webhook entrega a quem avisa o cliente (`lib/email/conta-e-cobranca/gatilhos-de-cobranca-stripe.ts`)
+ * depois de o banco aplicar o evento.
+ */
+export interface EntradaDeAvisoStripe {
+  tipo: string;
+  resultado: string;
+  organizationId: string | null;
+  alarme: string | null;
+  /** `payment_id` do retorno do banco: o pagamento gravado (invoice.paid) ou a linha REFUNDED (reembolso). */
+  idDoPagamento: string | null;
+  /** invoice.payment_failed: a fatura do evento assinado (id, valor devido e moeda). */
+  fatura?: { id: string; valorDevidoCents: number | null; moeda: string | null } | null;
+}
+
+export interface AvisosDeCobrancaStripe {
+  aoAplicar(entrada: EntradaDeAvisoStripe): Promise<void>;
+}
+
 export interface DependenciasDoWebhook {
   modo: ModoDaChaveStripe;
   lerAssinatura: (id: string) => Promise<AssinaturaDaStripe>;
@@ -229,12 +248,19 @@ export interface DependenciasDoWebhook {
   ) => Promise<DesfechoDoEvento>;
   /** `DELETE /subscriptions/{id}`: o cancelamento que o corte do estorno total pediu. */
   cancelarAssinatura: (id: string) => Promise<void>;
+  /**
+   * E-mails de cobrança ao cliente (`gatilhos-de-cobranca-stripe.ts`), chamados só com o evento `aplicado`.
+   * Opcional: sem ele, o processamento é o mesmo e nenhum e-mail sai. Falha dele nunca muda o desfecho.
+   */
+  avisosDeCobranca?: AvisosDeCobrancaStripe;
 }
 
 export interface DesfechoDoEvento {
   resultado: string;
   organization_id: string | null;
   alarme?: string | null;
+  /** O pagamento que o banco gravou (`invoice.paid`) ou a linha REFUNDED (`charge.refunded`); senão nulo. */
+  payment_id?: string | null;
   motivo?: string | null;
   /** Reembolso (acumulado) ou valor da disputa, em centavos de dólar; vai na auditoria. */
   valor_cents?: number | null;
@@ -345,7 +371,40 @@ async function cancelarNaStripe(deps: DependenciasDoWebhook, assinatura: string)
 }
 
 /** Relê a assinatura e aplica. Erro da Stripe ou do banco PROPAGA: a rota responde 500 e a Stripe reentrega. */
+/** A fatura do `invoice.payment_failed`, só para o aviso ao cliente: `amount_paid` é 0 nela, o devido é `amount_due`. */
+const faturaDevidaSchema = z.object({
+  id: z.string().regex(/^in_[A-Za-z0-9]{1,128}$/),
+  amount_due: z.number().int().nullish().catch(undefined),
+  currency: z.string().max(10).nullish().catch(undefined),
+});
+
+/**
+ * Processa o evento e, quando o banco o APLICOU, enfileira o e-mail de cobrança ao cliente (o mesmo do Asaas).
+ * O aviso nunca lança nem muda o desfecho: a resposta à Stripe continua sendo a do banco.
+ */
 export async function processarEventoStripe(deps: DependenciasDoWebhook, e: EventoDaStripe): Promise<DesfechoDoEvento> {
+  const r = await processarSemAviso(deps, e);
+  if (deps.avisosDeCobranca && r.resultado === "aplicado" && r.organization_id) {
+    const fatura = e.tipo === "invoice.payment_failed" ? faturaDevidaSchema.safeParse(e.objeto) : null;
+    try {
+      await deps.avisosDeCobranca.aoAplicar({
+        tipo: e.tipo,
+        resultado: r.resultado,
+        organizationId: r.organization_id,
+        alarme: r.alarme ?? null,
+        idDoPagamento: r.payment_id ?? null,
+        fatura: fatura?.success
+          ? { id: fatura.data.id, valorDevidoCents: fatura.data.amount_due ?? null, moeda: fatura.data.currency ?? null }
+          : null,
+      });
+    } catch {
+      // O gatilho já trata a própria falha; isto só garante que nada escapa para a resposta do webhook.
+    }
+  }
+  return r;
+}
+
+async function processarSemAviso(deps: DependenciasDoWebhook, e: EventoDaStripe): Promise<DesfechoDoEvento> {
   // Divergente: nada é relido nem gravado (sem recibo, a Stripe reentrega quando a chave for corrigida).
   if (!livemodeBate(e, deps.modo)) {
     return { resultado: RESULTADO_RECUSADO, organization_id: null, motivo: MOTIVO_LIVEMODE_DIVERGENTE };

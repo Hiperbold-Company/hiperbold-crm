@@ -31,6 +31,7 @@ import {
   type DadosDoEvento,
   type DesfechoDoEvento,
 } from "@/lib/billing/stripe/webhook";
+import { criarAvisosDeCobrancaStripeSobre } from "@/lib/email/conta-e-cobranca/gatilhos-de-cobranca-stripe";
 import { env } from "@/lib/env";
 import { lerCorpoComLimite } from "@/lib/http/corpo-com-limite";
 import { logger } from "@/lib/logger";
@@ -74,6 +75,9 @@ export async function POST(req: NextRequest): Promise<Response> {
         lerCobranca: (id) => cliente.lerCobranca(id),
         faturaDoPagamento: (pi) => cliente.faturaDoPagamento(pi),
         cancelarAssinatura: (id) => cliente.cancelarAssinatura(id),
+        // Os e-mails de cobrança (plano confirmado, recibo, pagamento não aprovado, cancelamento, estorno) só
+        // ENFILEIRAM depois do evento aplicado; a unicidade de `billing_emails_enviados` segura a reentrega.
+        avisosDeCobranca: criarAvisosDeCobrancaStripeSobre(admin),
         aplicar: async (eventId: string, tipo: string, m, dados: DadosDoEvento) => {
           const { data, error } = await admin.rpc("fn_billing_stripe_aplicar_evento", {
             p_event_id: eventId,
