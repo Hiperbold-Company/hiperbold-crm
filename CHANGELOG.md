@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.14.1] — 2026-12-08
+
+### Corrigido
+
+- **A página de vendas mostra o preço atual do plano Pro** A página pública de preços ainda mostrava o Pro a R$ 149. Agora mostra R$ 199 por mês, R$ 1.049 a cada 6 meses e R$ 1.899 por ano, os mesmos valores da tela de assinatura. Max e Scale não mudaram.
+
 ## [2.14.0] — 2026-12-08
 
 ### Adicionado
@@ -15318,7 +15324,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.14.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.14.1...HEAD
+[2.14.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.14.0...v2.14.1
 [2.14.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.2...v2.14.0
 [2.13.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.1...v2.13.2
 [2.13.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.0...v2.13.1
