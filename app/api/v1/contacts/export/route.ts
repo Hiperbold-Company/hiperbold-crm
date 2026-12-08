@@ -379,6 +379,10 @@ const FORMATOS: readonly FormatoDeExport[] = ["csv", "vcf"];
  * se o CPF foi incluído (`cpf_incluido`), nunca o valor.
  */
 export async function GET(req: NextRequest): Promise<Response> {
+  // Suporte somente-leitura não leva a base para fora — a mesma guarda do POST.
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+
   const requestId = randomUUID();
 
   // Hiperbold: a mesma permissão por perfil do POST (`contatos.exportar`), não só o papel.
