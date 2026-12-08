@@ -31308,6 +31308,7 @@ export const DICIONARIO: Traducoes = {
   },
   "A imagem desta campanha não está mais disponível.": {
     es: "La imagen de esta campaña ya no está disponible.",
+  },
   "Busque setor, site, endereço e redes desta empresa pelo e-mail corporativo ou pelo campo Empresa.": {
     es: "Busque el sector, el sitio, la dirección y las redes de esta empresa por el correo corporativo o por el campo Empresa.",
   },
