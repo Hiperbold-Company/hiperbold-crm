@@ -1248,3 +1248,149 @@ describe("1130 (8ª rodada): o pedido de cancelamento da Stripe — falha do cor
     expect(aplicar("evt_i1130d95", "charge.refunded", reembolso("cus_i1130d9", "in_i1130d9x")).resultado).toBe("pagamento_ainda_nao_gravado");
   });
 });
+
+describe("1190: cupom da Stripe (promotion code da conta da plataforma)", () => {
+  const PRECO_USD = 4900;
+  const ORG_CUPOM = "a1130000-0000-4000-8000-0000000000f1";
+  const ORG_CUPOM_ERRADO = "a1130000-0000-4000-8000-0000000000f2";
+  const ORG_CUPOM_100 = "a1130000-0000-4000-8000-0000000000f3";
+  const ORG_CUPOM_RENOVA = "a1130000-0000-4000-8000-0000000000f4";
+  let precoAnterior = "";
+
+  beforeAll(() => {
+    precoAnterior = sql(`select coalesce(price_monthly_usd_cents::text, 'null') from public.billing_plans where id = '${plano()}';`);
+    sql(`update public.billing_plans set price_monthly_usd_cents = ${PRECO_USD} where id = '${plano()}';`);
+    prepararOrg(ORG_CUPOM, "cus_i1190a");
+    prepararOrg(ORG_CUPOM_ERRADO, "cus_i1190b");
+    prepararOrg(ORG_CUPOM_100, "cus_i1190c");
+    prepararOrg(ORG_CUPOM_RENOVA, "cus_i1190d");
+  });
+  afterAll(() => {
+    sql(`update public.billing_plans set price_monthly_usd_cents = ${precoAnterior} where id = '${plano()}';`);
+  });
+
+  const compra = (org: string, customer: string, sub: string, invoice: string, extra: Record<string, unknown>) => ({
+    ...dadosPagos(org, customer, sub, invoice),
+    motivo_da_fatura: "subscription_create",
+    ...extra,
+  });
+
+  it("primeira fatura com cupom de 95% que fecha a conta: aplicada, grava o valor pago e o desconto na nota", () => {
+    const r = aplicar(
+      "evt_i1190a1",
+      "invoice.paid",
+      compra(ORG_CUPOM, "cus_i1190a", "sub_i1190a", "in_i1190a1", { valor_cents: 245, valor_bruto_cents: 4900, desconto_cents: 4655 }),
+    );
+    expect(r.resultado).toBe("aplicado");
+    expect(r.alarme ?? null).toBeNull();
+    expect(sql(`select gross_cents || '|' || currency || '|' || nota from public.billing_payments where stripe_invoice_id = 'in_i1190a1';`)).toBe(
+      "245|USD|Stripe: assinatura (cupom: desconto de 4655 sobre 4900 centavos de dólar)",
+    );
+    expect(sql(`select status from public.billing_contracts where organization_id = '${ORG_CUPOM}';`)).toBe("ativa");
+  });
+
+  it("desconto que não fecha a conta (crédito, valor inventado) ou ausente: continua compra_valor_abaixo_do_preco, nada gravado", () => {
+    const casos: Array<Record<string, unknown>> = [
+      { valor_cents: 245, valor_bruto_cents: 4900, desconto_cents: 1000 },
+      { valor_cents: 245, valor_bruto_cents: 4900 },
+      { valor_cents: 245, valor_bruto_cents: 4900, desconto_cents: -4655 },
+      { valor_cents: 245, valor_bruto_cents: 200, desconto_cents: -45 },
+      { valor_cents: 245, valor_bruto_cents: "x", desconto_cents: 4655 },
+    ];
+    casos.forEach((extra, i) => {
+      const r = aplicar(`evt_i1190b${i}`, "invoice.paid", compra(ORG_CUPOM_ERRADO, "cus_i1190b", "sub_i1190b", `in_i1190b${i}`, extra));
+      expect(r.resultado, JSON.stringify(extra)).toBe("divergente");
+      expect(r.alarme, JSON.stringify(extra)).toBe("compra_valor_abaixo_do_preco");
+    });
+    // Zerada de ciclo que cai na régua de compra (sem compra aplicada): o piso vale para o bruto também.
+    const ciclo = aplicar(
+      "evt_i1190b9",
+      "invoice.paid",
+      compra(ORG_CUPOM_ERRADO, "cus_i1190b", "sub_i1190b", "in_i1190b9", {
+        valor_cents: 0,
+        valor_bruto_cents: 100,
+        desconto_cents: 100,
+        motivo_da_fatura: "subscription_cycle",
+      }),
+    );
+    expect(ciclo.resultado).toBe("divergente");
+    expect(ciclo.alarme).toBe("compra_valor_abaixo_do_preco");
+    expect(sql(`select count(*) from public.billing_payments where organization_id = '${ORG_CUPOM_ERRADO}';`)).toBe("0");
+    expect(sql(`select status from public.billing_contracts where organization_id = '${ORG_CUPOM_ERRADO}';`)).toBe("avaliacao");
+  });
+
+  it("cupom de 100%: zerada só concede com o desconto provando o zero, bruto no preço e moeda USD", () => {
+    const base = (invoice: string, extra: Record<string, unknown>) => compra(ORG_CUPOM_100, "cus_i1190c", "sub_i1190c", invoice, extra);
+    // Zerada sem desconto, ou com desconto que não fecha: fatura_sem_valor_em_usd.
+    expect(aplicar("evt_i1190c1", "invoice.paid", base("in_i1190c1", { valor_cents: 0 })).alarme).toBe("fatura_sem_valor_em_usd");
+    expect(aplicar("evt_i1190c2", "invoice.paid", base("in_i1190c2", { valor_cents: 0, valor_bruto_cents: 4900, desconto_cents: 100 })).alarme).toBe(
+      "fatura_sem_valor_em_usd",
+    );
+    // Em outra moeda, mesmo com o desconto certo.
+    expect(
+      aplicar("evt_i1190c3", "invoice.paid", base("in_i1190c3", { valor_cents: 0, valor_bruto_cents: 4900, desconto_cents: 4900, moeda: "EUR" })).alarme,
+    ).toBe("fatura_sem_valor_em_usd");
+    // Bruto abaixo do preço: o piso da compra vale para o bruto.
+    expect(aplicar("evt_i1190c4", "invoice.paid", base("in_i1190c4", { valor_cents: 0, valor_bruto_cents: 100, desconto_cents: 100 })).alarme).toBe(
+      "compra_valor_abaixo_do_preco",
+    );
+    expect(sql(`select count(*) from public.billing_payments where organization_id = '${ORG_CUPOM_100}';`)).toBe("0");
+
+    const r = aplicar("evt_i1190c5", "invoice.paid", base("in_i1190c5", { valor_cents: 0, valor_bruto_cents: 4900, desconto_cents: 4900 }));
+    expect(r.resultado).toBe("aplicado");
+    expect(sql(`select gross_cents || '|' || status || '|' || origem from public.billing_payments where stripe_invoice_id = 'in_i1190c5';`)).toBe(
+      "0|RECEIVED|stripe",
+    );
+    expect(sql(`select status from public.billing_contracts where organization_id = '${ORG_CUPOM_100}';`)).toBe("ativa");
+    expect(sql(`select public.fn_billing_periodo_pago_vigente('${ORG_CUPOM_100}'::uuid);`)).toBe("t");
+
+    // Cupom de 100% para sempre: a renovação zerada com o desconto provando o zero também concede.
+    const fimAntes = epoch(`(select current_period_end from public.billing_contracts where organization_id = '${ORG_CUPOM_100}')`);
+    const renovou = aplicar(
+      "evt_i1190c6",
+      "invoice.paid",
+      base("in_i1190c6", {
+        valor_cents: 0,
+        valor_bruto_cents: 4900,
+        desconto_cents: 4900,
+        motivo_da_fatura: "subscription_cycle",
+        periodo_inicio: epoch("now() + interval '29 days'"),
+        periodo_fim: epoch("now() + interval '60 days'"),
+      }),
+    );
+    expect(renovou.resultado).toBe("aplicado");
+    expect(renovou.alarme ?? null).toBeNull();
+    expect(epoch(`(select current_period_end from public.billing_contracts where organization_id = '${ORG_CUPOM_100}')`)).toBeGreaterThan(fimAntes);
+  });
+
+  it("valor zero continua recusado fora da linha RECEIVED da Stripe (pagamento manual)", () => {
+    const contrato = sql(`select id from public.billing_contracts where organization_id = '${ORG_CUPOM_100}';`);
+    expect(
+      erroDe(`insert into public.billing_payments (organization_id, contract_id, gross_cents, status, paid_at, billing_period_start, billing_period_end, chave, origem)
+        values ('${ORG_CUPOM_100}', '${contrato}', 0, 'RECEIVED_IN_CASH', now(), now(), now() + interval '1 day', gen_random_uuid(), 'manual');`),
+    ).toMatch(/billing_payments_gross_cents_valido|check constraint|23514/);
+  });
+
+  it("renovação com cupom depois da compra pelo preço cheio: aplicada; desconto que não fecha continua renovacao_valor_abaixo_do_ciclo", () => {
+    expect(aplicar("evt_i1190d1", "invoice.paid", compra(ORG_CUPOM_RENOVA, "cus_i1190d", "sub_i1190d", "in_i1190d1", {})).resultado).toBe("aplicado");
+    const renovacao = (invoice: string, extra: Record<string, unknown>) => ({
+      ...dadosPagos(ORG_CUPOM_RENOVA, "cus_i1190d", "sub_i1190d", invoice),
+      periodo_inicio: epoch("now() + interval '29 days'"),
+      periodo_fim: epoch("now() + interval '60 days'"),
+      motivo_da_fatura: "subscription_cycle",
+      ...extra,
+    });
+    const fimAntes = epoch(`(select current_period_end from public.billing_contracts where organization_id = '${ORG_CUPOM_RENOVA}')`);
+
+    const errada = aplicar("evt_i1190d2", "invoice.paid", renovacao("in_i1190d2", { valor_cents: 245, valor_bruto_cents: 4900, desconto_cents: 100 }));
+    expect(errada.resultado).toBe("divergente");
+    expect(errada.alarme).toBe("renovacao_valor_abaixo_do_ciclo");
+    expect(epoch(`(select current_period_end from public.billing_contracts where organization_id = '${ORG_CUPOM_RENOVA}')`)).toBe(fimAntes);
+
+    const certa = aplicar("evt_i1190d3", "invoice.paid", renovacao("in_i1190d3", { valor_cents: 245, valor_bruto_cents: 4900, desconto_cents: 4655 }));
+    expect(certa.resultado).toBe("aplicado");
+    expect(certa.alarme ?? null).toBeNull();
+    expect(sql(`select gross_cents from public.billing_payments where stripe_invoice_id = 'in_i1190d3';`)).toBe("245");
+    expect(epoch(`(select current_period_end from public.billing_contracts where organization_id = '${ORG_CUPOM_RENOVA}')`)).toBeGreaterThan(fimAntes);
+  });
+});

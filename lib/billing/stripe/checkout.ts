@@ -103,6 +103,9 @@ export function corpoDaSessaoDeCheckout(e: EntradaDaSessao): Record<string, unkn
         },
       },
     ],
+    // Cupom (promotion code) criado pelo dono no painel da Stripe da plataforma: o banco compara os pisos
+    // com o valor antes do desconto (migration 1190).
+    allow_promotion_codes: true,
     billing_address_collection: "required",
     customer_update: { address: "auto", name: "auto" },
     locale: "en",
