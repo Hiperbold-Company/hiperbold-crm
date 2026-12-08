@@ -132,8 +132,12 @@ test.describe.serial("permissões por perfil — Exportar CSV para o Atendente",
     await atendente.getByRole("checkbox", { name: `Selecionar ${NOME}` }).check();
     const botao = atendente.getByRole("button", { name: "Exportar CSV" });
     await expect(botao).toBeVisible();
-    const download = atendente.waitForEvent("download");
+    // "Exportar CSV" da barra abre o painel de colunas; o download sai do botão do painel.
     await botao.click();
+    const painel = atendente.getByRole("dialog", { name: "Escolher colunas para exportar" });
+    await expect(painel).toBeVisible();
+    const download = atendente.waitForEvent("download");
+    await painel.getByRole("button", { name: "Exportar CSV" }).click();
     expect((await download).suggestedFilename()).toMatch(/\.csv$/);
     expect(await exportarPeloAtendente(atendente)).toBe(200);
     await atendente.screenshot({
