@@ -106,7 +106,7 @@ export function verifyInviteToken(token: string): InvitePayload | null {
   return payload;
 }
 
-export const INVITE_TTL_SECONDS = 60 * 60 * 24; // 24h
+export const INVITE_TTL_SECONDS = 60 * 60 * 24 * 5; // 5 dias (120 h)
 
 /**
  * PROVA DE QUE O LINK CHEGOU PELA CAIXA DE ENTRADA DO CONVIDADO (D-204).

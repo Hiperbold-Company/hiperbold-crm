@@ -11,8 +11,8 @@ import { describe, expect, it } from "vitest";
  * vão embutidos UMA vez em cada página, no bloco `<script type="application/json"
  * id="planos-dados">`. Este teste lê esse bloco do HTML que o CRM serve e o compara:
  *
- *  1. com a constante abaixo (os centavos decididos pelo dono do produto em 09/11/2026);
- *  2. com a versão 2 de `pro`, `max` e `escale` no `supabase/baseline.sql` (a migration
+ *  1. com a constante abaixo (os centavos decididos pelo dono do produto: 09/11/2026, e o Pro em 08/12/2026);
+ *  2. com a versão 2 de `max` e `escale` no `supabase/baseline.sql` (o Pro do site é a v3, feita no admin) (a migration
  *     1001 a semeia num loop de `values`; vale a ÚLTIMA ocorrência, porque o arquivo é
  *     aplicado inteiro e em ordem). A comparação é OBRIGATÓRIA: se o parser não achar
  *     os três códigos, o teste reprova em vez de passar vazio.
@@ -27,7 +27,9 @@ type Ciclo = "monthly" | "semiannual" | "yearly";
 type Precos = Record<Ciclo, number>;
 
 const ESPERADO: Record<string, Precos> = {
-  pro: { monthly: 14900, semiannual: 79900, yearly: 139900 },
+  // Pro: versão 3 do catálogo, criada pelo admin na produção (dado, não schema) e
+  // decidida pelo dono do produto em 08/12/2026. Max e Scale seguem a v2 de 09/11.
+  pro: { monthly: 19900, semiannual: 104900, yearly: 189900 },
   max: { monthly: 29900, semiannual: 159900, yearly: 284900 },
   scale: { monthly: 44900, semiannual: 239900, yearly: 429900 },
 };
@@ -95,6 +97,9 @@ describe.each(["index.html", "precos/index.html"])("preços do site em public/si
     // OBRIGATÓRIO: se o parser não acha os três códigos, o teste reprova em vez de passar vazio.
     expect(Object.keys(BASELINE_V2).sort(), "v2 de pro, max e escale lida do baseline.sql").toEqual(["escale", "max", "pro"]);
     for (const plano of dados.planos) {
+      // O Pro do site é a v3 (preço novo feito no admin da produção, sem migration);
+      // a v2 do baseline continua sendo o catálogo de quem instala do zero.
+      if (plano.codigo === "pro") continue;
       const codigoNoCatalogo = CODIGO_NO_CATALOGO[plano.codigo] ?? plano.codigo;
       expect(plano.precos, `${arquivo} · ${plano.codigo} vs baseline v2`).toEqual(BASELINE_V2[codigoNoCatalogo]);
     }

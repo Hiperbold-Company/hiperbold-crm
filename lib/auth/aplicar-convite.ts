@@ -4,7 +4,7 @@ import { audit } from "@/lib/audit";
 import { cookieSecure } from "@/lib/supabase/cookie-secure";
 import { invalidarUsuario } from "@/lib/auth/cache-curto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { provaDoEmailConfere, type InvitePayload } from "@/lib/auth/invite-token";
+import { INVITE_TTL_SECONDS, provaDoEmailConfere, type InvitePayload } from "@/lib/auth/invite-token";
 import { carimbarEmailVerificado, emailVerificado } from "@/lib/auth/verificacao-email";
 
 /**
@@ -120,7 +120,7 @@ export async function aplicarConvite(params: {
     p_role: payload.role,
     p_invited_by: payload.invited_by ?? null,
     p_issued_at: payload.iat ? new Date(payload.iat * 1000).toISOString() : null,
-    p_invited_at: new Date((payload.iat ?? payload.exp - 86400) * 1000).toISOString(),
+    p_invited_at: new Date((payload.iat ?? payload.exp - INVITE_TTL_SECONDS) * 1000).toISOString(),
   });
 
   if (error) {
