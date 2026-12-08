@@ -18,6 +18,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { audit } from "@/lib/audit";
+import { CAMINHO_DO_PASSO_PLANO } from "@/lib/onboarding/contexto";
 import { paisDoOnboardingSchema } from "@/lib/schemas/onboarding";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -99,6 +100,6 @@ export async function escolherPaisDoOnboarding(entrada: {
 
   // Os planos do passo são montados no servidor pelo provedor da organização: recarregar é o que
   // troca a tela de Asaas/real para Stripe/dólar (e vice-versa).
-  revalidatePath("/onboarding/plano");
+  revalidatePath(CAMINHO_DO_PASSO_PLANO);
   return { ok: true, trocou: true };
 }
