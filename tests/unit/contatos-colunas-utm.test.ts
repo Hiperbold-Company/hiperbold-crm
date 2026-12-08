@@ -10,7 +10,14 @@ import {
   normalizarColunas,
   pedeUtm,
 } from "@/lib/contacts/colunas-da-lista";
-import { CHAVES_DE_UTM, UTM_LINHAS_POR_PAGINA, utmsMaisRecentesPorContato } from "@/lib/contacts/utm-dos-negocios";
+import {
+  CHAVES_DE_UTM,
+  UTM_LINHAS_POR_PAGINA,
+  lerNegociosComUtm,
+  recortarContatoDaLista,
+  recortarUtms,
+  utmsMaisRecentesPorContato,
+} from "@/lib/contacts/utm-dos-negocios";
 import { contactListQuerySchema } from "@/lib/schemas";
 import type { Contact } from "@/lib/types/contacts";
 
@@ -100,7 +107,7 @@ describe("a busca dos UTMs da página", () => {
   function clienteFalso(linhas: unknown[]) {
     const chamadas: Array<[string, ...unknown[]]> = [];
     const builder: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "in", "or", "order", "limit"]) {
+    for (const m of ["select", "eq", "in", "or", "order", "range"]) {
       builder[m] = (...args: unknown[]) => {
         chamadas.push([m, ...args]);
         return builder;
@@ -128,9 +135,9 @@ describe("a busca dos UTMs da página", () => {
     expect(chamadas.filter(([m]) => m === "from")).toEqual([["from", "crm_leads"]]);
     expect(chamadas).toContainEqual(["eq", "organization_id", "org-da-sessao"]);
     expect(chamadas).toContainEqual(["in", "contact_id", [A, B]]);
-    // Mais recente primeiro e teto explícito: um corte por `max_rows` perde só os antigos.
+    // Mais recente primeiro, paginado por `range` (nunca um `limit` que corte os antigos).
     expect(chamadas).toContainEqual(["order", "created_at", { ascending: false }]);
-    expect(chamadas).toContainEqual(["limit", UTM_LINHAS_POR_PAGINA]);
+    expect(chamadas).toContainEqual(["range", 0, UTM_LINHAS_POR_PAGINA - 1]);
     expect(r.contacts.map((c) => c.utms)).toEqual([{ utm_source: "google" }, {}]);
   });
 
@@ -138,5 +145,78 @@ describe("a busca dos UTMs da página", () => {
     const { supabase, chamadas } = clienteFalso([]);
     expect((await withUtms(supabase, "org", [])).contacts).toEqual([]);
     expect(chamadas).toEqual([]);
+  });
+});
+
+describe("a leitura dos negócios com UTM pagina até esgotar", () => {
+  /** Cliente falso com `total` negócios (do mais novo ao mais antigo); respeita o `range`. */
+  function clienteComTotal(total: number) {
+    const faixas: Array<[number, number]> = [];
+    const todos = Array.from({ length: total }, (_, i) => ({
+      id: `n${i}`,
+      contact_id: A,
+      created_at: new Date(Date.UTC(2026, 0, 1) + (total - i) * 1000).toISOString(),
+      utm_source: `fonte-${i}`,
+    }));
+    const builder: Record<string, unknown> = {};
+    let de = 0;
+    let ate = 0;
+    for (const m of ["select", "eq", "in", "or", "order"]) builder[m] = () => builder;
+    builder.range = (a: number, b: number) => {
+      faixas.push([a, b]);
+      de = a;
+      ate = b;
+      return builder;
+    };
+    builder.then = (resolve: (v: unknown) => unknown) => resolve({ data: todos.slice(de, ate + 1), error: null });
+    return { supabase: { from: () => builder } as never, faixas, todos };
+  }
+
+  it("mais negócios que uma página: lê todos, inclusive os mais antigos", async () => {
+    const { supabase, faixas } = clienteComTotal(UTM_LINHAS_POR_PAGINA * 2 + 5);
+    const r = await lerNegociosComUtm(supabase, "org", [A]);
+    expect(r.error).toBeNull();
+    expect(r.negocios).toHaveLength(UTM_LINHAS_POR_PAGINA * 2 + 5);
+    expect(faixas).toHaveLength(3);
+  });
+
+  it("exatamente uma página cheia: pede a seguinte (vazia) e para", async () => {
+    const { supabase, faixas } = clienteComTotal(UTM_LINHAS_POR_PAGINA);
+    const r = await lerNegociosComUtm(supabase, "org", [A]);
+    expect(r.negocios).toHaveLength(UTM_LINHAS_POR_PAGINA);
+    expect(faixas).toHaveLength(2);
+  });
+});
+
+describe("UTM de chave restrita não sai para quem não é administrador", () => {
+  const restrita = (c: string) => c === "utm_campaign";
+
+  it("tira só a chave restrita", () => {
+    expect(recortarUtms({ utm_source: "google", utm_campaign: "secreta" }, restrita)).toEqual({ utm_source: "google" });
+  });
+
+  it("nada restrito: o mesmo objeto; sem utms: undefined", () => {
+    const u = { utm_source: "google" };
+    expect(recortarUtms(u, restrita)).toBe(u);
+    expect(recortarUtms(undefined, restrita)).toBeUndefined();
+  });
+});
+
+describe("a lista com com_utm respeita o papel", () => {
+  const restritas = new Set(["utm_campaign"]);
+  const linha = {
+    id: A,
+    custom_fields: { utm_campaign: "x", cidade: "BH" },
+    utms: { utm_source: "google", utm_campaign: "secreta" },
+  };
+
+  it("manager não recebe o utm_campaign restrito, nem em custom_fields", () => {
+    const r = recortarContatoDaLista(linha, restritas, "manager");
+    expect(r.utms).toEqual({ utm_source: "google" });
+    expect(r.custom_fields).toEqual({ cidade: "BH" });
+  });
+
+  it("admin recebe tudo", () => {
+    expect(recortarContatoDaLista(linha, restritas, "admin")).toBe(linha);
   });
 });

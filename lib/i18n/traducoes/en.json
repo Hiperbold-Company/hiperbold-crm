@@ -16301,5 +16301,12 @@
   "Feed desligado.": "Feed turned off.",
   "o feed passa de {n} itens — divida o catálogo ou fale com o suporte": "the feed has more than {n} items — split the catalog or contact support",
   "o nome do produto passa de {n} caracteres": "the product name is longer than {n} characters",
-  "a descrição do produto passa de {n} caracteres": "the product description is longer than {n} characters"
+  "a descrição do produto passa de {n} caracteres": "the product description is longer than {n} characters",
+  "CPF / documento": "CPF / document",
+  "Funis e etapas": "Pipelines and stages",
+  "Escolher colunas para exportar": "Choose columns to export",
+  "Escolha as colunas do arquivo e a ordem. O arquivo leva os contatos selecionados.": "Choose the file's columns and their order. The file includes the selected contacts.",
+  "coluna": "column",
+  "No arquivo, nesta ordem": "In the file, in this order",
+  "Seu papel não permite exportar o CPF.": "Your role does not allow exporting the CPF."
 }

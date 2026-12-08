@@ -23,6 +23,9 @@ import { chaveSensivelDeCampo } from "@/lib/contacts/campos-sensiveis";
 import { phoneForDisplay } from "@/lib/channels/phone-variants";
 import { rotuloDaOrigem } from "@/lib/contacts/origens";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { COLUNAS_DA_EXPORTACAO, ehColunaDeCampo } from "@/lib/contacts/colunas-da-exportacao";
+import { PREFIXO_DE_CAMPO } from "@/lib/contacts/colunas-da-lista";
+import { ehChaveDeUtm, type ChaveDeUtm } from "@/lib/contacts/utm-dos-negocios";
 
 export const BOM = "﻿";
 
@@ -42,6 +45,12 @@ export interface ContatoParaCsv {
   document_type?: string | null;
   /** Negócios do contato: só funil e etapa interessam. */
   leads?: Array<{ pipeline_id: string; stage_id: string }> | null;
+  /** Data de nascimento (`aaaa-mm-dd`). Só a exportação com colunas escolhidas a usa. */
+  birthdate?: string | null;
+  is_blocked?: boolean | null;
+  is_personal?: boolean | null;
+  /** UTMs calculados dos negócios (`utm-dos-negocios.ts`), já recortados pela rota. */
+  utms?: Partial<Record<ChaveDeUtm, string>> | null;
 }
 
 export interface ReferenciasDoCsv {
@@ -108,6 +117,109 @@ function textoDoValor(valor: unknown): string {
   if (typeof valor === "number" || typeof valor === "boolean") return String(valor);
   if (Array.isArray(valor)) return valor.map(textoDoValor).filter(Boolean).join("; ");
   return JSON.stringify(valor);
+}
+
+function funisEEtapasDe(c: ContatoParaCsv, ref: ReferenciasDoCsv): string[] {
+  return [
+    ...new Set(
+      (c.leads ?? []).map((l) => {
+        const funil = ref.funis.get(l.pipeline_id) ?? "";
+        const etapa = ref.etapas.get(l.stage_id) ?? "";
+        return [funil, etapa].filter(Boolean).join(" > ");
+      }),
+    ),
+  ].filter(Boolean);
+}
+
+function nomesDistintos(ids: Array<string | undefined>, nomes: Map<string, string>): string {
+  return [...new Set(ids.map((id) => (id ? (nomes.get(id) ?? "") : "")).filter(Boolean))].join("; ");
+}
+
+function dataDeNascimento(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+}
+
+function statusDoContato(c: ContatoParaCsv): string {
+  const selos = [c.is_blocked ? "Bloqueado" : "", c.is_personal ? "Pessoal" : ""].filter(Boolean);
+  return selos.length > 0 ? selos.join("; ") : "Ativo";
+}
+
+/**
+ * O CSV com as colunas ESCOLHIDAS, na ordem pedida ("Escolher colunas para exportar"). A rota já
+ * validou a lista (`colunasDaExportacaoSchema`), já tirou o que o papel não pode levar (campo
+ * restrito, UTM restrito, CPF abaixo de gerente) e já decifrou o CPF quando ele foi pedido.
+ * Mesmo arquivo do `montarCsvDeContatos` (BOM, vírgula, CRLF, proteção contra fórmula), sem a
+ * descoberta de campos por frequência nem o teto de 40: sai o que foi pedido.
+ */
+export function montarCsvComColunas(
+  contatos: ContatoParaCsv[],
+  colunas: readonly string[],
+  ref: ReferenciasDoCsv,
+): string {
+  const cabecalhoDoSistema = new Map<string, string>(COLUNAS_DA_EXPORTACAO.map((c) => [c.id, c.cabecalho]));
+  const cabecalho: string[] = [];
+  for (const id of colunas) {
+    if (id === "cpf") {
+      if (!ref.comCpf) continue;
+      cabecalho.push(...(ref.comTipoDeDocumento ? ["Documento", "Tipo de documento"] : ["CPF"]));
+    } else if (ehColunaDeCampo(id)) {
+      const chave = id.slice(PREFIXO_DE_CAMPO.length);
+      cabecalho.push(ref.rotulosDeCampo?.get(chave) ?? chave);
+    } else {
+      cabecalho.push(cabecalhoDoSistema.get(id) ?? id);
+    }
+  }
+
+  const celulasDe = (c: ContatoParaCsv, id: string): unknown[] => {
+    if (ehColunaDeCampo(id)) {
+      const chave = id.slice(PREFIXO_DE_CAMPO.length);
+      // Defesa em profundidade: chave de documento nunca sai, mesmo que chegue até aqui.
+      return [chaveSensivelDeCampo(chave) ? "" : textoDoValor((c.custom_fields ?? {})[chave])];
+    }
+    if (ehChaveDeUtm(id)) return [c.utms?.[id] ?? ""];
+    switch (id) {
+      case "nome":
+        return [nomeDoContato(c) ?? ""];
+      case "email":
+        return [c.email ?? ""];
+      case "telefone":
+        return [telefoneParaPlanilha(c.phone_number)];
+      case "cpf":
+        if (!ref.comCpf) return [];
+        return ref.comTipoDeDocumento
+          ? [c.cpf ?? "", c.cpf ? (tipoDeDocumento(c.document_type)?.rotulo ?? "") : ""]
+          : [c.cpf ?? ""];
+      case "tags":
+        return [(c.tags ?? []).join("; ")];
+      case "origem":
+        return [rotuloDaOrigem(c.source)];
+      case "entrou_no_crm":
+        return [dataHora(c.created_at, ref.timezone)];
+      case "ultima_atividade":
+        return [dataHora(c.last_activity_at, ref.timezone)];
+      case "aniversario":
+        return [dataDeNascimento(c.birthdate)];
+      case "status":
+        return [statusDoContato(c)];
+      case "funis_e_etapas":
+        return [funisEEtapasDe(c, ref).join("; ")];
+      case "funis":
+        return [nomesDistintos((c.leads ?? []).map((l) => l.pipeline_id), ref.funis)];
+      case "etapas":
+        return [nomesDistintos((c.leads ?? []).map((l) => l.stage_id), ref.etapas)];
+      default:
+        return [""];
+    }
+  };
+
+  const linhas = contatos.map((c) =>
+    colunas
+      .flatMap((id) => celulasDe(c, id))
+      .map(celulaCsv)
+      .join(","),
+  );
+  return BOM + [cabecalho.map(celulaCsv).join(","), ...linhas].join("\r\n") + "\r\n";
 }
 
 export function montarCsvDeContatos(contatos: ContatoParaCsv[], ref: ReferenciasDoCsv): string {

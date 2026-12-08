@@ -28407,6 +28407,14 @@ export const DICIONARIO: Traducoes = {
   "UTM campanha (utm_campaign)": { es: "UTM campaña (utm_campaign)" },
   "UTM conteúdo (utm_content)": { es: "UTM contenido (utm_content)" },
   "UTM termo (utm_term)": { es: "UTM término (utm_term)" },
+  // ─── CONTATOS: "Escolher colunas para exportar" (07/12/2026) ───
+  "CPF / documento": { es: "CPF / documento" },
+  "Funis e etapas": { es: "Embudos y etapas" },
+  "Escolher colunas para exportar": { es: "Elegir columnas para exportar" },
+  "Escolha as colunas do arquivo e a ordem. O arquivo leva os contatos selecionados.": { es: "Elige las columnas del archivo y su orden. El archivo incluye los contactos seleccionados." },
+  coluna: { es: "columna" },
+  "No arquivo, nesta ordem": { es: "En el archivo, en este orden" },
+  "Seu papel não permite exportar o CPF.": { es: "Tu rol no permite exportar el CPF." },
   // ─── AUTOMAÇÕES DO CRM (lote 1, 0986) ───
   "0 = pode começar de novo assim que terminar.": {
     es: "0 = puede empezar de nuevo apenas termine.",

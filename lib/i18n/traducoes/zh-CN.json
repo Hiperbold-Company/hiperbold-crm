@@ -7900,5 +7900,14 @@
   "Feed desligado.": "商品源已关闭。",
   "o feed passa de {n} itens — divida o catálogo ou fale com o suporte": "商品源超过 {n} 项——请拆分目录或联系支持",
   "o nome do produto passa de {n} caracteres": "商品名称超过 {n} 个字符",
-  "a descrição do produto passa de {n} caracteres": "商品描述超过 {n} 个字符"
+  "a descrição do produto passa de {n} caracteres": "商品描述超过 {n} 个字符",
+  "CPF / documento": "CPF / 证件",
+  "Funis e etapas": "销售漏斗和阶段",
+  "Escolher colunas para exportar": "选择要导出的列",
+  "Escolha as colunas do arquivo e a ordem. O arquivo leva os contatos selecionados.": "选择文件的列及其顺序。文件包含所选联系人。",
+  "coluna": "列",
+  "colunas": "列",
+  "No arquivo, nesta ordem": "文件中，按此顺序",
+  "Marcar todas": "全选",
+  "Seu papel não permite exportar o CPF.": "您的角色不允许导出 CPF。"
 }

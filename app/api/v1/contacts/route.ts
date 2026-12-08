@@ -34,10 +34,11 @@ import type { Role } from "@/lib/auth/types";
 import { recusaDoFiltroPorCampoRestrito } from "@/lib/campos/filtro-restrito";
 import { temCamposPersonalizados } from "@/lib/campos/resposta-recortada";
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
-import { leitorVeCamposRestritos, recortarLinha, type LeitorDosCampos } from "@/lib/campos/recorte-por-papel";
+import { leitorVeCamposRestritos, type LeitorDosCampos } from "@/lib/campos/recorte-por-papel";
 import { campoDoFiltro, temFiltroDeData } from "@/lib/contacts/filtros";
 import { fusoDaOrganizacao } from "@/lib/contacts/fuso-da-organizacao";
 import { filtraPorNegocio } from "@/lib/contacts/consulta";
+import { recortarContatoDaLista } from "@/lib/contacts/utm-dos-negocios";
 
 import { listContactsHandler, createContactHandler } from "./_handler";
 
@@ -230,11 +231,13 @@ export async function GET(req: NextRequest): Promise<Response> {
       ? lista.contacts.map(({ conversa: _conversa, ...contato }) => contato)
       : lista.contacts;
     // 1015: a lista segue o MESMO recorte da ficha (`[id]`): campo não público só para administrador.
-    if (!leitorVeCamposRestritos(auth.leitor) && contacts.some(temCamposPersonalizados)) {
+    // O UTM anexado (`com_utm`) é chave de `custom_fields` do negócio: segue o mesmo recorte.
+    const temUtms = (c: unknown) => Object.keys((c as { utms?: object }).utms ?? {}).length > 0;
+    if (!leitorVeCamposRestritos(auth.leitor) && contacts.some((c) => temCamposPersonalizados(c) || temUtms(c))) {
       const restritas = await chavesRestritasDaOrganizacao(supabase, organizationId, requestId);
       if (!restritas.ok) return falhaInterna("internal_error", "chaves restritas ilegíveis", { requestId });
       return ok(
-        contacts.map((c) => recortarLinha(c, restritas.chaves, auth.leitor)),
+        contacts.map((c) => recortarContatoDaLista(c, restritas.chaves, auth.leitor)),
         { requestId, meta: { cursor, has_more } },
       );
     }

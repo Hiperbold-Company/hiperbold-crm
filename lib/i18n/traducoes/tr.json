@@ -12744,5 +12744,12 @@
   "Feed desligado.": "Feed kapatıldı.",
   "o feed passa de {n} itens — divida o catálogo ou fale com o suporte": "feed {n} öğeyi aşıyor — kataloğu bölün veya destekle iletişime geçin",
   "o nome do produto passa de {n} caracteres": "ürün adı {n} karakteri aşıyor",
-  "a descrição do produto passa de {n} caracteres": "ürün açıklaması {n} karakteri aşıyor"
+  "a descrição do produto passa de {n} caracteres": "ürün açıklaması {n} karakteri aşıyor",
+  "CPF / documento": "CPF / belge",
+  "Funis e etapas": "Satış hunileri ve aşamalar",
+  "Escolher colunas para exportar": "Dışa aktarılacak sütunları seçin",
+  "Escolha as colunas do arquivo e a ordem. O arquivo leva os contatos selecionados.": "Dosyanın sütunlarını ve sırasını seçin. Dosya seçili kişileri içerir.",
+  "coluna": "sütun",
+  "No arquivo, nesta ordem": "Dosyada, bu sırayla",
+  "Seu papel não permite exportar o CPF.": "Rolünüz CPF'yi dışa aktarmaya izin vermiyor."
 }

@@ -8,6 +8,11 @@ export interface OpcoesDeFiltroDeContatos {
   campos: {
     contato: Array<{ key: string; label: string }>;
     negocio: Array<{ key: string; label: string }>;
+    /**
+     * Os campos do CONTATO definidos pela organização (`custom_field_definitions`), mesmo sem valor
+     * na amostra — só a exportação os soma à lista. Ausente numa resposta antiga = nenhum.
+     */
+    contato_definidos?: Array<{ key: string; label: string }>;
   };
 }
 

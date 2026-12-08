@@ -159,4 +159,66 @@ describe("BarraDeContatosEmLote", () => {
     render(<BarraDeContatosEmLote quantidade={2} pendente {...mao()} />);
     expect(screen.getByTestId("lote-mais-acoes")).toBeDisabled();
   });
+
+  it("é a barra ÚNICA: contagem, Excluir, Exportar CSV, Mais ações e Limpar juntos", async () => {
+    const user = userEvent.setup();
+    const h = { ...mao(), onExcluir: vi.fn(), onExportar: vi.fn() };
+    render(
+      <BarraDeContatosEmLote
+        quantidade={13}
+        pendente={false}
+        podeExcluir
+        podeExportar
+        exportando={false}
+        {...h}
+      />,
+    );
+    const barra = screen.getByTestId("barra-de-contatos-em-lote");
+    expect(barra.querySelector("[data-barra-de-selecao]")).toBeNull();
+    expect(screen.getAllByText(/selecionados/)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Excluir" })).toBeInTheDocument();
+    expect(screen.getByTestId("lote-mais-acoes")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Limpar seleção" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Exportar CSV" }));
+    await user.click(screen.getByRole("button", { name: "Excluir" }));
+    expect(h.onExportar).toHaveBeenCalledTimes(1);
+    expect(h.onExcluir).toHaveBeenCalledTimes(1);
+  });
+
+  it("respeita a permissão: sem podeExcluir/podeExportar os botões não existem", () => {
+    render(<BarraDeContatosEmLote quantidade={2} pendente={false} {...mao()} />);
+    expect(screen.queryByRole("button", { name: "Excluir" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Exportar CSV" })).toBeNull();
+  });
+
+  it("sem as ações de lote (todos do filtro / sem contact.update) some só o Mais ações", () => {
+    render(
+      <BarraDeContatosEmLote
+        quantidade={500}
+        pendente={false}
+        podeExcluir
+        podeExportar
+        onExcluir={vi.fn()}
+        onExportar={vi.fn()}
+        onLimpar={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId("lote-mais-acoes")).toBeNull();
+    expect(screen.getByRole("button", { name: "Excluir" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Exportar CSV" })).toBeInTheDocument();
+  });
+
+  it("exportando desliga o Exportar CSV", () => {
+    render(
+      <BarraDeContatosEmLote
+        quantidade={2}
+        pendente={false}
+        podeExportar
+        exportando
+        onExportar={vi.fn()}
+        onLimpar={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("lote-exportar")).toBeDisabled();
+  });
 });
