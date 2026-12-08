@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { argumentos, bancoFalso, filtros, operacao, type BancoFalso, type Cadeia, type Resposta } from "@/tests/helpers/banco-falso-da-cobranca";
 
@@ -63,10 +63,18 @@ const LINHA = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // O pagamento de 10/03 só é aceito enquanto o período que ele compra não acabou
+  // (a rota recusa período vencido): o relógio fica parado dentro desse período.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-03-20T12:00:00.000Z"));
   h.ligada = true;
   h.escrita.mockResolvedValue({ user: { id: h.ator }, platformAdmin: { user_id: h.ator, scope: "full", mfa_required: false } });
   m = { org: { id: TENANT, status: "active", suspended_kind: null }, linha: { ...LINHA }, intervalo: "mes", rpc: { data: { changed: true } } };
   h.banco = bancoFalso(responder, () => m.rpc);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("POST /admin/tenants/[id]/assinatura/pagamento — Registrar pagamento manual (issue #5430)", () => {

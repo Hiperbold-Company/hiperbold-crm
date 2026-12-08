@@ -23,6 +23,7 @@ import { perfilDaOrganizacao, perfilDoPais } from "@/lib/legal/perfil-do-pais";
 import { listContactsHandler } from "../_handler";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
+vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: async () => null }));
 // Hiperbold: o rate limit é colaborador trocado (o contador em memória vazaria de um caso para o
 // outro), e o CPF sai pelo caminho da ficha (`cpfsDecifradosDosContatos`, cliente de serviço — D-216).
 const limite = vi.fn(async () => ({ allowed: true }));

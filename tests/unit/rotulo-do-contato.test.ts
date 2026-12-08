@@ -253,11 +253,6 @@ describe("a sétima cópia não nasce", () => {
       trecho: "display_name: data.display_name ?? null,",
       motivo: "o export de LGPD entrega as DUAS colunas do titular cruas; não decide nome",
     },
-    {
-      arquivo: "app/api/v1/conversations/[id]/onde-responder/route.ts",
-      trecho: "display_name: linha?.display_name ?? null,",
-      motivo: "`channel_sessions.display_name` (nome do número), não o nome do contato",
-    },
   ];
 
   /**
