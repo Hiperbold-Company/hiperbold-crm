@@ -601,11 +601,12 @@ export function InboxFilters({ value, onChange }: Props) {
                   vigia a desmontagem) não pode ver o filtro mudar de figura.
                 */}
               {/*
-                  O nome acessível é "Filtrar por tag" (o aria-label); o que o
-                  gatilho MOSTRA (a etiqueta escolhida, ou "Todas as tags") vai
-                  à descrição. Com o texto visível dentro do botão e fora do nome,
-                  o axe acusava `label-content-name-mismatch` (sério) assim que a
-                  organização passava a ter etiquetas e o seletor aparecia.
+                  O nome acessível COMEÇA por "Filtrar por tag" e CONTÉM o que o
+                  gatilho mostra ("Filtrar por tag: Todas as tags", "…: quente +1").
+                  Com o texto visível fora do nome (nem `aria-hidden` resolve), o
+                  axe acusava `label-content-name-mismatch` (sério) assim que a
+                  organização passava a ter etiquetas e o seletor aparecia. A lista
+                  inteira vai à descrição.
                 */}
               <span id={idDoResumoDasTags} className="sr-only">
                 {etiquetas.length > 0 ? etiquetas.join(", ") : t("Todas as tags")}
@@ -618,10 +619,14 @@ export function InboxFilters({ value, onChange }: Props) {
                     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden",
                     etiquetas.length > 0 && "border-accent bg-accent-soft text-accent",
                   )}
-                  aria-label={t("Filtrar por tag")}
+                  aria-label={`${t("Filtrar por tag")}: ${
+                    etiquetas.length > 0
+                      ? `${etiquetas[0]}${etiquetas.length > 1 ? ` +${etiquetas.length - 1}` : ""}`
+                      : t("Todas as tags")
+                  }`}
                   aria-describedby={idDoResumoDasTags}
                 >
-                  <span aria-hidden="true">
+                  <span>
                   {etiquetas.length > 0 ? (
                     <span className="inline-flex items-center gap-1">
                       {/* O CHIP da primeira etiqueta + o resto resumido: a coluna
