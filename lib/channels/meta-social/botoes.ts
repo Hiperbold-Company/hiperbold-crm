@@ -16,11 +16,16 @@ export const MAX_TITULO_DO_BOTAO_DA_RESPOSTA_PRIVADA = 20;
 /** Texto do modelo de botões: "UTF-8-encoded text of up to 640 characters" (doc da Meta). */
 export const MAX_TEXTO_COM_BOTOES = 640;
 
-/** Só https: nada de `javascript:`, `http:` ou endereço sem esquema. */
+/**
+ * Só https com host: nada de `javascript:`, `http:`, endereço sem esquema, usuário
+ * embutido (`https://instagram.com@outro.tld`, que engana quem lê) nem caractere de
+ * controle (o `new URL` os descartaria em silêncio e a string crua seguiria).
+ */
 export function urlDoBotaoValida(url: string): boolean {
+  if (/[\u0000-\u001f\u007f\s]/.test(url)) return false;
   try {
     const u = new URL(url);
-    return u.protocol === "https:" && u.hostname.length > 0;
+    return u.protocol === "https:" && u.hostname.length > 0 && !u.username && !u.password;
   } catch {
     return false;
   }
@@ -38,7 +43,13 @@ export const botaoDaRespostaPrivadaSchema = z.discriminatedUnion("tipo", [
   z.strictObject({
     tipo: z.literal("link"),
     titulo: tituloDoBotao,
-    url: z.string().trim().max(2000).refine(urlDoBotaoValida, { message: "url_do_botao_invalida" }),
+    url: z
+      .string()
+      .trim()
+      .max(2000)
+      .refine(urlDoBotaoValida, { message: "url_do_botao_invalida" })
+      // Grava e envia a forma normalizada — o que foi validado é o que sai.
+      .transform((u) => new URL(u).href),
   }),
 ]);
 export type BotaoDaRespostaPrivada = z.infer<typeof botaoDaRespostaPrivadaSchema>;

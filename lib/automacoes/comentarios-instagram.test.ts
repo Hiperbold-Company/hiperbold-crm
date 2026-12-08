@@ -356,7 +356,7 @@ describe("Responder em privado", () => {
     privada.mockResolvedValue({ status: "na_fila" });
     const botoes = [
       { tipo: "resposta" as const, titulo: "JÁ SEGUI" },
-      { tipo: "link" as const, titulo: "Acessar Agora", url: "https://hiperbold.com.br" },
+      { tipo: "link" as const, titulo: "Acessar Agora", url: "https://hiperbold.com.br/material" },
     ];
     await executor.executar(pedido(no("instagram_private_reply", { text: "Siga e toque", botoes })));
     expect(privada).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ texto: "Siga e toque", botoes }));

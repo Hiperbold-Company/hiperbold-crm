@@ -45,13 +45,13 @@ describe("Responder em privado › Botões (opcional)", () => {
     await u.type(screen.getByTestId("instagram-privada-botao-1-titulo"), "Me envie");
     await u.click(screen.getByTestId("instagram-privada-adicionar-botao-link"));
     await u.type(screen.getByTestId("instagram-privada-botao-2-titulo"), "Acessar Agora");
-    await u.type(screen.getByTestId("instagram-privada-botao-2-url"), "https://hiperbold.com.br");
+    await u.type(screen.getByTestId("instagram-privada-botao-2-url"), "https://hiperbold.com.br/material");
 
     expect(visto.config).toEqual({
       text: "Siga o perfil e toque abaixo",
       botoes: [
         { tipo: "resposta", titulo: "Me envie" },
-        { tipo: "link", titulo: "Acessar Agora", url: "https://hiperbold.com.br" },
+        { tipo: "link", titulo: "Acessar Agora", url: "https://hiperbold.com.br/material" },
       ],
     });
     expect(valido(visto.config)).toBe(true);

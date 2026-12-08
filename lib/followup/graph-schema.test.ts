@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { urlDoBotaoValida, botaoDaRespostaPrivadaSchema } from '@/lib/channels/meta-social/botoes';
 import type { BranchableNode } from './graph-schema';
 import {
   NODE_TYPES,
@@ -1775,5 +1776,17 @@ describe('Responder em privado: botões (opcional)', () => {
     expect(
       flowNodeSchema.safeParse({ ...base, type: 'instagram_public_reply', config: { text: 'Oi', botoes: [resposta('Ok')] } }).success,
     ).toBe(false);
+  });
+});
+
+describe("URL do botão da resposta privada: endurecida (auditoria)", () => {
+  it("recusa usuário embutido e caractere de controle", () => {
+    expect(urlDoBotaoValida("https://instagram.com@outro.tld/x")).toBe(false);
+    expect(urlDoBotaoValida("https://exem\tplo.com/x")).toBe(false);
+    expect(urlDoBotaoValida("https://exemplo.com/x")).toBe(true);
+  });
+  it("grava a forma normalizada", () => {
+    const b = botaoDaRespostaPrivadaSchema.parse({ tipo: "link", titulo: "Ver", url: "https://Exemplo.com" });
+    expect(b).toMatchObject({ url: "https://exemplo.com/" });
   });
 });
