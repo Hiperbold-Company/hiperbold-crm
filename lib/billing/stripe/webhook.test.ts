@@ -187,6 +187,64 @@ describe("processarEventoStripe: o que cada evento manda ao banco", () => {
     });
   });
 
+  describe("invoice.paid com cupom (migration 1190)", () => {
+    const fatura = (extra: Record<string, unknown>) =>
+      ev("evt_c1", "invoice.paid", {
+        id: "in_c1",
+        customer: "cus_abc",
+        currency: "usd",
+        billing_reason: "subscription_create",
+        parent: { subscription_details: { subscription: "sub_123" } },
+        ...extra,
+      });
+
+    it("cupom de 95%: leva o pago, o bruto (sem imposto + descontos) e a soma dos descontos", async () => {
+      const { d, aplicar } = deps();
+      await processarEventoStripe(
+        d,
+        fatura({ amount_paid: 245, total_excluding_tax: 245, total_discount_amounts: [{ amount: 4655, discount: "di_1" }] }),
+      );
+      expect((aplicar.mock.calls[0] as unknown[])[3]).toMatchObject({
+        valor_cents: 245,
+        valor_bruto_cents: 4900,
+        desconto_cents: 4655,
+        motivo_da_fatura: "subscription_create",
+      });
+    });
+
+    it("cupom de 100%: pago zero, bruto no preço", async () => {
+      const { d, aplicar } = deps();
+      await processarEventoStripe(d, fatura({ amount_paid: 0, total_excluding_tax: 0, total_discount_amounts: [{ amount: 4900 }] }));
+      expect((aplicar.mock.calls[0] as unknown[])[3]).toMatchObject({ valor_cents: 0, valor_bruto_cents: 4900, desconto_cents: 4900 });
+    });
+
+    it("vários descontos somam; o pago diferente do total sem imposto vai como veio (o banco recusa o desconto)", async () => {
+      const { d, aplicar } = deps();
+      await processarEventoStripe(
+        d,
+        fatura({ amount_paid: 100, total_excluding_tax: 900, total_discount_amounts: [{ amount: 3000 }, { amount: 1000 }] }),
+      );
+      expect((aplicar.mock.calls[0] as unknown[])[3]).toMatchObject({ valor_cents: 100, valor_bruto_cents: 4900, desconto_cents: 4000 });
+    });
+
+    it("sem desconto (lista vazia, ausente ou sem total sem imposto): não manda os campos novos", async () => {
+      for (const extra of [
+        { amount_paid: 4900, total_excluding_tax: 4900, total_discount_amounts: [] },
+        { amount_paid: 4900 },
+        { amount_paid: 245, total_discount_amounts: [{ amount: 4655 }] },
+        { amount_paid: 245, total_excluding_tax: 245, total_discount_amounts: "lixo" },
+      ]) {
+        const { d, aplicar } = deps();
+        await processarEventoStripe(d, fatura(extra));
+        const dados = (aplicar.mock.calls[0] as unknown[])[3];
+        // A fatura continua legível: o pago e a assinatura seguem indo.
+        expect(dados).toMatchObject({ invoice_id: "in_c1", subscription: "sub_123" });
+        expect(dados).not.toHaveProperty("valor_bruto_cents");
+        expect(dados).not.toHaveProperty("desconto_cents");
+      }
+    });
+  });
+
   it("invoice.paid sem billing_reason: não manda motivo_da_fatura (o banco trata como compra)", async () => {
     const { d, aplicar } = deps();
     await processarEventoStripe(

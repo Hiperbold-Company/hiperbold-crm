@@ -57,6 +57,7 @@ describe("corpoDaSessaoDeCheckout", () => {
       mode: "subscription",
       customer: "cus_abc",
       billing_address_collection: "required",
+      allow_promotion_codes: true,
       line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: 49000, recurring: { interval: "year", interval_count: 1 } } }],
       metadata: { organization_id: ORG, plan_id: PLANO.id, ciclo: "yearly" },
       subscription_data: { metadata: { organization_id: ORG, plan_id: PLANO.id, ciclo: "yearly" } },
@@ -131,6 +132,8 @@ describe("iniciarCheckoutStripe (fetch mockado)", () => {
     expect(body.get("customer")).toBe("cus_novo123");
     expect(body.get("line_items[0][price_data][unit_amount]")).toBe("4900");
     expect(body.get("subscription_data[metadata][organization_id]")).toBe(ORG);
+    // O campo de cupom (promotion code) da Stripe aparece no checkout.
+    expect(body.get("allow_promotion_codes")).toBe("true");
     // A sessão expira em ~30 min (nunca nas 24 h padrão da Stripe).
     expect(body.get("expires_at")).toBe(String(expiraEm));
     expect(expiraEm - agora.getTime() / 1000).toBeLessThanOrEqual(41 * 60);

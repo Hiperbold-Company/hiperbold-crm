@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.13.0] — 2026-12-07
+
+### Adicionado
+
+- **O pagamento pela Stripe aceita cupom de desconto** O pagamento pela Stripe aceita cupom de desconto criado no painel da Stripe. O campo de cupom aparece na tela de pagamento da Stripe, e a assinatura paga com desconto, inclusive o de 100%, é ativada normalmente. O valor registrado é o que foi pago de fato, e o desconto fica anotado no pagamento.
+
 ## [2.12.1] — 2026-12-07
 
 ### Corrigido
@@ -15222,7 +15228,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.0...HEAD
+[2.13.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.1...v2.13.0
 [2.12.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.10.7...v2.11.0

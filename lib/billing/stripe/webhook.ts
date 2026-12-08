@@ -73,6 +73,10 @@ const faturaSchema = z.object({
   id: z.string(),
   customer: id.nullish(),
   amount_paid: z.number().int().nullish(),
+  /** Total com desconto e sem imposto; com os descontos dá o valor antes do cupom. */
+  total_excluding_tax: z.number().int().nullish().catch(undefined),
+  /** Cupom (promotion code) da conta da plataforma: o desconto de cada um. Ilegível vira ausente (régua antiga). */
+  total_discount_amounts: z.array(z.object({ amount: z.number().int() })).nullish().catch(undefined),
   currency: z.string().nullish(),
   /** Só `subscription_cycle` pode ser renovação (o banco também exige a compra já aplicada); o resto é compra. */
   billing_reason: z.string().max(100).nullish(),
@@ -130,6 +134,12 @@ export interface DadosDoEvento {
   ciclo?: string;
   invoice_id?: string;
   valor_cents?: number;
+  /**
+   * `invoice.paid` com cupom: valor antes dos descontos e sem imposto (`total_excluding_tax` + descontos) e a
+   * soma de `total_discount_amounts`. O banco só usa os dois quando pago + desconto = bruto (migration 1190).
+   */
+  valor_bruto_cents?: number;
+  desconto_cents?: number;
   moeda?: string;
   /** `charge.refunded`: total reembolsado ACUMULADO da cobrança relida (centavos de dólar). */
   valor_reembolsado_cents?: number;
@@ -165,7 +175,13 @@ export function dadosDaAssinatura(a: AssinaturaDaStripe): DadosDoEvento {
 export function ponteirosDoEvento(e: EventoDaStripe): {
   subscription: string | null;
   customer: string | null;
-  fatura?: { id: string; valorCents: number; moeda: string; motivo: string | null };
+  fatura?: {
+    id: string;
+    valorCents: number;
+    moeda: string;
+    motivo: string | null;
+    desconto?: { brutoCents: number; descontoCents: number };
+  };
 } {
   if (e.tipo === "checkout.session.completed") {
     const s = sessaoSchema.safeParse(e.objeto);
@@ -175,6 +191,8 @@ export function ponteirosDoEvento(e: EventoDaStripe): {
   if (e.tipo === "invoice.paid" || e.tipo === "invoice.payment_failed") {
     const f = faturaSchema.safeParse(e.objeto);
     if (!f.success) return { subscription: null, customer: null };
+    const descontoCents = (f.data.total_discount_amounts ?? []).reduce((soma, d) => soma + d.amount, 0);
+    const semImposto = f.data.total_excluding_tax;
     return {
       subscription: f.data.parent?.subscription_details?.subscription ?? null,
       customer: f.data.customer ?? null,
@@ -183,6 +201,9 @@ export function ponteirosDoEvento(e: EventoDaStripe): {
         valorCents: f.data.amount_paid ?? 0,
         moeda: (f.data.currency ?? "").toUpperCase(),
         motivo: f.data.billing_reason ?? null,
+        ...(descontoCents > 0 && semImposto != null
+          ? { desconto: { brutoCents: semImposto + descontoCents, descontoCents } }
+          : {}),
       },
     };
   }
@@ -354,6 +375,9 @@ export async function processarEventoStripe(deps: DependenciasDoWebhook, e: Even
       valor_cents: p.fatura.valorCents,
       moeda: p.fatura.moeda,
       ...(p.fatura.motivo ? { motivo_da_fatura: p.fatura.motivo } : {}),
+      ...(p.fatura.desconto
+        ? { valor_bruto_cents: p.fatura.desconto.brutoCents, desconto_cents: p.fatura.desconto.descontoCents }
+        : {}),
     };
   }
   const r = await deps.aplicar(e.id, e.tipo, deps.modo, { livemode: e.livemode, ...dados });
