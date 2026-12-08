@@ -300,7 +300,9 @@ export function MessageForm({
           >
             <p>
               {noInstagram
-                ? t("No Instagram, as opções chegam numeradas (1, 2, 3) e a pessoa responde com o número.")
+                ? t(
+                    "No Instagram, até 3 opções viram botões e de 4 a 10 viram respostas rápidas junto com a lista numerada; rótulo acima de 20 caracteres ou com descrição sai numerado. No Messenger, as opções chegam numeradas (1, 2, 3) e a pessoa responde com o número.",
+                  )
                 : t(
                     "No WhatsApp oficial o contato vê botões; nos outros números, as opções chegam numeradas (1, 2, 3) e ele responde com o número.",
                   )}

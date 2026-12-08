@@ -6481,7 +6481,7 @@
   "a execução não começou por um comentário do Instagram": "此执行并非由 Instagram 评论启动",
   "o comentário não foi encontrado nesta conta (ou a conexão do Instagram não está ligada)": "在此账号中未找到该评论（或 Instagram 连接未启用）",
   "o texto ficou vazio ou passou de 1000 caracteres depois de preencher as variáveis": "填入变量后文本为空或超过 1000 个字符",
-  "No Instagram, as opções chegam numeradas (1, 2, 3) e a pessoa responde com o número.": "在 Instagram 上，选项以编号形式送达（1、2、3），对方回复编号即可。",
+  "No Instagram, até 3 opções viram botões e de 4 a 10 viram respostas rápidas junto com a lista numerada; rótulo acima de 20 caracteres ou com descrição sai numerado. No Messenger, as opções chegam numeradas (1, 2, 3) e a pessoa responde com o número.": "在 Instagram 上，最多 3 个选项会变成按钮，4 到 10 个选项会变成快捷回复并附带编号列表；标签超过 20 个字符或带有说明的选项以编号形式发送。在 Messenger 上，选项以编号形式送达（1、2、3），对方回复编号即可。",
   "No Instagram, esta mensagem sai pelo Direct de quem comentou.": "在 Instagram 上，此消息通过私信发送给评论者。",
   "A conversa abre quando a pessoa responde: ponha antes deste bloco um “Aguardar” em “Esperar o contato responder”.": "对方回复后对话才会开启：请在此模块之前放置一个“等待”，并选择“等待联系人回复”。",
   "No Instagram, a conversa só abre quando a pessoa responde. Ponha um 'Aguardar o contato responder' antes.": "在 Instagram 上，只有对方回复后对话才会开启。请先放置一个“等待联系人回复”。",
