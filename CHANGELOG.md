@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.13.1] — 2026-12-08
+
+### Corrigido
+
+- **Clientes que pagam pela Stripe passam a receber os e-mails de cobrança** Clientes que pagam pela Stripe passam a receber os e-mails de cobrança (pagamento confirmado, falha, atraso), os mesmos de quem paga pelo Asaas: plano confirmado, recibo, pagamento não aprovado, cancelamento confirmado e estorno. Os valores aparecem em dólar (US$). Não é preciso mudar nada à mão.
+
 ## [2.13.0] — 2026-12-07
 
 ### Adicionado
@@ -15228,7 +15234,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.1...HEAD
+[2.13.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.0...v2.13.1
 [2.13.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.1...v2.13.0
 [2.12.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.0...v2.12.1
 [2.12.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.11.0...v2.12.0
