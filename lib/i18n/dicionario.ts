@@ -29119,10 +29119,13 @@ export const DICIONARIO: Traducoes = {
     es: "el texto quedó vacío o superó los 1000 caracteres después de completar las variables",
   },
   // Direct no fluxo das automações.
-  "No Instagram, até 3 opções viram botões e de 4 a 10 viram respostas rápidas junto com a lista numerada; rótulo acima de 20 caracteres ou com descrição sai numerado. No Messenger, as opções chegam numeradas (1, 2, 3) e a pessoa responde com o número.":
+  "No Instagram, até 3 opções viram botões e de 4 a 10 viram respostas rápidas junto com a lista numerada; rótulo acima de 20 caracteres ou com descrição sai numerado.":
     {
-      es: "En Instagram, hasta 3 opciones se convierten en botones y de 4 a 10 en respuestas rápidas junto con la lista numerada; una etiqueta de más de 20 caracteres o con descripción sale numerada. En Messenger, las opciones llegan numeradas (1, 2, 3) y la persona responde con el número.",
+      es: "En Instagram, hasta 3 opciones se convierten en botones y de 4 a 10 en respuestas rápidas junto con la lista numerada; una etiqueta de más de 20 caracteres o con descripción sale numerada.",
     },
+  "No Instagram, as opções chegam numeradas (1, 2, 3) e a pessoa responde com o número.": {
+    es: "En Instagram, las opciones llegan numeradas (1, 2, 3) y la persona responde con el número.",
+  },
   "No Instagram, esta mensagem sai pelo Direct de quem comentou.": {
     es: "En Instagram, este mensaje sale por el Direct de quien comentó.",
   },

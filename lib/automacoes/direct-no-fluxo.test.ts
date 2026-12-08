@@ -428,7 +428,8 @@ describe("publicação: no Instagram, Mensagem/Pergunta só depois de esperar a 
     expect(acento[0]!.message).toContain(
       "passa do limite do Instagram (1000 bytes; acento e emoji contam mais de um)",
     );
-    // 990 bytes de corpo + "\n\n1) Moradia\n2) Investimento".
+    // 990 bytes de corpo + "\n\n1) Moradia\n2) Investimento". Conta mesmo com o
+    // Direct oficial desenhando botões: o recuo e as respostas rápidas levam o numerado.
     const comOpcoes = {
       ...MSG,
       config: {

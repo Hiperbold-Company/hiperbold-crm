@@ -77,19 +77,21 @@ export function codigoDaFalhaDeEnvio(err: ErroDaMeta, plataforma?: PlataformaMet
 
 /**
  * A Meta recusou as OPÇÕES (botões ou respostas rápidas), e não a mensagem?
- * Só então o Direct reenvia, na hora e uma vez, o texto numerado. 4xx de
- * parâmetro (código 100 ou mensagem que fala do anexo, do modelo, do botão ou
- * das respostas rápidas) e que o mapa de falhas não reconhece como outra
- * coisa: token, acesso desligado, conta não profissional, janela de 24h,
- * pessoa indisponível e limite de chamadas seguem o tratamento de sempre —
- * reenviar ali só repetiria a recusa. Rede (`status` nulo) e 5xx nunca: a
+ * Só então o Direct reenvia, na hora e uma vez, o texto numerado. 4xx cuja
+ * mensagem cita o que só a forma com opções leva — anexo, modelo, botão,
+ * postback, payload ou respostas rápidas — e que o mapa de falhas não
+ * reconhece como outra coisa. O código 100 sozinho NÃO basta: ele é o
+ * "parâmetro inválido" genérico da Graph (destinatário inválido inclusive),
+ * e o texto numerado seria recusado do mesmo jeito. Token, acesso desligado,
+ * conta não profissional, janela de 24h, pessoa indisponível e limite de
+ * chamadas seguem o tratamento de sempre — reenviar ali só repetiria a recusa. Rede (`status` nulo) e 5xx nunca: a
  * mensagem pode ter saído.
  */
 export function ehRecusaDasOpcoesNoDirect(err: ErroDaMeta): boolean {
   if (err.status === null || err.status < 400 || err.status >= 500) return false;
   if (ehErroDeLimite(err)) return false;
   if (codigoDaFalhaDeEnvio(err, "instagram") !== "meta_social_send_failed") return false;
-  return err.codigoDaMeta === 100 || /attachment|template|button|postback|payload|quick_?repl|param|message\[/i.test(err.message);
+  return /attachment|template|button|postback|payload|quick_?repl/i.test(err.message);
 }
 
 export const metaSocialAdapter: ChannelAdapter = {

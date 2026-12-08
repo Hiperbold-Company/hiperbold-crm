@@ -162,6 +162,32 @@ describe("Direct com opções: a forma que sai", () => {
     expect(r).toEqual({ externalId: "mid.texto", opcoesComoTexto: true });
   });
 
+  it("botões cujo recuo numerado passaria do teto do Direct: já sai numerado (não parte depois)", () => {
+    // 400 "ã" = 400 caracteres e 800 bytes: com as opções numeradas, ~836 bytes.
+    const corpo = "ã".repeat(400);
+    const numerado = textoComOpcoesNumeradas(corpo, TRES);
+    expect(new TextEncoder().encode(numerado).length).toBeLessThanOrEqual(1000);
+    expect(
+      formaDasOpcoesNoDirect({ plataforma: "instagram", corpo, opcoes: TRES, teto: 1000 }).forma,
+    ).toBe("botoes");
+    // …e com um teto menor que o numerado, nem desenha.
+    expect(
+      formaDasOpcoesNoDirect({ plataforma: "instagram", corpo, opcoes: TRES, teto: 820 }),
+    ).toEqual({
+      forma: "texto",
+      motivo: "texto_longo",
+    });
+    // 500 "ã" = 500 caracteres (cabe nos 640 do modelo) e 1000 bytes: o numerado passa de 1000.
+    expect(
+      formaDasOpcoesNoDirect({
+        plataforma: "instagram",
+        corpo: "ã".repeat(500),
+        opcoes: TRES,
+        teto: 1000,
+      }),
+    ).toEqual({ forma: "texto", motivo: "texto_longo" });
+  });
+
   it("texto acima de 640 caracteres com botões: texto numerado", () => {
     const forma = formaDasOpcoesNoDirect({
       plataforma: "instagram",
@@ -258,11 +284,23 @@ describe("Direct com opções: recusa da Meta", () => {
 
   it("se o texto numerado também for recusado, sobe o erro — sem terceira tentativa", async () => {
     const chamadas = graph([
-      { status: 400, json: { error: { code: 100, message: "(#100) Invalid parameter" } } },
+      { status: 400, json: { error: { code: 100, message: "(#100) Invalid template payload" } } },
       { status: 400, json: { error: { code: 100, message: "(#100) Invalid parameter" } } },
     ]);
     await expect(enviarComOpcoes("Qual o seu interesse?", TRES)).rejects.toThrow();
     expect(chamadas).toHaveLength(2);
+  });
+
+  it("código 100 sem citar a forma com opções (destinatário inválido) NÃO reenvia como texto", async () => {
+    const chamadas = graph([
+      {
+        status: 400,
+        json: { error: { code: 100, message: "(#100) The parameter recipient is invalid" } },
+      },
+      ok("nao-devia"),
+    ]);
+    await expect(enviarComOpcoes("Qual o seu interesse?", TRES)).rejects.toThrow();
+    expect(chamadas).toHaveLength(1);
   });
 
   it("janela de 24h, token, limite, 5xx e rede NÃO reenviam como texto", async () => {

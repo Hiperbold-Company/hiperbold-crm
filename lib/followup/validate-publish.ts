@@ -32,8 +32,6 @@ import type { ModelosDaConta } from './modelos-citados';
 import { recusaDeMotivoForaDoVocabulario } from '../leads/motivo-da-perda';
 import {
   capabilitiesOf,
-  opcoesNativas,
-  PROVIDERS_SOCIAIS,
   TETO_DO_TEXTO_DO_DIRECT_BYTES,
   transportaMensagem,
   type ChannelProvider,
@@ -539,11 +537,11 @@ function validarConversaNoDirect(graph: FlowGraph, errors: PublishValidationErro
       message: GATILHOS_MISTURADOS_NO_INSTAGRAM,
     });
   }
-  // O teto do Direct é em BYTES, com as opções numeradas (o canal intermediado
-  // não desenha botão, e no oficial o recuo para o texto numerado também tem de
-  // caber): a mesma régua do envio (`bytesDoTextoQueSai`). O texto aqui
-  // ainda tem as variáveis cruas; o envio confere de novo depois de preenchê-las.
-  const opcoesNativasNoDirect = PROVIDERS_SOCIAIS.every((p) => opcoesNativas(p));
+  // O teto do Direct é em BYTES e conta SEMPRE as opções numeradas: o canal
+  // intermediado não desenha botão, e no oficial o Messenger, as respostas
+  // rápidas e o recuo na recusa da Meta levam o texto numerado. A mesma régua
+  // do envio (`efeitos/conversa.ts`, `bytesDoTextoQueSai(..., false)`). O texto
+  // aqui ainda tem as variáveis cruas; o envio confere de novo depois de preenchê-las.
   for (const n of [...conversa].sort(byId)) {
     const textos: Array<{ texto: string | undefined; comOpcoes: boolean }> =
       n.type === 'message'
@@ -560,7 +558,7 @@ function validarConversaNoDirect(graph: FlowGraph, errors: PublishValidationErro
     const passou = textos.some(
       ({ texto, comOpcoes }) =>
         typeof texto === 'string' &&
-        bytesDoTextoQueSai(texto.trim(), comOpcoes ? opcoes : undefined, opcoesNativasNoDirect) >
+        bytesDoTextoQueSai(texto.trim(), comOpcoes ? opcoes : undefined, false) >
           TETO_DO_TEXTO_DO_DIRECT_BYTES,
     );
     if (passou) {

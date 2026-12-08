@@ -20,6 +20,9 @@ import {
   type WaitConfig,
 } from "@/lib/followup/graph-schema";
 
+import { opcoesNativas, PROVIDERS_DE_MENSAGEM } from "@/lib/channels/capabilities";
+import { ehCanalDoDirect } from "@/lib/channels/canal-do-direct";
+
 import { WaitForm } from "../WaitForm";
 import { MessageForm } from "./MessageForm";
 import { QuestionForm } from "./QuestionForm";
@@ -404,15 +407,68 @@ describe("Mensagem e Pergunta numa automação que começa por comentário do In
     reply_timeout_ms: 86_400_000,
   } as MessageConfig;
 
-  it("a Mensagem avisa que sai pelo Direct, que a conversa abre quando a pessoa responde e como as opções chegam (botões no Instagram, numeradas no Messenger)", () => {
+  it("a Mensagem avisa que sai pelo Direct, que a conversa abre quando a pessoa responde e que as opções chegam numeradas", () => {
     montar(<MessageForm config={comOpcoes} onChange={vi.fn()} noInstagram />);
     const direct = screen.getByTestId("aviso-do-direct");
     expect(direct).toHaveTextContent("No Instagram, esta mensagem sai pelo Direct de quem comentou.");
     expect(direct).toHaveTextContent("A conversa abre quando a pessoa responde");
     const canal = screen.getByTestId("mensagem-aviso-canal");
-    expect(canal).toHaveTextContent("No Instagram, até 3 opções viram botões e de 4 a 10 viram respostas rápidas");
-    expect(canal).toHaveTextContent("No Messenger, as opções chegam numeradas (1, 2, 3)");
+    // Sem a lista de conexões (ainda carregando), o piso: numerado.
+    expect(canal).toHaveTextContent("No Instagram, as opções chegam numeradas (1, 2, 3)");
     expect(canal).not.toHaveTextContent("WhatsApp");
+    expect(canal).not.toHaveTextContent("Messenger");
+  });
+
+  /** As conexões da organização já na memória, como `useChannelSessions` as lê. */
+  function montarComConexoes(ui: ReactElement, conexoes: Array<Record<string, unknown>>) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["channel-sessions"], {
+      data: conexoes.map((c) => ({
+        waha_session_name: null,
+        display_name: null,
+        phone_number: null,
+        status: "WORKING",
+        status_reason: null,
+        last_health_check_at: null,
+        last_status_change_at: null,
+        daily_message_limit: 0,
+        is_warmup_complete: null,
+        created_at: "2026-12-01T00:00:00Z",
+        ...c,
+      })),
+    });
+    return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  }
+  const DIRECT_OFICIAL = PROVIDERS_DE_MENSAGEM.find((p) => ehCanalDoDirect(p) && opcoesNativas(p))!;
+  const DIRECT_SEM_BOTOES = PROVIDERS_DE_MENSAGEM.find((p) => ehCanalDoDirect(p) && !opcoesNativas(p))!;
+
+  it("com o Direct oficial do Instagram, o aviso diz que as opções viram botões, sem citar o Messenger", () => {
+    montarComConexoes(<MessageForm config={comOpcoes} onChange={vi.fn()} noInstagram />, [
+      { id: "ig", provider: DIRECT_OFICIAL, plataforma: "instagram" },
+      // O Messenger não recebe comentário: não entra na conta.
+      { id: "fb", provider: DIRECT_OFICIAL, plataforma: "messenger" },
+    ]);
+    const canal = screen.getByTestId("mensagem-aviso-canal");
+    expect(canal).toHaveTextContent("No Instagram, até 3 opções viram botões e de 4 a 10 viram respostas rápidas");
+    expect(canal).not.toHaveTextContent("Messenger");
+    expect(canal).not.toHaveTextContent("chegam numeradas");
+  });
+
+  it("com o Direct intermediado (sozinho, misturado ou escolhido no bloco), o aviso segue numerado", () => {
+    const { unmount } = montarComConexoes(<MessageForm config={comOpcoes} onChange={vi.fn()} noInstagram />, [
+      { id: "ig", provider: DIRECT_OFICIAL, plataforma: "instagram" },
+      { id: "outro", provider: DIRECT_SEM_BOTOES, plataforma: null },
+    ]);
+    expect(screen.getByTestId("mensagem-aviso-canal")).toHaveTextContent("chegam numeradas (1, 2, 3)");
+    unmount();
+    montarComConexoes(
+      <MessageForm config={{ ...comOpcoes, channel_session_id: "outro" } as MessageConfig} onChange={vi.fn()} noInstagram />,
+      [
+        { id: "ig", provider: DIRECT_OFICIAL, plataforma: "instagram" },
+        { id: "outro", provider: DIRECT_SEM_BOTOES, plataforma: null },
+      ],
+    );
+    expect(screen.getByTestId("mensagem-aviso-canal")).toHaveTextContent("chegam numeradas (1, 2, 3)");
   });
 
   it("a Pergunta também avisa; fora do Instagram nenhum dos dois aviso aparece", () => {

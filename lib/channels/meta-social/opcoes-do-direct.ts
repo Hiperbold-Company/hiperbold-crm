@@ -23,7 +23,8 @@
  *
  * Rótulo acima de 20 caracteres (a lista aceita 24), opção com descrição (o
  * botão não tem onde mostrá-la), corpo acima de 640 caracteres no modelo de
- * botões, texto numerado acima do teto do Direct, ou rótulos que não voltariam
+ * botões, texto numerado (o recuo) acima do teto do Direct em qualquer forma,
+ * ou rótulos que não voltariam
  * para a própria opção: o toque devolve só o título, e o título é casado por
  * `casarRespostaComOpcao`. Rótulos "2" e "1" fariam o toque em "2" escolher a
  * opção 2 pelo número; dois rótulos iguais não casariam. Nesses casos a
@@ -81,6 +82,13 @@ export function formaDasOpcoesNoDirect(input: {
   if (items.some((i) => casarRespostaComOpcao({ texto: i.label }, items) !== i.id))
     return { forma: "texto", motivo: "rotulo_ambiguo" };
 
+  // O texto numerado é o recuo de TODA forma (recusa da Meta) e o próprio
+  // texto das respostas rápidas: se ele não cabe no teto, sairia partido com as
+  // opções no segundo pedaço. Aí nem desenha — vai numerado desde já, como o
+  // envio das automações já garante antes (`efeitos/conversa.ts`).
+  const numerado = textoComOpcoesNumeradas(corpo, opcoes);
+  if (bytes(numerado) > teto) return { forma: "texto", motivo: "texto_longo" };
+
   if (items.length <= MAX_BOTOES_DA_RESPOSTA_PRIVADA) {
     if (!corpo || corpo.length > MAX_TEXTO_COM_BOTOES)
       return { forma: "texto", motivo: "texto_longo" };
@@ -94,8 +102,6 @@ export function formaDasOpcoesNoDirect(input: {
   }
 
   if (items.length > MAX_RESPOSTAS_RAPIDAS) return { forma: "texto", motivo: "opcoes_demais" };
-  const numerado = textoComOpcoesNumeradas(corpo, opcoes);
-  if (bytes(numerado) > teto) return { forma: "texto", motivo: "texto_longo" };
   return {
     forma: "respostas_rapidas",
     message: {
