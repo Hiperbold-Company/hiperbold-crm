@@ -3,10 +3,11 @@
 import { CartaoDaCarteira } from "@/components/contacts/CartaoDaCarteira";
 import { RoteirosDoContato } from "@/components/contacts/RoteirosDoContato";
 import { AcervoSearch } from "./AcervoSearch";
-import { LeadEnrichment } from "./LeadEnrichment";
+import { LeadEnrichment, type DadoDaEmpresaNaTela } from "./LeadEnrichment";
+import { useBuscarDadosDaEmpresa } from "@/hooks/contacts/useBuscarDadosDaEmpresa";
+import type { StatusDoEnriquecimento } from "@/lib/enriquecimento/regras";
 import { AnuncioDoContato, type AnuncioDeOrigem, type AnuncioMaisRecente } from "./AnuncioDoContato";
 import { UltimasComprasDoContato } from "@/components/contacts/UltimasCompras";
-import type { ProspectEnrichment } from "@/lib/prospecting/schema";
 import type { PersonalizacaoProspeccao } from "@/lib/prospecting/personalizar";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { roleAtLeast } from "@/lib/auth/types";
@@ -108,7 +109,7 @@ interface LeadRow {
   field_defs: CustomFieldDef[];
   funil_nome: string | null;
   etapa_nome: string | null;
-  /** Etiquetas do NEGÓCIO (`crm_leads.tags`) — só leitura aqui; ver `EtiquetasDoNegocio`. */
+  /** Etiquetas do NEGÓCIO (`crm_leads.tags`) — não aparecem no painel (moram no contato). */
   tags?: string[] | null;
   stage_id?: string;
   /** As etapas ativas do funil, na ordem do quadro (rota crm-summary). */
@@ -371,8 +372,7 @@ function SemLista({
  *
  * Título e valor já têm casa no dossiê. Quem atende descobre o dado
  * customizado (CPF, plano, endereço) aqui — e tinha de ir no Kanban gravar.
- * As tags do negócio aparecem aqui só para LER (`EtiquetasDoNegocio`); editar
- * continua no dossiê.
+ * As etiquetas são as do contato, no editor do próprio painel.
  */
 /**
  * O banco guarda `open`/`won`/`lost`; a tela mostrava a palavra crua (#943).
@@ -416,28 +416,11 @@ function ondeEstaOLead(l: LeadRow): string {
 const CLASSES_DE_ONDE_ESTA = "line-clamp-2 text-muted-foreground";
 
 /**
- * As tags do NEGÓCIO, só leitura, junto de funil e etapa.
- *
- * O painel mostrava as tags do contato e as da conversa, e as do negócio não
- * apareciam em lugar nenhum da conversa: quem atendia procurava a etiqueta que
- * uma automação ou um fluxo de acompanhamento lê (a condição de etiqueta lê
- * `crm_leads.tags`) e concluía que ela não existia. Sem editor aqui de
- * propósito: três editores de tag no mesmo painel confundem mais do que
- * ajudam, e o do negócio já existe no dossiê.
+ * As tags do NEGÓCIO saíram do painel (parte 2a da unificação das etiquetas no
+ * contato): todo negócio daqui é do contato da conversa, e a etiqueta dele mora
+ * no CONTATO — a mesma caixa que o editor do painel já mostra e edita. Mostrar a
+ * coluna crua do negócio ao lado repetiria a etiqueta ou mostraria a velha.
  */
-function EtiquetasDoNegocio({ tags }: { tags: string[] | null | undefined }) {
-  const t = useT();
-  if (!tags || tags.length === 0) return null;
-  return (
-    <div data-testid="inbox-lead-tags" className="flex flex-wrap items-center gap-1 pt-0.5">
-      <span className="text-2xs text-muted-foreground">{t("Tags do negócio")}:</span>
-      {tags.map((tag) => (
-        <ChipDeEtiqueta key={tag} tag={tag} className="h-4 px-1.5 text-2xs" />
-      ))}
-    </div>
-  );
-}
-
 function InboxLeadEditor({
   leads,
   selecionadoId,
@@ -505,7 +488,6 @@ function InboxLeadEditor({
                       </span>
                     )}
                   </div>
-                  <EtiquetasDoNegocio tags={l.tags} />
                 </button>
               </li>
             );
@@ -527,7 +509,6 @@ function InboxLeadEditor({
           <p className={CLASSES_DE_ONDE_ESTA} title={ondeEstaOLead(ativo)}>
             {ondeEstaOLead(ativo)}
           </p>
-          <EtiquetasDoNegocio tags={ativo.tags} />
         </div>
       ) : null}
       {leads.length === 1 && !rd("negocio-unico") && (
@@ -543,10 +524,11 @@ function InboxLeadEditor({
           <p className={CLASSES_DE_ONDE_ESTA} title={ondeEstaOLead(ativo)}>
             {ondeEstaOLead(ativo)}
           </p>
-          <EtiquetasDoNegocio tags={ativo.tags} />
         </div>
       )}
-      <EtapaDoNegocio key={`etapa-${ativo.id}`} lead={ativo} onMovido={onSalvo} />
+      {/* O funil entra na chave: levar para outro funil mantém o MESMO id, e o
+          seletor de etapa e os campos precisam nascer de novo com o funil novo. */}
+      <EtapaDoNegocio key={`etapa-${ativo.id}-${ativo.pipeline_id}`} lead={ativo} onMovido={onSalvo} />
       {/*
         ABRIR O NEGÓCIO NO QUADRO DO FUNIL (issue #3004).
 
@@ -574,7 +556,7 @@ function InboxLeadEditor({
         onTrocouDeNegocio={onTrocouDeNegocio}
       />
       <CamposDoFunil
-        key={ativo.id}
+        key={`${ativo.id}-${ativo.pipeline_id}`}
         leadId={ativo.id}
         pipelineId={ativo.pipeline_id}
         fieldDefs={ativo.field_defs ?? []}
@@ -657,12 +639,13 @@ function EtapaDoNegocio({ lead, onMovido }: { lead: LeadRow; onMovido: () => voi
  * Nada de transferência é reimplementado aqui: abre o MESMO diálogo do quadro
  * (`components/kanban/MoveToOtherPipelineDialog`, o que `KanbanCardActions`
  * usa), que por sua vez reusa `useMoveLeadToPipeline` / `useDestinosDeFunil` e a
- * rota `POST /api/v1/leads/[id]/clone` — a rota cria o negócio no funil destino
- * (na etapa de entrada escolhida, ou na primeira aberta quando ninguém escolhe,
- * issue #3643) e encerra a origem com o motivo canônico.
+ * rota `POST /api/v1/leads/[id]/mover-para-outro-funil` — o MESMO negócio passa
+ * para o funil destino (na etapa de entrada escolhida, ou na primeira aberta
+ * quando ninguém escolhe, issue #3643), sem clone e sem encerrar nada. Ao
+ * fechar, o resumo é relido e o negócio ativo (mesmo id) aparece no funil novo.
  *
  * O portão é o do Kanban: `negocios.mover` — a MESMA chave de `usePermission`
- * em `KanbanCardActions` e a que `POST /clone` confere no servidor. Aqui a régua
+ * em `KanbanCardActions` e a que a rota confere no servidor. Aqui a régua
  * entra pelo `papelPode` direto (o `usePermission` não sobrevive aos dublês de
  * `useAuth` dos testes do painel); a semântica é idêntica — papel e mapa da
  * organização, mais o atalho do platform admin. Mostrar a ação a quem o servidor
@@ -942,8 +925,8 @@ export function CRMSidePanel({
   // `viewer` ver "Nova tarefa", preencher e levar 403 ao salvar (#2842).
   const podeCriarTarefa = (user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "agent");
   // A MESMA régua do Kanban para "Levar para outro funil": `negocios.mover` é a
-  // chave que `KanbanCardActions` consulta e que `POST /api/v1/leads/[id]/clone`
-  // confere no servidor (levar encerra a origem como perdida). Resolvida pelo
+  // chave que `KanbanCardActions` consulta e que
+  // `POST /api/v1/leads/[id]/mover-para-outro-funil` confere no servidor. Resolvida pelo
   // `papelPode` direto, com a mesma regra de `usePermission` (super-admin fora do
   // suporte passa; senão o papel e o mapa da organização), porque os dublês de
   // `useAuth` dos testes deste painel não expõem `usePermission`.
@@ -969,7 +952,8 @@ export function CRMSidePanel({
   }, [conversation, contactId, desfechoDraft]);
 
 
-  const [enrichment, setEnrichment] = useState<(ProspectEnrichment & { collected_at: string }) | null>(null);
+  const [enrichment, setEnrichment] = useState<DadoDaEmpresaNaTela | null>(null);
+  const [statusDoEnriquecimento, setStatusDoEnriquecimento] = useState<StatusDoEnriquecimento | null>(null);
   const [enrichmentError, setEnrichmentError] = useState(false);
   const [personalizacao, setPersonalizacao] =
     useState<PersonalizacaoProspeccao | null>(null);
@@ -1062,8 +1046,9 @@ export function CRMSidePanel({
       try {
         const r = await apiClient.get<{
           data: {
-            enrichment?: (ProspectEnrichment & { collected_at: string }) | null;
+            enrichment?: DadoDaEmpresaNaTela | null;
             enrichment_error?: boolean;
+            enriquecimento_status?: StatusDoEnriquecimento | null;
             personalizacao?: PersonalizacaoProspeccao | null;
             leads: LeadRow[];
             orders: OrderRow[];
@@ -1079,6 +1064,7 @@ export function CRMSidePanel({
         setSummaryContactId(contactId);
         setEnrichment(r.data.enrichment ?? null);
         setEnrichmentError(r.data.enrichment_error ?? false);
+        setStatusDoEnriquecimento(r.data.enriquecimento_status ?? null);
         setPersonalizacao(r.data.personalizacao ?? null);
         setLeads(r.data.leads);
         // A TROCA DE FUNIL cria um negócio que ESTE painel nunca viu, e o
@@ -1140,6 +1126,12 @@ export function CRMSidePanel({
   // que falhou depois — e escrita que parece ter dado certo é o defeito que
   // esta tela inteira combate.
   const recarregar = useCallback(() => setTentativa((n) => n + 1), []);
+  const busca = useBuscarDadosDaEmpresa({
+    contactId,
+    onSucesso: recarregar,
+    onReler: recarregar,
+    temDado: enrichment !== null,
+  });
 
   /**
    * A troca de funil recarrega pelo MESMO caminho do "Tentar de novo" — este
@@ -1446,19 +1438,28 @@ export function CRMSidePanel({
         <AnuncioDoContato contactId={contactId} origem={anuncios.origem} recente={anuncios.recente} />
       ) : null,
 
-    // Sem dado e sem erro, o bloco some (decisão do Filipe, 03/12): o enriquecimento só existe
-    // para contato vindo da Prospecção, e "Sem dados" em toda conversa do WhatsApp era ruído.
-    // Também NÃO aparece enquanto carrega: o esqueleto surgia e sumia em toda conversa.
-    // O bloco só entra quando a leitura chega com dado ou com erro.
-    "perfil-enriquecido": !erro && !(summaryContactId === contactId && enrichmentError) &&
-      !(summaryContactId === contactId && !contact?.is_anonymized && enrichment) ? null : (
+    // O bloco aparece sempre que o contato não está anonimizado: com dado, com
+    // erro, ou sem nada, com o botão "Buscar dados da empresa". NÃO aparece
+    // enquanto o resumo carrega (o esqueleto surgia e sumia em toda conversa).
+    "perfil-enriquecido":
+      contact?.is_anonymized || !contactId || (!erro && summaryContactId !== contactId) ? null : (
       <>
         <LeadEnrichment
-          data={summaryContactId === contactId && !erro && !contact?.is_anonymized ? enrichment : null}
+          data={summaryContactId === contactId && !erro ? enrichment : null}
           loading={false}
           error={erro || (summaryContactId === contactId && enrichmentError)}
           onRetry={recarregar}
           sobrescritaVocabulario={personalizacao?.vocabulario ?? null}
+          status={summaryContactId === contactId ? statusDoEnriquecimento : null}
+          buscando={busca.buscando}
+          erroDaBusca={busca.erroDaBusca}
+          onBuscar={readonly || !podeCriarTarefa ? undefined : () => void busca.buscar()}
+          onAtualizar={readonly || !podeCriarTarefa ? undefined : () =>
+            // Forçar antes dos 7 dias é só de gerente; os outros pedem a busca comum.
+            void busca.buscar(roleAtLeast(activeOrg?.role, "manager") ? { atualizar: true } : undefined)}
+          podeConfigurarChave={roleAtLeast(activeOrg?.role, "manager")}
+          onPreencherEmpresa={() => setPainelDoContatoEm(chaveDoPainelDoContato)}
+          onde="lateral"
         />
         <Separator />
       </>

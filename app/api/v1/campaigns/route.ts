@@ -8,11 +8,17 @@
  *
  * Paginação: keyset sobre (created_at DESC, id DESC), o mesmo formato de
  * `lead-captures`.
+ *
+ * O POST aceita `Idempotency-Key: <uuid>` (recibo em `idempotency_keys`, via
+ * `lib/api/idempotency.ts`): o assistente da tela repete o pedido quando a
+ * resposta se perde, e sem a chave a repetição criava uma segunda campanha.
  */
 import { randomUUID } from "node:crypto";
 
 import type { NextRequest } from "next/server";
+import { z } from "zod";
 
+import { chaveDaRequisicao, comIdempotencia } from "@/lib/api/idempotency";
 import { fail, ok, falhaInterna } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
@@ -104,6 +110,10 @@ export async function POST(req: NextRequest): Promise<Response> {
     });
   }
   const entrada = parsed.data;
+  const chave = chaveDaRequisicao(req);
+  if (chave !== null && !z.string().uuid().safeParse(chave).success) {
+    return fail("validation_failed", t("Idempotency-Key deve ser um UUID."), 400, { requestId });
+  }
 
   // Client ADMIN na escrita, e não o da sessão: a migration 0375 concede ao
   // papel `authenticated` apenas SELECT (a tela lê; só o servidor escreve), e o
@@ -162,69 +172,118 @@ export async function POST(req: NextRequest): Promise<Response> {
     );
   }
 
-  const { data, error } = await supabase
-    .from("campaigns")
-    .insert({
-      organization_id: org.orgId,
-      name: entrada.name,
-      description: entrada.description ?? null,
-      channel_session_id: entrada.channel_session_id,
-      message_body: conteudo.modo === "template" ? null : (entrada.message_body ?? null),
-      ...conteudo.colunas,
-      base_legal: entrada.base_legal,
-      lia_ref: entrada.lia_ref ?? null,
-      audience_filter: entrada.audience_filter ?? FILTRO_VAZIO,
-      intervalo_segundos: entrada.intervalo_segundos ?? null,
-      intervalo_variacao_segundos: variacao,
-      janela_inicio_hora: entrada.janela_inicio_hora ?? null,
-      janela_fim_hora: entrada.janela_fim_hora ?? null,
-      teto_diario: entrada.teto_diario ?? null,
-      teto_horario: entrada.teto_horario ?? null,
-      velocidade: velocidade.velocidade,
-      split_messages: entrada.split_messages ?? false,
-      pipeline_id: entrada.pipeline_id ?? null,
-      stage_id: entrada.stage_id ?? null,
-      agent_id: entrada.agent_id ?? null,
-      created_by: user.id,
-    })
-    .select(COLUNAS_DA_LISTA)
-    .single();
-  if (error || !data) {
-    return falhaInterna("internal_error", error ?? "campanha_nao_criada", { requestId });
-  }
+  // Só a ESCRITA entra no recibo: as conferências acima são leitura, e uma
+  // recusa delas não pode virar resposta gravada por 24h para a mesma chave.
+  const executar = async (): Promise<{ resposta: Record<string, unknown>; status: number }> => {
+    const { data, error } = await supabase
+      .from("campaigns")
+      .insert({
+        organization_id: org.orgId,
+        name: entrada.name,
+        description: entrada.description ?? null,
+        channel_session_id: entrada.channel_session_id,
+        message_body: conteudo.modo === "template" ? null : (entrada.message_body ?? null),
+        ...conteudo.colunas,
+        base_legal: entrada.base_legal,
+        lia_ref: entrada.lia_ref ?? null,
+        audience_filter: entrada.audience_filter ?? FILTRO_VAZIO,
+        intervalo_segundos: entrada.intervalo_segundos ?? null,
+        intervalo_variacao_segundos: variacao,
+        janela_inicio_hora: entrada.janela_inicio_hora ?? null,
+        janela_fim_hora: entrada.janela_fim_hora ?? null,
+        teto_diario: entrada.teto_diario ?? null,
+        teto_horario: entrada.teto_horario ?? null,
+        velocidade: velocidade.velocidade,
+        split_messages: entrada.split_messages ?? false,
+        pipeline_id: entrada.pipeline_id ?? null,
+        stage_id: entrada.stage_id ?? null,
+        agent_id: entrada.agent_id ?? null,
+        created_by: user.id,
+      })
+      .select(COLUNAS_DA_LISTA)
+      .single();
+    // Lança, e não responde: dentro do recibo de idempotência, lançar LIBERA a
+    // reserva — a retentativa com a mesma chave cria de novo, em vez de 409.
+    if (error || !data) throw new FalhaNaCriacao(error ?? "campanha_nao_criada");
 
-  const criada = data as unknown as { id: string };
-  if ((entrada.channel_session_ids ?? []).length > 0) {
-    // Falha do pool NÃO derruba a criação: a campanha existe e fala pelo número
-    // principal. Devolver erro aqui faria o operador achar que nada foi criado
-    // e criar de novo.
-    try {
-      await gravarPool(supabase, {
-        organizationId: org.orgId,
-        campanhaId: criada.id,
-        principal: entrada.channel_session_id,
-        extras: entrada.channel_session_ids ?? [],
-      });
-    } catch {
-      // O texto real já foi para o log do Supabase; a tela mostra o pool salvo
-      // quando recarrega, que é a fonte da verdade.
+    const criada = data as unknown as { id: string };
+    if ((entrada.channel_session_ids ?? []).length > 0) {
+      // Falha do pool NÃO derruba a criação: a campanha existe e fala pelo número
+      // principal. Devolver erro aqui faria o operador achar que nada foi criado
+      // e criar de novo.
+      try {
+        await gravarPool(supabase, {
+          organizationId: org.orgId,
+          campanhaId: criada.id,
+          principal: entrada.channel_session_id,
+          extras: entrada.channel_session_ids ?? [],
+        });
+      } catch {
+        // O texto real já foi para o log do Supabase; a tela mostra o pool salvo
+        // quando recarrega, que é a fonte da verdade.
+      }
     }
+
+    void audit({
+      action: "campaign.created",
+      actorUserId: user.id,
+      organizationId: org.orgId,
+      resourceType: "campaign",
+      resourceId: criada.id,
+      requestId,
+      metadata: {
+        base_legal: entrada.base_legal,
+        numeros: 1 + (entrada.channel_session_ids ?? []).length,
+        modo: conteudo.modo,
+        ...(conteudo.colunas.provider_template_name ? { modelo: conteudo.colunas.provider_template_name } : {}),
+      },
+    });
+
+    return { resposta: data as unknown as Record<string, unknown>, status: 201 };
+  };
+
+  try {
+    if (chave === null) {
+      const criada = await executar();
+      return ok(criada.resposta, { requestId, status: 201 });
+    }
+    const desfecho = await comIdempotencia<Record<string, unknown>>({
+      // Servidor, não a sessão: `idempotency_keys` não é legível nem gravável por `authenticated`.
+      db: supabase,
+      organizationId: org.orgId,
+      endpoint: "/api/v1/campaigns",
+      chave,
+      ator: `user:${user.id}`,
+      corpo: entrada,
+      executar,
+    });
+    if (desfecho.tipo === "conflito") {
+      return fail(
+        "idempotency_conflict",
+        t("Esta chave de idempotência já foi usada com outro conteúdo."),
+        409,
+        { requestId },
+      );
+    }
+    if (desfecho.tipo === "em_curso") {
+      return fail(
+        "idempotency_in_progress",
+        t("A mesma requisição ainda está em curso. Tente de novo em instantes."),
+        409,
+        { requestId },
+      );
+    }
+    // Replay: a MESMA resposta da primeira execução (e o mesmo 201), sem criar de novo.
+    return ok(desfecho.resposta, { requestId, status: 201 });
+  } catch (erro) {
+    if (erro instanceof FalhaNaCriacao) return falhaInterna("internal_error", erro.causa, { requestId });
+    throw erro;
   }
+}
 
-  void audit({
-    action: "campaign.created",
-    actorUserId: user.id,
-    organizationId: org.orgId,
-    resourceType: "campaign",
-    resourceId: criada.id,
-    requestId,
-    metadata: {
-      base_legal: entrada.base_legal,
-      numeros: 1 + (entrada.channel_session_ids ?? []).length,
-      modo: conteudo.modo,
-      ...(conteudo.colunas.provider_template_name ? { modelo: conteudo.colunas.provider_template_name } : {}),
-    },
-  });
-
-  return ok(data, { requestId, status: 201 });
+/** O insert da campanha falhou — lançado de dentro do recibo para liberar a reserva. */
+class FalhaNaCriacao extends Error {
+  constructor(readonly causa: unknown) {
+    super("campanha_nao_criada");
+  }
 }

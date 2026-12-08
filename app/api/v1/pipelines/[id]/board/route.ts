@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
 import { fail, ok, falhaInterna } from "@/lib/api/wrappers";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { requireRole } from "@/lib/auth/require-role";
 import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
 import {
@@ -45,6 +46,7 @@ import {
 } from "@/lib/kanban/anexos-no-card";
 import { camposDeArquivoDoNegocio } from "@/lib/leads/campos-do-funil";
 import { diasDeRecorte, recortaEncerradosAntigos } from "@/lib/kanban/recorte-de-encerrados";
+import { ocultaLevadosParaOutroFunil } from "@/lib/kanban/levados-para-outro-funil";
 import { anexarTarefasAosNegocios, type LinhaDaTarefaNoQuadro } from "@/lib/kanban/tarefas-no-quadro";
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { createClient } from "@/lib/supabase/server";
@@ -381,7 +383,17 @@ async function withMarcadoresDoContato(
   const contactIds = [
     ...new Set(leadsDoQuadro.map((l) => l.contact_id).filter((c): c is string => !!c)),
   ];
-  if (contactIds.length === 0) return { leads: leadsDoQuadro, error: null };
+  // Sem contato nenhum: a lista efetiva é só a do negócio, normalizada.
+  if (contactIds.length === 0) {
+    return {
+      leads: leadsDoQuadro.map((lead) => ({
+        ...lead,
+        tags: etiquetasEfetivas(null, lead.tags ?? []),
+        tags_do_negocio: lead.tags ?? [],
+      })),
+      error: null,
+    };
+  }
 
   const { data, error } = await buscaEmLotes(contactIds, (lote) =>
     supabase
@@ -396,16 +408,24 @@ async function withMarcadoresDoContato(
   const leads = anexarCargoEEmpresaDoContato(anexarDadosDoContato(leadsDoQuadro, linhas), linhas, cartao);
 
   const porContato = new Map<string, string[]>();
+  // `contact_tags` vai para TODO negócio cujo contato foi lido, mesmo vazio
+  // (parte 2a): o editor do funil grava a lista inteira do contato partindo
+  // dele, e "ausente" precisa querer dizer "não sei", nunca "nenhuma".
   for (const row of linhas) {
-    const tags = row.tags ?? [];
-    if (tags.length > 0) porContato.set(row.id, tags);
+    porContato.set(row.id, row.tags ?? []);
   }
-  if (porContato.size === 0) return { leads, error: null };
 
+  // `tags` vira a lista EFETIVA (contato + negócio, normalizada — migration
+  // 1180); `tags_do_negocio` guarda a coluna crua para quem EDITA a etiqueta
+  // do negócio (o editor grava a lista inteira em `crm_leads.tags`).
   return {
     leads: leads.map((lead) => {
       const contact_tags = lead.contact_id ? porContato.get(lead.contact_id) : undefined;
-      return contact_tags ? { ...lead, contact_tags } : lead;
+      const tags_do_negocio = lead.tags ?? [];
+      const tags = etiquetasEfetivas(contact_tags ?? null, tags_do_negocio);
+      return contact_tags
+        ? { ...lead, tags, tags_do_negocio, contact_tags }
+        : { ...lead, tags, tags_do_negocio };
     }),
     error: null,
   };
@@ -634,11 +654,16 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   // O `?lead=` é o negócio que o link pediu (o dossiê abre por ele): fica mesmo
   // antigo. Ele só é comparado com a lista JÁ filtrada acima, então não traz de
   // volta nada que o filtro de contato pessoal tirou.
+  // A origem que o antigo "levar para outro funil" encerrou como perdida
+  // (`moved_to_another_pipeline`) não aparece nem conta na coluna de Perdido: o
+  // negócio segue vivo no outro funil (decisão de 07/12/2026). Mesma técnica e
+  // mesma exceção do `?lead=` do recorte abaixo; a linha continua no banco.
+  const leadDoLink = req.nextUrl.searchParams.get("lead");
   const leadsDoQuadro = recortaEncerradosAntigos(
-    leadsVisiveis,
+    ocultaLevadosParaOutroFunil(leadsVisiveis, leadDoLink),
     diasDeRecorte((pipeline as Pipeline).settings),
     new Date(),
-    req.nextUrl.searchParams.get("lead"),
+    leadDoLink,
   );
 
   const leadsWithOwner = await withOwnerAgents(

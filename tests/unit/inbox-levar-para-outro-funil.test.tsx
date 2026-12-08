@@ -14,20 +14,21 @@ import { ApiError } from "@/lib/api/types";
  * "Levar para outro funil" lá. Esta fatia traz a MESMA ação para o lead ativo de
  * "Leads recentes", reusando o diálogo do quadro
  * (`components/kanban/MoveToOtherPipelineDialog`) e a rota
- * `POST /api/v1/leads/[id]/clone` — nada de transferência é reimplementado.
+ * `POST /api/v1/leads/[id]/mover-para-outro-funil` — o MESMO negócio muda de
+ * funil (decisão de 07/12/2026); nada de transferência é reimplementado.
  *
  * Estes casos cobrem, um a um, os seis critérios de aceite da issue:
  *  1) a ação aparece no lead ativo, ao lado de "Etapa do funil";
  *  2) o diálogo lista só os funis de destino válidos — o funil atual fica de fora;
- *  3) ao confirmar, o painel recarrega, o negócio NOVO vira o ATIVO e a origem
- *     aparece encerrada;
+ *  3) ao confirmar, o painel recarrega e o MESMO negócio continua ativo, agora no
+ *     funil de destino — sem negócio novo e sem origem encerrada;
  *  4) sem permissão de mover o negócio (viewer), a ação não aparece;
  *  5) o erro da rota vira toast — o mesmo `showApiError` do quadro — e o diálogo
  *     fica aberto para o operador corrigir.
  */
 
 // O portão do Kanban para "Levar para outro funil" é `negocios.mover` (a chave
-// que `POST /clone` confere). O dublê devolve o PAPEL da organização ativa e o
+// que `POST /mover-para-outro-funil` confere). O dublê devolve o PAPEL da organização ativa e o
 // mapa de permissões dela, que é o que a régua resolve; `viewer` nunca tem a
 // chave, e a organização pode tirá-la do atendente.
 const estado = vi.hoisted(() => ({
@@ -204,17 +205,16 @@ describe("painel do inbox — Levar para outro funil", () => {
     expect(get).toHaveBeenCalledWith("/api/v1/leads/l-1/clone");
   });
 
-  it("3. confirmar recarrega o painel: o negócio novo vira o ATIVO e a origem aparece encerrada", async () => {
+  it("3. confirmar recarrega o painel: o MESMO negócio segue ativo, agora no funil de destino", async () => {
     let atual = INICIAL;
     implementarLeituras(() => atual);
     post.mockImplementation(async () => {
-      // A rota cria o negócio no destino e encerra a origem com o motivo canônico.
+      // A rota move o próprio negócio: mesmo id, funil e etapa do destino.
       atual = [
-        lead("l-2", "p-2", "Funil Destino", "Novo", "open"),
-        lead("l-1", "p-1", "Origem", "Perdido", "lost"),
+        lead("l-1", "p-2", "Funil Destino", "Novo", "open"),
         lead("l-0", "p-0", "Outro funil", "Novo", "open"),
       ];
-      return { data: { lead: {}, origem: {} } };
+      return { data: { lead: {} } };
     });
     renderPainel();
     const user = userEvent.setup();
@@ -227,21 +227,21 @@ describe("painel do inbox — Levar para outro funil", () => {
     await user.click(await screen.findByRole("option", { name: "Funil Destino" }));
     await user.click(screen.getByRole("button", { name: "Confirmar" }));
 
-    // Mesma rota do Kanban: o destino vai como `pipeline_id`.
+    // Mesma rota do Kanban: o destino vai como `pipeline_id`, e o /clone não é chamado.
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith("/api/v1/leads/l-1/clone", { pipeline_id: "p-2" }),
+      expect(post).toHaveBeenCalledWith("/api/v1/leads/l-1/mover-para-outro-funil", { pipeline_id: "p-2" }),
     );
+    expect(post.mock.calls.some(([url]) => String(url).endsWith("/clone"))).toBe(false);
     // O painel recarregou o resumo (não usa react-query: invalidação não o alcança).
     await waitFor(() => expect(leiturasDoResumo()).toBeGreaterThan(leiturasAntes));
 
-    const novo = await screen.findByTestId("inbox-lead-l-2");
-    expect(novo.getAttribute("aria-pressed")).toBe("true");
-    expect(novo.textContent).toContain("Funil Destino · Novo");
-    expect(novo.textContent).toContain("Aberto");
-    // A origem segue na lista, agora ENCERRADA.
-    const origem = screen.getByTestId("inbox-lead-l-1");
-    expect(origem.getAttribute("aria-pressed")).toBe("false");
-    expect(origem.textContent).toContain("Perdido");
+    await waitFor(() =>
+      expect(screen.getByTestId("inbox-lead-l-1").textContent).toContain("Funil Destino · Novo"),
+    );
+    const mesmo = screen.getByTestId("inbox-lead-l-1");
+    expect(mesmo.getAttribute("aria-pressed")).toBe("true");
+    expect(mesmo.textContent).toContain("Aberto");
+    expect(screen.queryByText(/Perdido/)).toBeNull();
   });
 
   it("4. sem permissão de mover o negócio, a ação não aparece", async () => {

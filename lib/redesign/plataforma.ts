@@ -46,7 +46,14 @@ export type PecaDaPlataforma =
   | "menu-usuario"
   | "faixa-info"
   // registro abaixo de um formulário da plataforma (ex.: e-mails enviados em /admin/email)
-  | "registro";
+  | "registro"
+  | "cobranca"
+  | "cobranca-aviso"
+  | "cobranca-resumo"
+  | "cobranca-pago-ate"
+  | "cobranca-secao"
+  | "cobranca-pagamento"
+  | "cobranca-campos";
 
 export type MarcaDaPlataforma = (peca: PecaDaPlataforma) => PecaDaPlataforma | undefined;
 

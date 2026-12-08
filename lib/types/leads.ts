@@ -131,6 +131,13 @@ export interface Lead {
   custom_fields: Record<string, unknown>;
   tags: string[];
   /**
+   * Derivado (não é coluna): as etiquetas GRAVADAS no negócio (`crm_leads.tags`),
+   * cruas. No quadro, `tags` é a lista EFETIVA (contato + negócio, migration
+   * 1180); quem EDITA a etiqueta do negócio parte desta, senão gravaria as do
+   * contato dentro do negócio. Ausente fora do quadro: aí `tags` é a coluna.
+   */
+  tags_do_negocio?: string[];
+  /**
    * Derivado (não é coluna): os marcadores do CONTATO deste negócio.
    *
    * O produto tem DUAS caixas de marcador e elas não são a mesma: `tags`, acima,

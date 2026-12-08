@@ -29,6 +29,18 @@ vi.mock("@/lib/auth/require-role", () => ({
   requireRole: async () => ({ ok: true, user: { id: "u-1", idioma: "pt-BR" }, org: { orgId: "org-1", role: "agent" } }),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+// A rota também lê o enriquecimento (`contact_enrichments`, `prospecting_candidates`,
+// `organizations`) pelo client de SERVIÇO. Sem este dublê o `createAdminClient()` real
+// abre rede contra o Supabase da `.env` e a consulta nunca resolve (timeout de 15 s).
+// Aqui o enriquecimento é irrelevante: toda tabela dele responde vazia, sem erro.
+vi.mock("@/lib/supabase/admin", () => {
+  const vazio = { data: null, error: null };
+  const chain: Record<string, unknown> = {};
+  for (const m of ["select", "eq", "is", "not", "order", "limit", "in"]) chain[m] = () => chain;
+  chain.maybeSingle = async () => vazio;
+  chain.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(res);
+  return { createAdminClient: () => ({ from: () => chain }) };
+});
 vi.mock("@/lib/users/nome-do-atendente", () => ({ nomesDosAtendentes: async () => new Map() }));
 
 const ORG = "org-1";
@@ -48,13 +60,14 @@ function bancoFalso(tabelas: Record<string, Linha[]>) {
    * então o `.eq` de `orders` cairia DEPOIS do `.limit` de `crm_leads` e a
    * asserção de ordem falharia sem nenhum defeito no código.
    */
-  const trilhas: Record<string, string[]> = {};
+  const trilhas: Record<string, string[][]> = {};
   const from = (tabela: string) => {
-    const trilha = (trilhas[tabela] ??= []);
+    const trilha: string[] = [];
+    (trilhas[tabela] ??= []).push(trilha);
     let linhas = [...(tabelas[tabela] ?? [])];
     let limite = Infinity;
     const chain = {
-      select: (cols: string) => (selects.push(cols), trilha.push("select"), chain),
+      select: (cols: string) => (selects.push(cols), trilha.push(`select:${cols}`), chain),
       eq: (col: string, val: unknown) => ((linhas = linhas.filter((l) => valor(l, col) === val)), trilha.push("eq"), chain),
       is: (col: string, val: unknown) => ((linhas = linhas.filter((l) => (valor(l, col) ?? null) === val)), chain),
       not: (col: string, _op: string, val: unknown) => ((linhas = linhas.filter((l) => (valor(l, col) ?? null) !== val)), chain),
@@ -122,7 +135,10 @@ describe("crm-summary: leads recentes", () => {
     // funil arquivado para depois do `.limit` faria a rota pedir os 3 mais
     // recentes e SÓ ENTÃO descartar os arquivados: quem tem lead velho em funil
     // arquivado veria a lista encolher em vez de completar.
-    const trilha = banco.trilhas.crm_leads ?? [];
+    // A rota lê `crm_leads` mais de uma vez (também pelo estado do enriquecimento, que pega
+    // os campos do negócio): a trilha que vale é a da consulta dos leads recentes, a do embed.
+    const trilha = (banco.trilhas.crm_leads ?? []).find((t) => t.some((c) => c.includes("crm_pipelines!inner"))) ?? [];
+    expect(trilha.length, "a consulta dos leads recentes não apareceu").toBeGreaterThan(0);
     expect(trilha.lastIndexOf("eq")).toBeLessThan(trilha.indexOf("limit"));
   });
 });

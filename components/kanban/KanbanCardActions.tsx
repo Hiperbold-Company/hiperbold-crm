@@ -215,8 +215,8 @@ export function KanbanCardActions({ lead, pipelineId, etapas, onMoverPara }: Kan
           )}
           {/*
             `podeMover` É `usePermission("negocios.mover")` — a MESMA
-            permissão que `POST /api/v1/leads/[id]/clone` confere no servidor
-            (levar encerra a origem como perdida, o efeito do `/lose`).
+            permissão que `POST /api/v1/leads/[id]/mover-para-outro-funil` confere no servidor
+            (levar move o MESMO negócio para o outro funil, sem encerrar nada).
             Mostrar o item a quem o servidor recusaria seria prometer o que
             não se cumpre.
           */}

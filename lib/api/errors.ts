@@ -47,6 +47,16 @@ export const ApiErrorCodes = {
   // Platform admin `support_readonly` tentando ESCREVER (`requirePlatformAdminEscrita`).
   forbidden_scope: "forbidden_scope",
   lgpd_anonymization_irreversible: "lgpd_anonymization_irreversible",
+  // Enriquecimento de contatos (POST /api/v1/contacts/:id/enriquecimento, migration 1150):
+  // 429 limite da organização (200/dia) ou do contato (7 dias, `proxima_busca_em` em details),
+  // 422 sem como buscar ou nada encontrado (`motivo` em details), 409 busca em andamento,
+  // 502 provedor ou site falhou.
+  enrichment_limite_org: "enrichment_limite_org",
+  enrichment_limite_hora: "enrichment_limite_hora",
+  enrichment_limite_contato: "enrichment_limite_contato",
+  enrichment_sem_dados: "enrichment_sem_dados",
+  enrichment_em_andamento: "enrichment_em_andamento",
+  enrichment_falhou: "enrichment_falhou",
 
   // 404
   not_found: "not_found",
@@ -387,6 +397,11 @@ export const ApiErrorCodes = {
   campanha_modelo_variaveis: "campanha_modelo_variaveis", // 422: variável sem origem, ou origem que não serve
   // Migration 0711: envio rápido (rajada) só pelo número oficial, com modelo aprovado.
   campanha_velocidade_do_canal: "campanha_velocidade_do_canal", // 422: envio rápido pedido num número por QR
+  // "Enviar um teste para mim" (parte B da campanha): o destino é o WhatsApp do
+  // perfil de quem clicou, nesta organização — nunca um número do corpo.
+  perfil_sem_whatsapp: "perfil_sem_whatsapp", // 422: quem clicou não cadastrou o WhatsApp nesta organização
+  numero_desconectado: "numero_desconectado", // 409: o número da campanha está arquivado, pausado ou fora de WORKING
+  teste_falhou: "teste_falhou", // 422: o teste para mim não saiu (modelo sem dado, ritmo do número, recusa do canal)
 
   // 500 / upstream
   internal_error: "internal_error",

@@ -147,6 +147,11 @@ type Decisao =
  */
 const DECISOES: Record<string, Decisao> = {
   // ── redigir na função única ───────────────────────────────────────────────
+  contact_enrichments: {
+    decidida: "redigir",
+    caminho: "cascata",
+    razao: "Migration 1150: dados públicos da empresa do contato (Buscar dados da empresa); a cascata APAGA a linha do titular — sem o contato, o enriquecimento não tem a quem servir.",
+  },
   contacts: {
     decidida: "redigir",
     caminho: "cascata",

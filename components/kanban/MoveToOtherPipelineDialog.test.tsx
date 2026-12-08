@@ -89,9 +89,8 @@ beforeEach(() => {
   get.mockReset();
   post.mockReset();
   get.mockResolvedValue({ data: { pipelines: DESTINOS } });
-  post.mockResolvedValue({
-    data: { lead: { id: "clone-1" }, origem: { id: LEAD_ID, status: "lost" } },
-  });
+  // A troca move o MESMO negócio: a resposta é ele, já no funil de destino.
+  post.mockResolvedValue({ data: { lead: { id: LEAD_ID, pipeline_id: "p-destino-1" } } });
 });
 
 describe("MoveToOtherPipelineDialog", () => {
@@ -113,7 +112,7 @@ describe("MoveToOtherPipelineDialog", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("sem escolher etapa, o corpo é o de HOJE: só `pipeline_id` (o servidor escolhe a primeira aberta)", async () => {
+  it("sem escolher etapa, o corpo leva só `pipeline_id` (o servidor escolhe a primeira aberta)", async () => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
     renderDialog(onOpenChange);
@@ -122,7 +121,7 @@ describe("MoveToOtherPipelineDialog", () => {
     await user.click(screen.getByRole("button", { name: "Confirmar" }));
 
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith(`/api/v1/leads/${LEAD_ID}/clone`, {
+      expect(post).toHaveBeenCalledWith(`/api/v1/leads/${LEAD_ID}/mover-para-outro-funil`, {
         pipeline_id: "p-destino-1",
       }),
     );
@@ -139,7 +138,7 @@ describe("MoveToOtherPipelineDialog", () => {
     await user.click(screen.getByRole("button", { name: "Confirmar" }));
 
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith(`/api/v1/leads/${LEAD_ID}/clone`, {
+      expect(post).toHaveBeenCalledWith(`/api/v1/leads/${LEAD_ID}/mover-para-outro-funil`, {
         pipeline_id: "p-destino-1",
         stage_id: "s-negociando",
       }),
@@ -179,7 +178,7 @@ describe("MoveToOtherPipelineDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Confirmar" }));
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith(`/api/v1/leads/${LEAD_ID}/clone`, {
+      expect(post).toHaveBeenCalledWith(`/api/v1/leads/${LEAD_ID}/mover-para-outro-funil`, {
         pipeline_id: "p-destino-2",
       }),
     );
@@ -226,6 +225,21 @@ describe("MoveToOtherPipelineDialog", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "Funil de destino" })).toBeNull();
     expect(screen.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+  });
+
+  it("move o MESMO negócio: nunca chama o POST do /clone, e a tela não promete encerrar como perdido", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+
+    expect(screen.getByText(/O mesmo negócio passa para o funil escolhido/)).toBeTruthy();
+    expect(screen.queryByText(/perdido/i)).toBeNull();
+
+    await escolherFunil(user, "Suporte");
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post.mock.calls[0]![0]).toBe(`/api/v1/leads/${LEAD_ID}/mover-para-outro-funil`);
+    expect(post.mock.calls.some(([url]) => String(url).endsWith("/clone"))).toBe(false);
   });
 
   it("cancelar fecha sem chamar a API", async () => {

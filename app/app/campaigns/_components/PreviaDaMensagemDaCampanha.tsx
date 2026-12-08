@@ -15,6 +15,8 @@ import type { ReactNode } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
 import { renderizar } from "@/lib/campanhas/renderizador";
+import { useMarcaDaCampanha } from "@/lib/redesign/campanha";
+import { useRedesign } from "@/lib/redesign/contexto";
 
 /** O fuso do navegador, para a saudação do exemplo. */
 function fusoDoNavegador(): string {
@@ -35,6 +37,60 @@ export function textoDeExemplo(
   return renderizar(texto, { nome: nomeDeExemplo }, { agora, fuso }).texto;
 }
 
+/** Marcas invisíveis em volta de cada variável, para achar no texto pronto o que foi trocado. */
+const ABRE = "\uE000";
+const FECHA = "\uE001";
+const VARIAVEL_NO_TEXTO = /\{\{(?![#/])[^{}]*\}\}/g;
+
+/** Um pedaço do texto de exemplo: `variavel` = saiu da troca de uma `{{variável}}`. */
+export interface PedacoDoExemplo {
+  texto: string;
+  variavel: boolean;
+}
+
+/**
+ * O MESMO texto de `textoDeExemplo`, em pedaços, para o v2 sublinhar o que veio
+ * das variáveis. Não há segunda rotina de troca: o `renderizar` roda sobre o texto
+ * com marcas em volta de cada `{{…}}`. Se a junção dos pedaços não for idêntica ao
+ * texto normal (algum caso que as marcas atrapalhem), devolve `null` e a prévia
+ * mostra o texto inteiro, sem sublinhado.
+ */
+export function pedacosDoExemplo(
+  texto: string,
+  nomeDeExemplo: string,
+  agora: Date = new Date(),
+  fuso: string = fusoDoNavegador(),
+): PedacoDoExemplo[] | null {
+  const normal = textoDeExemplo(texto, nomeDeExemplo, agora, fuso);
+  const marcado = renderizar(texto.replace(VARIAVEL_NO_TEXTO, (v) => ABRE + v + FECHA), { nome: nomeDeExemplo }, { agora, fuso }).texto;
+  const pedacos: PedacoDoExemplo[] = [];
+  let resto = marcado;
+  while (resto.length > 0) {
+    const i = resto.indexOf(ABRE);
+    if (i < 0) {
+      pedacos.push({ texto: resto, variavel: false });
+      break;
+    }
+    const f = resto.indexOf(FECHA, i);
+    if (f < 0) return null;
+    if (i > 0) pedacos.push({ texto: resto.slice(0, i), variavel: false });
+    pedacos.push({ texto: resto.slice(i + 1, f), variavel: true });
+    resto = resto.slice(f + 1);
+  }
+  const junto = pedacos.map((p) => p.texto).join("");
+  if (junto !== normal || junto.includes(ABRE) || junto.includes(FECHA)) return null;
+  return pedacos.filter((p) => p.texto !== "");
+}
+
+/** A hora do balão (só no v2), como num chat: agora, em HH:MM. */
+function horaDoBalao(agora: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(agora);
+  } catch {
+    return "";
+  }
+}
+
 export function PreviaDaMensagemDaCampanha({
   texto = null,
   imagemUrl = null,
@@ -47,14 +103,22 @@ export function PreviaDaMensagemDaCampanha({
   children?: ReactNode;
 }) {
   const t = useT();
+  const rd = useMarcaDaCampanha();
+  const redesign = useRedesign();
   const cru = (texto ?? "").trim();
   const exemplo = cru ? textoDeExemplo(cru, t("Maria Silva")) : "";
+  // Só no v2: o texto em pedaços (sublinhado no que veio das variáveis) e a hora.
+  // Com a chave desligada nada disto entra no DOM.
+  const pedacos = redesign && exemplo ? pedacosDoExemplo(cru, t("Maria Silva")) : null;
 
   return (
-    <div className="space-y-2" data-testid="previa-da-mensagem">
+    <div className="space-y-2" data-testid="previa-da-mensagem" data-rd-campanha={rd("previa")}>
       <p className="text-sm font-medium">{t("Como a pessoa vai ver")}</p>
       <div className="flex justify-end rounded-xl bg-muted/40 p-3">
-        <div className="max-w-[85%] min-w-0 space-y-2 rounded-2xl rounded-br-sm bg-primary/10 p-2 text-sm text-foreground shadow-sm">
+        <div
+          className="max-w-[85%] min-w-0 space-y-2 rounded-2xl rounded-br-sm bg-primary/10 p-2 text-sm text-foreground shadow-sm"
+          data-rd-campanha={rd("previa-balao")}
+        >
           {children ?? (
             <>
               {imagemUrl && (
@@ -68,12 +132,27 @@ export function PreviaDaMensagemDaCampanha({
               )}
               {exemplo ? (
                 <p data-testid="previa-texto" className="px-1 whitespace-pre-wrap wrap-anywhere">
-                  {exemplo}
+                  {pedacos
+                    ? pedacos.map((p, i) =>
+                        p.variavel ? (
+                          <span key={i} data-rd-campanha={rd("previa-variavel")}>
+                            {p.texto}
+                          </span>
+                        ) : (
+                          p.texto
+                        ),
+                      )
+                    : exemplo}
                 </p>
               ) : (
                 <p className="px-1 text-muted-foreground">{t("A mensagem aparece aqui enquanto você escreve.")}</p>
               )}
             </>
+          )}
+          {redesign && !children && (
+            <span data-rd-campanha={rd("previa-hora")} suppressHydrationWarning>
+              {horaDoBalao()}
+            </span>
           )}
         </div>
       </div>

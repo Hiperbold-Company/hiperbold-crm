@@ -12,12 +12,15 @@
  */
 import { z } from "zod";
 
+import { recusaPessoalNaEscrita } from "@/app/api/v1/leads/_handler";
 import { audit } from "@/lib/audit";
 import { conversationTagSchema } from "@/lib/schemas/messaging";
 import {
+  AVISO_DE_REMOCAO_RECUSADA,
   aplicarEtiquetas,
   avisosDaRegua,
   decidirEtiquetasDaIa,
+  separarRemocaoDaIa,
   sugerirEtiquetasDaIa,
 } from "@/lib/tags/aplicar-etiquetas";
 import { getQueueStatus } from "@/lib/routing/queue";
@@ -182,7 +185,9 @@ export const crmManageTags: McpToolDefinition<typeof tagsInputShape> = {
     "(lowercase, trim, ≤40 chars cada, ≤20 no total). Informe ao menos um de add/remove. " +
     "Recusa alvo de outra org. Para agente de IA: só etiquetas do vocabulário (crm_list_tags); " +
     "as marcadas ia_aplica entram direto, as demais viram SUGESTÃO para a equipe aprovar " +
-    "(o retorno separa aplicadas, sugeridas e recusadas — não diga ao cliente que marcou o que só foi sugerido).",
+    "(o retorno separa aplicadas, sugeridas e recusadas — não diga ao cliente que marcou o que só foi sugerido). " +
+    "Remover, para agente de IA: só as marcadas ia_aplica; as demais voltam em remocoes_recusadas " +
+    "(a etiqueta mora no contato e vale para todos os negócios dele — não diga ao cliente que tirou).",
   inputSchema: tagsInputShape,
   category: "write",
   requiresRole: "agent",
@@ -192,6 +197,27 @@ export const crmManageTags: McpToolDefinition<typeof tagsInputShape> = {
     const removeTags = [...new Set((input.remove ?? []).map((t) => conversationTagSchema.parse(t)))];
     if (addTags.length === 0 && removeTags.length === 0) {
       throw new Error("informe ao menos uma tag em add ou remove");
+    }
+
+    // Contato PESSOAL (spec 21) sai da operação: nenhuma etiqueta nele, nem
+    // pelo negócio dele — a mesma recusa 403 do PATCH do negócio e do contato.
+    if (input.target_kind !== "conversation") {
+      let contatoDoAlvo: string | null = input.target_kind === "contact" ? input.target_id : null;
+      if (input.target_kind === "lead") {
+        const { data: negocio, error: negocioErr } = await ctx.supabase
+          .from("crm_leads")
+          .select("contact_id")
+          .eq("id", input.target_id)
+          .eq("organization_id", ctx.organizationId)
+          .maybeSingle();
+        if (negocioErr) throw new Error(negocioErr.message);
+        contatoDoAlvo = (negocio as { contact_id?: string | null } | null)?.contact_id ?? null;
+      }
+      await recusaPessoalNaEscrita(
+        ctx.supabase,
+        { organization_id: ctx.organizationId, actor: ctx.actor, requestId: ctx.requestId },
+        contatoDoAlvo,
+      );
     }
 
     const base = {
@@ -205,11 +231,27 @@ export const crmManageTags: McpToolDefinition<typeof tagsInputShape> = {
       via: "mcp" as const,
     };
 
-    // Pessoa e token de integração (n8n) aplicam como sempre; remover segue
-    // direto para todo mundo, IA inclusive (a régua da 1046 fala só de pôr).
-    if (ctx.actor.type !== "ai_agent" || addTags.length === 0) {
+    // Pessoa e token de integração (n8n) aplicam e removem como sempre.
+    if (ctx.actor.type !== "ai_agent") {
       const { tags } = await aplicarEtiquetas({ ...base, adicionar: addTags, remover: removeTags });
       return { target_kind: input.target_kind, target_id: input.target_id, tags };
+    }
+
+    // ── AGENTE DE IA — remover: só as marcadas "IA aplica sozinha" ─────────
+    // A etiqueta mora no contato: tirar tira de todos os negócios da pessoa.
+    // Com a régua ativa, a IA não desfaz o que a equipe marcou; o resto volta
+    // como recusado, com aviso (não há fila de sugestão de remoção).
+    const remocao = await separarRemocaoDaIa(ctx.supabase, ctx.organizationId, removeTags);
+    const remocaoRecusada =
+      remocao.recusadas.length > 0
+        ? { remocoes_recusadas: remocao.recusadas, aviso_remocao: AVISO_DE_REMOCAO_RECUSADA }
+        : {};
+    if (addTags.length === 0) {
+      if (remocao.remover.length === 0) {
+        return { target_kind: input.target_kind, target_id: input.target_id, removidas: [], ...remocaoRecusada };
+      }
+      const { tags } = await aplicarEtiquetas({ ...base, adicionar: [], remover: remocao.remover });
+      return { target_kind: input.target_kind, target_id: input.target_id, tags, ...remocaoRecusada };
     }
 
     // ── AGENTE DE IA (migration 1046) ──────────────────────────────────────
@@ -218,14 +260,14 @@ export const crmManageTags: McpToolDefinition<typeof tagsInputShape> = {
     // Empresa no visual antigo (ou imagem antes da migration): aplica como antes.
     const decisao = await decidirEtiquetasDaIa(ctx.supabase, ctx.organizationId, addTags);
     if (!decisao.ativa) {
-      const { tags } = await aplicarEtiquetas({ ...base, adicionar: addTags, remover: removeTags });
-      return { target_kind: input.target_kind, target_id: input.target_id, tags };
+      const { tags } = await aplicarEtiquetas({ ...base, adicionar: addTags, remover: remocao.remover });
+      return { target_kind: input.target_kind, target_id: input.target_id, tags, ...remocaoRecusada };
     }
     const { aplicar, sugerir, recusar } = decisao;
 
     let tags: string[] | null = null;
-    if (aplicar.length > 0 || removeTags.length > 0) {
-      tags = (await aplicarEtiquetas({ ...base, adicionar: aplicar, remover: removeTags })).tags;
+    if (aplicar.length > 0 || remocao.remover.length > 0) {
+      tags = (await aplicarEtiquetas({ ...base, adicionar: aplicar, remover: remocao.remover })).tags;
     }
     const s = await sugerirEtiquetasDaIa({ ...base, tags: sugerir });
     if (s.tags) tags = s.tags;
@@ -239,6 +281,7 @@ export const crmManageTags: McpToolDefinition<typeof tagsInputShape> = {
       recusadas: recusar,
       ...(s.recusadasPelaEquipe.length > 0 ? { recusadas_pela_equipe: s.recusadasPelaEquipe } : {}),
       ...avisosDaRegua({ sugeridas: s.sugeridas, recusadas: recusar, recusadasPelaEquipe: s.recusadasPelaEquipe }),
+      ...remocaoRecusada,
     };
   },
 };

@@ -7203,6 +7203,11 @@ export type Database = {
           modo: string | null;
           organization_id: string;
           pagamento_inicial_pendente: boolean;
+          pagamento_manual_confirmado_em: string | null;
+          pagamento_manual_em: string | null;
+          pagamento_manual_por: string | null;
+          pagamento_manual_referencia: string | null;
+          pagamento_manual_valor_cents: number | null;
           periodo_pago_desde: string | null;
           plano_agendado_id: string | null;
           plano_id: string;
@@ -7240,6 +7245,11 @@ export type Database = {
           modo?: string | null;
           organization_id: string;
           pagamento_inicial_pendente?: boolean;
+          pagamento_manual_confirmado_em?: string | null;
+          pagamento_manual_em?: string | null;
+          pagamento_manual_por?: string | null;
+          pagamento_manual_referencia?: string | null;
+          pagamento_manual_valor_cents?: number | null;
           periodo_pago_desde?: string | null;
           plano_agendado_id?: string | null;
           plano_id: string;
@@ -7276,6 +7286,11 @@ export type Database = {
           modo?: string | null;
           organization_id?: string;
           pagamento_inicial_pendente?: boolean;
+          pagamento_manual_confirmado_em?: string | null;
+          pagamento_manual_em?: string | null;
+          pagamento_manual_por?: string | null;
+          pagamento_manual_referencia?: string | null;
+          pagamento_manual_valor_cents?: number | null;
           periodo_pago_desde?: string | null;
           plano_agendado_id?: string | null;
           plano_id?: string;
@@ -7784,6 +7799,64 @@ export type Database = {
             columns: ["proposed_by_agent_id"];
             isOneToOne: false;
             referencedRelation: "ai_agents";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      contact_enrichments: {
+        Row: {
+          coletado_em: string;
+          contact_id: string;
+          created_at: string;
+          custo_tokens: number;
+          dados: NonNullable<Json>;
+          fonte: string;
+          id: string;
+          organization_id: string;
+          provedor: string | null;
+          tentativa_em: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          coletado_em?: string;
+          contact_id: string;
+          created_at?: string;
+          custo_tokens?: number;
+          dados?: NonNullable<Json>;
+          fonte: string;
+          id?: string;
+          organization_id: string;
+          provedor?: string | null;
+          tentativa_em?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          coletado_em?: string;
+          contact_id?: string;
+          created_at?: string;
+          custo_tokens?: number;
+          dados?: NonNullable<Json>;
+          fonte?: string;
+          id?: string;
+          organization_id?: string;
+          provedor?: string | null;
+          tentativa_em?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "contact_enrichments_contact_id_fkey";
+            columns: ["contact_id"];
+            isOneToOne: false;
+            referencedRelation: "contacts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "contact_enrichments_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
         ];
@@ -9004,8 +9077,9 @@ export type Database = {
           value_cents: number | null;
           webhook_source_id: string | null;
           won_reason: string | null;
+          tags_efetivas: string[] | null;
         };
-        ComputedFields: never;
+        ComputedFields: "tags_efetivas";
         Insert: {
           assigned_at?: string | null;
           closed_at?: string | null;
@@ -13477,12 +13551,14 @@ export type Database = {
       meta_social_fila_de_envio: {
         Row: {
           atualizado_em: string;
+          botoes: Json | null;
           channel_session_id: string;
           comment_id: string;
           criado_em: string;
           enviada_em: string | null;
           erro: string | null;
           id: string;
+          metadados: Json;
           organization_id: string;
           pedido_por: string | null;
           proxima_tentativa_em: string;
@@ -13495,12 +13571,14 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           atualizado_em?: string;
+          botoes?: Json | null;
           channel_session_id: string;
           comment_id: string;
           criado_em?: string;
           enviada_em?: string | null;
           erro?: string | null;
           id?: string;
+          metadados?: Json;
           organization_id: string;
           pedido_por?: string | null;
           proxima_tentativa_em?: string;
@@ -13512,12 +13590,14 @@ export type Database = {
         };
         Update: {
           atualizado_em?: string;
+          botoes?: Json | null;
           channel_session_id?: string;
           comment_id?: string;
           criado_em?: string;
           enviada_em?: string | null;
           erro?: string | null;
           id?: string;
+          metadados?: Json;
           organization_id?: string;
           pedido_por?: string | null;
           proxima_tentativa_em?: string;
@@ -18539,6 +18619,17 @@ export type Database = {
         Args: { p_canal: string; p_modo: string; p_numeros: string[]; p_org: string };
         Returns: number;
       };
+      fn_contact_enrichment_gravar: {
+        Args: {
+          p_contact_id: string;
+          p_custo_tokens: number;
+          p_dados: Json;
+          p_fonte: string;
+          p_organization_id: string;
+          p_provedor: string | null;
+        };
+        Returns: string | null;
+      };
       fn_contar_eventos_manuais_do_funil: {
         Args: { p_organization_id: string; p_pipeline_id: string };
         Returns: {
@@ -18548,6 +18639,10 @@ export type Database = {
       };
       fn_contar_mensagem_ignorada: { Args: { p_org: string }; Returns: undefined };
       fn_contato_adicionar_etiquetas: {
+        Args: { p_contato: string; p_etiquetas: string[]; p_org: string };
+        Returns: Json;
+      };
+      fn_contato_remover_etiquetas: {
         Args: { p_contato: string; p_etiquetas: string[]; p_org: string };
         Returns: Json;
       };
@@ -18777,6 +18872,14 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      fn_demanda_fechar_respondidas_sem_retorno: {
+        Args: { p_horas?: number; p_limite?: number; p_org?: string };
+        Returns: Json;
+      };
+      fn_demanda_respondida_sem_retorno: {
+        Args: { p_corte: string; p_demanda: string };
+        Returns: boolean;
       };
       fn_desempenho_atendimento: {
         Args: {
@@ -19881,6 +19984,15 @@ export type Database = {
       };
       show_limit: { Args: Record<PropertyKey, never>; Returns: number };
       show_trgm: { Args: { "": string }; Returns: string[] };
+      tags_efetivas: {
+        Args: {
+          l: Omit<
+            Database["public"]["Tables"]["crm_leads"]["Row"],
+            Database["public"]["Tables"]["crm_leads"]["ComputedFields"]
+          >;
+        };
+        Returns: string[];
+      };
       tags_do_contato: {
         Args: {
           c: Omit<

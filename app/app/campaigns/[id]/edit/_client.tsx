@@ -28,7 +28,9 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCampanha, useEditarCampanha } from "@/hooks/campanhas/useCampanhas";
 import { useT } from "@/hooks/i18n/useT";
+import { useRedesign } from "@/lib/redesign/contexto";
 
+import { AssistenteDaCampanha } from "../../_components/assistente/AssistenteDaCampanha";
 import {
   camposDaCampanhaSalva,
   corpoDaCampanha,
@@ -42,6 +44,7 @@ export function EditarCampanha({ id, erroDaImagem = false }: { id: string; erroD
   const router = useRouter();
   const campanha = useCampanha(id);
   const editar = useEditarCampanha(id);
+  const redesign = useRedesign();
   // O aviso da imagem que falhou na criação: guardado na primeira pintura, porque
   // tirar o `?erro_imagem` da URL (abaixo) refaz a página com o valor falso.
   const [erroDaImagemAoAbrir] = useState(erroDaImagem);
@@ -91,6 +94,20 @@ export function EditarCampanha({ id, erroDaImagem = false }: { id: string; erroD
   }
 
   const salva = c.media_storage_path ?? null;
+
+  // Com o redesign ligado o rascunho se edita no assistente em passos, numa gaveta.
+  if (redesign) {
+    return (
+      <AssistenteDaCampanha
+        key={c.id}
+        modo="editar"
+        inicial={camposDaCampanhaSalva(c)}
+        campanhaId={id}
+        imagemSalva={salva}
+        onFechar={() => router.push(`/app/campaigns/${id}`)}
+      />
+    );
+  }
 
   async function salvar(campos: CamposDaCampanha, ctx: ContextoAoSalvar) {
     await editar.mutateAsync({

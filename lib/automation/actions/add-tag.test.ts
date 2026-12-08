@@ -42,6 +42,24 @@ function banco(inicial: Record<string, string[]>, falhaDeLeitura = false) {
   const juncoes: Array<{ rpc: string; args: Record<string, unknown> }> = [];
 
   const admin = {
+    // O contato passa pelo módulo do contato (`adicionarEtiquetasAoContato`),
+    // que LÊ a linha antes (guarda do anonimizado, teto de 20) e depois junta
+    // pela mesma `fn_contato_adicionar_etiquetas`, registrada em `juncoes`.
+    from(tabela: string) {
+      const filtros: Record<string, unknown> = {};
+      const q = {
+        select: () => q,
+        eq: (c: string, v: unknown) => ((filtros[c] = v), q),
+        maybeSingle: async () => {
+          const id = String(filtros.id);
+          if (tabela !== "contacts" || filtros.organization_id !== "org-1" || !(id in linhas)) {
+            return { data: null, error: null };
+          }
+          return { data: { id, tags: linhas[id], is_anonymized: false }, error: null };
+        },
+      };
+      return q;
+    },
     async rpc(nome: string, args: Record<string, unknown>) {
       if (nome === "emit_event") {
         eventos.push(args);
@@ -92,8 +110,9 @@ const addTag = () => getAction("add_tag")!;
 describe("add_tag junta com as etiquetas gravadas", () => {
   it("⭐ duas regras do MESMO evento: a segunda não apaga a etiqueta da primeira", async () => {
     const { admin, linhas } = banco({ "lead-1": [] });
-    // A mesma foto para as duas regras, como o motor faz.
-    const foto = { lead: { id: "lead-1", contact_id: "c-1", tags: [] as string[] } };
+    // A mesma foto para as duas regras, como o motor faz. Negócio SEM contato: o
+    // com contato grava no contato (parte 2b, `tests/unit/etiquetas-no-contato-u2b.test.ts`).
+    const foto = { lead: { id: "lead-1", tags: [] as string[] } };
 
     await addTag().execute(ctx(admin, structuredClone(foto), "etiqueta-produto"), {
       tags: ["produto-a"],

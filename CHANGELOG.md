@@ -8,6 +8,84 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.14.0] — 2026-12-08
+
+### Adicionado
+
+- **Na conversa e na ficha do contato, "Buscar dados da empresa" traz site, redes, telefone e um resumo do que a empresa faz** Um clique em "Buscar dados da empresa", na lateral da conversa ou na ficha do contato, procura a empresa pelo domínio do e-mail corporativo ou pelo campo Empresa e mostra o bloco "Sobre a empresa": site, redes sociais, telefone e um resumo curto (o que faz, setor e cidade) escrito pela IA a partir do site público. Quando nada é encontrado, a tela diz isso, e a tentativa fica registrada.
+
+  Só dado de empresa sai do CRM: o domínio do e-mail e o texto do campo Empresa. Nome, e-mail inteiro, telefone e endereço da pessoa nunca vão para a busca, e campo marcado como restrito também não. O mesmo contato só é buscado de novo depois de 7 dias (gerente pode forçar). Há teto de buscas por pessoa e por organização a cada hora e por dia, e a tela mostra em quantos minutos dá para tentar de novo. O resumo conta no consumo de IA da organização.
+
+  LGPD: a exportação de dados do titular passa a incluir o enriquecimento, e a anonimização do contato o apaga. A atualização cria a tabela `contact_enrichments`, sem pedir nenhuma ação.
+
+- **Agendar campanha e enviar um teste para mim** No detalhe da campanha pronta para iniciar, o botão "Agendar" escolhe a data e o horário (no fuso da empresa, com pelo menos 15 minutos de antecedência), e a campanha agendada mostra "Agendada para" com a data e o horário (com o ano quando não é o ano corrente). O novo botão "Enviar um teste para mim" manda a mensagem da campanha para o WhatsApp cadastrado de quem clicou, pelo mesmo número da campanha, sem criar contato nem conversa, e mostra o número mascarado. Há um limite de testes por pessoa (por campanha e por hora), contado em janela fixa; passando dele, a tela avisa para esperar antes do próximo. Quem agenda pela API precisa dar pelo menos 15 minutos de antecedência, e o `Idempotency-Key` do POST de campanha, quando mandado, precisa ser um UUID. Não há migration e não é preciso mudar nada à mão.
+
+- **Nova campanha em cinco passos (novo visual)** Com o novo visual ligado, "Nova campanha" e a edição de um rascunho abrem um assistente numa gaveta à direita, em cinco passos: tipo de envio, público, mensagem, quando e ritmo, e revisão. O público pode ser escolhido por etiquetas, por etapa do funil ou por uma lista de contatos escolhidos à mão, com a contagem de quem vai receber atualizada sozinha. O passo da mensagem mostra a prévia e o botão "Enviar um teste para mim" (que salva o rascunho antes). O passo "Quando" permite começar agora ou agendar, mostra a janela de envio do número e a previsão de término. No fim, "Preparar e começar" (ou "Preparar e agendar") prepara a lista e inicia ou agenda a campanha de uma vez. Uma campanha só com contatos escolhidos à mão agora vai só para eles. Com o visual antigo nada muda. Não há migration e não é preciso mudar nada à mão.
+
+- **A ficha do contato mostra os campos personalizados** Na aba "Visão geral" da ficha do contato, logo abaixo dos dados fixos, agora aparece a seção "Campos personalizados do contato", só para leitura, com o valor de cada campo que a organização criou (travessão quando está vazio), formatado conforme o tipo: data, moeda, sim/não, opções pelo nome e links que abrem em outra aba. Campos restritos a administradores continuam invisíveis para os demais papéis, a seção some quando a organização não tem campos do contato, e o botão "Editar" dela abre o mesmo diálogo de edição da ficha.
+
+- **A demanda respondida fecha sozinha depois de 24 h** A demanda da conversa fecha sozinha como resolvida quando a equipe respondeu e o cliente ficou 24 h sem escrever. Conta como resposta da equipe a mensagem enviada por uma pessoa ou por um agente de IA; campanha, automação, aviso do sistema e mensagem enviada por outro sistema pela API não contam. A demanda não fecha se a equipe marcou um próximo passo com data futura, nem quando a última resposta foi da IA e a conversa espera uma pessoa. Se o cliente escrever depois, uma demanda nova é aberta, como já acontecia. O fechamento à mão, com qualquer desfecho, continua disponível, e o registro na linha do tempo diz que o fechamento foi automático. A atualização aplica uma migration no banco e agenda a verificação de hora em hora; não é preciso mudar nada à mão.
+
+- **Escolher as colunas do CSV de contatos** Em Contatos, o botão "Exportar CSV" da seleção agora abre o painel "Escolher colunas para exportar": dá para escolher quais colunas vão para o arquivo e em que ordem, sem o limite de 12 da tela. A lista traz todas as colunas do contato, os campos personalizados da empresa, os UTMs (utm_source, utm_medium, utm_campaign, utm_content e utm_term, do negócio mais recente do contato), os funis e as etapas. O painel já vem marcado com as colunas que estão na tela e lembra a última escolha de cada usuário. Os filtros e a seleção continuam valendo como antes, campos não públicos só saem para o administrador e o CPF só pode ser escolhido por gerente ou administrador. Não é preciso mudar nada na instalação.
+
+- **Na cobrança dos seus clientes, o pagamento recebido por Pix ou transferência pode ser registrado à mão e ativa a assinatura até o fim do período pago** Quem revende sem provedor conectado (Pix direto ou transferência) tinha só o "Dar prazo", que para em 60 dias, não cobre o plano anual e não fica registrado como pagamento. Agora, em Tenants › empresa › card "Cobrança", aparece "Registrar pagamento" com o valor recebido, o dia do pagamento e uma referência opcional. A assinatura fica ativa até o fim do período comprado (um mês ou um ano, conforme o plano), a dívida e os avisos são zerados, e a empresa suspensa por falta de pagamento volta na hora. O card mostra "Pago até" com o dia certo do fim do período.
+
+  Pagar antes do vencimento não perde dia: o período novo começa no vencimento atual. Registrar o mesmo pagamento duas vezes (mesmo dia, valor e referência) não compra um segundo período. Quando o período pago acaba, a régua avisa e suspende como faz com qualquer atraso, com a mesma tolerância. Cada registro guarda quem confirmou e quando, e entra na auditoria como `cobranca.pagamento_registrado`. Com provedor conectado o botão não aparece: quem confirma o pagamento é o provedor.
+
+  Nada muda para quem não usa a cobrança, que segue desligada por padrão. A atualização acrescenta cinco colunas à tabela de assinaturas, sem pedir nenhuma ação.
+
+- **Botões na resposta privada do Instagram** O bloco "Responder em privado" das automações de comentário ganhou o campo "Botões (opcional)": até 3 botões, cada um com até 20 caracteres. O botão de resposta, quando tocado, chega na conversa como mensagem da pessoa com o texto do botão, e a espera seguinte da automação continua como se ela tivesse digitado. O botão de link abre um endereço https. Com botões, a mensagem cabe em 640 caracteres. Os botões dependem de o Instagram aceitá-los na resposta privada, o que a documentação da Meta não descreve: se a Meta recusar, a mesma mensagem sai na hora só com o texto, e o envio fica registrado. Automações sem botões continuam como estavam. A atualização aplica uma migration no banco; não é preciso mudar nada à mão.
+
+### Alterado
+
+- **As etiquetas do contato passam a valer para os negócios dele** Parte 1 de 4 da unificação das etiquetas no contato. Automações, follow-ups, o
+  filtro e as tags do Desempenho, o quadro do funil, a fila de ligação e a leitura de
+  negócios pela API e pelo MCP passam a enxergar, em cada negócio, as etiquetas do
+  contato somadas às do próprio negócio (sem diferenciar maiúsculas). A comparação de
+  etiquetas em regras de automação, de follow-up e na etiqueta de destaque do cartão
+  deixa de diferenciar maiúsculas. Nenhuma etiqueta muda de lugar ainda: quem edita a
+  etiqueta do negócio continua editando a do negócio.
+
+- **Etiquetas passam a ficar no contato** Etiquetas passam a ficar no contato: o negócio mostra as do contato (somadas às
+  que ele já tinha) e toda etiqueta posta a partir de um negócio com contato vai para
+  o contato — pela tela do funil (quadro, lista e dossiê), pelo lote, pelas automações
+  e regras, pelo agente de IA, pelo recadastro por webhook e pelo produto apresentado
+  pelo assistente. Limite de 20 etiquetas por contato; o que não couber é avisado, não
+  some. Negócio sem contato continua com as próprias etiquetas, como antes. Uma mesma
+  etiqueta não inicia a mesma automação duas vezes, e etiqueta vinda de planilha
+  importada não dispara automação nem regra. Contato anonimizado não recebe etiqueta.
+  Na automação, "Alterar campo" em Negócio › Tags num negócio com contato só
+  acrescenta: "Substituir" acrescenta as etiquetas listadas e "Limpar" limpa só as
+  etiquetas próprias do negócio, sem tirar as do contato. O agente de IA só tira
+  etiquetas marcadas "IA aplica sozinha"; as demais ele não remove.
+
+- **Levar para outro funil move o mesmo negócio, sem criar cópia** Levar um negócio para outro funil — pelo card do quadro, pela seleção em lote, pelo
+  painel da conversa no Inbox, pela automação "Criar ou mover negócio" ou pelo roteador de
+  intenção da IA — agora move o próprio negócio para o funil escolhido, com o
+  histórico, os campos e as conversas, do mesmo jeito que o bloco "Mover negócio" das
+  automações já fazia. Antes, o sistema criava uma cópia no funil de destino e encerrava o
+  original como perdido, com o motivo "Levado para outro funil". A troca aparece na linha do
+  tempo do negócio.
+
+  Só negócio aberto pode ser levado, e valem os campos obrigatórios da etapa de destino. Quando
+  a automação ou o roteador não conseguem levar o negócio, ele fica onde estava: a automação
+  mostra o motivo na aba Atividade e o roteador abre um aviso na Central. Nas trocas automáticas (automação e
+  roteador), o funil de destino deixa de receber o evento "negócio criado" e a origem deixa
+  de receber o "negócio perdido": follow-ups disparados por negócio criado, notificações push
+  e webhooks de saída desses dois eventos não disparam mais para essas trocas. Os follow-ups
+  por etapa armam e cancelam pela troca de etapa (`lead.stage_changed`), e o "perdido" falso
+  deixa de acionar cadências de perda.
+
+  O motivo de perda "Levado para outro funil" é reservado à troca de funil: ele não pode mais
+  ser escolhido ao perder um negócio, nem pela API.
+
+  O quadro deixa de mostrar, e de contar na coluna de Perdido, os negócios encerrados com o
+  motivo "Levado para outro funil": os da troca antiga e os que ainda nascem por integração
+  que usa a cópia. Eles continuam guardados, com a
+  linha do tempo, e abrem pelo link do negócio.
+
+  `POST /api/v1/leads/{id}/clone` continua funcionando como antes.
+
 ## [2.13.2] — 2026-12-08
 
 ### Corrigido
@@ -15240,7 +15318,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.2...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.14.0...HEAD
+[2.14.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.2...v2.14.0
 [2.13.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.1...v2.13.2
 [2.13.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.0...v2.13.1
 [2.13.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.1...v2.13.0

@@ -206,6 +206,31 @@ async function mensagemPodeDisparar(
   return true;
 }
 
+/**
+ * UMA escrita de etiqueta, DOIS eventos (parte 2a/2b da unificação das
+ * etiquetas no contato): `contact.tag_added` (com `par_lead_id`) e
+ * `lead.tag_added`, com o mesmo `tag_write_id` e as mesmas `added_tags`. Uma
+ * automação com gatilho de etiqueta no contato E no negócio casaria com os dois
+ * e iniciaria duas vezes pela mesma escrita.
+ *
+ * A decisão sai de UMA linha só, sem estado e sem depender da ordem do dreno:
+ * no evento do CONTATO que tem par, se esta automação também casa com o gêmeo
+ * do negócio (as mesmas etiquetas, alvo `lead`), ela fica para o evento do
+ * negócio — que traz o `lead_id` para os blocos de CRM. Automação só de
+ * contato, ou cujo gatilho de negócio não casa com estas etiquetas, inicia aqui.
+ */
+export function escritaGemeaIniciaPeloNegocio(
+  row: EventRow,
+  fato: FatoDeGatilho,
+  cfg: AutomacaoTriggerConfig,
+): boolean {
+  if (row.event_type !== "contact.tag_added" || fato.tipo !== "tag_added" || fato.alvo !== "contact") return false;
+  const par = row.metadata?.par_lead_id;
+  if (typeof par !== "string" || par === "") return false;
+  const gemeo: FatoDeGatilho = { ...fato, alvo: "lead", lead_id: par, contact_id: null };
+  return cfg.triggers.some((g) => casaGatilho(g, gemeo, false));
+}
+
 export async function aplicarGatilhosDeAutomacao(
   db: GatilhosDb,
   row: EventRow,
@@ -277,6 +302,10 @@ export async function aplicarGatilhosDeAutomacao(
       (f) => f.causado_pela_automacao !== a.id && cfg.triggers.some((g) => casaGatilho(g, f, fonteConfirmada === true)),
     );
     if (!fato) continue;
+    if (escritaGemeaIniciaPeloNegocio(row, fato, cfg)) {
+      resumo.ignoradas++;
+      continue;
+    }
     if (fato.tipo === "instagram_comment" && identidade) {
       // Contato do comentarista: o que o Direct já criou, ou um novo quando um
       // gatilho que casou pede (`create_contact`, ausente = sim). Sem contato e

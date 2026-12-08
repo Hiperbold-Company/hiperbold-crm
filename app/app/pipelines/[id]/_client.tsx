@@ -275,7 +275,9 @@ export function PipelinePageClient({
   // mesmo cuidado de lá: solta no corpo, a conta roda em toda renderização
   // e devolve um array NOVO a cada vez. E esta página re-renderiza a cada tecla
   // da busca (o debounce do FilterBar mexe na query string) e a cada mudança de
-  // seleção de card.
+  // seleção de card. `tags` (a lista efetiva, contato + negócio): desde a parte
+  // 2a o lote grava no CONTATO do negócio que tem contato, então as etiquetas do
+  // contato também precisam aparecer para tirar.
   const tagsDoQuadro = useMemo(
     () => [...new Set((data?.leads ?? []).flatMap((l) => l.tags))].sort(),
     [data?.leads],

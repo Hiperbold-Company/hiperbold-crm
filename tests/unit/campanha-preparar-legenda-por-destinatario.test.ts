@@ -22,7 +22,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/lib/campanhas/consulta-de-audiencia", async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  buscarCandidatos: async () => ({ candidatos: h.candidatos, truncado: false }),
+  // `excluidos`: a parte B devolve os excluídos à mão já seguindo a mescla.
+  buscarCandidatos: async () => ({ candidatos: h.candidatos, truncado: false, excluidos: new Set<string>() }),
   contatosJaEmCampanha: async () => new Set<string>(),
   contatosQueRecusaramMarketingNaPlataforma: async () => new Set<string>(),
 }));

@@ -1,5 +1,6 @@
 import type { VariaveisDoModelo } from "@/lib/channels/meta/variaveis-do-fluxo";
 import { instanteDoBanco } from "@/lib/tempo/agora";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import type { JobClaim } from "@/lib/agent-engine/queue/claim";
 import { negocioDaExecucao } from "@/lib/automacoes/fatos";
 import { motivoDoNegocioPerdido } from "@/lib/leads/motivo-da-perda";
@@ -2002,7 +2003,7 @@ export function createSupabaseAdminClient(
           .order("updated_at", { ascending: false })
           .limit(1)
           .maybeSingle(),
-        admin.from("contacts").select("name").eq("organization_id", orgId).eq("id", contactId).maybeSingle(),
+        admin.from("contacts").select("name, tags").eq("organization_id", orgId).eq("id", contactId).maybeSingle(),
       ]);
       if (leadErr) throw new Error(leadErr.message);
       if (contactErr) throw new Error(contactErr.message);
@@ -2015,7 +2016,12 @@ export function createSupabaseAdminClient(
         // O motivo vem da MESMA linha que a etapa, e só vale com o negócio PERDIDO (reabrir não
         // limpa a coluna): «motivo é X» nunca casa com negócio aberto.
         lost_reason: await motivoDoNegocioDaExecucao(leadId, lead),
-        tags: lead?.tags ?? [],
+        // Etiquetas EFETIVAS (contato + negócio, normalizadas — migration 1180).
+        // Sem negócio, as do contato: a etiqueta mora no contato.
+        tags: etiquetasEfetivas(
+          (contact as { tags?: string[] | null } | null)?.tags ?? null,
+          (lead as { tags?: string[] | null } | null)?.tags ?? null,
+        ),
         contact_name: contact?.name ?? null,
         custom_fields: custom,
       };

@@ -264,28 +264,28 @@ test.describe("Lote 12 — #936 a troca de funil", () => {
     await janela.getByRole("button", { name: "Confirmar" }).click();
     await expect(janela).toBeHidden({ timeout: 30_000 });
 
-    // Efeito no BANCO: a origem fechou como perdida e o clone nasceu no destino.
+    // Efeito no BANCO: o MESMO negócio mudou de funil (decisão de 07/12/2026) —
+    // continua aberto, na primeira etapa aberta do destino, e nenhum outro nasceu.
     await expect
       .poll(
         async () => {
           const { data } = await admin
             .from("crm_leads")
-            .select("status")
+            .select("status, pipeline_id, stage_id")
             .eq("id", pelaTela)
             .single();
-          return (data as { status: string } | null)?.status;
+          return data as { status: string; pipeline_id: string; stage_id: string } | null;
         },
         { timeout: 30_000 },
       )
-      .toBe("lost");
-    const { data: clones } = await admin
+      .toEqual({ status: "open", pipeline_id: destinoId, stage_id: etapaDestino });
+    const { data: comOTitulo } = await admin
       .from("crm_leads")
-      .select("id, stage_id")
-      .eq("pipeline_id", destinoId)
+      .select("id, pipeline_id")
+      .eq("organization_id", c.org_id)
       .eq("title", titulo);
-    registra(`#1578 · clone pelo botão = ${JSON.stringify(clones)}`);
-    expect(clones, "exatamente UM negócio novo no destino").toHaveLength(1);
-    expect((clones as { stage_id: string }[])[0]!.stage_id).toBe(etapaDestino);
+    registra(`#1578 · negócio pelo botão = ${JSON.stringify(comOTitulo)}`);
+    expect(comOTitulo, "um negócio só: o mesmo, sem cópia").toEqual([{ id: pelaTela, pipeline_id: destinoId }]);
 
     // Efeito na TELA do destino: o card está lá.
     await page.goto(`/app/pipelines/${destinoId}`);

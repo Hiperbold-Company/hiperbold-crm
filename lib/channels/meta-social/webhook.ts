@@ -29,8 +29,12 @@ export function assinaturaMetaSocialConfere(
   return confere;
 }
 
-/** Campos de `changes[]` cujo `value` é um item de mensagem (ou de leitura). */
-const CAMPOS_DE_MENSAGEM_EM_CHANGES: ReadonlySet<unknown> = new Set(["messages", "messaging_seen"]);
+/**
+ * Campos de `changes[]` cujo `value` é um item de mensagem (ou de leitura, ou
+ * de toque em botão). `messaging_postbacks` em `changes[]` é NÃO CONFIRMADO NA
+ * DOC, como os outros dois: o `value` é lido como o item de `messaging[]`.
+ */
+const CAMPOS_DE_MENSAGEM_EM_CHANGES: ReadonlySet<unknown> = new Set(["messages", "messaging_seen", "messaging_postbacks"]);
 
 export function plataformaDoObjeto(object: unknown): PlataformaMetaSocial | null {
   if (object === "instagram") return "instagram";
@@ -58,6 +62,12 @@ export type EventoMetaSocial =
       enviadaEm: string | null;
       /** `message.app_id` do eco, quando a Meta manda: quem enviou pela API. */
       appId: string | null;
+      /**
+       * Só quando a mensagem nasceu de um toque em botão: `postback_payload`
+       * (botão do modelo) ou `quick_reply_payload` (resposta rápida). Vai ao
+       * `metadata` da mensagem; o texto é o título do botão, como se digitado.
+       */
+      metadados?: Record<string, string>;
     }
   | {
       tipo: "apagada";
@@ -100,6 +110,7 @@ const itemDeMensagem = z
         is_echo: z.boolean().optional(),
         is_deleted: z.boolean().optional(),
         app_id: z.union([z.string(), z.number()]).optional(),
+        quick_reply: z.object({ payload: z.string().optional() }).loose().optional(),
         attachments: z
           .array(
             z
@@ -110,6 +121,16 @@ const itemDeMensagem = z
               .loose(),
           )
           .optional(),
+      })
+      .loose()
+      .optional(),
+    // Toque num botão do modelo de botões (ou num ice breaker).
+    // https://developers.facebook.com/documentation/instagram-platform/webhooks/examples
+    postback: z
+      .object({
+        mid: z.string().min(1).optional(),
+        title: z.string().optional(),
+        payload: z.string().optional(),
       })
       .loose()
       .optional(),
@@ -164,8 +185,11 @@ function dataDoTimestamp(t: unknown): string | null {
 
 /**
  * Extrai os eventos que interessam: mensagem, mensagem apagada e leitura.
- * Reação e postback são IGNORADOS (não viram erro): a Meta reentrega o que não
- * recebe 2xx.
+ * Toque em botão (postback) do INSTAGRAM vira mensagem de entrada com o título
+ * do botão como texto (é o que a pessoa vê no Direct, como se tivesse digitado):
+ * a espera seguinte da automação acorda igual a uma resposta digitada.
+ * Reação e postback do Messenger são IGNORADOS (não viram erro): a Meta
+ * reentrega o que não recebe 2xx.
  */
 export function lerEventosMetaSocial(envelope: EnvelopeMetaSocial): EventoMetaSocial[] {
   const plataforma = plataformaDoObjeto(envelope.object);
@@ -192,6 +216,11 @@ export function lerEventosMetaSocial(envelope: EnvelopeMetaSocial): EventoMetaSo
     for (const bruto of itens) {
       const lido = itemDeMensagem.safeParse(bruto);
       if (!lido.success) continue;
+      if (!lido.data.message && lido.data.postback) {
+        const e = eventoDoPostback(plataforma, contaId, lido.data);
+        if (e) out.push(e);
+        continue;
+      }
       if (!lido.data.message) {
         // Leitura: quem leu é o cliente (sender), e quem recebe é a conta.
         const r = lido.data.read;
@@ -243,8 +272,48 @@ export function lerEventosMetaSocial(envelope: EnvelopeMetaSocial): EventoMetaSo
         anexos,
         enviadaEm: dataDoTimestamp(lido.data.timestamp),
         appId: m.app_id !== undefined ? String(m.app_id) : null,
+        ...(!eco && m.quick_reply?.payload ? { metadados: { quick_reply_payload: m.quick_reply.payload.slice(0, 1000) } } : {}),
       });
     }
   }
   return out;
+}
+
+/**
+ * O toque num botão "de resposta" vira mensagem de ENTRADA com o título como
+ * texto. Só Instagram (o "Começar" do Messenger fica de fora, como antes).
+ *
+ * O id externo NUNCA é o `postback.mid` puro: a doc o descreve como "ID for
+ * the message sent to your app user", que pode ser o da mensagem com o botão
+ * (a própria resposta privada, já gravada como saída) — reusar daria 23505 e o
+ * toque sumiria como duplicata. `postback:<mid ou remetente>:<timestamp>` é
+ * estável na reentrega e não colide. Sem `mid` nem `timestamp`, não há id
+ * estável: ignorado.
+ */
+function eventoDoPostback(
+  plataforma: PlataformaMetaSocial,
+  contaId: string,
+  item: z.infer<typeof itemDeMensagem>,
+): EventoMetaSocial | null {
+  if (plataforma !== "instagram") return null;
+  const p = item.postback;
+  const clienteId = item.sender?.id;
+  const titulo = p?.title?.trim();
+  if (!p || !titulo || !clienteId || clienteId === contaId || item.recipient?.id !== contaId) return null;
+  const ts = item.timestamp !== undefined && String(item.timestamp) !== "" ? String(item.timestamp) : null;
+  if (!p.mid && !ts) return null;
+  const mid = ts ? `postback:${p.mid ?? clienteId}:${ts}` : `postback:${p.mid}`;
+  return {
+    tipo: "mensagem",
+    plataforma,
+    contaId,
+    clienteId,
+    mid,
+    direcao: "inbound",
+    texto: titulo,
+    anexos: [],
+    enviadaEm: dataDoTimestamp(item.timestamp),
+    appId: null,
+    ...(p.payload ? { metadados: { postback_payload: p.payload.slice(0, 1000) } } : {}),
+  };
 }

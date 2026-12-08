@@ -39,11 +39,8 @@ import {
 } from "@/lib/contacts/cpf-do-contato";
 import { consultaDeContatos, semJuncoes } from "@/lib/contacts/consulta";
 import {
-  FILTRO_TEM_UTM,
-  UTM_LINHAS_POR_PAGINA,
-  SELECT_DE_UTM,
+  lerNegociosComUtm,
   utmsMaisRecentesPorContato,
-  type NegocioComUtm,
 } from "@/lib/contacts/utm-dos-negocios";
 import {
   ERRCODE_CONTATO_COM_NEGOCIO_ABERTO,
@@ -361,19 +358,10 @@ export async function withUtms(
   const contactIds = contacts.map((c) => c.id);
   if (contactIds.length === 0) return { contacts, error: null };
 
-  const { data, error } = await supabase
-    .from("crm_leads")
-    .select(SELECT_DE_UTM)
-    .eq("organization_id", organizationId)
-    .in("contact_id", contactIds)
-    .or(FILTRO_TEM_UTM)
-    // Do mais recente para o mais antigo, com teto explícito: se a página tiver mais negócios com
-    // UTM que o `max_rows` do PostgREST, o corte perde só os mais antigos, nunca o que a coluna mostra.
-    .order("created_at", { ascending: false })
-    .limit(UTM_LINHAS_POR_PAGINA);
-  if (error) return { contacts, error: error.message };
+  const lidos = await lerNegociosComUtm(supabase, organizationId, contactIds);
+  if (lidos.error) return { contacts, error: lidos.error };
 
-  const porContato = utmsMaisRecentesPorContato((data ?? []) as unknown as NegocioComUtm[]);
+  const porContato = utmsMaisRecentesPorContato(lidos.negocios);
   return {
     contacts: contacts.map((c) => ({ ...c, utms: porContato.get(c.id) ?? {} })),
     error: null,

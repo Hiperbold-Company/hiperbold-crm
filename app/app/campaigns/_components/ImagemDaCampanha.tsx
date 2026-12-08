@@ -39,6 +39,8 @@ interface Props {
   /** Sem `campanhaId`: o arquivo escolhido, ainda não enviado. */
   arquivoLocal?: File | null;
   onArquivoLocal?: (arquivo: File | null) => void;
+  /** Travada (passo fechado ou gravando): nem o arrastar-e-soltar escolhe arquivo. */
+  disabled?: boolean;
 }
 
 type CodigoDeErro = "tipo" | "tamanho" | "rede";
@@ -68,6 +70,7 @@ export function ImagemDaCampanha({
   ajudaExtra,
   arquivoLocal = null,
   onArquivoLocal,
+  disabled = false,
 }: Props) {
   const t = useT();
   const rd = useMarcaDaCampanha();
@@ -130,6 +133,7 @@ export function ImagemDaCampanha({
   }, [campanhaId, caminho]);
 
   async function enviar(arquivo: File) {
+    if (disabled) return;
     setErro(null);
     if (!TIPOS.includes(arquivo.type)) return setErro("tipo");
     if (arquivo.size > TETO_BYTES) return setErro("tamanho");
@@ -260,6 +264,7 @@ export function ImagemDaCampanha({
       <div
         data-rd-campanha={rd(erro ? "imagem-erro" : "imagem-vazia")}
         onDragOver={(e) => {
+          if (disabled) return;
           e.preventDefault();
           setSoltando(true);
         }}
@@ -267,6 +272,7 @@ export function ImagemDaCampanha({
         onDrop={(e) => {
           e.preventDefault();
           setSoltando(false);
+          if (disabled) return;
           const arquivo = e.dataTransfer.files?.[0];
           if (arquivo) void enviar(arquivo);
         }}

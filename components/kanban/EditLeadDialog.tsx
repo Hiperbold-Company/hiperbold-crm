@@ -21,13 +21,14 @@ import { useItensDoNegocio } from "@/hooks/leads/useItensDoNegocio";
 import type { Lead } from "@/lib/types/leads";
 import { updateLeadSchema, type UpdateLeadInput } from "@/lib/schemas/leads";
 import { MOEDA_PADRAO, parseReaisToCents, simboloDaMoeda } from "@/lib/money";
-import { ContactTagsEditor } from "@/components/inbox/ContactTagsEditor";
+import { EditorDeEtiquetasDoNegocio } from "@/components/kanban/EditorDeEtiquetasDoNegocio";
 import { lerRecorrenciaDoFormulario } from "@/lib/leads/valor-recorrente";
 import { EcoDoValor } from "./EcoDoValor";
 
 /**
  * As etiquetas do negócio SAÍRAM deste formulário (#2979): quem as edita é o
- * `ContactTagsEditor`, que grava na hora em `crm_leads.tags`. Manter um
+ * `EditorDeEtiquetasDoNegocio`, que grava na hora (no contato, ou no negócio
+ * sem contato). Manter um
  * `tagsRaw` aqui seria pior do que redundância — "Salvar" reenviaria a lista
  * carregada na abertura do diálogo e DESFARIA em silêncio a etiqueta que a
  * pessoa acabou de criar no editor.
@@ -261,21 +262,9 @@ export function EditLeadDialog({ open, onOpenChange, lead, pipelineId }: Props) 
             </div>
           </div>
 
-          <div className="space-y-2">
-            {/* A etiqueta do NEGÓCIO (#2979): o MESMO editor do Inbox, gravando
-                na OUTRA caixa — `crm_leads.tags` por `PATCH /api/v1/leads/{id}`,
-                nunca o perfil do contato (`lib/types/leads.ts`). Ele grava na
-                hora, como no Inbox; por isso este formulário não carrega mais
-                o campo de texto livre que substituía a lista inteira. */}
-            <p className="text-sm font-medium">{t("Tags do negócio")}</p>
-            <ContactTagsEditor
-              entityType="lead"
-              entityId={lead.id}
-              pipelineId={pipelineId}
-              orgId={org?.orgId ?? ""}
-              tags={lead.tags ?? []}
-            />
-          </div>
+          {/* As etiquetas: as do CONTATO quando o negócio tem contato (parte 2a da
+              unificação), as do próprio negócio quando não tem — ver o componente. */}
+          <EditorDeEtiquetasDoNegocio lead={lead} pipelineId={pipelineId} orgId={org?.orgId ?? ""} />
 
           <DialogFooter>
             <Button

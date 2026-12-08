@@ -377,7 +377,9 @@ describe("redesign: onda5 plataforma, CSS escopado pela chave", () => {
     let regras = 0;
     const raiz = postcss.parse(css);
     raiz.walkAtRules((at) => {
-      if (at.name !== "media") out.push(`@${at.name} não é permitido`);
+      // @container entra pelo card de Cobrança v2: a grade dos campos segue a
+      // largura do card, não a da tela. Os seletores de dentro seguem cobrados.
+      if (at.name !== "media" && at.name !== "container") out.push(`@${at.name} não é permitido`);
     });
     raiz.walkRules((r) => {
       regras++;

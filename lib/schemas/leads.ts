@@ -73,6 +73,19 @@ export const cloneLeadSchema = z.object({
 });
 export type CloneLeadInput = z.infer<typeof cloneLeadSchema>;
 
+/**
+ * moverParaOutroFunilSchema → POST /api/v1/leads/[id]/mover-para-outro-funil.
+ *
+ * Levar o MESMO negócio para outro funil (decisão do dono do produto, 07/12/2026):
+ * nada é clonado nem encerrado. `stage_id` é opcional — sem ele a primeira etapa
+ * aberta do funil de destino recebe o negócio, a mesma escolha do `/clone`.
+ */
+export const moverParaOutroFunilSchema = z.object({
+  pipeline_id: z.string().uuid(),
+  stage_id: z.string().uuid().optional(),
+});
+export type MoverParaOutroFunilBody = z.infer<typeof moverParaOutroFunilSchema>;
+
 export const winLeadSchema = z.object({}).passthrough();
 export type WinLeadInput = z.infer<typeof winLeadSchema>;
 
@@ -302,6 +315,15 @@ export const updateLeadSchema = z.object({
     .nullable()
     .optional(),
   tags: tagsDeLeadComTeto.optional(),
+  /**
+   * A DIFERENÇA de etiquetas, no lugar da lista inteira (`tags`): o que pôr e o
+   * que tirar. É o que o editor de etiquetas da tela do negócio manda — num
+   * negócio com contato a etiqueta mora no CONTATO, e a escrita pela rota do
+   * negócio emite o par `lead.tag_added` + `contact.tag_added` (as automações
+   * "Tag adicionada › Negócio" disparam). Exclusiva com `tags` (422 no handler).
+   */
+  tags_adicionar: tagsDeLeadComTeto.optional(),
+  tags_remover: tagsDeLeadComTeto.optional(),
   custom_fields: objetoComTeto.optional(),
 });
 export type UpdateLeadInput = z.infer<typeof updateLeadSchema>;

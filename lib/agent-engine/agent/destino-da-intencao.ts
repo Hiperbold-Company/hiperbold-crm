@@ -6,7 +6,7 @@ import { abreCardAdicionalNoFunil } from "@/lib/leads/abre-card-adicional";
 import { resolveActiveLeadForContact, type LeadCandidate } from "@/lib/leads/active-lead";
 import {
   COLUNAS_DA_ORIGEM,
-  transfereParaOFunil,
+  levaParaOFunil,
   type OrigemDaTransferencia,
 } from "@/lib/leads/transfere-para-o-funil";
 import { abreAvisoDeDestinoRecusado } from "./aviso-de-destino-recusado";
@@ -21,10 +21,11 @@ export type StatusDoDestino =
   /** O card já está no funil destino — nada a fazer, sem retroceder. */
   | "ja_no_destino"
   /**
-   * O contato JÁ tem outro negócio aberto no funil destino: transferir criaria
-   * o segundo card do mesmo cliente no mesmo funil. Não se move nada.
+   * O contato JÁ tem outro negócio aberto no funil destino: levar o de entrada
+   * poria o segundo card do mesmo cliente no mesmo funil. Não se move nada.
    */
   | "destino_ocupado"
+  /** O MESMO negócio foi levado para o funil destino (`movidoId` = `origemId`). */
   | "transferido"
   /**
    * O contato já tem card num OUTRO funil de produto (e nenhum no de entrada):
@@ -44,13 +45,19 @@ export type StatusDoDestino =
    * justamente o que o ramo de "cliente que já comprou" lê (#2799).
    */
   | "contato_bloqueado"
-  /** A transferência recusou (`stage_pipeline_mismatch`, etapa, etc.). */
+  /** A troca recusou (negócio não aberto, etapa, campos obrigatórios do destino, etc.). */
   | "recusado";
 
 export interface ResultadoDoDestino {
   status: StatusDoDestino;
   error?: string;
   origemId?: string;
+  /**
+   * `transferido`: o id do negócio levado — o MESMO de `origemId`, porque a
+   * troca de funil move o negócio em vez de cloná-lo (07/12/2026).
+   */
+  movidoId?: string;
+  /** `card_adicional`: o card NOVO aberto no destino (o de origem segue vivo). */
   cloneId?: string;
 }
 
@@ -98,11 +105,9 @@ export async function funisDeProdutoDoRoteador(
  * Leva o card do contato para o funil que a intenção do roteador declarou (#2155).
  *
  * O roteador escolhia o AGENTE e o card ficava no funil de entrada: o agente do
- * produto não escrevia nele. Quando o card está num funil de ENTRADA, o destino é
- * aplicado com a MESMA transferência das regras de automação
- * (`transfereParaOFunil`: clona no destino e encerra a origem como
- * transferência) — duas implementações de "trocar de funil" divergiriam na
- * primeira mudança de uma delas.
+ * produto não escrevia nele. Quando o card está num funil de ENTRADA, o MESMO
+ * negócio é levado para o destino (`levaParaOFunil`, a mesma troca da tela e das
+ * regras de automação — decisão de 07/12/2026: nada é clonado nem encerrado).
  *
  * Quando o contato só tem card em funis de PRODUTO (ou nenhum aberto, mas um
  * ganho em outro produto), nada é transferido: o destino ganha um card a mais
@@ -116,10 +121,10 @@ export async function funisDeProdutoDoRoteador(
  * ganha card novo) — o que este caminho pode causar de visível ao cliente final
  * é mover ou abrir o card errado.
  *
- * A QUINTA — `recusado`, quando a transferência é barrada (a régua de campos
- * obrigatórios do destino, entre outras) — NÃO é silenciosa desde o #2297: ela
- * abre um aviso na Central apontando para o negócio de origem, que continua
- * aberto. Silenciar uma recusa é diferente de não mover nada: aqui o card não
+ * A SÉTIMA — `recusado`, quando a troca é barrada (negócio que deixou de estar
+ * aberto, etapa de fechamento, a régua de campos obrigatórios da etapa de
+ * DESTINO, entre outras) — NÃO é silenciosa desde o #2297: ela abre um aviso na
+ * Central apontando para o negócio, que continua aberto no funil de origem. Silenciar uma recusa é diferente de não mover nada: aqui o card não
  * foi para onde a intenção mandou, e alguém precisa saber.
  */
 export async function aplicaDestinoDaIntencao(
@@ -184,7 +189,12 @@ export async function aplicaDestinoDaIntencao(
   const origem = emEntrada.find((linha) => linha.id === alvo.leadId);
   if (origem === undefined) return { status: "sem_negocio" };
 
-  const transferencia = await transfereParaOFunil(
+  // `levaParaOFunil` devolve TODA recusa de negócio como `{ ok: false }` — a
+  // troca é uma RPC só, então recusa sempre quer dizer "nada mudou", e o aviso
+  // da Central pode nascer para qualquer uma (antes, só a régua de campos era
+  // capturada: o clone podia já existir quando as outras lançavam). Teto do
+  // plano e falha de banco ainda lançam e caem no `catch` de `inbound-turn.ts`.
+  const troca = await levaParaOFunil(
     deps.admin,
     deps.organizationId,
     deps.handlerCtx,
@@ -192,40 +202,19 @@ export async function aplicaDestinoDaIntencao(
     deps.destinoPipelineId,
     deps.destinoStageId,
     "Levado para outro funil pelo roteador de intenção",
-  ).catch(
-    // A régua LANÇA (#2297, caminho 1): `createLeadHandler` joga o 422
-    // `required_fields_missing` para cima, `transfereParaOFunil` não o captura e
-    // a exceção subia até o `catch` de `inbound-turn.ts` — que faz certo em não
-    // derrubar a resposta ao lead, mas só conseguia registrar em `runLog`. Aqui
-    // o negócio de ORIGEM é conhecido, então a recusa vira o MESMO `{ok:false}`
-    // de sempre e o aviso da Central nasce junto.
-    //
-    // SÓ a recusa da régua (#2302): `encerraDemanda` roda DEPOIS do clone e
-    // lança por conta própria (motivo inválido, falha de banco). Capturar tudo
-    // fazia o aviso dizer "não move nada" com o card já criado no destino —
-    // essas falhas voltam ao `catch` de `inbound-turn.ts`, como antes.
-    // Resíduo conhecido: a etapa de PERDA da origem com campo exigido também
-    // lança `required_fields_missing`, depois do clone, e cai aqui — o código
-    // não distingue de onde ele veio.
-    (err: unknown): { ok: false; error: string } => {
-      if (err instanceof ApiError && err.code === "required_fields_missing") {
-        return { ok: false, error: err.code };
-      }
-      throw err;
-    },
   );
-  if (!transferencia.ok) {
+  if (!troca.ok) {
     await abreAvisoDeDestinoRecusado(deps.admin, {
       organizationId: deps.organizationId,
       leadId: origem.id,
-      motivo: transferencia.error,
+      motivo: troca.error,
     });
-    return { status: "recusado", error: transferencia.error, origemId: origem.id };
+    return { status: "recusado", error: troca.error, origemId: origem.id };
   }
   return {
     status: "transferido",
     origemId: origem.id,
-    cloneId: String(transferencia.clone.id ?? ""),
+    movidoId: String(troca.lead.id ?? origem.id),
   };
 }
 

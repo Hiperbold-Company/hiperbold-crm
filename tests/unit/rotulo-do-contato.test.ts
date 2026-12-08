@@ -189,6 +189,11 @@ describe("a sétima cópia não nasce", () => {
       motivo: "a prévia da transferência devolve as colunas do CANAL (channel_sessions) cruas; quem rotula é a tela",
     },
     {
+      arquivo: "app/api/v1/conversations/[id]/onde-responder/route.ts",
+      trecho: "display_name: linha?.display_name ?? null,",
+      motivo: "o número próprio para onde a conversa seguiria: colunas do CANAL (channel_sessions) cruas; quem rotula é a tela",
+    },
+    {
       arquivo: "app/api/v1/channels/official/route.ts",
       trecho: "displayName: data?.display_name ?? null,",
       motivo: "nome do NÚMERO no canal oficial da Meta, não de contato",
@@ -247,11 +252,6 @@ describe("a sétima cópia não nasce", () => {
       arquivo: "lib/lgpd/export-collector.ts",
       trecho: "display_name: data.display_name ?? null,",
       motivo: "o export de LGPD entrega as DUAS colunas do titular cruas; não decide nome",
-    },
-    {
-      arquivo: "app/api/v1/conversations/[id]/onde-responder/route.ts",
-      trecho: "display_name: linha?.display_name ?? null,",
-      motivo: "`channel_sessions.display_name` (nome do número), não o nome do contato",
     },
   ];
 

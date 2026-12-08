@@ -133,6 +133,9 @@ const TABELAS_NA_CASCATA = [
   // `body` e zera `template` de toda agendada do contato (pelo `contact_id` ou
   // pela conversa dele); a pendente (`agendada`) vira `cancelada`. A linha fica.
   "scheduled_messages",
+  // 1150 (fork Hiperbold) — o enriquecimento da empresa do contato ("Buscar
+  // dados da empresa"). O passo 6y apaga a linha inteira do contato.
+  "contact_enrichments",
 ] as const;
 
 /**

@@ -119288,6 +119288,383 @@ select public.fn_catalogo_custo_so_para_gerente();
 
 notify pgrst, 'reload schema';
 
+-- ---- etiquetas efetivas do negócio: leitura unificada (migration 1180, fork Hiperbold) ----
+-- Decisão do dono: a etiqueta mora no CONTATO. Esta é a parte 1 de 4 — só as
+-- LEITURAS passam a enxergar a soma das duas caixas; nenhuma escrita muda (as
+-- etiquetas do negócio continuam em crm_leads.tags até a migração de dados).
+--
+-- `tags_efetivas` é campo calculado do PostgREST, no molde de
+-- `tags_do_contato(conversations)` (migration 0323). SECURITY INVOKER: a RLS de
+-- `contacts` vale para quem chama. O contato é casado também pela organização
+-- do negócio: uma FK cruzada corrompida nunca mistura etiquetas de outra
+-- organização. A régua é a de `normalizarTag` (lib/contacts/tag-normalizada.ts):
+-- aparar, minúsculas, cortar em 40, descartar vazio, sem repetir; a ordem é a
+-- da primeira aparição, contato primeiro.
+--
+-- Idempotente: `create or replace` + revoke/grant repetíveis.
+
+create or replace function public.tags_efetivas(l public.crm_leads)
+  returns text[]
+  language sql
+  stable
+  security invoker
+  set search_path = public
+as $$
+  select coalesce(array_agg(d.t order by d.ord), '{}'::text[])
+  from (
+    select distinct on (n.t) n.t, n.ord
+    from (
+      select left(lower(btrim(u.x)), 40) as t, u.ord
+      from unnest(
+        coalesce((select ct.tags from public.contacts ct
+                   where ct.id = l.contact_id and ct.organization_id = l.organization_id), '{}'::text[])
+        || coalesce(l.tags, '{}'::text[])
+      ) with ordinality as u(x, ord)
+    ) n
+    where n.t is not null and n.t <> ''
+    order by n.t, n.ord
+  ) d
+$$;
+
+comment on function public.tags_efetivas(public.crm_leads) is
+  'Campo calculado do PostgREST: as etiquetas EFETIVAS do negócio — as do contato somadas às do negócio, normalizadas por left(lower(btrim), 40), sem repetir (migration 1180, parte 1 da unificação das etiquetas no contato).';
+
+revoke execute on function public.tags_efetivas(public.crm_leads) from public, anon;
+grant  execute on function public.tags_efetivas(public.crm_leads) to authenticated, service_role;
+
+-- Remove etiquetas do CONTATO dentro do UPDATE, comparando pela régua
+-- lower(btrim) — irmã de `fn_contato_adicionar_etiquetas` (0682), com a mesma
+-- trava (`for update`) e o mesmo silêncio para contato inexistente ou de outra
+-- organização (devolve nulo). Ainda sem quem chame: a parte 2 a usa.
+create or replace function public.fn_contato_remover_etiquetas(
+  p_org uuid,
+  p_contato uuid,
+  p_etiquetas text[]
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_antes     text[];
+  v_removidas text[];
+  v_depois    text[];
+  v_anonimo   boolean;
+begin
+  if p_etiquetas is null or cardinality(p_etiquetas) = 0 then
+    raise exception 'etiquetas_vazio' using errcode = '22023';
+  end if;
+
+  select coalesce(tags, '{}'::text[]), coalesce(is_anonymized, false)
+    into v_antes, v_anonimo
+    from public.contacts
+   where organization_id = p_org and id = p_contato
+     for update;
+  if not found then
+    return null;
+  end if;
+
+  -- Contato anonimizado (LGPD) não é reescrito: devolve o que tem, sem mexer.
+  if v_anonimo then
+    return jsonb_build_object('tags', to_jsonb(v_antes), 'removidas', '[]'::jsonb);
+  end if;
+
+  v_removidas := array(
+    select t from unnest(v_antes) as t
+     where lower(btrim(t)) in (select lower(btrim(x)) from unnest(p_etiquetas) as x)
+  );
+
+  if cardinality(v_removidas) = 0 then
+    return jsonb_build_object('tags', to_jsonb(v_antes), 'removidas', '[]'::jsonb);
+  end if;
+
+  update public.contacts
+     set tags = array(
+           select t from unnest(coalesce(tags, '{}'::text[])) with ordinality as u(t, ord)
+            where lower(btrim(t)) not in (select lower(btrim(x)) from unnest(p_etiquetas) as x)
+            order by ord
+         ),
+         updated_at = now()
+   where organization_id = p_org and id = p_contato
+   returning tags into v_depois;
+
+  return jsonb_build_object(
+    'tags', to_jsonb(coalesce(v_depois, '{}'::text[])),
+    'removidas', to_jsonb(v_removidas)
+  );
+end
+$fn$;
+
+-- As DUAS origens de EXECUTE (grant a PUBLIC da criação e o default ACL do
+-- baseline para anon/authenticated): esta função ESCREVE e não decide papel nem
+-- organização — isso é de quem chama, pelo service role.
+revoke all on function public.fn_contato_remover_etiquetas(uuid, uuid, text[]) from public, anon, authenticated;
+grant execute on function public.fn_contato_remover_etiquetas(uuid, uuid, text[]) to service_role;
+
+comment on function public.fn_contato_remover_etiquetas(uuid, uuid, text[]) is
+  'Remove etiquetas do contato DENTRO do UPDATE (comparando por lower(btrim)) e devolve {tags, removidas}. Irmã de fn_contato_adicionar_etiquetas. Não decide papel nem organização — isso é de quem chama (migration 1180).';
+
+-- O Desempenho filtra pela MESMA soma (negócio + contato), com a régua de
+-- tags_efetivas. Mesma assinatura; grants repetidos.
+
+create or replace function public.fn_desempenho_negocios(
+  p_org uuid,
+  p_from timestamptz,
+  p_to timestamptz,
+  p_pipeline uuid default null,
+  p_owner uuid default null,
+  p_tag text default null
+) returns jsonb
+language sql stable
+security invoker
+set search_path = public
+as $$
+  with
+  cfg as (
+    select coalesce(
+      (select o.timezone from public.organizations o
+        where o.id = p_org
+          and exists (select 1 from pg_timezone_names z where z.name = o.timezone)),
+      'America/Sao_Paulo'
+    ) as tz
+  ),
+  alvo as (
+    -- A régua da tag: left(lower(btrim(...)), 40), a MESMA de tags_efetivas e
+    -- de normalizarTag (TS). Vazia ou só espaço = sem filtro.
+    select nullif(left(lower(btrim(coalesce(p_tag, ''))), 40), '') as tag
+  ),
+  base as (
+    select l.id, l.status, l.value_cents, l.currency, l.owner_user_id, l.created_at,
+           l.closed_at, l.stage_id, l.pipeline_id, l.lost_reason,
+           -- 1180: as etiquetas EFETIVAS do negócio = as do negócio somadas às do
+           -- contato dele (mesma organização). Grafia crua, para o rótulo da
+           -- opção; a régua de comparação é aplicada abaixo.
+           coalesce(l.tags, '{}'::text[]) || coalesce(c.tags, '{}'::text[]) as tags
+    from public.crm_leads l
+    left join public.contacts c
+      on c.id = l.contact_id and c.organization_id = l.organization_id
+    where l.organization_id = p_org
+      and (p_pipeline is null or l.pipeline_id = p_pipeline)
+      and (p_owner is null or l.owner_user_id = p_owner)
+  ),
+  escopo as (
+    select b.id, b.status, b.value_cents, b.currency, b.owner_user_id, b.created_at,
+           b.closed_at, b.stage_id, b.pipeline_id, b.lost_reason
+    from base b cross join alvo
+    where alvo.tag is null
+       or exists (select 1 from unnest(b.tags) t where left(lower(btrim(t)), 40) = alvo.tag)
+  ),
+  opcoes_de_tag as (
+    -- As tags em uso nos negócios do recorte de funil e atendente (sem o
+    -- filtro de tag, para a lista não encolher ao escolher uma), já sob a RLS.
+    select left(lower(btrim(t)), 40) as chave, min(btrim(t) collate "C") as rotulo, count(distinct b.id) as q
+    from base b cross join lateral unnest(b.tags) t
+    where btrim(t) <> ''
+    group by 1
+    order by count(distinct b.id) desc, 1
+    limit 200
+  ),
+  moeda as (
+    select coalesce((
+      select e.currency from escopo e
+      where e.value_cents is not null and e.currency is not null
+        and ((e.created_at >= p_from and e.created_at < p_to)
+          or (e.closed_at >= p_from and e.closed_at < p_to)
+          or e.status = 'open')
+      group by e.currency
+      order by count(*) desc, e.currency
+      limit 1
+    ), 'BRL') as currency
+  ),
+  fatos as (
+    select 'criados'::text as tipo, e.created_at as instante, e.value_cents, e.currency, e.owner_user_id
+      from escopo e where e.created_at >= p_from and e.created_at < p_to
+    union all
+    select 'ganhos', e.closed_at, e.value_cents, e.currency, e.owner_user_id
+      from escopo e where e.status = 'won' and e.closed_at >= p_from and e.closed_at < p_to
+    union all
+    select 'perdidos', e.closed_at, e.value_cents, e.currency, e.owner_user_id
+      from escopo e
+     where e.status = 'lost'
+       and coalesce(e.lost_reason, '') <> 'moved_to_another_pipeline'
+       and e.closed_at >= p_from and e.closed_at < p_to
+    union all
+    select 'em_aberto', e.created_at, e.value_cents, e.currency, e.owner_user_id
+      from escopo e where e.status = 'open' and e.created_at >= p_from and e.created_at < p_to
+  ),
+  fatos_m as (
+    select f.tipo, f.instante, f.owner_user_id,
+           (f.value_cents is not null and f.currency = m.currency) as na_moeda,
+           (f.value_cents is not null and f.currency is distinct from m.currency) as outra_moeda,
+           case when f.currency = m.currency then coalesce(f.value_cents, 0) else 0 end as valor
+    from fatos f cross join moeda m
+  ),
+  dias as (
+    select d::date as dia
+    from cfg, generate_series(
+      (p_from at time zone cfg.tz)::date,
+      ((p_to - interval '1 microsecond') at time zone cfg.tz)::date,
+      interval '1 day'
+    ) d
+  ),
+  fd as (
+    select f.tipo, (f.instante at time zone cfg.tz)::date as dia, count(*) as q, sum(f.valor) as v
+    from fatos_m f cross join cfg
+    group by 1, 2
+  ),
+  mov as (
+    select a.performed_at,
+           nullif(coalesce(a.payload->>'to_stage_id', a.payload->>'para'), '') as destino
+    from public.crm_lead_activities a
+    join escopo e on e.id = a.lead_id
+    where a.organization_id = p_org
+      and a.type = 'stage_changed'
+      and a.performed_at >= p_from and a.performed_at < p_to
+  ),
+  mov_dia as (
+    select (m.performed_at at time zone cfg.tz)::date as dia, count(*) as q
+    from mov m cross join cfg
+    group by 1
+  ),
+  abertos as (
+    select e.stage_id, e.pipeline_id, count(*) as q,
+           sum(case when e.currency = m.currency then coalesce(e.value_cents, 0) else 0 end) as v
+    from escopo e cross join moeda m
+    where e.status = 'open'
+    group by e.stage_id, e.pipeline_id
+  ),
+  por_dono as (
+    select f.owner_user_id,
+           count(*) filter (where f.tipo = 'criados') as criados,
+           count(*) filter (where f.tipo = 'ganhos') as ganhos,
+           count(*) filter (where f.tipo = 'perdidos') as perdidos,
+           coalesce(sum(f.valor) filter (where f.tipo = 'ganhos'), 0) as valor_ganho,
+           count(*) filter (where f.tipo = 'ganhos' and f.na_moeda) as ganhos_na_moeda
+    from fatos_m f
+    group by f.owner_user_id
+  )
+  select jsonb_build_object(
+    'moeda', (select currency from moeda),
+    'fuso', (select tz from cfg),
+    'fora_da_moeda', (select count(*) from fatos_m where outra_moeda),
+    'tag', (select tag from alvo),
+    'tags', coalesce((
+      select jsonb_agg(jsonb_build_object('chave', o.chave, 'rotulo', o.rotulo, 'quantidade', o.q)
+             order by o.q desc, o.chave)
+      from opcoes_de_tag o
+    ), '[]'::jsonb),
+    'cartoes', jsonb_build_object(
+      'criados', (select jsonb_build_object('quantidade', count(*), 'valor_cents', coalesce(sum(valor), 0)) from fatos_m where tipo = 'criados'),
+      'ganhos', (select jsonb_build_object('quantidade', count(*), 'valor_cents', coalesce(sum(valor), 0)) from fatos_m where tipo = 'ganhos'),
+      'perdidos', (select jsonb_build_object('quantidade', count(*), 'valor_cents', coalesce(sum(valor), 0)) from fatos_m where tipo = 'perdidos'),
+      'em_aberto', (select jsonb_build_object('quantidade', count(*), 'valor_cents', coalesce(sum(valor), 0)) from fatos_m where tipo = 'em_aberto'),
+      'carteira', (select jsonb_build_object('quantidade', coalesce(sum(q), 0), 'valor_cents', coalesce(sum(v), 0)) from abertos)
+    ),
+    'diario', coalesce((
+      select jsonb_agg(x.obj order by x.dia) from (
+        select d.dia, jsonb_build_object(
+          'dia', to_char(d.dia, 'YYYY-MM-DD'),
+          'criados', coalesce(sum(fd.q) filter (where fd.tipo = 'criados'), 0),
+          'criados_valor_cents', coalesce(sum(fd.v) filter (where fd.tipo = 'criados'), 0),
+          'ganhos', coalesce(sum(fd.q) filter (where fd.tipo = 'ganhos'), 0),
+          'ganhos_valor_cents', coalesce(sum(fd.v) filter (where fd.tipo = 'ganhos'), 0),
+          'perdidos', coalesce(sum(fd.q) filter (where fd.tipo = 'perdidos'), 0),
+          'perdidos_valor_cents', coalesce(sum(fd.v) filter (where fd.tipo = 'perdidos'), 0),
+          'em_aberto', coalesce(sum(fd.q) filter (where fd.tipo = 'em_aberto'), 0),
+          'em_aberto_valor_cents', coalesce(sum(fd.v) filter (where fd.tipo = 'em_aberto'), 0),
+          'movimentacoes', coalesce((select md.q from mov_dia md where md.dia = d.dia), 0)
+        ) as obj
+        from dias d left join fd on fd.dia = d.dia
+        group by d.dia
+      ) x
+    ), '[]'::jsonb),
+    'etapas', case when p_pipeline is null then '[]'::jsonb else coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'stage_id', s.id, 'nome', s.name, 'posicao', s.position,
+        'quantidade', coalesce(a.q, 0), 'valor_cents', coalesce(a.v, 0)
+      ) order by s.position, s.name)
+      from public.crm_stages s
+      left join abertos a on a.stage_id = s.id
+      where s.organization_id = p_org and s.pipeline_id = p_pipeline and s.is_archived = false
+    ), '[]'::jsonb) end,
+    'funis', case when p_pipeline is not null then '[]'::jsonb else coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'pipeline_id', p.id, 'nome', p.name,
+        'quantidade', coalesce(x.q, 0), 'valor_cents', coalesce(x.v, 0)
+      ) order by p.position, p.name)
+      from public.crm_pipelines p
+      left join (select pipeline_id, sum(q) as q, sum(v) as v from abertos group by pipeline_id) x
+        on x.pipeline_id = p.id
+      where p.organization_id = p_org and p.is_archived = false
+    ), '[]'::jsonb) end,
+    'movimentacoes', jsonb_build_object(
+      'total', (select count(*) from mov),
+      'por_etapa', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'stage_id', s.id, 'nome', s.name, 'funil', p.name, 'quantidade', x.q
+        ) order by x.q desc, p.position, s.position)
+        from (select destino, count(*) as q from mov where destino is not null group by destino) x
+        join public.crm_stages s on s.id::text = x.destino and s.organization_id = p_org
+        join public.crm_pipelines p on p.id = s.pipeline_id
+      ), '[]'::jsonb)
+    ),
+    'atendentes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', d.owner_user_id,
+        'criados', d.criados,
+        'ganhos', d.ganhos,
+        'perdidos', d.perdidos,
+        'valor_ganho_cents', d.valor_ganho,
+        'ticket_medio_cents', case when d.ganhos_na_moeda > 0
+          then round(d.valor_ganho::numeric / d.ganhos_na_moeda) else null end
+      ) order by d.valor_ganho desc, d.ganhos desc, d.criados desc, d.owner_user_id nulls last)
+      from por_dono d
+    ), '[]'::jsonb)
+  );
+$$;
+
+revoke execute on function public.fn_desempenho_negocios(uuid, timestamptz, timestamptz, uuid, uuid, text) from public, anon;
+grant execute on function public.fn_desempenho_negocios(uuid, timestamptz, timestamptz, uuid, uuid, text) to authenticated, service_role;
+
+comment on function public.fn_desempenho_negocios(uuid, timestamptz, timestamptz, uuid, uuid, text) is
+  'Migrations 0981, 1057 e 1180: agregações da aba Negócios de Desempenho (cartões, série diária no fuso da organização, abertos por etapa ou funil, movimentações de etapa, ranking por responsável), com filtro opcional pela tag EFETIVA do negócio (as do negócio somadas às do contato, comparadas por left(lower(btrim), 40)) e as tags em uso. SECURITY INVOKER: a RLS de crm_leads e contacts escopa o atendente.';
+
+-- As grafias gravadas que a tag normalizada alcança, agora nas DUAS caixas
+-- (negócio e contato da mesma organização). A lista paginada passa a filtrar
+-- por `tags_efetivas` e usa esta função só para saber se há o que listar.
+create or replace function public.fn_desempenho_grafias_da_tag(
+  p_org uuid,
+  p_tag text
+) returns text[]
+language sql stable
+security invoker
+set search_path = public
+as $$
+  -- Teto de 200 grafias (ordem estável).
+  select coalesce(array_agg(g.t order by g.t), '{}'::text[])
+  from (
+    select distinct t
+    from public.crm_leads l
+    left join public.contacts c
+      on c.id = l.contact_id and c.organization_id = l.organization_id
+    cross join lateral unnest(coalesce(l.tags, '{}'::text[]) || coalesce(c.tags, '{}'::text[])) t
+    where l.organization_id = p_org
+      and nullif(left(lower(btrim(coalesce(p_tag, ''))), 40), '') is not null
+      and left(lower(btrim(t)), 40) = left(lower(btrim(p_tag)), 40)
+    order by t
+    limit 200
+  ) g;
+$$;
+
+revoke execute on function public.fn_desempenho_grafias_da_tag(uuid, text) from public, anon;
+grant execute on function public.fn_desempenho_grafias_da_tag(uuid, text) to authenticated, service_role;
+
+comment on function public.fn_desempenho_grafias_da_tag(uuid, text) is
+  'Migrations 1057 e 1180: grafias gravadas em crm_leads.tags e no contato do negócio que a tag normalizada (left(lower(btrim), 40)) alcança. SECURITY INVOKER.';
+
+notify pgrst, 'reload schema';
+
 -- ---- a Stripe aceita cupom de desconto (migration 1190) ----
 -- Ver o cabeçalho de supabase/migrations/20261207190000_1190_stripe_aceita_cupom.sql:
 -- o desconto vem do evento assinado da conta Stripe da própria plataforma; os pisos
@@ -120001,6 +120378,1069 @@ comment on function public.fn_billing_stripe_aplicar_evento(text, text, text, js
 
 revoke execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.fn_billing_stripe_aplicar_evento(text, text, text, jsonb) to service_role;
+
+-- ---- enriquecimento de contatos: "Buscar dados da empresa" (migration 1150, fork Hiperbold) ----
+-- Espelho da migration 20261204200000_1150_enriquecimento_de_contatos.sql. Antes da VARREDURA anon:
+-- redefine função (a cascata de LGPD), e função criada depois dela nasceria exposta em quem atualiza.
+--
+-- 1150, enriquecimento de contatos (fork Hiperbold, plano aprovado pelo dono do produto em 04/12/2026).
+--
+-- O bloco "Sobre a empresa" da conversa só tinha dado para contato vindo da Prospecção. Agora, sob
+-- demanda (botão "Buscar dados da empresa", rota POST /api/v1/contacts/:id/enriquecimento), o CRM lê o
+-- site do domínio do e-mail corporativo ou pesquisa o campo Empresa no provedor da Prospecção da
+-- organização, e guarda o resultado aqui.
+--
+--  1. `contact_enrichments`: um registro VIGENTE por contato (unique organização + contato), com a
+--     fonte (CHECK site | busca | nenhum), os dados (jsonb, mesmo formato do enriquecimento da Prospecção mais
+--     descrição, setor, cidade e telefone do site), quando foi colhido, os tokens de IA gastos e o
+--     provedor de busca usado. `tentativa_em` carimba a última tentativa paga (com ou sem resultado),
+--     e a gravação passa pela `fn_contact_enrichment_gravar` (condicional ao contato, sob `fn_service_lock`).
+--  2. RLS `tenant_isolation_contact_enrichments_select` (só leitura) por `fn_user_org_ids()`, herdando a visibilidade
+--     do contato (`exists` em contacts). `authenticated` só lê; quem escreve é o servidor (service
+--     role, com a organização da sessão). anon não tem nada.
+--  3. LGPD: `fn_lgpd_cascade_redact_contact` (corpo vigente, o da 1017) ganha o passo 6y, que apaga
+--     o enriquecimento do contato anonimizado.
+--
+-- Idempotente: create ... if not exists, drop/create policy, create or replace. Gates:
+-- tests/invariants/enriquecimento-de-contatos.test.ts e tests/invariants/cascata-lgpd-nao-encolhe.test.ts.
+
+create table if not exists public.contact_enrichments (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  contact_id uuid not null references public.contacts(id) on delete cascade,
+  fonte text not null,
+  dados jsonb not null default '{}'::jsonb,
+  coletado_em timestamptz not null default now(),
+  tentativa_em timestamptz,
+  custo_tokens integer not null default 0,
+  provedor text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint contact_enrichments_fonte_check check (fonte in ('site', 'busca', 'nenhum')),
+  constraint contact_enrichments_dados_check check (jsonb_typeof(dados) = 'object'),
+  constraint contact_enrichments_custo_check check (custo_tokens >= 0),
+  constraint contact_enrichments_provedor_check check (provedor is null or char_length(provedor) <= 40),
+  constraint contact_enrichments_um_por_contato unique (organization_id, contact_id)
+);
+
+create index if not exists contact_enrichments_contato_idx
+  on public.contact_enrichments (contact_id);
+
+alter table public.contact_enrichments enable row level security;
+
+-- Só leitura: quem escreve é o servidor (service_role, que não passa pela RLS). Policy FOR ALL
+-- só por organização entraria na dívida de RBAC (rbac-config-ia-canais.test.ts).
+drop policy if exists tenant_isolation_contact_enrichments_all on public.contact_enrichments;
+drop policy if exists tenant_isolation_contact_enrichments_select on public.contact_enrichments;
+create policy tenant_isolation_contact_enrichments_select on public.contact_enrichments
+  for select
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and exists (select 1 from public.contacts c where c.id = contact_enrichments.contact_id)
+  );
+
+-- O default ACL do Supabase dá tudo aos três papéis: tira tudo e devolve só o que cada um usa.
+revoke all on public.contact_enrichments from public, anon, authenticated, service_role;
+grant select on public.contact_enrichments to authenticated;
+grant select, insert, update, delete on public.contact_enrichments to service_role;
+
+comment on table public.contact_enrichments is
+  'Migration 1150 (fork Hiperbold): dados públicos da EMPRESA do contato, colhidos sob demanda (POST /api/v1/contacts/:id/enriquecimento). Um vigente por contato; escrita só pelo servidor; apagado na anonimização.';
+
+-- Tentativa PAGA sem resultado (auditoria de segurança de 04/12): a busca que chamou o provedor ou o
+-- modelo e não rendeu dado conta no dia e arma o intervalo de 7 dias do contato. `tentativa_em` é o
+-- carimbo da última tentativa paga; a linha sem dado nenhum tem `fonte = 'nenhum'` (dados `{}`), e a
+-- tentativa que falha depois de uma coleta boa só carimba `tentativa_em`, sem tocar no dado.
+alter table public.contact_enrichments add column if not exists tentativa_em timestamptz;
+alter table public.contact_enrichments drop constraint if exists contact_enrichments_fonte_check;
+alter table public.contact_enrichments add constraint contact_enrichments_fonte_check
+  check (fonte in ('site', 'busca', 'nenhum'));
+
+-- A GRAVAÇÃO, condicional ao contato: só grava se ele existe na organização, não está anonimizado e não
+-- é grupo. Toma `fn_service_lock` (a mesma trava da cascata de LGPD, que a toma antes de ler o contato),
+-- então a anonimização que começou no meio da busca ou já acabou (e aqui se lê `is_anonymized`) ou
+-- espera esta gravação terminar (e apaga o que ela gravou). Devolve o carimbo gravado, ou null quando
+-- recusou. `p_fonte = 'nenhum'` registra só a tentativa.
+create or replace function public.fn_contact_enrichment_gravar(
+  p_organization_id uuid,
+  p_contact_id uuid,
+  p_fonte text,
+  p_dados jsonb,
+  p_custo_tokens integer,
+  p_provedor text
+) returns timestamptz
+    language plpgsql security invoker
+    set search_path to 'public', 'pg_temp'
+    as $$
+declare
+  v_agora timestamptz := clock_timestamp();
+begin
+  if p_fonte is null or p_fonte not in ('site', 'busca', 'nenhum') then
+    raise exception 'fonte inválida' using errcode = '22023';
+  end if;
+  perform public.fn_service_lock(p_organization_id, p_contact_id);
+  perform 1 from public.contacts c
+   where c.id = p_contact_id
+     and c.organization_id = p_organization_id
+     and c.is_anonymized is not true
+     and c.kind is distinct from 'whatsapp_group';
+  if not found then
+    return null;
+  end if;
+
+  if p_fonte = 'nenhum' then
+    insert into public.contact_enrichments
+      (organization_id, contact_id, fonte, dados, coletado_em, tentativa_em, custo_tokens, provedor, updated_at)
+    values
+      (p_organization_id, p_contact_id, 'nenhum', '{}'::jsonb, v_agora, v_agora,
+       greatest(coalesce(p_custo_tokens, 0), 0), p_provedor, v_agora)
+    on conflict (organization_id, contact_id) do update
+      set tentativa_em = excluded.tentativa_em,
+          updated_at = excluded.updated_at;
+  else
+    insert into public.contact_enrichments
+      (organization_id, contact_id, fonte, dados, coletado_em, tentativa_em, custo_tokens, provedor, updated_at)
+    values
+      (p_organization_id, p_contact_id, p_fonte, coalesce(p_dados, '{}'::jsonb), v_agora, v_agora,
+       greatest(coalesce(p_custo_tokens, 0), 0), p_provedor, v_agora)
+    on conflict (organization_id, contact_id) do update
+      set fonte = excluded.fonte,
+          dados = excluded.dados,
+          coletado_em = excluded.coletado_em,
+          tentativa_em = excluded.tentativa_em,
+          custo_tokens = excluded.custo_tokens,
+          provedor = excluded.provedor,
+          updated_at = excluded.updated_at;
+  end if;
+  return v_agora;
+end;
+$$;
+
+revoke execute on function public.fn_contact_enrichment_gravar(uuid, uuid, text, jsonb, integer, text) from public, anon, authenticated;
+grant execute on function public.fn_contact_enrichment_gravar(uuid, uuid, text, jsonb, integer, text) to service_role;
+
+-- A cascata de anonimização alcança o enriquecimento (1150). `create or replace` com o corpo VIGENTE
+-- de `fn_lgpd_cascade_redact_contact` (a última definição anterior, a da 1017) mais o passo 6y.
+-- Mesma assinatura; grants reaplicados.
+
+create or replace function public.fn_lgpd_cascade_redact_contact(p_organization_id uuid, p_contact_id uuid, p_request_id uuid) returns jsonb
+    language plpgsql security definer
+    set search_path to 'public', 'extensions', 'pg_temp'
+    as $$
+declare
+  v_already bool;
+  v_counts jsonb := '{}'::jsonb;
+  v_media_paths text[] := '{}';
+  v_anon_label text;
+  v_count int;
+  v_variantes text[] := '{}';
+  v_secao record;
+  v_secoes jsonb := '{}'::jsonb;
+begin
+  perform public.fn_service_lock(p_organization_id,p_contact_id);
+  select is_anonymized into v_already
+    from contacts
+    where id = p_contact_id and organization_id = p_organization_id;
+
+  if not found then
+    raise exception 'contact not found' using errcode = 'P0002';
+  end if;
+
+  if v_already then
+    return jsonb_build_object('already_anonymized', true, 'counts', v_counts, 'media_paths', v_media_paths);
+  end if;
+
+  -- O rótulo NÃO deriva mais do id (issue #2342): `fn_lgpd_rotulo_anonimizado`
+  -- gera um sufixo OPACO (aleatório, gravado no passo 1 abaixo). Antes, o
+  -- sufixo eram os 8 primeiros caracteres do uuid do contato — quem tem o
+  -- banco casava `Cliente Anonimizado #7a5f0011` com a linha `7a5f0011-…` e
+  -- reidentificava o titular pelo próprio rótulo (pseudonimização, não
+  -- anonimização: RGPD considerando 26, LGPD art. 12 e art. 13 §4).
+  v_anon_label := public.fn_lgpd_rotulo_anonimizado(p_contact_id);
+
+  -- Seções de módulo (D8, 0485): a redação delas é do gatilho
+  -- `trg_lgpd_secoes_de_modulo`, que não devolve contagem — mas a contagem é
+  -- EVIDÊNCIA (vai para `cascaded_to` no audit e no retorno). Uma chave por
+  -- seção declarada, com o nome da tabela, contando pela MESMA `ligacao` do
+  -- gatilho ($1 = organização, $2 = contato). Conta ANTES do passo 1 (que
+  -- dispara o gatilho): a seção que soltar a própria ligação seguiria contada.
+  -- Sem o módulo a tabela não existe e a chave não aparece. Seção com ligação
+  -- vazia não é contada: o erro nomeado (`modulo_secao_invalida`) é do gatilho.
+  for v_secao in
+    select tabela, ligacao from public.modulo_secoes_lgpd order by modulo, tabela
+  loop
+    if to_regclass(format('public.%I', v_secao.tabela)) is not null
+       and btrim(v_secao.ligacao) <> '' then
+      execute format('select count(*) from public.%I where (%s)', v_secao.tabela, v_secao.ligacao)
+        into v_count using p_organization_id, p_contact_id;
+      v_secoes := v_secoes || jsonb_build_object(v_secao.tabela, v_count);
+    end if;
+  end loop;
+
+  -- (9043) As variantes do principal E dos telefones extras, lidas ANTES de
+  -- apagar os extras (passo 1b): o candidato da prospecção casado pelo número
+  -- extra também é da pessoa que pediu para ser esquecida.
+  select coalesce(array_agg(distinct v), '{}')
+    into v_variantes
+    from (
+      select unnest(public.fn_telefone_variantes(c.phone_number)) as v
+        from contacts c
+       where c.id = p_contact_id and c.organization_id = p_organization_id
+      union all
+      select unnest(public.fn_telefone_variantes(t.phone_number))
+        from contact_phones t
+       where t.contact_id = p_contact_id and t.organization_id = p_organization_id
+    ) as todas;
+
+  select coalesce(array_agg(distinct media_storage_path) filter (where media_storage_path is not null), '{}')
+    into v_media_paths
+    from messages
+    where organization_id = p_organization_id
+      and conversation_id in (
+        select id from conversations
+          where contact_id = p_contact_id and organization_id = p_organization_id
+      );
+
+  -- 1. contacts (irreversible)
+  update contacts set
+    name = v_anon_label,
+    display_name = v_anon_label,
+    email = null,
+    phone_number = null,
+    phone_type = null,
+    phone_whatsapp = null,
+    cpf_encrypted = null,
+    cpf_hash = null,
+    birthdate = null,
+    is_anonymized = true,
+    anonymized_at = now(),
+    consent = '{}'::jsonb,
+    source_metadata = '{}'::jsonb,
+    tags = '{}'::text[],
+    updated_at = now()
+  where id = p_contact_id and organization_id = p_organization_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('contacts', v_count);
+
+  -- 1b. contact_phones (9043) — os telefones extras, com o `lid` de cada um.
+  -- Depois do passo 1: o gatilho de redação das mensagens de grupo, que roda
+  -- no `update` acima, ainda precisava lê-los.
+  delete from contact_phones
+   where organization_id = p_organization_id and contact_id = p_contact_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('contact_phones', v_count);
+
+  -- 2. conversations metadata + preview strip
+  update conversations set
+    metadata = '{}'::jsonb,
+    last_message_preview = null,
+    last_handoff_reason = null,
+    updated_at = now()
+  where contact_id = p_contact_id and organization_id = p_organization_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('conversations', v_count);
+
+  -- 3. messages: redact body + null media + strip metadata (preserve status/timestamps/conversation_id)
+  update messages set
+    body = '[mensagem anonimizada]',
+    media_url = null,
+    media_mime = null,
+    media_size_bytes = null,
+    media_storage_path = null,
+    media_derived_text = null,
+    -- `external_id` guarda o TELEFONE do titular (número no inbound, id do
+    -- provider no outbound) e sobrevivia legível na linha que RESTA da
+    -- anonimização — a última PII viva do pedido de exclusão. Zerar não quebra
+    -- nada que dependa da coluna: o unique (organization_id, external_id)
+    -- trata NULL como distinto de todo NULL, a citação (`reply_to_message_id`)
+    -- aponta para o id da linha e não para o `external_id`, e o eco do provider
+    -- só deduplica mensagem ainda em voo — pedido de exclusão não manda nada.
+    external_id = null,
+    metadata = '{}'::jsonb,
+    updated_at = now()
+  where organization_id = p_organization_id
+    and conversation_id in (
+      select id from conversations
+        where contact_id = p_contact_id and organization_id = p_organization_id
+    );
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('messages', v_count);
+
+  -- 4. crm_lead_activities — strip payload, metadata E reason (migration 0071).
+  update crm_lead_activities set
+    payload = '{}'::jsonb,
+    metadata = '{}'::jsonb,
+    reason = null
+  where organization_id = p_organization_id
+    and (
+      contact_id = p_contact_id
+      or lead_id in (
+        select lead_id from crm_lead_links
+          where target_kind = 'contact'
+            and target_id = p_contact_id
+            and organization_id = p_organization_id
+      )
+      or lead_id in (
+        select id from crm_leads
+          where contact_id = p_contact_id and organization_id = p_organization_id
+      )
+    );
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('activities', v_count);
+
+  -- 5. crm_leads — strip title/description/custom_fields/source_metadata/tags but PRESERVE pipeline/stage/value
+  update crm_leads set
+    title = v_anon_label,
+    description = null,
+    custom_fields = '{}'::jsonb,
+    source_metadata = '{}'::jsonb,
+    tags = '{}'::text[],
+    updated_at = now()
+  where organization_id = p_organization_id
+    and (
+      contact_id = p_contact_id
+      or id in (
+        select lead_id from crm_lead_links
+          where target_kind = 'contact'
+            and target_id = p_contact_id
+            and organization_id = p_organization_id
+      )
+    );
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('leads', v_count);
+  -- 5b. lead_field_proposals (0772, #3316) — a proposta de campo que a IA leu
+  -- num DOCUMENTO (voucher, bilhete, apólice). `trecho` é o texto do documento
+  -- sobre a PESSOA e os dois valores são o dado que a IA extraiu: o MESMO
+  -- tratamento do `custom_fields` do próprio negócio (passo 5) — campo, status
+  -- e decisão PERMANECEM (a fila continua explicável), o conteúdo identificável
+  -- sai. Alcança pelo vínculo do negócio com o contato (direto ou pela
+  -- `crm_lead_links`), como os passos 4 e 5.
+  -- Gate: tests/invariants/cascata-lgpd-nao-encolhe.test.ts (catraca da lista).
+  update lead_field_proposals set
+    trecho = v_anon_label,
+    valor_proposto = null,
+    valor_anterior = null,
+    motivo_recusa = null,
+    updated_at = now()
+  where organization_id = p_organization_id
+    and (
+      lead_id in (
+        select id from crm_leads
+         where organization_id = p_organization_id
+           and contact_id = p_contact_id
+      )
+      or lead_id in (
+        select lead_id from crm_lead_links
+         where target_kind = 'contact'
+           and target_id = p_contact_id
+           and organization_id = p_organization_id
+      )
+    )
+    -- Redação IDEMPOTENTE: a segunda anonimização não deve contar linha de novo
+    -- (o `already_anonymized` já barra, mas a condição também protege o rerun
+    -- parcial que a 0414 permite).
+    and (trecho is distinct from v_anon_label
+         or valor_proposto is not null
+         or valor_anterior is not null
+         or motivo_recusa is not null);
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('lead_field_proposals', v_count);
+
+  -- 6. orders — PRESERVE values + status + timestamps. Strip personal fields from payload jsonb
+  --    and replace customer_external_id with null (FK-safe; soft de-link). Keep contact_id null.
+  update orders set
+    payload = (coalesce(payload, '{}'::jsonb))
+      - 'customer'
+      - 'customer_name'
+      - 'customer_email'
+      - 'customer_phone'
+      - 'shipping_address'
+      - 'billing_address'
+      - 'contact_identification',
+    customer_external_id = null,
+    contact_id = null,
+    is_anonymized = true,
+    updated_at = now()
+  where organization_id = p_organization_id
+    and contact_id = p_contact_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('orders', v_count);
+
+  -- 6b. crm_proposals (migration 0477, #1504) — PRESERVA número, valores,
+  -- itens, datas e status; redige só o que identifica a PESSOA. Ver o
+  -- cabeçalho desta migration para o porquê de cada coluna.
+  -- O PDF que o cliente recebeu (bucket `propostas`, `<org>/<proposta>.pdf`)
+  -- tem o nome dele impresso: redigir as colunas e deixar o arquivo seria
+  -- anonimizar a linha e manter o documento. Vai para a mesma fila de expurgo
+  -- da mídia (passo 7), com o bucket CERTO — a mensagem que levou o PDF
+  -- aponta para o mesmo caminho, mas o passo 7 só enfileira `whatsapp-media`.
+  -- Lido ANTES de o passo seguinte zerar `pdf_path`.
+  insert into storage_redaction_queue (organization_id, request_id, bucket, object_path)
+  select p_organization_id, p_request_id, 'propostas', pdf_path
+    from crm_proposals
+   where organization_id = p_organization_id
+     and contact_id = p_contact_id
+     and pdf_path is not null and length(pdf_path) > 0
+     -- só arquivo DESTA organização: o expurgo nunca alcança o PDF de outra
+     and pdf_path like p_organization_id::text || '/%'
+  on conflict (bucket, object_path) do nothing;
+  update crm_proposals set
+    destinatario_nome = v_anon_label,
+    briefing_json = '{}'::jsonb,
+    resumo_comercial = null,
+    -- o texto do documento como foi montado e como foi editado à mão: é o
+    -- conteúdo do PDF, com o mesmo nome dentro.
+    rendered_snapshot = null,
+    secoes_editadas = null,
+    pdf_path = null,
+    updated_at = now()
+  where organization_id = p_organization_id
+    and contact_id = p_contact_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('crm_proposals', v_count);
+
+  -- CAMPANHAS: o que foi DITO à pessoa e o endereço para onde foi.
+  update campaign_recipients set
+    rendered_body = null,
+    recipient_address = null,
+    variables = '{}'::jsonb,
+    last_error_detail = null,
+    updated_at = now()
+  where organization_id = p_organization_id
+    and contact_id = p_contact_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('campaign_recipients', v_count);
+
+  -- LISTA DE EXCLUSÃO: solta o vínculo e apaga a cauda do telefone.
+  update campaign_suppressions set
+    address_tail = null,
+    reason = null,
+    contact_id = null
+  where organization_id = p_organization_id
+    and contact_id = p_contact_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('campaign_suppressions', v_count);
+
+  -- 6c. sales — a comanda SAIU desta cascata (PR #1907, item 1).
+  -- Este passo alterava a comanda pelo NOME, e as cinco tabelas da comanda
+  -- saíram do baseline para nascerem só na instalação do módulo (ADR-0002
+  -- D2/D3): sem o módulo a tabela não existe e a alteração abortava a
+  -- ANONIMIZAÇÃO INTEIRA com `relation "sales" does not exist` — 68
+  -- ocorrências no CI do #1907 — além de violar a D8 (migration 0485), que
+  -- proíbe o núcleo nomear tabela de módulo. A redação da comanda acontece
+  -- agora pela SEÇÃO declarada `financeiro/sales` em `modulo_secoes_lgpd`,
+  -- que `trg_lgpd_secoes_de_modulo` aplica nos DOIS caminhos de anonimização
+  -- (a cascata e a virada `is_anonymized` de `fn_lgpd_anonymize_contact`) —
+  -- e pula, sem erro, onde o módulo não está instalado (`to_regclass`), que é
+  -- exatamente o contrato.
+  -- 6d. conversation_notes (migration 0483, F3 da #1863) — a nota interna é
+  -- texto escrito SOBRE a pessoa durante o atendimento, e o anexo dela é mídia
+  -- ancorada na conversa: os dois entram no alcance do titular. A 0477 já
+  -- mostrou o desenho (arquivo vai para a fila ANTES de a coluna ser zerada).
+  -- O bucket é `internal-media`, e não o do passo 7: a nota nunca sobe no
+  -- `whatsapp-media` (é o bucket do canal do CLIENTE), e enfileirar o caminho
+  -- num bucket onde ele não está deixaria a remoção apontando para o nada —
+  -- a mesma falha de não ter anonimizado, um endereço mais para a direita.
+  -- Por isso os caminhos de nota também NÃO entram em `v_media_paths`: essa
+  -- lista só existe para o passo 7, que enfileira `whatsapp-media`.
+  insert into storage_redaction_queue (organization_id, request_id, bucket, object_path)
+  select p_organization_id, p_request_id, 'internal-media', n.media_storage_path
+    from conversation_notes n
+   where n.organization_id = p_organization_id
+     and n.conversation_id in (
+       select id from conversations
+        where contact_id = p_contact_id and organization_id = p_organization_id
+     )
+     and n.media_storage_path is not null and length(n.media_storage_path) > 0
+     and n.media_storage_path like p_organization_id::text || '/%'
+  on conflict (bucket, object_path) do nothing;
+  update conversation_notes set
+    body = '[nota interna anonimizada]',
+    media_storage_path = null,
+    media_mime = null,
+    media_size_bytes = null
+  where organization_id = p_organization_id
+    and conversation_id in (
+      select id from conversations
+       where contact_id = p_contact_id and organization_id = p_organization_id
+    );
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('conversation_notes', v_count);
+
+  -- 7. enqueue media for async deletion (idempotent via unique (bucket, object_path))
+  if array_length(v_media_paths, 1) > 0 then
+    insert into storage_redaction_queue (organization_id, request_id, bucket, object_path)
+    select p_organization_id, p_request_id, 'whatsapp-media', path
+      from unnest(v_media_paths) as path
+      where path is not null and length(path) > 0
+    on conflict (bucket, object_path) do nothing;
+  end if;
+
+  -- 7b. voice_calls — o TELEFONE de quem falou ao telefone (migration 0235).
+  update voice_calls set
+    peer_phone = v_anon_label,
+    owner_user_id = null,
+    created_by = null,
+    updated_at = now()
+  where organization_id = p_organization_id
+    and contact_id = p_contact_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('voice_calls', v_count);
+
+  update prospecting_candidates set suppression_salt = gen_random_bytes(32)
+  where organization_id = p_organization_id
+    and (contact_id = p_contact_id
+         or (phone is not null
+             and regexp_replace(phone, '\D', '', 'g') = any (v_variantes)))
+    and suppression_salt is null;
+  update prospecting_candidates set
+    suppression_place = hmac(convert_to(place_id, 'UTF8'), suppression_salt, 'sha256'),
+    suppression_phone = case when phone is null then null
+      else hmac(convert_to(phone, 'UTF8'), suppression_salt, 'sha256') end,
+    place_id = 'redacted:' || id::text,
+    phone = null,
+    data = jsonb_build_object('key', 'redacted:' || id::text,
+      'name', v_anon_label, 'phone', null, 'website', null,
+      'category', null, 'address', null, 'maps_url', null,
+      'rating', null, 'reviews', null, 'emails', '[]'::jsonb, 'socials', '[]'::jsonb),
+    status = 'skipped', service_boundary = null, error = null, updated_at = now()
+  where organization_id = p_organization_id
+    and (contact_id = p_contact_id
+         or (phone is not null
+             and regexp_replace(phone, '\D', '', 'g') = any (v_variantes)));
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('prospecting_candidates', v_count);
+
+  -- agent_cases — o que a IA escreveu SOBRE a pessoa quando travou (migration 0280).
+  update agent_cases set
+    title = v_anon_label,
+    summary = '[resumo anonimizado]',
+    blocker = '[bloqueio anonimizado]',
+    context_snapshot = '{}'::jsonb
+  where organization_id = p_organization_id
+    and conversation_id in (
+      select id from conversations
+        where contact_id = p_contact_id and organization_id = p_organization_id
+    );
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('agent_cases', v_count);
+
+  -- agent_case_events — a linha do tempo do caso (migration 0280).
+  update agent_case_events set
+    body = null,
+    metadata = '{}'::jsonb
+  where organization_id = p_organization_id
+    and case_id in (
+      select id from agent_cases
+        where organization_id = p_organization_id
+          and conversation_id in (
+            select id from conversations
+              where contact_id = p_contact_id and organization_id = p_organization_id
+          )
+    );
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('agent_case_events', v_count);
+
+  -- demandas — o assunto do pedido (migration 0280).
+  update demandas set
+    assunto = null
+  where organization_id = p_organization_id
+    and contact_id = p_contact_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('demandas', v_count);
+
+  -- agent_inbox_items — o aviso que leva o texto do caso para a Central (migration 0280/0292).
+  update agent_inbox_items set
+    status = 'resolved',
+    resolved_at = now(),
+    body = 'Contato anonimizado.',
+    ref_id = null
+  where organization_id = p_organization_id
+    and kind in ('handoff', 'case_stale', 'aviso_de_caso_nao_entregue')
+    and (
+      (ref_kind = 'contact' and ref_id = p_contact_id)
+      or (ref_kind = 'conversation' and ref_id in (
+            select id from conversations
+              where contact_id = p_contact_id and organization_id = p_organization_id
+          ))
+      or (ref_kind = 'agent_case' and ref_id in (
+            select id from agent_cases
+              where organization_id = p_organization_id
+                and conversation_id in (
+                  select id from conversations
+                    where contact_id = p_contact_id and organization_id = p_organization_id
+                )
+          ))
+    );
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('agent_inbox_items', v_count);
+
+  -- agent_case_chat_messages — a consulta interna da equipe à IA SOBRE o caso (migration 0281).
+  update agent_case_chat_messages set
+    body = null,
+    redacted_at = now()
+  where organization_id = p_organization_id
+    and contact_id = p_contact_id
+    and redacted_at is null;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('agent_case_chat_messages', v_count);
+
+  -- passagens_de_atendimento — o BRIEFING é sobre a pessoa (migration 0291).
+  update passagens_de_atendimento set
+    body       = v_anon_label,
+    title      = null,
+    notes      = null,
+    content    = null,
+    tentativas = '[]'::jsonb
+  where organization_id = p_organization_id and contact_id = p_contact_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('passagens_de_atendimento', v_count);
+
+  -- entregas_de_aviso_de_caso — o registro do aviso ao suporte (migration 0292).
+  update entregas_de_aviso_de_caso set
+    erro_detalhe = null
+  where organization_id = p_organization_id
+    and case_id in (
+      select id from agent_cases
+        where organization_id = p_organization_id
+          and conversation_id in (
+            select id from conversations
+              where contact_id = p_contact_id and organization_id = p_organization_id
+          )
+    );
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('entregas_de_aviso_de_caso', v_count);
+
+  -- channel_session_groups.subject — o NOME do grupo, e a FK contact_id aponta
+  -- para o placeholder do grupo (contacts.kind = 'whatsapp_group'), nunca para
+  -- o titular real sendo anonimizado neste caminho — mas a FK para contacts e o
+  -- nome da coluna casam o padrão automático do escopo (migration 0482), e
+  -- nulificar não perde nada operacional: número, conversa e liga/desliga ficam.
+  update public.channel_session_groups set
+    subject = null
+  where organization_id = p_organization_id
+    and contact_id = p_contact_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('channel_session_groups', v_count);
+
+  -- 6z. scheduled_messages (migration 1017): a mensagem agendada no chat é o
+  --     TEXTO que a empresa ia mandar à pessoa, e `template` guarda os valores
+  --     do modelo aprovado. As duas saem de TODA agendada do contato (pelo
+  --     contato ou pela conversa dele: `contact_id` é `on delete set null`). A
+  --     que ainda não saiu (`agendada`) vira `cancelada`: anonimizado não recebe
+  --     mensagem. A LINHA fica (status, horário, quem agendou, `message_id`):
+  --     é a trilha do que a equipe fez, sem o conteúdo.
+  update public.scheduled_messages set
+    body = '[mensagem anonimizada]',
+    template = null,
+    status = case when status = 'agendada' then 'cancelada' else status end,
+    motivo = case when status = 'agendada'
+                  then 'Cancelada: o contato foi anonimizado (LGPD).' else motivo end,
+    concluida_em = case when status = 'agendada' then now() else concluida_em end,
+    updated_at = now()
+  where organization_id = p_organization_id
+    and (contact_id = p_contact_id
+         or conversation_id in (
+           select id from conversations
+            where contact_id = p_contact_id and organization_id = p_organization_id
+         ));
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('scheduled_messages', v_count);
+
+  -- 6y. contact_enrichments (migration 1150): o enriquecimento da EMPRESA do
+  --     contato (dado público de pessoa jurídica, colhido no site ou na pesquisa
+  --     de empresas). A linha sai inteira: sem o contato identificável, o vínculo
+  --     entre a pessoa e a empresa onde ela trabalha é o que ainda a identifica.
+  delete from public.contact_enrichments
+   where organization_id = p_organization_id
+     and contact_id = p_contact_id;
+  get diagnostics v_count = row_count;
+  v_counts := v_counts || jsonb_build_object('contact_enrichments', v_count);
+
+  -- 7z. as contagens das seções de módulo (calculadas antes do passo 1); o
+  --     núcleo vence numa colisão de nome.
+  v_counts := v_secoes || v_counts;
+
+  -- 8. dense audit row
+  insert into api_audit_log (organization_id, action, actor_user_id, resource_type, resource_id, metadata, bypassed_rls)
+  values (
+    p_organization_id,
+    'lgpd.redact_executed',
+    null,
+    'contact',
+    p_contact_id,
+    jsonb_build_object(
+      'cascaded_to', v_counts,
+      'media_queued', coalesce(array_length(v_media_paths, 1), 0),
+      'request_id', p_request_id
+    ),
+    true
+  );
+
+  return jsonb_build_object(
+    'already_anonymized', false,
+    'counts', v_counts,
+    'media_paths', v_media_paths
+  );
+end;
+$$;
+
+revoke execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.fn_lgpd_cascade_redact_contact(uuid, uuid, uuid) to service_role;
+
+notify pgrst, 'reload schema';
+
+-- ---- pagamento manual confirmado pelo dono (migration 1170, oficial 9627/#5430) ----
+-- Espelho da migration 20261204220000_1170_pagamento_manual_confirmado_pelo_dono.sql. Sem função:
+-- nada a ver com a VARREDURA anon. Apêndice idempotente: trilha do pagamento recebido fora de provedor (dia,
+-- valor, referência, quem confirmou e quando). O CHECK exige a trilha completa
+-- ou nenhuma; `proximo_vencimento` guarda o fim do período pago e a régua o usa.
+alter table public.cobranca_assinaturas
+  add column if not exists pagamento_manual_em date,
+  add column if not exists pagamento_manual_valor_cents integer,
+  add column if not exists pagamento_manual_referencia text,
+  add column if not exists pagamento_manual_por uuid,
+  add column if not exists pagamento_manual_confirmado_em timestamptz;
+
+do $pagamento_manual$
+begin
+  alter table public.cobranca_assinaturas
+    drop constraint if exists cobranca_assinaturas_pagamento_manual_valor_check;
+  alter table public.cobranca_assinaturas
+    add constraint cobranca_assinaturas_pagamento_manual_valor_check
+    check (pagamento_manual_valor_cents is null or pagamento_manual_valor_cents >= 1);
+
+  alter table public.cobranca_assinaturas
+    drop constraint if exists cobranca_assinaturas_pagamento_manual_referencia_check;
+  alter table public.cobranca_assinaturas
+    add constraint cobranca_assinaturas_pagamento_manual_referencia_check
+    check (pagamento_manual_referencia is null or char_length(pagamento_manual_referencia) between 1 and 200);
+
+  alter table public.cobranca_assinaturas
+    drop constraint if exists cobranca_assinaturas_pagamento_manual_trilha_check;
+  alter table public.cobranca_assinaturas
+    add constraint cobranca_assinaturas_pagamento_manual_trilha_check
+    check (
+      (pagamento_manual_confirmado_em is null
+        and pagamento_manual_em is null
+        and pagamento_manual_valor_cents is null
+        and pagamento_manual_por is null)
+      or
+      (pagamento_manual_confirmado_em is not null
+        and pagamento_manual_em is not null
+        and pagamento_manual_valor_cents is not null
+        and pagamento_manual_por is not null)
+    );
+end
+$pagamento_manual$;
+
+-- ---- a demanda fecha sozinha quando a equipe respondeu e o cliente sumiu (migration 1210) ----
+-- Espelho da migration 20261208120000_1210_demanda_fecha_sozinha.sql. Idempotente (create or replace).
+-- Fica ANTES da VARREDURA anon porque cria função.
+--
+-- A regra (decisão do dono do produto, 08/12/2026). Uma demanda aberta fecha
+-- com desfecho 'resolvida' quando, olhando as conversas dela
+-- (`demanda_conversas`) desde `aberta_em`:
+--   1. existe ao menos uma mensagem do CLIENTE desta demanda (sem ela não houve
+--      o que responder: demanda de prospecção, derivada, de follow-up ou aberta
+--      à mão fica como está, e o desfecho dela continua sendo de uma pessoa);
+--   2. existe uma RESPOSTA DA EQUIPE depois da última mensagem do cliente;
+--   3. a última resposta da equipe tem mais de p_horas (24 h no cron);
+--   4. a equipe não marcou compromisso datado: `proximo_passo_em` e `prazo_em`
+--      não estão no futuro;
+--   5. se a última resposta foi da IA, não há passagem para pessoa aberta numa
+--      conversa da demanda (`agent_cases` em awaiting_human ou escalated): a IA
+--      respondeu "vou chamar alguém" e a pessoa ainda não atendeu.
+-- Se o cliente escrever depois, nada muda aqui: `fn_service_inbound` não acha
+-- demanda aberta e abre uma NOVA, que é o comportamento de sempre.
+--
+-- O que conta como resposta da equipe: mensagem `outbound` que saiu
+-- (`status` sent/delivered/read), escrita por pessoa ou por agente de IA —
+-- `sent_via` in ('user','crm','external_device','ai') — e que não é aviso de
+-- serviço nem gesto (`type` system/reaction), nem histórico importado do
+-- celular, nem envio do motor de automação (`metadata.origem_automacao`), nem
+-- mensagem que OUTRO SISTEMA mandou pela API da UAZAPI (`metadata.via_api`,
+-- lib/channels/uazapi/ingest.ts: chega como external_device, mas não foi
+-- digitada no aparelho).
+-- NÃO conta: `sent_via` 'automation' (campanha, regra, aniversário, lembrete),
+-- 'system' (aviso de handoff, integração por token), envio que falhou ou que
+-- ainda está na fila. Essas mensagens nem contam como resposta nem zeram o
+-- relógio: uma campanha mandada depois da resposta não esconde a resposta.
+-- 'crm' entra porque é o valor padrão da coluna, gravado pelos caminhos
+-- antigos de envio pela tela. A mensagem do cliente que conta é a recebida que
+-- não é reação nem histórico importado — os mesmos cortes de
+-- `fn_demanda_abre_no_inbound`.
+--
+-- Duas demandas abertas na mesma conversa. A recebida é carimbada com a
+-- demanda dela (`messages.demanda_id`, por `fn_service_inbound`); a enviada
+-- NÃO é carimbada em caminho nenhum, então a resposta da equipe não tem como
+-- ser atribuída a uma demanda só. Por isso a condição 1 exige recebida DESTA
+-- demanda (`demanda_id` = a demanda, ou nulo nas recebidas anteriores à 0222):
+-- a demanda aberta à mão ao lado de uma demanda de entrada não fecha junto com
+-- ela. Já a "última mensagem do cliente" (condição 2) olha TODAS as recebidas
+-- das conversas da demanda: qualquer fala do cliente segura o fechamento.
+--
+-- Por que isto não reintroduz o que a 0222 removeu. O gatilho
+-- `trg_demanda_fecha_com_conversa` fechava a demanda quando a CONVERSA era
+-- encerrada, e saiu porque "conversa encerra atendimento; demanda exige
+-- desfecho explícito": fechar a conversa não diz que o problema acabou. Aqui o
+-- status da conversa não entra na conta, e o desfecho é declarado e
+-- distinguível: a linha da timeline sai com `actor_kind='system'`, motivo
+-- legível e `payload.automatico = true`, e `encerrada_por` fica nulo. Quem
+-- quiser o fechamento manual com outro desfecho continua tendo o PATCH de
+-- /api/v1/demandas/[id] (fn_demanda_encerrar) enquanto o prazo não vence.
+--
+-- Concorrência. A mensagem do cliente não sobe `demandas.revision`, então o CAS
+-- de `fn_demanda_encerrar` não pegaria "o cliente escreveu entre a leitura e o
+-- fechamento". Por isso cada candidata é fechada sob a trava
+-- `fn_service_lock(org, contato)` — a mesma de `fn_service_inbound` — e a regra
+-- inteira é REAVALIADA depois da trava. Cada candidata roda no próprio bloco de
+-- exceção: uma que falhe não derruba o lote, e volta contada em `falhas`.
+-- Lote limitado (p_limite, teto 500) porque as travas ficam presas até a
+-- chamada voltar; a rota chama de novo enquanto o lote EXAMINADO vier cheio.
+--
+-- Organização parada (`fn_org_operante`) fica de fora: não há atendimento
+-- acontecendo ali, e as demandas dela fecham na primeira rodada depois de
+-- reativada.
+
+create or replace function public.fn_demanda_respondida_sem_retorno(p_demanda uuid, p_corte timestamptz)
+returns boolean
+language sql
+stable
+set search_path = public, pg_temp
+as $$
+  with dem as (
+    select d.id, d.organization_id, d.aberta_em, d.proximo_passo_em, d.prazo_em
+      from public.demandas d
+     where d.id = p_demanda and d.fechada_em is null
+  ), escopo as (
+    select m.direction, m.sent_at, m.sent_via, m.type, m.status, m.metadata, m.demanda_id
+      from dem d
+      join public.demanda_conversas dc
+        on dc.demanda_id = d.id and dc.organization_id = d.organization_id
+      join public.messages m
+        on m.conversation_id = dc.conversation_id and m.organization_id = d.organization_id
+     where m.sent_at >= d.aberta_em
+       and coalesce(m.metadata->>'historico_importado', '') <> 'true'
+  ), equipe as (
+    select e.*,
+           (e.direction = 'outbound'
+            and e.sent_via in ('user', 'crm', 'external_device', 'ai')
+            and e.type not in ('system', 'reaction')
+            and e.status in ('sent', 'delivered', 'read')
+            and not (e.metadata ? 'origem_automacao')
+            and coalesce(e.metadata->>'via_api', '') <> 'true') as da_equipe,
+           (e.direction = 'inbound' and e.type <> 'reaction') as do_cliente
+      from escopo e
+  ), marcos as (
+    select
+      coalesce(bool_or(do_cliente and (demanda_id = p_demanda or demanda_id is null)), false)
+        as cliente_desta_demanda,
+      max(sent_at) filter (where do_cliente) as ultima_do_cliente,
+      max(sent_at) filter (where da_equipe) as ultima_da_equipe,
+      (array_agg(sent_via order by sent_at desc) filter (where da_equipe))[1] as via_da_ultima
+    from equipe
+  )
+  select coalesce((
+    select d.id is not null
+       and (d.proximo_passo_em is null or d.proximo_passo_em <= now())
+       and (d.prazo_em is null or d.prazo_em <= now())
+       and mk.cliente_desta_demanda
+       and mk.ultima_do_cliente is not null
+       and mk.ultima_da_equipe is not null
+       and mk.ultima_da_equipe > mk.ultima_do_cliente
+       and mk.ultima_da_equipe <= p_corte
+       and not (mk.via_da_ultima = 'ai' and exists (
+         select 1
+           from public.agent_cases ac
+           join public.demanda_conversas dc2
+             on dc2.conversation_id = ac.conversation_id and dc2.organization_id = ac.organization_id
+          where dc2.demanda_id = d.id
+            and ac.organization_id = d.organization_id
+            and ac.status in ('awaiting_human', 'escalated')))
+      from dem d cross join marcos mk
+  ), false);
+$$;
+
+revoke execute on function public.fn_demanda_respondida_sem_retorno(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.fn_demanda_respondida_sem_retorno(uuid, timestamptz) to service_role;
+
+-- O retorno mudou de forma durante a revisão (tabela → jsonb) e `create or
+-- replace` não troca tipo de retorno: o drop deixa o bloco reaplicável em
+-- qualquer banco que tenha recebido a versão anterior.
+drop function if exists public.fn_demanda_fechar_respondidas_sem_retorno(integer, integer, uuid);
+
+create or replace function public.fn_demanda_fechar_respondidas_sem_retorno(
+  p_horas integer default 24,
+  p_limite integer default 200,
+  p_org uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_corte timestamptz;
+  v_limite integer;
+  v_examinadas integer := 0;
+  v_fechadas jsonb := '[]'::jsonb;
+  v_falhas jsonb := '[]'::jsonb;
+  cand record;
+  d public.demandas;
+begin
+  if p_horas is null or p_horas < 1 then
+    raise exception 'invalid_horas' using errcode = '22023';
+  end if;
+  v_corte := clock_timestamp() - make_interval(hours => p_horas);
+  v_limite := greatest(1, least(coalesce(p_limite, 200), 500));
+
+  for cand in
+    select x.id, x.organization_id as org, x.contact_id
+      from public.demandas x
+     where x.fechada_em is null
+       and (p_org is null or x.organization_id = p_org)
+       and (x.proximo_passo_em is null or x.proximo_passo_em <= now())
+       and (x.prazo_em is null or x.prazo_em <= now())
+       and public.fn_org_operante(x.organization_id)
+       and public.fn_demanda_respondida_sem_retorno(x.id, v_corte)
+     order by x.aberta_em
+     limit v_limite
+  loop
+    v_examinadas := v_examinadas + 1;
+    begin
+      perform public.fn_service_lock(cand.org, cand.contact_id);
+      select * into d from public.demandas
+       where id = cand.id and organization_id = cand.org
+       for no key update;
+      -- Reavaliada SOB a trava, a regra inteira (compromisso datado, passagem
+      -- para pessoa e mensagem nova inclusive): o cliente pode ter escrito, ou
+      -- alguém pode ter marcado próximo passo ou encerrado à mão, entre a
+      -- leitura acima e aqui.
+      if not found or d.fechada_em is not null or d.contact_id is distinct from cand.contact_id
+         or (d.proximo_passo_em is not null and d.proximo_passo_em > now())
+         or (d.prazo_em is not null and d.prazo_em > now())
+         or not public.fn_demanda_respondida_sem_retorno(d.id, v_corte) then
+        continue;
+      end if;
+
+      -- Mesmo efeito de fn_demanda_encerrar (desfecho 'resolvida', ator nulo),
+      -- com a linha da timeline marcada como automática. Mudou o fechamento
+      -- manual? Confira este também.
+      update public.demandas set revision = revision + 1, desfecho = 'resolvida',
+             fechada_em = clock_timestamp(), encerrada_por = null, estado = 'resolvida',
+             proximo_passo = null, proximo_passo_em = null, updated_at = clock_timestamp()
+       where id = d.id and organization_id = cand.org
+      returning * into d;
+
+      insert into public.crm_lead_activities
+        (organization_id, lead_id, contact_id, source_module, source_id, type,
+         payload, performed_at, performed_by_user_id, actor_kind, reason)
+      select cand.org, l.id, d.contact_id, 'crm', d.id, 'demand_closed',
+             jsonb_build_object('demanda_id', d.id, 'desfecho', 'resolvida', 'automatico', true,
+                                'horas_sem_retorno', p_horas),
+             clock_timestamp(), null, 'system',
+             'Encerrada automaticamente: a equipe respondeu e o cliente não voltou a escrever'
+        from public.crm_leads l
+       where l.organization_id = cand.org and l.contact_id = d.contact_id;
+
+      v_fechadas := v_fechadas || jsonb_build_array(
+        jsonb_build_object('organization_id', cand.org, 'demanda_id', d.id, 'contact_id', d.contact_id));
+    exception when others then
+      -- Sem o texto do erro no retorno: ele vai ao Sentry pela rota, e só ids e
+      -- o código saem daqui. O texto fica no log do Postgres.
+      raise warning 'fn_demanda_fechar_respondidas_sem_retorno: demanda % não fechou: % (%)',
+        cand.id, sqlerrm, sqlstate;
+      v_falhas := v_falhas || jsonb_build_array(
+        jsonb_build_object('organization_id', cand.org, 'demanda_id', cand.id, 'sqlstate', sqlstate));
+    end;
+  end loop;
+
+  return jsonb_build_object(
+    'examinadas', v_examinadas,
+    'limite', v_limite,
+    'fechadas', v_fechadas,
+    'falhas', v_falhas
+  );
+end;
+$$;
+
+revoke execute on function public.fn_demanda_fechar_respondidas_sem_retorno(integer, integer, uuid) from public, anon, authenticated;
+grant execute on function public.fn_demanda_fechar_respondidas_sem_retorno(integer, integer, uuid) to service_role;
+
+comment on function public.fn_demanda_fechar_respondidas_sem_retorno(integer, integer, uuid) is
+  '1210: fecha como resolvida a demanda aberta em que a equipe (pessoa ou IA; não automação, campanha, aviso de sistema nem envio via API de outro sistema) respondeu depois da última mensagem do cliente e o cliente ficou p_horas sem escrever. Exige mensagem do cliente desta demanda desde aberta_em; pula compromisso datado (proximo_passo_em ou prazo_em no futuro) e, quando a última resposta foi da IA, passagem para pessoa aberta (agent_cases awaiting_human/escalated). Fecha sob fn_service_lock e reavalia a regra depois da trava; lote de até 500; org parada fica de fora. Devolve {examinadas, limite, fechadas:[{organization_id, demanda_id, contact_id}], falhas:[{organization_id, demanda_id, sqlstate}]}. Timeline: demand_closed com actor_kind system e payload.automatico = true. Chamada pelo cron demandas-fecha-sozinha.';
+
+notify pgrst, 'reload schema';
+
+-- ---- contato anonimizado não recebe etiqueta (migration 1220, fork Hiperbold) ----
+-- A anonimização (LGPD) é irreversível: uma etiqueta nova voltaria a contar algo
+-- sobre a pessoa. O aplicativo já recusava (`adicionarEtiquetasAoContato`), mas
+-- quem chama a função direto (o motor do agente, pelo pool) pulava a guarda.
+-- Agora ela mora também AQUI: contato anonimizado devolve as etiquetas que tem e
+-- `adicionadas` vazio, sem escrever — nunca nulo, que quem chama leria como
+-- "contato não encontrado". Mesmo corpo da 0682 fora disso; mesmos grants.
+create or replace function public.fn_contato_adicionar_etiquetas(
+  p_org uuid,
+  p_contato uuid,
+  p_etiquetas text[]
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_antes       text[];
+  v_anonimizado boolean;
+  v_adicionadas text[];
+  v_depois      text[];
+begin
+  if p_etiquetas is null or cardinality(p_etiquetas) = 0 then
+    raise exception 'etiquetas_vazio' using errcode = '22023';
+  end if;
+
+  select coalesce(tags, '{}'::text[]), is_anonymized
+    into v_antes, v_anonimizado
+    from public.contacts
+   where organization_id = p_org and id = p_contato
+     for update;
+  if not found then
+    return null;
+  end if;
+
+  -- Contato ANONIMIZADO (1220): não ganha etiqueta nenhuma.
+  if v_anonimizado is true then
+    return jsonb_build_object('tags', to_jsonb(v_antes), 'adicionadas', '[]'::jsonb);
+  end if;
+
+  v_adicionadas := array(select unnest(p_etiquetas) except select unnest(v_antes));
+
+  if cardinality(v_adicionadas) = 0 then
+    return jsonb_build_object('tags', to_jsonb(v_antes), 'adicionadas', '[]'::jsonb);
+  end if;
+
+  update public.contacts
+     set tags = coalesce(tags, '{}'::text[])
+                || array(select unnest(p_etiquetas) except select unnest(coalesce(tags, '{}'::text[]))),
+         updated_at = now()
+   where organization_id = p_org and id = p_contato
+   returning tags into v_depois;
+
+  return jsonb_build_object(
+    'tags', to_jsonb(coalesce(v_depois, '{}'::text[])),
+    'adicionadas', to_jsonb(v_adicionadas)
+  );
+end
+$fn$;
+
+revoke all on function public.fn_contato_adicionar_etiquetas(uuid, uuid, text[]) from public, anon, authenticated;
+grant execute on function public.fn_contato_adicionar_etiquetas(uuid, uuid, text[]) to service_role;
+
+comment on function public.fn_contato_adicionar_etiquetas(uuid, uuid, text[]) is
+  'Acrescenta etiquetas ao contato DENTRO do UPDATE, numa única instrução atômica, e devolve as etiquetas gravadas. '
+  'Mesma corrida e mesmo desenho de fn_lead_adicionar_etiquetas, no destino `contato` da add_tag. '
+  'Contato anonimizado (LGPD) não ganha etiqueta: devolve as que tem e adicionadas vazio (migration 1220).';
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
@@ -126134,6 +127574,17 @@ begin
   end loop;
 end
 $$;
+
+-- ---- botões na resposta privada do Instagram (migration 1230) ----
+-- botoes: até 3 botões do modelo de botões da Meta ({tipo, titulo[, url]}); nulo = só texto.
+-- metadados: rastro do envio (botoes_enviados; ou botoes_recusados + código/mensagem da Meta
+-- quando a fila reenviou só o texto). Nunca leva token.
+alter table public.meta_social_fila_de_envio
+  add column if not exists botoes jsonb
+    constraint meta_social_fila_de_envio_botoes_check
+    check (botoes is null or (jsonb_typeof(botoes) = 'array' and jsonb_array_length(botoes) between 1 and 3));
+alter table public.meta_social_fila_de_envio
+  add column if not exists metadados jsonb not null default '{}'::jsonb;
 
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --

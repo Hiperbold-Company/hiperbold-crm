@@ -1,6 +1,6 @@
 "use client";
 import { useT } from "@/hooks/i18n/useT";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CaretDown, CaretLeft, CaretRight, DotsThree, MagnifyingGlass } from "@/lib/ui/icons";
 import { Input } from "@/components/ui/input";
 import { FiltrosNoCelular } from "@/components/shell/FiltrosNoCelular";
@@ -183,6 +183,7 @@ interface Props {
 
 export function InboxFilters({ value, onChange }: Props) {
   const t = useT();
+  const idDoResumoDasTags = useId();
   const rd = useMarcaDoChat();
   const [searchInput, setSearchInput] = useState(value.search);
   const tabsListRef = useRef<HTMLDivElement>(null);
@@ -599,6 +600,17 @@ export function InboxFilters({ value, onChange }: Props) {
                   Inbox (e o teste `inbox-filtro-de-tag-nao-desmonta`, que
                   vigia a desmontagem) não pode ver o filtro mudar de figura.
                 */}
+              {/*
+                  O nome acessível COMEÇA por "Filtrar por tag" e CONTÉM o que o
+                  gatilho mostra ("Filtrar por tag: Todas as tags", "…: quente +1").
+                  Com o texto visível fora do nome (nem `aria-hidden` resolve), o
+                  axe acusava `label-content-name-mismatch` (sério) assim que a
+                  organização passava a ter etiquetas e o seletor aparecia. A lista
+                  inteira vai à descrição.
+                */}
+              <span id={idDoResumoDasTags} className="sr-only">
+                {etiquetas.length > 0 ? etiquetas.join(", ") : t("Todas as tags")}
+              </span>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
@@ -607,8 +619,14 @@ export function InboxFilters({ value, onChange }: Props) {
                     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden",
                     etiquetas.length > 0 && "border-accent bg-accent-soft text-accent",
                   )}
-                  aria-label={t("Filtrar por tag")}
+                  aria-label={`${t("Filtrar por tag")}: ${
+                    etiquetas.length > 0
+                      ? `${etiquetas[0]}${etiquetas.length > 1 ? ` +${etiquetas.length - 1}` : ""}`
+                      : t("Todas as tags")
+                  }`}
+                  aria-describedby={idDoResumoDasTags}
                 >
+                  <span>
                   {etiquetas.length > 0 ? (
                     <span className="inline-flex items-center gap-1">
                       {/* O CHIP da primeira etiqueta + o resto resumido: a coluna
@@ -624,6 +642,7 @@ export function InboxFilters({ value, onChange }: Props) {
                   ) : (
                     t("Todas as tags")
                   )}
+                  </span>
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-64">

@@ -129,6 +129,7 @@ export async function executarInstagram(
           commentId: comentario.comment_id,
           texto: t,
           pedidoPor,
+          ...(node.config.botoes?.length ? { botoes: node.config.botoes } : {}),
         }));
       } catch (err) {
         if (textoRecusado(err)) return falha(node.type, "texto_invalido");

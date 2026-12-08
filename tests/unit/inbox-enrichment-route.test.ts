@@ -41,14 +41,23 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
     state.admin();
-    const q: Record<string, unknown> = {};
-    for (const name of ["select", "order", "limit"]) q[name] = () => q;
-    q.eq = (...args: unknown[]) => {
-      state.filters.push(args);
-      return q;
+    // Por tabela: a 1150 pôs `contact_enrichments` (vazia aqui) antes do candidato da
+    // Prospecção, e as leituras do estado do botão não podem contaminar o filtro medido.
+    return {
+      from: (table: string) => {
+        const q: Record<string, unknown> = {};
+        for (const name of ["select", "order", "limit", "not"]) q[name] = () => q;
+        q.eq = (...args: unknown[]) => {
+          if (table === "prospecting_candidates") state.filters.push(args);
+          return q;
+        };
+        q.maybeSingle = async () =>
+          table === "prospecting_candidates"
+            ? { data: state.candidate, error: state.error }
+            : { data: null, error: null };
+        return q;
+      },
     };
-    q.maybeSingle = async () => ({ data: state.candidate, error: state.error });
-    return { from: () => q };
   },
 }));
 vi.mock("@/lib/users/nome-do-atendente", () => ({ nomesDosAtendentes: async () => new Map() }));
@@ -90,6 +99,9 @@ describe("enriquecimento autorizado no resumo CRM", () => {
     ]);
     expect(body.data.enrichment.name).toBe(prospect.name);
     expect(body.data.enrichment.secret_raw).toBeUndefined();
+    // Contrato com a tela (1150): o da Prospecção é `fonte: busca`, com a data da coleta.
+    expect(body.data.enrichment.fonte).toBe("busca");
+    expect(body.data.enrichment.coletado_em).toBe("2026-09-16T10:00:00Z");
   });
   it("não consulta service role quando RLS nega o contato", async () => {
     state.contact = null;

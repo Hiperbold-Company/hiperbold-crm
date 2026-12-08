@@ -10,6 +10,8 @@
  */
 import { janelaDaEspera, primeiroInstanteNoHorario, type HorarioDaEspera } from "@/lib/followup/espera-no-horario";
 import type { NovaConditionCheck } from "@/lib/followup/graph-schema";
+import { normalizarTag } from "@/lib/contacts/tag-normalizada";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { chaveDoMotivoDePerda, motivoDoNegocioPerdido } from "@/lib/leads/motivo-da-perda";
 
 import { chaveDoAnuncioNoCaminho } from "./anuncio-do-contato";
@@ -160,8 +162,17 @@ export function avaliarRegraNova(
     case "tag": {
       const dono = check.target === "lead" ? fatos.negocio : fatos.contato;
       if (!dono) return false;
-      const tem = new Set(dono.tags.map(normal));
-      const pedidas = check.tags.map(normal);
+      // No negócio, as etiquetas EFETIVAS: as do contato somadas às do negócio
+      // (migration 1180, parte 1 da unificação no contato). Só aqui, na leitura:
+      // `fatos.negocio.tags` segue a coluna crua, porque o bloco de etiqueta
+      // (`efeitos`) grava a partir dela.
+      const etiquetas =
+        check.target === "lead" ? etiquetasEfetivas(fatos.contato?.tags ?? null, dono.tags) : dono.tags;
+      // A régua da etiqueta (`normalizarTag`: aparar, minúsculas, cortar em 40)
+      // nos DOIS lados: a lista efetiva do negócio já vem cortada em 40, e uma
+      // etiqueta configurada mais longa tem de casar com ela.
+      const tem = new Set(etiquetas.map((t) => normalizarTag(String(t))));
+      const pedidas = check.tags.map((t) => normalizarTag(String(t)));
       if (check.op === "has_any") return pedidas.some((t) => tem.has(t));
       if (check.op === "has_all") return pedidas.every((t) => tem.has(t));
       return pedidas.every((t) => !tem.has(t));

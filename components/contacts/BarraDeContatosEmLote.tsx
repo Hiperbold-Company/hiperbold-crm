@@ -30,15 +30,19 @@ import {
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDoRedesign } from "@/components/contacts/useMarcaDoRedesign";
-import { Check, PencilSimple, Tag, Users, X } from "@/lib/ui/icons";
+import { Check, DownloadSimple, PencilSimple, Tag, Trash, Users, X } from "@/lib/ui/icons";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 
 interface Props {
   /** Quantos contatos estão marcados. Zero = a barra não existe. */
   quantidade: number;
   pendente: boolean;
-  onAdicionarEtiqueta: (tag: string) => void;
-  onRemoverEtiqueta: (tag: string) => void;
+  /**
+   * Ausentes (as quatro de lote) = o "Mais ações" não aparece: é o modo "todos do
+   * filtro" ou o papel sem `contact.update`, em que só Excluir/Exportar valem.
+   */
+  onAdicionarEtiqueta?: (tag: string) => void;
+  onRemoverEtiqueta?: (tag: string) => void;
   /**
    * Ausente = o item "Mudar responsável" não aparece. A rota de carteira é
    * ≥manager (`requireRole("manager")`), mais alta que o piso da barra
@@ -46,8 +50,14 @@ interface Props {
    * devolve 403 em todo item.
    */
   onMudarResponsavel?: (donoUserId: string) => void;
-  onPreencherCampo: (chave: string, valor: string) => void;
+  onPreencherCampo?: (chave: string, valor: string) => void;
   onLimpar: () => void;
+  /** Excluir e Exportar CSV moram na MESMA barra (uma só por seleção). */
+  podeExcluir?: boolean;
+  podeExportar?: boolean;
+  exportando?: boolean;
+  onExcluir?: () => void;
+  onExportar?: () => void;
 }
 
 /**
@@ -74,7 +84,13 @@ export function BarraDeContatosEmLote({
   onMudarResponsavel,
   onPreencherCampo,
   onLimpar,
+  podeExcluir = false,
+  podeExportar = false,
+  exportando = false,
+  onExcluir,
+  onExportar,
 }: Props) {
+  const temMaisAcoes = Boolean(onAdicionarEtiqueta && onRemoverEtiqueta && onPreencherCampo);
   const t = useT();
   const rd = useMarcaDoRedesign();
   /** Um diálogo só para as duas faces da etiqueta: `add` ou `remove`. */
@@ -97,8 +113,8 @@ export function BarraDeContatosEmLote({
   const confirmarEtiqueta = () => {
     const limpa = tag.trim();
     if (!limpa) return;
-    if (etiquetaAberta === "add") onAdicionarEtiqueta(limpa);
-    else if (etiquetaAberta === "remove") onRemoverEtiqueta(limpa);
+    if (etiquetaAberta === "add") onAdicionarEtiqueta?.(limpa);
+    else if (etiquetaAberta === "remove") onRemoverEtiqueta?.(limpa);
     fecharEtiqueta();
   };
   const fecharResponsavel = () => {
@@ -117,7 +133,7 @@ export function BarraDeContatosEmLote({
   };
   const confirmarCampo = () => {
     if (!chave.trim()) return;
-    onPreencherCampo(chave.trim(), valor);
+    onPreencherCampo?.(chave.trim(), valor);
     fecharCampo();
   };
 
@@ -134,6 +150,25 @@ export function BarraDeContatosEmLote({
           ? t("1 contato selecionado")
           : `${quantidade} ${t("contatos selecionados")}`}
       </span>
+      {podeExcluir && onExcluir && (
+        <Button variant="destructive" size="sm" onClick={onExcluir} data-testid="lote-excluir">
+          <Trash size={16} weight="bold" aria-hidden />
+          <span>{t("Excluir")}</span>
+        </Button>
+      )}
+      {podeExportar && onExportar && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onExportar}
+          disabled={exportando}
+          data-testid="lote-exportar"
+        >
+          <DownloadSimple size={16} weight="bold" aria-hidden />
+          <span>{exportando ? t("Gerando…") : t("Exportar CSV")}</span>
+        </Button>
+      )}
+      {temMaisAcoes && (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="sm" variant="outline" disabled={pendente} data-testid="lote-mais-acoes">
@@ -175,15 +210,16 @@ export function BarraDeContatosEmLote({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      )}
       <Button
         size="sm"
         variant="ghost"
         onClick={onLimpar}
         className="ml-auto"
-        aria-label={t("Limpar seleção")}
         data-testid="lote-limpar"
       >
-        <X size={14} aria-hidden />
+        <X size={16} weight="bold" aria-hidden />
+        <span>{t("Limpar seleção")}</span>
       </Button>
 
       <Dialog

@@ -8,9 +8,10 @@
  */
 import type { CorpoDoFiltro } from "@/lib/contacts/filtros-url";
 
+/** `colunas`: as escolhidas no painel, nesta ordem; ausente = o arquivo de sempre. */
 export type AlvoDaExportacao =
-  | { ids: string[] }
-  | { filtro: CorpoDoFiltro; esperado?: number };
+  | { ids: string[]; colunas?: string[] }
+  | { filtro: CorpoDoFiltro; esperado?: number; colunas?: string[] };
 
 export async function baixarCsvDeContatos(alvo: AlvoDaExportacao): Promise<{ linhas: number; arquivo: string }> {
   const res = await fetch("/api/v1/contacts/export", {

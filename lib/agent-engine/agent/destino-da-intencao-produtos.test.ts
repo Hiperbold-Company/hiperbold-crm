@@ -3,23 +3,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HandlerCtx } from "@/lib/api/handlers/types";
 import { ApiError } from "@/lib/api/types";
 
-// As duas escritas possíveis são o EFEITO observável, mockadas: transferir
-// (encerra a origem) e abrir card adicional (não encerra nada). O que estes
+// As duas escritas possíveis são o EFEITO observável, mockadas: levar o MESMO negócio
+// para o destino (sai do funil onde estava) e abrir card adicional (o outro fica). O que estes
 // testes prendem é QUAL das duas o roteador escolhe.
 vi.mock("@/lib/leads/transfere-para-o-funil", () => ({
   COLUNAS_DA_ORIGEM: "id, pipeline_id, status, contact_id",
-  transfereParaOFunil: vi.fn(async () => ({ ok: true, clone: { id: "clone-1" } })),
+  levaParaOFunil: vi.fn(async () => ({ ok: true, lead: { id: "lead-levado" } })),
 }));
 vi.mock("@/lib/leads/abre-card-adicional", () => ({
   abreCardAdicionalNoFunil: vi.fn(async () => ({ ok: true, card: { id: "card-novo" } })),
 }));
 
 import { abreCardAdicionalNoFunil } from "@/lib/leads/abre-card-adicional";
-import { transfereParaOFunil } from "@/lib/leads/transfere-para-o-funil";
+import { levaParaOFunil } from "@/lib/leads/transfere-para-o-funil";
 
 import { aplicaDestinoDaIntencao, funisDeProdutoDoRoteador } from "./destino-da-intencao";
 
-const transferir = vi.mocked(transfereParaOFunil);
+const transferir = vi.mocked(levaParaOFunil);
 const abrirAdicional = vi.mocked(abreCardAdicionalNoFunil);
 
 const RECEPCAO = "pipe-recepcao";
@@ -157,7 +157,7 @@ describe("o cliente de um produto que fala de outro ganha um card a mais", () =>
     expect(abrirAdicional.mock.calls[0]![3]).toMatchObject({ id: "lead-inv", pipeline_id: INVESTIMENTOS });
     expect(abrirAdicional.mock.calls[0]![4]).toBe(CONSORCIO);
     expect(abrirAdicional.mock.calls[0]![5]).toBe("stage-conversando");
-    // O que separa os dois desenhos: transferir ENCERRARIA o card de investimentos.
+    // O que separa os dois desenhos: levar TIRARIA o card de investimentos do funil dele.
     expect(transferir).not.toHaveBeenCalled();
   });
 

@@ -1529,6 +1529,9 @@ export const AUDIT_ACTIONS = [
   "cobranca.plano_arquivado",
   "cobranca.plano_trocado",
   "cobranca.prazo_concedido",
+  // Pagamento recebido fora de provedor e confirmado À MÃO pelo dono (#5430):
+  // metadata leva valor, dia, referência, o estado anterior e até quando ativou.
+  "cobranca.pagamento_registrado",
   "cobranca.isencao_definida",
   "cobranca.modulo_desligado",
   // ── Cobrança do revendedor — provedor e régua (PR 3a, spec §13) ──────────
@@ -1912,6 +1915,14 @@ export const AUDIT_ACTIONS = [
   // pediu o cancelamento da assinatura na Stripe.
   "billing.stripe_corte_por_estorno",
   "billing.plan_usd_price_set",
+
+  // "Buscar dados da empresa" (migration 1150): o enriquecimento do contato foi colhido e gravado.
+  // metadata: fonte, provedor, tokens de IA e se foi atualização (forçada ou não); nunca o dado.
+  "contact.enrichment_collected",
+  // A busca que GASTOU (chamou o provedor ou o modelo) e não gravou dado: sem resultado, falha do
+  // provedor/site, gravação recusada (contato anonimizado no meio) ou erro ao gravar.
+  // metadata: motivo, o que foi chamado (provedor/modelo) e tokens; nunca o dado nem o contato.
+  "contact.enrichment_failed",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

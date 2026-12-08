@@ -70,6 +70,25 @@ function adminFalso(
   if (leadNoBanco) linhas[leadNoBanco.id] = leadNoBanco.tags ?? [];
 
   const admin = {
+    // O destino `contato` passa pelo módulo do contato (`adicionarEtiquetasAoContato`),
+    // que LÊ o contato antes (guarda do anonimizado, teto de 20): a leitura devolve
+    // a linha como o banco a tem, filtrada por organização.
+    from: (tabela: string) => {
+      const filtros: Record<string, unknown> = {};
+      const q = {
+        select: () => q,
+        eq: (c: string, v: unknown) => ((filtros[c] = v), q),
+        maybeSingle: async () => {
+          const id = String(filtros.id);
+          const daOrg = filtros.organization_id === ORG;
+          if (tabela !== "contacts" || !daOrg || !contatoNoBanco || contatoNoBanco.id !== id) {
+            return { data: null, error: null };
+          }
+          return { data: { id, tags: linhas[id] ?? [], is_anonymized: false }, error: null };
+        },
+      };
+      return q;
+    },
     rpc: async (nome: string, args: Record<string, unknown>) => {
       if (nome === "emit_event") {
         eventos.push(args);
@@ -192,9 +211,11 @@ describe("destino 'contato' — grava no contato, preservando as etiquetas atuai
 });
 
 describe("sem destino — mantém o alvo card e preserva as etiquetas gravadas", () => {
-  it("regra antiga (só `tags`) continua marcando o CARD", async () => {
+  // Negócio SEM contato. Com contato, o destino `card` grava no CONTATO desde a
+  // parte 2b da unificação das etiquetas (`tests/unit/etiquetas-no-contato-u2b.test.ts`).
+  it("regra antiga (só `tags`) num negócio sem contato continua marcando o CARD", async () => {
     const { ctx, juncoes, eventos } = contexto({
-      lead: { id: LEAD, contact_id: CONTATO, tags: ["contexto-antigo"] },
+      lead: { id: LEAD, tags: ["contexto-antigo"] },
       leadNoBanco: { id: LEAD, tags: ["do-card"] },
       contact: { id: CONTATO, tags: ["antiga"] },
       contatoNoBanco: { id: CONTATO, tags: ["antiga"] },
@@ -218,7 +239,7 @@ describe("sem destino — mantém o alvo card e preserva as etiquetas gravadas",
 
   it("`destino: \"card\"` explícito é o mesmo caminho do default", async () => {
     const { ctx, juncoes, eventos } = contexto({
-      lead: { id: LEAD, contact_id: CONTATO, tags: ["contexto-antigo"] },
+      lead: { id: LEAD, tags: ["contexto-antigo"] },
       leadNoBanco: { id: LEAD, tags: ["do-card"] },
       contatoNoBanco: { id: CONTATO, tags: ["antiga"] },
     });

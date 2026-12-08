@@ -37,10 +37,16 @@ import {
   variaveisDaCampanhaSchema,
 } from "./modelo";
 import { legendaDoTextoPassaDoTeto, TETO_DA_LEGENDA } from "./imagem";
-import { conteudoComCabecalhoDeImagem, imagemDaCampanha, pedidoDoBalao } from "./imagem-no-envio";
+import {
+  conteudoComCabecalhoDeImagem,
+  imagemDaCampanha,
+  linkDaImagemParaOCabecalho,
+  pedidoDoBalao,
+} from "./imagem-no-envio";
 import { conferirModeloDaCampanha } from "./modelo-da-conexao";
 import type { ModeloPreparado } from "./preparacao";
 import { renderizar } from "./renderizador";
+import { mascararTelefoneDoTeste, type ImagemDoTeste, type PortasDoTesteParaMim } from "./teste-para-mim";
 import type { ModoDaMensagem, StatusDaCampanha, VelocidadeDaCampanha } from "./tipos";
 
 export interface CampanhaCarregada {
@@ -80,7 +86,18 @@ export interface CampanhaCarregada {
   media_size_bytes?: number | null;
 }
 
-export type Recusa = { ok: false; codigo: ApiErrorCode; mensagem: string; status: number };
+export type Recusa = {
+  ok: false;
+  codigo: ApiErrorCode;
+  mensagem: string;
+  status: number;
+  /**
+   * Só no teste para mim, e só quando o TRANSPORTE foi chamado: quantos balões
+   * saíram antes da falha. Ausente = a recusa veio antes de qualquer envio, e a
+   * rota devolve a vaga do limite (nada saiu). `> 0` = envio parcial, auditado.
+   */
+  baloesEnviados?: number;
+};
 export type Desfecho<T = unknown> = ({ ok: true } & T) | Recusa;
 
 const COLUNAS =
@@ -344,7 +361,7 @@ export async function iniciarAcao(
   admin: SupabaseClient,
   c: CampanhaCarregada,
   agora: Date,
-): Promise<Desfecho<{ retomada: boolean }>> {
+): Promise<Desfecho<{ retomada: boolean; agendada?: boolean }>> {
   const recusa = recusaDeTransicao(c.status, "running") ?? faltaParaEnviar(c, listaAindaSemRegua(c));
   if (recusa) return recusa;
   // O modelo pode ter sido pausado pela plataforma desde a preparação — e é
@@ -367,6 +384,23 @@ export async function iniciarAcao(
   }
 
   const retomada = c.status === "paused";
+
+  // Retomar uma campanha que foi pausada ANTES da hora marcada devolve a agenda:
+  // quem agendou para amanhã às 9h e pausou não pediu "envie agora" ao retomar.
+  // Só vale para `paused` — "Iniciar agora" sobre `scheduled` continua indo a `running`.
+  if (retomada && c.scheduled_at && new Date(c.scheduled_at).getTime() > agora.getTime()) {
+    const recusaDaAgenda = recusaDeTransicao(c.status, "scheduled");
+    if (recusaDaAgenda) return recusaDaAgenda;
+    const { data: agendou } = await admin
+      .from("campaigns")
+      .update({ status: "scheduled", paused_at: null, failure_code: null, failure_detail: null })
+      .eq("id", c.id)
+      .eq("status", c.status)
+      .select("id");
+    if ((agendou ?? []).length === 0) return conflitoDeCorrida();
+    return { ok: true, retomada: true, agendada: true };
+  }
+
   const { data } = await admin
     .from("campaigns")
     .update({
@@ -386,12 +420,22 @@ export async function iniciarAcao(
   return { ok: true, retomada };
 }
 
+/** A antecedência mínima do agendamento — a mesma regra da tela, conferida aqui. */
+export const ANTECEDENCIA_MINIMA_DO_AGENDAMENTO_MS = 15 * 60_000;
+
 export async function agendarAcao(
   admin: SupabaseClient,
   c: CampanhaCarregada,
   quando: Date,
   agora: Date,
-): Promise<Desfecho> {
+): Promise<Desfecho<{ repetida?: boolean }>> {
+  // O MESMO instante sobre uma campanha já agendada é a retomada da tela depois
+  // de uma resposta perdida, não erro: 200 sem escrever (e sem auditar de novo).
+  // Vem antes da regra dos 15 minutos — a repetição pode chegar a 14min58s.
+  // Compara o instante, nunca a string: o PostgREST devolve `+00:00`, a tela `Z`.
+  if (c.status === "scheduled" && c.scheduled_at && new Date(c.scheduled_at).getTime() === quando.getTime()) {
+    return { ok: true, repetida: true };
+  }
   const recusa = recusaDeTransicao(c.status, "scheduled") ?? faltaParaEnviar(c, listaAindaSemRegua(c));
   if (recusa) return recusa;
   if (quando.getTime() <= agora.getTime()) {
@@ -399,6 +443,14 @@ export async function agendarAcao(
       ok: false,
       codigo: "campanha_agenda_invalida",
       mensagem: "Escolha uma data no futuro — para enviar agora, use Iniciar.",
+      status: 422,
+    };
+  }
+  if (quando.getTime() < agora.getTime() + ANTECEDENCIA_MINIMA_DO_AGENDAMENTO_MS) {
+    return {
+      ok: false,
+      codigo: "campanha_agenda_invalida",
+      mensagem: "Agende com pelo menos 15 minutos de antecedência.",
       status: 422,
     };
   }
@@ -698,6 +750,190 @@ export async function testarAcao(
     };
   }
   return { ok: true, status };
+}
+
+/**
+ * "Enviar um teste para mim": o destino é o WhatsApp do PERFIL de quem clicou,
+ * nesta organização — `usuario` vem da sessão, nunca do corpo.
+ *
+ * Sem contato e sem conversa (ver o cabeçalho de `teste-para-mim.ts`): o nome
+ * de quem clicou preenche `{{nome}}`/`{{primeiro_nome}}`, e os campos do negócio
+ * ficam vazios — vale o texto de reserva; sem reserva, recusa com `teste_falhou`.
+ *
+ * Recusas: `perfil_sem_whatsapp` (422), `numero_desconectado` (409) e
+ * `teste_falhou` para todo o resto do caminho de envio. Só a falha do
+ * transporte leva `baloesEnviados` — as outras recusas vêm antes de qualquer
+ * envio, e a rota devolve a vaga do limite.
+ */
+export async function testarParaMimAcao(
+  admin: SupabaseClient,
+  c: CampanhaCarregada,
+  usuario: { id: string; nome: string | null },
+  agora: Date,
+  fuso: string,
+  portas: PortasDoTesteParaMim,
+): Promise<Desfecho<{ status: string; destino_mascarado: string }>> {
+  const recusa = faltaParaEnviar(c);
+  if (recusa) return recusa;
+  const org = c.organization_id;
+
+  let whatsapp: string | null;
+  try {
+    whatsapp = await portas.whatsappDoUsuario(org, usuario.id);
+  } catch {
+    return falhaDoTeste("Não foi possível ler o WhatsApp do seu perfil agora. Tente de novo em instantes.", 503);
+  }
+  if (!whatsapp) {
+    return {
+      ok: false,
+      codigo: "perfil_sem_whatsapp",
+      mensagem: "Seu WhatsApp não está cadastrado. Um administrador cadastra em IA › Avisos.",
+      status: 422,
+    };
+  }
+
+  // Os MESMOS vetos do teste por contato: a lista de exclusão da operação e o
+  // contato com este telefone que pediu para parar. O número de quem opera
+  // também pode estar ali, e o teste não fura nenhum dos dois. Erro na consulta
+  // recusa: não saber não é o mesmo que "pode mandar".
+  let vetado: boolean;
+  try {
+    vetado = await portas.numeroVetado(org, whatsapp);
+  } catch {
+    return falhaDoTeste("Não foi possível conferir a lista de exclusão agora. Tente de novo em instantes.", 503);
+  }
+  if (vetado) {
+    return falhaDoTeste("Seu número está na lista de exclusão ou pediu para não receber.", 422);
+  }
+
+  // A MESMA régua de prontidão do envio (`_handler`): arquivado, pausado pelo
+  // operador ou fora de `WORKING` não envia.
+  let canal: Awaited<ReturnType<PortasDoTesteParaMim["carregaCanal"]>>;
+  try {
+    canal = await portas.carregaCanal(org, c.channel_session_id);
+  } catch {
+    return falhaDoTeste("Não foi possível conferir o número da campanha agora. Tente de novo em instantes.", 503);
+  }
+  if (!canal || canal.archived_at || canal.desativado === true || canal.status !== "WORKING") {
+    return {
+      ok: false,
+      codigo: "numero_desconectado",
+      mensagem: "O número desta campanha não está conectado. Conecte-o em Conexões e tente de novo.",
+      status: 409,
+    };
+  }
+  if (!(await portas.transporte.configurado(org, canal))) {
+    return falhaDoTeste("O envio deste número não está configurado nesta instalação.", 422);
+  }
+  // Número que só aceita modelo aprovado (oficial fora da janela de 24h) recusa
+  // texto livre: dizer isso antes é melhor que gastar uma do teto num envio
+  // que a plataforma vai devolver.
+  if (c.message_mode !== "template" && !canal.aceitaMensagemLivre) {
+    return falhaDoTeste("Este número só envia modelo aprovado agora.", 422);
+  }
+
+  const doModelo = await modeloDaCampanha(admin, c);
+  if (!doModelo.ok) return doModelo;
+  const modelo = doModelo.modelo;
+  const imagem = imagemDaCampanha(c);
+
+  let conteudo: ConteudoDoEnvio;
+  if (modelo) {
+    const r = resolverValoresDaCampanha(
+      modelo.contrato,
+      modelo.variaveis,
+      { nomeDoContato: (usuario.nome ?? "").trim() || null, camposDoNegocio: {} },
+      { cabecalhoPelaImagemDaCampanha: modelo.cabecalhoPelaImagemDaCampanha === true },
+    );
+    if (!r.ok) {
+      return falhaDoTeste(
+        `O modelo precisa de um dado que você não tem (${r.problemas.join("; ")}). Use o teste com um contato.`,
+        422,
+      );
+    }
+    conteudo = {
+      type: "template",
+      template_name: modelo.definicao.name,
+      template_language: modelo.definicao.language,
+      template_values: r.values,
+      body: textoDoModeloParaAConversa(modelo.definicao, r.values),
+    };
+  } else {
+    const render = renderizar(c.message_body ?? "", { nome: usuario.nome }, { agora, fuso });
+    if (render.faltando.length > 0) {
+      return falhaDoTeste(
+        `O texto usa ${render.faltando.join(", ")}, que não existe para você. Ponha um texto de reserva ou use o teste com um contato.`,
+        422,
+      );
+    }
+    conteudo = { type: "text", body: render.texto };
+  }
+
+  const decisao = await portas.pacing.decide(org, c.channel_session_id, agora);
+  if (!decisao.liberado) {
+    return falhaDoTeste(
+      decisao.motivo === "teto_diario"
+        ? "O número já chegou ao limite de mensagens de hoje."
+        : "O número acabou de enviar uma mensagem. Tente de novo em instantes.",
+      409,
+    );
+  }
+
+  const to = await portas.transporte.resolveDestino(org, canal, whatsapp);
+  if (!to) return falhaDoTeste("O WhatsApp do seu perfil não pode ser endereçado por este número.", 422);
+
+  let imagemDoTexto: ImagemDoTeste | null = null;
+  try {
+    conteudo = await conteudoComCabecalhoDeImagem(admin, conteudo, imagem);
+    if (conteudo.type === "text" && imagem) {
+      imagemDoTexto = {
+        url: await linkDaImagemParaOCabecalho(admin, imagem.storage_path),
+        mime: imagem.mime,
+        filename: imagem.filename,
+      };
+    }
+  } catch {
+    return falhaDoTeste("Não foi possível preparar a imagem da campanha para o teste.", 422);
+  }
+
+  const canalPronto = canal;
+  const baloes = conteudo.type === "text" ? baloesDaCampanha(conteudo.body, c.split_messages === true) : [conteudo.body];
+  const enviado = conteudo;
+  const { desfecho, indiceDoDesfecho } = await enviarEmBaloes<{ status: string; erro?: string }>(baloes, {
+    enviar: async (texto, i) => {
+      try {
+        if (enviado.type === "template") {
+          await portas.transporte.enviaModelo(org, canalPronto, to, {
+            name: enviado.template_name,
+            language: enviado.template_language,
+            values: enviado.template_values,
+          });
+        } else {
+          await portas.transporte.enviaTexto(org, canalPronto, to, texto, i === 0 ? imagemDoTexto : null);
+        }
+      } catch (err) {
+        return { status: "failed", erro: err instanceof Error ? err.message : String(err) };
+      }
+      // Saiu: o número pagou por ela (falha aberta, como no aviso de teste).
+      await portas.pacing.registraEnvio(org, c.channel_session_id, agora).catch(() => undefined);
+      return { status: "sent" };
+    },
+    esperar: () => new Promise((ok) => setTimeout(ok, portas.pausaEntreBaloes())),
+  });
+
+  if (desfecho.status === "failed") {
+    const frase = fraseDaFalha(codigoDaPlataforma(null, desfecho.erro), desfecho.erro);
+    return {
+      ...falhaDoTeste(frase ? `O envio de teste falhou: ${frase}` : "O envio de teste falhou no canal.", 422),
+      // O balão do desfecho é o que falhou: os anteriores saíram.
+      baloesEnviados: indiceDoDesfecho,
+    };
+  }
+  return { ok: true, status: desfecho.status, destino_mascarado: mascararTelefoneDoTeste(whatsapp) };
+}
+
+function falhaDoTeste(mensagem: string, status: number): Recusa {
+  return { ok: false, codigo: "teste_falhou", mensagem, status };
 }
 
 function conflitoDeCorrida(): Recusa {

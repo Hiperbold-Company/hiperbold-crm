@@ -1,6 +1,7 @@
 import type { ScoreBand } from "@/lib/kanban/score-band";
 import { resolveLeadOwner, type OwnerDisplay } from "@/lib/kanban/owner";
 import type { Lead } from "@/lib/types/leads";
+import { normalizarTag } from "@/lib/contacts/tag-normalizada";
 
 /**
  * O que o card do Kanban precisa saber — e SÓ isso.
@@ -148,7 +149,13 @@ export function buildCardInput(
     // "não tem" como estado normal, e um label em branco produziria o slot vazio
     // que o §5 proíbe (dado sem propósito ocupando linha).
     nextAction: lead.next_action ? { label: lead.next_action.label } : null,
-    canonicalTag: (opts.canonicalTags ?? []).find((t) => lead.tags.includes(t)) ?? null,
+    // Pela régua da etiqueta nos dois lados: "Meta_ads" no funil casa "meta_ads"
+    // da lista efetiva (normalizada) do negócio.
+    canonicalTag:
+      (opts.canonicalTags ?? []).find((t) => {
+        const alvo = normalizarTag(t);
+        return lead.tags.some((g) => normalizarTag(g) === alvo);
+      }) ?? null,
     tags: lead.tags,
   };
 }

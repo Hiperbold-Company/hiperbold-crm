@@ -15,6 +15,11 @@
  * chave precisa casar com `CHAVE_DE_CAMPO_FILTRAVEL`: ela vira caminho JSON na
  * consulta. Chave que lembra CPF nunca é oferecida.
  *
+ * `campos.contato_definidos`: os campos do contato DEFINIDOS pela organização
+ * (`custom_field_definitions`, entidade `contato`), com o rótulo da definição, mesmo sem valor na
+ * amostra. Lista à parte de propósito: só o painel de exportação a soma; o filtro e as colunas da
+ * tela seguem com `contato`, como antes. Mesmos cortes (chave, documento, não público).
+ *
  * 1015: campo NÃO PÚBLICO (da organização ou marcado só no funil) só é oferecido a administrador —
  * e a lista recusa o filtro por ele vindo de quem não é (`lib/campos/filtro-restrito.ts`).
  */
@@ -53,7 +58,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
   const orgId = authz.org.orgId;
   const supabase = await createClient();
 
-  const [funis, etapas, contatos, negocios] = await Promise.all([
+  const [funis, etapas, contatos, negocios, definicoes] = await Promise.all([
     supabase
       .from("crm_pipelines")
       .select("id, name, position, settings")
@@ -79,8 +84,14 @@ export async function GET(_req: NextRequest): Promise<Response> {
       .eq("organization_id", orgId)
       .order("updated_at", { ascending: false })
       .limit(AMOSTRA),
+    supabase
+      .from("custom_field_definitions")
+      .select("key, label, publico")
+      .eq("organization_id", orgId)
+      .eq("entidade", "contato")
+      .order("position", { ascending: true }),
   ]);
-  const erro = funis.error ?? etapas.error ?? contatos.error ?? negocios.error;
+  const erro = funis.error ?? etapas.error ?? contatos.error ?? negocios.error ?? definicoes.error;
   if (erro) return fail("internal_error", "Não foi possível carregar as opções de filtro.", 500, { requestId });
 
   let restritas = new Set<string>();
@@ -120,6 +131,18 @@ export async function GET(_req: NextRequest): Promise<Response> {
       campos: {
         contato: montar(chavesDe(contatos.data as never), false),
         negocio: montar(chavesDe(negocios.data as never), true),
+        contato_definidos: ((definicoes.data ?? []) as Array<{ key?: unknown; label?: unknown; publico?: unknown }>)
+          .filter(
+            (d): d is { key: string; label: string; publico?: unknown } =>
+              typeof d.key === "string" && typeof d.label === "string",
+          )
+          .filter(
+            (d) =>
+              CHAVE_DE_CAMPO_FILTRAVEL.test(d.key) &&
+              !chaveSensivelDeCampo(d.key) &&
+              (leitorVeCamposRestritos(authz.org.role) || (d.publico !== false && !chaveEhRestrita(restritas)(d.key))),
+          )
+          .map((d) => ({ key: d.key, label: d.label })),
       },
     },
     { requestId },

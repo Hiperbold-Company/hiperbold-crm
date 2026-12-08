@@ -6,12 +6,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CRMSidePanel } from "@/components/inbox/CRMSidePanel";
 
 /**
- * "SOBRE A EMPRESA" SÓ QUANDO HÁ O QUE MOSTRAR (patch 2.10.2).
+ * "SOBRE A EMPRESA" (patch 2.10.2 + "Buscar dados da empresa", 04/12/2026).
  *
- * O enriquecimento só existe para contato vindo da Prospecção. O bloco:
+ * O bloco:
  *   - não aparece enquanto o resumo carrega (o esqueleto surgia e sumia em
  *     toda conversa);
- *   - não aparece quando a leitura chega sem dado;
+ *   - sem dado, aparece com o botão "Buscar dados da empresa" — salvo para
+ *     contato anonimizado, em que não aparece;
  *   - aparece com dado, e aparece com erro, com "Tentar novamente".
  *
  * A fronteira interceptada é o `apiClient` (a rede), não o componente.
@@ -85,7 +86,7 @@ function montar() {
 const chamadasDoResumo = () => get.mock.calls.filter(([u]) => String(u).includes("/crm-summary")).length;
 
 describe("lateral do chat — bloco 'Sobre a empresa'", () => {
-  it("não aparece enquanto carrega, nem quando a leitura chega sem dado", async () => {
+  it("não aparece enquanto carrega; sem dado, aparece com o botão de buscar", async () => {
     let soltar!: (v: unknown) => void;
     resumo = () => new Promise((r) => (soltar = r));
     montar();
@@ -94,9 +95,41 @@ describe("lateral do chat — bloco 'Sobre a empresa'", () => {
     // Carregando: nada do bloco, nem esqueleto.
     expect(screen.queryByTestId("inbox-enrichment")).toBeNull();
 
-    await act(async () => soltar({ data: { ...RESUMO_VAZIO, enrichment: null } }));
+    await act(async () =>
+      soltar({
+        data: {
+          ...RESUMO_VAZIO,
+          enrichment: null,
+          enriquecimento_status: {
+            pode_buscar: true,
+            motivo_sem_busca: null,
+            tem_chave_provedor: true,
+            parcial: false,
+            proxima_busca_em: null,
+            limite_org_atingido: false,
+            pode_atualizar: true,
+          },
+        },
+      }),
+    );
+    const bloco = await screen.findByTestId("inbox-enrichment");
+    expect(within(bloco).getByTestId("btn-buscar-dados-da-empresa")).toBeInTheDocument();
+  });
+
+  it("contato anonimizado: o bloco não aparece, nem com o botão", async () => {
+    const anonimizada = {
+      ...conversation,
+      contacts: { ...(conversation as { contacts: object }).contacts, is_anonymized: true },
+    } as typeof conversation;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <CRMSidePanel conversation={anonimizada} />
+      </QueryClientProvider>,
+    );
+    // Com ou sem leitura do resumo, o bloco não pode surgir.
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
     expect(screen.queryByTestId("inbox-enrichment")).toBeNull();
-    expect(screen.queryByText("Sobre a empresa")).toBeNull();
+    expect(screen.queryByTestId("btn-buscar-dados-da-empresa")).toBeNull();
   });
 
   it("aparece quando chega o dado da empresa", async () => {

@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { TETO_DA_ANOTACAO } from "@/lib/contacts/anotacao-do-cliente";
 import { chaveSensivelDeCampo } from "@/lib/contacts/campos-sensiveis";
+import { colunasDaExportacaoSchema } from "@/lib/contacts/colunas-da-exportacao";
 import { normalizarTag, normalizarTags } from "@/lib/contacts/tag-normalizada";
 import {
   MAXIMO_DE_ETIQUETAS_NO_FILTRO,
@@ -647,9 +648,18 @@ export type AlvoDeLote = z.output<typeof alvoDeLoteSchema>;
 export const contactsBulkDeleteSchema = alvoDeLoteSchema;
 
 /** Exportação: o mesmo alvo, sem teto de ids de exclusão (o teto é o da exportação). */
+// `colunas` (opcional): as colunas escolhidas, NESTA ordem (`lib/contacts/colunas-da-exportacao.ts`).
+// Ausente = o arquivo de sempre.
 export const contactsExportSchema = z.union([
-  z.object({ ids: z.array(z.string().uuid()).min(1).max(TETO_DA_EXPORTACAO) }),
-  z.object({ filtro: filtrosDeContatosSchema, esperado: z.number().int().min(1).optional() }),
+  z.object({
+    ids: z.array(z.string().uuid()).min(1).max(TETO_DA_EXPORTACAO),
+    colunas: colunasDaExportacaoSchema.optional(),
+  }),
+  z.object({
+    filtro: filtrosDeContatosSchema,
+    esperado: z.number().int().min(1).optional(),
+    colunas: colunasDaExportacaoSchema.optional(),
+  }),
 ]);
 export type ContactsExportInput = z.output<typeof contactsExportSchema>;
 /**

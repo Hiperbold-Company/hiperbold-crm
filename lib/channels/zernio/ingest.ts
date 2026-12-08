@@ -705,6 +705,7 @@ async function insertMessage(
         ? { media_url: primeiro.url, media_mime: mimeDoAnexo(primeiro.type) }
         : {}),
       metadata: {
+        ...(msg.direction === "inbound" && msg.metadataExtra ? msg.metadataExtra : {}),
         ...(temAnexo
           ? { provider_attachments: msg.attachments }
           : msg.location

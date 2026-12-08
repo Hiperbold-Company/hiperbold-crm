@@ -279,6 +279,7 @@ vi.mock("@/hooks/contacts/useContact", () => ({
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   // "Registrar evento" do Histórico pede negocios.registrar; aqui fica fora.
   usePermission: () => false,
+  useActiveOrg: () => ({ orgId: "org-1", role: "agent", currency: "BRL", country: "BR" }),
   useAuth: () => ({
     user: { is_platform_admin: false, support: null },
     activeOrg: { orgId: "org-1", role: "agent", cliente_pela_agenda: false },

@@ -37,7 +37,7 @@ export const CAMPANHAS_VIVAS = [
   "paused",
 ] as const;
 
-export const filtroDeAudienciaSchema = z
+const filtroDeAudienciaBase = z
   .strictObject({
     /** Contato precisa ter TODAS estas etiquetas. */
     com_todas_tags: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
@@ -72,24 +72,39 @@ export const filtroDeAudienciaSchema = z
 
     /** Teto do lote. A mesma régua do import de CSV para "quanta gente de uma vez". */
     limite: z.number().int().min(1).max(5000).default(500),
-  })
-  .refine(
-    (f) =>
-      f.com_todas_tags.length > 0 ||
-      f.com_alguma_tag.length > 0 ||
-      f.sem_tags.length > 0 ||
-      f.funis.length > 0 ||
-      f.etapas.length > 0 ||
-      f.responsaveis.length > 0 ||
-      f.situacoes_do_negocio.length > 0 ||
-      f.origens.length > 0 ||
-      f.sem_interacao_ha_dias !== null ||
-      f.com_interacao_ha_dias !== null ||
-      f.cadastrado_de !== null ||
-      f.cadastrado_ate !== null ||
-      f.incluir_contatos.length > 0,
-    { message: "Escolha pelo menos um critério — audiência sem recorte não se confere." },
+  });
+
+/** O filtro antes do `refine` — o tipo que `temRecorte` lê sem referência circular. */
+type FiltroSemRefine = z.infer<typeof filtroDeAudienciaBase>;
+
+/**
+ * O filtro tem algum critério de RECORTE? A fonte ÚNICA desta pergunta: o
+ * `refine` do schema, a consulta (`buscarCandidatos`) e a tela leem daqui.
+ *
+ * `incluir_contatos` NÃO é recorte: soma à mão por cima dele. `excluir_contatos`
+ * e `limite` também não — tiram ou cortam, nunca escolhem.
+ */
+export function temRecorte(f: FiltroSemRefine): boolean {
+  return (
+    f.com_todas_tags.length > 0 ||
+    f.com_alguma_tag.length > 0 ||
+    f.sem_tags.length > 0 ||
+    f.funis.length > 0 ||
+    f.etapas.length > 0 ||
+    f.responsaveis.length > 0 ||
+    f.situacoes_do_negocio.length > 0 ||
+    f.origens.length > 0 ||
+    f.sem_interacao_ha_dias !== null ||
+    f.com_interacao_ha_dias !== null ||
+    f.cadastrado_de !== null ||
+    f.cadastrado_ate !== null
   );
+}
+
+export const filtroDeAudienciaSchema = filtroDeAudienciaBase.refine(
+  (f) => temRecorte(f) || f.incluir_contatos.length > 0,
+  { message: "Escolha pelo menos um critério — audiência sem recorte não se confere." },
+);
 
 export type FiltroDeAudiencia = z.infer<typeof filtroDeAudienciaSchema>;
 

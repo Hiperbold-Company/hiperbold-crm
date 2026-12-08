@@ -56,6 +56,8 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
   useActiveOrg: () => ({ currency: "BRL", country: null }),
   useAuth: () => ({ user: { id: "usuario-eu" } }),
   usePermission: () => true,
+  // A tela de Contatos lê o id do usuário para lembrar a última escolha de colunas da exportação.
+  useUser: () => ({ id: "usuario-eu" }),
 }));
 vi.mock("sonner", () => ({ toast: toastMock }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));

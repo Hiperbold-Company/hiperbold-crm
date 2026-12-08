@@ -6952,6 +6952,16 @@ export const DICIONARIO: Traducoes = {
   "Resumir a conversa longa": {
     es: "Resumir la conversación larga",
   },
+  "Resumir a empresa do contato": {
+    es: "Resumir la empresa del contacto",
+  },
+  'Lê o trecho público do site da empresa do contato e escreve um resumo curto (o que faz, setor e cidade) para o bloco "Sobre a empresa" da conversa, quando alguém clica em "Buscar dados da empresa".':
+    {
+      es: 'Lee el fragmento público del sitio web de la empresa del contacto y escribe un resumen corto (qué hace, sector y ciudad) para el bloque "Sobre la empresa" de la conversación, cuando alguien hace clic en "Buscar datos de la empresa".',
+    },
+  'O bloco "Sobre a empresa" mostra site, redes e telefone, mas sem a descrição do que a empresa faz.': {
+    es: 'El bloque "Sobre la empresa" muestra sitio web, redes y teléfono, pero sin la descripción de lo que hace la empresa.',
+  },
   "Condensa uma conversa comprida no essencial, para o agente não perder o fio nem encarecer cada resposta.":
     {
       es: "Condensa una conversación larga en lo esencial, para que el agente no pierda el hilo ni encarezca cada respuesta.",
@@ -12583,6 +12593,7 @@ export const DICIONARIO: Traducoes = {
   "Erro ao carregar contato.": { es: "Error al cargar el contacto." },
   "Contato anonimizado (LGPD)": { es: "Contacto anonimizado (LGPD)" },
   "edição bloqueada.": { es: "edición bloqueada." },
+  "Campos personalizados do contato": { es: "Campos personalizados del contacto" },
   "Visão geral": { es: "Resumen" },
   "Última atividade": { es: "Última actividad" },
   "Direito ao esquecimento (LGPD)": { es: "Derecho al olvido (LGPD)" },
@@ -15251,6 +15262,14 @@ export const DICIONARIO: Traducoes = {
   },
   "Contato não encontrado.": { es: "Contacto no encontrado." },
   "Contato inválido.": { es: "Contacto inválido." },
+  "Não foi possível buscar os dados da empresa.": { es: "No fue posible buscar los datos de la empresa." },
+  "Este contato não pode ter dados de empresa buscados.": { es: "No se pueden buscar datos de empresa para este contacto." },
+  "Este contato já foi buscado nos últimos 7 dias.": { es: "Este contacto ya fue buscado en los últimos 7 días." },
+  "Não há como buscar: falta e-mail de empresa ou o campo Empresa.": { es: "No hay cómo buscar: falta un correo de empresa o el campo Empresa." },
+  "Já há uma busca em andamento para este contato.": { es: "Ya hay una búsqueda en curso para este contacto." },
+  "A empresa atingiu o limite de buscas de hoje.": { es: "La empresa alcanzó el límite de búsquedas de hoy." },
+  "Não foi possível buscar os dados da empresa agora.": { es: "No fue posible buscar los datos de la empresa ahora." },
+  "Não encontramos dados públicos desta empresa.": { es: "No encontramos datos públicos de esta empresa." },
   "Não foi possível desbloquear o contato.": { es: "No fue posible desbloquear el contacto." },
   Desbloquear: { es: "Desbloquear" },
   "Desbloquear este contato?": { es: "¿Desbloquear este contacto?" },
@@ -17439,9 +17458,9 @@ export const DICIONARIO: Traducoes = {
   "Este é o único funil. Crie outro funil para poder levar o negócio até ele.": {
     es: "Este es el único embudo. Crea otro embudo para poder llevar el negocio hasta él.",
   },
-  'O negócio é recriado no funil escolhido e este encerra como perdido, com o motivo "Levado para outro funil" — o histórico dos dois lados fica registrado na linha do tempo.':
+  "O mesmo negócio passa para o funil escolhido, com o histórico, os campos e as conversas. A troca fica registrada na linha do tempo.":
     {
-      es: 'El negocio se recrea en el embudo elegido y este se cierra como perdido, con el motivo "Movido a otro embudo" — el historial de los dos lados queda registrado en la línea de tiempo.',
+      es: "El mismo negocio pasa al embudo elegido, con su historial, sus campos y sus conversaciones. El cambio queda registrado en la línea de tiempo.",
     },
   // As recusas da troca de funil (lib/leads/clonar-para-funil.ts e a rota).
   "O negócio já está neste funil. Para trocar de etapa use /api/v1/leads/[id]/move.": {
@@ -17482,6 +17501,10 @@ export const DICIONARIO: Traducoes = {
     {
       es: "Este envío no concedió una nueva autorización de IA. Revisa el consentimiento y el estado del contacto antes de configurar la atención.",
     },
+  // Fechamento automático da demanda respondida (migration 1210): o SQL grava este reason.
+  "Encerrada automaticamente: a equipe respondeu e o cliente não voltou a escrever": {
+    es: "Cerrada automáticamente: el equipo respondió y el cliente no volvió a escribir",
+  },
   "Não enviei: o contato pediu para parar de receber mensagens": {
     es: "No envié: el contacto pidió dejar de recibir mensajes",
   },
@@ -23034,6 +23057,11 @@ export const DICIONARIO: Traducoes = {
   "Plano atribuído.": { es: "Plan asignado." },
   "Dar prazo até": { es: "Dar plazo hasta" },
   "Dar prazo": { es: "Dar plazo" },
+  "Dia do pagamento": { es: "Día del pago" },
+  "Referência (opcional)": { es: "Referencia (opcional)" },
+  "Pagamento registrado. A assinatura vale até {data}.": { es: "Pago registrado. La suscripción vale hasta {data}." },
+  "Pago até": { es: "Pagado hasta" },
+  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": { es: "Sin proveedor conectado: registre la transferencia o el Pix que recibió. El acceso queda liberado hasta el final del período pagado." },
   "Prazo concedido.": { es: "Plazo concedido." },
   "Tornar isenta": { es: "Dejar exenta" },
   "A empresa agora é isenta.": { es: "La empresa ahora está exenta." },
@@ -28406,6 +28434,14 @@ export const DICIONARIO: Traducoes = {
   "UTM campanha (utm_campaign)": { es: "UTM campaña (utm_campaign)" },
   "UTM conteúdo (utm_content)": { es: "UTM contenido (utm_content)" },
   "UTM termo (utm_term)": { es: "UTM término (utm_term)" },
+  // ─── CONTATOS: "Escolher colunas para exportar" (07/12/2026) ───
+  "CPF / documento": { es: "CPF / documento" },
+  "Funis e etapas": { es: "Embudos y etapas" },
+  "Escolher colunas para exportar": { es: "Elegir columnas para exportar" },
+  "Escolha as colunas do arquivo e a ordem. O arquivo leva os contatos selecionados.": { es: "Elige las columnas del archivo y su orden. El archivo incluye los contactos seleccionados." },
+  coluna: { es: "columna" },
+  "No arquivo, nesta ordem": { es: "En el archivo, en este orden" },
+  "Seu papel não permite exportar o CPF.": { es: "Tu rol no permite exportar el CPF." },
   // ─── AUTOMAÇÕES DO CRM (lote 1, 0986) ───
   "0 = pode começar de novo assim que terminar.": {
     es: "0 = puede empezar de nuevo apenas termine.",
@@ -29010,6 +29046,15 @@ export const DICIONARIO: Traducoes = {
     es: "Crear el contacto de quien comentó, si todavía no existe",
   },
   "Mensagem no Direct": { es: "Mensaje en Direct" },
+  "Botões (opcional)": { es: "Botones (opcional)" },
+  "Botão de link": { es: "Botón de enlace" },
+  "Botão de resposta": { es: "Botón de respuesta" },
+  "Endereço do link": { es: "Dirección del enlace" },
+  "O link precisa começar com https://": { es: "El enlace debe empezar con https://" },
+  "Limite de 3 botões": { es: "Límite de 3 botones" },
+  "O toque num botão de resposta chega como mensagem da pessoa, com o texto do botão. O botão de link abre o endereço. Com botões, a mensagem cabe em 640 caracteres.": { es: "Tocar un botón de respuesta llega como mensaje de la persona, con el texto del botón. El botón de enlace abre la dirección. Con botones, el mensaje cabe en 640 caracteres." },
+  "Se o Instagram recusar os botões, a mensagem sai só com o texto.": { es: "Si Instagram rechaza los botones, el mensaje sale solo con el texto." },
+  "Com botões, a mensagem cabe em 640 caracteres.": { es: "Con botones, el mensaje cabe en 640 caracteres." },
   "Uma resposta privada por comentário, em até 7 dias depois do comentário.": {
     es: "Una respuesta privada por comentario, hasta 7 días después del comentario.",
   },
@@ -30307,6 +30352,9 @@ export const DICIONARIO: Traducoes = {
   "O registro desta sugestão não está mais disponível.": { es: "El registro de esta sugerencia ya no está disponible." },
   "A etiqueta não está mais no vocabulário.": { es: "La etiqueta ya no está en el vocabulario." },
   "O registro já tem o máximo de 20 etiquetas. Tire alguma antes de aprovar.": { es: "El registro ya tiene el máximo de 20 etiquetas. Quite alguna antes de aprobar." },
+  "O contato pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.": { es: "El contacto puede tener como máximo 20 etiquetas. Quite alguna antes de añadir otra." },
+  "Mande a lista inteira de etiquetas ou só o que pôr e o que tirar, não as duas coisas.": { es: "Envíe la lista completa de etiquetas o solo lo que se debe agregar y quitar, no las dos cosas." },
+  "O negócio pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.": { es: "El negocio puede tener como máximo 20 etiquetas. Quite alguna antes de añadir otra." },
   "Não foi possível aplicar a etiqueta. Tente de novo.": { es: "No fue posible aplicar la etiqueta. Inténtelo de nuevo." },
   "Você já pediu nas últimas 24 h": { es: "Ya lo pediste en las últimas 24 h" },
   "Você já fez muitos pedidos hoje. Tente de novo amanhã.": { es: "Has hecho demasiados pedidos hoy. Inténtalo de nuevo mañana." },
@@ -30417,7 +30465,7 @@ export const DICIONARIO: Traducoes = {
   "Pintar a coluna com a cor da etapa": { es: "Pintar la columna con el color de la etapa" },
   "Outro funil…": { es: "Otro embudo…" },
   "Levar selecionados para outro funil": { es: "Llevar seleccionados a otro embudo" },
-  "Cada negócio é recriado no funil escolhido e encerra aqui como perdido, com o motivo \"Levado para outro funil\" — o mesmo que acontece ao levar um card só.": { es: "Cada negocio se recrea en el embudo elegido y se cierra aquí como perdido, con el motivo \"Movido a otro embudo\" — lo mismo que ocurre al llevar una sola tarjeta." },
+  "Cada negócio passa para o funil escolhido, com o histórico, os campos e as conversas — o mesmo que acontece ao levar um card só.": { es: "Cada negocio pasa al embudo elegido, con su historial, sus campos y sus conversaciones — lo mismo que ocurre al llevar una sola tarjeta." },
   "Só os 50 primeiros serão levados nesta vez.": { es: "Solo los 50 primeros se llevarán esta vez." },
   "Levar": { es: "Llevar" },
   "Levando": { es: "Llevando" },
@@ -30832,6 +30880,423 @@ export const DICIONARIO: Traducoes = {
   "A imagem não foi encontrada. Envie a imagem de novo.": {
     es: "No se encontró la imagen. Envía la imagen de nuevo.",
   },
+  "Você já mandou cinco testes para você nos últimos minutos. Espere um pouco antes do próximo.": {
+    es: "Ya enviaste cinco pruebas para ti en los últimos minutos. Espera un poco antes de la siguiente.",
+  },
+  "Não foi possível ler o WhatsApp do seu perfil agora. Tente de novo em instantes.": {
+    es: "No fue posible leer el WhatsApp de tu perfil ahora. Inténtalo de nuevo en unos instantes.",
+  },
+  "Seu WhatsApp não está cadastrado. Um administrador cadastra em IA › Avisos.": {
+    es: "Tu WhatsApp no está registrado. Un administrador lo registra en IA › Avisos.",
+  },
+  "Não foi possível conferir o número da campanha agora. Tente de novo em instantes.": {
+    es: "No fue posible verificar el número de la campaña ahora. Inténtalo de nuevo en unos instantes.",
+  },
+  "O número desta campanha não está conectado. Conecte-o em Conexões e tente de novo.": {
+    es: "El número de esta campaña no está conectado. Conéctalo en Conexiones e inténtalo de nuevo.",
+  },
+  "O envio deste número não está configurado nesta instalação.": {
+    es: "El envío de este número no está configurado en esta instalación.",
+  },
+  "O número acabou de enviar uma mensagem. Tente de novo em instantes.": {
+    es: "El número acaba de enviar un mensaje. Inténtalo de nuevo en unos instantes.",
+  },
+  "O número já chegou ao limite de mensagens de hoje.": {
+    es: "El número ya llegó al límite de mensajes de hoy.",
+  },
+  "O WhatsApp do seu perfil não pode ser endereçado por este número.": {
+    es: "El WhatsApp de tu perfil no puede recibir mensajes desde este número.",
+  },
+  "Não foi possível preparar a imagem da campanha para o teste.": {
+    es: "No fue posible preparar la imagen de la campaña para la prueba.",
+  },
+  "O envio de teste falhou no canal.": {
+    es: "El envío de prueba falló en el canal.",
+  },
+  "Agendar campanha": {
+    es: "Programar campaña",
+  },
+  "A campanha começa sozinha na data e no horário escolhidos (fuso da empresa: {fuso}).": {
+    es: "La campaña empieza sola en la fecha y la hora elegidas (zona horaria de la empresa: {fuso}).",
+  },
+  "Escolha uma data de hoje em diante.": {
+    es: "Elige una fecha de hoy en adelante.",
+  },
+  "Escolha um horário com pelo menos 15 minutos de antecedência.": {
+    es: "Elige una hora con al menos 15 minutos de anticipación.",
+  },
+  "Confirmar agendamento": {
+    es: "Confirmar programación",
+  },
+  "Enviando teste…": {
+    es: "Enviando prueba…",
+  },
+  "Enviar um teste para mim": {
+    es: "Enviarme una prueba",
+  },
+  "Teste enviado para {destino}.": {
+    es: "Prueba enviada a {destino}.",
+  },
+  "Abrir IA › Avisos": {
+    es: "Abrir IA › Avisos",
+  },
+  "Não foi possível enviar o teste agora.": {
+    es: "No fue posible enviar la prueba ahora.",
+  },
+  "Revisar": {
+    es: "Revisar",
+  },
+  "Passo {n} de 5: {nome}": {
+    es: "Paso {n} de 5: {nome}",
+  },
+  "A campanha foi salva, mas a imagem não. Tente de novo.": {
+    es: "La campaña se guardó, pero la imagen no. Inténtalo de nuevo.",
+  },
+  "Campanha agendada para {data} às {hora}.": {
+    es: "Campaña programada para el {data} a las {hora}.",
+  },
+  "Campanha criada.": {
+    es: "Campaña creada.",
+  },
+  "Não foi possível salvar a campanha.": {
+    es: "No fue posible guardar la campaña.",
+  },
+  "Só modelos aprovados pela Meta": {
+    es: "Solo plantillas aprobadas por Meta",
+  },
+  "Envio rápido, em lote": {
+    es: "Envío rápido, por lotes",
+  },
+  "Limite diário do número": {
+    es: "Límite diario del número",
+  },
+  "Texto livre e imagem": {
+    es: "Texto libre e imagen",
+  },
+  "Uma mensagem por vez, com intervalo": {
+    es: "Un mensaje a la vez, con intervalo",
+  },
+  "Janela das {inicio}h às {fim}h": {
+    es: "Ventana de {inicio}h a {fim}h",
+  },
+  "Passos da campanha": {
+    es: "Pasos de la campaña",
+  },
+  "Passo {n} de 5 · {nome}": {
+    es: "Paso {n} de 5 · {nome}",
+  },
+  "Por onde esta campanha vai sair?": {
+    es: "¿Por dónde saldrá esta campaña?",
+  },
+  "Cada caminho tem as próprias conexões e regras de envio.": {
+    es: "Cada camino tiene sus propias conexiones y reglas de envío.",
+  },
+  "Regras": {
+    es: "Reglas",
+  },
+  "Ex.: Convite para a turma de janeiro": {
+    es: "Ej.: Invitación para el grupo de enero",
+  },
+  "Só você e a equipe veem este nome.": {
+    es: "Solo tú y el equipo ven este nombre.",
+  },
+  "Quem recebe?": {
+    es: "¿Quién recibe?",
+  },
+  "Escolha pelo menos um critério.": {
+    es: "Elige al menos un criterio.",
+  },
+  "O que a mensagem diz?": {
+    es: "¿Qué dice el mensaje?",
+  },
+  "A prévia mostra como a pessoa vai ver.": {
+    es: "La vista previa muestra cómo lo verá la persona.",
+  },
+  "A imagem vai no cabeçalho do modelo.": {
+    es: "La imagen va en el encabezado de la plantilla.",
+  },
+  "O texto vai como legenda da imagem.": {
+    es: "El texto va como pie de la imagen.",
+  },
+  "Vai para o seu WhatsApp (o número do seu perfil), pelo número da campanha.": {
+    es: "Va a tu WhatsApp (el número de tu perfil), por el número de la campaña.",
+  },
+  "Quando enviar?": {
+    es: "¿Cuándo enviar?",
+  },
+  "Confira antes de começar. Depois que começa, você ainda pode pausar.": {
+    es: "Revisa antes de empezar. Después de empezar, aún puedes pausar.",
+  },
+  "Preparar e agendar": {
+    es: "Preparar y programar",
+  },
+  "Preparar e começar": {
+    es: "Preparar y empezar",
+  },
+  "O rascunho fica salvo em Campanhas.": {
+    es: "El borrador queda guardado en Campañas.",
+  },
+  "O que você preencheu nesta campanha será perdido.": {
+    es: "Lo que completaste en esta campaña se perderá.",
+  },
+  "Escolha por onde enviar.": {
+    es: "Elige por dónde enviar.",
+  },
+  "Dê um nome à campanha.": {
+    es: "Ponle un nombre a la campaña.",
+  },
+  "Escolha o número que vai enviar.": {
+    es: "Elige el número que va a enviar.",
+  },
+  "Ninguém entra com esses critérios.": {
+    es: "Nadie entra con estos criterios.",
+  },
+  "Informe a referência da avaliação (LIA).": {
+    es: "Indica la referencia de la evaluación (LIA).",
+  },
+  "Escolha um modelo aprovado e preencha as variáveis.": {
+    es: "Elige una plantilla aprobada y completa las variables.",
+  },
+  "Confira o intervalo entre as mensagens.": {
+    es: "Revisa el intervalo entre los mensajes.",
+  },
+  "Escolha uma data a partir de hoje.": {
+    es: "Elige una fecha a partir de hoy.",
+  },
+  "Escolha um horário daqui a pelo menos 15 minutos.": {
+    es: "Elige un horario dentro de al menos 15 minutos.",
+  },
+  "Como escolher quem recebe": {
+    es: "Cómo elegir quién recibe",
+  },
+  "Por etiquetas": {
+    es: "Por etiquetas",
+  },
+  "Por etapa do funil": {
+    es: "Por etapa del embudo",
+  },
+  "Uma lista que eu escolho": {
+    es: "Una lista que yo elijo",
+  },
+  "Os critérios por etiquetas foram limpos.": {
+    es: "Se borraron los criterios por etiquetas.",
+  },
+  "Os critérios por etapa do funil foram limpos.": {
+    es: "Se borraron los criterios por etapa del embudo.",
+  },
+  "Os contatos escolhidos foram limpos.": {
+    es: "Se borraron los contactos elegidos.",
+  },
+  "Escolha um critério para ver quantas pessoas recebem.": {
+    es: "Elige un criterio para ver cuántas personas reciben.",
+  },
+  "Cerca de 1 pessoa vai receber.": {
+    es: "Cerca de 1 persona va a recibir.",
+  },
+  "Cerca de {n} pessoas vão receber.": {
+    es: "Cerca de {n} personas van a recibir.",
+  },
+  "Depois que responderem": {
+    es: "Después de que respondan",
+  },
+  "Padrão: funil do número, agente publicado": {
+    es: "Predeterminado: embudo del número, agente publicado",
+  },
+  "Nome ou telefone": {
+    es: "Nombre o teléfono",
+  },
+  "Não foi possível carregar os contatos.": {
+    es: "No fue posible cargar los contactos.",
+  },
+  "Contatos encontrados": {
+    es: "Contactos encontrados",
+  },
+  "1 contato escolhido": {
+    es: "1 contacto elegido",
+  },
+  "{n} contatos escolhidos": {
+    es: "{n} contactos elegidos",
+  },
+  "A lista chegou ao máximo de 5.000 contatos.": {
+    es: "La lista llegó al máximo de 5.000 contactos.",
+  },
+  "Contatos escolhidos": {
+    es: "Contactos elegidos",
+  },
+  "Contato escolhido": {
+    es: "Contacto elegido",
+  },
+  "Tirar": {
+    es: "Quitar",
+  },
+  "Janela de envio: das {inicio}h às {fim}h": {
+    es: "Ventana de envío: de {inicio}h a {fim}h",
+  },
+  "Quando enviar": {
+    es: "Cuándo enviar",
+  },
+  "Agora": {
+    es: "Ahora",
+  },
+  "No fuso da empresa ({fuso}).": {
+    es: "En la zona horaria de la empresa ({fuso}).",
+  },
+  "Fora da janela de envio ({inicio}h às {fim}h): a campanha começa às {inicio}h do dia seguinte.": {
+    es: "Fuera de la ventana de envío ({inicio}h a {fim}h): la campaña empieza a las {inicio}h del día siguiente.",
+  },
+  "Fora da janela de envio ({inicio}h às {fim}h): a campanha começa às {inicio}h.": {
+    es: "Fuera de la ventana de envío ({inicio}h a {fim}h): la campaña empieza a las {inicio}h.",
+  },
+  "Fora dela, o envio espera a próxima abertura. A janela do número fica em": {
+    es: "Fuera de ella, el envío espera la próxima apertura. La ventana del número está en",
+  },
+  "Ajustar só para esta campanha": {
+    es: "Ajustar solo para esta campaña",
+  },
+  "A Meta entrega os modelos aprovados em poucos minutos, dentro do limite diário do número.": {
+    es: "Meta entrega las plantillas aprobadas en pocos minutos, dentro del límite diario del número.",
+  },
+  "Cerca de 1 mensagem, no ritmo do número.": {
+    es: "Cerca de 1 mensaje, al ritmo del número.",
+  },
+  "Cerca de {n} mensagens, no ritmo do número.": {
+    es: "Cerca de {n} mensajes, al ritmo del número.",
+  },
+  "{n} h": {
+    es: "{n} h",
+  },
+  "Começa em {data} às {hora} e leva cerca de {duracao}.": {
+    es: "Empieza el {data} a las {hora} y tarda cerca de {duracao}.",
+  },
+  "Começa agora e termina por volta de {quando}.": {
+    es: "Empieza ahora y termina alrededor de {quando}.",
+  },
+  "Cerca de 1 pessoa": {
+    es: "Cerca de 1 persona",
+  },
+  "Cerca de {n} pessoas": {
+    es: "Cerca de {n} personas",
+  },
+  "Agora, logo depois de preparar": {
+    es: "Ahora, justo después de preparar",
+  },
+  "Envio gradual": {
+    es: "Envío gradual",
+  },
+  "No ritmo do número": {
+    es: "Al ritmo del número",
+  },
+  "Uma mensagem a cada {de} a {ate} min": {
+    es: "Un mensaje cada {de} a {ate} min",
+  },
+  "Número que envia": {
+    es: "Número que envía",
+  },
+  "Consentimento": {
+    es: "Consentimiento",
+  },
+  "Interesse legítimo": {
+    es: "Interés legítimo",
+  },
+  "Ritmo": {
+    es: "Ritmo",
+  },
+  "Funil ou agente escolhidos nesta campanha": {
+    es: "Embudo o agente elegidos en esta campaña",
+  },
+  "Alterar {item}": {
+    es: "Cambiar {item}",
+  },
+  "A campanha foi salva, mas a imagem não.": {
+    es: "La campaña se guardó, pero la imagen no.",
+  },
+  "A campanha já foi preparada. Para mudar o conteúdo ou o público, cancele-a no detalhe e crie outra.": {
+    es: "La campaña ya fue preparada. Para cambiar el contenido o el público, cancélala en el detalle y crea otra.",
+  },
+  "Agora está fora da janela de envio: começa em {inicio} e termina por volta de {fim}.": {
+    es: "Ahora está fuera de la ventana de envío: empieza el {inicio} y termina alrededor del {fim}.",
+  },
+  "As mudanças desde o último salvamento serão perdidas.": {
+    es: "Los cambios desde el último guardado se perderán.",
+  },
+  "Campanha agendada.": {
+    es: "Campaña programada.",
+  },
+  "Começa em {inicio} e leva cerca de {duracao}.": {
+    es: "Empieza el {inicio} y tarda unos {duracao}.",
+  },
+  "Começa em {inicio} e termina por volta de {fim}.": {
+    es: "Empieza el {inicio} y termina alrededor del {fim}.",
+  },
+  "Eles recebem junto com quem entra pelos critérios. Para tirá-los sem apagar os critérios:": {
+    es: "Reciben junto con quienes entran por los criterios. Para quitarlos sin borrar los criterios:",
+  },
+  "Ir ao detalhe": {
+    es: "Ir al detalle",
+  },
+  "No fuso do número ({fuso}).": {
+    es: "En la zona horaria del número ({fuso}).",
+  },
+  "No fuso {fuso}.": {
+    es: "En la zona horaria {fuso}.",
+  },
+  "Não foi possível contar agora.": {
+    es: "No fue posible contar ahora.",
+  },
+  "Sem resposta do servidor. Confira a conexão e tente de novo.": {
+    es: "Sin respuesta del servidor. Revisa la conexión e inténtalo de nuevo.",
+  },
+  "Também há 1 contato escolhido à mão.": {
+    es: "También hay 1 contacto elegido a mano.",
+  },
+  "Também há {n} contatos escolhidos à mão.": {
+    es: "También hay {n} contactos elegidos a mano.",
+  },
+  "Tirar os escolhidos à mão": {
+    es: "Quitar los elegidos a mano",
+  },
+  "Tirar {nome}": {
+    es: "Quitar {nome}",
+  },
+  "Trocar limpa {o_que}. Continuar?": {
+    es: "Cambiar borra {o_que}. ¿Continuar?",
+  },
+  "Trocar o jeito de escolher?": {
+    es: "¿Cambiar la forma de elegir?",
+  },
+  "não foi possível contar agora": {
+    es: "no fue posible contar ahora",
+  },
+  "os contatos escolhidos": {
+    es: "los contactos elegidos",
+  },
+  "os critérios de público desta campanha": {
+    es: "los criterios de público de esta campaña",
+  },
+  "os critérios por etapa do funil": {
+    es: "los criterios por etapa del embudo",
+  },
+  "os critérios por etiquetas": {
+    es: "los criterios por etiquetas",
+  },
+  "{data} às {hora}": {
+    es: "{data} a las {hora}",
+  },
+  "Agende com pelo menos 15 minutos de antecedência.": {
+    es: "Programa con al menos 15 minutos de antelación.",
+  },
+  "Este número só envia modelo aprovado agora.": {
+    es: "Este número solo envía plantillas aprobadas ahora.",
+  },
+  "Seu número está na lista de exclusão ou pediu para não receber.": {
+    es: "Tu número está en la lista de exclusión o pidió no recibir mensajes.",
+  },
+  "Não foi possível conferir a lista de exclusão agora. Tente de novo em instantes.": {
+    es: "No fue posible revisar la lista de exclusión ahora. Inténtalo de nuevo en unos instantes.",
+  },
+  "Você já mandou 20 testes para você na última hora. Espere um pouco antes do próximo.": {
+    es: "Ya te enviaste 20 pruebas en la última hora. Espera un poco antes de la próxima.",
+  },
   "Com imagem, o texto vira legenda e vai até 1024 caracteres.": {
     es: "Con imagen, el texto se convierte en leyenda y admite hasta 1024 caracteres.",
   },
@@ -30843,6 +31308,75 @@ export const DICIONARIO: Traducoes = {
   },
   "A imagem desta campanha não está mais disponível.": {
     es: "La imagen de esta campaña ya no está disponible.",
+  },
+  "Busque setor, site, endereço e redes desta empresa pelo e-mail corporativo ou pelo campo Empresa.": {
+    es: "Busque el sector, el sitio, la dirección y las redes de esta empresa por el correo corporativo o por el campo Empresa.",
+  },
+  "Não encontramos dados da empresa.": {
+    es: "No encontramos datos de la empresa.",
+  },
+  "Você pode tentar de novo em": {
+    es: "Puede intentarlo de nuevo el",
+  },
+  "Buscar dados da empresa": {
+    es: "Buscar datos de la empresa",
+  },
+  "Pode levar até 1 minuto.": {
+    es: "Puede tardar hasta 1 minuto.",
+  },
+  "Não há como buscar: o contato não tem e-mail de empresa nem o campo Empresa preenchido.": {
+    es: "No hay cómo buscar: el contacto no tiene correo de empresa ni el campo Empresa completado.",
+  },
+  "Preencher Empresa": {
+    es: "Completar Empresa",
+  },
+  "Não há como buscar: sem e-mail de empresa e sem a chave de busca configurada em CRM › Prospecção.": {
+    es: "No hay cómo buscar: sin correo de empresa y sin la clave de búsqueda configurada en CRM › Prospección.",
+  },
+  "Configurar a chave em CRM › Prospecção": {
+    es: "Configurar la clave en CRM › Prospección",
+  },
+  "Buscamos só pelo site do e-mail. Para buscar também pelo nome da empresa, configure a chave em CRM › Prospecção.": {
+    es: "Buscamos solo por el sitio del correo. Para buscar también por el nombre de la empresa, configure la clave en CRM › Prospección.",
+  },
+  "Peça a um administrador para configurar a chave em CRM › Prospecção.": {
+    es: "Pida a un administrador que configure la clave en CRM › Prospección.",
+  },
+  "Muitas buscas na última hora. Tente de novo mais tarde.": {
+    es: "Demasiadas búsquedas en la última hora. Inténtelo de nuevo más tarde.",
+  },
+  "Muitas buscas na última hora. Tente de novo em {n} min.": {
+    es: "Demasiadas búsquedas en la última hora. Inténtelo de nuevo en {n} min.",
+  },
+  "A empresa atingiu o limite de buscas de hoje. Tente amanhã.": {
+    es: "La empresa alcanzó el límite de búsquedas de hoy. Inténtelo mañana.",
+  },
+  "Nova busca a partir de {data}.": {
+    es: "Nueva búsqueda a partir del {data}.",
+  },
+  "Nova busca em breve.": {
+    es: "Nueva búsqueda pronto.",
+  },
+  "Coletado em {data}": {
+    es: "Recopilado el {data}",
+  },
+  "Coletado": {
+    es: "Recopilado",
+  },
+  "pelo site da empresa": {
+    es: "por el sitio de la empresa",
+  },
+  "pela pesquisa de empresas": {
+    es: "por la búsqueda de empresas",
+  },
+  "Dados públicos; podem ter mudado.": {
+    es: "Datos públicos; pueden haber cambiado.",
+  },
+  "Ver mais": {
+    es: "Ver más",
+  },
+  "Ver menos": {
+    es: "Ver menos",
   },
 };
 

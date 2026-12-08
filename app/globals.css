@@ -1740,70 +1740,6 @@
   .cc-ondas-ativa .cc-onda { animation: none; }
 }
 
-/* ---- Cor da etapa: borda que esvanece (patch 2.10.x, item 4) -------------
-   Vale nos DOIS visuais. A cor vem de `--cor-da-etapa`, que a coluna só
-   recebe quando a etapa tem cor válida (`variavelDaCorDaEtapa`, inclusive a
-   personalizada); sem a variável, nada é desenhado. Só a faixa de 2px da
-   borda aparece (máscara): topo na cor, laterais sumindo até ~20% da altura.
-   z-index 11: acima do cabeçalho preso (z-10, opaco), que cobriria o topo. */
-[data-etapa-do-quadro][style*="--cor-da-etapa"]::before {
-  content: "";
-  position: absolute;
-  inset: -1px -1px auto -1px;
-  height: clamp(120px, 20%, 280px);
-  border: 2px solid transparent;
-  border-bottom: 0;
-  border-radius: inherit;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-  background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--cor-da-etapa) 70%, transparent),
-      transparent
-    )
-    border-box;
-  -webkit-mask:
-    linear-gradient(#000 0 0) padding-box,
-    linear-gradient(#000 0 0) border-box;
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) padding-box exclude,
-    linear-gradient(#000 0 0) border-box;
-  pointer-events: none;
-  z-index: 11;
-}
-/* Ao rolar os cartões, o `::before` sai com a coluna; o cabeçalho preso leva a
-   linha de cima junto, para a cor não sumir do alto. Pseudo-elemento, e não
-   `box-shadow: inset`, porque o fundo dos filhos do cabeçalho cobriria a
-   sombra; ele fica sobre a borda de 1px do cabeçalho, sem somar espessura. */
-[data-etapa-do-quadro][style*="--cor-da-etapa"] > [data-cabecalho-da-etapa]::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  left: -1px;
-  right: -1px;
-  /* Altura do raio do canto, e só a faixa de 2px da borda (máscara), para a
-     linha acompanhar a curva. Uma barra reta de 2px com `border-radius`
-     herdado não faz curva: o raio é limitado pela altura e ela passava reta
-     por cima dos cantos arredondados (patch 2.10.4). */
-  height: 0.75rem;
-  border: 2px solid transparent;
-  border-bottom: 0;
-  border-radius: inherit;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-  background: color-mix(in srgb, var(--cor-da-etapa) 70%, transparent) border-box;
-  -webkit-mask:
-    linear-gradient(#000 0 0) padding-box,
-    linear-gradient(#000 0 0) border-box;
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) padding-box exclude,
-    linear-gradient(#000 0 0) border-box;
-  pointer-events: none;
-  z-index: 1;
-}
-
 /* redesign: componentes */
 /* ─────────────────────────────────────────────────────────────────────────
    COMPONENTES BASE DO REDESIGN (chave `REDESIGN_HIPERBOLD`). Fonte: o
@@ -2863,15 +2799,13 @@
   background: var(--color-surface-elevated);
   color: var(--color-text);
 }
-[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a,
-[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > [data-testid="ver-contato"] {
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a {
   border-color: var(--color-border-strong);
   background: transparent;
   color: var(--color-text);
   font-weight: 600;
 }
-[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a:hover,
-[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > [data-testid="ver-contato"]:hover {
+[data-redesign="ligado"] [data-rd-chat="contato-acoes"] > a:hover {
   background: var(--color-surface-elevated);
 }
 /* 13px do protótipo nas peças da ficha (o TSX usa a escala: text-xs). */
@@ -3738,7 +3672,6 @@
 }
 
 /* ---- Seleção em lote (faixa accent-soft, contagem em accent) ---------- */
-[data-redesign="ligado"] [data-rd-contatos="selecao"],
 [data-redesign="ligado"] [data-rd-contatos="lote"],
 [data-redesign="ligado"] [data-rd-contatos="faixa-todos"] {
   border: 1px solid var(--color-border);
@@ -3746,14 +3679,12 @@
   background-color: var(--color-accent-soft);
 }
 @media (width >= 48rem) {
-  [data-redesign="ligado"] [data-rd-contatos="selecao"],
   [data-redesign="ligado"] [data-rd-contatos="lote"] {
     min-height: 52px;
     padding: 8px 16px;
     gap: 8px;
   }
 }
-[data-redesign="ligado"] [data-rd-contatos="selecao"] > span,
 [data-redesign="ligado"] [data-rd-contatos="lote"] > span {
   font-size: 14px;
   font-weight: 600;
@@ -3847,8 +3778,7 @@
   font-weight: 500;
 }
 @media (width >= 48rem) {
-  /* Só a página: no painel do Chat (`data-em-painel`) vale o respiro do painel. */
-  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) {
+  [data-redesign="ligado"] [data-rd-contatos="ficha"] {
     padding: 20px 32px 32px;
   }
 }
@@ -3904,16 +3834,16 @@
   /* Lista de dados (.dl): rótulo de 150px ao lado do valor. Só nos itens
      que TÊM rótulo; o que vier além do primeiro valor (segundo dd, nota)
      desce na coluna do valor, nunca embaixo do rótulo. */
-  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="dados"] > div:has(> dt) {
+  [data-redesign="ligado"] [data-rd-contatos="dados"] > div:has(> dt) {
     display: grid;
     grid-template-columns: 150px minmax(0, 1fr);
     column-gap: 16px;
     align-items: baseline;
   }
-  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="dados"] > div:has(> dt) > :not(dt) {
+  [data-redesign="ligado"] [data-rd-contatos="dados"] > div:has(> dt) > :not(dt) {
     grid-column: 2;
   }
-  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="dados"] > div:has(> dt) > dd:first-of-type {
+  [data-redesign="ligado"] [data-rd-contatos="dados"] > div:has(> dt) > dd:first-of-type {
     margin-top: 0;
   }
 }
@@ -4086,13 +4016,6 @@
   grid-column: 2;
   margin-top: 0;
 }
-/* No painel do Chat não há avatar nem "voltar": uma coluna só, sem os 64px vazios. */
-[data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] [data-rd-contatos="ficha-identidade"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-[data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] [data-rd-contatos="ficha-identidade"] > :not([data-rd-contatos="voltar"]):not([data-rd-contatos="avatar"]) {
-  grid-column: 1;
-}
 [data-redesign="ligado"] [data-rd-contatos="voltar"] {
   grid-column: 1 / -1;
   display: inline-flex;
@@ -4115,15 +4038,6 @@
 }
 [data-redesign="ligado"] [data-rd-contatos="ficha-conversa"] {
   flex-basis: 100%;
-}
-/* No painel do Chat o corte de linha vale pela largura do painel, não da janela. */
-[data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] [data-rd-contatos="ficha-cabecalho"] {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-}
-[data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] :is([data-rd-contatos="ficha-cabecalho"], [data-rd-contatos="ficha-identidade"]) > * {
-  min-width: 0;
 }
 
 /* ---- Onda 3: "Mais ações" da ficha (só esconde; diálogos montados) ---- */
@@ -4186,21 +4100,55 @@
    espaço entre linhas da grade: o respiro é a margem de baixo de cada bloco
    da direita, para o cartão de dados não abrir buracos. */
 @media (min-width: 64rem) {
-  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="visao-geral"] {
+  [data-redesign="ligado"] [data-rd-contatos="visao-geral"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
     column-gap: 16px;
     row-gap: 0;
     align-items: start;
   }
-  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="visao-geral"] > :first-child {
+  [data-redesign="ligado"] [data-rd-contatos="visao-geral"] > :first-child {
     grid-column: 1;
     grid-row: 1 / span 8;
   }
-  [data-redesign="ligado"] [data-rd-contatos="ficha"]:not([data-em-painel]) [data-rd-contatos="visao-geral"] > :not(:first-child) {
+  [data-redesign="ligado"] [data-rd-contatos="visao-geral"] > :not(:first-child) {
     grid-column: 2;
     margin-top: 0;
     margin-bottom: 16px;
+  }
+}
+/* A coluna esquerda leva os dados fixos e, embaixo, os campos personalizados do contato
+   (o PRIMEIRO filho da visão geral é ela). min-width 0: valor longo não alarga a grade. */
+[data-redesign="ligado"] [data-rd-contatos="coluna-dados"] {
+  min-width: 0;
+}
+
+/* Painel de colunas no modo exportar (Contatos › selecionar › Exportar CSV).
+   As duas colunas começam na mesma linha: "Marcar todas" (32px no v2) deixava o
+   cabeçalho da direita mais alto e a lista da direita 16px abaixo da esquerda. */
+[data-redesign="ligado"] [data-painel-de-colunas="exportar"] section > :first-child {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+/* No celular o painel ocupa a tela toda e as duas listas (320px cada) empurravam
+   "Exportar CSV" para fora dela. Listas mais baixas e o rodapé preso embaixo:
+   o botão fica sempre à vista. */
+@media (max-width: 39.99rem) {
+  [data-redesign="ligado"] [data-painel-de-colunas="exportar"] [data-colunas-escolhidas] {
+    max-height: 20dvh;
+  }
+  [data-redesign="ligado"] [data-painel-de-colunas="exportar"] section .overflow-y-auto:not([data-colunas-escolhidas]) {
+    max-height: 28dvh;
+  }
+  [data-redesign="ligado"] [data-painel-de-colunas="exportar"] > :has(> [data-acao="exportar-csv-com-colunas"]) {
+    position: sticky;
+    bottom: -24px;
+    margin: 0 -24px -24px;
+    padding: 12px 24px 24px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
   }
 }
 
@@ -7697,7 +7645,11 @@
    as ~25 páginas uma a uma, o bloco é achado por `:has(> h1)`. Ganha um filete
    na cor da plataforma acima do título — só nos blocos que NÃO são flex (num
    flex o filete viraria um item da linha) — e os botões primários do
-   cabeçalho (inclusive o "criar" marcado) usam a cor da plataforma. */
+   cabeçalho (inclusive o "criar" marcado) usam a cor da plataforma.
+   "Cabeçalho" = o bloco que tem o h1 como filho ou neto, e o botão no máximo um
+   nível abaixo dele. Com `:has(h1)` + descendente, a regra pegava todo botão
+   primário da página (cards, formulários e tabelas de /admin), porque o
+   contêiner da página também "tem" o h1. */
 [data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(> h1):not([class*="flex"])::before {
   content: "";
   display: block;
@@ -7707,12 +7659,14 @@
   border-radius: 999px;
   background: var(--plat);
 }
-[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(h1) [data-slot="button"][data-variant="primary"],
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(> h1, > div > h1) > [data-slot="button"][data-variant="primary"],
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(> h1, > div > h1) > * > [data-slot="button"][data-variant="primary"],
 [data-redesign="ligado"] [data-rd-plataforma="cabecalho"] [data-slot="button"][data-variant="primary"] {
   background: var(--plat);
   color: var(--plat-fg);
 }
-[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(h1) [data-slot="button"][data-variant="primary"]:hover,
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(> h1, > div > h1) > [data-slot="button"][data-variant="primary"]:hover,
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] :is(div, header):has(> h1, > div > h1) > * > [data-slot="button"][data-variant="primary"]:hover,
 [data-redesign="ligado"] [data-rd-plataforma="cabecalho"] [data-slot="button"][data-variant="primary"]:hover {
   background: color-mix(in srgb, var(--plat) 88%, black);
 }
@@ -12351,6 +12305,164 @@
 }
 /* redesign: campanha com imagem — fim ─────────────────────── */
 
+/* redesign: assistente de campanha ───────────────────────────────
+   Assistente de Nova campanha (v2), medido na prévia 3491 contra o plano dos
+   5 passos. O casco, a barra de passos, o corpo, o rodapé, o passo 1 e a imagem
+   já batiam (classes do componente e bloco "campanha com imagem"); aqui só o que
+   destoava:
+   - contagem do público e previsão do ritmo: faixa accent-soft, raio 10, texto
+     15px/700 em accent; quando a contagem vira aviso (`data-tom="aviso"`), a
+     faixa toda vai para o tom de aviso, em vez de texto âmbar sobre azul;
+   - janela de envio: raio 10 e 13px;
+   - prévia da mensagem: o balão RECEBIDO da Conversa v2 (à esquerda, fundo da
+     bolha do cliente, borda, cantos 4/14/14/14) sobre o fundo do chat, em vez
+     do balão azul de "enviado" à direita;
+   - resumo do Revisar: raio 12.
+   TODA regra começa por `[data-redesign="ligado"]`; só variáveis do tema.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-campanha="publico-contagem"],
+[data-redesign="ligado"] p[data-rd-campanha="previsao"] {
+  border-radius: 10px;
+  background: var(--color-accent-soft);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-campanha="publico-contagem"][data-tom="aviso"] {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] [data-rd-campanha="janela"] {
+  border-radius: 10px;
+  font-size: 13px;
+}
+[data-redesign="ligado"] [data-rd-campanha="previa"] > div:has(> [data-rd-campanha="previa-balao"]) {
+  justify-content: flex-start;
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--rd-chat-fundo-fio);
+}
+[data-redesign="ligado"] [data-rd-campanha="previa-balao"] {
+  border: 1px solid var(--color-border);
+  border-radius: 4px 14px 14px 14px;
+  background: var(--rd-chat-bolha-cliente);
+  color: var(--color-text);
+  padding: 6px 8px 8px;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-campanha="previa-balao"] img {
+  border-radius: 8px;
+  max-height: 220px;
+}
+[data-redesign="ligado"] [data-rd-campanha="previa-balao"] p {
+  font-size: 14px;
+  line-height: 1.4;
+}
+[data-redesign="ligado"] [data-rd-campanha="resumo"] {
+  border-radius: 12px;
+}
+/* Prévia: o que veio das variáveis com sublinhado pontilhado accent, e a hora
+   11px no canto, como no chat. As duas peças só existem com o v2 ligado. */
+[data-redesign="ligado"] [data-rd-campanha="previa-variavel"] {
+  text-decoration: underline dotted var(--color-accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+[data-redesign="ligado"] [data-rd-campanha="previa-hora"] {
+  display: block;
+  margin-top: 2px;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--color-text-muted);
+}
+/* redesign: assistente de campanha — fim ─────────────────────── */
+/* redesign: conversa que continua ───────────────────────────────
+   Várias conexões, modo "só a conexão própria": abaixo da caixa travada, o
+   motivo (`conexao-trava`), a faixa que diz onde a conversa continua
+   (`continua`, com ou sem botão) e, para quem responde pelo número de outra
+   pessoa, o aviso da conexão (`conexao-aviso`). Tom de aviso, raio 10, botão
+   de 34px; no celular a faixa empilha e o botão ocupa a largura (44px).
+   Desligado, nada casa.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-redesign="ligado"] [data-rd-chat="conexao-trava"] {
+  margin: 0;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-warning-bg);
+  padding: 10px 20px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-chat="continua"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 10px 20px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 35%, transparent);
+  border-radius: 10px;
+  background: var(--color-warning-bg);
+  padding: 10px 12px 10px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-chat="continua-texto"] {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-chat="continua-acao"] {
+  flex: none;
+  height: 34px;
+  border-radius: 8px;
+  border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border));
+  background: var(--color-surface);
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-chat="continua-acao"]:hover:not(:disabled) {
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-chat="conexao-aviso"] {
+  margin: 0;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-elevated);
+  padding: 8px 20px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-chat="conexao-aviso"] strong {
+  font-weight: 600;
+  color: var(--color-text);
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-chat="conexao-trava"],
+  [data-redesign="ligado"] [data-rd-chat="conexao-aviso"] {
+    padding: 10px 16px;
+  }
+  [data-redesign="ligado"] [data-rd-chat="continua"] {
+    flex-direction: column;
+    align-items: stretch;
+    margin: 8px 16px 10px;
+    padding: 12px;
+    font-size: 14px;
+  }
+  [data-redesign="ligado"] [data-rd-chat="continua-texto"] {
+    flex: none;
+  }
+  [data-redesign="ligado"] [data-rd-chat="continua-acao"] {
+    width: 100%;
+    height: 44px;
+    font-size: 14px;
+  }
+}
+/* redesign: conversa que continua — fim ─────────────────────── */
+
 /* redesign: feed do catálogo ───────────────────────────────
    Catálogo › Produtos, módulo opcional "Catálogo por feed": cartão raio 12
    acima da lista, dados em duas colunas (rótulo 160px), endereço mono de 13px
@@ -12481,6 +12593,116 @@
   }
 }
 /* redesign: feed do catálogo — fim ─────────────────────── */
+
+/* redesign: buscar dados da empresa ─────────────────────────
+   "Sobre a empresa" com o botão Buscar dados da empresa: frase do estado
+   vazio, botão, aviso por tom, rodapé com fonte e Atualizar. As peças moram
+   no componente `LeadEnrichment`, que também aparece na ficha do contato e no
+   painel "Ver contato": por isso os seletores são pela peça, não pelo pai. */
+[data-redesign="ligado"] [data-rd-chat="empresa-vazio"] {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-buscar"] {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-buscar"]:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-carregando"] {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"] {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"][data-tom="neutro"] {
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"][data-tom="info"] {
+  background: var(--color-accent-soft);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"][data-tom="alerta"] {
+  background: var(--color-warning-bg);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"][data-tom="erro"] {
+  background: var(--color-error-bg);
+  color: var(--color-error-fg);
+}
+/* Botão de texto: sem a borda, o fundo e o recheio do botão de contorno que vem por baixo. */
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso-acao"] {
+  margin-top: 6px;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso-acao"]:hover {
+  background: transparent;
+}
+/* 10px entre a frase do vazio e o botão (o mt-2 de baixo dá 8). */
+[data-redesign="ligado"] [data-rd-chat="empresa-vazio"] + div {
+  margin-top: 10px;
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso"][data-tom="erro"] [data-rd-chat="empresa-aviso-acao"] {
+  color: var(--color-error-fg);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-aviso-acao"]:hover {
+  text-decoration: underline;
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-rodape"] {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-chat="empresa-atualizar"] {
+  min-height: 28px;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+@media (max-width: 767px) {
+  [data-redesign="ligado"] [data-rd-chat="empresa-buscar"] {
+    width: 100%;
+    min-height: 44px;
+  }
+  [data-redesign="ligado"] [data-rd-chat="empresa-aviso-acao"],
+  [data-redesign="ligado"] [data-rd-chat="empresa-atualizar"] {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+/* redesign: buscar dados da empresa — fim ───────────────── */
 
 /* redesign: onda5 plataforma ───────────────────────────────
    Onda 5, parte 2: o molde do protótipo v49 (plat-empresas, plat-usuarios,
@@ -12683,6 +12905,156 @@
     align-items: center;
     min-height: 44px;
     white-space: nowrap;
+  }
+}
+/* ── Cobrança do tenant (v2): resumo, pagamento manual e ações em seções ── */
+[data-redesign="ligado"] [data-rd-plataforma="cobranca"] {
+  padding: 20px 24px;
+  /* O card ocupa a linha inteira ou meia grade (≥1024px): os campos seguem a largura dele, não a da tela. */
+  container: cobranca / inline-size;
+}
+[data-redesign="ligado"] [data-rd-plataforma="cobranca"] > h2 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-plataforma="cobranca-aviso"] {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+  font-size: 13px;
+  line-height: 1.45;
+}
+[data-redesign="ligado"] [data-rd-plataforma="cobranca-resumo"] {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 24px;
+  row-gap: 8px;
+  align-items: center;
+}
+[data-redesign="ligado"] [data-rd-plataforma="cobranca-resumo"] > dt {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="cobranca-resumo"] > dd {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-plataforma="cobranca-resumo"] > [data-rd-plataforma="cobranca-pago-ate"] {
+  justify-self: start;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+/* Cada grupo de ações é uma seção: linha fina em cima, respiro igual. */
+[data-redesign="ligado"] [data-rd-plataforma="cobranca"] > [data-rd-plataforma="cobranca-secao"],
+[data-redesign="ligado"] [data-rd-plataforma="cobranca"] > [data-rd-plataforma="cobranca-pagamento"] {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+  gap: 12px;
+}
+/* O rótulo fica em cima do campo, como no resto dos formulários da plataforma. */
+[data-redesign="ligado"] [data-rd-plataforma="cobranca"] label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-redesign="ligado"] [data-rd-plataforma="cobranca"] select {
+  display: block;
+  height: 38px;
+  min-width: 12rem;
+  border-radius: 8px;
+  border-color: var(--color-border);
+  background: var(--color-surface);
+}
+/* Pagamento manual: a seção leva a frase e um quadro com fundo próprio para os campos. */
+[data-redesign="ligado"] [data-rd-plataforma="cobranca"] > [data-rd-plataforma="cobranca-pagamento"] {
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  padding: 16px 0 0;
+}
+[data-redesign="ligado"] [data-rd-plataforma="cobranca-pagamento"] > p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 11rem) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] [data-slot="input"] {
+  max-width: none;
+  height: 38px;
+  background: var(--color-surface);
+}
+/* "Registrar pagamento" é a ação principal do quadro: mesmo destaque do "Trocar plano". */
+[data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] [data-slot="button"] {
+  height: 38px;
+  border-color: transparent;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font-weight: 600;
+}
+[data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] [data-slot="button"]:disabled {
+  opacity: 0.5;
+}
+/* "Trocar plano" fica no azul da ação, não no violeta: a regra do botão do
+   cabeçalho (`:is(div, header):has(h1)`) alcança o card inteiro e o pintava
+   com `--plat`. O prefixo `conteudo` vence a especificidade dela (0,5,0 > 0,4,2). */
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] [data-rd-plataforma="cobranca"] [data-slot="button"][data-variant="primary"] {
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+[data-redesign="ligado"] [data-rd-plataforma="conteudo"] [data-rd-plataforma="cobranca"] [data-slot="button"][data-variant="primary"]:hover {
+  background: var(--color-accent-hover);
+}
+@container cobranca (max-width: 639px) {
+  [data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] [data-slot="button"] {
+    width: 100%;
+  }
+}
+@container cobranca (max-width: 359px) {
+  [data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  [data-redesign="ligado"] [data-rd-plataforma="cobranca"] {
+    padding: 16px;
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] {
+    padding: 12px;
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="cobranca-secao"] > *,
+  [data-redesign="ligado"] [data-rd-plataforma="cobranca-secao"] select,
+  [data-redesign="ligado"] [data-rd-plataforma="cobranca-secao"] [data-slot="input"] {
+    width: 100%;
+    max-width: none;
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="cobranca"] :is([data-slot="input"], [data-slot="button"], select) {
+    min-height: 44px;
+  }
+  [data-redesign="ligado"] [data-rd-plataforma="cobranca-campos"] [data-slot="button"] {
+    width: 100%;
   }
 }
 /* redesign: onda5 plataforma — fim ─────────────────────── */

@@ -170,6 +170,16 @@ function montar(extras: { leads?: Linha[]; contatos?: Linha[]; fontes?: Linha[] 
       },
       rpc: {
         fn_encrypt_oauth: () => (cifraDisponivel ? { data: CIFRA_FALSA } : { error: { message: "chave ausente" } }),
+        // A etiqueta de negócio COM contato mora no CONTATO (unificação das
+        // etiquetas): a junção da 0682, com a semântica do SQL (texto exato).
+        fn_contato_adicionar_etiquetas: (args) => {
+          const c = tabela("contacts").find((x) => x.organization_id === args.p_org && x.id === args.p_contato);
+          if (!c) return { data: null };
+          const antes = Array.isArray(c.tags) ? (c.tags as string[]) : [];
+          const adicionadas = (args.p_etiquetas as string[]).filter((t) => !antes.includes(t));
+          c.tags = [...antes, ...adicionadas];
+          return { data: { tags: c.tags, adicionadas } };
+        },
       },
     },
   );
@@ -243,29 +253,31 @@ describe("tags: lead novo", () => {
 describe("tags: recadastro no lead aberto", () => {
   beforeEach(() => montar({ leads: [leadAberto({ id: "lead-aberto", tags: ["Cliente", "vip"] })] }));
 
-  it("une as etiquetas novas às existentes sem mexer em etapa nem status, e só emite lead.tag_added", async () => {
+  it("une as etiquetas novas às efetivas NO CONTATO, sem mexer em etapa nem status; o par lead.tag_added + contact.tag_added", async () => {
     const r = await json({ nome: "Maria", telefone: "11999990000", tags: "VIP, Novo, novo, Outra" });
 
     expect(r.status).toBe(200);
     expect(leadsCriados).toHaveLength(0);
     const lead = tabela("crm_leads")[0]!;
-    expect(lead.tags).toEqual(["Cliente", "vip", "Novo", "Outra"]);
+    // A coluna do negócio fica como estava; as novas (normalizadas) vão para o contato.
+    expect(lead.tags).toEqual(["Cliente", "vip"]);
+    expect(contato("contato-1").tags).toEqual(["novo", "outra"]);
     expect(lead).toMatchObject({ stage_id: "etapa-meio", status: "open" });
 
     const eventos = banco.chamadasRpc.filter((c) => c.nome === "emit_event");
-    expect(eventos).toHaveLength(1);
+    expect(eventos.map((e) => e.args.p_event_type)).toEqual(["lead.tag_added", "contact.tag_added"]);
     expect(eventos[0]!.args).toMatchObject({
       p_event_type: "lead.tag_added",
       p_entity_id: "lead-aberto",
       p_organization_id: ORG,
-      p_payload: { added_tags: ["Novo", "Outra"] },
+      p_payload: { added_tags: ["novo", "outra"] },
     });
     expect(eventos.map((e) => e.args.p_event_type)).not.toContain("lead.won");
     expect(eventos.map((e) => e.args.p_event_type)).not.toContain("lead.lost");
 
     const atividade = tabela("crm_lead_activities")[0]!;
     expect(atividade.type).toBe("lead_reregistered");
-    expect((atividade.payload as Record<string, unknown>).tags_adicionadas).toEqual(["Novo", "Outra"]);
+    expect((atividade.payload as Record<string, unknown>).tags_adicionadas).toEqual(["novo", "outra"]);
   });
 
   it("etiquetas que o lead já tem não escrevem nada nem emitem evento", async () => {
@@ -277,7 +289,8 @@ describe("tags: recadastro no lead aberto", () => {
   it("reenvio do mesmo recadastro (external_id) não une de novo", async () => {
     await json({ nome: "Maria", telefone: "11999990000", external_id: "E-1", tags: "a" });
     await json({ nome: "Maria", telefone: "11999990000", external_id: "E-1", tags: "a,b" });
-    expect(tabela("crm_leads")[0]!.tags).toEqual(["Cliente", "vip", "a"]);
+    expect(tabela("crm_leads")[0]!.tags).toEqual(["Cliente", "vip"]);
+    expect(contato("contato-1").tags).toEqual(["a"]);
     expect(tabela("crm_lead_activities")).toHaveLength(1);
   });
 

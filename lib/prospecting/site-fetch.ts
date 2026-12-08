@@ -220,6 +220,7 @@ async function buscar(
   urlInicial: string,
   fetchFn: typeof fetch = fetch,
   verificar: VerificadorDeHost = verificadorPadrao,
+  sinal?: AbortSignal,
 ): Promise<Busca> {
   let atual = urlInicial.startsWith("http://") || urlInicial.startsWith("https://")
     ? urlInicial
@@ -230,7 +231,8 @@ async function buscar(
     if (bloqueio) throw Object.assign(new Error(bloqueio), { bloqueioSSRF: bloqueio });
     const res = await fetchFn(atual, {
       redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      // Sem `sinal`, o mesmo timeout por tentativa de sempre; com ele, o que vencer primeiro.
+      signal: sinal ? AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), sinal]) : AbortSignal.timeout(TIMEOUT_MS),
       headers: { "User-Agent": UA_NAVEGADOR },
     });
     const destino = res.headers.get("location");
@@ -260,11 +262,12 @@ async function httpsAbre(
   urlHttp: string,
   fetchFn: typeof fetch,
   verificar: VerificadorDeHost,
+  sinal?: AbortSignal,
 ): Promise<boolean> {
   try {
     const alvo = new URL(urlHttp);
     alvo.protocol = "https:";
-    const r = await buscar(alvo.href, fetchFn, verificar);
+    const r = await buscar(alvo.href, fetchFn, verificar, sinal);
     return r.status < 400 && r.finalUrl.toLowerCase().startsWith("https://");
   } catch {
     return false;
@@ -337,7 +340,13 @@ export async function auditarSite(
   fetchFn: typeof fetch = fetch,
   verificar: VerificadorDeHost = verificadorPadrao,
   tentativasAnteriores = 0,
+  /**
+   * Prazo TOTAL de quem chama (o enriquecimento de contatos): soma-se ao timeout por tentativa e,
+   * vencido, não há nova tentativa. Ausente = o comportamento de sempre da Prospecção.
+   */
+  opcoes: { sinal?: AbortSignal } = {},
 ): Promise<SiteEnrichment> {
+  const sinal = opcoes.sinal;
   // Portão puro antes de qualquer rede: Instagram/WhatsApp/linktree e afins
   // nunca foram site — as linhas antigas (de antes do veredito no insert)
   // chegam aqui pelo tick e pela reanálise, e buscar URL de agregador além
@@ -370,7 +379,7 @@ export async function auditarSite(
   const tentar = async (): Promise<SiteEnrichment> => {
     let busca: Busca;
     try {
-      busca = await buscar(url, fetchFn, verificar);
+      busca = await buscar(url, fetchFn, verificar, sinal);
     } catch (erro) {
       const bloqueio = (erro as { bloqueioSSRF?: string })?.bloqueioSSRF ?? "";
       // Sintaxe inválida ou IP privado/literal interno: inalcançável da
@@ -392,10 +401,12 @@ export async function auditarSite(
       if (mensagem === "redirects-demais") return falha("site-ruim", []);
       if (codigoSsl(erro)) return falha("ssl-invalido", ["ssl-invalido"]);
       if (ehFalhaDeDns(erro)) return naoMedido(tentativasAnteriores, "medicao-instavel");
+      // Prazo de quem chama vencido: não há tempo para a nova tentativa.
+      if (sinal?.aborted) return naoMedido(tentativasAnteriores, "medicao-instavel");
       // Transitória (timeout, reset): UMA nova tentativa antes de declarar.
       await new Promise((r) => setTimeout(r, 1000));
       try {
-        busca = await buscar(url, fetchFn, verificar);
+        busca = await buscar(url, fetchFn, verificar, sinal);
       } catch {
         return naoMedido(tentativasAnteriores, "medicao-instavel");
       }
@@ -420,7 +431,7 @@ export async function auditarSite(
       // O endereço que o Google mostra abre sem cadeado. Mas "o site não tem https" só é
       // verdade se a versão https também NÃO abre: se abre, o defeito é outro (não
       // redireciona) e a copy não pode afirmar o que não é.
-      problemas.push((await httpsAbre(busca.finalUrl, fetchFn, verificar)) ? "http-sem-redirecionar" : "sem-https");
+      problemas.push((await httpsAbre(busca.finalUrl, fetchFn, verificar, sinal)) ? "http-sem-redirecionar" : "sem-https");
     }
     else if (/\ssrc=["']http:\/\//i.test(html) || temLinkComHrefHttp(html)) problemas.push("conteudo-misto");
     if (!minusculo.includes("viewport")) problemas.push("nao-mobile");

@@ -18,9 +18,15 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * é barrado no proxy). Não havia exportação de contatos antes desta; o piso é o de quem já
  * exporta a auditoria (`audit/export`). Teto de chamadas por usuário (rate limit).
  *
- * O arquivo nunca leva CPF (nem cifrado): as colunas de CPF não são lidas. Contato
- * anonimizado (LGPD) não sai. Teto de 20.000 linhas, com mensagem clara. Audit
- * `contacts.exported` com a contagem e o resumo do filtro — sem dado pessoal.
+ * CPF: sai em claro só para gerente ou acima (o papel que o vê na ficha, decisão do dono do produto
+ * em 04/11/2026); campo personalizado com chave de documento nunca sai. Contato anonimizado (LGPD)
+ * não sai. Teto de 20.000 linhas, com mensagem clara. Audit `contacts.exported` com a contagem e o
+ * resumo do filtro — sem dado pessoal.
+ *
+ * `colunas` (opcional, "Escolher colunas para exportar"): as colunas pedidas, NESTA ordem, validadas
+ * contra a lista de `lib/contacts/colunas-da-exportacao.ts` (desconhecida ou repetida → 422). Campo
+ * ou UTM não público some para quem não é administrador (o mesmo recorte do arquivo de sempre);
+ * `cpf` pedido abaixo de gerente → 403. Sem `colunas`, o arquivo de sempre.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
@@ -48,7 +54,16 @@ import {
   type ContatoParaExportar,
   type FormatoDeExport,
 } from "@/lib/contacts/exportar";
-import { montarCsvDeContatos, type ContatoParaCsv } from "@/lib/contacts/exportar-csv";
+import { ehColunaDeCampo, exportacaoPedeUtm } from "@/lib/contacts/colunas-da-exportacao";
+import { PREFIXO_DE_CAMPO } from "@/lib/contacts/colunas-da-lista";
+import { montarCsvComColunas, montarCsvDeContatos, type ContatoParaCsv } from "@/lib/contacts/exportar-csv";
+import {
+  ehChaveDeUtm,
+  lerNegociosComUtm,
+  utmsMaisRecentesPorContato,
+  type NegocioComUtm,
+  type UtmsDoContato,
+} from "@/lib/contacts/utm-dos-negocios";
 import { campoDoFiltro, resumoDoFiltroParaAuditoria } from "@/lib/contacts/filtros";
 import { traduzir } from "@/lib/i18n/dicionario";
 import {
@@ -72,6 +87,8 @@ export const dynamic = "force-dynamic";
 
 const COLUNAS =
   "id, name, display_name, email, phone_number, tags, source, created_at, last_activity_at, custom_fields, leads:crm_leads!crm_leads_contact_id_fkey(pipeline_id, stage_id)";
+/** As colunas a mais que só a exportação com colunas escolhidas lê (aniversário e status). */
+const COLUNAS_DA_ESCOLHA = `${COLUNAS}, birthdate, is_blocked, is_personal`;
 const BLOCO_DE_IDS = 100;
 /** Chamadas por usuário por janela: cada uma leva dado pessoal de até 20.000 contatos para fora. */
 const CHAMADAS_POR_JANELA = 6;
@@ -110,6 +127,12 @@ export async function POST(req: NextRequest): Promise<Response> {
     throw err;
   }
 
+  // `cpf` pedido por quem não vê o CPF na ficha: recusa explícita, antes de qualquer leitura.
+  const colunasPedidas = corpo.colunas;
+  if (colunasPedidas?.includes("cpf") && !podeVerCpf(authz.org.role)) {
+    return fail("forbidden_role", t("Seu papel não permite exportar o CPF."), 403, { requestId });
+  }
+
   const supabase = await createClient();
   const ctx = { organizationId, requestId, timezone };
   // 1015: filtro por campo não público é oráculo do valor — só administrador.
@@ -138,7 +161,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         fatias.slice(i, i + LEITURAS_EM_PARALELO).map(async (fatia) => {
           const { data, error } = await supabase
             .from("contacts")
-            .select(COLUNAS)
+            .select(colunasPedidas ? COLUNAS_DA_ESCOLHA : COLUNAS)
             .eq("organization_id", organizationId)
             .is("is_merged_into", null)
             .eq("is_anonymized", false)
@@ -157,7 +180,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     // CPF em claro, pelo MESMO caminho da ficha (cliente de serviço + `fn_decrypt_oauth`, D-216) e o
     // MESMO papel mínimo dela (manager): a permissão de exportar é liberável até o Leitor, e o
     // Leitor não vê CPF na ficha. O audit abaixo registra se o CPF saiu — nunca o valor.
-    const comCpf = podeVerCpf(authz.org.role);
+    // Com colunas escolhidas, o CPF só é decifrado se foi pedido: `cpf_incluido` diz o que SAIU.
+    const comCpf = podeVerCpf(authz.org.role) && (colunasPedidas ? colunasPedidas.includes("cpf") : true);
     // EUA: o documento sai rotulado pelo TIPO (migration 1020), com a mesma visibilidade do número —
     // por isso o país só é lido para quem vê o documento.
     const comTipoDeDocumento =
@@ -174,14 +198,27 @@ export async function POST(req: NextRequest): Promise<Response> {
       }
     }
 
-    const [funis, etapas] = await Promise.all([
+    const [funis, etapas, definicoes] = await Promise.all([
       supabase.from("crm_pipelines").select("id, name, settings").eq("organization_id", organizationId),
       supabase.from("crm_stages").select("id, name").eq("organization_id", organizationId),
+      // Rótulo do campo do CONTATO pela definição da organização (migration 1015) — só quando as
+      // colunas foram escolhidas: o arquivo de sempre segue com o rótulo do funil, como antes.
+      colunasPedidas?.some(ehColunaDeCampo)
+        ? supabase
+            .from("custom_field_definitions")
+            .select("key, label")
+            .eq("organization_id", organizationId)
+            .eq("entidade", "contato")
+        : Promise.resolve({ data: [] as Array<{ key: string; label: string }>, error: null }),
     ]);
-    if (funis.error || etapas.error) {
-      throw new ApiError(500, "internal_error", undefined, requestId, (funis.error ?? etapas.error)!.message);
+    const erroDeLeitura = funis.error ?? etapas.error ?? definicoes.error;
+    if (erroDeLeitura) {
+      throw new ApiError(500, "internal_error", undefined, requestId, erroDeLeitura.message);
     }
     const rotulosDeCampo = new Map<string, string>();
+    for (const d of (definicoes.data ?? []) as Array<{ key?: unknown; label?: unknown }>) {
+      if (typeof d.key === "string" && typeof d.label === "string") rotulosDeCampo.set(d.key, d.label);
+    }
     for (const f of funis.data ?? []) {
       const declarados = (f.settings as { fields?: Array<{ key?: unknown; label?: unknown }> } | null)?.fields;
       for (const c of declarados ?? []) {
@@ -192,6 +229,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
 
     // 1015: campo não público (rótulo e valor) só sai na exportação de administrador.
+    let ehRestritaParaOLeitor: (chave: string) => boolean = () => false;
     if (!leitorVeCamposRestritos(authz.org.role)) {
       const lidas = await chavesRestritasDaOrganizacao(supabase, organizationId, requestId);
       if (!lidas.ok) throw new ApiError(500, "internal_error", undefined, requestId, MENSAGEM_DE_FALHA_INTERNA);
@@ -202,16 +240,33 @@ export async function POST(req: NextRequest): Promise<Response> {
       for (const c of contatos) c.custom_fields = recortarValores(c.custom_fields, restritas, authz.org.role);
       const ehRestrita = chaveEhRestrita(restritas);
       for (const chave of [...rotulosDeCampo.keys()]) if (ehRestrita(chave)) rotulosDeCampo.delete(chave);
+      ehRestritaParaOLeitor = ehRestrita;
     }
 
-    const csv = montarCsvDeContatos(contatos, {
+    // As colunas que de fato saem: campo ou UTM não público some INTEIRO (cabeçalho e valor) para
+    // quem não é administrador — o UTM é chave de `custom_fields` do negócio, e o recorte é o mesmo.
+    const colunasEfetivas = colunasPedidas?.filter((id) => {
+      if (ehColunaDeCampo(id)) return !ehRestritaParaOLeitor(id.slice(PREFIXO_DE_CAMPO.length));
+      if (ehChaveDeUtm(id)) return !ehRestritaParaOLeitor(id);
+      return true;
+    });
+
+    if (colunasEfetivas && exportacaoPedeUtm(colunasEfetivas)) {
+      const utms = await utmsDosContatos(supabase, organizationId, fatias, requestId);
+      for (const c of contatos) c.utms = utms.get(c.id) ?? {};
+    }
+
+    const referencias = {
       timezone,
       funis: new Map((funis.data ?? []).map((f) => [f.id as string, f.name as string])),
       etapas: new Map((etapas.data ?? []).map((e) => [e.id as string, e.name as string])),
       rotulosDeCampo,
       comCpf,
       comTipoDeDocumento,
-    });
+    };
+    const csv = colunasEfetivas
+      ? montarCsvComColunas(contatos, colunasEfetivas, referencias)
+      : montarCsvDeContatos(contatos, referencias);
 
     await audit({
       action: "contacts.exported",
@@ -223,6 +278,8 @@ export async function POST(req: NextRequest): Promise<Response> {
         modo: alvo.modo,
         linhas: contatos.length,
         cpf_incluido: comCpf,
+        // As colunas que saíram (ids e chaves de campo, nunca valores); ausente = o arquivo de sempre.
+        ...(colunasEfetivas ? { colunas: colunasEfetivas } : {}),
         ...("filtro" in corpo ? { filtro: resumoDoFiltroParaAuditoria(corpo.filtro) } : { pedidos: corpo.ids.length }),
       },
     });
@@ -242,6 +299,32 @@ export async function POST(req: NextRequest): Promise<Response> {
     if (err instanceof ApiError) return fail(err.code, err.message, err.status, { requestId });
     throw err;
   }
+}
+
+/**
+ * Os UTMs de cada contato exportado, pelo negócio mais recente que tem cada chave — a MESMA conta da
+ * coluna da tela (`utmsMaisRecentesPorContato`). Uma consulta por bloco de ids (não uma para os
+ * 20.000: o teto de linhas por consulta cortaria em silêncio), com a organização da sessão e a RLS
+ * de `crm_leads` limitando aos negócios que o usuário enxerga. Só as 5 chaves voltam, nunca o JSON.
+ */
+async function utmsDosContatos(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  organizationId: string,
+  fatias: string[][],
+  requestId: string,
+): Promise<Map<string, UtmsDoContato>> {
+  const negocios: NegocioComUtm[] = [];
+  for (let i = 0; i < fatias.length; i += LEITURAS_EM_PARALELO) {
+    const lidas = await Promise.all(
+      fatias.slice(i, i + LEITURAS_EM_PARALELO).map(async (fatia) => {
+        const lido = await lerNegociosComUtm(supabase, organizationId, fatia);
+        if (lido.error) throw new ApiError(500, "internal_error", undefined, requestId, lido.error);
+        return lido.negocios;
+      }),
+    );
+    for (const l of lidas) negocios.push(...l);
+  }
+  return utmsMaisRecentesPorContato(negocios);
 }
 
 /** O CPF sai só para quem o vê na ficha do contato (manager+, `getContactHandler`). */
@@ -296,6 +379,10 @@ const FORMATOS: readonly FormatoDeExport[] = ["csv", "vcf"];
  * se o CPF foi incluído (`cpf_incluido`), nunca o valor.
  */
 export async function GET(req: NextRequest): Promise<Response> {
+  // Suporte somente-leitura não leva a base para fora — a mesma guarda do POST.
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+
   const requestId = randomUUID();
 
   // Hiperbold: a mesma permissão por perfil do POST (`contatos.exportar`), não só o papel.

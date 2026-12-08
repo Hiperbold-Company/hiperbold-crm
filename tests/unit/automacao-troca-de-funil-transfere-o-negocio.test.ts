@@ -1,5 +1,5 @@
 /**
- * A REGRA QUE TROCA DE FUNIL TRANSFERE O NEGÓCIO — NÃO ABRE UM SEGUNDO (#992).
+ * A REGRA QUE TROCA DE FUNIL LEVA O NEGÓCIO — NÃO ABRE UM SEGUNDO (#992).
  *
  * ═══ O defeito, medido antes do conserto ═══
  *
@@ -14,9 +14,10 @@
  * ═══ O que este arquivo vigia ═══
  *
  * A decisão da ação, que é uma só: com negócio aberto em OUTRO funil, a regra
- * TRANSFERE — clona para o funil dela (`montaPayloadDoClone`) e encerra a origem
- * como perdida com o motivo de transferência —, e o CLONE segue para as ações
- * seguintes da mesma regra (`publicaNoContexto`).
+ * LEVA o MESMO negócio para o funil dela (`moverParaOutroFunilHandler`; decisão
+ * do dono do produto em 07/12/2026 — nada é clonado nem encerrado como
+ * perdido), e o negócio, já no funil novo, segue para as ações seguintes da
+ * mesma regra (`publicaNoContexto`).
  *
  * Casos 2 e 3 são controles: negócio aberto no MESMO funil continua sendo movido
  * de etapa (nada é encerrado, nada é criado), e sem negócio aberto a ação cria,
@@ -25,7 +26,8 @@
  *
  * ═══ O motivo, e as duas metades dele ═══
  *
- * O último bloco prende o NOME do motivo nos três lugares que precisam concordar:
+ * A automação não grava mais `moved_to_another_pipeline` (não encerra a
+ * origem), mas o `/clone` dos integradores grava. O último bloco prende o NOME do motivo nos três lugares que precisam concordar:
  * o vocabulário do código (`CANONICAL_LOST_REASONS`), o array canônico do trigger
  * `fn_validate_lost_reason_required` e o filtro de perdas de `fn_attendant_metrics`.
  * O motivo da transferência não é perda comercial: se ele não existir no trigger,
@@ -40,12 +42,14 @@ import { describe, expect, it, vi } from "vitest";
 const spies = vi.hoisted(() => ({
   createLeadHandler: vi.fn(),
   moveLeadHandler: vi.fn(),
+  moverParaOutroFunilHandler: vi.fn(),
   encerraDemanda: vi.fn(),
 }));
 
 vi.mock("@/app/api/v1/leads/_handler", () => ({
   createLeadHandler: (...args: unknown[]) => spies.createLeadHandler(...args),
   moveLeadHandler: (...args: unknown[]) => spies.moveLeadHandler(...args),
+  moverParaOutroFunilHandler: (...args: unknown[]) => spies.moverParaOutroFunilHandler(...args),
 }));
 
 vi.mock("@/lib/leads/encerramento", () => ({
@@ -71,7 +75,6 @@ const FUNIL_DA_REGRA = "f0f0f0f0-0000-0000-0000-000000000002";
 const OUTRO_FUNIL = "f0f0f0f0-0000-0000-0000-000000000003";
 const ETAPA_INICIAL = "e0e0e0e0-0000-0000-0000-000000000001";
 const ETAPA_ESCOLHIDA = "e0e0e0e0-0000-0000-0000-000000000002";
-const ETAPA_DE_PERDA = "e0e0e0e0-0000-0000-0000-0000000000ff";
 
 const TITULO_DA_ORIGEM = "Reforma da cozinha";
 const NEGOCIO_EM_OUTRO_FUNIL = {
@@ -178,49 +181,58 @@ function argumentoDaChamada(
 }
 
 describe("create_or_move_lead — a regra transfere o negócio entre funis", () => {
-  it("O DEFEITO: contato com negócio aberto em OUTRO funil transfere, não cria um segundo", async () => {
+  it("O DEFEITO: contato com negócio aberto em OUTRO funil leva o MESMO negócio, não cria um segundo", async () => {
     spies.createLeadHandler.mockReset();
     spies.moveLeadHandler.mockReset();
+    spies.moverParaOutroFunilHandler.mockReset();
     spies.encerraDemanda.mockReset();
-    spies.createLeadHandler.mockResolvedValue({
-      id: "clone-0001",
+    spies.moverParaOutroFunilHandler.mockResolvedValue({
+      ...NEGOCIO_EM_OUTRO_FUNIL,
       pipeline_id: FUNIL_DA_REGRA,
       stage_id: ETAPA_ESCOLHIDA,
-      contact_id: CONTATO,
     });
-    spies.encerraDemanda.mockResolvedValue({ lead: { id: NEGOCIO_EM_OUTRO_FUNIL.id } });
 
-    const ctx = contexto({ negocioEmOutroFunil: NEGOCIO_EM_OUTRO_FUNIL, etapasDoDestino: ETAPAS_DO_DESTINO, etapaDePerda: { id: ETAPA_DE_PERDA } });
+    const ctx = contexto({ negocioEmOutroFunil: NEGOCIO_EM_OUTRO_FUNIL, etapasDoDestino: ETAPAS_DO_DESTINO });
     const acao = getAction("create_or_move_lead");
     const resultado = await acao!.execute(ctx, CONFIG);
 
     expect(resultado.status).toBe("success");
+    expect(resultado.detail).toMatchObject({ moved: NEGOCIO_EM_OUTRO_FUNIL.id, to_pipeline_id: FUNIL_DA_REGRA });
 
-    // O negócio do destino nasce com os dados da origem — não é um negócio em branco.
-    expect(spies.createLeadHandler).toHaveBeenCalledTimes(1);
-    const payload = argumentoDaChamada(spies.createLeadHandler);
-    expect(payload.pipeline_id).toBe(FUNIL_DA_REGRA);
-    expect(payload.stage_id).toBe(ETAPA_ESCOLHIDA);
-    expect(payload.title).toBe(TITULO_DA_ORIGEM);
-    expect(payload.contact_id).toBe(CONTATO);
-    expect(payload.value_cents).toBe(250000);
-    expect(payload.custom_fields).toEqual({ ambiente: "cozinha" });
-    expect(payload.source_metadata).toMatchObject({
-      clonado_de: { lead_id: NEGOCIO_EM_OUTRO_FUNIL.id, pipeline_id: OUTRO_FUNIL },
+    // O MESMO negócio vai para a etapa escolhida — só se estiver aberto.
+    expect(spies.moverParaOutroFunilHandler).toHaveBeenCalledTimes(1);
+    const [, , leadId, input] = spies.moverParaOutroFunilHandler.mock.calls[0]!;
+    expect(leadId).toBe(NEGOCIO_EM_OUTRO_FUNIL.id);
+    expect(input).toEqual({
+      to_stage_id: ETAPA_ESCOLHIDA,
+      reason: "Levado para outro funil pela automação",
+      exigirAberto: true,
     });
 
-    // A origem fecha como PERDIDA, com o motivo da transferência.
-    expect(spies.encerraDemanda).toHaveBeenCalledTimes(1);
-    const encerramento = argumentoDaChamada(spies.encerraDemanda);
-    expect(encerramento.leadId).toBe(NEGOCIO_EM_OUTRO_FUNIL.id);
-    expect(encerramento.desfecho).toBe("lost");
-    expect(encerramento.motivo).toBe(MOTIVO_DA_TRANSFERENCIA);
-    expect(encerramento.payloadNaTimeline).toMatchObject({ to_pipeline_id: FUNIL_DA_REGRA });
-
-    // E o CLONE é o negócio que as próximas ações da regra enxergam.
-    const publicado = (ctx.context.lead ?? {}) as Record<string, unknown>;
-    expect(publicado.id).toBe("clone-0001");
+    // Nenhum segundo negócio, nenhuma origem encerrada como perdida.
+    expect(spies.createLeadHandler).not.toHaveBeenCalled();
+    expect(spies.encerraDemanda).not.toHaveBeenCalled();
     expect(spies.moveLeadHandler).not.toHaveBeenCalled();
+
+    // O negócio das próximas ações é o MESMO, já no funil da regra.
+    const publicado = (ctx.context.lead ?? {}) as Record<string, unknown>;
+    expect(publicado.id).toBe(NEGOCIO_EM_OUTRO_FUNIL.id);
+    expect(publicado.pipeline_id).toBe(FUNIL_DA_REGRA);
+  });
+
+  it("uma 2ª regra do mesmo evento não leva o negócio de novo: cai no ramo do negócio e recusa o cruzamento", async () => {
+    spies.moverParaOutroFunilHandler.mockReset();
+    spies.moverParaOutroFunilHandler.mockResolvedValue({ ...NEGOCIO_EM_OUTRO_FUNIL, pipeline_id: FUNIL_DA_REGRA });
+
+    const ctx = contexto({ negocioEmOutroFunil: NEGOCIO_EM_OUTRO_FUNIL, etapasDoDestino: ETAPAS_DO_DESTINO });
+    const acao = getAction("create_or_move_lead");
+    await acao!.execute(ctx, CONFIG);
+    // Regra oposta: de volta ao funil de onde o negócio veio.
+    const segunda = await acao!.execute(ctx, { pipeline_id: OUTRO_FUNIL, stage_id: ETAPA_INICIAL });
+
+    expect(segunda.status).toBe("failed");
+    expect(segunda.error).toBe("cross_pipeline_move_not_allowed");
+    expect(spies.moverParaOutroFunilHandler).toHaveBeenCalledTimes(1);
   });
 
   it("CONTROLE: negócio aberto no MESMO funil continua sendo movido de etapa", async () => {
@@ -229,7 +241,7 @@ describe("create_or_move_lead — a regra transfere o negócio entre funis", () 
     spies.encerraDemanda.mockReset();
     spies.moveLeadHandler.mockResolvedValue({ id: "no-mesmo-funil", pipeline_id: FUNIL_DA_REGRA });
 
-    const ctx = contexto({ negocioNoFunilDaRegra: { id: "no-mesmo-funil" }, etapasDoDestino: ETAPAS_DO_DESTINO, etapaDePerda: { id: ETAPA_DE_PERDA } });
+    const ctx = contexto({ negocioNoFunilDaRegra: { id: "no-mesmo-funil" }, etapasDoDestino: ETAPAS_DO_DESTINO });
     const acao = getAction("create_or_move_lead");
     const resultado = await acao!.execute(ctx, CONFIG);
 
@@ -258,22 +270,30 @@ describe("create_or_move_lead — a regra transfere o negócio entre funis", () 
     expect(spies.encerraDemanda).not.toHaveBeenCalled();
   });
 
-  it("a origem sem etapa de perda é recusa explícita, nunca meia transferência", async () => {
+  it("a origem SEM etapa de perda não impede mais a troca: nada é encerrado", async () => {
     spies.createLeadHandler.mockReset();
+    spies.moverParaOutroFunilHandler.mockReset();
     spies.encerraDemanda.mockReset();
-    spies.createLeadHandler.mockResolvedValue({ id: "clone-0002" });
+    spies.moverParaOutroFunilHandler.mockResolvedValue({ ...NEGOCIO_EM_OUTRO_FUNIL, pipeline_id: FUNIL_DA_REGRA });
 
-    const ctx = contexto({
-      negocioEmOutroFunil: NEGOCIO_EM_OUTRO_FUNIL,
-      etapasDoDestino: ETAPAS_DO_DESTINO,
-      etapaDePerda: null,
-    });
-    const acao = getAction("create_or_move_lead");
-    const resultado = await acao!.execute(ctx, CONFIG);
+    const ctx = contexto({ negocioEmOutroFunil: NEGOCIO_EM_OUTRO_FUNIL, etapasDoDestino: ETAPAS_DO_DESTINO });
+    const resultado = await getAction("create_or_move_lead")!.execute(ctx, CONFIG);
 
-    expect(resultado.status).toBe("failed");
+    expect(resultado.status).toBe("success");
     expect(spies.createLeadHandler).not.toHaveBeenCalled();
     expect(spies.encerraDemanda).not.toHaveBeenCalled();
+  });
+
+  it("negócio encerrado entre a leitura e a troca: a recusa do handler chega como código, sem meia escrita", async () => {
+    spies.moverParaOutroFunilHandler.mockReset();
+    const { ApiError } = await import("@/lib/api/types");
+    spies.moverParaOutroFunilHandler.mockRejectedValue(new ApiError(422, "lead_not_open", undefined, "rule:x", "Só aberto"));
+
+    const ctx = contexto({ negocioEmOutroFunil: NEGOCIO_EM_OUTRO_FUNIL, etapasDoDestino: ETAPAS_DO_DESTINO });
+    const resultado = await getAction("create_or_move_lead")!.execute(ctx, CONFIG);
+
+    expect(resultado).toMatchObject({ status: "failed", error: "lead_not_open" });
+    expect(ctx.context.lead).toBeUndefined();
   });
 });
 

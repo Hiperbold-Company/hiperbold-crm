@@ -2997,6 +2997,9 @@ async function executarTurnoDoAgente(
         intent: routed.intentName,
         ...(destino.error === undefined ? {} : { error: destino.error }),
         ...(destino.origemId === undefined ? {} : { origem: destino.origemId }),
+        // `transferido` move o MESMO negócio (`movido` = `origem`); `clone` só
+        // existe no card adicional, que abre um card novo ao lado do outro.
+        ...(destino.movidoId === undefined ? {} : { movido: destino.movidoId }),
         ...(destino.cloneId === undefined ? {} : { clone: destino.cloneId }),
       });
     } catch (err) {
