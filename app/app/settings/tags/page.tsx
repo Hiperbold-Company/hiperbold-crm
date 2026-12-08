@@ -152,7 +152,7 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
     <div>
       <h1 className="text-2xl font-semibold tracking-tight">{t("Tags")}</h1>
       <p className="max-w-2xl text-sm text-muted-foreground">
-        {t("As etiquetas que você põe nos contatos para achar e organizar. Dá para deixar a IA aplicar algumas sozinha.")}
+        {t("As tags que você põe nos contatos para achar e organizar. Dá para deixar a IA aplicar algumas sozinha.")}
       </p>
       <LinkDeAjudaDaTela />
     </div>
@@ -161,7 +161,7 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
       <h1 className="text-2xl font-semibold tracking-tight">{t("Tags")}</h1>
       <p className="max-w-2xl text-sm text-muted-foreground">
         {t(
-          "As etiquetas que os agentes, o Inbox e o funil usam nesta organização. Renomear ou juntar corrige também as regras de agente que escrevem a etiqueta, na mesma operação.",
+          "As tags que os agentes, o Inbox e o funil usam nesta organização. Renomear ou juntar corrige também as regras de agente que escrevem a tag, na mesma operação.",
         )}
       </p>
       <LinkDeAjudaDaTela />
@@ -169,7 +169,7 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
   );
   const formDeBusca = (
     <form method="get" className="flex max-w-xl items-center gap-2">
-      <Input name="busca" aria-label={t("Buscar etiquetas")} placeholder={t("Buscar etiquetas")}
+      <Input name="busca" aria-label={t("Buscar tags")} placeholder={t("Buscar tags")}
         defaultValue={search} maxLength={60}/>
       <Button type="submit">{t("Buscar")}</Button>
     </form>
@@ -195,7 +195,7 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
         <div data-rd-configuracoes={rd("barra-de-busca")}>
           {formDeBusca}
           {!error && result.success ? (
-            <span className="rd-fs-13">{total} {total === 1 ? t("etiqueta") : t("etiquetas")}</span>
+            <span className="rd-fs-13">{total} {total === 1 ? t("tag") : t("tags")}</span>
           ) : null}
         </div>
       ) : (
@@ -205,26 +205,26 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
         // A falha NÃO vira lista vazia: "nenhuma etiqueta" e "não consegui ler"
         // levam o operador a decisões opostas (uma convida a criar tudo de novo).
         <div className="rounded-md border border-destructive/40 bg-destructive/10 p-4 text-sm">
-          {t("Não foi possível carregar as etiquetas agora. Recarregue a página.")}
+          {t("Não foi possível carregar as tags agora. Recarregue a página.")}
         </div>
       ) : (
         <>
           {ligado && pageCount === 1 ? null : (
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span>{total} {total === 1 ? t("Etiqueta") : t("etiquetas")} · {t("Página")} {pageNumber} / {pageCount}</span>
+            <span>{total} {total === 1 ? t("Tag") : t("tags")} · {t("Página")} {pageNumber} / {pageCount}</span>
             {pageNumber > 1 && <Link className="underline" href={pageUrl(pageNumber-1)}>{t("Anterior")}</Link>}
             {pageNumber < pageCount && <Link className="underline" href={pageUrl(pageNumber+1)}>{t("Próxima")}</Link>}
           </div>
           )}
-          {total === 0 ? <p>{t("Nenhuma etiqueta encontrada.")}</p> :
+          {total === 0 ? <p>{t("Nenhuma tag encontrada.")}</p> :
             <PainelDeTags key={pageNumber+":"+search} tags={result.data.items as LinhaDeVocabulario[]} idioma={idioma} paginado iaAplica={iaAplica} />}
           {ligado && total > 0 ? (
             <p data-rd-configuracoes={rd("nota")} className="rd-fs-13">
               <span>
-                {t("Com \"IA aplica sozinha\" ligado, o agente de IA põe a etiqueta sozinho quando a conversa se encaixa. Desligado, ele só sugere, e a sugestão espera a equipe em IA › Sugestões.")}
+                {t("Com \"IA aplica sozinha\" ligado, o agente de IA põe a tag sozinha quando a conversa se encaixa. Desligado, ele só sugere, e a sugestão espera a equipe em IA › Sugestões.")}
               </span>{" "}
               <span>
-                {t("A cor aparece nas listas e nos filtros. Renomear ou juntar corrige também as regras de agente que escrevem a etiqueta, na mesma operação.")}
+                {t("A cor aparece nas listas e nos filtros. Renomear ou juntar corrige também as regras de agente que escrevem a tag, na mesma operação.")}
               </span>
             </p>
           ) : null}

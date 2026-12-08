@@ -107,9 +107,9 @@ function envolver(ui: ReactNode) {
   );
 }
 
-const campo = () => screen.getByLabelText("Adicionar etiqueta");
+const campo = () => screen.getByLabelText("Adicionar tag");
 /** A sugestão pelo rótulo que ela mesma anuncia (o chip com papel de botão). */
-const sugestao = (tag: string) => screen.queryByRole("button", { name: `Adicionar etiqueta: ${tag}` });
+const sugestao = (tag: string) => screen.queryByRole("button", { name: `Adicionar tag: ${tag}` });
 
 /** A cor de FUNDO aplicada, no MESMO formato que o navegador usa. */
 function mesmaCor(el: HTMLElement | null, hex: string): boolean {
@@ -169,7 +169,7 @@ describe("a ficha pergunta ao vocabulário curado, como o Inbox (issue #3144)", 
       <EditContactDialog contact={CONTATO} open onOpenChange={vi.fn()} vocabulario={["vip"]} />,
     );
 
-    // A lista "em uso" (sem texto) não tem a etiqueta; a digitação tem.
+    // A lista "em uso" (sem texto) não tem a tag; a digitação tem.
     expect(sugestao("cliente diamante")).toBeNull();
     await user.type(campo(), "diam");
 
@@ -181,7 +181,7 @@ describe("a ficha pergunta ao vocabulário curado, como o Inbox (issue #3144)", 
       ),
     );
     const achada = await screen.findByRole("button", {
-      name: "Adicionar etiqueta: cliente diamante",
+      name: "Adicionar tag: cliente diamante",
     });
     // E sai PINTADA com o tom que ela tem no Inbox: a cor vem do mesmo mapa
     // (`ProvedorDeCoresDasEtiquetas`), não da lista que a tela já tinha em mãos —
@@ -199,7 +199,7 @@ describe("a ficha pergunta ao vocabulário curado, como o Inbox (issue #3144)", 
     );
 
     await user.type(campo(), "diam");
-    await user.click(await screen.findByRole("button", { name: "Adicionar etiqueta: cliente diamante" }));
+    await user.click(await screen.findByRole("button", { name: "Adicionar tag: cliente diamante" }));
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
     await waitFor(() =>
@@ -235,10 +235,10 @@ describe("a ficha pergunta ao vocabulário curado, como o Inbox (issue #3144)", 
       <EditContactDialog contact={SEM_ETIQUETA} open onOpenChange={vi.fn()} vocabulario={["vip"]} />,
     );
 
-    expect(screen.getByText("Nenhuma etiqueta neste contato.")).toBeTruthy();
+    expect(screen.getByText("Nenhuma tag neste contato.")).toBeTruthy();
     await user.type(campo(), "diam");
-    await user.click(await screen.findByRole("button", { name: "Adicionar etiqueta: cliente diamante" }));
-    expect(screen.getByRole("button", { name: "Remover etiqueta cliente diamante" })).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Adicionar tag: cliente diamante" }));
+    expect(screen.getByRole("button", { name: "Remover tag cliente diamante" })).toBeTruthy();
   });
 
   it("a falha da leitura do vocabulário aparece na ficha, como no Inbox", async () => {

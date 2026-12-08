@@ -124,12 +124,12 @@ export function BotaoTesteParaMim({
         <p role="alert" className="text-sm text-error-fg">
           {estado.codigo === "perfil_sem_whatsapp" ? (
             <>
-              {t("Seu WhatsApp não está cadastrado. Um administrador cadastra em IA › Avisos.")}
+              {t("Seu WhatsApp não está cadastrado. Um administrador cadastra em Agente de IA › Aviso no WhatsApp.")}
               {ehAdmin && (
                 <>
                   {" "}
                   <Link href="/app/ai/cases/avisos" className="underline">
-                    {t("Abrir IA › Avisos")}
+                    {t("Abrir Aviso no WhatsApp")}
                   </Link>
                 </>
               )}

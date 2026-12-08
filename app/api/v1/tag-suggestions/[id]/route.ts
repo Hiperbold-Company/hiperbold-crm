@@ -114,11 +114,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   if (decision === "accept") {
     // …e, para aprovar, a etiqueta ainda tem de existir no vocabulário (pode ter sido excluída).
     const tag = conversationTagSchema.safeParse(s.tag);
-    if (!tag.success) return fail("state_conflict", t("A etiqueta não está mais no vocabulário."), 409, { requestId });
+    if (!tag.success) return fail("state_conflict", t("A tag não está mais no vocabulário."), 409, { requestId });
     try {
       const vocabulario = await vocabularioDaIa(admin, orgId, [tag.data], { mesmoInativa: true });
       if (!vocabulario.noVocabulario.has(tag.data)) {
-        return fail("state_conflict", t("A etiqueta não está mais no vocabulário."), 409, { requestId });
+        return fail("state_conflict", t("A tag não está mais no vocabulário."), 409, { requestId });
       }
     } catch (err) {
       return falhaInterna("internal", err, { requestId });
@@ -211,8 +211,8 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     return fail(
       "state_conflict",
       teto
-        ? t("O registro já tem o máximo de 20 etiquetas. Tire alguma antes de aprovar.")
-        : t("Não foi possível aplicar a etiqueta. Tente de novo."),
+        ? t("O registro já tem o máximo de 20 tags. Tire alguma antes de aprovar.")
+        : t("Não foi possível aplicar a tag. Tente de novo."),
       409,
       { requestId },
     );

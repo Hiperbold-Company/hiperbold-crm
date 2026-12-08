@@ -262,7 +262,7 @@ function NomeDoCampo({ campo }: { campo: CampoDoCartao }) {
     case "origem":
       return <>{t("Origem")}</>;
     case "etiquetas":
-      return <>{t("Etiquetas")}</>;
+      return <>{t("Tags")}</>;
     case "utm_source":
       return <span title={t("utm_source: de onde veio o clique (ex.: google, instagram)")}>utm_source</span>;
     case "utm_medium":

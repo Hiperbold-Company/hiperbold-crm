@@ -66,7 +66,7 @@ vi.mock("@/hooks/inbox/useConversationCounts", () => ({
 }));
 
 const GATILHO = /^Filtrar por tag/;
-const BUSCA = "Buscar etiqueta";
+const BUSCA = "Buscar tag";
 
 const VALUE: InboxFiltersValue = { tab: "unassigned", search: "", onlyUnread: false };
 

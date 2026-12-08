@@ -121,7 +121,7 @@ export function EditorDeSkill({ nome, aberto, aoMudarAberto }: Props) {
           <DialogTitle>{t("Editar skill")} “{nome}”</DialogTitle>
           <DialogDescription>
             {t(
-              "Salvar cria uma versão nova (a antiga fica no histórico). O corpo só entra na conversa quando uma das palavras-chave aparece na mensagem do cliente, ou quando a conversa ou o contato tem uma das etiquetas de ativação.",
+              "Salvar cria uma versão nova (a antiga fica no histórico). O corpo só entra na conversa quando uma das palavras-chave aparece na mensagem do cliente, ou quando a conversa ou o contato tem uma das tags de ativação.",
             )}
           </DialogDescription>
         </DialogHeader>
@@ -183,7 +183,7 @@ export function EditorDeSkill({ nome, aberto, aoMudarAberto }: Props) {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="skill-tags">{t("Etiquetas que ativam (opcional)")}</Label>
+              <Label htmlFor="skill-tags">{t("Tags que ativam (opcional)")}</Label>
               <Input
                 id="skill-tags"
                 value={etiquetas}
@@ -192,7 +192,7 @@ export function EditorDeSkill({ nome, aberto, aoMudarAberto }: Props) {
               />
               <p className="text-xs text-muted-foreground">
                 {t(
-                  "Se a conversa ou o contato tiver uma destas etiquetas, a skill entra mesmo sem a palavra-chave.",
+                  "Se a conversa ou o contato tiver uma destas tags, a skill entra mesmo sem a palavra-chave.",
                 )}
               </p>
             </div>

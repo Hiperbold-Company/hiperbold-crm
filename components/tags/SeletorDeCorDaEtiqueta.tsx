@@ -52,7 +52,7 @@ export function SeletorDeCorDaEtiqueta({ cor, onChange, tag, disabled, rotulo }:
   const podeDefinir =
     !!activeOrg && ROLE_RANK[activeOrg.role] >= ROLE_RANK.manager;
   if (!podeDefinir) return null;
-  const rotuloDoGatilho = rotulo ?? t("Cor da etiqueta");
+  const rotuloDoGatilho = rotulo ?? t("Cor da tag");
 
   return (
     <Popover open={aberto} onOpenChange={setAberto}>

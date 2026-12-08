@@ -101,7 +101,7 @@ export interface CampoDeCondicao {
 
 export const CAMPOS_DA_CONDICAO: Record<CampoDaCondicao, CampoDeCondicao> = {
   lead_stage: { rotulo: "Etapa do funil", tipoDeValor: "etapa" },
-  tag: { rotulo: "Etiqueta do contato", tipoDeValor: "etiqueta" },
+  tag: { rotulo: "Tag do contato", tipoDeValor: "etiqueta" },
   steps_taken: { rotulo: "Passos já dados no fluxo", tipoDeValor: "numero" },
   last_outcome: { rotulo: "Desfecho do passo anterior", tipoDeValor: "texto" },
   // O VALOR desta regra é um PRAZO EM DIAS, não uma data: a data mora no campo
@@ -255,19 +255,19 @@ const COMPARADORES: Record<CampoDaCondicao, Record<OperadorDaCondicao, Comparado
   tag: {
     // O par que dá nome à regra deste módulo: no motor, `tag` é lista.
     eq: {
-      rotulo: "tem a etiqueta",
+      rotulo: "tem a tag",
       frase: (v) => `O contato tem a etiqueta ${aspas(v)}`,
       oferecido: true,
     },
     neq: {
-      rotulo: "não tem a etiqueta",
+      rotulo: "não tem a tag",
       frase: (v) => `O contato não tem a etiqueta ${aspas(v)}`,
       oferecido: true,
     },
     contains: {
       // Mesmo resultado que `eq` (o motor testa pertinência nos dois): descreve
       // o que está salvo, mas não repete a opção no seletor.
-      rotulo: "tem a etiqueta",
+      rotulo: "tem a tag",
       frase: (v) => `O contato tem a etiqueta ${aspas(v)}`,
       oferecido: false,
     },

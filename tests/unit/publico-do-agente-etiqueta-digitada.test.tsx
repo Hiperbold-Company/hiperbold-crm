@@ -32,7 +32,7 @@ function ComEstado() {
 describe("público do agente: campo de etiquetas", () => {
   it("digitar 'cliente ativo, contrato' tecla a tecla grava as duas etiquetas", () => {
     render(<ComEstado />);
-    const campo = screen.getByLabelText("Não atender quem tem estas etiquetas") as HTMLInputElement;
+    const campo = screen.getByLabelText("Não atender quem tem estas tags") as HTMLInputElement;
     for (const ch of "cliente ativo, contrato") {
       fireEvent.change(campo, { target: { value: campo.value + ch } });
     }
@@ -49,7 +49,7 @@ describe("público do agente: campo de etiquetas", () => {
     const { rerender } = render(
       <TriggerEditor value={atual} onChange={(n) => { atual = n; }} />,
     );
-    const campo = screen.getByLabelText("Não atender quem tem estas etiquetas") as HTMLInputElement;
+    const campo = screen.getByLabelText("Não atender quem tem estas tags") as HTMLInputElement;
     expect(campo.value).toBe("cliente ativo, contrato");
     for (const ch of ", vip") {
       fireEvent.change(campo, { target: { value: campo.value + ch } });

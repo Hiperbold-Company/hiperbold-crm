@@ -89,7 +89,6 @@ export function LeadEnrichment({
   erroDaBusca = null,
   onBuscar,
   onAtualizar,
-  podeConfigurarChave = false,
   onPreencherEmpresa,
   onde = "lateral",
 }: {
@@ -152,17 +151,6 @@ export function LeadEnrichment({
     </Button>
   );
 
-  const linkDaChave = podeConfigurarChave ? (
-    <Link
-      data-testid="link-configurar-prospeccao"
-      data-rd-chat={rd("empresa-aviso-acao")}
-      href="/app/prospecting"
-      className="mt-1 block underline underline-offset-2"
-    >
-      {t("Configurar a chave em CRM › Prospecção")}
-    </Link>
-  ) : null;
-
   const aviso = (tom: Tom, texto: string, acao?: React.ReactNode) => (
     <div
       data-testid="enriquecimento-aviso"
@@ -206,8 +194,7 @@ export function LeadEnrichment({
     motivo === "sem_chave_e_sem_email"
       ? aviso(
           "neutro",
-          t("Não há como buscar: sem e-mail de empresa e sem a chave de busca configurada em CRM › Prospecção."),
-          linkDaChave,
+          t("Não há como buscar: sem e-mail de empresa, e a busca de dados ainda não está configurada nesta conta. Fale com o suporte."),
         )
       : aviso(
           "neutro",
@@ -417,12 +404,7 @@ export function LeadEnrichment({
             : estado.parcial
               ? aviso(
                   "info",
-                  t("Buscamos só pelo site do e-mail. Para buscar também pelo nome da empresa, configure a chave em CRM › Prospecção."),
-                  podeConfigurarChave ? (
-                    linkDaChave
-                  ) : (
-                    <p className="mt-1">{t("Peça a um administrador para configurar a chave em CRM › Prospecção.")}</p>
-                  ),
+                  t("Buscamos só pelo site do e-mail. Para buscar também pelo nome da empresa, a busca de dados precisa ser configurada nesta conta. Fale com o suporte."),
                 )
               : null}
         </div>

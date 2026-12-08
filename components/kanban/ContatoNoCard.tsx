@@ -114,7 +114,7 @@ export function LinhaDoCartao({
       break;
     case "etiquetas":
       icone = <Tag size={12} aria-hidden className="shrink-0" />;
-      rotulo = t("Etiquetas");
+      rotulo = t("Tags");
       // O texto fica cortado em uma linha; o title lista todas.
       dica = `${rotulo}: ${exibido}`;
       break;

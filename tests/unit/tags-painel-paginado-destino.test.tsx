@@ -73,7 +73,7 @@ describe("juntar na tela paginada", () => {
   it("⭐ destino que não existe em página nenhuma: avisa e trava o Confirmar", async () => {
     montar();
     abrir("Juntar");
-    fireEvent.change(screen.getByLabelText("Etiqueta de destino"), { target: { value: "nao-existe" } });
+    fireEvent.change(screen.getByLabelText("Tag de destino"), { target: { value: "nao-existe" } });
     expect(await screen.findByText(AVISO_INEXISTENTE)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Confirmar" })).toHaveProperty("disabled", true);
   });
@@ -81,7 +81,7 @@ describe("juntar na tela paginada", () => {
   it("destino que existe em OUTRA página: sem aviso, Confirmar livre", async () => {
     montar();
     abrir("Juntar");
-    fireEvent.change(screen.getByLabelText("Etiqueta de destino"), {
+    fireEvent.change(screen.getByLabelText("Tag de destino"), {
       target: { value: "Zeta-em-outra-pagina" },
     });
     await waitFor(() => expect(fetch).toHaveBeenCalled());
@@ -94,7 +94,7 @@ describe("juntar na tela paginada", () => {
   it("destino que está NESTA página: sem aviso", async () => {
     montar();
     abrir("Juntar");
-    fireEvent.change(screen.getByLabelText("Etiqueta de destino"), { target: { value: "beta" } });
+    fireEvent.change(screen.getByLabelText("Tag de destino"), { target: { value: "beta" } });
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByText(AVISO_INEXISTENTE)).toBeNull();

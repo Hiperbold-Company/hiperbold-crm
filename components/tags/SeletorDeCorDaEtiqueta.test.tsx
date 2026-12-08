@@ -26,7 +26,7 @@ describe("SeletorDeCorDaEtiqueta (#2718)", () => {
     papel = "agent";
     render(<SeletorDeCorDaEtiqueta cor={null} onChange={vi.fn()} />);
     expect(
-      screen.queryByRole("button", { name: "Cor da etiqueta" }),
+      screen.queryByRole("button", { name: "Cor da tag" }),
     ).not.toBeInTheDocument();
   });
 
@@ -34,7 +34,7 @@ describe("SeletorDeCorDaEtiqueta (#2718)", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<SeletorDeCorDaEtiqueta cor={null} onChange={onChange} />);
-    await user.click(screen.getByRole("button", { name: "Cor da etiqueta" }));
+    await user.click(screen.getByRole("button", { name: "Cor da tag" }));
     // Os oito tons da paleta, rotulados por NOME_DO_TOM — não pelo hex.
     expect(screen.getByRole("button", { name: "Amarelo" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Âmbar" })).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe("SeletorDeCorDaEtiqueta (#2718)", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<SeletorDeCorDaEtiqueta cor="#ab4aba" onChange={onChange} />);
-    await user.click(screen.getByRole("button", { name: "Cor da etiqueta" }));
+    await user.click(screen.getByRole("button", { name: "Cor da tag" }));
     await user.click(screen.getByRole("button", { name: "Sem cor" }));
     expect(onChange).toHaveBeenCalledWith(null);
   });

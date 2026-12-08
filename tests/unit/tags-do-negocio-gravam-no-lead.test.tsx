@@ -85,8 +85,8 @@ describe("ContactTagsEditor no contexto de NEGÓCIO (#2979)", () => {
     // negócio ensinaria o operador a esperar o destino errado.
     await userEvent.type(screen.getByLabelText("Adicionar tag ao negócio"), "recompra");
     // Hiperbold: o editor é o `SeletorDeEtiquetas` (a lista da empresa); o texto
-    // que não casa com nenhuma etiqueta vira o botão "Criar etiqueta".
-    await userEvent.click(await screen.findByRole("button", { name: /Criar etiqueta/ }));
+    // que não casa com nenhuma etiqueta vira o botão "Criar tag".
+    await userEvent.click(await screen.findByRole("button", { name: /Criar tag/ }));
 
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
     expect(patch).toHaveBeenCalledWith("/api/v1/leads/l-9", { tags: ["recompra"] });
@@ -98,7 +98,7 @@ describe("ContactTagsEditor no contexto de NEGÓCIO (#2979)", () => {
     montar(<ContactTagsEditor entityId="c-9" orgId={ORG} tags={[]} />);
 
     await userEvent.type(screen.getByLabelText("Adicionar tag ao contato"), "vip");
-    await userEvent.click(await screen.findByRole("button", { name: /Criar etiqueta/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Criar tag/ }));
 
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
     expect(patch).toHaveBeenCalledWith("/api/v1/contacts/c-9", { tags: ["vip"] });

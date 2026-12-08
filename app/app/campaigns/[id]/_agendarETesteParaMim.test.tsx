@@ -182,14 +182,14 @@ describe("Enviar um teste para mim", () => {
     const { unmount } = render(<BotaoTesteParaMim campanhaId="c1" ehAdmin={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Enviar um teste para mim" }));
     const alerta = await screen.findByRole("alert");
-    expect(alerta.textContent).toContain("Seu WhatsApp não está cadastrado. Um administrador cadastra em IA › Avisos.");
+    expect(alerta.textContent).toContain("Seu WhatsApp não está cadastrado. Um administrador cadastra em Agente de IA › Aviso no WhatsApp.");
     expect(screen.queryByRole("link")).toBeNull();
     unmount();
 
     render(<BotaoTesteParaMim campanhaId="c1" ehAdmin />);
     fireEvent.click(screen.getByRole("button", { name: "Enviar um teste para mim" }));
     await screen.findByRole("alert");
-    expect(screen.getByRole("link", { name: "Abrir IA › Avisos" }).getAttribute("href")).toBe("/app/ai/cases/avisos");
+    expect(screen.getByRole("link", { name: "Abrir Aviso no WhatsApp" }).getAttribute("href")).toBe("/app/ai/cases/avisos");
   });
 
   it("número desconectado e teste_falhou: cada um com a sua frase em role=alert", async () => {

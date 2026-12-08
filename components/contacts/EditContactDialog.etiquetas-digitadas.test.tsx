@@ -119,7 +119,7 @@ describe("EditContactDialog · etiquetas digitadas sem Enter (issue #2732)", () 
       <EditContactDialog contact={CONTATO} open onOpenChange={vi.fn()} vocabulario={["vip"]} />,
     );
 
-    await user.type(screen.getByLabelText("Adicionar etiqueta"), "cliente diamante");
+    await user.type(screen.getByLabelText("Adicionar tag"), "cliente diamante");
     // A opção de criar apareceu — e é este o caso em que o texto sumia ao salvar.
     expect(screen.getByTestId("criar-etiqueta")).toHaveTextContent("cliente diamante");
 
@@ -140,8 +140,8 @@ describe("EditContactDialog · etiquetas digitadas sem Enter (issue #2732)", () 
       />,
     );
 
-    await user.type(screen.getByLabelText("Adicionar etiqueta"), "cliente ouro");
-    // Já existe: o campo nem oferece "Criar etiqueta".
+    await user.type(screen.getByLabelText("Adicionar tag"), "cliente ouro");
+    // Já existe: o campo nem oferece "Criar tag".
     expect(screen.queryByTestId("criar-etiqueta")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Salvar" }));
@@ -163,7 +163,7 @@ describe("EditContactDialog · etiquetas digitadas sem Enter (issue #2732)", () 
       />,
     );
 
-    await user.type(screen.getByLabelText("Adicionar etiqueta"), "sao paulo");
+    await user.type(screen.getByLabelText("Adicionar tag"), "sao paulo");
     await user.click(screen.getByRole("button", { name: "Salvar" }));
 
     await waitFor(() => expect(buscar).toHaveBeenCalled());
@@ -182,10 +182,10 @@ describe("EditContactDialog · etiquetas digitadas sem Enter (issue #2732)", () 
       />,
     );
 
-    await user.type(screen.getByLabelText("Adicionar etiqueta"), "sao paulo{Enter}");
+    await user.type(screen.getByLabelText("Adicionar tag"), "sao paulo{Enter}");
 
     // O chip está na ficha (e só um): a sugestão some porque já foi escolhida.
-    expect(screen.getByLabelText("Remover etiqueta são paulo")).toBeInTheDocument();
+    expect(screen.getByLabelText("Remover tag são paulo")).toBeInTheDocument();
     expect(screen.queryByTestId("sugestao-sao paulo")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Salvar" }));
@@ -217,11 +217,11 @@ describe("EditContactDialog · o pendente não sobrevive a fechar o diálogo (fi
   it("digitar, CANCELAR, reabrir e salvar NÃO grava o texto cancelado", async () => {
     const user = userEvent.setup();
     const r = render(montar(CONTATO, true));
-    await user.type(screen.getByLabelText("Adicionar etiqueta"), "cliente cancelado");
+    await user.type(screen.getByLabelText("Adicionar tag"), "cliente cancelado");
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     r.rerender(montar(CONTATO, false));
     r.rerender(montar(CONTATO, true));
-    expect(screen.getByLabelText("Adicionar etiqueta")).toHaveValue("");
+    expect(screen.getByLabelText("Adicionar tag")).toHaveValue("");
     await user.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(buscar).toHaveBeenCalled());
     expect(corpoDoPatch().tags).toEqual([]);
@@ -230,7 +230,7 @@ describe("EditContactDialog · o pendente não sobrevive a fechar o diálogo (fi
   it("salvar sem Enter, reabrir, REMOVER o chip e salvar remove a etiqueta", async () => {
     const user = userEvent.setup();
     const r = render(montar(CONTATO, true));
-    await user.type(screen.getByLabelText("Adicionar etiqueta"), "cliente diamante");
+    await user.type(screen.getByLabelText("Adicionar tag"), "cliente diamante");
     await user.click(screen.getByRole("button", { name: "Salvar" }));
     // Os PATCHES, não o total de `fetch`: desde a #3144 a ficha também LÊ o
     // vocabulário a cada tecla, e contar tudo misturaria leitura com escrita.
@@ -238,7 +238,7 @@ describe("EditContactDialog · o pendente não sobrevive a fechar o diálogo (fi
     const salvo = { ...CONTATO, tags: ["cliente diamante"] };
     r.rerender(montar(salvo, false));
     r.rerender(montar(salvo, true));
-    await user.click(screen.getByLabelText("Remover etiqueta cliente diamante"));
+    await user.click(screen.getByLabelText("Remover tag cliente diamante"));
     await user.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(patches()).toHaveLength(2));
     expect(patches()[1]?.tags).toEqual([]);

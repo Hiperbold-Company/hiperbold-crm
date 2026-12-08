@@ -311,7 +311,7 @@ export function TriggerEditor({ value, onChange, disabled, organizationTimezone,
         </div>
 
         <div className="space-y-1">
-          <Label htmlFor="include_tags">{t("Atender só quem tem estas etiquetas")}</Label>
+          <Label htmlFor="include_tags">{t("Atender só quem tem estas tags")}</Label>
           <CampoDeEtiquetas
             id="include_tags"
             valor={value.filters.include_tags ?? []}
@@ -321,7 +321,7 @@ export function TriggerEditor({ value, onChange, disabled, organizationTimezone,
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="exclude_tags">{t("Não atender quem tem estas etiquetas")}</Label>
+          <Label htmlFor="exclude_tags">{t("Não atender quem tem estas tags")}</Label>
           <CampoDeEtiquetas
             id="exclude_tags"
             valor={value.filters.exclude_tags ?? []}

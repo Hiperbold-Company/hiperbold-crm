@@ -32,7 +32,7 @@ export function AbaConfiguracoes({ configuracao: c, somenteLeitura, onMudar }: P
           <Input id="tag-segmento" value={c.tagDoSegmento} onChange={(e) => onMudar({ ...c, tagDoSegmento: e.target.value })} maxLength={80} />
         </Secao>
         <Secao icone={<EnvelopeSimple size={16} aria-hidden />} titulo={t("Remetente")}>
-          <p className="text-sm text-text-muted">{t("O envio usa o transporte de e-mail da instalação. A resposta vai para o dono do negócio quando ele tem e-mail cadastrado.")}</p>
+          <p className="text-sm text-text-muted">{t("O envio usa o e-mail do sistema, configurado pela Hiperbold. A resposta vai para o dono do negócio quando ele tem e-mail cadastrado.")}</p>
           <Label htmlFor="limite">{t("Limite desta cadência a cada 24 horas")}</Label>
           <Input id="limite" type="number" min={1} max={10000} value={c.limiteDiarioPorCaixa} className="w-32" onChange={(e) => onMudar({ ...c, limiteDiarioPorCaixa: Number(e.target.value) })} />
           <p className="text-xs text-text-muted">{t("O teto diário da empresa também se aplica. Tentativas contam para o limite; ao atingi-lo, a fila aguarda e confere novamente.")}</p>

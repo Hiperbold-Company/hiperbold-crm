@@ -80,11 +80,11 @@ describe("ClientePelaAgenda", () => {
     await user.click(screen.getByTestId("cliente-pela-agenda-interruptor"));
     expect(screen.getByText("Ligar clientes pela agenda?")).toBeInTheDocument();
     expect(
-      screen.getByText(/Desligar depois não tira a etiqueta de ninguém\./),
+      screen.getByText(/Desligar depois não tira a tag de ninguém\./),
     ).toBeInTheDocument();
     // Religar TIRA etiqueta, e isso tem de estar escrito antes de confirmar.
     expect(
-      screen.getByText(/quem ficou sem horário que conte perde a etiqueta que o sistema tinha posto/),
+      screen.getByText(/quem ficou sem horário que conte perde a tag que o sistema tinha posto/),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
@@ -102,7 +102,7 @@ describe("ClientePelaAgenda", () => {
 
     await waitFor(() =>
       expect(screen.getByTestId("cliente-pela-agenda-resultado")).toHaveTextContent(
-        "3 contatos ganharam a etiqueta “cliente”.",
+        "3 contatos ganharam a tag “cliente”.",
       ),
     );
     expect(definir).toHaveBeenCalledWith(true);
@@ -114,7 +114,7 @@ describe("ClientePelaAgenda", () => {
     const resultado = await ligarCom(corpo({ ganharam: 0, clientes: 0 }));
     await waitFor(() =>
       expect(resultado).toHaveTextContent(
-        "Nenhum contato tinha horário marcado ainda. Quem marcar daqui em diante ganha a etiqueta.",
+        "Nenhum contato tinha horário marcado ainda. Quem marcar daqui em diante ganha a tag.",
       ),
     );
   });
@@ -135,29 +135,29 @@ describe("ClientePelaAgenda", () => {
   it("religar sem nada novo, com clientes: diz quantos já eram, e NUNCA que ninguém tinha horário", async () => {
     // O corpo medido na sonda P5 da revisão: desligar e religar sem mudança.
     const resultado = await ligarCom(corpo({ ganharam: 0, clientes: 2 }));
-    expect(resultado).toHaveTextContent("Nenhum contato novo ganhou a etiqueta: 2 contatos já eram clientes.");
+    expect(resultado).toHaveTextContent("Nenhum contato novo ganhou a tag: 2 contatos já eram clientes.");
     expect(resultado).not.toHaveTextContent(/Nenhum contato tinha horário/);
   });
 
   it("ligar com um cliente que já tinha a etiqueta à mão: o singular", async () => {
     const resultado = await ligarCom(corpo({ ganharam: 0, clientes: 1 }));
-    expect(resultado).toHaveTextContent("Nenhum contato novo ganhou a etiqueta: 1 contato já era cliente.");
+    expect(resultado).toHaveTextContent("Nenhum contato novo ganhou a tag: 1 contato já era cliente.");
     expect(resultado).not.toHaveTextContent(/Nenhum contato tinha horário/);
   });
 
   it("religar quando o único cliente perdeu os horários: diz a perda, no singular, e não que ninguém tinha horário", async () => {
     // O corpo da sonda P6: o único horário cancelado com a regra desligada.
     const resultado = await ligarCom(corpo({ ganharam: 0, clientes: 0, perderam: 1 }));
-    expect(resultado).toHaveTextContent("Nenhum contato ganhou a etiqueta.");
-    expect(resultado).toHaveTextContent(/1 contato perdeu a etiqueta “cliente”:/);
+    expect(resultado).toHaveTextContent("Nenhum contato ganhou a tag.");
+    expect(resultado).toHaveTextContent(/1 contato perdeu a tag “cliente”:/);
     expect(resultado).not.toHaveTextContent(/Nenhum contato tinha horário/);
     expect(resultado).not.toHaveTextContent(/1 contatos/);
   });
 
   it("religar diz também quem perdeu a etiqueta, no plural", async () => {
     const resultado = await ligarCom(corpo({ ganharam: 1, clientes: 4, perderam: 2 }));
-    expect(resultado).toHaveTextContent("1 contato ganhou a etiqueta “cliente”.");
-    expect(resultado).toHaveTextContent(/2 contatos perderam a etiqueta “cliente”:/);
+    expect(resultado).toHaveTextContent("1 contato ganhou a tag “cliente”.");
+    expect(resultado).toHaveTextContent(/2 contatos perderam a tag “cliente”:/);
   });
 
   it("desligar não pede confirmação, e a recusa do banco aparece traduzida", async () => {

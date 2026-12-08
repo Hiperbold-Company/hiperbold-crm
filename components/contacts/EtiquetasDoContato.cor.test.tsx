@@ -131,7 +131,7 @@ function renderarCampo(props: Partial<Parameters<typeof EtiquetasDoContato>[0]> 
   return { onChange, onDefinirCor };
 }
 
-const campo = () => screen.getByLabelText("Adicionar etiqueta");
+const campo = () => screen.getByLabelText("Adicionar tag");
 /** A confirmação da paleta — o rodapé do `DialogoDeNovaEtiqueta`. */
 const confirmarPaleta = () => screen.getByRole("button", { name: "Adicionar tag" });
 
@@ -266,7 +266,7 @@ describe("EtiquetasDoContato — a cor na ficha (issue #3235)", () => {
       onDefinirCor: undefined,
     });
 
-    expect(screen.queryByRole("button", { name: "Cor da etiqueta vip" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cor da tag vip" })).toBeNull();
 
     await user.type(campo(), "cliente diamante{Enter}");
     // O Enter grava direto, sem paleta — o comportamento de sempre.
@@ -287,7 +287,7 @@ describe("EditContactDialog — a ficha entrega a paleta a quem pode mexer no vo
       />,
     );
 
-    await user.click(await screen.findByRole("button", { name: "Cor da etiqueta VIP" }));
+    await user.click(await screen.findByRole("button", { name: "Cor da tag VIP" }));
     await user.click(await screen.findByRole("button", { name: "Roxo" }));
 
     await waitFor(() =>
@@ -312,11 +312,11 @@ describe("EditContactDialog — a ficha entrega a paleta a quem pode mexer no vo
       />,
     );
 
-    expect(screen.queryByRole("button", { name: /^Cor da etiqueta/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Cor da tag/ })).toBeNull();
 
     await user.click(await screen.findByTestId("sugestao-vip"));
     // Sem paleta: o chip entra na ficha, que é o comportamento de antes.
-    expect(await screen.findByRole("button", { name: "Remover etiqueta VIP" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Remover tag VIP" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Adicionar tag" })).toBeNull();
     expect(apiClient.post).not.toHaveBeenCalled();
   });

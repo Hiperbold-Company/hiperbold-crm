@@ -84,7 +84,7 @@ describe("nova campanha: o intervalo em minutos no número não oficial", () => 
     fireEvent.change(screen.getByLabelText("Nome da campanha"), { target: { value: "Promo" } });
     fireEvent.change(screen.getByLabelText("Enviar pelo número"), { target: { value: CANAL } });
     fireEvent.change(screen.getByLabelText("Texto da mensagem"), { target: { value: "Oi" } });
-    fireEvent.change(screen.getByLabelText("Com alguma destas etiquetas"), { target: { value: "vip" } });
+    fireEvent.change(screen.getByLabelText("Com alguma destas tags"), { target: { value: "vip" } });
   }
   const salvar = () => screen.getByRole("button", { name: "Salvar rascunho" });
 

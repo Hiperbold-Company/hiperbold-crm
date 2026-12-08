@@ -237,7 +237,7 @@ function FormEmail({
       <div className="flex gap-2 rounded-md bg-info-bg p-3 text-xs text-info-fg">
         <Info size={14} aria-hidden className="mt-0.5 shrink-0" />
         <span>
-          {t("Sai pelo transporte de e-mail da instalação.")}
+          {t("Sai pelo e-mail do sistema, configurado pela Hiperbold.")}
         </span>
       </div>
 

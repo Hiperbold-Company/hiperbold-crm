@@ -110,7 +110,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   const parsed = vocabularioDeTagsSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return fail("validation_failed", "Confira a etiqueta, o novo nome e a cor.", 422, {
+    return fail("validation_failed", "Confira a tag, o novo nome e a cor.", 422, {
       requestId,
       details: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
     });
@@ -161,7 +161,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     if (error.code === "42501")
       return fail("forbidden", "Esta sessão não pode mudar as etiquetas da organização.", 403, { requestId });
     if (error.code === "22023")
-      return fail("validation_failed", "Confira a etiqueta, o novo nome e a cor.", 422, { requestId });
+      return fail("validation_failed", "Confira a tag, o novo nome e a cor.", 422, { requestId });
     return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
   }
 
@@ -209,7 +209,7 @@ async function criarEtiqueta(p: {
   if (erroDaBusca || !pagina.success)
     return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
   if (pagina.data.items.some((linha) => normalizarTag(linha.tag) === nome))
-    return fail("tag_ja_existe", "Essa etiqueta já existe.", 409, { requestId });
+    return fail("tag_ja_existe", "Essa tag já existe.", 409, { requestId });
 
   // A checagem, o teto e o acréscimo são UM passo no banco, com a linha da organização travada:
   // dois "criar" simultâneos se enfileiram e o segundo parte da lista que o primeiro gravou.
@@ -218,7 +218,7 @@ async function criarEtiqueta(p: {
     { p_org: auth.org.orgId, p_nome: nome, p_cor: cor, p_teto: TETO_DO_VOCABULARIO },
   );
   if (erroDoAcrescimo) return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
-  if (situacao === "ja_existe") return fail("tag_ja_existe", "Essa etiqueta já existe.", 409, { requestId });
+  if (situacao === "ja_existe") return fail("tag_ja_existe", "Essa tag já existe.", 409, { requestId });
   if (situacao === "limite")
     return fail(
       "limite_de_etiquetas",

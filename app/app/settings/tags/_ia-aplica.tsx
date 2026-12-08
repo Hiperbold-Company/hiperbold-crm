@@ -17,9 +17,9 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import type { Idioma } from "@/lib/i18n/idiomas";
 
 const ERROS: Record<string, string> = {
-  forbidden: "Só um gerente ou administrador da organização pode mudar as etiquetas.",
-  mfa_required: "Confirme o segundo fator para mudar as etiquetas.",
-  etiqueta_inexistente: "Esta etiqueta não existe mais nesta organização. Recarregue a página.",
+  forbidden: "Só um gerente ou administrador da organização pode mudar as tags.",
+  mfa_required: "Confirme o segundo fator para mudar as tags.",
+  etiqueta_inexistente: "Esta tag não existe mais nesta organização. Recarregue a página.",
 };
 
 export function ChaveIaAplica({ tag, ligado, idioma }: { tag: string; ligado: boolean; idioma: Idioma }) {
@@ -46,8 +46,8 @@ export function ChaveIaAplica({ tag, ligado, idioma }: { tag: string; ligado: bo
       }
       toast.success(
         proximo
-          ? t("A IA vai aplicar esta etiqueta sozinha.")
-          : t("A IA vai só sugerir esta etiqueta para a equipe aprovar."),
+          ? t("A IA vai aplicar esta tag sozinha.")
+          : t("A IA vai só sugerir esta tag para a equipe aprovar."),
       );
       router.refresh();
     } catch {

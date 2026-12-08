@@ -58,16 +58,16 @@ const TEXTOS: Record<
   { titulo: string; descricao: string; vazio: string; exemplo: string }
 > = {
   interna: {
-    titulo: "Etiquetas de contato interno",
+    titulo: "Tags de contato interno",
     descricao:
-      "Contato marcado com uma destas etiquetas não vira card no funil e não recebe resposta da IA — equipe, sócio, família, fornecedor. A conversa continua normal na Inbox, inclusive para envio manual. Uma etiqueta por linha.",
+      "Contato marcado com uma destas tags não vira card no funil e não recebe resposta da IA — equipe, sócio, família, fornecedor. A conversa continua normal na Inbox, inclusive para envio manual. Uma tag por linha.",
     vazio: "Deixe em branco para nenhum contato ser interno — o comportamento de antes.",
     exemplo: "interno\nequipe\nfamilia",
   },
   equipe: {
-    titulo: "Etiquetas de contato da equipe",
+    titulo: "Tags de contato da equipe",
     descricao:
-      "Contato marcado com uma destas etiquetas continua sendo atendido pela IA, é medido pelo clima e não é passado a uma pessoa nem silenciado por isso — o sócio que testa o agente e pede informação a qualquer hora. Também não vira card no funil. Uma etiqueta por linha.",
+      "Contato marcado com uma destas tags continua sendo atendido pela IA, é medido pelo clima e não é passado a uma pessoa nem silenciado por isso — o sócio que testa o agente e pede informação a qualquer hora. Também não vira card no funil. Uma tag por linha.",
     vazio: "Deixe em branco para nenhum contato ser da equipe — o comportamento de antes.",
     exemplo: "socio\nequipe",
   },

@@ -1,5 +1,5 @@
 /**
- * TAGS NA ONDA 7 — igual ao protótipo v49 (Tags.dc.html): "Nova etiqueta" no topo à direita,
+ * TAGS NA ONDA 7 — igual ao protótipo v49 (Tags.dc.html): "Nova tag" no topo à direita,
  * busca com "N etiquetas", colunas Etiqueta / Contatos / Ações com bolinha de cor + descrição,
  * ações em texto e a nota no rodapé. Desligado, a tela de sempre (tabela com Leads, Conversas e
  * Regras de agente, botão no corpo, sem marcas).
@@ -75,20 +75,20 @@ describe("Tags — onda 7", () => {
     const { container } = await montar(false);
     const colunas = screen.getAllByRole("columnheader").map((c) => c.textContent);
     expect(colunas).toEqual(["Etiqueta", "Contatos", "Leads", "Conversas", "Regras de agente", "Ações"]);
-    expect(screen.getByText(/As etiquetas que os agentes, o Inbox e o funil usam/)).toBeTruthy();
-    expect(screen.getByText(/2 etiquetas · Página 1 \/ 1/)).toBeTruthy();
+    expect(screen.getByText(/As tags que os agentes, o Inbox e o funil usam/)).toBeTruthy();
+    expect(screen.getByText(/2 tags · Página 1 \/ 1/)).toBeTruthy();
     expect(container.querySelector("[data-rd-faixa],[data-rd-configuracoes='nova-etiqueta'],[data-rd-configuracoes='ponto-de-cor'],[data-rd-configuracoes='nota']")).toBeNull();
     expect(container.querySelector("header [data-chip]")).toBeNull();
   });
 
-  it("ligado: 'Nova etiqueta' no cabeçalho, busca com 'N etiquetas' e subtítulo sem prometer a IA", async () => {
+  it("ligado: 'Nova tag' no cabeçalho, busca com 'N etiquetas' e subtítulo sem prometer a IA", async () => {
     const { container } = await montar(true);
     const cabecalho = container.querySelector('[data-rd-faixa="cabecalho"]') as HTMLElement;
-    expect(within(cabecalho).getByRole("button", { name: "Nova etiqueta" })).toBeTruthy();
-    expect(within(cabecalho).getByText("As etiquetas que você põe nos contatos para achar e organizar. Dá para deixar a IA aplicar algumas sozinha.")).toBeTruthy();
+    expect(within(cabecalho).getByRole("button", { name: "Nova tag" })).toBeTruthy();
+    expect(within(cabecalho).getByText("As tags que você põe nos contatos para achar e organizar. Dá para deixar a IA aplicar algumas sozinha.")).toBeTruthy();
     const barra = container.querySelector('[data-rd-configuracoes="barra-de-busca"]') as HTMLElement;
-    expect(within(barra).getByRole("textbox", { name: "Buscar etiquetas" })).toBeTruthy();
-    expect(within(barra).getByText("2 etiquetas")).toBeTruthy();
+    expect(within(barra).getByRole("textbox", { name: "Buscar tags" })).toBeTruthy();
+    expect(within(barra).getByText("2 tags")).toBeTruthy();
     // a linha "N etiquetas · Página 1 / 1" não se repete com uma página só
     expect(screen.queryByText(/Página 1 \/ 1/)).toBeNull();
   });
