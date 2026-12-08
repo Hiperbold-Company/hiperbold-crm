@@ -4,6 +4,8 @@ import { setExecutionAgentOperation } from '@/lib/atendimento/fronteira-server';
 import { TIPOS_DE_CASO, TIPOS_DE_CASO_PARA_A_IA } from "@/lib/ai/case-copy";
 import { DEFAULT_CHANNEL_PROVIDER } from '@/lib/channels/capabilities';
 import { applyPreviewPolicy, previewGateContext, type TurnPreview } from './preview';
+// #4880 (ponto 2) — "este canal sabe citar?" (medido por adaptador).
+import { canalCitaMensagem, canalConhecido } from '@/lib/channels/citacao';
 import { etiquetarProdutoAposEnvio } from './etiqueta-apos-envio';
 import { claimOfJob } from '../queue/claim';
 import { currentExecutionBoundary, guardServiceEffect } from '@/lib/atendimento/fronteira-server';
@@ -61,6 +63,8 @@ import {
   type LeadContextMessage,
   type LeadContextResult,
 } from '../edge/crm/get-lead-context';
+// #4880 (ponto 2) — o desfecho da citação pedida pelo modelo.
+import { decidirCitacaoDoEnvio, resolverCitacaoDoEnvio } from './citacao-do-envio';
 import { esperarMidiaDerivavel } from './espera-da-midia';
 import { TETO_DA_ESPERA_DA_DERIVACAO_MS } from '@/lib/messaging/media/derivable';
 import { citationsFromHits, searchKnowledge } from './search-knowledge';
@@ -421,6 +425,12 @@ export const AGENT_TOOL_DEFS = {
           'opções para o cliente responder tocando (pergunta de múltipla escolha). Onde o canal não desenha ' +
             'botões, elas saem numeradas no texto e o cliente responde com o número. A resposta dele chega no ' +
             'turno seguinte com `opcao_escolhida` = o título escolhido. Não combine com produto_codigo.',
+        ),
+      citando: z
+        .string()
+        .optional()
+        .describe(
+          '`ref` da mensagem do histórico que esta resposta CITA; omitido, a mensagem sai solta.',
         ),
     }),
   },
@@ -4468,8 +4478,61 @@ async function executarTurnoDoAgente(
     }),
     send_message: tool({
       ...AGENT_TOOL_DEFS.send_message,
-      execute: async ({ body: corpoDoModelo, produto_codigo, opcoes }) => {
+      execute: async ({ body: corpoDoModelo, produto_codigo, opcoes, citando }) => {
         tentativasDeEnvio += 1;
+        // ─── A CITAÇÃO (#4880, ponto 2) ──────────────────────────────────────
+        // Resolvida AQUI, antes da cadeia e fora do lock do número (a leitura é
+        // banco, não canal). Nada de envio é reimplementado: o id da linha
+        // viaja no próprio `send` abaixo e o handler traduz para o id do
+        // provider — o mesmo caminho que a tela usa desde sempre.
+        //
+        // Três desfechos, e a régua é a da doutrina: citação é enfeite da
+        // conversa, nunca condição de envio. Rótulo que não resolve NÃO derruba
+        // a mensagem (sai solta, motivo no log); a única recusa é o canal que
+        // SABEMOS que não cita, porque ali o silêncio ensinaria o modelo a
+        // repetir um pedido que nunca vai sair.
+        let citacaoDoEnvio: string | null = null;
+        const refDaCitacao = (citando ?? '').trim();
+        if (refDaCitacao !== '' && !preview) {
+          let provider: string | null = null;
+          try {
+            provider = await loadChannelProvider(pool, tenantId, input.channelSessionId);
+          } catch (err) {
+            // Sem saber o canal não se recusa nem se inventa: o envio sai solto.
+            runLog.warn('canal da citação não lido — a mensagem sai solta', {
+              job_id: job?.id ?? null,
+              error: (err instanceof Error ? err.message : String(err)).slice(0, 120),
+            });
+          }
+          const conhecido = canalConhecido(provider);
+          const cita = canalCitaMensagem(provider);
+          // Canal conhecido que não cita: a consulta nem acontece (recusa antes).
+          const alvo =
+            !conhecido || cita
+              ? await resolverCitacaoDoEnvio(pool, {
+                  tenantId,
+                  conversationId: input.conversationId,
+                  ref: refDaCitacao,
+                })
+              : null;
+          const decisao = decidirCitacaoDoEnvio({
+            ref: refDaCitacao,
+            canalConhecido: conhecido,
+            canalCita: cita,
+            alvo,
+          });
+          if (decisao.acao === 'recusar') {
+            return { ok: false, error: { code: decisao.code, message: decisao.message } };
+          }
+          if (decisao.acao === 'solta') {
+            runLog.info('citacao nao resolvida — a mensagem sai solta', {
+              job_id: job?.id ?? null,
+              conversation_id: input.conversationId,
+              motivo: decisao.motivo,
+            });
+          }
+          if (decisao.acao === 'citar') citacaoDoEnvio = decisao.id;
+        }
         // O texto sai no formato do WhatsApp — sem `\n` literal nem
         // `**negrito**` de Markdown na tela do cliente. Antes de qualquer gate,
         // para que o corpo vazio, as bolhas e a pausa humana meçam o que sai.
@@ -4761,6 +4824,10 @@ async function executarTurnoDoAgente(
                 // hash de idempotência do ledger (ver o comentário de
                 // `SendMessageInput.voz` em send-message.ts).
                 body: falado,
+                // #4880 (ponto 2) — a nota de voz é a primeira (e única)
+                // mensagem física deste envio quando o turno fala: ela leva o
+                // fio da citação, como o texto levaria.
+                ...(citacaoDoEnvio !== null ? { replyToMessageId: citacaoDoEnvio } : {}),
                 voz: {
                   textoOriginal: texto,
                   apiKey: voz.apiKey,
@@ -4914,6 +4981,8 @@ async function executarTurnoDoAgente(
             // disclosure via inject); é ELE que vai ao canal, não o `body` capturado da tool.
             send: (finalBody: string) => {
               pararDigitando(); // a mensagem sai agora; renovar depois dela mentiria
+              // A primeira mensagem física deste envio (a que leva a citação).
+              const seqDoEnvio = seq + 1;
               const sleep =
                 deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
               const jitter = () =>
@@ -4939,6 +5008,10 @@ async function executarTurnoDoAgente(
                   conversationId: input.conversationId,
                   body: corpo,
                   ...(media ? { media } : {}),
+                  // #4880 (ponto 2) — só a PRIMEIRA bolha do envio leva a citação.
+                  ...(citacaoDoEnvio !== null && seq === seqDoEnvio
+                    ? { replyToMessageId: citacaoDoEnvio }
+                    : {}),
                 });
               };
               // Saída configurável da prospecção (fora de prévia); ver saida-configuravel.ts.
@@ -5003,6 +5076,7 @@ async function executarTurnoDoAgente(
                   conversationId: input.conversationId,
                   body: comOpcoes ? corpo : textoComOpcoesNumeradas(corpo, opcoesDaMensagem),
                   ...(comOpcoes ? { interactive: opcoesDaMensagem } : {}),
+                  ...(citacaoDoEnvio !== null ? { replyToMessageId: citacaoDoEnvio } : {}),
                 });
               });
             };
