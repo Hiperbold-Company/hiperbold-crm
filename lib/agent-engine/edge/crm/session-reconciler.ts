@@ -30,6 +30,7 @@ import type pg from 'pg';
 import { canonicalWahaExternalId, chatIdFromWaMessageId, parseWahaMessageId, wahaEchoExternalIds } from '@/lib/waha/message-id';
 import { chatIndividualDaMensagem } from '@/lib/waha/ultima-recebida';
 import { lerNumerosDeTeste, numeroPodeTestar, preGoLiveAtivo } from '@/lib/ai/elegibilidade/pre-go-live';
+import { releituraDoModoDeTesteAlcanca, type OrigemDoEnvio } from '@/lib/ai/elegibilidade/pre-go-live-no-envio';
 import { canalDesativado } from '@/lib/channels/desativado';
 
 import type { Logger } from '../../obs/logger';
@@ -175,6 +176,8 @@ interface QueuedRow {
   /** Ficha da mensagem: a regra do telefone extra parte dela. */
   contact_id: string | null;
   body: string | null;
+  /** Quem escreveu: só 'ai' e 'system' respeitam o modo de teste do canal no reenvio. */
+  sent_via: string;
   waha_session_name: string;
   wa_identity: string | null;
   wa_lid: string | null;
@@ -389,7 +392,7 @@ export async function redriveQueued(
   signal?: AbortSignal,
 ): Promise<number> {
   const { rows } = await pool.query<QueuedRow>(
-    `select m.id, m.organization_id, m.conversation_id, m.contact_id, m.body, s.waha_session_name,
+    `select m.id, m.organization_id, m.conversation_id, m.contact_id, m.body, m.sent_via, s.waha_session_name,
             c.wa_identity, c.wa_lid, c.phone_number, v.is_group, v.group_chat_id
      from messages m
      join channel_sessions s on s.id = m.channel_session_id and s.organization_id = m.organization_id
@@ -502,7 +505,12 @@ export async function redriveQueued(
         log.info('watchdog: reenvio bloqueado — canal pausado', { message_id: m.id });
         continue;
       }
-      if (preGoLiveAtivo(atual.metadata) && !numeroPodeTestar(atual.phone_number ?? '', lerNumerosDeTeste(atual.metadata))) {
+      // Só a IA e a chave da organização respeitam o modo de teste; automação e campanha seguem.
+      if (
+        releituraDoModoDeTesteAlcanca(m.sent_via as OrigemDoEnvio) &&
+        preGoLiveAtivo(atual.metadata) &&
+        !numeroPodeTestar(atual.phone_number ?? '', lerNumerosDeTeste(atual.metadata))
+      ) {
         await pool.query(
           `update messages set status = 'failed', error_code = 'pre_go_live',
              error_message = 'Envio automático bloqueado pelo modo de teste do canal.'

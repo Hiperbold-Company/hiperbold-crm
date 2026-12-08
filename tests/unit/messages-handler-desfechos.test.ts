@@ -121,17 +121,23 @@ afterEach(() => {
 });
 
 describe('sendMessageHandler — os 6 desfechos do envio', () => {
-  it("revalida a lista no sink, inclusive para automação, sem transformar teste em opt-out", async () => {
+  it("revalida a lista no sink para a IA, sem transformar teste em opt-out", async () => {
     wahaConfigured(true);
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    for (const actor of [{ type: "ai_agent", id: USER, role: "agent" }, { type: "webhook_source", id: USER }] as const) {
-      const message = await sendMessageHandler(dubleDo(conversationRow(), null, {
-        channelMetadata: { ai_gate: "allowlist", ai_gate_mode: "pre_go_live", ai_test_phone_numbers: [] },
-      }), { ...ctx, actor }, textInput());
-      expect(message).toMatchObject({ status: "failed", error_code: "pre_go_live" });
-    }
+    const message = await sendMessageHandler(dubleDo(conversationRow(), null, {
+      channelMetadata: { ai_gate: "allowlist", ai_gate_mode: "pre_go_live", ai_test_phone_numbers: [] },
+    }), { ...ctx, actor: { type: "ai_agent", id: USER, role: "agent" } }, textInput());
+    expect(message).toMatchObject({ status: "failed", error_code: "pre_go_live" });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("automação e campanha (webhook_source) não são barradas pelo modo de teste do canal", async () => {
+    wahaConfigured(false);
+    const message = await sendMessageHandler(dubleDo(conversationRow(), null, {
+      channelMetadata: { ai_gate: "allowlist", ai_gate_mode: "pre_go_live", ai_test_phone_numbers: [] },
+    }), { ...ctx, actor: { type: "webhook_source", id: USER } }, textInput());
+    expect(message.error_code).not.toBe("pre_go_live");
+    expect(message.status).toBe("queued");
   });
   it("número autorizado passa pelo gate; resposta humana não depende da lista", async () => {
     wahaConfigured(false);

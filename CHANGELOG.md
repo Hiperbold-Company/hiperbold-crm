@@ -12,7 +12,7 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ### Corrigido
 
-- **A pausa ou o modo de teste da IA não bloqueia mais as automações** A pausa ou o modo de teste da IA de um canal passa a valer só para as mensagens que a IA escreve. As mensagens das automações, dos fluxos de follow-up e das integrações voltam a sair normalmente nesse canal.
+- **A pausa ou o modo de teste da IA não bloqueia mais as automações** A pausa ou o modo de teste da IA de um canal passa a valer só para as mensagens que a IA escreve. As mensagens das automações, dos fluxos de follow-up e das campanhas voltam a sair normalmente; a IA do CRM e integrações pela chave da organização continuam respeitando a pausa.
 
 ## [2.13.1] — 2026-12-08
 
