@@ -21,6 +21,8 @@ import { lastLine, sql } from "./gov-helpers";
 
 const ORG_A = "dfa50000-0000-4000-8000-0000000000a0";
 const SESSION_A = "dfa50000-0000-4000-8000-0000000000a1";
+/** Segunda conexão da org A: uma conversa por contato × conexão (uniq_conversations_1to1_per_contact_session). */
+const SESSION_A2 = "dfa50000-0000-4000-8000-0000000000a4";
 const PIPELINE_A = "dfa50000-0000-4000-8000-0000000000a2";
 const STAGE_A = "dfa50000-0000-4000-8000-0000000000a3";
 const ORG_B = "dfa50000-0000-4000-8000-0000000000b0";
@@ -121,6 +123,10 @@ beforeAll(() => {
       insert into public.channel_sessions (id, organization_id, waha_session_name, webhook_secret_encrypted)
         values ('${SESSION_A}', '${ORG_A}', 'demanda-fecha-sozinha-a', '\\x00'::bytea);
     exception when unique_violation then null; end $a$;
+    do $a2$ begin
+      insert into public.channel_sessions (id, organization_id, waha_session_name, webhook_secret_encrypted)
+        values ('${SESSION_A2}', '${ORG_A}', 'demanda-fecha-sozinha-a2', '\\x00'::bytea);
+    exception when unique_violation then null; end $a2$;
     insert into public.crm_pipelines (id, organization_id, name, slug)
       values ('${PIPELINE_A}', '${ORG_A}', 'Fecha sozinha', 'fecha-sozinha')
       on conflict do nothing;
@@ -191,12 +197,12 @@ beforeAll(() => {
   const outra = "dfa52222-0000-4000-8000-100000000007";
   sql(`
     insert into public.conversations (id, organization_id, contact_id, channel_session_id, status)
-      values ('${outra}', '${ORG_A}', '${casos.segundaConversa.contato}', '${SESSION_A}', 'open');
+      values ('${outra}', '${ORG_A}', '${casos.segundaConversa.contato}', '${SESSION_A2}', 'open');
     insert into public.demanda_conversas (organization_id, demanda_id, conversation_id, service_revision)
       select '${ORG_A}', d.id, '${outra}', 1 from public.demandas d
        where d.contact_id = '${casos.segundaConversa.contato}' and d.fechada_em is null;
   `);
-  mensagem({ contato: casos.segundaConversa.contato, conversa: outra }, { direction: "inbound", horasAtras: 3 });
+  mensagem({ contato: casos.segundaConversa.contato, conversa: outra }, { direction: "inbound", horasAtras: 3 }, ORG_A, SESSION_A2);
 
   // 8. Equipe respondeu há 30 h; campanha há 2 h NÃO zera o relógio → fecha.
   preparaCaso(8);
