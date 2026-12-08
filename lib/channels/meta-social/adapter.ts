@@ -15,12 +15,15 @@ import { assertSafeOutboundUrl } from "@/lib/automation/outbound-url";
 import { assertDestinoResolvidoSeguro } from "@/lib/automation/outbound-ip";
 import { lerComTeto } from "@/lib/messaging/media/ler-com-teto";
 import { MAX_MEDIA_BYTES, MediaTooLargeError } from "@/lib/messaging/media/types";
+import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ChannelAdapter, OutboundEnvelope } from "../types";
 import { CHANNEL_PROVIDER_META_SOCIAL } from "../capabilities";
 import { fraseDaFalhaDeCanal } from "../frases-de-falha";
+import { textoComOpcoesNumeradas } from "../opcoes-numeradas";
 import { tetoDoTexto, type PlataformaMetaSocial } from "./constantes";
-import { ErroDaMeta, enviar, montarEnvios } from "./oauth";
+import { ErroDaMeta, ehErroDeLimite, enviar, montarEnvioComMensagem, montarEnvios, type RequisicaoDeEnvio } from "./oauth";
+import { formaDasOpcoesNoDirect } from "./opcoes-do-direct";
 import { credencialDaConta } from "./store";
 import { registrarEnvio } from "./envios";
 import { MOTIVO_TOKEN_VENCE_EM_BREVE } from "./renovacao";
@@ -72,6 +75,23 @@ export function codigoDaFalhaDeEnvio(err: ErroDaMeta, plataforma?: PlataformaMet
   return "meta_social_send_failed";
 }
 
+/**
+ * A Meta recusou as OPÇÕES (botões ou respostas rápidas), e não a mensagem?
+ * Só então o Direct reenvia, na hora e uma vez, o texto numerado. 4xx de
+ * parâmetro (código 100 ou mensagem que fala do anexo, do modelo, do botão ou
+ * das respostas rápidas) e que o mapa de falhas não reconhece como outra
+ * coisa: token, acesso desligado, conta não profissional, janela de 24h,
+ * pessoa indisponível e limite de chamadas seguem o tratamento de sempre —
+ * reenviar ali só repetiria a recusa. Rede (`status` nulo) e 5xx nunca: a
+ * mensagem pode ter saído.
+ */
+export function ehRecusaDasOpcoesNoDirect(err: ErroDaMeta): boolean {
+  if (err.status === null || err.status < 400 || err.status >= 500) return false;
+  if (ehErroDeLimite(err)) return false;
+  if (codigoDaFalhaDeEnvio(err, "instagram") !== "meta_social_send_failed") return false;
+  return err.codigoDaMeta === 100 || /attachment|template|button|postback|payload|quick_?repl|param|message\[/i.test(err.message);
+}
+
 export const metaSocialAdapter: ChannelAdapter = {
   provider: CHANNEL_PROVIDER_META_SOCIAL,
   resolveRecipient: (input) => (input.isGroup ? null : "provider-thread"),
@@ -94,47 +114,94 @@ export const metaSocialAdapter: ChannelAdapter = {
       envelope.sessionRef,
     );
     if (!cred) throw new Error("Reconecte esta conta em Conexões › Redes sociais.");
-    const envios = montarEnvios({
+    const destino = {
       plataforma: cred.plataforma,
       contaId: envelope.sessionRef,
       // Instagram conectado pela Página: envia pela Página, com o token dela.
       paginaId: cred.paginaId,
       destinatario: envelope.providerConversationId,
+    };
+    const teto = tetoDoTexto(cred.plataforma);
+    const admin = createAdminClient();
+
+    // Erro da Meta → frase do operador (nunca o texto cru da Meta).
+    const falha = async (err: unknown): Promise<never> => {
+      if (err instanceof ErroDaMeta) {
+        const codigo = codigoDaFalhaDeEnvio(err, cred.plataforma);
+        // Token recusado: a sessão passa a pedir "Reconectar" na tela, e o
+        // vigia `channel-health` (pelo `checkHealth` abaixo) abre o aviso.
+        if (codigo === "meta_social_token_invalid") {
+          await marcarTokenInvalido(admin, envelope.organizationId, cred.sessionId);
+        }
+        throw new Error(fraseDaFalhaDeCanal(codigo) ?? FRASE_DE_RESERVA);
+      }
+      throw err;
+    };
+    // TODO mid devolvido vira registro de envio nosso, na hora: o eco de cada
+    // pedaço (e da imagem) chega pelo webhook sem `app_id` em parte dos casos,
+    // e só o último mid vira `external_id` da mensagem.
+    const registrar = (mid: string) =>
+      registrarEnvio(admin, { organizationId: envelope.organizationId, channelSessionId: cred.sessionId, mid });
+    const enviarEmSerie = async (envios: RequisicaoDeEnvio[]): Promise<string | null> => {
+      let ultimo: string | null = null;
+      for (const r of envios) {
+        let mid: string;
+        try {
+          mid = await enviar(r, cred.token);
+        } catch (err) {
+          return falha(err);
+        }
+        await registrar(mid);
+        ultimo = mid;
+      }
+      return ultimo;
+    };
+
+    // ─── Opções (botões ou respostas rápidas) ─────────────────────────────
+    // A forma sai de `formaDasOpcoesNoDirect`; o que não cabe vai numerado.
+    // `opcoesComoTexto: true` diz ao handler que a pessoa leu o texto
+    // numerado, e ele grava esse texto e `entrega: "texto_numerado"`.
+    if (envelope.kind === "text" && envelope.interactive) {
+      const corpo = envelope.body ?? "";
+      const numerado = textoComOpcoesNumeradas(corpo, envelope.interactive);
+      const forma = formaDasOpcoesNoDirect({ plataforma: cred.plataforma, corpo, opcoes: envelope.interactive, teto });
+      const comoTexto = async () => {
+        const envios = montarEnvios({ ...destino, texto: numerado, teto });
+        if (envios.length === 0) throw new Error("Mensagem vazia.");
+        return enviarEmSerie(envios);
+      };
+      await envelope.beforeSend?.();
+      if (forma.forma === "texto") return { externalId: await comoTexto(), opcoesComoTexto: true };
+      let mid: string;
+      try {
+        mid = await enviar(montarEnvioComMensagem(destino, forma.message), cred.token);
+      } catch (err) {
+        if (!(err instanceof ErroDaMeta) || !ehRecusaDasOpcoesNoDirect(err)) return falha(err);
+        // A Meta recusou as opções: o texto numerado sai já, uma vez.
+        logger.warn("[meta-social.adapter] Meta recusou as opções do Direct: reenviando como texto numerado", {
+          organization_id: envelope.organizationId,
+          forma: forma.forma,
+          status: err.status,
+          codigo: err.codigoDaMeta,
+          mensagem: err.message.slice(0, 200),
+        });
+        return { externalId: await comoTexto(), opcoesComoTexto: true };
+      }
+      await registrar(mid);
+      // As respostas rápidas vão junto do texto numerado (no computador elas
+      // não aparecem): o que a pessoa leu é o numerado.
+      return { externalId: mid, ...(forma.forma === "respostas_rapidas" ? { opcoesComoTexto: true } : {}) };
+    }
+
+    const envios = montarEnvios({
+      ...destino,
       texto: envelope.kind === "image" ? (envelope.media?.caption ?? null) : (envelope.body ?? ""),
       imagemUrl: envelope.kind === "image" ? (envelope.media?.url ?? null) : null,
-      teto: tetoDoTexto(cred.plataforma),
+      teto,
     });
     if (envios.length === 0) throw new Error("Mensagem vazia.");
     await envelope.beforeSend?.();
-    const admin = createAdminClient();
-    let ultimo: string | null = null;
-    for (const r of envios) {
-      try {
-        ultimo = await enviar(r, cred.token);
-      } catch (err) {
-        // Para o operador, nunca o texto cru da Meta: a frase sai do mapa de
-        // falhas de canal, pelo código que este canal deu ao erro.
-        if (err instanceof ErroDaMeta) {
-          const codigo = codigoDaFalhaDeEnvio(err, cred.plataforma);
-          // Token recusado: a sessão passa a pedir "Reconectar" na tela, e o
-          // vigia `channel-health` (pelo `checkHealth` abaixo) abre o aviso.
-          if (codigo === "meta_social_token_invalid") {
-            await marcarTokenInvalido(admin, envelope.organizationId, cred.sessionId);
-          }
-          throw new Error(fraseDaFalhaDeCanal(codigo) ?? FRASE_DE_RESERVA);
-        }
-        throw err;
-      }
-      // TODO mid devolvido vira registro de envio nosso, na hora: o eco de cada
-      // pedaço (e da imagem) chega pelo webhook sem `app_id` em parte dos casos,
-      // e só o último mid vira `external_id` da mensagem.
-      await registrarEnvio(admin, {
-        organizationId: envelope.organizationId,
-        channelSessionId: cred.sessionId,
-        mid: ultimo,
-      });
-    }
-    return { externalId: ultimo };
+    return { externalId: await enviarEmSerie(envios) };
   },
 
   /** A mídia recebida vem com URL assinada da CDN da Meta, sem token. */

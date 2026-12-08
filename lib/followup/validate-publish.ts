@@ -539,8 +539,9 @@ function validarConversaNoDirect(graph: FlowGraph, errors: PublishValidationErro
       message: GATILHOS_MISTURADOS_NO_INSTAGRAM,
     });
   }
-  // O teto do Direct é em BYTES, com as opções numeradas (o canal social não
-  // desenha botão): a mesma régua do envio (`bytesDoTextoQueSai`). O texto aqui
+  // O teto do Direct é em BYTES, com as opções numeradas (o canal intermediado
+  // não desenha botão, e no oficial o recuo para o texto numerado também tem de
+  // caber): a mesma régua do envio (`bytesDoTextoQueSai`). O texto aqui
   // ainda tem as variáveis cruas; o envio confere de novo depois de preenchê-las.
   const opcoesNativasNoDirect = PROVIDERS_SOCIAIS.every((p) => opcoesNativas(p));
   for (const n of [...conversa].sort(byId)) {

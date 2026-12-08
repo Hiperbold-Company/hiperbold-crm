@@ -125,8 +125,11 @@ export const CHANNEL_CAPABILITIES: Record<ProviderDeMensagem, ChannelCapabilitie
     costPerMessage: false,
     alteraMensagemEnviada: false,
     anexosDeSaida: { imagem: true, video: false, audio: false, documento: false, contato: false },
-    // O adapter deste canal envia texto e imagem; opções viram texto numerado.
-    interactive: "none",
+    // No Direct do Instagram o adapter monta as opções: até 3 viram botões
+    // (modelo de botões), 4 a 10 saem numeradas com respostas rápidas; o que
+    // não cabe, o Messenger e a recusa da Meta saem como texto numerado
+    // (`meta-social/opcoes-do-direct.ts`, devolvendo `opcoesComoTexto`).
+    interactive: "native",
     // Nenhuma destas linhas conversa com um aparelho pareado — não existe
     // agenda de celular a ler, e dizer `true` aqui seria um botão que só falha.
     phonebook: false,

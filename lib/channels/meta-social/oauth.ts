@@ -44,6 +44,14 @@ export class ErroDaMeta extends Error {
   }
 }
 
+/** Códigos de limite de chamadas da Graph API. */
+const CODIGOS_DE_LIMITE: ReadonlySet<number> = new Set([4, 17, 32, 613]);
+
+/** A Meta recusou por limite de chamadas (429 ou código de limite)? */
+export function ehErroDeLimite(err: ErroDaMeta): boolean {
+  return err.status === 429 || (err.codigoDaMeta !== null && CODIGOS_DE_LIMITE.has(err.codigoDaMeta));
+}
+
 /** A base de toda chamada do canal (os dois lados falam com `graph.facebook.com`). */
 const GRAPH = `${HOST_GRAPH_FACEBOOK}/${VERSAO_DA_GRAPH_SOCIAL}`;
 
@@ -546,6 +554,32 @@ export function dividirTexto(texto: string, teto: number): string[] {
   return pedacos;
 }
 
+/** Para quem vai o envio (a Página, quando o Instagram foi conectado por ela). */
+interface DestinoDoEnvio {
+  plataforma: PlataformaMetaSocial;
+  contaId: string;
+  /** Instagram conectado pela Página: o envio vai à Página. */
+  paginaId?: string | null;
+  destinatario: string;
+}
+
+function urlEBase(input: DestinoDoEnvio): { url: string; base: Record<string, unknown> } {
+  const alvo = input.plataforma === "instagram" && input.paginaId ? input.paginaId : input.contaId;
+  return {
+    url: `${GRAPH}/${encodeURIComponent(alvo)}/messages`,
+    base: {
+      recipient: { id: input.destinatario },
+      ...(input.plataforma === "messenger" ? { messaging_type: "RESPONSE" } : {}),
+    },
+  };
+}
+
+/** Um envio com a `message` já montada (modelo de botões, respostas rápidas). */
+export function montarEnvioComMensagem(input: DestinoDoEnvio, message: Record<string, unknown>): RequisicaoDeEnvio {
+  const { url, base } = urlEBase(input);
+  return { url, corpo: { ...base, message } };
+}
+
 /**
  * As requisições de um envio, sem token. Instagram: POST
  * graph.facebook.com/<IG_ID>/messages com o SUAT. A página de envio só
@@ -564,22 +598,12 @@ export function dividirTexto(texto: string, teto: number): string[] {
  * As requisições de um envio, sem token. O token vai no header na hora de
  * executar — nunca na URL, que um proxy ou log poderia guardar.
  */
-export function montarEnvios(input: {
-  plataforma: PlataformaMetaSocial;
-  contaId: string;
-  /** Instagram conectado pela Página: o envio vai à Página. */
-  paginaId?: string | null;
-  destinatario: string;
+export function montarEnvios(input: DestinoDoEnvio & {
   texto?: string | null;
   imagemUrl?: string | null;
   teto: number;
 }): RequisicaoDeEnvio[] {
-  const alvo = input.plataforma === "instagram" && input.paginaId ? input.paginaId : input.contaId;
-  const url = `${GRAPH}/${encodeURIComponent(alvo)}/messages`;
-  const base: Record<string, unknown> = {
-    recipient: { id: input.destinatario },
-    ...(input.plataforma === "messenger" ? { messaging_type: "RESPONSE" } : {}),
-  };
+  const { url, base } = urlEBase(input);
   const envios: RequisicaoDeEnvio[] = [];
   if (input.imagemUrl) {
     envios.push({
