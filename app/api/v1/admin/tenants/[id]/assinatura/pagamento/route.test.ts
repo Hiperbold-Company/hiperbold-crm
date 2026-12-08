@@ -109,7 +109,7 @@ describe("POST /admin/tenants/[id]/assinatura/pagamento — Registrar pagamento 
       pagamento_manual_referencia: "PIX 8891",
       pagamento_manual_por: h.ator,
     });
-    expect(filtros(update!)).toEqual([["eq", "organization_id", TENANT]]);
+    expect(filtros(update!)).toEqual([["eq", "organization_id", TENANT], ["is", "provedor", null]]);
     expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({
       action: "cobranca.pagamento_registrado",
       organizationId: TENANT,
