@@ -39,7 +39,7 @@ export type IdDeArea =
   | "automacoes"
   | "conexoes";
 
-/** Um grupo de uma coluna lateral (IA: Montar/Ensinar/Acompanhar; Configurações: Você/Empresa/Integrações). */
+/** Um grupo de uma coluna lateral (IA: Montar/Ensinar/Acompanhar; Configurações: Sua empresa/Conexões e IA/Comercial/Sua conta). */
 export interface GrupoDaColuna {
   rotulo: string;
   abas: readonly string[];
@@ -185,21 +185,13 @@ export function gruposDaIA<T extends ComHref>(
 
 /**
  * Os destinos de uma coluna lateral, por grupo e na ordem declarada. Grupo
- * vazio some. Com `restoNoUltimo`, destino recebido que nenhum grupo declara
- * entra no fim do ÚLTIMO grupo, na ordem em que chegou — porta nova do
- * catálogo nunca fica sem lugar na coluna.
+ * vazio some, e destino que nenhum grupo declara não entra.
  */
 export function agruparNaColuna<T extends ComHref>(
   grupos: readonly GrupoDaColuna[],
   visiveis: ReadonlyArray<T>,
-  { restoNoUltimo = false }: { restoNoUltimo?: boolean } = {},
 ): Array<{ rotulo: string; itens: T[] }> {
   const saida = grupos.map((g) => ({ rotulo: g.rotulo, itens: visiveisNaOrdem(g.abas, visiveis) }));
-  const ultimo = saida[saida.length - 1];
-  if (restoNoUltimo && ultimo) {
-    const declarados = new Set(grupos.flatMap((g) => g.abas));
-    ultimo.itens.push(...visiveis.filter((d) => !declarados.has(d.href)));
-  }
   return saida.filter((g) => g.itens.length > 0);
 }
 

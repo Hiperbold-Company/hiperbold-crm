@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { useT } from "@/hooks/i18n/useT";
 import { usePrefetchPorIntencao } from "@/hooks/navigation/prefetchPorIntencao";
+import { marcarOrigemNasConfiguracoes } from "@/lib/redesign/origem-das-configuracoes";
 import { cn } from "@/lib/utils";
 
 import { abaDaTela, useNavegacaoDaMoldura } from "./navegacao";
@@ -61,6 +62,9 @@ export function ColunaDaIA() {
                 key={item.href}
                 href={item.href}
                 {...intencao(item.href)}
+                // Em Configurações, o clique grava a origem: a tela que também é
+                // aba de outra área (Aviso de agendamento) mantém esta coluna.
+                onClick={daIA ? undefined : () => marcarOrigemNasConfiguracoes(item.href)}
                 aria-current={aqui ? "page" : undefined}
                 className={cn(
                   "rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",

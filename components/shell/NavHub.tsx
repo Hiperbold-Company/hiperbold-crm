@@ -17,6 +17,7 @@ import { gruposDasConfiguracoes } from "@/lib/redesign/areas";
 import { marcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
 import { BookOpen, Lightbulb, ListChecks, Warning } from "@/lib/ui/icons";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
+import { LinkDeConfiguracoes } from "@/components/shell/redesign/LinkDeConfiguracoes";
 
 interface NavHubProps {
   interfaceSettings?: InterfaceSettings;
@@ -96,8 +97,11 @@ export function NavHub({
   // No v2, o índice de Configurações é a MESMA lista da coluna (Sua empresa /
   // Conexões e IA / Comercial / Sua conta), sobre os mesmos destinos visíveis.
   // O visual antigo segue as seções do catálogo.
+  const indiceDoV2 = redesignConfiguracoes && group === GRUPO_NO_RODAPE;
+  // No v2 o link grava a origem (Configurações); no antigo segue o `Link` de sempre.
+  const LinkDoAtalho = indiceDoV2 ? LinkDeConfiguracoes : Link;
   const secoes =
-    redesignConfiguracoes && group === GRUPO_NO_RODAPE
+    indiceDoV2
       ? gruposDasConfiguracoes(
           searchable(isPlatformAdmin, role, interfaceSettings, modulosLigados, capacidadesLigadas),
         ).map((g) => ({ section: g.rotulo, items: g.itens }))
@@ -131,7 +135,7 @@ export function NavHub({
             {items.map((item) => {
               const Icon = item.icon;
               return (
-                <Link
+                <LinkDoAtalho
                   key={item.href}
                   href={item.href}
                   data-rd-configuracoes={rd("atalho")}
@@ -151,7 +155,7 @@ export function NavHub({
                       </p>
                     </div>
                   </Card>
-                </Link>
+                </LinkDoAtalho>
               );
             })}
           </div>

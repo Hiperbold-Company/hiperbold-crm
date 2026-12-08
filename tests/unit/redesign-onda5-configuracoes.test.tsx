@@ -393,7 +393,7 @@ describe("gruposDasConfiguracoes — as quatro seções do v2 (decisão de 08/12
     expect(hrefsDe(gruposDasConfiguracoes([...TODOS].reverse()))).toEqual(hrefsDe(gruposDasConfiguracoes(TODOS)));
   });
 
-  it("agruparNaColuna sem restoNoUltimo descarta o que nenhum grupo declara (é a regra da IA)", () => {
+  it("agruparNaColuna descarta o que nenhum grupo declara", () => {
     expect(agruparNaColuna([{ rotulo: "A", abas: ["/x"] }], [{ href: "/y" }])).toEqual([]);
   });
 
@@ -406,6 +406,40 @@ describe("gruposDasConfiguracoes — as quatro seções do v2 (decisão de 08/12
     }
     for (const g of grupos) expect(g.itens.length, g.rotulo).toBeGreaterThan(0);
     expect(grupos.map((g) => g.rotulo)).not.toContain("Conexões e IA");
+  });
+});
+
+describe("gruposDasConfiguracoes — matriz de papel nas seções novas", () => {
+  const rotulos = (papel: "manager" | "viewer") =>
+    gruposDasConfiguracoes(searchable(false, papel, undefined, [], [])).flatMap((g) => g.itens.map((i) => i.label));
+
+  it("gerente vê Conexões, Webhooks, Meta de vendas, Tags, Recursos opcionais e Meu plano", () => {
+    const vistos = rotulos("manager");
+    for (const r of ["Conexões", "Webhooks e regras", "Meta de vendas", "Tags", "Recursos opcionais", "Meu plano e consumo de IA"]) {
+      expect(vistos, r).toContain(r);
+    }
+  });
+
+  it("gerente não vê Organização, LGPD, Chaves, Sistema externo, Campos, Motivos de perda nem Aviso de agendamento", () => {
+    const vistos = rotulos("manager");
+    for (const r of [
+      "Organização",
+      "LGPD",
+      "Chaves de integração",
+      "Sistema externo da IA",
+      "Campos Personalizados",
+      "Motivos de perda",
+      "Aviso de agendamento",
+    ]) {
+      expect(vistos, r).not.toContain(r);
+    }
+  });
+
+  it("leitor: só Sua empresa e Sua conta, sem nada de Conexões e IA nem de Comercial", () => {
+    const grupos = gruposDasConfiguracoes(searchable(false, "viewer", undefined, [], []));
+    expect(grupos.map((g) => g.rotulo)).toEqual(["Sua empresa", "Sua conta"]);
+    expect(grupos[0]?.itens.map((i) => i.label)).not.toContain("Meu plano e consumo de IA");
+    expect(grupos[1]?.itens.map((i) => i.label)).toEqual(["Perfil", "Segurança", "Notificações"]);
   });
 });
 
@@ -423,6 +457,21 @@ describe("NavHub — o índice no v2 é a mesma lista da coluna; o antigo não m
     const links = Array.from(container.querySelectorAll("section a[href]")).map((a) => a.getAttribute("href"));
     expect(links).toEqual(hrefsDe(gruposDasConfiguracoes(searchable(false, "admin", undefined, [], []))));
     expect(screen.getByText("Webhooks e regras")).toBeTruthy();
+  });
+
+  it("ligado: sem a capacidade propostas, o índice esconde Modelos de proposta e mostra Regras das propostas", () => {
+    const monta = (capacidades: Array<"propostas">) =>
+      render(
+        <ProvedorDoRedesign ligado>
+          <NavHub group="organizacao" isPlatformAdmin={false} role="admin" modulosLigados={["propostas"]} capacidadesLigadas={capacidades} title="Configurações" subtitle="" redesignConfiguracoes />
+        </ProvedorDoRedesign>,
+      );
+    monta([]);
+    expect(screen.queryByText("Modelos de proposta")).toBeNull();
+    expect(screen.getByText("Regras das propostas")).toBeTruthy();
+    cleanup();
+    monta(["propostas"]);
+    expect(screen.getByText("Modelos de proposta")).toBeTruthy();
   });
 
   it("desligado: as seções do catálogo, como antes", () => {
@@ -469,10 +518,23 @@ describe("colunaDasConfiguracoes — quando a coluna aparece e a trilha", () => 
     expect(coluna("/app/settings/billing").grupos.length).toBeGreaterThan(0);
   });
 
-  it("tela de uma área do v49 não tem a coluna (Etapas do funil, Tipos de agendamento, Conexões)", () => {
+  it("tela de uma área do v49 que não é de Configurações não tem a coluna (Etapas do funil, Tipos, Nuvemshop)", () => {
     expect(coluna("/app/settings/tenant/pipelines").grupos).toEqual([]);
     expect(coluna("/app/settings/tenant/agenda").grupos).toEqual([]);
-    expect(coluna("/app/connections").grupos).toEqual([]);
+    expect(coluna("/app/integrations/nuvemshop").grupos).toEqual([]);
+  });
+
+  it("Conexões e Webhooks (área fora do menu) mantêm a coluna, com a trilha em Conexões e IA", () => {
+    expect(coluna("/app/connections").grupoDaTela).toBe("Conexões e IA");
+    expect(coluna("/app/webhooks").grupoDaTela).toBe("Conexões e IA");
+  });
+
+  it("Aviso de agendamento: só com a origem em Configurações", () => {
+    const area = areaDaTela("/app/agenda/avisos", visiveis);
+    const atual = visiveis.find((d) => d.href === "/app/agenda/avisos");
+    expect(colunaDasConfiguracoes("/app/agenda/avisos", visiveis, area, atual).grupos).toEqual([]);
+    expect(colunaDasConfiguracoes("/app/agenda/avisos", visiveis, area, atual, "/app/agenda/avisos").grupoDaTela).toBe("Comercial");
+    expect(colunaDasConfiguracoes("/app/agenda/avisos", visiveis, area, atual, "/app/team").grupos).toEqual([]);
   });
 
   it("fora de Configurações não há coluna", () => {

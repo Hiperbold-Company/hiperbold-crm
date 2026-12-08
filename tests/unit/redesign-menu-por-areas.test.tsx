@@ -8,7 +8,7 @@
  * O que não é o objeto do teste (contadores, busca, cartão da empresa, ação de
  * recolher) é dublado; a navegação e o catálogo são os de verdade.
  */
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -55,6 +55,11 @@ import { BarraDaArea } from "@/components/shell/redesign/BarraDaArea";
 import { ColunaDaIA } from "@/components/shell/redesign/ColunaDaIA";
 import { MenuLateral } from "@/components/shell/redesign/MenuLateral";
 import { ProvedorDoRedesign } from "@/lib/redesign/contexto";
+import {
+  lerOrigemNasConfiguracoes,
+  limparOrigemSeSaiu,
+  marcarOrigemNasConfiguracoes,
+} from "@/lib/redesign/origem-das-configuracoes";
 
 function Casco(): ReactNode {
   return (
@@ -75,7 +80,10 @@ function monta(pathname: string) {
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  limparOrigemSeSaiu(() => false);
+});
 
 describe("menu por áreas do v49", () => {
   it("o menu mostra Conversas e não Chat nem Radar como itens", () => {
@@ -111,7 +119,7 @@ describe("menu por áreas do v49", () => {
   it("em /app/team a coluna de Configurações mostra as seções do v2 (Sua empresa…Sua conta), Equipe acesa, a trilha e nenhuma aba na faixa", () => {
     const { faixa } = monta("/app/team");
     const coluna = screen.getByRole("navigation", { name: "Seções das Configurações" });
-    for (const g of ["Sua empresa", "Sua conta"]) expect(within(coluna).getByText(g)).toBeTruthy();
+    for (const g of ["Sua empresa", "Conexões e IA", "Comercial", "Sua conta"]) expect(within(coluna).getByText(g)).toBeTruthy();
     expect(within(coluna).getByRole("link", { name: "Equipe" }).getAttribute("aria-current")).toBe("page");
     expect(within(coluna).getByRole("link", { name: "Configurações" }).getAttribute("href")).toBe("/app/settings");
     // Tipos de agendamento é aba da Agenda: não entra na coluna.
@@ -124,5 +132,60 @@ describe("menu por áreas do v49", () => {
     const { faixa } = monta("/app/settings/tenant/agenda");
     expect(screen.queryByRole("navigation", { name: "Seções das Configurações" })).toBeNull();
     expect(within(faixa).getByRole("link", { name: "Tipos de agendamento" })).toBeTruthy();
+  });
+});
+
+
+describe("Configurações no v2: a tela que mora em outra área mantém a coluna", () => {
+  const trilha = () => screen.getByText("Configurações", { selector: "p > span" }).parentElement?.textContent;
+  const coluna = () => screen.queryByRole("navigation", { name: "Seções das Configurações" });
+
+  it("Conexões (área fora do menu): coluna, trilha e Configurações aceso no menu", () => {
+    const { menu } = monta("/app/connections");
+    expect(within(coluna()!).getByRole("link", { name: "Conexões" }).getAttribute("aria-current")).toBe("page");
+    expect(trilha()).toBe("Configurações›Conexões e IA");
+    // O rodapé do menu (link para /app/settings fora da coluna) acende; nenhuma área acende.
+    const rodape = screen
+      .getAllByRole("link")
+      .filter((a) => a.getAttribute("href") === "/app/settings" && !coluna()!.contains(a));
+    expect(rodape.map((a) => a.getAttribute("aria-current"))).toEqual(["page"]);
+    expect(within(menu).queryAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page" && a.getAttribute("href") !== "/app/settings")).toEqual([]);
+  });
+
+  it("Webhooks e regras também mantém a coluna", () => {
+    monta("/app/webhooks");
+    expect(within(coluna()!).getByRole("link", { name: "Webhooks e regras" }).getAttribute("aria-current")).toBe("page");
+    expect(trilha()).toBe("Configurações›Conexões e IA");
+  });
+
+  it("Aviso de agendamento pela Agenda: abas da Agenda, sem a coluna de Configurações", () => {
+    const { faixa, menu } = monta("/app/agenda/avisos");
+    expect(coluna()).toBeNull();
+    expect(within(faixa).getByRole("link", { name: "Aviso de agendamento" }).getAttribute("aria-current")).toBe("page");
+    expect(within(menu).getByRole("link", { name: /Agenda/ }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("Aviso de agendamento vindo de Configurações: o clique na coluna grava a origem e a coluna fica", () => {
+    monta("/app/team");
+    fireEvent.click(within(coluna()!).getByRole("link", { name: "Aviso de agendamento" }));
+    expect(lerOrigemNasConfiguracoes()).toBe("/app/agenda/avisos");
+    cleanup();
+    const { faixa } = monta("/app/agenda/avisos");
+    expect(within(coluna()!).getByRole("link", { name: "Aviso de agendamento" }).getAttribute("aria-current")).toBe("page");
+    expect(trilha()).toBe("Configurações›Comercial");
+    expect(within(faixa).queryAllByRole("link")).toEqual([]);
+  });
+
+  it("saindo do destino, a origem se apaga: a Agenda volta a ter as abas dela", () => {
+    marcarOrigemNasConfiguracoes("/app/agenda/avisos");
+    monta("/app/agenda");
+    expect(lerOrigemNasConfiguracoes()).toBeNull();
+    expect(coluna()).toBeNull();
+  });
+
+  it("Tipos de agendamento não é de Configurações no v2: nem com origem gravada há coluna", () => {
+    marcarOrigemNasConfiguracoes("/app/settings/tenant/agenda");
+    monta("/app/settings/tenant/agenda");
+    expect(coluna()).toBeNull();
   });
 });

@@ -128,7 +128,9 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
           {nav.areas.map((area) => {
             const item = area.primeira;
             const Icone = ICONE_DA_AREA[area.id] ?? item.icon;
-            const ativo = nav.area?.id === area.id;
+            // Com a coluna de Configurações aberta (Conexões, Aviso vindo de
+            // Configurações), quem acende é o rodapé, não a área.
+            const ativo = nav.area?.id === area.id && nav.gruposDasConfiguracoes.length === 0;
             return (
               <li key={area.id}>
                 <Link
@@ -218,8 +220,8 @@ export function MenuLateral({ collapsed }: { collapsed: boolean }) {
             href={nav.rodape.href}
             {...intencao(nav.rodape.href)}
             title={aberto ? undefined : t(nav.rodape.label)}
-            aria-current={nav.pathname.startsWith(nav.rodape.href) ? "page" : undefined}
-            className={classeDoItem(aberto, nav.pathname.startsWith(nav.rodape.href))}
+            aria-current={nav.pathname.startsWith(nav.rodape.href) || nav.gruposDasConfiguracoes.length > 0 ? "page" : undefined}
+            className={classeDoItem(aberto, nav.pathname.startsWith(nav.rodape.href) || nav.gruposDasConfiguracoes.length > 0)}
           >
             <Gear size={20} aria-hidden />
             <span className={cn("truncate", aberto ? "max-w-full" : RECOLHIDO_ROTULO, aberto && "flex-1")}>
