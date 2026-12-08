@@ -192,6 +192,11 @@ function eventoDaRegra(
 
 const tagsDoNegocio = async (id: string) =>
   (await pool.query("select tags from crm_leads where id=$1", [id])).rows[0].tags as string[];
+/** O que o negócio MOSTRA desde a 1180: as do contato ∪ as próprias. Com contato, a
+ *  `add_tag` grava no CONTATO (etiquetas no contato), então a promessa "as duas
+ *  sobrevivem" se mede aqui, não na coluna crua do negócio. */
+const tagsEfetivas = async (id: string) =>
+  (await pool.query("select public.tags_efetivas(l) as t from crm_leads l where l.id=$1", [id])).rows[0].t as string[];
 const tagsDoContato = async (id: string) =>
   (await pool.query("select tags from contacts where id=$1", [id])).rows[0].tags as string[];
 
@@ -243,7 +248,7 @@ describe("dois eventos concorrentes sobre o mesmo alvo", () => {
       await b.query("commit");
 
       // A promessa da issue: as DUAS sobrevivem.
-      expect(await tagsDoNegocio(f.lead)).toEqual(["produto-a", "origem-web"]);
+      expect(await tagsEfetivas(f.lead)).toEqual(["produto-a", "origem-web"]);
       expect(resultadoB.status).toBe("success");
       // E a ação anuncia o que o RETURNING devolveu — a lista JÁ com a etiqueta
       // do outro evento, não a foto que ela leu antes.
@@ -321,7 +326,7 @@ describe("dois eventos concorrentes sobre o mesmo alvo", () => {
         tags: ["origem-web", "formulario"],
       });
 
-      expect(await tagsDoNegocio(f.lead)).toEqual(["produto-a", "origem-web", "formulario"]);
+      expect(await tagsEfetivas(f.lead)).toEqual(["produto-a", "origem-web", "formulario"]);
     } finally {
       client.release();
     }
