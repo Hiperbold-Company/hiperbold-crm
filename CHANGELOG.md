@@ -10,6 +10,10 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [2.14.1] — 2026-12-08
 
+### Alterado
+
+- **O convite para a equipe vale 5 dias, não mais 24 horas** O link do convite enviado em Equipe agora vale 5 dias (120 horas) a partir do envio. "Reenviar" renova por mais 5 dias. Convites já enviados mantêm o prazo com que saíram.
+
 ### Corrigido
 
 - **A página de vendas mostra o preço atual do plano Pro** A página pública de preços ainda mostrava o Pro a R$ 149. Agora mostra R$ 199 por mês, R$ 1.049 a cada 6 meses e R$ 1.899 por ano, os mesmos valores da tela de assinatura. Max e Scale não mudaram.
