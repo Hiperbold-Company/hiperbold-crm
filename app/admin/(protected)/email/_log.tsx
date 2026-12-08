@@ -6,8 +6,10 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { SeloDeEstado } from "@/components/admin/redesign/PartesDaLista";
 import { Card } from "@/components/ui/card";
 import { useT } from "@/hooks/i18n/useT";
+import { useMarcaDaPlataforma } from "@/lib/redesign/plataforma";
 
 interface LinhaDeEmail {
   id: string;
@@ -43,6 +45,7 @@ function Kpi({ rotulo, valor }: { rotulo: string; valor: number | null }) {
 
 export function LogDeEmails() {
   const t = useT();
+  const rd = useMarcaDaPlataforma();
   const [linhas, setLinhas] = useState<LinhaDeEmail[]>([]);
   const [kpis, setKpis] = useState<Kpis | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -76,7 +79,10 @@ export function LogDeEmails() {
   }, [carregar]);
 
   return (
-    <section className="mx-auto mt-8 w-full max-w-5xl space-y-4 px-6 pb-10" aria-label={t("E-mails enviados pelo sistema")}>
+    <section
+      data-rd-plataforma={rd("registro")}
+      className="mx-auto mt-8 w-full max-w-5xl space-y-4 px-6 pb-10"
+      aria-label={t("E-mails enviados pelo sistema")}>
       <h2 className="text-lg font-semibold">{t("E-mails enviados pelo sistema")}</h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi rotulo={t("Enviados (7 dias)")} valor={kpis?.enviados_7d ?? null} />
@@ -84,7 +90,7 @@ export function LogDeEmails() {
         <Kpi rotulo={t("Enviados (30 dias)")} valor={kpis?.enviados_30d ?? null} />
         <Kpi rotulo={t("Falhas (30 dias)")} valor={kpis?.falhas_30d ?? null} />
       </div>
-      <Card className="overflow-x-auto">
+      <Card data-rd-plataforma={rd("tabela")} className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -103,7 +109,17 @@ export function LogDeEmails() {
                 <td className="p-3">{l.kind}</td>
                 <td className="p-3">{l.to_masked}</td>
                 <td className="p-3">{l.empresa ?? t("Instalação")}</td>
-                <td className="p-3">{l.status === "enviado" ? t("Enviado") : t("Falhou")}</td>
+                <td className="p-3">
+                  {rd("selo") ? (
+                    <SeloDeEstado tom={l.status === "enviado" ? "sucesso" : "erro"}>
+                      {l.status === "enviado" ? t("Enviado") : t("Falhou")}
+                    </SeloDeEstado>
+                  ) : l.status === "enviado" ? (
+                    t("Enviado")
+                  ) : (
+                    t("Falhou")
+                  )}
+                </td>
                 <td className="p-3">{l.error_code ?? ""}</td>
               </tr>
             ))}

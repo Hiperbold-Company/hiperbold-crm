@@ -144,7 +144,11 @@ export function DominioDeEnvio({
     <div id="dominio-de-envio" className="max-w-2xl scroll-mt-6" data-dominio-de-envio="">
     <Card data-rd-ajustes={rd("secao")}>
       <CardHeader>
-        <CardTitle>{t("Domínio de envio")}</CardTitle>
+        {/* h2 dentro do título: é título de seção, como o "Conta Resend" do card irmão, e
+            assim recebe a fonte de títulos da marca (h1–h4) em vez da do texto. */}
+        <CardTitle>
+          <h2 className="m-0">{t("Domínio de envio")}</h2>
+        </CardTitle>
         <CardDescription>
           {t(
             "Os registros esperados vêm da conta Resend conectada. A conferência compara o DNS e não garante a entrega na caixa de entrada.",
@@ -164,7 +168,7 @@ export function DominioDeEnvio({
                   )
                 : t("Conecte a conta Resend da empresa para conferir o domínio de envio."))}
           </p>
-          <Button type="submit" disabled={pendente || (!dominioInicial && !contaIndisponivel)}>
+          <Button type="submit" size="sm" disabled={pendente || (!dominioInicial && !contaIndisponivel)}>
             {pendente ? t("Conferindo…") : t("Conferir")}
           </Button>
         </form>
