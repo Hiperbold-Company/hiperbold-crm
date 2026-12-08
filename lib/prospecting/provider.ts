@@ -69,8 +69,25 @@ const runSchema = z.object({
   }),
 });
 const ACTOR = "compass~crawler-google-places";
+/**
+ * O teto de cada chamada ao provedor, somado ao prazo de quem chama quando ele vem
+ * (o enriquecimento de contatos passa o seu). Sem `sinal`, o MESMO timeout de sempre.
+ */
+export function sinalComPrazo(timeoutMs: number, sinal?: AbortSignal): AbortSignal {
+  const teto = AbortSignal.timeout(timeoutMs);
+  return sinal ? AbortSignal.any([teto, sinal]) : teto;
+}
+/** Prazo opcional de quem chama `readSearch`/`readResults`. */
+export interface OpcoesDaLeitura {
+  sinal?: AbortSignal;
+}
 /** Provider adapter: same Actor and normalization contract as the existing Maps workflows. */
-export async function providerRequest(key: string, path: string, body?: unknown): Promise<unknown> {
+export async function providerRequest(
+  key: string,
+  path: string,
+  body?: unknown,
+  sinal?: AbortSignal,
+): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(`https://api.apify.com/v2/${path}`, {
@@ -79,7 +96,7 @@ export async function providerRequest(key: string, path: string, body?: unknown)
       cache: "no-store",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(25000),
+      signal: sinalComPrazo(25000, sinal),
     });
   } catch {
     throw new ProspectingError(
@@ -102,6 +119,8 @@ export async function providerRequest(key: string, path: string, body?: unknown)
 export interface OpcoesDaBusca {
   /** Idioma em que os dados voltam (rubro, endereço). Ausente = português do Brasil, como antes. */
   idioma?: Idioma;
+  /** Prazo de quem chama, somado ao teto da chamada. Ausente = só o teto, como antes. */
+  sinal?: AbortSignal;
 }
 export async function startSearch(key: string, input: SearchInput, opcoes: OpcoesDaBusca = {}) {
   const idioma = opcoes.idioma ?? "pt-BR";
@@ -127,13 +146,21 @@ export async function startSearch(key: string, input: SearchInput, opcoes: Opcoe
         maxImages: 0,
         maximumLeadsEnrichmentRecords: 0,
       },
+      opcoes.sinal,
     ),
   ).data;
 }
-export async function readSearch(key: string, id: string) {
-  return runSchema.parse(await providerRequest(key, `actor-runs/${encodeURIComponent(id)}`)).data;
+export async function readSearch(key: string, id: string, opcoes: OpcoesDaLeitura = {}) {
+  return runSchema.parse(
+    await providerRequest(key, `actor-runs/${encodeURIComponent(id)}`, undefined, opcoes.sinal),
+  ).data;
 }
-export async function readResults(key: string, dataset: string, limit: number) {
+export async function readResults(
+  key: string,
+  dataset: string,
+  limit: number,
+  opcoes: OpcoesDaLeitura = {},
+) {
   return z
     .array(z.record(z.string(), z.unknown()))
     .max(100)
@@ -141,6 +168,8 @@ export async function readResults(key: string, dataset: string, limit: number) {
       await providerRequest(
         key,
         `datasets/${encodeURIComponent(dataset)}/items?clean=true&limit=${limit}`,
+        undefined,
+        opcoes.sinal,
       ),
     );
 }

@@ -3,10 +3,11 @@
 import { CartaoDaCarteira } from "@/components/contacts/CartaoDaCarteira";
 import { RoteirosDoContato } from "@/components/contacts/RoteirosDoContato";
 import { AcervoSearch } from "./AcervoSearch";
-import { LeadEnrichment } from "./LeadEnrichment";
+import { LeadEnrichment, type DadoDaEmpresaNaTela } from "./LeadEnrichment";
+import { useBuscarDadosDaEmpresa } from "@/hooks/contacts/useBuscarDadosDaEmpresa";
+import type { StatusDoEnriquecimento } from "@/lib/enriquecimento/regras";
 import { AnuncioDoContato, type AnuncioDeOrigem, type AnuncioMaisRecente } from "./AnuncioDoContato";
 import { UltimasComprasDoContato } from "@/components/contacts/UltimasCompras";
-import type { ProspectEnrichment } from "@/lib/prospecting/schema";
 import type { PersonalizacaoProspeccao } from "@/lib/prospecting/personalizar";
 import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { roleAtLeast } from "@/lib/auth/types";
@@ -972,7 +973,8 @@ export function CRMSidePanel({
   }, [conversation, contactId, desfechoDraft]);
 
 
-  const [enrichment, setEnrichment] = useState<(ProspectEnrichment & { collected_at: string }) | null>(null);
+  const [enrichment, setEnrichment] = useState<DadoDaEmpresaNaTela | null>(null);
+  const [statusDoEnriquecimento, setStatusDoEnriquecimento] = useState<StatusDoEnriquecimento | null>(null);
   const [enrichmentError, setEnrichmentError] = useState(false);
   const [personalizacao, setPersonalizacao] =
     useState<PersonalizacaoProspeccao | null>(null);
@@ -1065,8 +1067,9 @@ export function CRMSidePanel({
       try {
         const r = await apiClient.get<{
           data: {
-            enrichment?: (ProspectEnrichment & { collected_at: string }) | null;
+            enrichment?: DadoDaEmpresaNaTela | null;
             enrichment_error?: boolean;
+            enriquecimento_status?: StatusDoEnriquecimento | null;
             personalizacao?: PersonalizacaoProspeccao | null;
             leads: LeadRow[];
             orders: OrderRow[];
@@ -1082,6 +1085,7 @@ export function CRMSidePanel({
         setSummaryContactId(contactId);
         setEnrichment(r.data.enrichment ?? null);
         setEnrichmentError(r.data.enrichment_error ?? false);
+        setStatusDoEnriquecimento(r.data.enriquecimento_status ?? null);
         setPersonalizacao(r.data.personalizacao ?? null);
         setLeads(r.data.leads);
         // A TROCA DE FUNIL cria um negócio que ESTE painel nunca viu, e o
@@ -1143,6 +1147,12 @@ export function CRMSidePanel({
   // que falhou depois — e escrita que parece ter dado certo é o defeito que
   // esta tela inteira combate.
   const recarregar = useCallback(() => setTentativa((n) => n + 1), []);
+  const busca = useBuscarDadosDaEmpresa({
+    contactId,
+    onSucesso: recarregar,
+    onReler: recarregar,
+    temDado: enrichment !== null,
+  });
 
   /**
    * A troca de funil recarrega pelo MESMO caminho do "Tentar de novo" — este
@@ -1449,19 +1459,28 @@ export function CRMSidePanel({
         <AnuncioDoContato contactId={contactId} origem={anuncios.origem} recente={anuncios.recente} />
       ) : null,
 
-    // Sem dado e sem erro, o bloco some (decisão do Filipe, 03/12): o enriquecimento só existe
-    // para contato vindo da Prospecção, e "Sem dados" em toda conversa do WhatsApp era ruído.
-    // Também NÃO aparece enquanto carrega: o esqueleto surgia e sumia em toda conversa.
-    // O bloco só entra quando a leitura chega com dado ou com erro.
-    "perfil-enriquecido": !erro && !(summaryContactId === contactId && enrichmentError) &&
-      !(summaryContactId === contactId && !contact?.is_anonymized && enrichment) ? null : (
+    // O bloco aparece sempre que o contato não está anonimizado: com dado, com
+    // erro, ou sem nada, com o botão "Buscar dados da empresa". NÃO aparece
+    // enquanto o resumo carrega (o esqueleto surgia e sumia em toda conversa).
+    "perfil-enriquecido":
+      contact?.is_anonymized || !contactId || (!erro && summaryContactId !== contactId) ? null : (
       <>
         <LeadEnrichment
-          data={summaryContactId === contactId && !erro && !contact?.is_anonymized ? enrichment : null}
+          data={summaryContactId === contactId && !erro ? enrichment : null}
           loading={false}
           error={erro || (summaryContactId === contactId && enrichmentError)}
           onRetry={recarregar}
           sobrescritaVocabulario={personalizacao?.vocabulario ?? null}
+          status={summaryContactId === contactId ? statusDoEnriquecimento : null}
+          buscando={busca.buscando}
+          erroDaBusca={busca.erroDaBusca}
+          onBuscar={readonly || !podeCriarTarefa ? undefined : () => void busca.buscar()}
+          onAtualizar={readonly || !podeCriarTarefa ? undefined : () =>
+            // Forçar antes dos 7 dias é só de gerente; os outros pedem a busca comum.
+            void busca.buscar(roleAtLeast(activeOrg?.role, "manager") ? { atualizar: true } : undefined)}
+          podeConfigurarChave={roleAtLeast(activeOrg?.role, "manager")}
+          onPreencherEmpresa={() => setPainelDoContatoEm(chaveDoPainelDoContato)}
+          onde="lateral"
         />
         <Separator />
       </>
