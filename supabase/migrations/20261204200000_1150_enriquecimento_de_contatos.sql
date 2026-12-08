@@ -1,4 +1,4 @@
--- manifest: **Enriquecimento de contatos ("Buscar dados da empresa").** Tabela `contact_enrichments` (um vigente por contato: fonte `site` | `busca` | `nenhum` (tentativa paga sem resultado), dados jsonb da empresa, coletado_em, tentativa_em, custo_tokens, provedor), RLS `tenant_isolation_contact_enrichments_all` por organização herdando a visibilidade do contato, `authenticated` só lê e o servidor escreve pela `fn_contact_enrichment_gravar` (invoker, só service_role, com `fn_service_lock` e recusa se o contato foi anonimizado); `fn_lgpd_cascade_redact_contact` (corpo vigente, o da 1017) apaga o enriquecimento do contato anonimizado. Idempotente; apêndice igual no `baseline.sql`, acima da VARREDURA anon.
+-- manifest: **Enriquecimento de contatos ("Buscar dados da empresa").** Tabela `contact_enrichments` (um vigente por contato: fonte `site` | `busca` | `nenhum` (tentativa paga sem resultado), dados jsonb da empresa, coletado_em, tentativa_em, custo_tokens, provedor), RLS `tenant_isolation_contact_enrichments_select` (só leitura) por organização herdando a visibilidade do contato, `authenticated` só lê e o servidor escreve pela `fn_contact_enrichment_gravar` (invoker, só service_role, com `fn_service_lock` e recusa se o contato foi anonimizado); `fn_lgpd_cascade_redact_contact` (corpo vigente, o da 1017) apaga o enriquecimento do contato anonimizado. Idempotente; apêndice igual no `baseline.sql`, acima da VARREDURA anon.
 
 -- ---- enriquecimento de contatos: "Buscar dados da empresa" (migration 1150, fork Hiperbold) ----
 -- Espelho da migration 20261204200000_1150_enriquecimento_de_contatos.sql. Antes da VARREDURA anon:
@@ -16,7 +16,7 @@
 --     descrição, setor, cidade e telefone do site), quando foi colhido, os tokens de IA gastos e o
 --     provedor de busca usado. `tentativa_em` carimba a última tentativa paga (com ou sem resultado),
 --     e a gravação passa pela `fn_contact_enrichment_gravar` (condicional ao contato, sob `fn_service_lock`).
---  2. RLS `tenant_isolation_contact_enrichments_all` por `fn_user_org_ids()`, herdando a visibilidade
+--  2. RLS `tenant_isolation_contact_enrichments_select` (só leitura) por `fn_user_org_ids()`, herdando a visibilidade
 --     do contato (`exists` em contacts). `authenticated` só lê; quem escreve é o servidor (service
 --     role, com a organização da sessão). anon não tem nada.
 --  3. LGPD: `fn_lgpd_cascade_redact_contact` (corpo vigente, o da 1017) ganha o passo 6y, que apaga
@@ -49,14 +49,13 @@ create index if not exists contact_enrichments_contato_idx
 
 alter table public.contact_enrichments enable row level security;
 
+-- Só leitura: quem escreve é o servidor (service_role, que não passa pela RLS). Policy FOR ALL
+-- só por organização entraria na dívida de RBAC (rbac-config-ia-canais.test.ts).
 drop policy if exists tenant_isolation_contact_enrichments_all on public.contact_enrichments;
-create policy tenant_isolation_contact_enrichments_all on public.contact_enrichments
-  for all
+drop policy if exists tenant_isolation_contact_enrichments_select on public.contact_enrichments;
+create policy tenant_isolation_contact_enrichments_select on public.contact_enrichments
+  for select
   using (
-    organization_id in (select public.fn_user_org_ids())
-    and exists (select 1 from public.contacts c where c.id = contact_enrichments.contact_id)
-  )
-  with check (
     organization_id in (select public.fn_user_org_ids())
     and exists (select 1 from public.contacts c where c.id = contact_enrichments.contact_id)
   );
