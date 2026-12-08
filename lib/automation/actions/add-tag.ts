@@ -174,7 +174,9 @@ async function etiquetarNoContato(
     };
   } catch (erro) {
     if (erro instanceof ContatoDaEtiquetaNaoEncontrado) {
-      return { type: "add_tag", status: "skipped", detail: { reason: semAlvo } };
+      // Motivos LITERAIS (a guarda de frase dos motivos de parada lê o literal).
+      if (semAlvo === "no_contact") return { type: "add_tag", status: "skipped", detail: { reason: "no_contact" } };
+      return { type: "add_tag", status: "skipped", detail: { reason: "no_target" } };
     }
     return { type: "add_tag", status: "failed", error: (erro as Error).message };
   }

@@ -85,7 +85,7 @@ function contexto(tagsDoNegocio: string[]): Contexto {
   };
 }
 
-const enviado = () => h.update.mock.calls.at(-1)?.[3] as Record<string, unknown> | undefined;
+const enviado = () => (h.update.mock.calls.at(-1) as unknown[] | undefined)?.[3] as Record<string, unknown> | undefined;
 
 beforeEach(() => vi.clearAllMocks());
 
