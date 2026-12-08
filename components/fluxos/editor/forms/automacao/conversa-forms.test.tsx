@@ -424,7 +424,6 @@ describe("Mensagem e Pergunta numa automação que começa por comentário do In
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(["channel-sessions"], {
       data: conexoes.map((c) => ({
-        waha_session_name: null,
         display_name: null,
         phone_number: null,
         status: "WORKING",
