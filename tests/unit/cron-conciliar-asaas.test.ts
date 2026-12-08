@@ -25,9 +25,35 @@ const info = vi.fn();
 const warn = vi.fn();
 const error = vi.fn();
 
-vi.mock("@/lib/env", () => ({
-  env: { INTERNAL_CRON_SECRET: "segredo-da-conciliacao-asaas", INTERNAL_SECRET: "" },
+// O passo da Stripe (lib/billing/stripe/conciliar-instalacao.ts) roda DE VERDADE: sem chave fica desligado; os
+// casos da Stripe ligam a chave e trocam só o cliente HTTP (fetch) e o banco (rpc do admin).
+const ENV = vi.hoisted(() => ({
+  INTERNAL_CRON_SECRET: "segredo-da-conciliacao-asaas",
+  INTERNAL_SECRET: "",
+  STRIPE_PLANOS_ENABLED: false,
+  STRIPE_PLANOS_SECRET_KEY: "",
+  STRIPE_PLANOS_WEBHOOK_SECRET: "",
 }));
+vi.mock("@/lib/env", () => ({ env: ENV }));
+
+const auditar = vi.fn();
+let espiaoDoTimeout: { mockRestore: () => void } | undefined;
+vi.mock("@/lib/audit", () => ({ audit: (...a: unknown[]) => auditar(...a) }));
+
+/** O banco do passo da Stripe: dois contratos com o pedido de cancelamento pendente. */
+const rpc = vi.fn(async (nome: string, _args: unknown) => {
+  if (nome === "fn_billing_stripe_cancelamentos_pendentes") {
+    return {
+      data: [
+        { organization_id: "11111111-1111-4111-8111-111111111111", stripe_subscription_id: "sub_lenta1" },
+        { organization_id: "22222222-2222-4222-8222-222222222222", stripe_subscription_id: "sub_lenta2" },
+      ],
+      error: null,
+    };
+  }
+  if (nome === "fn_billing_stripe_registrar_falha_de_cancelamento") return { data: 1, error: null };
+  return { data: null, error: { code: "XX000" } };
+});
 
 vi.mock("@/lib/logger", () => ({
   logger: {
@@ -39,7 +65,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ marcador: "admin-client-fake" }),
+  createAdminClient: () => ({ marcador: "admin-client-fake", rpc: (nome: string, args: unknown) => rpc(nome, args) }),
 }));
 
 const CONFIG_FAKE = {
@@ -104,6 +130,13 @@ function chamar(segredo = SEGREDO): Promise<Response> {
 
 beforeEach(() => {
   conciliar.mockReset();
+  rpc.mockClear();
+  auditar.mockReset();
+  ENV.STRIPE_PLANOS_SECRET_KEY = "";
+  vi.unstubAllGlobals();
+  espiaoDoTimeout?.mockRestore();
+  espiaoDoTimeout = undefined;
+  vi.useRealTimers();
   info.mockReset();
   warn.mockReset();
   error.mockReset();
@@ -173,5 +206,78 @@ describe("GET /api/v1/cron/conciliar-asaas", () => {
     expect(corpo.error.message).toBe("Falha ao conciliar as cobranças do Asaas.");
     expect(corpo.error.message).not.toMatch(/relation fantasma/);
     expect(error).toHaveBeenCalledTimes(1);
+  });
+
+  it("sem a chave da Stripe: o passo não toca banco nem rede", async () => {
+    conciliar.mockResolvedValue(RESUMO_LIMPO);
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    expect((await chamar()).status).toBe(200);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(conciliar).toHaveBeenCalledTimes(1);
+  });
+
+  it("Stripe lenta: cada chamada leva no máximo 15 s, o passo para no orçamento dele (40 s) e o Asaas roda depois", async () => {
+    ENV.STRIPE_PLANOS_SECRET_KEY = "sk_test_conciliacao";
+    conciliar.mockResolvedValue(RESUMO_LIMPO);
+    // Três contratos pendentes nesta rodada (o padrão do banco falso tem dois).
+    rpc.mockImplementationOnce(async () => ({
+      data: [
+        { organization_id: "11111111-1111-4111-8111-111111111111", stripe_subscription_id: "sub_lenta1" },
+        { organization_id: "22222222-2222-4222-8222-222222222222", stripe_subscription_id: "sub_lenta2" },
+        { organization_id: "33333333-3333-4333-8333-333333333333", stripe_subscription_id: "sub_lenta3" },
+      ],
+      error: null,
+    }));
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-04T04:30:00Z") });
+    const inicio = Date.now();
+    // Cada GET levaria 30 s: a chamada dura o menor entre isso e o limite que o cliente pôs no sinal
+    // (AbortSignal.timeout), e cai por tempo esgotado.
+    const limites: number[] = [];
+    const timeoutReal = AbortSignal.timeout.bind(AbortSignal);
+    espiaoDoTimeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      limites.push(ms);
+      return timeoutReal(ms);
+    });
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => {
+      vi.setSystemTime(Date.now() + Math.min(30_000, limites.at(-1) ?? 30_000));
+      throw new DOMException("tempo esgotado", "TimeoutError");
+    });
+    vi.stubGlobal("fetch", fetch);
+
+    const res = await chamar();
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: unknown }).data).toEqual(RESUMO_LIMPO);
+    // 1ª e 2ª assinaturas: estouram o teto de 15 s e viram falha registrada; 3ª: começa com 10 s de prazo e é
+    // cortada pelo orçamento (sem registro); nenhuma 4ª chamada nem nova tentativa.
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(limites).toEqual([15_000, 15_000, 10_000]);
+    expect(Date.now() - inicio).toBeLessThanOrEqual(40_000);
+    expect(rpc.mock.calls.filter((c) => c[0] === "fn_billing_stripe_registrar_falha_de_cancelamento").map((c) => c[1])).toEqual([
+      { p_org: "11111111-1111-4111-8111-111111111111", p_sub: "sub_lenta1" },
+      { p_org: "22222222-2222-4222-8222-222222222222", p_sub: "sub_lenta2" },
+    ]);
+    expect(conciliar).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.find((c) => c[0] === "[conciliar-stripe] rodada com pendência")?.[1]).toMatchObject({
+      analisados: 3,
+      falhas: 2,
+      cortadoPeloTempo: true,
+    });
+  });
+
+  it("Stripe que lança (cliente HTTP quebrado) e banco que falha: o passo não derruba o Asaas", async () => {
+    ENV.STRIPE_PLANOS_SECRET_KEY = "sk_test_conciliacao";
+    conciliar.mockResolvedValue(RESUMO_LIMPO);
+    vi.stubGlobal("fetch", () => {
+      throw new TypeError("fetch quebrado");
+    });
+    rpc.mockImplementationOnce(async () => {
+      throw new Error("banco fora");
+    });
+    const res = await chamar();
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: unknown }).data).toEqual(RESUMO_LIMPO);
+    expect(conciliar).toHaveBeenCalledTimes(1);
   });
 });

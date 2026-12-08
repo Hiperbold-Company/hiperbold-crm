@@ -8,8 +8,6 @@ import { useRedesign } from "@/lib/redesign/contexto";
  * `[data-redesign="ligado"]`) a desenha como o protótipo v49. Desligada, o valor é
  * `undefined` e o React não escreve atributo nenhum: DOM idêntico ao de antes.
  *
- * `aviso-teste` (AvisoDeModoDeTeste) é anterior a este helper e segue marcando à mão.
- *
  * Este arquivo NUNCA importa `lib/redesign/chave.ts` (server-only).
  */
 export type PecaDaCampanha =

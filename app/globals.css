@@ -3516,7 +3516,11 @@
 
 /* ---- Onda 3: filtros numa linha que rola de lado, no computador -------- */
 @media (min-width: 64rem) {
+  /* `overflow-x: auto` zera o min-height automático do item flex: na Lista (a
+     tela tem altura fixa e a tabela não encolhe) a linha era espremida até
+     ~8px. `flex-shrink: 0` a mantém na altura do conteúdo. */
   [data-redesign="ligado"] [data-rd-pipeline="filtros"] {
+    flex-shrink: 0;
     flex-wrap: nowrap;
     overflow-x: auto;
     padding: 3px;
@@ -6011,8 +6015,14 @@
 
 /* Agenda (onda 7): topo do protótipo — título + resumo + "Novo agendamento",
    e a barra ‹ Hoje › período · "Toda a equipe" · Dia/Semana/Lista. */
+/* O topo leva `max-md:hidden` (no celular aparece AgendaNoCelular): o display daqui
+   só vale a partir de md, senão vence o utilitário e o topo dobra no celular. */
+@media (min-width: 768px) {
 [data-redesign="ligado"] [data-rd-agenda="topo"] {
   display: flex;
+}
+}
+[data-redesign="ligado"] [data-rd-agenda="topo"] {
   flex-direction: column;
   gap: 12px;
   margin: 0 -24px;
@@ -12548,6 +12558,12 @@
 }
 [data-redesign="ligado"] [data-rd-plataforma="tabela"] tbody [data-slot="table-row"]:last-child {
   border-bottom: 0;
+}
+/* Registro abaixo de um formulário da plataforma (/admin/email): mesma coluna de 56rem
+   do formulário de cima, alinhada à esquerda, em vez de uma largura própria centralizada. */
+[data-redesign="ligado"] [data-rd-plataforma="registro"] {
+  max-width: calc(56rem + 48px);
+  margin-inline: 0;
 }
 
 /* ── Selos de estado arredondados (listas e cabeçalho da empresa) ── */

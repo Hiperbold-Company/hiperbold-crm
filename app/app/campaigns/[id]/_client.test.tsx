@@ -1,11 +1,10 @@
 /**
  * O MODO DE TESTE DO NÚMERO NA TELA DA CAMPANHA.
  *
- * - Antes de "Iniciar envio": com `modo_de_teste` no payload, o aviso aparece
- *   com o nome do número (como a Central de Conexões o mostra) e a contagem.
- * - Depois do envio: a linha que falhou pelo modo de teste nomeia o número POR
- *   ONDE a pessoa saiu (com rodízio, pode não ser o principal) e dá o caminho.
- * - Sem `modo_de_teste`, nada aparece.
+ * - Campanha ignora o modo de teste do canal (decisão de 08/12/2026): não há
+ *   aviso antes de "Iniciar envio".
+ * - Linha antiga que falhou pelo modo de teste nomeia o número POR ONDE a
+ *   pessoa saiu (com rodízio, pode não ser o principal) e dá o caminho.
  * - A tela passa de "carregando" para "carregada" sem trocar a ordem dos hooks
  *   (o oficial derrubava a tela por chamar `useChannelSessions` depois do
  *   retorno de carregamento).
@@ -20,7 +19,6 @@ const EXTRA = "bbbbbbbb-0000-4000-8000-000000000002";
 
 const estado = vi.hoisted(() => ({
   carregando: false,
-  modoDeTeste: null as { vao_falhar: number } | null,
   extras: [] as string[],
   linhas: [] as Array<Record<string, unknown>>,
   imagem: null as string | null,
@@ -58,7 +56,6 @@ function campanha() {
     janela_fim_hora: null,
     teto_diario: null,
     teto_horario: null,
-    modo_de_teste: estado.modoDeTeste,
     media_storage_path: estado.imagem,
     media_mime: estado.imagem ? "image/jpeg" : null,
     media_filename: estado.imagem ? "foto.jpg" : null,
@@ -100,7 +97,6 @@ vi.mock("@/hooks/contacts/useContactList", () => ({
 
 afterEach(() => {
   estado.carregando = false;
-  estado.modoDeTeste = null;
   estado.extras = [];
   estado.linhas = [];
   estado.imagem = null;
@@ -131,21 +127,7 @@ function falhou(extra: Record<string, unknown>) {
 }
 
 describe("modo de teste do número na tela da campanha", () => {
-  it("avisa antes de iniciar, com o nome do número e a contagem", () => {
-    estado.modoDeTeste = { vao_falhar: 2 };
-    render(<DetalheDaCampanha id="c1" />);
-    const aviso = screen.getByTestId("aviso-modo-de-teste");
-    expect(aviso).toHaveTextContent("O número Vendas SP está em modo de teste: 2 destinatários desta campanha vão falhar.");
-  });
-
-  it("com rodízio, o aviso diz que a conta é do número principal", () => {
-    estado.modoDeTeste = { vao_falhar: 2 };
-    estado.extras = [EXTRA];
-    render(<DetalheDaCampanha id="c1" />);
-    expect(screen.getByTestId("aviso-modo-de-teste")).toHaveTextContent("O número principal Vendas SP");
-  });
-
-  it("sem modo de teste, não há aviso", () => {
+  it("não há aviso de modo de teste antes de iniciar", () => {
     render(<DetalheDaCampanha id="c1" />);
     expect(screen.queryByTestId("aviso-modo-de-teste")).toBeNull();
   });
@@ -169,10 +151,8 @@ describe("modo de teste do número na tela da campanha", () => {
     estado.carregando = true;
     const { rerender } = render(<DetalheDaCampanha id="c1" />);
     estado.carregando = false;
-    estado.modoDeTeste = { vao_falhar: 1 };
     rerender(<DetalheDaCampanha id="c1" />);
     expect(screen.getByText("Black Friday")).toBeInTheDocument();
-    expect(screen.getByTestId("aviso-modo-de-teste")).toHaveTextContent("1 destinatário desta campanha vai falhar.");
   });
 });
 

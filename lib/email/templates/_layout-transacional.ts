@@ -131,6 +131,21 @@ export function formatarReais(centavos: number): string {
     .replace(/\p{Zs}/gu, " ");
 }
 
+/** A moeda do valor do e-mail: Real (Asaas) ou dólar (planos pela Stripe, empresas dos EUA). */
+export type MoedaDoEmail = "BRL" | "USD";
+
+/**
+ * Centavos na moeda do pagamento: `R$ 1.049,00` (igual a `formatarReais`) ou `US$ 1,95`. O formato numérico é o
+ * de pt-BR nos dois casos, como as datas (`dd/mm/aaaa`): o símbolo é o que diz a moeda.
+ */
+export function formatarDinheiro(centavos: number, moeda: MoedaDoEmail = "BRL"): string {
+  if (moeda !== "USD") return formatarReais(centavos);
+  const valor = Number.isFinite(centavos) ? centavos / 100 : 0;
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD" })
+    .format(valor)
+    .replace(/\p{Zs}/gu, " ");
+}
+
 /** Inteiro com ponto de milhar: `500000` vira `500.000`. */
 export function formatarInteiro(n: number): string {
   return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 })

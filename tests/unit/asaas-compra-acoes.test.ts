@@ -25,6 +25,9 @@ let compraLigadaValor = true;
 let platformAdminScope: string | null = "full";
 let mfaPendente = false;
 let pixAtivo = true;
+/** 1130: o provedor que o servidor resolve (contrato primeiro, país depois); "erro" simula leitura que falha. */
+let provedorDaOrg: "asaas" | "stripe" | "erro" = "asaas";
+const provedoresLidos: string[] = [];
 
 const auditadas: Array<Record<string, unknown>> = [];
 const chamadasIniciar: Array<Record<string, unknown>> = [];
@@ -88,6 +91,13 @@ vi.mock("@/lib/billing/asaas/config", () => ({
   }),
   compraLigada: vi.fn(async () => compraLigadaValor),
 }));
+vi.mock("@/lib/billing/stripe/db-supabase", () => ({
+  provedorDaOrganizacao: vi.fn(async (_admin: unknown, org: string) => {
+    provedoresLidos.push(org);
+    if (provedorDaOrg === "erro") throw new Error("ler organizations.country: 500");
+    return { provedor: provedorDaOrg, pais: provedorDaOrg === "stripe" ? "US" : "BR", contrato: null };
+  }),
+}));
 vi.mock("@/lib/billing/asaas/pix", () => ({ pixDisponivel: vi.fn(async () => pixAtivo) }));
 vi.mock("@/lib/billing/asaas/compra", () => ({
   iniciarCompra: vi.fn(async (_deps: unknown, entrada: Record<string, unknown>) => {
@@ -102,6 +112,7 @@ vi.mock("@/lib/billing/asaas/compra", () => ({
 
 import { cancelarAssinatura, comprarPacote, iniciarAssinatura } from "@/app/actions/settings/compraDoPlano";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
+import { MENSAGEM_ASSINATURA_PELA_STRIPE } from "@/lib/billing/stripe/provedor";
 
 /** O cadastro completo de quem paga: obrigatório em toda compra (só o complemento é opcional). */
 const PAGADOR = {
@@ -148,6 +159,8 @@ beforeEach(() => {
   platformAdminScope = "full";
   mfaPendente = false;
   pixAtivo = true;
+  provedorDaOrg = "asaas";
+  provedoresLidos.length = 0;
   auditadas.length = 0;
   chamadasIniciar.length = 0;
   chamadasCancelar.length = 0;
@@ -557,5 +570,30 @@ describe("compraDoPlano: Pix só com chave Pix ativa na conta Asaas", () => {
     const r = await comprarPacote(ENTRADA_PACOTE);
     expect(r.tipo).not.toBe("erro");
     expect(chamadasIniciar.length).toBe(1);
+  });
+});
+
+describe("iniciarAssinatura: quem é da Stripe não assina pelo Asaas (1130, achado 1c)", () => {
+  it("provedor Stripe: recusa com a mensagem própria, sem chamar iniciarCompra nem auditar pedido", async () => {
+    provedorDaOrg = "stripe";
+    const r = await iniciarAssinatura(ENTRADA_ASSINATURA);
+    expect(r).toEqual({ tipo: "erro", mensagem: MENSAGEM_ASSINATURA_PELA_STRIPE });
+    expect(provedoresLidos).toEqual([ORG]);
+    expect(chamadasIniciar).toHaveLength(0);
+    expect(auditadas).toHaveLength(0);
+  });
+
+  it("leitura do provedor que falha: recusa, sem iniciarCompra", async () => {
+    provedorDaOrg = "erro";
+    const r = await iniciarAssinatura(ENTRADA_ASSINATURA);
+    expect(r.tipo).toBe("erro");
+    expect(chamadasIniciar).toHaveLength(0);
+  });
+
+  it("provedor Asaas: segue para iniciarCompra com a organização da sessão", async () => {
+    const r = await iniciarAssinatura(ENTRADA_ASSINATURA);
+    expect(r).toEqual({ tipo: "redirecionar", url: "https://sandbox.asaas.com/i/fake" });
+    expect(provedoresLidos).toEqual([ORG]);
+    expect(chamadasIniciar).toHaveLength(1);
   });
 });

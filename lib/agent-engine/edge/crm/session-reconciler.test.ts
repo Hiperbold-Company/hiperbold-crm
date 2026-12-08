@@ -81,7 +81,7 @@ interface LinhaPresa {
   group_chat_id: string | null;
 }
 
-function bancoComFila(fila: LinhaPresa[]) {
+function bancoComFila(fila: LinhaPresa[], metadataDoCanal: unknown = {}) {
   const consultas: string[] = [];
   const query = vi.fn(async (sql: string) => {
     consultas.push(sql);
@@ -92,7 +92,7 @@ function bancoComFila(fila: LinhaPresa[]) {
       return { rows: fila.filter((l) => vocabulario.includes(l.sent_via)).map((l) => ({ ...l })) };
     }
     if (/select\s+s\.metadata/i.test(sql)) {
-      return { rows: fila.length === 0 ? [] : [{ metadata: {}, phone_number: "+5531999998888", operante: true }] };
+      return { rows: fila.length === 0 ? [] : [{ metadata: metadataDoCanal, phone_number: "+5531999998888", operante: true }] };
     }
     return { rows: [] };
   });
@@ -258,5 +258,47 @@ describe("redrive × ficha com telefone extra (Spec 31 B1)", () => {
     expect(consultas.some((s) => /from contact_phones[\s\S]*organization_id = \$1/i.test(s))).toBe(true);
     // Sabotagem: deixar `chatIdOf` sem o `ultimoRecebido` manda o reenvio para o
     // principal (5527999998888@c.us) e deixa este teste vermelho.
+  });
+});
+
+describe("resgate da fila — modo de teste do canal só barra IA e chave da organização", () => {
+  const MODO_DE_TESTE = { ai_gate: "allowlist", ai_gate_mode: "pre_go_live", ai_test_phone_numbers: [] };
+  const linha = (sentVia: string): LinhaPresa => ({
+    id: `m-${sentVia}`,
+    organization_id: "org-1",
+    conversation_id: "conversa-1",
+    body: "Olá!",
+    sent_via: sentVia,
+    waha_session_name: "default",
+    wa_identity: null,
+    wa_lid: null,
+    phone_number: "+5531999998888",
+    is_group: false,
+    group_chat_id: null,
+  });
+  const cfg = {
+    wahaBaseUrl: "http://127.0.0.1:9999",
+    wahaApiKey: "test-key",
+    intervalMs: 1,
+    redriveMinAgeMs: 0,
+    redriveBatchSize: 10,
+    redriveSpacingMs: 0,
+  };
+
+  it("automação fora da lista de teste ainda sai", async () => {
+    const send = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ id: { id: "3EB0AAAA" } }), { status: 200 }));
+    const { query } = bancoComFila([linha("automation")], MODO_DE_TESTE);
+    expect(await redriveQueued({ query } as unknown as pg.Pool, cfg, createLogger())).toBe(1);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["ai", "system"])("%s fora da lista de teste falha por pre_go_live e nada sai", async (sentVia) => {
+    const send = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    const { query } = bancoComFila([linha(sentVia)], MODO_DE_TESTE);
+    expect(await redriveQueued({ query } as unknown as pg.Pool, cfg, createLogger())).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+    expect(query.mock.calls.some(([sql]) => /error_code = 'pre_go_live'/.test(String(sql)))).toBe(true);
   });
 });

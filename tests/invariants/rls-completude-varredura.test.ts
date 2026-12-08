@@ -490,6 +490,23 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "NULLABLE e SEM chave estrangeira (de propósito: o roteamento do " +
       "webhook pode não achar organização nenhuma), mas o mesmo deny-all vale.",
   },
+  // ─── billing_stripe_clientes e billing_stripe_eventos (migration 1130, fork Hiperbold, D-253) ───
+  //
+  // Stripe dos planos para empresas dos EUA: mesmo deny-all de billing_customers (RLS ligada, zero
+  // policy, nada para anon/authenticated, service_role só SELECT; escrita só por função).
+  {
+    tabela: "billing_stripe_clientes",
+    razao:
+      "tests/invariants/planos-stripe.test.ts (fork Hiperbold, 1130): `anon` e `authenticated` " +
+      "barrados por `permission denied`, `service_role` só com SELECT, e a organização do metadata " +
+      "do webhook conferida contra o customer gravado aqui (caso de isolamento entre duas organizações).",
+  },
+  {
+    tabela: "billing_stripe_eventos",
+    razao:
+      "tests/invariants/planos-stripe.test.ts (fork Hiperbold, 1130): mesmo describe.each da linha " +
+      "acima. organization_id NULLABLE (evento que não casou com organização nenhuma), mesmo deny-all.",
+  },
   // ─── billing_avisos_de_renovacao (migration 0946, fork Hiperbold, D-177 parte 2) ───
   //
   // Mesmo desenho deny-all das tabelas de billing acima: RLS ligada, ZERO policy, privilégio NENHUM

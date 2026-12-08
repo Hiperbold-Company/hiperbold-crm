@@ -13,10 +13,11 @@ import { traduzir } from "@/lib/i18n/dicionario";
 
 import {
   formatarData,
-  formatarReais,
+  formatarDinheiro,
   montarEmailTransacional,
   paraAssunto,
   preencher,
+  type MoedaDoEmail,
   type OpcoesBaseDoEmail,
 } from "./_layout-transacional";
 
@@ -31,6 +32,8 @@ export interface PagamentoNaoAprovadoEmailOptions extends OpcoesBaseDoEmail {
   plano: string;
   /** Centavos. */
   valor: number;
+  /** A moeda do valor; ausente é Real. */
+  moeda?: MoedaDoEmail;
   /** ISO. Até quando o acesso continua. Ausente em quem nunca pagou: não há período pago a prometer. */
   acessoAte?: string;
   /** A cobrança foi cancelada pelo CRM: o botão leva aos Planos para assinar de novo (quem já pagava: "precisa ser renovada"). */
@@ -60,7 +63,7 @@ function emailDaRegua(
   opts: PagamentoNaoAprovadoEmailOptions & { marco: MarcoDaRegua; venceEm: string; limite: LimiteDaRegua; limiteEm: string },
 ): { subject: string; html: string; text: string } {
   const { idioma, marca } = opts;
-  const valor = formatarReais(opts.valor);
+  const valor = formatarDinheiro(opts.valor, opts.moeda);
   const vence = formatarData(opts.venceEm);
   const suspensao = opts.limite === "suspensao";
   const limite = formatarData(opts.limiteEm);
@@ -116,7 +119,7 @@ export function buildPagamentoNaoAprovadoEmail(opts: PagamentoNaoAprovadoEmailOp
   }
 
   const { idioma, marca } = opts;
-  const valor = formatarReais(opts.valor);
+  const valor = formatarDinheiro(opts.valor, opts.moeda);
   const data = opts.acessoAte ? formatarData(opts.acessoAte) : null;
 
   const nuncaPagou = opts.nuncaPagou === true;

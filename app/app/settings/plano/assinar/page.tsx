@@ -35,8 +35,12 @@ import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
+import { provedorDaOrganizacao } from "@/lib/billing/stripe/db-supabase";
+
 import { dadosDaCompraDePlano } from "./_dados";
+import { dadosDaAssinaturaPelaStripe } from "./_dados-stripe";
 import { AssinarOuComprarClient } from "./_client";
+import { AssinarPelaStripeClient } from "./_stripe-client";
 
 export const metadata = { title: "Assinar" };
 export const dynamic = "force-dynamic";
@@ -61,6 +65,23 @@ export default async function AssinarPage() {
   }
 
   const admin = createAdminClient();
+
+  // D-253: o contrato decide primeiro (assinatura viva fica no gateway dela); sem assinatura viva, empresa dos
+  // EUA assina pela Stripe (USD, sem CPF/CNPJ) e o resto segue no Asaas abaixo. Leitura que falha degrada para a
+  // tela do Asaas; a ação de compra relê e recusa quem é da Stripe.
+  const provedor = await provedorDaOrganizacao(admin, activeOrg.orgId)
+    .then((p) => p.provedor)
+    .catch((err: unknown) => {
+      logger.warn("assinar: leitura do provedor falhou, segue no Asaas", {
+        orgId: activeOrg.orgId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return "asaas" as const;
+    });
+  if (provedor === "stripe") {
+    const dadosStripe = await dadosDaAssinaturaPelaStripe(admin, activeOrg.orgId, logger);
+    return <AssinarPelaStripeClient {...dadosStripe} />;
+  }
 
   let habilitado = false;
   let erroConfiguracao = false;

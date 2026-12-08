@@ -101,6 +101,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { assinaturaCancelada, estadoDoReembolso, type EstadoDoReembolso } from "@/lib/billing/reembolso/regras";
 import { pagamentosReembolsaveis } from "@/lib/billing/reembolso/elegiveis";
 import { BotaoCancelarAssinatura } from "./_botao-cancelar-assinatura";
+import { BotaoPortalStripe } from "./_botao-portal-stripe";
+import { type ProvedorDosPlanos } from "@/lib/billing/stripe/provedor";
+import { estadoStripeDoContrato, provedorDaOrganizacao } from "@/lib/billing/stripe/db-supabase";
 import { BotaoSolicitarReembolso } from "./_botao-solicitar-reembolso";
 import { parcelasDoPlanoSemRenovacao, podeCancelarAssinatura } from "./_logica-compra";
 import {
@@ -227,6 +230,12 @@ export default async function PlanoEUsoPage() {
   // instalação para quem nunca vai ver o cartão, então só roda quando faz
   // sentido.
   const souAdminDaOrganizacao = ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin;
+  // D-253: empresa dos EUA assina pela Stripe; o cartão da Stripe (Assinar e Gerenciar pagamento) troca as
+  // ações do Asaas. Uma assinatura do Asaas ainda viva (empresa que mudou de país) segue com o cartão dele.
+  // Leitura do país que falha degrada para o Asaas (a tela de antes), como as demais leituras desta página.
+  const provedor = souAdminDaOrganizacao ? await provedorParaATela(admin, activeOrg.orgId) : "asaas";
+  const contratoStripe =
+    provedor === "stripe" ? await estadoStripeDoContrato(admin, activeOrg.orgId).catch(() => null) : null;
   const [chavesAsaas, asaasOrg] = souAdminDaOrganizacao
     ? await Promise.all([estadoDasChavesAsaas(admin, logger), asaasDaOrganizacao(admin, activeOrg.orgId, logger)])
     : [null, null];
@@ -365,7 +374,25 @@ export default async function PlanoEUsoPage() {
 
       <CartaoDaAssinatura ra={ra} assinatura={assinatura} t={t} tagDoIdioma={tagDoIdioma} />
 
-      {souAdminDaOrganizacao && chavesAsaas && asaasOrg && !asaasOrg.leituraFalhou && (
+      {provedor === "stripe" && (
+        <Card data-testid="assinatura-pela-stripe" data-rd-ajustes={ra("cartao-do-plano")}>
+          <CardHeader>
+            <CardTitle>{t("Assinatura e pagamento")}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {contratoStripe?.stripeSubscriptionId && !contratoStripe.stripeEncerradaEm ? (
+              <BotaoPortalStripe />
+            ) : (
+              <Button asChild variant="outline" size="sm">
+                <Link href="/app/settings/plano/assinar#planos">{t("Assinar um plano")}</Link>
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {souAdminDaOrganizacao && chavesAsaas && asaasOrg && !asaasOrg.leituraFalhou &&
+        (provedor === "asaas" || asaasOrg.assinatura !== null) && (
         <CartaoDeAssinaturaEPagamento
           ra={ra}
           chaves={chavesAsaas}
@@ -1105,4 +1132,23 @@ function ExtratoPorAgente({
       </Table>
     </div>
   );
+}
+
+/**
+ * O contrato e, sem assinatura viva, o país decidem o provedor (D-253); leitura que falha degrada para o
+ * Asaas, a tela de antes. Só a TELA degrada: as ações (compra do Asaas, rotas da Stripe) releem e recusam.
+ */
+async function provedorParaATela(
+  admin: ReturnType<typeof createAdminClient>,
+  orgId: string,
+): Promise<ProvedorDosPlanos> {
+  try {
+    return (await provedorDaOrganizacao(admin, orgId)).provedor;
+  } catch (err) {
+    logger.warn("plano: leitura do país falhou, segue no Asaas", {
+      orgId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return "asaas";
+  }
 }

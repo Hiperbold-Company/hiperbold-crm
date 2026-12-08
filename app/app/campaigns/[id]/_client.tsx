@@ -42,7 +42,6 @@ import { ArrowBendUpLeft } from "@/lib/ui/icons";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { TEXTO_DA_EXCLUSAO } from "@/lib/campanhas/tipos";
 
-import { AvisoDeModoDeTeste } from "../_components/AvisoDeModoDeTeste";
 import { IntervaloDaCampanha, type ValoresDoIntervalo } from "../_components/IntervaloDaCampanha";
 import { TipoDaCampanha, tipoDoProvider } from "../_components/TipoDaCampanha";
 import { ModeloDaCampanhaNoDetalhe } from "../_components/ModeloDaCampanhaNoDetalhe";
@@ -95,7 +94,6 @@ export function DetalheDaCampanha({ id }: { id: string }) {
     const canal = (canais.data ?? []).find((x) => x.id === id);
     return canal ? channelLabel(canal, t) : id.slice(0, 8);
   };
-  const comRodizio = (c.channel_session_ids ?? []).length > 0;
 
   // As ações que cabem NO ESTADO — a mesma tabela da máquina de estados do
   // servidor, que é quem recusa de verdade. Aqui é só para não oferecer o
@@ -171,18 +169,6 @@ export function DetalheDaCampanha({ id }: { id: string }) {
         </div>
       </header>
 
-      {/* O aviso do modo de teste fica ao lado dos botões, não depois do clique:
-          quem vai apertar "Iniciar envio" precisa saber ANTES quantos vão falhar. */}
-      {c.modo_de_teste && (
-        <AvisoDeModoDeTeste
-          numero={nomeDoNumero(null)}
-          vaoFalhar={c.modo_de_teste.vao_falhar}
-          maisDe={c.modo_de_teste.mais_de === true}
-          naoConferido={c.modo_de_teste.nao_conferido === true}
-          comRodizio={comRodizio}
-        />
-      )}
-
       {confirmando && (
         <Card className="space-y-3 border-warning-fg p-4">
           <p className="text-sm">
@@ -218,11 +204,6 @@ export function DetalheDaCampanha({ id }: { id: string }) {
 
       {testando && (
         <TesteDaCampanha
-          numero={nomeDoNumero(null)}
-          vaoFalhar={c.modo_de_teste?.vao_falhar ?? 0}
-          maisDe={c.modo_de_teste?.mais_de === true}
-          naoConferido={c.modo_de_teste?.nao_conferido === true}
-          comRodizio={comRodizio}
           onCancelar={() => setTestando(false)}
           onEnviar={(contactId) => {
             acao.mutate({ acao: "testar", corpo: { contact_id: contactId } });
@@ -381,24 +362,10 @@ export function DetalheDaCampanha({ id }: { id: string }) {
  * contato do CRM. Número digitado à mão criaria cadastro fantasma a cada teste.
  */
 function TesteDaCampanha({
-  numero,
-  vaoFalhar,
-  maisDe,
-  naoConferido,
-  comRodizio,
   onCancelar,
   onEnviar,
   enviando,
 }: {
-  /** O nome do número principal, para o aviso do modo de teste. */
-  numero: string;
-  /** Quantos destinatários da fila vão falhar; `0` = sem aviso (salvo `naoConferido`). */
-  vaoFalhar: number;
-  /** A conta parou no teto: a frase diz "mais de". */
-  maisDe: boolean;
-  /** O servidor não conferiu a fila inteira: aviso sem número. */
-  naoConferido: boolean;
-  comRodizio: boolean;
   onCancelar: () => void;
   onEnviar: (contactId: string) => void;
   enviando: boolean;
@@ -416,16 +383,6 @@ function TesteDaCampanha({
           "Sai pelo mesmo número e com o mesmo texto do envio real — inclusive o horário da saudação. Não entra nos números da campanha.",
         )}
       </p>
-      {/* "Enviar teste" também passa pela trava: o contato do teste precisa
-          estar na lista de teste do número, e o aviso diz quantos da fila vão
-          falhar quando a campanha começar. */}
-      <AvisoDeModoDeTeste
-        numero={numero}
-        vaoFalhar={vaoFalhar}
-        maisDe={maisDe}
-        naoConferido={naoConferido}
-        comRodizio={comRodizio}
-      />
       <Input
         value={busca}
         onChange={(e) => setBusca(e.target.value)}

@@ -6,12 +6,13 @@ import { traduzir } from "@/lib/i18n/dicionario";
 
 import {
   formatarData,
-  formatarReais,
+  formatarDinheiro,
   montarEmailTransacional,
   paraAssunto,
   preencher,
   rotuloDaForma,
   type FormaDePagamento,
+  type MoedaDoEmail,
   type OpcoesBaseDoEmail,
 } from "./_layout-transacional";
 
@@ -20,6 +21,8 @@ export const ID_DO_EMAIL = "COB-03";
 export interface ReciboDePagamentoEmailOptions extends OpcoesBaseDoEmail {
   /** Centavos. */
   valor: number;
+  /** A moeda do valor; ausente é Real. */
+  moeda?: MoedaDoEmail;
   /** ISO. Quando o pagamento foi recebido. */
   pagoEm: string;
   plano: string;
@@ -37,7 +40,7 @@ export function buildReciboDePagamentoEmail(opts: ReciboDePagamentoEmailOptions)
   text: string;
 } {
   const { idioma, marca } = opts;
-  const valor = formatarReais(opts.valor);
+  const valor = formatarDinheiro(opts.valor, opts.moeda);
   const pagoEm = formatarData(opts.pagoEm);
   const periodo = preencher(traduzir("{inicio} a {fim}", idioma), {
     inicio: formatarData(opts.periodoInicio),

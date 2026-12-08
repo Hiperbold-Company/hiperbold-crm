@@ -19,11 +19,19 @@
  *   `leitura_invalida` sem tocar o estado.
  */
 
-import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
 import { logger } from "@/lib/logger";
+import {
+  assinaturaStripeValida,
+  emFormulario,
+  modoDaChaveStripe as modoDaChaveComum,
+  STRIPE_API_BASE,
+  STRIPE_VERSION,
+  TOLERANCIA_DO_WEBHOOK_S,
+} from "@/lib/stripe/comum";
 
 import {
   ErroDoProvedor,
@@ -35,7 +43,9 @@ import {
   type WebhookPreparado,
 } from "./contrato";
 
-export const STRIPE_API_BASE = "https://api.stripe.com/v1";
+// Genéricos da Stripe moram em `lib/stripe/comum.ts` (também servem aos planos da
+// Hiperbold para os EUA); reexportados aqui com os mesmos nomes.
+export { emFormulario, STRIPE_API_BASE, STRIPE_VERSION, TOLERANCIA_DO_WEBHOOK_S };
 
 /**
  * A versão da API fixada. Sem o header, a Stripe responde na versão da CONTA,
@@ -54,7 +64,7 @@ export const STRIPE_API_BASE = "https://api.stripe.com/v1";
  * prova contra a conta de teste: essa prova é scripts/smoke-stripe.ts (fora do
  * CI), que roda na STRIPE_VERSION daqui — trocar a constante e rodá-lo.
  */
-export const STRIPE_VERSION = "2026-08-26.dahlia";
+// (constante em lib/stripe/comum.ts)
 
 /**
  * Marca o que ESTA instalação criou na conta (endpoint e portal), para achar de
@@ -73,7 +83,6 @@ const TENTATIVAS = 3;
 const ESPERA_MAXIMA_MS = 5_000;
 const TEMPO_LIMITE_MS = 20_000;
 const CODIGOS_DE_TRAVA = new Set(["lock_timeout", "idempotency_key_in_use"]);
-const PREFIXO_DA_CHAVE = /^(?:sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/;
 const HOSTS_DE_LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 export interface DependenciasDaStripe {
@@ -103,9 +112,7 @@ export const EVENTOS_DO_WEBHOOK_STRIPE = [
 
 /** `teste`/`producao` pelo prefixo; `null` = não é chave secreta nem restrita (inclusive `pk_`). */
 export function modoDaChaveStripe(chave: string): Modo | null {
-  const m = PREFIXO_DA_CHAVE.exec(chave);
-  if (!m) return null;
-  return m[1] === "live" ? "producao" : "teste";
+  return modoDaChaveComum(chave);
 }
 
 function baseAceita(base: string): boolean {
@@ -113,25 +120,6 @@ function baseAceita(base: string): boolean {
   if (!URL.canParse(base)) return false;
   const u = new URL(base);
   return (u.protocol === "http:" || u.protocol === "https:") && HOSTS_DE_LOOPBACK.has(u.hostname);
-}
-
-/** Corpo `application/x-www-form-urlencoded` no formato aninhado da Stripe (`a[b][0][c]=v`). */
-export function emFormulario(dados: Record<string, unknown>): string {
-  const params = new URLSearchParams();
-  const por = (chave: string, valor: unknown): void => {
-    if (valor === undefined || valor === null) return;
-    if (Array.isArray(valor)) {
-      valor.forEach((item, i) => por(`${chave}[${i}]`, item));
-      return;
-    }
-    if (typeof valor === "object") {
-      for (const [k, v] of Object.entries(valor)) por(`${chave}[${k}]`, v);
-      return;
-    }
-    params.append(chave, String(valor));
-  };
-  for (const [k, v] of Object.entries(dados)) por(k, v);
-  return params.toString();
 }
 
 const corpoDeErro = z.object({ error: z.object({ code: z.string().optional(), type: z.string().optional() }) });
@@ -239,9 +227,6 @@ function precoRecorrente(plano: PlanoParaProvedor, produto: string) {
   };
 }
 
-/** Janela da assinatura, nos DOIS sentidos: o relógio da VPS pode estar atrás da Stripe. */
-export const TOLERANCIA_DO_WEBHOOK_S = 300;
-
 const eventoDaStripe = z.object({
   id: z.string().startsWith("evt_"),
   type: z.string().min(1),
@@ -263,24 +248,7 @@ export function verificarWebhookStripe(
   segredo: string,
   agora: Date,
 ): SinalDoWebhook | null {
-  const cabecalho = headers.get("stripe-signature");
-  if (!cabecalho || !segredo) return null;
-  let t: number | null = null;
-  const assinaturas: Buffer[] = [];
-  for (const parte of cabecalho.split(",")) {
-    const i = parte.indexOf("=");
-    if (i <= 0) continue;
-    const nome = parte.slice(0, i).trim();
-    const valor = parte.slice(i + 1).trim();
-    if (nome === "t" && /^\d{1,12}$/.test(valor)) t = Number(valor);
-    else if (nome === "v1" && /^[0-9a-f]{64}$/.test(valor)) assinaturas.push(Buffer.from(valor, "hex"));
-  }
-  if (t === null || assinaturas.length === 0) return null;
-  // Falha fechada: com `agora` inválido (NaN) a comparação `>` daria false e pularia a janela.
-  if (!(Math.abs(agora.getTime() / 1000 - t) <= TOLERANCIA_DO_WEBHOOK_S)) return null;
-  const esperada = createHmac("sha256", segredo).update(`${t}.${corpoCru}`, "utf8").digest();
-  // Todas comparadas, sem atalho; o tamanho (32 bytes) já foi garantido pelo regex.
-  if (!assinaturas.map((a) => timingSafeEqual(a, esperada)).includes(true)) return null;
+  if (!assinaturaStripeValida(corpoCru, headers.get("stripe-signature"), segredo, agora)) return null;
   return lerEvento(corpoCru);
 }
 

@@ -33,6 +33,7 @@ import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { cn } from "@/lib/utils";
 import { randomId } from "@/lib/random-id";
+import { useMarcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 
 import type { PlanoParaVenda } from "@/lib/billing/asaas/leitura";
@@ -89,10 +90,11 @@ export function AssinarOuComprarClient({
 }) {
   const t = useT();
   const nadaAVenda = planos.length === 0 && pacotes.length === 0;
+  const rd = useMarcaDasConfiguracoes();
 
   return (
     <div className="flex h-full flex-col gap-8 overflow-y-auto p-6">
-      <header className="space-y-1">
+      <header data-rd-configuracoes={rd("cabecalho")} className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">{t("Assinar ou comprar")}</h1>
         <LinkDeAjudaDaTela />
       </header>

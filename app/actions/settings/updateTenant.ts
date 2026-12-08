@@ -6,7 +6,8 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { atualizarDadosDaEmpresa } from "@/lib/organizacao/configuracao";
+import { atualizarDadosDaEmpresa, ERRO_PAIS_COM_ASSINATURA_VIVA } from "@/lib/organizacao/configuracao";
+import { MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
 import { tenantSchema, type TenantInput } from "@/lib/schemas/settings";
 import { loadAuthUser, mfaEmDivida, resolveActiveOrg } from "@/lib/auth/server";
 import { podeAdministrarEmpresa } from "@/lib/auth/pode-administrar-empresa";
@@ -68,6 +69,9 @@ export async function updateTenant(input: TenantInput): Promise<UpdateTenantResu
   if (!gravado.ok) {
     if (gravado.error === "cnpj_em_uso") {
       return { ok: false, error: "Este CNPJ já pertence a outra organização." };
+    }
+    if (gravado.error === ERRO_PAIS_COM_ASSINATURA_VIVA) {
+      return { ok: false, error: MENSAGEM_PAIS_COM_ASSINATURA_VIVA };
     }
     return gravado;
   }

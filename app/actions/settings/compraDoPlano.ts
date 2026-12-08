@@ -91,6 +91,8 @@ import {
   type ResultadoSimularCupom,
 } from "@/lib/billing/asaas/cupom";
 import { dbCompraSupabase } from "@/lib/billing/asaas/db-compra-supabase";
+import { provedorDaOrganizacao } from "@/lib/billing/stripe/db-supabase";
+import { MENSAGEM_ASSINATURA_PELA_STRIPE } from "@/lib/billing/stripe/provedor";
 import { MOTIVOS_DE_CANCELAMENTO, TAMANHO_MAXIMO_DO_DETALHE } from "@/lib/billing/reembolso/motivos";
 import { pixDisponivel } from "@/lib/billing/asaas/pix";
 import { MENSAGEM_PIX_INDISPONIVEL } from "@/lib/billing/asaas/pix-mensagem";
@@ -120,6 +122,7 @@ const MENSAGEM_CANCELAMENTO_DESLIGADO =
 const MENSAGEM_ERRO_CONFIGURACAO =
   "Não foi possível concluir a operação agora. Tente novamente em instantes ou fale com o suporte.";
 const MENSAGEM_MFA = "Confirme a verificação em duas etapas.";
+const MENSAGEM_TENTE_DE_NOVO_EM_INSTANTES = "Não foi possível concluir a compra agora. Tente novamente em instantes.";
 const MENSAGEM_MOTIVO_DO_CANCELAMENTO = "Diga por que está cancelando para continuar.";
 const MENSAGEM_TERMOS_NAO_ACEITOS = "Aceite os Termos de Uso para continuar.";
 const MENSAGEM_SEM_PERMISSAO_TROCAR_PAGAMENTO =
@@ -423,6 +426,21 @@ export async function iniciarAssinatura(input: {
   if (!(await compraLigada(admin, config.habilitado))) {
     return { tipo: "erro", mensagem: MENSAGEM_COMPRA_DESLIGADA };
   }
+
+  // 1130 (D-253): quem é da Stripe (assinatura da Stripe viva no contrato ou, sem assinatura viva, país US) não
+  // assina pelo Asaas: seriam duas assinaturas cobrando. Leitura que falha recusa. `iniciarCompra` confere de
+  // novo e o gatilho de billing_orders recusa no banco.
+  let provedor: "asaas" | "stripe";
+  try {
+    provedor = (await provedorDaOrganizacao(admin, auth.orgId)).provedor;
+  } catch (err) {
+    logger.error("asaas_assinatura_ler_provedor_falhou", {
+      org: auth.orgId,
+      erro: (err instanceof Error ? err.message : "desconhecido").slice(0, 120),
+    });
+    return { tipo: "erro", mensagem: MENSAGEM_TENTE_DE_NOVO_EM_INSTANTES };
+  }
+  if (provedor === "stripe") return { tipo: "erro", mensagem: MENSAGEM_ASSINATURA_PELA_STRIPE };
 
   // Conta Asaas sem chave Pix ativa: o POST do Pix falharia. Recusa ANTES de criar pedido ou chamar o Asaas.
   if (parsed.data.metodo === "PIX" && !(await pixDisponivel())) {

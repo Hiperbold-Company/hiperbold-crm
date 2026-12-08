@@ -67,6 +67,8 @@ const data = z.string().min(1).max(40);
 const centavos = z.number().int().nonnegative();
 const dataCivil = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const ciclo = z.enum(["monthly", "semiannual", "yearly"]);
+/** A moeda do valor: ausente (as linhas do Asaas e as antigas da fila) é Real; os planos pela Stripe gravam `USD`. */
+const moeda = z.enum(["BRL", "USD"]).optional();
 const forma = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("cartao") }),
   z.object({ tipo: z.literal("pix") }),
@@ -91,6 +93,7 @@ export const DADOS_DO_EMAIL = {
     periodoInicio: data,
     periodoFim: data,
     forma,
+    moeda,
   }),
   "COB-04": z.object({ plano: texto, valor: centavos, cobrancaEm: data, dias: z.number().int().min(1).max(30) }),
   "COB-05": z.object({
@@ -113,6 +116,7 @@ export const DADOS_DO_EMAIL = {
     venceEm: dataCivil.optional(),
     limite: z.enum(["suspensao", "remocao"]).optional(),
     limiteEm: dataCivil.optional(),
+    moeda,
   }),
   "COB-06": z.object({}),
   "COB-07": z.object({ plano: texto, acessoAte: data }),
@@ -121,6 +125,7 @@ export const DADOS_DO_EMAIL = {
     /** O nome do plano, ou `null` quando o estorno é de um pacote de tokens. */
     plano: texto.nullable(),
     estornadoEm: data,
+    moeda,
   }),
   "COB-09": z.object({ tokens: z.number().int().positive(), valorPago: centavos }),
   /** O cliente pediu reembolso (ao cliente): o pedido chegou, a equipe responde em até 3 dias úteis. */
@@ -211,6 +216,7 @@ export function montarEmailDeConta(emailId: string, dados: unknown, ctx: Context
         periodoInicio: d.periodoInicio,
         periodoFim: d.periodoFim,
         formaDePagamento: d.forma,
+        moeda: d.moeda,
       });
     }
     case "COB-04": {
@@ -243,6 +249,7 @@ export function montarEmailDeConta(emailId: string, dados: unknown, ctx: Context
         venceEm: d.venceEm,
         limite: d.limite,
         limiteEm: d.limiteEm,
+        moeda: d.moeda,
       });
     }
     case "COB-06": {
@@ -264,6 +271,7 @@ export function montarEmailDeConta(emailId: string, dados: unknown, ctx: Context
         valor: d.valor,
         plano: d.plano ?? traduzir("Pacote de tokens", ctx.idioma),
         estornadoEm: d.estornadoEm,
+        moeda: d.moeda,
       });
     }
     case "COB-09": {

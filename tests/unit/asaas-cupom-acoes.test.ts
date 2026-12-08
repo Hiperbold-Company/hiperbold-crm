@@ -51,6 +51,10 @@ vi.mock("@/lib/billing/asaas/db-compra-supabase", () => ({
     }),
   })),
 }));
+// 1130: o provedor dos planos (contrato primeiro, país depois) é coberto em asaas-compra-acoes.test.ts; aqui é Asaas.
+vi.mock("@/lib/billing/stripe/db-supabase", () => ({
+  provedorDaOrganizacao: vi.fn(async () => ({ provedor: "asaas", pais: "BR", contrato: null })),
+}));
 vi.mock("@/lib/billing/asaas/cliente", () => ({ criarClienteAsaas: vi.fn(() => ({ marca: "asaas-falso" })) }));
 vi.mock("@/lib/billing/asaas/config", () => ({
   configDoAsaas: vi.fn(() => ({

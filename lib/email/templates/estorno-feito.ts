@@ -5,10 +5,11 @@ import { traduzir } from "@/lib/i18n/dicionario";
 
 import {
   formatarData,
-  formatarReais,
+  formatarDinheiro,
   montarEmailTransacional,
   paraAssunto,
   preencher,
+  type MoedaDoEmail,
   type OpcoesBaseDoEmail,
 } from "./_layout-transacional";
 
@@ -17,6 +18,8 @@ export const ID_DO_EMAIL = "COB-08";
 export interface EstornoFeitoEmailOptions extends OpcoesBaseDoEmail {
   /** Centavos. */
   valor: number;
+  /** A moeda do valor; ausente é Real. */
+  moeda?: MoedaDoEmail;
   plano: string;
   /** ISO. Quando o estorno foi feito. */
   estornadoEm: string;
@@ -28,7 +31,7 @@ export function buildEstornoFeitoEmail(opts: EstornoFeitoEmailOptions): {
   text: string;
 } {
   const { idioma, marca } = opts;
-  const valor = formatarReais(opts.valor);
+  const valor = formatarDinheiro(opts.valor, opts.moeda);
 
   const titulo = preencher(traduzir("Estorno de {valor} feito", idioma), { valor });
   const texto = preencher(

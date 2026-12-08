@@ -32,6 +32,8 @@ import "server-only";
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { provedorDaOrganizacao } from "@/lib/billing/stripe/db-supabase";
+
 import type { AmbienteAsaas } from "./config";
 import type { DbSimulacaoDeCupom, SimulacaoBruta } from "./cupom";
 import type {
@@ -160,7 +162,7 @@ function paraPedidoLinha(
  */
 export function dbCompraSupabase(
   admin: SupabaseClient,
-): DbCompra & Required<Pick<DbCompra, "listarPedidosDeAssinaturaVencidos">> & DbSimulacaoDeCupom {
+): DbCompra & Required<Pick<DbCompra, "listarPedidosDeAssinaturaVencidos" | "lerProvedorDosPlanos">> & DbSimulacaoDeCupom {
   return {
     async criarPedido(args) {
       const { data, error } = await admin.rpc("fn_billing_criar_pedido" as never, {
@@ -264,6 +266,13 @@ export function dbCompraSupabase(
       return { data: { jaRegistrado: d?.ja_registrado ?? false }, error: null };
     },
 
+    async lerProvedorDosPlanos(org) {
+      try {
+        return { data: (await provedorDaOrganizacao(admin, org)).provedor, error: null };
+      } catch (err) {
+        return { data: null, error: { code: "leitura_do_provedor", message: err instanceof Error ? err.message : String(err) } };
+      }
+    },
     async listarPedidosDeAssinaturaVencidos(org, ambiente) {
       const { data, error } = await admin
         .from("billing_orders")
