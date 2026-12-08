@@ -66,6 +66,7 @@ const SEM_FILTRO: Record<string, string> = {
   "contact-phones": "só consulta o transporte para achar o telefone; nenhuma mensagem ao cliente",
   "contact-proposals-watcher": "só expira propostas de dado vencidas; escrita interna",
   "data-retention": "retenção e expurgo: obrigação, nunca bloqueada (spec §1.3)",
+  "demandas-fecha-sozinha": "filtra no SQL: fn_demanda_fechar_respondidas_sem_retorno chama fn_org_operante (migration 1210); escrita interna, sem custo nem saída",
   "enviar-emails-de-conta": "cobrança da própria assinatura (Hiperbold): e-mails de conta e cobrança ao dono da org, que a org suspensa precisa receber",
   "exclusao-de-dados": "exclusão depois do cancelamento (Política de Privacidade, LGPD): obrigação, alcança justamente a org parada",
   "followup-sem-agente": "só abre aviso na Central sobre fluxo sem agente; sem custo nem saída",
