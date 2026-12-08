@@ -35,7 +35,7 @@
  */
 import { paisesOferecidos } from "@/lib/legal/perfil-do-pais";
 import { normalizarIdioma, parseAcceptLanguage, type Idioma } from "@/lib/i18n/idiomas";
-import { MOEDAS_SERVIDAS, type MoedaServida } from "@/lib/money";
+import { MOEDA_PADRAO, MOEDAS_SERVIDAS, type MoedaServida } from "@/lib/money";
 import { FUSOS_OFERECIDOS, fusoValido } from "@/lib/tempo/fusos";
 
 /** As pistas que o cadastro tem de quem está chegando. Todas não confiáveis. */
@@ -109,6 +109,19 @@ const MOEDA_DO_PAIS: Record<string, MoedaServida> = {
   ES: "EUR",
   IT: "EUR",
 };
+
+/**
+ * A moeda que acompanha um país escolhido depois do nascimento (as boas-vindas
+ * do onboarding). O mesmo `MOEDA_DO_PAIS`, mais o Brasil, que no nascimento não
+ * precisa de linha (o default da coluna já é `BRL`) mas aqui precisa: quem
+ * nasceu Estados Unidos/USD e escolhe Brasil tem de voltar ao real. País sem
+ * moeda servida devolve `undefined` e quem chama não toca na moeda.
+ */
+export function moedaDoPais(pais: string | null | undefined): MoedaServida | undefined {
+  const codigo = (pais ?? "").trim().toUpperCase();
+  const moeda = MOEDA_DO_PAIS[codigo] ?? (codigo === "BR" ? MOEDA_PADRAO : undefined);
+  return moeda && (MOEDAS_SERVIDAS as readonly string[]).includes(moeda) ? moeda : undefined;
+}
 
 /** `es-MX` → `MX`. Só a PRIMEIRA etiqueta com região, na ordem do navegador. */
 function regiaoDoAcceptLanguage(header: string | null | undefined): string | null {

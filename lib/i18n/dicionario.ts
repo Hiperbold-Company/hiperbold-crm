@@ -11749,6 +11749,12 @@ export const DICIONARIO: Traducoes = {
       es: "Basta con una línea. Con eso tu empleado sabe con quién está hablando, y armamos el tablero de clientes a tu manera.",
     },
   "Onde você atende": { es: "Dónde atiendes" },
+  "Define a moeda da sua assinatura.": { es: "Define la moneda de tu suscripción." },
+  "Cobrança em dólar pela Stripe, porque o país é {pais}.": { es: "Cobro en dólares por Stripe, porque el país es {pais}." },
+  "Cobrança em real pelo Asaas, porque o país é {pais}.": { es: "Cobro en reales por Asaas, porque el país es {pais}." },
+  "Cobrança em dólar pela Stripe, porque a assinatura ativa é pela Stripe.": { es: "Cobro en dólares por Stripe, porque la suscripción activa es por Stripe." },
+  "Cobrança em real pelo Asaas, porque a assinatura ativa é pelo Asaas.": { es: "Cobro en reales por Asaas, porque la suscripción activa es por Asaas." },
+  "sem preço em dólar": { es: "sin precio en dólares" },
   "Decide o horário em que seu funcionário pode falar com clientes.": {
     es: "Decide el horario en el que tu empleado puede hablar con los clientes.",
   },

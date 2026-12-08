@@ -13,6 +13,7 @@
  */
 import { invalidarOrg } from "@/lib/auth/cache-curto";
 import { paisesOferecidos } from "@/lib/legal/perfil-do-pais";
+import { recusaDaTrocaDePais } from "@/lib/organizacao/configuracao";
 import type { TenantInput } from "@/lib/schemas/settings";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
@@ -27,6 +28,12 @@ export async function gravarDadosCadastrais(
   if (pais !== null && !paisesOferecidos().some((p) => p.codigo === pais)) {
     return { ok: false, erro: `País sem perfil revisado: ${pais}` };
   }
+  // A mesma trava da tela do cliente, da API e do MCP (1130, D-253): o país decide o gateway de
+  // quem ainda não assinou, e trocá-lo com assinatura viva, período pago ou cobrança em aberto
+  // deixava a cobrança no provedor errado. O admin da plataforma não é exceção: empresa que mudou
+  // de país com contrato vivo passa pelo encerramento da assinatura antes.
+  const recusa = await recusaDaTrocaDePais(admin, orgId, pais);
+  if (recusa && !recusa.ok) return { ok: false, erro: recusa.error };
 
   const { error } = await admin
     .from("organizations")

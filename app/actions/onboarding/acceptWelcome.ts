@@ -9,13 +9,21 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { audit } from "@/lib/audit";
+import { moedaDoPais } from "@/lib/auth/perfil-da-empresa-nova";
+import { paisNormalizado } from "@/lib/billing/stripe/provedor";
+import { ERRO_PAIS_COM_ASSINATURA_VIVA, recusaDaTrocaDePais } from "@/lib/organizacao/configuracao";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 import { welcomeSchema } from "@/lib/schemas/onboarding";
-import { requireOnboardingCtx, patchOnboardingState, OnboardingError } from "./_shared";
+import { requireOnboardingCtx, patchOnboardingState, OnboardingError, type DadosDaOrgNoOnboarding } from "./_shared";
 
 export type AcceptWelcomeResult =
   | { ok: true }
-  | { ok: false; error: "auth_required" | "no_active_org" | "forbidden" | "invalid_input" | "db_error"; details?: unknown };
+  | {
+      ok: false;
+      error: "auth_required" | "no_active_org" | "forbidden" | "invalid_input" | "db_error" | "pais_com_assinatura_viva";
+      details?: unknown;
+    };
 
 export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeResult> {
   // A aba de boas-vindas foi aberta para UMA organização; é ela que este
@@ -37,6 +45,7 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
     display_name: String(formData.get("display_name") ?? "").trim(),
     o_que_faz: String(formData.get("o_que_faz") ?? "").trim() || undefined,
     timezone: String(formData.get("timezone") ?? "America/Sao_Paulo"),
+    country: String(formData.get("country") ?? "").trim() || undefined,
   };
 
   let input;
@@ -47,6 +56,36 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
       return { ok: false, error: "invalid_input", details: err.flatten() };
     }
     throw err;
+  }
+
+  // O país escolhido aqui define a moeda da assinatura (Stripe em dólar para os Estados Unidos,
+  // Asaas em real para o resto). Só a TROCA de verdade mexe em país e moeda (nulo e BR são o
+  // mesmo), e ela passa pela mesma trava de Configurações › Empresa: empresa com assinatura viva,
+  // período pago ou cobrança em aberto não troca de país. A gravação vai no MESMO UPDATE das
+  // boas-vindas, sob a guarda `soNoWizard`: aba antiga não troca o país de empresa já configurada.
+  const dadosDaOrg: DadosDaOrgNoOnboarding = { display_name: input.display_name, timezone: input.timezone };
+  let paisTrocado: string | null = null;
+  if (input.country) {
+    const admin = createAdminClient();
+    const { data: atual, error: erroDoPais } = await admin
+      .from("organizations")
+      .select("country")
+      .eq("id", ctx.orgId)
+      .maybeSingle();
+    if (erroDoPais) return { ok: false, error: "db_error", details: erroDoPais.message };
+    const paisAtual = (atual as { country?: string | null } | null)?.country ?? null;
+    if (paisNormalizado(paisAtual) !== paisNormalizado(input.country)) {
+      const recusa = await recusaDaTrocaDePais(admin, ctx.orgId, input.country);
+      if (recusa && !recusa.ok) {
+        return recusa.error === ERRO_PAIS_COM_ASSINATURA_VIVA
+          ? { ok: false, error: "pais_com_assinatura_viva" }
+          : { ok: false, error: "db_error", details: recusa.error };
+      }
+      paisTrocado = input.country;
+      dadosDaOrg.country = input.country;
+      const moeda = moedaDoPais(input.country);
+      if (moeda) dadosDaOrg.currency = moeda;
+    }
   }
 
   try {
@@ -63,7 +102,7 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
           ...(input.o_que_faz ? { o_que_faz: input.o_que_faz } : {}),
         },
       },
-      { display_name: input.display_name, timezone: input.timezone },
+      dadosDaOrg,
       { soNoWizard: true },
     );
   } catch (err) {
@@ -104,7 +143,12 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
     // O ramo NÃO entra no audit: é texto livre que o dono escreveu, e o audit
     // é append-only com retenção de 5 anos — nada que a anonimização da LGPD
     // não alcance depois deve cair lá por conveniência de diagnóstico.
-    metadata: { display_name: input.display_name, timezone: input.timezone, terms_version: VERSAO_DOS_TERMOS },
+    metadata: {
+      display_name: input.display_name,
+      timezone: input.timezone,
+      terms_version: VERSAO_DOS_TERMOS,
+      ...(paisTrocado ? { country: paisTrocado, currency: dadosDaOrg.currency ?? null } : {}),
+    },
   });
 
   redirect("/onboarding");

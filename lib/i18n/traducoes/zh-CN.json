@@ -8102,5 +8102,14 @@
   "Limite de 3 botões": "最多 3 个按钮",
   "O toque num botão de resposta chega como mensagem da pessoa, com o texto do botão. O botão de link abre o endereço. Com botões, a mensagem cabe em 640 caracteres.": "点击回复按钮后，会以对方消息的形式收到按钮上的文字。链接按钮会打开该地址。带按钮时，消息最多 640 个字符。",
   "Se o Instagram recusar os botões, a mensagem sai só com o texto.": "如果 Instagram 拒绝按钮，消息将只发送文字。",
-  "Com botões, a mensagem cabe em 640 caracteres.": "带按钮时，消息最多 640 个字符。"
+  "Com botões, a mensagem cabe em 640 caracteres.": "带按钮时，消息最多 640 个字符。",
+  "Define a moeda da sua assinatura.": "决定您订阅的货币。",
+  "Cobrança em dólar pela Stripe, porque o país é {pais}.": "通过 Stripe 以美元收费，因为国家是{pais}。",
+  "Cobrança em real pelo Asaas, porque o país é {pais}.": "通过 Asaas 以雷亚尔收费，因为国家是{pais}。",
+  "Cobrança em dólar pela Stripe, porque a assinatura ativa é pela Stripe.": "通过 Stripe 以美元收费，因为当前有效订阅在 Stripe。",
+  "Cobrança em real pelo Asaas, porque a assinatura ativa é pelo Asaas.": "通过 Asaas 以雷亚尔收费，因为当前有效订阅在 Asaas。",
+  "sem preço em dólar": "无美元价格",
+  "País": "国家",
+  "Editar dados do tenant": "编辑租户资料",
+  "Não é possível trocar o país enquanto a empresa tem assinatura ativa, período pago em vigor ou cobrança em aberto. Fale com o suporte se a empresa mudou de país.": "公司有有效订阅、已付费的有效期或未结清的账单时，无法更改国家。如果公司已迁往其他国家，请联系客服。"
 }

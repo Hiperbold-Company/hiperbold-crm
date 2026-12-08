@@ -4,6 +4,8 @@
  */
 import { z } from "zod";
 
+import { paisesOferecidos } from "@/lib/legal/perfil-do-pais";
+
 export const welcomeSchema = z.object({
   display_name: z.string().min(2).max(120),
   /**
@@ -21,6 +23,20 @@ export const welcomeSchema = z.object({
    */
   o_que_faz: z.string().max(280).optional(),
   timezone: z.string().min(1).default("America/Sao_Paulo"),
+  /**
+   * O país da empresa, escolhido nas boas-vindas (ISO-3166 alpha-2). Define a
+   * moeda da assinatura: Estados Unidos assina pela Stripe, em dólar; o resto
+   * pelo Asaas (`lib/billing/stripe/provedor.ts`). Só países com perfil
+   * revisado (`paisesOferecidos`), a mesma lista de Configurações › Empresa.
+   * Opcional: formulário antigo (aba aberta antes do deploy) não manda o campo,
+   * e aí o país com que a empresa nasceu fica como está.
+   */
+  country: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .refine((c) => paisesOferecidos().some((p) => p.codigo === c), { message: "País não oferecido" })
+    .optional(),
   accepted_terms_at: z.string().datetime().optional(),
 });
 export type WelcomeInput = z.infer<typeof welcomeSchema>;

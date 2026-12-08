@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { lerRetratoDaInstalacao } from "@/lib/instalacao/retrato";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { contextoDoOnboarding } from "@/lib/onboarding/contexto";
+import { paisNormalizado } from "@/lib/billing/stripe/provedor";
+import { paisesOferecidos } from "@/lib/legal/perfil-do-pais";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +23,11 @@ export default async function WelcomePage() {
   // O nome em texto vem do resolvedor do BANCO (`marcaDaSaida`), não do
   // `branding()` — que lê só o `.env`. O banco vence; o `.env` é o piso.
   const marca = await marcaDaSaida(null);
+
+  // O palpite de país é o que o cadastro gravou na empresa (`perfilDaEmpresaNova`: fuso do
+  // navegador ou região do idioma); vazio é Brasil. Fora da lista oferecida, cai no Brasil.
+  const palpite = paisNormalizado(activeOrg.country);
+  const paisInicial = paisesOferecidos().some((p) => p.codigo === palpite) ? palpite : "BR";
 
   const supabase = await createClient();
   const retrato = await lerRetratoDaInstalacao({ supabase, orgId: activeOrg.orgId });
@@ -49,7 +56,11 @@ export default async function WelcomePage() {
         pessoa ter de apagá-lo antes de escrever o nome dela — e quem não
         percebia seguia com o placeholder no cabeçalho do sistema para sempre.
       */}
-      <WelcomeForm defaultOrgName={retrato.empresa.aindaSemNomeProprio ? "" : activeOrg.name} orgId={activeOrg.orgId} />
+      <WelcomeForm
+        defaultOrgName={retrato.empresa.aindaSemNomeProprio ? "" : activeOrg.name}
+        orgId={activeOrg.orgId}
+        paisInicial={paisInicial}
+      />
     </div>
   );
 }

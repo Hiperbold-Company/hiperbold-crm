@@ -16,7 +16,7 @@ export type ProvedorDosPlanos = "asaas" | "stripe";
 export const MENSAGEM_ASSINATURA_PELA_STRIPE =
   "A assinatura desta empresa é pela Stripe. Abra Meu plano para assinar ou gerenciar o pagamento.";
 
-/** A recusa da troca de país com assinatura viva (Configurações › Empresa, API e MCP). pt-BR; quem chama traduz. */
+/** A recusa da troca de país com assinatura viva (Configurações › Empresa, API, MCP, boas-vindas e painel da plataforma). pt-BR; quem chama traduz. */
 export const MENSAGEM_PAIS_COM_ASSINATURA_VIVA =
   "Não é possível trocar o país enquanto a empresa tem assinatura ativa, período pago em vigor ou cobrança em aberto. Fale com o suporte se a empresa mudou de país.";
 
