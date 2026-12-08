@@ -13550,12 +13550,14 @@ export type Database = {
       meta_social_fila_de_envio: {
         Row: {
           atualizado_em: string;
+          botoes: Json | null;
           channel_session_id: string;
           comment_id: string;
           criado_em: string;
           enviada_em: string | null;
           erro: string | null;
           id: string;
+          metadados: Json;
           organization_id: string;
           pedido_por: string | null;
           proxima_tentativa_em: string;
@@ -13568,12 +13570,14 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           atualizado_em?: string;
+          botoes?: Json | null;
           channel_session_id: string;
           comment_id: string;
           criado_em?: string;
           enviada_em?: string | null;
           erro?: string | null;
           id?: string;
+          metadados?: Json;
           organization_id: string;
           pedido_por?: string | null;
           proxima_tentativa_em?: string;
@@ -13585,12 +13589,14 @@ export type Database = {
         };
         Update: {
           atualizado_em?: string;
+          botoes?: Json | null;
           channel_session_id?: string;
           comment_id?: string;
           criado_em?: string;
           enviada_em?: string | null;
           erro?: string | null;
           id?: string;
+          metadados?: Json;
           organization_id?: string;
           pedido_por?: string | null;
           proxima_tentativa_em?: string;

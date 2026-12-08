@@ -8090,5 +8090,14 @@
   "Pagamento registrado.": "付款已登记。",
   "Pagamento registrado. A assinatura vale até {data}.": "付款已登记。订阅有效期至 {data}。",
   "Pago até": "已付至",
-  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": "未连接支付服务商：请登记您收到的转账或 Pix 付款。访问权限将保持开放，直到已付周期结束。"
+  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": "未连接支付服务商：请登记您收到的转账或 Pix 付款。访问权限将保持开放，直到已付周期结束。",
+  "Botões (opcional)": "按钮（可选）",
+  "Botão de link": "链接按钮",
+  "Botão de resposta": "回复按钮",
+  "Endereço do link": "链接地址",
+  "O link precisa começar com https://": "链接必须以 https:// 开头",
+  "Limite de 3 botões": "最多 3 个按钮",
+  "O toque num botão de resposta chega como mensagem da pessoa, com o texto do botão. O botão de link abre o endereço. Com botões, a mensagem cabe em 640 caracteres.": "点击回复按钮后，会以对方消息的形式收到按钮上的文字。链接按钮会打开该地址。带按钮时，消息最多 640 个字符。",
+  "Se o Instagram recusar os botões, a mensagem sai só com o texto.": "如果 Instagram 拒绝按钮，消息将只发送文字。",
+  "Com botões, a mensagem cabe em 640 caracteres.": "带按钮时，消息最多 640 个字符。"
 }

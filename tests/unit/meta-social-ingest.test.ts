@@ -149,3 +149,69 @@ describe("ingestão", () => {
     expect(t("messages").find((m) => m.id === "m2")?.revoked_at).toBeUndefined();
   });
 });
+
+describe("toque em botão da resposta privada (postback)", () => {
+  it("vira a mesma mensagem de entrada que o texto digitado, com o payload no metadata", async () => {
+    const { envelopeMetaSocial, lerEventosMetaSocial } = await import("@/lib/channels/meta-social/webhook");
+    const { aplicarEfeitosPosEntrada } = await import("@/lib/channels/pos-entrada");
+    const [toque] = lerEventosMetaSocial(
+      envelopeMetaSocial.parse({
+        object: "instagram",
+        entry: [
+          {
+            id: "IG-A",
+            messaging: [
+              {
+                sender: { id: "IGSID-1" },
+                recipient: { id: "IG-A" },
+                timestamp: 1_762_084_800_000,
+                postback: { mid: "mid.do-botao", title: "Me envie", payload: "btn:1" },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(toque).toMatchObject({ tipo: "mensagem", direcao: "inbound", texto: "Me envie", mid: "postback:mid.do-botao:1762084800000" });
+
+    const digitado = bancoFalso({ channel_sessions: [sessaoA] });
+    const tocado = bancoFalso({ channel_sessions: [sessaoA] });
+    const efeitos = vi.mocked(aplicarEfeitosPosEntrada);
+    efeitos.mockClear();
+    const sd = (await sessaoPelaConta(digitado.db, "instagram", "IG-A"))!;
+    const st = (await sessaoPelaConta(tocado.db, "instagram", "IG-A"))!;
+    const r1 = await ingerirEventoMetaSocial(
+      digitado.db,
+      sd,
+      msg({ texto: "Me envie", mid: "mid.digitado", enviadaEm: toque!.tipo === "mensagem" ? toque!.enviadaEm : null }),
+      { appIdsProprios: [] },
+      { perfil },
+    );
+    const r2 = await ingerirEventoMetaSocial(tocado.db, st, toque!, { appIdsProprios: [] }, { perfil });
+    expect(r1.status).toBe("ingested");
+    expect(r2.status).toBe("ingested");
+    // Os efeitos pós-entrada (onde a espera da automação acorda) rodam igual nos dois.
+    expect(efeitos).toHaveBeenCalledTimes(2);
+
+    // Ids (linha, contato, conversa) nascem aleatórios em cada banco; o resto da linha tem de bater.
+    const aleatorios = new Set(["id", "external_id", "contact_id", "conversation_id", "metadata"]);
+    const semIds = (l: Record<string, unknown>) => Object.fromEntries(Object.entries(l).filter(([k]) => !aleatorios.has(k)));
+    const ma = digitado.t("messages")[0]!.metadata;
+    const mb = tocado.t("messages")[0]!.metadata;
+    const linhaTocada = semIds(tocado.t("messages")[0]!);
+    expect(linhaTocada).toEqual(semIds(digitado.t("messages")[0]!));
+    expect(linhaTocada).toMatchObject({ direction: "inbound", body: "Me envie", type: "text" });
+    expect(mb).toEqual({ ...(ma as object), postback_payload: "btn:1" });
+
+    // Reentrega do mesmo toque não duplica.
+    expect((await ingerirEventoMetaSocial(tocado.db, st, toque!, { appIdsProprios: [] }, { perfil })).status).toBe("duplicate");
+  });
+
+  it("resposta rápida digitada pelo botão guarda o payload e segue texto normal", async () => {
+    const { db, t } = bancoFalso({ channel_sessions: [sessaoA] });
+    const sessao = (await sessaoPelaConta(db, "instagram", "IG-A"))!;
+    await ingerirEventoMetaSocial(db, sessao, msg({ texto: "JÁ SEGUI", metadados: { quick_reply_payload: "qr:1" } }), { appIdsProprios: [] }, { perfil });
+    expect(t("messages")[0]).toMatchObject({ body: "JÁ SEGUI", direction: "inbound", type: "text" });
+    expect((t("messages")[0]!.metadata as Record<string, unknown>).quick_reply_payload).toBe("qr:1");
+  });
+});

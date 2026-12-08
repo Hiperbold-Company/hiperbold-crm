@@ -121,7 +121,7 @@ describe("leitura do payload", () => {
     expect(e).toMatchObject({ direcao: "outbound", clienteId: CLIENTE, appId: "123" });
   });
 
-  it("reação e postback são ignorados; leitura e apagada viram eventos próprios", () => {
+  it("reação e postback sem id estável (sem mid nem timestamp) são ignorados; leitura e apagada viram eventos próprios", () => {
     const eventos = ler({
       object: "instagram",
       entry: [
@@ -252,5 +252,96 @@ describe("leitura do payload", () => {
         }),
       ).toEqual([]);
     });
+  });
+});
+
+describe("toque em botão (postback) e resposta rápida", () => {
+  const IG = "17841400000000001";
+  const CLIENTE = "990001";
+  const toque = (extra: Record<string, unknown> = {}, object = "instagram") =>
+    ler({
+      object,
+      entry: [
+        {
+          id: IG,
+          messaging: [
+            {
+              sender: { id: CLIENTE },
+              recipient: { id: IG },
+              timestamp: 1_762_000_000_000,
+              postback: { mid: "mid.botao", title: "Me envie", payload: "btn:1" },
+              ...extra,
+            },
+          ],
+        },
+      ],
+    });
+
+  it("postback do Instagram vira mensagem de entrada com o título como texto e o payload à parte", () => {
+    expect(toque()).toEqual([
+      {
+        tipo: "mensagem",
+        plataforma: "instagram",
+        contaId: IG,
+        clienteId: CLIENTE,
+        mid: "postback:mid.botao:1762000000000",
+        direcao: "inbound",
+        texto: "Me envie",
+        anexos: [],
+        enviadaEm: "2025-11-01T12:26:40.000Z",
+        appId: null,
+        metadados: { postback_payload: "btn:1" },
+      },
+    ]);
+  });
+
+  it("o id nunca é o mid puro do botão (que pode ser o da própria resposta privada)", () => {
+    const [e] = toque();
+    expect(e && e.tipo === "mensagem" && e.mid).not.toBe("mid.botao");
+  });
+
+  it("sem mid, o id sai do remetente + timestamp; sem mid nem timestamp, ignorado", () => {
+    expect(toque({ postback: { title: "Me envie" } })[0]).toMatchObject({ mid: `postback:${CLIENTE}:1762000000000` });
+    expect(toque({ timestamp: undefined, postback: { title: "Me envie" } })).toEqual([]);
+  });
+
+  it("postback do Messenger, sem título, ou de quem não fecha com a conta é ignorado", () => {
+    expect(toque({}, "page")).toEqual([]);
+    expect(toque({ postback: { mid: "m", title: "  " } })).toEqual([]);
+    expect(toque({ recipient: { id: "OUTRA" } })).toEqual([]);
+    expect(toque({ sender: { id: IG } })).toEqual([]);
+  });
+
+  it("postback no formato changes[] (login unificado) também entra", () => {
+    const eventos = ler({
+      object: "instagram",
+      entry: [
+        {
+          id: IG,
+          changes: [
+            {
+              field: "messaging_postbacks",
+              value: { sender: { id: CLIENTE }, recipient: { id: IG }, timestamp: 1_762_000_000_000, postback: { mid: "m2", title: "JÁ SEGUI", payload: "btn:2" } },
+            },
+          ],
+        },
+      ],
+    });
+    expect(eventos).toMatchObject([{ tipo: "mensagem", texto: "JÁ SEGUI", metadados: { postback_payload: "btn:2" } }]);
+  });
+
+  it("resposta rápida: texto normal, com o payload em metadados", () => {
+    const [e] = ler({
+      object: "instagram",
+      entry: [
+        {
+          id: IG,
+          messaging: [
+            { sender: { id: CLIENTE }, recipient: { id: IG }, message: { mid: "mid.qr", text: "JÁ SEGUI", quick_reply: { payload: "qr:1" } } },
+          ],
+        },
+      ],
+    });
+    expect(e).toMatchObject({ tipo: "mensagem", direcao: "inbound", texto: "JÁ SEGUI", mid: "mid.qr", metadados: { quick_reply_payload: "qr:1" } });
   });
 });

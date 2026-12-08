@@ -502,3 +502,122 @@ describe("cron meta-social-fila", () => {
     expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "channel.meta_social_fila_processada" }));
   });
 });
+
+// ─── Botões na resposta privada ─────────────────────────────────────────────
+
+describe("resposta privada com botões", () => {
+  const botoes = [
+    { tipo: "resposta", titulo: "Me envie" },
+    { tipo: "link", titulo: "Acessar Agora", url: "https://hiperbold.com.br/oferta" },
+  ];
+  const comBotoes = (commentId = "C-1") => naFila(commentId, "resposta_privada", { botoes });
+  const banco = (linha = comBotoes()) =>
+    bancoFalso({
+      channel_sessions: [sessaoA],
+      meta_social_comentarios: [comentario("C-1", { resposta_privada_status: "na_fila" })],
+      meta_social_fila_de_envio: [linha],
+    });
+
+  it("pedirRespostaPrivada grava os botões na fila; sem botões, a linha não ganha a chave", async () => {
+    const b = bancoFalso({ meta_social_comentarios: [comentario("C-1"), comentario("C-2")] });
+    await pedirRespostaPrivada(b.db, { organizationId: ORG_A, commentId: "C-1", texto: "Toque abaixo", botoes: botoes as never }, { agora: AGORA });
+    await pedirRespostaPrivada(b.db, { organizationId: ORG_A, commentId: "C-2", texto: "Só texto" }, { agora: AGORA });
+    const [l1, l2] = b.t("meta_social_fila_de_envio");
+    expect(l1!.botoes).toEqual(botoes);
+    expect(l2).not.toHaveProperty("botoes");
+  });
+
+  it("texto renderizado acima de 640 caracteres: vai para a fila sem os botões (o texto não deixa de sair)", async () => {
+    const b = bancoFalso({ meta_social_comentarios: [comentario("C-1")] });
+    const r = await pedirRespostaPrivada(
+      b.db,
+      { organizationId: ORG_A, commentId: "C-1", texto: "x".repeat(641), botoes: botoes as never },
+      { agora: AGORA },
+    );
+    expect(r.status).toBe("na_fila");
+    expect(b.t("meta_social_fila_de_envio")[0]).not.toHaveProperty("botoes");
+  });
+
+  it("a fila envia o modelo de botões com recipient.comment_id: postback com payload gerado e link web_url", async () => {
+    const b = banco();
+    const meta = okMeta();
+    expect(await processarFilaMetaSocial(b.db, AGORA, meta.fetcher)).toMatchObject({ enviadas: 1 });
+    expect(meta.chamadas).toHaveLength(1);
+    expect(JSON.parse(meta.chamadas[0]!.body)).toEqual({
+      recipient: { comment_id: "C-1" },
+      message: {
+        attachment: {
+          type: "template",
+          payload: {
+            template_type: "button",
+            text: "Te mandei no Direct!",
+            buttons: [
+              { type: "postback", title: "Me envie", payload: "btn:1" },
+              { type: "web_url", url: "https://hiperbold.com.br/oferta", title: "Acessar Agora" },
+            ],
+          },
+        },
+      },
+    });
+    expect(b.t("meta_social_fila_de_envio")[0]).toMatchObject({ status: "enviada", metadados: { botoes_enviados: 2 } });
+  });
+
+  it("Meta recusa os botões (4xx de parâmetro): reenvia na hora só o texto, uma vez, e marca botoes_recusados", async () => {
+    const b = banco();
+    const meta = metaFalsa((_url, body) =>
+      body.includes('"attachment"')
+        ? { status: 400, corpo: { error: { code: 100, message: "(#100) Param message[attachment] is not supported for this recipient" } } }
+        : { status: 200, corpo: { recipient_id: "IGSID-1", message_id: "mid.texto" } },
+    );
+    expect(await processarFilaMetaSocial(b.db, AGORA, meta.fetcher)).toMatchObject({ enviadas: 1, falharam: 0 });
+    expect(meta.chamadas).toHaveLength(2);
+    expect(JSON.parse(meta.chamadas[1]!.body)).toEqual({ recipient: { comment_id: "C-1" }, message: { text: "Te mandei no Direct!" } });
+    const linha = b.t("meta_social_fila_de_envio")[0]!;
+    expect(linha).toMatchObject({
+      status: "enviada",
+      resultado_id: "mid.texto",
+      metadados: { botoes_recusados: true, botoes_erro_status: 400, botoes_erro_codigo: 100, texto_sozinho_enviado: true },
+    });
+    expect(JSON.stringify(linha.metadados)).not.toContain("TOKEN");
+  });
+
+  it("o reenvio só com o texto também falha: segue o tratamento de sempre, sem terceira chamada, e o rastro fica", async () => {
+    const b = banco();
+    const meta = metaFalsa(() => ({ status: 400, corpo: { error: { code: 100, message: "(#100) Invalid parameter" } } }));
+    expect(await processarFilaMetaSocial(b.db, AGORA, meta.fetcher)).toMatchObject({ falharam: 1 });
+    expect(meta.chamadas).toHaveLength(2);
+    expect(b.t("meta_social_fila_de_envio")[0]).toMatchObject({ status: "falhou", metadados: { botoes_recusados: true } });
+  });
+
+  it("limite da Meta, comentário inelegível, token recusado e erro 4xx sem relação com parâmetro NÃO reenviam", async () => {
+    const casos = [
+      { status: 400, corpo: { error: { code: 613, message: "Calls to this api have exceeded the rate limit." } } },
+      { status: 400, corpo: { error: { code: 2534025, message: "not eligible" } } },
+      { status: 401, corpo: { error: { code: 190, message: "Error validating access token" } } },
+      { status: 403, corpo: { error: { code: 10, message: "(#10) Application does not have permission for this action" } } },
+    ];
+    for (const r of casos) {
+      const meta = metaFalsa(() => r);
+      await processarFilaMetaSocial(banco().db, AGORA, meta.fetcher);
+      expect(meta.chamadas).toHaveLength(1);
+    }
+  });
+
+  it("falha de rede (sem status HTTP) não reenvia só o texto: volta para a fila como sempre", async () => {
+    const b = banco();
+    let chamadas = 0;
+    const fetcher = (async () => {
+      chamadas += 1;
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
+    expect(await processarFilaMetaSocial(b.db, AGORA, fetcher)).toMatchObject({ reagendadas: 1 });
+    expect(chamadas).toBe(1);
+    expect(b.t("meta_social_fila_de_envio")[0]).toMatchObject({ status: "na_fila", erro: "rede" });
+  });
+
+  it("sem botões na linha, um 4xx de parâmetro não gera reenvio", async () => {
+    const meta = metaFalsa(() => ({ status: 400, corpo: { error: { code: 100, message: "(#100) Invalid parameter" } } }));
+    await processarFilaMetaSocial(banco(naFila("C-1", "resposta_privada")).db, AGORA, meta.fetcher);
+    expect(meta.chamadas).toHaveLength(1);
+  });
+});

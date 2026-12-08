@@ -12932,5 +12932,14 @@
   "Pagamento registrado.": "Ödeme kaydedildi.",
   "Pagamento registrado. A assinatura vale até {data}.": "Ödeme kaydedildi. Abonelik {data} tarihine kadar geçerli.",
   "Pago até": "Şu tarihe kadar ödendi",
-  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": "Bağlı sağlayıcı yok: aldığınız havaleyi veya Pix ödemesini kaydedin. Erişim, ödenen dönemin sonuna kadar açık kalır."
+  "Sem provedor conectado: registre a transferência ou o Pix que você recebeu. O acesso fica liberado até o fim do período pago.": "Bağlı sağlayıcı yok: aldığınız havaleyi veya Pix ödemesini kaydedin. Erişim, ödenen dönemin sonuna kadar açık kalır.",
+  "Botões (opcional)": "Düğmeler (isteğe bağlı)",
+  "Botão de link": "Bağlantı düğmesi",
+  "Botão de resposta": "Yanıt düğmesi",
+  "Endereço do link": "Bağlantı adresi",
+  "O link precisa começar com https://": "Bağlantı https:// ile başlamalı",
+  "Limite de 3 botões": "En fazla 3 düğme",
+  "O toque num botão de resposta chega como mensagem da pessoa, com o texto do botão. O botão de link abre o endereço. Com botões, a mensagem cabe em 640 caracteres.": "Yanıt düğmesine dokunmak, düğmenin metniyle kişiden gelen bir mesaj olarak ulaşır. Bağlantı düğmesi adresi açar. Düğmelerle mesaj 640 karaktere sığar.",
+  "Se o Instagram recusar os botões, a mensagem sai só com o texto.": "Instagram düğmeleri reddederse mesaj yalnızca metinle gönderilir.",
+  "Com botões, a mensagem cabe em 640 caracteres.": "Düğmelerle mesaj 640 karaktere sığar."
 }
