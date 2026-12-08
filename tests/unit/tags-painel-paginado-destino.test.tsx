@@ -66,7 +66,7 @@ function abrir(acao: "Juntar" | "Renomear") {
   fireEvent.click(screen.getAllByRole("button", { name: acao })[0]!);
 }
 
-const AVISO_INEXISTENTE = /Essa etiqueta não existe/;
+const AVISO_INEXISTENTE = /Essa tag não existe/;
 const AVISO_JUNTA = /Este nome já existe no vocabulário/;
 
 describe("juntar na tela paginada", () => {

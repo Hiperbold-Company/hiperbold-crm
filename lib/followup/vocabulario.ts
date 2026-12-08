@@ -256,42 +256,42 @@ const COMPARADORES: Record<CampoDaCondicao, Record<OperadorDaCondicao, Comparado
     // O par que dá nome à regra deste módulo: no motor, `tag` é lista.
     eq: {
       rotulo: "tem a tag",
-      frase: (v) => `O contato tem a etiqueta ${aspas(v)}`,
+      frase: (v) => `O contato tem a tag ${aspas(v)}`,
       oferecido: true,
     },
     neq: {
       rotulo: "não tem a tag",
-      frase: (v) => `O contato não tem a etiqueta ${aspas(v)}`,
+      frase: (v) => `O contato não tem a tag ${aspas(v)}`,
       oferecido: true,
     },
     contains: {
       // Mesmo resultado que `eq` (o motor testa pertinência nos dois): descreve
       // o que está salvo, mas não repete a opção no seletor.
       rotulo: "tem a tag",
-      frase: (v) => `O contato tem a etiqueta ${aspas(v)}`,
+      frase: (v) => `O contato tem a tag ${aspas(v)}`,
       oferecido: false,
     },
     gte: {
       rotulo: "é pelo menos",
-      frase: (v) => `A etiqueta do contato é pelo menos ${aspas(v)}`,
+      frase: (v) => `A tag do contato é pelo menos ${aspas(v)}`,
       oferecido: false,
       aviso: AVISO_SO_NUMERO,
     },
     lte: {
       rotulo: "é no máximo",
-      frase: (v) => `A etiqueta do contato é no máximo ${aspas(v)}`,
+      frase: (v) => `A tag do contato é no máximo ${aspas(v)}`,
       oferecido: false,
       aviso: AVISO_SO_NUMERO,
     },
     passou_ha: {
       rotulo: "já passou há",
-      frase: () => "A etiqueta do contato — regra de data aplicada a campo que não é data",
+      frase: () => "A tag do contato — regra de data aplicada a campo que não é data",
       oferecido: false,
       aviso: AVISO_SO_DATA,
     },
     falta_para: {
       rotulo: "falta",
-      frase: () => "A etiqueta do contato — regra de data aplicada a campo que não é data",
+      frase: () => "A tag do contato — regra de data aplicada a campo que não é data",
       oferecido: false,
       aviso: AVISO_SO_DATA,
     },

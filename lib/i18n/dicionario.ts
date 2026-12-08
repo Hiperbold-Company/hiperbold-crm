@@ -30111,6 +30111,8 @@ export const DICIONARIO: Traducoes = {
   "Aceitar": { es: "Aceptar" },
   "As tags que você põe nos contatos para achar e organizar.": { es: "Las tags que pones en los contactos para encontrar y organizar." },
   "etiqueta": { es: "etiqueta" },
+  "tag": { es: "tag" },
+  "tags": { es: "tags" },
   "A cor aparece nas listas e nos filtros. Renomear ou juntar corrige também as regras de agente que escrevem a tag, na mesma operação.": { es: "El color aparece en las listas y en los filtros. Renombrar o unir corrige también las reglas de agente que escriben la tag, en la misma operación." },
   "regra(s) de agente": { es: "regla(s) de agente" },
   "Conexão ao abrir a conversa": { es: "Conexión al abrir la conversación" },

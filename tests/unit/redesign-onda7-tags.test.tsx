@@ -74,7 +74,7 @@ describe("Tags — onda 7", () => {
   it("desligado: a tela de sempre (colunas Leads/Conversas/Regras, botão no corpo, sem marcas)", async () => {
     const { container } = await montar(false);
     const colunas = screen.getAllByRole("columnheader").map((c) => c.textContent);
-    expect(colunas).toEqual(["Etiqueta", "Contatos", "Leads", "Conversas", "Regras de agente", "Ações"]);
+    expect(colunas).toEqual(["Tag", "Contatos", "Leads", "Conversas", "Regras de agente", "Ações"]);
     expect(screen.getByText(/As tags que os agentes, o Inbox e o funil usam/)).toBeTruthy();
     expect(screen.getByText(/2 tags · Página 1 \/ 1/)).toBeTruthy();
     expect(container.querySelector("[data-rd-faixa],[data-rd-configuracoes='nova-etiqueta'],[data-rd-configuracoes='ponto-de-cor'],[data-rd-configuracoes='nota']")).toBeNull();
@@ -95,7 +95,7 @@ describe("Tags — onda 7", () => {
 
   it("ligado: colunas Etiqueta / Contatos / IA aplica sozinha / Ações; bolinha de cor e descrição; nada inventado", async () => {
     const { container } = await montar(true);
-    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Etiqueta", "Contatos", "IA aplica sozinha", "Ações"]);
+    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Tag", "Contatos", "IA aplica sozinha", "Ações"]);
     expect(screen.queryByText("Criada por")).toBeNull();
     // "IA aplica sozinha" agora existe de verdade (C20, migration 1046): vira coluna com chave por etiqueta.
     const linhas = container.querySelectorAll("tbody tr");
