@@ -12583,6 +12583,7 @@ export const DICIONARIO: Traducoes = {
   "Erro ao carregar contato.": { es: "Error al cargar el contacto." },
   "Contato anonimizado (LGPD)": { es: "Contacto anonimizado (LGPD)" },
   "edição bloqueada.": { es: "edición bloqueada." },
+  "Campos personalizados do contato": { es: "Campos personalizados del contacto" },
   "Visão geral": { es: "Resumen" },
   "Última atividade": { es: "Última actividad" },
   "Direito ao esquecimento (LGPD)": { es: "Derecho al olvido (LGPD)" },

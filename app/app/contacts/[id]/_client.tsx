@@ -10,7 +10,7 @@ import { corDoAvatar } from "@/components/inbox/redesign/marca";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { format } from "date-fns";
 import { ShieldCheck, PencilSimple, LockOpen, CaretLeft } from "@/lib/ui/icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -52,6 +52,7 @@ import { DocumentoDaFicha } from "@/components/contacts/DocumentoDaFicha";
 import { PAIS_PADRAO, perfilDoPais } from "@/lib/legal/perfil-do-pais";
 import { TimelineView } from "@/components/contacts/TimelineView";
 import { EditContactDialog } from "@/components/contacts/EditContactDialog";
+import { CamposPersonalizadosDoContato } from "@/components/contacts/CamposPersonalizadosDoContato";
 import { JuntarComOutraFicha } from "@/components/contacts/JuntarComOutraFicha";
 import { CartaoDaCarteira } from "@/components/contacts/CartaoDaCarteira";
 import { AnonymizeDialog } from "@/components/contacts/AnonymizeDialog";
@@ -730,179 +731,193 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
         </TabsList>
 
         <TabsContent value="overview" className="mt-4" data-rd-contatos={rd("visao-geral")}>
-          <Card className="p-4" data-rd-contatos={rd("cartao")}>
-            <dl className={cn("grid grid-cols-1 gap-4 text-sm", emPainel ? PAINEL_CAMPOS : "md:grid-cols-2")} data-rd-contatos={rd("dados")}>
-              <div>
-                <dt className="text-xs uppercase text-muted-foreground">{t("Nome")}</dt>
-                <dd className="mt-1">{contact.name ?? "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase text-muted-foreground">{t("Nome")} · WhatsApp</dt>
-                <dd className="mt-1">{contact.display_name ?? "—"}</dd>
-              </div>
-              {contact.address_book_name && (
+          {/* Dados fixos + campos personalizados num bloco só: no v2 (duas colunas) o PRIMEIRO
+              filho é a coluna esquerda e os demais vão para a direita, e os campos personalizados
+              ficam embaixo dos dados fixos. Sem o v2 não há div nenhuma: o HTML fica o de sempre. */}
+          <ColunaDosDados marca={rd("coluna-dados")}>
+            <Card className="p-4" data-rd-contatos={rd("cartao")}>
+              <dl className={cn("grid grid-cols-1 gap-4 text-sm", emPainel ? PAINEL_CAMPOS : "md:grid-cols-2")} data-rd-contatos={rd("dados")}>
                 <div>
-                  {/* Só a equipe vê: nenhuma mensagem usa este nome (PR #2439). */}
-                  <dt className="text-xs uppercase text-muted-foreground">{t("Nome na agenda do celular")}</dt>
-                  <dd className="mt-1">{contact.address_book_name}</dd>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {t("Só a equipe vê. Para usar em mensagens, copie para o nome.")}
-                  </p>
+                  <dt className="text-xs uppercase text-muted-foreground">{t("Nome")}</dt>
+                  <dd className="mt-1">{contact.name ?? "—"}</dd>
                 </div>
-              )}
-              <div>
-                <dt className="text-xs uppercase text-muted-foreground">Email</dt>
-                <dd className="mt-1">{contact.email ?? "—"}</dd>
-              </div>
-              {/*
-                O documento do titular (CPF, NIF ou o tipo escolhido nos EUA). O
-                número não vem no payload: "Mostrar" pede um motivo e o servidor
-                confere papel (gerente+) e audita a leitura com o motivo.
-              */}
-              <DocumentoDaFicha
-                contatoId={contact.id}
-                temDocumento={contact.cpf_available === true}
-                rotulo={
-                  (perfilDaOrg.tiposDeDocumento ?? []).length > 0 ? t("Documento") : t(perfilDaOrg.documento.rotulo)
-                }
-                podeVer={
-                  roleAtLeast(activeOrg?.role, "manager") && user.support?.access_mode !== "support_readonly"
-                }
-                paisComCpf={perfilDaOrg.codigo === PAIS_PADRAO}
-              />
-              {/*
-                Com telefone extra, o bloco lista o principal e os extras (Spec 31,
-                B1). Sem extra, a linha segue como hoje; o tipo do número vai ao lado.
-              */}
-              {contact.additional_phones && contact.additional_phones.length > 0 ? (
-                <BlocoDeTelefones contato={contact} t={t} emPainel={emPainel} />
-              ) : (
                 <div>
-                  <dt className="text-xs uppercase text-muted-foreground">{t("Telefone")}</dt>
-                  <dd className="mt-1">
-                    {contact.phone_number ? phoneForDisplay(contact.phone_number) : "—"}
-                    {contact.phone_number && textoDoTipoDoTelefone(contact.phone_type, t) && (
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        {textoDoTipoDoTelefone(contact.phone_type, t)}
-                      </span>
-                    )}
-                  </dd>
+                  <dt className="text-xs uppercase text-muted-foreground">{t("Nome")} · WhatsApp</dt>
+                  <dd className="mt-1">{contact.display_name ?? "—"}</dd>
                 </div>
-              )}
-              {linksDoContato.length > 0 && (
-                <div>
-                  <dt className="text-xs uppercase text-muted-foreground">{t("Links")}</dt>
-                  <dd className="mt-1">
-                    <ListaDeLinks links={linksDoContato} />
-                  </dd>
-                </div>
-              )}
-              {/*
-                A data gravada pelo "Editar contato" (e pela proposta aprovada),
-                enxergada aqui — é ela que o cron `contact-birthdays` lê para
-                emitir `contact.birthday`. A string vira `dd/MM/yyyy` PELOS
-                PEDAÇOS: `new Date("1990-09-14")` nasce à meia-noite em UTC, e
-                `format` no fuso da tela (UTC-3) devolveria 13/09 — o
-                aniversário de ontem para quem olha.
-              */}
-              <div>
-                <dt className="text-xs uppercase text-muted-foreground">
-                  {t("Data de nascimento")}
-                </dt>
-                <dd className="mt-1">
-                  {contact.birthdate ? contact.birthdate.split("-").reverse().join("/") : "—"}
-                </dd>
-              </div>
-              {(contact.zip_code || contact.street || contact.city || contact.state) && (
-                <div className={cn(!emPainel && "sm:col-span-2")}>
-                  <dt className="text-xs uppercase text-muted-foreground">{t("Endereço")}</dt>
-                  <dd className="mt-1">
-                    {[contact.street, contact.number, contact.complement, contact.district, contact.city, contact.state, contact.zip_code]
-                      .filter(Boolean)
-                      .join(", ")}
-                  </dd>
-                </div>
-              )}
-              {/*
-                A origem sai do `source_metadata` quando ele tem algo melhor a
-                dizer, e cai na coluna `source` quando não tem. Antes esta linha
-                lia só a coluna, e a resposta era `site` para quem chegou pelo
-                link do site, ou o nome da plataforma para quem clicou num
-                anúncio — mesmo com o `utm_source` da campanha gravado ao lado.
-              */}
-              <div>
-                <dt className="text-xs uppercase text-muted-foreground">{t("Origem")}</dt>
-                <dd className="mt-1">
-                  {origem.origem === ORIGEM_AGENDA_DO_CELULAR ? t("Agenda do celular") : origem.origem}
-                </dd>
-                {origem.inferidaPorHorario && (
-                  <dd className="mt-1 text-sm text-muted-foreground">
-                    {t(
-                      "Provável: deduzida pelo horário do clique. A mensagem chegou sem o código do link.",
-                    )}
-                  </dd>
+                {contact.address_book_name && (
+                  <div>
+                    {/* Só a equipe vê: nenhuma mensagem usa este nome (PR #2439). */}
+                    <dt className="text-xs uppercase text-muted-foreground">{t("Nome na agenda do celular")}</dt>
+                    <dd className="mt-1">{contact.address_book_name}</dd>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {t("Só a equipe vê. Para usar em mensagens, copie para o nome.")}
+                    </p>
+                  </div>
                 )}
-              </div>
-              <NivelDaOrigem rotulo={t("Campanha")} valor={origem.campanha} />
-              <NivelDaOrigem rotulo={t("Conjunto")} valor={origem.conjunto} />
-              <NivelDaOrigem rotulo={t("Anúncio")} valor={origem.anuncio} />
-              <NivelDaOrigem rotulo={t("Posicionamento")} valor={origem.posicionamento} />
-              {origem.semPosicionamentoDeAnuncio && (
                 <div>
-                  <dt className="text-xs uppercase text-muted-foreground">
-                    {t("Posicionamento")}
-                  </dt>
-                  <dd className="mt-1 text-sm text-muted-foreground">
-                    {t("A plataforma não informa o posicionamento de cada clique em anúncio.")}
-                  </dd>
+                  <dt className="text-xs uppercase text-muted-foreground">Email</dt>
+                  <dd className="mt-1">{contact.email ?? "—"}</dd>
                 </div>
-              )}
-              <div>
-                <dt className="text-xs uppercase text-muted-foreground">{t("Última atividade")}</dt>
-                <dd className="mt-1">
-                  {contact.last_activity_at
-                    ? format(new Date(contact.last_activity_at), "dd/MM/yyyy HH:mm", {
-                        locale: localeDaData,
-                      })
-                    : "—"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase text-muted-foreground">{t("Criado em")}</dt>
-                <dd className="mt-1">
-                  {format(new Date(contact.created_at), "dd/MM/yyyy", { locale: localeDaData })}
-                </dd>
-              </div>
-              {/*
-                Escondido quando nulo, em vez de mostrar "—": aqui a ausência não
-                é dado faltando, é "ainda não é cliente". Um travessão nesta
-                linha leria como falha de cadastro. E escondido com a regra
-                "Clientes pela agenda" desligada: a data está congelada.
-              */}
-              {clientesLigado && contact.first_service_at && (
+                {/*
+                  O documento do titular (CPF, NIF ou o tipo escolhido nos EUA). O
+                  número não vem no payload: "Mostrar" pede um motivo e o servidor
+                  confere papel (gerente+) e audita a leitura com o motivo.
+                */}
+                <DocumentoDaFicha
+                  contatoId={contact.id}
+                  temDocumento={contact.cpf_available === true}
+                  rotulo={
+                    (perfilDaOrg.tiposDeDocumento ?? []).length > 0 ? t("Documento") : t(perfilDaOrg.documento.rotulo)
+                  }
+                  podeVer={
+                    roleAtLeast(activeOrg?.role, "manager") && user.support?.access_mode !== "support_readonly"
+                  }
+                  paisComCpf={perfilDaOrg.codigo === PAIS_PADRAO}
+                />
+                {/*
+                  Com telefone extra, o bloco lista o principal e os extras (Spec 31,
+                  B1). Sem extra, a linha segue como hoje; o tipo do número vai ao lado.
+                */}
+                {contact.additional_phones && contact.additional_phones.length > 0 ? (
+                  <BlocoDeTelefones contato={contact} t={t} emPainel={emPainel} />
+                ) : (
+                  <div>
+                    <dt className="text-xs uppercase text-muted-foreground">{t("Telefone")}</dt>
+                    <dd className="mt-1">
+                      {contact.phone_number ? phoneForDisplay(contact.phone_number) : "—"}
+                      {contact.phone_number && textoDoTipoDoTelefone(contact.phone_type, t) && (
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {textoDoTipoDoTelefone(contact.phone_type, t)}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                )}
+                {linksDoContato.length > 0 && (
+                  <div>
+                    <dt className="text-xs uppercase text-muted-foreground">{t("Links")}</dt>
+                    <dd className="mt-1">
+                      <ListaDeLinks links={linksDoContato} />
+                    </dd>
+                  </div>
+                )}
+                {/*
+                  A data gravada pelo "Editar contato" (e pela proposta aprovada),
+                  enxergada aqui — é ela que o cron `contact-birthdays` lê para
+                  emitir `contact.birthday`. A string vira `dd/MM/yyyy` PELOS
+                  PEDAÇOS: `new Date("1990-09-14")` nasce à meia-noite em UTC, e
+                  `format` no fuso da tela (UTC-3) devolveria 13/09 — o
+                  aniversário de ontem para quem olha.
+                */}
                 <div>
                   <dt className="text-xs uppercase text-muted-foreground">
-                    {t("Cliente desde")}
+                    {t("Data de nascimento")}
                   </dt>
                   <dd className="mt-1">
-                    {format(new Date(contact.first_service_at), "dd/MM/yyyy", {
-                      locale: localeDaData,
-                    })}
+                    {contact.birthdate ? contact.birthdate.split("-").reverse().join("/") : "—"}
                   </dd>
                 </div>
-              )}
-              <div>
-                <dt className="text-xs uppercase text-muted-foreground">Tags</dt>
-                <dd className="mt-1 flex flex-wrap gap-1">
-                  {contact.tags.length === 0
-                    ? "—"
-                    : contact.tags.map((t) => (
-                        <ChipDeEtiqueta key={t} tag={t} />
-                      ))}
-                </dd>
-              </div>
-            </dl>
-          </Card>
+                {(contact.zip_code || contact.street || contact.city || contact.state) && (
+                  <div className={cn(!emPainel && "sm:col-span-2")}>
+                    <dt className="text-xs uppercase text-muted-foreground">{t("Endereço")}</dt>
+                    <dd className="mt-1">
+                      {[contact.street, contact.number, contact.complement, contact.district, contact.city, contact.state, contact.zip_code]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </dd>
+                  </div>
+                )}
+                {/*
+                  A origem sai do `source_metadata` quando ele tem algo melhor a
+                  dizer, e cai na coluna `source` quando não tem. Antes esta linha
+                  lia só a coluna, e a resposta era `site` para quem chegou pelo
+                  link do site, ou o nome da plataforma para quem clicou num
+                  anúncio — mesmo com o `utm_source` da campanha gravado ao lado.
+                */}
+                <div>
+                  <dt className="text-xs uppercase text-muted-foreground">{t("Origem")}</dt>
+                  <dd className="mt-1">
+                    {origem.origem === ORIGEM_AGENDA_DO_CELULAR ? t("Agenda do celular") : origem.origem}
+                  </dd>
+                  {origem.inferidaPorHorario && (
+                    <dd className="mt-1 text-sm text-muted-foreground">
+                      {t(
+                        "Provável: deduzida pelo horário do clique. A mensagem chegou sem o código do link.",
+                      )}
+                    </dd>
+                  )}
+                </div>
+                <NivelDaOrigem rotulo={t("Campanha")} valor={origem.campanha} />
+                <NivelDaOrigem rotulo={t("Conjunto")} valor={origem.conjunto} />
+                <NivelDaOrigem rotulo={t("Anúncio")} valor={origem.anuncio} />
+                <NivelDaOrigem rotulo={t("Posicionamento")} valor={origem.posicionamento} />
+                {origem.semPosicionamentoDeAnuncio && (
+                  <div>
+                    <dt className="text-xs uppercase text-muted-foreground">
+                      {t("Posicionamento")}
+                    </dt>
+                    <dd className="mt-1 text-sm text-muted-foreground">
+                      {t("A plataforma não informa o posicionamento de cada clique em anúncio.")}
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-xs uppercase text-muted-foreground">{t("Última atividade")}</dt>
+                  <dd className="mt-1">
+                    {contact.last_activity_at
+                      ? format(new Date(contact.last_activity_at), "dd/MM/yyyy HH:mm", {
+                          locale: localeDaData,
+                        })
+                      : "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase text-muted-foreground">{t("Criado em")}</dt>
+                  <dd className="mt-1">
+                    {format(new Date(contact.created_at), "dd/MM/yyyy", { locale: localeDaData })}
+                  </dd>
+                </div>
+                {/*
+                  Escondido quando nulo, em vez de mostrar "—": aqui a ausência não
+                  é dado faltando, é "ainda não é cliente". Um travessão nesta
+                  linha leria como falha de cadastro. E escondido com a regra
+                  "Clientes pela agenda" desligada: a data está congelada.
+                */}
+                {clientesLigado && contact.first_service_at && (
+                  <div>
+                    <dt className="text-xs uppercase text-muted-foreground">
+                      {t("Cliente desde")}
+                    </dt>
+                    <dd className="mt-1">
+                      {format(new Date(contact.first_service_at), "dd/MM/yyyy", {
+                        locale: localeDaData,
+                      })}
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-xs uppercase text-muted-foreground">Tags</dt>
+                  <dd className="mt-1 flex flex-wrap gap-1">
+                    {contact.tags.length === 0
+                      ? "—"
+                      : contact.tags.map((t) => (
+                          <ChipDeEtiqueta key={t} tag={t} />
+                        ))}
+                  </dd>
+                </div>
+              </dl>
+            </Card>
+            {/* Os campos personalizados do contato, só leitura, logo abaixo dos dados fixos. A seção
+                some sozinha sem definição visível; "Editar" abre o MESMO diálogo do botão do topo. */}
+            <CamposPersonalizadosDoContato
+              className="mt-4"
+              campos={camposPorEscopo(camposDoFunil(pipelineQuery.data?.pipeline.settings ?? null), "contato")}
+              valores={contact.custom_fields ?? {}}
+              onEditar={contact.is_anonymized || user.support?.access_mode === "support_readonly" ? undefined : () => setEditOpen(true)}
+              emPainel={emPainel}
+            />
+          </ColunaDosDados>
           {/* CARTEIRA DO CLIENTE (#2591): de quem é este cliente. Fica na Visão
               geral, junto dos dados que dizem "quem é esta pessoa" — quem atende
               responde a pergunta antes de prometer o negócio, e o seletor de dono
@@ -1003,4 +1018,10 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
       )}
     </div>
   );
+}
+
+/** No v2, embrulha dados fixos e campos personalizados na coluna esquerda da ficha; sem o v2, não
+ *  acrescenta elemento nenhum (a chave desligada deixa o HTML idêntico ao de sempre). */
+function ColunaDosDados({ marca, children }: { marca: string | undefined; children: ReactNode }) {
+  return marca ? <div data-rd-contatos={marca}>{children}</div> : <>{children}</>;
 }

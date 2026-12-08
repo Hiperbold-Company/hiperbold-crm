@@ -4203,6 +4203,11 @@
     margin-bottom: 16px;
   }
 }
+/* A coluna esquerda leva os dados fixos e, embaixo, os campos personalizados do contato
+   (o PRIMEIRO filho da visão geral é ela). min-width 0: valor longo não alarga a grade. */
+[data-redesign="ligado"] [data-rd-contatos="coluna-dados"] {
+  min-width: 0;
+}
 
 /* redesign: contatos — fim */
 
