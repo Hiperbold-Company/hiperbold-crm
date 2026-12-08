@@ -27242,7 +27242,7 @@ export const DICIONARIO: Traducoes = {
   "semestral": { es: "semestral" },
   "anual": { es: "anual" },
   "A assinatura desta empresa é pela Stripe. Abra Meu plano para assinar ou gerenciar o pagamento.": { es: "La suscripción de esta empresa es por Stripe. Abre Mi plan para suscribirte o gestionar el pago." },
-  "Não é possível trocar o país enquanto a empresa tem assinatura ativa, período pago em vigor ou cobrança em aberto. Fale com o suporte se a empresa mudou de país.": { es: "No es posible cambiar el país mientras la empresa tiene una suscripción activa, un período pagado vigente o un cobro pendiente. Habla con soporte si la empresa cambió de país." },
+  "Esta empresa tem uma assinatura ativa, um período pago em vigor ou uma cobrança em aberto. Para mudar de país, cancele a assinatura atual, troque o país e assine de novo na moeda do país novo.": { es: "Esta empresa tiene una suscripción activa, un período pagado vigente o un cobro pendiente. Para cambiar de país, cancela la suscripción actual, cambia el país y vuelve a suscribirte en la moneda del país nuevo." },
   "Sua empresa tem um período pago em vigor ou uma cobrança em aberto. Assine pela Stripe quando o período acabar, ou fale com o suporte.": { es: "Tu empresa tiene un período pagado vigente o un cobro pendiente. Suscríbete por Stripe cuando termine el período, o habla con soporte." },
   "A compra pela tela ainda não está disponível. Fale com o suporte.": {
     es: "La compra por la pantalla todavía no está disponible. Habla con soporte.",

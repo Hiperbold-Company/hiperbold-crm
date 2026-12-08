@@ -8111,7 +8111,7 @@
   "sem preço em dólar": "无美元价格",
   "País": "国家",
   "Editar dados do tenant": "编辑租户资料",
-  "Não é possível trocar o país enquanto a empresa tem assinatura ativa, período pago em vigor ou cobrança em aberto. Fale com o suporte se a empresa mudou de país.": "公司有有效订阅、已付费的有效期或未结清的账单时，无法更改国家。如果公司已迁往其他国家，请联系客服。",
+  "Esta empresa tem uma assinatura ativa, um período pago em vigor ou uma cobrança em aberto. Para mudar de país, cancele a assinatura atual, troque o país e assine de novo na moeda do país novo.": "该公司有有效订阅、已付费的有效期或未结清的账单。如需更改国家，请先取消当前订阅，更改国家，然后以新国家的货币重新订阅。",
   "Escolha o país": "选择国家",
   "Escolha o país.": "请选择国家。",
   "Não foi possível salvar o país agora. Tente novamente.": "暂时无法保存国家，请重试。"

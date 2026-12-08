@@ -9,8 +9,10 @@ primeiro passo das boas-vindas e, quando a instalação cobra antes de configura
 no passo de pagamento, antes da escolha do plano. Ele define a moeda da
 assinatura: Estados Unidos assina pela Stripe, em dólar; os demais países, pelo
 Asaas, em real. No passo de pagamento, trocar o país recarrega os planos no
-provedor certo. Empresa com assinatura ativa, período pago em vigor ou cobrança
-em aberto não troca de país.
+provedor certo, e quem paga pela Stripe volta ao onboarding com o pagamento em
+confirmação. Empresa com assinatura ativa, período pago em vigor ou cobrança em
+aberto não troca de país: a tela orienta cancelar a assinatura atual, trocar o
+país e assinar de novo na moeda nova.
 
 No painel da plataforma, a aba Plano de cada empresa mostra o preço dos planos na
 moeda em que ela é cobrada, com uma linha que diz o motivo e um atalho para os
