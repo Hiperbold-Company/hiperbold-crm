@@ -1,4 +1,5 @@
 "use client";
+import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import { Button } from "@/components/ui/button";
 import { useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { useT } from "@/hooks/i18n/useT";
@@ -73,6 +74,7 @@ export function AvisoDeConexao({
   onAbrirConversa?: (id: string) => void;
 }) {
   const t = useT();
+  const rd = useMarcaDoChat();
   const minhas = useMinhasConexoes();
   const { data: sessoes } = useChannelSessions();
   const bloqueio = useBloqueioPelaConexao(conversa, userId);
@@ -98,6 +100,7 @@ export function AvisoDeConexao({
         <p
           role="status"
           data-testid="aviso-de-conexao-bloqueio"
+          data-rd-chat={rd("conexao-trava")}
           className="border-t border-border bg-warning-bg px-4 py-1.5 text-xs text-foreground"
         >
           {bloqueio}
@@ -106,17 +109,19 @@ export function AvisoDeConexao({
           <div
             role="status"
             data-testid="onde-responder"
+            data-rd-chat={rd("continua")}
             className="mx-4 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-warning/40 bg-warning-bg px-3 py-2 text-xs"
           >
             {continua ? (
               <>
-                <span>{t(modeloDaContinua(continua)).replace("{nome}", continua.nome ?? "")}</span>
+                <span data-rd-chat={rd("continua-texto")}>{t(modeloDaContinua(continua)).replace("{nome}", continua.nome ?? "")}</span>
                 {/* Só a conversa no MEU número tem botão: a de colega não se toma. */}
                 {continua.propria && continua.channel_session_id && (
                   <Button
                     size="sm"
                     variant="outline"
                     data-testid="btn-abrir-conversa-que-continua"
+                    data-rd-chat={rd("continua-acao")}
                     disabled={continuar.isPending}
                     onClick={() => continuarPor(continua.channel_session_id)}
                   >
@@ -129,11 +134,12 @@ export function AvisoDeConexao({
               </>
             ) : (
               <>
-                <span>{t("Responda ao cliente pelo seu número.")}</span>
+                <span data-rd-chat={rd("continua-texto")}>{t("Responda ao cliente pelo seu número.")}</span>
                 <Button
                   size="sm"
                   variant="outline"
                   data-testid="btn-continuar-pelo-meu-numero"
+                  data-rd-chat={rd("continua-acao")}
                   disabled={continuar.isPending}
                   onClick={() => continuarPor(meuNumero?.channel_session_id)}
                 >
@@ -162,6 +168,7 @@ export function AvisoDeConexao({
     <p
       role="note"
       data-testid="aviso-de-conexao"
+      data-rd-chat={rd("conexao-aviso")}
       className="border-t border-border bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground"
     >
       {t("Você está respondendo pela conexão")} <strong className="font-medium text-foreground">{nome}</strong>

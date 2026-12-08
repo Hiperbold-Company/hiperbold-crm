@@ -189,6 +189,11 @@ describe("a sétima cópia não nasce", () => {
       motivo: "a prévia da transferência devolve as colunas do CANAL (channel_sessions) cruas; quem rotula é a tela",
     },
     {
+      arquivo: "app/api/v1/conversations/[id]/onde-responder/route.ts",
+      trecho: "display_name: linha?.display_name ?? null,",
+      motivo: "o número próprio para onde a conversa seguiria: colunas do CANAL (channel_sessions) cruas; quem rotula é a tela",
+    },
+    {
       arquivo: "app/api/v1/channels/official/route.ts",
       trecho: "displayName: data?.display_name ?? null,",
       motivo: "nome do NÚMERO no canal oficial da Meta, não de contato",
