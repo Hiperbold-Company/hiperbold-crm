@@ -102,3 +102,9 @@ describe("prova de posse do e-mail do convite (`v`, D-204)", () => {
     }
   });
 });
+
+describe("validade do convite", () => {
+  it("vale 5 dias (120 h)", () => {
+    expect(INVITE_TTL_SECONDS).toBe(5 * 24 * 60 * 60);
+  });
+});

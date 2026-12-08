@@ -357,7 +357,7 @@
         {
           "id": "p4",
           "titulo": "Reenviar ou cancelar",
-          "texto": "Nos três pontinhos de um convite em aberto ficam três opções. \"Reenviar\" renova o convite por mais 24 horas e tenta mandar o e-mail de novo; serve também para convite expirado. \"Copiar link\" copia o link do convite. \"Revogar\" cancela: a pessoa não consegue mais entrar com aquele link. O Gerente vê esta lista, mas só o Administrador mexe nela.",
+          "texto": "Nos três pontinhos de um convite em aberto ficam três opções. \"Reenviar\" renova o convite por mais 5 dias e tenta mandar o e-mail de novo; serve também para convite expirado. \"Copiar link\" copia o link do convite. \"Revogar\" cancela: a pessoa não consegue mais entrar com aquele link. O Gerente vê esta lista, mas só o Administrador mexe nela.",
           "antes": [
             {
               "acao": "rolar",

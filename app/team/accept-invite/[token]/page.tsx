@@ -84,9 +84,9 @@ export default async function AcceptInvitePage({ params, searchParams }: PagePro
         <h1 className="text-xl font-semibold">{t("Convite inválido ou expirado")}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {ligado
-            ? `${t("Este link não é válido ou já passou da janela de 24h.")} ${t("Peça um novo convite a quem administra a sua empresa.")}`
+            ? `${t("Este link não é válido ou já passou do prazo de 5 dias.")} ${t("Peça um novo convite a quem administra a sua empresa.")}`
             : t(
-                "Este link não é válido ou já passou da janela de 24h. Peça um novo convite ao admin do tenant.",
+                "Este link não é válido ou já passou do prazo de 5 dias. Peça um novo convite ao admin do tenant.",
               )}
         </p>
       </Shell>

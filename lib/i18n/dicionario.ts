@@ -12897,7 +12897,7 @@ export const DICIONARIO: Traducoes = {
   "Progresso do primeiro acesso": { es: "Progreso del primer acceso" },
   "Seu primeiro acesso": { es: "Tu primer acceso" },
   "Pode sair a qualquer momento: o que você já fez fica salvo.": { es: "Puedes salir en cualquier momento: lo que ya hiciste queda guardado." },
-  "Este link não é válido ou já passou da janela de 24h.": { es: "Este enlace no es válido o ya pasó la ventana de 24 h." },
+  "Este link não é válido ou já passou do prazo de 5 dias.": { es: "Este enlace no es válido o ya pasó el plazo de 5 días." },
   "Peça um novo convite a quem administra a sua empresa.": { es: "Pide una nueva invitación a quien administra tu empresa." },
   "A conta está pausada": { es: "La cuenta está en pausa" },
   "Você não tem acesso a esta tela": { es: "No tienes acceso a esta pantalla" },
@@ -13144,9 +13144,9 @@ export const DICIONARIO: Traducoes = {
     es: "Espera unos minutos y vuelve a abrir el enlace de la invitación.",
   },
   "Convite inválido ou expirado": { es: "Invitación inválida o vencida" },
-  "Este link não é válido ou já passou da janela de 24h. Peça um novo convite ao admin do tenant.":
+  "Este link não é válido ou já passou do prazo de 5 dias. Peça um novo convite ao admin do tenant.":
     {
-      es: "Este enlace no es válido o ya pasaron las 24h de vigencia. Pide una nueva invitación al admin del tenant.",
+      es: "Este enlace no es válido o ya pasaron los 5 días de vigencia. Pide una nueva invitación al admin del tenant.",
     },
   "Você foi convidado": { es: "Te invitaron" },
   "Para aceitar o convite como": { es: "Para aceptar la invitación como" },
