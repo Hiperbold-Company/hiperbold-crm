@@ -37,6 +37,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ApiError } from "@/lib/api/types";
 import { decidirPreGoLiveDoCanalViaSupabase } from "@/lib/ai/elegibilidade/consulta-pre-go-live";
+import { releituraDoModoDeTesteAlcanca } from "@/lib/ai/elegibilidade/pre-go-live-no-envio";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -1306,8 +1307,10 @@ export async function sendMessageHandler(
   });
 
   // Releitura no sink: o operador pode ter fechado o canal enquanto o modelo
-  // gerava a resposta. Envio humano não passa por esta restrição da IA.
-  const acessoAtual = ctx.actor.type === "user" ? null : await decidirPreGoLiveDoCanalViaSupabase(supabase, {
+  // gerava a resposta. Só mensagem ESCRITA pela IA passa por esta restrição;
+  // humano, automação, follow-up de fluxo e integração não (decisão de 08/12,
+  // `releituraDoModoDeTesteAlcanca`).
+  const acessoAtual = !releituraDoModoDeTesteAlcanca(origemDaMensagem(ctx.actor)) ? null : await decidirPreGoLiveDoCanalViaSupabase(supabase, {
     organizationId: ctx.organization_id,
     channelSessionId: c.channel_session_id,
     contactPhoneNumber: c.contacts?.phone_number ?? "",

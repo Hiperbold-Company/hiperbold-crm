@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.13.2] — 2026-12-08
+
+### Corrigido
+
+- **A pausa ou o modo de teste da IA não bloqueia mais as automações** A pausa ou o modo de teste da IA de um canal passa a valer só para as mensagens que a IA escreve. As mensagens das automações, dos fluxos de follow-up e das campanhas voltam a sair normalmente; a IA do CRM e integrações pela chave da organização continuam respeitando a pausa.
+
 ## [2.13.1] — 2026-12-08
 
 ### Corrigido
@@ -15234,7 +15240,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.2...HEAD
+[2.13.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.1...v2.13.2
 [2.13.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.0...v2.13.1
 [2.13.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.1...v2.13.0
 [2.12.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.12.0...v2.12.1
