@@ -22,6 +22,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { logger } from "@/lib/logger";
+import { alterarEtiquetasPeloNegocio } from "@/lib/tags/etiquetas-do-contato";
 import { mesclarTags } from "@/lib/webhooks/inbound";
 
 /** O mínimo de um lead do contato, no funil da fonte, para decidir. */
@@ -145,6 +146,41 @@ export async function mesclarTagsNoLead(
 ): Promise<{ adicionadas: string[] }> {
   if (alvo.tags.length === 0) return { adicionadas: [] };
   try {
+    // ── NEGÓCIO COM CONTATO: a etiqueta do envio vai para o CONTATO (parte 2b) ──
+    // Só acrescenta o que a lista efetiva (contato + negócio) não tem; negócio
+    // fechado não é mexido; o par `contact.tag_added` + `lead.tag_added` leva o
+    // mesmo carimbo de sempre (ator = a fonte, `origin_proven`). Sem contato:
+    // o caminho antigo, logo abaixo.
+    const escrita = await alterarEtiquetasPeloNegocio({
+      supabase: admin,
+      organizationId: alvo.organizationId,
+      leadId: alvo.leadId,
+      adicionar: alvo.tags,
+      remover: [],
+      soNegocioAberto: true,
+      contexto: {
+        serviceOrigin: null,
+        metadata: {
+          request_id: alvo.requestId,
+          actor_type: "webhook_source",
+          actor_id: alvo.sourceId,
+          origin_proven: alvo.origemProvada,
+        },
+      },
+    });
+    if (escrita.caminho === "sem_negocio") return { adicionadas: [] };
+    if (escrita.caminho === "contato") {
+      // O teto de 20 do contato recusou parte do recadastro: não some em silêncio.
+      if (escrita.recusadas_por_teto.length > 0) {
+        logger.warn("[webhooks.recadastro] etiquetas recusadas pelo teto do contato", {
+          organization_id: alvo.organizationId,
+          lead_id: alvo.leadId,
+          source_id: alvo.sourceId,
+          recusadas_por_teto: escrita.recusadas_por_teto,
+        });
+      }
+      return { adicionadas: escrita.adicionadas };
+    }
     const { data: lead, error: eLeitura } = await admin
       .from("crm_leads")
       .select("tags")

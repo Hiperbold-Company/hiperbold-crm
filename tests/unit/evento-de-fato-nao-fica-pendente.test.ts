@@ -113,6 +113,16 @@ const CONSUMIDORES_FORA_DO_REGISTRY: Record<string, string> = {
  * reprova em vez de mentir que aquilo ainda é emitido.
  */
 const EMISSOES_DINAMICAS: Record<string, { onde: string[]; porque: string }> = {
+  "contact.tag_added": {
+    onde: ["lib/tags/etiquetas-do-contato.ts"],
+    porque:
+      "o par de uma escrita de etiqueta no contato (`parDeEventosDeEtiqueta`) sai por " +
+      "`p_event_type: ev.eventType`, com `eventType` tipado como a união fechada dos dois tipos.",
+  },
+  "lead.tag_added": {
+    onde: ["lib/tags/etiquetas-do-contato.ts"],
+    porque: "o outro lado do mesmo par (`parDeEventosDeEtiqueta`), quando a escrita veio de um negócio.",
+  },
   "message.sending": {
     onde: ["supabase/baseline.sql"],
     porque:
@@ -188,10 +198,10 @@ const NAMESPACE_ABERTO: Record<string, { onde: string; expressao: string }> = {
     onde: "app/api/v1/webhooks/nuvemshop/[event]/route.ts",
     expressao: "p_event_type: eventLogType",
   },
-  "<target da regra de automacao>": {
-    onde: "lib/automation/actions/add-tag.ts",
-    expressao: "p_event_type: target.event",
-  },
+  // O `add_tag` emitia `p_event_type: target.event` (o alvo escolhido pela
+  // regra). Desde a unificação das etiquetas no contato ele emite o literal
+  // `lead.tag_added` no negócio sem contato, e o contato passa pelo módulo do
+  // contato — cujo par é um vocabulário FECHADO, declarado em EMISSOES_DINAMICAS.
 };
 
 function arquivos(dir: string): string[] {

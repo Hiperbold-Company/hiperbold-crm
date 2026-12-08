@@ -27,6 +27,7 @@ import {
 // MESMA troca de funil do roteador de intenção e da tela (move o MESMO negócio,
 // decisão de 07/12/2026): duas implementações divergiriam na primeira mudança.
 import { COLUNAS_DA_ORIGEM, levaParaOFunil } from "@/lib/leads/transfere-para-o-funil";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 // O degrau compartilhado com a captação por webhook (#3101): "o negócio aberto
 // do contato neste funil" é UMA pergunta, com um dono só.
 import { negocioAbertoDoContato } from "@/lib/leads/negocio-aberto-do-contato";
@@ -135,7 +136,10 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
   // A LINHA INTEIRA do negócio, como `buildContext` a lê (`select *` de
   // `crm_leads`): o ramo abaixo precisa de `title`, `tags`, `custom_fields` e
   // companhia quando o caminho é a transferência (#2155).
-  const lead = ctx.context.lead as OrigemParaClonar | undefined;
+  // `tags` do contexto é a lista EFETIVA (contato + negócio, migration 1180);
+  // a cópia para o card novo parte da coluna CRUA (`tags_do_negocio`), senão
+  // gravaria as etiquetas do contato dentro do negócio.
+  const lead = origemComEtiquetasCruas(ctx.context.lead as (OrigemParaClonar & { tags_do_negocio?: unknown }) | undefined);
   const contact = ctx.context.contact as
     | { id: string; name?: string | null; display_name?: string | null; phone_number?: string | null }
     | undefined;
@@ -498,6 +502,13 @@ async function negocioAbertoEmOutroFunil(
  * condições da regra já foram avaliadas quando isto roda (`engine.ts` filtra
  * `applicable` antes do laço), então escrever aqui não muda o que casou.
  */
+function origemComEtiquetasCruas(
+  lead: (OrigemParaClonar & { tags_do_negocio?: unknown }) | undefined,
+): OrigemParaClonar | undefined {
+  if (!lead || !Array.isArray(lead.tags_do_negocio)) return lead;
+  return { ...lead, tags: lead.tags_do_negocio as string[] };
+}
+
 function publicaNoContexto(ctx: ActionCtx, row: Record<string, unknown>, contactId?: string): void {
   // A LINHA INTEIRA, mesclada com o que já havia no contexto — nunca um objeto
   // com três campos. `add_tag` lê `ctx.context.lead.tags` como "as tags do
@@ -507,10 +518,22 @@ function publicaNoContexto(ctx: ActionCtx, row: Record<string, unknown>, contact
   // objeto sobre LEAD_PUBLIC_FIELDS, então o corpo entregue ao endpoint do
   // cliente encolheria em silêncio pelo mesmo motivo.
   const anterior = (ctx.context.lead ?? {}) as Record<string, unknown>;
+  const contato = ctx.context.contact as { tags?: unknown } | undefined;
   ctx.context.lead = {
     ...anterior,
     ...row,
     contact_id: row.contact_id ?? contactId ?? anterior.contact_id ?? null,
+    // `lead.tags` do contexto é a lista EFETIVA (contato + negócio, migration
+    // 1180), como o motor a monta em `buildContext`.
+    ...(Array.isArray(row.tags)
+      ? {
+          tags_do_negocio: row.tags,
+          tags: etiquetasEfetivas(
+            Array.isArray(contato?.tags) ? (contato.tags as string[]) : null,
+            row.tags as string[],
+          ),
+        }
+      : {}),
   };
 }
 

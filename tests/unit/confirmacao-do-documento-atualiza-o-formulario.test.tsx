@@ -14,6 +14,9 @@ import type { Lead } from "@/lib/types/leads";
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
+// O editor de etiquetas de negócio com contato lê o contato (react-query) quando
+// o negócio não traz `contact_tags`; aqui o assunto é outro.
+vi.mock("@/hooks/contacts/useContact", () => ({ useContact: () => ({ data: undefined }) }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useUser: () => ({ id: "u1", is_platform_admin: false, support: false }),
   // `agent`: pode confirmar o que o documento disse (a régua da rota).

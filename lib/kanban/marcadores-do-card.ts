@@ -33,6 +33,7 @@
  * consertar, e seria irônico reintroduzi-la do lado da leitura.
  */
 import type { Lead } from "@/lib/types/leads";
+import { normalizarTag } from "@/lib/contacts/tag-normalizada";
 
 /**
  * Os marcadores do card: os do negócio, os do contato e os das conversas do
@@ -59,10 +60,20 @@ export function marcadoresDoCard(lead: Lead): string[] {
 /** Este card casa com o marcador filtrado? Pergunta as três caixas. */
 export function cardTemMarcador(lead: Lead, marcador: string): boolean {
   return (
-    lead.tags.includes(marcador) ||
-    (lead.contact_tags ?? []).includes(marcador) ||
-    (lead.conversation_tags ?? []).includes(marcador)
+    naCaixa(lead.tags, marcador) ||
+    naCaixa(lead.contact_tags ?? [], marcador) ||
+    naCaixa(lead.conversation_tags ?? [], marcador)
   );
+}
+
+/**
+ * Pertinência pela régua da etiqueta (`normalizarTag`) nos dois lados: no
+ * quadro, `lead.tags` é a lista EFETIVA, já normalizada (migration 1180), e um
+ * link salvo antes com "Novo Paciente" tem de seguir casando "novo paciente".
+ */
+function naCaixa(caixa: readonly string[], marcador: string): boolean {
+  const alvo = normalizarTag(marcador);
+  return caixa.some((t) => normalizarTag(t) === alvo);
 }
 
 /**
@@ -85,5 +96,5 @@ export function cardTemMarcador(lead: Lead, marcador: string): boolean {
 export function cardTemTodasNaMesmaCaixa(lead: Lead, marcadores: readonly string[]): boolean {
   if (marcadores.length === 0) return true;
   const caixas = [lead.tags, lead.contact_tags ?? [], lead.conversation_tags ?? []];
-  return caixas.some((caixa) => marcadores.every((m) => caixa.includes(m)));
+  return caixas.some((caixa) => marcadores.every((m) => naCaixa(caixa, m)));
 }

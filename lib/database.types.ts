@@ -9077,8 +9077,9 @@ export type Database = {
           value_cents: number | null;
           webhook_source_id: string | null;
           won_reason: string | null;
+          tags_efetivas: string[] | null;
         };
-        ComputedFields: never;
+        ComputedFields: "tags_efetivas";
         Insert: {
           assigned_at?: string | null;
           closed_at?: string | null;
@@ -18641,6 +18642,10 @@ export type Database = {
         Args: { p_contato: string; p_etiquetas: string[]; p_org: string };
         Returns: Json;
       };
+      fn_contato_remover_etiquetas: {
+        Args: { p_contato: string; p_etiquetas: string[]; p_org: string };
+        Returns: Json;
+      };
       fn_contato_pessoal_remove_trechos_do_rag: {
         Args: { p_contact: string; p_org: string };
         Returns: number;
@@ -19979,6 +19984,15 @@ export type Database = {
       };
       show_limit: { Args: Record<PropertyKey, never>; Returns: number };
       show_trgm: { Args: { "": string }; Returns: string[] };
+      tags_efetivas: {
+        Args: {
+          l: Omit<
+            Database["public"]["Tables"]["crm_leads"]["Row"],
+            Database["public"]["Tables"]["crm_leads"]["ComputedFields"]
+          >;
+        };
+        Returns: string[];
+      };
       tags_do_contato: {
         Args: {
           c: Omit<

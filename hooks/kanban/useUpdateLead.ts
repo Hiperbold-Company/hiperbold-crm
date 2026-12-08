@@ -4,6 +4,7 @@ import { apiClient } from "@/lib/api/client";
 import { liberarEcoLocal, marcarEcoLocal } from "@/lib/kanban/local-echo";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import type { Lead } from "@/lib/types/leads";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import type { BoardData } from "@/lib/kanban/types";
 import type { UpdateLeadInput } from "@/lib/schemas/leads";
 
@@ -22,6 +23,25 @@ import type { UpdateLeadInput } from "@/lib/schemas/leads";
  * traz `status` e `closed_at`, escritos pelo gatilho `fn_crm_lead_close_on_stage`,
  * que o card precisa para parar de aparecer como negócio aberto.
  */
+/**
+ * A resposta da escrita traz `tags` = a coluna crua do negócio; no quadro,
+ * `tags` é a lista EFETIVA (contato + negócio, migration 1180) e a crua mora
+ * em `tags_do_negocio`. Sem isto o editor da etiqueta do negócio partiria de
+ * uma lista velha até o quadro recarregar.
+ */
+export function mesclaNoQuadro(atual: Lead, gravado: Lead): Lead {
+  if (!Array.isArray(gravado.tags)) return { ...atual, ...gravado };
+  // Negócio com contato (parte 2a): a resposta já traz a efetiva em `tags`, a
+  // crua em `tags_do_negocio` e as do contato em `contact_tags` — nada a recalcular.
+  if (Array.isArray(gravado.tags_do_negocio)) return { ...atual, ...gravado };
+  return {
+    ...atual,
+    ...gravado,
+    tags_do_negocio: gravado.tags,
+    tags: etiquetasEfetivas(atual.contact_tags ?? null, gravado.tags),
+  };
+}
+
 function gravaLeadNoQuadro(
   qc: ReturnType<typeof useQueryClient>,
   queryKey: readonly unknown[],
@@ -31,7 +51,7 @@ function gravaLeadNoQuadro(
   if (!lead) return;
   qc.setQueryData<BoardData>(queryKey, (atual) =>
     atual
-      ? { ...atual, leads: atual.leads.map((l) => (l.id === leadId ? { ...l, ...lead } : l)) }
+      ? { ...atual, leads: atual.leads.map((l) => (l.id === leadId ? mesclaNoQuadro(l, lead) : l)) }
       : atual,
   );
 }

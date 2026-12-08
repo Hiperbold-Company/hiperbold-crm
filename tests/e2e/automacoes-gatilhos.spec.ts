@@ -483,19 +483,22 @@ test.describe("Automações — gatilhos e uma automação iniciando outra", () 
       await ligar(page, acompanhar, fimVisita, "erro");
       await publicar(page);
 
-      // A tag entra pela ficha do negócio, como um atendente faria.
+      // A tag entra pela ficha do negócio, como um atendente faria. O negócio tem
+      // contato: a etiqueta mora no CONTATO, mas a escrita vai pela rota do
+      // NEGÓCIO (diferença) e emite `lead.tag_added` — o gatilho de NEGÓCIO dispara.
       await page.goto(`/app/leads/${leadDaAna}`);
-      const campoDaTag = page.getByRole("textbox", { name: "Adicionar tag ao negócio" });
+      const campoDaTag = page.getByRole("textbox", { name: "Adicionar tag ao contato" });
       await expect(campoDaTag).toBeVisible({ timeout: PRAZO });
       await campoDaTag.fill("visita");
       await campoDaTag.press("Enter");
-      await page.getByRole("button", { name: "Salvar", exact: true }).click();
+      const salvar = page.getByRole("button", { name: "Salvar", exact: true });
+      if (await salvar.isEnabled().catch(() => false)) await salvar.click();
       await expect
         .poll(
           async () => {
             const { data } = await banco
               .from("crm_leads")
-              .select("tags")
+              .select("tags:tags_efetivas")
               .eq("organization_id", creds.org_id)
               .eq("id", leadDaAna)
               .single();
@@ -510,7 +513,7 @@ test.describe("Automações — gatilhos e uma automação iniciando outra", () 
             await processar(page, 1);
             const { data } = await banco
               .from("crm_leads")
-              .select("tags")
+              .select("tags:tags_efetivas")
               .eq("organization_id", creds.org_id)
               .eq("id", leadDaAna)
               .single();

@@ -1,6 +1,7 @@
 import type {JobClaim} from "@/lib/agent-engine/queue/claim";
 import { carregarFatosDaAutomacaoPg } from "@/lib/automacoes/carregar-fatos-pg";
 import { motivoDoNegocioPerdido } from "@/lib/leads/motivo-da-perda";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { assertAgendaEffectPg } from "@/lib/agenda/efeito";
 import { isFollowupCasRecusado, parseServiceBoundary, StaleServiceBoundaryError } from "@/lib/atendimento/fronteira";
 import { requireCurrentServiceBoundary } from "@/lib/atendimento/fronteira-server";
@@ -397,8 +398,8 @@ export function createPgAdminClient(pool: pg.Pool): TurnBridgeAdminClient {
          order by updated_at desc limit 1`,
         [orgId, contactId],
       );
-      const { rows: contacts } = await pool.query<{ name: string | null }>(
-        `select name from contacts where organization_id = $1 and id = $2`,
+      const { rows: contacts } = await pool.query<{ name: string | null; tags: string[] | null }>(
+        `select name, tags from contacts where organization_id = $1 and id = $2`,
         [orgId, contactId],
       );
       const lead = leads[0];
@@ -406,7 +407,8 @@ export function createPgAdminClient(pool: pg.Pool): TurnBridgeAdminClient {
         lead_stage: lead?.stage_id ?? null,
         // Motivo da perda do MESMO card que a etapa, só com o negócio perdido (ver `engine.ts`).
         lost_reason: await motivoDoNegocioDaExecucaoPg(pool, orgId, contactId, leadId, lead),
-        tags: lead?.tags ?? [],
+        // Etiquetas EFETIVAS (contato + negócio, normalizadas — migration 1180), como `engine.ts`.
+        tags: etiquetasEfetivas(contacts[0]?.tags ?? null, lead?.tags ?? null),
         contact_name: contacts[0]?.name ?? null,
         custom_fields: lead?.custom_fields ?? {},
       };

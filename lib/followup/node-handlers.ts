@@ -6,6 +6,7 @@ import type { ServiceBoundary } from "@/lib/atendimento/fronteira";
  */
 import { avaliarRegraNova } from "@/lib/automacoes/condicoes";
 import { chaveDoMotivoDePerda } from "@/lib/leads/motivo-da-perda";
+import { normalizarTag } from "@/lib/contacts/tag-normalizada";
 import {
   conferirRespostaDaPergunta,
   ENVIO_NOVA_TENTATIVA,
@@ -628,7 +629,10 @@ function evaluateCheck(
 
   if (Array.isArray(actual)) {
     // 'tag' é multi-valorado: eq/contains viram "está entre as tags"; gte/lte não fazem sentido.
-    const included = actual.includes(String(check.value));
+    // Pela régua da etiqueta (`normalizarTag`) nos dois lados: "Quente" na regra
+    // casa "quente" gravado, e a lista efetiva do negócio já vem normalizada.
+    const alvo = normalizarTag(String(check.value));
+    const included = actual.some((t) => normalizarTag(String(t)) === alvo);
     if (check.op === "eq" || check.op === "contains") return included;
     if (check.op === "neq") return !included;
     return false;

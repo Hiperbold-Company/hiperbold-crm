@@ -1,6 +1,15 @@
 import { guardServiceEffect } from "@/lib/atendimento/fronteira-server";
 import { observeServiceOrigin } from "@/lib/atendimento/origem";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
+import { normalizarTag, normalizarTags } from "@/lib/contacts/tag-normalizada";
+import {
+  adicionarEtiquetasAoContato,
+  alterarEtiquetasDoContato,
+  ContatoDaEtiquetaNaoEncontrado,
+  planoDaListaInteira,
+  TETO_DE_ETIQUETAS_DO_CONTATO,
+} from "@/lib/tags/etiquetas-do-contato";
 import { idsDeContatosPessoais } from "@/app/api/v1/conversations/_handler";
 /**
  * Core handlers para /api/v1/leads.
@@ -190,6 +199,74 @@ async function ownerPatchOrThrow(
  * que o id existe noutro lugar. E responde ANTES do INSERT, para que um uuid
  * inexistente não vire 500 com a mensagem da FK.
  */
+/**
+ * Leitura (GET e lista): `tags` sai como a lista EFETIVA do negócio — as do
+ * contato somadas às do negócio, normalizadas (migration 1180, parte 1 da
+ * unificação das etiquetas no contato). Só na RESPOSTA de leitura: `LEAD_COLS`
+ * segue `*`, porque o PATCH, a cópia e a criação leem a coluna crua para
+ * GRAVAR. O contato é lido pela organização do contexto (o MCP usa o client
+ * service-role).
+ */
+async function comEtiquetasEfetivas(
+  supabase: SB,
+  ctx: HandlerCtx,
+  linhas: Array<Record<string, unknown>>,
+): Promise<Array<Record<string, unknown>>> {
+  const ids = [
+    ...new Set(linhas.map((l) => l.contact_id).filter((c): c is string => typeof c === "string" && c !== "")),
+  ];
+  const porContato = new Map<string, string[]>();
+  if (ids.length > 0) {
+    const { data, error } = await supabase
+      .from("contacts")
+      .select("id, tags")
+      .eq("organization_id", ctx.organization_id)
+      .in("id", ids);
+    if (error) throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+    for (const c of (data ?? []) as Array<{ id: string; tags: string[] | null }>) {
+      if (Array.isArray(c.tags)) porContato.set(c.id, c.tags);
+    }
+  }
+  return linhas.map((l) => ({
+    ...l,
+    tags: etiquetasEfetivas(
+      typeof l.contact_id === "string" ? (porContato.get(l.contact_id) ?? null) : null,
+      Array.isArray(l.tags) ? (l.tags as string[]) : null,
+    ),
+  }));
+}
+
+/**
+ * Resposta de ESCRITA (criação e PATCH) de um negócio COM contato: `tags` sai
+ * como a lista efetiva (igual à leitura), `tags_do_negocio` com a coluna crua e
+ * `contact_tags` com as do contato — o quadro (`mesclaNoQuadro`) grava os três
+ * sem recalcular. Negócio sem contato: a resposta de sempre (a coluna crua),
+ * para nada mudar para ele.
+ */
+async function comEtiquetasDaEscrita(
+  supabase: SB,
+  ctx: HandlerCtx,
+  linha: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const contactId = typeof linha.contact_id === "string" && linha.contact_id !== "" ? linha.contact_id : null;
+  if (!contactId) return linha;
+  const { data, error } = await supabase
+    .from("contacts")
+    .select("tags")
+    .eq("organization_id", ctx.organization_id)
+    .eq("id", contactId)
+    .maybeSingle();
+  if (error) throw new ApiError(500, "internal_error", undefined, ctx.requestId, error.message);
+  const doContato = Array.isArray((data as { tags?: unknown } | null)?.tags) ? (data as { tags: string[] }).tags : [];
+  const doNegocio = Array.isArray(linha.tags) ? (linha.tags as string[]) : [];
+  return {
+    ...linha,
+    tags: etiquetasEfetivas(doContato, doNegocio),
+    tags_do_negocio: doNegocio,
+    contact_tags: doContato,
+  };
+}
+
 async function contatoDaOrgOrThrow(supabase: SB, ctx: HandlerCtx, contactId: string): Promise<void> {
   const { data: contato, error: contatoErr } = await supabase
     .from("contacts")
@@ -251,7 +328,7 @@ async function contatoEfetivoEhPessoal(
 }
 
 /** Recusa 403 padrão de escrita para pessoal (mesma mensagem do veto de envio). */
-async function recusaPessoalNaEscrita(
+export async function recusaPessoalNaEscrita(
   supabase: SB,
   ctx: HandlerCtx,
   contactId: string | null | undefined,
@@ -481,7 +558,8 @@ export async function listLeadsHandler(
     hasMore && last
       ? encLeadCursor({ created_at: String(last.created_at), id: String(last.id) })
       : null;
-  return { leads: page.map(ocultarProvaMetaNaResposta), cursor, has_more: hasMore };
+  const comEtiquetas = await comEtiquetasEfetivas(supabase, ctx, page);
+  return { leads: comEtiquetas.map(ocultarProvaMetaNaResposta), cursor, has_more: hasMore };
 }
 
 // ---------------------------------------------------------------------------
@@ -685,7 +763,8 @@ export async function getLeadHandler(
       traduzir("Lead não encontrado.", ctx.idioma ?? "pt-BR"),
     );
   }
-  return ocultarProvaMetaNaResposta(data as Record<string, unknown>);
+  const [comEtiquetas] = await comEtiquetasEfetivas(supabase, ctx, [data as Record<string, unknown>]);
+  return ocultarProvaMetaNaResposta(comEtiquetas!);
 }
 
 // ---------------------------------------------------------------------------
@@ -1005,7 +1084,9 @@ export async function createLeadHandler(
       assigned_at:
         ownerPatch.owner_kind === null ? null : new Date().toISOString(),
       expected_close_date: input.expected_close_date ?? null,
-      tags: input.tags ?? [],
+      // Com contato, a etiqueta mora no CONTATO (parte 2a): gravada logo abaixo,
+      // depois que o negócio existe. Sem contato, no próprio negócio, como sempre.
+      tags: input.contact_id ? [] : (input.tags ?? []),
       source: input.source,
       source_metadata: removerProvaMetaLeadSubmitted(input.source_metadata),
       external_id: input.external_id ?? null,
@@ -1097,6 +1178,62 @@ export async function createLeadHandler(
   }
 
   const a = actorAuditPayload(ctx.actor);
+
+  // As etiquetas pedidas na criação de um negócio com contato vão para o
+  // contato. Sem `leadId` de propósito: a criação nunca emitiu `lead.tag_added`
+  // (o gatilho é `lead.created`), e emitir agora faria toda regra de "negócio
+  // ganhou etiqueta" disparar no nascimento. Sai só `contact.tag_added`, que é
+  // o que aconteceu. Falha aqui não desfaz o negócio já criado: fica no log, e
+  // o que o teto de 20 recusou também.
+  if (input.contact_id && (input.tags?.length ?? 0) > 0) {
+    let sobraNoNegocio: string[] = [];
+    try {
+      const escrita = await adicionarEtiquetasAoContato({
+        supabase: createAdminClient(),
+        organizationId: ctx.organization_id,
+        contactId: input.contact_id,
+        tags: input.tags ?? [],
+        contexto: {
+          serviceOrigin,
+          metadata: {
+            request_id: ctx.requestId,
+            ...a.metadataActor,
+            ...(input.via_planilha ? { via: ORIGEM_DA_PLANILHA } : {}),
+            ...(typeof input.origin_proven === "boolean" ? { origin_proven: input.origin_proven } : {}),
+          },
+        },
+      });
+      if (escrita.recusadas_por_teto.length > 0) {
+        sobraNoNegocio = (input.tags ?? []).filter((t) => escrita.recusadas_por_teto.includes(normalizarTag(t)));
+      }
+    } catch (erro) {
+      logger.error("lead.create: etiquetas do contato não gravadas; ficam no negócio", {
+        organization_id: ctx.organization_id,
+        lead_id: (lead as { id: string }).id,
+        error: (erro as Error).message,
+      });
+      sobraNoNegocio = input.tags ?? [];
+    }
+    // O que o contato não recebeu (teto de 20 ou falha) fica no próprio negócio:
+    // a etiqueta nunca termina em lugar nenhum.
+    if (sobraNoNegocio.length > 0) {
+      const { error: sobraErr } = await supabase
+        .from("crm_leads")
+        .update({ tags: sobraNoNegocio })
+        .eq("organization_id", ctx.organization_id)
+        .eq("id", (lead as { id: string }).id);
+      if (sobraErr) {
+        logger.error("lead.create: etiquetas que sobraram não gravadas no negócio", {
+          organization_id: ctx.organization_id,
+          lead_id: (lead as { id: string }).id,
+          error: sobraErr.message,
+        });
+      } else {
+        (lead as Record<string, unknown>).tags = sobraNoNegocio;
+      }
+    }
+  }
+
   await createAdminClient()
     .rpc("emit_event", {
       p_event_type: "lead.created",
@@ -1136,12 +1273,28 @@ export async function createLeadHandler(
     },
   });
 
-  return ocultarProvaMetaNaResposta(lead as Record<string, unknown>);
+  return ocultarProvaMetaNaResposta(await comEtiquetasDaEscrita(supabase, ctx, lead as Record<string, unknown>));
 }
 
 // ---------------------------------------------------------------------------
 // update
 // ---------------------------------------------------------------------------
+
+/**
+ * A diferença de etiquetas aplicada à lista do PRÓPRIO negócio (negócio sem
+ * contato): tira as pedidas (sem caixa e sem espaço nas pontas) e acrescenta,
+ * normalizadas, as que ele ainda não tem. O resto da lista fica como estava.
+ */
+export function aplicarDiferencaDeEtiquetas(
+  atuais: readonly string[],
+  adicionar: readonly string[],
+  remover: readonly string[],
+): string[] {
+  const tirar = normalizarTags(remover);
+  const ficam = atuais.filter((t) => !tirar.includes(normalizarTag(t)));
+  const presentes = ficam.map(normalizarTag);
+  return [...ficam, ...normalizarTags(adicionar).filter((t) => !presentes.includes(t) && !tirar.includes(t))];
+}
 
 export async function updateLeadHandler(
   supabase: SB,
@@ -1289,7 +1442,120 @@ export async function updateLeadHandler(
   if (input.expected_close_date !== undefined) {
     patch.expected_close_date = input.expected_close_date;
   }
-  if (input.tags !== undefined) patch.tags = input.tags;
+  // ── A ETIQUETA MORA NO CONTATO (parte 2a da unificação, decisão do dono) ──
+  //
+  // Negócio COM contato: as etiquetas vão para `contacts.tags` (pelo
+  // `lib/tags/etiquetas-do-contato.ts`), nunca para `crm_leads.tags`. O cliente
+  // VÊ a lista efetiva (contato + negócio, migration 1180), então a lista
+  // inteira do PATCH é comparada com a efetiva: o que falta sai do contato, o
+  // que sobra entra nele. Quando o contato MUDA nesta requisição (ligou agora ou
+  // trocou), o cliente não viu as etiquetas do contato novo — aí a lista só
+  // acrescenta, nunca remove. Ligou agora: as etiquetas do negócio passam para
+  // o contato (e saem do negócio, salvo as que o teto de 20 recusou).
+  //
+  // O PLANO é feito aqui, antes do UPDATE (o teto recusa com 422 sem gravar
+  // nada); a ESCRITA no contato acontece depois que o UPDATE provou o 404.
+  // Negócio SEM contato: o caminho antigo, intocado.
+  const contatoEfetivo = (
+    input.contact_id !== undefined ? input.contact_id : existing.contact_id
+  ) as string | null;
+  const tagsDoNegocioCruas = Array.isArray(existing.tags) ? (existing.tags as string[]) : [];
+  const ligouContatoAgora = !existing.contact_id && !!contatoEfetivo;
+  const trocouDeContato = !!contatoEfetivo && contatoEfetivo !== existing.contact_id;
+  // A DIFERENÇA (`tags_adicionar` / `tags_remover`), que o editor da tela do
+  // negócio manda: só o que pôr e o que tirar — nunca tira do contato o que a
+  // tela não citou. Negócio sem contato: vira a lista do próprio negócio.
+  const temDiferenca = input.tags_adicionar !== undefined || input.tags_remover !== undefined;
+  if (temDiferenca && input.tags !== undefined) {
+    throw new ApiError(
+      422,
+      "validation_failed",
+      undefined,
+      ctx.requestId,
+      traduzir(
+        "Mande a lista inteira de etiquetas ou só o que pôr e o que tirar, não as duas coisas.",
+        ctx.idioma ?? "pt-BR",
+      ),
+    );
+  }
+  const tagsPedidas =
+    temDiferenca && !contatoEfetivo
+      ? aplicarDiferencaDeEtiquetas(tagsDoNegocioCruas, input.tags_adicionar ?? [], input.tags_remover ?? [])
+      : input.tags;
+  // O teto de 20 vale para o RESULTADO da diferença (o mesmo do
+  // `conversationTagsSchema`). Só recusa quando a diferença acrescenta: tirar
+  // etiqueta de um negócio legado que já passava do teto continua possível.
+  if (
+    temDiferenca &&
+    !contatoEfetivo &&
+    tagsPedidas !== undefined &&
+    tagsPedidas.length > TETO_DE_ETIQUETAS_DO_CONTATO &&
+    tagsPedidas.length > tagsDoNegocioCruas.length
+  ) {
+    throw new ApiError(
+      422,
+      "validation_failed",
+      undefined,
+      ctx.requestId,
+      traduzir("O negócio pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.", ctx.idioma ?? "pt-BR"),
+    );
+  }
+  let planoDoContato: { adicionar: string[]; remover: string[] } | null = null;
+  if (!contatoEfetivo) {
+    if (tagsPedidas !== undefined) patch.tags = tagsPedidas;
+  } else if (input.tags !== undefined || temDiferenca || ligouContatoAgora) {
+    const { data: contatoDasTags, error: contatoTagsErr } = await supabase
+      .from("contacts")
+      .select("tags")
+      .eq("organization_id", ctx.organization_id)
+      .eq("id", contatoEfetivo)
+      .maybeSingle();
+    if (contatoTagsErr) {
+      throw new ApiError(500, "internal_error", undefined, ctx.requestId, contatoTagsErr.message);
+    }
+    const doContato = Array.isArray((contatoDasTags as { tags?: unknown } | null)?.tags)
+      ? ((contatoDasTags as { tags: string[] }).tags)
+      : [];
+    const contatoNormalizado = normalizarTags(doContato);
+    let adicionar: string[];
+    let remover: string[];
+    if (trocouDeContato) {
+      adicionar = normalizarTags(
+        temDiferenca
+          ? [...(ligouContatoAgora ? tagsDoNegocioCruas : []), ...(input.tags_adicionar ?? [])]
+          : (input.tags ?? (ligouContatoAgora ? tagsDoNegocioCruas : [])),
+      );
+      remover = [];
+    } else if (temDiferenca) {
+      // Acrescenta só o que a lista EFETIVA (contato + negócio) não tem; tira
+      // do contato só o que foi pedido e ele tem.
+      const efetivas = normalizarTags([...doContato, ...tagsDoNegocioCruas]);
+      adicionar = normalizarTags(input.tags_adicionar ?? []).filter((t) => !efetivas.includes(t));
+      remover = normalizarTags(input.tags_remover ?? []).filter((t) => contatoNormalizado.includes(t));
+    } else {
+      ({ adicionar, remover } = planoDaListaInteira({
+        pedidas: input.tags ?? [],
+        doContato,
+        doNegocio: tagsDoNegocioCruas,
+      }));
+    }
+    const novasNoContato = adicionar.filter((t) => !contatoNormalizado.includes(t));
+    const contatoDepois = [...contatoNormalizado.filter((t) => !remover.includes(t)), ...novasNoContato];
+    const excedente = contatoDepois.slice(TETO_DE_ETIQUETAS_DO_CONTATO);
+    if (excedente.length > 0 && (input.tags !== undefined || temDiferenca)) {
+      throw new ApiError(
+        422,
+        "validation_failed",
+        undefined,
+        ctx.requestId,
+        traduzir(
+          "O contato pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.",
+          ctx.idioma ?? "pt-BR",
+        ),
+      );
+    }
+    if (adicionar.length > 0 || remover.length > 0) planoDoContato = { adicionar, remover };
+  }
   // ⛔ `custom_fields` NÃO ENTRA NO `patch`, e a ausência é o conserto.
   //
   // Isto era `patch.custom_fields = { ...prev, ...input.custom_fields }`, com
@@ -1314,8 +1580,8 @@ export async function updateLeadHandler(
   // O filtro entra AQUI TAMBÉM, e não só no SELECT acima: entre ler e escrever
   // há uma janela, e defesa que depende de uma leitura anterior é defesa que
   // some quando alguém reordena o código.
-  const tagServiceOrigin = input.tags !== undefined
-    ? ctx.serviceOrigin ?? await observeServiceOrigin(createAdminClient(), ctx.organization_id, input.contact_id ?? existing.contact_id)
+  const tagServiceOrigin = tagsPedidas !== undefined || planoDoContato
+    ? ctx.serviceOrigin ?? await observeServiceOrigin(createAdminClient(), ctx.organization_id, contatoEfetivo)
     : null;
   await guardServiceEffect();
   const { data: updated, error: updErr } = await supabase
@@ -1359,6 +1625,53 @@ export async function updateLeadHandler(
       (mesclados as Record<string, unknown> | null) ?? {};
   }
 
+  // A ESCRITA NO CONTATO (o plano saiu antes do UPDATE). Remove e depois
+  // acrescenta; os eventos `contact.tag_added` + `lead.tag_added` (par, com o
+  // mesmo `tag_write_id`) saem do módulo, só quando algo entrou de fato.
+  let etiquetasDoContatoMudaram = false;
+  if (planoDoContato && contatoEfetivo) {
+    try {
+      const escrita = await alterarEtiquetasDoContato({
+        supabase: createAdminClient(),
+        organizationId: ctx.organization_id,
+        contactId: contatoEfetivo,
+        adicionar: planoDoContato.adicionar,
+        remover: planoDoContato.remover,
+        contexto: {
+          leadId,
+          serviceOrigin: tagServiceOrigin,
+          metadata: { request_id: ctx.requestId, ...actorAuditPayload(ctx.actor).metadataActor },
+        },
+      });
+      etiquetasDoContatoMudaram = escrita.adicionadas.length > 0 || escrita.removidas.length > 0;
+      // Ligou agora: as do negócio passaram para o contato e saem do negócio — só
+      // DEPOIS da escrita no contato ter dado certo, e fica no negócio o que o
+      // contato não recebeu (o teto de 20 recusou). Falhar antes disto deixa as
+      // etiquetas onde estavam, nunca em lugar nenhum.
+      if (ligouContatoAgora && tagsDoNegocioCruas.length > 0) {
+        const noContato = normalizarTags(escrita.tags);
+        const sobra = tagsDoNegocioCruas.filter((t) => !noContato.includes(normalizarTag(t)));
+        const { error: sobraErr } = await supabase
+          .from("crm_leads")
+          .update({ tags: sobra })
+          .eq("organization_id", ctx.organization_id)
+          .eq("id", leadId);
+        if (sobraErr) {
+          logger.error("lead.update: etiquetas do negócio não limpas depois de ir ao contato", {
+            organization_id: ctx.organization_id,
+            lead_id: leadId,
+            error: sobraErr.message,
+          });
+        }
+      }
+    } catch (erro) {
+      if (erro instanceof ContatoDaEtiquetaNaoEncontrado) {
+        throw new ApiError(404, "not_found", undefined, ctx.requestId, traduzir("Contato não encontrado.", ctx.idioma ?? "pt-BR"));
+      }
+      throw new ApiError(500, "internal_error", undefined, ctx.requestId, (erro as Error).message);
+    }
+  }
+
   const a = actorAuditPayload(ctx.actor);
   // O QUE MUDOU, nao o que foi enviado: o formulario do dossie manda o form
   // inteiro a cada salvamento, entao `Object.keys(input)` acusava cinco campos
@@ -1381,6 +1694,9 @@ export async function updateLeadHandler(
     camposDaAuditoria.custom_fields = { ...anteriores, ...input.custom_fields };
   }
   const fields = camposAlterados(camposDaAuditoria, existing as Record<string, unknown>);
+  // As etiquetas de um negócio com contato não passam pelo `patch` (moram no
+  // contato): sem esta linha a timeline e o `lead.updated` não diriam que elas mudaram.
+  if (etiquetasDoContatoMudaram && !fields.includes("tags")) fields.push("tags");
 
   // A EDIÇÃO HUMANA ENTRA NA TIMELINE (wave 6). Antes disto, mexer num campo
   // era invisível: a IA deixava rastro e o humano não — meia continuidade
@@ -1456,16 +1772,18 @@ export async function updateLeadHandler(
       if (error) console.error("[lead.update] emit_event failed", error.message);
     });
 
-  if (input.tags !== undefined) {
+  // Negócio SEM contato: o evento de sempre. Com contato, o par de eventos saiu
+  // de `alterarEtiquetasDoContato`, acima.
+  if (tagsPedidas !== undefined && !contatoEfetivo) {
     const prevTags: string[] = (existing as { tags?: string[] }).tags ?? [];
-    const addedTags = input.tags.filter((t) => !prevTags.includes(t));
+    const addedTags = tagsPedidas.filter((t) => !prevTags.includes(t));
     if (addedTags.length) {
       await createAdminClient()
         .rpc("emit_event", {
           p_event_type: "lead.tag_added",
           p_entity_kind: "crm_lead",
           p_entity_id: leadId,
-          p_payload: { added_tags: addedTags, tags: input.tags, service_origin: tagServiceOrigin },
+          p_payload: { added_tags: addedTags, tags: tagsPedidas, service_origin: tagServiceOrigin },
           p_metadata: { request_id: ctx.requestId, ...a.metadataActor },
           p_organization_id: existing.organization_id,
         })
@@ -1519,7 +1837,9 @@ export async function updateLeadHandler(
     },
   });
 
-  return ocultarProvaMetaNaResposta((fresh ?? updated) as Record<string, unknown>);
+  return ocultarProvaMetaNaResposta(
+    await comEtiquetasDaEscrita(supabase, ctx, (fresh ?? updated) as Record<string, unknown>),
+  );
 }
 
 // ---------------------------------------------------------------------------

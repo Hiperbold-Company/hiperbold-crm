@@ -315,6 +315,15 @@ export const updateLeadSchema = z.object({
     .nullable()
     .optional(),
   tags: tagsDeLeadComTeto.optional(),
+  /**
+   * A DIFERENÇA de etiquetas, no lugar da lista inteira (`tags`): o que pôr e o
+   * que tirar. É o que o editor de etiquetas da tela do negócio manda — num
+   * negócio com contato a etiqueta mora no CONTATO, e a escrita pela rota do
+   * negócio emite o par `lead.tag_added` + `contact.tag_added` (as automações
+   * "Tag adicionada › Negócio" disparam). Exclusiva com `tags` (422 no handler).
+   */
+  tags_adicionar: tagsDeLeadComTeto.optional(),
+  tags_remover: tagsDeLeadComTeto.optional(),
   custom_fields: objetoComTeto.optional(),
 });
 export type UpdateLeadInput = z.infer<typeof updateLeadSchema>;

@@ -65,35 +65,46 @@ const negocio = (over: Partial<Negocio> = {}): Negocio => ({
 });
 
 /**
- * Banco de mentira com a ÚNICA tabela que importa (`crm_leads`), e o `update`
- * aplicando as mesmas três guardas do SQL real — aberto, sem a etiqueta, abaixo
- * do teto. Sem elas, "não duplica" passaria por não haver o que duplicar.
+ * Banco de mentira com as duas tabelas que importam: `crm_leads` (o negócio
+ * aberto, achado pelo contato) e `contacts` (onde a etiqueta MORA desde a parte
+ * 2b da unificação). `fn_contato_adicionar_etiquetas` tem a semântica do SQL
+ * (0682: junta o que falta, texto exato), e só roda com o negócio ainda aberto
+ * — a guarda do `where exists` da consulta real.
  */
-function banco(negocios: Negocio[], opts: { eventoFalha?: boolean; corridaNoUpdate?: boolean } = {}) {
-  const eventos: Array<{ tipo: string; entidade: string; payload: Record<string, unknown> }> = [];
+function banco(
+  negocios: Negocio[],
+  opts: { eventoFalha?: boolean; negocioFalha?: boolean; corridaNoUpdate?: boolean; contato?: string[]; anonimizado?: boolean } = {},
+) {
+  const eventos: Array<{ tipo: string; entidade: string; payload: Record<string, unknown>; metadata: Record<string, unknown> }> = [];
   const atividades: Array<{ lead_id: string; type: string; reason: string; payload: Record<string, unknown> }> = [];
   const consultas: Array<{ sql: string; params: unknown[] }> = [];
+  const contato = { tags: [...(opts.contato ?? [])] as string[] };
 
   const pool = {
     query: async (sql: string, params: unknown[] = []) => {
       consultas.push({ sql, params });
-      if (sql.includes("from crm_leads l")) {
-        const [org, contato] = params as [string, string];
-        return { rows: negocios.filter((n) => n.organization_id === org && n.contact_id === contato) };
-      }
-      if (sql.includes("update crm_leads")) {
+      if (sql.includes("fn_contato_adicionar_etiquetas")) {
         if (opts.corridaNoUpdate) return { rows: [] };
-        const [org, id, etiqueta, teto] = params as [string, string, string, number];
-        const n = negocios.find((x) => x.organization_id === org && x.id === id);
-        const tags = n?.tags ?? [];
-        if (!n || n.status !== "open" || tags.includes(etiqueta) || tags.length >= teto) return { rows: [] };
-        n.tags = [...tags, etiqueta];
-        return { rows: [{ tags: n.tags }] };
+        const [org, , etiqueta, leadId] = params as [string, string, string, string];
+        const n = negocios.find((x) => x.organization_id === org && x.id === leadId);
+        if (!n || n.status !== "open") return { rows: [] };
+        const adicionadas = contato.tags.includes(etiqueta) ? [] : [etiqueta];
+        contato.tags = [...contato.tags, ...adicionadas];
+        return { rows: [{ r: { tags: contato.tags, adicionadas } }] };
       }
+      if (sql.includes("from contacts c")) {
+        return { rows: [{ tags: contato.tags, is_anonymized: opts.anonimizado === true }] };
+      }
+      if (sql.includes("from crm_leads l")) {
+        const [org, cont] = params as [string, string];
+        return { rows: negocios.filter((n) => n.organization_id === org && n.contact_id === cont) };
+      }
+      if (sql.includes("update crm_leads")) throw new Error("a etiqueta não vai mais para crm_leads.tags");
       if (sql.includes("public.emit_event")) {
         if (opts.eventoFalha) throw new Error("emit_event indisponível");
-        const [tipo, entidade, , payload] = params as [string, string, string, string];
-        eventos.push({ tipo, entidade, payload: JSON.parse(payload) });
+        const [tipo, entidade, , payload, metadata] = params as [string, string, string, string, string];
+        if (opts.negocioFalha && tipo === "lead.tag_added") throw new Error("emit_event do negócio falhou");
+        eventos.push({ tipo, entidade, payload: JSON.parse(payload), metadata: JSON.parse(metadata) });
         return { rows: [{ emit_event: "evt-1" }] };
       }
       if (sql.includes("from crm_pipelines")) return { rows: [] };
@@ -111,50 +122,61 @@ function banco(negocios: Negocio[], opts: { eventoFalha?: boolean; corridaNoUpda
       throw new Error(`consulta não prevista: ${sql.slice(0, 60)}`);
     },
   };
-  return { pool, eventos, atividades, consultas, negocios };
+  return { pool, eventos, atividades, consultas, negocios, contato };
 }
 
 const ENTRADA = { organizationId: ORG, contactId: CONTATO, codigo: CODIGO, agentId: "agente-1", messageId: "msg-1" };
 
-describe("a regra — o produto apresentado vira etiqueta do negócio", () => {
-  it("único negócio aberto: ganha o código em minúsculas, com evento e linha do tempo", async () => {
-    const b = banco([negocio({ tags: ["cliente-novo"] })]);
+describe("a regra — o produto apresentado vira etiqueta (gravada no CONTATO do negócio)", () => {
+  it("único negócio aberto: o contato ganha o código em minúsculas; o par de eventos e a linha do tempo saem", async () => {
+    const b = banco([negocio({ tags: ["do-negocio"] })], { contato: ["cliente-novo"] });
     const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
 
     expect(r).toEqual({ etiquetou: true, leadId: "negocio-1", etiqueta: "tenis-corrida-01", falhasDoRastro: [] });
-    expect(b.negocios[0]!.tags).toEqual(["cliente-novo", "tenis-corrida-01"]);
-    // O mesmo evento do PATCH do negócio e da automação — é o que webhook e
-    // automação escutam.
-    expect(b.eventos).toEqual([
-      {
-        tipo: "lead.tag_added",
-        entidade: "crm_lead",
-        payload: { added_tags: ["tenis-corrida-01"], tags: ["cliente-novo", "tenis-corrida-01"] },
-      },
+    expect(b.contato.tags).toEqual(["cliente-novo", "tenis-corrida-01"]);
+    // A coluna do negócio não é tocada.
+    expect(b.negocios[0]!.tags).toEqual(["do-negocio"]);
+    // O MESMO par de toda escrita no contato: um `tag_write_id`, o do contato com `par_lead_id`.
+    // O do negócio sai PRIMEIRO (o do contato cede a vez a ele, pelo `par_lead_id`).
+    expect(b.eventos.map((e) => [e.tipo, e.entidade])).toEqual([
+      ["lead.tag_added", "crm_lead"],
+      ["contact.tag_added", "contact"],
     ]);
+    expect(b.eventos[1]!.payload).toEqual({ added_tags: ["tenis-corrida-01"], tags: ["cliente-novo", "tenis-corrida-01"] });
+    expect(b.eventos[1]!.metadata).toMatchObject({ via: "produto_apresentado", par_lead_id: "negocio-1" });
+    expect(b.eventos[1]!.metadata.tag_write_id).toBe(b.eventos[0]!.metadata.tag_write_id);
     expect(b.atividades).toHaveLength(1);
     expect(b.atividades[0]).toMatchObject({ lead_id: "negocio-1", type: "lead_edited" });
     expect(b.atividades[0]!.reason).toContain("tenis-corrida-01");
   });
 
+  it("o evento do NEGÓCIO falhou: o do contato sai SEM par_lead_id (não cede a vez a um gêmeo que não saiu)", async () => {
+    const b = banco([negocio()], { negocioFalha: true });
+    const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
+    expect(r).toMatchObject({ etiquetou: true });
+    expect(b.eventos.map((e) => e.tipo)).toEqual(["contact.tag_added"]);
+    expect(b.eventos[0]!.metadata).not.toHaveProperty("par_lead_id");
+    expect(b.eventos[0]!.metadata.tag_write_id).toEqual(expect.any(String));
+  });
+
   it("toda leitura e escrita vai filtrada pela organização", async () => {
     const b = banco([negocio()]);
     await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
-    const leitura = b.consultas.find((c) => c.sql.includes("from crm_leads l"))!;
+    const leitura = b.consultas.find((c) => c.sql.includes("from crm_leads l") && !c.sql.includes("fn_contato"))!;
     expect(leitura.sql).toMatch(/l\.organization_id = \$1 and l\.contact_id = \$2/);
     expect(leitura.params).toEqual([ORG, CONTATO]);
-    const escrita = b.consultas.find((c) => c.sql.includes("update crm_leads"))!;
-    expect(escrita.sql).toMatch(/where organization_id = \$1 and id = \$2 and status = 'open'/);
+    const escrita = b.consultas.find((c) => c.sql.includes("fn_contato_adicionar_etiquetas"))!;
+    expect(escrita.sql).toMatch(/l\.organization_id = \$1 and l\.id = \$4 and l\.status = 'open'/);
     expect(escrita.params[0]).toBe(ORG);
   });
 
-  it("não duplica: o negócio que já tem a etiqueta não é tocado nem gera evento", async () => {
-    const b = banco([negocio({ tags: ["tenis-corrida-01"] })]);
-    const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
-    expect(r).toMatchObject({ etiquetou: false, motivo: "ja_tinha" });
-    expect(b.negocios[0]!.tags).toEqual(["tenis-corrida-01"]);
-    expect(b.consultas.some((c) => c.sql.includes("update crm_leads"))).toBe(false);
-    expect(b.eventos).toHaveLength(0);
+  it("não duplica: a etiqueta já na lista EFETIVA (do contato ou do negócio) não é gravada nem gera evento", async () => {
+    for (const b of [banco([negocio()], { contato: ["tenis-corrida-01"] }), banco([negocio({ tags: ["TENIS-CORRIDA-01"] })])]) {
+      const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
+      expect(r).toMatchObject({ etiquetou: false, motivo: "ja_tinha" });
+      expect(b.consultas.some((c) => c.sql.includes("fn_contato_adicionar_etiquetas"))).toBe(false);
+      expect(b.eventos).toHaveLength(0);
+    }
   });
 
   it("não duplica em dois envios seguidos do mesmo produto", async () => {
@@ -162,15 +184,15 @@ describe("a regra — o produto apresentado vira etiqueta do negócio", () => {
     await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
     const segunda = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
     expect(segunda).toMatchObject({ etiquetou: false, motivo: "ja_tinha" });
-    expect(b.negocios[0]!.tags).toEqual(["tenis-corrida-01"]);
-    expect(b.eventos).toHaveLength(1);
+    expect(b.contato.tags).toEqual(["tenis-corrida-01"]);
+    expect(b.eventos).toHaveLength(2);
   });
 
   it("sem negócio aberto (só ganho): não etiqueta", async () => {
     const b = banco([negocio({ status: "won" })]);
     const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
     expect(r).toMatchObject({ etiquetou: false, motivo: "sem_negocio_aberto" });
-    expect(b.negocios[0]!.tags).toEqual([]);
+    expect(b.contato.tags).toEqual([]);
   });
 
   it("dois negócios abertos: não adivinha qual", async () => {
@@ -180,15 +202,23 @@ describe("a regra — o produto apresentado vira etiqueta do negócio", () => {
     ]);
     const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
     expect(r).toMatchObject({ etiquetou: false, motivo: "mais_de_um_negocio_aberto" });
-    expect(b.negocios.map((n) => n.tags)).toEqual([[], []]);
+    expect(b.contato.tags).toEqual([]);
   });
 
-  it("no teto de 20 etiquetas do editor: não passa dele", async () => {
+  it("no teto de 20 etiquetas do CONTATO: não passa dele", async () => {
     const vinte = Array.from({ length: 20 }, (_, i) => `t${i}`);
-    const b = banco([negocio({ tags: vinte })]);
+    const b = banco([negocio()], { contato: vinte });
     const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
     expect(r).toMatchObject({ etiquetou: false, motivo: "teto_de_etiquetas" });
-    expect(b.negocios[0]!.tags).toHaveLength(20);
+    expect(b.contato.tags).toHaveLength(20);
+  });
+
+  it("contato anonimizado (LGPD): não ganha etiqueta nem evento", async () => {
+    const b = banco([negocio()], { anonimizado: true });
+    const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
+    expect(r).toMatchObject({ etiquetou: false, motivo: "contato_anonimizado" });
+    expect(b.contato.tags).toEqual([]);
+    expect(b.eventos).toHaveLength(0);
   });
 
   it("o negócio mudou entre a leitura e a escrita: nada de evento sobre o que não foi gravado", async () => {
@@ -203,8 +233,8 @@ describe("a regra — o produto apresentado vira etiqueta do negócio", () => {
     const b = banco([negocio()], { eventoFalha: true });
     const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
     expect(r.etiquetou).toBe(true);
-    if (r.etiquetou) expect(r.falhasDoRastro[0]).toMatch(/^evento: emit_event indisponível/);
-    expect(b.negocios[0]!.tags).toEqual(["tenis-corrida-01"]);
+    if (r.etiquetou) expect(r.falhasDoRastro.join(" ")).toMatch(/evento: emit_event indisponível/);
+    expect(b.contato.tags).toEqual(["tenis-corrida-01"]);
     expect(b.atividades).toHaveLength(1);
   });
 
@@ -233,7 +263,7 @@ describe("o portão depois do envio", () => {
     const b = banco([negocio()]);
     const l = log();
     await etiquetarProdutoAposEnvio(b.pool as never, l, PORTAO);
-    expect(b.negocios[0]!.tags).toEqual(["tenis-corrida-01"]);
+    expect(b.contato.tags).toEqual(["tenis-corrida-01"]);
     expect(l.info).toHaveBeenCalledWith(
       "negócio etiquetado com o produto apresentado",
       expect.objectContaining({ lead_id: "negocio-1", etiqueta: "tenis-corrida-01" }),

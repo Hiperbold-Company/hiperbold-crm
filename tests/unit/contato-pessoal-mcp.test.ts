@@ -300,8 +300,15 @@ function bancoLeads(lead: Record<string, unknown> | null, pessoal: boolean | nul
   return {
     from: (tabela: string) => ({
       select: (s: string) => {
-        const q: { eq: () => unknown; maybeSingle: () => Promise<{ data: unknown; error: null }> } = {
+        const q: {
+          eq: () => unknown;
+          in: () => Promise<{ data: unknown[]; error: null }>;
+          maybeSingle: () => Promise<{ data: unknown; error: null }>;
+        } = {
           eq: () => q,
+          // A leitura devolve as etiquetas EFETIVAS (`comEtiquetasEfetivas`): lê as
+          // do contato em lote. Aqui o contato não tem etiqueta nenhuma.
+          in: async () => ({ data: [], error: null }),
           maybeSingle: async () => {
             if (tabela === "crm_leads") {
               if (s.trim() === "contact_id") {

@@ -1,4 +1,6 @@
 import { COLUNAS_DO_CONTATO_SEM_CPF } from "@/lib/contacts/colunas";
+import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import type { ServiceBoundary } from "@/lib/atendimento/fronteira";
 /**
  * Motor de regras: consome eventos-gatilho do event_log e executa as
@@ -117,6 +119,7 @@ export async function buildContext(admin: SupabaseClient, row: EventRow): Promis
       : { data: null };
     if (lead) {
       context.lead = ocultarProvaMetaNaResposta(lead as Record<string, unknown>);
+      let tagsDoContato: unknown = null;
       if (lead.contact_id) {
         const { data: contact } = await admin
           .from("contacts")
@@ -124,8 +127,24 @@ export async function buildContext(admin: SupabaseClient, row: EventRow): Promis
           .eq("id", lead.contact_id)
           .eq("organization_id", org)
           .maybeSingle();
-        if (contact) context.contact = contact;
+        if (contact) {
+          context.contact = contact;
+          tagsDoContato = (contact as { tags?: unknown }).tags;
+        }
       }
+      // Etiquetas EFETIVAS (migration 1180, parte 1 da unificação no contato):
+      // `lead.tags` do contexto é a soma das do contato e das do negócio,
+      // normalizada — condição e template enxergam as duas caixas. Só leitura:
+      // a ação add_tag grava pela função do banco, nunca a partir desta lista.
+      // `tags_do_negocio` guarda a coluna crua: é dela que a transferência de
+      // funil (`create_or_move_lead`) copia, para não gravar as do contato no
+      // card novo. Fora da projeção do webhook (LEAD_PUBLIC_FIELDS).
+      const tagsCruas = Array.isArray((lead as { tags?: unknown }).tags) ? ((lead as { tags: string[] }).tags) : [];
+      (context.lead as Record<string, unknown>).tags_do_negocio = tagsCruas;
+      (context.lead as Record<string, unknown>).tags = etiquetasEfetivas(
+        Array.isArray(tagsDoContato) ? (tagsDoContato as string[]) : null,
+        tagsCruas,
+      );
       // O rótulo das opções (#3605): o card guarda `paris-franca`, e é a
       // DEFINIÇÃO do funil que diz o que o cliente deve ler. Vai no contexto
       // porque quem renderiza (`lib/automation/template.ts`) é função pura — e
@@ -734,6 +753,18 @@ export async function runAutomationForEvent(
     (typeof requestId === "string" && requestId.startsWith("automacao:"))
   ) {
     return { consumer_key: AUTOMATION_CONSUMER_KEY, status: "skipped", detail: "caused_by_automation" };
+  }
+
+  // Etiqueta que veio de PLANILHA importada não dispara regra. Desde a parte 2a
+  // da unificação das etiquetas no contato, a etiqueta da planilha vai para o
+  // contato e sai como `contact.tag_added` com `via` da planilha — um evento
+  // que a importação nunca emitia. (O `lead.created` da planilha segue como
+  // sempre foi neste motor.)
+  if (
+    (row.event_type === "contact.tag_added" || row.event_type === "lead.tag_added") &&
+    row.metadata?.via === ORIGEM_DA_PLANILHA
+  ) {
+    return { consumer_key: AUTOMATION_CONSUMER_KEY, status: "skipped", detail: "via_planilha" };
   }
 
   const expectedKind = EXPECTED_ENTITY_KIND[row.event_type];
