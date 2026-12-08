@@ -113,10 +113,59 @@ export type VereditoDoMotivoDaPerda =
   | { ok: true; patch: PatchDoMotivoDaPerda }
   | {
       ok: false;
-      /** Mesmo código que a rota `/lose` já usa para esta recusa — uma só gramática. */
-      codigo: "lost_reason_required";
+      /**
+       * `lost_reason_required`: mesmo código que a rota `/lose` já usa — uma só
+       * gramática. `lost_reason_invalid`: o motivo de SISTEMA da troca de funil
+       * escrito por quem está perdendo o negócio (`recusaMotivoDeSistema`).
+       */
+      codigo: "lost_reason_required" | "lost_reason_invalid";
       mensagem: string;
     };
+
+/**
+ * O MOTIVO DE SISTEMA NÃO É ESCOLHA DE QUEM PERDE O NEGÓCIO.
+ *
+ * `moved_to_another_pipeline` é canônico (o trigger o aceita) porque é com ele
+ * que o `/clone` encerra a origem. Só que ele sai das métricas de perda (0266)
+ * e, desde 07/12/2026, o Kanban esconde o perdido com ele
+ * (`lib/kanban/levados-para-outro-funil.ts`): escrito numa perda comercial por
+ * `/move`, `/lose`, lote, MCP ou automação, ele tirava a perda do relatório E do
+ * quadro, sem rastro para quem audita. A janela já não o oferecia
+ * (`opcoesDeMotivoDePerda`); esta é a recusa do SERVIDOR, que vale nas rotas
+ * `/api/v1` e nas ações do app (todo cliente que passa por elas). O banco AINDA
+ * ACEITA o motivo: o trigger de `crm_leads` não o recusa, então quem tem JWT e
+ * escreve direto pelo PostgREST consegue gravá-lo — a trava no banco é item
+ * pendente. Só a troca de funil pode gravá-lo (`encerraDemanda` com
+ * `motivoDeSistema: true`, que só o `/clone` passa).
+ *
+ * Devolve `null` quando o motivo é outro (ou nenhum). A frase é a de motivo fora
+ * da lista do funil — e é verdade: a lista oferecida nunca o contém.
+ */
+export function recusaMotivoDeSistema(
+  motivo: string | null | undefined,
+  idioma?: Idioma | null,
+): { codigo: "lost_reason_invalid"; mensagem: string } | null {
+  if ((motivo ?? "").trim() !== MOTIVO_DA_TRANSFERENCIA) return null;
+  return {
+    codigo: "lost_reason_invalid",
+    mensagem: traduzir(MOTIVO_DA_PERDA_FORA_DO_VOCABULARIO, idioma ?? IDIOMA_PADRAO),
+  };
+}
+
+/**
+ * O motivo GRAVADO que uma perda nova pode herdar. Reabrir não limpa
+ * `lost_reason` (`fn_crm_lead_close_on_stage`), então um negócio que foi origem
+ * de uma troca de funil e depois reabriu ainda carrega `moved_to_another_pipeline`
+ * — e a próxima perda sem motivo o herdaria, sumindo do quadro e da métrica. Para
+ * negócio que NÃO está perdido agora, o motivo de sistema conta como ausente.
+ * Para o que JÁ está perdido (reposicionar dentro da coluna de perda não é perda
+ * nova), ele fica como está.
+ */
+function motivoHerdavel(motivoAtual: string | null | undefined, statusAtual: string | null | undefined): string {
+  const atual = (motivoAtual ?? "").trim();
+  if (atual === MOTIVO_DA_TRANSFERENCIA && statusAtual !== "lost") return "";
+  return atual;
+}
 
 /**
  * A linha da timeline de uma perda: "Perdido — <motivo>". Uma só frase para os
@@ -199,6 +248,10 @@ export function etapaDePerda(etapa: EtapaDeDestino | null | undefined): boolean 
  *
  * `motivoAtual` é o `lost_reason` que o negócio JÁ tem (a rota lê a linha antes de
  * escrever; `null`/vazio = nunca teve motivo). `idioma` só muda o texto da recusa.
+ *
+ * O motivo de sistema da troca de funil: informado, é recusado
+ * (`recusaMotivoDeSistema`); gravado num negócio que não está perdido, não é
+ * herdado (`motivoHerdavel` — sem `statusAtual`, conta como não perdido).
  */
 export function decideMotivoDaPerda(input: {
   etapaDeDestino: EtapaDeDestino | null | undefined;
@@ -206,14 +259,18 @@ export function decideMotivoDaPerda(input: {
   motivo?: string | null;
   /** O motivo que o negócio já tem gravado (card que já está na etapa de perda). */
   motivoAtual?: string | null;
+  /** O `status` do negócio agora — decide se o motivo de sistema gravado é herdável. */
+  statusAtual?: string | null;
   idioma?: Idioma | null;
 }): VereditoDoMotivoDaPerda {
   if (!etapaDePerda(input.etapaDeDestino)) return { ok: true, patch: {} };
 
   const motivo = (input.motivo ?? "").trim();
+  const recusaDeSistema = recusaMotivoDeSistema(motivo, input.idioma);
+  if (recusaDeSistema) return { ok: false, ...recusaDeSistema };
   if (motivo.length > 0) return { ok: true, patch: { lost_reason: motivo } };
 
-  const atual = (input.motivoAtual ?? "").trim();
+  const atual = motivoHerdavel(input.motivoAtual, input.statusAtual);
   if (atual.length > 0) return { ok: true, patch: {} };
 
   return {

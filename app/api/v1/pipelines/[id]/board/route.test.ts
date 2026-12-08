@@ -167,6 +167,42 @@ describe("GET /board — recorte de encerrados antigos (#2995)", () => {
   });
 });
 
+describe("GET /board — o perdido por \"levado para outro funil\" sai da coluna (07/12/2026)", () => {
+  /**
+   * O antigo "levar para outro funil" criava uma cópia no destino e encerrava a
+   * origem como perdida com `moved_to_another_pipeline`. A troca manual agora
+   * move o mesmo negócio; as origens antigas continuam no banco, mas não
+   * aparecem nem contam na coluna de Perdido (a contagem do cabeçalho é a lista
+   * da coluna, que sai daqui).
+   */
+  const LEVADOS = [
+    negocio("aberto", STAGE, { status: "open", position_in_stage: 10 }),
+    negocio("perdido-preco", STAGE, { status: "lost", lost_reason: "price", position_in_stage: 20 }),
+    negocio("perdido-levado", STAGE, {
+      status: "lost",
+      lost_reason: "moved_to_another_pipeline",
+      position_in_stage: 30,
+    }),
+  ];
+
+  it("⭐ o perdido com motivo `moved_to_another_pipeline` não vem no quadro; a perda comum vem", async () => {
+    dbDoFunil({}, LEVADOS);
+
+    const { status, ids } = await quadroDoBoard();
+
+    expect(status).toBe(200);
+    expect(ids).toEqual(["aberto", "perdido-preco"]);
+  });
+
+  it("o negócio pedido em `?lead=` fica, para o dossiê abrir", async () => {
+    dbDoFunil({}, LEVADOS);
+
+    const { ids } = await quadroDoBoard("?lead=perdido-levado");
+
+    expect(ids).toEqual(["aberto", "perdido-levado", "perdido-preco"]);
+  });
+});
+
 describe("GET /board — a ordem do quadro é ESTÁVEL (#3461)", () => {
   /**
    * Dois cards que empatam em `position_in_stage` (o lote antigo gravava a

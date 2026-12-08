@@ -224,6 +224,7 @@ export async function POST(
     etapaDeDestino: stage,
     motivo: input.lost_reason,
     motivoAtual: (lead as { lost_reason?: string | null }).lost_reason ?? null,
+    statusAtual: (lead as { status?: string | null }).status ?? null,
     idioma: user.idioma,
   });
   if (!veredito.ok) {

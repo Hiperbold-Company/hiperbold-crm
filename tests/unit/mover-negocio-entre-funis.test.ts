@@ -328,6 +328,37 @@ describe("moverParaOutroFunilHandler", () => {
   });
 });
 
+describe("moverParaOutroFunilHandler com exigirAberto: a pergunta mora na leitura que trava a RPC", () => {
+  it("negócio encerrado na leitura do handler: 422 lead_not_open, nenhuma RPC — não é movido nem reaberto", async () => {
+    // A corrida da auditoria: quem chama leu `open`, alguém perdeu o negócio, e
+    // só então o handler lê. Aqui o banco já tem `lost` quando o handler lê.
+    banco.tabelas.crm_leads![0]!.status = "lost";
+    const err = await recusa(() =>
+      moverParaOutroFunilHandler(fakeClient() as never, ctx, LEAD, { to_stage_id: ETAPA_B, exigirAberto: true }),
+    );
+    expect(err.status).toBe(422);
+    expect(err.code).toBe("lead_not_open");
+    expect(banco.rpcs).toHaveLength(0);
+    expect(banco.tabelas.crm_leads![0]).toMatchObject({ pipeline_id: FUNIL_A, stage_id: ETAPA_A, status: "lost" });
+  });
+
+  it("negócio aberto: move, e o updated_at que vai à RPC é o da MESMA leitura que conferiu o status", async () => {
+    await moverParaOutroFunilHandler(fakeClient() as never, ctx, LEAD, { to_stage_id: ETAPA_B, exigirAberto: true });
+    const mover = banco.rpcs.find((c) => c.nome === "fn_mover_negocio_para_outro_funil")!;
+    expect(mover.args.p_expected_updated_at).toBe("2026-11-14T10:00:00.000Z");
+  });
+
+  it("sem exigirAberto (bloco move_deal): o encerrado segue a reabertura do funil, como antes", async () => {
+    banco.tabelas.crm_leads![0]!.status = "lost";
+    const desfecho = await moverParaOutroFunilHandler(fakeClient() as never, ctx, LEAD, { to_stage_id: ETAPA_B }).then(
+      () => null,
+      (e: unknown) => e as ApiError,
+    );
+    // Quem decide aqui é o modo de reabertura do funil (`recusaReabertura`), nunca a guarda nova.
+    expect(desfecho?.code).not.toBe("lead_not_open");
+  });
+});
+
 describe("pingue-pongue entre funis (A -> B -> A)", () => {
   it("o evento da troca de funil leva a execução de automação que o causou: é por ela que o freio de ciclo do fn_automacao_iniciar corta A <-> B", async () => {
     const EXECUCAO = "10130000-0000-4000-8000-0000000000b1";

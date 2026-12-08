@@ -45,6 +45,7 @@ import {
 } from "@/lib/kanban/anexos-no-card";
 import { camposDeArquivoDoNegocio } from "@/lib/leads/campos-do-funil";
 import { diasDeRecorte, recortaEncerradosAntigos } from "@/lib/kanban/recorte-de-encerrados";
+import { ocultaLevadosParaOutroFunil } from "@/lib/kanban/levados-para-outro-funil";
 import { anexarTarefasAosNegocios, type LinhaDaTarefaNoQuadro } from "@/lib/kanban/tarefas-no-quadro";
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { createClient } from "@/lib/supabase/server";
@@ -634,11 +635,16 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   // O `?lead=` é o negócio que o link pediu (o dossiê abre por ele): fica mesmo
   // antigo. Ele só é comparado com a lista JÁ filtrada acima, então não traz de
   // volta nada que o filtro de contato pessoal tirou.
+  // A origem que o antigo "levar para outro funil" encerrou como perdida
+  // (`moved_to_another_pipeline`) não aparece nem conta na coluna de Perdido: o
+  // negócio segue vivo no outro funil (decisão de 07/12/2026). Mesma técnica e
+  // mesma exceção do `?lead=` do recorte abaixo; a linha continua no banco.
+  const leadDoLink = req.nextUrl.searchParams.get("lead");
   const leadsDoQuadro = recortaEncerradosAntigos(
-    leadsVisiveis,
+    ocultaLevadosParaOutroFunil(leadsVisiveis, leadDoLink),
     diasDeRecorte((pipeline as Pipeline).settings),
     new Date(),
-    req.nextUrl.searchParams.get("lead"),
+    leadDoLink,
   );
 
   const leadsWithOwner = await withOwnerAgents(

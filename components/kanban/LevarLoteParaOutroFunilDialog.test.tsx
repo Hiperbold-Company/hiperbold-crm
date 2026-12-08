@@ -212,7 +212,7 @@ describe("LevarLoteParaOutroFunilDialog", () => {
     }
   });
 
-  it("em espanhol: singular tratado e o motivo é o rótulo canônico \"Movido a otro embudo\"", () => {
+  it("em espanhol: singular tratado e a frase diz que o MESMO negócio passa de funil", () => {
     idioma.atual = "es";
     destinos([{ id: "p2", name: "Pós-venda" }]);
     render(
@@ -220,25 +220,23 @@ describe("LevarLoteParaOutroFunilDialog", () => {
     );
 
     expect(screen.getByText("1 negocio seleccionado.")).toBeTruthy();
-    expect(screen.getByText(/Movido a otro embudo/)).toBeInTheDocument();
+    expect(screen.getByText(/Cada negocio pasa al embudo elegido/)).toBeInTheDocument();
+    expect(screen.queryByText(/perdido/i)).not.toBeInTheDocument();
     // O rótulo antigo não pode voltar — montado por partes para o próprio
     // teste não reintroduzir a string que a issue manda sumir do repositório.
     expect(screen.queryByText(new RegExp(["Llevado", "a", "otro", "embudo"].join(" ")))).not.toBeInTheDocument();
   });
 
-  it("shows the created deal and refreshes its board after a partial failure", async () => {
+  it("cada negócio vai pela rota que move o MESMO negócio, e a recusa de um aparece por negócio", async () => {
     const pipeline = {
       id: "p2",
       name: "Pós-venda",
       stages: [{ id: "s1", name: "Novo", position: 1, is_won: false, is_lost: false }],
     };
     destinos([pipeline]);
-    const cloneId = "a1b2c3d4-1111-4111-8111-111111111111";
     const post = vi
       .spyOn(apiClient, "post")
-      .mockRejectedValueOnce(
-        new ApiError(500, "internal_error", { cloned_lead_id: cloneId }, "qa-1", "Falha ao vincular a origem"),
-      )
+      .mockResolvedValueOnce({ data: { lead: { id: "a" } } } as never)
       .mockRejectedValueOnce(
         new ApiError(422, "required_fields_missing", undefined, "qa-2", "Campos obrigatórios faltando"),
       );
@@ -247,7 +245,13 @@ describe("LevarLoteParaOutroFunilDialog", () => {
     const user = userEvent.setup();
     render(
       <QueryClientProvider client={client}>
-        <LevarLoteParaOutroFunilDialog open onOpenChange={vi.fn()} pipelineId="p1" leadIds={["a", "b"]} />
+        <LevarLoteParaOutroFunilDialog
+          open
+          onOpenChange={vi.fn()}
+          pipelineId="p1"
+          leadIds={["a", "b"]}
+          tituloDe={(id) => (id === "b" ? "Negócio B" : undefined)}
+        />
       </QueryClientProvider>,
     );
 
@@ -257,63 +261,17 @@ describe("LevarLoteParaOutroFunilDialog", () => {
       await user.click(screen.getByRole("button", { name: "Levar" }));
 
       const result = within(await screen.findByTestId("resultado-do-lote"));
-      expect(result.getByText("0 de 2 negócios levados.")).toBeInTheDocument();
+      expect(result.getByText("1 de 2 negócios levados.")).toBeInTheDocument();
+      expect(result.getByText("Negócio B")).toBeInTheDocument();
       expect(result.getByText(/Campos obrigatórios faltando/)).toBeInTheDocument();
-      expect(result.getByRole("link", { name: "Abrir negócio" })).toHaveAttribute(
-        "href",
-        `/app/leads/${cloneId}`,
-      );
-      expect(post).toHaveBeenCalledTimes(2);
+      expect(result.queryByRole("link", { name: "Abrir negócio" })).not.toBeInTheDocument();
+
+      expect(post).toHaveBeenNthCalledWith(1, "/api/v1/leads/a/mover-para-outro-funil", { pipeline_id: "p2" });
+      expect(post).toHaveBeenNthCalledWith(2, "/api/v1/leads/b/mover-para-outro-funil", { pipeline_id: "p2" });
+      expect(post.mock.calls.some(([url]) => String(url).endsWith("/clone"))).toBe(false);
       await waitFor(() => {
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["board", "p2"] });
       });
-    } finally {
-      post.mockRestore();
-    }
-  });
-
-  it("ao fechar depois de uma falha parcial, limpa a seleção: o negócio já tem cópia no destino", async () => {
-    const pipeline = {
-      id: "p2",
-      name: "Pós-venda",
-      stages: [{ id: "s1", name: "Novo", position: 1, is_won: false, is_lost: false }],
-    };
-    destinos([pipeline]);
-    const post = vi
-      .spyOn(apiClient, "post")
-      .mockRejectedValueOnce(
-        new ApiError(500, "internal_error", { cloned_lead_id: "clone-de-a" }, "qa-1", "Falha ao vincular a origem"),
-      )
-      .mockRejectedValueOnce(
-        new ApiError(422, "required_fields_missing", undefined, "qa-2", "Campos obrigatórios faltando"),
-      );
-    const onConcluido = vi.fn();
-    const user = userEvent.setup();
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <LevarLoteParaOutroFunilDialog
-          open
-          onOpenChange={vi.fn()}
-          pipelineId="p1"
-          leadIds={["a", "b"]}
-          onConcluido={onConcluido}
-        />
-      </QueryClientProvider>,
-    );
-
-    try {
-      await user.click(screen.getByRole("combobox", { name: "Funil de destino" }));
-      await user.click(await screen.findByRole("option", { name: "Pós-venda" }));
-      await user.click(screen.getByRole("button", { name: "Levar" }));
-      await screen.findByTestId("resultado-do-lote");
-
-      await user.click(within(screen.getByTestId("levar-lote-para-outro-funil")).getAllByRole("button", { name: "Fechar" })[0]!);
-
-      // Qualquer cópia criada no destino conta como efeito: a seleção inteira
-      // é limpa (mesma regra de antes, agora também para quem falhou depois do
-      // clone nascer). Sem isso, o "Levar" seguinte recriava o negócio.
-      expect(onConcluido).toHaveBeenCalledTimes(1);
-      expect(onConcluido).toHaveBeenCalledWith();
     } finally {
       post.mockRestore();
     }
@@ -356,7 +314,7 @@ describe("LevarLoteParaOutroFunilDialog", () => {
     }
   });
 
-  it("ao fechar sem nenhuma cópia criada, não mexe na seleção", async () => {
+  it("ao fechar sem nenhum negócio levado, não mexe na seleção", async () => {
     const pipeline = {
       id: "p2",
       name: "Pós-venda",

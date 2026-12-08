@@ -39,6 +39,7 @@ import {
   detalheDoMotivoOutro,
   razaoDaPerdaNaTimeline,
   recusaDeMotivoDaPerdaPeloBanco,
+  recusaMotivoDeSistema,
 } from "@/lib/leads/motivo-da-perda";
 
 /** Como a demanda terminou. Não há terceira: encerrar é ganhar ou perder. */
@@ -70,6 +71,13 @@ export interface EncerraDemandaInput {
   razaoNaTimeline?: string;
   /** Acrescentado ao `payload` da linha (ex.: para onde o negócio foi). */
   payloadNaTimeline?: Record<string, unknown>;
+  /**
+   * Libera o motivo de SISTEMA da troca de funil (`moved_to_another_pipeline`).
+   * Sem isto ele é recusado com 422 `lost_reason_invalid` (`recusaMotivoDeSistema`):
+   * o Kanban esconde e as métricas ignoram a perda com esse motivo, então ele não
+   * é escolha de quem perde. Só o `/clone` (a troca que encerra a origem) passa `true`.
+   */
+  motivoDeSistema?: boolean;
 }
 
 export interface DemandaEncerrada {
@@ -118,6 +126,13 @@ export async function encerraDemanda(
       ctx.requestId,
       traduzir("Informe o motivo da perda.", ctx.idioma ?? "pt-BR"),
     );
+  }
+
+  if (input.desfecho === "lost" && input.motivoDeSistema !== true) {
+    const recusaDeSistema = recusaMotivoDeSistema(input.motivo, ctx.idioma);
+    if (recusaDeSistema) {
+      throw new ApiError(422, recusaDeSistema.codigo, undefined, ctx.requestId, recusaDeSistema.mensagem);
+    }
   }
 
   const { data: lead, error: selErr } = await supabase

@@ -31,9 +31,10 @@ interface MoveToOtherPipelineDialogProps {
 }
 
 /**
- * "Levar para outro funil" — a TELA de `POST /api/v1/leads/[id]/clone` (a rota
- * já existe, testada, e fecha a origem sozinha com o motivo canônico; aqui só
- * se escolhe o destino).
+ * "Levar para outro funil" — a TELA de `POST /api/v1/leads/[id]/mover-para-outro-funil`:
+ * o MESMO negócio muda de funil (decisão do dono do produto, 07/12/2026), como
+ * faz o bloco "Mover negócio" da automação. Nada é clonado nem encerrado como
+ * perdido. A lista de destinos continua vindo de `GET /api/v1/leads/[id]/clone`.
  *
  * ── A etapa de entrada (issue #3643) ────────────────────────────────────────
  *
@@ -46,8 +47,8 @@ interface MoveToOtherPipelineDialogProps {
  * que o negócio nunca viveu e distorcendo o tempo por etapa nos relatórios.
  *
  * A decisão do servidor NÃO foi duplicada, foi mantida como PADRÃO: nenhuma
- * etapa escolhida = o corpo é o de antes (`{pipeline_id}`), e `escolheEtapaDeDestino`
- * segue escolhendo a primeira aberta. O campo só manda `stage_id` quando a
+ * etapa escolhida = o corpo leva só `{pipeline_id}`, e `escolheEtapaDeDestino`
+ * escolhe a primeira aberta no servidor. O campo só manda `stage_id` quando a
  * pessoa escolhe uma etapa.
  *
  * Duas garantias de tela, e a de baixo é a que evita 422 silencioso:
@@ -107,7 +108,7 @@ export function MoveToOtherPipelineDialog({
           <DialogTitle>{t("Levar para outro funil")}</DialogTitle>
           <DialogDescription>
             {t(
-              'O negócio é recriado no funil escolhido e este encerra como perdido, com o motivo "Levado para outro funil" — o histórico dos dois lados fica registrado na linha do tempo.',
+              "O mesmo negócio passa para o funil escolhido, com o histórico, os campos e as conversas. A troca fica registrada na linha do tempo.",
             )}
           </DialogDescription>
         </DialogHeader>

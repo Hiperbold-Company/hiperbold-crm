@@ -1,65 +1,66 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { HandlerCtx } from "@/lib/api/handlers/types";
-import { createLeadHandler } from "@/app/api/v1/leads/_handler";
+import { moverParaOutroFunilHandler } from "@/app/api/v1/leads/_handler";
 import { ApiError } from "@/lib/api/types";
-import {
-  camposComAnexo,
-  recusaDeCamposObrigatorios,
-  settingsDoFunil,
-  validaCamposExigidos,
-} from "@/lib/leads/campos-exigidos";
+import { STATUS_RECUSA_DO_PLANO } from "@/lib/billing/planos/recusa-do-plano";
 import {
   escolheEtapaDeDestino,
-  montaPayloadDoClone,
   recusaTrocaDeFunil,
   type EtapaDoFunil,
   type OrigemParaClonar,
 } from "@/lib/leads/clonar-para-funil";
-import { encerraDemanda } from "@/lib/leads/encerramento";
-import { motivoDaPerdaDaOrigem } from "@/lib/leads/motivo-da-perda";
 
-/** As colunas que o clone precisa copiar da origem. */
+/**
+ * As colunas que os caminhos automáticos leem do negócio de origem. A troca em
+ * si só precisa de `id`, `pipeline_id` e `status`; o resto é o que o roteador de
+ * intenção usa para escolher o alvo e abrir o card adicional (#2799).
+ */
 export const COLUNAS_DA_ORIGEM =
   "id, pipeline_id, status, title, description, contact_id, value_cents, currency, " +
   "owner_user_id, owner_agent_id, expected_close_date, tags, source, custom_fields, source_metadata";
 
-/** A linha COMPLETA do negócio de origem, como a automação a lê. */
+/** A linha do negócio de origem, como a automação e o roteador a leem. */
 export type OrigemDaTransferencia = OrigemParaClonar;
 
 /**
- * Clona o negócio no funil de destino e encerra a origem — a ÚNICA forma de
- * trocar de funil do sistema (automação e roteador de intenção, #2155).
+ * Leva o MESMO negócio para uma etapa de outro funil — a troca de funil dos
+ * caminhos AUTOMÁTICOS: a ação de automação `create_or_move_lead` (#992, #2155)
+ * e o roteador de intenção (`lib/agent-engine/agent/destino-da-intencao.ts`).
  *
- * Mesma ordem da rota do clone, e pelas mesmas razões: o funil de destino
- * confere a etapa, a origem confere se tem onde fechar (sem isso o clone
- * nasceria com a origem aberta — o defeito de novo, agora em dobro) e só então
- * o clone é criado e a origem encerrada como PERDIDA com o motivo da
- * transferência. A exigência de campos da etapa de perda da ORIGEM pergunta
- * ANTES do clone (#2303): `encerraDemanda` faria a mesma pergunta, mas já com
- * o clone gravado — dois abertos.
+ * Decisão do dono do produto (07/12/2026): trocar o funil de um negócio move o
+ * mesmo negócio, nunca clona e encerra a origem como perdida. É a mesma
+ * operação da tela (`POST /api/v1/leads/[id]/mover-para-outro-funil`) e do bloco
+ * "Mover negócio" com `trocar_funil`: `moverParaOutroFunilHandler`, que passa a
+ * trava do banco (`fn_mover_negocio_para_outro_funil`, migration 1013).
  *
- * O motivo é o canônico `moved_to_another_pipeline`, que não é
- * perda comercial: `fn_attendant_metrics` o exclui (migration 0266).
+ * As guardas, na ordem da rota da tela:
+ *  - só negócio ABERTO (`recusaTrocaDeFunil` aqui, e de novo DENTRO do handler
+ *    com `exigirAberto`, na leitura cujo `updated_at` trava a RPC);
+ *  - a etapa escolhida precisa ser do funil de destino, e sem etapa vale a
+ *    primeira aberta (`escolheEtapaDeDestino`); etapa de fechamento é recusada
+ *    — o handler sozinho aceitaria ganho/perda, e o roteador manda etapa nula;
+ *  - campos obrigatórios da etapa de DESTINO (e motivo de ganho/perda) são do
+ *    handler. A régua da etapa de perda da ORIGEM deixou de existir aqui: a
+ *    origem não é mais encerrada.
  *
- * `razaoNaTimeline` diz QUEM levou o card — a automação ou o roteador de
- * intenção —, porque é a única pista que o operador tem ao ler a linha do tempo.
+ * `razaoNaTimeline` diz QUEM levou o card (a automação ou o roteador) e entra na
+ * linha do tempo da troca, depois de "Movido do funil X para o funil Y".
  *
- * Devolve o erro em vez de lançar (uma exceção: a régua de campos obrigatórios,
- * que LANÇA o MESMO 422 `required_fields_missing` de `createLeadHandler`, para
- * os dois chamadores continuarem tratando exatamente o mesmo código): quem
- * chama transforma isso no `status: "failed"` da execução, que é o que a aba
- * Atividade mostra ao operador.
+ * Devolve a recusa em vez de lançar: toda recusa de negócio do handler (4xx de
+ * `ApiError`) acontece antes da única escrita (a RPC é atômica), então
+ * `{ ok: false }` sempre quer dizer "nada mudou". O teto do plano (402) e falha
+ * de banco (5xx) seguem LANÇANDO — quem chama já tem o tratamento deles.
  */
-export async function transfereParaOFunil(
+export async function levaParaOFunil(
   admin: SupabaseClient,
   organizationId: string,
   handlerCtx: HandlerCtx,
-  origem: OrigemParaClonar,
+  origem: { id: string; pipeline_id: string; status: string },
   pipelineId: string,
   stageId: string | null,
   razaoNaTimeline: string,
-): Promise<{ ok: true; clone: Record<string, unknown> } | { ok: false; error: string }> {
+): Promise<{ ok: true; lead: Record<string, unknown> } | { ok: false; error: string }> {
   const recusa = recusaTrocaDeFunil(origem, pipelineId);
   if (recusa) return { ok: false, error: recusa.code };
 
@@ -70,76 +71,41 @@ export async function transfereParaOFunil(
     .eq("pipeline_id", pipelineId)
     .eq("is_archived", false)
     .order("position", { ascending: true });
-  if (etapasErr) return { ok: false, error: etapasErr.message };
+  // Falha de leitura é falha de banco, não recusa de negócio: LANÇA (5xx), para o
+  // texto cru do Postgres nunca chegar ao aviso da Central nem à aba Atividade.
+  if (etapasErr) {
+    throw new ApiError(500, "internal_error", undefined, handlerCtx.requestId, etapasErr.message);
+  }
 
   const destino = escolheEtapaDeDestino((etapas ?? []) as EtapaDoFunil[], stageId);
   if (!destino.ok) return { ok: false, error: destino.code };
 
-  const { data: etapaDePerda, error: perdaErr } = await admin
-    .from("crm_stages")
-    .select("id")
-    .eq("organization_id", organizationId)
-    .eq("pipeline_id", origem.pipeline_id)
-    .eq("is_lost", true)
-    .eq("is_archived", false)
-    .limit(1)
-    .maybeSingle();
-  if (perdaErr) return { ok: false, error: perdaErr.message };
-  if (!etapaDePerda) return { ok: false, error: "origem_sem_etapa_de_perda" };
+  const mover = () =>
+    moverParaOutroFunilHandler(admin, handlerCtx, origem.id, {
+      to_stage_id: destino.etapa.id,
+      reason: razaoNaTimeline,
+      exigirAberto: true,
+    });
 
-  // ── A RÉGUA DE CAMPOS DA ETAPA DE PERDA DA ORIGEM, ANTES DA PRIMEIRA ESCRITA ──
-  //
-  // `encerraDemanda` faz esta mesma pergunta — com a MESMA função
-  // (`validaCamposExigidos`) —, mas lá dentro ela só roda DEPOIS do clone já
-  // gravado: a troca de funil são duas escritas sem transação entre elas. Quando
-  // a etapa de perda da ORIGEM tem `obrigatorio_em` (por `ao_perder` ou por
-  // etapa) com um campo que o negócio não tem, o `required_fields_missing`
-  // nascia tarde e o cliente ficava com DOIS negócios abertos, um em cada funil
-  // (#2303) — a recusa dizendo "nada mudou" com o clone já no destino.
-  //
-  // Aqui a pergunta custa uma leitura e não deixa meio-estado nenhum: se
-  // recusar, o clone ainda não existe. Mesmo veredito de lá, byte a byte —
-  // settings do funil da ORIGEM (fail-open: `null` = nada exigido) e destino =
-  // a etapa de perda que a busca acima acabou de achar, com `desfecho: "lost"`.
-  // O atalho "já estava perdido" de `encerraDemanda` (que devolve `jaEstava`
-  // sem validar) não é alcançável por aqui: `recusaTrocaDeFunil` lá em cima já
-  // recusou origem que não está `open`.
-  //
-  // A recusa é o MESMO 422 `required_fields_missing` com `details.faltando` que
-  // os dois chamadores já tratam — a automação vira `status: "failed"` na aba
-  // Atividade e o roteador de intenção (#2297) abre o aviso na Central apontando
-  // para o negócio de origem, que continua aberto.
-  const settingsDaOrigem = await settingsDoFunil(admin, origem.pipeline_id);
-  const vereditoDaOrigem = validaCamposExigidos({
-    lead: origem as unknown as Record<string, unknown>,
-    settingsDoFunil: settingsDaOrigem,
-    camposComAnexo: await camposComAnexo(admin, settingsDaOrigem, organizationId, origem.id),
-    destino: { stageId: etapaDePerda.id, desfecho: "lost" },
-    motivoDeGanho: null,
-  });
-  if (vereditoDaOrigem.faltando.length > 0) {
-    const recusaDaOrigem = recusaDeCamposObrigatorios(
-      vereditoDaOrigem.faltando,
-      handlerCtx.idioma,
-    );
-    throw new ApiError(
-      422,
-      recusaDaOrigem.codigo,
-      { faltando: vereditoDaOrigem.faltando },
-      handlerCtx.requestId,
-      recusaDaOrigem.mensagem,
-    );
+  try {
+    let lead: Record<string, unknown>;
+    try {
+      lead = await mover();
+    } catch (err) {
+      // O negócio mudou de etapa entre a leitura do handler e a RPC (409): a
+      // trava só diz "tente de novo", e o handler relê a linha a cada chamada.
+      // UMA nova tentativa; se o 409 voltar, vale a recusa.
+      if (err instanceof ApiError && err.status === 409 && err.code === "lead_stage_changed_concurrent") {
+        lead = await mover();
+      } else {
+        throw err;
+      }
+    }
+    return { ok: true, lead };
+  } catch (err) {
+    if (err instanceof ApiError && err.status < 500 && err.status !== STATUS_RECUSA_DO_PLANO) {
+      return { ok: false, error: err.code };
+    }
+    throw err;
   }
-
-  const clone = await createLeadHandler(admin, handlerCtx, montaPayloadDoClone(origem, destino.etapa));
-
-  await encerraDemanda(admin, handlerCtx, {
-    leadId: origem.id,
-    desfecho: "lost",
-    motivo: motivoDaPerdaDaOrigem(null),
-    razaoNaTimeline,
-    payloadNaTimeline: { to_pipeline_id: pipelineId, to_lead_id: clone.id },
-  });
-
-  return { ok: true, clone: clone as unknown as Record<string, unknown> };
 }

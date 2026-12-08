@@ -546,7 +546,9 @@ function InboxLeadEditor({
           <EtiquetasDoNegocio tags={ativo.tags} />
         </div>
       )}
-      <EtapaDoNegocio key={`etapa-${ativo.id}`} lead={ativo} onMovido={onSalvo} />
+      {/* O funil entra na chave: levar para outro funil mantém o MESMO id, e o
+          seletor de etapa e os campos precisam nascer de novo com o funil novo. */}
+      <EtapaDoNegocio key={`etapa-${ativo.id}-${ativo.pipeline_id}`} lead={ativo} onMovido={onSalvo} />
       {/*
         ABRIR O NEGÓCIO NO QUADRO DO FUNIL (issue #3004).
 
@@ -574,7 +576,7 @@ function InboxLeadEditor({
         onTrocouDeNegocio={onTrocouDeNegocio}
       />
       <CamposDoFunil
-        key={ativo.id}
+        key={`${ativo.id}-${ativo.pipeline_id}`}
         leadId={ativo.id}
         pipelineId={ativo.pipeline_id}
         fieldDefs={ativo.field_defs ?? []}
@@ -657,12 +659,13 @@ function EtapaDoNegocio({ lead, onMovido }: { lead: LeadRow; onMovido: () => voi
  * Nada de transferência é reimplementado aqui: abre o MESMO diálogo do quadro
  * (`components/kanban/MoveToOtherPipelineDialog`, o que `KanbanCardActions`
  * usa), que por sua vez reusa `useMoveLeadToPipeline` / `useDestinosDeFunil` e a
- * rota `POST /api/v1/leads/[id]/clone` — a rota cria o negócio no funil destino
- * (na etapa de entrada escolhida, ou na primeira aberta quando ninguém escolhe,
- * issue #3643) e encerra a origem com o motivo canônico.
+ * rota `POST /api/v1/leads/[id]/mover-para-outro-funil` — o MESMO negócio passa
+ * para o funil destino (na etapa de entrada escolhida, ou na primeira aberta
+ * quando ninguém escolhe, issue #3643), sem clone e sem encerrar nada. Ao
+ * fechar, o resumo é relido e o negócio ativo (mesmo id) aparece no funil novo.
  *
  * O portão é o do Kanban: `negocios.mover` — a MESMA chave de `usePermission`
- * em `KanbanCardActions` e a que `POST /clone` confere no servidor. Aqui a régua
+ * em `KanbanCardActions` e a que a rota confere no servidor. Aqui a régua
  * entra pelo `papelPode` direto (o `usePermission` não sobrevive aos dublês de
  * `useAuth` dos testes do painel); a semântica é idêntica — papel e mapa da
  * organização, mais o atalho do platform admin. Mostrar a ação a quem o servidor
@@ -942,8 +945,8 @@ export function CRMSidePanel({
   // `viewer` ver "Nova tarefa", preencher e levar 403 ao salvar (#2842).
   const podeCriarTarefa = (user.is_platform_admin && !user.support) || roleAtLeast(activeOrg?.role, "agent");
   // A MESMA régua do Kanban para "Levar para outro funil": `negocios.mover` é a
-  // chave que `KanbanCardActions` consulta e que `POST /api/v1/leads/[id]/clone`
-  // confere no servidor (levar encerra a origem como perdida). Resolvida pelo
+  // chave que `KanbanCardActions` consulta e que
+  // `POST /api/v1/leads/[id]/mover-para-outro-funil` confere no servidor. Resolvida pelo
   // `papelPode` direto, com a mesma regra de `usePermission` (super-admin fora do
   // suporte passa; senão o papel e o mapa da organização), porque os dublês de
   // `useAuth` dos testes deste painel não expõem `usePermission`.

@@ -17439,9 +17439,9 @@ export const DICIONARIO: Traducoes = {
   "Este é o único funil. Crie outro funil para poder levar o negócio até ele.": {
     es: "Este es el único embudo. Crea otro embudo para poder llevar el negocio hasta él.",
   },
-  'O negócio é recriado no funil escolhido e este encerra como perdido, com o motivo "Levado para outro funil" — o histórico dos dois lados fica registrado na linha do tempo.':
+  "O mesmo negócio passa para o funil escolhido, com o histórico, os campos e as conversas. A troca fica registrada na linha do tempo.":
     {
-      es: 'El negocio se recrea en el embudo elegido y este se cierra como perdido, con el motivo "Movido a otro embudo" — el historial de los dos lados queda registrado en la línea de tiempo.',
+      es: "El mismo negocio pasa al embudo elegido, con su historial, sus campos y sus conversaciones. El cambio queda registrado en la línea de tiempo.",
     },
   // As recusas da troca de funil (lib/leads/clonar-para-funil.ts e a rota).
   "O negócio já está neste funil. Para trocar de etapa use /api/v1/leads/[id]/move.": {
@@ -30417,7 +30417,7 @@ export const DICIONARIO: Traducoes = {
   "Pintar a coluna com a cor da etapa": { es: "Pintar la columna con el color de la etapa" },
   "Outro funil…": { es: "Otro embudo…" },
   "Levar selecionados para outro funil": { es: "Llevar seleccionados a otro embudo" },
-  "Cada negócio é recriado no funil escolhido e encerra aqui como perdido, com o motivo \"Levado para outro funil\" — o mesmo que acontece ao levar um card só.": { es: "Cada negocio se recrea en el embudo elegido y se cierra aquí como perdido, con el motivo \"Movido a otro embudo\" — lo mismo que ocurre al llevar una sola tarjeta." },
+  "Cada negócio passa para o funil escolhido, com o histórico, os campos e as conversas — o mesmo que acontece ao levar um card só.": { es: "Cada negocio pasa al embudo elegido, con su historial, sus campos y sus conversaciones — lo mismo que ocurre al llevar una sola tarjeta." },
   "Só os 50 primeiros serão levados nesta vez.": { es: "Solo los 50 primeros se llevarán esta vez." },
   "Levar": { es: "Llevar" },
   "Levando": { es: "Llevando" },

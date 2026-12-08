@@ -106,6 +106,9 @@ export type ResultadoDaEtapa =
  * ficam intactos). `modo` é opcional: sem ele, quem chama está fora do escopo
  * desta issue e a recusa de antes continua valendo.
  */
+/** A recusa de levar um negócio encerrado para outro funil (rota, handler e caminhos automáticos). */
+export const RECUSA_SO_NEGOCIO_ABERTO = "Só um negócio aberto pode ser levado para outro funil.";
+
 export function recusaTrocaDeFunil(
   origem: { pipeline_id: string; status: string },
   pipelineDestinoId: string,
@@ -122,7 +125,7 @@ export function recusaTrocaDeFunil(
     return {
       status: 422,
       code: "lead_not_open",
-      texto: "Só um negócio aberto pode ser levado para outro funil.",
+      texto: RECUSA_SO_NEGOCIO_ABERTO,
     };
   }
   return null;

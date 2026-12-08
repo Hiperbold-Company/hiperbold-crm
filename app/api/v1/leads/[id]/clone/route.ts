@@ -598,6 +598,8 @@ async function levarParaOutroFunil({
         leadId,
         desfecho: "lost",
         motivo,
+        // A troca de funil é o único escritor legítimo do motivo de sistema.
+        motivoDeSistema: true,
         razaoNaTimeline: nomeDoFunilDeDestino
           ? `Levado para o funil ${nomeDoFunilDeDestino}`
           : "Levado para outro funil",

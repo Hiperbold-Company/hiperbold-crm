@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -36,8 +35,10 @@ import { levarEmLote, MAXIMO_DO_LOTE_ENTRE_FUNIS, type ResultadoDoLote } from "@
  * pós-venda, um funil desativado para o novo) obrigava a abrir card por card.
  *
  * O que acontece com cada negócio é EXATAMENTE o do diálogo de um card só
- * (`MoveToOtherPipelineDialog`): a mesma rota (`POST /api/v1/leads/[id]/clone`),
- * o mesmo destino, a mesma etapa de entrada opcional. Ver `levar-em-lote.ts`
+ * (`MoveToOtherPipelineDialog`): a mesma rota
+ * (`POST /api/v1/leads/[id]/mover-para-outro-funil`) — o MESMO negócio muda de
+ * funil, nada é clonado nem encerrado —, o mesmo destino, a mesma etapa de
+ * entrada opcional. Ver `levar-em-lote.ts`
  * para o porquê de não haver rota em lote.
  *
  * Três estados na mesma janela — escolher, levando (com progresso) e o
@@ -90,13 +91,7 @@ export function LevarLoteParaOutroFunilDialog({
   function fechar(next: boolean) {
     if (levando) return; // o laço não é cancelável no meio: fechar esconderia o que já foi
     if (!next) {
-      // Qualquer cópia criada no destino conta como efeito — inclusive a de
-      // quem falhou DEPOIS de o clone nascer (`cloneId`). Antes só `levados`
-      // contava, e nesse caso o negócio continuava selecionado: o "Levar"
-      // seguinte criava uma segunda cópia no destino (#5102).
-      const houveEfeito =
-        (resultado?.levados.length ?? 0) > 0 ||
-        (resultado?.recusados.some((recusa) => recusa.cloneId) ?? false);
+      const houveEfeito = (resultado?.levados.length ?? 0) > 0;
       limpar();
       if (houveEfeito) onConcluido?.();
     }
@@ -111,17 +106,15 @@ export function LevarLoteParaOutroFunilDialog({
       motivoGenerico: t("Não foi possível levar este negócio."),
       aoProgredir: (feitos, total) => setProgresso({ feitos, total }),
       levar: (leadId) =>
-        apiClient.post(`/api/v1/leads/${leadId}/clone`, {
+        apiClient.post(`/api/v1/leads/${leadId}/mover-para-outro-funil`, {
           pipeline_id: destinoId,
           ...(etapaId ? { stage_id: etapaId } : {}),
         }),
     });
     setResultado(r);
     await qc.invalidateQueries({ queryKey: chaveDoQuadro(pipelineId) });
-    if (r.levados.length > 0 || r.recusados.some((recusa) => recusa.cloneId)) {
-      await qc.invalidateQueries({ queryKey: chaveDoQuadro(destinoId) });
-    }
     if (r.levados.length > 0) {
+      await qc.invalidateQueries({ queryKey: chaveDoQuadro(destinoId) });
       // Mesmo mecanismo de plural do rótulo da barra (#5235): a contagem manda,
       // a palavra vai na forma certa — "1 levado", "2 levados".
       toast.success(
@@ -137,7 +130,7 @@ export function LevarLoteParaOutroFunilDialog({
           <DialogTitle>{t("Levar selecionados para outro funil")}</DialogTitle>
           <DialogDescription>
             {t(
-              'Cada negócio é recriado no funil escolhido e encerra aqui como perdido, com o motivo "Levado para outro funil" — o mesmo que acontece ao levar um card só.',
+              "Cada negócio passa para o funil escolhido, com o histórico, os campos e as conversas — o mesmo que acontece ao levar um card só.",
             )}
           </DialogDescription>
         </DialogHeader>
@@ -166,17 +159,6 @@ export function LevarLoteParaOutroFunilDialog({
                       <span className="font-medium">{tituloDe?.(r.leadId) ?? r.leadId}</span>
                       {" — "}
                       {r.motivo}
-                      {r.cloneId && (
-                        <p className="mt-1">
-                          {t("O negócio já foi criado no funil de destino. Confira-o antes de tentar novamente.")}{" "}
-                          <Link
-                            href={`/app/leads/${encodeURIComponent(r.cloneId)}`}
-                            className="font-medium text-primary underline underline-offset-2"
-                          >
-                            {t("Abrir negócio")}
-                          </Link>
-                        </p>
-                      )}
                     </li>
                   ))}
                 </ul>

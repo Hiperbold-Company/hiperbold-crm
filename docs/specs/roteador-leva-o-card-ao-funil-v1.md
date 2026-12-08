@@ -1,5 +1,13 @@
 # Roteador de intenção leva o card ao funil certo — desenho v1
 
+> **Mudança de 07/12/2026 (decisão do dono do produto).** A transferência do card de entrada
+> descrita abaixo como "clona para o destino e encerra a origem" NÃO clona mais: o MESMO negócio
+> é levado ao funil destino por `levaParaOFunil` (`lib/leads/transfere-para-o-funil.ts`), que
+> chama `moverParaOutroFunilHandler` — a mesma troca da tela. O status segue `transferido`, com
+> `movidoId` igual a `origemId`; toda recusa (4xx) abre o aviso na Central. O card adicional
+> (§3.4 item 3) continua abrindo um card novo. Regra vigente: P-01 em
+> `docs/business-rules/00-business-rules-catalog.md`.
+
 > **Estado em 07/10/2026.** O dado (§3.1) já está na `main`: migration 0542 (PR #2290) criou
 > `pipeline_id` e `stage_id` em `ai_router_members`, com apêndice no `baseline.sql`, e
 > `router-config.ts` já os lê. A transferência do card de entrada também já existe
