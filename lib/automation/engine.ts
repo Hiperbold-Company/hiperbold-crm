@@ -1,4 +1,5 @@
 import { COLUNAS_DO_CONTATO_SEM_CPF } from "@/lib/contacts/colunas";
+import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
 import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import type { ServiceBoundary } from "@/lib/atendimento/fronteira";
 /**
@@ -752,6 +753,18 @@ export async function runAutomationForEvent(
     (typeof requestId === "string" && requestId.startsWith("automacao:"))
   ) {
     return { consumer_key: AUTOMATION_CONSUMER_KEY, status: "skipped", detail: "caused_by_automation" };
+  }
+
+  // Etiqueta que veio de PLANILHA importada não dispara regra. Desde a parte 2a
+  // da unificação das etiquetas no contato, a etiqueta da planilha vai para o
+  // contato e sai como `contact.tag_added` com `via` da planilha — um evento
+  // que a importação nunca emitia. (O `lead.created` da planilha segue como
+  // sempre foi neste motor.)
+  if (
+    (row.event_type === "contact.tag_added" || row.event_type === "lead.tag_added") &&
+    row.metadata?.via === ORIGEM_DA_PLANILHA
+  ) {
+    return { consumer_key: AUTOMATION_CONSUMER_KEY, status: "skipped", detail: "via_planilha" };
   }
 
   const expectedKind = EXPECTED_ENTITY_KIND[row.event_type];

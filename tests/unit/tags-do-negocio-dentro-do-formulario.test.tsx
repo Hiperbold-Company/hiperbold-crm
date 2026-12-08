@@ -111,14 +111,21 @@ describe("negócio com contato: o editor do formulário edita o CONTATO (parte 2
     expect(corpos()).toEqual([{ tags: ["vip", "quente"] }]);
   });
 
-  it("sem contact_tags (fora do quadro): grava pelo negócio partindo da lista EFETIVA, nunca de uma vazia", async () => {
-    const lead = { ...(LEAD as object), contact_id: "c-1", tags: ["vip"] } as never;
+  it("sem contact_tags (a Lista, ou outra tela fora do quadro): LÊ o contato e grava no CONTATO, nunca uma lista inteira pelo negócio", async () => {
+    // A coluna crua do negócio (o que a Lista do funil entregava em `tags`): partir
+    // dela pelo PATCH do negócio tiraria do contato o "vip" que ela não tem.
+    const lead = { ...(LEAD as object), contact_id: "c-1", tags: ["do-negocio"] } as never;
+    api.get.mockImplementation((async (url: string) =>
+      url === "/api/v1/contacts/c-1" ? { data: { id: "c-1", tags: ["vip"] } } : { data: [] }) as never);
     montar(<LeadFieldsForm lead={lead} pipelineId="p-1" />);
     const u = userEvent.setup();
-    await u.type(screen.getByLabelText("Adicionar tag ao negócio"), "quente");
+    expect(screen.getByText("Tags do contato")).toBeTruthy();
+    await u.type(await screen.findByLabelText("Adicionar tag ao contato"), "quente");
     await u.click(await screen.findByRole("button", { name: /Criar etiqueta/ }));
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
-    expect(urls()).toEqual(["/api/v1/leads/l-1"]);
+    expect(urls()).toEqual(["/api/v1/contacts/c-1"]);
     expect(corpos()).toEqual([{ tags: ["vip", "quente"] }]);
+    expect(screen.queryByLabelText("Adicionar tag ao negócio")).toBeNull();
+    api.get.mockImplementation((async () => ({ data: [] })) as never);
   });
 });

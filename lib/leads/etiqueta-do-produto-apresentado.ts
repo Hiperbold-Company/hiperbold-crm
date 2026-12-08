@@ -1,5 +1,7 @@
 /**
- * O produto que o assistente APRESENTOU vira etiqueta do negócio.
+ * O produto que o assistente APRESENTOU vira etiqueta do negócio — gravada no
+ * CONTATO dele desde a parte 2b da unificação das etiquetas (o negócio mostra a
+ * lista efetiva, contato + negócio, e é ela que o fluxo lê).
  *
  * ─── Por que o sinal é o envio, e não o modelo ──────────────────────────────
  *
@@ -35,6 +37,8 @@ import type pg from "pg";
 import { TAMANHO_MAXIMO_DA_TAG, normalizarTag, normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { emitAgentActivityForContact } from "@/lib/leads/agent-activity";
 import { resolveActiveLeadForContact, type LeadCandidate } from "@/lib/leads/active-lead";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
+import { parDeEventosDeEtiqueta } from "@/lib/tags/etiquetas-do-contato";
 
 /** O teto do editor de etiquetas — `conversationTagsSchema` (lib/schemas/messaging.ts). */
 const TETO_DE_ETIQUETAS = 20;
@@ -59,6 +63,8 @@ export type EtiquetaDoProduto =
         | "mais_de_um_negocio_aberto"
         | "ja_tinha"
         | "teto_de_etiquetas"
+        /** O contato foi anonimizado (LGPD): não ganha etiqueta. */
+        | "contato_anonimizado"
         /** O negócio fechou ou ganhou a etiqueta entre a leitura e a escrita. */
         | "mudou_no_meio";
       leadId?: string;
@@ -106,47 +112,76 @@ export async function etiquetarNegocioComProdutoApresentado(
   const alvo = resolveActiveLeadForContact(rows);
   if (!alvo.routed) return { etiquetou: false, motivo: "sem_negocio_aberto", etiqueta };
 
-  const atuais = normalizarTags(abertos[0]?.tags ?? []);
-  if (atuais.includes(etiqueta)) {
+  const negocioAlvo = abertos[0];
+  const tagsDoNegocio = negocioAlvo?.tags ?? [];
+
+  // ── A ETIQUETA MORA NO CONTATO (parte 2b da unificação) ──────────────────
+  // O negócio é achado PELO contato, então ele sempre tem um: a etiqueta vai
+  // para `contacts.tags`, pela mesma junção atômica do resto do produto
+  // (`fn_contato_adicionar_etiquetas`). "Já tinha" é medido na lista EFETIVA
+  // (contato + negócio); o teto de 20, no contato. Contato anonimizado (LGPD)
+  // não ganha etiqueta.
+  const { rows: contatos } = await pool.query<{ tags: string[] | null; is_anonymized: boolean | null }>(
+    `select c.tags, c.is_anonymized from contacts c where c.organization_id = $1 and c.id = $2`,
+    [input.organizationId, input.contactId],
+  );
+  const contato = contatos[0];
+  if (!contato) return { etiquetou: false, motivo: "sem_negocio_aberto", etiqueta };
+  if (contato.is_anonymized === true) {
+    return { etiquetou: false, motivo: "contato_anonimizado", leadId: alvo.leadId, etiqueta };
+  }
+  const doContato = normalizarTags(contato.tags ?? []);
+  if (etiquetasEfetivas(contato.tags, tagsDoNegocio).includes(etiqueta)) {
     return { etiquetou: false, motivo: "ja_tinha", leadId: alvo.leadId, etiqueta };
   }
-  if (atuais.length >= TETO_DE_ETIQUETAS) {
+  if (doContato.length >= TETO_DE_ETIQUETAS) {
     return { etiquetou: false, motivo: "teto_de_etiquetas", leadId: alvo.leadId, etiqueta };
   }
 
-  // As três guardas de novo, no próprio `update`: entre a leitura acima e esta
-  // linha, um humano pode ter fechado o negócio ou mexido nas etiquetas.
-  const { rows: gravadas } = await pool.query<{ tags: string[] }>(
-    `update crm_leads
-        set tags = array_append(coalesce(tags, '{}'::text[]), $3::text),
-            updated_at = now()
-      where organization_id = $1 and id = $2 and status = 'open'
-        and not ($3::text = any(coalesce(tags, '{}'::text[])))
-        and coalesce(cardinality(tags), 0) < $4
-      returning tags`,
-    [input.organizationId, alvo.leadId, etiqueta, TETO_DE_ETIQUETAS],
+  // A junção acontece DENTRO do UPDATE da função, sobre a linha vigente; o
+  // negócio precisa continuar aberto (a mesma guarda de antes, na mesma
+  // instrução que lê o contato).
+  const { rows: gravadas } = await pool.query<{ r: { tags?: string[]; adicionadas?: string[] } | null }>(
+    `select public.fn_contato_adicionar_etiquetas($1, $2, array[$3::text]) as r
+      where exists (select 1 from crm_leads l
+                     where l.organization_id = $1 and l.id = $4 and l.status = 'open')`,
+    [input.organizationId, input.contactId, etiqueta, alvo.leadId],
   );
-  const gravada = gravadas[0];
-  if (!gravada) return { etiquetou: false, motivo: "mudou_no_meio", leadId: alvo.leadId, etiqueta };
+  const gravada = gravadas[0]?.r ?? null;
+  const adicionadas = Array.isArray(gravada?.adicionadas) ? gravada.adicionadas.map(String) : [];
+  if (!gravada || adicionadas.length === 0) {
+    return { etiquetou: false, motivo: "mudou_no_meio", leadId: alvo.leadId, etiqueta };
+  }
+  const tagsDepois = Array.isArray(gravada.tags) ? gravada.tags.map(String) : [...(contato.tags ?? []), etiqueta];
 
   const falhasDoRastro: string[] = [];
   const falhou = (onde: string, err: unknown) =>
     falhasDoRastro.push(`${onde}: ${(err instanceof Error ? err.message : String(err)).slice(0, 120)}`);
 
-  // O MESMO evento que o PATCH do negócio e a automação emitem quando uma
-  // etiqueta entra: é por ele que webhook e automação ficam sabendo. A origem do
-  // atendimento é carimbada pelo próprio `emit_event`, no banco.
-  try {
-    await pool.query(`select public.emit_event($1, $2, $3, $4::jsonb, $5::jsonb, $6)`, [
-      "lead.tag_added",
-      "crm_lead",
-      alvo.leadId,
-      JSON.stringify({ added_tags: [etiqueta], tags: gravada.tags }),
-      JSON.stringify({ via: "produto_apresentado", agent_id: input.agentId ?? null }),
-      input.organizationId,
-    ]);
-  } catch (err) {
-    falhou("evento", err);
+  // O MESMO par de eventos que toda escrita de etiqueta no contato emite
+  // (`contact.tag_added` + `lead.tag_added`, um `tag_write_id`): é por ele que
+  // webhook e automação ficam sabendo. A origem do atendimento é carimbada pelo
+  // próprio `emit_event`, no banco.
+  for (const ev of parDeEventosDeEtiqueta({
+    contactId: input.contactId,
+    leadId: alvo.leadId,
+    adicionadas,
+    tagsDepois,
+    via: "produto_apresentado",
+    metadata: { agent_id: input.agentId ?? null },
+  })) {
+    try {
+      await pool.query(`select public.emit_event($1, $2, $3, $4::jsonb, $5::jsonb, $6)`, [
+        ev.eventType,
+        ev.entityKind,
+        ev.entityId,
+        JSON.stringify(ev.payload),
+        JSON.stringify(ev.metadata),
+        input.organizationId,
+      ]);
+    } catch (err) {
+      falhou(ev.eventType === "lead.tag_added" ? "evento" : "evento_do_contato", err);
+    }
   }
 
   // Linha do tempo: o código do produto não é dado pessoal, então pode ir no

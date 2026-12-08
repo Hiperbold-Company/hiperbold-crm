@@ -27,11 +27,12 @@ import { STATUS_RECUSA_DO_PLANO } from "@/lib/billing/planos/recusa-do-plano";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import type { ExecutorDeEfeitos, PedidoDeEfeito, ResultadoDoEfeito } from "@/lib/followup/engine";
 import type { FlowNode } from "@/lib/followup/graph-schema";
-import { buildLeadActivityRow } from "@/lib/leads/activity-emitter";
+import { buildLeadActivityRow, emitLeadActivity } from "@/lib/leads/activity-emitter";
 import { encerraDemanda } from "@/lib/leads/encerramento";
 import { avisarLimiteDeLeadsAtingido } from "@/lib/leads/aviso-limite-de-leads";
 import { selectRoundRobin } from "@/lib/routing/decide";
 import { customFieldSchema, type CustomFieldDef } from "@/lib/schemas/settings";
+import { alterarEtiquetasPeloNegocio } from "@/lib/tags/etiquetas-do-contato";
 
 import { aplicarOperacao, campoSoLeitura } from "../campos";
 import { carregarFatosDaAutomacao } from "../carregar-fatos";
@@ -129,6 +130,48 @@ async function rodizio(c: Contexto, ids: string[] | undefined): Promise<string |
   return selectRoundRobin(candidatos.map((userId) => ({ userId, currentLoad: 0, lastAssignedAt: ultimo.get(userId) ?? null })));
 }
 
+/**
+ * O rastro de uma etiqueta que a automação pôs (ou tirou) no CONTATO a partir
+ * do negócio: o que o `updateLeadHandler` deixava — a linha `lead_edited` na
+ * linha do tempo do negócio e o audit —, agora que a escrita não passa por ele.
+ * Fire-and-forget: o rastro não desfaz a escrita.
+ */
+async function registrarEtiquetasDaAutomacaoNoNegocio(
+  c: Contexto,
+  leadId: string,
+  contactId: string,
+  adicionadas: string[],
+  removidas: string[],
+): Promise<void> {
+  await emitLeadActivity(c.admin, {
+    organizationId: c.org,
+    leadId,
+    contactId,
+    type: "lead_edited",
+    sourceModule: "automacao",
+    sourceId: c.pointerId,
+    actor: c.handler.actor,
+    reason: "Alterou as tags",
+    payload: { fields: ["tags"], adicionadas, removidas, no_contato: true },
+  });
+  void audit({
+    organizationId: c.org,
+    actorUserId: null,
+    action: "contact.tags_changed",
+    resourceType: "contacts",
+    resourceId: contactId,
+    requestId: c.handler.requestId,
+    metadata: {
+      actor_type: "webhook_source",
+      actor_id: c.pointerId,
+      origem: "automacao",
+      lead_id: leadId,
+      adicionadas,
+      removidas,
+    },
+  });
+}
+
 async function executarAcao(c: Contexto, acao: CrmAction, indice: number): Promise<Passo> {
   const base = { tipo: acao.type };
   switch (acao.type) {
@@ -186,7 +229,7 @@ async function executarAcao(c: Contexto, acao: CrmAction, indice: number): Promi
     case "remove_tags": {
       const dono = acao.target === "lead" ? c.fatos?.negocio : c.fatos?.contato;
       if (!dono) return { ok: false, erro: acao.target === "lead" ? "sem_negocio" : "sem_contato", detalhe: base };
-      const atuais = dono.tags ?? [];
+      let atuais = dono.tags ?? [];
       const igual = (a: string, b: string) => a.toLocaleLowerCase("pt-BR") === b.toLocaleLowerCase("pt-BR");
       // A tag é template como os outros blocos (`{{param.origem}}`): renderiza,
       // apara e descarta a que ficou vazia. Todas vazias = erro legível.
@@ -196,6 +239,42 @@ async function executarAcao(c: Contexto, acao: CrmAction, indice: number): Promi
         if (t && !escolhidas.some((e) => igual(e, t))) escolhidas.push(t);
       }
       if (escolhidas.length === 0) return { ok: false, erro: "tag_vazia", detalhe: base };
+      if (acao.target === "lead") {
+        // ── A ETIQUETA MORA NO CONTATO (parte 2b da unificação) ─────────────
+        // Negócio com contato: só as etiquetas DA REGRA entram (ou saem) do
+        // contato. Mandar a lista montada de `fatos.negocio.tags` pelo PATCH
+        // compararia com a lista efetiva e APAGARIA do contato as que a regra
+        // nunca citou. O par `contact.tag_added` + `lead.tag_added` leva o
+        // `request_id` da execução: é por ele que o anti-laço das automações
+        // (`automacaoQueCausou` / `execucaoQueCausou`) reconhece a causa.
+        // Negócio sem contato: o caminho de sempre, logo abaixo.
+        const escrita = await alterarEtiquetasPeloNegocio({
+          supabase: c.admin,
+          organizationId: c.org,
+          leadId: dono.id,
+          adicionar: acao.type === "add_tags" ? escolhidas : [],
+          remover: acao.type === "remove_tags" ? escolhidas : [],
+          contexto: {
+            metadata: {
+              request_id: c.handler.requestId,
+              actor_type: c.handler.actor.type,
+              actor_id: c.handler.actor.id,
+              caused_by_automation: { pointer_id: c.pointerId, enrollment_id: c.enrollmentId },
+            },
+          },
+        });
+        if (escrita.caminho === "sem_negocio") return { ok: false, erro: "sem_negocio", detalhe: base };
+        if (escrita.caminho === "contato") {
+          const recusadas =
+            escrita.recusadas_por_teto.length > 0 ? { recusadas_por_teto: escrita.recusadas_por_teto } : {};
+          if (escrita.adicionadas.length === 0 && escrita.removidas.length === 0) {
+            return { ok: true, detalhe: { ...base, resultado: "sem_mudanca", ...recusadas } };
+          }
+          await registrarEtiquetasDaAutomacaoNoNegocio(c, dono.id, escrita.contactId, escrita.adicionadas, escrita.removidas);
+          return { ok: true, detalhe: { ...base, alvo: acao.target, no_contato: true, ...recusadas } };
+        }
+        atuais = escrita.tagsDoNegocio;
+      }
       const novas =
         acao.type === "add_tags"
           ? [...atuais, ...escolhidas.filter((t) => !atuais.some((a) => igual(a, t)))]

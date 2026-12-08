@@ -19,6 +19,8 @@ import { emitLeadActivity, type ActivityEvidence } from "@/lib/leads/activity-em
 import { logger } from "@/lib/logger";
 import { env } from "@/lib/env";
 import { conversationTagsSchema } from "@/lib/schemas/messaging";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
+import { alterarEtiquetasPeloNegocio, type EscritaPeloNegocio } from "@/lib/tags/etiquetas-do-contato";
 import {
   chavesDoVocabularioEmSettings,
   classificarEtiquetasDaIa,
@@ -105,6 +107,15 @@ export async function aplicarEtiquetas(input: AplicarEtiquetasInput): Promise<{ 
   if (fetchErr) throw new Error(fetchErr.message);
   if (!data) throw new Error("target_not_found");
   const row = data as unknown as { tags: string[] | null; contact_id?: string | null };
+
+  // ── NEGÓCIO COM CONTATO: a etiqueta mora no CONTATO (parte 2b) ───────────
+  // Pôr acrescenta no contato só o que a lista efetiva ainda não tem; tirar
+  // tira do contato só o que foi pedido. As etiquetas do contato que a chamada
+  // não citou nunca saem. O teto (o `ZodError` que a rota traduz) é medido
+  // contra o que o CONTATO terá. O par de eventos sai do módulo do contato.
+  if (alvo === "lead" && row.contact_id) {
+    return aplicarNoContatoDoNegocio(input, row.contact_id);
+  }
 
   // O gravado pode vir em caixa mista (anterior à #1224): sem normalizar, um
   // `remove: ["vip"]` não alcançaria o "VIP" do banco.
@@ -211,6 +222,65 @@ export async function aplicarEtiquetas(input: AplicarEtiquetasInput): Promise<{ 
   return { tags: gravadas, adicionadas: novas };
 }
 
+async function aplicarNoContatoDoNegocio(
+  input: AplicarEtiquetasInput,
+  contactId: string,
+): Promise<{ tags: string[]; adicionadas: string[] }> {
+  const { supabase, organizationId, alvoId } = input;
+  const a = metadataDoAtor(input.actor);
+  const escrita: EscritaPeloNegocio = await alterarEtiquetasPeloNegocio({
+    supabase,
+    organizationId,
+    leadId: alvoId,
+    adicionar: input.adicionar,
+    remover: input.remover,
+    contexto: { via: input.via, metadata: { request_id: input.requestId, ...a.metadataActor } },
+    conferirTeto: (contatoDepois) => {
+      conversationTagsSchema.parse(contatoDepois);
+    },
+  });
+  if (escrita.caminho === "sem_negocio") throw new Error("target_not_found");
+  if (escrita.caminho === "sem_contato") {
+    // O contato foi desligado entre as duas leituras: o caminho antigo, de novo.
+    return aplicarEtiquetas(input);
+  }
+  const { adicionadas, removidas, efetivas } = escrita;
+
+  await audit({
+    action: ACAO_DE_AUDIT.lead,
+    actorUserId: a.actorUserId,
+    actorApiTokenId: input.apiTokenId,
+    organizationId,
+    resourceType: "lead",
+    resourceId: alvoId,
+    requestId: input.requestId,
+    metadata: { ...a.metadataActor, tags: efetivas, via: input.via, contact_id: contactId, no_contato: true },
+  });
+
+  const contaNaTimeline = input.actor.type === "ai_agent" || input.via === "sugestao_aprovada";
+  if (contaNaTimeline && (adicionadas.length > 0 || removidas.length > 0)) {
+    const atividade = await emitLeadActivity(supabase, {
+      organizationId,
+      leadId: alvoId,
+      contactId,
+      type: "lead_edited",
+      sourceModule: input.via === "mcp" ? "mcp" : "ai_tag_suggestions",
+      sourceId: alvoId,
+      actor: input.actor,
+      reason: "Alterou as tags",
+      evidence: lastroDaIa(input.actor),
+      payload: { fields: ["tags"], adicionadas, removidas, via: input.via, no_contato: true },
+    });
+    if (!atividade.ok) {
+      logger.warn("[aplicarEtiquetas] atividade da timeline não gravada", {
+        organization_id: organizationId,
+        error: atividade.error,
+      });
+    }
+  }
+  return { tags: efetivas, adicionadas };
+}
+
 export interface VocabularioDaIa {
   /** A régua vale nesta empresa (novo visual)? Desligada, a IA aplica como antes. */
   ativa: boolean;
@@ -310,14 +380,27 @@ export async function registrarSugestoesDeEtiqueta(
   // A FK só prova que o alvo existe, não que é DESTA organização: confere antes.
   const { data: alvo, error: alvoErr } = await supabase
     .from(TABELA[p.alvo])
-    .select("id, tags")
+    .select(p.alvo === "lead" ? "id, tags, contact_id" : "id, tags")
     .eq("id", p.alvoId)
     .eq("organization_id", p.organizationId)
     .maybeSingle();
   if (alvoErr) throw new Error(alvoErr.message);
   if (!alvo) throw new Error("target_not_found");
-  // O alvo já tem a etiqueta: não há o que sugerir.
-  const atuais = new Set(normalizarTags((alvo as { tags?: string[] | null }).tags ?? []));
+  // O alvo já tem a etiqueta: não há o que sugerir. No negócio, "já tem" é a
+  // lista EFETIVA (contato + negócio): a do contato também vale para ele.
+  const linhaDoAlvo = alvo as unknown as { tags?: string[] | null; contact_id?: string | null };
+  let tagsDoContato: string[] | null = null;
+  if (p.alvo === "lead" && linhaDoAlvo.contact_id) {
+    const { data: contato, error: contatoErr } = await supabase
+      .from("contacts")
+      .select("tags")
+      .eq("id", linhaDoAlvo.contact_id)
+      .eq("organization_id", p.organizationId)
+      .maybeSingle();
+    if (contatoErr) throw new Error(contatoErr.message);
+    tagsDoContato = (contato as { tags?: string[] | null } | null)?.tags ?? null;
+  }
+  const atuais = new Set(etiquetasEfetivas(tagsDoContato, linhaDoAlvo.tags ?? []));
   const aSugerir: string[] = [];
   for (const tag of p.tags) {
     if (atuais.has(tag)) saida.jaTinha.push(tag);

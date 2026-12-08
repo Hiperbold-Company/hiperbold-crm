@@ -62,18 +62,24 @@ declare
   v_antes     text[];
   v_removidas text[];
   v_depois    text[];
+  v_anonimo   boolean;
 begin
   if p_etiquetas is null or cardinality(p_etiquetas) = 0 then
     raise exception 'etiquetas_vazio' using errcode = '22023';
   end if;
 
-  select coalesce(tags, '{}'::text[])
-    into v_antes
+  select coalesce(tags, '{}'::text[]), coalesce(is_anonymized, false)
+    into v_antes, v_anonimo
     from public.contacts
    where organization_id = p_org and id = p_contato
      for update;
   if not found then
     return null;
+  end if;
+
+  -- Contato anonimizado (LGPD) não é reescrito: devolve o que tem, sem mexer.
+  if v_anonimo then
+    return jsonb_build_object('tags', to_jsonb(v_antes), 'removidas', '[]'::jsonb);
   end if;
 
   v_removidas := array(

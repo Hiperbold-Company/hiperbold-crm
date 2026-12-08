@@ -92,8 +92,9 @@ const addTag = () => getAction("add_tag")!;
 describe("add_tag junta com as etiquetas gravadas", () => {
   it("⭐ duas regras do MESMO evento: a segunda não apaga a etiqueta da primeira", async () => {
     const { admin, linhas } = banco({ "lead-1": [] });
-    // A mesma foto para as duas regras, como o motor faz.
-    const foto = { lead: { id: "lead-1", contact_id: "c-1", tags: [] as string[] } };
+    // A mesma foto para as duas regras, como o motor faz. Negócio SEM contato: o
+    // com contato grava no contato (parte 2b, `tests/unit/etiquetas-no-contato-u2b.test.ts`).
+    const foto = { lead: { id: "lead-1", tags: [] as string[] } };
 
     await addTag().execute(ctx(admin, structuredClone(foto), "etiqueta-produto"), {
       tags: ["produto-a"],

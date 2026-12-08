@@ -65,6 +65,7 @@ import { originFromAutomationEvent } from "@/lib/atendimento/origem-automacao";
 import { registerAction } from "@/lib/automation/actions";
 import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
+import { alterarEtiquetasPeloNegocio, ContatoDaEtiquetaNaoEncontrado } from "@/lib/tags/etiquetas-do-contato";
 
 type Destino = "card" | "contato";
 
@@ -89,6 +90,59 @@ function lista(valor: unknown): string[] {
   return Array.isArray(valor) ? valor.map(String) : [];
 }
 
+/**
+ * Destino `card` num negócio COM contato (parte 2b da unificação das etiquetas
+ * no contato): a etiqueta vai para o CONTATO, pelo módulo do contato — junção
+ * atômica no banco (`fn_contato_adicionar_etiquetas`), o par de eventos
+ * `contact.tag_added` + `lead.tag_added` com o mesmo `tag_write_id`, e
+ * `caused_by_rule` só quando há regra (o follow-up chama com `ruleId` vazio).
+ * Negócio que perdeu o contato entre o contexto e aqui: o caminho antigo.
+ */
+async function etiquetarPeloNegocioNoContato(
+  ctx: ActionCtx,
+  tags: string[],
+  lead: { id: string; contact_id?: string; tags?: string[] },
+  contact: { id: string; tags?: string[] } | undefined,
+): Promise<ActionResultDetail> {
+  const contactId = lead.contact_id as string;
+  try {
+    const escrita = await alterarEtiquetasPeloNegocio({
+      supabase: ctx.admin,
+      organizationId: ctx.organizationId,
+      leadId: lead.id,
+      adicionar: tags,
+      remover: [],
+      contexto: {
+        metadata: ctx.ruleId ? { caused_by_rule: ctx.ruleId } : {},
+        serviceOrigin: await originFromAutomationEvent(ctx, contactId),
+      },
+    });
+    if (escrita.caminho === "sem_negocio") {
+      return { type: "add_tag", status: "skipped", detail: { reason: "no_target" } };
+    }
+    if (escrita.caminho === "sem_contato") {
+      return execute(ctx, { tags, destino: "card", _sem_contato: true });
+    }
+    // A foto do contexto: as próximas regras do MESMO evento enxergam a etiqueta.
+    lead.tags = escrita.efetivas;
+    if (contact && contact.id === escrita.contactId) contact.tags = escrita.tags;
+    return {
+      type: "add_tag",
+      status: "success",
+      detail: {
+        added: escrita.adicionadas,
+        no_contato: true,
+        ...(escrita.recusadas_por_teto.length > 0 ? { recusadas_por_teto: escrita.recusadas_por_teto } : {}),
+      },
+    };
+  } catch (erro) {
+    if (erro instanceof ContatoDaEtiquetaNaoEncontrado) {
+      return { type: "add_tag", status: "skipped", detail: { reason: "no_contact" } };
+    }
+    return { type: "add_tag", status: "failed", error: (erro as Error).message };
+  }
+}
+
 async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise<ActionResultDetail> {
   const tags = Array.isArray(config.tags) ? config.tags.map(String) : [];
   if (!tags.length) return { type: "add_tag", status: "skipped", detail: { reason: "no_tags" } };
@@ -111,6 +165,8 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
       kind: "contact",
       rpc: "fn_contato_adicionar_etiquetas",
     };
+  } else if (lead && lead.contact_id && config._sem_contato !== true) {
+    return etiquetarPeloNegocioNoContato(ctx, tags, lead, contact);
   } else if (lead) {
     target = {
       table: "crm_leads",

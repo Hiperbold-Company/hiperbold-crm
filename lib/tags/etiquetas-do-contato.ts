@@ -39,6 +39,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { observeServiceOrigin } from "@/lib/atendimento/origem";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { logger } from "@/lib/logger";
 
@@ -80,25 +81,92 @@ export class ContatoDaEtiquetaNaoEncontrado extends Error {
   }
 }
 
-async function lerEtiquetasDoContato(
+async function lerContatoDaEtiqueta(
   supabase: SupabaseClient,
   organizationId: string,
   contactId: string,
-): Promise<string[]> {
+): Promise<{ tags: string[]; anonimizado: boolean }> {
   const { data, error } = await supabase
     .from("contacts")
-    .select("id, tags")
+    .select("id, tags, is_anonymized")
     .eq("organization_id", organizationId)
     .eq("id", contactId)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new ContatoDaEtiquetaNaoEncontrado();
-  const tags = (data as { tags?: unknown }).tags;
-  return Array.isArray(tags) ? tags.filter((t): t is string => typeof t === "string") : [];
+  const linha = data as { tags?: unknown; is_anonymized?: unknown };
+  const tags = Array.isArray(linha.tags) ? linha.tags.filter((t): t is string => typeof t === "string") : [];
+  return { tags, anonimizado: linha.is_anonymized === true };
+}
+
+async function lerEtiquetasDoContato(
+  supabase: SupabaseClient,
+  organizationId: string,
+  contactId: string,
+): Promise<string[]> {
+  return (await lerContatoDaEtiqueta(supabase, organizationId, contactId)).tags;
 }
 
 function listaDoRetorno(valor: unknown, padrao: string[]): string[] {
   return Array.isArray(valor) ? valor.map(String) : padrao;
+}
+
+export interface EventoDeEtiqueta {
+  eventType: "contact.tag_added" | "lead.tag_added";
+  entityKind: "contact" | "crm_lead";
+  entityId: string;
+  payload: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+}
+
+/**
+ * O PAR de eventos de uma escrita de etiqueta no contato, puro (sem banco):
+ * `contact.tag_added` sempre e `lead.tag_added` quando a escrita veio de um
+ * negócio, os dois com o mesmo `tag_write_id`, e o do contato com `par_lead_id`.
+ * Exportado para quem grava pelo pool do Postgres (o motor do agente) emitir
+ * exatamente o mesmo par. `serviceOrigin` `undefined` = fora do payload (o
+ * `emit_event` carimba no banco).
+ */
+export function parDeEventosDeEtiqueta(args: {
+  contactId: string;
+  leadId?: string | null;
+  adicionadas: readonly string[];
+  tagsDepois: readonly string[];
+  serviceOrigin?: unknown;
+  metadata?: Record<string, unknown>;
+  via?: string | null;
+  tagWriteId?: string;
+}): EventoDeEtiqueta[] {
+  const metadata: Record<string, unknown> = {
+    ...(args.metadata ?? {}),
+    ...(args.via ? { via: args.via } : {}),
+    tag_write_id: args.tagWriteId ?? randomUUID(),
+  };
+  const leadId = args.leadId ?? null;
+  const base: Record<string, unknown> = {
+    added_tags: [...args.adicionadas],
+    tags: [...args.tagsDepois],
+    ...(args.serviceOrigin !== undefined ? { service_origin: args.serviceOrigin } : {}),
+  };
+  const eventos: EventoDeEtiqueta[] = [
+    {
+      eventType: "contact.tag_added",
+      entityKind: "contact",
+      entityId: args.contactId,
+      payload: base,
+      metadata: leadId ? { ...metadata, par_lead_id: leadId } : metadata,
+    },
+  ];
+  if (leadId) {
+    eventos.push({
+      eventType: "lead.tag_added",
+      entityKind: "crm_lead",
+      entityId: leadId,
+      payload: { ...base, contact_id: args.contactId },
+      metadata,
+    });
+  }
+  return eventos;
 }
 
 async function emitirEventos(
@@ -112,53 +180,31 @@ async function emitirEventos(
     contexto.serviceOrigin !== undefined
       ? contexto.serviceOrigin
       : await observeServiceOrigin(supabase, organizationId, contactId);
-  const tagWriteId = randomUUID();
-  const metadata: Record<string, unknown> = {
-    ...(contexto.metadata ?? {}),
-    ...(contexto.via ? { via: contexto.via } : {}),
-    tag_write_id: tagWriteId,
-  };
-  const leadId = contexto.leadId ?? null;
-
-  const emitir = async (
-    eventType: "contact.tag_added" | "lead.tag_added",
-    entityKind: "contact" | "crm_lead",
-    entityId: string,
-    payload: Record<string, unknown>,
-    meta: Record<string, unknown>,
-  ) => {
+  const eventos = parDeEventosDeEtiqueta({
+    contactId,
+    leadId: contexto.leadId ?? null,
+    adicionadas,
+    tagsDepois,
+    serviceOrigin,
+    metadata: contexto.metadata,
+    via: contexto.via,
+  });
+  for (const ev of eventos) {
     const { error } = await supabase.rpc("emit_event", {
-      p_event_type: eventType,
-      p_entity_kind: entityKind,
-      p_entity_id: entityId,
-      p_payload: payload,
-      p_metadata: meta,
+      p_event_type: ev.eventType,
+      p_entity_kind: ev.entityKind,
+      p_entity_id: ev.entityId,
+      p_payload: ev.payload,
+      p_metadata: ev.metadata,
       p_organization_id: organizationId,
     });
     if (error) {
       logger.error("[etiquetas-do-contato] emit_event falhou", {
         organization_id: organizationId,
-        event_type: eventType,
+        event_type: ev.eventType,
         error: error.message,
       });
     }
-  };
-
-  await emitir(
-    "contact.tag_added",
-    "contact",
-    contactId,
-    { added_tags: adicionadas, tags: tagsDepois, service_origin: serviceOrigin },
-    leadId ? { ...metadata, par_lead_id: leadId } : metadata,
-  );
-  if (leadId) {
-    await emitir(
-      "lead.tag_added",
-      "crm_lead",
-      leadId,
-      { added_tags: adicionadas, tags: tagsDepois, service_origin: serviceOrigin, contact_id: contactId },
-      metadata,
-    );
   }
 }
 
@@ -170,7 +216,15 @@ export async function adicionarEtiquetasAoContato(
   entrada: EntradaDaEscritaDeEtiqueta,
 ): Promise<ResultadoDaEscritaDeEtiqueta> {
   const { supabase, organizationId, contactId } = entrada;
-  const atuaisCruas = await lerEtiquetasDoContato(supabase, organizationId, contactId);
+  const lido = await lerContatoDaEtiqueta(supabase, organizationId, contactId);
+  const atuaisCruas = lido.tags;
+  // Contato ANONIMIZADO (LGPD): não ganha etiqueta nenhuma, em silêncio e sem
+  // evento — a anonimização é irreversível, e uma etiqueta nova voltaria a
+  // contar algo sobre a pessoa. `fn_contato_adicionar_etiquetas` (0682) não
+  // tem essa guarda e já está distribuída; por isso ela mora aqui.
+  if (lido.anonimizado) {
+    return { tags: atuaisCruas, adicionadas: [], removidas: [], recusadas_por_teto: [] };
+  }
   const atuais = normalizarTags(atuaisCruas);
   const novas = normalizarTags(entrada.tags).filter((t) => !atuais.includes(t));
   const espaco = Math.max(0, TETO_DE_ETIQUETAS_DO_CONTATO - atuais.length);
@@ -265,4 +319,93 @@ export function planoDaListaInteira(args: {
   const remover = efetivas.filter((t) => !pedidas.includes(t));
   const contatoDepois = [...contato.filter((t) => !remover.includes(t)), ...adicionar];
   return { adicionar, remover, contatoDepois };
+}
+
+export type EscritaPeloNegocio =
+  | { caminho: "sem_negocio" }
+  | { caminho: "sem_contato"; tagsDoNegocio: string[] }
+  | ({
+      caminho: "contato";
+      contactId: string;
+      tagsDoNegocio: string[];
+      /** A lista efetiva do negócio DEPOIS da escrita (contato + negócio). */
+      efetivas: string[];
+    } & ResultadoDaEscritaDeEtiqueta);
+
+/**
+ * A escrita de etiquetas que parte de um NEGÓCIO (parte 2b): automação,
+ * ferramenta da IA, regra antiga, recadastro. Negócio com contato grava no
+ * CONTATO, acrescentando só o que a lista EFETIVA (contato + negócio) ainda não
+ * tem — uma etiqueta antiga da coluna do negócio não é reacrescentada nem volta
+ * a disparar "ganhou etiqueta" — e removendo só o que foi pedido. Nunca monta
+ * uma lista inteira: quem chama diz o que pôr e o que tirar, e as etiquetas do
+ * contato que ele não citou ficam onde estão.
+ *
+ * Negócio sem contato devolve `sem_contato` (com a coluna crua) e NÃO grava:
+ * quem chama segue o caminho antigo. `soNegocioAberto` trata negócio fechado
+ * como inexistente (`sem_negocio`). `conferirTeto` recebe a lista que o contato
+ * terá e pode lançar antes de qualquer escrita (o `ZodError` do MCP).
+ */
+export async function alterarEtiquetasPeloNegocio(entrada: {
+  supabase: SupabaseClient;
+  organizationId: string;
+  leadId: string;
+  adicionar: readonly string[];
+  remover: readonly string[];
+  contexto?: Omit<ContextoDaEscritaDeEtiqueta, "leadId">;
+  soNegocioAberto?: boolean;
+  conferirTeto?: (contatoDepois: string[]) => void;
+}): Promise<EscritaPeloNegocio> {
+  const { supabase, organizationId, leadId } = entrada;
+  const { data: lead, error } = await supabase
+    .from("crm_leads")
+    .select("id, contact_id, tags, status")
+    .eq("organization_id", organizationId)
+    .eq("id", leadId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const linha = lead as { contact_id?: string | null; tags?: unknown; status?: string | null } | null;
+  if (!linha) return { caminho: "sem_negocio" };
+  if (entrada.soNegocioAberto && linha.status !== "open") return { caminho: "sem_negocio" };
+  const tagsDoNegocio = Array.isArray(linha.tags)
+    ? linha.tags.filter((t): t is string => typeof t === "string")
+    : [];
+  const contactId = linha.contact_id ?? null;
+  if (!contactId) return { caminho: "sem_contato", tagsDoNegocio };
+
+  const doContatoCruas = await lerEtiquetasDoContato(supabase, organizationId, contactId);
+  const doContato = normalizarTags(doContatoCruas);
+  const efetivasAntes = etiquetasEfetivas(doContatoCruas, tagsDoNegocio);
+  const adicionar = normalizarTags(entrada.adicionar).filter((t) => !efetivasAntes.includes(t));
+  const remover = normalizarTags(entrada.remover).filter((t) => doContato.includes(t));
+  const contatoDepois = [...doContato.filter((t) => !remover.includes(t)), ...adicionar];
+  entrada.conferirTeto?.(contatoDepois);
+
+  if (adicionar.length === 0 && remover.length === 0) {
+    return {
+      caminho: "contato",
+      contactId,
+      tagsDoNegocio,
+      efetivas: efetivasAntes,
+      tags: doContatoCruas,
+      adicionadas: [],
+      removidas: [],
+      recusadas_por_teto: [],
+    };
+  }
+  const r = await alterarEtiquetasDoContato({
+    supabase,
+    organizationId,
+    contactId,
+    adicionar,
+    remover,
+    contexto: { ...(entrada.contexto ?? {}), leadId },
+  });
+  return {
+    caminho: "contato",
+    contactId,
+    tagsDoNegocio,
+    efetivas: etiquetasEfetivas(r.tags, tagsDoNegocio),
+    ...r,
+  };
 }

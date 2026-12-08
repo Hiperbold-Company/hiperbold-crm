@@ -192,9 +192,11 @@ describe("destino 'contato' — grava no contato, preservando as etiquetas atuai
 });
 
 describe("sem destino — mantém o alvo card e preserva as etiquetas gravadas", () => {
-  it("regra antiga (só `tags`) continua marcando o CARD", async () => {
+  // Negócio SEM contato. Com contato, o destino `card` grava no CONTATO desde a
+  // parte 2b da unificação das etiquetas (`tests/unit/etiquetas-no-contato-u2b.test.ts`).
+  it("regra antiga (só `tags`) num negócio sem contato continua marcando o CARD", async () => {
     const { ctx, juncoes, eventos } = contexto({
-      lead: { id: LEAD, contact_id: CONTATO, tags: ["contexto-antigo"] },
+      lead: { id: LEAD, tags: ["contexto-antigo"] },
       leadNoBanco: { id: LEAD, tags: ["do-card"] },
       contact: { id: CONTATO, tags: ["antiga"] },
       contatoNoBanco: { id: CONTATO, tags: ["antiga"] },
@@ -218,7 +220,7 @@ describe("sem destino — mantém o alvo card e preserva as etiquetas gravadas",
 
   it("`destino: \"card\"` explícito é o mesmo caminho do default", async () => {
     const { ctx, juncoes, eventos } = contexto({
-      lead: { id: LEAD, contact_id: CONTATO, tags: ["contexto-antigo"] },
+      lead: { id: LEAD, tags: ["contexto-antigo"] },
       leadNoBanco: { id: LEAD, tags: ["do-card"] },
       contatoNoBanco: { id: CONTATO, tags: ["antiga"] },
     });

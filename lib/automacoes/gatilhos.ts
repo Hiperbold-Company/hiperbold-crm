@@ -200,6 +200,10 @@ export function fatosDoEvento(row: EventRow): FatoDeGatilho[] {
   if (causadoPorRegra(row)) return [];
   // Ação em massa (tag em lote) não dispara automação, como a planilha.
   if (row.metadata?.via === VIA_ACAO_EM_MASSA) return [];
+  // Planilha importada não dispara automação, em NENHUM evento: desde a parte 2a
+  // a etiqueta da planilha vai para o contato e sai como `contact.tag_added`
+  // (com o mesmo `via`), e só o `lead.created` olhava o `via`.
+  if (row.metadata?.via === ORIGEM_DA_PLANILHA) return [];
   const causado = automacaoQueCausou(row);
   const entidade = texto(row.entity_id);
 

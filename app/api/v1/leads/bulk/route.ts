@@ -180,6 +180,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   const visibleIds = visible.map((r) => r.id);
 
   let updatedCount = 0;
+
+  const recusadasPorTeto: Array<{ contact_id: string; lead_ids: string[]; tags: string[] }> = [];
   const nowIso = new Date().toISOString();
 
   switch (input.action) {
@@ -711,7 +713,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       }
       for (const [contactId, grupo] of porContato) {
         try {
-          await alterarEtiquetasDoContato({
+          const escrita = await alterarEtiquetasDoContato({
             supabase: createAdminClient(),
             organizationId,
             contactId,
@@ -723,6 +725,10 @@ export async function POST(req: NextRequest): Promise<Response> {
               metadata: { request_id: requestId, actor_user_id: user.id },
             },
           });
+          // O teto de 20 do contato recusou alguma: volta na resposta, nunca some.
+          if (escrita.recusadas_por_teto.length > 0) {
+            recusadasPorTeto.push({ contact_id: contactId, lead_ids: grupo.map((g) => g.id), tags: escrita.recusadas_por_teto });
+          }
         } catch (erro) {
           if (erro instanceof ContatoDaEtiquetaNaoEncontrado) continue;
           return falhaInterna("internal_error", erro, { requestId });
@@ -825,5 +831,12 @@ export async function POST(req: NextRequest): Promise<Response> {
     },
   });
 
-  return ok({ updated_count: updatedCount, lead_ids: visibleIds }, { requestId });
+  return ok(
+    {
+      updated_count: updatedCount,
+      lead_ids: visibleIds,
+      ...(recusadasPorTeto.length > 0 ? { recusadas_por_teto: recusadasPorTeto } : {}),
+    },
+    { requestId },
+  );
 }

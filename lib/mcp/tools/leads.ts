@@ -28,6 +28,8 @@ import { conferirCamposPersonalizados } from "../conferencia-de-campos";
 import { proporCamposDoNegocio } from "@/lib/leads/proposta-de-campos-por-documento";
 import { audit } from "@/lib/audit";
 import { avisosDaRegua, separarListaDaIa, sugerirEtiquetasDaIa } from "@/lib/tags/aplicar-etiquetas";
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
+import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { resolveUserNames } from "./_users";
 import type { McpContext, McpToolDefinition } from "../types";
 import { ApiError } from "@/lib/api/types";
@@ -550,7 +552,8 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
   name: "crm_update_lead",
   description:
     "Atualiza campos editáveis de um lead. Stage transitions são via crm_move_lead_stage; status é gerenciado por triggers. " +
-    "Etiquetas (`tags`, lista inteira) de agente de IA seguem a régua do crm_manage_tags: as acrescentadas não marcadas ia_aplica viram sugestão.",
+    "Etiquetas (`tags`, lista inteira) de agente de IA seguem a régua do crm_manage_tags: as acrescentadas não marcadas ia_aplica viram sugestão. " +
+    "Em negócio com contato, a lista do agente de IA só acrescenta (as etiquetas moram no contato); para tirar uma etiqueta, use crm_manage_tags com remove.",
   inputSchema: updateInputShape,
   category: "write",
   requiresRole: "agent",
@@ -569,23 +572,35 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
     // acrescenta passa pela mesma régua do `crm_manage_tags`; o que ela tira sai
     // direto. Negócio que não é desta organização: segue sem régua e o handler
     // devolve o 404 de sempre.
+    //
+    // Negócio COM contato (parte 2b — a etiqueta mora no contato): a base é a
+    // lista EFETIVA (contato + negócio), e a lista da IA só ACRESCENTA. O PATCH
+    // compara com a efetiva e tiraria do contato tudo o que a IA não repetiu —
+    // inclusive o que ela nunca viu. Para tirar, `crm_manage_tags` com `remove`.
     let regua: Awaited<ReturnType<typeof separarListaDaIa>> | null = null;
     if (ctx.actor.type === "ai_agent" && parsed.tags !== undefined) {
       const { data: atual, error: atualErr } = await ctx.supabase
         .from("crm_leads")
-        .select("tags")
+        .select("tags, contact_id")
         .eq("id", lead_id)
         .eq("organization_id", ctx.organizationId)
         .maybeSingle();
       if (atualErr) throw new Error(atualErr.message);
       if (atual) {
-        regua = await separarListaDaIa(
-          ctx.supabase,
-          ctx.organizationId,
-          parsed.tags,
-          ((atual as { tags?: string[] | null }).tags ?? []),
-        );
-        parsed.tags = regua.lista;
+        const linha = atual as { tags?: string[] | null; contact_id?: string | null };
+        let efetivas: string[] | null = null;
+        if (linha.contact_id) {
+          const { data: contato, error: contatoErr } = await ctx.supabase
+            .from("contacts")
+            .select("tags")
+            .eq("id", linha.contact_id)
+            .eq("organization_id", ctx.organizationId)
+            .maybeSingle();
+          if (contatoErr) throw new Error(contatoErr.message);
+          efetivas = etiquetasEfetivas((contato as { tags?: string[] | null } | null)?.tags ?? null, linha.tags ?? []);
+        }
+        regua = await separarListaDaIa(ctx.supabase, ctx.organizationId, parsed.tags, efetivas ?? linha.tags ?? []);
+        parsed.tags = efetivas ? normalizarTags([...efetivas, ...regua.lista]) : regua.lista;
       }
     }
     const lead = await updateLeadHandler(

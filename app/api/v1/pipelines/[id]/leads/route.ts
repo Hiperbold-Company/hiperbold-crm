@@ -45,6 +45,7 @@
  * conferido antes: id de outro tenant devolve 404, não uma lista vazia — "não
  * existe" e "não tem negócio" são respostas diferentes, e a segunda mente.
  */
+import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
@@ -186,8 +187,36 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   }
   // A linha extra não vai para a tela: ela existe só para dizer se há próxima.
   const hasMore = linhas.length > porPagina;
+  const pagina_ = hasMore ? linhas.slice(0, porPagina) : linhas;
 
-  return ok(hasMore ? linhas.slice(0, porPagina) : linhas, {
+  // As etiquetas como no quadro (parte 2a/2b da unificação): `tags` é a lista
+  // EFETIVA (contato + negócio), `tags_do_negocio` a coluna crua e
+  // `contact_tags` as do contato — o editor de etiquetas do dossiê aberto pela
+  // Lista grava no CONTATO partindo delas. Sem `contact_tags`, ele caía no
+  // modo de lista inteira com a coluna crua e apagava as do contato.
+  const idsDosContatos = [
+    ...new Set(pagina_.map((l) => l.contact_id).filter((c): c is string => typeof c === "string" && c !== "")),
+  ];
+  const porContato = new Map<string, string[]>();
+  if (idsDosContatos.length > 0) {
+    const { data: contatos, error: contatosErr } = await supabase
+      .from("contacts")
+      .select("id, tags")
+      .eq("organization_id", orgId)
+      .in("id", idsDosContatos);
+    if (contatosErr) return falhaInterna("internal_error", contatosErr, { requestId });
+    for (const c of (contatos ?? []) as Array<{ id: string; tags: string[] | null }>) {
+      porContato.set(c.id, c.tags ?? []);
+    }
+  }
+  const comEtiquetas = pagina_.map((lead) => {
+    const contact_tags = lead.contact_id ? porContato.get(lead.contact_id) : undefined;
+    const tags_do_negocio = lead.tags ?? [];
+    const tags = etiquetasEfetivas(contact_tags ?? null, tags_do_negocio);
+    return contact_tags ? { ...lead, tags, tags_do_negocio, contact_tags } : { ...lead, tags, tags_do_negocio };
+  });
+
+  return ok(comEtiquetas, {
     requestId,
     meta: {
       page: pagina,
