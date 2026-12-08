@@ -1729,3 +1729,51 @@ describe('Responder no comentário: versões extras', () => {
     expect(privada({ text: 'Oi', variations: ['Olá'] }).success).toBe(false);
   });
 });
+
+describe('Responder em privado: botões (opcional)', () => {
+  const base = { id: 'priv', label: 'Privada', position: { x: 0, y: 0 } };
+  const privada = (config: unknown) =>
+    flowNodeSchema.safeParse({ ...base, type: 'instagram_private_reply', config });
+  const resposta = (titulo: string) => ({ tipo: 'resposta', titulo });
+
+  it('grafo antigo, só com o texto, continua válido', () => {
+    expect(privada({ text: 'Siga o perfil e responda JÁ SEGUI' }).success).toBe(true);
+    expect(privada({ text: 'Oi', botoes: [] }).success).toBe(true);
+  });
+
+  it('aceita até 3 botões, de resposta e de link https, e recusa o 4º', () => {
+    const tres = [resposta('JÁ SEGUI'), resposta('Me envie'), { tipo: 'link', titulo: 'Acessar Agora', url: 'https://hiperbold.com.br' }];
+    expect(privada({ text: 'Oi', botoes: tres }).success).toBe(true);
+    expect(privada({ text: 'Oi', botoes: [...tres, resposta('Outro')] }).success).toBe(false);
+  });
+
+  it('título com 1 a 20 caracteres, aparado, e sem repetir', () => {
+    const r = privada({ text: 'Oi', botoes: [resposta('  Me envie  ')] });
+    expect(r.success && r.data.type === 'instagram_private_reply' && r.data.config.botoes?.[0]?.titulo).toBe('Me envie');
+    expect(privada({ text: 'Oi', botoes: [resposta('x'.repeat(20))] }).success).toBe(true);
+    expect(privada({ text: 'Oi', botoes: [resposta('x'.repeat(21))] }).success).toBe(false);
+    expect(privada({ text: 'Oi', botoes: [resposta('   ')] }).success).toBe(false);
+    expect(privada({ text: 'Oi', botoes: [resposta('Já segui'), resposta('JÁ SEGUI')] }).success).toBe(false);
+  });
+
+  it('link só com https: recusa http, javascript: e endereço sem esquema', () => {
+    const link = (url: string) => privada({ text: 'Oi', botoes: [{ tipo: 'link', titulo: 'Abrir', url }] });
+    expect(link('https://exemplo.com/a?b=1').success).toBe(true);
+    expect(link('http://exemplo.com').success).toBe(false);
+    expect(link('javascript:alert(1)').success).toBe(false);
+    expect(link('exemplo.com').success).toBe(false);
+    expect(privada({ text: 'Oi', botoes: [{ tipo: 'resposta', titulo: 'Abrir', url: 'https://x.com' }] }).success).toBe(false);
+  });
+
+  it('com botões o texto cabe em 640 caracteres; sem botões vale o teto de 1000', () => {
+    expect(privada({ text: 'x'.repeat(640), botoes: [resposta('Ok')] }).success).toBe(true);
+    expect(privada({ text: 'x'.repeat(641), botoes: [resposta('Ok')] }).success).toBe(false);
+    expect(privada({ text: 'x'.repeat(1000) }).success).toBe(true);
+  });
+
+  it('a resposta pública não ganha botões', () => {
+    expect(
+      flowNodeSchema.safeParse({ ...base, type: 'instagram_public_reply', config: { text: 'Oi', botoes: [resposta('Ok')] } }).success,
+    ).toBe(false);
+  });
+});

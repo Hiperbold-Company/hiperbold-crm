@@ -16300,5 +16300,14 @@
   "Feed desligado.": "Feed turned off.",
   "o feed passa de {n} itens — divida o catálogo ou fale com o suporte": "the feed has more than {n} items — split the catalog or contact support",
   "o nome do produto passa de {n} caracteres": "the product name is longer than {n} characters",
-  "a descrição do produto passa de {n} caracteres": "the product description is longer than {n} characters"
+  "a descrição do produto passa de {n} caracteres": "the product description is longer than {n} characters",
+  "Botões (opcional)": "Buttons (optional)",
+  "Botão de link": "Link button",
+  "Botão de resposta": "Reply button",
+  "Endereço do link": "Link address",
+  "O link precisa começar com https://": "The link must start with https://",
+  "Limite de 3 botões": "Limit of 3 buttons",
+  "O toque num botão de resposta chega como mensagem da pessoa, com o texto do botão. O botão de link abre o endereço. Com botões, a mensagem cabe em 640 caracteres.": "Tapping a reply button arrives as a message from the person, with the button text. The link button opens the address. With buttons, the message fits in 640 characters.",
+  "Se o Instagram recusar os botões, a mensagem sai só com o texto.": "If Instagram rejects the buttons, the message goes out with the text only.",
+  "Com botões, a mensagem cabe em 640 caracteres.": "With buttons, the message fits in 640 characters."
 }

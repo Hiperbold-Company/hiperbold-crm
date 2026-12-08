@@ -25,6 +25,19 @@ import {
   MAX_ROTULO_DA_LISTA,
   MAX_ROTULO_DO_BOTAO,
 } from '@/lib/channels/opcoes-numeradas';
+import {
+  botaoDaRespostaPrivadaSchema,
+  MAX_BOTOES_DA_RESPOSTA_PRIVADA,
+  MAX_TEXTO_COM_BOTOES,
+} from '@/lib/channels/meta-social/botoes';
+export {
+  botaoDaRespostaPrivadaSchema,
+  MAX_BOTOES_DA_RESPOSTA_PRIVADA,
+  MAX_TEXTO_COM_BOTOES,
+  MAX_TITULO_DO_BOTAO_DA_RESPOSTA_PRIVADA,
+  urlDoBotaoValida,
+  type BotaoDaRespostaPrivada,
+} from '@/lib/channels/meta-social/botoes';
 
 /**
  * Flow graph schema for the follow-up automation system.
@@ -939,6 +952,33 @@ export const instagramReplyConfigSchema = z.strictObject({
 });
 export type InstagramReplyConfig = z.infer<typeof instagramReplyConfigSchema>;
 
+
+/**
+ * "Responder em privado": o texto e, opcional, até 3 botões. Grafo antigo (sem
+ * `botoes`) continua válido. Com botões, o texto cabe em 640 caracteres (o teto
+ * do modelo de botões); sem botões, vale o teto de sempre.
+ */
+export const instagramPrivateReplyConfigSchema = instagramReplyConfigSchema
+  .extend({
+    botoes: z.array(botaoDaRespostaPrivadaSchema).max(MAX_BOTOES_DA_RESPOSTA_PRIVADA).optional(),
+  })
+  .superRefine((c, ctx) => {
+    const botoes = c.botoes ?? [];
+    if (botoes.length === 0) return;
+    if (c.text.length > MAX_TEXTO_COM_BOTOES) {
+      ctx.addIssue({ code: 'custom', path: ['text'], message: 'texto_longo_para_botoes' });
+    }
+    const vistos = new Set<string>();
+    botoes.forEach((b, i) => {
+      const chave = b.titulo.toLocaleLowerCase('pt-BR');
+      if (vistos.has(chave)) {
+        ctx.addIssue({ code: 'custom', path: ['botoes', i, 'titulo'], message: 'botao_repetido' });
+      }
+      vistos.add(chave);
+    });
+  });
+export type InstagramPrivateReplyConfig = z.infer<typeof instagramPrivateReplyConfigSchema>;
+
 /** Versões extras da resposta pública (além do `text`): no total, até 10 versões sorteadas. */
 export const MAX_VERSOES_EXTRAS_DA_RESPOSTA_PUBLICA = 9;
 
@@ -1153,7 +1193,7 @@ export const flowNodeSchema = z.discriminatedUnion('type', [
     type: z.literal('instagram_private_reply'),
     label: z.string().min(1).max(60),
     position: z.strictObject({ x: z.number(), y: z.number() }),
-    config: instagramReplyConfigSchema,
+    config: instagramPrivateReplyConfigSchema,
   }),
   z.strictObject({
     id: z.string().min(1),

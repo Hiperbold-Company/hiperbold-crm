@@ -352,6 +352,18 @@ describe("Responder em privado", () => {
     });
   });
 
+  it("com botões, repassa os botões ao canal; sem botões, a chamada é a de sempre", async () => {
+    privada.mockResolvedValue({ status: "na_fila" });
+    const botoes = [
+      { tipo: "resposta" as const, titulo: "JÁ SEGUI" },
+      { tipo: "link" as const, titulo: "Acessar Agora", url: "https://hiperbold.com.br" },
+    ];
+    await executor.executar(pedido(no("instagram_private_reply", { text: "Siga e toque", botoes })));
+    expect(privada).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ texto: "Siga e toque", botoes }));
+    await executor.executar(pedido(no("instagram_private_reply", { text: "Sem botão", botoes: [] })));
+    expect(privada.mock.calls.at(-1)?.[1]).not.toHaveProperty("botoes");
+  });
+
   it("Já respondido, Prazo de 7 dias vencido e Erro", async () => {
     privada.mockResolvedValueOnce({ status: "ja_pedida" });
     expect((await executor.executar(pedido(node))).desfecho).toEqual({

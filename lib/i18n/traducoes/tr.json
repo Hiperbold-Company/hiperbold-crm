@@ -12743,5 +12743,14 @@
   "Feed desligado.": "Feed kapatıldı.",
   "o feed passa de {n} itens — divida o catálogo ou fale com o suporte": "feed {n} öğeyi aşıyor — kataloğu bölün veya destekle iletişime geçin",
   "o nome do produto passa de {n} caracteres": "ürün adı {n} karakteri aşıyor",
-  "a descrição do produto passa de {n} caracteres": "ürün açıklaması {n} karakteri aşıyor"
+  "a descrição do produto passa de {n} caracteres": "ürün açıklaması {n} karakteri aşıyor",
+  "Botões (opcional)": "Düğmeler (isteğe bağlı)",
+  "Botão de link": "Bağlantı düğmesi",
+  "Botão de resposta": "Yanıt düğmesi",
+  "Endereço do link": "Bağlantı adresi",
+  "O link precisa começar com https://": "Bağlantı https:// ile başlamalı",
+  "Limite de 3 botões": "En fazla 3 düğme",
+  "O toque num botão de resposta chega como mensagem da pessoa, com o texto do botão. O botão de link abre o endereço. Com botões, a mensagem cabe em 640 caracteres.": "Yanıt düğmesine dokunmak, düğmenin metniyle kişiden gelen bir mesaj olarak ulaşır. Bağlantı düğmesi adresi açar. Düğmelerle mesaj 640 karaktere sığar.",
+  "Se o Instagram recusar os botões, a mensagem sai só com o texto.": "Instagram düğmeleri reddederse mesaj yalnızca metinle gönderilir.",
+  "Com botões, a mensagem cabe em 640 caracteres.": "Düğmelerle mesaj 640 karaktere sığar."
 }

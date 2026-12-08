@@ -26,9 +26,12 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { z } from "zod";
+
 import { logger } from "@/lib/logger";
 import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
 import { codigoDaFalhaDeEnvio, marcarTokenInvalido } from "./adapter";
+import { botaoDaRespostaPrivadaSchema, MAX_BOTOES_DA_RESPOSTA_PRIVADA, mensagemComBotoes, type BotaoDaRespostaPrivada } from "./botoes";
 import { comentarioVencido } from "./comentarios";
 import {
   ENTIDADE_DO_EVENTO_RESPOSTA,
@@ -82,18 +85,47 @@ export interface RequisicaoDaFila {
  * token da Página. Sem Página (login unificado), /<IG_ID>/messages com o
  * token do usuário do sistema: NÃO CONFIRMADO NA DOC (a doc só mostra a Página).
  * https://developers.facebook.com/documentation/business-messaging/instagram-messaging/features/private-replies
+ *
+ * Com botões, `message` é o modelo de botões (`attachment.template`, ver
+ * `botoes.ts`); sem botões, só o texto, como sempre.
  */
 export function requisicaoDaRespostaPrivada(input: {
   contaId: string;
   paginaId: string | null;
   commentId: string;
   texto: string;
+  botoes?: readonly BotaoDaRespostaPrivada[] | null;
 }): RequisicaoDaFila {
   const alvo = input.paginaId ?? input.contaId;
+  const message = input.botoes && input.botoes.length > 0 ? mensagemComBotoes(input.texto, input.botoes) : { text: input.texto };
   return {
     url: `${GRAPH}/${encodeURIComponent(alvo)}/messages`,
-    json: { recipient: { comment_id: input.commentId }, message: { text: input.texto } },
+    json: { recipient: { comment_id: input.commentId }, message },
   };
+}
+
+const botoesDaLinhaSchema = z.array(botaoDaRespostaPrivadaSchema).min(1).max(MAX_BOTOES_DA_RESPOSTA_PRIVADA);
+
+/** Os botões gravados na linha, revalidados; inválido ou ausente = só texto. */
+function botoesDaLinha(linha: LinhaDaFila): BotaoDaRespostaPrivada[] | null {
+  if (linha.tipo !== "resposta_privada" || linha.botoes === null || linha.botoes === undefined) return null;
+  const lido = botoesDaLinhaSchema.safeParse(linha.botoes);
+  return lido.success ? lido.data : null;
+}
+
+/**
+ * A Meta recusou os BOTÕES (e não a resposta)? Que a resposta privada aceita o
+ * modelo de botões não está na doc; então, num 4xx de parâmetro, a fila reenvia
+ * na hora só o texto, uma vez. Larga de propósito dentro da classe "parâmetro":
+ * um reenvio a mais custa uma chamada; um a menos deixa a pessoa sem Direct.
+ * Nunca para rede (`status` nulo), limite, comentário inelegível ou token: esses
+ * seguem o tratamento de sempre.
+ */
+export function ehRecusaDosBotoes(err: ErroDaMeta): boolean {
+  if (err.status === null || err.status < 400 || err.status >= 500) return false;
+  if (ehErroDeLimite(err) || err.codigoDaMeta === CODIGO_COMENTARIO_INELEGIVEL) return false;
+  if (codigoDaFalhaDeEnvio(err, "instagram") === "meta_social_token_invalid") return false;
+  return err.codigoDaMeta === 100 || /attachment|template|button|postback|payload|quick_?repl|param|message\[/i.test(err.message);
 }
 
 /**
@@ -129,6 +161,8 @@ interface LinhaDaFila {
   criado_em: string;
   /** Quem pediu (a automação grava `automacao:<pointer>:<enrollment>:<passo>`). */
   pedido_por: string | null;
+  /** Só na privada: os botões (migration 1230). Nulo = só texto. */
+  botoes?: unknown;
 }
 
 type Credencial = CredencialDoInstagram;
@@ -310,7 +344,7 @@ export async function processarFilaMetaSocial(
 
   const { data, error } = await admin
     .from("meta_social_fila_de_envio")
-    .select("id, organization_id, channel_session_id, tipo, comment_id, texto, tentativas, criado_em, pedido_por")
+    .select("id, organization_id, channel_session_id, tipo, comment_id, texto, tentativas, criado_em, pedido_por, botoes")
     .eq("status", "na_fila")
     .lte("proxima_tentativa_em", agora.toISOString())
     .order("criado_em", { ascending: true })
@@ -433,21 +467,65 @@ async function processarLinha(
   if (!(await reservar(admin, linha, agora))) return "pulada";
   const tentativas = linha.tentativas + 1;
 
-  const req = privada
-    ? requisicaoDaRespostaPrivada({ contaId: cred.contaId, paginaId: cred.paginaId, commentId: linha.comment_id, texto: linha.texto })
-    : requisicaoDaRespostaPublica(linha.comment_id, linha.texto);
-
-  let resposta: Record<string, unknown>;
-  try {
-    resposta = await chamarMeta(
+  const botoes = botoesDaLinha(linha);
+  const montar = (comBotoes: boolean) =>
+    privada
+      ? requisicaoDaRespostaPrivada({
+          contaId: cred.contaId,
+          paginaId: cred.paginaId,
+          commentId: linha.comment_id,
+          texto: linha.texto,
+          botoes: comBotoes ? botoes : null,
+        })
+      : requisicaoDaRespostaPublica(linha.comment_id, linha.texto);
+  const enviar = (req: RequisicaoDaFila) =>
+    chamarMeta(
       privada ? "resposta_privada" : "resposta_publica",
       req.url,
       { token: cred.token, ...(req.json ? { json: req.json } : { form: req.form }) },
       fetcher,
     );
+
+  let resposta: Record<string, unknown>;
+  /** O rastro dos botões na linha (para aprender com o primeiro envio real). */
+  let metadados: Record<string, unknown> | null = botoes ? { botoes_enviados: botoes.length } : null;
+  try {
+    resposta = await enviar(montar(true));
   } catch (err) {
     if (!(err instanceof ErroDaMeta)) throw err;
-    return tratarErroDaMeta(admin, linha, ctx, err, tentativas, agora);
+    if (!botoes || !ehRecusaDosBotoes(err)) return tratarErroDaMeta(admin, linha, ctx, err, tentativas, agora);
+    // A Meta recusou os botões: reenvia já, só o texto, uma vez. O rastro vai
+    // para a linha ANTES do reenvio, para sobreviver a qualquer desfecho dele.
+    metadados = {
+      botoes_recusados: true,
+      botoes_erro_status: err.status,
+      botoes_erro_codigo: err.codigoDaMeta,
+      botoes_erro_mensagem: err.message.slice(0, 200),
+    };
+    logger.warn("[meta-social.fila] Meta recusou os botões da resposta privada: reenviando só o texto", {
+      organization_id: linha.organization_id,
+      comment_id: linha.comment_id,
+      status: err.status,
+      codigo: err.codigoDaMeta,
+    });
+    await atualizarLinha(admin, linha, { metadados }, agora);
+    try {
+      resposta = await enviar(montar(false));
+    } catch (err2) {
+      if (!(err2 instanceof ErroDaMeta)) throw err2;
+      logger.warn("[meta-social.fila] reenvio só com o texto também falhou", {
+        organization_id: linha.organization_id,
+        comment_id: linha.comment_id,
+        status: err2.status,
+        codigo: err2.codigoDaMeta,
+      });
+      return tratarErroDaMeta(admin, linha, ctx, err2, tentativas, agora);
+    }
+    metadados = { ...metadados, texto_sozinho_enviado: true };
+    logger.info("[meta-social.fila] resposta privada saiu só com o texto depois da recusa dos botões", {
+      organization_id: linha.organization_id,
+      comment_id: linha.comment_id,
+    });
   }
 
   // Saiu. Daqui em diante, nada reenvia: falha de gravação deixa a linha
@@ -470,7 +548,12 @@ async function processarLinha(
       mid: idDaMeta,
     });
   }
-  const gravou = await atualizarLinha(admin, linha, { status: "enviada", enviada_em: quando, resultado_id: idDaMeta, erro: null }, agora);
+  const gravou = await atualizarLinha(
+    admin,
+    linha,
+    { status: "enviada", enviada_em: quando, resultado_id: idDaMeta, erro: null, ...(metadados ? { metadados } : {}) },
+    agora,
+  );
   if (privada) {
     ctx.orcamento = (ctx.orcamento ?? 1) - 1;
     ctx.liberaEm ??= new Date(agora.getTime() + HORA_MS).toISOString();

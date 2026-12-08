@@ -95,6 +95,12 @@ export interface ZernioInboundMessage {
    * traz — quem preenche é a ingestão, pela API (`./localizacao.ts`).
    */
   location?: Localizacao | null;
+  /**
+   * Chaves extras para o `metadata` da mensagem de ENTRADA (ex.: o payload do
+   * botão que a pessoa tocou no Instagram). Nunca sobrescreve o que a ingestão
+   * já grava.
+   */
+  metadataExtra?: Record<string, string> | null;
 }
 
 export interface ZernioIdentity {

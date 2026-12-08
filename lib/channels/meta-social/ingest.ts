@@ -111,6 +111,7 @@ export function mensagemSocialDoEvento(
     attachments: evento.anexos,
     referral: null,
     identity: { phone: null, bsuid: null, anchor: null, username: usuario, displayName: nome },
+    ...(evento.metadados ? { metadataExtra: evento.metadados } : {}),
   };
 }
 

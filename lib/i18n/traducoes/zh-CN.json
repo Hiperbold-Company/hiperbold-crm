@@ -7898,5 +7898,14 @@
   "Feed desligado.": "商品源已关闭。",
   "o feed passa de {n} itens — divida o catálogo ou fale com o suporte": "商品源超过 {n} 项——请拆分目录或联系支持",
   "o nome do produto passa de {n} caracteres": "商品名称超过 {n} 个字符",
-  "a descrição do produto passa de {n} caracteres": "商品描述超过 {n} 个字符"
+  "a descrição do produto passa de {n} caracteres": "商品描述超过 {n} 个字符",
+  "Botões (opcional)": "按钮（可选）",
+  "Botão de link": "链接按钮",
+  "Botão de resposta": "回复按钮",
+  "Endereço do link": "链接地址",
+  "O link precisa começar com https://": "链接必须以 https:// 开头",
+  "Limite de 3 botões": "最多 3 个按钮",
+  "O toque num botão de resposta chega como mensagem da pessoa, com o texto do botão. O botão de link abre o endereço. Com botões, a mensagem cabe em 640 caracteres.": "点击回复按钮后，会以对方消息的形式收到按钮上的文字。链接按钮会打开该地址。带按钮时，消息最多 640 个字符。",
+  "Se o Instagram recusar os botões, a mensagem sai só com o texto.": "如果 Instagram 拒绝按钮，消息将只发送文字。",
+  "Com botões, a mensagem cabe em 640 caracteres.": "带按钮时，消息最多 640 个字符。"
 }

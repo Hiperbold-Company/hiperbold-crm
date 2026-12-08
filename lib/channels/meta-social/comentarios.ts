@@ -15,6 +15,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import {
+  botaoDaRespostaPrivadaSchema,
+  MAX_BOTOES_DA_RESPOSTA_PRIVADA,
+  MAX_TEXTO_COM_BOTOES,
+  type BotaoDaRespostaPrivada,
+} from "./botoes";
 import { logger } from "@/lib/logger";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 import { CHANNEL_PROVIDER_META_SOCIAL } from "../capabilities";
@@ -166,6 +172,33 @@ export interface PedidoDeResposta {
   texto: string;
   /** Origem do pedido, livre (ex.: id da execução da automação). */
   pedidoPor?: string | null;
+  /** Só na resposta privada: até 3 botões (modelo de botões da Meta). */
+  botoes?: readonly BotaoDaRespostaPrivada[] | null;
+}
+
+/**
+ * Os botões que vão para a fila: revalidados (nunca confiar em quem chama) e
+ * descartados, com log, quando o texto renderizado passa do teto do modelo de
+ * botões. O texto sai sozinho nesse caso: o envio nunca falha por causa dos botões.
+ */
+export function botoesParaAFila(
+  botoes: readonly unknown[] | null | undefined,
+  texto: string,
+  organizationId: string,
+): BotaoDaRespostaPrivada[] | null {
+  if (!botoes || botoes.length === 0) return null;
+  const lido = z.array(botaoDaRespostaPrivadaSchema).max(MAX_BOTOES_DA_RESPOSTA_PRIVADA).safeParse(botoes);
+  if (!lido.success) {
+    logger.warn("[meta-social.comentarios] botões inválidos: a resposta sai só com o texto", { organization_id: organizationId });
+    return null;
+  }
+  if (Array.from(texto).length > MAX_TEXTO_COM_BOTOES) {
+    logger.warn("[meta-social.comentarios] texto passa de 640 caracteres: a resposta sai sem os botões", {
+      organization_id: organizationId,
+    });
+    return null;
+  }
+  return lido.data;
 }
 
 /** Para teste. */
@@ -225,6 +258,7 @@ async function enfileirar(
   commentId: string,
   texto: string,
   pedidoPor: string | null | undefined,
+  botoes: BotaoDaRespostaPrivada[] | null = null,
 ): Promise<"na_fila" | "ja_pedida"> {
   const { error } = await admin.from("meta_social_fila_de_envio").insert({
     organization_id: organizationId,
@@ -233,6 +267,7 @@ async function enfileirar(
     comment_id: commentId,
     texto,
     pedido_por: pedidoPor ? String(pedidoPor).slice(0, 200) : null,
+    ...(botoes ? { botoes } : {}),
   });
   if (error?.code === "23505") return "ja_pedida";
   if (error) throw new Error("meta_social_queue_insert_failed");
@@ -264,7 +299,8 @@ export async function pedirRespostaPrivada(
       .eq("resposta_privada_status", "nao_pedida");
     return { status: "expirada" };
   }
-  const r = await enfileirar(admin, pedido.organizationId, c, "resposta_privada", pedido.commentId, texto, pedido.pedidoPor);
+  const botoes = botoesParaAFila(pedido.botoes, texto, pedido.organizationId);
+  const r = await enfileirar(admin, pedido.organizationId, c, "resposta_privada", pedido.commentId, texto, pedido.pedidoPor, botoes);
   if (r === "na_fila") {
     const { error } = await admin
       .from("meta_social_comentarios")
