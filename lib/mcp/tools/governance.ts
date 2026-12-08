@@ -12,6 +12,7 @@
  */
 import { z } from "zod";
 
+import { recusaPessoalNaEscrita } from "@/app/api/v1/leads/_handler";
 import { audit } from "@/lib/audit";
 import { conversationTagSchema } from "@/lib/schemas/messaging";
 import {
@@ -196,6 +197,27 @@ export const crmManageTags: McpToolDefinition<typeof tagsInputShape> = {
     const removeTags = [...new Set((input.remove ?? []).map((t) => conversationTagSchema.parse(t)))];
     if (addTags.length === 0 && removeTags.length === 0) {
       throw new Error("informe ao menos uma tag em add ou remove");
+    }
+
+    // Contato PESSOAL (spec 21) sai da operação: nenhuma etiqueta nele, nem
+    // pelo negócio dele — a mesma recusa 403 do PATCH do negócio e do contato.
+    if (input.target_kind !== "conversation") {
+      let contatoDoAlvo: string | null = input.target_kind === "contact" ? input.target_id : null;
+      if (input.target_kind === "lead") {
+        const { data: negocio, error: negocioErr } = await ctx.supabase
+          .from("crm_leads")
+          .select("contact_id")
+          .eq("id", input.target_id)
+          .eq("organization_id", ctx.organizationId)
+          .maybeSingle();
+        if (negocioErr) throw new Error(negocioErr.message);
+        contatoDoAlvo = (negocio as { contact_id?: string | null } | null)?.contact_id ?? null;
+      }
+      await recusaPessoalNaEscrita(
+        ctx.supabase,
+        { organization_id: ctx.organizationId, actor: ctx.actor, requestId: ctx.requestId },
+        contatoDoAlvo,
+      );
     }
 
     const base = {

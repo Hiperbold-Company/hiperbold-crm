@@ -30308,6 +30308,8 @@ export const DICIONARIO: Traducoes = {
   "A etiqueta não está mais no vocabulário.": { es: "La etiqueta ya no está en el vocabulario." },
   "O registro já tem o máximo de 20 etiquetas. Tire alguma antes de aprovar.": { es: "El registro ya tiene el máximo de 20 etiquetas. Quite alguna antes de aprobar." },
   "O contato pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.": { es: "El contacto puede tener como máximo 20 etiquetas. Quite alguna antes de añadir otra." },
+  "Mande a lista inteira de etiquetas ou só o que pôr e o que tirar, não as duas coisas.": { es: "Envíe la lista completa de etiquetas o solo lo que se debe agregar y quitar, no las dos cosas." },
+  "O negócio pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.": { es: "El negocio puede tener como máximo 20 etiquetas. Quite alguna antes de añadir otra." },
   "Não foi possível aplicar a etiqueta. Tente de novo.": { es: "No fue posible aplicar la etiqueta. Inténtelo de nuevo." },
   "Você já pediu nas últimas 24 h": { es: "Ya lo pediste en las últimas 24 h" },
   "Você já fez muitos pedidos hoje. Tente de novo amanhã.": { es: "Has hecho demasiados pedidos hoy. Inténtalo de nuevo mañana." },

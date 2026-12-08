@@ -324,7 +324,7 @@ async function contatoEfetivoEhPessoal(
 }
 
 /** Recusa 403 padrão de escrita para pessoal (mesma mensagem do veto de envio). */
-async function recusaPessoalNaEscrita(
+export async function recusaPessoalNaEscrita(
   supabase: SB,
   ctx: HandlerCtx,
   contactId: string | null | undefined,
@@ -1478,6 +1478,24 @@ export async function updateLeadHandler(
     temDiferenca && !contatoEfetivo
       ? aplicarDiferencaDeEtiquetas(tagsDoNegocioCruas, input.tags_adicionar ?? [], input.tags_remover ?? [])
       : input.tags;
+  // O teto de 20 vale para o RESULTADO da diferença (o mesmo do
+  // `conversationTagsSchema`). Só recusa quando a diferença acrescenta: tirar
+  // etiqueta de um negócio legado que já passava do teto continua possível.
+  if (
+    temDiferenca &&
+    !contatoEfetivo &&
+    tagsPedidas !== undefined &&
+    tagsPedidas.length > TETO_DE_ETIQUETAS_DO_CONTATO &&
+    tagsPedidas.length > tagsDoNegocioCruas.length
+  ) {
+    throw new ApiError(
+      422,
+      "validation_failed",
+      undefined,
+      ctx.requestId,
+      traduzir("O negócio pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.", ctx.idioma ?? "pt-BR"),
+    );
+  }
   let planoDoContato: { adicionar: string[]; remover: string[] } | null = null;
   if (!contatoEfetivo) {
     if (tagsPedidas !== undefined) patch.tags = tagsPedidas;

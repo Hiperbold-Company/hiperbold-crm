@@ -21,15 +21,24 @@ import {
   updateLeadHandler,
   moveLeadHandler,
   retomarLeadHandler,
+  recusaPessoalNaEscrita,
 } from "@/app/api/v1/leads/_handler";
 import { createLeadSchema, updateLeadSchema } from "@/lib/schemas/leads";
 import { objetoComTeto, tagsDeLeadComTeto } from "@/lib/schemas/tetos";
 import { conferirCamposPersonalizados } from "../conferencia-de-campos";
 import { proporCamposDoNegocio } from "@/lib/leads/proposta-de-campos-por-documento";
 import { audit } from "@/lib/audit";
-import { aplicarEtiquetas, avisosDaRegua, separarListaDaIa, sugerirEtiquetasDaIa } from "@/lib/tags/aplicar-etiquetas";
+import {
+  AVISO_DE_REMOCAO_RECUSADA,
+  aplicarEtiquetas,
+  avisosDaRegua,
+  separarListaDaIa,
+  separarRemocaoDaIa,
+  sugerirEtiquetasDaIa,
+} from "@/lib/tags/aplicar-etiquetas";
+import { guardServiceEffect } from "@/lib/atendimento/fronteira-server";
 import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
-import { normalizarTags } from "@/lib/contacts/tag-normalizada";
+import { normalizarTag, normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { resolveUserNames } from "./_users";
 import type { McpContext, McpToolDefinition } from "../types";
 import { ApiError } from "@/lib/api/types";
@@ -586,6 +595,8 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
     // handler já só acrescenta, e a lista segue por ele.
     let regua: Awaited<ReturnType<typeof separarListaDaIa>> | null = null;
     let acrescentarNoContato: string[] | null = null;
+    let contatoDoNegocio: string | null = null;
+    let remocoesRecusadas: string[] = [];
     if (ctx.actor.type === "ai_agent" && parsed.tags !== undefined) {
       const { data: atual, error: atualErr } = await ctx.supabase
         .from("crm_leads")
@@ -596,6 +607,7 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
       if (atualErr) throw new Error(atualErr.message);
       if (atual) {
         const linha = atual as { tags?: string[] | null; contact_id?: string | null };
+        contatoDoNegocio = linha.contact_id ?? null;
         let efetivas: string[] | null = null;
         if (linha.contact_id) {
           const { data: contato, error: contatoErr } = await ctx.supabase
@@ -616,8 +628,19 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
         if (efetivas && mesmoContato) {
           acrescentarNoContato = normalizarTags(regua.lista);
           delete parsed.tags;
+        } else if (efetivas) {
+          parsed.tags = normalizarTags([...efetivas, ...regua.lista]);
         } else {
-          parsed.tags = efetivas ? normalizarTags([...efetivas, ...regua.lista]) : regua.lista;
+          // Negócio SEM contato (ou com contato ilegível): a lista inteira vai à
+          // coluna do negócio. O que ela TIRA passa pela régua de remoção da IA
+          // (a mesma do `crm_manage_tags`): com a régua ativa, só sai a marcada
+          // "IA aplica sozinha"; a desmarcada fica no negócio e volta recusada.
+          const naLista = new Set(normalizarTags(regua.lista));
+          const removidas = normalizarTags(linha.tags ?? []).filter((t) => !naLista.has(t));
+          const remocao = await separarRemocaoDaIa(ctx.supabase, ctx.organizationId, removidas);
+          remocoesRecusadas = remocao.recusadas;
+          const ficam = new Set(remocao.recusadas);
+          parsed.tags = [...regua.lista, ...(linha.tags ?? []).filter((t) => ficam.has(normalizarTag(t)))];
         }
       }
     }
@@ -630,6 +653,12 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
       ? await getLeadHandler(ctx.supabase, handlerCtx, lead_id)
       : await updateLeadHandler(ctx.supabase, handlerCtx, lead_id, corpo);
     if (acrescentarNoContato !== null && acrescentarNoContato.length > 0) {
+      if (soEtiquetas) {
+        // Sem o handler, as guardas dele correm aqui: o turno ainda vale e o
+        // contato não é pessoal (spec 21) — o mesmo que o PATCH faria.
+        await guardServiceEffect();
+        await recusaPessoalNaEscrita(ctx.supabase, handlerCtx, contatoDoNegocio);
+      }
       const { tags } = await aplicarEtiquetas({
         supabase: ctx.supabase,
         organizationId: ctx.organizationId,
@@ -649,6 +678,9 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
     return {
       lead: await recortarLeadDoMcp(ctx, lead),
       ...etiquetas,
+      ...(remocoesRecusadas.length > 0
+        ? { remocoes_recusadas: remocoesRecusadas, aviso_remocao: AVISO_DE_REMOCAO_RECUSADA }
+        : {}),
       ...(conferencia.recusados.length > 0
         ? {
             campos_nao_gravados: conferencia.recusados,

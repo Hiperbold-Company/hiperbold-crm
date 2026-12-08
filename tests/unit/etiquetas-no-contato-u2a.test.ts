@@ -535,6 +535,22 @@ describe("PATCH /api/v1/leads/{id} com a DIFERENÇA (tags_adicionar / tags_remov
     expect(eventosDo(b, "lead.tag_added")[0]!.payload.added_tags).toEqual(["nova"]);
   });
 
+  it("negócio SEM contato: a diferença que passa de 20 é recusada (422), nada gravado", async () => {
+    const vinte = Array.from({ length: 20 }, (_, i) => `t${i}`);
+    const b = montar({ leads: [lead(LEAD_SEM_CONTATO, { contact_id: null, tags: vinte })] });
+    await expect(
+      updateLeadHandler(b.cliente as never, ctx, LEAD_SEM_CONTATO, { tags_adicionar: ["mais"] }),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(leadDe(b, LEAD_SEM_CONTATO).tags).toEqual(vinte);
+  });
+
+  it("negócio SEM contato acima do teto (legado): tirar continua possível", async () => {
+    const vinteECinco = Array.from({ length: 25 }, (_, i) => `t${i}`);
+    const b = montar({ leads: [lead(LEAD_SEM_CONTATO, { contact_id: null, tags: vinteECinco })] });
+    await updateLeadHandler(b.cliente as never, ctx, LEAD_SEM_CONTATO, { tags_remover: ["t0"] });
+    expect(leadDe(b, LEAD_SEM_CONTATO).tags).toEqual(vinteECinco.slice(1));
+  });
+
   it("a rota aceita os dois campos no corpo (schema do PATCH)", async () => {
     const { updateLeadSchema } = await import("@/lib/schemas/leads");
     expect(updateLeadSchema.parse({ tags_adicionar: ["x"], tags_remover: ["y"] })).toEqual({

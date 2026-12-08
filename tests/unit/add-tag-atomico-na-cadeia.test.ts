@@ -108,10 +108,21 @@ describe("o add_tag atômico (#2888) no schema", () => {
 
   it("⭐ a ação usa as duas funções — e não grava mais uma lista montada no app", () => {
     const acao = readFileSync(join(RAIZ, "lib", "automation", "actions", "add-tag.ts"), "utf8");
+    // Negócio sem contato: a junção do NEGÓCIO, direto na ação.
     expect(acao).toContain('"fn_lead_adicionar_etiquetas"');
-    expect(acao).toContain('"fn_contato_adicionar_etiquetas"');
+    // Contato (e negócio com contato, desde a unificação das etiquetas no
+    // contato): pelo módulo do contato — que é quem chama a função atômica.
+    expect(acao).toMatch(/\badicionarEtiquetasAoContato\(/);
+    expect(acao).toMatch(/\balterarEtiquetasPeloNegocio\(/);
+    const modulo = readFileSync(join(RAIZ, "lib", "tags", "etiquetas-do-contato.ts"), "utf8");
+    expect(modulo).toContain('"fn_contato_adicionar_etiquetas"');
+    expect(modulo).toContain('"fn_contato_remover_etiquetas"');
     // O que a #2888 tirou de lá: a releitura + o `update({ tags: ... })` do
-    // PostgREST, que mandava um valor pronto calculado a partir da leitura.
-    expect(acao).not.toMatch(/\.from\([^)]*\)\s*\n?\s*\.update\(\{\s*tags/);
+    // PostgREST, que mandava um valor pronto calculado a partir da leitura. Nem a
+    // ação nem o módulo do contato gravam lista montada.
+    for (const fonte of [acao, modulo]) {
+      expect(fonte).not.toMatch(/\.from\([^)]*\)\s*\n?\s*\.update\(\{\s*tags/);
+      expect(fonte).not.toMatch(/\.update\(\{\s*tags\s*:/);
+    }
   });
 });

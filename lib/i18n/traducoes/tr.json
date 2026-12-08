@@ -12045,6 +12045,8 @@
   "A etiqueta não está mais no vocabulário.": "Etiket artık sözlükte değil.",
   "O registro já tem o máximo de 20 etiquetas. Tire alguma antes de aprovar.": "Kayıtta zaten en fazla 20 etiket var. Onaylamadan önce birini kaldırın.",
   "O contato pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.": "Kişi en fazla 20 etikete sahip olabilir. Başka birini eklemeden önce birini kaldırın.",
+  "Mande a lista inteira de etiquetas ou só o que pôr e o que tirar, não as duas coisas.": "Etiket listesinin tamamını ya da yalnızca eklenecek ve çıkarılacakları gönderin, ikisini birden değil.",
+  "O negócio pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.": "Fırsat en fazla 20 etikete sahip olabilir. Başka birini eklemeden önce birini kaldırın.",
   "Não foi possível aplicar a etiqueta. Tente de novo.": "Etiket uygulanamadı. Tekrar deneyin.",
   "Disponível no {plano}": "{plano} planında mevcut",
   "Aceitar": "Kabul et",

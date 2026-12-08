@@ -670,8 +670,10 @@ export function avisosDaRegua(s: { sugeridas: string[]; recusadas: string[]; rec
 /**
  * A régua para quem manda a LISTA INTEIRA de etiquetas (`crm_update_lead` e
  * `crm_create_lead` com `tags`), e não um `add`. Só o que a lista ACRESCENTA ao
- * que o alvo já tem passa pela régua; o que ela tira sai direto, como no
- * `crm_manage_tags`. Devolve a lista a gravar (sem as sugeridas e as recusadas) e
+ * que o alvo já tem passa por esta régua; o que ela TIRA passa pela régua de
+ * remoção (`separarRemocaoDaIa`, a mesma do `crm_manage_tags`), chamada por quem
+ * grava a lista inteira — no `crm_update_lead`, só no negócio sem contato (com
+ * contato a lista da IA só acrescenta). Devolve a lista a gravar (sem as sugeridas e as recusadas) e
  * as duas sobras, já normalizadas, para `sugerirEtiquetasDaIa` depois da escrita.
  */
 export async function separarListaDaIa(

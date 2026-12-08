@@ -111,7 +111,7 @@ async function etiquetarPeloNegocioNoContato(
       return { type: "add_tag", status: "skipped", detail: { reason: "no_target" } };
     }
     if (escrita.caminho === "sem_contato") {
-      return execute(ctx, { tags, destino: "card", _sem_contato: true });
+      return executar(ctx, { tags, destino: "card" }, { semContato: true });
     }
     // A foto do contexto: as próximas regras do MESMO evento enxergam a etiqueta.
     lead.tags = escrita.efetivas;
@@ -181,6 +181,19 @@ async function etiquetarNoContato(
 }
 
 async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise<ActionResultDetail> {
+  return executar(ctx, config, {});
+}
+
+/**
+ * `semContato` é só INTERNO (o negócio perdeu o contato entre o contexto e a
+ * escrita): nunca vem da configuração salva da regra — uma chave na config não
+ * pode desviar a etiqueta do contato para a coluna do negócio.
+ */
+async function executar(
+  ctx: ActionCtx,
+  config: Record<string, unknown>,
+  opcoes: { semContato?: boolean },
+): Promise<ActionResultDetail> {
   const tags = Array.isArray(config.tags) ? config.tags.map(String) : [];
   if (!tags.length) return { type: "add_tag", status: "skipped", detail: { reason: "no_tags" } };
 
@@ -196,7 +209,7 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
     if (!contactId) return { type: "add_tag", status: "skipped", detail: { reason: "no_contact" } };
     return etiquetarNoContato(ctx, tags, contactId, lead, contact, "no_contact");
   }
-  if (lead && lead.contact_id && config._sem_contato !== true) {
+  if (lead && lead.contact_id && opcoes.semContato !== true) {
     return etiquetarPeloNegocioNoContato(ctx, tags, lead, contact);
   }
   if (!lead) {

@@ -358,8 +358,18 @@ async function executarAcao(c: Contexto, acao: CrmAction, indice: number): Promi
       if (novas.length === atuais.length && novas.every((t, i) => t === atuais[i])) {
         return { ok: true, detalhe: { ...base, resultado: "sem_mudanca" } };
       }
-      await updateLeadHandler(c.admin, c.handler, dono.id, { tags: novas });
-      if (c.fatos?.negocio && c.fatos.negocio.id === dono.id) c.fatos.negocio.tags = novas;
+      // Negócio SEM contato: a DIFERENÇA, nunca a lista montada — se um contato
+      // for ligado no meio, o handler grava no contato sem tirar nada dele.
+      const gravado = await updateLeadHandler(
+        c.admin,
+        c.handler,
+        dono.id,
+        acao.type === "add_tags" ? { tags_adicionar: escolhidas } : { tags_remover: escolhidas },
+      );
+      const tagsGravadas = (gravado as { tags?: unknown } | null)?.tags;
+      if (c.fatos?.negocio && c.fatos.negocio.id === dono.id) {
+        c.fatos.negocio.tags = Array.isArray(tagsGravadas) ? tagsGravadas.map(String) : novas;
+      }
       return { ok: true, detalhe: { ...base, alvo: acao.target } };
     }
     case "set_owner": {
@@ -503,7 +513,7 @@ type OperacaoDeEtiqueta = { escopo: "lead" | "contact"; op: FieldOp["op"]; lista
  *   substitui: a lista efetiva tem etiquetas que a automação nunca viu);
  * - `clear` limpa só a coluna própria do negócio (`crm_leads.tags`, legado) e
  *   deixa as do contato onde estão.
- * Negócio SEM contato: o de sempre, pelo PATCH (`patchLead.tags`).
+ * Negócio SEM contato: pelo PATCH, com a diferença (`tags_adicionar` / `tags_remover`).
  *
  * Contato › Tags: substituir e limpar continuam valendo, mas como DELTA contra a
  * leitura do banco, nunca contra a foto dos fatos.
@@ -511,7 +521,7 @@ type OperacaoDeEtiqueta = { escopo: "lead" | "contact"; op: FieldOp["op"]; lista
 async function gravarOperacaoDeEtiqueta(
   c: Contexto,
   e: OperacaoDeEtiqueta,
-  patchLead: Record<string, unknown>,
+  colunaDoNegocio: { base?: string[]; final?: string[] },
   lead: FatosDaAutomacao["negocio"],
   contato: FatosDaAutomacao["contato"],
 ): Promise<string | null> {
@@ -541,8 +551,11 @@ async function gravarOperacaoDeEtiqueta(
   });
   if (escrita.caminho === "sem_negocio") return "sem_negocio";
   if (escrita.caminho === "sem_contato") {
-    const anteriores = escrita.tagsDoNegocio;
-    patchLead.tags =
+    // Simula sobre a lista do negócio; quem grava é `executarOperacoes`, com a
+    // DIFERENÇA contra a base (nunca a lista montada).
+    colunaDoNegocio.base ??= escrita.tagsDoNegocio;
+    const anteriores = colunaDoNegocio.final ?? colunaDoNegocio.base;
+    colunaDoNegocio.final =
       e.op === "clear"
         ? []
         : e.op === "append"
@@ -664,9 +677,21 @@ export async function executarOperacoes(c: Contexto, ops: FieldOp[], literal = f
     rotulos.push(rotuloDe(alvo));
   }
 
+  const colunaDoNegocio: { base?: string[]; final?: string[] } = {};
   for (const e of etiquetas) {
-    const falha = await gravarOperacaoDeEtiqueta(c, e, patchLead, lead, contato);
+    const falha = await gravarOperacaoDeEtiqueta(c, e, colunaDoNegocio, lead, contato);
     if (falha) return { ok: false, erro: falha, detalhe: { tipo: "field_op", campo: "tags" } };
+  }
+  // Negócio SEM contato: a DIFERENÇA entre a lista simulada e a que ele tinha
+  // (`tags_adicionar` / `tags_remover`). Se um contato for ligado entre a
+  // leitura e a escrita, o handler grava no contato sem tirar nada dele.
+  if (colunaDoNegocio.final && colunaDoNegocio.base) {
+    const base = normalizarTags(colunaDoNegocio.base);
+    const final = normalizarTags(colunaDoNegocio.final);
+    const adicionar = final.filter((t) => !base.includes(t));
+    const remover = base.filter((t) => !final.includes(t));
+    if (adicionar.length > 0) patchLead.tags_adicionar = adicionar;
+    if (remover.length > 0) patchLead.tags_remover = remover;
   }
 
   if (lead && (Object.keys(patchLead).length > 0 || Object.keys(customLead).length > 0)) {

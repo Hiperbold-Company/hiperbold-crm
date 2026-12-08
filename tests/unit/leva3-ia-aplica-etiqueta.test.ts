@@ -346,6 +346,26 @@ describe("crm_manage_tags — agente de IA (1046)", () => {
   });
 });
 
+describe("crm_manage_tags — contato pessoal (spec 21)", () => {
+  it("contato marcado como pessoal: 403 e nada gravado, nem pelo contato nem pelo negócio dele", async () => {
+    const db = novoBanco({
+      alvos: {
+        contacts: { id: CONTATO, tags: [], is_personal: true } as never,
+        crm_leads: { id: LEAD, tags: [], contact_id: CONTATO },
+      },
+    });
+    const token = { type: "api_token", id: "tok" } as McpContext["actor"];
+    await expect(
+      crmManageTags.handler({ target_kind: "contact", target_id: CONTATO, add: ["vip"] }, ctxDe(db, token)),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      crmManageTags.handler({ target_kind: "lead", target_id: LEAD, add: ["vip"] }, ctxDe(db, token)),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(db.rpcs.some((r) => r.fn.startsWith("fn_contato") || r.fn.startsWith("fn_lead"))).toBe(false);
+    expect(db.updates).toEqual([]);
+  });
+});
+
 describe("crm_manage_tags — empresa no visual antigo", () => {
   it("sem o novo visual a régua não vale: a IA aplica como antes, sem fila nem vocabulário", async () => {
     const db = novoBanco({

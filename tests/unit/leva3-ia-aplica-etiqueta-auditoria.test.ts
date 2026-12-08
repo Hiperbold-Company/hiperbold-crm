@@ -16,17 +16,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   update: vi.fn(),
+  get: vi.fn(async (_s: unknown, _c: unknown, id: string) => ({ id, tags: [] })),
+  recusaPessoal: vi.fn(async () => undefined),
   create: vi.fn(),
   audit: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/audit", () => ({ audit: h.audit }));
 vi.mock("@/app/api/v1/leads/_handler", () => ({
   listLeadsHandler: vi.fn(),
-  getLeadHandler: vi.fn(),
+  getLeadHandler: h.get,
   moveLeadHandler: vi.fn(),
   retomarLeadHandler: vi.fn(),
   createLeadHandler: h.create,
   updateLeadHandler: h.update,
+  recusaPessoalNaEscrita: h.recusaPessoal,
 }));
 vi.mock("@/lib/campos/chaves-restritas", () => ({
   chavesRestritasDaOrganizacao: vi.fn(async () => ({ ok: true, chaves: new Set<string>() })),
@@ -199,15 +202,27 @@ describe("M1 — crm_update_lead com o agente de IA", () => {
     expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "tag_suggestion.created" }));
   });
 
-  it("tirar etiqueta segue direto, mesmo desmarcada", async () => {
+  it("tirar pela lista (negócio sem contato legível): a desmarcada NÃO sai e volta recusada; a marcada sai", async () => {
     const db = novoBanco({
       settings: VOCABULARIO,
       alvos: { crm_leads: { id: LEAD, tags: ["vip", "antiga"], contact_id: CONTATO } },
     });
+    const res = (await crmUpdateLead.handler({ lead_id: LEAD, tags: ["quente"] }, ctxDe(db, IA))) as Record<string, unknown>;
+    // "antiga" é marcada "IA aplica sozinha": sai. "vip" é desmarcada: fica.
+    expect(tagsMandadasAoUpdate()).toEqual(["quente", "vip"]);
+    expect(sugestoes(db)).toEqual([]);
+    expect(res).toMatchObject({ remocoes_recusadas: ["vip"] });
+    expect(res.aviso_remocao).toMatch(/IA aplica sozinha/);
+  });
+
+  it("controle — régua inativa (visual antigo): a lista da IA tira como antes", async () => {
+    const db = novoBanco({
+      settings: { ...VOCABULARIO, redesign: { ligado: false } },
+      alvos: { crm_leads: { id: LEAD, tags: ["vip", "antiga"], contact_id: null } },
+    });
     const res = (await crmUpdateLead.handler({ lead_id: LEAD, tags: ["antiga"] }, ctxDe(db, IA))) as Record<string, unknown>;
     expect(tagsMandadasAoUpdate()).toEqual(["antiga"]);
-    expect(sugestoes(db)).toEqual([]);
-    expect(res).not.toHaveProperty("etiquetas_sugeridas");
+    expect(res).not.toHaveProperty("remocoes_recusadas");
   });
 
   it("negócio COM contato (B3): a lista não passa pelo handler; a marcada é ACRESCENTADA ao contato, nenhuma sai", async () => {
@@ -225,6 +240,23 @@ describe("M1 — crm_update_lead com o agente de IA", () => {
     expect(tagsMandadasAoUpdate()).toBeUndefined();
     expect(db.alvos.contacts!.tags).toEqual(["vip", "cliente-antigo", "quente"]);
     expect(res.lead.tags).toEqual(["vip", "cliente-antigo", "quente"]);
+  });
+
+  it("só etiquetas num negócio com contato: sem o handler, a recusa de contato pessoal corre antes da escrita", async () => {
+    const db = novoBanco({
+      settings: VOCABULARIO,
+      alvos: {
+        crm_leads: { id: LEAD, tags: [], contact_id: CONTATO },
+        contacts: { id: CONTATO, tags: [] },
+      },
+    });
+    h.recusaPessoal.mockRejectedValueOnce(Object.assign(new Error("Contato marcado como pessoal."), { status: 403 }));
+    await expect(crmUpdateLead.handler({ lead_id: LEAD, tags: ["quente"] }, ctxDe(db, IA))).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(h.recusaPessoal).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ organization_id: ORG }), CONTATO);
+    expect(h.update).not.toHaveBeenCalled();
+    expect(db.alvos.contacts!.tags).toEqual([]);
   });
 
   it("sem `tags` na chamada, nada da régua acontece", async () => {
