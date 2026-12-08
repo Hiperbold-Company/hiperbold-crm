@@ -11,8 +11,9 @@ import { localize, type ExtensionManifest } from "@/lib/extensions/manifest";
 import type { ExtensionGuideView } from "@/lib/extensions/view";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { IDIOMA_PADRAO, type Idioma } from "@/lib/i18n/idiomas";
-import { hubSections, type NavGroupId } from "@/lib/navigation/registry";
+import { GRUPO_NO_RODAPE, hubSections, searchable, type NavGroupId } from "@/lib/navigation/registry";
 import { funcaoOculta } from "@/lib/hiperbold/funcoes-ocultas";
+import { gruposDasConfiguracoes } from "@/lib/redesign/areas";
 import { marcaDasConfiguracoes } from "@/lib/redesign/configuracoes";
 import { BookOpen, Lightbulb, ListChecks, Warning } from "@/lib/ui/icons";
 import { LinkDeAjudaDaTela } from "@/components/ajuda/LinkDeAjudaDaTela";
@@ -92,7 +93,15 @@ export function NavHub({
   redesignConfiguracoes = false,
 }: NavHubProps) {
   const rd = marcaDasConfiguracoes(redesignConfiguracoes);
-  const secoes = hubSections(group, isPlatformAdmin, role, interfaceSettings, modulosLigados, capacidadesLigadas);
+  // No v2, o índice de Configurações é a MESMA lista da coluna (Sua empresa /
+  // Conexões e IA / Comercial / Sua conta), sobre os mesmos destinos visíveis.
+  // O visual antigo segue as seções do catálogo.
+  const secoes =
+    redesignConfiguracoes && group === GRUPO_NO_RODAPE
+      ? gruposDasConfiguracoes(
+          searchable(isPlatformAdmin, role, interfaceSettings, modulosLigados, capacidadesLigadas),
+        ).map((g) => ({ section: g.rotulo, items: g.itens }))
+      : hubSections(group, isPlatformAdmin, role, interfaceSettings, modulosLigados, capacidadesLigadas);
 
   return (
     <div data-rd-configuracoes={rd("indice")} className="flex h-full flex-col gap-8 p-6">

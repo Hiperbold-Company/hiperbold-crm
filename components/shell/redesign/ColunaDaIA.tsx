@@ -10,7 +10,7 @@ import { abaDaTela, useNavegacaoDaMoldura } from "./navegacao";
 /**
  * A COLUNA LATERAL DO V49, nas duas áreas que a têm:
  *   - IA: Montar / Ensinar / Acompanhar;
- *   - Configurações: Você / Empresa / Integrações, com o título "Configurações"
+ *   - Configurações: Sua empresa / Conexões e IA / Comercial / Sua conta, com o título "Configurações"
  *     levando ao índice (`/app/settings`).
  *
  * Só no desktop; fora dessas áreas devolve null. Os grupos vêm de

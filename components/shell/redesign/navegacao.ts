@@ -43,7 +43,7 @@ export interface NavegacaoDaMoldura {
   area: AreaV49 | null;
   /** Montar / Ensinar / Acompanhar, para a coluna da IA. */
   gruposDaIA: Array<{ rotulo: string; itens: NavDestination[] }>;
-  /** Você / Empresa / Integrações, para a coluna de Configurações. Vazio fora de Configurações. */
+  /** Sua empresa / Conexões e IA / Comercial / Sua conta, para a coluna de Configurações. Vazio fora de Configurações. */
   gruposDasConfiguracoes: Array<{ rotulo: string; itens: NavDestination[] }>;
   /** O grupo da coluna de Configurações em que a tela está (a trilha "Configurações › Empresa"). */
   grupoDaTela: string | undefined;
@@ -103,7 +103,7 @@ export function colunaDasConfiguracoes(
   const hub = NAV_GROUPS.find((g) => g.id === GRUPO_NO_RODAPE)?.hub;
   const naArea = !area && (atual?.group === GRUPO_NO_RODAPE || (!!hub && estaEm(pathname, hub.href)));
   if (!naArea) return { grupos: [], grupoDaTela: undefined };
-  const grupos = gruposDasConfiguracoes(visiveis.filter((d) => d.group === GRUPO_NO_RODAPE));
+  const grupos = gruposDasConfiguracoes(visiveis);
   const aqui = abaDaTela(
     pathname,
     grupos.flatMap((g) => g.itens.map((i) => i.href)),

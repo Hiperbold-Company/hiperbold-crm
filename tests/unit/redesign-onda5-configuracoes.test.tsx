@@ -50,6 +50,7 @@ import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { GRUPO_NO_RODAPE, NAV_DESTINATIONS, searchable } from "@/lib/navigation/registry";
 import {
   AREAS_DO_V49,
+  FORA_DAS_CONFIGURACOES_NO_V2,
   GRUPOS_DAS_CONFIGURACOES,
   agruparNaColuna,
   areaDaTela,
@@ -129,6 +130,7 @@ interface Tela {
    * por linha.
    */
   soNoLigado?: { padrao: RegExp; quantos: number };
+  mudaNoLigado?: true;
 }
 
 const TELAS: Tela[] = [
@@ -181,6 +183,8 @@ const TELAS: Tela[] = [
       />
     ),
     pronto: "Configurações",
+    // O índice muda de propósito no v2 (as quatro seções): coberto no describe do NavHub.
+    mudaNoLigado: true,
   },
 ];
 
@@ -228,7 +232,7 @@ function controles(container: HTMLElement): string[] {
 }
 
 describe("onda 5 — Configurações com a chave LIGADA", () => {
-  for (const tela of TELAS) {
+  for (const tela of TELAS.filter((x) => !x.mudaNoLigado)) {
     it(`${tela.nome}: mesmos botões, links e campos ligado e desligado`, async () => {
       const off = render(<ProvedorDoRedesign ligado={false}>{tela.ui(false)}</ProvedorDoRedesign>);
       await screen.findAllByText(new RegExp(tela.pronto));
@@ -260,98 +264,179 @@ describe("onda 5 — Configurações com a chave LIGADA", () => {
   });
 });
 
-/* ── O menu vertical de Configurações (puro) ─────────────────────────────── */
+/* ── Configurações no v2: Sua empresa / Conexões e IA / Comercial / Sua conta ── */
 
 const TODOS = NAV_DESTINATIONS;
 const DA_CONFIGURACAO = TODOS.filter((d) => d.group === GRUPO_NO_RODAPE);
+const ADMIN = searchable(false, "admin", undefined, [], []);
+const hrefsDe = (grupos: Array<{ itens: Array<{ href: string }> }>) => grupos.flatMap((g) => g.itens.map((i) => i.href));
 
-describe("gruposDasConfiguracoes — Você / Empresa / Integrações", () => {
-  it("com tudo visível, os três grupos na ordem do v49", () => {
-    const grupos = gruposDasConfiguracoes(DA_CONFIGURACAO);
-    expect(grupos.map((g) => g.rotulo)).toEqual(["Você", "Empresa", "Integrações"]);
+describe("gruposDasConfiguracoes — as quatro seções do v2 (decisão de 08/12/2026)", () => {
+  it("com tudo declarado visível, as quatro seções na ordem pedida", () => {
+    const grupos = gruposDasConfiguracoes(TODOS);
+    expect(grupos.map((g) => g.rotulo)).toEqual(["Sua empresa", "Conexões e IA", "Comercial", "Sua conta"]);
     expect(grupos[0]?.itens.map((i) => i.href)).toEqual([
+      "/app/settings/plano",
+      "/app/settings/tenant",
+      "/app/team",
+      "/app/lgpd/requests",
+      "/app/settings/recursos",
+      "/app/settings/aplicativo",
+      "/app/settings/marca",
+    ]);
+    expect(grupos[1]?.itens.slice(0, 7).map((i) => i.href)).toEqual([
+      "/app/connections",
+      "/app/settings/api-tokens",
+      "/app/settings/servidor-mcp-externo",
+      "/app/ai/credentials",
+      "/app/settings/automacoes",
+      "/app/webhooks",
+      "/app/integracao-dados",
+    ]);
+    expect(grupos[2]?.itens.slice(0, 9).map((i) => i.href)).toEqual([
+      "/app/settings/atendimento",
+      "/app/settings/tenant/proposals/modelos",
+      "/app/settings/tenant/proposals",
+      "/app/agenda/avisos",
+      "/app/settings/metas",
+      "/app/settings/tags",
+      "/app/settings/campos-personalizados",
+      "/app/settings/motivos-de-perda",
+      "/app/settings/cadencias",
+    ]);
+    expect(grupos[3]?.itens.map((i) => i.href)).toEqual([
       "/app/settings/profile",
       "/app/settings/security",
       "/app/settings/notifications",
-      "/app/settings/aplicativo",
-      "/app/ajuda",
     ]);
-    expect(grupos[1]?.itens.slice(0, 3).map((i) => i.href)).toEqual([
-      "/app/settings/tenant",
-      "/app/team",
-      "/app/settings/atendimento",
-    ]);
-    expect(grupos[2]?.itens[0]?.href).toBe("/app/settings/conversoes");
   });
 
-  it("nenhuma porta se perde nem se repete: todo destino do grupo que não é de área aparece uma vez", () => {
+  it("para um admin sem módulos, o que a pessoa vê (funções ocultas e módulos fora)", () => {
+    const grupos = gruposDasConfiguracoes(ADMIN);
+    const hrefs = hrefsDe(grupos);
+    // Módulo desligado: Marca, Dados externos, propostas e cadências não aparecem.
+    for (const h of [
+      "/app/settings/marca",
+      "/app/integracao-dados",
+      "/app/settings/tenant/proposals",
+      "/app/settings/tenant/proposals/modelos",
+      "/app/settings/cadencias",
+    ]) {
+      expect(hrefs).not.toContain(h);
+    }
+    // Funções ocultas seguem fora.
+    for (const h of ["/app/settings/conversoes", "/app/settings/meta-ads", "/app/settings/voip-trunk", "/app/extensions"]) {
+      expect(hrefs).not.toContain(h);
+    }
+    expect(hrefs).toContain("/app/connections");
+    expect(hrefs).toContain("/app/webhooks");
+  });
+
+  it("Modelos de proposta pede a capacidade; Regras das propostas, só o módulo", () => {
+    const sem = hrefsDe(gruposDasConfiguracoes(searchable(false, "admin", undefined, ["propostas"], [])));
+    expect(sem).toContain("/app/settings/tenant/proposals");
+    expect(sem).not.toContain("/app/settings/tenant/proposals/modelos");
+    const com = hrefsDe(gruposDasConfiguracoes(searchable(false, "admin", undefined, ["propostas"], ["propostas"])));
+    expect(com).toContain("/app/settings/tenant/proposals/modelos");
+  });
+
+  it("saem do v2: Ajuda, a seção Atendimento e a seção IA do hub antigo", () => {
+    const hrefs = hrefsDe(gruposDasConfiguracoes(TODOS));
+    for (const h of [
+      "/app/ajuda",
+      "/app/agenda",
+      "/app/templates",
+      "/app/automacoes",
+      "/app/tasks",
+      "/app/products",
+      "/app/settings/tenant/agenda",
+      "/app/ai/followups",
+      "/app/ai/routers",
+      "/app/ai/jev",
+      "/app/radar",
+    ]) {
+      expect(hrefs).not.toContain(h);
+    }
+  });
+
+  it("cerca: nenhuma porta do hub antigo fica sem lugar no v2", () => {
+    // Tudo o que o hub antigo mostra (com tudo visível) está declarado nas seções do v2,
+    // é aba de uma área do v2 ou está em FORA_DAS_CONFIGURACOES_NO_V2 com motivo.
+    const declarado = new Set(GRUPOS_DAS_CONFIGURACOES.flatMap((g) => g.abas));
     const deArea = new Set(AREAS_DO_V49.flatMap((a) => a.abas));
-    const esperado = DA_CONFIGURACAO.map((d) => d.href).filter((h) => !deArea.has(h)).sort();
-    const hrefs = gruposDasConfiguracoes(DA_CONFIGURACAO).flatMap((g) => g.itens.map((i) => i.href));
-    expect([...hrefs].sort()).toEqual(esperado);
+    const doHubAntigo = TODOS.filter((d) => d.group === GRUPO_NO_RODAPE || d.configuracoes).map((d) => d.href);
+    for (const h of doHubAntigo) {
+      const temLugar = declarado.has(h) || deArea.has(h) || h in FORA_DAS_CONFIGURACOES_NO_V2;
+      expect(temLugar, h).toBe(true);
+    }
+    for (const [h, motivo] of Object.entries(FORA_DAS_CONFIGURACOES_NO_V2)) {
+      expect(motivo.length, h).toBeGreaterThan(10);
+      expect(declarado.has(h), h).toBe(false);
+    }
+  });
+
+  it("cerca: todo href das seções existe no catálogo e aparece uma vez só", () => {
+    const doCatalogo = new Set(TODOS.map((d) => d.href));
+    const hrefs = GRUPOS_DAS_CONFIGURACOES.flatMap((g) => g.abas);
+    for (const h of hrefs) expect(doCatalogo.has(h), h).toBe(true);
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
-  it("Configurar cadências fica em Empresa, como o catálogo diz (Sua empresa), e não no resto de Integrações", () => {
-    const destino = DA_CONFIGURACAO.find((d) => d.href === "/app/settings/cadencias");
-    expect(destino?.section).toBe("Sua empresa");
-    const grupo = gruposDasConfiguracoes(DA_CONFIGURACAO).find((g) =>
-      g.itens.some((i) => i.href === "/app/settings/cadencias"),
-    );
-    expect(grupo?.rotulo).toBe("Empresa");
-    expect(
-      colunaDasConfiguracoes("/app/settings/cadencias", DA_CONFIGURACAO, null, destino).grupoDaTela,
-    ).toBe("Empresa");
-  });
-
-  it("destino que é aba de uma área (Tipos e Aviso de agendamento) fica na área, não na coluna", () => {
-    const hrefs = gruposDasConfiguracoes(DA_CONFIGURACAO).flatMap((g) => g.itens.map((i) => i.href));
-    expect(hrefs).not.toContain("/app/settings/tenant/agenda");
-    expect(hrefs).not.toContain("/app/agenda/avisos");
-  });
-
-  it("destino sem grupo conhecido cai no fim do último grupo, na ordem em que chegou", () => {
-    const novos = [{ href: "/app/settings/z-nova" }, { href: "/app/settings/a-outra" }];
-    const grupos = gruposDasConfiguracoes([{ href: "/app/settings/profile" }, ...novos]);
-    expect(grupos.map((g) => g.rotulo)).toEqual(["Você", "Integrações"]);
-    expect(grupos[1]?.itens.map((i) => i.href)).toEqual(["/app/settings/z-nova", "/app/settings/a-outra"]);
-  });
-
-  it("destino fora da entrada nunca aparece: só organiza o que o papel já vê", () => {
-    const grupos = gruposDasConfiguracoes([{ href: "/app/team" }]);
-    expect(grupos).toEqual([{ rotulo: "Empresa", itens: [{ href: "/app/team" }] }]);
+  it("destino que a lista não declara nunca aparece (não há resto)", () => {
+    expect(gruposDasConfiguracoes([{ href: "/app/settings/profile" }, { href: "/app/settings/z-nova" }])).toEqual([
+      { rotulo: "Sua conta", itens: [{ href: "/app/settings/profile" }] },
+    ]);
     expect(gruposDasConfiguracoes([])).toEqual([]);
   });
 
   it("a ordem não depende da ordem de entrada", () => {
-    const a = gruposDasConfiguracoes(DA_CONFIGURACAO).flatMap((g) => g.itens.map((i) => i.href));
-    const b = gruposDasConfiguracoes([...DA_CONFIGURACAO].reverse()).flatMap((g) => g.itens.map((i) => i.href));
-    expect(b).toEqual(a);
+    expect(hrefsDe(gruposDasConfiguracoes([...TODOS].reverse()))).toEqual(hrefsDe(gruposDasConfiguracoes(TODOS)));
   });
 
   it("agruparNaColuna sem restoNoUltimo descarta o que nenhum grupo declara (é a regra da IA)", () => {
     expect(agruparNaColuna([{ rotulo: "A", abas: ["/x"] }], [{ href: "/y" }])).toEqual([]);
   });
 
-  it("cerca: todo href dos grupos existe no catálogo e no grupo de Configurações", () => {
-    const doGrupo = new Set(DA_CONFIGURACAO.map((d) => d.href));
-    for (const h of GRUPOS_DAS_CONFIGURACOES.flatMap((g) => g.abas)) expect(doGrupo.has(h), h).toBe(true);
-  });
-
-  it("o papel decide: um atendente não vê Organização, LGPD nem Chaves de integração na coluna", () => {
-    const visiveis = searchable(false, "agent", undefined, [], []);
-    const hrefs = gruposDasConfiguracoes(visiveis.filter((d) => d.group === GRUPO_NO_RODAPE)).flatMap((g) =>
-      g.itens.map((i) => i.href),
-    );
+  it("o papel decide: o atendente vê só Sua empresa (App no celular) e Sua conta; seção vazia some", () => {
+    const grupos = gruposDasConfiguracoes(searchable(false, "agent", undefined, [], []));
+    const hrefs = hrefsDe(grupos);
     expect(hrefs).toContain("/app/settings/profile");
-    for (const h of ["/app/settings/tenant", "/app/lgpd/requests", "/app/settings/api-tokens"]) {
+    for (const h of ["/app/settings/tenant", "/app/lgpd/requests", "/app/settings/api-tokens", "/app/connections"]) {
       expect(hrefs).not.toContain(h);
     }
+    for (const g of grupos) expect(g.itens.length, g.rotulo).toBeGreaterThan(0);
+    expect(grupos.map((g) => g.rotulo)).not.toContain("Conexões e IA");
+  });
+});
+
+describe("NavHub — o índice no v2 é a mesma lista da coluna; o antigo não muda", () => {
+  const secoes = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll("section h2")).map((h) => h.textContent);
+
+  it("ligado: as quatro seções, nos mesmos itens da coluna", () => {
+    const { container } = render(
+      <ProvedorDoRedesign ligado>
+        <NavHub group="organizacao" isPlatformAdmin={false} role="admin" modulosLigados={[]} capacidadesLigadas={[]} title="Configurações" subtitle="" redesignConfiguracoes />
+      </ProvedorDoRedesign>,
+    );
+    expect(secoes(container)).toEqual(["Sua empresa", "Conexões e IA", "Comercial", "Sua conta"]);
+    const links = Array.from(container.querySelectorAll("section a[href]")).map((a) => a.getAttribute("href"));
+    expect(links).toEqual(hrefsDe(gruposDasConfiguracoes(searchable(false, "admin", undefined, [], []))));
+    expect(screen.getByText("Webhooks e regras")).toBeTruthy();
+  });
+
+  it("desligado: as seções do catálogo, como antes", () => {
+    const { container } = render(
+      <ProvedorDoRedesign ligado={false}>
+        <NavHub group="organizacao" isPlatformAdmin={false} role="admin" modulosLigados={[]} title="Configurações" subtitle="" />
+      </ProvedorDoRedesign>,
+    );
+    expect(secoes(container)).toEqual(["Sua empresa", "Sua conta", "Dados e acesso", "Ajuda", "Atendimento", "IA", "Canais"]);
   });
 });
 
 describe("colunaDasConfiguracoes — quando a coluna aparece e a trilha", () => {
-  const visiveis = searchable(false, "admin", undefined, [], []);
+  const visiveis = ADMIN;
   function coluna(pathname: string) {
     const area = areaDaTela(pathname, visiveis);
     const atual = visiveis
@@ -360,28 +445,34 @@ describe("colunaDasConfiguracoes — quando a coluna aparece e a trilha", () => 
     return colunaDasConfiguracoes(pathname, visiveis, area, atual);
   }
 
-  it("no índice /app/settings: coluna sem grupo aceso", () => {
+  it("no índice /app/settings: coluna sem grupo aceso, com os mesmos itens do índice", () => {
     const c = coluna("/app/settings");
-    expect(c.grupos.length).toBeGreaterThan(0);
+    expect(c.grupos.map((g) => g.rotulo)).toEqual(["Sua empresa", "Conexões e IA", "Comercial", "Sua conta"]);
     expect(c.grupoDaTela).toBeUndefined();
   });
 
-  it("em /app/team: grupo Empresa", () => {
-    expect(coluna("/app/team").grupoDaTela).toBe("Empresa");
+  it("a trilha segue a seção nova de cada tela", () => {
+    expect(coluna("/app/team").grupoDaTela).toBe("Sua empresa");
+    expect(coluna("/app/settings/aplicativo").grupoDaTela).toBe("Sua empresa");
+    expect(coluna("/app/settings/api-tokens").grupoDaTela).toBe("Conexões e IA");
+    expect(coluna("/app/settings/atendimento").grupoDaTela).toBe("Comercial");
+    expect(coluna("/app/settings/profile").grupoDaTela).toBe("Sua conta");
   });
 
-  it("em /app/settings/profile: grupo Você; em /app/settings/api-tokens: Integrações", () => {
-    expect(coluna("/app/settings/profile").grupoDaTela).toBe("Você");
-    expect(coluna("/app/settings/api-tokens").grupoDaTela).toBe("Integrações");
+  it("Configurar cadências, com o módulo, fica em Comercial", () => {
+    const comCadencias = searchable(false, "admin", undefined, ["cadencias"], []);
+    const destino = comCadencias.find((d) => d.href === "/app/settings/cadencias");
+    expect(colunaDasConfiguracoes("/app/settings/cadencias", comCadencias, null, destino).grupoDaTela).toBe("Comercial");
   });
 
   it("tela de Configurações que o catálogo não lista (billing) também tem a coluna", () => {
     expect(coluna("/app/settings/billing").grupos.length).toBeGreaterThan(0);
   });
 
-  it("tela de uma área do v49 não tem a coluna (Etapas do funil, Tipos de agendamento)", () => {
+  it("tela de uma área do v49 não tem a coluna (Etapas do funil, Tipos de agendamento, Conexões)", () => {
     expect(coluna("/app/settings/tenant/pipelines").grupos).toEqual([]);
     expect(coluna("/app/settings/tenant/agenda").grupos).toEqual([]);
+    expect(coluna("/app/connections").grupos).toEqual([]);
   });
 
   it("fora de Configurações não há coluna", () => {

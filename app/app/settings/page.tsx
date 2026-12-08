@@ -3,6 +3,7 @@ import { NavHub } from "@/components/shell/NavHub";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { modulosLigados } from "@/lib/instalacao/modulos";
+import { capacidadesDaOrganizacao } from "@/lib/organizacao/capacidades";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 
@@ -30,6 +31,11 @@ export default async function SettingsHubPage() {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   const idioma = user.idioma;
+  const v2 = await redesignNaRequisicao();
+  const admin = createAdminClient();
+  // No v2 o hub filtra também pela capacidade (Modelos de proposta), como a
+  // coluna de Configurações já faz. O visual antigo segue sem esse filtro.
+  const capacidades = v2 && activeOrg ? await capacidadesDaOrganizacao(admin, activeOrg.orgId) : undefined;
 
   return (
     <NavHub
@@ -38,11 +44,12 @@ export default async function SettingsHubPage() {
       role={activeOrg?.role ?? null}
       interfaceSettings={activeOrg?.interface_settings}
       // A porta do banco externo mora neste hub, e só existe com o módulo ligado.
-      modulosLigados={await modulosLigados(createAdminClient())}
+      modulosLigados={await modulosLigados(admin)}
+      capacidadesLigadas={capacidades}
       title={traduzir("Configurações", idioma)}
       subtitle={traduzir("Sua conta, os dados da empresa e quem tem acesso ao quê.", idioma)}
       locale={idioma}
-      redesignConfiguracoes={await redesignNaRequisicao()}
+      redesignConfiguracoes={v2}
     />
   );
 }
