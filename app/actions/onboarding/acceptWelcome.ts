@@ -9,12 +9,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { audit } from "@/lib/audit";
-import { moedaDoPais } from "@/lib/auth/perfil-da-empresa-nova";
-import { paisNormalizado } from "@/lib/billing/stripe/provedor";
-import { ERRO_PAIS_COM_ASSINATURA_VIVA, recusaDaTrocaDePais } from "@/lib/organizacao/configuracao";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 import { welcomeSchema } from "@/lib/schemas/onboarding";
+import { decidirTrocaDePaisNoOnboarding } from "@/lib/onboarding/troca-de-pais";
 import { requireOnboardingCtx, patchOnboardingState, OnboardingError, type DadosDaOrgNoOnboarding } from "./_shared";
 
 export type AcceptWelcomeResult =
@@ -58,33 +56,26 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
     throw err;
   }
 
-  // O país escolhido aqui define a moeda da assinatura (Stripe em dólar para os Estados Unidos,
-  // Asaas em real para o resto). Só a TROCA de verdade mexe em país e moeda (nulo e BR são o
-  // mesmo), e ela passa pela mesma trava de Configurações › Empresa: empresa com assinatura viva,
-  // período pago ou cobrança em aberto não troca de país. A gravação vai no MESMO UPDATE das
-  // boas-vindas, sob a guarda `soNoWizard`: aba antiga não troca o país de empresa já configurada.
+  // O país escolhido aqui define a moeda da assinatura. A regra (empresa já configurada primeiro,
+  // só a troca de verdade, trava de assinatura viva, moeda pelo país) mora em
+  // `lib/onboarding/troca-de-pais.ts`, a mesma do passo de pagamento. País e moeda vão no MESMO
+  // UPDATE das boas-vindas, sob `soNoWizard`.
   const dadosDaOrg: DadosDaOrgNoOnboarding = { display_name: input.display_name, timezone: input.timezone };
   let paisTrocado: string | null = null;
   if (input.country) {
-    const admin = createAdminClient();
-    const { data: atual, error: erroDoPais } = await admin
-      .from("organizations")
-      .select("country")
-      .eq("id", ctx.orgId)
-      .maybeSingle();
-    if (erroDoPais) return { ok: false, error: "db_error", details: erroDoPais.message };
-    const paisAtual = (atual as { country?: string | null } | null)?.country ?? null;
-    if (paisNormalizado(paisAtual) !== paisNormalizado(input.country)) {
-      const recusa = await recusaDaTrocaDePais(admin, ctx.orgId, input.country);
-      if (recusa && !recusa.ok) {
-        return recusa.error === ERRO_PAIS_COM_ASSINATURA_VIVA
-          ? { ok: false, error: "pais_com_assinatura_viva" }
-          : { ok: false, error: "db_error", details: recusa.error };
-      }
-      paisTrocado = input.country;
-      dadosDaOrg.country = input.country;
-      const moeda = moedaDoPais(input.country);
-      if (moeda) dadosDaOrg.currency = moeda;
+    const decisao = await decidirTrocaDePaisNoOnboarding(createAdminClient(), ctx.orgId, input.country);
+    if (!decisao.ok) {
+      // #2146: aba antiga numa empresa já configurada segue para a caixa de entrada, como a
+      // recusa do `soNoWizard` abaixo — e não vê um aviso de país que não se aplica.
+      if (decisao.error === "org_ja_configurada") redirect("/app/inbox");
+      return decisao.error === "pais_com_assinatura_viva"
+        ? { ok: false, error: "pais_com_assinatura_viva" }
+        : { ok: false, error: "db_error", details: decisao.details };
+    }
+    if (decisao.troca) {
+      paisTrocado = decisao.troca.country;
+      dadosDaOrg.country = decisao.troca.country;
+      if (decisao.troca.currency) dadosDaOrg.currency = decisao.troca.currency;
     }
   }
 

@@ -16502,5 +16502,8 @@
   "Cobrança em real pelo Asaas, porque o país é {pais}.": "Billed in reais through Asaas, because the country is {pais}.",
   "Cobrança em dólar pela Stripe, porque a assinatura ativa é pela Stripe.": "Billed in dollars through Stripe, because the active subscription is with Stripe.",
   "Cobrança em real pelo Asaas, porque a assinatura ativa é pelo Asaas.": "Billed in reais through Asaas, because the active subscription is with Asaas.",
-  "sem preço em dólar": "no dollar price"
+  "sem preço em dólar": "no dollar price",
+  "Escolha o país": "Choose the country",
+  "Escolha o país.": "Choose the country.",
+  "Não foi possível salvar o país agora. Tente novamente.": "Could not save the country right now. Please try again."
 }

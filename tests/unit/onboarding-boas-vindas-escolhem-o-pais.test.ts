@@ -20,7 +20,12 @@ const h = vi.hoisted(() => ({
   patches: [] as Array<{ patch: Record<string, unknown>; extra: Record<string, unknown> | undefined }>,
   auditadas: [] as Array<Record<string, unknown>>,
   rpcs: [] as string[],
-  estado: { country: null as string | null, impedimento: null as string | null },
+  estado: {
+    country: null as string | null,
+    impedimento: null as string | null,
+    onboardedAt: null as string | null,
+    erroNoImpedimento: false,
+  },
 }));
 
 vi.mock("next/navigation", () => ({
@@ -52,17 +57,16 @@ vi.mock("@/lib/supabase/admin", () => ({
         eq: (_c: string, valor: string) => ({
           maybeSingle: async () =>
             tabela === "organizations" && valor === "o1"
-              ? { data: { country: h.estado.country }, error: null }
+              ? { data: { country: h.estado.country, onboarded_at: h.estado.onboardedAt }, error: null }
               : { data: null, error: null },
         }),
       }),
     }),
     rpc: (nome: string) => {
       h.rpcs.push(nome);
+      if (nome !== "fn_billing_impedimento_de_troca_de_gateway") return Promise.resolve({ data: null, error: null });
       return Promise.resolve(
-        nome === "fn_billing_impedimento_de_troca_de_gateway"
-          ? { data: h.estado.impedimento, error: null }
-          : { data: null, error: null },
+        h.estado.erroNoImpedimento ? { data: null, error: { code: "500" } } : { data: h.estado.impedimento, error: null },
       );
     },
   }),
@@ -84,6 +88,7 @@ async function salvar(country?: string) {
     return await acceptWelcome(formulario(country));
   } catch (err) {
     if (err instanceof Error && err.message === "NEXT_REDIRECT:/onboarding") return "redirect";
+    if (err instanceof Error && err.message === "NEXT_REDIRECT:/app/inbox") return "inbox";
     throw err;
   }
 }
@@ -92,7 +97,7 @@ beforeEach(() => {
   h.patches.length = 0;
   h.auditadas.length = 0;
   h.rpcs.length = 0;
-  h.estado = { country: null, impedimento: null };
+  h.estado = { country: null, impedimento: null, onboardedAt: null, erroNoImpedimento: false };
 });
 
 describe("boas-vindas: o país escolhido define país e moeda da empresa", () => {
@@ -131,7 +136,7 @@ describe("boas-vindas: o país escolhido define país e moeda da empresa", () =>
   });
 
   it("o mesmo país (nulo e BR são iguais): não consulta a trava nem regrava país e moeda", async () => {
-    h.estado = { country: null, impedimento: "assinatura_viva" };
+    h.estado = { ...h.estado, country: null, impedimento: "assinatura_viva" };
     expect(await salvar("BR")).toBe("redirect");
     expect(h.patches[0]!.extra).toEqual({ display_name: "Minha Loja", timezone: "America/Sao_Paulo" });
     expect(h.rpcs).toEqual([]);
@@ -141,12 +146,26 @@ describe("boas-vindas: o país escolhido define país e moeda da empresa", () =>
   it.each(["assinatura_viva", "periodo_pago_vigente", "pedido_de_assinatura_aberto"])(
     "%s: a troca é recusada com o código da trava, e nada é gravado",
     async (impedimento) => {
-      h.estado = { country: "US", impedimento };
+      h.estado = { ...h.estado, country: "US", impedimento };
       expect(await salvar("BR")).toEqual({ ok: false, error: "pais_com_assinatura_viva" });
       expect(h.patches).toEqual([]);
       expect(h.auditadas).toEqual([]);
     },
   );
+
+  it("leitura da trava que falha: db_error, e nada é gravado (nunca troca às cegas)", async () => {
+    h.estado = { ...h.estado, country: "US", erroNoImpedimento: true };
+    expect(await salvar("BR")).toMatchObject({ ok: false, error: "db_error" });
+    expect(h.patches).toEqual([]);
+    expect(h.auditadas).toEqual([]);
+  });
+
+  it("empresa já configurada (aba antiga): vai para a caixa de entrada ANTES da trava, sem aviso de país", async () => {
+    h.estado = { ...h.estado, country: "US", impedimento: "assinatura_viva", onboardedAt: "2026-01-01T00:00:00Z" };
+    expect(await salvar("BR")).toBe("inbox");
+    expect(h.rpcs).toEqual([]);
+    expect(h.patches).toEqual([]);
+  });
 
   it("país fora da lista oferecida é recusado pelo Zod, e nada é gravado", async () => {
     const r = await salvar("ZZ");

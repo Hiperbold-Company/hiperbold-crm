@@ -6,8 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { lerRetratoDaInstalacao } from "@/lib/instalacao/retrato";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { contextoDoOnboarding } from "@/lib/onboarding/contexto";
-import { paisNormalizado } from "@/lib/billing/stripe/provedor";
-import { paisesOferecidos } from "@/lib/legal/perfil-do-pais";
+import { paisInicialDoOnboarding } from "@/lib/onboarding/pais-inicial";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +24,9 @@ export default async function WelcomePage() {
   const marca = await marcaDaSaida(null);
 
   // O palpite de país é o que o cadastro gravou na empresa (`perfilDaEmpresaNova`: fuso do
-  // navegador ou região do idioma); vazio é Brasil. Fora da lista oferecida, cai no Brasil.
-  const palpite = paisNormalizado(activeOrg.country);
-  const paisInicial = paisesOferecidos().some((p) => p.codigo === palpite) ? palpite : "BR";
+  // navegador ou região do idioma); vazio é Brasil. Fora da lista oferecida, o campo fica sem
+  // seleção e a pessoa precisa escolher.
+  const paisInicial = paisInicialDoOnboarding(activeOrg.country);
 
   const supabase = await createClient();
   const retrato = await lerRetratoDaInstalacao({ supabase, orgId: activeOrg.orgId });

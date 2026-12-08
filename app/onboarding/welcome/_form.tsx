@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
-import { paisesOferecidos } from "@/lib/legal/perfil-do-pais";
+import { SeletorDePais } from "@/app/onboarding/_components/SeletorDePais";
 import { FUSO_PADRAO, FUSOS_DO_ONBOARDING } from "@/lib/tempo/fusos";
 import { fusoDoNavegador } from "@/lib/tempo/fuso-do-navegador";
 
@@ -29,7 +29,7 @@ export function WelcomeForm({
 }: {
   defaultOrgName: string;
   orgId: string;
-  /** O país com que a empresa nasceu (palpite do cadastro); vazio é Brasil. */
+  /** O país com que a empresa nasceu (palpite do cadastro). Vazio: fora da lista, a pessoa escolhe. */
   paisInicial: string;
 }) {
   const t = useT();
@@ -59,6 +59,10 @@ export function WelcomeForm({
       action={(formData) => {
         if (!accepted) {
           toast.error(t("Aceite os termos para continuar."));
+          return;
+        }
+        if (!country) {
+          toast.error(t("Escolha o país."));
           return;
         }
         startTransition(async () => {
@@ -117,22 +121,9 @@ export function WelcomeForm({
         cadastro. Perguntar aqui, antes do passo do plano, é o que evita a
         empresa americana ver o preço em real.
       */}
-      <div className="space-y-2">
-        <Label htmlFor="country">{t("País")}</Label>
-        <Select value={country} onValueChange={setCountry}>
-          <SelectTrigger id="country">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {paisesOferecidos().map((pais) => (
-              <SelectItem key={pais.codigo} value={pais.codigo}>
-                {pais.nome}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div>
+        <SeletorDePais valor={country} aoMudar={setCountry} />
         <input type="hidden" name="country" value={country} />
-        <p className="text-xs text-muted-foreground">{t("Define a moeda da sua assinatura.")}</p>
       </div>
 
       <div className="space-y-2">
@@ -180,7 +171,7 @@ export function WelcomeForm({
       </label>
 
       <div className="flex sm:justify-end">
-        <Button type="submit" disabled={pending || !accepted} className="w-full sm:w-auto">
+        <Button type="submit" disabled={pending || !accepted || !country} className="w-full sm:w-auto">
           {pending ? t("Salvando...") : t("Continuar")}
         </Button>
       </div>

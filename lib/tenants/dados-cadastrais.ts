@@ -1,11 +1,13 @@
 /**
- * Os DADOS CADASTRAIS da organização — uma gravação só para as duas portas que
- * os editam: a tela de Configurações do próprio tenant (`updateTenant`) e a de
- * gestão de tenants do admin da plataforma (`PATCH /api/v1/admin/tenants/[id]`).
+ * Os DADOS CADASTRAIS da organização gravados pela gestão de tenants do admin da
+ * plataforma (`PATCH /api/v1/admin/tenants/[id]`). A tela de Configurações do
+ * próprio tenant (`updateTenant`), a rota `PATCH /api/v1/settings/organizacao` e
+ * o MCP gravam por `atualizarDadosDaEmpresa` (`lib/organizacao/configuracao.ts`);
+ * as duas gravações dividem as mesmas regras: o país com perfil revisado e a
+ * trava de troca de país (`recusaDaTrocaDePais`, exportada de lá).
  *
- * Duas portas com duas cópias da regra divergiriam na primeira mudança — e a
- * regra aqui não é trivial: o país só entra se tiver PERFIL REVISADO (issue
- * #1033), porque é ele que decide qual lei o PDF de acesso do titular cita.
+ * O país só entra se tiver PERFIL REVISADO (issue #1033), porque é ele que
+ * decide qual lei o PDF de acesso do titular cita.
  *
  * A escrita vai pelo service role porque a única policy de escrita de
  * `organizations` é a do admin da plataforma (ver o comentário em
