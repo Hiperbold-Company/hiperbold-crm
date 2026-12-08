@@ -74,7 +74,9 @@ function mensagem(
 
 function fechar(org = ORG_A): string[] {
   const out = sql(
-    `select demanda_fechada from public.fn_demanda_fechar_respondidas_sem_retorno(24, 200, '${org}');`,
+    `select f->>'demanda_id'
+       from jsonb_array_elements(
+         public.fn_demanda_fechar_respondidas_sem_retorno(24, 200, '${org}')->'fechadas') f;`,
   );
   return out === "" ? [] : out.split("\n");
 }
@@ -102,6 +104,11 @@ const casos = {
   respostaDaIA: ids(10),
   reacaoDoCliente: ids(11),
   outraOrg: ids(12),
+  compromissoDatado: ids(13),
+  viaApi: ids(14),
+  passagemAberta: ids(15),
+  duasNaConversa: ids(16),
+  prazoFuturo: ids(17),
 };
 
 beforeAll(() => {
@@ -218,6 +225,55 @@ beforeAll(() => {
   mensagem(casos.reacaoDoCliente, { direction: "outbound", horasAtras: 29, sentVia: "user" });
   mensagem(casos.reacaoDoCliente, { direction: "inbound", horasAtras: 3, type: "reaction" });
 
+  // 13. A equipe marcou próximo passo com data futura → espera, fica.
+  preparaCaso(13);
+  mensagem(casos.compromissoDatado, { direction: "inbound", horasAtras: 30 });
+  mensagem(casos.compromissoDatado, { direction: "outbound", horasAtras: 28, sentVia: "user" });
+  sql(`update public.demandas set proximo_passo = 'Ligar de volta', proximo_passo_em = now() + interval '2 days'
+        where contact_id = '${casos.compromissoDatado.contato}';`);
+
+  // 14. Mensagem que outro sistema mandou pela API da UAZAPI (via_api) não é
+  //     resposta da equipe → fica.
+  preparaCaso(14);
+  mensagem(casos.viaApi, { direction: "inbound", horasAtras: 30 });
+  mensagem(casos.viaApi, {
+    direction: "outbound",
+    horasAtras: 28,
+    sentVia: "external_device",
+    metadata: { via_api: true },
+  });
+
+  // 15. A última resposta foi da IA e há passagem para pessoa aberta na
+  //     conversa (agent_cases awaiting_human) → a pessoa ainda não atendeu, fica.
+  preparaCaso(15);
+  mensagem(casos.passagemAberta, { direction: "inbound", horasAtras: 30 });
+  mensagem(casos.passagemAberta, { direction: "outbound", horasAtras: 29, sentVia: "ai" });
+  sql(`insert into public.agent_cases (organization_id, conversation_id, status, title, summary, blocker)
+         values ('${ORG_A}', '${casos.passagemAberta.conversa}', 'awaiting_human', 'Pediu atendente', 'resumo', 'bloqueio');`);
+
+  // 16. Duas demandas abertas na MESMA conversa: uma aberta à mão antes (sem
+  //     recebida dela) e a de entrada. A resposta fecha a de entrada; a aberta à
+  //     mão não fecha junto, porque a recebida é carimbada com a outra demanda.
+  preparaCaso(16);
+  sql(`
+    with d as (
+      insert into public.demandas (organization_id, contact_id, aberta_em, origem, estado, dono_kind)
+        values ('${ORG_A}', '${casos.duasNaConversa.contato}', now() - interval '40 hours', 'manual', 'aberta', 'ia')
+        returning id
+    )
+    insert into public.demanda_conversas (organization_id, demanda_id, conversation_id, service_revision)
+      select '${ORG_A}', d.id, '${casos.duasNaConversa.conversa}', 1 from d;
+  `);
+  mensagem(casos.duasNaConversa, { direction: "inbound", horasAtras: 30 });
+  mensagem(casos.duasNaConversa, { direction: "outbound", horasAtras: 28, sentVia: "user" });
+
+  // 17. prazo_em no futuro → espera, fica.
+  preparaCaso(17);
+  mensagem(casos.prazoFuturo, { direction: "inbound", horasAtras: 30 });
+  mensagem(casos.prazoFuturo, { direction: "outbound", horasAtras: 28, sentVia: "user" });
+  sql(`update public.demandas set prazo_em = now() + interval '1 day'
+        where contact_id = '${casos.prazoFuturo.contato}';`);
+
   // 12. Outra organização, mesmo quadro do caso 1.
   preparaCaso(12, ORG_B, SESSION_B);
   mensagem(casos.outraOrg, { direction: "inbound", horasAtras: 26 }, ORG_B, SESSION_B);
@@ -237,6 +293,8 @@ describe("a demanda respondida fecha sozinha depois de 24 h sem o cliente escrev
     const fechadas = fechar(ORG_A);
     const esperadas = [casos.respondida25h, casos.campanhaDepois, casos.respostaDaIA, casos.reacaoDoCliente]
       .map((c) => demandas(c.contato)[0]!.id)
+      // No caso 16 a que fecha é a de ENTRADA, a segunda por aberta_em.
+      .concat([demandas(casos.duasNaConversa.contato)[1]!.id])
       .sort();
     expect([...fechadas].sort()).toEqual(esperadas);
   });
@@ -262,6 +320,11 @@ describe("a demanda respondida fecha sozinha depois de 24 h sem o cliente escrev
     ["6 — resposta que falhou", () => casos.respostaFalhou],
     ["7 — cliente voltou em outra conversa da demanda", () => casos.segundaConversa],
     ["9 — envio do motor de automação", () => casos.motorDeAutomacao],
+    ["13 — próximo passo com data futura", () => casos.compromissoDatado],
+    ["14 — envio de outro sistema pela API (via_api)", () => casos.viaApi],
+    ["15 — resposta da IA com passagem para pessoa aberta", () => casos.passagemAberta],
+    ["16 — a aberta à mão ao lado da de entrada", () => casos.duasNaConversa],
+    ["17 — prazo no futuro", () => casos.prazoFuturo],
   ])("caso %s: continua aberta", (_nome, caso) => {
     // A primeira por aberta_em é a demanda do caso (no 7, a original).
     const [original] = demandas(caso().contato);
