@@ -1276,6 +1276,22 @@ export async function createLeadHandler(
 // update
 // ---------------------------------------------------------------------------
 
+/**
+ * A diferença de etiquetas aplicada à lista do PRÓPRIO negócio (negócio sem
+ * contato): tira as pedidas (sem caixa e sem espaço nas pontas) e acrescenta,
+ * normalizadas, as que ele ainda não tem. O resto da lista fica como estava.
+ */
+export function aplicarDiferencaDeEtiquetas(
+  atuais: readonly string[],
+  adicionar: readonly string[],
+  remover: readonly string[],
+): string[] {
+  const tirar = normalizarTags(remover);
+  const ficam = atuais.filter((t) => !tirar.includes(normalizarTag(t)));
+  const presentes = ficam.map(normalizarTag);
+  return [...ficam, ...normalizarTags(adicionar).filter((t) => !presentes.includes(t) && !tirar.includes(t))];
+}
+
 export async function updateLeadHandler(
   supabase: SB,
   ctx: HandlerCtx,
@@ -1442,10 +1458,30 @@ export async function updateLeadHandler(
   const tagsDoNegocioCruas = Array.isArray(existing.tags) ? (existing.tags as string[]) : [];
   const ligouContatoAgora = !existing.contact_id && !!contatoEfetivo;
   const trocouDeContato = !!contatoEfetivo && contatoEfetivo !== existing.contact_id;
+  // A DIFERENÇA (`tags_adicionar` / `tags_remover`), que o editor da tela do
+  // negócio manda: só o que pôr e o que tirar — nunca tira do contato o que a
+  // tela não citou. Negócio sem contato: vira a lista do próprio negócio.
+  const temDiferenca = input.tags_adicionar !== undefined || input.tags_remover !== undefined;
+  if (temDiferenca && input.tags !== undefined) {
+    throw new ApiError(
+      422,
+      "validation_failed",
+      undefined,
+      ctx.requestId,
+      traduzir(
+        "Mande a lista inteira de etiquetas ou só o que pôr e o que tirar, não as duas coisas.",
+        ctx.idioma ?? "pt-BR",
+      ),
+    );
+  }
+  const tagsPedidas =
+    temDiferenca && !contatoEfetivo
+      ? aplicarDiferencaDeEtiquetas(tagsDoNegocioCruas, input.tags_adicionar ?? [], input.tags_remover ?? [])
+      : input.tags;
   let planoDoContato: { adicionar: string[]; remover: string[] } | null = null;
   if (!contatoEfetivo) {
-    if (input.tags !== undefined) patch.tags = input.tags;
-  } else if (input.tags !== undefined || ligouContatoAgora) {
+    if (tagsPedidas !== undefined) patch.tags = tagsPedidas;
+  } else if (input.tags !== undefined || temDiferenca || ligouContatoAgora) {
     const { data: contatoDasTags, error: contatoTagsErr } = await supabase
       .from("contacts")
       .select("tags")
@@ -1462,8 +1498,18 @@ export async function updateLeadHandler(
     let adicionar: string[];
     let remover: string[];
     if (trocouDeContato) {
-      adicionar = normalizarTags(input.tags ?? (ligouContatoAgora ? tagsDoNegocioCruas : []));
+      adicionar = normalizarTags(
+        temDiferenca
+          ? [...(ligouContatoAgora ? tagsDoNegocioCruas : []), ...(input.tags_adicionar ?? [])]
+          : (input.tags ?? (ligouContatoAgora ? tagsDoNegocioCruas : [])),
+      );
       remover = [];
+    } else if (temDiferenca) {
+      // Acrescenta só o que a lista EFETIVA (contato + negócio) não tem; tira
+      // do contato só o que foi pedido e ele tem.
+      const efetivas = normalizarTags([...doContato, ...tagsDoNegocioCruas]);
+      adicionar = normalizarTags(input.tags_adicionar ?? []).filter((t) => !efetivas.includes(t));
+      remover = normalizarTags(input.tags_remover ?? []).filter((t) => contatoNormalizado.includes(t));
     } else {
       ({ adicionar, remover } = planoDaListaInteira({
         pedidas: input.tags ?? [],
@@ -1474,7 +1520,7 @@ export async function updateLeadHandler(
     const novasNoContato = adicionar.filter((t) => !contatoNormalizado.includes(t));
     const contatoDepois = [...contatoNormalizado.filter((t) => !remover.includes(t)), ...novasNoContato];
     const excedente = contatoDepois.slice(TETO_DE_ETIQUETAS_DO_CONTATO);
-    if (excedente.length > 0 && input.tags !== undefined) {
+    if (excedente.length > 0 && (input.tags !== undefined || temDiferenca)) {
       throw new ApiError(
         422,
         "validation_failed",
@@ -1512,7 +1558,7 @@ export async function updateLeadHandler(
   // O filtro entra AQUI TAMBÉM, e não só no SELECT acima: entre ler e escrever
   // há uma janela, e defesa que depende de uma leitura anterior é defesa que
   // some quando alguém reordena o código.
-  const tagServiceOrigin = input.tags !== undefined || planoDoContato
+  const tagServiceOrigin = tagsPedidas !== undefined || planoDoContato
     ? ctx.serviceOrigin ?? await observeServiceOrigin(createAdminClient(), ctx.organization_id, contatoEfetivo)
     : null;
   await guardServiceEffect();
@@ -1706,16 +1752,16 @@ export async function updateLeadHandler(
 
   // Negócio SEM contato: o evento de sempre. Com contato, o par de eventos saiu
   // de `alterarEtiquetasDoContato`, acima.
-  if (input.tags !== undefined && !contatoEfetivo) {
+  if (tagsPedidas !== undefined && !contatoEfetivo) {
     const prevTags: string[] = (existing as { tags?: string[] }).tags ?? [];
-    const addedTags = input.tags.filter((t) => !prevTags.includes(t));
+    const addedTags = tagsPedidas.filter((t) => !prevTags.includes(t));
     if (addedTags.length) {
       await createAdminClient()
         .rpc("emit_event", {
           p_event_type: "lead.tag_added",
           p_entity_kind: "crm_lead",
           p_entity_id: leadId,
-          p_payload: { added_tags: addedTags, tags: input.tags, service_origin: tagServiceOrigin },
+          p_payload: { added_tags: addedTags, tags: tagsPedidas, service_origin: tagServiceOrigin },
           p_metadata: { request_id: ctx.requestId, ...a.metadataActor },
           p_organization_id: existing.organization_id,
         })

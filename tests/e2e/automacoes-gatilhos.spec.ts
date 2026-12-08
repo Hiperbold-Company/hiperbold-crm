@@ -462,9 +462,6 @@ test.describe("Automações — gatilhos e uma automação iniciando outra", () 
       await abrirNo(page, "n1");
       await page.getByTestId("gatilho-0-tipo").selectOption("tag_added");
       await expect(page.getByTestId("gatilho-0-alvo")).toHaveValue("lead");
-      // A etiqueta posta pela ficha do negócio com contato vai para o CONTATO
-      // (`contact.tag_added`): o gatilho escuta o contato.
-      await page.getByTestId("gatilho-0-alvo").selectOption("contact");
       await page.getByTestId("gatilho-0-tag").fill("visita");
       await page.getByTestId("gatilho-0-tag").press("Enter");
       await expect(page.getByTestId("gatilho-0-tag-chip-0")).toContainText("visita");
@@ -487,7 +484,8 @@ test.describe("Automações — gatilhos e uma automação iniciando outra", () 
       await publicar(page);
 
       // A tag entra pela ficha do negócio, como um atendente faria. O negócio tem
-      // contato: a etiqueta mora no CONTATO (o editor grava no contato na hora).
+      // contato: a etiqueta mora no CONTATO, mas a escrita vai pela rota do
+      // NEGÓCIO (diferença) e emite `lead.tag_added` — o gatilho de NEGÓCIO dispara.
       await page.goto(`/app/leads/${leadDaAna}`);
       const campoDaTag = page.getByRole("textbox", { name: "Adicionar tag ao contato" });
       await expect(campoDaTag).toBeVisible({ timeout: PRAZO });

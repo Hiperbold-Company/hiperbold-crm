@@ -483,3 +483,73 @@ describe("POST /api/v1/leads/bulk — tag agrupada por contato", () => {
     expect(doNegocio.filter((e) => e.entity_id === LEAD_SEM_CONTATO)).toHaveLength(1);
   });
 });
+
+describe("PATCH /api/v1/leads/{id} com a DIFERENÇA (tags_adicionar / tags_remover) — o editor da tela do negócio", () => {
+  it("negócio com contato: acrescenta no contato e emite o par — o gatilho 'Tag adicionada › Negócio' recebe lead.tag_added", async () => {
+    const b = montar({ tagsDoContato: ["vip", "cliente"] });
+    await updateLeadHandler(b.cliente as never, ctx, LEAD, { tags_adicionar: ["Visita"], tags_remover: [] });
+    // Nada do contato que a tela não citou sai.
+    expect(contatoDe(b)).toEqual(["vip", "cliente", "visita"]);
+    expect(eventosDo(b, "lead.tag_added")).toHaveLength(1);
+    expect(eventosDo(b, "lead.tag_added")[0]).toMatchObject({ entity_id: LEAD, payload: { added_tags: ["visita"] } });
+    expect(eventosDo(b, "contact.tag_added")[0]!.metadata.par_lead_id).toBe(LEAD);
+    expect(b.escritas.filter((e) => e.tabela === "crm_leads").some((e) => "tags" in e.valores)).toBe(false);
+  });
+
+  it("tirar: só a pedida sai do contato, sem evento", async () => {
+    const b = montar({ tagsDoContato: ["vip", "fica"] });
+    await updateLeadHandler(b.cliente as never, ctx, LEAD, { tags_remover: ["VIP"] });
+    expect(contatoDe(b)).toEqual(["fica"]);
+    expect(b.eventos.filter((e) => e.type.endsWith("tag_added"))).toHaveLength(0);
+  });
+
+  it("etiqueta que a lista EFETIVA já tem (na coluna do negócio) não é reacrescentada nem dispara", async () => {
+    const b = montar({ tagsDoContato: [], leads: [lead(LEAD, { tags: ["Antiga"] })] });
+    await updateLeadHandler(b.cliente as never, ctx, LEAD, { tags_adicionar: ["antiga"] });
+    expect(contatoDe(b)).toEqual([]);
+    expect(b.eventos.filter((e) => e.type.endsWith("tag_added"))).toHaveLength(0);
+  });
+
+  it("passar de 20 no contato: 422 e nada gravado", async () => {
+    const vinte = Array.from({ length: 20 }, (_, i) => `t${i}`);
+    const b = montar({ tagsDoContato: vinte });
+    await expect(updateLeadHandler(b.cliente as never, ctx, LEAD, { tags_adicionar: ["mais"] })).rejects.toMatchObject({
+      status: 422,
+    });
+    expect(contatoDe(b)).toEqual(vinte);
+  });
+
+  it("lista inteira E diferença na mesma chamada: 422", async () => {
+    const b = montar();
+    await expect(
+      updateLeadHandler(b.cliente as never, ctx, LEAD, { tags: ["a"], tags_adicionar: ["b"] }),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(b.escritas).toHaveLength(0);
+  });
+
+  it("negócio SEM contato: a diferença vira a lista do próprio negócio, com o lead.tag_added de sempre", async () => {
+    const b = montar({ leads: [lead(LEAD_SEM_CONTATO, { contact_id: null, tags: ["Velha", "Sai"] })] });
+    await updateLeadHandler(b.cliente as never, ctx, LEAD_SEM_CONTATO, { tags_adicionar: ["Nova"], tags_remover: ["sai"] });
+    expect(leadDe(b, LEAD_SEM_CONTATO).tags).toEqual(["Velha", "nova"]);
+    expect(eventosDo(b, "lead.tag_added")).toHaveLength(1);
+    expect(eventosDo(b, "lead.tag_added")[0]!.payload.added_tags).toEqual(["nova"]);
+  });
+
+  it("a rota aceita os dois campos no corpo (schema do PATCH)", async () => {
+    const { updateLeadSchema } = await import("@/lib/schemas/leads");
+    expect(updateLeadSchema.parse({ tags_adicionar: ["x"], tags_remover: ["y"] })).toEqual({
+      tags_adicionar: ["x"],
+      tags_remover: ["y"],
+    });
+  });
+});
+
+describe("aplicarDiferencaDeEtiquetas — negócio sem contato", () => {
+  it("tira sem caixa, acrescenta normalizada só o que falta, e o resto fica como estava", async () => {
+    const { aplicarDiferencaDeEtiquetas } = await import("@/app/api/v1/leads/_handler");
+    expect(aplicarDiferencaDeEtiquetas(["Novo Paciente", "VIP"], ["vip", "Retorno"], ["novo paciente"])).toEqual([
+      "VIP",
+      "retorno",
+    ]);
+  });
+});

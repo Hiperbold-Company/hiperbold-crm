@@ -10,12 +10,15 @@ import type { Lead } from "@/lib/types/leads";
  * PESSOA).
  *
  * - Negócio COM contato e com as etiquetas do contato em mãos (o quadro manda
- *   `contact_tags`): edita o CONTATO, por `PATCH /api/v1/contacts/{id}`, partindo
- *   das etiquetas do contato — nunca da lista efetiva, que levaria as do negócio
- *   para dentro do contato. O quadro do funil é relido depois.
+ *   `contact_tags`): edita as etiquetas do CONTATO partindo delas — nunca da
+ *   lista efetiva, que levaria as do negócio para dentro do contato —, mas grava
+ *   pela rota do NEGÓCIO (`PATCH /api/v1/leads/{id}` com `tags_adicionar` /
+ *   `tags_remover`): a escrita emite o par `lead.tag_added` + `contact.tag_added`
+ *   (as automações "Tag adicionada › Negócio" disparam) e passa pelas guardas da
+ *   rota do negócio. O quadro do funil é relido depois.
  * - Negócio COM contato mas sem `contact_tags` (veio de fora do quadro): LÊ o
  *   contato (`GET /api/v1/contacts/{id}`) e só então edita o CONTATO partindo
- *   das etiquetas dele. Nunca manda uma lista inteira pelo negócio: uma tela que
+ *   das etiquetas dele (a escrita é a mesma diferença). Nunca manda uma lista inteira pelo negócio: uma tela que
  *   entregasse a coluna crua em `tags` (a Lista do funil fazia isso) apagaria as
  *   etiquetas do contato no primeiro clique. Enquanto o contato não chega, o
  *   editor não aparece.
@@ -35,10 +38,11 @@ export function EditorDeEtiquetasDoNegocio({
     // A leitura do contato (react-query) só existe quando o quadro não mandou
     // `contact_tags`: o caso comum não monta consulta nenhuma.
     if (!Array.isArray(lead.contact_tags)) {
-      return <EditorQueLeOContato contactId={lead.contact_id} pipelineId={pipelineId} orgId={orgId} />;
+      return <EditorQueLeOContato leadId={lead.id} contactId={lead.contact_id} pipelineId={pipelineId} orgId={orgId} />;
     }
     return (
       <EditorDasTagsDoContato
+        leadId={lead.id}
         contactId={lead.contact_id}
         pipelineId={pipelineId}
         orgId={orgId}
@@ -61,11 +65,13 @@ export function EditorDeEtiquetasDoNegocio({
 }
 
 function EditorDasTagsDoContato({
+  leadId,
   contactId,
   pipelineId,
   orgId,
   tags,
 }: {
+  leadId: string;
   contactId: string;
   pipelineId: string;
   orgId: string;
@@ -75,16 +81,39 @@ function EditorDasTagsDoContato({
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium">{t("Tags do contato")}</p>
-      {tags ? <ContactTagsEditor entityId={contactId} pipelineId={pipelineId} orgId={orgId} tags={tags} /> : null}
+      {tags ? (
+        // As etiquetas são as do CONTATO, mas a escrita vai pela rota do NEGÓCIO
+        // (diferença): o par lead.tag_added + contact.tag_added sai, e as
+        // automações "Tag adicionada › Negócio" disparam.
+        <ContactTagsEditor
+          entityType="contato_do_negocio"
+          leadId={leadId}
+          entityId={contactId}
+          pipelineId={pipelineId}
+          orgId={orgId}
+          tags={tags}
+        />
+      ) : null}
     </div>
   );
 }
 
 /** Negócio com contato sem `contact_tags` em mãos: lê o contato e só então edita (enquanto não chega, nada). */
-function EditorQueLeOContato({ contactId, pipelineId, orgId }: { contactId: string; pipelineId: string; orgId: string }) {
+function EditorQueLeOContato({
+  leadId,
+  contactId,
+  pipelineId,
+  orgId,
+}: {
+  leadId: string;
+  contactId: string;
+  pipelineId: string;
+  orgId: string;
+}) {
   const contato = useContact(contactId);
   return (
     <EditorDasTagsDoContato
+      leadId={leadId}
       contactId={contactId}
       pipelineId={pipelineId}
       orgId={orgId}
