@@ -34,7 +34,6 @@ vi.mock("@/lib/audit", () => ({
     h.auditadas.push(e);
   }),
 }));
-vi.mock("@/lib/auth/cache-curto", () => ({ invalidarOrg: vi.fn() }));
 vi.mock("@/app/actions/onboarding/_shared", () => ({
   OnboardingError: class OnboardingError extends Error {
     code = "db_error";
