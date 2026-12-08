@@ -144,6 +144,7 @@ export function criarAvisosDeCobrancaStripeSobre(
         .select(COLUNAS_DO_PAGAMENTO)
         .eq("organization_id", organizationId)
         .is("estorna_pagamento_id", null)
+        .order("created_at", { ascending: false })
         .limit(50) as never,
     );
   /** Pedido de assinatura pago no Asaas (histórico de quem migrou): quem já pagou um dia não é cliente novo. */
@@ -305,7 +306,7 @@ export function criarAvisosDeCobrancaStripeSobre(
         logger.warn("[email-de-cobranca] o gatilho da Stripe falhou", {
           organization_id: e.organizationId,
           evento: e.tipo,
-          motivo: erro instanceof Error ? erro.message.slice(0, 120) : "erro",
+          motivo: erro instanceof Error ? erro.message.replace(/\S+@\S+/g, "***").slice(0, 120) : "erro",
         });
       }
     },
