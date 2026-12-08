@@ -27,7 +27,7 @@ import { objetoComTeto, tagsDeLeadComTeto } from "@/lib/schemas/tetos";
 import { conferirCamposPersonalizados } from "../conferencia-de-campos";
 import { proporCamposDoNegocio } from "@/lib/leads/proposta-de-campos-por-documento";
 import { audit } from "@/lib/audit";
-import { avisosDaRegua, separarListaDaIa, sugerirEtiquetasDaIa } from "@/lib/tags/aplicar-etiquetas";
+import { aplicarEtiquetas, avisosDaRegua, separarListaDaIa, sugerirEtiquetasDaIa } from "@/lib/tags/aplicar-etiquetas";
 import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { resolveUserNames } from "./_users";
@@ -553,7 +553,8 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
   description:
     "Atualiza campos editáveis de um lead. Stage transitions são via crm_move_lead_stage; status é gerenciado por triggers. " +
     "Etiquetas (`tags`, lista inteira) de agente de IA seguem a régua do crm_manage_tags: as acrescentadas não marcadas ia_aplica viram sugestão. " +
-    "Em negócio com contato, a lista do agente de IA só acrescenta (as etiquetas moram no contato); para tirar uma etiqueta, use crm_manage_tags com remove.",
+    "Em negócio com contato, a lista do agente de IA só acrescenta (as etiquetas moram no contato); para tirar uma etiqueta, use crm_manage_tags com remove " +
+    "(o agente de IA só tira as marcadas ia_aplica).",
   inputSchema: updateInputShape,
   category: "write",
   requiresRole: "agent",
@@ -577,7 +578,14 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
     // lista EFETIVA (contato + negócio), e a lista da IA só ACRESCENTA. O PATCH
     // compara com a efetiva e tiraria do contato tudo o que a IA não repetiu —
     // inclusive o que ela nunca viu. Para tirar, `crm_manage_tags` com `remove`.
+    //
+    // Escrita (B3): a lista NÃO passa pelo handler, que a compararia com a
+    // efetiva. Sai de `parsed` e vai, depois do handler, por `aplicarEtiquetas`
+    // como `adicionar` — o módulo do contato acrescenta só o que falta, com o
+    // teto, o audit e a timeline da IA. Contato trocado nesta chamada: o
+    // handler já só acrescenta, e a lista segue por ele.
     let regua: Awaited<ReturnType<typeof separarListaDaIa>> | null = null;
+    let acrescentarNoContato: string[] | null = null;
     if (ctx.actor.type === "ai_agent" && parsed.tags !== undefined) {
       const { data: atual, error: atualErr } = await ctx.supabase
         .from("crm_leads")
@@ -597,24 +605,46 @@ export const crmUpdateLead: McpToolDefinition<typeof updateInputShape> = {
             .eq("organization_id", ctx.organizationId)
             .maybeSingle();
           if (contatoErr) throw new Error(contatoErr.message);
-          efetivas = etiquetasEfetivas((contato as { tags?: string[] | null } | null)?.tags ?? null, linha.tags ?? []);
+          // Contato que não se lê nesta organização: o negócio segue como sem
+          // contato (o mesmo critério de `alterarEtiquetasPeloNegocio`).
+          if (contato) {
+            efetivas = etiquetasEfetivas((contato as { tags?: string[] | null }).tags ?? null, linha.tags ?? []);
+          }
         }
         regua = await separarListaDaIa(ctx.supabase, ctx.organizationId, parsed.tags, efetivas ?? linha.tags ?? []);
-        parsed.tags = efetivas ? normalizarTags([...efetivas, ...regua.lista]) : regua.lista;
+        const mesmoContato = parsed.contact_id === undefined || parsed.contact_id === linha.contact_id;
+        if (efetivas && mesmoContato) {
+          acrescentarNoContato = normalizarTags(regua.lista);
+          delete parsed.tags;
+        } else {
+          parsed.tags = efetivas ? normalizarTags([...efetivas, ...regua.lista]) : regua.lista;
+        }
       }
     }
-    const lead = await updateLeadHandler(
-      ctx.supabase,
-      {
-        organization_id: ctx.organizationId,
-        actor: ctx.actor,
+    const corpo = conferencia.custom_fields === undefined ? parsed : { ...parsed, custom_fields: conferencia.custom_fields };
+    const handlerCtx = { organization_id: ctx.organizationId, actor: ctx.actor, requestId: ctx.requestId };
+    // Chamada só de etiquetas: sem campo nenhum, o handler não é chamado (não
+    // há edição a auditar); a leitura devolve o negócio.
+    const soEtiquetas = acrescentarNoContato !== null && Object.values(corpo).every((v) => v === undefined);
+    let lead = soEtiquetas
+      ? await getLeadHandler(ctx.supabase, handlerCtx, lead_id)
+      : await updateLeadHandler(ctx.supabase, handlerCtx, lead_id, corpo);
+    if (acrescentarNoContato !== null && acrescentarNoContato.length > 0) {
+      const { tags } = await aplicarEtiquetas({
+        supabase: ctx.supabase,
+        organizationId: ctx.organizationId,
         requestId: ctx.requestId,
-      },
-      lead_id,
-      conferencia.custom_fields === undefined
-        ? parsed
-        : { ...parsed, custom_fields: conferencia.custom_fields },
-    );
+        actor: ctx.actor,
+        apiTokenId: ctx.apiTokenId,
+        alvo: "lead",
+        alvoId: lead_id,
+        adicionar: acrescentarNoContato,
+        remover: [],
+        via: "mcp",
+      });
+      // A resposta mostra a lista EFETIVA depois da escrita.
+      lead = { ...lead, tags };
+    }
     const etiquetas = await concluirReguaDoLead(ctx, lead_id, regua);
     return {
       lead: await recortarLeadDoMcp(ctx, lead),

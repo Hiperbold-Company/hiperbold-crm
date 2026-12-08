@@ -17,6 +17,9 @@ const estado = vi.hoisted(() => ({
   editarContato: vi.fn(),
 }));
 
+// O editor de etiquetas de negócio com contato lê o contato (react-query) quando
+// o negócio não traz `contact_tags`; aqui o assunto é outro.
+vi.mock("@/hooks/contacts/useContact", () => ({ useContact: () => ({ data: undefined }) }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useActiveOrg: () => ({ currency: estado.moeda, country: "BR", orgId: "org-1" }),
   // A ficha do negócio pergunta se pode editar produtos; aqui se mede só o campo de moeda.

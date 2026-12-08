@@ -35,6 +35,8 @@ interface Captures {
   rpcResult: { data: unknown; error: unknown };
   /** Resultados de rpc consumidos EM ORDEM (simula corrida); fallback rpcResult. */
   rpcResults?: Array<{ data: unknown; error: unknown }>;
+  /** Resposta por nome de rpc (antes da fila e do fallback). */
+  rpcPorNome?: Record<string, (args: Record<string, unknown>) => { data: unknown; error: unknown }>;
 }
 
 function makeSupabase(resolve: Resolver, cap: Captures) {
@@ -71,6 +73,8 @@ function makeSupabase(resolve: Resolver, cap: Captures) {
     from,
     rpc: (fn: string, args: Record<string, unknown>) => {
       cap.rpc.push({ fn, args });
+      const porNome = cap.rpcPorNome?.[fn];
+      if (porNome) return Promise.resolve(porNome(args));
       const next = cap.rpcResults?.shift();
       return Promise.resolve(next ?? cap.rpcResult);
     },
@@ -239,6 +243,35 @@ describe("crm_assign_conversation", () => {
 const ctxDePessoa = (resolve: Resolver, cap: Captures): McpContext =>
   makeCtx(resolve, cap, { type: "user", id: USER_A });
 
+/**
+ * O contato no banco, para a escrita pelo módulo do contato: a leitura
+ * (`maybeSingle` em `contacts`) e as funções da 0682 / 1180 com a semântica do SQL.
+ */
+function contatoNoBanco(id: string, tags: string[]) {
+  const linha = { id, tags: [...tags] };
+  const chave = (t: string) => t.trim().toLowerCase();
+  const rpcPorNome: NonNullable<Captures["rpcPorNome"]> = {
+    fn_contato_adicionar_etiquetas: (args) => {
+      if (args.p_contato !== id) return { data: null, error: null };
+      const adicionadas = (args.p_etiquetas as string[]).filter((t) => !linha.tags.includes(t));
+      linha.tags = [...linha.tags, ...adicionadas];
+      return { data: { tags: linha.tags, adicionadas }, error: null };
+    },
+    fn_contato_remover_etiquetas: (args) => {
+      if (args.p_contato !== id) return { data: null, error: null };
+      const pedidas = (args.p_etiquetas as string[]).map(chave);
+      const removidas = linha.tags.filter((t) => pedidas.includes(chave(t)));
+      linha.tags = linha.tags.filter((t) => !removidas.includes(t));
+      return { data: { tags: linha.tags, removidas }, error: null };
+    },
+  };
+  const resolver: Resolver = (q) =>
+    q.terminal === "maybeSingle" && q.table === "contacts"
+      ? { data: { ...linha, is_anonymized: false }, error: null }
+      : { data: null, error: null };
+  return { linha, rpcPorNome, resolver };
+}
+
 describe("crm_manage_tags", () => {
   const withTags = (table: string, tags: string[] | null): Resolver => (q) =>
     q.terminal === "maybeSingle" && q.table === table
@@ -256,27 +289,34 @@ describe("crm_manage_tags", () => {
     expect(cap.updates).toContainEqual({ table: "conversations", values: { tags: ["b", "vip"] } });
   });
 
-  it("contact: usa tabela contacts", async () => {
-    const cap = makeCap();
+  it("contact: grava no contato pelo módulo do contato (junção atômica, sem lista inteira)", async () => {
+    const c = contatoNoBanco(CONV, []);
+    const cap = makeCap({ rpcPorNome: c.rpcPorNome });
     await crmManageTags.handler(
       { target_kind: "contact", target_id: CONV, add: ["novo"], remove: undefined },
-      ctxDePessoa(withTags("contacts", []), cap),
+      ctxDePessoa(c.resolver, cap),
     );
-    expect(cap.updates).toContainEqual({ table: "contacts", values: { tags: ["novo"] } });
+    expect(cap.rpc).toContainEqual({
+      fn: "fn_contato_adicionar_etiquetas",
+      args: { p_org: ORG, p_contato: CONV, p_etiquetas: ["novo"] },
+    });
+    expect(c.linha.tags).toEqual(["novo"]);
+    expect(cap.updates.filter((u) => u.table === "contacts")).toEqual([]);
   });
 
   // O que já estava gravado pode estar em caixa mista no banco (dado anterior à
   // #1224): sem normalizar o que está lá, `remove: ["vip"]` não alcança o "VIP" e
   // o marcador fica impossível de tirar pela MCP.
   it("contact: remove alcança o marcador gravado em caixa mista", async () => {
-    const cap = makeCap();
+    const c = contatoNoBanco(CONV, ["VIP"]);
+    const cap = makeCap({ rpcPorNome: c.rpcPorNome });
     const res = (await crmManageTags.handler(
       { target_kind: "contact", target_id: CONV, add: undefined, remove: ["vip"] },
-      ctxDePessoa(withTags("contacts", ["VIP"]), cap),
+      ctxDePessoa(c.resolver, cap),
     )) as { tags: string[] };
 
     expect(res.tags).toEqual([]);
-    expect(cap.updates).toContainEqual({ table: "contacts", values: { tags: [] } });
+    expect(c.linha.tags).toEqual([]);
   });
 
   it("tag > 40 chars rejeitada", async () => {
@@ -335,10 +375,11 @@ describe("crm_manage_tags emite tag_added como a tela", () => {
       : { data: null, error: null };
 
   it("contact: tag nova emite contact.tag_added só com as novas, e a origem do atendimento", async () => {
-    const cap = makeCap({ rpcResult: { data: { observado: true }, error: null } });
+    const c = contatoNoBanco(CONTACT, ["antiga"]);
+    const cap = makeCap({ rpcResult: { data: { observado: true }, error: null }, rpcPorNome: c.rpcPorNome });
     await crmManageTags.handler(
       { target_kind: "contact", target_id: CONTACT, add: ["VCA", "antiga"], remove: undefined },
-      ctxDePessoa(linha("contacts", { id: CONTACT, tags: ["antiga"] }), cap),
+      ctxDePessoa(c.resolver, cap),
     );
 
     const [evento, ...resto] = emitidos(cap);
@@ -382,21 +423,24 @@ describe("crm_manage_tags emite tag_added como a tela", () => {
   });
 
   it("tag que o contato já tinha não emite", async () => {
-    const cap = makeCap();
+    const c = contatoNoBanco(CONTACT, ["vca"]);
+    const cap = makeCap({ rpcPorNome: c.rpcPorNome });
     await crmManageTags.handler(
       { target_kind: "contact", target_id: CONTACT, add: ["vca"], remove: undefined },
-      ctxDePessoa(linha("contacts", { id: CONTACT, tags: ["vca"] }), cap),
+      ctxDePessoa(c.resolver, cap),
     );
     expect(emitidos(cap)).toEqual([]);
   });
 
   it("só remover não emite", async () => {
-    const cap = makeCap();
+    const c = contatoNoBanco(CONTACT, ["vca"]);
+    const cap = makeCap({ rpcPorNome: c.rpcPorNome });
     await crmManageTags.handler(
       { target_kind: "contact", target_id: CONTACT, add: undefined, remove: ["vca"] },
-      ctxDePessoa(linha("contacts", { id: CONTACT, tags: ["vca"] }), cap),
+      ctxDePessoa(c.resolver, cap),
     );
     expect(emitidos(cap)).toEqual([]);
+    expect(c.linha.tags).toEqual([]);
   });
 
   it("conversa não tem evento de tag: não emite", async () => {
@@ -409,13 +453,14 @@ describe("crm_manage_tags emite tag_added como a tela", () => {
   });
 
   it("falha ao emitir não desfaz a tag gravada", async () => {
-    const cap = makeCap({ rpcResult: { data: null, error: { message: "fora do ar" } } });
+    const c = contatoNoBanco(CONTACT, []);
+    const cap = makeCap({ rpcResult: { data: null, error: { message: "fora do ar" } }, rpcPorNome: c.rpcPorNome });
     const res = (await crmManageTags.handler(
       { target_kind: "contact", target_id: CONTACT, add: ["vca"], remove: undefined },
-      ctxDePessoa(linha("contacts", { id: CONTACT, tags: [] }), cap),
+      ctxDePessoa(c.resolver, cap),
     )) as { tags: string[] };
     expect(res.tags).toEqual(["vca"]);
-    expect(cap.updates).toContainEqual({ table: "contacts", values: { tags: ["vca"] } });
+    expect(c.linha.tags).toEqual(["vca"]);
   });
 });
 

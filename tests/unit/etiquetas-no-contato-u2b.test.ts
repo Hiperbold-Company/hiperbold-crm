@@ -134,8 +134,12 @@ vi.mock("@/lib/leads/activity-emitter", async (orig) => ({
   emitLeadActivity: vi.fn(async () => ({ ok: true })),
 }));
 
-import { alterarEtiquetasPeloNegocio, adicionarEtiquetasAoContato } from "@/lib/tags/etiquetas-do-contato";
-import { criarExecutorDeEfeitos } from "@/lib/automacoes/efeitos";
+import {
+  alterarEtiquetasPeloNegocio,
+  adicionarEtiquetasAoContato,
+  parDeEventosDeEtiqueta,
+} from "@/lib/tags/etiquetas-do-contato";
+import { criarExecutorDeEfeitos, executarOperacoes, type Contexto } from "@/lib/automacoes/efeitos";
 import { aplicarEtiquetas } from "@/lib/tags/aplicar-etiquetas";
 import { mesclarTagsNoLead } from "@/lib/webhooks/recadastro";
 import { getAction } from "@/lib/automation/actions";
@@ -187,9 +191,10 @@ describe("alterarEtiquetasPeloNegocio — a porta dos escritores", () => {
     expect(doNegocio(b)).toEqual(["Antiga"]);
     expect(escritasNoNegocio(b)).toHaveLength(0);
     // "antiga" (já na coluna do negócio) não volta a disparar "ganhou etiqueta".
+    // O do negócio sai PRIMEIRO (o do contato cede a vez a ele, pelo `par_lead_id`).
     expect(b.eventos.map((e) => [e.type, e.payload.added_tags])).toEqual([
-      ["contact.tag_added", ["quente"]],
       ["lead.tag_added", ["quente"]],
+      ["contact.tag_added", ["quente"]],
     ]);
   });
 
@@ -302,7 +307,7 @@ describe("aplicarEtiquetas (crm_manage_tags e aprovação de sugestão) — alvo
     expect(doNegocio(b)).toEqual(["do-negocio"]);
     expect(escritasNoNegocio(b)).toHaveLength(0);
     expect(r).toEqual({ tags: ["vip", "quente", "do-negocio"], adicionadas: ["quente"] });
-    expect(b.eventos.map((e) => e.type)).toEqual(["contact.tag_added", "lead.tag_added"]);
+    expect(b.eventos.map((e) => e.type)).toEqual(["lead.tag_added", "contact.tag_added"]);
   });
 
   it("com contato: o teto de 20 é medido no CONTATO e recusa antes de gravar", async () => {
@@ -452,5 +457,189 @@ describe("planilha importada não dispara automação nem regra (A3)", () => {
     );
     const r = await runAutomationForEvent(semBanco as never, linha("contact.tag_added", "contact"));
     expect(r).toMatchObject({ status: "skipped", detail: "via_planilha" });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PARTE 2c — correções da auditoria da 2b
+// ---------------------------------------------------------------------------
+
+function contextoDasOperacoes(b: Banco, fatos: Partial<{ contato: string[]; negocio: string[] }> = {}): Contexto {
+  return {
+    admin: b.cliente as never,
+    org: ORG,
+    pointerId: POINTER,
+    enrollmentId: EXECUCAO,
+    chave: "op-1:1",
+    contatoId: CONTATO,
+    fatos: {
+      contato: {
+        id: CONTATO,
+        name: "Maria",
+        email: null,
+        phone_number: null,
+        birthdate: null,
+        // Foto VELHA de propósito: a escrita parte do banco, nunca daqui.
+        tags: fatos.contato ?? [],
+        custom_fields: {},
+      },
+      negocio: {
+        id: LEAD,
+        title: "Negócio",
+        pipeline_id: "funil-1",
+        stage_id: "etapa-1",
+        status: "open",
+        value_cents: null,
+        owner_user_id: null,
+        source: "manual",
+        tags: fatos.negocio ?? [],
+        expected_close_date: null,
+        custom_fields: {},
+      },
+      negocios: [],
+      vars: {},
+    },
+    handler: { organization_id: ORG, actor: { type: "webhook_source", id: POINTER }, requestId: "auto:1" } as never,
+    agora: new Date("2026-12-08T12:00:00Z"),
+  };
+}
+
+describe("H1 — 'Alterar campo' em Negócio › Tags num negócio COM contato nunca tira etiqueta do contato", () => {
+  const op = (o: "set" | "append" | "clear", value?: string) =>
+    ({ target: { scope: "lead", key: "tags" }, op: o, ...(value ? { value } : {}) }) as never;
+
+  it("set ACRESCENTA ao contato as listadas; as do contato que a lista não cita ficam", async () => {
+    const b = montar({ contato: ["vip", "cliente"] });
+    const r = await executarOperacoes(contextoDasOperacoes(b), [op("set", "Quente")]);
+    expect(r.ok).toBe(true);
+    expect(doContato(b)).toEqual(["vip", "cliente", "quente"]);
+    expect(escritasNoNegocio(b)).toHaveLength(0);
+  });
+
+  it("append pelo caminho do bloco HTTP (literal) também só acrescenta", async () => {
+    const b = montar({ contato: ["vip"] });
+    const r = await executarOperacoes(contextoDasOperacoes(b), [op("append", "{{x}}")], true);
+    expect(r.ok).toBe(true);
+    expect(doContato(b)).toEqual(["vip", "{{x}}"]);
+  });
+
+  it("clear limpa só a coluna do negócio (legado); as do contato ficam", async () => {
+    const b = montar({ contato: ["vip"], negocio: ["velha"] });
+    const r = await executarOperacoes(contextoDasOperacoes(b, { negocio: ["velha"] }), [op("clear")]);
+    expect(r.ok).toBe(true);
+    expect(doNegocio(b)).toEqual([]);
+    expect(doContato(b)).toEqual(["vip"]);
+    expect(b.rpcs.some((c) => c.nome === "fn_contato_remover_etiquetas")).toBe(false);
+  });
+
+  it("uma operação inválida mais adiante não deixa a etiqueta gravada pela metade", async () => {
+    const b = montar({ contato: ["vip"] });
+    const r = await executarOperacoes(contextoDasOperacoes(b), [
+      op("set", "quente"),
+      { target: { scope: "var", path: "x" }, op: "set", value: "1" } as never,
+    ]);
+    expect(r.ok).toBe(false);
+    expect(doContato(b)).toEqual(["vip"]);
+  });
+});
+
+describe("Contato › Tags e o bloco de tags com alvo contato: delta contra o banco (M-a)", () => {
+  it("set em Contato › Tags substitui contra o BANCO, não contra a foto velha dos fatos", async () => {
+    const b = montar({ contato: ["a", "b"] });
+    const r = await executarOperacoes(contextoDasOperacoes(b, { contato: ["a"] }), [
+      { target: { scope: "contact", key: "tags" }, op: "set", value: "b, c" } as never,
+    ]);
+    expect(r.ok).toBe(true);
+    expect(doContato(b)).toEqual(["b", "c"]);
+  });
+
+  it("bloco [add_tags negócio 'x', add_tags contato 'y']: o contato termina com x E y", async () => {
+    const b = montar({ contato: ["vip"] });
+    const executor = criarExecutorDeEfeitos(b.cliente as never, { podeProduzir: async () => true });
+    const pedido = pedidoDaAutomacao({ type: "add_tags", target: "lead", tags: ["x"] }) as {
+      node: { config: { actions: unknown[] } };
+    };
+    pedido.node.config.actions.push({ type: "add_tags", target: "contact", tags: ["y"] });
+    const r = await executor.executar(pedido as never);
+    expect(r.desfecho).toEqual({ ok: true });
+    expect(doContato(b)).toEqual(["vip", "x", "y"]);
+  });
+});
+
+describe("B2 — o evento do negócio sai antes do gêmeo do contato", () => {
+  it("parDeEventosDeEtiqueta: lead.tag_added primeiro, o do contato com par_lead_id", () => {
+    const par = parDeEventosDeEtiqueta({ contactId: CONTATO, leadId: LEAD, adicionadas: ["x"], tagsDepois: ["x"] });
+    expect(par.map((e) => e.eventType)).toEqual(["lead.tag_added", "contact.tag_added"]);
+    expect(par[1]!.metadata.par_lead_id).toBe(LEAD);
+  });
+
+  it("o do negócio falhou ao ser emitido: o do contato sai SEM par_lead_id (inicia a automação do contato)", async () => {
+    const b = montar();
+    const rpcOriginal = b.cliente.rpc;
+    b.cliente.rpc = (nome: string, args: Record<string, unknown>) =>
+      nome === "emit_event" && args.p_event_type === "lead.tag_added"
+        ? Promise.resolve({ data: null, error: { message: "fora do ar" } } as never)
+        : rpcOriginal(nome, args);
+    await alterarEtiquetasPeloNegocio({
+      supabase: b.cliente as never,
+      organizationId: ORG,
+      leadId: LEAD,
+      adicionar: ["quente"],
+      remover: [],
+    });
+    expect(b.eventos.map((e) => e.type)).toEqual(["contact.tag_added"]);
+    expect(b.eventos[0]!.metadata).not.toHaveProperty("par_lead_id");
+  });
+});
+
+describe("B1 — contato anonimizado: a regra antiga com destino contato não etiqueta", () => {
+  it("add_tag destino contato num contato anonimizado: nenhuma escrita, nenhum evento", async () => {
+    const b = montar({ anonimizado: true });
+    const ctx = {
+      admin: b.cliente,
+      organizationId: ORG,
+      ruleId: "regra-1",
+      ruleName: "R",
+      event: { metadata: {} } as unknown as EventRow,
+      context: { lead: { id: LEAD, contact_id: CONTATO, tags: [] } },
+      requestId: "rule:regra-1",
+    } as unknown as ActionCtx;
+    const r = await getAction("add_tag")!.execute(ctx, { tags: ["vip"], destino: "contato" });
+    expect(r).toMatchObject({ status: "success", detail: { added: [] } });
+    expect(doContato(b)).toEqual([]);
+    expect(b.rpcs.some((c) => c.nome === "fn_contato_adicionar_etiquetas")).toBe(false);
+    expect(b.eventos).toHaveLength(0);
+  });
+
+  it("a migration e o apêndice do baseline guardam o anonimizado DENTRO da função", async () => {
+    const { readFileSync, readdirSync } = await import("node:fs");
+    const nome = readdirSync("supabase/migrations").find((f) => f.endsWith("_contato_anonimizado_nao_recebe_etiqueta.sql"))!;
+    const sql = readFileSync(`supabase/migrations/${nome}`, "utf8");
+    expect(sql.split("\n")[0]).toMatch(/^-- manifest: /);
+    expect(sql).toMatch(/if v_anonimizado is true then/);
+    const baseline = readFileSync("supabase/baseline.sql", "utf8");
+    const i = baseline.lastIndexOf("create or replace function public.fn_contato_adicionar_etiquetas(");
+    const corpo = baseline.slice(i, baseline.indexOf("$fn$;", i));
+    expect(corpo).toMatch(/if v_anonimizado is true then/);
+    // Fica ANTES da varredura de anon da 0116 (nenhuma função nasce depois dela).
+    expect(i).toBeLessThan(baseline.indexOf("-- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----"));
+  });
+});
+
+describe("contato do negócio que não se lê: o caminho antigo, sem laço", () => {
+  it("contact_id que não aponta para contato desta organização grava na coluna do negócio", async () => {
+    const b = bancoFalso({
+      contacts: [],
+      crm_leads: [{ id: LEAD, organization_id: ORG, contact_id: CONTATO, tags: ["velha"], status: "open" }],
+    });
+    const r = await alterarEtiquetasPeloNegocio({
+      supabase: b.cliente as never,
+      organizationId: ORG,
+      leadId: LEAD,
+      adicionar: ["x"],
+      remover: [],
+    });
+    expect(r).toEqual({ caminho: "sem_contato", tagsDoNegocio: ["velha"] });
+    expect(b.escritas).toHaveLength(0);
   });
 });

@@ -31,25 +31,19 @@ export function EditorDeEtiquetasDoNegocio({
   orgId: string;
 }) {
   const t = useT();
-  const precisaLerContato = !!lead.contact_id && !Array.isArray(lead.contact_tags);
-  // O hook é chamado em toda renderização (regra dos hooks); com id vazio ele não busca nada.
-  const contato = useContact(precisaLerContato ? (lead.contact_id as string) : "");
   if (lead.contact_id) {
-    const tagsDoContato = Array.isArray(lead.contact_tags)
-      ? lead.contact_tags
-      : (contato.data?.data?.tags ?? null);
+    // A leitura do contato (react-query) só existe quando o quadro não mandou
+    // `contact_tags`: o caso comum não monta consulta nenhuma.
+    if (!Array.isArray(lead.contact_tags)) {
+      return <EditorQueLeOContato contactId={lead.contact_id} pipelineId={pipelineId} orgId={orgId} />;
+    }
     return (
-      <div className="space-y-2">
-        <p className="text-sm font-medium">{t("Tags do contato")}</p>
-        {tagsDoContato ? (
-          <ContactTagsEditor
-            entityId={lead.contact_id}
-            pipelineId={pipelineId}
-            orgId={orgId}
-            tags={tagsDoContato}
-          />
-        ) : null}
-      </div>
+      <EditorDasTagsDoContato
+        contactId={lead.contact_id}
+        pipelineId={pipelineId}
+        orgId={orgId}
+        tags={lead.contact_tags}
+      />
     );
   }
   return (
@@ -63,5 +57,38 @@ export function EditorDeEtiquetasDoNegocio({
         tags={lead.tags_do_negocio ?? lead.tags ?? []}
       />
     </div>
+  );
+}
+
+function EditorDasTagsDoContato({
+  contactId,
+  pipelineId,
+  orgId,
+  tags,
+}: {
+  contactId: string;
+  pipelineId: string;
+  orgId: string;
+  tags: string[] | null;
+}) {
+  const t = useT();
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">{t("Tags do contato")}</p>
+      {tags ? <ContactTagsEditor entityId={contactId} pipelineId={pipelineId} orgId={orgId} tags={tags} /> : null}
+    </div>
+  );
+}
+
+/** Negócio com contato sem `contact_tags` em mãos: lê o contato e só então edita (enquanto não chega, nada). */
+function EditorQueLeOContato({ contactId, pipelineId, orgId }: { contactId: string; pipelineId: string; orgId: string }) {
+  const contato = useContact(contactId);
+  return (
+    <EditorDasTagsDoContato
+      contactId={contactId}
+      pipelineId={pipelineId}
+      orgId={orgId}
+      tags={contato.data?.data?.tags ?? null}
+    />
   );
 }

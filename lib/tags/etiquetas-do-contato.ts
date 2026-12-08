@@ -21,10 +21,11 @@
  * - A escrita é atômica no banco (`fn_contato_adicionar_etiquetas` e
  *   `fn_contato_remover_etiquetas`, ambas `security definer`, só service_role).
  *
- * Eventos (só quando algo foi DE FATO acrescentado):
- * - `contact.tag_added` (entidade: o contato), sempre;
+ * Eventos (só quando algo foi DE FATO acrescentado), nesta ordem:
  * - `lead.tag_added` (entidade: o negócio de `contexto.leadId`), quando a
- *   escrita veio de um negócio — é o gatilho que as automações de negócio leem.
+ *   escrita veio de um negócio — é o gatilho que as automações de negócio leem;
+ * - `contact.tag_added` (entidade: o contato), sempre — sem `par_lead_id` se o
+ *   do negócio falhou ao ser emitido.
  * Os dois levam o mesmo `tag_write_id` (uuid), o metadata de `contexto` (ator,
  * `request_id`, `via`, `caused_by_rule`, `caused_by_automation`,
  * `origin_proven`…), e o do contato leva `par_lead_id` — é o que permite a quem
@@ -99,7 +100,8 @@ async function lerContatoDaEtiqueta(
   return { tags, anonimizado: linha.is_anonymized === true };
 }
 
-async function lerEtiquetasDoContato(
+/** As etiquetas do contato como o banco as guarda. Lança `ContatoDaEtiquetaNaoEncontrado`. */
+export async function lerEtiquetasDoContato(
   supabase: SupabaseClient,
   organizationId: string,
   contactId: string,
@@ -148,15 +150,11 @@ export function parDeEventosDeEtiqueta(args: {
     tags: [...args.tagsDepois],
     ...(args.serviceOrigin !== undefined ? { service_origin: args.serviceOrigin } : {}),
   };
-  const eventos: EventoDeEtiqueta[] = [
-    {
-      eventType: "contact.tag_added",
-      entityKind: "contact",
-      entityId: args.contactId,
-      payload: base,
-      metadata: leadId ? { ...metadata, par_lead_id: leadId } : metadata,
-    },
-  ];
+  // O do NEGÓCIO sai PRIMEIRO: o do contato leva `par_lead_id`, e quem consome
+  // (`escritaGemeaIniciaPeloNegocio`) cede a vez ao do negócio. Se o do negócio
+  // falhar, quem emite manda o do contato SEM `par_lead_id`
+  // (`semParDoNegocio`) — nunca um evento que cede a um gêmeo que não existe.
+  const eventos: EventoDeEtiqueta[] = [];
   if (leadId) {
     eventos.push({
       eventType: "lead.tag_added",
@@ -166,6 +164,13 @@ export function parDeEventosDeEtiqueta(args: {
       metadata,
     });
   }
+  eventos.push({
+    eventType: "contact.tag_added",
+    entityKind: "contact",
+    entityId: args.contactId,
+    payload: base,
+    metadata: leadId ? { ...metadata, par_lead_id: leadId } : metadata,
+  });
   return eventos;
 }
 
@@ -189,16 +194,19 @@ async function emitirEventos(
     metadata: contexto.metadata,
     via: contexto.via,
   });
+  let negocioFalhou = false;
   for (const ev of eventos) {
+    const metadata = negocioFalhou && ev.eventType === "contact.tag_added" ? semParDoNegocio(ev.metadata) : ev.metadata;
     const { error } = await supabase.rpc("emit_event", {
       p_event_type: ev.eventType,
       p_entity_kind: ev.entityKind,
       p_entity_id: ev.entityId,
       p_payload: ev.payload,
-      p_metadata: ev.metadata,
+      p_metadata: metadata,
       p_organization_id: organizationId,
     });
     if (error) {
+      if (ev.eventType === "lead.tag_added") negocioFalhou = true;
       logger.error("[etiquetas-do-contato] emit_event falhou", {
         organization_id: organizationId,
         event_type: ev.eventType,
@@ -206,6 +214,15 @@ async function emitirEventos(
       });
     }
   }
+}
+
+/**
+ * O metadata do evento do contato quando o do negócio NÃO saiu: sem
+ * `par_lead_id`, o consumidor não cede a vez a um gêmeo que nunca chegou.
+ */
+export function semParDoNegocio(metadata: Record<string, unknown>): Record<string, unknown> {
+  const { par_lead_id: _semPar, ...resto } = metadata;
+  return resto;
 }
 
 /**
@@ -220,8 +237,9 @@ export async function adicionarEtiquetasAoContato(
   const atuaisCruas = lido.tags;
   // Contato ANONIMIZADO (LGPD): não ganha etiqueta nenhuma, em silêncio e sem
   // evento — a anonimização é irreversível, e uma etiqueta nova voltaria a
-  // contar algo sobre a pessoa. `fn_contato_adicionar_etiquetas` (0682) não
-  // tem essa guarda e já está distribuída; por isso ela mora aqui.
+  // contar algo sobre a pessoa. A mesma guarda mora também DENTRO de
+  // `fn_contato_adicionar_etiquetas` desde a migration 1220 (para quem a chama
+  // direto); aqui ela poupa a chamada e o evento.
   if (lido.anonimizado) {
     return { tags: atuaisCruas, adicionadas: [], removidas: [], recusadas_por_teto: [] };
   }
@@ -341,7 +359,8 @@ export type EscritaPeloNegocio =
  * uma lista inteira: quem chama diz o que pôr e o que tirar, e as etiquetas do
  * contato que ele não citou ficam onde estão.
  *
- * Negócio sem contato devolve `sem_contato` (com a coluna crua) e NÃO grava:
+ * Negócio sem contato (ou com um contato que não se lê nesta organização)
+ * devolve `sem_contato` (com a coluna crua) e NÃO grava:
  * quem chama segue o caminho antigo. `soNegocioAberto` trata negócio fechado
  * como inexistente (`sem_negocio`). `conferirTeto` recebe a lista que o contato
  * terá e pode lançar antes de qualquer escrita (o `ZodError` do MCP).
@@ -373,7 +392,17 @@ export async function alterarEtiquetasPeloNegocio(entrada: {
   const contactId = linha.contact_id ?? null;
   if (!contactId) return { caminho: "sem_contato", tagsDoNegocio };
 
-  const doContatoCruas = await lerEtiquetasDoContato(supabase, organizationId, contactId);
+  // Contato ilegível nesta organização (apagado entre as leituras, ou um
+  // `contact_id` que não aponta para um contato desta organização): o negócio é
+  // tratado como sem contato e segue pelo caminho antigo — nunca grava etiqueta
+  // num contato que não se leu.
+  let doContatoCruas: string[];
+  try {
+    doContatoCruas = await lerEtiquetasDoContato(supabase, organizationId, contactId);
+  } catch (erro) {
+    if (erro instanceof ContatoDaEtiquetaNaoEncontrado) return { caminho: "sem_contato", tagsDoNegocio };
+    throw erro;
+  }
   const doContato = normalizarTags(doContatoCruas);
   const efetivasAntes = etiquetasEfetivas(doContatoCruas, tagsDoNegocio);
   const adicionar = normalizarTags(entrada.adicionar).filter((t) => !efetivasAntes.includes(t));

@@ -32,7 +32,13 @@ import { encerraDemanda } from "@/lib/leads/encerramento";
 import { avisarLimiteDeLeadsAtingido } from "@/lib/leads/aviso-limite-de-leads";
 import { selectRoundRobin } from "@/lib/routing/decide";
 import { customFieldSchema, type CustomFieldDef } from "@/lib/schemas/settings";
-import { alterarEtiquetasPeloNegocio } from "@/lib/tags/etiquetas-do-contato";
+import { normalizarTags } from "@/lib/contacts/tag-normalizada";
+import {
+  alterarEtiquetasDoContato,
+  alterarEtiquetasPeloNegocio,
+  ContatoDaEtiquetaNaoEncontrado,
+  lerEtiquetasDoContato,
+} from "@/lib/tags/etiquetas-do-contato";
 
 import { aplicarOperacao, campoSoLeitura } from "../campos";
 import { carregarFatosDaAutomacao } from "../carregar-fatos";
@@ -172,6 +178,55 @@ async function registrarEtiquetasDaAutomacaoNoNegocio(
   });
 }
 
+/** O metadata de toda escrita de etiqueta da automação: é por ele que o anti-laço reconhece a causa. */
+function metadataDaEscritaDeEtiqueta(c: Contexto): Record<string, unknown> {
+  return {
+    request_id: c.handler.requestId,
+    actor_type: c.handler.actor.type,
+    actor_id: c.handler.actor.id,
+    caused_by_automation: { pointer_id: c.pointerId, enrollment_id: c.enrollmentId },
+  };
+}
+
+/** O audit de uma etiqueta que a automação pôs (ou tirou) DIRETO no contato. */
+function auditarEtiquetasDoContato(c: Contexto, contactId: string, adicionadas: string[], removidas: string[]): void {
+  void audit({
+    organizationId: c.org,
+    actorUserId: null,
+    action: "contact.tags_changed",
+    resourceType: "contacts",
+    resourceId: contactId,
+    requestId: c.handler.requestId,
+    metadata: { actor_type: "webhook_source", actor_id: c.pointerId, origem: "automacao", adicionadas, removidas },
+  });
+}
+
+/**
+ * A escrita de etiquetas DIRETO no contato (bloco de tags com alvo contato,
+ * "Alterar campo" em Contato › Tags): só o DELTA, pelo módulo do contato —
+ * nunca uma lista inteira montada da foto dos fatos, que perderia a etiqueta
+ * que um bloco anterior da MESMA execução acabou de pôr (o negócio grava no
+ * contato). A foto dos fatos é atualizada com o que o banco devolveu.
+ */
+async function escreverEtiquetasNoContato(
+  c: Contexto,
+  contactId: string,
+  adicionar: readonly string[],
+  remover: readonly string[],
+): Promise<{ adicionadas: string[]; removidas: string[]; recusadas_por_teto: string[] }> {
+  const r = await alterarEtiquetasDoContato({
+    supabase: c.admin,
+    organizationId: c.org,
+    contactId,
+    adicionar,
+    remover,
+    contexto: { metadata: metadataDaEscritaDeEtiqueta(c) },
+  });
+  if (c.fatos?.contato && c.fatos.contato.id === contactId) c.fatos.contato.tags = r.tags;
+  if (r.adicionadas.length > 0 || r.removidas.length > 0) auditarEtiquetasDoContato(c, contactId, r.adicionadas, r.removidas);
+  return r;
+}
+
 async function executarAcao(c: Contexto, acao: CrmAction, indice: number): Promise<Passo> {
   const base = { tipo: acao.type };
   switch (acao.type) {
@@ -254,17 +309,13 @@ async function executarAcao(c: Contexto, acao: CrmAction, indice: number): Promi
           leadId: dono.id,
           adicionar: acao.type === "add_tags" ? escolhidas : [],
           remover: acao.type === "remove_tags" ? escolhidas : [],
-          contexto: {
-            metadata: {
-              request_id: c.handler.requestId,
-              actor_type: c.handler.actor.type,
-              actor_id: c.handler.actor.id,
-              caused_by_automation: { pointer_id: c.pointerId, enrollment_id: c.enrollmentId },
-            },
-          },
+          contexto: { metadata: metadataDaEscritaDeEtiqueta(c) },
         });
         if (escrita.caminho === "sem_negocio") return { ok: false, erro: "sem_negocio", detalhe: base };
         if (escrita.caminho === "contato") {
+          // A foto dos fatos enxerga a escrita: o bloco seguinte (de contato
+          // inclusive) parte das etiquetas que o contato tem agora.
+          if (c.fatos?.contato && c.fatos.contato.id === escrita.contactId) c.fatos.contato.tags = escrita.tags;
           const recusadas =
             escrita.recusadas_por_teto.length > 0 ? { recusadas_por_teto: escrita.recusadas_por_teto } : {};
           if (escrita.adicionadas.length === 0 && escrita.removidas.length === 0) {
@@ -274,6 +325,31 @@ async function executarAcao(c: Contexto, acao: CrmAction, indice: number): Promi
           return { ok: true, detalhe: { ...base, alvo: acao.target, no_contato: true, ...recusadas } };
         }
         atuais = escrita.tagsDoNegocio;
+      } else {
+        // Alvo CONTATO: o delta, nunca a lista da foto (M-a da auditoria da 2b).
+        // A foto (atualizada a cada escrita desta execução) só serve para
+        // poupar a ida ao banco quando não há nada a fazer.
+        const nadaAFazer =
+          acao.type === "add_tags"
+            ? escolhidas.every((t) => atuais.some((a) => igual(a, t)))
+            : !escolhidas.some((t) => atuais.some((a) => igual(a, t)));
+        if (nadaAFazer) return { ok: true, detalhe: { ...base, resultado: "sem_mudanca" } };
+        try {
+          const r = await escreverEtiquetasNoContato(
+            c,
+            dono.id,
+            acao.type === "add_tags" ? escolhidas : [],
+            acao.type === "remove_tags" ? escolhidas : [],
+          );
+          const recusadas = r.recusadas_por_teto.length > 0 ? { recusadas_por_teto: r.recusadas_por_teto } : {};
+          if (r.adicionadas.length === 0 && r.removidas.length === 0) {
+            return { ok: true, detalhe: { ...base, resultado: "sem_mudanca", ...recusadas } };
+          }
+          return { ok: true, detalhe: { ...base, alvo: acao.target, ...recusadas } };
+        } catch (erro) {
+          if (erro instanceof ContatoDaEtiquetaNaoEncontrado) return { ok: false, erro: "sem_contato", detalhe: base };
+          throw erro;
+        }
       }
       const novas =
         acao.type === "add_tags"
@@ -282,8 +358,8 @@ async function executarAcao(c: Contexto, acao: CrmAction, indice: number): Promi
       if (novas.length === atuais.length && novas.every((t, i) => t === atuais[i])) {
         return { ok: true, detalhe: { ...base, resultado: "sem_mudanca" } };
       }
-      if (acao.target === "lead") await updateLeadHandler(c.admin, c.handler, dono.id, { tags: novas });
-      else await patchContactHandler(c.admin, c.handler, dono.id, { tags: novas });
+      await updateLeadHandler(c.admin, c.handler, dono.id, { tags: novas });
+      if (c.fatos?.negocio && c.fatos.negocio.id === dono.id) c.fatos.negocio.tags = novas;
       return { ok: true, detalhe: { ...base, alvo: acao.target } };
     }
     case "set_owner": {
@@ -415,6 +491,109 @@ export function rotuloDoCampo(alvo: FieldOp["target"], defs: ReadonlyMap<string,
   return alvo.scope === "var" ? alvo.path : alvo.key;
 }
 
+type OperacaoDeEtiqueta = { escopo: "lead" | "contact"; op: FieldOp["op"]; lista: string[] };
+
+/**
+ * "Alterar campo" em Tags (Negócio › Tags ou Contato › Tags), também usado pelo
+ * bloco HTTP (`gravarCampos`). Devolve o código do erro, ou `null`.
+ *
+ * Negócio COM contato — a etiqueta mora no CONTATO, e a operação NUNCA tira
+ * etiqueta do contato (H1 da auditoria da 2b):
+ * - `append` e `set` ACRESCENTAM ao contato as etiquetas listadas (o `set` não
+ *   substitui: a lista efetiva tem etiquetas que a automação nunca viu);
+ * - `clear` limpa só a coluna própria do negócio (`crm_leads.tags`, legado) e
+ *   deixa as do contato onde estão.
+ * Negócio SEM contato: o de sempre, pelo PATCH (`patchLead.tags`).
+ *
+ * Contato › Tags: substituir e limpar continuam valendo, mas como DELTA contra a
+ * leitura do banco, nunca contra a foto dos fatos.
+ */
+async function gravarOperacaoDeEtiqueta(
+  c: Contexto,
+  e: OperacaoDeEtiqueta,
+  patchLead: Record<string, unknown>,
+  lead: FatosDaAutomacao["negocio"],
+  contato: FatosDaAutomacao["contato"],
+): Promise<string | null> {
+  if (e.escopo === "contact") {
+    if (!contato) return "sem_contato";
+    try {
+      const atuais = normalizarTags(await lerEtiquetasDoContato(c.admin, c.org, contato.id));
+      const pedidas = normalizarTags(e.lista);
+      const adicionar = e.op === "clear" ? [] : pedidas.filter((t) => !atuais.includes(t));
+      const remover = e.op === "clear" ? atuais : e.op === "set" ? atuais.filter((t) => !pedidas.includes(t)) : [];
+      if (adicionar.length > 0 || remover.length > 0) await escreverEtiquetasNoContato(c, contato.id, adicionar, remover);
+      return null;
+    } catch (erro) {
+      if (erro instanceof ContatoDaEtiquetaNaoEncontrado) return "sem_contato";
+      throw erro;
+    }
+  }
+
+  if (!lead) return "sem_negocio";
+  const escrita = await alterarEtiquetasPeloNegocio({
+    supabase: c.admin,
+    organizationId: c.org,
+    leadId: lead.id,
+    adicionar: e.op === "clear" ? [] : e.lista,
+    remover: [],
+    contexto: { metadata: metadataDaEscritaDeEtiqueta(c) },
+  });
+  if (escrita.caminho === "sem_negocio") return "sem_negocio";
+  if (escrita.caminho === "sem_contato") {
+    const anteriores = escrita.tagsDoNegocio;
+    patchLead.tags =
+      e.op === "clear"
+        ? []
+        : e.op === "append"
+          ? [...anteriores, ...e.lista.filter((t) => !anteriores.includes(t))]
+          : e.lista;
+    return null;
+  }
+  if (c.fatos?.contato && c.fatos.contato.id === escrita.contactId) c.fatos.contato.tags = escrita.tags;
+  if (e.op === "clear") {
+    if (escrita.tagsDoNegocio.length === 0) return null;
+    const { error } = await c.admin
+      .from("crm_leads")
+      .update({ tags: [] })
+      .eq("organization_id", c.org)
+      .eq("id", lead.id);
+    if (error) return "efeito_falhou";
+    if (c.fatos?.negocio && c.fatos.negocio.id === lead.id) c.fatos.negocio.tags = [];
+    await emitLeadActivity(c.admin, {
+      organizationId: c.org,
+      leadId: lead.id,
+      contactId: escrita.contactId,
+      type: "lead_edited",
+      sourceModule: "automacao",
+      sourceId: c.pointerId,
+      actor: c.handler.actor,
+      reason: "Alterou as tags",
+      payload: { fields: ["tags"], adicionadas: [], removidas: escrita.tagsDoNegocio, so_do_negocio: true },
+    });
+    void audit({
+      organizationId: c.org,
+      actorUserId: null,
+      action: "lead.tags_changed",
+      resourceType: "crm_leads",
+      resourceId: lead.id,
+      requestId: c.handler.requestId,
+      metadata: {
+        actor_type: "webhook_source",
+        actor_id: c.pointerId,
+        origem: "automacao",
+        removidas: escrita.tagsDoNegocio,
+        so_do_negocio: true,
+      },
+    });
+    return null;
+  }
+  if (escrita.adicionadas.length > 0) {
+    await registrarEtiquetasDaAutomacaoNoNegocio(c, lead.id, escrita.contactId, escrita.adicionadas, []);
+  }
+  return null;
+}
+
 /**
  * `literal`: o valor é a RESPOSTA do contato, gravada como veio — nunca
  * renderizada como template (um `{{...}}` digitado pelo contato não lê campo
@@ -433,6 +612,7 @@ export async function executarOperacoes(c: Contexto, ops: FieldOp[], literal = f
   // contato): o histórico mostra "Origem do contato", não `origem_do_contato`.
   const rotulos: string[] = [];
   const rotuloDe = (alvo: FieldOp["target"]) => rotuloDoCampo(alvo, defs);
+  const etiquetas: OperacaoDeEtiqueta[] = [];
 
   for (const op of ops) {
     const alvo = op.target;
@@ -462,10 +642,10 @@ export async function executarOperacoes(c: Contexto, ops: FieldOp[], literal = f
           ? ((TIPO_PADRAO[alvo.key] as Pick<CustomFieldDef, "type"> | undefined) ?? null)
           : null;
     if (alvo.key === "tags") {
+      // Gravadas DEPOIS da validação de todas as operações (uma operação
+      // inválida mais adiante não deixa etiqueta gravada pela metade).
       const lista = texto.split(",").map((t) => t.trim()).filter(Boolean);
-      const anteriores = Array.isArray(atual) ? (atual as string[]) : [];
-      const valor = op.op === "clear" ? [] : op.op === "append" ? [...anteriores, ...lista.filter((t) => !anteriores.includes(t))] : lista;
-      (alvo.scope === "lead" ? patchLead : patchContato).tags = valor;
+      etiquetas.push({ escopo: alvo.scope === "lead" ? "lead" : "contact", op: op.op, lista });
       feitos.push(alvo.key);
       rotulos.push(rotuloDe(alvo));
       continue;
@@ -482,6 +662,11 @@ export async function executarOperacoes(c: Contexto, ops: FieldOp[], literal = f
     else customContato[alvo.key] = valor;
     feitos.push(alvo.key);
     rotulos.push(rotuloDe(alvo));
+  }
+
+  for (const e of etiquetas) {
+    const falha = await gravarOperacaoDeEtiqueta(c, e, patchLead, lead, contato);
+    if (falha) return { ok: false, erro: falha, detalhe: { tipo: "field_op", campo: "tags" } };
   }
 
   if (lead && (Object.keys(patchLead).length > 0 || Object.keys(customLead).length > 0)) {

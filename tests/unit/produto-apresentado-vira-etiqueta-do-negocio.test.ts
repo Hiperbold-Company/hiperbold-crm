@@ -73,7 +73,7 @@ const negocio = (over: Partial<Negocio> = {}): Negocio => ({
  */
 function banco(
   negocios: Negocio[],
-  opts: { eventoFalha?: boolean; corridaNoUpdate?: boolean; contato?: string[]; anonimizado?: boolean } = {},
+  opts: { eventoFalha?: boolean; negocioFalha?: boolean; corridaNoUpdate?: boolean; contato?: string[]; anonimizado?: boolean } = {},
 ) {
   const eventos: Array<{ tipo: string; entidade: string; payload: Record<string, unknown>; metadata: Record<string, unknown> }> = [];
   const atividades: Array<{ lead_id: string; type: string; reason: string; payload: Record<string, unknown> }> = [];
@@ -103,6 +103,7 @@ function banco(
       if (sql.includes("public.emit_event")) {
         if (opts.eventoFalha) throw new Error("emit_event indisponível");
         const [tipo, entidade, , payload, metadata] = params as [string, string, string, string, string];
+        if (opts.negocioFalha && tipo === "lead.tag_added") throw new Error("emit_event do negócio falhou");
         eventos.push({ tipo, entidade, payload: JSON.parse(payload), metadata: JSON.parse(metadata) });
         return { rows: [{ emit_event: "evt-1" }] };
       }
@@ -136,16 +137,26 @@ describe("a regra — o produto apresentado vira etiqueta (gravada no CONTATO do
     // A coluna do negócio não é tocada.
     expect(b.negocios[0]!.tags).toEqual(["do-negocio"]);
     // O MESMO par de toda escrita no contato: um `tag_write_id`, o do contato com `par_lead_id`.
+    // O do negócio sai PRIMEIRO (o do contato cede a vez a ele, pelo `par_lead_id`).
     expect(b.eventos.map((e) => [e.tipo, e.entidade])).toEqual([
-      ["contact.tag_added", "contact"],
       ["lead.tag_added", "crm_lead"],
+      ["contact.tag_added", "contact"],
     ]);
-    expect(b.eventos[0]!.payload).toEqual({ added_tags: ["tenis-corrida-01"], tags: ["cliente-novo", "tenis-corrida-01"] });
-    expect(b.eventos[0]!.metadata).toMatchObject({ via: "produto_apresentado", par_lead_id: "negocio-1" });
+    expect(b.eventos[1]!.payload).toEqual({ added_tags: ["tenis-corrida-01"], tags: ["cliente-novo", "tenis-corrida-01"] });
+    expect(b.eventos[1]!.metadata).toMatchObject({ via: "produto_apresentado", par_lead_id: "negocio-1" });
     expect(b.eventos[1]!.metadata.tag_write_id).toBe(b.eventos[0]!.metadata.tag_write_id);
     expect(b.atividades).toHaveLength(1);
     expect(b.atividades[0]).toMatchObject({ lead_id: "negocio-1", type: "lead_edited" });
     expect(b.atividades[0]!.reason).toContain("tenis-corrida-01");
+  });
+
+  it("o evento do NEGÓCIO falhou: o do contato sai SEM par_lead_id (não cede a vez a um gêmeo que não saiu)", async () => {
+    const b = banco([negocio()], { negocioFalha: true });
+    const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
+    expect(r).toMatchObject({ etiquetou: true });
+    expect(b.eventos.map((e) => e.tipo)).toEqual(["contact.tag_added"]);
+    expect(b.eventos[0]!.metadata).not.toHaveProperty("par_lead_id");
+    expect(b.eventos[0]!.metadata.tag_write_id).toEqual(expect.any(String));
   });
 
   it("toda leitura e escrita vai filtrada pela organização", async () => {

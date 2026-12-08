@@ -20,8 +20,14 @@ import { logger } from "@/lib/logger";
 import { env } from "@/lib/env";
 import { conversationTagsSchema } from "@/lib/schemas/messaging";
 import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
-import { alterarEtiquetasPeloNegocio, type EscritaPeloNegocio } from "@/lib/tags/etiquetas-do-contato";
 import {
+  alterarEtiquetasDoContato,
+  alterarEtiquetasPeloNegocio,
+  ContatoDaEtiquetaNaoEncontrado,
+  type EscritaPeloNegocio,
+} from "@/lib/tags/etiquetas-do-contato";
+import {
+  chaveIaAplica,
   chavesDoVocabularioEmSettings,
   classificarEtiquetasDaIa,
   etiquetasQueAIaAplica,
@@ -92,7 +98,11 @@ function lastroDaIa(actor: Actor): ActivityEvidence | null {
 }
 
 /** Lança `target_not_found` quando o alvo não é desta organização. */
-export async function aplicarEtiquetas(input: AplicarEtiquetasInput): Promise<{ tags: string[]; adicionadas: string[] }> {
+export async function aplicarEtiquetas(
+  input: AplicarEtiquetasInput,
+  /** Uso interno: o contato do negócio não se leu — grava na coluna do negócio. */
+  opcoes: { semContato?: boolean } = {},
+): Promise<{ tags: string[]; adicionadas: string[] }> {
   const { supabase, organizationId, alvo, alvoId } = input;
   const removerSet = new Set(input.remover);
   const tabela = TABELA[alvo];
@@ -113,9 +123,11 @@ export async function aplicarEtiquetas(input: AplicarEtiquetasInput): Promise<{ 
   // tira do contato só o que foi pedido. As etiquetas do contato que a chamada
   // não citou nunca saem. O teto (o `ZodError` que a rota traduz) é medido
   // contra o que o CONTATO terá. O par de eventos sai do módulo do contato.
-  if (alvo === "lead" && row.contact_id) {
+  if (alvo === "lead" && row.contact_id && !opcoes.semContato) {
     return aplicarNoContatoDoNegocio(input, row.contact_id);
   }
+  // ── CONTATO: pelo módulo do contato (guarda do anonimizado, teto, eventos) ──
+  if (alvo === "contact") return aplicarNoContato(input, row.tags ?? []);
 
   // O gravado pode vir em caixa mista (anterior à #1224): sem normalizar, um
   // `remove: ["vip"]` não alcançaria o "VIP" do banco.
@@ -128,7 +140,7 @@ export async function aplicarEtiquetas(input: AplicarEtiquetasInput): Promise<{ 
   const adicionadas = proximas.filter((t) => !atuais.includes(t));
   const removidas = atuais.filter((t) => !proximas.includes(t));
   const evento = alvo === "conversation" ? null : EVENTO_TAG_ADICIONADA[alvo];
-  const contatoDoAlvo = alvo === "contact" ? alvoId : (row.contact_id ?? null);
+  const contatoDoAlvo = row.contact_id ?? null;
   const origemDoAtendimento =
     evento && adicionadas.length > 0 ? await observeServiceOrigin(supabase, organizationId, contatoDoAlvo) : null;
 
@@ -141,12 +153,12 @@ export async function aplicarEtiquetas(input: AplicarEtiquetasInput): Promise<{ 
     // perder outra. Sem nada novo (a etiqueta já estava, em qualquer caixa), não há
     // escrita — a função juntaria "vip" ao "VIP" legado.
     if (adicionadas.length > 0) {
-      const { data: juncao, error: rpcErr } = await supabase.rpc(
-        alvo === "lead" ? "fn_lead_adicionar_etiquetas" : "fn_contato_adicionar_etiquetas",
-        alvo === "lead"
-          ? { p_org: organizationId, p_lead: alvoId, p_etiquetas: adicionadas }
-          : { p_org: organizationId, p_contato: alvoId, p_etiquetas: adicionadas },
-      );
+      // Só negócio SEM contato chega aqui (contato e negócio com contato saíram acima).
+      const { data: juncao, error: rpcErr } = await supabase.rpc("fn_lead_adicionar_etiquetas", {
+        p_org: organizationId,
+        p_lead: alvoId,
+        p_etiquetas: adicionadas,
+      });
       if (rpcErr) throw new Error(rpcErr.message);
       // Nulo = a linha sumiu (ou não é desta organização) entre a leitura e a escrita.
       if (!juncao) throw new Error("target_not_found");
@@ -241,8 +253,10 @@ async function aplicarNoContatoDoNegocio(
   });
   if (escrita.caminho === "sem_negocio") throw new Error("target_not_found");
   if (escrita.caminho === "sem_contato") {
-    // O contato foi desligado entre as duas leituras: o caminho antigo, de novo.
-    return aplicarEtiquetas(input);
+    // O contato foi desligado entre as duas leituras (ou não se lê nesta
+    // organização): o caminho antigo, na coluna do negócio — sem voltar a
+    // tentar o contato, que entraria em laço.
+    return aplicarEtiquetas(input, { semContato: true });
   }
   const { adicionadas, removidas, efetivas } = escrita;
 
@@ -279,6 +293,51 @@ async function aplicarNoContatoDoNegocio(
     }
   }
   return { tags: efetivas, adicionadas };
+}
+
+/**
+ * Alvo CONTATO: o plano (dedup + teto de 20, o `ZodError` que a rota traduz) é
+ * feito aqui contra a leitura; a escrita é o delta, pelo módulo do contato —
+ * que tem a guarda do contato ANONIMIZADO (LGPD), a junção atômica no banco e o
+ * evento `contact.tag_added`. Chamar `fn_contato_adicionar_etiquetas` (ou
+ * gravar a lista inteira) direto daqui pulava a guarda, e a lista inteira
+ * perdia a etiqueta de uma escrita concorrente.
+ */
+async function aplicarNoContato(
+  input: AplicarEtiquetasInput,
+  gravadas: readonly string[],
+): Promise<{ tags: string[]; adicionadas: string[] }> {
+  const { supabase, organizationId, alvoId } = input;
+  const removerSet = new Set(input.remover);
+  const atuais = normalizarTags(gravadas);
+  const proximas = conversationTagsSchema.parse([...atuais, ...input.adicionar].filter((t) => !removerSet.has(t)));
+  const a = metadataDoAtor(input.actor);
+  let escrita: Awaited<ReturnType<typeof alterarEtiquetasDoContato>>;
+  try {
+    escrita = await alterarEtiquetasDoContato({
+      supabase,
+      organizationId,
+      contactId: alvoId,
+      adicionar: proximas.filter((t) => !atuais.includes(t)),
+      remover: atuais.filter((t) => !proximas.includes(t)),
+      contexto: { via: input.via, metadata: { request_id: input.requestId, ...a.metadataActor } },
+    });
+  } catch (erro) {
+    if (erro instanceof ContatoDaEtiquetaNaoEncontrado) throw new Error("target_not_found");
+    throw erro;
+  }
+
+  await audit({
+    action: ACAO_DE_AUDIT.contact,
+    actorUserId: a.actorUserId,
+    actorApiTokenId: input.apiTokenId,
+    organizationId,
+    resourceType: "contact",
+    resourceId: alvoId,
+    requestId: input.requestId,
+    metadata: { ...a.metadataActor, tags: escrita.tags, via: input.via },
+  });
+  return { tags: escrita.tags, adicionadas: escrita.adicionadas };
 }
 
 export interface VocabularioDaIa {
@@ -485,6 +544,41 @@ export async function decidirEtiquetasDaIa(
   }
   return { ativa: true, ...r };
 }
+
+/**
+ * A régua para um `remove` do agente de IA. Desde a unificação das etiquetas no
+ * contato, tirar uma etiqueta tira da PESSOA — de todos os negócios dela —, e a
+ * IA não pode desfazer em silêncio o que a equipe marcou. Por isso, com a régua
+ * ativa (a mesma ativação do `add`, `regraDaIaAtiva`), a IA só tira as
+ * etiquetas marcadas "IA aplica sozinha"; as demais são RECUSADAS (não há fila
+ * de sugestão de remoção) e voltam ao modelo com um aviso. Régua inativa
+ * (visual antigo, onde a marca nem pode ser editada): remove como antes.
+ */
+export async function separarRemocaoDaIa(
+  supabase: SupabaseClient,
+  organizationId: string,
+  pedidas: readonly string[],
+): Promise<{ remover: string[]; recusadas: string[] }> {
+  if (pedidas.length === 0) return { remover: [], recusadas: [] };
+  const { data: org, error } = await supabase
+    .from("organizations")
+    .select("settings")
+    .eq("id", organizationId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const settings = (org as { settings?: unknown } | null)?.settings ?? null;
+  if (!regraDaIaAtiva(settings, env.REDESIGN_HIPERBOLD)) return { remover: [...pedidas], recusadas: [] };
+  const iaAplica = etiquetasQueAIaAplica(settings);
+  const remover: string[] = [];
+  const recusadas: string[] = [];
+  for (const tag of pedidas) (iaAplica.has(chaveIaAplica(tag)) ? remover : recusadas).push(tag);
+  return { remover, recusadas };
+}
+
+/** O que o modelo lê quando a remoção foi recusada. */
+export const AVISO_DE_REMOCAO_RECUSADA =
+  "Remoção recusada: o agente de IA só tira etiquetas marcadas 'IA aplica sozinha'. " +
+  "As demais ficam no contato; peça à equipe para tirar. Não diga ao cliente que tirou.";
 
 export interface SugestoesDaIa {
   /** Registradas agora ou já pendentes. */

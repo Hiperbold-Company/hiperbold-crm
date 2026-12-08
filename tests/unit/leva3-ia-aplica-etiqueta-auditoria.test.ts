@@ -132,6 +132,14 @@ function supabaseDe(db: Banco) {
         const items = db.emUso.filter((t) => t.toLowerCase().includes(busca)).map((tag) => ({ tag }));
         return Promise.resolve({ data: { total: items.length, items }, error: null });
       }
+      // A escrita no CONTATO passa pelo módulo do contato: a junção da 0682.
+      const contato = db.alvos.contacts;
+      if (fn === "fn_contato_adicionar_etiquetas") {
+        if (!contato || args.p_org !== ORG || args.p_contato !== contato.id) return Promise.resolve({ data: null, error: null });
+        const adicionadas = (args.p_etiquetas as string[]).filter((t) => !contato.tags.includes(t));
+        contato.tags = [...contato.tags, ...adicionadas];
+        return Promise.resolve({ data: { tags: contato.tags, adicionadas }, error: null });
+      }
       return Promise.resolve({ data: null, error: null });
     },
   };
@@ -200,6 +208,23 @@ describe("M1 — crm_update_lead com o agente de IA", () => {
     expect(tagsMandadasAoUpdate()).toEqual(["antiga"]);
     expect(sugestoes(db)).toEqual([]);
     expect(res).not.toHaveProperty("etiquetas_sugeridas");
+  });
+
+  it("negócio COM contato (B3): a lista não passa pelo handler; a marcada é ACRESCENTADA ao contato, nenhuma sai", async () => {
+    const db = novoBanco({
+      settings: VOCABULARIO,
+      alvos: {
+        crm_leads: { id: LEAD, tags: [], contact_id: CONTATO },
+        contacts: { id: CONTATO, tags: ["vip", "cliente-antigo"] },
+      },
+    });
+    // A IA manda só "quente": a lista inteira, pelo PATCH, tiraria "vip" e "cliente-antigo" do contato.
+    const res = (await crmUpdateLead.handler({ lead_id: LEAD, tags: ["quente"], title: "Novo" }, ctxDe(db, IA))) as {
+      lead: Record<string, unknown>;
+    };
+    expect(tagsMandadasAoUpdate()).toBeUndefined();
+    expect(db.alvos.contacts!.tags).toEqual(["vip", "cliente-antigo", "quente"]);
+    expect(res.lead.tags).toEqual(["vip", "cliente-antigo", "quente"]);
   });
 
   it("sem `tags` na chamada, nada da régua acontece", async () => {

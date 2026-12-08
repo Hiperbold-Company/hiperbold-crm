@@ -65,23 +65,13 @@ import { originFromAutomationEvent } from "@/lib/atendimento/origem-automacao";
 import { registerAction } from "@/lib/automation/actions";
 import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
-import { alterarEtiquetasPeloNegocio, ContatoDaEtiquetaNaoEncontrado } from "@/lib/tags/etiquetas-do-contato";
+import {
+  adicionarEtiquetasAoContato,
+  alterarEtiquetasPeloNegocio,
+  ContatoDaEtiquetaNaoEncontrado,
+} from "@/lib/tags/etiquetas-do-contato";
 
 type Destino = "card" | "contato";
-
-/** A função SQL que faz a junção na linha alvo — uma por tabela (migration 0682). */
-type RpcDaJuncao = "fn_lead_adicionar_etiquetas" | "fn_contato_adicionar_etiquetas";
-
-type Alvo = {
-  table: "crm_leads" | "contacts";
-  id: string;
-  event: "lead.tag_added" | "contact.tag_added";
-  kind: "crm_lead" | "contact";
-  rpc: RpcDaJuncao;
-  /** A foto do CONTEXTO, quando o alvo é ela mesma (card manda) — é ela que as
-   *  próximas regras do mesmo evento enxergam. */
-  foto?: { tags?: string[] };
-};
 
 /** O que a função devolve: o que ficou GRAVADO e o que ESTA chamada acrescentou. */
 type RetornoDaJuncao = { tags?: unknown; adicionadas?: unknown };
@@ -143,6 +133,53 @@ async function etiquetarPeloNegocioNoContato(
   }
 }
 
+/**
+ * Etiqueta no CONTATO (destino `contato`, ou o contato do contexto quando não há
+ * negócio): pelo módulo do contato, que tem a guarda do contato ANONIMIZADO
+ * (LGPD), o teto de 20 e a normalização — chamar `fn_contato_adicionar_etiquetas`
+ * direto pulava as três. O evento `contact.tag_added` sai do módulo, com
+ * `caused_by_rule` quando há regra.
+ */
+async function etiquetarNoContato(
+  ctx: ActionCtx,
+  tags: string[],
+  contactId: string,
+  lead: { id: string; contact_id?: string; tags?: string[] } | undefined,
+  contact: { id: string; tags?: string[] } | undefined,
+  semAlvo: "no_contact" | "no_target",
+): Promise<ActionResultDetail> {
+  try {
+    const escrita = await adicionarEtiquetasAoContato({
+      supabase: ctx.admin,
+      organizationId: ctx.organizationId,
+      contactId,
+      tags,
+      contexto: {
+        metadata: ctx.ruleId ? { caused_by_rule: ctx.ruleId } : {},
+        serviceOrigin: await originFromAutomationEvent(ctx, contactId),
+      },
+    });
+    if (contact && contact.id === contactId) contact.tags = escrita.tags;
+    if (lead && lead.contact_id === contactId) {
+      const doNegocio = (lead as { tags_do_negocio?: string[] }).tags_do_negocio ?? lead.tags;
+      lead.tags = etiquetasEfetivas(escrita.tags, doNegocio);
+    }
+    return {
+      type: "add_tag",
+      status: "success",
+      detail: {
+        added: escrita.adicionadas,
+        ...(escrita.recusadas_por_teto.length > 0 ? { recusadas_por_teto: escrita.recusadas_por_teto } : {}),
+      },
+    };
+  } catch (erro) {
+    if (erro instanceof ContatoDaEtiquetaNaoEncontrado) {
+      return { type: "add_tag", status: "skipped", detail: { reason: semAlvo } };
+    }
+    return { type: "add_tag", status: "failed", error: (erro as Error).message };
+  }
+}
+
 async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise<ActionResultDetail> {
   const tags = Array.isArray(config.tags) ? config.tags.map(String) : [];
   if (!tags.length) return { type: "add_tag", status: "skipped", detail: { reason: "no_tags" } };
@@ -152,59 +189,35 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
   const lead = ctx.context.lead as { id: string; contact_id?: string; tags?: string[] } | undefined;
   const contact = ctx.context.contact as { id: string; tags?: string[] } | undefined;
 
-  let target: Alvo;
   if (destino === "contato") {
     // O contato do LEAD primeiro (é o vínculo que a issue pede); o do contexto
     // cobre o evento que chega sem lead — aí "contato" já é o alvo natural.
     const contactId = lead?.contact_id ?? contact?.id;
     if (!contactId) return { type: "add_tag", status: "skipped", detail: { reason: "no_contact" } };
-    target = {
-      table: "contacts",
-      id: contactId,
-      event: "contact.tag_added",
-      kind: "contact",
-      rpc: "fn_contato_adicionar_etiquetas",
-    };
-  } else if (lead && lead.contact_id && config._sem_contato !== true) {
+    return etiquetarNoContato(ctx, tags, contactId, lead, contact, "no_contact");
+  }
+  if (lead && lead.contact_id && config._sem_contato !== true) {
     return etiquetarPeloNegocioNoContato(ctx, tags, lead, contact);
-  } else if (lead) {
-    target = {
-      table: "crm_leads",
-      id: lead.id,
-      event: "lead.tag_added",
-      kind: "crm_lead",
-      rpc: "fn_lead_adicionar_etiquetas",
-      foto: lead,
-    };
-  } else if (contact) {
-    target = {
-      table: "contacts",
-      id: contact.id,
-      event: "contact.tag_added",
-      kind: "contact",
-      rpc: "fn_contato_adicionar_etiquetas",
-      foto: contact,
-    };
-  } else {
+  }
+  if (!lead) {
+    if (contact) return etiquetarNoContato(ctx, tags, contact.id, lead, contact, "no_target");
     return { type: "add_tag", status: "skipped", detail: { reason: "no_target" } };
   }
 
-  // ─── A escrita: UMA chamada, e nada dela é calculado aqui ────────────────
+  // ─── Negócio SEM contato: UMA chamada, e nada dela é calculado aqui ──────
   //
   // A junção acontece no `UPDATE` da função, sobre a linha vigente. Mandar a
   // lista pronta (como antes) é o que perdia a etiqueta do evento concorrente.
-  const parametros =
-    target.table === "contacts"
-      ? { p_org: ctx.organizationId, p_contato: target.id, p_etiquetas: tags }
-      : { p_org: ctx.organizationId, p_lead: target.id, p_etiquetas: tags };
-
-  const { data, error } = await ctx.admin.rpc(target.rpc, parametros);
+  const { data, error } = await ctx.admin.rpc("fn_lead_adicionar_etiquetas", {
+    p_org: ctx.organizationId,
+    p_lead: lead.id,
+    p_etiquetas: tags,
+  });
   if (error) return { type: "add_tag", status: "failed", error: error.message };
 
   // Nulo = linha inexistente OU de outra organização: nada foi lido, nada foi
   // gravado, e a ação não anuncia alteração que não houve.
   if (data === null || data === undefined) {
-    if (destino === "contato") return { type: "add_tag", status: "skipped", detail: { reason: "no_contact" } };
     return { type: "add_tag", status: "skipped", detail: { reason: "no_target" } };
   }
 
@@ -214,32 +227,23 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
 
   // A foto do contexto carrega o que o banco devolveu como gravado.
   // No negócio, `lead.tags` do contexto é a lista EFETIVA (contato + negócio,
-  // migration 1180): a foto soma as do contato ao que o banco gravou no negócio,
-  // e a etiqueta posta no contato também passa a valer para o negócio do contexto.
-  if (target.table === "crm_leads" && target.foto) {
-    (target.foto as { tags_do_negocio?: string[] }).tags_do_negocio = merged;
-    target.foto.tags = etiquetasEfetivas(contact?.tags, merged);
-  } else if (target.foto) {
-    target.foto.tags = merged;
-  }
-  if (target.table === "contacts" && lead) lead.tags = etiquetasEfetivas(merged, lead.tags);
+  // migration 1180): a foto soma as do contato ao que o banco gravou no negócio.
+  (lead as { tags_do_negocio?: string[] }).tags_do_negocio = merged;
+  lead.tags = etiquetasEfetivas(contact?.tags, merged);
 
   // Já tinha todas: não houve escrita (a função devolve `adicionadas` vazio sem
   // tocar na linha) e não há evento a anunciar.
   if (!added.length) return { type: "add_tag", status: "success", detail: { added: [] } };
 
-  const contactId =
-    target.table === "contacts" ? target.id : (lead?.contact_id ?? contact?.id);
-  const serviceOrigin = contactId
-    ? await originFromAutomationEvent(ctx, contactId)
-    : null;
+  const contactId = lead.contact_id ?? contact?.id;
+  const serviceOrigin = contactId ? await originFromAutomationEvent(ctx, contactId) : null;
 
   const metadata: Record<string, unknown> = {};
   if (ctx.ruleId) metadata.caused_by_rule = ctx.ruleId;
   await ctx.admin.rpc("emit_event", {
-    p_event_type: target.event,
-    p_entity_kind: target.kind,
-    p_entity_id: target.id,
+    p_event_type: "lead.tag_added",
+    p_entity_kind: "crm_lead",
+    p_entity_id: lead.id,
     p_payload: { added_tags: added, tags: merged, service_origin: serviceOrigin },
     p_metadata: metadata,
     p_organization_id: ctx.organizationId,

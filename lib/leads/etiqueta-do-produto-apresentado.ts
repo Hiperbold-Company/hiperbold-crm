@@ -38,7 +38,7 @@ import { TAMANHO_MAXIMO_DA_TAG, normalizarTag, normalizarTags } from "@/lib/cont
 import { emitAgentActivityForContact } from "@/lib/leads/agent-activity";
 import { resolveActiveLeadForContact, type LeadCandidate } from "@/lib/leads/active-lead";
 import { etiquetasEfetivas } from "@/lib/contacts/etiquetas-efetivas";
-import { parDeEventosDeEtiqueta } from "@/lib/tags/etiquetas-do-contato";
+import { parDeEventosDeEtiqueta, semParDoNegocio } from "@/lib/tags/etiquetas-do-contato";
 
 /** O teto do editor de etiquetas — `conversationTagsSchema` (lib/schemas/messaging.ts). */
 const TETO_DE_ETIQUETAS = 20;
@@ -161,7 +161,9 @@ export async function etiquetarNegocioComProdutoApresentado(
   // O MESMO par de eventos que toda escrita de etiqueta no contato emite
   // (`contact.tag_added` + `lead.tag_added`, um `tag_write_id`): é por ele que
   // webhook e automação ficam sabendo. A origem do atendimento é carimbada pelo
-  // próprio `emit_event`, no banco.
+  // próprio `emit_event`, no banco. O do NEGÓCIO sai primeiro; se ele falhar,
+  // o do contato sai sem `par_lead_id` (não cede a vez a um gêmeo que não saiu).
+  let negocioFalhou = false;
   for (const ev of parDeEventosDeEtiqueta({
     contactId: input.contactId,
     leadId: alvo.leadId,
@@ -176,10 +178,13 @@ export async function etiquetarNegocioComProdutoApresentado(
         ev.entityKind,
         ev.entityId,
         JSON.stringify(ev.payload),
-        JSON.stringify(ev.metadata),
+        JSON.stringify(
+          negocioFalhou && ev.eventType === "contact.tag_added" ? semParDoNegocio(ev.metadata) : ev.metadata,
+        ),
         input.organizationId,
       ]);
     } catch (err) {
+      if (ev.eventType === "lead.tag_added") negocioFalhou = true;
       falhou(ev.eventType === "lead.tag_added" ? "evento" : "evento_do_contato", err);
     }
   }

@@ -169,7 +169,18 @@ export async function mesclarTagsNoLead(
       },
     });
     if (escrita.caminho === "sem_negocio") return { adicionadas: [] };
-    if (escrita.caminho === "contato") return { adicionadas: escrita.adicionadas };
+    if (escrita.caminho === "contato") {
+      // O teto de 20 do contato recusou parte do recadastro: não some em silêncio.
+      if (escrita.recusadas_por_teto.length > 0) {
+        logger.warn("[webhooks.recadastro] etiquetas recusadas pelo teto do contato", {
+          organization_id: alvo.organizationId,
+          lead_id: alvo.leadId,
+          source_id: alvo.sourceId,
+          recusadas_por_teto: escrita.recusadas_por_teto,
+        });
+      }
+      return { adicionadas: escrita.adicionadas };
+    }
     const { data: lead, error: eLeitura } = await admin
       .from("crm_leads")
       .select("tags")

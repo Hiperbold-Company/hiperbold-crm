@@ -4,7 +4,7 @@
  * Contra os handlers REAIS (`crm_manage_tags`, `aplicarEtiquetas`, a régua pura e
  * o schema da rota), com o banco simulado na fronteira do Supabase:
  *   - agente de IA: marcada aplica, desmarcada vira sugestão, fora do vocabulário
- *     é recusada, remover segue direto;
+ *     é recusada; remover só tira as marcadas (as demais voltam recusadas);
  *   - pessoa e token de integração aplicam como sempre;
  *   - a timeline do negócio diz que foi a IA;
  *   - a migration e o apêndice do baseline andam juntos e no lugar certo.
@@ -109,6 +109,22 @@ function supabaseDe(db: Banco) {
         const busca = String(args.p_busca ?? "");
         const items = db.emUso.filter((t) => t.toLowerCase().includes(busca)).map((tag) => ({ tag }));
         return Promise.resolve({ data: { total: items.length, items }, error: null });
+      }
+      // A escrita no CONTATO passa pelo módulo do contato (junção atômica no banco):
+      // as funções da 0682 e da 1180, com a semântica do SQL.
+      const contato = db.alvos.contacts;
+      if (fn === "fn_contato_adicionar_etiquetas") {
+        if (!contato || args.p_org !== ORG || args.p_contato !== contato.id) return Promise.resolve({ data: null, error: null });
+        const adicionadas = (args.p_etiquetas as string[]).filter((t) => !contato.tags.includes(t));
+        contato.tags = [...contato.tags, ...adicionadas];
+        return Promise.resolve({ data: { tags: contato.tags, adicionadas }, error: null });
+      }
+      if (fn === "fn_contato_remover_etiquetas") {
+        if (!contato || args.p_org !== ORG || args.p_contato !== contato.id) return Promise.resolve({ data: null, error: null });
+        const pedidas = (args.p_etiquetas as string[]).map((t) => t.trim().toLowerCase());
+        const removidas = contato.tags.filter((t) => pedidas.includes(t.trim().toLowerCase()));
+        contato.tags = contato.tags.filter((t) => !removidas.includes(t));
+        return Promise.resolve({ data: { tags: contato.tags, removidas }, error: null });
       }
       return Promise.resolve({ data: null, error: null });
     },
@@ -289,7 +305,21 @@ describe("crm_manage_tags — agente de IA (1046)", () => {
     expect(db.inserts.filter((i) => i.table === "ai_tag_suggestions")).toEqual([]);
   });
 
-  it("remover segue direto, mesmo etiqueta desmarcada", async () => {
+  it("remover: a IA só tira a marcada ia_aplica; a desmarcada é recusada e fica no contato", async () => {
+    const db = novoBanco({
+      settings: { tags: [{ tag: "vip" }, { tag: "quente" }], tags_ia_aplica: ["quente"] },
+      alvos: { contacts: { id: CONTATO, tags: ["vip", "quente", "outra"] } },
+    });
+    const res = (await crmManageTags.handler(
+      { target_kind: "contact", target_id: CONTATO, remove: ["vip", "quente"] },
+      ctxDe(db, IA),
+    )) as Record<string, unknown>;
+    expect(res).toMatchObject({ target_kind: "contact", target_id: CONTATO, tags: ["vip", "outra"], remocoes_recusadas: ["vip"] });
+    expect(res.aviso_remocao).toMatch(/IA aplica sozinha/);
+    expect(db.alvos.contacts!.tags).toEqual(["vip", "outra"]);
+  });
+
+  it("remover só desmarcadas: nada sai, e o retorno diz que foi recusado", async () => {
     const db = novoBanco({
       settings: { tags: [{ tag: "vip" }] },
       alvos: { contacts: { id: CONTATO, tags: ["vip", "outra"] } },
@@ -298,8 +328,21 @@ describe("crm_manage_tags — agente de IA (1046)", () => {
       { target_kind: "contact", target_id: CONTATO, remove: ["vip"] },
       ctxDe(db, IA),
     )) as Record<string, unknown>;
+    expect(res).toMatchObject({ removidas: [], remocoes_recusadas: ["vip"] });
+    expect(db.alvos.contacts!.tags).toEqual(["vip", "outra"]);
+    expect(db.rpcs.some((r) => r.fn === "fn_contato_remover_etiquetas")).toBe(false);
+  });
+
+  it("controle — pessoa remove qualquer etiqueta, marcada ou não", async () => {
+    const db = novoBanco({
+      settings: { tags: [{ tag: "vip" }] },
+      alvos: { contacts: { id: CONTATO, tags: ["vip", "outra"] } },
+    });
+    const res = (await crmManageTags.handler(
+      { target_kind: "contact", target_id: CONTATO, remove: ["vip"] },
+      ctxDe(db, { type: "user", id: "11111111-1111-4111-8111-111111111111" }),
+    )) as Record<string, unknown>;
     expect(res).toEqual({ target_kind: "contact", target_id: CONTATO, tags: ["outra"] });
-    expect(db.updates).toContainEqual({ table: "contacts", values: { tags: ["outra"] } });
   });
 });
 

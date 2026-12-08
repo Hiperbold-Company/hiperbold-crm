@@ -70,6 +70,25 @@ function adminFalso(
   if (leadNoBanco) linhas[leadNoBanco.id] = leadNoBanco.tags ?? [];
 
   const admin = {
+    // O destino `contato` passa pelo módulo do contato (`adicionarEtiquetasAoContato`),
+    // que LÊ o contato antes (guarda do anonimizado, teto de 20): a leitura devolve
+    // a linha como o banco a tem, filtrada por organização.
+    from: (tabela: string) => {
+      const filtros: Record<string, unknown> = {};
+      const q = {
+        select: () => q,
+        eq: (c: string, v: unknown) => ((filtros[c] = v), q),
+        maybeSingle: async () => {
+          const id = String(filtros.id);
+          const daOrg = filtros.organization_id === ORG;
+          if (tabela !== "contacts" || !daOrg || !contatoNoBanco || contatoNoBanco.id !== id) {
+            return { data: null, error: null };
+          }
+          return { data: { id, tags: linhas[id] ?? [], is_anonymized: false }, error: null };
+        },
+      };
+      return q;
+    },
     rpc: async (nome: string, args: Record<string, unknown>) => {
       if (nome === "emit_event") {
         eventos.push(args);

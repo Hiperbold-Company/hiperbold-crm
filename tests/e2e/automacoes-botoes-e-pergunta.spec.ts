@@ -430,9 +430,11 @@ test.describe("Automações — Qualificar contato (pergunta e botões)", () => 
         })
         .toBe("Maria Souza");
       const leadDaMaria = (await negocioDaMaria()).id;
+      // As etiquetas EFETIVAS (contato + negócio, `tags_efetivas`): a do negócio
+      // com contato mora no CONTATO desde a unificação das etiquetas.
       const { data: tagsLidas } = await banco
         .from("crm_leads")
-        .select("tags")
+        .select("tags:tags_efetivas")
         .eq("organization_id", creds.org_id)
         .eq("id", leadDaMaria)
         .single();
@@ -528,7 +530,7 @@ test.describe("Automações — Qualificar contato (pergunta e botões)", () => 
       // O João não ganhou tag nenhuma.
       const { data: leadsDoJoao } = await banco
         .from("crm_leads")
-        .select("tags")
+        .select("tags:tags_efetivas")
         .eq("organization_id", creds.org_id)
         .eq("contact_id", joaoId);
       for (const l of (leadsDoJoao ?? []) as Array<{ tags: string[] | null }>) {

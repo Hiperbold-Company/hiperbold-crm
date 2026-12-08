@@ -140,11 +140,16 @@ const banco = createClient(envLocal.NEXT_PUBLIC_SUPABASE_URL ?? "", envLocal.SUP
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
+/**
+ * As etiquetas EFETIVAS do negócio (as do contato somadas às da coluna do
+ * negócio, normalizadas — `tags_efetivas`, migration 1180): desde a unificação,
+ * a etiqueta que a automação põe num negócio com contato mora no CONTATO.
+ */
 async function tagsDoNegocio(leadId: string): Promise<string[]> {
   const orgId = (creds as CredsE2E & { org_id?: string }).org_id ?? "";
   const { data, error } = await banco
     .from("crm_leads")
-    .select("tags")
+    .select("tags:tags_efetivas")
     .eq("organization_id", orgId)
     .eq("id", leadId)
     .maybeSingle();
@@ -317,7 +322,7 @@ test.describe("Automações do CRM — cenário Novo lead do Facebook", () => {
     const original = negociosDaAna.find((n) => n.pipeline_id === funil.id);
     expect(original, "o negócio da captação").toBeTruthy();
     expect(original!.custom_fields?.midia).toBe("Anúncio pago");
-    expect(await tagsDoNegocio(original!.id)).toContain("Facebook");
+    expect(await tagsDoNegocio(original!.id)).toContain("facebook");
     expect(negociosDaAna.some((n) => n.pipeline_id === posVendaId), "negócio criado no Pós-venda").toBe(true);
 
     // Bruno: passou pela condição e não ganhou nada.
