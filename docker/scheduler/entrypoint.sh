@@ -161,6 +161,10 @@ CRONS="
 # O CASO PARADO. De hora em hora, e não a cada 5 minutos: o prazo é de 24h, e
 # uma varredura mais frequente só gastaria consulta para descobrir o mesmo nada.
 7 * * * *|60|api/v1/cron/case-stale-watcher
+# A DEMANDA RESPONDIDA FECHA SOZINHA. De hora em hora: o prazo é de 24 h sem o
+# cliente escrever depois da resposta da equipe, e uma hora de folga não muda o
+# desfecho. A rota anda em lotes e para em 40 s, abaixo do -m 60.
+19 * * * *|60|api/v1/cron/demandas-fecha-sozinha
 */30 * * * *|60|api/v1/cron/contact-phones
 # O NOME DA AGENDA. O webhook não traz o nome salvo no celular; esta varredura
 # pergunta ao canal e preenche a ficha. Dez em dez minutos porque quem acabou

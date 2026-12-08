@@ -18778,6 +18778,14 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      fn_demanda_fechar_respondidas_sem_retorno: {
+        Args: { p_horas?: number; p_limite?: number; p_org?: string };
+        Returns: { demanda_fechada: string; org_fechada: string }[];
+      };
+      fn_demanda_respondida_sem_retorno: {
+        Args: { p_corte: string; p_demanda: string };
+        Returns: boolean;
+      };
       fn_desempenho_atendimento: {
         Args: {
           p_from: string;

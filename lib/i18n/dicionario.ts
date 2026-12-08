@@ -17482,6 +17482,10 @@ export const DICIONARIO: Traducoes = {
     {
       es: "Este envío no concedió una nueva autorización de IA. Revisa el consentimiento y el estado del contacto antes de configurar la atención.",
     },
+  // Fechamento automático da demanda respondida (migration 1210): o SQL grava este reason.
+  "Encerrada automaticamente: a equipe respondeu e o cliente não voltou a escrever": {
+    es: "Cerrada automáticamente: el equipo respondió y el cliente no volvió a escribir",
+  },
   "Não enviei: o contato pediu para parar de receber mensagens": {
     es: "No envié: el contacto pidió dejar de recibir mensajes",
   },
