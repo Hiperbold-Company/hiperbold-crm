@@ -3627,6 +3627,22 @@
   font-size: 22px;
   font-weight: 700;
 }
+/* Anotações do cliente no topo do negócio (oficial #5760): o bloco do Inbox
+   reaproveitado, na linguagem das seções da ficha. */
+[data-redesign="ligado"] [data-rd-pipeline="dossie-anotacoes"] {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-color: var(--color-border);
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-pipeline="dossie-anotacoes"] h3 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
 /* Toda seção da ficha (contato, linha do tempo, dados do negócio, tarefas,
    propostas) com o mesmo respiro e o mesmo título do protótipo. */
 [data-redesign="ligado"] [data-rd-pipeline="secao"],

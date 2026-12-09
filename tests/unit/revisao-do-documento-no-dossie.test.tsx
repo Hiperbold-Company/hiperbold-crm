@@ -26,6 +26,8 @@ import type { Lead } from "@/lib/types/leads";
  * `<RevisaoDoDocumento …>` sair de `LeadDossier.tsx`, este teste fica vermelho.
  */
 
+// O bloco das Anotações do cliente (oficial #5760) tem teste próprio; aqui só a casca.
+vi.mock("@/components/inbox/AnotacoesDoCliente", () => ({ AnotacoesDoCliente: () => null }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({

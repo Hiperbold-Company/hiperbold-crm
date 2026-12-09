@@ -33,6 +33,7 @@ export type PecaDoPipeline =
   | "cartao-agente"
   | "ficha"
   | "ficha-resumo"
+  | "dossie-anotacoes"
   | "secao"
   | "conversa"
   | "funis";
