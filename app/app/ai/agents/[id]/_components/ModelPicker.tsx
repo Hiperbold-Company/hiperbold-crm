@@ -14,9 +14,12 @@ import { PROVEDORES, PROVEDOR_POR_ASSINATURA } from "@/lib/ai/pontos/provedores"
 import { ehVarianteEmLote } from "@/lib/ai/catalogo/variante-em-lote";
 import { formatarDolaresPorMilhao } from "@/lib/ai/catalogo/preco-do-modelo";
 import { listaRestringe, modelosParaOSeletor } from "@/lib/ai/modelos-da-instalacao";
+import { ehModeloRecomendado } from "@/lib/ai/faixa-de-custo";
 import { cn } from "@/lib/utils";
 import { useT } from "@/hooks/i18n/useT";
 import { useIdioma } from "@/lib/i18n/IdiomaProvider";
+
+import { SeloDeCusto, SeloRecomendado } from "./SeloDeCusto";
 
 /**
  * Derivado de `lib/ai/pontos/provedores.ts` — a mesma lista única da tela de
@@ -227,7 +230,11 @@ export function ModelPicker({
 
   return (
     <div className="space-y-1">
-      <Label htmlFor={id}>{t("Modelo")}</Label>
+      {/* Na chave da instalação, o Luna escolhido ganha o selo "Recomendado" ao lado do rótulo. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor={id}>{t("Modelo")}</Label>
+        {restrito && ehModeloRecomendado(value) ? <SeloRecomendado /> : null}
+      </div>
       {aviso ? (
         <p role="alert" className="text-sm text-destructive">
           {aviso}
@@ -265,10 +272,11 @@ export function ModelPicker({
               data-placeholder={rotuloDoGatilho ? undefined : ""}
               className="flex h-9 min-h-11 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-sm ring-offset-background focus:ring-1 focus:ring-ring focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-muted-foreground lg:min-h-0"
             >
-              <span className="line-clamp-1 text-left">
+              <span className="line-clamp-1 flex-1 text-left">
                 {rotuloDoGatilho ??
                   (query.isLoading ? t("Carregando…") : (placeholder ?? t("Selecione um modelo")))}
               </span>
+              {restrito && value !== "" ? <SeloDeCusto modelId={value} className="mx-2" /> : null}
               <CaretDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
             </button>
           </PopoverTrigger>
@@ -354,7 +362,10 @@ export function ModelPicker({
                               ? ` · ${t("default")}`
                               : ""}
                         </span>
-                        {/* Na chave da instalação o consumo sai dos tokens do plano: preço em dólar não diz nada a quem usa. */}
+                        {/* Na chave da instalação o consumo sai dos tokens do plano: preço em dólar não diz
+                            nada a quem usa, então o que aparece é a faixa de custo do modelo. */}
+                        {restrito && ehModeloRecomendado(m.model_id) ? <SeloRecomendado /> : null}
+                        {restrito ? <SeloDeCusto modelId={m.model_id} /> : null}
                         {!restritoAoPlano && <PrecoDoModelo modelo={m} />}
                       </div>
                     );

@@ -12953,5 +12953,10 @@
   "Escolha o país.": "Ülkeyi seçin.",
   "Não foi possível salvar o país agora. Tente novamente.": "Ülke şu anda kaydedilemedi. Lütfen tekrar deneyin.",
   "tag": "etiket",
-  "tags": "etiket"
+  "tags": "etiket",
+  "Custo baixo": "Düşük maliyet",
+  "Custo médio": "Orta maliyet",
+  "Custo alto": "Yüksek maliyet",
+  "Custo muito alto": "Çok yüksek maliyet",
+  "Recomendado": "Önerilen"
 }

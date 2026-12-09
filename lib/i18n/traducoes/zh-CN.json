@@ -8115,5 +8115,10 @@
   "Escolha o país.": "请选择国家。",
   "Não foi possível salvar o país agora. Tente novamente.": "暂时无法保存国家，请重试。",
   "tag": "个标签",
-  "tags": "个标签"
+  "tags": "个标签",
+  "Custo baixo": "低成本",
+  "Custo médio": "中等成本",
+  "Custo alto": "高成本",
+  "Custo muito alto": "非常高成本",
+  "Recomendado": "推荐"
 }

@@ -16499,5 +16499,10 @@
   "Escolha o país.": "Choose the country.",
   "Não foi possível salvar o país agora. Tente novamente.": "Could not save the country right now. Please try again.",
   "tag": "tag",
-  "tags": "tags"
+  "tags": "tags",
+  "Custo baixo": "Low cost",
+  "Custo médio": "Medium cost",
+  "Custo alto": "High cost",
+  "Custo muito alto": "Very high cost",
+  "Recomendado": "Recommended"
 }
