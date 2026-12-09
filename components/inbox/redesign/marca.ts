@@ -88,6 +88,16 @@ export type PecaDoChat =
   | "conexao-aviso"
   | "ficha"
   | "ficha-topo"
+  // oficial #5472: topo fixo da ficha (título, identidade, carteira, abas) e as
+  // quatro abas Resumo / Negócio / Atividade / Acervo (só a partir de `lg`)
+  | "ficha-fixo"
+  | "ficha-identidade"
+  | "ficha-abas"
+  | "ficha-aba"
+  | "ficha-painel"
+  | "negocio-destaque"
+  | "negocio-etapa"
+  | "contato-cartao-acoes"
   | "ficha-titulo"
   | "ficha-seta"
   | "ficha-rodape"

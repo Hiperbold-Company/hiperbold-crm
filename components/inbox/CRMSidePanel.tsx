@@ -42,6 +42,8 @@ import { TarefasDaDemanda } from "./TarefasDaDemanda";
 import { PainelDoContato } from "./PainelDoContato";
 import { FollowupDoContato } from "./FollowupDoContato";
 import { DialogoDosModulos } from "./DialogoDosModulos";
+import { PainelDoContatoAbas } from "./painel-do-contato-abas";
+import { corDaEtapaValida } from "@/lib/kanban/cor-da-coluna";
 import { RegistrarEvento } from "@/components/kanban/RegistrarEvento";
 import {
   modulosPadrao,
@@ -113,7 +115,7 @@ interface LeadRow {
   tags?: string[] | null;
   stage_id?: string;
   /** As etapas ativas do funil, na ordem do quadro (rota crm-summary). */
-  etapas_do_funil?: Array<{ id: string; name: string; is_won: boolean; is_lost: boolean }>;
+  etapas_do_funil?: Array<{ id: string; name: string; is_won: boolean; is_lost: boolean; cor?: string }>;
   motivos_de_perda?: string[];
   /**
    * Os atalhos do card do funil deste negócio (#3487) — o MODELO de link, como
@@ -526,9 +528,13 @@ function InboxLeadEditor({
           </p>
         </div>
       )}
-      {/* O funil entra na chave: levar para outro funil mantém o MESMO id, e o
-          seletor de etapa e os campos precisam nascer de novo com o funil novo. */}
-      <EtapaDoNegocio key={`etapa-${ativo.id}-${ativo.pipeline_id}`} lead={ativo} onMovido={onSalvo} />
+      {/*
+        A ETAPA DO NEGÓCIO SAI DAQUI (oficial #5472, item 8): ela é o dado mais
+        usado por quem vende e passou a viver no cartão em destaque da aba
+        Resumo, que abre sem rolar. Continua o MESMO componente
+        (`EtapaDoNegocio`), uma vez só na tela — duplicar o seletor daria dois
+        combobox com o mesmo nome acessível e duas leituras do mesmo negócio.
+      */}
       {/*
         ABRIR O NEGÓCIO NO QUADRO DO FUNIL (issue #3004).
 
@@ -564,6 +570,65 @@ function InboxLeadEditor({
         onSalvo={onSalvo}
       />
     </div>
+  );
+}
+
+/**
+ * O NEGÓCIO EM DESTAQUE, na primeira aba (oficial #5472, item 8).
+ *
+ * É o dado mais usado por quem vende — o negócio, onde está no funil, o valor e
+ * a ETAPA, alterável aqui mesmo — e ele ficava no fim de uma coluna de ~3.700
+ * px, dentro de "Negócios recentes". A aba Resumo abre com ele, então o cartão
+ * aparece sem rolar. A etapa leva a COR dela (a mesma do quadro do funil): um
+ * ponto no rótulo e a borda do cartão.
+ *
+ * Nada de seletor novo: quem move a etapa continua sendo o `EtapaDoNegocio`
+ * (mesma rota, `/api/v1/leads/bulk` ação `move`), agora montado aqui — e só
+ * aqui, para não haver dois combobox com o mesmo nome acessível.
+ */
+function NegocioEmDestaque({ lead, onMovido }: { lead: LeadRow; onMovido: () => void }) {
+  const t = useT();
+  const rd = useMarcaDoChat();
+  const corCrua = lead.etapas_do_funil?.find((e) => e.id === lead.stage_id)?.cor;
+  const cor = corDaEtapaValida(corCrua) ? corCrua : undefined;
+  return (
+    <section
+      data-testid="inbox-negocio-em-destaque"
+      data-rd-chat={rd("negocio-destaque")}
+      data-etapa-com-cor={cor ? "sim" : undefined}
+      className={cn("rounded-lg border bg-accent/5 p-3", cor ? "border-l-4" : "border-accent/40")}
+      style={cor ? { borderColor: cor } : undefined}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-xs font-semibold text-text">{t("Negócio em destaque")}</h3>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          {formatMoney(lead.value_cents, lead.currency)}
+        </span>
+      </div>
+      <p className="mt-1 truncate text-sm font-medium" title={lead.title}>
+        {lead.title}
+      </p>
+      <p
+        className={cn(CLASSES_DE_ONDE_ESTA, "flex items-center gap-1.5")}
+        title={ondeEstaOLead(lead)}
+        data-rd-chat={rd("negocio-etapa")}
+      >
+        {cor ? (
+          <span
+            data-testid="inbox-negocio-em-destaque-cor"
+            aria-hidden
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: cor }}
+          />
+        ) : null}
+        <span className="min-w-0">{ondeEstaOLead(lead)}</span>
+      </p>
+      <div className="mt-2">
+        {/* O funil entra na chave: levar para outro funil mantém o MESMO id, e o
+            seletor de etapa precisa nascer de novo com o funil novo. */}
+        <EtapaDoNegocio key={`destaque-etapa-${lead.id}-${lead.pipeline_id}`} lead={lead} onMovido={onMovido} />
+      </div>
+    </section>
   );
 }
 
@@ -1270,6 +1335,67 @@ export function CRMSidePanel({
     </div>
   );
 
+  /**
+   * A IDENTIDADE DO CONTATO, no topo fixo (oficial #5472, item 7).
+   *
+   * Avatar de iniciais, nome, selo de fornecedor e telefone saíram do módulo
+   * "Contato" e moram aqui, UMA vez só na tela: o oficial repete a identidade
+   * no topo e no módulo; aqui o módulo ficou com o que sobra (atalhos do
+   * negócio e as ações). O painel não tem foto de contato, então o avatar é o
+   * círculo com as iniciais (`iniciaisDoNome`, a do fork); é decoração
+   * (`aria-hidden`), e o nome ao lado é o texto que o leitor de tela lê.
+   *
+   * No v2 as marcas `contato-cartao`, `contato-avatar` e `contato-nome` vêm
+   * junto, nos mesmos elementos de antes, e o telefone continua filho direto do
+   * cartão (o CSS do v2 dimensiona `contato-cartao > .text-xs`).
+   */
+  const nomeDoContato = (
+    <div className="flex min-w-0 flex-wrap items-center gap-2" data-rd-chat={rd("contato-nome")}>
+      <div className="min-w-0 truncate font-medium" title={displayName}>
+        {displayName}
+      </div>
+      {/*
+        O TIPO DO CONTATO (issue 3005, fatia 1): lido da COLUNA
+        (`contacts.contact_type`, migration 0763), nunca da etiqueta
+        `fornecedor` — mesma régua do selo "Pessoal" da ficha: remover a
+        tag não pode apagar o que o banco diz. Só o fornecedor ganha selo
+        porque cliente é o padrão; um selo em toda conversa não informa nada.
+      */}
+      {contact?.contact_type === "fornecedor" && <Badge variant="secondary">{t("Fornecedor")}</Badge>}
+    </div>
+  );
+  const telefoneDoContato = contact?.phone_number ? (
+    <div className="truncate text-xs text-muted-foreground">{phoneForDisplay(contact.phone_number)}</div>
+  ) : null;
+  const identidade = rd("contato-cartao") ? (
+    <div data-testid="inbox-identidade-do-contato" data-rd-chat={rd("contato-cartao")}>
+      <span
+        data-testid="inbox-avatar-do-contato"
+        data-rd-chat={rd("contato-avatar")}
+        data-rd-cor={corDoAvatar(contactId ?? conversation.id)}
+        aria-hidden
+      >
+        {iniciaisDoNome(displayName) ?? "?"}
+      </span>
+      {nomeDoContato}
+      {telefoneDoContato}
+    </div>
+  ) : (
+    <div data-testid="inbox-identidade-do-contato" className="flex items-center gap-2">
+      <span
+        data-testid="inbox-avatar-do-contato"
+        aria-hidden
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground"
+      >
+        {iniciaisDoNome(displayName) ?? "?"}
+      </span>
+      <div className="min-w-0 flex-1">
+        {nomeDoContato}
+        {telefoneDoContato}
+      </div>
+    </div>
+  );
+
   const conteudo: Record<IdModuloDaLateral, ReactNode> = {
     contato: (
       <>
@@ -1280,33 +1406,9 @@ export function CRMSidePanel({
           {t("Contato")}
         </h3>
         )}
-        <Card className="mt-2 space-y-2 p-3 text-sm" data-rd-chat={rd("contato-cartao")}>
-          {/* Onda 3 (v49): a identidade do contato, avatar centralizado. */}
-          {rd("contato-avatar") ? (
-            <span
-              data-rd-chat={rd("contato-avatar")}
-              data-rd-cor={corDoAvatar(contactId ?? conversation.id)}
-              aria-hidden
-            >
-              {iniciaisDoNome(displayName) ?? "?"}
-            </span>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2" data-rd-chat={rd("contato-nome")}>
-            <div className="font-medium">{displayName}</div>
-            {/*
-              O TIPO DO CONTATO (issue 3005, fatia 1): lido da COLUNA
-              (`contacts.contact_type`, migration 0763), nunca da etiqueta
-              `fornecedor` — mesma régua do selo "Pessoal" da ficha: remover a
-              tag não pode apagar o que o banco diz. Só o fornecedor ganha selo
-              porque cliente é o padrão; um selo em toda conversa não informa nada.
-            */}
-            {contact?.contact_type === "fornecedor" && (
-              <Badge variant="secondary">{t("Fornecedor")}</Badge>
-            )}
-          </div>
-          {contact?.phone_number && (
-            <div className="text-xs text-muted-foreground">{phoneForDisplay(contact.phone_number)}</div>
-          )}
+        {/* O cartão do módulo ficou com os atalhos e as ações: a identidade (avatar,
+            nome, telefone) mora no topo fixo (`identidade`, logo acima). */}
+        <Card className="mt-2 space-y-2 p-3 text-sm" data-rd-chat={rd("contato-cartao-acoes")}>
           {/*
             OS ATALHOS DO CARD (#3487), logo abaixo do telefone — que é o dado
             que eles usam. `tel:` aqui é o caso (a) da issue: um clique disca no
@@ -1424,13 +1526,12 @@ export function CRMSidePanel({
        O piso do BLOCO é `agent`+ (`podeVerCarteira`), o mesmo da ficha: `viewer`
        não vê o bloco em vez de levar 403. */
     carteira: contactId && podeVerCarteira ? (
-      <>
-        {/* Compacta (patch 2.10.x): sem caixa dentro da seção, nos dois visuais. */}
-        <section data-testid="inbox-bloco-carteira">
-          <CartaoDaCarteira contactId={contactId} variante="lateral" />
-        </section>
-        <Separator />
-      </>
+      /* No topo fixo (oficial #5472, item 7): a variante `topo` é o mesmo
+         componente, a mesma rota de gravação, numa linha só — sem título e sem
+         a frase explicativa. Sem divisor: quem fecha o topo é a barra de abas. */
+      <section data-testid="inbox-bloco-carteira">
+        <CartaoDaCarteira contactId={contactId} variante="topo" />
+      </section>
     ) : null,
 
     anuncio:
@@ -1745,34 +1846,51 @@ export function CRMSidePanel({
 
   return (
     <aside data-rd-chat={rd("ficha")} className="flex h-full flex-col gap-4 overflow-y-auto border-l border-border bg-background p-4">
-      {/* A FAIXA DO ALTO (#3004/#3008): o recolher do painel, no mesmo lugar do
-          recolher do menu da esquerda, e o botão que abre a personalização da
-          lateral. `sticky` para não rolar para fora com o conteúdo, e o
-          `-mx-4 -mt-4` esticam a faixa até as bordas do painel cancelando o
-          padding do `<aside>`.
+      {/*
+        A CASCA (oficial #5472, itens 7 a 10): topo fixo + quatro abas. Daqui
+        para baixo nada mudou de conteúdo — o `conteudo` é o MESMO mapa de
+        módulos do #3008, e a casca só decide em que aba cada um aparece. Ver
+        `components/inbox/painel-do-contato-abas.tsx` e o mapa em
+        `lib/inbox/abas-do-contato.ts`.
 
-          A faixa existe MESMO sem `onAlternarRecolhido` (o `Sheet` do celular,
-          que já tem o próprio gesto de fechar): é por ela que o painel do
-          celular chega à personalização. Sem o controle de recolher, o espaço
-          dele fica com um vazio — o botão de módulos não muda de lugar. */}
-      <div
-        className="sticky top-0 z-10 -mx-4 -mt-4 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-4 py-1"
-        data-testid="inbox-cabecalho-do-painel"
-        data-rd-chat={rd("ficha-topo")}
-      >
-        {rd("ficha-titulo") ? (
-          <span data-rd-chat={rd("ficha-titulo")} className="text-sm font-semibold text-text">
-            {t("Ficha do contato")}
-          </span>
-        ) : (
-          <DialogoDosModulos modulos={modulos} onSalvos={setModulos} />
-        )}
-        {onAlternarRecolhido ? (
-          <BotaoDeRecolherDoPainel recolhido={false} onAlternar={onAlternarRecolhido} />
-        ) : (
-          <span aria-hidden />
-        )}
-      </div>
+        A FAIXA DO ALTO (#3004/#3008): o recolher do painel, no mesmo lugar do
+        recolher do menu da esquerda, e o botão que abre a personalização da
+        lateral. Ela existe MESMO sem `onAlternarRecolhido` (o `Sheet` do
+        celular, que já tem o próprio gesto de fechar): é por ela que o painel do
+        celular chega à personalização. Sem o controle de recolher, o espaço
+        dele fica com um vazio — o botão de módulos não muda de lugar.
+      */}
+      <PainelDoContatoAbas
+        topo={
+          <div
+            className="flex items-center justify-between gap-2 border-b border-border py-1"
+            data-testid="inbox-cabecalho-do-painel"
+            data-rd-chat={rd("ficha-topo")}
+          >
+            {rd("ficha-titulo") ? (
+              <span data-rd-chat={rd("ficha-titulo")} className="text-sm font-semibold text-text">
+                {t("Ficha do contato")}
+              </span>
+            ) : (
+              <DialogoDosModulos modulos={modulos} onSalvos={setModulos} />
+            )}
+            {onAlternarRecolhido ? (
+              <BotaoDeRecolherDoPainel recolhido={false} onAlternar={onAlternarRecolhido} />
+            ) : (
+              <span aria-hidden />
+            )}
+          </div>
+        }
+        identidade={identidade}
+        modulos={modulos}
+        conteudo={conteudo}
+        destaques={{
+          resumo:
+            resumoEhDesteContato && negocioAtivo ? (
+              <NegocioEmDestaque lead={negocioAtivo} onMovido={recarregar} />
+            ) : null,
+        }}
+      />
 
       {contactId && (
         <PainelDoContato
@@ -1812,17 +1930,6 @@ export function CRMSidePanel({
         />
       )}
 
-      {/* A ORDEM E A VISIBILIDADE ESCOLHIDAS (#3008). O `contents` mantém a
-          pilha do `<aside>` como ela era — o `gap-4` continua valendo entre os
-          módulos, sem um `div` a mais para o layout negociar —, e o
-          `data-modulo` deixa a tela e os testes nomearem o bloco. */}
-      {modulos
-        .filter((modulo) => modulo.visivel)
-        .map((modulo) => (
-          <div key={modulo.id} data-modulo={modulo.id} className="contents">
-            {conteudo[modulo.id]}
-          </div>
-        ))}
       {/* Redesign (onda 7): a personalização da lateral no fim da ficha. */}
       {rd("ficha-rodape") ? (
         <div data-rd-chat={rd("ficha-rodape")}>

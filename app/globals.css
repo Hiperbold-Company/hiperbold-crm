@@ -2761,11 +2761,11 @@
   padding: 12px 10px 12px 18px;
   background: var(--color-surface);
 }
-[data-redesign="ligado"] [data-rd-chat="ficha"] > [data-modulo] > * {
+[data-redesign="ligado"] [data-rd-chat="ficha"] [data-modulo] > * {
   padding: 16px 18px;
   border-bottom: 1px solid var(--color-border);
 }
-[data-redesign="ligado"] [data-rd-chat="ficha"] > [data-modulo] > section > h3:first-child {
+[data-redesign="ligado"] [data-rd-chat="ficha"] [data-modulo] > section > h3:first-child {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -2852,8 +2852,8 @@
 }
 /* Os divisores e os blocos vazios dentro dos módulos viravam faixas cinzas
    (cada filho do módulo ganha respiro e borda acima). */
-[data-redesign="ligado"] [data-rd-chat="ficha"] > [data-modulo] > [data-orientation="horizontal"],
-[data-redesign="ligado"] [data-rd-chat="ficha"] > [data-modulo] > :empty {
+[data-redesign="ligado"] [data-rd-chat="ficha"] [data-modulo] > [data-orientation="horizontal"],
+[data-redesign="ligado"] [data-rd-chat="ficha"] [data-modulo] > :empty {
   display: none;
 }
 [data-redesign="ligado"] [data-rd-chat="ficha-topo"] {
@@ -2926,6 +2926,82 @@
   display: flex;
   justify-content: center;
   padding: 12px 18px;
+}
+
+/* ---- Fase 20 (oficial #5472): topo fixo e quatro abas na ficha -----------
+   Os blocos agora moram dentro de um painel de aba (`ficha-painel`), por isso
+   as regras acima casam por DESCENDENTE (`ficha [data-modulo]`) e não mais por
+   filho direto. O topo fixo (`ficha-fixo`) leva o título, a identidade, a
+   carteira e a barra de abas; o `-mx-4 -mt-4` do Tailwind é desfeito aqui,
+   porque no v2 a ficha já não tem o respiro do `<aside>`. */
+[data-redesign="ligado"] [data-rd-chat="ficha-fixo"] {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-fixo"] [data-rd-chat="ficha-topo"] {
+  border-bottom: 0;
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-fixo"] [data-rd-chat="contato-cartao"] {
+  padding: 4px 18px 8px;
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-fixo"] [data-modulo] > * {
+  padding: 4px 18px 8px;
+  border-bottom: 0;
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-painel"] {
+  gap: 0;
+}
+/* O cartão que sobrou no módulo "Contato" (atalhos e ações) não tem moldura: a
+   identidade foi para o topo e o respiro é o da seção. */
+[data-redesign="ligado"] [data-rd-chat="contato-cartao-acoes"] {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-abas"][data-slot="tabs-list"] {
+  width: calc(100% - 36px);
+  height: auto;
+  margin: 4px 18px 12px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-aba"][data-slot="tabs-trigger"] {
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-aba"][data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+/* O negócio em destaque, no estilo das seções da ficha. A cor da etapa vem do
+   `borderColor` inline (borda esquerda) e do ponto ao lado do nome da etapa. */
+[data-redesign="ligado"] [data-rd-chat="negocio-destaque"] {
+  margin: 12px 18px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-color: var(--color-border);
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-chat="negocio-destaque"][data-etapa-com-cor] {
+  border-left-width: 4px;
+}
+[data-redesign="ligado"] [data-rd-chat="negocio-destaque"] > div > h3 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }
 
 /* ---- Onda 3: abas e seletores da lista numa linha que rola de lado ---- */

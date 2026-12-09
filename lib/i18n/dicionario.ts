@@ -31379,6 +31379,7 @@ export const DICIONARIO: Traducoes = {
   "Ver menos": {
     es: "Ver menos",
   },
+  "Negócio em destaque": { es: "Negocio destacado" },
 };
 
 /**
@@ -31398,7 +31399,7 @@ export function traduzirCom(
     const entrada = Object.hasOwn(DICIONARIO, texto) ? DICIONARIO[texto] : undefined;
     const doDicionario = entrada && Object.hasOwn(entrada, idioma) ? entrada[idioma] : undefined;
     return doDicionario ?? lerCatalogo(idioma, texto) ?? texto;
-  };
+};
 }
 
 const traduzirPeloLeitor = traduzirCom(entradaDoCatalogo);
