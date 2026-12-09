@@ -27,9 +27,8 @@ const CITA_POR_PROVIDER: Readonly<Record<string, boolean>> = {
   uazapi: true,
   // `lib/channels/adapters/zernio.ts:221` — `replyTo`.
   zernio: true,
-  // O adapter da API oficial da Meta (`meta-cloud.ts`) NÃO lê o campo neste
-  // repositório: o envio sairia solto sem aviso, então a recusa é explícita.
-  meta_cloud: false,
+  // `lib/channels/adapters/meta-cloud.ts` — `context.message_id` da Cloud API.
+  meta_cloud: true,
   // O adapter social (`lib/channels/social/adapter.ts`) e Instagram/Messenger
   // diretos (`meta_social`) NÃO leem o campo.
   zernio_social: false,

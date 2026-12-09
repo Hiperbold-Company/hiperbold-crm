@@ -64,7 +64,7 @@ import {
   type LeadContextResult,
 } from '../edge/crm/get-lead-context';
 // #4880 (ponto 2) — o desfecho da citação pedida pelo modelo.
-import { decidirCitacaoDoEnvio, resolverCitacaoDoEnvio } from './citacao-do-envio';
+import { decidirCitacaoDoEnvio, resolverCitacaoDoEnvio, semRefDeCitacao } from './citacao-do-envio';
 import { esperarMidiaDerivavel } from './espera-da-midia';
 import { derivacaoPendenteDoGatilho, marcarRespostaSemTexto } from '@/lib/escalacao/handoff-tecnico';
 import { TETO_DA_ESPERA_DA_DERIVACAO_MS } from '@/lib/messaging/media/derivable';
@@ -3173,14 +3173,24 @@ async function executarTurnoDoAgente(
    * ferramenta de contexto no meio do turno e qualquer leitura futura passam por
    * aqui.
    */
+  let canalDoTurnoCita: Promise<boolean> | null = null;
   const lerContextoDaConversa = async (): Promise<LeadContextResult> => {
     await esperarMidiaDoTurno();
-    return getLeadContext(
+    const lido = await getLeadContext(
       pool,
       deps.crmCfg,
       { tenantId, leadId, conversationId: input.conversationId, fuso: fusoDaOrg },
       turnContextKnobs,
     );
+    if (!lido.ok) return lido;
+    // O `ref` do histórico só serve a `send_message.citando`. Canal que não
+    // cita (ou que não se sabe qual é) não o recebe: o modelo não é ensinado a
+    // pedir uma citação que a recusa do canal devolveria.
+    canalDoTurnoCita ??= loadChannelProvider(pool, tenantId, input.channelSessionId)
+      .then((provider) => canalCitaMensagem(provider))
+      .catch(() => false);
+    if (await canalDoTurnoCita) return lido;
+    return { ...lido, context: semRefDeCitacao(lido.context) };
   };
 
   // E ela roda TAMBÉM antes das trilhas, porque a linha canônica do job

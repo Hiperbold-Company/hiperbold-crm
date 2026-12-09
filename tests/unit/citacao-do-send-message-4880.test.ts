@@ -26,6 +26,7 @@ import {
   decidirCitacaoDoEnvio,
   refDaMensagem,
   resolverCitacaoDoEnvio,
+  semRefDeCitacao,
 } from "@/lib/agent-engine/agent/citacao-do-envio";
 import { corpoDoEnvio } from "@/lib/agent-engine/edge/crm/send-message";
 import { __test_fitToBudget } from "@/lib/agent-engine/edge/crm/get-lead-context";
@@ -332,6 +333,38 @@ describe("canal que sabe citar — a lista é MEDIDA nos adaptadores", () => {
     expect(canalConhecido("desconhecido")).toBe(false);
     expect(canalCitaMensagem(null)).toBe(false);
     expect(canalConhecido(undefined)).toBe(false);
+  });
+});
+
+describe("meta_cloud cita (Cloud API) e o ref some dos canais que não citam", () => {
+  it("meta_cloud é canal que cita", () => {
+    expect(canalCitaMensagem("meta_cloud")).toBe(true);
+  });
+
+  it("semRefDeCitacao tira o `ref` de toda mensagem e não toca o resto", () => {
+    const entrada = {
+      contact: { name: "A" },
+      messages: [
+        { direction: "inbound", body: "oi", ref: REF },
+        { direction: "outbound", body: "olá" },
+      ],
+    };
+    const saida = semRefDeCitacao(entrada);
+    expect(saida.messages).toEqual([
+      { direction: "inbound", body: "oi" },
+      { direction: "outbound", body: "olá" },
+    ]);
+    expect(saida.contact).toBe(entrada.contact);
+    // não muda o objeto recebido
+    expect(entrada.messages[0]).toHaveProperty("ref", REF);
+  });
+
+  it("a leitura do turno aplica semRefDeCitacao quando o canal não cita", () => {
+    const fonte = readFileSync(join(process.cwd(), "lib/agent-engine/agent/inbound-turn.ts"), "utf8");
+    const i = fonte.indexOf("const lerContextoDaConversa = async");
+    const trecho = fonte.slice(i, i + 1600);
+    expect(trecho).toMatch(/canalCitaMensagem\(provider\)/);
+    expect(trecho).toMatch(/semRefDeCitacao\(lido\.context\)/);
   });
 });
 
