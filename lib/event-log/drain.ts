@@ -481,7 +481,9 @@ export async function drainEventLog(
       // passo, e é `dead` que o `event_dead` da Central e a varredura de
       // órfãos entendem. O limiar de 5 tentativas continua valendo para todo o
       // resto — o que muda é só o que nunca vai melhorar esperando.
-      const permanente = errors.some((e) => e.permanent === true);
+      // TODOS os erros precisam ser permanentes: com um consumidor ainda
+      // retentável no mesmo evento, matar o evento perderia o retry dele.
+      const permanente = errors.length > 0 && errors.every((e) => e.permanent === true);
       const dead = permanente || attempts >= MAX_ATTEMPTS;
       const motivo = errors.map((e) => `${e.consumer_key}: ${e.detail ?? "error"}`).join("; ");
       await admin

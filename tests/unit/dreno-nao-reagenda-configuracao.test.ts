@@ -141,6 +141,7 @@ describe("dreno do event_log — configuração ausente × erro passageiro", () 
       key: "teste-5862-config",
       events: ["teste.5862.config"],
       naOrgParada: "roda",
+      faltaDeCredencialEhPermanente: true,
       handle: async () => {
         throw semCredencial();
       },
@@ -206,5 +207,51 @@ describe("dreno do event_log — configuração ausente × erro passageiro", () 
     const atualizacao = ultimaAtualizacao();
     expect(atualizacao).toMatchObject({ status: "pending", attempts: 1 });
     expect(atualizacao.next_attempt_at).toBeTypeOf("string");
+  });
+
+  it("consumidor que NÃO é o de mídia segue com retry quando falta credencial", async () => {
+    registerHandler({
+      key: "teste-5862-outro-consumidor",
+      events: ["teste.5862.outro"],
+      naOrgParada: "roda",
+      handle: async () => {
+        throw semCredencial();
+      },
+    });
+    estado.eventos = [evento("teste.5862.outro")];
+
+    const resumo = await drainEventLog(criarAdmin() as never, { limit: 10 });
+
+    expect(ultimaAtualizacao()).toMatchObject({ status: "pending", attempts: 1 });
+    expect(resumo.dead).toBe(0);
+    expect(resumo.failed).toBe(1);
+  });
+
+  it("erro permanente de um consumidor não mata o evento se outro ainda pode melhorar", async () => {
+    registerHandler({
+      key: "teste-5862-misto-perm",
+      events: ["teste.5862.misto"],
+      naOrgParada: "roda",
+      faltaDeCredencialEhPermanente: true,
+      handle: async () => {
+        throw semCredencial();
+      },
+    });
+    registerHandler({
+      key: "teste-5862-misto-rede",
+      events: ["teste.5862.misto"],
+      naOrgParada: "roda",
+      handle: async () => ({
+        consumer_key: "teste-5862-misto-rede",
+        status: "error",
+        detail: "503",
+      }),
+    });
+    estado.eventos = [evento("teste.5862.misto")];
+
+    const resumo = await drainEventLog(criarAdmin() as never, { limit: 10 });
+
+    expect(ultimaAtualizacao()).toMatchObject({ status: "pending", attempts: 1 });
+    expect(resumo.dead).toBe(0);
   });
 });

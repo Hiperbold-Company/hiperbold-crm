@@ -81,6 +81,14 @@ export interface EventHandler {
    *            reativação (reativação é sem rajada, spec §1.3).
    */
   naOrgParada: "roda" | "pula";
+  /**
+   * Só o consumidor de mídia liga isto: para ele, `llm_not_configured` que
+   * sobe do handler é desfecho (não existe turno esperando a correção, cada
+   * tentativa só atrasa o aviso). Os demais consumidores seguem com retry e
+   * espera crescente, como `run-model-call.ts` decide: quem corrige a
+   * configuração no intervalo tem a conversa respondida.
+   */
+  faltaDeCredencialEhPermanente?: boolean;
   handle(row: EventRow): Promise<HandlerResult>;
 }
 
@@ -142,7 +150,9 @@ export async function dispatchEvent(
         // A classificação morre aqui se não viajar: o dreno só vê strings, e um
         // erro de configuração que voltasse como `error` comum custaria as 5
         // tentativas da escada de 2^n antes de virar `dead` (#5862).
-        ...(erroDeConfiguracao(err) ? { permanent: true } : {}),
+        ...(handler.faltaDeCredencialEhPermanente === true && erroDeConfiguracao(err)
+          ? { permanent: true }
+          : {}),
       });
     }
   }
