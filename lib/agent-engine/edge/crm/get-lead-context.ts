@@ -18,9 +18,10 @@ import { isoLocalComOffset } from '@/lib/tempo/agora';
 import { logger } from '@/lib/logger';
 import { nomeDoContato } from '@/lib/contacts/rotulo-do-contato';
 import { lerRemetenteDeGrupo } from '@/lib/messaging/remetente-de-grupo';
-import { frameMediaBody, INICIO_DA_MOLDURA_DE_MIDIA } from './moldura-de-midia';
+import { frameMediaBody, frameMidiaEnviada, INICIO_DA_MOLDURA_DE_MIDIA } from './moldura-de-midia';
 import type { OutboundInteractive } from '@/lib/channels/types';
 import { opcaoEscolhida, opcoesGravadasNaMensagem } from '../../agent/opcoes-da-mensagem';
+import { MARCADOR_NAO_LIDA } from '@/lib/messaging/media/derivable';
 
 /**
  * Heurística conservadora de contagem: ~3,5 chars/token para pt-br (BPE real fica
@@ -464,6 +465,8 @@ export interface CorpoDaMensagemRow {
   media_url: string | null;
   media_storage_path: string | null;
   media_derived_text: string | null;
+  /** Só a leitura do histórico traz; sem ela a linha vale como recebida. */
+  direction?: string | null;
 }
 
 /**
@@ -487,13 +490,17 @@ export interface CorpoDaMensagemRow {
  */
 export function corpoDaMensagem(m: CorpoDaMensagemRow): string {
   const hasMedia = Boolean(m.media_storage_path || m.media_url);
-  const derived = m.media_derived_text;
+  const enviada = m.direction === 'outbound';
+  // O marcador de leitura falha diz "o cliente enviou": na mídia que NÓS
+  // enviamos ele vira o `[tipo]` de sempre (#5585).
+  const derived = enviada && m.media_derived_text === MARCADOR_NAO_LIDA ? null : m.media_derived_text;
   // Onda 3: legenda e derivado (transcrição/visão/pdf) COEXISTEM, e o derivado
   // vem ENQUADRADO (frameMediaBody) — sem isso o agente caía no reflexo
   // "não consigo ver mídia" mesmo tendo o conteúdo. Sem derivado, marcador [tipo].
-  return derived
-    ? frameMediaBody(m.type, m.body, derived)
-    : (m.body ?? (hasMedia ? `[${m.type}]` : ''));
+  // A mídia que enviamos leva a moldura de saída: a do cliente atribuía a ele a
+  // fala do atendente.
+  if (!derived) return m.body ?? (hasMedia ? `[${m.type}]` : '');
+  return enviada ? frameMidiaEnviada(m.type, m.body, derived) : frameMediaBody(m.type, m.body, derived);
 }
 
 /**
