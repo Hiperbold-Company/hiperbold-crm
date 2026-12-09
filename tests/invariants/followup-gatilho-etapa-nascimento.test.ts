@@ -114,17 +114,16 @@ function gatilhoDb(): GatilhoEtapaDb {
         const { rows } = await pool.query<{ id: string }>(
           input.next_eval_at === undefined || input.next_eval_at === null
             ? `insert into followup_enrollments
-                 (organization_id, pointer_id, version_id, contact_id, lead_id, current_node_id, status, agent_id)
-               values ($1, $2, $3, $4, $5, $6, 'active', $7) returning id`
+                 (organization_id, pointer_id, version_id, contact_id, current_node_id, status, agent_id)
+               values ($1, $2, $3, $4, $5, 'active', $6) returning id`
             : `insert into followup_enrollments
-                 (organization_id, pointer_id, version_id, contact_id, lead_id, current_node_id, status, agent_id, next_eval_at)
-               values ($1, $2, $3, $4, $5, $6, 'active', $7, $8) returning id`,
+                 (organization_id, pointer_id, version_id, contact_id, current_node_id, status, agent_id, next_eval_at)
+               values ($1, $2, $3, $4, $5, 'active', $6, $7) returning id`,
           [
             input.organization_id,
             input.pointer_id,
             input.version_id,
             input.contact_id,
-            input.lead_id ?? null,
             input.current_node_id,
             input.agent_id,
             ...(input.next_eval_at === undefined || input.next_eval_at === null
@@ -355,9 +354,8 @@ describe("gatilho de etapa — negócio que NASCE na etapa marcada (#5501)", () 
       current_node_id: string;
       status: string;
       agent_id: string | null;
-      lead_id: string | null;
     }>(
-      `select current_node_id, status, agent_id, lead_id from followup_enrollments
+      `select current_node_id, status, agent_id from followup_enrollments
         where pointer_id = $1 and contact_id = $2`,
       [pointerId, contactId],
     );
@@ -365,7 +363,6 @@ describe("gatilho de etapa — negócio que NASCE na etapa marcada (#5501)", () 
     expect(rows[0]!.current_node_id).toBe("t1");
     expect(rows[0]!.status).toBe("active");
     expect(rows[0]!.agent_id).toBe(agentId);
-    expect(rows[0]!.lead_id).toBe(leadId);
 
     // A prova de QUEM barra a segunda vez: o índice parcial existe no schema.
     const { rows: indice } = await pool.query<{ indexdef: string }>(
