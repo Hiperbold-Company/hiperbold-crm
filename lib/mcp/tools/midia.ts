@@ -38,10 +38,34 @@ import type { McpToolDefinition } from "../types";
  */
 export type TipoAceitoNoUploadMcp = "application/pdf" | "image/png" | "image/jpeg";
 
-const ASSINATURA_PDF = [0x25, 0x50, 0x44, 0x46, 0x2d] as const; // "%PDF-"
+/**
+ * O que `tipoPeloConteudo` reconhece. Mais largo que o upload do MCP: o
+ * material da empresa (`POST /api/v1/materiais`) aceita também WebP e GIF como
+ * imagem. A ferramenta segue fechada em PDF/PNG/JPEG (`TIPOS_DA_FERRAMENTA`).
+ */
+export type TipoReconhecidoPeloConteudo = TipoAceitoNoUploadMcp | "image/webp" | "image/gif";
 
-export function tipoPeloConteudo(bytes: Uint8Array): TipoAceitoNoUploadMcp | null {
-  if (ASSINATURA_PDF.every((b, i) => bytes[i] === b)) return "application/pdf";
+const TIPOS_DA_FERRAMENTA: ReadonlySet<string> = new Set<TipoAceitoNoUploadMcp>([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+]);
+
+const ASSINATURA_PDF = [0x25, 0x50, 0x44, 0x46, 0x2d] as const; // "%PDF-"
+const ASSINATURA_RIFF = [0x52, 0x49, 0x46, 0x46] as const; // "RIFF"
+const ASSINATURA_WEBP = [0x57, 0x45, 0x42, 0x50] as const; // "WEBP", nos bytes 8-11
+const ASSINATURA_GIF87A = [0x47, 0x49, 0x46, 0x38, 0x37, 0x61] as const; // "GIF87a"
+const ASSINATURA_GIF89A = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61] as const; // "GIF89a"
+
+function temNo(bytes: Uint8Array, assinatura: readonly number[], inicio = 0): boolean {
+  return bytes.length >= inicio + assinatura.length && assinatura.every((b, i) => bytes[inicio + i] === b);
+}
+
+export function tipoPeloConteudo(bytes: Uint8Array): TipoReconhecidoPeloConteudo | null {
+  if (temNo(bytes, ASSINATURA_PDF)) return "application/pdf";
+  // WebP: contêiner RIFF ("RIFF" + 4 bytes de tamanho + "WEBP").
+  if (temNo(bytes, ASSINATURA_RIFF) && temNo(bytes, ASSINATURA_WEBP, 8)) return "image/webp";
+  if (temNo(bytes, ASSINATURA_GIF87A) || temNo(bytes, ASSINATURA_GIF89A)) return "image/gif";
   return farejarTipo(bytes);
 }
 
@@ -105,7 +129,7 @@ export const crmUploadConversationMedia: McpToolDefinition<typeof inputShape> = 
     const tipoReal = tipoPeloConteudo(decodificado.bytes);
     const declarado = baseDoMime(input.mime_type);
     const equivalente = declarado === "image/jpg" ? "image/jpeg" : declarado;
-    if (!tipoReal || tipoReal !== equivalente) {
+    if (!tipoReal || !TIPOS_DA_FERRAMENTA.has(tipoReal) || tipoReal !== equivalente) {
       throw new ApiError(
         415,
         "unsupported_media_type",

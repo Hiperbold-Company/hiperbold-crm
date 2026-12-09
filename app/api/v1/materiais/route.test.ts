@@ -346,6 +346,21 @@ describe("POST /api/v1/materiais — o tipo de PDF e imagem sai dos BYTES (audit
     expect(linhas[0]?.mime).toBe("application/pdf");
   });
 
+  it("WebP e GIF de verdade passam e gravam o tipo dos bytes", async () => {
+    const WEBP = new Uint8Array([...TEXTO.encode("RIFF"), 0x24, 0, 0, 0, ...TEXTO.encode("WEBPVP8 ")]);
+    const GIF = TEXTO.encode("GIF89a\x01\x00\x01\x00");
+    const webp = await enviar({ nome: "foto.webp", tipo: "image/webp", bytes: WEBP });
+    expect(webp.status).toBe(201);
+    const gif = await enviar({ nome: "animacao.gif", tipo: "image/gif", bytes: GIF });
+    expect(gif.status).toBe(201);
+    expect(linhas.map((l) => l?.mime)).toEqual(["image/webp", "image/gif"]);
+  });
+
+  it("HTML declarado como WebP → 415 (WebP também só pelos bytes)", async () => {
+    const res = await enviar({ nome: "foto.webp", tipo: "image/webp", bytes: TEXTO.encode("<html></html>") });
+    expect(res.status).toBe(415);
+  });
+
   it("JPEG de verdade passa, e image/jpg declarado grava image/jpeg", async () => {
     const res = await enviar({ nome: "foto.jpg", tipo: "image/jpg", bytes: JPEG });
     expect(res.status).toBe(201);

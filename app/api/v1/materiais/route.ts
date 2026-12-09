@@ -195,7 +195,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (tipo.type === "document" && kindFromMime(tipo.mime) !== "document") {
     return fail(
       "unsupported_media_type",
-      t("Este tipo de arquivo não é aceito como material. Suba em PDF, planilha, apresentação, imagem PNG/JPEG ou vídeo MP4."),
+      t("Este tipo de arquivo não é aceito como material. Suba em PDF, planilha, apresentação, imagem PNG/JPEG/WebP/GIF ou vídeo MP4."),
       415,
       { requestId, details: { content_type_declarado: escolhido.type || null, extensao } },
     );
@@ -220,8 +220,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   // PDF e imagem: o tipo sai dos BYTES (assinatura no byte zero), nunca do
   // `file.type` nem da extensão, que o cliente escolhe. Declarado e real têm de
   // concordar — um HTML ou SVG declarado como PNG/PDF é recusado, e um PDF/PNG/
-  // JPEG declarado como outra coisa também. Só PNG e JPEG são reconhecidos como
-  // imagem (a mesma régua do upload do MCP e da foto do contato).
+  // JPEG declarado como outra coisa também. Como imagem, são reconhecidos PNG,
+  // JPEG, WebP e GIF (o upload do MCP usa a mesma régua, mas só aceita PDF/PNG/JPEG).
   const bytes = new Uint8Array(await escolhido.arrayBuffer());
   const tipoReal = tipoPeloConteudo(bytes);
   const mimeDeclarado = tipo.mime === "image/jpg" ? "image/jpeg" : tipo.mime;
@@ -229,7 +229,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   if ((exigeConteudo || tipoReal !== null) && tipoReal !== mimeDeclarado) {
     return fail(
       "unsupported_media_type",
-      t("O conteúdo do arquivo não confere com o tipo dele. Material em PDF ou imagem precisa ser um PDF, PNG ou JPEG de verdade."),
+      t("O conteúdo do arquivo não confere com o tipo dele. Material em PDF ou imagem precisa ser um PDF, PNG, JPEG, WebP ou GIF de verdade."),
       415,
       {
         requestId,

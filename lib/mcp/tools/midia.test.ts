@@ -33,7 +33,7 @@ import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { MAX_MEDIA_BASE64_CHARS } from "@/lib/messaging/media/upload-da-conversa";
 import type { McpContext } from "@/lib/mcp/types";
 
-import { crmUploadConversationMedia } from "./midia";
+import { crmUploadConversationMedia, tipoPeloConteudo } from "./midia";
 
 const ORG_A = "11111111-1111-4111-8111-111111111111";
 const ORG_B = "99999999-9999-4999-8999-999999999999";
@@ -288,5 +288,42 @@ describe("crm_upload_conversation_media — o tipo vem do conteúdo (fork Hiperb
     )) as { media_mime: string };
     expect(saida.media_mime).toBe("image/png");
     expect(uploadMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("tipoPeloConteudo reconhece WebP e GIF (material da empresa)", () => {
+  const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.from([0x24, 0, 0, 0]), Buffer.from("WEBPVP8 ")]);
+  const GIF87 = Buffer.from("GIF87a\x01\x00\x01\x00", "latin1");
+  const GIF89 = Buffer.from("GIF89a\x01\x00\x01\x00", "latin1");
+
+  it("WebP pelo contêiner RIFF....WEBP, e RIFF de outra coisa não", () => {
+    expect(tipoPeloConteudo(new Uint8Array(WEBP))).toBe("image/webp");
+    const wav = Buffer.concat([Buffer.from("RIFF"), Buffer.from([0x24, 0, 0, 0]), Buffer.from("WAVEfmt ")]);
+    expect(tipoPeloConteudo(new Uint8Array(wav))).toBeNull();
+    // Arquivo curto demais para ter o "WEBP" nos bytes 8-11.
+    expect(tipoPeloConteudo(new Uint8Array(Buffer.from("RIFF")))).toBeNull();
+  });
+
+  it("GIF nas duas versões (GIF87a e GIF89a), e \"GIF8\" solto não", () => {
+    expect(tipoPeloConteudo(new Uint8Array(GIF87))).toBe("image/gif");
+    expect(tipoPeloConteudo(new Uint8Array(GIF89))).toBe("image/gif");
+    expect(tipoPeloConteudo(new Uint8Array(Buffer.from("GIF8xa", "latin1")))).toBeNull();
+  });
+
+  it("a ferramenta do MCP segue fechada em PDF/PNG/JPEG: WebP e GIF reais são recusados (415)", async () => {
+    for (const [mime, bytes] of [
+      ["image/webp", WEBP],
+      ["image/gif", GIF89],
+    ] as const) {
+      const banco = bancoDeConversas([{ id: CONVERSA_A, organization_id: ORG_A }]);
+      const erro = await crmUploadConversationMedia
+        .handler(pedido({ mime_type: mime, content_base64: bytes.toString("base64") }) as never, contexto(banco.supabase))
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      expect(erro).toMatchObject({ status: 415, code: "unsupported_media_type" });
+    }
+    expect(uploadMock).not.toHaveBeenCalled();
   });
 });
