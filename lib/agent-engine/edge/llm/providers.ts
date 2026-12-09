@@ -27,8 +27,26 @@ import { allowlistedFetch, buildAllowlist } from '../egress';
  */
 export type ProviderRegistry = Record<
   string,
-  (apiKey: string, modelId: string, baseUrl?: string) => LanguageModel
+  (apiKey: string, modelId: string, baseUrl?: string, opcoes?: OpcoesDaFabrica) => LanguageModel
 >;
+
+/**
+ * O que a fábrica precisa saber da chamada além de chave, modelo e endereço. Hoje só uma coisa:
+ * se a chave é a da INSTALAÇÃO, porque nela o esforço de raciocínio é fixo (`ESFORCO_DA_CHAVE_DA_INSTALACAO`).
+ * Ausente = chave própria = comportamento de sempre.
+ */
+export interface OpcoesDaFabrica {
+  chaveDaInstalacao?: boolean;
+}
+
+/**
+ * Esforço de raciocínio de TODA chamada pela chave da instalação (decisão técnica do dono,
+ * 09/12/2026): `low`, no parâmetro unificado da OpenRouter (`reasoning: { effort }`), qualquer que
+ * seja o fabricante — os 14 modelos liberados declaram `reasoning` em `supported_parameters`
+ * (openrouter.ai/api/v1/models, 09/12/2026). Substitui, só nessa chave, o `OPENAI_REASONING_EFFORT`
+ * (nunca os dois juntos). Chave própria segue o knob, como sempre.
+ */
+export const ESFORCO_DA_CHAVE_DA_INSTALACAO: EsforcoDeRaciocinioOpenAI = 'low';
 
 /**
  * Endpoint canônico do provider Anthropic (baseURL default do @ai-sdk/anthropic). NÃO é
@@ -350,7 +368,7 @@ export function createDefaultRegistry(opts?: {
      * endpoint canônico faria o egress bloquear a própria configuração que a
      * tela ofereceu, com erro de rede que ninguém liga ao painel.
      */
-    openrouter: (apiKey, modelId, baseUrl) => {
+    openrouter: (apiKey, modelId, baseUrl, opcoes) => {
       const endpoint = baseUrl ?? OPENROUTER_ENDPOINT;
       const contidoDaRota = contidoOuJulgado(endpoint, baseUrl);
       // A chave da instalação sai pela OpenRouter (20/10/2026), então o Luna (`openai/gpt-6-luna`)
@@ -362,11 +380,17 @@ export function createDefaultRegistry(opts?: {
         esforcoOpenAI !== null &&
         modelId.toLowerCase().startsWith('openai/') &&
         modeloOpenAIRaciocina(modelId.slice('openai/'.length));
+      // Na chave da INSTALAÇÃO o esforço é `low` para qualquer modelo, e o knob não entra.
+      const fetchDaRota = opcoes?.chaveDaInstalacao
+        ? comEsforcoDeRaciocinio(contidoDaRota, ESFORCO_DA_CHAVE_DA_INSTALACAO)
+        : aplicaEsforco
+          ? comEsforcoDeRaciocinio(contidoDaRota, esforcoOpenAI)
+          : contidoDaRota;
       const provider = createOpenAI({
         apiKey,
         baseURL: endpoint,
         headers: cabecalhosDeAtribuicaoOpenRouter(),
-        fetch: aplicaEsforco ? comEsforcoDeRaciocinio(contidoDaRota, esforcoOpenAI) : contidoDaRota,
+        fetch: fetchDaRota,
       });
       // Chat Completions, NÃO Responses: a OpenRouter fala a API da OpenAI
       // (chat/completions). O `createOpenAI()(modelId)` desta versão do SDK usa

@@ -1451,7 +1451,10 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
       // `config.baseUrl` é o da PRÓPRIA credencial e só o provedor personalizado
       // (#1642) tem um: o endereço nasce junto da chave, então o agente
       // publicado nele alcança o mesmo gateway que a tela testou ao salvar.
-      model: fabrica(cfgUsada.apiKey, model, decisao.baseUrl ?? cfgUsada.baseUrl ?? undefined),
+      // A chave da instalação leva o esforço de raciocínio fixo (`ESFORCO_DA_CHAVE_DA_INSTALACAO`).
+      model: fabrica(cfgUsada.apiKey, model, decisao.baseUrl ?? cfgUsada.baseUrl ?? undefined, {
+        chaveDaInstalacao: cfgUsada.origemDaChave === 'chave_da_instalacao',
+      }),
       system: prefix.system,
       messages: input.messages,
       abortSignal: input.abortSignal,
