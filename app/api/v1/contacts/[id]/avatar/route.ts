@@ -47,6 +47,7 @@ import {
   ORIGEM_MANUAL,
   ORIGEM_WHATSAPP,
   TAMANHO_MAXIMO_DO_AVATAR,
+  caminhoDeAvatarDaOrganizacao,
   caminhoDoAvatarManual,
   farejarTipo,
   podeApagarAvatarManual,
@@ -125,15 +126,27 @@ export async function GET(
   // da sessão ou da LINHA DO TOKEN, nunca do path (doutrina do CLAUDE.md).
   const { data: contato } = await admin
     .from("contacts")
-    .select("avatar_storage_path, is_anonymized")
+    .select("id, avatar_storage_path, is_anonymized")
     .eq("id", id)
     .eq("organization_id", orgId)
     .maybeSingle();
 
-  const row = contato as { avatar_storage_path?: string | null; is_anonymized?: boolean } | null;
+  const row = contato as
+    | { id?: string; avatar_storage_path?: string | null; is_anonymized?: boolean }
+    | null;
   if (!row?.avatar_storage_path || row.is_anonymized) {
     // 404 e não erro: "sem foto" é o estado normal da maioria dos contatos, e o
     // <AvatarFallback> das iniciais assume sozinho.
+    return new Response(null, { status: 404 });
+  }
+
+  // O caminho é LIDO DO BANCO e a assinatura roda como service role, que não
+  // passa por RLS no Storage: só se assina uma das duas formas que o produto
+  // grava, sob a organização da linha (`<org>/avatars/<contato>.jpg`, do cron,
+  // ou `<org>/avatars/manual/<uuid>.<ext>`, da equipe). Um caminho gravado fora
+  // delas (escrita direta, dado legado) não vira URL do arquivo de outra
+  // organização. O id é o da LINHA (forma canônica do banco), não o do path.
+  if (!caminhoDeAvatarDaOrganizacao(row.avatar_storage_path, orgId, row.id ?? id)) {
     return new Response(null, { status: 404 });
   }
 
