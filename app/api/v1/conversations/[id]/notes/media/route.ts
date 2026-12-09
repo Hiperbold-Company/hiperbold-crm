@@ -99,7 +99,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
 
   // Navegador que omite o tipo de uma imagem conhecida (oficial #5880): o MIME
   // sai da extensão, só para os formatos de imagem que o envio já aceita.
-  const mime = mimeParaUpload(file.type, file.name);
+  const mime = mimeParaUpload(
+    file.type,
+    file.name,
+    new Uint8Array(await file.slice(0, 16).arrayBuffer()),
+  );
   const verdict = validateOutboundMedia(mime, file.size);
   if (!verdict.ok) {
     const status = verdict.code === "payload_too_large" ? 413 : verdict.code === "unsupported_media_type" ? 415 : 422;

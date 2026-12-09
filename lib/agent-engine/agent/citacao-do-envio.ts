@@ -1,8 +1,8 @@
 /**
  * A CITAÇÃO no `send_message` do agente (#4880, ponto 2).
  *
- * O adaptador do canal oficial já sabe citar desde o ponto 1 (`contextPayload`,
- * `adapters/meta-cloud.ts:121`), e a rota de mensagens já traduz o NOSSO id para
+ * O adaptador do canal oficial cita pelo `context.message_id` da Cloud API
+ * (`adapters/meta-cloud.ts`, em `send`), e a rota de mensagens já traduz o NOSSO id para
  * o id do provider (`app/api/v1/messages/_handler.ts:1192`). O que faltava era a
  * ferramenta: o modelo não tinha como dizer "responda citando ESTA mensagem".
  *
@@ -138,4 +138,25 @@ export function decidirCitacaoDoEnvio(input: {
   return input.alvo.ok
     ? { acao: "citar", id: input.alvo.id }
     : { acao: "solta", motivo: input.alvo.motivo };
+}
+
+/**
+ * Tira o rótulo `ref` das mensagens do histórico quando o canal NÃO cita.
+ *
+ * O `ref` só existe para o modelo devolvê-lo em `send_message.citando`; num canal
+ * que não cita, mostrá-lo ensina o modelo a pedir algo que a recusa do canal
+ * devolve. Puro: não muda o objeto recebido.
+ */
+export function semRefDeCitacao<T extends { messages?: ReadonlyArray<{ ref?: string }> }>(
+  contexto: T,
+): T {
+  if (!contexto.messages) return contexto;
+  return {
+    ...contexto,
+    messages: contexto.messages.map((m) => {
+      if (m.ref === undefined) return m;
+      const { ref: _ref, ...resto } = m;
+      return resto;
+    }),
+  };
 }

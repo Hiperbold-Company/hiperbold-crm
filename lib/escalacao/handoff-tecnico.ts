@@ -578,16 +578,23 @@ async function resolverRespostaSemTexto(
       : {}) as Record<string, unknown>),
     [CHAVE_DA_RESPOSTA_SEM_TEXTO]: { ...marca, resolvido_em: quando.toISOString() },
   };
-  const { error } = await admin
+  // Compare-and-set no banco: a escrita só casa a linha enquanto a marca NÃO
+  // tem `resolvido_em`. Dois concorrentes que leram a mesma marca aberta
+  // disputam o UPDATE: o segundo espera o lock, reavalia o filtro sobre a linha
+  // já fechada e casa ZERO linhas — não reenfileira. O `false` cobre os dois
+  // desfechos (escrita falhou / já fechada por outro).
+  const { data, error } = await admin
     .from("conversations")
     .update({ metadata })
     .eq("id", conversa.id)
-    .eq("organization_id", conversa.organization_id ?? "");
+    .eq("organization_id", conversa.organization_id ?? "")
+    .is(`metadata->${CHAVE_DA_RESPOSTA_SEM_TEXTO}->>resolvido_em`, null)
+    .select("id");
   if (error) {
     logger.warn("handoff-tecnico: marca de resposta sem texto nao fechada", { error: error.message });
     return false;
   }
-  return true;
+  return Array.isArray(data) ? data.length > 0 : data != null;
 }
 
 async function corrigirMotivo(

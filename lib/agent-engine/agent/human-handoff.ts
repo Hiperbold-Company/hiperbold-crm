@@ -89,9 +89,12 @@ const HUMAN_HANDOFF_PATTERNS: readonly RegExp[] = [
   // horários tranquilos") e passava a conversa antes do modelo. Sem intenção, o
   // turno segue para o modelo, que tem a tool `request_human_handoff` e decide.
   //   - verbo de vontade/necessidade: "quero / preciso do / prefiro … atendimento humano";
-  /(?<!\bnao\s)\b(?:quero|queria|gostaria\s+de|prefiro|preferia|preciso\s+d[eo]|precisava\s+d[eo]|solicito|peco)\s+(?:um\s+|o\s+)?atendimento\s+humano\b/,
+  //     aceita enchimento ("quero SIM atendimento humano") e a forma "quero ser
+  //     atendido por (um) atendimento humano";
+  /(?<!\bnao\s)\b(?:quero|queria|gostaria\s+de|prefiro|preferia|preciso|precisava|precisamos|solicito|peco)\s+(?:(?:sim|mesmo|muito|logo|agora|ja)\s+)*(?:ser\s+atendid[oa]\s+(?:por|pelo|pela|com)\s+(?:um\s+|o\s+)?|d[eo]\s+(?:um\s+|o\s+)?|(?:um\s+|o\s+)?)atendimento\s+humano\b/,
   //   - encaminhamento: "me passa pro / me transfere para o atendimento humano";
-  /\bme\s+(?:passa|passe|passar|transfere|transfira|transferir|encaminha|encaminhe|encaminhar|manda|mande|mandar|coloca|coloque|colocar)\s+(?:pra|para|pro|ao|no)\s+(?:o\s+)?atendimento\s+humano\b/,
+  //     ("pode/podem me passar", "me passa") com ou sem preposição;
+  /\bme\s+(?:passa|passe|passar|transfere|transfira|transferir|encaminha|encaminhe|encaminhar|manda|mande|mandar|coloca|coloque|colocar)\s+(?:(?:pra|para|pro|ao|no)\s+)?(?:o\s+|um\s+)?atendimento\s+humano\b/,
   //   - contato: "falar com o atendimento humano";
   /\b(?:falar|conversar)\s+com\s+(?:o\s+|um\s+)?atendimento\s+humano\b/,
   //   - chamado no INÍCIO da frase: "chama o atendimento humano", "cadê o atendimento humano?".

@@ -294,6 +294,57 @@ describe("imagem e documento sem credencial: desfecho na PRIMEIRA passada", () =
   });
 });
 
+describe("falta de credencial DEPOIS de falha passageira da transcrição", () => {
+  it("não vira failed permanente: o dreno tenta de novo", async () => {
+    estado.mensagens = [
+      mensagem({
+        type: "audio",
+        media_mime: "audio/ogg",
+        media_storage_path: "orgA/convA/msg1.ogg",
+      }),
+    ];
+    resolveOrgLlmConfigMock.mockResolvedValue({
+      provider: "openai",
+      apiKey: "sk-test",
+      origemDaChave: "credencial_da_organizacao",
+      defaultModel: "gpt-5",
+      params: {},
+      enabledModels: [],
+      orcamento: { modo: "off", tetoCents: 0, efetivoEm: null, limiarPct: 80 },
+      orcamentoIndisponivelPorque: null,
+      baseUrl: null,
+      visionModels: [],
+    });
+    // O serviço de transcrição pisca (rede) e, na sequência, o que sobe é a
+    // falta de credencial: a causa que contou foi a falha passageira.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("fetch failed: ECONNRESET");
+      }),
+    );
+    deriveMock.mockImplementation((async (_t: unknown, _b: unknown, _m: unknown, deps: any) => {
+      try {
+        await deps.transcriber.transcribe(Buffer.from("x"), "audio/ogg");
+      } catch {
+        // a escada seguiria adiante
+      }
+      throw semCredencial();
+    }) as never);
+
+    try {
+      const r = await deriveMessageMedia(evento(0) as never);
+      expect(deriveMock).toHaveBeenCalledOnce();
+      expect(r.status).toBe("error");
+      expect(r.detail).not.toBe(DETALHE_CREDENCIAL_AUSENTE);
+      expect(estado.atualizacoes).toHaveLength(0);
+      expect(estado.inseridos).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("áudio e vídeo mantêm a escada de transcrição de hoje", () => {
   it("áudio sem credencial segue pela escada e transcreve, sem o desfecho novo", async () => {
     estado.mensagens = [

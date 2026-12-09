@@ -250,6 +250,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
   // O vídeo segue o mesmo interruptor para a FALA: com ele desligado, os
   // quadros são lidos normalmente e a faixa de som não é transcrita.
   let transcreverFala = true;
+  let falhaPassageiraDaTranscricao = false;
   if (msg.type === "audio" || msg.type === "video") {
     const { data: org, error: erroDaOrg } = await admin
       .from("organizations")
@@ -595,7 +596,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     // vídeo precisam de quem ouça, e uma leitura de foto não pode custar uma
     // resolução de credencial que ninguém pediu (o teste #1591 aperta exatamente
     // isso: o binding de visão resolve, e mais nada).
-    const decisao: DecisaoDeTranscricao = await decidirTranscricao({
+    const decisaoBruta: DecisaoDeTranscricao = await decidirTranscricao({
       conversa:
         precisaTranscricao && conversa
           ? { provider: conversa.provider, apiKey: conversa.apiKey, modelId: conversa.defaultModel }
@@ -625,6 +626,19 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
         }
       },
     });
+    // Observa o serviço de transcrição: se ele já falhou por causa passageira
+    // (rede, 5xx, tempo), a falta de credencial que aparecer depois NÃO é a
+    // causa do desfecho — é só o degrau seguinte da escada, e a falha original
+    // pode passar na próxima tentativa. Nesse caso o erro vira nova tentativa,
+    // nunca `failed` permanente.
+    const decisao: DecisaoDeTranscricao = decisaoBruta.transcriber
+      ? {
+          ...decisaoBruta,
+          transcriber: observarFalhaPassageira(decisaoBruta.transcriber, () => {
+            falhaPassageiraDaTranscricao = true;
+          }),
+        }
+      : decisaoBruta;
     logger.info("[media-derive] transcrição resolvida", {
       organization_id: row.organization_id,
       origem: decisao.origem,
@@ -791,7 +805,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     // tentativas da escada de 2^n mesmo sendo o mesmo desfecho imutável. A
     // classificação é a mesma (`erroDeConfiguracao`), o desfecho é o mesmo da
     // resolução do topo: `failed` + aviso na PRIMEIRA tentativa.
-    if (erroDeConfiguracao(err)) {
+    if (erroDeConfiguracao(err) && !falhaPassageiraDaTranscricao) {
       return encerrarSemCredencial(err);
     }
     if (err instanceof TranscriptionTooLargeError) {
@@ -1270,6 +1284,34 @@ function buildDeriveDeps(
     // Onda 3.1: vídeo → ffmpeg (áudio+frames) reusando transcrição e visão da org.
     deriveVideo: (buffer) =>
       deriveVideoText(buffer, { transcriber: transcreverFala ? transcriber : null, describeImage }),
+  };
+}
+
+/**
+ * Embrulha o transcriber para avisar quando ele falha por causa que não é
+ * falta de credencial. Não muda o resultado nem o erro: só observa.
+ */
+export function observarFalhaPassageira(
+  servico: TranscriptionProvider,
+  aoFalhar: () => void,
+): TranscriptionProvider {
+  const observar = async <T>(chamada: () => Promise<T>): Promise<T> => {
+    try {
+      return await chamada();
+    } catch (err) {
+      if (!erroDeConfiguracao(err)) aoFalhar();
+      throw err;
+    }
+  };
+  return {
+    ...servico,
+    transcribe: (audio, mime) => observar(() => servico.transcribe(audio, mime)),
+    ...(servico.transcribeMedindo
+      ? {
+          transcribeMedindo: (audio: Buffer, mime: string) =>
+            observar(() => servico.transcribeMedindo!(audio, mime)),
+        }
+      : {}),
   };
 }
 

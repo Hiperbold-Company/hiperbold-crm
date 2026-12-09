@@ -231,6 +231,29 @@ describe("apiClient", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("t11d: Retry-After de até 60s É esperado, e 61s já devolve o erro na hora", async () => {
+    vi.useFakeTimers();
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse(429, { error: { code: "rate_limited", message: "calma" } }, { "Retry-After": "30" }),
+      )
+      .mockResolvedValueOnce(jsonResponse(200, { data: { ok: true } }));
+
+    const pendente = apiClient.get<{ data: { ok: boolean } }>("/api/v1/x");
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(fetchMock, "repetiu antes do Retry-After").toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await pendente).toEqual({ data: { ok: true } });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockReset().mockResolvedValue(
+      jsonResponse(429, { error: { code: "rate_limited", message: "calma" } }, { "Retry-After": "61" }),
+    );
+    const erro = await apiClient.get("/api/v1/x").catch((e: unknown) => e);
+    expect((erro as ApiError).code).toBe("rate_limited");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("t11c: Retry-After de uma hora NÃO é esperado — o rate_limited chega à tela na hora", async () => {
     // Oficial #5776: limite por hora manda `Retry-After: 3600` e o botão ficava
     // pendente a hora inteira, sem toast nem erro. Relógio falso e SEM avançar:

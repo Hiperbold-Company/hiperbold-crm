@@ -82,10 +82,11 @@ const MAX_ATTEMPTS = 3;
  * já sabe mostrar.
  *
  * Limite por hora manda `Retry-After: 3600`, e o cliente esperava a hora
- * inteira com o botão pendente, sem toast nem erro (oficial #5776). 5s cobre o
- * backoff e um `Retry-After` curto de poucos segundos.
+ * inteira com o botão pendente, sem toast nem erro (oficial #5776). 60s cobre o
+ * backoff e um `Retry-After` de até um minuto (a janela curta do limitador):
+ * até 60s espera e repete; acima disso devolve `rate_limited` na hora.
  */
-const ESPERA_MAXIMA_MS = 5_000;
+const ESPERA_MAXIMA_MS = 60_000;
 const RETRYABLE_STATUSES = new Set([429, 503]);
 const MUTATING_METHODS = new Set<HttpMethod>(["POST", "PATCH", "PUT", "DELETE"]);
 

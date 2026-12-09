@@ -86,6 +86,12 @@ export class NuvemshopApiClient {
     }
 
     const text = await res.text();
+    // DELETE de recurso que já não existe (404 sem corpo) é o desfecho
+    // desejado: o webhook já foi removido. Falhar aqui fazia a exclusão do
+    // tenant marcar erro à toa. 404 com corpo segue como erro.
+    if (method === "DELETE" && res.status === 404 && text.length === 0) {
+      return undefined as T;
+    }
     if (!res.ok) {
       const code =
         res.status === 401

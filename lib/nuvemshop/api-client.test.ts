@@ -21,3 +21,17 @@ it("preserves the status and classification of an empty error response", async (
     body: "",
   });
 });
+
+it("DELETE com 404 e corpo vazio é sucesso (webhook já removido)", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+
+  await expect(client.deleteWebhook(42)).resolves.toBeUndefined();
+});
+
+it("404 com corpo, ou em GET, continua sendo erro", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 404 })));
+  await expect(client.deleteWebhook(42)).rejects.toMatchObject({ status: 404, code: "not_found" });
+
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+  await expect(client.getStore()).rejects.toMatchObject({ status: 404, code: "not_found" });
+});

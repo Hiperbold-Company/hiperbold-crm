@@ -2,9 +2,9 @@
 /**
  * A RECHECAGEM DA ESPERA GRAVA O BATIMENTO NA MESMA LINHA (#5278).
  *
- * O #5099 consolidou a espera: uma regra que adia o mesmo evento fica com UMA
- * linha (`created_at` = desde quando espera, `retry_at` = próxima volta). O que
- * faltava era o BATIMENTO: sem ele, a lista ordenada por `created_at` afunda a
+ * Neste fork a espera já é UMA linha por regra e evento (`created_at` = desde
+ * quando espera, `retry_at` = próxima volta); o UPDATE consolidado do #5099 do
+ * oficial NÃO existe aqui. O que faltava era o BATIMENTO: sem ele, a lista ordenada por `created_at` afunda a
  * espera longa e ainda viva atrás das execuções novas.
  *
  * O que este arquivo prova, no motor de verdade:
