@@ -11,5 +11,3 @@ No caminho do CRM — o que emite o aviso quando a passagem chega por agente ext
 A passagem em si continua acontecendo normalmente: a IA é silenciada, o caso nasce na Central e a linha da passagem é registrada, com ou sem aviso ao cliente. O aviso normal também não muda: cliente perguntou nas últimas 24 horas, a IA não teve confiança, a passagem acontece e a frase sai na hora.
 
 O emissor do motor nativo, que pode ser acionado por um follow-up agendado, não entra nesta entrega; a cobertura dele fica para uma decisão à parte do mantenedor.
-
-Contribuição de @yunshu0909, a partir da issue #5793.
