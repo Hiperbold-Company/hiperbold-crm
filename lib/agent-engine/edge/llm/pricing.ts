@@ -463,6 +463,9 @@ export function custoDeSinteseOpenAiCentsEstimado(caracteres: number): number {
  */
 const USD_POR_MINUTO_DE_TRANSCRICAO: Readonly<Record<string, number>> = {
   'whisper-1': 0.006,
+  // OpenRouter, provedor Azure: US$ 0,10 por hora (página do modelo, 09/12/2026).
+  // Só vale como reserva de preço quando a resposta não traz `usage.cost`.
+  'microsoft/mai-transcribe-2': 0.1 / 60,
 };
 
 /**
@@ -475,6 +478,36 @@ export function custoDeTranscricaoCents(model: string, segundos: number): number
   if (usdPorMinuto === undefined) return null;
   if (!Number.isFinite(segundos) || segundos < 0) return null;
   return (segundos / 60) * usdPorMinuto * 100;
+}
+
+/**
+ * Tarifa do ÁUDIO de entrada (USD por milhão de tokens) dos modelos de conversa
+ * que transcrevem pela OpenRouter, quando ela é diferente da tarifa de texto da
+ * tabela acima. Fonte: catálogo da OpenRouter (`pricing.audio`), 09/12/2026.
+ */
+const USD_PER_MTOK_AUDIO_DE_ENTRADA: Readonly<Record<string, number>> = {
+  'gemini-2.5-flash-lite': 0.3,
+};
+
+/**
+ * Custo em CENTS de uma transcrição por modelo de conversa quando a resposta
+ * não trouxe `usage.cost`: os tokens pela tabela de preços e, dos tokens de
+ * entrada, os `audioTokens` pela tarifa de áudio. null quando o modelo não tem
+ * tarifa de áudio aqui ou não tem preço na tabela — quem chama decide o resto.
+ */
+export function custoDoAudioDeEntradaCents(
+  model: string,
+  usage: TokenUsage,
+  audioTokens: number,
+): number | null {
+  const id = chaveDoModelo(model);
+  const audio = id !== undefined ? USD_PER_MTOK_AUDIO_DE_ENTRADA[id] : undefined;
+  const p = precoDoModelo(model);
+  if (audio === undefined || p === undefined || !(audioTokens > 0)) return null;
+  const base = costCents(model, usage);
+  if (base === null) return null;
+  const audioCobrado = Math.min(audioTokens, Math.max(0, usage.inputTokens - usage.cacheReadTokens));
+  return base + (audioCobrado * (audio - p.input)) / 1_000_000 * 100;
 }
 
 /** Uso de token mínimo para o resolvedor com catálogo, cache é opcional aqui. */
