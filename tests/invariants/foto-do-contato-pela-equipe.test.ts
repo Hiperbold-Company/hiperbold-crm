@@ -76,13 +76,12 @@ afterAll(() => {
 describe("1238 — a coluna", () => {
   it("nasce 'whatsapp' e o CHECK recusa valor fora do vocabulário", () => {
     const id = "f0705a00-0000-4000-8000-0000000000a9";
-    expect(
-      sql(`
-        insert into contacts (id, organization_id, phone_number) values ('${id}', '${ORG_A}', '+5511990000009');
-        select avatar_source from contacts where id = '${id}';
-        delete from contacts where id = '${id}';
-      `),
-    ).toBe("whatsapp");
+    // Um comando por chamada: o `sql()` deste repositório devolve também as
+    // etiquetas de comando (`INSERT 0 1`, `DELETE 1`) de um bloco com vários.
+    sql(`insert into contacts (id, organization_id, phone_number) values ('${id}', '${ORG_A}', '+5511990000009');`);
+    const origem = sql(`select avatar_source from contacts where id = '${id}';`);
+    sql(`delete from contacts where id = '${id}';`);
+    expect(origem).toBe("whatsapp");
     expect(() =>
       sql(`update contacts set avatar_source = 'gravatar' where id = '${MANUAL_A}';`),
     ).toThrow(/contacts_avatar_source_check/);
