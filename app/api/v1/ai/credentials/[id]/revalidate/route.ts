@@ -162,7 +162,9 @@ export async function POST(
   // O provedor personalizado (#1642) valida pelo endereço GRAVADO na linha —
   // sem ele, revalidar marcaria como inválida a credencial que funciona.
   const baseUrl =
-    row.provider === "custom" ? await lerBaseUrlDaCredencial(admin, row.id) : undefined;
+    row.provider === "custom"
+      ? await lerBaseUrlDaCredencial(admin, row.id, activeOrg.orgId)
+      : undefined;
   const result = await validateProviderKey(row.provider, apiKey, baseUrl);
   // A organização lê este código (na resposta, na coluna e na trilha de auditoria)
   // e ele não pode separar "o nome não resolve" de "resolve para IP interno":

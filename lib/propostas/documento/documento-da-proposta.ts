@@ -1,6 +1,7 @@
 // lib/propostas/documento/documento-da-proposta.ts
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { fusoDaOrganizacao } from "../data-no-fuso";
 import { resolverModelo, type ModeloResolvido } from "../modelos/resolver";
 import { montarDadosDoDocumento, type ContatoParaDocumento, type DadosDaPropostaParaDocumento } from "./montar-dados";
 import { renderizarDocumento, type SecaoRenderizada } from "./renderer";
@@ -79,7 +80,8 @@ export async function montarDocumentoDaProposta(
   const modelo = await resolverModelo(db, organizationId, proposta.template_slug);
   if (!modelo) return null;
 
-  const renderizado = renderizarDocumento(modelo, montarDadosDoDocumento(proposta, contato));
+  const fuso = proposta.valid_until ? await fusoDaOrganizacao(db, organizationId) : undefined;
+  const renderizado = renderizarDocumento(modelo, montarDadosDoDocumento(proposta, contato, fuso));
   const editadas = lerSecoesEditadas(proposta.secoes_editadas);
   const secoes: SecaoDoDocumento[] = renderizado.secoes.map((s) =>
     editadas[s.id] !== undefined
