@@ -16,6 +16,7 @@ import { idsDosCanaisDesativados } from "@/lib/channels/desativado";
 import { CONVERSATION_TERMINAL_STATUSES } from "@/lib/schemas";
 import { orgTemAutomatico } from "@/lib/ai/agents/org-tem-automatico";
 import { comandosDaFila } from "@/lib/inbox/comando-da-conversa";
+import { lerContagensEmUmaPassada, type PlacarDaPassada } from "@/lib/inbox/contagens-em-uma-passada";
 import { aplicarMarcadores, modoDeEtiqueta } from "@/lib/inbox/marcador-da-conversa";
 import { PREDICADOS_AGUARDANDO_RESPOSTA } from "@/lib/inbox/aguardando-resposta";
 import { createClient } from "@/lib/supabase/server";
@@ -157,6 +158,43 @@ export async function GET(req: NextRequest): Promise<Response> {
     idsParticipadas = [];
   }
 
+  // ─── UMA VARREDURA SÓ (oficial #5856, issue #4325 causa 1) ─────────────────
+  //
+  // Sem etiqueta escolhida, as seis contagens saem de UMA chamada a
+  // `fn_inbox_contagens` (migration 1234), `security invoker`: a varredura
+  // passa pela MESMA RLS de SELECT de `conversations` que as seis consultas de
+  // baixo (visibilidade por atendente, modo "só os meus"). Os filtros viajam
+  // como PARÂMETRO — os mesmos ids e listas que o caminho antigo aplica —, então
+  // o número sai igual por construção. A equivalência é medida em Postgres por
+  // `tests/invariants/contagens-em-uma-passada.test.ts`.
+  //
+  // Com etiqueta escolhida este caminho NÃO é usado: `aplicarMarcadores` monta
+  // um `or=` sobre duas caixas, e reescrevê-lo em SQL criaria a segunda régua
+  // do marcador.
+  if (marcadores.length === 0) {
+    const valorDe = (coluna: string): string | null => {
+      const achado = auxiliares.find(([c]) => c === coluna)?.[1];
+      return typeof achado === "string" ? achado : null;
+    };
+    const leitura = await lerContagensEmUmaPassada(supabase, {
+      organizacao: org,
+      canal: valorDe("channel_session_id"),
+      atendente: valorDe("assigned_to_user_id"),
+      aguardando: auxiliares.some(([coluna]) => coluna === "awaiting_reply"),
+      soNaoLidas,
+      usuario: user.id,
+      participadas: idsParticipadas,
+      comandos: comandosDaFila(automaticoDaOrg),
+      desativados: idsDesativados,
+      pessoais,
+    });
+    if ("erro" in leitura) {
+      return falhaInterna("internal_error", leitura.erro, { requestId });
+    }
+    return responderPlacar(leitura.placar, requestId);
+  }
+
+  // ─── O CAMINHO ANTIGO, quando há ETIQUETA escolhida ───────────────────────
   const [fila, automatico, mine, all, closed, archived] = await Promise.all([
     // A FILA DEIXOU DE SER "sem dono + status de espera".
     //
@@ -213,19 +251,34 @@ export async function GET(req: NextRequest): Promise<Response> {
     return falhaInterna("internal_error", firstErr, { requestId });
   }
 
-  return ok(
+  return responderPlacar(
     {
       fila: fila.count ?? 0,
       automatico: automatico.count ?? 0,
-      // `unassigned` continua respondendo, com o MESMO valor de `fila`. É rota
-      // `/api/v1/` versionada: campo não some de uma versão para outra, e um
-      // cliente com a página aberta desde antes do deploy segue lendo o nome
-      // velho até recarregar.
-      unassigned: fila.count ?? 0,
       mine: mine.count ?? 0,
       all: all.count ?? 0,
       closed: closed.count ?? 0,
       archived: archived.count ?? 0,
+    },
+    requestId,
+  );
+}
+
+/** A resposta das contagens — a mesma forma nos dois caminhos. */
+function responderPlacar(placar: PlacarDaPassada, requestId: string): Response {
+  return ok(
+    {
+      fila: placar.fila,
+      automatico: placar.automatico,
+      // `unassigned` continua respondendo, com o MESMO valor de `fila`. É rota
+      // `/api/v1/` versionada: campo não some de uma versão para outra, e um
+      // cliente com a página aberta desde antes do deploy segue lendo o nome
+      // velho até recarregar.
+      unassigned: placar.fila,
+      mine: placar.mine,
+      all: placar.all,
+      closed: placar.closed,
+      archived: placar.archived,
     },
     { requestId },
   );
