@@ -120,6 +120,7 @@ vi.mock("@/lib/agent-engine/edge/llm/credentials", () => ({
     orcamento: { modo: "off", tetoCents: 0, efetivoEm: null, limiarPct: 80 },
     orcamentoIndisponivelPorque: null,
     baseUrl: null,
+    visionModels: {},
   })),
 }));
 
@@ -143,6 +144,7 @@ function configResolvida(over: Partial<OrgLlmConfig> = {}): OrgLlmConfig {
     // Coluna nova da credencial do provedor personalizado (#1642): nula aqui
     // como é em todo provedor nativo.
     baseUrl: null,
+    visionModels: {},
     ...over,
   };
 }

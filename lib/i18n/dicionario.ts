@@ -31458,6 +31458,47 @@ export const DICIONARIO: Traducoes = {
   "Mensagem enviada, mas não foi possível atualizar o valor do negócio.": {
     es: "Mensaje enviado, pero no fue posible actualizar el valor del negocio.",
   },
+
+  // ── Traço do turno (oficial #5857) ──
+  "Traço do turno": { es: "Trazo del turno" },
+  "O que o agente fez em cada turno, passo a passo: as ferramentas que chamou, as habilidades que carregou, as fontes ligadas e como terminou. Só identificadores técnicos — nenhum telefone, e-mail ou texto de conversa.": { es: "Lo que hizo el agente en cada turno, paso a paso: las herramientas que llamó, las habilidades que cargó, las fuentes vinculadas y cómo terminó. Solo identificadores técnicos: ningún teléfono, correo ni texto de conversación." },
+  "Não consegui carregar o traço do turno": { es: "No pude cargar el trazo del turno" },
+  "O período pedido está fora do prazo de retenção: o traço já foi apagado.": { es: "El período solicitado está fuera del plazo de retención: el trazo ya fue borrado." },
+  "Nenhum turno nesta janela. Assim que o agente atender alguém, o traço aparece aqui.": { es: "Ningún turno en esta ventana. En cuanto el agente atienda a alguien, el trazo aparece aquí." },
+  "sem identificador": { es: "sin identificador" },
+  "completo": { es: "completo" },
+  "adiado": { es: "aplazado" },
+  "desconhecido": { es: "desconocido" },
+  "prévia": { es: "vista previa" },
+  "bloqueadas": { es: "bloqueadas" },
+  "Ocultar o rastro": { es: "Ocultar el rastro" },
+  "Ver o rastro": { es: "Ver el rastro" },
+  "Este turno não chamou nenhuma ferramenta.": { es: "Este turno no llamó ninguna herramienta." },
+  "ferramenta não reconhecida": { es: "herramienta no reconocida" },
+  "deu certo": { es: "salió bien" },
+  "bloqueada": { es: "bloqueada" },
+  "habilidade carregada": { es: "habilidad cargada" },
+  "fonte de conhecimento ligada ao agente": { es: "fuente de conocimiento vinculada al agente" },
+  "A lista de ferramentas foi cortada no limite do traço.": { es: "La lista de herramientas se cortó en el límite del trazo." },
+  "mensagens enviadas": { es: "mensajes enviados" },
+  "motivo": { es: "motivo" },
+  "Mostrando os 50 turnos mais recentes desta janela.": { es: "Mostrando los 50 turnos más recientes de esta ventana." },
+  "Turno": { es: "Turno" },
+  "Turnos": { es: "Turnos" },
+  "Buscar por código, modelo ou ferramenta": { es: "Buscar por código, modelo o herramienta" },
+
+  // ── Consultar a base sempre antes de responder (oficial #5727) ──
+  "Consultar a base sempre antes de responder": { es: "Consultar siempre la base antes de responder" },
+  "Ligado, ele consulta a base com a mensagem do cliente antes de escrever, em todo turno, e responde com os trechos encontrados. Se a consulta não achar nada, ele avisa que vai confirmar o que não estiver escrito. Custa uma busca por mensagem.": { es: "Activado, consulta la base con el mensaje del cliente antes de escribir, en cada turno, y responde con los fragmentos encontrados. Si la consulta no encuentra nada, avisa que va a confirmar lo que no esté escrito. Cuesta una búsqueda por mensaje." },
+  "Consulta obrigatória salva — vale a partir da próxima mensagem.": { es: "Consulta obligatoria guardada: vale a partir del próximo mensaje." },
+
+  // ── Provedor personalizado: o modelo enxerga imagens? (oficial #5532) ──
+  "Este modelo enxerga imagens": { es: "Este modelo ve imágenes" },
+  "Agora este modelo enxerga imagens.": { es: "Ahora este modelo ve imágenes." },
+  "Este modelo não enxerga imagens.": { es: "Este modelo no ve imágenes." },
+  "Marque só se o seu endpoint aceita imagens neste modelo. Desmarcado, fotos e comprovantes que o cliente enviar não são lidos.": { es: "Márcalo solo si tu endpoint acepta imágenes en este modelo. Sin marcar, las fotos y comprobantes que envíe el cliente no se leen." },
+  "O modelo \"{modelo}\" não está configurado no provedor personalizado — escolha o modelo em um ponto ou no padrão antes de marcar a capacidade": { es: "El modelo \"{modelo}\" no está configurado en el proveedor personalizado: elige el modelo en un punto o en el predeterminado antes de marcar la capacidad" },
+  "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": { es: "solo el proveedor personalizado declara si el modelo ve imágenes: en los demás proveedores la capacidad viene del catálogo sincronizado" },
 };
 
 /**

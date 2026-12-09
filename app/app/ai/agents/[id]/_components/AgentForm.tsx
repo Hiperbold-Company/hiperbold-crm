@@ -1400,6 +1400,10 @@ export function AgentForm(props: Props) {
                   materiais={materiais}
                   value={form.knowledge_source_ids}
                   onChange={(ids) => patch({ knowledge_source_ids: ids })}
+                  agentId={isEdit && !readOnly ? props.agent.id : undefined}
+                  consultaObrigatoriaInicial={
+                    props.mode === "edit" ? (props.agent.config ?? {}).consultar_base_sempre : undefined
+                  }
                   disabled={disabled}
                 />
                 {isEdit && !readOnly ? (
@@ -1926,6 +1930,10 @@ export function AgentForm(props: Props) {
             materiais={materiais}
             value={form.knowledge_source_ids}
             onChange={(ids) => patch({ knowledge_source_ids: ids })}
+            agentId={isEdit && !readOnly ? props.agent.id : undefined}
+            consultaObrigatoriaInicial={
+              props.mode === "edit" ? (props.agent.config ?? {}).consultar_base_sempre : undefined
+            }
             disabled={disabled}
           />
 

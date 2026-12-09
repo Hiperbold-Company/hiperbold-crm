@@ -10,6 +10,7 @@ const TELAS = [
   "app/app/ai/agents/[id]/_components/RunDetailDrawer.tsx",
   "app/app/ai/agents/[id]/_components/TestPanel.tsx",
   "app/app/ai/runs/_components/ExecucoesDeIa.tsx",
+  "app/app/ai/runs/_components/TracosDoTurno.tsx",
   "app/app/ai/providers/_components/CartaoDoJev.tsx",
   "app/app/ai/evolution/_client.tsx",
 ];

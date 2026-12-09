@@ -69,6 +69,7 @@ import { esperarMidiaDerivavel } from './espera-da-midia';
 import { derivacaoPendenteDoGatilho, marcarRespostaSemTexto } from '@/lib/escalacao/handoff-tecnico';
 import { TETO_DA_ESPERA_DA_DERIVACAO_MS } from '@/lib/messaging/media/derivable';
 import { citationsFromHits, searchKnowledge } from './search-knowledge';
+import { consultarAntesDeResponder } from './consulta-obrigatoria';
 import type { CrmEdgeConfig } from '../edge/crm/mcp-client';
 import { WahaChannelAdapter } from '../edge/channel/waha-adapter';
 // applySendOutcome é disposição de FILA (cancel/reschedule + cache de opt-out), não
@@ -6326,6 +6327,42 @@ async function executarTurnoDoAgente(
     const feriadoBlock = blocoDoFeriado(
       await lerFeriadoDoTurno(pool, tenantId, clock(), fusoDaOrg, runLog),
     );
+    // ── Oficial #5727 (#4358, saída 3): a consulta à base ANTES de responder ──
+    //
+    // Quem decide chamar `search_knowledge` é o MODELO, a cada mensagem. Com
+    // `consultar_base_sempre` ligado no agente, o CÓDIGO consulta com a última
+    // mensagem do cliente antes de a chamada de modelo sair, e os trechos entram
+    // no sufixo por-lead (abaixo). Determinístico de propósito: `toolChoice`
+    // depende de o provedor obedecer, e quando o modelo devolve texto o SDK lança
+    // e o turno morre. A régua inteira mora em `consulta-obrigatoria.ts`.
+    const consultaObrigatoriaDoTurno = await consultarAntesDeResponder(
+      {
+        ligada: agentConfig?.consultarBaseSempre === true,
+        consulta: textoDoClienteNaUltimaMensagem(effectiveContext.messages),
+        organizationId: tenantId,
+        knowledgeSourceIds: agentConfig?.knowledgeSourceIds ?? [],
+        kbVersionId: agentConfig?.activeKbVersionId ?? null,
+        topK: agentConfig?.ragTopK ?? 5,
+        threshold: agentConfig?.ragSimilarityThreshold ?? 0.4,
+        jobId: job?.id ?? null,
+        agentId: agentConfig?.agentId ?? null,
+      },
+      { pool, embed: deps.embed, log: runLog },
+    );
+    // A consulta obrigatória é uma busca DE VERDADE: as citações e a evidência
+    // comercial saem dela como sairiam da ferramenta.
+    if (consultaObrigatoriaDoTurno !== null) {
+      const { resultado } = consultaObrigatoriaDoTurno;
+      if (resultado.ok && resultado.results.length > 0) {
+        evidenciasComerciais.registrarConhecimento(resultado);
+        pendingCitations = citationsFromHits(resultado.results);
+      }
+      runLog.info('consulta à base feita antes de responder (#4358)', {
+        trechos: resultado.ok ? resultado.results.length : 0,
+        erro: resultado.ok ? null : resultado.error.code,
+      });
+    }
+    const consultaObrigatoriaBlock = consultaObrigatoriaDoTurno?.bloco ?? '';
     const openingSuffixes = [
       agoraBlock,
       feriadoBlock,
@@ -6333,6 +6370,9 @@ async function executarTurnoDoAgente(
       stageHintBlock,
       splitHint,
       caseAwaitingLeadBlock,
+      // #5727: os trechos da consulta obrigatória, quando o agente a ligou. Vazio
+      // (e portanto fora do prompt) no caminho de sempre.
+      consultaObrigatoriaBlock,
       roteiro?.bloco ?? '',
       preview?.feedback ? '## Revisão humana deste atendimento\n' + preview.feedback : '',
     ].filter((b) => b !== '');

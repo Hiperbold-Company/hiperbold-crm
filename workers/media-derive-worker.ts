@@ -10,6 +10,7 @@ import type pg from "pg";
 import { extractPdfText } from "@/lib/ai/rag/extractors/pdf";
 import { provedorDaChamada } from "@/lib/ai/log-invocation";
 import { visaoEmVigor } from "@/lib/ai/pontos/capacidade-em-vigor";
+import { marcaDeVisaoDe } from "@/lib/ai/pontos/visao-da-organizacao";
 import { modeloPermitidoNaChave } from "@/lib/ai/modelos-da-instalacao-leitura";
 import { idNaRotaDaInstalacao } from "@/lib/ai/modelos-da-instalacao";
 import { PONTO_TRANSCRICAO_DE_AUDIO, PONTO_VISAO_DE_IMAGEM } from "@/lib/ai/pontos/registro";
@@ -482,6 +483,16 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     if (!llm) {
       try {
         llm = await resolveOrgLlmConfig(derivePool(), llmCfg, row.organization_id);
+        // ⚠️ O ENDEREÇO DA CREDENCIAL DA ORGANIZAÇÃO TAMBÉM VAI PARA A
+        // DERIVAÇÃO (#5523, item 3 do mantenedor). Antes, `baseUrlDaVisao` só
+        // era preenchida pelo binding de `visao_de_imagem`: uma empresa em
+        // provedor personalizado, com o endpoint na PRÓPRIA credencial e sem
+        // binding de visão, mandava a imagem para o endpoint DEFAULT do
+        // provedor — o factory caía no endereço genérico e a leitura falhava
+        // num gateway que estava correto. `resolveOrgLlmConfig` já devolve a
+        // `base_url` da credencial `custom` (`OrgLlmConfig.baseUrl`); só
+        // faltava entregá-la a quem monta a chamada.
+        baseUrlDaVisao = llm.baseUrl;
       } catch (err) {
         // ─── SEM CREDENCIAL: A ESCADA DE TRANSCRIÇÃO OU O FIM (#5862) ──────
         //
@@ -922,7 +933,18 @@ async function lerBindingDoPonto(
 }
 
 function buildDeriveDeps(
-  llm: Pick<OrgLlmConfig, "provider" | "apiKey" | "defaultModel" | "orcamento" | "orcamentoIndisponivelPorque" | "origemDaChave"> | null,
+  llm: Pick<
+    OrgLlmConfig,
+    | "provider"
+    | "apiKey"
+    | "defaultModel"
+    | "orcamento"
+    | "orcamentoIndisponivelPorque"
+    | "origemDaChave"
+    // A marca de visão da ORGANIZAÇÃO (#5523) desce até a derivação por aqui: é
+    // ela que responde por `custom`, e o worker não tem outra fonte.
+    | "visionModels"
+  > | null,
   decisao: DecisaoDeTranscricao,
   orgId: string,
   admin: ReturnType<typeof createAdminClient>,
@@ -1020,10 +1042,19 @@ function buildDeriveDeps(
     // a pergunta ia direto ao registro, que num roteador responde pelo prefixo
     // do fabricante: `openai/gpt-3.5-turbo` era dado como capaz de ver, a
     // chamada de visão saía e o aviso ao operador nunca abria.
+    // A MARCA DA ORGANIZAÇÃO (#5523): no provedor de endpoint próprio a
+    // resposta não está no catálogo da instalação — cada empresa aponta o
+    // próprio gateway, e a marca mora em `settings.llm.vision_models`. Ela já
+    // vem no config resolvido, sem query nova. Lista vazia = "não sei": o
+    // aviso abaixo não pode afirmar "não enxerga" o que ninguém declarou.
+    // `?? []`: config montada à mão (testes, chamador antigo) não traz o campo.
+    const marcasDaVisao = llm.visionModels ?? {};
+    const modeloDaChamada = llm.defaultModel ?? "";
     const visao = await visaoEmVigor({
       provider: llm.provider,
-      modelId: llm.defaultModel ?? "",
+      modelId: modeloDaChamada,
       catalogo,
+      marcaDaOrganizacao: async () => marcaDeVisaoDe(marcasDaVisao, modeloDaChamada),
     });
     const visionCapable = visao.enxerga;
     // ─── Falha VISÍVEL, não string vazia ────────────────────────────────────
@@ -1043,10 +1074,16 @@ function buildDeriveDeps(
       // `{image:false}` por conservadorismo — afirmar ao operador que ele "não
       // enxerga imagens" seria gravar uma alegação que ninguém verificou (e
       // era o que acontecia com todo modelo da OpenRouter).
+      const modelo = llm.defaultModel ?? "configurado";
       const motivo = visao.sabemos
-        ? `o modelo ${llm.defaultModel ?? "configurado"} não enxerga imagens`
-        : `não sei se o modelo ${llm.defaultModel ?? "configurado"} enxerga imagens, ` +
-          `então não arrisquei enviar a foto — escolha um modelo do catálogo em Agente de IA → Provedores`;
+        ? `o modelo ${modelo} não enxerga imagens`
+        : llm.provider === "custom"
+          ? // No gateway próprio não existe "modelo do catálogo" para escolher: a
+            // capacidade é a marca da organização (#5523).
+            `não sei se o modelo ${modelo} enxerga imagens no provedor personalizado, ` +
+            `então não arrisquei enviar a foto — fale com o suporte ou com o administrador da plataforma para confirmar se esse modelo lê imagens`
+          : `não sei se o modelo ${modelo} enxerga imagens, ` +
+            `então não arrisquei enviar a foto — escolha um modelo do catálogo em Agente de IA → Provedores`;
       await avisar(orgId, "imagem", motivo);
       return MARCADOR_NAO_LIDA;
     }
