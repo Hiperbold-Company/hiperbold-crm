@@ -29,7 +29,7 @@ import { ConversationList } from "./ConversationList";
 import { BarraDeAcoesEmLote } from "./BarraDeAcoesEmLote";
 import { InboxFilters, type InboxFiltersValue, type InboxTab } from "./InboxFilters";
 import { ChatThread } from "./ChatThread";
-import { Composer, type ComposerHandle } from "./Composer";
+import { Composer, type ComposerHandle, type RascunhoDoComposer } from "./Composer";
 import { ConversationHeader } from "./ConversationHeader";
 import { BotaoIniciarConversa } from "./PainelIniciarConversa";
 import { RetentionNotice } from "./RetentionNotice";
@@ -449,14 +449,41 @@ export function InboxLayout({
   const [rascunhoVivo, setRascunhoVivo] = useState(rascunho);
   if (rascunhoVivo && selectedId !== rascunhoVivo.conversationId) setRascunhoVivo(null);
 
+  /**
+   * O RASCUNHO É DA CONVERSA, EM TODA TROCA (#5588), como no WhatsApp: o que foi
+   * digitado fica guardado onde foi digitado, e o campo da próxima abre com o
+   * rascunho dela (ou vazio). Sem isto o MESMO editor seguia montado e o texto
+   * escrito para um contato ficava pronto para sair para o seguinte.
+   * `dono` evita guardar duas vezes a mesma troca (clique e histórico do navegador).
+   */
+  const rascunhosPorConversa = useRef(new Map<string, RascunhoDoComposer>());
+  const donoDoRascunho = useRef<string | null>(selectedId);
+  const [restaurado, setRestaurado] = useState<{ id: string; rascunho: RascunhoDoComposer } | null>(null);
+  const trocarRascunho = useCallback((proxima: string | null) => {
+    const atual = donoDoRascunho.current;
+    if (proxima === atual) return;
+    const rascunho = composerRef.current?.guardarRascunho?.();
+    if (
+      atual && rascunho &&
+      (rascunho.texto || rascunho.arquivos.length || rascunho.modo === "note" || rascunho.sugestaoUsada)
+    ) {
+      rascunhosPorConversa.current.set(atual, rascunho);
+    }
+    donoDoRascunho.current = proxima;
+    const guardado = proxima ? rascunhosPorConversa.current.get(proxima) : undefined;
+    // O editor passa a ser dono do rascunho restaurado.
+    if (proxima) rascunhosPorConversa.current.delete(proxima);
+    setRestaurado(proxima && guardado ? { id: proxima, rascunho: guardado } : null);
+  }, []);
   useEffect(() => {
     if (ultimoIdNaUrl.current === idNaUrl) return;
     ultimoIdNaUrl.current = idNaUrl;
+    trocarRascunho(idNaUrl);
     // O histórico do navegador também troca a conversa, sem carregar a página inteira.
     setSelectedId(idNaUrl);
     setRespondendo(null);
     setEncaminhando(null);
-  }, [idNaUrl]);
+  }, [idNaUrl, trocarRascunho]);
 
   /**
    * A ORG tem automático de pé? Sobe para cá porque agora é a ABA que precisa —
@@ -657,9 +684,10 @@ export function InboxLayout({
     const query = params.toString();
     // Voltar pela história deixa a troca para o `popstate` (efeito de `idNaUrl`).
     if (navegarNoInbox(query ? `${pathname}?${query}` : pathname, selectedId, id) === "trocou") {
+      trocarRascunho(id);
       setSelectedId(id);
     }
-  }, [selectedId, searchParams, pathname]);
+  }, [selectedId, searchParams, pathname, trocarRascunho]);
   // "Marcar como não lida" na conversa aberta: marca E volta para a lista. Com a
   // conversa em foco, a leitura automática (1,5s) a zeraria de novo; trocar a
   // seleção desarma esse timer (ver `useMarkAsRead`).
@@ -1229,7 +1257,7 @@ export function InboxLayout({
               // Trocar a chave quando o rascunho sai REMONTA o composer: o texto
               // nasce de `useState(initialDraft)`, e só a prop mudar não o limparia.
               // Sem rascunho a chave é fixa e a troca de conversa segue como antes.
-              key={rascunhoVivo ? `rascunho:${rascunhoVivo.conversationId}` : "composer"}
+              key={rascunhoVivo ? `rascunho:${rascunhoVivo.conversationId}` : `composer:${selectedConversation.id}`}
               ref={composerRef}
               conversationId={selectedConversation.id}
               blockedReason={supportReadonly ? "Acompanhamento somente leitura" : blockedReason}
@@ -1263,6 +1291,7 @@ export function InboxLayout({
               // O aviso é DA conversa da URL: trocar de conversa dentro da inbox
               // não pode deixar um texto sugerido no campo de outra pessoa.
               rascunho={rascunhoVivo}
+              rascunhoGuardado={restaurado?.id === selectedConversation.id ? restaurado.rascunho : null}
               provider={selectedConversation.channel_sessions?.provider ?? null}
               // Mensagem agendada (migration 1017): a janela de 24h medida no
               // horário escolhido, e se o bloqueio de agora é SÓ dela.
