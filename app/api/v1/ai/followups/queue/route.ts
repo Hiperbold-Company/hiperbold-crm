@@ -195,8 +195,7 @@ interface FiltrosDaFila {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- builder do PostgREST, tipado pelo chamador
 function filtrarEnrollments<B extends { eq: any; in: any }>(query: B, f: FiltrosDaFila): B {
-  // A fila é dos follow-ups; as execuções de automação têm tela própria.
-  let q = query.eq("lane", "followup") as B;
+  let q = query;
   if (f.status === STATUS_EM_ANDAMENTO) q = q.in("status", [...STATUS_DE_ENROLLMENT_EM_ANDAMENTO]);
   else if (f.status !== null) q = q.eq("status", f.status);
   if (f.pointerId !== null) q = q.eq("pointer_id", f.pointerId);
@@ -520,6 +519,8 @@ export async function GET(req: NextRequest): Promise<Response> {
       .from("followup_enrollments")
       .select(authz.via === "session" ? SELECT_ENROLLMENT_SESSAO : SELECT_ENROLLMENT_TOKEN)
       .eq("organization_id", organizationId)
+      // A fila é dos follow-ups; as execuções de automação têm tela própria.
+      .eq("lane", "followup")
       .order("next_eval_at", { ascending: true, nullsFirst: false })
       .order("id", { ascending: true })
       .limit(limit + 1),
@@ -617,6 +618,8 @@ async function paginaDaFila(p: {
             .from("followup_enrollments")
             .select("id, status, next_eval_at, pointer_id", contar ? { count: "exact" } : undefined)
             .eq("organization_id", organizationId)
+            // A fila é dos follow-ups; as execuções de automação têm tela própria.
+            .eq("lane", "followup")
             .order("next_eval_at", { ascending: ascendente, nullsFirst: false })
             .order("id", { ascending: true })
             .range(de, ate),
@@ -704,6 +707,8 @@ async function paginaDaFila(p: {
           .from("followup_enrollments")
           .select(p.via === "session" ? SELECT_ENROLLMENT_SESSAO : SELECT_ENROLLMENT_TOKEN)
           .eq("organization_id", organizationId)
+          // A fila é dos follow-ups; as execuções de automação têm tela própria.
+          .eq("lane", "followup")
           .in("id", idsDeEnrollment)
       : Promise.resolve({ data: [], error: null }),
     idsDePromessa.length > 0

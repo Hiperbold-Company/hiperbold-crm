@@ -37,6 +37,7 @@ import { TEXTOS_AGENDA_CONFIGURACAO } from "./agenda-configuracao";
 import { TEXTOS_AGENDA_SERVICOS } from "./agenda-servicos";
 import { TEXTOS_CADENCIAS } from "./cadencias";
 import { TEXTOS_CADENCIAS_ORIGINAIS } from "./cadencias-originais";
+import { TEXTOS_MIDIA_DO_PASSO_DO_FOLLOWUP } from "./midia-do-passo-do-followup";
 
 /** `pt-BR` não aparece: é a chave. Só o que DIFERE precisa de linha. */
 type Traducoes = Record<string, Partial<Record<Exclude<Idioma, "pt-BR">, string>>>;
@@ -809,6 +810,7 @@ export const DICIONARIO: Traducoes = {
   ...TEXTOS_AGENDA_CONFIGURACAO,
   ...TEXTOS_CADENCIAS_ORIGINAIS,
   ...TEXTOS_CADENCIAS,
+  ...TEXTOS_MIDIA_DO_PASSO_DO_FOLLOWUP,
   "Tags de contato interno": { es: "Tags de contacto interno" },
   "Tags de contato da equipe": { es: "Tags de contacto del equipo" },
   "Contato marcado com uma destas tags continua sendo atendido pela IA, é medido pelo clima e não é passado a uma pessoa nem silenciado por isso — o sócio que testa o agente e pede informação a qualquer hora. Também não vira card no funil. Uma tag por linha.":
