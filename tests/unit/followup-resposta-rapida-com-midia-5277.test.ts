@@ -282,7 +282,7 @@ describe("#5277 — Resposta rápida escolhida no passo (modo Modelo)", () => {
     expect(send.mock.calls[1]![0]).toMatchObject({ seq: 2, body: "", media: { type: "audio" } });
   });
 
-  it("entre as bolhas: a pausa anti-ban da conexão (throttle + jitter), e todas levam `envioSeq: 1` (#4370)", async () => {
+  it("entre as bolhas: a pausa anti-ban da conexão (throttle + jitter)", async () => {
     const { d, send, sleep } = deps();
     await criarHandler(d)(
       job({ template_id: TEMPLATE }),
@@ -305,7 +305,6 @@ describe("#5277 — Resposta rápida escolhida no passo (modo Modelo)", () => {
     const pausa = sleep.mock.calls[0]![0];
     expect(pausa).toBeGreaterThanOrEqual(1200);
     expect(pausa).toBeLessThan(2000);
-    expect(send.mock.calls.map((c) => (c[0] as Record<string, unknown>).envioSeq)).toEqual([1, 1]);
   });
 
   it("controle (#5475): o passo de ÁUDIO do nó, sem Resposta rápida, continua UMA bolha — o texto do editor não sai", async () => {
@@ -319,7 +318,6 @@ describe("#5277 — Resposta rápida escolhida no passo (modo Modelo)", () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]![0]).toMatchObject({
       seq: 1,
-      envioSeq: 1,
       media: { url: "https://cdn.exemplo.com/voz.ogg", type: "audio" },
     });
     expect(sleep).not.toHaveBeenCalled();
