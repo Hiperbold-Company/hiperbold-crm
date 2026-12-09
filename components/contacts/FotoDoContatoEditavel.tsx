@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
@@ -50,7 +50,13 @@ export interface EstadoDaFoto {
   marcarSemArquivo: () => void;
   manual: boolean;
   ocupado: boolean;
-  input: RefObject<HTMLInputElement | null>;
+  /**
+   * Ref de callback do `<input type="file">` e a ação que o abre. O ref cru não
+   * sai do hook: um objeto com `RefObject` lido no render é o que a regra
+   * `react-hooks/refs` recusa.
+   */
+  registrarInput: (el: HTMLInputElement | null) => void;
+  escolherArquivo: () => void;
   enviar: (file: File) => Promise<void>;
   remover: () => Promise<void>;
 }
@@ -70,7 +76,11 @@ async function erroDaResposta(res: Response): Promise<ApiError> {
 
 export function useFotoDoContato({ contactId, origem, versao, onMudou }: OpcoesDaFoto): EstadoDaFoto {
   const t = useT();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement | null>(null);
+  const registrarInput = useCallback((el: HTMLInputElement | null) => {
+    input.current = el;
+  }, []);
+  const escolherArquivo = useCallback(() => input.current?.click(), []);
   const [ocupado, setOcupado] = useState(false);
   // A URL leva a versão do SERVIDOR: a rota responde 307 com cache privado por
   // URL, então toda troca de foto precisa ser uma URL que o browser nunca viu.
@@ -122,7 +132,8 @@ export function useFotoDoContato({ contactId, origem, versao, onMudou }: OpcoesD
     marcarSemArquivo: () => setSrcSemArquivo(src),
     manual: origem === "manual",
     ocupado,
-    input,
+    registrarInput,
+    escolherArquivo,
     enviar,
     remover,
   };
@@ -168,7 +179,7 @@ export function AcoesDaFoto({
             size="sm"
             variant="outline"
             disabled={foto.ocupado}
-            onClick={() => foto.input.current?.click()}
+            onClick={foto.escolherArquivo}
           >
             <UploadSimple size={14} weight="bold" aria-hidden />
             <span>{foto.manual ? t("Trocar imagem") : t("Enviar imagem")}</span>
@@ -180,7 +191,7 @@ export function AcoesDaFoto({
             </Button>
           )}
           <input
-            ref={foto.input}
+            ref={foto.registrarInput}
             type="file"
             accept="image/png,image/jpeg"
             className="sr-only"
