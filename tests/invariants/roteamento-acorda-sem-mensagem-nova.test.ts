@@ -383,3 +383,94 @@ describe("a vaga liberada ao fechar a conversa pede distribuição (#5684)", () 
     expect(await vivo(deLa.id, OUTRA_ORG)).toHaveLength(0);
   });
 });
+
+describe("a vaga liberada tem teto e respeita contato e IA (revisão do lote 1, migration 1239)", () => {
+  // Conversas sem dono que sobraram dos casos acima não podem ocupar o teto.
+  // Fechar conversa SEM dono não dispara o gatilho da vaga.
+  beforeEach(async () => {
+    await query(
+      "update conversations set status='closed' where organization_id=$1 and assigned_to_user_id is null and status<>'closed'",
+      [ORG],
+    );
+  });
+
+  it("⭐ pede no máximo para as 50 que esperam há mais tempo", async () => {
+    const esperando: string[] = [];
+    for (let i = 0; i < 55; i++) {
+      const c = await conversa();
+      // i=0 é a que espera há mais tempo.
+      await query("update conversations set last_inbound_at=now() - make_interval(mins => $2::int) where id=$1", [
+        c.id,
+        1000 - i,
+      ]);
+      esperando.push(c.id);
+    }
+    const fechada = await conversa({ status: "claimed", dono: DONO });
+
+    await query("update conversations set status='closed' where id=$1", [fechada.id]);
+
+    const { rows } = await query(
+      `select entity_id from event_log where organization_id=$1 and event_type='conversation.routing_requested'
+         and status in ('pending','processing')`,
+      [ORG],
+    );
+    const pedidas = new Set(rows.map((r) => r.entity_id as string));
+    expect(pedidas.size, "a vaga liberada varreu todas as sem dono do número").toBe(50);
+    for (const id of esperando.slice(0, 50)) expect(pedidas.has(id)).toBe(true);
+    for (const id of esperando.slice(50)) expect(pedidas.has(id)).toBe(false);
+  });
+
+  it("⭐ contato pessoal e fornecedor não recebem pedido da vaga", async () => {
+    const pessoal = await conversa();
+    await query("update contacts set is_personal=true where id=$1", [pessoal.contact]);
+    const fornecedor = await conversa();
+    await query("update contacts set contact_type='fornecedor' where id=$1", [fornecedor.contact]);
+    const cliente = await conversa();
+    const fechada = await conversa({ status: "claimed", dono: DONO });
+
+    await query("update conversations set status='closed' where id=$1", [fechada.id]);
+
+    expect(await vivo(pessoal.id), "contato pessoal entrou na distribuição").toHaveLength(0);
+    expect(await vivo(fornecedor.id), "fornecedor entrou na distribuição").toHaveLength(0);
+    expect(await vivo(cliente.id)).toHaveLength(1);
+  });
+
+  it("⭐ a vaga liberada não tira da IA a conversa que ela atende", async () => {
+    const comIa = await conversa({ status: "ai_handling" });
+    const devolvida = await conversa();
+    await query(
+      `update conversations set metadata=coalesce(metadata,'{}'::jsonb)||jsonb_build_object('ia_retomada',jsonb_build_object('em',now()::text,'por','pessoa'))
+        where id=$1`,
+      [devolvida.id],
+    );
+    const calada = await conversa({ status: "ai_handling" });
+    await query("update conversations set bot_silenced_until='infinity' where id=$1", [calada.id]);
+    const fechada = await conversa({ status: "claimed", dono: DONO });
+
+    await query("update conversations set status='closed' where id=$1", [fechada.id]);
+
+    expect(await vivo(comIa.id), "conversa em ai_handling foi tirada da IA").toHaveLength(0);
+    expect(await vivo(devolvida.id), "conversa devolvida ao automático foi tirada da IA").toHaveLength(0);
+    // Automático calado (passagem) = a IA não atende: pede normalmente.
+    expect(await vivo(calada.id)).toHaveLength(1);
+  });
+
+  it("⭐ o caso aberto em conversa que a IA atende não pede rodízio; calada, pede", async () => {
+    const comIa = await conversa({ status: "ai_handling" });
+    await query(
+      `insert into agent_cases(organization_id,conversation_id,status,title,summary,blocker)
+       values($1,$2,'awaiting_human','Caso','Resumo','Bloqueio')`,
+      [ORG, comIa.id],
+    );
+    expect(await vivo(comIa.id), "o caso tirou da IA a conversa que ela atende").toHaveLength(0);
+
+    const calada = await conversa({ status: "ai_handling" });
+    await query("update conversations set bot_silenced_until='infinity' where id=$1", [calada.id]);
+    await query(
+      `insert into agent_cases(organization_id,conversation_id,status,title,summary,blocker)
+       values($1,$2,'awaiting_human','Caso','Resumo','Bloqueio')`,
+      [ORG, calada.id],
+    );
+    expect(await vivo(calada.id)).toHaveLength(1);
+  });
+});

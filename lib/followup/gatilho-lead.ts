@@ -339,14 +339,16 @@ export function createSupabaseGatilhoLeadDb(admin: SupabaseClient): GatilhoLeadD
       // e nada inscrito. Pergunta antes; o 23505 abaixo segue cobrindo a corrida.
       const vivos = await lerContatosComInscricaoViva(admin, input.organization_id, [input.contact_id]);
       if (vivos.size > 0) return { inserted: false, id: null };
-      // #5501: a MESMA régua do irmão de etapa (e da inscrição manual): a
-      // fronteira do evento quando ela serve, senão o atendimento é aberto aqui.
-      const boundary = await fronteiraDoEnrollment(admin, {
+      // Só a fronteira do EVENTO (revisão do lote 1): origem velha recusa com
+      // `stale_origin` — o handler avisa na Central — e nunca reabre a conversa
+      // encerrada nem manda proativo dias depois. Sem número: `sem_canal`.
+      const fronteira = await fronteiraDoEnrollment(admin, {
         organization_id: input.organization_id,
         contact_id: input.contact_id,
         event_id,
       });
-      if (!boundary) return { inserted: false, id: null, reason: "sem_canal" };
+      if ("recusa" in fronteira) return { inserted: false, id: null, reason: fronteira.recusa };
+      const boundary = fronteira.boundary;
       const { data, error } = await admin
         .from("followup_enrollments")
         .insert({ ...values, conversation_id: boundary.conversation_id, service_boundary: boundary })

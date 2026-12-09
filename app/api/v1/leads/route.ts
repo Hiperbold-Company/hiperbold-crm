@@ -162,7 +162,11 @@ export async function POST(req: NextRequest): Promise<Response> {
         requestId,
         idioma: authz.idioma,
       },
-      input as CreateLeadInput,
+      {
+        ...(input as CreateLeadInput),
+        // Só a sessão de pessoa é "a tela": token, MCP e integrações não marcam.
+        via_tela: authz.via === "session" && authz.actor.type === "user",
+      },
     );
     // 1015: a resposta segue o recorte do GET (campo não público só para administrador).
     const recortado = await recortarLinhaDaResposta(

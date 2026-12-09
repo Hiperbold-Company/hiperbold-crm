@@ -314,45 +314,51 @@ describe("fronteiras de política e reserva", () => {
 
 
 describe("worker real contra PostgreSQL — ponte SQL, sem HTTP PostgREST", () => {
-  it("no teto o pedido TERMINA e o tick seguinte não reagenda a conversa (#3916)", async () => {
-    await policy([]);
-    await query("update organizations set settings=jsonb_set(settings,'{routing}','{\"mode\":\"round_robin\",\"max_retries\":1,\"backoff_seconds\":1}') where id=$1",[org]);
+  it("depois do teto a conversa fora da jornada segue no ramo lento e é atribuída quando a jornada abre (#5683)", async () => {
+    // Ana trabalha das 08h às 18h (UTC), todos os dias; a conversa chega às 22h.
+    const jornada={timezone:"UTC",windows:[0,1,2,3,4,5,6].map(dow=>({dow,start:"08:00",end:"18:00"}))};
+    await query("update attendant_availability set schedule=$3 where organization_id=$1 and user_id=$2",[org,ana,JSON.stringify(jornada)]);
+    await policy([ana]);
+    await query("update organizations set settings=jsonb_set(settings,'{routing}','{\"mode\":\"round_robin\",\"max_retries\":2,\"backoff_seconds\":60}') where id=$1",[org]);
     await query("delete from event_log where organization_id=$1 and event_type='conversation.routing_requested'",[org]);
     await query("delete from agent_inbox_items where organization_id=$1 and kind='routing_unassigned'",[org]);
     await query("select fn_request_channel_routing($1,$2)",[org,conv]);
-    await query("update event_log set attempts=1,next_attempt_at=null where organization_id=$1 and entity_id=$2 and event_type='conversation.routing_requested'",[org,conv]);
     const adapter=routingPgSupabase(pool);vi.mocked(createAdminClient).mockReturnValue(adapter.client as never);
-    const now=new Date(); const result=await runRoutingWorker({now});
-    // O evento CHEGOU no teto: antes daqui ele saía `pending` com
-    // `next_attempt_at = now + 900 s` e voltava a cada rodada, para sempre.
-    expect(result.outcomes.exhausted_no_eligible, JSON.stringify(result)).toBe(1);
-    expect(result.outcomes.requeued_no_eligible).toBe(0);
-    expect(adapter.errors).toEqual([]);
-    const evento=(await query("select status,attempts,next_attempt_at,metadata,updated_at from event_log where organization_id=$1 and entity_id=$2 and event_type='conversation.routing_requested'",[org,conv])).rows[0];
-    expect(evento.status).toBe("done");
-    expect(evento.attempts).toBe(1);
-    expect(evento.metadata.outcome).toBe("exhausted_no_eligible");
-    expect(evento.metadata.exhausted).toMatchObject({ reason: "no_eligible_exhausted", attempts: 1 });
-
-    // O aviso sai UMA vez, na transição — não a cada rodada.
+    const linha=async()=>(await query("select status,attempts,next_attempt_at,metadata from event_log where organization_id=$1 and entity_id=$2 and event_type='conversation.routing_requested'",[org,conv])).rows[0];
     const avisos=async()=>(await query("select count(*)::int n from agent_inbox_items where organization_id=$1 and kind='routing_unassigned' and ref_id=$2",[org,conv])).rows[0].n;
+    const tick=async(t:Date)=>{ await query("update event_log set next_attempt_at=$3 where organization_id=$1 and entity_id=$2 and event_type='conversation.routing_requested' and status='pending'",[org,conv,t.toISOString()]); return runRoutingWorker({now:t}); };
+
+    const noite=new Date("2026-12-09T22:00:00Z");
+    // 1ª avaliação: rápida (max_retries=2 ⇒ duas avaliações rápidas).
+    expect((await tick(noite)).outcomes.requeued_no_eligible).toBe(1);
+    expect(await linha()).toMatchObject({status:"pending",attempts:1});
+    expect(await avisos()).toBe(0);
+    // 2ª avaliação completa as tentativas: vai ao ramo lento, aviso UMA vez.
+    const t2=new Date(noite.getTime()+60_000);
+    const r2=await tick(t2);
+    expect(r2.outcomes.requeued_slow_no_eligible, JSON.stringify(r2)).toBe(1);
+    let ev=await linha();
+    expect(ev.status).toBe("pending");
+    expect(ev.attempts).toBe(2);
+    expect(new Date(ev.next_attempt_at).getTime()).toBe(t2.getTime()+900_000);
     expect(await avisos()).toBe(1);
-    // E o corpo não promete mais a retentativa que deixou de existir (9653).
     const corpo=(await query("select body from agent_inbox_items where organization_id=$1 and kind='routing_unassigned' and ref_id=$2",[org,conv])).rows[0].body as string;
     expect(corpo).toContain("A conversa fica na fila esperando alguém.");
-    expect(corpo).not.toContain("continuará tentando");
-
-    // PROVA DA PARADA: o tick seguinte não encontra nada a fazer e não escreve
-    // na linha. `updated_at` é o mesmo ⇒ nenhum UPDATE, e não há requeue.
-    const proximo=await runRoutingWorker({now:new Date(now.getTime()+60_000)});
-    expect(proximo.batch_size).toBe(0);
-    expect(proximo.outcomes.exhausted_no_eligible).toBe(0);
-    expect(proximo.outcomes.requeued_no_eligible).toBe(0);
-    const depois=(await query("select status,attempts,next_attempt_at,updated_at from event_log where organization_id=$1 and entity_id=$2 and event_type='conversation.routing_requested'",[org,conv])).rows[0];
-    expect(depois.status).toBe("done");
-    expect(depois.attempts).toBe(1);
-    expect(depois.updated_at).toEqual(evento.updated_at);
+    // Madrugada: continua sendo reavaliada no ramo lento, sem repetir o aviso.
+    for (const h of ["2026-12-10T01:00:00Z","2026-12-10T05:00:00Z"]) {
+      const r=await tick(new Date(h));
+      expect(r.outcomes.requeued_slow_no_eligible).toBe(1);
+      ev=await linha();
+      expect(ev.status).toBe("pending");
+      expect(new Date(ev.next_attempt_at).getTime()).toBe(new Date(h).getTime()+900_000);
+    }
     expect(await avisos()).toBe(1);
+    expect(adapter.errors).toEqual([]);
+    // 08h: a jornada abre e a conversa é atribuída pelo MESMO pedido.
+    const r8=await tick(new Date("2026-12-10T08:05:00Z"));
+    expect(r8.outcomes.assigned, JSON.stringify(r8)).toBe(1);
+    expect((await linha()).status).toBe("done");
+    expect((await query("select assigned_to_user_id from conversations where organization_id=$1 and id=$2",[org,conv])).rows[0].assigned_to_user_id).toBe(ana);
   });
 
   it("abaixo do teto o pedido é reagendado com o backoff da config; payload inválido fica terminal", async () => {

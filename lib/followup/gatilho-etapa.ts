@@ -1,6 +1,7 @@
 import { fronteiraDoEnrollment } from "@/lib/followup/fronteira-do-enrollment";
 import { lerContatosComInscricaoViva } from "@/lib/followup/inscricao-viva";
 import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
+import { ORIGEM_DA_TELA } from "@/lib/leads/origem-da-tela";
 /**
  * Gatilho de ETAPA DO FUNIL (`trigger_config.kind='stage_change'`) — o
  * follow-up passa a nascer sozinho quando o negócio entra numa etapa escolhida.
@@ -64,10 +65,12 @@ import {
 export const EVENTO_DE_ETAPA = "lead.stage_changed";
 
 /**
- * O NASCIMENTO do negócio (oficial #5503/#5501). Quando a campanha de Prospecção,
- * a importação (marcada) ou o webhook de entrada criam o card JÁ na etapa
- * gatilho, não há movimento — só `lead.created`, com o `stage_id` no payload.
- * Nascer na etapa é entrar nela, e este motor escuta os dois fatos. Só a linha
+ * O NASCIMENTO do negócio (oficial #5503/#5501). Quando o card é criado JÁ na
+ * etapa gatilho não há movimento — só `lead.created`, com o `stage_id` no
+ * payload. Este motor escuta os dois fatos, mas o nascimento só inscreve quando
+ * uma pessoa criou o negócio PELA TELA (`metadata.via = "tela"`,
+ * `lib/leads/origem-da-tela.ts`); token, n8n, webhook de entrada, MCP,
+ * automação, prospecção e importação não inscrevem. Só a linha
  * `entity_kind='crm_lead'` conta (a do trigger legado não tem proveniência).
  */
 export const EVENTO_DE_NASCIMENTO = "lead.created";
@@ -169,6 +172,12 @@ export interface GatilhoEtapaSummary {
    * linhas não podem virar 400 mensagens proativas. Contado, nunca calado.
    */
   vindos_de_planilha: number;
+  /**
+   * O card NASCEU já na etapa, mas não pela tela (token de API, n8n, webhook de
+   * entrada, MCP, automação, prospecção): não inscreve, como antes do porte do
+   * oficial #5503. Contado, nunca calado.
+   */
+  nascidos_fora_da_tela?: number;
 }
 
 export interface GatilhoEtapaDeps {
@@ -242,6 +251,13 @@ export async function aplicaGatilhoDeEtapa(
   // corte de `gatilho-lead.ts`, pela mesma marca no evento.
   if (nascimento && row.metadata?.via === ORIGEM_DA_PLANILHA) {
     summary.vindos_de_planilha = armados.length;
+    return summary;
+  }
+  // Nascer na etapa só inscreve quando uma PESSOA criou o negócio pela tela
+  // (revisão do lote 1). Marca ausente = não inscreve: falha fechada, sem ter de
+  // enumerar cada integração que cria card.
+  if (nascimento && row.metadata?.via !== ORIGEM_DA_TELA) {
+    summary.nascidos_fora_da_tela = armados.length;
     return summary;
   }
 
@@ -395,15 +411,16 @@ export function createSupabaseGatilhoEtapaDb(admin: SupabaseClient): GatilhoEtap
       // e nada inscrito. Pergunta antes; o 23505 abaixo segue cobrindo a corrida.
       const vivos = await lerContatosComInscricaoViva(admin, input.organization_id, [input.contact_id]);
       if (vivos.size > 0) return { inserted: false, id: null };
-      // #5501: a fronteira do evento quando ela serve; senão o atendimento é
-      // ABERTO aqui — a mesma régua da inscrição manual (`enroll.ts`). Sem
-      // número conectado não há por onde escrever: conta `sem_canal`, não cala.
-      const boundary = await fronteiraDoEnrollment(admin, {
+      // Só a fronteira do EVENTO (revisão do lote 1): origem velha recusa com
+      // `stale_origin` — o handler avisa na Central — e nunca reabre a conversa
+      // encerrada nem manda proativo dias depois. Sem número: `sem_canal`.
+      const fronteira = await fronteiraDoEnrollment(admin, {
         organization_id: input.organization_id,
         contact_id: input.contact_id,
         event_id,
       });
-      if (!boundary) return { inserted: false, id: null, reason: "sem_canal" };
+      if ("recusa" in fronteira) return { inserted: false, id: null, reason: fronteira.recusa };
+      const boundary = fronteira.boundary;
       // O `.select("id")` não é enfeite: sem o id não há linha de proveniência,
       // e o enrollment apareceria na fila sem dizer de onde veio.
       const { data, error } = await admin

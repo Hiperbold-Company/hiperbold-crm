@@ -321,7 +321,9 @@ function eventoDeNascimento(
     entity_kind: opts?.entityKind ?? "crm_lead",
     entity_id: leadId,
     payload: { stage_id: stageId, pipeline_id: null },
-    metadata: opts?.metadata ?? {},
+    // Padrão: a criação PELA TELA (`metadata.via = "tela"`), a única que inscreve
+    // no nascimento (revisão do lote 1). Literal pinado, não importado.
+    metadata: opts?.metadata ?? { actor_type: "user", via: "tela" },
     consumed_by: [],
     attempts: 0,
   };
@@ -474,6 +476,58 @@ describe("gatilho de etapa — nascimento em etapa NÃO marcada não inscreve", 
     );
     expect(s.enrolled).toBe(0);
     expect(s.vindos_de_planilha).toBe(1);
+  });
+});
+
+// ---- 2b. só a criação pela TELA inscreve no nascimento -------------------
+
+describe("gatilho de etapa — nascimento só inscreve quando a criação foi pela tela (revisão do lote 1)", () => {
+  const casos: Array<[string, Record<string, unknown>]> = [
+    ["token de API / n8n", { actor_type: "api_token", actor_api_token_id: "t" }],
+    ["webhook de entrada (fonte de captação)", { actor_type: "webhook_source", actor_id: "w", origin_proven: true }],
+    ["MCP / agente de IA", { actor_type: "ai_agent", actor_id: "a" }],
+    ["evento sem marca nenhuma", {}],
+  ];
+  for (const [nome, metadata] of casos) {
+    it(`${nome}: não inscreve e o descarte é contado`, async () => {
+      const org = nextOrgId();
+      await seedOrg(org);
+      const contactId = await seedContact(org);
+      const { etapaMarcada, leadId } = await seedFunilComNegocioNaEtapa(org, contactId, "marcada");
+      const { pointerId } = await seedFluxo(org, {
+        kind: "stage_change",
+        params: { stage_id: etapaMarcada },
+      });
+      await seedAgentePublicado(org, { pointerIds: [pointerId] });
+
+      const s = await aplicaGatilhoDeEtapa(deps(), eventoDeNascimento(org, leadId, etapaMarcada, { metadata }));
+      expect(s.enrolled).toBe(0);
+      expect(s.nascidos_fora_da_tela).toBe(1);
+      const { rows } = await pool.query<{ n: string }>(
+        `select count(*) as n from followup_enrollments where pointer_id = $1`,
+        [pointerId],
+      );
+      expect(Number(rows[0]!.n)).toBe(0);
+    });
+  }
+
+  it("criação pela tela inscreve", async () => {
+    const org = nextOrgId();
+    await seedOrg(org);
+    const contactId = await seedContact(org);
+    const { etapaMarcada, leadId } = await seedFunilComNegocioNaEtapa(org, contactId, "marcada");
+    const { pointerId } = await seedFluxo(org, {
+      kind: "stage_change",
+      params: { stage_id: etapaMarcada },
+    });
+    await seedAgentePublicado(org, { pointerIds: [pointerId] });
+
+    const s = await aplicaGatilhoDeEtapa(
+      deps(),
+      eventoDeNascimento(org, leadId, etapaMarcada, { metadata: { actor_type: "user", via: "tela" } }),
+    );
+    expect(s.enrolled).toBe(1);
+    expect(s.nascidos_fora_da_tela ?? 0).toBe(0);
   });
 });
 

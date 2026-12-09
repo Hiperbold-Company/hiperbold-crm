@@ -30,17 +30,14 @@ export type RoutingAction =
   | { kind: "assign"; userId: string }
   /** Marca o evento consumido sem atribuir (já tem dono, modo manual, modo não suportado). */
   | { kind: "skip"; reason: string }
-  /** Sem elegível: reenfileira com backoff, ENQUANTO houver tentativa autorizada. */
-  | { kind: "requeue"; nextAttemptAt: string; attempts: number }
   /**
-   * Sem elegível e as tentativas que o operador autorizou ACABARAM (oficial #3916):
-   * o pedido TERMINA. A conversa não é tocada: continua `open`, sem dono, visível
-   * no Inbox e na fila. Quem a traz de volta é um gatilho de distribuição (mensagem
-   * nova, disponibilidade/capacidade, reabertura), que reemite um pedido novo.
-   * Sem este ramo, `max_retries` era teto de CONTAGEM: o `Math.min` congelava
-   * `attempts` no teto e o pedido era reagendado para sempre.
+   * Sem elegível: reenfileira. Enquanto houver tentativa RÁPIDA autorizada, com o
+   * backoff da config; depois do teto (`lento: true`), no ramo lento de
+   * `max(900 s, backoff)` até alguém ficar elegível ou a conversa ganhar dono ou
+   * fechar. O teto encerra as tentativas rápidas e o aviso, nunca o pedido: às 22 h
+   * ninguém está na jornada, e às 8 h alguém precisa pegar a conversa.
    */
-  | { kind: "exhausted"; reason: "no_eligible_exhausted"; attempts: number };
+  | { kind: "requeue"; nextAttemptAt: string; attempts: number; lento: boolean };
 
 export interface DecideRoutingInput {
   mode: RoutingMode | string;
@@ -133,17 +130,39 @@ export function decideRouting(input: DecideRoutingInput): RoutingAction {
     input.mode === "load" ? selectByLoad(input.eligibles) : selectRoundRobin(input.eligibles);
   if (picked) return { kind: "assign", userId: picked };
 
-  // Sem elegível (acceptance 4): re-agenda com backoff da config (não hardcoded)
-  // ENQUANTO houver tentativa autorizada. O teto é de PARADA (oficial #3916):
-  // `attempts` conta tentativas JÁ FEITAS e, quando acabam, o pedido termina.
-  if (input.attempts >= input.config.max_retries) {
-    return { kind: "exhausted", reason: "no_eligible_exhausted", attempts: input.attempts };
-  }
-  const attempts = input.attempts + 1;
-  const nextAttemptAt = new Date(
-    input.now.getTime() + input.config.backoff_seconds * 1000,
-  ).toISOString();
-  return { kind: "requeue", nextAttemptAt, attempts };
+  // Sem elegível (acceptance 4): re-agenda (rápido até o teto, lento depois).
+  return { kind: "requeue", ...proximaTentativaSemElegivel(input.attempts, input.config, input.now) };
+}
+
+/** Segundos do ramo lento depois do teto de tentativas rápidas. */
+export const SEGUNDOS_DO_RAMO_LENTO = 900;
+
+/**
+ * A próxima tentativa de uma conversa sem elegível (acceptance 4, oficial #5683).
+ *
+ * `attempts` conta as avaliações JÁ feitas; esta é a `attempts + 1`-ésima.
+ * `max_retries` é o que a tela chama de "Tentativas antes de desistir": a
+ * avaliação que completa esse número já agenda no ramo lento — antes, a
+ * comparação `attempts >= max_retries` fazia uma avaliação rápida a mais.
+ *
+ * Depois do teto o pedido NÃO termina: segue no ramo lento. Usada também pelo
+ * claim recusado no worker, para os dois caminhos terem o mesmo teto.
+ */
+export function proximaTentativaSemElegivel(
+  attempts: number,
+  config: Pick<RoutingConfig, "max_retries" | "backoff_seconds">,
+  now: Date,
+): { nextAttemptAt: string; attempts: number; lento: boolean } {
+  const feitas = attempts + 1;
+  const lento = feitas >= config.max_retries;
+  const segundos = lento
+    ? Math.max(SEGUNDOS_DO_RAMO_LENTO, config.backoff_seconds)
+    : config.backoff_seconds;
+  return {
+    nextAttemptAt: new Date(now.getTime() + segundos * 1000).toISOString(),
+    attempts: lento ? Math.max(attempts, config.max_retries) : feitas,
+    lento,
+  };
 }
 
 /**

@@ -257,6 +257,18 @@ export interface AdminClient {
     /** Só mensagens deste instante em diante — senão o SIM da pergunta anterior casa no próximo `match_reply`. */
     naoAntesDe?: string | null,
   ): Promise<string | null>;
+  /**
+   * A última inbound REAL do contato (sem reação) desde `naoAntesDe` é mídia
+   * (tipo diferente de texto)? Usada só pelo `match_reply` com espera vencida e
+   * corpo vazio (#5659). Opcional: adaptador sem ela trata o corpo vazio como
+   * silêncio, que é o lado seguro.
+   */
+  loadLastInboundIsMedia?(
+    orgId: string,
+    contactId: string,
+    conversationId: string | null,
+    naoAntesDe?: string | null,
+  ): Promise<boolean>;
   /** Inserts the step's audit event; `inserted:false` means idempotency_key already existed (23505 replay). */
   insertEnrollmentEvent(event: {
     organization_id: string;
@@ -1458,6 +1470,23 @@ async function processarUmPasso(
       wokeEarly = true;
     }
   }
+  // #5659 com a revisão do lote 1: corpo vazio só é resposta quando a última
+  // mensagem REAL do contato desde o piso é mídia. Um wake sem ela é silêncio.
+  let respondeuComMidia: boolean | undefined;
+  if (
+    node.type === "match_reply" &&
+    wokeEarly &&
+    waitElapsed &&
+    !(lastInboundBody ?? "").trim() &&
+    db.loadLastInboundIsMedia
+  ) {
+    respondeuComMidia = await db.loadLastInboundIsMedia(
+      enrollment.organization_id,
+      enrollment.contact_id,
+      null,
+      pisoDoInboundDaEspera(node, events, enrollment.updated_at),
+    );
+  }
 
   const nextAlways = selectEdge(graph.edges, node.id, { type: "always" });
   const proximo = nextAlways ? (graph.nodes.find((n) => n.id === nextAlways.target) ?? null) : null;
@@ -1549,6 +1578,7 @@ async function processarUmPasso(
     waitElapsed,
     wokeEarly,
     lastInboundBody,
+    respondeuComMidia,
     actionEnqueued,
     actionRecheckCount,
     actionCompleted,
@@ -2070,6 +2100,22 @@ export function createSupabaseAdminClient(
       const { data, error } = await q.order("sent_at", { ascending: false }).limit(1).maybeSingle();
       if (error) throw new Error(error.message);
       return typeof data?.body === "string" ? data.body : null;
+    },
+    async loadLastInboundIsMedia(orgId, contactId, conversationId, naoAntesDe) {
+      const ids = await idsDoContatoEGemeos(admin, orgId, contactId);
+      let q = admin
+        .from("messages")
+        .select("type")
+        .eq("organization_id", orgId)
+        .in("contact_id", ids)
+        .eq("direction", "inbound")
+        .neq("type", "reaction");
+      if (conversationId) q = q.eq("conversation_id", conversationId);
+      if (naoAntesDe) q = q.gte("sent_at", naoAntesDe);
+      const { data, error } = await q.order("sent_at", { ascending: false }).limit(1).maybeSingle();
+      if (error) throw new Error(error.message);
+      const tipo = (data as { type?: unknown } | null)?.type;
+      return typeof tipo === "string" && tipo !== "text";
     },
     async loadEnrollmentEvents(enrollmentId, limite) {
       const base = admin

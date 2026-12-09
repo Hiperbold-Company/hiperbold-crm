@@ -2,54 +2,56 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ehSemCanalDeAtendimento } from "@/lib/atendimento/erro-de-canal";
 import type { ServiceBoundary } from "@/lib/atendimento/fronteira";
-import { beginServiceAtOrigin, serviceForEvent } from "@/lib/atendimento/origem";
+import { serviceForEvent } from "@/lib/atendimento/origem";
 
 /**
- * A FRONTEIRA DE ATENDIMENTO DE UMA INSCRIÇÃO AUTOMÁTICA (#5501).
+ * A FRONTEIRA DE ATENDIMENTO DE UMA INSCRIÇÃO AUTOMÁTICA (gatilhos «Etapa do
+ * funil» e «Negócio criado»).
  *
- * ─── O defeito medido ──────────────────────────────────────────────────────
+ * ─── A regra ───────────────────────────────────────────────────────────────
  *
- * Os gatilhos automáticos (`stage_change`, `lead_created`) inscreviam o contato
- * com a fronteira RESOLVIDA A PARTIR DO EVENTO (`fn_service_event_origin`). Quando
- * essa resolução não serve — o retrato é `absent` num evento cujo atendimento já
- * mudou, a observação falhou (`origin_capture_failed`), o evento é anterior ao
- * número pareado —, a função levanta `service_stale`, `serviceForEvent` devolve
- * `null` e o produtor desistia com `stale_origin`: **o negócio entrava na etapa,
- * o fluxo estava ativo, e a fila ficava zerada sem erro em lugar nenhum.**
+ * A inscrição automática usa SÓ a fronteira resolvida a partir do evento
+ * (`fn_service_event_origin`). Quando ela não serve — o atendimento do contato
+ * mudou depois do evento, foi encerrado, a demanda fechou —, a resposta é
+ * `stale_origin`: o follow-up NÃO nasce e o handler abre o aviso na Central
+ * (`lib/followup/aviso-de-origem-obsoleta.ts`). Mover o card dias depois de
+ * encerrar o atendimento não pode reabrir a conversa nem mandar mensagem
+ * proativa a quem já foi atendido.
  *
- * ─── Por que abrir o atendimento, e não desistir ──────────────────────────
+ * ─── O que o porte do oficial #5501 queria e não ficou ────────────────────
  *
- * Um follow-up NÃO é a continuação do atendimento que gerou o evento: é uma
- * sequência NOVA, que fala com o contato no canal da organização. Quem inscreve
- * à mão já faz exatamente isso — `lib/followup/enroll.ts` chama
- * `beginServiceAtOrigin`, e é por isso que o contorno da issue
- * (`crm_enroll_followup_flow`) funcionava enquanto o gatilho não. Duas réguas
- * para o mesmo fato davam "funciona pelo painel, não funciona pela etapa"; aqui
- * elas passam a ser UMA: resolve a origem do evento quando ela serve, e abre o
- * atendimento quando não serve.
+ * O porte abria o atendimento (`beginServiceAtOrigin`) sempre que a origem do
+ * evento não servia, como a inscrição manual faz. Isso reabria conversa
+ * encerrada e disparava proativo com dias de atraso, e o aviso da Central
+ * nunca era alcançado (revisão do lote 1). A inscrição MANUAL segue abrindo o
+ * atendimento (`lib/followup/enroll.ts`): ali há uma pessoa decidindo agora.
  *
- * Sem número conectado a abertura levanta `service_channel_not_found`
- * (`lib/atendimento/erro-de-canal.ts`) — aí não há por onde escrever, e a
- * resposta é `null`, que os consumidores contam (`sem_canal`) em vez de calar.
- * Qualquer OUTRO erro sobe: falha de banco não é recusa de negócio.
+ * Do porte fica o que não reabre atendimento: a pergunta pela inscrição viva
+ * antes (nos adaptadores) e o motivo próprio `sem_canal` quando a organização
+ * não tem número conectado (`service_channel_not_found`), contado em vez de
+ * calado. Qualquer OUTRO erro sobe: falha de banco não é recusa de negócio.
  */
+export type FronteiraDoEnrollment =
+  | { boundary: ServiceBoundary }
+  | { recusa: "stale_origin" | "sem_canal" };
+
 export async function fronteiraDoEnrollment(
   admin: SupabaseClient,
   entrada: { organization_id: string; contact_id: string; event_id?: string | null },
-): Promise<ServiceBoundary | null> {
-  if (entrada.event_id) {
+): Promise<FronteiraDoEnrollment> {
+  // Sem evento não há origem a provar — e abrir atendimento aqui seria a
+  // mesma porta que esta função fecha.
+  if (!entrada.event_id) return { recusa: "stale_origin" };
+  try {
     const doEvento = await serviceForEvent(
       admin,
       entrada.organization_id,
       entrada.event_id,
       entrada.contact_id,
     );
-    if (doEvento) return doEvento;
-  }
-  try {
-    return await beginServiceAtOrigin(admin, entrada.organization_id, entrada.contact_id);
+    return doEvento ? { boundary: doEvento } : { recusa: "stale_origin" };
   } catch (erro) {
-    if (ehSemCanalDeAtendimento(erro)) return null;
+    if (ehSemCanalDeAtendimento(erro)) return { recusa: "sem_canal" };
     throw erro;
   }
 }

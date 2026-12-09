@@ -78,6 +78,7 @@ import {
   validaCamposExigidos,
 } from "@/lib/leads/campos-exigidos";
 import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
+import { viaDoNascimento } from "@/lib/leads/origem-da-tela";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { moedaDaOrganizacao } from "@/lib/catalogo/moeda-da-org";
 import { logger } from "@/lib/logger";
@@ -797,6 +798,12 @@ export async function createLeadHandler(
      */
     via_planilha?: boolean;
     /**
+     * Interno (rota POST /api/v1/leads com sessão de pessoa). Marca o
+     * `lead.created` com `metadata.via = "tela"`: só a criação pela tela
+     * inscreve no follow-up da etapa em que o negócio nasce. Não vem do corpo.
+     */
+    via_tela?: boolean;
+    /**
      * Interno (captação por webhook). Diz se a ORIGEM do envio foi provada (fonte
      * com segredo e HMAC válido). Vai no `metadata` do `lead.created` para a regra
      * de automação poder separar o que um visitante anônimo mandou do que veio de
@@ -1234,6 +1241,9 @@ export async function createLeadHandler(
     }
   }
 
+  // Planilha, tela (sessão de pessoa) ou nada: só a tela inscreve no follow-up
+  // da etapa em que o negócio nasce (`lib/followup/gatilho-etapa.ts`).
+  const viaDoEvento = viaDoNascimento(input, ctx.actor.type, ORIGEM_DA_PLANILHA);
   await createAdminClient()
     .rpc("emit_event", {
       p_event_type: "lead.created",
@@ -1248,7 +1258,7 @@ export async function createLeadHandler(
       p_metadata: {
         request_id: ctx.requestId,
         ...a.metadataActor,
-        ...(input.via_planilha ? { via: ORIGEM_DA_PLANILHA } : {}),
+        ...(viaDoEvento ? { via: viaDoEvento } : {}),
         ...(typeof input.origin_proven === "boolean" ? { origin_proven: input.origin_proven } : {}),
       },
       p_organization_id: ctx.organization_id,
