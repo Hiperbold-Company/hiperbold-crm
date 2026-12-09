@@ -684,6 +684,16 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "`app/api/v1/avisos`, com admin client) lê e grava. Migration 9059, " +
       "issue #1418.",
   },
+  ...["crm_materiais", "crm_materiais_do_agente"].map((tabela) => ({
+    tabela,
+    razao:
+      "tests/invariants/crm-materiais-rls.test.ts (migration 1241) — dois tenants reais " +
+      "por JWT (agent, via countAs): cada membro lê o próprio material e a própria " +
+      "ligação (controle positivo) e ZERO da outra organização nos dois sentidos, nas " +
+      "duas tabelas; authenticated não insere (o cadastro é do servidor); CHECK recusa " +
+      "storage_path de outra organização e o gatilho recusa ligar agente a material de " +
+      "outra organização.",
+  })),
 ];
 
 /**
