@@ -27,6 +27,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ABAS_DO_CONTATO, LUGAR_DO_BLOCO } from "@/lib/inbox/abas-do-contato";
 
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
 import {
@@ -210,6 +211,19 @@ function recarregar(tela: ReturnType<typeof montar>) {
 const modulosNaTela = () =>
   Array.from(document.querySelectorAll("[data-modulo]")).map((el) => el.getAttribute("data-modulo"));
 
+/**
+ * A ORDEM NA CASCA DE ABAS (oficial #5472): a carteira sobe para o topo fixo e
+ * os demais blocos se agrupam por aba (Resumo, Negócio, Atividade, Acervo), cada
+ * grupo na ordem que a pessoa escolheu. É o que o DOM desenha agora.
+ */
+const naCasca = (ordem: readonly string[]) => {
+  const lugar = (id: string) => LUGAR_DO_BLOCO[id as keyof typeof LUGAR_DO_BLOCO];
+  return [
+    ...ordem.filter((id) => lugar(id).noTopo),
+    ...ABAS_DO_CONTATO.flatMap((a) => ordem.filter((id) => lugar(id).aba === a.id && !lugar(id).noTopo)),
+  ];
+};
+
 const abrirDialogo = async () => {
   const u = userEvent.setup();
   await u.click(screen.getByRole("button", { name: "Personalizar lateral" }));
@@ -225,7 +239,7 @@ describe("#3008 — CONTROLE: usuário novo vê a lateral de hoje", () => {
     montar();
     await screen.findByTestId("inbox-demandas");
 
-    expect(modulosNaTela()).toEqual(LATERAL_DE_HOJE);
+    expect(modulosNaTela()).toEqual(naCasca(LATERAL_DE_HOJE));
     expect(modulosNaTela()).toHaveLength(MODULOS_DA_LATERAL.length);
   });
 
@@ -316,7 +330,9 @@ describe("#3008 — reordenar persiste", () => {
 
     await screen.findByTestId("inbox-contato");
     const naTela = modulosNaTela();
-    expect(naTela.slice(0, 3)).toEqual(["acervo", "atividade", "pedidos"]);
+    expect(naTela).toEqual(naCasca((h.gravado ?? []).map((m) => m.id)));
+    // Dentro da aba Negócio a escolha da pessoa vale: "pedidos" sobe ao topo dela.
+    expect(naTela.indexOf("pedidos")).toBeLessThan(naTela.indexOf("anuncio"));
     // Nada foi perdido na ida e volta pelo metadata.
     expect(naTela).toHaveLength(MODULOS_DA_LATERAL.length);
     expect(new Set(naTela).size).toBe(MODULOS_DA_LATERAL.length);
@@ -351,7 +367,7 @@ describe("#3008 — reordenar persiste", () => {
     expect(enviado.map((m) => m.id)).not.toEqual(LATERAL_DE_HOJE);
 
     // E a lateral passa a desenhar a nova ordem, sem recarregar a página.
-    await waitFor(() => expect(modulosNaTela()[0]).toBe("acervo"));
+    await waitFor(() => expect(modulosNaTela()).toEqual(naCasca(enviado.map((m) => m.id))));
   });
 
   it("os botões movem para quem não arrasta — subir o último módulo o põe em primeiro", async () => {
@@ -385,7 +401,7 @@ describe("#3008 — reordenar persiste", () => {
     await u.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
 
     expect(h.salvar).not.toHaveBeenCalled();
-    expect(modulosNaTela()).toEqual(LATERAL_DE_HOJE);
+    expect(modulosNaTela()).toEqual(naCasca(LATERAL_DE_HOJE));
     expect(screen.getByTestId("inbox-bloco-acervo")).toBeInTheDocument();
   });
 });
@@ -404,7 +420,7 @@ describe("#3008 — falha de gravação não mente para quem configurou", () => 
     // Nada de otimismo: o módulo continua na lateral, porque o servidor não
     // gravou. Sumir na tela e voltar no próximo carregamento é o defeito.
     expect(screen.getByTestId("inbox-bloco-acervo")).toBeInTheDocument();
-    expect(modulosNaTela()).toEqual(LATERAL_DE_HOJE);
+    expect(modulosNaTela()).toEqual(naCasca(LATERAL_DE_HOJE));
   });
 });
 
@@ -435,7 +451,8 @@ describe("#3008 — no celular, a faixa da engrenagem não cobre o X do Sheet", 
       </QueryClientProvider>,
     );
 
-    const faixa = await screen.findByTestId("inbox-cabecalho-do-painel");
+    // Desde o #5472 quem é `sticky` é o topo fixo inteiro, não só a faixa.
+    const faixa = await screen.findByTestId("inbox-topo-do-contato");
     const fechar = screen.getByRole("button", { name: "Fechar" });
 
     expect(zIndex(faixa)).toBeGreaterThan(0);
