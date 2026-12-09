@@ -53,7 +53,7 @@ export function BarraDaArea({ ajudaBase = null }: { ajudaBase?: string | null })
   const nav = useNavegacaoDaMoldura();
   const intencao = usePrefetchPorIntencao();
   // Na IA e em Configurações, no desktop, quem navega é a coluna lateral
-  // (Montar/Ensinar/Acompanhar; Você/Empresa/Integrações).
+  // (Montar/Ensinar/Acompanhar; Sua empresa/Conexões e IA/Comercial/Sua conta).
   const daIA = nav.area?.id === "ia";
   const daConfiguracao = nav.gruposDasConfiguracoes.length > 0;
   const abas = !daIA && !daConfiguracao && nav.abasDaArea.length >= 2 ? nav.abasDaArea : [];
@@ -112,9 +112,10 @@ export function BarraDaArea({ ajudaBase = null }: { ajudaBase?: string | null })
       {daConfiguracao && (
         <p className="hidden min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground md:flex">
           <span>{t("Configurações")}</span>
-          {nav.grupoDaTela === "Você" && <><span aria-hidden="true">›</span><span>{t("Você")}</span></>}
-          {nav.grupoDaTela === "Empresa" && <><span aria-hidden="true">›</span><span>{t("Empresa")}</span></>}
-          {nav.grupoDaTela === "Integrações" && <><span aria-hidden="true">›</span><span>{t("Integrações")}</span></>}
+          {nav.grupoDaTela === "Sua empresa" && <><span aria-hidden="true">›</span><span>{t("Sua empresa")}</span></>}
+          {nav.grupoDaTela === "Conexões e IA" && <><span aria-hidden="true">›</span><span>{t("Conexões e IA")}</span></>}
+          {nav.grupoDaTela === "Comercial" && <><span aria-hidden="true">›</span><span>{t("Comercial")}</span></>}
+          {nav.grupoDaTela === "Sua conta" && <><span aria-hidden="true">›</span><span>{t("Sua conta")}</span></>}
         </p>
       )}
       <nav

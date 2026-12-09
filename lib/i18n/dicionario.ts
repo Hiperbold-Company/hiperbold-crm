@@ -3795,6 +3795,8 @@ export const DICIONARIO: Traducoes = {
   // ─── Hub de Configurações (NavHub: seções, rótulos e descrições das cards) ───
   "Sua conta": { es: "Tu cuenta" },
   "Sua empresa": { es: "Tu empresa" },
+  Comercial: { es: "Comercial" },
+  "Conexões e IA": { es: "Conexiones e IA" },
   "Dados e acesso": { es: "Datos y acceso" },
   Segurança: { es: "Seguridad" },
   Notificações: { es: "Notificaciones" },
@@ -29534,7 +29536,7 @@ export const DICIONARIO: Traducoes = {
   "O que corresponde nesta conta": { es: "Lo que corresponde en esta cuenta", en: "What matches in this account" },
   "(apagado na conta de origem)": { es: "(borrado en la cuenta de origen)", en: "(deleted in the source account)" },
   "Esta conta não tem nenhum item deste tipo. Crie um antes de importar.": { es: "Esta cuenta no tiene ningún elemento de este tipo. Crea uno antes de importar.", en: "This account has no item of this type. Create one before importing." },
-  "Webhooks e regras antigas": { es: "Webhooks y reglas antiguas" },
+  "Webhooks e regras": { es: "Webhooks y reglas" },
   "É assim que a regra fica no formato novo. Nada muda até você publicar.": { es: "Así queda la regla en el formato nuevo. Nada cambia hasta que publiques." },
   "Última execução em": { es: "Última ejecución el" },
   "A automação por comentário do Instagram está disponível nos planos Max e Scale.": { es: "La automatización por comentario de Instagram está disponible en los planes Max y Scale." },
