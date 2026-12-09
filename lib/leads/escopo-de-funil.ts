@@ -136,6 +136,10 @@ export const ALVO_DE_FUNIL: Record<string, AlvoDeFunil> = {
 
   // ---- não têm funil, e isso é declarado ----
   crm_send_whatsapp_message: "sem_funil",
+  // #5836 — guarda o arquivo na conversa e devolve o caminho para o envio.
+  // Não recebe `lead_id` nem `pipeline_id` e não toca `crm_leads`; a barreira
+  // dela é a posse da conversa (organização) na regra compartilhada do upload.
+  crm_upload_conversation_media: "sem_funil",
   // Abre conversa nova (contato pode nem ter negócio ainda) e manda a primeira
   // mensagem — não recebe `lead_id` nem `pipeline_id`. Como as de configuração
   // logo abaixo, a barreira dela é OUTRA: `requiresRole: manager` +
