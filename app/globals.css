@@ -4175,6 +4175,14 @@
   grid-column: 2;
   margin-top: 0;
 }
+/* Foto do contato enviada pela equipe (oficial #5751): selo e botões pequenos na
+   coluna do nome, por último, para não empurrar o nome para baixo do avatar. */
+[data-redesign="ligado"] [data-rd-contatos="avatar-acoes"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 /* No painel do Chat não há avatar nem "voltar": uma coluna só, sem os 64px vazios. */
 [data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] [data-rd-contatos="ficha-identidade"] {
   grid-template-columns: minmax(0, 1fr);

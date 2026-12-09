@@ -12602,6 +12602,23 @@ export const DICIONARIO: Traducoes = {
   // ─── Contacts: lista, ficha, timeline, LGPD ───
   "Erro ao carregar contato.": { es: "Error al cargar el contacto." },
   "Contato anonimizado (LGPD)": { es: "Contacto anonimizado (LGPD)" },
+  // Foto de perfil do contato enviada pela equipe (migration 1238, oficial #5751).
+  "Foto do contato": { es: "Foto del contacto" },
+  "Enviada pela equipe": { es: "Enviada por el equipo" },
+  "Enviar imagem": { es: "Subir imagen" },
+  "A imagem precisa ter até 2 MB.": { es: "La imagen debe tener hasta 2 MB." },
+  "Imagem do contato atualizada.": { es: "Imagen del contacto actualizada." },
+  "Imagem removida. O contato volta a usar a foto do WhatsApp.": {
+    es: "Imagen quitada. El contacto vuelve a usar la foto de WhatsApp.",
+  },
+  "Contato anonimizado não recebe imagem: a anonimização é irreversível.": {
+    es: "Un contacto anonimizado no recibe imagen: la anonimización es irreversible.",
+  },
+  "SVG não é aceito como foto de contato. Envie a mesma imagem em JPG ou PNG.": {
+    es: "SVG no se acepta como foto de contacto. Envía la misma imagen en JPG o PNG.",
+  },
+  "Erro ao gravar a imagem no contato.": { es: "Error al guardar la imagen en el contacto." },
+  "Erro ao remover a imagem do contato.": { es: "Error al quitar la imagen del contacto." },
   "edição bloqueada.": { es: "edición bloqueada." },
   "Campos personalizados do contato": { es: "Campos personalizados del contacto" },
   "Visão geral": { es: "Resumen" },

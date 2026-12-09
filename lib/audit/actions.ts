@@ -67,6 +67,11 @@ export const AUDIT_ACTIONS = [
   // Uma linha por empresa, em cada rodada que preencheu alguém dela — não uma por contato.
   "contact.address_book_name_filled",
   "contacts.imported",
+  // A foto do contato colocada pela EQUIPE (migration 1238, oficial #5751).
+  // Enviar audita o que a rota mediu (tipo declarado × tipo medido nos bytes,
+  // tamanho), nunca o conteúdo da imagem.
+  "contacts.avatar_uploaded",
+  "contacts.avatar_removed",
   "contact.anonymized",
   "contact.merge_pending",
   "contact.merged",

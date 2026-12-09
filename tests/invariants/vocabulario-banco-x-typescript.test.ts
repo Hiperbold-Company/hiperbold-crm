@@ -55,6 +55,13 @@ const PARES: Array<{
     simbolo: "ApiDeConversaoGoogle",
   },
   {
+    tabela: "contacts",
+    coluna: "avatar_source",
+    // A origem da foto do contato (1238, oficial #5751): o cron só revisita 'whatsapp'.
+    arquivo: "lib/contacts/avatar-manual.ts",
+    simbolo: "OrigemDoAvatar",
+  },
+  {
     tabela: "extension_operations",
     coluna: "kind",
     // O recibo das extensões (0271). Quatro cópias no TypeScript viraram uma; um kind

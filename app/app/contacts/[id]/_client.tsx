@@ -7,7 +7,7 @@ import { useMarcaDoRedesign } from "@/components/contacts/useMarcaDoRedesign";
 import { useRedesign } from "@/lib/redesign/contexto";
 import { MaisAcoesRecolhidas } from "@/components/redesign/MaisAcoesRecolhidas";
 import { corDoAvatar } from "@/components/inbox/redesign/marca";
-import { iniciaisDoNome } from "@/lib/ui/iniciais";
+import { AcoesDaFoto, FotoDoContatoEditavel, ImagemDaFoto, useFotoDoContato } from "@/components/contacts/FotoDoContatoEditavel";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useState, type ReactNode } from "react";
@@ -228,6 +228,14 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   // antes dos early returns pelo mesmo motivo dos hooks acima.
   const podeJuntar = roleAtLeast(activeOrg?.role, "manager");
   const [juntarOpen, setJuntarOpen] = useState(false);
+  // A foto do contato (oficial #5751). O hook fica antes dos early returns; no
+  // redesign a foto e as ações moram em lugares diferentes da ficha.
+  const foto = useFotoDoContato({
+    contactId,
+    origem: q.data?.data?.avatar_source,
+    versao: q.data?.data?.avatar_updated_at,
+    onMudou: () => void q.refetch(),
+  });
   // Desfazer o descadastro é o override da regra W-02 — só admin, e auditado.
   // O hook fica ANTES dos early returns: chamá-lo depois mudaria a ordem dos
   // hooks entre renderizações e o React reprova.
@@ -294,6 +302,10 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   // uma das DUAS que ignoravam o telefone: contato com número e sem nome
   // aparecia como "Sem nome" aqui e com o número no inbox.
   const displayName = rotuloParaAEquipe(contact, t);
+  // Quem edita o contato edita a foto: atendente ou acima, fora de suporte
+  // só-leitura e nunca em contato anonimizado (oficial #5751).
+  const podeEditarFoto =
+    !contact.is_anonymized && user.support?.access_mode !== "support_readonly" && roleAtLeast(activeOrg?.role, "agent");
 
   // Os quatro níveis que quem opera tráfego lê. O jsonb já os recebia dos dois
   // caminhos de entrada — site e clique-para-WhatsApp — e nenhuma tela o abria.
@@ -349,10 +361,29 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
             </Link>
           ) : null}
           {ligado && !emPainel ? (
-            <span data-rd-contatos={rd("avatar")} data-rd-cor={corDoAvatar(contact.id)} aria-hidden>
-              {iniciaisDoNome(displayName) ?? "?"}
+            // A foto substitui as iniciais no MESMO lugar (oficial #5751) — nunca
+            // um segundo avatar ao lado.
+            <span
+              data-rd-contatos={rd("avatar")}
+              data-rd-cor={corDoAvatar(contact.id)}
+              className="overflow-hidden"
+              aria-hidden={foto.semArquivo ? true : undefined}
+            >
+              <ImagemDaFoto foto={foto} nome={displayName} />
             </span>
           ) : null}
+          {ligado ? null : (
+            <div className="mb-3">
+              <FotoDoContatoEditavel
+                contactId={contact.id}
+                nome={displayName}
+                origem={contact.avatar_source}
+                versao={contact.avatar_updated_at}
+                podeEditar={podeEditarFoto}
+                onMudou={() => void q.refetch()}
+              />
+            </div>
+          )}
           {/* Sem truncar: nome é dado que a tela existe pra mostrar, e cortar
               com reticências sem um jeito de ver o resto violaria o princípio
               de nunca esconder informação crítica. Deixa quebrar linha. */}
@@ -391,6 +422,11 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
             {contact.ai_opt_out && <Badge variant="secondary">{t("Sempre atendimento humano")}</Badge>}
             {contact.is_anonymized && <Badge variant="destructive">{t("Anonimizado")}</Badge>}
           </div>
+          {/* As ações da foto no redesign (oficial #5751): por último na
+              identidade, para a grade da onda 3 não empurrar o nome. */}
+          {ligado && !emPainel ? (
+            <AcoesDaFoto foto={foto} podeEditar={podeEditarFoto} marca={rd("avatar-acoes")} />
+          ) : null}
         </div>
         {!contact.is_anonymized && user.support?.access_mode !== "support_readonly" && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">

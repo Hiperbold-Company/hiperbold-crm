@@ -36,7 +36,22 @@ import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 
 import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
+import { atorDoAudit, autorizarAdministracao, traducaoDe } from "@/lib/api/auth-dual-admin";
+import { lerMultipartComTeto } from "@/lib/api/multipart-com-teto";
+import { fail, ok } from "@/lib/api/wrappers";
+import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
+import { pareceSvg } from "@/lib/branding/logo-arquivo";
+import {
+  BUCKET_DO_AVATAR,
+  ORIGEM_MANUAL,
+  ORIGEM_WHATSAPP,
+  TAMANHO_MAXIMO_DO_AVATAR,
+  caminhoDoAvatarManual,
+  farejarTipo,
+  podeApagarAvatarManual,
+} from "@/lib/contacts/avatar-manual";
+import { requireSupportWrite } from "@/lib/impersonate/support";
 import { extractBearer } from "@/lib/mcp/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -123,7 +138,7 @@ export async function GET(
   }
 
   const { data: signed, error } = await admin.storage
-    .from("whatsapp-media")
+    .from(BUCKET_DO_AVATAR)
     .createSignedUrl(row.avatar_storage_path, SIGNED_TTL_SECONDS);
 
   if (error || !signed?.signedUrl) {
@@ -139,4 +154,261 @@ export async function GET(
       "Cache-Control": `private, max-age=${BROWSER_CACHE_SECONDS}`,
     },
   });
+}
+
+/**
+ * POST /api/v1/contacts/{id}/avatar — a equipe coloca a foto do contato
+ * (oficial #5751, migration 1238).
+ *
+ * Quem não tem foto no WhatsApp — prospecção, lead de formulário, fornecedor —
+ * ficava só com as iniciais. Aqui a equipe envia uma imagem. Não converte, não
+ * recorta, não redimensiona; não apaga a foto do WhatsApp (o objeto do cron
+ * pertence ao cron e volta sozinho depois de um DELETE).
+ *
+ * Segurança, na ordem em que roda:
+ *  1. `requireSupportWrite` antes de tudo — sessão de suporte só-leitura não escreve.
+ *  2. Papel `agent+`, o MESMO piso de quem edita o contato (PATCH de
+ *     `contacts/[id]`), por sessão ou token `mcp:write` (`autorizarAdministracao`).
+ *     A organização sai da sessão ou da linha do token, nunca do corpo nem do path.
+ *  3. O contato é lido pelo cliente da autorização (RLS na sessão): contato de
+ *     outra organização, ou que o atendente não enxerga, é 404.
+ *  4. Teto de corpo antes do parse; SVG recusado; tipo decidido pelos BYTES
+ *     (`farejarTipo`), nunca pelo `file.type` nem pela extensão.
+ *  5. Caminho `<org da sessão>/avatars/manual/<uuid>.<ext>` — nome nosso, nada
+ *     do cliente dentro. Bucket privado; a leitura é pelo GET, com URL assinada.
+ */
+export async function POST(
+  req: NextRequest,
+  ctx: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+
+  const requestId = randomUUID();
+  const { id } = await ctx.params;
+
+  const authz = await autorizarAdministracao(req, {
+    requestId,
+    resource: "contacts",
+    role: "agent",
+    escrita: true,
+  });
+  if (!authz.ok) return authz.response;
+  const t = traducaoDe(authz);
+  const orgId = authz.organizationId;
+
+  const { data: contato } = await authz.supabase
+    .from("contacts")
+    .select("id, is_anonymized, avatar_storage_path, avatar_source")
+    .eq("id", id)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+
+  const atual = contato as {
+    id?: string;
+    is_anonymized?: boolean;
+    avatar_storage_path?: string | null;
+    avatar_source?: string | null;
+  } | null;
+
+  if (!atual?.id) {
+    return fail("not_found", t("Contato não encontrado."), 404, { requestId });
+  }
+
+  // Anonimização é irreversível (LGPD): aceitar imagem aqui reintroduziria o
+  // rosto de quem pediu remoção. Mesmo critério do GET.
+  if (atual.is_anonymized) {
+    return fail(
+      "contact_anonymized",
+      t("Contato anonimizado não recebe imagem: a anonimização é irreversível."),
+      409,
+      { requestId },
+    );
+  }
+
+  // Teto de corpo ANTES de materializar o multipart (chunked inclusive).
+  const leitura = await lerMultipartComTeto(req, TAMANHO_MAXIMO_DO_AVATAR);
+  if (!leitura.ok && leitura.motivo === "grande") {
+    return fail("payload_too_large", t("A imagem precisa ter até 2 MB."), 413, { requestId });
+  }
+  const file = leitura.ok ? leitura.form.get("file") : null;
+  if (!(file instanceof File)) {
+    return fail("validation_failed", t("Campo 'file' (multipart) obrigatório."), 422, { requestId });
+  }
+  if (file.size > TAMANHO_MAXIMO_DO_AVATAR) {
+    return fail("payload_too_large", t("A imagem precisa ter até 2 MB."), 413, { requestId });
+  }
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+
+  // SVG pode executar script quando aberto direto do endereço da imagem — a
+  // mesma recusa, e o mesmo motivo, do upload de logo.
+  if (pareceSvg(bytes)) {
+    return fail(
+      "avatar_svg_recusado",
+      t("SVG não é aceito como foto de contato. Envie a mesma imagem em JPG ou PNG."),
+      415,
+      { requestId },
+    );
+  }
+
+  // O tipo sai dos BYTES. O declarado entra só no log: é o campo que o atacante escolhe.
+  const tipo = farejarTipo(bytes);
+  if (!tipo) {
+    return fail("unsupported_media_type", t("A imagem precisa ser JPG ou PNG."), 415, {
+      requestId,
+      details: { content_type_declarado: file.type || null },
+    });
+  }
+
+  // `uuid` no nome: duas trocas simultâneas no mesmo contato não se apagam.
+  const caminho = caminhoDoAvatarManual(orgId, tipo, randomUUID());
+
+  const admin = createAdminClient();
+  const { error: erroUp } = await admin.storage
+    .from(BUCKET_DO_AVATAR)
+    .upload(caminho, bytes, { contentType: tipo, upsert: false });
+  if (erroUp) {
+    return fail("internal_error", t("Erro ao subir a imagem."), 500, { requestId });
+  }
+
+  const { data: gravadas, error: erroGravacao } = await admin
+    .from("contacts")
+    .update({
+      avatar_storage_path: caminho,
+      avatar_source: ORIGEM_MANUAL,
+      avatar_updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .eq("organization_id", orgId)
+    // A conferência de cima é uma LEITURA; entre ela e esta escrita cabe o
+    // upload inteiro, e a anonimização pode rodar nesse meio.
+    .eq("is_anonymized", false)
+    .select("id");
+
+  if (erroGravacao) {
+    void admin.storage.from(BUCKET_DO_AVATAR).remove([caminho]);
+    return fail("internal_error", t("Erro ao gravar a imagem no contato."), 500, { requestId });
+  }
+  if (!gravadas?.length) {
+    // Anonimizado (ou apagado) durante o upload: o arquivo novo sai na hora.
+    void admin.storage.from(BUCKET_DO_AVATAR).remove([caminho]);
+    return fail(
+      "contact_anonymized",
+      t("Contato anonimizado não recebe imagem: a anonimização é irreversível."),
+      409,
+      { requestId },
+    );
+  }
+
+  // Só apaga o anterior se era NOSSO, e pela cerca de prefixo (service_role ignora RLS).
+  if (
+    atual.avatar_source === ORIGEM_MANUAL &&
+    atual.avatar_storage_path !== caminho &&
+    podeApagarAvatarManual(atual.avatar_storage_path, orgId)
+  ) {
+    void admin.storage.from(BUCKET_DO_AVATAR).remove([atual.avatar_storage_path]);
+  }
+
+  await audit({
+    action: "contacts.avatar_uploaded",
+    ...atorDoAudit(authz),
+    organizationId: orgId,
+    resourceType: "contact",
+    resourceId: id,
+    requestId,
+    metadata: {
+      via: authz.via,
+      tipo_declarado: file.type || null,
+      tipo_medido: tipo,
+      bytes: file.size,
+      anterior_era_manual: atual.avatar_source === ORIGEM_MANUAL,
+    },
+  });
+
+  return ok({ avatar_source: ORIGEM_MANUAL, avatar_storage_path: caminho }, { requestId });
+}
+
+/**
+ * DELETE /api/v1/contacts/{id}/avatar — desfaz a foto manual.
+ *
+ * Volta ao estado de antes: `avatar_source` = 'whatsapp', caminho e carimbo
+ * NULL. O cron visita o contato na próxima varredura e, se o WhatsApp tiver
+ * foto, ela reaparece; senão, iniciais. Mesma autorização do POST. A foto do
+ * WhatsApp não se remove por aqui: ela pertence ao cron.
+ */
+export async function DELETE(
+  req: NextRequest,
+  ctx: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+
+  const requestId = randomUUID();
+  const { id } = await ctx.params;
+
+  const authz = await autorizarAdministracao(req, {
+    requestId,
+    resource: "contacts",
+    role: "agent",
+    escrita: true,
+  });
+  if (!authz.ok) return authz.response;
+  const t = traducaoDe(authz);
+  const orgId = authz.organizationId;
+
+  const { data: contato } = await authz.supabase
+    .from("contacts")
+    .select("id, avatar_storage_path, avatar_source")
+    .eq("id", id)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+
+  const atual = contato as {
+    id?: string;
+    avatar_storage_path?: string | null;
+    avatar_source?: string | null;
+  } | null;
+
+  if (!atual?.id) {
+    return fail("not_found", t("Contato não encontrado."), 404, { requestId });
+  }
+
+  if (atual.avatar_source !== ORIGEM_MANUAL) {
+    return ok({ avatar_source: atual.avatar_source ?? ORIGEM_WHATSAPP, removida: false }, { requestId });
+  }
+
+  const caminhoAnterior = atual.avatar_storage_path ?? null;
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("contacts")
+    .update({
+      avatar_storage_path: null,
+      avatar_source: ORIGEM_WHATSAPP,
+      avatar_updated_at: null,
+    })
+    .eq("id", id)
+    .eq("organization_id", orgId)
+    .eq("avatar_source", ORIGEM_MANUAL);
+
+  if (error) {
+    return fail("internal_error", t("Erro ao remover a imagem do contato."), 500, { requestId });
+  }
+
+  if (podeApagarAvatarManual(caminhoAnterior, orgId)) {
+    void admin.storage.from(BUCKET_DO_AVATAR).remove([caminhoAnterior]);
+  }
+
+  await audit({
+    action: "contacts.avatar_removed",
+    ...atorDoAudit(authz),
+    organizationId: orgId,
+    resourceType: "contact",
+    resourceId: id,
+    requestId,
+    metadata: { via: authz.via, era_manual: true },
+  });
+
+  return ok({ avatar_source: ORIGEM_WHATSAPP, removida: true }, { requestId });
 }
