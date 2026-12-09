@@ -2475,6 +2475,19 @@
 [data-redesign="ligado"] [data-rd-chat="previa"] {
   font-size: 13px;
 }
+/* #5765 — separador de dia da lista no celular: faixa sticky baixa (~24px), alinhada à
+   esquerda, no fundo da lista v2. No computador não existe (`md:hidden` na classe). */
+[data-redesign="ligado"] [data-rd-chat="separador-dia"] {
+  min-height: 24px;
+  padding: 4px 16px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  text-align: left;
+  color: var(--color-text-muted);
+}
 /* #4449 — trecho da mensagem que casou a busca: uma linha, abaixo da prévia. */
 [data-redesign="ligado"] [data-rd-chat="trecho-busca"] {
   margin-top: 2px;

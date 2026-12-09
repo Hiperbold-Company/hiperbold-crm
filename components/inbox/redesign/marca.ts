@@ -45,6 +45,7 @@ export type PecaDoChat =
   | "caixa-linha"
   | "selecionar-todas"
   | "lista-itens"
+  | "separador-dia"
   | "aba-folga"
   | "item"
   | "marca-aberta"

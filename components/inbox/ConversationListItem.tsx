@@ -1,5 +1,7 @@
 "use client";
 
+import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
@@ -107,6 +109,14 @@ interface Props {
    * = o trecho (se houver) aparece sem destaque — adivinhar palavra seria pior.
    */
   termoDaBusca?: string;
+  /**
+   * TOQUE LONGO (#5589): ~450 ms com o dedo parado no cartão entra no modo
+   * seleção e marca ESTA conversa, sem abrir. Ausente = o gesto não existe
+   * (ex.: a lista que não oferece ação em lote).
+   */
+  onToqueLongo?: (id: string) => void;
+  /** Alguma conversa da lista está marcada: o toque curto alterna a marca em vez de abrir. */
+  emModoSelecao?: boolean;
 }
 
 /**
@@ -179,6 +189,8 @@ export function ConversationListItem({
   onAlternarSelecao,
   onAlternarExemplo,
   termoDaBusca = "",
+  onToqueLongo,
+  emModoSelecao = false,
 }: Props) {
   const localeDaData = useLocaleDeData();
   const t = useT();
@@ -205,6 +217,41 @@ export function ConversationListItem({
   const horaDaOrdem = conversation.last_message_at;
   const time = relativeTime(horaDaOrdem, localeDaData);
   const unread = conversation.unread_count_for_assignee ?? 0;
+
+  /**
+   * TOQUE LONGO (#5589). O clique disparado no fim do gesto é engolido: sem o
+   * `ref` `toqueLongoDisparado`, soltar o dedo abria a conversa recém-marcada.
+   * `pointerType === "mouse"` deixa o computador como estava; `pointerType`
+   * indefinido (sem PointerEvent) entra no toque.
+   */
+  const timerDoToque = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toqueLongoDisparado = useRef(false);
+  /** O ponteiro que começou o gesto: o `click` sozinho não diz se foi dedo ou mouse. */
+  const ponteiroDoGesto = useRef<string | null>(null);
+
+  const cancelarToqueLongo = useCallback(() => {
+    if (timerDoToque.current !== null) {
+      clearTimeout(timerDoToque.current);
+      timerDoToque.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelarToqueLongo, [cancelarToqueLongo]);
+
+  const iniciarToqueLongo = useCallback(
+    (evento: ReactPointerEvent<HTMLButtonElement>) => {
+      ponteiroDoGesto.current = evento.pointerType;
+      if (!onToqueLongo || evento.pointerType === "mouse") return;
+      cancelarToqueLongo();
+      toqueLongoDisparado.current = false;
+      timerDoToque.current = setTimeout(() => {
+        timerDoToque.current = null;
+        toqueLongoDisparado.current = true;
+        onToqueLongo(conversation.id);
+      }, 450);
+    },
+    [onToqueLongo, conversation.id, cancelarToqueLongo],
+  );
 
 
   /**
@@ -309,10 +356,11 @@ export function ConversationListItem({
             "mt-3 ml-2 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border transition-colors",
             // SÓ AO PASSAR O PONTEIRO (#5472), no visual antigo. Saídas para
             // não esconder função de ninguém: foco de teclado, toque
-            // (`pointer-coarse`: celular e tablet) e seleção em curso.
+            // (`md:pointer-coarse`: só o tablet — no celular quem liga a seleção é o toque
+            // longo no cartão, #5589) e seleção em curso.
             // `opacity` e não `hidden`: o Tab continua chegando nela.
             !rd("caixa-linha") &&
-              "opacity-0 transition-[opacity,background-color] group-hover/linha:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 group-data-[selecionando]/lista:opacity-100",
+              "opacity-0 transition-[opacity,background-color] group-hover/linha:opacity-100 focus-visible:opacity-100 md:pointer-coarse:opacity-100 group-data-[selecionando]/lista:opacity-100",
             !rd("caixa-linha") && selecionado && "opacity-100",
             "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent",
             selecionado
@@ -327,7 +375,27 @@ export function ConversationListItem({
         type="button"
         data-conversation-id={conversation.id}
         data-rd-chat={rd("item")}
-        onClick={() => onSelect(conversation.id)}
+        onClick={() => {
+          // O clique que fecha um toque longo não abre (#5589): marcar e abrir
+          // são gestos diferentes.
+          const ponteiro = ponteiroDoGesto.current;
+          ponteiroDoGesto.current = null;
+          if (toqueLongoDisparado.current) {
+            toqueLongoDisparado.current = false;
+            return;
+          }
+          // Com seleção em curso, o toque curto alterna a marca e não abre. Só o
+          // toque: sem `pointerdown` (teclado) ou com mouse, abre como sempre.
+          if (emModoSelecao && onAlternarSelecao && ponteiro !== null && ponteiro !== "mouse") {
+            onAlternarSelecao(conversation.id);
+            return;
+          }
+          onSelect(conversation.id);
+        }}
+        onPointerDown={iniciarToqueLongo}
+        onPointerUp={cancelarToqueLongo}
+        onPointerLeave={cancelarToqueLongo}
+        onPointerCancel={cancelarToqueLongo}
         className={cn(
           "group relative flex min-w-0 flex-1 items-start gap-3 px-3 text-left transition-colors hover:bg-surface-elevated",
           "focus-visible:outline-hidden focus-visible:bg-surface-elevated",
