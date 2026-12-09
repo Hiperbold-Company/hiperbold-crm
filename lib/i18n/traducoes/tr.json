@@ -12953,5 +12953,10 @@
   "Escolha o país.": "Ülkeyi seçin.",
   "Não foi possível salvar o país agora. Tente novamente.": "Ülke şu anda kaydedilemedi. Lütfen tekrar deneyin.",
   "tag": "etiket",
-  "tags": "etiket"
+  "tags": "etiket",
+  "Arquivos para enviar": "Gönderilecek dosyalar",
+  "Arquivos cadastrados": "Kayıtlı dosyalar",
+  "Cadastrar arquivo": "Dosyayı kaydet",
+  "Arquivo cadastrado": "Dosya kaydedildi",
+  "O catálogo, a tabela de preços ou o depoimento em vídeo que a IA envia na conversa.": "Yapay zekânın sohbette gönderdiği katalog, fiyat listesi veya video referans."
 }

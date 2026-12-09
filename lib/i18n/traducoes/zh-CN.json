@@ -8115,5 +8115,10 @@
   "Escolha o país.": "请选择国家。",
   "Não foi possível salvar o país agora. Tente novamente.": "暂时无法保存国家，请重试。",
   "tag": "个标签",
-  "tags": "个标签"
+  "tags": "个标签",
+  "Arquivos para enviar": "待发送文件",
+  "Arquivos cadastrados": "已保存的文件",
+  "Cadastrar arquivo": "保存文件",
+  "Arquivo cadastrado": "文件已保存",
+  "O catálogo, a tabela de preços ou o depoimento em vídeo que a IA envia na conversa.": "AI 在对话中发送的目录、价目表或视频推荐。"
 }

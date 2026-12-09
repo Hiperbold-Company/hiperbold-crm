@@ -16499,5 +16499,10 @@
   "Escolha o país.": "Choose the country.",
   "Não foi possível salvar o país agora. Tente novamente.": "Could not save the country right now. Please try again.",
   "tag": "tag",
-  "tags": "tags"
+  "tags": "tags",
+  "Arquivos para enviar": "Files to send",
+  "Arquivos cadastrados": "Saved files",
+  "Cadastrar arquivo": "Save file",
+  "Arquivo cadastrado": "File saved",
+  "O catálogo, a tabela de preços ou o depoimento em vídeo que a IA envia na conversa.": "The catalog, price list or video testimonial the AI sends in the conversation."
 }
