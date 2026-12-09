@@ -12,6 +12,9 @@
 export const TEXTOS_MIDIA_DO_PASSO_DO_FOLLOWUP = {
   "Enviando o arquivo…": { es: "Enviando el archivo…" },
   "Não foi possível enviar o arquivo.": { es: "No fue posible enviar el archivo." },
+  "O envio passa do tamanho máximo aceito.": { es: "El envío supera el tamaño máximo aceptado." },
+  "O tamanho declarado do envio é inválido.": { es: "El tamaño declarado del envío no es válido." },
+  "Falha ao ler o arquivo enviado.": { es: "Error al leer el archivo enviado." },
   "Prévia do arquivo anexado": { es: "Vista previa del archivo adjunto" },
   "Remover anexo": { es: "Quitar adjunto" },
   "ou cole o link de um arquivo que já está publicado": {
