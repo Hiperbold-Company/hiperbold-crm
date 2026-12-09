@@ -92,10 +92,23 @@ describe("o diálogo pede legenda só onde ela chega (#3151)", () => {
     },
   );
 
-  it("mostra a prévia de uma imagem conhecida mesmo sem tipo informado pelo navegador", () => {
-    montar([arquivo("print.png", "")]);
+  it("mostra a prévia de uma imagem conhecida mesmo sem tipo informado pelo navegador", async () => {
+    // A extensão sozinha não recupera o tipo (b0b7582ff1): os primeiros bytes têm de
+    // confirmar o formato, então o arquivo do caso é um PNG de verdade (assinatura).
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])], "print.png", {
+      type: "",
+    });
+    montar([png]);
 
-    expect(screen.getByRole("img", { name: "print.png" })).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "print.png" })).toBeTruthy();
+  });
+
+  it("não mostra prévia de arquivo .png sem tipo cujos bytes não são PNG", async () => {
+    montar([arquivo("falso.png", "")]);
+
+    // Dá tempo da leitura dos bytes terminar antes de afirmar a ausência.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("img", { name: "falso.png" })).toBeNull();
   });
 
   it("CONTROLE: fila MISTA (imagem + áudio) mantém o campo e a legenda inicial", () => {
