@@ -277,6 +277,7 @@ export function ConversationList({
             onSelect={onSelect}
             naFila={isQueue}
             queuePosition={isQueue ? (c.queue_position ?? undefined) : undefined}
+            termoDaBusca={filters.search ?? ""}
             mostrarCanal={maisDeUmCanal}
             mostrarAtendente={mostrarAtendente}
             mostrarAutomatico={mostrarAutomatico}

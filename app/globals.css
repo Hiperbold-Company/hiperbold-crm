@@ -2475,6 +2475,33 @@
 [data-redesign="ligado"] [data-rd-chat="previa"] {
   font-size: 13px;
 }
+/* #4449 — trecho da mensagem que casou a busca: uma linha, abaixo da prévia. */
+[data-redesign="ligado"] [data-rd-chat="trecho-busca"] {
+  margin-top: 2px;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-chat="trecho-busca-rotulo"] {
+  margin-top: 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-chat="trecho-busca-texto"] {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-chat="trecho-busca-texto"] mark {
+  border-radius: 3px;
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  padding: 0 2px;
+}
+/* Na conversa aberta o fundo já é o accent-soft: o destaque precisa de um tom acima. */
+[data-redesign="ligado"] [data-rd-chat="item"][aria-current="true"] [data-rd-chat="trecho-busca-texto"] mark {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
 [data-redesign="ligado"] [data-rd-chat="nao-lidas"] {
   min-width: 20px;
   height: 20px;
