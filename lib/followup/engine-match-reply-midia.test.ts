@@ -72,6 +72,8 @@ function enrollment(): EnrollmentRow {
 function cenario(opts: {
   corpo: string | null;
   comInbound: boolean;
+  /** A última mensagem REAL do contato desde o piso é mídia (`loadLastInboundIsMedia`). */
+  midia?: boolean;
   salvaDestino?: boolean;
   semAlways?: boolean;
 }): Promise<Array<Record<string, unknown>>> {
@@ -100,6 +102,7 @@ function cenario(opts: {
     loadLeadFacts: vi.fn(async () => ({ lead_stage: null, tags: [], contact_name: null, custom_fields: {} })),
     loadEnrollmentEvents: vi.fn(async () => eventos),
     loadLastInboundBody: vi.fn(async () => opts.corpo),
+    loadLastInboundIsMedia: vi.fn(async () => opts.midia === true),
     loadFlowPointerName: vi.fn(async () => null),
     insertEnrollmentEvent: vi.fn(async (event: { idempotency_key: string }) => {
       if (chaves.has(event.idempotency_key)) return { inserted: false };
@@ -117,14 +120,14 @@ function cenario(opts: {
 
 describe("match_reply — mídia do lead conta como resposta (#5659)", () => {
   it("mídia com a espera vencida, sem save_to, avança pelo ALWAYS e não pelo no_reply", async () => {
-    const passos = await cenario({ corpo: null, comInbound: true });
+    const passos = await cenario({ corpo: null, comInbound: true, midia: true });
 
     expect(passos.some((p) => p.current_node_id === "action-sempre")).toBe(true);
     expect(passos.some((p) => p.current_node_id === "action-sem-resposta")).toBe(false);
   });
 
   it("mídia com a espera vencida e save_to continua esperando texto", async () => {
-    const passos = await cenario({ corpo: null, comInbound: true, salvaDestino: true });
+    const passos = await cenario({ corpo: null, comInbound: true, midia: true, salvaDestino: true });
 
     expect(passos.some((p) => p.status === "waiting_reply")).toBe(true);
     expect(passos.some((p) => p.current_node_id === "action-sempre")).toBe(false);
@@ -140,13 +143,23 @@ describe("match_reply — mídia do lead conta como resposta (#5659)", () => {
   });
 
   it("mídia num nó sem aresta always segue o mesmo destino do texto que não casa (1º ramo), sem fail nem no_reply", async () => {
-    const midia = await cenario({ corpo: null, comInbound: true, semAlways: true });
+    const midia = await cenario({ corpo: null, comInbound: true, midia: true, semAlways: true });
     const texto = await cenario({ corpo: "talvez", comInbound: true, semAlways: true });
 
     expect(texto.some((p) => p.current_node_id === "action-sim")).toBe(true);
     expect(midia.some((p) => p.current_node_id === "action-sim")).toBe(true);
     expect(midia.some((p) => p.current_node_id === "action-sem-resposta")).toBe(false);
     expect(midia.some((p) => p.last_error !== undefined && p.last_error !== null)).toBe(false);
+  });
+
+  it("wake com a espera vencida SEM mensagem real (nem texto nem mídia) é silêncio: no_reply (revisão do lote 1)", async () => {
+    for (const salvaDestino of [false, true]) {
+      const passos = await cenario({ corpo: null, comInbound: true, midia: false, salvaDestino });
+
+      expect(passos.some((p) => p.current_node_id === "action-sem-resposta")).toBe(true);
+      expect(passos.some((p) => p.current_node_id === "action-sempre")).toBe(false);
+      expect(passos.some((p) => p.status === "waiting_reply")).toBe(false);
+    }
   });
 
   it("controle: espera vencida sem inbound nenhum continua caindo no no_reply", async () => {

@@ -710,6 +710,12 @@ export interface EntradaDoNo {
   wokeEarly?: boolean;
   /** Last inbound `messages.body` for this contact/conversation — engine loads on `match_reply` + wokeEarly. */
   lastInboundBody?: string;
+  /**
+   * `match_reply`: a última mensagem REAL do contato desde o piso da espera é
+   * mídia (áudio, foto, figurinha). Só com ela o corpo vazio conta como resposta
+   * (#5659); um wake sem mensagem real nenhuma é silêncio (revisão do lote 1).
+   */
+  respondeuComMidia?: boolean;
   /** action occupancy guard: a `turn_enqueued` event for THIS stay on the action node already
    *  exists (an entry/recheck happened before). Resolved by the engine via `resolveWaitPhase`
    *  — same prior-step-event check as `wait`. When true, the send turn is in flight: DON'T
@@ -1193,7 +1199,7 @@ export const DECISORES: { [K in NodeType]: Decisor<K> } = {
     return { kind: "advance", next_node_id: edge.target, next_eval_at: clock(), class: NO_REPLY_BRANCH_ID };
   },
   match_reply: (input) => {
-    const { node, edges, clock, lead, waitElapsed, wokeEarly, lastInboundBody } = input;
+    const { node, edges, clock, lead, waitElapsed, wokeEarly, lastInboundBody, respondeuComMidia } = input;
     if (!waitElapsed && !wokeEarly) {
       if (node.config.save_to && destinoJaPreenchido(lead, node.config.save_to)) {
         const modo = modoSeJaExiste(node);
@@ -1226,14 +1232,16 @@ export const DECISORES: { [K in NodeType]: Decisor<K> } = {
         wake_status: "waiting_reply",
       };
     }
-    if (wokeEarly) {
-      const body = (lastInboundBody ?? "").trim().toLowerCase();
+    const body = (lastInboundBody ?? "").trim().toLowerCase();
+    // Com a espera vencida e corpo vazio, só a MÍDIA real é resposta. Um wake
+    // sem mensagem real do contato (revisão do lote 1) cai no no_reply abaixo.
+    if (wokeEarly && (body || !waitElapsed || respondeuComMidia === true)) {
       // inbound_woke sem texto desta pergunta (piso excluiu o "." que
       // enfileirou o menu) NÃO é ALWAYS nem no_reply — senão o fluxo
       // dispara o cardápio inteiro no mesmo request.
-      // #5659 — com a espera vencida, corpo vazio é MÍDIA (áudio, foto,
-      // figurinha): é resposta, e segue a mesma escolha de saída de um texto
-      // que não casa ramo nenhum (always, depois o 1º ramo que não é
+      // #5659 — com a espera vencida, corpo vazio com MÍDIA real (áudio,
+      // foto, figurinha) é resposta, e segue a mesma escolha de saída de um
+      // texto que não casa ramo nenhum (always, depois o 1º ramo que não é
       // no_reply). Nó de captação (`save_to`) segue esperando texto: o
       // nome/campo não vem na mídia.
       if (!body && (!waitElapsed || node.config.save_to)) {
