@@ -1,6 +1,7 @@
 import { fronteiraDoEnrollment } from "@/lib/followup/fronteira-do-enrollment";
 import { lerContatosComInscricaoViva } from "@/lib/followup/inscricao-viva";
 import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
+import { ORIGEM_DA_TELA } from "@/lib/leads/origem-da-tela";
 /**
  * Gatilho de ETAPA DO FUNIL (`trigger_config.kind='stage_change'`) — o
  * follow-up passa a nascer sozinho quando o negócio entra numa etapa escolhida.
@@ -64,10 +65,12 @@ import {
 export const EVENTO_DE_ETAPA = "lead.stage_changed";
 
 /**
- * O NASCIMENTO do negócio (oficial #5503/#5501). Quando a campanha de Prospecção,
- * a importação (marcada) ou o webhook de entrada criam o card JÁ na etapa
- * gatilho, não há movimento — só `lead.created`, com o `stage_id` no payload.
- * Nascer na etapa é entrar nela, e este motor escuta os dois fatos. Só a linha
+ * O NASCIMENTO do negócio (oficial #5503/#5501). Quando o card é criado JÁ na
+ * etapa gatilho não há movimento — só `lead.created`, com o `stage_id` no
+ * payload. Este motor escuta os dois fatos, mas o nascimento só inscreve quando
+ * uma pessoa criou o negócio PELA TELA (`metadata.via = "tela"`,
+ * `lib/leads/origem-da-tela.ts`); token, n8n, webhook de entrada, MCP,
+ * automação, prospecção e importação não inscrevem. Só a linha
  * `entity_kind='crm_lead'` conta (a do trigger legado não tem proveniência).
  */
 export const EVENTO_DE_NASCIMENTO = "lead.created";
@@ -169,6 +172,12 @@ export interface GatilhoEtapaSummary {
    * linhas não podem virar 400 mensagens proativas. Contado, nunca calado.
    */
   vindos_de_planilha: number;
+  /**
+   * O card NASCEU já na etapa, mas não pela tela (token de API, n8n, webhook de
+   * entrada, MCP, automação, prospecção): não inscreve, como antes do porte do
+   * oficial #5503. Contado, nunca calado.
+   */
+  nascidos_fora_da_tela?: number;
 }
 
 export interface GatilhoEtapaDeps {
@@ -242,6 +251,13 @@ export async function aplicaGatilhoDeEtapa(
   // corte de `gatilho-lead.ts`, pela mesma marca no evento.
   if (nascimento && row.metadata?.via === ORIGEM_DA_PLANILHA) {
     summary.vindos_de_planilha = armados.length;
+    return summary;
+  }
+  // Nascer na etapa só inscreve quando uma PESSOA criou o negócio pela tela
+  // (revisão do lote 1). Marca ausente = não inscreve: falha fechada, sem ter de
+  // enumerar cada integração que cria card.
+  if (nascimento && row.metadata?.via !== ORIGEM_DA_TELA) {
+    summary.nascidos_fora_da_tela = armados.length;
     return summary;
   }
 
