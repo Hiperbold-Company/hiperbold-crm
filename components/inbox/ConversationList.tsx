@@ -1,8 +1,10 @@
 "use client";
 import { conversaPodeEnsinar } from "@/lib/ai/rag/conversa-que-ensina";
-import { ehAFila } from "@/lib/inbox/comando-da-conversa";
-import { useEffect, useMemo } from "react";
+import { ehAFila, esperaDaConversa } from "@/lib/inbox/comando-da-conversa";
+import { Fragment, useEffect, useMemo } from "react";
 import { useT } from "@/hooks/i18n/useT";
+import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
+import { mesmoDiaDaLista, rotuloDoDiaDaLista } from "@/lib/inbox/dias-da-lista";
 import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -46,6 +48,8 @@ interface Props {
   selecionados?: Set<string>;
   onAlternarSelecao?: (id: string) => void;
   onSelecionarTodosVisiveis?: () => void;
+  /** Toque longo no cartão (#5589): entra no modo seleção já marcando a conversa tocada. */
+  onToqueLongoSelecao?: (id: string) => void;
   /**
    * Quem a rota `usable-for-rag` aceita (atendente para cima, ou admin de
    * plataforma fora do suporte). Sem isto a linha mostra o selo e não o
@@ -64,9 +68,11 @@ export function ConversationList({
   selecionados,
   onAlternarSelecao,
   onSelecionarTodosVisiveis,
+  onToqueLongoSelecao,
   podeMarcarExemplo = false,
 }: Props) {
   const t = useT();
+  const localeDaData = useLocaleDeData();
   const rd = useMarcaDoChat();
   // Só mostra POR ONDE a conversa entrou quando há mais de um número. Com um
   // só, o rótulo seria a mesma palavra em toda linha — ruído que ensina o olho
@@ -216,9 +222,14 @@ export function ConversationList({
           a área segura do rodapé. No redesign a reserva não se aplica (como
           antes, quando a coluna a omitia com `rd("lista")` ligado). */}
       <div
+        // `data-selecionando`: com alguma conversa marcada, as caixas de todos
+        // os cartões ficam à vista (#5472, "ou no modo seleção"). No v2 a
+        // visibilidade da caixa é do CSS (`data-rd-selecao`); a classe de grupo
+        // é só do visual antigo.
+        data-selecionando={selecionados && selecionados.size > 0 ? "" : undefined}
         className={cn(
           "flex-1 overflow-y-auto",
-          !rd("lista-itens") && "max-md:pb-[calc(4rem_+_env(safe-area-inset-bottom,0px))]",
+          !rd("lista-itens") && "group/lista max-md:pb-[calc(4rem_+_env(safe-area-inset-bottom,0px))]",
         )}
         data-rd-chat={rd("lista-itens")}
         data-rd-selecao={rd("lista-itens") && (selecionados && selecionados.size > 0 ? "ligada" : "desligada")}
@@ -246,7 +257,15 @@ export function ConversationList({
         {onAlternarSelecao && items.length > 0 && (
           <div
             data-rd-chat={rd("selecionar-todas")}
-            className="flex items-center gap-2 border-b border-border/70 px-3 py-1.5"
+            // A linha fixa em cima de toda a lista era o segundo peso de
+            // formulário da coluna (#5472). Continua no DOM; só aparece com o
+            // ponteiro sobre a lista, foco dentro, toque ou seleção em curso.
+            // Só no visual antigo: o v2 já resolve por `data-rd-selecao`.
+            className={cn(
+              "flex items-center gap-2 border-b border-border/70 px-3 py-1.5",
+              !rd("selecionar-todas") &&
+                "opacity-0 transition-opacity focus-within:opacity-100 group-hover/lista:opacity-100 md:pointer-coarse:opacity-100 group-data-[selecionando]/lista:opacity-100",
+            )}
           >
             <button
               type="button"
@@ -269,29 +288,51 @@ export function ConversationList({
             <span className="text-xs text-text-muted">{t("Selecionar todas")}</span>
           </div>
         )}
-        {items.map((c) => (
-          <ConversationListItem
-            key={c.id}
-            conversation={c}
-            isSelected={c.id === selectedId}
-            onSelect={onSelect}
-            naFila={isQueue}
-            queuePosition={isQueue ? (c.queue_position ?? undefined) : undefined}
-            mostrarCanal={maisDeUmCanal}
-            mostrarAtendente={mostrarAtendente}
-            mostrarAutomatico={mostrarAutomatico}
-            automaticoDaOrg={automaticoDaOrg.data}
-            selecionado={selecionados?.has(c.id)}
-            onAlternarSelecao={onAlternarSelecao}
-            // Só conversa encerrada pode ser marcada (a rota recusa a aberta com 409); a já
-            // marcada mantém a estrela para poder ser desmarcada.
-            onAlternarExemplo={
-              podeMarcarExemplo && (conversaPodeEnsinar(c.status) || Boolean(c.usable_for_rag))
-                ? alternarExemplo
-                : undefined
-            }
-          />
-        ))}
+        {items.map((c, i) => {
+          // Separador de dia (#5589): só no celular. O dia é o da mesma
+          // régua que ordena a aba: na Fila a ESPERA, nas demais `last_message_at`.
+          const diaDaOrdem = (x: (typeof items)[number]) =>
+            isQueue ? esperaDaConversa(x) : x.last_message_at;
+          const diaDaLinha = diaDaOrdem(c);
+          const anterior = items[i - 1];
+          const abreOutroDia = !mesmoDiaDaLista(diaDaLinha, anterior ? diaDaOrdem(anterior) : undefined);
+          return (
+            <Fragment key={c.id}>
+              {abreOutroDia && (
+                <div
+                  data-testid={`separador-de-dia-${c.id}`}
+                  data-rd-chat={rd("separador-dia")}
+                  className="sticky top-0 z-10 bg-surface/95 px-4 py-1 text-xs font-medium text-text-muted md:hidden"
+                >
+                  {rotuloDoDiaDaLista(diaDaLinha, localeDaData, undefined, t)}
+                </div>
+              )}
+              <ConversationListItem
+                conversation={c}
+                isSelected={c.id === selectedId}
+                onSelect={onSelect}
+                naFila={isQueue}
+                queuePosition={isQueue ? (c.queue_position ?? undefined) : undefined}
+                termoDaBusca={filters.search ?? ""}
+                mostrarCanal={maisDeUmCanal}
+                mostrarAtendente={mostrarAtendente}
+                mostrarAutomatico={mostrarAutomatico}
+                automaticoDaOrg={automaticoDaOrg.data}
+                selecionado={selecionados?.has(c.id)}
+                onAlternarSelecao={onAlternarSelecao}
+                onToqueLongo={onToqueLongoSelecao}
+                emModoSelecao={!!selecionados && selecionados.size > 0}
+                // Só conversa encerrada pode ser marcada (a rota recusa a aberta com 409); a já
+                // marcada mantém a estrela para poder ser desmarcada.
+                onAlternarExemplo={
+                  podeMarcarExemplo && (conversaPodeEnsinar(c.status) || Boolean(c.usable_for_rag))
+                    ? alternarExemplo
+                    : undefined
+                }
+              />
+            </Fragment>
+          );
+        })}
         {q.hasNextPage && (
           <div className="flex justify-center p-3">
             <Button

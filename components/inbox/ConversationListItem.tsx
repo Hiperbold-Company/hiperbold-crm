@@ -1,5 +1,7 @@
 "use client";
 
+import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
@@ -21,6 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
 import { rotuloParaAEquipe } from "@/lib/contacts/rotulo-do-contato";
+import { partesDoTrecho } from "@/lib/inbox/busca-em-mensagens";
 import { phoneForDisplay } from "@/lib/channels/phone-variants";
 import { iniciaisDoNome } from "@/lib/ui/iniciais";
 import { rotuloDoCanalDaConversa } from "@/lib/channels/estado";
@@ -100,6 +103,20 @@ interface Props {
    * QueryClient set". Quem faz o `POST .../usable-for-rag` é a lista.
    */
   onAlternarExemplo?: (id: string, enabled: boolean) => void;
+  /**
+   * O TERMO DA BUSCA DO INBOX (#1355). Chega quando a lista está filtrada por
+   * `?search=`: é ele que decide o destaque do trecho casado da mensagem. Vazio
+   * = o trecho (se houver) aparece sem destaque — adivinhar palavra seria pior.
+   */
+  termoDaBusca?: string;
+  /**
+   * TOQUE LONGO (#5589): ~450 ms com o dedo parado no cartão entra no modo
+   * seleção e marca ESTA conversa, sem abrir. Ausente = o gesto não existe
+   * (ex.: a lista que não oferece ação em lote).
+   */
+  onToqueLongo?: (id: string) => void;
+  /** Alguma conversa da lista está marcada: o toque curto alterna a marca em vez de abrir. */
+  emModoSelecao?: boolean;
 }
 
 /**
@@ -171,6 +188,9 @@ export function ConversationListItem({
   selecionado = false,
   onAlternarSelecao,
   onAlternarExemplo,
+  termoDaBusca = "",
+  onToqueLongo,
+  emModoSelecao = false,
 }: Props) {
   const localeDaData = useLocaleDeData();
   const t = useT();
@@ -197,6 +217,41 @@ export function ConversationListItem({
   const horaDaOrdem = conversation.last_message_at;
   const time = relativeTime(horaDaOrdem, localeDaData);
   const unread = conversation.unread_count_for_assignee ?? 0;
+
+  /**
+   * TOQUE LONGO (#5589). O clique disparado no fim do gesto é engolido: sem o
+   * `ref` `toqueLongoDisparado`, soltar o dedo abria a conversa recém-marcada.
+   * `pointerType === "mouse"` deixa o computador como estava; `pointerType`
+   * indefinido (sem PointerEvent) entra no toque.
+   */
+  const timerDoToque = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toqueLongoDisparado = useRef(false);
+  /** O ponteiro que começou o gesto: o `click` sozinho não diz se foi dedo ou mouse. */
+  const ponteiroDoGesto = useRef<string | null>(null);
+
+  const cancelarToqueLongo = useCallback(() => {
+    if (timerDoToque.current !== null) {
+      clearTimeout(timerDoToque.current);
+      timerDoToque.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelarToqueLongo, [cancelarToqueLongo]);
+
+  const iniciarToqueLongo = useCallback(
+    (evento: ReactPointerEvent<HTMLButtonElement>) => {
+      ponteiroDoGesto.current = evento.pointerType;
+      if (!onToqueLongo || evento.pointerType === "mouse") return;
+      cancelarToqueLongo();
+      toqueLongoDisparado.current = false;
+      timerDoToque.current = setTimeout(() => {
+        timerDoToque.current = null;
+        toqueLongoDisparado.current = true;
+        onToqueLongo(conversation.id);
+      }, 450);
+    },
+    [onToqueLongo, conversation.id, cancelarToqueLongo],
+  );
 
 
   /**
@@ -274,7 +329,11 @@ export function ConversationListItem({
     <div
       data-rd-chat={rd("linha")}
       className={cn(
+        // `group/linha`: no visual antigo a caixa de seleção só aparece com o
+        // ponteiro sobre o cartão, foco de teclado dentro dele, ou marcada
+        // (#5472). No v2 isso é do CSS (`data-rd-selecao`).
         "relative flex w-full items-start border-b border-border/70",
+        !rd("linha") && "group/linha",
         selecionado && "bg-accent-soft",
       )}
     >
@@ -295,6 +354,14 @@ export function ConversationListItem({
           onClick={() => onAlternarSelecao(conversation.id)}
           className={cn(
             "mt-3 ml-2 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border transition-colors",
+            // SÓ AO PASSAR O PONTEIRO (#5472), no visual antigo. Saídas para
+            // não esconder função de ninguém: foco de teclado, toque
+            // (`md:pointer-coarse`: só o tablet — no celular quem liga a seleção é o toque
+            // longo no cartão, #5589) e seleção em curso.
+            // `opacity` e não `hidden`: o Tab continua chegando nela.
+            !rd("caixa-linha") &&
+              "opacity-0 transition-[opacity,background-color] group-hover/linha:opacity-100 focus-visible:opacity-100 md:pointer-coarse:opacity-100 group-data-[selecionando]/lista:opacity-100",
+            !rd("caixa-linha") && selecionado && "opacity-100",
             "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent",
             selecionado
               ? "border-accent bg-accent text-accent-foreground"
@@ -308,10 +375,32 @@ export function ConversationListItem({
         type="button"
         data-conversation-id={conversation.id}
         data-rd-chat={rd("item")}
-        onClick={() => onSelect(conversation.id)}
+        onClick={() => {
+          // O clique que fecha um toque longo não abre (#5589): marcar e abrir
+          // são gestos diferentes.
+          const ponteiro = ponteiroDoGesto.current;
+          ponteiroDoGesto.current = null;
+          if (toqueLongoDisparado.current) {
+            toqueLongoDisparado.current = false;
+            return;
+          }
+          // Com seleção em curso, o toque curto alterna a marca e não abre. Só o
+          // toque: sem `pointerdown` (teclado) ou com mouse, abre como sempre.
+          if (emModoSelecao && onAlternarSelecao && ponteiro !== null && ponteiro !== "mouse") {
+            onAlternarSelecao(conversation.id);
+            return;
+          }
+          onSelect(conversation.id);
+        }}
+        onPointerDown={iniciarToqueLongo}
+        onPointerUp={cancelarToqueLongo}
+        onPointerLeave={cancelarToqueLongo}
+        onPointerCancel={cancelarToqueLongo}
         className={cn(
-          "group relative flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-elevated",
+          "group relative flex min-w-0 flex-1 items-start gap-3 px-3 text-left transition-colors hover:bg-surface-elevated",
           "focus-visible:outline-hidden focus-visible:bg-surface-elevated",
+          // Cartão mais baixo só no visual antigo; no v2 o espaçamento é do CSS.
+          rd("item") ? "py-2.5" : "py-2",
           // `accent-soft`, e não um degrau fixo da rampa: os degraus têm o MESMO
           // hex nos dois temas, e o `accent-50` (quase branco) no escuro deixava o
           // nome — `text-text`, claro no escuro — branco sobre branco.
@@ -434,6 +523,53 @@ export function ConversationListItem({
             </span>
           )}
         </div>
+
+        {/* ─── POR QUE ESTA LINHA APARECEU (#1355) ──────────────────────────
+            A busca do Inbox passou a casar o TEXTO das mensagens, e um resultado
+            que só mostra o nome do cliente obriga a abrir o tique para descobrir
+            o motivo — o mesmo rolar de antes, só que depois do clique. Aqui vai o
+            trecho da mensagem que casou, com a palavra em destaque.
+
+            Vem DEPOIS da prévia de propósito: a prévia continua sendo "o que
+            chegou por último", e o trecho é "onde o termo está" — são respostas
+            diferentes, e esconder a primeira para mostrar a segunda faria a linha
+            mentir sobre o estado da conversa.
+
+            O rótulo mora na PRÓPRIA linha, fora do `line-clamp-2`: na coluna de
+            272 px (xl) ele sozinho ocupa quase uma linha, e dentro do clamp
+            empurrava o termo para a 3ª linha, cortada. */}
+        {conversation.busca_em_mensagem?.trecho ? (
+          <div data-rd-chat={rd("trecho-busca")}>
+            <span
+              data-rd-chat={rd("trecho-busca-rotulo")}
+              className="mt-0.5 block truncate text-[11px] font-medium text-accent"
+            >
+              {t("Encontrado numa mensagem anterior")}:
+            </span>
+            <p
+              data-testid={`trecho-da-busca-${conversation.id}`}
+              data-rd-chat={rd("trecho-busca-texto")}
+              className="line-clamp-2 text-[12px] leading-snug text-text-muted"
+            >
+              {partesDoTrecho(conversation.busca_em_mensagem.trecho, termoDaBusca).map(
+                (parte, indice) =>
+                  parte.casa ? (
+                    // No redesign o destaque é `<mark>` com o tom suave do tema
+                    // (CSS do v2); no visual antigo segue o negrito do oficial.
+                    rd("trecho-busca") ? (
+                      <mark key={indice}>{parte.texto}</mark>
+                    ) : (
+                      <strong key={indice} className="font-semibold text-text">
+                        {parte.texto}
+                      </strong>
+                    )
+                  ) : (
+                    <span key={indice}>{parte.texto}</span>
+                  ),
+              )}
+            </p>
+          </div>
+        ) : null}
 
         {temSelos && (
           <div data-rd-chat={rd("selos")} className="mt-1.5 flex flex-wrap items-center gap-1">
