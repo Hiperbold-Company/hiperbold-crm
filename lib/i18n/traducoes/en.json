@@ -16499,5 +16499,21 @@
   "Escolha o país.": "Choose the country.",
   "Não foi possível salvar o país agora. Tente novamente.": "Could not save the country right now. Please try again.",
   "tag": "tag",
-  "tags": "tags"
+  "tags": "tags",
+  "Produto do catálogo": "Catalog product",
+  "Consulte o preço e envie o produto direto no chat ou atualize o valor do negócio.": "Check the price and send the product straight in the chat, or update the deal value.",
+  "Buscar produto": "Search product",
+  "Buscar por nome, código, marca ou categoria...": "Search by name, code, brand, or category...",
+  "Carregando produtos...": "Loading products...",
+  "Nenhum produto ativo encontrado.": "No active product found.",
+  "Diminuir quantidade": "Decrease quantity",
+  "Aumentar quantidade": "Increase quantity",
+  "Atualizar valor do negócio": "Update deal value",
+  "Somar ao atual": "Add to current",
+  "Substituir": "Replace",
+  "Novo valor": "New value",
+  "Inserir no campo": "Insert in the field",
+  "Enviar no chat": "Send in chat",
+  "Unitário": "Unit price",
+  "Mensagem enviada, mas não foi possível atualizar o valor do negócio.": "Message sent, but the deal value could not be updated."
 }

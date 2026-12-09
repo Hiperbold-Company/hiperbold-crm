@@ -1659,7 +1659,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         }}
       />
       <ProductPickerDialog
-        open={!suspenso && productPickerOpen}
+        open={productPickerOpen}
         onOpenChange={setProductPickerOpen}
         contactId={currentContactId}
         sending={send.isPending}

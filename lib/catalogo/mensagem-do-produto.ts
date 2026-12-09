@@ -3,10 +3,12 @@ import type { Produto } from "@/lib/schemas/produtos";
 const MOEDA_VALIDA = /^[A-Z]{3}$/;
 
 export function formatarPrecoProduto(
-  precoCents: number,
+  precoCents: number | null | undefined,
   moeda: string | null | undefined,
   locale: string,
 ): string {
+  // Preço "sob consulta" (sem valor fixo): não há número a formatar.
+  if (precoCents == null) return "—";
   const codigo = moeda && MOEDA_VALIDA.test(moeda.toUpperCase()) ? moeda.toUpperCase() : "BRL";
   return new Intl.NumberFormat(locale, {
     style: "currency",
@@ -27,7 +29,7 @@ export function montarMensagemDoProduto(
   const cabecalho = produto.codigo ? `*${produto.nome}* (${produto.codigo})` : `*${produto.nome}*`;
   const linhas = [cabecalho];
 
-  if (qtd === 1) {
+  if (qtd === 1 || produto.preco_cents == null) {
     linhas.push(`${t("Preço")}: ${unitario}`);
   } else {
     const total = formatarPrecoProduto(produto.preco_cents * qtd, produto.moeda, locale);

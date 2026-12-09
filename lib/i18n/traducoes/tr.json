@@ -12954,5 +12954,21 @@
   "Escolha o país.": "Ülkeyi seçin.",
   "Não foi possível salvar o país agora. Tente novamente.": "Ülke şu anda kaydedilemedi. Lütfen tekrar deneyin.",
   "tag": "etiket",
-  "tags": "etiket"
+  "tags": "etiket",
+  "Produto do catálogo": "Katalog ürünü",
+  "Consulte o preço e envie o produto direto no chat ou atualize o valor do negócio.": "Fiyata bakın, ürünü doğrudan sohbette gönderin veya fırsat değerini güncelleyin.",
+  "Buscar produto": "Ürün ara",
+  "Buscar por nome, código, marca ou categoria...": "Ad, kod, marka veya kategoriye göre ara...",
+  "Carregando produtos...": "Ürünler yükleniyor...",
+  "Nenhum produto ativo encontrado.": "Etkin ürün bulunamadı.",
+  "Diminuir quantidade": "Miktarı azalt",
+  "Aumentar quantidade": "Miktarı artır",
+  "Atualizar valor do negócio": "Fırsat değerini güncelle",
+  "Somar ao atual": "Mevcut değere ekle",
+  "Substituir": "Değiştir",
+  "Novo valor": "Yeni değer",
+  "Inserir no campo": "Alana ekle",
+  "Enviar no chat": "Sohbette gönder",
+  "Unitário": "Birim fiyat",
+  "Mensagem enviada, mas não foi possível atualizar o valor do negócio.": "Mesaj gönderildi, ancak fırsat değeri güncellenemedi."
 }
