@@ -12954,5 +12954,21 @@
   "Escolha o país.": "Ülkeyi seçin.",
   "Não foi possível salvar o país agora. Tente novamente.": "Ülke şu anda kaydedilemedi. Lütfen tekrar deneyin.",
   "tag": "etiket",
-  "tags": "etiket"
+  "tags": "etiket",
+  "Mostrando {inicio}–{fim} de {total}": "{total} içinden {inicio}–{fim} gösteriliyor",
+  "Primeira página": "İlk sayfa",
+  "Última página": "Son sayfa",
+  "Próximo disparo — mais cedo": "Sonraki gönderim — en erken",
+  "Próximo disparo — mais tarde": "Sonraki gönderim — en geç",
+  "Fluxo — A a Z": "Akış — A'dan Z'ye",
+  "Fluxo — Z a A": "Akış — Z'den A'ya",
+  "Ver todos os status": "Tüm durumları gör",
+  "A fila é grande: esta ordem considera os itens com disparo mais próximo. Use os filtros para estreitar.": "Kuyruk büyük: bu sıralama, gönderimi en yakın olan öğeleri dikkate alır. Daraltmak için filtreleri kullanın.",
+  "page inválido.": "Geçersiz page.",
+  "Use page ou cursor, não os dois.": "page veya cursor kullanın, ikisini birden değil.",
+  "order_by inválido.": "Geçersiz order_by.",
+  "order_dir inválido.": "Geçersiz order_dir.",
+  "order_by e order_dir exigem page.": "order_by ve order_dir için page gerekir.",
+  "Status — em andamento primeiro": "Durum — önce devam edenler",
+  "Status — encerrados primeiro": "Durum — önce bitenler"
 }

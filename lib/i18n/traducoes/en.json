@@ -16500,5 +16500,21 @@
   "Escolha o país.": "Choose the country.",
   "Não foi possível salvar o país agora. Tente novamente.": "Could not save the country right now. Please try again.",
   "tag": "tag",
-  "tags": "tags"
+  "tags": "tags",
+  "Mostrando {inicio}–{fim} de {total}": "Showing {inicio}–{fim} of {total}",
+  "Primeira página": "First page",
+  "Última página": "Last page",
+  "Próximo disparo — mais cedo": "Next send — earliest",
+  "Próximo disparo — mais tarde": "Next send — latest",
+  "Fluxo — A a Z": "Flow — A to Z",
+  "Fluxo — Z a A": "Flow — Z to A",
+  "Ver todos os status": "See all statuses",
+  "A fila é grande: esta ordem considera os itens com disparo mais próximo. Use os filtros para estreitar.": "The queue is large: this order considers the items with the nearest send. Use the filters to narrow it down.",
+  "page inválido.": "Invalid page.",
+  "Use page ou cursor, não os dois.": "Use page or cursor, not both.",
+  "order_by inválido.": "Invalid order_by.",
+  "order_dir inválido.": "Invalid order_dir.",
+  "order_by e order_dir exigem page.": "order_by and order_dir require page.",
+  "Status — em andamento primeiro": "Status — in progress first",
+  "Status — encerrados primeiro": "Status — finished first"
 }
