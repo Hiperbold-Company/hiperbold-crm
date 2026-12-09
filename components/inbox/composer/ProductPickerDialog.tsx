@@ -155,7 +155,7 @@ export function ProductPickerDialog({
     (negocioVisivel.currency ?? "BRL").toUpperCase() === selecionado.moeda.toUpperCase();
 
   const novoValorCents =
-    selecionado && negocioVisivel && mesmaMoeda
+    selecionado && selecionado.preco_cents != null && negocioVisivel && mesmaMoeda
       ? calcularNovoValorNegocio(
           negocioVisivel.value_cents,
           selecionado.preco_cents,

@@ -8120,5 +8120,22 @@
   "tag": "个标签",
   "tags": "个标签",
   "Negócio em destaque": "重点商机",
-  "Acervo": "知识库"
+  "Acervo": "知识库",
+  "Customer 360 — busque, filtre e gerencie contatos.": "Customer 360 — 搜索、筛选和管理联系人。",
+  "Produto do catálogo": "目录产品",
+  "Consulte o preço e envie o produto direto no chat ou atualize o valor do negócio.": "查看价格并直接在聊天中发送产品，或更新商机金额。",
+  "Buscar produto": "搜索产品",
+  "Buscar por nome, código, marca ou categoria...": "按名称、编码、品牌或类别搜索...",
+  "Carregando produtos...": "正在加载产品...",
+  "Nenhum produto ativo encontrado.": "未找到有效产品。",
+  "Diminuir quantidade": "减少数量",
+  "Aumentar quantidade": "增加数量",
+  "Atualizar valor do negócio": "更新商机金额",
+  "Somar ao atual": "累加到当前金额",
+  "Substituir": "替换",
+  "Novo valor": "新金额",
+  "Inserir no campo": "插入输入框",
+  "Enviar no chat": "在聊天中发送",
+  "Unitário": "单价",
+  "Mensagem enviada, mas não foi possível atualizar o valor do negócio.": "消息已发送，但无法更新商机金额。"
 }
