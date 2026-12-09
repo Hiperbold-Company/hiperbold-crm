@@ -123,12 +123,13 @@ const LEAD = {
   owner_agent: null,
 } as unknown as Lead;
 
-function montarDossie(lead: Lead = LEAD, variante?: "painel" | "pagina") {
+// O dossiê deste fork é só o painel lateral: a variante "página inteira" do
+// oficial (#5760) não foi portada, e o caso que a media saiu junto.
+function montarDossie(lead: Lead = LEAD) {
   return render(
     <LeadDossier
       open
       onOpenChange={() => undefined}
-      variante={variante}
       lead={lead}
       pipelineId="funil-1"
       fieldDefs={[]}
@@ -181,13 +182,6 @@ describe("Anotações do cliente no topo do dossiê (#5713)", () => {
     expect(
       blocoDasAnotacoes().compareDocumentPosition(contato!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-  });
-
-  it("na página inteira o MESMO bloco também está no topo", () => {
-    estado.campos = { [CHAVE_DA_ANOTACAO]: "Prefere contato por WhatsApp." };
-    montarDossie(LEAD, "pagina");
-
-    expect(exigirDentroDoBloco("anotacao-do-cliente").textContent).toContain("por WhatsApp");
   });
 
   it("⭐ salvar usa o MESMO caminho do Inbox: manda a anotação e a anterior, e o servidor troca só ela", async () => {
