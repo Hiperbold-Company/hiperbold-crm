@@ -219,6 +219,8 @@ function adminFalso(estado: {
   conversa: unknown;
   audioEm?: string;
   novas?: Array<{ id: string }>;
+  /** `false` = o UPDATE condicionado a `resolvido_em` nulo não casa linha (outro fechou antes). */
+  casouNaAtualizacao?: boolean;
 }) {
   const escritas: Array<{ tabela: string; patch: Record<string, unknown> }> = [];
   const rpcs: Array<{ nome: string; args: Record<string, unknown> }> = [];
@@ -250,7 +252,11 @@ function adminFalso(estado: {
     rpcs,
     from(tabela: string) {
       if (tabela === "conversations") {
-        return construtor(tabela, () => ({ data: estado.conversa, error: null }));
+        return construtor(tabela, (chamadas) =>
+          estado.casouNaAtualizacao === false && chamadas.some(([m]) => m === "update")
+            ? { data: [], error: null }
+            : { data: estado.conversa, error: null },
+        );
       }
       // messages: três perguntas diferentes — resposta humana (`in sent_via`),
       // o áudio (`select created_at`) e as inbound mais novas (`select id` +
@@ -270,6 +276,25 @@ function adminFalso(estado: {
 }
 
 describe("reação do worker quando a transcrição fica pronta depois do teto", () => {
+  it("o segundo concorrente (UPDATE condicionado não casa) NÃO reenfileira", async () => {
+    const admin = adminFalso({
+      conversa: conversa({ metadata: marcaSemTexto() }),
+      novas: [],
+      casouNaAtualizacao: false,
+    });
+
+    const decisao = await reagirAConclusaoDeDerivacao(admin as never, {
+      organizationId: "org1",
+      conversationId: "conv1",
+      messageId: "msg1",
+      requestId: "req1",
+      agora: new Date("2026-11-02T15:24:04.000Z"),
+    });
+
+    expect(decisao).toEqual({ acao: "nada", porque: "ja_resolvido" });
+    expect(admin.rpcs).toHaveLength(0);
+  });
+
   it("reenfileira UM turno com o motivo do tardio e fecha a marca", async () => {
     const admin = adminFalso({
       conversa: conversa({ metadata: marcaSemTexto() }),
