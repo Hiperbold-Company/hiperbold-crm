@@ -38,7 +38,7 @@ function como(usuario: string, aal: "aal1" | "aal2", corpo: string): string {
   return saida.split("\n").pop() ?? "";
 }
 
-const buscar = `select coalesce(string_agg(message_id::text, ','), '') from public.fn_mensagens_da_busca('${ORG}'::uuid, '${TERMO}', 50);`;
+const buscar = `select coalesce(string_agg(message_id::text, ','), 'NENHUM') from public.fn_mensagens_da_busca('${ORG}'::uuid, '${TERMO}', 50);`;
 
 beforeAll(() => {
   sql(`
@@ -80,7 +80,7 @@ beforeAll(() => {
 
 describe("fn_mensagens_da_busca: a sessão aal1 de quem tem fator não recebe id nenhum", () => {
   it("admin com fator TOTP verificado, em aal1: vazio", () => {
-    expect(como(COM_FATOR, "aal1", buscar)).toBe("");
+    expect(como(COM_FATOR, "aal1", buscar)).toBe("NENHUM");
   });
 
   it("CONTROLE POSITIVO: o mesmo admin, em aal2, recebe a mensagem", () => {
