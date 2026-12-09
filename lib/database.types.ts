@@ -3033,6 +3033,7 @@ export type Database = {
           error: string | null;
           event_id: string | null;
           id: string;
+          last_seen_at: string | null;
           organization_id: string;
           rule_id: string;
           status: string;
@@ -3045,6 +3046,7 @@ export type Database = {
           error?: string | null;
           event_id?: string | null;
           id?: string;
+          last_seen_at?: string | null;
           organization_id: string;
           rule_id: string;
           status: string;
@@ -3056,6 +3058,7 @@ export type Database = {
           error?: string | null;
           event_id?: string | null;
           id?: string;
+          last_seen_at?: string | null;
           organization_id?: string;
           rule_id?: string;
           status?: string;

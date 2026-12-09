@@ -1,4 +1,6 @@
-import { serviceForEvent } from "@/lib/atendimento/origem";
+import { fronteiraDoEnrollment } from "@/lib/followup/fronteira-do-enrollment";
+import { lerContatosComInscricaoViva } from "@/lib/followup/inscricao-viva";
+import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
 /**
  * Gatilho de ETAPA DO FUNIL (`trigger_config.kind='stage_change'`) — o
  * follow-up passa a nascer sozinho quando o negócio entra numa etapa escolhida.
@@ -60,6 +62,18 @@ import {
 /** O evento que este produtor consome. Constante porque o handler e os testes
  *  precisam do MESMO literal — duas cópias divergiriam no primeiro ajuste. */
 export const EVENTO_DE_ETAPA = "lead.stage_changed";
+
+/**
+ * O NASCIMENTO do negócio (oficial #5503/#5501). Quando a campanha de Prospecção,
+ * a importação (marcada) ou o webhook de entrada criam o card JÁ na etapa
+ * gatilho, não há movimento — só `lead.created`, com o `stage_id` no payload.
+ * Nascer na etapa é entrar nela, e este motor escuta os dois fatos. Só a linha
+ * `entity_kind='crm_lead'` conta (a do trigger legado não tem proveniência).
+ */
+export const EVENTO_DE_NASCIMENTO = "lead.created";
+
+/** Os dois fatos que significam "o negócio entrou nesta etapa". */
+export const EVENTOS_DO_GATILHO_DE_ETAPA: readonly string[] = [EVENTO_DE_ETAPA, EVENTO_DE_NASCIMENTO];
 
 /** Um pointer ativo armado por etapa, já com a etapa que ele espera. */
 export interface PointerDeEtapa {
@@ -124,7 +138,7 @@ export interface GatilhoEtapaDb {
      */
     next_eval_at?: string;
     agent_id: string | null;
-  }): Promise<{ inserted: boolean; id: string | null; reason?: "stale_origin" }>;
+  }): Promise<{ inserted: boolean; id: string | null; reason?: "stale_origin" | "sem_canal" }>;
   /** A linha de proveniência na timeline do enrollment. */
   insereEventoDoEnrollment(evento: {
     organization_id: string;
@@ -144,10 +158,17 @@ export interface GatilhoEtapaSummary {
   enrolled: number;
   skipped_existing: number;
   skipped_stale_origin?: number;
+  /** Organização sem número conectado para abrir o atendimento (#5501). Contado, nunca calado. */
+  sem_canal?: number;
   /** Negócio entrou na etapa mas não tem contato — não há a quem escrever. Contado, nunca calado. */
   sem_contato: number;
   /** Tarefa 7, fase F4: evento consumido sem enrollment porque a organização está em modo leitura. */
   modo_leitura: number;
+  /**
+   * O card NASCEU já na etapa, mas nasceu de importação de planilha (#5501): 400
+   * linhas não podem virar 400 mensagens proativas. Contado, nunca calado.
+   */
+  vindos_de_planilha: number;
 }
 
 export interface GatilhoEtapaDeps {
@@ -178,6 +199,7 @@ function vazio(): GatilhoEtapaSummary {
     skipped_existing: 0,
     sem_contato: 0,
     modo_leitura: 0,
+    vindos_de_planilha: 0,
   };
 }
 
@@ -190,9 +212,15 @@ export async function aplicaGatilhoDeEtapa(
   row: EventRow,
 ): Promise<GatilhoEtapaSummary> {
   const summary = vazio();
-  if (row.event_type !== EVENTO_DE_ETAPA) return summary;
+  const nascimento = row.event_type === EVENTO_DE_NASCIMENTO;
+  if (row.event_type !== EVENTO_DE_ETAPA && !nascimento) return summary;
+  // O trigger legado do banco também grava `lead.created`, mas com
+  // `entity_kind='lead'`: só a linha da feature ('crm_lead') descreve o nascimento.
+  if (nascimento && row.entity_kind !== "crm_lead") return summary;
 
-  const etapaDestino = textoOuNulo(row.payload.to_stage_id);
+  // No movimento a etapa de destino é `to_stage_id`; no nascimento é a etapa em
+  // que o card já nasceu (`stage_id` do payload).
+  const etapaDestino = textoOuNulo(nascimento ? row.payload.stage_id : row.payload.to_stage_id);
   const negocioId = textoOuNulo(row.entity_id);
   // Sem etapa de destino ou sem negócio o evento não descreve o fato que este
   // gatilho espera. `matched:false` faz o dispatcher registrar 'skipped' — o
@@ -208,6 +236,14 @@ export async function aplicaGatilhoDeEtapa(
   // etapa não tem fluxo armado, e uma ida ao banco por card arrastado seria
   // custo puro.
   if (armados.length === 0) return summary;
+
+  // Importação de planilha não inscreve (#5501): o card nasceu na etapa, mas o
+  // disparo em massa é o que a doutrina anti-banimento existe para impedir. Mesmo
+  // corte de `gatilho-lead.ts`, pela mesma marca no evento.
+  if (nascimento && row.metadata?.via === ORIGEM_DA_PLANILHA) {
+    summary.vindos_de_planilha = armados.length;
+    return summary;
+  }
 
   // Tarefa 7, decisão 8 da fase F4: organização em modo leitura não abre
   // enrollment nenhum aqui (o evento é CONSUMIDO, matched:true, sem retry),
@@ -263,6 +299,7 @@ export async function aplicaGatilhoDeEtapa(
     });
     if (!inserted) {
       if (reason === "stale_origin") summary.skipped_stale_origin = (summary.skipped_stale_origin ?? 0) + 1;
+      else if (reason === "sem_canal") summary.sem_canal = (summary.sem_canal ?? 0) + 1;
       else summary.skipped_existing++;
       continue;
     }
@@ -352,8 +389,21 @@ export function createSupabaseGatilhoEtapaDb(admin: SupabaseClient): GatilhoEtap
 
     async insereEnrollment(input) {
       const { service_origin: _origin, event_id, ...values } = input;
-      const boundary = event_id ? await serviceForEvent(admin, input.organization_id, event_id, input.contact_id) : null;
-      if (!boundary) return { inserted: false, id: null, reason: "stale_origin" };
+      // Doc 478: abrir o atendimento só para inscrever. Com um follow-up vivo o
+      // índice `idx_followup_enrollments_one_live` recusaria o INSERT DEPOIS de
+      // `fn_service_begin` já ter reaberto a conversa encerrada — conversa aberta
+      // e nada inscrito. Pergunta antes; o 23505 abaixo segue cobrindo a corrida.
+      const vivos = await lerContatosComInscricaoViva(admin, input.organization_id, [input.contact_id]);
+      if (vivos.size > 0) return { inserted: false, id: null };
+      // #5501: a fronteira do evento quando ela serve; senão o atendimento é
+      // ABERTO aqui — a mesma régua da inscrição manual (`enroll.ts`). Sem
+      // número conectado não há por onde escrever: conta `sem_canal`, não cala.
+      const boundary = await fronteiraDoEnrollment(admin, {
+        organization_id: input.organization_id,
+        contact_id: input.contact_id,
+        event_id,
+      });
+      if (!boundary) return { inserted: false, id: null, reason: "sem_canal" };
       // O `.select("id")` não é enfeite: sem o id não há linha de proveniência,
       // e o enrollment apareceria na fila sem dizer de onde veio.
       const { data, error } = await admin
