@@ -19349,7 +19349,7 @@ export const DICIONARIO: Traducoes = {
   },
   "Nenhuma tag nesta organização ainda. Elas aparecem aqui conforme os agentes, o Chat e o funil usarem.":
     {
-      es: "Aún no hay ninguna tag en esta organización. Aparecen aquí a medida que los agentes, el Inbox y el embudo las usen.",
+      es: "Aún no hay ninguna tag en esta organización. Aparecen aquí a medida que los agentes, el Chat y el embudo las usen.",
     },
   "Tags da organização e onde são usadas": {
     es: "Tags de la organización y dónde se usan",
