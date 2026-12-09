@@ -97,7 +97,7 @@ const entrada = {
   agent_id: null,
 };
 
-describe("inscrição do gatilho de etapa — a fila nasce com ou sem fronteira do evento (#5501)", () => {
+describe("inscrição do gatilho de etapa — só a fronteira do evento (revisão do lote 1)", () => {
   it("origem do evento SERVE: inscreve com a fronteira do evento e não abre atendimento novo", async () => {
     const admin = adminFalso({ origem: { data: fronteira(CONVERSA_DO_EVENTO), error: null } });
     const db = createSupabaseGatilhoEtapaDb(admin as never);
@@ -110,24 +110,42 @@ describe("inscrição do gatilho de etapa — a fila nasce com ou sem fronteira 
     expect(admin.inseridos[0]).toMatchObject({ conversation_id: CONVERSA_DO_EVENTO });
   });
 
-  it("origem do evento NÃO serve (snapshot obsoleto): abre o atendimento e inscreve assim mesmo", async () => {
+  it.each([
+    ["etapa", createSupabaseGatilhoEtapaDb],
+    ["negócio criado", createSupabaseGatilhoLeadDb],
+  ] as const)("gatilho de %s: origem do evento NÃO serve ⇒ stale_origin, sem abrir atendimento nem inserir", async (_nome, cria) => {
+    for (const code of ["40001", "PT409"]) {
+      const admin = adminFalso({
+        origem: { data: null, error: { code, message: "service_stale" } },
+        abertura: { data: fronteira(CONVERSA_NOVA), error: null },
+      });
+      const db = cria(admin as never);
+
+      const r = await db.insereEnrollment(entrada);
+
+      expect(r).toEqual({ inserted: false, id: null, reason: "stale_origin" });
+      expect(admin.chamadas).toEqual(["fn_service_event_origin"]);
+      expect(admin.inseridos).toEqual([]);
+    }
+  });
+
+  it("evento sem id: stale_origin, nunca abre atendimento", async () => {
     const admin = adminFalso({
-      origem: { data: null, error: { code: "40001", message: "service_stale" } },
+      origem: { data: fronteira(CONVERSA_DO_EVENTO), error: null },
       abertura: { data: fronteira(CONVERSA_NOVA), error: null },
     });
     const db = createSupabaseGatilhoEtapaDb(admin as never);
 
-    const r = await db.insereEnrollment(entrada);
+    const r = await db.insereEnrollment({ ...entrada, event_id: undefined });
 
-    expect(r).toEqual({ inserted: true, id: "enrollment-1" });
-    expect(admin.chamadas).toEqual(["fn_service_event_origin", "fn_service_begin"]);
-    expect(admin.inseridos[0]).toMatchObject({ conversation_id: CONVERSA_NOVA });
+    expect(r).toEqual({ inserted: false, id: null, reason: "stale_origin" });
+    expect(admin.chamadas).not.toContain("fn_service_begin");
+    expect(admin.inseridos).toEqual([]);
   });
 
   it("sem número conectado: recusa com motivo próprio, sem vazar a exceção do banco", async () => {
     const admin = adminFalso({
-      origem: { data: null, error: { code: "40001", message: "service_stale" } },
-      abertura: { data: null, error: { code: "P0002", message: "service_channel_not_found" } },
+      origem: { data: null, error: { code: "P0002", message: "service_channel_not_found" } },
     });
     const db = createSupabaseGatilhoEtapaDb(admin as never);
 
@@ -161,20 +179,6 @@ describe("inscrição do gatilho de etapa — a fila nasce com ou sem fronteira 
       ["in", "status", [...STATUS_VIVOS]],
       ["in", "contact_id", [CONTATO]],
     ]);
-  });
-
-  it("gatilho de negócio criado: origem que não serve abre o atendimento e inscreve, como o de etapa", async () => {
-    const admin = adminFalso({
-      origem: { data: null, error: { code: "40001", message: "service_stale" } },
-      abertura: { data: fronteira(CONVERSA_NOVA), error: null },
-    });
-    const db = createSupabaseGatilhoLeadDb(admin as never);
-
-    const r = await db.insereEnrollment(entrada);
-
-    expect(r).toEqual({ inserted: true, id: "enrollment-1" });
-    expect(admin.chamadas).toEqual(["fn_service_event_origin", "fn_service_begin"]);
-    expect(admin.inseridos[0]).toMatchObject({ conversation_id: CONVERSA_NOVA });
   });
 });
 

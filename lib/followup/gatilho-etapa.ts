@@ -411,15 +411,16 @@ export function createSupabaseGatilhoEtapaDb(admin: SupabaseClient): GatilhoEtap
       // e nada inscrito. Pergunta antes; o 23505 abaixo segue cobrindo a corrida.
       const vivos = await lerContatosComInscricaoViva(admin, input.organization_id, [input.contact_id]);
       if (vivos.size > 0) return { inserted: false, id: null };
-      // #5501: a fronteira do evento quando ela serve; senão o atendimento é
-      // ABERTO aqui — a mesma régua da inscrição manual (`enroll.ts`). Sem
-      // número conectado não há por onde escrever: conta `sem_canal`, não cala.
-      const boundary = await fronteiraDoEnrollment(admin, {
+      // Só a fronteira do EVENTO (revisão do lote 1): origem velha recusa com
+      // `stale_origin` — o handler avisa na Central — e nunca reabre a conversa
+      // encerrada nem manda proativo dias depois. Sem número: `sem_canal`.
+      const fronteira = await fronteiraDoEnrollment(admin, {
         organization_id: input.organization_id,
         contact_id: input.contact_id,
         event_id,
       });
-      if (!boundary) return { inserted: false, id: null, reason: "sem_canal" };
+      if ("recusa" in fronteira) return { inserted: false, id: null, reason: fronteira.recusa };
+      const boundary = fronteira.boundary;
       // O `.select("id")` não é enfeite: sem o id não há linha de proveniência,
       // e o enrollment apareceria na fila sem dizer de onde veio.
       const { data, error } = await admin
