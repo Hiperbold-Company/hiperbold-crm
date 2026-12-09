@@ -27,7 +27,9 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  *     gerencia a empresa, como o catálogo de produtos.
  *  3. teto do CORPO (50 MB + envelope) — antes de materializar bytes.
  *  4. campos de texto e a lista de agentes — 422 antes de qualquer I/O.
- *  5. tipo e tamanho pela régua única — 415/413 ANTES do upload.
+ *  5. tipo e tamanho pela régua única — 415/413 ANTES do upload; PDF e
+ *     imagem conferidos pelos BYTES (`tipoPeloConteudo`), e documento fora da
+ *     allowlist (HTML, XML…) recusado em vez de virar "arquivo genérico".
  *  6. **agentes conferidos contra o banco** — um id de outra empresa geraria
  *     linha inerte (o trigger da 9222 recusaria com `check_violation`, que
  *     chegaria como 500 sem nome).
@@ -54,6 +56,8 @@ import { requireRole } from "@/lib/auth/require-role";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
+import { tipoPeloConteudo } from "@/lib/mcp/tools/midia";
+import { kindFromMime } from "@/lib/messaging/media/upload-validation";
 import {
   BUCKET_DOS_MATERIAIS,
   TAMANHO_MAXIMO_DO_MATERIAL,
@@ -185,6 +189,18 @@ export async function POST(req: NextRequest): Promise<Response> {
     });
   }
 
+  // A régua devolve `document` para um MIME declarado que ela não nomeia
+  // (`text/html`, `application/xml`…). Material não aceita "arquivo genérico":
+  // só o documento que a allowlist conhece — a mesma que o bucket repete.
+  if (tipo.type === "document" && kindFromMime(tipo.mime) !== "document") {
+    return fail(
+      "unsupported_media_type",
+      t("Este tipo de arquivo não é aceito como material. Suba em PDF, planilha, apresentação, imagem PNG/JPEG ou vídeo MP4."),
+      415,
+      { requestId, details: { content_type_declarado: escolhido.type || null, extensao } },
+    );
+  }
+
   const tamanho = tamanhoDoMaterialAceito(tipo.type, escolhido.size);
   if (!tamanho.ok) {
     return fail(
@@ -200,6 +216,30 @@ export async function POST(req: NextRequest): Promise<Response> {
       },
     );
   }
+
+  // PDF e imagem: o tipo sai dos BYTES (assinatura no byte zero), nunca do
+  // `file.type` nem da extensão, que o cliente escolhe. Declarado e real têm de
+  // concordar — um HTML ou SVG declarado como PNG/PDF é recusado, e um PDF/PNG/
+  // JPEG declarado como outra coisa também. Só PNG e JPEG são reconhecidos como
+  // imagem (a mesma régua do upload do MCP e da foto do contato).
+  const bytes = new Uint8Array(await escolhido.arrayBuffer());
+  const tipoReal = tipoPeloConteudo(bytes);
+  const mimeDeclarado = tipo.mime === "image/jpg" ? "image/jpeg" : tipo.mime;
+  const exigeConteudo = mimeDeclarado === "application/pdf" || mimeDeclarado.startsWith("image/");
+  if ((exigeConteudo || tipoReal !== null) && tipoReal !== mimeDeclarado) {
+    return fail(
+      "unsupported_media_type",
+      t("O conteúdo do arquivo não confere com o tipo dele. Material em PDF ou imagem precisa ser um PDF, PNG ou JPEG de verdade."),
+      415,
+      {
+        requestId,
+        details: { content_type_declarado: escolhido.type || null, extensao },
+      },
+    );
+  }
+
+  // O que se grava é o tipo dos bytes quando ele foi reconhecido.
+  const mimeFinal = tipoReal ?? tipo.mime;
 
   const admin = createAdminClient();
 
@@ -231,10 +271,9 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
   }
 
-  const bytes = new Uint8Array(await escolhido.arrayBuffer());
   const { error: erroUpload } = await admin.storage
     .from(BUCKET_DOS_MATERIAIS)
-    .upload(caminho, bytes, { contentType: tipo.mime, upsert: false });
+    .upload(caminho, bytes, { contentType: mimeFinal, upsert: false });
   if (erroUpload) {
     logger.error("[materiais] upload falhou", { detalhe: erroUpload.message, requestId });
     return fail("internal_error", t("Falha ao guardar o arquivo do material."), 500, { requestId });
@@ -246,7 +285,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       organization_id: orgId,
       nome: nomeLido.data,
       storage_path: caminho,
-      mime: tipo.mime,
+      mime: mimeFinal,
       tamanho: escolhido.size,
       quando_enviar: quandoLido.data,
     })
@@ -307,7 +346,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     requestId,
     ip: ipDoCliente(req.headers),
     userAgent: req.headers.get("user-agent") ?? null,
-    metadata: { mime: tipo.mime, tamanho: escolhido.size, agentes: agentes.length },
+    metadata: { mime: mimeFinal, tamanho: escolhido.size, agentes: agentes.length },
   });
 
   return ok({ ...(gravado as Record<string, unknown>), agentes }, { status: 201, requestId });

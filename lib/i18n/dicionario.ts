@@ -27192,6 +27192,12 @@ export const DICIONARIO: Traducoes = {
   "Um dos agentes escolhidos não é desta empresa. Recarregue a página e escolha de novo.": {
     es: "Uno de los agentes elegidos no es de esta empresa. Recarga la página y elige de nuevo.",
   },
+  "Este tipo de arquivo não é aceito como material. Suba em PDF, planilha, apresentação, imagem PNG/JPEG ou vídeo MP4.": {
+    es: "Este tipo de archivo no se acepta como material. Súbelo en PDF, hoja de cálculo, presentación, imagen PNG/JPEG o video MP4.",
+  },
+  "O conteúdo do arquivo não confere com o tipo dele. Material em PDF ou imagem precisa ser um PDF, PNG ou JPEG de verdade.": {
+    es: "El contenido del archivo no coincide con su tipo. Un material en PDF o imagen tiene que ser un PDF, PNG o JPEG de verdad.",
+  },
   "Falha ao guardar o arquivo do material.": {
     es: "No se pudo guardar el archivo del material.",
   },

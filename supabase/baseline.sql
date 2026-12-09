@@ -122140,8 +122140,6 @@ values (
     'text/plain',
     'text/csv',
     'application/zip',
-    'application/xml',
-    'text/xml',
     'video/mp4',
     'video/3gpp',
     'video/quicktime'

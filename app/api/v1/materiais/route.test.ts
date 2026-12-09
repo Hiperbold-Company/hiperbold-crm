@@ -330,3 +330,85 @@ describe("POST /api/v1/materiais", () => {
     expect(uploads).toEqual([]);
   });
 });
+
+describe("POST /api/v1/materiais — o tipo de PDF e imagem sai dos BYTES (auditoria do lote 2)", () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]);
+
+  async function enviar(arquivo: { nome: string; tipo: string; bytes: Uint8Array }) {
+    return POST(await requisicao({ nome: "Catálogo", arquivo }));
+  }
+
+  it("PDF de verdade passa e grava application/pdf", async () => {
+    const res = await enviar({ nome: "catalogo.pdf", tipo: "application/pdf", bytes: TEXTO.encode("%PDF-1.7\n") });
+    expect(res.status).toBe(201);
+    expect(uploads).toEqual([expect.objectContaining({ contentType: "application/pdf" })]);
+    expect(linhas[0]?.mime).toBe("application/pdf");
+  });
+
+  it("JPEG de verdade passa, e image/jpg declarado grava image/jpeg", async () => {
+    const res = await enviar({ nome: "foto.jpg", tipo: "image/jpg", bytes: JPEG });
+    expect(res.status).toBe(201);
+    expect(linhas[0]?.mime).toBe("image/jpeg");
+  });
+
+  it("HTML declarado como PDF → 415, nada sobe", async () => {
+    const res = await enviar({
+      nome: "catalogo.pdf",
+      tipo: "application/pdf",
+      bytes: TEXTO.encode("<html><script>alert(1)</script></html>"),
+    });
+    expect(res.status).toBe(415);
+    expect(uploads).toEqual([]);
+    expect(linhas).toEqual([]);
+  });
+
+  it("SVG declarado como PNG → 415, nada sobe", async () => {
+    const res = await enviar({
+      nome: "logo.png",
+      tipo: "image/png",
+      bytes: TEXTO.encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
+    });
+    expect(res.status).toBe(415);
+    expect(uploads).toEqual([]);
+  });
+
+  it("SVG declarado como SVG → 415 (imagem só PNG ou JPEG pelos bytes)", async () => {
+    const res = await enviar({
+      nome: "logo.svg",
+      tipo: "image/svg+xml",
+      bytes: TEXTO.encode("<svg></svg>"),
+    });
+    expect(res.status).toBe(415);
+    expect(uploads).toEqual([]);
+  });
+
+  it("PNG declarado como PDF → 415 (declarado e real têm de concordar)", async () => {
+    const res = await enviar({ nome: "catalogo.pdf", tipo: "application/pdf", bytes: PNG });
+    expect(res.status).toBe(415);
+    expect(uploads).toEqual([]);
+  });
+
+  it("PDF declarado como planilha → 415", async () => {
+    const res = await enviar({
+      nome: "tabela.xlsx",
+      tipo: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      bytes: TEXTO.encode("%PDF-1.7\n"),
+    });
+    expect(res.status).toBe(415);
+    expect(uploads).toEqual([]);
+  });
+
+  it("XML e HTML declarados → 415 antes do upload (não viram 'arquivo genérico')", async () => {
+    for (const [nome, tipo] of [
+      ["dados.xml", "application/xml"],
+      ["dados.xml", "text/xml"],
+      ["pagina.html", "text/html"],
+    ] as const) {
+      uploads = [];
+      const res = await enviar({ nome, tipo, bytes: TEXTO.encode("<?xml version='1.0'?><a/>") });
+      expect(res.status, tipo).toBe(415);
+      expect(uploads, tipo).toEqual([]);
+    }
+  });
+});

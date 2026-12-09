@@ -1,10 +1,10 @@
--- manifest: Arquivos para enviar (oficial 9222 + 9356 + 9647, #4129/#5326): tabelas crm_materiais e crm_materiais_do_agente com RLS de leitura por organização e escrita só pelo servidor, e o bucket privado crm-materiais (documento, imagem, XML e vídeo até 16 MB) — o arquivo pronto da empresa que a IA envia na conversa
+-- manifest: Arquivos para enviar (oficial 9222 + 9356 + 9647, #4129/#5326): tabelas crm_materiais e crm_materiais_do_agente com RLS de leitura por organização e escrita só pelo servidor, e o bucket privado crm-materiais (documento, imagem e vídeo até 16 MB; XML fora, porque o navegador o renderiza como documento ativo) — o arquivo pronto da empresa que a IA envia na conversa
 --
 -- Porte do oficial juntando três migrations num estado final idempotente:
 --  - 9222 (#4129): as duas tabelas, o trigger que impede ligar agente e material de
 --    organizações diferentes (security definer, agora com pg_temp no search_path),
 --    RLS só de SELECT para membros e o bucket privado sem policy em storage.objects;
---  - 9356: XML no bucket;
+--  - 9356: XML no bucket — NÃO portado: `application/xml` e `text/xml` o navegador renderiza como documento ativo (auditoria do lote 2);
 --  - 9647 (#5326): vídeo MP4/3GP/MOV no bucket e o CHECK de 16 MB para vídeo.
 -- O envio pelo agente (send_message com material_id, #4129) NÃO entra neste porte:
 -- só o cadastro (tela e rota POST /api/v1/materiais).
@@ -187,8 +187,6 @@ values (
     'text/plain',
     'text/csv',
     'application/zip',
-    'application/xml',
-    'text/xml',
     'video/mp4',
     'video/3gpp',
     'video/quicktime'
