@@ -49,6 +49,8 @@ export const FERRAMENTAS_COM_DONO: ReadonlySet<string> = new Set([
   "crm_move_lead_stage",
   "crm_retomar_lead",
   "crm_send_whatsapp_message",
+  // Grava o arquivo na pasta de UMA conversa, que tem dono — mesma régua do envio.
+  "crm_upload_conversation_media",
   "crm_start_conversation_and_send",
   "crm_list_at_risk_leads",
   "crm_get_pipeline_forecast",
