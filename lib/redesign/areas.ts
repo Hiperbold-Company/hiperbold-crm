@@ -39,7 +39,7 @@ export type IdDeArea =
   | "automacoes"
   | "conexoes";
 
-/** Um grupo de uma coluna lateral (IA: Montar/Ensinar/Acompanhar; Configurações: Você/Empresa/Integrações). */
+/** Um grupo de uma coluna lateral (IA: Montar/Ensinar/Acompanhar; Configurações: Sua empresa/Conexões e IA/Comercial/Sua conta). */
 export interface GrupoDaColuna {
   rotulo: string;
   abas: readonly string[];
@@ -185,92 +185,97 @@ export function gruposDaIA<T extends ComHref>(
 
 /**
  * Os destinos de uma coluna lateral, por grupo e na ordem declarada. Grupo
- * vazio some. Com `restoNoUltimo`, destino recebido que nenhum grupo declara
- * entra no fim do ÚLTIMO grupo, na ordem em que chegou — porta nova do
- * catálogo nunca fica sem lugar na coluna.
+ * vazio some, e destino que nenhum grupo declara não entra.
  */
 export function agruparNaColuna<T extends ComHref>(
   grupos: readonly GrupoDaColuna[],
   visiveis: ReadonlyArray<T>,
-  { restoNoUltimo = false }: { restoNoUltimo?: boolean } = {},
 ): Array<{ rotulo: string; itens: T[] }> {
   const saida = grupos.map((g) => ({ rotulo: g.rotulo, itens: visiveisNaOrdem(g.abas, visiveis) }));
-  const ultimo = saida[saida.length - 1];
-  if (restoNoUltimo && ultimo) {
-    const declarados = new Set(grupos.flatMap((g) => g.abas));
-    ultimo.itens.push(...visiveis.filter((d) => !declarados.has(d.href)));
-  }
   return saida.filter((g) => g.itens.length > 0);
 }
 
 /**
- * A COLUNA DE CONFIGURAÇÕES (v49): Você / Empresa / Integrações.
+ * CONFIGURAÇÕES NO v2: Sua empresa / Conexões e IA / Comercial / Sua conta
+ * (decisão do Filipe, 08/12/2026). Uma lista só, lida pelo hub (`/app/settings`)
+ * e pela coluna de Configurações — os dois mostram a mesma coisa.
  *
- * Só organiza: a lista é dos hrefs do grupo de Configurações do catálogo, e o
- * que entra é o que o chamador já filtrou pelo papel. A cerca de
- * `tests/unit/redesign-onda5-configuracoes.test.tsx` cobra que todo href daqui
- * existe no catálogo.
+ * Só organiza: o que entra é o que o chamador já filtrou por papel, módulo,
+ * capacidade e função oculta. Declarado aqui VENCE a área: Conexões e Webhooks
+ * (área `conexoes`, fora do menu) e Aviso de agendamento (aba da Agenda) ficam
+ * em Configurações e abrem a área deles. As funções ocultas (Conversões, Meta
+ * Ads, SIP, Extensões, Contas e recebimentos) seguem declaradas para religar
+ * continuar sendo apagar uma linha em `FUNCOES_OCULTAS`.
+ *
+ * O visual antigo NÃO lê esta lista: ele segue `section`/`configuracoes` do
+ * catálogo, por `hubSections`. Cerca: `tests/unit/redesign-onda5-configuracoes.test.tsx`.
  */
 export const GRUPOS_DAS_CONFIGURACOES: readonly GrupoDaColuna[] = [
   {
-    rotulo: "Você",
+    rotulo: "Sua empresa",
     abas: [
-      "/app/settings/profile",
-      "/app/settings/security",
-      "/app/settings/notifications",
-      "/app/settings/aplicativo",
-      "/app/ajuda",
-    ],
-  },
-  {
-    rotulo: "Empresa",
-    abas: [
+      "/app/settings/plano",
       "/app/settings/tenant",
       "/app/team",
-      "/app/settings/atendimento",
-      "/app/settings/marca",
-      "/app/settings/metas",
-      "/app/settings/tags",
-      "/app/settings/plano",
       "/app/lgpd/requests",
       "/app/settings/recursos",
-      "/app/settings/tenant/proposals/modelos",
-      "/app/settings/tenant/proposals",
-      "/app/settings/tenant/financeiro",
-      "/app/settings/campos-personalizados",
-      "/app/settings/motivos-de-perda",
-      "/app/settings/automacoes",
-      "/app/settings/cadencias",
+      "/app/settings/aplicativo",
+      "/app/settings/marca",
     ],
   },
   {
-    rotulo: "Integrações",
+    rotulo: "Conexões e IA",
     abas: [
+      "/app/connections",
+      "/app/settings/api-tokens",
+      "/app/settings/servidor-mcp-externo",
+      "/app/ai/credentials",
+      "/app/settings/automacoes",
+      "/app/webhooks",
+      "/app/integracao-dados",
       "/app/settings/conversoes",
       "/app/settings/meta-ads",
-      "/app/settings/api-tokens",
-      "/app/ai/credentials",
       "/app/settings/voip-trunk",
-      "/app/settings/servidor-mcp-externo",
       "/app/extensions",
-      "/app/integracao-dados",
     ],
+  },
+  {
+    rotulo: "Comercial",
+    abas: [
+      "/app/settings/atendimento",
+      "/app/settings/tenant/proposals/modelos",
+      "/app/settings/tenant/proposals",
+      "/app/agenda/avisos",
+      "/app/settings/metas",
+      "/app/settings/tags",
+      "/app/settings/campos-personalizados",
+      "/app/settings/motivos-de-perda",
+      "/app/settings/cadencias",
+      "/app/settings/tenant/financeiro",
+    ],
+  },
+  {
+    rotulo: "Sua conta",
+    abas: ["/app/settings/profile", "/app/settings/security", "/app/settings/notifications"],
   },
 ];
 
 /**
- * Os grupos da coluna de Configurações a partir dos destinos visíveis DO
- * GRUPO de Configurações. O destino que já é aba de uma área do v49 (Tipos e
- * Aviso de agendamento são da Agenda) fica na área dele: na coluna, o clique
- * levaria a outra área e a coluna sumiria debaixo do dedo.
+ * O que é do grupo de Configurações no catálogo e o v2 tira dela, com o motivo.
+ * Cada um tem outra porta no v2 ou não tem tela a abrir — a cerca cobra.
+ */
+export const FORA_DAS_CONFIGURACOES_NO_V2: Readonly<Record<string, string>> = {
+  "/app/ajuda": "redireciona para a Central de Ajuda externa; cada tela tem o link de ajuda dela",
+  "/app/settings/tenant/agenda": "aba Tipos da área Agenda",
+};
+
+/**
+ * Os grupos de Configurações do v2 (hub e coluna) a partir dos destinos
+ * VISÍVEIS, de qualquer grupo do catálogo: só entra o que a lista declara, na
+ * ordem dela. Grupo vazio some (o atendente não vê seção sem porta).
  */
 export function gruposDasConfiguracoes<T extends ComHref>(
-  daConfiguracao: ReadonlyArray<T>,
+  visiveis: ReadonlyArray<T>,
 ): Array<{ rotulo: string; itens: T[] }> {
-  const deArea = new Set(AREAS_DO_V49.flatMap((a) => a.abas));
-  return agruparNaColuna(
-    GRUPOS_DAS_CONFIGURACOES,
-    daConfiguracao.filter((d) => !deArea.has(d.href)),
-    { restoNoUltimo: true },
-  );
+  return agruparNaColuna(GRUPOS_DAS_CONFIGURACOES, visiveis);
 }

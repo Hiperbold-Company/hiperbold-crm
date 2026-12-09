@@ -716,7 +716,7 @@ export const NAV_CATALOG = [
     // `group: "organizacao"` é o que tira a tela do hub de IA; sem sidebar.
     label: "Usar minha própria chave de IA (avançado)",
     description:
-      "Para quem quer usar outro modelo (Grok, Claude, Gemini…) com a própria conta do OpenRouter. O consumo nessa chave não desconta dos tokens do plano.",
+      "Para quem quer usar a própria conta de um provedor de IA (Anthropic, OpenAI, Google, OpenRouter e outros). O consumo nessa chave não desconta dos tokens do plano.",
     icon: "Key",
     group: "organizacao",
     section: "Sua empresa",
@@ -940,7 +940,7 @@ export const NAV_CATALOG = [
   },
   {
     href: "/app/webhooks",
-    label: "Webhooks e regras antigas",
+    label: "Webhooks e regras",
     description:
       "Regras que agem sozinhas, entrada de leads de sites e formulários, e o registro do que chegou e do que rodou.",
     termos: ["automação", "automações", "automatização", "webhook", "webhooks", "log", "logs", "registro", "histórico"],
@@ -1195,7 +1195,7 @@ export const NAV_CATALOG = [
     href: "/app/settings/tags",
     label: "Tags",
     description:
-      "O vocabulário de etiquetas da empresa: onde cada uma é usada e como renomear, juntar ou excluir.",
+      "O vocabulário de tags da empresa: onde cada uma é usada e como renomear, juntar ou excluir.",
     icon: "Tag",
     group: "organizacao",
     section: "Sua empresa",

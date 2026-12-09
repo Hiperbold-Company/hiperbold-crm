@@ -60,7 +60,7 @@ function renderEditor(tags: string[] = []) {
 
 const campo = () => screen.getByLabelText("Adicionar tag ao contato");
 const caixa = (tag: string) => screen.queryByRole("checkbox", { name: tag });
-const opcaoDeCriar = () => screen.queryByRole("button", { name: /^Criar etiqueta/ });
+const opcaoDeCriar = () => screen.queryByRole("button", { name: /^Criar tag/ });
 
 describe("ContactTagsEditor — cor (Hiperbold: a cor vem do cadastro)", () => {
   beforeEach(() => {
@@ -85,14 +85,14 @@ describe("ContactTagsEditor — cor (Hiperbold: a cor vem do cadastro)", () => {
     const ponto = container.querySelector('[data-ponto-da-etiqueta="vip"]') as HTMLElement | null;
     expect(ponto).not.toBeNull();
     expect((ponto!.getAttribute("style") ?? "").replace(/\s/g, "")).toMatch(/rgb\(0,145,255\)|#0091ff/i);
-    expect(screen.queryByRole("button", { name: /Cor da etiqueta/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Cor da tag/ })).toBeNull();
   });
 
   it("para papel agent o gatilho de cor não existe", () => {
     papel = "agent";
     vocabularioRef.current = semGrupo("vip");
     renderEditor();
-    expect(screen.queryByRole("button", { name: /Cor da etiqueta/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Cor da tag/ })).not.toBeInTheDocument();
   });
 });
 

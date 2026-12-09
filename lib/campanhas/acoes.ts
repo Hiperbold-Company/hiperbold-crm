@@ -787,7 +787,7 @@ export async function testarParaMimAcao(
     return {
       ok: false,
       codigo: "perfil_sem_whatsapp",
-      mensagem: "Seu WhatsApp não está cadastrado. Um administrador cadastra em IA › Avisos.",
+      mensagem: "Seu WhatsApp não está cadastrado. Um administrador cadastra em Agente de IA › Aviso no WhatsApp.",
       status: 422,
     };
   }

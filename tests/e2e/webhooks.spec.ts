@@ -132,18 +132,18 @@ test.describe("webhooks & automações — fluxo completo", () => {
     let pipelineId: string | undefined;
 
     try {
-      // --- Step 1: login como manager; "Webhooks e regras antigas" mora em Configurações › Canais
+      // --- Step 1: login como manager; "Webhooks e regras" mora em Configurações › Canais
       // (o sidebar só tem o essencial desde 15/10/2026) ---
       await login(page, creds.users.manager!.email);
       await page.getByRole("link", { name: "Configurações" }).click();
       await page.waitForURL(/\/app\/settings$/);
-      await expect(page.getByRole("link", { name: /^Webhooks e regras antigas/ })).toBeVisible();
-      await page.getByRole("link", { name: /^Webhooks e regras antigas/ }).click();
+      await expect(page.getByRole("link", { name: /^Webhooks e regras/ })).toBeVisible();
+      await page.getByRole("link", { name: /^Webhooks e regras/ }).click();
       await page.waitForURL(/\/app\/webhooks/);
 
       // --- Step 2: a tela abre em "Regras antigas" (a aba de destaque); a ordem das
       // abas é Regras antigas, Receber dados, Leads recebidos, Registro de atividade ---
-      await expect(page.getByRole("heading", { name: "Webhooks e regras antigas", level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Webhooks e regras", level: 1 })).toBeVisible();
       await expect(page.getByRole("tab", { name: "Regras antigas" })).toHaveAttribute(
         "data-state",
         "active",
@@ -366,12 +366,12 @@ test.describe("webhooks & automações — fluxo completo", () => {
       );
       await expect(leadCard).toHaveAttribute("title", new RegExp(`Tags:.*${TAG}`));
 
-      // --- Step 9: AGENT não vê "Webhooks e regras antigas" e é redirecionado ---
+      // --- Step 9: AGENT não vê "Webhooks e regras" e é redirecionado ---
       const agentContext = await browser.newContext();
       const agentPage = await agentContext.newPage();
       try {
         await login(agentPage, creds.users.agent!.email);
-        await expect(agentPage.getByRole("link", { name: "Webhooks e regras antigas" })).toHaveCount(0);
+        await expect(agentPage.getByRole("link", { name: "Webhooks e regras" })).toHaveCount(0);
         await agentPage.goto(`${APP_URL}/app/webhooks`);
         await agentPage.waitForURL(/\/app\/inbox/);
         expect(agentPage.url()).toMatch(/\/app\/inbox/);

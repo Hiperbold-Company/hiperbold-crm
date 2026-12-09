@@ -288,7 +288,7 @@ describe("criação com imagem: cria, sobe e liga — nessa ordem", () => {
     fireEvent.change(screen.getByLabelText("Nome da campanha"), { target: { value: "Promo" } });
     fireEvent.change(screen.getByLabelText("Enviar pelo número"), { target: { value: CANAL } });
     fireEvent.change(screen.getByLabelText("Texto da mensagem"), { target: { value: "Oi {{nome}}" } });
-    fireEvent.change(screen.getByLabelText("Com alguma destas etiquetas"), { target: { value: "vip" } });
+    fireEvent.change(screen.getByLabelText("Com alguma destas tags"), { target: { value: "vip" } });
     await act(async () => {
       fireEvent.change(screen.getByLabelText(/Escolher imagem/i, { selector: "input" }), {
         target: { files: [jpg()] },
@@ -480,7 +480,7 @@ describe("revisão 2.10.2", () => {
     fireEvent.change(screen.getByLabelText("Nome da campanha"), { target: { value: "Promo" } });
     fireEvent.change(screen.getByLabelText("Enviar pelo número"), { target: { value: CANAL } });
     fireEvent.change(screen.getByLabelText("Texto da mensagem"), { target: { value: "Oi" } });
-    fireEvent.change(screen.getByLabelText("Com alguma destas etiquetas"), { target: { value: "vip" } });
+    fireEvent.change(screen.getByLabelText("Com alguma destas tags"), { target: { value: "vip" } });
     const botao = screen.getByRole("button", { name: "Salvar rascunho" });
     fireEvent.click(botao);
     fireEvent.click(botao);

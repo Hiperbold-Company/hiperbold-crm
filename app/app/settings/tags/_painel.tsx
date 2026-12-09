@@ -104,14 +104,14 @@ export const CHAVES_COM_NOME_DE_ETIQUETA = [
 ] as const;
 
 const DESTINO_INEXISTENTE =
-  "Essa etiqueta não existe. Juntar só leva para uma etiqueta que já existe; para dar um nome novo, use Renomear.";
+  "Essa tag não existe. Juntar só leva para uma tag que já existe; para dar um nome novo, use Renomear.";
 
 /** Cada recusa do servidor vira uma frase que diz O QUE FAZER. */
 const ERRO_EM_PORTUGUES: Record<string, string> = {
-  validation_failed: "Confira a etiqueta, o novo nome e a cor.",
-  forbidden: "Só um gerente ou administrador da organização pode mudar as etiquetas.",
+  validation_failed: "Confira a tag, o novo nome e a cor.",
+  forbidden: "Só um gerente ou administrador da organização pode mudar as tags.",
   unauthenticated: "Sua sessão expirou. Entre de novo.",
-  mfa_required: "Confirme o segundo fator para mudar as etiquetas.",
+  mfa_required: "Confirme o segundo fator para mudar as tags.",
   forbidden_tenant: "Você não está em nenhuma organização ativa.",
   destino_inexistente: DESTINO_INEXISTENTE,
 };
@@ -235,7 +235,7 @@ export function PainelDeTags({
       // tela.
       invalidarCoresDasEtiquetas(queryClient);
       if (acao === "definir_cor") {
-        toast.success(t("Cor da etiqueta atualizada."));
+        toast.success(t("Cor da tag atualizada."));
         setAlvo(null);
         router.refresh();
         return;
@@ -258,7 +258,7 @@ export function PainelDeTags({
         // ela fez ALGO A MAIS do que o botão prometia, e isso não pode sair
         // com o mesmo tom de um renome normal.
         toast.warning(
-          `${t("Etiqueta juntada em")} ${destino} — ${t("as duas etiquetas viraram uma só.")}`,
+          `${t("Tag juntada em")} ${destino} — ${t("as duas tags viraram uma só.")}`,
         );
         setAlvo(null);
         router.refresh();
@@ -270,8 +270,8 @@ export function PainelDeTags({
       // não acusa (ele só registra literal sem substituição).
       toast.success(
         acao === "excluir"
-          ? `${t("Etiqueta removida de")} ${alterados} ${t("registro(s).")}`
-          : `${t("Etiqueta atualizada em")} ${alterados} ${t("registro(s) e em")} ${Number(dados.regras ?? 0)} ${t("regra(s) de agente.")}`,
+          ? `${t("Tag removida de")} ${alterados} ${t("registro(s).")}`
+          : `${t("Tag atualizada em")} ${alterados} ${t("registro(s) e em")} ${Number(dados.regras ?? 0)} ${t("regra(s) de agente.")}`,
       );
       setAlvo(null);
       router.refresh();
@@ -292,7 +292,7 @@ export function PainelDeTags({
     return (
       <Card className="p-6 text-sm text-muted-foreground">
         {t(
-          "Nenhuma etiqueta nesta organização ainda. Elas aparecem aqui conforme os agentes, o Inbox e o funil usarem.",
+          "Nenhuma tag nesta organização ainda. Elas aparecem aqui conforme os agentes, o Inbox e o funil usarem.",
         )}
       </Card>
     );
@@ -307,10 +307,10 @@ export function PainelDeTags({
             assim não couber, em vez de cortar. */}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <caption className="sr-only">{t("Etiquetas da organização e onde são usadas")}</caption>
+            <caption className="sr-only">{t("Tags da organização e onde são usadas")}</caption>
             <thead className="bg-muted/50 text-left">
               <tr>
-                <th className="p-3 font-medium">{t("Etiqueta")}</th>
+                <th className="p-3 font-medium">{t("Tag")}</th>
                 <th className="p-3 font-medium">{t("Contatos")}</th>
                 {ligado ? null : (
                   <>
@@ -426,7 +426,7 @@ export function PainelDeTags({
         {!paginado && tags.length >= TETO_DA_LISTA && (
           <p className="border-t border-border/60 p-3 text-sm text-muted-foreground">
             {t(
-              "Mostrando as 500 primeiras etiquetas em ordem alfabética. Se a que você procura não está aqui, arrume primeiro as que aparecem.",
+              "Mostrando as 500 primeiras tags em ordem alfabética. Se a que você procura não está aqui, arrume primeiro as que aparecem.",
             )}
           </p>
         )}
@@ -444,7 +444,7 @@ export function PainelDeTags({
             )}
             {acao === "juntar" && (
               <>
-                {t("Juntar")} <strong>{alvo.tag}</strong> {t("em outra etiqueta existente:")}
+                {t("Juntar")} <strong>{alvo.tag}</strong> {t("em outra tag existente:")}
               </>
             )}
             {acao === "excluir" && (
@@ -467,17 +467,17 @@ export function PainelDeTags({
               <p className="rounded-md border border-warning/30 bg-warning-bg p-3 text-sm">
                 {t("Atenção:")} {alvo.em_regras}{" "}
                 {t(
-                  "regra(s) de agente continuam escrevendo esta etiqueta. Excluir aqui não apaga a regra — o agente vai recriar a etiqueta no próximo atendimento.",
+                  "regra(s) de agente continuam escrevendo esta tag. Excluir aqui não apaga a regra — o agente vai recriar a tag no próximo atendimento.",
                 )}
               </p>
             )
           ) : acao === "juntar" ? (
             <div className="flex flex-col gap-2">
-              <Label htmlFor="destino-da-juncao">{t("Etiqueta de destino")}</Label>
+              <Label htmlFor="destino-da-juncao">{t("Tag de destino")}</Label>
               {paginado ? <>
                 <Input id="destino-da-juncao" list="destinos-da-juncao" value={destino}
                   onChange={e=>setDestino(e.target.value)} maxLength={60}
-                  placeholder={t("Digite o nome exato da etiqueta de destino")}/>
+                  placeholder={t("Digite o nome exato da tag de destino")}/>
                 <datalist id="destinos-da-juncao">{destinos.map(linha=><option key={linha.tag} value={linha.tag}/>)}</datalist>
                 {destinoDaJuncaoInexistente && (
                   <p role="alert" className="rounded-md border border-warning/30 bg-warning-bg p-3 text-sm">
@@ -491,7 +491,7 @@ export function PainelDeTags({
                 value={destino}
                 onChange={(evento) => setDestino(evento.target.value)}
               >
-                <option value="">{t("Escolha a etiqueta que fica")}</option>
+                <option value="">{t("Escolha a tag que fica")}</option>
                 {destinos.map((linha) => (
                   <option key={linha.tag} value={linha.tag}>
                     {linha.tag}
@@ -501,7 +501,7 @@ export function PainelDeTags({
             </div>
           ) : acao === "definir_cor" ? (
             <div className="flex flex-col gap-3">
-              <Label>{t("Cor da etiqueta")}</Label>
+              <Label>{t("Cor da tag")}</Label>
               <div className="flex flex-wrap items-center gap-2">
                 {PALETA_DE_ETIQUETAS.map((tom) => (
                   <button
@@ -560,7 +560,7 @@ export function PainelDeTags({
                 // aviso de `excluir` abaixo: a frase diz o que vai acontecer.
                 <p className="rounded-md border border-warning/30 bg-warning-bg p-3 text-sm">
                   {t(
-                    "Este nome já existe no vocabulário — confirmar vai juntar as duas etiquetas numa só.",
+                    "Este nome já existe no vocabulário — confirmar vai juntar as duas tags numa só.",
                   )}
                 </p>
               )}

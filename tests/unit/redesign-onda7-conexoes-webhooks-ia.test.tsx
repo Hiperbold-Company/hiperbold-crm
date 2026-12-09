@@ -1,5 +1,5 @@
 /**
- * ONDA 7 (C) — Conexões, Webhooks e regras antigas, e os restos da onda B nas telas de IA.
+ * ONDA 7 (C) — Conexões, Webhooks e regras, e os restos da onda B nas telas de IA.
  *
  *   Conexões:  banner de alerta, etiqueta colorida, "Reconectar" nos cartões que pararam,
  *              título + busca + "Criar conexão" na mesma faixa. Desligada, DOM de antes.
@@ -174,7 +174,7 @@ describe("Conexões — tela", () => {
   });
 });
 
-describe("Webhooks e regras antigas — lista única", () => {
+describe("Webhooks e regras — lista única", () => {
   it("faixa 'Tela antiga', busca, chips com contagem e tabela única; abas em 'Ver em detalhe'", async () => {
     const { container } = render(comQuery(<ListaUnicaDeWebhooks detalhe={<p data-testid="abas">abas antigas</p>} />), { wrapper: ligado });
     expect(screen.getByText("Tela antiga. Para regras novas, use Automações.")).toBeTruthy();

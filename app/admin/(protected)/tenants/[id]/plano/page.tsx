@@ -19,8 +19,11 @@ import { livroCaixaDoCiclo } from "@/lib/billing/tokens/livro-caixa-do-ciclo";
 import { painelDeMargem } from "@/lib/billing/tokens/margem";
 import { saldoDaOrganizacao } from "@/lib/billing/tokens/saldo-da-organizacao";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { provedorDaOrganizacao } from "@/lib/billing/stripe/db-supabase";
+import { cobrancaDoSeletor } from "@/lib/billing/planos/preco-no-seletor";
+import { PERFIS_DO_PAIS } from "@/lib/legal/perfil-do-pais";
 
-import { TenantPlanoClient, type AdicionalAtivo, type PlanoAtivo } from "./_client";
+import { TenantPlanoClient, type AdicionalAtivo, type CobrancaDaEmpresa, type PlanoAtivo } from "./_client";
 
 interface TenantPlanoPageProps {
   params: Promise<{ id: string }>;
@@ -80,6 +83,7 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
     pacotesAtivosRes,
     organizacaoRes,
     asaas,
+    provedorRes,
   ] = await Promise.all([
     planoDaOrganizacao(admin, id, log),
     // Os limites CRUS do plano CONTRATADO (coluna "do plano" da tabela),
@@ -102,7 +106,7 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
     // vigor de cada `code` (índice único parcial na migration 0904).
     admin
       .from("billing_plans")
-      .select("code, name, version, price_monthly_cents, for_sale")
+      .select("code, name, version, price_monthly_cents, price_monthly_usd_cents, for_sale")
       .eq("active", true)
       .order("price_monthly_cents", { ascending: true }),
     // A carteira de tokens de IA (fase F2-B, tarefa 7): saldo primeiro,
@@ -136,6 +140,17 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
     // Fase F5, Tarefa 18: cliente, assinatura, pedidos e pagamentos com
     // origem do Asaas para esta organização (lib/billing/asaas/leitura.ts).
     asaasDaOrganizacao(admin, id, log),
+    // Em que moeda esta empresa é cobrada: o MESMO provedor que a compra e o
+    // checkout usam (contrato vivo primeiro, país depois). Lança no erro de
+    // leitura; aqui a tela degrada para o preço em real, sem a linha da moeda.
+    provedorDaOrganizacao(admin, id).catch((err: unknown) => {
+      log.error("alarme_planos_leitura", {
+        organization_id: id,
+        etapa: "provedor_da_organizacao",
+        error: (err instanceof Error ? err.message : String(err)).slice(0, 300),
+      });
+      return null;
+    }),
   ]);
 
   const cicloDoSaldo =
@@ -257,6 +272,13 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
     ? null
     : ((organizacaoRes.data as { status: string } | null)?.status ?? null);
 
+  const cobranca: CobrancaDaEmpresa | null = provedorRes
+    ? (() => {
+        const c = cobrancaDoSeletor(provedorRes.pais, provedorRes.contrato);
+        return { provedor: c.provedor, motivo: c.motivo, nomeDoPais: PERFIS_DO_PAIS[c.pais]?.nome ?? c.pais };
+      })()
+    : null;
+
   return (
     <TenantPlanoClient
       organizationId={id}
@@ -284,6 +306,7 @@ export default async function TenantPlanoPage({ params }: TenantPlanoPageProps) 
       leituraDosAdicionaisFalhou={leituraDosAdicionaisFalhou}
       organizacaoStatus={organizacaoStatus}
       asaas={asaas}
+      cobranca={cobranca}
     />
   );
 }

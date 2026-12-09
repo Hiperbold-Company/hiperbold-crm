@@ -124,7 +124,7 @@ export function ListaUnicaDeWebhooks({ detalhe }: { detalhe: React.ReactNode }) 
           </Link>
         </div>
       }
-      rotulo={t("Webhooks e regras antigas")}
+      rotulo={t("Webhooks e regras")}
       descricao={t(
         "Regras que agem sozinhas, entrada de leads de sites e formulários, e o registro do que chegou e do que rodou.",
       )}

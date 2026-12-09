@@ -226,7 +226,7 @@ export function CamposDeEtiquetas({ campos, setCampos }: PropsDosCampos) {
   return (
     <>
       <div className="space-y-2">
-        <Label htmlFor="com-tags">{t("Com alguma destas etiquetas")}</Label>
+        <Label htmlFor="com-tags">{t("Com alguma destas tags")}</Label>
         <Input
           id="com-tags"
           value={campos.comAlgumaTag}
@@ -235,7 +235,7 @@ export function CamposDeEtiquetas({ campos, setCampos }: PropsDosCampos) {
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="sem-tags">{t("Sem nenhuma destas etiquetas")}</Label>
+        <Label htmlFor="sem-tags">{t("Sem nenhuma destas tags")}</Label>
         <Input
           id="sem-tags"
           value={campos.semTags}

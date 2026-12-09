@@ -16,7 +16,7 @@ import { ListaUnicaDeWebhooks } from "./_components/ListaUnicaDeWebhooks";
 import { redesignNaRequisicao } from "@/lib/redesign/chave";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Webhooks e regras antigas" };
+export const metadata: Metadata = { title: "Webhooks e regras" };
 
 export default async function WebhooksPage({
   searchParams,
@@ -68,7 +68,7 @@ export default async function WebhooksPage({
     <div className="flex h-full flex-col gap-6 p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">
-          {traduzir("Webhooks e regras antigas", idioma)}
+          {traduzir("Webhooks e regras", idioma)}
         </h1>
         <p className="text-sm text-muted-foreground">
           {traduzir(

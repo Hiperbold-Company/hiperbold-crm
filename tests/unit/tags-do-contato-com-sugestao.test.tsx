@@ -129,7 +129,7 @@ describe("ContactTagsEditor — a lista de etiquetas da empresa", () => {
   it("a lista com rolagem: altura máxima e rolagem vertical", async () => {
     monta([]);
     const lista = (await screen.findByRole("checkbox", { name: "Google Ads" }, espera)).closest(
-      '[role="group"][aria-label="Etiquetas da empresa"]',
+      '[role="group"][aria-label="Tags da empresa"]',
     )!;
     expect(lista.className).toMatch(/max-h-/);
     expect(lista.className).toMatch(/overflow-y-auto/);
@@ -146,7 +146,7 @@ describe("ContactTagsEditor — busca e criação", () => {
     expect(screen.getAllByRole("checkbox").map((c) => c.closest("label")?.textContent)).toEqual(["Indicação"]);
     expect(screen.queryByText("Situação do paciente")).toBeNull();
     // Existe: não oferece criar.
-    expect(screen.queryByRole("button", { name: /Criar etiqueta/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Criar tag/ })).toBeNull();
   });
 
   it("texto que não existe oferece criar, e criar grava a tag normalizada", async () => {
@@ -154,8 +154,8 @@ describe("ContactTagsEditor — busca e criação", () => {
     await screen.findByRole("checkbox", { name: "Google Ads" }, espera);
 
     await userEvent.type(screen.getByLabelText("Adicionar tag ao contato"), "Retorno 2026");
-    expect(screen.getByText("Nenhuma etiqueta encontrada.")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Criar etiqueta “Retorno 2026”" }));
+    expect(screen.getByText("Nenhuma tag encontrada.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Criar tag “Retorno 2026”" }));
 
     expect(mutate).toHaveBeenCalledWith({ tags: ["vip", "retorno 2026"] });
   });
@@ -173,14 +173,14 @@ describe("ContactTagsEditor — busca e criação", () => {
     await userEvent.type(screen.getByLabelText("Adicionar tag ao contato"), "vip{Enter}");
     expect(mutate).not.toHaveBeenCalled();
     // E a variante também não é oferecida como "nova": ela já existe (marcada).
-    expect(screen.queryByRole("button", { name: /Criar etiqueta/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Criar tag/ })).toBeNull();
   });
 
   it("digitar a etiqueta do vocabulário em outra caixa ou sem acento não a oferece como nova; Enter marca a existente", async () => {
     monta([]);
     await screen.findByRole("checkbox", { name: "Google Ads" }, espera);
     await userEvent.type(screen.getByLabelText("Adicionar tag ao contato"), "indicacao");
-    expect(screen.queryByRole("button", { name: /Criar etiqueta/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Criar tag/ })).toBeNull();
     await userEvent.keyboard("{Enter}");
     // Grava a chave da etiqueta CADASTRADA ("indicação"), não a digitada.
     expect(mutate).toHaveBeenCalledWith({ tags: ["indicação"] });
@@ -200,12 +200,12 @@ describe("ContactTagsEditor — limite e estados", () => {
     expect(mutate).toHaveBeenCalledWith({ tags: vinte.slice(1) });
 
     await userEvent.type(screen.getByLabelText("Adicionar tag ao contato"), "outra");
-    expect((screen.getByRole("button", { name: /Criar etiqueta/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Criar tag/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("empresa sem vocabulário: avisa e deixa criar digitando", async () => {
     monta([], []);
-    expect(await screen.findByText(/ainda não tem etiquetas/, {}, espera)).toBeTruthy();
+    expect(await screen.findByText(/ainda não tem tags/, {}, espera)).toBeTruthy();
     await userEvent.type(screen.getByLabelText("Adicionar tag ao contato"), "primeira{Enter}");
     expect(mutate).toHaveBeenCalledWith({ tags: ["primeira"] });
   });
@@ -219,7 +219,7 @@ describe("ContactTagsEditor — limite e estados", () => {
       </QueryClientProvider>,
     );
     const alerta = await screen.findByRole("alert", {}, espera);
-    expect(within(alerta).getByText(/Não foi possível carregar as etiquetas/)).toBeTruthy();
+    expect(within(alerta).getByText(/Não foi possível carregar as tags/)).toBeTruthy();
     await userEvent.click(screen.getByRole("checkbox", { name: "vip" }));
     expect(mutate).toHaveBeenCalledWith({ tags: [] });
   });

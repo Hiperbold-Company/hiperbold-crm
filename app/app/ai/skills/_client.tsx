@@ -226,7 +226,7 @@ function AvisoDaVersaoNova({ skill }: { skill: InstalledSkill }) {
             (skill.comparativo.tags_adicionadas.length > 0 ||
               skill.comparativo.tags_removidas.length > 0) && (
               <span>
-                • {t("Etiquetas de ativação")}:{" "}
+                • {t("Tags de ativação")}:{" "}
                 {skill.comparativo.tags_adicionadas.length > 0 && (
                   <span className="text-accent">+{skill.comparativo.tags_adicionadas.join(", ")}</span>
                 )}

@@ -98,12 +98,12 @@ export function PassoPublico({
       return modo === "etapa"
         ? t("os critérios por etapa do funil")
         : modo === "etiquetas" && temAlgoNoModo(campos, "etiquetas")
-          ? t("os critérios por etiquetas")
+          ? t("os critérios por tags")
           : t("os critérios de público desta campanha");
     }
     if (!temAlgoNoModo(campos, modo)) return null;
     return modo === "etiquetas"
-      ? t("os critérios por etiquetas")
+      ? t("os critérios por tags")
       : modo === "etapa"
         ? t("os critérios por etapa do funil")
         : t("os contatos escolhidos");
@@ -135,7 +135,7 @@ export function PassoPublico({
         onChange={pedirTroca}
         disabled={travado}
         opcoes={[
-          { valor: "etiquetas", rotulo: t("Por etiquetas") },
+          { valor: "etiquetas", rotulo: t("Por tags") },
           { valor: "etapa", rotulo: t("Por etapa do funil") },
           { valor: "lista", rotulo: t("Uma lista que eu escolho") },
         ]}
@@ -143,7 +143,7 @@ export function PassoPublico({
       {limpou && (
         <p role="status" className="text-sm text-muted-foreground">
           {limpou === "etiquetas"
-            ? t("Os critérios por etiquetas foram limpos.")
+            ? t("Os critérios por tags foram limpos.")
             : limpou === "etapa"
               ? t("Os critérios por etapa do funil foram limpos.")
               : t("Os contatos escolhidos foram limpos.")}

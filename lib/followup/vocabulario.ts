@@ -101,7 +101,7 @@ export interface CampoDeCondicao {
 
 export const CAMPOS_DA_CONDICAO: Record<CampoDaCondicao, CampoDeCondicao> = {
   lead_stage: { rotulo: "Etapa do funil", tipoDeValor: "etapa" },
-  tag: { rotulo: "Etiqueta do contato", tipoDeValor: "etiqueta" },
+  tag: { rotulo: "Tag do contato", tipoDeValor: "etiqueta" },
   steps_taken: { rotulo: "Passos já dados no fluxo", tipoDeValor: "numero" },
   last_outcome: { rotulo: "Desfecho do passo anterior", tipoDeValor: "texto" },
   // O VALOR desta regra é um PRAZO EM DIAS, não uma data: a data mora no campo
@@ -255,43 +255,43 @@ const COMPARADORES: Record<CampoDaCondicao, Record<OperadorDaCondicao, Comparado
   tag: {
     // O par que dá nome à regra deste módulo: no motor, `tag` é lista.
     eq: {
-      rotulo: "tem a etiqueta",
-      frase: (v) => `O contato tem a etiqueta ${aspas(v)}`,
+      rotulo: "tem a tag",
+      frase: (v) => `O contato tem a tag ${aspas(v)}`,
       oferecido: true,
     },
     neq: {
-      rotulo: "não tem a etiqueta",
-      frase: (v) => `O contato não tem a etiqueta ${aspas(v)}`,
+      rotulo: "não tem a tag",
+      frase: (v) => `O contato não tem a tag ${aspas(v)}`,
       oferecido: true,
     },
     contains: {
       // Mesmo resultado que `eq` (o motor testa pertinência nos dois): descreve
       // o que está salvo, mas não repete a opção no seletor.
-      rotulo: "tem a etiqueta",
-      frase: (v) => `O contato tem a etiqueta ${aspas(v)}`,
+      rotulo: "tem a tag",
+      frase: (v) => `O contato tem a tag ${aspas(v)}`,
       oferecido: false,
     },
     gte: {
       rotulo: "é pelo menos",
-      frase: (v) => `A etiqueta do contato é pelo menos ${aspas(v)}`,
+      frase: (v) => `A tag do contato é pelo menos ${aspas(v)}`,
       oferecido: false,
       aviso: AVISO_SO_NUMERO,
     },
     lte: {
       rotulo: "é no máximo",
-      frase: (v) => `A etiqueta do contato é no máximo ${aspas(v)}`,
+      frase: (v) => `A tag do contato é no máximo ${aspas(v)}`,
       oferecido: false,
       aviso: AVISO_SO_NUMERO,
     },
     passou_ha: {
       rotulo: "já passou há",
-      frase: () => "A etiqueta do contato — regra de data aplicada a campo que não é data",
+      frase: () => "A tag do contato — regra de data aplicada a campo que não é data",
       oferecido: false,
       aviso: AVISO_SO_DATA,
     },
     falta_para: {
       rotulo: "falta",
-      frase: () => "A etiqueta do contato — regra de data aplicada a campo que não é data",
+      frase: () => "A tag do contato — regra de data aplicada a campo que não é data",
       oferecido: false,
       aviso: AVISO_SO_DATA,
     },

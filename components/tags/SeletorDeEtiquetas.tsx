@@ -137,7 +137,7 @@ export function SeletorDeEtiquetas({
           className="flex w-full items-center gap-1 rounded-sm border border-dashed border-border px-2 py-1 text-left text-xs hover:bg-muted disabled:opacity-50"
         >
           <Plus size={12} weight="regular" aria-hidden />
-          {t("Criar etiqueta")} “{draft.trim()}”
+          {t("Criar tag")} “{draft.trim()}”
         </button>
       )}
 
@@ -147,25 +147,25 @@ export function SeletorDeEtiquetas({
         </p>
       )}
 
-      {isLoading && <p className="text-xs text-muted-foreground">{t("Carregando etiquetas…")}</p>}
+      {isLoading && <p className="text-xs text-muted-foreground">{t("Carregando tags…")}</p>}
       {isError && (
         <p role="alert" className="text-xs text-destructive">
-          {t("Não foi possível carregar as etiquetas da empresa.")}
+          {t("Não foi possível carregar as tags da empresa.")}
         </p>
       )}
       {vazio && !isError && (
         <p className="text-xs text-muted-foreground">
-          {t("Esta empresa ainda não tem etiquetas. Digite acima para criar a primeira.")}
+          {t("Esta empresa ainda não tem tags. Digite acima para criar a primeira.")}
         </p>
       )}
       {!isLoading && opcoes.length > 0 && grupos.length === 0 && (
-        <p className="text-xs text-muted-foreground">{t("Nenhuma etiqueta encontrada.")}</p>
+        <p className="text-xs text-muted-foreground">{t("Nenhuma tag encontrada.")}</p>
       )}
 
       {grupos.length > 0 && (
         <div
           role="group"
-          aria-label={t("Etiquetas da empresa")}
+          aria-label={t("Tags da empresa")}
           className="max-h-56 space-y-2 overflow-y-auto pr-1"
         >
           {grupos.map(({ grupo, opcoes: doGrupo }, i) => {

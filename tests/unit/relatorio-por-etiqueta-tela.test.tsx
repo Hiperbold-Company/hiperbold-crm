@@ -92,7 +92,7 @@ describe("relatório por etiqueta na tela", () => {
 
     // As DUAS abas existem no menu da tela — a nova não é um link solto.
     expect(screen.getByRole("tab", { name: "Atividades" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Por etiqueta" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Por tag" })).toBeTruthy();
 
     await screen.findByTestId("tabela-por-etiqueta");
 
@@ -134,7 +134,7 @@ describe("relatório por etiqueta na tela", () => {
     });
     montar();
 
-    expect(await screen.findByText("Nenhuma conversa com etiqueta neste período")).toBeTruthy();
+    expect(await screen.findByText("Nenhuma conversa com tag neste período")).toBeTruthy();
     expect(screen.queryByTestId("tabela-por-etiqueta")).toBeNull();
   });
 
@@ -148,7 +148,7 @@ describe("relatório por etiqueta na tela", () => {
     });
     montar();
 
-    expect(await screen.findByText("Nenhuma etiqueta em uso")).toBeTruthy();
+    expect(await screen.findByText("Nenhuma tag em uso")).toBeTruthy();
   });
 
   it("corte da rota avisa que os NÚMEROS contam só as conversas mais recentes", async () => {

@@ -114,7 +114,7 @@ test.describe("Relatórios › Por etiqueta, pela tela (#1891)", () => {
 
     // ── O relatório: a linha da etiqueta, com os números exatos. ───────────
     await page.goto("/app/activities?aba=etiquetas");
-    await expect(page.getByRole("tab", { name: "Por etiqueta" })).toHaveAttribute(
+    await expect(page.getByRole("tab", { name: "Por tag" })).toHaveAttribute(
       "aria-selected",
       "true",
     );

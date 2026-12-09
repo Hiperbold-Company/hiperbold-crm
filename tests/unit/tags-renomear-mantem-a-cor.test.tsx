@@ -171,7 +171,7 @@ describe("renomear/juntar/excluir relê todo cache que guarda o nome da etiqueta
       fireEvent.change(screen.getByLabelText("Novo nome"), { target: { value: "obra-nova" } });
     }
     if (botao === "Juntar") {
-      fireEvent.change(screen.getByLabelText("Etiqueta de destino"), { target: { value: "casa" } });
+      fireEvent.change(screen.getByLabelText("Tag de destino"), { target: { value: "casa" } });
     }
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
@@ -194,7 +194,7 @@ describe("renomear/juntar/excluir relê todo cache que guarda o nome da etiqueta
 describe("gatilho da cor no editor", () => {
   it("é 28x28 no desktop (o `lg:h-8` do size=sm não sobrevive) e 44x44 abaixo de `lg`, como o toque pede", () => {
     render(<SeletorDeCorDaEtiqueta cor={null} onChange={() => {}} />);
-    const classes = screen.getByRole("button", { name: "Cor da etiqueta" }).className.split(/\s+/);
+    const classes = screen.getByRole("button", { name: "Cor da tag" }).className.split(/\s+/);
     expect(classes).toContain("lg:h-7");
     expect(classes).toContain("lg:w-7");
     expect(classes).not.toContain("lg:h-8");
@@ -205,7 +205,7 @@ describe("gatilho da cor no editor", () => {
 
 describe("o aviso de junção antes do clique (#2801)", () => {
   const AVISO =
-    "Este nome já existe no vocabulário — confirmar vai juntar as duas etiquetas numa só.";
+    "Este nome já existe no vocabulário — confirmar vai juntar as duas tags numa só.";
   const VIP: LinhaDeVocabulario = { ...OBRA, tag: "vip", cor: null };
 
   it("mudar só a caixa da própria etiqueta NÃO avisa junção; o nome de OUTRA avisa", () => {

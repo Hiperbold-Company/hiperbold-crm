@@ -133,7 +133,7 @@ describe("aba Atividade: o motivo de parada chega em português, com o detalhe t
       corrida([{ type: "add_tag", status: "skipped", detail: { reason: "no_tags" } }], "partial"),
     );
 
-    expect(tela).toContain("Esta ação não tem nenhuma etiqueta escolhida");
+    expect(tela).toContain("Esta ação não tem nenhuma tag escolhida");
     expect(tela).not.toMatch(CODIGO_CRU);
   });
 

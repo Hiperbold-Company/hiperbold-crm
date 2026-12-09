@@ -1613,6 +1613,12 @@ export async function sendMessageHandler(
         await assertMeetingDeliverySupabase(supabase, ctx.meetingDelivery);
         if (ctx.serviceBoundary) await assertServiceBoundarySupabase(supabase, ctx.serviceBoundary);
       }
+      // A resposta aprovada nunca traz opções: o worker dela
+      // (`lib/agent-engine/agent/approved-reply.ts`) manda só `body` ao canal, e
+      // `send-message.ts` ainda confere `policy.body === input.body`. Por isso
+      // este caminho não aplica a correção de `opcoesComoTexto` que
+      // `marcarEnviada` aplica abaixo — `opcoesComoTexto` é sempre falso aqui.
+      // Se um dia a resposta aprovada levar `interactive`, a correção entra aqui.
       if (ctx.approvedReply) {
         message=await recordApprovedReplyReceiptSupabase(supabase,ctx.approvedReply,message.id,externalId,
           externalId?(adapter.echoExternalIds?.({externalId,recipient:chatId})??[externalId]):[]) as unknown as Message;

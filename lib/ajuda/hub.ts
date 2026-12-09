@@ -64,7 +64,7 @@ export const BLOCOS_DE_AJUDA: readonly BlocoDeAjuda[] = [
       {
         texto: "Cadastrar quem fala com você",
         href: "/app/contacts",
-        detalhe: "O histórico da pessoa, as etiquetas e o consentimento dela.",
+        detalhe: "O histórico da pessoa, as tags e o consentimento dela.",
       },
       {
         texto: "Conectar um canal",

@@ -115,7 +115,7 @@ describe("criação pelo número oficial", () => {
     render(<NovaCampanha />);
     fireEvent.change(screen.getByLabelText("Nome da campanha"), { target: { value: "Promo" } });
     fireEvent.change(screen.getByLabelText("Enviar pelo número"), { target: { value: CANAL } });
-    fireEvent.change(screen.getByLabelText("Com alguma destas etiquetas"), { target: { value: "vip" } });
+    fireEvent.change(screen.getByLabelText("Com alguma destas tags"), { target: { value: "vip" } });
     expect(screen.queryByLabelText("Texto da mensagem")).not.toBeInTheDocument();
 
     const mensagem = screen.getByTestId("secao-mensagem");

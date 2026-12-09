@@ -65,7 +65,7 @@ describe("ConversationTagsEditor — cor na criação (#2718)", () => {
   it("com cor: anexa E grava definir_cor com o nome canônico", async () => {
     const user = userEvent.setup();
     renderEditor();
-    await user.click(screen.getByRole("button", { name: "Cor da etiqueta" }));
+    await user.click(screen.getByRole("button", { name: "Cor da tag" }));
     await user.click(screen.getByRole("button", { name: "Roxo" }));
     await user.type(screen.getByLabelText("Adicionar tag à conversa"), "VIP");
     await user.click(screen.getByRole("button", { name: "Adicionar tag" }));
@@ -82,7 +82,7 @@ describe("ConversationTagsEditor — cor na criação (#2718)", () => {
     papel = "agent";
     renderEditor();
     expect(
-      screen.queryByRole("button", { name: "Cor da etiqueta" }),
+      screen.queryByRole("button", { name: "Cor da tag" }),
     ).not.toBeInTheDocument();
   });
 });

@@ -667,8 +667,8 @@ export function InboxFilters({ value, onChange }: Props) {
                       // Escape continua subindo e fecha o menu.
                       if (e.key.length === 1) e.stopPropagation();
                     }}
-                    placeholder={t("Buscar etiqueta")}
-                    aria-label={t("Buscar etiqueta")}
+                    placeholder={t("Buscar tag")}
+                    aria-label={t("Buscar tag")}
                     className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs shadow-none focus-visible:border-border"
                   />
                 </div>
@@ -729,7 +729,7 @@ export function InboxFilters({ value, onChange }: Props) {
                       seletor nem deveria estar desenhando. */}
                 {termoDaEtiqueta !== "" && opcoesVisiveis.length === 0 && (
                   <p className="px-2 py-1.5 text-xs text-text-subtle">
-                    {t("Nenhuma etiqueta com esse texto")}
+                    {t("Nenhuma tag com esse texto")}
                   </p>
                 )}
               </DropdownMenuContent>

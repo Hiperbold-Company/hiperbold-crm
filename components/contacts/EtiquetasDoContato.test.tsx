@@ -24,7 +24,7 @@ function renderar(props: Partial<Parameters<typeof EtiquetasDoContato>[0]> = {})
   return onChange;
 }
 
-const campo = () => screen.getByLabelText("Adicionar etiqueta");
+const campo = () => screen.getByLabelText("Adicionar tag");
 
 describe("EtiquetasDoContato — autocompletar (issue #2732)", () => {
   it("digitar oferece as etiquetas da organização E as canonical_tags do funil", async () => {

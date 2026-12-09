@@ -14,7 +14,7 @@ import { ConversationListItem } from "./ConversationListItem";
 import { conversaDeExemplo } from "./__fixtures__/conversa";
 
 describe("ConversationListItem — etiqueta de grupo", () => {
-  it("conversa de grupo tem a etiqueta Grupo", () => {
+  it("conversa de grupo tem a tag Grupo", () => {
     render(
       <ConversationListItem
         conversation={{ ...conversaDeExemplo.conversation, is_group: true }}

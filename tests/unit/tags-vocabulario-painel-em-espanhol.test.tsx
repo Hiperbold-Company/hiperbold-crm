@@ -86,13 +86,13 @@ describe("painel de etiquetas com idioma espanhol", () => {
     expect(frase("Renombrar vip a:")).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole("button", { name: "Juntar" })[0]!);
-    expect(frase("Juntar vip en otra etiqueta existente:")).toBeTruthy();
+    expect(frase("Juntar vip en otra tag existente:")).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole("button", { name: "Eliminar" })[0]!);
     expect(frase("Eliminar vip de 3 contacto(s), 2 lead(s) y 1 conversación(es).")).toBeTruthy();
     expect(
       frase(
-        "Atención: 2 regla(s) de agente siguen escribiendo esta etiqueta. Eliminarla aquí no borra la regla: el agente volverá a crear la etiqueta en la próxima atención.",
+        "Atención: 2 regla(s) de agente siguen escribiendo esta tag. Eliminarla aquí no borra la regla: el agente volverá a crear la tag en la próxima atención.",
       ),
     ).toBeTruthy();
   });
@@ -106,7 +106,7 @@ describe("painel de etiquetas com idioma espanhol", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        "Etiqueta actualizada en 3 registro(s) y en 1 regla(s) de agente.",
+        "Tag actualizada en 3 registro(s) y en 1 regla(s) de agente.",
       ),
     );
 
@@ -114,16 +114,16 @@ describe("painel de etiquetas com idioma espanhol", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Eliminar" })[0]!);
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith("Etiqueta eliminada de 2 registro(s)."),
+      expect(toast.success).toHaveBeenCalledWith("Tag eliminada de 2 registro(s)."),
     );
   });
 
   it("cada recusa do servidor sai em espanhol — inclusive o código que o mapa não conhece", async () => {
     const esperado: Record<string, string> = {
-      validation_failed: "Revisa la etiqueta, el nombre nuevo y el color.",
-      forbidden: "Solo un gerente o administrador de la organización puede cambiar las etiquetas.",
+      validation_failed: "Revisa la tag, el nombre nuevo y el color.",
+      forbidden: "Solo un gerente o administrador de la organización puede cambiar las tags.",
       unauthenticated: "Tu sesión expiró. Entra de nuevo.",
-      mfa_required: "Confirma el segundo factor para cambiar las etiquetas.",
+      mfa_required: "Confirma el segundo factor para cambiar las tags.",
       forbidden_tenant: "No estás en ninguna organización activa.",
       codigo_que_o_mapa_nao_tem: "No se pudo completar ahora. Inténtalo de nuevo.",
     };
@@ -169,6 +169,6 @@ describe("painel de etiquetas com idioma espanhol", () => {
     responder(200, { data: { alterou: true } });
     fireEvent.click(screen.getByRole("button", { name: "Ámbar" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Color de la etiqueta actualizado."));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Color de la tag actualizado."));
   });
 });

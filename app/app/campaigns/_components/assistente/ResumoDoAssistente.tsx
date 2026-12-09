@@ -52,7 +52,7 @@ export function ResumoDoAssistente({
         : t("{n} contatos escolhidos").replace("{n}", escolhidosDaLista(campos).length.toLocaleString(tag))
       : modo === "etapa"
         ? t("Por etapa do funil")
-        : t("Por etiquetas");
+        : t("Por tags");
   const quantas =
     pessoas === null
       ? contagemFalhou

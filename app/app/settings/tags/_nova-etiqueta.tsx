@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "Nova etiqueta": cria uma etiqueta no vocabulário da organização antes de
+ * "Nova tag": cria uma etiqueta no vocabulário da organização antes de
  * qualquer contato, negócio ou conversa usá-la. Mesma paleta de tons nomeados
  * da ação Cor do painel (`PALETA_DE_ETIQUETAS`), e a cor é opcional.
  *
@@ -29,12 +29,12 @@ import { cn } from "@/lib/utils";
 import { CHAVES_COM_NOME_DE_ETIQUETA } from "./_painel";
 
 const ERRO_EM_PORTUGUES: Record<string, string> = {
-  tag_ja_existe: "Essa etiqueta já existe.",
-  limite_de_etiquetas: "O vocabulário chegou ao limite de 200 etiquetas. Exclua ou junte alguma antes de criar outra.",
-  validation_failed: "Confira a etiqueta, o novo nome e a cor.",
-  forbidden: "Só um gerente ou administrador da organização pode mudar as etiquetas.",
+  tag_ja_existe: "Essa tag já existe.",
+  limite_de_etiquetas: "O vocabulário chegou ao limite de 200 tags. Exclua ou junte alguma antes de criar outra.",
+  validation_failed: "Confira a tag, o novo nome e a cor.",
+  forbidden: "Só um gerente ou administrador da organização pode mudar as tags.",
   unauthenticated: "Sua sessão expirou. Entre de novo.",
-  mfa_required: "Confirme o segundo fator para mudar as etiquetas.",
+  mfa_required: "Confirme o segundo fator para mudar as tags.",
   forbidden_tenant: "Você não está em nenhuma organização ativa.",
 };
 
@@ -71,7 +71,7 @@ export function NovaEtiqueta({ idioma }: { idioma: Idioma }) {
       for (const queryKey of CHAVES_COM_NOME_DE_ETIQUETA) {
         void queryClient.invalidateQueries({ queryKey: [...queryKey] });
       }
-      toast.success(t("Etiqueta criada."));
+      toast.success(t("Tag criada."));
       fechar();
       router.refresh();
     } catch {
@@ -86,15 +86,15 @@ export function NovaEtiqueta({ idioma }: { idioma: Idioma }) {
   if (!aberto) {
     return (
       <div>
-        <Button onClick={() => setAberto(true)}>{t("Nova etiqueta")}</Button>
+        <Button onClick={() => setAberto(true)}>{t("Nova tag")}</Button>
       </div>
     );
   }
 
   return (
-    <Card className="flex max-w-xl flex-col gap-4 p-4" role="group" aria-label={t("Nova etiqueta")}>
+    <Card className="flex max-w-xl flex-col gap-4 p-4" role="group" aria-label={t("Nova tag")}>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="nome-da-nova-etiqueta">{t("Nome da etiqueta")}</Label>
+        <Label htmlFor="nome-da-nova-etiqueta">{t("Nome da tag")}</Label>
         <Input
           id="nome-da-nova-etiqueta"
           value={nome}
@@ -104,7 +104,7 @@ export function NovaEtiqueta({ idioma }: { idioma: Idioma }) {
         />
       </div>
       <div className="flex flex-col gap-3">
-        <Label>{t("Cor da etiqueta")}</Label>
+        <Label>{t("Cor da tag")}</Label>
         <div className="flex flex-wrap items-center gap-2">
           {PALETA_DE_ETIQUETAS.map((tom) => (
             <button
@@ -142,7 +142,7 @@ export function NovaEtiqueta({ idioma }: { idioma: Idioma }) {
       </div>
       <div className="flex gap-2">
         <Button onClick={criar} disabled={ocupado || nome.trim().length === 0}>
-          {ocupado ? t("Aplicando...") : t("Criar etiqueta")}
+          {ocupado ? t("Aplicando...") : t("Criar tag")}
         </Button>
         <Button variant="ghost" onClick={fechar} disabled={ocupado}>
           {t("Cancelar")}

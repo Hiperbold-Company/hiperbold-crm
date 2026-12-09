@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   const destino = destinoDoRetornoDoCartao(para);
   const marca = await marcaDaSaida(null);
   // Quem desistiu no Checkout da Stripe não pagou: a ponte não diz "pagamento recebido".
-  const recado = para === "stripe-cancelado" ? "Voltando para o CRM…" : "Pagamento recebido, voltando para o CRM…";
+  const desistiu = para === "stripe-cancelado" || para === "stripe-onboarding-cancelado";
+  const recado = desistiu ? "Voltando para o CRM…" : "Pagamento recebido, voltando para o CRM…";
   return respostaDePonte(destino, marca.nome, recado);
 }

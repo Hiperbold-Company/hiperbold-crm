@@ -34,7 +34,7 @@ import type { Idioma } from "@/lib/i18n/idiomas";
 import { useMarcaDosAjustes } from "@/lib/redesign/ajustes";
 
 const ERRO: Record<string, string> = {
-  validation_failed: "A etiqueta passou do tamanho máximo.",
+  validation_failed: "A tag passou do tamanho máximo.",
   unauthenticated: "Sua sessão expirou. Entre de novo.",
   forbidden_tenant: "Você não está em nenhuma organização ativa.",
   forbidden_role: "Só um gerente ou administrador pode mudar esta opção.",
@@ -88,7 +88,7 @@ export function TagDeContatoNovoForm({
         const salva = r.tag ?? "";
         setEscolhida(salva);
         setLigado(salva !== "");
-        toast.success(salva ? t("Etiqueta de contato novo salva.") : t("Etiqueta de contato novo desligada."));
+        toast.success(salva ? t("Tag de contato novo salva.") : t("Tag de contato novo desligada."));
         router.refresh();
         return;
       }
@@ -100,10 +100,10 @@ export function TagDeContatoNovoForm({
     <Card data-rd-ajustes={rd("secao")} className="p-6">
       <form onSubmit={salvar} className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <h3 className="text-sm font-semibold">{t("Etiqueta para contato novo")}</h3>
+          <h3 className="text-sm font-semibold">{t("Tag para contato novo")}</h3>
           <p className="max-w-2xl text-xs text-muted-foreground">
             {t(
-              "Toda ficha nova recebe esta etiqueta ao nascer: de uma conversa nova no WhatsApp, Instagram ou Messenger, e da importação da agenda do celular ou do histórico de conversas. Contatos que já existem não são tocados.",
+              "Toda ficha nova recebe esta tag ao nascer: de uma conversa nova no WhatsApp, Instagram ou Messenger, e da importação da agenda do celular ou do histórico de conversas. Contatos que já existem não são tocados.",
             )}
           </p>
         </div>
@@ -116,25 +116,25 @@ export function TagDeContatoNovoForm({
             disabled={isPending}
           />
           <Label htmlFor="etiqueta-de-contato-novo-ligada">
-            {t("Marcar toda ficha nova com uma etiqueta")}
+            {t("Marcar toda ficha nova com uma tag")}
           </Label>
         </div>
 
         {ligado ? (
           etiquetasFalharam && semEtiquetas ? (
             <p className="text-sm text-destructive" role="alert">
-              {t("Não foi possível carregar as etiquetas agora. Recarregue a página.")}
+              {t("Não foi possível carregar as tags agora. Recarregue a página.")}
             </p>
           ) : semEtiquetas ? (
             <p className="text-sm text-muted-foreground" role="status">
-              {t("Crie uma etiqueta primeiro, no botão Nova etiqueta.")}
+              {t("Crie uma tag primeiro, no botão Nova tag.")}
             </p>
           ) : (
             <div className="flex max-w-sm flex-col gap-2">
-              <Label htmlFor="etiqueta-de-contato-novo">{t("Etiqueta")}</Label>
+              <Label htmlFor="etiqueta-de-contato-novo">{t("Tag")}</Label>
               <Select value={escolhida || undefined} onValueChange={setEscolhida} disabled={isPending}>
                 <SelectTrigger id="etiqueta-de-contato-novo">
-                  <SelectValue placeholder={t("Escolha uma etiqueta")} />
+                  <SelectValue placeholder={t("Escolha uma tag")} />
                 </SelectTrigger>
                 <SelectContent>
                   {foraDaLista ? (

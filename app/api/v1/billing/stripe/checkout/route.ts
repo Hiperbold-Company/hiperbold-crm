@@ -20,6 +20,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { env } from "@/lib/env";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 import { logger } from "@/lib/logger";
+import { precisaPagarAntesDeConfigurar } from "@/lib/onboarding/precisa-pagar";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -64,6 +65,10 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
+  // A volta do Checkout depende de onde a compra nasceu, e quem decide é o servidor (como o Asaas faz
+  // em `compraDoPlano`): cliente novo no passo de pagamento volta ao onboarding; o resto, a Configurações.
+  const origem = (await precisaPagarAntesDeConfigurar(admin, orgId)) ? "onboarding" : "configuracoes";
+
   try {
     const r = await iniciarCheckoutStripe(
       {
@@ -71,6 +76,7 @@ export async function POST(request: Request): Promise<Response> {
         cliente: criarClienteStripePlanos({ chave: config.chave }),
         modo: config.modo,
         urlDoApp: env.NEXT_PUBLIC_APP_URL,
+        origem,
       },
       {
         organizationId: orgId,

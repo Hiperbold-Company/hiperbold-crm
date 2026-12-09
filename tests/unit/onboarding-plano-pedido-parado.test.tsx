@@ -79,6 +79,26 @@ vi.mock("@/app/app/settings/plano/assinar/_passo-a-passo", () => ({
     return null;
   },
 }));
+vi.mock("@/app/onboarding/plano/_pais", () => ({
+  PaisDoPassoPlano: function PaisDoPassoPlano() {
+    return null;
+  },
+}));
+vi.mock("@/app/app/settings/plano/assinar/_stripe-client", () => ({
+  AssinarPelaStripeClient: function AssinarPelaStripeClient() {
+    return null;
+  },
+}));
+vi.mock("@/app/app/settings/plano/assinar/_dados-stripe", () => ({
+  dadosDaAssinaturaPelaStripe: async () => ({
+    provedor: "stripe",
+    stripeDisponivel: false,
+    planos: [],
+    planoAtualCode: null,
+    assinaturaAtivaPelaStripe: false,
+    leituraFalhou: false,
+  }),
+}));
 vi.mock("@/app/onboarding/plano/_aguardando", () => ({
   AguardandoPagamento: function AguardandoPagamento() {
     return null;

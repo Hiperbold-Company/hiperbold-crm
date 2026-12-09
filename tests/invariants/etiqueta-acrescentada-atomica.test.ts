@@ -1,6 +1,6 @@
 /**
  * Migration 1023: `fn_acrescentar_etiqueta_ao_vocabulario` acrescenta UMA etiqueta a
- * `organizations.settings.tags` com a linha travada. Antes, "Nova etiqueta" lia a lista e a
+ * `organizations.settings.tags` com a linha travada. Antes, "Nova tag" lia a lista e a
  * regravava inteira: duas criações simultâneas perdiam uma. Contra o banco que o self-host instala,
  * com sessões de verdade concorrentes.
  *

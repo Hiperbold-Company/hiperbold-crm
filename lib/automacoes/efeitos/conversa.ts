@@ -40,7 +40,7 @@ import { createHash } from "node:crypto";
 
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { ApiError } from "@/lib/api/types";
-import { opcoesNativas, tetoDoTextoEmBytes } from "@/lib/channels/capabilities";
+import { tetoDoTextoEmBytes } from "@/lib/channels/capabilities";
 import { idsDoContatoEGemeos } from "@/lib/channels/contato-por-telefone";
 import { estadoDaJanela } from "@/lib/channels/janela";
 import { bytesDoTextoQueSai } from "@/lib/channels/opcoes-numeradas";
@@ -182,11 +182,14 @@ async function enviar(
   }
   if (conexao && canal) base = { ...base, canal };
   // Teto do canal (o Direct do Instagram é menor que o do WhatsApp), medido no
-  // texto que SAI: com as opções numeradas quando o canal não as desenha.
+  // texto que SAI, SEMPRE com as opções numeradas: mesmo onde o canal social
+  // desenha botões, o Messenger, as respostas rápidas e a recusa da Meta
+  // levam o texto numerado (`meta-social/opcoes-do-direct.ts`), e ele não pode
+  // passar do teto nem ser partido em pedaços.
   const tetoDoCanal = tetoDoTextoEmBytes(conversa.provider);
   if (tetoDoCanal !== null) {
     const opcoes = envio === "tempo_esgotado" ? undefined : opcoesDoEnvio(node);
-    if (bytesDoTextoQueSai(corpo, opcoes, opcoesNativas(conversa.provider)) > tetoDoCanal) {
+    if (bytesDoTextoQueSai(corpo, opcoes, false) > tetoDoCanal) {
       const foraDoInstagram = canal !== null && canal !== "direct";
       return { ok: false, erro: foraDoInstagram ? "texto_longo_rede_social" : "texto_longo_instagram", detalhe: base };
     }
