@@ -16062,10 +16062,10 @@ export const DICIONARIO: Traducoes = {
   },
   "Envie um arquivo ou cole o conteúdo.": { es: "Envía un archivo o pega el contenido." },
   "Não consegui guardar o arquivo.": { es: "No pude guardar el archivo." },
-  "Arquivo cadastrado. Estou preparando — em instantes o agente já sabe.": {
+  "Material cadastrado. Estou preparando — em instantes o agente já sabe.": {
     es: "Material registrado. Lo estoy preparando; en unos instantes el agente ya lo sabrá.",
   },
-  "Arquivo cadastrado. Ele fica esperando uma chave de embedding para ser preparado.": {
+  "Material cadastrado. Ele fica esperando uma chave de embedding para ser preparado.": {
     es: "Material registrado. Queda a la espera de una clave de embeddings para prepararse.",
   },
   "Ensinar algo novo ao agente": { es: "Enseñarle algo nuevo al agente" },
