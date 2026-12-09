@@ -12613,8 +12613,8 @@ export const DICIONARIO: Traducoes = {
     },
   "Este contato já foi anonimizado": { es: "Este contacto ya fue anonimizado" },
   "Anonimizar contato": { es: "Anonimizar contacto" },
-  "Customer 360 — busque, filtre e gerencie contatos.": {
-    es: "Customer 360 — busca, filtra y gestiona contactos.",
+  "Busque, filtre e gerencie seus contatos.": {
+    es: "Busca, filtra y gestiona tus contactos.",
   },
   "Importar CSV": { es: "Importar CSV" },
   // ── Sincronizar agenda do celular (#2736) ─────────────────────────────────
@@ -19340,9 +19340,9 @@ export const DICIONARIO: Traducoes = {
   // inteira caía no português em plena tela traduzida (o conferidor de chaves
   // só enxerga o que já está escrito, e a tela é nova). Vocabulário herdado do
   // resto do dicionário — `funil` é `embudo`, `Inbox` continua `Inbox`.
-  "As tags que os agentes, o Inbox e o funil usam nesta organização. Renomear ou juntar corrige também as regras de agente que escrevem a tag, na mesma operação.":
+  "As tags que os agentes, o Chat e o funil usam nesta organização. Renomear ou juntar corrige também as regras de agente que escrevem a tag, na mesma operação.":
     {
-      es: "Las tags que usan los agentes, el Inbox y el embudo en esta organización. Renombrar o unir corrige también las reglas de agente que escriben la tag, en la misma operación.",
+      es: "Las tags que usan los agentes, el Chat y el embudo en esta organización. Renombrar o unir corrige también las reglas de agente que escriben la tag, en la misma operación.",
     },
   "Não foi possível carregar as tags agora. Recarregue a página.": {
     es: "No se pudieron cargar las tags ahora. Recarga la página.",
