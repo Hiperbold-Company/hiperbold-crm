@@ -24,18 +24,16 @@ interface PrecoMaximo {
 }
 
 function maximoDe(ids: readonly string[], em: Date): PrecoMaximo | null {
-  let max: PrecoMaximo | null = null;
-  for (const id of ids) {
-    if (id === LIBERA_TODOS) continue;
-    const p = precoDoModelo(id, em);
-    if (!p) continue;
-    max = {
-      input: Math.max(max?.input ?? 0, p.input),
-      output: Math.max(max?.output ?? 0, p.output),
-      cacheRead: Math.max(max?.cacheRead ?? 0, p.cacheRead),
-    };
-  }
-  return max;
+  const precos = ids
+    .filter((id) => id !== LIBERA_TODOS)
+    .map((id) => precoDoModelo(id, em))
+    .filter((p): p is NonNullable<typeof p> => p !== undefined);
+  if (precos.length === 0) return null;
+  return {
+    input: Math.max(...precos.map((p) => p.input)),
+    output: Math.max(...precos.map((p) => p.output)),
+    cacheRead: Math.max(...precos.map((p) => p.cacheRead)),
+  };
 }
 
 /** O preço por milhão (USD) do modelo mais caro da lista liberada, componente a componente. */
