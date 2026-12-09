@@ -121526,6 +121526,642 @@ create trigger trg_contato_anonimizado_esquece_a_foto
   when (new.is_anonymized is true and new.avatar_storage_path is not null)
   execute function public.fn_contato_anonimizado_esquece_a_foto();
 
+-- ---- aviso do roteamento depois do teto de tentativas (migration 1231) ----
+create or replace function public.fn_routing_unassigned_notice(p_org uuid,p_conversation uuid,p_reason text)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+ if not exists(select 1 from public.conversations where organization_id=p_org and id=p_conversation and assigned_to_user_id is null
+  and status in('open','pending','claimed','ai_handling')) then return;end if;
+ insert into public.agent_inbox_items(organization_id,kind,severity,title,body,ref_kind,ref_id)
+ values(p_org,'routing_unassigned','warn','Uma conversa aguarda um responsável',
+  case when p_reason='invalid_channel' then 'Confira o canal de origem desta conversa nas Conexões.'
+   else 'Confira os responsáveis do canal em Configurações → Atendimento e a disponibilidade da equipe. A conversa fica na fila esperando alguém.' end,
+  'conversation',p_conversation)
+ on conflict(organization_id,ref_id,kind) where kind='routing_unassigned'
+ do update set status='open',body=excluded.body;
+end;
+$$;
+revoke all on function public.fn_routing_unassigned_notice(uuid,uuid,text) from public,anon,authenticated;
+grant execute on function public.fn_routing_unassigned_notice(uuid,uuid,text) to service_role;
+
+-- ---- gatilhos da distribuição sem mensagem nova (migration 1232) ----
+-- ── 1. A régua: este número distribui sozinho? ─────────────────────────────
+create or replace function public.fn_roteamento_automatico_vale(p_org uuid,p_channel_session uuid)
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select p.default_assignee_user_id is not null
+        or coalesce(p.distribution_mode,o.settings->'routing'->>'mode','manual') in('round_robin','load')
+      from public.organizations o
+      left join public.channel_routing_policies p
+        on p.organization_id=o.id and p.channel_session_id=p_channel_session
+     where o.id=p_org),false);
+$$;
+revoke all on function public.fn_roteamento_automatico_vale(uuid,uuid) from public,anon,authenticated;
+
+-- ── 2. O pedido da CONVERSA do evento (passagem para humano, caso) ─────────
+create or replace function public.fn_pedir_roteamento_da_conversa(p_org uuid,p_conversation uuid)
+returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+declare c public.conversations;
+begin
+  select * into c from public.conversations where organization_id=p_org and id=p_conversation;
+  if not found then return false; end if;
+  if c.assigned_to_user_id is not null or c.is_group
+     or c.status not in('open','pending','claimed','ai_handling') then return false; end if;
+  if not public.fn_roteamento_automatico_vale(c.organization_id,c.channel_session_id) then return false; end if;
+  perform public.fn_request_channel_routing(c.organization_id,c.id);
+  return true;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) to service_role;
+
+-- ── 3. O pedido das SEM DONO do número (vaga liberada ao fechar) ───────────
+create or replace function public.fn_pedir_roteamento_das_sem_dono(p_org uuid,p_channel_session uuid)
+returns integer language plpgsql security definer set search_path = public, pg_temp as $$
+declare r record; pedidos integer := 0;
+begin
+  if not public.fn_roteamento_automatico_vale(p_org,p_channel_session) then return 0; end if;
+  for r in select c.id from public.conversations c
+            where c.organization_id=p_org and c.channel_session_id=p_channel_session
+              and c.assigned_to_user_id is null and c.is_group=false
+              and c.status in('open','pending','claimed','ai_handling')
+  loop
+    perform public.fn_request_channel_routing(p_org,r.id);
+    pedidos := pedidos + 1;
+  end loop;
+  return pedidos;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_das_sem_dono(uuid,uuid) from public,anon,authenticated;
+
+-- ── 4. Gatilho: o caso que volta a pedir pessoa ────────────────────────────
+-- Nasce em `awaiting_human` (a IA abriu) ou é escalado por uma pessoa; voltar
+-- de `awaiting_lead` para `awaiting_human` é o cliente responder e o caso
+-- precisar de gente de novo. Os três fatos são "alguém precisa de uma pessoa
+-- nesta conversa" e os três pedem. `resolved`/`cancelled` não pedem: o caso
+-- saiu do trabalho humano.
+create or replace function public.fn_pedir_roteamento_no_caso()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform public.fn_pedir_roteamento_da_conversa(new.organization_id,new.conversation_id);
+  return null;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_no_caso() from public,anon,authenticated;
+
+drop trigger if exists trg_routing_caso_pede_pessoa on public.agent_cases;
+create trigger trg_routing_caso_pede_pessoa
+  after update of status on public.agent_cases
+  for each row
+  when (old.status is distinct from new.status and new.status in('awaiting_human','escalated'))
+  execute function public.fn_pedir_roteamento_no_caso();
+
+drop trigger if exists trg_routing_caso_aberto_pede_pessoa on public.agent_cases;
+create trigger trg_routing_caso_aberto_pede_pessoa
+  after insert on public.agent_cases
+  for each row
+  when (new.status in('awaiting_human','escalated'))
+  execute function public.fn_pedir_roteamento_no_caso();
+
+-- ── 5. Gatilho: fechar a conversa libera a vaga ────────────────────────────
+-- Fechar devolve capacidade ao atendente; o pedido vai para as conversas que
+-- esperam no MESMO número, não para a que fechou (status terminal, pulada).
+create or replace function public.fn_vaga_liberada_pede_roteamento()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform public.fn_pedir_roteamento_das_sem_dono(new.organization_id,new.channel_session_id);
+  return null;
+end;
+$$;
+revoke all on function public.fn_vaga_liberada_pede_roteamento() from public,anon,authenticated;
+
+drop trigger if exists trg_routing_vaga_liberada on public.conversations;
+create trigger trg_routing_vaga_liberada
+  after update of status on public.conversations
+  for each row
+  -- Só a conversa COM DONO libera vaga: sem dono ela não ocupava a capacidade
+  -- de ninguém, e fechar em lote (arquivar) não vira uma rajada de pedidos.
+  when (new.status='closed' and old.status is distinct from 'closed'
+        and old.assigned_to_user_id is not null)
+  execute function public.fn_vaga_liberada_pede_roteamento();
+
+-- ---- mensagem nova do cliente acorda o roteamento (migration 1235) ----
+create or replace function public.fn_pedir_roteamento_na_mensagem()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  c record;
+  v_modo text;
+  v_destino uuid;
+begin
+  -- SECURITY DEFINER é o que permite o INSERT em `event_log` acontecer também
+  -- quando quem grava a mensagem é um membro da organização pela API: um
+  -- gatilho com os privilégios do invocador faria o INSERT da mensagem falhar
+  -- na RLS do barramento, e a mensagem se perderia por causa do aviso.
+  select organization_id,id,channel_session_id into c from public.conversations
+   where organization_id=new.organization_id and id=new.conversation_id
+     and assigned_to_user_id is null and is_group=false
+     and status in('open','pending','claimed','ai_handling');
+  if not found then return null; end if;
+
+  -- A DISTRIBUIÇÃO AUTOMÁTICA VALE PARA ESTA CONVERSA? A mesma régua do worker
+  -- (`resolverRoteamentoPorNumero`): o destino padrão do número entrega em
+  -- qualquer modo; sem ele, vale o modo do número e, se o número não tem modo
+  -- próprio, o da ORGANIZAÇÃO — cujo padrão é manual. Fora do rodízio e da
+  -- menor carga o worker fecharia o pedido sem entregar, então ele não nasce.
+  -- Condição nova de "não pedir" (por exemplo, uma opção do número) entra AQUI.
+  select p.distribution_mode,p.default_assignee_user_id into v_modo,v_destino
+    from public.channel_routing_policies p
+   where p.organization_id=c.organization_id and p.channel_session_id=c.channel_session_id;
+  if v_destino is null then
+    if v_modo is null then
+      select o.settings->'routing'->>'mode' into v_modo from public.organizations o where o.id=c.organization_id;
+    end if;
+    if coalesce(v_modo,'manual') not in('round_robin','load') then return null; end if;
+  end if;
+
+  -- A porta única do pedido. É ela que deduplica: com pedido `pending` ou
+  -- `processing` da conversa, o índice único parcial não deixa nascer outro —
+  -- a mensagem só traz `next_attempt_at` do pendente para agora.
+  perform public.fn_request_channel_routing(c.organization_id,c.id);
+  return null;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_na_mensagem() from public,anon,authenticated;
+
+drop trigger if exists trg_routing_nova_mensagem_do_cliente on public.messages;
+create trigger trg_routing_nova_mensagem_do_cliente
+  after insert on public.messages
+  for each row
+  when (new.direction='inbound'
+        and new.type <> 'reaction'
+        and coalesce(new.metadata->>'historico_importado','') <> 'true')
+  execute function public.fn_pedir_roteamento_na_mensagem();
+
+do $f$ begin perform public.fn_aplicar_travas_de_suporte(); end $f$;
+
+-- ---- batimento da espera de automação (migration 1233, oficial #5278) ----
+-- Espelho de supabase/migrations/20261209100003_1233_batimento_de_automation_rule_runs.sql.
+alter table public.automation_rule_runs
+  add column if not exists last_seen_at timestamptz;
+
+-- Sem DEFAULT de propósito: `add column ... default now()` carimbaria o INSTANTE
+-- da migration em todo o histórico, e uma execução de três meses atrás passaria
+-- a parecer de agora. A linha antiga recebe o único valor que ela de fato
+-- conhece: quando nasceu.
+update public.automation_rule_runs
+   set last_seen_at = created_at
+ where last_seen_at is null;
+
+comment on column public.automation_rule_runs.last_seen_at is
+  'Quando esta linha foi vista pela última vez (#5278). Na espera consolidada (#5099), avança a cada rechecagem, junto com `retry_at` — created_at continua sendo desde quando a regra espera. Nas demais, o instante da execução. NULL só em base que ainda não aplicou esta migration (a leitura cai para created_at).';
+
+-- A lista da regra passa a ordenar por esta coluna; o índice segue o filtro
+-- dela (organization_id + rule_id) e o DESC do recorte.
+create index if not exists idx_automation_rule_runs_rule_last_seen
+  on public.automation_rule_runs (organization_id, rule_id, last_seen_at desc nulls last);
+
+-- A timeline da organização (aba Atividade, `GET /automation-rules/runs`)
+-- também ordena por esta coluna, sem filtro de regra: o índice acima não a
+-- serve, e sem este ela ordenaria todas as execuções da organização a cada
+-- carga da tela.
+create index if not exists idx_automation_rule_runs_org_last_seen
+  on public.automation_rule_runs (organization_id, last_seen_at desc nulls last);
+
+notify pgrst, 'reload schema';
+
+
+-- ---- fn_inbox_contagens: as seis contagens do Inbox numa varredura só (migration 1234) ----
+--
+-- ─── O defeito ───────────────────────────────────────────────────────────────
+-- `GET /api/v1/conversations/counts` fazia SEIS leituras da tabela
+-- `conversations` por requisição (fila, automático, minhas, todas, fechadas,
+-- arquivadas). "Todas", "Fechadas" e "Arquivadas" crescem com o histórico
+-- inteiro, e a rota roda a cada 30 s em toda tela, para toda pessoa logada.
+--
+-- ─── O desenho ───────────────────────────────────────────────────────────────
+-- Uma varredura só, com `count(*) filter (where …)` por aba. `comando_da_conversa`
+-- é avaliada UMA vez por linha (antes, nas duas consultas que a pediam).
+--
+-- Forma do fork Hiperbold: o oficial devolve também "Pessoal", o mapa por fila
+-- e o teto das pastas, que o fork não tem. Aqui a função espelha a rota do fork:
+-- "Todas" sem corte de status, fechadas e arquivadas exatas, e o filtro
+-- "Aguardando resposta" (migration 1027: `awaiting_reply` e não-grupo) em todas
+-- as abas. O atendente escolhido vale em todas menos "Minhas".
+--
+-- ─── O que NÃO vem para o SQL ────────────────────────────────────────────────
+-- As réguas ficam no TypeScript; a função recebe o resultado delas:
+-- contatos pessoais e canais desativados como listas de id, o conjunto de
+-- comandos da Fila e os status terminais como listas. O marcador (etiqueta)
+-- fica de fora: com etiqueta escolhida a rota continua no caminho antigo.
+--
+-- ─── RLS ─────────────────────────────────────────────────────────────────────
+-- `security invoker`: a varredura passa pela policy de SELECT de
+-- `conversations` (fn_can_view_conversation), como a rota user-scoped. Um
+-- `agent` em modo own* recebe o próprio escopo; duas organizações não se
+-- misturam. `p_org` só ESTREITA o que a RLS já libera; nenhum parâmetro amplia.
+create or replace function public.fn_inbox_contagens(
+  p_org uuid,
+  p_canal uuid default null,
+  p_atendente uuid default null,
+  p_aguardando boolean default false,
+  p_so_nao_lidas boolean default false,
+  p_usuario uuid default null,
+  p_participadas uuid[] default '{}',
+  p_comandos text[] default '{}',
+  p_terminais text[] default '{closed,archived}',
+  p_desativados uuid[] default '{}',
+  p_pessoais uuid[] default '{}'
+) returns jsonb
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+with base as materialized (
+  select
+    c.status,
+    (p_atendente is null or c.assigned_to_user_id = p_atendente) as do_atendente,
+    ((p_usuario is not null and c.assigned_to_user_id = p_usuario)
+      or c.id = any(p_participadas)) as minha,
+    public.comando_da_conversa(c) as comando
+  from public.conversations c
+  where c.organization_id = p_org
+    and (p_canal is null or c.channel_session_id = p_canal)
+    and (not p_aguardando or (c.awaiting_reply is true and c.is_group is false))
+    and (not p_so_nao_lidas or c.unread_count_for_assignee > 0)
+    and not (c.channel_session_id = any(p_desativados))
+    and not (c.contact_id = any(p_pessoais))
+)
+select jsonb_build_object(
+  'fila', count(*) filter (where b.do_atendente and b.comando = any(p_comandos)),
+  'automatico', count(*) filter (where b.do_atendente and b.comando = 'automatico'),
+  'mine', count(*) filter (where b.minha and not (b.status = any(p_terminais))),
+  'all', count(*) filter (where b.do_atendente),
+  'closed', count(*) filter (where b.do_atendente and b.status = 'closed'),
+  'archived', count(*) filter (where b.do_atendente and b.status = 'archived')
+)
+from base b;
+$$;
+
+comment on function public.fn_inbox_contagens(
+  uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
+) is
+  'As seis contagens das abas do Inbox numa varredura só (oficial #5856, forma do fork Hiperbold). SECURITY INVOKER de propósito: a RLS de conversations continua valendo. As réguas (pessoal, canais desativados, comandos da Fila, terminais) continuam no TypeScript; a função recebe o resultado delas. Não é usada quando há etiqueta escolhida.';
+
+revoke execute on function public.fn_inbox_contagens(
+  uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
+) from public, anon;
+grant execute on function public.fn_inbox_contagens(
+  uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
+) to authenticated, service_role;
+
+-- O PostgREST guarda o schema em cache: sem este aviso a função nova pode
+-- responder "não encontrada" até o próximo reload, e a rota cai no caminho das
+-- seis consultas. Repetir é inofensivo.
+notify pgrst, 'reload schema';
+
+-- ---- vaga liberada com teto, sem contato pessoal/fornecedor e sem tirar da IA (migration 1239) ----
+-- Revisão do lote 1 (oficial #5684, migration 1232): os gatilhos da distribuição sem mensagem nova ganham teto e respeitam contato e IA.
+-- manifest: fn_pedir_roteamento_das_sem_dono (vaga liberada ao fechar) passa a pedir no máximo para as 50 conversas sem dono que esperam há mais tempo, pula contato pessoal e fornecedor e conversa que a IA atende; fn_pedir_roteamento_da_conversa (passagem e gatilhos de caso) também não tira da IA a conversa que ela atende. Antes o laço varria TODAS as sem dono do número dentro da transação de quem fecha a conversa.
+-- Idempotente: create or replace. Funções com search_path = public, pg_temp e revoke das duas origens de execute. O mesmo bloco está no apêndice de supabase/baseline.sql, antes da varredura da 1008.
+--
+-- ─── IA atendendo ─────────────────────────────────────────────────────────
+-- A conversa está com a IA quando o automático NÃO está calado
+-- (`bot_silenced_until` nulo ou vencido) e há sinal de que a IA a conduz:
+-- `assignee_kind = 'ai'`, a marca da devolução ao automático
+-- (`metadata.ia_retomada`, `lib/routing/retomada-da-ia.ts`) ou o status
+-- `ai_handling`. A passagem para humano (`performHumanHandoff`) cala o
+-- automático antes de pedir distribuição, então continua pedindo.
+--
+-- ─── Contato que não distribui ───────────────────────────────────────────
+-- A mesma régua do routing-worker (`lib/routing/worker.ts`): `contacts.is_personal`
+-- (spec 21) e `contacts.contact_type = 'fornecedor'` (#3937). O worker já pularia
+-- o pedido; não criá-lo poupa a transação de quem fecha a conversa.
+
+create or replace function public.fn_ia_atende_a_conversa(c public.conversations)
+returns boolean language sql stable set search_path = public, pg_temp as $$
+  -- coalesce: `assignee_kind` nulo faria a expressão inteira nula, e `not null`
+  -- tiraria a conversa da vaga sem ninguém ver.
+  select coalesce(
+    (c.bot_silenced_until is null or c.bot_silenced_until <= now())
+    and (c.assignee_kind is not distinct from 'ai'
+         or coalesce(c.metadata, '{}'::jsonb) ? 'ia_retomada'
+         or c.status = 'ai_handling'),
+    false);
+$$;
+revoke all on function public.fn_ia_atende_a_conversa(public.conversations) from public, anon, authenticated;
+grant execute on function public.fn_ia_atende_a_conversa(public.conversations) to service_role;
+
+create or replace function public.fn_pedir_roteamento_da_conversa(p_org uuid,p_conversation uuid)
+returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+declare c public.conversations;
+begin
+  select * into c from public.conversations where organization_id=p_org and id=p_conversation;
+  if not found then return false; end if;
+  if c.assigned_to_user_id is not null or c.is_group
+     or c.status not in('open','pending','claimed','ai_handling') then return false; end if;
+  -- A IA atende: o caso aberto por ela não tira a conversa dela (revisão do lote 1).
+  if public.fn_ia_atende_a_conversa(c) then return false; end if;
+  if not public.fn_roteamento_automatico_vale(c.organization_id,c.channel_session_id) then return false; end if;
+  perform public.fn_request_channel_routing(c.organization_id,c.id);
+  return true;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) to service_role;
+
+create or replace function public.fn_pedir_roteamento_das_sem_dono(p_org uuid,p_channel_session uuid)
+returns integer language plpgsql security definer set search_path = public, pg_temp as $$
+declare r record; pedidos integer := 0;
+begin
+  if not public.fn_roteamento_automatico_vale(p_org,p_channel_session) then return 0; end if;
+  -- Teto: roda dentro da transação de quem fecha a conversa. As 50 que esperam
+  -- há mais tempo bastam: cada atribuição ocupa uma vaga, e a próxima vaga
+  -- liberada (ou o ramo lento do worker) alcança as demais.
+  for r in select c.id from public.conversations c
+             join public.contacts k on k.organization_id=c.organization_id and k.id=c.contact_id
+            where c.organization_id=p_org and c.channel_session_id=p_channel_session
+              and c.assigned_to_user_id is null and c.is_group=false
+              and c.status in('open','pending','claimed','ai_handling')
+              and k.is_personal is not true
+              and k.contact_type is distinct from 'fornecedor'
+              and not public.fn_ia_atende_a_conversa(c)
+            order by coalesce(c.last_inbound_at, c.created_at) asc, c.id
+            limit 50
+  loop
+    perform public.fn_request_channel_routing(p_org,r.id);
+    pedidos := pedidos + 1;
+  end loop;
+  return pedidos;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_das_sem_dono(uuid,uuid) from public,anon,authenticated;
+
+-- ---- busca no TEXTO das mensagens (migration 1236, #1355 fatia 1) ----
+-- A busca do Inbox deixa de alcançar só `last_message_preview` (a última
+-- mensagem) e passa a casar `body`. O índice é o que tira o `ILIKE '%termo%'`
+-- do seq scan: como dono da tabela, 77 ms → 0,42 ms num termo raro, com 200.000
+-- mensagens (heap de 49 MB, índice de 24 MB). ⚠️ Esse par NÃO é o que a rota
+-- vê: sob `authenticated` o `ilike` não vira condição de índice (não é
+-- `leakproof`) e a mesma consulta custa 2.110 ms — quem faz o índice ser usado
+-- no caminho de verdade é `fn_mensagens_da_busca` (migration 1237), que levou o
+-- termo raro a 4,3 ms como `authenticated`. Trigrama e não full-text: o caso é
+-- SUBSTRING, e `pg_trgm` já é a fundação do schema. Cabeçalho completo na 1236.
+create index if not exists idx_messages_body_trgm
+  on public.messages using gin (body public.gin_trgm_ops);
+
+-- ---- o casamento de texto da busca sai de dentro da RLS (migration 1237) ----
+-- `ilike`/`like`/regex não são `leakproof`, e com RLS na tabela o planejador
+-- não pode usá-los como condição de índice: a busca pagava a política linha por
+-- linha (2.110 ms para devolver 3 mensagens em 200.000). A função roda como
+-- dono (fora da política), confere a organização contra `fn_user_org_ids()`,
+-- repete `organization_id`/`revoked_at`/`crm_hidden_at` e devolve SÓ ids; o
+-- módulo relê as linhas sob RLS por `id in (...)` (igualdade de uuid é
+-- `leakproof`), então a visibilidade continua sendo a da policy. Medido como
+-- `authenticated`: 4,3 ms no termo raro e 39,2 ms no termo que casa 10%.
+-- O RECORTE de visibilidade acontece DENTRO da função, ANTES do `limit`
+-- (item 1 do parecer de 28/11): antes, as `p_limite` mensagens mais novas eram
+-- cortadas na organização inteira e a RLS só era aplicada na releitura, então
+-- uma atendente restrita recebia zero com mensagem visível mais antiga. A régua
+-- é `fn_can_view_conversation` (a escada de `conversations_select`) mais as
+-- disjunções aditivas de participante e setor. Cabeçalho completo na 1237.
+create or replace function public.fn_mensagens_da_busca(
+  p_org uuid,
+  p_termo text default null,
+  p_limite integer default 200
+) returns table (message_id uuid)
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_limite integer := greatest(1, least(coalesce(p_limite, 200), 1000));
+  v_padrao text;
+begin
+  if p_org is null or coalesce(p_termo, '') = '' then
+    return;
+  end if;
+  if auth.uid() is not null and p_org not in (select public.fn_user_org_ids()) then
+    return;
+  end if;
+  v_padrao := '%' || p_termo || '%';
+  return query
+    select m.id
+      from public.messages m
+     where m.organization_id = p_org
+       and m.body ilike v_padrao
+       and m.revoked_at is null
+       and m.metadata->>'crm_hidden_at' is null
+       and (
+         auth.uid() is null
+         or exists (
+           select 1
+             from public.conversations c
+            where c.id = m.conversation_id
+              and c.organization_id = p_org
+              and (
+                public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+                or exists (
+                  select 1
+                    from public.conversation_participants cp
+                   where cp.conversation_id = c.id
+                     and cp.organization_id = c.organization_id
+                     and cp.user_id = auth.uid()
+                     and cp.left_at is null
+                     and not exists (
+                       select 1 from public.contacts pc
+                        where pc.id = c.contact_id
+                          and pc.organization_id = c.organization_id
+                          and pc.is_personal
+                     )
+                )
+              )
+         )
+       )
+     order by m.sent_at desc
+     limit v_limite;
+end;
+$$;
+
+revoke all on function public.fn_mensagens_da_busca(uuid, text, integer) from public, anon;
+grant execute on function public.fn_mensagens_da_busca(uuid, text, integer) to authenticated, service_role;
+
+-- ---- Arquivos para enviar: crm_materiais, crm_materiais_do_agente e bucket crm-materiais (migration 1241) ----
+create table if not exists public.crm_materiais (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  -- O nome que a TELA e o MODELO leem. Vazio não serve: material sem nome não
+  -- pode ser escolhido por ninguém.
+  nome text not null check (length(btrim(nome)) between 1 and 200),
+  -- Caminho no bucket crm-materiais: SEMPRE `<organization_id>/<uuid>.<ext>`.
+  storage_path text not null,
+  mime text not null check (length(btrim(mime)) between 1 and 160),
+  -- Bytes do arquivo. Positivo: arquivo vazio não é material. O teto é o do
+  -- bucket (50 MB) e o do upload do Inbox — repetido aqui porque a linha pode
+  -- ser gravada por fora da rota de upload.
+  tamanho bigint not null check (tamanho > 0 and tamanho <= 52428800),
+  -- A FRASE para a IA: quando este material deve ser enviado. É o que a
+  -- descrição da ferramenta mostra ao modelo, ao lado do id.
+  quando_enviar text not null default '',
+  -- Legenda sugerida (o texto que acompanha o documento no WhatsApp). O modelo
+  -- escreve o `body`; esta coluna é o texto que a empresa já deixou pronto.
+  legenda text not null default '',
+  ativo boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint crm_materiais_caminho_da_organizacao
+    check (storage_path like organization_id::text || '/%'),
+  constraint crm_materiais_caminho_unico unique (organization_id, storage_path)
+);
+
+comment on table public.crm_materiais is
+  'Material pronto da empresa (catálogo em PDF, tabela de preços, ficha) que o agente envia na conversa pelo caminho de mídia do handler (#4129). NÃO entra no RAG: é enviado, não lido. A tela de cadastro é Configurações › Arquivos para enviar.';
+comment on column public.crm_materiais.storage_path is
+  'Caminho em storage/crm-materiais, sempre <organization_id>/<uuid>.<ext>. Quem lê confere o prefixo (lib/materiais/materiais.ts) e o CHECK repete a regra no banco: a cópia por service role não tem RLS.';
+comment on column public.crm_materiais.quando_enviar is
+  'A frase que o modelo lê na descrição de send_message ao lado do id: em que situação este material deve ser enviado (#4129).';
+
+create index if not exists crm_materiais_da_organizacao
+  on public.crm_materiais (organization_id, nome)
+  where ativo;
+
+drop trigger if exists trg_crm_materiais_updated_at on public.crm_materiais;
+create trigger trg_crm_materiais_updated_at
+  before update on public.crm_materiais
+  for each row execute function public.fn_set_updated_at();
+
+create table if not exists public.crm_materiais_do_agente (
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  agent_id uuid not null references public.ai_agents(id) on delete cascade,
+  material_id uuid not null references public.crm_materiais(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (agent_id, material_id)
+);
+
+comment on table public.crm_materiais_do_agente is
+  'Quais materiais CADA agente pode enviar (#4129). A ferramenta send_message só aceita material_id que esteja aqui E ativo — o mesmo desenho do filtro de dono das fotos do produto.';
+
+create index if not exists crm_materiais_do_agente_por_material
+  on public.crm_materiais_do_agente (organization_id, material_id);
+
+-- ── A ligação NÃO atravessa organizações ────────────────────────────────────
+--
+-- Duas FKs simples deixariam gravar `(org A, agente da org B)` ou
+-- `(org A, material da org B)`. A leitura do turno junta por
+-- `x.organization_id = m.organization_id`, então a linha torta seria INERTE —
+-- mas ficaria lá, e qualquer consulta futura que esquecesse o join por org
+-- ligaria o agente de um cliente ao arquivo de outro. O trigger mata a linha
+-- na origem, e é barato: só roda no insert.
+create or replace function public.fn_crm_materiais_do_agente_da_mesma_org()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if not exists (
+    select 1 from public.ai_agents a
+     where a.id = new.agent_id and a.organization_id = new.organization_id
+  ) then
+    raise exception 'crm_materiais_do_agente: agente % não é da organização %', new.agent_id, new.organization_id
+      using errcode = 'check_violation';
+  end if;
+  if not exists (
+    select 1 from public.crm_materiais m
+     where m.id = new.material_id and m.organization_id = new.organization_id
+  ) then
+    raise exception 'crm_materiais_do_agente: material % não é da organização %', new.material_id, new.organization_id
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.fn_crm_materiais_do_agente_da_mesma_org() from public, anon, authenticated;
+
+drop trigger if exists trg_crm_materiais_do_agente_da_mesma_org on public.crm_materiais_do_agente;
+create trigger trg_crm_materiais_do_agente_da_mesma_org
+  before insert or update on public.crm_materiais_do_agente
+  for each row execute function public.fn_crm_materiais_do_agente_da_mesma_org();
+
+-- ── RLS: membro LÊ; escrita só pelo servidor (service role) ──────────────────
+--
+-- Leitura por membro: a tela futura e o editor de agente precisam listar os
+-- materiais da organização. Escrita NÃO: o upload confere bytes, MIME e tamanho
+-- no servidor, e uma linha forjada pelo PostgREST apontaria para um arquivo que
+-- ninguém conferiu — o mesmo motivo pelo qual `catalog_products.fotos` só é
+-- escrito pela rota de upload.
+alter table public.crm_materiais enable row level security;
+drop policy if exists tenant_isolation_crm_materiais_select on public.crm_materiais;
+create policy tenant_isolation_crm_materiais_select on public.crm_materiais
+  for select using (organization_id in (select public.fn_user_org_ids()));
+revoke all on public.crm_materiais from public, anon, authenticated;
+grant select on public.crm_materiais to authenticated;
+grant all on public.crm_materiais to service_role;
+
+alter table public.crm_materiais_do_agente enable row level security;
+drop policy if exists tenant_isolation_crm_materiais_do_agente_select on public.crm_materiais_do_agente;
+create policy tenant_isolation_crm_materiais_do_agente_select on public.crm_materiais_do_agente
+  for select using (organization_id in (select public.fn_user_org_ids()));
+revoke all on public.crm_materiais_do_agente from public, anon, authenticated;
+grant select on public.crm_materiais_do_agente to authenticated;
+grant all on public.crm_materiais_do_agente to service_role;
+
+-- ── O bucket ────────────────────────────────────────────────────────────────
+--
+-- A allowlist é a MESMA do upload do Inbox (`DOCUMENT_MIMES`) mais as imagens
+-- que a régua de tipo conhece. Duas cópias da lista divergiriam em silêncio; por
+-- isso os valores aqui saem daquele mapa, e não de um palpite.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'crm-materiais',
+  'crm-materiais',
+  false,
+  52428800,
+  array[
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'text/plain',
+    'text/csv',
+    'application/zip',
+    'application/xml',
+    'text/xml',
+    'video/mp4',
+    'video/3gpp',
+    'video/quicktime'
+  ]
+)
+on conflict (id) do update
+  set public             = excluded.public,
+      file_size_limit    = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- ── Vídeo no teto do WhatsApp (oficial 9647/#5326) ──────────────────────────
+-- O bucket aceita MP4/3GP/MOV (acima), mas o vídeo tem o teto de 16 MB do
+-- WhatsApp, não o do bucket (50 MB): acima disso o provider recusa depois de o
+-- arquivo já ter sido copiado. O CHECK repete a régua de lib/materiais/materiais.ts.
+-- Bloco DO para drop/add não deixarem a tabela sem guarda no update.sh (sem ON_ERROR_STOP).
+do $video5326$
+begin
+  alter table public.crm_materiais
+    drop constraint if exists crm_materiais_video_no_teto_do_whatsapp;
+  alter table public.crm_materiais
+    add constraint crm_materiais_video_no_teto_do_whatsapp
+    check (mime not like 'video/%' or tamanho <= 16777216);
+end
+$video5326$;
+
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria
@@ -127669,641 +128305,6 @@ alter table public.meta_social_fila_de_envio
     check (botoes is null or (jsonb_typeof(botoes) = 'array' and jsonb_array_length(botoes) between 1 and 3));
 alter table public.meta_social_fila_de_envio
   add column if not exists metadados jsonb not null default '{}'::jsonb;
-
--- ---- aviso do roteamento depois do teto de tentativas (migration 1231) ----
-create or replace function public.fn_routing_unassigned_notice(p_org uuid,p_conversation uuid,p_reason text)
-returns void language plpgsql security definer set search_path = public, pg_temp as $$
-begin
- if not exists(select 1 from public.conversations where organization_id=p_org and id=p_conversation and assigned_to_user_id is null
-  and status in('open','pending','claimed','ai_handling')) then return;end if;
- insert into public.agent_inbox_items(organization_id,kind,severity,title,body,ref_kind,ref_id)
- values(p_org,'routing_unassigned','warn','Uma conversa aguarda um responsável',
-  case when p_reason='invalid_channel' then 'Confira o canal de origem desta conversa nas Conexões.'
-   else 'Confira os responsáveis do canal em Configurações → Atendimento e a disponibilidade da equipe. A conversa fica na fila esperando alguém.' end,
-  'conversation',p_conversation)
- on conflict(organization_id,ref_id,kind) where kind='routing_unassigned'
- do update set status='open',body=excluded.body;
-end;
-$$;
-revoke all on function public.fn_routing_unassigned_notice(uuid,uuid,text) from public,anon,authenticated;
-grant execute on function public.fn_routing_unassigned_notice(uuid,uuid,text) to service_role;
-
--- ---- gatilhos da distribuição sem mensagem nova (migration 1232) ----
--- ── 1. A régua: este número distribui sozinho? ─────────────────────────────
-create or replace function public.fn_roteamento_automatico_vale(p_org uuid,p_channel_session uuid)
-returns boolean language sql stable security definer set search_path = public, pg_temp as $$
-  select coalesce((
-    select p.default_assignee_user_id is not null
-        or coalesce(p.distribution_mode,o.settings->'routing'->>'mode','manual') in('round_robin','load')
-      from public.organizations o
-      left join public.channel_routing_policies p
-        on p.organization_id=o.id and p.channel_session_id=p_channel_session
-     where o.id=p_org),false);
-$$;
-revoke all on function public.fn_roteamento_automatico_vale(uuid,uuid) from public,anon,authenticated;
-
--- ── 2. O pedido da CONVERSA do evento (passagem para humano, caso) ─────────
-create or replace function public.fn_pedir_roteamento_da_conversa(p_org uuid,p_conversation uuid)
-returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
-declare c public.conversations;
-begin
-  select * into c from public.conversations where organization_id=p_org and id=p_conversation;
-  if not found then return false; end if;
-  if c.assigned_to_user_id is not null or c.is_group
-     or c.status not in('open','pending','claimed','ai_handling') then return false; end if;
-  if not public.fn_roteamento_automatico_vale(c.organization_id,c.channel_session_id) then return false; end if;
-  perform public.fn_request_channel_routing(c.organization_id,c.id);
-  return true;
-end;
-$$;
-revoke all on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) from public,anon,authenticated;
-grant execute on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) to service_role;
-
--- ── 3. O pedido das SEM DONO do número (vaga liberada ao fechar) ───────────
-create or replace function public.fn_pedir_roteamento_das_sem_dono(p_org uuid,p_channel_session uuid)
-returns integer language plpgsql security definer set search_path = public, pg_temp as $$
-declare r record; pedidos integer := 0;
-begin
-  if not public.fn_roteamento_automatico_vale(p_org,p_channel_session) then return 0; end if;
-  for r in select c.id from public.conversations c
-            where c.organization_id=p_org and c.channel_session_id=p_channel_session
-              and c.assigned_to_user_id is null and c.is_group=false
-              and c.status in('open','pending','claimed','ai_handling')
-  loop
-    perform public.fn_request_channel_routing(p_org,r.id);
-    pedidos := pedidos + 1;
-  end loop;
-  return pedidos;
-end;
-$$;
-revoke all on function public.fn_pedir_roteamento_das_sem_dono(uuid,uuid) from public,anon,authenticated;
-
--- ── 4. Gatilho: o caso que volta a pedir pessoa ────────────────────────────
--- Nasce em `awaiting_human` (a IA abriu) ou é escalado por uma pessoa; voltar
--- de `awaiting_lead` para `awaiting_human` é o cliente responder e o caso
--- precisar de gente de novo. Os três fatos são "alguém precisa de uma pessoa
--- nesta conversa" e os três pedem. `resolved`/`cancelled` não pedem: o caso
--- saiu do trabalho humano.
-create or replace function public.fn_pedir_roteamento_no_caso()
-returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
-begin
-  perform public.fn_pedir_roteamento_da_conversa(new.organization_id,new.conversation_id);
-  return null;
-end;
-$$;
-revoke all on function public.fn_pedir_roteamento_no_caso() from public,anon,authenticated;
-
-drop trigger if exists trg_routing_caso_pede_pessoa on public.agent_cases;
-create trigger trg_routing_caso_pede_pessoa
-  after update of status on public.agent_cases
-  for each row
-  when (old.status is distinct from new.status and new.status in('awaiting_human','escalated'))
-  execute function public.fn_pedir_roteamento_no_caso();
-
-drop trigger if exists trg_routing_caso_aberto_pede_pessoa on public.agent_cases;
-create trigger trg_routing_caso_aberto_pede_pessoa
-  after insert on public.agent_cases
-  for each row
-  when (new.status in('awaiting_human','escalated'))
-  execute function public.fn_pedir_roteamento_no_caso();
-
--- ── 5. Gatilho: fechar a conversa libera a vaga ────────────────────────────
--- Fechar devolve capacidade ao atendente; o pedido vai para as conversas que
--- esperam no MESMO número, não para a que fechou (status terminal, pulada).
-create or replace function public.fn_vaga_liberada_pede_roteamento()
-returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
-begin
-  perform public.fn_pedir_roteamento_das_sem_dono(new.organization_id,new.channel_session_id);
-  return null;
-end;
-$$;
-revoke all on function public.fn_vaga_liberada_pede_roteamento() from public,anon,authenticated;
-
-drop trigger if exists trg_routing_vaga_liberada on public.conversations;
-create trigger trg_routing_vaga_liberada
-  after update of status on public.conversations
-  for each row
-  -- Só a conversa COM DONO libera vaga: sem dono ela não ocupava a capacidade
-  -- de ninguém, e fechar em lote (arquivar) não vira uma rajada de pedidos.
-  when (new.status='closed' and old.status is distinct from 'closed'
-        and old.assigned_to_user_id is not null)
-  execute function public.fn_vaga_liberada_pede_roteamento();
-
--- ---- mensagem nova do cliente acorda o roteamento (migration 1235) ----
-create or replace function public.fn_pedir_roteamento_na_mensagem()
-returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
-declare
-  c record;
-  v_modo text;
-  v_destino uuid;
-begin
-  -- SECURITY DEFINER é o que permite o INSERT em `event_log` acontecer também
-  -- quando quem grava a mensagem é um membro da organização pela API: um
-  -- gatilho com os privilégios do invocador faria o INSERT da mensagem falhar
-  -- na RLS do barramento, e a mensagem se perderia por causa do aviso.
-  select organization_id,id,channel_session_id into c from public.conversations
-   where organization_id=new.organization_id and id=new.conversation_id
-     and assigned_to_user_id is null and is_group=false
-     and status in('open','pending','claimed','ai_handling');
-  if not found then return null; end if;
-
-  -- A DISTRIBUIÇÃO AUTOMÁTICA VALE PARA ESTA CONVERSA? A mesma régua do worker
-  -- (`resolverRoteamentoPorNumero`): o destino padrão do número entrega em
-  -- qualquer modo; sem ele, vale o modo do número e, se o número não tem modo
-  -- próprio, o da ORGANIZAÇÃO — cujo padrão é manual. Fora do rodízio e da
-  -- menor carga o worker fecharia o pedido sem entregar, então ele não nasce.
-  -- Condição nova de "não pedir" (por exemplo, uma opção do número) entra AQUI.
-  select p.distribution_mode,p.default_assignee_user_id into v_modo,v_destino
-    from public.channel_routing_policies p
-   where p.organization_id=c.organization_id and p.channel_session_id=c.channel_session_id;
-  if v_destino is null then
-    if v_modo is null then
-      select o.settings->'routing'->>'mode' into v_modo from public.organizations o where o.id=c.organization_id;
-    end if;
-    if coalesce(v_modo,'manual') not in('round_robin','load') then return null; end if;
-  end if;
-
-  -- A porta única do pedido. É ela que deduplica: com pedido `pending` ou
-  -- `processing` da conversa, o índice único parcial não deixa nascer outro —
-  -- a mensagem só traz `next_attempt_at` do pendente para agora.
-  perform public.fn_request_channel_routing(c.organization_id,c.id);
-  return null;
-end;
-$$;
-revoke all on function public.fn_pedir_roteamento_na_mensagem() from public,anon,authenticated;
-
-drop trigger if exists trg_routing_nova_mensagem_do_cliente on public.messages;
-create trigger trg_routing_nova_mensagem_do_cliente
-  after insert on public.messages
-  for each row
-  when (new.direction='inbound'
-        and new.type <> 'reaction'
-        and coalesce(new.metadata->>'historico_importado','') <> 'true')
-  execute function public.fn_pedir_roteamento_na_mensagem();
-
-do $f$ begin perform public.fn_aplicar_travas_de_suporte(); end $f$;
-
--- ---- batimento da espera de automação (migration 1233, oficial #5278) ----
--- Espelho de supabase/migrations/20261209100003_1233_batimento_de_automation_rule_runs.sql.
-alter table public.automation_rule_runs
-  add column if not exists last_seen_at timestamptz;
-
--- Sem DEFAULT de propósito: `add column ... default now()` carimbaria o INSTANTE
--- da migration em todo o histórico, e uma execução de três meses atrás passaria
--- a parecer de agora. A linha antiga recebe o único valor que ela de fato
--- conhece: quando nasceu.
-update public.automation_rule_runs
-   set last_seen_at = created_at
- where last_seen_at is null;
-
-comment on column public.automation_rule_runs.last_seen_at is
-  'Quando esta linha foi vista pela última vez (#5278). Na espera consolidada (#5099), avança a cada rechecagem, junto com `retry_at` — created_at continua sendo desde quando a regra espera. Nas demais, o instante da execução. NULL só em base que ainda não aplicou esta migration (a leitura cai para created_at).';
-
--- A lista da regra passa a ordenar por esta coluna; o índice segue o filtro
--- dela (organization_id + rule_id) e o DESC do recorte.
-create index if not exists idx_automation_rule_runs_rule_last_seen
-  on public.automation_rule_runs (organization_id, rule_id, last_seen_at desc nulls last);
-
--- A timeline da organização (aba Atividade, `GET /automation-rules/runs`)
--- também ordena por esta coluna, sem filtro de regra: o índice acima não a
--- serve, e sem este ela ordenaria todas as execuções da organização a cada
--- carga da tela.
-create index if not exists idx_automation_rule_runs_org_last_seen
-  on public.automation_rule_runs (organization_id, last_seen_at desc nulls last);
-
-notify pgrst, 'reload schema';
-
-
--- ---- fn_inbox_contagens: as seis contagens do Inbox numa varredura só (migration 1234) ----
---
--- ─── O defeito ───────────────────────────────────────────────────────────────
--- `GET /api/v1/conversations/counts` fazia SEIS leituras da tabela
--- `conversations` por requisição (fila, automático, minhas, todas, fechadas,
--- arquivadas). "Todas", "Fechadas" e "Arquivadas" crescem com o histórico
--- inteiro, e a rota roda a cada 30 s em toda tela, para toda pessoa logada.
---
--- ─── O desenho ───────────────────────────────────────────────────────────────
--- Uma varredura só, com `count(*) filter (where …)` por aba. `comando_da_conversa`
--- é avaliada UMA vez por linha (antes, nas duas consultas que a pediam).
---
--- Forma do fork Hiperbold: o oficial devolve também "Pessoal", o mapa por fila
--- e o teto das pastas, que o fork não tem. Aqui a função espelha a rota do fork:
--- "Todas" sem corte de status, fechadas e arquivadas exatas, e o filtro
--- "Aguardando resposta" (migration 1027: `awaiting_reply` e não-grupo) em todas
--- as abas. O atendente escolhido vale em todas menos "Minhas".
---
--- ─── O que NÃO vem para o SQL ────────────────────────────────────────────────
--- As réguas ficam no TypeScript; a função recebe o resultado delas:
--- contatos pessoais e canais desativados como listas de id, o conjunto de
--- comandos da Fila e os status terminais como listas. O marcador (etiqueta)
--- fica de fora: com etiqueta escolhida a rota continua no caminho antigo.
---
--- ─── RLS ─────────────────────────────────────────────────────────────────────
--- `security invoker`: a varredura passa pela policy de SELECT de
--- `conversations` (fn_can_view_conversation), como a rota user-scoped. Um
--- `agent` em modo own* recebe o próprio escopo; duas organizações não se
--- misturam. `p_org` só ESTREITA o que a RLS já libera; nenhum parâmetro amplia.
-create or replace function public.fn_inbox_contagens(
-  p_org uuid,
-  p_canal uuid default null,
-  p_atendente uuid default null,
-  p_aguardando boolean default false,
-  p_so_nao_lidas boolean default false,
-  p_usuario uuid default null,
-  p_participadas uuid[] default '{}',
-  p_comandos text[] default '{}',
-  p_terminais text[] default '{closed,archived}',
-  p_desativados uuid[] default '{}',
-  p_pessoais uuid[] default '{}'
-) returns jsonb
-language sql
-stable
-security invoker
-set search_path = public
-as $$
-with base as materialized (
-  select
-    c.status,
-    (p_atendente is null or c.assigned_to_user_id = p_atendente) as do_atendente,
-    ((p_usuario is not null and c.assigned_to_user_id = p_usuario)
-      or c.id = any(p_participadas)) as minha,
-    public.comando_da_conversa(c) as comando
-  from public.conversations c
-  where c.organization_id = p_org
-    and (p_canal is null or c.channel_session_id = p_canal)
-    and (not p_aguardando or (c.awaiting_reply is true and c.is_group is false))
-    and (not p_so_nao_lidas or c.unread_count_for_assignee > 0)
-    and not (c.channel_session_id = any(p_desativados))
-    and not (c.contact_id = any(p_pessoais))
-)
-select jsonb_build_object(
-  'fila', count(*) filter (where b.do_atendente and b.comando = any(p_comandos)),
-  'automatico', count(*) filter (where b.do_atendente and b.comando = 'automatico'),
-  'mine', count(*) filter (where b.minha and not (b.status = any(p_terminais))),
-  'all', count(*) filter (where b.do_atendente),
-  'closed', count(*) filter (where b.do_atendente and b.status = 'closed'),
-  'archived', count(*) filter (where b.do_atendente and b.status = 'archived')
-)
-from base b;
-$$;
-
-comment on function public.fn_inbox_contagens(
-  uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
-) is
-  'As seis contagens das abas do Inbox numa varredura só (oficial #5856, forma do fork Hiperbold). SECURITY INVOKER de propósito: a RLS de conversations continua valendo. As réguas (pessoal, canais desativados, comandos da Fila, terminais) continuam no TypeScript; a função recebe o resultado delas. Não é usada quando há etiqueta escolhida.';
-
-revoke execute on function public.fn_inbox_contagens(
-  uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
-) from public, anon;
-grant execute on function public.fn_inbox_contagens(
-  uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
-) to authenticated, service_role;
-
--- O PostgREST guarda o schema em cache: sem este aviso a função nova pode
--- responder "não encontrada" até o próximo reload, e a rota cai no caminho das
--- seis consultas. Repetir é inofensivo.
-notify pgrst, 'reload schema';
-
--- ---- vaga liberada com teto, sem contato pessoal/fornecedor e sem tirar da IA (migration 1239) ----
--- Revisão do lote 1 (oficial #5684, migration 1232): os gatilhos da distribuição sem mensagem nova ganham teto e respeitam contato e IA.
--- manifest: fn_pedir_roteamento_das_sem_dono (vaga liberada ao fechar) passa a pedir no máximo para as 50 conversas sem dono que esperam há mais tempo, pula contato pessoal e fornecedor e conversa que a IA atende; fn_pedir_roteamento_da_conversa (passagem e gatilhos de caso) também não tira da IA a conversa que ela atende. Antes o laço varria TODAS as sem dono do número dentro da transação de quem fecha a conversa.
--- Idempotente: create or replace. Funções com search_path = public, pg_temp e revoke das duas origens de execute. O mesmo bloco está no apêndice de supabase/baseline.sql, antes da varredura da 1008.
---
--- ─── IA atendendo ─────────────────────────────────────────────────────────
--- A conversa está com a IA quando o automático NÃO está calado
--- (`bot_silenced_until` nulo ou vencido) e há sinal de que a IA a conduz:
--- `assignee_kind = 'ai'`, a marca da devolução ao automático
--- (`metadata.ia_retomada`, `lib/routing/retomada-da-ia.ts`) ou o status
--- `ai_handling`. A passagem para humano (`performHumanHandoff`) cala o
--- automático antes de pedir distribuição, então continua pedindo.
---
--- ─── Contato que não distribui ───────────────────────────────────────────
--- A mesma régua do routing-worker (`lib/routing/worker.ts`): `contacts.is_personal`
--- (spec 21) e `contacts.contact_type = 'fornecedor'` (#3937). O worker já pularia
--- o pedido; não criá-lo poupa a transação de quem fecha a conversa.
-
-create or replace function public.fn_ia_atende_a_conversa(c public.conversations)
-returns boolean language sql stable set search_path = public, pg_temp as $$
-  -- coalesce: `assignee_kind` nulo faria a expressão inteira nula, e `not null`
-  -- tiraria a conversa da vaga sem ninguém ver.
-  select coalesce(
-    (c.bot_silenced_until is null or c.bot_silenced_until <= now())
-    and (c.assignee_kind is not distinct from 'ai'
-         or coalesce(c.metadata, '{}'::jsonb) ? 'ia_retomada'
-         or c.status = 'ai_handling'),
-    false);
-$$;
-revoke all on function public.fn_ia_atende_a_conversa(public.conversations) from public, anon, authenticated;
-grant execute on function public.fn_ia_atende_a_conversa(public.conversations) to service_role;
-
-create or replace function public.fn_pedir_roteamento_da_conversa(p_org uuid,p_conversation uuid)
-returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
-declare c public.conversations;
-begin
-  select * into c from public.conversations where organization_id=p_org and id=p_conversation;
-  if not found then return false; end if;
-  if c.assigned_to_user_id is not null or c.is_group
-     or c.status not in('open','pending','claimed','ai_handling') then return false; end if;
-  -- A IA atende: o caso aberto por ela não tira a conversa dela (revisão do lote 1).
-  if public.fn_ia_atende_a_conversa(c) then return false; end if;
-  if not public.fn_roteamento_automatico_vale(c.organization_id,c.channel_session_id) then return false; end if;
-  perform public.fn_request_channel_routing(c.organization_id,c.id);
-  return true;
-end;
-$$;
-revoke all on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) from public,anon,authenticated;
-grant execute on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) to service_role;
-
-create or replace function public.fn_pedir_roteamento_das_sem_dono(p_org uuid,p_channel_session uuid)
-returns integer language plpgsql security definer set search_path = public, pg_temp as $$
-declare r record; pedidos integer := 0;
-begin
-  if not public.fn_roteamento_automatico_vale(p_org,p_channel_session) then return 0; end if;
-  -- Teto: roda dentro da transação de quem fecha a conversa. As 50 que esperam
-  -- há mais tempo bastam: cada atribuição ocupa uma vaga, e a próxima vaga
-  -- liberada (ou o ramo lento do worker) alcança as demais.
-  for r in select c.id from public.conversations c
-             join public.contacts k on k.organization_id=c.organization_id and k.id=c.contact_id
-            where c.organization_id=p_org and c.channel_session_id=p_channel_session
-              and c.assigned_to_user_id is null and c.is_group=false
-              and c.status in('open','pending','claimed','ai_handling')
-              and k.is_personal is not true
-              and k.contact_type is distinct from 'fornecedor'
-              and not public.fn_ia_atende_a_conversa(c)
-            order by coalesce(c.last_inbound_at, c.created_at) asc, c.id
-            limit 50
-  loop
-    perform public.fn_request_channel_routing(p_org,r.id);
-    pedidos := pedidos + 1;
-  end loop;
-  return pedidos;
-end;
-$$;
-revoke all on function public.fn_pedir_roteamento_das_sem_dono(uuid,uuid) from public,anon,authenticated;
-
--- ---- busca no TEXTO das mensagens (migration 1236, #1355 fatia 1) ----
--- A busca do Inbox deixa de alcançar só `last_message_preview` (a última
--- mensagem) e passa a casar `body`. O índice é o que tira o `ILIKE '%termo%'`
--- do seq scan: como dono da tabela, 77 ms → 0,42 ms num termo raro, com 200.000
--- mensagens (heap de 49 MB, índice de 24 MB). ⚠️ Esse par NÃO é o que a rota
--- vê: sob `authenticated` o `ilike` não vira condição de índice (não é
--- `leakproof`) e a mesma consulta custa 2.110 ms — quem faz o índice ser usado
--- no caminho de verdade é `fn_mensagens_da_busca` (migration 1237), que levou o
--- termo raro a 4,3 ms como `authenticated`. Trigrama e não full-text: o caso é
--- SUBSTRING, e `pg_trgm` já é a fundação do schema. Cabeçalho completo na 1236.
-create index if not exists idx_messages_body_trgm
-  on public.messages using gin (body public.gin_trgm_ops);
-
--- ---- o casamento de texto da busca sai de dentro da RLS (migration 1237) ----
--- `ilike`/`like`/regex não são `leakproof`, e com RLS na tabela o planejador
--- não pode usá-los como condição de índice: a busca pagava a política linha por
--- linha (2.110 ms para devolver 3 mensagens em 200.000). A função roda como
--- dono (fora da política), confere a organização contra `fn_user_org_ids()`,
--- repete `organization_id`/`revoked_at`/`crm_hidden_at` e devolve SÓ ids; o
--- módulo relê as linhas sob RLS por `id in (...)` (igualdade de uuid é
--- `leakproof`), então a visibilidade continua sendo a da policy. Medido como
--- `authenticated`: 4,3 ms no termo raro e 39,2 ms no termo que casa 10%.
--- O RECORTE de visibilidade acontece DENTRO da função, ANTES do `limit`
--- (item 1 do parecer de 28/11): antes, as `p_limite` mensagens mais novas eram
--- cortadas na organização inteira e a RLS só era aplicada na releitura, então
--- uma atendente restrita recebia zero com mensagem visível mais antiga. A régua
--- é `fn_can_view_conversation` (a escada de `conversations_select`) mais as
--- disjunções aditivas de participante e setor. Cabeçalho completo na 1237.
-create or replace function public.fn_mensagens_da_busca(
-  p_org uuid,
-  p_termo text default null,
-  p_limite integer default 200
-) returns table (message_id uuid)
-language plpgsql
-stable
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  v_limite integer := greatest(1, least(coalesce(p_limite, 200), 1000));
-  v_padrao text;
-begin
-  if p_org is null or coalesce(p_termo, '') = '' then
-    return;
-  end if;
-  if auth.uid() is not null and p_org not in (select public.fn_user_org_ids()) then
-    return;
-  end if;
-  v_padrao := '%' || p_termo || '%';
-  return query
-    select m.id
-      from public.messages m
-     where m.organization_id = p_org
-       and m.body ilike v_padrao
-       and m.revoked_at is null
-       and m.metadata->>'crm_hidden_at' is null
-       and (
-         auth.uid() is null
-         or exists (
-           select 1
-             from public.conversations c
-            where c.id = m.conversation_id
-              and c.organization_id = p_org
-              and (
-                public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
-                or exists (
-                  select 1
-                    from public.conversation_participants cp
-                   where cp.conversation_id = c.id
-                     and cp.organization_id = c.organization_id
-                     and cp.user_id = auth.uid()
-                     and cp.left_at is null
-                     and not exists (
-                       select 1 from public.contacts pc
-                        where pc.id = c.contact_id
-                          and pc.organization_id = c.organization_id
-                          and pc.is_personal
-                     )
-                )
-              )
-         )
-       )
-     order by m.sent_at desc
-     limit v_limite;
-end;
-$$;
-
-revoke all on function public.fn_mensagens_da_busca(uuid, text, integer) from public, anon;
-grant execute on function public.fn_mensagens_da_busca(uuid, text, integer) to authenticated, service_role;
-
--- ---- Arquivos para enviar: crm_materiais, crm_materiais_do_agente e bucket crm-materiais (migration 1241) ----
-create table if not exists public.crm_materiais (
-  id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references public.organizations(id) on delete cascade,
-  -- O nome que a TELA e o MODELO leem. Vazio não serve: material sem nome não
-  -- pode ser escolhido por ninguém.
-  nome text not null check (length(btrim(nome)) between 1 and 200),
-  -- Caminho no bucket crm-materiais: SEMPRE `<organization_id>/<uuid>.<ext>`.
-  storage_path text not null,
-  mime text not null check (length(btrim(mime)) between 1 and 160),
-  -- Bytes do arquivo. Positivo: arquivo vazio não é material. O teto é o do
-  -- bucket (50 MB) e o do upload do Inbox — repetido aqui porque a linha pode
-  -- ser gravada por fora da rota de upload.
-  tamanho bigint not null check (tamanho > 0 and tamanho <= 52428800),
-  -- A FRASE para a IA: quando este material deve ser enviado. É o que a
-  -- descrição da ferramenta mostra ao modelo, ao lado do id.
-  quando_enviar text not null default '',
-  -- Legenda sugerida (o texto que acompanha o documento no WhatsApp). O modelo
-  -- escreve o `body`; esta coluna é o texto que a empresa já deixou pronto.
-  legenda text not null default '',
-  ativo boolean not null default true,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint crm_materiais_caminho_da_organizacao
-    check (storage_path like organization_id::text || '/%'),
-  constraint crm_materiais_caminho_unico unique (organization_id, storage_path)
-);
-
-comment on table public.crm_materiais is
-  'Material pronto da empresa (catálogo em PDF, tabela de preços, ficha) que o agente envia na conversa pelo caminho de mídia do handler (#4129). NÃO entra no RAG: é enviado, não lido. A tela de cadastro é Configurações › Arquivos para enviar.';
-comment on column public.crm_materiais.storage_path is
-  'Caminho em storage/crm-materiais, sempre <organization_id>/<uuid>.<ext>. Quem lê confere o prefixo (lib/materiais/materiais.ts) e o CHECK repete a regra no banco: a cópia por service role não tem RLS.';
-comment on column public.crm_materiais.quando_enviar is
-  'A frase que o modelo lê na descrição de send_message ao lado do id: em que situação este material deve ser enviado (#4129).';
-
-create index if not exists crm_materiais_da_organizacao
-  on public.crm_materiais (organization_id, nome)
-  where ativo;
-
-drop trigger if exists trg_crm_materiais_updated_at on public.crm_materiais;
-create trigger trg_crm_materiais_updated_at
-  before update on public.crm_materiais
-  for each row execute function public.fn_set_updated_at();
-
-create table if not exists public.crm_materiais_do_agente (
-  organization_id uuid not null references public.organizations(id) on delete cascade,
-  agent_id uuid not null references public.ai_agents(id) on delete cascade,
-  material_id uuid not null references public.crm_materiais(id) on delete cascade,
-  created_at timestamptz not null default now(),
-  primary key (agent_id, material_id)
-);
-
-comment on table public.crm_materiais_do_agente is
-  'Quais materiais CADA agente pode enviar (#4129). A ferramenta send_message só aceita material_id que esteja aqui E ativo — o mesmo desenho do filtro de dono das fotos do produto.';
-
-create index if not exists crm_materiais_do_agente_por_material
-  on public.crm_materiais_do_agente (organization_id, material_id);
-
--- ── A ligação NÃO atravessa organizações ────────────────────────────────────
---
--- Duas FKs simples deixariam gravar `(org A, agente da org B)` ou
--- `(org A, material da org B)`. A leitura do turno junta por
--- `x.organization_id = m.organization_id`, então a linha torta seria INERTE —
--- mas ficaria lá, e qualquer consulta futura que esquecesse o join por org
--- ligaria o agente de um cliente ao arquivo de outro. O trigger mata a linha
--- na origem, e é barato: só roda no insert.
-create or replace function public.fn_crm_materiais_do_agente_da_mesma_org()
-returns trigger
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-begin
-  if not exists (
-    select 1 from public.ai_agents a
-     where a.id = new.agent_id and a.organization_id = new.organization_id
-  ) then
-    raise exception 'crm_materiais_do_agente: agente % não é da organização %', new.agent_id, new.organization_id
-      using errcode = 'check_violation';
-  end if;
-  if not exists (
-    select 1 from public.crm_materiais m
-     where m.id = new.material_id and m.organization_id = new.organization_id
-  ) then
-    raise exception 'crm_materiais_do_agente: material % não é da organização %', new.material_id, new.organization_id
-      using errcode = 'check_violation';
-  end if;
-  return new;
-end;
-$$;
-
-revoke execute on function public.fn_crm_materiais_do_agente_da_mesma_org() from public, anon, authenticated;
-
-drop trigger if exists trg_crm_materiais_do_agente_da_mesma_org on public.crm_materiais_do_agente;
-create trigger trg_crm_materiais_do_agente_da_mesma_org
-  before insert or update on public.crm_materiais_do_agente
-  for each row execute function public.fn_crm_materiais_do_agente_da_mesma_org();
-
--- ── RLS: membro LÊ; escrita só pelo servidor (service role) ──────────────────
---
--- Leitura por membro: a tela futura e o editor de agente precisam listar os
--- materiais da organização. Escrita NÃO: o upload confere bytes, MIME e tamanho
--- no servidor, e uma linha forjada pelo PostgREST apontaria para um arquivo que
--- ninguém conferiu — o mesmo motivo pelo qual `catalog_products.fotos` só é
--- escrito pela rota de upload.
-alter table public.crm_materiais enable row level security;
-drop policy if exists tenant_isolation_crm_materiais_select on public.crm_materiais;
-create policy tenant_isolation_crm_materiais_select on public.crm_materiais
-  for select using (organization_id in (select public.fn_user_org_ids()));
-revoke all on public.crm_materiais from public, anon, authenticated;
-grant select on public.crm_materiais to authenticated;
-grant all on public.crm_materiais to service_role;
-
-alter table public.crm_materiais_do_agente enable row level security;
-drop policy if exists tenant_isolation_crm_materiais_do_agente_select on public.crm_materiais_do_agente;
-create policy tenant_isolation_crm_materiais_do_agente_select on public.crm_materiais_do_agente
-  for select using (organization_id in (select public.fn_user_org_ids()));
-revoke all on public.crm_materiais_do_agente from public, anon, authenticated;
-grant select on public.crm_materiais_do_agente to authenticated;
-grant all on public.crm_materiais_do_agente to service_role;
-
--- ── O bucket ────────────────────────────────────────────────────────────────
---
--- A allowlist é a MESMA do upload do Inbox (`DOCUMENT_MIMES`) mais as imagens
--- que a régua de tipo conhece. Duas cópias da lista divergiriam em silêncio; por
--- isso os valores aqui saem daquele mapa, e não de um palpite.
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values (
-  'crm-materiais',
-  'crm-materiais',
-  false,
-  52428800,
-  array[
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'image/gif',
-    'application/pdf',
-    'application/msword',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'application/vnd.ms-excel',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'application/vnd.ms-powerpoint',
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    'text/plain',
-    'text/csv',
-    'application/zip',
-    'application/xml',
-    'text/xml',
-    'video/mp4',
-    'video/3gpp',
-    'video/quicktime'
-  ]
-)
-on conflict (id) do update
-  set public             = excluded.public,
-      file_size_limit    = excluded.file_size_limit,
-      allowed_mime_types = excluded.allowed_mime_types;
-
--- ── Vídeo no teto do WhatsApp (oficial 9647/#5326) ──────────────────────────
--- O bucket aceita MP4/3GP/MOV (acima), mas o vídeo tem o teto de 16 MB do
--- WhatsApp, não o do bucket (50 MB): acima disso o provider recusa depois de o
--- arquivo já ter sido copiado. O CHECK repete a régua de lib/materiais/materiais.ts.
--- Bloco DO para drop/add não deixarem a tabela sem guarda no update.sh (sem ON_ERROR_STOP).
-do $video5326$
-begin
-  alter table public.crm_materiais
-    drop constraint if exists crm_materiais_video_no_teto_do_whatsapp;
-  alter table public.crm_materiais
-    add constraint crm_materiais_video_no_teto_do_whatsapp
-    check (mime not like 'video/%' or tamanho <= 16777216);
-end
-$video5326$;
 
 -- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
 --
