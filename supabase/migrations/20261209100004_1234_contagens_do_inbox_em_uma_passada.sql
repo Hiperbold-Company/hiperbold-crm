@@ -82,3 +82,8 @@ revoke execute on function public.fn_inbox_contagens(
 grant execute on function public.fn_inbox_contagens(
   uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
 ) to authenticated, service_role;
+
+-- O PostgREST guarda o schema em cache: sem este aviso a função nova pode
+-- responder "não encontrada" até o próximo reload, e a rota cai no caminho das
+-- seis consultas. Repetir é inofensivo.
+notify pgrst, 'reload schema';

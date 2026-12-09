@@ -20,6 +20,7 @@ import { lerContagensEmUmaPassada, type PlacarDaPassada } from "@/lib/inbox/cont
 import { aplicarMarcadores, modoDeEtiqueta } from "@/lib/inbox/marcador-da-conversa";
 import { PREDICADOS_AGUARDANDO_RESPOSTA } from "@/lib/inbox/aguardando-resposta";
 import { createClient } from "@/lib/supabase/server";
+import { logger } from "@/lib/logger";
 import { idsDeContatosPessoais } from "../_handler";
 
 export const dynamic = "force-dynamic";
@@ -188,13 +189,17 @@ export async function GET(req: NextRequest): Promise<Response> {
       desativados: idsDesativados,
       pessoais,
     });
-    if ("erro" in leitura) {
-      return falhaInterna("internal_error", leitura.erro, { requestId });
-    }
-    return responderPlacar(leitura.placar, requestId);
+    if (!("erro" in leitura)) return responderPlacar(leitura.placar, requestId);
+    // A função pode faltar (banco que ainda não recebeu a 1234) ou o cache do
+    // PostgREST pode não a conhecer logo depois do update. O badge não pode cair
+    // por isso: segue pelas seis consultas de baixo, que contam o mesmo.
+    logger.warn("[conversations/counts] fn_inbox_contagens falhou; caminho das seis consultas", {
+      organization_id: org,
+      error: leitura.erro.slice(0, 200),
+    });
   }
 
-  // ─── O CAMINHO ANTIGO, quando há ETIQUETA escolhida ───────────────────────
+  // ─── O CAMINHO ANTIGO: ETIQUETA escolhida, ou a varredura única falhou ────
   const [fila, automatico, mine, all, closed, archived] = await Promise.all([
     // A FILA DEIXOU DE SER "sem dono + status de espera".
     //

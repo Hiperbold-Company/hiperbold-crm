@@ -127875,6 +127875,11 @@ grant execute on function public.fn_inbox_contagens(
   uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
 ) to authenticated, service_role;
 
+-- O PostgREST guarda o schema em cache: sem este aviso a função nova pode
+-- responder "não encontrada" até o próximo reload, e a rota cai no caminho das
+-- seis consultas. Repetir é inofensivo.
+notify pgrst, 'reload schema';
+
 -- ---- vaga liberada com teto, sem contato pessoal/fornecedor e sem tirar da IA (migration 1239) ----
 -- Revisão do lote 1 (oficial #5684, migration 1232): os gatilhos da distribuição sem mensagem nova ganham teto e respeitam contato e IA.
 -- manifest: fn_pedir_roteamento_das_sem_dono (vaga liberada ao fechar) passa a pedir no máximo para as 50 conversas sem dono que esperam há mais tempo, pula contato pessoal e fornecedor e conversa que a IA atende; fn_pedir_roteamento_da_conversa (passagem e gatilhos de caso) também não tira da IA a conversa que ela atende. Antes o laço varria TODAS as sem dono do número dentro da transação de quem fecha a conversa.
