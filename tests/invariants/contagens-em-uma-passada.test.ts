@@ -148,6 +148,8 @@ interface Filtros {
   pessoais: string[];
 }
 
+type Placar = Record<"fila" | "automatico" | "mine" | "all" | "closed" | "archived", number>;
+
 /** Roda um SELECT como `authenticated` com o JWT de `usuario` e devolve a última linha. */
 function como(usuario: string, consulta: string): string {
   return lastLine(
@@ -160,7 +162,7 @@ function como(usuario: string, consulta: string): string {
 }
 
 /** A régua ANTIGA da rota do fork, aba a aba, por extenso. */
-function antigas(usuario: string, org: string, f: Filtros): Record<string, number> {
+function antigas(usuario: string, org: string, f: Filtros): Placar {
   const base = [
     `c.organization_id = '${org}'`,
     f.canal ? `c.channel_session_id = '${f.canal}'` : null,
@@ -192,7 +194,7 @@ function antigas(usuario: string, org: string, f: Filtros): Record<string, numbe
 }
 
 /** A passada única, chamada como a rota chama (mesmos parâmetros, por nome). */
-function passada(usuario: string, org: string, f: Filtros): Record<string, number> {
+function passada(usuario: string, org: string, f: Filtros): Placar {
   const linha = como(
     usuario,
     `select public.fn_inbox_contagens(
@@ -209,7 +211,7 @@ function passada(usuario: string, org: string, f: Filtros): Record<string, numbe
        p_pessoais => ${uuidLit(f.pessoais)}
      )::text;`,
   );
-  return JSON.parse(linha) as Record<string, number>;
+  return JSON.parse(linha) as Placar;
 }
 
 const PADRAO: Filtros = {
