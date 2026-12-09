@@ -19,6 +19,15 @@ const ENDPOINT_TAG = "mcp:crm_send_whatsapp_message";
 const inputShape = {
   conversation_id: z.string().uuid(),
   body: z.string().min(1).max(4096).optional(),
+  // #5034 (oficial): arquivo que o cliente MCP já subiu ao CRM
+  // (`crm_upload_conversation_media` ou `POST /api/v1/conversations/{id}/media`
+  // devolvem o `storage_path`). Sem link público. A posse do arquivo
+  // (organização E esta conversa) é conferida pelo `sendMessageHandler`.
+  media_storage_path: z
+    .string()
+    .optional()
+    .describe("storage_path devolvido por crm_upload_conversation_media (arquivo desta conversa)"),
+  media_filename: z.string().optional().describe("nome do arquivo que o cliente vê (documento)"),
   media_mime: z.string().optional(),
   type: z
     .enum(["text", "image", "audio", "document", "sticker", "video", "location", "contact"])
@@ -44,11 +53,20 @@ export const crmSendWhatsappMessage: McpToolDefinition<typeof inputShape> = {
   category: "write",
   requiresRole: "agent",
   requiresScope: "mcp:write",
+  // #5034 (oficial): nome e caminho do arquivo podem carregar o nome do cliente,
+  // e a auditoria é só de acréscimo. Fica o fato de que havia, não o valor.
+  redigirParaAuditoria: (args) => ({
+    ...args,
+    ...(args.media_filename === undefined ? {} : { media_filename: "[redigido]" }),
+    ...(args.media_storage_path === undefined ? {} : { media_storage_path: "[redigido]" }),
+  }),
   handler: async (input, ctx) => {
     const parsed = sendMessageSchema.parse({
       conversation_id: input.conversation_id,
       type: input.type,
       body: input.body,
+      media_storage_path: input.media_storage_path,
+      media_filename: input.media_filename,
       media_mime: input.media_mime,
     });
 

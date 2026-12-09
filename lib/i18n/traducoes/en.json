@@ -16556,5 +16556,10 @@
   "Este modelo não enxerga imagens.": "This model can't see images.",
   "Marque só se o seu endpoint aceita imagens neste modelo. Desmarcado, fotos e comprovantes que o cliente enviar não são lidos.": "Turn on only if your endpoint accepts images for this model. When off, photos and receipts the customer sends aren't read.",
   "O modelo \"{modelo}\" não está configurado no provedor personalizado — escolha o modelo em um ponto ou no padrão antes de marcar a capacidade": "The model \"{modelo}\" isn't configured in the custom provider — choose the model in a point or as the default before marking the capability",
-  "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": "only the custom provider declares whether the model can see images — for other providers the capability comes from the synced catalog"
+  "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": "only the custom provider declares whether the model can see images — for other providers the capability comes from the synced catalog",
+  "Arquivos para enviar": "Files to send",
+  "Arquivos cadastrados": "Saved files",
+  "Cadastrar arquivo": "Save file",
+  "Arquivo cadastrado": "File saved",
+  "O catálogo, a tabela de preços ou o depoimento em vídeo que a IA envia na conversa.": "The catalog, price list or video testimonial the AI sends in the conversation."
 }

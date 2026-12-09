@@ -13011,5 +13011,10 @@
   "Este modelo não enxerga imagens.": "Bu model görselleri göremez.",
   "Marque só se o seu endpoint aceita imagens neste modelo. Desmarcado, fotos e comprovantes que o cliente enviar não são lidos.": "Yalnızca uç noktanız bu modelde görselleri kabul ediyorsa açın. Kapalıyken müşterinin gönderdiği fotoğraf ve dekontlar okunmaz.",
   "O modelo \"{modelo}\" não está configurado no provedor personalizado — escolha o modelo em um ponto ou no padrão antes de marcar a capacidade": "\"{modelo}\" modeli özel sağlayıcıda yapılandırılmamış — yeteneği işaretlemeden önce modeli bir noktada veya varsayılan olarak seçin",
-  "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": "modelin görselleri görüp görmediğini yalnızca özel sağlayıcı bildirir — diğer sağlayıcılarda yetenek senkronize katalogdan gelir"
+  "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": "modelin görselleri görüp görmediğini yalnızca özel sağlayıcı bildirir — diğer sağlayıcılarda yetenek senkronize katalogdan gelir",
+  "Arquivos para enviar": "Gönderilecek dosyalar",
+  "Arquivos cadastrados": "Kayıtlı dosyalar",
+  "Cadastrar arquivo": "Dosyayı kaydet",
+  "Arquivo cadastrado": "Dosya kaydedildi",
+  "O catálogo, a tabela de preços ou o depoimento em vídeo que a IA envia na conversa.": "Yapay zekânın sohbette gönderdiği katalog, fiyat listesi veya video referans."
 }

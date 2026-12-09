@@ -8176,5 +8176,10 @@
   "Este modelo não enxerga imagens.": "此模型无法识别图片。",
   "Marque só se o seu endpoint aceita imagens neste modelo. Desmarcado, fotos e comprovantes que o cliente enviar não são lidos.": "仅当你的端点在此模型上支持图片时才开启。关闭时，客户发送的照片和凭证不会被读取。",
   "O modelo \"{modelo}\" não está configurado no provedor personalizado — escolha o modelo em um ponto ou no padrão antes de marcar a capacidade": "模型 \"{modelo}\" 未在自定义提供方中配置——请先在某个功能点或默认设置中选择该模型，再标记此能力",
-  "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": "只有自定义提供方需要声明模型是否能识别图片——其他提供方的能力来自同步的目录"
+  "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": "只有自定义提供方需要声明模型是否能识别图片——其他提供方的能力来自同步的目录",
+  "Arquivos para enviar": "待发送文件",
+  "Arquivos cadastrados": "已保存的文件",
+  "Cadastrar arquivo": "保存文件",
+  "Arquivo cadastrado": "文件已保存",
+  "O catálogo, a tabela de preços ou o depoimento em vídeo que a IA envia na conversa.": "AI 在对话中发送的目录、价目表或视频推荐。"
 }
