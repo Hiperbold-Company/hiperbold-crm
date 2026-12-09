@@ -121945,6 +121945,12 @@ begin
   if auth.uid() is not null and p_org not in (select public.fn_user_org_ids()) then
     return;
   end if;
+  -- D-092 (migration 1006): a sessão só com senha (aal1) de quem TEM fator TOTP
+  -- verificado não lê o dado da empresa. A função roda como dono, fora da
+  -- `sessao_com_prova_de_mfa` da RLS, então a trava é repetida aqui.
+  if auth.uid() is not null and not public.fn_session_mfa_proven() then
+    return;
+  end if;
   v_padrao := '%' || p_termo || '%';
   return query
     select m.id
