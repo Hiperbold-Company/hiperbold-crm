@@ -10,7 +10,7 @@ import { contaBloqueadaParaProduzir } from "@/lib/billing/assinatura/pode-produz
 import { avisarOrigemObsoleta } from "@/lib/followup/aviso-de-origem-obsoleta";
 import { createSupabaseFollowupGateDb } from "@/lib/followup/agent-followup-gate";
 import {
-  EVENTO_DE_ETAPA,
+  EVENTOS_DO_GATILHO_DE_ETAPA,
   aplicaGatilhoDeEtapa,
   createSupabaseGatilhoEtapaDb,
 } from "@/lib/followup/gatilho-etapa";
@@ -20,7 +20,9 @@ export const FOLLOWUP_GATILHO_ETAPA_HANDLER_KEY = "followup-gatilho-etapa.v1";
 export const followupGatilhoEtapaHandler: EventHandler = {
   key: FOLLOWUP_GATILHO_ETAPA_HANDLER_KEY,
   naOrgParada: "pula",
-  events: [EVENTO_DE_ETAPA],
+  // #5501: o movimento (`lead.stage_changed`) e o nascimento (`lead.created`)
+  // dizem a mesma coisa — o negócio entrou nesta etapa.
+  events: [...EVENTOS_DO_GATILHO_DE_ETAPA],
   async handle(row): Promise<HandlerResult> {
     try {
       const admin = createAdminClient();
@@ -63,7 +65,7 @@ export const followupGatilhoEtapaHandler: EventHandler = {
         detail:
           `armados=${summary.pointers_armados} enrolled=${summary.enrolled} ` +
           `origem_obsoleta=${summary.skipped_stale_origin ?? 0} ja_vivo=${summary.skipped_existing} gate=${summary.pointers_barrados_pelo_gate} ` +
-          `sem_canal=${summary.sem_canal ?? 0} sem_contato=${summary.sem_contato} modo_leitura=${summary.modo_leitura}`,
+          `sem_canal=${summary.sem_canal ?? 0} sem_contato=${summary.sem_contato} planilha=${summary.vindos_de_planilha} modo_leitura=${summary.modo_leitura}`,
       };
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);

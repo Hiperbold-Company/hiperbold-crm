@@ -115,7 +115,7 @@ describe("aplicaGatilhoDeEtapa — o que NÃO dispara", () => {
     const reg = registro();
     const s = await aplicaGatilhoDeEtapa(
       { db: fakeDb({ pointers: [pointerArmado], registro: reg }), gateDb: fakeGate([]), clock: CLOCK },
-      evento({ event_type: "lead.created" }),
+      evento({ event_type: "lead.won" }),
     );
     expect(s.matched).toBe(false);
     expect(reg.enrollments).toHaveLength(0);

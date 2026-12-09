@@ -1,5 +1,6 @@
 import { fronteiraDoEnrollment } from "@/lib/followup/fronteira-do-enrollment";
 import { lerContatosComInscricaoViva } from "@/lib/followup/inscricao-viva";
+import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
 /**
  * Gatilho de ETAPA DO FUNIL (`trigger_config.kind='stage_change'`) — o
  * follow-up passa a nascer sozinho quando o negócio entra numa etapa escolhida.
@@ -61,6 +62,18 @@ import {
 /** O evento que este produtor consome. Constante porque o handler e os testes
  *  precisam do MESMO literal — duas cópias divergiriam no primeiro ajuste. */
 export const EVENTO_DE_ETAPA = "lead.stage_changed";
+
+/**
+ * O NASCIMENTO do negócio (oficial #5503/#5501). Quando a campanha de Prospecção,
+ * a importação (marcada) ou o webhook de entrada criam o card JÁ na etapa
+ * gatilho, não há movimento — só `lead.created`, com o `stage_id` no payload.
+ * Nascer na etapa é entrar nela, e este motor escuta os dois fatos. Só a linha
+ * `entity_kind='crm_lead'` conta (a do trigger legado não tem proveniência).
+ */
+export const EVENTO_DE_NASCIMENTO = "lead.created";
+
+/** Os dois fatos que significam "o negócio entrou nesta etapa". */
+export const EVENTOS_DO_GATILHO_DE_ETAPA: readonly string[] = [EVENTO_DE_ETAPA, EVENTO_DE_NASCIMENTO];
 
 /** Um pointer ativo armado por etapa, já com a etapa que ele espera. */
 export interface PointerDeEtapa {
@@ -151,6 +164,11 @@ export interface GatilhoEtapaSummary {
   sem_contato: number;
   /** Tarefa 7, fase F4: evento consumido sem enrollment porque a organização está em modo leitura. */
   modo_leitura: number;
+  /**
+   * O card NASCEU já na etapa, mas nasceu de importação de planilha (#5501): 400
+   * linhas não podem virar 400 mensagens proativas. Contado, nunca calado.
+   */
+  vindos_de_planilha: number;
 }
 
 export interface GatilhoEtapaDeps {
@@ -181,6 +199,7 @@ function vazio(): GatilhoEtapaSummary {
     skipped_existing: 0,
     sem_contato: 0,
     modo_leitura: 0,
+    vindos_de_planilha: 0,
   };
 }
 
@@ -193,9 +212,15 @@ export async function aplicaGatilhoDeEtapa(
   row: EventRow,
 ): Promise<GatilhoEtapaSummary> {
   const summary = vazio();
-  if (row.event_type !== EVENTO_DE_ETAPA) return summary;
+  const nascimento = row.event_type === EVENTO_DE_NASCIMENTO;
+  if (row.event_type !== EVENTO_DE_ETAPA && !nascimento) return summary;
+  // O trigger legado do banco também grava `lead.created`, mas com
+  // `entity_kind='lead'`: só a linha da feature ('crm_lead') descreve o nascimento.
+  if (nascimento && row.entity_kind !== "crm_lead") return summary;
 
-  const etapaDestino = textoOuNulo(row.payload.to_stage_id);
+  // No movimento a etapa de destino é `to_stage_id`; no nascimento é a etapa em
+  // que o card já nasceu (`stage_id` do payload).
+  const etapaDestino = textoOuNulo(nascimento ? row.payload.stage_id : row.payload.to_stage_id);
   const negocioId = textoOuNulo(row.entity_id);
   // Sem etapa de destino ou sem negócio o evento não descreve o fato que este
   // gatilho espera. `matched:false` faz o dispatcher registrar 'skipped' — o
@@ -211,6 +236,14 @@ export async function aplicaGatilhoDeEtapa(
   // etapa não tem fluxo armado, e uma ida ao banco por card arrastado seria
   // custo puro.
   if (armados.length === 0) return summary;
+
+  // Importação de planilha não inscreve (#5501): o card nasceu na etapa, mas o
+  // disparo em massa é o que a doutrina anti-banimento existe para impedir. Mesmo
+  // corte de `gatilho-lead.ts`, pela mesma marca no evento.
+  if (nascimento && row.metadata?.via === ORIGEM_DA_PLANILHA) {
+    summary.vindos_de_planilha = armados.length;
+    return summary;
+  }
 
   // Tarefa 7, decisão 8 da fase F4: organização em modo leitura não abre
   // enrollment nenhum aqui (o evento é CONSUMIDO, matched:true, sem retry),
