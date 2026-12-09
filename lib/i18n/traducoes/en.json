@@ -16242,7 +16242,7 @@
   "semestral": "6 months",
   "anual": "yearly",
   "A assinatura desta empresa é pela Stripe. Abra Meu plano para assinar ou gerenciar o pagamento.": "This company's subscription is through Stripe. Open My plan to subscribe or manage billing.",
-  "Não é possível trocar o país enquanto a empresa tem assinatura ativa, período pago em vigor ou cobrança em aberto. Fale com o suporte se a empresa mudou de país.": "You can't change the country while the company has an active subscription, a paid period in effect or an open charge. Contact support if the company moved to another country.",
+  "Esta empresa tem uma assinatura ativa, um período pago em vigor ou uma cobrança em aberto. Para mudar de país, cancele a assinatura atual, troque o país e assine de novo na moeda do país novo.": "This company has an active subscription, a paid period in effect or an open charge. To change the country, cancel the current subscription, change the country and subscribe again in the new country's currency.",
   "Sua empresa tem um período pago em vigor ou uma cobrança em aberto. Assine pela Stripe quando o período acabar, ou fale com o suporte.": "Your company has a paid period in effect or an open charge. Subscribe through Stripe when the period ends, or contact support.",
   "Como a pessoa vai ver": "How the person will see it",
   "Maria Silva": "Mary Smith",
@@ -16496,5 +16496,14 @@
   "Limite de 3 botões": "Limit of 3 buttons",
   "O toque num botão de resposta chega como mensagem da pessoa, com o texto do botão. O botão de link abre o endereço. Com botões, a mensagem cabe em 640 caracteres.": "Tapping a reply button arrives as a message from the person, with the button text. The link button opens the address. With buttons, the message fits in 640 characters.",
   "Se o Instagram recusar os botões, a mensagem sai só com o texto.": "If Instagram rejects the buttons, the message goes out with the text only.",
-  "Com botões, a mensagem cabe em 640 caracteres.": "With buttons, the message fits in 640 characters."
+  "Com botões, a mensagem cabe em 640 caracteres.": "With buttons, the message fits in 640 characters.",
+  "Define a moeda da sua assinatura.": "Sets the currency of your subscription.",
+  "Cobrança em dólar pela Stripe, porque o país é {pais}.": "Billed in dollars through Stripe, because the country is {pais}.",
+  "Cobrança em real pelo Asaas, porque o país é {pais}.": "Billed in reais through Asaas, because the country is {pais}.",
+  "Cobrança em dólar pela Stripe, porque a assinatura ativa é pela Stripe.": "Billed in dollars through Stripe, because the active subscription is with Stripe.",
+  "Cobrança em real pelo Asaas, porque a assinatura ativa é pelo Asaas.": "Billed in reais through Asaas, because the active subscription is with Asaas.",
+  "sem preço em dólar": "no dollar price",
+  "Escolha o país": "Choose the country",
+  "Escolha o país.": "Choose the country.",
+  "Não foi possível salvar o país agora. Tente novamente.": "Could not save the country right now. Please try again."
 }

@@ -16,6 +16,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
+import { SeletorDePais } from "@/app/onboarding/_components/SeletorDePais";
 import { FUSO_PADRAO, FUSOS_DO_ONBOARDING } from "@/lib/tempo/fusos";
 import { fusoDoNavegador } from "@/lib/tempo/fuso-do-navegador";
 
@@ -23,14 +25,18 @@ import { fusoDoNavegador } from "@/lib/tempo/fuso-do-navegador";
 export function WelcomeForm({
   defaultOrgName,
   orgId,
+  paisInicial,
 }: {
   defaultOrgName: string;
   orgId: string;
+  /** O país com que a empresa nasceu (palpite do cadastro). Vazio: fora da lista, a pessoa escolhe. */
+  paisInicial: string;
 }) {
   const t = useT();
   const [displayName, setDisplayName] = useState(defaultOrgName);
   const [oQueFaz, setOQueFaz] = useState("");
   const [timezone, setTimezone] = useState(FUSO_PADRAO);
+  const [country, setCountry] = useState(paisInicial);
 
   // O fuso do NAVEGADOR (se for um oferecido) vem marcado no lugar de São
   // Paulo: é o mesmo com que a empresa nasceu (`lib/auth/perfil-da-empresa-nova.ts`),
@@ -55,10 +61,16 @@ export function WelcomeForm({
           toast.error(t("Aceite os termos para continuar."));
           return;
         }
+        if (!country) {
+          toast.error(t("Escolha o país."));
+          return;
+        }
         startTransition(async () => {
           const res = await acceptWelcome(formData);
           if (res && !res.ok) {
-            toast.error(`Falha: ${res.error}`);
+            toast.error(
+              res.error === "pais_com_assinatura_viva" ? t(MENSAGEM_PAIS_COM_ASSINATURA_VIVA) : `Falha: ${res.error}`,
+            );
           }
         });
       }}
@@ -101,6 +113,17 @@ export function WelcomeForm({
             "Uma linha basta. É com isso que seu funcionário aprende com quem ele está falando — e que a gente monta o quadro de clientes do seu jeito.",
           )}
         </p>
+      </div>
+
+      {/*
+        O país decide a moeda da assinatura (Estados Unidos pela Stripe, em
+        dólar; o resto pelo Asaas, em real) e vem marcado com o palpite do
+        cadastro. Perguntar aqui, antes do passo do plano, é o que evita a
+        empresa americana ver o preço em real.
+      */}
+      <div>
+        <SeletorDePais valor={country} aoMudar={setCountry} />
+        <input type="hidden" name="country" value={country} />
       </div>
 
       <div className="space-y-2">
@@ -148,7 +171,7 @@ export function WelcomeForm({
       </label>
 
       <div className="flex sm:justify-end">
-        <Button type="submit" disabled={pending || !accepted} className="w-full sm:w-auto">
+        <Button type="submit" disabled={pending || !accepted || !country} className="w-full sm:w-auto">
           {pending ? t("Salvando...") : t("Continuar")}
         </Button>
       </div>

@@ -9,13 +9,19 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { audit } from "@/lib/audit";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { VERSAO_DOS_TERMOS } from "@/lib/legal/versao-dos-termos";
 import { welcomeSchema } from "@/lib/schemas/onboarding";
-import { requireOnboardingCtx, patchOnboardingState, OnboardingError } from "./_shared";
+import { decidirTrocaDePaisNoOnboarding } from "@/lib/onboarding/troca-de-pais";
+import { requireOnboardingCtx, patchOnboardingState, OnboardingError, type DadosDaOrgNoOnboarding } from "./_shared";
 
 export type AcceptWelcomeResult =
   | { ok: true }
-  | { ok: false; error: "auth_required" | "no_active_org" | "forbidden" | "invalid_input" | "db_error"; details?: unknown };
+  | {
+      ok: false;
+      error: "auth_required" | "no_active_org" | "forbidden" | "invalid_input" | "db_error" | "pais_com_assinatura_viva";
+      details?: unknown;
+    };
 
 export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeResult> {
   // A aba de boas-vindas foi aberta para UMA organização; é ela que este
@@ -37,6 +43,7 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
     display_name: String(formData.get("display_name") ?? "").trim(),
     o_que_faz: String(formData.get("o_que_faz") ?? "").trim() || undefined,
     timezone: String(formData.get("timezone") ?? "America/Sao_Paulo"),
+    country: String(formData.get("country") ?? "").trim() || undefined,
   };
 
   let input;
@@ -47,6 +54,29 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
       return { ok: false, error: "invalid_input", details: err.flatten() };
     }
     throw err;
+  }
+
+  // O país escolhido aqui define a moeda da assinatura. A regra (empresa já configurada primeiro,
+  // só a troca de verdade, trava de assinatura viva, moeda pelo país) mora em
+  // `lib/onboarding/troca-de-pais.ts`, a mesma do passo de pagamento. País e moeda vão no MESMO
+  // UPDATE das boas-vindas, sob `soNoWizard`.
+  const dadosDaOrg: DadosDaOrgNoOnboarding = { display_name: input.display_name, timezone: input.timezone };
+  let paisTrocado: string | null = null;
+  if (input.country) {
+    const decisao = await decidirTrocaDePaisNoOnboarding(createAdminClient(), ctx.orgId, input.country);
+    if (!decisao.ok) {
+      // #2146: aba antiga numa empresa já configurada segue para a caixa de entrada, como a
+      // recusa do `soNoWizard` abaixo — e não vê um aviso de país que não se aplica.
+      if (decisao.error === "org_ja_configurada") redirect("/app/inbox");
+      return decisao.error === "pais_com_assinatura_viva"
+        ? { ok: false, error: "pais_com_assinatura_viva" }
+        : { ok: false, error: "db_error", details: decisao.details };
+    }
+    if (decisao.troca) {
+      paisTrocado = decisao.troca.country;
+      dadosDaOrg.country = decisao.troca.country;
+      if (decisao.troca.currency) dadosDaOrg.currency = decisao.troca.currency;
+    }
   }
 
   try {
@@ -63,7 +93,7 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
           ...(input.o_que_faz ? { o_que_faz: input.o_que_faz } : {}),
         },
       },
-      { display_name: input.display_name, timezone: input.timezone },
+      dadosDaOrg,
       { soNoWizard: true },
     );
   } catch (err) {
@@ -104,7 +134,12 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
     // O ramo NÃO entra no audit: é texto livre que o dono escreveu, e o audit
     // é append-only com retenção de 5 anos — nada que a anonimização da LGPD
     // não alcance depois deve cair lá por conveniência de diagnóstico.
-    metadata: { display_name: input.display_name, timezone: input.timezone, terms_version: VERSAO_DOS_TERMOS },
+    metadata: {
+      display_name: input.display_name,
+      timezone: input.timezone,
+      terms_version: VERSAO_DOS_TERMOS,
+      ...(paisTrocado ? { country: paisTrocado, currency: dadosDaOrg.currency ?? null } : {}),
+    },
   });
 
   redirect("/onboarding");

@@ -117,13 +117,23 @@ export function corpoDaSessaoDeCheckout(e: EntradaDaSessao): Record<string, unkn
   };
 }
 
+/**
+ * De onde a compra partiu, decidido no SERVIDOR (`precisaPagarAntesDeConfigurar`): o passo de pagamento
+ * do onboarding ou Configurações › Plano. Escolhe a volta numa lista fechada; nada vem do navegador.
+ */
+export type OrigemDaCompra = "onboarding" | "configuracoes";
+
 /** As URLs de volta passam pela ponte `/voltar-do-pagamento` (o cookie `Strict` não viaja da Stripe). */
-export function urlsDeVoltaDaStripe(urlDoApp: string): { sucesso: string; cancelado: string; portal: string } | null {
+export function urlsDeVoltaDaStripe(
+  urlDoApp: string,
+  origem: OrigemDaCompra = "configuracoes",
+): { sucesso: string; cancelado: string; portal: string } | null {
   if (!URL.canParse(urlDoApp)) return null;
   const base = new URL(urlDoApp);
   if (base.protocol !== "https:" && base.protocol !== "http:") return null;
   const ponte = `${base.origin}/voltar-do-pagamento?para=`;
-  return { sucesso: `${ponte}stripe-sucesso`, cancelado: `${ponte}stripe-cancelado`, portal: `${ponte}plano` };
+  const prefixo = origem === "onboarding" ? "stripe-onboarding" : "stripe";
+  return { sucesso: `${ponte}${prefixo}-sucesso`, cancelado: `${ponte}${prefixo}-cancelado`, portal: `${ponte}plano` };
 }
 
 export type ContratoParaStripe = ContratoDoProvedor;
@@ -143,6 +153,8 @@ export interface DependenciasDoCheckout {
   cliente: ClienteStripePlanos;
   modo: ModoDaChaveStripe;
   urlDoApp: string;
+  /** De onde a compra partiu (decidido pela rota, no servidor); padrão Configurações. */
+  origem?: OrigemDaCompra;
   /** Injetável só para teste; padrão `() => new Date()`. */
   agora?: () => Date;
 }
@@ -167,7 +179,7 @@ export async function iniciarCheckoutStripe(
   deps: DependenciasDoCheckout,
   entrada: { organizationId: string; actorId: string; planCode: string; ciclo: CicloStripe; termosVersao: string; chave?: string },
 ): Promise<ResultadoDoCheckout> {
-  const urls = urlsDeVoltaDaStripe(deps.urlDoApp);
+  const urls = urlsDeVoltaDaStripe(deps.urlDoApp, deps.origem);
   if (!urls) return { ok: false, codigo: "erro_interno" };
 
   const plano = await deps.db.lerPlanoAVenda(entrada.planCode);

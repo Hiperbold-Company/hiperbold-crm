@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -85,6 +86,8 @@ import type { LinhaLivroCaixa, ResultadoLivroCaixaDoCiclo, TipoLinhaLivroCaixa }
 import type { ResultadoPainelDeMargem } from "@/lib/billing/tokens/margem";
 import { FONTES_DA_CARTEIRA, type FonteCarteira, type ResultadoSaldoDaCarteira } from "@/lib/billing/tokens/saldo-da-organizacao";
 import { copyToClipboard } from "@/lib/clipboard";
+import { precoNoSeletor } from "@/lib/billing/planos/preco-no-seletor";
+import type { ProvedorDosPlanos } from "@/lib/billing/stripe/provedor";
 import { formatCentsBRL, formatCentsUSD, parseReaisToCents } from "@/lib/money";
 import { randomId } from "@/lib/random-id";
 
@@ -97,7 +100,20 @@ export interface PlanoAtivo {
   name: string;
   version: number;
   price_monthly_cents: number;
+  /** Preço mensal em dólar (centavos), para quem assina pela Stripe. `null` = sem preço em dólar. */
+  price_monthly_usd_cents: number | null;
   for_sale: boolean;
+}
+
+/**
+ * Em que moeda esta empresa é cobrada (`cobrancaDoSeletor`, decidido no
+ * servidor): o seletor "Trocar plano" mostra o preço nela. `null` quando a
+ * leitura falhou; aí os preços seguem em real e a linha da moeda some.
+ */
+export interface CobrancaDaEmpresa {
+  provedor: ProvedorDosPlanos;
+  motivo: "assinatura" | "pais";
+  nomeDoPais: string;
 }
 
 /** Uma linha de `billing_token_adicionais` com `ativo = true` (fase F2-B, tarefa 7). */
@@ -154,6 +170,8 @@ interface TenantPlanoClientProps {
   organizacaoStatus: string | null;
   /** Fase F5, Tarefa 18: cliente, assinatura, pedidos e pagamentos com origem do Asaas. */
   asaas: ResultadoAsaasDaOrganizacao;
+  /** A moeda de cobrança da empresa, para o seletor "Trocar plano". Opcional: `null`/ausente = real. */
+  cobranca?: CobrancaDaEmpresa | null;
 }
 
 /** Nome legível de cada fonte da carteira, na mesma ordem de `FONTES_DA_CARTEIRA`. */
@@ -474,6 +492,7 @@ export function TenantPlanoClient({
   leituraDosPacotesFalhou,
   organizacaoStatus,
   asaas,
+  cobranca = null,
 }: TenantPlanoClientProps) {
   const t = useT();
   const router = useRouter();
@@ -1543,30 +1562,51 @@ export function TenantPlanoClient({
         </CardHeader>
         <CardContent>
           {podeEscrever ? (
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="plano-selecionado">{t("Novo plano")}</Label>
-                <Select value={planoSelecionado} onValueChange={setPlanoSelecionado}>
-                  <SelectTrigger id="plano-selecionado" className="w-72">
-                    <SelectValue placeholder={t("Escolha um plano")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {planosAtivos.map((p) => (
-                      <SelectItem key={p.code} value={p.code}>
-                        {`${p.name} · ${formatCentsBRL(p.price_monthly_cents)} ${t("por mês")}`}
-                        {!p.for_sale && ` · ${t("não à venda")}`}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            <div className="space-y-3">
+              {cobranca && (
+                <p className="text-sm text-text-muted" data-testid="moeda-da-cobranca">
+                  {cobranca.provedor === "stripe"
+                    ? cobranca.motivo === "assinatura"
+                      ? t("Cobrança em dólar pela Stripe, porque a assinatura ativa é pela Stripe.")
+                      : t("Cobrança em dólar pela Stripe, porque o país é {pais}.").replace("{pais}", cobranca.nomeDoPais)
+                    : cobranca.motivo === "assinatura"
+                      ? t("Cobrança em real pelo Asaas, porque a assinatura ativa é pelo Asaas.")
+                      : t("Cobrança em real pelo Asaas, porque o país é {pais}.").replace("{pais}", cobranca.nomeDoPais)}{" "}
+                  <Link className="underline" href={`/admin/tenants/${organizationId}`}>
+                    {t("Editar dados do tenant")}
+                  </Link>
+                </p>
+              )}
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="plano-selecionado">{t("Novo plano")}</Label>
+                  <Select value={planoSelecionado} onValueChange={setPlanoSelecionado}>
+                    <SelectTrigger id="plano-selecionado" className="w-72">
+                      <SelectValue placeholder={t("Escolha um plano")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {planosAtivos.map((p) => {
+                        const preco = precoNoSeletor(p, cobranca?.provedor ?? "asaas");
+                        return (
+                          <SelectItem key={p.code} value={p.code}>
+                            {preco.tipo === "preco"
+                              ? `${p.name} · ${preco.texto} ${t("por mês")}`
+                              : `${p.name} · ${t("sem preço em dólar")}`}
+                            {!p.for_sale && ` · ${t("não à venda")}`}
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button
+                  data-testid="salvar-plano"
+                  onClick={salvarPlano}
+                  disabled={trocandoPlano || !podeSalvarTrocaDePlano}
+                >
+                  {t("Salvar")}
+                </Button>
               </div>
-              <Button
-                data-testid="salvar-plano"
-                onClick={salvarPlano}
-                disabled={trocandoPlano || !podeSalvarTrocaDePlano}
-              >
-                {t("Salvar")}
-              </Button>
             </div>
           ) : (
             <p className="text-sm text-text-muted">{t("Acesso de suporte: só leitura.")}</p>

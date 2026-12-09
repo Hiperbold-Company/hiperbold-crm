@@ -29,12 +29,22 @@ const DESTINOS_DA_VOLTA: Readonly<Record<"onboarding" | "plano", string>> = {
 /** Volta do Checkout da Stripe dos planos (D-253): a query só escolhe o aviso; quem confirma é o webhook. */
 export const CAMINHO_DA_VOLTA_DA_STRIPE_SUCESSO = "/app/settings/plano/assinar?checkout=sucesso";
 export const CAMINHO_DA_VOLTA_DA_STRIPE_CANCELADO = "/app/settings/plano/assinar?checkout=cancelado";
+/**
+ * A mesma volta para a compra que NASCEU no passo de pagamento do onboarding: o layout de `/app` manda
+ * quem ainda não concluiu o onboarding para `/onboarding`, e a pessoa perdia o "confirmando pagamento" e
+ * via o seletor de planos de novo. Quem decide a origem é o servidor (`precisaPagarAntesDeConfigurar`,
+ * como no `urlDeRetornoDoCartao` do Asaas); o navegador nunca escolhe o destino.
+ */
+export const CAMINHO_DA_VOLTA_DA_STRIPE_SUCESSO_NO_ONBOARDING = `${CAMINHO_DE_RETORNO_NO_ONBOARDING}?checkout=sucesso`;
+export const CAMINHO_DA_VOLTA_DA_STRIPE_CANCELADO_NO_ONBOARDING = `${CAMINHO_DE_RETORNO_NO_ONBOARDING}?checkout=cancelado`;
 
 /** `para` da query → caminho interno. Só as chaves da lista; o resto vira o passo do onboarding. */
 export function destinoDoRetornoDoCartao(para: string | null | undefined): string {
   if (para === "plano") return DESTINOS_DA_VOLTA.plano;
   if (para === "stripe-sucesso") return CAMINHO_DA_VOLTA_DA_STRIPE_SUCESSO;
   if (para === "stripe-cancelado") return CAMINHO_DA_VOLTA_DA_STRIPE_CANCELADO;
+  if (para === "stripe-onboarding-sucesso") return CAMINHO_DA_VOLTA_DA_STRIPE_SUCESSO_NO_ONBOARDING;
+  if (para === "stripe-onboarding-cancelado") return CAMINHO_DA_VOLTA_DA_STRIPE_CANCELADO_NO_ONBOARDING;
   return DESTINOS_DA_VOLTA.onboarding;
 }
 

@@ -45,8 +45,12 @@ export type ResultadoDaOrganizacao = { ok: true } | { ok: false; error: string }
  */
 export const ERRO_PAIS_COM_ASSINATURA_VIVA = "pais_com_assinatura_viva";
 
-/** `null` quando a troca pode seguir; o resultado da recusa quando não. Leitura que falha recusa. */
-async function recusaDaTrocaDePais(
+/**
+ * `null` quando a troca pode seguir; o resultado da recusa quando não. Leitura que falha recusa.
+ * Exportada para as portas que não passam por `atualizarDadosDaEmpresa`: a gestão de tenants do
+ * admin da plataforma (`PATCH /api/v1/admin/tenants/[id]`) e as boas-vindas do onboarding.
+ */
+export async function recusaDaTrocaDePais(
   admin: ClienteAdmin,
   organizationId: string,
   paisNovo: string | null,

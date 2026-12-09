@@ -12944,5 +12944,15 @@
   "Limite de 3 botões": "En fazla 3 düğme",
   "O toque num botão de resposta chega como mensagem da pessoa, com o texto do botão. O botão de link abre o endereço. Com botões, a mensagem cabe em 640 caracteres.": "Yanıt düğmesine dokunmak, düğmenin metniyle kişiden gelen bir mesaj olarak ulaşır. Bağlantı düğmesi adresi açar. Düğmelerle mesaj 640 karaktere sığar.",
   "Se o Instagram recusar os botões, a mensagem sai só com o texto.": "Instagram düğmeleri reddederse mesaj yalnızca metinle gönderilir.",
-  "Com botões, a mensagem cabe em 640 caracteres.": "Düğmelerle mesaj 640 karaktere sığar."
+  "Com botões, a mensagem cabe em 640 caracteres.": "Düğmelerle mesaj 640 karaktere sığar.",
+  "Define a moeda da sua assinatura.": "Aboneliğinizin para birimini belirler.",
+  "Cobrança em dólar pela Stripe, porque o país é {pais}.": "Ülke {pais} olduğu için Stripe üzerinden dolarla faturalandırılır.",
+  "Cobrança em real pelo Asaas, porque o país é {pais}.": "Ülke {pais} olduğu için Asaas üzerinden real ile faturalandırılır.",
+  "Cobrança em dólar pela Stripe, porque a assinatura ativa é pela Stripe.": "Etkin abonelik Stripe üzerinden olduğu için Stripe ile dolarla faturalandırılır.",
+  "Cobrança em real pelo Asaas, porque a assinatura ativa é pelo Asaas.": "Etkin abonelik Asaas üzerinden olduğu için Asaas ile real olarak faturalandırılır.",
+  "sem preço em dólar": "dolar fiyatı yok",
+  "Esta empresa tem uma assinatura ativa, um período pago em vigor ou uma cobrança em aberto. Para mudar de país, cancele a assinatura atual, troque o país e assine de novo na moeda do país novo.": "Bu şirketin etkin bir aboneliği, geçerli ödenmiş bir dönemi veya açık bir ödemesi var. Ülkeyi değiştirmek için mevcut aboneliği iptal edin, ülkeyi değiştirin ve yeni ülkenin para biriminde yeniden abone olun.",
+  "Escolha o país": "Ülkeyi seçin",
+  "Escolha o país.": "Ülkeyi seçin.",
+  "Não foi possível salvar o país agora. Tente novamente.": "Ülke şu anda kaydedilemedi. Lütfen tekrar deneyin."
 }

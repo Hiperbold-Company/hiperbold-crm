@@ -15,8 +15,13 @@ import { createClient } from "@/lib/supabase/server";
 
 import { ciclosDisponiveis } from "@/app/app/settings/plano/_logica-compra";
 import { dadosDaCompraDePlano } from "@/app/app/settings/plano/assinar/_dados";
+import { dadosDaAssinaturaPelaStripe } from "@/app/app/settings/plano/assinar/_dados-stripe";
 import { AssinarPlanoPassoAPasso } from "@/app/app/settings/plano/assinar/_passo-a-passo";
+import { AssinarPelaStripeClient } from "@/app/app/settings/plano/assinar/_stripe-client";
+import { provedorDaOrganizacao } from "@/lib/billing/stripe/db-supabase";
+import { paisInicialDoOnboarding } from "@/lib/onboarding/pais-inicial";
 import { AguardandoPagamento } from "./_aguardando";
+import { PaisDoPassoPlano } from "./_pais";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +93,43 @@ export default async function PlanoPage({
     );
   }
 
+  // O país vem ANTES do plano: ele decide quem cobra (Stripe em dólar para os Estados Unidos, Asaas
+  // em real para o resto). Nesta instalação as boas-vindas não aparecem, então é aqui que a pessoa
+  // corrige o palpite do cadastro. País fora da lista oferecida: o campo fica sem seleção e os
+  // planos só aparecem depois da escolha.
+  const paisInicial = paisInicialDoOnboarding(activeOrg.country);
+  const campoDePais = <PaisDoPassoPlano paisInicial={paisInicial} orgId={activeOrg.orgId} />;
+  if (paisInicial === "") {
+    return (
+      <div className="space-y-6">
+        {cabecalho}
+        {campoDePais}
+      </div>
+    );
+  }
+
+  // O mesmo provedor da tela Assinar de Configurações (D-253): contrato vivo primeiro, país depois.
+  // Leitura que falha degrada para o Asaas; a ação de compra relê e recusa quem é da Stripe.
+  const provedor = await provedorDaOrganizacao(admin, activeOrg.orgId)
+    .then((p) => p.provedor)
+    .catch((err: unknown) => {
+      logger.warn("onboarding plano: leitura do provedor falhou, segue no Asaas", {
+        organization_id: activeOrg.orgId,
+        erro: (err instanceof Error ? err.message : String(err)).slice(0, 300),
+      });
+      return "asaas" as const;
+    });
+  if (provedor === "stripe") {
+    const dadosStripe = await dadosDaAssinaturaPelaStripe(admin, activeOrg.orgId, logger);
+    return (
+      <div className="space-y-6">
+        {cabecalho}
+        {campoDePais}
+        <AssinarPelaStripeClient {...dadosStripe} />
+      </div>
+    );
+  }
+
   // Pré-seleção: `?plano=` e, na falta, o que o cadastro guardou. `getUser()` valida o JWT no servidor.
   const { plano: planoDaUrl, ciclo: cicloDaUrl } = await searchParams;
   const { data: sessao } = await (await createClient()).auth.getUser();
@@ -110,6 +152,7 @@ export default async function PlanoPage({
   return (
     <div className="space-y-6">
       {cabecalho}
+      {campoDePais}
       {pedidoParado && (
         <div
           role="status"

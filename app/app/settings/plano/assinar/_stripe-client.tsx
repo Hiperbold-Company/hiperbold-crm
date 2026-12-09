@@ -9,7 +9,7 @@
  * quem confirma a assinatura é o webhook. Na volta com sucesso, a tela
  * consulta o estado por pouco tempo e recarrega quando ele confirma.
  */
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,9 @@ export function AssinarPelaStripeClient(p: DadosDaAssinaturaPelaStripe) {
   const t = useT();
   const router = useRouter();
   const busca = useSearchParams();
+  // A mesma tela serve Configurações › Assinar e o passo de pagamento do onboarding: a limpeza da
+  // query fica na página em que a pessoa está, sem destino fixo.
+  const caminho = usePathname();
   const volta = busca.get("checkout");
   const [aceito, setAceito] = useState(false);
   const [indo, setIndo] = useState<string | null>(null);
@@ -57,7 +60,7 @@ export function AssinarPelaStripeClient(p: DadosDaAssinaturaPelaStripe) {
 
   useEffect(() => {
     montado.current = true;
-    if (volta) router.replace("/app/settings/plano/assinar");
+    if (volta) router.replace(caminho);
     return () => {
       montado.current = false;
     };
