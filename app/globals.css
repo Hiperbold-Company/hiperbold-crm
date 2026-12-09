@@ -3012,7 +3012,14 @@
   background: var(--color-surface-elevated);
 }
 [data-redesign="ligado"] [data-rd-chat="ficha-aba"][data-slot="tabs-trigger"] {
-  padding: 5px 8px;
+  /* 4 abas cabem na ficha padrão (296px): 8px de lado estourava em 27px e
+     cortava "Acervo" sem aviso. Ficha mais estreita: reticências, nunca corte. */
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-radius: 7px;
   font-size: 13px;
   font-weight: 500;
@@ -3035,6 +3042,12 @@
 }
 [data-redesign="ligado"] [data-rd-chat="negocio-destaque"][data-etapa-com-cor] {
   border-left-width: 4px;
+}
+/* "Funil · etapa" herdava 16px e ficava maior que o título (14px). */
+[data-redesign="ligado"] [data-rd-chat="negocio-etapa"] {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.35;
 }
 [data-redesign="ligado"] [data-rd-chat="negocio-destaque"] > div > h3 {
   font-size: 12px;
