@@ -411,6 +411,11 @@ describe("no fork: sem dólar e com o v2", () => {
     const cabecalhos = screen.getAllByRole("columnheader").map((c) => c.textContent);
     expect(cabecalhos).toEqual(["Turno", "Resultado", "Modelo", "Ferramentas", "Tokens", "Duração", "Quando"]);
 
+    // As pílulas falam como as de Execuções ("Deu certo", com maiúscula), não
+    // com o rótulo minúsculo do status.
+    expect(screen.getByRole("button", { name: /^Deu certo/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^completo/ })).toBeNull();
+
     fireEvent.click(screen.getByText("#9f1c2b7a"));
     const detalhe = await screen.findByTestId(`detalhe-${TURNO_A1}`);
     expect(detalhe).toHaveAttribute("data-rd-automacoes", "rastro");
@@ -456,6 +461,7 @@ describe("as chaves da tela do traço têm espanhol", () => {
     "bloqueadas",
     "bloqueada",
     "deu certo",
+    "Deu certo",
     "habilidade carregada",
     "fonte de conhecimento ligada ao agente",
     "ativa",

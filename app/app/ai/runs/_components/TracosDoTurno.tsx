@@ -178,7 +178,9 @@ export function TracosDoTurno() {
           busca={{ placeholder: t("Buscar por código, modelo ou ferramenta") }}
           pilulas={[
             { id: "todos", rotulo: t("Todos"), contagem: dados.tracos.length },
-            { id: "ok", rotulo: t("completo"), contagem: dados.tracos.length - nFalhas },
+            // Mesmo rótulo de Execuções: "completo" em minúscula destoava das irmãs, e a
+            // pílula também conta o turno adiado (só `failed` é falha).
+            { id: "ok", rotulo: t("Deu certo"), contagem: dados.tracos.length - nFalhas },
             { id: "erro", rotulo: t("Falhou"), contagem: nFalhas },
           ]}
           colunas={[
