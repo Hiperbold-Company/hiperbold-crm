@@ -157,7 +157,9 @@ export function TracosDoTurno() {
     ) : null;
 
   if (ligado) {
-    const comFalha = (traco: ReciboDoTraco) => traco.status !== "completed";
+    // Só `failed` conta como falha: `aborted` ("adiado") é, por exemplo, a
+    // passagem para uma pessoa, e não um defeito do turno.
+    const comFalha = (traco: ReciboDoTraco) => traco.status === "failed";
     const nFalhas = dados.tracos.filter(comFalha).length;
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="tracos-do-turno">
