@@ -45,8 +45,13 @@ export interface OpcoesDaFabrica {
  * seja o fabricante — os 14 modelos liberados declaram `reasoning` em `supported_parameters`
  * (openrouter.ai/api/v1/models, 09/12/2026). Substitui, só nessa chave, o `OPENAI_REASONING_EFFORT`
  * (nunca os dois juntos). Chave própria segue o knob, como sempre.
+ *
+ * EXCEÇÃO: o Luna (`MODELO_SEM_ESFORCO_FIXO`), padrão de todo cliente, fica no comportamento de
+ * sempre (o knob): medido acima, `low` no Luna leva 5,9–6,3 s contra 1,8–2,0 s com `none`, e
+ * triplicar a latência do modelo padrão custa mais do que o ganho (decisão de 09/12/2026).
  */
 export const ESFORCO_DA_CHAVE_DA_INSTALACAO: EsforcoDeRaciocinioOpenAI = 'low';
+export const MODELO_SEM_ESFORCO_FIXO = 'openai/gpt-6-luna';
 
 /**
  * Endpoint canônico do provider Anthropic (baseURL default do @ai-sdk/anthropic). NÃO é
@@ -380,8 +385,9 @@ export function createDefaultRegistry(opts?: {
         esforcoOpenAI !== null &&
         modelId.toLowerCase().startsWith('openai/') &&
         modeloOpenAIRaciocina(modelId.slice('openai/'.length));
-      // Na chave da INSTALAÇÃO o esforço é `low` para qualquer modelo, e o knob não entra.
-      const fetchDaRota = opcoes?.chaveDaInstalacao
+      // Na chave da INSTALAÇÃO o esforço é `low` (e o knob não entra), menos no Luna, que segue o knob.
+      const esforcoFixo = opcoes?.chaveDaInstalacao === true && modelId.toLowerCase() !== MODELO_SEM_ESFORCO_FIXO;
+      const fetchDaRota = esforcoFixo
         ? comEsforcoDeRaciocinio(contidoDaRota, ESFORCO_DA_CHAVE_DA_INSTALACAO)
         : aplicaEsforco
           ? comEsforcoDeRaciocinio(contidoDaRota, esforcoOpenAI)
