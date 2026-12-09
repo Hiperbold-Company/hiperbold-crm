@@ -65,6 +65,10 @@ describe("1 — descrever o próprio atendimento NÃO passa a conversa", () => {
       "o atendimento humano agora é só de manhã",
       "Tem atendimento humano? Temos sim, das 8h às 18h",
       "Vocês têm atendimento humano? Sim, mas só no balcão",
+      "a loja do meu primo tem atendimento humano",
+      "o atendimento humano é o nosso diferencial",
+      "não preciso de atendimento humano, obrigado",
+      "não quero sim atendimento humano, quero o robô",
     ]) {
       expect(detectHumanHandoffRequest(frase), frase).toBe(false);
     }
@@ -102,6 +106,16 @@ describe("2 — o PEDIDO com «atendimento humano» continua disparando", () => 
       "cadê o atendimento humano?",
       "pode chamar o atendimento humano?",
       "Por favor atendimento humano",
+      // verbo de pedido com enchimento ou outra construção (achado da revisão):
+      "quero sim atendimento humano",
+      "Quero sim um atendimento humano",
+      "quero ser atendido por atendimento humano",
+      "preciso ser atendida por um atendimento humano",
+      "gostaria de ser atendido pelo atendimento humano",
+      "preciso mesmo de atendimento humano",
+      "podem me passar atendimento humano?",
+      "pode me passar atendimento humano",
+      "me passa atendimento humano por favor",
     ]) {
       expect(pedidoDeGente(frase, []), frase).toBe(true);
       expect(pedidoDeGente(frase, historicoDeProspeccaoEmAndamento()), frase).toBe(true);
