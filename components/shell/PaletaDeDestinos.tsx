@@ -196,15 +196,24 @@ function Resultados({
 
   const resultados = useMemo(() => {
     const termo = normalizar(busca.trim());
+    // Cada PALAVRA do termo casa por conta própria, dentro do MESMO texto (rótulo,
+    // descrição, termos ou grupo), em qualquer ordem: «prospeccao site» acha
+    // «Prospecção (Site)» mesmo com o parêntese no meio, que o termo inteiro como
+    // trecho colado não atravessava (oficial #4593/#5742). As palavras não se
+    // somam entre campos: a junta entre um texto e outro inventaria casamentos.
+    const palavras = termo.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     const filtrados = destinos.filter((d) => {
       const casaCategoria = categoriaAtiva === "todos" || d.group === categoriaAtiva;
       if (!casaCategoria) return false;
-      if (!termo) return true;
-      return normalizar(
-        `${d.label} ${d.description} ${(d.termos ?? []).join(" ")} ${rotuloGrupo.get(d.group) ?? ""}`,
-      ).includes(termo);
+      if (palavras.length === 0) return true;
+      return [d.label, d.description, (d.termos ?? []).join(" "), rotuloGrupo.get(d.group) ?? ""].some(
+        (texto) => {
+          const t = normalizar(texto);
+          return palavras.every((p) => t.includes(p));
+        },
+      );
     });
-    if (termo) return filtrados;
+    if (palavras.length > 0) return filtrados;
     // O catálogo não é contíguo por grupo (a Prospecção, de CRM, vem antes do
     // Inbox). Sem reordenar, a 1ª seção seria a do 1º item e as setas, que
     // andam por este array, pulariam de uma seção para outra. Ordenado pelos

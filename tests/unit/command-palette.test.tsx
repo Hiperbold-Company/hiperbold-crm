@@ -76,6 +76,14 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("option", { name: /Radar/ })).toBeTruthy();
   });
 
+  it("cada palavra casa sozinha, em qualquer ordem, dentro do mesmo texto (#4593)", async () => {
+    const user = userEvent.setup();
+    abrir();
+    // «esfriou» e «aberto» estão na descrição do Radar, mas não coladas.
+    await user.type(screen.getByRole("combobox"), "aberto esfriou");
+    expect(screen.getByRole("option", { name: /Radar/ })).toBeTruthy();
+  });
+
   it("busca também nos termos do destino, que não estão no rótulo nem na descrição", async () => {
     const user = userEvent.setup();
     abrir();
