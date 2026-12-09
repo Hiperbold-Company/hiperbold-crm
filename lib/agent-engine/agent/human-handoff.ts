@@ -78,12 +78,30 @@ function normalize(text: string): string {
 /**
  * Padrões PT-BR CONSERVADORES de pedido explícito de atendimento humano (evita falso
  * positivo: exige o verbo de contato + o alvo humano, ou expressões inequívocas). Rodam
- * sobre o texto normalizado (sem acento).
+ * sobre o texto normalizado (sem acento). Expressão que só NOMEIA o atendimento humano,
+ * sem pedir, não casa: o turno segue para o modelo (issue 5631).
  */
 const HUMAN_HANDOFF_PATTERNS: readonly RegExp[] = [
   /\b(?:falar|conversar)\s+com\s+(?:um[a]?\s+)?(?:atendente|humano|pessoa|gente|consultor|vendedor|representante|responsavel)\b/,
   /\bme\s+(?:passa|passe|transfere|transfira|encaminha|encaminhe|manda|mande)\s+(?:pra|para|pro)\s+(?:um[a]?\s+)?(?:atendente|humano|pessoa|gente|setor|comercial)\b/,
-  /\batendimento\s+humano\b/,
+  // "atendimento humano" só é PEDIDO com intenção junto (issue 5631): a expressão
+  // solta casava a fala DESCRITIVA do lead ("estamos com o atendimento humano nos
+  // horários tranquilos") e passava a conversa antes do modelo. Sem intenção, o
+  // turno segue para o modelo, que tem a tool `request_human_handoff` e decide.
+  //   - verbo de vontade/necessidade: "quero / preciso do / prefiro … atendimento humano";
+  /(?<!\bnao\s)\b(?:quero|queria|gostaria\s+de|prefiro|preferia|preciso\s+d[eo]|precisava\s+d[eo]|solicito|peco)\s+(?:um\s+|o\s+)?atendimento\s+humano\b/,
+  //   - encaminhamento: "me passa pro / me transfere para o atendimento humano";
+  /\bme\s+(?:passa|passe|passar|transfere|transfira|transferir|encaminha|encaminhe|encaminhar|manda|mande|mandar|coloca|coloque|colocar)\s+(?:pra|para|pro|ao|no)\s+(?:o\s+)?atendimento\s+humano\b/,
+  //   - contato: "falar com o atendimento humano";
+  /\b(?:falar|conversar)\s+com\s+(?:o\s+|um\s+)?atendimento\s+humano\b/,
+  //   - chamado no INÍCIO da frase: "chama o atendimento humano", "cadê o atendimento humano?".
+  //     A âncora impede "a gente chama o atendimento humano de suporte" (descrição);
+  /(?:^|[.!?,]\s*)\W*(?:(?:pode|poderia|consegue)\s+)?(?:me\s+)?(?:chama|chame|chamar|aciona|acione|acionar|cade)\s+(?:o\s+|um\s+)?atendimento\s+humano\b/,
+  //   - a mensagem INTEIRA é o pedido: "Atendimento humano", "por favor atendimento humano", "atendimento humano urgente";
+  /^\W*(?:(?:oi|ola|bom\s+dia|boa\s+tarde|boa\s+noite|por\s+favor)\W+)?atendimento\s+humano(?:\W+(?:por\s+favor|pf|pfv|pfvr|agora|urgente|ja))*\W*$/,
+  //   - a mensagem ABRE com a pergunta: "tem atendimento humano?", "vcs tem atendimento humano? preciso…".
+  //     Pergunta respondida na sequência ("Tem atendimento humano? Temos sim…") é descrição.
+  /^\W*(?:(?:voces|vcs|vc)\s+)?(?:tem|teria|existe|ha)\s+(?:algum\s+|um\s+|o\s+)?atendimento\s+humano(?:\s+(?:ai|aqui))?\s*\?(?![?!\s]*(?:temos|sim|nao|claro|tem\s+(?:sim|nao))\b)/,
   /\b(?:atendente|humano|pessoa)\s+de\s+verdade\b/,
 ];
 
@@ -770,6 +788,35 @@ export async function performHumanHandoff(
     });
   }
 
+  // (g) A DISTRIBUIÇÃO — oficial #5684.
+  //
+  // A passagem que NÃO nasce de mensagem do cliente não acordava a distribuição:
+  // até aqui o pedido só existia no número que ligou `ai_wait_minutes`.
+  // Numa instalação em rodízio ou menor carga, a passagem técnica ou de
+  // segurança deixava a conversa parada — e, depois do teto do #5683, ela não
+  // voltava mais sozinha.
+  //
+  // A porta é a de sempre: `fn_request_channel_routing`, por dentro de
+  // `fn_pedir_roteamento_da_conversa`, que aplica a MESMA régua do worker
+  // (número que distribui sozinho) e pula conversa com dono.
+  //
+  // Falhar aqui não derruba a passagem: `force_human` já está gravado e a
+  // Central já tem o aviso. O erro vira log.
+  try {
+    await guardServiceEffect();
+    const distribuiu = await db.query<{ pediu: boolean }>(
+      'select public.fn_pedir_roteamento_da_conversa($1, $2) as pediu',
+      [ids.tenantId, ids.conversationId],
+    );
+    if (distribuiu.rows[0]?.pediu === true) {
+      opts.log.info('handoff: conversa devolvida à distribuição do número');
+    }
+  } catch (err) {
+    opts.log.warn('handoff: pedido de distribuição não nasceu', {
+      error: err instanceof Error ? err.message.slice(0, 200) : 'erro desconhecido',
+    });
+  }
+
   // PII fora do log — e agora de verdade. A linha anterior logava `opts.reason`,
   // que no caminho do caso escalado É O TEXTO QUE O ATENDENTE ESCREVEU sobre o
   // cliente: o comentário "PII fora do log" já era falso quando foi escrito. O
@@ -856,11 +903,15 @@ async function corpoDaCentral(
   const idioma = opts.passagem?.idioma ?? (await idiomaDaOrganizacao(db, tenantId, opts.log));
   const t = (texto: string): string => traduzir(texto, idioma);
   const aviso = opts.avisoAoLead === undefined ? null : desfechoDaPassagem(opts.avisoAoLead);
+  // O código técnico fica fora da LINHA (a coluna é traduzida pela tela), mas a
+  // Central o lê no instante: o corte de 24 h do #5793 não tem valor novo no
+  // vocabulário fechado e precisa de uma frase de gente mesmo assim.
+  const porque = opts.avisoAoLead?.avisado === false ? opts.avisoAoLead.porque : null;
   if (opts.passagem === undefined) {
-    const linha = linhaDoAvisoAoCliente(aviso, t);
+    const linha = linhaDoAvisoAoCliente(aviso, t, porque);
     return [`${t('Motivo')}: ${opts.reason}.`, ...(linha === null ? [] : [linha])].join(' · ');
   }
-  return corpoCurtoDoAviso({ motivoCodigo: opts.passagem.motivoCodigo, aviso }, t);
+  return corpoCurtoDoAviso({ motivoCodigo: opts.passagem.motivoCodigo, aviso, porque }, t);
 }
 
 /**

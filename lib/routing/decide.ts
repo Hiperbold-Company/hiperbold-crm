@@ -30,8 +30,17 @@ export type RoutingAction =
   | { kind: "assign"; userId: string }
   /** Marca o evento consumido sem atribuir (já tem dono, modo manual, modo não suportado). */
   | { kind: "skip"; reason: string }
-  /** Sem elegível: reenfileira com backoff (fica na fila até haver quem atenda). */
-  | { kind: "requeue"; nextAttemptAt: string; attempts: number };
+  /** Sem elegível: reenfileira com backoff, ENQUANTO houver tentativa autorizada. */
+  | { kind: "requeue"; nextAttemptAt: string; attempts: number }
+  /**
+   * Sem elegível e as tentativas que o operador autorizou ACABARAM (oficial #3916):
+   * o pedido TERMINA. A conversa não é tocada: continua `open`, sem dono, visível
+   * no Inbox e na fila. Quem a traz de volta é um gatilho de distribuição (mensagem
+   * nova, disponibilidade/capacidade, reabertura), que reemite um pedido novo.
+   * Sem este ramo, `max_retries` era teto de CONTAGEM: o `Math.min` congelava
+   * `attempts` no teto e o pedido era reagendado para sempre.
+   */
+  | { kind: "exhausted"; reason: "no_eligible_exhausted"; attempts: number };
 
 export interface DecideRoutingInput {
   mode: RoutingMode | string;
@@ -124,11 +133,16 @@ export function decideRouting(input: DecideRoutingInput): RoutingAction {
     input.mode === "load" ? selectByLoad(input.eligibles) : selectRoundRobin(input.eligibles);
   if (picked) return { kind: "assign", userId: picked };
 
-  // Sem elegível (acceptance 4): re-agenda com backoff da config (não hardcoded).
-  const attempts = Math.min(input.attempts + 1, input.config.max_retries);
-  const slow = input.attempts >= input.config.max_retries;
-  const seconds = slow ? Math.max(900, input.config.backoff_seconds) : input.config.backoff_seconds;
-  const nextAttemptAt = new Date(input.now.getTime() + seconds * 1000).toISOString();
+  // Sem elegível (acceptance 4): re-agenda com backoff da config (não hardcoded)
+  // ENQUANTO houver tentativa autorizada. O teto é de PARADA (oficial #3916):
+  // `attempts` conta tentativas JÁ FEITAS e, quando acabam, o pedido termina.
+  if (input.attempts >= input.config.max_retries) {
+    return { kind: "exhausted", reason: "no_eligible_exhausted", attempts: input.attempts };
+  }
+  const attempts = input.attempts + 1;
+  const nextAttemptAt = new Date(
+    input.now.getTime() + input.config.backoff_seconds * 1000,
+  ).toISOString();
   return { kind: "requeue", nextAttemptAt, attempts };
 }
 

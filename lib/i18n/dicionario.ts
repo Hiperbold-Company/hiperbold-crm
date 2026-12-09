@@ -19782,6 +19782,24 @@ export const DICIONARIO: Traducoes = {
     es: "Permite usar RESPONDER o PERGUNTAR en el número que recibe los avisos. Está desactivado por defecto.",
   },
   "Recebido. A IA vai seguir com o cliente.": { es: "Recibido. La IA continuará con el cliente." },
+  "Orientação registrada no caso de {cliente} — {assunto}. A IA continuará o atendimento.": {
+    es: "Orientación registrada en el caso de {cliente} — {assunto}. La IA continuará la atención.",
+  },
+  "Orientação registrada no caso de {cliente}. A IA continuará o atendimento.": {
+    es: "Orientación registrada en el caso de {cliente}. La IA continuará la atención.",
+  },
+  "Orientação registrada no caso — {assunto}. A IA continuará o atendimento.": {
+    es: "Orientación registrada en el caso — {assunto}. La IA continuará la atención.",
+  },
+  "Pedido de informação registrado no caso de {cliente} — {assunto}. A IA vai perguntar ao cliente.": {
+    es: "Solicitud de información registrada en el caso de {cliente} — {assunto}. La IA preguntará al cliente.",
+  },
+  "Pedido de informação registrado no caso de {cliente}. A IA vai perguntar ao cliente.": {
+    es: "Solicitud de información registrada en el caso de {cliente}. La IA preguntará al cliente.",
+  },
+  "Pedido de informação registrado no caso — {assunto}. A IA vai perguntar ao cliente.": {
+    es: "Solicitud de información registrada en el caso — {assunto}. La IA preguntará al cliente.",
+  },
   "Não consegui: esse caso já foi respondido ou não existe.": {
     es: "No pude hacerlo: el caso ya fue respondido o no existe.",
   },
@@ -20160,6 +20178,8 @@ export const DICIONARIO: Traducoes = {
   "O cliente NÃO foi avisado": { es: "El cliente NO fue avisado" },
   "ele está esperando sem saber.": { es: "está esperando sin saberlo." },
   "motivo desconhecido": { es: "motivo desconocido" },
+  "O cliente não escreve há mais de um dia":
+    { es: "El cliente no escribe desde hace más de un día" },
   // O TÍTULO do mesmo aviso, gravado pelos dois motores de passagem
   // (`lib/ai/handoff/orchestrator.ts` e `lib/agent-engine/agent/human-handoff.ts`)
   // pelo mesmo caminho do corpo: traduzido no servidor, no idioma da organização.
