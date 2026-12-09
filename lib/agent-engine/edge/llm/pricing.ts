@@ -170,12 +170,12 @@ const USD_PER_MTOK: Record<string, Preco> = {
   // completo é tentado antes do recorte sem fabricante, então estas linhas valem para a chave da
   // instalação mesmo onde a tabela acima tem o preço direto do fabricante. Gravação de cache: a da
   // OpenRouter quando ela cobra pelo menos a entrada; senão (Google implícito, Z.ai e Moonshot sem
-  // preço), a própria entrada, como no resto da tabela. Luna, Terra 6.1 e Gemini 2.5 Flash Lite não
-  // ganham linha com prefixo: o preço sem fabricante acima é o mesmo da OpenRouter, e o Terra tem
-  // regra própria (contexto longo e gravação 30m/12h) presa ao id `gpt-6.1-terra`.
+  // preço), a própria entrada, como no resto da tabela. Luna, Terra 6.1, Gemini 2.5 Flash Lite e
+  // Gemini 3.8 Flash não ganham linha com prefixo: os três primeiros têm na tabela acima o mesmo
+  // preço da OpenRouter, o Terra tem regra própria (contexto longo e gravação 30m/12h) presa ao id
+  // `gpt-6.1-terra`, e o 3.8 Flash segue a virada da promoção (PROMOCOES), com prefixo ou sem.
   'anthropic/claude-haiku-5.5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.125, cacheWrite1h: 0.125 },
   'z-ai/glm-5.3-flash': { input: 0.042, output: 0.184, cacheRead: 0.041, cacheWrite5m: 0.042, cacheWrite1h: 0.042 },
-  'google/gemini-3.8-flash': { input: 0.825, output: 4.125, cacheRead: 0.0825, cacheWrite5m: 0.825, cacheWrite1h: 0.825 },
   'z-ai/glm-5.4': { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite5m: 1.4, cacheWrite1h: 1.4 },
   'qwen/qwen4-max': { input: 1.425, output: 4.275, cacheRead: 0.07125, cacheWrite5m: 1.78125, cacheWrite1h: 1.78125 },
   'openai/gpt-6.2-sol': { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 2.5 },

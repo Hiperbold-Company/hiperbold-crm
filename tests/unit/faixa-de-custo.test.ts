@@ -69,8 +69,8 @@ describe("faixa de custo dos modelos da chave da instalação", () => {
     for (const m of MODELOS_COM_FAIXA) {
       expect(precoDoModelo(m.id), m.id).toBeDefined();
     }
-    // Onde o preço da OpenRouter difere da tabela direta do fabricante, vale o da OpenRouter.
-    expect(precoDoModelo("google/gemini-3.8-flash")?.input).toBe(0.825);
+    // Modelos sem preço direto na tabela respondem pelo id da OpenRouter.
+    expect(precoDoModelo("moonshotai/kimi-k3.1-pro")?.output).toBe(8.1);
     expect(precoDoModelo("anthropic/claude-opus-5.5")?.output).toBe(20);
   });
 });
