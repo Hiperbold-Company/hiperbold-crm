@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
@@ -50,13 +50,6 @@ export interface EstadoDaFoto {
   marcarSemArquivo: () => void;
   manual: boolean;
   ocupado: boolean;
-  /**
-   * Ref de callback do `<input type="file">` e a ação que o abre. O ref cru não
-   * sai do hook: um objeto com `RefObject` lido no render é o que a regra
-   * `react-hooks/refs` recusa.
-   */
-  registrarInput: (el: HTMLInputElement | null) => void;
-  escolherArquivo: () => void;
   enviar: (file: File) => Promise<void>;
   remover: () => Promise<void>;
 }
@@ -76,11 +69,6 @@ async function erroDaResposta(res: Response): Promise<ApiError> {
 
 export function useFotoDoContato({ contactId, origem, versao, onMudou }: OpcoesDaFoto): EstadoDaFoto {
   const t = useT();
-  const input = useRef<HTMLInputElement | null>(null);
-  const registrarInput = useCallback((el: HTMLInputElement | null) => {
-    input.current = el;
-  }, []);
-  const escolherArquivo = useCallback(() => input.current?.click(), []);
   const [ocupado, setOcupado] = useState(false);
   // A URL leva a versão do SERVIDOR: a rota responde 307 com cache privado por
   // URL, então toda troca de foto precisa ser uma URL que o browser nunca viu.
@@ -105,8 +93,6 @@ export function useFotoDoContato({ contactId, origem, versao, onMudou }: OpcoesD
       showApiError(err);
     } finally {
       setOcupado(false);
-      // Permite reenviar o MESMO arquivo depois de uma recusa.
-      if (input.current) input.current.value = "";
     }
   }
 
@@ -132,8 +118,6 @@ export function useFotoDoContato({ contactId, origem, versao, onMudou }: OpcoesD
     marcarSemArquivo: () => setSrcSemArquivo(src),
     manual: origem === "manual",
     ocupado,
-    registrarInput,
-    escolherArquivo,
     enviar,
     remover,
   };
@@ -168,6 +152,10 @@ export function AcoesDaFoto({
   className?: string;
 }) {
   const t = useT();
+  // O input de arquivo é DESTE componente, e o ref também: devolvido pelo hook
+  // dentro de EstadoDaFoto, ele contaminava o objeto inteiro e ler foto.manual
+  // no render virava "acesso a ref durante o render" (react-hooks/refs).
+  const input = useRef<HTMLInputElement>(null);
   if (!podeEditar && !foto.manual) return null;
   return (
     <div className={className ?? "flex flex-wrap items-center gap-2"} data-rd-contatos={marca}>
@@ -179,7 +167,7 @@ export function AcoesDaFoto({
             size="sm"
             variant="outline"
             disabled={foto.ocupado}
-            onClick={foto.escolherArquivo}
+            onClick={() => input.current?.click()}
           >
             <UploadSimple size={14} weight="bold" aria-hidden />
             <span>{foto.manual ? t("Trocar imagem") : t("Enviar imagem")}</span>
@@ -191,7 +179,7 @@ export function AcoesDaFoto({
             </Button>
           )}
           <input
-            ref={foto.registrarInput}
+            ref={input}
             type="file"
             accept="image/png,image/jpeg"
             className="sr-only"
@@ -201,6 +189,8 @@ export function AcoesDaFoto({
             tabIndex={-1}
             onChange={(e) => {
               const file = e.target.files?.[0];
+              // Limpa já: permite escolher o MESMO arquivo de novo depois de uma recusa.
+              e.target.value = "";
               if (file) void foto.enviar(file);
             }}
           />
