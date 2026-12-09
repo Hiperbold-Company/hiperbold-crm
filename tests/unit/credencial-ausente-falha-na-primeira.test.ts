@@ -22,6 +22,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { midiaDerivavelPendente } from "@/lib/agent-engine/edge/crm/midia-derivavel";
 import { DETALHE_CREDENCIAL_AUSENTE } from "@/lib/event-log/erro-de-configuracao";
+import type { DeriveDeps } from "@/lib/messaging/media/derive";
 
 type Linha = Record<string, unknown>;
 
@@ -323,7 +324,7 @@ describe("falta de credencial DEPOIS de falha passageira da transcrição", () =
         throw new Error("fetch failed: ECONNRESET");
       }),
     );
-    deriveMock.mockImplementation((async (_t: unknown, _b: unknown, _m: unknown, deps: any) => {
+    deriveMock.mockImplementation((async (_t: unknown, _b: unknown, _m: unknown, deps: DeriveDeps) => {
       try {
         await deps.transcriber.transcribe(Buffer.from("x"), "audio/ogg");
       } catch {
