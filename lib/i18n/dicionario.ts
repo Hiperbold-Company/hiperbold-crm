@@ -7035,6 +7035,10 @@ export const DICIONARIO: Traducoes = {
   "a chave OpenAI desta organização ou instalação usa o padrão de transcrição de sempre": {
     es: "la clave de OpenAI de esta organización o instalación usa el estándar de transcripción de siempre",
   },
+  "a chave OpenRouter desta instalação transcreve com um modelo de transcrição mais barato; a chave OpenAI da instalação fica de reserva":
+    {
+      es: "la clave de OpenRouter de esta instalación transcribe con un modelo de transcripción más barato; la clave de OpenAI de la instalación queda de reserva",
+    },
   "Responder o cliente falando": {
     es: "Responder al cliente hablando",
   },
@@ -26837,9 +26841,9 @@ export const DICIONARIO: Traducoes = {
     es: "Ya estaba registrado: no se ajustó nada de nuevo.",
   },
   "Ajuste lançado.": { es: "Ajuste registrado." },
-  "Nesta fase, embedding (base de conhecimento) e transcrição não debitam tokens da carteira: só chamadas de resposta do agente, pela credencial da instalação, consomem.":
+  "Nesta fase, embedding (base de conhecimento) não debita tokens da carteira. A transcrição de áudio pela credencial da instalação desconta 6.000 tokens por minuto (no máximo 10 minutos por áudio), e as chamadas de resposta do agente pela credencial da instalação consomem os tokens que usam.":
     {
-      es: "En esta fase, el embedding (base de conocimiento) y la transcripción no debitan tokens de la cartera: solo las llamadas de respuesta del agente, con la credencial de la instalación, consumen.",
+      es: "En esta fase, el embedding (base de conocimiento) no debita tokens de la cartera. La transcripción de audio con la credencial de la instalación descuenta 6.000 tokens por minuto (como máximo 10 minutos por audio), y las llamadas de respuesta del agente con la credencial de la instalación consumen los tokens que usan.",
     },
   "Saldo da carteira": { es: "Saldo de la cartera" },
   "Do ciclo atual, por fonte, na ordem em que o consumo desconta.": {

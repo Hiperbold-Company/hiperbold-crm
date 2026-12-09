@@ -183,6 +183,14 @@ vi.mock("@/lib/messaging/media/transcription", async (importOriginal) => ({
   }),
 }));
 
+// Os degraus OpenRouter (2b e 3) têm transcriber próprio
+// (`transcription-openrouter-audio.ts`): o mesmo dublê medido, para os casos
+// abaixo medirem o WORKER (linha de custo, duração, limite), não o transporte.
+vi.mock("@/lib/messaging/media/transcription-openrouter-audio", () => {
+  const duble = () => ({ transcribe: transcribeDoSvcMock, transcribeMedindo: transcribeMedindoDoSvcMock });
+  return { openRouterAudioTranscriptionProvider: duble, openRouterSttProvider: duble };
+});
+
 const transcricaoDoEnv = vi.hoisted(() => ({ apiKey: "", baseUrl: "" }));
 vi.mock("@/lib/env", async (importOriginal) => {
   const real = await importOriginal<{ env: Env }>();
@@ -238,6 +246,11 @@ function comAudio(): void {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // As chaves da instalação vêm do ambiente: sem isto um `.env.local` com elas
+  // mudaria o degrau dos casos (o 2b vem antes do 3).
+  vi.unstubAllEnvs();
+  vi.stubEnv("OPENAI_API_KEY", "");
+  vi.stubEnv("OPENROUTER_API_KEY", "");
   esquecerDestinosInternos();
   dns.resposta = [{ address: "93.184.216.34", family: 4 }];
   credencial.origemDaChave = "credencial_da_organizacao";
@@ -332,6 +345,95 @@ describe("worker de mídia: chamada paga grava em llm_calls", () => {
     await depsDaChamada().transcriber.transcribe(Buffer.from("ogg"), "audio/ogg");
 
     expect(llmCallsInsertMock.mock.calls[0]![0]).toMatchObject({ origem_da_escolha: "padrao_openai_compativel" });
+  });
+
+  describe("degrau 2b: chave da instalação transcreve pela OpenRouter, whisper-1 de reserva", () => {
+    function soChavesDaInstalacao(): void {
+      comAudio();
+      credencial.origemDaChave = "chave_da_instalacao";
+      bindingDaVez = null;
+      vi.stubEnv("OPENAI_API_KEY", "chave-openai-da-instalacao-de-controle");
+      vi.stubEnv("OPENROUTER_API_KEY", "chave-openrouter-da-instalacao-de-controle");
+    }
+    // Volta ao estado do `beforeEach` de fora (chaves vazias).
+    const restaurar = () => {
+      vi.stubEnv("OPENAI_API_KEY", "");
+      vi.stubEnv("OPENROUTER_API_KEY", "");
+    };
+
+    it("grava a linha da OpenRouter com a chave da instalação e a duração (base do débito por minuto)", async () => {
+      soChavesDaInstalacao();
+      transcribeMedindoDoSvcMock.mockResolvedValueOnce({
+        texto: "bom dia", uso: null, custoCents: 0.035, segundos: 12.5,
+      } as unknown as Awaited<ReturnType<typeof transcribeMedindoDoSvcMock>>);
+      try {
+        await deriveMessageMedia(eventRow());
+        const texto = await depsDaChamada().transcriber.transcribe(Buffer.from("ogg"), "audio/ogg");
+
+        expect(texto).toBe("bom dia");
+        expect(transcribeDoSvcMock, "o whisper não pode ser chamado quando a OpenRouter respondeu").not.toHaveBeenCalled();
+        expect(llmCallsInsertMock).toHaveBeenCalledTimes(1);
+        expect(llmCallsInsertMock.mock.calls[0]![0]).toMatchObject({
+          purpose: PONTO_TRANSCRICAO_DE_AUDIO,
+          provider: "openrouter",
+          model: "microsoft/mai-transcribe-2",
+          origem_da_escolha: "openrouter_da_instalacao",
+          origem_da_chave: "chave_da_instalacao",
+          input_tokens: 0,
+          output_tokens: 0,
+          cost_cents: 0.035,
+          audio_seconds: 12.5,
+          status: "ok",
+        });
+      } finally {
+        restaurar();
+      }
+    });
+
+    it("OpenRouter falhou: o whisper-1 da instalação responde, e cada chamada tem a sua linha", async () => {
+      soChavesDaInstalacao();
+      transcribeMedindoDoSvcMock.mockRejectedValueOnce(new Error("transcription_502"));
+      try {
+        await deriveMessageMedia(eventRow());
+        const texto = await depsDaChamada().transcriber.transcribe(Buffer.from("ogg"), "audio/ogg");
+
+        expect(texto).toBe("transcrição de mentira");
+        expect(transcribeDoSvcMock).toHaveBeenCalledTimes(1);
+        expect(llmCallsInsertMock).toHaveBeenCalledTimes(2);
+        expect(llmCallsInsertMock.mock.calls[0]![0]).toMatchObject({
+          provider: "openrouter",
+          origem_da_escolha: "openrouter_da_instalacao",
+          status: "erro",
+        });
+        expect(llmCallsInsertMock.mock.calls[1]![0]).toMatchObject({
+          provider: "openai",
+          model: "whisper-1",
+          origem_da_escolha: "padrao_openai_compativel",
+          origem_da_chave: "chave_da_instalacao",
+          status: "ok",
+        });
+      } finally {
+        restaurar();
+      }
+    });
+
+    it("credencial OpenAI da PRÓPRIA organização continua no whisper-1, mesmo com a OpenRouter da instalação", async () => {
+      comAudio();
+      vi.stubEnv("OPENROUTER_API_KEY", "chave-openrouter-da-instalacao-de-controle");
+      try {
+        await deriveMessageMedia(eventRow());
+        await depsDaChamada().transcriber.transcribe(Buffer.from("ogg"), "audio/ogg");
+
+        expect(transcribeMedindoDoSvcMock).not.toHaveBeenCalled();
+        expect(llmCallsInsertMock.mock.calls[0]![0]).toMatchObject({
+          model: "whisper-1",
+          origem_da_escolha: "padrao_openai_compativel",
+          origem_da_chave: "credencial_da_organizacao",
+        });
+      } finally {
+        restaurar();
+      }
+    });
   });
 
   it("persiste o custo medido pelo serviço OpenRouter sem estimar preço por tokens", async () => {
