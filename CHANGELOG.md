@@ -8,6 +8,36 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.15.0] — 2026-12-08
+
+### Adicionado
+
+- **Opções da automação viram botões no Direct do Instagram** No Instagram Direct, o bloco "Mensagem" com opções passa a sair com botões: até 3 opções viram botões tocáveis, e de 4 a 10 opções a pessoa recebe a lista numerada com respostas rápidas para tocar no celular (no computador, a lista numerada continua valendo). O toque volta como a resposta da opção e segue o ramo dela na automação. As opções que o agente de IA manda no Direct também passam a sair como botões, pelas mesmas regras. Rótulo com mais de 20 caracteres, opção com descrição, texto com mais de 640 caracteres e o Messenger seguem com a lista numerada de antes. Se a Meta recusar os botões, a mensagem sai na hora como lista numerada, uma vez só. Não é preciso mudar nada à mão.
+
+- **País nas boas-vindas e preço do plano na moeda da cobrança** O onboarding pergunta o país da empresa, já marcado com o palpite do cadastro: no
+  primeiro passo das boas-vindas e, quando a instalação cobra antes de configurar,
+  no passo de pagamento, antes da escolha do plano. Ele define a moeda da
+  assinatura: Estados Unidos assina pela Stripe, em dólar; os demais países, pelo
+  Asaas, em real. No passo de pagamento, trocar o país recarrega os planos no
+  provedor certo, e quem paga pela Stripe volta ao onboarding com o pagamento em
+  confirmação. Empresa com assinatura ativa, período pago em vigor ou cobrança em
+  aberto não troca de país: a tela orienta cancelar a assinatura atual, trocar o
+  país e assinar de novo na moeda nova.
+
+  No painel da plataforma, a aba Plano de cada empresa mostra o preço dos planos na
+  moeda em que ela é cobrada, com uma linha que diz o motivo e um atalho para os
+  dados da empresa. Plano sem preço em dólar aparece como "sem preço em dólar".
+  Editar os dados de uma empresa pelo painel da plataforma passa a respeitar a mesma
+  trava de troca de país da tela da empresa.
+
+### Alterado
+
+- **Configurações no visual novo em quatro seções, e "Webhooks e regras" sem o "antigas" no nome** No visual novo, Configurações fica com quatro seções: Sua empresa, Conexões e IA, Comercial e Sua conta. Ajuda e as seções Atendimento e IA saem dali, porque essas telas já estão no menu de cada área. Ao abrir Conexões, Webhooks e regras ou o Aviso de agendamento por Configurações, a coluna de Configurações continua na tela. O visual antigo não muda de estrutura. Nos dois visuais, a tela "Webhooks e regras antigas" passa a se chamar "Webhooks e regras".
+
+### Corrigido
+
+- **Avisos que mandavam para telas inexistentes passam a apontar o caminho certo, e "Etiquetas" vira "Tags" em toda a tela** O aviso da busca de dados da empresa não manda mais configurar uma chave numa tela que não aparece; o erro do teste da campanha aponta para "Agente de IA › Aviso no WhatsApp"; as cadências dizem "e-mail do sistema" em vez de um termo técnico; a descrição de "Usar minha própria chave de IA" cita os provedores aceitos; e os avisos que diziam "Etiquetas" passam a dizer "Tags", o mesmo nome do menu.
+
 ## [2.14.1] — 2026-12-08
 
 ### Alterado
@@ -15328,7 +15358,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.14.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.0...HEAD
+[2.15.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.14.1...v2.15.0
 [2.14.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.14.0...v2.14.1
 [2.14.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.2...v2.14.0
 [2.13.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.13.1...v2.13.2
