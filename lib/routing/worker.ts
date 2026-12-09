@@ -38,6 +38,8 @@ export type RoutingOutcome =
   | "skipped_already_assigned"
   | "skipped_unsupported_mode"
   | "requeued_no_eligible"
+  /** Oficial #3916: as tentativas autorizadas acabaram; o pedido TERMINOU. */
+  | "exhausted_no_eligible"
   | "skipped_invalid_channel"
   | "skipped_invalid_sector"
   | "skipped_conv_missing"
@@ -72,6 +74,7 @@ const EMPTY_OUTCOMES = (): Record<RoutingOutcome, number> => ({
   skipped_already_assigned: 0,
   skipped_unsupported_mode: 0,
   requeued_no_eligible: 0,
+  exhausted_no_eligible: 0,
   skipped_invalid_channel: 0,
   skipped_invalid_sector: 0,
   skipped_conv_missing: 0,
@@ -357,9 +360,13 @@ async function processEvent(event: EventRow, now: Date): Promise<RoutingOutcome>
         ) {
           throw new Error("routing_claim_invalid_result");
         }
-        await requeueEvent(event, now, Math.min(event.attempts + 1, config.max_retries), {
-          reason: result,
-        });
+        // O MESMO TETO DE PARADA vale para o claim recusado (oficial #3916).
+        if (event.attempts >= config.max_retries) {
+          return await esgotarTentativas(event, orgId, conversationId, String(result), now);
+        }
+        const tentativa = event.attempts + 1;
+        const proxima = new Date(now.getTime() + config.backoff_seconds * 1000).toISOString();
+        await requeueEvent(event, now, tentativa, { reason: result }, proxima);
         return "requeued_no_eligible";
       }
       const leads = await adotarLeadsDoContato(
@@ -401,7 +408,6 @@ async function processEvent(event: EventRow, now: Date): Promise<RoutingOutcome>
       return outcome;
     }
     case "requeue": {
-      if (action.attempts >= config.max_retries) await notice(orgId, conversationId, "no_eligible");
       await requeueEvent(
         event,
         now,
@@ -410,6 +416,11 @@ async function processEvent(event: EventRow, now: Date): Promise<RoutingOutcome>
         action.nextAttemptAt,
       );
       return "requeued_no_eligible";
+    }
+    case "exhausted": {
+      // O TETO DE VERDADE (oficial #3916): o pedido TERMINA aqui, o aviso sai UMA
+      // vez e a conversa NÃO é tocada (continua `open`, sem dono, na fila).
+      return await esgotarTentativas(event, orgId, conversationId, action.reason, now);
     }
   }
 }
@@ -492,6 +503,38 @@ async function notice(orgId: string, conversationId: string, reason: string): Pr
     p_reason: reason,
   });
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Aviso da TRANSIÇÃO para o teto (oficial #3916). Não lança de propósito: se o
+ * aviso falhar, o pedido ainda tem de terminar; senão o evento voltaria à fila
+ * genérica e o laço eterno retornaria pela porta dos fundos.
+ */
+async function avisarSemElegivel(orgId: string, conversationId: string): Promise<void> {
+  try {
+    await notice(orgId, conversationId, "no_eligible");
+  } catch (error) {
+    logger.warn("[routing-worker] não consegui avisar o teto de tentativas", {
+      organization_id: orgId,
+      conversation_id: conversationId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/** Fecha o pedido por teto de tentativas: avisa uma vez, grava o desfecho e deixa o evento `done`. */
+async function esgotarTentativas(
+  event: EventRow,
+  orgId: string,
+  conversationId: string,
+  motivo: string,
+  now: Date,
+): Promise<RoutingOutcome> {
+  await avisarSemElegivel(orgId, conversationId);
+  await markDone(event, "exhausted_no_eligible", {
+    exhausted: { reason: motivo, attempts: event.attempts, at: now.toISOString() },
+  });
+  return "exhausted_no_eligible";
 }
 
 function strOrNull(v: unknown): string | null {
