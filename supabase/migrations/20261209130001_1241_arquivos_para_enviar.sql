@@ -132,6 +132,35 @@ revoke all on public.crm_materiais_do_agente from public, anon, authenticated;
 grant select on public.crm_materiais_do_agente to authenticated;
 grant all on public.crm_materiais_do_agente to service_role;
 
+-- ── A trava de MFA na leitura (D-092, migration 1006) nas duas tabelas novas ──
+--
+-- O baseline já a recebe pela varredura da 1006 no FIM do arquivo (alcança toda
+-- tabela tenant-aware com política permissiva); quem aplica só as migrations a
+-- recebe aqui. Mesmo formato da 1150. Criada só se não existir.
+do $hb_1241_mfa_materiais$
+begin
+  if to_regprocedure('public.fn_session_mfa_proven_rls()') is not null
+     and not exists (select 1 from pg_policy
+                      where polrelid = 'public.crm_materiais'::regclass
+                        and polname = 'sessao_com_prova_de_mfa') then
+    execute 'create policy sessao_com_prova_de_mfa on public.crm_materiais as restrictive for all to authenticated '
+            'using ((select public.fn_session_mfa_proven_rls())) with check ((select public.fn_session_mfa_proven_rls()))';
+  end if;
+end
+$hb_1241_mfa_materiais$;
+
+do $hb_1241_mfa_materiais_do_agente$
+begin
+  if to_regprocedure('public.fn_session_mfa_proven_rls()') is not null
+     and not exists (select 1 from pg_policy
+                      where polrelid = 'public.crm_materiais_do_agente'::regclass
+                        and polname = 'sessao_com_prova_de_mfa') then
+    execute 'create policy sessao_com_prova_de_mfa on public.crm_materiais_do_agente as restrictive for all to authenticated '
+            'using ((select public.fn_session_mfa_proven_rls())) with check ((select public.fn_session_mfa_proven_rls()))';
+  end if;
+end
+$hb_1241_mfa_materiais_do_agente$;
+
 -- ── O bucket ────────────────────────────────────────────────────────────────
 --
 -- A allowlist é a MESMA do upload do Inbox (`DOCUMENT_MIMES`) mais as imagens
