@@ -309,6 +309,7 @@ IMPERSONATE_COOKIE_SECRET=$IMPERSONATE_COOKIE_SECRET
 LGPD_SIGNING_KEY=$LGPD_SIGNING_KEY
 WAHA_API_BASE_URL=http://waha:3000
 WAHA_WEBHOOK_BASE_URL=http://app:3000
+WAHA_GLOBAL_WEBHOOK_ENABLED=true
 WAHA_API_KEY=$WAHA_API_KEY
 WAHA_API_KEY_SHA512=$WAHA_API_KEY_SHA512
 WAHA_HMAC_SECRET=$WAHA_HMAC_SECRET
@@ -394,6 +395,25 @@ services:
     depends_on:
       - redis
 
+  waha:
+    image: devlikeapro/waha:latest-2026.10.1
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: 1280m
+    environment:
+      WAHA_API_KEY: "sha512:\${WAHA_API_KEY_SHA512}"
+      WHATSAPP_HOOK_URL: http://app:3000/api/v1/webhooks/waha
+      WHATSAPP_HOOK_EVENTS: "message.any,message.ack,message.edited,message.revoked,message.reaction,poll.vote,session.status,state.change,call.received"
+      WHATSAPP_HOOK_HMAC_KEY: \${WAHA_HMAC_SECRET}
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WAHA_NOWEB_WA_VERSION: auto-web
+      WAHA_NOWEB_WA_VERSION_FORCE: "false"
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
+    volumes:
+      - waha-data:/app/.sessions
+      - waha-media:/app/.media
+
   caddy:
     image: caddy:2.10-alpine
     restart: unless-stopped
@@ -403,6 +423,10 @@ services:
       - $RUNTIME/Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:
       - app
+
+volumes:
+  waha-data:
+  waha-media:
 
 networks:
   default:

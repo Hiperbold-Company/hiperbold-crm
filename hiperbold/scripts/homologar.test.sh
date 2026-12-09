@@ -45,5 +45,24 @@ grep -q '\.homologar-remoto\.sh --zerar' "$SSH_LOG" && echo "ok   --zerar chega 
 HOMOLOG_PORTA_WEB=3490 confere "porta de teste válida passa" 0 main --script-local
 grep -q 'HOMOLOG_PORTA_WEB=3490 bash' "$SSH_LOG" && echo "ok   porta de teste repassada" || { echo "FAIL porta não repassada"; falhas=$((falhas+1)); }
 
+# Compose e app.env gerados: renderiza o heredoc do compose do homologar-remoto.sh.
+REMOTO="$AQUI/homologar-remoto.sh"
+{
+  echo 'PROJETO=p; REDE=r; RUNTIME=/rt; PORTA_WEB=3490; ORIGEM=http://x'
+  sed -n '/^cat > "\$RUNTIME\/compose.yml" <<EOF/,/^EOF$/p' "$REMOTO" | sed 's#^cat > "$RUNTIME/compose.yml"#cat#'
+} > "$TMP/render-compose.sh"
+bash "$TMP/render-compose.sh" > "$TMP/compose.out" 2>&1
+grep -q '^  waha:' "$TMP/compose.out" && grep -q 'devlikeapro/waha:latest-2026.10.1' "$TMP/compose.out" \
+  && grep -q 'waha-data:/app/.sessions' "$TMP/compose.out" && grep -q 'waha-media:/app/.media' "$TMP/compose.out" \
+  && grep -qE '^volumes:' "$TMP/compose.out" && grep -qE '^  waha-data:$' "$TMP/compose.out" && grep -qE '^  waha-media:$' "$TMP/compose.out" \
+  && grep -q 'sha512:${WAHA_API_KEY_SHA512}' "$TMP/compose.out" \
+  && echo "ok   compose gerado tem waha e os dois volumes" || { echo "FAIL compose sem waha/volumes"; falhas=$((falhas+1)); }
+if python3 -c 'import yaml' 2>/dev/null; then
+  python3 -c 'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); assert "waha" in d["services"] and set(d["volumes"])=={"waha-data","waha-media"}' "$TMP/compose.out" \
+    && echo "ok   compose gerado é YAML válido" || { echo "FAIL compose YAML"; falhas=$((falhas+1)); }
+fi
+grep -q '^WAHA_GLOBAL_WEBHOOK_ENABLED=true$' "$REMOTO" && grep -q '^WAHA_API_BASE_URL=http://waha:3000$' "$REMOTO" \
+  && echo "ok   app.env tem WAHA_GLOBAL_WEBHOOK_ENABLED=true e aponta para waha" || { echo "FAIL app.env WAHA"; falhas=$((falhas+1)); }
+
 echo "falhas: $falhas"
 [ "$falhas" = 0 ]

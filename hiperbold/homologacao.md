@@ -32,7 +32,7 @@ bash hiperbold/scripts/homologar.sh <branch> --script-local  # usa o homologar-r
   (não usa o `config.toml` do repo, que é do projeto antigo `deskcomm-crm`). A rede Docker
   `hiperbold-homolog` tem `host_binding_ipv4=127.0.0.1`: nada sai do loopback do WSL.
 - Imagens `hiperbold-homolog-{app,worker,scheduler,ferramentas}` construídas no WSL a partir do clone.
-- Sem WAHA: WhatsApp, e-mail, pagamento e IA ficam sem provedor (nenhum envio real).
+- WAHA (`devlikeapro/waha:latest-2026.10.1`, NOWEB) sobe no compose com os volumes `waha-data` e `waha-media`, sem porta no host; o app.env liga `WAHA_GLOBAL_WEBHOOK_ENABLED=true`. E-mail, pagamento e IA seguem sem provedor.
 - Porta ocupada por outro processo: o script para e não derruba nada. Só para teste,
   `HOMOLOG_PORTA_WEB=<porta>` troca a porta do app.
 - Reservadas, não usar: 3500 e 16500.
