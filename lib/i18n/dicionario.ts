@@ -31391,7 +31391,6 @@ export const DICIONARIO: Traducoes = {
   "adiado": { es: "aplazado" },
   "desconhecido": { es: "desconocido" },
   "prévia": { es: "vista previa" },
-  "ferramentas": { es: "herramientas" },
   "bloqueadas": { es: "bloqueadas" },
   "Ocultar o rastro": { es: "Ocultar el rastro" },
   "Ver o rastro": { es: "Ver el rastro" },
