@@ -58,9 +58,12 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  // Só as linhas das organizações DESTE teste (`nextOrgId`): o banco pode ter
+  // pointers de outros arquivos, e apagá-los por `kind` derrubaria o que não é nosso.
   await pool.query(
-    `delete from followup_flow_pointers where trigger_config->>'kind' = 'stage_change'
-       or name like 'Nascimento na Etapa %'`,
+    `delete from followup_flow_pointers
+      where organization_id::text like 'e5501___-0000-4000-8000-000000000001'
+        and (trigger_config->>'kind' = 'stage_change' or name like 'Nascimento na Etapa %')`,
   );
 });
 
