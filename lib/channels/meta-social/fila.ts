@@ -45,7 +45,7 @@ import { credencialDaSessao, type CredencialDoInstagram } from "./credencial";
 import { HOST_GRAPH_FACEBOOK, VERSAO_DA_GRAPH_SOCIAL } from "./constantes";
 import { registrarEnvio } from "./envios";
 import { gravarRespostaPrivadaNoChat } from "./ingest";
-import { ErroDaMeta, chamarMeta } from "./oauth";
+import { ErroDaMeta, chamarMeta, ehErroDeLimite } from "./oauth";
 
 const GRAPH = `${HOST_GRAPH_FACEBOOK}/${VERSAO_DA_GRAPH_SOCIAL}`;
 const HORA_MS = 60 * 60 * 1000;
@@ -60,14 +60,11 @@ export const MAX_TENTATIVAS_DE_REDE = 5;
 /** Espera quando a Meta recusa o token: o tempo de alguém reconectar. */
 export const ESPERA_DO_TOKEN_MS = 30 * MINUTO_MS;
 
-/** Códigos de limite de chamadas da Graph API. */
-const CODIGOS_DE_LIMITE: ReadonlySet<number> = new Set([4, 17, 32, 613]);
 /** Comentário já não aceita resposta privada (de um sistema em produção). */
 export const CODIGO_COMENTARIO_INELEGIVEL = 2534025;
 
-export function ehErroDeLimite(err: ErroDaMeta): boolean {
-  return err.status === 429 || (err.codigoDaMeta !== null && CODIGOS_DE_LIMITE.has(err.codigoDaMeta));
-}
+// O limite mora em `oauth.ts` (o envio do Direct, no adapter, também o lê).
+export { ehErroDeLimite };
 
 /** 2, 4, 8… minutos, até 1 hora. */
 export function esperaCrescente(tentativas: number): number {

@@ -12,7 +12,7 @@ const { enviarMock } = vi.hoisted(() => ({ enviarMock: vi.fn() }));
 vi.mock("@/app/api/v1/messages/_handler", () => ({ sendMessageHandler: enviarMock }));
 
 import { ApiError } from "@/lib/api/types";
-import { capabilitiesOf, PROVIDERS_DE_MENSAGEM } from "@/lib/channels/capabilities";
+import { capabilitiesOf, opcoesNativas, PROVIDERS_DE_MENSAGEM } from "@/lib/channels/capabilities";
 import { ehCanalDeWhatsapp } from "@/lib/channels/canal-de-whatsapp";
 import { ehCanalDoDirect } from "@/lib/channels/canal-do-direct";
 import {
@@ -825,6 +825,21 @@ describe("executarConversa: envio pelo Direct", () => {
       noop,
     );
     expect(erroDe(r)).toBe("sem_conversa_direct");
+    expect(enviarMock).not.toHaveBeenCalled();
+  });
+
+  it("no Direct que desenha botões o teto ainda conta as opções numeradas (o recuo é o texto numerado)", async () => {
+    const direct = PROVIDERS_DE_MENSAGEM.find((p) => ehCanalDoDirect(p) && opcoesNativas(p));
+    expect(direct).toBeDefined();
+    const no = {
+      ...NO_COM_OPCOES,
+      config: { ...NO_COM_OPCOES.config, body: "a".repeat(990) },
+    } as unknown as Extract<FlowNode, { type: "message" }>;
+    const { admin } = criarBanco(
+      tabelasBase({ conversations: [conversaDoDirect({ channel_sessions: { provider: direct } })] }),
+    );
+    const r = await executarConversa(contexto(admin, { vars: VARS_DO_COMENTARIO }), no, ENVIAR, "message-1", noop);
+    expect(erroDe(r)).toBe("texto_longo_instagram");
     expect(enviarMock).not.toHaveBeenCalled();
   });
 

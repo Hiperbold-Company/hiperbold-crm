@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { FieldRef } from "@/lib/automacoes/schemas";
 import { TIPOS_DE_OPCAO } from "@/lib/automacoes/vocabulario";
+import { opcoesNativas } from "@/lib/channels/capabilities";
+import { ehCanalDoDirect } from "@/lib/channels/canal-do-direct";
 import {
   MAX_BOTOES,
   MAX_CORPO_COM_OPCOES,
@@ -21,6 +23,7 @@ import {
   TEMPO_MINIMO_DE_ESPERA_DE_RESPOSTA_MS,
   type MessageConfig,
 } from "@/lib/followup/graph-schema";
+import { useChannelSessions, type ChannelSession } from "@/hooks/channels/useChannelSessions";
 import { useT } from "@/hooks/i18n/useT";
 import { ArrowDown, ArrowUp, Plus, Trash } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -41,6 +44,27 @@ const MAX_CORPO = 4000;
 const UM_DIA_MS = 86_400_000;
 
 type TipoDeOpcao = "none" | "buttons" | "list";
+
+/**
+ * As opções deste bloco viram botões no Direct? Só quando TODA conexão por
+ * onde ele pode sair desenha opções no Instagram (o canal social oficial; o
+ * intermediado manda numerado). A conexão escolhida no bloco decide; em
+ * branco, valem todas as conexões de Direct do Instagram da organização.
+ * Lista ainda não carregada, vazia ou mista: o aviso numerado, que é o piso.
+ */
+export function botoesNoDirect(
+  sessoes: readonly ChannelSession[] | undefined,
+  conexao: string | undefined,
+): boolean {
+  if (!sessoes) return false;
+  const candidatas = conexao
+    ? sessoes.filter((s) => s.id === conexao)
+    : sessoes.filter((s) => ehCanalDoDirect(s.provider) && s.plataforma !== "messenger");
+  return (
+    candidatas.length > 0 &&
+    candidatas.every((s) => opcoesNativas(s.provider) && s.plataforma === "instagram")
+  );
+}
 
 const TIPOS: Record<TipoDeOpcao, string> = {
   none: "Sem opções",
@@ -178,6 +202,7 @@ export function MessageForm({
   substituirConexao?: SubstituicaoDeConexao;
 }) {
   const t = useT();
+  const canais = useChannelSessions();
   const [r, setR] = useState<Rascunho>(() => rascunhoDe(config, t));
   const [erro, setErro] = useState<string | null>(null);
 
@@ -300,7 +325,13 @@ export function MessageForm({
           >
             <p>
               {noInstagram
-                ? t("No Instagram, as opções chegam numeradas (1, 2, 3) e a pessoa responde com o número.")
+                ? botoesNoDirect(canais.data, config.channel_session_id)
+                  ? t(
+                      "No Instagram, até 3 opções viram botões e de 4 a 10 viram respostas rápidas junto com a lista numerada; rótulo acima de 20 caracteres ou com descrição sai numerado.",
+                    )
+                  : t(
+                      "No Instagram, as opções chegam numeradas (1, 2, 3) e a pessoa responde com o número.",
+                    )
                 : t(
                     "No WhatsApp oficial o contato vê botões; nos outros números, as opções chegam numeradas (1, 2, 3) e ele responde com o número.",
                   )}

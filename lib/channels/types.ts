@@ -92,10 +92,14 @@ export interface ChannelCapabilities {
   /**
    * Mensagem com opções (botões ou lista) que o contato toca para responder.
    *
-   * `native` = o canal desenha botões/lista de verdade e devolve o id da opção
-   * tocada; `none` = não desenha, e quem envia converte as opções em texto
-   * numerado ("1) Moradia") antes de chegar ao adapter. A conversão mora em
-   * `lib/channels/opcoes-numeradas.ts`, e é a ÚNICA fallback: o adapter nunca
+   * `native` = o adapter recebe as opções e decide a forma: desenha botões,
+   * lista, enquete ou respostas rápidas quando cabem, e manda o texto numerado
+   * (`textoComOpcoesNumeradas`) quando não cabem ou o canal recusa, devolvendo
+   * `opcoesComoTexto` em `send`. O id da opção tocada pode voltar (WhatsApp
+   * oficial) ou só o título (Direct do Instagram, casado por
+   * `casarRespostaComOpcao`). `none` = não desenha, e quem envia converte as
+   * opções em texto numerado ("1) Moradia") antes de chegar ao adapter. A
+   * conversão mora em `lib/channels/opcoes-numeradas.ts`: o adapter nunca
    * recebe `interactive` de um canal `none`.
    */
   interactive: "native" | "none";
@@ -257,7 +261,8 @@ export interface OutboundEnvelope extends ChannelTenantScope {
    * Opções nativas (botões ou lista) junto de `body`. Só chega preenchido em
    * `kind: "text"` e só para canal com `interactive: "native"`: para os outros,
    * quem envia já converteu em texto numerado. Adapter que não sabe desenhar
-   * opções nunca o recebe.
+   * opções nunca o recebe. Quem recebe pode ainda mandá-las numeradas (ver
+   * `opcoesComoTexto` em `ChannelAdapter.send`), como o Direct faz no Messenger.
    */
   interactive?: OutboundInteractive;
 }
@@ -310,11 +315,14 @@ export interface ChannelAdapter {
   /**
    * externalId null = canal não configurado (noop) ou resposta sem id reconhecível.
    *
-   * `opcoesComoTexto: true` = o envelope trazia `interactive`, o canal RECUSOU
-   * as opções nativas (resposta HTTP de erro, ou opções que não cabem no
-   * formato dele) e o adapter mandou o mesmo conteúdo como texto numerado
-   * (`textoComOpcoesNumeradas`). Quem chama corrige a linha gravada. Erro de
-   * rede ou timeout NÃO cai aqui: pode ter saído, e reenviar duplicaria.
+   * `opcoesComoTexto: true` = o envelope trazia `interactive` e o que o contato
+   * LEU foi o texto numerado (`textoComOpcoesNumeradas`): o canal recusou as
+   * opções nativas (resposta HTTP de erro), elas não cabem no formato dele, a
+   * plataforma não devolve o toque (Messenger, no canal social oficial) ou o
+   * numerado vai junto do desenho (respostas rápidas do Direct do Instagram,
+   * que o computador não mostra). Quem chama grava o texto numerado e
+   * `entrega: "texto_numerado"`. Erro de rede ou timeout NÃO cai aqui: pode ter
+   * saído, e reenviar duplicaria.
    */
   send(envelope: OutboundEnvelope): Promise<{ externalId: string | null; opcoesComoTexto?: boolean }>;
   /**

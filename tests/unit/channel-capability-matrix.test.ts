@@ -93,12 +93,14 @@ describe("matriz capability × provider é exaustiva", () => {
     // `native` é promessa de que o adapter monta botões/lista (ou enquete) e
     // cai para texto numerado quando o canal recusa; quem não monta declara
     // `none`. Os oficiais (janela da plataforma) e os dois aparelhos pareados
-    // cujo adapter monta: UAZAPI (`/send/menu`) e WAHA (`sendPoll`).
+    // cujo adapter monta: UAZAPI (`/send/menu`) e WAHA (`sendPoll`). E o
+    // Direct oficial: botões e respostas rápidas no Instagram, texto numerado
+    // no Messenger e na recusa (`meta-social/opcoes-do-direct.ts`).
     const nativos = PROVIDERS.filter(
       (p) => CHANNEL_CAPABILITIES[p].interactive === "native",
     ).sort();
-    expect(nativos).toEqual(["datafy", "meta_cloud", "uazapi", "waha"]);
-    for (const p of ["datafy", "meta_cloud"] as const) {
+    expect(nativos).toEqual(["datafy", "meta_cloud", "meta_social", "uazapi", "waha"]);
+    for (const p of ["datafy", "meta_cloud", "meta_social"] as const) {
       expect(CHANNEL_CAPABILITIES[p].freeformOutsideWindow, `${p} nativo sem janela`).toBe(false);
     }
   });
