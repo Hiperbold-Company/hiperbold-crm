@@ -27,13 +27,15 @@
  * (vale o catálogo `ai_models`), true/false = declaração explícita da empresa.
  * A forma antiga (lista de ids) ainda é lida, cada id como true.
  *
- * ⚠️ A escrita é sempre MERGE nos dois níveis (objeto `settings` e objeto
- * `llm`): `update({ settings: { llm } })` apaga `branding`/`security` em
- * silêncio, e `llm` carrega `params`/`enabled_models` que o turno lê. O erro
- * aparece dias depois, longe daqui.
+ * ⚠️ A escrita troca só a folha, no banco (`fn_atualizar_setting_da_organizacao`):
+ * `update({ settings: { llm } })` apaga `branding`/`security` em silêncio, e
+ * `llm` carrega `params`/`enabled_models` que o turno lê. Nem o MERGE em memória
+ * serve — ele perde a escrita concorrente de outra chave. O erro aparece dias
+ * depois, longe daqui.
  */
 import { z } from "zod";
 
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 /** O id do provedor cujo endpoint é escolhido pela organização. */
@@ -93,9 +95,19 @@ export type ResultadoDaMarca =
  * a única policy de escrita da tabela é `orgs_write_platform_admin`, e um
  * UPDATE pelo client de sessão casa ZERO linhas para o admin do próprio tenant
  * com o PostgREST devolvendo SUCESSO — a tela diria "salvo" sem nada gravado.
- * O service role passa por cima da RLS, então o `.eq("id", orgId)` é a ÚNICA
- * cerca entre "mudei a IA da minha empresa" e "mudei a de toda instalação";
- * `orgId` vem da sessão (`requireRole`), NUNCA do corpo da requisição.
+ * O service role passa por cima da RLS, então o `orgId` é a ÚNICA cerca entre
+ * "mudei a IA da minha empresa" e "mudei a de toda instalação"; ele vem da
+ * sessão (`requireRole`), NUNCA do corpo da requisição.
+ *
+ * A escrita NÃO regrava `settings` inteiro: vai por
+ * `fn_atualizar_setting_da_organizacao` (D-132), que trava a linha e troca só
+ * a folha `llm.vision_models.<modelo>`. Ler o objeto, espalhar em memória e
+ * regravá-lo apagaria, em silêncio, a chave que outro escritor (política de
+ * MFA, marca, onboarding) gravou entre a leitura e a escrita.
+ *
+ * A forma antiga (lista de ids) não é objeto, e a função recusa atravessar
+ * valor que não é objeto: nesse caso — e só nele — o mapa convertido é gravado
+ * de uma vez em `llm.vision_models`.
  */
 export async function gravarMarcaDeVisao(p: {
   admin: ReturnType<typeof createAdminClient>;
@@ -111,25 +123,31 @@ export async function gravarMarcaDeVisao(p: {
   if (leituraErr || !orgAtual) return { ok: false, motivo: "leitura_falhou" };
 
   const settingsAtuais = (orgAtual.settings ?? {}) as Record<string, unknown>;
-  const llmAtual = (settingsAtuais.llm ?? {}) as Record<string, unknown>;
+  const llmAtual = settingsAtuais.llm;
+  const brutoAtual =
+    typeof llmAtual === "object" && llmAtual !== null && !Array.isArray(llmAtual)
+      ? (llmAtual as Record<string, unknown>)[CHAVE_DAS_MARCAS_DE_VISAO]
+      : undefined;
   const atuais = marcasDeVisaoDe(llmAtual);
   // `false` é gravado, não removido: remover devolveria o modelo ao catálogo.
   const marcas: MarcasDeVisao = { ...atuais, [p.modelId]: p.enxerga };
 
-  const settings = {
-    ...settingsAtuais,
-    llm: { ...llmAtual, [CHAVE_DAS_MARCAS_DE_VISAO]: marcas },
-  };
-
-  const { data: gravado, error } = await p.admin
-    .from("organizations")
-    .update({ settings })
-    .eq("id", p.orgId)
-    .select("settings")
-    .maybeSingle();
-  // Zero linhas volta como SUCESSO no PostgREST: sem esta conferência, a tela
-  // diria "salvo" para uma escrita que não aconteceu.
-  if (error || !gravado) return { ok: false, motivo: "escrita_recusada" };
+  // O mapa já é objeto (ou não existe): troca só a folha do modelo. Qualquer
+  // outra forma (a lista antiga, lixo) é substituída pelo mapa convertido.
+  const folhaSegura =
+    brutoAtual === undefined ||
+    brutoAtual === null ||
+    (typeof brutoAtual === "object" && !Array.isArray(brutoAtual));
+  const resultado = folhaSegura
+    ? await atualizarSettingDaOrganizacao(
+        p.admin,
+        p.orgId,
+        ["llm", CHAVE_DAS_MARCAS_DE_VISAO, p.modelId],
+        p.enxerga,
+      )
+    : await atualizarSettingDaOrganizacao(p.admin, p.orgId, ["llm", CHAVE_DAS_MARCAS_DE_VISAO], marcas);
+  // 0 linhas ou erro do banco: a tela não pode dizer "salvo".
+  if (!resultado.ok) return { ok: false, motivo: "escrita_recusada" };
 
   return { ok: true, marcas };
 }

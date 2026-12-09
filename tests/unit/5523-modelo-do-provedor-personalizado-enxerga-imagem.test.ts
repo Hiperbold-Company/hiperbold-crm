@@ -58,6 +58,8 @@ const banco = vi.hoisted(() => ({
   organizacoes: [] as Array<{ id: string; settings: Record<string, unknown> }>,
   /** Toda escrita registrada — a prova de que `ai_models` não é tocado. */
   escritas: [] as Array<{ tabela: string; valores: Record<string, unknown> }>,
+  /** Roda logo depois de a rota LER a organização: simula outro escritor no meio. */
+  aposLerOrganizacao: null as null | (() => void),
 }));
 
 function linhasDe(tabela: string): Array<Record<string, unknown>> {
@@ -89,8 +91,37 @@ interface ConsultaFalsa {
   then(ok: (valor: unknown) => unknown, erro: (erro: unknown) => unknown): Promise<unknown>;
 }
 
+/**
+ * Dublê de `fn_atualizar_setting_da_organizacao` (o banco): troca só a folha do
+ * caminho, cria os pais que faltam, recusa atravessar valor que não é objeto
+ * (22023, como a função real) e devolve as linhas afetadas.
+ */
+function rpcFalso(nome: string, args: Record<string, unknown>) {
+  banco.escritas.push({ tabela: "organizations", valores: { rpc: nome, ...args } });
+  if (nome !== "fn_atualizar_setting_da_organizacao") {
+    return Promise.resolve({ data: null, error: { message: `rpc desconhecida: ${nome}` } });
+  }
+  const org = banco.organizacoes.find((o) => o.id === args.p_org);
+  if (!org) return Promise.resolve({ data: 0, error: null });
+  const caminho = args.p_caminho as string[];
+  let no: Record<string, unknown> = org.settings;
+  for (const chave of caminho.slice(0, -1)) {
+    const filho = no[chave];
+    if (filho === undefined || filho === null) no[chave] = {};
+    else if (typeof filho !== "object" || Array.isArray(filho)) {
+      return Promise.resolve({ data: null, error: { message: "22023 caminho atravessa valor que não é objeto" } });
+    }
+    no = no[chave] as Record<string, unknown>;
+  }
+  const folha = caminho[caminho.length - 1]!;
+  if (args.p_valor === null) delete no[folha];
+  else no[folha] = structuredClone(args.p_valor);
+  return Promise.resolve({ data: 1, error: null });
+}
+
 function clienteDeBanco() {
   return {
+    rpc: rpcFalso,
     from(tabela: string): ConsultaFalsa {
       const filtros: Array<[string, unknown]> = [];
       let patch: Record<string, unknown> | null = null;
@@ -129,7 +160,16 @@ function clienteDeBanco() {
           banco.escritas.push({ tabela, valores });
           return consulta;
         },
-        maybeSingle: async () => ({ data: aplicar()[0] ?? null, error: null }),
+        maybeSingle: async () => {
+          // Cópia: o que a rota leu não muda quando o "outro escritor" grava.
+          const lida = structuredClone(aplicar()[0] ?? null);
+          if (tabela === "organizations" && patch === null && banco.aposLerOrganizacao) {
+            const outro = banco.aposLerOrganizacao;
+            banco.aposLerOrganizacao = null;
+            outro();
+          }
+          return { data: lida, error: null };
+        },
         single: async () => ({ data: aplicar()[0] ?? null, error: null }),
         then: (ok, erro) => Promise.resolve({ data: aplicar(), error: null }).then(ok, erro),
       };
@@ -210,6 +250,7 @@ beforeEach(() => {
   banco.credenciais = [];
   banco.organizacoes = [];
   banco.escritas = [];
+  banco.aposLerOrganizacao = null;
   comoOrg(ORG_A);
 });
 
@@ -327,6 +368,55 @@ describe("POST /api/v1/ai/providers — a marca é da ORGANIZAÇÃO", () => {
     await POST(pedido({ provider: "custom", model_id: MODELO, supports_vision: false }));
 
     expect(marcasDeVisaoDe((settingsDaOrg(ORG_A) as { llm?: unknown }).llm)).toEqual({ [MODELO]: false, [MODELO_TEXTO]: true });
+  });
+});
+
+describe("a marca não regrava `settings` inteiro (auditoria do lote 2)", () => {
+  it("a chave que OUTRO escritor gravou entre a leitura e a escrita sobrevive", async () => {
+    comGatewayProprio(ORG_A);
+    // Outro escritor (a política de MFA, por exemplo) grava logo depois da leitura da rota.
+    banco.aposLerOrganizacao = () => {
+      const org = banco.organizacoes.find((o) => o.id === ORG_A)!;
+      org.settings.security = { mfa_required: true };
+    };
+
+    const res = await POST(pedido({ provider: "custom", model_id: MODELO, supports_vision: true }));
+    expect(res.status).toBe(200);
+
+    const settings = settingsDaOrg(ORG_A) as { security?: unknown; llm: { vision_models?: unknown } };
+    expect(settings.security).toEqual({ mfa_required: true });
+    expect(settings.llm.vision_models).toEqual({ [MODELO]: true });
+  });
+
+  it("grava pela função do banco, só a folha do modelo — nenhum UPDATE de `settings`", async () => {
+    comGatewayProprio(ORG_A);
+    await POST(pedido({ provider: "custom", model_id: MODELO, supports_vision: false }));
+
+    expect(banco.escritas).toEqual([
+      {
+        tabela: "organizations",
+        valores: {
+          rpc: "fn_atualizar_setting_da_organizacao",
+          p_org: ORG_A,
+          p_caminho: ["llm", "vision_models", MODELO],
+          p_valor: false,
+        },
+      },
+    ]);
+  });
+
+  it("a forma antiga (lista de ids) vira o mapa, sem perder o que estava marcado", async () => {
+    comGatewayProprio(ORG_A);
+    const org = banco.organizacoes.find((o) => o.id === ORG_A)!;
+    (org.settings.llm as Record<string, unknown>).vision_models = [MODELO_TEXTO];
+
+    const res = await POST(pedido({ provider: "custom", model_id: MODELO, supports_vision: true }));
+    expect(res.status).toBe(200);
+    expect(marcasDeVisaoDe((settingsDaOrg(ORG_A) as { llm?: unknown }).llm)).toEqual({
+      [MODELO_TEXTO]: true,
+      [MODELO]: true,
+    });
+    expect((settingsDaOrg(ORG_A) as { llm: Record<string, unknown> }).llm.params).toEqual({ temperature: 0.2 });
   });
 });
 
