@@ -3,7 +3,7 @@
 -- Idempotente: create or replace, drop trigger if exists e create trigger. Grupos nunca acordam roteamento. O mesmo bloco está no apêndice de supabase/baseline.sql.
 
 create or replace function public.fn_pedir_roteamento_na_mensagem()
-returns trigger language plpgsql security definer set search_path=public as $$
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   c record;
   v_modo text;

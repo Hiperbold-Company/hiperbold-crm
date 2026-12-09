@@ -64,7 +64,7 @@
 
 -- ── 1. A régua: este número distribui sozinho? ─────────────────────────────
 create or replace function public.fn_roteamento_automatico_vale(p_org uuid,p_channel_session uuid)
-returns boolean language sql stable security definer set search_path=public as $$
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
     select p.default_assignee_user_id is not null
         or coalesce(p.distribution_mode,o.settings->'routing'->>'mode','manual') in('round_robin','load')
@@ -77,7 +77,7 @@ revoke all on function public.fn_roteamento_automatico_vale(uuid,uuid) from publ
 
 -- ── 2. O pedido da CONVERSA do evento (passagem para humano, caso) ─────────
 create or replace function public.fn_pedir_roteamento_da_conversa(p_org uuid,p_conversation uuid)
-returns boolean language plpgsql security definer set search_path=public as $$
+returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
 declare c public.conversations;
 begin
   select * into c from public.conversations where organization_id=p_org and id=p_conversation;
@@ -94,7 +94,7 @@ grant execute on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) to s
 
 -- ── 3. O pedido das SEM DONO do número (vaga liberada ao fechar) ───────────
 create or replace function public.fn_pedir_roteamento_das_sem_dono(p_org uuid,p_channel_session uuid)
-returns integer language plpgsql security definer set search_path=public as $$
+returns integer language plpgsql security definer set search_path = public, pg_temp as $$
 declare r record; pedidos integer := 0;
 begin
   if not public.fn_roteamento_automatico_vale(p_org,p_channel_session) then return 0; end if;
@@ -118,7 +118,7 @@ revoke all on function public.fn_pedir_roteamento_das_sem_dono(uuid,uuid) from p
 -- nesta conversa" e os três pedem. `resolved`/`cancelled` não pedem: o caso
 -- saiu do trabalho humano.
 create or replace function public.fn_pedir_roteamento_no_caso()
-returns trigger language plpgsql security definer set search_path=public as $$
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   perform public.fn_pedir_roteamento_da_conversa(new.organization_id,new.conversation_id);
   return null;
@@ -144,7 +144,7 @@ create trigger trg_routing_caso_aberto_pede_pessoa
 -- Fechar devolve capacidade ao atendente; o pedido vai para as conversas que
 -- esperam no MESMO número, não para a que fechou (status terminal, pulada).
 create or replace function public.fn_vaga_liberada_pede_roteamento()
-returns trigger language plpgsql security definer set search_path=public as $$
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   perform public.fn_pedir_roteamento_das_sem_dono(new.organization_id,new.channel_session_id);
   return null;

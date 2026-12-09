@@ -127586,84 +127586,9 @@ alter table public.meta_social_fila_de_envio
 alter table public.meta_social_fila_de_envio
   add column if not exists metadados jsonb not null default '{}'::jsonb;
 
--- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
---
--- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando
--- ela roda, e `create or replace function ... set search_path = public` acima dela tira o pg_temp de novo a
--- cada update.sh. Apêndice novo entra ANTES deste bloco (ou repete a varredura no fim). Mesmo corpo da
--- migration 1008.
-
--- 1008, toda função security definer de `public` termina o search_path com pg_temp (D-223, fork Hiperbold).
---
--- O defeito. Sem `pg_temp` escrito no search_path, o Postgres procura o schema temporário da sessão ANTES
--- de todos os outros para tabela, view e tipo. Quem chama uma definer pode criar uma tabela temporária com o
--- nome de uma tabela que a função lê sem schema e fazer a função, que roda com o poder do dono, ler o dado
--- dele. Escrever `pg_temp` no fim do search_path põe o schema temporário por último. Medido num baseline
--- fresco em 11/11/2026: 202 das 436 definer de `public` sem `pg_temp` (164 com `public`, 33 com o caminho
--- vazio, 5 com outras listas).
---
--- A correção. Uma varredura em pg_proc: para cada definer de `public` que não pertence a extensão,
---  - search_path sem pg_temp: `alter routine ... set search_path = <o que já tinha>, pg_temp`;
---  - search_path vazio (`""`): `set search_path = pg_temp` (o vazio já não achava nada sem schema);
---  - sem search_path nenhum: `set search_path = public, pg_temp`.
--- Só o atributo muda: o corpo, os grants e o dono ficam como estão. Quem já tem pg_temp não é tocado, então
--- reaplicar não faz nada. Uma subtransação por função: a que o papel atual não pode alterar fica com aviso,
--- sem derrubar as outras.
---
--- ⚠️ POSIÇÃO. `create or replace function` com `set search_path = public` reescreve o atributo e tira o
--- pg_temp de novo. No baseline este bloco é o ÚLTIMO do arquivo, e o update.sh o reaplica inteiro: tudo que
--- vier antes dele é curado no mesmo run. Apêndice novo entra ANTES deste bloco (ou repete a varredura).
--- Função nova deve nascer já com `set search_path = public, pg_temp`.
---
--- Gate: tests/invariants/definer-com-pg-temp-e-escrita-de-negocios.test.ts.
-
-do $hb_1008_definer_pg_temp$
-declare
- f record;
- v_sp text;
- v_novo text;
- v_curadas integer := 0;
-begin
- perform set_config('lock_timeout', '3s', true);
- for f in
-  select format('public.%I(%s)', p.proname, pg_get_function_identity_arguments(p.oid)) as assinatura,
-         (select substr(c, length('search_path=') + 1)
-            from unnest(coalesce(p.proconfig, '{}'::text[])) as c
-           where c like 'search_path=%') as sp
-    from pg_proc p
-    join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'public'
-     and p.prosecdef
-     and p.prokind in ('f', 'p')
-     and not exists (select 1 from pg_depend d
-                      where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
-   order by p.oid
- loop
-  v_sp := f.sp;
-  if v_sp is not null and exists (
-       select 1 from unnest(string_to_array(v_sp, ',')) as e
-        where lower(btrim(btrim(e), '"')) = 'pg_temp') then
-   continue;
-  end if;
-  v_novo := case
-              when v_sp is null then 'public, pg_temp'
-              when btrim(v_sp) in ('', '""') then 'pg_temp'
-              else v_sp || ', pg_temp'
-            end;
-  begin
-   execute format('alter routine %s set search_path = %s', f.assinatura, v_novo);
-   v_curadas := v_curadas + 1;
-  exception when insufficient_privilege or lock_not_available then
-   raise warning '1008: % ficou sem pg_temp (%)', f.assinatura, sqlerrm;
-  end;
- end loop;
- raise notice '1008: % função(ões) security definer ganharam pg_temp no search_path', v_curadas;
-end
-$hb_1008_definer_pg_temp$;
-
 -- ---- aviso do roteamento depois do teto de tentativas (migration 1231) ----
 create or replace function public.fn_routing_unassigned_notice(p_org uuid,p_conversation uuid,p_reason text)
-returns void language plpgsql security definer set search_path=public as $$
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
 begin
  if not exists(select 1 from public.conversations where organization_id=p_org and id=p_conversation and assigned_to_user_id is null
   and status in('open','pending','claimed','ai_handling')) then return;end if;
@@ -127682,7 +127607,7 @@ grant execute on function public.fn_routing_unassigned_notice(uuid,uuid,text) to
 -- ---- gatilhos da distribuição sem mensagem nova (migration 1232) ----
 -- ── 1. A régua: este número distribui sozinho? ─────────────────────────────
 create or replace function public.fn_roteamento_automatico_vale(p_org uuid,p_channel_session uuid)
-returns boolean language sql stable security definer set search_path=public as $$
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
     select p.default_assignee_user_id is not null
         or coalesce(p.distribution_mode,o.settings->'routing'->>'mode','manual') in('round_robin','load')
@@ -127695,7 +127620,7 @@ revoke all on function public.fn_roteamento_automatico_vale(uuid,uuid) from publ
 
 -- ── 2. O pedido da CONVERSA do evento (passagem para humano, caso) ─────────
 create or replace function public.fn_pedir_roteamento_da_conversa(p_org uuid,p_conversation uuid)
-returns boolean language plpgsql security definer set search_path=public as $$
+returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
 declare c public.conversations;
 begin
   select * into c from public.conversations where organization_id=p_org and id=p_conversation;
@@ -127712,7 +127637,7 @@ grant execute on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) to s
 
 -- ── 3. O pedido das SEM DONO do número (vaga liberada ao fechar) ───────────
 create or replace function public.fn_pedir_roteamento_das_sem_dono(p_org uuid,p_channel_session uuid)
-returns integer language plpgsql security definer set search_path=public as $$
+returns integer language plpgsql security definer set search_path = public, pg_temp as $$
 declare r record; pedidos integer := 0;
 begin
   if not public.fn_roteamento_automatico_vale(p_org,p_channel_session) then return 0; end if;
@@ -127736,7 +127661,7 @@ revoke all on function public.fn_pedir_roteamento_das_sem_dono(uuid,uuid) from p
 -- nesta conversa" e os três pedem. `resolved`/`cancelled` não pedem: o caso
 -- saiu do trabalho humano.
 create or replace function public.fn_pedir_roteamento_no_caso()
-returns trigger language plpgsql security definer set search_path=public as $$
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   perform public.fn_pedir_roteamento_da_conversa(new.organization_id,new.conversation_id);
   return null;
@@ -127762,7 +127687,7 @@ create trigger trg_routing_caso_aberto_pede_pessoa
 -- Fechar devolve capacidade ao atendente; o pedido vai para as conversas que
 -- esperam no MESMO número, não para a que fechou (status terminal, pulada).
 create or replace function public.fn_vaga_liberada_pede_roteamento()
-returns trigger language plpgsql security definer set search_path=public as $$
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   perform public.fn_pedir_roteamento_das_sem_dono(new.organization_id,new.channel_session_id);
   return null;
@@ -127782,7 +127707,7 @@ create trigger trg_routing_vaga_liberada
 
 -- ---- mensagem nova do cliente acorda o roteamento (migration 1235) ----
 create or replace function public.fn_pedir_roteamento_na_mensagem()
-returns trigger language plpgsql security definer set search_path=public as $$
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   c record;
   v_modo text;
@@ -127949,3 +127874,78 @@ revoke execute on function public.fn_inbox_contagens(
 grant execute on function public.fn_inbox_contagens(
   uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
 ) to authenticated, service_role;
+
+-- ---- toda security definer de public termina o search_path com pg_temp (migration 1008, fork Hiperbold, D-223) ----
+--
+-- ⚠️ ESTE É O ÚLTIMO BLOCO DO ARQUIVO, DE PROPÓSITO. A varredura só alcança a definer que já existe quando
+-- ela roda, e `create or replace function ... set search_path = public` acima dela tira o pg_temp de novo a
+-- cada update.sh. Apêndice novo entra ANTES deste bloco (ou repete a varredura no fim). Mesmo corpo da
+-- migration 1008.
+
+-- 1008, toda função security definer de `public` termina o search_path com pg_temp (D-223, fork Hiperbold).
+--
+-- O defeito. Sem `pg_temp` escrito no search_path, o Postgres procura o schema temporário da sessão ANTES
+-- de todos os outros para tabela, view e tipo. Quem chama uma definer pode criar uma tabela temporária com o
+-- nome de uma tabela que a função lê sem schema e fazer a função, que roda com o poder do dono, ler o dado
+-- dele. Escrever `pg_temp` no fim do search_path põe o schema temporário por último. Medido num baseline
+-- fresco em 11/11/2026: 202 das 436 definer de `public` sem `pg_temp` (164 com `public`, 33 com o caminho
+-- vazio, 5 com outras listas).
+--
+-- A correção. Uma varredura em pg_proc: para cada definer de `public` que não pertence a extensão,
+--  - search_path sem pg_temp: `alter routine ... set search_path = <o que já tinha>, pg_temp`;
+--  - search_path vazio (`""`): `set search_path = pg_temp` (o vazio já não achava nada sem schema);
+--  - sem search_path nenhum: `set search_path = public, pg_temp`.
+-- Só o atributo muda: o corpo, os grants e o dono ficam como estão. Quem já tem pg_temp não é tocado, então
+-- reaplicar não faz nada. Uma subtransação por função: a que o papel atual não pode alterar fica com aviso,
+-- sem derrubar as outras.
+--
+-- ⚠️ POSIÇÃO. `create or replace function` com `set search_path = public` reescreve o atributo e tira o
+-- pg_temp de novo. No baseline este bloco é o ÚLTIMO do arquivo, e o update.sh o reaplica inteiro: tudo que
+-- vier antes dele é curado no mesmo run. Apêndice novo entra ANTES deste bloco (ou repete a varredura).
+-- Função nova deve nascer já com `set search_path = public, pg_temp`.
+--
+-- Gate: tests/invariants/definer-com-pg-temp-e-escrita-de-negocios.test.ts.
+
+do $hb_1008_definer_pg_temp$
+declare
+ f record;
+ v_sp text;
+ v_novo text;
+ v_curadas integer := 0;
+begin
+ perform set_config('lock_timeout', '3s', true);
+ for f in
+  select format('public.%I(%s)', p.proname, pg_get_function_identity_arguments(p.oid)) as assinatura,
+         (select substr(c, length('search_path=') + 1)
+            from unnest(coalesce(p.proconfig, '{}'::text[])) as c
+           where c like 'search_path=%') as sp
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and p.prosecdef
+     and p.prokind in ('f', 'p')
+     and not exists (select 1 from pg_depend d
+                      where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+   order by p.oid
+ loop
+  v_sp := f.sp;
+  if v_sp is not null and exists (
+       select 1 from unnest(string_to_array(v_sp, ',')) as e
+        where lower(btrim(btrim(e), '"')) = 'pg_temp') then
+   continue;
+  end if;
+  v_novo := case
+              when v_sp is null then 'public, pg_temp'
+              when btrim(v_sp) in ('', '""') then 'pg_temp'
+              else v_sp || ', pg_temp'
+            end;
+  begin
+   execute format('alter routine %s set search_path = %s', f.assinatura, v_novo);
+   v_curadas := v_curadas + 1;
+  exception when insufficient_privilege or lock_not_available then
+   raise warning '1008: % ficou sem pg_temp (%)', f.assinatura, sqlerrm;
+  end;
+ end loop;
+ raise notice '1008: % função(ões) security definer ganharam pg_temp no search_path', v_curadas;
+end
+$hb_1008_definer_pg_temp$;

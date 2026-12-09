@@ -3,7 +3,7 @@
 -- Idempotente (create or replace); o mesmo bloco está no apêndice de supabase/baseline.sql.
 
 create or replace function public.fn_routing_unassigned_notice(p_org uuid,p_conversation uuid,p_reason text)
-returns void language plpgsql security definer set search_path=public as $$
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
 begin
  if not exists(select 1 from public.conversations where organization_id=p_org and id=p_conversation and assigned_to_user_id is null
   and status in('open','pending','claimed','ai_handling')) then return;end if;
