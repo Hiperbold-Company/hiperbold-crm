@@ -199,7 +199,7 @@ export async function GET(): Promise<Response> {
       if (typeof modelo === "string" && modelo !== "") modelosDoPersonalizado.add(modelo);
     }
   }
-  for (const modelo of marcasDeVisao) modelosDoPersonalizado.add(modelo);
+  for (const modelo of Object.keys(marcasDeVisao)) modelosDoPersonalizado.add(modelo);
 
   const jaNaLista = new Set(modelosGlobais.map((m) => `${m.provider}|${m.model_id}`));
   const modelos = [

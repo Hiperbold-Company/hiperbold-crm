@@ -77,15 +77,19 @@ export function enxergaImagem(input: {
   /**
    * A marca da ORGANIZAÇÃO para o provedor de endpoint próprio (`custom`).
    *
-   * `null`/ausente = a empresa não declarou nada. A marca manda sozinha nesse
-   * provedor — inclusive contra o catálogo da instalação: uma linha de
-   * `ai_models` para `custom` é de OUTRA empresa (ou de um ajuste manual antigo)
-   * e não pode responder por este endpoint. Ver `visao-da-organizacao.ts`.
+   * `null`/ausente = a empresa não declarou nada para este modelo: vale o
+   * catálogo `ai_models`, como antes da marca existir (a tela que grava a marca
+   * pode estar oculta, e uma empresa que lia imagem pelo catálogo não pode
+   * deixar de ler). Marca explícita (true ou false) manda sobre o catálogo,
+   * inclusive para desligar. Ver `visao-da-organizacao.ts`.
    */
   marcaDaOrganizacao?: boolean | null;
 }): boolean {
-  if (input.provider === PROVEDOR_COM_ENDPOINT_PROPRIO) {
-    return input.marcaDaOrganizacao === true;
+  if (
+    input.provider === PROVEDOR_COM_ENDPOINT_PROPRIO &&
+    typeof input.marcaDaOrganizacao === "boolean"
+  ) {
+    return input.marcaDaOrganizacao;
   }
   // Num roteador o catálogo é medida (sincronizada do provedor) e o registro é
   // palpite (o prefixo do fabricante). Só quando o catálogo não tem opinião é
@@ -126,8 +130,7 @@ export async function visaoEmVigor(args: {
    * catálogo e o registro bastam, e uma ida ao banco por turno para confirmar o
    * já sabido é o que esta função evita.
    *
-   * `null` = a empresa não declarou nada: o chamador deve dizer "não sei" ao
-   * operador, nunca afirmar que o modelo não enxerga.
+   * `null` = a empresa não declarou nada para este modelo: vale o catálogo.
    */
   marcaDaOrganizacao?: () => Promise<boolean | null>;
 }): Promise<{ enxerga: boolean; sabemos: boolean }> {
@@ -137,11 +140,12 @@ export async function visaoEmVigor(args: {
       marca = args.marcaDaOrganizacao ? await args.marcaDaOrganizacao() : null;
     } catch {
       // Leitura da organização fora do ar não pode derrubar o turno: sem marca
-      // vale o mesmo conservadorismo de antes (não anexa a foto) e o operador
-      // recebe "não sei", que é a informação verdadeira.
+      // vale o catálogo, como antes da marca existir.
       marca = null;
     }
-    return { enxerga: marca === true, sabemos: marca !== null };
+    // Marca explícita decide (inclusive para desligar); sem ela segue o caminho
+    // do roteador abaixo, que consulta o catálogo `ai_models`.
+    if (marca !== null) return { enxerga: marca, sabemos: true };
   }
   if (!ehRoteador(args.provider)) {
     return {

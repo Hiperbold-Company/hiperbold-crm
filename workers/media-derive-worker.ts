@@ -10,6 +10,7 @@ import type pg from "pg";
 import { extractPdfText } from "@/lib/ai/rag/extractors/pdf";
 import { provedorDaChamada } from "@/lib/ai/log-invocation";
 import { visaoEmVigor } from "@/lib/ai/pontos/capacidade-em-vigor";
+import { marcaDeVisaoDe } from "@/lib/ai/pontos/visao-da-organizacao";
 import { modeloPermitidoNaChave } from "@/lib/ai/modelos-da-instalacao-leitura";
 import { idNaRotaDaInstalacao } from "@/lib/ai/modelos-da-instalacao";
 import { PONTO_TRANSCRICAO_DE_AUDIO, PONTO_VISAO_DE_IMAGEM } from "@/lib/ai/pontos/registro";
@@ -943,14 +944,13 @@ function buildDeriveDeps(
     // vem no config resolvido, sem query nova. Lista vazia = "não sei": o
     // aviso abaixo não pode afirmar "não enxerga" o que ninguém declarou.
     // `?? []`: config montada à mão (testes, chamador antigo) não traz o campo.
-    const marcasDaVisao = llm.visionModels ?? [];
+    const marcasDaVisao = llm.visionModels ?? {};
     const modeloDaChamada = llm.defaultModel ?? "";
     const visao = await visaoEmVigor({
       provider: llm.provider,
       modelId: modeloDaChamada,
       catalogo,
-      marcaDaOrganizacao: async () =>
-        marcasDaVisao.length === 0 ? null : marcasDaVisao.includes(modeloDaChamada),
+      marcaDaOrganizacao: async () => marcaDeVisaoDe(marcasDaVisao, modeloDaChamada),
     });
     const visionCapable = visao.enxerga;
     // ─── Falha VISÍVEL, não string vazia ────────────────────────────────────
@@ -977,7 +977,7 @@ function buildDeriveDeps(
           ? // No gateway próprio não existe "modelo do catálogo" para escolher: a
             // capacidade é a marca da organização (#5523).
             `não sei se o modelo ${modelo} enxerga imagens no provedor personalizado, ` +
-            `então não arrisquei enviar a foto — ligue "Este modelo enxerga imagens" em Agente de IA → Provedores`
+            `então não arrisquei enviar a foto — fale com o suporte ou com o administrador da plataforma para confirmar se esse modelo lê imagens`
           : `não sei se o modelo ${modelo} enxerga imagens, ` +
             `então não arrisquei enviar a foto — escolha um modelo do catálogo em Agente de IA → Provedores`;
       await avisarMidiaNaoLida(orgId, "imagem", motivo);

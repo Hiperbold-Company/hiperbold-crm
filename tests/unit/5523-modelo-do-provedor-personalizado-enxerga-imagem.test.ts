@@ -224,10 +224,10 @@ describe("POST /api/v1/ai/providers — a marca é da ORGANIZAÇÃO", () => {
     expect(banco.escritas).toHaveLength(1);
     expect(banco.escritas[0]!.tabela).toBe("organizations");
     const settings = settingsDaOrg(ORG_A) as {
-      llm: { vision_models?: string[]; default_model?: string; params?: unknown; enabled_models?: unknown };
+      llm: { vision_models?: Record<string, boolean>; default_model?: string; params?: unknown; enabled_models?: unknown };
       branding?: unknown;
     };
-    expect(settings.llm.vision_models).toEqual([MODELO]);
+    expect(settings.llm.vision_models).toEqual({ [MODELO]: true });
     // MERGE nos dois níveis: nem o resto do `llm` nem os outros campos do
     // `settings` (branding) foram apagados.
     expect(settings.llm.default_model).toBe(MODELO_TEXTO);
@@ -248,13 +248,7 @@ describe("POST /api/v1/ai/providers — a marca é da ORGANIZAÇÃO", () => {
   it("(b) ISOLAMENTO: a marca da organização A não vale para a B", async () => {
     comGatewayProprio(ORG_A);
     comGatewayProprio(ORG_B);
-    // O pior caso: uma linha do catálogo GLOBAL para `custom` dizendo que o
-    // modelo enxerga imagens (ajuste manual antigo de outra empresa). Ela não
-    // pode responder por ninguém — é exatamente o vazamento que a decisão do
-    // mantenedor proíbe.
-    banco.modelos = [
-      { provider: "custom", model_id: MODELO, supports_vision: true, deprecated_at: null },
-    ];
+    banco.modelos = [];
 
     comoOrg(ORG_A);
     expect(
@@ -273,7 +267,7 @@ describe("POST /api/v1/ai/providers — a marca é da ORGANIZAÇÃO", () => {
     expect(
       daB.data.modelos.find((m) => m.provider === "custom" && m.model_id === MODELO),
     ).toMatchObject({ supports_vision: false });
-    expect(marcasDeVisaoDe((settingsDaOrg(ORG_B) as { llm?: unknown }).llm)).toEqual([]);
+    expect(marcasDeVisaoDe((settingsDaOrg(ORG_B) as { llm?: unknown }).llm)).toEqual({});
   });
 
   it("(c) não escreve em ai_models e não muda o padrão da organização", async () => {
@@ -325,52 +319,67 @@ describe("POST /api/v1/ai/providers — a marca é da ORGANIZAÇÃO", () => {
     expect(banco.escritas, "nada deveria ser gravado").toHaveLength(0);
   });
 
-  it("(e2) desmarcar tira o modelo da lista, sem tocar nos outros", async () => {
+  it("(e2) desmarcar grava false (não some, senão voltaria ao catálogo) sem tocar nos outros", async () => {
     comGatewayProprio(ORG_A);
     await POST(pedido({ provider: "custom", model_id: MODELO, supports_vision: true }));
     await POST(pedido({ provider: "custom", model_id: MODELO_TEXTO, supports_vision: true }));
 
     await POST(pedido({ provider: "custom", model_id: MODELO, supports_vision: false }));
 
-    expect(marcasDeVisaoDe((settingsDaOrg(ORG_A) as { llm?: unknown }).llm)).toEqual([MODELO_TEXTO]);
+    expect(marcasDeVisaoDe((settingsDaOrg(ORG_A) as { llm?: unknown }).llm)).toEqual({ [MODELO]: false, [MODELO_TEXTO]: true });
   });
 });
 
 describe("enxergaImagem / visaoEmVigor — a marca liga a foto sem tocar no motor", () => {
-  it("(f) a marca da organização decide, e o catálogo global não responde por custom", async () => {
-    // A marca ligada é o que faz a foto sair.
-    expect(enxergaImagem({ provider: "custom", modelId: MODELO, marcaDaOrganizacao: true })).toBe(true);
-    // Sem marca, o catálogo global — mesmo dizendo `true` — NÃO responde por
-    // este endpoint: é a linha de OUTRA empresa.
-    expect(
-      enxergaImagem({ provider: "custom", modelId: MODELO, doCatalogo: true }),
-    ).toBe(false);
+  it("(f) três casos: sem marca + catálogo diz visão → lê; marca true → lê; marca false → não lê", async () => {
+    // Sem marca da empresa, vale o catálogo `ai_models` como antes (a tela que
+    // grava a marca pode estar oculta).
+    expect(enxergaImagem({ provider: "custom", modelId: MODELO, doCatalogo: true })).toBe(true);
     expect(
       enxergaImagem({ provider: "custom", modelId: MODELO, doCatalogo: true, marcaDaOrganizacao: null }),
-    ).toBe(false);
+    ).toBe(true);
+    expect(enxergaImagem({ provider: "custom", modelId: MODELO, doCatalogo: false })).toBe(false);
+    // Marca true lê, mesmo sem catálogo.
+    expect(enxergaImagem({ provider: "custom", modelId: MODELO, marcaDaOrganizacao: true })).toBe(true);
+    // Marca false NÃO lê, mesmo com o catálogo dizendo que sim.
     expect(
       enxergaImagem({ provider: "custom", modelId: MODELO, doCatalogo: true, marcaDaOrganizacao: false }),
     ).toBe(false);
   });
 
-  it("(g) `visaoEmVigor` distingue 'não enxerga' de 'não sei' no gateway próprio", async () => {
+  it("(g) `visaoEmVigor` no gateway próprio: marca decide; sem marca, catálogo", async () => {
     const comMarca = await visaoEmVigor({
       provider: "custom",
       modelId: MODELO,
-      catalogo: async () => true,
+      catalogo: async () => false,
       marcaDaOrganizacao: async () => true,
     });
     expect(comMarca).toEqual({ enxerga: true, sabemos: true });
 
-    // Lista vazia = a empresa nunca declarou: `null` é "não sei", e o aviso da
-    // Central precisa poder dizer isso (não afirmar incapacidade).
-    const semMarca = await visaoEmVigor({
+    const marcaFalsa = await visaoEmVigor({
+      provider: "custom",
+      modelId: MODELO,
+      catalogo: async () => true,
+      marcaDaOrganizacao: async () => false,
+    });
+    expect(marcaFalsa).toEqual({ enxerga: false, sabemos: true });
+
+    const semMarcaCatalogoSim = await visaoEmVigor({
       provider: "custom",
       modelId: MODELO,
       catalogo: async () => true,
       marcaDaOrganizacao: async () => null,
     });
-    expect(semMarca).toEqual({ enxerga: false, sabemos: false });
+    expect(semMarcaCatalogoSim).toEqual({ enxerga: true, sabemos: true });
+
+    // Sem marca e sem opinião do catálogo: "não sei", e não lê.
+    const semNada = await visaoEmVigor({
+      provider: "custom",
+      modelId: MODELO,
+      catalogo: async () => null,
+      marcaDaOrganizacao: async () => null,
+    });
+    expect(semNada).toEqual({ enxerga: false, sabemos: false });
   });
 
   it("(h) no provedor direto a marca não interfere na régua do registro", async () => {
@@ -382,17 +391,23 @@ describe("enxergaImagem / visaoEmVigor — a marca liga a foto sem tocar no moto
 });
 
 describe("parser da marca — jsonb livre não derruba tela nem turno", () => {
-  it("aceita só lista de ids; qualquer outra forma vira lista vazia", () => {
-    expect(marcasDeVisaoDe({ vision_models: [MODELO] })).toEqual([MODELO]);
-    expect(marcasDeVisaoDe({})).toEqual([]);
-    expect(marcasDeVisaoDe(null)).toEqual([]);
-    expect(marcasDeVisaoDe({ vision_models: "deskcomm-crm" })).toEqual([]);
-    expect(marcasDeVisaoDe({ vision_models: [MODELO, 42] })).toEqual([]);
+  it("aceita mapa id → boolean (e a lista antiga de ids); qualquer outra forma vira vazio", () => {
+    expect(marcasDeVisaoDe({ vision_models: { [MODELO]: true, [MODELO_TEXTO]: false } })).toEqual({
+      [MODELO]: true,
+      [MODELO_TEXTO]: false,
+    });
+    expect(marcasDeVisaoDe({ vision_models: [MODELO] })).toEqual({ [MODELO]: true });
+    expect(marcasDeVisaoDe({})).toEqual({});
+    expect(marcasDeVisaoDe(null)).toEqual({});
+    expect(marcasDeVisaoDe({ vision_models: "deskcomm-crm" })).toEqual({});
+    expect(marcasDeVisaoDe({ vision_models: [MODELO, 42] })).toEqual({});
+    expect(marcasDeVisaoDe({ vision_models: { [MODELO]: "sim" } })).toEqual({});
   });
 
-  it("lista vazia é 'não sei', não 'não enxerga'", () => {
-    expect(marcaDeVisaoDe([], MODELO)).toBeNull();
-    expect(marcaDeVisaoDe([MODELO_TEXTO], MODELO)).toBe(false);
-    expect(marcaDeVisaoDe([MODELO], MODELO)).toBe(true);
+  it("chave ausente é 'não declarou' (null → catálogo), não 'não enxerga'", () => {
+    expect(marcaDeVisaoDe({}, MODELO)).toBeNull();
+    expect(marcaDeVisaoDe({ [MODELO_TEXTO]: true }, MODELO)).toBeNull();
+    expect(marcaDeVisaoDe({ [MODELO]: true }, MODELO)).toBe(true);
+    expect(marcaDeVisaoDe({ [MODELO]: false }, MODELO)).toBe(false);
   });
 });

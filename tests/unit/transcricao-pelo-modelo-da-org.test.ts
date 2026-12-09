@@ -159,7 +159,7 @@ function configResolvida(over: Partial<OrgLlmConfig> = {}): OrgLlmConfig {
     orcamento: { modo: "off", tetoCents: 0, efetivoEm: null, limiarPct: 80 },
     orcamentoIndisponivelPorque: null,
     baseUrl: null,
-    visionModels: [],
+    visionModels: {},
     ...over,
   };
 }

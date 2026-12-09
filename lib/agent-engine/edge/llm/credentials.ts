@@ -22,7 +22,7 @@ import type pg from 'pg';
 import { lerLoginCodexRenovandoSeProxima } from '@/lib/ai/credenciais/login-codex';
 import { PROVEDOR_POR_ASSINATURA } from '@/lib/ai/pontos/provedores';
 import { PROVEDOR_DE_RESERVA_DA_ASSINATURA } from '@/lib/ai/pontos/reserva-da-assinatura';
-import { marcasDeVisaoDe } from '@/lib/ai/pontos/visao-da-organizacao';
+import { marcasDeVisaoDe, type MarcasDeVisao } from '@/lib/ai/pontos/visao-da-organizacao';
 import type { TokensDoCodex } from '@/lib/ai/pontos/pkce-da-assinatura';
 import { z } from 'zod';
 
@@ -235,13 +235,12 @@ export interface OrgLlmConfig {
    * `settings.llm.vision_models` — os modelos que ESTA organização declarou
    * capazes de ler imagem no provedor de endpoint próprio (#5523).
    *
-   * Vazio = a empresa nunca declarou nada. É `string[]` e não um mapa
-   * `id → boolean` porque ausência já significa "não enxerga": o segundo estado
-   * não carregaria informação. A marca é LIDA aqui, no mesmo parse que já
+   * Mapa `id → boolean`; chave ausente = a empresa não declarou nada para o
+   * modelo (vale o catálogo `ai_models`). A marca é LIDA aqui, no mesmo parse que já
    * acontece a cada chamada, e não numa query nova — quem pergunta é a
    * derivação de mídia, que já recebe este objeto.
    */
-  visionModels: string[];
+  visionModels: MarcasDeVisao;
 }
 
 // Leitura DEFENSIVA de organizations.settings->'llm' (jsonb livre): campo com

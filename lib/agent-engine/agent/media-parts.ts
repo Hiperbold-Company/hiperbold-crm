@@ -10,7 +10,7 @@ import type { LeadContextMessage } from "@/lib/agent-engine/edge/crm/get-lead-co
 import { modelCapabilities } from "@/lib/agent-engine/edge/llm/capabilities";
 import { visaoEmVigor } from "@/lib/ai/pontos/capacidade-em-vigor";
 import { isMediaPathOfOrg } from "@/lib/messaging/media/upload-validation";
-import { marcasDeVisaoDe } from "@/lib/ai/pontos/visao-da-organizacao";
+import { marcaDeVisaoDe, marcasDeVisaoDe } from "@/lib/ai/pontos/visao-da-organizacao";
 
 
 /**
@@ -85,10 +85,9 @@ export async function buildNativeMediaParts(args: BuildNativeMediaPartsArgs): Pr
       const marcas = marcasDeVisaoDe(
         (data?.settings as unknown as { llm?: unknown } | null)?.llm,
       );
-      // Lista vazia = a empresa nunca declarou nada: `null` é "não sei", não
-      // "não enxerga" — a distinção que o aviso da Central precisa manter.
-      if (marcas.length === 0) return null;
-      return marcas.includes(args.model);
+      // Chave ausente = a empresa não declarou nada para o modelo: `null` cai no
+      // catálogo `ai_models`; só marca explícita decide.
+      return marcaDeVisaoDe(marcas, args.model);
     } catch {
       return null;
     }

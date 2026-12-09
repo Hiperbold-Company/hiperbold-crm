@@ -23,9 +23,9 @@
  * pode derrubar turno nem tela: o parser cai em "sem marca" — que é o
  * comportamento de antes desta função existir, nunca um desfecho novo.
  *
- * `vision_models` é uma LISTA de ids e não um mapa `id → boolean`: ausência já
- * significa "não enxerga" (é o mesmo default do catálogo vazio), então o
- * segundo estado de um booleano não carregaria informação nenhuma.
+ * `vision_models` é um mapa `id → boolean`: ausência = "a empresa não declarou"
+ * (vale o catálogo `ai_models`), true/false = declaração explícita da empresa.
+ * A forma antiga (lista de ids) ainda é lida, cada id como true.
  *
  * ⚠️ A escrita é sempre MERGE nos dois níveis (objeto `settings` e objeto
  * `llm`): `update({ settings: { llm } })` apaga `branding`/`security` em
@@ -42,34 +42,48 @@ export const PROVEDOR_COM_ENDPOINT_PROPRIO = "custom";
 /** A chave dentro de `organizations.settings.llm`. */
 export const CHAVE_DAS_MARCAS_DE_VISAO = "vision_models";
 
-const marcasSchema = z.array(z.string().min(1)).catch([]);
+/**
+ * A forma gravada é `{ [modelId]: boolean }`: a marca da empresa pode ser
+ * "enxerga" (true) ou "não enxerga" (false), e AUSÊNCIA é um terceiro estado —
+ * "a empresa não declarou", em que vale o catálogo `ai_models`. Uma lista de ids
+ * não distinguiria "desligado de propósito" de "nunca declarado".
+ *
+ * Lê também a forma antiga (lista de ids): cada id vale `true`.
+ */
+export type MarcasDeVisao = Record<string, boolean>;
+
+const marcasSchema = z
+  .union([
+    z.array(z.string().min(1)).transform((ids) => Object.fromEntries(ids.map((id) => [id, true]))),
+    z.record(z.string().min(1), z.boolean()),
+  ])
+  .catch({});
 
 /**
  * Lê `settings.llm.vision_models` sem confiar na forma do jsonb.
  *
- * Devolve `[]` para qualquer coisa que não seja uma lista de ids — inclusive
+ * Devolve `{}` para qualquer coisa que não seja um mapa id → boolean (ou a lista antiga de ids) — inclusive
  * `settings` ausente, `llm` nulo ou o campo com o tipo errado.
  */
-export function marcasDeVisaoDe(llm: unknown): string[] {
-  if (typeof llm !== "object" || llm === null || Array.isArray(llm)) return [];
+export function marcasDeVisaoDe(llm: unknown): MarcasDeVisao {
+  if (typeof llm !== "object" || llm === null || Array.isArray(llm)) return {};
   const bruto = (llm as Record<string, unknown>)[CHAVE_DAS_MARCAS_DE_VISAO];
-  return marcasSchema.parse(bruto ?? []);
+  return marcasSchema.parse(bruto ?? {});
 }
 
 /**
  * A resposta da ORGANIZAÇÃO para "este modelo enxerga imagem?".
  *
- * Lista vazia = a empresa nunca declarou nada (o chamador deve tratar como
- * "não sei", não como "não enxerga"): é o estado de toda instalação nova e o
- * que faz a Central pedir a marca em vez de afirmar uma capacidade.
+ * `null` = a empresa não declarou nada PARA ESTE MODELO (chave ausente): o
+ * chamador cai no catálogo `ai_models`, como antes da marca existir. Só uma
+ * marca explícita (true ou false) decide — inclusive para desligar.
  */
-export function marcaDeVisaoDe(marcas: readonly string[], modelId: string): boolean | null {
-  if (marcas.length === 0) return null;
-  return marcas.includes(modelId);
+export function marcaDeVisaoDe(marcas: MarcasDeVisao, modelId: string): boolean | null {
+  return Object.prototype.hasOwnProperty.call(marcas, modelId) ? (marcas[modelId] ?? null) : null;
 }
 
 export type ResultadoDaMarca =
-  | { ok: true; marcas: string[] }
+  | { ok: true; marcas: MarcasDeVisao }
   | { ok: false; motivo: "leitura_falhou" | "escrita_recusada" };
 
 /**
@@ -99,11 +113,8 @@ export async function gravarMarcaDeVisao(p: {
   const settingsAtuais = (orgAtual.settings ?? {}) as Record<string, unknown>;
   const llmAtual = (settingsAtuais.llm ?? {}) as Record<string, unknown>;
   const atuais = marcasDeVisaoDe(llmAtual);
-  const marcas = p.enxerga
-    ? atuais.includes(p.modelId)
-      ? atuais
-      : [...atuais, p.modelId]
-    : atuais.filter((modelo) => modelo !== p.modelId);
+  // `false` é gravado, não removido: remover devolveria o modelo ao catálogo.
+  const marcas: MarcasDeVisao = { ...atuais, [p.modelId]: p.enxerga };
 
   const settings = {
     ...settingsAtuais,
