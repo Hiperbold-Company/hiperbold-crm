@@ -566,11 +566,17 @@ const emEsteira = (c: Cadeia): boolean => ESTEIRAS.some((e) => c.arquivo.startsW
 /** Toda cadeia que filtra por ALGO que não é o tenant — a forma da R3. */
 const porChaveSemTenant = CADEIAS.filter((c) => !c.criaLinha && c.filtra && !c.carregaOTenant);
 
+/** A cadeia está declarada (arquivo + tabela + função) na lista de exceções? */
+const estaLiberada = (
+  c: Cadeia,
+  lista: readonly { arquivo: string; tabela: string; funcao: string }[],
+): boolean => lista.some((e) => e.arquivo === c.arquivo && e.tabela === c.tabela && e.funcao === c.funcao);
+
 /** R3: a mesma forma, menos o que está declarado (plataforma, esteira, exceção). */
 const chaveSemTenant = porChaveSemTenant
   .filter((c) => !emPlataforma(c))
   .filter((c) => !emEsteira(c))
-  .filter((c) => !CHAVE_SEM_TENANT_LIBERADA.some((e) => e.arquivo === c.arquivo && e.tabela === c.tabela && e.funcao === c.funcao));
+  .filter((c) => !estaLiberada(c, CHAVE_SEM_TENANT_LIBERADA));
 
 describe("o cliente de serviço também responde ao tenant", () => {
   it("a varredura enxerga o schema e os arquivos (guarda de vacuidade)", () => {
@@ -754,15 +760,29 @@ describe("controles da régua: o parâmetro entra e sai pelo TIPO", () => {
   });
 
   it("C2: entrada existente perdendo a classificação é reprovada", () => {
-    // Simula remover a anotação admin: a mesma cadeia deixa de ser medida, e o
-    // inventário irmão acusa a entrada que sumiu.
-    const cadeias = analisarTexto(`
-      import type { SupabaseClient } from "@supabase/supabase-js";
-      export async function f(admin: SupabaseClient) {
-        await admin.from("coisas").select("*");
-      }
-    `);
-    expect(cadeias).toHaveLength(0);
+    // Uma exceção REAL da lista, com a cadeia que ela dispensa. Com a entrada,
+    // a cadeia passa; sem ela (a classificação sumiu) ou com a função
+    // renomeada, a MESMA cadeia cai na régua da R3 e é reprovada.
+    const entrada = CHAVE_SEM_TENANT_LIBERADA[0]!;
+    const cadeia: Cadeia = {
+      arquivo: entrada.arquivo,
+      linha: 1,
+      tabela: entrada.tabela,
+      cliente: "admin",
+      funcao: entrada.funcao,
+      criaLinha: false,
+      filtra: true,
+      carregaOTenant: false,
+    };
+    const reprovada = (c: Cadeia, lista: typeof CHAVE_SEM_TENANT_LIBERADA): boolean =>
+      !c.criaLinha && c.filtra && !c.carregaOTenant && !estaLiberada(c, lista);
+
+    expect(reprovada(cadeia, CHAVE_SEM_TENANT_LIBERADA), "controle: a entrada dispensa").toBe(false);
+    expect(reprovada(cadeia, CHAVE_SEM_TENANT_LIBERADA.slice(1)), "entrada removida").toBe(true);
+    expect(
+      reprovada({ ...cadeia, funcao: `${entrada.funcao}Renomeada` }, CHAVE_SEM_TENANT_LIBERADA),
+      "função renomeada",
+    ).toBe(true);
   });
 
   it("acompanha o retorno de um helper local no payload (controle positivo de R1)", () => {
