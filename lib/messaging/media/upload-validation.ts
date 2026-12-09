@@ -78,7 +78,7 @@ export function isMediaPathOfOrg(path: string, orgId: string): boolean {
   return path.startsWith(`${orgId}/`);
 }
 
-const DOCUMENT_MIMES = new Set([
+export const DOCUMENT_MIMES: ReadonlySet<string> = new Set([
   "application/pdf",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
