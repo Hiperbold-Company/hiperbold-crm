@@ -212,11 +212,12 @@ services:
     #
     # Tag PINADA: `devlikeapro/waha` sem tag é `:latest`, e o `dc pull` do
     # update.sh entregaria ao cliente qualquer versão que o upstream tivesse
-    # publicado. O instalador grava `latest-2026.10.1` em x86 e
-    # `noweb-arm-2026.10.1` em ARM64; as duas tags fixam a versão NOWEB.
-    # Bumpar faz parte do release, junto com `imagem_waha_padrao_para_arquitetura`
-    # (hostgator-setup-kit/_common.sh), que leva quem já instalou junto.
-    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.10.1}
+    # publicado. O padrão daqui é `latest-2026.11.1` (a 2026.10.1 parava de
+    # receber mensagens no NOWEB, devlikeapro/waha#2346; oficial #5796).
+    # Fork Hiperbold: o kit `hostgator-setup-kit/_common.sh` ainda grava
+    # `latest-2026.10.1` / `noweb-arm-2026.10.1` no `.env`, e o `WAHA_IMAGE` do
+    # `.env` vence este padrão — bumpar o kit é decisão à parte.
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1}
     restart: unless-stopped
     environment:
       # Prefixo sha512: faz o WAHA HASHEAR o X-Api-Key recebido e comparar com este
