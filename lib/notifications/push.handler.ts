@@ -20,6 +20,7 @@ import {
 import { traduzir } from "@/lib/i18n/dicionario";
 import type { PushPayload } from "./push_payload";
 import { rotuloDoContato, SEM_NOME } from "@/lib/contacts/rotulo-do-contato";
+import { caminhoDeAvatarDaOrganizacao } from "@/lib/contacts/avatar-manual";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { avisoAindaVale, destinatariosDoAviso, destinoDaTarefa } from "@/lib/tarefas/aviso-de-vencimento";
 import type { Tarefa } from "@/lib/tarefas/tipos";
@@ -92,7 +93,14 @@ async function handleInbound(row: EventRow): Promise<HandlerResult> {
     // trocá-lo por "Sem nome" pioraria o título sem ninguém pedir.
     const rotulo = rotuloDoContato(c);
     contactName = rotulo === SEM_NOME ? null : rotulo;
-    if (c?.avatar_storage_path && !c.is_anonymized) {
+    // A mesma cerca da rota do avatar: só assina o caminho que pertence a ESTE
+    // contato desta organização. Um caminho gravado errado (de outra org) não
+    // vira URL assinada na tela de bloqueio de ninguém.
+    if (
+      c &&
+      !c.is_anonymized &&
+      caminhoDeAvatarDaOrganizacao(c.avatar_storage_path, row.organization_id, contactId)
+    ) {
       const { data: signed } = await admin.storage
         .from("whatsapp-media")
         .createSignedUrl(c.avatar_storage_path, 300);

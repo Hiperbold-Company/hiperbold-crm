@@ -163,6 +163,70 @@ describe("webPushInboundHandler", () => {
     });
   });
 
+  describe("ícone do push — só o avatar deste contato desta organização", () => {
+    const CONTATO = "c0ffee00-0000-4000-8000-000000000001";
+    const assinar = vi.fn(async (caminho: string) => ({ data: { signedUrl: `https://assinada/${caminho}` }, error: null }));
+
+    beforeEach(() => {
+      state.vapidPronto = true;
+      assinar.mockClear();
+    });
+
+    function comContato(avatar: string) {
+      fromMock.mockImplementation((tabela: string) => {
+        if (tabela !== "contacts") return semLinha();
+        const q: Record<string, unknown> = {};
+        Object.assign(q, {
+          select: () => q,
+          eq: () => q,
+          maybeSingle: async () => ({
+            data: { display_name: "Joana", avatar_storage_path: avatar, is_anonymized: false, is_personal: false },
+            error: null,
+          }),
+        });
+        return q;
+      });
+      createAdminClientMock.mockImplementation(
+        () => ({ from: fromMock, storage: { from: () => ({ createSignedUrl: assinar }) } }) as unknown,
+      );
+    }
+
+    function linha() {
+      return {
+        id: "e-icone",
+        organization_id: "org1",
+        event_type: "message.received",
+        entity_kind: "message",
+        entity_id: "m-icone",
+        payload: { conversation_id: "conv-1", contact_id: CONTATO, body_preview: "oi", type: "text" },
+        metadata: {},
+        consumed_by: [],
+        attempts: 0,
+      };
+    }
+
+    afterEach(() => {
+      createAdminClientMock.mockImplementation(() => ({ from: fromMock }) as unknown);
+    });
+
+    it("CONTROLE — o caminho do cron deste contato vira ícone assinado", async () => {
+      comContato(`org1/avatars/${CONTATO}.jpg`);
+      await webPushInboundHandler.handle(linha());
+      expect(assinar).toHaveBeenCalledWith(`org1/avatars/${CONTATO}.jpg`, 300);
+      const payload = enviarPushAQuemVeAConversaMock.mock.calls.at(-1)![2];
+      expect(payload.icon).toBe(`https://assinada/org1/avatars/${CONTATO}.jpg`);
+    });
+
+    it("caminho de OUTRA organização gravado no contato não é assinado nem vira ícone", async () => {
+      comContato(`org-vizinha/avatars/${CONTATO}.jpg`);
+      const result = await webPushInboundHandler.handle(linha());
+      expect(result.status).toBe("ok");
+      expect(assinar).not.toHaveBeenCalled();
+      const payload = enviarPushAQuemVeAConversaMock.mock.calls.at(-1)![2];
+      expect(payload.icon ?? null).toBeNull();
+    });
+  });
+
   describe("grupo (message.group_received) — nunca a cópia do 1:1", () => {
     beforeEach(() => {
       state.vapidPronto = true;
