@@ -31408,6 +31408,11 @@ export const DICIONARIO: Traducoes = {
   "Turno": { es: "Turno" },
   "Turnos": { es: "Turnos" },
   "Buscar por código, modelo ou ferramenta": { es: "Buscar por código, modelo o herramienta" },
+
+  // ── Consultar a base sempre antes de responder (oficial #5727) ──
+  "Consultar a base sempre antes de responder": { es: "Consultar siempre la base antes de responder" },
+  "Ligado, ele consulta a base com a mensagem do cliente antes de escrever, em todo turno, e responde com os trechos encontrados. Se a consulta não achar nada, ele avisa que vai confirmar o que não estiver escrito. Custa uma busca por mensagem.": { es: "Activado, consulta la base con el mensaje del cliente antes de escribir, en cada turno, y responde con los fragmentos encontrados. Si la consulta no encuentra nada, avisa que va a confirmar lo que no esté escrito. Cuesta una búsqueda por mensaje." },
+  "Consulta obrigatória salva — vale a partir da próxima mensagem.": { es: "Consulta obligatoria guardada: vale a partir del próximo mensaje." },
 };
 
 /**

@@ -12140,6 +12140,9 @@
 }
 [data-redesign="ligado"] [data-rd-agente="erro"] { border-radius: 10px; padding: 12px 16px; }
 [data-redesign="ligado"] [data-rd-agente="interruptor"] { gap: 12px; font-size: 14px; }
+/* "Consultar a base sempre antes de responder" (oficial #5727), dentro do cartão das bases. */
+[data-redesign="ligado"] [data-rd-agente="consulta"] { border-top-color: var(--color-border); font-size: 14px; }
+[data-redesign="ligado"] [data-rd-agente="consulta-ajuda"] { font-size: 13px; color: var(--color-text-muted); }
 @media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-agente="seg"] { flex: 1; }
   [data-redesign="ligado"] [data-rd-agente="seg"] > button { flex: 1; min-height: 40px; }

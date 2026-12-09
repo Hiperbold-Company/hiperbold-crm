@@ -8145,5 +8145,8 @@
   "Mostrando os 50 turnos mais recentes desta janela.": "显示此时间段内最近的 50 个轮次。",
   "Turno": "轮次",
   "Turnos": "轮次",
-  "Buscar por código, modelo ou ferramenta": "按代码、模型或工具搜索"
+  "Buscar por código, modelo ou ferramenta": "按代码、模型或工具搜索",
+  "Consultar a base sempre antes de responder": "回复前始终查询知识库",
+  "Ligado, ele consulta a base com a mensagem do cliente antes de escrever, em todo turno, e responde com os trechos encontrados. Se a consulta não achar nada, ele avisa que vai confirmar o que não estiver escrito. Custa uma busca por mensagem.": "开启后，每一轮在回复前都会用客户的消息查询知识库，并根据找到的片段回复。如果没有找到内容，会告知将确认未写明的信息。每条消息消耗一次搜索。",
+  "Consulta obrigatória salva — vale a partir da próxima mensagem.": "强制查询已保存——从下一条消息开始生效。"
 }

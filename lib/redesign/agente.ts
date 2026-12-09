@@ -23,7 +23,9 @@ export type PecaDoAgente =
   | "titulo"
   | "aviso"
   | "erro"
-  | "interruptor";
+  | "interruptor"
+  | "consulta"
+  | "consulta-ajuda";
 
 export type MarcaDoAgente = (peca: PecaDoAgente) => PecaDoAgente | undefined;
 

@@ -16525,5 +16525,8 @@
   "Mostrando os 50 turnos mais recentes desta janela.": "Showing the 50 most recent turns in this window.",
   "Turno": "Turn",
   "Turnos": "Turns",
-  "Buscar por código, modelo ou ferramenta": "Search by code, model or tool"
+  "Buscar por código, modelo ou ferramenta": "Search by code, model or tool",
+  "Consultar a base sempre antes de responder": "Always check the knowledge base before replying",
+  "Ligado, ele consulta a base com a mensagem do cliente antes de escrever, em todo turno, e responde com os trechos encontrados. Se a consulta não achar nada, ele avisa que vai confirmar o que não estiver escrito. Custa uma busca por mensagem.": "When on, it searches the knowledge base with the customer's message before writing, on every turn, and replies with the passages it finds. If the search finds nothing, it says it will confirm whatever isn't written down. Costs one search per message.",
+  "Consulta obrigatória salva — vale a partir da próxima mensagem.": "Required lookup saved — it applies from the next message."
 }
