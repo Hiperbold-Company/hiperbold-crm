@@ -216,9 +216,14 @@ export function ConversationList({
           a área segura do rodapé. No redesign a reserva não se aplica (como
           antes, quando a coluna a omitia com `rd("lista")` ligado). */}
       <div
+        // `data-selecionando`: com alguma conversa marcada, as caixas de todos
+        // os cartões ficam à vista (#5472, "ou no modo seleção"). No v2 a
+        // visibilidade da caixa é do CSS (`data-rd-selecao`); a classe de grupo
+        // é só do visual antigo.
+        data-selecionando={selecionados && selecionados.size > 0 ? "" : undefined}
         className={cn(
           "flex-1 overflow-y-auto",
-          !rd("lista-itens") && "max-md:pb-[calc(4rem_+_env(safe-area-inset-bottom,0px))]",
+          !rd("lista-itens") && "group/lista max-md:pb-[calc(4rem_+_env(safe-area-inset-bottom,0px))]",
         )}
         data-rd-chat={rd("lista-itens")}
         data-rd-selecao={rd("lista-itens") && (selecionados && selecionados.size > 0 ? "ligada" : "desligada")}
@@ -246,7 +251,15 @@ export function ConversationList({
         {onAlternarSelecao && items.length > 0 && (
           <div
             data-rd-chat={rd("selecionar-todas")}
-            className="flex items-center gap-2 border-b border-border/70 px-3 py-1.5"
+            // A linha fixa em cima de toda a lista era o segundo peso de
+            // formulário da coluna (#5472). Continua no DOM; só aparece com o
+            // ponteiro sobre a lista, foco dentro, toque ou seleção em curso.
+            // Só no visual antigo: o v2 já resolve por `data-rd-selecao`.
+            className={cn(
+              "flex items-center gap-2 border-b border-border/70 px-3 py-1.5",
+              !rd("selecionar-todas") &&
+                "opacity-0 transition-opacity focus-within:opacity-100 group-hover/lista:opacity-100 pointer-coarse:opacity-100 group-data-[selecionando]/lista:opacity-100",
+            )}
           >
             <button
               type="button"

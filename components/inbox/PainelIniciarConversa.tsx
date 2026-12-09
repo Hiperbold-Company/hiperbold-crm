@@ -410,11 +410,15 @@ export function BotaoIniciarConversa({ noCabecalho = false }: { noCabecalho?: bo
         e some junto com ela quando há conversa aberta. `--rodape-ocupado` e a
         safe-area descontam a barra de baixo.
       */}
-      <div className="px-3 pt-3 max-md:hidden">
+      {/* COMPACTO no computador (#5472): o botão ocupava a linha inteira acima da
+          busca e pesava mais que a lista; `flex` + `size="sm"` mantêm o alvo do
+          tamanho do rótulo. O v2 usa `CabecalhoDaLista` e não passa por aqui. */}
+      <div className="flex px-3 pt-2 pb-1 max-md:hidden">
         <Button
           type="button"
           variant="outline"
-          className="w-full justify-center gap-2"
+          size="sm"
+          className="gap-1.5"
           onClick={() => setAberto(true)}
         >
           <ChatCircle size={16} weight="regular" aria-hidden />

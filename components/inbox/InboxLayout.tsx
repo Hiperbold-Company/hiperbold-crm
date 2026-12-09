@@ -34,6 +34,8 @@ import { ConversationHeader } from "./ConversationHeader";
 import { BotaoIniciarConversa } from "./PainelIniciarConversa";
 import { RetentionNotice } from "./RetentionNotice";
 import { CRMSidePanel } from "./CRMSidePanel";
+import { ColunaDaInbox } from "./ColunaDaInbox";
+import { gradeDoDesktop, LARGURA_DO_TRILHO_DO_PAINEL } from "@/lib/inbox/hierarquia-da-inbox";
 import type { ModuloDaLateral } from "@/lib/inbox/modulos-da-lateral";
 import type { Message as ConversationMensagem } from "@/lib/types/messaging";
 import { InboxKeyboardShortcuts } from "./InboxKeyboardShortcuts";
@@ -264,7 +266,6 @@ function armazenamentoDoNavegador(): Storage | null {
  * da esquerda (`Sidebar`, o trilho de `w-16`), só que em 44px: aqui não há
  * rótulo nem contador, só o controle.
  */
-const LARGURA_DO_TRILHO_DO_PAINEL = "2.75rem";
 
 interface InboxLayoutProps {
   initialSelectedId?: string | null;
@@ -843,14 +844,14 @@ export function InboxLayout({
   const estiloDaGrade: CSSProperties | undefined =
     faixa && larguras
       ? {
-          gridTemplateColumns: painelRecolhido && faixa.temFicha
-            ? // Recolhido: a ficha sai da conta e o trilho do painel entra no
-              // lugar dela. A largura AJUSTADA da ficha não se perde — ela volta
-              // inteira quando o painel reabre.
-              `${larguras.lista}px minmax(0,1fr) ${LARGURA_DO_TRILHO_DO_PAINEL}`
-            : faixa.temFicha
-              ? `${larguras.lista}px minmax(0,1fr) ${larguras.ficha}px`
-              : `${larguras.lista}px minmax(0,1fr)`,
+          // A regra das trilhas mora em `hierarquia-da-inbox.ts` (#5472) e devolve
+          // o MESMO que o fork já montava (as divisórias medem por ela): recolhido,
+          // a ficha sai da conta e o trilho do painel entra no lugar; a largura
+          // AJUSTADA da ficha volta inteira quando o painel reabre.
+          gridTemplateColumns: gradeDoDesktop(larguras, {
+            temFicha: faixa.temFicha,
+            painelRecolhido,
+          }),
         }
       : undefined;
 
@@ -1017,8 +1018,10 @@ export function InboxLayout({
         classe condicional é resolvida pelo CSS, na primeira pintura, e some no
         `md` — onde as duas colunas cabem juntas e a regra não se aplica.
       */}
-      <div
+      <ColunaDaInbox
         ref={listaRef}
+        coluna="lista"
+        semTom={Boolean(rd("lista"))}
         data-rd-chat={rd("lista")}
         className={cn(
           /* A reserva do botão flutuante "Nova conversa" (#5465) mora DENTRO
@@ -1070,7 +1073,7 @@ export function InboxLayout({
             podeMarcarExemplo={podeMarcarExemplo}
           />
         </div>
-      </div>
+      </ColunaDaInbox>
 
       {/*
         AS DUAS COLUNAS DECIDEM PELO MESMO DADO — `selectedId`, não o objeto.
@@ -1084,8 +1087,10 @@ export function InboxLayout({
         escondido — deixando o dono numa tela vazia, sem sequer o botão de
         voltar, porque ele morava dentro do ramo da conversa carregada.
       */}
-      <div
+      <ColunaDaInbox
         ref={conversaRef}
+        coluna="conversa"
+        semTom={Boolean(rd("conversa"))}
         data-teclado-aberto={tecladoAberto ? "" : undefined}
         data-rd-chat={rd("conversa")}
         className={cn(
@@ -1289,9 +1294,13 @@ export function InboxLayout({
             <p className="text-xs text-text-muted">{t("Ou navegue com J e K")}</p>
           </div>
         )}
-      </div>
+      </ColunaDaInbox>
 
-      <div className="hidden h-full min-h-0 min-w-0 xl:block">
+      <ColunaDaInbox
+        coluna="ficha"
+        semTom={Boolean(rd("lista"))}
+        className="hidden min-w-0 xl:block"
+      >
         <CRMSidePanel
           conversation={selectedConversation}
           bloqueio={bloqueio}
@@ -1299,7 +1308,7 @@ export function InboxLayout({
           onAlternarRecolhido={alternarPainelDoContato}
           modulosIniciais={modulosDaLateral}
         />
-      </div>
+      </ColunaDaInbox>
 
       {/*
         AS DUAS DIVISÓRIAS (#2579) — só a partir do `md`, quando as colunas

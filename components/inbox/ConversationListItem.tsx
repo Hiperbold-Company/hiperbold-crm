@@ -282,7 +282,11 @@ export function ConversationListItem({
     <div
       data-rd-chat={rd("linha")}
       className={cn(
+        // `group/linha`: no visual antigo a caixa de seleção só aparece com o
+        // ponteiro sobre o cartão, foco de teclado dentro dele, ou marcada
+        // (#5472). No v2 isso é do CSS (`data-rd-selecao`).
         "relative flex w-full items-start border-b border-border/70",
+        !rd("linha") && "group/linha",
         selecionado && "bg-accent-soft",
       )}
     >
@@ -303,6 +307,13 @@ export function ConversationListItem({
           onClick={() => onAlternarSelecao(conversation.id)}
           className={cn(
             "mt-3 ml-2 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border transition-colors",
+            // SÓ AO PASSAR O PONTEIRO (#5472), no visual antigo. Saídas para
+            // não esconder função de ninguém: foco de teclado, toque
+            // (`pointer-coarse`: celular e tablet) e seleção em curso.
+            // `opacity` e não `hidden`: o Tab continua chegando nela.
+            !rd("caixa-linha") &&
+              "opacity-0 transition-[opacity,background-color] group-hover/linha:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 group-data-[selecionando]/lista:opacity-100",
+            !rd("caixa-linha") && selecionado && "opacity-100",
             "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent",
             selecionado
               ? "border-accent bg-accent text-accent-foreground"
@@ -318,8 +329,10 @@ export function ConversationListItem({
         data-rd-chat={rd("item")}
         onClick={() => onSelect(conversation.id)}
         className={cn(
-          "group relative flex min-w-0 flex-1 items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-elevated",
+          "group relative flex min-w-0 flex-1 items-start gap-3 px-3 text-left transition-colors hover:bg-surface-elevated",
           "focus-visible:outline-hidden focus-visible:bg-surface-elevated",
+          // Cartão mais baixo só no visual antigo; no v2 o espaçamento é do CSS.
+          rd("item") ? "py-2.5" : "py-2",
           // `accent-soft`, e não um degrau fixo da rampa: os degraus têm o MESMO
           // hex nos dois temas, e o `accent-50` (quase branco) no escuro deixava o
           // nome — `text-text`, claro no escuro — branco sobre branco.
