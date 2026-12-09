@@ -12982,5 +12982,11 @@
   "Buscar por código, modelo ou ferramenta": "Kod, model veya araçla ara",
   "Consultar a base sempre antes de responder": "Yanıtlamadan önce her zaman bilgi tabanına bak",
   "Ligado, ele consulta a base com a mensagem do cliente antes de escrever, em todo turno, e responde com os trechos encontrados. Se a consulta não achar nada, ele avisa que vai confirmar o que não estiver escrito. Custa uma busca por mensagem.": "Açıkken, her turda yazmadan önce müşterinin mesajıyla bilgi tabanında arama yapar ve bulduğu bölümlerle yanıt verir. Arama hiçbir şey bulamazsa, yazılı olmayanı teyit edeceğini söyler. Mesaj başına bir arama maliyeti vardır.",
-  "Consulta obrigatória salva — vale a partir da próxima mensagem.": "Zorunlu arama kaydedildi — bir sonraki mesajdan itibaren geçerli."
+  "Consulta obrigatória salva — vale a partir da próxima mensagem.": "Zorunlu arama kaydedildi — bir sonraki mesajdan itibaren geçerli.",
+  "Este modelo enxerga imagens": "Bu model görselleri görebilir",
+  "Agora este modelo enxerga imagens.": "Bu model artık görselleri görebilir.",
+  "Este modelo não enxerga imagens.": "Bu model görselleri göremez.",
+  "Marque só se o seu endpoint aceita imagens neste modelo. Desmarcado, fotos e comprovantes que o cliente enviar não são lidos.": "Yalnızca uç noktanız bu modelde görselleri kabul ediyorsa açın. Kapalıyken müşterinin gönderdiği fotoğraf ve dekontlar okunmaz.",
+  "O modelo \"{modelo}\" não está configurado no provedor personalizado — escolha o modelo em um ponto ou no padrão antes de marcar a capacidade": "\"{modelo}\" modeli özel sağlayıcıda yapılandırılmamış — yeteneği işaretlemeden önce modeli bir noktada veya varsayılan olarak seçin",
+  "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": "modelin görselleri görüp görmediğini yalnızca özel sağlayıcı bildirir — diğer sağlayıcılarda yetenek senkronize katalogdan gelir"
 }

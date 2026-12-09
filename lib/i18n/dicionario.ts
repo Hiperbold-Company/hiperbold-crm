@@ -31413,6 +31413,14 @@ export const DICIONARIO: Traducoes = {
   "Consultar a base sempre antes de responder": { es: "Consultar siempre la base antes de responder" },
   "Ligado, ele consulta a base com a mensagem do cliente antes de escrever, em todo turno, e responde com os trechos encontrados. Se a consulta não achar nada, ele avisa que vai confirmar o que não estiver escrito. Custa uma busca por mensagem.": { es: "Activado, consulta la base con el mensaje del cliente antes de escribir, en cada turno, y responde con los fragmentos encontrados. Si la consulta no encuentra nada, avisa que va a confirmar lo que no esté escrito. Cuesta una búsqueda por mensaje." },
   "Consulta obrigatória salva — vale a partir da próxima mensagem.": { es: "Consulta obligatoria guardada: vale a partir del próximo mensaje." },
+
+  // ── Provedor personalizado: o modelo enxerga imagens? (oficial #5532) ──
+  "Este modelo enxerga imagens": { es: "Este modelo ve imágenes" },
+  "Agora este modelo enxerga imagens.": { es: "Ahora este modelo ve imágenes." },
+  "Este modelo não enxerga imagens.": { es: "Este modelo no ve imágenes." },
+  "Marque só se o seu endpoint aceita imagens neste modelo. Desmarcado, fotos e comprovantes que o cliente enviar não são lidos.": { es: "Márcalo solo si tu endpoint acepta imágenes en este modelo. Sin marcar, las fotos y comprobantes que envíe el cliente no se leen." },
+  "O modelo \"{modelo}\" não está configurado no provedor personalizado — escolha o modelo em um ponto ou no padrão antes de marcar a capacidade": { es: "El modelo \"{modelo}\" no está configurado en el proveedor personalizado: elige el modelo en un punto o en el predeterminado antes de marcar la capacidad" },
+  "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": { es: "solo el proveedor personalizado declara si el modelo ve imágenes: en los demás proveedores la capacidad viene del catálogo sincronizado" },
 };
 
 /**

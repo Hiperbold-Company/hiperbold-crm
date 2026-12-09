@@ -10,6 +10,7 @@ import type { LeadContextMessage } from "@/lib/agent-engine/edge/crm/get-lead-co
 import { modelCapabilities } from "@/lib/agent-engine/edge/llm/capabilities";
 import { visaoEmVigor } from "@/lib/ai/pontos/capacidade-em-vigor";
 import { isMediaPathOfOrg } from "@/lib/messaging/media/upload-validation";
+import { marcasDeVisaoDe } from "@/lib/ai/pontos/visao-da-organizacao";
 
 
 /**
@@ -68,8 +69,40 @@ export async function buildNativeMediaParts(args: BuildNativeMediaPartsArgs): Pr
       .maybeSingle();
     return (data?.supports_vision as boolean | null) ?? null;
   };
+  // ⚠️ No provedor de ENDPOINT PRÓPRIO o catálogo da instalação não responde
+  // por ninguém: cada empresa aponta o próprio gateway, e uma linha de
+  // `ai_models` para `custom` vale para todas elas (#5523). A resposta é a
+  // marca que a organização gravou — lida aqui, e não num helper, pela mesma
+  // razão declarada acima (a interface estreita estoura em TS2589).
+  const marcaDaOrganizacao = async (): Promise<boolean | null> => {
+    if (!args.organizationId) return null;
+    try {
+      const { data } = await args.admin
+        .from("organizations")
+        .select("settings")
+        .eq("id", args.organizationId)
+        .maybeSingle();
+      const marcas = marcasDeVisaoDe(
+        (data?.settings as unknown as { llm?: unknown } | null)?.llm,
+      );
+      // Lista vazia = a empresa nunca declarou nada: `null` é "não sei", não
+      // "não enxerga" — a distinção que o aviso da Central precisa manter.
+      if (marcas.length === 0) return null;
+      return marcas.includes(args.model);
+    } catch {
+      return null;
+    }
+  };
   const caps = {
-    image: (await visaoEmVigor({ provider: args.provider, modelId: args.model, catalogo })).enxerga,
+    image: (
+      await visaoEmVigor({
+        provider: args.provider,
+        modelId: args.model,
+        catalogo,
+        // No provedor de endpoint próprio a marca é da organização (#5523).
+        marcaDaOrganizacao,
+      })
+    ).enxerga,
     pdf: modelCapabilities(args.provider, args.model).pdf,
   };
   if (!caps.image && !caps.pdf) return [];

@@ -16528,5 +16528,11 @@
   "Buscar por código, modelo ou ferramenta": "Search by code, model or tool",
   "Consultar a base sempre antes de responder": "Always check the knowledge base before replying",
   "Ligado, ele consulta a base com a mensagem do cliente antes de escrever, em todo turno, e responde com os trechos encontrados. Se a consulta não achar nada, ele avisa que vai confirmar o que não estiver escrito. Custa uma busca por mensagem.": "When on, it searches the knowledge base with the customer's message before writing, on every turn, and replies with the passages it finds. If the search finds nothing, it says it will confirm whatever isn't written down. Costs one search per message.",
-  "Consulta obrigatória salva — vale a partir da próxima mensagem.": "Required lookup saved — it applies from the next message."
+  "Consulta obrigatória salva — vale a partir da próxima mensagem.": "Required lookup saved — it applies from the next message.",
+  "Este modelo enxerga imagens": "This model can see images",
+  "Agora este modelo enxerga imagens.": "This model can now see images.",
+  "Este modelo não enxerga imagens.": "This model can't see images.",
+  "Marque só se o seu endpoint aceita imagens neste modelo. Desmarcado, fotos e comprovantes que o cliente enviar não são lidos.": "Turn on only if your endpoint accepts images for this model. When off, photos and receipts the customer sends aren't read.",
+  "O modelo \"{modelo}\" não está configurado no provedor personalizado — escolha o modelo em um ponto ou no padrão antes de marcar a capacidade": "The model \"{modelo}\" isn't configured in the custom provider — choose the model in a point or as the default before marking the capability",
+  "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": "only the custom provider declares whether the model can see images — for other providers the capability comes from the synced catalog"
 }

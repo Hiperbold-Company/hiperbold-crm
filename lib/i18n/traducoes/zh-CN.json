@@ -8148,5 +8148,11 @@
   "Buscar por código, modelo ou ferramenta": "按代码、模型或工具搜索",
   "Consultar a base sempre antes de responder": "回复前始终查询知识库",
   "Ligado, ele consulta a base com a mensagem do cliente antes de escrever, em todo turno, e responde com os trechos encontrados. Se a consulta não achar nada, ele avisa que vai confirmar o que não estiver escrito. Custa uma busca por mensagem.": "开启后，每一轮在回复前都会用客户的消息查询知识库，并根据找到的片段回复。如果没有找到内容，会告知将确认未写明的信息。每条消息消耗一次搜索。",
-  "Consulta obrigatória salva — vale a partir da próxima mensagem.": "强制查询已保存——从下一条消息开始生效。"
+  "Consulta obrigatória salva — vale a partir da próxima mensagem.": "强制查询已保存——从下一条消息开始生效。",
+  "Este modelo enxerga imagens": "此模型可以识别图片",
+  "Agora este modelo enxerga imagens.": "此模型现在可以识别图片。",
+  "Este modelo não enxerga imagens.": "此模型无法识别图片。",
+  "Marque só se o seu endpoint aceita imagens neste modelo. Desmarcado, fotos e comprovantes que o cliente enviar não são lidos.": "仅当你的端点在此模型上支持图片时才开启。关闭时，客户发送的照片和凭证不会被读取。",
+  "O modelo \"{modelo}\" não está configurado no provedor personalizado — escolha o modelo em um ponto ou no padrão antes de marcar a capacidade": "模型 \"{modelo}\" 未在自定义提供方中配置——请先在某个功能点或默认设置中选择该模型，再标记此能力",
+  "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": "只有自定义提供方需要声明模型是否能识别图片——其他提供方的能力来自同步的目录"
 }
