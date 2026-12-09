@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { AttachMenu } from "@/components/inbox/composer/AttachMenu";
 import { AttachmentPreviewDialog } from "@/components/inbox/composer/AttachmentPreviewDialog";
 import { ContactPickerDialog } from "@/components/inbox/composer/ContactPickerDialog";
+import { ProductPickerDialog } from "@/components/inbox/composer/ProductPickerDialog";
 import { AudioRecorder } from "@/components/inbox/composer/AudioRecorder";
 import { ReplyReviewPanel } from "@/components/inbox/composer/ReplyReviewPanel";
 import { DraftReplyButton } from "@/components/inbox/composer/DraftReplyButton";
@@ -314,6 +315,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    */
   const [pendingEm, setPendingEm] = useState<"reply" | "note">(rascunhoGuardado?.modoDosArquivos ?? "reply");
   const [contactPickerOpen, setContactPickerOpen] = useState(false);
+  const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [menuDismissed, setMenuDismissed] = useState(false);
   const [mode, setMode] = useState<"reply" | "note">(rascunhoGuardado?.modo ?? initialMode);
   /**
@@ -1413,14 +1415,13 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               `isDisabled`, e a janela fechada barra a resposta, não a nota.
               Hiperbold: na resposta, o canal decide o que o menu oferece
               (`anexosOferecidos(provider)`); a nota é interna e não depende do canal. */}
-          {(mode !== "reply" || ofereceAnexo) && (
-            <AttachMenu
-              disabled={respostaBarrada || agendando}
-              onPick={escolherArquivo}
-              onPickContact={mode === "reply" && anexos.contato ? () => setContactPickerOpen(true) : undefined}
-              aceita={mode === "reply" ? anexos : undefined}
-            />
-          )}
+          <AttachMenu
+            disabled={respostaBarrada || agendando}
+            onPick={escolherArquivo}
+            onPickContact={mode === "reply" && anexos.contato ? () => setContactPickerOpen(true) : undefined}
+            onPickProduct={mode === "reply" ? () => setProductPickerOpen(true) : undefined}
+            aceita={mode === "reply" ? anexos : undefined}
+          />
           <EmojiButton
             disabled={isDisabled}
             onPick={(emoji) => {
@@ -1654,6 +1655,41 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                   },
             },
             { onSuccess: () => setContactPickerOpen(false) },
+          );
+        }}
+      />
+      <ProductPickerDialog
+        open={!suspenso && productPickerOpen}
+        onOpenChange={setProductPickerOpen}
+        contactId={currentContactId}
+        sending={send.isPending}
+        onInsertText={(textoProduto) => {
+          setText((atual) => (atual.trim() ? `${atual}\n\n${textoProduto}` : textoProduto));
+          requestAnimationFrame(() => {
+            taRef.current?.focus();
+            autoresize();
+          });
+        }}
+        onSendProduct={({ mensagem, atualizarNegocio }) => {
+          send.mutate(
+            {
+              conversation_id: conversationId,
+              type: "text",
+              body: mensagem,
+            },
+            {
+              onSuccess: async () => {
+                setProductPickerOpen(false);
+                if (!atualizarNegocio) return;
+                try {
+                  await apiClient.patch(`/api/v1/leads/${atualizarNegocio.leadId}`, {
+                    value_cents: atualizarNegocio.valueCents,
+                  });
+                } catch {
+                  toast.error(t("Mensagem enviada, mas não foi possível atualizar o valor do negócio."));
+                }
+              },
+            },
           );
         }}
       />
