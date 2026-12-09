@@ -11,6 +11,8 @@ import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDoRoteamento } from "@/lib/redesign/roteamento";
 
+import { AbasDasExecucoes } from "./AbasDasExecucoes";
+
 interface Caso {
   id: string; router_id: string; conversation_id: string | null; modo: string;
   context_message_count: number; origem: string; motivo_reserva: string | null;
@@ -105,7 +107,7 @@ export function RoteamentoResultados() {
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5 p-6" data-testid="resultados-roteamento" data-rd-roteamento={rd("pagina")}>
       <header data-rd-roteamento={rd("cabecalho")}>
-        <div className="mb-2 flex gap-3 text-sm"><Link href="/app/ai/runs" className="underline">{t("Execuções")}</Link><span aria-current="page" className="font-medium">{t("Roteamento")}</span></div>
+        <AbasDasExecucoes atual="Roteamento" className="mb-2 flex flex-wrap gap-3 text-sm" />
         <h1 className="text-2xl font-semibold" data-rd-roteamento={rd("titulo")}>{t("Resultados do roteamento")}</h1>
         <p className="mt-1 text-sm text-muted-foreground" data-rd-roteamento={rd("descricao")}>{t("Compare os modos e revise decisões reais. Concordância entre IAs não é prova de acerto.")}</p>
         <p className="mt-1 text-xs text-muted-foreground">{t("A janela é a da sua IA de sempre. O Jev recebe só a mensagem atual.")}</p>

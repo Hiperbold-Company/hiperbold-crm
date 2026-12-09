@@ -4297,6 +4297,38 @@
   border-radius: 9px;
   background: var(--color-surface-elevated);
 }
+/* As abas de Execuções / Roteamento / Traço do turno (oficial #5857): controle
+   segmentado, a aba atual como pílula clara. */
+[data-redesign="ligado"] [data-rd-automacoes="abas"] > [data-rd-automacoes="aba"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+[data-redesign="ligado"] [data-rd-automacoes="abas"] > [data-rd-automacoes="aba"][aria-current="page"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+[data-redesign="ligado"] [data-rd-automacoes="abas"] > a[data-rd-automacoes="aba"]:hover {
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-automacoes="abas"] > a[data-rd-automacoes="aba"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+/* O rastro do turno, dentro do painel lateral da lista. */
+[data-redesign="ligado"] [data-rd-automacoes="rastro"] {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
+  color: var(--color-text);
+}
 
 /* ── Barra de busca, filtros e ações ── */
 [data-redesign="ligado"] [data-rd-automacoes="barra"] {
