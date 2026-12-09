@@ -88,6 +88,9 @@ function codigoDoTurno(traco: ReciboDoTraco): string | null {
 export function TracosDoTurno() {
   const t = useT();
   const tagDoIdioma = useTagDeIdioma();
+  // "1 ferramentas" / "1 falharam" / "1 bloqueadas": a palavra concorda com o número.
+  // As duas formas chegam já traduzidas (t() literal, que o cercado de i18n lê).
+  const contagem = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
   const ligado = useRedesign();
   const rd = useMarcaDasAutomacoes();
   const [dados, setDados] = useState<Resposta | null>(null);
@@ -223,8 +226,8 @@ export function TracosDoTurno() {
                 return (
                   <span className="tabular-nums">
                     {resumo.total}
-                    {resumo.falharam > 0 ? ` · ${resumo.falharam} ${t("falharam")}` : ""}
-                    {resumo.bloqueadas > 0 ? ` · ${resumo.bloqueadas} ${t("bloqueadas")}` : ""}
+                    {resumo.falharam > 0 ? ` · ${contagem(resumo.falharam, t("falhou"), t("falharam"))}` : ""}
+                    {resumo.bloqueadas > 0 ? ` · ${contagem(resumo.bloqueadas, t("bloqueada"), t("bloqueadas"))}` : ""}
                   </span>
                 );
               },
@@ -318,9 +321,9 @@ export function TracosDoTurno() {
 
                 <p className="mt-2 text-xs text-muted-foreground">
                   {new Date(traco.created_at).toLocaleString(tagDoIdioma)}
-                  {` · ${resumo.total} ${t("ferramentas")}`}
-                  {resumo.falharam > 0 ? ` · ${resumo.falharam} ${t("falharam")}` : ""}
-                  {resumo.bloqueadas > 0 ? ` · ${resumo.bloqueadas} ${t("bloqueadas")}` : ""}
+                  {` · ${contagem(resumo.total, t("ferramenta"), t("ferramentas"))}`}
+                  {resumo.falharam > 0 ? ` · ${contagem(resumo.falharam, t("falhou"), t("falharam"))}` : ""}
+                  {resumo.bloqueadas > 0 ? ` · ${contagem(resumo.bloqueadas, t("bloqueada"), t("bloqueadas"))}` : ""}
                   {tokens !== null ? ` · ${tokens} ${t("tokens")}` : ""}
                   {traco.latency_ms !== null ? ` · ${traco.latency_ms} ms` : ""}
                 </p>

@@ -176,7 +176,8 @@ describe("a tela do traço do turno lê o leitor que já existia", () => {
     expect(primeiro).toHaveTextContent("9f1c2b7a");
     expect(primeiro).toHaveTextContent("completo");
     expect(primeiro).toHaveTextContent("2 ferramentas");
-    expect(primeiro).toHaveTextContent("1 falharam");
+    expect(primeiro).toHaveTextContent("1 falhou");
+    expect(primeiro).not.toHaveTextContent("1 falharam");
     expect(primeiro).toHaveTextContent("anthropic · claude-sonnet-4-6");
 
     const segundo = await screen.findByTestId(`traco-${TURNO_A2}`);
@@ -416,6 +417,11 @@ describe("no fork: sem dólar e com o v2", () => {
     expect(screen.getByRole("button", { name: /^Deu certo/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^completo/ })).toBeNull();
 
+    // A célula Ferramentas concorda com o número: "1 falhou", nunca "1 falharam".
+    const linhaDoTurno = screen.getByText("#9f1c2b7a").closest("tr")!;
+    expect(linhaDoTurno).toHaveTextContent("1 falhou");
+    expect(linhaDoTurno).not.toHaveTextContent("1 falharam");
+
     fireEvent.click(screen.getByText("#9f1c2b7a"));
     const detalhe = await screen.findByTestId(`detalhe-${TURNO_A1}`);
     expect(detalhe).toHaveAttribute("data-rd-automacoes", "rastro");
@@ -456,6 +462,7 @@ describe("as chaves da tela do traço têm espanhol", () => {
     "adiado",
     "desconhecido",
     "prévia",
+    "ferramenta",
     "ferramentas",
     "falharam",
     "bloqueadas",
