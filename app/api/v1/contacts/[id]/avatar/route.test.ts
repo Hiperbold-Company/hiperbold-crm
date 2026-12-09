@@ -205,7 +205,7 @@ describe("GET .../avatar — Bearer dsk_ com contacts:read (#3420, caso A)", () 
     expect(FILTROS).toContainEqual(["organization_id", ORG_ID]);
     expect(FILTROS).toContainEqual(["id", CONTATO_ID]);
     expect(ASSINATURAS).toEqual([
-      { bucket: "whatsapp-media", path: "contatos/foto.jpg", ttl: 300 },
+      { bucket: "whatsapp-media", path: `${ORG_ID}/avatars/${CONTATO_ID}.jpg`, ttl: 300 },
     ]);
     // A porta do Bearer NÃO passa pelo caminho da sessão.
     expect(loadAuthUser).not.toHaveBeenCalled();

@@ -187,6 +187,9 @@ describe("storage — o arquivo só sai pela porta do servidor", () => {
                from storage.buckets where id = '${BUCKET_DOS_MATERIAIS}';`),
       ).split(","),
     );
+    // XML o navegador renderiza como documento ativo: fora do bucket (auditoria do lote 2).
+    for (const ativo of ["application/xml", "text/xml", "text/html", "image/svg+xml"])
+      expect(tipos.has(ativo), `bucket aceita ${ativo}`).toBe(false);
     // O que o upload do Inbox aceita tem de poder ser cadastrado como material:
     // duas listas divergentes fariam a tela aceitar o que o bucket recusa.
     for (const mime of DOCUMENT_MIMES) expect(tipos.has(mime), `bucket sem ${mime}`).toBe(true);
