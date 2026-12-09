@@ -11,6 +11,8 @@ import { EtiquetaDaConexao } from "@/components/connections/EtiquetaDaConexao";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ChipDeEtiqueta } from "@/components/tags/ChipDeEtiqueta";
+import { useCoresDasEtiquetas } from "@/components/tags/CoresDasEtiquetas";
+import { ordenarEtiquetasDaLista } from "@/lib/inbox/etiquetas-da-lista";
 import { OwnerBadge } from "@/components/kanban/OwnerBadge";
 import {
   comandoDaConversa,
@@ -178,7 +180,16 @@ export function ConversationListItem({
   const c = conversation.contacts ?? null;
   const displayName = rotuloParaAEquipe(c, t);
   const phoneFallback = c?.phone_number ? phoneForDisplay(c.phone_number) : "??";
-  const tags = c?.tags ?? [];
+  /**
+   * A COR PRIMEIRO (oficial #5820, item 2). A etiqueta da lista é a do CONTATO
+   * (unificação da 2.14.0: a etiqueta posta no chat vai só para o contato, e a
+   * lateral não mostra mais a da conversa — a lista segue a mesma regra). As
+   * que a empresa marcou com cor vêm antes das sem cor (régua pura em
+   * `lib/inbox/etiquetas-da-lista.ts`); sem cor no vocabulário a ordem é a de
+   * sempre. O teto de 2 do fork não muda.
+   */
+  const coresDasEtiquetas = useCoresDasEtiquetas();
+  const tags = ordenarEtiquetasDaLista(c?.tags ?? [], coresDasEtiquetas);
   const visibleTags = tags.slice(0, 2);
   const overflow = tags.length - visibleTags.length;
   const hiddenTags = tags.slice(2);
