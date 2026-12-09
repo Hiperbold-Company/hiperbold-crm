@@ -603,14 +603,14 @@ export function ConversationListItem({
           <div data-rd-chat={rd("trecho-busca")}>
             <span
               data-rd-chat={rd("trecho-busca-rotulo")}
-              className="mt-0.5 block truncate text-[11px] font-medium text-accent"
+              className="mt-0.5 block truncate text-2xs font-medium text-accent"
             >
               {t("Encontrado numa mensagem anterior")}:
             </span>
             <p
               data-testid={`trecho-da-busca-${conversation.id}`}
               data-rd-chat={rd("trecho-busca-texto")}
-              className="line-clamp-2 text-[12px] leading-snug text-text-muted"
+              className="line-clamp-2 text-xs leading-snug text-text-muted"
             >
               {partesDoTrecho(conversation.busca_em_mensagem.trecho, termoDaBusca).map(
                 (parte, indice) =>
