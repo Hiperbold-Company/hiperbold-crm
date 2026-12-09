@@ -856,9 +856,9 @@ export const DICIONARIO: Traducoes = {
     es: "Déjalo en blanco para que ningún contacto sea interno — el comportamiento de antes.",
   },
   "Tag para contato novo": { es: "Etiqueta para contacto nuevo" },
-  "Toda ficha nova recebe esta tag ao nascer: de uma conversa nova no WhatsApp, Instagram ou Messenger, e da importação da agenda do celular ou do histórico de conversas. Contatos que já existem não são tocados.":
+  "Toda ficha nova recebe esta tag ao nascer: de uma conversa nova no WhatsApp, Instagram ou Messenger, e da importação da agenda do celular, do histórico de conversas ou de empresas e pessoas. Contatos que já existem não são tocados.":
     {
-      es: "Toda ficha nueva recibe esta etiqueta al crearse: de una conversación nueva en WhatsApp, Instagram o Messenger, y de la importación de la agenda del celular o del historial de conversaciones. Los contactos que ya existen no se modifican.",
+      es: "Toda ficha nueva recibe esta etiqueta al crearse: de una conversación nueva en WhatsApp, Instagram o Messenger, y de la importación de la agenda del celular, del historial de conversaciones o de empresas y personas. Los contactos que ya existen no se modifican.",
     },
   "Deixe em branco para desligar — o comportamento de antes.": {
     es: "Déjalo en blanco para desactivarla — el comportamiento de antes.",
