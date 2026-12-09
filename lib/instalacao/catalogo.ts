@@ -230,7 +230,7 @@ export const CATALOGO_DA_INSTALACAO: readonly ChaveDaInstalacao[] = [
     chave: "MODELOS_DA_INSTALACAO",
     rotulo: "Modelos de IA liberados na chave da instalação",
     explicacao:
-      "Quais modelos de IA podem rodar na chave que a Hiperbold paga (a dos tokens do plano). Escreva os identificadores separados por vírgula, como na OpenRouter (por exemplo, openai/gpt-6-luna). O primeiro é o padrão: é o que um agente novo recebe e o que substitui qualquer modelo fora da lista. Quem usa a própria chave de IA escolhe qualquer modelo. Escreva * para liberar todos os modelos (desliga o freio). Vazio: só o Luna (openai/gpt-6-luna).",
+      "Quais modelos de IA podem rodar na chave que a Hiperbold paga (a dos tokens do plano). Escreva os identificadores separados por vírgula, como na OpenRouter (por exemplo, openai/gpt-6-luna). O primeiro é o padrão: é o que um agente novo recebe e o que substitui qualquer modelo fora da lista. Quem usa a própria chave de IA escolhe qualquer modelo. Escreva * para liberar todos os modelos (desliga o freio). Vazio: os 14 modelos com selo de custo, o Luna (openai/gpt-6-luna) primeiro.",
     grupo: "ia",
     natureza: "texto",
     controle: "edita",

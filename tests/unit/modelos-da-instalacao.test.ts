@@ -21,15 +21,23 @@ import {
   primeiraVezDoModelo,
 } from "@/lib/ai/modelos-da-instalacao";
 import { escolherModeloDoProvedor } from "@/lib/ai/agents/escolher-modelo";
+import { IDS_COM_FAIXA } from "@/lib/ai/faixa-de-custo";
 import { acharChave } from "@/lib/instalacao/catalogo";
 
 describe("a lista da configuração", () => {
-  it("vazia, ausente ou só espaços vale o padrão (a lista nunca fica vazia)", () => {
-    expect(lerModelosDaInstalacao("")).toEqual([MODELO_PADRAO_DA_INSTALACAO]);
-    expect(lerModelosDaInstalacao(undefined)).toEqual([MODELO_PADRAO_DA_INSTALACAO]);
-    expect(lerModelosDaInstalacao(null)).toEqual([MODELO_PADRAO_DA_INSTALACAO]);
-    expect(lerModelosDaInstalacao(" , ;\n ")).toEqual([MODELO_PADRAO_DA_INSTALACAO]);
+  it("vazia, ausente ou só espaços vale a lista padrão: os 14 com faixa de custo, Luna primeiro", () => {
+    const padrao = [...IDS_COM_FAIXA];
+    expect(padrao).toHaveLength(14);
+    expect(lerModelosDaInstalacao("")).toEqual(padrao);
+    expect(lerModelosDaInstalacao(undefined)).toEqual(padrao);
+    expect(lerModelosDaInstalacao(null)).toEqual(padrao);
+    expect(lerModelosDaInstalacao(" , ;\n ")).toEqual(padrao);
     expect(MODELO_PADRAO_DA_INSTALACAO).toBe("openai/gpt-6-luna");
+    expect(lerModelosDaInstalacao("")[0]).toBe(MODELO_PADRAO_DA_INSTALACAO);
+  });
+
+  it("lista gravada pelo administrador vale acima da padrão", () => {
+    expect(lerModelosDaInstalacao("openai/gpt-6-luna")).toEqual(["openai/gpt-6-luna"]);
   });
 
   it("separa por vírgula, ponto e vírgula e quebra de linha; tira espaço e repetição", () => {
