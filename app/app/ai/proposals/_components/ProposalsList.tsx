@@ -243,7 +243,7 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
     const daEtiqueta = (e: SugestaoDeEtiqueta): LinhaDeSugestao => ({
       id: `e-${e.id}`,
       situacao: e.status === "pending" ? "nova" : e.status === "accepted" ? "approve" : "dismiss",
-      titulo: `${t("Aplicar a etiqueta")} “${e.tag}”`,
+      titulo: `${t("Aplicar a tag")} “${e.tag}”`,
       negocio: rotuloDoAlvo(e),
       quando: e.status === "pending" ? e.proposed_at : (e.decided_at ?? e.proposed_at),
       decididaPor: e.decided_by,
@@ -384,7 +384,7 @@ export function ProposalsList({ canDecide }: { canDecide: boolean }) {
                 { rotulo: t("Agente"), valor: l.agente ?? "—" },
                 {
                   rotulo: t("Tipo"),
-                  valor: l.confirmacao ? t("Ação da IA") : l.etiqueta ? t("Etiqueta") : t("Próximo passo"),
+                  valor: l.confirmacao ? t("Ação da IA") : l.etiqueta ? t("Tag") : t("Próximo passo"),
                 },
                 { rotulo: t("Sobre"), valor: l.negocio },
                 { rotulo: t("Quando"), valor: quando(l.quando, localeDaData) },

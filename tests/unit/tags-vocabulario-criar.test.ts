@@ -139,7 +139,7 @@ describe("criar etiqueta", () => {
     estado.settings = { tags: [{ tag: "vip" }] };
     const r = await postar({ acao: "criar", tag: digitado });
     expect(r.status).toBe(409);
-    expect((await r.json()).error.message).toBe("Essa etiqueta já existe.");
+    expect((await r.json()).error.message).toBe("Essa tag já existe.");
     expect(estado.settings.tags).toEqual([{ tag: "vip" }]);
   });
 

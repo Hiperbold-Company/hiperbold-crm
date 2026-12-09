@@ -2,7 +2,7 @@
 /**
  * FASE 15 DO DESIGN — as funções do oficial 1.131/1.132 no visual v2.
  *
- * - Etiqueta para contato novo: interruptor + seletor das etiquetas que existem
+ * - Tag para contato novo: interruptor + seletor das etiquetas que existem
  *   (normalizadas, em ordem alfabética), "(fora da lista)" para a gravada que
  *   não está nelas, aviso quando não há etiqueta; marca `data-rd-ajustes="secao"`
  *   só com a chave ligada.
@@ -48,7 +48,7 @@ describe("fase 15 — etiqueta para contato novo", () => {
     acao.definir.mockResolvedValue({ ok: true, tag: null });
     const { container } = comChave(false, <TagDeContatoNovoForm tag={null} etiquetas={["vip"]} idioma="pt-BR" />);
     expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
-    expect(screen.queryByLabelText("Etiqueta")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Tag")).not.toBeInTheDocument();
     expect(container.querySelector("[data-rd-ajustes]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await vi.waitFor(() => expect(acao.definir).toHaveBeenCalledWith({ tag: "" }));
@@ -57,28 +57,28 @@ describe("fase 15 — etiqueta para contato novo", () => {
   it("ligar sem escolher trava o Salvar; a gravada fora da lista aparece marcada", () => {
     comChave(false, <TagDeContatoNovoForm tag={null} etiquetas={["vip"]} idioma="pt-BR" />);
     fireEvent.click(screen.getByRole("switch"));
-    expect(screen.getByLabelText("Etiqueta")).toBeInTheDocument();
+    expect(screen.getByLabelText("Tag")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
     cleanup();
 
     comChave(false, <TagDeContatoNovoForm tag="Da-API" etiquetas={["vip"]} idioma="pt-BR" />);
     expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByLabelText("Etiqueta")).toHaveTextContent("da-api (fora da lista)");
+    expect(screen.getByLabelText("Tag")).toHaveTextContent("da-api (fora da lista)");
     expect(screen.getByRole("button", { name: "Salvar" })).toBeEnabled();
   });
 
   it("sem etiquetas na organização, o aviso no lugar do seletor", () => {
     comChave(false, <TagDeContatoNovoForm tag={null} etiquetas={[]} idioma="pt-BR" />);
     fireEvent.click(screen.getByRole("switch"));
-    expect(screen.getByText("Crie uma etiqueta primeiro, no botão Nova etiqueta.")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Etiqueta")).not.toBeInTheDocument();
+    expect(screen.getByText("Crie uma tag primeiro, no botão Nova tag.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Tag")).not.toBeInTheDocument();
   });
 
   it("leitura das etiquetas falhou: o seletor diz que não carregou, não manda criar", () => {
     comChave(false, <TagDeContatoNovoForm tag={null} etiquetas={[]} etiquetasFalharam idioma="pt-BR" />);
     fireEvent.click(screen.getByRole("switch"));
-    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar as etiquetas agora.");
-    expect(screen.queryByText("Crie uma etiqueta primeiro, no botão Nova etiqueta.")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar as tags agora.");
+    expect(screen.queryByText("Crie uma tag primeiro, no botão Nova tag.")).not.toBeInTheDocument();
   });
 
   it("ligado o redesign, o cartão herda a seção dos ajustes", () => {

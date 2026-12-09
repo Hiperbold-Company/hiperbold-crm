@@ -137,7 +137,7 @@ export function ConversationTagsEditor({ conversationId, orgId, tags, recolhido 
                 cor={cores[chaveDaEtiqueta(tag)] ?? null}
                 onChange={(tom) => void definirCor(tag, tom)}
                 tag={tag}
-                rotulo={`${t("Cor da etiqueta")} ${tag}`}
+                rotulo={`${t("Cor da tag")} ${tag}`}
                 disabled={mutation.isPending}
               />
             </Fragment>

@@ -314,7 +314,7 @@ export function EtiquetasDoContato({
       <div className="flex flex-wrap gap-1">
         {value.length === 0 ? (
           <span className="text-xs text-muted-foreground">
-            {t("Nenhuma etiqueta neste contato.")}
+            {t("Nenhuma tag neste contato.")}
           </span>
         ) : (
           value.map((tag) => (
@@ -324,7 +324,7 @@ export function EtiquetasDoContato({
                   type="button"
                   onClick={() => remover(tag)}
                   disabled={disabled}
-                  aria-label={`${t("Remover etiqueta")} ${tag}`}
+                  aria-label={`${t("Remover tag")} ${tag}`}
                   className="ml-1 rounded-sm hover:text-destructive"
                 >
                   <X size={10} weight="bold" aria-hidden />
@@ -337,7 +337,7 @@ export function EtiquetasDoContato({
                   cor={corDe(tag)}
                   onChange={(tom) => onDefinirCor(tag, tom)}
                   tag={tag}
-                  rotulo={`${t("Cor da etiqueta")} ${tag}`}
+                  rotulo={`${t("Cor da tag")} ${tag}`}
                   disabled={disabled}
                 />
               ) : null}
@@ -357,11 +357,11 @@ export function EtiquetasDoContato({
           }
           if (e.key === "Escape") definirDraft("");
         }}
-        placeholder={t("Digite para buscar etiquetas…")}
+        placeholder={t("Digite para buscar tags…")}
         maxLength={TAMANHO_MAXIMO_DA_TAG}
         disabled={disabled || noTeto}
         autoComplete="off"
-        aria-label={t("Adicionar etiqueta")}
+        aria-label={t("Adicionar tag")}
       />
 
       {/* A MESMA frase do editor do Inbox: falha de leitura não pode passar por
@@ -376,7 +376,7 @@ export function EtiquetasDoContato({
       {(sugestoes.length > 0 || textoNovo) && (
         <div
           role="group"
-          aria-label={t("Sugestões de etiquetas")}
+          aria-label={t("Sugestões de tags")}
           className="flex flex-wrap gap-1"
         >
           {sugestoes.map((tag) => (
@@ -393,7 +393,7 @@ export function EtiquetasDoContato({
               tag={tag}
               role="button"
               tabIndex={0}
-              aria-label={`${t("Adicionar etiqueta")}: ${tag}`}
+              aria-label={`${t("Adicionar tag")}: ${tag}`}
               aria-disabled={disabled || noTeto}
               data-testid={`sugestao-${chaveDeComparacaoDeEtiqueta(tag)}`}
               onClick={() => escolherSugestao(tag)}
@@ -420,7 +420,7 @@ export function EtiquetasDoContato({
               className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-2 py-0.5 text-2xs text-muted-foreground hover:border-solid hover:text-foreground disabled:opacity-50"
             >
               <Plus size={10} weight="bold" aria-hidden />
-              {t("Criar etiqueta")} “{draft.trim()}”
+              {t("Criar tag")} “{draft.trim()}”
             </button>
           )}
         </div>

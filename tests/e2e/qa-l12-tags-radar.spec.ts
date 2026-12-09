@@ -205,11 +205,11 @@ test.describe("Lote 12 — #955 o vocabulário de etiquetas", () => {
     const linha = page.getByRole("row", { name: new RegExp(TAG_C) });
     await expect(linha).toBeVisible({ timeout: 60_000 });
     await linha.getByRole("button", { name: "Juntar" }).click();
-    await expect(page.getByText(`Juntar ${TAG_C} em outra etiqueta existente:`)).toBeVisible();
+    await expect(page.getByText(`Juntar ${TAG_C} em outra tag existente:`)).toBeVisible();
 
     // #2855 — a tela é paginada: o destino é DIGITADO (com sugestões da página
     // num datalist), porque a etiqueta que fica pode estar em outra página.
-    const destino = page.getByLabel("Etiqueta de destino");
+    const destino = page.getByLabel("Tag de destino");
     const opcoes = await page.locator("#destinos-da-juncao option").evaluateAll((os) =>
       os.map((o) => (o as HTMLOptionElement).value),
     );
@@ -246,7 +246,7 @@ test.describe("Lote 12 — #955 o vocabulário de etiquetas", () => {
     const texto = await page.locator("body").innerText();
     registra(`#955 excluir · aviso na tela = ${JSON.stringify(texto.slice(texto.indexOf("Excluir " + alvo), texto.indexOf("Excluir " + alvo) + 400))}`);
     await expect(page.getByText("Atenção:")).toBeVisible();
-    await expect(page.getByText(/regra\(s\) de agente continuam escrevendo esta etiqueta/)).toBeVisible();
+    await expect(page.getByText(/regra\(s\) de agente continuam escrevendo esta tag/)).toBeVisible();
     await captura(page, "955-07-excluir-aviso-de-regras");
 
     const resposta = page.waitForResponse(

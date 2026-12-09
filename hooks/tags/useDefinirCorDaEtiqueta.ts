@@ -24,10 +24,10 @@ import { useT } from "@/hooks/i18n/useT";
 
 /** Cada recusa do servidor vira uma frase que diz O QUE FAZER (espelho do painel). */
 const ERRO_EM_PORTUGUES: Record<string, string> = {
-  validation_failed: "Confira a etiqueta e a cor.",
-  forbidden: "Só um gerente ou administrador da organização pode mudar as etiquetas.",
+  validation_failed: "Confira a tag e a cor.",
+  forbidden: "Só um gerente ou administrador da organização pode mudar as tags.",
   unauthenticated: "Sua sessão expirou. Entre de novo.",
-  mfa_required: "Confirme o segundo fator para mudar as etiquetas.",
+  mfa_required: "Confirme o segundo fator para mudar as tags.",
   forbidden_tenant: "Você não está em nenhuma organização ativa.",
 };
 

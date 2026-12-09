@@ -1473,7 +1473,7 @@ export async function updateLeadHandler(
       undefined,
       ctx.requestId,
       traduzir(
-        "Mande a lista inteira de etiquetas ou só o que pôr e o que tirar, não as duas coisas.",
+        "Mande a lista inteira de tags ou só o que pôr e o que tirar, não as duas coisas.",
         ctx.idioma ?? "pt-BR",
       ),
     );
@@ -1497,7 +1497,7 @@ export async function updateLeadHandler(
       "validation_failed",
       undefined,
       ctx.requestId,
-      traduzir("O negócio pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.", ctx.idioma ?? "pt-BR"),
+      traduzir("O negócio pode ter no máximo 20 tags. Tire alguma antes de acrescentar outra.", ctx.idioma ?? "pt-BR"),
     );
   }
   let planoDoContato: { adicionar: string[]; remover: string[] } | null = null;
@@ -1549,7 +1549,7 @@ export async function updateLeadHandler(
         undefined,
         ctx.requestId,
         traduzir(
-          "O contato pode ter no máximo 20 etiquetas. Tire alguma antes de acrescentar outra.",
+          "O contato pode ter no máximo 20 tags. Tire alguma antes de acrescentar outra.",
           ctx.idioma ?? "pt-BR",
         ),
       );

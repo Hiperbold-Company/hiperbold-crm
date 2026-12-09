@@ -245,7 +245,7 @@ function converterAcao(raw: unknown): CrmAction | string {
       ? config.tags.filter((t): t is string => typeof t === "string" && t.trim() !== "")
       : [];
     if (tags.length === 0 || tags.length > 10 || tags.some((t) => t.trim().length > 60))
-      return "A etiqueta da regra está vazia ou grande demais.";
+      return "A tag da regra está vazia ou grande demais.";
     return {
       type: "add_tags",
       target: config.destino === "contato" ? "contact" : "lead",
@@ -344,7 +344,7 @@ function converterGatilho(
         c.value.trim().length <= 60,
     );
     if (!achada)
-      return "A regra dispara com qualquer etiqueta; a automação nova precisa saber qual etiqueta.";
+      return "A regra dispara com qualquer tag; a automação nova precisa saber qual tag.";
     consumidas.add(achada.i);
     return {
       gatilho: {

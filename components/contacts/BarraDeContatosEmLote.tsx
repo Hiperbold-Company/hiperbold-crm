@@ -182,14 +182,14 @@ export function BarraDeContatosEmLote({
             data-testid="lote-adicionar-etiqueta"
           >
             <Tag size={14} className="mr-2" aria-hidden />
-            {t("Adicionar etiqueta")}
+            {t("Adicionar tag")}
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => setEtiquetaAberta("remove")}
             data-testid="lote-remover-etiqueta"
           >
             <Tag size={14} className="mr-2" aria-hidden />
-            {t("Remover etiqueta")}
+            {t("Remover tag")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           {onMudarResponsavel && (
@@ -231,16 +231,16 @@ export function BarraDeContatosEmLote({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {etiquetaAberta === "remove" ? t("Remover etiqueta") : t("Adicionar etiqueta")}
+              {etiquetaAberta === "remove" ? t("Remover tag") : t("Adicionar tag")}
             </DialogTitle>
             <DialogDescription>
               {etiquetaAberta === "remove"
-                ? t("A etiqueta sai dos contatos selecionados pelo mesmo caminho da edição individual, com auditoria por contato.")
-                : t("A etiqueta entra nos contatos selecionados pelo mesmo caminho da edição individual, com auditoria por contato.")}
+                ? t("A tag sai dos contatos selecionados pelo mesmo caminho da edição individual, com auditoria por contato.")
+                : t("A tag entra nos contatos selecionados pelo mesmo caminho da edição individual, com auditoria por contato.")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
-            <Label htmlFor="lote-tag">{t("Etiqueta")}</Label>
+            <Label htmlFor="lote-tag">{t("Tag")}</Label>
             <Input
               id="lote-tag"
               value={tag}

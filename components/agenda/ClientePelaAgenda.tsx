@@ -71,34 +71,34 @@ function frasesDoResultado(
 ): { ganho: string; perda: string | null } {
   const ganho =
     r.ganharam_etiqueta > 1
-      ? t("{n} contatos ganharam a etiqueta “cliente”.").replace("{n}", String(r.ganharam_etiqueta))
+      ? t("{n} contatos ganharam a tag “cliente”.").replace("{n}", String(r.ganharam_etiqueta))
       : r.ganharam_etiqueta === 1
-        ? t("1 contato ganhou a etiqueta “cliente”.")
+        ? t("1 contato ganhou a tag “cliente”.")
         : r.clientes > 1
-          ? t("Nenhum contato novo ganhou a etiqueta: {c} contatos já eram clientes.").replace(
+          ? t("Nenhum contato novo ganhou a tag: {c} contatos já eram clientes.").replace(
               "{c}",
               String(r.clientes),
             )
           : r.clientes === 1
-            ? t("Nenhum contato novo ganhou a etiqueta: 1 contato já era cliente.")
+            ? t("Nenhum contato novo ganhou a tag: 1 contato já era cliente.")
             : r.perderam_etiqueta > 0
-              ? t("Nenhum contato ganhou a etiqueta.")
+              ? t("Nenhum contato ganhou a tag.")
               : r.com_agendamento_que_nao_conta > 0
                 ? t(
                     "Nenhum contato virou cliente: os horários que existem estão cancelados ou marcados como falta.",
                   )
                 : t(
-                    "Nenhum contato tinha horário marcado ainda. Quem marcar daqui em diante ganha a etiqueta.",
+                    "Nenhum contato tinha horário marcado ainda. Quem marcar daqui em diante ganha a tag.",
                   );
 
   const perda =
     r.perderam_etiqueta > 1
       ? t(
-          "{m} contatos perderam a etiqueta “cliente”: enquanto a regra estava desligada, os horários deles foram cancelados, marcados como falta ou apagados.",
+          "{m} contatos perderam a tag “cliente”: enquanto a regra estava desligada, os horários deles foram cancelados, marcados como falta ou apagados.",
         ).replace("{m}", String(r.perderam_etiqueta))
       : r.perderam_etiqueta === 1
         ? t(
-            "1 contato perdeu a etiqueta “cliente”: enquanto a regra estava desligada, os horários dele foram cancelados, marcados como falta ou apagados.",
+            "1 contato perdeu a tag “cliente”: enquanto a regra estava desligada, os horários dele foram cancelados, marcados como falta ou apagados.",
           )
         : null;
 
@@ -174,21 +174,21 @@ export function ClientePelaAgenda({
 
       <p className="text-sm text-text-muted">
         {t(
-          "Com isto ligado, todo contato com horário marcado ganha a etiqueta “cliente” e a ficha passa a mostrar “Cliente desde”. Ao ligar, quem já teve horário marcado também ganha. Horário cancelado e falta não contam: se não sobrar nenhum horário que conte, sai a etiqueta que o sistema pôs — a que a equipe pôs à mão fica. Se alguém da equipe tirar a etiqueta, ela não volta.",
+          "Com isto ligado, todo contato com horário marcado ganha a tag “cliente” e a ficha passa a mostrar “Cliente desde”. Ao ligar, quem já teve horário marcado também ganha. Horário cancelado e falta não contam: se não sobrar nenhum horário que conte, sai a tag que o sistema pôs — a que a equipe pôs à mão fica. Se alguém da equipe tirar a tag, ela não volta.",
         )}
       </p>
 
       <p className="text-sm" data-testid="cliente-pela-agenda-estado">
         {ligado
-          ? t("Ligado: quem marcar horário ganha a etiqueta “cliente” na hora.")
+          ? t("Ligado: quem marcar horário ganha a tag “cliente” na hora.")
           : t(
-              "Desligado: ninguém ganha a etiqueta, a ficha não mostra “Cliente desde” e todo contato novo entra pelo funil padrão. As etiquetas que já existem ficam como estão.",
+              "Desligado: ninguém ganha a tag, a ficha não mostra “Cliente desde” e todo contato novo entra pelo funil padrão. As tags que já existem ficam como estão.",
             )}
       </p>
 
       <p className="text-sm text-text-muted">
         {t(
-          "As automações “Quando um contato ganhar uma tag” disparam uma vez por contato: na primeira vez que o sistema acrescenta a etiqueta. Não disparam para quem já era cliente ao ligar, para quem já tinha a etiqueta posta à mão, nem de novo para quem cancela e marca outra vez.",
+          "As automações “Quando um contato ganhar uma tag” disparam uma vez por contato: na primeira vez que o sistema acrescenta a tag. Não disparam para quem já era cliente ao ligar, para quem já tinha a tag posta à mão, nem de novo para quem cancela e marca outra vez.",
         )}
       </p>
 
@@ -215,7 +215,7 @@ export function ClientePelaAgenda({
             <AlertDialogTitle>{t("Ligar clientes pela agenda?")}</AlertDialogTitle>
             <AlertDialogDescription>
               {t(
-                "Todos os contatos que já tiveram horário marcado (sem contar cancelados e faltas) ganham a etiqueta “cliente” agora. Se a regra já esteve ligada, quem ficou sem horário que conte perde a etiqueta que o sistema tinha posto. Desligar depois não tira a etiqueta de ninguém.",
+                "Todos os contatos que já tiveram horário marcado (sem contar cancelados e faltas) ganham a tag “cliente” agora. Se a regra já esteve ligada, quem ficou sem horário que conte perde a tag que o sistema tinha posto. Desligar depois não tira a tag de ninguém.",
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>

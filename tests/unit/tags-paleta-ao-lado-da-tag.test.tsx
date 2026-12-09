@@ -111,14 +111,14 @@ describe("paleta ao lado da tag presente (#2771)", () => {
     const ponto = document.querySelector('[data-ponto-da-etiqueta="vip"]') as HTMLElement | null;
     expect(ponto).not.toBeNull();
     expect(pintado(ponto!)).toMatch(/rgb\(0,145,255\)|#0091ff/i);
-    expect(screen.queryByRole("button", { name: /Cor da etiqueta/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Cor da tag/ })).toBeNull();
     expect(posts).not.toHaveBeenCalled();
   });
 
   it("no editor da CONVERSA, o mesmo gatilho e a mesma rota", async () => {
     montar(<ConversationTagsEditor conversationId="cv-1" orgId="org-1" tags={["vip"]} />);
 
-    const gatilho = await screen.findByRole("button", { name: "Cor da etiqueta vip" }, { timeout: 5000 });
+    const gatilho = await screen.findByRole("button", { name: "Cor da tag vip" }, { timeout: 5000 });
     fireEvent.click(gatilho);
     fireEvent.click(await screen.findByRole("button", { name: "Índigo" }));
 
@@ -139,7 +139,7 @@ describe("paleta ao lado da tag presente (#2771)", () => {
     // Espera pela VOCABULÁRIO (que o editor busca) para não afirmar ausência
     // antes de a tela estar pronta.
     await waitFor(() => expect(gets).toHaveBeenCalledWith("/api/v1/tags/para-escolher"), { timeout: 5000 });
-    expect(screen.queryByRole("button", { name: /Cor da etiqueta/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Cor da tag/ })).toBeNull();
     expect(posts).not.toHaveBeenCalled();
   });
 });

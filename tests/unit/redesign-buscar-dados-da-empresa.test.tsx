@@ -100,22 +100,19 @@ describe("LeadEnrichment — buscar dados da empresa", () => {
     expect(onPreencherEmpresa).toHaveBeenCalledTimes(1);
   });
 
-  it("sem chave e sem e-mail: fala da chave da Prospecção", () => {
+  it("sem chave e sem e-mail: manda falar com o suporte, sem citar tela oculta", () => {
     montar({
       status: status({ pode_buscar: false, motivo_sem_busca: "sem_chave_e_sem_email", tem_chave_provedor: false }),
     });
-    expect(screen.getByTestId("enriquecimento-aviso").textContent).toContain("Prospecção");
+    const texto = screen.getByTestId("enriquecimento-aviso").textContent ?? "";
+    expect(texto).toContain("Fale com o suporte");
+    expect(texto).not.toContain("Prospecção");
   });
 
-  it("⭐ resultado parcial (sem chave): gerente vê o link; atendente vê 'peça a um administrador'", () => {
+  it("resultado parcial (sem chave): fala com o suporte e não oferece link para a Prospecção (oculta), nem para gerente", () => {
     montar({ data: dados({ parcial: true }) as never, status: status({ parcial: true, tem_chave_provedor: false }), podeConfigurarChave: true });
-    expect(screen.getByTestId("link-configurar-prospeccao")).toBeInTheDocument();
-  });
-
-  it("resultado parcial para atendente: sem link", () => {
-    montar({ data: dados({ parcial: true }) as never, status: status({ parcial: true, tem_chave_provedor: false }) });
     expect(screen.queryByTestId("link-configurar-prospeccao")).toBeNull();
-    expect(screen.getByTestId("enriquecimento-aviso").textContent).toContain("Peça a um administrador");
+    expect(screen.getByTestId("enriquecimento-aviso").textContent).toContain("Fale com o suporte");
   });
 
   it("⭐ limite da empresa: aviso e nenhum botão", () => {

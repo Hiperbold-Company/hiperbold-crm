@@ -76,7 +76,7 @@ describe("o editor de automações expõe o destino da etiqueta", () => {
   it("o rótulo e as DUAS opções estão na tela", async () => {
     const { user } = montar(defaultActionConfig("add_tag"));
 
-    expect(screen.getByText("Destino da etiqueta")).toBeInTheDocument();
+    expect(screen.getByText("Destino da tag")).toBeInTheDocument();
     const opcoes = await abrirDestino(user);
     expect(opcoes.card).toBeInTheDocument();
     expect(opcoes.contato).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe("o editor de automações expõe o destino da etiqueta", () => {
   });
 
   it("o aviso de 'sem contato' só aparece com o destino contato", async () => {
-    const aviso = "Sem contato vinculado, a etiqueta não é aplicada.";
+    const aviso = "Sem contato vinculado, a tag não é aplicada.";
     const { user } = montar(defaultActionConfig("add_tag"));
 
     // Padrão (sem a chave) e card: o card recebe a etiqueta mesmo sem

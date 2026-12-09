@@ -148,7 +148,7 @@ describe("EditarCartaoDialog", () => {
   it("⭐ a opção Etiquetas existe no Select e a prévia mostra a união de exemplo", async () => {
     comQuery(<EditarCartaoDialog pipelineId="p1" linhas={["telefone"]} onFechar={() => undefined} />);
     await userEvent.click(screen.getByRole("combobox", { name: "Linha 2" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Etiquetas" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Tags" }));
     const previa = screen.getByTestId("previa-do-cartao");
     expect(ordem(previa)).toEqual(["telefone", "etiquetas"]);
     expect(within(previa).getByText(/Cliente VIP · Indicação · Orçamento/)).toBeInTheDocument();

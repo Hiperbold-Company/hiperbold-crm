@@ -315,7 +315,7 @@ describe("a tradução não é o valor cru disfarçado", () => {
     // quebrado devolveria pouca coisa e as varreduras abaixo passariam por
     // omissão — que é exatamente como a lista à mão falhava.
     expect(rotulosPorValor.length).toBeGreaterThan(30);
-    for (const esperado of ["Parou por falha", "Uma saída para cada regra", "Convertido", "Etiqueta do contato"]) {
+    for (const esperado of ["Parou por falha", "Uma saída para cada regra", "Convertido", "Tag do contato"]) {
       expect(
         rotulosPorValor.map(([, r]) => r),
         `'${esperado}' não foi colhido — algum mapa ficou fora da varredura`,
@@ -387,12 +387,12 @@ describe("a tradução não é o valor cru disfarçado", () => {
 // ─── as duas exigências nomeadas no briefing ─────────────────────────────
 
 describe("etiqueta é pertinência, não igualdade", () => {
-  it("tag + eq lê 'tem a etiqueta'; tag + neq, 'não tem a etiqueta'", () => {
+  it("tag + eq lê 'tem a tag'; tag + neq, 'não tem a tag'", () => {
     // `evaluateCheck` em node-handlers.ts trata `tag` como lista: `eq` testa
     // pertinência. "é igual a" prometeria outra coisa.
-    expect(comparador("tag", "eq").rotulo).toBe("tem a etiqueta");
-    expect(comparador("tag", "neq").rotulo).toBe("não tem a etiqueta");
-    expect(fraseDaCondicao("tag", "eq", "vip")).toBe("O contato tem a etiqueta “vip”");
+    expect(comparador("tag", "eq").rotulo).toBe("tem a tag");
+    expect(comparador("tag", "neq").rotulo).toBe("não tem a tag");
+    expect(fraseDaCondicao("tag", "eq", "vip")).toBe("O contato tem a tag “vip”");
     expect(comparador("tag", "eq").rotulo).not.toMatch(/igual/i);
   });
 
@@ -433,7 +433,7 @@ describe("o ramo em frase — o registro do dossiê", () => {
     // Sem isto sairia "quando O contato tem…" — maiúscula no meio da frase, que
     // ninguém revisa e todo mundo lê. E jamais o id: `regra-2` na tela é o
     // defeito que este módulo existe para impedir.
-    expect(fraseDaRegraSemNome("tag", "eq", "vip")).toBe("quando o contato tem a etiqueta “vip”");
+    expect(fraseDaRegraSemNome("tag", "eq", "vip")).toBe("quando o contato tem a tag “vip”");
     expect(fraseDaRegraSemNome("steps_taken", "gte", 3)).toBe("quando o fluxo já deu pelo menos 3 passos");
   });
 
@@ -485,14 +485,14 @@ describe("a regra mostra o que a pessoa escolheu, nunca o identificador", () => 
 
   it("o nome da etapa só vale para o campo etapa", () => {
     const tudoViraNome = { etapa: () => "NÃO DEVIA APARECER" };
-    expect(fraseDaCondicao("tag", "eq", "vip", tudoViraNome)).toBe("O contato tem a etiqueta “vip”");
+    expect(fraseDaCondicao("tag", "eq", "vip", tudoViraNome)).toBe("O contato tem a tag “vip”");
     expect(fraseDaCondicao("last_outcome", "eq", "x", tudoViraNome)).toBe("O desfecho do passo anterior foi “x”");
   });
 
   it("regra sem valor diz que falta preencher, em vez de aspas vazias", () => {
     // `“”` se lia como "a etapa de nome vazio" — uma regra que parecia pronta.
     expect(fraseDaCondicao("lead_stage", "eq", "")).toBe("O negócio está na etapa (a preencher)");
-    expect(fraseDaCondicao("tag", "eq", "  ")).toBe("O contato tem a etiqueta (a preencher)");
+    expect(fraseDaCondicao("tag", "eq", "  ")).toBe("O contato tem a tag (a preencher)");
     expect(fraseDaCondicao("steps_taken", "gte", "")).toBe("O fluxo já deu pelo menos (a preencher) passos");
     expect(fraseDaCondicao("lead_stage", "eq", "", nomes)).toBe("O negócio está na etapa (a preencher)");
   });

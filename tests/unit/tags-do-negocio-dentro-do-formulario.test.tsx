@@ -50,8 +50,8 @@ describe("o + do editor de etiquetas dentro do formulario do negocio (#3021)", (
     montar(<EditLeadDialog open onOpenChange={onOpenChange} lead={LEAD} pipelineId="p-1" />);
     const u = userEvent.setup();
     await u.type(screen.getByLabelText("Adicionar tag ao negócio"), "vip");
-    // Hiperbold: o "+" do editor é o "Criar etiqueta" do `SeletorDeEtiquetas`.
-    await u.click(await screen.findByRole("button", { name: /Criar etiqueta/ }));
+    // Hiperbold: o "+" do editor é o "Criar tag" do `SeletorDeEtiquetas`.
+    await u.click(await screen.findByRole("button", { name: /Criar tag/ }));
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 100));
     expect(corpos()).toEqual([{ tags: ["vip"] }]);
@@ -63,8 +63,8 @@ describe("o + do editor de etiquetas dentro do formulario do negocio (#3021)", (
     montar(<LeadFieldsForm lead={LEAD} pipelineId="p-1" onSaved={onSaved} />);
     const u = userEvent.setup();
     await u.type(screen.getByLabelText("Adicionar tag ao negócio"), "vip");
-    // Hiperbold: o "+" do editor é o "Criar etiqueta" do `SeletorDeEtiquetas`.
-    await u.click(await screen.findByRole("button", { name: /Criar etiqueta/ }));
+    // Hiperbold: o "+" do editor é o "Criar tag" do `SeletorDeEtiquetas`.
+    await u.click(await screen.findByRole("button", { name: /Criar tag/ }));
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 100));
     expect(corpos()).toEqual([{ tags: ["vip"] }]);
@@ -107,7 +107,7 @@ describe("negócio com contato: o editor do formulário edita o CONTATO pela rot
     const u = userEvent.setup();
     expect(screen.getByText("Tags do contato")).toBeTruthy();
     await u.type(screen.getByLabelText("Adicionar tag ao contato"), "quente");
-    await u.click(await screen.findByRole("button", { name: /Criar etiqueta/ }));
+    await u.click(await screen.findByRole("button", { name: /Criar tag/ }));
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
     expect(urls()).toEqual(["/api/v1/leads/l-1"]);
     expect(corpos()).toEqual([{ tags_adicionar: ["quente"], tags_remover: [] }]);
@@ -123,7 +123,7 @@ describe("negócio com contato: o editor do formulário edita o CONTATO pela rot
     const u = userEvent.setup();
     expect(screen.getByText("Tags do contato")).toBeTruthy();
     await u.type(await screen.findByLabelText("Adicionar tag ao contato"), "quente");
-    await u.click(await screen.findByRole("button", { name: /Criar etiqueta/ }));
+    await u.click(await screen.findByRole("button", { name: /Criar tag/ }));
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
     expect(urls()).toEqual(["/api/v1/leads/l-1"]);
     expect(corpos()).toEqual([{ tags_adicionar: ["quente"], tags_remover: [] }]);

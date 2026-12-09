@@ -180,7 +180,7 @@ function passo1() {
 }
 
 async function passo2() {
-  fireEvent.change(screen.getByLabelText("Com alguma destas etiquetas"), { target: { value: "vip" } });
+  fireEvent.change(screen.getByLabelText("Com alguma destas tags"), { target: { value: "vip" } });
   await screen.findByText(pessoasVaoReceber(12), undefined, { timeout: 2000 });
   continuar();
 }
@@ -330,7 +330,7 @@ describe("assistente: público e contagem", () => {
     estado.elegiveis = 0;
     render(ligado(<NovaCampanha />));
     passo1();
-    fireEvent.change(screen.getByLabelText("Com alguma destas etiquetas"), { target: { value: "ninguem" } });
+    fireEvent.change(screen.getByLabelText("Com alguma destas tags"), { target: { value: "ninguem" } });
     await screen.findByText("Ninguém entra com esses critérios.", undefined, { timeout: 2000 });
     continuar();
     expect(titulo("Quem recebe?")).toBeInTheDocument();
@@ -339,7 +339,7 @@ describe("assistente: público e contagem", () => {
   it("espera 400 ms depois da última tecla e conta uma vez só, com o filtro final", async () => {
     render(ligado(<NovaCampanha />));
     passo1();
-    const campo = screen.getByLabelText("Com alguma destas etiquetas");
+    const campo = screen.getByLabelText("Com alguma destas tags");
     fireEvent.change(campo, { target: { value: "v" } });
     fireEvent.change(campo, { target: { value: "vi" } });
     fireEvent.change(campo, { target: { value: "vip" } });
@@ -353,7 +353,7 @@ describe("assistente: público e contagem", () => {
     estado.responderSozinho = false;
     render(ligado(<NovaCampanha />));
     passo1();
-    const campo = screen.getByLabelText("Com alguma destas etiquetas");
+    const campo = screen.getByLabelText("Com alguma destas tags");
     fireEvent.change(campo, { target: { value: "vip" } });
     await waitFor(() => expect(estado.pendentes).toHaveLength(1), { timeout: 2000 });
     fireEvent.change(campo, { target: { value: "cliente" } });
@@ -368,7 +368,7 @@ describe("assistente: público e contagem", () => {
     estado.responderSozinho = false;
     render(ligado(<NovaCampanha />));
     passo1();
-    fireEvent.change(screen.getByLabelText("Com alguma destas etiquetas"), { target: { value: "vip" } });
+    fireEvent.change(screen.getByLabelText("Com alguma destas tags"), { target: { value: "vip" } });
     const botao = screen.getByRole("button", { name: "Contando…" });
     expect(botao).toBeDisabled();
     await waitFor(() => expect(estado.pendentes).toHaveLength(1), { timeout: 2000 });
@@ -380,7 +380,7 @@ describe("assistente: público e contagem", () => {
     estado.falharPrevia = true;
     render(ligado(<NovaCampanha />));
     passo1();
-    fireEvent.change(screen.getByLabelText("Com alguma destas etiquetas"), { target: { value: "vip" } });
+    fireEvent.change(screen.getByLabelText("Com alguma destas tags"), { target: { value: "vip" } });
     await screen.findByText("Não foi possível contar agora.", undefined, { timeout: 2000 });
     expect(screen.queryByText("Escolha um critério para ver quantas pessoas recebem.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
@@ -399,7 +399,7 @@ describe("assistente: público e contagem", () => {
     continuar();
     // Volta ao público, muda o critério e a recontagem falha.
     fireEvent.click(screen.getByRole("button", { name: "Alterar {item}".replace("{item}", "Público") }));
-    fireEvent.change(screen.getByLabelText("Com alguma destas etiquetas"), { target: { value: "vip, cliente" } });
+    fireEvent.change(screen.getByLabelText("Com alguma destas tags"), { target: { value: "vip, cliente" } });
     await screen.findByText("Não foi possível contar agora.", undefined, { timeout: 2000 });
     continuar();
     continuar();
@@ -491,25 +491,25 @@ describe("assistente: público e contagem", () => {
   it("trocar de modo com critérios preenchidos pede confirmação; confirmar limpa e avisa", async () => {
     render(ligado(<NovaCampanha />));
     passo1();
-    fireEvent.change(screen.getByLabelText("Com alguma destas etiquetas"), { target: { value: "vip" } });
+    fireEvent.change(screen.getByLabelText("Com alguma destas tags"), { target: { value: "vip" } });
     fireEvent.click(screen.getByRole("radio", { name: "Por etapa do funil" }));
     const confirmar = await screen.findByRole("alertdialog");
-    expect(within(confirmar).getByText("Trocar limpa {o_que}. Continuar?".replace("{o_que}", "os critérios por etiquetas"))).toBeInTheDocument();
+    expect(within(confirmar).getByText("Trocar limpa {o_que}. Continuar?".replace("{o_que}", "os critérios por tags"))).toBeInTheDocument();
     fireEvent.click(within(confirmar).getByRole("button", { name: "Cancelar" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(screen.getByLabelText("Com alguma destas etiquetas")).toHaveValue("vip");
+    expect(screen.getByLabelText("Com alguma destas tags")).toHaveValue("vip");
 
     fireEvent.click(screen.getByRole("radio", { name: "Por etapa do funil" }));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar" }));
-    expect(await screen.findByText("Os critérios por etiquetas foram limpos.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "Por etiquetas" }));
-    expect(screen.getByLabelText("Com alguma destas etiquetas")).toHaveValue("");
+    expect(await screen.findByText("Os critérios por tags foram limpos.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Por tags" }));
+    expect(screen.getByLabelText("Com alguma destas tags")).toHaveValue("");
   });
 
   it("setas só movem o foco entre os modos; Enter/clique é que troca", () => {
     render(ligado(<NovaCampanha />));
     passo1();
-    const etiquetas = screen.getByRole("radio", { name: "Por etiquetas" });
+    const etiquetas = screen.getByRole("radio", { name: "Por tags" });
     const etapa = screen.getByRole("radio", { name: "Por etapa do funil" });
     etiquetas.focus();
     fireEvent.keyDown(etiquetas, { key: "ArrowRight" });
@@ -523,11 +523,11 @@ describe("assistente: público e contagem", () => {
     render(ligado(<EditarCampanha id="c9" />));
     expect(screen.getByRole("dialog", { name: "Editar campanha" })).toBeInTheDocument();
     irAoPasso("Público");
-    expect(screen.getByLabelText("Com alguma destas etiquetas")).toHaveValue("vip");
+    expect(screen.getByLabelText("Com alguma destas tags")).toHaveValue("vip");
     expect(screen.getByText("Também há 1 contato escolhido à mão.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tirar os escolhidos à mão" }));
     expect(screen.queryByText("Também há 1 contato escolhido à mão.")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Com alguma destas etiquetas")).toHaveValue("vip");
+    expect(screen.getByLabelText("Com alguma destas tags")).toHaveValue("vip");
   });
 
   it("escolhido de uma carga antiga mostra o nome (buscado pelo id)", async () => {
@@ -703,7 +703,7 @@ describe("assistente: revisar", () => {
     expect(screen.getByRole("button", { name: "Alterar {item}".replace("{item}", "Quando") })).toBeEnabled();
     expect(screen.getByLabelText("Nome da campanha")).toBeDisabled();
     expect(screen.getByLabelText("Texto da mensagem")).toBeDisabled();
-    expect(screen.getByLabelText("Com alguma destas etiquetas")).toBeDisabled();
+    expect(screen.getByLabelText("Com alguma destas tags")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Salvar rascunho" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ir ao detalhe" }));
     expect(estado.push).toHaveBeenCalledWith("/app/campaigns/nova");

@@ -99,11 +99,11 @@ export function TagReportClient() {
           icon={Tag}
           headline={
             motivo === "nenhuma_etiqueta_em_uso"
-              ? t("Nenhuma etiqueta em uso")
-              : t("Nenhuma conversa com etiqueta neste período")
+              ? t("Nenhuma tag em uso")
+              : t("Nenhuma conversa com tag neste período")
           }
           subcopy={t(
-            "Aplique etiquetas às conversas ou aumente o período — é por etiqueta que se vê qual assunto ocupa a operação.",
+            "Aplique tags às conversas ou aumente o período — é por tag que se vê qual assunto ocupa a operação.",
           )}
           primary={{ label: t("Ver conversas"), href: "/app/inbox" }}
         />
@@ -129,7 +129,7 @@ export function TagReportClient() {
           <Table data-testid="tabela-por-etiqueta" className="max-md:block">
             <TableHeader className="max-md:hidden">
               <TableRow>
-                <TableHead>{t("Etiqueta")}</TableHead>
+                <TableHead>{t("Tag")}</TableHead>
                 <TableHead className="text-right">{t("Conversas")}</TableHead>
                 <TableHead className="text-right">{t("Abertas")}</TableHead>
                 <TableHead className="text-right">{t("Resolvidas")}</TableHead>

@@ -1044,7 +1044,7 @@ describe("quem pode ligar", () => {
 describe("as três colunas são do sistema", () => {
   // O valor forjado é DIFERENTE do que está lá em todas as três: a guarda só
   // dispara quando a coluna MUDA, e reescrever o mesmo valor deixaria o caso
-  // verde sem medir nada. O contato deste caso tem a etiqueta do sistema
+  // verde sem medir nada. O contato deste caso tem a tag do sistema
   // (`added`), então o forjado é `removed` — é a escrita que faria o sistema
   // devolver a etiqueta na próxima marcação.
   const TRES = [

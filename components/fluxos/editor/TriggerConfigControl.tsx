@@ -620,17 +620,17 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
                   ))}
                 </SelectContent>
               </Select>
-              <Label htmlFor="trigger-lead-tag">{t("Só negócios com esta etiqueta (opcional)")}</Label>
+              <Label htmlFor="trigger-lead-tag">{t("Só negócios com esta tag (opcional)")}</Label>
               <Input
                 id="trigger-lead-tag"
                 data-testid="trigger-lead-tag"
                 maxLength={40}
-                placeholder={t("Qualquer etiqueta")}
+                placeholder={t("Qualquer tag")}
                 value={form.leadTag}
                 onChange={(e) => setForm((f) => ({ ...f, leadTag: e.target.value }))}
               />
               <p className="text-xs text-muted-foreground">
-                {t("Em branco vale para qualquer funil e qualquer etiqueta. Maiúsculas e minúsculas na etiqueta não fazem diferença.")}
+                {t("Em branco vale para qualquer funil e qualquer tag. Maiúsculas e minúsculas na tag não fazem diferença.")}
               </p>
                 </>,
               )}
