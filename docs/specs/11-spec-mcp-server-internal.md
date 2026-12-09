@@ -229,8 +229,6 @@ inputSchema: z.object({
   body: z.string().min(1).max(4096),
   media_url: z.string().url().optional()
 })
-<<<<<<< HEAD
-=======
 // Precisa de body, media_url ou media_storage_path.
 ```
 
@@ -252,7 +250,6 @@ gravam no MESMO bucket, pela MESMA regra (`lib/messaging/media/upload-da-convers
 O envio confere que o arquivo é da organização E desta conversa; caminho de outra conversa é recusado.
 
 ```ts
->>>>>>> 4e47eb2994 (Merge pull request #5866 from webtecnica/onda3956/5836-mcp-upload)
 
 outputSchema: z.object({
   message_id: z.string().uuid(),
