@@ -578,7 +578,7 @@ export function ContactsListClient() {
           <p className="text-sm text-muted-foreground" data-rd-contatos={rd("subtitulo")}>
             {ligado
               ? t("Todas as pessoas que já falaram com a sua empresa, de qualquer canal.")
-              : t("Customer 360 — busque, filtre e gerencie contatos.")}
+              : t("Busque, filtre e gerencie seus contatos.")}
           </p>
           <LinkDeAjudaDaTela />
         </div>

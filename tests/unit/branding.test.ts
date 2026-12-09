@@ -1264,7 +1264,7 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "placeholder do campo de URL do webhook de saída: mostra o FORMATO do que digitar. A doutrina já trata endereço de rede em tela como exemplo técnico (tests/unit/i18n-espanhol-cobre-a-tela.test.ts).",
   },
-  "tusitio.com": {
+  "seusite.com.br": {
     categoria: "AMOSTRA",
     motivo:
       "placeholder do campo de URL de redirecionamento do webhook: mesma natureza — amostra de formato, não destino que o produto busca.",
@@ -1669,9 +1669,11 @@ describe("catraca de host de terceiro no código que embarca", () => {
       // enxergá-lo, e não porque o produto ganhou host novo.
       "s.whatsapp.net",
       // Placeholder do campo de servidor UAZAPI (CanalInstanciaClient.tsx),
-      // mesma natureza de `tusitio.com`/`meusistema.com`: amostra de formato,
+      // mesma natureza de `seusite.com.br`/`meusistema.com`: amostra de formato,
       // não host que o produto busca. Crescimento escrito, como a regra pede.
       "seu-servidor.exemplo.com",
+      // Placeholder da URL de obrigado do webhook (CreateSourceDialog/EditSourceDialog): amostra de formato.
+      "seusite.com.br",
       // Decisão escrita (spec 24, auditoria de site): assinatura de construtor
       // (Google Sites) — nunca chamada, nunca exibida.
       "sites.google.com",
@@ -1685,7 +1687,6 @@ describe("catraca de host de terceiro no código que embarca", () => {
       // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
       // nunca chamado, nunca exibido.
       "terra.com.br",
-      "tusitio.com",
       // Decisão escrita (enriquecimento de contato): provedor de e-mail gratuito em
       // `lib/enriquecimento/regras.ts`, só para reconhecer que o domínio não é de empresa —
       // nunca chamado, nunca exibido.

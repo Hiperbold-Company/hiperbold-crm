@@ -134,7 +134,7 @@ afterEach(() => {
 describe("Contatos — onda 7, chave DESLIGADA", () => {
   it("sem as peças do v49: subtítulo antigo, Importar CSV, sem paginação nem bolinha", () => {
     montar(false);
-    expect(screen.getByText("Customer 360 — busque, filtre e gerencie contatos.")).toBeTruthy();
+    expect(screen.getByText("Busque, filtre e gerencie seus contatos.")).toBeTruthy();
     expect(screen.queryByText("Só clientes")).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Paginação" })).toBeNull();
     expect(document.querySelector("[data-nao-lida]")).toBeNull();
