@@ -19347,7 +19347,7 @@ export const DICIONARIO: Traducoes = {
   "Não foi possível carregar as tags agora. Recarregue a página.": {
     es: "No se pudieron cargar las tags ahora. Recarga la página.",
   },
-  "Nenhuma tag nesta organização ainda. Elas aparecem aqui conforme os agentes, o Inbox e o funil usarem.":
+  "Nenhuma tag nesta organização ainda. Elas aparecem aqui conforme os agentes, o Chat e o funil usarem.":
     {
       es: "Aún no hay ninguna tag en esta organización. Aparecen aquí a medida que los agentes, el Inbox y el embudo las usen.",
     },
