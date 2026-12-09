@@ -202,7 +202,7 @@ function motorDb(): { db: GatilhoEtapaDb; gate: FollowupGateDb; inscritos: strin
         return { id: "trigger", pedeAgente: false };
       },
       async insereEnrollment(input) {
-        inscritos.push(input.lead_id ?? "");
+        inscritos.push(input.contact_id);
         return { inserted: true, id: `enrollment-${inscritos.length}` };
       },
       async insereEventoDoEnrollment() {},
@@ -236,18 +236,11 @@ describe("os três caminhos que fazem o negócio ENTRAR na etapa", () => {
       evento("lead.stage_changed", { from_stage_id: ETAPA_A, to_stage_id: ETAPA_B }),
     );
     expect(resumo.enrolled).toBe(1);
-    expect(inscritos).toEqual([NEGOCIO]);
+    expect(inscritos).toEqual([CONTATO]);
   });
 
-  it("(b) criação já na etapa (Prospecção) — lead.created com stage_id", async () => {
-    const { db, gate, inscritos } = motorDb();
-    const resumo = await aplicaGatilhoDeEtapa(
-      { db, gateDb: gate, clock: () => new Date() },
-      evento("lead.created", { stage_id: ETAPA_B }),
-    );
-    expect(resumo.enrolled).toBe(1);
-    expect(inscritos).toEqual([NEGOCIO]);
-  });
+  // (b) criação já na etapa: no fork nasce pelo gatilho de negócio criado
+  // (`gatilho-lead.ts`), coberto acima; o de etapa só consome `lead.stage_changed`.
 
   it("(c) crm_move_lead_stage (MCP/API) — lead.stage_changed com o service_origin do comando", async () => {
     const { db, gate, inscritos } = motorDb();
@@ -260,6 +253,6 @@ describe("os três caminhos que fazem o negócio ENTRAR na etapa", () => {
       }),
     );
     expect(resumo.enrolled).toBe(1);
-    expect(inscritos).toEqual([NEGOCIO]);
+    expect(inscritos).toEqual([CONTATO]);
   });
 });
