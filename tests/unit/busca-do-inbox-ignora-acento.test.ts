@@ -45,6 +45,8 @@ interface Chamada {
 function fakeSupabase(contatos: Array<{ id: string }>) {
   const chamadas: Chamada[] = [];
   const client = {
+    // A busca no texto das mensagens (#1355) chama `fn_mensagens_da_busca`; aqui ela não casa nada.
+    rpc: async () => ({ data: [], error: null }),
     from: (tabela: string) => {
       const proxy: Record<string, unknown> = new Proxy(
         {},
