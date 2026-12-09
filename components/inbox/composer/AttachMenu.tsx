@@ -5,12 +5,13 @@ import { useT } from "@/hooks/i18n/useT";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { FileText, ImageSquare, Plus, UserCircle } from "@/lib/ui/icons";
+import { FileText, ImageSquare, Plus, Storefront, UserCircle } from "@/lib/ui/icons";
 
 interface Props {
   disabled?: boolean;
   onPick: (file: File) => void;
   onPickContact?: () => void;
+  onPickProduct?: () => void;
   /**
    * O que o canal da conversa envia (`capabilitiesOf(provider).anexosDeSaida`).
    * Ausente = tudo, o comportamento dos canais de WhatsApp.
@@ -19,7 +20,7 @@ interface Props {
 }
 
 /** Menu "+" do composer (padrão WhatsApp): Fotos e vídeos / Documento / Contato. */
-export function AttachMenu({ disabled, onPick, onPickContact, aceita }: Props) {
+export function AttachMenu({ disabled, onPick, onPickContact, onPickProduct, aceita }: Props) {
   const t = useT();
   const imagem = aceita?.imagem ?? true;
   const video = aceita?.video ?? true;
@@ -90,6 +91,16 @@ export function AttachMenu({ disabled, onPick, onPickContact, aceita }: Props) {
               >
                 <UserCircle size={18} weight="duotone" className="text-primary" aria-hidden />
                 {t("Contato")}
+              </button>
+            )}
+            {onPickProduct && (
+              <button
+                type="button"
+                className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted lg:min-h-0"
+                onClick={onPickProduct}
+              >
+                <Storefront size={18} weight="duotone" className="text-primary" aria-hidden />
+                {t("Produto do catálogo")}
               </button>
             )}
           </PopoverContent>

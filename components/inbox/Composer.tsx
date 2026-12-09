@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { AttachMenu } from "@/components/inbox/composer/AttachMenu";
 import { AttachmentPreviewDialog } from "@/components/inbox/composer/AttachmentPreviewDialog";
 import { ContactPickerDialog } from "@/components/inbox/composer/ContactPickerDialog";
+import { ProductPickerDialog } from "@/components/inbox/composer/ProductPickerDialog";
 import { AudioRecorder } from "@/components/inbox/composer/AudioRecorder";
 import { ReplyReviewPanel } from "@/components/inbox/composer/ReplyReviewPanel";
 import { DraftReplyButton } from "@/components/inbox/composer/DraftReplyButton";
@@ -75,8 +76,25 @@ import type { Message } from "@/lib/types/messaging";
 import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
 import { useRedesign } from "@/lib/redesign/contexto";
 
+/**
+ * O que o atendente deixou no campo de UMA conversa. O `InboxLayout` guarda isto
+ * ao trocar de conversa e devolve ao voltar (#5588): o texto digitado para um
+ * contato fica nele, e o campo do próximo abre vazio.
+ */
+export interface RascunhoDoComposer {
+  texto: string;
+  arquivos: File[];
+  legenda: string | null;
+  modo: "reply" | "note";
+  modoDosArquivos: "reply" | "note";
+  mencoes: MencaoEscolhida[];
+  cursor: number;
+  sugestaoUsada: boolean;
+}
+
 export interface ComposerHandle {
   focus: () => void;
+  guardarRascunho?: () => RascunhoDoComposer;
 }
 
 /**
@@ -105,6 +123,7 @@ function avisoDeRascunhoIndisponivel(motivo: MotivoDeRecusa, t: (texto: string) 
 interface Props {
   conversationId: string;
   initialDraft?: string;
+  rascunhoGuardado?: RascunhoDoComposer | null;
   initialMode?: "reply" | "note";
   onDraftChange?: (text: string, mode: "reply" | "note") => void;
   active?: boolean;
@@ -208,6 +227,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   {
     conversationId,
     initialDraft = "",
+    rascunhoGuardado,
     initialMode = "reply",
     active = true,
     onDraftChange,
@@ -243,10 +263,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   }
   const anexos = anexosOferecidos(provider);
   const ofereceAnexo = anexos.imagem || anexos.video || anexos.documento || anexos.contato;
-  const [text, setText] = useState(initialDraft);
+  const [text, setText] = useState(rascunhoGuardado?.texto ?? initialDraft);
   // O aviso some no primeiro ENVIO: depois do clique o rascunho foi usado, e
   // deixar a faixa prometendo texto que já saiu seria mentira de tela.
-  const [rascunhoUsado, setRascunhoUsado] = useState(false);
+  const [rascunhoUsado, setRascunhoUsado] = useState(rascunhoGuardado?.sugestaoUsada ?? false);
   /**
    * A FILA de anexos (#2526): o "+" escolhe uma, a resposta rápida traz as
    * várias que o operador carregou no template. Uma lista e não um arquivo é o
@@ -256,7 +276,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    * do recurso passa pelo `applyTemplate`, e imagem e áudio entram aqui — com
    * prévia e retry — em vez de um caminho próprio que perdia a imagem.
    */
-  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<File[]>(rascunhoGuardado?.arquivos ?? []);
   /**
    * O ARRASTE DE ARQUIVO POR CIMA DO COMPOSITOR (#3708) — o realce, e o
    * CONTADOR que o sustenta.
@@ -282,7 +302,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    * pode estar nos dois lugares (campo E legenda), senão a mensagem sairia
    * duplicada.
    */
-  const [legendaInicial, setLegendaInicial] = useState<string | null>(null);
+  const [legendaInicial, setLegendaInicial] = useState<string | null>(rascunhoGuardado?.legenda ?? null);
   /**
    * O modo em que o arquivo foi ESCOLHIDO, congelado na escolha — e não o modo
    * em que o diálogo está aberto agora.
@@ -293,10 +313,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    * que a F3 da #1863 existe para não ter — e um dropdown de dois botões não
    * pode ser a única coisa entre um print interno e o celular da pessoa.
    */
-  const [pendingEm, setPendingEm] = useState<"reply" | "note">("reply");
+  const [pendingEm, setPendingEm] = useState<"reply" | "note">(rascunhoGuardado?.modoDosArquivos ?? "reply");
   const [contactPickerOpen, setContactPickerOpen] = useState(false);
+  const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [menuDismissed, setMenuDismissed] = useState(false);
-  const [mode, setMode] = useState<"reply" | "note">(initialMode);
+  const [mode, setMode] = useState<"reply" | "note">(rascunhoGuardado?.modo ?? initialMode);
   /**
    * Menção de atendente (#2372) — e o motivo de ser quatro estados.
    *
@@ -316,8 +337,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
    * `mencaoDispensada` (Esc) e `mencaoIndice` (setas) são o mesmo desenho do
    * slash-menu de sempre, para os dois menus não disputarem a mesma tecla.
    */
-  const [caret, setCaret] = useState(initialDraft.length);
-  const [mencoes, setMencoes] = useState<MencaoEscolhida[]>([]);
+  const [caret, setCaret] = useState(rascunhoGuardado?.cursor ?? initialDraft.length);
+  const [mencoes, setMencoes] = useState<MencaoEscolhida[]>(rascunhoGuardado?.mencoes ?? []);
   const [mencaoDispensada, setMencaoDispensada] = useState(false);
   const [mencaoIndice, setMencaoIndice] = useState(0);
   /**
@@ -428,6 +449,16 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
 
   useImperativeHandle(ref, () => ({
     focus: () => taRef.current?.focus(),
+    guardarRascunho: () => ({
+      texto: text,
+      arquivos: pendingFiles,
+      legenda: legendaInicial,
+      modo: mode,
+      modoDosArquivos: pendingEm,
+      mencoes,
+      cursor: caret,
+      sugestaoUsada: rascunhoUsado,
+    }),
   }));
 
   // send/createNote fora do disable: o texto some na hora do envio; travar o campo
@@ -1384,14 +1415,13 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               `isDisabled`, e a janela fechada barra a resposta, não a nota.
               Hiperbold: na resposta, o canal decide o que o menu oferece
               (`anexosOferecidos(provider)`); a nota é interna e não depende do canal. */}
-          {(mode !== "reply" || ofereceAnexo) && (
-            <AttachMenu
-              disabled={respostaBarrada || agendando}
-              onPick={escolherArquivo}
-              onPickContact={mode === "reply" && anexos.contato ? () => setContactPickerOpen(true) : undefined}
-              aceita={mode === "reply" ? anexos : undefined}
-            />
-          )}
+          <AttachMenu
+            disabled={respostaBarrada || agendando}
+            onPick={escolherArquivo}
+            onPickContact={mode === "reply" && anexos.contato ? () => setContactPickerOpen(true) : undefined}
+            onPickProduct={mode === "reply" ? () => setProductPickerOpen(true) : undefined}
+            aceita={mode === "reply" ? anexos : undefined}
+          />
           <EmojiButton
             disabled={isDisabled}
             onPick={(emoji) => {
@@ -1625,6 +1655,41 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                   },
             },
             { onSuccess: () => setContactPickerOpen(false) },
+          );
+        }}
+      />
+      <ProductPickerDialog
+        open={!suspenso && productPickerOpen}
+        onOpenChange={setProductPickerOpen}
+        contactId={currentContactId}
+        sending={send.isPending}
+        onInsertText={(textoProduto) => {
+          setText((atual) => (atual.trim() ? `${atual}\n\n${textoProduto}` : textoProduto));
+          requestAnimationFrame(() => {
+            taRef.current?.focus();
+            autoresize();
+          });
+        }}
+        onSendProduct={({ mensagem, atualizarNegocio }) => {
+          send.mutate(
+            {
+              conversation_id: conversationId,
+              type: "text",
+              body: mensagem,
+            },
+            {
+              onSuccess: async () => {
+                setProductPickerOpen(false);
+                if (!atualizarNegocio) return;
+                try {
+                  await apiClient.patch(`/api/v1/leads/${atualizarNegocio.leadId}`, {
+                    value_cents: atualizarNegocio.valueCents,
+                  });
+                } catch {
+                  toast.error(t("Mensagem enviada, mas não foi possível atualizar o valor do negócio."));
+                }
+              },
+            },
           );
         }}
       />

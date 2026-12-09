@@ -56,6 +56,8 @@ interface Props {
    * controle: o leitor veria um botão que só devolve 403.
    */
   podeMarcarExemplo?: boolean;
+  /** Botão direito na linha. Ver `ConversationListItem`. */
+  onMarcarLeitura?: (id: string, naoLida: boolean) => void;
 }
 
 export function ConversationList({
@@ -70,6 +72,7 @@ export function ConversationList({
   onSelecionarTodosVisiveis,
   onToqueLongoSelecao,
   podeMarcarExemplo = false,
+  onMarcarLeitura,
 }: Props) {
   const t = useT();
   const localeDaData = useLocaleDeData();
@@ -320,6 +323,7 @@ export function ConversationList({
                 automaticoDaOrg={automaticoDaOrg.data}
                 selecionado={selecionados?.has(c.id)}
                 onAlternarSelecao={onAlternarSelecao}
+                onMarcarLeitura={onMarcarLeitura}
                 onToqueLongo={onToqueLongoSelecao}
                 emModoSelecao={!!selecionados && selecionados.size > 0}
                 // Só conversa encerrada pode ser marcada (a rota recusa a aberta com 409); a já

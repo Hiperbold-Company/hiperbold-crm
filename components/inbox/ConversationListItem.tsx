@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 
@@ -23,6 +23,12 @@ import {
   STATUS_ENCERRADOS,
 } from "@/lib/inbox/comando-da-conversa";
 import { cn } from "@/lib/utils";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
 import { rotuloParaAEquipe } from "@/lib/contacts/rotulo-do-contato";
 import { partesDoTrecho } from "@/lib/inbox/busca-em-mensagens";
@@ -105,6 +111,11 @@ interface Props {
    * QueryClient set". Quem faz o `POST .../usable-for-rag` é a lista.
    */
   onAlternarExemplo?: (id: string, enabled: boolean) => void;
+  /**
+   * Menu do botão direito: marcar a conversa como não lida (ou como lida).
+   * Sem a prop, a linha deixa o menu do navegador como sempre foi.
+   */
+  onMarcarLeitura?: (id: string, naoLida: boolean) => void;
   /**
    * O TERMO DA BUSCA DO INBOX (#1355). Chega quando a lista está filtrada por
    * `?search=`: é ele que decide o destaque do trecho casado da mensagem. Vazio
@@ -190,6 +201,7 @@ export function ConversationListItem({
   selecionado = false,
   onAlternarSelecao,
   onAlternarExemplo,
+  onMarcarLeitura,
   termoDaBusca = "",
   onToqueLongo,
   emModoSelecao = false,
@@ -336,6 +348,14 @@ export function ConversationListItem({
     Boolean(c?.is_blocked) ||
     Boolean(c?.is_anonymized);
 
+  const [menuEm, setMenuEm] = useState<{ x: number; y: number } | null>(null);
+  /**
+   * O último ponteiro que tocou a linha. No celular o toque longo também dispara
+   * `contextmenu`; com o toque longo ligado, quem responde ao dedo é a seleção
+   * (#5589), não o menu de leitura (#5869) — como no oficial.
+   */
+  const ultimoPonteiro = useRef("mouse");
+
   return (
     <div
       data-rd-chat={rd("linha")}
@@ -347,7 +367,37 @@ export function ConversationListItem({
         !rd("linha") && "group/linha",
         selecionado && "bg-accent-soft",
       )}
+      onPointerDownCapture={(e) => {
+        ultimoPonteiro.current = e.pointerType;
+      }}
+      onContextMenu={
+        onMarcarLeitura
+          ? (e) => {
+              if (onToqueLongo && ultimoPonteiro.current === "touch") return;
+              e.preventDefault();
+              const caixa = e.currentTarget.getBoundingClientRect();
+              setMenuEm({ x: e.clientX - caixa.left, y: e.clientY - caixa.top });
+            }
+          : undefined
+      }
     >
+      {onMarcarLeitura && menuEm && (
+        <DropdownMenu open onOpenChange={(aberto) => !aberto && setMenuEm(null)}>
+          {/* Âncora sem tamanho no ponto do clique: o menu nasce onde o mouse está. */}
+          <DropdownMenuTrigger asChild>
+            <span
+              aria-hidden
+              className="pointer-events-none absolute h-0 w-0"
+              style={{ left: menuEm.x, top: menuEm.y }}
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
+            <DropdownMenuItem onSelect={() => onMarcarLeitura(conversation.id, unread === 0)}>
+              {unread === 0 ? t("Marcar como não lida") : t("Marcar como lida")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {/*
         A CAIXA DE SELEÇÃO (#2484, F1) — fora do botão da linha, de propósito:
         controle interativo dentro de `<button>` é HTML inválido, e o clique na
