@@ -83,6 +83,7 @@ import { decidirModeloDaChave, idNaRotaDaInstalacao, primeiraVezDoModelo } from 
 import { modelosDaInstalacaoPeloDb } from './modelos-da-instalacao';
 import { custoCentsComCatalogo, custoTerraPorPassos, costCents, gravacaoDeUmaHora } from './pricing';
 import { custoDoModeloForaDoMotor } from './pricing-do-catalogo';
+import { custoConservadorCents } from './custo-conservador';
 import { chaveDeOrcamentoDaInstalacao } from '../../../instalacao/comportamento';
 import { cobrancaLigadaComMemo } from '../../../instalacao/modulos';
 import { createDefaultRegistry, type ProviderRegistry } from './providers';
@@ -1877,12 +1878,29 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
     if (cost !== null) origemDoCusto = 'catalogo_da_instalacao';
   }
 
+  // A carteira da chave da instalação desconta o maior entre os tokens ponderados e o custo real
+  // (`lib/billing/tokens/franquia.ts`, débito no banco). Sem preço nenhum, o custo real fica nulo e
+  // a carteira usa o do modelo MAIS CARO da lista liberada (`custo-conservador.ts`), gravado à
+  // parte em `custo_estimado_cents` — nunca em `cost_cents`. A coluna só entra no insert quando há
+  // estimativa: num banco ainda sem a 1245, a chamada comum continua gravando.
+  let custoEstimado: number | null = null;
+  if (cost === null && config.origemDaChave === 'chave_da_instalacao') {
+    custoEstimado = custoConservadorCents(usage, await modelosDaInstalacaoPeloDb(db));
+    deps.log?.warn('llm: modelo sem preço na chave da instalação — a carteira usa o custo do mais caro da lista', {
+      organization_id: input.tenantId,
+      purpose,
+      model,
+    });
+  }
+  const colunaEstimada = custoEstimado === null ? '' : ', custo_estimado_cents';
+  const valorEstimado = custoEstimado === null ? '' : ', $17';
+
   const { rows } = await db.query<{ id: string }>(
     `insert into llm_calls
        (organization_id, contact_id, job_id, variant_id, purpose, provider, model,
         input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_cents, latency_ms,
-        status, origem_da_escolha, agent_id, origem_da_chave)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ok', $14, $15, $16)
+        status, origem_da_escolha, agent_id, origem_da_chave${colunaEstimada})
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ok', $14, $15, $16${valorEstimado})
      returning id`,
     [
       input.tenantId,
@@ -1902,6 +1920,7 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
       input.agentId ?? null,
       // 0906 (carteira de tokens): de quem é a chave desta chamada bem-sucedida.
       config.origemDaChave,
+      ...(custoEstimado === null ? [] : [custoEstimado]),
     ],
   );
 

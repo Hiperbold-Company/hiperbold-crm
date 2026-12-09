@@ -1,0 +1,59 @@
+/**
+ * CUSTO CONSERVADOR DE UMA CHAMADA SEM PREÇO (decisão do dono, 09/12/2026).
+ *
+ * Na chave da instalação a carteira desconta o maior entre os tokens ponderados e o custo real
+ * (`lib/billing/tokens/franquia.ts`). Quando o modelo não tem preço nem na tabela do motor nem no
+ * catálogo da instalação (`ai_models`/`ai_pricing`), o custo real é desconhecido — e contar zero
+ * deixaria um modelo caro sair pelo preço do Luna. A regra: tratar a chamada como se fosse o modelo
+ * MAIS CARO da lista liberada (`MODELOS_DA_INSTALACAO`), componente a componente (a maior entrada,
+ * a maior saída e a maior leitura de cache entre os liberados com preço). Sem nenhum liberado com
+ * preço (lista `*`, ou só ids desconhecidos), valem os 14 modelos com faixa de custo.
+ *
+ * O valor vai para `llm_calls.custo_estimado_cents`, NUNCA para `cost_cents`: o custo real continua
+ * nulo ("nunca inventar 0", nem outro número), e o débito usa o estimado só quando o real falta.
+ */
+import { IDS_COM_FAIXA } from '@/lib/ai/faixa-de-custo';
+import { LIBERA_TODOS } from '@/lib/ai/modelos-da-instalacao';
+
+import { precoDoModelo, type TokenUsage } from './pricing';
+
+interface PrecoMaximo {
+  input: number;
+  output: number;
+  cacheRead: number;
+}
+
+function maximoDe(ids: readonly string[], em: Date): PrecoMaximo | null {
+  let max: PrecoMaximo | null = null;
+  for (const id of ids) {
+    if (id === LIBERA_TODOS) continue;
+    const p = precoDoModelo(id, em);
+    if (!p) continue;
+    max = {
+      input: Math.max(max?.input ?? 0, p.input),
+      output: Math.max(max?.output ?? 0, p.output),
+      cacheRead: Math.max(max?.cacheRead ?? 0, p.cacheRead),
+    };
+  }
+  return max;
+}
+
+/** O preço por milhão (USD) do modelo mais caro da lista liberada, componente a componente. */
+export function precoDoMaisCaroDaLista(lista: readonly string[], em: Date = new Date()): PrecoMaximo {
+  // `IDS_COM_FAIXA` sempre tem preço (tests/unit/faixa-de-custo.test.ts): o `!` não falha.
+  return maximoDe(lista, em) ?? maximoDe(IDS_COM_FAIXA, em)!;
+}
+
+/**
+ * O custo estimado, em centavos de dólar, da chamada sem preço. Gravação de cache é cobrada como
+ * entrada (o maior preço de entrada é sempre maior ou igual ao de gravar na maioria dos modelos da
+ * lista, e a diferença não muda a ordem de grandeza).
+ */
+export function custoConservadorCents(usage: TokenUsage, lista: readonly string[], em: Date = new Date()): number {
+  const p = precoDoMaisCaroDaLista(lista, em);
+  const lido = Math.max(0, usage.cacheReadTokens);
+  const entrada = Math.max(0, usage.inputTokens - lido);
+  const saida = Math.max(0, usage.outputTokens);
+  const usd = (entrada * p.input + lido * p.cacheRead + saida * p.output) / 1_000_000;
+  return usd * 100;
+}
