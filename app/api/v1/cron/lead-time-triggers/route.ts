@@ -44,6 +44,10 @@
  * régua de disparo: a chave do `event_log` continua sendo a âncora, então uma
  * semana sem mensagem gera UM lembrete, mesmo com a janela semanal. Sem
  * `agenda`, nada muda: a primeira rodada depois do prazo dispara.
+ *
+ * A hora da agenda abre a janela, que vai até o fim daquele dia (no fuso da
+ * organização): se a rodada das 18h falhar, a das 19h recupera. A âncora no
+ * `event_log` é o que impede a segunda emissão, não a hora.
  */
 import { randomUUID } from "node:crypto";
 

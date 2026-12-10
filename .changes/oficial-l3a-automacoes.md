@@ -6,7 +6,7 @@ titulo: Automações e follow-up ganham dono da carteira, hora e dia da semana, 
 Trazido do projeto oficial (PRs #5749, #5664, #5839, #5540, #5764, #5822, #5897 e #5688):
 
 - A ação "Criar tarefa" pode atribuir a tarefa ao dono da carteira do contato. Contato sem dono: a tarefa não é criada e a execução mostra "sem dono".
-- O gatilho de tempo pode ter hora e dias da semana: o aviso sai só naquela hora e nos dias marcados, no fuso da empresa. Sem hora, nada muda.
+- O gatilho de tempo pode ter hora e dias da semana: o aviso sai nos dias marcados a partir daquela hora, no fuso da empresa (se a rodada daquela hora falhar, a seguinte no mesmo dia recupera, sem aviso repetido). Sem hora, nada muda.
 - O passo do follow-up que usa uma Resposta rápida envia também a imagem, o vídeo ou o áudio dela, e não só o texto. O áudio sai como mensagem de voz, com o texto numa mensagem antes.
 - A Resposta rápida aceita um vídeo MP4 de até 16 MB.
 - Quando o servidor de e-mail (SMTP) recusa, a execução da automação diz se a recusa foi do destinatário ou do remetente.

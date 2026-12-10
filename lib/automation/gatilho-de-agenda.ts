@@ -146,13 +146,19 @@ export function diaDaSemanaDaParede(parede: { ano: number; mes: number; dia: num
  * `dias` vazio = todo dia; com dias, só os escolhidos. A hora é a da PAREDE da
  * organização, comparada como inteiro — a varredura roda uma vez por hora, então
  * a resolução é a hora cheia.
+ *
+ * A hora marcada é o INÍCIO da janela, que vai até o fim daquele dia: casar só
+ * na hora exata perdia o disparo da semana inteira quando a rodada daquela hora
+ * falhava (contêiner reiniciando, banco fora). Com a janela, a primeira rodada
+ * que der certo depois da hora, no mesmo dia, recupera. Duplicata não há: quem
+ * segura é a âncora no `event_log` (`chaveDeDisparoTemporal`), e não a hora.
  */
 export function eDiaEHoraDaAgenda(
   agenda: AgendaDoGatilho | null | undefined,
   parede: { ano: number; mes: number; dia: number; hora: number },
 ): boolean {
   if (!agenda) return true;
-  if (parede.hora !== agenda.hora) return false;
+  if (parede.hora < agenda.hora) return false;
   if (agenda.dias.length === 0) return true;
   return agenda.dias.includes(diaDaSemanaDaParede(parede));
 }

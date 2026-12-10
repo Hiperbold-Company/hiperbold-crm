@@ -63,9 +63,12 @@ describe("#4595 — é hora de disparar agora?", () => {
     expect(eDiaEHoraDaAgenda(agenda, quinta18)).toBe(false);
   });
 
-  it("não dispara na sexta em outra hora", () => {
+  it("não dispara na sexta antes da hora; depois dela, no mesmo dia, recupera a rodada perdida", () => {
     expect(eDiaEHoraDaAgenda(agenda, { ...sexta18, hora: 17 })).toBe(false);
-    expect(eDiaEHoraDaAgenda(agenda, { ...sexta18, hora: 19 })).toBe(false);
+    expect(eDiaEHoraDaAgenda(agenda, { ...sexta18, hora: 19 })).toBe(true);
+    expect(eDiaEHoraDaAgenda(agenda, { ...sexta18, hora: 23 })).toBe(true);
+    // O dia seguinte não herda a janela: sábado 00h já está fora.
+    expect(eDiaEHoraDaAgenda(agenda, { ano: 2026, mes: 12, dia: 5, hora: 0 })).toBe(false);
   });
 
   it("os modos antigos: sem agenda dispara sempre; só hora dispara todo dia naquela hora", () => {
