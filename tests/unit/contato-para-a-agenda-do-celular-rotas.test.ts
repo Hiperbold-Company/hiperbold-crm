@@ -11,6 +11,8 @@ import { NextRequest } from "next/server";
 
 const deps = vi.hoisted(() => ({
   papel: { atual: "agent" as string },
+  /** `org.permissoes` como `loadAuthUser` resolve; `null` = padrão do catálogo. */
+  permissoes: { atual: null as Record<string, string[]> | null },
   support: vi.fn(),
   audit: vi.fn(),
   from: vi.fn(),
@@ -24,7 +26,9 @@ vi.mock("@/lib/auth/require-role", () => ({
       ? {
           ok: true,
           user: { id: "22222222-2222-4222-8222-222222222222", idioma: "pt-BR" },
-          org: { orgId: ORG },
+          // O papel e as permissões vão no `org`: a rota passa pelo
+          // `exigirPermissao` DE VERDADE, que lê os dois.
+          org: { orgId: ORG, role: deps.papel.atual, permissoes: deps.permissoes.atual },
         }
       : { ok: false, response: new Response(null, { status: 403 }) },
   ),
@@ -97,6 +101,7 @@ const cartoes = (texto: string) => texto.match(/BEGIN:VCARD/g)?.length ?? 0;
 beforeEach(() => {
   vi.clearAllMocks();
   deps.papel.atual = "manager";
+  deps.permissoes.atual = null;
   deps.support.mockResolvedValue(null);
   deps.from.mockImplementation(() => tabela());
 });
@@ -139,6 +144,23 @@ describe("POST do lote", () => {
 
     deps.papel.atual = "manager";
     expect((await lote([id(1)])).status).toBe(200);
+  });
+
+  it("segue a permissão por perfil `contatos.exportar`: gerente com a exportação desligada toma 403", async () => {
+    deps.papel.atual = "manager";
+    deps.permissoes.atual = { "contatos.exportar": [] };
+    const res = await lote([id(1)]);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.code).toBe("forbidden_permission");
+    expect(deps.from).not.toHaveBeenCalled();
+  });
+
+  it("atendente com a exportação liberada baixa o lote", async () => {
+    deps.papel.atual = "agent";
+    deps.permissoes.atual = { "contatos.exportar": ["manager", "agent"] };
+    const res = await lote([id(1), id(6)]);
+    expect(res.status).toBe(200);
+    expect(cartoes(await res.text())).toBe(2);
   });
 
   it("só a organização, só pessoa, só ficha viva, sem anonimizado — na ordem da seleção", async () => {

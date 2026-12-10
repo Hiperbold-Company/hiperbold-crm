@@ -20,12 +20,13 @@
  *
  * ─── Papel ─────────────────────────────────────────────────────────────────
  *
- * `manager`, o MESMO piso de `contacts/export`: até 500 contatos por clique,
- * repetível, é levar a base em arquivo — e o cabeçalho do export já decidiu que
- * isso "é vazamento de base, não rotina de atendimento". O contato com quem se
- * está falando continua saindo pela ficha com `agent`
- * (`[id]/para-a-agenda-do-celular`). A tela só oferece o item de lote a quem já
- * vê "Exportar" (`podeExportar`), então as duas portas batem.
+ * A MESMA permissão por perfil de `contacts/export`: `contatos.exportar`
+ * (padrão `manager`, liberável até `viewer` em Equipe › Permissões). Até 500
+ * contatos por clique, repetível, é levar a base em arquivo — e a organização
+ * que tirou a exportação do gerente tirou também este caminho; a que a deu ao
+ * atendente deu os dois. A tela só oferece o item de lote a quem vê "Exportar"
+ * (`usePermission("contact.export")`, que aponta para a mesma chave), então as
+ * duas portas batem.
  *
  * ─── Mesmas fichas da lista ────────────────────────────────────────────────
  *
@@ -39,7 +40,6 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { fail } from "@/lib/api/wrappers";
-import { requireRole } from "@/lib/auth/require-role";
 import {
   TETO_POR_VEZ,
   cartoesParaAAgenda,
@@ -49,6 +49,7 @@ import {
 } from "@/lib/contacts/para-a-agenda-do-celular";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -70,14 +71,14 @@ function nomeDoArquivoDoLote(hoje: Date = new Date()): string {
 export async function POST(req: NextRequest): Promise<Response> {
   // A guarda de EFEITO do acompanhamento (support_readonly não baixa arquivo em
   // nome do cliente). POST por causa do corpo com os ids, mas a ação continua
-  // sendo leitura — o piso é o do export; `requireSupportWrite` não
-  // substitui o `requireRole` abaixo, soma-se a ele.
+  // sendo leitura — a régua é a do export; `requireSupportWrite` não
+  // substitui o `exigirPermissao` abaixo, soma-se a ele.
   const supportDenied = await requireSupportWrite();
   if (supportDenied) return supportDenied;
 
   const requestId = randomUUID();
 
-  const authz = await requireRole("manager", { requestId, resource: "contacts" });
+  const authz = await exigirPermissao("contatos.exportar", { requestId, resource: "contacts" });
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
 
