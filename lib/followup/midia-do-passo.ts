@@ -188,9 +188,20 @@ const MIMES_QUE_O_FAREJADOR_CONHECE = new Set<string>([
   "video/mp4",
 ] satisfies TipoDeMidia[]);
 
+/**
+ * A família ISO-BMFF (caixa `ftyp`): M4A, MOV e 3GP saem de gravadores com a
+ * marca `isom`/`mp42`, que o farejador lê como MP4 de vídeo. Mesmo contêiner
+ * não é contradição — um `.m4a` do Android não pode virar 415.
+ */
+const MESMO_CONTEINER_DO_MP4 = new Set(["audio/mp4", "video/quicktime", "video/3gpp"]);
+
 export function bytesBatemComOTipoDaExtensao(mimeDaExtensao: string, bytes: Uint8Array): boolean {
+  // Texto não tem assinatura, e o BOM do UTF-16 (`FF FE`) cai na heurística de
+  // sincronia do MP3: um `.csv` exportado em UTF-16 seria recusado à toa.
+  if (mimeDaExtensao.startsWith("text/")) return true;
   const farejado = farejarTipoDeMidia(bytes);
   if (MIMES_QUE_O_FAREJADOR_CONHECE.has(mimeDaExtensao)) return farejado === mimeDaExtensao;
+  if (farejado === "video/mp4" && MESMO_CONTEINER_DO_MP4.has(mimeDaExtensao)) return true;
   return farejado === null;
 }
 

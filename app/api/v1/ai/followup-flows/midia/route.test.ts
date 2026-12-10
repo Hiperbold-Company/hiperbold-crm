@@ -201,6 +201,15 @@ describe("POST /api/v1/ai/followup-flows/midia", () => {
     expect(auditFalso).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["M4A do Android (ftyp isom) com .m4a", "voz.m4a", "audio/mp4", () => mp4()],
+    ["MOV com marca isom", "clipe.mov", "video/quicktime", () => mp4()],
+    ["CSV em UTF-16 (BOM FF FE)", "lista.csv", "text/csv", () => new Uint8Array([0xff, 0xfe, 0x6e, 0x00, 0x6f, 0x00])],
+  ])("%s: entra — mesmo contêiner ou texto sem assinatura não é contradição", async (_caso, nome, tipo, bytes) => {
+    const resposta = await POST(await requisicao({ nome, tipo, bytes: bytes() }));
+    expect(resposta.status).toBe(201);
+  });
+
   it("MP4 de verdade com .mp4 entra", async () => {
     const resposta = await POST(await requisicao({ nome: "video.mp4", tipo: "video/mp4", bytes: mp4() }));
     expect(resposta.status).toBe(201);
