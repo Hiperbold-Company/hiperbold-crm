@@ -33,6 +33,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { MOTIVO_RESPOSTA_RAPIDA_VIDEOS_DEMAIS } from "@/lib/inbox/resposta-rapida";
 import { logger } from "@/lib/logger";
 import { camposDoUploadDeTemplateSchema, snapshotDeMidiasSchema } from "@/lib/schemas/templates";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -46,6 +47,7 @@ import {
   type MidiaDeTemplate,
   extensaoDaMidia,
   ehMidiaDeAudio,
+  ehMidiaDeVideo,
   farejarTipoDeMidia,
   midiaPertenceAoTemplate,
   prefixoDoTemplate,
@@ -161,6 +163,12 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
   }
   if (anterior && !tipo.startsWith("audio/")) {
     return fail("validation_failed", t("O arquivo precisa ser de áudio."), 422, { requestId });
+  }
+  // A MESMA régua de `lerRespostaRapida`: no máximo UM vídeo por resposta. Sem
+  // isto o segundo MP4 subia com 200 e a resposta ficava num estado que a tela e
+  // o envio recusam. Recusa ANTES de subir, para não deixar arquivo órfão.
+  if (tipo.startsWith("video/") && atuais.some(ehMidiaDeVideo)) {
+    return fail("validation_failed", t(MOTIVO_RESPOSTA_RAPIDA_VIDEOS_DEMAIS), 422, { requestId });
   }
   // O teto é do TIPO já farejado: 5 MB para imagem, 16 MB para áudio e para
   // vídeo — o teto de imagem não serve para os outros, e é aqui que a diferença

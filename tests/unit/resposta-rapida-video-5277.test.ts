@@ -250,6 +250,27 @@ describe("POST /message-templates/:id/midias aceita MP4 (#5277)", () => {
     expect((db.updates[0]!.midias as { media_mime: string }[])[0]!.media_mime).toBe("video/mp4");
   });
 
+  it("já há um vídeo: o segundo MP4 é recusado com 422 e a frase da régua, e nada sobe", async () => {
+    const db = linha([VIDEO]);
+    const resposta = await POST(await subir(mp4("isom")), params);
+
+    expect(resposta.status).toBe(422);
+    const corpo = (await resposta.json()) as { error: { message: string } };
+    expect(corpo.error.message).toBe("Uma resposta rápida leva no máximo um vídeo. O restante vai em texto ou em imagem.");
+    expect(h.upload).not.toHaveBeenCalled();
+    expect(db.updates).toHaveLength(0);
+  });
+
+  it("imagem ao lado do vídeo continua entrando: a régua é só de UM vídeo", async () => {
+    const db = linha([VIDEO]);
+    const png = new Uint8Array(64);
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    const resposta = await POST(await subir(png), params);
+
+    expect(resposta.status).toBe(200);
+    expect((db.updates[0]!.midias as unknown[])).toHaveLength(2);
+  });
+
   it("M4A (marca de áudio): 415, nada sobe", async () => {
     const db = linha();
     const resposta = await POST(await subir(mp4("M4A ")), params);

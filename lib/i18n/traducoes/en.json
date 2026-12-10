@@ -12306,6 +12306,7 @@
   "Uma resposta numérica não estava no formato aceito pelo formulário. Confira se o campo contém apenas números e use o formato BRL na pergunta de moeda.": "A numeric answer did not use a format accepted by the form. Make sure the field contains only numbers and use BRL format for currency questions.",
   "Uma resposta privada por comentário, em até 7 dias depois do comentário.": "One private reply per comment, within 7 days after the comment.",
   "Uma resposta rápida leva no máximo um áudio. O restante vai em texto ou em imagem.": "A quick reply carries at most one audio. The rest goes as text or image.",
+  "Uma resposta rápida leva no máximo um vídeo. O restante vai em texto ou em imagem.": "A quick reply carries at most one video. The rest goes as text or image.",
   "Uma saída por regra": "One output per rule",
   "Uma segunda inteligência decide as partes rápidas do atendimento.": "A second intelligence decides the quick parts of the conversation.",
   "Uma segunda leitura, feita por um modelo, para pegar a promessa escrita de um jeito que a regra fixa não reconhece.": "A second pass, done by a model, to catch a promise written in a way the fixed rule doesn't recognize.",
