@@ -62,7 +62,6 @@ function jev(ligado: boolean) {
     numeros: {
       dias: 7,
       decisoes: 0,
-      custo_cents: 0,
       latencia_media_ms: null,
       reservas: 0,
       observacao: { dias: 30, comparadas: 0, concordaram: 0 },

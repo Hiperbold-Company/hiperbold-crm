@@ -25,7 +25,10 @@ export type PecaDoAgente =
   | "erro"
   | "interruptor"
   | "consulta"
-  | "consulta-ajuda";
+  | "consulta-ajuda"
+  // Selos do seletor de modelo (faixa de custo e "Recomendado"), `SeloDeCusto.tsx`.
+  | "selo"
+  | "selo-recomendado";
 
 export type MarcaDoAgente = (peca: PecaDoAgente) => PecaDoAgente | undefined;
 

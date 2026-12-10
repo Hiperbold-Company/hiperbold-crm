@@ -18,6 +18,8 @@
  * (pg, para o motor, que não pode fazer HTTP no caminho do turno).
  */
 
+import { IDS_COM_FAIXA, MODELOS_COM_FAIXA } from "./faixa-de-custo";
+
 export const CHAVE_MODELOS_DA_INSTALACAO = "MODELOS_DA_INSTALACAO";
 
 /** Na lista, libera TODOS os modelos (o freio desligado; chave de emergência do operador). */
@@ -44,8 +46,15 @@ export function ehVarianteEmLote(modelId: string): boolean {
   return /:batch$/i.test(modelId.trim());
 }
 
-/** O padrão quando a configuração está vazia ou ilegível: o modelo da Luna. */
+/** O modelo padrão (o primeiro da lista padrão): o Luna. */
 export const MODELO_PADRAO_DA_INSTALACAO = "openai/gpt-6-luna";
+
+/**
+ * A lista quando a configuração está vazia ou ilegível (decisão do dono, 09/12/2026): os 14 modelos
+ * com faixa de custo (`./faixa-de-custo.ts`), o Luna primeiro. Lista gravada pelo administrador em
+ * /admin/configuracao vale acima desta.
+ */
+export const MODELOS_PADRAO_DA_INSTALACAO: readonly string[] = IDS_COM_FAIXA;
 
 /** Nome para mostrar do que o catálogo ainda não conhece, e o texto de quem não tem chave. */
 export const ROTULO_DO_MODELO_PADRAO = "Luna (OpenAI)";
@@ -55,8 +64,9 @@ const ROTEADORES = new Set(["openrouter", "requesty", "custom"]);
 
 /**
  * A lista em vigor, a partir do texto da configuração. Vírgula, quebra de linha
- * e ponto e vírgula separam; espaços e repetições saem. Vazio vale o padrão: a
- * lista nunca fica vazia, porque lista vazia = nenhum modelo roda = a IA para.
+ * e ponto e vírgula separam; espaços e repetições saem. Vazio vale a lista padrão
+ * (os 14 com faixa de custo): a lista nunca fica vazia, porque lista vazia =
+ * nenhum modelo roda = a IA para.
  */
 export function lerModelosDaInstalacao(bruto: string | null | undefined): string[] {
   const vistos = new Set<string>();
@@ -64,7 +74,7 @@ export function lerModelosDaInstalacao(bruto: string | null | undefined): string
     const id = parte.trim();
     if (id !== "") vistos.add(id);
   }
-  return vistos.size > 0 ? [...vistos] : [MODELO_PADRAO_DA_INSTALACAO];
+  return vistos.size > 0 ? [...vistos] : [...MODELOS_PADRAO_DA_INSTALACAO];
 }
 
 /** A lista restringe de verdade? Não, quando traz `*` (libera todos). */
@@ -199,8 +209,13 @@ export function _esquecerAvisosDeModelo(): void {
   jaAvisados.clear();
 }
 
-/** Nomes para a tela dos modelos liberados que a gente conhece (a regra do dono: "Luna (OpenAI)"). */
+/**
+ * Nomes para a tela dos modelos liberados que a gente conhece: os da faixa de custo, e o Luna com o
+ * rótulo de sempre ("Luna (OpenAI)", a regra do dono). Sem isto, um liberado que o catálogo ainda
+ * não sincronizou apareceria pelo id cru.
+ */
 const NOMES_PARA_A_TELA: Record<string, string> = {
+  ...Object.fromEntries(MODELOS_COM_FAIXA.map((m) => [m.id, m.nome])),
   [MODELO_PADRAO_DA_INSTALACAO]: ROTULO_DO_MODELO_PADRAO,
 };
 

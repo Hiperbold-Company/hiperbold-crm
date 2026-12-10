@@ -16752,5 +16752,10 @@
   "Com agente de IA": "With AI agent",
   "Negócios em que o agente de IA é o dono no fechamento. Ganhos em que ele trabalhou a conversa de um atendente aparecem em «Com agente de IA», na tabela acima.": "Deals where the AI agent is the owner at closing. Wins in which it worked an attendant's conversation appear under «With AI agent», in the table above.",
   "Este é um serviço: a reserva precisa de um cliente salvo. Escolha na lista ou crie o contato — um nome digitado e não salvo não conta.": "This is a service: the booking needs a saved customer. Pick from the list or create the contact — a typed name that was not saved does not count.",
-  "Você foi convidado para a {organizacao} como {papel} no {marca}.": "You were invited to {organizacao} as {papel} on {marca}."
+  "Você foi convidado para a {organizacao} como {papel} no {marca}.": "You were invited to {organizacao} as {papel} on {marca}.",
+  "Custo baixo": "Low cost",
+  "Custo médio": "Medium cost",
+  "Custo alto": "High cost",
+  "Custo muito alto": "Very high cost",
+  "Recomendado": "Recommended"
 }

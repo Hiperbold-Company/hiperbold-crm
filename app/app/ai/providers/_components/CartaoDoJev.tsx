@@ -82,10 +82,6 @@ export interface DadosDoJev {
   numeros: {
     dias: number;
     decisoes: number;
-    /** `null` quando nenhuma medição tem preço conhecido. */
-    custo_cents: number | null;
-    /** Alguma medição veio de uma versão sem preço na tabela: a soma é parcial. */
-    custo_incompleto: boolean;
     latencia_media_ms: number | null;
     reservas: number;
     /** Conversas em que a nota do Jev ficou abaixo do corte da passagem para humano. */

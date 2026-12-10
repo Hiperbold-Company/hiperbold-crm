@@ -47,7 +47,6 @@ interface Execucao {
   porQueEsteModelo: string | null;
   input_tokens: number;
   output_tokens: number;
-  cost_cents: number | null;
   latency_ms: number | null;
   created_at: string;
   /** Nome do agente da execução; `null` quando ela não é de um agente (ou é anterior ao registro). */

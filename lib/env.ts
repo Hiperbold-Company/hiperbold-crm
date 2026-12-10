@@ -603,7 +603,7 @@ const schema = z.object({
 
   /**
    * Modelos de IA liberados na chave da INSTALAÇÃO (a OpenRouter da Hiperbold, que debita os tokens do plano):
-   * ids separados por vírgula; o primeiro é o padrão. Vazio = `openai/gpt-6-luna`. Quem usa a própria chave não
+   * ids separados por vírgula; o primeiro é o padrão. Vazio = os 14 de `lib/ai/faixa-de-custo.ts`, Luna primeiro. Quem usa a própria chave não
    * é limitado. Editável pela tela de credenciais; lida por `valorDaInstalacao("MODELOS_DA_INSTALACAO")`
    * (`lib/ai/modelos-da-instalacao-leitura.ts`) e, no motor do agente, pelo `pg` (`modelos-da-instalacao.ts`).
    */

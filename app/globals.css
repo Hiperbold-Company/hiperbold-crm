@@ -12296,6 +12296,25 @@
 /* "Consultar a base sempre antes de responder" (oficial #5727), dentro do cartão das bases. */
 [data-redesign="ligado"] [data-rd-agente="consulta"] { border-top-color: var(--color-border); font-size: 14px; }
 [data-redesign="ligado"] [data-rd-agente="consulta-ajuda"] { font-size: 13px; color: var(--color-text-muted); }
+/* Selos do seletor de modelo (faixa de custo e "Recomendado"): pílula do v2, com ponto na cor da faixa. */
+[data-redesign="ligado"] [data-rd-agente="selo"],
+[data-redesign="ligado"] [data-rd-agente="selo-recomendado"] {
+  gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 16px;
+}
+[data-redesign="ligado"] [data-rd-agente="selo"] > span[aria-hidden="true"] { width: 7px; height: 7px; }
+[data-redesign="ligado"] [data-rd-agente="selo"][data-faixa="baixo"],
+[data-redesign="ligado"] [data-rd-agente="selo-recomendado"] {
+  background: var(--color-success-bg); color: var(--color-success-fg);
+}
+[data-redesign="ligado"] [data-rd-agente="selo"][data-faixa="medio"] {
+  background: var(--color-info-bg); color: var(--color-info-fg);
+}
+[data-redesign="ligado"] [data-rd-agente="selo"][data-faixa="alto"] {
+  background: var(--color-warning-bg); color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] [data-rd-agente="selo"][data-faixa="muito_alto"] {
+  background: color-mix(in srgb, var(--color-danger) 12%, transparent); color: var(--color-danger);
+}
 @media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-agente="seg"] { flex: 1; }
   [data-redesign="ligado"] [data-rd-agente="seg"] > button { flex: 1; min-height: 40px; }

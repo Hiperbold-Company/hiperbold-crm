@@ -152,3 +152,36 @@ describe("o seam e a chave da instalação", () => {
     expect(chamadas[0]?.modelId).toBe("openai/gpt-6-luna");
   });
 });
+
+describe("a carteira e o modelo sem preço (franquia cobre o custo, 09/12/2026)", () => {
+  beforeEach(() => {
+    _esquecerAvisosDeModelo();
+    delete process.env.MODELOS_DA_INSTALACAO;
+  });
+
+  /** Parâmetros do INSERT de sucesso em `llm_calls`. */
+  function insertDeSucesso(inserts: Array<{ params: unknown[] }>) {
+    return inserts.find((i) => i.params.includes("agent_turn"))!;
+  }
+
+  it("chave da instalação + modelo sem preço: cost_cents fica nulo e o custo do mais caro da lista vai para custo_estimado_cents", async () => {
+    const { inserts, avisos } = await rodar({ provider: "openrouter", defaultModel: "fabricante/sem-preco", lista: "*" });
+    const linha = insertDeSucesso(inserts);
+    expect(linha.params[11]).toBeNull(); // cost_cents: nunca inventado
+    // 1 token de entrada e 1 de saída no mais caro dos 14 (Opus 5.5: US$ 4 e US$ 20 por milhão) = 0,0024 centavo.
+    expect(linha.params[16]).toBeCloseTo(0.0024, 12);
+    expect(avisos.join(" ")).toContain("sem preço");
+  });
+
+  it("modelo com preço não grava estimativa (o INSERT continua com as 16 colunas de antes)", async () => {
+    const { inserts } = await rodar({ provider: "openrouter", defaultModel: "openai/gpt-6-luna" });
+    const linha = insertDeSucesso(inserts);
+    expect(linha.params).toHaveLength(16);
+    expect(typeof linha.params[11]).toBe("number");
+  });
+
+  it("chave própria (BYOK) com modelo sem preço não grava estimativa: a carteira não debita BYOK", async () => {
+    const { inserts } = await rodar({ provider: "openrouter", defaultModel: "fabricante/sem-preco", byok: true });
+    expect(insertDeSucesso(inserts).params).toHaveLength(16);
+  });
+});

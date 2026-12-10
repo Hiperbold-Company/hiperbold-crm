@@ -26320,6 +26320,11 @@ export const DICIONARIO: Traducoes = {
   "Este modelo só funciona com a sua própria chave. Sem ela, o agente usa o Luna.": {
     es: "Este modelo solo funciona con tu propia clave. Sin ella, el agente usa Luna.",
   },
+  "Custo baixo": { es: "Costo bajo" },
+  "Custo médio": { es: "Costo medio" },
+  "Custo alto": { es: "Costo alto" },
+  "Custo muito alto": { es: "Costo muy alto" },
+  "Recomendado": { es: "Recomendado" },
   "Para quem quer usar a própria conta de um provedor de IA (Anthropic, OpenAI, Google, OpenRouter e outros). O consumo nessa chave não desconta dos tokens do plano.":
     {
       es: "Para quien quiere usar su propia cuenta de un proveedor de IA (Anthropic, OpenAI, Google, OpenRouter y otros). El consumo en esa clave no se descuenta de los tokens del plan.",

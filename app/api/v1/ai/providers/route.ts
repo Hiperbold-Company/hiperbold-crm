@@ -30,6 +30,7 @@ import { z } from "zod";
 import { fail, ok, falhaInterna } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
+import { podeVerCusto, semPrecoDoModelo } from "@/lib/ai/custo-visivel";
 import { roleAtLeast } from "@/lib/auth/types";
 import {
   decidirBinding,
@@ -409,7 +410,8 @@ export async function GET(): Promise<Response> {
     // veio na instalação" quando ela existe. A mesma conta de
     // `app/app/ai/credentials/page.tsx`.
     instalacaoTemChave: instalacaoTemChaveDeIa(),
-    modelos,
+    // Preço em dólar só para o dono da plataforma (`lib/ai/custo-visivel.ts`).
+    modelos: podeVerCusto(authz.user) ? modelos : modelos.map(semPrecoDoModelo),
     podeEditar: roleAtLeast(org.role, "admin"),
   });
 }

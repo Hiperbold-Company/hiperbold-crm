@@ -13150,5 +13150,10 @@
   "Com agente de IA": "Yapay zekâ ajanıyla",
   "Negócios em que o agente de IA é o dono no fechamento. Ganhos em que ele trabalhou a conversa de um atendente aparecem em «Com agente de IA», na tabela acima.": "Kapanışta sahibi yapay zekâ ajanı olan fırsatlar. Ajanın bir temsilcinin görüşmesinde çalıştığı kazanımlar yukarıdaki tabloda «Yapay zekâ ajanıyla» altında görünür.",
   "Este é um serviço: a reserva precisa de um cliente salvo. Escolha na lista ou crie o contato — um nome digitado e não salvo não conta.": "Bu bir hizmet: rezervasyon için kayıtlı bir müşteri gerekir. Listeden seçin veya kişiyi oluşturun — yazılıp kaydedilmeyen bir ad sayılmaz.",
-  "Você foi convidado para a {organizacao} como {papel} no {marca}.": "{marca} üzerinde {organizacao} kuruluşuna {papel} olarak davet edildiniz."
+  "Você foi convidado para a {organizacao} como {papel} no {marca}.": "{marca} üzerinde {organizacao} kuruluşuna {papel} olarak davet edildiniz.",
+  "Custo baixo": "Düşük maliyet",
+  "Custo médio": "Orta maliyet",
+  "Custo alto": "Yüksek maliyet",
+  "Custo muito alto": "Çok yüksek maliyet",
+  "Recomendado": "Önerilen"
 }

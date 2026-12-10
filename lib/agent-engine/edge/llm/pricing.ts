@@ -164,6 +164,28 @@ const USD_PER_MTOK: Record<string, Preco> = {
   // Id exato de propósito: quando a versão fixada subir, esta linha sobe junto,
   // e até lá a versão nova sai com custo NULL — nunca com o preço de outra.
   'jev-1.13.0': { input: 0.042, output: 0, cacheRead: 0.042, cacheWrite5m: 0.042, cacheWrite1h: 0.042 },
+
+  // Os modelos da chave da instalação (lib/ai/faixa-de-custo.ts), pelo id COMPLETO da OpenRouter,
+  // com o preço que a OpenRouter cobra (openrouter.ai/api/v1/models, lido em 09/12/2026). O id
+  // completo é tentado antes do recorte sem fabricante, então estas linhas valem para a chave da
+  // instalação mesmo onde a tabela acima tem o preço direto do fabricante. Gravação de cache: a da
+  // OpenRouter quando ela cobra pelo menos a entrada; senão (Google implícito, Z.ai e Moonshot sem
+  // preço), a própria entrada, como no resto da tabela. Luna, Terra 6.1 e Gemini 2.5 Flash Lite não
+  // ganham linha com prefixo: têm na tabela acima o mesmo preço da OpenRouter, e o Terra tem regra
+  // própria (contexto longo e gravação 30m/12h) presa ao id `gpt-6.1-terra`. O Gemini 3.8 Flash
+  // ganha: pela OpenRouter ele custa 0,825/4,125, sem a virada da promoção do Google (PROMOCOES),
+  // e a carteira debita pelo custo real (lib/billing/tokens/franquia.ts).
+  'anthropic/claude-haiku-5.5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.125, cacheWrite1h: 0.125 },
+  'z-ai/glm-5.3-flash': { input: 0.042, output: 0.184, cacheRead: 0.041, cacheWrite5m: 0.042, cacheWrite1h: 0.042 },
+  'google/gemini-3.8-flash': { input: 0.825, output: 4.125, cacheRead: 0.0825, cacheWrite5m: 0.825, cacheWrite1h: 0.825 },
+  'z-ai/glm-5.4': { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite5m: 1.4, cacheWrite1h: 1.4 },
+  'qwen/qwen4-max': { input: 1.425, output: 4.275, cacheRead: 0.07125, cacheWrite5m: 1.78125, cacheWrite1h: 1.78125 },
+  'openai/gpt-6.2-sol': { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 2.5 },
+  'anthropic/claude-sonnet-5.5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 2.5 },
+  'google/gemini-4-hydrogen': { input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite5m: 1.5, cacheWrite1h: 1.5 },
+  'moonshotai/kimi-k3.1-pro': { input: 0.253, output: 8.1, cacheRead: 0.18, cacheWrite5m: 0.253, cacheWrite1h: 0.253 },
+  'google/gemini-4-neon': { input: 3, output: 15, cacheRead: 0.15, cacheWrite5m: 3, cacheWrite1h: 3 },
+  'anthropic/claude-opus-5.5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 5 },
 };
 
 export interface TokenUsage {
