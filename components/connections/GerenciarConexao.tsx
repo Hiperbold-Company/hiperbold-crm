@@ -24,6 +24,7 @@ import { ChannelAiAccess } from "./ChannelAiAccess";
 import { EtiquetaDaConexao } from "./EtiquetaDaConexao";
 import { NumeroOficialCard } from "./NumeroOficialCard";
 import { FormularioOficialManual, ParaIntegrarOficial, WebhookDoNumeroOficial } from "./OficialAvancado";
+import { ProxyDoNumero } from "./ProxyDoNumero";
 import { ReconectarConexao } from "./ReconectarConexao";
 import { ReconectarPorSessao } from "./PareamentoPorSessao";
 import { precisaReconectar, urlDeConectar, type EstadoMetaSocial } from "./RedesSociaisClient";
@@ -404,6 +405,8 @@ function GerenciarPorSessao({
           ) : null
         }
       />
+
+      {ehAdmin ? <ProxyDoNumero channelId={conexao.id} status={conexao.status_bruto} /> : null}
 
       {oferecerProtecao && protecaoAberta ? (
         <AntiBanSheet

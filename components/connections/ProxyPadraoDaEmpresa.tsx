@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
+import { useMarcaDosDialogos } from "@/lib/redesign/dialogos";
 
 interface ProxyNaTela {
   endereco: string;
@@ -29,6 +30,7 @@ interface ProxyNaTela {
  */
 export function ProxyPadraoDaEmpresa() {
   const t = useT();
+  const rd = useMarcaDosDialogos();
   const qc = useQueryClient();
   const [endereco, setEndereco] = useState("");
   const [usuario, setUsuario] = useState("");
@@ -80,18 +82,18 @@ export function ProxyPadraoDaEmpresa() {
   }
 
   return (
-    <details className="rounded-md border p-3 text-sm">
-      <summary className="cursor-pointer font-medium">{t("Proxy padrão da empresa")}</summary>
-      <p className="mt-2 text-[11px] text-muted-foreground">
+    <details className="rounded-lg border p-3" data-rd-dialogos={rd("avancado")}>
+      <summary className="cursor-pointer text-sm font-medium">{t("Proxy padrão da empresa")}</summary>
+      <p className="mt-2 text-xs text-muted-foreground" data-rd-dialogos={rd("secao-texto")}>
         {t("Usado pelos números que não têm proxy próprio. Sem ele, cada número conectado por QR sai pelo IP público desta instalação. Salvar aqui não reinicia nenhuma conexão: vale para números novos e na próxima reconexão de cada número.")}
       </p>
-      <p className="mt-2 text-[11px] text-muted-foreground">
+      <p className="mt-2 text-xs text-muted-foreground" data-rd-dialogos={rd("secao-texto")}>
         {atual
           ? `${t("Em uso:")} ${atual.endereco}${atual.usuario ? ` (${atual.usuario})` : ""}${atual.tem_senha ? ` · ${t("senha guardada")}` : ""}`
           : t("Nenhum proxy padrão configurado.")}
       </p>
       <div className="mt-3 grid gap-2 sm:grid-cols-3">
-        <div className="sm:col-span-3">
+        <div className="flex flex-col gap-1.5 sm:col-span-3" data-rd-dialogos={rd("campo")}>
           <Label htmlFor="proxy-padrao-endereco">{t("Endereço")}</Label>
           <Input
             id="proxy-padrao-endereco"
@@ -100,15 +102,15 @@ export function ProxyPadraoDaEmpresa() {
             placeholder="http://198.51.100.10:3128"
             autoComplete="off"
           />
-          <p className="mt-1 text-[11px] text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground" data-rd-dialogos={rd("secao-texto")}>
             {t("Use host:porta, http://host:porta, https://host:porta ou socks5://host:porta.")}
           </p>
         </div>
-        <div>
+        <div className="flex flex-col gap-1.5" data-rd-dialogos={rd("campo")}>
           <Label htmlFor="proxy-padrao-usuario">{t("Usuário (opcional)")}</Label>
           <Input id="proxy-padrao-usuario" value={usuario} onChange={(e) => setUsuario(e.target.value)} autoComplete="off" />
         </div>
-        <div>
+        <div className="flex flex-col gap-1.5" data-rd-dialogos={rd("campo")}>
           <Label htmlFor="proxy-padrao-senha">{t("Senha (opcional)")}</Label>
           <Input
             id="proxy-padrao-senha"
@@ -119,7 +121,7 @@ export function ProxyPadraoDaEmpresa() {
             autoComplete="new-password"
           />
         </div>
-        <div className="flex items-end gap-2">
+        <div className="flex items-end gap-2" data-rd-dialogos={rd("acoes")}>
           <Button size="sm" disabled={busy || !endereco.trim()} onClick={() => void salvar()}>
             {t("Salvar proxy padrão")}
           </Button>
@@ -130,7 +132,7 @@ export function ProxyPadraoDaEmpresa() {
           )}
         </div>
       </div>
-      {erro && <p role="alert" className="mt-2 text-[11px] text-destructive">{erro}</p>}
+      {erro && <p role="alert" className="mt-2 text-xs text-destructive">{erro}</p>}
     </details>
   );
 }

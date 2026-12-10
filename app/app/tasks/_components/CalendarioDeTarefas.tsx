@@ -58,9 +58,10 @@ export function CalendarioDeTarefas({ tarefas, podeEditar, aoAbrirTarefa, aoClic
     else porDia.set(chave, [tarefa]);
   }
 
-  const nomeDoMes = new Intl.DateTimeFormat(tag, { month: "long", year: "numeric" }).format(
+  const mesPorExtenso = new Intl.DateTimeFormat(tag, { month: "long", year: "numeric" }).format(
     new Date(ano, mes, 1),
   );
+  const nomeDoMes = mesPorExtenso.charAt(0).toLocaleUpperCase(tag) + mesPorExtenso.slice(1);
   const nomeDoDiaDaSemana = new Intl.DateTimeFormat(tag, { weekday: "short" });
   // 2026-03-01 é um domingo: a semana começa no índice 0 da grade.
   const cabecalhos = Array.from({ length: 7 }, (_, i) =>
@@ -109,7 +110,7 @@ export function CalendarioDeTarefas({ tarefas, podeEditar, aoAbrirTarefa, aoClic
         >
           <CaretLeft size={16} aria-hidden />
         </Button>
-        <h2 className="text-base font-semibold capitalize">{nomeDoMes}</h2>
+        <h2 className="text-base font-semibold">{nomeDoMes}</h2>
         <Button
           variant="ghost"
           size="icon"
