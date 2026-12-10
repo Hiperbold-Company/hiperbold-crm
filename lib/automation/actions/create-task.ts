@@ -28,12 +28,34 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
   // contexto (já filtrada pela organização). Vira um responsável fixo antes de gravar, então
   // `criarTarefaInterna` não sabe que a opção existe. Contato sem dono: recusa por `sem_dono`,
   // a mesma resposta de "dono do negócio" sem negócio — nunca inventa um responsável.
-  const atribuirA =
-    config.atribuir_a === "dono_da_carteira"
-      ? typeof contact?.carteira_user_id === "string" && contact.carteira_user_id
-        ? { usuario_id: contact.carteira_user_id }
-        : null
-      : atribuicao(config.atribuir_a);
+  let atribuirA: AtribuicaoDaTarefa | null;
+  if (config.atribuir_a === "dono_da_carteira") {
+    const dono =
+      typeof contact?.carteira_user_id === "string" && contact.carteira_user_id
+        ? contact.carteira_user_id
+        : null;
+    // Só quem ainda é da equipe recebe: revogar um membro não limpa
+    // `contacts.carteira_user_id`. Ex-membro conta como contato sem dono — a
+    // mesma régua de `dono_fora_da_equipe` (assign-owner, send-email).
+    if (dono) {
+      const { data: membro, error } = await ctx.admin
+        .from("user_organizations")
+        .select("user_id")
+        .eq("organization_id", ctx.organizationId)
+        .eq("user_id", dono)
+        .is("revoked_at", null)
+        .maybeSingle();
+      // Consulta que não voltou não é "não é membro": diz que foi a consulta.
+      if (error) {
+        return { type: "create_task", status: "failed", error: "membro_indeterminado" };
+      }
+      atribuirA = membro ? { usuario_id: dono } : null;
+    } else {
+      atribuirA = null;
+    }
+  } else {
+    atribuirA = atribuicao(config.atribuir_a);
+  }
 
   if (config.atribuir_a === "dono_da_carteira" && !atribuirA && titulo && prioridade && venceEmDias !== null) {
     return { type: "create_task", status: "skipped", detail: { reason: "sem_dono" } };

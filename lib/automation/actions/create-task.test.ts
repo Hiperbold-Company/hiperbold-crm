@@ -55,9 +55,53 @@ describe("create_task: atribuir_a = dono_da_carteira", () => {
   beforeEach(() => criar.mockReset());
   const CARTEIRA = { ...CONFIG, atribuir_a: "dono_da_carteira" };
   const DONO = "9b1d3a52-1a4e-4a77-9a0e-0d2f6a1c7e10";
-  const comContato = (contact: Record<string, unknown> | undefined) => ({
+  /** `user_organizations` de mentira: quem está em `membros` é membro ativo. */
+  function adminComMembros(membros: string[], falha = false) {
+    return {
+      from(tabela: string) {
+        if (tabela !== "user_organizations") throw new Error(`tabela inesperada ${tabela}`);
+        const filtros: Record<string, unknown> = {};
+        const q = {
+          select: () => q,
+          eq: (col: string, v: unknown) => ((filtros[col] = v), q),
+          is: (col: string, v: unknown) => ((filtros[col] = v), q),
+          maybeSingle: async () =>
+            falha
+              ? { data: null, error: { message: "indisponível" } }
+              : {
+                  data:
+                    filtros.organization_id === "org-1" && filtros.revoked_at === null && membros.includes(String(filtros.user_id))
+                      ? { user_id: filtros.user_id }
+                      : null,
+                  error: null,
+                },
+        };
+        return q;
+      },
+    } as unknown as ActionCtx["admin"];
+  }
+  const comContato = (contact: Record<string, unknown> | undefined, admin = adminComMembros([DONO])) => ({
     ...ctx(),
+    admin,
     context: contact ? { contact } : {},
+  });
+
+  it("dono da carteira que saiu da equipe: tratado como contato sem dono (sem_dono), nada é gravado", async () => {
+    const r = await getAction("create_task")!.execute(
+      comContato({ id: "c-1", carteira_user_id: DONO }, adminComMembros([])),
+      CARTEIRA,
+    );
+    expect(r).toEqual({ type: "create_task", status: "skipped", detail: { reason: "sem_dono" } });
+    expect(criar).not.toHaveBeenCalled();
+  });
+
+  it("consulta de membro que não volta: failed membro_indeterminado, não 'sem dono'", async () => {
+    const r = await getAction("create_task")!.execute(
+      comContato({ id: "c-1", carteira_user_id: DONO }, adminComMembros([DONO], true)),
+      CARTEIRA,
+    );
+    expect(r).toEqual({ type: "create_task", status: "failed", error: "membro_indeterminado" });
+    expect(criar).not.toHaveBeenCalled();
   });
 
   it("usa a carteira do contato como responsável fixo, sem negócio", async () => {
