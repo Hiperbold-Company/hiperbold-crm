@@ -170,7 +170,8 @@ export function csvDosContatos(
  * O `FN` é o único campo obrigatório de um cartão de contato.
  */
 function valorDeCartao(valor: string | null | undefined): string {
-  return (valor ?? "").replace(/[\r\n]+/g, " ").trim();
+  // U+0085 (NEL), U+2028 e U+2029 também quebram linha em leitores de vCard.
+  return (valor ?? "").replace(/[\r\n\u0085\u2028\u2029]+/g, " ").trim();
 }
 
 /**

@@ -246,6 +246,18 @@ describe("o vCard é lível pelo reader do próprio produto (#2712)", () => {
   });
 });
 
+describe("separador de linha Unicode não parte o cartão", () => {
+  it("U+2028, U+2029 e U+0085 no nome e no e-mail viram espaço", () => {
+    const cartao = vcardDoContato({
+      name: "Ana\u2028Maria\u2029Souza\u0085Lima",
+      phone_number: "+5511999990000",
+      email: "ana\u2028@x.com",
+    })!;
+    expect(cartao).not.toMatch(/[\u0085\u2028\u2029]/);
+    expect(cartao).toContain("FN:Ana Maria Souza Lima");
+  });
+});
+
 describe("nome com separador de vCard chega inteiro à agenda (#5662)", () => {
   // `;` separa os componentes de `N` e `,` separa listas de valores: crus
   // dentro do nome, a agenda corta `Silva; Filhos` em `Silva` e lê
