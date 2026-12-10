@@ -6,7 +6,7 @@
  *
  * O fluxo de silêncio faz o trabalho dele: lembra quem parou de responder e,
  * sem resposta, marca o negócio como perdido. A conversa, porém, continuava
- * aberta e enchia a Fila e a aba Todas de contatos que já não podiam virar
+ * aberta e enchia a Fila de contatos que já não podiam virar
  * negócio. O contorno era manual: filtrar pela etiqueta, selecionar tudo,
  * Arquivar em lote, toda semana.
  *

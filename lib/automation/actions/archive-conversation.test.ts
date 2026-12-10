@@ -13,8 +13,9 @@
  *   2. ela arquiva a conversa do contato pelo caminho único (`fn_service_status`)
  *      e grava o rastro `conversation.archived` no `event_log`;
  *   3. depois de arquivada, a conversa sai da FILA (o comando vira `encerrada`);
- *   4. depois de arquivada, ela sai da aba TODAS — e continua em Arquivadas,
- *      de onde o botão Reabrir a devolve ao fluxo vivo (reversível).
+ *   4. a aba TODAS continua mostrando a arquivada (o recorte do porte foi
+ *      revertido); ela fica em Arquivadas, de onde o botão Reabrir a devolve ao
+ *      fluxo vivo (reversível).
  *
  * ⚠️ O vermelho deste arquivo, antes da correção, é o do PRIMEIRO import: o
  * módulo `archive-conversation` não existe. É a causa que a issue descreve —
@@ -35,7 +36,6 @@ import {
   comandoDaConversa,
 } from "@/lib/inbox/comando-da-conversa";
 import { tabToFilter } from "@/components/inbox/InboxLayout";
-import { listConversationsHandler } from "@/app/api/v1/conversations/_handler";
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const CONTATO = "22222222-2222-4222-8222-222222222222";
@@ -334,7 +334,7 @@ describe("archive_conversation — arquiva pelo caminho do botão", () => {
   });
 });
 
-describe("a conversa arquivada sai da Fila e da aba Todas (#5619)", () => {
+describe("a conversa arquivada sai da Fila e continua em Todas (#5619)", () => {
   it("na Fila, arquivada é 'encerrada' e não entra no conjunto da aba", async () => {
     const b = banco([CONVERSA_ABERTA]);
     await getAction("archive_conversation")!.execute(ctx(b.admin, CONTEXTO_DO_LEAD), {});
@@ -350,39 +350,10 @@ describe("a conversa arquivada sai da Fila e da aba Todas (#5619)", () => {
     expect(comandosDaFila()).not.toContain("encerrada");
   });
 
-  it("na aba Todas, o filtro esconde SÓ as arquivadas (Fechadas continua em Todas)", () => {
-    expect(tabToFilter("all")).toEqual({ exclude_archived: true });
-    // O filtro não é a lista de terminais: fechada continua aparecendo.
-    expect(JSON.stringify(tabToFilter("all"))).not.toContain("closed");
-  });
-
-  it("o handler aplica o filtro no BANCO (não filtra a página já truncada)", async () => {
-    const chamadas: Array<{ metodo: string; args: unknown[] }> = [];
-    const proxy: Record<string, unknown> = new Proxy(
-      {},
-      {
-        get(_t, prop) {
-          if (prop === "then") {
-            return (ok: (v: unknown) => unknown) => ok({ data: [], error: null });
-          }
-          return (...args: unknown[]) => {
-            chamadas.push({ metodo: String(prop), args });
-            return proxy;
-          };
-        },
-      },
-    );
-    const client = { from: () => proxy } as never;
-    await listConversationsHandler(
-      client,
-      { organization_id: ORG, requestId: "r", actor: { type: "user", id: "u" } } as never,
-      { limit: 50, exclude_archived: true } as never,
-    );
-    expect(
-      chamadas.some(
-        (c) => c.metodo === "neq" && c.args[0] === "status" && c.args[1] === "archived",
-      ),
-    ).toBe(true);
+  it("a aba Todas continua mostrando as arquivadas: arquivar tira só da Fila", () => {
+    // Decisão: o recorte de Todas do porte foi revertido. Todas é tudo, como antes;
+    // o que some é a Fila (a arquivada vira "encerrada", caso acima).
+    expect(tabToFilter("all")).toEqual({});
   });
 
   it("é reversível: reabrir pela mesma porta devolve a conversa ao fluxo vivo", async () => {
