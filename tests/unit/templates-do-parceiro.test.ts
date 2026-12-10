@@ -391,7 +391,9 @@ describe("subir a imagem e ver a prévia", () => {
     // sem ter olhado.
     const fonte = telaDoModelo();
     expect(fonte).toMatch(/\n\s*<PreviaDaDefinicao/);
-    expect(fonte).toMatch(/lg:grid-cols-\[1fr_20rem\]/);
+    // Ao lado só com largura real do PAINEL (container query): pela janela, o painel
+    // lateral de Gerenciar espremia o formulário a ~90 px.
+    expect(fonte).toMatch(/@3xl:grid-cols-\[1fr_20rem\]/);
   });
 
   it("a prévia AVISA da numeração com buraco", () => {

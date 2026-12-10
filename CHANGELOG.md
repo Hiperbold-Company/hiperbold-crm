@@ -8,6 +8,18 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.15.3] — 2026-12-10
+
+### Corrigido
+
+- **Editor de modelos da Meta e cabeçalho da ficha do contato cabem na tela** O editor de novo modelo em Conexões › Gerenciar › Templates da Meta ficava espremido no painel lateral, com nome, cabeçalho e exemplos de variável cortados e o botão de subir imagem por cima do cabeçalho. Agora o formulário ocupa a largura do painel, a prévia fica embaixo quando não há espaço ao lado, e o editor também cabe no celular. Na ficha do contato, o botão "Abrir conversa no Chat do CRM" não mostra mais a última mensagem, e o nome do contato não quebra mais letra por letra em telas médias. Não é preciso mudar nada para atualizar.
+
+## [2.15.2] — 2026-12-10
+
+### Corrigido
+
+- **Meu plano mostra o preço em dólar para empresa dos Estados Unidos** Empresas dos Estados Unidos, cobradas pela Stripe, viam no cartão "Plano atual" de Meu plano o preço do plano em reais. Agora o preço sai em dólar, no valor do plano em dólar, no ciclo contratado. Quando o plano não tem preço em dólar, o cartão não mostra preço em vez de mostrar o valor em reais. Não é preciso mudar nada para atualizar.
+
 ## [2.15.1] — 2026-12-09
 
 ### Corrigido
@@ -15364,7 +15376,9 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.3...HEAD
+[2.15.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.2...v2.15.3
+[2.15.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.1...v2.15.2
 [2.15.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.0...v2.15.1
 [2.15.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.14.1...v2.15.0
 [2.14.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.14.0...v2.14.1
