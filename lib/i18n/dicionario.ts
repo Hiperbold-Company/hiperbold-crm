@@ -3620,6 +3620,9 @@ export const DICIONARIO: Traducoes = {
   "Esta conexão oficial não tem token para gerenciar modelos. Reconecte o número.": {
     es: "Esta conexión oficial no tiene token para gestionar plantillas. Reconecta el número.",
   },
+  "A imagem do cabeçalho precisa ser enviada por esta tela.": {
+    es: "La imagen del encabezado debe enviarse desde esta pantalla.",
+  },
   "Arquivos SVG não são aceitos. O cabeçalho aceita imagem JPG ou PNG.": {
     es: "Los archivos SVG no se aceptan. El encabezado acepta imagen JPG o PNG.",
   },

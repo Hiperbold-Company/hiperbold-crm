@@ -494,6 +494,7 @@
   "A gravação demorou mais que o esperado e nada foi salvo. Tente de novo.": "Saving took longer than expected and nothing was saved. Try again.",
   "A hora final precisa ser maior que a inicial.": "The end time must be later than the start time.",
   "A imagem do cabeçalho passa do limite de 5 MB da Meta.": "The header image exceeds Meta's 5 MB limit.",
+  "A imagem do cabeçalho precisa ser enviada por esta tela.": "The header image must be uploaded from this screen.",
   "A imagem precisa ser JPG ou PNG.": "The image must be JPG or PNG.",
   "A imagem precisa ter até 5 MB.": "The image must be under 5 MB.",
   "A importação manual fica disponível quando a recuperação da queda terminar.": "Manual import becomes available when the outage recovery finishes.",

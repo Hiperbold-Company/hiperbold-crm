@@ -203,8 +203,11 @@ export function montarComponents(input: {
   const midia = input.cabecalho?.midiaUrl?.trim();
   const tituloTexto = input.cabecalho?.texto?.trim();
   if (midia) {
-    // `header_handle` é o campo do contrato para mídia, e pede URL PÚBLICA —
-    // a plataforma baixa o arquivo na revisão. Link autenticado é recusado.
+    // `header_handle` é o campo do contrato para mídia. Aqui vai o link
+    // assinado do NOSSO storage; no canal oficial direto o servidor troca esse
+    // link pelo handle da Resumable Upload API antes de criar o modelo
+    // (`lib/channels/meta/cabecalho-para-handle.ts`) — a Meta não baixa link
+    // nesse campo. O canal de parceiro envia o link como está.
     components.push({
       type: "HEADER",
       format: "IMAGE",

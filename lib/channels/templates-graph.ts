@@ -83,6 +83,17 @@ export interface FonteDosModelos {
    * `graph_partner_template` / `meta_template`.
    */
   rotulo: string;
+  /**
+   * Ajusta os `components` antes de criar ou editar — opcional, e só quem
+   * precisa declara. O canal oficial direto usa para trocar o link da imagem do
+   * cabeçalho pelo handle da Resumable Upload API, que é o que a plataforma
+   * aceita em `header_handle`. Sem o gancho, os componentes seguem como vieram.
+   */
+  prepararComponentes?: (
+    c: CredencialDosModelos,
+    escopo: Escopo,
+    components: unknown[],
+  ) => Promise<unknown[]>;
 }
 
 const CAMPOS_DA_LISTA =
@@ -102,11 +113,11 @@ function toNeutral(t: RawTemplate | null): ChannelTemplate {
   };
 }
 
-async function lerJson(res: Response): Promise<RawTemplate | null> {
+export async function lerJson(res: Response): Promise<RawTemplate | null> {
   return (await res.json().catch(() => null)) as RawTemplate | null;
 }
 
-function erroDaGraph(
+export function erroDaGraph(
   rotulo: string,
   res: Response,
   json: RawTemplate | null,
@@ -126,7 +137,15 @@ function erroDaGraph(
  * partir de outra organização.
  */
 export function operacoesDeModelos(fonte: FonteDosModelos): ChannelTemplateOps {
-  const { base, credencial, rotulo } = fonte;
+  const { base, credencial, rotulo, prepararComponentes } = fonte;
+
+  async function componentesParaEnviar(
+    c: CredencialDosModelos,
+    escopo: Escopo,
+    components: unknown[],
+  ): Promise<unknown[]> {
+    return prepararComponentes ? prepararComponentes(c, escopo, components) : components;
+  }
 
   function mesmaOrigem(url: string, baseDaFonte: string): boolean {
     try {
@@ -246,11 +265,12 @@ export function operacoesDeModelos(fonte: FonteDosModelos): ChannelTemplateOps {
 
     async create({ organizationId, sessionRef, draft }): Promise<ChannelTemplate> {
       const c = await credencial({ organizationId, sessionRef });
+      const components = await componentesParaEnviar(c, { organizationId, sessionRef }, draft.components);
       return postar(c, `/${encodeURIComponent(c.wabaId)}/message_templates`, {
         name: draft.name,
         language: draft.language,
         category: draft.category,
-        components: draft.components,
+        components,
         ...(draft.parameterFormat ? { parameter_format: draft.parameterFormat } : {}),
       });
     },
@@ -266,9 +286,12 @@ export function operacoesDeModelos(fonte: FonteDosModelos): ChannelTemplateOps {
     async update({ organizationId, sessionRef, name, language, patch }): Promise<ChannelTemplate> {
       const c = await credencial({ organizationId, sessionRef });
       const id = await idDaVariante(c, name, language);
+      const components = patch.components
+        ? await componentesParaEnviar(c, { organizationId, sessionRef }, patch.components)
+        : undefined;
       const editado = await postar(c, `/${encodeURIComponent(id)}`, {
         ...(patch.category ? { category: patch.category } : {}),
-        ...(patch.components ? { components: patch.components } : {}),
+        ...(components ? { components } : {}),
       });
       // O nó devolve `id/name/category` sem o idioma — ele identifica a variante
       // e não muda —, então ele vem de quem chamou e o escolheu na tela.
