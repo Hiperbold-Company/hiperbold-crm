@@ -7,7 +7,7 @@ import {
 import { problemasDoMapa } from "@/lib/campanhas/modelo";
 import { slotKey } from "@/lib/channels/meta/build-components";
 import { deriveTemplateContract } from "@/lib/channels/meta/template-contract";
-import { criarCampanhaSchema } from "@/lib/campanhas/schemas";
+import { criarCampanhaSchema, editarCampanhaSchema, previaSchema } from "@/lib/campanhas/schemas";
 import type { ModeloParaCampanha } from "@/hooks/campanhas/useCampanhas";
 
 /**
@@ -165,5 +165,19 @@ describe("criarCampanhaSchema aceita o aviso de imagem a seguir", () => {
 
   it("recusa `imagem_a_seguir` que não seja booleano", () => {
     expect(criarCampanhaSchema.safeParse({ ...BASE, imagem_a_seguir: "sim" }).success).toBe(false);
+  });
+});
+
+describe("edição e prévia também aceitam o aviso", () => {
+  it("editarCampanhaSchema guarda `imagem_a_seguir`", () => {
+    const r = editarCampanhaSchema.safeParse({ imagem_a_seguir: true });
+    expect(r.success).toBe(true);
+    expect((r.data as { imagem_a_seguir?: boolean }).imagem_a_seguir).toBe(true);
+  });
+
+  it("previaSchema guarda `imagem_a_seguir` (a contagem aplica a imagem por subir)", () => {
+    const r = previaSchema.safeParse({ audience_filter: { com_alguma_tag: ["vip"] }, imagem_a_seguir: true });
+    expect(r.success, JSON.stringify(r.error?.flatten())).toBe(true);
+    expect((r.data as { imagem_a_seguir?: boolean }).imagem_a_seguir).toBe(true);
   });
 });

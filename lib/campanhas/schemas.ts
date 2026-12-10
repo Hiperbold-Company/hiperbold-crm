@@ -187,6 +187,8 @@ export const previaSchema = z.object({
       variables: variaveisDaCampanhaSchema.default({}),
     })
     .optional(),
+  /** A campanha tem imagem, salva ou ainda por subir: o cabeçalho de imagem sai dela. Só conta. */
+  ...imagemASeguir,
 });
 
 export const criarTemplateSchema = z.object({

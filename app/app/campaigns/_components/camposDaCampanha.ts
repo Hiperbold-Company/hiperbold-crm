@@ -303,7 +303,7 @@ export function problemasDaCampanha(c: CamposDaCampanha, ctx: ContextoDaCampanha
  * preenchido pela imagem da campanha fica assim quando a pessoa tinha
  * escolhido "Texto fixo" antes de subir a imagem).
  */
-function variaveisParaEnviar(v: Record<string, FonteDaCampanha>): Record<string, FonteDaCampanha> {
+export function variaveisParaEnviar(v: Record<string, FonteDaCampanha>): Record<string, FonteDaCampanha> {
   return Object.fromEntries(Object.entries(v).filter(([, f]) => !(f.kind === "fixed" && f.value.trim() === "")));
 }
 
