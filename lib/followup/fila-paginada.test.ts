@@ -5,6 +5,7 @@ import {
   compararNaFila,
   cortarPagina,
   janelaPorFonte,
+  paginaLimitada,
   posicaoDoStatus,
   type ChaveDaFila,
 } from "./fila-paginada";
@@ -94,6 +95,15 @@ describe("janelaPorFonte", () => {
     // O teto não pode depender da página pedida: senão a última página leria
     // mais que a primeira e a ordem mudaria de uma para outra.
     expect(janelaPorFonte("status", 900, 20)).toBe(TETO_DE_CHAVES_POR_FONTE);
+  });
+});
+
+describe("paginaLimitada", () => {
+  it("limita a página à última que existe, e nunca abaixo de 1", () => {
+    expect(paginaLimitada(1_000_000_000, 45, 20)).toBe(3);
+    expect(paginaLimitada(2, 45, 20)).toBe(2);
+    expect(paginaLimitada(0, 45, 20)).toBe(1);
+    expect(paginaLimitada(5, 0, 20)).toBe(1);
   });
 });
 

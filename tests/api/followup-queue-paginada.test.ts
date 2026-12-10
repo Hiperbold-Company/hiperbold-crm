@@ -305,6 +305,35 @@ describe("GET /api/v1/ai/followups/queue?page= — páginas numeradas", () => {
     expect(corpo.data.map((r) => r.id)).toEqual(["e1", "e5", "e3", "p1"]);
   });
 
+  it("page gigante é limitada à última página ANTES da janela: a leitura não passa do total", async () => {
+    const linhas = Array.from({ length: 5020 }, (_, i) =>
+      enrollment(`e${String(i).padStart(5, "0")}`, "active", 1),
+    );
+    const banco = bancoFalso({ followup_enrollments: linhas });
+    const faixas: Array<[number, number]> = [];
+    const espiao = {
+      from(tabela: string) {
+        const consulta = banco.from(tabela);
+        const range = consulta.range.bind(consulta);
+        consulta.range = (de: number, ate: number) => {
+          if (tabela === "followup_enrollments") faixas.push([de, ate]);
+          return range(de, ate);
+        };
+        return consulta;
+      },
+    };
+    vi.mocked(createClient).mockResolvedValue(
+      espiao as unknown as Awaited<ReturnType<typeof createClient>>,
+    );
+
+    const { corpo } = await chamar("page=1000000000&limit=20");
+
+    expect(corpo.meta.page).toBe(251);
+    expect(corpo.data[0]?.id).toBe("e05000");
+    // A janela é a da página 251 (5020 linhas), não a de 10^9 × 20.
+    expect(Math.max(...faixas.map(([, ate]) => ate))).toBe(5019);
+  });
+
   it("página além do fim devolve a última", async () => {
     const { corpo } = await chamar("page=99&limit=3");
     expect(corpo.meta.page).toBe(3);

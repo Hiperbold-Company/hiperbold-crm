@@ -134,6 +134,17 @@ export const TETO_DE_CHAVES_POR_FONTE = 20_000;
  * "k-way merge" do modo cursor). Pelas outras ordens não há atalho: lê-se tudo,
  * até o teto acima — abaixo dele a ordem continua sendo a da fila inteira.
  */
+/**
+ * A página pedida, limitada à última que existe para `total` linhas.
+ *
+ * Vem ANTES da janela: `page=1000000` não pode virar uma janela de milhões. Por
+ * fonte, limitar pelo total DAQUELA fonte nunca perde linha: quando o limite
+ * morde, a janela (`última × tamanho`) já cobre a fonte inteira.
+ */
+export function paginaLimitada(pagina: number, total: number, tamanho: number): number {
+  return Math.min(Math.max(1, pagina), Math.max(1, Math.ceil(total / tamanho)));
+}
+
 export function janelaPorFonte(ordem: OrdemDaFila, pagina: number, tamanho: number): number {
   if (ordem === "next_fire_at") return pagina * tamanho;
   return TETO_DE_CHAVES_POR_FONTE;
@@ -163,7 +174,7 @@ export function cortarPagina(
   tamanho: number,
 ): PaginaDaFila {
   const totalDePaginas = Math.max(1, Math.ceil(total / tamanho));
-  const pagina = Math.min(Math.max(1, paginaPedida), totalDePaginas);
+  const pagina = paginaLimitada(paginaPedida, total, tamanho);
   const todas = fontes.flatMap((f) => f.chaves).sort(compararNaFila(ordem, dir));
   // Com a ordem parcial (fila acima do teto de leitura), a página pedida pode
   // passar do que foi lido: devolve a última página que existe no recorte, não

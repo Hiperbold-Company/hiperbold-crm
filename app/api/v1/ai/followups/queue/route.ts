@@ -47,6 +47,7 @@ import {
   STATUS_EM_ANDAMENTO,
   cortarPagina,
   janelaPorFonte,
+  paginaLimitada,
   type ChaveDaFila,
   type DirecaoDaOrdem,
   type OrdemDaFila,
@@ -359,15 +360,22 @@ async function lerChavesEmFatias<T>(
     error: { message: string } | null;
     count?: number | null;
   }>,
-  janela: number,
+  /** A janela em função do total da fonte — só é conhecida depois da 1ª fatia. */
+  janelaPara: (total: number) => number,
+  /** A janela antes do total: decide só o tamanho da 1ª fatia. */
+  janelaInicial: number,
 ): Promise<{ ok: true; linhas: T[]; total: number } | { ok: false; message: string }> {
   const linhas: T[] = [];
   let total = 0;
+  let janela = janelaInicial;
   for (let de = 0; de < janela; de += FATIA_DO_POSTGREST) {
     const ate = Math.min(de + FATIA_DO_POSTGREST, janela) - 1;
     const { data, error, count } = await montar(de, ate, de === 0);
     if (error) return { ok: false, message: error.message };
-    if (de === 0) total = count ?? 0;
+    if (de === 0) {
+      total = count ?? 0;
+      janela = janelaPara(total);
+    }
     const lote = (data ?? []) as T[];
     linhas.push(...lote);
     if (lote.length < ate - de + 1 || linhas.length >= total) break;
@@ -600,7 +608,11 @@ async function paginaDaFila(p: {
   requestId: string;
 }): Promise<Response> {
   const { supabase, organizationId, filtros, ordem, direcao, tamanho, requestId } = p;
-  const janela = janelaPorFonte(ordem, p.pagina, tamanho);
+  // A página é limitada à última ANTES da janela: `page` gigante não vira uma
+  // janela gigante. O total de cada fonte chega com a 1ª fatia (`count`).
+  const janelaInicial = janelaPorFonte(ordem, p.pagina, tamanho);
+  const janelaPara = (totalDaFonte: number) =>
+    janelaPorFonte(ordem, paginaLimitada(p.pagina, totalDaFonte, tamanho), tamanho);
   // Pela data, o banco entrega já na direção pedida; nas outras ordens, a leitura
   // vai pela data ascendente antes de ordenar todas as chaves em memória.
   const ascendente = ordem === "next_fire_at" ? direcao === "asc" : true;
@@ -625,7 +637,8 @@ async function paginaDaFila(p: {
             .range(de, ate),
           filtros,
         ),
-      janela,
+      janelaPara,
+      janelaInicial,
     ),
     p.skipPromises
       ? Promise.resolve({ ok: true as const, linhas: [], total: 0 })
@@ -652,7 +665,8 @@ async function paginaDaFila(p: {
                 .range(de, ate),
               filtros,
             ),
-          janela,
+          janelaPara,
+          janelaInicial,
         ),
   ]);
   if (!enrollRes.ok) return falhaInterna("internal_error", enrollRes.message, { requestId });
