@@ -3658,6 +3658,9 @@
 }
 [data-redesign="ligado"] [data-rd-contatos="ficha-cabecalho"] {
   gap: 16px;
+  /* Quebra a linha para o "Abrir conversa" (flex-basis 100%, abaixo) descer de
+     fato: sem o wrap ele dividia a faixa e espremia o nome ("Escalaç / ão"). */
+  flex-wrap: wrap;
 }
 [data-redesign="ligado"] [data-rd-contatos="titulo"] {
   font-size: 26px;
