@@ -13,10 +13,13 @@
  *      direta em SQL — inclusive o dia mais recente, o que o corte apagava.
  *   2. "Turnos do agente" são jobs distintos com chamada `agent_turn`, e o custo
  *      do turno inclui as outras chamadas do mesmo job.
- *   3. Isolamento: a função é `security invoker`, então a pessoa da organização A
- *      que pede a B recebe ZERO — e o controle como dono do schema mostra que B
- *      tem dados, para o zero não ser um banco vazio passando por isolamento.
- *   4. `anon` não executa; `authenticated` executa (é quem a rota usa).
+ *   3. Isolamento: desde a migration 1250 `authenticated` não lê `llm_calls.cost_cents`
+ *      (o dólar não chega à organização), e a rota chama a função pelo
+ *      `service_role` com a organização da SESSÃO em `p_org`. Então `p_org` é a
+ *      barreira: pedir A não soma nada de B, e pedir B devolve os dados de B
+ *      (controle: o zero de A não é banco vazio). A pessoa de A que chama a função
+ *      com a própria sessão é recusada pelo banco — não recebe número nenhum.
+ *   4. `anon` não executa.
  */
 import { randomUUID } from "node:crypto";
 
@@ -59,13 +62,29 @@ function ultimaLinha(saida: string): string {
   return saida.split("\n").filter(Boolean).at(-1) ?? "";
 }
 
-function usoComo(papel: "authenticated" | "dono", org: string, purpose: string | null = null): Uso {
+function chamadaDoUso(papel: "authenticated" | "service_role" | "dono", org: string, purpose: string | null): string {
   const chamada = `select public.fn_uso_de_ia('${org}', '${DESDE}', '${ATE}', null, ${purpose ? `'${purpose}'` : "null"})::text;`;
   const prefixo =
     papel === "authenticated"
       ? `set role authenticated; select set_config('request.jwt.claims', '{"sub":"${USUARIO_A}","role":"authenticated"}', false);`
-      : "";
-  return JSON.parse(ultimaLinha(sql(`${prefixo}\n${chamada}`))) as Uso;
+      : papel === "service_role"
+        ? "set role service_role;"
+        : "";
+  return `${prefixo}\n${chamada}`;
+}
+
+/** `service_role` é o papel da rota (`/api/v1/ai/usage`, migration 1250). */
+function usoComo(papel: "service_role" | "dono", org: string, purpose: string | null = null): Uso {
+  return JSON.parse(ultimaLinha(sql(chamadaDoUso(papel, org, purpose)))) as Uso;
+}
+
+function recusadoComo(papel: "authenticated", org: string): string {
+  try {
+    sql(chamadaDoUso(papel, org, null));
+    return "";
+  } catch (err) {
+    return String((err as Error).message);
+  }
 }
 
 beforeAll(() => {
@@ -127,7 +146,7 @@ afterAll(() => {
 
 describe("fn_uso_de_ia soma tudo — mais de 1000 linhas por fonte", () => {
   it("o total bate com a soma direta em SQL, chamada a chamada", () => {
-    const uso = usoComo("authenticated", ORG_A);
+    const uso = usoComo("service_role", ORG_A);
     const [chamadas, custo, input, cacheRead, p50, p95] = ultimaLinha(
       sql(`select count(*), sum(cost_cents), sum(input_tokens), sum(cache_read_tokens),
                   percentile_disc(0.5) within group (order by latency_ms),
@@ -145,7 +164,7 @@ describe("fn_uso_de_ia soma tudo — mais de 1000 linhas por fonte", () => {
   });
 
   it("o dia mais recente está lá, e os dias somam o total", () => {
-    const uso = usoComo("authenticated", ORG_A);
+    const uso = usoComo("service_role", ORG_A);
     expect(uso.dias.map((d) => d.dia)).toEqual(["2026-08-01", "2026-08-02", "2026-08-03"]);
     expect(uso.dias.reduce((s, d) => s + d.chamadas, 0)).toBe(CHAMADAS_A);
     const recente = ultimaLinha(
@@ -155,13 +174,13 @@ describe("fn_uso_de_ia soma tudo — mais de 1000 linhas por fonte", () => {
   });
 
   it("inbounds e passagens para uma pessoa não cortam em 1000", () => {
-    const uso = usoComo("authenticated", ORG_A);
+    const uso = usoComo("service_role", ORG_A);
     expect(Object.values(uso.inbounds).reduce((s, n) => s + n, 0)).toBe(INBOUNDS_A);
     expect(Object.values(uso.handoffs).reduce((s, n) => s + n, 0)).toBe(HANDOFFS_A);
   });
 
   it("turno = job distinto com agent_turn, e o custo inclui as outras chamadas do job", () => {
-    const uso = usoComo("authenticated", ORG_A);
+    const uso = usoComo("service_role", ORG_A);
     expect(uso.totais.turnos).toBe(3);
     expect(uso.totais.custo_dos_turnos_cents).toBe(6 * 10 + 4);
     const porPurpose = Object.fromEntries(uso.purposes.map((p) => [p.purpose, p.chamadas]));
@@ -169,30 +188,29 @@ describe("fn_uso_de_ia soma tudo — mais de 1000 linhas por fonte", () => {
   });
 
   it("o filtro por purpose continua valendo", () => {
-    const uso = usoComo("authenticated", ORG_A, "agent_turn");
+    const uso = usoComo("service_role", ORG_A, "agent_turn");
     expect(uso.totais.chamadas).toBe(6);
     expect(uso.purposes.map((p) => p.purpose)).toEqual(["agent_turn"]);
   });
 });
 
 describe("fn_uso_de_ia não atravessa organização", () => {
-  it("a pessoa de A que pede B recebe zero — e B tem dados", () => {
-    const deFora = usoComo("authenticated", ORG_B);
-    expect(deFora.totais.chamadas).toBe(0);
-    expect(deFora.totais.custo_cents).toBe(0);
-    expect(deFora.dias).toEqual([]);
-
-    const controle = usoComo("dono", ORG_B);
-    expect(controle.totais.chamadas).toBe(5);
+  it("p_org é a barreira: pedir A não soma B, e pedir B devolve os dados de B", () => {
+    const deA = usoComo("service_role", ORG_A);
+    const deB = usoComo("service_role", ORG_B);
+    expect(deB.totais.chamadas).toBe(5);
+    expect(deA.totais.chamadas).toBe(CHAMADAS_A);
   });
 
-  it("anon não executa; authenticated executa", () => {
-    const [anon, autenticado] = ultimaLinha(
-      sql(`select has_function_privilege('anon', '${ASSINATURA}', 'execute'),
-                  has_function_privilege('authenticated', '${ASSINATURA}', 'execute');`),
-    ).split("|");
+  it("a pessoa de A, com a própria sessão, é recusada: o dólar não chega à organização (1250)", () => {
+    for (const org of [ORG_A, ORG_B]) {
+      expect(recusadoComo("authenticated", org)).toMatch(/permission denied/);
+    }
+  });
+
+  it("anon não executa", () => {
+    const anon = ultimaLinha(sql(`select has_function_privilege('anon', '${ASSINATURA}', 'execute');`));
     expect(anon).toBe("f");
-    expect(autenticado).toBe("t");
   });
 });
 
