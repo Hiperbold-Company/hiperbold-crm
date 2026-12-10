@@ -141,7 +141,8 @@ it("mostra a parte do agente dentro dos ganhos do atendente, nunca acima do tota
   await waitFor(() => expect(screen.getAllByText("Com agente de IA").length).toBeGreaterThan(0));
 
   // A linha da Ana: 4 ganhos no total, 3 deles com o agente de IA na conversa.
-  const linhaDaAna = screen.getByText("Ana").closest("tr");
+  // A Ana é quem está logada (currentUserId): a tela escreve "Ana (você)".
+  const linhaDaAna = screen.getByText(/^Ana( \(você\))?$/).closest("tr");
   expect(linhaDaAna).toBeTruthy();
   const celula = (rotulo: string) =>
     linhaDaAna?.querySelector(`[data-rotulo="${rotulo}"]`)?.textContent ?? null;
@@ -192,7 +193,7 @@ it("na visão do atendente (sem canCompare), «Sua performance» é só a linha 
   montarPainel(false);
 
   await waitFor(() => expect(screen.getByText("Sua performance")).toBeTruthy());
-  const linhaDaAna = screen.getByText("Ana").closest("tr");
+  const linhaDaAna = screen.getByText(/^Ana( \(você\))?$/).closest("tr");
   expect(linhaDaAna?.querySelector('[data-rotulo="Ganhos"]')?.textContent).toContain("4");
   expect(screen.queryByTestId("linha-sem-atendente")).toBeNull();
   expect(screen.queryByText("Sem atendente")).toBeNull();
