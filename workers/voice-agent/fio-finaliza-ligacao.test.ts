@@ -67,7 +67,8 @@ vi.mock("./audioSocketBridge", () => ({
         modelo: "gpt-realtime",
         uso: {
           respostas: 1, entrada: 250, saida: 80,
-          entradaAudio: 200, entradaTexto: 50, entradaCache: 0, saidaAudio: 70, saidaTexto: 10,
+          entradaAudio: 200, entradaTexto: 50, entradaCache: 0, entradaCacheAudio: 0, entradaCacheTexto: 0,
+          saidaAudio: 70, saidaTexto: 10,
         },
         erro: null,
       };
@@ -83,7 +84,7 @@ beforeEach(() => {
 });
 
 describe("finalizeAudioSocketCall grava o uso da ligação", () => {
-  it("o fim da ligação grava UMA linha em llm_calls, com os tokens e custo nulo", async () => {
+  it("o fim da ligação grava UMA linha em llm_calls, com os tokens e o custo pela tarifa de realtime", async () => {
     const socket = new EventEmitter() as EventEmitter & { end: () => void };
     socket.end = vi.fn();
     await handleAudioSocketConnection(socket as never, "uuid-1", Buffer.alloc(0));
@@ -97,7 +98,10 @@ describe("finalizeAudioSocketCall grava o uso da ligação", () => {
       model: "gpt-realtime",
       input_tokens: 250,
       output_tokens: 80,
-      cost_cents: null,
     });
+    // gpt-realtime (US$/milhão): áudio 200×32 + texto 50×4 na entrada, áudio 70×64 + texto 10×16
+    // na saída = US$ 0,01124 = 1,124 centavo. Modelo da tabela: custo real, sem estimado.
+    expect(fakes.registradas[0]!.cost_cents).toBeCloseTo(1.124, 6);
+    expect(fakes.registradas[0]).not.toHaveProperty("custo_estimado_cents");
   });
 });
