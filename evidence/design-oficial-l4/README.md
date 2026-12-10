@@ -21,3 +21,9 @@ Conferido em 10/12/2026 na prévia (crm-dev), v2 claro e escuro, em 1440, 1024 e
 - Progresso e erros da importação em lotes: só aparecem durante uma importação real.
 - ⌘K com palavras em campos diferentes: é regra de busca, não de visual. "etiqueta contato" volta
   "Nada encontrado", enquanto as abas seguem contando o total de destinos ("Todas (55)").
+
+## Capturas complementares
+
+- [`v2-atendimento-carteira-dark-375.png`](v2-atendimento-carteira-dark-375.png)
+- [`v2-ficha-dark-375.png`](v2-ficha-dark-375.png)
+- [`v2-lote-agenda-dark-375.png`](v2-lote-agenda-dark-375.png)

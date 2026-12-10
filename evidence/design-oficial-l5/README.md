@@ -32,3 +32,11 @@ Conferido em 10/12/2026 na prévia (crm-dev), visual antigo (claro) e v2 (claro 
   no período, então a tabela não aparece. A aba abre sem estouro nos dois temas.
 - Proxy padrão da empresa na prévia: a prévia roda sem o WAHA configurado, por isso a seção não aparece
   (é o comportamento pedido). Coberto pelo teste.
+
+## Capturas complementares
+
+- [`l5-convite-wa-v2-dark-375.png`](l5-convite-wa-v2-dark-375.png)
+- [`l5-convite-wa-v2-light-1440.png`](l5-convite-wa-v2-light-1440.png)
+- [`l5fix-gerenciar-v2-light-1024.png`](l5fix-gerenciar-v2-light-1024.png)
+- [`l5fix-proxy-numero-v2-dark-375.png`](l5fix-proxy-numero-v2-dark-375.png)
+- [`l5fix-proxy-numero-v2-light-1440.png`](l5fix-proxy-numero-v2-light-1440.png)
