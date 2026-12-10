@@ -41,7 +41,6 @@ import {
   type MotivoDoAviso,
 } from "@/lib/channels/canal-mudo";
 import { estadoDoAgente } from "@/lib/ai/agents/no-ar";
-import { REDES_COM_TESTADOR_SOCIAL } from "@/lib/ai/elegibilidade/pre-go-live";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { autorizaCron } from "@/lib/auth/cron-auth";
@@ -62,12 +61,12 @@ const CORPO_DO_AVISO =
 type CanalLido = CanalParaAvaliar;
 
 /**
- * Rede social (Instagram, Facebook…) autoriza CONTAS de teste, não números
- * (`ai_test_social_identities`). A lista de redes é a mesma do pré-go-live.
+ * No oficial, rede social (Instagram, Facebook…) autoriza CONTAS de teste. Neste
+ * CRM o pré-go-live só conhece números de teste e não há `social_platform` no
+ * canal, então todo canal avaliado aqui é de número: a frase fala de números.
  */
-function ehCanalSocial(canal: CanalLido | undefined): boolean {
-  const rede = canal?.metadata?.["social_platform"];
-  return typeof rede === "string" && REDES_COM_TESTADOR_SOCIAL.includes(rede);
+function ehCanalSocial(_canal: CanalLido | undefined): boolean {
+  return false;
 }
 
 /**
