@@ -196,7 +196,10 @@ export default async function PlanoEUsoPage() {
     // que parou e do que continua.
     estadoDaAssinatura(admin, activeOrg.orgId, logger),
     // Preço do plano atual (cartão do redesign); nunca lança, falha = sem preço.
-    precoDoPlanoContratado(admin, activeOrg.orgId, logger),
+    // Empresa cobrada pela Stripe (EUA) vê o preço do plano em dólar; as demais, em reais.
+    provedorParaATela(admin, activeOrg.orgId).then((provedorDoPreco) =>
+      precoDoPlanoContratado(admin, activeOrg.orgId, logger, provedorDoPreco === "stripe" ? "USD" : "BRL"),
+    ),
   ]);
 
   const leituraFalhou = usoResultado.leituraFalhou || planoResultado.leituraFalhou;
@@ -355,7 +358,7 @@ export default async function PlanoEUsoPage() {
               precoContratado
                 ? `${(precoContratado.centavos / 100).toLocaleString(tagDoIdioma, {
                     style: "currency",
-                    currency: "BRL",
+                    currency: precoContratado.moeda ?? "BRL",
                   })} ${
                     precoContratado.periodo === "mes"
                       ? t("por mês")
