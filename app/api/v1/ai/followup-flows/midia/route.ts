@@ -119,8 +119,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     );
   }
 
-  const idDoArquivo = randomUUID();
-  const caminho = caminhoDaMidiaDoPasso(orgId, idDoArquivo, extensao);
+  const arquivoId = randomUUID();
+  const caminho = caminhoDaMidiaDoPasso(orgId, arquivoId, extensao);
   if (!caminho) {
     return fail("validation_failed", t("O arquivo precisa ter uma extensão conhecida."), 422, {
       requestId,
@@ -184,7 +184,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     actorUserId: authz.user.id,
     organizationId: orgId,
     resourceType: "followup_flow_media",
-    resourceId: idDoArquivo,
+    resourceId: arquivoId,
     requestId,
     metadata: { storage_path: caminho, media_mime: tipo.mime, media_size_bytes: escolhido.size },
   });
