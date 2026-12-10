@@ -391,6 +391,13 @@ const schema = z.object({
   // da OpenAI da organização — assim como `TRANSCRIPTION_MODEL`. Leitura
   // tolerante em `idiomasDaTranscricao` (grafia errada não derruba o worker).
   TRANSCRIPTION_LANGUAGES: z.string().optional().default(""),
+  // Modelo que transcreve pela OPENROUTER_API_KEY da instalação. Vazio =
+  // `microsoft/mai-transcribe-2`, em `/audio/transcriptions`
+  // (`MODELO_DE_TRANSCRICAO_OPENROUTER_PADRAO` na escada); um modelo de conversa
+  // com áudio (ex.: `google/gemini-2.5-flash-lite`) vai por `/chat/completions`. Só vale quando
+  // TRANSCRIPTION_MODEL e TRANSCRIPTION_BASE_URL estão vazios: quem configurou
+  // a transcrição explicitamente continua no caminho que escolheu.
+  TRANSCRIPTION_OPENROUTER_MODEL: z.string().optional().default(""),
   // Endereço da API do Jev (TypeSafe AI). Vazio é ausente: vale
   // https://api.typesafe.ai. Existe para o dublê do e2e — a CHAVE nunca vem
   // daqui, é por organização (BYOK). Quem lê é `baseDaApiDoJev()`, em

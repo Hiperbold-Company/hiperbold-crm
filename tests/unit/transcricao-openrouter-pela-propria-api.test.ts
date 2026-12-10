@@ -10,6 +10,11 @@
  * `failed`. O contorno dele, provado: o OpenRouter tem serviço de
  * transcrição próprio, OpenAI-compatível, na MESMA chave.
  *
+ * Desde 09/12/2026 o modelo é o `microsoft/mai-transcribe-2` (o
+ * `openai/whisper-large-v3` saiu do catálogo da OpenRouter), no mesmo
+ * `/audio/transcriptions`, agora com corpo JSON (`input_audio` + `language`) —
+ * nunca pelo `generateText`, que recusa `audio/ogg`.
+ *
  * O primeiro caso é a prova VERMELHA sem o conserto: `audio/ogg` com
  * provedor OpenRouter chegando ao degrau errado (`modelo_da_organizacao` +
  * `generateText`). Os demais são CONTROLES: os degraus de antes não mudam de
@@ -85,7 +90,10 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
       chamadas.push({ url: String(input), init });
-      return new Response(JSON.stringify({ text: "bom dia" }), {
+      const corpo = String(input).endsWith("/chat/completions")
+        ? { choices: [{ message: { content: "bom dia" } }] }
+        : { text: "bom dia" };
+      return new Response(JSON.stringify(corpo), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
@@ -114,7 +122,7 @@ const CONVERSA_OPENROUTER = {
   modelId: "google/gemini-2.5-flash",
 } as const;
 
-describe("#3382 — o áudio audio/ogg com conversa OpenRouter vai para /audio/transcriptions do próprio OpenRouter", () => {
+describe("#3382 — o áudio audio/ogg com conversa OpenRouter é ouvido pela própria OpenRouter", () => {
   it("e NUNCA pelo modelo de conversa: sem o conserto, o degrau errado é este", async () => {
     transcricaoDoEnv.apiKey = ""; transcricaoDoEnv.baseUrl = "";
     transcricaoDoEnv.model = "";
@@ -135,10 +143,10 @@ describe("#3382 — o áudio audio/ogg com conversa OpenRouter vai para /audio/t
     expect(decisao.motivo).toMatch(/OpenRouter/);
 
     // A tela anuncia o degrau que RODA (#2190): o provedor da conversa e o
-    // modelo de transcrição deles — não `whisper-1`, que não existe lá.
+    // modelo que ouve o áudio lá — não `whisper-1`, que não existe lá.
     expect(decisao.anuncio).toEqual({
       provider: "openrouter",
-      modelId: "openai/whisper-large-v3",
+      modelId: "microsoft/mai-transcribe-2",
     });
 
     const texto = await decisao.transcriber!.transcribe(Buffer.from("ogg"), "audio/ogg");
@@ -153,11 +161,15 @@ describe("#3382 — o áudio audio/ogg com conversa OpenRouter vai para /audio/t
     expect(new URL(url).pathname).toBe("/api/v1/audio/transcriptions");
     expect(init.method).toBe("POST");
     expect((init.headers as Record<string, string>).Authorization).toBe(BEARER + " " + CHAVE_ORG);
-    const form = init.body as FormData;
-    expect(form.get("model")).toBe("openai/whisper-large-v3");
+    const corpo = JSON.parse(String(init.body)) as {
+      model: string;
+      language?: string;
+      input_audio: { format: string };
+    };
+    expect(corpo.model).toBe("microsoft/mai-transcribe-2");
     // O idioma do `.env` chega ao serviço, como chega nos degraus 1 e 2.
-    expect(form.get("language")).toBe("pt");
-    expect((form.get("file") as File).name).toBe("audio.ogg");
+    expect(corpo.language).toBe("pt");
+    expect(corpo.input_audio.format).toBe("ogg");
   });
 });
 

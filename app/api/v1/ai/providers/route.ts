@@ -272,6 +272,12 @@ export async function GET(): Promise<Response> {
       (process.env.OPENAI_API_KEY ?? "").trim() !== ""
         ? "chave-existente"
         : null,
+    // Degrau 2b, com o mesmo critério do worker: só a OPENAI_API_KEY da
+    // instalação (sem credencial OpenAI validada da organização) cede a vez à
+    // OPENROUTER_API_KEY da instalação.
+    chaveOpenaiEhDaInstalacao: () => !credenciais.some((c) => c.provider === "openai" && c.validated_at),
+    openrouterDaInstalacao: async () =>
+      (process.env.OPENROUTER_API_KEY ?? "").trim() !== "" ? "chave-existente" : null,
     // Degrau 0: o mesmo critério do worker — binding ligado no Scribe E chave
     // do ElevenLabs existente. Sem a chave, a tela anuncia o degrau seguinte,
     // que é o que o worker de fato roda.

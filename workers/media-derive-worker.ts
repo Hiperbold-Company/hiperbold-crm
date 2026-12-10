@@ -619,6 +619,10 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
           ? { provider: conversa.provider, apiKey: conversa.apiKey, modelId: conversa.defaultModel }
           : null,
       chaveOpenai,
+      // Degrau 2b: só a OPENAI_API_KEY da instalação cede a vez à OpenRouter da
+      // instalação; a credencial OpenAI da organização segue no degrau 2.
+      chaveOpenaiEhDaInstalacao: () => origemDaChaveOpenai === "chave_da_instalacao",
+      openrouterDaInstalacao: async () => (process.env.OPENROUTER_API_KEY ?? "").trim() || null,
       // Degrau 0: o Scribe que a organização escolheu no painel. Binding
       // apontando para ElevenLabs sem chave utilizável NÃO derruba a derivação —
       // a escada segue para o degrau seguinte e o log diz por quê, a mesma
@@ -726,6 +730,8 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     const origemDaChaveDaTranscricao: OrigemDaChaveLlm | null =
       decisao.origem === "servico_da_instalacao"
         ? "chave_da_instalacao" // TRANSCRIPTION_API_KEY é do .env da instalação (D-057)
+        : decisao.origem === "openrouter_da_instalacao"
+          ? "chave_da_instalacao" // OPENROUTER_API_KEY da instalação: desconta da carteira por minuto
         : decisao.origem === "padrao_openai_compativel"
           ? (origemDaChaveOpenai as OrigemDaChaveLlm | null)
           : decisao.origem === "elevenlabs_escolhido"
@@ -1315,13 +1321,43 @@ function buildDeriveDeps(
       return servico.transcribe(audio, mime);
     },
   });
+  // Degrau 2b: a reserva (whisper-1 com a OPENAI_API_KEY da instalação) só
+  // entra quando a OpenRouter LANÇA — transcrição vazia é resposta, não falha
+  // (o whisper alucina em áudio sem fala). Cada lado grava a própria linha em
+  // `llm_calls`: a falha da OpenRouter e o sucesso do whisper, com o modelo e o
+  // custo de quem respondeu.
+  const reserva = decisao.reserva;
+  const comReserva = (principal: TranscriptionProvider): TranscriptionProvider => {
+    if (!reserva) return principal;
+    const daReserva = comCustoRegistrado(reserva.transcriber, {
+      admin,
+      orgId,
+      provider: reserva.anuncio.provider,
+      model: reserva.anuncio.modelId ?? "desconhecido",
+      origem: reserva.origem,
+      origemDaChave: "chave_da_instalacao",
+    });
+    return {
+      transcribe: async (audio, mime) => {
+        try {
+          return await principal.transcribe(audio, mime);
+        } catch (err) {
+          logger.warn("[media-derive] a OpenRouter falhou ao transcrever; usando a reserva (whisper-1)", {
+            organization_id: orgId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          return daReserva.transcribe(audio, mime);
+        }
+      },
+    };
+  };
   const transcriber: DeriveDeps["transcriber"] = !decisao.transcriber
     ? semTranscricao
     : decisao.origem === "servico_da_instalacao"
       ? transcriberDeServico(comCusto(decisao.transcriber))
       : decisao.origem === "modelo_da_organizacao"
         ? transcriberDoModelo(comCusto(decisao.transcriber))
-        : comCusto(decisao.transcriber);
+        : comReserva(comCusto(decisao.transcriber));
   return {
     transcriber,
     describeImage,
