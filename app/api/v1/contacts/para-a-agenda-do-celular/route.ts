@@ -50,6 +50,7 @@ import {
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { exigirPermissao } from "@/lib/permissoes/servidor";
+import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -101,13 +102,19 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("contacts")
-    .select(COLUNAS)
-    .in("id", corpo.data.ids)
-    .eq("organization_id", authz.org.orgId)
-    .eq("kind", "person")
-    .is("is_merged_into", null);
+  // Em LOTES de 100 (`buscaEmLotes`): 500 uuids num `.in()` só passam do teto de
+  // URL do Kong e do header `Content-Location` que o PostgREST devolve — a
+  // consulta falharia como "fetch failed" justamente na seleção grande. Os
+  // filtros de organização, tipo e fusão vão em CADA lote.
+  const { data, error } = await buscaEmLotes(corpo.data.ids, (lote) =>
+    supabase
+      .from("contacts")
+      .select(COLUNAS)
+      .in("id", lote)
+      .eq("organization_id", authz.org.orgId)
+      .eq("kind", "person")
+      .is("is_merged_into", null),
+  );
 
   if (error) {
     return fail(
@@ -121,7 +128,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   // A ORDEM é a da seleção, não a que o PostgREST devolveu: o arquivo é lido
   // de cima para baixo por quem importa, e a tela mostra os contatos na ordem
   // em que a pessoa os marcou.
-  const porId = new Map((data as Array<ContatoParaAAgenda & { id: string }>).map((c) => [c.id, c]));
+  const porId = new Map((data as unknown as Array<ContatoParaAAgenda & { id: string }>).map((c) => [c.id, c]));
   const selecionados = corpo.data.ids
     .map((id) => porId.get(id))
     .filter((c): c is ContatoParaAAgenda & { id: string } => Boolean(c));

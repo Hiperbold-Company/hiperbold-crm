@@ -58,7 +58,8 @@ const pessoa = (n: number, extra: Linha = {}): Linha => ({
   ...extra,
 });
 
-const LINHAS: Linha[] = [
+let LINHAS: Linha[] = [];
+const LINHAS_PADRAO: Linha[] = [
   pessoa(1),
   pessoa(2, { organization_id: OUTRA_ORG, name: "De Outra Empresa" }),
   pessoa(3, { is_anonymized: true, name: "Cliente Anonimizado #1", phone_number: null }),
@@ -66,6 +67,9 @@ const LINHAS: Linha[] = [
   pessoa(5, { is_merged_into: id(1), name: "Lápide da Fusão" }),
   pessoa(6),
 ];
+
+/** Tamanho de cada `.in()` que a rota mandou ao banco. */
+const tamanhosDoIn: number[] = [];
 
 /** Query builder que filtra `LINHAS` pelos filtros encadeados. */
 function tabela() {
@@ -75,7 +79,9 @@ function tabela() {
     select: () => q,
     eq: (col: string, v: unknown) => (filtros.push((l) => l[col] === v), q),
     is: (col: string, v: unknown) => (filtros.push((l) => l[col] === v), q),
-    in: (col: string, vs: unknown[]) => (filtros.push((l) => vs.includes(l[col])), q),
+    in: (col: string, vs: unknown[]) => (
+      tamanhosDoIn.push(vs.length), filtros.push((l) => vs.includes(l[col])), q
+    ),
     maybeSingle: async () => ({ data: linhas()[0] ?? null, error: null }),
     then: (ok: (r: { data: Linha[]; error: null }) => unknown) => ok({ data: linhas(), error: null }),
   };
@@ -102,6 +108,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   deps.papel.atual = "manager";
   deps.permissoes.atual = null;
+  LINHAS = LINHAS_PADRAO;
+  tamanhosDoIn.length = 0;
   deps.support.mockResolvedValue(null);
   deps.from.mockImplementation(() => tabela());
 });
@@ -177,6 +185,16 @@ describe("POST do lote", () => {
   it("seleção só de outra organização devolve 404", async () => {
     expect((await lote([id(2)])).status).toBe(404);
     expect(deps.audit).not.toHaveBeenCalled();
+  });
+
+  it("500 selecionados vão ao banco em lotes de no máximo 100 ids, e todos viram cartão", async () => {
+    LINHAS = Array.from({ length: 500 }, (_, i) => pessoa(2000 + i));
+    const ids = LINHAS.map((l) => l.id as string);
+    const res = await lote(ids);
+    expect(res.status).toBe(200);
+    expect(cartoes(await res.text())).toBe(500);
+    expect(tamanhosDoIn.length).toBe(5);
+    expect(Math.max(...tamanhosDoIn)).toBeLessThanOrEqual(100);
   });
 
   it("501 ids devolvem 422 sem tocar no banco", async () => {
