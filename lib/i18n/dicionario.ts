@@ -2988,6 +2988,9 @@ export const DICIONARIO: Traducoes = {
   "Buscar cliente": { es: "Buscar cliente" },
   "Quem será atendido": { es: "Quién será atendido" },
   "Compromisso pessoal, sem cliente": { es: "Cita personal, sin cliente" },
+  "Este é um serviço: a reserva precisa de um cliente salvo. Escolha na lista ou crie o contato — um nome digitado e não salvo não conta.": {
+    es: "Este es un servicio: la reserva necesita un cliente guardado. Elígelo en la lista o crea el contacto — un nombre escrito y no guardado no cuenta.",
+  },
   "Conversa vinculada (opcional)": { es: "Conversación vinculada (opcional)" },
   "Sem conversa vinculada": { es: "Sin conversación vinculada" },
   "Não foi possível carregar os vínculos. Tente novamente.": {
@@ -14398,6 +14401,12 @@ export const DICIONARIO: Traducoes = {
   "(você)": { es: "(tú)" },
   "Nenhuma etapa configurada.": { es: "Ninguna etapa configurada." },
   "Performance por atendente": { es: "Rendimiento por asesor" },
+  // #4918 — o ganho do agente de IA no desempenho.
+  "Performance por agente de IA": { es: "Rendimiento por agente de IA" },
+  "Com agente de IA": { es: "Con agente de IA" },
+  "Negócios em que o agente de IA é o dono no fechamento. Ganhos em que ele trabalhou a conversa de um atendente aparecem em «Com agente de IA», na tabela acima.": {
+    es: "Negocios en los que el agente de IA es el dueño al cierre. Los ganados en los que trabajó la conversación de un asesor aparecen en «Con agente de IA», en la tabla de arriba.",
+  },
   "Sua performance": { es: "Tu rendimiento" },
   "Sem atividade no período (ganhos/perdidos, conversas ou respostas).": {
     es: "Sin actividad en el período (ganados/perdidos, conversaciones o respuestas).",
@@ -31047,9 +31056,56 @@ export const DICIONARIO: Traducoes = {
   "Intervalo entre mensagens: de {de} a {ate} minutos": {
     es: "Intervalo entre mensajes: de {de} a {ate} minutos",
   },
+  "Você foi convidado para a {organizacao} como {papel} no {marca}.": {
+    es: "Te invitaron a {organizacao} como {papel} en {marca}.",
+  },
   "Intervalo mínimo, em minutos": {
     es: "Intervalo mínimo, en minutos",
   },
+  // #4916 — proxy de saída por número e padrão por empresa.
+  "Proxy salvo. Vale na próxima reconexão deste número.": { es: "Proxy guardado. Se aplica en la próxima reconexión de este número." },
+  "Proxy do número salvo e aplicado.": { es: "Proxy del número guardado y aplicado." },
+  "Não foi possível salvar o proxy deste número.": { es: "No fue posible guardar el proxy de este número." },
+  "Proxy próprio removido. Vale na próxima reconexão deste número.": { es: "Proxy propio eliminado. Se aplica en la próxima reconexión de este número." },
+  "Proxy próprio removido.": { es: "Proxy propio eliminado." },
+  "Não foi possível remover o proxy deste número.": { es: "No fue posible eliminar el proxy de este número." },
+  "Este número usa o proxy próprio.": { es: "Este número usa el proxy propio." },
+  "Sem proxy próprio: este número usa o padrão da empresa.": { es: "Sin proxy propio: este número usa el predeterminado de la empresa." },
+  "Sem proxy configurado: este número sai pelo IP público desta instalação.": { es: "Sin proxy configurado: este número sale por la IP pública de esta instalación." },
+  "Proxy de saída": { es: "Proxy de salida" },
+  "senha guardada": { es: "contraseña guardada" },
+  "Não foi possível ler o proxy deste número.": { es: "No fue posible leer el proxy de este número." },
+  "Usuário (opcional)": { es: "Usuario (opcional)" },
+  "Senha (opcional)": { es: "Contraseña (opcional)" },
+  "Reconectar agora para aplicar. A conexão fica alguns segundos fora do ar.": { es: "Reconectar ahora para aplicar. La conexión queda unos segundos fuera de línea." },
+  "Salvar proxy": { es: "Guardar proxy" },
+  "Remover proxy próprio": { es: "Eliminar proxy propio" },
+  "Testar proxy": { es: "Probar proxy" },
+  "Saída medida pelo proxy.": { es: "Salida medida por el proxy." },
+  "Saída medida:": { es: "Salida medida:" },
+  "cidade não identificada": { es: "ciudad no identificada" },
+  "Saída ainda não medida. Use \"Testar proxy\".": { es: "Salida aún no medida. Use \"Probar proxy\"." },
+  "A verificação da saída não foi concluída.": { es: "La verificación de la salida no se completó." },
+  "Este número não tem proxy de saída configurado, nem próprio nem padrão da empresa.": { es: "Este número no tiene proxy de salida configurado, ni propio ni predeterminado de la empresa." },
+  "Só é possível testar proxy http ou https.": { es: "Solo es posible probar proxy http o https." },
+  "Não foi possível medir a saída: a instalação não alcançou o serviço de eco de IP.": { es: "No fue posible medir la salida: la instalación no alcanzó el servicio de eco de IP." },
+  "O proxy não respondeu.": { es: "El proxy no respondió." },
+  "O proxy recusou a credencial.": { es: "El proxy rechazó la credencial." },
+  "O proxy respondeu algo que não é um endereço de saída.": { es: "El proxy respondió algo que no es una dirección de salida." },
+  "O tráfego não saiu pelo proxy: o IP observado é o desta instalação.": { es: "El tráfico no salió por el proxy: la IP observada es la de esta instalación." },
+  "O proxy de saída configurado para este número não pôde ser usado. Confira o endereço em Conexões.": { es: "El proxy de salida configurado para este número no se pudo usar. Revise la dirección en Conexiones." },
+  "Salvar sem marcar a caixa não derruba o número: a troca vale na próxima reconexão.": { es: "Guardar sin marcar la casilla no desconecta el número: el cambio se aplica en la próxima reconexión." },
+  "O proxy vale para as mensagens do WhatsApp. As ligações saem por outro caminho e não mudam.": { es: "El proxy aplica a los mensajes de WhatsApp. Las llamadas salen por otro camino y no cambian." },
+  "Proxy padrão da empresa salvo. Vale para conexões novas e na próxima reconexão de cada número.": { es: "Proxy predeterminado de la empresa guardado. Aplica a conexiones nuevas y en la próxima reconexión de cada número." },
+  "Não foi possível salvar o proxy padrão.": { es: "No fue posible guardar el proxy predeterminado." },
+  "Proxy padrão removido. Os números sem proxy próprio voltam a sair pelo IP desta instalação.": { es: "Proxy predeterminado eliminado. Los números sin proxy propio vuelven a salir por la IP de esta instalación." },
+  "Não foi possível remover o proxy padrão.": { es: "No fue posible eliminar el proxy predeterminado." },
+  "Proxy padrão da empresa": { es: "Proxy predeterminado de la empresa" },
+  "Usado pelos números que não têm proxy próprio. Sem ele, cada número conectado por QR sai pelo IP público desta instalação. Salvar aqui não reinicia nenhuma conexão: vale para números novos e na próxima reconexão de cada número.": { es: "Lo usan los números que no tienen proxy propio. Sin él, cada número conectado por QR sale por la IP pública de esta instalación. Guardar aquí no reinicia ninguna conexión: aplica a números nuevos y en la próxima reconexión de cada número." },
+  "Em uso:": { es: "En uso:" },
+  "Nenhum proxy padrão configurado.": { es: "Ningún proxy predeterminado configurado." },
+  "Use host:porta, http://host:porta, https://host:porta ou socks5://host:porta.": { es: "Usa host:puerto, http://host:puerto, https://host:puerto o socks5://host:puerto." },
+  "Salvar proxy padrão": { es: "Guardar proxy predeterminado" },
   "Intervalo máximo, em minutos": {
     es: "Intervalo máximo, en minutos",
   },
@@ -31721,6 +31777,79 @@ export const DICIONARIO: Traducoes = {
   "order_by e order_dir exigem page.": { es: "order_by y order_dir requieren page." },
   "Status — em andamento primeiro": { es: "Estado — en curso primero" },
   "Status — encerrados primeiro": { es: "Estado — finalizados primero" },
+
+  // ─── Convite de equipe pelo WhatsApp (#5714, lib/team/convite-por-whatsapp.ts) ───
+  "convite para entrar na equipe": { es: "invitación para unirte al equipo" },
+  "Abrir o convite": { es: "Abrir la invitación" },
+  "O link é pessoal e só vale para o e-mail que recebeu o convite. Se você não esperava esta mensagem, ignore.":
+    {
+      es: "El enlace es personal y solo sirve para el correo que recibió la invitación. Si no la esperabas, ignora este mensaje.",
+    },
+  "Este convite já foi aceito. A pessoa já é membro da equipe.": {
+    es: "Esta invitación ya fue aceptada. La persona ya es miembro del equipo.",
+  },
+  "Este convite foi revogado. Envie um novo convite.": {
+    es: "Esta invitación fue revocada. Envía una nueva invitación.",
+  },
+  "Este convite expirou e o link não abre mais. Reenvie o convite e mande de novo.": {
+    es: "Esta invitación caducó y el enlace ya no abre. Reenvía la invitación y mándala otra vez.",
+  },
+  "O endereço desta instalação não abre fora da rede. Configure o domínio público para mandar o link.":
+    {
+      es: "La dirección de esta instalación no abre fuera de la red. Configura el dominio público para enviar el enlace.",
+    },
+  "A conexão escolhida foi arquivada. Escolha outro número.": {
+    es: "La conexión elegida fue archivada. Elige otro número.",
+  },
+  "A conexão escolhida está pausada. Reative o número ou escolha outro.": {
+    es: "La conexión elegida está en pausa. Reactiva el número o elige otro.",
+  },
+  "O WhatsApp desta conexão está desconectado. Reconecte o número e tente de novo.": {
+    es: "El WhatsApp de esta conexión está desconectado. Reconecta el número e inténtalo de nuevo.",
+  },
+  "Esta conexão só envia modelo aprovado e o convite é texto livre. Escolha um número por QR.": {
+    es: "Esta conexión solo envía plantilla aprobada y la invitación es texto libre. Elige un número por QR.",
+  },
+  "Este número já mandou o máximo de mensagens do dia. Tente amanhã.": {
+    es: "Este número ya envió el máximo de mensajes del día. Inténtalo mañana.",
+  },
+  "O número acabou de mandar outra mensagem. Tente de novo em alguns segundos.": {
+    es: "El número acaba de enviar otro mensaje. Inténtalo de nuevo en unos segundos.",
+  },
+  "Este telefone não é um WhatsApp válido. Confira o número com o código do país.": {
+    es: "Este teléfono no es un WhatsApp válido. Revisa el número con el código del país.",
+  },
+  "Este telefone é de um número conectado da sua conta. Escolha o celular da pessoa.": {
+    es: "Este teléfono es de un número conectado de tu cuenta. Elige el celular de la persona.",
+  },
+  "O WhatsApp não aceitou a mensagem agora. Tente de novo em instantes.": {
+    es: "WhatsApp no aceptó el mensaje ahora. Inténtalo de nuevo en un momento.",
+  },
+  "Não foi possível falar com o serviço de WhatsApp desta instalação. Tente de novo.": {
+    es: "No fue posible comunicarse con el servicio de WhatsApp de esta instalación. Inténtalo de nuevo.",
+  },
+  "Convite inválido.": { es: "Invitación inválida." },
+  "Convite não encontrado.": { es: "Invitación no encontrada." },
+  "Convite enviado pelo WhatsApp.": { es: "Invitación enviada por WhatsApp." },
+  "Você já mandou três convites nesta hora. Espere um pouco antes do próximo.": {
+    es: "Ya enviaste tres invitaciones en esta hora. Espera un poco antes de la próxima.",
+  },
+  "Enviar pelo WhatsApp": { es: "Enviar por WhatsApp" },
+  "Enviar convite pelo WhatsApp": { es: "Enviar invitación por WhatsApp" },
+  "vai receber o link do convite numa mensagem de WhatsApp.": {
+    es: "recibirá el enlace de la invitación en un mensaje de WhatsApp.",
+  },
+  "Telefone do convidado": { es: "Teléfono del invitado" },
+  "Nenhum número de WhatsApp conectado. Conecte um número em Conexões.": {
+    es: "Ningún número de WhatsApp conectado. Conecta un número en Conexiones.",
+  },
+  "Não foi possível enviar.": { es: "No fue posible enviar." },
+  "Este envio ficou tempo demais na fila e foi encerrado. Tente de novo.": {
+    es: "Este envío quedó demasiado tiempo en la fila y se cerró. Inténtalo de nuevo.",
+  },
+  "O titular deste convite pediu para ser esquecido. Gere um convite novo.": {
+    es: "El titular de esta invitación pidió ser olvidado. Genera una nueva invitación.",
+  },
 };
 
 /**

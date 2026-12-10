@@ -93,4 +93,15 @@ describe("buscarFeedDaUrl — a guarda de saída", () => {
     const r = await buscarFeedDaUrl("https://revenda.example/feed.json", { rede: r0 });
     expect(r).toEqual({ ok: true, texto: '[{"id":"SKU-1"}]' });
   });
+
+  it("feed XML (Google Merchant / Yampi) é aceito, mas página HTML continua recusada", async () => {
+    const xml = '<?xml version="1.0"?><rss><channel><item><g:id>1</g:id></item></channel></rss>';
+    const okXml = await buscarFeedDaUrl("https://revenda.example/merchant.xml", {
+      rede: rede([() => new Response(xml, { status: 200 })]),
+    });
+    expect(okXml).toEqual({ ok: true, texto: xml });
+
+    const erroHtml = await buscarFeedDaUrl("https://revenda.example/merchant.xml");
+    expect(erroHtml).toEqual({ ok: false, motivo: "a origem respondeu uma página HTML, não um feed" });
+  });
 });

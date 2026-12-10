@@ -51,4 +51,9 @@ describe("a última leitura na tela", () => {
     expect(tela.ultimaLeitura).toBeNull();
     expect(tela.ultimaLeituraRelativa).toBeNull();
   });
+
+  it("preserva formato xml na tela", () => {
+    const tela = fonteDoFeedNaTela({ ...LINHA, formato: "xml" }, { podeVerUrl: true, formatarData });
+    expect(tela.formato).toBe("xml");
+  });
 });
