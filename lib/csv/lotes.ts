@@ -269,3 +269,14 @@ export async function enviarEmLotes<R>(
   }
   return { resultados };
 }
+
+/**
+ * O nome de UM lote no histórico de importações: o da planilha original e, quando
+ * ela foi dividida, "(lote N de M)". Sem o nome original (não deveria acontecer),
+ * `undefined` — a rota fica com o do `File`.
+ */
+export function nomeDoLote(original: string | null | undefined, indice: number, total: number): string | undefined {
+  const nome = (original ?? "").trim();
+  if (!nome) return undefined;
+  return total > 1 ? `${nome} (lote ${indice + 1} de ${total})` : nome;
+}

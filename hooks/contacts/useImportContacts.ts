@@ -24,9 +24,15 @@ export interface ImportContactsResult {
   errors: Array<{ linha: number; motivo: string }>;
 }
 
-export async function enviarLoteDeContatos(texto: string): Promise<ImportContactsResult> {
+/**
+ * `nomeDoArquivo`: o nome que o histórico de importações mostra (o da planilha
+ * original, com "(lote N de M)" — `nomeDoLote`). O `File` continua "lote.csv",
+ * que é o que ele é; o nome da pessoa viaja no campo `filename`.
+ */
+export async function enviarLoteDeContatos(texto: string, nomeDoArquivo?: string): Promise<ImportContactsResult> {
   const form = new FormData();
   form.append("file", new File([texto], "lote.csv", { type: "text/csv" }));
+  if (nomeDoArquivo) form.append("filename", nomeDoArquivo);
   // Fetch cru não passa pelo `apiClient`, que carimba a organização da aba:
   // carimbamos aqui. Uma importação longa atravessa uma troca de organização
   // feita em outra aba, e o lote seguinte deve ser recusado (409), não gravado

@@ -6,6 +6,7 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { hashCpf } from "@/lib/contacts/cpf";
 import { cifrarCpfDoContato, gravarCpfDoContatoPorUsuario } from "@/lib/contacts/cpf-do-contato";
+import { abrirLoteDeContatos } from "@/lib/contacts/lote-de-importacao";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import type { PerfilDoPais } from "@/lib/legal/perfil-do-pais";
 import { PERFIS_DO_PAIS } from "@/lib/legal/perfil-do-pais";
@@ -561,5 +562,33 @@ describe("POST /api/v1/contacts/import — falha na checagem de duplicados", () 
     expect((await resposta.json()).error.code).toBe("unavailable");
     expect(db.tentativas).toHaveLength(0);
     expect(db.rpc).not.toHaveBeenCalledWith("emit_event", expect.anything());
+  });
+});
+
+describe("POST /api/v1/contacts/import — o histórico leva o nome da planilha, não o do lote", () => {
+  async function importarComo(filename: string | null) {
+    banco();
+    const form = new FormData();
+    form.set("file", new File([["nome,telefone,email", `Ana,${PHONE},`].join("\n")], "lote.csv", { type: "text/csv" }));
+    if (filename !== null) form.set("filename", filename);
+    const resposta = await POST(
+      new NextRequest("http://localhost/api/v1/contacts/import", { method: "POST", body: form }),
+    );
+    expect(resposta.status).toBe(200);
+    return vi.mocked(abrirLoteDeContatos).mock.calls.at(-1)?.[0]?.filename;
+  }
+
+  it("com `filename`, o histórico abre com o nome que o diálogo mandou", async () => {
+    expect(await importarComo("clientes-dezembro.csv (lote 2 de 40)")).toBe("clientes-dezembro.csv (lote 2 de 40)");
+  });
+
+  it("sem `filename` (ou em branco), fica o nome do arquivo enviado", async () => {
+    expect(await importarComo(null)).toBe("lote.csv");
+    expect(await importarComo("   ")).toBe("lote.csv");
+  });
+
+  it("quebra de linha e controle viram espaço, e o nome é cortado em 255", async () => {
+    expect(await importarComo("a\r\nb\u0000c")).toBe("a b c");
+    expect((await importarComo("x".repeat(400)))?.length).toBe(255);
   });
 });

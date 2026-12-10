@@ -23,6 +23,7 @@ import {
   falhaRecusada,
   linhaNaPlanilha,
   lerPlanilhaEmLotes,
+  nomeDoLote,
   type PlanilhaEmLotes,
 } from "@/lib/csv/lotes";
 
@@ -89,29 +90,35 @@ export function ImportContactsDialog({ open, onOpenChange }: Props) {
     setParada(null);
     cancelarRef.current = false;
     let acumulado = base;
-    const desfecho = await enviarEmLotes(alvo.lotes, (lote) => enviarLote(lote.texto), {
-      reenviarComSeguranca: false,
-      // Recusa da rota não grava nada que fique sem confirmação; só falha de rede/servidor.
-      aoFalhar: (_i, falha) => {
-        if (!falhaRecusada(falha)) setResultadoIncerto(true);
+    const desfecho = await enviarEmLotes(
+      alvo.lotes,
+      // O nome da planilha vai junto: sem ele o histórico de importações
+      // mostrava uma linha "lote.csv" por lote.
+      (lote, i) => enviarLote(lote.texto, nomeDoLote(file?.name, i, alvo.lotes.length)),
+      {
+        reenviarComSeguranca: false,
+        // Recusa da rota não grava nada que fique sem confirmação; só falha de rede/servidor.
+        aoFalhar: (_i, falha) => {
+          if (!falhaRecusada(falha)) setResultadoIncerto(true);
+        },
+        aPartirDe,
+        cancelado: () => cancelarRef.current,
+        aoConcluirLote: (i, r) => {
+          const lote = alvo.lotes[i]!;
+          acumulado = {
+            total_linhas: acumulado.total_linhas + r.total_linhas,
+            imported: acumulado.imported + r.imported,
+            skipped_duplicates: acumulado.skipped_duplicates + r.skipped_duplicates,
+            errors: [
+              ...acumulado.errors,
+              ...r.errors.map((e) => ({ linha: linhaNaPlanilha(lote, e.linha), motivo: e.motivo })),
+            ],
+          };
+          setResumo(acumulado);
+          setLotesFeitos(i + 1);
+        },
       },
-      aPartirDe,
-      cancelado: () => cancelarRef.current,
-      aoConcluirLote: (i, r) => {
-        const lote = alvo.lotes[i]!;
-        acumulado = {
-          total_linhas: acumulado.total_linhas + r.total_linhas,
-          imported: acumulado.imported + r.imported,
-          skipped_duplicates: acumulado.skipped_duplicates + r.skipped_duplicates,
-          errors: [
-            ...acumulado.errors,
-            ...r.errors.map((e) => ({ linha: linhaNaPlanilha(lote, e.linha), motivo: e.motivo })),
-          ],
-        };
-        setResumo(acumulado);
-        setLotesFeitos(i + 1);
-      },
-    });
+    );
     setEnviando(false);
     setResumo(acumulado);
     aoTerminar();

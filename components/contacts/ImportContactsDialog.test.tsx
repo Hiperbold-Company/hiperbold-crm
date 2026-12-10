@@ -78,6 +78,46 @@ describe("ImportContactsDialog — planilha em lotes", () => {
     }
   });
 
+  it("cada lote leva o nome da planilha com \"(lote N de M)\" para o histórico, não \"lote.csv\"", async () => {
+    const nomes: Array<FormDataEntryValue | null> = [];
+    fetchMock.mockImplementation(async (_url, init) => {
+      nomes.push((init!.body as FormData).get("filename"));
+      const dados = (await linhasDoLote(init)).length - 1;
+      return resposta({
+        data: { total_linhas: dados, imported: dados, skipped_duplicates: 0, errors: [] },
+      });
+    });
+
+    montar();
+    await userEvent.upload(screen.getByLabelText("Arquivo CSV"), planilha(1201));
+    await userEvent.click(screen.getByRole("button", { name: "Importar" }));
+
+    await waitFor(() => expect(screen.getByText("Concluir")).toBeInTheDocument());
+    expect(nomes).toEqual([
+      "contatos.csv (lote 1 de 3)",
+      "contatos.csv (lote 2 de 3)",
+      "contatos.csv (lote 3 de 3)",
+    ]);
+  });
+
+  it("planilha de um lote só leva o nome original, sem sufixo", async () => {
+    const nomes: Array<FormDataEntryValue | null> = [];
+    fetchMock.mockImplementation(async (_url, init) => {
+      nomes.push((init!.body as FormData).get("filename"));
+      const dados = (await linhasDoLote(init)).length - 1;
+      return resposta({
+        data: { total_linhas: dados, imported: dados, skipped_duplicates: 0, errors: [] },
+      });
+    });
+
+    montar();
+    await userEvent.upload(screen.getByLabelText("Arquivo CSV"), planilha(10));
+    await userEvent.click(screen.getByRole("button", { name: "Importar" }));
+
+    await waitFor(() => expect(screen.getByText("Concluir")).toBeInTheDocument());
+    expect(nomes).toEqual(["contatos.csv"]);
+  });
+
   it("1.201 linhas: três requisições de 500, 500 e 201, e o resumo soma as três", async () => {
     const tamanhos: number[] = [];
     fetchMock.mockImplementation(async (_url, init) => {
