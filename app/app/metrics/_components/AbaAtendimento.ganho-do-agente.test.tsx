@@ -57,6 +57,21 @@ function painelVazio() {
   };
 }
 
+/** O payload de `atendimento` (`fn_desempenho_atendimento`), vazio: a aba lê os cartões dele. */
+function atendimentoVazio() {
+  return {
+    data: {
+      janela: JANELA,
+      fuso: "America/Sao_Paulo",
+      cartoes: { atendimentos: 0, atendimentos_anterior: 0, finalizados: 0, em_aberto: 0, aguardando: 0 },
+      tempos: { primeira_resposta_seg: null, resposta_seg: null, respostas: 0 },
+      diario: [],
+      mapa_de_calor: [],
+      atendentes: [],
+    },
+  };
+}
+
 /** O payload de `attendants`, já com os campos da 9671. */
 function desempenho() {
   return {
@@ -114,6 +129,7 @@ beforeEach(() => {
   vi.mocked(apiClient.get).mockImplementation(async (path) => {
     const url = new URL(path, "http://localhost");
     if (url.pathname === "/api/v1/metrics/attendants") return desempenho() as never;
+    if (url.pathname === "/api/v1/metrics/atendimento") return atendimentoVazio() as never;
     return painelVazio() as never;
   });
 });
@@ -166,6 +182,7 @@ it("na visão do atendente (sem canCompare), «Sua performance» é só a linha 
   // como «sua performance».
   vi.mocked(apiClient.get).mockImplementation(async (path) => {
     const url = new URL(path, "http://localhost");
+    if (url.pathname === "/api/v1/metrics/atendimento") return atendimentoVazio() as never;
     if (url.pathname !== "/api/v1/metrics/attendants") return painelVazio() as never;
     const completo = desempenho();
     return {
