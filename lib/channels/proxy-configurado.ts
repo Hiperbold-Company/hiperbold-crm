@@ -35,6 +35,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ehChaveDeCifraAusente } from "@/lib/extensions/segredo-do-modulo";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { getWahaClient } from "@/lib/waha/client";
+import { atualizarSettingsDaOrganizacaoEmLote, type ParDoSetting } from "@/lib/organizations/atualizar-setting";
 import {
   lerProxyDaEmpresa,
   lerProxyDoCanal,
@@ -221,21 +222,23 @@ export async function salvarProxyPadraoDaEmpresa(
   const { data, error } = await db.from("organizations").select("settings").eq("id", organizationId).maybeSingle();
   if (error || !data) return null;
   const settings = { ...(((data as { settings?: Record<string, unknown> | null }).settings ?? {}) as Record<string, unknown>) };
+  // Grava só as chaves do proxy (D-132): regravar `settings` inteiro apagaria o
+  // que outro escritor salvou entre a leitura acima e esta gravação.
+  const pares: ParDoSetting[] = [];
   if (entrada) {
     const preparado = await prepararParaGravar(entrada, lerProxyDaEmpresa(settings));
     if ("erro" in preparado) return preparado;
     settings[SETTINGS_PROXY] = preparado.gravado;
+    pares.push({ caminho: [SETTINGS_PROXY], valor: preparado.gravado });
   } else if (SETTINGS_PROXY in settings) {
     delete settings[SETTINGS_PROXY];
     // Os números que herdavam o padrão tiram o proxy na próxima reconexão.
     settings[PROXY_REMOVIDO] = true;
+    pares.push({ caminho: [SETTINGS_PROXY], valor: null }, { caminho: [PROXY_REMOVIDO], valor: true });
   }
-  const { error: erroAoGravar } = await db
-    .from("organizations")
-    .update({ settings })
-    .eq("id", organizationId)
-    .select("id")
-    .maybeSingle();
-  if (erroAoGravar) return null;
+  if (pares.length > 0) {
+    const gravado = await atualizarSettingsDaOrganizacaoEmLote(db, organizationId, pares);
+    if (!gravado.ok) return null;
+  }
   return { proxy: proxyParaTela(lerProxyDaEmpresa(settings)) };
 }

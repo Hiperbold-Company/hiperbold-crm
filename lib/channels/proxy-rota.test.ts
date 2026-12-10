@@ -43,6 +43,18 @@ let cliente: ReturnType<typeof novoCliente>;
 /** Duas tabelas, o mesmo construtor encadeável — a rota lê `channel_sessions` e `organizations`. */
 function banco() {
   return {
+    // A gravação do padrão da empresa vai por chave (D-132): aplica os pares do lote.
+    rpc: async (nome: string, args: { p_org: string; p_pares: { caminho: string[]; valor: unknown }[] }) => {
+      if (nome !== "fn_atualizar_settings_da_organizacao_em_lote" || args.p_org !== org) return { data: 0, error: null };
+      const proximo = { ...settings };
+      for (const { caminho: [chave], valor } of args.p_pares) {
+        if (!chave) continue;
+        if (valor === null) delete proximo[chave];
+        else proximo[chave] = valor;
+      }
+      settings = proximo;
+      return { data: 1, error: null };
+    },
     from: (tabela: string) => {
       const filtros: Record<string, unknown> = {};
       const alvo = () => (tabela === "organizations" ? { id: org, settings } : linha);

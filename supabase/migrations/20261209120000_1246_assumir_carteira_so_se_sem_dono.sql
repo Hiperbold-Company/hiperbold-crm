@@ -9,6 +9,8 @@
 -- contato travada (`for update`): o segundo espera, vê o dono e não faz nada.
 -- A escrita continua sendo a porta única (`fn_definir_carteira_do_cliente`),
 -- com a régua de posse dela. Devolve o dono gravado, ou null quando não gravou.
+-- `search_path = pg_temp` (corpo todo qualificado): é o que o bloco da 1008 grava
+-- num `''`, então instalação e cadeia chegam à mesma função.
 create or replace function public.fn_assumir_carteira_vazia(
   p_org uuid,
   p_actor uuid,
@@ -17,7 +19,7 @@ create or replace function public.fn_assumir_carteira_vazia(
 returns uuid
 language plpgsql
 security definer
-set search_path = ''
+set search_path = pg_temp
 as $$
 declare
   v_dono uuid;
