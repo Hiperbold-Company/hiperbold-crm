@@ -12991,5 +12991,7 @@
   "Os contatos selecionados não têm nome nem telefone para salvar na agenda do celular.": "Seçilen kişilerin telefonun rehberine kaydedilecek adı veya telefonu yok.",
   "Não foi possível enviar o arquivo.": "Dosya gönderilemedi.",
   "Salvar na agenda do celular vai até {teto} contatos por vez. Selecione menos e repita.": "Telefonun rehberine kaydetme bir seferde en fazla {teto} kişiyle yapılır. Daha az seçip tekrarlayın.",
-  "Selecione pelo menos um contato para salvar na agenda do celular.": "Telefonun rehberine kaydetmek için en az bir kişi seçin."
+  "Selecione pelo menos um contato para salvar na agenda do celular.": "Telefonun rehberine kaydetmek için en az bir kişi seçin.",
+  "A exportação passou do limite e o arquivo saiu parcial. Use os filtros para exportar o restante em partes.": "Dışa aktarma sınırı aştı ve dosya eksik çıktı. Kalanını parça parça dışa aktarmak için filtreleri kullanın.",
+  "Não foi possível exportar os contatos.": "Kişiler dışa aktarılamadı."
 }

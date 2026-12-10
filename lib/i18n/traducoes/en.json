@@ -16537,5 +16537,7 @@
   "Os contatos selecionados não têm nome nem telefone para salvar na agenda do celular.": "The selected contacts have no name or phone number to save to the phone's address book.",
   "Não foi possível enviar o arquivo.": "Could not send the file.",
   "Salvar na agenda do celular vai até {teto} contatos por vez. Selecione menos e repita.": "Saving to the phone's address book goes up to {teto} contacts at a time. Select fewer and repeat.",
-  "Selecione pelo menos um contato para salvar na agenda do celular.": "Select at least one contact to save to the phone's address book."
+  "Selecione pelo menos um contato para salvar na agenda do celular.": "Select at least one contact to save to the phone's address book.",
+  "A exportação passou do limite e o arquivo saiu parcial. Use os filtros para exportar o restante em partes.": "The export went over the limit and the file is partial. Use the filters to export the rest in parts.",
+  "Não foi possível exportar os contatos.": "Could not export the contacts."
 }

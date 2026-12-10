@@ -12716,6 +12716,12 @@ export const DICIONARIO: Traducoes = {
   "Não foi possível enviar o arquivo.": {
     es: "No se pudo enviar el archivo.",
   },
+  "Não foi possível exportar os contatos.": {
+    es: "No se pudieron exportar los contactos.",
+  },
+  "A exportação passou do limite e o arquivo saiu parcial. Use os filtros para exportar o restante em partes.": {
+    es: "La exportación superó el límite y el archivo salió parcial. Usa los filtros para exportar el resto por partes.",
+  },
   // ── Juntar contatos duplicados ──────────────────────────────────────────
   Duplicados: { es: "Duplicados" },
   "Contatos duplicados": { es: "Contactos duplicados" },

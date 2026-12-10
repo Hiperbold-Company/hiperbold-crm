@@ -44,7 +44,8 @@ import { useActiveOrg, usePermission, useUser } from "@/hooks/auth/AuthProvider"
 import { roleAtLeast } from "@/lib/auth/types";
 import { FiltrosAvancadosDeContatos } from "@/components/contacts/FiltrosAvancadosDeContatos";
 import { ExcluirContatosEmLoteDialog } from "@/components/contacts/ExcluirContatosEmLoteDialog";
-import { baixarCsvDeContatos } from "@/lib/contacts/baixar-csv";
+import { baixarArquivoDoFiltro, baixarCsvDeContatos } from "@/lib/contacts/baixar-csv";
+import { FalhaNoDownload } from "@/lib/http/baixar-arquivo";
 import { ORIGENS_DE_CONTATO } from "@/lib/contacts/origens";
 import {
   filtrosFromParams,
@@ -396,11 +397,29 @@ export function ContactsListClient() {
         order_by: orderBy,
         order_dir: orderDir,
       });
-      // `Content-Disposition: attachment` na resposta faz o navegador baixar,
-      // não navegar — o mesmo gesto do "Exportar CSV" da tela de auditoria.
-      window.location.href = `/api/v1/contacts/export?${qs}`;
+      // Por `fetch`, para a tela LER o aviso de arquivo parcial
+      // (`X-Export-Truncado`) — navegar até a rota baixava, mas o aviso ficava
+      // só no sufixo do nome — e para a recusa virar toast, não JSON na tela.
+      void (async () => {
+        try {
+          const r = await baixarArquivoDoFiltro(qs, formato === "csv" ? "contatos.csv" : "contatos.vcf");
+          if (r.truncado) {
+            toast.warning(
+              t(
+                "A exportação passou do limite e o arquivo saiu parcial. Use os filtros para exportar o restante em partes.",
+              ),
+            );
+          }
+        } catch (err) {
+          toast.error(
+            err instanceof FalhaNoDownload && err.mensagemDoServidor
+              ? err.mensagemDoServidor
+              : t("Não foi possível exportar os contatos."),
+          );
+        }
+      })();
     },
-    [search, tags, tagMode, source, soPessoais, orderBy, orderDir],
+    [search, tags, tagMode, source, soPessoais, orderBy, orderDir, t],
   );
 
   /**

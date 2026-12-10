@@ -8153,5 +8153,7 @@
   "Os contatos selecionados não têm nome nem telefone para salvar na agenda do celular.": "所选联系人没有姓名或电话，无法保存到手机通讯录。",
   "Não foi possível enviar o arquivo.": "无法发送文件。",
   "Salvar na agenda do celular vai até {teto} contatos por vez. Selecione menos e repita.": "保存到手机通讯录每次最多 {teto} 个联系人。请少选一些后重复操作。",
-  "Selecione pelo menos um contato para salvar na agenda do celular.": "请至少选择一个联系人以保存到手机通讯录。"
+  "Selecione pelo menos um contato para salvar na agenda do celular.": "请至少选择一个联系人以保存到手机通讯录。",
+  "A exportação passou do limite e o arquivo saiu parcial. Use os filtros para exportar o restante em partes.": "导出超过了上限，文件只包含部分数据。请使用筛选条件分批导出其余部分。",
+  "Não foi possível exportar os contatos.": "无法导出联系人。"
 }
