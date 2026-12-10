@@ -13025,5 +13025,8 @@
   "Nenhum número de WhatsApp conectado. Conecte um número em Conexões.": "Bağlı WhatsApp numarası yok. Bağlantılar'dan bir numara bağlayın.",
   "Não foi possível enviar.": "Gönderilemedi.",
   "Este envio ficou tempo demais na fila e foi encerrado. Tente de novo.": "Bu gönderim kuyrukta çok uzun beklediği için kapatıldı. Tekrar deneyin.",
-  "O titular deste convite pediu para ser esquecido. Gere um convite novo.": "Bu davetin sahibi unutulmayı talep etti. Yeni bir davet oluşturun."
+  "O titular deste convite pediu para ser esquecido. Gere um convite novo.": "Bu davetin sahibi unutulmayı talep etti. Yeni bir davet oluşturun.",
+  "Performance por agente de IA": "Yapay zekâ ajanına göre performans",
+  "Com agente de IA": "Yapay zekâ ajanıyla",
+  "Negócios em que o agente de IA é o dono no fechamento. Ganhos em que ele trabalhou a conversa de um atendente aparecem em «Com agente de IA», na tabela acima.": "Kapanışta sahibi yapay zekâ ajanı olan fırsatlar. Ajanın bir temsilcinin görüşmesinde çalıştığı kazanımlar yukarıdaki tabloda «Yapay zekâ ajanıyla» altında görünür."
 }

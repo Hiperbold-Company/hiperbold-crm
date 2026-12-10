@@ -8187,5 +8187,8 @@
   "Nenhum número de WhatsApp conectado. Conecte um número em Conexões.": "没有已连接的 WhatsApp 号码。请在“连接”中连接号码。",
   "Não foi possível enviar.": "无法发送。",
   "Este envio ficou tempo demais na fila e foi encerrado. Tente de novo.": "此次发送在队列中等待过久，已被终止。请重试。",
-  "O titular deste convite pediu para ser esquecido. Gere um convite novo.": "此邀请的持有人已要求被遗忘。请生成新的邀请。"
+  "O titular deste convite pediu para ser esquecido. Gere um convite novo.": "此邀请的持有人已要求被遗忘。请生成新的邀请。",
+  "Performance por agente de IA": "按 AI 代理的表现",
+  "Com agente de IA": "有 AI 代理参与",
+  "Negócios em que o agente de IA é o dono no fechamento. Ganhos em que ele trabalhou a conversa de um atendente aparecem em «Com agente de IA», na tabela acima.": "成交时由 AI 代理担任负责人的商机。AI 代理参与了客服对话的成交，会显示在上表的“有 AI 代理参与”中。"
 }
