@@ -6,6 +6,7 @@ import {
   TETO_NOME_DE_SESSAO_WAHA, nomeDaSessaoCabeNoWaha, nomeDaSessaoNovo, podeRenomearSessaoDoWaha,
 } from "@/lib/channels/nome-da-sessao";
 import { lerGuardarHistorico } from "@/lib/channels/acervo-do-historico";
+import { resolverProxyDaConexao, semProxyNoMetadata } from "@/lib/channels/proxy-de-saida";
 import type { WahaClient } from "@/lib/waha/client";
 import { WahaSessionError } from "@/lib/waha/client";
 import { sincronizarRecebimentoDeGrupos } from "@/lib/grupos/sincronizar-filtro";
@@ -55,7 +56,9 @@ export async function connectWahaChannel(authDb: SupabaseClient, serviceDb: Supa
   const receipt = receiptSchema.parse(data);
   const channel = receipt.channel;
   if (!channel || channel.organization_id !== input.organizationId) throw new ChannelConnectionError("connection_reservation_missing", 410);
-  if (receipt.replay) return { channel, replay: true };
+  // A senha do proxy (#4916) é write-only: nem o replay nem a resposta da
+  // criação podem devolver o `metadata` com ela.
+  if (receipt.replay) return { channel: { ...channel, metadata: semProxyNoMetadata(channel.metadata) ?? undefined }, replay: true };
   if (!receipt.lease_token) throw new ChannelConnectionError("connection_lease_lost", 409);
   let created = false;
   async function finish(status: string, reason?: string) {
@@ -95,19 +98,29 @@ export async function connectWahaChannel(authDb: SupabaseClient, serviceDb: Supa
     }
   }
   try {
+    // O proxy de saída (#4916) é resolvido UMA vez, pela régua única: o do
+    // número, senão o padrão da empresa, senão nenhum. `undefined` = instalação
+    // sem proxy, e aí a chamada continua sendo a de sempre (sem segundo
+    // argumento), byte a byte como era antes do recurso. `null` = um proxy do
+    // CRM foi removido: a sessão existente o perde na convergência.
+    // Resolvido ANTES de parar a sessão: um proxy recusado falha a conexão sem
+    // derrubar o que estava no ar.
+    const proxy = await resolverProxyDaConexao(serviceDb, input.organizationId, channel.metadata);
     if (input.restart) await waha.stopSession(channel.waha_session_name);
+    const guardarHistorico = lerGuardarHistorico(channel.metadata);
     // A opção por conexão decide o corpo da criação (desligada por padrão —
     // decisão do mantenedor na #999). Com ela DESLIGADA a chamada continua
     // sendo a de sempre, sem segundo argumento: o rastro não muda para quem
-    // não ligou nada.
+    // não ligou nada — e o mesmo vale para quem não configurou proxy.
     //
     // O webhook por sessão segue a mesma regra: só entra no corpo quando a
     // instalação tem URL pública (WAHA_WEBHOOK_BASE_URL https); sem ela, `null`
     // e nada muda. Ver lib/channels/webhook-da-sessao-waha.ts.
     const webhook = await webhookDaSessaoWaha(serviceDb, { organizationId: input.organizationId, channelSessionId: channel.id });
     const opcoes = {
-      ...(lerGuardarHistorico(channel.metadata) ? { guardarHistorico: true } : {}),
+      ...(guardarHistorico ? { guardarHistorico: true } : {}),
       ...(webhook ? { webhook } : {}),
+      ...(proxy !== undefined ? { proxy } : {}),
     };
     const creation = Object.keys(opcoes).length
       ? await waha.createSession(channel.waha_session_name, opcoes)
@@ -151,7 +164,7 @@ export async function connectWahaChannel(authDb: SupabaseClient, serviceDb: Supa
     void audit({ action: reativada ? "channel.reactivated" : "channel.connected", actorUserId: input.userId,
       organizationId: input.organizationId, resourceType: "channel_session", resourceId: channel.id,
       requestId: input.requestId, metadata: { provider: "waha", origin: input.onboarding ? "onboarding" : "connections" } });
-    return { channel: persisted, replay: false };
+    return { channel: { ...persisted, metadata: semProxyNoMetadata(persisted.metadata) ?? undefined }, replay: false };
   } catch (cause) {
     const code = "connection_repair_required";
     await finish("FAILED", code);

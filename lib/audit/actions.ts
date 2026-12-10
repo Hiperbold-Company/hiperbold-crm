@@ -349,6 +349,11 @@ export const AUDIT_ACTIONS = [
   "channel.social_webhook_ressincronizado",
   "channel.ai_access_updated",
   "channel.acervo_updated",
+  // #4916: o proxy de saída do número (e o padrão da empresa). A auditoria
+  // registra QUEM trocou, o endereço e se a sessão foi reconfigurada — nunca a
+  // senha do proxy.
+  "channel.proxy_updated",
+  "organization.proxy_default_updated",
   // A importação do histórico do número (#999): prévia, início, cancelamento e
   // retomada depois de erro (rotas), e o fim, concluída ou em erro (cron). A
   // rodada que só anda o cursor não audita.
@@ -1923,6 +1928,9 @@ export const AUDIT_ACTIONS = [
   // provedor/site, gravação recusada (contato anonimizado no meio) ou erro ao gravar.
   // metadata: motivo, o que foi chamado (provedor/modelo) e tokens; nunca o dado nem o contato.
   "contact.enrichment_failed",
+  // #4916 F3: o "Testar proxy" que PASSOU — grava a medição no canal e usou a
+  // credencial guardada. Metadata: servidor, esquema e IP medido; nunca a senha.
+  "channel.proxy_tested",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
