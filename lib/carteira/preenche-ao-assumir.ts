@@ -22,7 +22,9 @@
  * ─── Por que não é um caminho novo de dono ──────────────────────────────────
  *
  * A escrita é a MESMA porta única da tela da carteira
- * (`fn_definir_carteira_do_cliente`, origem `manual`, ator = quem assumiu). A
+ * (`fn_definir_carteira_do_cliente`, origem `manual`, ator = quem assumiu),
+ * chamada por `fn_assumir_carteira_vazia`, que trava o contato e só grava se
+ * ele ainda estiver sem dono (migration 1246). A
  * função do banco repete a régua de posse: o atendente (`agent`) pode dar
  * carteira ao cliente SEM dono cuja conversa está com ele, e a conversa acabou
  * de ficar com ele. Nada aqui afrouxa permissão, e quem não passar na régua do
@@ -36,6 +38,7 @@
  * se não deu, fica o log e o cliente segue sem dono, como era antes.
  */
 import { audit } from "@/lib/audit";
+import { conversasDoContato, registrarNumerosQueMudaram } from "@/lib/carteira/numeros-que-mudaram";
 import { assumirPreencheCarteira } from "@/lib/schemas/routing";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -93,14 +96,33 @@ export async function preencherCarteiraVaziaAoAssumir(
     if (linha.is_personal === true) return;
     if (linha.is_merged_into !== null) return;
 
-    const { error } = await admin.rpc("fn_definir_carteira_do_cliente", {
+    // A foto dos números ANTES (#3732): a carteira passa as conversas abertas
+    // pela `fn_conversation_assign`, que pode trocar o número de cada uma — e a
+    // linha do tempo registra isso como a tela da carteira registra.
+    const numerosAntes = await conversasDoContato(admin, p.organizationId, p.contactId);
+
+    // "Só se ainda sem dono" DENTRO do banco (migration 1246): a leitura acima
+    // e a escrita viviam em requisições separadas, e dois "assumir" do mesmo
+    // cliente liam "sem dono" juntos — com papel de gerente, o segundo
+    // sobrescrevia o primeiro. `fn_assumir_carteira_vazia` trava a linha do
+    // contato, confere de novo e só então chama a porta única
+    // (`fn_definir_carteira_do_cliente`). `null` = alguém chegou antes.
+    const { data: gravado, error } = await admin.rpc("fn_assumir_carteira_vazia", {
       p_org: p.organizationId,
       p_actor: p.atorId,
       p_contact: p.contactId,
-      p_dono: p.atorId,
-      p_origem: "manual",
     });
     if (error) throw error;
+    if (gravado !== p.atorId) return;
+
+    await registrarNumerosQueMudaram({
+      supabase: admin,
+      admin,
+      organizationId: p.organizationId,
+      contactId: p.contactId,
+      antes: numerosAntes,
+      ator: { type: "user", id: p.atorId },
+    });
 
     await audit({
       action: "contact.carteira_changed",
