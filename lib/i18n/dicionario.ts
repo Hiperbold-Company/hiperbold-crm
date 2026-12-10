@@ -12695,6 +12695,27 @@ export const DICIONARIO: Traducoes = {
   "Não foi possível preparar os contatos para a agenda do celular.": {
     es: "No se pudieron preparar los contactos para la agenda del celular.",
   },
+  "Não foi possível ler o contato para salvar na agenda do celular.": {
+    es: "No se pudo leer el contacto para guardarlo en la agenda del celular.",
+  },
+  "Contato anonimizado (LGPD) não volta para a agenda do celular.": {
+    es: "Un contacto anonimizado (LGPD) no vuelve a la agenda del celular.",
+  },
+  "Este contato não tem nome nem telefone para salvar na agenda do celular.": {
+    es: "Este contacto no tiene nombre ni teléfono para guardarlo en la agenda del celular.",
+  },
+  "Não foi possível ler os contatos para salvar na agenda do celular.": {
+    es: "No se pudieron leer los contactos para guardarlos en la agenda del celular.",
+  },
+  "Nenhum dos contatos selecionados está nesta organização.": {
+    es: "Ninguno de los contactos seleccionados está en esta organización.",
+  },
+  "Os contatos selecionados não têm nome nem telefone para salvar na agenda do celular.": {
+    es: "Los contactos seleccionados no tienen nombre ni teléfono para guardarlos en la agenda del celular.",
+  },
+  "Não foi possível enviar o arquivo.": {
+    es: "No se pudo enviar el archivo.",
+  },
   // ── Juntar contatos duplicados ──────────────────────────────────────────
   Duplicados: { es: "Duplicados" },
   "Contatos duplicados": { es: "Contactos duplicados" },

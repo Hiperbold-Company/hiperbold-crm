@@ -12982,5 +12982,14 @@
   "Lotes enviados:": "Gönderilen partiler:",
   "Resposta inesperada do servidor.": "Sunucudan beklenmeyen yanıt.",
   "O servidor não respondeu como esperado.": "Sunucu beklendiği gibi yanıt vermedi.",
-  "Uma linha da planilha é grande demais para importar. Reduza o conteúdo dela e tente novamente. Linha:": "Tablodaki bir satır içe aktarılamayacak kadar büyük. İçeriğini küçültüp tekrar deneyin. Satır:"
+  "Uma linha da planilha é grande demais para importar. Reduza o conteúdo dela e tente novamente. Linha:": "Tablodaki bir satır içe aktarılamayacak kadar büyük. İçeriğini küçültüp tekrar deneyin. Satır:",
+  "Não foi possível ler o contato para salvar na agenda do celular.": "Kişi, telefonun rehberine kaydetmek için okunamadı.",
+  "Contato anonimizado (LGPD) não volta para a agenda do celular.": "Anonimleştirilmiş kişi (LGPD) telefonun rehberine geri dönmez.",
+  "Este contato não tem nome nem telefone para salvar na agenda do celular.": "Bu kişinin telefonun rehberine kaydedilecek adı veya telefonu yok.",
+  "Não foi possível ler os contatos para salvar na agenda do celular.": "Kişiler, telefonun rehberine kaydetmek için okunamadı.",
+  "Nenhum dos contatos selecionados está nesta organização.": "Seçilen kişilerin hiçbiri bu kuruluşta değil.",
+  "Os contatos selecionados não têm nome nem telefone para salvar na agenda do celular.": "Seçilen kişilerin telefonun rehberine kaydedilecek adı veya telefonu yok.",
+  "Não foi possível enviar o arquivo.": "Dosya gönderilemedi.",
+  "Salvar na agenda do celular vai até {teto} contatos por vez. Selecione menos e repita.": "Telefonun rehberine kaydetme bir seferde en fazla {teto} kişiyle yapılır. Daha az seçip tekrarlayın.",
+  "Selecione pelo menos um contato para salvar na agenda do celular.": "Telefonun rehberine kaydetmek için en az bir kişi seçin."
 }

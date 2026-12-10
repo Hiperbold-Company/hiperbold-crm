@@ -16528,5 +16528,14 @@
   "Lotes enviados:": "Batches sent:",
   "Resposta inesperada do servidor.": "Unexpected server response.",
   "O servidor não respondeu como esperado.": "The server did not respond as expected.",
-  "Uma linha da planilha é grande demais para importar. Reduza o conteúdo dela e tente novamente. Linha:": "A spreadsheet row is too large to import. Reduce its content and try again. Row:"
+  "Uma linha da planilha é grande demais para importar. Reduza o conteúdo dela e tente novamente. Linha:": "A spreadsheet row is too large to import. Reduce its content and try again. Row:",
+  "Não foi possível ler o contato para salvar na agenda do celular.": "Could not read the contact to save it to the phone's address book.",
+  "Contato anonimizado (LGPD) não volta para a agenda do celular.": "An anonymized contact (LGPD) does not go back to the phone's address book.",
+  "Este contato não tem nome nem telefone para salvar na agenda do celular.": "This contact has no name or phone number to save to the phone's address book.",
+  "Não foi possível ler os contatos para salvar na agenda do celular.": "Could not read the contacts to save them to the phone's address book.",
+  "Nenhum dos contatos selecionados está nesta organização.": "None of the selected contacts belong to this organization.",
+  "Os contatos selecionados não têm nome nem telefone para salvar na agenda do celular.": "The selected contacts have no name or phone number to save to the phone's address book.",
+  "Não foi possível enviar o arquivo.": "Could not send the file.",
+  "Salvar na agenda do celular vai até {teto} contatos por vez. Selecione menos e repita.": "Saving to the phone's address book goes up to {teto} contacts at a time. Select fewer and repeat.",
+  "Selecione pelo menos um contato para salvar na agenda do celular.": "Select at least one contact to save to the phone's address book."
 }

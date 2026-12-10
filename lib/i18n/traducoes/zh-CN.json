@@ -8144,5 +8144,14 @@
   "Lotes enviados:": "已发送批次:",
   "Resposta inesperada do servidor.": "服务器返回了意外的响应。",
   "O servidor não respondeu como esperado.": "服务器未按预期响应。",
-  "Uma linha da planilha é grande demais para importar. Reduza o conteúdo dela e tente novamente. Linha:": "表格中有一行过大,无法导入。请缩减其内容后重试。行:"
+  "Uma linha da planilha é grande demais para importar. Reduza o conteúdo dela e tente novamente. Linha:": "表格中有一行过大,无法导入。请缩减其内容后重试。行:",
+  "Não foi possível ler o contato para salvar na agenda do celular.": "无法读取该联系人以保存到手机通讯录。",
+  "Contato anonimizado (LGPD) não volta para a agenda do celular.": "已匿名化的联系人（LGPD）不会回到手机通讯录。",
+  "Este contato não tem nome nem telefone para salvar na agenda do celular.": "该联系人没有姓名或电话，无法保存到手机通讯录。",
+  "Não foi possível ler os contatos para salvar na agenda do celular.": "无法读取这些联系人以保存到手机通讯录。",
+  "Nenhum dos contatos selecionados está nesta organização.": "所选联系人都不属于此组织。",
+  "Os contatos selecionados não têm nome nem telefone para salvar na agenda do celular.": "所选联系人没有姓名或电话，无法保存到手机通讯录。",
+  "Não foi possível enviar o arquivo.": "无法发送文件。",
+  "Salvar na agenda do celular vai até {teto} contatos por vez. Selecione menos e repita.": "保存到手机通讯录每次最多 {teto} 个联系人。请少选一些后重复操作。",
+  "Selecione pelo menos um contato para salvar na agenda do celular.": "请至少选择一个联系人以保存到手机通讯录。"
 }
