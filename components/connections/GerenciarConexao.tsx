@@ -21,6 +21,7 @@ import { ShieldCheck } from "@/lib/ui/icons";
 import { AntiBanSheet } from "./AntiBanSheet";
 import { ICONE_DO_TIPO, StatusDaConexaoBadge, tituloDaConexao } from "./CartaoDeConexao";
 import { ChannelAiAccess } from "./ChannelAiAccess";
+import { ChannelCriaNegocio } from "./ChannelCriaNegocio";
 import { EtiquetaDaConexao } from "./EtiquetaDaConexao";
 import { NumeroOficialCard } from "./NumeroOficialCard";
 import { FormularioOficialManual, ParaIntegrarOficial, WebhookDoNumeroOficial } from "./OficialAvancado";
@@ -148,6 +149,7 @@ function BlocoComum({
         </div>
       </Card>
       <ChannelAiAccess channelId={conexao.id} />
+      <ChannelCriaNegocio channelId={conexao.id} />
     </>
   );
 }

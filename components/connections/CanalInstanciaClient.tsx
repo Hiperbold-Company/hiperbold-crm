@@ -17,6 +17,7 @@ import { AvisoDeLimiteDeConexoes } from "./AvisoDeLimiteDeConexoes";
 import { ShieldCheck } from "@/lib/ui/icons";
 import { AntiBanSheet } from "./AntiBanSheet";
 import { ChannelAiAccess } from "./ChannelAiAccess";
+import { ChannelCriaNegocio } from "./ChannelCriaNegocio";
 import { EtiquetaDaConexao } from "./EtiquetaDaConexao";
 import { rotuloDoCanalDaConversa } from "@/lib/channels/estado";
 import { RenomearConexao } from "./RenomearConexao";
@@ -382,6 +383,7 @@ export function CanalInstanciaClient({
           )}
 
           <ChannelAiAccess channelId={c.id} />
+          <ChannelCriaNegocio channelId={c.id} />
 
           <div className="flex flex-wrap gap-2">
             {oferecerProtecao && (

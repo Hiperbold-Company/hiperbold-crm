@@ -121442,6 +121442,12 @@ comment on function public.fn_contato_adicionar_etiquetas(uuid, uuid, text[]) is
   'Mesma corrida e mesmo desenho de fn_lead_adicionar_etiquetas, no destino `contato` da add_tag. '
   'Contato anonimizado (LGPD) não ganha etiqueta: devolve as que tem e adicionadas vazio (migration 1220).';
 
+-- ---- channel_sessions.cria_negocio (migration 1260) ----
+alter table public.channel_sessions add column if not exists cria_negocio boolean not null default true;
+
+comment on column public.channel_sessions.cria_negocio is
+  'Se false, mensagem nova por esta conexão entra no chat (contato, conversa, opt-out, IA) mas não cria negócio no funil. Padrão true (migration 1260).';
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria

@@ -12,6 +12,7 @@ import { usePermissionSeHouverSessao } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { ChannelAiAccess } from "./ChannelAiAccess";
+import { ChannelCriaNegocio } from "./ChannelCriaNegocio";
 import { ConectarComAMeta } from "./ConectarComAMeta";
 import { EtiquetaDaConexao } from "./EtiquetaDaConexao";
 import { RenomearConexao } from "./RenomearConexao";
@@ -121,6 +122,7 @@ export function CanalOficialClient({
       ) : null}
       {estado?.connected ? <NumeroOficialCard /> : null}
       {estado?.channel_session_id && <ChannelAiAccess channelId={estado.channel_session_id} />}
+      {estado?.channel_session_id && <ChannelCriaNegocio channelId={estado.channel_session_id} />}
 
       {estado ? <WebhookDoNumeroOficial estado={estado} /> : null}
       {estado ? <ParaIntegrarOficial estado={estado} /> : null}

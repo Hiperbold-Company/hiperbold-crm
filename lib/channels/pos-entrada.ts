@@ -706,12 +706,49 @@ async function encerrarDemandasAbertasDeQuemPediuParar(
 }
 
 /**
+ * A conexão cria negócio para conversa nova? Só `false` explícito diz não.
+ * Sem conexão informada, leitura com erro ou linha ausente: cria (fail-open,
+ * como o resto do arquivo) — a chave nunca pode derrubar a ingestão nem
+ * esconder um lead por falha de leitura.
+ */
+export async function conexaoCriaNegocio(
+  admin: Admin,
+  organizationId: string,
+  channelSessionId: string | null | undefined,
+): Promise<boolean> {
+  if (!channelSessionId) return true;
+  try {
+    const { data, error } = await admin
+      .from("channel_sessions")
+      .select("cria_negocio")
+      .eq("organization_id", organizationId)
+      .eq("id", channelSessionId)
+      .maybeSingle();
+    if (error) return true;
+    return data?.cria_negocio !== false;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * 2 · A conversa vira demanda no funil.
  *
  * `garantirLeadDaConversa` é idempotente por contato e já recusa contato
  * bloqueado — por isso o passo 1 vem antes.
  */
 async function abrirDemanda(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
+  // A chave da conexão (`channel_sessions.cria_negocio`): desligada, a conversa
+  // entra no chat como sempre, mas não vira negócio no funil.
+  if (!(await conexaoCriaNegocio(admin, entrada.organizationId, entrada.channelSessionId))) {
+    logger.info("pos-entrada: lead nao criado", {
+      organization_id: entrada.organizationId,
+      conversation_id: entrada.conversationId,
+      origem: entrada.origem,
+      motivo: "conexao_sem_negocio",
+    });
+    return;
+  }
   // Sem ID retornado pelo INSERT, ainda tentamos abrir a demanda pelo caminho
   // legado. A prova CTWA exige um ID persistido e não nasce desta alternativa.
   try {
