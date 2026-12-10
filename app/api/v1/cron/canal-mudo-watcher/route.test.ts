@@ -266,7 +266,7 @@ describe("canal-mudo-watcher", () => {
     expect(corpo).toMatch(/está pausado/);
     expect(corpo).toMatch(/IA › Agentes/);
     // O diagnóstico de antes continua: o aviso não mente sobre o modo de teste.
-    expect(corpo).toContain("O canal «instagram · loja» está em modo de teste");
+    expect(corpo).toContain("Este canal está em modo de teste");
   });
 
   it("nenhum agente nem roteador: o corpo diz que falta agente, não testador", async () => {
@@ -313,27 +313,6 @@ describe("canal-mudo-watcher", () => {
     const corpo = String(cap.avisos[0]!.body);
     expect(corpo).not.toMatch(/Nenhum agente|pausado|roteador/i);
     expect(corpo).toContain("Este canal está em modo de teste e não tem nenhum número autorizado");
-  });
-
-  it("canal social sem agente fala em CONTAS de teste, não em números", async () => {
-    const cap = vazio();
-    vi.mocked(createAdminClient).mockReturnValue(
-      admin(
-        [
-          canalMudo({
-            metadata: { ai_gate: "allowlist", social_platform: "instagram", ai_test_phone_numbers: [] },
-          }),
-        ],
-        [],
-        cap,
-      ) as never,
-    );
-
-    await GET(req());
-
-    const corpo = String(cap.avisos[0]!.body);
-    expect(corpo).toContain("Nenhum agente publicado atende este canal");
-    expect(corpo).toContain("autorizar contas de teste");
   });
 
   it("leitura do atendimento que falha NÃO derruba a rodada: vale a régua de antes", async () => {

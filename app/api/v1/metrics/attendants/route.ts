@@ -51,6 +51,10 @@ interface MetricsPayload {
   excluded_tag?: string | null;
   /** #3212: conversas da janela que a etiqueta tirou da conta. */
   excluded_conversations?: number;
+  /** #4918: ganho e perda por agente de IA dono do negócio. */
+  ai_agents?: { agent_id: string; won: number; lost: number }[];
+  /** #4918: negócios fechados sem atendente nem agente. */
+  no_owner?: { won: number; lost: number };
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
@@ -129,7 +133,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     const { data: agentes } = await supabase
       .from("ai_agents")
       .select("id, name")
-      .eq("organization_id", authz.organizationId)
+      .eq("organization_id", activeOrg.orgId)
       .in(
         "id",
         agentesDoBanco.map((a) => a.agent_id),
