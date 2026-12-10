@@ -12,10 +12,7 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ### Corrigido
 
-- **Modelo do WhatsApp oficial com imagem no cabeçalho volta a ser aceito pela Meta** Criar ou editar um modelo com imagem no cabeçalho pelo canal oficial direto era sempre
-recusado: o CRM mandava o link da imagem, e a Meta exige o arquivo enviado pelo upload
-dela. Agora o CRM envia a imagem para a Meta antes de criar o modelo. Quando a Meta
-recusa um modelo, a tela mostra o motivo dela em vez de "HTTP 502".
+- **Modelo do WhatsApp oficial com imagem no cabeçalho volta a ser aceito pela Meta** Criar ou editar um modelo com imagem no cabeçalho pelo canal oficial direto era sempre recusado: o CRM mandava o link da imagem, e a Meta exige o arquivo enviado pelo upload dela. Agora o CRM envia a imagem para a Meta antes de criar o modelo. Quando a Meta recusa um modelo, a tela mostra o motivo dela em vez de "HTTP 502".
 - **Campanha oficial com imagem não pede mais a mídia do cabeçalho do modelo** Campanha pela API oficial com imagem: quem sobe a imagem na campanha não precisa mais preencher a "mídia do cabeçalho" do modelo. A tela deixava a pessoa travada pedindo essa origem; agora a linha mostra que vai a imagem da campanha e o assistente avança.
 
 ## [2.15.3] — 2026-12-10
