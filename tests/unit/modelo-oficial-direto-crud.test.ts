@@ -42,6 +42,7 @@ const h = vi.hoisted(() => ({
   credsParceiro: vi.fn(),
   consultas: [] as string[],
   apagados: [] as string[],
+  baixados: [] as string[],
   linhasApagadas: [] as string[],
   espelho: [] as Record<string, unknown>[],
   tabelas: {} as Record<string, unknown[]>,
@@ -93,6 +94,15 @@ vi.mock("@/lib/supabase/admin", () => ({
         },
       };
       return q;
+    },
+    // O bucket privado: só o cabeçalho de imagem lê daqui (D-251).
+    storage: {
+      from: (bucket: string) => ({
+        download: async (caminho: string) => {
+          h.baixados.push(`${bucket}/${caminho}`);
+          return { data: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9])], { type: "image/jpeg" }), error: null };
+        },
+      }),
     },
   }),
 }));
@@ -157,6 +167,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.consultas = [];
   h.apagados = [];
+  h.baixados = [];
   h.linhasApagadas = [];
   h.espelho = [];
   h.tabelas = {};
@@ -416,6 +427,44 @@ describe("canal oficial direto — recusas que precisam ser claras", () => {
     expect(j.error.message).toContain("whatsapp_business_management");
   });
 
+  it("⭐ recusa da Meta ao criar sai como 422 com o motivo dela, não 502 (o Cloudflare engole o 502)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: { message: "(#100) Invalid parameter: header_handle", code: 100, type: "OAuthException" },
+        }),
+        { status: 400 },
+      ),
+    );
+
+    const res = await post({ acao: "criar", ...ALVO, components: CORPO });
+
+    expect(res.status).toBe(422);
+    const j = (await res.json()) as { error: { code: string; message: string } };
+    expect(j.error.message).toContain("Invalid parameter");
+  });
+
+  it("⭐ cabeçalho com imagem do nosso storage chega à Meta como handle do upload, não como link", async () => {
+    const supabase = String(process.env.NEXT_PUBLIC_SUPABASE_URL).replace(/\/$/, "");
+    const link = `${supabase}/storage/v1/object/sign/whatsapp-media/org-da-sessao/templates/5f6010dc-e544-4ee7-bcf6-7f713897e40f.jpg?token=x`;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const u = String(url);
+      if (u.endsWith("/app")) return fetchOk({ id: "APP-1" });
+      if (u.includes("/APP-1/uploads")) return fetchOk({ id: "upload:S1" });
+      if (u.includes("/upload:S1")) return fetchOk({ h: "4::HANDLE" });
+      return fetchOk({ id: "tpl-novo", name: "boas_vindas", status: "PENDING" });
+    });
+    const componentes = [{ type: "HEADER", format: "IMAGE", example: { header_handle: [link] } }, ...CORPO];
+
+    const res = await post({ acao: "criar", ...ALVO, category: "MARKETING", components: componentes });
+
+    expect(res.status).toBe(200);
+    expect(h.baixados).toEqual(["whatsapp-media/org-da-sessao/templates/5f6010dc-e544-4ee7-bcf6-7f713897e40f.jpg"]);
+    const criar = fetchSpy.mock.calls.find(([u]) => String(u).includes("/message_templates"))!;
+    const enviado = JSON.parse(String(criar[1]!.body)) as { components: { example?: unknown }[] };
+    expect(enviado.components[0]!.example).toEqual({ header_handle: ["4::HANDLE"] });
+  });
+
   it("⭐ conexão sem WABA para este número não chama a plataforma (isolamento)", async () => {
     // O número não é desta organização, ou a linha é anterior à 0144: sem conta,
     // não existe coleção de modelos a alcançar — e o erro diz QUAL é o problema.
@@ -644,7 +693,8 @@ describe("canal oficial direto — forma dos componentes ANTES da plataforma", (
   it("o cabeçalho de imagem do formulário das Conexões passa e chega na Meta", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(fetchOk({ id: "tpl-novo", status: "PENDING" }));
     const components = [
-      { type: "HEADER", format: "IMAGE", example: { header_handle: ["https://exemplo.com/a.png"] } },
+      // Handle já da Meta: link de host qualquer agora é recusado (ver o caso do handle acima).
+      { type: "HEADER", format: "IMAGE", example: { header_handle: ["4::HANDLE-JA-DA-META"] } },
       ...CORPO,
     ];
     const res = await post({ acao: "criar", ...ALVO, components });
