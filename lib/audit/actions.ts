@@ -382,6 +382,7 @@ export const AUDIT_ACTIONS = [
   // Rótulo interno do canal (channel_sessions.display_name); nada vai ao
   // provedor. Emitida por app/api/v1/channel-sessions/[id]/name.
   "channel.renamed",
+  "channel.lead_creation_changed",
   // A cor da etiqueta da conexão (channel_sessions.label_color, migration 1012,
   // fork Hiperbold). Mesma rota do nome; só aparência no CRM.
   "channel.label_color_changed",
