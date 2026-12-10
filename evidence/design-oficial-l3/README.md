@@ -23,3 +23,13 @@ Conferido em 10/12/2026 na prévia (crm-dev), v2 claro e escuro, em 1440, 1024 e
   idioma do navegador. Todos os uploads do produto são assim.
 - O editor de follow-up no celular não mostra o painel do passo.
 - O designer aproxima demais as caixas quando há poucas.
+
+## Capturas complementares
+
+- [`v2-designer-arquivar-1440.png`](v2-designer-arquivar-1440.png)
+- [`v2-fila-antes-1440.png`](v2-fila-antes-1440.png)
+- [`v2-fila-corrigida-1024.png`](v2-fila-corrigida-1024.png)
+- [`v2-fila-dark-375.png`](v2-fila-dark-375.png)
+- [`v2-passo-arquivo-1440.png`](v2-passo-arquivo-1440.png)
+- [`v2-regra-hora-corrigida-1024.png`](v2-regra-hora-corrigida-1024.png)
+- [`v2-regra-hora-dark-375.png`](v2-regra-hora-dark-375.png)
