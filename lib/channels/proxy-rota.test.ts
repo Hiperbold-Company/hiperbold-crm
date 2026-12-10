@@ -47,9 +47,10 @@ function banco() {
     rpc: async (nome: string, args: { p_org: string; p_pares: { caminho: string[]; valor: unknown }[] }) => {
       if (nome !== "fn_atualizar_settings_da_organizacao_em_lote" || args.p_org !== org) return { data: 0, error: null };
       const proximo = { ...settings };
-      for (const { caminho, valor } of args.p_pares) {
-        if (valor === null) delete proximo[caminho[0]];
-        else proximo[caminho[0]] = valor;
+      for (const { caminho: [chave], valor } of args.p_pares) {
+        if (!chave) continue;
+        if (valor === null) delete proximo[chave];
+        else proximo[chave] = valor;
       }
       settings = proximo;
       return { data: 1, error: null };
