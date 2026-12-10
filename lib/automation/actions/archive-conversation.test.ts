@@ -273,6 +273,15 @@ describe("archive_conversation — arquiva pelo caminho do botão", () => {
     expect(auditFalso).not.toHaveBeenCalled();
   });
 
+  it("fechada que guardou o atendente (fica com quem atendeu) NÃO é atendimento em curso: é arquivada", async () => {
+    const b = banco([{ ...CONVERSA_ABERTA, status: "closed", assigned_to_user_id: "88888888-8888-4888-8888-888888888888" }]);
+
+    const r = await getAction("archive_conversation")!.execute(ctx(b.admin, CONTEXTO_DO_LEAD), {});
+
+    expect(r.status).toBe("success");
+    expect(b.linhas[0]!.status).toBe("archived");
+  });
+
   it("o mesmo guarda vale quando o evento já traz o conversation_id", async () => {
     const b = banco([{ ...CONVERSA_ABERTA, status: "claimed" }]);
     const c = ctx(b.admin, {});

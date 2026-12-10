@@ -60,6 +60,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { audit } from "@/lib/audit";
 import { registerAction } from "@/lib/automation/actions";
+import { STATUS_ENCERRADOS } from "@/lib/inbox/comando-da-conversa";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 import { logger } from "@/lib/logger";
 import { mensagemDeErro } from "./erro-legivel";
@@ -114,9 +115,15 @@ function ehGrupo(c: Conversa): boolean {
   return c.is_group === true || (c.group_chat_id ?? "").endsWith("@g.us");
 }
 
-/** Alguém está atendendo: assumida ou com atendente atribuído. */
+/**
+ * Alguém está atendendo: assumida, ou viva com atendente atribuído. Conversa
+ * encerrada (fechada/resolvida) pode guardar o atendente — "a conversa fica com
+ * quem atendeu" (`fn_service_inbound`, `keep_owner`) — e isso não é atendimento
+ * em curso: a mesma régua de `STATUS_ENCERRADOS` da Fila.
+ */
 function emAtendimentoHumano(c: Conversa): boolean {
-  return c.status === "claimed" || (c.assigned_to_user_id ?? "") !== "";
+  if (c.status === "claimed") return true;
+  return !STATUS_ENCERRADOS.has(c.status) && (c.assigned_to_user_id ?? "") !== "";
 }
 
 async function conversaPorId(admin: Admin, org: string, id: string): Promise<Conversa[]> {
