@@ -96,6 +96,7 @@ import {
   perdasDaTroca,
   problemasDoPublico,
   trocarTipoNosCampos,
+  variaveisParaEnviar,
   type CamposDaCampanha,
 } from "../camposDaCampanha";
 import { ligarImagemNaCampanhaNova } from "../ligarImagemNaCampanhaNova";
@@ -1052,6 +1053,7 @@ function useContagemDoPublico(
   const comImagem = !ehOficial && podeTerImagem && (imagem !== null || arquivoDaImagem !== null);
   // A legenda conta com imagem; sem imagem o texto só pesa quando tem variável
   // `{{...}}` — a prévia exclui por `variavel_ausente`.
+  const temImagem = imagem !== null || arquivoDaImagem !== null;
   const comVariavel = !ehOficial && /\{\{[^}]*\}\}/.test(texto);
   const textoQueConta = comImagem || comVariavel ? texto : "";
   const chave = useMemo(
@@ -1063,10 +1065,18 @@ function useContagemDoPublico(
         // D-251: com imagem, a contagem aplica o teto da legenda, como a preparação.
         ...(comImagem ? { com_imagem: true, dividir: campos.dividir === true } : {}),
         ...(ehOficial && modelo
-          ? { modelo: { channel_session_id: canal, name: modelo.name, language: modelo.language, variables: modelo.variables } }
+          ? {
+              modelo: {
+                channel_session_id: canal,
+                name: modelo.name,
+                language: modelo.language,
+                variables: variaveisParaEnviar(modelo.variables),
+              },
+              ...(temImagem ? { imagem_a_seguir: true } : {}),
+            }
           : {}),
       }),
-    [filtro, textoQueConta, campanhaId, ehOficial, modelo, canal, comImagem, campos.dividir],
+    [filtro, textoQueConta, campanhaId, ehOficial, modelo, canal, comImagem, campos.dividir, temImagem],
   );
   const [tentativa, setTentativa] = useState(0);
   const [resultado, setResultado] = useState<{ chave: string; n: number } | null>(null);

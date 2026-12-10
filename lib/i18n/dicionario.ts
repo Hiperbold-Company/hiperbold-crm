@@ -3620,6 +3620,9 @@ export const DICIONARIO: Traducoes = {
   "Esta conexão oficial não tem token para gerenciar modelos. Reconecte o número.": {
     es: "Esta conexión oficial no tiene token para gestionar plantillas. Reconecta el número.",
   },
+  "A imagem do cabeçalho precisa ser enviada por esta tela.": {
+    es: "La imagen del encabezado debe enviarse desde esta pantalla.",
+  },
   "Arquivos SVG não são aceitos. O cabeçalho aceita imagem JPG ou PNG.": {
     es: "Los archivos SVG no se aceptan. El encabezado acepta imagen JPG o PNG.",
   },
@@ -5065,6 +5068,7 @@ export const DICIONARIO: Traducoes = {
   "De onde sai cada variável": { es: "De dónde sale cada variable" },
   "no cabeçalho": { es: "en el encabezado" },
   "Escolha a origem": { es: "Elegí el origen" },
+  "Vai a imagem desta campanha.": { es: "Va la imagen de esta campaña." },
   "Primeiro nome do contato": { es: "Primer nombre del contacto" },
   "Outro campo do negócio": { es: "Otro campo del negocio" },
   "Chave do campo do negócio": { es: "Clave del campo del negocio" },

@@ -266,7 +266,7 @@ export async function PATCH(
       channelSessionId: canalAlvo,
       extras: entrada.channel_session_ids ?? (await lerPoolExtra(supabase, authz.org.orgId, id)),
       modoDoCanal: canal.modo,
-      imagemDaCampanha: imagemFinal !== null,
+      imagemDaCampanha: imagemFinal !== null || entrada.imagem_a_seguir === true,
       pedido: {
         message_mode: entrada.message_mode,
         provider_template_name: antigo(entrada.provider_template_name, campanha.provider_template_name),

@@ -366,6 +366,7 @@ export function CamposDoConteudo({
             provider={providerDoCanal}
             valor={campos.modelo}
             onChange={(novo) => mudar("modelo", novo)}
+            comImagemDaCampanha={campos.imagem !== null || campos.arquivoDaImagem !== null}
             mostrarPrevia={false}
           />
           {erroDoModelo && (

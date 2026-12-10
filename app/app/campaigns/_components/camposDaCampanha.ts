@@ -24,6 +24,7 @@
  */
 import type { CampanhaDetalhada } from "@/hooks/campanhas/useCampanhas";
 import { legendaPassaDoTeto, textoQueViraLegenda } from "@/lib/campanhas/imagem";
+import type { FonteDaCampanha } from "@/lib/campanhas/modelo";
 
 import type { ImagemDaCampanhaValor } from "./ImagemDaCampanha";
 import type { ValoresDoIntervalo } from "./IntervaloDaCampanha";
@@ -297,6 +298,16 @@ export function problemasDaCampanha(c: CamposDaCampanha, ctx: ContextoDaCampanha
 }
 
 /**
+ * O mapa de variáveis como vai ao servidor: sem o texto fixo VAZIO, que o
+ * schema recusa e que a tela nunca deixaria valer (o cabeçalho de imagem
+ * preenchido pela imagem da campanha fica assim quando a pessoa tinha
+ * escolhido "Texto fixo" antes de subir a imagem).
+ */
+export function variaveisParaEnviar(v: Record<string, FonteDaCampanha>): Record<string, FonteDaCampanha> {
+  return Object.fromEntries(Object.entries(v).filter(([, f]) => !(f.kind === "fixed" && f.value.trim() === "")));
+}
+
+/**
  * O corpo da campanha — o MESMO para o POST da criação e o PATCH da edição.
  * A imagem fica de fora: na criação ela sobe depois, na edição vai por
  * `dadosDaImagem` (só quando mudou).
@@ -311,7 +322,10 @@ export function corpoDaCampanha(c: CamposDaCampanha, ctx: Pick<ContextoDaCampanh
           message_mode: "template" as const,
           provider_template_name: c.modelo.name,
           provider_template_language: c.modelo.language,
-          provider_template_variables: c.modelo.variables,
+          provider_template_variables: variaveisParaEnviar(c.modelo.variables),
+          // Com imagem, o cabeçalho de imagem do modelo sai dela (a imagem sobe
+          // depois do POST): o servidor confere de novo ao preparar.
+          ...(c.imagem !== null || c.arquivoDaImagem !== null ? { imagem_a_seguir: true } : {}),
         }
       : { message_body: c.texto.trim() }),
     base_legal: c.baseLegal,

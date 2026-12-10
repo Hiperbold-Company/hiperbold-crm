@@ -29,6 +29,8 @@ import { deriveTemplateContract } from "@/lib/channels/meta/template-contract";
 import { renderTemplatePreview, type PreviaDaMensagem } from "@/lib/channels/meta/render-template";
 import { fonteDeTemplates, telaDeModelos } from "@/lib/channels/templates-fonte";
 
+import { chavesDoCabecalhoDeImagem, variaveisIncompletas } from "./variaveisIncompletas";
+
 export interface EscolhaDoModelo {
   name: string;
   language: string;
@@ -113,19 +115,7 @@ export function modeloTemCabecalhoDeImagem(modelo: ModeloParaCampanha): boolean 
   );
 }
 
-/** Variáveis sem origem completa — a tela mostra e o salvar fica travado. */
-export function variaveisIncompletas(
-  modelo: ModeloParaCampanha,
-  variaveis: Record<string, FonteDaCampanha>,
-): VariavelDoModelo[] {
-  return modelo.variaveis.filter((v) => {
-    const f = variaveis[v.chave];
-    if (!f || !v.origens.includes(f.kind)) return true;
-    if (f.kind === "fixed") return f.value.trim() === "";
-    if (f.kind === "lead_custom") return f.key.trim() === "";
-    return false;
-  });
-}
+export { variaveisIncompletas } from "./variaveisIncompletas";
 
 /** Ao escolher um modelo: a mídia do cabeçalho já vem com o link salvo na aba de modelos. */
 function variaveisIniciais(modelo: ModeloParaCampanha): Record<string, FonteDaCampanha> {
@@ -143,8 +133,14 @@ export function ModeloDaCampanha({
   valor,
   onChange,
   imagemUrl,
+  comImagemDaCampanha,
   mostrarPrevia = true,
 }: {
+  /**
+   * A campanha tem imagem (salva ou escolhida agora)? Então o cabeçalho de imagem
+   * do modelo sai dela e a linha dele não pede origem. Ausente = há `imagemUrl`.
+   */
+  comImagemDaCampanha?: boolean;
   /** A imagem da campanha (URL da miniatura): ocupa o cabeçalho de imagem da prévia. */
   imagemUrl?: string | null;
   /** `false` quando a tela desenha a prévia em outro lugar (o balão da seção Mensagem). */
@@ -168,7 +164,13 @@ export function ModeloDaCampanha({
     return previaDoModeloComImagem(escolhido, valor.variables, t, imagemUrl);
   }, [escolhido, valor, t, imagemUrl]);
 
-  const incompletas = escolhido && valor ? variaveisIncompletas(escolhido, valor.variables) : [];
+  const comImagem = comImagemDaCampanha ?? Boolean(imagemUrl);
+  const pelaImagem = useMemo(
+    () => (escolhido && comImagem ? chavesDoCabecalhoDeImagem(escolhido) : new Set<string>()),
+    [escolhido, comImagem],
+  );
+  const incompletas =
+    escolhido && valor ? variaveisIncompletas(escolhido, valor.variables, { comImagemDaCampanha: comImagem }) : [];
 
   function trocarModelo(chave: string) {
     const m = modelos.find((x) => chaveDoModelo(x) === chave);
@@ -288,7 +290,11 @@ export function ModeloDaCampanha({
                   )}
                 </div>
                 <div className="flex min-w-0 flex-col gap-1">
-                  {v.origens.length === 0 ? (
+                  {pelaImagem.has(v.chave) ? (
+                    <p className="text-sm text-muted-foreground" data-testid="cabecalho-pela-imagem">
+                      {t("Vai a imagem desta campanha.")}
+                    </p>
+                  ) : v.origens.length === 0 ? (
                     <p className="text-sm text-warning-fg">
                       {t("Este tipo de variável ainda não pode ser preenchido por campanha.")}
                     </p>
