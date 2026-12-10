@@ -338,7 +338,9 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
           "flex flex-col gap-3",
           // No painel (estreito numa janela larga) as classes de viewport montariam
           // o cabeçalho de página: lado a lado, com o telefone sobre os botões.
-          !emPainel && "sm:flex-row sm:items-start sm:justify-between sm:gap-4",
+          // flex-wrap: com muitos botões de ação (shrink-0) na mesma linha, o nome
+          // era espremido até uma letra por linha; agora os botões descem.
+          !emPainel && "sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4",
         )}
         data-rd-contatos={rd("ficha-cabecalho")}>
         <div className="min-w-0" data-rd-contatos={rd("ficha-identidade")}>
@@ -393,7 +395,9 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
           </div>
         </div>
         {!contact.is_anonymized && user.support?.access_mode !== "support_readonly" && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          // min-w-0 (não shrink-0): na linha própria, os botões quebram entre si em vez
+          // de passar da borda ("Editar" cortado a 1024 px).
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {ligado ? (
               <>
                 {/* O CAMINHO DE VOLTA do descadastro. Sem ele, o contato que pediu
@@ -710,17 +714,17 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
         )}
         {ligado && contact.conversa ? (
           <div data-rd-contatos={rd("ficha-conversa")} className={cn(emPainel && PAINEL_CONVERSA)}>
-            <ConversaNoDossie conversa={contact.conversa} />
+            <ConversaNoDossie conversa={contact.conversa} comUltimaMensagem={false} />
           </div>
         ) : null}
       </header>
 
       {ligado ? null : emPainel ? (
         <div className={PAINEL_CONVERSA}>
-          <ConversaNoDossie conversa={contact.conversa} />
+          <ConversaNoDossie conversa={contact.conversa} comUltimaMensagem={false} />
         </div>
       ) : (
-        <ConversaNoDossie conversa={contact.conversa} />
+        <ConversaNoDossie conversa={contact.conversa} comUltimaMensagem={false} />
       )}
 
       {/* ANTES das abas, e não dentro de uma delas: é o único conteúdo desta

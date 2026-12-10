@@ -56,11 +56,18 @@ export function ConversaNoDossie({
   contactId,
   phone,
   leadId,
+  comUltimaMensagem = true,
 }: {
   conversa: Contact["conversa"] | null | undefined;
   contactId?: string | null;
   phone?: string | null;
   leadId?: string | null;
+  /**
+   * Falso = o botão fica só com o texto, sem a última mensagem embaixo. Pedido do
+   * Filipe para a ficha do contato (10/12/2026): ali a linha alargava o botão e
+   * repetia o que a conversa já mostra. O dossiê do funil continua com ela.
+   */
+  comUltimaMensagem?: boolean;
 }) {
   if (conversa === undefined) return null;
   if (conversa === null) {
@@ -73,7 +80,7 @@ export function ConversaNoDossie({
   // Sem contato (a tela de contato): os elos diretos de sempre, sem montar
   // router nem query client.
   if (!contactId || ehCanalSocial((conversa as { provider?: string | null }).provider)) {
-    return <BlocoDaConversa conversa={conversa} />;
+    return <BlocoDaConversa conversa={conversa} comUltimaMensagem={comUltimaMensagem} />;
   }
   return <BlocoPelaConexao conversa={conversa} contactId={contactId} phone={phone} leadId={leadId} />;
 }
@@ -115,8 +122,10 @@ function BlocoDaConversa({
   abrindo = false,
   onAbrir,
   seletor,
+  comUltimaMensagem = true,
 }: {
   conversa: NonNullable<Contact["conversa"]>;
+  comUltimaMensagem?: boolean;
   janela?: ReactNode;
   abrindo?: boolean;
   /** Presente = os dois botões passam pela escolha de conexão. */
@@ -127,7 +136,7 @@ function BlocoDaConversa({
   const t = useT();
   const rd = useMarcaDoPipeline();
 
-  const preview = conversa.preview?.trim();
+  const preview = comUltimaMensagem ? conversa.preview?.trim() : undefined;
 
   const destino = `/app/inbox?id=${conversa.id}`;
 
