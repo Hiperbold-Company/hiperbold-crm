@@ -35,6 +35,8 @@ import { pedidoComTamanho } from "@/tests/helpers/pedido-com-tamanho";
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
+const auditFalso = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/lib/audit", () => ({ audit: auditFalso }));
 
 const { POST, GET } = await import("@/app/api/v1/ai/followup-flows/midia/route");
 
@@ -130,6 +132,7 @@ async function corpo(response: Response): Promise<{ data?: Record<string, unknow
 }
 
 beforeEach(() => {
+  auditFalso.mockClear();
   uploads = [];
   assinaturas = [];
   vi.mocked(requireRole).mockResolvedValue({
@@ -162,6 +165,28 @@ describe("POST /api/v1/ai/followup-flows/midia", () => {
     expect((json.data as { nome: string }).nome).toBe("oferta.png");
   });
 
+  it("POST bem-sucedido grava followup_flow.media_added na auditoria, com o id do arquivo", async () => {
+    const resposta = await POST(
+      await requisicao({ nome: "oferta.png", tipo: "image/png", bytes: png(1024) }),
+    );
+    expect(resposta.status).toBe(201);
+    expect(auditFalso).toHaveBeenCalledTimes(1);
+    const entrada = (auditFalso.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+    expect(entrada).toMatchObject({
+      action: "followup_flow.media_added",
+      actorUserId: "user-1",
+      organizationId: ORG,
+      resourceType: "followup_flow_media",
+      metadata: { storage_path: uploads[0]!.path, media_mime: "image/png", media_size_bytes: 1024 },
+    });
+    expect(uploads[0]!.path).toContain(`/followups/${entrada.resourceId as string}.png`);
+  });
+
+  it("recusa (4xx) não audita", async () => {
+    await POST(await requisicao({ nome: "clipe.webm", tipo: "", bytes: new Uint8Array(64) }));
+    expect(auditFalso).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["PNG renomeado para .mp4", "video.mp4", "video/mp4", () => png(1024)],
     ["PNG renomeado para .pdf", "contrato.pdf", "application/pdf", () => png(1024)],
@@ -173,6 +198,7 @@ describe("POST /api/v1/ai/followup-flows/midia", () => {
     expect(resposta.status).toBe(415);
     expect((await corpo(resposta)).error?.message).toContain("não corresponde à extensão");
     expect(uploads).toHaveLength(0);
+    expect(auditFalso).not.toHaveBeenCalled();
   });
 
   it("MP4 de verdade com .mp4 entra", async () => {

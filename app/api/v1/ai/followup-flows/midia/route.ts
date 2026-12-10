@@ -39,6 +39,7 @@ import type { NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { lerCorpoComTeto } from "@/lib/api/corpo-com-teto";
+import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
@@ -177,6 +178,16 @@ export async function POST(req: NextRequest): Promise<Response> {
   const { data: assinada } = await admin.storage
     .from(BUCKET_DA_MIDIA_DO_PASSO)
     .createSignedUrl(caminho, VALIDADE_DA_URL_DA_MIDIA_DO_PASSO_S);
+
+  void audit({
+    action: "followup_flow.media_added",
+    actorUserId: authz.user.id,
+    organizationId: orgId,
+    resourceType: "followup_flow_media",
+    resourceId: idDoArquivo,
+    requestId,
+    metadata: { storage_path: caminho, media_mime: tipo.mime, media_size_bytes: escolhido.size },
+  });
 
   return ok(
     {
