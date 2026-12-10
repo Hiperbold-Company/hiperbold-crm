@@ -14,6 +14,8 @@ import { fetchParaDestinoDaOrganizacao } from '@/lib/automation/destinos-interno
 
 import { allowlistedFetch, buildAllowlist } from '../egress';
 
+import { comMedidorDeCusto, type MedidorDeCusto } from './custo-da-openrouter';
+
 /**
  * provider name → (chave BYOK da org, id do modelo, endpoint opcional) → modelo
  * pronto para generateText.
@@ -37,6 +39,11 @@ export type ProviderRegistry = Record<
  */
 export interface OpcoesDaFabrica {
   chaveDaInstalacao?: boolean;
+  /**
+   * Na chave da instalação pela OpenRouter, onde somar o custo real que ela devolve em cada
+   * resposta (`usage.cost`, `custo-da-openrouter.ts`). Outras fábricas ignoram.
+   */
+  medidorDeCusto?: MedidorDeCusto;
 }
 
 /**
@@ -392,11 +399,17 @@ export function createDefaultRegistry(opts?: {
         : aplicaEsforco
           ? comEsforcoDeRaciocinio(contidoDaRota, esforcoOpenAI)
           : contidoDaRota;
+      // O custo real que a OpenRouter devolve (`usage.cost`) só é lido na chave da INSTALAÇÃO: é
+      // ela que a carteira debita pelo custo (`custo-da-openrouter.ts`).
+      const fetchMedido =
+        opcoes?.chaveDaInstalacao === true && opcoes.medidorDeCusto !== undefined
+          ? comMedidorDeCusto(fetchDaRota, opcoes.medidorDeCusto)
+          : fetchDaRota;
       const provider = createOpenAI({
         apiKey,
         baseURL: endpoint,
         headers: cabecalhosDeAtribuicaoOpenRouter(),
-        fetch: fetchDaRota,
+        fetch: fetchMedido,
       });
       // Chat Completions, NÃO Responses: a OpenRouter fala a API da OpenAI
       // (chat/completions). O `createOpenAI()(modelId)` desta versão do SDK usa

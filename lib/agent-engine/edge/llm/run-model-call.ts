@@ -84,6 +84,7 @@ import { modelosDaInstalacaoPeloDb } from './modelos-da-instalacao';
 import { custoCentsComCatalogo, custoTerraPorPassos, costCents, gravacaoDeUmaHora } from './pricing';
 import { custoDoModeloForaDoMotor } from './pricing-do-catalogo';
 import { custoConservadorCents } from './custo-conservador';
+import { custoMedidoCents, novoMedidorDeCusto, type MedidorDeCusto } from './custo-da-openrouter';
 import { chaveDeOrcamentoDaInstalacao } from '../../../instalacao/comportamento';
 import { cobrancaLigadaComMemo } from '../../../instalacao/modulos';
 import { createDefaultRegistry, type ProviderRegistry } from './providers';
@@ -1443,7 +1444,12 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
   // assinatura ser refeita com a reserva SEM copiar o corpo (duas cópias do
   // `generateText` são duas cópias que um dia divergem — e a divergência seria
   // invisível, porque só uma delas rodaria).
+  // O medidor do custo real da OpenRouter (`custo-da-openrouter.ts`) da ÚLTIMA tentativa — a que
+  // produziu o `result` (a renovação do 401 e a reserva chamam `chamarCom` de novo).
+  let medidorUsado: MedidorDeCusto | null = null;
   const chamarCom = async (cfgUsada: OrgLlmConfig, fabrica: (typeof factory)) => {
+    const medidor = cfgUsada.origemDaChave === 'chave_da_instalacao' ? novoMedidorDeCusto() : null;
+    medidorUsado = medidor;
     const opcoesBase = {
       // `decisao.baseUrl` só é preenchido quando o painel apontou um endpoint
       // (gateway OpenAI-compatível, ou modelo local). Providers canônicos
@@ -1454,6 +1460,7 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
       // A chave da instalação leva o esforço de raciocínio fixo (`ESFORCO_DA_CHAVE_DA_INSTALACAO`).
       model: fabrica(cfgUsada.apiKey, model, decisao.baseUrl ?? cfgUsada.baseUrl ?? undefined, {
         chaveDaInstalacao: cfgUsada.origemDaChave === 'chave_da_instalacao',
+        ...(medidor !== null ? { medidorDeCusto: medidor } : {}),
       }),
       system: prefix.system,
       messages: input.messages,
@@ -1869,8 +1876,15 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
   // nunca calado, e nunca um 0 inventado. O caminho dos modelos que já têm linha
   // na tabela estática não muda uma vírgula: `costCents` segue sendo chamado
   // primeiro, e só o `null` dele chega aqui.
-  let cost = custoTerraPorPassos(model, result) ?? costCents(model, usage, cfg.cacheTtl ?? '1h');
-  let origemDoCusto: 'catalogo_da_instalacao' | undefined;
+  //
+  // Na chave da instalação pela OpenRouter, o custo REAL que ela devolveu (`usage.cost`, somado
+  // por todas as requisições do laço) vence a tabela; a tabela fica de reserva para quando alguma
+  // resposta não trouxe o custo (`custo-da-openrouter.ts`).
+  const custoDoProvedor = await custoMedidoCents(medidorUsado);
+  let cost =
+    custoDoProvedor ?? custoTerraPorPassos(model, result) ?? costCents(model, usage, cfg.cacheTtl ?? '1h');
+  let origemDoCusto: 'catalogo_da_instalacao' | 'openrouter' | undefined =
+    custoDoProvedor !== null ? 'openrouter' : undefined;
   if (cost === null) {
     cost = await custoDoModeloForaDoMotor(db, {
       model,
