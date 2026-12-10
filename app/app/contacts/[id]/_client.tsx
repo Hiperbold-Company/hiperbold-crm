@@ -11,6 +11,8 @@ import { iniciaisDoNome } from "@/lib/ui/iniciais";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { baixarArquivo, FalhaNoDownload } from "@/lib/http/baixar-arquivo";
 import { format } from "date-fns";
 import { ShieldCheck, PencilSimple, LockOpen, CaretLeft, AddressBook } from "@/lib/ui/icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -230,6 +232,20 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   // "Salvar na agenda do celular": a MESMA permissão por perfil da rota e do
   // export (`contatos.exportar`, padrão gerente). Hook antes dos early returns.
   const podeSalvarNaAgenda = usePermission("contact.export");
+  // Download por `fetch`, e não `window.location.href`: na recusa (403, 404,
+  // 422) a página saía da ficha e mostrava o JSON do erro. Agora o erro vira
+  // toast, com a frase que a rota mandou, e a ficha fica onde estava.
+  async function salvarNaAgendaDoCelular() {
+    try {
+      await baixarArquivo(`/api/v1/contacts/${contactId}/para-a-agenda-do-celular`, undefined, "contato.vcf");
+    } catch (erro) {
+      toast.error(
+        erro instanceof FalhaNoDownload && erro.mensagemDoServidor
+          ? erro.mensagemDoServidor
+          : t("Não foi possível ler o contato para salvar na agenda do celular."),
+      );
+    }
+  }
   const [juntarOpen, setJuntarOpen] = useState(false);
   // Desfazer o descadastro é o override da regra W-02 — só admin, e auditado.
   // O hook fica ANTES dos early returns: chamá-lo depois mudaria a ordem dos
@@ -458,12 +474,9 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                     data-testid="salvar-na-agenda-do-celular"
                     title={t("Salvar na agenda do celular")}
                     aria-label={t("Salvar na agenda do celular")}
-                    // Botão, e não `<a>`: a resposta vem com `Content-Disposition:
-                    // attachment`, então atribuir a URL já dispara o download, e a
-                    // ficha continua com ZERO links.
-                    onClick={() => {
-                      window.location.href = `/api/v1/contacts/${contactId}/para-a-agenda-do-celular`;
-                    }}
+                    // Botão, e não `<a>`: a ficha continua com ZERO links, e o
+                    // download sai por `fetch` (erro vira toast, não página de JSON).
+                    onClick={() => void salvarNaAgendaDoCelular()}
                   >
                     <AddressBook size={16} weight="bold" aria-hidden />
                   </Button>
@@ -747,12 +760,9 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                     data-testid="salvar-na-agenda-do-celular"
                     title={t("Salvar na agenda do celular")}
                     aria-label={t("Salvar na agenda do celular")}
-                    // Botão, e não `<a>`: a resposta vem com `Content-Disposition:
-                    // attachment`, então atribuir a URL já dispara o download, e a
-                    // ficha continua com ZERO links.
-                    onClick={() => {
-                      window.location.href = `/api/v1/contacts/${contactId}/para-a-agenda-do-celular`;
-                    }}
+                    // Botão, e não `<a>`: a ficha continua com ZERO links, e o
+                    // download sai por `fetch` (erro vira toast, não página de JSON).
+                    onClick={() => void salvarNaAgendaDoCelular()}
                   >
                     <AddressBook size={16} weight="bold" aria-hidden />
                   </Button>
