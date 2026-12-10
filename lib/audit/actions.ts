@@ -1931,6 +1931,10 @@ export const AUDIT_ACTIONS = [
   // #4916 F3: o "Testar proxy" que PASSOU — grava a medição no canal e usou a
   // credencial guardada. Metadata: servidor, esquema e IP medido; nunca a senha.
   "channel.proxy_tested",
+  // O convite em aberto mandado pelo WhatsApp de um número conectado (#5714).
+  // Metadata com o convite, o canal, o destino MASCARADO e o desfecho — nunca o
+  // telefone do convidado, pela mesma razão do aviso de caso.
+  "member.invite_whatsapp_sent",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
