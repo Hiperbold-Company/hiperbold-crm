@@ -115,8 +115,7 @@ beforeEach(() => {
 });
 
 describe("GET da ficha", () => {
-  it("atendente baixa o cartão do contato da própria organização", async () => {
-    deps.papel.atual = "agent";
+  it("gerente baixa o cartão do contato da própria organização", async () => {
     const res = await ficha(1);
     expect(res.status).toBe(200);
     expect(cartoes(await res.text())).toBe(1);
@@ -125,9 +124,39 @@ describe("GET da ficha", () => {
     );
   });
 
+  it("segue `contatos.exportar`: atendente no padrão toma 403, com a exportação liberada baixa", async () => {
+    deps.papel.atual = "agent";
+    expect((await ficha(1)).status).toBe(403);
+    expect(deps.from).not.toHaveBeenCalled();
+
+    deps.permissoes.atual = { "contatos.exportar": ["manager", "agent"] };
+    const res = await ficha(1);
+    expect(res.status).toBe(200);
+    expect(cartoes(await res.text())).toBe(1);
+  });
+
+  it("gerente com a exportação desligada toma 403 sem leitura", async () => {
+    deps.permissoes.atual = { "contatos.exportar": [] };
+    expect((await ficha(1)).status).toBe(403);
+    expect(deps.from).not.toHaveBeenCalled();
+  });
+
+  it("suporte somente-leitura é recusado antes de qualquer leitura", async () => {
+    deps.support.mockResolvedValue(new Response(null, { status: 403 }));
+    expect((await ficha(1)).status).toBe(403);
+    expect(deps.from).not.toHaveBeenCalled();
+    expect(deps.audit).not.toHaveBeenCalled();
+  });
+
   it("id de outra organização devolve 404 e não audita", async () => {
     const res = await ficha(2);
     expect(res.status).toBe(404);
+    expect(deps.audit).not.toHaveBeenCalled();
+  });
+
+  it("placeholder de grupo e lápide de fusão devolvem 404 e não auditam", async () => {
+    expect((await ficha(4)).status).toBe(404);
+    expect((await ficha(5)).status).toBe(404);
     expect(deps.audit).not.toHaveBeenCalled();
   });
 

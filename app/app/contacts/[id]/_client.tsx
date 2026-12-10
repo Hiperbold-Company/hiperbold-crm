@@ -43,7 +43,7 @@ import {
 } from "@/hooks/contacts/useAlwaysHumanContact";
 import { useHierarquiaDoAnuncio } from "@/hooks/contacts/useHierarquiaDoAnuncio";
 import { useContactTagVocabulary } from "@/hooks/contacts/useContactTagVocabulary";
-import { useAuth } from "@/hooks/auth/AuthProvider";
+import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { useDefaultPipeline } from "@/hooks/pipelines/useDefaultPipeline";
 import { camposDoFunil, camposPorEscopo } from "@/lib/leads/campos-do-funil";
 import { canonicalTagsDoFunil } from "@/lib/contacts/etiquetas";
@@ -227,6 +227,9 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   // Juntar com outra ficha (spec 31, PR A): gestor, mesmo gate da fusão. Fica
   // antes dos early returns pelo mesmo motivo dos hooks acima.
   const podeJuntar = roleAtLeast(activeOrg?.role, "manager");
+  // "Salvar na agenda do celular": a MESMA permissão por perfil da rota e do
+  // export (`contatos.exportar`, padrão gerente). Hook antes dos early returns.
+  const podeSalvarNaAgenda = usePermission("contact.export");
   const [juntarOpen, setJuntarOpen] = useState(false);
   // Desfazer o descadastro é o override da regra W-02 — só admin, e auditado.
   // O hook fica ANTES dos early returns: chamá-lo depois mudaria a ordem dos
@@ -445,8 +448,9 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                     rotulados. A sincronização só ia do celular para o CRM (#2736); com
                     o nome dado no CRM, o cliente continuava sendo um número no
                     celular. A rota devolve o vCard com o nome do CRM e o celular, ao
-                    abrir o arquivo, oferece salvar na agenda. `agent+` é o piso. */}
-                {roleAtLeast(activeOrg?.role, "agent") && (
+                    abrir o arquivo, oferece salvar na agenda. Quem pode exportar contatos
+                    (`contatos.exportar`) vê o botão. */}
+                {podeSalvarNaAgenda && (
                   <Button
                     variant="outline"
                     size="icon"
@@ -733,8 +737,9 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                     rotulados. A sincronização só ia do celular para o CRM (#2736); com
                     o nome dado no CRM, o cliente continuava sendo um número no
                     celular. A rota devolve o vCard com o nome do CRM e o celular, ao
-                    abrir o arquivo, oferece salvar na agenda. `agent+` é o piso. */}
-                {roleAtLeast(activeOrg?.role, "agent") && (
+                    abrir o arquivo, oferece salvar na agenda. Quem pode exportar contatos
+                    (`contatos.exportar`) vê o botão. */}
+                {podeSalvarNaAgenda && (
                   <Button
                     variant="outline"
                     size="icon"

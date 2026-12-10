@@ -17,9 +17,21 @@
  *
  * ─── Papel ─────────────────────────────────────────────────────────────────
  *
- * `agent`, e não o `manager` do export em lote: salvar UM contato com que se
- * está falando é rotina de atendimento, do mesmo jeito que cadastrar é. Levar a
- * base inteira embora continua sendo `manager` (`contacts/export`).
+ * A MESMA régua do lote (`../../para-a-agenda-do-celular`) e do export: a
+ * permissão por perfil `contatos.exportar` (padrão `manager`). Um cartão por
+ * clique, repetível pela lista, também é levar a base em arquivo — e a
+ * organização que liberou a exportação ao atendente liberou as duas portas; a
+ * que a tirou do gerente tirou as duas. A ficha só mostra o botão a quem tem a
+ * permissão (`usePermission("contact.export")`).
+ *
+ * Suporte somente-leitura não baixa o arquivo (`requireSupportWrite`, a mesma
+ * guarda do export): o acompanhamento administrativo não leva dado pessoal
+ * para fora em nome do cliente.
+ *
+ * ─── Mesmas fichas da lista ────────────────────────────────────────────────
+ *
+ * Só pessoa (`kind='person'`) e só ficha viva (`is_merged_into is null`), como
+ * o lote: o placeholder de grupo e a lápide de uma fusão respondem 404.
  *
  * ─── LGPD ──────────────────────────────────────────────────────────────────
  *
@@ -33,7 +45,6 @@ import { type NextRequest } from "next/server";
 
 import { audit } from "@/lib/audit";
 import { fail } from "@/lib/api/wrappers";
-import { requireRole } from "@/lib/auth/require-role";
 import {
   cartaoParaAAgenda,
   nomeDoArquivoDaAgenda,
@@ -41,6 +52,8 @@ import {
   type ContatoParaAAgenda,
 } from "@/lib/contacts/para-a-agenda-do-celular";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { requireSupportWrite } from "@/lib/impersonate/support";
+import { exigirPermissao } from "@/lib/permissoes/servidor";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -51,10 +64,13 @@ type Context = { params: Promise<{ id: string }> };
 const COLUNAS: string = "name, display_name, phone_number, email, is_anonymized";
 
 export async function GET(_req: NextRequest, ctx: Context): Promise<Response> {
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+
   const requestId = randomUUID();
   const { id } = await ctx.params;
 
-  const authz = await requireRole("agent", { requestId, resource: "contacts" });
+  const authz = await exigirPermissao("contatos.exportar", { requestId, resource: "contacts" });
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
 
@@ -66,6 +82,8 @@ export async function GET(_req: NextRequest, ctx: Context): Promise<Response> {
     .select(COLUNAS)
     .eq("id", id)
     .eq("organization_id", authz.org.orgId)
+    .eq("kind", "person")
+    .is("is_merged_into", null)
     .maybeSingle();
 
   if (error) {
@@ -117,7 +135,7 @@ export async function GET(_req: NextRequest, ctx: Context): Promise<Response> {
     },
   });
 
-  return     new Response(cartao, {
+  return new Response(cartao, {
       status: 200,
       headers: {
         "Content-Type": "text/vcard; charset=utf-8",
