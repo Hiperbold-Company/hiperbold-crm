@@ -3,10 +3,12 @@
 import type { ReactNode } from "react";
 
 import { ListaDeLinks } from "@/components/contacts/ListaDeLinks";
+import { ChipDeEtiqueta } from "@/components/tags/ChipDeEtiqueta";
 import { useT } from "@/hooks/i18n/useT";
 import { rotuloDaOrigem } from "@/lib/contacts/origens";
 import {
   LINHAS_PADRAO,
+  etiquetasDoCartao,
   valorDaLinha,
   type CampoDoCartao,
   type LeadDoCartao,
@@ -53,18 +55,60 @@ export function ContatoNoCard({ lead, linhas = LINHAS_PADRAO }: Props) {
 
   return (
     <div className="mt-1 space-y-1 text-xs text-text-muted" data-testid="contato-no-card">
-      {preenchidas.map(({ campo, valor }) => (
+      {preenchidas.map(({ campo, valor }) =>
+        campo === "etiquetas" ? (
+          <LinhaDeEtiquetas key={campo} etiquetas={etiquetasDoCartao(lead)} />
+        ) : (
         <LinhaDoCartao
           key={campo}
           campo={campo}
           valor={valor}
           naoLidas={campo === "ultima_mensagem" ? naoLidas : 0}
         />
-      ))}
+        ),
+      )}
       {links.length > 0 && (
         <ListaDeLinks links={links} aoClicarNoLink={(e) => e.stopPropagation()} />
       )}
     </div>
+  );
+}
+
+/** Quantas etiquetas cabem em chip na largura do cartão (medido: com 3, todas encolhiam até "vis…"); o resto vira "+N", com todas no title. */
+const ETIQUETAS_VISIVEIS = 2;
+
+/**
+ * A linha das etiquetas, cada uma com a COR configurada (pedido do Filipe,
+ * 10/12/2026): antes era o texto cinza "a, b, c". A cor vem do provider das
+ * cores (`CoresDasEtiquetas`, UMA leitura por tela, no shell) — nenhuma
+ * consulta por cartão. Etiqueta sem cor sai no chip neutro de sempre.
+ * Uma linha só: o que não cabe vira "+N", e o title lista todas.
+ */
+export function LinhaDeEtiquetas({ etiquetas }: { etiquetas: readonly string[] }) {
+  const t = useT();
+  if (etiquetas.length === 0) return null;
+  const visiveis = etiquetas.slice(0, ETIQUETAS_VISIVEIS);
+  const resto = etiquetas.length - visiveis.length;
+  const rotulo = t("Tags");
+  return (
+    <span
+      className="flex min-w-0 items-center gap-1 overflow-hidden"
+      data-linha-do-cartao="etiquetas"
+      title={`${rotulo}: ${etiquetas.join(" · ")}`}
+    >
+      <Tag size={12} aria-hidden className="shrink-0" />
+      <span className="sr-only">{rotulo}: </span>
+      {visiveis.map((tag) => (
+        <ChipDeEtiqueta
+          key={tag}
+          tag={tag}
+          // block (não inline-flex): só assim o truncate põe reticências no nome,
+          // em vez de cortá-lo no meio da letra quando a linha aperta.
+          className="block h-4 min-w-0 max-w-[8rem] shrink truncate px-1.5 py-0 text-2xs font-normal leading-[14px]"
+        />
+      ))}
+      {resto > 0 && <span className="shrink-0 text-2xs">+{resto}</span>}
+    </span>
   );
 }
 
