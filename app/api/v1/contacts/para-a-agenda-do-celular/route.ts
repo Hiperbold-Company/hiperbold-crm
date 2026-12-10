@@ -42,7 +42,7 @@ import { audit } from "@/lib/audit";
 import { fail } from "@/lib/api/wrappers";
 import {
   TETO_POR_VEZ,
-  cartoesParaAAgenda,
+  montarCartoesParaAAgenda,
   nomeDoArquivoDaAgenda,
   nomeParaAAgenda,
   type ContatoParaAAgenda,
@@ -142,7 +142,9 @@ export async function POST(req: NextRequest): Promise<Response> {
     );
   }
 
-  const arquivo = cartoesParaAAgenda(selecionados);
+  // O total do audit é o de cartões que SAÍRAM no arquivo, não o de ids lidos:
+  // quem não tem nome nem telefone não foi exportado e não entra na conta.
+  const { arquivo, incluidos } = montarCartoesParaAAgenda(selecionados);
   if (!arquivo) {
     return fail(
       "validation_failed",
@@ -162,18 +164,18 @@ export async function POST(req: NextRequest): Promise<Response> {
     metadata: {
       actor_type: "user",
       formato: "vcf",
-      total: selecionados.length,
+      total: incluidos.length,
       origem: "agenda-do-celular",
     },
   });
 
-  const soUm = selecionados.length === 1;
-  return     new Response(arquivo, {
+  const soUm = incluidos.length === 1;
+  return new Response(arquivo, {
       status: 200,
       headers: {
         "Content-Type": "text/vcard; charset=utf-8",
         "Content-Disposition": `attachment; filename="${
-          soUm ? nomeDoArquivoDaAgenda(nomeParaAAgenda(selecionados[0]!)) : nomeDoArquivoDoLote()
+          soUm ? nomeDoArquivoDaAgenda(nomeParaAAgenda(incluidos[0]!)) : nomeDoArquivoDoLote()
         }"`,
         "Cache-Control": "no-store",
         "X-Request-Id": requestId,

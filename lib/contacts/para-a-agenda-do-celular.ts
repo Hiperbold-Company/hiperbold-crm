@@ -105,11 +105,27 @@ export function cartoesParaAAgenda(
   contatos: readonly ContatoParaAAgenda[],
   teto: number = TETO_POR_VEZ,
 ): string {
-  return contatos
-    .slice(0, Math.max(0, teto))
-    .map(cartaoParaAAgenda)
-    .filter((cartao): cartao is string => cartao !== null)
-    .join("");
+  return montarCartoesParaAAgenda(contatos, teto).arquivo;
+}
+
+/**
+ * O mesmo arquivo de `cartoesParaAAgenda`, com os contatos que VIRARAM cartão
+ * (na ordem do arquivo). É o que o audit conta e o que nomeia o arquivo de um
+ * cartão só: quem não tem nome nem telefone, ou passou do teto, não saiu.
+ */
+export function montarCartoesParaAAgenda<T extends ContatoParaAAgenda>(
+  contatos: readonly T[],
+  teto: number = TETO_POR_VEZ,
+): { arquivo: string; incluidos: T[] } {
+  const incluidos: T[] = [];
+  const cartoes: string[] = [];
+  for (const contato of contatos.slice(0, Math.max(0, teto))) {
+    const cartao = cartaoParaAAgenda(contato);
+    if (cartao === null) continue;
+    incluidos.push(contato);
+    cartoes.push(cartao);
+  }
+  return { arquivo: cartoes.join(""), incluidos };
 }
 
 /**

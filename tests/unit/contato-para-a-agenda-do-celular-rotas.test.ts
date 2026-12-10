@@ -182,6 +182,19 @@ describe("POST do lote", () => {
     }
   });
 
+  it("o audit conta os cartões que saíram, não os ids lidos", async () => {
+    LINHAS = [...LINHAS_PADRAO, pessoa(7, { name: null, display_name: null, phone_number: null })];
+    const res = await lote([id(1), id(7), id(6)]);
+    expect(res.status).toBe(200);
+    expect(cartoes(await res.text())).toBe(2);
+    expect(deps.audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "contacts.exported",
+        metadata: expect.objectContaining({ total: 2 }),
+      }),
+    );
+  });
+
   it("seleção só de outra organização devolve 404", async () => {
     expect((await lote([id(2)])).status).toBe(404);
     expect(deps.audit).not.toHaveBeenCalled();
