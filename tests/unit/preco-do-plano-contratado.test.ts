@@ -70,3 +70,38 @@ describe("precoDoPlanoContratado", () => {
     expect(warn).toHaveBeenCalledOnce();
   });
 });
+
+describe("precoDoCicloContratado em dólar (empresa da Stripe)", () => {
+  const plano = {
+    price_monthly_cents: 44900,
+    price_semiannual_cents: null,
+    price_yearly_cents: null,
+    price_monthly_usd_cents: 8900,
+    price_semiannual_usd_cents: null,
+    price_yearly_usd_cents: null,
+  };
+
+  it("lê a coluna em dólar e marca a moeda USD", () => {
+    expect(precoDoCicloContratado({ cycle: "monthly", billing_plans: plano }, "USD")).toEqual({
+      centavos: 8900,
+      periodo: "mes",
+      moeda: "USD",
+    });
+  });
+
+  it("sem preço em dólar não mostra o valor em reais como se fosse dólar", () => {
+    expect(
+      precoDoCicloContratado(
+        { cycle: "monthly", billing_plans: { ...plano, price_monthly_usd_cents: null } },
+        "USD",
+      ),
+    ).toBeNull();
+  });
+
+  it("em reais continua igual (sem moeda = BRL)", () => {
+    expect(precoDoCicloContratado({ cycle: "monthly", billing_plans: plano })).toEqual({
+      centavos: 44900,
+      periodo: "mes",
+    });
+  });
+});
