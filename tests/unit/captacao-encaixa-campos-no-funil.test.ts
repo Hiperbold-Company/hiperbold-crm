@@ -6,6 +6,8 @@
 import { describe, expect, it } from "vitest";
 
 import { encaixarCamposNoFunil, normalizarChaveDeCampo } from "@/lib/webhooks/encaixar-campos";
+import { CHAVES_DE_ANUNCIO } from "@/lib/webhooks/inbound";
+import { inferirGrupoPelaChave } from "@/lib/leads/grupo-do-campo";
 
 const FUNIL = [
   { key: "empresa", label: "Empresa" },
@@ -78,6 +80,33 @@ describe("encaixarCamposNoFunil", () => {
     const funil = [...FUNIL, { key: "gclid", label: "gclid" }];
     const r = encaixar({}, { gclid: "abc", webhook_source_id: "x", raw_phone: "11" }, funil);
     expect(r.custom_fields).toEqual({ gclid: "abc" });
+  });
+
+  // Caso real (miind, 10/12/2026): o site manda `fbp` no corpo, a captação o guarda na origem
+  // (`CHAVES_DE_ANUNCIO`), o funil declara o campo `fbp` no Rastreamento, e o campo ficava vazio.
+  it("fbp e fbc (e os ids de anúncio) entram no campo do funil, como o fbclid", () => {
+    const funil = [
+      ...FUNIL,
+      { key: "fbp", label: "fbp" },
+      { key: "fbc", label: "fbc" },
+      { key: "ad_id", label: "ad_id" },
+      { key: "adset_id", label: "adset_id" },
+      { key: "campaign_id", label: "campaign_id" },
+    ];
+    const origem = {
+      fbp: "fb.2.1796934947383.3435827323",
+      fbc: "fb.1.1796934947383.AbCd",
+      ad_id: "1",
+      adset_id: "2",
+      campaign_id: "3",
+    };
+    const r = encaixar({}, origem, funil);
+    expect(r.custom_fields).toEqual(origem);
+    expect(r.rastreamentoCopiado).toBe(5);
+  });
+
+  it("toda chave de anúncio que a captação desvia para a origem é rastreamento (uma lista só)", () => {
+    for (const chave of CHAVES_DE_ANUNCIO) expect(inferirGrupoPelaChave(chave)).toBe("rastreamento");
   });
 
   it("UTM não sobrescreve o que o envio já trouxe no campo", () => {
