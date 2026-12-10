@@ -19,6 +19,7 @@ import type { FonteDeVariavel, VariaveisDoModelo } from "@/lib/channels/meta/var
 import { actionConfigSchema } from "@/lib/followup/graph-schema";
 import {
   tamanhoDaMidiaDoPassoAceito,
+  extensaoDoNome,
   tipoDaMidiaDoPasso,
 } from "@/lib/followup/midia-do-passo";
 import type { VariavelDoModelo } from "@/lib/followup/modelos-aprovados";
@@ -368,7 +369,10 @@ export function ActionForm({
   async function enviarMidia(escolhido: File | null) {
     if (!escolhido) return;
     setErroDaMidia(null);
-    const tipo = tipoDaMidiaDoPasso(escolhido.name);
+    // Pela EXTENSÃO, como o servidor (`extensaoDoNome`): passar o nome cru como
+    // URL faria `#` ou `?` no nome engolirem a extensão ("foto#1.png").
+    const extensao = extensaoDoNome(escolhido.name);
+    const tipo = tipoDaMidiaDoPasso(extensao ? `arquivo.${extensao}` : escolhido.name);
     if (!tipo.ok) {
       setErroDaMidia(tipo.motivo);
       return;

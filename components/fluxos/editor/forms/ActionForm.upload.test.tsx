@@ -116,6 +116,13 @@ describe("#5277 — upload do anexo no passo do follow-up", () => {
     expect(config.body).toBe("Olha a oferta");
   });
 
+  it.each(["oferta #1.png", "oferta?v=2.png"])("nome com # ou ? (%s) não perde a extensão: sobe pela rota", async (nome) => {
+    renderizar();
+    escolher(new File([new Uint8Array(1024)], nome, { type: "image/png" }));
+
+    await waitFor(() => expect(fetchFalso).toHaveBeenCalledTimes(1));
+  });
+
   it("arquivo grande demais: recusa na TELA, com o teto do tipo, e nada sobe", async () => {
     renderizar();
     escolher(new File([new Uint8Array(6 * 1024 * 1024)], "grande.png", { type: "image/png" }));
