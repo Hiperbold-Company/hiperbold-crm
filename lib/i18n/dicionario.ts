@@ -24735,6 +24735,7 @@ export const DICIONARIO: Traducoes = {
   "Conversa do cliente vai para Arquivadas": { es: "La conversación del cliente pasa a Archivadas" },
   "A conversa não foi arquivada: o contato deste evento não tem conversa em andamento. Nada mudou.": { es: "La conversación no se archivó: el contacto de este evento no tiene conversación en curso. Nada cambió." },
   "A conversa já estava em Arquivadas. Nada mudou e nenhum rastro novo foi gravado.": { es: "La conversación ya estaba en Archivadas. Nada cambió y no se guardó ningún rastro nuevo." },
+  "A conversa não foi arquivada: alguém da equipe está atendendo este cliente. Conversa em atendimento nunca é arquivada pela automação.": { es: "La conversación no se archivó: alguien del equipo está atendiendo a este cliente. Una conversación en atención nunca se archiva por la automatización." },
   // #3006 — "usar como exemplo para a IA": a conversa marcada vira material do
   // agente (opt-in de LGPD). O selo fica curto de propósito: ele divide a faixa
   // com as etiquetas do contato, e o verbo inteiro mora no `title` do controle.

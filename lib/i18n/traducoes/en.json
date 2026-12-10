@@ -16519,6 +16519,7 @@
   "Status — encerrados primeiro": "Status — finished first",
   "A conversa do contato vai para Arquivadas e sai da Fila e de Todas. A etapa do negócio não muda. Se o cliente escrever de novo, a conversa volta.": "The contact's conversation goes to Archived and leaves the Queue and All. The deal stage does not change. If the customer writes again, the conversation comes back.",
   "A conversa já estava em Arquivadas. Nada mudou e nenhum rastro novo foi gravado.": "The conversation was already in Archived. Nothing changed and no new trace was recorded.",
+  "A conversa não foi arquivada: alguém da equipe está atendendo este cliente. Conversa em atendimento nunca é arquivada pela automação.": "The conversation was not archived: someone on the team is handling this customer. A conversation being handled is never archived by the automation.",
   "A conversa não foi arquivada: o contato deste evento não tem conversa em andamento. Nada mudou.": "The conversation was not archived: this event's contact has no ongoing conversation. Nothing changed.",
   "A mídia precisa ser uma imagem JPG/PNG ou um vídeo MP4.": "The file must be a JPG/PNG image or an MP4 video.",
   "Anexar imagem, vídeo ou áudio": "Attach image, video or audio",

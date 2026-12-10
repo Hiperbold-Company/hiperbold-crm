@@ -33,6 +33,21 @@
  * conversa do contato, a ação é PULADA com o motivo — arquivar "nada" seria
  * anunciar um efeito que não houve.
  *
+ * ─── Quais conversas ───────────────────────────────────────────────────────
+ *
+ * Um contato pode ter uma conversa por número/canal. Sem `conversation_id` no
+ * evento, a ação arquiva TODAS as conversas do contato que estão paradas —
+ * escolher uma só deixava as outras enchendo a Fila. Nunca arquiva:
+ *
+ *  - conversa em ATENDIMENTO HUMANO (status `claimed` ou com atendente
+ *    atribuído): tirar da tela a conversa que alguém está atendendo é pior que
+ *    deixá-la aberta;
+ *  - conversa de GRUPO: o grupo não é o cliente do negócio perdido.
+ *
+ * A entrada de mensagem reabre a conversa arquivada (`fn_service_inbound`,
+ * `reopened := c.status in ('closed','resolved','archived')`): se o cliente
+ * escrever de novo, ela volta para a Fila.
+ *
  * ─── Rastro ────────────────────────────────────────────────────────────────
  *
  * Depois de arquivar, grava `conversation.archived` no `event_log` com o status
@@ -43,6 +58,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { audit } from "@/lib/audit";
 import { registerAction } from "@/lib/automation/actions";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 import { logger } from "@/lib/logger";
@@ -56,11 +72,19 @@ type Conversa = {
   organization_id: string;
   contact_id: string;
   status: string;
+  assigned_to_user_id: string | null;
+  is_group: boolean | null;
+  group_chat_id: string | null;
 };
 
-type Alvo =
-  | { conversa: Conversa; motivo: null }
-  | { conversa: null; motivo: "no_conversation" | "already_archived" };
+const COLUNAS = "id, organization_id, contact_id, status, assigned_to_user_id, is_group, group_chat_id";
+
+/** Teto de conversas de UM contato numa execução (uma por número/canal). */
+const MAXIMO_DE_CONVERSAS = 50;
+
+type Motivo = "no_conversation" | "already_archived" | "em_atendimento_humano";
+
+type Alvo = { conversas: Conversa[]; motivo: null } | { conversas: []; motivo: Motivo };
 
 type Admin = SupabaseClient;
 
@@ -85,64 +109,63 @@ function contatoDoEvento(ctx: ActionCtx): string | null {
   return typeof doPayload === "string" && doPayload !== "" ? doPayload : null;
 }
 
-async function conversaPorId(admin: Admin, org: string, id: string): Promise<Conversa | null> {
+/** Grupo — pela coluna ou pelo id do chat, como `fn_service_inbound` reconhece. */
+function ehGrupo(c: Conversa): boolean {
+  return c.is_group === true || (c.group_chat_id ?? "").endsWith("@g.us");
+}
+
+/** Alguém está atendendo: assumida ou com atendente atribuído. */
+function emAtendimentoHumano(c: Conversa): boolean {
+  return c.status === "claimed" || (c.assigned_to_user_id ?? "") !== "";
+}
+
+async function conversaPorId(admin: Admin, org: string, id: string): Promise<Conversa[]> {
   const { data } = await admin
     .from("conversations")
-    .select("id, organization_id, contact_id, status")
+    .select(COLUNAS)
     .eq("organization_id", org)
     .eq("id", id)
     .maybeSingle();
-  return (data as Conversa | null) ?? null;
+  return data ? [data as Conversa] : [];
 }
 
-/**
- * A conversa do contato que ainda pode ser arquivada.
- *
- * Um contato pode ter mais de uma conversa (uma por número/canal). A ação pega
- * a de ATIVIDADE mais recente que ainda não está arquivada — arquivar a pasta
- * de novo não é efeito, e escolher a mais antiga mandaria para o arquivo uma
- * conversa que ninguém estava olhando. `limit(5)` basta: se as cinco mais
- * recentes já estão arquivadas, não há o que fazer nesta execução.
- */
-async function conversaDoContato(admin: Admin, org: string, contactId: string): Promise<Alvo> {
+async function conversasDoContato(admin: Admin, org: string, contactId: string): Promise<Conversa[]> {
   const { data } = await admin
     .from("conversations")
-    .select("id, organization_id, contact_id, status")
+    .select(COLUNAS)
     .eq("organization_id", org)
     .eq("contact_id", contactId)
     .order("last_message_at", { ascending: false, nullsFirst: false })
-    .limit(5);
-  const linhas = (data ?? []) as Conversa[];
-  if (linhas.length === 0) return { conversa: null, motivo: "no_conversation" };
-  const viva = linhas.find((l) => l.status !== "archived");
-  return viva ? { conversa: viva, motivo: null } : { conversa: null, motivo: "already_archived" };
+    .limit(MAXIMO_DE_CONVERSAS);
+  return (data ?? []) as Conversa[];
+}
+
+/**
+ * O que pode ir para Arquivadas. Sem candidata, o motivo diz POR QUÊ — e o
+ * atendimento humano vence o "já arquivada", porque é o que a pessoa precisa
+ * saber para entender por que a conversa continua na tela.
+ */
+function escolher(linhas: Conversa[]): Alvo {
+  const doCliente = linhas.filter((c) => !ehGrupo(c));
+  if (doCliente.length === 0) return { conversas: [], motivo: "no_conversation" };
+  const vivas = doCliente.filter((c) => c.status !== "archived");
+  const arquivaveis = vivas.filter((c) => !emAtendimentoHumano(c));
+  if (arquivaveis.length > 0) return { conversas: arquivaveis, motivo: null };
+  if (vivas.length > 0) return { conversas: [], motivo: "em_atendimento_humano" };
+  return { conversas: [], motivo: "already_archived" };
 }
 
 async function resolverAlvo(ctx: ActionCtx): Promise<Alvo> {
   const porId = conversaDoEvento(ctx);
-  if (porId) {
-    const conversa = await conversaPorId(ctx.admin, ctx.organizationId, porId);
-    if (!conversa) return { conversa: null, motivo: "no_conversation" };
-    if (conversa.status === "archived") return { conversa: null, motivo: "already_archived" };
-    return { conversa, motivo: null };
-  }
+  if (porId) return escolher(await conversaPorId(ctx.admin, ctx.organizationId, porId));
   const contato = contatoDoEvento(ctx);
-  if (!contato) return { conversa: null, motivo: "no_conversation" };
-  return conversaDoContato(ctx.admin, ctx.organizationId, contato);
+  if (!contato) return { conversas: [], motivo: "no_conversation" };
+  return escolher(await conversasDoContato(ctx.admin, ctx.organizationId, contato));
 }
 
-async function execute(ctx: ActionCtx, _config: Record<string, unknown>): Promise<ActionResultDetail> {
-  const alvo = await resolverAlvo(ctx);
-  if (!alvo.conversa) {
-    // Literais (e não `alvo.motivo`) para a guarda `motivo-de-parada-tem-frase`
-    // enxergar cada código e cobrar a frase na aba Atividade.
-    return alvo.motivo === "already_archived"
-      ? { type: TIPO, status: "skipped", detail: { reason: "already_archived" } }
-      : { type: TIPO, status: "skipped", detail: { reason: "no_conversation" } };
-  }
-  const conversa = alvo.conversa;
+/** Arquiva UMA conversa pela porta do botão, com rastro e auditoria. `null` = deu certo. */
+async function arquivar(ctx: ActionCtx, conversa: Conversa): Promise<string | null> {
   const anterior = conversa.status;
-
   const { data, error } = await ctx.admin.rpc("fn_service_status", {
     p_org: ctx.organizationId,
     p_conversation: conversa.id,
@@ -152,19 +175,31 @@ async function execute(ctx: ActionCtx, _config: Record<string, unknown>): Promis
     // desfecho. A porta segue fazendo o lock e as demais checagens.
     p_expected: null,
   });
-  if (error) {
-    return { type: TIPO, status: "failed", error: mensagemDeErro(error) };
-  }
+  if (error) return mensagemDeErro(error);
   const arquivada = data as { status?: string } | null;
   if (arquivada?.status !== "archived") {
     // A RPC não devolveu o estado esperado: não anuncia sucesso nem rastro de um
     // arquivamento que o banco não confirmou.
-    return {
-      type: TIPO,
-      status: "failed",
-      error: "fn_service_status não confirmou o arquivamento",
-    };
+    return "fn_service_status não confirmou o arquivamento";
   }
+
+  // A MESMA linha de auditoria que o botão Arquivar grava (`_handler.ts`):
+  // `conversation.archived` sobre a conversa — com a regra como origem, porque
+  // não há pessoa por trás desta mutação.
+  await audit({
+    action: "conversation.archived",
+    organizationId: ctx.organizationId,
+    resourceType: "conversation",
+    resourceId: conversa.id,
+    requestId: ctx.requestId,
+    metadata: {
+      status: "archived",
+      previous_status: anterior,
+      origem: "automacao",
+      regra_id: ctx.ruleId,
+      regra: ctx.ruleName,
+    },
+  });
 
   const { error: erroDoRastro } = await ctx.admin.from("event_log").insert({
     organization_id: ctx.organizationId,
@@ -196,17 +231,49 @@ async function execute(ctx: ActionCtx, _config: Record<string, unknown>): Promis
       rule_id: ctx.ruleId,
       error: erroDoRastro.message,
     });
+    return "conversa arquivada, mas o rastro no event_log falhou";
+  }
+  return null;
+}
+
+async function execute(ctx: ActionCtx, _config: Record<string, unknown>): Promise<ActionResultDetail> {
+  const alvo = await resolverAlvo(ctx);
+  if (alvo.motivo !== null) {
+    // Literais (e não `alvo.motivo`) para a guarda `motivo-de-parada-tem-frase`
+    // enxergar cada código e cobrar a frase na aba Atividade.
+    if (alvo.motivo === "already_archived") {
+      return { type: TIPO, status: "skipped", detail: { reason: "already_archived" } };
+    }
+    if (alvo.motivo === "em_atendimento_humano") {
+      return { type: TIPO, status: "skipped", detail: { reason: "em_atendimento_humano" } };
+    }
+    return { type: TIPO, status: "skipped", detail: { reason: "no_conversation" } };
+  }
+
+  const arquivadas: string[] = [];
+  const falhas: string[] = [];
+  for (const conversa of alvo.conversas) {
+    const erro = await arquivar(ctx, conversa);
+    if (erro === null) arquivadas.push(conversa.id);
+    else falhas.push(erro);
+  }
+
+  if (falhas.length > 0) {
     return {
       type: TIPO,
       status: "failed",
-      error: "conversa arquivada, mas o rastro no event_log falhou",
+      error:
+        arquivadas.length > 0
+          ? `${arquivadas.length} de ${alvo.conversas.length} conversas arquivadas; ${falhas[0]}`
+          : falhas[0]!,
+      detail: { conversation_ids: arquivadas },
     };
   }
 
   return {
     type: TIPO,
     status: "success",
-    detail: { conversation_id: conversa.id, previous_status: anterior },
+    detail: { conversation_ids: arquivadas },
   };
 }
 

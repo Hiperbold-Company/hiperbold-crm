@@ -20,7 +20,10 @@
  * módulo `archive-conversation` não existe. É a causa que a issue descreve —
  * nem o fluxo nem as ações de automação sabem arquivar conversa.
  */
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const auditFalso = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/lib/audit", () => ({ audit: auditFalso }));
 
 import { getAction } from "@/lib/automation/actions";
 import "@/lib/automation/actions/archive-conversation";
@@ -46,6 +49,9 @@ type Linha = {
   contact_id: string;
   status: string;
   last_message_at: string | null;
+  assigned_to_user_id?: string | null;
+  is_group?: boolean;
+  group_chat_id?: string | null;
 };
 
 /**
@@ -87,6 +93,9 @@ function banco(inicial: Linha[], opcoes: { falhaNaRpc?: boolean } = {}) {
       );
       const limite = filtros.find(([nome]) => nome === "limit");
       const n = limite ? Number((limite[1] as unknown[])[0]) : 100;
+      if (filtros.some(([nome]) => nome === "maybeSingle")) {
+        return ok({ data: ordenadas[0] ?? null, error: null });
+      }
       return ok({ data: ordenadas.slice(0, n), error: null });
     }) as never;
     return api;
@@ -159,6 +168,10 @@ const CONTEXTO_DO_LEAD = {
   lead: { id: LEAD, contact_id: CONTATO, status: "lost" },
 };
 
+beforeEach(() => {
+  auditFalso.mockClear();
+});
+
 describe("archive_conversation — a ação existe (#5619)", () => {
   it("está registrada no motor de automação", () => {
     expect(getAction("archive_conversation"), "a ação não foi registrada em register-all.ts").toBeTruthy();
@@ -198,6 +211,92 @@ describe("archive_conversation — arquiva pelo caminho do botão", () => {
       status: "archived",
     });
     expect((rastro!.metadata as Record<string, unknown>).caused_by_rule).toBe(REGRA);
+  });
+
+  it("grava a mesma auditoria do botão Arquivar (conversation.archived), com a regra como origem", async () => {
+    const b = banco([CONVERSA_ABERTA]);
+    await getAction("archive_conversation")!.execute(ctx(b.admin, CONTEXTO_DO_LEAD), {});
+
+    expect(auditFalso).toHaveBeenCalledTimes(1);
+    expect((auditFalso.mock.calls[0] as unknown as [Record<string, unknown>])[0]).toMatchObject({
+      action: "conversation.archived",
+      organizationId: ORG,
+      resourceType: "conversation",
+      resourceId: CONVERSA,
+      metadata: { status: "archived", previous_status: "open", origem: "automacao", regra_id: REGRA },
+    });
+  });
+
+  it("contato com DUAS conversas paradas: arquiva as duas, cada uma com rastro e auditoria", async () => {
+    const OUTRA = "77777777-7777-4777-8777-777777777777";
+    const b = banco([
+      CONVERSA_ABERTA,
+      { ...CONVERSA_ABERTA, id: OUTRA, status: "closed", last_message_at: "2026-11-01T12:00:00.000Z" },
+    ]);
+
+    const r = await getAction("archive_conversation")!.execute(ctx(b.admin, CONTEXTO_DO_LEAD), {});
+
+    expect(r.status).toBe("success");
+    expect(b.linhas.map((l) => l.status)).toEqual(["archived", "archived"]);
+    expect(r.detail?.conversation_ids).toEqual([CONVERSA, OUTRA]);
+    expect(b.eventos.map((e) => e.entity_id)).toEqual([CONVERSA, OUTRA]);
+    expect(auditFalso).toHaveBeenCalledTimes(2);
+  });
+
+  it("conversa em atendimento humano (claimed) NUNCA é arquivada; a parada do mesmo contato é", async () => {
+    const PARADA = "77777777-7777-4777-8777-777777777777";
+    const b = banco([
+      { ...CONVERSA_ABERTA, status: "claimed", assigned_to_user_id: "88888888-8888-4888-8888-888888888888" },
+      { ...CONVERSA_ABERTA, id: PARADA, status: "open", last_message_at: "2026-11-01T12:00:00.000Z" },
+    ]);
+
+    const r = await getAction("archive_conversation")!.execute(ctx(b.admin, CONTEXTO_DO_LEAD), {});
+
+    expect(r.status).toBe("success");
+    expect(b.linhas[0]!.status).toBe("claimed");
+    expect(b.linhas[1]!.status).toBe("archived");
+    expect(b.rpcs.map((x) => x.args.p_conversation)).toEqual([PARADA]);
+  });
+
+  it.each([
+    ["claimed", { status: "claimed" }],
+    ["aberta com atendente atribuído", { status: "open", assigned_to_user_id: "88888888-8888-4888-8888-888888888888" }],
+  ])("só há conversa em atendimento humano (%s): pula com em_atendimento_humano e nada muda", async (_caso, extra) => {
+    const b = banco([{ ...CONVERSA_ABERTA, ...extra }]);
+
+    const r = await getAction("archive_conversation")!.execute(ctx(b.admin, CONTEXTO_DO_LEAD), {});
+
+    expect(r.status).toBe("skipped");
+    expect(r.detail?.reason).toBe("em_atendimento_humano");
+    expect(b.rpcs).toHaveLength(0);
+    expect(b.eventos).toHaveLength(0);
+    expect(auditFalso).not.toHaveBeenCalled();
+  });
+
+  it("o mesmo guarda vale quando o evento já traz o conversation_id", async () => {
+    const b = banco([{ ...CONVERSA_ABERTA, status: "claimed" }]);
+    const c = ctx(b.admin, {});
+    c.event = { ...c.event, payload: { conversation_id: CONVERSA } } as never;
+
+    const r = await getAction("archive_conversation")!.execute(c, {});
+
+    expect(r.detail?.reason).toBe("em_atendimento_humano");
+    expect(b.rpcs).toHaveLength(0);
+  });
+
+  it("conversa de GRUPO do contato não é arquivada (nem pela coluna, nem pelo id @g.us)", async () => {
+    const GRUPO_ID = "77777777-7777-4777-8777-777777777777";
+    const b = banco([
+      { ...CONVERSA_ABERTA, is_group: true },
+      { ...CONVERSA_ABERTA, id: GRUPO_ID, group_chat_id: "1203630@g.us" },
+    ]);
+
+    const r = await getAction("archive_conversation")!.execute(ctx(b.admin, CONTEXTO_DO_LEAD), {});
+
+    expect(r.status).toBe("skipped");
+    expect(r.detail?.reason).toBe("no_conversation");
+    expect(b.linhas.map((l) => l.status)).toEqual(["open", "open"]);
+    expect(b.rpcs).toHaveLength(0);
   });
 
   it("não arquiva duas vezes: conversa já arquivada é pulada sem evento novo", async () => {

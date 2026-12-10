@@ -38,6 +38,7 @@ const CODIGOS_DAS_ACOES = new Set([
   "dono_fora_da_equipe",
   "dono_sem_email",
   "elegibilidade_indeterminada",
+  "em_atendimento_humano",
   "email_limite_atingido",
   "email_nao_configurado",
   "email_recusado",
