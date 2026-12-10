@@ -111,7 +111,23 @@ describe("computeCost, preço desconhecido é null, NUNCA zero (D-050)", () => {
   it("falha na leitura do catálogo devolve null e não lança", async () => {
     aiModelsDeveFalhar = true;
     await expect(
-      computeCost({ model: "gpt-5.6-luna", promptTokens: 1000, completionTokens: 200 }),
+      computeCost({ model: "modelo-que-nao-existe-em-lugar-nenhum", promptTokens: 1000, completionTokens: 200 }),
     ).resolves.toBeNull();
+  });
+});
+
+describe("computeCost, a tabela do motor antes do nulo (auditoria 09/12/2026, P2)", () => {
+  it("modelo fora de ai_pricing e do catálogo, mas na tabela do motor, sai pelo preço do motor", async () => {
+    // claude-opus-5.5 no motor: 4 / 20 USD por milhão = 400 / 2.000 centavos por milhão.
+    const cents = await computeCost({ model: "anthropic/claude-opus-5.5", promptTokens: 1000, completionTokens: 200 });
+    // (1000*400 + 200*2000)/1e6 = 0,8 centavo.
+    expect(cents).toBeCloseTo(0.8, 10);
+  });
+
+  it("catálogo fora do ar não derruba o preço do motor", async () => {
+    aiModelsDeveFalhar = true;
+    const cents = await computeCost({ model: "gpt-5.6-luna", promptTokens: 1000, completionTokens: 200 });
+    // gpt-5.6-luna no motor: 0,2 / 1,2 USD por milhão → (1000*20 + 200*120)/1e6 = 0,044 centavo.
+    expect(cents).toBeCloseTo(0.044, 10);
   });
 });
