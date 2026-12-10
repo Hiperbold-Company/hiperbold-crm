@@ -61,6 +61,7 @@ const CODIGOS_DAS_ACOES = new Set([
   "membro_fora_da_equipe",
   "membro_indeterminado",
   "membro_sem_email",
+  "mensagem_recusada_por_politica",
   "missing_config",
   "missing_input",
   "missing_url",

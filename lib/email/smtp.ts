@@ -18,7 +18,12 @@ interface SendArgs {
   headers?: CabecalhosDoEnvio;
 }
 export type EmailDeliveryError =
-  "not_configured" | "send_failed" | "rate_limited" | "sender_rejected" | "recipient_rejected";
+  | "not_configured"
+  | "send_failed"
+  | "rate_limited"
+  | "sender_rejected"
+  | "recipient_rejected"
+  | "policy_rejected";
 interface SendResult {
   ok: boolean;
   id?: string;
@@ -77,9 +82,15 @@ function classify(error: unknown): EmailDeliveryError {
   const value = error as { code?: string; responseCode?: number; command?: string };
   // ETIMEDOUT é o prazo estourado (conexão, saudação ou silêncio no socket): falha de envio, não limite de taxa.
   if (value.responseCode === 429) return "rate_limited";
+  // 550/553: QUEM o servidor recusou depende do comando. No envelope, o
+  // remetente (MAIL FROM) ou o destinatário (RCPT TO); na mensagem (DATA) ou sem
+  // comando conhecido, a recusa é de POLÍTICA — conteúdo, reputação, anti-spam —
+  // e não "falha genérica": o operador precisa saber que a conexão funcionou e
+  // foi a mensagem que não passou.
   if (value.responseCode === 550 || value.responseCode === 553) {
     if (value.command === "MAIL FROM") return "sender_rejected";
     if (value.command === "RCPT TO") return "recipient_rejected";
+    return "policy_rejected";
   }
   return "send_failed";
 }

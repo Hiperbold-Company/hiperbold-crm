@@ -148,7 +148,8 @@ describe("SMTP envelope and message rejections", () => {
     ["MAIL FROM:", "550 5.1.7 Sender rejected", "sender_rejected"],
     ["RCPT TO:", "550 5.1.1 Unknown mailbox", "recipient_rejected"],
     ["RCPT TO:", "553 5.1.3 Mailbox name not allowed", "recipient_rejected"],
-    ["DATA", "550 5.7.1 Message refused", "send_failed"],
+    ["DATA", "550 5.7.1 Message refused", "policy_rejected"],
+    ["DATA", "553 5.7.1 Message refused by policy", "policy_rejected"],
   ])("%s returning %s yields %s", async (command, response, error) => {
     rejection = { command, response };
     const { sendEmail } = await import("@/lib/email/smtp");

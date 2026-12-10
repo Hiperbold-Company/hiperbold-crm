@@ -452,6 +452,14 @@ describe("a falha do transporte não vira sucesso", () => {
     });
   });
 
+  it("recusa por política (550 em DATA) vira mensagem_recusada_por_politica, não falha genérica", async () => {
+    enviar.mockResolvedValue({ ok: false, error: "policy_rejected", via: "smtp" });
+    expect(await acao()!.execute(ctx(), CONFIG)).toMatchObject({
+      status: "failed",
+      error: "mensagem_recusada_por_politica",
+    });
+  });
+
   it("instalação sem e-mail configurado vira failed, nunca sucesso", async () => {
     enviar.mockResolvedValue({ ok: false, error: "not_configured" });
 

@@ -322,6 +322,8 @@ const MOTIVO_DA_PARADA: Record<string, string> = {
     "O servidor de e-mail recusou o destinatário. Confira o endereço do destinatário desta automação.",
   remetente_recusado:
     "O servidor recusou o endereço de quem envia. Confira o remetente em Admin › E-mail.",
+  mensagem_recusada_por_politica:
+    "O servidor de e-mail aceitou a conexão, mas recusou a mensagem por política (conteúdo, reputação do domínio ou regra anti-spam do provedor). Confira o texto do e-mail e a configuração do domínio do remetente (SPF e DKIM); o detalhe técnico abaixo traz o motivo que o provedor devolveu.",
   dominio_nao_verificado:
     "O domínio do remetente não está verificado na Resend. Verifique o domínio na conta Resend e tente de novo.",
   conta_de_email_indisponivel:
