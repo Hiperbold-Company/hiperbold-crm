@@ -475,10 +475,11 @@ describe("GET /api/v1/ai/jev", () => {
     expect(corpo.data.ultima_falha).toMatchObject({ motivo: "jev_limite_de_taxa", em: "2026-09-22T13:00:00.000Z" });
   });
 
-  it("nenhuma medição com preço: o custo é desconhecido, não um zero ao lado de N decisões", async () => {
-    estado.llmCalls = [chamada({ cost_cents: null }), chamada({ cost_cents: null })];
+  it("conta as decisões sem devolver custo (dólar fora da organização, auditoria 09/12/2026)", async () => {
+    estado.llmCalls = [chamada({ cost_cents: null }), chamada({ cost_cents: 2 })];
     const { corpo } = await ler();
-    expect(corpo.data.numeros).toMatchObject({ decisoes: 2, custo_cents: null, custo_incompleto: true });
+    expect(corpo.data.numeros).toMatchObject({ decisoes: 2 });
+    expect(JSON.stringify(corpo.data)).not.toMatch(/custo_cents|cost_cents/);
   });
 
   it("as janelas: 7 dias para os números, 30 para a concordância", async () => {
