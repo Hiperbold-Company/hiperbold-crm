@@ -5,9 +5,10 @@
  * (`lib/billing/tokens/franquia.ts`). Quando o modelo não tem preço nem na tabela do motor nem no
  * catálogo da instalação (`ai_models`/`ai_pricing`), o custo real é desconhecido — e contar zero
  * deixaria um modelo caro sair pelo preço do Luna. A regra: tratar a chamada como se fosse o modelo
- * MAIS CARO da lista liberada (`MODELOS_DA_INSTALACAO`), componente a componente (a maior entrada,
- * a maior saída e a maior leitura de cache entre os liberados com preço). Sem nenhum liberado com
- * preço (lista `*`, ou só ids desconhecidos), valem os 14 modelos com faixa de custo.
+ * MAIS CARO entre a lista liberada (`MODELOS_DA_INSTALACAO`) UNIDA aos 14 modelos com faixa de custo
+ * (`IDS_COM_FAIXA`), componente a componente (a maior entrada, a maior saída e a maior leitura de
+ * cache entre os que têm preço). Os 14 entram SEMPRE: uma lista só com o Luna não pode fazer um
+ * modelo desconhecido sair pelo preço do Luna; o piso é o teto dos 14 (o Opus).
  *
  * O valor vai para `llm_calls.custo_estimado_cents`, NUNCA para `cost_cents`: o custo real continua
  * nulo ("nunca inventar 0", nem outro número), e o débito usa o estimado só quando o real falta.
@@ -36,10 +37,13 @@ function maximoDe(ids: readonly string[], em: Date): PrecoMaximo | null {
   };
 }
 
-/** O preço por milhão (USD) do modelo mais caro da lista liberada, componente a componente. */
+/**
+ * O preço por milhão (USD) do modelo mais caro entre a lista liberada e os 14 com faixa de custo,
+ * componente a componente. Nunca abaixo do teto dos 14.
+ */
 export function precoDoMaisCaroDaLista(lista: readonly string[], em: Date = new Date()): PrecoMaximo {
   // `IDS_COM_FAIXA` sempre tem preço (tests/unit/faixa-de-custo.test.ts): o `!` não falha.
-  return maximoDe(lista, em) ?? maximoDe(IDS_COM_FAIXA, em)!;
+  return maximoDe([...lista, ...IDS_COM_FAIXA], em)!;
 }
 
 /**

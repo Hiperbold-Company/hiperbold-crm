@@ -84,16 +84,22 @@ describe("débito = maior entre tokens ponderados e custo × 1.000.000", () => {
 });
 
 describe("custo conservador da chamada sem preço", () => {
-  it("usa o modelo mais caro da lista liberada, componente a componente", () => {
+  it("usa o modelo mais caro da lista liberada unida aos 14, componente a componente", () => {
     const p = precoDoMaisCaroDaLista(["openai/gpt-6-luna", "anthropic/claude-opus-5.5"]);
-    expect(p).toEqual({ input: 4, output: 20, cacheRead: 0.2 });
+    // Entrada e saída do Opus 5.5; leitura de cache do GLM 5.4 (0,26), a maior dos 14.
+    expect(p).toEqual({ input: 4, output: 20, cacheRead: 0.26 });
     // 1.000 de entrada sem cache e 1.000 de saída no preço do Opus: (4 + 20) / 1000 dólares = 2,4 centavos.
     const u: TokenUsage = { inputTokens: 1_000, outputTokens: 1_000, cacheReadTokens: 0, cacheWriteTokens: 0 };
     expect(custoConservadorCents(u, ["openai/gpt-6-luna", "anthropic/claude-opus-5.5"])).toBeCloseTo(2.4, 9);
   });
 
-  it("lista só com o Luna: o mais caro é o próprio Luna", () => {
-    expect(precoDoMaisCaroDaLista(["openai/gpt-6-luna"])).toEqual({ input: 0.1, output: 0.5, cacheRead: 0.01 });
+  it("lista só com o Luna: vale o teto dos 14 (o Opus), nunca o preço do Luna", () => {
+    expect(precoDoMaisCaroDaLista(["openai/gpt-6-luna"])).toEqual({ input: 4, output: 20, cacheRead: 0.26 });
+  });
+
+  it("modelo liberado mais caro que os 14 sobe o teto", () => {
+    // gpt-5.5-pro: 30 / 180 / 30 por milhão, acima de qualquer um dos 14.
+    expect(precoDoMaisCaroDaLista(["openai/gpt-6-luna", "openai/gpt-5.5-pro"])).toEqual({ input: 30, output: 180, cacheRead: 30 });
   });
 
   it("lista `*` ou sem nenhum preço conhecido: vale o mais caro dos 14", () => {
