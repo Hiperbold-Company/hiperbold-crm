@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
+import { useMarcaDosDialogos } from "@/lib/redesign/dialogos";
 
 interface ProxyNaTela {
   endereco: string;
@@ -80,6 +81,7 @@ function mensagemDoMotivo(motivo: string | null, t: (texto: string) => string): 
  */
 export function ProxyDoNumero({ channelId, status }: { channelId: string; status: string }) {
   const t = useT();
+  const rd = useMarcaDosDialogos();
   const [endereco, setEndereco] = useState("");
   const [usuario, setUsuario] = useState("");
   const [senha, setSenha] = useState("");
@@ -173,22 +175,22 @@ export function ProxyDoNumero({ channelId, status }: { channelId: string; status
     : t("Saída ainda não medida. Use \"Testar proxy\".");
 
   return (
-    <details className="rounded-md border p-2 text-xs">
-      <summary className="cursor-pointer font-normal">{t("Proxy de saída")}</summary>
-      <p className="mt-2 text-[11px] text-muted-foreground">{origem}</p>
+    <details className="rounded-lg border p-3" data-rd-dialogos={rd("avancado")}>
+      <summary className="cursor-pointer text-sm font-medium">{t("Proxy de saída")}</summary>
+      <p className="mt-2 text-xs text-muted-foreground" data-rd-dialogos={rd("secao-texto")}>{origem}</p>
       {estado?.efetivo && (
-        <p className="mt-1 text-[11px] text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground" data-rd-dialogos={rd("secao-texto")}>
           {`${estado.efetivo.endereco}${estado.efetivo.usuario ? ` (${estado.efetivo.usuario})` : ""}${estado.efetivo.tem_senha ? ` · ${t("senha guardada")}` : ""}`}
         </p>
       )}
       {estado?.efetivo && (
-        <p className="mt-1 text-[11px] text-muted-foreground" data-testid={`saida-do-proxy-${channelId}`}>
+        <p className="mt-1 text-xs text-muted-foreground" data-rd-dialogos={rd("secao-texto")} data-testid={`saida-do-proxy-${channelId}`}>
           {rotuloDaSaida}
         </p>
       )}
-      {query.isError && <p role="alert" className="mt-2 text-[11px] text-destructive">{t("Não foi possível ler o proxy deste número.")}</p>}
+      {query.isError && <p role="alert" className="mt-2 text-xs text-destructive">{t("Não foi possível ler o proxy deste número.")}</p>}
       <div className="mt-2 grid gap-2">
-        <div>
+        <div className="flex flex-col gap-1.5" data-rd-dialogos={rd("campo")}>
           <Label htmlFor={`proxy-${channelId}-endereco`}>{t("Endereço")}</Label>
           <Input
             id={`proxy-${channelId}-endereco`}
@@ -199,11 +201,11 @@ export function ProxyDoNumero({ channelId, status }: { channelId: string; status
           />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <div>
+          <div className="flex flex-col gap-1.5" data-rd-dialogos={rd("campo")}>
             <Label htmlFor={`proxy-${channelId}-usuario`}>{t("Usuário (opcional)")}</Label>
             <Input id={`proxy-${channelId}-usuario`} value={usuario} onChange={(e) => setUsuario(e.target.value)} autoComplete="off" />
           </div>
-          <div>
+          <div className="flex flex-col gap-1.5" data-rd-dialogos={rd("campo")}>
             <Label htmlFor={`proxy-${channelId}-senha`}>{t("Senha (opcional)")}</Label>
             <Input
               id={`proxy-${channelId}-senha`}
@@ -216,12 +218,12 @@ export function ProxyDoNumero({ channelId, status }: { channelId: string; status
           </div>
         </div>
         {working && (
-          <label className="flex items-start gap-2 text-[11px]">
+          <label className="flex items-start gap-2 text-xs">
             <input type="checkbox" checked={confirmar} onChange={(e) => setConfirmar(e.target.checked)} className="mt-0.5" />
             <span>{t("Reconectar agora para aplicar. A conexão fica alguns segundos fora do ar.")}</span>
           </label>
         )}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" data-rd-dialogos={rd("acoes")}>
           <Button size="sm" disabled={busy || !endereco.trim()} onClick={() => void salvar()}>
             {t("Salvar proxy")}
           </Button>
@@ -237,15 +239,15 @@ export function ProxyDoNumero({ channelId, status }: { channelId: string; status
           )}
         </div>
         {working && !confirmar && (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground" data-rd-dialogos={rd("secao-texto")}>
             {t("Salvar sem marcar a caixa não derruba o número: a troca vale na próxima reconexão.")}
           </p>
         )}
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground" data-rd-dialogos={rd("secao-texto")}>
           {t("O proxy vale para as mensagens do WhatsApp. As ligações saem por outro caminho e não mudam.")}
         </p>
       </div>
-      {erro && <p role="alert" className="mt-2 text-[11px] text-destructive">{erro}</p>}
+      {erro && <p role="alert" className="mt-2 text-xs text-destructive">{erro}</p>}
     </details>
   );
 }
