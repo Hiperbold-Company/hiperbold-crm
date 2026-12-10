@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.15.6] — 2026-12-10
+
+### Corrigido
+
+- **fbp, fbc e ids de anúncio enviados pela captação agora preenchem o campo do funil** Quando um formulário mandava `fbp`, `fbc`, `ad_id`, `adset_id` ou `campaign_id` pelo "Receber dados" e o funil tinha um campo com essa chave, o campo ficava vazio. O valor chegava, mas ficava só na origem do negócio. Agora ele é copiado para o campo, como já acontecia com `utm_*`, `gclid` e `fbclid`, e esses campos aparecem no bloco Rastreamento da ficha. Negócios que já entraram não são preenchidos de novo. Não é preciso mudar nada para atualizar.
+
 ## [2.15.5] — 2026-12-10
 
 ### Alterado
@@ -15389,7 +15395,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.5...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.6...HEAD
+[2.15.6]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.5...v2.15.6
 [2.15.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.4...v2.15.5
 [2.15.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.3...v2.15.4
 [2.15.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.2...v2.15.3
