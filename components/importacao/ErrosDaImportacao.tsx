@@ -1,11 +1,19 @@
 "use client";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/hooks/i18n/useT";
+import { neutralizarFormula } from "@/lib/csv/neutralizar-formula";
 
 /** Quantas linhas de erro a tela desenha; o resto vai no arquivo para baixar. */
 const MAXIMO_NA_TELA = 200;
 
-function celula(v: string): string {
+/**
+ * Uma célula do CSV de erros. O motivo pode trazer o valor que a pessoa digitou
+ * na planilha (`=HYPERLINK(...)`, `@SOMA(...)`): neutralizado ANTES das aspas,
+ * pela mesma regra do export (`neutralizarFormula`), para o Excel mostrar texto
+ * em vez de avaliar fórmula.
+ */
+function celula(bruto: string): string {
+  const v = neutralizarFormula(bruto);
   return /[",\r\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
