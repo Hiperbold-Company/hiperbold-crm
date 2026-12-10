@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.15.5] — 2026-12-10
+
+### Alterado
+
+- **Etiquetas com cor no cartão do funil** No cartão do negócio no funil, a linha de etiquetas deixou de ser um texto cinza: cada etiqueta aparece com a cor escolhida em Configurações › Tags, e a que não tem cor fica no tom neutro. Quando há mais de duas, o cartão mostra as duas primeiras e um "+N"; passar o mouse lista todas.
+
 ## [2.15.4] — 2026-12-10
 
 ### Corrigido
@@ -15383,7 +15389,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.4...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.5...HEAD
+[2.15.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.4...v2.15.5
 [2.15.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.3...v2.15.4
 [2.15.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.2...v2.15.3
 [2.15.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.1...v2.15.2

@@ -42,7 +42,7 @@ const lead = {
 };
 
 describe("ContatoNoCard — as linhas do cartão", () => {
-  it("⭐ etiquetas: uma linha com a união (separada por ·), tooltip com todas; some quando vazia", () => {
+  it("⭐ etiquetas: uma linha com a união em chips, tooltip com todas (separadas por ·); some quando vazia", () => {
     const { container, rerender } = render(
       <ContatoNoCard
         lead={{ tags: ["VIP"], contact_tags: ["vip", "indicação"], conversation_tags: ["urgente"], contact_links: [] }}
@@ -50,7 +50,11 @@ describe("ContatoNoCard — as linhas do cartão", () => {
       />,
     );
     const linha = container.querySelector('[data-linha-do-cartao="etiquetas"]')!;
-    expect(linha.textContent).toContain("VIP · indicação · urgente");
+    // Cada etiqueta é um chip (a cor vem do provider; aqui, fora dele, o neutro).
+    expect(within(linha as HTMLElement).getByText("VIP")).toBeTruthy();
+    expect(within(linha as HTMLElement).getByText("indicação")).toBeTruthy();
+    // Duas em chip; a terceira vira "+1" (todas continuam no title).
+    expect(linha.textContent).toContain("+1");
     expect(linha.getAttribute("title")).toContain("VIP · indicação · urgente");
     rerender(<ContatoNoCard lead={{ tags: [], contact_links: [] }} linhas={["etiquetas"]} />);
     expect(container.querySelector('[data-linha-do-cartao="etiquetas"]')).toBeNull();
@@ -151,7 +155,11 @@ describe("EditarCartaoDialog", () => {
     await userEvent.click(await screen.findByRole("option", { name: "Tags" }));
     const previa = screen.getByTestId("previa-do-cartao");
     expect(ordem(previa)).toEqual(["telefone", "etiquetas"]);
-    expect(within(previa).getByText(/Cliente VIP · Indicação · Orçamento/)).toBeInTheDocument();
+    // Na prévia, as etiquetas de exemplo saem em chips (a união, sem repetir).
+    for (const nome of ["Cliente VIP", "Indicação"]) {
+      expect(within(previa).getByText(nome)).toBeInTheDocument();
+    }
+    expect(within(previa).getByText("+1")).toBeInTheDocument();
   });
 
   it("subir troca a ordem; Salvar manda só as linhas escolhidas, na ordem", async () => {
