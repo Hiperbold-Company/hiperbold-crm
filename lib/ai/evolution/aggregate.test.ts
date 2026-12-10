@@ -14,7 +14,6 @@ function base(): EvolutionInput {
     routerDecisions: [],
     knowledgeSearches: [],
     stageTransitions: [],
-    costCents: 0,
     inboundCount: 0,
     handoffCount: 0,
     pipelines: [],

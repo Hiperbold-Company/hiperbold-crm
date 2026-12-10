@@ -18,8 +18,9 @@ interface Caso {
   agent_id_final: string | null; agent_id_esperado: string | null;
   modelo_jev: string | null; destino_jev: string | null; destino_tradicional: string | null;
   concordou_destino: boolean | null; revisao: string | null;
-  custo_jev_cents: number | null; custo_tradicional_cents: number | null;
-  custo_incompleto: boolean; tempo_total_ms: number; created_at: string;
+  /** Só para o dono da plataforma (`lib/ai/custo-visivel.ts`); a organização não recebe. */
+  custo_jev_cents?: number | null; custo_tradicional_cents?: number | null;
+  custo_incompleto?: boolean; tempo_total_ms: number; created_at: string;
 }
 
 interface Resultado {
@@ -29,7 +30,7 @@ interface Resultado {
   pode_revisar: boolean;
   resumo: {
     total: number; limite_amostra: number; periodo_dias: number; sem_reserva: number; reservas: number;
-    motivos_reserva: Record<string, number>; custo_total_cents: number; custos_incompletos: number;
+    motivos_reserva: Record<string, number>; custo_total_cents?: number; custos_incompletos?: number;
     mediana_ms: number | null; p95_ms: number | null; comparacoes_destino: number;
     concordancias_destino: number; comparacoes_intencao: number; concordancias_intencao: number;
     revisados: number; corretos_revisados: number;
@@ -141,7 +142,7 @@ export function RoteamentoResultados() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-rd-roteamento={rd("resumo")}>
           <Card className="p-4" data-rd-roteamento={rd("indicador")}><p className="text-xs text-muted-foreground">{t("Decisões examinadas")}</p><p className="text-xl font-semibold">{r.total}</p><p className="text-xs text-muted-foreground">{t("Até 500 casos recentes pelos filtros.")}</p></Card>
           <Card className="p-4" data-rd-roteamento={rd("indicador")}><p className="text-xs text-muted-foreground">{t("Jev sem reserva")}</p><p className="text-xl font-semibold">{r.sem_reserva}</p><p className="text-xs text-muted-foreground">{t("Reserva acionada")}: {r.reservas}</p></Card>
-          <Card className="p-4" data-rd-roteamento={rd("indicador")}><p className="text-xs text-muted-foreground">{t("Custo conhecido")}</p><p className="text-xl font-semibold">{dinheiro.format(r.custo_total_cents / 100)}</p><p className="text-xs text-muted-foreground">{r.custos_incompletos ? `${r.custos_incompletos} ${t("casos sem preço completo")}` : t("Jev e reserva incluídos")}</p></Card>
+          {r.custo_total_cents !== undefined && <Card className="p-4" data-rd-roteamento={rd("indicador")}><p className="text-xs text-muted-foreground">{t("Custo conhecido")}</p><p className="text-xl font-semibold">{dinheiro.format(r.custo_total_cents / 100)}</p><p className="text-xs text-muted-foreground">{r.custos_incompletos ? `${r.custos_incompletos} ${t("casos sem preço completo")}` : t("Jev e reserva incluídos")}</p></Card>}
           <Card className="p-4" data-rd-roteamento={rd("indicador")}><p className="text-xs text-muted-foreground">{t("Tempo total do roteamento")}</p><p className="text-xl font-semibold">{r.mediana_ms ?? "—"} ms</p><p className="text-xs text-muted-foreground">p95: {r.p95_ms ?? "—"} ms</p></Card>
         </div>
         <Card className="space-y-1 p-4 text-sm" data-rd-roteamento={rd("secao")}>
@@ -156,7 +157,7 @@ export function RoteamentoResultados() {
           <div className="flex flex-wrap justify-between gap-2"><strong>{nomeDoModo(c.modo, t)}</strong><span className="text-xs text-muted-foreground">{new Date(c.created_at).toLocaleString(idioma)} · {c.tempo_total_ms} ms</span></div>
           <p>{t("Escolha final")}: {c.intent_final ?? t("Sem intenção")} · {t("Origem")}: {c.origem === "reserva" ? t("Reserva da IA de sempre") : c.origem === "jev" ? "Jev" : t("IA de sempre")}{c.motivo_reserva ? ` · ${motivoDaReserva(c.motivo_reserva, t)}` : ""}</p>
           <p className="text-xs text-muted-foreground">{t("Janela de histórico")}: {c.context_message_count} · {t("Intenção do Jev")}: {c.intent_jev ?? "—"} · {t("Intenção da IA de sempre")}: {c.intent_tradicional ?? "—"}</p>
-          <p className="text-xs text-muted-foreground">Jev: {c.custo_jev_cents === null ? "—" : dinheiro.format(c.custo_jev_cents / 100)} · {t("IA de sempre")}: {c.custo_tradicional_cents === null ? "—" : dinheiro.format(c.custo_tradicional_cents / 100)}{c.custo_incompleto ? ` · ${t("custo incompleto")}` : ""}</p>
+          {c.custo_jev_cents !== undefined && <p className="text-xs text-muted-foreground">Jev: {c.custo_jev_cents == null ? "—" : dinheiro.format(c.custo_jev_cents / 100)} · {t("IA de sempre")}: {c.custo_tradicional_cents == null ? "—" : dinheiro.format(c.custo_tradicional_cents / 100)}{c.custo_incompleto ? ` · ${t("custo incompleto")}` : ""}</p>}
           <div className="flex flex-wrap items-center gap-2">
             {c.conversation_id && <Link className="text-xs underline" href={`/app/inbox?id=${c.conversation_id}`}>{t("Abrir conversa")}</Link>}
             {dados.pode_revisar && <><label className="text-xs" htmlFor={`revisao-${c.id}`}>{t("Revisão")}</label>

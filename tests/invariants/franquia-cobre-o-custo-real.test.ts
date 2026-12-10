@@ -198,3 +198,28 @@ describe("8. Funções antigas intactas; as novas fora de anon e authenticated",
     expect(erro).toContain("permission denied");
   });
 });
+
+describe("9. authenticated não lê o custo em dólar pela REST (migration 1250)", () => {
+  function tentar(corpo: string): string | null {
+    try {
+      sql(`set role authenticated; ${corpo}`);
+      return null;
+    } catch (err) {
+      return motivoDoErro(err);
+    }
+  }
+
+  it.each([
+    "select cost_cents from public.llm_calls limit 1;",
+    "select custo_estimado_cents from public.llm_calls limit 1;",
+    "select * from public.llm_calls limit 1;",
+    "select cost_cents_conhecido from public.billing_token_consumo_diario limit 1;",
+  ])("recusa: %s", (consulta) => {
+    expect(tentar(consulta)).toContain("permission denied");
+  });
+
+  it("as outras colunas seguem legíveis (a RLS segue decidindo as linhas)", () => {
+    expect(tentar("select id, purpose, model, input_tokens, output_tokens, latency_ms, created_at from public.llm_calls limit 1;")).toBeNull();
+    expect(tentar("select organization_id, dia, tokens_ponderados from public.billing_token_consumo_diario limit 1;")).toBeNull();
+  });
+});

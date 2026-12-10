@@ -164,28 +164,26 @@ describe('GET /api/v1/ai/evolution', () => {
   it('ordena antes de truncar e avisa quando o teto é atingido', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const ROW_CAP = 50_000;
-    const espiao = fakeDb({ llm_calls: Array.from({ length: ROW_CAP }, () => ({ cost_cents: 1 })) });
+    const espiao = fakeDb({ ai_router_decisions: Array.from({ length: ROW_CAP }, () => ({ created_at: '2026-07-02T00:00:00Z', outcome: 'ok', intent_name: 'x' })) });
 
     const r = await GET(req('?from=2026-07-01&to=2026-07-03'));
     expect(r.status).toBe(200);
 
     // Sem ORDER BY, QUAIS 50k linhas voltam é indefinido: as séries viram amostra
     // arbitrária e o custo sub-relata, com cara de número exato.
-    expect(espiao.order).toContainEqual(['llm_calls', 'created_at']);
     expect(espiao.order).toContainEqual(['ai_router_decisions', 'created_at']);
 
-    const aviso = warn.mock.calls.find((c) => String(c[0]).includes('llm_calls'));
+    const aviso = warn.mock.calls.find((c) => String(c[0]).includes('ai_router_decisions'));
     expect(aviso, 'teto batido tem que sinalizar, não passar por número exato').toBeDefined();
     expect(JSON.stringify(aviso![1])).toContain('row cap');
   });
 
-  it('soma o custo como número mesmo quando o driver entrega numeric como string', async () => {
-    // `cost_cents` é `numeric`; um `+` sobre strings concatena em silêncio
-    // ('12.5' + '30.25' = '12.530.25' → NaN depois, ou pior, texto no JSON).
-    fakeDb({ llm_calls: [{ cost_cents: '12.5' }, { cost_cents: '30.25' }, { cost_cents: null }] });
+  it('não lê custo nem devolve dólar à organização (auditoria 09/12/2026)', async () => {
+    const espiao = fakeDb({ llm_calls: [{ cost_cents: 12.5 }] });
     const r = await GET(req('?from=2026-07-01&to=2026-07-03'));
     const body = await r.json();
-    expect(body.data.outcome.cost_cents).toBe(42.75);
+    expect(body.data.outcome).not.toHaveProperty('cost_cents');
+    expect(espiao.tabelas).not.toContain('llm_calls');
   });
 
   it('deriva a taxa de handoff da contagem, não do tamanho da página lida', async () => {

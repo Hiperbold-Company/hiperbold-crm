@@ -366,7 +366,7 @@ export function ModelPicker({
                             nada a quem usa, então o que aparece é a faixa de custo do modelo. */}
                         {restrito && ehModeloRecomendado(m.model_id) ? <SeloRecomendado /> : null}
                         {restrito ? <SeloDeCusto modelId={m.model_id} /> : null}
-                        {!restritoAoPlano && <PrecoDoModelo modelo={m} />}
+                        {!restritoAoPlano && m.input_price_per_million_cents !== undefined && <PrecoDoModelo modelo={m} />}
                       </div>
                     );
                   })

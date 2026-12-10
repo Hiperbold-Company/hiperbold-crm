@@ -330,8 +330,6 @@ describe("GET /api/v1/ai/jev", () => {
     expect(d.numeros).toEqual({
       dias: 7,
       decisoes: 0,
-      custo_cents: 0,
-      custo_incompleto: false,
       latencia_media_ms: null,
       reservas: 0,
       irritados: 0,
@@ -390,7 +388,7 @@ describe("GET /api/v1/ai/jev", () => {
     });
   });
 
-  it("os números da semana: medidas, custo fracionário, tempo médio, reservas e a última falha", async () => {
+  it("os números da semana: medidas, sem dólar, tempo médio, reservas e a última falha", async () => {
     estado.llmCalls = [
       chamada({ cost_cents: 0.00042, latency_ms: 300 }),
       chamada({ cost_cents: 0.00084, latency_ms: 500 }),
@@ -418,9 +416,9 @@ describe("GET /api/v1/ai/jev", () => {
     const { corpo } = await ler();
     const n = corpo.data.numeros;
     expect(n.decisoes).toBe(3);
-    expect(n.custo_cents).toBeCloseTo(0.00126, 10);
-    // A linha sem preço fica fora da soma e a soma se declara incompleta.
-    expect(n.custo_incompleto).toBe(true);
+    // Dólar não sai para a organização (auditoria 09/12/2026).
+    expect(n).not.toHaveProperty("custo_cents");
+    expect(n).not.toHaveProperty("custo_incompleto");
     expect(n.latencia_media_ms).toBe(400);
     expect(n.reservas).toBe(1);
     expect(corpo.data.ultima_falha).toEqual({
