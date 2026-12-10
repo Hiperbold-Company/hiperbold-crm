@@ -46,7 +46,15 @@ import { definicaoNaConexao } from '@/lib/channels/linha-do-espelho';
 import { estadoDaJanela } from '@/lib/channels/janela';
 import { renderTemplateBody } from '@/lib/channels/meta/render-template';
 import { contextoDoContato, renderizarTextoDeFollowup } from '@/lib/automation/texto-do-followup';
-import { classificarMidiaComLegenda, type TipoDeMidiaComLegenda } from '@/lib/messaging/media/midia-com-legenda';
+import type { TipoDeMidiaComLegenda } from '@/lib/messaging/media/midia-com-legenda';
+import {
+  assinadorDoStorage,
+  bolhasDoPasso,
+  midiasDaRespostaRapida,
+  prepararMidiasDaRespostaRapida,
+  type AssinadorDeMidiaDaResposta,
+} from '@/lib/followup/midia-da-resposta-rapida';
+import { resolverMidiaDoPasso } from '@/lib/followup/midia-do-passo';
 import { isStatusSendable } from '@/lib/channels/meta/template-binding';
 import { deriveTemplateContract } from '@/lib/channels/meta/template-contract';
 import {
@@ -127,6 +135,13 @@ export const followupTurnPayloadSchema = z
      * antigos seguem válidos.
      */
     fixed_media_url: z.string().url().max(2000).optional(),
+    /**
+     * #5277 (item 1) — o arquivo subido PELA TELA do passo, como caminho do
+     * bucket privado. Assinado no ENVIO (`resolverMidiaDoPasso`), nunca no
+     * enfileiramento: a espera de um follow-up é de dias e a URL morreria antes.
+     * Ausente nos jobs já enfileirados — eles seguem byte a byte como antes.
+     */
+    fixed_media_storage_path: z.string().min(1).max(500).optional(),
     /** action mode `template` — `message_templates` (texto) ou `meta_templates` (modelo aprovado do canal). */
     template_id: z.string().uuid().optional(),
     /** action mode `template` — de onde sai cada variável do modelo aprovado (nome do contato, campo do negócio). */
@@ -688,6 +703,7 @@ export function createFollowupTurnHandler(deps: FollowupTurnDeps) {
           promptHint: payload.prompt_hint,
           fixedBody: payload.fixed_body,
           fixedMediaUrl: payload.fixed_media_url,
+          fixedMediaStoragePath: payload.fixed_media_storage_path,
           templateId: payload.template_id,
           templateValues: payload.template_values,
           fallbackTemplateId: payload.fallback_template_id,
@@ -780,6 +796,8 @@ async function runFlowDrivenTurn(
     fixedBody: string | undefined;
     /** #2734 — mídia opcional (imagem, vídeo, áudio ou documento) do passo `action`/`text`. */
     fixedMediaUrl: string | undefined;
+    /** #5277 (item 1) — o arquivo do passo subido pela tela, assinado na hora do envio. */
+    fixedMediaStoragePath: string | undefined;
     templateId: string | undefined;
     templateValues: VariaveisDoModelo | undefined;
     fallbackTemplateId: string | undefined;
@@ -841,7 +859,14 @@ async function runFlowDrivenTurn(
         return;
       }
     }
-    let passo = await resolveFlowSendBody(pool, target.tenantId, target.channelSessionId, target.leadId, input);
+    let passo = await resolveFlowSendBody(
+      pool,
+      target.tenantId,
+      target.channelSessionId,
+      target.leadId,
+      input,
+      deps.assinadorDeMidiaDaResposta ?? assinadorDoStorage,
+    );
     // O PLANO B DA MENSAGEM POR IA. Com a janela de 24 h fechada, o canal recusa
     // qualquer texto livre — o da IA inclusive —, e o passo terminava sem mandar
     // nada. A tela prometia "se a IA não conseguir escrever, mandar este modelo"
@@ -870,8 +895,11 @@ async function runFlowDrivenTurn(
       // cliente receberia a legenda de uma imagem que não veio. `janelaFechada` é a
       // MESMA régua que o plano B por modelo aprovado consulta logo acima. Só o passo
       // COM mídia passa por aqui: o texto puro segue com o contrato de antes.
-      if (passo.tipo === 'texto' && passo.midia !== undefined && (await janelaFechada(pool, target, clock()))) {
-        runLog.info('passo do fluxo pulado — mídia fora da janela de 24 h', { media_url: passo.midia.url });
+      if (passo.tipo === 'texto' && passo.midias !== undefined && (await janelaFechada(pool, target, clock()))) {
+        runLog.info('passo do fluxo pulado — mídia fora da janela de 24 h', {
+          media_url: passo.midias[0]?.url,
+          midias: passo.midias.length,
+        });
         await complete(pool, {
           jobId: job.id,
           jobClaim: claimOfJob(job),
@@ -891,7 +919,8 @@ async function runFlowDrivenTurn(
         desfecho = await sendFixedOutbound(
           deps, job, pool, ctx, clock, target, passo.body, false,
           passo.tipo === 'modelo_aprovado' ? passo.modelo : undefined,
-          passo.tipo === 'texto' ? passo.midia : undefined,
+          passo.tipo === 'texto' ? passo.midias : undefined,
+          passo.tipo === 'texto' && passo.textoAntesDoAudio === true,
         );
       } catch (err) {
         // #3813 — CORRIDA: o compromisso nasceu entre a leitura acima e o
@@ -1152,7 +1181,22 @@ function interpolarVoltaDoPayload(
  * vez de a fila re-tentar até matar a inscrição por algo que tempo não conserta.
  */
 type PassoSemIa =
-  | { tipo: 'texto'; body: string; midia?: MidiaComLegenda }
+  | {
+      tipo: 'texto';
+      body: string;
+      /**
+       * #2734/#5277 — os arquivos do passo, na ordem em que devem sair. Um
+       * (mídia por URL do nó, ou Resposta rápida com uma imagem) ou mais
+       * (Resposta rápida com imagem + áudio, até o teto de 5). O `body` é a
+       * LEGENDA do primeiro que a aceita — áudio não aceita (#3151).
+       */
+      midias?: readonly MidiaComLegenda[];
+      /**
+       * #5277 — SÓ a Resposta rápida: o texto dela é conteúdo para o cliente e,
+       * com áudio (que não leva legenda), sai numa bolha própria antes da voz.
+       */
+      textoAntesDoAudio?: true;
+    }
   | {
       tipo: 'modelo_aprovado';
       body: string;
@@ -1173,11 +1217,19 @@ async function resolveFlowSendBody(
     fixedBody: string | undefined;
     /** #2734 — mídia opcional do passo (`media_url` do nó de ação). */
     fixedMediaUrl: string | undefined;
+    /** #5277 (item 1) — arquivo subido pela tela (`media_storage_path` do nó). */
+    fixedMediaStoragePath: string | undefined;
     templateId: string | undefined;
     templateValues: VariaveisDoModelo | undefined;
     voltaIndex: number | undefined;
     voltaTotal: number | undefined;
   },
+  /**
+   * #5277 — assina o arquivo da Resposta rápida no instante do envio. O
+   * default assina pelo Storage (service role); o turno recebe o seam para o
+   * teste poder provar o payload sem tocar em ambiente.
+   */
+  assinarMidiaDaResposta: AssinadorDeMidiaDaResposta = assinadorDoStorage,
 ): Promise<PassoSemIa | null> {
   // O `fixed_body` já chega renderizado do enfileiramento (`lib/followup/engine.ts`),
   // ou é a confirmação, que é dado do contato. Renderizar de novo leria o que veio
@@ -1189,21 +1241,55 @@ async function resolveFlowSendBody(
     // não pode sair) em vez de a fila re-tentar algo que tempo não conserta — e
     // em vez de mandar o texto solto, que era o comportamento equivalente a
     // prometer uma imagem que não vem.
-    if (input.fixedMediaUrl !== undefined) {
-      const url = input.fixedMediaUrl.trim();
-      if (url.length === 0) return { tipo: 'texto', body };
-      const classificada = classificarMidiaComLegenda(url);
-      if (!classificada.ok) return { tipo: 'recusado', motivo: classificada.motivo };
-      return { tipo: 'texto', body, midia: { url, type: classificada.type, mime: classificada.mime } };
+    if (input.fixedMediaUrl !== undefined || input.fixedMediaStoragePath !== undefined) {
+      // #5277 (item 1) — a régua é UMA: `resolverMidiaDoPasso` classifica a URL
+      // colada (como antes) E assina o caminho do arquivo subido pela tela, na
+      // hora do envio. Sem arquivo e sem URL vazia, o passo é de texto puro.
+      const resolvida = await resolverMidiaDoPasso(
+        tenantId,
+        { media_url: input.fixedMediaUrl, media_storage_path: input.fixedMediaStoragePath },
+        assinarMidiaDaResposta,
+      );
+      if (!resolvida.ok) return { tipo: 'recusado', motivo: resolvida.motivo };
+      if (resolvida.midia === null) return { tipo: 'texto', body };
+      return { tipo: 'texto', body, midias: [resolvida.midia] };
     }
     return { tipo: 'texto', body };
   }
   if (input.templateId === undefined) return null;
-  const { rows } = await pool.query<{ body: string }>(
-    `select body from message_templates where organization_id = $1 and id = $2 limit 1`,
+  const { rows } = await pool.query<{ body: string; midias?: unknown }>(
+    // #5277 — a Resposta rápida é `body` + `midias` na MESMA linha. Ler só o
+    // corpo era o defeito: a imagem e o áudio dela ficavam de fora sem aviso.
+    `select body, midias from message_templates where organization_id = $1 and id = $2 limit 1`,
     [tenantId, input.templateId],
   );
   const body = rows[0]?.body;
+  const midiasGravadas = rows[0]?.midias;
+  // A resposta rápida pode ser SÓ mídia (corpo vazio): a mídia sozinha já é
+  // conteúdo, e o passo tem de sair por ela — nunca cair no modelo aprovado.
+  const midias =
+    body === undefined && midiasGravadas === undefined
+      ? { ok: true as const, midias: [] }
+      : midiasDaRespostaRapida(midiasGravadas, tenantId, input.templateId);
+  if (!midias.ok) return { tipo: 'recusado', motivo: midias.motivo };
+  if (midias.midias.length > 0) {
+    const preparadas = await prepararMidiasDaRespostaRapida(assinarMidiaDaResposta, {
+      body: typeof body === 'string' ? body : '',
+      midias: midias.midias,
+    });
+    if (!preparadas.ok) return { tipo: 'recusado', motivo: preparadas.motivo };
+    // #2528 — o corpo de `message_templates` só existe aqui: esta é a passada única dele.
+    const contexto = await contextoDoContato(pool, tenantId, contactId);
+    return {
+      tipo: 'texto',
+      body:
+        typeof body === 'string' && body.length > 0
+          ? interpolarVoltaDoPayload(body, input.voltaIndex, input.voltaTotal, contexto)
+          : '',
+      midias: preparadas.midias,
+      textoAntesDoAudio: true,
+    };
+  }
   if (body !== undefined && body.length > 0) {
     // #2528 — o corpo de `message_templates` só existe aqui: esta é a passada única dele.
     const contexto = await contextoDoContato(pool, tenantId, contactId);
@@ -1391,13 +1477,19 @@ async function sendFixedOutbound(
    */
   modelo?: { name: string; language: string; values: Record<string, string> },
   /**
-   * #2734 — presente = o envio sai como MÍDIA (imagem, vídeo, áudio ou documento,
-   * #2972) e o `body` é a LEGENDA.
+   * #2734/#5277 — presentes = o envio sai como MÍDIA (imagem, vídeo, áudio ou
+   * documento, #2972) e o `body` é a LEGENDA da primeira que a aceita.
    * O caminho é o de sempre: `channel.send` → `sendTurnMessage` → `sendMessageHandler`,
    * o MESMO que o Inbox e as campanhas usam. `storagePath` (foto de produto) e `url`
-   * (mídia do passo) convivem no mesmo campo — ver `ChannelSendInput`.
+   * (mídia do passo e da Resposta rápida) convivem no mesmo campo — ver `ChannelSendInput`.
+   *
+   * Mais de uma mídia = mais de uma bolha, cada uma com o `seq` dela (a
+   * identidade de idempotência é `unique (job_id, seq)`, então o reprocesso do
+   * job não repete bolha já entregue).
    */
-  midia?: MidiaComLegenda,
+  midias?: readonly MidiaComLegenda[],
+  /** #5277 — ver `PassoSemIa.textoAntesDoAudio`. */
+  textoAntesDoAudio = false,
 ): Promise<EnvioFixoDesfecho> {
   const { tenantId, leadId, channelSessionId, conversationId } = target;
   const runLog = withFields(deps.log, { job_id: job.id, tenant_id: tenantId, lead_id: leadId });
@@ -1451,10 +1543,16 @@ async function sendFixedOutbound(
     camadasDaOrg !== null &&
     camadaLigada(camadasDaOrg.promessa_semantica, deps.knobs.promiseSemantic?.enabled === true);
 
-  // #5475 — no passo de ÁUDIO o texto do passo não sai (mensagem de voz, sem
-  // legenda): a chave da trava de repetição é o ARQUIVO, não o texto. Imagem,
-  // vídeo e documento saem com legenda e seguem pelo `body`.
-  const textoVaiAoCliente = midia === undefined || midia.type !== 'audio';
+  // #5277 — as mídias que o passo vai emitir. Modelo aprovado nunca leva mídia.
+  const midiasDoEnvio = modelo === undefined ? (midias ?? []) : [];
+
+  // #5475 aplicado ao conjunto (#5277) — o texto do passo só chega ao cliente
+  // quando há legenda para ele (alguma mídia não-áudio) ou quando a Resposta
+  // rápida o manda em bolha própria antes do áudio (`bolhasDoPasso`). Passo do
+  // nó só com ÁUDIO sai como voz, sem legenda: a chave da trava de repetição é
+  // o(s) ARQUIVO(s), não o texto. Imagem, vídeo e documento seguem pelo `body`.
+  const soAudio = midiasDoEnvio.length > 0 && midiasDoEnvio.every((m) => m.type === 'audio');
+  const textoVaiAoCliente = !soAudio || (textoAntesDoAudio && body.trim() !== '');
 
   const chain = await runBeforeSend({
     pool,
@@ -1465,7 +1563,9 @@ async function sendFixedOutbound(
     channelSessionId,
     body,
     // #5475 — só o áudio troca a chave; nos demais a cadeia usa o `body`.
-    ...(textoVaiAoCliente ? {} : { chaveDeRepeticao: chaveDaCopia({ body, midia }) }),
+    ...(textoVaiAoCliente
+      ? {}
+      : { chaveDeRepeticao: midiasDoEnvio.map((midia) => chaveDaCopia({ body, midia })).join('\n') }),
     optedOutThisTurn,
     crmDailyLimit: null,
     now: clock(),
@@ -1500,13 +1600,46 @@ async function sendFixedOutbound(
           avisar: (m, c) => runLog.warn(m, c),
         },
         finalBody,
-        (finalBody) =>
-          channel.send({
-            tenantId, leadId, jobId: job.id, jobClaim: claimOfJob(job), seq: 1, conversationId, body: finalBody,
-            ...(modelo !== undefined ? { template: modelo } : {}),
-            // #2734 — mídia do passo: o `body` acima é a LEGENDA dela.
-            ...(midia !== undefined ? { media: { url: midia.url, mime: midia.mime, type: midia.type } } : {}),
-          }),
+        async (corpoFinal) => {
+          // #5277 — AS BOLHAS DO PASSO. Texto puro é UMA bolha, byte a byte como
+          // antes; com mídia, cada arquivo é uma bolha com `seq` próprio (a
+          // identidade idempotente é `unique (job_id, seq)`) e o texto é a
+          // legenda da primeira que a aceita — áudio não aceita (#3151), então
+          // uma resposta só de áudio leva o texto antes, em bolha própria.
+          // Modelo aprovado nunca leva mídia: o corpo aprovado pelo canal manda.
+          const bolhas = bolhasDoPasso(corpoFinal, midiasDoEnvio, textoAntesDoAudio);
+          // Bolhas são mensagens físicas: entre elas, o throttle + jitter anti-ban
+          // da CONEXÃO (0499), a mesma régua do turno de entrada. Lido só quando há
+          // mais de uma — o texto puro não paga a ida ao banco.
+          const pausaEntreBolhas =
+            bolhas.length > 1
+              ? (await loadChannelKnobs(pool, tenantId, channelSessionId, runLog)).knobs
+              : null;
+          const dormir = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+          let ultimo: Awaited<ReturnType<typeof channel.send>> | undefined;
+          for (let indice = 0; indice < bolhas.length; indice += 1) {
+            const bolha = bolhas[indice]!;
+            if (indice > 0 && pausaEntreBolhas !== null) {
+              await dormir(
+                pausaEntreBolhas.throttleMs + Math.floor(Math.random() * pausaEntreBolhas.jitterMaxMs),
+              );
+            }
+            ultimo = await channel.send({
+              tenantId, leadId, jobId: job.id, jobClaim: claimOfJob(job), seq: indice + 1,
+              conversationId, body: bolha.body,
+              ...(modelo !== undefined ? { template: modelo } : {}),
+              // #2734/#5277 — a mídia da bolha: o `body` dela é a LEGENDA.
+              ...(bolha.media !== undefined
+                ? { media: { url: bolha.media.url, mime: bolha.media.mime, type: bolha.media.type } }
+                : {}),
+            });
+            // Bolha que não saiu interrompe a sequência: a próxima tentativa do
+            // job reconcilia as já entregues pelo `seq` e continua daqui.
+            if (ultimo.kind !== 'sent' && ultimo.kind !== 'already_sent') return ultimo;
+          }
+          if (ultimo === undefined) throw new Error('envio fixo sem bolha nenhuma — o passo não tem o que enviar');
+          return ultimo;
+        },
       ),
   });
 

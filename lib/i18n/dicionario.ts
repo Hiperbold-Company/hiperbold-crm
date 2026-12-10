@@ -37,6 +37,7 @@ import { TEXTOS_AGENDA_CONFIGURACAO } from "./agenda-configuracao";
 import { TEXTOS_AGENDA_SERVICOS } from "./agenda-servicos";
 import { TEXTOS_CADENCIAS } from "./cadencias";
 import { TEXTOS_CADENCIAS_ORIGINAIS } from "./cadencias-originais";
+import { TEXTOS_MIDIA_DO_PASSO_DO_FOLLOWUP } from "./midia-do-passo-do-followup";
 
 /** `pt-BR` não aparece: é a chave. Só o que DIFERE precisa de linha. */
 type Traducoes = Record<string, Partial<Record<Exclude<Idioma, "pt-BR">, string>>>;
@@ -809,6 +810,7 @@ export const DICIONARIO: Traducoes = {
   ...TEXTOS_AGENDA_CONFIGURACAO,
   ...TEXTOS_CADENCIAS_ORIGINAIS,
   ...TEXTOS_CADENCIAS,
+  ...TEXTOS_MIDIA_DO_PASSO_DO_FOLLOWUP,
   "Tags de contato interno": { es: "Tags de contacto interno" },
   "Tags de contato da equipe": { es: "Tags de contacto del equipo" },
   "Contato marcado com uma destas tags continua sendo atendido pela IA, é medido pelo clima e não é passado a uma pessoa nem silenciado por isso — o sócio que testa o agente e pede informação a qualquer hora. Também não vira card no funil. Uma tag por linha.":
@@ -2301,6 +2303,9 @@ export const DICIONARIO: Traducoes = {
     },
   "O provedor de e-mail limitou os envios por causa do volume. Tente de novo mais tarde.": {
     es: "El proveedor de correo limitó los envíos por el volumen. Inténtalo de nuevo más tarde.",
+  },
+  "O servidor de e-mail recusou o destinatário. Confira o endereço do destinatário desta automação.": {
+    es: "El servidor de correo rechazó al destinatario. Revisa la dirección del destinatario de esta automatización.",
   },
   "O servidor recusou o endereço de quem envia. Confira o remetente em Admin › E-mail.": {
     es: "El servidor rechazó la dirección de quien envía. Revisa el remitente en Admin › Correo.",
@@ -5064,6 +5069,9 @@ export const DICIONARIO: Traducoes = {
   "Aprovados no WhatsApp": { es: "Aprobadas en WhatsApp" },
   "Depois de 24 horas sem resposta do cliente, só um modelo aprovado no WhatsApp chega até ele.": {
     es: "Después de 24 horas sin respuesta del cliente, solo le llega una plantilla aprobada en WhatsApp.",
+  },
+  "Se o modelo escolhido for uma Resposta rápida com imagem ou áudio, o arquivo vai junto com o texto. Áudio sai como mensagem de voz e não leva legenda: o texto vai numa mensagem antes dele.": {
+    es: "Si el modelo elegido es una Respuesta rápida con imagen o audio, el archivo va junto con el texto. El audio sale como mensaje de voz y no lleva leyenda: el texto va en un mensaje antes de él.",
   },
   "De onde sai cada variável": { es: "De dónde sale cada variable" },
   "no cabeçalho": { es: "en el encabezado" },
@@ -15108,17 +15116,20 @@ export const DICIONARIO: Traducoes = {
   },
   "Resposta rápida de imagem": { es: "Respuesta rápida de imagen" },
   "Resposta rápida sem conteúdo": { es: "Respuesta rápida sin contenido" },
-  "A resposta rápida não tem conteúdo: escreva um texto, escolha uma imagem ou um áudio.": {
-    es: "La respuesta rápida no tiene contenido: escribe un texto, elige una imagen o un audio.",
+  "A resposta rápida não tem conteúdo: escreva um texto, escolha uma imagem, um vídeo ou um áudio.": {
+    es: "La respuesta rápida no tiene contenido: escribe un texto, elige una imagen, un video o un audio.",
   },
   "Uma resposta rápida leva no máximo um áudio. O restante vai em texto ou em imagem.": {
     es: "Una respuesta rápida lleva como máximo un audio. El resto va en texto o en imagen.",
   },
+  "Uma resposta rápida leva no máximo um vídeo. O restante vai em texto ou em imagem.": {
+    es: "Una respuesta rápida lleva como máximo un video. El resto va en texto o en imagen.",
+  },
   "A mídia passou do tamanho máximo aceito.": {
     es: "El medio supera el tamaño máximo aceptado.",
   },
-  "A mídia precisa ser JPG, PNG ou áudio (OGG, MP3, AAC, AMR ou WAV).": {
-    es: "El medio debe ser JPG, PNG o audio (OGG, MP3, AAC, AMR o WAV).",
+  "A mídia precisa ser JPG, PNG, MP4 ou áudio (OGG, MP3, AAC, AMR ou WAV).": {
+    es: "El medio debe ser JPG, PNG, MP4 o audio (OGG, MP3, AAC, AMR o WAV).",
   },
   "Este recurso não tem áudio.": { es: "Este recurso no tiene audio." },
   "Erro ao ler o recurso.": { es: "Error al leer el recurso." },
@@ -15227,6 +15238,27 @@ export const DICIONARIO: Traducoes = {
   "Agent não encontrado nesta organização.": { es: "Agente no encontrado en esta organización." },
   "Agent não tem versão para duplicar.": { es: "El agente no tiene versión para duplicar." },
   "A imagem precisa ter até 5 MB.": { es: "La imagen no debe superar los 5 MB." },
+  // #5277 — o vídeo MP4 nas Respostas rápidas.
+  "O vídeo precisa ter até 16 MB.": { es: "El video no debe superar los 16 MB." },
+  "Anexar imagem, vídeo ou áudio": { es: "Adjuntar imagen, video o audio" },
+  "A mídia precisa ser uma imagem JPG/PNG ou um vídeo MP4.": {
+    es: "El archivo debe ser una imagen JPG/PNG o un video MP4.",
+  },
+  "Imagens e vídeos (opcional)": { es: "Imágenes y videos (opcional)" },
+  "JPG/PNG até 5 MB por imagem ou um vídeo MP4 de até 16 MB. A mídia vai junto com o texto.": {
+    es: "JPG/PNG hasta 5 MB por imagen o un video MP4 de hasta 16 MB. El archivo va junto con el texto.",
+  },
+  "Vídeo da resposta rápida": { es: "Video de la respuesta rápida" },
+  "Prévia do vídeo": { es: "Vista previa del video" },
+  "Adicionar imagem ou vídeo": { es: "Agregar imagen o video" },
+  "Resposta rápida de vídeo": { es: "Respuesta rápida de video" },
+  "Respostas rápidas: o texto cai no campo editável do Inbox; a imagem, o vídeo e o áudio entram na fila de anexos, com prévia, e você revisa antes de enviar.":
+    {
+      es: "Respuestas rápidas: el texto va al campo editable de la Bandeja de entrada; la imagen, el video y el audio entran en la cola de adjuntos, con vista previa, y los revisas antes de enviar.",
+    },
+  "Texto, imagem, vídeo e áudio são opcionais: preencha o que a resposta leva.": {
+    es: "Texto, imagen, video y audio son opcionales: completa lo que lleva la respuesta.",
+  },
   "Imagens (opcional)": { es: "Imágenes (opcional)" },
   "JPG ou PNG, até 5 MB por imagem. A imagem vai junto com o texto.": {
     es: "JPG o PNG, hasta 5 MB por imagen. La imagen va junto con el texto.",
@@ -22527,6 +22559,13 @@ export const DICIONARIO: Traducoes = {
   "Depois de N dias": { es: "Después de N días" },
   "Silêncio de": { es: "Silencio de" },
   "De quem é o silêncio": { es: "De quién es el silencio" },
+  // #4595 — a janela de relógio do gatilho de tempo. ("Dia da semana" já existe,
+  // da repetição de tarefas: é o mesmo rótulo e a mesma escolha.)
+  "Hora do aviso": { es: "Hora del aviso" },
+  "Qualquer hora": { es: "Cualquier hora" },
+  "Com a hora e sem dia, o aviso sai todo dia nessa hora. Marcando dias, sai só nesses dias. Sem hora, sai na primeira verificação depois do prazo, em qualquer dia e hora — sempre no fuso da empresa.": {
+    es: "Con la hora y sin día, el aviso sale todos los días a esa hora. Marcando días, sale solo esos días. Sin hora, sale en la primera verificación después del plazo, en cualquier día y hora — siempre en la zona horaria de la empresa.",
+  },
   "Não gerar lembrete quando o cliente tiver compromisso marcado": {
     es: "No generar recordatorio cuando el cliente tenga un compromiso marcado",
   },
@@ -24733,6 +24772,19 @@ export const DICIONARIO: Traducoes = {
     {
       es: "Nadie pudo recibir este negocio: el responsable y la cartera del cliente no existen o están fuera del equipo, y el respaldo tampoco pudo atender. El negocio quedó sin responsable.",
     },
+  // #5619 — a ação `archive_conversation`: o rótulo, a descrição da caixa e os
+  // dois motivos de pulo (aba Atividade). A frase do formulário diz os DOIS
+  // lados do contrato: a conversa sai da Fila/Todas e o card NÃO muda de etapa.
+  "Arquivar a conversa do cliente (o negócio não muda de etapa)": { es: "Archivar la conversación del cliente (el negocio no cambia de etapa)" },
+  "Arquivar conversa": { es: "Archivar conversación" },
+  "Arquivar a conversa do cliente": { es: "Archivar la conversación del cliente" },
+  "As conversas do contato vão para Arquivadas e saem da Fila (continuam em Todas). Conversa que alguém da equipe está atendendo e conversa de grupo nunca são arquivadas. A etapa do negócio não muda. Se o cliente escrever de novo, a conversa volta.": { es: "Las conversaciones del contacto pasan a Archivadas y salen de la Cola (siguen en Todas). La conversación que alguien del equipo está atendiendo y la conversación de grupo nunca se archivan. La etapa del negocio no cambia. Si el cliente vuelve a escribir, la conversación vuelve." },
+  "Conversa do cliente vai para Arquivadas": { es: "La conversación del cliente pasa a Archivadas" },
+  "A conversa não foi arquivada: o contato deste evento não tem conversa em andamento. Nada mudou.": { es: "La conversación no se archivó: el contacto de este evento no tiene conversación en curso. Nada cambió." },
+  "O servidor de e-mail aceitou a conexão, mas recusou a mensagem por política (conteúdo, reputação do domínio ou regra anti-spam do provedor). Confira o texto do e-mail e a configuração do domínio do remetente (SPF e DKIM); o detalhe técnico abaixo traz o motivo que o provedor devolveu.": { es: "El servidor de correo aceptó la conexión, pero rechazó el mensaje por política (contenido, reputación del dominio o regla antispam del proveedor). Revise el texto del correo y la configuración del dominio del remitente (SPF y DKIM); el detalle técnico de abajo trae el motivo que devolvió el proveedor." },
+  "O conteúdo do arquivo não corresponde à extensão do nome. Envie o arquivo original, sem renomear.": { es: "El contenido del archivo no corresponde a la extensión del nombre. Envíe el archivo original, sin renombrarlo." },
+  "A conversa já estava em Arquivadas. Nada mudou e nenhum rastro novo foi gravado.": { es: "La conversación ya estaba en Archivadas. Nada cambió y no se guardó ningún rastro nuevo." },
+  "A conversa não foi arquivada: alguém da equipe está atendendo este cliente. Conversa em atendimento nunca é arquivada pela automação.": { es: "La conversación no se archivó: alguien del equipo está atendiendo a este cliente. Una conversación en atención nunca se archiva por la automatización." },
   // #3006 — "usar como exemplo para a IA": a conversa marcada vira material do
   // agente (opt-in de LGPD). O selo fica curto de propósito: ele divide a faixa
   // com as etiquetas do contato, e o verbo inteiro mora no `title` do controle.
@@ -31579,6 +31631,23 @@ export const DICIONARIO: Traducoes = {
   "Marque só se o seu endpoint aceita imagens neste modelo. Desmarcado, fotos e comprovantes que o cliente enviar não são lidos.": { es: "Márcalo solo si tu endpoint acepta imágenes en este modelo. Sin marcar, las fotos y comprobantes que envíe el cliente no se leen." },
   "O modelo \"{modelo}\" não está configurado no provedor personalizado — escolha o modelo em um ponto ou no padrão antes de marcar a capacidade": { es: "El modelo \"{modelo}\" no está configurado en el proveedor personalizado: elige el modelo en un punto o en el predeterminado antes de marcar la capacidad" },
   "só o provedor personalizado declara se o modelo enxerga imagens — nos demais provedores a capacidade vem do catálogo sincronizado": { es: "solo el proveedor personalizado declara si el modelo ve imágenes: en los demás proveedores la capacidad viene del catálogo sincronizado" },
+  // IA › Follow-ups › Fila: paginação numerada e ordenação (components/ui/paginacao-numerada.tsx, rota da fila).
+  "Mostrando {inicio}–{fim} de {total}": { es: "Mostrando {inicio}–{fim} de {total}" },
+  "Primeira página": { es: "Primera página" },
+  "Última página": { es: "Última página" },
+  "Próximo disparo — mais cedo": { es: "Próximo envío — más pronto" },
+  "Próximo disparo — mais tarde": { es: "Próximo envío — más tarde" },
+  "Fluxo — A a Z": { es: "Flujo — A a Z" },
+  "Fluxo — Z a A": { es: "Flujo — Z a A" },
+  "Ver todos os status": { es: "Ver todos los estados" },
+  "A fila é grande: esta ordem considera os itens com disparo mais próximo. Use os filtros para estreitar.": { es: "La cola es grande: este orden considera los elementos con envío más próximo. Usa los filtros para acotar." },
+  "page inválido.": { es: "page inválido." },
+  "Use page ou cursor, não os dois.": { es: "Usa page o cursor, no ambos." },
+  "order_by inválido.": { es: "order_by inválido." },
+  "order_dir inválido.": { es: "order_dir inválido." },
+  "order_by e order_dir exigem page.": { es: "order_by y order_dir requieren page." },
+  "Status — em andamento primeiro": { es: "Estado — en curso primero" },
+  "Status — encerrados primeiro": { es: "Estado — finalizados primero" },
 };
 
 /**

@@ -479,6 +479,7 @@ export const AUDIT_ACTIONS = [
   "followup_flow.duplicated",
   "followup_flow.imported",
   "followup_flow.rolled_back",
+  "followup_flow.media_added",
   "followup.worker_run",
   "followup.silence_sweep_run",
   // Varreduras de relógio das automações (lote 3) — só quando iniciaram execução.

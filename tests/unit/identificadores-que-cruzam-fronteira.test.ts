@@ -224,6 +224,10 @@ const SITES: { arquivo: string; fronteira: string; papel?: "gerador" | "validado
   { arquivo: "app/api/v1/campaigns/[id]/media/route.ts", fronteira: "storage.chave-de-objeto" },
   // Fork Hiperbold: a rota é transporte; o upload do material mora no núcleo que a API e o MCP usam.
   { arquivo: "lib/ai/rag/administracao-fontes.ts", fronteira: "storage.chave-de-objeto" },
+  // O anexo do passo de follow-up (#5277): `{org}/followups/<uuid>.<ext>`, org do
+  // requireRole, uuid nascido na rota e extensão da lista fechada. O nome do
+  // arquivo do usuário não entra na chave.
+  { arquivo: "app/api/v1/ai/followup-flows/midia/route.ts", fronteira: "storage.chave-de-objeto" },
   // O PDF da proposta comercial (#1832): `<org>/<proposta>.pdf`, dois uuids.
   { arquivo: "lib/propostas/storage.ts", fronteira: "storage.chave-de-objeto" },
   // A foto do produto por URL na planilha (#3587, fatia 1): a chave é

@@ -394,3 +394,19 @@ describe("trigger_config.uma_vez_por_contato: ligado/desligado, nunca outra cois
     expect(torto.error?.issues[0]?.path).toEqual(["trigger_config", "uma_vez_por_contato"]);
   });
 });
+
+describe("create_task: atribuir_a aceita o dono da carteira (A32)", () => {
+  const regra = (atribuir_a: unknown) =>
+    createAutomationRuleSchema.safeParse({
+      name: "Ligar",
+      trigger_event: "contact.tag_added",
+      actions: [{ type: "create_task", config: { titulo: "Ligar", vence_em_dias: 1, atribuir_a, prioridade: "medium" } }],
+    });
+
+  it("aceita dono_do_lead, dono_da_carteira e um usuário fixo; recusa texto solto", () => {
+    expect(regra("dono_do_lead").success).toBe(true);
+    expect(regra("dono_da_carteira").success).toBe(true);
+    expect(regra({ usuario_id: UUID }).success).toBe(true);
+    expect(regra("dono_do_contato").success).toBe(false);
+  });
+});

@@ -158,7 +158,7 @@ export type ActionItem =
       config: {
         titulo: string;
         vence_em_dias: number;
-        atribuir_a: "dono_do_lead" | { usuario_id: string };
+        atribuir_a: "dono_do_lead" | "dono_da_carteira" | { usuario_id: string };
         prioridade: string;
       };
     }
@@ -174,7 +174,10 @@ export type ActionItem =
   // isso não existe campo de número, de endereço, de pessoa nem de canal: a
   // configuração guarda só o canal, e é o executor que lê o destino
   // cadastrado. Mesmos campos do schema da API.
-  | { type: "notify_team"; config: { canal: "whatsapp" } };
+  | { type: "notify_team"; config: { canal: "whatsapp" } }
+  // #5619 — arquiva a CONVERSA do contato. Config vazia de propósito: o alvo é
+  // a conversa do próprio evento, e o card do funil não é tocado.
+  | { type: "archive_conversation"; config: Record<string, never> };
 
 export function defaultActionConfig(type: ActionItem["type"]): ActionItem {
   switch (type) {
@@ -225,6 +228,8 @@ export function defaultActionConfig(type: ActionItem["type"]): ActionItem {
     // por isso o `config` guarda apenas o canal (o schema exige o literal).
     case "notify_team":
       return { type, config: { canal: "whatsapp" } };
+    case "archive_conversation":
+      return { type, config: {} };
   }
 }
 
@@ -1343,13 +1348,12 @@ function CreateTaskForm({
 }: FormProps<{
   titulo: string;
   vence_em_dias: number;
-  atribuir_a: "dono_do_lead" | { usuario_id: string };
+  atribuir_a: "dono_do_lead" | "dono_da_carteira" | { usuario_id: string };
   prioridade: string;
 }>) {
   const t = useT();
   const { data: members } = useAssignableMembers(true);
-  const atribuido =
-    typeof config.atribuir_a === "object" ? config.atribuir_a.usuario_id : "dono_do_lead";
+  const atribuido = typeof config.atribuir_a === "object" ? config.atribuir_a.usuario_id : config.atribuir_a;
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       <div className="space-y-1 sm:col-span-2">
@@ -1389,7 +1393,10 @@ function CreateTaskForm({
         <Select
           value={atribuido}
           onValueChange={(v) =>
-            onChange({ ...config, atribuir_a: v === "dono_do_lead" ? "dono_do_lead" : { usuario_id: v } })
+            onChange({
+              ...config,
+              atribuir_a: v === "dono_do_lead" || v === "dono_da_carteira" ? v : { usuario_id: v },
+            })
           }
         >
           <SelectTrigger>
@@ -1397,6 +1404,7 @@ function CreateTaskForm({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="dono_do_lead">{t("Dono do negócio")}</SelectItem>
+            <SelectItem value="dono_da_carteira">{t("Dono da carteira do contato")}</SelectItem>
             {(members ?? []).map((m) => (
               <SelectItem key={m.user_id} value={m.user_id}>
                 {rotuloDoMembro(m, t)}
@@ -1779,6 +1787,28 @@ function NotifyTeamForm() {
   );
 }
 
+/**
+ * `archive_conversation` (#5619) — o formulário que NÃO tem campo.
+ *
+ * A ação não escolhe destino, motivo nem texto: ela arquiva a conversa do
+ * contato do evento, pelo mesmo caminho do botão Arquivar. O texto existe para
+ * dizer o que muda (as conversas saem da Fila; Todas continua mostrando) e o que NÃO muda (o
+ * card do funil), que foi o cuidado pedido na proposta original.
+ */
+function ArchiveConversationForm() {
+  const t = useT();
+  return (
+    <div className="space-y-1">
+      <Label>{t("Arquivar a conversa do cliente")}</Label>
+      <p className="text-xs text-muted-foreground">
+        {t(
+          "As conversas do contato vão para Arquivadas e saem da Fila (continuam em Todas). Conversa que alguém da equipe está atendendo e conversa de grupo nunca são arquivadas. A etapa do negócio não muda. Se o cliente escrever de novo, a conversa volta.",
+        )}
+      </p>
+    </div>
+  );
+}
+
 export function ActionConfigForm({
   action,
   onChange,
@@ -1866,5 +1896,7 @@ export function ActionConfigForm({
       );
     case "notify_team":
       return <NotifyTeamForm />;
+    case "archive_conversation":
+      return <ArchiveConversationForm />;
   }
 }
