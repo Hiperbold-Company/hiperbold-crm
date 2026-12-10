@@ -919,9 +919,8 @@ export function ConversationHeader({
                 // GUIA CURTA (#3003): "Arquivar" parece "guardar e pronto", e não é —
                 // numa conversa ainda aberta ele ENCERRA o atendimento (o diálogo de
                 // confirmação diz isso com todas as letras, e a guia diz antes dele).
-                // Ela NÃO some do inbox: sai da Fila, de Minhas e de Todas, e
-                // segue em Arquivadas (`tabToFilter` em InboxLayout) — de onde
-                // o botão Reabrir a devolve ao fluxo vivo (#5619).
+                // Ela NÃO some do inbox: sai da Fila e de Minhas, e segue em Todas e
+                // em Arquivadas (`tabToFilter` em InboxLayout).
                 title={t("Guarda a conversa na aba Arquivadas. Se ainda estiver aberta, o atendimento é encerrado.")}
                 onClick={() => setConfirmArquivarOpen(true)}
               >

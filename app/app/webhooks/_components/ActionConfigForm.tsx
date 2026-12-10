@@ -1792,7 +1792,7 @@ function NotifyTeamForm() {
  *
  * A ação não escolhe destino, motivo nem texto: ela arquiva a conversa do
  * contato do evento, pelo mesmo caminho do botão Arquivar. O texto existe para
- * dizer o que muda (a conversa sai da Fila e de Todas) e o que NÃO muda (o
+ * dizer o que muda (as conversas saem da Fila; Todas continua mostrando) e o que NÃO muda (o
  * card do funil), que foi o cuidado pedido na proposta original.
  */
 function ArchiveConversationForm() {
@@ -1802,7 +1802,7 @@ function ArchiveConversationForm() {
       <Label>{t("Arquivar a conversa do cliente")}</Label>
       <p className="text-xs text-muted-foreground">
         {t(
-          "A conversa do contato vai para Arquivadas e sai da Fila e de Todas. A etapa do negócio não muda. Se o cliente escrever de novo, a conversa volta.",
+          "As conversas do contato vão para Arquivadas e saem da Fila (continuam em Todas). Conversa que alguém da equipe está atendendo e conversa de grupo nunca são arquivadas. A etapa do negócio não muda. Se o cliente escrever de novo, a conversa volta.",
         )}
       </p>
     </div>
