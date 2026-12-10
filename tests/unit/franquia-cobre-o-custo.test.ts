@@ -55,9 +55,20 @@ describe("débito = maior entre tokens ponderados e custo × 1.000.000", () => {
     expect(debitoDaChamada({ tokensPonderados: 50, costCents: 0 })).toBe(50);
   });
 
-  it("o peso por propósito multiplica o custo também: propósito isento (peso 0) segue isento", () => {
-    expect(debitoDaChamada({ tokensPonderados: 0, costCents: 2, pesoProposito: 0 })).toBe(0);
-    expect(debitoDaChamada({ tokensPonderados: 0, costCents: 2, pesoProposito: 50 })).toBe(10_000);
+  it("o custo conta inteiro mesmo em propósito de peso 0 (o embedding já chega com ponderado 0)", () => {
+    expect(debitoDaChamada({ tokensPonderados: 0, costCents: 2 })).toBe(20_000);
+    // 1 milhão de tokens de embedding a US$ 0,02 por milhão = 2 centavos = 20.000 tokens.
+    expect(debitoDaChamada({ tokensPonderados: 0, costCents: 0.000002 })).toBe(1);
+  });
+
+  it("o banco não aplica o peso à parte do custo (última definição, migration e baseline)", () => {
+    for (const arquivo of ["supabase/migrations/20261209200100_1251_peso_nao_desconta_o_custo.sql", "supabase/baseline.sql"]) {
+      const s = readFileSync(path.join(RAIZ, arquivo), "utf8");
+      const i = s.lastIndexOf("create or replace function public.fn_billing_debito_da_chamada(");
+      expect(i, arquivo).toBeGreaterThan(-1);
+      const corpo = s.slice(s.indexOf("as $$", i), s.indexOf("$$;", i));
+      expect(corpo, arquivo).not.toContain("p_peso_proposito");
+    }
   });
 
   it("prova: 3.000.000 de tokens debitados nunca custam mais que US$ 3, para qualquer mistura de modelos", () => {

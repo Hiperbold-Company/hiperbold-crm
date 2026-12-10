@@ -15,25 +15,25 @@
  * espelho em TypeScript da mesma regra, para teste e para quem precisar estimar; a constante tem
  * paridade com `fn_billing_tokens_da_franquia_por_usd()` em `tests/unit/franquia-cobre-o-custo.test.ts`.
  *
- * O peso por propósito (`billing_settings.pesos_por_proposito`, 0..100) multiplica as duas partes:
- * propósito isento (embedding, peso 0) continua isento.
+ * O peso por propósito (`billing_settings.pesos_por_proposito`, 0..100) multiplica só os tokens
+ * ponderados (a). A parte do custo (b) conta sempre inteira (migration 1251): com peso, a garantia
+ * acima deixava de valer, e o embedding (peso 0) saía de graça mesmo custando.
  */
 
 /** Quantos tokens da franquia valem US$ 1 de custo real. */
 export const TOKENS_DA_FRANQUIA_POR_USD = 1_000_000;
 
-/** (b): o custo da chamada em tokens da franquia. Custo nulo ou não positivo = 0. */
-export function tokensDoCusto(costCents: number | null | undefined, pesoProposito = 100): number {
+/** (b): o custo da chamada em tokens da franquia, sem peso nenhum. Custo nulo ou não positivo = 0. */
+export function tokensDoCusto(costCents: number | null | undefined): number {
   if (costCents === null || costCents === undefined || !Number.isFinite(costCents) || costCents <= 0) return 0;
-  // Centavos -> dólar -> tokens, com o peso do propósito; inteiro para cima, como no banco.
-  return Math.ceil(((costCents * TOKENS_DA_FRANQUIA_POR_USD) / 100) * (pesoProposito / 100) - 1e-9);
+  // Centavos -> dólar -> tokens; inteiro para cima, como no banco.
+  return Math.ceil((costCents * TOKENS_DA_FRANQUIA_POR_USD) / 100 - 1e-9);
 }
 
-/** O débito de uma chamada: o maior entre os tokens ponderados e o custo em tokens. */
-export function debitoDaChamada(d: {
-  tokensPonderados: number;
-  costCents: number | null | undefined;
-  pesoProposito?: number;
-}): number {
-  return Math.max(d.tokensPonderados, tokensDoCusto(d.costCents, d.pesoProposito ?? 100));
+/**
+ * O débito de uma chamada: o maior entre os tokens ponderados (o peso por propósito já aplicado
+ * neles) e o custo em tokens, que conta inteiro.
+ */
+export function debitoDaChamada(d: { tokensPonderados: number; costCents: number | null | undefined }): number {
+  return Math.max(d.tokensPonderados, tokensDoCusto(d.costCents));
 }

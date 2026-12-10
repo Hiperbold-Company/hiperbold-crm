@@ -18,6 +18,7 @@ import { motivoDoErro, sql } from "./psql-transporte";
  *  6. 3 milhões de tokens debitados nunca custam mais que US$ 3 (soma de uma rajada mista);
  *  7. o conferidor acha a chamada de ponderado zero com custo e a debita pela mesma régua;
  *  8. as funções de ponderado antigas respondem igual; anon/authenticated não executam as novas.
+ *  3b. (1251) o peso do propósito não desconta o custo: o embedding (peso 0) debita pelo custo.
  */
 
 const ORG = "12450000-0000-4000-8000-000000000011";
@@ -87,6 +88,15 @@ describe("1 a 3. O débito é o maior entre os tokens ponderados e o custo em to
     comoServico(`${chamada(ORG, "so-estimado", 10, null, { estimado: 3 })} ${chamada(ORG, "real-e-estimado", 10, 0.01, { estimado: 5 })}`);
     expect(debito(ORG, "so-estimado")).toBe(30000);
     expect(debito(ORG, "real-e-estimado")).toBe(100);
+  });
+});
+
+describe("3b. O peso do propósito não desconta o custo (migration 1251)", () => {
+  it("embedding (peso 0 por padrão) com custo real debita pelo custo", () => {
+    comoServico(`insert into public.llm_calls
+      (organization_id, purpose, provider, model, input_tokens, output_tokens, cache_read_tokens, cost_cents, origem_da_chave, status)
+      values ('${ORG}', 'embedding_indexar', 'openai', 'emb-com-custo', 1000000, 0, 0, 2, 'chave_da_instalacao', 'ok');`);
+    expect(debito(ORG, "emb-com-custo")).toBe(20000);
   });
 });
 
@@ -169,7 +179,8 @@ describe("8. Funções antigas intactas; as novas fora de anon e authenticated",
         select 'SONDA|' || public.fn_billing_debito_da_chamada(100, 2);
         select 'SONDA|' || public.fn_billing_debito_da_chamada(100, 2, 0);
       `),
-    ).toEqual(["100", "100", "1000000", "20000", "100"]);
+      // 1251: o peso do propósito não desconta o custo — peso 0 ainda debita os 20.000.
+    ).toEqual(["100", "100", "1000000", "20000", "20000"]);
   });
 
   it.each([
