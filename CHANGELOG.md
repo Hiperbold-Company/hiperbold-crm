@@ -8,6 +8,16 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.15.4] — 2026-12-10
+
+### Corrigido
+
+- **Modelo do WhatsApp oficial com imagem no cabeçalho volta a ser aceito pela Meta** Criar ou editar um modelo com imagem no cabeçalho pelo canal oficial direto era sempre
+recusado: o CRM mandava o link da imagem, e a Meta exige o arquivo enviado pelo upload
+dela. Agora o CRM envia a imagem para a Meta antes de criar o modelo. Quando a Meta
+recusa um modelo, a tela mostra o motivo dela em vez de "HTTP 502".
+- **Campanha oficial com imagem não pede mais a mídia do cabeçalho do modelo** Campanha pela API oficial com imagem: quem sobe a imagem na campanha não precisa mais preencher a "mídia do cabeçalho" do modelo. A tela deixava a pessoa travada pedindo essa origem; agora a linha mostra que vai a imagem da campanha e o assistente avança.
+
 ## [2.15.3] — 2026-12-10
 
 ### Corrigido
@@ -15376,7 +15386,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.3...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.4...HEAD
+[2.15.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.3...v2.15.4
 [2.15.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.2...v2.15.3
 [2.15.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.1...v2.15.2
 [2.15.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.0...v2.15.1
