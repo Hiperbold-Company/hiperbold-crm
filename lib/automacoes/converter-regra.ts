@@ -107,6 +107,7 @@ export const ACOES_SEM_EQUIVALENTE: Record<string, string> = {
   set_lead_date_field:
     "Gravar a data do atendimento num campo ainda não existe nas automações novas.",
   notify_team: "O aviso à equipe pelo WhatsApp da empresa ainda não existe nas automações novas.",
+  archive_conversation: "Arquivar a conversa ainda não existe nas automações novas.",
 };
 
 const EVENTOS_DE_AGENDA = [

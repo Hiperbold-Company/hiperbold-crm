@@ -57,6 +57,21 @@ function painelVazio() {
   };
 }
 
+/** O payload de `atendimento` (`fn_desempenho_atendimento`), vazio: a aba lê os cartões dele. */
+function atendimentoVazio() {
+  return {
+    data: {
+      janela: JANELA,
+      fuso: "America/Sao_Paulo",
+      cartoes: { atendimentos: 0, atendimentos_anterior: 0, finalizados: 0, em_aberto: 0, aguardando: 0 },
+      tempos: { primeira_resposta_seg: null, resposta_seg: null, respostas: 0 },
+      diario: [],
+      mapa_de_calor: [],
+      atendentes: [],
+    },
+  };
+}
+
 /** O payload de `attendants`, já com os campos da 9671. */
 function desempenho() {
   return {
@@ -114,6 +129,7 @@ beforeEach(() => {
   vi.mocked(apiClient.get).mockImplementation(async (path) => {
     const url = new URL(path, "http://localhost");
     if (url.pathname === "/api/v1/metrics/attendants") return desempenho() as never;
+    if (url.pathname === "/api/v1/metrics/atendimento") return atendimentoVazio() as never;
     return painelVazio() as never;
   });
 });
@@ -125,7 +141,8 @@ it("mostra a parte do agente dentro dos ganhos do atendente, nunca acima do tota
   await waitFor(() => expect(screen.getAllByText("Com agente de IA").length).toBeGreaterThan(0));
 
   // A linha da Ana: 4 ganhos no total, 3 deles com o agente de IA na conversa.
-  const linhaDaAna = screen.getByText("Ana").closest("tr");
+  // A Ana é quem está logada (currentUserId): a tela escreve "Ana (você)".
+  const linhaDaAna = screen.getByText(/^Ana( \(você\))?$/).closest("tr");
   expect(linhaDaAna).toBeTruthy();
   const celula = (rotulo: string) =>
     linhaDaAna?.querySelector(`[data-rotulo="${rotulo}"]`)?.textContent ?? null;
@@ -166,6 +183,7 @@ it("na visão do atendente (sem canCompare), «Sua performance» é só a linha 
   // como «sua performance».
   vi.mocked(apiClient.get).mockImplementation(async (path) => {
     const url = new URL(path, "http://localhost");
+    if (url.pathname === "/api/v1/metrics/atendimento") return atendimentoVazio() as never;
     if (url.pathname !== "/api/v1/metrics/attendants") return painelVazio() as never;
     const completo = desempenho();
     return {
@@ -175,7 +193,9 @@ it("na visão do atendente (sem canCompare), «Sua performance» é só a linha 
   montarPainel(false);
 
   await waitFor(() => expect(screen.getByText("Sua performance")).toBeTruthy());
-  const linhaDaAna = screen.getByText("Ana").closest("tr");
+  // O título sai já no "Carregando…": espera a linha chegar antes de medir.
+  await waitFor(() => expect(screen.getByText(/^Ana( \(você\))?$/)).toBeTruthy());
+  const linhaDaAna = screen.getByText(/^Ana( \(você\))?$/).closest("tr");
   expect(linhaDaAna?.querySelector('[data-rotulo="Ganhos"]')?.textContent).toContain("4");
   expect(screen.queryByTestId("linha-sem-atendente")).toBeNull();
   expect(screen.queryByText("Sem atendente")).toBeNull();

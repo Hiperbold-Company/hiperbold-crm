@@ -101,7 +101,9 @@ describe("buscarFeedDaUrl — a guarda de saída", () => {
     });
     expect(okXml).toEqual({ ok: true, texto: xml });
 
-    const erroHtml = await buscarFeedDaUrl("https://revenda.example/merchant.xml");
+    const erroHtml = await buscarFeedDaUrl("https://revenda.example/merchant.xml", {
+      rede: rede([() => new Response("<!DOCTYPE html><html><body>500</body></html>", { status: 200 })]),
+    });
     expect(erroHtml).toEqual({ ok: false, motivo: "a origem respondeu uma página HTML, não um feed" });
   });
 });

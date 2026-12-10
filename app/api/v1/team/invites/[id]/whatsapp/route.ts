@@ -32,7 +32,7 @@ import type { NextRequest } from "next/server";
 
 import { criarPacingDoCanal } from "@/lib/agent-engine/pacing/ledger-supabase";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
-import { ok, fail } from "@/lib/api/wrappers";
+import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { env } from "@/lib/env";
@@ -139,7 +139,7 @@ export async function POST(
     .eq("organization_id", orgId)
     .eq("id", id)
     .maybeSingle();
-  if (readErr) return fail("internal_error", readErr.message, 500, { requestId });
+  if (readErr) return falhaInterna("internal_error", readErr, { requestId });
   if (!row) return fail("not_found", t("Convite não encontrado."), 404, { requestId });
 
   const invite = row as ConviteDeTime;

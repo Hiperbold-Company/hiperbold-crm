@@ -33,7 +33,10 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
     user: { id: "u-1", is_platform_admin: false, support: null },
     activeOrg: { orgId: "org-1", name: "Loja", role: h.role, cliente_pela_agenda: false },
   }),
-  usePermission: () => true,
+  // "Salvar na agenda do celular" segue `contatos.exportar` (padrão: gerente para cima);
+  // o resto das ações da tela segue liberado como antes.
+  usePermission: (acao: string) =>
+    acao === "contact.export" ? h.role === "admin" || h.role === "manager" : true,
   useUser: () => ({ id: "u-1" }),
 }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
