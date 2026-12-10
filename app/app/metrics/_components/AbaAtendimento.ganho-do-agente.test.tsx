@@ -193,6 +193,8 @@ it("na visão do atendente (sem canCompare), «Sua performance» é só a linha 
   montarPainel(false);
 
   await waitFor(() => expect(screen.getByText("Sua performance")).toBeTruthy());
+  // O título sai já no "Carregando…": espera a linha chegar antes de medir.
+  await waitFor(() => expect(screen.getByText(/^Ana( \(você\))?$/)).toBeTruthy());
   const linhaDaAna = screen.getByText(/^Ana( \(você\))?$/).closest("tr");
   expect(linhaDaAna?.querySelector('[data-rotulo="Ganhos"]')?.textContent).toContain("4");
   expect(screen.queryByTestId("linha-sem-atendente")).toBeNull();
