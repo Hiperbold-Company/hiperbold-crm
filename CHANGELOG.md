@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.16.0] — 2026-12-10
+
+### Adicionado
+
+- **Escolha, por conexão, se conversa nova vira negócio no funil** Em Conexões, cada número ganhou a chave "Criar negócio no funil". Ela vem ligada, então nada muda para quem já usa. Desligada, a mensagem que chega por aquele número entra no chat normalmente (contato, conversa, bloqueio de PARE e IA), mas não cria negócio no funil. Útil para quem tem vários números e quer que só o de tráfego pago capte.
+
 ## [2.15.6] — 2026-12-10
 
 ### Corrigido
@@ -15395,7 +15401,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.6...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.0...HEAD
+[2.16.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.6...v2.16.0
 [2.15.6]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.5...v2.15.6
 [2.15.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.4...v2.15.5
 [2.15.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.3...v2.15.4
