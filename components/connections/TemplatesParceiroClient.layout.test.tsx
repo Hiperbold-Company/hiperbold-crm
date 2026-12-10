@@ -10,7 +10,7 @@
  *
  * ## O defeito que ela prende (#3702)
  *
- * O formulário nasce `grid ... lg:grid-cols-[1fr_20rem]`. Abaixo de `lg` o grid
+ * O formulário nasce `grid ... @3xl:grid-cols-[1fr_20rem]` (pela largura do PAINEL, não da janela). Abaixo disso o grid
  * fica com uma coluna implícita `auto`, que não encolhe abaixo do `min-content`
  * dos filhos — e os campos eram `flex-1` com `min-width: auto` (o `size` padrão
  * de um `<input>`, ~170px) ou largura fixa (`w-56` no idioma). Duas dessas na
@@ -71,7 +71,7 @@ describe("formulário de modelo — a largura cabe em 375px", () => {
     // ele, a coluna implícita `auto` fica no `min-content` do filho mais largo e
     // empurra o container.
     expect(classes(form)).toContain("grid-cols-1");
-    expect(classes(form)).toContain("lg:grid-cols-[1fr_20rem]");
+    expect(classes(form)).toContain("@3xl:grid-cols-[1fr_20rem]");
   });
 
   it("os dois filhos do grid têm `min-w-0` — sem isso o item não encolhe", async () => {
@@ -105,7 +105,7 @@ describe("formulário de modelo — a largura cabe em 375px", () => {
     // pode existir daí para cima.
     expect(cls, "`w-56` sem prefixo volta a fixar 224px no celular").not.toContain("w-56");
     expect(cls).toContain("w-full");
-    expect(cls).toContain("sm:w-56");
+    expect(cls).toContain("@md:w-56");
   });
 
   it("a prévia quebra palavra longa em vez de alargar o balão", async () => {
@@ -135,7 +135,7 @@ describe("aba do canal oficial — o formulário é o mesmo, e com o mesmo conse
     const form = container.querySelector<HTMLElement>('[data-formulario-do-modelo="criar"]');
     if (!form) throw new Error("a aba do canal oficial não abriu o formulário de criar");
     expect(classes(form)).toContain("grid-cols-1");
-    expect(classes(form)).toContain("lg:grid-cols-[1fr_20rem]");
+    expect(classes(form)).toContain("@3xl:grid-cols-[1fr_20rem]");
 
     const filhos = Array.from(form.children);
     expect(filhos.length, "o grid do formulário tem dois filhos (campos e prévia)").toBe(2);
@@ -143,6 +143,6 @@ describe("aba do canal oficial — o formulário é o mesmo, e com o mesmo conse
 
     const idioma = classes(form.querySelector<HTMLElement>('[aria-label="Idioma"]'));
     expect(idioma).toContain("w-full");
-    expect(idioma).toContain("sm:w-56");
+    expect(idioma).toContain("@md:w-56");
   });
 });

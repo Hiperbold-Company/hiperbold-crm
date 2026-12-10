@@ -213,8 +213,12 @@ export function FormularioDaDefinicao({
   }, [nome, idioma, categoria, corpo, rodape, exemplos, cabecalho, midiaUrl, botoes]);
 
   return (
+    // O editor mora no painel lateral de Gerenciar (~440 px) numa janela larga:
+    // as quebras pela largura da JANELA (lg:, sm:) punham a prévia de 20rem ao lado
+    // e deixavam ~90 px para o formulário. Tudo aqui decide pela largura do PAINEL.
+    <div className="@container scroll-mt-4">
     <div
-      className="grid scroll-mt-4 grid-cols-1 gap-4 rounded-md border border-border p-3 lg:grid-cols-[1fr_20rem]"
+      className="grid grid-cols-1 gap-4 rounded-md border border-border p-3 @3xl:grid-cols-[1fr_20rem]"
       data-formulario-do-modelo={editando ? "editar" : "criar"}
     >
       <div className="flex min-w-0 flex-col gap-2">
@@ -233,7 +237,7 @@ export function FormularioDaDefinicao({
             placeholder="nome_do_modelo"
             aria-label={t("Nome do modelo")}
             disabled={!!editando}
-            className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60"
+            className="h-9 min-w-0 flex-1 basis-48 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60"
           />
           {/* LISTA, e não campo livre. O contrato descreve o formato e não
               enumera os valores; digitar é onde o erro nasce — `esp`, `ES`,
@@ -244,7 +248,7 @@ export function FormularioDaDefinicao({
             onChange={(e) => setIdioma(e.target.value)}
             aria-label={t("Idioma")}
             disabled={!!editando}
-            className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60 sm:w-56"
+            className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60 @md:w-56"
           >
             {IDIOMAS_DA_DEFINICAO.map((i) => (
               <option key={i.codigo} value={i.codigo}>
@@ -285,7 +289,7 @@ export function FormularioDaDefinicao({
               placeholder={t("Cabeçalho de texto (opcional)")}
               aria-label={t("Cabeçalho de texto")}
               disabled={!!midiaUrl}
-              className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
+              className="h-9 min-w-0 flex-1 basis-48 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-50"
             />
             {/* SUBIR, e não colar URL. Colar exigia que o operador já tivesse a
                 imagem hospedada em algum lugar público — que é justamente o que
@@ -293,7 +297,7 @@ export function FormularioDaDefinicao({
                 um link assinado, que é o que a plataforma baixa na revisão. */}
             <label
               className={cn(
-                "flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-md border border-dashed border-input px-2 text-sm text-muted-foreground hover:bg-muted",
+                "flex h-9 min-w-0 flex-1 basis-48 cursor-pointer items-center justify-center rounded-md border border-dashed border-input px-2 text-sm text-muted-foreground hover:bg-muted",
                 cabecalho && "pointer-events-none opacity-50",
               )}
             >
@@ -395,7 +399,7 @@ export function FormularioDaDefinicao({
                   setBotoes(p);
                 }}
                 aria-label={`${t("Tipo do botão")} ${i + 1}`}
-                className="h-8 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm sm:w-40"
+                className="h-8 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm @md:w-40"
               >
                 <option value="quick_reply">{t("Resposta rápida")}</option>
                 <option value="url">{t("Abrir link")}</option>
@@ -415,7 +419,7 @@ export function FormularioDaDefinicao({
                 placeholder={t("Texto do botão")}
                 aria-label={`${t("Texto do botão")} ${i + 1}`}
                 className={cn(
-                  "h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm",
+                  "h-8 min-w-0 flex-1 basis-48 rounded-md border border-input bg-background px-2 text-sm",
                   problemaDe("textoDoBotao", i + 1) && "border-destructive",
                 )}
               />
@@ -432,7 +436,7 @@ export function FormularioDaDefinicao({
                   }}
                   placeholder="https://…"
                   aria-label={`${t("URL do botão")} ${i + 1}`}
-                  className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+                  className="h-8 min-w-0 flex-1 basis-48 rounded-md border border-input bg-background px-2 text-sm"
                 />
               )}
               {b.tipo === "phone_number" && (
@@ -445,7 +449,7 @@ export function FormularioDaDefinicao({
                   }}
                   placeholder={telefoneExemplo}
                   aria-label={`${t("Telefone do botão")} ${i + 1}`}
-                  className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+                  className="h-8 min-w-0 flex-1 basis-48 rounded-md border border-input bg-background px-2 text-sm"
                 />
               )}
               <button
@@ -503,7 +507,7 @@ export function FormularioDaDefinicao({
                     placeholder={t("ex.: María")}
                     aria-label={`${t("Exemplo do valor")} ${i + 1}`}
                     className={cn(
-                      "h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm",
+                      "h-8 min-w-0 flex-1 basis-48 rounded-md border border-input bg-background px-2 text-sm",
                       semExemplo && "border-destructive",
                     )}
                   />
@@ -542,22 +546,23 @@ export function FormularioDaDefinicao({
         {/* Bloqueado enquanto houver QUALQUER problema de limite ou de exemplo:
             enviar assim manda para a revisão algo que já se sabe recusado, e o
             retorno demora horas. */}
-        <div className="flex sm:justify-end">
+        <div className="flex @md:justify-end">
           <Button
             type="button"
             size="sm"
             disabled={!nome.trim() || !corpo.trim() || salvando || temProblema}
             onClick={() => onEnviar(corpoAtual())}
-            className="w-full sm:w-auto"
+            className="w-full @md:w-auto"
           >
             {editando ? t("Salvar e enviar para revisão") : t("Enviar para revisão")}
           </Button>
         </div>
       </div>
 
-      {/* A prévia fica AO LADO, não embaixo: embaixo ela sai da tela junto
-          com o botão de enviar, e o operador manda sem ter olhado. */}
-      <div className="min-w-0 lg:sticky lg:top-4 lg:self-start">
+      {/* A prévia fica AO LADO quando há largura real para os dois (painel
+          largo): embaixo ela sai da tela junto com o botão de enviar. No painel
+          estreito ou no celular, ao lado espremia o formulário até ilegível. */}
+      <div className="min-w-0 @3xl:sticky @3xl:top-4 @3xl:self-start">
         <PreviaDaDefinicao
           cabecalho={cabecalho}
           midiaUrl={midiaUrl}
@@ -566,6 +571,7 @@ export function FormularioDaDefinicao({
           botoes={botoes}
         />
       </div>
+    </div>
     </div>
   );
 }
