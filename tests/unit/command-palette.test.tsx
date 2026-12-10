@@ -84,6 +84,21 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("option", { name: /Radar/ })).toBeTruthy();
   });
 
+  it("as palavras podem casar em campos diferentes do mesmo destino (rótulo + descrição)", async () => {
+    const user = userEvent.setup();
+    abrir();
+    // «radar» está no rótulo e «esfriou» só na descrição do Radar.
+    await user.type(screen.getByRole("combobox"), "radar esfriou");
+    expect(screen.getByRole("option", { name: /Radar/ })).toBeTruthy();
+  });
+
+  it("termo só de pontuação não lista nada (não vira «sem busca»)", async () => {
+    const user = userEvent.setup();
+    abrir();
+    await user.type(screen.getByRole("combobox"), "...");
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+  });
+
   it("busca também nos termos do destino, que não estão no rótulo nem na descrição", async () => {
     const user = userEvent.setup();
     abrir();

@@ -196,24 +196,26 @@ function Resultados({
 
   const resultados = useMemo(() => {
     const termo = normalizar(busca.trim());
-    // Cada PALAVRA do termo casa por conta própria, dentro do MESMO texto (rótulo,
-    // descrição, termos ou grupo), em qualquer ordem: «prospeccao site» acha
-    // «Prospecção (Site)» mesmo com o parêntese no meio, que o termo inteiro como
-    // trecho colado não atravessava (oficial #4593/#5742). As palavras não se
-    // somam entre campos: a junta entre um texto e outro inventaria casamentos.
+    // Cada PALAVRA do termo casa por conta própria, em qualquer ordem, em
+    // QUALQUER campo do destino (rótulo, descrição, termos ou grupo): «prospeccao
+    // site» acha «Prospecção (Site)» mesmo com o parêntese no meio, e «radar
+    // esfriou» acha o Radar pelo rótulo e pela descrição juntos (oficial
+    // #4593/#5742). Juntar os campos não inventa casamento: a palavra só tem
+    // letra e dígito, e a junta é um espaço, que palavra nenhuma atravessa.
     const palavras = termo.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    // Termo só de pontuação («...», «?»): não é «sem busca», é busca que não
+    // acha nada — como antes, quando o termo inteiro era procurado como trecho.
+    if (termo && palavras.length === 0) return [];
     const filtrados = destinos.filter((d) => {
       const casaCategoria = categoriaAtiva === "todos" || d.group === categoriaAtiva;
       if (!casaCategoria) return false;
       if (palavras.length === 0) return true;
-      return [d.label, d.description, (d.termos ?? []).join(" "), rotuloGrupo.get(d.group) ?? ""].some(
-        (texto) => {
-          const t = normalizar(texto);
-          return palavras.every((p) => t.includes(p));
-        },
+      const texto = normalizar(
+        [d.label, d.description, (d.termos ?? []).join(" "), rotuloGrupo.get(d.group) ?? ""].join(" "),
       );
+      return palavras.every((p) => texto.includes(p));
     });
-    if (palavras.length > 0) return filtrados;
+    if (termo) return filtrados;
     // O catálogo não é contíguo por grupo (a Prospecção, de CRM, vem antes do
     // Inbox). Sem reordenar, a 1ª seção seria a do 1º item e as setas, que
     // andam por este array, pulariam de uma seção para outra. Ordenado pelos
