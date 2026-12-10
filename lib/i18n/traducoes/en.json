@@ -4309,6 +4309,7 @@
   "Escolha a tag que fica": "Choose the tag that stays",
   "Escolha a ficha que vai ser absorvida. Confira os dois cadastros antes de juntar.": "Choose the record to be absorbed. Review both records before merging.",
   "Escolha a origem": "Choose the source",
+  "Vai a imagem desta campanha.": "The image of this campaign goes here.",
   "Escolha a prioridade.": "Choose the priority.",
   "Escolha abaixo um fallback público diferente dos agentes reservados. Salve antes de testar. O teste de classificação de texto não simula o número de origem.": "Choose below a public fallback different from the reserved agents. Save before testing. The text classification test does not simulate the source number.",
   "Escolha alguém da base ou informe nome e telefone — como no WhatsApp.": "Choose someone from your contacts or enter a name and phone number — just like in WhatsApp.",

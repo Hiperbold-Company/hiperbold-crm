@@ -140,6 +140,9 @@ export async function POST(req: NextRequest): Promise<Response> {
     channelSessionId: entrada.channel_session_id,
     extras: entrada.channel_session_ids ?? [],
     modoDoCanal: canal.modo,
+    // A imagem sobe depois da criação: o aviso deixa o cabeçalho de imagem sem
+    // origem no rascunho. Preparar confere de novo com a imagem gravada.
+    imagemDaCampanha: entrada.imagem_a_seguir === true,
     pedido: entrada,
   });
   if (!conteudo.ok) {
