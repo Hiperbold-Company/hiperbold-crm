@@ -34,3 +34,14 @@ Com a conexão oficial simulada no Playwright e a tela real:
 | Visual atual, 1440 px (painel de 768 px) | 692 px | — | — | — | 618 px |
 
 Nos dois temas: nada sai da tela e nada fica sobreposto. "Enviar para revisão" fica alinhado à direita, com folga.
+
+## Capturas
+
+- [`antes-atual-light-1440.png`](antes-atual-light-1440.png)
+- [`antes-light-1440.png`](antes-light-1440.png)
+- [`antes-light-375.png`](antes-light-375.png)
+- [`depois-atual-light-1440.png`](depois-atual-light-1440.png)
+- [`depois-atual-light-375.png`](depois-atual-light-375.png)
+- [`depois-dark-375.png`](depois-dark-375.png)
+- [`depois-light-1440.png`](depois-light-1440.png)
+- [`depois-light-375.png`](depois-light-375.png)

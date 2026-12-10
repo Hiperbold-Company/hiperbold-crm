@@ -26,3 +26,18 @@ Depois da correção, nos dois visuais e nos dois temas:
 - o botão da conversa tem uma linha só de texto;
 - nenhum botão passa da borda do cabeçalho;
 - a página não rola na horizontal.
+
+## Capturas
+
+- [`antes-light-1024.png`](antes-light-1024.png)
+- [`antes-light-1440.png`](antes-light-1440.png)
+- [`antes-light-375.png`](antes-light-375.png)
+- [`depois-atual-dark-1024.png`](depois-atual-dark-1024.png)
+- [`depois-atual-light-1024.png`](depois-atual-light-1024.png)
+- [`depois-atual-light-1440.png`](depois-atual-light-1440.png)
+- [`depois-atual-light-375.png`](depois-atual-light-375.png)
+- [`depois-dark-1024.png`](depois-dark-1024.png)
+- [`depois-dark-375.png`](depois-dark-375.png)
+- [`depois-light-1024.png`](depois-light-1024.png)
+- [`depois-light-1440.png`](depois-light-1440.png)
+- [`depois-light-375.png`](depois-light-375.png)
