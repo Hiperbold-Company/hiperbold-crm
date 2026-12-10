@@ -118,6 +118,13 @@ function png(tamanho: number): Uint8Array {
   return bytes;
 }
 
+/** O começo de um MP4 de vídeo: caixa `ftyp` com a marca `isom`. */
+function mp4(): Uint8Array {
+  const bytes = new Uint8Array(64);
+  bytes.set([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d], 0);
+  return bytes;
+}
+
 async function corpo(response: Response): Promise<{ data?: Record<string, unknown>; error?: { code: string; message: string } }> {
   return (await response.json()) as { data?: Record<string, unknown>; error?: { code: string; message: string } };
 }
@@ -153,6 +160,25 @@ describe("POST /api/v1/ai/followup-flows/midia", () => {
     // A URL devolvida é só a prévia — assinada, curta, e nunca o que o passo guarda.
     expect((json.data as { url: string }).url).toContain("?assinado=1");
     expect((json.data as { nome: string }).nome).toBe("oferta.png");
+  });
+
+  it.each([
+    ["PNG renomeado para .mp4", "video.mp4", "video/mp4", () => png(1024)],
+    ["PNG renomeado para .pdf", "contrato.pdf", "application/pdf", () => png(1024)],
+    ["PDF renomeado para .png", "foto.png", "image/png", () => TEXTO.encode("%PDF-1.7 ...")],
+    ["MP4 renomeado para .jpg", "foto.jpg", "image/jpeg", () => mp4()],
+    ["JPEG renomeado para .webp", "foto.webp", "image/webp", () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0])],
+  ])("%s: 415 — os bytes não batem com a extensão, e nada sobe", async (_caso, nome, tipo, bytes) => {
+    const resposta = await POST(await requisicao({ nome, tipo, bytes: bytes() }));
+    expect(resposta.status).toBe(415);
+    expect((await corpo(resposta)).error?.message).toContain("não corresponde à extensão");
+    expect(uploads).toHaveLength(0);
+  });
+
+  it("MP4 de verdade com .mp4 entra", async () => {
+    const resposta = await POST(await requisicao({ nome: "video.mp4", tipo: "video/mp4", bytes: mp4() }));
+    expect(resposta.status).toBe(201);
+    expect(uploads[0]!.contentType).toBe("video/mp4");
   });
 
   it("PDF (documento) também entra: o passo aceita contrato, não só imagem", async () => {

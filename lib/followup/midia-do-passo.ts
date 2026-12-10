@@ -43,6 +43,8 @@ import {
   TAMANHO_MAXIMO_DA_MIDIA,
   TAMANHO_MAXIMO_DO_AUDIO,
   TAMANHO_MAXIMO_DO_VIDEO,
+  farejarTipoDeMidia,
+  type TipoDeMidia,
 } from "@/lib/templates/midias";
 
 /** O bucket da mídia do passo: o MESMO da Resposta rápida (#5764) e do atendimento. */
@@ -160,6 +162,36 @@ export function tipoDaMidiaDoPasso(
   const classificada = classificarMidiaComLegenda(comoUrl);
   if (!classificada.ok) return { ok: false, motivo: classificada.motivo };
   return { ok: true, type: classificada.type, mime: classificada.mime };
+}
+
+/**
+ * Os BYTES contam a mesma história que a extensão?
+ *
+ * O envio só lê a extensão do caminho gravado, então é ela que decide o tipo —
+ * mas um arquivo renomeado (`foto.png` que é um MP4, `contrato.pdf` que é um
+ * PNG) subiria com 201 e sairia ao contato com o tipo errado. O farejador é o
+ * MESMO da Resposta rápida (`farejarTipoDeMidia`), e ele só conhece JPEG/PNG,
+ * áudio (OGG, MP3, AAC, AMR, WAV) e MP4 de vídeo. Daí as duas regras:
+ *
+ *  - extensão de um tipo que o farejador conhece: os bytes TÊM de ser desse tipo;
+ *  - extensão fora do alcance dele (webp, gif, mov, m4a, documentos): os bytes
+ *    NÃO podem ser de um tipo que ele reconhece — um PNG chamado `.pdf` é PNG.
+ */
+const MIMES_QUE_O_FAREJADOR_CONHECE = new Set<string>([
+  "image/png",
+  "image/jpeg",
+  "audio/ogg",
+  "audio/mpeg",
+  "audio/aac",
+  "audio/amr",
+  "audio/wav",
+  "video/mp4",
+] satisfies TipoDeMidia[]);
+
+export function bytesBatemComOTipoDaExtensao(mimeDaExtensao: string, bytes: Uint8Array): boolean {
+  const farejado = farejarTipoDeMidia(bytes);
+  if (MIMES_QUE_O_FAREJADOR_CONHECE.has(mimeDaExtensao)) return farejado === mimeDaExtensao;
+  return farejado === null;
 }
 
 /**

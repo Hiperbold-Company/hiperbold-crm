@@ -45,6 +45,7 @@ import { logger } from "@/lib/logger";
 import {
   BUCKET_DA_MIDIA_DO_PASSO,
   VALIDADE_DA_URL_DA_MIDIA_DO_PASSO_S,
+  bytesBatemComOTipoDaExtensao,
   caminhoDaMidiaDoPasso,
   extensaoDoNome,
   midiaDoPassoPertenceAOrganizacao,
@@ -117,7 +118,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     );
   }
 
-  const caminho = caminhoDaMidiaDoPasso(orgId, randomUUID(), extensao);
+  const idDoArquivo = randomUUID();
+  const caminho = caminhoDaMidiaDoPasso(orgId, idDoArquivo, extensao);
   if (!caminho) {
     return fail("validation_failed", t("O arquivo precisa ter uma extensão conhecida."), 422, {
       requestId,
@@ -147,6 +149,17 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const bytes = new Uint8Array(await escolhido.arrayBuffer());
+  // A extensão decide o tipo do envio; os bytes têm de confirmá-la. Um arquivo
+  // renomeado sairia ao contato com o tipo errado (mesmo farejador da Resposta
+  // rápida, `farejarTipoDeMidia`).
+  if (!bytesBatemComOTipoDaExtensao(tipo.mime, bytes)) {
+    return fail(
+      "unsupported_media_type",
+      t("O conteúdo do arquivo não corresponde à extensão do nome. Envie o arquivo original, sem renomear."),
+      415,
+      { requestId, headers, details: { content_type_declarado: escolhido.type || null, extensao } },
+    );
+  }
   const admin = createAdminClient();
   const { error: erroUpload } = await admin.storage
     .from(BUCKET_DA_MIDIA_DO_PASSO)
