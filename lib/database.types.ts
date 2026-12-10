@@ -18788,6 +18788,10 @@ export type Database = {
         Args: { p_canal: string; p_desativado: boolean; p_org: string };
         Returns: number;
       };
+      fn_assumir_carteira_vazia: {
+        Args: { p_actor: string; p_contact: string; p_org: string };
+        Returns: string;
+      };
       fn_definir_carteira_do_cliente: {
         Args: {
           p_actor: string;

@@ -11,8 +11,10 @@ import { AcoesDaFoto, FotoDoContatoEditavel, ImagemDaFoto, useFotoDoContato } fr
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { baixarArquivo, FalhaNoDownload } from "@/lib/http/baixar-arquivo";
 import { format } from "date-fns";
-import { ShieldCheck, PencilSimple, LockOpen, CaretLeft } from "@/lib/ui/icons";
+import { ShieldCheck, PencilSimple, LockOpen, CaretLeft, AddressBook } from "@/lib/ui/icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
 import { FichasDoModulo } from "@/components/modulos/FichasDoModulo";
@@ -43,7 +45,7 @@ import {
 } from "@/hooks/contacts/useAlwaysHumanContact";
 import { useHierarquiaDoAnuncio } from "@/hooks/contacts/useHierarquiaDoAnuncio";
 import { useContactTagVocabulary } from "@/hooks/contacts/useContactTagVocabulary";
-import { useAuth } from "@/hooks/auth/AuthProvider";
+import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { useDefaultPipeline } from "@/hooks/pipelines/useDefaultPipeline";
 import { camposDoFunil, camposPorEscopo } from "@/lib/leads/campos-do-funil";
 import { canonicalTagsDoFunil } from "@/lib/contacts/etiquetas";
@@ -227,6 +229,23 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   // Juntar com outra ficha (spec 31, PR A): gestor, mesmo gate da fusão. Fica
   // antes dos early returns pelo mesmo motivo dos hooks acima.
   const podeJuntar = roleAtLeast(activeOrg?.role, "manager");
+  // "Salvar na agenda do celular": a MESMA permissão por perfil da rota e do
+  // export (`contatos.exportar`, padrão gerente). Hook antes dos early returns.
+  const podeSalvarNaAgenda = usePermission("contact.export");
+  // Download por `fetch`, e não `window.location.href`: na recusa (403, 404,
+  // 422) a página saía da ficha e mostrava o JSON do erro. Agora o erro vira
+  // toast, com a frase que a rota mandou, e a ficha fica onde estava.
+  async function salvarNaAgendaDoCelular() {
+    try {
+      await baixarArquivo(`/api/v1/contacts/${contactId}/para-a-agenda-do-celular`, undefined, "contato.vcf");
+    } catch (erro) {
+      toast.error(
+        erro instanceof FalhaNoDownload && erro.mensagemDoServidor
+          ? erro.mensagemDoServidor
+          : t("Não foi possível ler o contato para salvar na agenda do celular."),
+      );
+    }
+  }
   const [juntarOpen, setJuntarOpen] = useState(false);
   // A foto do contato (oficial #5751). O hook fica antes dos early returns; no
   // redesign a foto e as ações moram em lugares diferentes da ficha.
@@ -476,6 +495,28 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                   <PencilSimple size={16} weight="bold" aria-hidden />
                   <span>{t("Editar")}</span>
                 </Button>
+                {/* O caminho de SAÍDA para a agenda do aparelho (#5011). ÍCONE com nome
+                    acessível, e não rótulo: a barra da ficha já tem vários botões
+                    rotulados. A sincronização só ia do celular para o CRM (#2736); com
+                    o nome dado no CRM, o cliente continuava sendo um número no
+                    celular. A rota devolve o vCard com o nome do CRM e o celular, ao
+                    abrir o arquivo, oferece salvar na agenda. Quem pode exportar contatos
+                    (`contatos.exportar`) vê o botão. */}
+                {podeSalvarNaAgenda && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    data-testid="salvar-na-agenda-do-celular"
+                    title={t("Salvar na agenda do celular")}
+                    aria-label={t("Salvar na agenda do celular")}
+                    // Botão, e não `<a>`: a ficha continua com ZERO links, e o
+                    // download sai por `fetch` (erro vira toast, não página de JSON).
+                    onClick={() => void salvarNaAgendaDoCelular()}
+                  >
+                    <AddressBook size={16} weight="bold" aria-hidden />
+                  </Button>
+                )}
                 {/* Onda 3: as ações raras ficam num "Mais ações" que só ESCONDE —
                     os diálogos continuam montados. Sem ação rara, nada de gatilho. */}
                 {podeMarcarPessoal || podeJuntar ? (
@@ -740,6 +781,28 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                   <PencilSimple size={16} weight="bold" aria-hidden />
                   <span>{t("Editar")}</span>
                 </Button>
+                {/* O caminho de SAÍDA para a agenda do aparelho (#5011). ÍCONE com nome
+                    acessível, e não rótulo: a barra da ficha já tem vários botões
+                    rotulados. A sincronização só ia do celular para o CRM (#2736); com
+                    o nome dado no CRM, o cliente continuava sendo um número no
+                    celular. A rota devolve o vCard com o nome do CRM e o celular, ao
+                    abrir o arquivo, oferece salvar na agenda. Quem pode exportar contatos
+                    (`contatos.exportar`) vê o botão. */}
+                {podeSalvarNaAgenda && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    data-testid="salvar-na-agenda-do-celular"
+                    title={t("Salvar na agenda do celular")}
+                    aria-label={t("Salvar na agenda do celular")}
+                    // Botão, e não `<a>`: a ficha continua com ZERO links, e o
+                    // download sai por `fetch` (erro vira toast, não página de JSON).
+                    onClick={() => void salvarNaAgendaDoCelular()}
+                  >
+                    <AddressBook size={16} weight="bold" aria-hidden />
+                  </Button>
+                )}
               </>
             )}
           </div>

@@ -103,7 +103,7 @@ export function TagDeContatoNovoForm({
           <h3 className="text-sm font-semibold">{t("Tag para contato novo")}</h3>
           <p className="max-w-2xl text-xs text-muted-foreground">
             {t(
-              "Toda ficha nova recebe esta tag ao nascer: de uma conversa nova no WhatsApp, Instagram ou Messenger, e da importação da agenda do celular ou do histórico de conversas. Contatos que já existem não são tocados.",
+              "Toda ficha nova recebe esta tag ao nascer: de uma conversa nova no WhatsApp, Instagram ou Messenger, e da importação da agenda do celular, do histórico de conversas ou de empresas e pessoas. Contatos que já existem não são tocados.",
             )}
           </p>
         </div>

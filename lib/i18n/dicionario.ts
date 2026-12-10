@@ -43,6 +43,36 @@ import { TEXTOS_MIDIA_DO_PASSO_DO_FOLLOWUP } from "./midia-do-passo-do-followup"
 type Traducoes = Record<string, Partial<Record<Exclude<Idioma, "pt-BR">, string>>>;
 
 export const DICIONARIO: Traducoes = {
+  "Envie um arquivo .csv com cabeçalho — colunas reconhecidas: nome, telefone (sem DDI, vale +1), email, documento (número do documento), document_type (tipo: passaporte, carteira de motorista, ITIN…), nascimento, tags. Não envie SSN. Excel: use “Salvar como” → “CSV UTF-8”. Planilhas grandes são enviadas em lotes de 500 linhas, automaticamente.": { es: "Envíe un archivo .csv con encabezado — columnas reconocidas: nombre, teléfono (sin código de país, vale +1), email, documento (número del documento), document_type (tipo: pasaporte, licencia de conducir, ITIN…), nacimiento, tags. No envíe SSN. Excel: use “Guardar como” → “CSV UTF-8”. Las hojas grandes se envían en lotes de 500 filas, automáticamente." },
+  "Um lote ficou sem confirmação. Os totais de importados e já existentes podem não refletir o que foi gravado antes da falha. Confira os contatos antes de continuar.": { es: "Un lote quedó sin confirmación. Los totales de importados y existentes pueden no reflejar lo guardado antes del fallo. Revisa los contactos antes de continuar." },
+  "Esse lote pode ter entrado em parte. Confira o funil e importe um novo arquivo apenas com os negócios que faltam.": { es: "Este lote puede haberse importado parcialmente. Revisa el embudo e importa un archivo nuevo solo con los negocios que faltan." },
+  "Importação interrompida.": { es: "Importación interrumpida." },
+  "Ainda não enviadas: a partir da linha": { es: "Aún no enviadas: a partir de la fila" },
+  "A importação parou a partir da linha": { es: "La importación se detuvo a partir de la fila" },
+  "Resposta inesperada do servidor.": { es: "Respuesta inesperada del servidor." },
+  "O servidor não respondeu como esperado.": { es: "El servidor no respondió como se esperaba." },
+  "Uma linha da planilha é grande demais para importar. Reduza o conteúdo dela e tente novamente. Linha:": {
+    es: "Una fila de la hoja es demasiado grande para importar. Reduce su contenido e inténtalo de nuevo. Fila:",
+  },
+  "Um arquivo CSV com uma linha por lead. Os leads entram na primeira etapa aberta do funil escolhido. Planilhas grandes são enviadas em lotes de 500 linhas, automaticamente.": {
+    es: "Un archivo CSV con una fila por lead. Los leads entran en la primera etapa abierta del embudo elegido. Las hojas grandes se envían en lotes de 500 filas, automáticamente.",
+  },
+  "Parar depois deste lote": { es: "Detener después de este lote" },
+  "Recusado a partir da linha": { es: "Rechazado a partir de la fila" },
+  "as linhas anteriores já foram gravadas.": { es: "las filas anteriores ya se guardaron." },
+  "A importação parou no meio. Os lotes anteriores já foram gravados.": {
+    es: "La importación se detuvo a mitad. Los lotes anteriores ya se guardaron.",
+  },
+  "Envie um arquivo .csv com cabeçalho — colunas reconhecidas: nome, telefone, email, cpf, nascimento, tags. Excel: use “Salvar como” → “CSV UTF-8”. Planilhas grandes são enviadas em lotes de 500 linhas, automaticamente.": {
+    es: "Envía un archivo .csv con encabezado — columnas reconocidas: nombre, teléfono, email, cpf, nacimiento, tags. Excel: usa “Guardar como” → “CSV UTF-8”. Las hojas grandes se envían en lotes de 500 filas, automáticamente.",
+  },
+  "A importação parou no meio.": { es: "La importación se detuvo a mitad." },
+  "e mais": { es: "y" },
+  "— baixe a lista completa.": { es: "más — descarga la lista completa." },
+  "Baixar linhas com erro (.csv)": { es: "Descargar filas con error (.csv)" },
+  "Progresso da importação": { es: "Progreso de la importación" },
+  "Enviando lote": { es: "Enviando lote" },
+  "Lotes enviados:": { es: "Lotes enviados:" },
   // Tarefa e mensagem agendada que se repetem (migrations 1055 e 1056).
   "Esta conversa já tem 3 mensagens que se repetem. Cancele a repetição de uma antes de criar outra.": { es: "Esta conversación ya tiene 3 mensajes que se repiten. Cancela la repetición de uno antes de crear otro." },
   "Escolha pelo menos um dia da semana e um horário.": { es: "Elige al menos un día de la semana y un horario." },
@@ -828,9 +858,9 @@ export const DICIONARIO: Traducoes = {
     es: "Déjalo en blanco para que ningún contacto sea interno — el comportamiento de antes.",
   },
   "Tag para contato novo": { es: "Etiqueta para contacto nuevo" },
-  "Toda ficha nova recebe esta tag ao nascer: de uma conversa nova no WhatsApp, Instagram ou Messenger, e da importação da agenda do celular ou do histórico de conversas. Contatos que já existem não são tocados.":
+  "Toda ficha nova recebe esta tag ao nascer: de uma conversa nova no WhatsApp, Instagram ou Messenger, e da importação da agenda do celular, do histórico de conversas ou de empresas e pessoas. Contatos que já existem não são tocados.":
     {
-      es: "Toda ficha nueva recibe esta etiqueta al crearse: de una conversación nueva en WhatsApp, Instagram o Messenger, y de la importación de la agenda del celular o del historial de conversaciones. Los contactos que ya existen no se modifican.",
+      es: "Toda ficha nueva recibe esta etiqueta al crearse: de una conversación nueva en WhatsApp, Instagram o Messenger, y de la importación de la agenda del celular, del historial de conversaciones o de empresas y personas. Los contactos que ya existen no se modifican.",
     },
   "Deixe em branco para desligar — o comportamento de antes.": {
     es: "Déjalo en blanco para desactivarla — el comportamiento de antes.",
@@ -10342,6 +10372,11 @@ export const DICIONARIO: Traducoes = {
       es: "Si está desactivado, rige la regla de siempre: responder desde la pantalla silencia a la IA por algunos minutos, y la conversación cerrada que recibe un mensaje nuevo vuelve a la fila.",
     },
   "A conversa fica com quem atendeu": { es: "La conversación se queda con quien la atendió" },
+  "Quem assume a conversa vira o dono do cliente?": { es: "¿Quien asume la conversación pasa a ser el responsable del cliente?" },
+  "Desligado, assumir só define quem responde a conversa. A carteira do cliente continua sendo decisão de quem gerencia.": { es: "Si está desactivado, asumir solo define quién responde la conversación. La cartera del cliente sigue siendo decisión de quien gestiona." },
+  "Assumir a conversa dá a carteira ao cliente sem dono": { es: "Asumir la conversación asigna la cartera al cliente sin responsable" },
+  "Quem assume a conversa de um cliente sem carteira passa a ser o dono dele.": { es: "Quien asume la conversación de un cliente sin cartera pasa a ser su responsable." },
+  "Quem assume a conversa de um cliente sem carteira passa a ser o dono dele, e as outras conversas abertas dele, sem responsável, vão junto. Quem já tem dono não muda. Depois disso, só gerente ou admin tira o cliente da carteira, e a dona da carteira recebe a tarefa quando o cliente fala com outra pessoa da equipe. Indicado para quem vende por carteira.": { es: "Quien asume la conversación de un cliente sin cartera pasa a ser su responsable, y las demás conversaciones abiertas del cliente, sin responsable, van junto. Quien ya tiene responsable no cambia. Después de eso, solo un gerente o administrador quita al cliente de la cartera, y la responsable de la cartera recibe la tarea cuando el cliente habla con otra persona del equipo. Recomendado para quien vende por cartera." },
   "Responder pelo Inbox numa conversa sem dono passa a assumi-la, e a IA fica calada até alguém devolver. Quando o cliente escreve numa conversa encerrada, ela volta direto para o último atendente, sem passar pela distribuição, se ele ainda faz parte da equipe.":
     {
       es: "Responder desde el Inbox en una conversación sin responsable la asigna a quien responde, y la IA queda en silencio hasta que alguien la devuelva. Cuando el cliente escribe en una conversación cerrada, vuelve directo al último asesor, sin pasar por la distribución, si todavía forma parte del equipo.",
@@ -12684,6 +12719,44 @@ export const DICIONARIO: Traducoes = {
       es: "Esto trae todos los contactos guardados en el celular, incluidos los personales. Solo envía campañas a quien autorizó recibirlas.",
     },
   "Agenda do celular": { es: "Agenda del celular" },
+  // ── Salvar na agenda do celular (#5011) ───────────────────────────────────
+  "Salvar na agenda do celular": { es: "Guardar en la agenda del celular" },
+  "Salvar na agenda do celular vai até {teto} contatos por vez. Selecione menos e repita.": {
+    es: "Guardar en la agenda del celular va hasta {teto} contactos por vez. Selecciona menos y repite.",
+  },
+  "Selecione pelo menos um contato para salvar na agenda do celular.": {
+    es: "Selecciona al menos un contacto para guardar en la agenda del celular.",
+  },
+  "Não foi possível preparar os contatos para a agenda do celular.": {
+    es: "No se pudieron preparar los contactos para la agenda del celular.",
+  },
+  "Não foi possível ler o contato para salvar na agenda do celular.": {
+    es: "No se pudo leer el contacto para guardarlo en la agenda del celular.",
+  },
+  "Contato anonimizado (LGPD) não volta para a agenda do celular.": {
+    es: "Un contacto anonimizado (LGPD) no vuelve a la agenda del celular.",
+  },
+  "Este contato não tem nome nem telefone para salvar na agenda do celular.": {
+    es: "Este contacto no tiene nombre ni teléfono para guardarlo en la agenda del celular.",
+  },
+  "Não foi possível ler os contatos para salvar na agenda do celular.": {
+    es: "No se pudieron leer los contactos para guardarlos en la agenda del celular.",
+  },
+  "Nenhum dos contatos selecionados está nesta organização.": {
+    es: "Ninguno de los contactos seleccionados está en esta organización.",
+  },
+  "Os contatos selecionados não têm nome nem telefone para salvar na agenda do celular.": {
+    es: "Los contactos seleccionados no tienen nombre ni teléfono para guardarlos en la agenda del celular.",
+  },
+  "Não foi possível enviar o arquivo.": {
+    es: "No se pudo enviar el archivo.",
+  },
+  "Não foi possível exportar os contatos.": {
+    es: "No se pudieron exportar los contactos.",
+  },
+  "A exportação passou do limite e o arquivo saiu parcial. Use os filtros para exportar o restante em partes.": {
+    es: "La exportación superó el límite y el archivo salió parcial. Usa los filtros para exportar el resto por partes.",
+  },
   // ── Juntar contatos duplicados ──────────────────────────────────────────
   Duplicados: { es: "Duplicados" },
   "Contatos duplicados": { es: "Contactos duplicados" },
