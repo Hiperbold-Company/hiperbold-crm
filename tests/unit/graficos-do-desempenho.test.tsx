@@ -231,7 +231,7 @@ describe("o ranking e Por canal no celular", () => {
 
         // O rótulo é o cabeçalho da coluna, palavra por palavra — e existe.
         expect(ranking.rotulos).toEqual(ranking.colunas);
-        expect(ranking.rotulos).toHaveLength(4);
+        expect(ranking.rotulos).toHaveLength(5);
         expect(canais.rotulos).toEqual(canais.colunas);
         expect(canais.rotulos).toHaveLength(3);
 

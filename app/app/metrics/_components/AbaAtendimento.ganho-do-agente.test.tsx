@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { apiClient } from "@/lib/api/client";
-import { MetricsClient } from "./MetricsClient";
+import { AbaAtendimento } from "./AbaAtendimento";
 
 /**
  * #4918 — o ganho do agente de IA na TELA de desempenho.
@@ -98,11 +98,12 @@ function montarPainel(canCompare = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MetricsClient
+      <AbaAtendimento
+        query=""
+        janela={{ from: "2026-12-01T00:00:00.000Z", to: "2026-12-31T00:00:00.000Z" }}
+        atendente={null}
         canCompare={canCompare}
         currentUserId="atendente-a"
-        funis={[]}
-        fuso="America/Sao_Paulo"
       />
     </QueryClientProvider>,
   );

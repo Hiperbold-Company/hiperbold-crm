@@ -40,6 +40,8 @@ import {
   type MotivoDaResolucao,
   type MotivoDoAviso,
 } from "@/lib/channels/canal-mudo";
+import { estadoDoAgente } from "@/lib/ai/agents/no-ar";
+import { REDES_COM_TESTADOR_SOCIAL } from "@/lib/ai/elegibilidade/pre-go-live";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { autorizaCron } from "@/lib/auth/cron-auth";

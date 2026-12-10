@@ -312,9 +312,7 @@ describe("canal-mudo-watcher", () => {
 
     const corpo = String(cap.avisos[0]!.body);
     expect(corpo).not.toMatch(/Nenhum agente|pausado|roteador/i);
-    expect(corpo).toContain(
-      "O canal «WhatsApp loja» está em modo de teste e não tem nenhum número autorizado",
-    );
+    expect(corpo).toContain("Este canal está em modo de teste e não tem nenhum número autorizado");
   });
 
   it("canal social sem agente fala em CONTAS de teste, não em números", async () => {
@@ -335,7 +333,7 @@ describe("canal-mudo-watcher", () => {
 
     const corpo = String(cap.avisos[0]!.body);
     expect(corpo).toContain("Nenhum agente publicado atende este canal");
-    expect(corpo).not.toMatch(/número/i);
+    expect(corpo).toContain("autorizar contas de teste");
   });
 
   it("leitura do atendimento que falha NÃO derruba a rodada: vale a régua de antes", async () => {

@@ -30794,6 +30794,9 @@ export const DICIONARIO: Traducoes = {
   "Intervalo entre mensagens: de {de} a {ate} minutos": {
     es: "Intervalo entre mensajes: de {de} a {ate} minutos",
   },
+  "Você foi convidado para a {organizacao} como {papel} no {marca}.": {
+    es: "Te invitaron a {organizacao} como {papel} en {marca}.",
+  },
   "Intervalo mínimo, em minutos": {
     es: "Intervalo mínimo, en minutos",
   },

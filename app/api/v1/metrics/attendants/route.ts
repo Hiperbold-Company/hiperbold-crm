@@ -124,14 +124,15 @@ export async function GET(req: NextRequest): Promise<Response> {
   // explícito, nos dois caminhos. Falha de leitura degrada para `name: null`: o
   // id é a verdade, o nome é cortesia.
   const nomesDosAgentes = new Map<string, string>();
-  if (metrics.ai_agents.length > 0) {
+  const agentesDoBanco = metrics.ai_agents ?? [];
+  if (agentesDoBanco.length > 0) {
     const { data: agentes } = await supabase
       .from("ai_agents")
       .select("id, name")
       .eq("organization_id", authz.organizationId)
       .in(
         "id",
-        metrics.ai_agents.map((a) => a.agent_id),
+        agentesDoBanco.map((a) => a.agent_id),
       );
     for (const agente of (agentes ?? []) as Array<{ id: string; name: string | null }>) {
       if (agente.name) nomesDosAgentes.set(agente.id, agente.name);
@@ -160,11 +161,11 @@ export async function GET(req: NextRequest): Promise<Response> {
       // #4918: o ganho do agente de IA sai SEPARADO, por agente, com o nome
       // quando ele pode ser resolvido — e o balde sem dono sai declarado, para a
       // soma das partes fechar com o total de ganhos da organização.
-      ai_agents: metrics.ai_agents.map((agente) => ({
+      ai_agents: agentesDoBanco.map((agente) => ({
         ...agente,
         name: nomesDosAgentes.get(agente.agent_id) ?? null,
       })),
-      no_owner: metrics.no_owner,
+      no_owner: metrics.no_owner ?? { won: 0, lost: 0 },
     },
     { requestId },
   );
