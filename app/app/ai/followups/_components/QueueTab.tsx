@@ -129,7 +129,9 @@ function CabecalhoOrdenavel({
       <button
         type="button"
         onClick={() => onOrdenar(coluna)}
-        className="inline-flex items-center gap-1 font-medium hover:text-foreground"
+        // O botão não herda text-transform do <th> (o navegador zera): sem o inherit,
+        // no v2 estas colunas saíam em caixa baixa ao lado das outras em maiúsculas.
+        className="inline-flex items-center gap-1 font-medium [text-transform:inherit] hover:text-foreground"
         data-testid={`ordenar-${coluna}`}
       >
         {rotulo}

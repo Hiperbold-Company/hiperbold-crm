@@ -1119,8 +1119,10 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                     fuso da empresa. Nada é enviado ao cliente por causa disto:
                     a janela só decide quando a REGRA é avaliada. */}
                 <div className="space-y-2">
-                  <div className="flex flex-wrap items-end gap-3">
-                    <div className="w-32 space-y-1">
+                  {/* items-start: os dois rótulos na mesma linha (o campo e os botões têm
+                      alturas diferentes); w-40: "Qualquer hora" cabe sem cortar. */}
+                  <div className="flex flex-wrap items-start gap-3">
+                    <div className="w-40 space-y-1">
                       <Label htmlFor="hora-do-tempo">{t("Hora do aviso")}</Label>
                       <Input
                         id="hora-do-tempo"
