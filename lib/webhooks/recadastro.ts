@@ -24,6 +24,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
 import { alterarEtiquetasPeloNegocio } from "@/lib/tags/etiquetas-do-contato";
 import { mesclarTags } from "@/lib/webhooks/inbound";
+import { grupoDoCampo, type GrupoDeCampo } from "@/lib/leads/grupo-do-campo";
 
 /** O mínimo de um lead do contato, no funil da fonte, para decidir. */
 export interface LeadDoContatoNoFunil {
@@ -239,4 +240,44 @@ export async function mesclarTagsNoLead(
     });
     return { adicionadas: [] };
   }
+}
+
+function valorVazio(valor: unknown): boolean {
+  if (valor === null || valor === undefined) return true;
+  if (typeof valor === "string") return valor.trim() === "";
+  if (Array.isArray(valor)) return valor.length === 0;
+  return false;
+}
+
+/**
+ * Os campos que um RECADASTRO pode escrever no negócio aberto: só preenche o que está VAZIO.
+ *
+ * Caso real (CBEXS, Futuro 2027): a etapa 1 cria o negócio sem currículo; a etapa 2 manda currículo
+ * e carta pelo mesmo e-mail e cai no recadastro, que só guardava os links na linha do tempo. A ficha
+ * ficava sem o currículo, e a automação de "Currículo preenchido" não tinha o que ler.
+ *
+ * A régua, nesta ordem:
+ * - só chave DECLARADA no funil e do NEGÓCIO (campo de escopo "contato" mora no contato, não aqui;
+ *   o envio cru não espalha chave desconhecida no card);
+ * - nunca campo de RASTREAMENTO: a origem do negócio é a do primeiro contato, e um recadastro
+ *   vindo de outra campanha não a reescreve, nem quando ela está vazia;
+ * - só onde o negócio está VAZIO e o envio trouxe valor. Nunca sobrescreve: o que o vendedor
+ *   corrigiu à mão, ou o que o primeiro cadastro trouxe, fica.
+ *
+ * `recebidos` já vem ENCAIXADO no funil (rótulo do formulário → key do campo).
+ */
+export function camposVaziosParaPreencher(
+  atuais: Record<string, unknown> | null | undefined,
+  recebidos: Record<string, unknown>,
+  funil: ReadonlyArray<{ key: string; grupo?: GrupoDeCampo | null; escopo?: "negocio" | "contato" | null }>,
+): Record<string, unknown> {
+  const declarados = new Map(funil.map((c) => [c.key, c]));
+  const saida: Record<string, unknown> = {};
+  for (const [chave, valor] of Object.entries(recebidos)) {
+    const campo = declarados.get(chave);
+    if (!campo || campo.escopo === "contato" || grupoDoCampo(campo) === "rastreamento") continue;
+    if (valorVazio(valor) || !valorVazio(atuais?.[chave])) continue;
+    saida[chave] = valor;
+  }
+  return saida;
 }
