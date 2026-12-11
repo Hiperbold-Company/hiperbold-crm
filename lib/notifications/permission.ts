@@ -1,6 +1,6 @@
 export type NotificationPermissionState = NotificationPermission | "unsupported";
 
-const ALERTS_ENABLED_KEY = "alerts.enabled";
+export const ALERTS_ENABLED_KEY = "alerts.enabled";
 
 /**
  * ASSINATURA DA PERMISSÃO — para `useSyncExternalStore`.

@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.17.0] — 2026-12-11
+
+### Adicionado
+
+- **Escolher quais avisos chegam no navegador e no celular** Em Configurações › Notificações, um interruptor novo, "Receber avisos neste navegador", liga os avisos fora do app. A coluna Push passa a valer de verdade para cada linha: dá para receber, por exemplo, só "Tarefa vencendo" sem receber aviso de toda mensagem nova. A escolha fica guardada por pessoa, e o servidor só manda cada tipo de aviso a quem deixou aquela linha ligada. Quem já usa continua recebendo tudo como antes.
+
 ## [2.16.2] — 2026-12-11
 
 ### Corrigido
@@ -15413,7 +15419,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.2...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.17.0...HEAD
+[2.17.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.2...v2.17.0
 [2.16.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.1...v2.16.2
 [2.16.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.0...v2.16.1
 [2.16.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.6...v2.16.0

@@ -1,4 +1,4 @@
-import { setAlertsEnabled } from "./permission";
+import { ALERTS_ENABLED_KEY, setAlertsEnabled } from "./permission";
 
 export const NOTIFY_UI_CATEGORIES = [
   "message",
@@ -17,17 +17,14 @@ export type NotifyPrefs = Record<NotifyCategory, Record<NotifyChannelPref, boole
 
 const KEY = "notify.prefs.v1";
 
+/**
+ * O padrão de cada categoria: tudo ligado. O Push de "Nova mensagem" deixou de
+ * ser o interruptor do aparelho — esse papel é de `lerAparelho()` —, então o
+ * padrão dele não lê mais `alerts.enabled`.
+ */
 export function prefsPadrao(): NotifyPrefs {
-  let pushMsg = true;
-  if (typeof window !== "undefined") {
-    try {
-      if (window.localStorage.getItem("alerts.enabled") === "0") pushMsg = false;
-    } catch {
-      // ignore
-    }
-  }
   return {
-    message: { in_app: true, push: pushMsg },
+    message: { in_app: true, push: true },
     lead_assigned: { in_app: true, push: true },
     lead_won: { in_app: true, push: true },
     lead_lost: { in_app: true, push: true },
@@ -129,17 +126,63 @@ export function getPrefsSnapshotDoServidor(): NotifyPrefs {
   return PREFS_DO_SERVIDOR;
 }
 
+/**
+ * ═══ O INTERRUPTOR DO APARELHO ═══
+ *
+ * "Receber avisos neste navegador": ligado, este navegador se inscreve no Web
+ * Push e a bandeja mostra avisos com a aba aberta; desligado, a inscrição sai
+ * (`encerrarPushDesteAparelho`) e nenhuma categoria vai à bandeja. Quais
+ * categorias chegam é escolha à parte (a coluna Push da tela, gravada também
+ * no servidor — `./push-por-categoria.ts`).
+ *
+ * A fonte é `alerts.enabled`: só `"0"` desliga, então quem tinha o Push de
+ * mensagem desligado antes desta separação (que gravava `"0"` ali) continua com
+ * o aparelho desligado. Sem `window`, ligado — o mesmo valor que o servidor
+ * renderiza (`getAparelhoSnapshotDoServidor`).
+ */
+export function lerAparelho(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return window.localStorage.getItem(ALERTS_ENABLED_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+let aparelhoEmCache: boolean | null = null;
+
+export function getAparelhoSnapshot(): boolean {
+  if (aparelhoEmCache === null) aparelhoEmCache = lerAparelho();
+  return aparelhoEmCache;
+}
+
+export function getAparelhoSnapshotDoServidor(): boolean {
+  return true;
+}
+
+export function gravarAparelho(on: boolean): void {
+  setAlertsEnabled(on);
+  aparelhoEmCache = on;
+  for (const ouvinte of ouvintesDePrefs) ouvinte();
+}
+
 export function canalLigado(category: NotifyCategory, channel: NotifyChannelPref): boolean {
-  return pushEfetivo(lerPrefs(), category, channel);
+  return pushEfetivo(lerPrefs(), category, channel, lerAparelho());
 }
 
 /**
- * O push de mensagem é o interruptor do aparelho: desligado, a inscrição sai
- * (`encerrarPushDesteAparelho`) e o servidor, que não separa categorias, não
- * alcança mais este aparelho. Nenhuma outra categoria vai à bandeja.
+ * O push de uma categoria só vale com o aparelho ligado: sem a inscrição, o
+ * servidor não alcança este navegador, e a bandeja com a aba aberta também se
+ * cala. Com o aparelho ligado, cada categoria segue a própria preferência — o
+ * Push de "Nova mensagem" é uma categoria como as outras.
  */
-export function pushEfetivo(prefs: NotifyPrefs, category: NotifyCategory, channel: NotifyChannelPref): boolean {
-  if (channel === "push" && !prefs.message.push) return false;
+export function pushEfetivo(
+  prefs: NotifyPrefs,
+  category: NotifyCategory,
+  channel: NotifyChannelPref,
+  aparelho: boolean,
+): boolean {
+  if (channel === "push" && !aparelho) return false;
   return prefs[category][channel];
 }
 
@@ -157,8 +200,35 @@ export function gravarCanal(
       // ignore
     }
   }
-  if (category === "message" && channel === "push") setAlertsEnabled(on);
   prefsEmCache = next;
   for (const ouvinte of ouvintesDePrefs) ouvinte();
   return next;
+}
+
+/**
+ * Alinha a coluna Push local ao que o SERVIDOR tem gravado para a pessoa.
+ *
+ * A tela mostra a preferência do servidor, e a bandeja com a aba aberta
+ * (`deliver.ts`) lê o `localStorage`: sem este alinhamento, um navegador com
+ * escolha antiga diferente avisaria (ou calaria) o contrário do que a tela diz.
+ */
+export function alinharPushAoServidor(push: Record<NotifyCategory, boolean>): void {
+  const atual = lerPrefs();
+  let mudou = false;
+  for (const cat of NOTIFY_UI_CATEGORIES) {
+    if (atual[cat].push !== push[cat]) {
+      atual[cat].push = push[cat];
+      mudou = true;
+    }
+  }
+  if (!mudou) return;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(atual));
+    } catch {
+      // ignore
+    }
+  }
+  prefsEmCache = atual;
+  for (const ouvinte of ouvintesDePrefs) ouvinte();
 }

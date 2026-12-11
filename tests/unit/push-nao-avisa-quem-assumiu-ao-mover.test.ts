@@ -95,7 +95,12 @@ describe("push 'Lead atribuído a você'", () => {
     vi.mocked(createAdminClient).mockReturnValue(banco([]) as never);
     const r = await webPushInboundHandler.handle(evento);
     expect(r.status).toBe("ok");
-    expect(enviarPushAoUsuario).toHaveBeenCalledWith(ORG, EU, expect.objectContaining({ title: "Lead atribuído a você" }));
+    expect(enviarPushAoUsuario).toHaveBeenCalledWith(
+      ORG,
+      EU,
+      expect.objectContaining({ title: "Lead atribuído a você" }),
+      "lead_assigned",
+    );
   });
 
   it("outra pessoa assumiu este negócio ao mover: o destinatário do push (EU) ainda recebe", async () => {

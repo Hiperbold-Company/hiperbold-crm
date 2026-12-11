@@ -2,6 +2,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { pushPorCategoriaPadrao } from "@/lib/notifications/push-por-categoria";
+
 /**
  * O INTERRUPTOR DE PUSH NÃO NASCE HABILITADO PARA DEPOIS SE DESABILITAR.
  *
@@ -60,6 +62,11 @@ afterEach(() => {
   vi.resetModules();
 });
 
+// A server action da coluna Push (Supabase Auth) não é o assunto aqui.
+vi.mock("@/app/actions/settings/updatePushCategoryPrefs", () => ({
+  updatePushCategoryPrefs: vi.fn(async (p: unknown) => ({ ok: true, preferencia: p })),
+}));
+
 /** O `disabled` de cada interruptor de Push, gravado na primeira passada do cliente. */
 const gravador = vi.hoisted(() => ({ primeiraPassada: [] as boolean[] }));
 vi.mock("@/components/ui/switch", () => ({
@@ -79,7 +86,7 @@ async function pushDesabilitadoNoPrimeiroRender(): Promise<boolean[]> {
   const container = document.createElement("div");
   const raiz = createRoot(container);
   await act(async () => {
-    raiz.render(<NotificationPrefsClient />);
+    raiz.render(<NotificationPrefsClient pushInicial={pushPorCategoriaPadrao()} />);
   });
   raiz.unmount();
   return [...gravador.primeiraPassada];
