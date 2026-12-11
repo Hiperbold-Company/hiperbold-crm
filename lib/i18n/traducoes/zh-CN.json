@@ -4311,6 +4311,8 @@
   "Material arquivado não é consultado por nenhum assistente, e não é apagado — o histórico do que o agente já soube continua existindo.": "已归档的资料不会被任何助手查阅，也不会被删除——AI 智能体曾经了解过的历史仍然存在。",
   "O material do seu negócio que os assistentes consultam antes de responder. Cada assistente escolhe, na tela dele, o que pode ler daqui.": "助手在回答前会查阅的业务资料。每个助手都在自己的屏幕上选择可以从此处读取的内容。",
   " — edição bloqueada.": " — 编辑已锁定。",
+  "Receber avisos neste navegador": "在此浏览器中接收通知",
+  "Liga os avisos deste navegador, com o site aberto ou fechado. A coluna Push abaixo escolhe quais avisos chegam.": "开启此浏览器的通知，无论网站是打开还是关闭。下方的推送列用于选择接收哪些通知。",
   "O navegador bloqueou as notificações. Libere-as nas configurações do site e recarregue.": "浏览器已阻止通知。请在网站设置中允许通知，然后重新加载。",
   "Email ainda não está disponível. In-app (toast) e Push (Chrome) já funcionam para as cinco categorias, inclusive com a aba fechada.": "电子邮件尚不可用。应用内（toast）和推送（Chrome）已支持全部五个类别，即使标签页关闭也能工作。",
   "Nesta instalação, os avisos só aparecem com o site aberto.": "在此安装中，只有网站打开时才会显示通知。",

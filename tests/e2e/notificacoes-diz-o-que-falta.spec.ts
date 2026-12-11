@@ -179,17 +179,22 @@ test.describe("Notificações — a tela conta a verdade sobre esta instalação
 
     const linhaMensagem = page.getByRole("row", { name: /Nova mensagem/i });
     const interruptorPush = linhaMensagem.getByRole("switch", { name: /via push/i });
+    // O interruptor do aparelho ("Receber avisos neste navegador") é quem
+    // inscreve este navegador; a coluna Push só escolhe as categorias.
+    const interruptorDoAparelho = page.getByRole("switch", { name: /Receber avisos neste navegador/i });
 
-    // 1 · O controle não sumiu da tela por falta de VAPID.
+    // 1 · Os controles não sumiram da tela por falta de VAPID.
+    await expect(interruptorDoAparelho).toBeVisible();
     await expect(interruptorPush).toBeVisible();
 
-    // 2 · E a tela diz POR QUE ele está travado — o navegador, não a instalação.
-    //     Sem esta linha o usuário encara um interruptor que não responde e não
-    //     tem como saber de quem é a culpa.
+    // 2 · E a tela diz POR QUE eles estão travados — o navegador, não a
+    //     instalação —, logo abaixo do interruptor do aparelho. Sem esta linha o
+    //     usuário encara um interruptor que não responde e não tem como saber
+    //     de quem é a culpa.
     await expect(
-      linhaMensagem,
+      page.getByText(/navegador bloqueou as notificações/i),
       "o Push está travado pelo navegador e a tela não explica o motivo",
-    ).toContainText(/navegador bloqueou as notificações/i);
+    ).toBeVisible();
 
     // 3 · E o aviso de VAPID continua sendo o outro assunto, na mesma tela: um
     //     não substitui o outro, e é a soma que deixa o operador saber de quem

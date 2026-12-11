@@ -13,6 +13,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
  */
 vi.mock("@/lib/notifications/vapid", () => ({ vapidPronto: () => true }));
 vi.mock("@/lib/auth/server", () => ({ requireAuth: vi.fn().mockResolvedValue({}) }));
+// A página lê do servidor quais categorias chegam por Push; aqui não é o assunto.
+vi.mock("@/app/actions/settings/updatePushCategoryPrefs", () => ({ carregarPushPorCategoria: async () => ({}) }));
 vi.mock("@/app/app/settings/notifications/_client", () => ({ NotificationPrefsClient: () => null }));
 vi.mock("@/app/app/settings/notifications/_tarefas", () => ({ TaskReminderPrefs: () => null }));
 vi.mock("@/app/app/settings/notifications/_sons", () => ({ SonsDosAvisos: () => null }));

@@ -1704,6 +1704,9 @@ export const AUDIT_ACTIONS = [
   // interruptores, a antecedência e o opt-in de WhatsApp). O número NÃO entra:
   // é dado de contato, e o audit é trilha legível por quem administra.
   "user.task_reminder_prefs_updated",
+  // A pessoa escolheu quais categorias chegam por Push com o site fechado
+  // (`push_por_categoria` no metadata dela). O metadata traz só os booleanos.
+  "user.push_category_prefs_updated",
   // A pessoa gravou a própria lateral do Inbox (#3008): quais módulos aparecem
   // e em que ordem. O metadata traz a ordem e os escondidos — é o que responde
   // "por que a tela desta pessoa é diferente" sem arrastar nome nem telefone.
