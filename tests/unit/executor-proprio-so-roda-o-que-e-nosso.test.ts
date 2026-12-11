@@ -78,13 +78,15 @@ describe("a guarda da máquina", () => {
 
 const TODOS =
   "${{ vars.EXECUTOR_PROPRIO == 'ligado' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && 'deskcomm-proprio' || 'ubuntu-latest' }}";
+// O e2e fixa o 24.04 (o 26.04 do ubuntu-latest não tem as fontes do --with-deps).
+const TODOS_2404 = TODOS.replace("'ubuntu-latest'", "'ubuntu-24.04'");
 const SO_PR =
   "${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || (vars.EXECUTOR_PROPRIO == 'ligado' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'deskcomm-proprio' || 'ubuntu-latest') }}";
 
 const ESPERADO: Record<string, string> = {
   "ci.yml::verify-parte": TODOS,
   "ci.yml::invariants-majors": TODOS,
-  "e2e.yml::e2e-parte": TODOS,
+  "e2e.yml::e2e-parte": TODOS_2404,
   "perf.yml::build-and-size": TODOS,
   "publish-image.yml::imagem-do-app-sobe": SO_PR,
   "publish-image.yml::imagens-de-fundo-sobem": SO_PR,
