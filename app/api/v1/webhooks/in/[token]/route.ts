@@ -65,7 +65,11 @@ import {
 } from "@/lib/webhooks/captacao";
 import { encaixarCamposNoFunil } from "@/lib/webhooks/encaixar-campos";
 import { camposDoFunil, settingsDoEmbed } from "@/lib/leads/campos-do-funil";
-import { decidirRecadastroDoContato, mesclarTagsNoLead } from "@/lib/webhooks/recadastro";
+import {
+  camposVaziosParaPreencher,
+  decidirRecadastroDoContato,
+  mesclarTagsNoLead,
+} from "@/lib/webhooks/recadastro";
 import {
   buscarNegocioDaCaptacaoRepetida,
   ehCaptacaoRepetida,
@@ -1542,15 +1546,56 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
    * a resposta deste envio já foi carimbada nele) e ANTES de tudo o que é de
    * lead novo: nada daqui chama `createLeadHandler`, então nenhum `lead.created`
    * nasce — e sem ele não há automação de 1º toque, fluxo de follow-up nem
-   * contagem no teto de leads do plano. A ÚNICA escrita em `crm_leads` é a união
-   * de etiquetas (`mesclarTagsNoLead`), só quando o envio traz etiqueta NOVA, e
-   * só na coluna `tags`: não mexe em etapa nem status, então nenhum evento de
-   * etapa/ganho/perda nasce; o relógio do negócio anda pela própria atividade
-   * (trigger `fn_update_last_activity_at`).
+   * contagem no teto de leads do plano. As escritas no negócio são duas, e nenhuma
+   * mexe em etapa nem status (nenhum evento de etapa/ganho/perda nasce): os campos
+   * do envio que o negócio tem VAZIOS (`camposVaziosParaPreencher`, só com origem
+   * provada, nunca sobrescreve) e a união de etiquetas (`mesclarTagsNoLead`), só
+   * quando o envio traz etiqueta NOVA. O relógio do negócio anda pela própria
+   * atividade (trigger `fn_update_last_activity_at`).
    */
   // O que o envio trouxe, ANTES da classificação inicial escrever nele: é o que a atividade do
   // recadastro guarda, em qualquer das duas posições em que ele roda.
   const camposRecebidosNoEnvio: Record<string, unknown> = { ...mapped.custom_fields };
+  /** Grava no negócio do recadastro os campos que estavam vazios; devolve as chaves gravadas. */
+  const preencherCamposVaziosDoRecadastro = async (leadId: string): Promise<string[]> => {
+    try {
+      const { data: lead, error } = await admin
+        .from("crm_leads")
+        .select("custom_fields")
+        .eq("organization_id", source.organization_id)
+        .eq("id", leadId)
+        .eq("status", "open")
+        .maybeSingle();
+      if (error || !lead) return [];
+      const recebidos = await encaixarNoFunil(camposRecebidosNoEnvio);
+      const funil = camposDoFunilDaFonte ? await camposDoFunilDaFonte : [];
+      const campos = camposVaziosParaPreencher(
+        lead.custom_fields as Record<string, unknown> | null,
+        recebidos,
+        funil,
+      );
+      const chaves = Object.keys(campos);
+      if (chaves.length === 0) return [];
+      await updateLeadHandler(
+        admin,
+        { organization_id: source.organization_id, actor: { type: "webhook_source", id: source.id }, requestId },
+        leadId,
+        { custom_fields: campos },
+        // #3508: o formulário é de terceiro; valor fora da lista do funil entra como veio.
+        { manterForaDaLista: true },
+      );
+      return chaves;
+    } catch (err) {
+      logger.error("[webhooks.inbound] recadastro não preencheu os campos vazios do negócio", {
+        organizationId: source.organization_id,
+        webhookSourceId: source.id,
+        leadId,
+        requestId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return [];
+    }
+  };
   const tentarRecadastro = async (): Promise<NextResponse | null> => {
     if (!contactId) return null;
     const decisao = await decidirRecadastroDoContato(admin, {
@@ -1592,6 +1637,15 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
         return respondWithLead(leadExistenteId);
       }
 
+      // Os campos do envio PREENCHEM o que o negócio tem VAZIO (nunca sobrescrevem). Só com a
+      // origem provada (HMAC): sem assinatura, qualquer um que soubesse a URL da fonte escreveria
+      // na ficha do negócio de quem já é contato só por mandar o e-mail dele. Regra em
+      // `camposVaziosParaPreencher`; falha aqui não derruba o recadastro.
+      // ANTES das etiquetas: a automação que a etiqueta dispara já encontra a ficha preenchida.
+      const camposPreenchidos = fonteComOrigemProvada
+        ? await preencherCamposVaziosDoRecadastro(leadExistenteId)
+        : [];
+
       // As etiquetas do envio entram na união das do lead; etapa e status não mudam.
       const { adicionadas: tagsAdicionadas } = await mesclarTagsNoLead(admin, {
         organizationId: source.organization_id as string,
@@ -1618,6 +1672,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
           source_name: source.name,
           ...(externalId ? { external_id: externalId } : {}),
           ...(tagsAdicionadas.length > 0 ? { tags_adicionadas: tagsAdicionadas } : {}),
+          ...(camposPreenchidos.length > 0 ? { campos_preenchidos: camposPreenchidos } : {}),
           recebido: {
             nome: mapped.name,
             telefone: mapped.phone,
