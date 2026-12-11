@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.18.0] — 2026-12-11
+
+### Adicionado
+
+- **Novo cadastro de quem já tem negócio aberto preenche os campos vazios da ficha** Quando alguém que já tem um negócio aberto no funil se cadastra de novo por uma fonte de "Receber dados" assinada, os campos do funil que estão vazios no negócio passam a ser preenchidos com o que chegou (por exemplo, o currículo enviado numa segunda etapa do formulário). Nada já preenchido é sobrescrito, a etapa não muda e os campos de rastreamento continuam os do primeiro cadastro. A linha do tempo mostra quais campos foram preenchidos. Fonte sem assinatura continua só registrando o recadastro na linha do tempo. Não é preciso mudar nada para atualizar.
+
 ## [2.17.0] — 2026-12-11
 
 ### Adicionado
@@ -15419,7 +15425,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.17.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.18.0...HEAD
+[2.18.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.17.0...v2.18.0
 [2.17.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.2...v2.17.0
 [2.16.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.1...v2.16.2
 [2.16.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.0...v2.16.1
