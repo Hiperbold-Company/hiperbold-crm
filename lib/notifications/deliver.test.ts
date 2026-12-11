@@ -6,7 +6,7 @@ vi.mock("./emit", () => ({ emitNotification: vi.fn() }));
 import { toast } from "sonner";
 import { entregarAviso } from "./deliver";
 import { emitNotification } from "./emit";
-import { gravarCanal } from "./prefs";
+import { gravarAparelho, gravarCanal } from "./prefs";
 
 describe("entregarAviso", () => {
   beforeEach(() => {
@@ -43,12 +43,18 @@ describe("entregarAviso", () => {
     expect(emitNotification).not.toHaveBeenCalled();
   });
 
-  it("push de mensagem desligado: nenhuma categoria vai à bandeja (a inscrição é do aparelho)", async () => {
-    gravarCanal("message", "push", false);
+  it("aparelho desligado: nenhuma categoria vai à bandeja (a inscrição é do aparelho)", async () => {
+    gravarAparelho(false);
     entregarAviso({ category: "lead_assigned", kind: "lead_assigned", title: "Lead atribuído", body: "Carlos" });
     expect(toast).toHaveBeenCalledTimes(1);
     await new Promise((r) => setTimeout(r, 0));
     expect(emitNotification).not.toHaveBeenCalled();
+  });
+
+  it("Push de mensagem desligado não cala as outras categorias", async () => {
+    gravarCanal("message", "push", false);
+    entregarAviso({ category: "lead_assigned", kind: "lead_assigned", title: "Lead atribuído", body: "Carlos" });
+    await vi.waitFor(() => expect(emitNotification).toHaveBeenCalledTimes(1));
   });
 
   it("o toast da mensagem leva a ação de abrir a conversa, e ela navega para o destino", () => {

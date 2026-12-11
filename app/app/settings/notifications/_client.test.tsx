@@ -40,6 +40,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NotificationPrefsClient as NotificationPrefsClientType } from "./_client";
 import type * as Prefs from "@/lib/notifications/prefs";
+import { pushPorCategoriaPadrao, type PushPorCategoria } from "@/lib/notifications/push-por-categoria";
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 // O assunto aqui é o store das preferências, não a permissão do navegador.
@@ -66,6 +67,13 @@ const pushClient = vi.hoisted(() => ({
  * componente e não é. Aqui só a ida à rede é dublada; a decisão é a de produção,
  * que é justamente o que este arquivo mede.
  */
+// A server action é a fronteira com o servidor (Supabase Auth): dublada aqui,
+// medida no que a tela manda e no que ela faz quando a gravação é recusada.
+const acao = vi.hoisted(() => ({
+  updatePushCategoryPrefs: vi.fn(async (p: unknown) => ({ ok: true as boolean, preferencia: p })),
+}));
+vi.mock("@/app/actions/settings/updatePushCategoryPrefs", () => acao);
+
 vi.mock("@/lib/notifications/push_client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/notifications/push_client")>()),
   ...pushClient,
@@ -93,7 +101,10 @@ afterEach(() => {
   vi.restoreAllMocks();
   pushClient.encerrarPushDesteAparelho.mockClear();
   pushClient.syncPushSubscription.mockClear();
+  acao.updatePushCategoryPrefs.mockClear();
 });
+
+const APARELHO = "Receber avisos neste navegador";
 
 /** O que o servidor Node (sem `window`) produz — `renderToStaticMarkup` nunca roda efeito. */
 function renderizarComoServidor(): string {
@@ -101,7 +112,7 @@ function renderizarComoServidor(): string {
   // @ts-expect-error — apagar de propósito para `typeof window === "undefined"` ser verdade.
   delete globalThis.window;
   try {
-    return renderToStaticMarkup(<NotificationPrefsClient />);
+    return renderToStaticMarkup(<NotificationPrefsClient pushInicial={pushPorCategoriaPadrao()} />);
   } finally {
     globalThis.window = janelaReal;
   }
@@ -109,16 +120,21 @@ function renderizarComoServidor(): string {
 
 /** O que a PRIMEIRA renderização do cliente produz — mesma chamada, `window` de verdade. */
 function renderizarComoPrimeiraPassadaDoCliente(): string {
-  return renderToStaticMarkup(<NotificationPrefsClient />);
+  return renderToStaticMarkup(<NotificationPrefsClient pushInicial={pushPorCategoriaPadrao()} />);
 }
 
-function montar(): HTMLDivElement {
+function montar(pushInicial: PushPorCategoria = pushPorCategoriaPadrao()): HTMLDivElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   act(() => {
-    createRoot(container).render(<NotificationPrefsClient />);
+    createRoot(container).render(<NotificationPrefsClient pushInicial={pushInicial} />);
   });
   return container;
+}
+
+/** O aparelho desligado — `alerts.enabled = "0"`, o que o Push de mensagem gravava ao ser desligado. */
+function aparelhoDesligado(): void {
+  window.localStorage.setItem("alerts.enabled", "0");
 }
 
 describe("as preferências de notificação não divergem entre o SSR e a primeira renderização do cliente", () => {
@@ -159,24 +175,24 @@ describe("as preferências de notificação não divergem entre o SSR e a primei
     // localStorage — "sempre ligado" bateria com "sempre ligado" para sempre, e
     // o defeito oposto (a preferência do usuário nunca é aplicada) ficaria
     // invisível.
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    aparelhoDesligado();
 
     expect(montar().innerHTML).toContain('data-testid="alerts-enable"');
   });
 
-  it("gravarCanal avisa os ouvintes: o interruptor reflete a troca sem recarregar", () => {
+  it("gravarAparelho avisa os ouvintes: o interruptor reflete a troca sem recarregar", () => {
     const container = montar();
     expect(container.innerHTML).toContain('data-testid="alerts-toggle"');
 
     act(() => {
-      prefs.gravarCanal("message", "push", false);
+      prefs.gravarAparelho(false);
     });
 
     expect(container.innerHTML).toContain('data-testid="alerts-enable"');
   });
 });
 
-describe("o interruptor de Push de mensagem liga e desliga a inscrição do aparelho", () => {
+describe("o interruptor do aparelho liga e desliga a inscrição deste navegador", () => {
   async function clicar(container: HTMLElement, rotulo: string) {
     const botao = container.querySelector(`[aria-label="${rotulo}"]`) as HTMLElement;
     await act(async () => {
@@ -186,15 +202,15 @@ describe("o interruptor de Push de mensagem liga e desliga a inscrição do apar
 
   it("desligar encerra o push deste aparelho", async () => {
     const container = montar();
-    await clicar(container, "Nova mensagem via push");
+    await clicar(container, APARELHO);
     expect(pushClient.encerrarPushDesteAparelho).toHaveBeenCalledTimes(1);
     expect(pushClient.syncPushSubscription).not.toHaveBeenCalled();
   });
 
   it("religar com a permissão concedida reinscreve o aparelho", async () => {
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    aparelhoDesligado();
     const container = montar();
-    await clicar(container, "Nova mensagem via push");
+    await clicar(container, APARELHO);
     expect(pushClient.syncPushSubscription).toHaveBeenCalledTimes(1);
     expect(pushClient.encerrarPushDesteAparelho).not.toHaveBeenCalled();
   });
@@ -208,14 +224,14 @@ describe("o interruptor de Push de mensagem liga e desliga a inscrição do apar
    * acontecia: o interruptor ficava ligado em silêncio.
    */
   it("inscrição recusada pelo servidor: a mensagem aparece e o interruptor NÃO fica ligado", async () => {
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    aparelhoDesligado();
     pushClient.syncPushSubscription.mockResolvedValueOnce({
       situacao: "recusado",
       motivo: "Campos inválidos.",
     });
     const container = montar();
 
-    await clicar(container, "Nova mensagem via push");
+    await clicar(container, APARELHO);
 
     expect(container.querySelector('[data-testid="push-recusado"]')).not.toBeNull();
     expect(container.textContent).toContain(
@@ -230,11 +246,11 @@ describe("o interruptor de Push de mensagem liga e desliga a inscrição do apar
 
   // Sem rede, a causa dita é a rede — nunca "o servidor recusou".
   it("sem rede: diz que não falou com o servidor, não que ele recusou, e o interruptor desliga", async () => {
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    aparelhoDesligado();
     pushClient.syncPushSubscription.mockResolvedValueOnce({ situacao: "sem_rede", motivo: "" });
     const container = montar();
 
-    await clicar(container, "Nova mensagem via push");
+    await clicar(container, APARELHO);
 
     expect(container.querySelector('[data-testid="push-recusado"]')).not.toBeNull();
     expect(container.textContent).toContain("Não consegui falar com o servidor");
@@ -252,14 +268,14 @@ describe("o interruptor de Push de mensagem liga e desliga a inscrição do apar
    * causa tem a sua frase — a pessoa precisa saber de quem é o problema.
    */
   it("navegador sem service worker (`ignorado`): frase própria e o interruptor continua ligado (#3157)", async () => {
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    aparelhoDesligado();
     pushClient.syncPushSubscription.mockResolvedValueOnce({
       situacao: "ignorado",
       motivo: "sem_service_worker",
     });
     const container = montar();
 
-    await clicar(container, "Nova mensagem via push");
+    await clicar(container, APARELHO);
 
     const aviso = container.querySelector('[data-testid="push-recusado"]');
     expect(aviso, "o interruptor ficou ligado em silêncio — o defeito da #3164").not.toBeNull();
@@ -274,11 +290,11 @@ describe("o interruptor de Push de mensagem liga e desliga a inscrição do apar
   // Sem VAPID quem fala é o cartão de `page.tsx`; o interruptor fica ligado
   // porque o aviso com a aba aberta funciona sem as chaves (#3157).
   it("instalação sem o par VAPID (`ignorado`): o interruptor continua ligado e nada é repetido aqui", async () => {
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    aparelhoDesligado();
     pushClient.syncPushSubscription.mockResolvedValueOnce({ situacao: "ignorado", motivo: "sem_vapid" });
     const container = montar();
 
-    await clicar(container, "Nova mensagem via push");
+    await clicar(container, APARELHO);
 
     expect(container.querySelector('[data-testid="push-recusado"]')).toBeNull();
     expect(container.innerHTML).toContain('data-testid="alerts-toggle"');
@@ -299,11 +315,11 @@ describe("o interruptor de Push de mensagem liga e desliga a inscrição do apar
     for (const motivo of motivos) {
       // Pela store, e não só pelo storage: `sem_service_worker` deixa o
       // interruptor LIGADO, e o cache da store sobreviveria à volta seguinte.
-      prefs.gravarCanal("message", "push", false);
+      prefs.gravarAparelho(false);
       pushClient.syncPushSubscription.mockResolvedValueOnce({ situacao: "ignorado", motivo });
       const container = montar();
 
-      await clicar(container, "Nova mensagem via push");
+      await clicar(container, APARELHO);
 
       const aviso = container.querySelector('[data-testid="push-recusado"]');
       expect(aviso?.getAttribute("data-motivo"), motivo).toBe(motivo);
@@ -322,14 +338,14 @@ describe("o interruptor de Push de mensagem liga e desliga a inscrição do apar
   // interruptor. Ali ele diz uma escolha dela; desfazê-la sozinho seria tirar a
   // escolha da mão de quem clicou — e o remédio seria pior que a doença.
   it("`ignorado` que é só preferência da pessoa: NÃO desliga o interruptor nem avisa (controle)", async () => {
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    aparelhoDesligado();
     pushClient.syncPushSubscription.mockResolvedValueOnce({
       situacao: "ignorado",
       motivo: "preferencia_do_usuario",
     });
     const container = montar();
 
-    await clicar(container, "Nova mensagem via push");
+    await clicar(container, APARELHO);
 
     expect(container.querySelector('[data-testid="push-recusado"]')).toBeNull();
     expect(container.innerHTML).toContain('data-testid="alerts-toggle"');
@@ -338,40 +354,108 @@ describe("o interruptor de Push de mensagem liga e desliga a inscrição do apar
 
   // CONTROLE: aceita (ativo), o interruptor segue ligado e nada é dito.
   it("inscrição aceita: o interruptor fica ligado e nenhuma recusa aparece (controle)", async () => {
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    aparelhoDesligado();
     const container = montar();
 
-    await clicar(container, "Nova mensagem via push");
+    await clicar(container, APARELHO);
 
     expect(container.querySelector('[data-testid="push-recusado"]')).toBeNull();
     expect(container.innerHTML).toContain('data-testid="alerts-toggle"');
   });
 
-  it("outras categorias e o in-app não mexem na inscrição", async () => {
+  it("o interruptor do aparelho carrega o data-testid alerts-toggle/alerts-enable, e a tabela não", () => {
+    const ligado = montar();
+    const interruptor = ligado.querySelector(`[aria-label="${APARELHO}"]`);
+    expect(interruptor?.getAttribute("data-testid")).toBe("alerts-toggle");
+    expect(ligado.querySelector("table [data-testid^='alerts-']")).toBeNull();
+    document.body.innerHTML = "";
+    act(() => prefs.gravarAparelho(false));
+    const desligado = montar();
+    expect(desligado.querySelector(`[aria-label="${APARELHO}"]`)?.getAttribute("data-testid")).toBe("alerts-enable");
+  });
+
+  it("nenhuma linha da tabela mexe na inscrição — nem o Push de Nova mensagem", async () => {
     const container = montar();
     await clicar(container, "Lead ganho via push");
+    await clicar(container, "Nova mensagem via push");
     await clicar(container, "Nova mensagem via in_app");
     expect(pushClient.encerrarPushDesteAparelho).not.toHaveBeenCalled();
     expect(pushClient.syncPushSubscription).not.toHaveBeenCalled();
+    // E o aparelho segue ligado.
+    expect(container.innerHTML).toContain('data-testid="alerts-toggle"');
   });
 
-  // A inscrição é do aparelho e o servidor não separa categorias: sem ela,
-  // nenhum push chega. A tela não pode mostrar os outros como ligados.
-  it("com o push de mensagem desligado, os outros pushes aparecem desligados e travados, com o porquê", () => {
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+  // Sem a inscrição, nenhum push chega: a coluna inteira trava, com o porquê
+  // logo abaixo do interruptor do aparelho.
+  it("com o aparelho desligado, toda a coluna Push fica desligada e desabilitada", () => {
+    aparelhoDesligado();
     const container = montar();
-    const lead = container.querySelector('[aria-label="Lead ganho via push"]') as HTMLButtonElement;
-    expect(lead.getAttribute("aria-checked")).toBe("false");
-    expect(lead.disabled).toBe(true);
+    const pushes = [...container.querySelectorAll<HTMLButtonElement>('[aria-label$=" via push"]')];
+    expect(pushes).toHaveLength(7);
+    for (const b of pushes) {
+      expect(b.disabled, b.getAttribute("aria-label") ?? "").toBe(true);
+      expect(b.getAttribute("aria-checked")).toBe("false");
+    }
     expect(container.textContent).toContain(
-      "Desligar o push de mensagem desliga todos os avisos deste aparelho fora do app.",
+      "Liga os avisos deste navegador, com o site aberto ou fechado. A coluna Push abaixo escolhe quais avisos chegam.",
     );
+    expect(container.textContent).not.toContain("Desligar o push de mensagem");
   });
 
-  it("com o push de mensagem ligado, os outros pushes seguem a própria preferência (controle)", () => {
+  it("com o aparelho ligado, cada Push segue a própria preferência do servidor (controle)", () => {
+    const container = montar({ ...pushPorCategoriaPadrao(), lead_won: false });
+    const lead = container.querySelector('[aria-label="Lead ganho via push"]') as HTMLButtonElement;
+    const msg = container.querySelector('[aria-label="Nova mensagem via push"]') as HTMLButtonElement;
+    expect(lead.getAttribute("aria-checked")).toBe("false");
+    expect(lead.disabled).toBe(false);
+    expect(msg.getAttribute("aria-checked")).toBe("true");
+    expect(msg.disabled).toBe(false);
+  });
+});
+
+describe("a coluna Push é uma categoria comum, gravada no servidor", () => {
+  async function clicar(container: HTMLElement, rotulo: string) {
+    const botao = container.querySelector(`[aria-label="${rotulo}"]`) as HTMLElement;
+    await act(async () => {
+      botao.click();
+    });
+  }
+
+  it("Push de Tarefa vencendo liga com o Push de Nova mensagem desligado", async () => {
+    const container = montar({ ...pushPorCategoriaPadrao(), message: false, task_due: false });
+    const tarefa = container.querySelector('[aria-label="Tarefa vencendo via push"]') as HTMLButtonElement;
+    expect(tarefa.disabled).toBe(false);
+    expect(tarefa.getAttribute("aria-checked")).toBe("false");
+
+    await clicar(container, "Tarefa vencendo via push");
+
+    expect(tarefa.getAttribute("aria-checked")).toBe("true");
+    expect(acao.updatePushCategoryPrefs).toHaveBeenCalledTimes(1);
+    expect(acao.updatePushCategoryPrefs.mock.calls[0]![0]).toMatchObject({ message: false, task_due: true });
+    // E a bandeja com a aba aberta segue a mesma escolha.
+    expect(prefs.lerPrefs().task_due.push).toBe(true);
+    expect(prefs.lerPrefs().message.push).toBe(false);
+    expect(prefs.canalLigado("task_due", "push")).toBe(true);
+    expect(prefs.canalLigado("message", "push")).toBe(false);
+  });
+
+  it("o valor inicial vem do servidor e alinha o localStorage, mesmo com escolha antiga diferente", () => {
+    window.localStorage.setItem(CHAVE, JSON.stringify({ lead_lost: { in_app: true, push: true } }));
+    const container = montar({ ...pushPorCategoriaPadrao(), lead_lost: false });
+    const perdido = container.querySelector('[aria-label="Lead perdido via push"]') as HTMLButtonElement;
+    expect(perdido.getAttribute("aria-checked")).toBe("false");
+    expect(prefs.lerPrefs().lead_lost.push).toBe(false);
+  });
+
+  it("gravação recusada pelo servidor: o interruptor e o localStorage voltam, e a tela avisa", async () => {
+    acao.updatePushCategoryPrefs.mockResolvedValueOnce({ ok: false, preferencia: undefined });
     const container = montar();
     const lead = container.querySelector('[aria-label="Lead ganho via push"]') as HTMLButtonElement;
+
+    await clicar(container, "Lead ganho via push");
+
     expect(lead.getAttribute("aria-checked")).toBe("true");
-    expect(lead.disabled).toBe(false);
+    expect(prefs.lerPrefs().lead_won.push).toBe(true);
+    expect(container.querySelector('[data-testid="push-categoria-erro"]')).not.toBeNull();
   });
 });

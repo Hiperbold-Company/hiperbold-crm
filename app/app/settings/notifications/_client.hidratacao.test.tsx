@@ -21,8 +21,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NotificationPermissionState } from "@/lib/notifications/permission";
 import type { NotificationPrefsClient as NotificationPrefsClientType } from "./_client";
+import { pushPorCategoriaPadrao } from "@/lib/notifications/push-por-categoria";
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
+vi.mock("@/app/actions/settings/updatePushCategoryPrefs", () => ({
+  updatePushCategoryPrefs: vi.fn(async (p: unknown) => ({ ok: true, preferencia: p })),
+}));
 vi.mock("@/lib/notifications/push_client", () => ({
   encerrarPushDesteAparelho: vi.fn(async () => {}),
   syncPushSubscription: vi.fn(async () => {}),
@@ -49,7 +53,7 @@ function htmlDoServidor(): string {
   // @ts-expect-error — apagar de propósito para `typeof window === "undefined"` ser verdade.
   delete globalThis.window;
   try {
-    return renderToString(<NotificationPrefsClient />);
+    return renderToString(<NotificationPrefsClient pushInicial={pushPorCategoriaPadrao()} />);
   } finally {
     globalThis.window = janelaReal;
   }
@@ -67,7 +71,7 @@ async function hidratar(permissao: NotificationPermissionState) {
   container.innerHTML = html;
   document.body.appendChild(container);
   await act(async () => {
-    hydrateRoot(container, <NotificationPrefsClient />, {
+    hydrateRoot(container, <NotificationPrefsClient pushInicial={pushPorCategoriaPadrao()} />, {
       onRecoverableError: (erro) => errosDeHidratacao.push(erro),
     });
   });

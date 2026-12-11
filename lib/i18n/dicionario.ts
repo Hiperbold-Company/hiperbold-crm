@@ -24934,6 +24934,11 @@ export const DICIONARIO: Traducoes = {
     es: "Aparecen el nombre, la foto y el comienzo del mensaje.",
   },
   "Quem decide é um administrador.": { es: "Quien decide es un administrador." },
+  "Receber avisos neste navegador": { es: "Recibir avisos en este navegador" },
+  "Liga os avisos deste navegador, com o site aberto ou fechado. A coluna Push abaixo escolhe quais avisos chegam.":
+    {
+      es: "Activa los avisos de este navegador, con el sitio abierto o cerrado. La columna Push de abajo elige qué avisos llegan.",
+    },
   "Desligar o push de mensagem desliga todos os avisos deste aparelho fora do app.": {
     es: "Apagar el push de mensajes apaga todos los avisos de este dispositivo fuera de la app.",
   },

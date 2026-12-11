@@ -60,6 +60,8 @@ vi.mock("@/app/app/settings/notifications/_sons", () => ({ SonsDosAvisos: () => 
 vi.mock("@/app/app/settings/notifications/_tela-bloqueada", () => ({ ConteudoNaTelaBloqueada: () => null }));
 vi.mock("@/lib/notifications/vapid", () => ({ vapidPronto }));
 vi.mock("@/lib/auth/server", () => ({ requireAuth: vi.fn().mockResolvedValue({}) }));
+// A página lê do servidor quais categorias chegam por Push; aqui não é o assunto.
+vi.mock("@/app/actions/settings/updatePushCategoryPrefs", () => ({ carregarPushPorCategoria: async () => ({}) }));
 vi.mock("@/app/app/settings/notifications/_client", () => ({
   NotificationPrefsClient: () => <table />,
 }));

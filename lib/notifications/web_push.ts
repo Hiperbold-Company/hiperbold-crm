@@ -8,6 +8,8 @@ import { endpointDePushPermitido } from "./endpoint-de-push";
 import { vapidPronto, vapidPublica, vapidSubject } from "./vapid";
 import { ehServicoDePushConhecido } from "./servicos-de-push";
 import type { PushPayload } from "./push_payload";
+import type { NotifyCategory } from "./prefs";
+import { lerPushPorCategoria } from "./push-por-categoria";
 import { lerTelaBloqueada, redigirParaATelaBloqueada } from "./tela-bloqueada";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -49,6 +51,38 @@ async function membrosAtivos(
 }
 
 /**
+ * Quem DESLIGOU o push desta categoria (`push_por_categoria` no metadata da
+ * pessoa, `./push-por-categoria.ts`). Uma leitura por pessoa distinta. Leitura
+ * que falha conta como ligada: perder um aviso por falha de leitura é pior que
+ * um aviso a mais.
+ */
+async function quemDesligouACategoria(
+  admin: Admin,
+  userIds: ReadonlyArray<string>,
+  categoria: NotifyCategory,
+): Promise<Set<string>> {
+  const desligaram = new Set<string>();
+  await Promise.all(
+    [...new Set(userIds)].map(async (userId) => {
+      try {
+        const { data, error } = await admin.auth.admin.getUserById(userId);
+        if (error) {
+          logger.warn("push_preferencia_da_categoria_falhou", { categoria, detail: error.message });
+          return;
+        }
+        if (lerPushPorCategoria(data.user?.user_metadata)[categoria] === false) desligaram.add(userId);
+      } catch (err) {
+        logger.warn("push_preferencia_da_categoria_falhou", {
+          categoria,
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }),
+  );
+  return desligaram;
+}
+
+/**
  * O FUNIL: todo push do produto sai daqui, e só daqui (vigiado por
  * `tests/unit/push-sai-so-pelo-funil.test.ts`). Só sai para inscrições de quem
  * tem vínculo ativo na organização (e o papel mínimo, quando pedido), e só para
@@ -56,7 +90,7 @@ async function membrosAtivos(
  * envio, não só na rota de inscrição: vale para toda linha gravada, qualquer
  * que seja a origem. O conteúdo segue a opção da empresa sobre o que aparece
  * com a tela bloqueada (`./tela-bloqueada.ts`). Inscrição morta (404/410) é
- * apagada.
+ * apagada. Com `categoria`, quem desligou o push dela não recebe.
  */
 async function enviarAsInscricoes(
   admin: Admin,
@@ -64,6 +98,7 @@ async function enviarAsInscricoes(
   inscricoes: Inscricao[],
   payload: PushPayload,
   papelMinimo?: Role,
+  categoria?: NotifyCategory,
 ): Promise<{ sent: number; gone: number }> {
   // `endpointDePushPermitido` (Hiperbold, D-097): além do host conhecido, só
   // https na porta padrão e sem credencial na URL — vale para linha antiga também.
@@ -73,8 +108,17 @@ async function enviarAsInscricoes(
   if (conhecidas.length === 0) return NADA;
   const membros = await membrosAtivos(admin, organizationId, papelMinimo);
   if (!membros) return NADA;
-  const rows = conhecidas.filter((i) => membros.has(i.user_id));
+  let rows = conhecidas.filter((i) => membros.has(i.user_id));
   if (rows.length === 0) return NADA;
+  if (categoria) {
+    const desligaram = await quemDesligouACategoria(
+      admin,
+      rows.map((r) => r.user_id),
+      categoria,
+    );
+    rows = rows.filter((r) => !desligaram.has(r.user_id));
+    if (rows.length === 0) return NADA;
+  }
 
   const { modo, idioma } = await lerTelaBloqueada(admin, organizationId);
   const body = JSON.stringify(redigirParaATelaBloqueada(payload, modo, idioma));
@@ -111,7 +155,12 @@ async function enviarAsInscricoes(
   return { sent, gone };
 }
 
-export type DestinoDoPush = { soUsuario?: string; papelMinimo?: Role };
+export type DestinoDoPush = {
+  soUsuario?: string;
+  papelMinimo?: Role;
+  /** A categoria do aviso: quem desligou o push dela não recebe. Ausente = sai para todos. */
+  categoria?: NotifyCategory;
+};
 
 /** Push às inscrições da organização — ou só às de `soUsuario`, e só a quem alcança `papelMinimo`. */
 export async function enviarPushDaOrg(
@@ -132,15 +181,23 @@ export async function enviarPushDaOrg(
     logger.warn("push_subscriptions_list_failed", { detail: error.message });
     return NADA;
   }
-  return enviarAsInscricoes(admin, organizationId, (data ?? []) as Inscricao[], payload, quem.papelMinimo);
+  return enviarAsInscricoes(
+    admin,
+    organizationId,
+    (data ?? []) as Inscricao[],
+    payload,
+    quem.papelMinimo,
+    quem.categoria,
+  );
 }
 
 export async function enviarPushAoUsuario(
   organizationId: string,
   userId: string,
   payload: PushPayload,
+  categoria?: NotifyCategory,
 ): Promise<{ sent: number; gone: number }> {
-  return enviarPushDaOrg(organizationId, payload, { soUsuario: userId });
+  return enviarPushDaOrg(organizationId, payload, { soUsuario: userId, categoria });
 }
 
 /**
@@ -152,6 +209,9 @@ export async function enviarPushAoUsuario(
  *
  * `soUsuarios` é a lista de quem DEVE ser avisado (`./destinatarios-da-mensagem.ts`);
  * ela só estreita o conjunto, nunca alarga além de quem pode ver.
+ *
+ * `categoria` vem por último para não deslocar o `admin` que os testes passam
+ * na quinta posição; quem não tem `admin` próprio passa `undefined` ali.
  */
 export async function enviarPushAQuemVeAConversa(
   organizationId: string,
@@ -159,6 +219,7 @@ export async function enviarPushAQuemVeAConversa(
   payload: PushPayload,
   soUsuarios?: ReadonlyArray<string>,
   admin: Admin = createAdminClient(),
+  categoria?: NotifyCategory,
 ): Promise<{ sent: number; gone: number }> {
   if (!vapidPronto() || soUsuarios?.length === 0) return NADA;
   const { data, error } = await admin.rpc("fn_push_inscricoes_que_veem_a_conversa", {
@@ -172,5 +233,5 @@ export async function enviarPushAQuemVeAConversa(
   // O admin client não é tipado pelo schema: a forma vem de `lib/database.types.ts`.
   const visiveis: Inscricao[] = data ?? [];
   const linhas = visiveis.filter((l) => !soUsuarios || soUsuarios.includes(l.user_id));
-  return enviarAsInscricoes(admin, organizationId, linhas, payload);
+  return enviarAsInscricoes(admin, organizationId, linhas, payload, undefined, categoria);
 }

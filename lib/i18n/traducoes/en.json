@@ -8717,6 +8717,8 @@
   "O modo assistido prepara sugestões na conversa. Só a aprovação humana autoriza o envio.": "Assisted mode prepares suggestions in the conversation. Only human approval authorizes the send.",
   "O motivo é obrigatório.": "The reason is required.",
   "O motor de prévia pode executar algumas dessas verificações com dados simulados e fazer chamadas ao modelo. Isso não comprova liberação para envio real. Para ver as regras de envio, abra a aba": "The preview engine may run some of these checks with simulated data and make calls to the model. That doesn't prove a real send is cleared. To see the sending rules, open the",
+  "Receber avisos neste navegador": "Receive notices in this browser",
+  "Liga os avisos deste navegador, com o site aberto ou fechado. A coluna Push abaixo escolhe quais avisos chegam.": "Turns on notices for this browser, with the site open or closed. The Push column below chooses which notices arrive.",
   "O navegador bloqueou as notificações. Libere-as nas configurações do site e recarregue.": "The browser blocked notifications. Allow them in the site settings and reload.",
   "O navegador bloqueou o armazenamento temporário; libere e tente de novo.": "The browser blocked temporary storage; allow it and try again.",
   "O navegador marca o site como “não seguro” — espanta cliente na hora e derruba a posição no Google. A reputação construída está sendo minada por um cadeado vermelho.": "The browser flags the site as \"not secure\" — it scares customers off right away and drops the Google ranking. The reputation you've built is being undermined by a red padlock.",
