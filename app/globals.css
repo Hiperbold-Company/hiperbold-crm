@@ -11416,7 +11416,10 @@
   text-transform: uppercase;
   color: var(--color-text-muted);
 }
-[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table td:last-child button {
+/* O interruptor (data-slot="switch") também mora na última coluna, na tabela
+   de Notificações: sem o :not ele ficava transparente e mais alto, e ligado
+   nunca aparecia azul. */
+[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table td:last-child button:not([data-slot="switch"]) {
   min-height: 32px;
   padding: 0 10px;
   border: 0;
@@ -11425,7 +11428,7 @@
   font-size: 13px;
   color: var(--color-accent);
 }
-[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table td:last-child button:last-child {
+[data-redesign="ligado"] [data-rd-configuracoes="cartao"] table td:last-child button:not([data-slot="switch"]):last-child {
   color: var(--color-error);
 }
 [data-redesign="ligado"] [data-rd-configuracoes="nota"] {
