@@ -149,12 +149,12 @@ describe("tela de Notificações — o que ela afirma sobre esta instalação", 
     }
   });
 
-  it("⭐ COM o par VAPID: anuncia a aba fechada, sem pedir configuração nenhuma", async () => {
+  it("⭐ COM o par VAPID: não mostra aviso nem pede configuração nenhuma", async () => {
     const html = await telaCom(true);
 
-    expect(html).toContain("push-status-pronto");
+    expect(html).not.toContain("push-status-pronto");
     expect(html).not.toContain("push-status-faltando-chaves");
-    expect(html).toMatch(/aba fechada/i);
+    expect(html).not.toMatch(/Email ainda não está disponível/);
 
     // Capacidade que já está de pé não pode continuar pedindo que o operador
     // rode um comando: seria mandá-lo mexer no `.env` de produção à toa.

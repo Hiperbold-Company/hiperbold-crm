@@ -35,14 +35,7 @@ export function PushProntoNesteEndereco() {
       </Card>
     );
   }
-  return (
-    <Card
-      data-testid="push-status-pronto"
-      className="border-warning/30 bg-warning-bg p-4 text-sm"
-    >
-      {t(
-        "Email ainda não está disponível. In-app (toast) e Push (Chrome) já funcionam para as cinco categorias, inclusive com a aba fechada.",
-      )}
-    </Card>
-  );
+  // Tudo pronto: nada a avisar. O cartão "Email ainda não está disponível…"
+  // saiu porque contradizia a si mesmo e expunha detalhe técnico ao cliente.
+  return null;
 }
