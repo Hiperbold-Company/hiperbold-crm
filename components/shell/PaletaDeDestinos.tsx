@@ -196,13 +196,24 @@ function Resultados({
 
   const resultados = useMemo(() => {
     const termo = normalizar(busca.trim());
+    // Cada PALAVRA do termo casa por conta própria, em qualquer ordem, em
+    // QUALQUER campo do destino (rótulo, descrição, termos ou grupo): «prospeccao
+    // site» acha «Prospecção (Site)» mesmo com o parêntese no meio, e «radar
+    // esfriou» acha o Radar pelo rótulo e pela descrição juntos (oficial
+    // #4593/#5742). Juntar os campos não inventa casamento: a palavra só tem
+    // letra e dígito, e a junta é um espaço, que palavra nenhuma atravessa.
+    const palavras = termo.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    // Termo só de pontuação («...», «?»): não é «sem busca», é busca que não
+    // acha nada — como antes, quando o termo inteiro era procurado como trecho.
+    if (termo && palavras.length === 0) return [];
     const filtrados = destinos.filter((d) => {
       const casaCategoria = categoriaAtiva === "todos" || d.group === categoriaAtiva;
       if (!casaCategoria) return false;
-      if (!termo) return true;
-      return normalizar(
-        `${d.label} ${d.description} ${(d.termos ?? []).join(" ")} ${rotuloGrupo.get(d.group) ?? ""}`,
-      ).includes(termo);
+      if (palavras.length === 0) return true;
+      const texto = normalizar(
+        [d.label, d.description, (d.termos ?? []).join(" "), rotuloGrupo.get(d.group) ?? ""].join(" "),
+      );
+      return palavras.every((p) => texto.includes(p));
     });
     if (termo) return filtrados;
     // O catálogo não é contíguo por grupo (a Prospecção, de CRM, vem antes do

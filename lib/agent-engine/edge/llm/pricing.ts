@@ -164,6 +164,28 @@ const USD_PER_MTOK: Record<string, Preco> = {
   // Id exato de propósito: quando a versão fixada subir, esta linha sobe junto,
   // e até lá a versão nova sai com custo NULL — nunca com o preço de outra.
   'jev-1.13.0': { input: 0.042, output: 0, cacheRead: 0.042, cacheWrite5m: 0.042, cacheWrite1h: 0.042 },
+
+  // Os modelos da chave da instalação (lib/ai/faixa-de-custo.ts), pelo id COMPLETO da OpenRouter,
+  // com o preço que a OpenRouter cobra (openrouter.ai/api/v1/models, lido em 09/12/2026). O id
+  // completo é tentado antes do recorte sem fabricante, então estas linhas valem para a chave da
+  // instalação mesmo onde a tabela acima tem o preço direto do fabricante. Gravação de cache: a da
+  // OpenRouter quando ela cobra pelo menos a entrada; senão (Google implícito, Z.ai e Moonshot sem
+  // preço), a própria entrada, como no resto da tabela. Luna, Terra 6.1 e Gemini 2.5 Flash Lite não
+  // ganham linha com prefixo: têm na tabela acima o mesmo preço da OpenRouter, e o Terra tem regra
+  // própria (contexto longo e gravação 30m/12h) presa ao id `gpt-6.1-terra`. O Gemini 3.8 Flash
+  // ganha: pela OpenRouter ele custa 0,825/4,125, sem a virada da promoção do Google (PROMOCOES),
+  // e a carteira debita pelo custo real (lib/billing/tokens/franquia.ts).
+  'anthropic/claude-haiku-5.5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.125, cacheWrite1h: 0.125 },
+  'z-ai/glm-5.3-flash': { input: 0.042, output: 0.184, cacheRead: 0.041, cacheWrite5m: 0.042, cacheWrite1h: 0.042 },
+  'google/gemini-3.8-flash': { input: 0.825, output: 4.125, cacheRead: 0.0825, cacheWrite5m: 0.825, cacheWrite1h: 0.825 },
+  'z-ai/glm-5.4': { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite5m: 1.4, cacheWrite1h: 1.4 },
+  'qwen/qwen4-max': { input: 1.425, output: 4.275, cacheRead: 0.07125, cacheWrite5m: 1.78125, cacheWrite1h: 1.78125 },
+  'openai/gpt-6.2-sol': { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 2.5 },
+  'anthropic/claude-sonnet-5.5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 2.5 },
+  'google/gemini-4-hydrogen': { input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite5m: 1.5, cacheWrite1h: 1.5 },
+  'moonshotai/kimi-k3.1-pro': { input: 0.253, output: 8.1, cacheRead: 0.18, cacheWrite5m: 0.253, cacheWrite1h: 0.253 },
+  'google/gemini-4-neon': { input: 3, output: 15, cacheRead: 0.15, cacheWrite5m: 3, cacheWrite1h: 3 },
+  'anthropic/claude-opus-5.5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 5 },
 };
 
 export interface TokenUsage {
@@ -463,6 +485,9 @@ export function custoDeSinteseOpenAiCentsEstimado(caracteres: number): number {
  */
 const USD_POR_MINUTO_DE_TRANSCRICAO: Readonly<Record<string, number>> = {
   'whisper-1': 0.006,
+  // OpenRouter, provedor Azure: US$ 0,10 por hora (página do modelo, 09/12/2026).
+  // Só vale como reserva de preço quando a resposta não traz `usage.cost`.
+  'microsoft/mai-transcribe-2': 0.1 / 60,
 };
 
 /**
@@ -475,6 +500,36 @@ export function custoDeTranscricaoCents(model: string, segundos: number): number
   if (usdPorMinuto === undefined) return null;
   if (!Number.isFinite(segundos) || segundos < 0) return null;
   return (segundos / 60) * usdPorMinuto * 100;
+}
+
+/**
+ * Tarifa do ÁUDIO de entrada (USD por milhão de tokens) dos modelos de conversa
+ * que transcrevem pela OpenRouter, quando ela é diferente da tarifa de texto da
+ * tabela acima. Fonte: catálogo da OpenRouter (`pricing.audio`), 09/12/2026.
+ */
+const USD_PER_MTOK_AUDIO_DE_ENTRADA: Readonly<Record<string, number>> = {
+  'gemini-2.5-flash-lite': 0.3,
+};
+
+/**
+ * Custo em CENTS de uma transcrição por modelo de conversa quando a resposta
+ * não trouxe `usage.cost`: os tokens pela tabela de preços e, dos tokens de
+ * entrada, os `audioTokens` pela tarifa de áudio. null quando o modelo não tem
+ * tarifa de áudio aqui ou não tem preço na tabela — quem chama decide o resto.
+ */
+export function custoDoAudioDeEntradaCents(
+  model: string,
+  usage: TokenUsage,
+  audioTokens: number,
+): number | null {
+  const id = chaveDoModelo(model);
+  const audio = id !== undefined ? USD_PER_MTOK_AUDIO_DE_ENTRADA[id] : undefined;
+  const p = precoDoModelo(model);
+  if (audio === undefined || p === undefined || !(audioTokens > 0)) return null;
+  const base = costCents(model, usage);
+  if (base === null) return null;
+  const audioCobrado = Math.min(audioTokens, Math.max(0, usage.inputTokens - usage.cacheReadTokens));
+  return base + (audioCobrado * (audio - p.input)) / 1_000_000 * 100;
 }
 
 /** Uso de token mínimo para o resolvedor com catálogo, cache é opcional aqui. */

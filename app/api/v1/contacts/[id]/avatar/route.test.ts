@@ -168,7 +168,8 @@ function tokenOk(
 const COM_FOTO: ContatoFake = {
   id: CONTATO_ID,
   organization_id: ORG_ID,
-  avatar_storage_path: "contatos/foto.jpg",
+  // A forma que o cron `contact-avatars` grava: `<org>/avatars/<contato>.jpg`.
+  avatar_storage_path: `${ORG_ID}/avatars/${CONTATO_ID}.jpg`,
   is_anonymized: false,
 };
 
@@ -198,13 +199,13 @@ describe("GET .../avatar — Bearer dsk_ com contacts:read (#3420, caso A)", () 
     const res = await GET(reqComBearer(), PARAMS);
 
     expect(res.status).toBe(307);
-    expect(res.headers.get("Location")).toBe("https://storage.test/signed/contatos/foto.jpg");
+    expect(res.headers.get("Location")).toBe(`https://storage.test/signed/${ORG_ID}/avatars/${CONTATO_ID}.jpg`);
     expect(res.headers.get("Cache-Control")).toBe("private, max-age=240");
     // Org do TOKEN no filtro — nunca do path, nunca do cliente.
     expect(FILTROS).toContainEqual(["organization_id", ORG_ID]);
     expect(FILTROS).toContainEqual(["id", CONTATO_ID]);
     expect(ASSINATURAS).toEqual([
-      { bucket: "whatsapp-media", path: "contatos/foto.jpg", ttl: 300 },
+      { bucket: "whatsapp-media", path: `${ORG_ID}/avatars/${CONTATO_ID}.jpg`, ttl: 300 },
     ]);
     // A porta do Bearer NÃO passa pelo caminho da sessão.
     expect(loadAuthUser).not.toHaveBeenCalled();
@@ -303,7 +304,7 @@ describe("GET .../avatar — sessão do navegador (#3420, caso C: regressão zer
     const res = await GET(reqSemBearer(), PARAMS);
 
     expect(res.status).toBe(307);
-    expect(res.headers.get("Location")).toBe("https://storage.test/signed/contatos/foto.jpg");
+    expect(res.headers.get("Location")).toBe(`https://storage.test/signed/${ORG_ID}/avatars/${CONTATO_ID}.jpg`);
     expect(res.headers.get("Cache-Control")).toBe("private, max-age=240");
     expect(FILTROS).toContainEqual(["organization_id", ORG_ID]);
     // Hiperbold D-092: a sessão passa pelo gate único de leitura.
@@ -343,6 +344,69 @@ describe("GET .../avatar — sessão do navegador (#3420, caso C: regressão zer
 
     expect(res.status).toBe(404);
     expect(ASSINATURAS).toHaveLength(0);
+  });
+});
+
+describe("GET .../avatar — só assina caminho da PRÓPRIA organização (auditoria do lote 2)", () => {
+  it("caminho de OUTRA organização gravado na linha → 404 e nenhuma URL assinada", async () => {
+    sessaoOk();
+    CONTATOS = [{ ...COM_FOTO, avatar_storage_path: `${OUTRA_ORG}/avatars/${CONTATO_ID}.jpg` }];
+    const { GET } = await import("./route");
+    const res = await GET(reqSemBearer(), PARAMS);
+
+    expect(res.status).toBe(404);
+    expect(ASSINATURAS).toHaveLength(0);
+  });
+
+  it("foto manual de OUTRA organização → 404 também pelo Bearer", async () => {
+    tokenOk({ scopes: ["contacts:read"] });
+    CONTATOS = [
+      {
+        ...COM_FOTO,
+        avatar_storage_path: `${OUTRA_ORG}/avatars/manual/0f0e0d0c-0b0a-4908-8706-050403020100.png`,
+      },
+    ];
+    const { GET } = await import("./route");
+    const res = await GET(reqComBearer(), PARAMS);
+
+    expect(res.status).toBe(404);
+    expect(ASSINATURAS).toHaveLength(0);
+  });
+
+  it("mesma organização, mas o .jpg do cron de OUTRO contato → 404", async () => {
+    sessaoOk();
+    CONTATOS = [
+      { ...COM_FOTO, avatar_storage_path: `${ORG_ID}/avatars/55555555-5555-4555-8555-555555555555.jpg` },
+    ];
+    const { GET } = await import("./route");
+    const res = await GET(reqSemBearer(), PARAMS);
+
+    expect(res.status).toBe(404);
+    expect(ASSINATURAS).toHaveLength(0);
+  });
+
+  it("caminho fora das duas formas (dado legado, travessia) → 404", async () => {
+    sessaoOk();
+    for (const caminho of ["contatos/foto.jpg", `${ORG_ID}/avatars/../../${OUTRA_ORG}/x.jpg`, `${ORG_ID}/outra-pasta/a.jpg`]) {
+      ASSINATURAS.length = 0;
+      FILTROS.length = 0;
+      CONTATOS = [{ ...COM_FOTO, avatar_storage_path: caminho }];
+      const { GET } = await import("./route");
+      const res = await GET(reqSemBearer(), PARAMS);
+      expect(res.status, caminho).toBe(404);
+      expect(ASSINATURAS, caminho).toHaveLength(0);
+    }
+  });
+
+  it("CONTROLE POSITIVO: a foto manual da própria organização é assinada (307)", async () => {
+    sessaoOk();
+    const manual = `${ORG_ID}/avatars/manual/0f0e0d0c-0b0a-4908-8706-050403020100.jpg`;
+    CONTATOS = [{ ...COM_FOTO, avatar_storage_path: manual }];
+    const { GET } = await import("./route");
+    const res = await GET(reqSemBearer(), PARAMS);
+
+    expect(res.status).toBe(307);
+    expect(ASSINATURAS).toEqual([expect.objectContaining({ path: manual })]);
   });
 });
 

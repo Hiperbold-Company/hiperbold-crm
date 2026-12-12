@@ -98,12 +98,14 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   let file: File;
+  let nomeInformado: string | null = null;
   try {
     if (!leitura.ok) throw new Error("multipart inválido");
     const form = leitura.form;
     const f = form.get("file");
     if (!(f instanceof File)) throw new Error("sem arquivo");
     file = f;
+    nomeInformado = nomeDoArquivoNoHistorico(form.get("filename"));
   } catch {
     return fail(
       "validation_failed",
@@ -213,7 +215,10 @@ export async function POST(req: NextRequest): Promise<Response> {
   const loteId = await abrirLoteDeContatos({
     organizationId: orgId,
     userId: user.id,
-    filename: nome,
+    // O nome que a PESSOA escolheu (o diálogo manda `filename` com "(lote N de
+    // M)"): cada lote chega como um `File` montado no navegador, e sem isto o
+    // histórico mostrava dezenas de linhas "lote.csv".
+    filename: nomeInformado ?? nome,
     totalRows: dataRows.length,
   });
 
@@ -502,4 +507,16 @@ export async function POST(req: NextRequest): Promise<Response> {
     errors,
   };
   return ok(resumo, { requestId });
+}
+
+/**
+ * O campo `filename` do multipart, para o histórico de importações: texto de uma
+ * linha, sem caractere de controle, até 255 caracteres. Ausente, vazio ou que
+ * não é texto = `null` (vale o nome do `File`).
+ */
+function nomeDoArquivoNoHistorico(valor: FormDataEntryValue | null): string | null {
+  if (typeof valor !== "string") return null;
+  // eslint-disable-next-line no-control-regex
+  const limpo = valor.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim().slice(0, 255);
+  return limpo || null;
 }

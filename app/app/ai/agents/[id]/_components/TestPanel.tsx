@@ -42,7 +42,6 @@ interface TestResponse {
     tool_calls?: unknown;
     tokens_in?: number;
     tokens_out?: number;
-    cost_cents?: number;
     latency_ms?: number;
     would_send_to?: { session?: string | null; chat_id?: string | null };
     stub?: boolean;

@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { FileText, X } from "@/lib/ui/icons";
 import { formatBytes } from "@/components/inbox/media/media-utils";
 import { anexoLevaLegenda } from "@/components/inbox/media/legenda-do-anexo";
+import { mimeParaUpload } from "@/lib/messaging/media/upload-validation";
 
 interface Props {
   /**
@@ -69,16 +70,42 @@ export function AttachmentPreviewDialog({
     setCaption(legendaInicial ?? "");
   }
 
+  // `mimeParaUpload` só recupera o tipo pela extensão quando os primeiros bytes
+  // confirmam o formato (b0b7582ff1); o navegador não entrega os bytes de graça,
+  // então o arquivo sem tipo útil tem os 12 primeiros lidos aqui, uma vez. Até a
+  // leitura chegar vale o tipo declarado (sem prévia, como antes).
+  const [mimesLidos, setMimesLidos] = useState<ReadonlyMap<File, string>>(new Map());
+  useEffect(() => {
+    let vivo = true;
+    for (const file of files) {
+      if (mimeParaUpload(file.type, file.name) !== "application/octet-stream" && file.type) continue;
+      const leitor = new FileReader();
+      leitor.onload = () => {
+        if (!vivo || !(leitor.result instanceof ArrayBuffer)) return;
+        const mime = mimeParaUpload(file.type, file.name, new Uint8Array(leitor.result));
+        setMimesLidos((antes) => new Map(antes).set(file, mime));
+      };
+      leitor.readAsArrayBuffer(file.slice(0, 12));
+    }
+    return () => {
+      vivo = false;
+    };
+  }, [files]);
+
   // PAR resolvido de uma vez: arquivo + URL do preview. É o que mantém
   // `noUncheckedIndexedAccess` feliz (nenhum índice cru vira `src`) e mantém a
   // ordem da fila casada com a ordem de envio.
   const itens = useMemo(
     () =>
-      files.map((file) => ({
-        file,
-        url: /^(image|video)\//.test(file.type) ? URL.createObjectURL(file) : null,
-      })),
-    [files],
+      files.map((file) => {
+        const mime = mimesLidos.get(file) ?? mimeParaUpload(file.type, file.name);
+        return {
+          file,
+          mime,
+          url: /^(image|video)\//.test(mime) ? URL.createObjectURL(file) : null,
+        };
+      }),
+    [files, mimesLidos],
   );
   useEffect(
     () => () => {
@@ -90,8 +117,8 @@ export function AttachmentPreviewDialog({
   const capa = itens.at(0);
   if (!capa) return null;
   const demais = itens.slice(1);
-  const isImage = capa.file.type.startsWith("image/");
-  const isVideo = capa.file.type.startsWith("video/");
+  const isImage = capa.mime.startsWith("image/");
+  const isVideo = capa.mime.startsWith("video/");
   /**
    * A fila leva legenda se ALGUM anexo dela leva (#3151). Com fila só de
    * áudio não há campo: o texto que o atendente escrevesse não teria por onde
@@ -150,7 +177,7 @@ export function AttachmentPreviewDialog({
           <ul className="flex flex-wrap gap-2">
             {demais.map((item, i) => (
               <li key={`${item.file.name}-${i}`} className="relative">
-                {item.file.type.startsWith("image/") && item.url ? (
+                {item.mime.startsWith("image/") && item.url ? (
                   <img
                     src={item.url}
                     alt={item.file.name}

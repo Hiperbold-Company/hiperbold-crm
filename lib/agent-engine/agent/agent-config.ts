@@ -19,6 +19,7 @@ import { problemaNoVoiceId } from '@/lib/ai/voz/voice-id';
 import { lerJanelaDeAtendimento, type JanelaDeAtendimento } from './janela-de-atendimento';
 import { lerTextoDoAvisoForaDoHorario } from './aviso-fora-do-horario';
 import { lerFiltroDePalavraChave } from './palavra-chave-do-gatilho';
+import { lerConsultaObrigatoria } from './regra-da-consulta-obrigatoria';
 import {
   avaliarPublico,
   carregarFatosDoContato,
@@ -134,6 +135,12 @@ export interface PublishedAgentConfig {
    * cabeçalho. Opcional porque nasce depois das fixtures; ausente = desligado.
    */
   mcpExternoNoAtendimento?: boolean;
+  /**
+   * `ai_agents.config.consultar_base_sempre` (oficial #5727): o turno consulta a
+   * base com a última mensagem do cliente antes de o modelo responder. Opcional
+   * porque nasce depois das fixtures; ausente = desligado, o lado seguro.
+   */
+  consultarBaseSempre?: boolean;
   /** criadores (p/ mint do token efêmero de audit — padrão do runtime nativo). */
   versionCreatedBy: string | null;
   agentCreatedBy: string | null;
@@ -313,6 +320,9 @@ function mapAgentConfigRow(r: Row): PublishedAgentConfig {
     avisoForaDoHorario: lerTextoDoAvisoForaDoHorario(r.trigger_config),
     // `=== true`: jsonb ausente ou com outro tipo é DESLIGADO, o lado seguro.
     mcpExternoNoAtendimento: cfg.mcp_externo_no_atendimento === true,
+    // Só o literal `true` liga (`lerConsultaObrigatoria`): jsonb ausente ou
+    // torto mantém o turno de sempre, sem uma busca a mais por mensagem.
+    consultarBaseSempre: lerConsultaObrigatoria(r.config),
     // Mesma leitura defensiva da linha acima: regex torta/valor vazio ⇒ `null`
     // (sem filtro ⇒ entra em tudo), nunca uma mordaça acidental (#2679).
     filtroDePalavraChave: lerFiltroDePalavraChave(r.trigger_config),

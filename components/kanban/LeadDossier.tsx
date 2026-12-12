@@ -13,6 +13,7 @@ import { useContatosRelacionados } from "@/hooks/leads/useContatosRelacionados";
 import type { Lead } from "@/lib/types/leads";
 import type { Stage } from "@/lib/kanban/types";
 import { ContatoDoNegocio } from "./ContatoDoNegocio";
+import { AnotacoesDoCliente } from "@/components/inbox/AnotacoesDoCliente";
 import { AtalhosDoNegocio } from "./AtalhosDoCard";
 import { ConversaNoDossie } from "./ConversaNoDossie";
 import { ConversasDosNumeros } from "./ConversasDosNumeros";
@@ -293,6 +294,28 @@ export function LeadDossier({
             {new Date(score.at).toLocaleString(tagDoIdioma)}
           </p>
         )}
+
+        {/*
+          AS ANOTAÇÕES DO CLIENTE (oficial #5760) — no TOPO do negócio, logo
+          abaixo do cabeçalho vivo e antes de tudo que rola, e não numa seção no
+          meio. Quem abre o card quer ler a anotação antes de decidir qual
+          conversa retomar, sem rolar.
+
+          O componente é o MESMO do Inbox (`AnotacoesDoCliente`): mesma fonte
+          (`custom_fields`), mesma gravação com a checagem do `anterior`, mesmas
+          regras de permissão (`agent`+, fora do suporte só-leitura — a mesma
+          régua das tarefas). Um segundo editor aqui divergiria na primeira
+          mudança de regra. Negócio sem contato vinculado não monta nada; contato
+          anonimizado, o bloco some (o próprio componente lê a ficha).
+        */}
+        {lead.contact_id ? (
+          <AnotacoesDoCliente
+            key={lead.contact_id}
+            contactId={lead.contact_id}
+            podeEditar={podeEditarTarefas && user.support?.access_mode !== "support_readonly"}
+            contexto="pipeline"
+          />
+        ) : null}
 
         {/* OS ATALHOS DO CARD (#3487) — logo abaixo do cabeçalho, ANTES de
             tudo que rola. A entrega inteira existe para o atendente não sair do

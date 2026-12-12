@@ -18,7 +18,7 @@ export async function provarTranscricaoOpenRouter(page: Page, info: TestInfo): P
   expect(["127.0.0.1", "localhost", "[::1]"]).toContain(new URL(url).hostname);
   expect(Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)).toBe(true);
   // A tela lê o ambiente do app, que não pode escolher um degrau anterior.
-  for (const nome of ["OPENAI_API_KEY", "TRANSCRIPTION_API_KEY"]) {
+  for (const nome of ["OPENAI_API_KEY", "TRANSCRIPTION_API_KEY", "OPENROUTER_API_KEY"]) {
     expect(Boolean(process.env[nome]), `${nome} deve estar ausente no rig sintético`).toBe(false);
   }
   const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -114,7 +114,7 @@ export async function provarTranscricaoOpenRouter(page: Page, info: TestInfo): P
     await page.getByTestId("avancado-perceber").click();
     const cartao = page.getByTestId(`ponto-${PONTO_TRANSCRICAO_DE_AUDIO}`);
     await expect(cartao).toBeVisible();
-    await expect(cartao).toContainText("openai/whisper-large-v3");
+    await expect(cartao).toContainText("microsoft/mai-transcribe-2");
     await expect(page.getByTestId(`origem-${PONTO_TRANSCRICAO_DE_AUDIO}`)).toContainText(
       "o provedor de conversa desta organização é a OpenRouter, que transcreve na própria API com a mesma chave",
     );

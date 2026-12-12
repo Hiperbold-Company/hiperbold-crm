@@ -7,12 +7,14 @@ import { useMarcaDoRedesign } from "@/components/contacts/useMarcaDoRedesign";
 import { useRedesign } from "@/lib/redesign/contexto";
 import { MaisAcoesRecolhidas } from "@/components/redesign/MaisAcoesRecolhidas";
 import { corDoAvatar } from "@/components/inbox/redesign/marca";
-import { iniciaisDoNome } from "@/lib/ui/iniciais";
+import { AcoesDaFoto, FotoDoContatoEditavel, ImagemDaFoto, useFotoDoContato } from "@/components/contacts/FotoDoContatoEditavel";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { baixarArquivo, FalhaNoDownload } from "@/lib/http/baixar-arquivo";
 import { format } from "date-fns";
-import { ShieldCheck, PencilSimple, LockOpen, CaretLeft } from "@/lib/ui/icons";
+import { ShieldCheck, PencilSimple, LockOpen, CaretLeft, AddressBook } from "@/lib/ui/icons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
 import { FichasDoModulo } from "@/components/modulos/FichasDoModulo";
@@ -43,7 +45,7 @@ import {
 } from "@/hooks/contacts/useAlwaysHumanContact";
 import { useHierarquiaDoAnuncio } from "@/hooks/contacts/useHierarquiaDoAnuncio";
 import { useContactTagVocabulary } from "@/hooks/contacts/useContactTagVocabulary";
-import { useAuth } from "@/hooks/auth/AuthProvider";
+import { useAuth, usePermission } from "@/hooks/auth/AuthProvider";
 import { useDefaultPipeline } from "@/hooks/pipelines/useDefaultPipeline";
 import { camposDoFunil, camposPorEscopo } from "@/lib/leads/campos-do-funil";
 import { canonicalTagsDoFunil } from "@/lib/contacts/etiquetas";
@@ -227,7 +229,32 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   // Juntar com outra ficha (spec 31, PR A): gestor, mesmo gate da fusão. Fica
   // antes dos early returns pelo mesmo motivo dos hooks acima.
   const podeJuntar = roleAtLeast(activeOrg?.role, "manager");
+  // "Salvar na agenda do celular": a MESMA permissão por perfil da rota e do
+  // export (`contatos.exportar`, padrão gerente). Hook antes dos early returns.
+  const podeSalvarNaAgenda = usePermission("contact.export");
+  // Download por `fetch`, e não `window.location.href`: na recusa (403, 404,
+  // 422) a página saía da ficha e mostrava o JSON do erro. Agora o erro vira
+  // toast, com a frase que a rota mandou, e a ficha fica onde estava.
+  async function salvarNaAgendaDoCelular() {
+    try {
+      await baixarArquivo(`/api/v1/contacts/${contactId}/para-a-agenda-do-celular`, undefined, "contato.vcf");
+    } catch (erro) {
+      toast.error(
+        erro instanceof FalhaNoDownload && erro.mensagemDoServidor
+          ? erro.mensagemDoServidor
+          : t("Não foi possível ler o contato para salvar na agenda do celular."),
+      );
+    }
+  }
   const [juntarOpen, setJuntarOpen] = useState(false);
+  // A foto do contato (oficial #5751). O hook fica antes dos early returns; no
+  // redesign a foto e as ações moram em lugares diferentes da ficha.
+  const foto = useFotoDoContato({
+    contactId,
+    origem: q.data?.data?.avatar_source,
+    versao: q.data?.data?.avatar_updated_at,
+    onMudou: () => void q.refetch(),
+  });
   // Desfazer o descadastro é o override da regra W-02 — só admin, e auditado.
   // O hook fica ANTES dos early returns: chamá-lo depois mudaria a ordem dos
   // hooks entre renderizações e o React reprova.
@@ -294,6 +321,10 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
   // uma das DUAS que ignoravam o telefone: contato com número e sem nome
   // aparecia como "Sem nome" aqui e com o número no inbox.
   const displayName = rotuloParaAEquipe(contact, t);
+  // Quem edita o contato edita a foto: atendente ou acima, fora de suporte
+  // só-leitura e nunca em contato anonimizado (oficial #5751).
+  const podeEditarFoto =
+    !contact.is_anonymized && user.support?.access_mode !== "support_readonly" && roleAtLeast(activeOrg?.role, "agent");
 
   // Os quatro níveis que quem opera tráfego lê. O jsonb já os recebia dos dois
   // caminhos de entrada — site e clique-para-WhatsApp — e nenhuma tela o abria.
@@ -351,10 +382,29 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
             </Link>
           ) : null}
           {ligado && !emPainel ? (
-            <span data-rd-contatos={rd("avatar")} data-rd-cor={corDoAvatar(contact.id)} aria-hidden>
-              {iniciaisDoNome(displayName) ?? "?"}
+            // A foto substitui as iniciais no MESMO lugar (oficial #5751) — nunca
+            // um segundo avatar ao lado.
+            <span
+              data-rd-contatos={rd("avatar")}
+              data-rd-cor={corDoAvatar(contact.id)}
+              className="overflow-hidden"
+              aria-hidden={foto.semArquivo ? true : undefined}
+            >
+              <ImagemDaFoto foto={foto} nome={displayName} />
             </span>
           ) : null}
+          {ligado ? null : (
+            <div className="mb-3">
+              <FotoDoContatoEditavel
+                contactId={contact.id}
+                nome={displayName}
+                origem={contact.avatar_source}
+                versao={contact.avatar_updated_at}
+                podeEditar={podeEditarFoto}
+                onMudou={() => void q.refetch()}
+              />
+            </div>
+          )}
           {/* Sem truncar: nome é dado que a tela existe pra mostrar, e cortar
               com reticências sem um jeito de ver o resto violaria o princípio
               de nunca esconder informação crítica. Deixa quebrar linha. */}
@@ -393,6 +443,11 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
             {contact.ai_opt_out && <Badge variant="secondary">{t("Sempre atendimento humano")}</Badge>}
             {contact.is_anonymized && <Badge variant="destructive">{t("Anonimizado")}</Badge>}
           </div>
+          {/* As ações da foto no redesign (oficial #5751): por último na
+              identidade, para a grade da onda 3 não empurrar o nome. */}
+          {ligado && !emPainel ? (
+            <AcoesDaFoto foto={foto} podeEditar={podeEditarFoto} marca={rd("avatar-acoes")} />
+          ) : null}
         </div>
         {!contact.is_anonymized && user.support?.access_mode !== "support_readonly" && (
           // min-w-0 (não shrink-0): na linha própria, os botões quebram entre si em vez
@@ -444,6 +499,28 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                   <PencilSimple size={16} weight="bold" aria-hidden />
                   <span>{t("Editar")}</span>
                 </Button>
+                {/* O caminho de SAÍDA para a agenda do aparelho (#5011). ÍCONE com nome
+                    acessível, e não rótulo: a barra da ficha já tem vários botões
+                    rotulados. A sincronização só ia do celular para o CRM (#2736); com
+                    o nome dado no CRM, o cliente continuava sendo um número no
+                    celular. A rota devolve o vCard com o nome do CRM e o celular, ao
+                    abrir o arquivo, oferece salvar na agenda. Quem pode exportar contatos
+                    (`contatos.exportar`) vê o botão. */}
+                {podeSalvarNaAgenda && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    data-testid="salvar-na-agenda-do-celular"
+                    title={t("Salvar na agenda do celular")}
+                    aria-label={t("Salvar na agenda do celular")}
+                    // Botão, e não `<a>`: a ficha continua com ZERO links, e o
+                    // download sai por `fetch` (erro vira toast, não página de JSON).
+                    onClick={() => void salvarNaAgendaDoCelular()}
+                  >
+                    <AddressBook size={16} weight="bold" aria-hidden />
+                  </Button>
+                )}
                 {/* Onda 3: as ações raras ficam num "Mais ações" que só ESCONDE —
                     os diálogos continuam montados. Sem ação rara, nada de gatilho. */}
                 {podeMarcarPessoal || podeJuntar ? (
@@ -708,6 +785,28 @@ export function ContactDetailClient({ contactId, paineisDeModulo = [], acessosMc
                   <PencilSimple size={16} weight="bold" aria-hidden />
                   <span>{t("Editar")}</span>
                 </Button>
+                {/* O caminho de SAÍDA para a agenda do aparelho (#5011). ÍCONE com nome
+                    acessível, e não rótulo: a barra da ficha já tem vários botões
+                    rotulados. A sincronização só ia do celular para o CRM (#2736); com
+                    o nome dado no CRM, o cliente continuava sendo um número no
+                    celular. A rota devolve o vCard com o nome do CRM e o celular, ao
+                    abrir o arquivo, oferece salvar na agenda. Quem pode exportar contatos
+                    (`contatos.exportar`) vê o botão. */}
+                {podeSalvarNaAgenda && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="shrink-0"
+                    data-testid="salvar-na-agenda-do-celular"
+                    title={t("Salvar na agenda do celular")}
+                    aria-label={t("Salvar na agenda do celular")}
+                    // Botão, e não `<a>`: a ficha continua com ZERO links, e o
+                    // download sai por `fetch` (erro vira toast, não página de JSON).
+                    onClick={() => void salvarNaAgendaDoCelular()}
+                  >
+                    <AddressBook size={16} weight="bold" aria-hidden />
+                  </Button>
+                )}
               </>
             )}
           </div>

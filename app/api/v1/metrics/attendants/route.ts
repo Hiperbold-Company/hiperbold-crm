@@ -51,6 +51,10 @@ interface MetricsPayload {
   excluded_tag?: string | null;
   /** #3212: conversas da janela que a etiqueta tirou da conta. */
   excluded_conversations?: number;
+  /** #4918: ganho e perda por agente de IA dono do negócio. */
+  ai_agents?: { agent_id: string; won: number; lost: number }[];
+  /** #4918: negócios fechados sem atendente nem agente. */
+  no_owner?: { won: number; lost: number };
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
@@ -118,6 +122,26 @@ export async function GET(req: NextRequest): Promise<Response> {
       }),
     );
   }
+  // #4918: o nome do agente de IA sai do MESMO client da leitura. Na sessão a
+  // RLS de `ai_agents` recorta pela organização; pelo token o client é o de
+  // serviço, que não passa pela RLS — por isso o filtro de `organization_id` é
+  // explícito, nos dois caminhos. Falha de leitura degrada para `name: null`: o
+  // id é a verdade, o nome é cortesia.
+  const nomesDosAgentes = new Map<string, string>();
+  const agentesDoBanco = metrics.ai_agents ?? [];
+  if (agentesDoBanco.length > 0) {
+    const { data: agentes } = await supabase
+      .from("ai_agents")
+      .select("id, name")
+      .eq("organization_id", activeOrg.orgId)
+      .in(
+        "id",
+        agentesDoBanco.map((a) => a.agent_id),
+      );
+    for (const agente of (agentes ?? []) as Array<{ id: string; name: string | null }>) {
+      if (agente.name) nomesDosAgentes.set(agente.id, agente.name);
+    }
+  }
 
   const attendants = metrics.attendants.map((a) => ({
     ...a,
@@ -138,6 +162,14 @@ export async function GET(req: NextRequest): Promise<Response> {
       excluded_conversations: metrics.excluded_conversations ?? 0,
       funnel: metrics.funnel,
       attendants,
+      // #4918: o ganho do agente de IA sai SEPARADO, por agente, com o nome
+      // quando ele pode ser resolvido — e o balde sem dono sai declarado, para a
+      // soma das partes fechar com o total de ganhos da organização.
+      ai_agents: agentesDoBanco.map((agente) => ({
+        ...agente,
+        name: nomesDosAgentes.get(agente.agent_id) ?? null,
+      })),
+      no_owner: metrics.no_owner ?? { won: 0, lost: 0 },
     },
     { requestId },
   );

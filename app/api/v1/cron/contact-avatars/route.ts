@@ -130,6 +130,10 @@ async function handle(req: NextRequest): Promise<Response> {
     .select("id, organization_id, wa_identity, wa_lid, phone_number, avatar_storage_path")
     .not("wa_identity", "is", null)
     .eq("is_anonymized", false)
+    // Foto colocada pela EQUIPE fora da varredura (migration 1238, oficial
+    // #5751). Sem este filtro o refresh reescreveria `avatar_storage_path` e a
+    // imagem que alguém escolheu de propósito sumiria sozinha, dias depois.
+    .eq("avatar_source", "whatsapp")
     .or(`avatar_updated_at.is.null,avatar_updated_at.lt.${cutoff}`)
     .order("avatar_updated_at", { ascending: true, nullsFirst: true })
     .limit(SCAN_LIMIT);
@@ -170,6 +174,9 @@ async function handle(req: NextRequest): Promise<Response> {
         .eq("id", c.id)
         .eq("organization_id", c.organization_id)
         .eq("is_anonymized", false)
+        // A mesma corrida do `is_anonymized`, do lado da equipe: se a foto
+        // manual chegou entre a seleção do lote e esta gravação, ela vence.
+        .eq("avatar_source", "whatsapp")
         .select("id");
       return (afetadas ?? []).length > 0;
     };

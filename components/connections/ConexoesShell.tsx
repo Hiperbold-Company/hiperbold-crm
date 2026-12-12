@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { usePermission } from "@/hooks/auth/AuthProvider";
 import { useConexoes, type CartaoDaConexao } from "@/hooks/channels/useConexoes";
 import { useT } from "@/hooks/i18n/useT";
 import type { BloqueioDoBotao } from "@/lib/billing/planos/estado-do-bloqueio";
@@ -16,6 +17,7 @@ import { useRedesign } from "@/lib/redesign/contexto";
 import { MagnifyingGlass, Plus } from "@/lib/ui/icons";
 import { CartaoDeConexao, tituloDaConexao } from "./CartaoDeConexao";
 import { CriarConexao, type SubDoCriar, type TipoDoCriar } from "./CriarConexao";
+import { ProxyPadraoDaEmpresa } from "./ProxyPadraoDaEmpresa";
 import { GerenciarConexao, type AbaDoGerenciar } from "./GerenciarConexao";
 import { EscolherContasDaMeta } from "./EscolherContasDaMeta";
 import { avisoDaEscolha, escolhaPedida, lerAviso } from "./RedesSociaisClient";
@@ -127,6 +129,7 @@ export function ConexoesShell({
   podeCriarAgenteDeVoz?: boolean;
 }) {
   const t = useT();
+  const ehAdmin = usePermission("settings.write");
   const router = useRouter();
   const params = useSearchParams();
   const qc = useQueryClient();
@@ -385,6 +388,9 @@ export function ConexoesShell({
           ))}
         </div>
       )}
+      {/* #4916: ajuste raro e técnico, recolhido no FIM da página (o topo é para conectar número);
+          só administrador (a rota do proxy exige) e só com a conexão por QR da instalação ligada. */}
+      {ehAdmin && wahaConfigured && !conexoes.isPending && !conexoes.isError ? <ProxyPadraoDaEmpresa /> : null}
     </>
   );
 

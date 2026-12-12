@@ -569,3 +569,89 @@ describe("os critérios de aceite da #1540 no nível da rota (item 4)", () => {
     expect(resposta.data.emitidos).toBe(0);
   });
 });
+
+/**
+ * A JANELA DE RELÓGIO DA REGRA (`agenda`, #4595) no nível da ROTA.
+ *
+ * "Só na sexta às 18h", no fuso da organização (São Paulo, UTC-3). A hora é o
+ * INÍCIO da janela, que vai até o fim do dia: igualdade estrita perdia o
+ * lembrete da semana quando a rodada das 18h falhava. Quem segura a duplicata é
+ * a âncora no `event_log`, e por isso uma semana inteira de silêncio gera UM
+ * lembrete só, mesmo com várias rodadas dentro da janela e na sexta seguinte.
+ */
+describe("agenda do gatilho de tempo: janela que recupera a rodada perdida (#4595)", () => {
+  const AGENDA_SEXTA_18 = { dias: [5], hora: 18 };
+  /** 2026-12-04 é sexta: 21:00Z = 18h em São Paulo. */
+  const SEXTA_18 = new Date("2026-12-04T21:00:00Z");
+
+  async function varrerSilencioEm(quando: Date) {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(quando);
+    try {
+      return await varrerSilencio();
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  beforeEach(() => {
+    mundo.linhas("automation_rules").length = 0;
+    mundo.linhas("automation_rules").push(
+      regraDe(GATILHO_SILENCIO, {
+        dias: 7,
+        direcao: "qualquer",
+        pipeline_id: null,
+        proteger_pela_agenda: false,
+        agenda: AGENDA_SEXTA_18,
+      }),
+    );
+    mundo.linhas("crm_leads").push(leadSilencioso(1, SEXTA_18.getTime()));
+    mundo.linhas("contacts").push(contatoDe(1));
+  });
+
+  it("fora da agenda (quinta 18h): nada sai, e o motivo é fora_da_agenda", async () => {
+    const r = await varrerSilencioEm(new Date("2026-12-03T21:00:00Z"));
+    expect(r.data.emitidos).toBe(0);
+    expect((r.data.pulados as Record<string, number>).fora_da_agenda).toBe(1);
+    expect(eventosDoCron(GATILHO_SILENCIO)).toEqual([]);
+  });
+
+  it("sexta ANTES da hora (17h): ainda fora da agenda", async () => {
+    const r = await varrerSilencioEm(new Date("2026-12-04T20:00:00Z"));
+    expect(r.data.emitidos).toBe(0);
+    expect((r.data.pulados as Record<string, number>).fora_da_agenda).toBe(1);
+  });
+
+  it("fuso inválido na organização: falha fechada com fuso_invalido, nada sai", async () => {
+    mundo.linhas("organizations")[0]!.timezone = "Marte/Olimpo";
+    const r = await varrerSilencioEm(SEXTA_18);
+    expect(r.status).toBe(200);
+    expect(r.data.emitidos).toBe(0);
+    expect((r.data.pulados as Record<string, number>).fuso_invalido).toBe(1);
+  });
+
+  it("a rodada das 18h falhou: a das 21h, no mesmo dia, recupera o lembrete", async () => {
+    // 2026-12-05T00:00Z = sexta 21h em São Paulo (sábado em UTC).
+    const r = await varrerSilencioEm(new Date("2026-12-05T00:00:00Z"));
+    expect(r.data.emitidos).toBe(1);
+    expect(eventosDoCron(GATILHO_SILENCIO)).toHaveLength(1);
+  });
+
+  it("o dia seguinte não herda a janela: sábado 00h30 em São Paulo está fora", async () => {
+    const r = await varrerSilencioEm(new Date("2026-12-05T03:30:00Z"));
+    expect(r.data.emitidos).toBe(0);
+    expect((r.data.pulados as Record<string, number>).fora_da_agenda).toBe(1);
+  });
+
+  it("uma semana de silêncio gera UM lembrete: sexta 18h, sexta 19h e a sexta seguinte", async () => {
+    const primeira = await varrerSilencioEm(SEXTA_18);
+    const mesmaNoite = await varrerSilencioEm(new Date("2026-12-04T22:00:00Z"));
+    const semanaSeguinte = await varrerSilencioEm(new Date("2026-12-11T21:00:00Z"));
+
+    expect(primeira.data.emitidos).toBe(1);
+    expect(mesmaNoite.data.emitidos).toBe(0);
+    expect((mesmaNoite.data.pulados as Record<string, number>).ja_emitido).toBe(1);
+    expect(semanaSeguinte.data.emitidos).toBe(0);
+    expect(eventosDoCron(GATILHO_SILENCIO)).toHaveLength(1);
+  });
+});

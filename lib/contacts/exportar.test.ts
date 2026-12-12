@@ -240,9 +240,64 @@ describe("o vCard é lível pelo reader do próprio produto (#2712)", () => {
 
   it("quebra de linha no nome não parte o cartão", () => {
     const cartao = vcardDoContato({ name: "Maria\nSilva", phone_number: "+5511912345678" })!;
-    // BEGIN, VERSION, FN, TEL, END + a quebra final que separa os cartões.
-    expect(cartao.split("\n")).toHaveLength(6);
+    // BEGIN, VERSION, N, FN, TEL, END + a quebra final que separa os cartões.
+    expect(cartao.split("\n")).toHaveLength(7);
     expect(parseVcard(cartao)!.name).toBe("Maria Silva");
+  });
+});
+
+describe("separador de linha Unicode não parte o cartão", () => {
+  it("U+2028, U+2029 e U+0085 no nome e no e-mail viram espaço", () => {
+    const cartao = vcardDoContato({
+      name: "Ana\u2028Maria\u2029Souza\u0085Lima",
+      phone_number: "+5511999990000",
+      email: "ana\u2028@x.com",
+    })!;
+    expect(cartao).not.toMatch(/[\u0085\u2028\u2029]/);
+    expect(cartao).toContain("FN:Ana Maria Souza Lima");
+  });
+});
+
+describe("nome com separador de vCard chega inteiro à agenda (#5662)", () => {
+  // `;` separa os componentes de `N` e `,` separa listas de valores: crus
+  // dentro do nome, a agenda corta `Silva; Filhos` em `Silva` e lê
+  // `Loja, Ltda.` como dois pedaços, exibindo `Ltda. Loja`.
+  const NOMES = ["Silva; Filhos", "Loja, Ltda."];
+  const escapar = (texto: string) => texto.replace(/[\\;,]/g, "\\$&");
+
+  it("⭐ `FN` e `N` levam `;` e `,` escapados, como o formato manda", () => {
+    for (const nome of NOMES) {
+      const cartao = vcardDoContato({ name: nome, phone_number: "+551****0000" });
+      expect(cartao).not.toBeNull();
+      const linhas = cartao!.split("\n");
+      const esperado = escapar(nome);
+
+      expect(linhas).toContain(`FN:${esperado}`);
+      // vCard 3.0 exige `N`; sem ele o Apple Contacts reordena o nome.
+      expect(linhas).toContain(`N:${esperado};;;;`);
+    }
+  });
+
+  it("⭐ o round-trip pelo reader do produto devolve o nome inteiro", () => {
+    for (const nome of NOMES) {
+      const lido = parseVcard(vcardDoContato({ name: nome })!);
+      expect(lido!.name).toBe(nome);
+    }
+    // A barra invertida literal também precisa voltar como estava.
+    const comBarra = "Casa \\ Rua";
+    expect(parseVcard(vcardDoContato({ name: comBarra })!)!.name).toBe(comBarra);
+  });
+
+  it("desescapa o texto que outro writer gravou", () => {
+    const cartao = [
+      "BEGIN:VCARD",
+      "VERSION:3.0",
+      String.raw`FN:Silva\; Filhos`,
+      String.raw`N:Silva\; Filhos;;;;`,
+      "END:VCARD",
+    ].join("\n");
+    expect(parseVcard(cartao)!.name).toBe("Silva; Filhos");
+    expect(parseVcard("BEGIN:VCARD\nVERSION:3.0\nFN:Loja\\, Ltda.\nEND:VCARD")!.name).toBe("Loja, Ltda.");
   });
 });
 
@@ -251,6 +306,12 @@ describe("o nome do arquivo", () => {
     const hoje = new Date("2026-10-11T13:00:00.000Z");
     expect(nomeDoArquivo("csv", hoje)).toBe("contatos-2026-10-11.csv");
     expect(nomeDoArquivo("vcf", hoje)).toBe("contatos-2026-10-11.vcf");
+  });
+
+  it("seleção cortada pelo teto leva -parcial no nome", () => {
+    const hoje = new Date("2026-10-11T13:00:00.000Z");
+    expect(nomeDoArquivo("csv", hoje, true)).toBe("contatos-2026-10-11-parcial.csv");
+    expect(nomeDoArquivo("vcf", hoje, false)).toBe("contatos-2026-10-11.vcf");
   });
 });
 

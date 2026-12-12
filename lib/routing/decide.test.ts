@@ -76,26 +76,55 @@ describe("decideRouting — os 5 cenários do acceptance", () => {
     expect(action.kind).toBe("requeue");
     if (action.kind === "requeue") {
       expect(action.attempts).toBe(3);
+      expect(action.lento).toBe(false);
       // backoff_seconds=60 ⇒ next_attempt_at = now + 60s.
       expect(new Date(action.nextAttemptAt).getTime()).toBe(NOW.getTime() + 60_000);
       expect(new Date(action.nextAttemptAt).getTime()).toBeGreaterThan(NOW.getTime());
     }
   });
 
-  it("sem elegível após max_retries mantém retry lento e contador limitado", () => {
-    const action = decideRouting({
-      mode: "round_robin",
-      alreadyAssigned: false,
-      eligibles: [],
-      config, // max_retries=5
-      attempts: 5,
-      now: NOW,
+  const semElegivel = (attempts: number, cfg = config) =>
+    decideRouting({ mode: "round_robin", alreadyAssigned: false, eligibles: [], config: cfg, attempts, now: NOW });
+
+  it("max_retries é o número de avaliações rápidas: a QUINTA (attempts=4) já agenda no ramo lento (#5683)", () => {
+    // attempts=3 ⇒ quarta avaliação ⇒ ainda rápida.
+    expect(semElegivel(3)).toEqual({
+      kind: "requeue",
+      attempts: 4,
+      lento: false,
+      nextAttemptAt: new Date(NOW.getTime() + 60_000).toISOString(),
     });
-    expect(action.kind).toBe("requeue");
-    if (action.kind === "requeue") {
-      expect(action.attempts).toBe(5);
-      expect(new Date(action.nextAttemptAt).getTime()).toBe(NOW.getTime() + 900_000);
+    // attempts=4 ⇒ quinta avaliação ⇒ completa "Tentativas antes de desistir" = 5.
+    // Antes ela era rápida e só a sexta (attempts=5) batia no teto: uma a mais.
+    expect(semElegivel(4)).toEqual({
+      kind: "requeue",
+      attempts: 5,
+      lento: true,
+      nextAttemptAt: new Date(NOW.getTime() + 900_000).toISOString(),
+    });
+  });
+
+  it("depois do teto o pedido NÃO termina: segue reagendado no ramo lento de 900 s (#5683)", () => {
+    for (const attempts of [5, 6, 50]) {
+      const action = semElegivel(attempts);
+      expect(action.kind).toBe("requeue");
+      if (action.kind === "requeue") {
+        expect(action.lento).toBe(true);
+        expect(new Date(action.nextAttemptAt).getTime()).toBe(NOW.getTime() + 900_000);
+        // O contador não cresce sem fim no ramo lento.
+        expect(action.attempts).toBe(Math.max(attempts, 5));
+      }
     }
+  });
+
+  it("ramo lento respeita backoff maior que 900 s; max_retries=0 vai direto ao lento", () => {
+    const longo = routingConfigSchema.parse({ mode: "round_robin", max_retries: 2, backoff_seconds: 1800 });
+    const a = semElegivel(1, longo);
+    expect(a.kind === "requeue" && a.lento).toBe(true);
+    if (a.kind === "requeue") expect(new Date(a.nextAttemptAt).getTime()).toBe(NOW.getTime() + 1_800_000);
+    const zero = routingConfigSchema.parse({ mode: "round_robin", max_retries: 0, backoff_seconds: 60 });
+    const z = semElegivel(0, zero);
+    expect(z).toMatchObject({ kind: "requeue", lento: true, attempts: 0 });
   });
 
   it("modo manual ⇒ skip, worker não atribui (acceptance 5)", () => {

@@ -39,6 +39,12 @@ vi.mock("@/lib/auth/require-role", () => ({
   requireRole: async () => ({ ok: true, user: { id: "u-1", idioma: "pt-BR" }, org: { orgId: "org-1", role: "agent" } }),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+// As leituras de serviço da rota (enriquecimento, chaves restritas) usam o
+// cliente admin. Sem dublê ele ia à rede de verdade (a URL de placeholder do
+// setup) e o supabase-js REPETIA a leitura que falhava: o caso levava ~15,3 s e
+// estourava o limite de 15 s. Aqui elas leem um banco vazio — o que este
+// arquivo mede é a etapa, e essas leituras já falham mole na rota.
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => bancoFalso({}) }));
 vi.mock("@/lib/users/nome-do-atendente", () => ({ nomesDosAtendentes: async () => new Map() }));
 
 const ORG = "org-1";
@@ -111,7 +117,7 @@ describe("crm-summary: a etapa do negócio e as etapas do funil", () => {
     ]);
     const select = banco.selects.join("|");
     expect(select).toContain("stage_id");
-    expect(select).toContain("etapas:crm_stages!crm_stages_pipeline_id_fkey(id, name, position, is_won, is_lost, is_archived)");
+    expect(select).toContain("etapas:crm_stages!crm_stages_pipeline_id_fkey(id, name, position, is_won, is_lost, is_archived, color)");
   });
 });
 

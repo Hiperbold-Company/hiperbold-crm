@@ -2475,6 +2475,46 @@
 [data-redesign="ligado"] [data-rd-chat="previa"] {
   font-size: 13px;
 }
+/* #5765 — separador de dia da lista no celular: faixa sticky baixa (~24px), alinhada à
+   esquerda, no fundo da lista v2. No computador não existe (`md:hidden` na classe). */
+[data-redesign="ligado"] [data-rd-chat="separador-dia"] {
+  min-height: 24px;
+  padding: 4px 16px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  text-align: left;
+  color: var(--color-text-muted);
+}
+/* #4449 — trecho da mensagem que casou a busca: uma linha, abaixo da prévia. */
+[data-redesign="ligado"] [data-rd-chat="trecho-busca"] {
+  margin-top: 2px;
+  min-width: 0;
+}
+[data-redesign="ligado"] [data-rd-chat="trecho-busca-rotulo"] {
+  margin-top: 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-chat="trecho-busca-texto"] {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  font-size: 12px;
+}
+[data-redesign="ligado"] [data-rd-chat="trecho-busca-texto"] mark {
+  border-radius: 3px;
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  padding: 0 2px;
+}
+/* Na conversa aberta o fundo já é o accent-soft: o destaque precisa de um tom acima. */
+[data-redesign="ligado"] [data-rd-chat="item"][aria-current="true"] [data-rd-chat="trecho-busca-texto"] mark {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
 [data-redesign="ligado"] [data-rd-chat="nao-lidas"] {
   min-width: 20px;
   height: 20px;
@@ -2761,11 +2801,11 @@
   padding: 12px 10px 12px 18px;
   background: var(--color-surface);
 }
-[data-redesign="ligado"] [data-rd-chat="ficha"] > [data-modulo] > * {
+[data-redesign="ligado"] [data-rd-chat="ficha"] [data-modulo] > * {
   padding: 16px 18px;
   border-bottom: 1px solid var(--color-border);
 }
-[data-redesign="ligado"] [data-rd-chat="ficha"] > [data-modulo] > section > h3:first-child {
+[data-redesign="ligado"] [data-rd-chat="ficha"] [data-modulo] > section > h3:first-child {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -2852,8 +2892,8 @@
 }
 /* Os divisores e os blocos vazios dentro dos módulos viravam faixas cinzas
    (cada filho do módulo ganha respiro e borda acima). */
-[data-redesign="ligado"] [data-rd-chat="ficha"] > [data-modulo] > [data-orientation="horizontal"],
-[data-redesign="ligado"] [data-rd-chat="ficha"] > [data-modulo] > :empty {
+[data-redesign="ligado"] [data-rd-chat="ficha"] [data-modulo] > [data-orientation="horizontal"],
+[data-redesign="ligado"] [data-rd-chat="ficha"] [data-modulo] > :empty {
   display: none;
 }
 [data-redesign="ligado"] [data-rd-chat="ficha-topo"] {
@@ -2926,6 +2966,95 @@
   display: flex;
   justify-content: center;
   padding: 12px 18px;
+}
+
+/* ---- Fase 20 (oficial #5472): topo fixo e quatro abas na ficha -----------
+   Os blocos agora moram dentro de um painel de aba (`ficha-painel`), por isso
+   as regras acima casam por DESCENDENTE (`ficha [data-modulo]`) e não mais por
+   filho direto. O topo fixo (`ficha-fixo`) leva o título, a identidade, a
+   carteira e a barra de abas; o `-mx-4 -mt-4` do Tailwind é desfeito aqui,
+   porque no v2 a ficha já não tem o respiro do `<aside>`. */
+[data-redesign="ligado"] [data-rd-chat="ficha-fixo"] {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  background: var(--color-surface);
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-fixo"] [data-rd-chat="ficha-topo"] {
+  border-bottom: 0;
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-fixo"] [data-rd-chat="contato-cartao"] {
+  padding: 4px 18px 8px;
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-fixo"] [data-modulo] > * {
+  padding: 4px 18px 8px;
+  border-bottom: 0;
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-painel"] {
+  gap: 0;
+}
+/* O cartão que sobrou no módulo "Contato" (atalhos e ações) não tem moldura: a
+   identidade foi para o topo e o respiro é o da seção. */
+[data-redesign="ligado"] [data-rd-chat="contato-cartao-acoes"] {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-abas"][data-slot="tabs-list"] {
+  width: calc(100% - 36px);
+  height: auto;
+  margin: 4px 18px 12px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-aba"][data-slot="tabs-trigger"] {
+  /* 4 abas cabem na ficha padrão (296px): 8px de lado estourava em 27px e
+     cortava "Acervo" sem aviso. Ficha mais estreita: reticências, nunca corte. */
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+[data-redesign="ligado"] [data-rd-chat="ficha-aba"][data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+/* O negócio em destaque, no estilo das seções da ficha. A cor da etapa vem do
+   `borderColor` inline (borda esquerda) e do ponto ao lado do nome da etapa. */
+[data-redesign="ligado"] [data-rd-chat="negocio-destaque"] {
+  margin: 12px 18px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-color: var(--color-border);
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-chat="negocio-destaque"][data-etapa-com-cor] {
+  border-left-width: 4px;
+}
+/* "Funil · etapa" herdava 16px e ficava maior que o título (14px). */
+[data-redesign="ligado"] [data-rd-chat="negocio-etapa"] {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+[data-redesign="ligado"] [data-rd-chat="negocio-destaque"] > div > h3 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
 }
 
 /* ---- Onda 3: abas e seletores da lista numa linha que rola de lado ---- */
@@ -3551,6 +3680,22 @@
   font-size: 22px;
   font-weight: 700;
 }
+/* Anotações do cliente no topo do negócio (oficial #5760): o bloco do Inbox
+   reaproveitado, na linguagem das seções da ficha. */
+[data-redesign="ligado"] [data-rd-pipeline="dossie-anotacoes"] {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-color: var(--color-border);
+  background: var(--color-surface-elevated);
+}
+[data-redesign="ligado"] [data-rd-pipeline="dossie-anotacoes"] h3 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
 /* Toda seção da ficha (contato, linha do tempo, dados do negócio, tarefas,
    propostas) com o mesmo respiro e o mesmo título do protótipo. */
 [data-redesign="ligado"] [data-rd-pipeline="secao"],
@@ -3659,7 +3804,7 @@
 [data-redesign="ligado"] [data-rd-contatos="ficha-cabecalho"] {
   gap: 16px;
   /* Quebra a linha para o "Abrir conversa" (flex-basis 100%, abaixo) descer de
-     fato: sem o wrap ele dividia a faixa e espremia o nome ("Lia / an / d"). */
+     fato: sem o wrap ele dividia a faixa e espremia o nome ("Escalaç / ão"). */
   flex-wrap: wrap;
 }
 [data-redesign="ligado"] [data-rd-contatos="titulo"] {
@@ -4086,6 +4231,14 @@
   grid-column: 2;
   margin-top: 0;
 }
+/* Foto do contato enviada pela equipe (oficial #5751): selo e botões pequenos na
+   coluna do nome, por último, para não empurrar o nome para baixo do avatar. */
+[data-redesign="ligado"] [data-rd-contatos="avatar-acoes"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 /* No painel do Chat não há avatar nem "voltar": uma coluna só, sem os 64px vazios. */
 [data-redesign="ligado"] [data-rd-contatos="ficha"][data-em-painel] [data-rd-contatos="ficha-identidade"] {
   grid-template-columns: minmax(0, 1fr);
@@ -4299,6 +4452,38 @@
   padding: 3px;
   border-radius: 9px;
   background: var(--color-surface-elevated);
+}
+/* As abas de Execuções / Roteamento / Traço do turno (oficial #5857): controle
+   segmentado, a aba atual como pílula clara. */
+[data-redesign="ligado"] [data-rd-automacoes="abas"] > [data-rd-automacoes="aba"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+[data-redesign="ligado"] [data-rd-automacoes="abas"] > [data-rd-automacoes="aba"][aria-current="page"] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+[data-redesign="ligado"] [data-rd-automacoes="abas"] > a[data-rd-automacoes="aba"]:hover {
+  color: var(--color-text);
+}
+[data-redesign="ligado"] [data-rd-automacoes="abas"] > a[data-rd-automacoes="aba"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+/* O rastro do turno, dentro do painel lateral da lista. */
+[data-redesign="ligado"] [data-rd-automacoes="rastro"] {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
+  color: var(--color-text);
 }
 
 /* ── Barra de busca, filtros e ações ── */
@@ -12114,6 +12299,28 @@
 }
 [data-redesign="ligado"] [data-rd-agente="erro"] { border-radius: 10px; padding: 12px 16px; }
 [data-redesign="ligado"] [data-rd-agente="interruptor"] { gap: 12px; font-size: 14px; }
+/* "Consultar a base sempre antes de responder" (oficial #5727), dentro do cartão das bases. */
+[data-redesign="ligado"] [data-rd-agente="consulta"] { border-top-color: var(--color-border); font-size: 14px; }
+[data-redesign="ligado"] [data-rd-agente="consulta-ajuda"] { font-size: 13px; color: var(--color-text-muted); }
+/* Selos do seletor de modelo (faixa de custo e "Recomendado"): pílula do v2, com ponto na cor da faixa. */
+[data-redesign="ligado"] [data-rd-agente="selo"],
+[data-redesign="ligado"] [data-rd-agente="selo-recomendado"] {
+  gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 16px;
+}
+[data-redesign="ligado"] [data-rd-agente="selo"] > span[aria-hidden="true"] { width: 7px; height: 7px; }
+[data-redesign="ligado"] [data-rd-agente="selo"][data-faixa="baixo"],
+[data-redesign="ligado"] [data-rd-agente="selo-recomendado"] {
+  background: var(--color-success-bg); color: var(--color-success-fg);
+}
+[data-redesign="ligado"] [data-rd-agente="selo"][data-faixa="medio"] {
+  background: var(--color-info-bg); color: var(--color-info-fg);
+}
+[data-redesign="ligado"] [data-rd-agente="selo"][data-faixa="alto"] {
+  background: var(--color-warning-bg); color: var(--color-warning-fg);
+}
+[data-redesign="ligado"] [data-rd-agente="selo"][data-faixa="muito_alto"] {
+  background: color-mix(in srgb, var(--color-danger) 12%, transparent); color: var(--color-danger);
+}
 @media (max-width: 767px) {
   [data-redesign="ligado"] [data-rd-agente="seg"] { flex: 1; }
   [data-redesign="ligado"] [data-rd-agente="seg"] > button { flex: 1; min-height: 40px; }

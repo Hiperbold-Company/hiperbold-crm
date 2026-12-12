@@ -1,5 +1,13 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import pg from "pg";
+
+import { createAdminClient } from "@/lib/supabase/admin";
+import { followupGatilhoEtapaHandler } from "@/lib/followup/gatilho-etapa.handler";
+import { routingPgSupabase } from "../support/routing-pg-supabase";
+// O handler real usa o client de serviço; aqui ele é a ponte SQL do harness
+// (regras, RPCs e tabelas reais). A conta nunca está bloqueada neste banco.
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
+vi.mock("@/lib/billing/assinatura/pode-produzir", () => ({ contaBloqueadaParaProduzir: async () => false }));
 
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { triggerConfigSchema } from "@/lib/followup/api-schemas";
@@ -571,5 +579,74 @@ describe("gatilho de etapa — respeita 'um follow-up vivo por lead' entre fluxo
     expect(s.pointers_armados).toBe(1);
     expect(s.enrolled).toBe(0);
     expect(s.skipped_existing).toBe(1);
+  });
+});
+
+// ---- origem obsoleta: recusa pelo ADAPTADOR REAL (revisão do lote 1) -----
+
+describe("gatilho de etapa — origem obsoleta recusa e avisa, pelo adaptador e handler reais", () => {
+  it("card movido depois de encerrar o atendimento: não inscreve, não reabre a conversa e abre UM aviso na Central", async () => {
+    const org = nextOrgId();
+    await seedOrg(org);
+    const contactId = await seedContact(org);
+    const { etapaOrigem, etapaDestino, leadId } = await seedFunilComNegocio(org, contactId);
+    const { pointerId } = await seedFluxo(org, { kind: "stage_change", params: { stage_id: etapaDestino } });
+    const { rows: sess } = await pool.query<{ id: string }>(
+      `insert into channel_sessions (organization_id, waha_session_name, status, webhook_secret_encrypted)
+       values ($1, $2, 'WORKING', '\\x00'::bytea) returning id`,
+      [org, `obsoleta-${Date.now()}-${Math.random()}`],
+    );
+    const { rows: conv } = await pool.query<{ id: string }>(
+      `insert into conversations (organization_id, contact_id, channel_session_id, status, is_group)
+       values ($1, $2, $3, 'open', false) returning id`,
+      [org, contactId, sess[0]!.id],
+    );
+    const conversa = conv[0]!.id;
+
+    // O movimento acontece com o atendimento ABERTO: o emissor carimba a origem.
+    const { rows: ev } = await pool.query<{ id: string }>(
+      `select emit_event('lead.stage_changed','crm_lead',$1,
+         jsonb_build_object('from_stage_id',$2::text,'to_stage_id',$3::text),'{}'::jsonb,$4) as id`,
+      [leadId, etapaOrigem, etapaDestino, org],
+    );
+    const { rows: linha } = await pool.query<EventRow>(
+      `select id, organization_id, event_type, entity_kind, entity_id, payload, metadata, consumed_by, attempts
+         from event_log where organization_id = $1 and id = $2`,
+      [org, ev[0]!.id],
+    );
+    // ...e o atendimento é encerrado antes de o dreno chegar ao evento.
+    await pool.query(`update conversations set status = 'closed' where organization_id = $1 and id = $2`, [org, conversa]);
+    const antes = (
+      await pool.query<{ status: string; service_revision: number }>(
+        `select status, service_revision from conversations where id = $1`,
+        [conversa],
+      )
+    ).rows[0]!;
+
+    const shim = routingPgSupabase(pool);
+    vi.mocked(createAdminClient).mockReturnValue(shim.client as never);
+    const resultado = await followupGatilhoEtapaHandler.handle(linha[0]!);
+
+    expect(resultado.status, JSON.stringify(resultado)).toBe("skipped");
+    expect(resultado.detail).toContain("origem_obsoleta=1");
+    const { rows: inscritos } = await pool.query<{ n: string }>(
+      `select count(*) as n from followup_enrollments where pointer_id = $1`,
+      [pointerId],
+    );
+    expect(Number(inscritos[0]!.n), "inscreveu sobre atendimento encerrado").toBe(0);
+    const depois = (
+      await pool.query<{ status: string; service_revision: number }>(
+        `select status, service_revision from conversations where id = $1`,
+        [conversa],
+      )
+    ).rows[0]!;
+    expect(depois, "a inscrição automática reabriu a conversa encerrada").toEqual(antes);
+    expect(depois.status).toBe("closed");
+    const { rows: avisos } = await pool.query<{ n: string }>(
+      `select count(*) as n from agent_inbox_items
+        where organization_id = $1 and kind = 'other' and ref_kind = 'lead' and ref_id = $2`,
+      [org, leadId],
+    );
+    expect(Number(avisos[0]!.n), "o aviso da Central não foi alcançado").toBe(1);
   });
 });

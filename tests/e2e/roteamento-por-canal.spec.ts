@@ -283,7 +283,11 @@ test("configura responsáveis por canal e o cron distribui sem misturar números
     expect(firstDrain.errors).toEqual([]);
     expect(firstDrain.batch_size).toBe(2);
     expect(firstDrain.outcomes.assigned).toBe(1);
-    expect(firstDrain.outcomes.requeued_no_eligible).toBe(1);
+    // A organização desta fixture nasce com `max_retries: 0` — nenhuma
+    // tentativa rápida autorizada. O pedido da conversa sem vaga vai direto ao
+    // ramo lento (900 s) e segue vivo até alguém ficar elegível (#5683).
+    expect(firstDrain.outcomes.requeued_slow_no_eligible).toBe(1);
+    expect(firstDrain.outcomes.requeued_no_eligible).toBe(0);
 
     const northAssigned = await db
       .from("conversations")

@@ -51,6 +51,7 @@ import {
   configDoAniversario,
 } from "@/lib/automation/aniversario-do-contato";
 import { configAoSalvarDaTela } from "@/lib/automation/config-ao-salvar";
+import { DIAS_DA_SEMANA, type AgendaDoGatilho } from "@/lib/automation/gatilho-de-agenda";
 import {
   INTERVALO_POR_CONTATO_MAX_HORAS,
   INTERVALO_POR_CONTATO_MIN_HORAS,
@@ -309,9 +310,42 @@ interface ConfigDoTempo {
   pipeline_id: string;
   /** Recorte da etapa, só no gatilho de etapa parada: `""` = qualquer etapa. */
   stage_id: string;
+  /**
+   * A janela de RELÓGIO da regra (#4595, saída 2): em que dias da semana e a
+   * que hora o aviso pode sair, no fuso da empresa.
+   *
+   * `hora_da_agenda` é TEXTO pelo mesmo motivo dos outros N da tela: `""` é
+   * "sem janela" (o comportamento de antes da feature) e não pode virar `0`,
+   * que seria "à meia-noite". `dias_da_agenda` vazio com hora preenchida é
+   * "todo dia nessa hora" — a mesma régua de `lib/automation/gatilho-de-agenda.ts`.
+   */
+  dias_da_agenda: number[];
+  hora_da_agenda: string;
 }
 
 const QUALQUER_FONTE = "__qualquer_fonte__";
+
+/**
+ * #4595 — os rótulos dos dias, na ordem de `DIAS_DA_SEMANA` (domingo = 0).
+ *
+ * As MESMAS palavras da recorrência de tarefas: quem montou "toda segunda às
+ * 9h" numa tarefa lê os botões iguais aqui, e o dicionário não ganha um segundo
+ * vocabulário para a mesma escolha.
+ */
+const ROTULOS_DOS_DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] as const;
+
+/**
+ * A janela de relógio (#4595) no formato da API: `null` quando não há hora
+ * (sem janela — o comportamento de antes da feature) e `{dias, hora}` quando
+ * há. Hora digitada fora de 0–23 NÃO é corrigida aqui: o schema recusa com a
+ * frase própria, e a tela mostra o erro em vez de gravar um horário que o motor
+ * não vai respeitar.
+ */
+function agendaDaTela(config: ConfigDoTempo): AgendaDoGatilho | null {
+  const texto = config.hora_da_agenda.trim();
+  if (texto === "") return null;
+  return { dias: [...config.dias_da_agenda].sort((a, b) => a - b), hora: Number(texto) };
+}
 
 export function RuleEditor({ open, onOpenChange, rule }: Props) {
   const t = useT();
@@ -338,6 +372,8 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
     proteger_pela_agenda: false,
     pipeline_id: "",
     stage_id: "",
+    dias_da_agenda: [],
+    hora_da_agenda: "",
   });
   /** A direção trocou com o prazo em horas e a tela converteu para dias: mostra o aviso. */
   const [prazoConvertido, setPrazoConvertido] = React.useState(false);
@@ -445,6 +481,10 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
       // é o mesmo "todos/qualquer" da limpeza. Nada é inventado.
       pipeline_id: tempoGuardado?.pipeline_id ?? "",
       stage_id: etapaGuardada?.stage_id ?? "",
+      // A janela de relógio (#4595) volta pelo mesmo leitor da varredura: sem
+      // `agenda` gravada, a hora abre vazia e nenhum dia fica marcado.
+      dias_da_agenda: tempoGuardado?.agenda?.dias ?? [],
+      hora_da_agenda: tempoGuardado?.agenda ? String(tempoGuardado.agenda.hora) : "",
     });
   }, [open, rule]);
 
@@ -548,7 +588,13 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
             },
           })
         : ehGatilhoDeTempo
-          ? janelaNumaUnidadeSo(configAoSalvarDaTela({
+          ? (() => {
+              // #4595 — a janela de relógio. Sem hora não há janela, e a chave
+              // precisa SAIR do que está gravado: o merge com a configuração
+              // antiga a manteria para sempre, e o operador não teria como
+              // desligar a restrição (mesmo cuidado do `repetir_apos_horas`).
+              const agenda = agendaDaTela(configDoTempo);
+              const config = janelaNumaUnidadeSo(configAoSalvarDaTela({
               gatilhoDaRegra: rule?.trigger_event,
               configDaRegra: rule?.trigger_config,
               gatilhoDaTela: triggerEvent,
@@ -569,8 +615,12 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 ...(triggerEvent === GATILHO_ETAPA_PARADA
                   ? { stage_id: configDoTempo.stage_id || null }
                   : {}),
+                ...(agenda ? { agenda } : {}),
               },
-            }))
+            }));
+              if (!agenda) delete config.agenda;
+              return config;
+            })()
           : ehGatilhoDeNovoContato
             ? (() => {
                 // Trilha idêntica à de `triggerConfigDaTela` (o desenho): o N vai
@@ -1061,6 +1111,69 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                       </Select>
                     </div>
                   ) : null}
+                </div>
+
+                {/* #4595 — QUANDO o aviso pode sair. Sem hora, ele sai na
+                    primeira verificação depois do prazo, como sempre saiu; com
+                    hora (e, se quiser, dias), só nesse dia da semana e hora do
+                    fuso da empresa. Nada é enviado ao cliente por causa disto:
+                    a janela só decide quando a REGRA é avaliada. */}
+                <div className="space-y-2">
+                  {/* items-start: os dois rótulos na mesma linha (o campo e os botões têm
+                      alturas diferentes); w-40: "Qualquer hora" cabe sem cortar. */}
+                  <div className="flex flex-wrap items-start gap-3">
+                    <div className="w-40 space-y-1">
+                      <Label htmlFor="hora-do-tempo">{t("Hora do aviso")}</Label>
+                      <Input
+                        id="hora-do-tempo"
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={23}
+                        placeholder={t("Qualquer hora")}
+                        value={configDoTempo.hora_da_agenda}
+                        onChange={(e) =>
+                          setConfigDoTempo((prev) => ({ ...prev, hora_da_agenda: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label>{t("Dia da semana")}</Label>
+                      <div
+                        className="flex flex-wrap gap-1"
+                        role="group"
+                        aria-label={t("Dia da semana")}
+                      >
+                        {DIAS_DA_SEMANA.map((dia) => (
+                          <Button
+                            key={dia}
+                            type="button"
+                            size="sm"
+                            variant={
+                              configDoTempo.dias_da_agenda.includes(dia) ? "primary" : "outline"
+                            }
+                            aria-pressed={configDoTempo.dias_da_agenda.includes(dia)}
+                            disabled={configDoTempo.hora_da_agenda.trim() === ""}
+                            onClick={() =>
+                              setConfigDoTempo((prev) => ({
+                                ...prev,
+                                dias_da_agenda: prev.dias_da_agenda.includes(dia)
+                                  ? prev.dias_da_agenda.filter((d) => d !== dia)
+                                  : [...prev.dias_da_agenda, dia],
+                              }))
+                            }
+                          >
+                            {t(ROTULOS_DOS_DIAS[dia])}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {t(
+                      "Com a hora e sem dia, o aviso sai todo dia nessa hora. Marcando dias, sai só nesses dias. Sem hora, sai na primeira verificação depois do prazo, em qualquer dia e hora — sempre no fuso da empresa.",
+                    )}
+                  </p>
                 </div>
 
                 <label className="flex items-center gap-2 text-sm">

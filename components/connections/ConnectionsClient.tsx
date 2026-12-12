@@ -25,6 +25,8 @@ import { AntiBanSheet } from "./AntiBanSheet";
 import { GruposSheet } from "./GruposSheet";
 import { QrDialog, mostrarErroDeConexao } from "./PareamentoPorSessao";
 import { ChannelAcervo } from "./ChannelAcervo";
+import { ProxyDoNumero } from "./ProxyDoNumero";
+import { ProxyPadraoDaEmpresa } from "./ProxyPadraoDaEmpresa";
 import { ChannelHistorico } from "./ChannelHistorico";
 import { ChannelAiAccess } from "./ChannelAiAccess";
 import { ChannelCriaNegocio } from "./ChannelCriaNegocio";
@@ -527,6 +529,11 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
         </div>
       )}
 
+      {/* #4916: o padrão da EMPRESA fica no topo da aba por QR, e cada cartão
+          abaixo tem o proxy próprio. A régua é a mesma (`resolverProxyDeSaida`):
+          número, senão empresa, senão nada. */}
+      <ProxyPadraoDaEmpresa />
+
       {isLoading ? (
         <p className="text-sm text-muted-foreground">{t("Carregando conexões…")}</p>
       ) : isError ? (
@@ -596,6 +603,7 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
                 <ChannelAiAccess channelId={c.id} />
                 <ChannelCriaNegocio channelId={c.id} />
                 {dependeDoTransporte(c) && <ChannelAcervo channelId={c.id} />}
+                {dependeDoTransporte(c) && <ProxyDoNumero channelId={c.id} status={c.status} />}
                 {dependeDoTransporte(c) && <ChannelHistorico channelId={c.id} />}
                 <p className="text-xs text-muted-foreground">{t(!policy ? "Consulte os responsáveis em Atendimento." : policy.mode === "legacy_unconfigured" ? "Usa todos os atendentes elegíveis da organização." : policy.mode === "restricted_empty" ? "Ninguém configurado — as conversas ficarão na fila." : "Somente as pessoas selecionadas recebem este número.")}</p>
                 <div className="mt-auto flex flex-wrap gap-2">

@@ -15,12 +15,13 @@
  *
  * ─── O que o writer promete ao reader ───────────────────────────────────────
  *
- * `parseVcard` lê `FN:` e `TEL…:` linha a linha, SEM unescape nenhum. Por isso
- * o `FN` sai aqui sem escape de vírgula (`SILVA, MARIA` chega inteiro ao
- * reader de cá e ao celular); o que sai é só o que quebraria a LINHA — quebra
- * de linha e caractere de controle. A troca é declarada: escapar produziria
- * `SILVA\, MARIA` na tela de quem usa o reader próprio, e o produto não tem
- * quem desfaça o escape.
+ * Os campos de nome saem escapados como o formato manda (`escaparTextoDeVcard`,
+ * em `lib/messaging/contact-card.ts`): `;` separa componentes de `N` e `,`
+ * separa listas, então dentro de um nome os dois viajam como `\;` e `\,`.
+ * `parseVcard` desescapa na volta (`desescaparTextoDeVcard`), e é só por isso
+ * que o round-trip de cá continua fechando: sem o par, o escape sobraria na
+ * tela em `SILVA\, MARIA`; sem o escape, a agenda do celular corta
+ * `Silva; Filhos` em `Silva` e reordena `Loja, Ltda.` (#5662).
  *
  * O CSV nasce com BOM: o Excel em português precisa dele para ler acento, e o
  * import já o remove (`parseCsv`/`decodificarCsv`) — é o mesmo contrato de
@@ -29,6 +30,7 @@
 import { tipoDeDocumento } from "@/lib/legal/tipos-de-documento";
 import type { ModoDeEtiqueta } from "@/lib/inbox/marcador-da-conversa";
 import { marcadoresEscolhidos } from "@/lib/inbox/marcador-da-conversa";
+import { escaparTextoDeVcard } from "@/lib/messaging/contact-card";
 
 /**
  * As colunas que o importer reconhece (`HEADER_ALIASES` em
@@ -168,16 +170,25 @@ export function csvDosContatos(
  * O `FN` é o único campo obrigatório de um cartão de contato.
  */
 function valorDeCartao(valor: string | null | undefined): string {
-  return (valor ?? "").replace(/[\r\n]+/g, " ").trim();
+  // U+0085 (NEL), U+2028 e U+2029 também quebram linha em leitores de vCard.
+  return (valor ?? "").replace(/[\r\n\u0085\u2028\u2029]+/g, " ").trim();
 }
 
 /**
- * UM cartão (vCard 3.0) com `FN`, `TEL` e `EMAIL`.
+ * UM cartão (vCard 3.0) com `N`, `FN`, `ADR`, `TEL` e `EMAIL`.
+ *
+ * `N` leva o nome inteiro no componente de SOBRENOME e deixa os outros quatro
+ * vazios: o CRM tem um nome livre só, e o Apple Contacts reordena o nome
+ * quando `N` falta (`Loja, Ltda.` virava `Ltda. Loja`). O componente familiar
+ * é o que a agenda usa para ordenar; o texto exibido continua sendo o `FN`.
+ * O `;` que separa os componentes e a `,` que separa listas saem escapados
+ * nos DOIS campos — cru, `Silva; Filhos` chega à agenda como `Silva`.
  *
  * `TEL;TYPE=CELL,VOICE:` casa com o regex do reader próprio
  * (`/^(?:[\w-]+\.)?TEL[^:]*:(.+)$/mi`) e é a forma que Android e iOS escrevem.
- * Sem telefone o cartão sai com `FN` + `EMAIL` — cartão só de e-mail ainda é
- * um contato que o celular aceita; cartão sem nada de apresentável não sai.
+ * Sem telefone o cartão sai com `N` + `FN` + `EMAIL` — cartão só de e-mail
+ * ainda é um contato que o celular aceita; cartão sem nada de apresentável
+ * não sai.
  */
 export function vcardDoContato(contato: ContatoParaExportar): string | null {
   const nome = valorDeCartao(contato.name) || valorDeCartao(contato.display_name);
@@ -185,8 +196,14 @@ export function vcardDoContato(contato: ContatoParaExportar): string | null {
   const email = valorDeCartao(contato.email);
   const identidade = nome || telefone || email;
   if (!identidade) return null;
+  const nomeEscapado = escaparTextoDeVcard(nome);
 
-  const linhas = ["BEGIN:VCARD", "VERSION:3.0", `FN:${identidade}`];
+  const linhas = [
+    "BEGIN:VCARD",
+    "VERSION:3.0",
+    `N:${nomeEscapado};;;;`,
+    `FN:${escaparTextoDeVcard(identidade)}`,
+  ];
   if (telefone) linhas.push(`TEL;TYPE=CELL,VOICE:${telefone}`);
   if (email) linhas.push(`EMAIL;TYPE=INTERNET:${email}`);
   // CPF (decisão do dono do produto, 04/11/2026: a exportação leva todos os dados). vCard 3.0 não
@@ -211,12 +228,18 @@ export function vcardsDosContatos(contatos: readonly ContatoParaExportar[]): str
 }
 
 /**
- * `contatos-YYYY-MM-DD.csv|vcf` — o MESMO formato do export de auditoria
- * (`audit-YYYY-MM-DD.csv`), só muda o prefixo: o nome do arquivo diz QUANDO a
- * base foi tirada, que é a metade da prova que a LGPD pede.
+ * `contatos-YYYY-MM-DD[-parcial].csv|vcf` — o MESMO formato do export de
+ * auditoria (`audit-YYYY-MM-DD.csv`), só muda o prefixo: o nome do arquivo diz
+ * QUANDO a base foi tirada, que é a metade da prova que a LGPD pede.
+ *
+ * `-parcial` quando o teto cortou a seleção: a tela baixa pelo próprio
+ * navegador (`window.location.href`) e não enxerga o `X-Export-Truncado`, então
+ * o aviso tem de viajar no nome — que segue valendo depois de o arquivo ser
+ * salvo ou repassado.
  */
-export function nomeDoArquivo(formato: FormatoDeExport, hoje: Date = new Date()): string {
-  return `contatos-${hoje.toISOString().slice(0, 10)}.${formato}`;
+export function nomeDoArquivo(formato: FormatoDeExport, hoje: Date = new Date(), truncado = false): string {
+  const data = hoje.toISOString().slice(0, 10);
+  return `contatos-${data}${truncado ? "-parcial" : ""}.${formato}`;
 }
 
 /** Filtros da tela de Contatos, na forma em que eles saem dela. */

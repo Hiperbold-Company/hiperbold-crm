@@ -23,6 +23,8 @@ const USER = { id: "u-1", is_platform_admin: false, support: null };
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useActiveOrg: () => ORG,
   useAuth: () => ({ user: USER, activeOrg: ORG }),
+  // "Salvar na agenda do celular" (contatos.exportar): fora do escopo destes casos.
+  usePermission: () => false,
 }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));

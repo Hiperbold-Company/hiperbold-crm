@@ -14,6 +14,8 @@ const ATENDENTE = "0a0a0a0a-1111-4000-8000-000000000002";
 
 type Linha = Record<string, unknown>;
 let linhas: Linha[] = [];
+/** O que a rota mandou para `fn_inbox_contagens` (oficial #5856). */
+let chamadasDoRpc: Array<{ nome: string; args: Record<string, unknown> }> = [];
 
 /** Builder falso do supabase-js: aplica eq/in/not-in/gt sobre `linhas` e conta. */
 function consulta(filtros: Array<(l: Linha) => boolean> = []) {
@@ -36,6 +38,17 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: GERENTE } }, error: null }) },
     from: () => consulta(),
+    // Oficial #5856: sem etiqueta, as seis contagens saem de UMA chamada a
+    // `fn_inbox_contagens`. O dublê só REGISTRA os parâmetros — a regra de
+    // "Minhas ignora o atendente" mora no SQL e é medida em Postgres por
+    // `tests/invariants/contagens-em-uma-passada.test.ts` ("atendente escolhido").
+    rpc: async (nome: string, args: Record<string, unknown>) => {
+      chamadasDoRpc.push({ nome, args });
+      return {
+        data: { fila: 0, automatico: 0, mine: 0, all: 0, closed: 0, archived: 0 },
+        error: null,
+      };
+    },
   }),
 }));
 vi.mock("@/lib/auth/server", () => ({ loadAuthUser: async () => ({ id: GERENTE }) }));
@@ -69,17 +82,27 @@ const conversa = (dono: string): Linha => ({
 
 describe("filtro por atendente — o badge de Minhas espelha a aba Minhas", () => {
   beforeEach(() => {
+    chamadasDoRpc = [];
     linhas = [conversa(GERENTE), conversa(GERENTE), conversa(ATENDENTE), conversa(ATENDENTE), conversa(ATENDENTE)];
   });
 
-  it("CONTROLE: sem atendente escolhido, Minhas = as do gerente e Todas = todas", async () => {
-    const c = await contagens("");
-    expect(c.mine).toBe(2);
-    expect(c.all).toBe(5);
+  it("CONTROLE: sem atendente escolhido, a passada única vai sem atendente e com o gerente como usuário", async () => {
+    await contagens("");
+    expect(chamadasDoRpc).toHaveLength(1);
+    expect(chamadasDoRpc[0]!.nome).toBe("fn_inbox_contagens");
+    expect(chamadasDoRpc[0]!.args).toMatchObject({ p_org: ORG, p_atendente: null, p_usuario: GERENTE });
   });
 
-  it("com o atendente escolhido, Todas conta só as dele e Minhas continua as do gerente", async () => {
-    const c = await contagens(`assigned_to=${ATENDENTE}`);
+  it("com o atendente escolhido, ele vai em p_atendente e Minhas continua sendo do gerente (p_usuario)", async () => {
+    await contagens(`assigned_to=${ATENDENTE}`);
+    expect(chamadasDoRpc[0]!.args).toMatchObject({ p_atendente: ATENDENTE, p_usuario: GERENTE });
+  });
+
+  it("com etiqueta escolhida, o caminho antigo: Todas conta só as do atendente e Minhas as do gerente", async () => {
+    // O marcador não entra na passada única (a régua dele é `aplicarMarcadores`);
+    // o dublê aceita o `or=` do marcador sem filtrar, então só o atendente pesa.
+    const c = await contagens(`assigned_to=${ATENDENTE}&tag=vip`);
+    expect(chamadasDoRpc).toHaveLength(0);
     expect(c.all).toBe(3);
     expect(c.mine).toBe(2);
   });

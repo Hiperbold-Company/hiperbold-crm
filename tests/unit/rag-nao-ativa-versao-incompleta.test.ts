@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { indexarFonte } from "@/workers/rag-indexer";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { embedTexts } from "@/lib/ai/embed";
@@ -136,8 +136,29 @@ beforeEach(() => {
           },
         };
       }
+      if (tabela === "tenant_integrations") {
+        // A loja conectada que o caminho do catálogo lê (`credenciaisDaLoja`
+        // do próprio worker, no fork).
+        const cadeia = {
+          select: () => cadeia,
+          eq: () => cadeia,
+          maybeSingle: () =>
+            Promise.resolve({
+              data: {
+                id: "ti-1",
+                organization_id: "org-1",
+                provider: "nuvemshop",
+                store_metadata: { store_id: "123" },
+                oauth_access_token_encrypted: "cifrado",
+              },
+              error: null,
+            }),
+        };
+        return cadeia;
+      }
       throw new Error(`tabela não dublada no teste: ${tabela}`);
     },
+    rpc: () => Promise.resolve({ data: "test-token", error: null }),
   } as never);
 
   vi.mocked(embedTexts).mockImplementation(async (textos: string[]) => {
@@ -266,5 +287,35 @@ describe("indexarFonte — falha parcial não ativa versão", () => {
     expect(chamada[2]).toContain("deadlock detected");
     expect(markVersionReady).not.toHaveBeenCalled();
     expect(activateVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe("Nuvemshop catalog pagination", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the active catalog if a later page fails with an empty HTTP response", async () => {
+    const source = { ...FONTE, source_type: "catalogo" };
+    const firstPage = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: `Product ${i + 1}` }));
+    const lastPage = [{ id: 201, name: "Product 201" }];
+    const fetchPage = vi.fn()
+      .mockResolvedValueOnce(Response.json(firstPage))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json(firstPage))
+      .mockResolvedValueOnce(Response.json(lastPage));
+    vi.stubGlobal("fetch", fetchPage);
+
+    const failed = await indexarFonte(source as never, CHAVE as never);
+    expect(failed).toEqual({
+      tipo: "erro",
+      detalhe: "catálogo incompleto: página 2 falhou (Nuvemshop API 503 (upstream_error))",
+    });
+    expect(createKnowledgeVersion).not.toHaveBeenCalled();
+    expect(activateVersion).not.toHaveBeenCalled();
+
+    const recovered = await indexarFonte(source as never, CHAVE as never);
+    expect(recovered).toMatchObject({ tipo: "ok", chunks: 201 });
+    expect(activateVersion).toHaveBeenCalledOnce();
+    expect(fetchPage.mock.calls.map(([url]) => new URL(url).searchParams.get("page")))
+      .toEqual(["1", "2", "1", "2"]);
   });
 });

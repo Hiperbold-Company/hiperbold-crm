@@ -1,4 +1,5 @@
-import { serviceForEvent } from "@/lib/atendimento/origem";
+import { fronteiraDoEnrollment } from "@/lib/followup/fronteira-do-enrollment";
+import { lerContatosComInscricaoViva } from "@/lib/followup/inscricao-viva";
 /**
  * Gatilho LEAD CRIADO (`trigger_config.kind='lead_created'`).
  *
@@ -75,7 +76,7 @@ export interface GatilhoLeadDb {
     current_node_id: string;
     next_eval_at?: string;
     agent_id: string | null;
-  }): Promise<{ inserted: boolean; id: string | null; reason?: "stale_origin" }>;
+  }): Promise<{ inserted: boolean; id: string | null; reason?: "stale_origin" | "sem_canal" }>;
   insereEventoDoEnrollment(evento: {
     organization_id: string;
     enrollment_id: string;
@@ -93,6 +94,8 @@ export interface GatilhoLeadSummary {
   enrolled: number;
   skipped_existing: number;
   skipped_stale_origin?: number;
+  /** Organização sem número conectado para abrir o atendimento (#5501). Contado, nunca calado. */
+  sem_canal?: number;
   /** O card nasceu fora do funil/etiqueta que este fluxo pede: filtro que barra não é `return` mudo. */
   fora_do_filtro?: number;
   sem_contato: number;
@@ -225,6 +228,7 @@ export async function aplicaGatilhoDeLead(
     });
     if (!inserted) {
       if (reason === "stale_origin") summary.skipped_stale_origin = (summary.skipped_stale_origin ?? 0) + 1;
+      else if (reason === "sem_canal") summary.sem_canal = (summary.sem_canal ?? 0) + 1;
       else summary.skipped_existing++;
       continue;
     }
@@ -329,10 +333,22 @@ export function createSupabaseGatilhoLeadDb(admin: SupabaseClient): GatilhoLeadD
 
     async insereEnrollment(input) {
       const { service_origin: _origin, event_id, ...values } = input;
-      const boundary = event_id
-        ? await serviceForEvent(admin, input.organization_id, event_id, input.contact_id)
-        : null;
-      if (!boundary) return { inserted: false, id: null, reason: "stale_origin" };
+      // Doc 478: abrir o atendimento só para inscrever. Com um follow-up vivo o
+      // índice `idx_followup_enrollments_one_live` recusaria o INSERT DEPOIS de
+      // `fn_service_begin` já ter reaberto a conversa encerrada — conversa aberta
+      // e nada inscrito. Pergunta antes; o 23505 abaixo segue cobrindo a corrida.
+      const vivos = await lerContatosComInscricaoViva(admin, input.organization_id, [input.contact_id]);
+      if (vivos.size > 0) return { inserted: false, id: null };
+      // Só a fronteira do EVENTO (revisão do lote 1): origem velha recusa com
+      // `stale_origin` — o handler avisa na Central — e nunca reabre a conversa
+      // encerrada nem manda proativo dias depois. Sem número: `sem_canal`.
+      const fronteira = await fronteiraDoEnrollment(admin, {
+        organization_id: input.organization_id,
+        contact_id: input.contact_id,
+        event_id,
+      });
+      if ("recusa" in fronteira) return { inserted: false, id: null, reason: fronteira.recusa };
+      const boundary = fronteira.boundary;
       const { data, error } = await admin
         .from("followup_enrollments")
         .insert({ ...values, conversation_id: boundary.conversation_id, service_boundary: boundary })

@@ -24731,6 +24731,7 @@ as $$
     'agent.activity_unrouted',
     -- canal e conversa
     'channel_session.status_changed',
+    'conversation.archived',
     'conversation.claimed',
     'conversation.transferred',
     'whatsapp.chat_id_not_recognized',
@@ -121447,6 +121448,1654 @@ alter table public.channel_sessions add column if not exists cria_negocio boolea
 
 comment on column public.channel_sessions.cria_negocio is
   'Se false, mensagem nova por esta conexão entra no chat (contato, conversa, opt-out, IA) mas não cria negócio no funil. Padrão true (migration 1260).';
+
+-- ---- foto do contato enviada pela equipe e a foto na anonimização (migration 1238, oficial #5751) ----
+-- Espelho idempotente da 1238; o porquê inteiro está no cabeçalho dela.
+-- ANTES da varredura de anon: cria função.
+--
+-- ─── A COLUNA ──────────────────────────────────────────────────────────────
+--
+-- A foto do contato chegava por UM caminho só: o cron `contact-avatars` baixa
+-- a imagem do WhatsApp e grava em `<org>/avatars/<contato>.jpg`. Com a equipe
+-- podendo enviar uma imagem (`POST /api/v1/contacts/{id}/avatar`), o cron
+-- precisa saber de quem é a foto: sem a origem, a varredura seguinte reescreveria
+-- `avatar_storage_path` e a imagem escolhida de propósito sumiria sozinha.
+-- Aditiva e idempotente: default 'whatsapp', que é o estado de toda linha
+-- existente. Vocabulário fechado por CHECK.
+--
+-- ─── O GATILHO ─────────────────────────────────────────────────────────────
+--
+-- O botão "Anonimizar" da ficha passa por `fn_lgpd_anonymize_contact` →
+-- `fn_lgpd_cascade_redact_contact`, e essa função NÃO toca na foto: o ponteiro
+-- ficava, o arquivo ficava, e a varredura de órfãos pula todo objeto que um
+-- contato ainda aponta — o rosto de quem pediu remoção ficava guardado para
+-- sempre. O pedido formal (`lib/lgpd/redact-cascade.ts`) já enfileirava antes da
+-- RPC; o botão não.
+--
+-- Gatilho em vez de reescrever a cascata (~560 linhas, com passos próprios do
+-- fork): ele vale para TODO caminho que marque `is_anonymized`, na mesma
+-- transação — a linha na fila e o ponteiro zerado nascem juntos ou não nascem.
+-- Mesmo desenho de `trg_contato_anonimizado_esquece_a_agenda` (0593).
+-- Só o caminho do cron (`<org>/avatars/<contato>.jpg`) e o da foto da equipe
+-- (`<org>/avatars/manual/<uuid>.<png|jpg>`) entram na fila; qualquer outra forma
+-- só perde o ponteiro — nunca se enfileira arquivo fora da organização da linha.
+-- A fila REABRE uma linha terminal do mesmo caminho (o do cron é estável por
+-- contato), como faz `enfileirarMidiaNaFila`. Gatilho não faz HTTP: só INSERT.
+
+alter table public.contacts
+  add column if not exists avatar_source text not null default 'whatsapp';
+
+alter table public.contacts
+  drop constraint if exists contacts_avatar_source_check;
+
+alter table public.contacts
+  add constraint contacts_avatar_source_check
+  check (avatar_source in ('whatsapp', 'manual'));
+
+comment on column public.contacts.avatar_source is
+  'Origem da foto de perfil: whatsapp = baixada pelo cron de refresh (padrão); manual = enviada pela equipe. O cron só revisita quem está em whatsapp.';
+
+-- `contacts` tem grant POR COLUNA (0967/0998, D-216): coluna nova sem o grant
+-- abaixo faria todo SELECT que a pede cair em "permission denied" no banco que
+-- recebe a migration. O bloco da 0998 no fim do baseline cobre a instalação nova.
+grant select (avatar_source), insert (avatar_source), update (avatar_source)
+  on table public.contacts to anon, authenticated;
+
+create or replace function public.fn_contato_anonimizado_esquece_a_foto()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.avatar_storage_path = new.organization_id::text || '/avatars/' || new.id::text || '.jpg'
+     or new.avatar_storage_path ~ ('^' || new.organization_id::text
+        || '/avatars/manual/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg)$') then
+    insert into public.storage_redaction_queue (organization_id, request_id, bucket, object_path)
+    values (new.organization_id, null, 'whatsapp-media', new.avatar_storage_path)
+    on conflict (bucket, object_path) do update
+      set status = 'pending',
+          attempts = 0,
+          processed_at = null,
+          error_message = null;
+  end if;
+  new.avatar_storage_path := null;
+  new.avatar_updated_at := now();
+  return new;
+end;
+$$;
+
+revoke execute on function public.fn_contato_anonimizado_esquece_a_foto() from public, anon, authenticated;
+
+drop trigger if exists trg_contato_anonimizado_esquece_a_foto on public.contacts;
+create trigger trg_contato_anonimizado_esquece_a_foto
+  before insert or update on public.contacts
+  for each row
+  when (new.is_anonymized is true and new.avatar_storage_path is not null)
+  execute function public.fn_contato_anonimizado_esquece_a_foto();
+
+-- ---- aviso do roteamento depois do teto de tentativas (migration 1231) ----
+create or replace function public.fn_routing_unassigned_notice(p_org uuid,p_conversation uuid,p_reason text)
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+ if not exists(select 1 from public.conversations where organization_id=p_org and id=p_conversation and assigned_to_user_id is null
+  and status in('open','pending','claimed','ai_handling')) then return;end if;
+ insert into public.agent_inbox_items(organization_id,kind,severity,title,body,ref_kind,ref_id)
+ values(p_org,'routing_unassigned','warn','Uma conversa aguarda um responsável',
+  case when p_reason='invalid_channel' then 'Confira o canal de origem desta conversa nas Conexões.'
+   else 'Confira os responsáveis do canal em Configurações → Atendimento e a disponibilidade da equipe. A conversa fica na fila esperando alguém.' end,
+  'conversation',p_conversation)
+ on conflict(organization_id,ref_id,kind) where kind='routing_unassigned'
+ do update set status='open',body=excluded.body;
+end;
+$$;
+revoke all on function public.fn_routing_unassigned_notice(uuid,uuid,text) from public,anon,authenticated;
+grant execute on function public.fn_routing_unassigned_notice(uuid,uuid,text) to service_role;
+
+-- ---- gatilhos da distribuição sem mensagem nova (migration 1232) ----
+-- ── 1. A régua: este número distribui sozinho? ─────────────────────────────
+create or replace function public.fn_roteamento_automatico_vale(p_org uuid,p_channel_session uuid)
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select p.default_assignee_user_id is not null
+        or coalesce(p.distribution_mode,o.settings->'routing'->>'mode','manual') in('round_robin','load')
+      from public.organizations o
+      left join public.channel_routing_policies p
+        on p.organization_id=o.id and p.channel_session_id=p_channel_session
+     where o.id=p_org),false);
+$$;
+revoke all on function public.fn_roteamento_automatico_vale(uuid,uuid) from public,anon,authenticated;
+
+-- ── 2. O pedido da CONVERSA do evento (passagem para humano, caso) ─────────
+create or replace function public.fn_pedir_roteamento_da_conversa(p_org uuid,p_conversation uuid)
+returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+declare c public.conversations;
+begin
+  select * into c from public.conversations where organization_id=p_org and id=p_conversation;
+  if not found then return false; end if;
+  if c.assigned_to_user_id is not null or c.is_group
+     or c.status not in('open','pending','claimed','ai_handling') then return false; end if;
+  if not public.fn_roteamento_automatico_vale(c.organization_id,c.channel_session_id) then return false; end if;
+  perform public.fn_request_channel_routing(c.organization_id,c.id);
+  return true;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) to service_role;
+
+-- ── 3. O pedido das SEM DONO do número (vaga liberada ao fechar) ───────────
+create or replace function public.fn_pedir_roteamento_das_sem_dono(p_org uuid,p_channel_session uuid)
+returns integer language plpgsql security definer set search_path = public, pg_temp as $$
+declare r record; pedidos integer := 0;
+begin
+  if not public.fn_roteamento_automatico_vale(p_org,p_channel_session) then return 0; end if;
+  for r in select c.id from public.conversations c
+            where c.organization_id=p_org and c.channel_session_id=p_channel_session
+              and c.assigned_to_user_id is null and c.is_group=false
+              and c.status in('open','pending','claimed','ai_handling')
+  loop
+    perform public.fn_request_channel_routing(p_org,r.id);
+    pedidos := pedidos + 1;
+  end loop;
+  return pedidos;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_das_sem_dono(uuid,uuid) from public,anon,authenticated;
+
+-- ── 4. Gatilho: o caso que volta a pedir pessoa ────────────────────────────
+-- Nasce em `awaiting_human` (a IA abriu) ou é escalado por uma pessoa; voltar
+-- de `awaiting_lead` para `awaiting_human` é o cliente responder e o caso
+-- precisar de gente de novo. Os três fatos são "alguém precisa de uma pessoa
+-- nesta conversa" e os três pedem. `resolved`/`cancelled` não pedem: o caso
+-- saiu do trabalho humano.
+create or replace function public.fn_pedir_roteamento_no_caso()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform public.fn_pedir_roteamento_da_conversa(new.organization_id,new.conversation_id);
+  return null;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_no_caso() from public,anon,authenticated;
+
+drop trigger if exists trg_routing_caso_pede_pessoa on public.agent_cases;
+create trigger trg_routing_caso_pede_pessoa
+  after update of status on public.agent_cases
+  for each row
+  when (old.status is distinct from new.status and new.status in('awaiting_human','escalated'))
+  execute function public.fn_pedir_roteamento_no_caso();
+
+drop trigger if exists trg_routing_caso_aberto_pede_pessoa on public.agent_cases;
+create trigger trg_routing_caso_aberto_pede_pessoa
+  after insert on public.agent_cases
+  for each row
+  when (new.status in('awaiting_human','escalated'))
+  execute function public.fn_pedir_roteamento_no_caso();
+
+-- ── 5. Gatilho: fechar a conversa libera a vaga ────────────────────────────
+-- Fechar devolve capacidade ao atendente; o pedido vai para as conversas que
+-- esperam no MESMO número, não para a que fechou (status terminal, pulada).
+create or replace function public.fn_vaga_liberada_pede_roteamento()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  perform public.fn_pedir_roteamento_das_sem_dono(new.organization_id,new.channel_session_id);
+  return null;
+end;
+$$;
+revoke all on function public.fn_vaga_liberada_pede_roteamento() from public,anon,authenticated;
+
+drop trigger if exists trg_routing_vaga_liberada on public.conversations;
+create trigger trg_routing_vaga_liberada
+  after update of status on public.conversations
+  for each row
+  -- Só a conversa COM DONO libera vaga: sem dono ela não ocupava a capacidade
+  -- de ninguém, e fechar em lote (arquivar) não vira uma rajada de pedidos.
+  when (new.status='closed' and old.status is distinct from 'closed'
+        and old.assigned_to_user_id is not null)
+  execute function public.fn_vaga_liberada_pede_roteamento();
+
+-- ---- mensagem nova do cliente acorda o roteamento (migration 1235) ----
+create or replace function public.fn_pedir_roteamento_na_mensagem()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  c record;
+  v_modo text;
+  v_destino uuid;
+begin
+  -- SECURITY DEFINER é o que permite o INSERT em `event_log` acontecer também
+  -- quando quem grava a mensagem é um membro da organização pela API: um
+  -- gatilho com os privilégios do invocador faria o INSERT da mensagem falhar
+  -- na RLS do barramento, e a mensagem se perderia por causa do aviso.
+  select organization_id,id,channel_session_id into c from public.conversations
+   where organization_id=new.organization_id and id=new.conversation_id
+     and assigned_to_user_id is null and is_group=false
+     and status in('open','pending','claimed','ai_handling');
+  if not found then return null; end if;
+
+  -- A DISTRIBUIÇÃO AUTOMÁTICA VALE PARA ESTA CONVERSA? A mesma régua do worker
+  -- (`resolverRoteamentoPorNumero`): o destino padrão do número entrega em
+  -- qualquer modo; sem ele, vale o modo do número e, se o número não tem modo
+  -- próprio, o da ORGANIZAÇÃO — cujo padrão é manual. Fora do rodízio e da
+  -- menor carga o worker fecharia o pedido sem entregar, então ele não nasce.
+  -- Condição nova de "não pedir" (por exemplo, uma opção do número) entra AQUI.
+  select p.distribution_mode,p.default_assignee_user_id into v_modo,v_destino
+    from public.channel_routing_policies p
+   where p.organization_id=c.organization_id and p.channel_session_id=c.channel_session_id;
+  if v_destino is null then
+    if v_modo is null then
+      select o.settings->'routing'->>'mode' into v_modo from public.organizations o where o.id=c.organization_id;
+    end if;
+    if coalesce(v_modo,'manual') not in('round_robin','load') then return null; end if;
+  end if;
+
+  -- A porta única do pedido. É ela que deduplica: com pedido `pending` ou
+  -- `processing` da conversa, o índice único parcial não deixa nascer outro —
+  -- a mensagem só traz `next_attempt_at` do pendente para agora.
+  perform public.fn_request_channel_routing(c.organization_id,c.id);
+  return null;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_na_mensagem() from public,anon,authenticated;
+
+drop trigger if exists trg_routing_nova_mensagem_do_cliente on public.messages;
+create trigger trg_routing_nova_mensagem_do_cliente
+  after insert on public.messages
+  for each row
+  when (new.direction='inbound'
+        and new.type <> 'reaction'
+        and coalesce(new.metadata->>'historico_importado','') <> 'true')
+  execute function public.fn_pedir_roteamento_na_mensagem();
+
+do $f$ begin perform public.fn_aplicar_travas_de_suporte(); end $f$;
+
+-- ---- batimento da espera de automação (migration 1233, oficial #5278) ----
+-- Espelho de supabase/migrations/20261209100003_1233_batimento_de_automation_rule_runs.sql.
+alter table public.automation_rule_runs
+  add column if not exists last_seen_at timestamptz;
+
+-- Sem DEFAULT de propósito: `add column ... default now()` carimbaria o INSTANTE
+-- da migration em todo o histórico, e uma execução de três meses atrás passaria
+-- a parecer de agora. A linha antiga recebe o único valor que ela de fato
+-- conhece: quando nasceu.
+update public.automation_rule_runs
+   set last_seen_at = created_at
+ where last_seen_at is null;
+
+comment on column public.automation_rule_runs.last_seen_at is
+  'Quando esta linha foi vista pela última vez (#5278). Na espera consolidada (#5099), avança a cada rechecagem, junto com `retry_at` — created_at continua sendo desde quando a regra espera. Nas demais, o instante da execução. NULL só em base que ainda não aplicou esta migration (a leitura cai para created_at).';
+
+-- A lista da regra passa a ordenar por esta coluna; o índice segue o filtro
+-- dela (organization_id + rule_id) e o DESC do recorte.
+create index if not exists idx_automation_rule_runs_rule_last_seen
+  on public.automation_rule_runs (organization_id, rule_id, last_seen_at desc nulls last);
+
+-- A timeline da organização (aba Atividade, `GET /automation-rules/runs`)
+-- também ordena por esta coluna, sem filtro de regra: o índice acima não a
+-- serve, e sem este ela ordenaria todas as execuções da organização a cada
+-- carga da tela.
+create index if not exists idx_automation_rule_runs_org_last_seen
+  on public.automation_rule_runs (organization_id, last_seen_at desc nulls last);
+
+notify pgrst, 'reload schema';
+
+
+-- ---- fn_inbox_contagens: as seis contagens do Inbox numa varredura só (migration 1234) ----
+--
+-- ─── O defeito ───────────────────────────────────────────────────────────────
+-- `GET /api/v1/conversations/counts` fazia SEIS leituras da tabela
+-- `conversations` por requisição (fila, automático, minhas, todas, fechadas,
+-- arquivadas). "Todas", "Fechadas" e "Arquivadas" crescem com o histórico
+-- inteiro, e a rota roda a cada 30 s em toda tela, para toda pessoa logada.
+--
+-- ─── O desenho ───────────────────────────────────────────────────────────────
+-- Uma varredura só, com `count(*) filter (where …)` por aba. `comando_da_conversa`
+-- é avaliada UMA vez por linha (antes, nas duas consultas que a pediam).
+--
+-- Forma do fork Hiperbold: o oficial devolve também "Pessoal", o mapa por fila
+-- e o teto das pastas, que o fork não tem. Aqui a função espelha a rota do fork:
+-- "Todas" sem corte de status, fechadas e arquivadas exatas, e o filtro
+-- "Aguardando resposta" (migration 1027: `awaiting_reply` e não-grupo) em todas
+-- as abas. O atendente escolhido vale em todas menos "Minhas".
+--
+-- ─── O que NÃO vem para o SQL ────────────────────────────────────────────────
+-- As réguas ficam no TypeScript; a função recebe o resultado delas:
+-- contatos pessoais e canais desativados como listas de id, o conjunto de
+-- comandos da Fila e os status terminais como listas. O marcador (etiqueta)
+-- fica de fora: com etiqueta escolhida a rota continua no caminho antigo.
+--
+-- ─── RLS ─────────────────────────────────────────────────────────────────────
+-- `security invoker`: a varredura passa pela policy de SELECT de
+-- `conversations` (fn_can_view_conversation), como a rota user-scoped. Um
+-- `agent` em modo own* recebe o próprio escopo; duas organizações não se
+-- misturam. `p_org` só ESTREITA o que a RLS já libera; nenhum parâmetro amplia.
+create or replace function public.fn_inbox_contagens(
+  p_org uuid,
+  p_canal uuid default null,
+  p_atendente uuid default null,
+  p_aguardando boolean default false,
+  p_so_nao_lidas boolean default false,
+  p_usuario uuid default null,
+  p_participadas uuid[] default '{}',
+  p_comandos text[] default '{}',
+  p_terminais text[] default '{closed,archived}',
+  p_desativados uuid[] default '{}',
+  p_pessoais uuid[] default '{}'
+) returns jsonb
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+with base as materialized (
+  select
+    c.status,
+    (p_atendente is null or c.assigned_to_user_id = p_atendente) as do_atendente,
+    ((p_usuario is not null and c.assigned_to_user_id = p_usuario)
+      or c.id = any(p_participadas)) as minha,
+    public.comando_da_conversa(c) as comando
+  from public.conversations c
+  where c.organization_id = p_org
+    and (p_canal is null or c.channel_session_id = p_canal)
+    and (not p_aguardando or (c.awaiting_reply is true and c.is_group is false))
+    and (not p_so_nao_lidas or c.unread_count_for_assignee > 0)
+    and not (c.channel_session_id = any(p_desativados))
+    and not (c.contact_id = any(p_pessoais))
+)
+select jsonb_build_object(
+  'fila', count(*) filter (where b.do_atendente and b.comando = any(p_comandos)),
+  'automatico', count(*) filter (where b.do_atendente and b.comando = 'automatico'),
+  'mine', count(*) filter (where b.minha and not (b.status = any(p_terminais))),
+  'all', count(*) filter (where b.do_atendente),
+  'closed', count(*) filter (where b.do_atendente and b.status = 'closed'),
+  'archived', count(*) filter (where b.do_atendente and b.status = 'archived')
+)
+from base b;
+$$;
+
+comment on function public.fn_inbox_contagens(
+  uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
+) is
+  'As seis contagens das abas do Inbox numa varredura só (oficial #5856, forma do fork Hiperbold). SECURITY INVOKER de propósito: a RLS de conversations continua valendo. As réguas (pessoal, canais desativados, comandos da Fila, terminais) continuam no TypeScript; a função recebe o resultado delas. Não é usada quando há etiqueta escolhida.';
+
+revoke execute on function public.fn_inbox_contagens(
+  uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
+) from public, anon;
+grant execute on function public.fn_inbox_contagens(
+  uuid, uuid, uuid, boolean, boolean, uuid, uuid[], text[], text[], uuid[], uuid[]
+) to authenticated, service_role;
+
+-- O PostgREST guarda o schema em cache: sem este aviso a função nova pode
+-- responder "não encontrada" até o próximo reload, e a rota cai no caminho das
+-- seis consultas. Repetir é inofensivo.
+notify pgrst, 'reload schema';
+
+-- ---- vaga liberada com teto, sem contato pessoal/fornecedor e sem tirar da IA (migration 1239) ----
+-- Revisão do lote 1 (oficial #5684, migration 1232): os gatilhos da distribuição sem mensagem nova ganham teto e respeitam contato e IA.
+-- manifest: fn_pedir_roteamento_das_sem_dono (vaga liberada ao fechar) passa a pedir no máximo para as 50 conversas sem dono que esperam há mais tempo, pula contato pessoal e fornecedor e conversa que a IA atende; fn_pedir_roteamento_da_conversa (passagem e gatilhos de caso) também não tira da IA a conversa que ela atende. Antes o laço varria TODAS as sem dono do número dentro da transação de quem fecha a conversa.
+-- Idempotente: create or replace. Funções com search_path = public, pg_temp e revoke das duas origens de execute. O mesmo bloco está no apêndice de supabase/baseline.sql, antes da varredura da 1008.
+--
+-- ─── IA atendendo ─────────────────────────────────────────────────────────
+-- A conversa está com a IA quando o automático NÃO está calado
+-- (`bot_silenced_until` nulo ou vencido) e há sinal de que a IA a conduz:
+-- `assignee_kind = 'ai'`, a marca da devolução ao automático
+-- (`metadata.ia_retomada`, `lib/routing/retomada-da-ia.ts`) ou o status
+-- `ai_handling`. A passagem para humano (`performHumanHandoff`) cala o
+-- automático antes de pedir distribuição, então continua pedindo.
+--
+-- ─── Contato que não distribui ───────────────────────────────────────────
+-- A mesma régua do routing-worker (`lib/routing/worker.ts`): `contacts.is_personal`
+-- (spec 21) e `contacts.contact_type = 'fornecedor'` (#3937). O worker já pularia
+-- o pedido; não criá-lo poupa a transação de quem fecha a conversa.
+
+create or replace function public.fn_ia_atende_a_conversa(c public.conversations)
+returns boolean language sql stable set search_path = public, pg_temp as $$
+  -- coalesce: `assignee_kind` nulo faria a expressão inteira nula, e `not null`
+  -- tiraria a conversa da vaga sem ninguém ver.
+  select coalesce(
+    (c.bot_silenced_until is null or c.bot_silenced_until <= now())
+    and (c.assignee_kind is not distinct from 'ai'
+         or coalesce(c.metadata, '{}'::jsonb) ? 'ia_retomada'
+         or c.status = 'ai_handling'),
+    false);
+$$;
+revoke all on function public.fn_ia_atende_a_conversa(public.conversations) from public, anon, authenticated;
+grant execute on function public.fn_ia_atende_a_conversa(public.conversations) to service_role;
+
+create or replace function public.fn_pedir_roteamento_da_conversa(p_org uuid,p_conversation uuid)
+returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+declare c public.conversations;
+begin
+  select * into c from public.conversations where organization_id=p_org and id=p_conversation;
+  if not found then return false; end if;
+  if c.assigned_to_user_id is not null or c.is_group
+     or c.status not in('open','pending','claimed','ai_handling') then return false; end if;
+  -- A IA atende: o caso aberto por ela não tira a conversa dela (revisão do lote 1).
+  if public.fn_ia_atende_a_conversa(c) then return false; end if;
+  if not public.fn_roteamento_automatico_vale(c.organization_id,c.channel_session_id) then return false; end if;
+  perform public.fn_request_channel_routing(c.organization_id,c.id);
+  return true;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.fn_pedir_roteamento_da_conversa(uuid,uuid) to service_role;
+
+create or replace function public.fn_pedir_roteamento_das_sem_dono(p_org uuid,p_channel_session uuid)
+returns integer language plpgsql security definer set search_path = public, pg_temp as $$
+declare r record; pedidos integer := 0;
+begin
+  if not public.fn_roteamento_automatico_vale(p_org,p_channel_session) then return 0; end if;
+  -- Teto: roda dentro da transação de quem fecha a conversa. As 50 que esperam
+  -- há mais tempo bastam: cada atribuição ocupa uma vaga, e a próxima vaga
+  -- liberada (ou o ramo lento do worker) alcança as demais.
+  for r in select c.id from public.conversations c
+             join public.contacts k on k.organization_id=c.organization_id and k.id=c.contact_id
+            where c.organization_id=p_org and c.channel_session_id=p_channel_session
+              and c.assigned_to_user_id is null and c.is_group=false
+              and c.status in('open','pending','claimed','ai_handling')
+              and k.is_personal is not true
+              and k.contact_type is distinct from 'fornecedor'
+              and not public.fn_ia_atende_a_conversa(c)
+            order by coalesce(c.last_inbound_at, c.created_at) asc, c.id
+            limit 50
+  loop
+    perform public.fn_request_channel_routing(p_org,r.id);
+    pedidos := pedidos + 1;
+  end loop;
+  return pedidos;
+end;
+$$;
+revoke all on function public.fn_pedir_roteamento_das_sem_dono(uuid,uuid) from public,anon,authenticated;
+
+-- ---- busca no TEXTO das mensagens (migration 1236, #1355 fatia 1) ----
+-- A busca do Inbox deixa de alcançar só `last_message_preview` (a última
+-- mensagem) e passa a casar `body`. O índice é o que tira o `ILIKE '%termo%'`
+-- do seq scan: como dono da tabela, 77 ms → 0,42 ms num termo raro, com 200.000
+-- mensagens (heap de 49 MB, índice de 24 MB). ⚠️ Esse par NÃO é o que a rota
+-- vê: sob `authenticated` o `ilike` não vira condição de índice (não é
+-- `leakproof`) e a mesma consulta custa 2.110 ms — quem faz o índice ser usado
+-- no caminho de verdade é `fn_mensagens_da_busca` (migration 1237), que levou o
+-- termo raro a 4,3 ms como `authenticated`. Trigrama e não full-text: o caso é
+-- SUBSTRING, e `pg_trgm` já é a fundação do schema. Cabeçalho completo na 1236.
+create index if not exists idx_messages_body_trgm
+  on public.messages using gin (body public.gin_trgm_ops);
+
+-- ---- o casamento de texto da busca sai de dentro da RLS (migration 1237) ----
+-- `ilike`/`like`/regex não são `leakproof`, e com RLS na tabela o planejador
+-- não pode usá-los como condição de índice: a busca pagava a política linha por
+-- linha (2.110 ms para devolver 3 mensagens em 200.000). A função roda como
+-- dono (fora da política), confere a organização contra `fn_user_org_ids()`,
+-- repete `organization_id`/`revoked_at`/`crm_hidden_at` e devolve SÓ ids; o
+-- módulo relê as linhas sob RLS por `id in (...)` (igualdade de uuid é
+-- `leakproof`), então a visibilidade continua sendo a da policy. Medido como
+-- `authenticated`: 4,3 ms no termo raro e 39,2 ms no termo que casa 10%.
+-- O RECORTE de visibilidade acontece DENTRO da função, ANTES do `limit`
+-- (item 1 do parecer de 28/11): antes, as `p_limite` mensagens mais novas eram
+-- cortadas na organização inteira e a RLS só era aplicada na releitura, então
+-- uma atendente restrita recebia zero com mensagem visível mais antiga. A régua
+-- é `fn_can_view_conversation` (a escada de `conversations_select`) mais as
+-- disjunções aditivas de participante e setor. Cabeçalho completo na 1237.
+create or replace function public.fn_mensagens_da_busca(
+  p_org uuid,
+  p_termo text default null,
+  p_limite integer default 200
+) returns table (message_id uuid)
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_limite integer := greatest(1, least(coalesce(p_limite, 200), 1000));
+  v_padrao text;
+begin
+  if p_org is null or coalesce(p_termo, '') = '' then
+    return;
+  end if;
+  if auth.uid() is not null and p_org not in (select public.fn_user_org_ids()) then
+    return;
+  end if;
+  -- D-092 (migration 1006): a sessão só com senha (aal1) de quem TEM fator TOTP
+  -- verificado não lê o dado da empresa. A função roda como dono, fora da
+  -- `sessao_com_prova_de_mfa` da RLS, então a trava é repetida aqui.
+  if auth.uid() is not null and not public.fn_session_mfa_proven() then
+    return;
+  end if;
+  v_padrao := '%' || p_termo || '%';
+  return query
+    select m.id
+      from public.messages m
+     where m.organization_id = p_org
+       and m.body ilike v_padrao
+       and m.revoked_at is null
+       and m.metadata->>'crm_hidden_at' is null
+       and (
+         auth.uid() is null
+         or exists (
+           select 1
+             from public.conversations c
+            where c.id = m.conversation_id
+              and c.organization_id = p_org
+              and (
+                public.fn_can_view_conversation(c.organization_id, c.assigned_to_user_id)
+                or exists (
+                  select 1
+                    from public.conversation_participants cp
+                   where cp.conversation_id = c.id
+                     and cp.organization_id = c.organization_id
+                     and cp.user_id = auth.uid()
+                     and cp.left_at is null
+                     and not exists (
+                       select 1 from public.contacts pc
+                        where pc.id = c.contact_id
+                          and pc.organization_id = c.organization_id
+                          and pc.is_personal
+                     )
+                )
+              )
+         )
+       )
+     order by m.sent_at desc
+     limit v_limite;
+end;
+$$;
+
+revoke all on function public.fn_mensagens_da_busca(uuid, text, integer) from public, anon;
+grant execute on function public.fn_mensagens_da_busca(uuid, text, integer) to authenticated, service_role;
+
+-- ---- Arquivos para enviar: crm_materiais, crm_materiais_do_agente e bucket crm-materiais (migration 1241) ----
+create table if not exists public.crm_materiais (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  -- O nome que a TELA e o MODELO leem. Vazio não serve: material sem nome não
+  -- pode ser escolhido por ninguém.
+  nome text not null check (length(btrim(nome)) between 1 and 200),
+  -- Caminho no bucket crm-materiais: SEMPRE `<organization_id>/<uuid>.<ext>`.
+  storage_path text not null,
+  mime text not null check (length(btrim(mime)) between 1 and 160),
+  -- Bytes do arquivo. Positivo: arquivo vazio não é material. O teto é o do
+  -- bucket (50 MB) e o do upload do Inbox — repetido aqui porque a linha pode
+  -- ser gravada por fora da rota de upload.
+  tamanho bigint not null check (tamanho > 0 and tamanho <= 52428800),
+  -- A FRASE para a IA: quando este material deve ser enviado. É o que a
+  -- descrição da ferramenta mostra ao modelo, ao lado do id.
+  quando_enviar text not null default '',
+  -- Legenda sugerida (o texto que acompanha o documento no WhatsApp). O modelo
+  -- escreve o `body`; esta coluna é o texto que a empresa já deixou pronto.
+  legenda text not null default '',
+  ativo boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint crm_materiais_caminho_da_organizacao
+    check (storage_path like organization_id::text || '/%'),
+  constraint crm_materiais_caminho_unico unique (organization_id, storage_path)
+);
+
+comment on table public.crm_materiais is
+  'Material pronto da empresa (catálogo em PDF, tabela de preços, ficha) que o agente envia na conversa pelo caminho de mídia do handler (#4129). NÃO entra no RAG: é enviado, não lido. A tela de cadastro é Configurações › Arquivos para enviar.';
+comment on column public.crm_materiais.storage_path is
+  'Caminho em storage/crm-materiais, sempre <organization_id>/<uuid>.<ext>. Quem lê confere o prefixo (lib/materiais/materiais.ts) e o CHECK repete a regra no banco: a cópia por service role não tem RLS.';
+comment on column public.crm_materiais.quando_enviar is
+  'A frase que o modelo lê na descrição de send_message ao lado do id: em que situação este material deve ser enviado (#4129).';
+
+create index if not exists crm_materiais_da_organizacao
+  on public.crm_materiais (organization_id, nome)
+  where ativo;
+
+drop trigger if exists trg_crm_materiais_updated_at on public.crm_materiais;
+create trigger trg_crm_materiais_updated_at
+  before update on public.crm_materiais
+  for each row execute function public.fn_set_updated_at();
+
+create table if not exists public.crm_materiais_do_agente (
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  agent_id uuid not null references public.ai_agents(id) on delete cascade,
+  material_id uuid not null references public.crm_materiais(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (agent_id, material_id)
+);
+
+comment on table public.crm_materiais_do_agente is
+  'Quais materiais CADA agente pode enviar (#4129). A ferramenta send_message só aceita material_id que esteja aqui E ativo — o mesmo desenho do filtro de dono das fotos do produto.';
+
+create index if not exists crm_materiais_do_agente_por_material
+  on public.crm_materiais_do_agente (organization_id, material_id);
+
+-- ── A ligação NÃO atravessa organizações ────────────────────────────────────
+--
+-- Duas FKs simples deixariam gravar `(org A, agente da org B)` ou
+-- `(org A, material da org B)`. A leitura do turno junta por
+-- `x.organization_id = m.organization_id`, então a linha torta seria INERTE —
+-- mas ficaria lá, e qualquer consulta futura que esquecesse o join por org
+-- ligaria o agente de um cliente ao arquivo de outro. O trigger mata a linha
+-- na origem, e é barato: só roda no insert.
+create or replace function public.fn_crm_materiais_do_agente_da_mesma_org()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if not exists (
+    select 1 from public.ai_agents a
+     where a.id = new.agent_id and a.organization_id = new.organization_id
+  ) then
+    raise exception 'crm_materiais_do_agente: agente % não é da organização %', new.agent_id, new.organization_id
+      using errcode = 'check_violation';
+  end if;
+  if not exists (
+    select 1 from public.crm_materiais m
+     where m.id = new.material_id and m.organization_id = new.organization_id
+  ) then
+    raise exception 'crm_materiais_do_agente: material % não é da organização %', new.material_id, new.organization_id
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.fn_crm_materiais_do_agente_da_mesma_org() from public, anon, authenticated;
+
+drop trigger if exists trg_crm_materiais_do_agente_da_mesma_org on public.crm_materiais_do_agente;
+create trigger trg_crm_materiais_do_agente_da_mesma_org
+  before insert or update on public.crm_materiais_do_agente
+  for each row execute function public.fn_crm_materiais_do_agente_da_mesma_org();
+
+-- ── RLS: membro LÊ; escrita só pelo servidor (service role) ──────────────────
+--
+-- Leitura por membro: a tela futura e o editor de agente precisam listar os
+-- materiais da organização. Escrita NÃO: o upload confere bytes, MIME e tamanho
+-- no servidor, e uma linha forjada pelo PostgREST apontaria para um arquivo que
+-- ninguém conferiu — o mesmo motivo pelo qual `catalog_products.fotos` só é
+-- escrito pela rota de upload.
+alter table public.crm_materiais enable row level security;
+drop policy if exists tenant_isolation_crm_materiais_select on public.crm_materiais;
+create policy tenant_isolation_crm_materiais_select on public.crm_materiais
+  for select using (organization_id in (select public.fn_user_org_ids()));
+revoke all on public.crm_materiais from public, anon, authenticated;
+grant select on public.crm_materiais to authenticated;
+grant all on public.crm_materiais to service_role;
+
+alter table public.crm_materiais_do_agente enable row level security;
+drop policy if exists tenant_isolation_crm_materiais_do_agente_select on public.crm_materiais_do_agente;
+create policy tenant_isolation_crm_materiais_do_agente_select on public.crm_materiais_do_agente
+  for select using (organization_id in (select public.fn_user_org_ids()));
+revoke all on public.crm_materiais_do_agente from public, anon, authenticated;
+grant select on public.crm_materiais_do_agente to authenticated;
+grant all on public.crm_materiais_do_agente to service_role;
+
+-- ── O bucket ────────────────────────────────────────────────────────────────
+--
+-- A allowlist é a MESMA do upload do Inbox (`DOCUMENT_MIMES`) mais as imagens
+-- que a régua de tipo conhece. Duas cópias da lista divergiriam em silêncio; por
+-- isso os valores aqui saem daquele mapa, e não de um palpite.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'crm-materiais',
+  'crm-materiais',
+  false,
+  52428800,
+  array[
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'text/plain',
+    'text/csv',
+    'application/zip',
+    'video/mp4',
+    'video/3gpp',
+    'video/quicktime'
+  ]
+)
+on conflict (id) do update
+  set public             = excluded.public,
+      file_size_limit    = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- ── Vídeo no teto do WhatsApp (oficial 9647/#5326) ──────────────────────────
+-- O bucket aceita MP4/3GP/MOV (acima), mas o vídeo tem o teto de 16 MB do
+-- WhatsApp, não o do bucket (50 MB): acima disso o provider recusa depois de o
+-- arquivo já ter sido copiado. O CHECK repete a régua de lib/materiais/materiais.ts.
+-- Bloco DO para drop/add não deixarem a tabela sem guarda no update.sh (sem ON_ERROR_STOP).
+do $video5326$
+begin
+  alter table public.crm_materiais
+    drop constraint if exists crm_materiais_video_no_teto_do_whatsapp;
+  alter table public.crm_materiais
+    add constraint crm_materiais_video_no_teto_do_whatsapp
+    check (mime not like 'video/%' or tamanho <= 16777216);
+end
+$video5326$;
+
+-- ---- a franquia de tokens cobre o custo real da chamada (migration 1245, fork Hiperbold) ----
+-- Decisão do dono (09/12/2026): na chave da instalação, cada chamada desconta da carteira o MAIOR
+-- entre (a) os tokens ponderados de sempre (fn_billing_ponderado_da_chamada, inalterada) e (b) o
+-- custo real da chamada a 1.000.000 de tokens por US$ 1: ceil(cost_cents * 10.000). Assim N tokens
+-- de franquia nunca custam mais que N / 1.000.000 dólares (3 milhões, no máximo US$ 3). O peso por
+-- propósito multiplica as duas partes (propósito isento, peso 0, segue isento).
+--
+-- Custo desconhecido: o motor grava em llm_calls.custo_estimado_cents o custo do modelo mais caro
+-- da lista liberada (lib/agent-engine/edge/llm/custo-conservador.ts); cost_cents segue nulo, e o
+-- débito usa o estimado só quando o real falta. Espelho em TypeScript: lib/billing/tokens/franquia.ts
+-- (paridade em tests/unit/franquia-cobre-o-custo.test.ts).
+--
+-- No banco, e não no TypeScript antes do débito: o débito já roda no gatilho de llm_calls, sob a
+-- trava por organização e com a idempotência por chamada (livro-caixa). Calcular ali alcança toda
+-- linha de llm_calls, de qualquer um dos pontos que a gravam, e não abre corrida entre "calcular"
+-- e "debitar".
+--
+-- Funções novas, nenhuma assinatura existente mudou: acrescentar argumento com default a uma função
+-- que o baseline recria antes deste bloco criaria uma sobrecarga ambígua no update.sh.
+
+-- 1. O custo estimado de uma chamada sem preço (só a carteira o lê).
+alter table public.llm_calls add column if not exists custo_estimado_cents numeric;
+
+comment on column public.llm_calls.custo_estimado_cents is
+  '1245: custo conservador, em centavos de dólar, de uma chamada da chave da instalação cujo modelo não tem preço (o do modelo mais caro da lista liberada). Só a carteira o lê, e só quando cost_cents é nulo. Nunca é custo real.';
+
+-- 2. A marca de início: chamada anterior à regra nunca é recobrada pelo custo (o conferidor alcança
+-- até 35 dias de chamada pendente). O default now() grava, na linha que já existe, o instante em que
+-- a coluna nasceu; reaplicar não muda nada.
+alter table public.billing_settings
+  add column if not exists debito_pelo_custo_desde timestamptz default now();
+
+comment on column public.billing_settings.debito_pelo_custo_desde is
+  '1245: a partir de quando o débito da carteira é o maior entre os tokens ponderados e o custo real em tokens (fn_billing_debito_da_chamada). Chamada anterior: só os ponderados. Nulo: a regra não se aplica.';
+
+-- 3. A constante da franquia: tokens por US$ 1. Lugar único no banco.
+create or replace function public.fn_billing_tokens_da_franquia_por_usd()
+returns int
+language sql
+immutable
+set search_path = pg_catalog, pg_temp
+as $$
+  select 1000000
+$$;
+
+comment on function public.fn_billing_tokens_da_franquia_por_usd() is
+  '1245: tokens da franquia que valem US$ 1 de custo real. Espelho de TOKENS_DA_FRANQUIA_POR_USD (lib/billing/tokens/franquia.ts).';
+
+revoke execute on function public.fn_billing_tokens_da_franquia_por_usd() from public, anon, authenticated;
+grant execute on function public.fn_billing_tokens_da_franquia_por_usd() to service_role;
+
+-- 4. O débito de uma chamada: greatest(ponderado, ceil(custo * tokens por dólar * peso)). Custo nulo
+-- ou não positivo vale 0 na parte (b). p_peso_proposito tem default 100.
+create or replace function public.fn_billing_debito_da_chamada(
+  p_ponderado bigint,
+  p_cost_cents numeric,
+  p_peso_proposito int default 100
+)
+returns bigint
+language sql
+immutable
+set search_path = pg_catalog, pg_temp
+as $$
+  select greatest(
+    coalesce(p_ponderado, 0),
+    case
+      when p_cost_cents is null or p_cost_cents <= 0 then 0
+      else ceil(
+        p_cost_cents * public.fn_billing_tokens_da_franquia_por_usd()::numeric / 100
+        * coalesce(p_peso_proposito, 100)::numeric / 100
+      )::bigint
+    end
+  )
+$$;
+
+comment on function public.fn_billing_debito_da_chamada(bigint, numeric, int) is
+  '1245: débito da carteira de uma chamada da chave da instalação: o maior entre os tokens ponderados e ceil(cost_cents * fn_billing_tokens_da_franquia_por_usd() / 100 * peso_proposito / 100). Régua única de fn_billing_debitar_chamada e fn_billing_debitos_pendentes.';
+
+revoke execute on function public.fn_billing_debito_da_chamada(bigint, numeric, int) from public, anon, authenticated;
+grant execute on function public.fn_billing_debito_da_chamada(bigint, numeric, int) to service_role;
+
+-- 5. O débito, com a regra nova. Corpo copiado da última definição (1025); mudam as colunas lidas a
+-- mais (cost_cents já era lida; custo_estimado_cents) e a marca, e o ponderado passa por
+-- fn_billing_debito_da_chamada.
+create or replace function public.fn_billing_debitar_chamada(p_llm_call_id uuid)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_chamada record;
+  v_settings record;
+  v_peso_proposito int;
+  v_ponderado bigint;
+  v_ciclo date;
+  v_dia date;
+  v_restante bigint;
+  v_disponivel_fonte bigint;
+  v_teto_efetivo bigint;
+  v_debito_plano bigint := 0;
+  v_debito_adicional bigint := 0;
+  v_debito_avulso bigint := 0;
+  v_linhas int;
+  v_entrou boolean := false;
+begin
+  select c.organization_id, c.created_at, c.legacy_invocation_id, c.origem_da_chave,
+         c.purpose, c.agent_id, c.contact_id, c.input_tokens, c.output_tokens,
+         c.cache_read_tokens, c.cost_cents, c.status, c.audio_seconds, c.custo_estimado_cents
+    into v_chamada
+    from public.llm_calls c
+    where c.id = p_llm_call_id;
+
+  if not found then
+    return false;
+  end if;
+
+  -- Decisão 5: histórico copiado nunca debita.
+  if v_chamada.legacy_invocation_id is not null then
+    return false;
+  end if;
+
+  -- Decisão 3/N17: só a chave da instalação passa pela carteira. Nulo
+  -- (ponto do código que ainda não grava a origem) e credencial_da_organizacao
+  -- (BYOK, o cliente já paga direto) saem sem debitar.
+  if v_chamada.origem_da_chave is distinct from 'chave_da_instalacao' then
+    return false;
+  end if;
+
+  select carteira_desde, peso_cache_leitura_pct, pesos_por_proposito, debito_pelo_custo_desde
+    into v_settings
+    from public.billing_settings
+    where id = 1;
+
+  -- Decisão 5: marca de início. Sem isso a primeira noite do conferidor
+  -- (Tarefa 8) cobraria de uma vez todo o histórico anterior à carteira.
+  if v_chamada.created_at < v_settings.carteira_desde then
+    return false;
+  end if;
+
+  v_peso_proposito := coalesce((v_settings.pesos_por_proposito ->> v_chamada.purpose)::int, 100);
+
+  -- 1025: a transcrição de áudio pondera pela DURAÇÃO (6.000 tokens por
+  -- minuto); o resto, pelos tokens. Uma régua só, a mesma do conferidor
+  -- (fn_billing_debitos_pendentes): fn_billing_ponderado_da_chamada.
+  v_ponderado := public.fn_billing_ponderado_da_chamada(
+    v_chamada.purpose,
+    v_chamada.status,
+    v_chamada.audio_seconds,
+    v_chamada.input_tokens,
+    v_chamada.output_tokens,
+    v_chamada.cache_read_tokens,
+    v_settings.peso_cache_leitura_pct,
+    v_peso_proposito
+  );
+
+  -- 1245: o débito é o maior entre o ponderado e o custo real em tokens da franquia (1.000.000 por
+  -- US$ 1). Sem custo real, o estimado (modelo mais caro da lista liberada). Só para chamada feita
+  -- depois da marca debito_pelo_custo_desde: o conferidor não recobra o passado pela regra nova.
+  if v_settings.debito_pelo_custo_desde is not null and v_chamada.created_at >= v_settings.debito_pelo_custo_desde then
+    v_ponderado := public.fn_billing_debito_da_chamada(
+      v_ponderado,
+      coalesce(v_chamada.cost_cents, v_chamada.custo_estimado_cents),
+      v_peso_proposito
+    );
+  end if;
+
+  -- Decisão 1: ponderado zero não gera linha nenhuma.
+  if v_ponderado = 0 then
+    return false;
+  end if;
+
+  -- Decisão 4: ciclo e dia SEMPRE do momento da CHAMADA, nunca de now().
+  v_ciclo := public.fn_billing_ciclo_de(v_chamada.created_at);
+  v_dia := (v_chamada.created_at at time zone 'America/Sao_Paulo')::date;
+
+  -- Decisão 10/11: trava SEM espera, por organização. Se outra sessão já
+  -- segura, sai já (o conferidor da Tarefa 8 pega depois); nunca atrasa
+  -- quem inseriu a chamada.
+  if not pg_try_advisory_xact_lock(hashtextextended('billing_tokens:' || v_chamada.organization_id::text, 0)) then
+    return false;
+  end if;
+
+  -- M1 (auditoria de segurança, 23/09/2026): idempotência de verdade, logo
+  -- depois de pegar a trava. As chaves 'consumo:<id>:<fonte>' só travam
+  -- reenvio da MESMA fonte; se entre duas execuções desta função um crédito
+  -- avulso mudar a divisão entre fontes (decisão 6), a segunda execução
+  -- gravava uma linha de fonte NOVA para a MESMA chamada, debitando duas
+  -- vezes o total (30.000 viravam 31.000, medido). Uma chamada já debitada
+  -- (QUALQUER linha 'consumo:%' dela no livro-caixa) nunca é debitada de
+  -- novo, ponto final.
+  if exists (
+    select 1 from public.billing_token_ledger
+    where organization_id = v_chamada.organization_id and llm_call_id = p_llm_call_id
+  ) then
+    return false;
+  end if;
+
+  -- Já sob a trava: garante a concessão do ciclo DA CHAMADA (fn_billing_
+  -- garantir_concessoes não faz nada sozinha se esse ciclo já fechou).
+  perform public.fn_billing_garantir_concessoes(v_chamada.organization_id, v_ciclo);
+
+  -- Item 4 da revisão (23/09/2026): Ilimitado (teto efetivo nulo) não pode
+  -- consumir adicional nem avulso, mesmo que a organização tenha saldo de
+  -- sobra nessas duas fontes (por exemplo, um pacote avulso comprado antes
+  -- de virar Ilimitado): o ponderado inteiro cai direto em plano, sem
+  -- fatiar. Sem este desvio, uma organização Ilimitada com avulso sobrando
+  -- via aquele saldo escoar antes de "sem limite" fazer sentido de verdade.
+  v_teto_efetivo := (public.fn_billing_limites_efetivos(v_chamada.organization_id) ->> 'tokens_ia_mes')::bigint;
+
+  if v_teto_efetivo is null then
+    v_debito_plano := v_ponderado;
+  else
+    -- Decisão 6: divide pelas fontes, nesta ordem, pelo saldo (creditado -
+    -- consumido) de cada uma. sum() garante uma linha sempre (mesmo sem
+    -- wallet ainda criada, vira 0 pelo coalesce) em vez de "select" simples,
+    -- que sobre zero linhas deixaria a variável com o valor da fonte anterior.
+    select coalesce(sum(creditado - consumido), 0) into v_disponivel_fonte
+      from public.billing_token_wallets
+      where organization_id = v_chamada.organization_id and fonte = 'plano' and ciclo = v_ciclo;
+    v_restante := v_ponderado;
+    v_debito_plano := least(v_restante, greatest(v_disponivel_fonte, 0));
+    v_restante := v_restante - v_debito_plano;
+
+    select coalesce(sum(creditado - consumido), 0) into v_disponivel_fonte
+      from public.billing_token_wallets
+      where organization_id = v_chamada.organization_id and fonte = 'adicional' and ciclo = v_ciclo;
+    v_debito_adicional := least(v_restante, greatest(v_disponivel_fonte, 0));
+    v_restante := v_restante - v_debito_adicional;
+
+    select coalesce(sum(creditado - consumido), 0) into v_disponivel_fonte
+      from public.billing_token_wallets
+      where organization_id = v_chamada.organization_id and fonte = 'avulso' and ciclo is null;
+    v_debito_avulso := least(v_restante, greatest(v_disponivel_fonte, 0));
+    v_restante := v_restante - v_debito_avulso;
+
+    -- O que sobra depois de zerar as três vai SOMADO na linha de plano
+    -- (decisão 6): nunca uma quarta linha, nunca duas linhas de plano na
+    -- mesma chamada. É o caso que atravessa o fim do saldo.
+    v_debito_plano := v_debito_plano + v_restante;
+  end if;
+
+  if v_debito_plano > 0 then
+    -- A1 (auditoria de segurança, item 2, defesa em profundidade): grava o
+    -- ciclo DA CHAMADA também na linha de CONSUMO, não só na de concessão
+    -- (que já carrega o ciclo na chave). fn_billing_conferir_carteira (Parte
+    -- 4, abaixo) passa a recalcular consumido por esta coluna, sem depender
+    -- de llm_calls continuar viva nem gravável por ninguém além de
+    -- service_role.
+    insert into public.billing_token_ledger (organization_id, fonte, tokens, chave, llm_call_id, ciclo)
+    values (v_chamada.organization_id, 'plano', -v_debito_plano, 'consumo:' || p_llm_call_id::text || ':plano', p_llm_call_id, v_ciclo)
+    on conflict (organization_id, chave) do nothing;
+
+    get diagnostics v_linhas = row_count;
+    if v_linhas > 0 then
+      v_entrou := true;
+      insert into public.billing_token_wallets (organization_id, fonte, ciclo, creditado, consumido)
+      values (v_chamada.organization_id, 'plano', v_ciclo, 0, v_debito_plano)
+      on conflict (organization_id, fonte, ciclo) do update
+        set consumido = public.billing_token_wallets.consumido + excluded.consumido,
+            updated_at = now();
+    end if;
+  end if;
+
+  if v_debito_adicional > 0 then
+    -- A1, item 2 (defesa em profundidade): mesmo racional do bloco de plano,
+    -- acima.
+    insert into public.billing_token_ledger (organization_id, fonte, tokens, chave, llm_call_id, ciclo)
+    values (v_chamada.organization_id, 'adicional', -v_debito_adicional, 'consumo:' || p_llm_call_id::text || ':adicional', p_llm_call_id, v_ciclo)
+    on conflict (organization_id, chave) do nothing;
+
+    get diagnostics v_linhas = row_count;
+    if v_linhas > 0 then
+      v_entrou := true;
+      insert into public.billing_token_wallets (organization_id, fonte, ciclo, creditado, consumido)
+      values (v_chamada.organization_id, 'adicional', v_ciclo, 0, v_debito_adicional)
+      on conflict (organization_id, fonte, ciclo) do update
+        set consumido = public.billing_token_wallets.consumido + excluded.consumido,
+            updated_at = now();
+    end if;
+  end if;
+
+  if v_debito_avulso > 0 then
+    -- A1, item 2 (defesa em profundidade): a linha de consumo também grava
+    -- o ciclo da chamada, informativo (a carteira avulso não usa ciclo,
+    -- decisão 6/N13: fn_billing_conferir_carteira, abaixo, ignora esta
+    -- coluna para a fonte avulso e soma a fonte inteira, como já fazia).
+    insert into public.billing_token_ledger (organization_id, fonte, tokens, chave, llm_call_id, ciclo)
+    values (v_chamada.organization_id, 'avulso', -v_debito_avulso, 'consumo:' || p_llm_call_id::text || ':avulso', p_llm_call_id, v_ciclo)
+    on conflict (organization_id, chave) do nothing;
+
+    get diagnostics v_linhas = row_count;
+    if v_linhas > 0 then
+      v_entrou := true;
+      insert into public.billing_token_wallets (organization_id, fonte, ciclo, creditado, consumido)
+      values (v_chamada.organization_id, 'avulso', null, 0, v_debito_avulso)
+      on conflict (organization_id, fonte, ciclo) do update
+        set consumido = public.billing_token_wallets.consumido + excluded.consumido,
+            updated_at = now();
+    end if;
+  end if;
+
+  -- Decisão 13: o agregado só muda quando ALGUMA linha de consumo entrou de
+  -- fato, uma vez por chamada, com o ponderado TOTAL (não fatiado por fonte)
+  -- e os brutos crus da chamada.
+  if v_entrou then
+    insert into public.billing_token_consumo_diario (
+      organization_id, dia, agent_id, contact_id, purpose,
+      tokens_ponderados, tokens_entrada, tokens_saida, tokens_cache_lido,
+      chamadas, cost_cents_conhecido, chamadas_custo_nulo
+    )
+    values (
+      v_chamada.organization_id, v_dia, v_chamada.agent_id, v_chamada.contact_id, v_chamada.purpose,
+      v_ponderado, v_chamada.input_tokens, v_chamada.output_tokens, v_chamada.cache_read_tokens,
+      1, coalesce(v_chamada.cost_cents, 0), case when v_chamada.cost_cents is null then 1 else 0 end
+    )
+    on conflict (organization_id, dia, agent_id, contact_id, purpose) do update
+      set tokens_ponderados = public.billing_token_consumo_diario.tokens_ponderados + excluded.tokens_ponderados,
+          tokens_entrada = public.billing_token_consumo_diario.tokens_entrada + excluded.tokens_entrada,
+          tokens_saida = public.billing_token_consumo_diario.tokens_saida + excluded.tokens_saida,
+          tokens_cache_lido = public.billing_token_consumo_diario.tokens_cache_lido + excluded.tokens_cache_lido,
+          chamadas = public.billing_token_consumo_diario.chamadas + excluded.chamadas,
+          cost_cents_conhecido = public.billing_token_consumo_diario.cost_cents_conhecido + excluded.cost_cents_conhecido,
+          chamadas_custo_nulo = public.billing_token_consumo_diario.chamadas_custo_nulo + excluded.chamadas_custo_nulo,
+          updated_at = now();
+  end if;
+
+  -- Tarefa 2b (decisões 14 e 15): avisos de limiar (50/80/100%) e travas de
+  -- segurança por organização e por conversa, só quando ALGUMA linha de
+  -- consumo entrou de fato E o ciclo DA CHAMADA é o ciclo ATUAL: débito
+  -- tardio de um ciclo já fechado (o conferidor da Tarefa 8) nunca avisa.
+  -- Já dentro da MESMA advisory lock da organização que este débito segura
+  -- (item 10, acima); fn_billing_avisar_carteira (Parte 3, fim deste
+  -- arquivo) nunca lança (captura o próprio erro), então uma falha ali nunca
+  -- derruba este débito.
+  if v_entrou and v_ciclo = public.fn_billing_ciclo_de(now()) then
+    perform public.fn_billing_avisar_carteira(v_chamada.organization_id, v_ciclo, v_dia, v_chamada.contact_id);
+  end if;
+
+  return v_entrou;
+end;
+$$;
+
+revoke execute on function public.fn_billing_debitar_chamada(uuid) from public, anon, authenticated;
+grant execute on function public.fn_billing_debitar_chamada(uuid) to service_role;
+
+-- 6. O conferidor diário, com a MESMA régua. Corpo copiado da última definição (1025).
+create or replace function public.fn_billing_debitos_pendentes(p_org uuid, p_limite integer default 500)
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select c.id
+  from public.llm_calls c, public.billing_settings s
+  where s.id = 1
+    and c.organization_id = p_org
+    -- Item 3 da revisão (23/09/2026): sem s.pesos_alterados_em aqui, trocar
+    -- um peso de 0 para um valor maior (ex.: embedding_indexar) faria este
+    -- conferidor recalcular com o peso NOVO até 35 dias de chamada ANTIGA
+    -- que nunca deveriam ter debitado nada (o peso vigente no momento da
+    -- chamada era 0). greatest() ignora NULL sozinho (pesos_alterados_em
+    -- nunca mudou = coluna nula = sem efeito nesta comparação).
+    and c.created_at >= greatest(s.carteira_desde, s.pesos_alterados_em, now() - interval '35 days')
+    and c.legacy_invocation_id is null
+    and c.origem_da_chave = 'chave_da_instalacao'
+    -- 1245: a mesma régua do débito: uma chamada de ponderado zero com custo real também é
+    -- pendente (depois da marca debito_pelo_custo_desde).
+    and public.fn_billing_debito_da_chamada(
+          public.fn_billing_ponderado_da_chamada(
+            c.purpose,
+            c.status,
+            c.audio_seconds,
+            c.input_tokens,
+            c.output_tokens,
+            c.cache_read_tokens,
+            s.peso_cache_leitura_pct,
+            coalesce((s.pesos_por_proposito ->> c.purpose)::int, 100)
+          ),
+          case
+            when s.debito_pelo_custo_desde is not null and c.created_at >= s.debito_pelo_custo_desde
+            then coalesce(c.cost_cents, c.custo_estimado_cents)
+          end,
+          coalesce((s.pesos_por_proposito ->> c.purpose)::int, 100)
+        ) > 0
+    and not exists (
+      select 1 from public.billing_token_ledger l where l.llm_call_id = c.id
+    )
+  order by c.created_at
+  limit p_limite
+$$;
+
+revoke execute on function public.fn_billing_debitos_pendentes(uuid, integer) from public, anon, authenticated;
+grant execute on function public.fn_billing_debitos_pendentes(uuid, integer) to service_role;
+
+-- agent_worker (bypassrls) ganharia execute nas funções novas por alter default privileges: mesmo
+-- bloco das partes da 0906 e da 1025.
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'agent_worker') then
+    execute 'revoke execute on function public.fn_billing_tokens_da_franquia_por_usd(), public.fn_billing_debito_da_chamada(bigint, numeric, int) from agent_worker';
+  end if;
+end
+$$;
+
+notify pgrst, 'reload schema';
+
+-- ---- assumir a conversa dá carteira SÓ ao cliente ainda sem dono, sem corrida (migration 1246) ----
+-- `preencherCarteiraVaziaAoAssumir` lia o contato e, numa segunda requisição,
+-- chamava `fn_definir_carteira_do_cliente`. Dois "assumir" do mesmo cliente
+-- (duas conversas, dois números) liam "sem dono" juntos; com papel manager o
+-- segundo sobrescrevia o primeiro — a função nunca devia tirar cliente de
+-- ninguém. Aqui a leitura e a escrita ficam na MESMA transação, com a linha do
+-- contato travada (`for update`): o segundo espera, vê o dono e não faz nada.
+-- A escrita continua sendo a porta única (`fn_definir_carteira_do_cliente`),
+-- com a régua de posse dela. Devolve o dono gravado, ou null quando não gravou.
+-- `search_path = pg_temp` (corpo todo qualificado): é o que o bloco da 1008 grava
+-- num `''`, então instalação e cadeia chegam à mesma função.
+create or replace function public.fn_assumir_carteira_vazia(
+  p_org uuid,
+  p_actor uuid,
+  p_contact uuid
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = pg_temp
+as $$
+declare
+  v_dono uuid;
+  v_pessoal boolean;
+  v_mesclado uuid;
+begin
+  if p_org is null or p_actor is null or p_contact is null then
+    raise exception 'carteira_parametro_invalido' using errcode = '22023';
+  end if;
+
+  select c.carteira_user_id, c.is_personal, c.is_merged_into
+    into v_dono, v_pessoal, v_mesclado
+    from public.contacts c
+   where c.id = p_contact
+     and c.organization_id = p_org
+   for update;
+
+  if not found then
+    return null;
+  end if;
+  if v_dono is not null or coalesce(v_pessoal, false) or v_mesclado is not null then
+    return null;
+  end if;
+
+  return public.fn_definir_carteira_do_cliente(p_org, p_actor, p_contact, p_actor, 'manual');
+end;
+$$;
+
+revoke execute on function public.fn_assumir_carteira_vazia(uuid, uuid, uuid)
+  from public, anon, authenticated;
+grant execute on function public.fn_assumir_carteira_vazia(uuid, uuid, uuid)
+  to service_role;
+-- ---- fn_attendant_metrics: ganho do agente por atendente (migration 1252) ----
+--
+-- ─── O defeito (issue #4918, parte a) ─────────────────────────────────────────
+--
+-- «Performance por atendente» só listava pessoas: o `lead_agg` exigia
+-- `owner_user_id is not null`, então o negócio do qual o AGENTE é dono
+-- (`owner_kind = 'ai'`, `owner_user_id` nulo pelo CHECK de coerência) e o negócio
+-- sem dono nenhum não entravam em conta nenhuma. O ganho que o agente fechou
+-- desaparecia justamente da tela feita para medi-lo, e o ganho em que o agente
+-- trabalhou a conversa aparecia como se fosse trabalho só do humano.
+--
+-- ─── A regra de atribuição, escrita ──────────────────────────────────────────
+--
+--   1. QUEM FECHOU é o dono do negócio no fechamento. Dono humano → a linha do
+--      atendente (`won`, como sempre). Dono agente → `ai_agents`, por agente.
+--      Sem dono nenhum → `no_owner`, balde declarado.
+--   2. A PARTICIPAÇÃO do agente no ganho do humano é medida por dado, não por
+--      semelhança: `won_with_agent` conta os ganhos do atendente cujo CONTATO tem
+--      turno CONCLUÍDO e real (não prévia) de agente (`agent_turn_traces.status =
+--      'completed'`, `is_dry_run = false`)
+--      anterior ao `closed_at`. É SUBSET de `won`, então a parte "com agente" e a
+--      "só humana" somam o MESMO `won` de antes — a métrica antiga não se move.
+--   3. NÃO SE INVENTA ATRIBUIÇÃO. `crm_leads` não guarda a conversa: o vínculo
+--      disponível é o `contact_id`, e um contato pode ter sido atendido por mais de
+--      uma pessoa. Ratear o ganho do agente entre atendentes seria número
+--      inventado, então ele fica no balde do AGENTE. Sem turno registrado
+--      (`agent_turn_traces` é escrita de melhor-esforço e sofre expurgo pelo prazo
+--      de retenção), `won_with_agent` é 0 — ausência de dado nunca vira carimbo.
+--   4. `p_owner` continua significando "deste atendente": com ele, `ai_agents` e
+--      `no_owner` saem vazios/zerados, porque não são de nenhum humano em
+--      particular. `p_excluir_etiqueta` não recorta negócio (a etiqueta é do
+--      contato e o recorte existente é de CONVERSA) — nada muda aí.
+--
+-- ─── Escopo e permissão ──────────────────────────────────────────────────────
+--
+-- Continua `SECURITY INVOKER`: com o client de sessão a RLS de `crm_leads`
+-- (`fn_can_view_lead`) e de `agent_turn_traces` (tenant isolation) recorta
+-- sozinha. O `exists` do turno só ANOTA negócio que o chamador já enxerga — não
+-- cria linha nem expõe contagem de contato alheio — e exige a mesma organização
+-- do negócio, então o isolamento entre organizações é o de antes.
+--
+-- O índice novo é o do `exists` por contato; sem ele o predicado varreria a
+-- tabela de traços uma vez por negócio da janela.
+--
+-- Todo campo é ADITIVO: nenhuma coluna existente muda de nome nem de significado,
+-- e a soma de `won` dos atendentes é exatamente a de antes.
+
+create index if not exists idx_agent_turn_traces_org_contact
+  on public.agent_turn_traces (organization_id, contact_id, created_at)
+  where contact_id is not null;
+
+-- A assinatura de 4 argumentos saiu na 0754; o `drop` fica para uma instalação
+-- que tenha pulado aquela migration e chegue aqui com as duas vivas (a chamada
+-- posicional de 4 argumentos ficaria ambígua).
+drop function if exists public.fn_attendant_metrics(uuid, timestamptz, timestamptz, uuid);
+
+create or replace function public.fn_attendant_metrics(
+  p_org uuid,
+  p_from timestamptz,
+  p_to timestamptz,
+  p_owner uuid default null,
+  -- (0754) A etiqueta do contato que SAI da conta das conversas. `null` = sem recorte.
+  p_excluir_etiqueta text default null
+) returns jsonb
+language sql stable
+set search_path = public
+as $$
+  with
+  -- ─── #3212: o recorte por ETIQUETA DO CONTATO ───────────────────────────
+  --
+  -- «Quanto tempo o fornecedor segura o atendimento» não tinha resposta: não havia como
+  -- tirar da régua as conversas de um contato que carrega uma etiqueta. As etiquetas
+  -- existem em `contacts.tags` (0033/0034, com índice GIN) e NENHUMA métrica as lia.
+  --
+  -- O recorte é do CONTATO e vale para as três contas de CONVERSA — a contagem
+  -- (`conversations_handled`), a média e a mediana. `won`/`lost` são NEGÓCIOS e
+  -- `calls_answered` é LIGAÇÃO: nenhum dos dois é conversa de contato, e nenhum é tocado.
+  --
+  -- A comparação normaliza os DOIS lados com `lower(btrim(...))`: etiqueta é texto que o
+  -- operador digita (`Fornecedor ` e `fornecedor` são a mesma), e é a MESMA normalização de
+  -- `contatoCarregaEtiqueta()` em `lib/metrics/mediana-e-recorte-por-etiqueta.ts` — o par
+  -- TS×SQL é comparado lado a lado em `tests/invariants/mediana-e-recorte-por-etiqueta.test.ts`.
+  contatos_excluidos as (
+    select ct.id
+    from public.contacts ct
+    where p_excluir_etiqueta is not null
+      and ct.organization_id = p_org
+      and exists (
+        select 1
+        from unnest(coalesce(ct.tags, '{}'::text[])) as t
+        where lower(btrim(t)) = lower(btrim(p_excluir_etiqueta))
+      )
+  ),
+  -- ETIQUETA NÃO INFORMADA NÃO RECORTA: `p_excluir_etiqueta` nulo esvazia o conjunto acima e
+  -- este total sai 0 — a resposta DECLARA o que foi tirado, e «nada» é resposta legítima.
+  conversas_excluidas as (
+    select count(*) as total
+    from public.conversations c
+    where c.organization_id = p_org
+      and c.assigned_to_user_id is not null
+      and c.assigned_at >= p_from and c.assigned_at < p_to
+      and (p_owner is null or c.assigned_to_user_id = p_owner)
+      and exists (select 1 from contatos_excluidos e where e.id = c.contact_id)
+  ),
+  lead_agg as (
+    select
+      l.owner_user_id as user_id,
+      count(*) filter (where l.status = 'won')  as won,
+      count(*) filter (
+        where l.status = 'lost'
+          -- A transferência entre funis não é perda comercial (migration 0266).
+          and coalesce(l.lost_reason, '') <> 'moved_to_another_pipeline'
+      ) as lost,
+      -- (4918) Dos ganhos DESTE atendente, quantos tiveram turno CONCLUÍDO do
+      -- agente de IA no contato antes do fechamento. É SUBSET de `won`: a parte
+      -- "com agente" e a "só humana" somam o MESMO `won` de antes, então a
+      -- métrica antiga não se move. Sem turno registrado o número é 0 —
+      -- `agent_turn_traces` é escrita de melhor-esforço e sofre expurgo por
+      -- retenção: ausência de dado NÃO vira carimbo de agente.
+      count(*) filter (
+        where l.status = 'won'
+          and exists (
+            select 1
+            from public.agent_turn_traces t
+            where t.organization_id = l.organization_id
+              and t.contact_id = l.contact_id
+              and t.status = 'completed'
+              -- A PRÉVIA («Sugerir resposta», `runAgentPreview`) grava turno
+              -- `completed` sobre o contato real sem falar com ele: não é
+              -- participação do agente no ganho.
+              and t.is_dry_run = false
+              and t.created_at < l.closed_at
+          )
+      ) as won_with_agent
+    from public.crm_leads l
+    where l.organization_id = p_org
+      and l.status in ('won', 'lost')
+      and l.closed_at >= p_from and l.closed_at < p_to
+      and l.owner_user_id is not null
+      and (p_owner is null or l.owner_user_id = p_owner)
+    group by l.owner_user_id
+  ),
+  -- ─── (4918) quem fechou: o agente, ou ninguém ──────────────────────────────
+  --
+  -- `lead_agg` só enxerga dono HUMANO. O negócio do qual o AGENTE é dono
+  -- (`owner_kind = 'ai'`, com `owner_user_id` nulo pelo CHECK de coerência) e o
+  -- negócio sem dono nenhum não entravam em conta nenhuma: o ganho que o agente
+  -- fechou desaparecia justamente da tela feita para medi-lo.
+  --
+  -- Aqui os dois ganham balde DECLARADO, sem rateio: não há dado que ligue o
+  -- negócio a um atendente humano (`crm_leads` não guarda conversa; o vínculo é
+  -- o `contact_id`, e um contato pode ter sido atendido por mais de uma pessoa),
+  -- e atribuir por semelhança seria inventar número. Com `p_owner` — "deste
+  -- atendente" — os dois saem ZERADOS, porque não são de nenhum humano em
+  -- particular.
+  agent_lead_agg as (
+    select
+      owner_agent_id as agent_id,
+      count(*) filter (where status = 'won') as won,
+      count(*) filter (
+        where status = 'lost'
+          and coalesce(lost_reason, '') <> 'moved_to_another_pipeline'
+      ) as lost
+    from public.crm_leads
+    where organization_id = p_org
+      and status in ('won', 'lost')
+      and closed_at >= p_from and closed_at < p_to
+      and owner_agent_id is not null
+      and p_owner is null
+    group by owner_agent_id
+  ),
+  -- (4918) fechado sem dono NENHUM (nem humano, nem agente): existe, e a tela
+  -- precisa poder dizer que existe.
+  sem_dono as (
+    select
+      count(*) filter (where status = 'won') as won,
+      count(*) filter (
+        where status = 'lost'
+          and coalesce(lost_reason, '') <> 'moved_to_another_pipeline'
+      ) as lost
+    from public.crm_leads
+    where organization_id = p_org
+      and status in ('won', 'lost')
+      and closed_at >= p_from and closed_at < p_to
+      and owner_user_id is null
+      and owner_agent_id is null
+      and p_owner is null
+  ),
+  conv_agg as (
+    select
+      assigned_to_user_id as user_id,
+      count(*) as conversations_handled
+    from public.conversations
+    where organization_id = p_org
+      and assigned_to_user_id is not null
+      and assigned_at >= p_from and assigned_at < p_to
+      and (p_owner is null or assigned_to_user_id = p_owner)
+      -- (0754) conversa cujo CONTATO carrega a etiqueta pedida sai da conta.
+      and not exists (select 1 from contatos_excluidos e where e.id = contact_id)
+    group by assigned_to_user_id
+  ),
+  -- (0235) Chamada de voz ATENDIDA conta como trabalho.
+  --
+  -- Quem passa o dia ao telefone tinha produtividade zero nesta função: ela
+  -- lia negócios fechados, conversas atribuídas e primeira resposta por
+  -- MENSAGEM, e nenhuma das três enxerga uma ligação.
+  --
+  -- `owner_user_id` é quem esteve NA LINHA (a rota de atender grava; a ponte de
+  -- eventos confirma pelo `owner` do upstream) — e não `created_by`, que só
+  -- existe na chamada iniciada pelo CRM e diria zero para toda ligação
+  -- recebida. `answered_at is not null` é o que separa trabalho de telefone
+  -- tocando.
+  voice_agg as (
+    select
+      owner_user_id as user_id,
+      count(*) as calls_answered,
+      coalesce(sum(duration_ms), 0)::bigint as call_ms
+    from public.voice_calls
+    where organization_id = p_org
+      and owner_user_id is not null
+      and answered_at is not null
+      and answered_at >= p_from and answered_at < p_to
+      and (p_owner is null or owner_user_id = p_owner)
+    group by owner_user_id
+  ),
+  -- ─── #2514: o recorte ANTES do lateral, não depois dele ────────────────────
+  --
+  -- O `ttfr` media a 1ª resposta humana de TODA conversa atribuída da
+  -- organização: o `cross join lateral` rodava uma vez por conversa e a janela
+  -- só entrava no filtro do agregado. 1 dia e 90 dias faziam o mesmo trabalho
+  -- (medido: 13,9 s contra 15,8 s), e o dashboard chama isso com janela curta a
+  -- cada visita.
+  --
+  -- O candidato é EXATO, não uma margem: a média só pode nascer de conversa cuja
+  -- 1ª resposta humana cai na janela (`fr.first_human_out >= p_from and <
+  -- p_to`, predicado que já existia), e toda conversa assim tem UMA mensagem
+  -- humana de saída na janela — é justamente ela a 1ª. O que
+  -- `ttfr_candidatas` deixa de fora não passava daquele filtro de qualquer
+  -- forma: não era contagem, não era vazamento, só pagava o lateral.
+  --
+  -- O custo do candidato acompanha a JANELA: `idx_messages_org_direction_sent`
+  -- (0133) cobre o predicado inteiro, `(organization_id, direction, sent_at)`.
+  ttfr_candidatas as (
+    select distinct m.conversation_id
+    from public.messages m
+    where m.organization_id = p_org
+      and m.direction = 'outbound'
+      and m.sent_by_user_id is not null
+      and m.sent_at >= p_from
+      and m.sent_at < p_to
+  ),
+  ttfr as (
+    select
+      c.assigned_to_user_id as user_id,
+      avg(extract(epoch from (fr.first_human_out - fr.first_in))) as avg_first_response_seconds,
+      -- (0754) MEDIANA da 1ª resposta: o valor do MEIO da amostra ordenada (com
+      -- tamanho par, `percentile_cont(0.5)` interpola os dois do meio — o mesmo de
+      -- `mediana()` em `lib/metrics/mediana-e-recorte-por-etiqueta.ts`). Grupo sem
+      -- par válido não existe no agregado e o campo sai `null` (não medida), NUNCA 0.
+      percentile_cont(0.5) within group (
+        order by extract(epoch from (fr.first_human_out - fr.first_in))
+      ) as median_first_response_seconds
+    from public.conversations c
+    -- A linha de fora do candidato nunca entrou na média; ela só existia para
+    -- ser varrida. O lateral e o filtro de baixo estão INTACTOS.
+    join ttfr_candidatas k on k.conversation_id = c.id
+    cross join lateral (
+      select
+        min(m.sent_at) filter (where m.direction = 'inbound') as first_in,
+        min(m.sent_at) filter (
+          where m.direction = 'outbound' and m.sent_by_user_id is not null
+        ) as first_human_out
+      from public.messages m
+      where m.conversation_id = c.id
+    ) fr
+    where c.organization_id = p_org
+      and c.assigned_to_user_id is not null
+      and (p_owner is null or c.assigned_to_user_id = p_owner)
+      -- (0754) o MESMO recorte do `conv_agg`: média e mediana nascem do mesmo conjunto,
+      -- para uma nunca divergir da outra.
+      and not exists (select 1 from contatos_excluidos e where e.id = c.contact_id)
+      and fr.first_in is not null
+      and fr.first_human_out is not null
+      and fr.first_human_out > fr.first_in
+      and fr.first_human_out >= p_from and fr.first_human_out < p_to
+    group by c.assigned_to_user_id
+  ),
+  attendant_ids as (
+    select user_id from lead_agg
+    union select user_id from conv_agg
+    union select user_id from ttfr
+    union select user_id from voice_agg
+  )
+  select jsonb_build_object(
+    -- (0754) a etiqueta QUE FOI USADA e o total de conversas que ela tirou da conta
+    -- vêm declarados na resposta: recorte sem número declarado vira número torto.
+    'excluded_tag', p_excluir_etiqueta,
+    'excluded_conversations', (select total from conversas_excluidas),
+    'funnel', coalesce((
+      select jsonb_agg(
+        jsonb_build_object(
+          'stage_id', s.id,
+          'stage_name', s.name,
+          'position', s.position,
+          'count', coalesce(l.cnt, 0)
+        ) order by s.position, s.name
+      )
+      from public.crm_stages s
+      left join (
+        select stage_id, count(*) as cnt
+        from public.crm_leads
+        where organization_id = p_org
+          and status = 'open'
+          and (p_owner is null or owner_user_id = p_owner)
+        group by stage_id
+      ) l on l.stage_id = s.id
+      where s.organization_id = p_org
+        and s.is_archived = false
+    ), '[]'::jsonb),
+    'attendants', coalesce((
+      select jsonb_agg(
+        jsonb_build_object(
+          'user_id', a.user_id,
+          'won', coalesce(la.won, 0),
+          'lost', coalesce(la.lost, 0),
+          -- (4918) dos ganhos acima, quantos tiveram o agente de IA na conversa do
+          -- contato antes do fechamento. Nunca maior que `won` (é subset dele).
+          'won_with_agent', coalesce(la.won_with_agent, 0),
+          'conversations_handled', coalesce(ca.conversations_handled, 0),
+          'avg_first_response_seconds', tf.avg_first_response_seconds,
+          'median_first_response_seconds', tf.median_first_response_seconds,
+          'calls_answered', coalesce(va.calls_answered, 0),
+          'call_seconds', (coalesce(va.call_ms, 0) / 1000)::bigint
+        ) order by coalesce(la.won, 0) desc, a.user_id
+      )
+      from attendant_ids a
+      left join lead_agg la on la.user_id = a.user_id
+      left join conv_agg ca on ca.user_id = a.user_id
+      left join ttfr tf on tf.user_id = a.user_id
+      left join voice_agg va on va.user_id = a.user_id
+    ), '[]'::jsonb),
+    -- (4918) o ganho do AGENTE de IA, por agente. Antes ficava de fora inteiro
+    -- (o `lead_agg` exige dono humano); agora tem nome, número e lugar.
+    'ai_agents', coalesce((
+      select jsonb_agg(
+        jsonb_build_object(
+          'agent_id', ag.agent_id,
+          'won', ag.won,
+          'lost', ag.lost
+        ) order by ag.won desc, ag.agent_id
+      )
+      from agent_lead_agg ag
+    ), '[]'::jsonb),
+    -- (4918) fechado sem dono NENHUM: declarado, nunca silêncio. O balde existe
+    -- para que a soma das partes feche com o total de ganhos da organização.
+    'no_owner', jsonb_build_object(
+      'won', (select won from sem_dono),
+      'lost', (select lost from sem_dono)
+    )
+  );
+$$;
+-- SECURITY INVOKER não é coberta pela VARREDURA anon da 0116 (que só olha definer), e a
+-- função é nova: sem isto ela nasceria com o EXECUTE default de PUBLIC (e de anon, que o
+-- ALTER DEFAULT PRIVILEGES do dump grava no catálogo).
+revoke all on function public.fn_attendant_metrics(uuid, timestamptz, timestamptz, uuid, text)
+  from public, anon;
+grant execute on function public.fn_attendant_metrics(uuid, timestamptz, timestamptz, uuid, text)
+  to authenticated, service_role;
+
+-- ---- o peso por propósito não desconta o custo real (migration 1251, fork Hiperbold) ----
+-- Auditoria de 09/12/2026 (B2): na 1245 o peso por propósito multiplicava as DUAS partes do débito,
+-- e a garantia "N tokens de franquia nunca custam mais que N / 1.000.000 dólares" deixava de valer
+-- para todo propósito com peso abaixo de 100 (o embedding, peso 0, saía de graça mesmo custando).
+-- Agora o peso multiplica só os tokens ponderados (que já chegam ponderados a esta função); a parte
+-- do custo conta sempre inteira: ceil(cost_cents * fn_billing_tokens_da_franquia_por_usd() / 100).
+-- Consequência deliberada: o embedding (peso 0) passa a debitar pelo custo (US$ 0,02 por milhão no
+-- text-embedding-3-small), e não mais zero.
+--
+-- A assinatura de 3 argumentos fica (o terceiro, sem efeito no cálculo): mudá-la criaria a
+-- sobrecarga ambígua que o cabeçalho da 1245 descreve, e fn_billing_debitar_chamada e
+-- fn_billing_debitos_pendentes (as duas que a chamam) herdam a regra sem serem recriadas.
+-- Espelho em TypeScript: tokensDoCusto (lib/billing/tokens/franquia.ts).
+create or replace function public.fn_billing_debito_da_chamada(
+  p_ponderado bigint,
+  p_cost_cents numeric,
+  p_peso_proposito int default 100
+)
+returns bigint
+language sql
+immutable
+set search_path = pg_catalog, pg_temp
+as $$
+  select greatest(
+    coalesce(p_ponderado, 0),
+    case
+      when p_cost_cents is null or p_cost_cents <= 0 then 0
+      else ceil(p_cost_cents * public.fn_billing_tokens_da_franquia_por_usd()::numeric / 100)::bigint
+    end
+  )
+$$;
+
+comment on function public.fn_billing_debito_da_chamada(bigint, numeric, int) is
+  '1245/1251: débito da carteira de uma chamada da chave da instalação: o maior entre os tokens ponderados (o peso por propósito já aplicado) e ceil(cost_cents * fn_billing_tokens_da_franquia_por_usd() / 100). O custo conta inteiro, qualquer que seja o peso do propósito (p_peso_proposito fica na assinatura, sem efeito). Régua única de fn_billing_debitar_chamada e fn_billing_debitos_pendentes.';
+
+revoke execute on function public.fn_billing_debito_da_chamada(bigint, numeric, int) from public, anon, authenticated;
+grant execute on function public.fn_billing_debito_da_chamada(bigint, numeric, int) to service_role;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'agent_worker') then
+    execute 'revoke execute on function public.fn_billing_debito_da_chamada(bigint, numeric, int) from agent_worker';
+  end if;
+end
+$$;
+
+-- ---- dólar fora do alcance da organização no PostgREST (migration 1250, fork Hiperbold) ----
+-- Auditoria de 09/12/2026 (M1/P3): o cliente é cobrado em TOKENS e nunca vê dólar (decisão do
+-- dono). Pela anon key + JWT da sessão, `authenticated` lia direto pela REST, filtrado só pela RLS
+-- da organização, llm_calls.cost_cents, llm_calls.custo_estimado_cents e
+-- billing_token_consumo_diario.cost_cents_conhecido. Quem precisa do custo (painel da plataforma,
+-- funções security definer da carteira) lê pelo service role.
+--
+-- Revogar só a COLUNA não faz nada enquanto existe SELECT na tabela inteira (o default ACL do
+-- Supabase concede SELECT de tabela aos três papéis). Por isso: revoke de SELECT na tabela, e
+-- grant de SELECT coluna a coluna das demais, montado do catálogo — idempotente, e as colunas que
+-- existirem no banco do clone (inclusive acrescidas por apêndice anterior) seguem legíveis.
+-- INSERT/UPDATE/DELETE não mudam. anon não ganha coluna nenhuma (a RLS já não lhe devolvia linha).
+-- Coluna NOVA nessas tabelas nasce sem SELECT para authenticated: quem acrescentar coluna que a
+-- tela leia pelo cliente da sessão concede o SELECT dela no mesmo apêndice.
+do $$
+declare
+  v_tabela text;
+  v_ocultas text[];
+  v_colunas text;
+  v_lista_oculta text;
+begin
+  foreach v_tabela in array array['llm_calls', 'billing_token_consumo_diario'] loop
+    if to_regclass('public.' || v_tabela) is null then
+      continue;
+    end if;
+    v_ocultas := case v_tabela
+      when 'llm_calls' then array['cost_cents', 'custo_estimado_cents']
+      else array['cost_cents_conhecido']
+    end;
+    select string_agg(quote_ident(c.column_name), ', ' order by c.ordinal_position)
+      into v_colunas
+      from information_schema.columns c
+      where c.table_schema = 'public' and c.table_name = v_tabela
+        and c.column_name <> all (v_ocultas);
+    execute format('revoke select on table public.%I from anon, authenticated', v_tabela);
+    -- Grant de coluna antigo nas ocultas (de uma versão anterior deste bloco, ou manual) também sai.
+    select string_agg(quote_ident(x), ', ') into v_lista_oculta from unnest(v_ocultas) x
+      where exists (select 1 from information_schema.columns c
+                    where c.table_schema = 'public' and c.table_name = v_tabela and c.column_name = x);
+    if v_lista_oculta is not null then
+      execute format('revoke select (%s) on table public.%I from anon, authenticated', v_lista_oculta, v_tabela);
+    end if;
+    if v_colunas is not null then
+      execute format('grant select (%s) on table public.%I to authenticated', v_colunas, v_tabela);
+    end if;
+  end loop;
+end
+$$;
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --

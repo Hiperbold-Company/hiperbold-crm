@@ -161,7 +161,7 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
       <h1 className="text-2xl font-semibold tracking-tight">{t("Tags")}</h1>
       <p className="max-w-2xl text-sm text-muted-foreground">
         {t(
-          "As tags que os agentes, o Inbox e o funil usam nesta organização. Renomear ou juntar corrige também as regras de agente que escrevem a tag, na mesma operação.",
+          "As tags que os agentes, o Chat e o funil usam nesta organização. Renomear ou juntar corrige também as regras de agente que escrevem a tag, na mesma operação.",
         )}
       </p>
       <LinkDeAjudaDaTela />

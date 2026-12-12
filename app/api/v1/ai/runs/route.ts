@@ -96,7 +96,6 @@ interface LinhaDeExecucao {
   contact_id: string | null;
   input_tokens: number;
   output_tokens: number;
-  cost_cents: number | null;
   latency_ms: number | null;
   created_at: string;
 }
@@ -225,7 +224,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   let q = db
     .from("llm_calls")
     .select(
-      "id, purpose, provider, model, status, error_code, error_message, http_status, origem_da_escolha, agent_id, contact_id, input_tokens, output_tokens, cost_cents, latency_ms, created_at",
+      "id, purpose, provider, model, status, error_code, error_message, http_status, origem_da_escolha, agent_id, contact_id, input_tokens, output_tokens, latency_ms, created_at",
     )
     .eq("organization_id", org.orgId)
     .order("created_at", { ascending: false })

@@ -248,10 +248,14 @@ describe("onda 7 — Conversas, chave LIGADA: a ficha do protótipo", () => {
   it("identidade: avatar, nome, telefone e os dois botões na ordem do protótipo", async () => {
     montar(true);
     await carregado();
+    // Desde o #5472 a identidade (avatar, nome, telefone) mora no topo fixo e as
+    // ações ficam no cartão do módulo "Contato".
     const cartao = document.querySelector('[data-rd-chat="contato-cartao"]') as HTMLElement;
+    expect(cartao.closest('[data-rd-chat="ficha-fixo"]')).not.toBeNull();
     expect(cartao.querySelector('[data-rd-chat="contato-avatar"]')?.textContent).toBe(iniciaisDoNome("Clínica Bem Estar"));
     expect(cartao.textContent).toContain("Clínica Bem Estar");
-    const acoes = cartao.querySelector('[data-rd-chat="contato-acoes"]') as HTMLElement;
+    const acoes = document.querySelector('[data-rd-chat="contato-acoes"]') as HTMLElement;
+    expect(document.querySelectorAll('[data-rd-chat="contato-avatar"]')).toHaveLength(1);
     const rotulos = [...acoes.querySelectorAll("a, button")].map((el) => el.textContent?.trim());
     expect(rotulos.slice(0, 2)).toEqual(["Ver contato", "Marcar compromisso"]);
     // Patch 2.10.x: "Ver contato" abre a ficha num painel dentro do Chat, e o

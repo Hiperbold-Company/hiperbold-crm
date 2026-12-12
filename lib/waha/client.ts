@@ -9,6 +9,14 @@ import { z } from "zod";
 import { describeWahaServer, type WahaServerCapabilities } from "@/lib/channels/waha-server";
 
 import { logger } from "@/lib/logger";
+import {
+  aplicarProxyNaConfig,
+  proxyConfereNaConfig,
+  proxyParaConfigDoWaha,
+  ProxyRecusadoError,
+  recusaDoDestinoDoProxy,
+  type ProxyDeSaida,
+} from "@/lib/channels/proxy-de-saida";
 import { wahaPayloadSchema, type WahaPayload } from "@/lib/waha/envelope";
 import { classificarFalhaDeAlcance, explicarFalhaDeAlcance } from "@/lib/net/alcance";
 
@@ -112,6 +120,19 @@ export const ACERVO_DO_HISTORICO = {
 export interface OpcoesDeAcervo {
   /** Guarda (`true`) ou desliga (`false`) o acervo; ausente = não mexe. */
   guardarHistorico?: boolean;
+  /**
+   * Proxy de saída da sessão (#4916): `undefined` = não mexe (o corpo de
+   * `createSession` continua idêntico ao de antes do recurso), `null` = remove
+   * o proxy da config, objeto = aplica. Quem resolve número → empresa → nada é
+   * `resolverProxyDeSaida`, em `lib/channels/proxy-de-saida.ts`.
+   */
+  proxy?: ProxyDeSaida | null;
+  /**
+   * Aplica o proxy MESMO quando a comparação diz que ele já está igual. Só o
+   * PATCH do cartão usa: a senha não volta na leitura do WAHA, então trocar só
+   * a senha não seria detectado — e o operador confirmou a reconexão.
+   */
+  forcarProxy?: boolean;
 }
 
 /** O `store` que a sessão TEM hoje — `null` = a engine está no default (desligado). */
@@ -517,6 +538,16 @@ export class WahaClient {
     // Webhook por sessão: só quando a instalação tem URL pública (ver
     // lib/channels/webhook-da-sessao-waha.ts). Sem ele, o corpo é o de sempre.
     if (opcoes.webhook) config.webhooks = [entradaDoWebhookDaSessao(opcoes.webhook)];
+    // #4916: só entra quando a conexão TEM proxy (próprio ou herdado do padrão
+    // da empresa). Sem proxy, o corpo continua byte a byte o de sempre.
+    // O destino é conferido AQUI, onde o proxy entra na sessão, e não só em
+    // quem chama: o padrão da empresa e o `metadata` são graváveis por outros
+    // caminhos além da rota.
+    if (opcoes.proxy) {
+      const recusa = await recusaDoDestinoDoProxy(opcoes.proxy);
+      if (recusa) throw new ProxyRecusadoError(recusa);
+      config.proxy = proxyParaConfigDoWaha(opcoes.proxy);
+    }
     const res = await this.fetchComTeto(`${this.baseUrl}/api/sessions`, {
       method: "POST",
       headers: { "X-Api-Key": this.apiKey, "Content-Type": "application/json" },
@@ -547,7 +578,11 @@ export class WahaClient {
     // Mesma régua para o webhook por sessão: sessão que já existia (422) não
     // recebeu o `webhooks` do POST, então só a convergência o põe lá.
     const webhookFalta = !webhookEstaConferido(creation.session.config, opcoes.webhook);
-    if (!creation.created && (!filtersCurrent || acervoFalta || webhookFalta)) await this.convergirConfigDaSessao(name, opcoes);
+    // #4916: proxy trocado (ou removido) só vale na sessão existente pela
+    // convergência — `POST /api/sessions` não aplica config em sessão que já
+    // existe. `undefined` continua não tocando em nada.
+    const proxyFalta = opcoes.proxy !== undefined && !proxyConfereNaConfig(creation.session.config, opcoes.proxy);
+    if (!creation.created && (!filtersCurrent || acervoFalta || webhookFalta || proxyFalta)) await this.convergirConfigDaSessao(name, opcoes);
     return this.startExistingSession(name);
   }
 
@@ -626,6 +661,15 @@ export class WahaClient {
    * economia — trocar mensagem por byte é o negócio errado.
    */
   async convergirConfigDaSessao(name: string, opcoes: OpcoesDaSessao = {}): Promise<boolean> {
+    // Mesma conferência de `createSession`: este PUT é o outro lugar onde um
+    // proxy entra na sessão. Recusado, nada é reescrito.
+    if (opcoes.proxy) {
+      const recusa = await recusaDoDestinoDoProxy(opcoes.proxy);
+      if (recusa) {
+        logger.warn("[waha] proxy recusado na conferência do destino; a config da sessão fica como está", { recusa });
+        return false;
+      }
+    }
     const url = `${this.baseUrl}/api/sessions/${encodeURIComponent(name)}`;
     try {
       const atual = await this.fetchComTeto(url, { headers: { "X-Api-Key": this.apiKey } });
@@ -677,10 +721,15 @@ export class WahaClient {
       // quem desligou levaria um restart para reafirmar o default da engine.
       // O webhook por sessão entra na mesma régua: ausente nas opções = não toca
       // em `webhooks` (o spread abaixo preserva o que a sessão tem).
+      // O proxy (#4916) segue a mesma régua: só PUT quando ele difere do que a
+      // sessão tem — e `undefined` nunca é "difere", para a reconexão de quem
+      // não usa proxy continuar sem restart.
+      const proxyConferido = opcoes.proxy === undefined || (!opcoes.forcarProxy && proxyConfereNaConfig(sessao.config, opcoes.proxy));
       if (filtroConferido && acervoEstaConferido(sessao.config, guardarHistorico)
-        && webhookEstaConferido(sessao.config, opcoes.webhook)) return true;
+        && webhookEstaConferido(sessao.config, opcoes.webhook) && proxyConferido) return true;
       const config: Record<string, unknown> = { ...sessao.config, ignore: { ...CHAVES_DO_FILTRO_FIXAS, groups: groupsAtual } };
       aplicarAcervoNaConfig(config, guardarHistorico);
+      if (opcoes.proxy !== undefined) aplicarProxyNaConfig(config, opcoes.proxy);
       // Com o webhook da sessão, a entrada do CRM é SEMPRE reaplicada com a chave
       // do banco (o GET pode trazê-la mascarada). Sem ele, o spread acima reenvia
       // `webhooks` como veio — se o WAHA mascarar a chave no GET, a máscara vira

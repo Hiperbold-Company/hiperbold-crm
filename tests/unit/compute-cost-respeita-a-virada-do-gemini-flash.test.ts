@@ -106,8 +106,10 @@ describe("computeCost — Gemini 3.6/3.7/3.8 Flash respeita a virada do costCent
     expect(await centavos(model, { completionTokens: 1_000_000 }, VIRADA_2027)).toBeCloseTo(750, 6);
   });
 
+  // `google/gemini-3.8-flash` (com prefixo) é o preço da OpenRouter, sem virada: chave da instalação
+  // (lib/agent-engine/edge/llm/pricing.ts). O corte com prefixo é provado no 3.6 e no 3.7.
   it("o prefixo provider/ e o sufixo de data acompanham o mesmo corte", async () => {
-    expect(await centavos("google/gemini-3.8-flash", { promptTokens: 1_000_000 }, ANTES_DA_VIRADA)).toBeCloseTo(
+    expect(await centavos("google/gemini-3.7-flash", { promptTokens: 1_000_000 }, ANTES_DA_VIRADA)).toBeCloseTo(
       75,
       6,
     );
@@ -116,7 +118,7 @@ describe("computeCost — Gemini 3.6/3.7/3.8 Flash respeita a virada do costCent
       6,
     );
     expect(
-      await centavos("google/gemini-3.8-flash-20270101", { promptTokens: 1_000_000 }, ANTES_DA_VIRADA),
+      await centavos("google/gemini-3.6-flash-20270101", { promptTokens: 1_000_000 }, ANTES_DA_VIRADA),
     ).toBeCloseTo(75, 6);
     expect(await centavos("gemini-3.7-flash-20261231", { completionTokens: 1_000_000 }, VIRADA_2027)).toBeCloseTo(
       750,

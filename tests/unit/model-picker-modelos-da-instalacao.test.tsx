@@ -60,8 +60,36 @@ describe("sem chave própria (restrito ao plano)", () => {
     montar({ value: "openai/gpt-6-luna", restritoAoPlano: true });
     await abrir();
     const opcoes = await screen.findAllByRole("option");
-    expect(opcoes.map((o) => o.textContent)).toEqual(["Luna (OpenAI) · default"]);
+    // O texto da opção é o nome e, depois, os selos ("Recomendado" e a faixa de custo).
+    expect(opcoes.map((o) => o.textContent)).toEqual(["Luna (OpenAI) · defaultRecomendadoCusto baixo"]);
     expect(screen.queryByText("Claude Opus 5")).toBeNull();
+  });
+
+  it("cada liberado mostra o selo da faixa de custo, sem dólar; o Luna também o Recomendado", async () => {
+    getMock.mockResolvedValue({
+      data: {
+        models: CATALOGO,
+        modelos_da_instalacao: ["openai/gpt-6-luna", "openai/gpt-6.1-terra", "anthropic/claude-opus-5.5", "google/gemini-x"],
+      },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ModelPicker provider="openrouter" onChange={vi.fn()} id="model" value="openai/gpt-6-luna" restritoAoPlano />
+      </QueryClientProvider>,
+    );
+    // Luna escolhido: o rótulo do campo ganha o Recomendado, e o gatilho mostra a faixa.
+    expect(await screen.findByTestId("selo-recomendado")).toHaveProperty("textContent", "Recomendado");
+    await abrir();
+    const opcoes = await screen.findAllByRole("option");
+    const selos = opcoes.map((o) => o.querySelector('[data-testid="selo-de-custo"]')?.getAttribute("data-faixa") ?? null);
+    expect(selos).toEqual(["baixo", "medio", "muito_alto", null]);
+    expect(opcoes[1]!.textContent).toBe("GPT 6.1 TerraCusto médio");
+    expect(opcoes[2]!.textContent).toBe("Claude 5.5 OpusCusto muito alto");
+    // Fora do mapa: sem selo. E em lugar nenhum aparece dólar nem peso.
+    expect(opcoes[3]!.textContent).toBe("Gemini X");
+    expect(document.body.textContent).not.toMatch(/\$|US\$|\d+x\b/);
+    expect(screen.queryAllByTestId("preco-do-modelo")).toHaveLength(0);
   });
 
   it("agente novo (vazio) já vem com o padrão liberado escolhido", async () => {

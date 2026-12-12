@@ -29,11 +29,13 @@ import { ConversationList } from "./ConversationList";
 import { BarraDeAcoesEmLote } from "./BarraDeAcoesEmLote";
 import { InboxFilters, type InboxFiltersValue, type InboxTab } from "./InboxFilters";
 import { ChatThread } from "./ChatThread";
-import { Composer, type ComposerHandle } from "./Composer";
+import { Composer, type ComposerHandle, type RascunhoDoComposer } from "./Composer";
 import { ConversationHeader } from "./ConversationHeader";
 import { BotaoIniciarConversa } from "./PainelIniciarConversa";
 import { RetentionNotice } from "./RetentionNotice";
 import { CRMSidePanel } from "./CRMSidePanel";
+import { ColunaDaInbox } from "./ColunaDaInbox";
+import { gradeDoDesktop, LARGURA_DO_TRILHO_DO_PAINEL } from "@/lib/inbox/hierarquia-da-inbox";
 import type { ModuloDaLateral } from "@/lib/inbox/modulos-da-lateral";
 import type { Message as ConversationMensagem } from "@/lib/types/messaging";
 import { InboxKeyboardShortcuts } from "./InboxKeyboardShortcuts";
@@ -264,7 +266,6 @@ function armazenamentoDoNavegador(): Storage | null {
  * da esquerda (`Sidebar`, o trilho de `w-16`), só que em 44px: aqui não há
  * rótulo nem contador, só o controle.
  */
-const LARGURA_DO_TRILHO_DO_PAINEL = "2.75rem";
 
 interface InboxLayoutProps {
   initialSelectedId?: string | null;
@@ -449,14 +450,41 @@ export function InboxLayout({
   const [rascunhoVivo, setRascunhoVivo] = useState(rascunho);
   if (rascunhoVivo && selectedId !== rascunhoVivo.conversationId) setRascunhoVivo(null);
 
+  /**
+   * O RASCUNHO É DA CONVERSA, EM TODA TROCA (#5588), como no WhatsApp: o que foi
+   * digitado fica guardado onde foi digitado, e o campo da próxima abre com o
+   * rascunho dela (ou vazio). Sem isto o MESMO editor seguia montado e o texto
+   * escrito para um contato ficava pronto para sair para o seguinte.
+   * `dono` evita guardar duas vezes a mesma troca (clique e histórico do navegador).
+   */
+  const rascunhosPorConversa = useRef(new Map<string, RascunhoDoComposer>());
+  const donoDoRascunho = useRef<string | null>(selectedId);
+  const [restaurado, setRestaurado] = useState<{ id: string; rascunho: RascunhoDoComposer } | null>(null);
+  const trocarRascunho = useCallback((proxima: string | null) => {
+    const atual = donoDoRascunho.current;
+    if (proxima === atual) return;
+    const rascunho = composerRef.current?.guardarRascunho?.();
+    if (
+      atual && rascunho &&
+      (rascunho.texto || rascunho.arquivos.length || rascunho.modo === "note" || rascunho.sugestaoUsada)
+    ) {
+      rascunhosPorConversa.current.set(atual, rascunho);
+    }
+    donoDoRascunho.current = proxima;
+    const guardado = proxima ? rascunhosPorConversa.current.get(proxima) : undefined;
+    // O editor passa a ser dono do rascunho restaurado.
+    if (proxima) rascunhosPorConversa.current.delete(proxima);
+    setRestaurado(proxima && guardado ? { id: proxima, rascunho: guardado } : null);
+  }, []);
   useEffect(() => {
     if (ultimoIdNaUrl.current === idNaUrl) return;
     ultimoIdNaUrl.current = idNaUrl;
+    trocarRascunho(idNaUrl);
     // O histórico do navegador também troca a conversa, sem carregar a página inteira.
     setSelectedId(idNaUrl);
     setRespondendo(null);
     setEncaminhando(null);
-  }, [idNaUrl]);
+  }, [idNaUrl, trocarRascunho]);
 
   /**
    * A ORG tem automático de pé? Sobe para cá porque agora é a ABA que precisa —
@@ -647,6 +675,17 @@ export function InboxLayout({
     // O mesmo vale para o encaminhamento: o destino não pode sobreviver à
     // troca de conversa.
     setEncaminhando(null);
+    // ─── ABRIR JÁ NO TRECHO ENCONTRADO (#1355) ────────────────────────────
+    //
+    // Quando a linha veio de um casamento no TEXTO de uma mensagem, o fio abre
+    // com a busca do #1793 no mesmo termo: ela destaca as ocorrências e rola até
+    // a primeira. É o mais perto de "abrir na mensagem" que o fio suporta sem
+    // paginar em torno de uma mensagem — ele só conhece as páginas carregadas —,
+    // e o termo continua valendo quando as antigas forem carregadas.
+    if (id && filters.search) {
+      const daBusca = conversasDaLista.find((c) => c.id === id)?.busca_em_mensagem;
+      if (daBusca) setBusca({ conversaId: id, termo: filters.search });
+    }
     // ?id= é o formato já usado pelos atalhos do CRM. A History API mantém a
     // seleção instantânea sem pedir um novo Server Component a cada clique.
     const params = new URLSearchParams(searchParams.toString());
@@ -657,9 +696,10 @@ export function InboxLayout({
     const query = params.toString();
     // Voltar pela história deixa a troca para o `popstate` (efeito de `idNaUrl`).
     if (navegarNoInbox(query ? `${pathname}?${query}` : pathname, selectedId, id) === "trocou") {
+      trocarRascunho(id);
       setSelectedId(id);
     }
-  }, [selectedId, searchParams, pathname]);
+  }, [selectedId, searchParams, pathname, conversasDaLista, filters.search, trocarRascunho]);
   // "Marcar como não lida" na conversa aberta: marca E volta para a lista. Com a
   // conversa em foco, a leitura automática (1,5s) a zeraria de novo; trocar a
   // seleção desarma esse timer (ver `useMarkAsRead`).
@@ -670,6 +710,15 @@ export function InboxLayout({
     handleSelect(null);
   }, [selectedId, marcarNaoLida, handleSelect]);
   const handleVisibleChange = useCallback((ids: string[]) => setVisibleIds(ids), []);
+  const marcarLeitura = useCallback(
+    (id: string, naoLida: boolean) => {
+      // A conversa aberta é marcada como lida sozinha (`useMarkAsRead`): sem
+      // fechá-la, o "não lida" duraria um segundo e meio.
+      if (naoLida && id === selectedId) handleSelect(null);
+      lote.mutate({ ids: [id], action: naoLida ? "mark-unread" : "mark-read" });
+    },
+    [lote, selectedId, handleSelect],
+  );
   const handleFocusReply = useCallback(() => composerRef.current?.focus(), []);
   const handleClaim = useCallback(() => {
     if (!selectedConversation) return;
@@ -832,14 +881,14 @@ export function InboxLayout({
   const estiloDaGrade: CSSProperties | undefined =
     faixa && larguras
       ? {
-          gridTemplateColumns: painelRecolhido && faixa.temFicha
-            ? // Recolhido: a ficha sai da conta e o trilho do painel entra no
-              // lugar dela. A largura AJUSTADA da ficha não se perde — ela volta
-              // inteira quando o painel reabre.
-              `${larguras.lista}px minmax(0,1fr) ${LARGURA_DO_TRILHO_DO_PAINEL}`
-            : faixa.temFicha
-              ? `${larguras.lista}px minmax(0,1fr) ${larguras.ficha}px`
-              : `${larguras.lista}px minmax(0,1fr)`,
+          // A regra das trilhas mora em `hierarquia-da-inbox.ts` (#5472) e devolve
+          // o MESMO que o fork já montava (as divisórias medem por ela): recolhido,
+          // a ficha sai da conta e o trilho do painel entra no lugar; a largura
+          // AJUSTADA da ficha volta inteira quando o painel reabre.
+          gridTemplateColumns: gradeDoDesktop(larguras, {
+            temFicha: faixa.temFicha,
+            painelRecolhido,
+          }),
         }
       : undefined;
 
@@ -1006,8 +1055,10 @@ export function InboxLayout({
         classe condicional é resolvida pelo CSS, na primeira pintura, e some no
         `md` — onde as duas colunas cabem juntas e a regra não se aplica.
       */}
-      <div
+      <ColunaDaInbox
         ref={listaRef}
+        coluna="lista"
+        semTom={Boolean(rd("lista"))}
         data-rd-chat={rd("lista")}
         className={cn(
           /* A reserva do botão flutuante "Nova conversa" (#5465) mora DENTRO
@@ -1048,6 +1099,15 @@ export function InboxLayout({
             onLimparFiltros={limparFiltrosAuxiliares}
             selecionados={selecao.selecionados}
             onAlternarSelecao={podeAgirEmLote ? selecao.alternar : undefined}
+            // Toque longo no cartão (#5589): entra no modo seleção já marcando a
+            // conversa tocada. Não desmarca ao repetir o gesto — é porta de ENTRADA.
+            onToqueLongoSelecao={
+              podeAgirEmLote
+                ? (id) => {
+                    if (!selecao.selecionados.has(id)) selecao.alternar(id);
+                  }
+                : undefined
+            }
             onSelecionarTodosVisiveis={
               podeAgirEmLote
                 ? () =>
@@ -1057,9 +1117,10 @@ export function InboxLayout({
                 : undefined
             }
             podeMarcarExemplo={podeMarcarExemplo}
+            onMarcarLeitura={podeAgirEmLote ? marcarLeitura : undefined}
           />
         </div>
-      </div>
+      </ColunaDaInbox>
 
       {/*
         AS DUAS COLUNAS DECIDEM PELO MESMO DADO — `selectedId`, não o objeto.
@@ -1073,8 +1134,10 @@ export function InboxLayout({
         escondido — deixando o dono numa tela vazia, sem sequer o botão de
         voltar, porque ele morava dentro do ramo da conversa carregada.
       */}
-      <div
+      <ColunaDaInbox
         ref={conversaRef}
+        coluna="conversa"
+        semTom={Boolean(rd("conversa"))}
         data-teclado-aberto={tecladoAberto ? "" : undefined}
         data-rd-chat={rd("conversa")}
         className={cn(
@@ -1219,7 +1282,7 @@ export function InboxLayout({
               // Trocar a chave quando o rascunho sai REMONTA o composer: o texto
               // nasce de `useState(initialDraft)`, e só a prop mudar não o limparia.
               // Sem rascunho a chave é fixa e a troca de conversa segue como antes.
-              key={rascunhoVivo ? `rascunho:${rascunhoVivo.conversationId}` : "composer"}
+              key={rascunhoVivo ? `rascunho:${rascunhoVivo.conversationId}` : `composer:${selectedConversation.id}`}
               ref={composerRef}
               conversationId={selectedConversation.id}
               blockedReason={supportReadonly ? "Acompanhamento somente leitura" : blockedReason}
@@ -1253,6 +1316,7 @@ export function InboxLayout({
               // O aviso é DA conversa da URL: trocar de conversa dentro da inbox
               // não pode deixar um texto sugerido no campo de outra pessoa.
               rascunho={rascunhoVivo}
+              rascunhoGuardado={restaurado?.id === selectedConversation.id ? restaurado.rascunho : null}
               provider={selectedConversation.channel_sessions?.provider ?? null}
               // Mensagem agendada (migration 1017): a janela de 24h medida no
               // horário escolhido, e se o bloqueio de agora é SÓ dela.
@@ -1278,9 +1342,13 @@ export function InboxLayout({
             <p className="text-xs text-text-muted">{t("Ou navegue com J e K")}</p>
           </div>
         )}
-      </div>
+      </ColunaDaInbox>
 
-      <div className="hidden h-full min-h-0 min-w-0 xl:block">
+      <ColunaDaInbox
+        coluna="ficha"
+        semTom={Boolean(rd("lista"))}
+        className="hidden min-w-0 xl:block"
+      >
         <CRMSidePanel
           conversation={selectedConversation}
           bloqueio={bloqueio}
@@ -1288,7 +1356,7 @@ export function InboxLayout({
           onAlternarRecolhido={alternarPainelDoContato}
           modulosIniciais={modulosDaLateral}
         />
-      </div>
+      </ColunaDaInbox>
 
       {/*
         AS DUAS DIVISÓRIAS (#2579) — só a partir do `md`, quando as colunas

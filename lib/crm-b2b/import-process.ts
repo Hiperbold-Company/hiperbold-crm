@@ -14,6 +14,7 @@ import { applyMapping, type MappingField, type SheetMatrix } from "@/lib/crm-b2b
 import { normalizePhoneBR } from "@/lib/webhooks/inbound";
 import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
 import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
+import { tagDeContatoNovoDaOrg } from "@/lib/schemas/settings";
 
 type SB = SupabaseClient;
 
@@ -52,6 +53,16 @@ export async function processCompaniesPeopleImport(
     })
     .eq("id", batchId)
     .eq("organization_id", organizationId);
+
+  // A31: a etiqueta de contato novo da empresa (Configurações › Tags), lida UMA vez
+  // por lote. O contato que a linha CRIA já nasce com ela, como em `fn_upsert_wa_contact`.
+  // Desligada ou ilegível = `null`, o comportamento de antes.
+  const { data: organizacao } = await supabase
+    .from("organizations")
+    .select("settings")
+    .eq("id", organizationId)
+    .maybeSingle();
+  const tagDeContatoNovo = tagDeContatoNovoDaOrg((organizacao as { settings?: unknown } | null)?.settings);
 
   const companyByKey = new Map<CompanyCacheKey, string>();
   const personByKey = new Map<PersonCacheKey, string>();
@@ -100,6 +111,7 @@ export async function processCompaniesPeopleImport(
         companyByKey,
         personByKey,
         companiesToEnrich,
+        tagDeContatoNovo,
       });
 
       await supabase
@@ -178,6 +190,8 @@ async function processOneRow(
     companyByKey: Map<string, string>;
     personByKey: Map<string, string>;
     companiesToEnrich: Set<string>;
+    /** A31: a etiqueta que o contato CRIADO recebe no INSERT (`null` = opção desligada). */
+    tagDeContatoNovo: string | null;
   },
 ): Promise<{
   status: "success" | "conflict" | "failed";
@@ -395,6 +409,7 @@ async function processOneRow(
           source: "import_csv",
           source_metadata: { import_batch_id: ctx.batchId },
           created_by_user_id: userId,
+          ...(ctx.tagDeContatoNovo ? { tags: [ctx.tagDeContatoNovo] } : {}),
         })
         .select("id")
         .single();

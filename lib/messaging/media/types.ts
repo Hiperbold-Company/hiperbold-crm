@@ -6,6 +6,15 @@
 
 export const MAX_MEDIA_BYTES = 52_428_800; // 50MB — espelha file_size_limit do bucket
 
+/**
+ * O teto de VÍDEO que o WhatsApp entrega: 16 MB (oficial #5326).
+ *
+ * É o número de quem recebe, não o teto do bucket: acima dele o envio falha no
+ * provider. Mora ao lado de `MAX_MEDIA_BYTES` porque é a mesma família — o teto
+ * de mídia do canal. O material da empresa (Arquivos para enviar) lê daqui.
+ */
+export const MAX_VIDEO_BYTES = 16 * 1024 * 1024;
+
 export interface FetchedMedia {
   buffer: Buffer;
   mime: string;

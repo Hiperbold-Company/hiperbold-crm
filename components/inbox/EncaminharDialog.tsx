@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { useT } from "@/hooks/i18n/useT";
 import type { ConversationWithContact } from "@/hooks/inbox/useConversationsRealtime";
 import { rotuloDoContato } from "@/lib/contacts/rotulo-do-contato";
+import { phoneForDisplay } from "@/lib/channels/phone-variants";
+import { filtrarDestinos } from "@/lib/inbox/filtrar-destinos";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,6 +16,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+
+/** Contato sem nome já aparece pelo número: repeti-lo na linha de baixo é ruído. */
+function rotuloJaEOTelefone(rotulo: string, telefone: string): boolean {
+  const digitos = telefone.replace(/\D/g, "");
+  return digitos.length > 0 && rotulo.replace(/\D/g, "").endsWith(digitos.slice(-8));
+}
 
 interface Props {
   open: boolean;
@@ -49,8 +57,7 @@ export function EncaminharDialog({
   const [busca, setBusca] = useState("");
 
   const destinos = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    return conversas
+    const todos = conversas
       .filter((c) => c.id !== conversationIdAtual)
       .map((c) => ({
         id: c.id,
@@ -58,8 +65,10 @@ export function EncaminharDialog({
         // depois telefone, depois "Sem nome". É a MESMA régua da lista; uma
         // cadeia montada à mão aqui viraria a sétima cópia.
         rotulo: rotuloDoContato(c.contacts, t),
-      }))
-      .filter((c) => (termo ? c.rotulo.toLowerCase().includes(termo) : true));
+        telefone: c.contacts?.phone_number,
+      }));
+    // A busca ignora caixa E acento (#4072): `joao` acha "João".
+    return filtrarDestinos(todos, busca);
   }, [conversas, conversationIdAtual, busca, t]);
 
   return (
@@ -79,7 +88,7 @@ export function EncaminharDialog({
 
         <Input
           aria-label={t("Buscar conversa")}
-          placeholder={t("Buscar conversa")}
+          placeholder={t("Buscar por nome ou telefone")}
           value={busca}
           onChange={(evento) => setBusca(evento.target.value)}
         />
@@ -97,9 +106,14 @@ export function EncaminharDialog({
                 variant="ghost"
                 disabled={enviando}
                 onClick={() => onEscolher(destino.id)}
-                className="w-full justify-start truncate font-normal"
+                className="h-auto w-full flex-col items-start justify-start gap-0 py-1.5 font-normal"
               >
-                {destino.rotulo}
+                <span className="w-full truncate text-left">{destino.rotulo}</span>
+                {destino.telefone && !rotuloJaEOTelefone(destino.rotulo, destino.telefone) && (
+                  <span className="w-full truncate text-left text-xs text-muted-foreground">
+                    {phoneForDisplay(destino.telefone)}
+                  </span>
+                )}
               </Button>
             ))
           )}

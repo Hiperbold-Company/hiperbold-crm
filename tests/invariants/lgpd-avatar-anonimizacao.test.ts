@@ -113,11 +113,14 @@ afterAll(async () => {
 });
 
 describe("foto de perfil sob anonimização LGPD", () => {
-  it("a RPC de cascata NÃO apaga o caminho do avatar — é o que permite enfileirar antes dela", async () => {
-    // Se alguém acrescentar `avatar_storage_path = null` ao UPDATE da RPC sem
-    // enfileirar o arquivo junto, este teste fica vermelho. Esse é exatamente o
-    // cenário do arquivo órfão: o contato vira anônimo e o rosto fica no bucket
-    // sem ninguém sabendo o caminho para removê-lo.
+  it("a RPC sozinha (o botão da ficha) zera o ponteiro E enfileira o arquivo na mesma transação", async () => {
+    // Até a 1238 a RPC não tocava na foto, e este caso provava isso: o app
+    // enfileirava antes dela. O botão "Anonimizar" da ficha não enfileirava, e
+    // o rosto ficava no bucket. A 1238 pôs o gatilho
+    // `trg_contato_anonimizado_esquece_a_foto`: toda anonimização zera o ponteiro
+    // E põe o caminho na fila, juntos. O que este caso guarda é o mesmo de antes
+    // — nunca ponteiro zerado sem o arquivo na fila (o arquivo órfão) —, agora
+    // pelo caminho que não passa pelo app.
     const id = "afa00000-0000-4000-8000-00000000000a";
     const caminho = await criarContatoComFoto(id, "+5511900000001");
 
@@ -128,7 +131,16 @@ describe("foto de perfil sob anonimização LGPD", () => {
       [id],
     );
     expect(rows[0]?.is_anonymized).toBe(true);
-    expect(rows[0]?.avatar_storage_path).toBe(caminho);
+    expect(rows[0]?.avatar_storage_path).toBeNull();
+
+    const { rows: fila } = await pool.query<{ organization_id: string; status: string }>(
+      `select organization_id, status from storage_redaction_queue
+        where bucket = 'whatsapp-media' and object_path = $1`,
+      [caminho],
+    );
+    expect(fila).toHaveLength(1);
+    expect(fila[0]?.organization_id).toBe(ORG);
+    expect(fila[0]?.status).toBe("pending");
   });
 
   it("depois de anonimizado o contato sai do escopo do cron — o rosto não é rebaixado", async () => {
