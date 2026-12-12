@@ -29,6 +29,7 @@ import { ProxyDoNumero } from "./ProxyDoNumero";
 import { ProxyPadraoDaEmpresa } from "./ProxyPadraoDaEmpresa";
 import { ChannelHistorico } from "./ChannelHistorico";
 import { ChannelAiAccess } from "./ChannelAiAccess";
+import { ChannelCriaNegocio } from "./ChannelCriaNegocio";
 import { ParaIntegrar } from "./ParaIntegrar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -600,6 +601,7 @@ export function ConnectionsClient({ wahaConfigured }: { wahaConfigured: boolean 
                     : t("Ainda não verificado")}
                 </p>
                 <ChannelAiAccess channelId={c.id} />
+                <ChannelCriaNegocio channelId={c.id} />
                 {dependeDoTransporte(c) && <ChannelAcervo channelId={c.id} />}
                 {dependeDoTransporte(c) && <ProxyDoNumero channelId={c.id} status={c.status} />}
                 {dependeDoTransporte(c) && <ChannelHistorico channelId={c.id} />}

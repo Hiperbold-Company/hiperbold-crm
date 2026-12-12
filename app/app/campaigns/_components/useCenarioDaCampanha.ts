@@ -29,7 +29,9 @@ export function useCenarioDaCampanha(campos: CamposDaCampanha) {
       ? (doCanal.data.modelos.find((m) => m.name === modelo.name && m.language === modelo.language) ?? null)
       : null;
   const modeloPronto =
-    modelo !== null && modeloEscolhido !== null && variaveisIncompletas(modeloEscolhido, modelo.variables).length === 0;
+    modelo !== null && modeloEscolhido !== null && variaveisIncompletas(modeloEscolhido, modelo.variables, {
+      comImagemDaCampanha: campos.imagem !== null || campos.arquivoDaImagem !== null,
+    }).length === 0;
   // No oficial a imagem é o cabeçalho do modelo: só com modelo de cabeçalho de imagem.
   const modeloComImagem = modeloEscolhido !== null && modeloTemCabecalhoDeImagem(modeloEscolhido);
   const podeTerImagem = !ehOficial || modeloComImagem;

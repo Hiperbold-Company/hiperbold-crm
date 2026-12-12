@@ -19,7 +19,7 @@ import { descartarSessaoQueNuncaPareou } from "@/lib/channels/descartar-sem-pare
 import { sincronizarSaudeDaConexao } from "@/lib/channels/health";
 import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
 import { gravarReacaoDeMensagem } from "@/lib/channels/reacao";
-import { aplicarEfeitosPosEntrada } from "@/lib/channels/pos-entrada";
+import { aplicarEfeitosPosEntrada, conexaoCriaNegocio } from "@/lib/channels/pos-entrada";
 import { ORIGEM_DO_WHATSAPP_OPERADOR } from "@/lib/channels/origem-do-negocio";
 import { garantirLeadDaConversa } from "@/lib/leads/nascimento-do-lead";
 import {
@@ -1481,6 +1481,17 @@ async function nascerLeadDaConversaPeloCelular(
   conversationId: string,
 ): Promise<void> {
   try {
+    // A mesma chave da pós-entrada: conexão que não capta não abre card nem
+    // quando a conversa começa pelo celular do atendente.
+    if (!(await conexaoCriaNegocio(admin, session.organization_id, session.id))) {
+      logger.info("waha.ingest: lead nao criado a partir do celular", {
+        organization_id: session.organization_id,
+        conversation_id: conversationId,
+        contact_id: contactId,
+        motivo: "conexao_sem_negocio",
+      });
+      return;
+    }
     const { data: qualquerLead, error: erroDoHistorico } = await admin
       .from("crm_leads")
       .select("id")

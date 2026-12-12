@@ -27,11 +27,20 @@
  * `metaWabaDoNumero` lê `meta_waba_id` da linha da conexão, com o
  * `organization_id` no filtro. Sem isso, o id da conta viria de qualquer lugar —
  * corpo do pedido, ambiente — e uma organização alcançaria o modelo de outra.
+ *
+ * ─── A imagem do cabeçalho vira handle antes de sair ───────────────────────
+ *
+ * A tela manda o link assinado do NOSSO storage em `header_handle`, e a Meta
+ * não aceita link ali: quer o handle da Resumable Upload API. O gancho
+ * `prepararComponentes` lê o arquivo do bucket e o sobe com o token desta
+ * sessão (`./cabecalho-para-handle.ts`).
  */
+import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { operacoesDeModelos, type CredencialDosModelos } from "../templates-graph";
 import type { ChannelTenantScope } from "../types";
+import { prepararCabecalhoParaMeta, type ArquivoDoCabecalho } from "./cabecalho-para-handle";
 import { resolveMetaCreds } from "./credentials";
 import { graphBaseUrl } from "./graph-base";
 import { metaWabaDoNumero } from "./session";
@@ -62,10 +71,43 @@ async function credencial(escopo: Escopo): Promise<CredencialDosModelos> {
   return { wabaId, token: c.token };
 }
 
+/**
+ * Lê a imagem do cabeçalho do bucket privado, pelo caminho que
+ * `caminhoNoNossoStorage` já validou (mesma organização, pasta de modelos).
+ */
+async function baixarDoBucket(caminho: string): Promise<ArquivoDoCabecalho> {
+  const { data, error } = await createAdminClient().storage.from("whatsapp-media").download(caminho);
+  if (error || !data) {
+    throw new Error(
+      "meta_modelo_imagem_recusada: a imagem do cabeçalho não foi encontrada no armazenamento. Envie a imagem de novo.",
+    );
+  }
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  const porExtensao = /\.png$/i.test(caminho) ? "image/png" : /\.jpe?g$/i.test(caminho) ? "image/jpeg" : "";
+  return { bytes, tipo: data.type || porExtensao };
+}
+
+async function prepararComponentes(
+  c: CredencialDosModelos,
+  escopo: Escopo,
+  components: unknown[],
+): Promise<unknown[]> {
+  return prepararCabecalhoParaMeta({
+    components,
+    organizationId: escopo.organizationId,
+    token: c.token,
+    base: graphBaseUrl(),
+    // A MESMA origem com que o cliente admin assina os links (`lib/supabase/admin.ts`).
+    supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
+    baixar: baixarDoBucket,
+  });
+}
+
 export const metaCloudTemplateOps = operacoesDeModelos({
   // A base da Graph DESTA instalação, com a versão — o mesmo `graphBaseUrl()` que
   // `send`, `checkHealth` e o sync de modelos usam (#817).
   base: () => graphBaseUrl(),
   credencial,
   rotulo: "meta_template",
+  prepararComponentes,
 });

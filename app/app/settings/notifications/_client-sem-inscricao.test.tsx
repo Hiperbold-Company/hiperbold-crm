@@ -35,6 +35,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NotificationPrefsClient as NotificationPrefsClientType } from "./_client";
+import { pushPorCategoriaPadrao } from "@/lib/notifications/push-por-categoria";
 
 // O assunto aqui é a inscrição, não a tradução: `t()` devolve a chave, que é o
 // texto em português — é o que a tela mostra para quem usa o produto em pt-BR.
@@ -48,7 +49,13 @@ vi.mock("@/hooks/notifications/useNotificationPermission", () => ({
   }),
 }));
 
-const CHAVE = "notify.prefs.v1";
+// A server action (Supabase Auth) não é o assunto aqui: só a coluna Push a chama.
+vi.mock("@/app/actions/settings/updatePushCategoryPrefs", () => ({
+  updatePushCategoryPrefs: vi.fn(async (p: unknown) => ({ ok: true, preferencia: p })),
+}));
+
+/** O aparelho começa desligado: `alerts.enabled = "0"`. */
+const APARELHO_DESLIGADO = ["alerts.enabled", "0"] as const;
 
 const fetchFalso = vi.fn(async (..._args: unknown[]) => new Response(null, { status: 200 }));
 
@@ -98,20 +105,20 @@ function montar(): HTMLDivElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   act(() => {
-    createRoot(container).render(<NotificationPrefsClient />);
+    createRoot(container).render(<NotificationPrefsClient pushInicial={pushPorCategoriaPadrao()} />);
   });
   return container;
 }
 
 async function ligarOPush(container: HTMLElement): Promise<void> {
-  const botao = container.querySelector('[aria-label="Nova mensagem via push"]') as HTMLElement;
+  const botao = container.querySelector('[aria-label="Receber avisos neste navegador"]') as HTMLElement;
   await act(async () => {
     botao.click();
   });
 }
 
 function interruptorDoPush(container: HTMLElement): Element | null {
-  return container.querySelector('[aria-label="Nova mensagem via push"]');
+  return container.querySelector('[aria-label="Receber avisos neste navegador"]');
 }
 
 describe("sem inscrição, a tela diz a causa sem tirar o aviso com a aba aberta (issues #3164 e #3157)", () => {
@@ -119,7 +126,7 @@ describe("sem inscrição, a tela diz a causa sem tirar o aviso com a aba aberta
     // `register` resolve SEM `pushManager`: é o navegador que não registra o
     // service worker — o primeiro caminho que a issue nomeia.
     comServiceWorker({});
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    window.localStorage.setItem(...APARELHO_DESLIGADO);
     const container = montar();
 
     await ligarOPush(container);
@@ -144,7 +151,7 @@ describe("sem inscrição, a tela diz a causa sem tirar o aviso com a aba aberta
   // junto ia o aviso com a aba aberta, que funciona sem VAPID (#3157).
   it("instalação sem o par VAPID: o interruptor continua ligado e o cliente não repete o cartão da página", async () => {
     comServiceWorker(inscricaoValida());
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    window.localStorage.setItem(...APARELHO_DESLIGADO);
     const container = montar();
 
     await ligarOPush(container);
@@ -169,7 +176,7 @@ describe("sem inscrição, a tela diz a causa sem tirar o aviso com a aba aberta
         status: 200,
       });
     });
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    window.localStorage.setItem(...APARELHO_DESLIGADO);
     const container = montar();
 
     await ligarOPush(container);
@@ -193,7 +200,7 @@ describe("sem inscrição, a tela diz a causa sem tirar o aviso com a aba aberta
         status: 200,
       });
     });
-    window.localStorage.setItem(CHAVE, JSON.stringify({ message: { in_app: true, push: false } }));
+    window.localStorage.setItem(...APARELHO_DESLIGADO);
     const container = montar();
 
     await ligarOPush(container);

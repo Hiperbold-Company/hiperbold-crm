@@ -49,7 +49,7 @@ import { deriveTemplateContract, describeAddress } from "@/lib/channels/meta/tem
 import { slotKey } from "@/lib/channels/meta/build-components";
 import { syncTemplates } from "@/lib/channels/meta/template-sync";
 import { mesclarValoresSalvos } from "@/lib/channels/meta/valores-salvos";
-import { erroDePermissaoDeGestao } from "@/lib/channels/templates-graph";
+import { ErroDeModelosDaGraph, erroDePermissaoDeGestao } from "@/lib/channels/templates-graph";
 import { problemasDoModelo, textoDoProblema } from "@/lib/channels/limites-do-modelo";
 import { lerConteudo } from "@/lib/channels/template-conteudo";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -524,8 +524,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         { requestId },
       );
     }
-    // A falha da Graph API vira mensagem legível na tela, não 500 mudo — o
-    // operador precisa saber se é token vencido, WABA errada ou rede.
+    // Link de imagem do cabeçalho que não é do nosso storage (desta organização)
+    // nem do CDN da Meta: o servidor não busca URL qualquer vinda do corpo.
+    if (msg.startsWith("meta_modelo_imagem_recusada")) {
+      return fail(
+        "unprocessable_entity",
+        t("A imagem do cabeçalho precisa ser enviada por esta tela."),
+        422,
+        { requestId },
+      );
+    }
+    // A Meta RECUSOU o pedido (4xx): o motivo dela vai inteiro para a tela, com
+    // 422. Não 502 — o Cloudflare na frente da produção troca o corpo de um 502
+    // da origem pela página dele, e o operador só via "HTTP 502".
+    if (err instanceof ErroDeModelosDaGraph && err.status !== null && err.status >= 400 && err.status < 500) {
+      return fail("unprocessable_entity", msg, 422, { requestId });
+    }
+    // Falha da plataforma (5xx, rede): 502 com a mensagem — o operador precisa
+    // saber se é a Meta fora do ar ou a rede.
     return fail("internal_error", msg, 502, {
       requestId,
     });

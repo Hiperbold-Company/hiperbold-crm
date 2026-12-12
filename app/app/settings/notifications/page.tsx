@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { Card } from "@/components/ui/card";
 import { vapidPronto } from "@/lib/notifications/vapid";
+import { carregarPushPorCategoria } from "@/app/actions/settings/updatePushCategoryPrefs";
 import { NotificationPrefsClient } from "./_client";
 import { PushProntoNesteEndereco } from "./_push-neste-endereco";
 import { TaskReminderPrefs } from "./_tarefas";
@@ -56,6 +57,9 @@ export default async function NotificationsPage() {
   const t = (texto: string) => traduzir(texto, idioma);
   const rd = marcaDasConfiguracoes(await redesignNaRequisicao());
   const pushPronto = vapidPronto();
+  // Quais categorias chegam por Push, gravado no servidor para a pessoa: vai
+  // como prop para a primeira pintura (e a hidratação) já mostrar o valor real.
+  const pushPorCategoria = await carregarPushPorCategoria();
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">
@@ -111,7 +115,7 @@ export default async function NotificationsPage() {
 
       <ConteudoNaTelaBloqueada />
 
-      <NotificationPrefsClient />
+      <NotificationPrefsClient pushInicial={pushPorCategoria} />
 
       {/* O card PRÓPRIO dos lembretes de tarefa (#2529), e não mais linhas na
           tabela acima: a tabela decide o que a aba ABERTA faz, e este aviso

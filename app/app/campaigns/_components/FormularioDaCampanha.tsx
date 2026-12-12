@@ -39,6 +39,7 @@ import {
   problemasDaCampanha,
   problemasDoPublico,
   trocarTipoNosCampos,
+  variaveisParaEnviar,
   type CamposDaCampanha,
 } from "./camposDaCampanha";
 import {
@@ -235,8 +236,9 @@ export function FormularioDaCampanha({
                         channel_session_id: canal,
                         name: modelo.name,
                         language: modelo.language,
-                        variables: modelo.variables,
+                        variables: variaveisParaEnviar(modelo.variables),
                       },
+                      ...(campos.imagem !== null || campos.arquivoDaImagem !== null ? { imagem_a_seguir: true } : {}),
                     }
                   : {}),
               })

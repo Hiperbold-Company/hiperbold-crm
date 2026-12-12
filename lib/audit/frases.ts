@@ -67,6 +67,7 @@ export const FRASES_DA_AUDITORIA: Readonly<Record<string, string>> = {
   "channel.renamed": "Renomeou um canal",
   "channel.enabled": "Ligou um canal",
   "channel.disabled": "Desligou um canal",
+  "channel.lead_creation_changed": "Mudou a criação de negócio de um canal",
   "webhook.source_created": "Criou uma origem de webhook",
   "webhook.source_updated": "Alterou uma origem de webhook",
   "webhook.source_deleted": "Excluiu uma origem de webhook",

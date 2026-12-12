@@ -60,6 +60,8 @@ vi.mock("@/app/app/settings/notifications/_sons", () => ({ SonsDosAvisos: () => 
 vi.mock("@/app/app/settings/notifications/_tela-bloqueada", () => ({ ConteudoNaTelaBloqueada: () => null }));
 vi.mock("@/lib/notifications/vapid", () => ({ vapidPronto }));
 vi.mock("@/lib/auth/server", () => ({ requireAuth: vi.fn().mockResolvedValue({}) }));
+// A página lê do servidor quais categorias chegam por Push; aqui não é o assunto.
+vi.mock("@/app/actions/settings/updatePushCategoryPrefs", () => ({ carregarPushPorCategoria: async () => ({}) }));
 vi.mock("@/app/app/settings/notifications/_client", () => ({
   NotificationPrefsClient: () => <table />,
 }));
@@ -149,12 +151,12 @@ describe("tela de Notificações — o que ela afirma sobre esta instalação", 
     }
   });
 
-  it("⭐ COM o par VAPID: anuncia a aba fechada, sem pedir configuração nenhuma", async () => {
+  it("⭐ COM o par VAPID: não mostra aviso nem pede configuração nenhuma", async () => {
     const html = await telaCom(true);
 
-    expect(html).toContain("push-status-pronto");
+    expect(html).not.toContain("push-status-pronto");
     expect(html).not.toContain("push-status-faltando-chaves");
-    expect(html).toMatch(/aba fechada/i);
+    expect(html).not.toMatch(/Email ainda não está disponível/);
 
     // Capacidade que já está de pé não pode continuar pedindo que o operador
     // rode um comando: seria mandá-lo mexer no `.env` de produção à toa.

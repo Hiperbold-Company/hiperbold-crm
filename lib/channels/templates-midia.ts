@@ -6,9 +6,9 @@
  * Cada FONTE de tela tem a sua rota de modelos (ver
  * `lib/channels/templates-fonte.ts`), e cada uma precisa de subir imagem. O
  * upload, porém, não tem NADA de específico de canal: o arquivo vai para o NOSSO
- * storage, em `{org}/templates/…`, e a rota devolve um link assinado que a
- * plataforma baixa na revisão. Duas cópias deste arquivo seriam duas chances de
- * divergir na validação — que é a parte que protege o bucket.
+ * storage, em `{org}/templates/…`, e a rota devolve um link assinado que a tela
+ * põe no modelo. Duas cópias deste arquivo seriam duas chances de divergir na
+ * validação — que é a parte que protege o bucket.
  *
  * ─── Por que a rota de mídia do inbox não serve ────────────────────────────
  *
@@ -18,14 +18,21 @@
  *
  * ─── Por que URL assinada, e por quanto tempo ──────────────────────────────
  *
- * O bucket é PRIVADO (migration 0055), e a plataforma precisa BAIXAR o arquivo
- * para revisar. Uma URL assinada resolve os dois: o arquivo continua fechado
- * para o mundo, e quem tem o link consegue buscá-lo.
+ * O bucket é PRIVADO (migration 0055). A URL assinada mantém o arquivo fechado
+ * para o mundo e serve de referência na tela (pré-visualização) até o modelo
+ * ser criado.
  *
- * Sete dias porque a revisão da Meta leva até 24h e a margem tem de caber num
- * fim de semana com feriado. O link é usado UMA vez, no momento da criação — a
- * plataforma copia o arquivo para o armazenamento dela e devolve um
- * identificador próprio; o nosso não precisa sobreviver ao envio.
+ * No canal oficial DIRETO a Meta não baixa link em `header_handle`: ela exige o
+ * handle da Resumable Upload API. Quem usa o link é o NOSSO servidor, no momento
+ * da criação ou edição: ele reconhece o caminho do bucket (da mesma
+ * organização), lê o arquivo pelo cliente admin e o sobe para a Meta, trocando
+ * o link pelo handle (`lib/channels/meta/cabecalho-para-handle.ts`). O canal de
+ * PARCEIRO ainda envia o link como veio — comportamento não alterado e não
+ * verificado contra a plataforma dele.
+ *
+ * Sete dias dão margem para o operador montar o modelo com calma (inclusive num
+ * fim de semana com feriado) antes de salvar; depois do upload para a Meta o
+ * nosso link não precisa sobreviver.
  *
  * Tornar o bucket público seria a alternativa fácil e está errada: ele guarda
  * também a mídia das conversas, e abrir o bucket inteiro para resolver o
@@ -42,7 +49,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-/** A revisão leva até 24h; a margem tem de caber num feriado. */
+/** Margem para montar o modelo antes de salvar, mesmo num feriado. */
 const VALIDADE_SEGUNDOS = 7 * 24 * 60 * 60;
 
 /**

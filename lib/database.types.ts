@@ -7012,6 +7012,7 @@ export type Database = {
           archived_at: string | null;
           consecutive_health_fails: number;
           created_at: string;
+          cria_negocio: boolean;
           created_by: string | null;
           criada_pelo_crm: boolean;
           daily_message_limit: number;
@@ -7072,6 +7073,7 @@ export type Database = {
           archived_at?: string | null;
           consecutive_health_fails?: number;
           created_at?: string;
+          cria_negocio?: boolean;
           created_by?: string | null;
           criada_pelo_crm?: boolean;
           daily_message_limit?: number;
@@ -7131,6 +7133,7 @@ export type Database = {
           archived_at?: string | null;
           consecutive_health_fails?: number;
           created_at?: string;
+          cria_negocio?: boolean;
           created_by?: string | null;
           criada_pelo_crm?: boolean;
           daily_message_limit?: number;

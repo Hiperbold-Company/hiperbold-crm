@@ -2614,6 +2614,11 @@ export const DICIONARIO: Traducoes = {
   "IA aberta ao público": { es: "IA abierta al público" },
   "IA restrita por origem": { es: "IA restringida por origen" },
   "Configurar acesso da IA": { es: "Configurar acceso de la IA" },
+  "Mudou a criação de negócio de um canal": { es: "Cambió la creación de negocio de un canal" },
+  "Criar negócio no funil": { es: "Crear negocio en el embudo" },
+  "Conversas novas que chegam por este número viram negócio no funil de entrada. Desligue nos números que só atendem e não captam.": { es: "Las conversaciones nuevas que llegan por este número se convierten en negocio en el embudo de entrada. Desactívalo en los números que solo atienden y no captan." },
+  "Não foi possível carregar a configuração de negócio desta conexão.": { es: "No se pudo cargar la configuración de negocio de esta conexión." },
+  "Criação de negócio atualizada.": { es: "Creación de negocio actualizada." },
   "Acesso da IA no WhatsApp": { es: "Acceso de la IA en WhatsApp" },
   "Teste com pessoas de confiança antes de liberar o atendimento automático.": {
     es: "Prueba con personas de confianza antes de habilitar la atención automática.",
@@ -3660,6 +3665,9 @@ export const DICIONARIO: Traducoes = {
   },
   "Esta conexão oficial não tem token para gerenciar modelos. Reconecte o número.": {
     es: "Esta conexión oficial no tiene token para gestionar plantillas. Reconecta el número.",
+  },
+  "A imagem do cabeçalho precisa ser enviada por esta tela.": {
+    es: "La imagen del encabezado debe enviarse desde esta pantalla.",
   },
   "Arquivos SVG não são aceitos. O cabeçalho aceita imagem JPG ou PNG.": {
     es: "Los archivos SVG no se aceptan. El encabezado acepta imagen JPG o PNG.",
@@ -5109,6 +5117,7 @@ export const DICIONARIO: Traducoes = {
   "De onde sai cada variável": { es: "De dónde sale cada variable" },
   "no cabeçalho": { es: "en el encabezado" },
   "Escolha a origem": { es: "Elegí el origen" },
+  "Vai a imagem desta campanha.": { es: "Va la imagen de esta campaña." },
   "Primeiro nome do contato": { es: "Primer nombre del contacto" },
   "Outro campo do negócio": { es: "Otro campo del negocio" },
   "Chave do campo do negócio": { es: "Clave del campo del negocio" },
@@ -25106,6 +25115,11 @@ export const DICIONARIO: Traducoes = {
     es: "Aparecen el nombre, la foto y el comienzo del mensaje.",
   },
   "Quem decide é um administrador.": { es: "Quien decide es un administrador." },
+  "Receber avisos neste navegador": { es: "Recibir avisos en este navegador" },
+  "Liga os avisos deste navegador, com o site aberto ou fechado. A coluna Push abaixo escolhe quais avisos chegam.":
+    {
+      es: "Activa los avisos de este navegador, con el sitio abierto o cerrado. La columna Push de abajo elige qué avisos llegan.",
+    },
   "Desligar o push de mensagem desliga todos os avisos deste aparelho fora do app.": {
     es: "Apagar el push de mensajes apaga todos los avisos de este dispositivo fuera de la app.",
   },

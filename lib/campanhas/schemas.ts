@@ -36,6 +36,17 @@ export const ritmoSchema = z.object({
   split_messages: z.boolean().optional(),
 });
 
+/**
+ * A imagem da campanha sobe DEPOIS que a campanha existe (ela mora numa pasta
+ * com o id). Este aviso diz à conferência do modelo que o cabeçalho de imagem
+ * vai sair dela — sem ele, a criação recusaria o cabeçalho sem origem. É só um
+ * aviso do rascunho: preparar, agendar e o teste para mim conferem de novo com
+ * a imagem que estiver gravada (`imagemDaCampanha(c)` em `lib/campanhas/acoes.ts`).
+ */
+const imagemASeguir = {
+  imagem_a_seguir: z.boolean().optional(),
+};
+
 const baseDaCampanha = {
   name: z.string().trim().min(1).max(160),
   description: z.string().trim().max(4000).nullable().optional(),
@@ -77,6 +88,7 @@ export const criarCampanhaSchema = z
      * número, por isso a rota confere contra o modo decidido.
      */
     intervalo_variacao_segundos: z.number().int().min(0).max(86_400).optional(),
+    ...imagemASeguir,
   })
   .merge(ritmoSchema)
   .refine(
@@ -127,6 +139,7 @@ export const editarCampanhaSchema = z
     media_mime: z.enum(MIMES_DA_IMAGEM_DA_CAMPANHA).nullable().optional(),
     media_filename: z.string().trim().min(1).max(200).nullable().optional(),
     media_size_bytes: z.number().int().min(1).max(TETO_DA_IMAGEM_BYTES).nullable().optional(),
+    ...imagemASeguir,
     /**
      * Migration 1091: a faixa do intervalo (0 = fixo). Só no texto livre e com
      * intervalo de pelo menos 60 s — a rota confere contra o estado final.
@@ -174,6 +187,8 @@ export const previaSchema = z.object({
       variables: variaveisDaCampanhaSchema.default({}),
     })
     .optional(),
+  /** A campanha tem imagem, salva ou ainda por subir: o cabeçalho de imagem sai dela. Só conta. */
+  ...imagemASeguir,
 });
 
 export const criarTemplateSchema = z.object({

@@ -10,9 +10,14 @@ vi.mock("@/lib/notifications/vapid", () => ({
   vapidPronto: () => state.vapidPronto,
 }));
 
-const enviarPushDaOrgMock = vi.fn(async (_organizationId: string, _payload: PushPayload) => ({ sent: 1, gone: 0 }));
+const enviarPushDaOrgMock = vi.fn(
+  async (_organizationId: string, _payload: PushPayload, _quem?: Record<string, unknown>) => ({ sent: 1, gone: 0 }),
+);
 const enviarPushAoUsuarioMock = vi.fn(
-  async (_organizationId: string, _userId: string | null, _payload: PushPayload) => ({ sent: 0, gone: 0 }),
+  async (_organizationId: string, _userId: string | null, _payload: PushPayload, _categoria?: string) => ({
+    sent: 0,
+    gone: 0,
+  }),
 );
 const enviarPushAQuemVeAConversaMock = vi.fn(
   async (
@@ -20,6 +25,8 @@ const enviarPushAQuemVeAConversaMock = vi.fn(
     _conversationId: string,
     _payload: PushPayload,
     _soUsuarios?: ReadonlyArray<string>,
+    _admin?: unknown,
+    _categoria?: string,
   ) => ({ sent: 1, gone: 0 }),
 );
 // A decisão de destinatários tem suíte própria (`destinatarios-da-mensagem.test.ts`);
@@ -44,15 +51,20 @@ vi.mock("./web_push", () => ({
   // "Cannot access before initialization". Fechos lazy (chamados só quando o
   // handler de fato invoca) resolvem — mesmo padrão de
   // `tests/unit/media-persist-worker.test.ts`.
-  enviarPushDaOrg: (organizationId: string, payload: PushPayload) => enviarPushDaOrgMock(organizationId, payload),
-  enviarPushAoUsuario: (organizationId: string, userId: string | null, payload: PushPayload) =>
-    enviarPushAoUsuarioMock(organizationId, userId, payload),
+  // A categoria (último argumento) é repassada: o mapa evento → categoria é
+  // medido no bloco "a categoria de cada evento".
+  enviarPushDaOrg: (organizationId: string, payload: PushPayload, quem?: Record<string, unknown>) =>
+    enviarPushDaOrgMock(organizationId, payload, quem),
+  enviarPushAoUsuario: (organizationId: string, userId: string | null, payload: PushPayload, categoria?: string) =>
+    enviarPushAoUsuarioMock(organizationId, userId, payload, categoria),
   enviarPushAQuemVeAConversa: (
     organizationId: string,
     conversationId: string,
     payload: PushPayload,
     soUsuarios?: ReadonlyArray<string>,
-  ) => enviarPushAQuemVeAConversaMock(organizationId, conversationId, payload, soUsuarios),
+    admin?: unknown,
+    categoria?: string,
+  ) => enviarPushAQuemVeAConversaMock(organizationId, conversationId, payload, soUsuarios, admin, categoria),
 }));
 
 // A rota 1:1 (`handleInbound`) usa o admin client para buscar nome/avatar em
@@ -81,6 +93,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { webPushInboundHandler } from "./push.handler";
+import { corpoDoAvisoDeEtapa, tituloDoAvisoDeEtapa } from "@/lib/leads/aviso-de-etapa";
 
 function grupoRow(payload: Record<string, unknown> = {}) {
   return {
@@ -464,6 +477,109 @@ describe("webPushInboundHandler", () => {
         corpoSemPrevia: "Pedido da Ana",
       });
       fromMock.mockReset();
+    });
+  });
+  describe("a categoria de cada evento — quem desligou a categoria não recebe", () => {
+    beforeEach(() => {
+      state.vapidPronto = true;
+    });
+
+    function evento(event_type: string, payload: Record<string, unknown>) {
+      return {
+        id: "e-cat",
+        organization_id: "org1",
+        event_type,
+        entity_kind: "x",
+        entity_id: null,
+        payload,
+        metadata: {},
+        consumed_by: [],
+        attempts: 0,
+      };
+    }
+
+    /** Uma linha por tabela; o resto do encadeamento devolve a própria consulta. */
+    function comLinhas(linhas: Record<string, Record<string, unknown> | null>) {
+      fromMock.mockImplementation((tabela: string) => {
+        const q = {
+          select: () => q,
+          eq: () => q,
+          gte: () => q,
+          limit: async () => ({ data: [], error: null }),
+          maybeSingle: async () => ({ data: linhas[tabela] ?? null, error: null }),
+        };
+        return q;
+      });
+    }
+
+    it("message.received repassa a categoria message", async () => {
+      await webPushInboundHandler.handle(evento("message.received", { conversation_id: "c1", body_preview: "oi", type: "text" }));
+      expect(enviarPushAQuemVeAConversaMock.mock.calls[0]![5]).toBe("message");
+    });
+
+    it("message.group_received repassa a categoria message", async () => {
+      await webPushInboundHandler.handle(grupoRow());
+      expect(enviarPushAQuemVeAConversaMock.mock.calls[0]![5]).toBe("message");
+    });
+
+    it("user.mentioned repassa a categoria mention", async () => {
+      await webPushInboundHandler.handle(
+        evento("user.mentioned", { to_user_id: "u-1", conversation_id: "c1", body_preview: "nota" }),
+      );
+      expect(enviarPushAQuemVeAConversaMock.mock.calls[0]![5]).toBe("mention");
+    });
+
+    it.each([
+      ["lead.assigned", "lead_assigned"],
+      ["lead.won", "lead_won"],
+      ["lead.lost", "lead_lost"],
+    ])("%s repassa a categoria %s", async (tipo, categoria) => {
+      comLinhas({ crm_leads: { title: "Pedido", owner_user_id: "u-dono", pipeline_id: "p1" } });
+      await webPushInboundHandler.handle(evento(tipo, { lead_id: "l1", to_user_id: "u-dono" }));
+      expect(enviarPushAoUsuarioMock.mock.calls[0]![3]).toBe(categoria);
+    });
+
+    it("crm_task.due repassa a categoria task_due a cada destinatário", async () => {
+      const prazo = "2026-12-11T12:00:00.000Z";
+      comLinhas({
+        crm_tasks: {
+          id: "t1",
+          title: "Ligar",
+          status: "pending",
+          due_date: prazo,
+          lead_id: null,
+          created_by: "u-1",
+          assigned_to: "u-2",
+        },
+      });
+      await webPushInboundHandler.handle(evento("crm_task.due", { task_id: "t1", due_date: prazo }));
+      expect(enviarPushAoUsuarioMock.mock.calls.map((c) => c[3])).toEqual(["task_due", "task_due"]);
+    });
+
+    it("central.aviso_criado não repassa categoria: sai sempre", async () => {
+      comLinhas({
+        // A mesma forma do aviso de etapa de `tests/unit/push-dos-avisos.test.ts`.
+        agent_inbox_items: {
+          id: "i1",
+          kind: "other",
+          ref_kind: "lead",
+          ref_id: "l1",
+          title: tituloDoAvisoDeEtapa("Pedido confirmado", "es"),
+          body: corpoDoAvisoDeEtapa("es"),
+        },
+        organizations: { locale: "es" },
+        crm_leads: { title: "Pedido", pipeline_id: "p1" },
+      });
+      const r = await webPushInboundHandler.handle(evento("central.aviso_criado", { item_id: "i1" }));
+      expect(r.status).toBe("ok");
+      expect(enviarPushDaOrgMock).toHaveBeenCalledTimes(1);
+      expect(enviarPushDaOrgMock.mock.calls[0]![2]).not.toHaveProperty("categoria");
+    });
+
+    it("automacao.aviso não repassa categoria: sai sempre", async () => {
+      await webPushInboundHandler.handle(evento("automacao.aviso", { to_user_id: "u-1", body: "oi" }));
+      expect(enviarPushAoUsuarioMock).toHaveBeenCalledTimes(1);
+      expect(enviarPushAoUsuarioMock.mock.calls[0]![3]).toBeUndefined();
     });
   });
 });

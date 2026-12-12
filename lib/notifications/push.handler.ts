@@ -19,6 +19,7 @@ import {
 } from "./push-de-venda";
 import { traduzir } from "@/lib/i18n/dicionario";
 import type { PushPayload } from "./push_payload";
+import type { NotifyCategory } from "./prefs";
 import { rotuloDoContato, SEM_NOME } from "@/lib/contacts/rotulo-do-contato";
 import { caminhoDeAvatarDaOrganizacao } from "@/lib/contacts/avatar-manual";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
@@ -118,7 +119,14 @@ async function handleInbound(row: EventRow): Promise<HandlerResult> {
   // Quem DEVE ser avisado (`destino`) nunca alarga quem PODE ver: nome e prévia
   // só saem para quem a RLS de `conversations` deixaria abrir a conversa.
   const soUsuarios = destino.tipo === "restrito" ? destino.userIds : undefined;
-  const { sent } = await enviarPushAQuemVeAConversa(row.organization_id, conversationId, payload, soUsuarios);
+  const { sent } = await enviarPushAQuemVeAConversa(
+    row.organization_id,
+    conversationId,
+    payload,
+    soUsuarios,
+    undefined,
+    "message",
+  );
   const detail = soUsuarios ? `sent:${sent};restrito:${soUsuarios.length}` : `sent:${sent}`;
   return { consumer_key: WEB_PUSH_INBOUND_KEY, status: "ok", detail };
 }
@@ -186,7 +194,14 @@ async function handleGroupInbound(row: EventRow): Promise<HandlerResult> {
     tag: `${NOTIFY_KINDS.message_inbound.tagPrefix}:${conversationId}`,
     href: `/app/inbox?id=${conversationId}`,
   };
-  const { sent } = await enviarPushAQuemVeAConversa(row.organization_id, conversationId, payload);
+  const { sent } = await enviarPushAQuemVeAConversa(
+    row.organization_id,
+    conversationId,
+    payload,
+    undefined,
+    undefined,
+    "message",
+  );
   return { consumer_key: WEB_PUSH_INBOUND_KEY, status: "ok", detail: `sent:${sent}` };
 }
 
@@ -269,15 +284,20 @@ function hrefDoLead(pipelineId: string | null): string {
   return pipelineId ? `/app/pipelines/${pipelineId}` : "/app/kanban";
 }
 
+/**
+ * `categoria` é a linha da tela de Notificações que a pessoa pode desligar
+ * (`push_por_categoria`); sem ela, o aviso sai sempre (o da automação).
+ */
 async function enviarParaUsuario(
   organizationId: string,
   userId: string | null,
   payload: PushPayload,
+  categoria?: NotifyCategory,
 ): Promise<HandlerResult> {
   if (!userId) {
     return { consumer_key: WEB_PUSH_INBOUND_KEY, status: "skipped", detail: "sem_destinatario" };
   }
-  const { sent } = await enviarPushAoUsuario(organizationId, userId, payload);
+  const { sent } = await enviarPushAoUsuario(organizationId, userId, payload, categoria);
   return { consumer_key: WEB_PUSH_INBOUND_KEY, status: "ok", detail: `sent:${sent}` };
 }
 
@@ -328,7 +348,7 @@ async function handleTarefaVencida(row: EventRow): Promise<HandlerResult> {
   };
   let enviados = 0;
   for (const userId of destinatarios) {
-    const { sent } = await enviarPushAoUsuario(row.organization_id, userId, payload);
+    const { sent } = await enviarPushAoUsuario(row.organization_id, userId, payload, "task_due");
     enviados += sent;
   }
   return { consumer_key: WEB_PUSH_INBOUND_KEY, status: "ok", detail: `sent:${enviados}` };
@@ -401,6 +421,8 @@ export const webPushInboundHandler: EventHandler = {
           href: `/app/inbox/${conversationId}`,
         },
         [toUserId],
+        undefined,
+        "mention",
       );
       return { consumer_key: WEB_PUSH_INBOUND_KEY, status: "ok", detail: `sent:${sent}` };
     }
@@ -425,7 +447,7 @@ export const webPushInboundHandler: EventHandler = {
         corpoSemPrevia: truncar(lead.title),
         tag: `${NOTIFY_KINDS.lead_assigned.tagPrefix}:${leadId}`,
         href,
-      });
+      }, "lead_assigned");
     }
     if (row.event_type === "lead.won") {
       // O valor do negócio no título e, no corpo, ao lado de quem ganhou,
@@ -451,7 +473,7 @@ export const webPushInboundHandler: EventHandler = {
         corpoSemPrevia: truncar(lead.title),
         tag: `${NOTIFY_KINDS.lead_won.tagPrefix}:${leadId}`,
         href,
-      });
+      }, "lead_won");
     }
     return enviarParaUsuario(row.organization_id, lead.ownerUserId, {
       title: traduzir("Lead perdido", idioma),
@@ -459,6 +481,6 @@ export const webPushInboundHandler: EventHandler = {
       corpoSemPrevia: truncar(lead.title),
       tag: `${NOTIFY_KINDS.lead_lost.tagPrefix}:${leadId}`,
       href,
-    });
+    }, "lead_lost");
   },
 };

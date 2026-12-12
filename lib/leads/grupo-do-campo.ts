@@ -20,10 +20,23 @@ export const ROTULO_DO_GRUPO: Record<GrupoDeCampo, string> = {
   rastreamento: "Rastreamento",
 };
 
-/** Identificadores de clique/campanha que não começam com `utm_`. */
+/**
+ * Identificadores de clique/campanha que não começam com `utm_`.
+ *
+ * Contém TODA chave de `CHAVES_DE_ANUNCIO` (`lib/webhooks/inbound.ts`): a captação desvia
+ * essas chaves para a origem (`source_metadata`), e o encaixe só as copia para o campo do
+ * funil quando elas são rastreamento. Faltando `fbp`/`fbc` aqui, o campo `fbp` do funil
+ * ficava vazio com o valor guardado na origem (miind, 10/12/2026). A cerca é o teste
+ * `captacao-encaixa-campos-no-funil.test.ts`; a lista fica copiada para este módulo seguir puro.
+ */
 const CHAVES_DE_RASTREAMENTO = new Set([
   "gclid",
   "fbclid",
+  "fbp",
+  "fbc",
+  "ad_id",
+  "adset_id",
+  "campaign_id",
   "gbraid",
   "wbraid",
   "ttclid",

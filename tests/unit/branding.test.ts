@@ -1115,6 +1115,16 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "endpoint da Graph API do WhatsApp Cloud — 6 arquivos: envio de template, sincronização de modelos, validação de credencial, conversões e insights. É contrato da Meta, não escolha nossa.",
   },
+  "whatsapp.net": {
+    categoria: "FORNECEDOR",
+    motivo:
+      "CDN da Meta (`*.whatsapp.net`) de onde vem a imagem de exemplo de um modelo sincronizado. `lib/channels/meta/cabecalho-para-handle.ts` só baixa imagem de cabeçalho desse domínio (ou do nosso storage) para reenviá-la pelo upload da Meta ao editar o modelo. É lista de permissão contra SSRF, não texto de interface.",
+  },
+  "fbcdn.net": {
+    categoria: "FORNECEDOR",
+    motivo:
+      "o outro CDN da Meta (`*.fbcdn.net`), na mesma lista de permissão de `lib/channels/meta/cabecalho-para-handle.ts` que `whatsapp.net`. Contrato da Meta.",
+  },
   "www.googleapis.com": {
     categoria: "FORNECEDOR",
     motivo:

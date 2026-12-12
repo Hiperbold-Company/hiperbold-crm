@@ -261,7 +261,11 @@ jobs:
     # só para quem não a edita — a guarda que vale contra fork mora na máquina
     # (infra/executor-proprio/so-o-que-e-nosso.sh). Vigiado por
     # tests/unit/executor-proprio-so-roda-o-que-e-nosso.test.ts.
-    runs-on: ${{ vars.EXECUTOR_PROPRIO == 'ligado' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && 'deskcomm-proprio' || 'ubuntu-latest' }}
+    # ubuntu-24.04 fixo, não ubuntu-latest: em 10/12/2026 o ubuntu-latest virou
+    # 26.04 e o `playwright install --with-deps` reprovou (fonts-unifont,
+    # xfonts-* e fonts-freefont-ttf não existem no 26.04). A parte sem cache
+    # dos .deb falhava sempre. Volta a latest quando o Playwright suportar o 26.04.
+    runs-on: ${{ vars.EXECUTOR_PROPRIO == 'ligado' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && 'deskcomm-proprio' || 'ubuntu-24.04' }}
     # O teto FICA EM 30, e essa foi uma correção de rumo desta branch.
     #
     # Eu tinha subido para 45, com o argumento de que o teto acumula dois papéis

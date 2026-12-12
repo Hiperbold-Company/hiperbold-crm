@@ -462,7 +462,7 @@ async function rodar(admin: ReturnType<typeof createAdminClient>, requestId: str
         body: truncar(texto.corpo),
         tag: `task:${tarefa.id}`,
         href: HREF_MINHAS_TAREFAS,
-      });
+      }, "task_due");
     } catch (err) {
       logger.warn("[task-reminder] push falhou", {
         organization_id: tarefa.organization_id,

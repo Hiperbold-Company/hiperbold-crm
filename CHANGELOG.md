@@ -8,6 +8,67 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.18.0] — 2026-12-11
+
+### Adicionado
+
+- **Novo cadastro de quem já tem negócio aberto preenche os campos vazios da ficha** Quando alguém que já tem um negócio aberto no funil se cadastra de novo por uma fonte de "Receber dados" assinada, os campos do funil que estão vazios no negócio passam a ser preenchidos com o que chegou (por exemplo, o currículo enviado numa segunda etapa do formulário). Nada já preenchido é sobrescrito, a etapa não muda e os campos de rastreamento continuam os do primeiro cadastro. A linha do tempo mostra quais campos foram preenchidos. Fonte sem assinatura continua só registrando o recadastro na linha do tempo. Não é preciso mudar nada para atualizar.
+
+## [2.17.0] — 2026-12-11
+
+### Adicionado
+
+- **Escolher quais avisos chegam no navegador e no celular** Em Configurações › Notificações, um interruptor novo, "Receber avisos neste navegador", liga os avisos fora do app. A coluna Push passa a valer de verdade para cada linha: dá para receber, por exemplo, só "Tarefa vencendo" sem receber aviso de toda mensagem nova. A escolha fica guardada por pessoa, e o servidor só manda cada tipo de aviso a quem deixou aquela linha ligada. Quem já usa continua recebendo tudo como antes.
+
+## [2.16.2] — 2026-12-11
+
+### Corrigido
+
+- **Interruptor do Push em Notificações volta a mostrar se está ligado** No visual novo, os interruptores da coluna Push em Configurações › Notificações apareciam transparentes e mais altos que os outros, e ligados não ficavam azuis. Agora têm a mesma aparência dos interruptores das outras colunas.
+
+## [2.16.1] — 2026-12-11
+
+### Corrigido
+
+- **Tela de Notificações sem o aviso confuso sobre e-mail** A tela Configurações › Notificações deixou de mostrar o cartão "Email ainda não está disponível. In-app (toast) e Push (Chrome) já funcionam…", que parecia dizer duas coisas opostas. Os avisos dentro do sistema e no navegador ou celular seguem funcionando como antes.
+
+## [2.16.0] — 2026-12-10
+
+### Adicionado
+
+- **Escolha, por conexão, se conversa nova vira negócio no funil** Em Conexões, cada número ganhou a chave "Criar negócio no funil". Ela vem ligada, então nada muda para quem já usa. Desligada, a mensagem que chega por aquele número entra no chat normalmente (contato, conversa, bloqueio de PARE e IA), mas não cria negócio no funil. Útil para quem tem vários números e quer que só o de tráfego pago capte.
+
+## [2.15.6] — 2026-12-10
+
+### Corrigido
+
+- **fbp, fbc e ids de anúncio enviados pela captação agora preenchem o campo do funil** Quando um formulário mandava `fbp`, `fbc`, `ad_id`, `adset_id` ou `campaign_id` pelo "Receber dados" e o funil tinha um campo com essa chave, o campo ficava vazio. O valor chegava, mas ficava só na origem do negócio. Agora ele é copiado para o campo, como já acontecia com `utm_*`, `gclid` e `fbclid`, e esses campos aparecem no bloco Rastreamento da ficha. Negócios que já entraram não são preenchidos de novo. Não é preciso mudar nada para atualizar.
+
+## [2.15.5] — 2026-12-10
+
+### Alterado
+
+- **Etiquetas com cor no cartão do funil** No cartão do negócio no funil, a linha de etiquetas deixou de ser um texto cinza: cada etiqueta aparece com a cor escolhida em Configurações › Tags, e a que não tem cor fica no tom neutro. Quando há mais de duas, o cartão mostra as duas primeiras e um "+N"; passar o mouse lista todas.
+
+## [2.15.4] — 2026-12-10
+
+### Corrigido
+
+- **Modelo do WhatsApp oficial com imagem no cabeçalho volta a ser aceito pela Meta** Criar ou editar um modelo com imagem no cabeçalho pelo canal oficial direto era sempre recusado: o CRM mandava o link da imagem, e a Meta exige o arquivo enviado pelo upload dela. Agora o CRM envia a imagem para a Meta antes de criar o modelo. Quando a Meta recusa um modelo, a tela mostra o motivo dela em vez de "HTTP 502".
+- **Campanha oficial com imagem não pede mais a mídia do cabeçalho do modelo** Campanha pela API oficial com imagem: quem sobe a imagem na campanha não precisa mais preencher a "mídia do cabeçalho" do modelo. A tela deixava a pessoa travada pedindo essa origem; agora a linha mostra que vai a imagem da campanha e o assistente avança.
+
+## [2.15.3] — 2026-12-10
+
+### Corrigido
+
+- **Editor de modelos da Meta e cabeçalho da ficha do contato cabem na tela** O editor de novo modelo em Conexões › Gerenciar › Templates da Meta ficava espremido no painel lateral, com nome, cabeçalho e exemplos de variável cortados e o botão de subir imagem por cima do cabeçalho. Agora o formulário ocupa a largura do painel, a prévia fica embaixo quando não há espaço ao lado, e o editor também cabe no celular. Na ficha do contato, o botão "Abrir conversa no Chat do CRM" não mostra mais a última mensagem, e o nome do contato não quebra mais letra por letra em telas médias. Não é preciso mudar nada para atualizar.
+
+## [2.15.2] — 2026-12-10
+
+### Corrigido
+
+- **Meu plano mostra o preço em dólar para empresa dos Estados Unidos** Empresas dos Estados Unidos, cobradas pela Stripe, viam no cartão "Plano atual" de Meu plano o preço do plano em reais. Agora o preço sai em dólar, no valor do plano em dólar, no ciclo contratado. Quando o plano não tem preço em dólar, o cartão não mostra preço em vez de mostrar o valor em reais. Não é preciso mudar nada para atualizar.
+
 ## [2.15.1] — 2026-12-09
 
 ### Corrigido
@@ -15364,7 +15425,17 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.18.0...HEAD
+[2.18.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.17.0...v2.18.0
+[2.17.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.2...v2.17.0
+[2.16.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.1...v2.16.2
+[2.16.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.0...v2.16.1
+[2.16.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.6...v2.16.0
+[2.15.6]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.5...v2.15.6
+[2.15.5]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.4...v2.15.5
+[2.15.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.3...v2.15.4
+[2.15.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.2...v2.15.3
+[2.15.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.1...v2.15.2
 [2.15.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.15.0...v2.15.1
 [2.15.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.14.1...v2.15.0
 [2.14.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.14.0...v2.14.1

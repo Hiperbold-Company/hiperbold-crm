@@ -60,8 +60,10 @@ export async function POST(req: NextRequest): Promise<Response> {
       const m = parsed.data.modelo;
       // Migration 1091: a imagem SALVA da campanha é o cabeçalho de imagem do
       // modelo, e o mapa não precisa de origem para ele.
-      let cabecalhoPelaImagemDaCampanha = false;
-      if (parsed.data.campaign_id) {
+      // A imagem ainda por subir (criação, ou edição antes de salvar) vem pelo
+      // aviso: a prévia só conta, e preparar confere de novo com a gravada.
+      let cabecalhoPelaImagemDaCampanha = parsed.data.imagem_a_seguir === true;
+      if (!cabecalhoPelaImagemDaCampanha && parsed.data.campaign_id) {
         const { data: daCampanha } = await admin
           .from("campaigns")
           .select("media_storage_path")
