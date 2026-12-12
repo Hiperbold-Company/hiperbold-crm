@@ -389,7 +389,7 @@ export function ConexoesShell({
         </div>
       )}
       {/* #4916: ajuste raro e técnico, recolhido no FIM da página (o topo é para conectar número);
-          só administrador (a rota do proxy exige) e só com o WAHA da instalação ligado. */}
+          só administrador (a rota do proxy exige) e só com a conexão por QR da instalação ligada. */}
       {ehAdmin && wahaConfigured && !conexoes.isPending && !conexoes.isError ? <ProxyPadraoDaEmpresa /> : null}
     </>
   );
