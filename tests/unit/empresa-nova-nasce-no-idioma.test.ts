@@ -32,6 +32,34 @@ const FUSOS_DO_BRASIL = [
 ];
 
 describe("perfilDaEmpresaNova — a regra", () => {
+  it("⭐ link com ?pais=US: nasce nos Estados Unidos, em dólar, mesmo em português e com fuso do Brasil", () => {
+    expect(perfilDaEmpresaNova({ idioma: "pt-BR", fuso: "America/Sao_Paulo", pais: "US" })).toEqual({
+      locale: "pt-BR",
+      timezone: "America/New_York",
+      currency: "USD",
+      country: "US",
+    });
+    expect(perfilDaEmpresaNova({ idioma: "en", fuso: "America/Los_Angeles", pais: "us" })).toMatchObject({
+      timezone: "America/Los_Angeles",
+      country: "US",
+    });
+  });
+
+  it("link com ?pais=BR vence o navegador americano; país não oferecido é ignorado", () => {
+    expect(perfilDaEmpresaNova({ idioma: "en", fuso: "America/New_York", pais: "BR" })).toEqual({
+      locale: "en",
+      currency: "BRL",
+      country: "BR",
+    });
+    expect(perfilDaEmpresaNova({ idioma: "pt-BR", pais: "XX" })).toEqual({ locale: "pt-BR" });
+    expect(pistasParaGuardar({ pais: ["US", "BR"] })).toEqual({ pais: "US" });
+    expect(pistasParaGuardar({ pais: "<script>" })).toEqual({});
+  });
+
+  it("o Google leva o país do link na URL de volta", () => {
+    expect(new URL(urlDeRetornoDoGoogle("https://crm.exemplo.com", { pais: "us" })).searchParams.get("pais")).toBe("US");
+  });
+
   it("⭐ espanhol + fuso da Cidade do México: es, America/Mexico_City e peso mexicano", () => {
     expect(perfilDaEmpresaNova({ idioma: "es", fuso: "America/Mexico_City" })).toEqual({
       locale: "es",
@@ -219,6 +247,28 @@ describe("ensureTenantForUser — a empresa nasce com o perfil", () => {
       currency: "MXN",
     });
     expect(org?.payload).not.toHaveProperty("country");
+  });
+
+  it("⭐ cadastro em português pelo link ?pais=US: o INSERT leva Estados Unidos e dólar", async () => {
+    const { ensureTenantForUser } = await import("@/lib/auth/provision");
+    await ensureTenantForUser({
+      id: "u-us",
+      email: "owner@shop.test",
+      user_metadata: {
+        org_name: "Shop",
+        idioma_do_cadastro: "pt-BR",
+        fuso_do_cadastro: "America/Sao_Paulo",
+        pais_do_cadastro: "US",
+      },
+    });
+
+    const org = escritas.find((e) => e.tabela === "organizations" && e.op === "insert");
+    expect(org?.payload).toMatchObject({
+      locale: "pt-BR",
+      timezone: "America/New_York",
+      currency: "USD",
+      country: "US",
+    });
   });
 
   it("⭐ cadastro em português: o INSERT é o de sempre", async () => {

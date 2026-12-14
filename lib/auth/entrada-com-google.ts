@@ -46,6 +46,8 @@ export interface DestinoDoRetornoDoGoogle {
    */
   idioma?: string | null;
   fuso?: string | null;
+  /** O `?pais=` do link de cadastro. */
+  pais?: string | null;
 }
 
 /**
@@ -74,9 +76,10 @@ export function urlDeRetornoDoGoogle(
   const convite = destino.convite?.trim();
   if (convite) url.searchParams.set("convite", convite);
 
-  const pistas = pistasParaGuardar({ idioma: destino.idioma, fuso: destino.fuso });
+  const pistas = pistasParaGuardar({ idioma: destino.idioma, fuso: destino.fuso, pais: destino.pais });
   if (pistas.idioma) url.searchParams.set("idioma", pistas.idioma);
   if (pistas.fuso) url.searchParams.set("fuso", pistas.fuso);
+  if (pistas.pais) url.searchParams.set("pais", pistas.pais);
 
   return url.toString();
 }

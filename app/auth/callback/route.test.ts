@@ -217,7 +217,7 @@ describe("GET /auth/callback", () => {
     // sem elas na URL, vão nulas — e o `Accept-Language` do pedido junto.
     expect(vi.mocked(ensureTenantForUser)).toHaveBeenCalledWith(USUARIO, {
       source: "signup",
-      pistas: { idioma: null, fuso: null, acceptLanguage: null },
+      pistas: { idioma: null, fuso: null, pais: null, acceptLanguage: null },
     });
     // Hiperbold: o roteador do wizard escolhe o passo (pagamento primeiro ou boas-vindas).
     expect(await destino(res)).toBe("/onboarding");

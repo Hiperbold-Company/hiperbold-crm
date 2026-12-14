@@ -8,6 +8,16 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.20.0] — 2026-12-14
+
+### Adicionado
+
+- **Link de cadastro para clientes de outro país** `/signup?pais=US&plano=pro` abre o cadastro já com o país e o plano escolhidos: a empresa nasce nos Estados Unidos, em dólar e com horário americano, mesmo para quem navega em português, e o plano do link aparece destacado no pagamento pela Stripe. O cliente ainda pode trocar o país antes de pagar. País que o sistema não oferece é ignorado. Nada a configurar.
+
+### Corrigido
+
+- **Botão de pagamento da Stripe não corta mais o texto** No passo de pagamento do cadastro, "Continuar para o pagamento" saía cortado nos três planos.
+
 ## [2.19.0] — 2026-12-12
 
 ### Adicionado
@@ -15552,7 +15562,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.19.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.0...HEAD
+[2.20.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.19.0...v2.20.0
 [2.19.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.18.0...v2.19.0
 [2.18.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.17.0...v2.18.0
 [2.17.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.2...v2.17.0

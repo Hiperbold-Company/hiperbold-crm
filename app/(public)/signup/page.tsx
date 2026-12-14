@@ -7,6 +7,7 @@ import { marcaDaSaida } from "@/lib/branding/saida";
 import { turnstileSiteKey } from "@/lib/security/turnstile";
 import { provaDoEmailConfere, verifyInviteToken } from "@/lib/auth/invite-token";
 import { modoDeCadastro } from "@/lib/auth/politica-de-cadastro";
+import { sanitizarPais } from "@/lib/auth/perfil-da-empresa-nova";
 import { sanitizarCiclo, sanitizarPlano } from "@/lib/auth/plano-escolhido";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -44,13 +45,15 @@ export const generateMetadata = () => tituloDaTelaPublica((t) => t("Criar conta"
 export default async function SignupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ invite?: string; v?: string | string[]; plano?: string | string[]; ciclo?: string | string[] }>;
+  searchParams: Promise<{ invite?: string; v?: string | string[]; plano?: string | string[]; ciclo?: string | string[]; pais?: string | string[] }>;
 }) {
-  const { invite, v, plano: planoBruto, ciclo: cicloBruto } = await searchParams;
+  const { invite, v, plano: planoBruto, ciclo: cicloBruto, pais: paisBruto } = await searchParams;
   // O plano escolhido no site de vendas: só uma dica de forma validada; a tela de pagamento confere se está à venda.
   const plano = sanitizarPlano(planoBruto);
   // O ciclo do mesmo link: lista fechada (monthly, semiannual, yearly); fora dela, ignorado.
   const ciclo = sanitizarCiclo(cicloBruto);
+  // O país do link para cliente de fora (`/signup?pais=US`): define a moeda e quem cobra.
+  const pais = sanitizarPais(paisBruto);
   const payload = invite ? verifyInviteToken(invite) : null;
   // `v`: a prova de que o link veio pelo e-mail do convidado (D-204). Só atravessa o cadastro quando confere.
   const prova = payload && typeof v === "string" && provaDoEmailConfere(payload, v) ? v : undefined;
@@ -142,6 +145,7 @@ export default async function SignupPage({
         turnstileSiteKey={turnstileSiteKey()}
         plano={plano}
         ciclo={ciclo}
+        pais={pais}
         compraLigada={compraLigada}
         planos={planos}
         planoInicial={planoInicialDoSeletor(planos, cadastro?.padraoId ?? null)}
@@ -152,7 +156,7 @@ export default async function SignupPage({
         <p className="text-center text-xs text-muted-foreground">{t("Para garantir que o plano selecionado seja contratado, conclua o cadastro com e-mail e senha.")}</p>
       ) : (
         <>
-          <EntrarComGoogle convite={convite?.token} />
+          <EntrarComGoogle convite={convite?.token} pais={convite ? undefined : (pais ?? undefined)} />
           {planos.length > 0 && (
             <p className="text-center text-xs text-muted-foreground">{t("Com o Google, a empresa começa no plano padrão. Para escolher outro, use e-mail e senha.")}</p>
           )}

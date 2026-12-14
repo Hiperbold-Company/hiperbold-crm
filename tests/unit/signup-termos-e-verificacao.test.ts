@@ -196,6 +196,20 @@ describe("plano escolhido (dica)", () => {
   });
 });
 
+describe("país do link (?pais=)", () => {
+  it("vai para o user_metadata.pais_do_cadastro só se for país oferecido", async () => {
+    signUpDoProvedor.mockResolvedValue({ data: { user: { id: USER }, session: null }, error: null });
+    const { signUp } = await import("@/app/actions/auth/signUp");
+
+    await signUp(entrada(), undefined, undefined, { pais: "us" });
+    expect(signUpDoProvedor.mock.calls[0]![0].options.data).toEqual({ org_name: "Plata Iphones", pais_do_cadastro: "US" });
+
+    signUpDoProvedor.mockClear();
+    await signUp(entrada(), undefined, undefined, { pais: "XX" });
+    expect(signUpDoProvedor.mock.calls[0]![0].options.data).toEqual({ org_name: "Plata Iphones" });
+  });
+});
+
 describe("ciclo escolhido (dica)", () => {
   it("vai para o user_metadata.ciclo_escolhido só se estiver na lista fechada; o resto é descartado sem recusar o cadastro", async () => {
     signUpDoProvedor.mockResolvedValue({ data: { user: { id: USER }, session: null }, error: null });

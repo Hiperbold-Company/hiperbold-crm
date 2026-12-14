@@ -325,6 +325,7 @@ export async function GET(request: NextRequest) {
       pistas: {
         idioma: url.searchParams.get("idioma"),
         fuso: url.searchParams.get("fuso"),
+        pais: url.searchParams.get("pais"),
         acceptLanguage: request.headers.get("accept-language"),
       },
     });

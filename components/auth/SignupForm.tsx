@@ -48,6 +48,7 @@ export function SignupForm({
   turnstileSiteKey,
   plano,
   ciclo,
+  pais,
   compraLigada = false,
   planos = [],
   planoInicial,
@@ -58,6 +59,8 @@ export function SignupForm({
   plano?: string | null;
   /** O `?ciclo=` do site, já checado contra a lista fechada pela página (`sanitizarCiclo`). Só uma dica. */
   ciclo?: string | null;
+  /** O `?pais=` do link, já conferido pela página (`sanitizarPais`): a empresa nasce nesse país. */
+  pais?: string | null;
   /**
    * A compra do plano pelo cliente está LIGADA nesta instalação (calculado no servidor pela página)? Só então
    * o cadastro pede o aceite dos Termos e segue o caminho "paga primeiro". Desligada (instalação própria), o
@@ -128,7 +131,7 @@ export function SignupForm({
     // quando o e-mail for confirmado (`lib/auth/perfil-da-empresa-nova.ts`).
     // `idiomaDoCadastro`: a tela pode estar no padrão por corte (espanhol e
     // inglês fora do seletor), e aí quem decide é o navegador.
-    const pistas = { idioma: idiomaDoCadastro(idioma, navigator.languages), fuso: fusoDoNavegador() };
+    const pistas = { idioma: idiomaDoCadastro(idioma, navigator.languages), fuso: fusoDoNavegador(), ...(pais ? { pais } : {}) };
     const acao = () => signUp(entrada, convite?.token, captcha.token ?? undefined, pistas);
     void enviar(acao, async (res) => {
       // Token de uso único: gasto aqui, o widget gera outro para a próxima tentativa.
