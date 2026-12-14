@@ -8,6 +8,7 @@ import { invalidarUsuario } from "@/lib/auth/cache-curto";
 import {
   CHAVE_FUSO_DO_CADASTRO,
   CHAVE_IDIOMA_DO_CADASTRO,
+  CHAVE_PAIS_DO_CADASTRO,
   perfilDaEmpresaNova,
   type PistasDoCadastro,
 } from "@/lib/auth/perfil-da-empresa-nova";
@@ -142,6 +143,10 @@ export async function ensureTenantForUser(
     fuso:
       (typeof meta[CHAVE_FUSO_DO_CADASTRO] === "string" ? (meta[CHAVE_FUSO_DO_CADASTRO] as string) : null) ??
       options.pistas?.fuso ??
+      null,
+    pais:
+      (typeof meta[CHAVE_PAIS_DO_CADASTRO] === "string" ? (meta[CHAVE_PAIS_DO_CADASTRO] as string) : null) ??
+      options.pistas?.pais ??
       null,
     acceptLanguage: options.pistas?.acceptLanguage ?? null,
   });

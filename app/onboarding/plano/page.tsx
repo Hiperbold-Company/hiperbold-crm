@@ -119,20 +119,26 @@ export default async function PlanoPage({
       });
       return "asaas" as const;
     });
+  // Pré-seleção: `?plano=` e, na falta, o que o cadastro guardou. `getUser()` valida o JWT no servidor.
+  const { plano: planoDaUrl, ciclo: cicloDaUrl } = await searchParams;
+  const { data: sessao } = await (await createClient()).auth.getUser();
   if (provedor === "stripe") {
     const dadosStripe = await dadosDaAssinaturaPelaStripe(admin, activeOrg.orgId, logger);
     return (
       <div className="space-y-6">
         {cabecalho}
         {campoDePais}
-        <AssinarPelaStripeClient {...dadosStripe} />
+        <AssinarPelaStripeClient
+          {...dadosStripe}
+          planoInicial={planoPreSelecionado(
+            dadosStripe.planos.filter((p) => p.temPrecoUsd).map((p) => p.code),
+            [planoDaUrl, sessao.user?.user_metadata?.plano_escolhido],
+          )}
+        />
       </div>
     );
   }
 
-  // Pré-seleção: `?plano=` e, na falta, o que o cadastro guardou. `getUser()` valida o JWT no servidor.
-  const { plano: planoDaUrl, ciclo: cicloDaUrl } = await searchParams;
-  const { data: sessao } = await (await createClient()).auth.getUser();
   // O formulário do pagador já chega com o e-mail e o celular de quem está logado.
   const dados = await dadosDaCompraDePlano(admin, activeOrg.orgId, logger, {
     email: user.email,

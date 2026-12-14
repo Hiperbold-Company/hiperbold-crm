@@ -24,7 +24,7 @@ import { AvisoSemResposta, useEnvioComTeto } from "@/components/auth/teto-da-esp
  * O que pode voltar é a recusa, e ela é mostrada aqui mesmo, embaixo do botão,
  * para não perder o que a pessoa já tinha digitado no formulário.
  */
-export function EntrarComGoogle({ next, convite }: { next?: string; convite?: string }) {
+export function EntrarComGoogle({ next, convite, pais }: { next?: string; convite?: string; pais?: string }) {
   const t = useT();
   const idioma = useIdioma();
   const { pendente: isPending, semResposta, enviar } = useEnvioComTeto();
@@ -36,7 +36,7 @@ export function EntrarComGoogle({ next, convite }: { next?: string; convite?: st
     setErro(null);
     // O idioma do visitante (`idiomaDoCadastro`) e o fuso do navegador vão junto: se a volta for um
     // primeiro acesso, a empresa nasce com eles (`lib/auth/perfil-da-empresa-nova.ts`).
-    void enviar(() => signInWithGoogle({ next, convite, idioma: idiomaDoCadastro(idioma, navigator.languages), fuso: fusoDoNavegador() }), (res) => {
+    void enviar(() => signInWithGoogle({ next, convite, idioma: idiomaDoCadastro(idioma, navigator.languages), fuso: fusoDoNavegador(), ...(pais ? { pais } : {}) }), (res) => {
       if (res.ok) {
         setSaindo(true);
         window.location.assign(res.url);

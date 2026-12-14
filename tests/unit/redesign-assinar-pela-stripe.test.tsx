@@ -47,4 +47,13 @@ describe("Assinar pela Stripe no v2", () => {
     const { container } = montar(false);
     expect(container.querySelectorAll("[data-rd-configuracoes], [data-rd-ajustes]")).toHaveLength(0);
   });
+
+  it("o plano do link de cadastro sai destacado; sem ele, nenhum", () => {
+    const { container, rerender } = render(<AssinarPelaStripeClient {...dados} planoInicial="max" />);
+    const marcados = container.querySelectorAll('[data-plano-escolhido="sim"]');
+    expect(marcados).toHaveLength(1);
+    expect(marcados[0]!.textContent).toContain("Max");
+    rerender(<AssinarPelaStripeClient {...dados} />);
+    expect(container.querySelectorAll('[data-plano-escolhido="sim"]')).toHaveLength(0);
+  });
 });

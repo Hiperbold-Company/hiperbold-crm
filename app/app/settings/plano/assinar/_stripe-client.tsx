@@ -42,7 +42,10 @@ function mensagemDoErro(err: unknown, padrao: string): string {
   return err instanceof ApiError && err.message && err.message !== err.code ? err.message : padrao;
 }
 
-export function AssinarPelaStripeClient(p: DadosDaAssinaturaPelaStripe) {
+export function AssinarPelaStripeClient(
+  // O plano do link de cadastro (`/signup?plano=`), já conferido contra os que estão à venda: só destaca o cartão.
+  p: DadosDaAssinaturaPelaStripe & { planoInicial?: string | null },
+) {
   const t = useT();
   const router = useRouter();
   const busca = useSearchParams();
@@ -157,10 +160,18 @@ export function AssinarPelaStripeClient(p: DadosDaAssinaturaPelaStripe) {
           <AceiteDosTermos id="aceite-stripe" aceito={aceito} onChange={setAceito} />
           <div className="grid gap-4 lg:grid-cols-3">
             {p.planos.map((plano) => (
-              <Card key={plano.code} data-rd-ajustes={ra("cartao-do-plano")}>
+              <Card
+                key={plano.code}
+                data-rd-ajustes={ra("cartao-do-plano")}
+                data-plano-escolhido={plano.code === p.planoInicial ? "sim" : undefined}
+                className={plano.code === p.planoInicial ? "outline-2 outline-primary" : undefined}
+              >
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     {plano.name}
+                    {plano.code === p.planoInicial && plano.code !== p.planoAtualCode && (
+                      <span className="text-xs font-normal text-primary">{t("Plano escolhido")}</span>
+                    )}
                     {plano.code === p.planoAtualCode && (
                       <span className="text-xs font-normal text-muted-foreground">{t("Plano atual")}</span>
                     )}
@@ -179,7 +190,7 @@ export function AssinarPelaStripeClient(p: DadosDaAssinaturaPelaStripe) {
                           </span>
                         </p>
                         <Button
-                          className="w-full"
+                          className="h-auto min-h-9 w-full py-2 whitespace-normal"
                           disabled={!aceito || indo !== null}
                           onClick={() => void assinar(plano, ciclo)}
                         >

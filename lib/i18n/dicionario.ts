@@ -946,6 +946,7 @@ export const DICIONARIO: Traducoes = {
       es: "Se inició el cobro, pero no pudimos registrar el pago. Inténtalo de nuevo; si hay un cobro abierto, contacta con soporte.",
     },
   "Plano atual": { es: "Plan actual" },
+  "Plano escolhido": { es: "Plan elegido" },
   "IA por mês": { es: "IA por mes" },
   "Não foi possível calcular o proporcional com os dados do período pago. Nenhuma troca será realizada.":
     {

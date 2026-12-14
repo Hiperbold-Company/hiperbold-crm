@@ -83,7 +83,7 @@ export type SignInWithGoogleResult =
  * estar habilitado na instalação). No sucesso, devolve a URL do `/authorize`.
  */
 export async function signInWithGoogle(
-  params: { next?: string; convite?: string; idioma?: string; fuso?: string } = {},
+  params: { next?: string; convite?: string; idioma?: string; fuso?: string; pais?: string } = {},
 ): Promise<SignInWithGoogleResult> {
   const hdrs = await headers();
   const requestId = hdrs.get("x-request-id");

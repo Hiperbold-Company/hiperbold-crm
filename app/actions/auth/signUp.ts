@@ -32,15 +32,17 @@ import { logger } from "@/lib/logger";
 import {
   CHAVE_FUSO_DO_CADASTRO,
   CHAVE_IDIOMA_DO_CADASTRO,
+  CHAVE_PAIS_DO_CADASTRO,
   pistasParaGuardar,
 } from "@/lib/auth/perfil-da-empresa-nova";
 
 /** As pistas saneadas, nas chaves que o provisionamento lê. */
-function metadadosDasPistas(pistas: { idioma?: string; fuso?: string } | undefined): Record<string, string> {
+function metadadosDasPistas(pistas: { idioma?: string; fuso?: string; pais?: string } | undefined): Record<string, string> {
   const limpas = pistasParaGuardar(pistas ?? {});
   return {
     ...(limpas.idioma ? { [CHAVE_IDIOMA_DO_CADASTRO]: limpas.idioma } : {}),
     ...(limpas.fuso ? { [CHAVE_FUSO_DO_CADASTRO]: limpas.fuso } : {}),
+    ...(limpas.pais ? { [CHAVE_PAIS_DO_CADASTRO]: limpas.pais } : {}),
   };
 }
 
@@ -160,7 +162,7 @@ export async function signUp(
    * (`lib/auth/perfil-da-empresa-nova.ts`). São pistas, não autoridade: só
    * idioma servido e fuso que o `Intl` reconhece passam do saneamento.
    */
-  pistas?: { idioma?: string; fuso?: string },
+  pistas?: { idioma?: string; fuso?: string; pais?: string },
 ): Promise<SignUpResult> {
   const temConvite = typeof inviteToken === "string" && inviteToken.trim() !== "";
   // Hiperbold: o aceite dos Termos e o pedido de verificação de e-mail do CRM só existem no caminho

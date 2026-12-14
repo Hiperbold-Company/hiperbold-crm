@@ -44,6 +44,8 @@ export interface PistasDoCadastro {
   idioma?: string | null;
   /** `Intl.DateTimeFormat().resolvedOptions().timeZone` do navegador. */
   fuso?: string | null;
+  /** O `?pais=` do link de cadastro (`/signup?pais=US`): escolha explícita, vence fuso e idioma. */
+  pais?: string | null;
   /** O cabeçalho `Accept-Language` cru. */
   acceptLanguage?: string | null;
 }
@@ -134,13 +136,28 @@ function regiaoDoAcceptLanguage(header: string | null | undefined): string | nul
   return null;
 }
 
+/**
+ * O `?pais=` do link de cadastro. Só país de `paisesOferecidos`; o resto é ignorado em silêncio, como o
+ * `?plano=`. Decide o palpite de país da empresa, que a pessoa ainda confere no passo de pagamento.
+ */
+export function sanitizarPais(bruto: unknown): string | null {
+  const valor = Array.isArray(bruto) ? bruto[0] : bruto;
+  if (typeof valor !== "string") return null;
+  const codigo = valor.trim().toUpperCase();
+  return paisesOferecidos().some((p) => p.codigo === codigo) ? codigo : null;
+}
+
 export function perfilDaEmpresaNova(pistas: PistasDoCadastro): PerfilDaEmpresaNova {
   // A tela vence o cabeçalho: é o idioma que a pessoa LEU ao aceitar os termos.
   const daTela = pistasParaGuardar({ idioma: pistas.idioma }).idioma ?? null;
   const locale = normalizarIdioma(daTela ?? parseAcceptLanguage(pistas.acceptLanguage));
 
+  // O país do link é escolha, não palpite: vale também para quem navega em português
+  // (o brasileiro com empresa nos Estados Unidos).
+  const paisDoLink = sanitizarPais(pistas.pais);
+
   // Em pt-BR a empresa nasce como sempre nasceu: só o idioma, que é o default.
-  if (locale === "pt-BR") return { locale };
+  if (locale === "pt-BR" && !paisDoLink) return { locale };
 
   const fusoBruto = pistas.fuso?.trim() ?? "";
   // Só um fuso que as telas de configuração conseguem MOSTRAR: fora da lista, o
@@ -149,6 +166,19 @@ export function perfilDaEmpresaNova(pistas: PistasDoCadastro): PerfilDaEmpresaNo
     fusoBruto !== "" && fusoValido(fusoBruto) && FUSOS_OFERECIDOS.some((f) => f.codigo === fusoBruto)
       ? fusoBruto
       : null;
+
+  if (paisDoLink) {
+    // O fuso do navegador só entra se for daquele país; senão, o fuso principal dele.
+    const doPais = fusoDoNavegador && PAIS_DO_FUSO[fusoDoNavegador] === paisDoLink ? fusoDoNavegador : null;
+    const fusoDoLink = doPais ?? (paisDoLink === "US" ? "America/New_York" : FUSO_DO_PAIS[paisDoLink]);
+    const moedaDoLink = moedaDoPais(paisDoLink);
+    return {
+      locale,
+      ...(fusoDoLink ? { timezone: fusoDoLink } : {}),
+      ...(moedaDoLink ? { currency: moedaDoLink } : {}),
+      country: paisDoLink,
+    };
+  }
 
   const pais =
     (fusoDoNavegador ? PAIS_DO_FUSO[fusoDoNavegador] : undefined) ??
@@ -176,11 +206,13 @@ export function perfilDaEmpresaNova(pistas: PistasDoCadastro): PerfilDaEmpresaNo
  */
 export const CHAVE_IDIOMA_DO_CADASTRO = "idioma_do_cadastro";
 export const CHAVE_FUSO_DO_CADASTRO = "fuso_do_cadastro";
+export const CHAVE_PAIS_DO_CADASTRO = "pais_do_cadastro";
 
 /** Saneia as pistas antes de irem para o `user_metadata` (ou para a URL do Google). */
-export function pistasParaGuardar(bruto: { idioma?: unknown; fuso?: unknown }): {
+export function pistasParaGuardar(bruto: { idioma?: unknown; fuso?: unknown; pais?: unknown }): {
   idioma?: Idioma;
   fuso?: string;
+  pais?: string;
 } {
   const idioma =
     typeof bruto.idioma === "string" && normalizarIdioma(bruto.idioma) === bruto.idioma
@@ -188,5 +220,6 @@ export function pistasParaGuardar(bruto: { idioma?: unknown; fuso?: unknown }): 
       : undefined;
   const fuso =
     typeof bruto.fuso === "string" && bruto.fuso.length <= 64 && fusoValido(bruto.fuso) ? bruto.fuso : undefined;
-  return { ...(idioma ? { idioma } : {}), ...(fuso ? { fuso } : {}) };
+  const pais = sanitizarPais(bruto.pais);
+  return { ...(idioma ? { idioma } : {}), ...(fuso ? { fuso } : {}), ...(pais ? { pais } : {}) };
 }
