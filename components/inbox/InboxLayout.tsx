@@ -599,7 +599,16 @@ export function InboxLayout({
   // aí `inList` já a tem no primeiro render.
   const needsFetch = !!selectedId && !inList;
   const single = useConversation(selectedId, needsFetch);
-  const selectedConversation: ConversationWithContact | null = inList ?? single.data ?? null;
+  const conversaLida: ConversationWithContact | null = inList ?? single.data ?? null;
+  // A conversa aberta que SAI da lista (assumir na Fila, por exemplo) some do
+  // `inList` antes de a busca única responder. Sem segurar a última leitura, a
+  // tela inteira desmontava nesse intervalo e o painel do contato voltava da aba
+  // Negócio para Resumo. Só vale enquanto a busca está em andamento e para a
+  // MESMA conversa: resposta de "não encontrada" continua esvaziando a tela.
+  const [ultimaLida, setUltimaLida] = useState<ConversationWithContact | null>(null);
+  if (conversaLida && conversaLida !== ultimaLida) setUltimaLida(conversaLida);
+  const selectedConversation: ConversationWithContact | null =
+    conversaLida ?? (needsFetch && single.isPending && ultimaLida?.id === selectedId ? ultimaLida : null);
   const participantes = useParticipantesDaConversa(selectedConversation?.id ?? "");
   const participaDoAtendimento = participantes.data?.some((p) => p.user_id === user.id) === true;
   const selectionNotFound =
