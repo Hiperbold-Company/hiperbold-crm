@@ -28,6 +28,7 @@ import {
   transbordoDaPagina,
   type Creds,
 } from "./qa-l12-comum";
+import { abrirAbaDoPainel } from "./helpers/painel-do-contato";
 
 const SUFIXO = `${Date.now()}`.slice(-7);
 
@@ -211,6 +212,7 @@ test.describe("Lote 12 — painel do contato no Inbox", () => {
 
     // ── #944: Funil · Etapa e o desfecho pelas PALAVRAS FIXAS ─────────────
     const secao = page.locator('[data-testid="inbox-campos-lead"]');
+    await abrirAbaDoPainel(page, "negocio");
     await expect(secao.getByText("Negócios recentes")).toBeVisible();
     const texto = await secao.innerText();
     registra(`#944 · seção "Negócios recentes" = ${JSON.stringify(texto)}`);

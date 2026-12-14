@@ -6,6 +6,7 @@ import { createClient } from "@supabase/supabase-js";
 import { test, expect, type Page } from "./helpers/test";
 
 import { credenciaisSupabaseDeTeste } from "../../scripts/lib/env-de-teste";
+import { abrirAbaDoPainel } from "./helpers/painel-do-contato";
 
 /**
  * A BUSCA DENTRO DA CONVERSA (#1795, extraída do #1793) — pela tela, como o
@@ -312,6 +313,7 @@ test.describe("perguntar ao acervo no painel da conversa", () => {
     await page.goto(`/app/inbox?id=${conversaA}&filter=all`);
     await expect(bolhas(page)).toHaveCount(MENSAGENS_A.length, { timeout: 30_000 });
 
+    await abrirAbaDoPainel(page, "acervo");
     const caixa = page.getByTestId("inbox-acervo");
     await caixa.scrollIntoViewIfNeeded();
     await expect(caixa).toBeVisible();
