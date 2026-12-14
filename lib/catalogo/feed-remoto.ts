@@ -104,7 +104,7 @@ export async function buscarFeedDaUrl(
         {
           method: "GET",
           signal: prazo,
-          headers: { accept: "application/json, text/csv;q=0.9, */*;q=0.5" },
+          headers: { accept: "application/json, application/xml, text/xml, application/rss+xml, application/atom+xml, text/csv;q=0.9, */*;q=0.5" },
         },
         enderecos,
         opcoes.rede,
@@ -147,10 +147,10 @@ export async function buscarFeedDaUrl(
         motivo: `o feed passa de ${Math.round(TETO_DO_FEED_BYTES / 1024 / 1024)} MB`,
       };
     }
-    // Página de erro em HTML responderia 200 e um JSON inválido depois: recusar
+    // Página de erro em HTML responderia 200 e um JSON/XML inválido depois: recusar
     // aqui dá a mensagem certa em vez de "feed vazio" — e "feed vazio" DESATIVA
-    // o catálogo inteiro.
-    if (/^\s*</.test(texto)) {
+    // o catálogo inteiro. XML válido (`<?xml`, `<rss`, `<feed`) passa normalmente.
+    if (/^\s*(?:<!doctype\s+html\b|<html\b|<head\b|<body\b)/i.test(texto)) {
       return { ok: false, motivo: "a origem respondeu uma página HTML, não um feed" };
     }
     if (texto.trim() === "") return { ok: false, motivo: "a origem respondeu um feed vazio" };

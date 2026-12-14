@@ -101,6 +101,9 @@ import {
 import { crmGetChannelStatus, crmListAiCredentials, crmListChannelSessions } from "./administracao-leituras";
 import { crmGetPipelineForecast, crmListPipelines } from "./pipelines";
 import { crmSendWhatsappMessage } from "./messages";
+// #5836 — o upload que faltava: guarda o arquivo que o próprio integrador gerou
+// e devolve o `storage_path` que o envio acima aceita.
+import { crmUploadConversationMedia } from "./midia";
 import { crmStartConversationAndSend } from "./start-conversation";
 import {
   crmAssignConversation,
@@ -254,6 +257,9 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   crmRetomarLead,
   crmProposeLeadFieldsFromDocument,
   crmSendWhatsappMessage,
+  // #5836 — o PRIMEIRO passo do envio de arquivo sem link público: é ele que
+  // produz o `storage_path` que o envio por mensagem consome.
+  crmUploadConversationMedia,
   crmStartConversationAndSend,
   crmCreateConversationDraft,
   crmAssignConversation,

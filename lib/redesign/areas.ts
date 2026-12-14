@@ -221,6 +221,7 @@ export const GRUPOS_DAS_CONFIGURACOES: readonly GrupoDaColuna[] = [
       "/app/settings/recursos",
       "/app/settings/aplicativo",
       "/app/settings/marca",
+      "/app/settings/materiais",
     ],
   },
   {

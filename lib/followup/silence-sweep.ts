@@ -753,8 +753,16 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
             // OUTRA conversa do mesmo contato não quita a última mensagem dele.
             // `Date.parse` de valor inválido é NaN, e `NaN > at` é falso — data
             // estragada lê como "não respondido", nunca como respondido.
+            //
+            // E a resposta tem de ter o SEU silêncio também: o limiar passa a
+            // contar dela (oficial #5883). Sem isto, quem a equipe respondeu
+            // agora há pouco (depois de dias sem responder) virava "silencioso
+            // há dias e respondido" no tick seguinte, e o fluxo falava por cima
+            // da pessoa.
             respondido:
-              row.last_outbound_at != null && Date.parse(row.last_outbound_at) > at,
+              row.last_outbound_at != null &&
+              Date.parse(row.last_outbound_at) > at &&
+              Date.parse(row.last_outbound_at) <= cutoff,
             pessoaNoComando:
               row.assignee_kind === "user" ||
               row.contacts?.force_human === true ||

@@ -44,7 +44,8 @@ import { useActiveOrg, usePermission, useUser } from "@/hooks/auth/AuthProvider"
 import { roleAtLeast } from "@/lib/auth/types";
 import { FiltrosAvancadosDeContatos } from "@/components/contacts/FiltrosAvancadosDeContatos";
 import { ExcluirContatosEmLoteDialog } from "@/components/contacts/ExcluirContatosEmLoteDialog";
-import { baixarCsvDeContatos } from "@/lib/contacts/baixar-csv";
+import { baixarArquivoDoFiltro, baixarCsvDeContatos } from "@/lib/contacts/baixar-csv";
+import { FalhaNoDownload } from "@/lib/http/baixar-arquivo";
 import { ORIGENS_DE_CONTATO } from "@/lib/contacts/origens";
 import {
   filtrosFromParams,
@@ -396,12 +397,71 @@ export function ContactsListClient() {
         order_by: orderBy,
         order_dir: orderDir,
       });
-      // `Content-Disposition: attachment` na resposta faz o navegador baixar,
-      // não navegar — o mesmo gesto do "Exportar CSV" da tela de auditoria.
-      window.location.href = `/api/v1/contacts/export?${qs}`;
+      // Por `fetch`, para a tela LER o aviso de arquivo parcial
+      // (`X-Export-Truncado`) — navegar até a rota baixava, mas o aviso ficava
+      // só no sufixo do nome — e para a recusa virar toast, não JSON na tela.
+      void (async () => {
+        try {
+          const r = await baixarArquivoDoFiltro(qs, formato === "csv" ? "contatos.csv" : "contatos.vcf");
+          if (r.truncado) {
+            toast.warning(
+              t(
+                "A exportação passou do limite e o arquivo saiu parcial. Use os filtros para exportar o restante em partes.",
+              ),
+            );
+          }
+        } catch (err) {
+          toast.error(
+            err instanceof FalhaNoDownload && err.mensagemDoServidor
+              ? err.mensagemDoServidor
+              : t("Não foi possível exportar os contatos."),
+          );
+        }
+      })();
     },
-    [search, tags, tagMode, source, soPessoais, orderBy, orderDir],
+    [search, tags, tagMode, source, soPessoais, orderBy, orderDir, t],
   );
+
+  /**
+   * Salvar na agenda do celular os contatos MARCADOS (#5011).
+   *
+   * `POST` com os ids no corpo, e não um link com filtros como o export: a
+   * seleção passa de 30 UUIDs e não cabe numa URL. A resposta é o `.vcf`, que
+   * vira download pelo mesmo gesto do export — o celular, ao abrir o arquivo,
+   * oferece salvar na agenda com o nome que o CRM deu ao contato.
+   */
+  const salvarNaAgendaDoCelular = useCallback(async () => {
+    const ids = Array.from(selecionados);
+    if (ids.length === 0) return;
+    const falhou = t("Não foi possível preparar os contatos para a agenda do celular.");
+    try {
+      const resposta = await fetch("/api/v1/contacts/para-a-agenda-do-celular", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      if (!resposta.ok) {
+        const corpo = (await resposta.json().catch(() => null)) as
+          | { error?: { message?: string } }
+          | null;
+        toast.error(corpo?.error?.message ?? falhou);
+        return;
+      }
+      const arquivo = await resposta.blob();
+      const disposicao = resposta.headers.get("Content-Disposition") ?? "";
+      const nome = /filename="([^"]+)"/.exec(disposicao)?.[1] ?? "contatos.vcf";
+      const url = URL.createObjectURL(arquivo);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = nome;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error(falhou);
+    }
+  }, [selecionados, t]);
 
   const menuExportar = (
     <>
@@ -578,7 +638,7 @@ export function ContactsListClient() {
           <p className="text-sm text-muted-foreground" data-rd-contatos={rd("subtitulo")}>
             {ligado
               ? t("Todas as pessoas que já falaram com a sua empresa, de qualquer canal.")
-              : t("Customer 360 — busque, filtre e gerencie contatos.")}
+              : t("Busque, filtre e gerencie seus contatos.")}
           </p>
           <LinkDeAjudaDaTela />
         </div>
@@ -837,6 +897,11 @@ export function ContactsListClient() {
             podeAgirEmLote && !todosDoFiltro
               ? (chave, valor) => rodarLote({ action: "custom-field", chave, valor })
               : undefined
+          }
+          // O lote é export (até 500 por clique): mesmo piso de "Exportar". Seleção
+          // "todos do filtro" não tem lista de ids: fica de fora.
+          onSalvarNaAgenda={
+            podeExportar && !todosDoFiltro ? () => void salvarNaAgendaDoCelular() : undefined
           }
           onLimpar={limparSelecao}
         />

@@ -14,7 +14,9 @@ import {
   MAXIMO_DE_MIDIAS,
   TAMANHO_MAXIMO_DA_MIDIA,
   TAMANHO_MAXIMO_DO_AUDIO,
+  TAMANHO_MAXIMO_DO_VIDEO,
   ehMidiaDeAudio,
+  ehMidiaDeVideo,
   midiaDeAudioDe,
   type MidiaDeTemplate,
 } from "@/lib/templates/midias";
@@ -179,6 +181,8 @@ export function useFormularioDeResposta({
   }, [ativo, reiniciarPor, atalhoComBarra]);
 
   const mantidas = gravadas.filter((m) => !removidas.includes(m.storage_path));
+  /** Oficial #5764 — quantos VÍDEOS a resposta leva (File ainda sem linha + gravados pelo caminho). */
+  const videosFinais = mantidas.filter(ehMidiaDeVideo).length + novas.filter((file) => file.type === "video/mp4").length;
   const outrosAudios = midiasGravadas.filter((m) => ehMidiaDeAudio(m) && m.storage_path !== audioAtual?.storage_path);
   const audiosFinais = outrosAudios.length + (arquivo || (audioAtual && !removerAudio) ? 1 : 0);
   /**
@@ -207,11 +211,18 @@ export function useFormularioDeResposta({
     for (const file of Array.from(lista)) {
       // A MESMA régua da rota (que confere pela ASSINATURA dos bytes): aqui é
       // só o aviso honesto antes do upload, não a autorização.
-      if (!/^image\/(jpeg|png)$/.test(file.type)) {
-        toast.error(t("A imagem precisa ser JPG ou PNG."));
+      // O vídeo é MP4 (oficial #5764) e tem teto próprio — o de imagem não serve para ele.
+      const ehVideo = file.type === "video/mp4";
+      const ehImagem = /^image\/(jpeg|png)$/.test(file.type);
+      if (!ehVideo && !ehImagem) {
+        toast.error(t("A mídia precisa ser uma imagem JPG/PNG ou um vídeo MP4."));
         continue;
       }
-      if (file.size > TAMANHO_MAXIMO_DA_MIDIA) {
+      if (ehVideo && file.size > TAMANHO_MAXIMO_DO_VIDEO) {
+        toast.error(t("O vídeo precisa ter até 16 MB."));
+        continue;
+      }
+      if (ehImagem && file.size > TAMANHO_MAXIMO_DA_MIDIA) {
         toast.error(t("A imagem precisa ter até 5 MB."));
         continue;
       }
@@ -257,7 +268,8 @@ export function useFormularioDeResposta({
      */
     const leitura = lerRespostaRapida({
       texto: body,
-      imagens: mantidas.length + novas.length,
+      imagens: mantidas.length + novas.length - videosFinais,
+      videos: videosFinais,
       audios: audiosFinais,
     });
     if (!leitura.ok) {

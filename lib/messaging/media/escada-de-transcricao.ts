@@ -32,18 +32,35 @@
  *     transcrevia pela OpenAI não troca de fornecedor — nem de conta que paga —
  *     numa atualização. Vale para nota de voz e para a trilha de áudio do
  *     vídeo, que usa o mesmo transcriber.
+ *     **Exceção de 09/12/2026, só para a chave da INSTALAÇÃO:** quando a chave
+ *     OpenAI é a da instalação (`OPENAI_API_KEY`, não credencial da
+ *     organização), a instalação tem `OPENROUTER_API_KEY` e não configurou
+ *     `TRANSCRIPTION_MODEL` nem `TRANSCRIPTION_BASE_URL`, o degrau 2b vem antes
+ *     e o `whisper-1` vira a RESERVA dele. A conta que paga é a mesma (a do
+ *     dono da instalação), então a cautela "não trocar o fornecedor de quem
+ *     paga" não se aplica, e o `microsoft/mai-transcribe-2` na OpenRouter
+ *     custa US$ 0,10 por hora contra US$ 0,36 do whisper-1 (medido: a
+ *     transcrição era 57% do gasto de IA de uma organização real). Credencial
+ *     OpenAI da própria organização segue no degrau 2, intocada.
+ *  2b. **OpenRouter da instalação** (`openrouter_da_instalacao`) — o modelo de
+ *     `TRANSCRIPTION_OPENROUTER_MODEL` (padrão `microsoft/mai-transcribe-2`,
+ *     modelo de transcrição dedicado, em `/audio/transcriptions`; um modelo de
+ *     conversa com áudio, como `google/gemini-2.5-flash-lite`, vai por
+ *     `/chat/completions` — ver `transcription-openrouter-audio.ts`), com a
+ *     `OPENROUTER_API_KEY`. Se houver `OPENAI_API_KEY`, a decisão leva o
+ *     `whisper-1` como `reserva`, que o worker usa quando a OpenRouter falha.
  *  3. **Provedor de conversa OpenRouter** (#3382) — a própria OpenRouter
- *     transcreve, em `/audio/transcriptions` da MESMA chave e do MESMO
- *     endpoint da conversa. Existe porque o degrau 4 nunca funcionou para
- *     ela: o caminho de chat do `@ai-sdk/openai` recusa a parte `audio/ogg`
- *     ANTES de a chamada sair (`audio content parts with media type audio/ogg
- *     functionality not supported`), então numa instalação só-OpenRouter
- *     TODA nota de voz terminava `failed`. O OpenRouter tem serviço de
- *     transcrição próprio — o mantenedor provou `openai/whisper-large-v3`
- *     funcionando —, e ele é OpenAI-compatível, então não precisa de SDK
- *     novo. Vem ANTES do modelo de conversa: depois dele, o degrau 4 só
- *     responde para quem conversa com um provedor que de fato aceita áudio na
- *     entrada (Gemini, modelo OpenAI de áudio).
+ *     transcreve, com a MESMA chave e o MESMO endpoint da conversa. Existe
+ *     porque o degrau 4 nunca funcionou para ela: o caminho de chat do
+ *     `@ai-sdk/openai` recusa a parte `audio/ogg` ANTES de a chamada sair
+ *     (`audio content parts with media type audio/ogg functionality not
+ *     supported`), então numa instalação só-OpenRouter TODA nota de voz
+ *     terminava `failed`. Até 09/12/2026 ia para `/audio/transcriptions` com
+ *     `openai/whisper-large-v3`, id que não está no catálogo da OpenRouter (o
+ *     degrau estava morto); hoje usa o mesmo transcriber do degrau 2b, com o
+ *     modelo de `TRANSCRIPTION_OPENROUTER_MODEL`. Vem ANTES do modelo de conversa:
+ *     depois dele, o degrau 4 só responde para quem conversa com um provedor
+ *     que de fato aceita áudio na entrada (Gemini, modelo OpenAI de áudio).
  *  4. **Modelo de conversa da organização, quando declarar `audio`** — paga
  *     com a mesma credencial BYOK da conversa, que a organização já validou.
  *     É o degrau da #2171: a organização SEM chave OpenAI passa a ouvir o
@@ -86,6 +103,10 @@ import { env } from "@/lib/env";
 import type { TranscriptionProvider } from "@/lib/messaging/media/transcription";
 import { elevenLabsTranscriptionProvider } from "@/lib/messaging/media/transcription-elevenlabs";
 import {
+  openRouterAudioTranscriptionProvider,
+  openRouterSttProvider,
+} from "@/lib/messaging/media/transcription-openrouter-audio";
+import {
   apiTranscriptionProvider,
   idiomasDaTranscricao,
   modeloDeTranscricaoEmVigor,
@@ -94,6 +115,7 @@ import {
 
 export type OrigemDaTranscricao =
   | (typeof ORIGENS_DA_TRANSCRICAO_POR_SERVICO)[number]
+  | "openrouter_da_instalacao"
   | "modelo_da_organizacao"
   | "nada";
 
@@ -125,6 +147,8 @@ export const MOTIVOS_DA_TRANSCRICAO = {
   servicoDaInstalacao:
     "o serviço de transcrição configurado nesta instalação (TRANSCRIPTION_API_KEY) é o que ouve os áudios",
   chaveOpenai: "a chave OpenAI desta organização ou instalação usa o padrão de transcrição de sempre",
+  openrouterDaInstalacao:
+    "a chave OpenRouter desta instalação transcreve com um modelo de transcrição mais barato; a chave OpenAI da instalação fica de reserva",
   modeloDaOrganizacao:
     "o modelo de conversa da organização declara a capacidade audio e transcreve com a própria chave",
   openrouterDaConversa:
@@ -137,19 +161,57 @@ export const MOTIVOS_DA_TRANSCRICAO = {
 } as const;
 
 /**
- * O modelo que a OpenRouter transcreve no degrau 3 (#3382), no formato
- * `familia/modelo` que o catálogo dela exige — `whisper-1`, o default dos
- * degraus OpenAI-compatíveis, não existe lá. `openai/whisper-large-v3` é o id
- * que o mantenedor mediu funcionando em `/audio/transcriptions` da própria
- * OpenRouter.
+ * O modelo que ouve o áudio na OpenRouter (degraus 2b e 3), no formato
+ * `familia/modelo` do catálogo dela. `microsoft/mai-transcribe-2` é modelo de
+ * transcrição dedicado (US$ 0,10 por hora, provedor Azure), servido em
+ * `/audio/transcriptions`; por isso não aparece em `/api/v1/models`, que lista
+ * só modelos de conversa. O id anterior, `openai/whisper-large-v3`, não está
+ * mais no catálogo da OpenRouter.
  *
- * Fixo de propósito: `TRANSCRIPTION_MODEL` é o knob do SERVIÇO da instalação
- * (degrau 1), escrito para outro serviço — mandá-lo para a OpenRouter
- * trocaria um modelo que funciona por um id que o catálogo dela não tem.
+ * `TRANSCRIPTION_MODEL` NÃO vale aqui: é o knob do serviço da instalação
+ * (degrau 1), escrito para outro serviço. O knob deste degrau é
+ * `TRANSCRIPTION_OPENROUTER_MODEL`.
  */
-export const MODELO_DE_TRANSCRICACAO_OPENROUTER = "openai/whisper-large-v3";
-/** Multipart oficial: 25 MB. O teto global do Storage continua 50 MiB. */
+export const MODELO_DE_TRANSCRICAO_OPENROUTER_PADRAO = "microsoft/mai-transcribe-2";
+
+/** O modelo em vigor: o de `TRANSCRIPTION_OPENROUTER_MODEL`, senão o padrão. */
+export function modeloDeTranscricaoOpenRouter(): string {
+  return (env.TRANSCRIPTION_OPENROUTER_MODEL ?? "").trim() || MODELO_DE_TRANSCRICAO_OPENROUTER_PADRAO;
+}
+
+/** Teto do áudio enviado à OpenRouter: 25 MB. O teto global do Storage continua 50 MiB. */
 export const LIMITE_MULTIPART_OPENROUTER_BYTES = 25_000_000;
+
+/**
+ * O transcriber que ouve o áudio na OpenRouter, com a chave e o endpoint dados.
+ * O protocolo segue o modelo: um modelo de CONVERSA que declara `audio` no
+ * registro de capacidades (ex.: `google/gemini-2.5-flash-lite`) vai por
+ * `/chat/completions`; qualquer outro (o padrão, `microsoft/mai-transcribe-2`)
+ * é tratado como modelo de transcrição e vai por `/audio/transcriptions`.
+ */
+function transcricaoPelaOpenRouter(
+  apiKey: string,
+  endpoint: string,
+  idiomas: readonly string[],
+): TranscriptionProvider {
+  const modelo = modeloDeTranscricaoOpenRouter();
+  const provedor = transcreveAudio("openrouter", modelo)
+    ? openRouterAudioTranscriptionProvider
+    : openRouterSttProvider;
+  return provedor(
+    {
+      apiKey,
+      baseUrl: endpoint,
+      model: modelo,
+      languages: idiomas,
+      // Opcional na OpenRouter e só de atribuição: os valores saem da
+      // INSTALAÇÃO, nunca literais aqui (`providers.ts` é quem os lê).
+      headers: cabecalhosDeAtribuicaoOpenRouter(),
+      maxAudioBytes: LIMITE_MULTIPART_OPENROUTER_BYTES,
+    },
+    fetchDoProvedor(endpoint),
+  );
+}
 
 /** O modelo de CONVERSA da organização, já resolvido pelo worker. */
 export interface ConversaDaOrganizacao {
@@ -170,6 +232,17 @@ export interface DecisaoDeTranscricao {
   motivo: string;
   /** O anúncio fiel do degrau escolhido — a tela repassa ao resolvedor. */
   anuncio: AnuncioDaTranscricao;
+  /**
+   * Quem transcreve quando o `transcriber` LANÇA (só no degrau 2b: o
+   * `whisper-1` com a chave OpenAI da instalação). Separado, e não embutido no
+   * transcriber, para o worker gravar cada chamada na própria linha de
+   * `llm_calls`, com o modelo e o custo de quem de fato respondeu.
+   */
+  reserva?: {
+    origem: OrigemDaTranscricao;
+    transcriber: TranscriptionProvider;
+    anuncio: AnuncioDaTranscricao;
+  } | null;
 }
 
 
@@ -249,6 +322,14 @@ export async function decidirTranscricao(entrada: {
    * não escolheu, ou escolheu sem chave utilizável.
    */
   elevenlabsEscolhido?: () => Promise<{ apiKey: string; modelId: string } | null>;
+  /**
+   * De quem é a chave que `chaveOpenai` acabou de entregar. `true` = a
+   * `OPENAI_API_KEY` da instalação; só aí o degrau 2b pode vir antes. Ausente =
+   * credencial da organização (o comportamento de antes, sem degrau 2b).
+   */
+  chaveOpenaiEhDaInstalacao?: () => boolean;
+  /** Degrau 2b: a `OPENROUTER_API_KEY` da instalação. Só lida quando o degrau pode valer. */
+  openrouterDaInstalacao?: () => Promise<string | null>;
 }): Promise<DecisaoDeTranscricao> {
   const idiomas = entrada.idiomas ?? idiomasDaTranscricao(env.TRANSCRIPTION_LANGUAGES);
 
@@ -290,53 +371,71 @@ export async function decidirTranscricao(entrada: {
   // 2 · Padrão OpenAI-compatível — o degrau de sempre, antes do modelo da
   //     organização para ninguém trocar de fornecedor numa atualização.
   const chaveOpenai = entrada.chaveOpenai ? await entrada.chaveOpenai() : null;
-  if (chaveOpenai) {
+  const degrauOpenai = (apiKey: string) => {
     const modelo = modeloDeTranscricaoEmVigor({
       model: env.TRANSCRIPTION_MODEL,
       apiKey: env.TRANSCRIPTION_API_KEY,
       baseUrl: env.TRANSCRIPTION_BASE_URL,
     });
     return {
-      origem: "padrao_openai_compativel",
+      origem: "padrao_openai_compativel" as const,
       transcriber: apiTranscriptionProvider({
-        apiKey: chaveOpenai,
+        apiKey,
         model: modelo,
         languages: idiomas,
       }),
       motivo: MOTIVOS_DA_TRANSCRICAO.chaveOpenai,
       anuncio: { provider: "openai", modelId: modelo },
     };
+  };
+  const chaveOpenaiDaInstalacao = chaveOpenai !== null && (entrada.chaveOpenaiEhDaInstalacao?.() ?? false);
+  // A credencial OpenAI da PRÓPRIA organização: o degrau 2 de sempre, intocado.
+  if (chaveOpenai && !chaveOpenaiDaInstalacao) return degrauOpenai(chaveOpenai);
+
+  // 2b · OpenRouter da instalação, antes do whisper-1 da instalação — só sem
+  //      configuração explícita de transcrição no `.env` (MODEL ou BASE_URL;
+  //      LANGUAGES não conta, e o degrau o respeita no prompt).
+  const configExplicita =
+    (env.TRANSCRIPTION_MODEL ?? "").trim() !== "" || (env.TRANSCRIPTION_BASE_URL ?? "").trim() !== "";
+  const chaveOpenrouter =
+    !configExplicita && entrada.openrouterDaInstalacao
+      ? ((await entrada.openrouterDaInstalacao()) ?? "").trim()
+      : "";
+  if (chaveOpenrouter) {
+    const reserva = chaveOpenai ? degrauOpenai(chaveOpenai) : null;
+    return {
+      origem: "openrouter_da_instalacao",
+      // Sempre o endpoint da INSTALAÇÃO: a chave dela nunca vai para um
+      // endereço que uma organização escolheu.
+      transcriber: transcricaoPelaOpenRouter(chaveOpenrouter, OPENROUTER_ENDPOINT, idiomas),
+      motivo: MOTIVOS_DA_TRANSCRICAO.openrouterDaInstalacao,
+      anuncio: { provider: "openrouter", modelId: modeloDeTranscricaoOpenRouter() },
+      reserva: reserva
+        ? { origem: reserva.origem, transcriber: reserva.transcriber, anuncio: reserva.anuncio }
+        : null,
+    };
   }
+
+  // A OPENAI_API_KEY da instalação sem OpenRouter (ou com configuração explícita).
+  if (chaveOpenai) return degrauOpenai(chaveOpenai);
 
   // 3 · Provedor de conversa OpenRouter — a própria OpenRouter transcreve, na
   //     MESMA conta e no MESMO endpoint da conversa (#3382). ANTES do degrau 4
   //     de propósito: o caminho de chat do `@ai-sdk/openai` recusa a parte
   //     `audio/ogg` antes de a chamada sair, então quem conversa pela
   //     OpenRouter nunca chegou a usar o modelo de conversa para áudio — era
-  //     `failed` em toda nota de voz. O serviço de transcrição deles é
-  //     OpenAI-compatível (`/audio/transcriptions`), então é o MESMO
-  //     transcriber dos degraus 1 e 2, só que com a chave da conversa.
+  //     `failed` em toda nota de voz. O transcriber é o do degrau 2b, que fala
+  //     com `/chat/completions` por `fetch` cru, com a chave da conversa.
   const conversa = entrada.conversa;
   if (conversa?.apiKey && (conversa.provider ?? "").toLowerCase() === "openrouter") {
     const endpoint = conversa.baseUrl || OPENROUTER_ENDPOINT;
     return {
       origem: "padrao_openrouter",
-      transcriber: apiTranscriptionProvider({
-        apiKey: conversa.apiKey,
-        baseUrl: endpoint,
-        model: MODELO_DE_TRANSCRICACAO_OPENROUTER,
-        languages: idiomas,
-        // Opcional na OpenRouter e só de atribuição (ranking/estatística de
-        // les): os valores saem da INSTALAÇÃO, nunca literais aqui
-        // (`providers.ts` é quem os lê).
-        headers: cabecalhosDeAtribuicaoOpenRouter(),
-        maxAudioBytes: LIMITE_MULTIPART_OPENROUTER_BYTES,
-        medirCustoEmUsd: true,
-      }, fetchDoProvedor(endpoint)),
+      transcriber: transcricaoPelaOpenRouter(conversa.apiKey, endpoint, idiomas),
       motivo: MOTIVOS_DA_TRANSCRICAO.openrouterDaConversa,
       // É ESTE anúncio — e não `whisper-1` — que a tela mostra: o provedor é
-      // o da conversa, e o modelo é o do serviço de transcrição deles.
-      anuncio: { provider: "openrouter", modelId: MODELO_DE_TRANSCRICACAO_OPENROUTER },
+      // o da conversa, e o modelo é o que ouve o áudio lá.
+      anuncio: { provider: "openrouter", modelId: modeloDeTranscricaoOpenRouter() },
     };
   }
 

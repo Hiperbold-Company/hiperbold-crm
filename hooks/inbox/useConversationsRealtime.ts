@@ -38,6 +38,8 @@ export interface ContactSummary {
    *  só para saber SE existe foto; a imagem vem de /api/v1/contacts/{id}/avatar,
    *  que assina a URL. Opcional: conversas em cache de antes do campo existir. */
   avatar_storage_path?: string | null;
+  /** Versão da foto (oficial #5751): vai como `?v=` na URL, senão a foto trocada só aparece ao recarregar. */
+  avatar_updated_at?: string | null;
   /**
    * A trava irrevogável pelo agente: ligada, NENHUM envio automático sai (o
    * guard de before-send lê esta coluna). É o sinal mais honesto de "a pessoa

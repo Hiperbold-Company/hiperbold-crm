@@ -35,7 +35,7 @@ import { NAV_CATALOG, type NavMetadata } from "@/lib/navigation/catalogo";
 import { vendaPeloCanalLigada } from "@/lib/conversoes/venda-pelo-canal";
 import { lerConfigDoJev } from "@/lib/ai/decisao/config";
 import { capacidadesLigadas, type CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
-import { conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
+import { assumirPreencheCarteira, conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
 import { transcreverAudiosLigado } from "@/lib/schemas/settings";
 import { configAssinatura } from "@/lib/messaging/assinatura";
 
@@ -412,6 +412,16 @@ const DA_EMPRESA: RecursoOpcional[] = [
     quemDecide: "manager",
     href: "/app/settings/atendimento",
     ler: peloSettings((s) => transcreverAudiosLigado(s)),
+  },
+  {
+    id: "assumir_preenche_carteira",
+    nome: "Assumir a conversa dá a carteira ao cliente sem dono",
+    oQueFaz: "Quem assume a conversa de um cliente sem carteira passa a ser o dono dele.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    quemDecide: "manager",
+    href: "/app/settings/atendimento",
+    ler: peloSettings((s) => assumirPreencheCarteira(s)),
   },
   {
     id: "ia_volta_sozinha",

@@ -12,9 +12,11 @@
  *                                    membership and redirects to /app/inbox
  */
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { provaDoEmailConfere, verifyInviteToken } from "@/lib/auth/invite-token";
 import { authRateLimited, AUTH_LIMITS } from "@/lib/auth/rate-limit";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { AcceptInviteForm } from "./AcceptInviteForm";
 import { ReenviarVerificacaoNoConvite } from "./ReenviarVerificacaoNoConvite";
@@ -160,6 +162,22 @@ export default async function AcceptInvitePage({ params, searchParams }: PagePro
       </Shell>
     );
   }
+
+  // Convite que ESTA pessoa já aceitou não pede aceite de novo. O link antigo
+  // continua no e-mail e no histórico do navegador (inclusive como
+  // `/login?next=` deste caminho), e reabri-lo depois de o vínculo ter mudado
+  // (revogado nesta org, ativo em outra) mostrava o botão e um erro de "convite
+  // vencido" a quem já está dentro. Org e convite vêm do token assinado;
+  // `accepted_by` amarra ao usuário logado.
+  const { data: jaAceito } = await createAdminClient()
+    .from("team_invites")
+    .select("id")
+    .eq("id", payload.invite_id)
+    .eq("organization_id", payload.organization_id)
+    .eq("accepted_by", user.id)
+    .not("accepted_at", "is", null)
+    .maybeSingle();
+  if (jaAceito) redirect("/app");
 
   // D-204: o link do convite não prova a posse do e-mail (quem convida o vê e ele pode ser reencaminhado). Conta com a
   // verificação do CRM em aberto confirma o endereço primeiro; o mesmo link serve depois. A exceção é o link que

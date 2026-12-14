@@ -32,6 +32,7 @@ import { expect, test, type Page } from "./helpers/test";
 import { createClient } from "@supabase/supabase-js";
 
 import { carregarEnvLocal } from "../../scripts/lib/env-de-teste";
+import { abrirAbaDoPainel } from "./helpers/painel-do-contato";
 
 const CREDS_PATH = path.join(process.cwd(), ".e2e-creds.json");
 const EVIDENCIA = path.join(process.cwd(), "evidence/inbox-anuncio-de-origem");
@@ -219,6 +220,7 @@ test.describe("Inbox — o anúncio que trouxe a pessoa aparece na conversa e no
     await expect(bolha(SEGUNDA).getByTestId("anuncio-card")).toContainText(ANUNCIO_B.titulo);
 
     // No painel: o de origem (primeiro toque) e o mais recente, que é outro.
+    await abrirAbaDoPainel(page, "negocio");
     const painel = page.getByTestId("inbox-anuncio");
     await expect(painel).toContainText(/Anúncio de origem|Anuncio de origen/);
     const cartoes = painel.getByTestId("anuncio-card");

@@ -1302,6 +1302,22 @@ export const NAV_CATALOG = [
     // 900px, medido pelo e2e `navegacao.spec.ts`.
   },
   {
+    // O arquivo que a IA ENVIA na conversa (oficial #5326/#5815) — catálogo,
+    // tabela de preços, depoimento em vídeo. Chamada "Arquivos para enviar" (e
+    // não "Materiais", como no oficial) por decisão do dono: "Material" já é o
+    // acervo que o agente LÊ (Conhecimento). `manager`, o mesmo papel que a rota
+    // `POST /api/v1/materiais` cobra. SEM `sidebar`, como a Marca: chega-se pelo
+    // hub de Configurações.
+    href: "/app/settings/materiais",
+    label: "Arquivos para enviar",
+    description: "O catálogo, a tabela de preços ou o depoimento em vídeo que a IA envia na conversa.",
+    termos: ["materiais", "material da empresa", "catálogo em pdf", "vídeo de depoimento"],
+    icon: "FileText",
+    group: "organizacao",
+    section: "Sua empresa",
+    minRole: "manager",
+  },
+  {
     // Fase F2 dos planos de assinatura (tarefa 7): a tela que mostra, item por
     // item, quanto a organização usa do que o plano permite. `manager`, e não
     // `admin`: decisão de desenho 13 da fase (padrão da pergunta N11,

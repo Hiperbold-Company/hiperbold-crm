@@ -77,7 +77,10 @@ describe("nenhum marcador de conflito versionado", () => {
         "especialmente caro: nenhum outro gate lê `supabase/migrations/`, e quem " +
         "descobre é o clone que roda `update.sh` com o banco já em movimento.",
     ).toEqual([]);
-  });
+    // Lê todo arquivo versionado (o baseline sozinho passa de 100 mil linhas):
+    // sob a suíte inteira em paralelo, 15 s não bastam e o teste caía por tempo,
+    // não por marcador. O limite largo não afrouxa a busca.
+  }, 60_000);
 
   it("a busca pega as DUAS larguras — sete e oito", () => {
     // O conflito de renomeação usa oito, e foi ele que escapou da primeira

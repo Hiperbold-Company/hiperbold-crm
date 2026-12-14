@@ -172,6 +172,30 @@ describe("ida e volta: abrir no designer e salvar sem mexer não muda a regra", 
     expect(corpo.trigger_config).toEqual({ dias: 5, proteger_pela_agenda: false, pipeline_id: FUNIL, stage_id: ETAPA });
   });
 
+  // #5839: a hora/dia da semana do gatilho de tempo só se edita no editor em
+  // lista; o designer não a desenha, e abrir e salvar ali não pode apagá-la.
+  it.each([
+    ["lead.silent_for", { dias: 3, direcao: "do_cliente", proteger_pela_agenda: false, agenda: { dias: [5], hora: 18 } }],
+    ["lead.stage_stale", { dias: 5, proteger_pela_agenda: false, pipeline_id: FUNIL, stage_id: ETAPA, agenda: { hora: 9 } }],
+  ] as const)("a agenda do gatilho (%s) volta inteira do designer (#5839)", (evento, config) => {
+    const regra: RegraGravada = {
+      trigger_event: evento,
+      trigger_config: { ...config },
+      conditions: [],
+      actions: [ACOES_FIXAS[2]!],
+    };
+    const resultado = validarDesenho({ nome: "x", desenho: desenhoDaRegra(regra), regraGravada: regra });
+    expect(resultado.ok).toBe(true);
+    expect(resultado.corpo?.trigger_config).toEqual(config);
+
+    // Mexer no prazo pelo designer troca o prazo e mantém a agenda.
+    const desenho = desenhoDaRegra(regra);
+    const no = desenho.caixas.find((c) => c.data.kind === "gatilho")!;
+    if (no.data.kind === "gatilho") no.data.tela.tempo.dias = "10";
+    const editado = corpoDoDesenho({ nome: "x", desenho, regraGravada: regra });
+    expect(editado.trigger_config).toMatchObject({ dias: 10, agenda: config.agenda });
+  });
+
   it("regra em horas (#5356): trocar para dias no designer grava dias, sem levar as horas junto", () => {
     const regra: RegraGravada = {
       trigger_event: "lead.silent_for",

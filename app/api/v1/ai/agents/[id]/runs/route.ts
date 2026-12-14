@@ -57,7 +57,7 @@ const UUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const CALL_COLUMNS =
   "id, organization_id, agent_id, contact_id, purpose, status, error_code, error_message, " +
-  "input_tokens, output_tokens, cost_cents, latency_ms, created_at";
+  "input_tokens, output_tokens, latency_ms, created_at";
 
 /**
  * O vocabulário de `llm_calls.status` ('ok' | 'erro') traduzido para o que a
@@ -86,7 +86,6 @@ interface LlmCallRow {
   error_message: string | null;
   input_tokens: number | null;
   output_tokens: number | null;
-  cost_cents: number | null;
   latency_ms: number | null;
   created_at: string;
 }
@@ -114,7 +113,6 @@ export function paraLinhaDeExecucao(c: LlmCallRow): Record<string, unknown> {
     error_message: c.error_message,
     tokens_in: c.input_tokens,
     tokens_out: c.output_tokens,
-    cost_cents: c.cost_cents,
     latency_ms: c.latency_ms,
     // Nenhum dos três existe em `llm_calls`. Ver o cabeçalho: null é honesto,
     // zero seria uma afirmação falsa sobre o turno.

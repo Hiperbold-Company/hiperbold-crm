@@ -170,6 +170,15 @@ export interface FollowupJobRequest {
      */
     fixed_media_url?: string;
     /**
+     * #5277 (item 1) — o arquivo subido PELA TELA do passo, como caminho do
+     * bucket privado (`{org}/followups/<uuid>.<ext>`). Vai no job como
+     * REFERÊNCIA, nunca como URL assinada: a espera de um follow-up é de dias, e
+     * a assinatura morreria antes do disparo. Quem assina é o envio
+     * (`resolverMidiaDoPasso`). Ausente nos jobs já enfileirados e no passo só
+     * com `media_url` — os dois seguem como antes.
+     */
+    fixed_media_storage_path?: string;
+    /**
      * action (mode 'template') — id em `message_templates` (texto pronto) OU em
      * `meta_templates` (modelo aprovado do canal, o único que sai com a janela de 24 h
      * fechada). O turno resolve qual dos dois é e envia sem modelo de IA.
@@ -257,6 +266,18 @@ export interface AdminClient {
     /** Só mensagens deste instante em diante — senão o SIM da pergunta anterior casa no próximo `match_reply`. */
     naoAntesDe?: string | null,
   ): Promise<string | null>;
+  /**
+   * A última inbound REAL do contato (sem reação) desde `naoAntesDe` é mídia
+   * (tipo diferente de texto)? Usada só pelo `match_reply` com espera vencida e
+   * corpo vazio (#5659). Opcional: adaptador sem ela trata o corpo vazio como
+   * silêncio, que é o lado seguro.
+   */
+  loadLastInboundIsMedia?(
+    orgId: string,
+    contactId: string,
+    conversationId: string | null,
+    naoAntesDe?: string | null,
+  ): Promise<boolean>;
   /** Inserts the step's audit event; `inserted:false` means idempotency_key already existed (23505 replay). */
   insertEnrollmentEvent(event: {
     organization_id: string;
@@ -601,6 +622,10 @@ function turnPayloadExtras(
     return {
       fixed_body: interpolarVolta(node.config.body, events, contexto),
       ...(node.config.media_url ? { fixed_media_url: node.config.media_url } : {}),
+      // #5277 — o arquivo subido na tela vai como CAMINHO: quem assina é o envio.
+      ...(node.config.media_storage_path
+        ? { fixed_media_storage_path: node.config.media_storage_path }
+        : {}),
     };
   }
   if (node.type === "action" && node.config.mode === "template") {
@@ -1225,11 +1250,13 @@ async function processarUmPasso(
     // retorno: o atendimento que o originou ACABOU. Quem espera dias volta e
     // encontra a inscrição cancelada com um motivo que parece rotina.
     //
-    // Reancorar aqui não é opção: `beginServiceAtOrigin` é explícito em
-    // "nunca usado por job/tick/retry", e fronteira nula é recusada de
-    // propósito (`assertCurrentServiceBoundary`, e o teste que a vigia). Enquanto
-    // a decisão de arquitetura não vem, o dever é tornar a perda VISÍVEL — um
-    // acompanhamento que some sem aviso é a ilha que a doutrina proíbe.
+    // Reancorar aqui não é opção: `beginServiceAtOrigin` abre atendimento no
+    // momento da INSCRIÇÃO (à mão ou pelo gatilho de evento — doc 478), nunca
+    // para renovar a fronteira de uma inscrição que já existe; e fronteira nula
+    // é recusada de propósito (`assertCurrentServiceBoundary`, e o teste que a
+    // vigia). Reancorar no tick seria outra decisão; até lá, o dever é tornar a
+    // perda VISÍVEL — um acompanhamento que some sem aviso é a ilha que a
+    // doutrina proíbe.
     // O MOTIVO NOMEIA A CAUSA (as duas guardas lançam o MESMO erro). Para o
     // `dormente` o ramo abaixo só alcança a FRONTEIRA — a guarda de agenda é
     // pulada para ele, acima — mas a frase sai da mesma tabela, para que
@@ -1456,6 +1483,23 @@ async function processarUmPasso(
       wokeEarly = true;
     }
   }
+  // #5659 com a revisão do lote 1: corpo vazio só é resposta quando a última
+  // mensagem REAL do contato desde o piso é mídia. Um wake sem ela é silêncio.
+  let respondeuComMidia: boolean | undefined;
+  if (
+    node.type === "match_reply" &&
+    wokeEarly &&
+    waitElapsed &&
+    !(lastInboundBody ?? "").trim() &&
+    db.loadLastInboundIsMedia
+  ) {
+    respondeuComMidia = await db.loadLastInboundIsMedia(
+      enrollment.organization_id,
+      enrollment.contact_id,
+      null,
+      pisoDoInboundDaEspera(node, events, enrollment.updated_at),
+    );
+  }
 
   const nextAlways = selectEdge(graph.edges, node.id, { type: "always" });
   const proximo = nextAlways ? (graph.nodes.find((n) => n.id === nextAlways.target) ?? null) : null;
@@ -1547,6 +1591,7 @@ async function processarUmPasso(
     waitElapsed,
     wokeEarly,
     lastInboundBody,
+    respondeuComMidia,
     actionEnqueued,
     actionRecheckCount,
     actionCompleted,
@@ -2068,6 +2113,22 @@ export function createSupabaseAdminClient(
       const { data, error } = await q.order("sent_at", { ascending: false }).limit(1).maybeSingle();
       if (error) throw new Error(error.message);
       return typeof data?.body === "string" ? data.body : null;
+    },
+    async loadLastInboundIsMedia(orgId, contactId, conversationId, naoAntesDe) {
+      const ids = await idsDoContatoEGemeos(admin, orgId, contactId);
+      let q = admin
+        .from("messages")
+        .select("type")
+        .eq("organization_id", orgId)
+        .in("contact_id", ids)
+        .eq("direction", "inbound")
+        .neq("type", "reaction");
+      if (conversationId) q = q.eq("conversation_id", conversationId);
+      if (naoAntesDe) q = q.gte("sent_at", naoAntesDe);
+      const { data, error } = await q.order("sent_at", { ascending: false }).limit(1).maybeSingle();
+      if (error) throw new Error(error.message);
+      const tipo = (data as { type?: unknown } | null)?.type;
+      return typeof tipo === "string" && tipo !== "text";
     },
     async loadEnrollmentEvents(enrollmentId, limite) {
       const base = admin

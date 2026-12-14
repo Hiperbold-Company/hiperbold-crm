@@ -75,6 +75,7 @@ export const ESCOPO_DO_TURNO: Readonly<Record<string, RegraDoTurno>> = {
   crm_get_conversation_history: { modo: "recursos", recursos: [conversa()] },
   crm_create_conversation_draft: { modo: "recursos", recursos: [conversa()] },
   crm_send_whatsapp_message: { modo: "recursos", recursos: [conversa()] },
+  crm_upload_conversation_media: { modo: "recursos", recursos: [conversa()] },
   crm_request_human_handoff: { modo: "recursos", recursos: [conversa()] },
   crm_resume_ai_attendance: { modo: "recursos", recursos: [conversa()] },
   crm_assign_conversation: { modo: "recursos", recursos: [conversa()] },

@@ -234,8 +234,12 @@ function codigoDaFalha(erro: EmailDeliveryError | undefined): string {
       return "email_nao_configurado";
     case "rate_limited":
       return "email_limite_atingido";
+    case "recipient_rejected":
+      return "destinatario_recusado";
     case "sender_rejected":
       return "remetente_recusado";
+    case "policy_rejected":
+      return "mensagem_recusada_por_politica";
     case "dominio_nao_verificado":
       return "dominio_nao_verificado";
     default:

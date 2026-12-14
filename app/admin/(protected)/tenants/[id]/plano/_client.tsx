@@ -1717,7 +1717,7 @@ export function TenantPlanoClient({
 
       <div className="rounded-md border border-warning/30 bg-warning-bg px-4 py-3 text-sm text-warning-fg">
         {t(
-          "Nesta fase, embedding (base de conhecimento) e transcrição não debitam tokens da carteira: só chamadas de resposta do agente, pela credencial da instalação, consomem.",
+          "Nesta fase, embedding (base de conhecimento) não debita tokens da carteira. A transcrição de áudio pela credencial da instalação desconta 6.000 tokens por minuto (no máximo 10 minutos por áudio), e as chamadas de resposta do agente pela credencial da instalação consomem os tokens que usam.",
         )}
       </div>
 

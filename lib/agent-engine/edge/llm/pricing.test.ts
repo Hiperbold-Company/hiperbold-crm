@@ -193,12 +193,20 @@ describe("Gemini 3.6/3.7/3.8 Flash — a promo acaba em 2027-01-01T00:00:00Z", (
   });
 
   it("o prefixo google/ do OpenRouter acompanha a virada", () => {
-    expect(entrada("google/gemini-3.8-flash", ANTES_DA_VIRADA)).toBeCloseTo(75, 6);
-    expect(entrada("google/gemini-3.8-flash", VIRADA_2027)).toBeCloseTo(150, 6);
+    expect(entrada("google/gemini-3.6-flash", ANTES_DA_VIRADA)).toBeCloseTo(75, 6);
+    expect(entrada("google/gemini-3.6-flash", VIRADA_2027)).toBeCloseTo(150, 6);
     expect(saida("google/gemini-3.6-flash", VIRADA_2027)).toBeCloseTo(750, 6);
     expect(leituraDeCache("google/gemini-3.7-flash", VIRADA_2027)).toBeCloseTo(15, 6);
-    expect(entrada("google/gemini-3.8-flash-20270101", VIRADA_2027)).toBeCloseTo(150, 6);
+    expect(entrada("google/gemini-3.7-flash-20270101", VIRADA_2027)).toBeCloseTo(150, 6);
     expect(entrada("gemini-3.6-flash-20261231", ANTES_DA_VIRADA)).toBeCloseTo(75, 6);
+  });
+
+  it("google/gemini-3.8-flash é o preço da OpenRouter (chave da instalação), sem a virada do Google", () => {
+    expect(entrada("google/gemini-3.8-flash", ANTES_DA_VIRADA)).toBeCloseTo(82.5, 6);
+    expect(entrada("google/gemini-3.8-flash", VIRADA_2027)).toBeCloseTo(82.5, 6);
+    // Sem o prefixo, o id do Google direto segue a promoção e a virada.
+    expect(entrada("gemini-3.8-flash", ANTES_DA_VIRADA)).toBeCloseTo(75, 6);
+    expect(entrada("gemini-3.8-flash", VIRADA_2027)).toBeCloseTo(150, 6);
   });
 
   it("um Gemini sem promoção não muda de preço na virada", () => {

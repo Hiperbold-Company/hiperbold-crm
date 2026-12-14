@@ -369,8 +369,9 @@ async function finalizeAudioSocketCall(uuid: string, reason?: string) {
   //
   // Sem isto a voz — o gasto mais caro por minuto do produto — não aparecia
   // em Uso de IA. Tokens medidos pela própria OpenAI (`response.done`), duração
-  // da ligação em `latency_ms`, custo nulo por limitação declarada (tarifa de
-  // áudio fora do catálogo — ver `./uso-da-sessao.ts`). Nunca lança.
+  // da ligação em `latency_ms`, custo pela tarifa oficial de realtime (modelo
+  // fora da tabela: custo nulo e estimado pela mais cara — ver `./uso-da-sessao.ts`).
+  // Nunca lança.
   const sessao = call.bridge.usoDaSessao();
   await registrarChamadaDeIa(
     supabaseAdmin,

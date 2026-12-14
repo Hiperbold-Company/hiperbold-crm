@@ -48,6 +48,11 @@ export interface ChamadaDeIa {
    * decide e documenta — ver os dois emissores.
    */
   cost_cents: number | null;
+  /**
+   * 1245: custo conservador de chamada SEM preço (só a carteira lê, e só quando `cost_cents` é
+   * nulo). Ausente = a coluna não entra no insert (banco sem a 1245 continua gravando).
+   */
+  custo_estimado_cents?: number;
   latency_ms: number;
   /** Presente = a chamada falhou. `status` HTTP opcional, lido por `codigoDoErro`. */
   erro?: { message: string; status?: number } | null;
@@ -75,6 +80,7 @@ export async function registrarChamadaDeIa(admin: Admin, chamada: ChamadaDeIa): 
       input_tokens: Math.max(0, Math.round(chamada.input_tokens)),
       output_tokens: Math.max(0, Math.round(chamada.output_tokens)),
       cost_cents: chamada.cost_cents,
+      ...(chamada.custo_estimado_cents !== undefined ? { custo_estimado_cents: chamada.custo_estimado_cents } : {}),
       latency_ms: Math.max(0, Math.round(chamada.latency_ms)),
       status: erro ? "erro" : "ok",
       error_code: erro ? codigoDoErro({ ...erro }) : null,

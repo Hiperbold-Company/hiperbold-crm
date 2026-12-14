@@ -18,6 +18,7 @@ import {
 } from "@/lib/ai/catalogo/modelos-da-assinatura";
 import { ehVarianteEmLote } from "@/lib/ai/catalogo/variante-em-lote";
 import { modelosDaInstalacao } from "@/lib/ai/modelos-da-instalacao-leitura";
+import { podeVerCusto, semPrecoDoModelo } from "@/lib/ai/custo-visivel";
 
 export const dynamic = "force-dynamic";
 
@@ -126,5 +127,9 @@ export async function GET(
   // pessoa escolheu, se filtra o catálogo por esta lista.
   const modelos_da_instalacao = await modelosDaInstalacao();
 
-  return ok({ models, modelos_da_instalacao }, { requestId });
+  // Preço em dólar só para o dono da plataforma (`lib/ai/custo-visivel.ts`): a ordem por preço
+  // continua (feita no banco), o número não sai daqui.
+  const visiveis = podeVerCusto(authz.user) ? models : models.map(semPrecoDoModelo);
+
+  return ok({ models: visiveis, modelos_da_instalacao }, { requestId });
 }

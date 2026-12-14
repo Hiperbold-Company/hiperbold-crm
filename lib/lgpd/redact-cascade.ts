@@ -19,6 +19,7 @@
  * organization_id check). The admin client bypasses RLS.
  */
 
+import { caminhoDeAvatarDaOrganizacao } from "@/lib/contacts/avatar-manual";
 import { logger } from "@/lib/logger";
 import { isLeadAttachmentPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -133,12 +134,21 @@ export async function cascadeRedactContact(args: CascadeArgs): Promise<CascadeRe
     // anonimizado, auditoria afirmando que a redação ocorreu, e o rosto ainda no
     // bucket sem ninguém capaz de achá-lo. Melhor abortar a cascata e
     // reprocessar do que anonimizar pela metade.
-    await enfileirarMidiaNaFila(admin, {
-      organizationId: args.organizationId,
-      requestId: args.requestId,
-      bucket: "whatsapp-media",
-      objectPath: avatarPath,
-    });
+    //
+    // Só as duas formas que o produto grava, sob ESTA organização: o caminho do
+    // cron e o da foto que a EQUIPE enviou (`{org}/avatars/manual/{uuid}.{png|jpg}`,
+    // oficial #5751, migration 1238) — a mesma cerca que o gatilho
+    // `fn_contato_anonimizado_esquece_a_foto` confere no banco. Um caminho fora
+    // delas nunca vira pedido de remoção (a fila roda como service_role); o
+    // ponteiro sai de qualquer forma.
+    if (caminhoDeAvatarDaOrganizacao(avatarPath, args.organizationId, args.contactId)) {
+      await enfileirarMidiaNaFila(admin, {
+        organizationId: args.organizationId,
+        requestId: args.requestId,
+        bucket: "whatsapp-media",
+        objectPath: avatarPath,
+      });
+    }
 
     await admin
       .from("contacts")

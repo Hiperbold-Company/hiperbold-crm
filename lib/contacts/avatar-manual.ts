@@ -1,0 +1,126 @@
+/**
+ * Foto de perfil do contato colocada pela EQUIPE (migration 1238, oficial #5751).
+ *
+ * O produto já guardava a foto que o WhatsApp devolve: o cron `contact-avatars`
+ * baixa a imagem e grava em `<org>/avatars/<contato>.jpg` — caminho estável por
+ * contato, com `upsert`. Quem não tem foto no WhatsApp (prospecção, formulário,
+ * fornecedor) ficava só com as iniciais, e a ficha não oferecia porta nenhuma.
+ *
+ * Três decisões que este arquivo concentra, e todas são de contrato:
+ *
+ * 1. **O arquivo manual NÃO mora no caminho do cron.** O cron usa
+ *    `<org>/avatars/<contato>.jpg`; aqui é `<org>/avatars/manual/<uuid>.<ext>`.
+ *    O `uuid` impede que duas trocas simultâneas se sobrescrevam, e a pasta
+ *    separada garante que um contato que passou de 'manual' para 'whatsapp'
+ *    (remoção) nunca faça o cron herdar um arquivo que não é dele.
+ *
+ * 2. **O bucket é o `whatsapp-media`, e reusar é o caminho seguro.** Ele já é
+ *    privado, e a varredura de órfãos já alcança `<org>/avatars/…` — a pasta
+ *    `manual/` inclusive. Na anonimização, os dois caminhos enfileiram o arquivo
+ *    manual: o pedido formal, pela cascata do app (`lib/lgpd/redact-cascade.ts`),
+ *    com `podeEnfileirarAvatar` daqui; o botão da ficha (e qualquer outro caminho
+ *    que marque `is_anonymized`), pelo gatilho `trg_contato_anonimizado_esquece_a_foto`
+ *    (migration 1238), que confere a mesma forma no banco.
+ *
+ * 3. **Tipo decidido pelos BYTES, nunca pelo `file.type`.** O cliente escolhe
+ *    esse campo. `farejarTipo` (de `lib/branding/logo-arquivo.ts`) reconhece PNG
+ *    e JPEG pela assinatura; WebP fica de fora de propósito até alguém medir que
+ *    o WhatsApp manda WebP ao ponto de precisar — o produto não converte imagem.
+ */
+import { farejarTipo, podeApagar } from "@/lib/branding/logo-arquivo";
+
+/** Mesmo bucket da mídia do WhatsApp: já é privado e a varredura de órfãos já o alcança. */
+export const BUCKET_DO_AVATAR = "whatsapp-media";
+
+/**
+ * Teto do arquivo enviado. 2 MB é o dobro do que uma foto de perfil precisa
+ * (o cron aceita bem menos) e ainda assim cabe numa requisição de celular em
+ * rede ruim — quem escolhe a imagem está no navegador, não num lote.
+ */
+export const TAMANHO_MAXIMO_DO_AVATAR = 2 * 1024 * 1024;
+
+/**
+ * O vocabulário de `contacts.avatar_source` (CHECK da migration 1238). Vigiado
+ * contra o banco por `tests/invariants/vocabulario-banco-x-typescript.test.ts`.
+ */
+export type OrigemDoAvatar = "whatsapp" | "manual";
+
+/** Valor da coluna `contacts.avatar_source` para foto colocada pela equipe. */
+export const ORIGEM_MANUAL: OrigemDoAvatar = "manual";
+
+/** Valor da coluna `contacts.avatar_source` para foto baixada do WhatsApp. */
+export const ORIGEM_WHATSAPP: OrigemDoAvatar = "whatsapp";
+
+const EXTENSAO_POR_TIPO: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+};
+
+/**
+ * Caminho do objeto manual: `<org>/avatars/manual/<uuid>.<png|jpg>`.
+ *
+ * O nome é UUID puro — sem o id do contato — de propósito: é a forma que
+ * `podeApagar` (a cerca de exclusão do logo, reutilizada aqui) aceita, e ela
+ * existe para que o único nome apagável seja um aleatório sem nenhum dado do
+ * cliente dentro. Nome fora dessa forma = recusa de exclusão, por desenho.
+ */
+export function caminhoDoAvatarManual(
+  organizationId: string,
+  tipo: string,
+  sufixo: string,
+): string {
+  const extensao = EXTENSAO_POR_TIPO[tipo];
+  if (!extensao) {
+    // Erro de programação, não de entrada: quem chega aqui já passou pelo
+    // `farejarTipo`. Falhar alto evita gravar um objeto sem extensão.
+    throw new Error(`Tipo sem extensão mapeada: ${tipo}`);
+  }
+  return `${organizationId}/avatars/manual/${sufixo}.${extensao}`;
+}
+
+/**
+ * Pode-se APAGAR este objeto? — a mesma asserção que protege o logo da
+ * instalação, e pelo mesmo motivo estrutural: o caminho anterior é lido do
+ * BANCO e a remoção roda como `service_role`, que ignora RLS.
+ *
+ * O ataque, aplicado aqui: quem conseguir gravar um `avatar_storage_path`
+ * arbitrário (escrita direta no banco, versão antiga do produto, clone com dado
+ * legado) faria a rota apagar o arquivo de OUTRA organização ao trocar a foto
+ * do próprio contato. Recusar custa um objeto órfão; não recusar custa arquivo
+ * de cliente alheio.
+ */
+export function podeApagarAvatarManual(
+  caminho: string | null | undefined,
+  organizationId: string,
+): caminho is string {
+  return podeApagar(caminho, `${organizationId}/avatars/manual/`);
+}
+
+/**
+ * O caminho é uma das DUAS formas que o produto grava, ambas sob a organização
+ * da linha? — `<org>/avatars/<contato>.jpg` (cron) ou
+ * `<org>/avatars/manual/<uuid>.<png|jpg>` (equipe).
+ *
+ * É a cerca de quem age como `service_role` sobre um caminho LIDO DO BANCO: a
+ * cascata da anonimização (enfileirar para apagar) e o GET (assinar a URL). Um
+ * `avatar_storage_path` gravado fora dessas formas (escrita direta, dado legado)
+ * não pode fazer a rota assinar nem a fila apagar arquivo de outra organização.
+ * Mesma forma que o gatilho `fn_contato_anonimizado_esquece_a_foto` confere.
+ */
+export function caminhoDeAvatarDaOrganizacao(
+  caminho: string | null | undefined,
+  organizationId: string,
+  contactId: string,
+): caminho is string {
+  if (!caminho) return false;
+  return (
+    caminho === `${organizationId}/avatars/${contactId}.jpg` ||
+    podeApagarAvatarManual(caminho, organizationId)
+  );
+}
+
+/**
+ * Reexportado para que rota e teste leiam a MESMA régua de tipo. Duplicar a
+ * chamada em cada lado é como as duas pontas divergem na primeira mudança.
+ */
+export { farejarTipo };

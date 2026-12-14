@@ -52,6 +52,12 @@ export function routingPgSupabase(pool: pg.Pool) {
       this.conditions.push([k, "in", v]);
       return this;
     }
+    /** Só `not(col, "is", null)` — o que os adaptadores do follow-up pedem. */
+    not(k: string, op: string, v: unknown) {
+      if (op !== "is" || v !== null) throw new Error(`unsupported not: ${op}`);
+      this.conditions.push([k, "is_not_null", null]);
+      return this;
+    }
     limit(n: number) {
       this.limitN = n;
       return this;
@@ -102,7 +108,9 @@ export function routingPgSupabase(pool: pg.Pool) {
           ? " where " +
             this.conditions
               .map(([k, op, v]) =>
-                op === "null_or_lte" ? `(${field(k)} is null or ${field(k)}<=${param(v)})` : op === "is"
+                op === "null_or_lte" ? `(${field(k)} is null or ${field(k)}<=${param(v)})` : op === "is_not_null"
+                  ? `${field(k)} is not null`
+                  : op === "is"
                   ? `${field(k)} is null`
                   : op === "in"
                     ? `${field(k)}=any(${param(v)})`

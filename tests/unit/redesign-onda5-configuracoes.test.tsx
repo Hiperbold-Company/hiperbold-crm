@@ -283,6 +283,7 @@ describe("gruposDasConfiguracoes — as quatro seções do v2 (decisão de 08/12
       "/app/settings/recursos",
       "/app/settings/aplicativo",
       "/app/settings/marca",
+      "/app/settings/materiais",
     ]);
     expect(grupos[1]?.itens.slice(0, 7).map((i) => i.href)).toEqual([
       "/app/connections",

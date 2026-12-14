@@ -186,16 +186,22 @@ describe("dois turnos seguidos fazem UM POST — a janela do token novo é respe
 
     const antes = Date.now();
     const devolvidos = await lerLoginCodexRenovandoSeProxima({ admin: fake as never, orgId: ORG });
+    const depois = Date.now();
     const gravado = guardadoNaLinha(fake);
 
     expect(gravado.access_token).toBe("at-novo");
     expect(gravado.expires_at).toBe(devolvidos?.expires_at);
     // Vida nova (1 h) contada de agora — não o `expires_at` do token velho.
     expect(Number(gravado.expires_at)).toBeGreaterThanOrEqual(antes + UMA_HORA - 5_000);
-    // E o marco é o fim da janela DESSE par.
-    expect(Number(gravado.proxima_renovacao_em)).toBe(
-      proximaRenovacaoEm(Number(gravado.expires_at)),
-    );
+    // E o marco é o fim da janela DESSE par. `proximaRenovacaoEm` depende do
+    // relógio (é 10% da vida que RESTA), e o código o leu num milissegundo
+    // entre `antes` e `depois`: comparar com uma chamada feita agora errava por
+    // 1 ms sob carga. A função cresce com o relógio, então o marco gravado fica
+    // entre os dois extremos.
+    const expira = Number(gravado.expires_at);
+    const marco = Number(gravado.proxima_renovacao_em);
+    expect(marco).toBeGreaterThanOrEqual(proximaRenovacaoEm(expira, antes)!);
+    expect(marco).toBeLessThanOrEqual(proximaRenovacaoEm(expira, depois)!);
     expect(Number(gravado.proxima_renovacao_em)).toBeGreaterThan(Date.now());
   });
 

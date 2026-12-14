@@ -13,13 +13,16 @@ type Consulta = {
   update(dados: Record<string, unknown>): Consulta;
   select(): Consulta;
   eq(): Consulta;
-  maybeSingle(): Promise<{ data: null; error: null }>;
+  is(): Consulta;
+  in(): Consulta;
+  upsert(dados: Record<string, unknown>): Consulta;
+  maybeSingle(): Promise<{ data: Record<string, unknown> | null; error: null }>;
   single(): Promise<{ data: { id: string }; error: null }>;
   then(resolve: (valor: { data: null; error: null }) => unknown): Promise<unknown>;
 };
 
 /** Executa o processador público inteiro; só a persistência é dublada, sem rede. */
-function banco() {
+function banco(settingsDaOrg: Record<string, unknown> | null = null) {
   const escritas: Escrita[] = [];
   let sequencia = 0;
   const cliente = {
@@ -39,7 +42,20 @@ function banco() {
         eq() {
           return consulta;
         },
-        maybeSingle: async () => ({ data: null, error: null }),
+        is() {
+          return consulta;
+        },
+        in() {
+          return consulta;
+        },
+        upsert(dados: Record<string, unknown>) {
+          escritas.push({ tabela, operacao: "upsert", dados });
+          return consulta;
+        },
+        maybeSingle: async () => ({
+          data: tabela === "organizations" && settingsDaOrg ? { settings: settingsDaOrg } : null,
+          error: null,
+        }),
         single: async () => ({ data: { id: `${tabela}-${++sequencia}` }, error: null }),
         then(resolve: (valor: { data: null; error: null }) => unknown) {
           return Promise.resolve({ data: null, error: null }).then(resolve);
@@ -51,8 +67,8 @@ function banco() {
   return { cliente, escritas };
 }
 
-async function importar(rows: string[][]) {
-  const db = banco();
+async function importar(rows: string[][], settingsDaOrg: Record<string, unknown> | null = null) {
+  const db = banco(settingsDaOrg);
   const resultado = await processCompaniesPeopleImport(db.cliente, {
     organizationId: "11111111-1111-4111-8111-111111111111",
     userId: "22222222-2222-4222-8222-222222222222",
@@ -148,5 +164,28 @@ describe("importação distingue CNPJ inválido de ausente (#3497)", () => {
       error:
         "CNPJ inválido: confira as 12 posições (dígitos ou letras) e os 2 dígitos verificadores.",
     });
+  });
+});
+
+describe("etiqueta de contato novo na importação (A31)", () => {
+  const linhas = [
+    ["Acme", "", "Ana", "85999990001"],
+    ["Acme", "", "Beto", "85999990002"],
+  ];
+  const insercoes = (db: { escritas: Escrita[] }) =>
+    db.escritas.filter((e) => e.tabela === "contacts" && e.operacao === "insert");
+
+  it("com a opção ligada, o contato nasce com a etiqueta NO INSERT (aparada e em minúscula)", async () => {
+    const db = await importar(linhas, { crm: { tag_de_contato_novo: "  Novo " } });
+    expect(insercoes(db)).toHaveLength(2);
+    expect(insercoes(db).every((e) => JSON.stringify(e.dados.tags) === JSON.stringify(["novo"]))).toBe(true);
+  });
+
+  it("com a opção desligada ou lixo no settings, o INSERT não leva `tags` (como antes)", async () => {
+    for (const settings of [null, { crm: {} }, { crm: { tag_de_contato_novo: 7 } }, { crm: { tag_de_contato_novo: "  " } }]) {
+      const db = await importar(linhas, settings);
+      expect(insercoes(db)).toHaveLength(2);
+      expect(insercoes(db).some((e) => "tags" in e.dados)).toBe(false);
+    }
   });
 });

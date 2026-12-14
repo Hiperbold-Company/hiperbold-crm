@@ -27,7 +27,7 @@ let filtros: Array<[string,string,unknown]>;
 beforeEach(() => {
   vi.clearAllMocks();
   linhas = []; observacoes = []; chamadas = []; filtros = [];
-  vi.mocked(requireRole).mockResolvedValue({ ok: true, user: { id: 'u' }, org: { orgId: ORG, role: 'admin' } } as never);
+  vi.mocked(requireRole).mockResolvedValue({ ok: true, user: { id: 'u', is_platform_admin: true }, org: { orgId: ORG, role: 'admin' } } as never);
   vi.mocked(createAdminClient).mockReturnValue({
     from: (nome: string) => {
       const chain = {
@@ -48,6 +48,19 @@ async function pedir(query = '') {
 }
 
 describe('resultados do roteamento', () => {
+  it('a organização (sem ser dono da plataforma) não recebe dólar nenhum', async () => {
+    vi.mocked(requireRole).mockResolvedValue({ ok: true, user: { id: 'u', is_platform_admin: false }, org: { orgId: ORG, role: 'admin' } } as never);
+    linhas = [caso()];
+    chamadas = [{ job_id: JOB, provider: 'typesafe', cost_cents: .01, model: 'jev-1' }];
+    const { status, body } = await pedir();
+    expect(status).toBe(200);
+    expect(body.data.resumo).not.toHaveProperty('custo_total_cents');
+    expect(body.data.resumo).not.toHaveProperty('custos_incompletos');
+    expect(body.data.casos[0]).not.toHaveProperty('custo_jev_cents');
+    expect(body.data.casos[0]).not.toHaveProperty('custo_tradicional_cents');
+    expect(JSON.stringify(body)).not.toMatch(/custo_/);
+  });
+
   it('Jev independente sem reserva conta uma decisão, sem inventar comparação', async () => {
     linhas = [caso()];
     chamadas = [{ job_id: JOB, provider: 'typesafe', cost_cents: .01, model: 'jev-1' }];

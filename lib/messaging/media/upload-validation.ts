@@ -78,7 +78,7 @@ export function isMediaPathOfOrg(path: string, orgId: string): boolean {
   return path.startsWith(`${orgId}/`);
 }
 
-const DOCUMENT_MIMES = new Set([
+export const DOCUMENT_MIMES: ReadonlySet<string> = new Set([
   "application/pdf",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -90,6 +90,62 @@ const DOCUMENT_MIMES = new Set([
   "text/csv",
   "application/zip",
 ]);
+
+/**
+ * Alguns navegadores entregam um `File` de imagem com `type` vazio ou genérico,
+ * apesar de o nome preservar uma extensão conhecida. Não é seguro aceitar uma
+ * extensão qualquer: só recuperamos os formatos de imagem que o envio já
+ * conhece, e mantemos o MIME declarado quando ele é específico.
+ */
+const MIME_DE_IMAGEM_PELA_EXTENSAO: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+};
+
+/** Os primeiros bytes confirmam o formato que a extensão sugeriu. SVG nunca entra. */
+function bytesConfirmam(mime: string, b: Uint8Array): boolean {
+  const igual = (assinatura: number[], desde = 0) =>
+    assinatura.every((v, i) => b[desde + i] === v);
+  switch (mime) {
+    case "image/jpeg":
+      return igual([0xff, 0xd8, 0xff]);
+    case "image/png":
+      return igual([0x89, 0x50, 0x4e, 0x47]);
+    case "image/gif":
+      return igual([0x47, 0x49, 0x46, 0x38]);
+    case "image/webp":
+      // RIFF....WEBP
+      return igual([0x52, 0x49, 0x46, 0x46]) && igual([0x57, 0x45, 0x42, 0x50], 8);
+    default:
+      return false;
+  }
+}
+
+/**
+ * `primeirosBytes` (ao menos 12) é obrigatório para a recuperação pela
+ * extensão: sem eles, ou se não baterem com o formato, o tipo NÃO é recuperado
+ * e o arquivo cai no `application/octet-stream`, que a validação recusa.
+ */
+export function mimeParaUpload(
+  mimeDeclarado: string,
+  nomeDoArquivo: string,
+  primeirosBytes?: Uint8Array,
+): string {
+  const base = mimeDeclarado.split(";")[0]!.trim().toLowerCase();
+  // MIME específico volta como veio, com os parâmetros: a nota de voz do
+  // Firefox depende do `codecs=opus` (ver voice-transcode.ts).
+  if (base && base !== "application/octet-stream") return mimeDeclarado;
+
+  const extensao = nomeDoArquivo.trim().split(".").at(-1)?.toLowerCase() ?? "";
+  const porExtensao = MIME_DE_IMAGEM_PELA_EXTENSAO[extensao];
+  if (porExtensao && primeirosBytes && bytesConfirmam(porExtensao, primeirosBytes)) {
+    return porExtensao;
+  }
+  return base || "application/octet-stream";
+}
 
 /**
  * Classe de mídia a partir do MIME — o MESMO corte que a validação do upload

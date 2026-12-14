@@ -3033,6 +3033,7 @@ export type Database = {
           error: string | null;
           event_id: string | null;
           id: string;
+          last_seen_at: string | null;
           organization_id: string;
           rule_id: string;
           status: string;
@@ -3045,6 +3046,7 @@ export type Database = {
           error?: string | null;
           event_id?: string | null;
           id?: string;
+          last_seen_at?: string | null;
           organization_id: string;
           rule_id: string;
           status: string;
@@ -3056,6 +3058,7 @@ export type Database = {
           error?: string | null;
           event_id?: string | null;
           id?: string;
+          last_seen_at?: string | null;
           organization_id?: string;
           rule_id?: string;
           status?: string;
@@ -4144,6 +4147,7 @@ export type Database = {
           carencia_dias: number;
           carteira_desde: string | null;
           compra_pelo_cliente: boolean;
+          debito_pelo_custo_desde: string | null;
           id: number;
           modo: string;
           parcelamento_max_anual: number | null;
@@ -4166,6 +4170,7 @@ export type Database = {
           carencia_dias?: number;
           carteira_desde?: string | null;
           compra_pelo_cliente?: boolean;
+          debito_pelo_custo_desde?: string | null;
           id?: number;
           modo?: string;
           parcelamento_max_anual?: number | null;
@@ -4187,6 +4192,7 @@ export type Database = {
           carencia_dias?: number;
           carteira_desde?: string | null;
           compra_pelo_cliente?: boolean;
+          debito_pelo_custo_desde?: string | null;
           id?: number;
           modo?: string;
           parcelamento_max_anual?: number | null;
@@ -7929,6 +7935,7 @@ export type Database = {
           ai_authorized_reason: string | null;
           ai_opt_out: boolean;
           anonymized_at: string | null;
+          avatar_source: string;
           avatar_storage_path: string | null;
           avatar_updated_at: string | null;
           birthdate: string | null;
@@ -7993,6 +8000,7 @@ export type Database = {
           ai_authorized_reason?: string | null;
           ai_opt_out?: boolean;
           anonymized_at?: string | null;
+          avatar_source?: string;
           avatar_storage_path?: string | null;
           avatar_updated_at?: string | null;
           birthdate?: string | null;
@@ -8056,6 +8064,7 @@ export type Database = {
           ai_authorized_reason?: string | null;
           ai_opt_out?: boolean;
           anonymized_at?: string | null;
+          avatar_source?: string;
           avatar_storage_path?: string | null;
           avatar_updated_at?: string | null;
           birthdate?: string | null;
@@ -12643,6 +12652,7 @@ export type Database = {
           contact_id: string | null;
           cost_cents: number | null;
           created_at: string;
+          custo_estimado_cents: number | null;
           error_code: string | null;
           error_message: string | null;
           http_status: number | null;
@@ -12670,6 +12680,7 @@ export type Database = {
           contact_id?: string | null;
           cost_cents?: number | null;
           created_at?: string;
+          custo_estimado_cents?: number | null;
           error_code?: string | null;
           error_message?: string | null;
           http_status?: number | null;
@@ -12696,6 +12707,7 @@ export type Database = {
           contact_id?: string | null;
           cost_cents?: number | null;
           created_at?: string;
+          custo_estimado_cents?: number | null;
           error_code?: string | null;
           error_message?: string | null;
           http_status?: number | null;
@@ -18065,6 +18077,10 @@ export type Database = {
         Returns: boolean;
       };
       fn_billing_debitar_chamada: { Args: { p_llm_call_id: string }; Returns: boolean };
+      fn_billing_debito_da_chamada: {
+        Args: { p_cost_cents: number; p_peso_proposito?: number; p_ponderado: number };
+        Returns: number;
+      };
       fn_billing_debitos_pendentes: {
         Args: { p_limite?: number; p_org: string };
         Returns: string[];
@@ -18277,6 +18293,7 @@ export type Database = {
         Args: { p_actor: string; p_customer: string; p_modo: string; p_org: string };
         Returns: string;
       };
+      fn_billing_tokens_da_franquia_por_usd: { Args: Record<PropertyKey, never>; Returns: number };
       fn_billing_tokens_por_minuto_de_audio: { Args: Record<PropertyKey, never>; Returns: number };
       fn_billing_tokens_ponderados: {
         Args: {
@@ -18784,6 +18801,10 @@ export type Database = {
       fn_definir_canal_desativado: {
         Args: { p_canal: string; p_desativado: boolean; p_org: string };
         Returns: number;
+      };
+      fn_assumir_carteira_vazia: {
+        Args: { p_actor: string; p_contact: string; p_org: string };
+        Returns: string;
       };
       fn_definir_carteira_do_cliente: {
         Args: {

@@ -40,7 +40,6 @@ export interface AgentRunRow {
   error_message: string | null;
   tokens_in: number | null;
   tokens_out: number | null;
-  cost_cents: number | null;
   latency_ms: number | null;
   steps_count: number | null;
   tool_calls: unknown;

@@ -33,7 +33,6 @@ const LINHA_DO_JEV = {
   porQueEsteModelo: null,
   input_tokens: 40,
   output_tokens: 3,
-  cost_cents: 0.000168,
   latency_ms: 361,
   created_at: "2026-09-23T12:00:00Z",
 };

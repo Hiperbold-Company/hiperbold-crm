@@ -152,6 +152,11 @@ const schema = z.object({
   // recusa a exceção se a URL do app não for loopback. Vazio mantém HTTPS público.
   EXTENSIONS_LOCAL_CATALOG_ORIGIN: z.string().optional().default(""),
 
+  // Eco de IP do "Testar proxy" (#4916). Vazio = api.ipify.org (só IP). Lido
+  // por `urlDoEco()` direto do process.env, no clique; declarado aqui para
+  // constar do contrato de env.
+  PROXY_ECHO_URL: z.string().optional().default(""),
+
   /**
    * Retenção do arquivo do corpo cru dos webhooks (`webhook_events_log`).
    *
@@ -391,6 +396,13 @@ const schema = z.object({
   // da OpenAI da organização — assim como `TRANSCRIPTION_MODEL`. Leitura
   // tolerante em `idiomasDaTranscricao` (grafia errada não derruba o worker).
   TRANSCRIPTION_LANGUAGES: z.string().optional().default(""),
+  // Modelo que transcreve pela OPENROUTER_API_KEY da instalação. Vazio =
+  // `microsoft/mai-transcribe-2`, em `/audio/transcriptions`
+  // (`MODELO_DE_TRANSCRICAO_OPENROUTER_PADRAO` na escada); um modelo de conversa
+  // com áudio (ex.: `google/gemini-2.5-flash-lite`) vai por `/chat/completions`. Só vale quando
+  // TRANSCRIPTION_MODEL e TRANSCRIPTION_BASE_URL estão vazios: quem configurou
+  // a transcrição explicitamente continua no caminho que escolheu.
+  TRANSCRIPTION_OPENROUTER_MODEL: z.string().optional().default(""),
   // Endereço da API do Jev (TypeSafe AI). Vazio é ausente: vale
   // https://api.typesafe.ai. Existe para o dublê do e2e — a CHAVE nunca vem
   // daqui, é por organização (BYOK). Quem lê é `baseDaApiDoJev()`, em
@@ -591,7 +603,7 @@ const schema = z.object({
 
   /**
    * Modelos de IA liberados na chave da INSTALAÇÃO (a OpenRouter da Hiperbold, que debita os tokens do plano):
-   * ids separados por vírgula; o primeiro é o padrão. Vazio = `openai/gpt-6-luna`. Quem usa a própria chave não
+   * ids separados por vírgula; o primeiro é o padrão. Vazio = os 14 de `lib/ai/faixa-de-custo.ts`, Luna primeiro. Quem usa a própria chave não
    * é limitado. Editável pela tela de credenciais; lida por `valorDaInstalacao("MODELOS_DA_INSTALACAO")`
    * (`lib/ai/modelos-da-instalacao-leitura.ts`) e, no motor do agente, pelo `pg` (`modelos-da-instalacao.ts`).
    */

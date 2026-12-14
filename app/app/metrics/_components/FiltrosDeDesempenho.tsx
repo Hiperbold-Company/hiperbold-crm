@@ -18,6 +18,7 @@ import type { ReactNode } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
+import { useDepoisDeMontar } from "@/hooks/ui/useDepoisDeMontar";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 import { useTeamMembers } from "@/hooks/team/useTeamMembers";
 import { useMarcaDasMetricas } from "@/lib/redesign/metricas";
@@ -205,13 +206,17 @@ export function FiltrosDeDesempenho({
   const equipe = useTeamMembers({ enabled: podeEscolherAtendente });
   const rd = useMarcaDasMetricas();
   const idioma = useTagDeIdioma();
+  const montado = useDepoisDeMontar();
   const solto = !!rd("filtros");
   // Protótipo: selects soltos, sem rótulo visível (o rótulo segue para leitor de tela) e o período em texto.
   // O `sr-only` vai só no TEXTO do rótulo: na <label> inteira escondia o select junto.
   const rotulo = solto ? "flex items-center" : "flex flex-col gap-1 text-xs text-muted-foreground";
   const textoDoRotulo = (texto: string) => (solto ? <span className="sr-only">{texto}</span> : texto);
+  // O texto sai do relógio e do fuso de QUEM renderiza: o servidor (contêiner em
+  // UTC) e o navegador escreviam datas diferentes, e a carga dava erro de
+  // hidratação. Só depois de montar; no servidor e na hidratação o <span> sai vazio.
   let periodoEmTexto = "";
-  if (solto) {
+  if (solto && montado) {
     const { from, to } = janelaDosFiltros(filtros);
     const ultimo = new Date(to.getTime());
     ultimo.setDate(ultimo.getDate() - 1);

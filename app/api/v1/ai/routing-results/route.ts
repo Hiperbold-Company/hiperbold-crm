@@ -4,6 +4,7 @@ import { fail, ok } from '@/lib/api/wrappers';
 import { requireRole } from '@/lib/auth/require-role';
 import { roleAtLeast } from '@/lib/auth/types';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { podeVerCusto } from '@/lib/ai/custo-visivel';
 
 export const dynamic = 'force-dynamic';
 
@@ -95,8 +96,17 @@ export async function GET(req: NextRequest): Promise<Response> {
   const pares = casos.filter((l) => l.modo !== 'jev_sob_demanda' && l.concordou_destino !== null);
   const paresIntencao = pares.filter((l) => l.intent_jev !== null && l.intent_tradicional !== null);
   const custosConhecidos = casos.filter((l) => !l.custo_incompleto);
+  // Dólar só para o dono da plataforma (`lib/ai/custo-visivel.ts`): a organização recebe os casos e
+  // o resumo sem os campos de custo.
+  const verCusto = podeVerCusto(authz.user);
+  const casosVisiveis = verCusto
+    ? casos
+    : casos.map(({ custo_jev_cents: _j, custo_tradicional_cents: _t, custo_incompleto: _i, ...resto }) => {
+        void _j; void _t; void _i;
+        return resto;
+      });
   return ok({
-    casos,
+    casos: casosVisiveis,
     membros: membros.data ?? [],
     roteadores: roteadores.data ?? [],
     pode_revisar: roleAtLeast(authz.org.role, 'admin'),
@@ -105,8 +115,12 @@ export async function GET(req: NextRequest): Promise<Response> {
       sem_reserva: casos.filter((l) => l.modo === 'jev_sob_demanda' && l.origem === 'jev').length,
       reservas: casos.filter((l) => l.origem === 'reserva').length,
       motivos_reserva: Object.fromEntries(['falha_jev','baixa_confianca','sem_intencao','intencao_invalida'].map((m) => [m, casos.filter((l) => l.motivo_reserva === m).length])),
-      custo_total_cents: custosConhecidos.reduce((s, l) => s + Number(l.custo_jev_cents ?? 0) + Number(l.custo_tradicional_cents ?? 0), 0),
-      custos_incompletos: casos.length - custosConhecidos.length,
+      ...(verCusto
+        ? {
+            custo_total_cents: custosConhecidos.reduce((s, l) => s + Number(l.custo_jev_cents ?? 0) + Number(l.custo_tradicional_cents ?? 0), 0),
+            custos_incompletos: casos.length - custosConhecidos.length,
+          }
+        : {}),
       mediana_ms: quantil(tempos, .5), p95_ms: quantil(tempos, .95),
       comparacoes_destino: pares.length,
       concordancias_destino: pares.filter((l) => l.concordou_destino).length,

@@ -195,7 +195,6 @@ interface LinhaDaSemana {
   status: string;
   origem_da_escolha: string | null;
   error_code: string | null;
-  cost_cents: number | null;
   latency_ms: number | null;
   created_at: string;
 }
@@ -205,16 +204,8 @@ function numerosDaSemana(linhas: readonly LinhaDaSemana[]) {
   const doJev = linhas.filter((l) => l.provider === PROVEDOR_DO_JEV);
   const medidas = doJev.filter((l) => l.status === "ok");
   const latencias = medidas.flatMap((l) => (l.latency_ms === null ? [] : [l.latency_ms]));
-  // Linha sem preço (`null`, versão que o fornecedor devolveu fora da tabela)
-  // fica fora da soma e AVISA que a soma está incompleta; sem nenhuma linha com
-  // preço, o custo é desconhecido (`null`), como no SUM do SQL — nunca um zero
-  // inventado ao lado de N medições.
-  const comPreco = doJev.filter((l) => l.cost_cents !== null);
-  const custo =
-    comPreco.length === 0 && doJev.length > 0
-      ? null
-      : comPreco.reduce((soma, l) => soma + Number(l.cost_cents), 0);
-  const custoIncompleto = comPreco.length < doJev.length;
+  // Sem custo: dólar não sai para a organização (`lib/ai/custo-visivel.ts`), e `cost_cents` nem é
+  // legível por `authenticated` (migration 1250).
   // A mais recente pela DATA, não pela posição: a ordem da leitura existe para
   // a paginação, e mudar a ordem não pode trocar a falha que o cartão mostra.
   const maisNova = (atual: LinhaDaSemana | null, l: LinhaDaSemana) =>
@@ -237,8 +228,6 @@ function numerosDaSemana(linhas: readonly LinhaDaSemana[]) {
     numeros: {
       dias: DIAS_DOS_NUMEROS,
       decisoes: medidas.length,
-      custo_cents: custo,
-      custo_incompleto: custoIncompleto,
       latencia_media_ms:
         latencias.length === 0
           ? null
@@ -357,7 +346,7 @@ export async function GET(): Promise<Response> {
     for (let pagina = 0; pagina < PAGINAS_MAX; pagina++) {
       const { data, error } = await db
         .from("llm_calls")
-        .select("purpose, provider, status, origem_da_escolha, error_code, cost_cents, latency_ms, created_at")
+        .select("purpose, provider, status, origem_da_escolha, error_code, latency_ms, created_at")
         .eq("organization_id", org.orgId)
         .gte("created_at", desde)
         .or(`provider.eq.${PROVEDOR_DO_JEV},origem_da_escolha.eq.reserva_do_jev`)

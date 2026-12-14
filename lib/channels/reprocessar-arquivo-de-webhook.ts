@@ -63,7 +63,8 @@ async function marcarMorta(admin: Admin, linha: LinhaArquivada, motivo: string, 
   const { error } = await admin
     .from("webhook_events_log")
     .update({ status: "dead", attempts: tentativas, error_message: motivo.slice(0, 500) })
-    .eq("id", linha.id);
+    .eq("id", linha.id)
+    .eq("organization_id", linha.organization_id);
   if (error) {
     logger.error("[webhook-replay] não marcou a linha como morta", { log_id: linha.id, detail: error.message });
   }
@@ -181,7 +182,11 @@ export async function reprocessarArquivoDeWebhooks(
         await avisarMensagemPerdida(admin, linha, tentativas);
         r.desistidas += 1;
       } else {
-        await admin.from("webhook_events_log").update({ attempts: tentativas }).eq("id", linha.id);
+        await admin
+          .from("webhook_events_log")
+          .update({ attempts: tentativas })
+          .eq("id", linha.id)
+          .eq("organization_id", linha.organization_id);
         r.ainda_falhando += 1;
       }
       continue;

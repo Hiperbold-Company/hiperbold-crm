@@ -33,6 +33,8 @@ export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     .select("*")
     .eq("rule_id", id)
     .eq("organization_id", activeOrg.orgId)
+    // #5278: ordena pelo batimento; nulos no fim, created_at desempata.
+    .order("last_seen_at", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) return falhaInterna("internal_error", error, { requestId });

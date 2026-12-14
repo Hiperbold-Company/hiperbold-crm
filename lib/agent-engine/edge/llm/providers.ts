@@ -14,6 +14,8 @@ import { fetchParaDestinoDaOrganizacao } from '@/lib/automation/destinos-interno
 
 import { allowlistedFetch, buildAllowlist } from '../egress';
 
+import { comMedidorDeCusto, type MedidorDeCusto } from './custo-da-openrouter';
+
 /**
  * provider name → (chave BYOK da org, id do modelo, endpoint opcional) → modelo
  * pronto para generateText.
@@ -27,8 +29,36 @@ import { allowlistedFetch, buildAllowlist } from '../egress';
  */
 export type ProviderRegistry = Record<
   string,
-  (apiKey: string, modelId: string, baseUrl?: string) => LanguageModel
+  (apiKey: string, modelId: string, baseUrl?: string, opcoes?: OpcoesDaFabrica) => LanguageModel
 >;
+
+/**
+ * O que a fábrica precisa saber da chamada além de chave, modelo e endereço. Hoje só uma coisa:
+ * se a chave é a da INSTALAÇÃO, porque nela o esforço de raciocínio é fixo (`ESFORCO_DA_CHAVE_DA_INSTALACAO`).
+ * Ausente = chave própria = comportamento de sempre.
+ */
+export interface OpcoesDaFabrica {
+  chaveDaInstalacao?: boolean;
+  /**
+   * Na chave da instalação pela OpenRouter, onde somar o custo real que ela devolve em cada
+   * resposta (`usage.cost`, `custo-da-openrouter.ts`). Outras fábricas ignoram.
+   */
+  medidorDeCusto?: MedidorDeCusto;
+}
+
+/**
+ * Esforço de raciocínio de TODA chamada pela chave da instalação (decisão técnica do dono,
+ * 09/12/2026): `low`, no parâmetro unificado da OpenRouter (`reasoning: { effort }`), qualquer que
+ * seja o fabricante — os 14 modelos liberados declaram `reasoning` em `supported_parameters`
+ * (openrouter.ai/api/v1/models, 09/12/2026). Substitui, só nessa chave, o `OPENAI_REASONING_EFFORT`
+ * (nunca os dois juntos). Chave própria segue o knob, como sempre.
+ *
+ * EXCEÇÃO: o Luna (`MODELO_SEM_ESFORCO_FIXO`), padrão de todo cliente, fica no comportamento de
+ * sempre (o knob): medido acima, `low` no Luna leva 5,9–6,3 s contra 1,8–2,0 s com `none`, e
+ * triplicar a latência do modelo padrão custa mais do que o ganho (decisão de 09/12/2026).
+ */
+export const ESFORCO_DA_CHAVE_DA_INSTALACAO: EsforcoDeRaciocinioOpenAI = 'low';
+export const MODELO_SEM_ESFORCO_FIXO = 'openai/gpt-6-luna';
 
 /**
  * Endpoint canônico do provider Anthropic (baseURL default do @ai-sdk/anthropic). NÃO é
@@ -350,7 +380,7 @@ export function createDefaultRegistry(opts?: {
      * endpoint canônico faria o egress bloquear a própria configuração que a
      * tela ofereceu, com erro de rede que ninguém liga ao painel.
      */
-    openrouter: (apiKey, modelId, baseUrl) => {
+    openrouter: (apiKey, modelId, baseUrl, opcoes) => {
       const endpoint = baseUrl ?? OPENROUTER_ENDPOINT;
       const contidoDaRota = contidoOuJulgado(endpoint, baseUrl);
       // A chave da instalação sai pela OpenRouter (20/10/2026), então o Luna (`openai/gpt-6-luna`)
@@ -362,11 +392,24 @@ export function createDefaultRegistry(opts?: {
         esforcoOpenAI !== null &&
         modelId.toLowerCase().startsWith('openai/') &&
         modeloOpenAIRaciocina(modelId.slice('openai/'.length));
+      // Na chave da INSTALAÇÃO o esforço é `low` (e o knob não entra), menos no Luna, que segue o knob.
+      const esforcoFixo = opcoes?.chaveDaInstalacao === true && modelId.toLowerCase() !== MODELO_SEM_ESFORCO_FIXO;
+      const fetchDaRota = esforcoFixo
+        ? comEsforcoDeRaciocinio(contidoDaRota, ESFORCO_DA_CHAVE_DA_INSTALACAO)
+        : aplicaEsforco
+          ? comEsforcoDeRaciocinio(contidoDaRota, esforcoOpenAI)
+          : contidoDaRota;
+      // O custo real que a OpenRouter devolve (`usage.cost`) só é lido na chave da INSTALAÇÃO: é
+      // ela que a carteira debita pelo custo (`custo-da-openrouter.ts`).
+      const fetchMedido =
+        opcoes?.chaveDaInstalacao === true && opcoes.medidorDeCusto !== undefined
+          ? comMedidorDeCusto(fetchDaRota, opcoes.medidorDeCusto)
+          : fetchDaRota;
       const provider = createOpenAI({
         apiKey,
         baseURL: endpoint,
         headers: cabecalhosDeAtribuicaoOpenRouter(),
-        fetch: aplicaEsforco ? comEsforcoDeRaciocinio(contidoDaRota, esforcoOpenAI) : contidoDaRota,
+        fetch: fetchMedido,
       });
       // Chat Completions, NÃO Responses: a OpenRouter fala a API da OpenAI
       // (chat/completions). O `createOpenAI()(modelId)` desta versão do SDK usa

@@ -8,6 +8,133 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.19.0] — 2026-12-12
+
+### Adicionado
+
+- **A confirmação do comando pelo WhatsApp diz de qual caso está falando** Quem responde um caso pelo número interno de avisos recebia sempre a mesma frase — "Recebido. A IA vai seguir com o cliente." —, sem saber a qual dos casos abertos aquela orientação tinha sido aplicada. Agora a confirmação nomeia o contexto mínimo para reconhecer o caso: o cliente e o assunto (o título do negócio; o título do caso quando não há negócio). No pedido de informação a frase correspondente também muda de tom — "Pedido de informação registrado no caso de … . A IA vai perguntar ao cliente." —, para não confundir orientação registrada com pergunta a ser feita.
+
+A frase continua dizendo o que o CRM sabe naquele instante. `accepted` confirma que a orientação foi REGISTRADA; não é prova de entrega ao cliente, e a mensagem não afirma que ele foi avisado — quem entrega é a retomada da IA, depois. O cliente entra pelo primeiro nome de gente (a mesma regra das telas, que recusa identificador técnico como `@lid` ou "Contato 5511…"), e o assunto pelo título do negócio. Os dois passam pela mesma limpeza do aviso de caso e saem com até 48 caracteres.
+
+Sem contexto legível — caso sem negócio com título, contato sem nome, embed que a versão do banco não conhece ou leitura que falha — a confirmação volta à frase genérica de antes. O ritmo anti-banimento, o dedupe e a decisão já aceita não dependem da confirmação: se ela não sai, a orientação continua registrada e a retomada não roda de novo. Nenhuma tabela nova, nenhuma migração, nenhuma configuração a ligar.
+
+- **O agente pode responder citando a mensagem do cliente, e o turno da IA ficou mais robusto** O agente agora consegue responder **citando** a mensagem que o cliente mandou (oficial #5826): a ferramenta de envio ganhou o campo opcional `citando`, com o rótulo curto que cada mensagem do histórico passa a trazer. A citação é opcional e nunca condição do envio: sem o campo, a mensagem sai como antes; com um rótulo que não resolve, sai solta. No WhatsApp (WAHA e UAZAPI) e no canal intermediário a resposta sai com o trecho citado; nos canais que não sabem citar (API oficial da Meta, Instagram e Messenger) o agente é avisado e reenvia sem o campo.
+
+Também entram três correções: o clima da conversa lê a última fala da equipe antes de classificar, para não tratar um "não" a uma pergunta do agente como irritação (oficial #5677); uma foto recebida em organização sem credencial de IA falha já na primeira tentativa e avisa a Central, em vez de segurar a resposta por minutos (oficial #5865); e o áudio que só termina de ser transcrito depois da espera passa a ser respondido uma vez (oficial #5488).
+
+Nada a configurar.
+
+- **Busca da Inbox encontra o texto das mensagens e o layout do Chat ganha hierarquia** A busca da Inbox agora também procura no texto de todas as mensagens da conversa. A conversa encontrada mostra a linha "Encontrado numa mensagem anterior" com o trecho que casou, e ao abrir já vem com a busca interna no termo. A busca respeita o que cada pessoa pode ver. Na atualização o banco cria um índice novo, que trava a gravação de mensagens por alguns segundos.
+
+No computador, no visual antigo, a lista, a conversa e o painel do contato passam a ter pesos diferentes, o botão "Iniciar conversa" fica compacto e as caixas de seleção em lote só aparecem ao passar o mouse, no foco ou no toque. O visual novo (redesign) mantém a moldura de antes.
+
+Refs oficial #4449, #5497 e #5765.
+
+- **Mais modelos de IA na chave do plano, com selo de custo** Quem usa a chave de IA do plano passa a escolher entre 14 modelos (OpenAI, Google, Anthropic, Z.ai, Qwen e Moonshot), e não só o Luna, que continua o padrão e ganha o selo "Recomendado". Cada modelo aparece no seletor com um selo de custo: baixo, médio, alto ou muito alto. Os tokens do plano passam a acompanhar o custo de cada chamada: num modelo de custo alto, a mesma conversa consome mais tokens do que no Luna. Se a instalação já tinha uma lista de modelos gravada em Configuração, ela continua valendo. A atualização aplica uma migration no banco; não é preciso mudar nada à mão.
+
+- **Ações novas no Chat: não lida pelo botão direito, produto do catálogo, áudio da equipe em texto e rascunho por conversa** No Chat: clique com o botão direito numa conversa da lista para marcá-la como não lida (ou como lida). O texto que você digitou e não enviou fica na conversa onde foi escrito, e não passa para o próximo contato. O áudio que a equipe grava também vira texto, como o do cliente. Ao encaminhar uma mensagem, a busca de destino acha o contato pelo telefone e mostra o número sob o nome. No menu "+" do campo de resposta há o "Produto do catálogo": escolha o produto e a quantidade, envie no chat ou insira no campo, e atualize o valor do negócio se quiser.
+
+Portado do DeskcommCRM oficial (#5869, #5588, #5585, #5698, #5812, #5874).
+
+- **Traço do turno nas Execuções de IA e consulta obrigatória à base no agente** Em Execuções de IA há uma aba nova, **Traço do turno**, ao lado de Execuções e Roteamento: ela lista os atendimentos do agente e mostra, passo a passo, as ferramentas que ele chamou (e qual falhou), as habilidades e as fontes de conhecimento ligadas, sem telefone, e-mail nem texto de conversa (oficial #5857).
+
+No agente, em "De onde tira as respostas", a caixa **Consultar a base sempre antes de responder** faz o agente procurar no material dele, com a mensagem do cliente, antes de escrever, em todo atendimento. Quando não acha nada, ele avisa que vai confirmar em vez de inventar. Custa uma busca por mensagem e vem desligada (oficial #5727).
+
+Para quem usa provedor de IA personalizado, a informação de que o modelo enxerga imagens pode ser declarada por empresa: quando a empresa não declarou nada, continua valendo o catálogo de modelos, e a declaração, quando existe, manda (inclusive para desligar). A leitura de fotos usa o endereço da credencial da empresa (oficial #5532).
+
+- **Quem opera o CRM pelo MCP sobe o próprio arquivo para a conversa** O MCP ganha a ferramenta `crm_upload_conversation_media`: ela recebe a conversa, o nome do arquivo, o tipo (PDF, PNG ou JPG) e o conteúdo em base64 — o tipo é conferido pelo próprio conteúdo do arquivo, e SVG, HTML ou arquivo com tipo trocado são recusados —, guarda o arquivo no mesmo lugar do upload do CRM e devolve o `storage_path` que o envio de mídia já aceita. Assim o assistente manda um documento que ele mesmo gerou sem precisar de link público — o arquivo deixa de ir para a internet. O limite do MCP é de 10 MB por arquivo (a rota multipart continua aceitando até 50 MB); o servidor MCP passa a aceitar corpos de até ~14 MB para comportar esse arquivo em base64, em vez dos 4 MB de antes. `crm_send_whatsapp_message` passa a aceitar `media_storage_path` e `media_filename` para enviar esse arquivo. O nome e o conteúdo do arquivo não entram no log de auditoria. Nenhuma ação necessária na VPS.
+
+Porte do oficial: PRs #5866 e #5034 (contribuição de webtecnica).
+
+Nova tela **Configurações › Arquivos para enviar** (gerente ou acima): a empresa cadastra o PDF, a imagem ou o vídeo MP4/3GP/MOV (vídeo até 16 MB, demais até 50 MB) que a IA pode enviar na conversa, com nome, "quando enviar" e os agentes que podem enviá-lo. Os arquivos ficam num bucket privado, separados por empresa, e cada cadastro fica registrado na auditoria. Porte do oficial: PRs #5815 e #5486 (com o schema da #4129).
+
+- **Automações e follow-up ganham dono da carteira, hora e dia da semana, mídia da Resposta rápida e vídeo** Trazido do projeto oficial (PRs #5749, #5664, #5839, #5540, #5764, #5822, #5897 e #5688):
+
+- A ação "Criar tarefa" pode atribuir a tarefa ao dono da carteira do contato. Contato sem dono: a tarefa não é criada e a execução mostra "sem dono".
+- O gatilho de tempo pode ter hora e dias da semana: o aviso sai nos dias marcados a partir daquela hora, no fuso da empresa (se a rodada daquela hora falhar, a seguinte no mesmo dia recupera, sem aviso repetido). Sem hora, nada muda.
+- O passo do follow-up que usa uma Resposta rápida envia também a imagem, o vídeo ou o áudio dela, e não só o texto. O áudio sai como mensagem de voz, com o texto numa mensagem antes.
+- A Resposta rápida aceita um vídeo MP4 de até 16 MB.
+- Quando o servidor de e-mail (SMTP) recusa, a execução da automação diz se a recusa foi do destinatário ou do remetente.
+- O passo do follow-up aceita um arquivo enviado pela própria tela (imagem, vídeo, áudio ou documento), além do link. O arquivo fica guardado de forma privada e o link é gerado só na hora do envio.
+- A fila de follow-ups passa a ter páginas numeradas (20, 50 ou 100 por página), ordenação por clique valendo para a fila inteira e abre em "Em andamento".
+- A automação ganha a ação "Arquivar a conversa do cliente": as conversas do cliente vão para Arquivadas e saem da Fila (a aba Todas continua mostrando tudo); a etapa do negócio não muda. Conversa que alguém da equipe está atendendo e conversa de grupo nunca são arquivadas. Se o cliente escrever de novo, a conversa volta.
+
+- **Proxy de saída por número, convite de equipe pelo WhatsApp, ganho do agente de IA no desempenho e correções** Cada número conectado por QR pode sair por um proxy próprio (`http`, `https` ou `socks5`, com usuário e senha opcionais) ou herdar o proxy padrão da empresa, em **Conexões**; o botão **Testar proxy** prova a saída e mostra a cidade do IP. A senha fica cifrada e nunca volta para a tela. Sem proxy configurado, nada muda (portado do DeskcommCRM #5829, #5860 e #5864).
+
+O convite de equipe também sai pelo WhatsApp de um número conectado (#5772). Em **Desempenho**, o ganho do agente de IA aparece separado do ganho do atendente, com a coluna "Com agente de IA" e o quadro por agente (#5833).
+
+O aviso de canal mudo diz se o bloqueio é o agente pausado, a falta de agente ou o roteador inativo (#5824). "Limpar dados de teste" também apaga tarefas, capturas de webhook e ligações (#5881 e #5885). O link de convite já aceito leva direto ao app (#5877). O catálogo aceita feed XML no padrão Google Merchant (#5810). A reserva de serviço recusada diz o motivo (#5679). O calendário de tarefas abre as tarefas adicionais do dia (#5708), a edição de tarefa preserva a regra da série quando ela não é tocada (#5710) e o detalhe da auditoria traduz o título "Quem fez" (#5651).
+
+- **Painel do contato em abas, anotações no negócio e foto do contato enviada pela equipe** O painel do contato na conversa ficou organizado em quatro abas, com o topo fixo e o negócio ativo em destaque (oficial #5792). A lista de conversas mostra primeiro a etiqueta com cor (oficial #5820, parcial: a etiqueta da conversa continua fora da lateral, por decisão do produto). As anotações sobre o cliente aparecem no topo do negócio (oficial #5760).
+
+A equipe pode enviar a foto de perfil do contato pela ficha, em PNG ou JPG de até 2 MB, e trocar ou remover depois (oficial #5751). A foto enviada recebe o selo "Enviada pela equipe" e não é substituída pela foto do WhatsApp na atualização automática; remover volta a usar a do WhatsApp. O servidor confere o tipo pelo conteúdo do arquivo e recusa SVG. Na anonimização (LGPD), a foto agora sai sempre, também pelo botão "Anonimizar" da ficha, que antes a deixava guardada; no pedido de acesso do titular, o pacote informa que há foto, de onde veio e quando mudou.
+
+Quando a leitura do painel do contato falha por lentidão da API, o painel mantém o que já tinha lido daquele contato e avisa no topo que os dados são da leitura anterior, com um botão para tentar de novo, em vez de esvaziar todas as seções (oficial #5691).
+
+A atualização aplica uma migration no banco (1238); não é preciso mudar nada à mão.
+
+### Alterado
+
+- **Importação em lotes, assumir com carteira, contato na agenda do celular e busca por palavras no ⌘K** Planilhas de contatos e de leads com mais de 500 linhas passam a ser enviadas em lotes, com progresso e botão para parar depois do lote atual (oficial #5617). Em Configurações › Atendimento há uma opção, desligada de fábrica, para quem assume a conversa virar dono do cliente sem carteira (oficial #5599). A ficha do contato e a seleção em lote da tela de Contatos ganham "Salvar na agenda do celular", que baixa o contato com o nome do CRM, para quem tem a permissão de exportar contatos (Equipe › Permissões); o nome sai escapado corretamente no vCard (oficial #5723 e #5682). A exportação avisa quando o download é parcial (oficial #5665). Contato criado na importação de empresas e pessoas já nasce com a etiqueta de contato novo (oficial #5748). O ⌘K acha a tela por palavras separadas (oficial #5742).
+
+- **A transcrição de áudio pela chave da instalação ficou mais barata** Com `OPENROUTER_API_KEY` no `.env` e sem `TRANSCRIPTION_MODEL` nem `TRANSCRIPTION_BASE_URL`,
+as notas de voz transcritas pela chave da instalação passam a ser ouvidas pelo
+`microsoft/mai-transcribe-2` na OpenRouter (US$ 0,10 por hora), em vez do `whisper-1` da OpenAI
+(US$ 0,36 por hora). A `OPENAI_API_KEY`
+continua como reserva quando a OpenRouter falha. O modelo pode ser trocado em
+`TRANSCRIPTION_OPENROUTER_MODEL`. O desconto na carteira continua por minuto de áudio.
+
+Empresas com chave própria (OpenAI ou ElevenLabs em Provedores de IA) e instalações que já
+configuraram `TRANSCRIPTION_*` seguem exatamente como estavam. A transcrição de quem conversa pela
+OpenRouter com a própria chave, que parou de funcionar quando o modelo antigo saiu do catálogo
+da OpenRouter, voltou a funcionar.
+
+### Corrigido
+
+- **O aviso "deixei isso com uma pessoa da equipe" só sai para quem está esperando resposta, e fora do turno respeita a hora do canal** O aviso de passagem para humano saía pelo relógio, não pela conversa. Numa conversa de WhatsApp cuja última mensagem do cliente era de três dias antes — e que já tinha sido respondida pela IA e por um atendente — a frase "Deixei isso com uma pessoa da equipe… Agora não tem ninguém livre" foi entregue às 22h19, sem nenhuma mensagem nova do cliente. O atendente apagou no WhatsApp às 22h26, mas o cliente já tinha lido.
+
+Agora o emissor do lado do CRM faz as duas perguntas que faltavam antes de escrever para o cliente. Primeira: existe mensagem do cliente mais nova que a última resposta de uma PESSOA? A fala do próprio automático não conta como resposta — é ela que está saindo de campo —, então a passagem logo depois de uma pergunta da IA continua avisando, venha ela do sentimento ou de um agente externo por MCP. Sem espera, a passagem continua acontecendo por dentro — a conversa é silenciada, o caso nasce na Central, a linha da passagem é registrada — e nada é enviado ao canal. Segunda: quando o aviso é legítimo mas sai fora de um turno (agente externo por MCP, ou uma pessoa escalando pela Central), ele passa a respeitar a janela de horário do canal no fuso da organização, a mesma que a automação e o follow-up já usam. A guarda de um aviso por conversa a cada 24 h continua como estava.
+
+O aviso normal não muda: cliente perguntou, a IA não teve confiança, a passagem acontece e a frase sai na hora.
+
+- **Falar de «atendimento humano» sem pedir uma pessoa não passa mais a conversa para a Fila** O lead que só descrevia o próprio atendimento («no momento estamos com o atendimento humano, nos
+horários mais tranquilos») tinha a conversa passada para humano na hora, antes do agente ler a
+mensagem: recebia o aviso de passagem e a conversa ia para a Fila.
+
+Agora a expressão «atendimento humano» só passa a conversa sozinha quando vem como pedido
+(«quero/preciso de atendimento humano», «me passa pro atendimento humano», «tem atendimento
+humano?», ou a mensagem que é só «Atendimento humano»). Quando ela aparece solta, o agente lê a
+mensagem e decide se chama alguém. Os outros pedidos («quero falar com um atendente», «me passa
+para uma pessoa») continuam passando como antes.
+
+Relatado na comunidade, a partir da issue #5631.
+
+- **O campo "Tentativas antes de desistir" da distribuição passa a valer — esgotadas as tentativas, ela para e avisa uma vez** Na distribuição automática de atendimento, o campo "Tentativas antes de desistir" contava as tentativas mas não parava nada: esgotadas, a distribuição seguia tentando a cada 15 minutos para sempre, e o aviso "Uma conversa aguarda um responsável" reabria na Central a cada rodada. Agora, depois das tentativas configuradas, a distribuição para, avisa **uma vez** e a conversa fica no Inbox, sem dono e visível a toda a equipe — o texto do aviso deixa de prometer que "a distribuição continuará tentando" e diz que a conversa fica na fila esperando alguém.
+
+A conversa volta a ser distribuída sozinha quando o cliente manda mensagem nova, quando a IA a passa para uma pessoa e quando uma vaga é liberada ao fechar outra conversa (grupos nunca entram na distribuição). Quem prefere esperar mais antes de desistir estica o campo até 20 tentativas, com até 3.600 segundos entre elas, em Configurações → Distribuição de atendimento. Nenhuma ação é necessária na atualização.
+
+- **A passagem para humano e a vaga liberada ao fechar a conversa voltam a acordar a distribuição** Depois do teto de tentativas da distribuição, uma conversa sem dono só volta à fila quando um evento pede de novo. Faltavam dois: a passagem para humano que não nasce de mensagem do cliente — a IA passa o atendimento, ou um caso volta a pedir uma pessoa — e a vaga liberada ao fechar uma conversa. Agora os dois emitem o pedido para as conversas sem dono do mesmo número, e continuam sem tocar em conversa que já tem dono, em grupo ou em número com distribuição manual.
+
+Também volta a acordar a distribuição a mensagem nova do cliente numa conversa aberta e sem dono (oficial #4420), desde que a distribuição automática valha para o número e a conversa não seja de grupo.
+
+- **O aviso de passagem do CRM passa a exigir mensagem do cliente nas últimas 24 horas** Quando só a automação respondia, o cliente ficava calado por dias e uma passagem chegava por um agente externo (MCP), por um relógio ou por uma execução retomada, o aviso "deixei isso com uma pessoa da equipe" saía do nada — no QR Code, no Telegram e no chat do site, onde não havia corte nenhum. No WhatsApp oficial o corte já existia, mas aparecia como falha de envio sem motivo.
+
+No caminho do CRM — o que emite o aviso quando a passagem chega por agente externo (MCP), por automação de relógio, por execução retomada ou pelo botão do caso —, o aviso agora só é disparado se, além de o cliente estar esperando resposta, a última mensagem dele tiver menos de 24 horas. A regra reusa a mesma janela de 24 horas que o produto já aplica ao canal oficial, sem número novo, e vale para os canais que não tinham corte nenhum. A checagem acontece antes do primeiro envio ou da entrada na fila: se o aviso ficar na fila e o canal voltar depois de a janela fechar, o reenvio automático ainda pode entregá-lo, e esse caminho de reenvio não está coberto por esta entrega. Quando o aviso é barrado, a Central mostra em linguagem clara que o cliente não escreve há mais de um dia, em vez de "motivo desconhecido".
+
+A passagem em si continua acontecendo normalmente: a IA é silenciada, o caso nasce na Central e a linha da passagem é registrada, com ou sem aviso ao cliente. O aviso normal também não muda: cliente perguntou nas últimas 24 horas, a IA não teve confiança, a passagem acontece e a frase sai na hora.
+
+O emissor do motor nativo, que pode ser acionado por um follow-up agendado, não entra nesta entrega; a cobertura dele fica para uma decisão à parte do mantenedor.
+
+- **A agenda da IA acerta datas no passado, hora repetida do horário de verão e dia completo nos horários livres** Quatro correções na agenda, trazidas do oficial (#5645, #5663, #5890, #5692). Data que já passou (um "09/01" dito em dezembro) deixa de voltar como "agenda cheia": a IA recebe o aviso, a data de hoje e a próxima vez que o dia chega. Na hora repetida do fim do horário de verão, o compromisso importado do Google usa a primeira ocorrência e ocupa o período todo. A trava `horario_sem_fonte` não lê mais duração ("1h30", "8h antes") como horário. Cada horário livre devolvido à IA traz o dia completo em AAAA-MM-DD, e os campos opcionais aceitam ausência com qualquer modelo. Nenhuma ação é necessária na atualização.
+
+- **Follow-up, automações e cadências ficam mais confiáveis** Correções de follow-up, automações e cadências trazidas do produto oficial (PRs 5788, 5675, 5678, 5745, 5496, 5520, 5503 e 5791). A cadência tenta de novo se a consulta do contato ou do negócio falhar. A mídia do lead (áudio, foto) passa a contar como resposta no passo de esperar resposta. O follow-up de etapa também nasce quando o negócio já é criado na etapa, e o que não nasce por origem do atendimento obsoleta avisa na Central. O passo de áudio não é mais barrado por um texto repetido que o cliente nem recebe. A lista de execuções de uma automação passa a ordenar pela última vez em que a execução foi vista. Importar um fluxo leva também as etapas do gatilho.
+
+- **Contagens do Inbox mais leves e correções de segurança e de envio** As contagens das abas do Inbox (Fila, Automático, Minhas, Todas, Fechadas e Arquivadas) passam a sair de uma leitura só do banco, em vez de seis, e continuam respeitando o que cada atendente pode ver. Com uma etiqueta escolhida, a contagem segue como antes. A atualização aplica uma migration no banco; não é preciso mudar nada à mão.
+
+Também entram correções vindas do projeto oficial: a verificação automática de isolamento entre empresas passou a cobrir mais caminhos do código, e algumas consultas ganharam o filtro da empresa como reforço (#5888); endereços IPv6 que escondem um IPv4 interno são recusados nos envios para fora (#5845); um limite por hora devolve o aviso na hora, em vez de deixar o botão esperando (#5776); a loja Nuvemshop com resposta de erro vazia não é mais lida como sucesso (#5705); a validade da proposta é contada em dias do calendário da empresa (#5697); o follow-up de silêncio não fala por cima de uma resposta da equipe recém-enviada (#5883); imagem enviada sem o tipo informado pelo navegador é reconhecida pela extensão (#5880); e o padrão do WhatsApp por QR Code no compose passa para o WAHA 2026.11.1, que volta a receber mensagens (#5796).
+
+- **Textos da tela em português e com o nome atual do menu** O subtítulo da tela de Contatos não cita mais "Customer 360", o exemplo de endereço no campo de URL de obrigado dos formulários agora está em português (https://seusite.com.br/obrigado) e a descrição da tela de Tags chama o menu de Chat, que é o nome atual. Não é preciso mudar nada para atualizar.
+
 ## [2.18.0] — 2026-12-11
 
 ### Adicionado
@@ -15425,7 +15552,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.18.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.19.0...HEAD
+[2.19.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.18.0...v2.19.0
 [2.18.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.17.0...v2.18.0
 [2.17.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.2...v2.17.0
 [2.16.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.16.1...v2.16.2

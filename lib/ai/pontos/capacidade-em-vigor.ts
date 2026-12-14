@@ -4,6 +4,8 @@ import {
   modelCapabilities,
 } from "@/lib/agent-engine/edge/llm/capabilities";
 
+import { PROVEDOR_COM_ENDPOINT_PROPRIO } from "./visao-da-organizacao";
+
 /**
  * A CAPACIDADE QUE VALE — a mesma que o motor usa, para a tela e para o motor.
  *
@@ -72,7 +74,23 @@ export function enxergaImagem(input: {
   modelId: string;
   /** O que a tabela `ai_models` diz. Manda no roteador; é reserva no resto. */
   doCatalogo?: boolean | null;
+  /**
+   * A marca da ORGANIZAÇÃO para o provedor de endpoint próprio (`custom`).
+   *
+   * `null`/ausente = a empresa não declarou nada para este modelo: vale o
+   * catálogo `ai_models`, como antes da marca existir (a tela que grava a marca
+   * pode estar oculta, e uma empresa que lia imagem pelo catálogo não pode
+   * deixar de ler). Marca explícita (true ou false) manda sobre o catálogo,
+   * inclusive para desligar. Ver `visao-da-organizacao.ts`.
+   */
+  marcaDaOrganizacao?: boolean | null;
 }): boolean {
+  if (
+    input.provider === PROVEDOR_COM_ENDPOINT_PROPRIO &&
+    typeof input.marcaDaOrganizacao === "boolean"
+  ) {
+    return input.marcaDaOrganizacao;
+  }
   // Num roteador o catálogo é medida (sincronizada do provedor) e o registro é
   // palpite (o prefixo do fabricante). Só quando o catálogo não tem opinião é
   // que o palpite é melhor que nada.
@@ -106,7 +124,29 @@ export async function visaoEmVigor(args: {
   modelId: string;
   /** Só é chamado quando o provedor é roteador. */
   catalogo: () => Promise<boolean | null>;
+  /**
+   * A marca da ORGANIZAÇÃO (`settings.llm.vision_models`), para o provedor de
+   * endpoint próprio. Só é chamado quando o provedor é `custom` — no resto o
+   * catálogo e o registro bastam, e uma ida ao banco por turno para confirmar o
+   * já sabido é o que esta função evita.
+   *
+   * `null` = a empresa não declarou nada para este modelo: vale o catálogo.
+   */
+  marcaDaOrganizacao?: () => Promise<boolean | null>;
 }): Promise<{ enxerga: boolean; sabemos: boolean }> {
+  if (args.provider === PROVEDOR_COM_ENDPOINT_PROPRIO) {
+    let marca: boolean | null = null;
+    try {
+      marca = args.marcaDaOrganizacao ? await args.marcaDaOrganizacao() : null;
+    } catch {
+      // Leitura da organização fora do ar não pode derrubar o turno: sem marca
+      // vale o catálogo, como antes da marca existir.
+      marca = null;
+    }
+    // Marca explícita decide (inclusive para desligar); sem ela segue o caminho
+    // do roteador abaixo, que consulta o catálogo `ai_models`.
+    if (marca !== null) return { enxerga: marca, sabemos: true };
+  }
   if (!ehRoteador(args.provider)) {
     return {
       enxerga: enxergaImagem({ provider: args.provider, modelId: args.modelId }),

@@ -100,6 +100,7 @@ describe("config de atendimento — routing + visibilidade na mesma porta", () =
       handoff_return_after_minutes: _padrao,
       conversation_stays_with_attendant: _fica,
       assign_owner_on_move: _donoAoMover,
+      claim_fills_empty_carteira: _carteira,
       manual_reply_silence_minutes: _silencio,
       unanswered_return_minutes: _devolveAoRodizio,
       conversation_connection_mode: _conexaoAoAbrir,

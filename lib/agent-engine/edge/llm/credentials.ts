@@ -22,6 +22,7 @@ import type pg from 'pg';
 import { lerLoginCodexRenovandoSeProxima } from '@/lib/ai/credenciais/login-codex';
 import { PROVEDOR_POR_ASSINATURA } from '@/lib/ai/pontos/provedores';
 import { PROVEDOR_DE_RESERVA_DA_ASSINATURA } from '@/lib/ai/pontos/reserva-da-assinatura';
+import { marcasDeVisaoDe, type MarcasDeVisao } from '@/lib/ai/pontos/visao-da-organizacao';
 import type { TokensDoCodex } from '@/lib/ai/pontos/pkce-da-assinatura';
 import { z } from 'zod';
 
@@ -227,9 +228,19 @@ export interface OrgLlmConfig {
    *
    * Lido numa query SEPARADA e só quando o provider é `custom`: o resolvedor
    * nunca pode cair por schema atrasado num clone que ainda não aplicou a 0413,
-   * e nenhum provedor nativo paga o preço de uma coluna nova.
+   * nenhum provedor nativo paga o preço de uma coluna nova.
    */
   baseUrl: string | null;
+  /**
+   * `settings.llm.vision_models` — os modelos que ESTA organização declarou
+   * capazes de ler imagem no provedor de endpoint próprio (#5523).
+   *
+   * Mapa `id → boolean`; chave ausente = a empresa não declarou nada para o
+   * modelo (vale o catálogo `ai_models`). A marca é LIDA aqui, no mesmo parse que já
+   * acontece a cada chamada, e não numa query nova — quem pergunta é a
+   * derivação de mídia, que já recebe este objeto.
+   */
+  visionModels: MarcasDeVisao;
 }
 
 // Leitura DEFENSIVA de organizations.settings->'llm' (jsonb livre): campo com
@@ -402,6 +413,7 @@ export async function resolveOrgLlmConfig(
         baseUrl: null,
         origemDaChave: 'credencial_da_organizacao',
         defaultModel: settings.default_model ?? null,
+        visionModels: marcasDeVisaoDe(linha?.llm),
         params: settings.params,
         enabledModels: settings.enabled_models,
         orcamento,
@@ -516,6 +528,9 @@ export async function resolveOrgLlmConfig(
     defaultModel: settings.default_model ?? null,
     params: settings.params,
     enabledModels: settings.enabled_models,
+    // Marca de visão da ORGANIZAÇÃO (#5523): mora no mesmo jsonb, não em
+    // `ai_models` (catálogo da instalação, que vale para todas as empresas).
+    visionModels: marcasDeVisaoDe(linha?.llm),
     orcamento,
     orcamentoIndisponivelPorque,
     statusDaOrg: typeof linha?.org_status === 'string' ? linha.org_status : null,

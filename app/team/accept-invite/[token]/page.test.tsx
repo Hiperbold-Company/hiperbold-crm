@@ -7,10 +7,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { provaDoEmailDoConvite, signInviteToken, type InvitePayload } from "@/lib/auth/invite-token";
 
-const h = vi.hoisted(() => ({ user: null as unknown }));
+const h = vi.hoisted(() => ({ user: null as unknown, jaAceito: null as unknown }));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: h.user } }) } }),
+}));
+vi.mock("@/lib/supabase/admin", () => {
+  const cadeia: Record<string, unknown> = {};
+  for (const m of ["select", "eq", "not"]) cadeia[m] = () => cadeia;
+  cadeia.maybeSingle = async () => ({ data: h.jaAceito, error: null });
+  return { createAdminClient: () => ({ from: () => cadeia }) };
+});
+vi.mock("next/navigation", () => ({
+  redirect: (destino: string) => {
+    throw new Error(`REDIRECT:${destino}`);
+  },
 }));
 vi.mock("@/lib/auth/rate-limit", () => ({
   authRateLimited: async () => false,
@@ -51,6 +62,13 @@ async function abrir(v?: string) {
 describe("página de aceite do convite (D-204)", () => {
   beforeEach(() => {
     h.user = { id: "u", email: payload.email, app_metadata: { email_verificacao: PEDIDO } };
+    h.jaAceito = null;
+  });
+
+  // #5877: quem já aceitou este convite e reabre o link vai direto para o app.
+  it("convite já aceito por quem está logado: redireciona para /app", async () => {
+    h.jaAceito = { id: payload.invite_id };
+    await expect(abrir()).rejects.toThrow("REDIRECT:/app");
   });
 
   it("link do e-mail (v válido) com pedido aberto: mostra o botão de aceitar, com a prova", async () => {

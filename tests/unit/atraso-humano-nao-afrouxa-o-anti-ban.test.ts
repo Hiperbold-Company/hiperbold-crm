@@ -187,8 +187,10 @@ describe("fiação — a espera humana é paga UMA vez por turno", () => {
     const i = FONTE_INBOUND.indexOf("send: (finalBody: string) =>", doSendMessage);
     expect(i).toBeGreaterThan(-1);
     // IA calada: a guarda `pessoaAssumiuDuranteOTurno` entrou no `enviar` deste
-    // callback e empurrou a âncora ~90 caracteres; 2500 cobre os dois.
-    const janela = FONTE_INBOUND.slice(i, i + 2500);
+    // callback e empurrou a âncora ~90 caracteres; a saída por voz (`enviarVoz`) e o
+    // `enviarComSaidaConfiguravel` empurraram mais ~600. A janela mede o callback, e
+    // o callback cresceu de propósito: 4000 cobre o `sendInBubbles` com folga.
+    const janela = FONTE_INBOUND.slice(i, i + 4000);
     // Os dois convivem: o jitter é throttle anti-ban entre mensagens físicas, o
     // atraso humano é a pausa do turno. Perder o primeiro é afrouxar o anti-ban.
     // Desde a 0499 o jitter LÊ os knobs da conexão (throttleMs + jitterMaxMs,

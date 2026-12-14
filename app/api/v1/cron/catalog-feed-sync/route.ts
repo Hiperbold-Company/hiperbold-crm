@@ -77,6 +77,7 @@ import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import {
+  FORMATOS_DO_FEED,
   lerFeed,
   MAXIMO_DE_ITENS,
   motivoDeItensDemais,
@@ -221,7 +222,10 @@ export async function sincronizarFontes(
       });
       if (!remoto.ok) throw new Error(remoto.motivo);
 
-      const leitura = lerFeed(remoto.texto, fonte.formato === "csv" ? "csv" : "json");
+      // A fonte grava o que a rota validou; o que o código não conhece cai no JSON,
+      // o formato de antes do campo existir.
+      const formato = FORMATOS_DO_FEED.find((conhecido) => conhecido === fonte.formato) ?? "json";
+      const leitura = lerFeed(remoto.texto, formato);
       if (!leitura.ok) throw new Error(leitura.motivo);
       // Recusa, nunca corte (o item cortado pareceria "saiu do feed" e seria desativado): é
       // falha da fonte, pelo mesmo caminho do feed inválido.
@@ -230,16 +234,18 @@ export async function sincronizarFontes(
       const catalogo = await lerProdutosDoFeed(admin, fonte.organization_id);
       if (!catalogo.ok) throw new Error(catalogo.erro);
 
+      const moeda = await moedaDaOrganizacao(admin, fonte.organization_id);
+
       const plano = planejarRodada(leitura.registros, {
         existentes: catalogo.produtos,
         mapeamento: fonte.mapeamento ?? {},
+        formato: leitura.formato,
+        moeda,
       });
       // Trava da desativação (feed sem item reconhecível, ou mais da metade fora
       // de linha): nada é aplicado e a rodada é FALHA — conta para o aviso.
       if (plano.recusa) throw new Error(plano.recusa);
       const contagem = resumoDoPlano(plano);
-
-      const moeda = await moedaDaOrganizacao(admin, fonte.organization_id);
 
       const banco: BancoDoFeed = {
         criar: async (linha: LinhaDoProduto) => {

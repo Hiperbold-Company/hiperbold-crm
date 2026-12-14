@@ -67,6 +67,8 @@ async function main(): Promise<void> {
         res.end(ogg);
         return;
       }
+      // Desde 09/12/2026: `microsoft/mai-transcribe-2`, corpo JSON com
+      // `input_audio` (o `openai/whisper-large-v3` saiu do catálogo da OpenRouter).
       if (req.method !== "POST" || req.url !== "/api/v1/audio/transcriptions") {
         res.writeHead(404).end();
         return;
@@ -75,23 +77,26 @@ async function main(): Promise<void> {
       assert.equal(req.headers.authorization, `Bearer ${chaveFalsa}`);
       const partes: Buffer[] = [];
       for await (const parte of req) partes.push(Buffer.from(parte));
-      const form = await new Response(Buffer.concat(partes), {
-        headers: { "content-type": req.headers["content-type"] ?? "" },
-      }).formData();
-      const file = form.get("file");
-      assert(file instanceof File);
-      assert.equal(file.name, "audio.ogg");
-      assert.equal(file.type, "audio/ogg");
-      assert(Buffer.from(await file.arrayBuffer()).equals(ogg));
-      assert.equal(form.get("model"), "openai/whisper-large-v3");
-      assert.equal(form.get("language"), "pt");
+      const corpo = JSON.parse(Buffer.concat(partes).toString("utf8")) as {
+        model: string;
+        language?: string;
+        input_audio?: { data: string; format: string };
+      };
+      assert.equal(corpo.model, "microsoft/mai-transcribe-2");
+      assert.equal(corpo.language, "pt");
+      const audio = corpo.input_audio;
+      assert(audio);
+      const bytes = Buffer.from(audio.data, "base64");
+      // Com ffmpeg, o OGG sai convertido em wav; sem ele, sai como veio.
+      if (audio.format === "ogg") assert(bytes.equals(ogg));
+      else assert(audio.format === "wav" && bytes.subarray(0, 4).toString("ascii") === "RIFF");
       multipartCorreto = true;
       if (redirecionar) {
         res.writeHead(307, { location: `${fora}/nao-recebe-audio` }).end();
         return;
       }
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ text: texto, usage: { seconds: 1, cost: 0.000508 } }));
+      res.end(JSON.stringify({ text: texto, usage: { seconds: 1, total_tokens: 113, cost: 0.000508 } }));
     })().catch(() => res.writeHead(400).end());
   }));
 
@@ -176,7 +181,7 @@ async function main(): Promise<void> {
     if (!error && custos?.length === 1) {
       const custo = custos[0]!;
       assert.equal(custo.provider, "openrouter");
-      assert.equal(custo.model, "openai/whisper-large-v3");
+      assert.equal(custo.model, "microsoft/mai-transcribe-2");
       assert.equal(Number(custo.cost_cents), 0.0508);
       assert.equal(custo.origem_da_escolha, "padrao_openrouter");
       assert.equal(custo.status, "ok");

@@ -4,6 +4,8 @@ import { setExecutionAgentOperation } from '@/lib/atendimento/fronteira-server';
 import { TIPOS_DE_CASO, TIPOS_DE_CASO_PARA_A_IA } from "@/lib/ai/case-copy";
 import { DEFAULT_CHANNEL_PROVIDER } from '@/lib/channels/capabilities';
 import { applyPreviewPolicy, previewGateContext, type TurnPreview } from './preview';
+// #4880 (ponto 2) — "este canal sabe citar?" (medido por adaptador).
+import { canalCitaMensagem, canalConhecido } from '@/lib/channels/citacao';
 import { etiquetarProdutoAposEnvio } from './etiqueta-apos-envio';
 import { claimOfJob } from '../queue/claim';
 import { currentExecutionBoundary, guardServiceEffect } from '@/lib/atendimento/fronteira-server';
@@ -61,9 +63,13 @@ import {
   type LeadContextMessage,
   type LeadContextResult,
 } from '../edge/crm/get-lead-context';
+// #4880 (ponto 2) — o desfecho da citação pedida pelo modelo.
+import { decidirCitacaoDoEnvio, resolverCitacaoDoEnvio, semRefDeCitacao } from './citacao-do-envio';
 import { esperarMidiaDerivavel } from './espera-da-midia';
+import { derivacaoPendenteDoGatilho, marcarRespostaSemTexto } from '@/lib/escalacao/handoff-tecnico';
 import { TETO_DA_ESPERA_DA_DERIVACAO_MS } from '@/lib/messaging/media/derivable';
 import { citationsFromHits, searchKnowledge } from './search-knowledge';
+import { consultarAntesDeResponder } from './consulta-obrigatoria';
 import type { CrmEdgeConfig } from '../edge/crm/mcp-client';
 import { WahaChannelAdapter } from '../edge/channel/waha-adapter';
 // applySendOutcome é disposição de FILA (cancel/reschedule + cache de opt-out), não
@@ -421,6 +427,12 @@ export const AGENT_TOOL_DEFS = {
           'opções para o cliente responder tocando (pergunta de múltipla escolha). Onde o canal não desenha ' +
             'botões, elas saem numeradas no texto e o cliente responde com o número. A resposta dele chega no ' +
             'turno seguinte com `opcao_escolhida` = o título escolhido. Não combine com produto_codigo.',
+        ),
+      citando: z
+        .string()
+        .optional()
+        .describe(
+          '`ref` da mensagem do histórico que esta resposta CITA; omitido, a mensagem sai solta.',
         ),
     }),
   },
@@ -1660,6 +1672,13 @@ export interface InboundTurnDeps {
    * organização e o egress com allowlist (`lib/ai/decisao/ponto.ts`).
    */
   jev?: DependenciasDoPonto;
+  /**
+   * #5277 — assinador da mídia da Resposta rápida escolhida no passo do
+   * follow-up (imagem/áudio gravados em `message_templates.midias`). Injetável
+   * só para teste: o default assina pelo Storage com a service role no instante
+   * do envio (`lib/followup/midia-da-resposta-rapida.ts`).
+   */
+  assinadorDeMidiaDaResposta?: (caminho: string) => Promise<string | null>;
 }
 
 /** Checkpoint mais recente do lead — a memória que atravessa sessões. */
@@ -3114,6 +3133,35 @@ async function executarTurnoDoAgente(
     // turno a lia como `[audio]`, a resposta saía sem o conteúdo e o job dela se
     // calava: o cliente ficava sem a resposta ao áudio. Medido em
     // `tests/invariants/midia-tardia-depois-da-leitura.test.ts`.
+    // ─── O ÁUDIO QUE É O PRÓPRIO GATILHO E NÃO DERIVOU A TEMPO (#5309) ──────
+    //
+    // Estourar o teto deixava a resposta sair sem o texto ("recebi um áudio e
+    // por aqui eu não consigo ouvi-lo") e NADA acontecia quando a transcrição
+    // ficava pronta 14 minutos depois: a reação do worker só olhava a marca de
+    // handoff, e não houve handoff. A marca abaixo é o rastro que faltava —
+    // `message_id` do áudio e o job DESTE turno, que é o que a régua
+    // `ultimaInboundJaRespondida` precisa ignorar no turno tardio. Só quando a
+    // derivação do gatilho ainda está ABERTA: áudio já transcrito não deixa
+    // marca, e `failed`/`skipped` terminal também não (não há o que esperar).
+    if (
+      espera.desfecho === 'teto_da_espera' &&
+      liveJob().kind === 'inbound_turn' &&
+      input.inboundMessageId !== undefined
+    ) {
+      const pendenteDoGatilho = await derivacaoPendenteDoGatilho(
+        pool,
+        tenantId,
+        input.inboundMessageId,
+      );
+      if (pendenteDoGatilho) {
+        await marcarRespostaSemTexto(pool, {
+          organizationId: tenantId,
+          conversationId: input.conversationId,
+          messageId: pendenteDoGatilho.messageId,
+          jobId: liveJob().id,
+        });
+      }
+    }
     if (espera.desfecho === 'derivacao_concluida' && liveJob().kind === 'inbound_turn') {
       await anotarUltimaInboundVista(
         pool,
@@ -3133,14 +3181,24 @@ async function executarTurnoDoAgente(
    * ferramenta de contexto no meio do turno e qualquer leitura futura passam por
    * aqui.
    */
+  let canalDoTurnoCita: Promise<boolean> | null = null;
   const lerContextoDaConversa = async (): Promise<LeadContextResult> => {
     await esperarMidiaDoTurno();
-    return getLeadContext(
+    const lido = await getLeadContext(
       pool,
       deps.crmCfg,
       { tenantId, leadId, conversationId: input.conversationId, fuso: fusoDaOrg },
       turnContextKnobs,
     );
+    if (!lido.ok) return lido;
+    // O `ref` do histórico só serve a `send_message.citando`. Canal que não
+    // cita (ou que não se sabe qual é) não o recebe: o modelo não é ensinado a
+    // pedir uma citação que a recusa do canal devolveria.
+    canalDoTurnoCita ??= loadChannelProvider(pool, tenantId, input.channelSessionId)
+      .then((provider) => canalCitaMensagem(provider))
+      .catch(() => false);
+    if (await canalDoTurnoCita) return lido;
+    return { ...lido, context: semRefDeCitacao(lido.context) };
   };
 
   // E ela roda TAMBÉM antes das trilhas, porque a linha canônica do job
@@ -4468,8 +4526,61 @@ async function executarTurnoDoAgente(
     }),
     send_message: tool({
       ...AGENT_TOOL_DEFS.send_message,
-      execute: async ({ body: corpoDoModelo, produto_codigo, opcoes }) => {
+      execute: async ({ body: corpoDoModelo, produto_codigo, opcoes, citando }) => {
         tentativasDeEnvio += 1;
+        // ─── A CITAÇÃO (#4880, ponto 2) ──────────────────────────────────────
+        // Resolvida AQUI, antes da cadeia e fora do lock do número (a leitura é
+        // banco, não canal). Nada de envio é reimplementado: o id da linha
+        // viaja no próprio `send` abaixo e o handler traduz para o id do
+        // provider — o mesmo caminho que a tela usa desde sempre.
+        //
+        // Três desfechos, e a régua é a da doutrina: citação é enfeite da
+        // conversa, nunca condição de envio. Rótulo que não resolve NÃO derruba
+        // a mensagem (sai solta, motivo no log); a única recusa é o canal que
+        // SABEMOS que não cita, porque ali o silêncio ensinaria o modelo a
+        // repetir um pedido que nunca vai sair.
+        let citacaoDoEnvio: string | null = null;
+        const refDaCitacao = (citando ?? '').trim();
+        if (refDaCitacao !== '' && !preview) {
+          let provider: string | null = null;
+          try {
+            provider = await loadChannelProvider(pool, tenantId, input.channelSessionId);
+          } catch (err) {
+            // Sem saber o canal não se recusa nem se inventa: o envio sai solto.
+            runLog.warn('canal da citação não lido — a mensagem sai solta', {
+              job_id: job?.id ?? null,
+              error: (err instanceof Error ? err.message : String(err)).slice(0, 120),
+            });
+          }
+          const conhecido = canalConhecido(provider);
+          const cita = canalCitaMensagem(provider);
+          // Canal conhecido que não cita: a consulta nem acontece (recusa antes).
+          const alvo =
+            !conhecido || cita
+              ? await resolverCitacaoDoEnvio(pool, {
+                  tenantId,
+                  conversationId: input.conversationId,
+                  ref: refDaCitacao,
+                })
+              : null;
+          const decisao = decidirCitacaoDoEnvio({
+            ref: refDaCitacao,
+            canalConhecido: conhecido,
+            canalCita: cita,
+            alvo,
+          });
+          if (decisao.acao === 'recusar') {
+            return { ok: false, error: { code: decisao.code, message: decisao.message } };
+          }
+          if (decisao.acao === 'solta') {
+            runLog.info('citacao nao resolvida — a mensagem sai solta', {
+              job_id: job?.id ?? null,
+              conversation_id: input.conversationId,
+              motivo: decisao.motivo,
+            });
+          }
+          if (decisao.acao === 'citar') citacaoDoEnvio = decisao.id;
+        }
         // O texto sai no formato do WhatsApp — sem `\n` literal nem
         // `**negrito**` de Markdown na tela do cliente. Antes de qualquer gate,
         // para que o corpo vazio, as bolhas e a pausa humana meçam o que sai.
@@ -4761,6 +4872,10 @@ async function executarTurnoDoAgente(
                 // hash de idempotência do ledger (ver o comentário de
                 // `SendMessageInput.voz` em send-message.ts).
                 body: falado,
+                // #4880 (ponto 2) — a nota de voz é a primeira (e única)
+                // mensagem física deste envio quando o turno fala: ela leva o
+                // fio da citação, como o texto levaria.
+                ...(citacaoDoEnvio !== null ? { replyToMessageId: citacaoDoEnvio } : {}),
                 voz: {
                   textoOriginal: texto,
                   apiKey: voz.apiKey,
@@ -4914,6 +5029,8 @@ async function executarTurnoDoAgente(
             // disclosure via inject); é ELE que vai ao canal, não o `body` capturado da tool.
             send: (finalBody: string) => {
               pararDigitando(); // a mensagem sai agora; renovar depois dela mentiria
+              // A primeira mensagem física deste envio (a que leva a citação).
+              const seqDoEnvio = seq + 1;
               const sleep =
                 deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
               const jitter = () =>
@@ -4939,6 +5056,10 @@ async function executarTurnoDoAgente(
                   conversationId: input.conversationId,
                   body: corpo,
                   ...(media ? { media } : {}),
+                  // #4880 (ponto 2) — só a PRIMEIRA bolha do envio leva a citação.
+                  ...(citacaoDoEnvio !== null && seq === seqDoEnvio
+                    ? { replyToMessageId: citacaoDoEnvio }
+                    : {}),
                 });
               };
               // Saída configurável da prospecção (fora de prévia); ver saida-configuravel.ts.
@@ -5003,6 +5124,7 @@ async function executarTurnoDoAgente(
                   conversationId: input.conversationId,
                   body: comOpcoes ? corpo : textoComOpcoesNumeradas(corpo, opcoesDaMensagem),
                   ...(comOpcoes ? { interactive: opcoesDaMensagem } : {}),
+                  ...(citacaoDoEnvio !== null ? { replyToMessageId: citacaoDoEnvio } : {}),
                 });
               });
             };
@@ -6212,6 +6334,42 @@ async function executarTurnoDoAgente(
     const feriadoBlock = blocoDoFeriado(
       await lerFeriadoDoTurno(pool, tenantId, clock(), fusoDaOrg, runLog),
     );
+    // ── Oficial #5727 (#4358, saída 3): a consulta à base ANTES de responder ──
+    //
+    // Quem decide chamar `search_knowledge` é o MODELO, a cada mensagem. Com
+    // `consultar_base_sempre` ligado no agente, o CÓDIGO consulta com a última
+    // mensagem do cliente antes de a chamada de modelo sair, e os trechos entram
+    // no sufixo por-lead (abaixo). Determinístico de propósito: `toolChoice`
+    // depende de o provedor obedecer, e quando o modelo devolve texto o SDK lança
+    // e o turno morre. A régua inteira mora em `consulta-obrigatoria.ts`.
+    const consultaObrigatoriaDoTurno = await consultarAntesDeResponder(
+      {
+        ligada: agentConfig?.consultarBaseSempre === true,
+        consulta: textoDoClienteNaUltimaMensagem(effectiveContext.messages),
+        organizationId: tenantId,
+        knowledgeSourceIds: agentConfig?.knowledgeSourceIds ?? [],
+        kbVersionId: agentConfig?.activeKbVersionId ?? null,
+        topK: agentConfig?.ragTopK ?? 5,
+        threshold: agentConfig?.ragSimilarityThreshold ?? 0.4,
+        jobId: job?.id ?? null,
+        agentId: agentConfig?.agentId ?? null,
+      },
+      { pool, embed: deps.embed, log: runLog },
+    );
+    // A consulta obrigatória é uma busca DE VERDADE: as citações e a evidência
+    // comercial saem dela como sairiam da ferramenta.
+    if (consultaObrigatoriaDoTurno !== null) {
+      const { resultado } = consultaObrigatoriaDoTurno;
+      if (resultado.ok && resultado.results.length > 0) {
+        evidenciasComerciais.registrarConhecimento(resultado);
+        pendingCitations = citationsFromHits(resultado.results);
+      }
+      runLog.info('consulta à base feita antes de responder (#4358)', {
+        trechos: resultado.ok ? resultado.results.length : 0,
+        erro: resultado.ok ? null : resultado.error.code,
+      });
+    }
+    const consultaObrigatoriaBlock = consultaObrigatoriaDoTurno?.bloco ?? '';
     const openingSuffixes = [
       agoraBlock,
       feriadoBlock,
@@ -6219,6 +6377,9 @@ async function executarTurnoDoAgente(
       stageHintBlock,
       splitHint,
       caseAwaitingLeadBlock,
+      // #5727: os trechos da consulta obrigatória, quando o agente a ligou. Vazio
+      // (e portanto fora do prompt) no caminho de sempre.
+      consultaObrigatoriaBlock,
       roteiro?.bloco ?? '',
       preview?.feedback ? '## Revisão humana deste atendimento\n' + preview.feedback : '',
     ].filter((b) => b !== '');
@@ -7334,7 +7495,13 @@ export function createInboundTurnHandler(deps: InboundTurnDeps) {
       conversationId: payload.conversation_id,
       jobId: job.id,
     };
-    if (await ultimaInboundJaRespondida(pool, alvo)) {
+    if (
+      await ultimaInboundJaRespondida(pool, alvo, {
+        ...(payload.inbound_message_id !== undefined && payload.inbound_message_id !== null
+          ? { inboundMessageId: payload.inbound_message_id }
+          : {}),
+      })
+    ) {
       deps.log.info('turno pulado — outro turno já viu e respondeu a última mensagem do cliente', {
         job_id: job.id,
         conversation_id: payload.conversation_id,

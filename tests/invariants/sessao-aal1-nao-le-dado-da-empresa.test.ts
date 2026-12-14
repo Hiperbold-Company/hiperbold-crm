@@ -103,7 +103,7 @@ describe("cobertura: toda tabela tenant-aware com porta tem a trava, menos as do
   it("o instrumento mede algo: dezenas de tabelas cobertas, conversations e messages entre elas", () => {
     const n = Number(sql(`select count(*) from pg_policies where schemaname='public' and policyname='sessao_com_prova_de_mfa';`));
     expect(n).toBeGreaterThan(50);
-    for (const t of ["conversations", "messages", "contacts", "crm_leads", "crm_lead_activities", "api_tokens"]) {
+    for (const t of ["conversations", "messages", "contacts", "crm_leads", "crm_lead_activities", "api_tokens", "crm_materiais", "crm_materiais_do_agente"]) {
       expect(sql(`select count(*) from pg_policies where schemaname='public' and tablename='${t}' and policyname='sessao_com_prova_de_mfa';`), t).toBe("1");
     }
   });

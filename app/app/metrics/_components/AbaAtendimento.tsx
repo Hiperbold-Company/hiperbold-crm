@@ -155,13 +155,20 @@ function PerformanceDosAtendentes({
   const t = useT();
   const { data, isLoading, isError } = useAttendantMetrics(atendente, janela);
   const linhas: AttendantMetric[] = data?.data.attendants ?? [];
+  // #4918: os dois campos novos podem faltar num servidor ainda sem a migration
+  // 1252 — o painel degrada para "nada a mostrar", nunca quebra a tela inteira.
+  // Sem `canCompare` (papel agent) a rota não recebe `owner`: os dois blocos
+  // chegariam com números da ORGANIZAÇÃO, e «Sua performance» é só do atendente.
+  const semDono = (canCompare ? data?.data.no_owner : null) ?? { won: 0, lost: 0 };
+  const agentes = (canCompare ? data?.data.ai_agents : null) ?? [];
   return (
+    <>
     <Painel titulo={canCompare ? t("Performance por atendente") : t("Sua performance")}>
       {isLoading ? (
         <p className="text-sm text-muted-foreground">{t("Carregando…")}</p>
       ) : isError ? (
         <p className="text-sm text-destructive">{t("Erro ao carregar métricas.")}</p>
-      ) : linhas.length === 0 ? (
+      ) : linhas.length === 0 && semDono.won + semDono.lost === 0 ? (
         <p className="text-sm text-muted-foreground">
           {t("Sem atividade no período (ganhos/perdidos, conversas ou respostas).")}
         </p>
@@ -171,6 +178,8 @@ function PerformanceDosAtendentes({
             <TableRow>
               <TableHead>{t("Atendente")}</TableHead>
               <TableHead className="text-right">{t("Ganhos")}</TableHead>
+              {/* #4918: a parte do agente de IA DENTRO dos ganhos da linha. */}
+              <TableHead className="text-right">{t("Com agente de IA")}</TableHead>
               <TableHead className="text-right">{t("Perdidos")}</TableHead>
               <TableHead className="text-right">{t("Conversas")}</TableHead>
               <TableHead className="text-right">{t("1ª resposta (média / mediana)")}</TableHead>
@@ -182,6 +191,9 @@ function PerformanceDosAtendentes({
                 <TableCell className="font-medium max-md:col-span-2 max-md:p-0">{nome(a, t, currentUserId)}</TableCell>
                 <TableCell data-rotulo={t("Ganhos")} className={CELULA_DE_NUMERO}>
                   {a.won}
+                </TableCell>
+                <TableCell data-rotulo={t("Com agente de IA")} className={CELULA_DE_NUMERO}>
+                  {a.won_with_agent ?? 0}
                 </TableCell>
                 <TableCell data-rotulo={t("Perdidos")} className={CELULA_DE_NUMERO}>
                   {a.lost}
@@ -198,9 +210,52 @@ function PerformanceDosAtendentes({
                 </TableCell>
               </TableRow>
             ))}
+            {semDono.won + semDono.lost > 0 ? (
+              <TableRow
+                data-testid="linha-sem-atendente"
+                className="text-muted-foreground max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:py-2"
+              >
+                <TableCell className="font-medium max-md:col-span-2 max-md:p-0">{t("Sem atendente")}</TableCell>
+                <TableCell data-rotulo={t("Ganhos")} className={CELULA_DE_NUMERO}>{semDono.won}</TableCell>
+                <TableCell data-rotulo={t("Com agente de IA")} className={CELULA_DE_NUMERO}>{"—"}</TableCell>
+                <TableCell data-rotulo={t("Perdidos")} className={CELULA_DE_NUMERO}>{semDono.lost}</TableCell>
+                <TableCell data-rotulo={t("Conversas")} className={CELULA_DE_NUMERO}>{"—"}</TableCell>
+                <TableCell data-rotulo={t("1ª resposta (média / mediana)")} className={`${CELULA_DE_NUMERO} max-md:col-span-2`}>{"—"}</TableCell>
+              </TableRow>
+            ) : null}
           </TableBody>
         </Table>
       )}
     </Painel>
+    {agentes.length > 0 ? (
+      <Painel titulo={t("Performance por agente de IA")}>
+        <Table className="max-md:block">
+          <TableHeader className="max-md:hidden">
+            <TableRow>
+              <TableHead>{t("Agente de IA")}</TableHead>
+              <TableHead className="text-right">{t("Ganhos")}</TableHead>
+              <TableHead className="text-right">{t("Perdidos")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody className="max-md:block">
+            {agentes.map((agente) => (
+              <TableRow
+                key={agente.agent_id}
+                data-testid="linha-do-agente"
+                className="max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:py-2"
+              >
+                <TableCell className="font-medium max-md:col-span-2 max-md:p-0">{agente.name ?? t("Agente de IA")}</TableCell>
+                <TableCell data-rotulo={t("Ganhos")} className={CELULA_DE_NUMERO}>{agente.won}</TableCell>
+                <TableCell data-rotulo={t("Perdidos")} className={CELULA_DE_NUMERO}>{agente.lost}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t("Negócios em que o agente de IA é o dono no fechamento. Ganhos em que ele trabalhou a conversa de um atendente aparecem em «Com agente de IA», na tabela acima.")}
+        </p>
+      </Painel>
+    ) : null}
+    </>
   );
 }

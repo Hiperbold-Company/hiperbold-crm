@@ -6,8 +6,8 @@
  * vem do banco pelo mesmo `db`, com cache curto POR POOL.
  *
  * Ordem igual à do resolvedor da instalação: linha do banco (knob, não segredo);
- * sem linha, o `.env`; sem nada, o padrão. Nunca lança: erro de leitura vale o
- * padrão (que é a lista mais restrita — falhar fechado no custo, aberto no turno).
+ * sem linha, o `.env`; sem nada, o padrão. Nunca lança: erro de leitura vale a
+ * lista padrão (os 14 com faixa de custo; nunca o `*` — falhar fechado no custo, aberto no turno).
  */
 import type pg from 'pg';
 

@@ -20,8 +20,14 @@ interface Props {
    * visuais. Sem `Card` nem ícone (a seção da lateral já separa os blocos),
    * só o título, uma frase, o seletor e o Salvar — que só aparece quando a
    * escolha mudou. Fora da lateral (ficha do contato), o cartão fica igual.
+   *
+   * `topo` (oficial #5472, item 7): a versão de UMA linha do topo fixo do painel
+   * do Inbox — o dono e o seletor, sem `<h3>`, sem frase explicativa e sem
+   * caixa. É o mesmo componente, a mesma leitura e a mesma gravação (um seletor
+   * e uma régua de permissão só): no oficial isto é a prop `compacto`, aqui é um
+   * valor da `variante` que o fork já tinha.
    */
-  variante?: "cartao" | "lateral";
+  variante?: "cartao" | "lateral" | "topo";
 }
 
 /**
@@ -86,6 +92,78 @@ export function CartaoDaCarteira({ contactId, variante = "cartao" }: Props) {
 
   // Erro de leitura não é "sem dono": afirmar ausência sem ter lido seria mentir.
   if (carteira.isError) return null;
+
+  if (variante === "topo") {
+    return (
+      <div
+        data-testid="carteira-do-contato"
+        data-rd-chat={rd("carteira")}
+        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+      >
+        <UsersThree size={14} weight="duotone" aria-hidden className="shrink-0 text-muted-foreground" />
+        {!carteira.data ? (
+          <Skeleton className="h-5 w-32" />
+        ) : (
+          <>
+            {donoAtual ? (
+              <span className="text-muted-foreground" data-testid="carteira-dono">
+                {t("Dono da carteira:")}
+                {/* Sem seletor, o nome não aparece em lugar nenhum: escrito aqui. */}
+                {!podeMudar && (
+                  <strong className="ml-1 font-medium text-text" data-testid="carteira-dono-nome">
+                    {nomeDoDono ?? t("Membro da equipe")}
+                  </strong>
+                )}
+              </span>
+            ) : (
+              <span className="text-muted-foreground" data-testid="carteira-vazio">
+                {t("Sem dono: o atendimento segue o fluxo de sempre.")}
+              </span>
+            )}
+            {podeMudar && (
+              <select
+                id={idDoSeletor}
+                aria-label={t("Escolha o vendedor dono")}
+                className="h-11 min-w-0 flex-1 rounded-md border bg-background px-1.5 text-xs lg:h-8"
+                value={selecionado}
+                data-testid="carteira-seletor"
+                onChange={(e) => setSelecionado(e.target.value)}
+              >
+                <option value="__sem_dono__">{t("Sem vendedor dono")}</option>
+                {donoAtual && !membroDoDono && (
+                  <option value={donoAtual} data-testid="carteira-opcao-dono-atual">
+                    {nomeDoDono ?? t("Membro da equipe")}
+                  </option>
+                )}
+                {(membros.data ?? []).map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {rotuloDoMembro(m, t)}
+                  </option>
+                ))}
+              </select>
+            )}
+            {donoAtual && !conta && (
+              <Badge variant="warning" data-testid="carteira-dono-inativo">
+                {t("Não conta: saiu da equipe ou só lê")}
+              </Badge>
+            )}
+            {podeMudar && mudou && (
+              <Button
+                size="sm"
+                className="h-11 shrink-0 px-2 text-xs lg:h-8"
+                disabled={definir.isPending}
+                data-testid="carteira-salvar"
+                data-rd-chat={rd("carteira-salvar")}
+                onClick={() => definir.mutate(selecionadoLimpo)}
+              >
+                {definir.isPending ? t("Salvando...") : t("Salvar")}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
 
   if (variante === "lateral") {
     // Fragmento de propósito: o `<h3>` precisa ser o primeiro filho da

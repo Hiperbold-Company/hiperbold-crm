@@ -127,12 +127,12 @@ describe("descricaoResultado — 'houve atendimento' é mensagem recebida, não 
     messages_received: 0,
   };
 
-  it("custo alto e ZERO mensagens ainda diz que não houve atendimento", () => {
+  it("ZERO mensagens diz que não houve atendimento, mesmo com handoff na taxa", () => {
     // O caso real: `llm_calls` inclui `connection_test` e as chamadas do
     // flywheel, cujo cron julga turnos passados e carimba o custo no dia em que
     // rodou. Se o custo voltar ao guarda, a ressalva some justamente no período
     // em que ela é necessária — e este teste fica vermelho.
-    const t = descricaoResultado({ ...base, cost_cents: 1200, handoff_rate: 0.5 });
+    const t = descricaoResultado({ ...base, handoff_rate: 0.5 });
     expect(t).toContain("Não houve atendimento neste período");
   });
 
@@ -153,15 +153,14 @@ describe("aggregateEvolution expõe o fato exato no payload", () => {
     routerDecisions: [],
     knowledgeSearches: [],
     stageTransitions: [],
-    costCents: 0,
     inboundCount: 0,
     handoffCount: 0,
     pipelines: [],
   };
 
   it("messages_received vem de inboundCount, e não de nenhum substituto", () => {
-    expect(aggregateEvolution({ ...vazio, inboundCount: 42, costCents: 999 }).outcome.messages_received).toBe(42);
-    expect(aggregateEvolution({ ...vazio, costCents: 999 }).outcome.messages_received).toBe(0);
+    expect(aggregateEvolution({ ...vazio, inboundCount: 42 }).outcome.messages_received).toBe(42);
+    expect(aggregateEvolution({ ...vazio }).outcome.messages_received).toBe(0);
   });
 
   it("pipelines_evaluated distingue 'tudo mapeado' de 'não há funil'", () => {

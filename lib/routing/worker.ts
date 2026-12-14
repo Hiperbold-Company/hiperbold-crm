@@ -20,6 +20,7 @@ import { logger } from "@/lib/logger";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import {
   decideRouting,
+  proximaTentativaSemElegivel,
   resolverRoteamentoPorNumero,
   type RegraDoNumero,
 } from "@/lib/routing/decide";
@@ -38,6 +39,11 @@ export type RoutingOutcome =
   | "skipped_already_assigned"
   | "skipped_unsupported_mode"
   | "requeued_no_eligible"
+  /**
+   * Oficial #5683: as tentativas RÁPIDAS acabaram; o pedido segue no ramo lento
+   * (900 s) até alguém ficar elegível. O aviso sai uma vez, na transição.
+   */
+  | "requeued_slow_no_eligible"
   | "skipped_invalid_channel"
   | "skipped_invalid_sector"
   | "skipped_conv_missing"
@@ -72,6 +78,7 @@ const EMPTY_OUTCOMES = (): Record<RoutingOutcome, number> => ({
   skipped_already_assigned: 0,
   skipped_unsupported_mode: 0,
   requeued_no_eligible: 0,
+  requeued_slow_no_eligible: 0,
   skipped_invalid_channel: 0,
   skipped_invalid_sector: 0,
   skipped_conv_missing: 0,
@@ -357,10 +364,15 @@ async function processEvent(event: EventRow, now: Date): Promise<RoutingOutcome>
         ) {
           throw new Error("routing_claim_invalid_result");
         }
-        await requeueEvent(event, now, Math.min(event.attempts + 1, config.max_retries), {
-          reason: result,
-        });
-        return "requeued_no_eligible";
+        // O MESMO TETO vale para o claim recusado: rápido até ele, lento depois.
+        return await reagendarSemElegivel(
+          event,
+          orgId,
+          conversationId,
+          proximaTentativaSemElegivel(event.attempts, config, now),
+          String(result),
+          now,
+        );
       }
       const leads = await adotarLeadsDoContato(
         admin,
@@ -401,15 +413,7 @@ async function processEvent(event: EventRow, now: Date): Promise<RoutingOutcome>
       return outcome;
     }
     case "requeue": {
-      if (action.attempts >= config.max_retries) await notice(orgId, conversationId, "no_eligible");
-      await requeueEvent(
-        event,
-        now,
-        action.attempts,
-        { reason: "no_eligible" },
-        action.nextAttemptAt,
-      );
-      return "requeued_no_eligible";
+      return await reagendarSemElegivel(event, orgId, conversationId, action, "no_eligible", now);
     }
   }
 }
@@ -465,6 +469,7 @@ async function requeueEvent(
   attempts: number,
   extra: Record<string, unknown>,
   nextAttemptAt?: string,
+  metadataExtra: Record<string, unknown> = {},
 ): Promise<void> {
   const admin = createAdminClient();
   const next = nextAttemptAt ?? new Date(now.getTime() + 60_000).toISOString();
@@ -474,7 +479,11 @@ async function requeueEvent(
       status: "pending",
       attempts,
       next_attempt_at: next,
-      metadata: { ...(event.metadata ?? {}), last_requeue: { ...extra, at: now.toISOString() } },
+      metadata: {
+        ...(event.metadata ?? {}),
+        ...metadataExtra,
+        last_requeue: { ...extra, at: now.toISOString() },
+      },
       updated_at: new Date().toISOString(),
     })
     .eq("id", event.id)
@@ -492,6 +501,57 @@ async function notice(orgId: string, conversationId: string, reason: string): Pr
     p_reason: reason,
   });
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Aviso da TRANSIÇÃO para o teto (oficial #3916). Não lança de propósito: se o
+ * aviso falhar, o pedido ainda tem de seguir no ramo lento; senão o evento voltaria à fila
+ * genérica (60 s) e o aviso se repetiria a cada minuto.
+ */
+async function avisarSemElegivel(orgId: string, conversationId: string): Promise<void> {
+  try {
+    await notice(orgId, conversationId, "no_eligible");
+  } catch (error) {
+    logger.warn("[routing-worker] não consegui avisar o teto de tentativas", {
+      organization_id: orgId,
+      conversation_id: conversationId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/** Marca no `metadata` do evento: o aviso do teto já saiu para este pedido. */
+const MARCA_DO_AVISO_DO_TETO = "aviso_do_teto_em";
+
+/**
+ * Reagenda a conversa sem elegível (oficial #5683). Abaixo do teto, com o backoff
+ * da config; no teto, no ramo lento — e o aviso na Central sai UMA vez por pedido
+ * (marca no `metadata`, porque `attempts` não distingue "acabou de chegar ao teto"
+ * de "já estava no ramo lento" quando `max_retries` é 0). O pedido nunca termina
+ * aqui: termina quando a conversa ganha dono, fecha ou some.
+ */
+async function reagendarSemElegivel(
+  event: EventRow,
+  orgId: string,
+  conversationId: string,
+  proxima: { nextAttemptAt: string; attempts: number; lento: boolean },
+  motivo: string,
+  now: Date,
+): Promise<RoutingOutcome> {
+  const marca: Record<string, unknown> = {};
+  if (proxima.lento && !event.metadata?.[MARCA_DO_AVISO_DO_TETO]) {
+    await avisarSemElegivel(orgId, conversationId);
+    marca[MARCA_DO_AVISO_DO_TETO] = now.toISOString();
+  }
+  await requeueEvent(
+    event,
+    now,
+    proxima.attempts,
+    { reason: motivo, ...(proxima.lento ? { lento: true } : {}) },
+    proxima.nextAttemptAt,
+    marca,
+  );
+  return proxima.lento ? "requeued_slow_no_eligible" : "requeued_no_eligible";
 }
 
 function strOrNull(v: unknown): string | null {

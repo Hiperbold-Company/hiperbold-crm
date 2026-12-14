@@ -41,6 +41,7 @@ const inicial: AtendimentoConfig = {
   handoff_return_after_minutes: null,
   conversation_stays_with_attendant: false,
   assign_owner_on_move: false,
+  claim_fills_empty_carteira: false,
   manual_reply_silence_minutes: null,
   conversation_connection_mode: "choose",
 };
@@ -215,5 +216,29 @@ describe("Por qual conexão o atendente abre a conversa", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     expect(corpoDoPatch()).toMatchObject({ conversation_connection_mode: "own_only" });
+  });
+});
+
+describe("Distribuição de atendimento — assumir preenche a carteira", () => {
+  it("desligado por padrão, e salvar outra coisa manda false", async () => {
+    montar(<AtendimentoForm initial={inicial} />);
+    expect(screen.getByTestId("assumir-preenche-carteira-chave")).not.toBeChecked();
+    fireEvent.click(screen.getByTestId("opcao-modo-round_robin"));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect(corpoDoPatch()).toMatchObject({ claim_fills_empty_carteira: false });
+  });
+
+  it("ligar manda true", async () => {
+    montar(<AtendimentoForm initial={inicial} />);
+    fireEvent.click(screen.getByTestId("assumir-preenche-carteira-chave"));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect(corpoDoPatch()).toMatchObject({ claim_fills_empty_carteira: true });
+  });
+
+  it("empresa com o ajuste ligado vê a caixa marcada", () => {
+    montar(<AtendimentoForm initial={{ ...inicial, claim_fills_empty_carteira: true }} />);
+    expect(screen.getByTestId("assumir-preenche-carteira-chave")).toBeChecked();
   });
 });

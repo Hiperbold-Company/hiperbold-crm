@@ -151,7 +151,6 @@ export async function GET(req: NextRequest): Promise<Response> {
     routerDecisions,
     knowledgeSearches,
     stageTransitions,
-    llmCalls,
     inboundCount,
     handoffInbox,
     handoffEvents,
@@ -182,7 +181,8 @@ export async function GET(req: NextRequest): Promise<Response> {
       "created_at",
     ),
     ler<{ created_at: string; to_stage: string }>("lead_state_transitions", "created_at, to_stage", "created_at"),
-    ler<{ cost_cents: number | null }>("llm_calls", "cost_cents", "created_at"),
+    // Sem `llm_calls.cost_cents`: dólar não sai para a organização (`lib/ai/custo-visivel.ts`), e
+    // a coluna nem é legível por `authenticated` (migration 1250).
     contar("messages", "created_at", ["direction", "inbound"]),
     // ⚠️ DUAS FONTES DE HANDOFF, DE PROPÓSITO — não "simplifique" para uma.
     // Há dois runtimes no repo e cada um registra o handoff no seu lugar:
@@ -231,10 +231,6 @@ export async function GET(req: NextRequest): Promise<Response> {
     routerDecisions,
     knowledgeSearches,
     stageTransitions,
-    // ⚠️ COERÇÃO OBRIGATÓRIA. `cost_cents` é `numeric`, e o agregador repassa este
-    // total sem tocar nele. Se uma linha vier como string, `acc + '12.5'` concatena
-    // em silêncio e o card mostra texto (ou NaN) — nunca um erro.
-    costCents: llmCalls.reduce((acc, c) => acc + Number(c.cost_cents ?? 0), 0),
     inboundCount,
     handoffCount: handoffInbox + handoffEvents,
     pipelines: [...porPipeline.entries()].map(([name, hints]) => ({ name, hints })),

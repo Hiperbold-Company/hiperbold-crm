@@ -26,6 +26,7 @@ import { expect, test, type Page } from "./helpers/test";
 import { createClient } from "@supabase/supabase-js";
 
 import { carregarEnvLocal } from "../../scripts/lib/env-de-teste";
+import { abrirAbaDoPainel } from "./helpers/painel-do-contato";
 
 const CREDS_PATH = path.join(process.cwd(), ".e2e-creds.json");
 const EVIDENCIA = path.join(process.cwd(), "evidence/inbox-quem-manda");
@@ -325,7 +326,8 @@ test.describe("Inbox — quem manda nesta conversa", () => {
     // Sem `if`: com o negócio semeado a linha TEM de aparecer. Uma asserção
     // condicional aqui passaria calada justamente no caso em que a feature não
     // funciona — que é o modo de falha que esta entrega existe para acabar.
-    await expect(page.getByText("Histórico", { exact: true }).first()).toBeVisible({
+    await abrirAbaDoPainel(page, "atividade");
+    await expect(page.getByTestId("inbox-atividade").getByText("Histórico", { exact: true })).toBeVisible({
       timeout: 30_000,
     });
     await expect(page.getByText(/Assumiu a conversa/i).first()).toBeVisible({

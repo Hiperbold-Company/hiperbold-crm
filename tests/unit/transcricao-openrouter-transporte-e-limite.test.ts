@@ -1,6 +1,10 @@
 /**
- * Contrato do novo degrau OpenRouter. Aqui o fetch é interceptado e os bytes
- * são sintéticos; multipart na rede e áudio OGG/Opus válido pertencem ao E2E.
+ * Contrato do degrau OpenRouter (3): `/audio/transcriptions` com corpo JSON
+ * `{ model, input_audio, language }` e o `microsoft/mai-transcribe-2` (09/12/2026;
+ * antes era multipart com `openai/whisper-large-v3`, que saiu do catálogo).
+ * Aqui o fetch é interceptado e os bytes são sintéticos: o ffmpeg não lê
+ * "controle", então o áudio sai como veio (`ogg`). Áudio OGG/Opus válido na
+ * rede pertence ao E2E.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,7 +48,11 @@ async function escolher(chaveOpenai: string | null = null) {
 
 beforeEach(() => {
   fetchMock.mockReset();
-  fetchMock.mockImplementation(async () => Response.json({ text: "frase sintética" }));
+  fetchMock.mockImplementation(async (url) =>
+    String(url).endsWith("/chat/completions")
+      ? Response.json({ choices: [{ message: { content: "frase sintética" } }] })
+      : Response.json({ text: "frase sintética" }),
+  );
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -53,15 +61,22 @@ afterEach(() => {
 });
 
 describe("OpenRouter conserva a contenção do transporte de chat", () => {
-  it("usa o endpoint escolhido e redirect manual antes de enviar o multipart", async () => {
+  it("usa o endpoint escolhido e redirect manual antes de enviar o áudio", async () => {
     const decisao = await escolher();
     expect(await decisao.transcriber!.transcribe(Buffer.from("controle"), "audio/ogg")).toBe("frase sintética");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toBe("https://stt.exemplo.invalid/api/v1/audio/transcriptions");
     expect(init?.redirect).toBe("manual");
-    expect((init?.body as FormData).get("model")).toBe("openai/whisper-large-v3");
-    expect((init?.body as FormData).get("language")).toBe("pt");
+    const corpo = JSON.parse(String(init?.body)) as {
+      model: string;
+      language?: string;
+      input_audio: { data: string; format: string };
+    };
+    expect(corpo.model).toBe("microsoft/mai-transcribe-2");
+    expect(corpo.language).toBe("pt");
+    expect(corpo.input_audio.format).toBe("ogg");
+    expect(Buffer.from(corpo.input_audio.data, "base64").toString()).toBe("controle");
   });
 
   it("recusa redirect para fora do endpoint e não segue para outro host", async () => {
@@ -76,7 +91,7 @@ describe("OpenRouter conserva a contenção do transporte de chat", () => {
   });
 });
 
-describe("o limite multipart pertence ao degrau OpenRouter", () => {
+describe("o limite de 25 MB pertence ao degrau OpenRouter", () => {
   it("recusa mais de 25 MB antes de chamar o transporte", async () => {
     const decisao = await escolher();
     await expect(decisao.transcriber!.transcribe(AUDIO_GRANDE, "audio/ogg"))
@@ -101,7 +116,7 @@ describe("o limite multipart pertence ao degrau OpenRouter", () => {
   });
 });
 
-describe("usage.cost é medição em USD, sem estimativa de preço", () => {
+describe("usage.cost é medição em USD; sem ele e sem duração, o custo é desconhecido", () => {
   it.each([
     { cost: 0.000508, cents: 0.0508 },
     { cost: 1, cents: 100 },

@@ -83,6 +83,8 @@ import { decidirModeloDaChave, idNaRotaDaInstalacao, primeiraVezDoModelo } from 
 import { modelosDaInstalacaoPeloDb } from './modelos-da-instalacao';
 import { custoCentsComCatalogo, custoTerraPorPassos, costCents, gravacaoDeUmaHora } from './pricing';
 import { custoDoModeloForaDoMotor } from './pricing-do-catalogo';
+import { custoConservadorCents } from './custo-conservador';
+import { custoMedidoCents, novoMedidorDeCusto, type MedidorDeCusto } from './custo-da-openrouter';
 import { chaveDeOrcamentoDaInstalacao } from '../../../instalacao/comportamento';
 import { cobrancaLigadaComMemo } from '../../../instalacao/modulos';
 import { createDefaultRegistry, type ProviderRegistry } from './providers';
@@ -1442,7 +1444,12 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
   // assinatura ser refeita com a reserva SEM copiar o corpo (duas cópias do
   // `generateText` são duas cópias que um dia divergem — e a divergência seria
   // invisível, porque só uma delas rodaria).
+  // O medidor do custo real da OpenRouter (`custo-da-openrouter.ts`) da ÚLTIMA tentativa — a que
+  // produziu o `result` (a renovação do 401 e a reserva chamam `chamarCom` de novo).
+  let medidorUsado: MedidorDeCusto | null = null;
   const chamarCom = async (cfgUsada: OrgLlmConfig, fabrica: (typeof factory)) => {
+    const medidor = cfgUsada.origemDaChave === 'chave_da_instalacao' ? novoMedidorDeCusto() : null;
+    medidorUsado = medidor;
     const opcoesBase = {
       // `decisao.baseUrl` só é preenchido quando o painel apontou um endpoint
       // (gateway OpenAI-compatível, ou modelo local). Providers canônicos
@@ -1450,7 +1457,11 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
       // `config.baseUrl` é o da PRÓPRIA credencial e só o provedor personalizado
       // (#1642) tem um: o endereço nasce junto da chave, então o agente
       // publicado nele alcança o mesmo gateway que a tela testou ao salvar.
-      model: fabrica(cfgUsada.apiKey, model, decisao.baseUrl ?? cfgUsada.baseUrl ?? undefined),
+      // A chave da instalação leva o esforço de raciocínio fixo (`ESFORCO_DA_CHAVE_DA_INSTALACAO`).
+      model: fabrica(cfgUsada.apiKey, model, decisao.baseUrl ?? cfgUsada.baseUrl ?? undefined, {
+        chaveDaInstalacao: cfgUsada.origemDaChave === 'chave_da_instalacao',
+        ...(medidor !== null ? { medidorDeCusto: medidor } : {}),
+      }),
       system: prefix.system,
       messages: input.messages,
       abortSignal: input.abortSignal,
@@ -1865,8 +1876,15 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
   // nunca calado, e nunca um 0 inventado. O caminho dos modelos que já têm linha
   // na tabela estática não muda uma vírgula: `costCents` segue sendo chamado
   // primeiro, e só o `null` dele chega aqui.
-  let cost = custoTerraPorPassos(model, result) ?? costCents(model, usage, cfg.cacheTtl ?? '1h');
-  let origemDoCusto: 'catalogo_da_instalacao' | undefined;
+  //
+  // Na chave da instalação pela OpenRouter, o custo REAL que ela devolveu (`usage.cost`, somado
+  // por todas as requisições do laço) vence a tabela; a tabela fica de reserva para quando alguma
+  // resposta não trouxe o custo (`custo-da-openrouter.ts`).
+  const custoDoProvedor = await custoMedidoCents(medidorUsado);
+  let cost =
+    custoDoProvedor ?? custoTerraPorPassos(model, result) ?? costCents(model, usage, cfg.cacheTtl ?? '1h');
+  let origemDoCusto: 'catalogo_da_instalacao' | 'openrouter' | undefined =
+    custoDoProvedor !== null ? 'openrouter' : undefined;
   if (cost === null) {
     cost = await custoDoModeloForaDoMotor(db, {
       model,
@@ -1877,12 +1895,29 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
     if (cost !== null) origemDoCusto = 'catalogo_da_instalacao';
   }
 
+  // A carteira da chave da instalação desconta o maior entre os tokens ponderados e o custo real
+  // (`lib/billing/tokens/franquia.ts`, débito no banco). Sem preço nenhum, o custo real fica nulo e
+  // a carteira usa o do modelo MAIS CARO da lista liberada (`custo-conservador.ts`), gravado à
+  // parte em `custo_estimado_cents` — nunca em `cost_cents`. A coluna só entra no insert quando há
+  // estimativa: num banco ainda sem a 1245, a chamada comum continua gravando.
+  let custoEstimado: number | null = null;
+  if (cost === null && config.origemDaChave === 'chave_da_instalacao') {
+    custoEstimado = custoConservadorCents(usage, await modelosDaInstalacaoPeloDb(db));
+    deps.log?.warn('llm: modelo sem preço na chave da instalação — a carteira usa o custo do mais caro da lista', {
+      organization_id: input.tenantId,
+      purpose,
+      model,
+    });
+  }
+  const colunaEstimada = custoEstimado === null ? '' : ', custo_estimado_cents';
+  const valorEstimado = custoEstimado === null ? '' : ', $17';
+
   const { rows } = await db.query<{ id: string }>(
     `insert into llm_calls
        (organization_id, contact_id, job_id, variant_id, purpose, provider, model,
         input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_cents, latency_ms,
-        status, origem_da_escolha, agent_id, origem_da_chave)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ok', $14, $15, $16)
+        status, origem_da_escolha, agent_id, origem_da_chave${colunaEstimada})
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'ok', $14, $15, $16${valorEstimado})
      returning id`,
     [
       input.tenantId,
@@ -1902,6 +1937,7 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
       input.agentId ?? null,
       // 0906 (carteira de tokens): de quem é a chave desta chamada bem-sucedida.
       config.origemDaChave,
+      ...(custoEstimado === null ? [] : [custoEstimado]),
     ],
   );
 

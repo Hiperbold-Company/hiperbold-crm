@@ -132,6 +132,17 @@ export const routingConfigSchema = z.object({
   assign_owner_on_move: z.boolean().default(false),
   /** Ver `MODOS_DE_CONEXAO_AO_ABRIR`. */
   conversation_connection_mode: z.enum(MODOS_DE_CONEXAO_AO_ABRIR).default("choose"),
+  /**
+   * "Quem assume a conversa de um cliente sem carteira vira o dono dele"
+   * (#5599). Desligado = o comportamento de sempre: assumir grava o responsável
+   * da conversa e a carteira do cliente continua com quem o gerente definir.
+   * Ligado: o Assumir (e o "assumir ao responder") também dá a carteira ao
+   * cliente que não tinha dono. Vale por empresa porque a carteira nasceu como
+   * escolha de quem gerencia (#2591); quem atende em equipe ou com recepção não
+   * quer que o primeiro Assumir vire dono. No TypeScript, quem lê é
+   * `assumirPreencheCarteira()`; o banco não lê esta chave.
+   */
+  claim_fills_empty_carteira: z.boolean().default(false),
 });
 export type RoutingConfig = z.infer<typeof routingConfigSchema>;
 
@@ -155,6 +166,17 @@ export function donoAoMoverLigado(settings: unknown): boolean {
   const routing = (settings as Record<string, unknown>).routing;
   if (!routing || typeof routing !== "object") return false;
   return (routing as Record<string, unknown>).assign_owner_on_move === true;
+}
+
+/**
+ * Lê o ajuste "assumir preenche a carteira" sem nunca lançar. Só o booleano
+ * `true` liga; chave ausente, texto ou `routing` inválido é desligado.
+ */
+export function assumirPreencheCarteira(settings: unknown): boolean {
+  if (!settings || typeof settings !== "object") return false;
+  const routing = (settings as Record<string, unknown>).routing;
+  if (!routing || typeof routing !== "object") return false;
+  return (routing as Record<string, unknown>).claim_fills_empty_carteira === true;
 }
 
 /**
@@ -210,6 +232,8 @@ export const atendimentoConfigPatchSchema = routingConfigSchema.extend({
     .optional(),
   /** Opcional pela mesma razão: cliente antigo não desliga o ajuste por omissão. */
   conversation_stays_with_attendant: z.boolean().optional(),
+  /** Opcional pela mesma razão: cliente antigo não desliga nem liga o ajuste por omissão. */
+  claim_fills_empty_carteira: z.boolean().optional(),
   /** Opcional pela mesma razão: cliente antigo não volta o prazo para 60 por omissão. */
   manual_reply_silence_minutes: z
     .number()
@@ -244,7 +268,7 @@ export type AtendimentoConfigPatch = z.infer<typeof atendimentoConfigPatchSchema
  * Merge não-destrutivo em DOIS níveis: preserva as demais chaves de `settings`
  * (o provedor de IA mora nele) e, para o que veio OMITIDO do corpo —
  * `visibility_mode`, `handoff_return_after_minutes`, `conversation_stays_with_attendant`,
- * `manual_reply_silence_minutes` e `unanswered_return_minutes` —, preserva o que já
+ * `claim_fills_empty_carteira`, `manual_reply_silence_minutes` e `unanswered_return_minutes` —, preserva o que já
  * valia. Um cliente antigo, que só conhece o modo de roteamento, não pode
  * desligar a restrição de visibilidade nem a devolução automática por omissão.
  */
@@ -257,6 +281,7 @@ export function mesclarSettingsDeAtendimento(
     handoff_return_after_minutes,
     conversation_stays_with_attendant,
     assign_owner_on_move,
+    claim_fills_empty_carteira,
     manual_reply_silence_minutes,
     unanswered_return_minutes,
     conversation_connection_mode,
@@ -276,6 +301,8 @@ export function mesclarSettingsDeAtendimento(
     assign_owner_on_move: assign_owner_on_move ?? routingAtual.assign_owner_on_move,
     conversation_connection_mode:
       conversation_connection_mode ?? routingAtual.conversation_connection_mode,
+    claim_fills_empty_carteira:
+      claim_fills_empty_carteira ?? routingAtual.claim_fills_empty_carteira,
     manual_reply_silence_minutes:
       manual_reply_silence_minutes !== undefined
         ? manual_reply_silence_minutes

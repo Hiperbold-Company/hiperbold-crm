@@ -108,7 +108,7 @@ function Linha({
       data-rd-tarefas="linha"
       onClick={podeEditar ? () => aoEditar(tarefa) : undefined}
       className={cn(
-        "group flex items-center gap-3 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-3 transition-shadow hover:border-[var(--color-border-strong)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)]",
+        "group flex items-center gap-3 max-sm:flex-wrap max-sm:gap-y-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-3 transition-shadow hover:border-[var(--color-border-strong)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)]",
         podeEditar && "cursor-pointer",
       )}
     >
@@ -132,7 +132,7 @@ function Linha({
         {feita ? <Check size={12} weight="bold" aria-hidden /> : null}
       </button>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:basis-[calc(100%-74px)]">
         {podeEditar ? (
           <button
             type="button"
@@ -172,7 +172,7 @@ function Linha({
 
       <span
         className={cn(
-          "inline-flex h-5 flex-none items-center rounded-full px-2 text-2xs font-semibold",
+          "inline-flex h-5 flex-none items-center rounded-full px-2 text-2xs font-semibold max-sm:order-2 max-sm:ml-[34px]",
           ESTILO_DA_PRIORIDADE[tarefa.priority],
         )}
       >
@@ -180,13 +180,13 @@ function Linha({
       </span>
       {/* A ROTINA (migration 1055): a série e as ocorrências levam o mesmo selo. */}
       {tarefa.recurrence || tarefa.recurrence_source_id ? (
-        <span className="inline-flex h-5 flex-none items-center rounded-full border border-[var(--color-border)] px-2 text-2xs font-semibold text-[var(--color-text-muted)]">
+        <span className="inline-flex h-5 flex-none items-center rounded-full border border-[var(--color-border)] px-2 text-2xs font-semibold text-[var(--color-text-muted)] max-sm:order-2">
           {t("Rotina")}
         </span>
       ) : null}
       <span
         className={cn(
-          "min-w-[130px] flex-none whitespace-nowrap text-right text-sm tabular-nums",
+          "min-w-[130px] flex-none whitespace-nowrap text-right text-sm tabular-nums max-sm:order-2 max-sm:min-w-0 max-sm:text-left max-sm:text-xs",
           atrasada ? "font-semibold text-[var(--color-error)]" : "font-medium text-[var(--color-text-muted)]",
         )}
       >
@@ -196,7 +196,7 @@ function Linha({
         title={nomeDoResponsavel ?? t("Sem responsável")}
         aria-label={nomeDoResponsavel ?? t("Sem responsável")}
         className={cn(
-          "inline-flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full text-2xs font-bold",
+          "inline-flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full text-2xs font-bold max-sm:order-2 max-sm:ml-auto",
           iniciais
             ? "bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
             : "border border-dashed border-[var(--color-border-strong)] text-[var(--color-text-muted)]",
@@ -214,7 +214,7 @@ function Linha({
               e.stopPropagation();
               void comBloqueio(() => aoApagar(tarefa));
             }}
-            className="h-7 flex-none rounded-md bg-[var(--color-error)] px-2 text-2xs font-semibold text-[var(--color-accent-fg)]"
+            className="h-7 flex-none max-sm:order-1 rounded-md bg-[var(--color-error)] px-2 text-2xs font-semibold text-[var(--color-accent-fg)]"
           >
             {t("Confirmar")}
           </button>
@@ -227,7 +227,7 @@ function Linha({
               setConfirmando(true);
             }}
             onBlur={() => setConfirmando(false)}
-            className="inline-flex h-7 w-7 flex-none items-center justify-center rounded-md text-[var(--color-text-muted)] transition-opacity hover:bg-[var(--color-surface-elevated)] focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+            className="inline-flex h-7 w-7 flex-none max-sm:order-1 items-center justify-center rounded-md text-[var(--color-text-muted)] transition-opacity hover:bg-[var(--color-surface-elevated)] focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
           >
             <Trash size={14} aria-hidden />
           </button>

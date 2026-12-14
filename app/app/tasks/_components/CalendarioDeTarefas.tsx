@@ -44,6 +44,7 @@ export function CalendarioDeTarefas({ tarefas, podeEditar, aoAbrirTarefa, aoClic
   const hoje = new Date();
   const [ano, setAno] = useState(hoje.getFullYear());
   const [mes, setMes] = useState(hoje.getMonth());
+  const [diaExpandido, setDiaExpandido] = useState<string | null>(null);
 
   const grade = diasDaGrade(ano, mes);
   const diaDeHoje = diaLocalDoPrazo(hoje.toISOString());
@@ -57,9 +58,10 @@ export function CalendarioDeTarefas({ tarefas, podeEditar, aoAbrirTarefa, aoClic
     else porDia.set(chave, [tarefa]);
   }
 
-  const nomeDoMes = new Intl.DateTimeFormat(tag, { month: "long", year: "numeric" }).format(
+  const mesPorExtenso = new Intl.DateTimeFormat(tag, { month: "long", year: "numeric" }).format(
     new Date(ano, mes, 1),
   );
+  const nomeDoMes = mesPorExtenso.charAt(0).toLocaleUpperCase(tag) + mesPorExtenso.slice(1);
   const nomeDoDiaDaSemana = new Intl.DateTimeFormat(tag, { weekday: "short" });
   // 2026-03-01 é um domingo: a semana começa no índice 0 da grade.
   const cabecalhos = Array.from({ length: 7 }, (_, i) =>
@@ -70,6 +72,30 @@ export function CalendarioDeTarefas({ tarefas, podeEditar, aoAbrirTarefa, aoClic
     const alvo = new Date(ano, mes + delta, 1);
     setAno(alvo.getFullYear());
     setMes(alvo.getMonth());
+  }
+
+  function botaoDaTarefa(tarefa: Tarefa) {
+    return (
+      <button
+        key={tarefa.id}
+        type="button"
+        title={tarefa.title}
+        onClick={(e) => {
+          e.stopPropagation();
+          aoAbrirTarefa(tarefa);
+        }}
+        className={cn(
+          "w-full truncate rounded-md px-1.5 py-0.5 text-left text-2xs font-medium",
+          estaEncerrada(tarefa)
+            ? "bg-muted text-muted-foreground line-through"
+            : estaAtrasada(tarefa)
+              ? "bg-destructive/15 font-semibold text-destructive"
+              : "bg-primary/10 text-primary",
+        )}
+      >
+        {tarefa.title}
+      </button>
+    );
   }
 
   return (
@@ -84,7 +110,7 @@ export function CalendarioDeTarefas({ tarefas, podeEditar, aoAbrirTarefa, aoClic
         >
           <CaretLeft size={16} aria-hidden />
         </Button>
-        <h2 className="text-base font-semibold capitalize">{nomeDoMes}</h2>
+        <h2 className="text-base font-semibold">{nomeDoMes}</h2>
         <Button
           variant="ghost"
           size="icon"
@@ -114,6 +140,7 @@ export function CalendarioDeTarefas({ tarefas, podeEditar, aoAbrirTarefa, aoClic
           const chave = diaLocalDoPrazo(dia.toISOString());
           const doDia = porDia.get(chave) ?? [];
           const excedente = doDia.length - POR_DIA_VISIVEIS;
+          const expandido = diaExpandido === chave;
 
           return (
             <div
@@ -138,33 +165,22 @@ export function CalendarioDeTarefas({ tarefas, podeEditar, aoAbrirTarefa, aoClic
                 {dia.getDate()}
               </span>
 
-              {doDia.slice(0, POR_DIA_VISIVEIS).map((tarefa) => (
-                <button
-                  key={tarefa.id}
-                  type="button"
-                  title={tarefa.title}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    aoAbrirTarefa(tarefa);
-                  }}
-                  className={cn(
-                    "w-full truncate rounded-md px-1.5 py-0.5 text-left text-2xs font-medium",
-                    estaEncerrada(tarefa)
-                      ? "bg-muted text-muted-foreground line-through"
-                      : estaAtrasada(tarefa)
-                        ? "bg-destructive/15 font-semibold text-destructive"
-                        : "bg-primary/10 text-primary",
-                  )}
-                >
-                  {tarefa.title}
-                </button>
-              ))}
+              {doDia.slice(0, POR_DIA_VISIVEIS).map(botaoDaTarefa)}
 
               {excedente > 0 ? (
-                <span className="pl-1 text-2xs font-semibold text-muted-foreground">
-                  +{excedente} {t("mais")}
-                </span>
+                <button
+                  type="button"
+                  aria-expanded={expandido}
+                  className="min-h-6 self-start pl-1 text-2xs font-semibold text-muted-foreground"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDiaExpandido(expandido ? null : chave);
+                  }}
+                >
+                  {expandido ? t("Recolher") : `+${excedente} ${t("mais")}`}
+                </button>
               ) : null}
+              {expandido && doDia.slice(POR_DIA_VISIVEIS).map(botaoDaTarefa)}
             </div>
           );
         })}

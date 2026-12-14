@@ -21,7 +21,9 @@ export type ActionType =
   // conta os dias é a regra do gatilho de data do funil (#989).
   | "set_lead_date_field"
   // #2642 — o único destino que não é o lead: a EQUIPE.
-  | "notify_team";
+  | "notify_team"
+  // #5619 — arquiva a conversa do contato (o funil não é tocado).
+  | "archive_conversation";
 
 export const TRIGGER_LABELS: Record<TriggerEvent, string> = {
   "lead.created": "Quando entrar um contato novo (webhook)",
@@ -97,6 +99,8 @@ export const ACTION_LABELS: Record<ActionType, string> = {
   // "WhatsApp" porque quem recebe é o WhatsApp cadastrado em Avisos, e quem
   // lê a lista precisa saber que quem recebe é GENTE DA CASA, não o cliente.
   notify_team: "Mensagem para a equipe (resumo do negócio ganho)",
+  // #5619 — a frase diz o GESTO e o alcance: arquiva a conversa, não o card.
+  archive_conversation: "Arquivar a conversa do cliente (o negócio não muda de etapa)",
 };
 
 /**

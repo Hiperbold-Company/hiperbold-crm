@@ -12,8 +12,9 @@ import { type NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { createClient } from "@/lib/supabase/server";
-import { montarPayloadDeUso, usoDeIaSchema } from "@/lib/ai/usage/aggregate";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { montarPayloadDeUso, semCustoDoUso, usoDeIaSchema } from "@/lib/ai/usage/aggregate";
+import { podeVerCusto } from "@/lib/ai/custo-visivel";
 import { logger } from "@/lib/logger";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -79,7 +80,11 @@ export async function GET(req: NextRequest): Promise<Response> {
   const fromIso = range.from.toISOString();
   const toIso = endOfUtcDay(range.to).toISOString();
 
-  const supabase = await createClient();
+  // Service role, com a organização da SESSÃO em `p_org` (todas as subconsultas de `fn_uso_de_ia`
+  // filtram por ela): desde a migration 1250 `authenticated` não lê `llm_calls.cost_cents`, e a
+  // função (security invoker) falharia com o cliente da sessão. O dólar sai do payload abaixo para
+  // quem não é dono da plataforma.
+  const supabase = createAdminClient();
 
   // A soma é feita NO BANCO (`fn_uso_de_ia`, migration 0586). Esta rota buscava
   // as linhas de `llm_calls` e somava aqui — e o PostgREST entrega no máximo
@@ -88,8 +93,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   // telemetria desde a 0130 — somar `ai_invocations` junto contaria a mesma
   // linha duas vezes (`tests/unit/usage-nao-conta-em-dobro.test.ts`).
   //
-  // Cliente da sessão: a função é `security invoker`, então a RLS continua
-  // isolando a organização; `p_org` é defesa em profundidade.
+  // `p_org` vem do `requireRole` (nunca do pedido) e é o que isola a organização aqui.
   const { data, error } = await supabase.rpc("fn_uso_de_ia", {
     p_org: activeOrg.orgId,
     p_desde: fromIso,
@@ -111,5 +115,5 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   const payload = montarPayloadDeUso(uso.data, range);
 
-  return ok(payload, { requestId });
+  return ok(podeVerCusto(authz.user) ? payload : semCustoDoUso(payload), { requestId });
 }

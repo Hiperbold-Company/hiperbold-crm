@@ -76,6 +76,14 @@ export interface ContactSnapshot {
   /** Primeiro atendimento marcado. Sobrevive à anonimização: é registro de operação. */
   first_service_at: string | null;
   /**
+   * A foto de perfil guardada (oficial #5751, migration 1238): só os metadados
+   * — que existe, a origem (`whatsapp` = baixada do WhatsApp, `manual` = enviada
+   * pela equipe) e quando mudou. O binário não vai no pacote, como a mídia das
+   * mensagens (`has_media`). A chave só aparece quando há foto. A anonimização
+   * apaga a foto (`trg_contato_anonimizado_esquece_a_foto`).
+   */
+  avatar?: { present: true; source: string; updated_at: string | null };
+  /**
    * Os telefones EXTRAS da ficha (Spec 31, B1), com o `lid` do WhatsApp de cada
    * número. Ausente quando a ficha não tem extra: o `data.json` dela sai como saía
    * antes (a chave só aparece quando há o que entregar).
@@ -1268,7 +1276,7 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     const { data, error } = await admin
       .from("contacts")
       .select(
-        "id, name, display_name, address_book_name, zip_code, street, number, complement, district, city, state, email, phone_number, wa_lid, cpf_encrypted, document_type, birthdate, is_blocked, is_anonymized, consent, tags, source, source_metadata, custom_fields, created_at, last_activity_at, first_service_at",
+        "id, name, display_name, address_book_name, zip_code, street, number, complement, district, city, state, email, phone_number, wa_lid, cpf_encrypted, document_type, birthdate, is_blocked, is_anonymized, consent, tags, source, source_metadata, custom_fields, created_at, last_activity_at, first_service_at, avatar_storage_path, avatar_source, avatar_updated_at",
       )
       .eq("organization_id", organizationId)
       .eq("id", contactId)
@@ -1344,6 +1352,18 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
         created_at: data.created_at,
         last_activity_at: data.last_activity_at ?? null,
         first_service_at: data.first_service_at ?? null,
+        // A foto de perfil guardada (oficial #5751): o titular fica sabendo que
+        // ela existe, de onde veio e quando. O binário nunca vai no pacote — a
+        // mesma régua do `has_media` das mensagens.
+        ...(data.avatar_storage_path
+          ? {
+              avatar: {
+                present: true as const,
+                source: (data.avatar_source as string | null) ?? "whatsapp",
+                updated_at: (data.avatar_updated_at as string | null) ?? null,
+              },
+            }
+          : {}),
         custom_fields: customFields,
         campos_legiveis: legiveis.campos,
         cpf_informado_na_conversa: legiveis.cpfInformado,

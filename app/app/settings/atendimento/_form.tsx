@@ -47,6 +47,8 @@ export interface AtendimentoConfig {
   conversation_stays_with_attendant: boolean;
   /** "Quem move um lead sem responsável passa a ser o responsável" — desligado é o padrão. */
   assign_owner_on_move: boolean;
+  /** "Assumir preenche a carteira do cliente sem dono" — desligado é o padrão do produto. */
+  claim_fills_empty_carteira: boolean;
   /** Minutos de silêncio da IA após resposta pelo celular. `null` = o padrão de 60. */
   manual_reply_silence_minutes: number | null;
   /** Por qual conexão o atendente abre a conversa no funil. `choose` é o padrão. */
@@ -149,7 +151,7 @@ function Escolha({
         checked={marcado}
         onChange={() => onPick(valor)}
         disabled={disabled}
-        className="mt-1 h-4 w-4 shrink-0 accent-primary"
+        className="mt-1 shrink-0"
         aria-label={titulo}
       />
       <span className="space-y-1">
@@ -517,6 +519,40 @@ export function AtendimentoForm({ initial }: { initial: AtendimentoConfig }) {
             <span className="block text-xs text-muted-foreground">
               {t(
                 "Desligado, mover o negócio não muda quem é o responsável. Ligado, o primeiro atendente, gerente ou administrador que mudar a etapa de um negócio sem responsável assume esse negócio, e isso aparece na linha do tempo. Movimentos feitos pelo agente de IA, por automações ou por integrações nunca atribuem.",
+              )}
+            </span>
+          </span>
+        </label>
+      </Card>
+
+      <Card data-rd-ajustes={rd("secao")} className="space-y-4 p-4" data-testid="assumir-preenche-carteira">
+        <div>
+          <h2 className="text-sm font-semibold">
+            {t("Quem assume a conversa vira o dono do cliente?")}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "Desligado, assumir só define quem responde a conversa. A carteira do cliente continua sendo decisão de quem gerencia.",
+            )}
+          </p>
+        </div>
+        <label className="flex cursor-pointer items-start gap-3">
+          <Checkbox
+            data-testid="assumir-preenche-carteira-chave"
+            checked={form.claim_fills_empty_carteira}
+            disabled={isPending}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, claim_fills_empty_carteira: e.target.checked }))
+            }
+            className="mt-1 shrink-0"
+          />
+          <span className="space-y-1">
+            <span className="block text-sm font-medium">
+              {t("Assumir a conversa dá a carteira ao cliente sem dono")}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {t(
+                "Quem assume a conversa de um cliente sem carteira passa a ser o dono dele, e as outras conversas abertas dele, sem responsável, vão junto. Quem já tem dono não muda. Depois disso, só gerente ou admin tira o cliente da carteira, e a dona da carteira recebe a tarefa quando o cliente fala com outra pessoa da equipe. Indicado para quem vende por carteira.",
               )}
             </span>
           </span>

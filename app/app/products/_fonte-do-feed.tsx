@@ -12,6 +12,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
 import { useMarcaDoCatalogo } from "@/lib/redesign/catalogo";
 import { copyToClipboard } from "@/lib/clipboard";
+import { FORMATOS_DO_FEED, type FormatoDoFeed } from "@/lib/catalogo/feed";
 import type { FonteDoFeedNaTela } from "@/lib/catalogo/fonte-do-feed";
 import { CircleNotch, Copy, LinkIcon } from "@/lib/ui/icons";
 
@@ -52,7 +53,7 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
   const router = useRouter();
   const { confirmar } = useConfirmar();
   const [url, setUrl] = React.useState(podeEditar ? (fonte?.url ?? "") : "");
-  const [formato, setFormato] = React.useState<"json" | "csv">(fonte?.formato ?? "json");
+  const [formato, setFormato] = React.useState<FormatoDoFeed>(fonte?.formato ?? "json");
   const [conferido, setConferido] = React.useState<PlanoConferido | null>(null);
   const [erroDaConferencia, setErroDaConferencia] = React.useState<string | null>(null);
   const [acao, setAcao] = React.useState<Acao>(null);
@@ -228,7 +229,8 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
           <select
             value={formato}
             onChange={(e) => {
-              setFormato(e.target.value === "csv" ? "csv" : "json");
+              const valor = e.target.value as FormatoDoFeed;
+              setFormato(FORMATOS_DO_FEED.includes(valor) ? valor : "json");
               setConferido(null);
               setErroDaConferencia(null);
             }}
@@ -239,6 +241,7 @@ export function FonteDoFeed({ fonte, podeEditar }: { fonte: FonteDoFeedNaTela | 
           >
             <option value="json">JSON</option>
             <option value="csv">CSV</option>
+            <option value="xml">XML</option>
           </select>
           <Button
             variant="outline"

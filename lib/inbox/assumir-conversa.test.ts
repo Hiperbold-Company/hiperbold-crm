@@ -2,11 +2,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { audit } from "@/lib/audit";
+import { preencherCarteiraVaziaAoAssumir } from "@/lib/carteira/preenche-ao-assumir";
 import { registrarTrocaDeComando } from "@/lib/inbox/atividade-de-comando";
 import { sincronizarNegocioAbertoDoContato } from "@/lib/inbox/negocio-aberto-do-contato";
 import { assumirConversaComEfeitos } from "./assumir-conversa";
 
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
+vi.mock("@/lib/carteira/preenche-ao-assumir", () => ({
+  preencherCarteiraVaziaAoAssumir: vi.fn(async () => undefined),
+}));
 vi.mock("@/lib/inbox/atividade-de-comando", () => ({
   registrarTrocaDeComando: vi.fn(async () => undefined),
 }));
@@ -73,6 +77,13 @@ describe("assumir compartilha os efeitos canônicos", () => {
         actor: entrada.actor,
       }),
     );
+    // A carteira do cliente sem dono vai para quem assumiu (só o claim que venceu).
+    expect(preencherCarteiraVaziaAoAssumir).toHaveBeenCalledExactlyOnceWith({
+      organizationId: "org-a",
+      contactId: "contato-a",
+      atorId: "atendente-a",
+      requestId: "requisicao",
+    });
     expect(rpc.mock.calls.filter(([nome]) => nome === "emit_event")).toHaveLength(1);
     expect(rpc).toHaveBeenCalledWith(
       "emit_event",
@@ -92,6 +103,8 @@ describe("assumir compartilha os efeitos canônicos", () => {
     expect(audit).not.toHaveBeenCalled();
     expect(registrarTrocaDeComando).not.toHaveBeenCalled();
     expect(sincronizarNegocioAbertoDoContato).not.toHaveBeenCalled();
+    // Claim que não venceu não dá carteira a ninguém.
+    expect(preencherCarteiraVaziaAoAssumir).not.toHaveBeenCalled();
     expect(rpc).toHaveBeenCalledOnce();
   });
 

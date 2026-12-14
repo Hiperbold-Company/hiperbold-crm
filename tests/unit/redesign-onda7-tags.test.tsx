@@ -75,7 +75,7 @@ describe("Tags — onda 7", () => {
     const { container } = await montar(false);
     const colunas = screen.getAllByRole("columnheader").map((c) => c.textContent);
     expect(colunas).toEqual(["Tag", "Contatos", "Leads", "Conversas", "Regras de agente", "Ações"]);
-    expect(screen.getByText(/As tags que os agentes, o Inbox e o funil usam/)).toBeTruthy();
+    expect(screen.getByText(/As tags que os agentes, o Chat e o funil usam/)).toBeTruthy();
     expect(screen.getByText(/2 tags · Página 1 \/ 1/)).toBeTruthy();
     expect(container.querySelector("[data-rd-faixa],[data-rd-configuracoes='nova-etiqueta'],[data-rd-configuracoes='ponto-de-cor'],[data-rd-configuracoes='nota']")).toBeNull();
     expect(container.querySelector("header [data-chip]")).toBeNull();

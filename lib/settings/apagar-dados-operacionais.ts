@@ -51,6 +51,13 @@ export type TabelaOperacional =
   // SEMPRE num reset "total" da organização, e o PDF dela continuaria
   // ocupando o bucket sem nenhuma linha apontando pra ele.
   | "crm_proposals"
+  // A tarefa liga ao contato e ao negócio com SET NULL (não CASCADE). Sem raiz
+  // própria, o reset apagava os dois e a tarefa ficava órfã na organização.
+  | "crm_tasks"
+  // Capturas de formulário/webhook e ligações são dado do lead (telefone, e-mail,
+  // transcrição): ligam ao contato/negócio com SET NULL e sobravam depois do reset.
+  | "webhook_lead_captures"
+  | "voice_calls"
   | "crm_leads"
   | "contacts";
 
@@ -64,6 +71,9 @@ export const RAIZES_DO_APAGAMENTO: readonly Raiz[] = [
   { tabela: "calendar_appointments", porque: "FK RESTRICT para contacts" },
   { tabela: "orders", porque: "FK SET NULL para contacts; ninguém a referencia" },
   { tabela: "crm_proposals", porque: "FK SET NULL para contacts e crm_leads (D10) — raiz própria" },
+  { tabela: "crm_tasks", porque: "FK SET NULL para contacts e crm_leads: sem raiz própria a tarefa sobrevive órfã" },
+  { tabela: "webhook_lead_captures", porque: "FK SET NULL para crm_leads e contacts: guarda nome, telefone e e-mail captados" },
+  { tabela: "voice_calls", porque: "FK SET NULL para crm_leads e contacts: guarda telefone e transcrição" },
   { tabela: "crm_leads", porque: "FK SET NULL para contacts" },
   { tabela: "contacts", porque: "a raiz do grafo — sempre por último" },
 ] as const;
@@ -86,6 +96,9 @@ function contagensZeradas(): ContagensApagadas {
     calendar_appointments: 0,
     orders: 0,
     crm_proposals: 0,
+    crm_tasks: 0,
+    webhook_lead_captures: 0,
+    voice_calls: 0,
     crm_leads: 0,
     contacts: 0,
   };

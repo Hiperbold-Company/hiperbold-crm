@@ -23,6 +23,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useMarcaDoChat } from "@/components/inbox/redesign/marca";
+import { useMarcaDoPipeline } from "@/lib/redesign/pipeline";
 import { useContact } from "@/hooks/contacts/useContact";
 import { useUpdateContact } from "@/hooks/contacts/useUpdateContact";
 import { useT } from "@/hooks/i18n/useT";
@@ -34,11 +35,22 @@ interface Props {
   contactId: string;
   /** Atendente ou acima, fora do suporte só-leitura e com o contato não anonimizado. */
   podeEditar: boolean;
+  /**
+   * De QUAL tela o bloco é (oficial #5760): `chat` (padrão) é a lateral do
+   * Inbox, e usa as marcas do redesign do Chat; `pipeline` é o topo do dossiê
+   * do negócio, que é do Pipeline — lá as marcas do Chat não existem, quem
+   * marca o bloco é o próprio dossiê (`dossie-anotacoes`), o bloco não leva o
+   * divisor da lateral e some para contato anonimizado.
+   */
+  contexto?: "chat" | "pipeline";
 }
 
-export function AnotacoesDoCliente({ contactId, podeEditar }: Props) {
+export function AnotacoesDoCliente({ contactId, podeEditar, contexto = "chat" }: Props) {
   const t = useT();
-  const rd = useMarcaDoChat();
+  // Os hooks sempre rodam (regra dos hooks); o contexto só escolhe o resultado.
+  const rdDoChat = useMarcaDoChat();
+  const rd: typeof rdDoChat = contexto === "chat" ? rdDoChat : () => undefined;
+  const rdDoPipeline = useMarcaDoPipeline();
   const { data, isLoading, refetch } = useContact(contactId);
   const atualizar = useUpdateContact(contactId);
   const [editando, setEditando] = useState(false);
@@ -48,6 +60,14 @@ export function AnotacoesDoCliente({ contactId, podeEditar }: Props) {
   const [anterior, setAnterior] = useState("");
 
   const anotacao = lerAnotacao(data?.data?.custom_fields);
+
+  /*
+   * O contato ANONIMIZADO não aceita escrita — o `PATCH` devolve 403 e o
+   * `custom_fields` dele já foi zerado pelo gatilho da LGPD. No dossiê o bloco
+   * some (quem o monta só tem o `contact_id`; é este componente quem lê a
+   * ficha); na lateral do Inbox quem chama já não o monta.
+   */
+  const anonimizado = data?.data?.is_anonymized === true;
 
   function abrir() {
     setTexto(anotacao);
@@ -77,7 +97,9 @@ export function AnotacoesDoCliente({ contactId, podeEditar }: Props) {
     }
   }
 
-  return (
+  if (contexto === "pipeline" && anonimizado) return null;
+
+  const bloco = (
     <>
       <section data-testid="inbox-anotacoes" className="min-w-0">
         <div data-rd-chat={rd("secao-topo")} className="flex items-center justify-between gap-2">
@@ -163,7 +185,22 @@ export function AnotacoesDoCliente({ contactId, podeEditar }: Props) {
           <p className="mt-2 text-xs text-text-muted">{t("Nenhuma anotação sobre este cliente.")}</p>
         )}
       </section>
-      <Separator />
+      {contexto === "chat" && <Separator />}
     </>
   );
+
+  // No dossiê o bloco vem numa moldura própria (e some junto com ela quando o
+  // contato está anonimizado — o `return null` acima).
+  if (contexto === "pipeline") {
+    return (
+      <div
+        data-testid="dossie-anotacoes"
+        data-rd-pipeline={rdDoPipeline("dossie-anotacoes")}
+        className="mt-3 rounded-md border border-border p-3"
+      >
+        {bloco}
+      </div>
+    );
+  }
+  return bloco;
 }

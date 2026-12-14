@@ -182,7 +182,7 @@ function FormularioDeEdicao({
           inputMode="url"
           value={redirectTo}
           onChange={(e) => setRedirectTo(e.target.value)}
-          placeholder="https://tusitio.com/gracias"
+          placeholder="https://seusite.com.br/obrigado"
         />
         <p className="text-xs text-muted-foreground">
           {t(

@@ -22,7 +22,7 @@
 import { providerDoModelo } from "@/lib/ai/log-invocation";
 import { precoDoCatalogoOuNull } from "@/lib/ai/runtime/cost";
 import { logger } from "@/lib/logger";
-import { costCentsComVirada } from "@/lib/agent-engine/edge/llm/pricing";
+import { costCents, costCentsComVirada } from "@/lib/agent-engine/edge/llm/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 interface PricingRow {
@@ -127,9 +127,30 @@ async function precoDoCatalogo(
 }
 
 /**
+ * Último recurso antes do nulo: a tabela do motor (`precoDoModelo`, `pricing.ts`), a mesma que o
+ * seam usa. Sem isto, os workers legados (ai-response-worker, ai-sentiment-worker) gravavam custo
+ * nulo para modelo que o motor sabe cobrar, e na chave da instalação a carteira debitava só os
+ * tokens ponderados (auditoria de 09/12/2026, P2). Sem cache: o usage legado não separa leitura nem
+ * gravação de cache, e cobrar tudo pela entrada cheia erra para cima, nunca para baixo.
+ */
+function precoDoMotor(input: ComputeCostInput): number | null {
+  return costCents(
+    input.model,
+    {
+      inputTokens: input.promptTokens ?? 0,
+      outputTokens: input.completionTokens ?? 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+    },
+    "1h",
+    input.em ?? new Date(),
+  );
+}
+
+/**
  * Returns cost in **cents** (fracionado, sem arredondar). `null` quando o preço é
- * desconhecido: nem `ai_pricing` nem o catálogo `ai_models` sabem o modelo, ou a
- * leitura do catálogo falhou. D-050 (`hiperbold/DEBITO.md`): antes devolvia 0, que o
+ * desconhecido: nem `ai_pricing`, nem o catálogo `ai_models`, nem a tabela do motor
+ * (`pricing.ts`) sabem o modelo. D-050 (`hiperbold/DEBITO.md`): antes devolvia 0, que o
  * orçamento de IA soma como "gasto zero". 0 é uma afirmação (de graça), null
  * é "não sei", e as duas nunca podem ser a mesma coisa numa tabela de
  * auditoria de custo.
@@ -155,7 +176,7 @@ export async function computeCost(input: ComputeCostInput): Promise<number | nul
     // onde a OpenRouter chega. Embedding não passa por aqui — o catálogo não
     // guarda preço de embedding —, e nesse caso o desfecho é o mesmo de antes.
     const doCatalogo = await precoDoCatalogo(input.model);
-    if (!doCatalogo) return null;
+    if (!doCatalogo) return precoDoMotor(input);
     const cents =
       ((input.promptTokens ?? 0) * doCatalogo.prompt) / 1_000_000 +
       ((input.completionTokens ?? 0) * doCatalogo.completion) / 1_000_000;

@@ -188,6 +188,20 @@ export const agentConfigSchema = z.object({
    * de ouvir dia e hora (`workers/voice-agent/audioSocketBridge.ts`).
    */
   agenda_na_ligacao: z.boolean().default(false),
+  /**
+   * OBRIGA a consulta à base antes de responder (oficial #5727, #4358 saída 3):
+   *
+   *  - `false` (default) = comportamento de sempre: a ferramenta
+   *    `search_knowledge` está no turno e quem decide chamá-la é o modelo;
+   *  - `true` = o CÓDIGO consulta a base com a última mensagem do cliente antes
+   *    de a chamada de modelo sair, e os trechos entram no sufixo do turno
+   *    (`lib/agent-engine/agent/consulta-obrigatoria.ts`).
+   *
+   * Default `false` de propósito: custa uma busca (embedding) por turno, então
+   * se liga por agente, na tela. A leitura do turno e da tela é a mesma
+   * (`lerConsultaObrigatoria`).
+   */
+  consultar_base_sempre: z.boolean().default(false),
 });
 export type AgentConfig = z.infer<typeof agentConfigSchema>;
 
@@ -204,6 +218,7 @@ export const AGENT_CONFIG_DEFAULTS: AgentConfig = {
   mcp_externo_no_atendimento: false,
   sentiment_threshold: DEFAULT_SENTIMENT_THRESHOLD,
   agenda_na_ligacao: false,
+  consultar_base_sempre: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -230,6 +245,9 @@ export const agentConfigPatchSchema = agentConfigSchema
     aceita_comandos_celular: cfg.aceita_comandos_celular.removeDefault(),
     mcp_externo_no_atendimento: cfg.mcp_externo_no_atendimento.removeDefault(),
     agenda_na_ligacao: cfg.agenda_na_ligacao.removeDefault(),
+    // Mesma regra (#4358): sem `.default()`, um PATCH de outra chave
+    // regravaria a consulta obrigatória de quem nunca a escolheu.
+    consultar_base_sempre: cfg.consultar_base_sempre.removeDefault(),
     // Sem `.default()`, senão um PATCH de outra chave reescrevia o limiar de
     // todo agente que nunca o configurou — o mesmo defeito de #1631.
     sentiment_threshold: cfg.sentiment_threshold.removeDefault(),

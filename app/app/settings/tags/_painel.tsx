@@ -292,7 +292,7 @@ export function PainelDeTags({
     return (
       <Card className="p-6 text-sm text-muted-foreground">
         {t(
-          "Nenhuma tag nesta organização ainda. Elas aparecem aqui conforme os agentes, o Inbox e o funil usarem.",
+          "Nenhuma tag nesta organização ainda. Elas aparecem aqui conforme os agentes, o Chat e o funil usarem.",
         )}
       </Card>
     );

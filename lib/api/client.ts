@@ -76,6 +76,17 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 const MUTATION_TIMEOUT_MS = 30_000;
 
 const MAX_ATTEMPTS = 3;
+/**
+ * Teto da espera ENTRE tentativas por status. Acima dele, o 429/503 vai direto
+ * para quem chamou com o código do servidor (`rate_limited` no 429), que a tela
+ * já sabe mostrar.
+ *
+ * Limite por hora manda `Retry-After: 3600`, e o cliente esperava a hora
+ * inteira com o botão pendente, sem toast nem erro (oficial #5776). 60s cobre o
+ * backoff e um `Retry-After` de até um minuto (a janela curta do limitador):
+ * até 60s espera e repete; acima disso devolve `rate_limited` na hora.
+ */
+const ESPERA_MAXIMA_MS = 60_000;
 const RETRYABLE_STATUSES = new Set([429, 503]);
 const MUTATING_METHODS = new Set<HttpMethod>(["POST", "PATCH", "PUT", "DELETE"]);
 
@@ -323,10 +334,11 @@ async function request<T>(
         return parsed;
       }
 
-      // Retry on 429/503
-      if (RETRYABLE_STATUSES.has(res.status) && attempt < maxAttempts) {
-        const retryAfter = parseRetryAfterSeconds(res.headers.get("Retry-After"));
-        const delay = retryAfter !== null ? retryAfter * 1000 : backoffMs(attempt);
+      // Retry on 429/503 — espera longa não se espera: devolve o erro já
+      // (ver `ESPERA_MAXIMA_MS`).
+      const retryAfter = parseRetryAfterSeconds(res.headers.get("Retry-After"));
+      const delay = retryAfter !== null ? retryAfter * 1000 : backoffMs(attempt);
+      if (RETRYABLE_STATUSES.has(res.status) && attempt < maxAttempts && delay <= ESPERA_MAXIMA_MS) {
         await sleep(delay, opts.signal);
         continue;
       }

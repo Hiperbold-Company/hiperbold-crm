@@ -224,6 +224,8 @@ async function registrarAdiamento(
     rule_id: rule.id,
     event_id: row.id,
     status: "adiado",
+    // #5278: a linha nasce vista agora — a lista ordena por `last_seen_at`.
+    last_seen_at: new Date().toISOString(),
     actions_result: [
       {
         type: actionType,
@@ -663,6 +665,8 @@ async function registrarBloqueioPorLimite(
     contact_id: contactId,
     status: statusDoRun(results),
     actions_result: resultadosParaRecibo(results),
+    // #5278: a linha nasce vista agora; sem batimento cairia para o fim da lista.
+    last_seen_at: new Date().toISOString(),
   });
   if (error) {
     logger.error("[automation.engine] não foi possível registrar o bloqueio por contato", {
@@ -875,6 +879,7 @@ export async function runAutomationForEvent(
           rule_id: rule.id,
           event_id: row.id,
           status: "failed",
+          last_seen_at: new Date().toISOString(),
           actions_result: [
             {
               type: "assinatura_suspensa",
@@ -1215,6 +1220,7 @@ export async function runAutomationForEvent(
         contact_id: contatoIdDoEvento,
         status,
         actions_result: resultadosParaRecibo(results),
+        last_seen_at: new Date().toISOString(),
       })
       .select("id")
       .maybeSingle();

@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 
 import {
+  Archive,
   Bell,
   Brain,
   CalendarCheck,
@@ -67,6 +68,10 @@ export const VISUAL_DA_ACAO: Record<ActionType, VisualDaCaixa> = {
   // duas vizinhas de mensagem. Entrada exigida pelo Record<ActionType, …> da
   // main (o tipo ganhou `notify_team` neste PR).
   notify_team: { icon: UsersThree, paleta: "Mensagem para a equipe", ...SUCESSO },
+  // #5619 — a caixa que GUARDA em vez de falar: Archive, e AVISO porque o
+  // gesto tira a conversa da frente (a família do "Tarefa interna", não a das
+  // mensagens).
+  archive_conversation: { icon: Archive, paleta: "Arquivar conversa", ...AVISO },
 };
 
 /** A ordem da paleta: a mesma do seletor "Adicionar ação" do editor de hoje. */

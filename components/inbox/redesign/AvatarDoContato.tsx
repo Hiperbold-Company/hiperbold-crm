@@ -30,7 +30,18 @@ export function AvatarDoContato({
       aria-hidden
     >
       {contato?.avatar_storage_path && !contato.is_anonymized ? (
-        <AvatarImage src={`/api/v1/contacts/${contato.id}/avatar`} alt="" className="object-cover" />
+        // `?v=` com a versão do servidor (oficial #5751): a rota responde 307 com
+        // cache privado de 240s por URL, e sem versão a foto trocada pela equipe
+        // só aparecia depois de recarregar.
+        <AvatarImage
+          src={
+            contato.avatar_updated_at
+              ? `/api/v1/contacts/${contato.id}/avatar?v=${encodeURIComponent(contato.avatar_updated_at)}`
+              : `/api/v1/contacts/${contato.id}/avatar`
+          }
+          alt=""
+          className="object-cover"
+        />
       ) : null}
       <AvatarFallback className="text-sm font-semibold">{iniciaisDoNome(nome) ?? "?"}</AvatarFallback>
     </Avatar>

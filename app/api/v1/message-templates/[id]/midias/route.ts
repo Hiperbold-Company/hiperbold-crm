@@ -33,6 +33,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { MOTIVO_RESPOSTA_RAPIDA_VIDEOS_DEMAIS } from "@/lib/inbox/resposta-rapida";
 import { logger } from "@/lib/logger";
 import { camposDoUploadDeTemplateSchema, snapshotDeMidiasSchema } from "@/lib/schemas/templates";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -42,9 +43,11 @@ import {
   BUCKET_DAS_MIDIAS,
   MAXIMO_DE_MIDIAS,
   TAMANHO_MAXIMO_DO_AUDIO,
+  TAMANHO_MAXIMO_DO_VIDEO,
   type MidiaDeTemplate,
   extensaoDaMidia,
   ehMidiaDeAudio,
+  ehMidiaDeVideo,
   farejarTipoDeMidia,
   midiaPertenceAoTemplate,
   prefixoDoTemplate,
@@ -99,11 +102,11 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
     return fail("forbidden", t("Só manager+ altera template compartilhado."), 403, { requestId });
   }
   // Recusa pelo Content-Length declarado ANTES de bufferizar o corpo (como a
-  // rota de mídia da conversa). O teto daqui é o MAIOR dos dois (áudio, 16 MB)
+  // rota de mídia da conversa). O teto daqui é o MAIOR dos três (áudio e vídeo, 16 MB)
   // mais a folga do multipart: o tipo ainda não foi farejado, e o teto por tipo
   // é conferido abaixo, sobre os bytes.
   const declarado = Number(req.headers.get("content-length") ?? 0);
-  if (declarado > TAMANHO_MAXIMO_DO_AUDIO + 1_048_576) {
+  if (declarado > Math.max(TAMANHO_MAXIMO_DO_AUDIO, TAMANHO_MAXIMO_DO_VIDEO) + 1_048_576) {
     return fail("payload_too_large", t("A mídia passou do tamanho máximo aceito."), 413, {
       requestId,
     });
@@ -150,7 +153,7 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
   if (!tipo) {
     return fail(
       "unsupported_media_type",
-      t("A mídia precisa ser JPG, PNG ou áudio (OGG, MP3, AAC, AMR ou WAV)."),
+      t("A mídia precisa ser JPG, PNG, MP4 ou áudio (OGG, MP3, AAC, AMR ou WAV)."),
       415,
       {
         requestId,
@@ -161,14 +164,23 @@ export async function POST(req: NextRequest, { params }: RouteParams): Promise<R
   if (anterior && !tipo.startsWith("audio/")) {
     return fail("validation_failed", t("O arquivo precisa ser de áudio."), 422, { requestId });
   }
-  // O teto é do TIPO já farejado: 5 MB para imagem, 16 MB para áudio — o teto de
-  // imagem não serve para áudio, e é aqui que a diferença morde.
+  // A MESMA régua de `lerRespostaRapida`: no máximo UM vídeo por resposta. Sem
+  // isto o segundo MP4 subia com 200 e a resposta ficava num estado que a tela e
+  // o envio recusam. Recusa ANTES de subir, para não deixar arquivo órfão.
+  if (tipo.startsWith("video/") && atuais.some(ehMidiaDeVideo)) {
+    return fail("validation_failed", t(MOTIVO_RESPOSTA_RAPIDA_VIDEOS_DEMAIS), 422, { requestId });
+  }
+  // O teto é do TIPO já farejado: 5 MB para imagem, 16 MB para áudio e para
+  // vídeo — o teto de imagem não serve para os outros, e é aqui que a diferença
+  // morde.
   if (file.size > tetoDaMidia(tipo)) {
     return fail(
       "payload_too_large",
       tipo.startsWith("audio/")
         ? t("O áudio precisa ter até 16 MB.")
-        : t("A imagem precisa ter até 5 MB."),
+        : tipo.startsWith("video/")
+          ? t("O vídeo precisa ter até 16 MB.")
+          : t("A imagem precisa ter até 5 MB."),
       413,
       { requestId },
     );

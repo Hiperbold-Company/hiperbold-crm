@@ -24,6 +24,17 @@ const resposta = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('aba de resultados do roteamento', () => {
+  it('sem campos de custo na resposta (organização), a tela não mostra dólar', async () => {
+    const { custo_jev_cents: _j, custo_tradicional_cents: _t, custo_incompleto: _i, ...semCusto } = caso;
+    const { custo_total_cents: _c, custos_incompletos: _n, ...resumoSemCusto } = resposta.resumo;
+    void _j; void _t; void _i; void _c; void _n;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { ...resposta, casos: [semCusto], resumo: resumoSemCusto } }), { status: 200 })));
+    render(<RoteamentoResultados />);
+    await screen.findByTestId(`roteamento-${caso.id}`);
+    expect(document.body.textContent).not.toMatch(/US\$|\$\s?\d/);
+    expect(screen.queryByText('Custo conhecido')).toBeNull();
+  });
+
   it('Jev independente aparece sem concordância inventada e com contexto/custo', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: resposta }), { status: 200 })));
     render(<RoteamentoResultados />);

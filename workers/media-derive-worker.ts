@@ -10,6 +10,7 @@ import type pg from "pg";
 import { extractPdfText } from "@/lib/ai/rag/extractors/pdf";
 import { provedorDaChamada } from "@/lib/ai/log-invocation";
 import { visaoEmVigor } from "@/lib/ai/pontos/capacidade-em-vigor";
+import { marcaDeVisaoDe } from "@/lib/ai/pontos/visao-da-organizacao";
 import { modeloPermitidoNaChave } from "@/lib/ai/modelos-da-instalacao-leitura";
 import { idNaRotaDaInstalacao } from "@/lib/ai/modelos-da-instalacao";
 import { PONTO_TRANSCRICAO_DE_AUDIO, PONTO_VISAO_DE_IMAGEM } from "@/lib/ai/pontos/registro";
@@ -22,7 +23,6 @@ import {
 import { normalizarChaveDeOrcamento } from "@/lib/agent-engine/edge/llm/orcamento";
 import { chaveDeOrcamentoDaInstalacao } from "@/lib/instalacao/comportamento";
 import {
-  LlmNotConfiguredError,
   resolveOrgLlmConfig,
   type LlmEdgeConfig,
   type OrgLlmConfig,
@@ -52,12 +52,25 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { codigoParaOrganizacao } from "@/lib/automation/destino-recusado";
 import { motivoDaRecusaDeDestino } from "@/lib/automation/destinos-internos-autorizados";
 import { DETALHE_TECNICO } from "@/lib/event-log/aviso-de-evento-morto";
+import { DETALHE_CREDENCIAL_AUSENTE, erroDeConfiguracao } from "@/lib/event-log/erro-de-configuracao";
 import { MENSAGEM_REDIGIDA } from "@/lib/lgpd/cascata";
 import { lerPessoalDaConversa } from "@/lib/contacts/contato-pessoal";
 import { avaliarPedidosFalados } from "@/workers/media-derive-worker.pedidos";
 
 export const MEDIA_DERIVE_CONSUMER_KEY = "media_derive_v1";
 const DRAIN_MAX_ATTEMPTS = 5; // espelho de lib/event-log/drain.ts
+
+/**
+ * O texto do desfecho terminal por falta de credencial (#5862).
+ *
+ * Exportado para o teste medir exatamente o que a Central recebe.
+ */
+export const MOTIVO_SEM_CREDENCIAL =
+  "a organização não tem credencial de IA ativa e válida, e sem ela não há como ler o arquivo — repetir a leitura não muda o resultado";
+export const CONSEQUENCIA_SEM_CREDENCIAL =
+  "A resposta desta conversa não espera mais pela leitura, e este arquivo não é lido depois: configurada a credencial, a próxima já sai com a leitura.";
+export const ORIENTACAO_SEM_CREDENCIAL =
+  "Para resolver, cadastre uma chave ativa e validada em Agente de IA → Provedores, ou aponte o modelo padrão da organização para um provedor que tenha chave.";
 
 // Lista compartilhada com o drain do turno — ver lib/messaging/media/derivable.ts.
 
@@ -134,6 +147,12 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
 
   const msg = data as MessageRow | null;
   if (!msg) return { consumer_key, status: "skipped", detail: "no media" };
+
+  // O aviso da Central diz "o cliente enviou" e "o agente responde avisando":
+  // nenhuma das duas vale para a mídia que NÓS enviamos (áudio da equipe, #5585).
+  // A falha dela fica no status da linha; a do cliente segue abrindo o aviso.
+  const avisar: typeof avisarMidiaNaoLida =
+    msg.direction === "outbound" ? async () => {} : avisarMidiaNaoLida;
 
   // Desistir DE PROPÓSITO grava `skipped` (terminal em DERIVACAO_TERMINADA).
   // Sem a marca, a linha ficava com status null para sempre e o drain do turno,
@@ -238,6 +257,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
   // O vídeo segue o mesmo interruptor para a FALA: com ele desligado, os
   // quadros são lidos normalmente e a faixa de som não é transcrita.
   let transcreverFala = true;
+  let falhaPassageiraDaTranscricao = false;
   if (msg.type === "audio" || msg.type === "video") {
     const { data: org, error: erroDaOrg } = await admin
       .from("organizations")
@@ -326,6 +346,48 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       requestId: row.id,
     });
     return null;
+  };
+
+  /**
+   * ─── FALTA DE CREDENCIAL ENCERRA A DERIVAÇÃO, NA PRIMEIRA (#5862) ────────
+   *
+   * Antes: o erro subia, o handler devolvia `error`, o dreno reagendava em 2^n
+   * minutos e só na QUINTA tentativa este worker gravava `failed` e avisava.
+   * Nesse intervalo `media_derived_status` ficava nulo, a régua do turno o
+   * contava como pendente e TODA resposta com foto da organização esperava o
+   * teto de 120s. Medido em produção (CRM 1.140.0): 2min16s a 2min30s por foto,
+   * contra 20s de texto e áudio, sem nenhum item na Central.
+   *
+   * `failed` é terminal em `DERIVACAO_TERMINADA`: o turno para de esperar já na
+   * primeira passada. O aviso vai junto, com o motivo e o lugar de consertar —
+   * é ele que faltava enquanto o operador via só um agente lento.
+   *
+   * O trade-off é declarado de propósito: esta mídia NÃO é refeita sozinha
+   * quando a credencial aparecer (o evento não fica em `pending` esperando). O
+   * aviso diz isso a quem opera, e a próxima foto já sai com leitura.
+   */
+  const encerrarSemCredencial = async (causa: unknown): Promise<HandlerResult> => {
+    logger.warn("[media-derive] org sem credencial LLM utilizavel: derivacao encerrada na primeira tentativa", {
+      organization_id: row.organization_id,
+      media_type: msg.type,
+      error: causa instanceof Error ? causa.message : String(causa),
+    });
+    try {
+      const { error } = await markFailed(MOTIVO_SEM_CREDENCIAL);
+      if (error) return { consumer_key, status: "error", detail: "failed_status_update_failed" };
+    } catch {
+      // Sem a marca não há desfecho terminal: o dreno tenta de novo, como antes.
+      return { consumer_key, status: "error", detail: "failed_status_update_failed" };
+    }
+    await avisarMidiaNaoLida(
+      msg.organization_id,
+      rotuloDoTipo,
+      MOTIVO_SEM_CREDENCIAL,
+      CONSEQUENCIA_SEM_CREDENCIAL,
+      undefined,
+      ORIENTACAO_SEM_CREDENCIAL,
+    );
+    return { consumer_key, status: "skipped", detail: DETALHE_CREDENCIAL_AUSENTE };
   };
 
   try {
@@ -421,12 +483,38 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     if (!llm) {
       try {
         llm = await resolveOrgLlmConfig(derivePool(), llmCfg, row.organization_id);
+        // ⚠️ O ENDEREÇO DA CREDENCIAL DA ORGANIZAÇÃO TAMBÉM VAI PARA A
+        // DERIVAÇÃO (#5523, item 3 do mantenedor). Antes, `baseUrlDaVisao` só
+        // era preenchida pelo binding de `visao_de_imagem`: uma empresa em
+        // provedor personalizado, com o endpoint na PRÓPRIA credencial e sem
+        // binding de visão, mandava a imagem para o endpoint DEFAULT do
+        // provedor — o factory caía no endereço genérico e a leitura falhava
+        // num gateway que estava correto. `resolveOrgLlmConfig` já devolve a
+        // `base_url` da credencial `custom` (`OrgLlmConfig.baseUrl`); só
+        // faltava entregá-la a quem monta a chamada.
+        baseUrlDaVisao = llm.baseUrl;
       } catch (err) {
-        // Só a FALTA de credencial deixa áudio e vídeo seguirem com `llm`
-        // nulo: o serviço de transcrição da instalação (degrau 1) não precisa
-        // de chave de IA. Erro passageiro (banco fora, org inexistente) sobe e
-        // vira nova tentativa, como antes.
-        if (!(err instanceof LlmNotConfiguredError) || (msg.type !== "audio" && msg.type !== "video")) {
+        // ─── SEM CREDENCIAL: A ESCADA DE TRANSCRIÇÃO OU O FIM (#5862) ──────
+        //
+        // Áudio e vídeo seguem com `llm` nulo: o serviço de transcrição da
+        // instalação (degrau 1) não precisa de chave de IA, e a escada de
+        // `lib/messaging/media/escada-de-transcricao.ts` decide o degrau. Esse
+        // caminho é o de HOJE e não muda.
+        //
+        // Imagem e documento não têm escada nenhuma atrás: sem credencial não
+        // existe quem descreva a foto. Deixar o erro subir custava 5 tentativas
+        // com espera de 2^n minutos, `media_derived_status` nulo segurando o
+        // turno até o teto e nenhum aviso na Central — o defeito do #5862.
+        // Agora encerra aqui, na PRIMEIRA passada, com `failed` + aviso.
+        //
+        // Erro que NÃO é falta de credencial (banco fora, org inexistente)
+        // continua subindo e virando nova tentativa, como antes.
+        const semCredencial = erroDeConfiguracao(err);
+        const temEscadaDeTranscricao = msg.type === "audio" || msg.type === "video";
+        if (semCredencial && !temEscadaDeTranscricao) {
+          return encerrarSemCredencial(err);
+        }
+        if (!semCredencial) {
           throw err;
         }
         logger.warn("[media-derive] org sem credencial LLM utilizavel, mas midia e audio/video; prosseguindo para escada de transcricao", {
@@ -525,12 +613,16 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     // vídeo precisam de quem ouça, e uma leitura de foto não pode custar uma
     // resolução de credencial que ninguém pediu (o teste #1591 aperta exatamente
     // isso: o binding de visão resolve, e mais nada).
-    const decisao: DecisaoDeTranscricao = await decidirTranscricao({
+    const decisaoBruta: DecisaoDeTranscricao = await decidirTranscricao({
       conversa:
         precisaTranscricao && conversa
           ? { provider: conversa.provider, apiKey: conversa.apiKey, modelId: conversa.defaultModel }
           : null,
       chaveOpenai,
+      // Degrau 2b: só a OPENAI_API_KEY da instalação cede a vez à OpenRouter da
+      // instalação; a credencial OpenAI da organização segue no degrau 2.
+      chaveOpenaiEhDaInstalacao: () => origemDaChaveOpenai === "chave_da_instalacao",
+      openrouterDaInstalacao: async () => (process.env.OPENROUTER_API_KEY ?? "").trim() || null,
       // Degrau 0: o Scribe que a organização escolheu no painel. Binding
       // apontando para ElevenLabs sem chave utilizável NÃO derruba a derivação —
       // a escada segue para o degrau seguinte e o log diz por quê, a mesma
@@ -555,6 +647,19 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
         }
       },
     });
+    // Observa o serviço de transcrição: se ele já falhou por causa passageira
+    // (rede, 5xx, tempo), a falta de credencial que aparecer depois NÃO é a
+    // causa do desfecho — é só o degrau seguinte da escada, e a falha original
+    // pode passar na próxima tentativa. Nesse caso o erro vira nova tentativa,
+    // nunca `failed` permanente.
+    const decisao: DecisaoDeTranscricao = decisaoBruta.transcriber
+      ? {
+          ...decisaoBruta,
+          transcriber: observarFalhaPassageira(decisaoBruta.transcriber, () => {
+            falhaPassageiraDaTranscricao = true;
+          }),
+        }
+      : decisaoBruta;
     logger.info("[media-derive] transcrição resolvida", {
       organization_id: row.organization_id,
       origem: decisao.origem,
@@ -569,7 +674,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     // é terminal e com causa: `failed` + motivo, que é o item 2 da #2171.
     if (msg.type === "audio" && !decisao.transcriber) {
       await markFailed(decisao.motivo);
-      await avisarMidiaNaoLida(
+      await avisar(
         msg.organization_id,
         rotuloDoTipo,
         decisao.motivo,
@@ -625,6 +730,8 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     const origemDaChaveDaTranscricao: OrigemDaChaveLlm | null =
       decisao.origem === "servico_da_instalacao"
         ? "chave_da_instalacao" // TRANSCRIPTION_API_KEY é do .env da instalação (D-057)
+        : decisao.origem === "openrouter_da_instalacao"
+          ? "chave_da_instalacao" // OPENROUTER_API_KEY da instalação: desconta da carteira por minuto
         : decisao.origem === "padrao_openai_compativel"
           ? (origemDaChaveOpenai as OrigemDaChaveLlm | null)
           : decisao.origem === "elevenlabs_escolhido"
@@ -642,6 +749,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       origemDoModelo,
       origemDaChaveDaTranscricao,
       transcreverFala,
+      avisar,
     );
 
     const text = await deriveMediaText(msg.type, buffer, msg.media_mime ?? "application/octet-stream", deps);
@@ -656,7 +764,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       const motivo =
         `o modelo devolveu a transcrição do áudio vazia (${decisao.origem}: ${decisao.motivo})`;
       await markFailed(motivo);
-      await avisarMidiaNaoLida(
+      await avisar(
         msg.organization_id,
         rotuloDoTipo,
         motivo,
@@ -712,6 +820,18 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
     }
     return { consumer_key, status: "ok" };
   } catch (err) {
+    // ─── A MESMA CREDENCIAL TAMBÉM PODE FALTAR MAIS ADIANTE (#5862) ─────────
+    //
+    // O binding de visão e o degrau de transcrição resolvem credencial por
+    // conta própria, e o provedor pode ser resolvido DENTRO de
+    // `deriveMediaText`. Quando a falta de credencial aparece por esses
+    // caminhos ela chega aqui como exceção, e até hoje custava as cinco
+    // tentativas da escada de 2^n mesmo sendo o mesmo desfecho imutável. A
+    // classificação é a mesma (`erroDeConfiguracao`), o desfecho é o mesmo da
+    // resolução do topo: `failed` + aviso na PRIMEIRA tentativa.
+    if (erroDeConfiguracao(err) && !falhaPassageiraDaTranscricao) {
+      return encerrarSemCredencial(err);
+    }
     if (err instanceof TranscriptionTooLargeError) {
       const motivo = "o áudio excede o limite de 25 MB da transcrição pela OpenRouter e não foi enviado ao serviço";
       try {
@@ -720,7 +840,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       } catch {
         return { consumer_key, status: "error", detail: "failed_status_update_failed" };
       }
-      await avisarMidiaNaoLida(
+      await avisar(
         msg.organization_id, rotuloDoTipo, motivo,
         "Envie um áudio menor, de até 25 MB, para que o conteúdo possa ser transcrito.",
       );
@@ -765,7 +885,7 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
       // "chave errada" de "modelo que sua conta não assina" — duas ações
       // diferentes para quem opera. Mas entra no FIM, como detalhe técnico:
       // é inglês de API, e quem lê a Central não programa.
-      await avisarMidiaNaoLida(
+      await avisar(
         msg.organization_id,
         rotuloDoTipo,
         "a leitura deu erro em todas as tentativas, ao abrir o arquivo ou ao chamar o provedor de IA",
@@ -819,7 +939,18 @@ async function lerBindingDoPonto(
 }
 
 function buildDeriveDeps(
-  llm: Pick<OrgLlmConfig, "provider" | "apiKey" | "defaultModel" | "orcamento" | "orcamentoIndisponivelPorque" | "origemDaChave"> | null,
+  llm: Pick<
+    OrgLlmConfig,
+    | "provider"
+    | "apiKey"
+    | "defaultModel"
+    | "orcamento"
+    | "orcamentoIndisponivelPorque"
+    | "origemDaChave"
+    // A marca de visão da ORGANIZAÇÃO (#5523) desce até a derivação por aqui: é
+    // ela que responde por `custom`, e o worker não tem outra fonte.
+    | "visionModels"
+  > | null,
   decisao: DecisaoDeTranscricao,
   orgId: string,
   admin: ReturnType<typeof createAdminClient>,
@@ -835,6 +966,7 @@ function buildDeriveDeps(
   // Interruptor "Transcrever áudios" da empresa: desligado, o vídeo não
   // transcreve a fala (só lê os quadros).
   transcreverFala = true,
+  avisar: typeof avisarMidiaNaoLida = avisarMidiaNaoLida,
 ): DeriveDeps {
   const registry = createDefaultRegistry();
   // Thunk, não consulta: nada vai ao banco até a visão ser de fato perguntada,
@@ -895,7 +1027,7 @@ function buildDeriveDeps(
       return false;
     } catch (err) {
       if (!(err instanceof LlmBudgetExceededError)) throw err;
-      await avisarMidiaNaoLida(
+      await avisar(
         orgId,
         d.tipo,
         `o limite de segurança de IA desta empresa foi atingido, então ${d.oQueNaoSaiu} ao provedor`,
@@ -916,10 +1048,19 @@ function buildDeriveDeps(
     // a pergunta ia direto ao registro, que num roteador responde pelo prefixo
     // do fabricante: `openai/gpt-3.5-turbo` era dado como capaz de ver, a
     // chamada de visão saía e o aviso ao operador nunca abria.
+    // A MARCA DA ORGANIZAÇÃO (#5523): no provedor de endpoint próprio a
+    // resposta não está no catálogo da instalação — cada empresa aponta o
+    // próprio gateway, e a marca mora em `settings.llm.vision_models`. Ela já
+    // vem no config resolvido, sem query nova. Lista vazia = "não sei": o
+    // aviso abaixo não pode afirmar "não enxerga" o que ninguém declarou.
+    // `?? []`: config montada à mão (testes, chamador antigo) não traz o campo.
+    const marcasDaVisao = llm.visionModels ?? {};
+    const modeloDaChamada = llm.defaultModel ?? "";
     const visao = await visaoEmVigor({
       provider: llm.provider,
-      modelId: llm.defaultModel ?? "",
+      modelId: modeloDaChamada,
       catalogo,
+      marcaDaOrganizacao: async () => marcaDeVisaoDe(marcasDaVisao, modeloDaChamada),
     });
     const visionCapable = visao.enxerga;
     // ─── Falha VISÍVEL, não string vazia ────────────────────────────────────
@@ -939,11 +1080,17 @@ function buildDeriveDeps(
       // `{image:false}` por conservadorismo — afirmar ao operador que ele "não
       // enxerga imagens" seria gravar uma alegação que ninguém verificou (e
       // era o que acontecia com todo modelo da OpenRouter).
+      const modelo = llm.defaultModel ?? "configurado";
       const motivo = visao.sabemos
-        ? `o modelo ${llm.defaultModel ?? "configurado"} não enxerga imagens`
-        : `não sei se o modelo ${llm.defaultModel ?? "configurado"} enxerga imagens, ` +
-          `então não arrisquei enviar a foto — escolha um modelo do catálogo em Agente de IA → Provedores`;
-      await avisarMidiaNaoLida(orgId, "imagem", motivo);
+        ? `o modelo ${modelo} não enxerga imagens`
+        : llm.provider === "custom"
+          ? // No gateway próprio não existe "modelo do catálogo" para escolher: a
+            // capacidade é a marca da organização (#5523).
+            `não sei se o modelo ${modelo} enxerga imagens no provedor personalizado, ` +
+            `então não arrisquei enviar a foto — fale com o suporte ou com o administrador da plataforma para confirmar se esse modelo lê imagens`
+          : `não sei se o modelo ${modelo} enxerga imagens, ` +
+            `então não arrisquei enviar a foto — escolha um modelo do catálogo em Agente de IA → Provedores`;
+      await avisar(orgId, "imagem", motivo);
       return MARCADOR_NAO_LIDA;
     }
     // O endereço é escolhido por quem administra a instalação (o campo de
@@ -956,7 +1103,7 @@ function buildDeriveDeps(
     // ANTES da checagem de destino, porque aqui nem o endereço mais público do
     // mundo torna a saída aceitável — o que está errado é de quem é a chave.
     if (baseUrlDaVisao && chaveEhDaInstalacao) {
-      await avisarMidiaNaoLida(
+      await avisar(
         orgId,
         "imagem",
         "o endereço de IA configurado para esta empresa só é usado com a credencial dela: cadastre a chave da empresa em Agente de IA e Provedores, ou tire o endereço próprio para voltar ao provedor padrão da instalação",
@@ -966,7 +1113,7 @@ function buildDeriveDeps(
     if (baseUrlDaVisao) {
       const recusa = await motivoDaRecusaDeDestino(baseUrlDaVisao, "organizacao");
       if (recusa) {
-        await avisarMidiaNaoLida(
+        await avisar(
           orgId,
           "imagem",
           "o endereço configurado para a visão não foi aceito como destino, então não enviei a imagem nem a chave para lá — confira o endereço do provedor em Agente de IA e Provedores; endereço escolhido pela empresa não pode apontar para a rede interna do servidor",
@@ -981,7 +1128,7 @@ function buildDeriveDeps(
     }
     const factory = registry[llm.provider];
     if (!factory) {
-      await avisarMidiaNaoLida(orgId, "imagem", `o provedor ${llm.provider} não está disponível nesta instalação`);
+      await avisar(orgId, "imagem", `o provedor ${llm.provider} não está disponível nesta instalação`);
       return MARCADOR_NAO_LIDA;
     }
     // ─── O PAR ANTES DE ENVIAR A FOTO ──────────────────────────────────────
@@ -1002,7 +1149,7 @@ function buildDeriveDeps(
         origem_da_configuracao: origemDoModelo,
         motivo: parDaVisao.motivo,
       });
-      await avisarMidiaNaoLida(orgId, "imagem", parDaVisao.motivo);
+      await avisar(orgId, "imagem", parDaVisao.motivo);
       return MARCADOR_NAO_LIDA;
     }
     const modelo = llm.defaultModel ?? "";
@@ -1093,7 +1240,7 @@ function buildDeriveDeps(
       // como se ele não existisse. O aviso é o que dá ao operador a chance
       // de cadastrar a chave — sem ele, o sintoma é indistinguível de "o
       // agente é ruim".
-      await avisarMidiaNaoLida(orgId, "áudio", "falta uma chave da OpenAI para transcrever");
+      await avisar(orgId, "áudio", "falta uma chave da OpenAI para transcrever");
       return MARCADOR_NAO_LIDA;
     },
   };
@@ -1109,7 +1256,7 @@ function buildDeriveDeps(
         ? await motivoDaRecusaDeDestino(enderecoDoServico, "instalacao")
         : null;
       if (recusa) {
-        await avisarMidiaNaoLida(
+        await avisar(
           orgId,
           "áudio",
           "o endereço configurado para a transcrição não foi aceito como destino, então não enviei o áudio nem a chave para lá — confira TRANSCRIPTION_BASE_URL; se o serviço roda na rede interna, quem administra a instalação libera o endereço em Administração › Destinos internos",
@@ -1174,13 +1321,43 @@ function buildDeriveDeps(
       return servico.transcribe(audio, mime);
     },
   });
+  // Degrau 2b: a reserva (whisper-1 com a OPENAI_API_KEY da instalação) só
+  // entra quando a OpenRouter LANÇA — transcrição vazia é resposta, não falha
+  // (o whisper alucina em áudio sem fala). Cada lado grava a própria linha em
+  // `llm_calls`: a falha da OpenRouter e o sucesso do whisper, com o modelo e o
+  // custo de quem respondeu.
+  const reserva = decisao.reserva;
+  const comReserva = (principal: TranscriptionProvider): TranscriptionProvider => {
+    if (!reserva) return principal;
+    const daReserva = comCustoRegistrado(reserva.transcriber, {
+      admin,
+      orgId,
+      provider: reserva.anuncio.provider,
+      model: reserva.anuncio.modelId ?? "desconhecido",
+      origem: reserva.origem,
+      origemDaChave: "chave_da_instalacao",
+    });
+    return {
+      transcribe: async (audio, mime) => {
+        try {
+          return await principal.transcribe(audio, mime);
+        } catch (err) {
+          logger.warn("[media-derive] a OpenRouter falhou ao transcrever; usando a reserva (whisper-1)", {
+            organization_id: orgId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          return daReserva.transcribe(audio, mime);
+        }
+      },
+    };
+  };
   const transcriber: DeriveDeps["transcriber"] = !decisao.transcriber
     ? semTranscricao
     : decisao.origem === "servico_da_instalacao"
       ? transcriberDeServico(comCusto(decisao.transcriber))
       : decisao.origem === "modelo_da_organizacao"
         ? transcriberDoModelo(comCusto(decisao.transcriber))
-        : comCusto(decisao.transcriber);
+        : comReserva(comCusto(decisao.transcriber));
   return {
     transcriber,
     describeImage,
@@ -1188,6 +1365,34 @@ function buildDeriveDeps(
     // Onda 3.1: vídeo → ffmpeg (áudio+frames) reusando transcrição e visão da org.
     deriveVideo: (buffer) =>
       deriveVideoText(buffer, { transcriber: transcreverFala ? transcriber : null, describeImage }),
+  };
+}
+
+/**
+ * Embrulha o transcriber para avisar quando ele falha por causa que não é
+ * falta de credencial. Não muda o resultado nem o erro: só observa.
+ */
+export function observarFalhaPassageira(
+  servico: TranscriptionProvider,
+  aoFalhar: () => void,
+): TranscriptionProvider {
+  const observar = async <T>(chamada: () => Promise<T>): Promise<T> => {
+    try {
+      return await chamada();
+    } catch (err) {
+      if (!erroDeConfiguracao(err)) aoFalhar();
+      throw err;
+    }
+  };
+  return {
+    ...servico,
+    transcribe: (audio, mime) => observar(() => servico.transcribe(audio, mime)),
+    ...(servico.transcribeMedindo
+      ? {
+          transcribeMedindo: (audio: Buffer, mime: string) =>
+            observar(() => servico.transcribeMedindo!(audio, mime)),
+        }
+      : {}),
   };
 }
 

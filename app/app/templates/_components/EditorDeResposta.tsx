@@ -313,7 +313,7 @@ export function EditorDeResposta({
           <input
             id="rd-rr-anexo"
             type="file"
-            accept="image/jpeg,image/png,.ogg,.opus,.mp3,.aac,.amr,.wav"
+            accept="image/jpeg,image/png,video/mp4,.ogg,.opus,.mp3,.aac,.amr,.wav"
             multiple
             className="sr-only"
             onChange={(e) => {
@@ -323,10 +323,10 @@ export function EditorDeResposta({
           />
           <label htmlFor="rd-rr-anexo" data-rd-respostas="anexar">
             <Paperclip size={20} aria-hidden />
-            {t("Anexar imagem ou áudio")}
+            {t("Anexar imagem, vídeo ou áudio")}
           </label>
           <span data-rd-respostas="dica">
-            {t("JPG ou PNG, até 5 MB por imagem. A imagem vai junto com o texto.")}
+            {t("JPG/PNG até 5 MB por imagem ou um vídeo MP4 de até 16 MB. A mídia vai junto com o texto.")}
           </span>
           {f.estourou && (
             <span data-rd-respostas="erro">{t("Cada resposta rápida tem no máximo 5 mídias.")}</span>

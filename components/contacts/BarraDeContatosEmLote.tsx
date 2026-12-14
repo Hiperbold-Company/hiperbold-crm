@@ -30,7 +30,7 @@ import {
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useT } from "@/hooks/i18n/useT";
 import { useMarcaDoRedesign } from "@/components/contacts/useMarcaDoRedesign";
-import { Check, DownloadSimple, PencilSimple, Tag, Trash, Users, X } from "@/lib/ui/icons";
+import { AddressBook, Check, DownloadSimple, PencilSimple, Tag, Trash, Users, X } from "@/lib/ui/icons";
 import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 
 interface Props {
@@ -51,6 +51,11 @@ interface Props {
    */
   onMudarResponsavel?: (donoUserId: string) => void;
   onPreencherCampo?: (chave: string, valor: string) => void;
+  /**
+   * Ausente = o item "Salvar na agenda do celular" não aparece (#5011). A rota
+   * é `agent+`, o mesmo piso da barra; a tela decide se o usuário pode.
+   */
+  onSalvarNaAgenda?: () => void;
   onLimpar: () => void;
   /** Excluir e Exportar CSV moram na MESMA barra (uma só por seleção). */
   podeExcluir?: boolean;
@@ -73,6 +78,11 @@ interface Props {
  * por NEGÓCIO, a segunda só é gravada pelo motor de atendimento — e a barra
  * não promete o que a API não entrega.
  *
+ * "Salvar na agenda do celular" (#5011) entrou depois, e pela mesma régua: tem
+ * porta própria (`POST /api/v1/contacts/para-a-agenda-do-celular`) e rota por
+ * contato na ficha. O arquivo sai com o nome do CRM, e o celular oferece
+ * salvar na agenda ao abri-lo.
+ *
  * A organização NÃO passa por aqui: a rota de lote lê a org da sessão. Esta
  * barra só escolhe a ação e os ids já marcados.
  */
@@ -83,6 +93,7 @@ export function BarraDeContatosEmLote({
   onRemoverEtiqueta,
   onMudarResponsavel,
   onPreencherCampo,
+  onSalvarNaAgenda,
   onLimpar,
   podeExcluir = false,
   podeExportar = false,
@@ -208,6 +219,12 @@ export function BarraDeContatosEmLote({
             <PencilSimple size={14} className="mr-2" aria-hidden />
             {t("Preencher campo personalizado")}
           </DropdownMenuItem>
+          {onSalvarNaAgenda && (
+            <DropdownMenuItem onSelect={onSalvarNaAgenda} data-testid="lote-salvar-na-agenda">
+              <AddressBook size={14} className="mr-2" aria-hidden />
+              {t("Salvar na agenda do celular")}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       )}

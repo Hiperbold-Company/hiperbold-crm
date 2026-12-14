@@ -6,6 +6,7 @@ import { createClient } from "@supabase/supabase-js";
 import { test, expect, type Page } from "./helpers/test";
 import { credenciaisSupabaseDeTeste } from "../../scripts/lib/env-de-teste";
 import { MedidorDeHops } from "./helpers/medir-hops";
+import { abrirAbaDoPainel } from "./helpers/painel-do-contato";
 
 const credentials = credenciaisSupabaseDeTeste();
 const db = createClient(credentials.url, credentials.serviceRole, {
@@ -191,6 +192,16 @@ test("fechar canal preserva demanda, desfecho explícito e nova entrada volta à
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
     await page.waitForURL(/\/app(?:\/|$)/);
     await abrirConversa(page, conversation);
+    // DoD 12 para a issue #908: o rótulo do botão que CRIA o lead provado pela
+    // tela, não só em jsdom. O painel é `flex flex-wrap` e o rótulo ficou mais
+    // longo — se ele quebrar a fileira ou sumir, é aqui que aparece. Cabe nesta
+    // spec, e não numa nova, porque o painel já está montado neste ponto: spec
+    // nova custaria mais um login e mais um seed ao relógio do CI.
+    await expect(page.getByRole("button", { name: "Novo negócio", exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
+    // Demandas e memória moram na aba Negócio do painel (o painel abre em Resumo).
+    await abrirAbaDoPainel(page, "negocio");
     const panel = page.getByTestId("inbox-demandas");
     // O painel carrega demandas e memória por requisição própria depois de a
     // conversa abrir; com o runner do CI sob carga, os 5 s padrão da asserção
@@ -200,12 +211,6 @@ test("fechar canal preserva demanda, desfecho explícito e nova entrada volta à
     await expect(page.getByTestId("inbox-memoria")).toContainText("Preferência de horário", {
       timeout: 20_000,
     });
-    // DoD 12 para a issue #908: o rótulo do botão que CRIA o lead provado pela
-    // tela, não só em jsdom. O painel é `flex flex-wrap` e o rótulo ficou mais
-    // longo — se ele quebrar a fileira ou sumir, é aqui que aparece. Cabe nesta
-    // spec, e não numa nova, porque o painel já está montado neste ponto: spec
-    // nova custaria mais um login e mais um seed ao relógio do CI.
-    await expect(page.getByRole("button", { name: "Novo negócio", exact: true })).toBeVisible();
     // Fechar não é mais `window.confirm()` (bloqueado em iframe, ignora o
     // tema) — é o `AlertDialog` da casa. O botão que abre e o que confirma
     // têm o MESMO rótulo "Fechar"; o segundo clique escopado ao
@@ -252,6 +257,7 @@ test("fechar canal preserva demanda, desfecho explícito e nova entrada volta à
     medidor.marcar("depois_da_asseracao_240");
     await page.goto("/app/inbox?filter=unassigned");
     await page.getByText("Voltei para novo atendimento", { exact: true }).first().click();
+    await abrirAbaDoPainel(page, "negocio");
     await expect(
       page.getByTestId("inbox-demandas").getByText("Demanda vigente neste canal"),
     ).toBeVisible(PRAZO_DA_RECARGA);

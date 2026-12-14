@@ -419,6 +419,11 @@ export const metaCloudAdapter: ChannelAdapter = {
           messaging_product: "whatsapp",
           recipient_type: "individual",
           to: envelope.to,
+          // Citação: a Cloud API desenha a resposta com `context.message_id`
+          // (o wamid da mensagem citada). Sem ela o envio sai solto, como antes.
+          ...(envelope.replyToExternalId
+            ? { context: { message_id: envelope.replyToExternalId } }
+            : {}),
           ...corpo,
         }),
       },

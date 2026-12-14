@@ -428,6 +428,19 @@ export function createPgAdminClient(pool: pg.Pool): TurnBridgeAdminClient {
       const body = rows[0]?.body;
       return typeof body === "string" ? body : null;
     },
+    async loadLastInboundIsMedia(orgId, contactId, conversationId, naoAntesDe) {
+      const params: unknown[] = [orgId, contactId, conversationId ?? null];
+      const desde = naoAntesDe ? "and sent_at >= $4" : "";
+      if (naoAntesDe) params.push(naoAntesDe);
+      const { rows } = await pool.query<{ type: string | null }>(
+        `select type from messages
+         where organization_id = $1 and contact_id = $2 and ($3::uuid is null or conversation_id=$3) and direction = 'inbound' and type <> 'reaction' ${desde}
+         order by sent_at desc limit 1`,
+        params,
+      );
+      const tipo = rows[0]?.type;
+      return typeof tipo === "string" && tipo !== "text";
+    },
     async loadEnrollmentEvents(enrollmentId, limite) {
       if (limite) {
         const { rows } = await pool.query(

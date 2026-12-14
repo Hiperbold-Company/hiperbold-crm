@@ -65,6 +65,7 @@ export const COLUNAS_DO_CONTATO_SEM_CPF = [
   "city",
   "state",
   "busca_sem_acento",
+  "avatar_source",
   "ai_opt_out",
   "contact_type",
   // `document_type` (migration 1020) fica FORA, como o par do CPF: o tipo do

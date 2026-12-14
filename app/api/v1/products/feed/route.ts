@@ -201,6 +201,8 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   // ─── O TEXTO do feed ──────────────────────────────────────────────────────
   let registros: Record<string, unknown>[];
+  /** O formato que o TEXTO tinha — lista inline não vem de feed nenhum. */
+  let formatoLido: FormatoDoFeed | undefined;
   if (corpo.itens) {
     registros = corpo.itens;
   } else {
@@ -218,6 +220,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       return fail("validation_failed", leitura.motivo, 422, { requestId, details: { feed: [leitura.motivo] } });
     }
     registros = leitura.registros;
+    formatoLido = leitura.formato;
   }
 
   // Recusa, nunca corte: o item cortado pareceria "saiu do feed" e seria desativado.
@@ -233,10 +236,14 @@ export async function POST(req: NextRequest): Promise<Response> {
     return fail("internal_error", t("Erro ao ler o catálogo."), 500, { requestId });
   }
 
+  const moeda = await moedaDaOrganizacao(supabase, orgId);
+
   const plano: PlanoDaRodada = planejarRodada(registros, {
     existentes: leitura.produtos,
     mapeamento: corpo.mapeamento,
     t,
+    formato: formatoLido,
+    moeda,
   });
   const resumo = resumoDoPlano(plano);
 
@@ -263,8 +270,6 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (plano.recusa) {
     return fail("validation_failed", plano.recusa, 422, { requestId, details: { feed: [plano.recusa] } });
   }
-
-  const moeda = await moedaDaOrganizacao(supabase, orgId);
 
   /**
    * O banco da aplicação. Cada método devolve `null` quando deu certo: o

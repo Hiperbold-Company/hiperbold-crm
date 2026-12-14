@@ -35,6 +35,8 @@ export type PecaDasAutomacoes =
   | "item"
   | "resumo"
   | "abas"
+  | "aba"
+  | "rastro"
   | "editor"
   | "barra-do-editor"
   | "voltar"

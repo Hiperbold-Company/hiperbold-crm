@@ -9,6 +9,7 @@ import {
   idsForaDoCatalogo,
   lerModelosDaInstalacao,
 } from "@/lib/ai/modelos-da-instalacao";
+import { idsSemFaixaDeCusto } from "@/lib/ai/faixa-de-custo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { escritaDeAdminOuRecusa } from "@/lib/auth/escritaDeAdminOuRecusa";
 import { MENSAGEM_DA_RECUSA_DE_ESCRITA } from "@/lib/auth/recusa-de-escrita-de-admin";
@@ -176,7 +177,13 @@ export async function salvarConfiguracaoDaInstalacao(
 
   // Lista de modelos da chave da instalação: avisa (sem recusar) o id que não está no catálogo.
   let avisoDosModelos: string | null = null;
+  let avisoSemFaixa: string | null = null;
   if (chave === CHAVE_MODELOS_DA_INSTALACAO) {
+    // Modelo sem faixa de custo roda, mas fica sem selo na tela de quem escolhe o modelo do agente.
+    const semFaixa = idsSemFaixaDeCusto(lerModelosDaInstalacao(limpo));
+    if (semFaixa.length > 0) {
+      avisoSemFaixa = `Estes modelos não têm faixa de custo e aparecem sem selo para quem escolhe o modelo: ${semFaixa.join(", ")}.`;
+    }
     try {
       const { data: catalogo } = await createAdminClient()
         .from("ai_models")
@@ -197,6 +204,7 @@ export async function salvarConfiguracaoDaInstalacao(
       ? ["O endereço mudou, então a senha de administrador guardada foi apagada. Digite-a de novo."]
       : []),
     ...(avisoDosModelos ? [avisoDosModelos] : []),
+    ...(avisoSemFaixa ? [avisoSemFaixa] : []),
   ];
   return {
     ok: true,

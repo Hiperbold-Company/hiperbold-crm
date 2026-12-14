@@ -60,8 +60,6 @@ function dados(extra: Parcial = {}): DadosDoJev {
     numeros: {
       dias: 7,
       decisoes: 0,
-      custo_cents: 0,
-      custo_incompleto: false,
       latencia_media_ms: null,
       reservas: 0,
       irritados: 0,
@@ -359,7 +357,7 @@ describe("CartaoDoJev — (5) ligado, decidindo", () => {
   const decidindo = () =>
     dados({
       config: { ligado: true, modo: "decide" },
-      numeros: { decisoes: 1200, custo_cents: 0.21, latencia_media_ms: 361, reservas: 2, irritados: 7 },
+      numeros: { decisoes: 1200, latencia_media_ms: 361, reservas: 2, irritados: 7 },
     });
 
   /** O valor que acompanha o rótulo na grade de números. */
@@ -470,7 +468,7 @@ describe("CartaoDoJev — (5) ligado, decidindo", () => {
   it("custo parcial ou ausente não aparece: o cartão não mostra dólar nem aviso de custo", () => {
     montar({
       ...decidindo(),
-      numeros: { ...decidindo().numeros, custo_cents: null, custo_incompleto: true },
+      numeros: { ...decidindo().numeros },
     });
     expect(screen.getByTestId("jev-numeros")).not.toHaveTextContent(/US\$/);
     expect(screen.queryByTestId("jev-custo-parcial")).toBeNull();

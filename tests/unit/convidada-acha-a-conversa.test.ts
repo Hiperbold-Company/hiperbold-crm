@@ -25,6 +25,8 @@ const C4 = "1a1a1a1a-0000-4000-8000-000000000004"; // de outra, parti e SAI
 type Linha = Record<string, unknown>;
 
 let tabelas: Record<string, Linha[]> = {};
+/** O que a rota mandou para `fn_inbox_contagens` (oficial #5856). */
+let chamadasDoRpc: Array<{ nome: string; args: Record<string, unknown> }> = [];
 
 /** Builder falso do supabase-js com `.is` e `.or` APLICANDO o filtro. */
 function consulta(nome: string, filtros: Array<(l: Linha) => boolean> = []) {
@@ -65,6 +67,18 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: CONVIDADA } }, error: null }) },
     from: (nome: string) => consulta(nome),
+    // Oficial #5856: o badge sai de `fn_inbox_contagens`. O dublê só REGISTRA o
+    // que a rota mandou — o que este arquivo mede é a rota achar o convite de pé
+    // e entregá-lo em `p_participadas`. Que `mine` conta assigned OU participada
+    // é medido em Postgres por `tests/invariants/contagens-em-uma-passada.test.ts`
+    // ("convite de pé").
+    rpc: async (nome: string, args: Record<string, unknown>) => {
+      chamadasDoRpc.push({ nome, args });
+      return {
+        data: { fila: 0, automatico: 0, mine: 0, all: 0, closed: 0, archived: 0 },
+        error: null,
+      };
+    },
   }),
 }));
 vi.mock("@/lib/auth/server", () => ({ loadAuthUser: async () => ({ id: CONVIDADA }) }));
@@ -95,6 +109,7 @@ const conversa = (id: string, dono: string): Linha => ({
 });
 
 beforeEach(() => {
+  chamadasDoRpc = [];
   tabelas = {
     conversations: [
       conversa(C1, DONA),
@@ -110,22 +125,23 @@ beforeEach(() => {
 });
 
 describe("a aba Minhas da CONVIDADA (participação conta, saída não)", () => {
-  it("acha a conversa participada e a própria; não a dos outros nem a de onde saí", async () => {
-    const { mine } = await contagens("assigned_to=me");
-    // C2 (minha) + C3 (participo). C1 (de outra, sem convite) e C4 (saí) ficam fora.
-    expect(mine, "Minhas precisa espelhar o que a lista mostra").toBe(2);
+  it("o convite ATIVO vai para a contagem; o de onde saí não", async () => {
+    await contagens("assigned_to=me");
+    expect(chamadasDoRpc).toHaveLength(1);
+    expect(chamadasDoRpc[0]!.args).toMatchObject({ p_usuario: CONVIDADA, p_participadas: [C3] });
   });
 
-  it("sem participação ativa, Minhas volta a ser só as assigned", async () => {
+  it("sem participação ativa, a contagem vai sem participadas", async () => {
     tabelas.conversation_participants = [];
-    const { mine } = await contagens("assigned_to=me");
-    expect(mine, "sem participações o caminho é o antigo (.eq)").toBe(1);
+    await contagens("assigned_to=me");
+    expect(chamadasDoRpc[0]!.args).toMatchObject({ p_participadas: [] });
   });
 
   it("a busca de participações NÃO derruba o badge quando a tabela não existe", async () => {
-    // `42P01`/erro de schema: o caminho novo cai no antigo, nunca em 500.
+    // `42P01`/erro de schema: cai em "sem participações", nunca em 500.
     delete tabelas.conversation_participants;
-    const { mine } = await contagens("assigned_to=me");
-    expect(mine).toBe(1);
+    const corpo = await contagens("assigned_to=me");
+    expect(corpo.mine).toBe(0);
+    expect(chamadasDoRpc[0]!.args).toMatchObject({ p_participadas: [] });
   });
 });

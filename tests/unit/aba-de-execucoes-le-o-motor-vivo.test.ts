@@ -70,7 +70,9 @@ describe("aba de Execuções — llm_calls traduzido para a tela", () => {
     expect(linha["tokens_in"]).toBe(22270);
     expect(linha["tokens_out"]).toBe(115);
     expect(linha["latency_ms"]).toBe(14354);
-    expect(linha["cost_cents"]).toBe(1.5);
+    // O dólar não sai para a organização (migration 1250): só o administrador
+    // da plataforma vê custo. Mesmo com `cost_cents` na linha, a tela não o recebe.
+    expect(linha).not.toHaveProperty("cost_cents");
     // A tabela ordena e rotula por `started_at`; `llm_calls` só tem `created_at`.
     expect(linha["started_at"]).toBe("2026-08-30T16:58:38.199Z");
   });

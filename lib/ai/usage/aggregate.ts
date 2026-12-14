@@ -39,7 +39,8 @@ export type UsoDeIaDoBanco = z.infer<typeof usoDeIaSchema>;
 export interface UsagePayload {
   range: { from: string; to: string };
   totals: {
-    cost_cents: number;
+    /** Só para o dono da plataforma (`lib/ai/custo-visivel.ts`): `semCustoDoUso` tira para a organização. */
+    cost_cents?: number;
     total_tokens: number;
     /** Chamadas ao modelo — NÃO atendimentos: um turno do agente faz várias. */
     invocations: number;
@@ -49,14 +50,14 @@ export interface UsagePayload {
     cache_hit_rate: number;
     agent_turns: number;
     /** null quando não houve turno: zero seria um custo inventado. */
-    avg_cost_per_turn_cents: number | null;
+    avg_cost_per_turn_cents?: number | null;
     /** Latência de UMA chamada ao modelo, não do atendimento inteiro. */
     p50_latency_ms: number;
     p95_latency_ms: number;
     handoff_rate: number;
   };
   series: {
-    cost_cents: Array<{ day: string; value: number }>;
+    cost_cents?: Array<{ day: string; value: number }>;
     total_tokens: Array<{ day: string; value: number }>;
     p50_latency_ms: Array<{ day: string; value: number }>;
     p95_latency_ms: Array<{ day: string; value: number }>;
@@ -129,4 +130,14 @@ export function montarPayloadDeUso(
     },
     by_kind: Object.fromEntries(uso.purposes.map((p) => [p.purpose, p.chamadas])),
   };
+}
+
+/** O uso sem dólar nenhum, para a organização (`lib/ai/custo-visivel.ts`, auditoria de 09/12/2026). */
+export function semCustoDoUso(p: UsagePayload): UsagePayload {
+  const { cost_cents: _c, avg_cost_per_turn_cents: _a, ...totals } = p.totals;
+  const { cost_cents: _s, ...series } = p.series;
+  void _c;
+  void _a;
+  void _s;
+  return { ...p, totals, series };
 }

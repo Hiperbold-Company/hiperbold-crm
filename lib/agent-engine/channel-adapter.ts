@@ -82,6 +82,19 @@ export interface ChannelSendInput {
    * sabe (nem pergunta) qual canal é. O `body` é só o texto, sem as opções.
    */
   interactive?: OutboundInteractive;
+  /**
+   * A mensagem que ESTA resposta CITA (#4880, ponto 2) — o NOSSO id
+   * (`messages.id`), não o do provider.
+   *
+   * Quem traduz para o id que a plataforma conhece é o handler de mensagens
+   * (`reply_to_message_id` → `citada.external_id` → `replyToExternalId`), pela
+   * mesma divisão do `OutboundEnvelope`: o runtime não conhece vocabulário de
+   * canal e o adapter não lê banco.
+   *
+   * OPCIONAL pela mesma razão de `template`/`voz`/`materialId`: ausente = envio
+   * idêntico ao de hoje, e canal cujo adapter não lê a citação envia solto.
+   */
+  replyToMessageId?: string;
 }
 
 /**

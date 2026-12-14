@@ -38,6 +38,7 @@ import { type NextRequest } from "next/server";
 import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
 import type { Role } from "@/lib/auth/types";
+import { corDaEtapaValida } from "@/lib/kanban/cor-da-coluna";
 import { chavesRestritasDosCampos, recortarCampos, recortarLinha } from "@/lib/campos/recorte-por-papel";
 import { ALVO_DE_CONTATO, VINCULO_DE_CONTATO } from "@/app/api/v1/leads/[id]/contatos-relacionados/route";
 import { atalhosDoFunil } from "@/lib/leads/atalhos-do-card";
@@ -59,7 +60,7 @@ export const dynamic = "force-dynamic";
 // o negócio (ex.: "Pedido confirmado") direto da conversa, sem ir ao quadro.
 // `tags` = as do NEGÓCIO, só para ler no painel (as do contato e da conversa já vinham).
 const LEAD_COLS =
-  "id, title, status, value_cents, recurring_value_cents, recurring_period, recurring_months, currency, updated_at, pipeline_id, stage_id, custom_fields, tags, crm_pipelines!inner(name, settings, is_archived, etapas:crm_stages!crm_stages_pipeline_id_fkey(id, name, position, is_won, is_lost, is_archived)), crm_stages!crm_leads_stage_id_fkey(name)";
+  "id, title, status, value_cents, recurring_value_cents, recurring_period, recurring_months, currency, updated_at, pipeline_id, stage_id, custom_fields, tags, crm_pipelines!inner(name, settings, is_archived, etapas:crm_stages!crm_stages_pipeline_id_fkey(id, name, position, is_won, is_lost, is_archived, color)), crm_stages!crm_leads_stage_id_fkey(name)";
 const ORDER_COLS = "id, external_id, status, total_cents, currency, created_at";
 /** Acompanha o que a timeline mostra — `reason` e `actor_kind` inclusive. */
 /**
@@ -419,15 +420,27 @@ function comCamposDoFunil(row: Record<string, unknown>, papel: Role, motivosDaOr
   };
 }
 
-/** As etapas ATIVAS do funil do negócio, na ordem do quadro. */
-function etapasDoEmbed(embed: unknown): Array<{ id: string; name: string; is_won: boolean; is_lost: boolean }> {
+/**
+ * As etapas ATIVAS do funil do negócio, na ordem do quadro. `cor` (oficial
+ * #5472: o negócio em destaque mostra a cor da etapa, como o quadro) só vai
+ * quando é um hex válido — o texto do banco nunca chega ao `style` da tela.
+ */
+function etapasDoEmbed(
+  embed: unknown,
+): Array<{ id: string; name: string; is_won: boolean; is_lost: boolean; cor?: string }> {
   const alvo = Array.isArray(embed) ? embed[0] : embed;
   const etapas = (alvo as { etapas?: unknown } | null)?.etapas;
   if (!Array.isArray(etapas)) return [];
-  return (etapas as Array<{ id: string; name: string; position: number | string; is_won: boolean; is_lost: boolean; is_archived: boolean }>)
+  return (etapas as Array<{ id: string; name: string; position: number | string; is_won: boolean; is_lost: boolean; is_archived: boolean; color?: string | null }>)
     .filter((e) => !e.is_archived)
     .sort((a, b) => Number(a.position) - Number(b.position))
-    .map((e) => ({ id: e.id, name: e.name, is_won: e.is_won, is_lost: e.is_lost }));
+    .map((e) => ({
+      id: e.id,
+      name: e.name,
+      is_won: e.is_won,
+      is_lost: e.is_lost,
+      ...(corDaEtapaValida(e.color) ? { cor: e.color } : {}),
+    }));
 }
 
 function nomeDoEmbed(embed: unknown): string | null {

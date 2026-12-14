@@ -12,6 +12,8 @@ import type { Lead } from "@/lib/types/leads";
  * campo que a pessoa já estava digitando. A troca de card não repete eventos.
  */
 
+// O bloco das Anotações do cliente (oficial #5760) tem teste próprio; aqui só a casca.
+vi.mock("@/components/inbox/AnotacoesDoCliente", () => ({ AnotacoesDoCliente: () => null }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 // O editor de etiquetas de negócio com contato lê o contato (react-query) quando

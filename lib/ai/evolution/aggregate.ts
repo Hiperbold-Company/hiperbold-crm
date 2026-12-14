@@ -37,7 +37,6 @@ export interface EvolutionInput {
     author_kind?: string | null;
   }>;
   stageTransitions: Array<{ created_at: string; to_stage: string }>;
-  costCents: number;
   inboundCount: number;
   handoffCount: number;
   pipelines: Array<{ name: string; hints: Array<string | null> }>;
@@ -74,15 +73,12 @@ export interface EvolutionPayload {
     won: number;
     lost: number;
     handoff_rate: number;
-    cost_cents: number;
     /**
      * Mensagens recebidas de clientes na janela — o denominador de `handoff_rate`,
      * e o único campo do payload que responde "houve atendimento?".
      *
-     * `cost_cents` NÃO responde: `llm_calls` inclui propósitos que não são
-     * atendimento na janela — `connection_test` (script de ops) e os do flywheel,
-     * cujo cron julga turnos PASSADOS e carimba o custo no dia em que rodou. Um
-     * período sem nenhum atendimento teria custo > 0 e a tela concluiria que houve.
+     * O custo não entra neste painel: dólar não sai para a organização
+     * (`lib/ai/custo-visivel.ts`, auditoria de 09/12/2026).
      */
     messages_received: number;
   };
@@ -229,7 +225,6 @@ export function aggregateEvolution(input: EvolutionInput): EvolutionPayload {
       won: input.stageTransitions.filter((t) => t.to_stage === 'won').length,
       lost: input.stageTransitions.filter((t) => t.to_stage === 'lost').length,
       handoff_rate: input.inboundCount > 0 ? input.handoffCount / input.inboundCount : 0,
-      cost_cents: input.costCents,
       messages_received: input.inboundCount,
     },
     gaps: {

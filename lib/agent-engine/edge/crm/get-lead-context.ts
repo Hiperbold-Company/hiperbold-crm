@@ -18,9 +18,10 @@ import { isoLocalComOffset } from '@/lib/tempo/agora';
 import { logger } from '@/lib/logger';
 import { nomeDoContato } from '@/lib/contacts/rotulo-do-contato';
 import { lerRemetenteDeGrupo } from '@/lib/messaging/remetente-de-grupo';
-import { frameMediaBody, INICIO_DA_MOLDURA_DE_MIDIA } from './moldura-de-midia';
+import { frameMediaBody, frameMidiaEnviada, INICIO_DA_MOLDURA_DE_MIDIA } from './moldura-de-midia';
 import type { OutboundInteractive } from '@/lib/channels/types';
 import { opcaoEscolhida, opcoesGravadasNaMensagem } from '../../agent/opcoes-da-mensagem';
+import { MARCADOR_NAO_LIDA } from '@/lib/messaging/media/derivable';
 
 /**
  * Heurística conservadora de contagem: ~3,5 chars/token para pt-br (BPE real fica
@@ -31,6 +32,8 @@ export const CHARS_PER_TOKEN = 3.5;
 export function countPayloadTokens(serialized: string): number {
   return Math.ceil(serialized.length / CHARS_PER_TOKEN);
 }
+// #4880 (ponto 2) — o rótulo curto que o modelo devolve em `send_message.citando`.
+import { refDaMensagem } from '../../agent/citacao-do-envio';
 
 /** Knobs do payload (env LEAD_CONTEXT_*; defaults documentados no .env.example). */
 export interface LeadContextKnobs {
@@ -83,6 +86,20 @@ export interface LeadContextMessage {
    * O `body` continua sendo o que ele mandou, sem reescrita.
    */
   opcao_escolhida?: string;
+  /**
+   * O rótulo CURTO desta mensagem (#4880, ponto 2) — os 8 primeiros caracteres
+   * do id, que é o que o modelo vê no histórico e devolve em `send_message`
+   * (`citando`) para responder citando.
+   *
+   * Curto porque o prompt é caro: um UUID inteiro por mensagem custaria ~12
+   * tokens em cada uma das 20 da janela. Estável porque é prefixo do id — a
+   * janela pode deslizar entre duas leituras e o rótulo continua apontando para
+   * a MESMA linha (um índice posicional não continuaria).
+   *
+   * Ausente quando a linha não trouxe id (fixture antiga): sem rótulo, aquela
+   * mensagem não é citável, e o resto do histórico segue como sempre.
+   */
+  ref?: string;
   /** Metadados de mídia (Onda 3): presentes só em mensagens com mídia. */
   type?: string;
   media_storage_path?: string | null;
@@ -464,6 +481,8 @@ export interface CorpoDaMensagemRow {
   media_url: string | null;
   media_storage_path: string | null;
   media_derived_text: string | null;
+  /** Só a leitura do histórico traz; sem ela a linha vale como recebida. */
+  direction?: string | null;
 }
 
 /**
@@ -487,13 +506,17 @@ export interface CorpoDaMensagemRow {
  */
 export function corpoDaMensagem(m: CorpoDaMensagemRow): string {
   const hasMedia = Boolean(m.media_storage_path || m.media_url);
-  const derived = m.media_derived_text;
+  const enviada = m.direction === 'outbound';
+  // O marcador de leitura falha diz "o cliente enviou": na mídia que NÓS
+  // enviamos ele vira o `[tipo]` de sempre (#5585).
+  const derived = enviada && m.media_derived_text === MARCADOR_NAO_LIDA ? null : m.media_derived_text;
   // Onda 3: legenda e derivado (transcrição/visão/pdf) COEXISTEM, e o derivado
   // vem ENQUADRADO (frameMediaBody) — sem isso o agente caía no reflexo
   // "não consigo ver mídia" mesmo tendo o conteúdo. Sem derivado, marcador [tipo].
-  return derived
-    ? frameMediaBody(m.type, m.body, derived)
-    : (m.body ?? (hasMedia ? `[${m.type}]` : ''));
+  // A mídia que enviamos leva a moldura de saída: a do cliente atribuía a ele a
+  // fala do atendente.
+  if (!derived) return m.body ?? (hasMedia ? `[${m.type}]` : '');
+  return enviada ? frameMidiaEnviada(m.type, m.body, derived) : frameMediaBody(m.type, m.body, derived);
 }
 
 /**
@@ -532,12 +555,16 @@ function fitToBudget(
     // recebido de grupo traz `group_sender` (o ingest grava só nesse sentido);
     // nas demais linhas o campo fica AUSENTE, e o prompt não ganha ruído.
     const remetente = m.direction === 'inbound' ? lerRemetenteDeGrupo(m.metadata) : null;
+    // #4880 (ponto 2) — o rótulo que o modelo devolve em `send_message.citando`.
+    // Sem id não há rótulo, e a linha segue sem ele (o resto não muda).
+    const ref = refDaMensagem(m.id);
     return {
       direction: m.direction,
       body,
       // Hora de PAREDE do tenant, não UTC cru — ver o comentário de `sent_at` na
       // interface acima e o cabeçalho de `isoLocalComOffset`.
       sent_at: isoLocalComOffset(m.sent_at, fuso),
+      ...(ref !== null ? { ref } : {}),
       ...(remetente !== null && (remetente.name !== null || remetente.phone !== null)
         ? { sender: { name: remetente.name, phone: remetente.phone } }
         : {}),
