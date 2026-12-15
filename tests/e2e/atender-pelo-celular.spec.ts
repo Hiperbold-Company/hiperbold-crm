@@ -367,8 +367,10 @@ test.describe("atender pelo celular", () => {
     await entrar(page);
     await abrirPelaLista(page);
     await page.goBack();
+    // A URL primeiro: se este caso voltar a falhar, ela separa "a pilha ganhou uma
+    // entrada a mais com o id" de "a URL voltou e a tela não acompanhou".
+    await expect.poll(() => page.url(), { message: "o voltar não tirou o id da URL" }).not.toContain("id=");
     await expect(linha(page)).toBeVisible();
-    expect(page.url()).not.toContain("id=");
     await expect(fio(page)).toBeHidden();
   });
 

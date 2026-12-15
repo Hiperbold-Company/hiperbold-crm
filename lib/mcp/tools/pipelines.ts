@@ -14,7 +14,8 @@ const listInputShape = {
 export const crmListPipelines: McpToolDefinition<typeof listInputShape> = {
   name: "crm_list_pipelines",
   description:
-    "Lista pipelines do CRM com seus stages (vocabulary inclusa para renomear lead/deal/won/lost por tenant).",
+    "Lista os pipelines do CRM (id, name, slug, is_default, vocabulary para renomear lead/deal/won/lost por tenant). " +
+    "NÃO traz as etapas: para os ids e nomes das etapas de um pipeline, chame crm_list_stages com o pipeline_id.",
   inputSchema: listInputShape,
   category: "read",
   requiresRole: "agent",
