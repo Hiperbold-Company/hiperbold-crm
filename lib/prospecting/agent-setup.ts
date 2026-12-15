@@ -402,6 +402,7 @@ export async function setupProspectingAgent(
             "crm_get_lead",
             "crm_list_leads",
             "crm_list_pipelines",
+            "crm_list_stages",
             "crm_update_lead",
             "crm_move_lead_stage",
           ].includes(id),

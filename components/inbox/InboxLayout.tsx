@@ -478,6 +478,9 @@ export function InboxLayout({
   }, []);
   useEffect(() => {
     if (ultimoIdNaUrl.current === idNaUrl) return;
+    // Um RESTORE atrasado do Next (o do `pushState`) não reabre a conversa que
+    // o voltar já fechou: a URL de agora é quem decide (ouvinte de `popstate` abaixo).
+    if (idNaUrl !== new URLSearchParams(window.location.search).get("id")) return;
     ultimoIdNaUrl.current = idNaUrl;
     trocarRascunho(idNaUrl);
     // O histórico do navegador também troca a conversa, sem carregar a página inteira.
@@ -485,6 +488,33 @@ export function InboxLayout({
     setRespondendo(null);
     setEncaminhando(null);
   }, [idNaUrl, trocarRascunho]);
+  /**
+   * O VOLTAR DO SISTEMA LÊ A URL, NÃO SÓ O `useSearchParams`. O `pushState` de
+   * `navegarNoInbox` chega ao Next por um RESTORE assíncrono; quando outra
+   * navegação do roteador o atropela, o `idNaUrl` nunca vira o id e o efeito
+   * acima não tem troca nenhuma para ver no `popstate` — a URL volta para a
+   * lista e a conversa fica aberta (A-5 do e2e `atender-pelo-celular`, CI de
+   * 14/12/2026). Aqui a fonte é `window.location`, comparada com a conversa
+   * aberta. Quando o Next acompanhou, este ouvinte chega primeiro e o efeito
+   * acima encontra `ultimoIdNaUrl` já igual e não troca duas vezes.
+   * Só age no próprio inbox: o voltar que SAI dele não fecha a conversa antes
+   * de a página trocar, nem lê o `?id=` de outra tela. A conversa aberta de
+   * agora é `donoDoRascunho`, que `trocarRascunho` atualiza na hora.
+   */
+  useEffect(() => {
+    const aoVoltar = () => {
+      if (window.location.pathname !== pathname) return;
+      const id = new URLSearchParams(window.location.search).get("id");
+      if (donoDoRascunho.current === id) return;
+      ultimoIdNaUrl.current = id;
+      trocarRascunho(id);
+      setSelectedId(id);
+      setRespondendo(null);
+      setEncaminhando(null);
+    };
+    window.addEventListener("popstate", aoVoltar);
+    return () => window.removeEventListener("popstate", aoVoltar);
+  }, [trocarRascunho, pathname]);
 
   /**
    * A ORG tem automático de pé? Sobe para cá porque agora é a ABA que precisa —

@@ -49,7 +49,7 @@ export const TOOLS_FUNIL = declararTools([
     category: "read",
     rotulo: "Listar funis",
     explicacao:
-      "Mostra os funis de venda existentes e suas etapas, para o agente saber onde pode colocar uma oportunidade.",
+      "Mostra os funis de venda existentes, para o agente saber onde pode colocar uma oportunidade. As etapas de cada funil vêm de \"Ver as etapas de um funil\".",
     oQueToca: "Funil de vendas",
     risco: "seguro",
     pacotes: ["vender", "organizar"],
