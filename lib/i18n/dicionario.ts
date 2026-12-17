@@ -9638,6 +9638,7 @@ export const DICIONARIO: Traducoes = {
     },
   "Redirecionando…": { es: "Redirigiendo…" },
   "Conectar com Nuvemshop": { es: "Conectar con Nuvemshop" },
+  "Calendly": { es: "Calendly" },
   "A conta continua conectada, à espera de ser ligada de novo.": { es: "La cuenta sigue conectada, a la espera de que se vuelva a activar." },
   "Abra Integrações › API e webhooks › Tokens de acesso pessoal.": { es: "Abra Integraciones › API y webhooks › Tokens de acceso personal." },
   "Ajustes salvos.": { es: "Ajustes guardados." },

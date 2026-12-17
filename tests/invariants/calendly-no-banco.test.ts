@@ -86,7 +86,7 @@ describe("Calendly no banco", () => {
     expect(
       sql(`insert into public.tenant_integrations (organization_id, provider, oauth_access_token_encrypted, webhook_secret_encrypted)
            values ('${ORG}', 'calendly', '\\x', '\\x')
-           on conflict (organization_id, provider) do update set status = excluded.status returning provider;`),
+           on conflict (organization_id, provider) do update set status = excluded.status returning provider;`).split("\n")[0],
     ).toBe("calendly");
     expect(
       falha(`insert into public.tenant_integrations (organization_id, provider, oauth_access_token_encrypted, webhook_secret_encrypted)

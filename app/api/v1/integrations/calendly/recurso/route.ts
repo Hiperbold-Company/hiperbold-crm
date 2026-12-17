@@ -14,6 +14,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { atualizarSettingDaOrganizacao } from "@/lib/organizations/atualizar-setting";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -28,26 +29,12 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   if (!authz.ok) return authz.response;
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail("validation_failed", "Dados inválidos.", 422, { requestId });
-  const db = createAdminClient();
-  const original = await db.from("organizations").select("settings").eq("id", authz.org.orgId).maybeSingle();
-  if (original.error) return fail("internal_error", "Não foi possível salvar.", 500, { requestId });
-  if (!original.data) return fail("not_found", "Organização não encontrada.", 404, { requestId });
-  const settings = original.data.settings;
-  if (settings !== null && (typeof settings !== "object" || Array.isArray(settings))) {
-    return fail("conflict", "Confira os campos.", 409, { requestId });
+  const salvo = await atualizarSettingDaOrganizacao(createAdminClient(), authz.org.orgId, ["calendly", "enabled"], parsed.data.enabled);
+  if (!salvo.ok) {
+    return salvo.motivo === "organizacao_nao_encontrada"
+      ? fail("not_found", "Organização não encontrada.", 404, { requestId })
+      : fail("internal_error", "Não foi possível salvar.", 500, { requestId });
   }
-  const atual = (settings ?? {}) as Record<string, unknown>;
-  const calendly = atual.calendly;
-  const anterior = calendly && typeof calendly === "object" && !Array.isArray(calendly) ? (calendly as Record<string, unknown>) : {};
-  let update = db
-    .from("organizations")
-    .update({ settings: { ...atual, calendly: { ...anterior, enabled: parsed.data.enabled } } })
-    .eq("id", authz.org.orgId);
-  // CAS do documento inteiro: escrita concorrente nunca perde outra configuração.
-  update = settings === null ? update.is("settings", null) : update.filter("settings", "eq", JSON.stringify(settings));
-  const salvo = await update.select("id").maybeSingle();
-  if (salvo.error) return fail("internal_error", "Não foi possível salvar.", 500, { requestId });
-  if (!salvo.data) return fail("conflict", "A configuração mudou. Recarregue a página e tente novamente.", 409, { requestId });
   void audit({
     action: "calendly.enabled_changed",
     actorUserId: authz.user.id,

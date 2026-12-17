@@ -77,6 +77,9 @@ begin
      where o.organization_id = new.organization_id
        and o.owner_user_id = new.owner_user_id
        and o.id <> new.id
+       -- Participantes da MESMA turma (`service_occurrence_id`) são um só compromisso do profissional.
+       and not (new.service_occurrence_id is not null
+                and o.service_occurrence_id is not distinct from new.service_occurrence_id)
        and o.status in ('pending', 'confirmed')
        and o.starts_at < new.ends_at
        and o.ends_at > new.starts_at

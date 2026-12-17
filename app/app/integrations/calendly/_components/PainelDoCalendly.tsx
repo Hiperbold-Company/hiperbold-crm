@@ -149,7 +149,7 @@ export function PainelDoCalendly({
     iniciar(async () => {
       try {
         await acao();
-        toast.success(t(sucesso));
+        toast.success(sucesso);
         router.refresh();
       } catch (erro) {
         showApiError(erro);
@@ -160,7 +160,7 @@ export function PainelDoCalendly({
   const ligarDesligar = (enabled: boolean) =>
     agir(
       () => apiClient.patch("/api/v1/integrations/calendly/recurso", { enabled }),
-      enabled ? "Calendly ligado nesta empresa." : "Calendly desligado nesta empresa.",
+      enabled ? t("Calendly ligado nesta empresa.") : t("Calendly desligado nesta empresa."),
     );
 
   if (!ligado) {
@@ -202,7 +202,7 @@ export function PainelDoCalendly({
               variant="outline"
               data-testid="calendly-desconectar"
               disabled={pendente}
-              onClick={() => agir(() => apiClient.delete("/api/v1/integrations/calendly"), "Calendly desconectado.")}
+              onClick={() => agir(() => apiClient.delete("/api/v1/integrations/calendly"), t("Calendly desconectado."))}
             >
               {t("Desconectar")}
             </Button>
@@ -222,7 +222,7 @@ export function PainelDoCalendly({
             <div className="flex flex-wrap gap-2">
               <Button
                 disabled={pendente || !escolhasProntas}
-                onClick={() => agir(() => apiClient.patch("/api/v1/integrations/calendly", escolhas), "Ajustes salvos.")}
+                onClick={() => agir(() => apiClient.patch("/api/v1/integrations/calendly", escolhas), t("Ajustes salvos."))}
               >
                 {t("Salvar ajustes")}
               </Button>
@@ -272,7 +272,7 @@ export function PainelDoCalendly({
             onClick={() =>
               agir(
                 () => apiClient.post("/api/v1/integrations/calendly", { token: token.trim(), ...escolhas }),
-                "Calendly conectado. As próximas reuniões já estão na Agenda.",
+                t("Calendly conectado. As próximas reuniões já estão na Agenda."),
               )
             }
           >
