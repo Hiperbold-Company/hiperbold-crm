@@ -16,7 +16,10 @@
  *      contato (sem ela: `sem_conversa_whatsapp`). Bloco com "Conexão" escolhida:
  *      a conversa do contato NAQUELA conexão, e a execução que já tem conversa
  *      ativa (um bloco anterior escolheu) usa a dela — sem ela:
- *      `sem_conversa_na_conexao`, nunca outra conexão;
+ *      `sem_conversa_na_conexao`, nunca outra conexão. No canal por QR (texto
+ *      livre a qualquer hora) a conversa que falta NASCE aqui, sem responsável,
+ *      quando o contato tem telefone (`abrir-conversa-do-envio.ts`); no canal
+ *      oficial, não;
  *   2. o texto que sai (com as opções numeradas, se o canal não as desenha)
  *      dentro do teto do canal (`tetoDoTextoEmBytes`; Direct: 1000 bytes):
  *      `texto_longo_instagram` (`texto_longo_rede_social` fora do Instagram);
@@ -49,6 +52,7 @@ import type { ResultadoDoEfeito } from "@/lib/followup/engine";
 import type { FlowNode } from "@/lib/followup/graph-schema";
 import type { AcaoDeConversa } from "@/lib/followup/node-handlers";
 
+import { abrirConversaDoEnvio, sessaoParaAbrirConversa } from "../abrir-conversa-do-envio";
 import { varsDaResposta } from "../conversa";
 import { conversaDoEnvio, conversaNaConexao, type ConversaDoContato } from "../conversa-de-whatsapp";
 import {
@@ -166,6 +170,38 @@ async function enviar(
     conversa = naConexaoDoBloco;
   } else {
     conversa = await conversaDoEnvio(c.admin, c.org, vars, ids);
+  }
+  // Sem conversa, no canal por QR, a conversa NASCE aqui (sem responsável):
+  // ver `abrir-conversa-do-envio.ts`. Só onde a escolha é o WhatsApp — com a
+  // conexão do bloco, ou sem conexão, sem conversa ativa e fora do Direct e do
+  // gatilho social. Opt-out e teto são conferidos ANTES de abrir, para não
+  // criar conversa vazia de quem pediu para parar.
+  const podeAbrir = !conversa && (conexao !== undefined || (!naConexao && !escopo && !canal));
+  if (podeAbrir) {
+    const sessao = await sessaoParaAbrirConversa(c.admin, c.org, c.contatoId, conexao);
+    if (sessao) {
+      if (await contatoBloqueado(c)) return { ok: false, erro: "contato_bloqueado", detalhe: base };
+      const tetoAntes = await podeEnviarMensagemAutomatica(c.admin, {
+        organizationId: c.org,
+        contactIds: ids,
+        agora: c.agora,
+      });
+      if (!tetoAntes.pode) {
+        return {
+          ok: false,
+          erro: tetoAntes.motivo === MOTIVO_TETO_EXCEDIDO ? "teto_por_hora" : "teto_indisponivel",
+          detalhe: base,
+        };
+      }
+      try {
+        await abrirConversaDoEnvio(c.admin, c.org, c.contatoId, sessao);
+      } catch {
+        return { ok: false, erro: "envio_falhou", detalhe: base };
+      }
+      const aberta = await conversaNaConexao(c.admin, c.org, sessao, ids);
+      if (aberta && conexao) canal = aberta.canal;
+      conversa = aberta;
+    }
   }
   if (!conversa) {
     return {

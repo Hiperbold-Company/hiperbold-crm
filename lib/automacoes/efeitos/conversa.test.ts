@@ -8,8 +8,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { enviarMock } = vi.hoisted(() => ({ enviarMock: vi.fn() }));
+const { enviarMock, abrirMock, sessaoProntaMock } = vi.hoisted(() => ({
+  enviarMock: vi.fn(),
+  abrirMock: vi.fn(),
+  sessaoProntaMock: vi.fn(),
+}));
 vi.mock("@/app/api/v1/messages/_handler", () => ({ sendMessageHandler: enviarMock }));
+// A abertura da conversa é a borda (`fn_service_begin`, RPC): o teste a simula
+// inserindo a linha no banco em memória, como a função faria.
+vi.mock("@/lib/automation/start-conversation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/automation/start-conversation")>()),
+  ensureConversation: abrirMock,
+  sessaoProntaParaEnvio: sessaoProntaMock,
+}));
 
 import { ApiError } from "@/lib/api/types";
 import { capabilitiesOf, opcoesNativas, PROVIDERS_DE_MENSAGEM } from "@/lib/channels/capabilities";
@@ -1217,5 +1228,121 @@ describe("executarConversa: conexão escolhida no bloco", () => {
     const r = await executarConversa(contexto(admin, { vars }), NO_MENSAGEM, ENVIAR, "message-2", noop);
     expect((enviarMock.mock.calls[0]![2] as { conversation_id: string }).conversation_id).toBe("conv-a");
     expect(r.detalhes?.[0]).not.toHaveProperty("canal");
+  });
+});
+
+describe("executarConversa: contato com telefone e sem conversa", () => {
+  const TELEFONE = "+5511999990000";
+  function banco(provider: string, over: Linha = {}) {
+    const tabelas = tabelasBase({
+      conversations: [],
+      contacts: [{ id: CONTATO, organization_id: ORG, is_blocked: false, phone_number: TELEFONE, ...over }],
+      channel_sessions: [
+        { id: SESSAO_A, organization_id: ORG, provider },
+        { id: SESSAO_B, organization_id: OUTRA_ORG, provider },
+      ],
+    });
+    abrirMock.mockImplementation(async (_admin: unknown, org: string, contato: string, sessao: string) => {
+      const linha = conversa({
+        id: "conv-nova",
+        organization_id: org,
+        contact_id: contato,
+        channel_session_id: sessao,
+        last_inbound_at: null,
+        channel_sessions: { provider },
+      });
+      tabelas.conversations!.push(linha);
+      return "conv-nova";
+    });
+    return { ...criarBanco(tabelas), tabelas };
+  }
+
+  beforeEach(() => {
+    enviarMock.mockReset();
+    enviarMock.mockResolvedValue({ id: "msg-nova", status: "sent" });
+    abrirMock.mockReset();
+    sessaoProntaMock.mockReset();
+  });
+
+  it("conexão por QR escolhida no bloco: abre a conversa (sem responsável) e envia por ela", async () => {
+    const { admin, tabelas } = banco(CANAL_SEM_JANELA);
+    const r = await executarConversa(contexto(admin), NO_NA_CONEXAO_A, ENVIAR, "message-1", noop);
+    expect(r.desfecho.ok).toBe(true);
+    expect(abrirMock).toHaveBeenCalledWith(admin, ORG, CONTATO, SESSAO_A);
+    expect((enviarMock.mock.calls[0]![2] as { conversation_id: string }).conversation_id).toBe("conv-nova");
+    expect(r.vars).toEqual({
+      conversa_ativa: { conversation_id: "conv-nova", channel_session_id: SESSAO_A, canal: null },
+    });
+    const nova = tabelas.conversations!.find((l) => l.id === "conv-nova")!;
+    expect(nova.assigned_to_user_id ?? null).toBeNull();
+  });
+
+  it("sem conexão no bloco: abre na sessão de telefone pronta da organização, se ela for por QR", async () => {
+    const { admin } = banco(CANAL_SEM_JANELA);
+    sessaoProntaMock.mockResolvedValue(SESSAO_A);
+    const r = await executarConversa(contexto(admin), NO_MENSAGEM, ENVIAR, "message-1", noop);
+    expect(r.desfecho.ok).toBe(true);
+    expect(sessaoProntaMock).toHaveBeenCalledWith(admin, ORG, { preferirTelefone: true });
+    expect((enviarMock.mock.calls[0]![2] as { conversation_id: string }).conversation_id).toBe("conv-nova");
+  });
+
+  it("canal oficial (janela de 24h): continua recusando, e nenhuma conversa nasce", async () => {
+    const { admin } = banco(CANAL_COM_JANELA);
+    sessaoProntaMock.mockResolvedValue(SESSAO_A);
+    const r1 = await executarConversa(contexto(admin), NO_NA_CONEXAO_A, ENVIAR, "message-1", noop);
+    expect(erroDe(r1)).toBe("sem_conversa_na_conexao");
+    const r2 = await executarConversa(contexto(admin), NO_MENSAGEM, ENVIAR, "message-1", noop);
+    expect(erroDe(r2)).toBe("sem_conversa_whatsapp");
+    expect(abrirMock).not.toHaveBeenCalled();
+    expect(enviarMock).not.toHaveBeenCalled();
+  });
+
+  it("contato bloqueado (opt-out): recusa ANTES de abrir conversa", async () => {
+    const { admin } = banco(CANAL_SEM_JANELA, { is_blocked: true });
+    const r = await executarConversa(contexto(admin), NO_NA_CONEXAO_A, ENVIAR, "message-1", noop);
+    expect(erroDe(r)).toBe("contato_bloqueado");
+    expect(abrirMock).not.toHaveBeenCalled();
+  });
+
+  it("teto por hora atingido: recusa ANTES de abrir conversa", async () => {
+    const { admin, tabelas } = banco(CANAL_SEM_JANELA);
+    tabelas.messages = Array.from({ length: TETO_DE_MENSAGENS_POR_HORA }, (_, i) => ({
+      id: `m-${i}`,
+      organization_id: ORG,
+      contact_id: CONTATO,
+      direction: "outbound",
+      created_at: AGORA.toISOString(),
+      metadata: { origem_automacao: { enrollment_id: "x", pointer_id: "y" } },
+    }));
+    const r = await executarConversa(contexto(admin), NO_NA_CONEXAO_A, ENVIAR, "message-1", noop);
+    expect(erroDe(r)).toBe("teto_por_hora");
+    expect(abrirMock).not.toHaveBeenCalled();
+  });
+
+  it("sem telefone, contato pessoal ou conexão de outra organização: não abre", async () => {
+    for (const over of [{ phone_number: null }, { is_personal: true }]) {
+      abrirMock.mockClear();
+      const { admin } = banco(CANAL_SEM_JANELA, over);
+      const r = await executarConversa(contexto(admin), NO_NA_CONEXAO_A, ENVIAR, "message-1", noop);
+      expect(erroDe(r), JSON.stringify(over)).toBe("sem_conversa_na_conexao");
+      expect(abrirMock).not.toHaveBeenCalled();
+    }
+    const { admin } = banco(CANAL_SEM_JANELA);
+    const NO_NA_B = { ...NO_MENSAGEM, config: { channel_session_id: SESSAO_B, body: "Oi" } } as unknown as Extract<
+      FlowNode,
+      { type: "message" }
+    >;
+    const r = await executarConversa(contexto(admin), NO_NA_B, ENVIAR, "message-1", noop);
+    expect(erroDe(r)).toBe("sem_conversa_na_conexao");
+    expect(abrirMock).not.toHaveBeenCalled();
+  });
+
+  it("execução do Direct (comentário): não abre conversa de WhatsApp no lugar", async () => {
+    const { admin } = banco(CANAL_SEM_JANELA);
+    sessaoProntaMock.mockResolvedValue(SESSAO_A);
+    const vars = { gatilho: { tipo: "message_received", conversation_id: "sumiu", canal_social: "messenger" } };
+    const r = await executarConversa(contexto(admin, { vars }), NO_MENSAGEM, ENVIAR, "message-1", noop);
+    expect(erroDe(r)).not.toBeUndefined();
+    expect(abrirMock).not.toHaveBeenCalled();
   });
 });

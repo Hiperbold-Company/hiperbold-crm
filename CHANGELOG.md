@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.20.2] — 2026-12-17
+
+### Corrigido
+
+- **A mensagem da automação chega a quem nunca escreveu, pela conexão por QR** O bloco de Mensagem (e o de Pergunta) só enviava por uma conversa que já existisse. Um contato com telefone que nunca tinha escrito, como quem agenda direto por um link externo, não recebia o lembrete e a execução terminava em "o contato não tem conversa na conexão escolhida no bloco". Agora, numa conexão por QR, a conversa é aberta sem responsável e a mensagem sai; o agente de IA continua livre para responder. No WhatsApp oficial nada muda: a primeira mensagem a quem nunca escreveu continua exigindo modelo aprovado. Contato que pediu para não receber mensagens e o limite de mensagens automáticas por hora continuam valendo. Não é preciso mudar nada para atualizar.
+
 ## [2.20.1] — 2026-12-15
 
 ### Corrigido
@@ -15568,7 +15574,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.2...HEAD
+[2.20.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.1...v2.20.2
 [2.20.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.0...v2.20.1
 [2.20.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.19.0...v2.20.0
 [2.19.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.18.0...v2.19.0
