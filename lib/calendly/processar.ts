@@ -221,7 +221,8 @@ export async function resolverDono(db: SB, org: string, c: ConvidadoDoCalendly, 
 
 function localDaReuniao(c: ConvidadoDoCalendly, tipo: { location_kind: string; location_details: string | null }) {
   const link = linkDaReuniao(c);
-  if (link) return { location_kind: "video_link", meeting_url: link, location_details: null as string | null };
+  // Na agenda, o link de vídeo mora em location_details (é o que a tela e o agente leem); meeting_url guarda o mesmo link.
+  if (link) return { location_kind: "video_link", meeting_url: link, location_details: link as string | null };
   const kind = tipo.location_kind === "google_meet" ? "video_link" : tipo.location_kind;
   return { location_kind: kind, meeting_url: null as string | null, location_details: textoDoLocal(c) ?? tipo.location_details };
 }
