@@ -9,7 +9,9 @@ import { convidadoSchema, type ConvidadoDoCalendly } from "./payload";
 const BASE = "https://api.calendly.com";
 const TIMEOUT_MS = 10_000;
 /** Teto da importação inicial. */
-export const TETO_DA_IMPORTACAO = 300;
+export const TETO_DA_IMPORTACAO = 50;
+/** A importação traz só o que está perto: os próximos 60 dias. */
+export const JANELA_DA_IMPORTACAO_DIAS = 60;
 
 export class ErroDoCalendly extends Error {
   constructor(
@@ -103,7 +105,7 @@ export async function apagarAssinatura(token: string, uri: string, buscar?: Busc
 
 /**
  * As reuniões futuras ativas, já no formato do convidado do webhook — o mesmo
- * que `processar` recebe. Para no teto de 300 convidados.
+ * que `processar` recebe. Para no teto de 50 convidados nos próximos 60 dias.
  */
 export async function reunioesFuturas(
   token: string,
@@ -118,6 +120,7 @@ export async function reunioesFuturas(
       user: usuario,
       status: "active",
       min_start_time: agora.toISOString(),
+      max_start_time: new Date(agora.getTime() + JANELA_DA_IMPORTACAO_DIAS * 86_400_000).toISOString(),
       count: "100",
       sort: "start_time:asc",
     });

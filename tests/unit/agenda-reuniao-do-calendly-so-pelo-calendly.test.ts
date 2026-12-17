@@ -9,11 +9,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { HandlerCtx } from "@/lib/api/handlers/types";
+import type { ApiError } from "@/lib/api/types";
 
 const { alterarAgendamentoHandler, cancelarAgendamentoHandler, MENSAGEM_DA_REUNIAO_DO_CALENDLY } = await import(
   "@/app/api/v1/agenda/agendamentos/_handler"
 );
-const { ApiError } = await import("@/lib/api/types");
 
 const ORG = "aaaaaaaa-3333-4000-8000-00000000000a";
 const ID = "ffffffff-3333-4000-8000-00000000000f";
@@ -67,7 +67,7 @@ async function erroDe(p: Promise<unknown>) {
   try {
     await p;
   } catch (e) {
-    return e as InstanceType<typeof ApiError>;
+    return e as ApiError;
   }
   throw new Error("esperava recusa");
 }

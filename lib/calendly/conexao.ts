@@ -59,7 +59,7 @@ export async function conferirEscolhas(db: SB, org: string, e: EscolhasDaTela): 
 
 /**
  * Traz as reuniões futuras ativas da conta conectada, pelo MESMO `processar` do
- * webhook, SEM gatilho de automação (300 reuniões de uma vez não podem virar 300
+ * webhook, SEM gatilho de automação (50 reuniões de uma vez não podem virar 50
  * mensagens). Nunca lança: a conexão já está feita, e a importação é extra.
  */
 export async function importarReunioesFuturas(

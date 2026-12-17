@@ -611,6 +611,11 @@ export async function alterarAgendamentoHandler(
     "source",
   ]);
 
+  // Permissão PRIMEIRO (403 de quem não pode mexer neste compromisso), e só
+  // depois a recusa do Calendly (409). Na reunião do Calendly, título, notas,
+  // convidado e desfecho seguem editáveis aqui; só o HORÁRIO é do Calendly.
+  await exigeDonoDoCompromisso(supabase, ctx, atual);
+
   if (
     atual.source === "calendly" &&
     input.starts_at &&
@@ -618,8 +623,6 @@ export async function alterarAgendamentoHandler(
   ) {
     throw recusaDoCalendly(ctx.requestId);
   }
-
-  await exigeDonoDoCompromisso(supabase, ctx, atual);
 
   if (input.revision !== undefined && input.revision !== Number(atual.revision)) throw new ApiError(409,"conflict",undefined,ctx.requestId,"O compromisso mudou. Recarregue antes de confirmar.");
   if (atual.status === "cancelled") {
@@ -827,9 +830,11 @@ export async function cancelarAgendamentoHandler(
     "source",
   ]);
 
-  if (atual.source === "calendly") throw recusaDoCalendly(ctx.requestId);
-
+  // Permissão primeiro (403), depois a recusa do Calendly (409): cancelar a
+  // reunião do Calendly é lá, e o cliente é avisado por ele.
   await exigeDonoDoCompromisso(supabase, ctx, atual);
+
+  if (atual.source === "calendly") throw recusaDoCalendly(ctx.requestId);
 
   // Idempotente: cancelar o que já está cancelado devolve o estado, não erro —
   // quem chamou queria o compromisso desmarcado, e ele está.

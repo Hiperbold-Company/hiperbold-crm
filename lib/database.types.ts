@@ -4640,6 +4640,7 @@ export type Database = {
           description: string | null;
           ends_at: string;
           external_ref: string | null;
+          external_ref_anterior: string | null;
           event_type_id: string | null;
           google_base_projection: Json | null;
           google_calendar_id: string | null;
@@ -4723,6 +4724,7 @@ export type Database = {
           description?: string | null;
           ends_at: string;
           external_ref?: string | null;
+          external_ref_anterior?: string | null;
           event_type_id?: string | null;
           google_base_projection?: Json | null;
           google_calendar_id?: string | null;
@@ -4805,6 +4807,7 @@ export type Database = {
           description?: string | null;
           ends_at?: string;
           external_ref?: string | null;
+          external_ref_anterior?: string | null;
           event_type_id?: string | null;
           google_base_projection?: Json | null;
           google_calendar_id?: string | null;

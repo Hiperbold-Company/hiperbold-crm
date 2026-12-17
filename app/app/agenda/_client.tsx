@@ -584,7 +584,7 @@ export function AgendaClient({
    * precisa aparecer, e é lá que ela já é desenhada inerte.
    */
   const agendamentosAcionaveis = React.useMemo(
-    () => agendamentos.filter((a) => a.origem !== "google_sync"),
+    () => agendamentos.filter((a) => a.origem !== "google_sync" && a.origem !== "calendly"),
     [agendamentos],
   );
 

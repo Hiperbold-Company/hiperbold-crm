@@ -96,6 +96,14 @@ export async function fecharOLaco(
      * mensagens das regras da empresa no clique de Conectar.
      */
     emitirGatilho?: boolean;
+    /**
+     * O negócio a usar, quando quem chama já sabe qual é (o Calendly usa o
+     * negócio VINCULADO à reunião). Ausente ou `null`, vale o negócio ativo do
+     * contato — o comportamento de sempre.
+     */
+    leadId?: string | null;
+    /** `false` não move o negócio de etapa (a timeline e o gatilho seguem). Ausente = move. */
+    moverEtapa?: boolean;
   },
 ): Promise<void> {
   // Pendência Google é derivada da revisão publicável; não emite evento sem consumer.
@@ -125,7 +133,11 @@ export async function fecharOLaco(
   // O NEGÓCIO do contato LIDO ANTES do emit — é o mesmo que a timeline vai
   // ancorar logo abaixo, e `lead_ids` no corpo do aviso quer exatamente ele.
   // Ler a mesma pergunta duas vezes seria uma pergunta a mais por evento.
-  const leadId = args.contactId ? await leadAtivoDoContato(supabase, ctx, args.contactId) : null;
+  const leadId = args.leadId
+    ? args.leadId
+    : args.contactId
+      ? await leadAtivoDoContato(supabase, ctx, args.contactId)
+      : null;
 
   if (args.gatilho && args.emitirGatilho !== false) {
     // As linhas que o corpo do aviso carrega (#1612): o horário, a situação, o
@@ -176,7 +188,7 @@ export async function fecharOLaco(
   // já contou "foi marcado" quando ele nasceu), mas é EXATAMENTE a transição que
   // move o card de "Agendamento solicitado" pra "Agendado". Um early-return
   // antes disto pularia o mirror no caso que mais importa para ele.
-  if (leadId) {
+  if (leadId && args.moverEtapa !== false) {
     await moverLeadParaEtapaDeAgendamento(supabase, {
       organizationId: ctx.organization_id,
       leadId,

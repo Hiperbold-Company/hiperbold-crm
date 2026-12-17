@@ -93,4 +93,48 @@ describe("Calendly no banco", () => {
              values ('${ORG}', 'inventado', '\\x', '\\x');`),
     ).toContain("tenant_integrations_provider_check");
   });
+
+  it("pela sessão (auth.uid() presente) ninguém grava reunião de origem calendly nem mexe na identidade dela", () => {
+    const comSessao = (corpo: string) => `
+      begin;
+      select set_config('request.jwt.claim.sub', '${DONO}', true);
+      ${corpo}
+      commit;`;
+    expect(falha(comSessao(insere(`${REF}-sessao`, "calendly", "2027-05-01 10:00+00", "2027-05-01 10:30+00")))).toContain(
+      "agenda_reuniao_do_calendly",
+    );
+    const id = sql(insere(`${REF}-servidor`, "calendly", "2027-05-02 10:00+00", "2027-05-02 10:30+00")).split("\n")[0];
+    expect(
+      falha(comSessao(`update public.calendar_appointments set external_ref = 'outra' where id = '${id}';`)),
+    ).toContain("agenda_reuniao_do_calendly");
+    expect(
+      falha(comSessao(`update public.calendar_appointments set source = 'ui' where id = '${id}';`)),
+    ).toContain("agenda_reuniao_do_calendly");
+    // Título pela sessão segue livre.
+    expect(sql(comSessao(`update public.calendar_appointments set title = 'Novo título' where id = '${id}' returning title;`))).toContain(
+      "Novo título",
+    );
+  });
+
+  it("fn_google_appointment('claim') devolve terminal not_configured para reunião do Calendly", () => {
+    const id = sql(insere(`${REF}-google`, "calendly", "2027-06-01 10:00+00", "2027-06-01 10:30+00")).split("\n")[0];
+    expect(sql(`select public.fn_google_appointment('${ORG}', '${id}', 'claim');`)).toContain('"terminal": "not_configured"');
+  });
+
+  it("fn_calendly_dono: anfitrião ativo pelo e-mail; padrão só se ativo; senão nulo", () => {
+    sql(`insert into public.user_organizations (organization_id, user_id, role)
+           values ('${ORG}', '${DONO}', 'admin') on conflict do nothing;`);
+    expect(sql(`select public.fn_calendly_dono('${ORG}', 'CALENDLY@invariant.test', null);`)).toBe(DONO);
+    expect(sql(`select public.fn_calendly_dono('${ORG}', 'ninguem@fora.test', '${DONO}');`)).toBe(DONO);
+    sql(`update public.user_organizations set revoked_at = now() where organization_id = '${ORG}' and user_id = '${DONO}';`);
+    expect(sql(`select coalesce(public.fn_calendly_dono('${ORG}', 'calendly@invariant.test', '${DONO}')::text, 'nulo');`)).toBe("nulo");
+    sql(`update public.user_organizations set revoked_at = null where organization_id = '${ORG}' and user_id = '${DONO}';`);
+  });
+
+  it("fn_calendly_dono não é chamável por anon nem authenticated", () => {
+    expect(
+      sql(`select has_function_privilege('anon', 'public.fn_calendly_dono(uuid,text,uuid)', 'execute')::text
+             || ',' || has_function_privilege('authenticated', 'public.fn_calendly_dono(uuid,text,uuid)', 'execute')::text;`),
+    ).toBe("false,false");
+  });
 });

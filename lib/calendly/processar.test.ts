@@ -42,7 +42,7 @@ function convidado(extra: Partial<Record<string, unknown>> = {}, reuniao: Partia
     email: "Cliente@Exemplo.com",
     name: "Cliente Teste",
     timezone: "America/Sao_Paulo",
-    questions_and_answers: [{ question: "Qual seu WhatsApp?", answer: "(35) 99148-5627" }],
+    questions_and_answers: [{ question: "Qual seu WhatsApp?", answer: "+55 (35) 99148-5627" }],
     scheduled_event: {
       uri: "https://api.calendly.com/scheduled_events/E1",
       name: "Reunião de diagnóstico",
@@ -95,29 +95,38 @@ function montarBanco(tabelas: Record<string, Linha[]> = {}) {
         fn_appointment_change: (args) => {
           const linha = banco.tabelas.calendar_appointments!.find((l) => l.id === args.p_id && l.organization_id === args.p_org);
           if (!linha) return { error: { message: "appointment_not_found" } };
-          Object.assign(linha, args.p_patch as Linha, { cancelled_at: new Date().toISOString() });
-          return { data: linha };
+          if (Number(linha.revision) !== Number(args.p_revision)) return { error: { message: "appointment_stale" } };
+          if (simular.duplicataNoProximoRpc && linha.owner_user_id) {
+            simular.duplicataNoProximoRpc = false;
+            return { error: { code: "23505", message: 'duplicate key value violates unique constraint "calendar_appointments_sem_duplicata_idx"' } as never };
+          }
+          const patch = args.p_patch as Linha;
+          Object.assign(linha, patch, { revision: Number(linha.revision) + 1 });
+          if (patch.status === "cancelled") linha.cancelled_at = new Date().toISOString();
+          return { data: { ...linha } };
+        },
+        // Espelho de `fn_calendly_dono` (migration 1261): anfitrião ativo pelo
+        // e-mail, senão o padrão se ativo, senão nulo.
+        fn_calendly_dono: (args) => {
+          const ativos = banco.tabelas.user_organizations!.filter((m) => m.organization_id === args.p_org && m.revoked_at == null);
+          const emails: Record<string, string> = { [ANFITRIA]: "anfitria@empresa.com", [PADRAO]: "padrao@empresa.com" };
+          const pelo = ativos.find((m) => args.p_email && emails[m.user_id as string] === String(args.p_email).toLowerCase());
+          const padrao = ativos.find((m) => m.user_id === args.p_padrao);
+          return { data: (pelo ?? padrao)?.user_id ?? null };
         },
       },
     },
   );
-  const db = Object.assign(banco, {
-    auth: {
-      admin: {
-        getUserById: async (id: string) => ({
-          data: { user: { id, email: id === ANFITRIA ? "anfitria@empresa.com" : "padrao@empresa.com" } },
-          error: null,
-        }),
-      },
-    },
-  });
-  return { banco, db: db as never };
+  return { banco, db: banco as never };
 }
+
+const simular = { duplicataNoProximoRpc: false };
 
 const ctx = (extra: Record<string, unknown> = {}) => ({ organizationId: ORG, config, requestId: "req-1", ...extra });
 
 beforeEach(() => {
   laco.chamadas.length = 0;
+  simular.duplicataNoProximoRpc = false;
 });
 
 describe("processarAvisoDoCalendly — criar", () => {
@@ -210,6 +219,8 @@ describe("processarAvisoDoCalendly — criar", () => {
     expect(r).toEqual({ acao: "ja_processada", appointmentId: "ja" });
     expect(banco.tabelas.calendar_appointments).toHaveLength(1);
     expect(laco.chamadas).toHaveLength(0);
+    // O contato que esta entrega criou não sobra duplicado.
+    expect(banco.tabelas.contacts).toHaveLength(0);
   });
 
   it("a importação não emite gatilho de automação", async () => {
@@ -289,5 +300,155 @@ describe("processarAvisoDoCalendly — remarcar e cancelar", () => {
     expect(r).toEqual({ acao: "ignorada", motivo: "reuniao_inexistente" });
     expect(banco.tabelas.calendar_appointments![0]!.status).toBe("confirmed");
     expect(banco.chamadasRpc).toHaveLength(0);
+  });
+});
+
+describe("processarAvisoDoCalendly — telefone, dono e contato", () => {
+  it("telefone sem DDI (3198123456) não vira telefone de ninguém", async () => {
+    const { banco, db } = montarBanco();
+    await processarAvisoDoCalendly(
+      db,
+      ctx(),
+      "invitee.created",
+      convidado({ questions_and_answers: [{ question: "Telefone", answer: "3198123456" }] }),
+    );
+    expect(banco.tabelas.contacts![0]!.phone_number).toBeNull();
+  });
+
+  it("responsável padrão que saiu da empresa não vira dono: a reunião entra sem dono", async () => {
+    const { banco, db } = montarBanco({
+      user_organizations: [{ organization_id: ORG, user_id: PADRAO, revoked_at: "2026-12-01T00:00:00Z" }],
+    });
+    await processarAvisoDoCalendly(db, ctx(), "invitee.created", convidado({}, { event_memberships: [{ user_email: "alguem@fora.com" }] }));
+    expect(banco.tabelas.calendar_appointments![0]!.owner_user_id).toBeNull();
+  });
+
+  it("e-mail que já é de um contato fundido liga a reunião ao contato em que ele foi fundido, sem 500", async () => {
+    const { banco, db } = montarBanco({
+      contacts: [
+        { id: "c-velho", organization_id: ORG, email_normalized: "cliente@exemplo.com", is_anonymized: false, is_merged_into: "c-canonico", kind: "person", created_at: "1" },
+        { id: "c-canonico", organization_id: ORG, email_normalized: null, is_anonymized: false, is_merged_into: null, kind: "person", created_at: "2" },
+      ],
+    });
+    // O banco recusa o e-mail repetido, como o índice único faria.
+    const original = banco.from.bind(banco);
+    (banco as { from: typeof banco.from }).from = (t: string) => {
+      const q = original(t);
+      if (t === "contacts") {
+        const ins = q.insert.bind(q);
+        (q as { insert: typeof q.insert }).insert = (l) => {
+          const linha = Array.isArray(l) ? l[0] : l;
+          if (linha && (linha as Linha).email) {
+            return { select: () => ({ single: async () => ({ data: null, error: { code: "23505", message: "dup" } }) }) } as never;
+          }
+          return ins(l);
+        };
+      }
+      return q;
+    };
+    const r = await processarAvisoDoCalendly(db, ctx(), "invitee.created", convidado());
+    expect(r.acao).toBe("criada");
+    expect(banco.tabelas.calendar_appointments![0]!.contact_id).toBe("c-canonico");
+  });
+});
+
+describe("processarAvisoDoCalendly — remarcação pela porta do núcleo e fora de ordem", () => {
+  const NOVO = "https://api.calendly.com/scheduled_events/E2/invitees/I2";
+  const ANTIGO = "https://api.calendly.com/scheduled_events/E1/invitees/I1";
+  const remarcada = () =>
+    convidado(
+      { uri: NOVO, old_invitee: ANTIGO },
+      { uri: "https://api.calendly.com/scheduled_events/E2", start_time: "2027-01-12T13:00:00Z", end_time: "2027-01-12T13:30:00Z" },
+    );
+
+  it("o horário novo passa por fn_appointment_change (follow-ups e avisos da revisão antiga)", async () => {
+    const { banco, db } = montarBanco();
+    await processarAvisoDoCalendly(db, ctx(), "invitee.created", convidado());
+    await processarAvisoDoCalendly(db, ctx(), "invitee.created", remarcada());
+    const chamada = banco.chamadasRpc.find((c) => c.nome === "fn_appointment_change");
+    expect(chamada?.args.p_patch).toMatchObject({ starts_at: "2027-01-12T13:00:00.000Z", ends_at: "2027-01-12T13:30:00.000Z" });
+    expect(banco.tabelas.calendar_appointments![0]).toMatchObject({ external_ref: NOVO, external_ref_anterior: ANTIGO });
+  });
+
+  it("remarcação que bate na duplicata do mesmo dono fica sem dono em vez de falhar", async () => {
+    const { banco, db } = montarBanco();
+    await processarAvisoDoCalendly(db, ctx(), "invitee.created", convidado());
+    simular.duplicataNoProximoRpc = true;
+    const r = await processarAvisoDoCalendly(db, ctx(), "invitee.created", remarcada());
+    expect(r.acao).toBe("remarcada");
+    expect(banco.tabelas.calendar_appointments![0]).toMatchObject({ owner_user_id: null, starts_at: "2027-01-12T13:00:00.000Z" });
+  });
+
+  it("created(novo) antes do created(antigo): o antigo atrasado não cria segunda reunião", async () => {
+    const { banco, db } = montarBanco();
+    const n = await processarAvisoDoCalendly(db, ctx(), "invitee.created", remarcada());
+    expect(n.acao).toBe("criada");
+    const velho = await processarAvisoDoCalendly(db, ctx(), "invitee.created", convidado());
+    expect(velho.acao).toBe("ja_processada");
+    expect(banco.tabelas.calendar_appointments).toHaveLength(1);
+  });
+
+  it("canceled(rescheduled) com as DUAS linhas vivas cancela a antiga sem laço de etapa", async () => {
+    const { banco, db } = montarBanco({
+      calendar_appointments: [
+        { id: "antiga", organization_id: ORG, source: "calendly", external_ref: ANTIGO, status: "confirmed", revision: 1, contact_id: null },
+        { id: "nova", organization_id: ORG, source: "calendly", external_ref: NOVO, status: "confirmed", revision: 1, contact_id: null },
+      ],
+    });
+    const r = await processarAvisoDoCalendly(db, ctx(), "invitee.canceled", convidado({ rescheduled: true, new_invitee: NOVO }));
+    expect(r).toEqual({ acao: "cancelada", appointmentId: "antiga" });
+    expect(banco.tabelas.calendar_appointments!.find((l) => l.id === "antiga")!.status).toBe("cancelled");
+    expect(banco.tabelas.calendar_appointments!.find((l) => l.id === "nova")!.status).toBe("confirmed");
+    expect(laco.chamadas).toHaveLength(0);
+  });
+});
+
+describe("processarAvisoDoCalendly — cancelamento e o negócio", () => {
+  it("com OUTRA reunião futura do contato, o negócio não vai para a etapa de cancelamento", async () => {
+    const { banco, db } = montarBanco();
+    await processarAvisoDoCalendly(db, ctx(), "invitee.created", convidado());
+    const contato = banco.tabelas.contacts![0]!.id;
+    banco.tabelas.calendar_appointments!.push({
+      id: "outra",
+      organization_id: ORG,
+      contact_id: contato,
+      status: "confirmed",
+      starts_at: "2099-01-01T10:00:00.000Z",
+      source: "ui",
+    });
+    await processarAvisoDoCalendly(db, ctx(), "invitee.canceled", convidado());
+    expect(laco.chamadas.at(-1)).toMatchObject({ transicao: "cancelled", moverEtapa: false });
+  });
+
+  it("move o negócio VINCULADO à reunião quando há vínculo aberto", async () => {
+    const { banco, db } = montarBanco({ crm_leads: [{ id: "lead-vinculado", organization_id: ORG, status: "open" }] });
+    await processarAvisoDoCalendly(db, ctx(), "invitee.created", convidado());
+    const reuniao = banco.tabelas.calendar_appointments![0]!.id;
+    banco.tabelas.crm_lead_links = [{ organization_id: ORG, target_kind: "appointment", target_id: reuniao, lead_id: "lead-vinculado" }];
+    await processarAvisoDoCalendly(db, ctx(), "invitee.canceled", convidado());
+    expect(laco.chamadas.at(-1)).toMatchObject({ leadId: "lead-vinculado", moverEtapa: true, etapaId: ETAPA_CANCELAR });
+  });
+
+  it("reunião de contato anonimizado: cancelar e remarcar são ignorados, sem laço", async () => {
+    const { banco, db } = montarBanco({
+      contacts: [{ id: "c-anon", organization_id: ORG, is_anonymized: true, is_merged_into: null, kind: "person" }],
+      calendar_appointments: [
+        { id: "r1", organization_id: ORG, source: "calendly", external_ref: "https://api.calendly.com/scheduled_events/E1/invitees/I1", status: "confirmed", revision: 1, contact_id: "c-anon" },
+      ],
+    });
+    const c = await processarAvisoDoCalendly(db, ctx(), "invitee.canceled", convidado());
+    expect(c).toEqual({ acao: "ignorada", motivo: "contato_anonimizado" });
+    expect(banco.tabelas.calendar_appointments![0]!.status).toBe("confirmed");
+    const r = await processarAvisoDoCalendly(
+      db,
+      ctx(),
+      "invitee.created",
+      convidado(
+        { uri: "https://api.calendly.com/scheduled_events/E2/invitees/I2", old_invitee: "https://api.calendly.com/scheduled_events/E1/invitees/I1" },
+        { start_time: "2027-01-12T13:00:00Z", end_time: "2027-01-12T13:30:00Z" },
+      ),
+    );
+    expect(r).toEqual({ acao: "ignorada", motivo: "contato_anonimizado" });
+    expect(laco.chamadas).toHaveLength(0);
   });
 });

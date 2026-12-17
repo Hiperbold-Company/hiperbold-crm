@@ -249,9 +249,11 @@ select
   ) as agenda_google,
   exists (
     select 1 from calendar_appointments
-     where needs_google_push
+     -- A reunião do Calendly nunca vai ao Google pelo CRM (o Calendly já a pôs lá).
+     where source <> 'calendly'
+       and (needs_google_push
         or (google_event_id is not null and google_conflict is null)
-        or google_conflict -> 'resolution' is not null
+        or google_conflict -> 'resolution' is not null)
   ) as agenda_google_push,
   exists (
     select 1 from webhook_events_log
