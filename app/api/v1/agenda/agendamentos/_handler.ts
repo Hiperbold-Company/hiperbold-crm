@@ -28,11 +28,6 @@ import type { Json } from "@/lib/database.types";
  * A recusa sai como `ApiError`: a rota a traduz em `fail()`, a tool a traduz
  * para o modelo, e nenhum dos dois reimplementa a decisão.
  */
-import {
-  payloadDoAviso,
-  type RecorteDoCompromisso,
-  type TipoDoAtendimento,
-} from "@/lib/agenda/aviso-do-compromisso";
 import { coletaOQueOcupa, horariosLivresDaOrg } from "@/lib/agenda/consulta";
 import {
   DURACAO_MAXIMA_MIN,
@@ -42,28 +37,18 @@ import {
 import { colide } from "@/lib/agenda/horarios-livres";
 import {
   atividadeDaTransicao,
-  autorParaTimeline,
   gatilhoDaTransicao,
   type SituacaoAnterior,
   type Transicao,
 } from "@/lib/agenda/laco";
-import {
-  ALVO_DE_VINCULO_DO_AGENDAMENTO,
-  ENTIDADE_DO_AGENDAMENTO,
-  NOME_GENERICO_DO_TIPO,
-  VINCULO_DE_AGENDAMENTO,
-} from "@/lib/agenda/tipos";
+import { NOME_GENERICO_DO_TIPO } from "@/lib/agenda/tipos";
+import { autorParaCriacao, fecharOLaco } from "@/lib/agenda/laco-do-compromisso";
 import { ApiError } from "@/lib/api/types";
 import { comIdempotencia, hashDoCorpo, identidadeDoAtor } from "@/lib/api/idempotency";
 import type { Actor, HandlerCtx } from "@/lib/api/handlers/types";
 import { audit } from "@/lib/audit";
 import { colunasDeAtorNoAudit } from "@/lib/audit/ator";
 import { roleAtLeast } from "@/lib/auth/types";
-import { resolveActiveLeadForContact, type LeadCandidate } from "@/lib/leads/active-lead";
-import { emitLeadActivity } from "@/lib/leads/activity-emitter";
-import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
-import { moverLeadParaEtapaDeAgendamento } from "@/lib/leads/appointment-stage-move";
-import { logger } from "@/lib/logger";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type SB = SupabaseClient;
@@ -623,7 +608,16 @@ export async function alterarAgendamentoHandler(
     "status",
     "time_zone",
     "service_occurrence_id",
+    "source",
   ]);
+
+  if (
+    atual.source === "calendly" &&
+    input.starts_at &&
+    new Date(input.starts_at).getTime() !== new Date(atual.starts_at as string).getTime()
+  ) {
+    throw recusaDoCalendly(ctx.requestId);
+  }
 
   await exigeDonoDoCompromisso(supabase, ctx, atual);
 
@@ -830,7 +824,10 @@ export async function cancelarAgendamentoHandler(
     "event_type_id",
     "status",
     "time_zone",
+    "source",
   ]);
+
+  if (atual.source === "calendly") throw recusaDoCalendly(ctx.requestId);
 
   await exigeDonoDoCompromisso(supabase, ctx, atual);
 
@@ -867,6 +864,23 @@ export async function cancelarAgendamentoHandler(
   });
 
   return salvo as Record<string, unknown>;
+}
+
+/**
+ * REUNIÃO DO CALENDLY SE REMARCA E SE CANCELA LÁ.
+ *
+ * O Calendly é a fonte dela: o convite, o lembrete e o link saem de lá, e a
+ * mudança volta para cá pelo webhook (`lib/calendly/processar.ts`). Remarcar ou
+ * cancelar só deste lado deixaria o cliente com o horário antigo no e-mail dele
+ * e o Calendly segurando a vaga. Registrar presença (Compareceu, Faltou) continua
+ * aqui, porque isso o Calendly não sabe. Vale para a tela, para a API e para as
+ * ferramentas do agente (`crm_reschedule_appointment`, `crm_cancel_appointment`),
+ * que passam por este mesmo handler.
+ */
+export const MENSAGEM_DA_REUNIAO_DO_CALENDLY = "Esta reunião veio do Calendly. Remarque ou cancele por lá.";
+
+function recusaDoCalendly(requestId: string): ApiError {
+  return new ApiError(409, "agenda_reuniao_do_calendly", undefined, requestId, MENSAGEM_DA_REUNIAO_DO_CALENDLY);
 }
 
 /** O compromisso, ou 404 — sempre com o filtro de organização. */
@@ -1144,304 +1158,6 @@ async function exigeSemSobreposicao(
       "Este horário já está ocupado na agenda de quem atende — por outro compromisso ou pelo Google Agenda.",
     );
   }
-}
-
-/**
- * `Actor` → o vocabulário de `calendar_appointments.created_by_kind`.
- *
- * ⚠️ O TOKEN DE SERVIDOR NÃO É A IA. Este ternário dizia `ai` para TUDO que não
- * fosse pessoa, e a MESMA ação saía com duas autorias no MESMO request: a
- * timeline, logo abaixo, grava `autorParaTimeline(ctx.actor.type)` — que manda
- * `api_token` para `system` —, e a coluna do compromisso dizia `ai`. A tela
- * (`ROTULO_DO_AUTOR`) anunciava "Marcado pelo atendente de IA" para compromisso
- * que algoritmo nenhum escreveu (issue #866). Fora daqui, `actorParaAtividade`
- * (lib/leads/activity-emitter.ts) e `especieDe` (lib/operacao/autoria.ts) já
- * diziam o mesmo: quem age por token é o PRODUTO, não a IA.
- *
- * `webhook_source` continua `ai` — e isso é divergência CONHECIDA, não
- * esquecimento: a automação do motor se apresenta como IA no balão da conversa
- * (`components/inbox/MessageBubble.tsx`), e mover as duas colunas juntas é
- * decisão de produto com efeito de leitura (as telas que contam "o que a IA
- * marcou/falou" passam a excluir automação). Fica para issue própria, com o
- * mesmo argumento escrito no mapeamento de `messages.sent_via`.
- */
-function autorParaCriacao(actor: Actor): string {
-  if (actor.type === "user") return "user";
-  if (actor.type === "api_token") return "system";
-  return "ai";
-}
-
-/**
- * Vínculo e atividade no mesmo fluxo da mutação.
- *
- * `crm_lead_links` faz o compromisso PERTENCER ao negócio (é por ele que o
- * dossiê o lista); `crm_lead_activities` aparece na timeline. A pendência Google
- * vem da revisão publicável persistida. Só o vínculo e nada aparece na tela; só
- * a atividade e o dossiê não acha o compromisso.
- *
- * ⚠️ `crm_lead_activities.lead_id` é NOT NULL: agendamento de contato que ainda
- * não virou lead não tem onde ancorar, e o rastro vira `event_log` por
- * `registraFalhaDeAtividade` em vez de sumir. Não se inventa um terceiro caminho.
- */
-async function fecharOLaco(
-  supabase: SB,
-  ctx: HandlerCtx,
-  args: {
-    appointmentId: string;
-    contactId: string | null;
-    atividade: string | null;
-    /** Gatilho de automação, ou `null` quando a transição não é notícia para uma regra. */
-    gatilho: string | null;
-    transicao: Transicao;
-    fusoDoCompromisso: string;
-    nomeDoTipo: string;
-    outcome?: Record<string,unknown>;
-  },
-): Promise<void> {
-  // Pendência Google é derivada da revisão publicável; não emite evento sem consumer.
-
-  // O gatilho de automação, ANTES de qualquer early-return. Ele não depende de
-  // haver negócio aberto: uma regra de "avise a cliente que confirmou" vale
-  // igual para quem não tem lead nenhum — e todo o resto desta função é sobre a
-  // timeline do lead, que é outra pergunta.
-  //
-  // Fire-and-forget, como a atividade: falhar em emitir NÃO pode desfazer um
-  // compromisso que já está gravado. O consumidor é o motor de regras
-  // (`lib/automation/engine.ts`), que casa por `trigger_event`.
-  //
-  // POR `emit_event`, E NUNCA POR INSERT EM `event_log` (issue #877). O
-  // `event_log` não tem policy PERMISSIVA de INSERT para `authenticated` — a
-  // `support_write_insert` é RESTRITIVA, só estreita. Pela tela o `supabase`
-  // daqui é o cliente da SESSÃO, então o INSERT direto voltava `new row
-  // violates row-level security policy` em TODA marcação e confirmação, o
-  // compromisso era gravado e nenhuma automação da Agenda rodava. A tool MCP
-  // não via o defeito porque chega com service role.
-  //
-  // `emit_event` é o caminho de evento de domínio do produto: security definer,
-  // executável por `authenticated`, e confere que quem chama é membro da
-  // organização (`fn_role_at_least`, que também cobre a sessão de suporte).
-  // Serve igual aos dois chamadores — o mesmo `registraFalhaDeAtividade` logo
-  // abaixo já emite assim. A organização vem do contexto autenticado.
-  // O NEGÓCIO do contato LIDO ANTES do emit — é o mesmo que a timeline vai
-  // ancorar logo abaixo, e `lead_ids` no corpo do aviso quer exatamente ele.
-  // Ler a mesma pergunta duas vezes seria uma pergunta a mais por evento.
-  const leadId = args.contactId ? await leadAtivoDoContato(supabase, ctx, args.contactId) : null;
-
-  if (args.gatilho) {
-    // As linhas que o corpo do aviso carrega (#1612): o horário, a situação, o
-    // local e o tipo. A linha é LIDA AQUI, depois de gravada, e não repassada
-    // pelo chamador — `marcarAgendamento` devolve um recorte de colunas para a
-    // resposta HTTP, e confiar nele daria um payload que muda de forma conforme
-    // quem chamou. O banco é a fonte, depois da escrita.
-    const compromisso = await compromissoParaOAviso(supabase, ctx, args.appointmentId);
-    const tipo = compromisso?.event_type_id
-      ? await tipoDoCompromisso(supabase, ctx, compromisso.event_type_id)
-      : null;
-    const leadIds = await leadIdsDoCompromisso(supabase, ctx, args.appointmentId, leadId);
-
-    const { error } = await supabase.rpc("emit_event", {
-      p_organization_id: ctx.organization_id,
-      p_event_type: args.gatilho,
-      p_entity_kind: ENTIDADE_DO_AGENDAMENTO,
-      p_entity_id: args.appointmentId,
-      p_payload: payloadDoAviso({
-        appointmentId: args.appointmentId,
-        contactId: args.contactId,
-        transicao: args.transicao,
-        fuso: args.fusoDoCompromisso,
-        nomeDoTipo: args.nomeDoTipo,
-        compromisso,
-        tipo,
-        leadIds,
-        // Quem fez ESTA mudança — a mesma régua da coluna `created_by_kind`.
-        autor: autorParaCriacao(ctx.actor),
-      }),
-      // `request_id` sem o prefixo `rule:` de propósito: ele correlaciona com o
-      // audit log e NÃO aciona o anti-loop do motor, que só barra o que uma
-      // regra causou.
-      p_metadata: { request_id: ctx.requestId },
-    });
-    if (error) {
-      logger.error("[agenda] gatilho de automação não foi emitido", {
-        appointment_id: args.appointmentId,
-        organization_id: ctx.organization_id,
-        gatilho: args.gatilho,
-        error: error.message,
-      });
-    }
-  }
-
-  // ⚠️ ANTES do early-return de `!args.atividade`. Confirmar um agendamento
-  // pendente é `atividade: null` (nada novo pra timeline — `atividadeDaTransicao`
-  // já contou "foi marcado" quando ele nasceu), mas é EXATAMENTE a transição que
-  // move o card de "Agendamento solicitado" pra "Agendado". Um early-return
-  // antes disto pularia o mirror no caso que mais importa para ele.
-  if (leadId) {
-    await moverLeadParaEtapaDeAgendamento(supabase, {
-      organizationId: ctx.organization_id,
-      leadId,
-      transicao: args.transicao,
-    }).catch((err) => {
-      logger.error("[agenda] mirror de estágio falhou", {
-        lead_id: leadId,
-        organization_id: ctx.organization_id,
-        transicao: args.transicao,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
-  }
-
-  if (!args.atividade) return;
-
-  if (!leadId) {
-    if (args.contactId) {
-      await registraFalhaDeAtividade(supabase, {
-        organizationId: ctx.organization_id,
-        // Sem negócio não há âncora; o contato é o que se sabe, e vai no lugar
-        // do id para o alerta não sair mudo sobre QUEM ficou sem rastro.
-        leadId: args.contactId,
-        tipo: args.atividade,
-        origem: "agenda (sem negócio aberto para ancorar)",
-        erro: undefined,
-      });
-    }
-    return;
-  }
-
-  await supabase.from("crm_lead_links").insert({
-    organization_id: ctx.organization_id,
-    lead_id: leadId,
-    target_kind: ALVO_DE_VINCULO_DO_AGENDAMENTO,
-    target_id: args.appointmentId,
-    link_kind: VINCULO_DE_AGENDAMENTO,
-    created_by_user_id: ctx.actor.type === "user" ? ctx.actor.id : null,
-  });
-
-  await emitLeadActivity(supabase, {
-    organizationId: ctx.organization_id,
-    leadId,
-    contactId: args.contactId,
-    type: args.atividade as never,
-    sourceModule: "agenda",
-    sourceId: args.appointmentId,
-    actor: ctx.actor,
-    reason: `${args.nomeDoTipo} — ${args.atividade}`,
-    payload: args.outcome ? {outcome:args.outcome} : {},
-    // ⚠️ `sync` não existe no CHECK de `actor_kind`; `autorParaTimeline` mapeia.
-    actorKind: autorParaTimeline(ctx.actor.type),
-  } as never);
-}
-
-/**
- * O recorte da linha que o corpo do aviso carrega (#1612) — lido DEPOIS da
-  * gravação, com o filtro de organização do resto do handler.
-  *
-  * Falha não é erro: devolver `null` deixa os campos novos do payload em `null`
-  * e o evento SAI MESMO ASSIM. O aviso já existia antes destes campos; perder a
-  * emissão inteira por causa de uma coluna seria trocar um payload pobre por
-  * nenhum payload.
-  */
- async function compromissoParaOAviso(
-   supabase: SB,
-   ctx: HandlerCtx,
-   appointmentId: string,
- ): Promise<RecorteDoCompromisso | null> {
-   const { data } = await supabase
-     .from("calendar_appointments")
-     .select("starts_at, ends_at, status, location_kind, event_type_id")
-     .eq("organization_id", ctx.organization_id)
-     .eq("id", appointmentId)
-     .maybeSingle();
-   return (data as RecorteDoCompromisso | null) ?? null;
- }
-
- /**
-  * O TIPO de atendimento — `slug` e `name` de `calendar_event_types`.
-  *
-  * O `slug` entra agora no payload (#1612): é o identificador estável que
-  * renomear não muda (migration do `calendar_event_types`), e é o que um
-  * sistema do lado de fora usa para casar "Manutenção" sem depender do nome
-  * que alguém digitou. O `event_type_name` continua saindo — é o que as
-  * condições de regra existentes leem.
-  */
- async function tipoDoCompromisso(
-   supabase: SB,
-   ctx: HandlerCtx,
-   eventTypeId: unknown,
- ): Promise<TipoDoAtendimento | null> {
-   if (typeof eventTypeId !== "string" || !eventTypeId) return null;
-   const { data } = await supabase
-     .from("calendar_event_types")
-     .select("slug, name")
-     .eq("organization_id", ctx.organization_id)
-     .eq("id", eventTypeId)
-     .maybeSingle();
-   return (data as TipoDoAtendimento | null) ?? null;
- }
-
- /**
-  * Os negócios do compromisso, em `lead_ids` (#1612).
-  *
-  * Duas fontes, e as duas existem de verdade: os VÍNCULOS já gravados (um
-  * compromisso pode estar ligado a mais de um negócio) e o negócio ATIVO do
-  * contato, que no nascer do compromisso ainda não tem vínculo — o `crm_lead_links`
-  * é escrito logo abaixo, DEPOIS do emit. Sem a segunda fonte,
-  * `appointment.created` sairia sempre com a lista vazia, que é o campo mais
-  * útil de todos justamente no gatilho mais usado.
-  */
- async function leadIdsDoCompromisso(
-   supabase: SB,
-   ctx: HandlerCtx,
-   appointmentId: string,
-   leadAtivo: string | null,
- ): Promise<string[]> {
-   const { data } = await supabase
-     .from("crm_lead_links")
-     .select("lead_id")
-     .eq("organization_id", ctx.organization_id)
-     .eq("target_kind", ALVO_DE_VINCULO_DO_AGENDAMENTO)
-     .eq("target_id", appointmentId);
-
-   const vinculados = (Array.isArray(data) ? data : [])
-     .map((linha) => (linha as { lead_id?: unknown }).lead_id)
-     .filter((id): id is string => typeof id === "string" && !!id);
-   const todos = leadAtivo ? [...vinculados, leadAtivo] : vinculados;
-   // Sem duplicata: o vínculo e o ativo costumam ser o MESMO negócio, e uma
-   // lista com o id duas vezes faz o receptor somar dois sistemas do mesmo lead.
-   return todos.filter((id, i) => todos.indexOf(id) === i);
- }
-
- /** O negócio ativo do contato — pela MESMA régua do resto do produto.
- *
- * `resolveActiveLeadForContact` distingue três desfechos que um `limit(2)` não
- * distingue: roteou, `no_open_lead` e `ambiguous_open_leads`. Os dois últimos
- * NÃO são erro: o agendamento existe e a atividade não nasce, porque não há
- * negócio a que ancorar.
- */
-async function leadAtivoDoContato(
-  supabase: SB,
-  ctx: HandlerCtx,
-  contactId: string,
-): Promise<string | null> {
-  const [{ data: candidatos }, { data: padrao }] = await Promise.all([
-    supabase
-      .from("crm_leads")
-      .select("id, organization_id, pipeline_id, status, last_activity_at, created_at")
-      .eq("organization_id", ctx.organization_id)
-      .eq("contact_id", contactId),
-    supabase
-      .from("crm_pipelines")
-      .select("id")
-      .eq("organization_id", ctx.organization_id)
-      .eq("is_default", true)
-      .eq("is_archived", false)
-      .maybeSingle(),
-  ]);
-
-  const rota = resolveActiveLeadForContact((candidatos ?? []) as LeadCandidate[], {
-    defaultPipelineId: (padrao as { id: string } | null)?.id ?? null,
-  });
-  return rota.routed ? rota.leadId : null;
 }
 
 async function alteraComRevisao(supabase:SB,ctx:HandlerCtx,id:string,revision:number,patch:Record<string,unknown>):Promise<Record<string,unknown>> {

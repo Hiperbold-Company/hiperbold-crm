@@ -10,6 +10,7 @@ import {
 } from "@/lib/agenda/google/config";
 import { donosDaAgenda } from "@/lib/agenda/donos-da-agenda";
 import { lerOcupacaoExterna } from "@/lib/agenda/ocupacao-externa";
+import { semOcupadoDoCalendly } from "@/lib/agenda/ocupado-do-calendly";
 import { PROVEDOR_GOOGLE } from "@/lib/agenda/tipos";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { diaDeHojeNoFuso, semanaSemente } from "@/lib/agenda/semana-semente";
@@ -140,7 +141,7 @@ export default async function AgendaPage() {
     supabase
       .from("calendar_appointments")
       .select(
-        "id, revision, title, starts_at, ends_at, status, owner_user_id, contact_id, event_type_id, location_kind, contacts(name, display_name)",
+        "id, revision, title, starts_at, ends_at, status, owner_user_id, contact_id, event_type_id, location_kind, source, contacts(name, display_name)",
       )
       .eq("organization_id", activeOrg.orgId)
       .gte("starts_at", inicio.toISOString())
@@ -317,7 +318,9 @@ export default async function AgendaPage() {
           responsavelId: a.owner_user_id ?? "",
           comeca: a.starts_at,
           termina: a.ends_at,
-          origem: "ui" as const,
+          // A reunião do Calendly carrega a origem até a grade: ela não se arrasta
+          // (remarca-se lá), e o bloco "Ocupado" do Google igual a ela sai da tela.
+          origem: a.source === "calendly" ? ("calendly" as const) : ("ui" as const),
           situacao: a.status as "confirmed",
           // "com quem" é a promessa do subtítulo desta tela, e era a única parte
           // dela que o servidor não entregava: `contact_id` vinha no select e
@@ -347,7 +350,7 @@ export default async function AgendaPage() {
          * `quemSeraAtendido` fica ausente de propósito: o tipo já documenta essa
          * ausência como o caso do Google.
          */
-        externos.map((e) => {
+        semOcupadoDoCalendly(externos, linhas ?? []).map((e) => {
           return {
             id: e.id,
             titulo: "Ocupado",

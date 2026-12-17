@@ -17,6 +17,8 @@ type Detalhe = {
   meeting?: MeetingDetail | null;
   google_sync?: SyncDetail;
   id: string;
+  /** Por onde o compromisso entrou (`calendar_appointments.source`). */
+  source?: string | null;
   title: string;
   description: string | null;
   /**
@@ -164,6 +166,12 @@ export function DetalheDoCompromisso({
           </div>
         ) : a && formatoDeData ? (
           <div className="mt-5 space-y-5">
+            {a.source === "calendly" ? (
+              <p data-testid="compromisso-veio-do-calendly" className="text-sm text-text-muted">
+                {t("Veio do Calendly")} ·{" "}
+                {t("Para remarcar ou cancelar, use o Calendly.")}
+              </p>
+            ) : null}
             <p data-testid="compromisso-horario">
               {formatoDeData.formatRange(new Date(a.starts_at), new Date(a.ends_at))}
             </p>
@@ -352,6 +360,8 @@ export function DetalheDoCompromisso({
                     {t("Lembrar em uma hora")}
                   </Button>
                 ) : null}
+                {a.source !== "calendly" ? (
+                <>
                 <label className="block">
                   {t("Motivo do cancelamento")}
                   <input
@@ -370,6 +380,8 @@ export function DetalheDoCompromisso({
                 >
                   {t("Cancelar agendamento")}
                 </Button>
+                </>
+                ) : null}
               </div>
             ) : null}
           </div>
