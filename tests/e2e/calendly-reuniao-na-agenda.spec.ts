@@ -209,19 +209,42 @@ test.beforeAll(async () => {
     is_active: true,
   });
 
-  funilId = await inserir("crm_pipelines", {
-    organization_id: orgId,
-    name: `Vendas ${SUFIXO}`,
-    slug: `vendas-${SUFIXO}`,
-    is_default: true,
-  });
-  const etapa = await inserir("crm_stages", {
-    organization_id: orgId,
-    pipeline_id: funilId,
-    name: "Novo",
-    slug: "novo",
-    position: 1,
-  });
+  // A empresa nova já nasce com um funil padrão (e o banco só aceita um):
+  // o negócio entra nele, na primeira etapa.
+  const funil = await db
+    .from("crm_pipelines")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("is_default", true)
+    .maybeSingle();
+  if (funil.error) throw funil.error;
+  if (funil.data) {
+    funilId = funil.data.id as string;
+  } else {
+    funilId = await inserir("crm_pipelines", {
+      organization_id: orgId,
+      name: `Vendas ${SUFIXO}`,
+      slug: `vendas-${SUFIXO}`,
+      is_default: true,
+    });
+  }
+  const primeira = await db
+    .from("crm_stages")
+    .select("id")
+    .eq("pipeline_id", funilId)
+    .order("position", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (primeira.error) throw primeira.error;
+  const etapa = primeira.data
+    ? (primeira.data.id as string)
+    : await inserir("crm_stages", {
+        organization_id: orgId,
+        pipeline_id: funilId,
+        name: "Novo",
+        slug: "novo",
+        position: 1,
+      });
   const contato = await inserir("contacts", {
     organization_id: orgId,
     name: NOME_DO_CONTATO,
