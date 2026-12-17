@@ -72,3 +72,24 @@ describe("painel de etiquetas no celular", () => {
     expect(screen.getByRole("button", { name: "Excluir" })).toBeInTheDocument();
   });
 });
+
+describe("o formulário da ação aparece onde o usuário está", () => {
+  it.each(["Cor", "Renomear", "Juntar", "Excluir"])(
+    "clicar em %s leva a tela até o formulário (que nasce abaixo da lista inteira)",
+    async (botao) => {
+      const rolar = vi.fn();
+      const original = HTMLElement.prototype.scrollIntoView;
+      HTMLElement.prototype.scrollIntoView = rolar;
+      try {
+        const { fireEvent } = await import("@testing-library/react");
+        montar();
+        fireEvent.click(screen.getByRole("button", { name: botao }));
+        expect(rolar).toHaveBeenCalledTimes(1);
+        expect(rolar.mock.contexts[0]).toBeInstanceOf(HTMLElement);
+        expect((rolar.mock.contexts[0] as HTMLElement).textContent).toContain("vip");
+      } finally {
+        HTMLElement.prototype.scrollIntoView = original;
+      }
+    },
+  );
+});
