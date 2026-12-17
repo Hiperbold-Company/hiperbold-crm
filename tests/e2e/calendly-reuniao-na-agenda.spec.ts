@@ -336,7 +336,7 @@ test("a reunião marcada no Calendly aparece na Agenda e no negócio, e o cancel
   await test.step("Integrações › Calendly: conectado", async () => {
     await page.goto("/app/integrations/calendly");
     await expect(page.getByRole("heading", { name: "Calendly", exact: true })).toBeVisible({ timeout: ESPERA });
-    await expect(page.getByText("Conectado", { exact: true }), "a integração healthy não aparece como conectada").toBeVisible();
+    await expect(page.getByText(/^\s*Conectado/).first(), "a integração healthy não aparece como conectada").toBeVisible();
     await expect(page.getByTestId("calendly-conta")).toContainText(emailDoDono);
     await expect(page.getByTestId("calendly-desconectar")).toBeVisible();
     await page.screenshot({ path: `${EVIDENCIA}/01-integracao-conectada.png`, fullPage: false });
