@@ -191,6 +191,9 @@ export function PareamentoQrClient({
       setParouDeAtualizar(false);
       setSessao(r.data);
     } catch (e) {
+      // Código pelo número que não saiu: o QR na tela pode ter sido encerrado para pedir o código.
+      // Para de esperar e oferece "Gerar outro", além do aviso.
+      if (comTelefone && e instanceof ApiError && e.status === 409) setParouDeAtualizar(true);
       toast.error(e instanceof Error ? t(e.message) : t("Não foi possível gerar outro QR Code."));
     } finally {
       setOcupado(false);
