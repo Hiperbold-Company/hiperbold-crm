@@ -74,7 +74,7 @@ const admin = (scope: string) => ({ user_id: h.ator, scope, mfa_required: false,
 beforeEach(() => {
   vi.clearAllMocks();
   h.linhaDoAdmin = admin("full");
-  h.org = { id: TENANT, slug: "acme", settings: { redesign: { ligado: false } } };
+  h.org = { id: TENANT, slug: "acme", settings: {} };
   h.suporteNega = null;
   h.escritasDiretas = [];
   h.rpc.mockResolvedValue({ data: 1, error: null });

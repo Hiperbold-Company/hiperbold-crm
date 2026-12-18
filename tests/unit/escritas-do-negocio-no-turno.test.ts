@@ -117,7 +117,7 @@ function banco({ segurarEdicao = false } = {}) {
         maybeSingle: async () => {
           if (tabela === "crm_pipelines") return { data: { settings: {} }, error: null };
           // A régua de remoção da IA lê a organização (visual antigo: remove como antes).
-          if (tabela === "organizations") return { data: { settings: { redesign: { ligado: false } } }, error: null };
+          if (tabela === "organizations") return { data: { settings: {} }, error: null };
           if (tabela === "crm_stages") {
             if (filtros.id === ETAPA) leiturasEtapa++;
             if (pausar && filtros.id === ETAPA) {

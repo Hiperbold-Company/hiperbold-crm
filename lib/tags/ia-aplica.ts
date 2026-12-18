@@ -33,16 +33,16 @@ function nomeDaEntrada(entrada: unknown): string | null {
 /**
  * A régua de "IA aplica sozinha" vale nesta empresa? A MESMA regra de
  * `redesignDaEmpresa` (`lib/redesign/chave.ts`): chave geral da instalação
- * (`REDESIGN_HIPERBOLD=ligado`) ou a empresa não ter `settings.redesign.ligado === false` (padrão: ligado). Repetida
+ * (`REDESIGN_HIPERBOLD=ligado`) ou `settings.redesign.ligado === true`. Repetida
  * aqui porque `chave.ts` é `server-only` (lê cabeçalho e sessão) e esta régua
  * roda também no motor do agente, fora do Next.
  */
 export function regraDaIaAtiva(settings: unknown, chaveGeral: unknown): boolean {
   if (chaveGeral === "ligado") return true;
-  if (!settings || typeof settings !== "object") return true;
+  if (!settings || typeof settings !== "object") return false;
   const redesign = (settings as { redesign?: unknown }).redesign;
-  if (!redesign || typeof redesign !== "object") return true;
-  return (redesign as { ligado?: unknown }).ligado !== false;
+  if (!redesign || typeof redesign !== "object") return false;
+  return (redesign as { ligado?: unknown }).ligado === true;
 }
 
 /**

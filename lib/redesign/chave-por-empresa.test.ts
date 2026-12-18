@@ -73,22 +73,20 @@ beforeEach(() => {
 });
 
 describe("redesignDaEmpresa (regra pura sobre settings)", () => {
-  it("`redesign.ligado === true` liga", () => {
+  it("só `redesign.ligado === true` liga", () => {
     expect(redesignDaEmpresa({ redesign: { ligado: true } })).toBe(true);
-  });
-  it("só `redesign.ligado === false` desliga", () => {
-    expect(redesignDaEmpresa({ redesign: { ligado: false } })).toBe(false);
   });
   it.each([
     ["settings nulo", null],
     ["settings vazio", {}],
     ["redesign ausente", { branding: {} }],
+    ["ligado false", { redesign: { ligado: false } }],
     ["ligado como texto", { redesign: { ligado: "true" } }],
     ["ligado como 1", { redesign: { ligado: 1 } }],
     ["redesign como booleano solto", { redesign: true }],
     ["settings não-objeto", "ligado"],
-  ])("%s → ligado (o novo visual é o padrão)", (_nome, settings) => {
-    expect(redesignDaEmpresa(settings)).toBe(true);
+  ])("%s → desligado", (_nome, settings) => {
+    expect(redesignDaEmpresa(settings)).toBe(false);
   });
 });
 
@@ -110,8 +108,8 @@ describe("redesignNaRequisicao (env × empresa × sessão × falha)", () => {
     expect(await redesignNaRequisicao()).toBe(false);
   });
 
-  it("geral desligada + empresa sem a chave → ligado (padrão)", async () => {
-    expect(await redesignNaRequisicao()).toBe(true);
+  it("geral desligada + empresa sem a chave → desligado", async () => {
+    expect(await redesignNaRequisicao()).toBe(false);
   });
 
   it("sem sessão (visitante) → desligado, sem ler o banco", async () => {

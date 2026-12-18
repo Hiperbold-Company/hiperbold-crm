@@ -12,7 +12,7 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ### Alterado
 
-- **Visual novo para todas as empresas e Conversões de volta às Configurações** O visual novo passa a ser o padrão de toda empresa, das que já existem e das que forem criadas. Quem administra a plataforma ainda pode voltar uma empresa ao visual antigo. A tela Configurações › Conversões, que devolve à Meta e ao Google os anúncios que geraram venda, volta a aparecer no menu e na busca. Não é preciso mudar nada para atualizar.
+- **Configurações › Conversões volta a aparecer** A tela Configurações › Conversões volta ao menu e à busca. Ela devolve à Meta e ao Google os anúncios que geraram venda. Não é preciso mudar nada para atualizar.
 
 ## [2.20.3] — 2026-12-17
 
