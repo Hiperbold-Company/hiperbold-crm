@@ -1,6 +1,8 @@
 /**
- * A assinatura da organização está SUSPENSA ou ATRASADA, com a cobrança valendo? É a pergunta do
- * modal de bloqueio de /app (`components/app/AssinaturaInativaModal.tsx`), lida uma vez no layout.
+ * A assinatura da organização está SUSPENSA ou ATRASADA, com a cobrança valendo? Lida uma vez no
+ * layout de /app e servida a duas peças: a suspensa ganha o modal de bloqueio
+ * (`components/app/AssinaturaInativaModal.tsx`); a atrasada, só a faixa do topo, sem bloquear
+ * (`components/app/PagamentoAtrasadoBanner.tsx`). Decisão do dono do produto, 18/12/2026.
  *
  * ─── O que o modal é, e o que ele não é ─────────────────────────────────────
  *
@@ -15,8 +17,8 @@
  *    `fn_billing_modo_leitura`. Uma suspensa em carência dada pela plataforma não é trancada.
  *    A suspensa que NUNCA assinou (sem período e sem ciclo) fica de fora: ela é da guarda do
  *    sem-plano (`sem-plano.ts`), e "falta de pagamento" seria falso para ela.
- *  - `atrasada`: pelo estado, dentro da tolerância do plano inclusive (decisão do dono do produto,
- *    18/12/2026). O banco ainda não a põe em modo leitura nesse intervalo.
+ *  - `atrasada`: pelo estado, dentro da tolerância do plano inclusive. Só avisa (a faixa): o banco
+ *    também não a põe em modo leitura nesse intervalo.
  *  - `ativa` acima do limite, `avaliacao`, `cancelada`: nunca.
  *
  * ─── Fail-open ──────────────────────────────────────────────────────────────

@@ -53,6 +53,7 @@ import { acessoFoiRevogado } from "@/lib/auth/vinculo-revogado";
 import { destinoDaGuardaSemPlano } from "@/lib/billing/assinatura/sem-plano";
 import { lerAssinaturaInativa, type MotivoDaAssinaturaInativa } from "@/lib/billing/assinatura/assinatura-inativa";
 import { AssinaturaInativaModal } from "@/components/app/AssinaturaInativaModal";
+import { PagamentoAtrasadoBanner } from "@/components/app/PagamentoAtrasadoBanner";
 
 /**
  * O caminho desta requisição, do cabeçalho que o `proxy.ts` grava em toda rota. Vazio quando não há
@@ -111,7 +112,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   let orgFuso: string | null = null;
   let enrolled = false;
   let needsMfaGate = false;
-  // Assinatura suspensa ou atrasada com a cobrança valendo: o modal de bloqueio (nulo = sem modal).
+  // Assinatura suspensa (modal de bloqueio) ou atrasada (faixa, sem bloquear) com a cobrança valendo.
   let assinaturaInativa: MotivoDaAssinaturaInativa | null = null;
 
   if (activeOrg) {
@@ -339,6 +340,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const redesign = await redesignNaRequisicao();
   const collapsed = menuRecolhido(redesign, store.get("sidebar_collapsed")?.value);
 
+  // Quem pode regularizar a assinatura: o papel `admin`, o único que a tela de assinar aceita.
+  const podePagar = Boolean(activeOrg && roleAtLeast(activeOrg.role, "admin"));
+
   const impersonating = user.support ? {
     tenantId: user.support.organization_id, tenantName: user.support.name,
     expiresAt: user.support.expires_at, accessMode: user.support.access_mode,
@@ -412,13 +416,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {faixa !== null && <FaixaDaCobranca faixa={faixa} fuso={orgFuso} />}
           <EmailNaoConfirmadoBanner />
           <ExclusaoProgramadaBanner excluirEm={exclusaoEm} nomeDoCrm={nomeDoCrm} />
+          <PagamentoAtrasadoBanner atrasada={assinaturaInativa === "atrasada"} podePagar={podePagar} />
           <AvisoDeVersaoNova versaoCarregada={identificadorDaVersao()} />
         </FaixasDeCima>
-        {/* Assinatura suspensa ou atrasada: bloqueia toda rota de /app fora das que resolvem. O
+        {/* Assinatura suspensa: bloqueia toda rota de /app fora das que resolvem (a atrasada só tem a faixa). O
             cadastro obrigatório do segundo fator vem antes: sem ele nem a tela de plano abre. */}
         <AssinaturaInativaModal
           motivo={needsMfaGate && !enrolled ? null : assinaturaInativa}
-          podePagar={Boolean(activeOrg && roleAtLeast(activeOrg.role, "admin"))}
+          podePagar={podePagar}
         />
         {needsMfaGate ? (
           // Gate always mounted for MFA-required roles; it latches the blocking

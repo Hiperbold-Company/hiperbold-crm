@@ -1,5 +1,6 @@
 /**
- * O MODAL DE BLOQUEIO DA ASSINATURA SUSPENSA OU ATRASADA (pedido do dono do produto, 18/12/2026).
+ * O MODAL DE BLOQUEIO DA ASSINATURA SUSPENSA E A FAIXA DO PAGAMENTO ATRASADO (pedido do dono do
+ * produto, 18/12/2026: só a suspensa trava; a atrasada só avisa, sem bloquear).
  *
  * Três camadas, cada uma pelo código de verdade:
  *  1. a leitura (`lerAssinaturaInativa`) com um cliente de serviço falso: modo, estado, carência,
@@ -115,6 +116,7 @@ vi.mock("@/lib/branding/organizacao", () => ({
 
 import { lerAssinaturaInativa, motivoDaAssinaturaInativa } from "@/lib/billing/assinatura/assinatura-inativa";
 import { AssinaturaInativaModal, modalDaAssinaturaInativaAparece } from "@/components/app/AssinaturaInativaModal";
+import { PagamentoAtrasadoBanner } from "@/components/app/PagamentoAtrasadoBanner";
 
 beforeEach(() => {
   navegacao.caminho = "/app/inbox";
@@ -173,7 +175,7 @@ describe("lerAssinaturaInativa: quem ganha o modal", () => {
 });
 
 describe("modalDaAssinaturaInativaAparece: em que rota", () => {
-  it("rota comum sim; Meu plano, assinar, conta e segurança não", () => {
+  it("suspensa: rota comum sim; Meu plano, assinar, conta e segurança não", () => {
     for (const rota of ["/app", "/app/inbox", "/app/kanban", "/app/settings/tenant/pipelines", "/app/settings/plano-x"]) {
       expect(modalDaAssinaturaInativaAparece("suspensa", rota), rota).toBe(true);
     }
@@ -187,8 +189,10 @@ describe("modalDaAssinaturaInativaAparece: em que rota", () => {
       "/app/settings",
       "/app/settings/tenant",
     ]) {
-      expect(modalDaAssinaturaInativaAparece("atrasada", rota), rota).toBe(false);
+      expect(modalDaAssinaturaInativaAparece("suspensa", rota), rota).toBe(false);
     }
+    // Atrasada nunca trava: nem em rota comum.
+    expect(modalDaAssinaturaInativaAparece("atrasada", "/app/inbox")).toBe(false);
     expect(modalDaAssinaturaInativaAparece(null, "/app/inbox")).toBe(false);
     expect(modalDaAssinaturaInativaAparece("suspensa", "")).toBe(false);
   });
@@ -217,10 +221,9 @@ describe("AssinaturaInativaModal na tela", () => {
     expect(screen.getByRole("alertdialog")).toBeTruthy();
   });
 
-  it("atrasada: aparece com o texto do atraso", () => {
+  it("atrasada: sem modal, em rota comum", () => {
     render(<Tela motivo="atrasada" podePagar />);
-    expect(screen.getByRole("alertdialog")).toBeTruthy();
-    expect(screen.getByText(/pagamento da assinatura desta empresa está atrasado/)).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("admin vê o botão para Meu plano; quem não administra vê o pedido ao administrador e nenhum botão de pagar", () => {
@@ -243,29 +246,70 @@ describe("AssinaturaInativaModal na tela", () => {
   });
 });
 
+function Faixa({ atrasada, podePagar }: { atrasada: boolean; podePagar: boolean }) {
+  return (
+    <IdiomaProvider locale="pt-BR">
+      <PagamentoAtrasadoBanner atrasada={atrasada} podePagar={podePagar} />
+    </IdiomaProvider>
+  );
+}
+
+describe("PagamentoAtrasadoBanner na tela", () => {
+  it("atrasada: a faixa avisa sem bloquear; admin tem o link para Meu plano", () => {
+    render(<Faixa atrasada podePagar />);
+    const faixa = screen.getByTestId("pagamento-atrasado");
+    expect(faixa.textContent).toContain(
+      "Pagamento da assinatura atrasado. Regularize em Meu plano para não ter o acesso suspenso.",
+    );
+    expect(screen.getByRole("link", { name: "Ver meu plano" }).getAttribute("href")).toBe("/app/settings/plano");
+    expect(faixa.textContent).not.toContain("Avise o administrador da empresa.");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("quem não administra vê o aviso ao administrador e nenhum link", () => {
+    render(<Faixa atrasada podePagar={false} />);
+    expect(screen.getByTestId("pagamento-atrasado").textContent).toContain("Avise o administrador da empresa.");
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("sem atraso, nada", () => {
+    render(<Faixa atrasada={false} podePagar />);
+    expect(screen.queryByTestId("pagamento-atrasado")).toBeNull();
+  });
+});
+
 // ── O layout de /app executado ──────────────────────────────────────────────────────────────────
 
-/** As props do `AssinaturaInativaModal` na árvore que o layout devolve. */
-function propsDoModal(no: ReactNode): { motivo: unknown; podePagar: unknown } | null {
+/** As props do primeiro elemento do tipo `tipo` na árvore que o layout devolve. */
+function propsDe(no: ReactNode, tipo: unknown): Record<string, unknown> | null {
   if (Array.isArray(no)) {
     for (const filho of no) {
-      const achado = propsDoModal(filho);
+      const achado = propsDe(filho, tipo);
       if (achado) return achado;
     }
     return null;
   }
   if (!isValidElement(no)) return null;
-  const props = no.props as { children?: ReactNode; motivo?: unknown; podePagar?: unknown };
-  if (no.type === AssinaturaInativaModal) return { motivo: props.motivo, podePagar: props.podePagar };
-  return propsDoModal(props.children);
+  const props = no.props as Record<string, unknown> & { children?: ReactNode };
+  if (no.type === tipo) return props;
+  return propsDe(props.children, tipo);
+}
+
+async function arvoreDoLayout() {
+  const { default: AppLayout } = await import("@/app/app/layout");
+  return (await AppLayout({ children: null })) as ReactElement;
 }
 
 async function modalDoLayout() {
-  const { default: AppLayout } = await import("@/app/app/layout");
-  const arvore = (await AppLayout({ children: null })) as ReactElement;
-  const achado = propsDoModal(arvore);
+  const achado = propsDe(await arvoreDoLayout(), AssinaturaInativaModal);
   expect(achado, "o layout não renderizou o AssinaturaInativaModal").not.toBeNull();
-  return achado!;
+  return { motivo: achado!.motivo, podePagar: achado!.podePagar };
+}
+
+async function faixaDoLayout() {
+  const achado = propsDe(await arvoreDoLayout(), PagamentoAtrasadoBanner);
+  expect(achado, "o layout não renderizou o PagamentoAtrasadoBanner").not.toBeNull();
+  return { atrasada: achado!.atrasada, podePagar: achado!.podePagar };
 }
 
 describe("layout de /app", () => {
@@ -277,21 +321,40 @@ describe("layout de /app", () => {
     expect((await modalDoLayout()).podePagar).toBe(false);
   });
 
-  it("atrasada chega ao modal; ativa, modo avisar e leitura falha não", async () => {
+  it("suspensa não liga a faixa do atraso", async () => {
+    expect((await faixaDoLayout()).atrasada).toBe(false);
+  });
+
+  it("atrasada liga a faixa (admin com link, agente sem) e o modal não aparece", async () => {
     estado.contrato = { ...SUSPENSA, status: "atrasada" };
-    expect((await modalDoLayout()).motivo).toBe("atrasada");
+    expect(await faixaDoLayout()).toEqual({ atrasada: true, podePagar: true });
+    estado.role = "agent";
+    expect(await faixaDoLayout()).toEqual({ atrasada: true, podePagar: false });
+    // O modal recebe o motivo, mas ele mesmo recusa a atrasada (provado na tela acima).
+    expect(modalDaAssinaturaInativaAparece((await modalDoLayout()).motivo as "atrasada", "/app/inbox")).toBe(false);
+  });
+
+  it("ativa, modo avisar e leitura falha: nem modal nem faixa", async () => {
     estado.contrato = { ...SUSPENSA, status: "ativa" };
     expect((await modalDoLayout()).motivo).toBeNull();
-    estado.contrato = SUSPENSA;
-    estado.modo = "avisar";
-    expect((await modalDoLayout()).motivo).toBeNull();
-    estado.modo = "bloquear";
-    estado.falhaNoContrato = true;
-    expect((await modalDoLayout()).motivo).toBeNull();
+    expect((await faixaDoLayout()).atrasada).toBe(false);
+    for (const contrato of [SUSPENSA, { ...SUSPENSA, status: "atrasada" }]) {
+      estado.contrato = contrato;
+      estado.modo = "avisar";
+      estado.falhaNoContrato = false;
+      expect((await modalDoLayout()).motivo).toBeNull();
+      expect((await faixaDoLayout()).atrasada).toBe(false);
+      estado.modo = "bloquear";
+      estado.falhaNoContrato = true;
+      expect((await modalDoLayout()).motivo).toBeNull();
+      expect((await faixaDoLayout()).atrasada).toBe(false);
+    }
   });
 
   it("a conta de suporte (acesso de plataforma) não fica presa", async () => {
     estado.support = { organization_id: "org-1", name: "X", expires_at: "2099-01-01", access_mode: "read" };
     expect((await modalDoLayout()).motivo).toBeNull();
+    estado.contrato = { ...SUSPENSA, status: "atrasada" };
+    expect((await faixaDoLayout()).atrasada).toBe(false);
   });
 });

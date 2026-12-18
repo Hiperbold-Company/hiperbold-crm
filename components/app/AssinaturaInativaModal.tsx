@@ -1,5 +1,5 @@
 /**
- * O modal de bloqueio da assinatura SUSPENSA ou ATRASADA: cobre toda tela de /app, menos os
+ * O modal de bloqueio da assinatura SUSPENSA: cobre toda tela de /app, menos os
  * caminhos em que a pessoa resolve (Meu plano, assinar, conta, segurança, avisos, dados da empresa;
  * `lib/billing/assinatura/caminhos-livres.ts`).
  *
@@ -7,6 +7,9 @@
  * `usePathname`: o layout de /app não roda de novo numa navegação de cliente, então uma decisão por
  * rota no servidor deixaria o modal por cima da tela de plano depois do clique no botão, ou ausente
  * no resto depois de entrar pela tela de plano.
+ *
+ * Só a suspensa trava (decisão do dono do produto, 18/12/2026). A atrasada não ganha o modal: ganha
+ * a faixa `PagamentoAtrasadoBanner`, da mesma leitura, sem bloquear.
  *
  * Não fecha (sem X, sem Esc, sem clique fora). Quem administra (o papel `admin`, o único que a tela
  * de assinar aceita) vê o botão para Meu plano; os outros papéis veem o pedido ao administrador.
@@ -31,7 +34,7 @@ export function modalDaAssinaturaInativaAparece(
   motivo: MotivoDaAssinaturaInativa | null,
   pathname: string | null | undefined,
 ): boolean {
-  if (!motivo || !pathname) return false;
+  if (motivo !== "suspensa" || !pathname) return false;
   return !caminhoLivreSemPlano(pathname);
 }
 
@@ -49,11 +52,10 @@ export function AssinaturaInativaModal({
 
   if (!modalDaAssinaturaInativaAparece(motivo, pathname)) return null;
 
-  const titulo = motivo === "suspensa" ? t("Assinatura suspensa") : t("Pagamento atrasado");
-  const texto =
-    motivo === "suspensa"
-      ? t("A assinatura desta empresa foi suspensa por falta de pagamento. O CRM fica bloqueado até a assinatura ser regularizada.")
-      : t("O pagamento da assinatura desta empresa está atrasado. O CRM fica bloqueado até o pagamento ser regularizado.");
+  const titulo = t("Assinatura suspensa");
+  const texto = t(
+    "A assinatura desta empresa foi suspensa por falta de pagamento. O CRM fica bloqueado até a assinatura ser regularizada.",
+  );
 
   return (
     <div

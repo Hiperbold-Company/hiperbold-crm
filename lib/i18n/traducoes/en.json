@@ -16809,9 +16809,9 @@
   "Traga para a Agenda as reuniões que os clientes marcam no Calendly.": "Bring into the Calendar the meetings clients book in Calendly.",
   "Veio do Calendly": "Came from Calendly",
   "Assinatura suspensa": "Subscription suspended",
-  "Pagamento atrasado": "Payment overdue",
   "A assinatura desta empresa foi suspensa por falta de pagamento. O CRM fica bloqueado até a assinatura ser regularizada.": "This company's subscription was suspended for non-payment. The CRM stays locked until the subscription is settled.",
-  "O pagamento da assinatura desta empresa está atrasado. O CRM fica bloqueado até o pagamento ser regularizado.": "This company's subscription payment is overdue. The CRM stays locked until the payment is settled.",
   "Peça ao administrador da empresa para regularizar a assinatura.": "Ask your company's administrator to settle the subscription.",
-  "Regularizar em Meu plano": "Settle in My plan"
+  "Regularizar em Meu plano": "Settle in My plan",
+  "Pagamento da assinatura atrasado. Regularize em Meu plano para não ter o acesso suspenso.": "Subscription payment overdue. Settle it in My plan so your access isn't suspended.",
+  "Avise o administrador da empresa.": "Let your company's administrator know."
 }
