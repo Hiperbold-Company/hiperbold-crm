@@ -175,7 +175,7 @@ test.describe("Bloco Origem no dossiê do negócio", () => {
       channel_session_id: canalId,
       status: "open",
     });
-    const mensagem1 = await insere("messages", {
+    await insere("messages", {
       organization_id: creds.org_id,
       conversation_id: conversa1,
       channel_session_id: canalId,
@@ -190,7 +190,11 @@ test.describe("Bloco Origem no dossiê do negócio", () => {
         meta_ctwa_message_v1: { platform: "meta_ads", source_type: "ad", ctwa_clid: CTWA_DA_MENSAGEM },
       },
     });
-    await insere("crm_leads", {
+    // A prova `meta_capi_lead_birth_v1` só a função de nascimento grava (o
+    // banco recusa com `meta_capi_lead_birth_v1_reserved`); a fixture usa o
+    // outro caminho da rota: o registro de nascimento aponta a conversa, e a
+    // mensagem com anúncio está nela, até 10 min antes do negócio.
+    const negocio1 = await insere("crm_leads", {
       organization_id: creds.org_id,
       pipeline_id: funilId,
       stage_id: etapaId,
@@ -199,17 +203,19 @@ test.describe("Bloco Origem no dossiê do negócio", () => {
       position_in_stage: 1000,
       source: "manual",
       custom_fields: UTMS,
-      source_metadata: {
-        meta_capi_lead_birth_v1: {
-          platform: "meta_ads",
-          source_type: "ad",
-          ctwa_clid: CTWA_DA_MENSAGEM,
-          message_id: mensagem1,
-          conversation_id: conversa1,
-          captured_at: new Date(agora).toISOString(),
-        },
-      },
     });
+    {
+      const { error } = await admin.from("crm_lead_activities").insert({
+        organization_id: creds.org_id,
+        lead_id: negocio1,
+        source_module: "canal.ingest",
+        source_id: conversa1,
+        type: "lead_created",
+        actor_kind: "system",
+        performed_at: new Date().toISOString(),
+      });
+      if (error) throw new Error(`crm_lead_activities: ${error.message}`);
+    }
 
     // 2 — nada em lugar nenhum.
     const contato2 = await insere("contacts", {
