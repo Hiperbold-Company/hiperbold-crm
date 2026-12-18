@@ -13123,6 +13123,13 @@ export const DICIONARIO: Traducoes = {
   "Sua conta está suspensa. Avise o administrador da sua empresa.": {
     es: "Tu cuenta está suspendida. Avisa a quien administra tu empresa.",
   },
+  // Modal da assinatura suspensa ou atrasada (`components/app/AssinaturaInativaModal.tsx`).
+  "Assinatura suspensa": { es: "Suscripción suspendida" },
+  "Pagamento atrasado": { es: "Pago atrasado" },
+  "A assinatura desta empresa foi suspensa por falta de pagamento. O CRM fica bloqueado até a assinatura ser regularizada.": { es: "La suscripción de esta empresa fue suspendida por falta de pago. El CRM queda bloqueado hasta que se regularice la suscripción." },
+  "O pagamento da assinatura desta empresa está atrasado. O CRM fica bloqueado até o pagamento ser regularizado.": { es: "El pago de la suscripción de esta empresa está atrasado. El CRM queda bloqueado hasta que se regularice el pago." },
+  "Peça ao administrador da empresa para regularizar a assinatura.": { es: "Pide a quien administra la empresa que regularice la suscripción." },
+  "Regularizar em Meu plano": { es: "Regularizar en Mi plan" },
   "Os pedidos de LGPD dos seus clientes continuam com prazo durante a suspensão.": {
     es: "Las solicitudes LGPD de tus clientes siguen con plazo durante la suspensión.",
   },

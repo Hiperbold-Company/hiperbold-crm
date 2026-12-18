@@ -51,6 +51,8 @@ import { VoiceCallProvider } from "@/components/voice/VoiceCallContext";
 import { ProvedorDaOcupacaoDoRodape } from "@/lib/ui/rodape-ocupado";
 import { acessoFoiRevogado } from "@/lib/auth/vinculo-revogado";
 import { destinoDaGuardaSemPlano } from "@/lib/billing/assinatura/sem-plano";
+import { lerAssinaturaInativa, type MotivoDaAssinaturaInativa } from "@/lib/billing/assinatura/assinatura-inativa";
+import { AssinaturaInativaModal } from "@/components/app/AssinaturaInativaModal";
 
 /**
  * O caminho desta requisição, do cabeçalho que o `proxy.ts` grava em toda rota. Vazio quando não há
@@ -109,6 +111,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   let orgFuso: string | null = null;
   let enrolled = false;
   let needsMfaGate = false;
+  // Assinatura suspensa ou atrasada com a cobrança valendo: o modal de bloqueio (nulo = sem modal).
+  let assinaturaInativa: MotivoDaAssinaturaInativa | null = null;
 
   if (activeOrg) {
     const admin = createAdminClient();
@@ -121,6 +125,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // formato inesperado) desce para `null`, e quem a escolheu só perde a pintura
     // naquele render. No caminho raro do `redirect`, a leitura corre à toa.
     const temaDaExtensao = lerCssDoTemaDaExtensao(admin, activeOrg.orgId);
+    // A assinatura inativa ARRANCA junto, pelo mesmo motivo do tema: esperada só depois dos portões,
+    // sem somar uma ida ao banco em fila a toda tela. Nunca rejeita (fail-open, `assinatura-inativa.ts`).
+    // A conta de suporte observa e não fica presa, como na guarda do sem-plano.
+    const leituraDaAssinaturaInativa = user.support
+      ? Promise.resolve(null)
+      : lerAssinaturaInativa(admin, activeOrg.orgId);
 
     /**
      * A faixa lê com a identidade da sessão, como GET /api/v1/channel-sessions,
@@ -213,6 +223,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       const destino = await destinoDaGuardaSemPlano(admin, activeOrg.orgId, await caminhoDaRequisicao());
       if (destino) redirect(destino);
     }
+    assinaturaInativa = await leituraDaAssinaturaInativa;
     // G4-02: expõe visibility_mode ao client (inbox decide visões visíveis).
     // Fonte confiável (admin client, org do cookie validado) — nunca do body.
     const mode = (orgRow?.settings as { visibility_mode?: VisibilityMode } | null)
@@ -403,6 +414,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <ExclusaoProgramadaBanner excluirEm={exclusaoEm} nomeDoCrm={nomeDoCrm} />
           <AvisoDeVersaoNova versaoCarregada={identificadorDaVersao()} />
         </FaixasDeCima>
+        {/* Assinatura suspensa ou atrasada: bloqueia toda rota de /app fora das que resolvem. O
+            cadastro obrigatório do segundo fator vem antes: sem ele nem a tela de plano abre. */}
+        <AssinaturaInativaModal
+          motivo={needsMfaGate && !enrolled ? null : assinaturaInativa}
+          podePagar={Boolean(activeOrg && roleAtLeast(activeOrg.role, "admin"))}
+        />
         {needsMfaGate ? (
           // Gate always mounted for MFA-required roles; it latches the blocking
           // decision client-side so the enroll Server Action's revalidation
