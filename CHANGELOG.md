@@ -13,6 +13,7 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 ### Corrigido
 
 - **A aba Timeline do contato não dá mais "Erro interno"** A aba Timeline da ficha do contato às vezes mostrava "Erro ao carregar timeline", porque a consulta percorria as atividades de todas as empresas antes de achar as do contato e passava do tempo limite do banco. Agora ela busca só as atividades da empresa do contato e abre em milissegundos. Não é preciso mudar nada para atualizar.
+- **A caixa de seleção do cartão não cobre mais o nome** No visual novo, ao selecionar negócios no funil, a caixa de seleção ficava por cima da primeira letra do nome em todos os cartões. Agora o nome abre espaço para ela enquanto a seleção está ativa. Não é preciso mudar nada para atualizar.
 
 ## [2.22.0] — 2026-12-18
 
