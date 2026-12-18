@@ -38,6 +38,7 @@ import {
   type FieldMap,
 } from "@/lib/webhooks/inbound";
 import { HEADER_ASSINATURA_DE_ENTRADA } from "@/lib/webhooks/assinatura";
+import { comUltimoToque, extrairToqueDeOrigem, type ToqueDeOrigem } from "@/lib/leads/ultimo-toque";
 import { cabecalhosSemSegredo } from "@/lib/webhooks/arquivo-sem-segredo";
 import { gravarCpfDoContato } from "@/lib/webhooks/cpf-da-captacao";
 import { encontrarContatoPorTelefoneComNome } from "@/lib/channels/contato-por-telefone";
@@ -1552,6 +1553,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
    * provada, nunca sobrescreve) e a união de etiquetas (`mesclarTagsNoLead`), só
    * quando o envio traz etiqueta NOVA. O relógio do negócio anda pela própria
    * atividade (trigger `fn_update_last_activity_at`).
+   *
+   * Desde 18/12/2026 o recadastro também grava o ÚLTIMO toque de origem no negócio
+   * e no contato (`gravarUltimoToque`, sem exigir HMAC: é só atribuição) e, com
+   * origem provada, troca o e-mail do contato pelo do envio
+   * (`trocarEmailDoRecadastro`; o anterior vai para o payload). O nome nunca muda.
    */
   // O que o envio trouxe, ANTES da classificação inicial escrever nele: é o que a atividade do
   // recadastro guarda, em qualquer das duas posições em que ele roda.
@@ -1594,6 +1600,146 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
         error: err instanceof Error ? err.message : String(err),
       });
       return [];
+    }
+  };
+  /**
+   * O ÚLTIMO TOQUE DO RECADASTRO (decisão do dono do produto, 18/12/2026).
+   *
+   * O primeiro toque (chaves planas do `source_metadata` e os `utm_*` do negócio) nunca muda; o
+   * último é trocado inteiro em `source_metadata.ultimo_toque` do negócio E do contato
+   * (`lib/leads/ultimo-toque.ts`), e é dele que a aba Origens e o bloco Origem leem.
+   *
+   * Por que esta escrita NÃO exige HMAC, e a dos dados do contato exige: o último toque é só
+   * ATRIBUIÇÃO — diz por qual link a pessoa voltou, não muda quem ela é, como falar com ela nem o
+   * que a equipe vê na ficha. Quem forjasse um envio sem assinatura conseguiria, no máximo, mudar
+   * a linha de origem de um negócio nas métricas, coisa que o próprio formulário público já
+   * permite a qualquer visitante clicando num link com outra UTM. Já trocar o e-mail ou preencher
+   * a ficha sem origem provada deixaria qualquer um que soubesse a URL da fonte reescrever o
+   * cadastro de quem já é cliente.
+   *
+   * Leitura e escrita filtram `organization_id` (admin client, sem RLS) e preservam todas as
+   * outras chaves do `source_metadata` — a prova de nascimento da Meta inclusive, que o gatilho
+   * `trg_guard_meta_capi_lead_birth_v1` recusa ver mudar. Falha aqui vira log, nunca derruba o
+   * recadastro.
+   */
+  const gravarUltimoToque = async (leadId: string, contato: string, toque: ToqueDeOrigem): Promise<void> => {
+    const carimbo = { registradoEm: new Date().toISOString(), webhookSourceId: source.id as string };
+    for (const alvo of [
+      { tabela: "crm_leads", id: leadId },
+      { tabela: "contacts", id: contato },
+    ] as const) {
+      try {
+        const { data: linha, error: erroDeLeitura } = await admin
+          .from(alvo.tabela)
+          .select("source_metadata")
+          .eq("organization_id", source.organization_id)
+          .eq("id", alvo.id)
+          .maybeSingle();
+        if (erroDeLeitura || !linha) continue;
+        const { error: erroDeGravacao } = await admin
+          .from(alvo.tabela)
+          .update({ source_metadata: comUltimoToque(linha.source_metadata, toque, carimbo) })
+          .eq("organization_id", source.organization_id)
+          .eq("id", alvo.id);
+        if (erroDeGravacao) throw new Error(erroDeGravacao.message);
+      } catch (err) {
+        logger.error("[webhooks.inbound] recadastro não gravou o último toque", {
+          organizationId: source.organization_id,
+          webhookSourceId: source.id,
+          table: alvo.tabela,
+          requestId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+  };
+
+  /**
+   * O E-MAIL DO RECADASTRO vira o principal (decisão do dono do produto, 18/12/2026) — só com
+   * origem provada (HMAC), quem chama garante. O NOME nunca é trocado. Aqui só a TROCA de um
+   * e-mail que existe. ⚠️ O e-mail ou telefone VAZIO é preenchido antes, por `completarDoEnvio`
+   * (#3719), e esse preenchimento NÃO exige HMAC — vale também para o lead novo; travá-lo é
+   * decisão de produto ainda em aberto.
+   *
+   * Não troca (e diz por quê no payload da atividade, nunca na resposta HTTP, que não pode
+   * revelar a quem pertence um e-mail): quando o novo já é de OUTRO contato ativo da mesma
+   * organização — consulta com o predicado de `uniq_contacts_org_email` (`email_normalized`,
+   * `is_merged_into is null`) — ou quando o UPDATE bate no índice (`23505`, corrida).
+   */
+  const trocarEmailDoRecadastro = async (
+    contato: string,
+  ): Promise<{ email_anterior?: string; email_mantido?: "em_uso_por_outro_contato" }> => {
+    const novo = mapped.email?.trim() ?? "";
+    const novoNormalizado = novo.toLowerCase();
+    if (!novoNormalizado) return {};
+    try {
+      const { data: atual, error: erroDoAtual } = await admin
+        .from("contacts")
+        .select("email, email_normalized")
+        .eq("organization_id", source.organization_id)
+        .eq("id", contato)
+        .eq("is_personal", false)
+        .eq("is_anonymized", false)
+        .maybeSingle();
+      if (erroDoAtual || !atual) return {};
+      const anterior = (atual.email as string | null) ?? null;
+      if (!anterior) return {};
+      const anteriorNormalizado = ((atual.email_normalized as string | null) ?? anterior).trim().toLowerCase();
+      if (anteriorNormalizado === novoNormalizado) return {};
+
+      const { data: outro, error: erroDoOutro } = await admin
+        .from("contacts")
+        .select("id")
+        .eq("organization_id", source.organization_id)
+        .eq("email_normalized", novoNormalizado)
+        .is("is_merged_into", null)
+        .neq("id", contato)
+        .limit(1)
+        .maybeSingle();
+      if (erroDoOutro) throw new Error(erroDoOutro.message);
+      if (outro) return { email_mantido: "em_uso_por_outro_contato" };
+
+      const { data: gravado, error: erroDeGravacao } = await admin
+        .from("contacts")
+        .update({ email: novo })
+        .eq("organization_id", source.organization_id)
+        .eq("id", contato)
+        .eq("is_personal", false)
+        .eq("is_anonymized", false)
+        .eq("email", anterior)
+        .select("id")
+        .maybeSingle();
+      if (erroDeGravacao) {
+        if (erroDeGravacao.code === "23505") return { email_mantido: "em_uso_por_outro_contato" };
+        throw new Error(erroDeGravacao.message);
+      }
+      if (!gravado) return {};
+      // Mesma transição que o PATCH de contato emite ao mudar um campo.
+      const { error: erroDoEvento } = await admin.rpc("emit_event", {
+        p_event_type: "contact.updated",
+        p_entity_kind: "contact",
+        p_entity_id: contato,
+        p_payload: { fields: ["email"] },
+        p_metadata: { request_id: requestId },
+        p_organization_id: source.organization_id,
+      });
+      if (erroDoEvento) {
+        logger.error("[webhooks.inbound] emit_event contact.updated failed", {
+          organizationId: source.organization_id,
+          contactId: contato,
+          errorMessage: erroDoEvento.message,
+        });
+      }
+      return { email_anterior: anterior };
+    } catch (err) {
+      logger.error("[webhooks.inbound] recadastro não trocou o e-mail do contato", {
+        organizationId: source.organization_id,
+        webhookSourceId: source.id,
+        contactId: contato,
+        requestId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return {};
     }
   };
   const tentarRecadastro = async (): Promise<NextResponse | null> => {
@@ -1646,6 +1792,14 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
         ? await preencherCamposVaziosDoRecadastro(leadExistenteId)
         : [];
 
+      // O último toque de origem: com ou sem HMAC (é só atribuição; ver `gravarUltimoToque`).
+      const toqueDoEnvio = extrairToqueDeOrigem(mapped.source_metadata, camposRecebidosNoEnvio);
+      if (toqueDoEnvio) await gravarUltimoToque(leadExistenteId, contactId, toqueDoEnvio);
+
+      // Os dados do contato: só com a origem provada. Sem assinatura, nada do contato muda — o
+      // recebido fica só no `recebido` da atividade, como sempre.
+      const trocaDeEmail = fonteComOrigemProvada ? await trocarEmailDoRecadastro(contactId) : {};
+
       // As etiquetas do envio entram na união das do lead; etapa e status não mudam.
       const { adicionadas: tagsAdicionadas } = await mesclarTagsNoLead(admin, {
         organizationId: source.organization_id as string,
@@ -1673,6 +1827,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
           ...(externalId ? { external_id: externalId } : {}),
           ...(tagsAdicionadas.length > 0 ? { tags_adicionadas: tagsAdicionadas } : {}),
           ...(camposPreenchidos.length > 0 ? { campos_preenchidos: camposPreenchidos } : {}),
+          ...trocaDeEmail,
           recebido: {
             nome: mapped.name,
             telefone: mapped.phone,
@@ -1708,7 +1863,12 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
         resourceType: "crm_lead",
         resourceId: leadExistenteId,
         requestId,
-        metadata: { webhook_source_id: source.id },
+        // Só o fato, sem os endereços: a auditoria é retida por anos e não é apagada pela LGPD;
+        // o e-mail anterior fica no payload da atividade, que a anonimização apaga.
+        metadata: {
+          webhook_source_id: source.id,
+          ...(trocaDeEmail.email_anterior ? { contact_email_changed: true } : {}),
+        },
       });
 
       await registrarCaptacao(admin, {

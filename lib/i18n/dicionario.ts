@@ -26683,6 +26683,7 @@ export const DICIONARIO: Traducoes = {
   "Campo personalizado": { es: "Campo personalizado" },
   "De onde é o campo": { es: "De dónde es el campo" },
   "Do contato": { es: "Del contacto" },
+  "Mais recente": { es: "Más reciente" },
   "Do negócio": { es: "Del negocio" },
   "Traz o contato que tem algum negócio com esse valor.": {
     es: "Trae el contacto que tiene algún negocio con ese valor.",
