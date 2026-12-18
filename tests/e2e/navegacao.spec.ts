@@ -206,12 +206,13 @@ test.describe("navegação agrupada", () => {
 
     await page.getByRole("link", { name: "Configurações" }).click();
     await page.waitForURL(/\/app\/settings$/);
-    // Comandas, Provedores e Meta Ads estão ocultos (16/10/2026, hiperbold/FUNCOES.md); Credenciais
+    // Comandas, Provedores e Meta Ads estão ocultos (16/10/2026, hiperbold/FUNCOES.md); Conversões
+    // voltou em 17/12/2026. Credenciais
     // virou "Usar minha própria chave de IA (avançado)" e mora só em Configurações.
-    for (const nome of ["Agenda", "Respostas rápidas", "Tarefas", "Follow-ups", "Roteadores", "Usar minha própria chave de IA", "Conexões", "Webhooks e regras"]) {
+    for (const nome of ["Agenda", "Respostas rápidas", "Tarefas", "Follow-ups", "Roteadores", "Usar minha própria chave de IA", "Conexões", "Webhooks e regras", "Conversões"]) {
       await expect(page.getByRole("link", { name: new RegExp(`^${nome}`) }).first()).toBeVisible();
     }
-    for (const nome of ["Comandas", "Provedores", "Meta Ads", "Conectar Meta Ads", "Linha telefônica \\(SIP\\)", "Conversões", "Extensões", "Contas e recebimentos"]) {
+    for (const nome of ["Comandas", "Provedores", "Meta Ads", "Conectar Meta Ads", "Linha telefônica \\(SIP\\)", "Extensões", "Contas e recebimentos"]) {
       await expect(page.getByRole("link", { name: new RegExp(`^${nome}`) })).toHaveCount(0);
     }
   });

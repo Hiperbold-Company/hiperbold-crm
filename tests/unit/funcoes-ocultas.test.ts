@@ -86,7 +86,6 @@ describe("menu, hubs e ⌘K seguem o registro", () => {
         "/app/comandas",
         "/app/ads/meta",
         "/app/settings/voip-trunk",
-        "/app/settings/conversoes",
         "/app/settings/meta-ads",
         "/app/extensions",
         "/app/settings/tenant/financeiro",
