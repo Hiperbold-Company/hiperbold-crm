@@ -59,7 +59,7 @@
  */
 import { campanhaDoCaminhoDaImagem } from "@/lib/campanhas/imagem";
 import { nomeOriginalDaMensagem } from "@/lib/messaging/media/nome-de-arquivo";
-import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
+import { isMaterialMediaPathOwnedBy, isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { assertUrlDeMidiaSegura } from "@/lib/messaging/media/url-de-midia-externa";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -192,7 +192,9 @@ export async function resolverMidiaDoEncaminhamento(
     // Um path de fora copiaria o arquivo de outro cliente para dentro desta conversa.
     const daConversa = isMediaPathOwnedBy(origem.media_storage_path, origem.organization_id, origem.conversation_id);
     const daCampanha = campanhaDoCaminhoDaImagem(origem.media_storage_path, origem.organization_id) !== null;
-    if (!daConversa && !daCampanha) {
+    // A cópia única de um material da empresa desta organização.
+    const doMaterial = isMaterialMediaPathOwnedBy(origem.media_storage_path, origem.organization_id);
+    if (!daConversa && !daCampanha && !doMaterial) {
       return { tipo: "fora_da_conversa" };
     }
     const nome = origem.media_storage_path.split("/").pop() ?? "";

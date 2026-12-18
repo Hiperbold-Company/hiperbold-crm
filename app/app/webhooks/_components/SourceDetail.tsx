@@ -152,6 +152,12 @@ export function SourceDetail({ source, open, onOpenChange, bloqueio }: Props) {
     reusoDoCardAberto?.id === source.id
       ? reusoDoCardAberto.ativa
       : source.reuse_open_lead_on_capture;
+  /** "Esta integração confirma a identidade do contato", com o mesmo cuidado de estado das irmãs. */
+  const [confirmacaoDeIdentidade, setConfirmacaoDeIdentidade] = React.useState<{ id: string; ativa: boolean } | null>(null);
+  const confirmaIdentidade =
+    confirmacaoDeIdentidade?.id === source.id
+      ? confirmacaoDeIdentidade.ativa
+      : source.confirms_contact_identity;
   const [testing, setTesting] = React.useState(false);
   const [testOk, setTestOk] = React.useState(false);
   const [editOpen, setEditOpen] = React.useState(false);
@@ -470,6 +476,26 @@ export function SourceDetail({ source, open, onOpenChange, bloqueio }: Props) {
             </p>
             {!temAssinatura && <p className="text-sm text-muted-foreground">
               {t("Configure a assinatura da fonte antes de reaproveitar o card aberto do contato. Para remover a assinatura, desligue primeiro o reaproveitamento do card aberto.")}
+            </p>}
+          </section>
+
+          <section className="space-y-2 rounded-sm border border-border p-3">
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="confirms-contact-identity" className="block text-sm font-medium text-text">
+                {t("Esta integração confirma a identidade do contato")}
+              </label>
+              <Switch id="confirms-contact-identity" checked={Boolean(confirmaIdentidade)}
+                disabled={!podeGerirWebhooks || update.isPending || (!temAssinatura && !confirmaIdentidade)}
+                onCheckedChange={(ativa) => update.mutate(
+                  { id: source.id, confirms_contact_identity: ativa },
+                  { onSuccess: (res) => setConfirmacaoDeIdentidade({ id: source.id, ativa: res.data.confirms_contact_identity }) },
+                )} />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {t("Ligue só se este sistema confere quem é a pessoa (login, área do cliente). Ligado, quando alguém que já é contato se cadastra de novo com outro e-mail, o e-mail novo passa a ser o principal e o anterior fica na linha do tempo. Desligado, o padrão, o e-mail novo fica só na linha do tempo. O nome nunca é trocado.")}
+            </p>
+            {!temAssinatura && <p className="text-sm text-muted-foreground">
+              {t("Configure a assinatura da fonte antes de confiar na identidade que ela envia. Para remover a assinatura, desligue primeiro a confirmação de identidade.")}
             </p>}
           </section>
 

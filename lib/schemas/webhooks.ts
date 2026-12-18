@@ -805,6 +805,12 @@ export const updateWebhookSourceSchema = baseDaEntradaAutomatica.partial().exten
    * sistemas.
    */
   reuse_open_lead_on_capture: z.boolean().optional(),
+  /**
+   * "Esta integração confirma a identidade do contato" (decisão do dono do produto, 18/12/2026),
+   * DESLIGADA por padrão (migration 1263). Ligada, o e-mail novo de um recadastro assinado (HMAC)
+   * vira o principal do contato. Só liga em fonte com assinatura, como as opções irmãs.
+   */
+  confirms_contact_identity: z.boolean().optional(),
 });
 
 export const createAutomationRuleSchema = z
