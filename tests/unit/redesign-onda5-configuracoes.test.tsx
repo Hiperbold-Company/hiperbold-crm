@@ -331,6 +331,9 @@ describe("gruposDasConfiguracoes — as quatro seções do v2 (decisão de 08/12
     }
     // Conversões saiu das funções ocultas (17/12/2026): volta a aparecer.
     expect(hrefs).toContain("/app/settings/conversoes");
+    // Calendly ganhou porta em Conexões e IA (18/12/2026), logo depois de Conversões.
+    const conexoes = grupos.find((g) => g.rotulo === "Conexões e IA")?.itens.map((i) => i.href) ?? [];
+    expect(conexoes.indexOf("/app/integrations/calendly")).toBe(conexoes.indexOf("/app/settings/conversoes") + 1);
     expect(hrefs).toContain("/app/connections");
     expect(hrefs).toContain("/app/webhooks");
   });
