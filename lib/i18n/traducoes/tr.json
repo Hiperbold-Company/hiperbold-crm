@@ -12965,6 +12965,7 @@
   "Cobrança em real pelo Asaas, porque a assinatura ativa é pelo Asaas.": "Etkin abonelik Asaas üzerinden olduğu için Asaas ile real olarak faturalandırılır.",
   "sem preço em dólar": "dolar fiyatı yok",
   "Esta empresa tem uma assinatura ativa, um período pago em vigor ou uma cobrança em aberto. Para mudar de país, cancele a assinatura atual, troque o país e assine de novo na moeda do país novo.": "Bu şirketin etkin bir aboneliği, geçerli ödenmiş bir dönemi veya açık bir ödemesi var. Ülkeyi değiştirmek için mevcut aboneliği iptal edin, ülkeyi değiştirin ve yeni ülkenin para biriminde yeniden abone olun.",
+  "Há um pagamento aberto pela Stripe. Tente de novo em alguns minutos.": "Stripe üzerinden açık bir ödeme var. Birkaç dakika sonra tekrar deneyin.",
   "Escolha o país": "Ülkeyi seçin",
   "Escolha o país.": "Ülkeyi seçin.",
   "Não foi possível salvar o país agora. Tente novamente.": "Ülke şu anda kaydedilemedi. Lütfen tekrar deneyin.",

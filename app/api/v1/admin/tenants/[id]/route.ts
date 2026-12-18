@@ -10,8 +10,8 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
 import { tenantSchema } from "@/lib/schemas/settings";
 import { gravarDadosCadastrais } from "@/lib/tenants/dados-cadastrais";
-import { MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
-import { ERRO_PAIS_COM_ASSINATURA_VIVA } from "@/lib/organizacao/configuracao";
+import { MENSAGEM_CHECKOUT_STRIPE_ABERTO, MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
+import { ERRO_PAIS_COM_ASSINATURA_VIVA, ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO } from "@/lib/organizacao/configuracao";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ok, fail, falhaInterna } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
@@ -253,6 +253,9 @@ export async function PATCH(
     // O mesmo código e a mesma mensagem da tela do cliente (`PATCH /api/v1/settings/organizacao`).
     if (gravado.erro === ERRO_PAIS_COM_ASSINATURA_VIVA) {
       return fail("state_conflict", MENSAGEM_PAIS_COM_ASSINATURA_VIVA, 409, { requestId });
+    }
+    if (gravado.erro === ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO) {
+      return fail("state_conflict", MENSAGEM_CHECKOUT_STRIPE_ABERTO, 409, { requestId });
     }
     if (gravado.erro === "internal_error") {
       return fail("internal_error", "Não foi possível conferir a assinatura da empresa. Tente novamente.", 500, { requestId });

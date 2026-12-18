@@ -27,12 +27,13 @@ import {
   girarSegredoDaEntrada,
   type DepsDaOperacao,
 } from "@/lib/operacao/entradas-automaticas";
-import { MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
+import { MENSAGEM_CHECKOUT_STRIPE_ABERTO, MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
 import {
   atualizarDadosDaEmpresa,
   atualizarInterfaceDaOrganizacao,
   atualizarPerfilDaOrganizacao,
   ERRO_PAIS_COM_ASSINATURA_VIVA,
+  ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO,
   lerConfiguracaoDaOrganizacao,
 } from "@/lib/organizacao/configuracao";
 import {
@@ -437,6 +438,9 @@ export const crmUpdateOrganizationSettings: McpToolDefinition<typeof updateOrgSh
       }
       if (e === ERRO_PAIS_COM_ASSINATURA_VIVA) {
         throw recusa(ctx, 409, "state_conflict", MENSAGEM_PAIS_COM_ASSINATURA_VIVA);
+      }
+      if (e === ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO) {
+        throw recusa(ctx, 409, "state_conflict", MENSAGEM_CHECKOUT_STRIPE_ABERTO);
       }
       const status = e === "sem_area" || e.startsWith("País sem perfil") ? 422 : 500;
       throw recusa(ctx, status, status === 422 ? "unprocessable_entity" : "internal_error", e);

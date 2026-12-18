@@ -22,7 +22,11 @@ vi.mock("@/lib/auth/server", () => ({
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 
 import { criarClienteStripePlanos } from "@/lib/billing/stripe/cliente";
-import { ERRO_PAIS_COM_ASSINATURA_VIVA, recusaDaTrocaDePais } from "@/lib/organizacao/configuracao";
+import {
+  ERRO_PAIS_COM_ASSINATURA_VIVA,
+  ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO,
+  recusaDaTrocaDePais,
+} from "@/lib/organizacao/configuracao";
 
 const ORG = "22222222-2222-4222-8222-222222222222";
 const SESSAO = "cs_test_b4C5d6";
@@ -53,6 +57,11 @@ function adminFalso() {
         return { data: banco.outro ?? (banco.abertas.length > 0 ? "checkout_stripe_aberto" : null), error: null };
       }
       if (nome === "fn_billing_stripe_sessoes_checkout_abertas") return { data: banco.abertas, error: null };
+      if (nome === "fn_billing_stripe_marcar_sessao_concluida") {
+        banco.abertas = banco.abertas.filter((s) => s.stripe_session_id !== args.p_sessao);
+        banco.outro = "checkout_stripe_pago";
+        return { data: true, error: null };
+      }
       if (nome === "fn_billing_stripe_encerrar_sessao_checkout") {
         banco.abertas = banco.abertas.filter((s) => s.stripe_session_id !== args.p_sessao);
         return { data: true, error: null };
@@ -92,28 +101,29 @@ describe("troca de país com checkout da Stripe aberto (1268, D-254)", () => {
     expect(banco.abertas).toEqual([]);
   });
 
-  it("sessão já paga (a Stripe recusa o expire e a releitura diz complete): recusa, nada encerrado", async () => {
+  it("sessão já paga (a Stripe recusa o expire e a releitura diz complete): recusa como assinatura, marca concluída", async () => {
     const s = stripe((_url, metodo) =>
       metodo === "POST" ? resposta(400, { error: { code: "checkout_session_not_open" } }) : resposta(200, { id: SESSAO, status: "complete" }),
     );
     const r = await recusaDaTrocaDePais(adminFalso() as never, ORG, "BR", s.dep);
     expect(r).toEqual({ ok: false, error: ERRO_PAIS_COM_ASSINATURA_VIVA });
     expect(s.chamadas.map((c) => c.metodo)).toEqual(["POST", "GET"]);
+    expect(rpcs).toContain("fn_billing_stripe_marcar_sessao_concluida");
     expect(rpcs).not.toContain("fn_billing_stripe_encerrar_sessao_checkout");
   });
 
-  it("a Stripe fora do ar: recusa (a sessão continua pagável)", async () => {
+  it("a Stripe fora do ar: recusa com o código próprio do checkout aberto (tentar de novo), não o de assinatura", async () => {
     const s = stripe(() => resposta(503, { error: { type: "api_error" } }));
     const r = await recusaDaTrocaDePais(adminFalso() as never, ORG, "BR", s.dep);
-    expect(r).toEqual({ ok: false, error: ERRO_PAIS_COM_ASSINATURA_VIVA });
+    expect(r).toEqual({ ok: false, error: ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO });
     expect(banco.abertas).toHaveLength(1);
   });
 
-  it("sessão de outro modo de chave, ou chave da Stripe ausente: recusa sem chamar a Stripe", async () => {
+  it("sessão de outro modo de chave, ou chave da Stripe ausente: recusa (checkout aberto) sem chamar a Stripe", async () => {
     banco.abertas = [{ stripe_session_id: SESSAO, modo: "producao" }];
     const s = stripe(() => resposta(200, { id: SESSAO, status: "expired" }));
-    expect(await recusaDaTrocaDePais(adminFalso() as never, ORG, "BR", s.dep)).toEqual({ ok: false, error: ERRO_PAIS_COM_ASSINATURA_VIVA });
-    expect(await recusaDaTrocaDePais(adminFalso() as never, ORG, "BR", null)).toEqual({ ok: false, error: ERRO_PAIS_COM_ASSINATURA_VIVA });
+    expect(await recusaDaTrocaDePais(adminFalso() as never, ORG, "BR", s.dep)).toEqual({ ok: false, error: ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO });
+    expect(await recusaDaTrocaDePais(adminFalso() as never, ORG, "BR", null)).toEqual({ ok: false, error: ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO });
     expect(s.chamadas).toEqual([]);
   });
 

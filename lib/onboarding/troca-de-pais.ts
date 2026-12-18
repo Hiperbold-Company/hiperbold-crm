@@ -25,7 +25,11 @@
 import { moedaDoPais } from "@/lib/auth/perfil-da-empresa-nova";
 import { paisNormalizado } from "@/lib/billing/stripe/provedor";
 import type { MoedaServida } from "@/lib/money";
-import { ERRO_PAIS_COM_ASSINATURA_VIVA, recusaDaTrocaDePais } from "@/lib/organizacao/configuracao";
+import {
+  ERRO_PAIS_COM_ASSINATURA_VIVA,
+  ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO,
+  recusaDaTrocaDePais,
+} from "@/lib/organizacao/configuracao";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 export interface TrocaDePais {
@@ -35,7 +39,11 @@ export interface TrocaDePais {
 
 export type DecisaoDoPaisNoOnboarding =
   | { ok: true; troca: TrocaDePais | null }
-  | { ok: false; error: "org_ja_configurada" | "pais_com_assinatura_viva" | "db_error"; details?: string };
+  | {
+      ok: false;
+      error: "org_ja_configurada" | "pais_com_assinatura_viva" | "pais_com_checkout_stripe_aberto" | "db_error";
+      details?: string;
+    };
 
 export async function decidirTrocaDePaisNoOnboarding(
   admin: ReturnType<typeof createAdminClient>,
@@ -56,7 +64,9 @@ export async function decidirTrocaDePaisNoOnboarding(
   if (recusa && !recusa.ok) {
     return recusa.error === ERRO_PAIS_COM_ASSINATURA_VIVA
       ? { ok: false, error: "pais_com_assinatura_viva" }
-      : { ok: false, error: "db_error", details: recusa.error };
+      : recusa.error === ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO
+        ? { ok: false, error: "pais_com_checkout_stripe_aberto" }
+        : { ok: false, error: "db_error", details: recusa.error };
   }
   const currency = moedaDoPais(paisPedido);
   return { ok: true, troca: { country: paisPedido, ...(currency ? { currency } : {}) } };

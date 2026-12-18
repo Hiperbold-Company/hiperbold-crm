@@ -8128,6 +8128,7 @@
   "País": "国家",
   "Editar dados do tenant": "编辑租户资料",
   "Esta empresa tem uma assinatura ativa, um período pago em vigor ou uma cobrança em aberto. Para mudar de país, cancele a assinatura atual, troque o país e assine de novo na moeda do país novo.": "该公司有有效订阅、已付费的有效期或未结清的账单。如需更改国家，请先取消当前订阅，更改国家，然后以新国家的货币重新订阅。",
+  "Há um pagamento aberto pela Stripe. Tente de novo em alguns minutos.": "有一笔通过 Stripe 的待完成付款。请几分钟后再试。",
   "Escolha o país": "选择国家",
   "Escolha o país.": "请选择国家。",
   "Não foi possível salvar o país agora. Tente novamente.": "暂时无法保存国家，请重试。",

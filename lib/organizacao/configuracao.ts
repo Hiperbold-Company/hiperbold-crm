@@ -47,6 +47,13 @@ export type ResultadoDaOrganizacao = { ok: true } | { ok: false; error: string }
 export const ERRO_PAIS_COM_ASSINATURA_VIVA = "pais_com_assinatura_viva";
 
 /**
+ * 1268 (D-254): há um checkout da Stripe aberto e não deu para encerrá-lo agora (Stripe fora do ar, chave ausente
+ * ou de outro modo). Não é assinatura: é esperar e tentar de novo. Cada porta traduz o código:
+ * `MENSAGEM_CHECKOUT_STRIPE_ABERTO` (lib/billing/stripe/provedor).
+ */
+export const ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO = "pais_com_checkout_stripe_aberto";
+
+/**
  * `null` quando a troca pode seguir; o resultado da recusa quando não. Leitura que falha recusa.
  * TEM EFEITO EXTERNO (1268, D-254): com checkout da Stripe aberto, expira a sessão na Stripe antes de liberar.
  * Chamar só quando a troca vai mesmo ser gravada em seguida, nunca como pré-checagem de tela.
@@ -70,12 +77,17 @@ export async function recusaDaTrocaDePais(
     // checkout da Stripe ainda pagável (1268, D-254).
     let impedimento = await impedimentoDeTrocaDeGateway(admin, organizationId);
     if (impedimento === IMPEDIMENTO_CHECKOUT_STRIPE_ABERTO) {
-      // Só o checkout impede: expira na Stripe e relê. Sessão já paga, falha da Stripe ou chave ausente recusam,
-      // porque a sessão continua pagável (ou já virou assinatura) no gateway que o país novo abandonaria.
-      if (!(await expirarCheckoutsStripeAbertos(admin, organizationId, stripe))) {
-        return { ok: false, error: ERRO_PAIS_COM_ASSINATURA_VIVA };
-      }
+      // Só o checkout aberto impede: expira na Stripe e relê. Sessão já paga vale como assinatura; falha da
+      // Stripe ou chave ausente pedem nova tentativa, porque a sessão continua pagável no gateway que o país
+      // novo abandonaria.
+      const desfecho = await expirarCheckoutsStripeAbertos(admin, organizationId, stripe);
+      if (desfecho === "paga") return { ok: false, error: ERRO_PAIS_COM_ASSINATURA_VIVA };
+      if (desfecho === "falhou") return { ok: false, error: ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO };
       impedimento = await impedimentoDeTrocaDeGateway(admin, organizationId);
+    }
+    // Outra sessão aberta no meio tempo (outra aba): pede nova tentativa, não fala em assinatura.
+    if (impedimento === IMPEDIMENTO_CHECKOUT_STRIPE_ABERTO) {
+      return { ok: false, error: ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO };
     }
     if (impedimento !== null) {
       return { ok: false, error: ERRO_PAIS_COM_ASSINATURA_VIVA };

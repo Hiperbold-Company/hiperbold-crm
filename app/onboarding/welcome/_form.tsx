@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
+import { MENSAGEM_CHECKOUT_STRIPE_ABERTO, MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
 import { SeletorDePais } from "@/app/onboarding/_components/SeletorDePais";
 import { FUSO_PADRAO, FUSOS_DO_ONBOARDING } from "@/lib/tempo/fusos";
 import { fusoDoNavegador } from "@/lib/tempo/fuso-do-navegador";
@@ -69,7 +69,11 @@ export function WelcomeForm({
           const res = await acceptWelcome(formData);
           if (res && !res.ok) {
             toast.error(
-              res.error === "pais_com_assinatura_viva" ? t(MENSAGEM_PAIS_COM_ASSINATURA_VIVA) : `Falha: ${res.error}`,
+              res.error === "pais_com_assinatura_viva"
+                ? t(MENSAGEM_PAIS_COM_ASSINATURA_VIVA)
+                : res.error === "pais_com_checkout_stripe_aberto"
+                  ? t(MENSAGEM_CHECKOUT_STRIPE_ABERTO)
+                  : `Falha: ${res.error}`,
             );
           }
         });

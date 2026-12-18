@@ -127,7 +127,7 @@ import "server-only";
  * a remoção, e o pedido continua retomável.
  */
 import { somenteDigitos } from "@/lib/documentos/cpf-cnpj";
-import { MENSAGEM_ASSINATURA_PELA_STRIPE, type ProvedorDosPlanos } from "@/lib/billing/stripe/provedor";
+import { MENSAGEM_ASSINATURA_PELA_STRIPE, MENSAGEM_CHECKOUT_STRIPE_ABERTO, type ProvedorDosPlanos } from "@/lib/billing/stripe/provedor";
 
 import type { ClienteAsaasHttp } from "./cliente";
 import type { AmbienteAsaas, ConfigAsaas } from "./config";
@@ -608,6 +608,10 @@ function mensagemDoErroDoPedido(erro: RpcErro): string {
   }
   if (contemCodigo(erro, "billing_assinatura_pela_stripe")) {
     return MENSAGEM_ASSINATURA_PELA_STRIPE;
+  }
+  // 1268 (D-254): checkout da Stripe aberto ou já pago (gatilho fn_billing_pedido_respeita_provedor).
+  if (contemCodigo(erro, "billing_checkout_stripe_aberto")) {
+    return MENSAGEM_CHECKOUT_STRIPE_ABERTO;
   }
   if (contemCodigo(erro, "billing_chave_com_valores_diferentes")) {
     return "Esta solicitação já foi usada com dados diferentes. Recarregue a página e tente de novo.";

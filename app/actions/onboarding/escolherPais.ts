@@ -37,6 +37,7 @@ export type EscolherPaisResult =
         | "invalid_input"
         | "org_ja_configurada"
         | "pais_com_assinatura_viva"
+        | "pais_com_checkout_stripe_aberto"
         | "db_error";
     };
 

@@ -20,6 +20,12 @@ export const MENSAGEM_ASSINATURA_PELA_STRIPE =
 export const MENSAGEM_PAIS_COM_ASSINATURA_VIVA =
   "Esta empresa tem uma assinatura ativa, um período pago em vigor ou uma cobrança em aberto. Para mudar de país, cancele a assinatura atual, troque o país e assine de novo na moeda do país novo.";
 
+/**
+ * Há um checkout da Stripe aberto que não deu para encerrar agora (a Stripe não respondeu, chave ausente ou de
+ * outro modo), 1268/D-254: a troca de país e o pedido de assinatura do Asaas esperam. pt-BR; quem chama traduz.
+ */
+export const MENSAGEM_CHECKOUT_STRIPE_ABERTO = "Há um pagamento aberto pela Stripe. Tente de novo em alguns minutos.";
+
 /** A recusa do checkout da Stripe com período pago vigente ou pedido do Asaas em aberto. pt-BR; a rota traduz. */
 export const MENSAGEM_PERIODO_OU_COBRANCA_EM_ABERTO =
   "Sua empresa tem um período pago em vigor ou uma cobrança em aberto. Assine pela Stripe quando o período acabar, ou fale com o suporte.";

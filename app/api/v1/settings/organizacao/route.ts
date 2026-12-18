@@ -29,12 +29,13 @@ import { atorDoAudit, autorizarAdministracao, traducaoDe } from "@/lib/api/auth-
 import { fail, ok } from "@/lib/api/wrappers";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { interfaceSettingsSchema } from "@/lib/navigation/interface";
-import { MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
+import { MENSAGEM_CHECKOUT_STRIPE_ABERTO, MENSAGEM_PAIS_COM_ASSINATURA_VIVA } from "@/lib/billing/stripe/provedor";
 import {
   atualizarDadosDaEmpresa,
   atualizarInterfaceDaOrganizacao,
   atualizarPerfilDaOrganizacao,
   ERRO_PAIS_COM_ASSINATURA_VIVA,
+  ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO,
   lerConfiguracaoDaOrganizacao,
 } from "@/lib/organizacao/configuracao";
 import { perfilDaEmpresaSchema } from "@/lib/schemas/perfil-da-empresa";
@@ -115,6 +116,8 @@ export async function PATCH(req: NextRequest): Promise<Response> {
         ? fail("state_conflict", "Este CNPJ já pertence a outra organização.", 409, { requestId })
         : error === ERRO_PAIS_COM_ASSINATURA_VIVA
         ? fail("state_conflict", t(MENSAGEM_PAIS_COM_ASSINATURA_VIVA), 409, { requestId })
+        : error === ERRO_PAIS_COM_CHECKOUT_STRIPE_ABERTO
+        ? fail("state_conflict", t(MENSAGEM_CHECKOUT_STRIPE_ABERTO), 409, { requestId })
         : error.startsWith("País sem perfil revisado")
         ? fail("unprocessable_entity", error, 422, { requestId })
         : fail("internal_error", t("Não foi possível concluir agora. Tente novamente em instantes."), 500, { requestId });
