@@ -81,7 +81,9 @@ describe("(A) puladas de ferramenta MCP nunca vira impediment de prévia", () =>
 });
 
 describe("(H) a prévia recebe de inbound-turn.ts só os ids externos que a montagem aprovou", () => {
-  it("mcpExternasDeConsulta nasce vazio, é atualizado a partir de mcp.externasDeConsulta, e é o ÚLTIMO argumento de applyPreviewPolicy", () => {
+  // Depois do Set vem só o slot do material da empresa (`prepararMaterial`),
+  // acrescentado por último para não deslocar quem já chamava por posição.
+  it("mcpExternasDeConsulta nasce vazio, é atualizado a partir de mcp.externasDeConsulta, e é passado a applyPreviewPolicy", () => {
     expect(FONTE).toContain("let mcpExternasDeConsulta: Set<string> = new Set();");
     expect(FONTE).toContain("mcpExternasDeConsulta = mcp.externasDeConsulta;");
 
@@ -97,8 +99,8 @@ describe("(H) a prévia recebe de inbound-turn.ts só os ids externos que a mont
 
   it("controle negativo: o detector acusa a ligação removida (a chamada some do último argumento)", () => {
     const semLigacao = FONTE.replace(
-      "            // (H) só os ids externos que a montagem aprovou como consulta.\n            mcpExternasDeConsulta,\n          )",
-      "          )",
+      "            // (H) só os ids externos que a montagem aprovou como consulta.\n            mcpExternasDeConsulta,\n",
+      "",
     );
     expect(semLigacao, "a sabotagem não bateu no texto atual — ajuste o marcador junto com o refactor").not.toBe(
       FONTE,

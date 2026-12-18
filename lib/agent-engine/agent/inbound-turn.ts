@@ -105,6 +105,15 @@ import {
   PASTA_DE_TESTE_DE_MIDIA,
   type FotoParaEnvio,
 } from './fotos-do-produto';
+import {
+  canalDaConversa,
+  descreverMateriais,
+  listarMateriaisDoAgente,
+  prepararMaterialDaEmpresa,
+  type AnexoDeMaterial,
+  type MaterialPreparado,
+} from './materiais-da-empresa';
+import { copiarMaterialNoStorage } from '@/lib/materiais/copiar-no-storage';
 import { enqueueJob, rescheduleJob, type JobRow, type Queryable } from '../queue/queue';
 import {
   intervaloEfetivo,
@@ -246,7 +255,7 @@ import { isStatusSendable } from '../../channels/meta/template-binding';
 import { capabilitiesOf } from '@/lib/channels/capabilities';
 import { renderTemplateBody } from '@/lib/channels/meta/render-template';
 import { esperarComoHumano, manterDigitando } from './atraso-humano';
-import { instrucaoDeBolhas, sendInBubbles, splitForSend } from './split-message';
+import { instrucaoDeBolhas, OK_KINDS, sendInBubbles, splitForSend } from './split-message';
 import { semConteudoVisivel } from './conteudo-visivel';
 import { formatarParaWhatsApp } from './formato-whatsapp';
 import { interactiveDasOpcoesDoAgente, sufixoDasOpcoesParaACadeia } from './opcoes-da-mensagem';
@@ -404,6 +413,23 @@ export const AGENT_TOOL_DEFS = {
         .describe(
           'código de um produto do catálogo (o `codigo` de crm_search_products) que tem `fotos`: ' +
             'as fotos dele vão junto, e o texto vira a legenda da primeira',
+        ),
+      material_id: z
+        .string()
+        .uuid()
+        .optional()
+        .describe(
+          'id de um material da empresa (catálogo em PDF, tabela de preços, imagem, vídeo) copiado ' +
+            'do id listado no fim desta descrição. O material vai junto como ARQUIVO e o texto ' +
+            'de `body` vira a legenda dele. Não invente id: material que não está na lista não é ' +
+            'enviado. Não use junto com `produto_codigo` nem com `opcoes`.',
+        ),
+      cliente_pediu: z
+        .boolean()
+        .optional()
+        .describe(
+          'true SOMENTE quando o cliente pediu este material nesta conversa. Sem ele, o material ' +
+            'que já saiu nos últimos 7 dias NÃO é reenviado (a ferramenta responde "já enviado").',
         ),
       // Schema LARGO para o SDK (o modelo vê os campos); a validação REAL é
       // `interactiveDasOpcoesDoAgente` dentro do execute — limite estourado
@@ -4304,6 +4330,36 @@ async function executarTurnoDoAgente(
    */
   const mcpToolIdsDoTurno: string[] = [];
 
+  /**
+   * O canal desta conversa e os materiais da empresa ("Arquivos para enviar")
+   * que ESTE agente pode enviar nela.
+   *
+   * A leitura é best-effort: material é uma capacidade EXTRA no turno, e uma
+   * falha de banco aqui não pode derrubar o atendimento — o turno segue sem a
+   * lista, e o modelo recebe a descrição dizendo que não há material. O que não
+   * se faz é deixar a falha VIRAR lista: oferta inventada não existe.
+   */
+  let canalDoTurno: string | null = null;
+  let materiaisDoTurno: Awaited<ReturnType<typeof listarMateriaisDoAgente>> = [];
+  if (agentConfig !== null) {
+    try {
+      canalDoTurno = await canalDaConversa(pool, {
+        tenantId,
+        conversationId: input.conversationId,
+      });
+      materiaisDoTurno = await listarMateriaisDoAgente(pool, {
+        tenantId,
+        agentId: agentConfig.agentId,
+        canal: canalDoTurno,
+      });
+    } catch (err) {
+      runLog.warn('materiais da empresa não lidos — turno segue sem eles', {
+        error: (err instanceof Error ? err.message : String(err)).slice(0, 160),
+      });
+      materiaisDoTurno = [];
+    }
+  }
+
   const rawTools: ToolSet = {
     get_lead_context: tool({
       ...AGENT_TOOL_DEFS.get_lead_context,
@@ -4526,7 +4582,11 @@ async function executarTurnoDoAgente(
     }),
     send_message: tool({
       ...AGENT_TOOL_DEFS.send_message,
-      execute: async ({ body: corpoDoModelo, produto_codigo, opcoes, citando }) => {
+      // A lista de materiais entra na DESCRIÇÃO, e não no prompt: é aqui que o
+      // modelo procura o argumento desta ferramenta. Só o que passou pela lista
+      // do agente e pela régua do canal chega ao texto.
+      description: AGENT_TOOL_DEFS.send_message.description + descreverMateriais(materiaisDoTurno),
+      execute: async ({ body: corpoDoModelo, produto_codigo, material_id, cliente_pediu, opcoes, citando }) => {
         tentativasDeEnvio += 1;
         // ─── A CITAÇÃO (#4880, ponto 2) ──────────────────────────────────────
         // Resolvida AQUI, antes da cadeia e fora do lock do número (a leitura é
@@ -4620,6 +4680,33 @@ async function executarTurnoDoAgente(
         // corpo vazio — erro de ENSINO ao modelo, nada sai. Uma mensagem com
         // opções é UMA mensagem física: sem fotos (o handler recusa anexo), sem
         // voz e sem bolhas (ver o `send` abaixo).
+        // MATERIAL DA EMPRESA: UM anexo por mensagem. Material e produto
+        // competem pela legenda da mesma bolha; material e opções não cabem na
+        // mensagem única das opções (que sai sem anexo). Recusar ANTES de
+        // reservar ensina sem gastar envio.
+        const temMaterial = material_id !== undefined && material_id.trim() !== '';
+        if (temMaterial && produto_codigo !== undefined && produto_codigo.trim() !== '') {
+          return {
+            ok: false,
+            error: {
+              code: 'material_e_produto_juntos',
+              message:
+                'Escolha UM anexo: `material_id` (arquivo da empresa) OU `produto_codigo` (fotos do catálogo). ' +
+                'Nada foi enviado — chame de novo com apenas um dos dois.',
+            },
+          };
+        }
+        if (temMaterial && opcoes !== undefined) {
+          return {
+            ok: false,
+            error: {
+              code: 'material_e_opcoes_juntos',
+              message:
+                'material_id não combina com opcoes: mande o arquivo numa mensagem e a pergunta com opções em outra. ' +
+                'Nada foi enviado.',
+            },
+          };
+        }
         let interactive: OutboundInteractive | undefined;
         if (opcoes !== undefined) {
           const convertidas = interactiveDasOpcoesDoAgente(opcoes);
@@ -4758,6 +4845,15 @@ async function executarTurnoDoAgente(
         // O código que resolveu um produto ATIVO do catálogo — só com ele a
         // mensagem, se sair, etiqueta o negócio (ver o bloco depois do envio).
         let produtoApresentado: string | null = null;
+        // O anexo do material da empresa, quando a resposta pedir um, e o id que
+        // resolveu um material ATIVO — vai no metadata da bolha que carrega o
+        // arquivo, e é por ele que os freios de reenvio contam.
+        let anexoDoMaterial: AnexoDeMaterial | null = null;
+        let materialApresentado: string | null = null;
+        // Vira `true` só quando a bolha COM o arquivo foi entregue ao canal: o
+        // teto do turno pode fazer o envio cair para só texto, e aí o modelo não
+        // pode ouvir que o material foi.
+        let materialSaiu = false;
         try {
           dupTrava.reservar(body);
           // RESPOSTA OBSOLETA: o cliente escreveu de novo enquanto este turno pensava.
@@ -4812,6 +4908,42 @@ async function executarTurnoDoAgente(
             fotosDoProduto = preparadas.fotos;
             fotosQueFaltaram = preparadas.tinha - preparadas.fotos.length;
             produtoApresentado = produto_codigo.trim();
+          }
+          // O material da empresa: MESMO caminho de mídia das fotos e fora do
+          // lock do número — a cópia no Storage é rede. Todo freio (lista do
+          // agente, organização, tipo, canal, 7 dias, 3 em 24 h) é do módulo;
+          // aqui só se devolve o ENSINO ao modelo, sem enviar nada.
+          if (temMaterial && !preview) {
+            // Sem agente resolvido não há LISTA de materiais a respeitar — e o
+            // freio "só material da lista do agente" é o ponto. Recusar preserva
+            // o freio; `agentId: null` abriria o catálogo inteiro da empresa.
+            if (agentConfig === null) {
+              dupTrava.liberar(body);
+              return {
+                ok: false,
+                error: {
+                  code: 'material_sem_agente',
+                  message:
+                    'não há agente resolvido nesta conversa, então não há material permitido. ' +
+                    'Nada foi enviado — responda em texto, sem prometer arquivo.',
+                },
+              };
+            }
+            const preparado = await prepararMaterialDaEmpresa(pool, copiarMaterialNoStorage(runLog), {
+              tenantId,
+              agentId: agentConfig.agentId,
+              conversationId: input.conversationId,
+              materialId: material_id!.trim(),
+              canal: canalDoTurno,
+              clientePediu: cliente_pediu === true,
+            });
+            if (!preparado.ok) {
+              // Nada saiu: libera a reserva antes de devolver o erro ao modelo.
+              dupTrava.liberar(body);
+              return { ok: false, error: { code: preparado.code, message: preparado.message } };
+            }
+            anexoDoMaterial = preparado.anexo;
+            materialApresentado = preparado.material.id;
           }
           // F4-04: sinaliza (independente do gate F4-01/F4-08) se ESTA candidata é uma
           // promessa fora de tabela — usado só para correlacionar com o jailbreak no fim do
@@ -5044,9 +5176,12 @@ async function executarTurnoDoAgente(
                 corpo: string,
                 media?: FotoParaEnvio,
               ): Promise<ChannelSendResult> => {
+                // Só a bolha QUE CARREGA o arquivo leva o id do material: é o
+                // metadata que faz os freios de reenvio contarem uma vez.
+                const levaMaterial = media !== undefined && materialApresentado !== null;
                 if (await pessoaAssumiuDuranteOTurno()) return ENVIO_ABORTADO_PELA_PESSOA;
                 seq += 1;
-                return liveChannel().send({
+                const resultado = await liveChannel().send({
                   tenantId,
                   leadId,
                   jobId: liveJob().id,
@@ -5056,19 +5191,23 @@ async function executarTurnoDoAgente(
                   conversationId: input.conversationId,
                   body: corpo,
                   ...(media ? { media } : {}),
+                  ...(levaMaterial ? { materialId: materialApresentado! } : {}),
                   // #4880 (ponto 2) — só a PRIMEIRA bolha do envio leva a citação.
                   ...(citacaoDoEnvio !== null && seq === seqDoEnvio
                     ? { replyToMessageId: citacaoDoEnvio }
                     : {}),
                 });
+                if (levaMaterial && OK_KINDS.has(resultado.kind)) materialSaiu = true;
+                return resultado;
               };
               // Saída configurável da prospecção (fora de prévia); ver saida-configuravel.ts.
               const saida = { db: pool, organizationId: tenantId, conversationId: preview ? null : input.conversationId, via: "inbound_turn" as const, mensagem: { jobId: preview ? "" : liveJob().id, seq: seq + 1 }, avisar: (m: string, c: Record<string, unknown>) => runLog.warn(m, c) };
               return enviarComSaidaConfiguravel(saida, finalBody, (finalBody) => {
                   corposEnviados.push(finalBody);
                   // Cada foto é uma mensagem física: só vão as que cabem no teto do turno,
-                  // medido ANTES DE CADA FOTO, depois do texto.
-                  return enviarComFotos(finalBody, fotosDoProduto, {
+                  // medido ANTES DE CADA FOTO, depois do texto. O material da
+                  // empresa entra pela MESMA cadeia — um anexo só.
+                  return enviarComFotos(finalBody, anexoDoMaterial !== null ? [anexoDoMaterial] : fotosDoProduto, {
                     sleep,
                     jitter,
                     restantes: () => maxSendsPerTurn - seq,
@@ -5348,6 +5487,21 @@ async function executarTurnoDoAgente(
                 status: 'enviada',
                 message_id: outcome.messageId,
                 ...(produto_codigo !== undefined ? { fotos_enviadas: fotosDoProduto.length } : {}),
+                ...(materialApresentado !== null && materialSaiu
+                  ? {
+                      material_enviado: materialApresentado,
+                      aviso:
+                        'o material foi enviado como arquivo. Não o reenvie nesta conversa; ' +
+                        'não escreva outro texto sobre ele neste turno.',
+                    }
+                  : {}),
+                ...(materialApresentado !== null && !materialSaiu
+                  ? {
+                      aviso:
+                        'o texto foi enviado, mas o arquivo do material NÃO (o limite de mensagens do turno ' +
+                        'acabou). Não diga ao cliente que mandou o arquivo.',
+                    }
+                  : {}),
                 ...(fotosQueFaltaram > 0
                   ? {
                       aviso: `${fotosQueFaltaram} foto(s) do produto não puderam ser enviadas; o texto foi. Não diga ao cliente que mandou essas fotos.`,
@@ -6106,6 +6260,28 @@ async function executarTurnoDoAgente(
             conferirAfirmacoes,
             // (H) só os ids externos que a montagem aprovou como consulta.
             mcpExternasDeConsulta,
+            // O material da empresa: a MESMA `prepararMaterialDaEmpresa` do
+            // caminho de produção, com destino na pasta `dry-run` (nunca a
+            // conversa do cliente). O pedido entra como explícito: os freios de
+            // reenvio dependem do histórico REAL da conversa, que o teste não lê
+            // (ver `historicoDoMaterial`). Sem agente resolvido não há lista a
+            // respeitar: falha, em vez de abrir o catálogo inteiro.
+            // Por ÚLTIMO de propósito: é slot posicional (ver `applyPreviewPolicy`).
+            (materialId: string): Promise<MaterialPreparado> =>
+              agentConfig === null
+                ? Promise.resolve({
+                    ok: false,
+                    code: 'material_sem_agente',
+                    message: 'não há agente resolvido neste teste, então não há material permitido.',
+                  })
+                : prepararMaterialDaEmpresa(pool, copiarMaterialNoStorage(runLog), {
+                    tenantId,
+                    agentId: agentConfig.agentId,
+                    conversationId: PASTA_DE_TESTE_DE_MIDIA,
+                    materialId,
+                    canal: canalDoTurno,
+                    clientePediu: true,
+                  }),
           )
         : rawTools;
     const tools = envolverFerramentasComTraco(

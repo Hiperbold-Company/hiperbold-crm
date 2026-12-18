@@ -159,8 +159,22 @@ export interface SendMessageInput {
    * aponta direto e o handler confere antes de buscar.
    */
   media?:
-    | { storagePath: string; mime: string }
+    | {
+        storagePath: string;
+        mime: string;
+        /** Ausente = imagem (foto do produto). Ver `ChannelSendInput` no contrato do canal. */
+        type?: TipoDeMidiaComLegenda;
+        /** Nome do documento para o cliente; ausente = o basename do arquivo. */
+        filename?: string;
+      }
     | { url: string; mime: string; type: TipoDeMidiaComLegenda };
+  /**
+   * O material da empresa que ESTA mensagem carrega, quando houver.
+   *
+   * Vai para o `metadata` da linha: é por ele que a conversa sabe o que já
+   * recebeu (freio de 7 dias / 3 em 24 h).
+   */
+  materialId?: string;
   /**
    * Opções (botões ou lista) desta mensagem de TEXTO. Vão ao handler de envio,
    * que as desenha no canal que sabe e as converte em texto numerado nos outros.
@@ -212,9 +226,13 @@ export function corpoDoEnvio(
               media_mime: input.media.mime,
             }
           : {
-              type: 'image' as const,
+              // Material da empresa é documento (ou vídeo); foto de produto não
+              // declara `type` e continua saindo como imagem. O `type` errado
+              // manda o PDF como foto — e o WhatsApp não entrega.
+              type: input.media.type ?? ('image' as const),
               media_storage_path: input.media.storagePath,
               media_mime: input.media.mime,
+              ...(input.media.filename ? { media_filename: input.media.filename } : {}),
             }
         : { type: 'text' as const }),
     // Foto sem legenda vai sem `body`: o schema do envio pede corpo não vazio.
@@ -224,7 +242,10 @@ export function corpoDoEnvio(
     // DESTA conversa e não está apagada, e é ele que resolve o `external_id`.
     // Sem o campo, o corpo do envio é o de hoje byte a byte.
     ...(input.replyToMessageId ? { reply_to_message_id: input.replyToMessageId } : {}),
-    metadata: { idempotency_key: idempotencyKey },
+    metadata: {
+      idempotency_key: idempotencyKey,
+      ...(input.materialId ? { material_id: input.materialId } : {}),
+    },
   };
 }
 

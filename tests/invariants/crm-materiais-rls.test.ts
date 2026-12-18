@@ -1,4 +1,10 @@
-import { describe, expect, it } from "vitest";
+import pg from "pg";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+import {
+  listarMateriaisDoAgente,
+  prepararMaterialDaEmpresa,
+} from "@/lib/agent-engine/agent/materiais-da-empresa";
 
 import { DOCUMENT_MIMES } from "@/lib/messaging/media/upload-validation";
 import { BUCKET_DOS_MATERIAIS, TAMANHO_MAXIMO_DO_MATERIAL } from "@/lib/materiais/materiais";
@@ -47,6 +53,9 @@ const MATERIAL_A = "c4a7e012-2222-4000-8000-00000000000a";
 const MATERIAL_B = "c4a7e012-2222-4000-8000-00000000000b";
 const ARQUIVO_A = `${ORG_A}/11111111-2222-4333-8444-55555555555a.pdf`;
 const ARQUIVO_B = `${ORG_B}/11111111-2222-4333-8444-55555555555b.pdf`;
+/** Material ATIVO da org A que NÃO está na lista do agente A. */
+const MATERIAL_A_SOLTO = "c4a7e012-2222-4000-8000-0000000000a2";
+const ARQUIVO_A_SOLTO = `${ORG_A}/11111111-2222-4333-8444-5555555555a2.pdf`;
 
 /** Erro esperado de uma escrita recusada: RLS (42501) ou privilégio negado. */
 function recusa(script: string): string {
@@ -117,7 +126,8 @@ sql(`
     (id, organization_id, nome, storage_path, mime, tamanho, quando_enviar, legenda)
   values
     ('${MATERIAL_A}', '${ORG_A}', 'Catálogo A', '${ARQUIVO_A}', 'application/pdf', 1000, 'quando pedirem o catálogo', 'Segue o catálogo'),
-    ('${MATERIAL_B}', '${ORG_B}', 'Catálogo B', '${ARQUIVO_B}', 'application/pdf', 1000, 'quando pedirem o catálogo', 'Segue o catálogo')
+    ('${MATERIAL_B}', '${ORG_B}', 'Catálogo B', '${ARQUIVO_B}', 'application/pdf', 1000, 'quando pedirem o catálogo', 'Segue o catálogo'),
+    ('${MATERIAL_A_SOLTO}', '${ORG_A}', 'Tabela A fora da lista', '${ARQUIVO_A_SOLTO}', 'application/pdf', 1000, '', '')
   on conflict (id) do nothing;
 
   insert into public.crm_materiais_do_agente (organization_id, agent_id, material_id) values
@@ -258,5 +268,70 @@ describe("o banco prende o que o TypeScript também confere", () => {
               and c.relrowsecurity = false;`),
     );
     expect(sem).toBe("NENHUMA");
+  });
+});
+
+/**
+ * O ID QUE O MODELO DEVOLVE NÃO É AUTORIDADE.
+ *
+ * O turno do agente lê pelo pool do servidor — sem RLS. Entre o material da
+ * org B e a conversa da org A só há o `organization_id` que o PREPARO põe na
+ * query, vindo do job, nunca do argumento do modelo; e entre o material da
+ * própria org e o agente só há a ligação em `crm_materiais_do_agente`. Estes
+ * casos medem a query de verdade contra o Postgres, como o servidor a executa.
+ * O positivo impede o verde por vácuo.
+ */
+describe("o preparo do envio só acha material da PRÓPRIA organização e da lista do agente", () => {
+  const pool = new pg.Pool({
+    connectionString: `postgresql://postgres:postgres@127.0.0.1:${process.env.TEST_DB_PORT ?? 54329}/postgres`,
+    max: 2,
+  });
+  afterAll(() => pool.end());
+  const CONVERSA_A = "c4a7e012-3333-4000-8000-00000000000a";
+
+  it("a lista oferecida ao agente A tem só o material ligado a ele (nem o da org B, nem o solto)", async () => {
+    const lista = await listarMateriaisDoAgente(pool, { tenantId: ORG_A, agentId: AGENTE_A, canal: "whatsapp" });
+    expect(lista.map((m) => m.id)).toEqual([MATERIAL_A]);
+  });
+
+  it("id da org B pedido em nome da org A, no turno do agente A: não achado, nada copiado", async () => {
+    const copiar = vi.fn(async () => true);
+    const r = await prepararMaterialDaEmpresa(pool, copiar, {
+      tenantId: ORG_A,
+      agentId: AGENTE_A,
+      conversationId: CONVERSA_A,
+      materialId: MATERIAL_B,
+      canal: "whatsapp",
+      clientePediu: true,
+    });
+    expect(r).toMatchObject({ ok: false, code: "material_nao_encontrado" });
+    expect(copiar).not.toHaveBeenCalled();
+  });
+
+  it("material da própria org que NÃO está ligado ao agente A: não achado, nada copiado", async () => {
+    const copiar = vi.fn(async () => true);
+    const r = await prepararMaterialDaEmpresa(pool, copiar, {
+      tenantId: ORG_A,
+      agentId: AGENTE_A,
+      conversationId: CONVERSA_A,
+      materialId: MATERIAL_A_SOLTO,
+      canal: "whatsapp",
+      clientePediu: true,
+    });
+    expect(r).toMatchObject({ ok: false, code: "material_nao_encontrado" });
+    expect(copiar).not.toHaveBeenCalled();
+  });
+
+  it("controle positivo: o material ligado ao agente sai para a pasta da conversa da org dele", async () => {
+    const copiar = vi.fn(async () => true);
+    const r = await prepararMaterialDaEmpresa(pool, copiar, {
+      tenantId: ORG_A,
+      agentId: AGENTE_A,
+      conversationId: CONVERSA_A,
+      materialId: MATERIAL_A,
+      canal: "whatsapp",
+    });
+    expect(r).toMatchObject({ ok: true, material: { id: MATERIAL_A } });
+    expect(copiar).toHaveBeenCalledWith(ARQUIVO_A, expect.stringMatching(new RegExp(`^${ORG_A}/${CONVERSA_A}/material-`)));
   });
 });
