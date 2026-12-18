@@ -235,6 +235,7 @@ export const GRUPOS_DAS_CONFIGURACOES: readonly GrupoDaColuna[] = [
       "/app/webhooks",
       "/app/integracao-dados",
       "/app/settings/conversoes",
+      "/app/integrations/calendly",
       "/app/settings/meta-ads",
       "/app/settings/voip-trunk",
       "/app/extensions",
