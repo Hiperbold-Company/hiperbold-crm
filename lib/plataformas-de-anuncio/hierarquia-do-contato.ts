@@ -46,6 +46,26 @@ const IDADE_MAXIMA_MS = 7 * 24 * 60 * 60 * 1000;
 
 const PLATAFORMA = "meta_ads";
 
+/**
+ * Cache NEGATIVO, só em memória do processo (sem coluna nova): anúncio que a plataforma
+ * recusou por permissão ou token não ganha nova chamada a cada abertura de ficha.
+ * Curto de propósito — quem reconecta a conta não espera horas. Chave: org + anúncio.
+ * ponytail: por processo (cada réplica pergunta uma vez por janela); se virar custo,
+ * vira coluna em `ad_hierarchy_cache`.
+ */
+const IDADE_MAXIMA_NEGATIVA_MS = 10 * 60 * 1000;
+const TAMANHO_MAXIMO_NEGATIVO = 5000;
+const recusadosRecentemente = new Map<string, number>();
+
+function chaveNegativa(organizationId: string, adId: string): string {
+  return `${organizationId}:${PLATAFORMA}:${adId}`;
+}
+
+/** Só para teste. */
+export function __limparCacheNegativoParaTeste(): void {
+  recusadosRecentemente.clear();
+}
+
 interface LinhaDoCache {
   ad_name: string | null;
   adset_id: string | null;
@@ -104,6 +124,13 @@ export async function resolverHierarquiaDoContato(
     if (idade < IDADE_MAXIMA_MS) return daLinha(adId, guardada);
   }
 
+  const chaveRecusa = chaveNegativa(organizationId, adId);
+  const recusadoAte = recusadosRecentemente.get(chaveRecusa);
+  if (recusadoAte !== undefined) {
+    if (recusadoAte > Date.now()) return guardada ? daLinha(adId, guardada) : null;
+    recusadosRecentemente.delete(chaveRecusa);
+  }
+
   const credencial = await lerCredencialDeLeitura(admin, organizationId, PLATAFORMA);
   // Sem conexão de leitura não há a quem perguntar. A linha vencida ainda serve:
   // o nome de antes é melhor resposta do que nenhuma.
@@ -116,6 +143,11 @@ export async function resolverHierarquiaDoContato(
       ad_id: adId,
       falha: leitura.falha,
     });
+    // Recusa de permissão/token não muda em minutos: lembra por pouco tempo, sem gravar nada.
+    if (leitura.falha === "permissao_insuficiente" || leitura.falha === "token_invalido") {
+      if (recusadosRecentemente.size >= TAMANHO_MAXIMO_NEGATIVO) recusadosRecentemente.clear();
+      recusadosRecentemente.set(chaveRecusa, Date.now() + IDADE_MAXIMA_NEGATIVA_MS);
+    }
     // Inclusive em `limite_de_chamadas`: cota é espera, não ausência. Gravar um
     // vazio aqui faria a ficha mentir para sempre sobre um anúncio que está no ar.
     return guardada ? daLinha(adId, guardada) : null;

@@ -22,15 +22,19 @@
  * As leituras 2 e 4 são AUXILIARES: falha nelas vira "sem esse dado", nunca um
  * bloco inteiro em erro — mesma postura do `crm-summary` com o anúncio do painel.
  *
- * Os `custom_fields` do negócio saem recortados para o papel (campo não público só
- * para administrador), como no `crm-summary`.
+ * Os `custom_fields` do negócio e os dois `source_metadata` (que o rastreio lê pela mesma
+ * chave) saem recortados para o papel (campo não público só para administrador), com as
+ * chaves restritas da ORGANIZAÇÃO. Contato pessoal é 404; anonimizado é `vazio`. Há teto
+ * por usuário, porque a rota pode ir à Graph.
  */
 import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
 import { fail, falhaInterna, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { chavesRestritasDosCampos, recortarValores } from "@/lib/campos/recorte-por-papel";
+import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
+import { chavesRestritasDaOrganizacao } from "@/lib/campos/chaves-restritas";
+import { leitorVeCamposRestritos, recortarValores } from "@/lib/campos/recorte-por-papel";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { lerAnuncioDaMensagem } from "@/lib/leads/atribuicao-de-anuncio";
 import {
@@ -40,7 +44,6 @@ import {
   type MensagemDeAbertura,
   type OrigemDoNegocio,
 } from "@/lib/leads/bloco-de-origem";
-import { camposDoFunil, settingsDoEmbed } from "@/lib/leads/campos-do-funil";
 import { CHAVE_ANCORA_CTWA, CHAVE_PROVA_NASCIMENTO_META } from "@/lib/leads/prova-meta-lead-submitted";
 import { logger } from "@/lib/logger";
 import { resolverHierarquiaDoContato } from "@/lib/plataformas-de-anuncio/hierarquia-do-contato";
@@ -53,6 +56,10 @@ export const dynamic = "force-dynamic";
 /** Quanto antes do nascimento do negócio a mensagem com anúncio ainda é "a que abriu". */
 export const JANELA_DA_ABERTURA_MS = 10 * 60 * 1000;
 
+/** Teto por pessoa: a rota pode ir à Graph (cota escassa) a cada abertura de ficha. */
+export const TETO_DE_LEITURA_POR_USUARIO = 60;
+export const JANELA_DE_LEITURA_SEG = 60;
+
 interface RouteCtx {
   params: Promise<{ id: string }>;
 }
@@ -64,7 +71,6 @@ interface LinhaDoNegocio {
   created_at: string;
   source_metadata: unknown;
   custom_fields: unknown;
-  crm_pipelines: unknown;
 }
 
 type Db = Awaited<ReturnType<typeof createClient>>;
@@ -168,10 +174,22 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const orgDaSessao = authz.org.orgId;
   const t = (s: string) => traduzir(s, authz.user?.idioma ?? "pt-BR");
 
+  const balde = await checkRateLimit(
+    `leads-origem:user:${authz.user?.id ?? orgDaSessao}`,
+    TETO_DE_LEITURA_POR_USUARIO,
+    JANELA_DE_LEITURA_SEG,
+  );
+  if (!balde.allowed) {
+    return fail("rate_limited", t("Muitas consultas seguidas. Aguarde um minuto."), 429, {
+      requestId,
+      headers: { "Retry-After": String(JANELA_DE_LEITURA_SEG) },
+    });
+  }
+
   // 1 — O NEGÓCIO, pela RLS do caller e com a org da sessão.
   const { data: linha, error: erroDoNegocio } = await supabase
     .from("crm_leads")
-    .select("id, organization_id, contact_id, created_at, source_metadata, custom_fields, crm_pipelines(settings)")
+    .select("id, organization_id, contact_id, created_at, source_metadata, custom_fields")
     .eq("id", leadId)
     .eq("organization_id", orgDaSessao)
     .maybeSingle();
@@ -180,35 +198,48 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const lead = linha as unknown as LinhaDoNegocio;
   const orgId = lead.organization_id;
 
-  const restritas = chavesRestritasDosCampos(camposDoFunil(settingsDoEmbed(lead.crm_pipelines)));
-  const camposDoNegocio = recortarValores(lead.custom_fields, restritas, authz.org.role);
-
-  // 2 — A mensagem que abriu o negócio (auxiliar).
-  const mensagem = await mensagemDeAbertura(supabase, orgId, lead);
-
-  // 3 — O contato, para o que cai como "do contato".
+  // 2 — O contato: pessoal fica fora da operação (404, sem vazar); anonimizado não conta
+  // de onde veio, e nada mais é lido (nem mensagem, nem negócio, nem plataforma).
   let metadataDoContato: unknown = null;
   if (lead.contact_id) {
     const { data: contato, error: erroDoContato } = await supabase
       .from("contacts")
-      .select("source_metadata, is_anonymized")
+      .select("source_metadata, is_anonymized, is_personal")
       .eq("id", lead.contact_id)
       .eq("organization_id", orgId)
       .maybeSingle();
     if (erroDoContato) return falhaInterna("internal_error", erroDoContato, { requestId });
-    const c = contato as { source_metadata: unknown; is_anonymized: boolean | null } | null;
+    const c = contato as { source_metadata: unknown; is_anonymized: boolean | null; is_personal?: boolean | null } | null;
+    if (c?.is_personal === true) return fail("not_found", t("Negócio não encontrado."), 404, { requestId });
     // Contato anonimizado: a ficha existe para provar o apagamento, não para contar de onde veio.
-    if (c && !c.is_anonymized) metadataDoContato = c.source_metadata;
+    if (c?.is_anonymized) return ok({ anuncio: null, rastreio: null, vazio: true } satisfies OrigemDoNegocio, { requestId });
+    if (c) metadataDoContato = c.source_metadata;
   }
+
+  // 3 — O recorte por papel: as chaves restritas da ORGANIZAÇÃO (definições + todos os funis)
+  // valem para os campos do negócio E para os dois `source_metadata`, que o rastreio lê
+  // pela mesma chave.
+  let metadataDoNegocio: unknown = lead.source_metadata;
+  let camposDoNegocio: unknown = lead.custom_fields;
+  if (!leitorVeCamposRestritos(authz.org.role)) {
+    const lidas = await chavesRestritasDaOrganizacao(supabase, orgId, requestId);
+    if (!lidas.ok) return falhaInterna("internal_error", "chaves restritas ilegíveis", { requestId });
+    camposDoNegocio = recortarValores(lead.custom_fields, lidas.chaves, authz.org.role);
+    metadataDoNegocio = recortarValores(lead.source_metadata, lidas.chaves, authz.org.role);
+    metadataDoContato = recortarValores(metadataDoContato, lidas.chaves, authz.org.role);
+  }
+
+  // 4 — A mensagem que abriu o negócio (auxiliar).
+  const mensagem = await mensagemDeAbertura(supabase, orgId, lead);
 
   let origem: OrigemDoNegocio = montarOrigemDoNegocio({
     mensagem,
-    metadataDoNegocio: lead.source_metadata,
+    metadataDoNegocio,
     camposDoNegocio,
     metadataDoContato,
   });
 
-  // 4 — Nomes do anúncio na plataforma, só quando faltam (auxiliar).
+  // 5 — Nomes do anúncio na plataforma, só quando faltam (auxiliar).
   if (faltaNomeDoAnuncio(origem)) {
     try {
       const h = await resolverHierarquiaDoContato(createAdminClient(), orgId, origem.anuncio!.ad_id!);

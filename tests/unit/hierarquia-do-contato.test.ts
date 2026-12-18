@@ -1,7 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resolverHierarquiaDoContato } from "@/lib/plataformas-de-anuncio/hierarquia-do-contato";
+import {
+  __limparCacheNegativoParaTeste,
+  resolverHierarquiaDoContato,
+} from "@/lib/plataformas-de-anuncio/hierarquia-do-contato";
 
 /**
  * A pergunta que este arquivo responde: QUANDO se gasta cota.
@@ -68,6 +71,7 @@ const comToken = () =>
 beforeEach(() => {
   leitura.mockReset();
   credencial.mockReset();
+  __limparCacheNegativoParaTeste();
 });
 
 describe("quando NÃO se gasta cota", () => {
@@ -184,5 +188,57 @@ describe("quando não há nada guardado", () => {
     const { admin } = adminFalso(null);
 
     expect(await resolverHierarquiaDoContato(admin, ORG, AD)).toBeNull();
+  });
+});
+
+describe("cache negativo (10 min, em memória)", () => {
+  it("anúncio recusado por permissão: a segunda abertura não chama a plataforma", async () => {
+    comToken();
+    leitura.mockResolvedValue({ ok: false, falha: "permissao_insuficiente", detalhe: "x" });
+    const { admin, upserts } = adminFalso(null);
+
+    expect(await resolverHierarquiaDoContato(admin, ORG, AD)).toBeNull();
+    expect(await resolverHierarquiaDoContato(admin, ORG, AD)).toBeNull();
+
+    expect(leitura).toHaveBeenCalledTimes(1);
+    expect(upserts).toHaveLength(0);
+  });
+
+  it("outra organização ou outro anúncio não herda a recusa", async () => {
+    comToken();
+    leitura.mockResolvedValue({ ok: false, falha: "permissao_insuficiente", detalhe: "x" });
+    const { admin } = adminFalso(null);
+
+    await resolverHierarquiaDoContato(admin, ORG, AD);
+    await resolverHierarquiaDoContato(admin, "org-2", AD);
+    await resolverHierarquiaDoContato(admin, ORG, "outro-anuncio");
+
+    expect(leitura).toHaveBeenCalledTimes(3);
+  });
+
+  it("falha transitória não é lembrada: a próxima abertura tenta de novo", async () => {
+    comToken();
+    leitura.mockResolvedValue({ ok: false, falha: "transitorio", detalhe: "ECONNRESET" });
+    const { admin } = adminFalso(null);
+
+    await resolverHierarquiaDoContato(admin, ORG, AD);
+    await resolverHierarquiaDoContato(admin, ORG, AD);
+
+    expect(leitura).toHaveBeenCalledTimes(2);
+  });
+
+  it("depois de 10 minutos pergunta de novo", async () => {
+    comToken();
+    leitura.mockResolvedValue({ ok: false, falha: "token_invalido", detalhe: "x" });
+    const { admin } = adminFalso(null);
+    vi.useFakeTimers();
+    try {
+      await resolverHierarquiaDoContato(admin, ORG, AD);
+      vi.advanceTimersByTime(10 * 60 * 1000 + 1000);
+      await resolverHierarquiaDoContato(admin, ORG, AD);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(leitura).toHaveBeenCalledTimes(2);
   });
 });

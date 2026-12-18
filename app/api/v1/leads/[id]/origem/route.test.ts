@@ -12,7 +12,11 @@
  *  - a mensagem que abriu o negócio (conversa do registro de nascimento) dá o
  *    anúncio POR NEGÓCIO, à frente do primeiro toque do contato;
  *  - contato anonimizado não mostra origem;
- *  - campo não público dos campos do negócio só sai para administrador.
+ *  - campo não público só sai para administrador, nos campos do negócio e também
+ *    no `source_metadata` do negócio e do contato (que o rastreio lê pela mesma chave);
+ *  - o conjunto de chaves restritas é o da organização (definições + funis);
+ *  - contato pessoal é 404 e anonimizado é `vazio`, sem ler mais nada;
+ *  - o teto por usuário devolve 429.
  */
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,12 +36,22 @@ const estado = vi.hoisted(() => ({
   tabelas: {} as Record<string, Linha[]>,
   consultas: [] as Array<{ tabela: string; eq: Record<string, unknown> }>,
   hierarquia: vi.fn(async () => null),
+  rateLimitPermite: true,
+  falhaNasChaves: false,
+  limite: vi.fn(),
+}));
+
+vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({
+  checkRateLimit: async (bucket: string, limit: number, windowSec: number) => {
+    estado.limite(bucket, limit, windowSec);
+    return { allowed: estado.rateLimitPermite, count: 1, limit, window_sec: windowSec, window_start: 0 };
+  },
 }));
 
 vi.mock("@/lib/auth/require-role", () => ({
   requireRole: async () => ({
     ok: true,
-    user: { idioma: "pt-BR" },
+    user: { id: "user-1", idioma: "pt-BR" },
     org: { orgId: estado.orgDaSessao, role: estado.papel },
   }),
 }));
@@ -55,6 +69,15 @@ vi.mock("@/lib/supabase/server", () => ({
       let lte: [string, string] | null = null;
       let gte: [string, string] | null = null;
       const q = {
+        // Leituras de lista (chaves restritas): `await` direto, sem `maybeSingle`.
+        then: (resolve: (v: { data: Linha[] | null; error: unknown }) => unknown) => {
+          estado.consultas.push({ tabela, eq: { ...eq } });
+          if (estado.falhaNasChaves) return resolve({ data: null, error: { message: "boom" } });
+          const linhas = (estado.tabelas[tabela] ?? []).filter((l) =>
+            Object.entries(eq).every(([c, v]) => l[c] === v),
+          );
+          return resolve({ data: linhas, error: null });
+        },
         select: () => q,
         eq: (c: string, v: unknown) => ((eq[c] = v), q),
         not: (c: string) => (naoNulo.push(c), q),
@@ -101,16 +124,20 @@ function semear(contatoDoNegocio = CONTATO_A, anonimizado = false) {
         // Cópia do contato feita no nascimento: não pode passar por dado do negócio.
         source_metadata: { ad_platform: "meta_ads", ad_id: "111", ad_title: "Anúncio A" },
         custom_fields: { utm_source: "ig", utm_term: "segredo" },
-        crm_pipelines: {
-          settings: {
-            fields: [
-              { key: "utm_source", label: "utm_source", type: "text" },
-              { key: "utm_term", label: "utm_term", type: "text", publico: false },
-            ],
-          },
+      },
+    ],
+    crm_pipelines: [
+      {
+        organization_id: ORG_A,
+        settings: {
+          fields: [
+            { key: "utm_source", label: "utm_source", type: "text" },
+            { key: "utm_term", label: "utm_term", type: "text", publico: false },
+          ],
         },
       },
     ],
+    custom_field_definitions: [],
     contacts: [
       {
         id: CONTATO_A,
@@ -154,6 +181,9 @@ beforeEach(() => {
   estado.papel = "agent";
   estado.consultas = [];
   estado.hierarquia.mockClear();
+  estado.limite.mockClear();
+  estado.rateLimitPermite = true;
+  estado.falhaNasChaves = false;
   semear();
 });
 
@@ -223,5 +253,78 @@ describe("GET /api/v1/leads/[id]/origem", () => {
     const { status } = await pedir("nao-e-uuid");
     expect(status).toBe(404);
     expect(estado.consultas).toHaveLength(0);
+  });
+
+  it("campo restrito no source_metadata do NEGÓCIO (webhook) não vaza para o agente, e o admin vê", async () => {
+    (estado.tabelas.crm_leads![0] as Linha).custom_fields = {};
+    (estado.tabelas.crm_leads![0] as Linha).source_metadata = { webhook_source_id: "w1", utm_term: "do-webhook" };
+    estado.tabelas.messages = [];
+    const comoAtendente = await pedir();
+    expect(JSON.stringify(comoAtendente.corpo.data)).not.toContain("do-webhook");
+    estado.papel = "admin";
+    const comoAdmin = await pedir();
+    expect(comoAdmin.corpo.data!.rastreio).toMatchObject({ de: "negocio", utm_term: "do-webhook" });
+  });
+
+  it("campo restrito só no source_metadata do CONTATO não vaza para o agente, e o admin vê", async () => {
+    (estado.tabelas.crm_leads![0] as Linha).custom_fields = {};
+    (estado.tabelas.crm_leads![0] as Linha).source_metadata = {};
+    (estado.tabelas.contacts![0] as Linha).source_metadata = { utm_term: "do-contato", utm_source: "ig" };
+    estado.tabelas.messages = [];
+    const comoAtendente = await pedir();
+    expect(JSON.stringify(comoAtendente.corpo.data)).not.toContain("do-contato");
+    expect(comoAtendente.corpo.data!.rastreio).toMatchObject({ de: "contato", utm_source: "ig", utm_term: null });
+    estado.papel = "admin";
+    const comoAdmin = await pedir();
+    expect(comoAdmin.corpo.data!.rastreio).toMatchObject({ de: "contato", utm_term: "do-contato" });
+  });
+
+  it("a restrição vem da definição da organização, mesmo sem marca no funil do negócio", async () => {
+    estado.tabelas.crm_pipelines = [{ organization_id: ORG_A, settings: { fields: [] } }];
+    estado.tabelas.custom_field_definitions = [{ organization_id: ORG_A, publico: false, key: "utm_term" }];
+    const { corpo } = await pedir();
+    expect(corpo.data!.rastreio).toMatchObject({ utm_source: "ig", utm_term: null });
+  });
+
+  it("chaves restritas ilegíveis: 500, nunca o valor", async () => {
+    estado.falhaNasChaves = true;
+    const { status, corpo } = await pedir();
+    expect(status).toBe(500);
+    expect(JSON.stringify(corpo)).not.toContain("segredo");
+  });
+
+  it("administrador não paga a leitura das chaves restritas", async () => {
+    estado.papel = "admin";
+    await pedir();
+    expect(estado.consultas.map((c) => c.tabela)).not.toContain("custom_field_definitions");
+  });
+
+  it("contato pessoal: 404, sem ler mensagem nem plataforma", async () => {
+    (estado.tabelas.contacts![0] as Linha).is_personal = true;
+    const { status, corpo } = await pedir();
+    expect(status).toBe(404);
+    expect(corpo.data).toBeUndefined();
+    expect(estado.consultas.map((c) => c.tabela)).not.toContain("messages");
+    expect(estado.hierarquia).not.toHaveBeenCalled();
+  });
+
+  it("contato anonimizado: vazio, sem ler mensagem nem plataforma", async () => {
+    semear(CONTATO_A, true);
+    const { status, corpo } = await pedir();
+    expect(status).toBe(200);
+    expect(corpo.data).toMatchObject({ anuncio: null, rastreio: null, vazio: true });
+    expect(estado.consultas.map((c) => c.tabela)).not.toContain("messages");
+    expect(estado.hierarquia).not.toHaveBeenCalled();
+  });
+
+  it("teto por usuário esgotado: 429 com Retry-After, sem ir ao banco", async () => {
+    estado.rateLimitPermite = false;
+    const res = await GET(new NextRequest(`http://x/api/v1/leads/${LEAD_A}/origem`), {
+      params: Promise.resolve({ id: LEAD_A }),
+    });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBeTruthy();
+    expect(estado.consultas).toHaveLength(0);
+    expect(estado.limite.mock.calls[0]![0]).toContain("user-1");
   });
 });
