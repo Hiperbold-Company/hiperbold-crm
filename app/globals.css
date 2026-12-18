@@ -3582,6 +3582,13 @@
   z-index: 1;
   margin: 0;
 }
+/* Em modo de seleção (a caixa fica visível em TODOS os cartões, com a classe
+   `opacity-100`), a caixa por cima do canto cobria a primeira letra do título
+   (relato do Filipe, 18/12/2026). Ali o título abre espaço para ela; no hover
+   isolado continua sem empurrar, para o quadro não tremer com o mouse. */
+[data-redesign="ligado"] [data-rd-pipeline="cartao-identidade"]:has(input[data-slot="checkbox"].opacity-100) {
+  padding-left: 22px;
+}
 [data-redesign="ligado"] [data-rd-pipeline="cartao"][data-densidade="confortavel"] [data-rd-pipeline="cartao-titulo"] {
   height: auto;
   line-height: 20px;
