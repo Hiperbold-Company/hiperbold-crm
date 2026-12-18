@@ -8,7 +8,7 @@
  * assinatura, que só o servidor escreve; o webhook confere esse metadata
  * contra o customer gravado em `billing_stripe_clientes` ANTES da sessão.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type { ModoDaChaveStripe } from "@/lib/stripe/comum";
 
@@ -121,9 +121,13 @@ export function corpoDaSessaoDeCheckout(e: EntradaDaSessao): Record<string, unkn
  * De onde a compra partiu, decidido no SERVIDOR (`precisaPagarAntesDeConfigurar`): o passo de pagamento
  * do onboarding ou Configurações › Plano. Escolhe a volta numa lista fechada; nada vem do navegador.
  */
-export type OrigemDaCompra = "onboarding" | "configuracoes";
+export type OrigemDaCompra = "onboarding" | "configuracoes" | "link";
 
-/** As URLs de volta passam pela ponte `/voltar-do-pagamento` (o cookie `Strict` não viaja da Stripe). */
+/**
+ * As URLs de volta passam pela ponte `/voltar-do-pagamento` (o cookie `Strict` não viaja da Stripe). A compra
+ * pelo link de pagamento (`/pagar/<código>`) volta à página pública `/pagar/concluido`: quem pagou pode não ter
+ * login no CRM, e o código do link nunca vai à Stripe.
+ */
 export function urlsDeVoltaDaStripe(
   urlDoApp: string,
   origem: OrigemDaCompra = "configuracoes",
@@ -131,6 +135,10 @@ export function urlsDeVoltaDaStripe(
   if (!URL.canParse(urlDoApp)) return null;
   const base = new URL(urlDoApp);
   if (base.protocol !== "https:" && base.protocol !== "http:") return null;
+  if (origem === "link") {
+    const fim = `${base.origin}/pagar/concluido?r=`;
+    return { sucesso: `${fim}ok`, cancelado: `${fim}cancelado`, portal: `${base.origin}/voltar-do-pagamento?para=plano` };
+  }
   const ponte = `${base.origin}/voltar-do-pagamento?para=`;
   const prefixo = origem === "onboarding" ? "stripe-onboarding" : "stripe";
   return { sucesso: `${ponte}${prefixo}-sucesso`, cancelado: `${ponte}${prefixo}-cancelado`, portal: `${ponte}plano` };
@@ -175,9 +183,25 @@ export function assinaturaViva(c: ContratoParaStripe | null): boolean {
   return assinaturaVivaEmAlgumGateway(c);
 }
 
+function chaveDoEmail(customer: string, email: string): string {
+  return `hc-planos-cliente-email-${customer}-${createHash("sha256").update(email).digest("hex").slice(0, 16)}`;
+}
+
 export async function iniciarCheckoutStripe(
   deps: DependenciasDoCheckout,
-  entrada: { organizationId: string; actorId: string; planCode: string; ciclo: CicloStripe; termosVersao: string; chave?: string },
+  entrada: {
+    organizationId: string;
+    actorId: string;
+    planCode: string;
+    ciclo: CicloStripe;
+    termosVersao: string;
+    chave?: string;
+    /**
+     * O e-mail do customer na Stripe (link de pagamento: o admin mais antigo da EMPRESA, nunca o de quem abriu o
+     * link). Ausente, segue como o "Assinar": a Stripe pede no Checkout.
+     */
+    email?: string | null;
+  },
 ): Promise<ResultadoDoCheckout> {
   const urls = urlsDeVoltaDaStripe(deps.urlDoApp, deps.origem);
   if (!urls) return { ok: false, codigo: "erro_interno" };
@@ -198,14 +222,22 @@ export async function iniciarCheckoutStripe(
   }
 
   try {
+    const email = entrada.email ?? null;
     let customer = await deps.db.lerCliente(entrada.organizationId, deps.modo);
     if (!customer) {
       const criado = await deps.cliente.criarCliente(
-        { organizationId: entrada.organizationId, nome: await deps.db.nomeDaOrganizacao(entrada.organizationId) },
-        // Determinística: dois cliques simultâneos não criam dois customers na Stripe.
-        `hc-planos-cliente-${deps.modo}-${entrada.organizationId}`,
+        { organizationId: entrada.organizationId, nome: await deps.db.nomeDaOrganizacao(entrada.organizationId), email },
+        // Determinística: dois cliques simultâneos não criam dois customers na Stripe. Com e-mail o corpo muda, e
+        // a Stripe recusa a mesma chave com outro corpo: o sufixo separa as duas formas.
+        `hc-planos-cliente-${deps.modo}-${entrada.organizationId}${email ? "-com-email" : ""}`,
       );
       customer = await deps.db.vincularCliente(entrada.organizationId, deps.modo, criado, entrada.actorId);
+      if (customer !== criado && email && deps.cliente.definirEmailDoCliente) {
+        await deps.cliente.definirEmailDoCliente(customer, email, chaveDoEmail(customer, email));
+      }
+    } else if (email && deps.cliente.definirEmailDoCliente) {
+      // Customer criado antes (pelo "Assinar", sem e-mail): o Checkout pediria o e-mail a quem abriu o link.
+      await deps.cliente.definirEmailDoCliente(customer, email, chaveDoEmail(customer, email));
     }
 
     const validade = validadeDaSessao((deps.agora ?? (() => new Date()))());

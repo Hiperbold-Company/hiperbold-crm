@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -172,6 +172,8 @@ interface TenantPlanoClientProps {
   asaas: ResultadoAsaasDaOrganizacao;
   /** A moeda de cobrança da empresa, para o seletor "Trocar plano". Opcional: `null`/ausente = real. */
   cobranca?: CobrancaDaEmpresa | null;
+  /** O cartão do link fixo de pagamento (migration 1266), montado pelo servidor. */
+  cartaoDoLinkDePagamento?: ReactNode;
 }
 
 /** Nome legível de cada fonte da carteira, na mesma ordem de `FONTES_DA_CARTEIRA`. */
@@ -493,6 +495,7 @@ export function TenantPlanoClient({
   organizacaoStatus,
   asaas,
   cobranca = null,
+  cartaoDoLinkDePagamento = null,
 }: TenantPlanoClientProps) {
   const t = useT();
   const router = useRouter();
@@ -1554,6 +1557,8 @@ export function TenantPlanoClient({
           </Table>
         </CardContent>
       </Card>
+
+      {cartaoDoLinkDePagamento}
 
       {/* Trocar plano */}
       <Card>

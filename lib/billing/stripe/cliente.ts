@@ -151,7 +151,13 @@ export interface OpcoesDaChamadaStripe {
 }
 
 export interface ClienteStripePlanos {
-  criarCliente(dados: { organizationId: string; nome: string }, chaveDeIdempotencia: string): Promise<string>;
+  /** `email` (opcional): o do admin mais antigo da empresa, no link de pagamento. Sem ele, a Stripe pede no Checkout. */
+  criarCliente(dados: { organizationId: string; nome: string; email?: string | null }, chaveDeIdempotencia: string): Promise<string>;
+  /**
+   * Grava o e-mail no customer já existente (`POST /customers/{id}`). Opcional na interface: só o link de
+   * pagamento usa, para o Checkout não pedir (e gravar) o e-mail de quem abriu o link.
+   */
+  definirEmailDoCliente?(customer: string, email: string, chaveDeIdempotencia: string): Promise<void>;
   criarSessaoDeCheckout(corpo: Record<string, unknown>, chaveDeIdempotencia: string): Promise<{ id: string; url: string }>;
   criarSessaoDoPortal(customer: string, urlDeVolta: string): Promise<string>;
   lerAssinatura(id: string, opcoes?: OpcoesDaChamadaStripe): Promise<AssinaturaDaStripe>;
@@ -250,17 +256,21 @@ export function criarClienteStripePlanos(dep: DependenciasDoClienteStripe): Clie
   }
 
   return {
-    async criarCliente({ organizationId, nome }, chaveDeIdempotencia) {
+    async criarCliente({ organizationId, nome, email }, chaveDeIdempotencia) {
       const r = ler(
         comId,
         await chamar(
           "POST",
           "/customers",
-          { name: nome.slice(0, 200), metadata: { organization_id: organizationId } },
+          { name: nome.slice(0, 200), ...(email ? { email: email.slice(0, 200) } : {}), metadata: { organization_id: organizationId } },
           chaveDeIdempotencia,
         ),
       );
       return r.id;
+    },
+    async definirEmailDoCliente(customer, email, chaveDeIdempotencia) {
+      if (!/^cus_[A-Za-z0-9]{1,64}$/.test(customer)) throw new ErroDaStripePlanos(null, "customer_invalido", false);
+      ler(comId, await chamar("POST", `/customers/${customer}`, { email: email.slice(0, 200) }, chaveDeIdempotencia));
     },
     async criarSessaoDeCheckout(corpo, chaveDeIdempotencia) {
       const r = ler(sessao, await chamar("POST", "/checkout/sessions", corpo, chaveDeIdempotencia));

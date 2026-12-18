@@ -40,6 +40,31 @@ export type PortaoDaStripe =
     }
   | { ok: false; response: NextResponse<ApiError> | Response };
 
+/**
+ * A parte do portão de venda que não depende de quem chamou: a organização é da Stripe (contrato primeiro, país
+ * depois; leitura que falha recusa) e a venda está ligada (chave, `STRIPE_PLANOS_ENABLED` e compra pelo cliente).
+ * O checkout logado (pela sessão) e o link de pagamento (`/pagar/<código>`, pela organização do link) usam a
+ * mesma régua.
+ */
+export async function vendaPelaStripe(
+  admin: ReturnType<typeof createAdminClient>,
+  orgId: string,
+): Promise<
+  | { ok: true; config: Extract<ConfigStripePlanos, { habilitado: true }> }
+  | { ok: false; motivo: "stripe_desligada" | "provedor_diferente" }
+> {
+  let provedor: "asaas" | "stripe";
+  try {
+    provedor = (await provedorDaOrganizacao(admin, orgId)).provedor;
+  } catch {
+    return { ok: false, motivo: "stripe_desligada" };
+  }
+  if (provedor !== "stripe") return { ok: false, motivo: "provedor_diferente" };
+  const config = configDaStripePlanos();
+  if (!config.habilitado || !(await compraLigada(admin, true))) return { ok: false, motivo: "stripe_desligada" };
+  return { ok: true, config };
+}
+
 /** A guarda de acompanhamento (`requireSupportWrite`) fica na própria rota, antes do efeito, onde o gate a lê. */
 export async function portaoDaStripe(
   requestId: string | undefined,
@@ -68,9 +93,9 @@ export async function portaoDaStripe(
     }
     return { ok: true, user: authz.user, orgId: authz.org.orgId, t, admin, config };
   }
-  const config = configDaStripePlanos();
-  if (!config.habilitado || !(await compraLigada(admin, true))) {
+  const venda = await vendaPelaStripe(admin, authz.org.orgId);
+  if (!venda.ok) {
     return { ok: false, response: fail("stripe_desligada", t(MENSAGEM_STRIPE_DESLIGADA), 503, { requestId }) };
   }
-  return { ok: true, user: authz.user, orgId: authz.org.orgId, t, admin, config };
+  return { ok: true, user: authz.user, orgId: authz.org.orgId, t, admin, config: venda.config };
 }
