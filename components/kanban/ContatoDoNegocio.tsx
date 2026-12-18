@@ -37,6 +37,9 @@ import {
   type TipoDeLink,
 } from "@/lib/leads/links-de-contato";
 import { cargoEEmpresa } from "@/lib/contacts/cargo-e-empresa";
+import { EditContactDialog } from "@/components/contacts/EditContactDialog";
+import { useDefaultPipeline } from "@/hooks/pipelines/useDefaultPipeline";
+import { camposDoFunil, camposPorEscopo } from "@/lib/leads/campos-do-funil";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import type { Contact } from "@/lib/types/contacts";
 
@@ -286,6 +289,12 @@ function ContatoVinculado({
   const t = useT();
   const { data, isLoading, isError } = useContact(contactId);
   const contato = data?.data;
+  // Os campos do CONTATO (`escopo: "contato"`), lidos do funil padrão — a MESMA fonte da ficha do
+  // contato (`app/app/contacts/[id]`), para o card e a ficha oferecerem os mesmos campos. Desde a
+  // 1015 os campos são da organização e todo funil projeta a mesma lista.
+  const funilPadrao = useDefaultPipeline(true);
+  const camposDoContato = camposPorEscopo(camposDoFunil(funilPadrao.data?.pipeline.settings ?? null), "contato");
+  const [editando, setEditando] = useState(false);
 
   return (
     <>
@@ -300,7 +309,12 @@ function ContatoVinculado({
             <TabsTrigger value="links">{t("Links")}</TabsTrigger>
           </TabsList>
           <TabsContent value="dados">
-            <DadosDoContato contato={contato} camposDoNegocio={camposDoNegocio} />
+            <DadosDoContato
+              contato={contato}
+              camposDoNegocio={camposDoNegocio}
+              chavesDoContato={new Set(camposDoContato.map((c) => c.key))}
+              onEditar={contato.is_anonymized ? undefined : () => setEditando(true)}
+            />
           </TabsContent>
           <TabsContent value="links">
             {/* `key` = updated_at: quando o contato é relido depois de salvar
@@ -312,6 +326,16 @@ function ContatoVinculado({
         </Tabs>
       )}
       <RodapeDoVinculo pipelineId={pipelineId} leadId={leadId} onDesvinculado={onDesvinculado} />
+      {/* O MESMO diálogo da ficha do contato, com os mesmos campos de escopo contato: o cargo editado
+          aqui é o da pessoa, e não um segundo editor que divergiria do primeiro. Só monta aberto. */}
+      {contato && editando && (
+        <EditContactDialog
+          contact={contato}
+          open={editando}
+          onOpenChange={setEditando}
+          customFieldDefs={camposDoContato}
+        />
+      )}
     </>
   );
 }
@@ -731,13 +755,19 @@ function FormularioDeParticipante({ leadId, onFechar }: { leadId: string; onFech
 function DadosDoContato({
   contato,
   camposDoNegocio,
+  chavesDoContato,
+  onEditar,
 }: {
   contato: Contact;
   camposDoNegocio?: Record<string, unknown> | null;
+  /** Chaves que o funil declara como do CONTATO: para elas o card não recua para o negócio. */
+  chavesDoContato?: ReadonlySet<string>;
+  /** Abre a edição do contato (inclusive os campos de escopo contato). Ausente = sem botão. */
+  onEditar?: () => void;
 }) {
   const t = useT();
   const nome = nomeDoContato(contato);
-  const { cargo, empresa } = cargoEEmpresa(contato.custom_fields, camposDoNegocio);
+  const { cargo, empresa } = cargoEEmpresa(contato.custom_fields, camposDoNegocio, chavesDoContato);
   const digitos = (contato.phone_number ?? "").replace(/\D/g, "");
 
   return (
@@ -788,12 +818,26 @@ function DadosDoContato({
           {empresa ?? "—"}
         </dd>
       </dl>
-      <Link
-        href={`/app/contacts/${contato.id}`}
-        className="inline-block text-xs text-text-muted underline-offset-2 hover:text-text hover:underline"
-      >
-        {t("Ver ficha completa do contato")}
-      </Link>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {onEditar && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 text-xs"
+            onClick={onEditar}
+            data-testid="editar-contato-do-negocio"
+          >
+            {t("Editar contato")}
+          </Button>
+        )}
+        <Link
+          href={`/app/contacts/${contato.id}`}
+          className="inline-block text-xs text-text-muted underline-offset-2 hover:text-text hover:underline"
+        >
+          {t("Ver ficha completa do contato")}
+        </Link>
+      </div>
     </div>
   );
 }

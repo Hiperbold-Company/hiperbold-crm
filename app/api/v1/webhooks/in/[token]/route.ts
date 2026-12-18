@@ -64,6 +64,10 @@ import {
   registrarCaptacao,
 } from "@/lib/webhooks/captacao";
 import { encaixarCamposNoFunil } from "@/lib/webhooks/encaixar-campos";
+import {
+  gravarCamposDoContatoDaCaptacao,
+  separarCamposPorEscopo,
+} from "@/lib/webhooks/campos-do-contato-na-captacao";
 import { camposDoFunil, settingsDoEmbed } from "@/lib/leads/campos-do-funil";
 import {
   camposVaziosParaPreencher,
@@ -844,6 +848,22 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   };
 
   /**
+   * O encaixe já PARTIDO pelo escopo do campo: o que o funil declara como campo do CONTATO
+   * (`escopo: "contato"`) vai para `contacts.custom_fields` e sai do negócio; o resto fica no negócio.
+   * Sem contato resolvido não há onde pôr o dado da pessoa, e ele segue no negócio — perder o valor é
+   * pior que deixá-lo no lugar de antes. Régua e escrita em `lib/webhooks/campos-do-contato-na-captacao.ts`.
+   */
+  const encaixarSeparandoOContato = async (
+    campos: Record<string, unknown>,
+    temContato: boolean,
+  ): Promise<{ doNegocio: Record<string, unknown>; doContato: Record<string, unknown> }> => {
+    const encaixados = await encaixarNoFunil(campos);
+    if (!temContato) return { doNegocio: encaixados, doContato: {} };
+    const funil = camposDoFunilDaFonte ? await camposDoFunilDaFonte : [];
+    return separarCamposPorEscopo(encaixados, funil);
+  };
+
+  /**
    * O fecho de um reenvio: o `external_id` já aponta para um card (#2316).
    *
    * A régua tem DUAS perguntas antes da terceira, e as duas são portões:
@@ -918,7 +938,19 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
       if (erroTitular || titular?.is_anonymized === true) return fecharComoReenvio();
     }
 
-    const campos = camposQueMudaram(lead.customFields, await encaixarNoFunil(mapped.custom_fields));
+    // O campo do CONTATO vai para a ficha da pessoa, não para o card. O contato do card já existia,
+    // então só preenche o que a ficha tem vazio — sobrescrever, só com a origem provada (HMAC).
+    const encaixe = await encaixarSeparandoOContato(mapped.custom_fields, Boolean(lead.contactId));
+    const camposDoContatoGravados = lead.contactId
+      ? await gravarCamposDoContatoDaCaptacao(admin, {
+          organizationId: source.organization_id as string,
+          contactId: lead.contactId,
+          campos: encaixe.doContato,
+          podeSobrescrever: fonteComOrigemProvada,
+          webhookSourceId: source.id as string,
+        })
+      : [];
+    const campos = camposQueMudaram(lead.customFields, encaixe.doNegocio);
     // O título vem do nome só nos caminhos que usam o mapeador genérico (RD
     // Station e Elementor também): o Respondi tem formato próprio de título,
     // e compará-lo com o nome de hoje faria TODO retry do Respondi virar
@@ -934,7 +966,12 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
 
     // Mesmo envio repetido: nada é recriado — a ferramenta que reenviou recebe
     // sucesso e para de tentar.
-    if (Object.keys(campos).length === 0 && !tituloMudou && etapaAlvo === null) {
+    if (
+      Object.keys(campos).length === 0 &&
+      !tituloMudou &&
+      etapaAlvo === null &&
+      camposDoContatoGravados.length === 0
+    ) {
       return fecharComoReenvio();
     }
 
@@ -1470,6 +1507,22 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     }
   }
 
+  // CAMPOS DO CONTATO (escopo `contato` no funil): vão para a ficha da pessoa, nunca para o negócio.
+  // Aqui o contato já está resolvido, e esta escrita serve aos três desfechos que vêm depois (lead
+  // novo, card aberto reusado, recadastro). Contato que nasceu neste envio recebe tudo; o que já
+  // existia só tem o vazio preenchido, e sobrescrito apenas com a origem provada (a régua do
+  // consentimento e do CPF logo acima). Falha aberta: a captação segue.
+  if (contactId) {
+    const { doContato } = await encaixarSeparandoOContato(mapped.custom_fields, true);
+    await gravarCamposDoContatoDaCaptacao(admin, {
+      organizationId: source.organization_id as string,
+      contactId,
+      campos: doContato,
+      podeSobrescrever: contatoNasceuAqui || fonteComOrigemProvada,
+      webhookSourceId: source.id as string,
+    });
+  }
+
   // ELEGIBILIDADE DA IA (caso 1): uma submissão do Respondi é uma origem
   // elegível — autoriza o contato a ser atendido automaticamente. Só tem efeito
   // nos canais com o gate `allowlist` ligado; canal 'open' ignora a coluna.
@@ -1771,7 +1824,8 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
   }
 
   // Encaixe nos campos do funil (`encaixarNoFunil`, lá em cima), já com a classificação inicial.
-  const camposParaOLead = await encaixarNoFunil(mapped.custom_fields);
+  // O campo do CONTATO já foi para a ficha da pessoa (logo depois do CPF): o negócio não o guarda.
+  const camposParaOLead = (await encaixarSeparandoOContato(mapped.custom_fields, Boolean(contactId))).doNegocio;
 
   /**
    * ── O CONTATO CASADO JÁ TEM CARD ABERTO NESTE FUNIL: A CAPTAÇÃO O REUSA (#3101, #3357) ──
