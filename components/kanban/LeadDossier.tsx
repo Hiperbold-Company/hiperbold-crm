@@ -21,6 +21,7 @@ import { LeadFieldsForm, type ControleDosCamposDoNegocio } from "./LeadFieldsFor
 import { RevisaoDoDocumento } from "./RevisaoDoDocumento";
 import { ScoreSlot } from "./ScoreSlot";
 import { LeadTimeline } from "./LeadTimeline";
+import { OrigemDoNegocio } from "./OrigemDoNegocio";
 import { RegistrarEvento } from "./RegistrarEvento";
 import { PropostasDoNegocio } from "./PropostasDoNegocio";
 import { TarefasDoNegocio } from "./TarefasDoNegocio";
@@ -398,6 +399,19 @@ export function LeadDossier({
             <RegistrarEvento leadId={lead.id} onRegistrado={timeline.revelarEvento} />
           )}
           <LeadTimeline {...propsDaLinhaDoTempo} />
+        </SecaoDoDossie>
+
+        {/* A ORIGEM — de onde veio ESTE negócio (anúncio, UTMs, clique), só
+            leitura. Antes dos campos: é contexto de quem atende, e o bloco
+            "Rastreamento" dos campos continua sendo o lugar de EDITAR. Pedida à
+            parte (`useOrigemDoNegocio`) só com o dossiê aberto. */}
+        <SecaoDoDossie
+          id="origem"
+          titulo={t("Origem")}
+          recolhida={fechadas.has("origem")}
+          aoAlternar={alternar}
+        >
+          <OrigemDoNegocio leadId={open ? lead.id : null} />
         </SecaoDoDossie>
 
         {/* ③ Dados do negócio — o que se PREENCHE. */}

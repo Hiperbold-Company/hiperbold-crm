@@ -84,6 +84,9 @@ describe("anuncioDoFluxo: projeção do que a ingestão gravou", () => {
     expect(anuncioDoFluxo(antigo).media_type).toBe("video");
     expect(anuncioDoFluxo({ ...antigo, ad_raw: { mediaType: "image" } }).media_type).toBe("image");
     expect(anuncioDoFluxo({ ...antigo, ad_raw: {} }).media_type).toBe("");
+    // O número do protocolo (conexão por QR) vira palavra, nunca "2".
+    expect(anuncioDoFluxo({ ...antigo, ad_raw: { mediaType: 2 } }).media_type).toBe("video");
+    expect(anuncioDoFluxo({ ...antigo, ad_raw: { mediaType: 1 } }).media_type).toBe("image");
   });
 
   it("clique capturado na página (formulário) não é ctwa_clid", () => {

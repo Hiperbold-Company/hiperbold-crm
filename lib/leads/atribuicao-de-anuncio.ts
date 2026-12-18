@@ -66,6 +66,11 @@ export interface AtribuicaoDeAnuncio {
    * dos outros campos do anúncio — nenhuma coluna nova.
    */
   tipoDeMidia?: string | null;
+  /**
+   * Em qual rede o anúncio rodou (`facebook` | `instagram`), quando o payload
+   * diz (`sourceApp` do anúncio embutido na mensagem). Opcional como a mídia.
+   */
+  rede?: RedeDoAnuncio | null;
   /** Payload de onde isto foi extraído — nunca descartado, é a prova. */
   bruto: Record<string, unknown>;
   /**
@@ -105,6 +110,57 @@ export function urlSegura(v: unknown): string | null {
   }
 }
 
+/** O tipo de mídia do anúncio, legível. */
+export type MidiaDoAnuncio = "image" | "video";
+
+/**
+ * O tipo de mídia em texto, venha como vier.
+ *
+ * O anúncio embutido na mensagem do WhatsApp traz `mediaType` como o NÚMERO do
+ * enum do protocolo (`1` = imagem, `2` = vídeo, `0` = nenhum); a API oficial
+ * traz o texto (`image`, `video`, em qualquer caixa). Quem lê (a tela, a
+ * automação) quer a palavra, nunca o número. Valor desconhecido vira `null` —
+ * nunca um palpite.
+ */
+export function tipoDeMidiaLegivel(v: unknown): MidiaDoAnuncio | null {
+  if (v === 1 || v === "1") return "image";
+  if (v === 2 || v === "2") return "video";
+  const s = str(v)?.trim().toLowerCase();
+  if (s === "image" || s === "imagem") return "image";
+  if (s === "video" || s === "vídeo") return "video";
+  return null;
+}
+
+/** A rede em que o anúncio rodou. */
+export type RedeDoAnuncio = "facebook" | "instagram";
+
+/** `sourceApp` (ou parecido) → a rede, ou `null` quando não é uma das duas. */
+export function redeLegivel(v: unknown): RedeDoAnuncio | null {
+  const s = str(v)?.trim().toLowerCase();
+  if (s === "instagram" || s === "ig") return "instagram";
+  if (s === "facebook" || s === "fb") return "facebook";
+  return null;
+}
+
+/** Os servidores de imagem da Meta, únicos de onde a miniatura é carregada. */
+const HOSTS_DA_MINIATURA = ["fbcdn.net", "cdninstagram.com"] as const;
+
+/**
+ * A miniatura só é carregada dos servidores de imagem da Meta.
+ *
+ * O endereço vem do payload do anúncio e vira um `<img src>` na tela de quem
+ * atende: um host qualquer faria o navegador da equipe buscar o que um terceiro
+ * escolheu (e avisar a ele quem abriu a conversa e quando). `https:` sozinho
+ * não basta. O host tem de SER um dos dois domínios ou terminar em `.` + um
+ * deles — `fbcdn.net.outro.com` e `outrofbcdn.net` são recusados.
+ */
+export function miniaturaPermitida(v: unknown): string | null {
+  const s = urlSegura(v);
+  if (!s) return null;
+  const host = new URL(s).hostname.toLowerCase();
+  return HOSTS_DA_MINIATURA.some((d) => host === d || host.endsWith(`.${d}`)) ? s : null;
+}
+
 /**
  * O anúncio de UMA mensagem — o que fica em `messages.metadata.anuncio`.
  *
@@ -132,6 +188,10 @@ export interface AnuncioDaMensagem {
   url?: string | null;
   /** Imagem do anúncio, só `https:`. A da Meta expira dias depois. */
   miniatura?: string | null;
+  /** Vídeo ou imagem, quando o transporte diz. Ausente nas mensagens antigas. */
+  midia?: MidiaDoAnuncio | null;
+  /** Facebook ou Instagram, quando o transporte diz. Ausente nas mensagens antigas. */
+  rede?: RedeDoAnuncio | null;
 }
 
 /**
@@ -152,6 +212,11 @@ export function metadataDoAnuncio(
   const miniatura = urlSegura(atribuicao.miniatura);
   if (url) anuncio.url = url;
   if (miniatura) anuncio.miniatura = miniatura;
+  // Só quando existem: a mensagem é a tabela mais quente, e chave nula não diz nada.
+  const midia = tipoDeMidiaLegivel(atribuicao.tipoDeMidia);
+  const rede = redeLegivel(atribuicao.rede);
+  if (midia) anuncio.midia = midia;
+  if (rede) anuncio.rede = rede;
   return { anuncio };
 }
 
@@ -167,7 +232,16 @@ export function lerAnuncioDaMensagem(v: unknown): AnuncioDaMensagem | null {
   if (!a) return null;
   const anuncio = { titulo: str(a.titulo), texto: str(a.texto), ad_id: str(a.ad_id) };
   if (!anuncio.titulo && !anuncio.texto && !anuncio.ad_id) return null;
-  return { ...anuncio, url: urlSegura(a.url), miniatura: urlSegura(a.miniatura) };
+  const midia = tipoDeMidiaLegivel(a.midia);
+  const rede = redeLegivel(a.rede);
+  // Só quando existem: quem compara a forma da leitura antiga não ganha chave nova vazia.
+  return {
+    ...anuncio,
+    url: urlSegura(a.url),
+    miniatura: urlSegura(a.miniatura),
+    ...(midia ? { midia } : {}),
+    ...(rede ? { rede } : {}),
+  };
 }
 
 /**

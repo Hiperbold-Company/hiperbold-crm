@@ -107,6 +107,8 @@ const ANUNCIO_B_NA_MENSAGEM = {
   // O link e a imagem, para a inbox MOSTRAR o anúncio na conversa.
   url: "https://fb.me/protetor-solar",
   miniatura: "https://scontent.example.fbcdn.net/protetor-solar.jpg",
+  // O tipo de mídia, legível e compacto (bloco "Origem" do negócio), nunca o `media_type` cru.
+  midia: "image",
 };
 
 describe("ingestão — a mensagem nascida de um clique guarda o SEU anúncio", () => {
@@ -264,7 +266,9 @@ describe("ingestão — a mensagem nascida de um clique guarda o SEU anúncio", 
         "req-1",
       );
       const metadata = metadataGravada(insertsDeMensagem);
-      expect(metadata?.anuncio).toEqual(ANUNCIO_B_NA_MENSAGEM);
+      // O canal por QR deste teste não diz o tipo de mídia: a mensagem fica sem `midia`.
+      const { midia: _semMidia, ...SEM_MIDIA } = ANUNCIO_B_NA_MENSAGEM;
+      expect(metadata?.anuncio).toEqual(SEM_MIDIA);
       expect("raw_type" in (metadata ?? {})).toBe(true);
     });
 

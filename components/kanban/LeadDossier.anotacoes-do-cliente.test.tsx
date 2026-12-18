@@ -49,6 +49,10 @@ const estado = vi.hoisted(() => ({
   atualizar: vi.fn(),
 }));
 
+// O bloco "Origem" pede a origem à rede (React Query): aqui ela chega vazia, sem provider.
+vi.mock("@/hooks/leads/useOrigemDoNegocio", () => ({
+  useOrigemDoNegocio: () => ({ isLoading: false, isError: false, data: { vazio: true, anuncio: null, rastreio: null } }),
+}));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (texto: string) => texto }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({

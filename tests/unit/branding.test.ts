@@ -1125,6 +1125,11 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "o outro CDN da Meta (`*.fbcdn.net`), na mesma lista de permissão de `lib/channels/meta/cabecalho-para-handle.ts` que `whatsapp.net`. Contrato da Meta.",
   },
+  "cdninstagram.com": {
+    categoria: "FORNECEDOR",
+    motivo:
+      "CDN de imagem do Instagram (`*.cdninstagram.com`): lista de permissão da miniatura do anúncio (`miniaturaPermitida`, `lib/leads/atribuicao-de-anuncio.ts`), ao lado de `fbcdn.net`. Só deste host o `<img>` do anúncio carrega. Contrato da Meta.",
+  },
   "www.googleapis.com": {
     categoria: "FORNECEDOR",
     motivo:

@@ -16767,5 +16767,9 @@
   "Custo médio": "Medium cost",
   "Custo alto": "High cost",
   "Custo muito alto": "Very high cost",
-  "Recomendado": "Recommended"
+  "Recomendado": "Recommended",
+  "Rede": "Network",
+  "Página de captura": "Capture page",
+  "Origem não registrada": "Source not recorded",
+  "Este negócio não tem origem própria registrada: estes dados são de quando a pessoa chegou pela primeira vez.": "This deal has no source of its own on record: this data is from when the person first arrived."
 }

@@ -42,6 +42,10 @@ const linhaDoTempo = vi.hoisted(() => ({ itens: [] as Array<{ id: string; type: 
 
 // O bloco das Anotações do cliente (oficial #5760) tem teste próprio; aqui só a casca.
 vi.mock("@/components/inbox/AnotacoesDoCliente", () => ({ AnotacoesDoCliente: () => null }));
+// O bloco "Origem" pede a origem à rede (React Query): aqui ela chega vazia, sem provider.
+vi.mock("@/hooks/leads/useOrigemDoNegocio", () => ({
+  useOrigemDoNegocio: () => ({ isLoading: false, isError: false, data: { vazio: true, anuncio: null, rastreio: null } }),
+}));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (chave: string) => chave }));
 vi.mock("@/hooks/i18n/useLocaleDeData", () => ({ useTagDeIdioma: () => "pt-BR" }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({
@@ -150,14 +154,15 @@ describe("a ordem das seções do dossiê (#3181)", () => {
   it("⭐ a ordem padrão é Contato, Histórico, Dados do negócio (pedido do Filipe, 09/11/2026)", () => {
     montarDossie();
 
-    expect(ordemDasSecoes()).toEqual(["contato", "linha-do-tempo", "dados-do-negocio"]);
+    // "Origem" (só leitura) entre o Histórico e os campos: contexto antes do que se preenche.
+    expect(ordemDasSecoes()).toEqual(["contato", "linha-do-tempo", "origem", "dados-do-negocio"]);
 
     // A mesma ordem pelo TEXTO que o atendente lê, e não só pelos ids: o id
     // poderia estar certo com o título trocado de lugar. O seletor pega o
     // primeiro `<span>` do cabeçalho — o segundo é o sinal `+`/`−`, que é
     // `aria-hidden` mas continua no `textContent` do `<h3>`.
     const titulos = ordemDasSecoes().map((id) => secao(id).querySelector("h3 button span")?.textContent);
-    expect(titulos).toEqual(["Contato", "Histórico", "Dados do negócio"]);
+    expect(titulos).toEqual(["Contato", "Histórico", "Origem", "Dados do negócio"]);
 
     // E a linha do tempo vem ANTES dos campos do negócio: o fork desfez a
     // inversão do #3181 a pedido do Filipe (09/11/2026).

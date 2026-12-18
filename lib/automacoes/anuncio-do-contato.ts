@@ -53,6 +53,17 @@ function objeto(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }
 
+/**
+ * O anúncio embutido na mensagem do WhatsApp traz `mediaType` como o NÚMERO do
+ * enum do protocolo (1 = imagem, 2 = vídeo); contato carimbado antes da
+ * tradução na ingestão só o tem assim no payload cru. Mesma regra de
+ * `tipoDeMidiaLegivel` (`lib/leads/atribuicao-de-anuncio.ts`), repetida aqui
+ * porque este módulo também vai para o editor no navegador e não importa o de lá.
+ */
+function midiaDoNumero(v: unknown): string {
+  return v === 2 ? "video" : v === 1 ? "image" : "";
+}
+
 /** `contacts.source_metadata` → as seis variáveis, todas string. Nunca lança. */
 export function anuncioDoFluxo(sourceMetadata: unknown): AnuncioDoFluxo {
   const m = objeto(sourceMetadata);
@@ -65,7 +76,9 @@ export function anuncioDoFluxo(sourceMetadata: unknown): AnuncioDoFluxo {
     source_url: corte(texto(m.ad_source_url)),
     headline: corte(texto(m.ad_title)),
     body: corte(texto(m.ad_body)),
-    media_type: corte(texto(m.ad_media_type) || texto(cru.media_type) || texto(cru.mediaType)),
+    media_type: corte(
+      texto(m.ad_media_type) || texto(cru.media_type) || texto(cru.mediaType) || midiaDoNumero(cru.mediaType),
+    ),
   };
 }
 
