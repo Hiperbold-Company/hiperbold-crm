@@ -89,6 +89,22 @@ beforeEach(() => {
 });
 
 describe("POST /api/v1/messages/{id}/retry", () => {
+  it("⭐ imagem de campanha da própria organização: reenvia com o contexto da campanha montado pelo servidor (D-251)", async () => {
+    const CAMPANHA = "22222222-2222-4222-8222-222222222222";
+    const ARQ = "33333333-3333-4333-8333-333333333333";
+    state.linha = { ...state.linha, type: "image", media_storage_path: `org-1/campanhas/${CAMPANHA}/${ARQ}.jpg` };
+    expect((await POST(req(), ctx())).status).toBe(200);
+    expect(state.handler.mock.calls[0]?.[1]).toMatchObject({ midiaDaCampanha: { campaignId: CAMPANHA } });
+  });
+
+  it("imagem de campanha de OUTRA organização: 403, sem envio", async () => {
+    const CAMPANHA = "22222222-2222-4222-8222-222222222222";
+    const ARQ = "33333333-3333-4333-8333-333333333333";
+    state.linha = { ...state.linha, type: "image", media_storage_path: `org-2/campanhas/${CAMPANHA}/${ARQ}.jpg` };
+    expect((await POST(req(), ctx())).status).toBe(403);
+    expect(state.handler).not.toHaveBeenCalled();
+  });
+
   it("autoriza antes de validar: id inválido sem sessão dá 401, não 422", async () => {
     state.semSessao = true;
     const res = await POST(req(), ctx("nao-e-uuid"));

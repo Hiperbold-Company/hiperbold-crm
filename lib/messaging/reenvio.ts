@@ -16,6 +16,7 @@
  * integração já têm quem tente de novo (o motor do agente tem o próprio
  * ledger), e um reenvio humano por cima sairia em dobro.
  */
+import { campanhaDoCaminhoDaImagem } from "@/lib/campanhas/imagem";
 import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 import { MOTIVO_DO_PULO } from "@/lib/agenda/escolha-no-envio";
 
@@ -91,7 +92,10 @@ export function reenvioDaMensagem(
         // no handler). Mídia de outro lugar — o PDF de uma proposta, por exemplo —
         // seria um botão que sempre recusa.
         Boolean(msg.media_storage_path) &&
-        isMediaPathOwnedBy(msg.media_storage_path ?? "", msg.organization_id, msg.conversation_id) &&
+        // A imagem de campanha desta MESMA organização também (D-251): mora em
+        // `{org}/campanhas/…` e o retry a envia com o contexto da campanha.
+        (isMediaPathOwnedBy(msg.media_storage_path ?? "", msg.organization_id, msg.conversation_id) ||
+          campanhaDoCaminhoDaImagem(msg.media_storage_path ?? "", msg.organization_id) !== null) &&
         meta.media_status !== "expired";
   if (!conteudoReenviavel) return "nenhum";
 
