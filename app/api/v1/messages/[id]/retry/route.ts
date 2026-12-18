@@ -28,7 +28,6 @@ import { estadoDaJanela } from "@/lib/channels/janela";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { nomeOriginalDaMensagem } from "@/lib/messaging/media/nome-de-arquivo";
-import { campanhaDoCaminhoDaImagem } from "@/lib/campanhas/imagem";
 import { reenvioDaMensagem } from "@/lib/messaging/reenvio";
 import type { SendMessageInput } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
@@ -137,10 +136,6 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     reply_to_message_id: lida.reply_to_message_id ?? undefined,
   };
 
-  const campanhaDaImagem = lida.media_storage_path
-    ? campanhaDoCaminhoDaImagem(lida.media_storage_path, orgId)
-    : null;
-
   let message;
   try {
     message = await sendMessageHandler(supabase, {
@@ -149,9 +144,6 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
       requestId,
       idioma: authz.user.idioma,
       internalMessageId: id,
-      // Imagem de campanha desta organização (D-251): o contexto é montado AQUI,
-      // do caminho já conferido por organização, nunca do corpo.
-      ...(campanhaDaImagem ? { midiaDaCampanha: { campaignId: campanhaDaImagem } } : {}),
     }, input);
   } catch (err) {
     // Recusa ANTES de tocar na linha (contato bloqueado, pessoal, citação de
