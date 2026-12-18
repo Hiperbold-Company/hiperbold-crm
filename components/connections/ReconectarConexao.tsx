@@ -117,6 +117,12 @@ export function ReconectarConexao({
         setSessao({ ...r.data, estado: "aguardando" });
         setAberto(true);
       } catch (e) {
+        // Código pelo número que não saiu: o QR que estava na tela pode ter sido encerrado para
+        // pedir o código. Mostra no painel, com "Tentar de novo" (que gera um QR novo), nunca silêncio.
+        if (comTelefone && e instanceof ApiError && e.status === 409) {
+          setErro(e.message ? t(e.message) : t("Não foi possível gerar o código agora. Tente de novo."));
+          return;
+        }
         toast.error(e instanceof Error ? t(e.message) : t("Não foi possível gerar o QR Code."));
       } finally {
         setOcupado(false);
