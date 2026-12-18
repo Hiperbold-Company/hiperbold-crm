@@ -102,6 +102,7 @@ const servidor = {
   estado: { status: "connecting", qrcode: QR as string | null, owner: "", profileName: "" },
   todas: [] as unknown[],
   apagar: (): Response => resposta(200, { response: "Instance Deleted" }),
+  desconectar: (): Response => resposta(200, { response: "Disconnected" }),
 };
 /** Ordem em que o banco e o servidor foram chamados. */
 let ordem: string[] = [];
@@ -127,6 +128,7 @@ function instalarServidor() {
     }
     if (metodo === "GET" && url === "/instance/all") return resposta(200, servidor.todas);
     if (metodo === "DELETE" && url === "/instance") return servidor.apagar();
+    if (metodo === "POST" && url === "/instance/disconnect") return servidor.desconectar();
     if (url === "/webhook" && metodo === "GET") return resposta(200, []);
     if (url === "/webhook" && metodo === "POST") return resposta(200, [{ id: "wh-1", url: (JSON.parse(String(init?.body)) as { url: string }).url }]);
     throw new Error(`rota não prevista: ${metodo} ${url}`);
@@ -264,6 +266,7 @@ beforeEach(() => {
   servidor.criar = () => resposta(200, { token: TOKEN_DA_INSTANCIA, instance: { id: "inst-1", token: TOKEN_DA_INSTANCIA, status: "disconnected" } });
   servidor.conectar = () => resposta(200, { instance: { status: "connecting", qrcode: QR } });
   servidor.estado = { status: "connecting", qrcode: QR, owner: "", profileName: "" };
+  servidor.desconectar = () => resposta(200, { response: "Disconnected" });
   servidor.todas = [];
   servidor.apagar = () => resposta(200, { response: "Instance Deleted" });
   instalarServidor();
@@ -1101,6 +1104,39 @@ describe("M3: código de pareamento por telefone tem limite", () => {
     expect(passaram).toHaveLength(1);
     expect(sessoes()[0]).toMatchObject({ pareamento_qr_codigos: 1 });
     expect(so("POST", "/instance/connect")).toHaveLength(1);
+  });
+});
+
+describe("código pelo número depois do QR (409: fluxo de QR em andamento)", () => {
+  const renovar = () =>
+    renovarPareamento(admin(), { organizationId: ORG_A, id: ID_1, telefone: "13529359655" });
+
+  it("encerra o fluxo de QR e pede o código de novo, gastando UM pedido do limite", async () => {
+    novoBanco([linhaPendente({ id: ID_1 })]);
+    let fluxoDeQr = true;
+    servidor.conectar = () =>
+      fluxoDeQr ? resposta(409, {}) : resposta(200, { instance: { status: "connecting", paircode: "ABCD-1234" } });
+    servidor.desconectar = () => {
+      fluxoDeQr = false;
+      return resposta(200, { response: "Disconnected" });
+    };
+
+    expect(await renovar()).toMatchObject({ estado: "aguardando", codigo: "ABCD-1234" });
+    expect(so("POST", "/instance/disconnect")).toHaveLength(1);
+    expect(so("POST", "/instance/connect")).toHaveLength(2);
+    expect(so("DELETE", "/instance")).toHaveLength(0);
+    expect(sessoes()[0]).toMatchObject({ pareamento_qr_codigos: 1 });
+  });
+
+  it("o 409 persiste: erro com frase clara, e nada é apagado", async () => {
+    novoBanco([linhaPendente({ id: ID_1 })]);
+    servidor.conectar = () => resposta(409, {});
+
+    const r = await renovar();
+    expect(r).toMatchObject({ ok: false, status: 409, codigo: "state_conflict" });
+    expect("reason" in r && r.reason).toMatch(/Leia o QR Code ou tente de novo/);
+    expect(so("POST", "/instance/connect")).toHaveLength(2);
+    expect(so("DELETE", "/instance")).toHaveLength(0);
   });
 });
 

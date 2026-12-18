@@ -7974,6 +7974,7 @@
   "Não foi possível gerar a sugestão. O motivo ficou registrado no servidor com o identificador abaixo.": "Couldn't generate the suggestion. The reason was logged on the server with the identifier below.",
   "Não foi possível gerar o PDF desta conversa.": "Couldn't generate the PDF for this conversation.",
   "Não foi possível gerar o código agora. Tente de novo.": "Couldn't generate the code right now. Try again.",
+  "Não foi possível gerar o código agora. Leia o QR Code ou tente de novo em instantes.": "Couldn't generate the code right now. Scan the QR code or try again in a moment.",
   "Não foi possível gerar o código. Confira o número e tente novamente, ou use o QR Code.": "Couldn't generate the code. Check the number and try again, or use the QR Code.",
   "Não foi possível gerar o código. Tente novamente.": "Couldn't generate the code. Try again.",
   "Não foi possível gerar o link de pagamento. Tente de novo em instantes.": "Couldn't generate the payment link. Try again in a moment.",

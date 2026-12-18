@@ -193,6 +193,113 @@ describe("gerar o QR", () => {
   });
 });
 
+describe("código pelo número com um QR já em andamento (409 do servidor)", () => {
+  /**
+   * O servidor dublê com o comportamento documentado: enquanto há um fluxo de QR em `connecting`,
+   * `POST /instance/connect` responde 409, e o `/status` traz o QR e nenhum código. O
+   * `/instance/disconnect` encerra o fluxo; depois dele, o connect com `{ phone }` devolve o código.
+   */
+  let fluxoDeQr: boolean;
+  let connectSempre409: boolean;
+  let estados: Array<Record<string, unknown>>;
+  const CODIGO = "WXYZ-9876";
+  const comNumero = () =>
+    iniciarReconexao(admin(), { organizationId: ORG_A, id: ID, telefone: "13529359655", urlDoWebhook: URL_DO_WEBHOOK });
+
+  beforeEach(() => {
+    fluxoDeQr = true;
+    connectSempre409 = false;
+    estados = [];
+    fetchMock.mockImplementation(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input).replace(SERVIDOR, "");
+      const metodo = init?.method ?? "GET";
+      if (metodo === "GET" && url === "/instance/status") {
+        const forcado = estados.shift();
+        if (forcado) return resposta(200, { instance: { id: "inst-1", ...forcado } });
+        return resposta(200, {
+          instance: fluxoDeQr
+            ? { id: "inst-1", status: "connecting", qrcode: QR, paircode: "", owner: "" }
+            : { id: "inst-1", status: "disconnected", qrcode: "", owner: "" },
+        });
+      }
+      if (metodo === "POST" && url === "/instance/disconnect") {
+        fluxoDeQr = false;
+        return resposta(200, { response: "Disconnected" });
+      }
+      if (metodo === "POST" && url === "/instance/connect") {
+        if (fluxoDeQr || connectSempre409) return resposta(409, { error: "connection already in progress" });
+        const corpo = JSON.parse(String(init?.body ?? "{}")) as { phone?: string };
+        fluxoDeQr = !corpo.phone;
+        return resposta(200, { instance: { status: "connecting", ...(corpo.phone ? { paircode: CODIGO } : { qrcode: QR }) } });
+      }
+      throw new Error(`rota não prevista: ${metodo} ${url}`);
+    });
+  });
+
+  it("encerra o fluxo de QR (disconnect, nunca logout nem DELETE) e pede o código de novo, uma vez só", async () => {
+    const antes = structuredClone(linha());
+    const r = await comNumero();
+
+    expect(r).toEqual({ id: ID, estado: "aguardando", qr: null, codigo: CODIGO });
+    expect(chamadas().map((c) => `${c.metodo} ${c.url}`)).toEqual([
+      "GET /instance/status",
+      "POST /instance/connect",
+      "GET /instance/status",
+      "POST /instance/disconnect",
+      "POST /instance/connect",
+    ]);
+    for (const c of so("POST", "/instance/connect")) expect(c.corpo).toEqual({ phone: "13529359655" });
+    expect(chamadas().every((c) => c.cabecalhos.token === TOKEN && c.cabecalhos.admintoken === undefined)).toBe(true);
+    expect(chamadas().some((c) => c.metodo === "DELETE" || c.url.includes("logout"))).toBe(false);
+    expect(linha()).toEqual(antes);
+  });
+
+  it("o servidor segue em 409 mesmo depois de encerrar o fluxo: erro com frase clara, nunca silêncio", async () => {
+    connectSempre409 = true;
+    const r = await comNumero();
+
+    expect(r).toEqual({
+      ok: false,
+      status: 409,
+      codigo: "state_conflict",
+      reason: "Não foi possível gerar o código agora. Leia o QR Code ou tente de novo em instantes.",
+    });
+    expect(so("POST", "/instance/disconnect")).toHaveLength(1);
+    expect(so("POST", "/instance/connect")).toHaveLength(2);
+  });
+
+  it("o número conectou entre o pedido e a releitura: NÃO desconecta", async () => {
+    // 1ª leitura (antes do pedido): QR em andamento; 2ª (depois do 409): já conectado.
+    estados = [
+      { status: "connecting", qrcode: QR, owner: "" },
+      { status: "connected", owner: "5511988887777", profileName: "Loja" },
+    ];
+    const r = await comNumero();
+
+    expect(so("POST", "/instance/disconnect")).toHaveLength(0);
+    expect(so("POST", "/instance/connect")).toHaveLength(1);
+    expect(r).toMatchObject({ estado: "aguardando", codigo: null });
+  });
+
+  it("o /status já traz o código depois do 409: usa-o, sem desconectar", async () => {
+    estados = [
+      { status: "connecting", qrcode: QR, owner: "" },
+      { status: "connecting", qrcode: "", paircode: CODIGO, owner: "" },
+    ];
+    const r = await comNumero();
+    expect(r).toMatchObject({ estado: "aguardando", codigo: CODIGO });
+    expect(so("POST", "/instance/disconnect")).toHaveLength(0);
+  });
+
+  it("o QR sem número segue como antes: um connect, nenhum disconnect, o QR vem pelo /status", async () => {
+    const r = await iniciarReconexao(admin(), { organizationId: ORG_A, id: ID, urlDoWebhook: URL_DO_WEBHOOK });
+    expect(r).toEqual({ id: ID, estado: "aguardando", qr: null, codigo: null });
+    expect(so("POST", "/instance/connect")).toHaveLength(1);
+    expect(so("POST", "/instance/connect")[0]!.corpo).toEqual({});
+    expect(so("POST", "/instance/disconnect")).toHaveLength(0);
+  });
+});
+
 describe("a conexão é só da organização da sessão", () => {
   it.each([
     ["id de outra organização", () => novoBanco([conexaoCaida({ organization_id: ORG_B })])],
