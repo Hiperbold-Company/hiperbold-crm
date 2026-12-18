@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.21.1] — 2026-12-18
+
+### Corrigido
+
+- **Calendly aparece no menu de Configurações** No visual novo, a tela do Calendly passa a ter porta em Configurações › Conexões e IA, logo abaixo de Conversões. Antes ela só abria pelo link direto ou pela busca. Não é preciso mudar nada para atualizar.
+
 ## [2.21.0] — 2026-12-18
 
 ### Adicionado
@@ -15592,7 +15598,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.0...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.1...HEAD
+[2.21.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.0...v2.21.1
 [2.21.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.4...v2.21.0
 [2.20.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.3...v2.20.4
 [2.20.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.2...v2.20.3
