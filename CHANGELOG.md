@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.23.0] — 2026-12-18
+
+### Adicionado
+
+- **O recadastro guarda a origem mais recente e a primeira** Quando alguém que já é lead se cadastra de novo, o CRM passa a guardar de onde a pessoa veio desta vez (UTMs, fbclid, gclid e página), sem apagar de onde ela veio da primeira vez. O bloco Origem do negócio mostra a origem mais recente em destaque e a do primeiro contato embaixo, quando as duas são diferentes, e a aba Origens do Desempenho passa a contar pela mais recente. Se o formulário envia com assinatura, o e-mail novo também passa a ser o principal do contato; o anterior fica registrado na linha do tempo, e o nome nunca é trocado. Não é preciso mudar nada para atualizar.
+
 ## [2.22.1] — 2026-12-18
 
 ### Corrigido
@@ -15611,7 +15617,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.1...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.23.0...HEAD
+[2.23.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.1...v2.23.0
 [2.22.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.22.0...v2.22.1
 [2.22.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.1...v2.22.0
 [2.21.1]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.0...v2.21.1
