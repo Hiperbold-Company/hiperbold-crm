@@ -1954,6 +1954,17 @@ export const AUDIT_ACTIONS = [
   // Metadata com o convite, o canal, o destino MASCARADO e o desfecho — nunca o
   // telefone do convidado, pela mesma razão do aviso de caso.
   "member.invite_whatsapp_sent",
+  // Módulo Calendly (lib/calendly): conexão e cada reunião que chega de lá.
+  "calendly.connected",
+  "calendly.updated",
+  "calendly.disconnected",
+  "calendly.enabled_changed",
+  "calendly.webhook_invalid_signature",
+  "calendly.appointment_created",
+  "calendly.appointment_rescheduled",
+  "calendly.appointment_cancelled",
+  "calendly.booking_skipped",
+  "calendly.import_finished",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

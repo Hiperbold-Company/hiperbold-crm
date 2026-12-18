@@ -60,10 +60,18 @@ export async function moverLeadParaEtapaDeAgendamento(
     organizationId: string;
     leadId: string;
     transicao: Transicao;
+    /**
+     * A etapa ESCOLHIDA por uma integração (o Calendly: "ao agendar" e "ao
+     * cancelar"), no lugar do espelho por slug. Só vale se for do MESMO funil do
+     * negócio e não estiver arquivada; fora disso, a transição segue o espelho
+     * padrão (e `cancelled`, que não tem espelho, não move). A régua de campos
+     * obrigatórios e a trava contra o humano que moveu o card valem igual.
+     */
+    etapaId?: string;
   },
 ): Promise<ResultadoDoMovimentoDeAgendamento> {
   const slugAlvo = SLUG_ETAPA_POR_TRANSICAO[input.transicao];
-  if (!slugAlvo) {
+  if (!slugAlvo && !input.etapaId) {
     return { moveu: false, motivo: "transicao_nao_mapeada" };
   }
 
@@ -102,13 +110,36 @@ export async function moverLeadParaEtapaDeAgendamento(
     return { moveu: false, motivo: "lead_fechado" };
   }
 
-  const { data: etapaData, error: erroEtapa } = await admin
-    .from("crm_stages")
-    .select("id, name, is_won, is_lost")
-    .eq("pipeline_id", leadRow.pipeline_id)
-    .eq("slug", slugAlvo)
-    .eq("is_archived", false)
-    .maybeSingle();
+  let etapaEscolhida: { id: string; name: string; is_won?: boolean | null; is_lost?: boolean | null } | null = null;
+  if (input.etapaId) {
+    const { data: escolhida, error: erroEscolhida } = await admin
+      .from("crm_stages")
+      .select("id, name, is_won, is_lost")
+      .eq("id", input.etapaId)
+      .eq("pipeline_id", leadRow.pipeline_id)
+      .eq("is_archived", false)
+      .maybeSingle();
+    if (erroEscolhida) {
+      logger.warn("[appointment-stage-move] leitura da etapa escolhida falhou", {
+        lead_id: leadRow.id,
+        organization_id: input.organizationId,
+        error: erroEscolhida.message,
+      });
+      return { moveu: false, motivo: "indisponivel" };
+    }
+    etapaEscolhida = (escolhida as typeof etapaEscolhida) ?? null;
+    if (!etapaEscolhida && !slugAlvo) return { moveu: false, motivo: "sem_etapa_mapeada" };
+  }
+
+  const { data: etapaData, error: erroEtapa } = etapaEscolhida
+    ? { data: etapaEscolhida, error: null }
+    : await admin
+        .from("crm_stages")
+        .select("id, name, is_won, is_lost")
+        .eq("pipeline_id", leadRow.pipeline_id)
+        .eq("slug", slugAlvo as string)
+        .eq("is_archived", false)
+        .maybeSingle();
   if (erroEtapa) {
     logger.warn("[appointment-stage-move] leitura da etapa alvo falhou", {
       lead_id: leadRow.id,
@@ -118,7 +149,7 @@ export async function moverLeadParaEtapaDeAgendamento(
     return { moveu: false, motivo: "indisponivel" };
   }
   let etapa = etapaData;
-  if (!etapa && slugAlvo.includes("-")) {
+  if (!etapa && slugAlvo && slugAlvo.includes("-")) {
     const { data: etapaLegada, error: erroLegada } = await admin
       .from("crm_stages")
       .select("id, name, is_won, is_lost")

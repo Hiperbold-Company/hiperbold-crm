@@ -580,6 +580,11 @@ export function AgendaClient({
    * `calendar_appointments`. Ver o comentário longo no `HistoricoDaAgenda`
    * abaixo, com o 404 medido.
    *
+   * Reunião do Calendly ENTRA: é compromisso nosso (linha em
+   * `calendar_appointments`), e some-la daqui faria a cancelada desaparecer
+   * do CRM. O `HistoricoDaAgenda` tira dela, linha a linha, Confirmar,
+   * Remarcar e Cancelar (feitos no Calendly) e deixa Realizado/Faltou.
+   *
    * A GRADE recebe `agendamentosDaGrade` (tudo menos cancelado) — é lá que a ocupação
    * precisa aparecer, e é lá que ela já é desenhada inerte.
    */

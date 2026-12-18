@@ -205,6 +205,10 @@ export function HistoricoDaAgenda({
               const pessoa = pessoas.find((p) => p.id === a.responsavelId);
               const variante = VARIANTE_DA_SITUACAO[a.situacao];
               const comeca = new Date(a.comeca);
+              // Reunião do Calendly se confirma, remarca e cancela NO Calendly
+              // (o servidor recusa com 409 `agenda_reuniao_do_calendly`); aqui
+              // ela aparece em todas as abas, e só Realizado/Faltou valem.
+              const doCalendly = a.origem === "calendly";
               return (
                 <li
                   key={a.id}
@@ -240,6 +244,7 @@ export function HistoricoDaAgenda({
                     <div className="truncate text-2xs text-text-muted">
                       {a.tipo || t("Agendamento")}
                       {pessoa ? ` · ${t("com")} ${pessoa.nome}` : ""}
+                      {doCalendly ? " · Calendly" : ""}
                     </div>
                   </div>
                   {pessoa && <AvatarDaPessoa pessoa={pessoa} tamanho="sm" />}
@@ -255,7 +260,7 @@ export function HistoricoDaAgenda({
                       e eu o generalizei para todas — errado: o passado tem as
                       duas ações mais importantes do histórico.
                     */}
-                    {aba === "aguardando" && (
+                    {aba === "aguardando" && !doCalendly && (
                       // PRIMEIRO na ordem, e é deliberado: confirmar é o que se
                       // faz com a maioria dos pedidos, e o que a pessoa procura
                       // ao abrir esta aba. Remarcar e cancelar são a exceção.
@@ -269,7 +274,7 @@ export function HistoricoDaAgenda({
                         {t("Confirmar")}
                       </Button>
                     )}
-                    {(aba === "proximos" || aba === "aguardando") && (
+                    {(aba === "proximos" || aba === "aguardando") && !doCalendly && (
                       <>
                         <Button
                           variant="ghost"

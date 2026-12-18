@@ -220,6 +220,27 @@
       "col": 9,
       "type": "service",
       "label": "Projeção factual local da reserva, sem integração com provedores de revisão"
+    },
+    {
+      "id": "calendly",
+      "lane": "externo",
+      "col": 11,
+      "type": "service",
+      "label": "Calendly: invitee.created / invitee.canceled assinados"
+    },
+    {
+      "id": "calendly-webhook",
+      "lane": "borda",
+      "col": 11,
+      "type": "service",
+      "label": "webhooks/calendly/[token]: org pelo token, HMAC, recurso da empresa"
+    },
+    {
+      "id": "calendly-processar",
+      "lane": "execucao",
+      "col": 11,
+      "type": "service",
+      "label": "lib/calendly/processar: contato, dono, reunião source=calendly, laço"
     }
   ],
   "edges": [
@@ -504,6 +525,24 @@
       "from": "service-context",
       "to": "service-conversation",
       "label": "fatos atuais no atendimento e na continuidade humana"
+    },
+    {
+      "id": "e-calendly-1",
+      "from": "calendly",
+      "to": "calendly-webhook",
+      "label": "aviso assinado (t, v1)"
+    },
+    {
+      "id": "e-calendly-2",
+      "from": "calendly-webhook",
+      "to": "calendly-processar",
+      "label": "evento validado, organização do caminho"
+    },
+    {
+      "id": "e-calendly-3",
+      "from": "calendly-processar",
+      "to": "appointment",
+      "label": "insere/remarca/cancela por external_ref; fora da fila do Google"
     }
   ]
 }

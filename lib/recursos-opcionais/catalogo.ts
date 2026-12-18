@@ -38,6 +38,7 @@ import { capacidadesLigadas, type CapacidadeDaOrganizacao } from "@/lib/organiza
 import { assumirPreencheCarteira, conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
 import { transcreverAudiosLigado } from "@/lib/schemas/settings";
 import { configAssinatura } from "@/lib/messaging/assinatura";
+import { calendlyLigadoNaEmpresa } from "@/lib/calendly/configuracao";
 
 /** Quem decide: o servidor inteiro, a empresa, cada agente, ou o arquivo do servidor. */
 export type NivelDoRecurso = "instalacao" | "organizacao" | "agente" | "servidor";
@@ -720,6 +721,19 @@ const DA_EMPRESA: RecursoOpcional[] = [
         : capacidadesLigadas(f.settings, f.modulos).includes("cadencias")
           ? "ligado"
           : "desligado",
+  },
+  {
+    // Módulo Calendly (lib/calendly): a reunião marcada lá cai na Agenda, ligada
+    // ao contato e ao negócio. Liga e desliga na própria tela da integração.
+    id: "calendly",
+    nome: "Calendly",
+    oQueFaz:
+      "A reunião que o cliente marca no Calendly aparece na Agenda, ligada ao contato e ao negócio; cancelar e remarcar por lá também chega aqui.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    quemDecide: "manager",
+    href: "/app/integrations/calendly",
+    ler: peloSettings((s) => calendlyLigadoNaEmpresa(s)),
   },
 ];
 

@@ -8,6 +8,12 @@ Se você roda o DeskcommCRM numa VPS, **leia a seção da versão para a qual es
 
 ## [Não lançado]
 
+## [2.21.0] — 2026-12-18
+
+### Adicionado
+
+- **Reuniões do Calendly na Agenda** Novo recurso opcional por empresa, desligado por padrão: em Integrações › Calendly, quem é gerente ou administrador liga o recurso, cola o token pessoal do Calendly e escolhe o tipo de reunião, o responsável padrão e, se quiser, a etapa do funil para quando o cliente marca e para quando cancela. A partir daí, cada reunião marcada no Calendly aparece na Agenda ligada ao contato (achado pelo e-mail ou telefone, ou criado) e ao negócio aberto dele, e cancelamentos e remarcações feitos lá chegam aqui. Ao conectar, as reuniões futuras já marcadas são trazidas sem disparar automações. A reunião do Calendly se remarca e se cancela no próprio Calendly; no CRM dá para registrar se o cliente compareceu ou faltou. A atualização aplica uma migration no banco; não é preciso mudar nada à mão.
+
 ## [2.20.4] — 2026-12-17
 
 ### Alterado
@@ -15586,7 +15592,8 @@ Primeira versão marcada do DeskcommCRM. O projeto vinha sendo desenvolvido publ
 
 - **Node 22 é obrigatório para desenvolvimento.** A suíte de invariantes instancia o cliente do Supabase, que exige o `WebSocket` global — nativo apenas a partir do Node 22. Isso não afeta quem apenas hospeda: a VPS roda a imagem pronta.
 
-[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.4...HEAD
+[Não lançado]: https://github.com/melgarafael/DeskcommCRM/compare/v2.21.0...HEAD
+[2.21.0]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.4...v2.21.0
 [2.20.4]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.3...v2.20.4
 [2.20.3]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.2...v2.20.3
 [2.20.2]: https://github.com/melgarafael/DeskcommCRM/compare/v2.20.1...v2.20.2
