@@ -18679,6 +18679,16 @@ export type Database = {
         Args: { p_contact: string; p_org: string };
         Returns: number;
       };
+      fn_conversa_devolvida_ao_agente: {
+        Args: {
+          p_conversation_id: string;
+          p_marca: Json;
+          p_organization_id: string;
+          p_sem_sinal_humano_desde?: string;
+          p_status: string;
+        };
+        Returns: string;
+      };
       fn_conversa_que_continua: {
         Args: { p_conversation_id: string; p_organization_id: string; p_user_id: string };
         Returns: string;

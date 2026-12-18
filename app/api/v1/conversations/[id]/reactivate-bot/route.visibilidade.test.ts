@@ -164,6 +164,22 @@ function cliente(quem: Quem) {
         conv.status = "open";
         return { data: [{ ...conv }], error: null };
       }
+      if (nome === "fn_conversa_devolvida_ao_agente") {
+        // Migration 1267: a escrita que devolve o comando. Com sessão, a régua de
+        // visibilidade; fora dela, nenhuma linha (null) — como o UPDATE sob a RLS.
+        const conv = conversa(params);
+        if (!conv || (conv.assigned_to_user_id ?? null) !== null) return { data: null, error: null };
+        if (quem === "sessao" && !sessaoVe(conv)) return { data: null, error: null };
+        Object.assign(conv, {
+          bot_silenced_until: null,
+          last_handoff_at: null,
+          last_handoff_reason: null,
+          assignee_kind: "ai",
+          status: params.p_status,
+          metadata: { ...((conv.metadata as Linha | undefined) ?? {}), ia_retomada: params.p_marca },
+        });
+        return { data: conv.id, error: null };
+      }
       if (nome === "fn_passagem_devolvida") {
         const conv = conversa(params);
         if (quem === "sessao" && (!conv || !sessaoVe(conv))) {
@@ -267,9 +283,8 @@ describe("empresa 'só os meus' — o atendente devolve a PRÓPRIA conversa", ()
     // E o que vem depois de soltar o dono, do serviço.
     expect(rpcsDe("fn_passagem_devolvida").map((c) => c.quem)).toEqual(["servico"]);
     expect(rpcsDe("emit_event").map((c) => c.quem)).toEqual(["servico"]);
-    expect(estado.chamadas.filter((c) => c.oque === "update:conversations").map((c) => c.quem)).toEqual([
-      "servico",
-    ]);
+    // A escrita que devolve o comando (migration 1267), também pelo serviço.
+    expect(rpcsDe("fn_conversa_devolvida_ao_agente").map((c) => c.quem)).toEqual(["servico"]);
     // Toda RPC do serviço leva a organização da SESSÃO.
     for (const c of doServico().filter((c) => c.params)) {
       expect(c.params!.p_organization_id).toBe(ORG);
