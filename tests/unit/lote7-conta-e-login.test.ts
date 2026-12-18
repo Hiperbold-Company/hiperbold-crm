@@ -241,8 +241,12 @@ describe("D-120: QR de pareamento do WhatsApp só para admin", () => {
     vi.mocked(createClient).mockResolvedValue({
       from: () => {
         const c: Record<string, unknown> = {};
-        for (const m of ["select", "eq"]) c[m] = () => c;
-        c.maybeSingle = async () => ({ data: { waha_session_name: "sessao-1", archived_at: null }, error: null });
+        // A consulta da dona (`owner_user_id`, "Minha conexão") não acha ninguém: aqui ninguém é dona.
+        let daDona = false;
+        c.select = () => c;
+        c.eq = (coluna: string) => ((daDona = daDona || coluna === "owner_user_id"), c);
+        c.maybeSingle = async () =>
+          daDona ? { data: null, error: null } : { data: { waha_session_name: "sessao-1", archived_at: null }, error: null };
         return c;
       },
     } as never);
@@ -289,8 +293,8 @@ describe("D-120: QR de pareamento do WhatsApp só para admin", () => {
     h.papelDoUsuario = "admin";
     for (const { chamar } of chamadas) await chamar();
     const pedidos = vi.mocked(requireRole).mock.calls.map((c) => [c[0], c[1]?.allowPlatformAdmin]);
-    // O QR por canal passa por `requirePapelOuResponsavelDaConexao`: primeiro o piso da responsável
-    // (`agent`, "Minha conexão"), e, sem vínculo com a conexão, o piso da rota (`admin`), igual a antes.
+    // O QR por canal passa por `requirePapelOuDonaDaConexao`: primeiro o piso da dona
+    // (`agent`, "Minha conexão"), e, sem ser dona da conexão, o piso da rota (`admin`), igual a antes.
     expect(pedidos).toEqual([
       ["agent", true],
       ["admin", true],

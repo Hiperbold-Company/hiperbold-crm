@@ -43,7 +43,7 @@ export function MinhaConexaoClient({
   if (conexoes.length === 0) {
     return (
       <Card className="p-4 text-sm text-muted-foreground" data-testid="minha-conexao-vazia">
-        {t("Nenhuma conexão está ligada a você. Peça ao administrador para colocar você como responsável do número em Configurações › Atendimento.")}
+        {t("Nenhum número está com você. Peça ao administrador para escolher você como dona do número em Conexões.")}
       </Card>
     );
   }

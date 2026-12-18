@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { roleAtLeast } from "@/lib/auth/types";
-import { conexoesDoResponsavel } from "@/lib/channels/responsavel-da-conexao";
+import { conexoesDaDona } from "@/lib/channels/dona-da-conexao";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { createClient } from "@/lib/supabase/server";
 import { MinhaConexaoClient } from "./_client";
@@ -12,12 +12,12 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Minha conexão" };
 
 /**
- * "Minha conexão": as conexões de WhatsApp de que a pessoa é RESPONSÁVEL (Configurações ›
- * Atendimento › responsáveis do canal), com nome, número, status e o Reconectar. Nada além.
+ * "Minha conexão": os números de WhatsApp de que a pessoa é DONA (`channel_sessions.owner_user_id`,
+ * escolhida pelo admin em Conexões), com nome, número, status e o Reconectar do número caído. Nada além.
  *
  * Quem administra continua em Conexões; esta tela existe para a atendente que tem o próprio número
  * e não vê Conexões (piso `manager`). A lista é lida com o cliente da SESSÃO e a organização da
- * sessão; a autorização de reconectar mora nas rotas (`requirePapelOuResponsavelDaConexao`).
+ * sessão; a autorização de reconectar mora nas rotas (`requirePapelOuDonaDaConexao`).
  */
 export default async function MinhaConexaoPage() {
   const user = await requireAuth();
@@ -25,7 +25,7 @@ export default async function MinhaConexaoPage() {
   if (!activeOrg) redirect("/app");
   const idioma = user.idioma;
 
-  const r = await conexoesDoResponsavel(await createClient(), {
+  const r = await conexoesDaDona(await createClient(), {
     organizationId: activeOrg.orgId,
     userId: user.id,
   });

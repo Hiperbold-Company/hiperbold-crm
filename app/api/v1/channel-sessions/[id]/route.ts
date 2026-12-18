@@ -35,8 +35,7 @@ import { desfazerWebhookDoNumero } from "@/lib/channels/meta/webhook-override";
 import { numeroObservadoDaSessao } from "@/lib/channels/numero-observado";
 import { apagarAssinaturaSocial } from "@/lib/channels/social/store";
 import { isChannelStatus } from "@/lib/schemas/channels";
-import { ehResponsavelDaConexao } from "@/lib/channels/responsavel-da-conexao";
-import { roleAtLeast } from "@/lib/auth/types";
+import { donaSemPapelDeAdmin } from "@/lib/channels/dona-da-conexao";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getWahaClient, wahaFriendlyError } from "@/lib/waha/client";
@@ -235,15 +234,20 @@ export async function GET(
   }
   if (phoneNumber && phoneNumber !== session.phone_number) patch.phone_number = phoneNumber;
 
-  // A RLS de escrita de `channel_sessions` é de admin: no pareamento de "Minha conexão" a responsável
+  // A RLS de escrita de `channel_sessions` é de admin: no pareamento de "Minha conexão" a dona
   // (atendente) gravaria o WORKING num no-op calado, e a tela voltaria a dizer "desconectado". Para
   // ela, o espelho do status ao vivo vai pelo cliente de serviço — só o que veio do transporte, sempre
   // com a organização da sessão.
-  const escritor =
-    !roleAtLeast(activeOrg.role, "admin") &&
-    (await ehResponsavelDaConexao(supabase, { organizationId: activeOrg.orgId, channelSessionId: id, userId: user.id }))
-      ? createAdminClient()
-      : supabase;
+  // A régua é a MESMA da guarda das rotas de reconexão (`dona-da-conexao.ts`): papel ≥ agent,
+  // abaixo de admin, e dona desta conexão nesta organização.
+  const escritor = (await donaSemPapelDeAdmin(supabase, {
+    organizationId: activeOrg.orgId,
+    channelSessionId: id,
+    userId: user.id,
+    role: activeOrg.role,
+  }))
+    ? createAdminClient()
+    : supabase;
   const gravar = (corpo: Record<string, unknown>) =>
     escritor
       .from("channel_sessions")

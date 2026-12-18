@@ -107,7 +107,7 @@ export function CommandPalette({
         activeOrg?.interface_settings,
         activeOrg?.modulos_ligados ?? [],
         activeOrg?.capacidades_ligadas ?? [],
-        { responsavelDeConexao: activeOrg?.responsavel_de_conexao === true },
+        { donaDeConexao: activeOrg?.dona_de_conexao === true },
       ),
     [
       user.is_platform_admin,
@@ -116,7 +116,7 @@ export function CommandPalette({
       activeOrg?.interface_settings,
       activeOrg?.modulos_ligados,
       activeOrg?.capacidades_ligadas,
-      activeOrg?.responsavel_de_conexao,
+      activeOrg?.dona_de_conexao,
     ],
   );
 

@@ -22,6 +22,7 @@ import { AntiBanSheet } from "./AntiBanSheet";
 import { ICONE_DO_TIPO, StatusDaConexaoBadge, tituloDaConexao } from "./CartaoDeConexao";
 import { ChannelAiAccess } from "./ChannelAiAccess";
 import { ChannelCriaNegocio } from "./ChannelCriaNegocio";
+import { DonaDoNumero } from "./DonaDoNumero";
 import { EtiquetaDaConexao } from "./EtiquetaDaConexao";
 import { NumeroOficialCard } from "./NumeroOficialCard";
 import { FormularioOficialManual, ParaIntegrarOficial, WebhookDoNumeroOficial } from "./OficialAvancado";
@@ -119,6 +120,8 @@ function BlocoComum({
 }) {
   const t = useT();
   const rd = useMarcaDosDialogos();
+  // A dona do número (quem o reconecta em "Minha conexão"): só o admin escolhe, e só em número por QR.
+  const podeEscolherDona = usePermission("settings.write") && conexao.tipo === "whatsapp_qr";
   // A mesma etiqueta que a lista do Chat mostra para esta conexão.
   const etiqueta = rotuloDoCanalDaConversa({ display_name: nome, phone_number: conexao.numero_ou_handle }, t);
   return (
@@ -151,6 +154,7 @@ function BlocoComum({
       </Card>
       <ChannelAiAccess channelId={conexao.id} />
       <ChannelCriaNegocio channelId={conexao.id} />
+      {podeEscolherDona ? <DonaDoNumero channelId={conexao.id} /> : null}
     </>
   );
 }

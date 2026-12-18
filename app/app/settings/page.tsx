@@ -4,7 +4,7 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { modulosLigados } from "@/lib/instalacao/modulos";
 import { capacidadesDaOrganizacao } from "@/lib/organizacao/capacidades";
-import { temConexaoPropria } from "@/lib/channels/responsavel-da-conexao";
+import { temConexaoPropria } from "@/lib/channels/dona-da-conexao";
 import { roleAtLeast } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -39,8 +39,8 @@ export default async function SettingsHubPage() {
   // No v2 o hub filtra também pela capacidade (Modelos de proposta), como a
   // coluna de Configurações já faz. O visual antigo segue sem esse filtro.
   const capacidades = v2 && activeOrg ? await capacidadesDaOrganizacao(admin, activeOrg.orgId) : undefined;
-  // "Minha conexão" (Sua conta, no v2): só para quem não vê Conexões e é responsável por um número.
-  const responsavelDeConexao =
+  // "Minha conexão" (Sua conta, no v2): só para quem não vê Conexões e é dona de um número.
+  const donaDeConexao =
     !!activeOrg && !roleAtLeast(activeOrg.role, "manager") && roleAtLeast(activeOrg.role, "agent")
       ? await temConexaoPropria(await createClient(), { organizationId: activeOrg.orgId, userId: user.id })
       : false;
@@ -54,7 +54,7 @@ export default async function SettingsHubPage() {
       // A porta do banco externo mora neste hub, e só existe com o módulo ligado.
       modulosLigados={await modulosLigados(admin)}
       capacidadesLigadas={capacidades}
-      pessoa={{ responsavelDeConexao }}
+      pessoa={{ donaDeConexao }}
       title={traduzir("Configurações", idioma)}
       subtitle={traduzir("Sua conta, os dados da empresa e quem tem acesso ao quê.", idioma)}
       locale={idioma}

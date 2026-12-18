@@ -117,7 +117,7 @@ export function BarraInferior() {
     activeOrg?.interface_settings,
     activeOrg?.modulos_ligados ?? [],
     activeOrg?.capacidades_ligadas ?? [],
-    { responsavelDeConexao: activeOrg?.responsavel_de_conexao === true },
+    { donaDeConexao: activeOrg?.dona_de_conexao === true },
   )) {
     for (const item of items) visiveis.set(item.href, item);
   }

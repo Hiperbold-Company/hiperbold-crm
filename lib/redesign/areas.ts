@@ -262,7 +262,7 @@ export const GRUPOS_DAS_CONFIGURACOES: readonly GrupoDaColuna[] = [
       "/app/settings/profile",
       "/app/settings/security",
       "/app/settings/notifications",
-      // Só para quem é responsável por uma conexão (a porta é da pessoa, ver `soResponsavelDeConexao`).
+      // Só para quem é responsável por uma conexão (a porta é da pessoa, ver `soDonaDeConexao`).
       "/app/minha-conexao",
     ],
   },

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { requireSupportWrite } from "@/lib/impersonate/support";
-import { requirePapelOuResponsavelDaConexao } from "@/lib/channels/responsavel-da-conexao";
+import { requirePapelOuDonaDaConexao, STATUS_CONECTADO } from "@/lib/channels/dona-da-conexao";
+import { dentroDoLimiteDoPareamentoQr } from "@/lib/channels/pareamento-qr-limite";
 import { mfaEmDivida } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { ok, fail } from "@/lib/api/wrappers";
@@ -24,8 +25,8 @@ export async function POST(
   const headers = { "Cache-Control": "no-store, max-age=0" };
   const supportDenied = await requireSupportWrite();
   if (supportDenied) return supportDenied;
-  // Admin, ou a pessoa responsável por ESTA conexão ("Minha conexão"), conferida no banco.
-  const authz = await requirePapelOuResponsavelDaConexao("admin", (await params).id, {
+  // Admin, ou a DONA desta conexão ("Minha conexão"), conferida no banco.
+  const authz = await requirePapelOuDonaDaConexao("admin", (await params).id, {
     requestId,
     resource: "channel_sessions",
     allowPlatformAdmin: true,
@@ -46,6 +47,23 @@ export async function POST(
       400,
       { requestId, headers },
     );
+  if (authz.via === "dona") {
+    // A dona só reconecta número CAÍDO, e a cota de códigos dela é por CONEXÃO.
+    if (authz.conexao.status === STATUS_CONECTADO)
+      return fail(
+        "connection_working",
+        t("Este número já está conectado. A reconexão só vale para número desconectado."),
+        409,
+        { requestId, headers },
+      );
+    if (!(await dentroDoLimiteDoPareamentoQr("reconectar_codigo", `${authz.org.orgId}:${path.data.id}`)))
+      return fail(
+        "rate_limited",
+        t("Já foram pedidos códigos demais. Leia o QR Code ou tente mais tarde."),
+        429,
+        { requestId, headers: { ...headers, "Retry-After": "3600" } },
+      );
+  }
   try {
     const result = await requestChannelPairingCode(
       await createClient(),

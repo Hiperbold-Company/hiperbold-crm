@@ -13174,7 +13174,17 @@
   "O seu número de WhatsApp: veja se está conectado e reconecte com o QR Code quando cair.": "WhatsApp numaranız: bağlı olup olmadığını görün, düştüğünde QR koduyla yeniden bağlayın.",
   "O WhatsApp ligado a você. Se ele cair, reconecte por aqui com o QR Code ou com o código no celular.": "Size bağlı WhatsApp. Düşerse buradan QR koduyla veya telefondaki kodla yeniden bağlayın.",
   "Não foi possível carregar a sua conexão. Recarregue a página.": "Bağlantınız yüklenemedi. Sayfayı yenileyin.",
-  "Nenhuma conexão está ligada a você. Peça ao administrador para colocar você como responsável do número em Configurações › Atendimento.": "Size bağlı bir bağlantı yok. Yöneticiden sizi Ayarlar › Hizmet bölümünde numaranın sorumlusu yapmasını isteyin.",
   "Esta conexão não se reconecta por QR Code. Fale com o administrador.": "Bu bağlantı QR koduyla yeniden bağlanmaz. Yöneticiyle konuşun.",
-  "Ver minha conexão": "Bağlantımı gör"
+  "Ver minha conexão": "Bağlantımı gör",
+  "Nenhum número está com você. Peça ao administrador para escolher você como dona do número em Conexões.": "Size atanmış bir numara yok. Yöneticiden sizi Bağlantılar'da numaranın sahibi olarak seçmesini isteyin.",
+  "Este número já está conectado. A reconexão só vale para número desconectado.": "Bu numara zaten bağlı. Yeniden bağlama yalnızca bağlantısı kopmuş numara içindir.",
+  "Não foi possível reconectar agora. Tente de novo em instantes; se repetir, avise o administrador.": "Şu anda yeniden bağlanılamadı. Birazdan tekrar deneyin; tekrarlarsa yöneticiye haber verin.",
+  "Dona do número": "Numara sahibi",
+  "Dona do número atualizada.": "Numara sahibi güncellendi.",
+  "Não foi possível ler a dona do número.": "Numara sahibi okunamadı.",
+  "Quem usa este WhatsApp no próprio celular. Ela vê o número em \"Minha conexão\" e consegue reconectá-lo quando cair, sem ver as outras conexões.": "Bu WhatsApp'ı kendi telefonunda kullanan kişi. Numarayı \"Bağlantım\" bölümünde görür ve düştüğünde yeniden bağlayabilir; diğer bağlantıları görmez.",
+  "Canal inválido.": "Geçersiz kanal.",
+  "Escolha uma pessoa da equipe.": "Ekipten bir kişi seçin.",
+  "A equipe mudou. Atualize a página e escolha de novo.": "Ekip değişti. Sayfayı yenileyip tekrar seçin.",
+  "Só o administrador escolhe a dona do número.": "Numara sahibini yalnızca yönetici seçer."
 }

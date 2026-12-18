@@ -29,9 +29,10 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * tem sessão no transporte para parar e subir — `waha_session_name` é NULL nele
  * por CHECK. Reiniciar não é a operação dele; trocar a credencial é.
  *
- * Admin, ou a pessoa RESPONSÁVEL por esta conexão ("Minha conexão",
- * `lib/channels/responsavel-da-conexao.ts`), conferida no banco. organization_id
- * vem da sessão — nunca do path/body.
+ * Admin, ou a DONA desta conexão ("Minha conexão", `owner_user_id`,
+ * `lib/channels/dona-da-conexao.ts`), conferida no banco. A dona só reconecta
+ * número CAÍDO (com ou sem `force`; o conectado é recusado antes de qualquer
+ * stop/logout), com teto por conexão. organization_id vem da sessão — nunca do path/body.
  */
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -47,7 +48,8 @@ import { sincronizarRecebimentoDeGrupos } from "@/lib/grupos/sincronizar-filtro"
 import { mfaEmDivida } from "@/lib/auth/server";
 import { audit } from "@/lib/audit";
 import { ok, fail } from "@/lib/api/wrappers";
-import { requirePapelOuResponsavelDaConexao } from "@/lib/channels/responsavel-da-conexao";
+import { requirePapelOuDonaDaConexao, STATUS_CONECTADO } from "@/lib/channels/dona-da-conexao";
+import { dentroDoLimiteDoPareamentoQr } from "@/lib/channels/pareamento-qr-limite";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "@/lib/channels/archived";
 import { createClient } from "@/lib/supabase/server";
 import { getWahaClient, wahaFriendlyError } from "@/lib/waha/client";
@@ -91,7 +93,7 @@ export async function POST(
   const parsedBody = reconnectSchema.safeParse(rawBody ?? {});
   const force = parsedBody.success ? (parsedBody.data.force ?? false) : false;
 
-  const authz = await requirePapelOuResponsavelDaConexao("admin", id, {
+  const authz = await requirePapelOuDonaDaConexao("admin", id, {
     requestId,
     resource: "channel_sessions",
     allowPlatformAdmin: true,
@@ -101,10 +103,32 @@ export async function POST(
   const { user, org: activeOrg } = authz;
   if (await mfaEmDivida()) return fail("mfa_required", "Confirme a verificação em duas etapas.", 403, { requestId });
 
-  // A RLS de escrita de `channel_sessions` é de admin: para a responsável, o UPDATE do estado
+  if (authz.via === "dona") {
+    // Número conectado nunca é tocado pela dona (nem stop, nem logout): é o que derrubaria um número
+    // que funciona. Caído, ela pode até `force` — credencial revogada só volta com pareamento novo.
+    if (authz.conexao.status === STATUS_CONECTADO) {
+      return fail(
+        "connection_working",
+        t("Este número já está conectado. A reconexão só vale para número desconectado."),
+        409,
+        { requestId },
+      );
+    }
+    // Teto por CONEXÃO (stop + start custam ao transporte; o QR se renova sozinho na tela).
+    if (!(await dentroDoLimiteDoPareamentoQr("reconectar", `${activeOrg.orgId}:${id}`))) {
+      return fail(
+        "rate_limited",
+        t("Muitas tentativas de conectar. Aguarde um pouco antes de gerar outro QR Code."),
+        429,
+        { requestId, headers: { "Retry-After": "3600" } },
+      );
+    }
+  }
+
+  // A RLS de escrita de `channel_sessions` é de admin: para a dona, o UPDATE do estado
   // (e o FAILED do catch) viraria no-op calado. Nesse caminho a gravação vai pelo cliente de
   // serviço, sempre com o `organization_id` da sessão autenticada em todo filtro abaixo.
-  const supabase = authz.via === "responsavel" ? createAdminClient() : await createClient();
+  const supabase = authz.via === "dona" ? createAdminClient() : await createClient();
   const buscar = (colunas: string) =>
     supabase
       .from("channel_sessions")
@@ -302,6 +326,12 @@ export async function POST(
         { requestId },
       );
     }
-    return fail("waha_error", wahaFriendlyError(err), 502, { requestId });
+    // A frase do transporte pode trazer o endereço interno do serviço: para a dona, que não
+    // administra a instalação, uma frase fixa.
+    const explicacao =
+      authz.via === "dona"
+        ? t("Não foi possível reconectar agora. Tente de novo em instantes; se repetir, avise o administrador.")
+        : wahaFriendlyError(err);
+    return fail("waha_error", explicacao, 502, { requestId });
   }
 }

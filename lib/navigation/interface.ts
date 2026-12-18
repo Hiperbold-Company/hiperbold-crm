@@ -117,11 +117,11 @@ export function canSee(
  * pergunta "sobra alguma porta?" não precisa.
  */
 /**
- * O que a PESSOA tem e a organização não decide: hoje, ser responsável por alguma conexão (a porta
+ * O que a PESSOA tem e a organização não decide: hoje, ser dona de alguma conexão (a porta
  * "Minha conexão"). Ausente = nada, e a porta que depende disto some.
  */
 export interface PortasDaPessoa {
-  responsavelDeConexao?: boolean;
+  donaDeConexao?: boolean;
 }
 
 export function permitidos(
@@ -134,7 +134,7 @@ export function permitidos(
   return (NAV_CATALOG as readonly NavMetadata[]).filter(
     (d) =>
       canSee(d, platform, role) &&
-      (!d.soResponsavelDeConexao || pessoa?.responsavelDeConexao === true) &&
+      (!d.soDonaDeConexao || pessoa?.donaDeConexao === true) &&
       // Hiperbold (16/10/2026): funções ocultas somem de sidebar, hubs e ⌘K (lib/hiperbold/funcoes-ocultas.ts).
       !hrefOculto(d.href) &&
       (!modulos || !d.modulo || modulos.includes(d.modulo)) &&
@@ -219,9 +219,9 @@ export function destinosDaInterface(
       essencial(d, role, platform) ||
       deModuloLigado(d) ||
       // Porta da PESSOA: a lista que a empresa escolheu para o menu não a conhece (nasceu depois),
-      // e esconder de quem é responsável a única tela onde ela religa o próprio número a trancaria
+      // e esconder da dona a única tela onde ela religa o próprio número a trancaria
       // fora. `permitidos` já a deixou passar só com o sinal.
-      !!d.soResponsavelDeConexao ||
+      !!d.soDonaDeConexao ||
       !chosen ||
       chosen.includes(d.href as NavDestinationId),
   );

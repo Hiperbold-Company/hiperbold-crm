@@ -348,6 +348,9 @@ export const AUDIT_ACTIONS = [
   // O cliente pediu um QR novo para RECONECTAR uma conexão que já existe (o aparelho saiu).
   // Nada é criado nem apagado; o desfecho vem em `channel.connected` com `via: "reconexao"`.
   "channel.reconnect_started",
+  // O admin escolheu (ou tirou) a DONA do número (`owner_user_id`, migration 1264): quem o reconecta
+  // em "Minha conexão". metadata: `anterior` e `nova` (ids de usuário, nunca nome nem número).
+  "channel.owner_changed",
   "channel.social_configured",
   "channel.social_disconnected",
   "channel.social_desvinculado",

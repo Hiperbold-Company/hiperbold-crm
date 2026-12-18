@@ -56,8 +56,8 @@ export function ConexaoCaidaBanner({ caidas }: { caidas: ConexaoCaida[] }) {
     uma && uma.status === "SCAN_QR_CODE"
       ? `/app/connections?reconectar=${encodeURIComponent(uma.id)}`
       : "/app/connections";
-  // Quem não vê Conexões mas é responsável por um número vai para "Minha conexão", onde religa o dele.
-  const minhaConexao = !podeAbrirConexoes && activeOrg?.responsavel_de_conexao === true;
+  // Quem não vê Conexões mas é dona de um número vai para "Minha conexão", onde religa o dele.
+  const minhaConexao = !podeAbrirConexoes && activeOrg?.dona_de_conexao === true;
   const destinoDaMinha = uma
     ? `/app/minha-conexao?reconectar=${encodeURIComponent(uma.id)}`
     : "/app/minha-conexao";

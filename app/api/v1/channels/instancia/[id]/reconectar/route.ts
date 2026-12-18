@@ -8,7 +8,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * O estado (aguardando, expirado, conectado) é `POST .../reconectar/verificar`.
  *
  * Exige administrador ou gerente (o mesmo piso da tela de Conexões e do pareamento), ou a pessoa
- * responsável por esta conexão ("Minha conexão", `lib/channels/responsavel-da-conexao.ts`). A conexão é
+ * DONA desta conexão ("Minha conexão", só número caído, `lib/channels/dona-da-conexao.ts`). A conexão é
  * procurada SEMPRE com o `organization_id` da sessão autenticada: o id de outra organização responde
  * 404, igual a um id que não existe. O QR só viaja nesta resposta; nunca vai para log nem audit.
  */
@@ -19,7 +19,7 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { dentroDoLimiteDoPareamentoQr } from "@/lib/channels/pareamento-qr-limite";
-import { requirePapelOuResponsavelDaConexao } from "@/lib/channels/responsavel-da-conexao";
+import { requirePapelOuDonaDaConexao, STATUS_CONECTADO } from "@/lib/channels/dona-da-conexao";
 import { iniciarReconexao, respostaDaReconexao } from "@/lib/channels/reconexao";
 import { urlDoWebhookDeCanal } from "@/lib/channels/url-do-webhook";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -37,6 +37,9 @@ const corpoSchema = z.object({
 
 type Contexto = { params: Promise<{ id: string }> };
 
+const FRASE_NUMERO_CONECTADO =
+  "Este número já está conectado. A reconexão só vale para número desconectado.";
+
 const FRASE_MUITAS_TENTATIVAS =
   "Muitas tentativas de conectar. Aguarde um pouco antes de gerar outro QR Code.";
 
@@ -46,9 +49,9 @@ export async function POST(req: NextRequest, { params }: Contexto): Promise<Next
 
   const requestId = randomUUID();
   const idDoPath = (await params).id;
-  // Gerente ou admin (o piso da tela de Conexões), OU a pessoa responsável por ESTA conexão
+  // Gerente ou admin (o piso da tela de Conexões), OU a DONA desta conexão
   // ("Minha conexão"): o vínculo é conferido no banco, na organização da sessão.
-  const authz = await requirePapelOuResponsavelDaConexao("manager", idDoPath, {
+  const authz = await requirePapelOuDonaDaConexao("manager", idDoPath, {
     requestId,
     resource: "channels_reconexao",
   });
@@ -66,13 +69,20 @@ export async function POST(req: NextRequest, { params }: Contexto): Promise<Next
   const telefone = digitos || null;
   const pedeCodigo = /^\d{10,15}$/.test(digitos);
 
-  if (!(await dentroDoLimiteDoPareamentoQr("reconectar", authz.org.orgId))) {
+  // A dona só reconecta número CAÍDO: no conectado, gerar QR derrubaria um número que funciona.
+  if (authz.via === "dona" && authz.conexao.status === STATUS_CONECTADO) {
+    return fail("connection_working", t(FRASE_NUMERO_CONECTADO), 409, { requestId });
+  }
+  // A cota da dona é por CONEXÃO: uma atendente não gasta a das colegas (nem a do admin).
+  const chaveDoLimite = authz.via === "dona" ? `${authz.org.orgId}:${sessaoId}` : authz.org.orgId;
+
+  if (!(await dentroDoLimiteDoPareamentoQr("reconectar", chaveDoLimite))) {
     return fail("rate_limited", t(FRASE_MUITAS_TENTATIVAS), 429, {
       requestId,
       headers: { "Retry-After": "3600" },
     });
   }
-  if (pedeCodigo && !(await dentroDoLimiteDoPareamentoQr("reconectar_codigo", authz.org.orgId))) {
+  if (pedeCodigo && !(await dentroDoLimiteDoPareamentoQr("reconectar_codigo", chaveDoLimite))) {
     return fail("rate_limited", t("Já foram pedidos códigos demais. Leia o QR Code ou tente mais tarde."), 429, {
       requestId,
       headers: { "Retry-After": "3600" },
